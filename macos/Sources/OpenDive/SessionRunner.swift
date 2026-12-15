@@ -73,9 +73,10 @@ final class SessionRunner {
         )
         engine?.timing = timing
         engine?.observeKeyboardFocus = { [weak self] in self?.requestFocus = MacHands.observeKeyboardFocus() }
-        monitor.onTakeover = { [weak self] in
+        monitor.onTakeover = { [weak self] detectedAt, releasedAt in
             guard let self, self.active else { return }
-            self.timing?.record(.takeover)
+            self.timing?.record(.takeover, at: detectedAt)
+            if let releasedAt { self.timing?.record(.inputReleased, at: releasedAt) }
             self.resetApproval()
             self.engine?.takeover()
             self.countdown.cancel()

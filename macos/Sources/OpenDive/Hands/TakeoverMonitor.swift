@@ -18,7 +18,7 @@ final class TakeoverMonitor: TakeoverState, @unchecked Sendable {
     }
 
     /// Main queue. The user just took the mouse or keyboard.
-    var onTakeover: (() -> Void)?
+    var onTakeover: ((TimeInterval, TimeInterval?) -> Void)?
     /// Main queue. The user has been quiet for `TakeoverTracker.quietPeriod`.
     var onRelease: (() -> Void)?
 
@@ -28,6 +28,7 @@ final class TakeoverMonitor: TakeoverState, @unchecked Sendable {
 
     private let lock = NSLock()
     private var tracker = TakeoverTracker()
+    private var heldInput: HeldInput<PreparedInput>?
     private var confirmation = ConfirmationKeys()
 
     func beginConfirmation() { lock.withLock { confirmation.begin() } }
@@ -54,6 +55,19 @@ final class TakeoverMonitor: TakeoverState, @unchecked Sendable {
         lock.withLock { tracker.userIsInControl }
     }
 
+    /// Register before the first down. Never hold the tap's lock while posting events
+    /// or draining a gesture, as posting may itself reach the event tap.
+    @MainActor
+    func withHeldInput(_ action: (HeldInput<PreparedInput>) async throws -> Void) async throws {
+        let held = HeldInput<PreparedInput>(interrupted: { [weak self] in self?.userIsInControl ?? true }) { $0.post() }
+        try lock.withLock {
+            guard heldInput == nil, !tracker.userIsInControl else { throw HeldInput<PreparedInput>.Interrupted() }
+            heldInput = held
+        }
+        defer { lock.withLock { if heldInput === held { heldInput = nil } } }
+        try await held.run(action)
+    }
+
     /// Starts watching. Safe to call again; it restarts.
     @MainActor
     @discardableResult
@@ -73,6 +87,11 @@ final class TakeoverMonitor: TakeoverState, @unchecked Sendable {
     /// Stops watching and gives control back without calling `onRelease`.
     @MainActor
     func stop() {
+        let held = lock.withLock {
+            defer { heldInput = nil }
+            return heldInput
+        }
+        held?.finish()
         stopEventTap()
         for monitor in monitors { NSEvent.removeMonitor(monitor) }
         monitors.removeAll()
@@ -90,11 +109,14 @@ final class TakeoverMonitor: TakeoverState, @unchecked Sendable {
 
     private func physicalInput() {
         let now = ProcessInfo.processInfo.systemUptime
-        let tookOver = lock.withLock { tracker.physicalInput(at: now) }
+        let (tookOver, held) = lock.withLock { (tracker.physicalInput(at: now), heldInput) }
         guard tookOver else { return }
-        Self.log.info("User took control")
-        queue.async { self.startReleaseTimer() }
-        DispatchQueue.main.async { self.onTakeover?() }
+        queue.async {
+            let releasedAt = held?.finish(since: now)
+            DispatchQueue.main.async { self.onTakeover?(now, releasedAt) }
+            Self.log.info("User took control")
+            self.startReleaseTimer()
+        }
     }
 
     private func isPhysical(_ event: CGEvent) -> Bool {
