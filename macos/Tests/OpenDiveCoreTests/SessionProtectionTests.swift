@@ -45,6 +45,26 @@ struct SessionProtectionTests {
         #expect(!SessionProtection.isRestricted(.pressKeys(["cmd", "l"])))
     }
 
+    @Test func compoundDestructiveLabelsRequirePhysicalConfirmation() {
+        for name in ["Move to Trash", "Empty Trash…", " EMPTY TRASH... ", "Move to Bin", "Empty Bin",
+                     "永久删除", "永久删除…", "确认删除", "确认删除？"] {
+            #expect(SessionProtection.requiresCountdown(name), "\(name)")
+            let target = ApprovalTarget(x: 100, y: 90, label: name)
+            for question in ["Trash it now?", "Delete this file?", "现在删除吗？", "移到废纸篓吗？"] {
+                #expect(!target.matches(question), "\(name)")
+            }
+        }
+        #expect(SessionProtection.requiresCountdown("Delete Permanently"))
+        #expect(ApprovalTarget(x: 100, y: 90, label: "Delete Permanently").matches("Delete this file?"))
+    }
+
+    @Test func unrelatedTrashAndDeleteLabelsAreNotDestructiveCommands() {
+        for name in ["Move to Trashcan", "Empty Trash Settings", "Show Empty Trash", "Empty Binder",
+                     "永久删除设置", "确认删除前提醒", "未确认删除", "取消永久删除"] {
+            #expect(!SessionProtection.requiresCountdown(name), "\(name)")
+        }
+    }
+
     @Test func restrictsShortcutsToNavigationAndEditing() {
         for keys in [["cmd", "shift", "d"], ["cmd", "d"], ["ctrl", "s"], ["option", "s"], ["f12"], ["cmd", "v"]] {
             #expect(SessionProtection.isRestricted(.pressKeys(keys)))

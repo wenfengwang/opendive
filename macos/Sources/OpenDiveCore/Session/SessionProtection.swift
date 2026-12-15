@@ -39,7 +39,19 @@ public enum SessionProtection {
         ["transfer", "转账"], ["checkout", "结账"], ["trash", "移到废纸篓"],
     ]
 
+    // Match whole menu labels so e.g. “Empty Trash Settings” stays ordinary navigation.
+    // These compounds can require a physical Tab, never authorize a spoken confirmation.
+    private static let tabOnlyLabels: Set<String> = [
+        "move to trash", "empty trash", "move to bin", "empty bin", "永久删除", "确认删除",
+    ]
+
     public static func requiresCountdown(_ label: String) -> Bool {
+        if hasLeadingAction(label) { return true }
+        let trim = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: ".…?？"))
+        return tabOnlyLabels.contains(label.trimmingCharacters(in: trim).lowercased())
+    }
+
+    fileprivate static func hasLeadingAction(_ label: String) -> Bool {
         let name = label.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         if name.hasPrefix("place order") { return true }
         return actions.joined().contains { verb in
@@ -102,7 +114,7 @@ public struct ApprovalTarget: Equatable, Sendable {
         guard text.hasSuffix("?") || text.hasSuffix("？"),
               words.isDisjoint(with: ["not", "never", "don", "cancel", "avoid"]),
               !["不", "别", "取消"].contains(where: text.contains),
-              SessionProtection.requiresCountdown(label) else { return false }
+              SessionProtection.hasLeadingAction(label) else { return false }
         let actions = SessionProtection.actions.filter { verbs in
             verbs.contains { $0.utf8.allSatisfy { $0 < 128 } ? words.contains($0) : text.contains($0) }
         }
@@ -120,7 +132,7 @@ public struct SpokenApproval {
     public mutating func asked(_ question: String, at time: TimeInterval) {
         let text = question.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let words = text.split { !$0.isLetter }
-        let sensitive = words.contains { SessionProtection.requiresCountdown(String($0)) } ||
+        let sensitive = words.contains { SessionProtection.hasLeadingAction(String($0)) } ||
             ["发送", "删除", "付款", "购买", "分享", "提交", "发布", "转账"].contains(where: text.contains)
         askedAt = sensitive && (text.hasSuffix("?") || text.hasSuffix("？")) ? time : nil
     }
