@@ -1,6 +1,8 @@
 # User journey
 
-**December 2026.** The main window and session bar follow the approved [Figma frames](assets/figma/). Open the [offline preview](prototype.html) in a browser to try the controls, drag the bar and see sample dialogue. It uses no microphone, screen capture or network access.
+**December 2026.** Open the [offline preview](prototype.html) in a browser to try the controls, drag the bar and see sample dialogue. It uses no microphone, screen capture or network access.
+
+The [current control study](assets/control-detail.png) shows the launcher, session bar and control states together for comparison. The app shows one surface at a time. The [original blue Figma frames](assets/figma/) define the layout and timing. The current design uses neutral frosted surfaces with teal accents, adapting to light and dark appearance.
 
 ## Core idea
 
@@ -33,7 +35,7 @@ Opening OpenDive shows the launcher. Capture stays off. Settings lets the user t
 
 ### 3. The main window
 
-Compare the [main window](assets/figma/main-window.png) and [pressed state](assets/figma/main-window-pressed.png). Closing the launcher leaves OpenDive in the menu bar. Choose **Open OpenDive** there to bring it back.
+Compare the original [window layout](assets/figma/main-window.png) and [pressed state](assets/figma/main-window-pressed.png). Closing the launcher leaves OpenDive in the menu bar. Choose **Open OpenDive** there to bring it back.
 
 ```
 ┌──────────────── OpenDive ────────────────┐   ← standard title bar, window buttons
@@ -46,15 +48,15 @@ Compare the [main window](assets/figma/main-window.png) and [pressed state](asse
 └───────────────────────────────────────────┘
 ```
 
-- The centred 378 × 299 pt window uses translucent blue glass, a semibold white title and a hairline under the title bar.
-- The **Pin** and **Settings** controls sit 32 pt apart in the top right. A filled pin keeps the window on top. Settings also opens with ⌘, or from the menu bar.
-- A 74 pt **play button** sits above the 12 pt hint “Click to start a session”. Clicking it, pressing Return or choosing **Start Session** from the menu bar starts preparation.
+- The centred 378 × 299 pt window has a semibold title, a hairline under the title bar and a soft teal tint near the centre. Graphite text turns light in dark mode.
+- **Pin** and **Settings** sit 32 pt apart in the top right. The pin changes from a neutral outline to a filled teal pin when the window stays on top. A rounded highlight appears behind either control on hover. Settings also opens with ⌘, or from the menu bar.
+- The 74 pt **play button** keeps its white face, thin rim and teal triangle in both appearances. The 12 pt hint reads “Click to start a session”. Clicking the button, pressing Return or choosing **Start Session** from the menu bar starts preparation.
 
 ### 4. Starting a session
 
 | Time | What happens |
 | --- | --- |
-| 0–100 ms | The play button darkens with an inset shadow along its top edge. Its diameter stays at 74 pt. |
+| 0–100 ms | The play button takes on a deeper teal tint and an inset shadow. Its diameter stays at 74 pt. |
 | 100–250 ms | Hold the pressed state for 150 ms. |
 | After 250 ms | The session bar replaces the launcher. |
 
@@ -64,16 +66,16 @@ Capture begins only once the session bar is visible and Stop is available. With 
 
 ### 5. In a session
 
-The [first](assets/figma/session-bar-a.png) and [last](assets/figma/session-bar-b.png) Figma frames show the ends of the scrolling animation.
+The original [first](assets/figma/session-bar-a.png) and [last](assets/figma/session-bar-b.png) Figma frames show the ends of the scrolling animation.
 
 ```
 (  ılıılı   …she said Thursday at three, so I moved it…   [ Stop ]  )
 ```
 
-- The 293 × 55 pt blue glass bar first appears centred 27 pt below the menu bar. Drag it to move it. OpenDive remembers the position.
-- **Voice.** Six white strokes form a 22 pt waveform. At rest their heights are 5, 13, 20, 9, 15 and 5 pt. They move with speech from either side.
+- The 293 × 55 pt frosted bar first appears centred 27 pt below the menu bar. A thin outline separates it from the desktop. Drag it to move it. OpenDive remembers the position.
+- **Voice.** Six teal strokes form a 22 pt waveform. At rest their heights are 5, 13, 20, 9, 15 and 5 pt. They move with speech from either side.
 - **Transcript.** Recognised words and spoken replies scroll on one line with faded edges. The last words drift out over 6 seconds. Reduce Motion keeps the waveform still and shows the latest line without scrolling.
-- **Stop.** The always-visible 58 × 32 pt pill has a 17% white fill and sits 16 pt from the right edge.
+- **Stop.** The always-visible 58 × 32 pt pill sits 16 pt from the right edge. Its teal tint strengthens on hover and press. The label stays dark on the light pill and turns pale teal on the dark pill.
 - Talk at any time. OpenDive can speak, point, circle or operate the Mac. Taking the mouse or keyboard interrupts the current action. The session stays open, including through long silences.
 
 The design for richer annotations and writing is still open.

@@ -19,7 +19,7 @@ cd macos &&
   open "$PWD/build/OpenDive.app"
 ```
 
-This local build uses ad hoc signing. Its bundle ID is `ai.opendive.mac` and its version is 0.1.1 (2). The launcher has a blue glass window, a round play button, a pin and a gear. You can also open the [offline preview](docs/design/prototype.html) in a browser without any setup.
+This local build uses ad hoc signing. Its bundle ID is `ai.opendive.mac` and its version is 0.1.1 (2). The frosted launcher has a white play button with a teal triangle, a pin and a gear. Try the [offline preview](docs/design/prototype.html) in a browser or see the [control details](docs/design/assets/control-detail.png).
 
 1. Start a local [Magpie gateway](https://usemagpie.ai/docs/integrate) with access to an OpenAI model that accepts text, images and audio. The defaults are `http://127.0.0.1:3425/v1` and `codex/gpt-6.3-astra`.
 2. Open **OpenDive → Settings**. Use a loopback URL. If your gateway requires a key, enter only its Magpie key. OpenDive saves it in the login Keychain for that address. Click **Test Connection** to refresh the model list, choose a model and click **Save**.

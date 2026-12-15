@@ -6,13 +6,53 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <title>OpenDive · Offline interface preview</title>
 <style>
+  :root {
+    color-scheme: light dark;
+    --glass: #f3f3f4f2;
+    --bar: #fafafaf2;
+    --dialog: #fafafa;
+    --wash: #088a8712;
+    --ink: #313638;
+    --secondary: #565d60;
+    --pin: #50575a;
+    --teal: #088A87;
+    --stop: #eaf4f3;
+    --stop-hover: #d8eceb;
+    --stop-pressed: #c6e4e2;
+    --stop-ink: #046b69;
+    --rim: #ffffffa6;
+    --line: #1b34321c;
+    --hover: #ffffffd9;
+    --focus: #087572;
+    --frost: blur(32px) saturate(34%) brightness(110%);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --glass: #27292bf2;
+      --bar: #212426f2;
+      --dialog: #212426;
+      --wash: #57d6cc12;
+      --ink: #eff3f4;
+      --secondary: #c0cbcc;
+      --pin: #c0cbcc;
+      --teal: #57d6cc;
+      --stop: #233e40;
+      --stop-hover: #28494c;
+      --stop-pressed: #305454;
+      --stop-ink: #86ece3;
+      --rim: #ffffff26;
+      --line: #ffffff1f;
+      --hover: #ffffff14;
+      --focus: #86ece3;
+    }
+  }
   * { box-sizing: border-box }
   body {
     margin: 0;
     overflow: hidden;
     background: #498dc2;
     font: 13px -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
-    color: white;
+    color: var(--ink);
     user-select: none;
     -webkit-user-select: none;
   }
@@ -27,7 +67,7 @@
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
   }
-  button:focus-visible, [tabindex]:focus-visible { outline: 2px solid white; outline-offset: 3px }
+  button:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px }
   svg { display: block }
   .wallpaper { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none }
   .menu, .menu span { display: flex; align-items: center; gap: 22px }
@@ -61,15 +101,16 @@
     opacity: 0;
     pointer-events: none;
     z-index: 1;
-    -webkit-backdrop-filter: blur(28px) saturate(75%);
-    backdrop-filter: blur(28px) saturate(75%);
+    -webkit-backdrop-filter: var(--frost);
+    backdrop-filter: var(--frost);
   }
   #launcher {
     width: min(378px, 100vw - 16px);
     height: min(299px, 100dvh - 42px);
-    background: linear-gradient(142deg, #657689eb, #385d90eb 34%, #31558feb 55%, #4b6d94eb 86%, #3e618eeb);
+    background: radial-gradient(circle at 50% 48%, var(--wash), transparent 54%), var(--glass);
     border-radius: 14px;
-    box-shadow: 0 4px 18px #02163242, 0 10px 24px #02163218, inset 0 .5px #ffffff21;
+    box-shadow: inset 0 0 0 1px var(--rim), 0 0 0 .5px #12232147,
+                0 3px 8px #10212c1f, 0 14px 36px #091d2a30;
   }
   #launcher:has(#pin[aria-pressed=true]) { z-index: 4 }
   body:is([data-phase=window],[data-phase=press],[data-phase=hold]) #launcher,
@@ -79,7 +120,8 @@
     display: grid;
     place-items: center;
     font-weight: 600;
-    border-bottom: 1px solid #0002;
+    background: #ffffff08;
+    border-bottom: 1px solid var(--line);
     touch-action: none;
   }
   .lights { position: absolute; display: flex; gap: 7px; top: 8px; left: 8px }
@@ -89,8 +131,25 @@
   .lights i { background: #16bd39 }
   .lights:hover button { color: #0009 }
   .tools { position: absolute; top: 35px; right: 14px; display: flex }
-  .tools button { width: 32px; height: 32px; border-radius: 50%; opacity: .68 }
-  .tools button:hover, #pin[aria-pressed=true] { opacity: 1; background: #ffffff16 }
+  .tools button {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    color: var(--pin);
+    isolation: isolate;
+  }
+  .tools button::before, .tools svg { grid-area: 1 / 1 }
+  .tools button::before {
+    content: "";
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    z-index: -1;
+    transition: background-color 100ms, box-shadow 100ms;
+  }
+  #settings, #pin[aria-pressed=true] { color: var(--teal) }
+  .tools button:hover::before { background-color: var(--hover); box-shadow: 0 0 0 .5px var(--line) }
+  .tools button:active::before { background-color: var(--wash); box-shadow: inset 0 1px 2px var(--line) }
   #pin[aria-pressed=true] path { fill: currentColor }
   .tools svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linejoin: round; stroke-linecap: round }
   .play {
@@ -104,27 +163,33 @@
   #start {
     width: 74px;
     height: 74px;
-    background: linear-gradient(#ffffff36, #ffffff18);
-    border: 1px solid #ffffff47;
+    color: #088a87;
+    background: linear-gradient(#fff, #f9fcfc);
+    border: 1px solid #ffffff;
+    box-shadow: 0 0 0 .5px #205b5629, 0 1px 3px #143c3814, 0 5px 18px #088a871a;
     border-radius: 50%;
     transition: box-shadow 100ms ease-out, border-color 100ms ease-out, background-color 100ms ease-out;
   }
   #start svg { margin-left: 4px }
-  #start:hover { background-color: #ffffff10 }
-  #start:active, :is([data-phase=press],[data-phase=hold]) #start {
-    background: linear-gradient(#ffffff1c, #ffffff0b);
-    border-color: #ffffff36;
-    box-shadow: inset 0 2px 3px #00000038;
+  #start:hover {
+    background: linear-gradient(#f5fafa, #eff7f7);
+    box-shadow: 0 0 0 .5px #088a8752, 0 2px 5px #143c3814, 0 6px 20px #088a8726;
   }
-  .play span { color: #ffffffbc; font-size: 12px; line-height: 15px }
+  #start:active, :is([data-phase=press],[data-phase=hold]) #start {
+    background: linear-gradient(#e4f2f2, #deefef);
+    border-color: #088a8733;
+    box-shadow: inset 0 2px 3px #064d4d20, 0 1px 2px #ffffff99;
+  }
+  .play span { color: var(--secondary); font-size: 12px; line-height: 15px }
   #title, #grip { cursor: grab }
   #title:active, #grip:active { cursor: grabbing }
   #bar {
     width: min(293px, 100vw - 12px);
     height: 55px;
     border-radius: 28px;
-    background: linear-gradient(#5080a6e8, #6586a6e8);
-    box-shadow: inset 0 0 0 .5px #ffffff1f;
+    background: var(--bar);
+    box-shadow: inset 0 0 0 1px var(--rim), 0 0 0 .5px #183c3942,
+                0 2px 4px #1237380c, 0 6px 18px #0c242725;
     display: flex;
     align-items: center;
     padding-right: 16px;
@@ -141,7 +206,7 @@
   }
   #grip:focus-visible { outline-offset: -6px; border-radius: 24px }
   .wave { display: flex; gap: 2px; align-items: center; height: 32px }
-  .wave i { width: 2px; border-radius: 3px; height: var(--h); background: white }
+  .wave i { width: 2px; border-radius: 3px; height: var(--h); background: var(--teal) }
   .speaking .wave i { animation: pulse .5s ease-in-out var(--delay) alternate infinite }
   @keyframes pulse { to { height: calc(var(--h) + 10px) } }
   .captions {
@@ -156,9 +221,19 @@
   #words { display: block; width: max-content; padding-left: 10px }
   .speaking #words { animation: drift 6s linear forwards }
   @keyframes drift { to { transform: translateX(-100%) } }
-  #stop { flex: 0 0 58px; height: 32px; border-radius: 16px; background: #ffffff2b; font-size: 14px }
-  #stop:hover { background: #ffffff45 }
-  #stop:active { background: #ffffff2e }
+  #stop {
+    flex: 0 0 58px;
+    height: 32px;
+    border-radius: 16px;
+    color: var(--stop-ink);
+    background: var(--stop);
+    box-shadow: inset 0 0 0 .5px var(--line);
+    font-size: 14px;
+    font-weight: 500;
+    transition: background-color 100ms, box-shadow 100ms;
+  }
+  #stop:hover { background: var(--stop-hover) }
+  #stop:active { background: var(--stop-pressed); box-shadow: inset 0 1px 2px #064d4d20 }
   [data-reduced=true] :is(#launcher,#bar) { transition: opacity 150ms }
   [data-reduced=true] #start { transition: none }
   [data-reduced=true] .speaking :is(#words,i) { animation: none }
@@ -171,31 +246,32 @@
     left: 50%;
     transform: translate(-50%,-50%);
     padding: 12px 22px;
-    background: #395a8df5;
+    color: var(--stop-ink);
+    background: var(--bar);
     border-radius: 24px;
     box-shadow: 0 6px 24px #15396040;
   }
   [data-phase=closed] #reopen { display: grid }
   dialog {
     width: min(330px, 94vw);
-    background: #f3f7fdf7;
-    color: #14283e;
+    background: var(--dialog);
+    color: var(--ink);
     padding: 22px;
     border: none;
     border-radius: 16px;
     box-shadow: 0 18px 60px #06183250;
-    accent-color: #285faf;
+    accent-color: var(--teal);
   }
   dialog::backdrop { background: #10274733 }
   h1 { margin: 0; font-size: 17px }
-  p { margin: 8px 0 16px; line-height: 1.45; color: #495c71 }
+  p { margin: 8px 0 16px; line-height: 1.45; color: var(--secondary) }
   label, footer { display: flex; align-items: center; justify-content: space-between }
-  label { min-height: 38px; border-top: 1px solid #16314b17; cursor: pointer }
+  label { min-height: 38px; border-top: 1px solid var(--line); cursor: pointer }
   footer { gap: 12px; margin-top: 18px }
-  footer button { padding: 7px 12px; border-radius: 8px; background: #193e6610 }
+  footer button { padding: 7px 12px; border-radius: 8px; background: var(--line) }
   footer button:hover { filter: brightness(.92) }
-  footer button:focus-visible { outline-color: #24599c }
-  #done { background: #285faf; color: white; padding-inline: 22px }
+  footer button:focus-visible { outline-color: var(--focus) }
+  #done { background: #087471; color: white; padding-inline: 22px }
 </style>
 </head>
 <body data-phase="window">
