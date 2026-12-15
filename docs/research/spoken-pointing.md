@@ -32,6 +32,33 @@ We timed each route from submitting a finished turn to receiving a complete comm
 
 Realtime processed audio before the timing window. Astra received all of it at submission. Transport, model, service settings and input handling differ. These numbers compare the two arrangements. They cannot isolate the gateway overhead or show how fast a real display would change. Connection setup, screen capture, validation and drawing are outside the measurement.
 
+## Does lower image detail get a point ready sooner?
+
+In a separate Astra trial, `low` was faster in three of four matched pairs. Median time from submission to a correct point was **2,214 ms** at `low` and **3,013 ms** at `auto`. Every response had one point at (125, 900), no other commands and no function calls. Even the fastest point took 1,704 ms before adding endpoint detection, capture or drawing.
+
+We sent eight independent first turns through one local Magpie client, in the order below. Each pair used the same 1,280 × 800 JPEG with the small Send next to Save, the same generated WAV and a blank transcript. Only the image detail changed within each pair. We varied the synthetic time header between pairs, reversed the order for each language and kept OpenDive’s instructions, low reasoning effort and requested priority. Timing started before serialization. A point needed a complete line, and the full response had to pass the [small target check](../../macos/Tests/OpenDiveCoreTests/GatewayLiveTests.swift).
+
+| Trial | Voice | Detail | First text (ms) | Point ready (ms) | Completed (ms) | Input tokens |
+| ---: | --- | --- | ---: | ---: | ---: | ---: |
+| 1 | en | auto | 2,082 | 2,083 | 2,231 | 6,465 |
+| 2 | en | low | 2,246 | 2,247 | 2,514 | 5,457 |
+| 3 | zh | low | 2,381 | 2,404 | 2,876 | 5,473 |
+| 4 | zh | auto | 2,632 | 2,632 | 2,842 | 6,481 |
+| 5 | en | low | 2,113 | 2,181 | 2,755 | 5,457 |
+| 6 | en | auto | 3,392 | 3,394 | 3,422 | 6,465 |
+| 7 | zh | auto | 4,827 | 4,828 | 5,110 | 6,481 |
+| 8 | zh | low | 1,532 | 1,704 | 1,939 | 5,473 |
+
+The paired differences in point time (`low` minus `auto`) were +165, −228, −1,212 and −3,125 ms. The median paired reduction was **720 ms**. We calculated differences before rounding. Each request reported 3,456 cached tokens. Lower detail saved 1,008 input tokens per request.
+
+**Keep auto for now.** The timing differences varied widely on a single repeated layout. Earlier [grid trials](../../macos/Sources/OpenDiveCore/Gateway/GatewayClient.swift) found an 11 px miss at low detail. Test more layouts, especially small text and tightly spaced controls, before changing the default.
+
+Run the [paired probe](../../macos/Tests/OpenDiveCoreTests/PointLatencyTests.swift) from `macos/` with the default local Magpie gateway. It uses stored responses and can consume model quota. It generates the image and speech locally, plays no sound and executes no actions.
+
+```sh
+OPENDIVE_LIVE_TESTS=1 OPENDIVE_LIVE_DETAIL=1 OPENDIVE_LIVE_SCREEN=0 swift test --filter PointLatencyGatewayLiveTests/compareImageDetail
+```
+
 ## Why keep 500 ms of silence?
 
 We also replayed 16 kHz speech through the Mac microphone pipeline, detector and recorder offline. In these tests we timed detection from the last sample at or above −60 dBFS by magnitude. This reference differs from the 10 ms blocks above. A turn count above one means a single request was split.
