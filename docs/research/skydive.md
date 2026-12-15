@@ -110,7 +110,7 @@ The [system card comparison][model] evaluates GPT-6.1 Terra in the Codex and Sky
 
 ## Implications for Open Skydive
 
-The [proposed Open Skydive architecture](../architecture.md) applies these ideas to an offline writing task. Three questions would change what the project can realistically claim. First, can a new observation change a pending decision while an earlier action runs? Second, how often does a correction arrive too late to prevent an unwanted effect? Third, does faster reaction improve completion at comparable quality and cost? The [timing analysis](performance.md) and [safety evidence](safety.md) identify what public results answer and what remains unmeasured.
+Three questions would change what Open Skydive can realistically claim. First, can a new observation change a pending decision while an earlier action runs? Second, how often does a correction arrive too late to prevent an unwanted effect? Third, does faster reaction improve completion at comparable quality and cost? The [timing analysis](performance.md) and [safety evidence](safety.md) identify what public results answer and what remains unmeasured.
 
 ## Primary source guide
 

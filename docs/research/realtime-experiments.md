@@ -1,6 +1,6 @@
 # Can a desktop assistant keep listening while it acts?
 
-[Open Skydive](../../README.md) · [Launch walkthrough](skydive-ux.md) · [Architecture](skydive.md) · [Published benchmarks](performance.md) · [Product specification](../product-spec.md)
+[Open Skydive](../../README.md) · [Launch walkthrough](skydive-ux.md) · [Architecture](skydive.md) · [Published benchmarks](performance.md)
 
 **December 15, 2026 · Experimental results · Apple M1 Pro, 32 GB**
 
@@ -125,4 +125,4 @@ The [OpenAI launch article](https://openai.com/index/meet-skydive/) describes a 
 
 To repeat the design, use a known layout sequence, cross it with different spoken targets and hold the last frame constant. Keep warmups separate. Rotate route order, retain failures in the denominator and record both the first output and completed decision. Inject a layout change after submission, replay the old answer twice and check the target and action count. For interruption tests, feed the same stream to every policy. Report speech onset, first feedback, freeze, confirmed stop, visible effect and any unwanted edits separately.
 
-**Our next test would measure how often users have to repair a result after correcting it.** Use unfamiliar speakers, background speech, long pauses, ambiguous corrections and moved windows. Verify physical takeover and key release separately from voice. Keep a manual stop available independently of the model. The [offline Notes pilot](../product-spec.md) still needs its own acceptance run. These hosted, synthetic experiments establish neither offline operation nor readiness to control a real desktop.
+**Our next test would measure how often users have to repair a result after correcting it.** Use unfamiliar speakers, background speech, long pauses, ambiguous corrections and moved windows. Verify physical takeover and key release separately from voice. Keep a manual stop available independently of the model. These hosted, synthetic experiments establish neither offline operation nor readiness to control a real desktop.

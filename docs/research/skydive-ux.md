@@ -1,6 +1,6 @@
 # Working alongside Skydive on the Mac
 
-[Open Skydive](../../README.md) · [Product specification](../product-spec.md) · [Architecture](skydive.md) · [Performance](performance.md) · [Safety and privacy](safety.md)
+[Open Skydive](../../README.md) · [Architecture](skydive.md) · [Performance](performance.md) · [Safety and privacy](safety.md)
 
 **December 15, 2026 · [OpenAI launch broadcast](https://www.youtube.com/live/suIHOhNhgao) · Eight scenes in 13 screenshots**
 
@@ -90,7 +90,7 @@ In this prerecorded segment, the editor [starts at 13:01](https://www.youtube.co
 
 ## What Open Skydive should test first
 
-Start with the offline pilot in the [product specification](../product-spec.md), on one Mac with one new Notes draft. **When the user changes their mind mid-sentence, do they have to repair the result themselves?**
+**When the user changes their mind mid-sentence, do they have to repair the result themselves?**
 
 | Stage | Proposed exercise | What the user should see |
 | --- | --- | --- |
