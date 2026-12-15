@@ -5,6 +5,7 @@ let package = Package(
     name: "OpenDive",
     platforms: [.macOS(.v26)],
     products: [
+        .executable(name: "OpenDiveApp", targets: ["OpenDiveApp"]),
         .library(name: "OpenDiveCore", targets: ["OpenDiveCore"]),
         .library(name: "OpenDiveResponses", targets: ["OpenDiveResponses"]),
         .executable(name: "OpenDiveTrial", targets: ["OpenDiveTrial"]),
@@ -12,6 +13,14 @@ let package = Package(
         .executable(name: "OpenDiveDemo", targets: ["OpenDiveDemo"])
     ],
     targets: [
+        .executableTarget(
+            name: "OpenDiveApp",
+            dependencies: ["OpenDiveCore", "OpenDiveSpeech", "OpenDiveWorkspace"]
+        ),
+        .testTarget(
+            name: "OpenDiveAppTests",
+            dependencies: ["OpenDiveApp", "OpenDiveCore", "OpenDiveSpeech", "OpenDiveWorkspace"]
+        ),
         .target(name: "OpenDiveCore"),
         .target(name: "OpenDiveResponses", dependencies: ["OpenDiveCore"]),
         .target(name: "OpenDiveSpeech"),
