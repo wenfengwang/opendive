@@ -65,9 +65,40 @@ struct VoiceEndpointTests {
     private func milliseconds(_ seconds: TimeInterval) -> Int { Int((seconds * 1_000).rounded()) }
 
     private func speech(_ text: String, voice: String) throws -> [Float] {
-        let wav = try GatewayLiveTests.speech(text, voice: voice)
-        let pcm = try #require(GatewayLiveTests.pcmData(inWAV: wav))
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("opendive-voice-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let aiff = directory.appendingPathComponent("clip.aiff"), wav = directory.appendingPathComponent("clip.wav")
+        try run("/usr/bin/say", ["-v", voice, "-o", aiff.path, text])
+        try run("/usr/bin/afconvert", ["-f", "WAVE", "-d", "LEI16@16000", "-c", "1", aiff.path, wav.path])
+        let pcm = try #require(pcmData(inWAV: Data(contentsOf: wav)))
         return PCM16.decode(pcm)
+    }
+
+    private func run(_ tool: String, _ arguments: [String]) throws {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: tool)
+        process.arguments = arguments
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        try process.run()
+        process.waitUntilExit()
+        guard process.terminationStatus == 0 else {
+            throw SpeechError.tool(tool, process.terminationStatus)
+        }
+    }
+
+    /// The samples of a WAV file's `data` chunk, skipping chunks such as `FLLR` that afconvert adds.
+    private func pcmData(inWAV wav: Data) -> Data? {
+        let bytes = [UInt8](wav)
+        var offset = 12
+        while offset + 8 <= bytes.count {
+            let id = String(decoding: bytes[offset..<offset + 4], as: UTF8.self)
+            let size = Int(bytes[offset + 4]) | Int(bytes[offset + 5]) << 8 | Int(bytes[offset + 6]) << 16 | Int(bytes[offset + 7]) << 24
+            if id == "data" { return Data(bytes[(offset + 8)..<min(bytes.count, offset + 8 + size)]) }
+            offset += 8 + size + (size & 1)
+        }
+        return nil
     }
 
     /// Remove the voice's variable padding so the silence between two clips is known.
@@ -119,4 +150,8 @@ struct VoiceEndpointTests {
         let end = try #require(last.range(of: PCM16.encode(Array(active.suffix(edge))), options: .backwards))
         return (captures.count, delay, start.lowerBound / 2, (last.count - end.upperBound) / 2)
     }
+}
+
+private enum SpeechError: Error {
+    case tool(String, Int32)
 }

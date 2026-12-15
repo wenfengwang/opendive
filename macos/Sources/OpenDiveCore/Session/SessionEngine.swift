@@ -100,7 +100,7 @@ public final class SessionEngine {
         onEvent(.interrupted)
     }
 
-    // The gateway requeues an abandoned response's inputs. Retire that chain before the
+    // The session service requeues an abandoned response's inputs. Retire that chain before the
     // next utterance so a cancelled instruction cannot be replayed with the new request.
     private func resetConversation() {
         let retired = conversation

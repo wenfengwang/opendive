@@ -2,10 +2,24 @@ import AppKit
 import ApplicationServices
 import OpenDiveCore
 
+private enum SessionPreparationError: LocalizedError {
+    case screenRecording
+    case accessibility
+
+    var errorDescription: String? {
+        switch self {
+        case .screenRecording:
+            "Allow Screen Recording in System Settings, then quit and relaunch OpenDive."
+        case .accessibility:
+            "Allow Accessibility in System Settings, then start a session."
+        }
+    }
+}
+
 @MainActor
 final class SessionRunner {
     private let panel: PanelController
-    private let gateway: GatewayClient
+    private let responder: any GatewayResponding
     private let io = VoiceIO()
     private let screen = ScreenCapturer()
     private let monitor = TakeoverMonitor()
@@ -28,29 +42,22 @@ final class SessionRunner {
     private var currentApp: pid_t?
     private var requestApp: pid_t?
 
-    init(panel: PanelController, configuration: GatewayConfiguration) {
+    init(panel: PanelController, responder: any GatewayResponding) {
         self.panel = panel
-        gateway = GatewayClient(configuration: configuration)
+        self.responder = responder
     }
 
     func prepare() async throws {
-        let models = try await gateway.models()
-        try Task.checkCancellation()
-        guard models.contains(where: {
-            $0.id == gateway.configuration.model && $0.acceptsAudio && $0.inputModalities.contains("image")
-        }) else {
-            throw GatewayError.configurationRejected("Select a gateway model that accepts both images and audio.")
-        }
         guard await Microphone.requestPermission() else { throw VoiceIOError.microphoneDenied }
         try Task.checkCancellation()
         _ = await UtteranceTranscriber.requestAuthorization()
         try Task.checkCancellation()
         guard CGPreflightScreenCaptureAccess() || CGRequestScreenCaptureAccess() else {
-            throw GatewayError.configurationRejected("Allow Screen Recording in System Settings, then quit and relaunch OpenDive.")
+            throw SessionPreparationError.screenRecording
         }
         try Task.checkCancellation()
         guard AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary) else {
-            throw GatewayError.configurationRejected("Allow Accessibility in System Settings, then start a session.")
+            throw SessionPreparationError.accessibility
         }
     }
 
@@ -61,7 +68,7 @@ final class SessionRunner {
             timing = try? TimingLog(directory: support.appendingPathComponent("OpenDive/sessions"))
         }
         engine = SessionEngine(
-            responder: gateway, voice: io.voice,
+            responder: responder, voice: io.voice,
             capture: { [weak self] in await self?.capture() },
             perform: { [weak self] command, frame in
                 guard let self, self.active else { throw CancellationError() }
@@ -111,7 +118,6 @@ final class SessionRunner {
         events = nil
         engine?.stop()
         engine = nil
-        gateway.invalidate()
         countdown.cancel()
         marks.tearDown()
         monitor.stop()

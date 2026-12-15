@@ -1,25 +1,25 @@
 import Foundation
 
-/// Everything that can go wrong talking to the gateway. Descriptions never contain the key,
+/// Everything that can go wrong in a session with the model. Descriptions never contain credentials,
 /// the request or the reply; they are safe to log.
 public enum GatewayError: Error, Equatable, Sendable {
-    /// The settings point somewhere OpenDive must not go, or at a model it must not use.
+    /// The session configuration is invalid or unsupported.
     case configurationRejected(String)
-    /// Nothing answered: the gateway is not running, the network is down, or the connection broke.
+    /// Nothing answered: the service is not running, the network is down, or the connection broke.
     case unreachable(String)
-    /// The gateway wants a key, or rejected the one in Settings.
+    /// The service wants a key, or rejected the saved credentials.
     case unauthorized(status: Int)
     case rateLimited(retryAfter: TimeInterval?)
-    /// The chain this request continues is gone (e.g. the gateway restarted); start a new one.
+    /// The chain this request continues is gone (e.g. the service restarted); start a new one.
     case previousResponseNotFound
-    /// The gateway refused this request (4xx). Retrying it unchanged will fail again.
+    /// The service refused this request (4xx). Retrying it unchanged will fail again.
     case rejected(status: Int, code: String?, message: String)
-    /// The gateway or the model failed (5xx, `response.failed`, an `error` event).
+    /// The service or the model failed (5xx, `response.failed`, an `error` event).
     case server(status: Int?, code: String?, message: String)
     case timedOut
     /// The stream closed before `response.completed`.
     case streamEndedEarly
-    /// The gateway sent something that is not a Responses event.
+    /// The service sent something that is not a session event.
     case malformedEvent(String)
 
     /// Worth trying again after a moment, unchanged.
@@ -32,7 +32,7 @@ public enum GatewayError: Error, Equatable, Sendable {
         }
     }
 
-    /// Maps a non-200 HTTP reply. The body is the gateway's `{"error":{code,message}}` when it has one.
+    /// Maps a non-200 HTTP reply. The body is the service's `{"error":{code,message}}` when it has one.
     init(status: Int, body: Data, retryAfter: TimeInterval? = nil) {
         let error = (try? JSONSerialization.jsonObject(with: body) as? [String: Any])?["error"] as? [String: Any]
         let code = error?["code"] as? String
@@ -82,15 +82,15 @@ extension GatewayError: CustomStringConvertible, LocalizedError {
     public var description: String {
         switch self {
         case .configurationRejected(let reason): return reason
-        case .unreachable(let reason): return "The gateway could not be reached: \(reason)"
-        case .unauthorized(let status): return "The gateway needs a valid key (HTTP \(status))."
-        case .rateLimited: return "The gateway is rate limiting requests."
-        case .previousResponseNotFound: return "The gateway no longer has the conversation."
-        case .rejected(let status, _, _): return "The gateway refused the request (HTTP \(status)). Check the selected model."
+        case .unreachable(let reason): return "The session service could not be reached: \(reason)"
+        case .unauthorized(let status): return "The session service rejected the sign-in (HTTP \(status))."
+        case .rateLimited: return "The session service is rate limiting requests."
+        case .previousResponseNotFound: return "The session service no longer has the conversation."
+        case .rejected(let status, _, _): return "The session service refused the request (HTTP \(status))."
         case .server: return "The model could not complete the request. Please try again."
-        case .timedOut: return "The gateway took too long to answer."
+        case .timedOut: return "The session service took too long to answer."
         case .streamEndedEarly: return "The reply stopped before it was complete."
-        case .malformedEvent: return "The gateway sent an unreadable event."
+        case .malformedEvent: return "The session service sent an unreadable event."
         }
     }
 
