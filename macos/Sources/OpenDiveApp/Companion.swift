@@ -14,6 +14,12 @@ struct Companion: View {
     var body: some View {
         VStack(spacing: 0) {
             header
+            if let message = panel.deliveryMessage {
+                Label(message, systemImage: "doc.text")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 18)
+            }
             if panel.compact {
                 HStack {
                     status
@@ -41,6 +47,18 @@ struct Companion: View {
         .onChange(of: draft.id) {
             composing = draft.canCompose
             if draft.phase == .takenOver { panel.compact = false }
+        }
+        .sheet(isPresented: Binding(
+            get: { panel.showingReader },
+            set: { if !$0 { panel.closeReader() } }
+        )) {
+            ReaderSheet(panel: panel)
+        }
+        .sheet(item: Binding(
+            get: { panel.review },
+            set: { if $0 == nil { panel.cancelReview() } }
+        )) { review in
+            TextEditSheet(panel: panel, review: review)
         }
         .sheet(isPresented: $panel.showingConnection) {
             ConnectionSheet(panel: panel)
@@ -119,6 +137,10 @@ struct Companion: View {
             .disabled(draft.phase == .takenOver)
             .help(panel.compact ? "Show draft" : "Compact mode")
             Menu {
+                Button("Read a window…", systemImage: "macwindow") { panel.showReader() }
+                Divider()
+                Button("Open in TextEdit…", systemImage: "doc.badge.plus") { panel.prepareReview() }
+                    .disabled(!panel.canReview)
                 Button("Save a copy…", systemImage: "square.and.arrow.down") { saveCopy() }
                     .keyboardShortcut("s")
                     .disabled(draft.exportData == nil)
@@ -133,6 +155,7 @@ struct Companion: View {
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
             .fixedSize()
+            .help("Read a window, open in TextEdit, save a copy or end the session")
         }
         .buttonStyle(.plain)
         .labelStyle(.iconOnly)

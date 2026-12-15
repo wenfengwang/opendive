@@ -15,11 +15,11 @@ let package = Package(
     targets: [
         .executableTarget(
             name: "OpenDiveApp",
-            dependencies: ["OpenDiveCore", "OpenDiveSpeech", "OpenDiveWorkspace"]
+            dependencies: ["OpenDiveContext", "OpenDiveCore", "OpenDiveDelivery", "OpenDiveSpeech", "OpenDiveWorkspace"]
         ),
         .testTarget(
             name: "OpenDiveAppTests",
-            dependencies: ["OpenDiveApp", "OpenDiveCore", "OpenDiveSpeech", "OpenDiveWorkspace"]
+            dependencies: ["OpenDiveApp", "OpenDiveContext", "OpenDiveCore", "OpenDiveDelivery", "OpenDiveSpeech", "OpenDiveWorkspace"]
         ),
         .target(name: "OpenDiveContext"),
         .target(name: "OpenDiveCore"),

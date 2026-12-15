@@ -22,6 +22,8 @@
     <string>26.0</string>
     <key>NSHighResolutionCapable</key>
     <true/>
+    <key>NSAppleEventsUsageDescription</key>
+    <string>Create a new TextEdit document containing the draft you review and approve.</string>
     <key>NSMicrophoneUsageDescription</key>
     <string>Record an instruction when you choose Dictate. Review it before sending.</string>
     <key>NSSpeechRecognitionUsageDescription</key>
