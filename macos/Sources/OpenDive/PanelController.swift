@@ -49,8 +49,10 @@ final class PanelController: NSObject, NSWindowDelegate {
         }
 
         window.title = "OpenDive"
+        window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         window.titlebarSeparatorStyle = .none
+        window.hasShadow = true
         window.delegate = self
         model.pinned = UserDefaults.standard.bool(forKey: Self.pinnedKey)
         window.level = model.pinned ? .floating : .normal
@@ -58,12 +60,12 @@ final class PanelController: NSObject, NSWindowDelegate {
 
         let content = WindowContent(
             model: model,
-            titleBarHeight: max(Layout.titleBarHeight, window.frame.height - window.contentLayoutRect.height),
+            titleBarHeight: Layout.titleBarHeight,
             start: { [weak self] in self?.requestStart() },
             pin: { [weak self] in self?.togglePin() },
             settings: { [weak self] in self?.openSettings() }
         )
-        window.contentView = glass(content, in: window)
+        window.contentView = glass(content, in: window, radius: Layout.windowRadius)
 
         barWindow.title = "OpenDive Session"
         barWindow.level = .floating
@@ -145,6 +147,10 @@ final class PanelController: NSObject, NSWindowDelegate {
     private func requestStart() {
         guard phase == .window, !model.preparing else { return }
         if let onStartRequested { onStartRequested() } else { start() }
+    }
+
+    func waitForTransition() async {
+        await transition?.value
     }
 
     func start() {

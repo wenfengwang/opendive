@@ -2,11 +2,20 @@ import SwiftUI
 
 enum Theme {
     static let glass = LinearGradient(
-        colors: [Color(hex: 0x4B668F), Color(hex: 0x395A8D), Color(hex: 0x44668E)],
-        startPoint: .topLeading,
-        endPoint: .bottomTrailing
+        stops: [
+            .init(color: Color(hex: 0x657689), location: 0),
+            .init(color: Color(hex: 0x385D90), location: 0.34),
+            .init(color: Color(hex: 0x31558F), location: 0.55),
+            .init(color: Color(hex: 0x4B6D94), location: 0.86),
+            .init(color: Color(hex: 0x3E618E), location: 1)
+        ],
+        startPoint: UnitPoint(x: 0.15, y: 0),
+        endPoint: UnitPoint(x: 0.78, y: 1)
     )
-    static let barGlass = Color(hex: 0x54789C)
+    static let barGlass = LinearGradient(
+        colors: [Color(hex: 0x5080A6), Color(hex: 0x6586A6)],
+        startPoint: .top, endPoint: .bottom
+    )
     static let steel = Color(hex: 0x4E6E8F)
     static let surface = Color.white
     static let hairline = Color.black.opacity(0.08)

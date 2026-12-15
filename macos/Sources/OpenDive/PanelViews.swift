@@ -22,54 +22,61 @@ struct WindowContent: View {
     @State private var hovering = false
 
     var body: some View {
-        ZStack {
-            Theme.glass.opacity(opaque ? 1 : 0.8)
-            VStack(spacing: 0) {
-                Color.clear.frame(height: titleBarHeight)
-                Rectangle().fill(.black.opacity(0.14)).frame(height: 1)
-                HStack(spacing: 0) {
-                    Spacer()
-                    UtilityButton(
-                        symbol: model.pinned ? "pin.fill" : "pin",
-                        label: model.pinned ? "Unpin window" : "Keep window on top",
-                        action: pin
-                    )
-                    .accessibilityValue(model.pinned ? "On" : "Off")
-                    UtilityButton(symbol: "gearshape", label: "Settings", action: settings)
-                }
-                .padding(.trailing, 14)
-                .padding(.top, 7)
-                Spacer()
-            }
+        ZStack(alignment: .topLeading) {
+            Theme.glass.opacity(opaque ? 1 : 0.92)
 
-            VStack(spacing: 18) {
-                Button(action: start) {
-                    ZStack {
-                        if showProgress && model.preparing {
-                            ProgressView().controlSize(.small)
-                        } else {
-                            Image(systemName: "play.fill")
-                                .font(.system(size: 22))
-                                .offset(x: 2)
-                        }
+            Text("OpenDive")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: Layout.windowSize.width, height: titleBarHeight)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            Rectangle()
+                .fill(.black.opacity(0.13))
+                .frame(height: 1)
+                .offset(y: titleBarHeight - 1)
+
+            HStack(spacing: 0) {
+                UtilityButton(
+                    symbol: model.pinned ? "pin.fill" : "pin",
+                    label: model.pinned ? "Unpin window" : "Keep window on top",
+                    action: pin
+                )
+                .accessibilityValue(model.pinned ? "On" : "Off")
+                UtilityButton(symbol: "gearshape", label: "Settings", action: settings)
+            }
+            .position(x: Layout.windowSize.width - 46, y: Layout.utilityCenterY(titleHeight: titleBarHeight))
+
+            Button(action: start) {
+                Group {
+                    if showProgress && model.preparing {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Image(systemName: "play.fill")
+                            .resizable().scaledToFit()
+                            .frame(width: 18, height: 20)
+                            .offset(x: 2)
                     }
-                    .frame(width: 74, height: 74)
-                    .foregroundStyle(.white)
                 }
-                .buttonStyle(PlayStyle(pressed: model.pressed || model.preparing, hovering: hovering))
-                .keyboardShortcut(.defaultAction)
-                .onHover { hovering = $0 }
-                .accessibilityLabel(model.preparing ? "Preparing session" : "Start session")
-                .accessibilityIdentifier("startSession")
-                .help("Start session (Return)")
-
-                Text(showProgress && model.preparing ? "Preparing session…" : "Click to start a session")
-                    .font(.system(size: 12))
-                    .foregroundStyle(.white.opacity(contrast == .increased ? 1 : 0.73))
-                    .accessibilityHidden(true)
+                .foregroundStyle(.white)
+                .frame(width: Layout.playFrame.width, height: Layout.playFrame.height)
             }
-            .offset(y: 10)
+            .buttonStyle(PlayStyle(pressed: model.pressed || model.preparing, hovering: hovering))
+            .keyboardShortcut(.defaultAction)
+            .onHover { hovering = $0 }
+            .accessibilityLabel(model.preparing ? "Preparing session" : "Start session")
+            .accessibilityIdentifier("startSession")
+            .help("Start session (Return)")
+            .position(x: Layout.playFrame.midX, y: Layout.playFrame.midY)
+
+            Text(showProgress && model.preparing ? "Preparing session…" : "Click to start a session")
+                .font(.system(size: 12))
+                .foregroundStyle(.white.opacity(contrast == .increased ? 1 : 0.73))
+                .accessibilityHidden(true)
+                .position(x: Layout.playFrame.midX, y: Layout.hintCenterY)
         }
+        .frame(width: Layout.windowSize.width, height: Layout.windowSize.height)
+        .clipShape(RoundedRectangle(cornerRadius: Layout.windowRadius, style: .continuous))
         .task(id: model.preparing) {
             showProgress = false
             guard model.preparing else { return }
@@ -109,19 +116,26 @@ private struct PlayStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         let down = pressed || configuration.isPressed
-        let fill = down ? 0.21 : (hovering ? 0.17 : 0.1)
+        let top = down ? 0.13 : (hovering ? 0.26 : 0.21)
+        let bottom = down ? 0.06 : (hovering ? 0.15 : 0.095)
         configuration.label
-            .background(
-                LinearGradient(
-                    colors: [.white.opacity(fill + 0.07), .white.opacity(fill - 0.025)],
-                    startPoint: .top, endPoint: .bottom
-                ), in: Circle()
-            )
-            .overlay(Circle().strokeBorder(.white.opacity(0.28), lineWidth: 1))
+            .background {
+                Circle().fill(
+                    LinearGradient(colors: [.white.opacity(top), .white.opacity(bottom)],
+                                   startPoint: .top, endPoint: .bottom)
+                )
+                if down {
+                    let radius = Layout.playFrame.width / 2
+                    Circle().fill(RadialGradient(
+                        colors: [.clear, .black.opacity(0.12)],
+                        center: UnitPoint(x: 0.5, y: 0.52), startRadius: radius - 6, endRadius: radius
+                    ))
+                }
+            }
+            .overlay(Circle().strokeBorder(.white.opacity(down ? 0.21 : 0.28), lineWidth: 1))
             .contentShape(Circle())
-            .scaleEffect(down && !reduceMotion ? 0.95 : 1)
-            .animation(.easeOut(duration: Morph.pressDuration), value: down)
-            .animation(.easeOut(duration: Morph.pressDuration), value: hovering)
+            .animation(reduceMotion ? nil : .easeOut(duration: Morph.pressDuration), value: down)
+            .animation(reduceMotion ? nil : .easeOut(duration: Morph.pressDuration), value: hovering)
     }
 }
 
@@ -154,22 +168,22 @@ struct BarContent: View {
     @State private var hovering = false
 
     var body: some View {
-        HStack(spacing: 0) {
-            HStack(spacing: 8) {
-                Waveform(levels: model.levels)
-                TranscriptLine(transcript: model.transcript)
-            }
-            .padding(.leading, 43)
-            .padding(.trailing, 8)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .overlay { PointerArea(onDragEnd: moved).accessibilityHidden(true) }
-
+        ZStack(alignment: .topLeading) {
+            Capsule().fill(Theme.barGlass.opacity(opaque ? 1 : 0.91))
+            Waveform(levels: model.levels)
+                .position(x: Layout.waveFrame.midX, y: Layout.waveFrame.midY)
+            TranscriptLine(transcript: model.transcript)
+                .frame(width: Layout.transcriptFrame.width, height: Layout.transcriptFrame.height)
+                .position(x: Layout.transcriptFrame.midX, y: Layout.transcriptFrame.midY)
+            PointerArea(onDragEnd: moved)
+                .frame(width: Layout.stopFrame.minX - 4, height: Layout.barSize.height)
+                .accessibilityHidden(true)
             Button(action: stop) {
                 Text("Stop")
                     .font(.system(size: 14))
                     .foregroundStyle(.white)
-                    .frame(width: 58, height: 32)
-                    .background(.white.opacity(hovering ? 0.32 : 0.22), in: Capsule())
+                    .frame(width: Layout.stopFrame.width, height: Layout.stopFrame.height)
+                    .background(.white.opacity(hovering ? 0.27 : 0.17), in: Capsule())
                     .contentShape(Capsule())
             }
             .buttonStyle(.plain)
@@ -177,17 +191,16 @@ struct BarContent: View {
             .accessibilityLabel("Stop session")
             .accessibilityIdentifier("stopSession")
             .help("Stop session")
-            .padding(.trailing, 16)
+            .position(x: Layout.stopFrame.midX, y: Layout.stopFrame.midY)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Theme.barGlass.opacity(opaque ? 1 : 0.76), in: Capsule())
-        .overlay(Capsule().strokeBorder(.white.opacity(0.16), lineWidth: 1).allowsHitTesting(false))
+        .frame(width: Layout.barSize.width, height: Layout.barSize.height)
+        .overlay(Capsule().strokeBorder(.white.opacity(0.12), lineWidth: 0.5).allowsHitTesting(false))
     }
 }
 
 private struct Waveform: View {
     let levels: [Double]
-    private let idle: [CGFloat] = [5, 11, 20, 12, 15, 5]
+    private let idle: [CGFloat] = [5, 13, 20, 9, 15, 5]
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -198,7 +211,7 @@ private struct Waveform: View {
                     .frame(width: 2, height: idle[index] + (reduceMotion ? 0 : levels[index] * 10))
             }
         }
-        .frame(width: 22, height: 32)
+        .frame(width: Layout.waveFrame.width, height: Layout.waveFrame.height)
         .animation(.linear(duration: 0.075), value: levels)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Session active. Microphone and screen sharing on.")
