@@ -10,13 +10,59 @@ const research = [
   ["safety", "Safety and privacy", "Taking over the mouse can pause a task. Stop ends it.", "M12 2 4 5v6c0 5 4 9 8 11 4-2 8-6 8-11V5l-8-3Zm-3.5 10 2.5 2.5 4.5-5"],
 ];
 
+const contribute = "Tell us about a task you’d like to guide by voice. Where would you want the assistant to pause or let you take over?";
+
 const questions = [
+  ["What is Open Skydive?", "Open Skydive is an independent, open-source alternative to OpenAI Skydive. Our goal is a local-first desktop agent for macOS that you can guide by voice or text in real time. It’s in early development."],
   ["Can I try Open Skydive today?", "You can watch the simulated concept and read three research notes. There’s no desktop app to install yet. The chart and sample requests show ideas beyond the first pilot."],
+  ["Is Open Skydive free and open source?", "Yes. Open Skydive’s original work is released under the MIT License and developed in the open on GitHub."],
+  ["Is Open Skydive affiliated with OpenAI?", "No. Open Skydive is an independent project inspired by OpenAI’s Skydive. It is not affiliated with or endorsed by OpenAI."],
+  ["Which platforms will Open Skydive support?", "The first pilot targets macOS. We haven’t committed to other platforms yet."],
   ["What does local-first mean?", "Our goal for the first pilot is to process voice, text and screen content on your Mac. We haven’t tested how quickly or reliably a local model can respond."],
-  ["Is this an OpenAI project?", "No. Open Skydive is an independent project inspired by OpenAI’s Skydive. We have no affiliation with OpenAI."],
   ["Does this site use my microphone or screen?", "No. The animation and examples use sample data. They run in your browser without recording audio, reading your screen or controlling any apps."],
-  ["How can I contribute?", <>Tell us about a task you’d like to guide by voice. Where would you want the assistant to pause or let you take over? <a href={repository + "/issues"}>Share an example on GitHub</a>.</>],
+  ["How can I contribute?", <>{contribute} <a href={repository + "/issues"}>Share an example on GitHub</a>.</>, contribute + " Share an example on GitHub."],
 ];
+
+const structuredData = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebSite",
+      "@id": "https://opendive.ai/#website",
+      url: "https://opendive.ai/",
+      name: "Open Skydive",
+      inLanguage: "en",
+      publisher: { "@id": "https://opendive.ai/#organization" },
+    },
+    {
+      "@type": "Organization",
+      "@id": "https://opendive.ai/#organization",
+      name: "Open Skydive",
+      url: "https://opendive.ai/",
+      sameAs: [repository],
+    },
+    {
+      "@type": "SoftwareSourceCode",
+      name: "Open Skydive",
+      alternateName: "Open-source OpenAI Skydive alternative",
+      description: "An independent, open-source alternative to OpenAI Skydive: an early-stage, local-first macOS agent you guide by voice or text in real time. Not affiliated with OpenAI.",
+      url: "https://opendive.ai/",
+      codeRepository: repository,
+      license: "https://opensource.org/licenses/MIT",
+      creativeWorkStatus: "In development",
+      keywords: "open source OpenAI Skydive, OpenAI Skydive alternative, voice controlled computer use agent, macOS",
+      author: { "@id": "https://opendive.ai/#organization" },
+    },
+    {
+      "@type": "FAQPage",
+      mainEntity: questions.map(([question, answer, text = answer]) => ({
+        "@type": "Question",
+        name: question,
+        acceptedAnswer: { "@type": "Answer", text },
+      })),
+    },
+  ],
+};
 
 function Logo() {
   return (
@@ -66,7 +112,7 @@ function Hero() {
       </header>
       <div className="heroCopy">
         <span className="status">In development</span>
-        <h1 id="title">Talk to your<br />computer.</h1>
+        <h1 id="title"><span className="kicker">Open Skydive: the open-source OpenAI Skydive alternative</span>Talk to your<br />computer.</h1>
         <p>Our goal is an open-source, local-first desktop agent for macOS that you can guide by voice or text in real time.</p>
         <div className="heroActions">
           <Concept />
@@ -81,6 +127,7 @@ function Hero() {
 export default function Page() {
   return (
     <main>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData).replace(/</g, "\\u003c") }} />
       <Hero />
       <section id="vision" className="article sectionGrid">
         <div>
@@ -120,7 +167,7 @@ export default function Page() {
       </section>
       <footer>
         <Logo />
-        <span>An independent project.</span>
+        <span>An independent open-source project, not affiliated with OpenAI.</span>
         <Github />
       </footer>
     </main>
