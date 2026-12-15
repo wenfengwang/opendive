@@ -193,6 +193,7 @@ struct ConnectionSheet: View {
                 .foregroundStyle(.secondary)
             Toggle("Allow these requests for this session", isOn: $approved)
             HStack {
+                SheetStopButton(panel: panel)
                 Spacer()
                 Button("Cancel") { panel.showingConnection = false }
                     .keyboardShortcut(.cancelAction)

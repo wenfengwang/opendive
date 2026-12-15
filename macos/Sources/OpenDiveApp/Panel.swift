@@ -1,6 +1,8 @@
 import Foundation
 import Observation
+import OpenDiveContext
 import OpenDiveCore
+import OpenDiveDelivery
 import OpenDiveSpeech
 import OpenDiveWorkspace
 
@@ -9,6 +11,11 @@ import OpenDiveWorkspace
 final class Panel {
     let workspace = Workspace()
     let voice = VoiceInput()
+    let window: WindowContext
+    private let delivery: TextEditDelivery
+    private var deliveryDraftID: UUID?
+    private(set) var showingReader = false
+    private(set) var review: TextEditDelivery.Review?
     var draft: WorkspaceDraft { workspace.selected }
     var language = VoiceInput.Language.english
     var pinned = true
@@ -16,40 +23,109 @@ final class Panel {
     var showingConnection = false
     var confirmingEnd = false
 
+    init(window: WindowContext = WindowContext(), delivery: TextEditDelivery = TextEditDelivery()) {
+        self.window = window
+        self.delivery = delivery
+    }
+
     var hasContent: Bool {
         workspace.drafts.contains { !$0.text.isEmpty || !$0.composer.isEmpty || $0.canStop }
     }
 
-    func select(_ id: UUID) {
+    func showReader() {
+        guard !showingReader, review == nil else { return }
         voice.cancel()
+        showingReader = true
+    }
+
+    func chooseWindow() {
+        guard showingReader, !window.isActive else { return }
+        window.choose()
+    }
+
+    func closeReader() {
+        window.stop()
+        showingReader = false
+    }
+
+    private var stableDraft: Bool {
+        [.completed, .stopped, .needsInput].contains(draft.phase)
+    }
+
+    var canReview: Bool {
+        !showingReader && stableDraft && delivery.canOpen(draftID: draft.id, text: draft.text)
+    }
+
+    func prepareReview() {
+        guard canReview else { return }
+        voice.cancel()
+        review = delivery.prepare(draftID: draft.id, text: draft.text)
+    }
+
+    func cancelReview() {
+        guard review != nil else { return }
+        review = nil
+        delivery.cancel()
+    }
+
+    func confirmReview(_ item: TextEditDelivery.Review) {
+        guard item.id == review?.id else { return }
+        guard stableDraft else { return cancelReview() }
+        review = nil
+        deliveryDraftID = item.draftID
+        delivery.confirm(item, draftID: draft.id, text: draft.text)
+    }
+
+    var deliveryMessage: String? {
+        guard draft.id == deliveryDraftID else { return nil }
+        switch delivery.phase {
+        case .opening: return "Requesting a new TextEdit document…"
+        case .unverified: return "Check TextEdit. OpenDive couldn’t verify the document."
+        case .failed(let message): return message
+        case .idle, .reviewing: return nil
+        }
+    }
+
+    private func clearTools() {
+        voice.cancel()
+        closeReader()
+        review = nil
+        delivery.cancel()
+    }
+
+    func select(_ id: UUID) {
+        clearTools()
         workspace.select(id)
     }
 
     func add() {
-        voice.cancel()
+        clearTools()
         workspace.add()
     }
 
     func submit() {
-        guard !voice.isActive, draft.canSubmit else { return }
+        guard !voice.isActive, !showingReader, review == nil, draft.canSubmit else { return }
         draft.submit()
     }
 
     func stop() {
-        voice.cancel()
+        clearTools()
+        showingConnection = false
         draft.stop()
     }
 
     func takeOver() {
-        voice.cancel()
+        clearTools()
         compact = false
         draft.takeOver()
     }
 
     func end() {
-        voice.cancel()
+        clearTools()
         showingConnection = false
         confirmingEnd = false
+        deliveryDraftID = nil
+        delivery.endSession()
         workspace.endSession()
     }
 
