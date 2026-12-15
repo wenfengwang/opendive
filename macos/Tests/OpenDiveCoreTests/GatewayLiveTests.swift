@@ -5,8 +5,10 @@ import ImageIO
 import Testing
 @testable import OpenDiveCore
 
-/// Talks to the real gateway. Opt in with `OPENDIVE_LIVE_TESTS=1 swift test --filter GatewayLive`.
-/// Optional: `OPENDIVE_GATEWAY_URL`, `OPENDIVE_GATEWAY_KEY` (never printed).
+/// Live tests send generated speech and images to the gateway with response storage enabled.
+/// Set `OPENDIVE_LIVE_TESTS=1` to run them. Also setting `OPENDIVE_LIVE_SCREEN=1` permits
+/// tests using screenFrame() to capture and upload the real main display.
+/// Optional gateway overrides are `OPENDIVE_GATEWAY_URL` and `OPENDIVE_GATEWAY_KEY`.
 @Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["OPENDIVE_LIVE_TESTS"] == "1"))
 struct GatewayLiveTests {
     static let environment = ProcessInfo.processInfo.environment
@@ -32,10 +34,19 @@ struct GatewayLiveTests {
         return WAV.encode(pcm16: pcm, sampleRate: 16_000)
     }
 
-    /// The main display, downscaled to 1280 px wide JPEG, the size OpenDive sends.
-    static func screenFrame() throws -> Data {
+    static func allowsScreenCapture(_ flags: [String: String]) -> Bool {
+        flags["OPENDIVE_LIVE_TESTS"] == "1" && flags["OPENDIVE_LIVE_SCREEN"] == "1"
+    }
+
+    private static func screenFrame() throws -> Data {
+        guard allowsScreenCapture(environment) else {
+            print("LIVE frame — generated mail draft, 1280 × 800")
+            return try composeFrame()
+        }
+        print("LIVE frame — real main display, scaled to 1280 px on the long edge")
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("opendive-live-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
+                                                attributes: [.posixPermissions: 0o700])
         defer { try? FileManager.default.removeItem(at: directory) }
         let png = directory.appendingPathComponent("screen.png"), jpeg = directory.appendingPathComponent("screen.jpg")
         try run("/usr/sbin/screencapture", ["-x", "-m", png.path])
@@ -43,8 +54,8 @@ struct GatewayLiveTests {
         return try Data(contentsOf: jpeg)
     }
 
-    /// A 1280 × 800 mail draft to Anna with a blue Send button whose centre is at grid (898, 100).
-    static func composeFrame() throws -> Data {
+    /// The default draft has a large Send button at (898, 100). The small one puts it next to Save.
+    static func composeFrame(smallSend: Bool = false) throws -> Data {
         let width = 1280, height = 800
         let context = try #require(CGContext(
             data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
@@ -69,8 +80,15 @@ struct GatewayLiveTests {
         fill(CGRect(x: 0, y: 0, width: width, height: height), 1, 1, 1)
         fill(CGRect(x: 0, y: top(0, 40), width: CGFloat(width), height: 40), 0.92, 0.92, 0.92)
         text("New Message", x: 560, y: 12, size: 16)
-        fill(CGRect(x: 1100, y: top(60, 40), width: 100, height: 40), 0.0, 0.45, 0.95)
-        text("Send", x: 1130, y: 70, size: 18, white: true)
+        if smallSend {
+            fill(CGRect(x: 128, y: top(704, 32), width: 64, height: 32), 0.0, 0.45, 0.95)
+            text("Send", x: 142, y: 711, size: 15, white: true)
+            fill(CGRect(x: 204, y: top(704, 32), width: 64, height: 32), 0.85, 0.85, 0.85)
+            text("Save", x: 218, y: 711, size: 15)
+        } else {
+            fill(CGRect(x: 1100, y: top(60, 40), width: 100, height: 40), 0.0, 0.45, 0.95)
+            text("Send", x: 1130, y: 70, size: 18, white: true)
+        }
         text("To: anna@example.com", x: 40, y: 130, size: 18)
         text("Subject: Running late", x: 40, y: 180, size: 18)
         text("Hi Anna, I'll be about twenty minutes late. Sorry!", x: 40, y: 260, size: 18)
@@ -82,7 +100,7 @@ struct GatewayLiveTests {
         return data as Data
     }
 
-    static func run(_ tool: String, _ arguments: [String]) throws {
+    private static func run(_ tool: String, _ arguments: [String]) throws {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: tool)
         process.arguments = arguments
@@ -127,23 +145,51 @@ struct GatewayLiveTests {
         var completed: TimeInterval
         var text: String
         var completion: GatewayCompletion?
+        var calledFunction = false
     }
 
-    static func measure(_ stream: AsyncThrowingStream<GatewayEvent, Error>) async throws -> Timing {
-        let start = Date()
+    struct Samples {
+        var firstText: [TimeInterval] = []
+        var completed: [TimeInterval] = []
+
+        mutating func record(_ timing: Timing) {
+            if let first = timing.firstText { firstText.append(first) }
+            completed.append(timing.completed)
+        }
+    }
+
+    static func medianMS(_ values: [TimeInterval]) -> String {
+        guard !values.isEmpty else { return "-" }
+        let sorted = values.sorted(), middle = sorted.count / 2
+        let seconds = sorted.count.isMultiple(of: 2) ? (sorted[middle - 1] + sorted[middle]) / 2 : sorted[middle]
+        return String(Int((seconds * 1000).rounded()))
+    }
+
+    private static func measure(_ client: GatewayClient, _ request: GatewayRequest) async throws -> Timing {
+        try await measure { client.stream(request) }
+    }
+
+    static func measure(
+        now: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
+        _ startStream: () async -> AsyncThrowingStream<GatewayEvent, Error>
+    ) async throws -> Timing {
+        let start = now()
+        let stream = await startStream()
         var timing = Timing(firstText: nil, completed: 0, text: "", completion: nil)
         for try await event in stream {
             switch event {
             case .textDelta(let delta):
-                if timing.firstText == nil { timing.firstText = Date().timeIntervalSince(start) }
+                if !delta.isEmpty, timing.firstText == nil { timing.firstText = now() - start }
                 timing.text += delta
             case .completed(let completion):
                 timing.completion = completion
-            case .created, .functionCall:
+            case .functionCall:
+                timing.calledFunction = true
+            case .created:
                 break
             }
         }
-        timing.completed = Date().timeIntervalSince(start)
+        timing.completed = now() - start
         return timing
     }
 
@@ -157,7 +203,44 @@ struct GatewayLiveTests {
         text.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
     }
 
+    static func smallSendRequest(audio: Data) throws -> GatewayRequest {
+        let jpeg = try composeFrame(smallSend: true)
+        return GatewayRequest(input: [.user([header(), .jpeg(jpeg, detail: .auto), .wav(audio)])],
+                              instructions: Persona.instructions())
+    }
+
+    static func pointsOnlyToSmallSend(_ timing: Timing) -> Bool {
+        guard timing.completion?.status == "completed", !timing.calledFunction else { return false }
+        var parser = StepParser()
+        let output = parser.append(timing.text) + parser.finish()
+        var pointed = false
+        for item in output {
+            switch item {
+            case .speech:
+                continue
+            case .command(.action(.point(let x, let y, _)), _):
+                // The 64 × 32 button begins at pixel (128, 704) on a 1280 × 800 image.
+                guard !pointed, (100..<150).contains(x), (880..<920).contains(y) else { return false }
+                pointed = true
+            default:
+                return false
+            }
+        }
+        return pointed
+    }
+
     // MARK: Tests
+
+    @Test(arguments: [
+        ("en-US", "Samantha", "Point to the Send button on screen. Don't click anything."),
+        ("zh-CN", "Tingting", "请指一下屏幕上的发送按钮。不要点击。"),
+    ])
+    func pointsToSmallSendWithoutTranscript(language: String, speaker: String, words: String) async throws {
+        let request = try Self.smallSendRequest(audio: Self.speech(words, voice: speaker))
+        let timing = try await Self.measure(GatewayClient(configuration: configuration), request)
+        Self.report("generated small Send, \(language)", timing)
+        #expect(Self.pointsOnlyToSmallSend(timing), "Expected one point inside Send and no other actions")
+    }
 
     @Test func offersAstraWithAudioInput() async throws {
         let models = try await GatewayClient(configuration: configuration).models()
@@ -168,17 +251,17 @@ struct GatewayLiveTests {
 
     @Test func streamsTextAndChains() async throws {
         let client = GatewayClient(configuration: configuration)
-        let first = try await Self.measure(client.stream(GatewayRequest(
+        let first = try await Self.measure(client, GatewayRequest(
             input: [.user([.text("My secret word is PELICAN. Reply with just OK.")])],
             instructions: "Reply in a few words."
-        )))
+        ))
         Self.report("text only", first)
         let id = try #require(first.completion?.responseID)
-        let second = try await Self.measure(client.stream(GatewayRequest(
+        let second = try await Self.measure(client, GatewayRequest(
             input: [.user([.text("What is my secret word? One word.")])],
             instructions: "Reply in a few words.",
             previousResponseID: id
-        )))
+        ))
         Self.report("text only, chained", second)
         #expect(second.text.uppercased().contains("PELICAN"))
     }
@@ -191,13 +274,12 @@ struct GatewayLiveTests {
         let client = GatewayClient(configuration: configuration)
         let wav = try Self.speech(sentence, voice: voice)
         let frame = try Self.screenFrame()
-        let timing = try await Self.measure(client.stream(GatewayRequest(
+        let timing = try await Self.measure(client, GatewayRequest(
             input: [.user([Self.header(), .jpeg(frame, detail: .auto), .wav(wav)])],
             instructions: Persona.instructions()
-        )))
+        ))
         Self.report("persona audio+frame \(language)", timing)
         let lines = Self.lines(timing.text)
-        print("LIVE reply \(language): \(lines)")
         let first = try #require(lines.first)
         #expect(first.hasPrefix("open \""), "the command comes first: \(first)")
         let speech = lines.filter { line in
@@ -217,24 +299,22 @@ struct GatewayLiveTests {
     @Test func asksBeforeSendingThenConfirmsTheClick() async throws {
         let client = GatewayClient(configuration: configuration)
         let frame = try Self.composeFrame()
-        let ask = try await Self.measure(client.stream(GatewayRequest(
+        let ask = try await Self.measure(client, GatewayRequest(
             input: [.user([Self.header("Send this email to Anna."), .jpeg(frame, detail: .auto), .wav(try Self.speech("Send this email to Anna."))])],
             instructions: Persona.instructions()
-        )))
+        ))
         Self.report("persona outward ask", ask)
-        print("LIVE reply outward ask: \(Self.lines(ask.text))")
         #expect(!Self.lines(ask.text).contains { $0.hasPrefix("click ") || $0.hasPrefix("confirm ") || $0.hasPrefix("press ") },
                 "nothing goes out before a yes")
         #expect(ask.text.contains("?"), "asks a short yes-or-no question")
 
-        let yes = try await Self.measure(client.stream(GatewayRequest(
+        let yes = try await Self.measure(client, GatewayRequest(
             input: [.user([Self.header("Yes, send it."), .jpeg(frame, detail: .auto), .wav(try Self.speech("Yes, send it."))])],
             instructions: Persona.instructions(),
             previousResponseID: try #require(ask.completion?.responseID)
-        )))
+        ))
         Self.report("persona outward yes", yes)
         let lines = Self.lines(yes.text)
-        print("LIVE reply outward yes: \(lines)")
         #expect(!lines.contains { $0.hasPrefix("click ") }, "never a plain click on Send")
         let confirm = try #require(lines.first { $0.hasPrefix("confirm ") && $0 != "confirm cancel" })
         let numbers = confirm.split(separator: " ").dropFirst().compactMap { Double($0) }
@@ -246,12 +326,11 @@ struct GatewayLiveTests {
     @Test func chattingNeedsNoCommands() async throws {
         let client = GatewayClient(configuration: configuration)
         let wav = try Self.speech("What's a good name for a goldfish?")
-        let timing = try await Self.measure(client.stream(GatewayRequest(
+        let timing = try await Self.measure(client, GatewayRequest(
             input: [.user([Self.header(), .jpeg(try Self.screenFrame(), detail: .auto), .wav(wav)])],
             instructions: Persona.instructions()
-        )))
+        ))
         Self.report("persona chat", timing)
-        print("LIVE reply chat: \(Self.lines(timing.text))")
         let commands = Self.lines(timing.text).filter { $0.hasPrefix("click ") || $0.hasPrefix("open ") || $0.hasPrefix("type ") }
         #expect(commands.isEmpty)
     }
@@ -268,24 +347,31 @@ struct GatewayLiveTests {
             await conversation.stage([.user([.wav(wav)])])
             await conversation.settle()
             #expect(await conversation.headID != nil)
-            let a = try await Self.measure(conversation.respond([.user([.text("The user stopped speaking.")])]))
+            let a = try await Self.measure {
+                await conversation.respond([.user([.text("The user stopped speaking.")])])
+            }
             Self.report("conversation staged #\(round)", a)
-            print("LIVE reply staged #\(round): \(Self.lines(a.text))")
-            staged.append(a.firstText ?? a.completed)
 
             let fresh = GatewayConversation(responder: client, instructions: Persona.instructions())
-            let b = try await Self.measure(fresh.respond([.user([Self.header(), .jpeg(frame, detail: .auto), .wav(wav)])]))
+            let b = try await Self.measure {
+                await fresh.respond([.user([Self.header(), .jpeg(frame, detail: .auto), .wav(wav)])])
+            }
             Self.report("conversation unstaged #\(round)", b)
-            unstaged.append(b.firstText ?? b.completed)
+            if let firstStaged = a.firstText, let firstUnstaged = b.firstText {
+                staged.append(firstStaged)
+                unstaged.append(firstUnstaged)
+            }
             #expect(Self.lines(a.text).prefix(2).contains { $0.hasPrefix("url ") || $0.hasPrefix("open ") }, "acts at once")
         }
-        print("LIVE staged first-text \(staged.map { Int($0 * 1000) }) vs unstaged \(unstaged.map { Int($0 * 1000) })")
+        print("LIVE matched pairs \(staged.count)/3, staged first-text \(staged.map { Int($0 * 1000) }) vs unstaged \(unstaged.map { Int($0 * 1000) })")
     }
 
     @Test func cancellingStopsAtOnceAndTheChainCarriesOn() async throws {
         let client = GatewayClient(configuration: configuration)
         let conversation = GatewayConversation(responder: client, instructions: "Follow the user's instructions exactly.")
-        let warm = try await Self.measure(conversation.respond([.user([.text("Remember the word HERON. Reply OK.")])]))
+        let warm = try await Self.measure {
+            await conversation.respond([.user([.text("Remember the word HERON. Reply OK.")])])
+        }
         #expect(warm.completion != nil)
 
         let long = await conversation.respond([.user([.text("Count from 1 to 300, one number per line.")])])
@@ -293,16 +379,17 @@ struct GatewayLiveTests {
         while let event = try await iterator.next() {
             if case .textDelta = event { break }
         }
-        let cancelStart = Date()
+        let cancelStart = ProcessInfo.processInfo.systemUptime
         await conversation.cancelReply()
         #expect(try await iterator.next() == nil)
-        let cancelMs = Date().timeIntervalSince(cancelStart) * 1000
+        let cancelMs = (ProcessInfo.processInfo.systemUptime - cancelStart) * 1000
         print("LIVE cancel to stream end \(String(format: "%.1f", cancelMs)) ms")
         #expect(cancelMs < 100)
 
-        let next = try await Self.measure(conversation.respond([.user([.text("Stop counting. What word did I ask you to remember? One word.")])]))
+        let next = try await Self.measure {
+            await conversation.respond([.user([.text("Stop counting. What word did I ask you to remember? One word.")])])
+        }
         Self.report("after cancel", next)
-        print("LIVE reply after cancel: \(Self.lines(next.text))")
         #expect(next.text.uppercased().contains("HERON"))
     }
 
@@ -313,8 +400,8 @@ struct GatewayLiveTests {
         }
     }
 
-    /// The latency table in the `GatewayClient` notes. Slow (about three minutes); opt in with
-    /// `OPENDIVE_LIVE_TESTS=1 OPENDIVE_LIVE_BENCHMARK=1 swift test --filter GatewayLive/benchmark`.
+    /// The original GatewayClient measurements used a real screen. This benchmark defaults
+    /// to a generated image and requires OPENDIVE_LIVE_BENCHMARK=1 in addition to live tests.
     @Test(.enabled(if: environment["OPENDIVE_LIVE_BENCHMARK"] == "1"))
     func benchmark() async throws {
         let client = GatewayClient(configuration: configuration)
@@ -322,45 +409,40 @@ struct GatewayLiveTests {
         let mandarin = try Self.speech("请帮我打开备忘录。", voice: "Tingting")
         let frame = try Self.screenFrame()
         let persona = Persona.instructions()
-        var results: [String: [(TimeInterval, TimeInterval)]] = [:]
+        var results: [String: Samples] = [:]
 
-        func record(_ label: String, _ timing: Timing) {
-            results[label, default: []].append((timing.firstText ?? timing.completed, timing.completed))
-        }
-        func run(_ label: String, _ content: [GatewayContent], trial: Int) async throws {
+        func run(_ label: String, _ content: [GatewayContent]) async throws {
             // A unique first line keeps each trial out of the prompt cache beyond the shared prefix.
             let header = GatewayContent.text("Trial \(UUID().uuidString)")
-            let timing = try await Self.measure(client.stream(GatewayRequest(input: [.user([header] + content)], instructions: persona)))
-            record(label, timing)
+            let timing = try await Self.measure(client, GatewayRequest(input: [.user([header] + content)], instructions: persona))
+            results[label, default: Samples()].record(timing)
         }
 
-        for trial in 0..<5 {
-            try await run("text only", [Self.header("Open the Notes app.")], trial: trial)
-            try await run("audio EN", [Self.header(), .wav(english)], trial: trial)
-            try await run("audio ZH", [Self.header(), .wav(mandarin)], trial: trial)
-            try await run("audio EN + frame, low", [Self.header(), .jpeg(frame, detail: .low), .wav(english)], trial: trial)
-            try await run("audio EN + frame, auto", [Self.header(), .jpeg(frame, detail: .auto), .wav(english)], trial: trial)
-            try await run("audio ZH + frame, auto", [Self.header(), .jpeg(frame, detail: .auto), .wav(mandarin)], trial: trial)
+        for _ in 0..<5 {
+            try await run("text only", [Self.header("Open the Notes app.")])
+            try await run("audio EN", [Self.header(), .wav(english)])
+            try await run("audio ZH", [Self.header(), .wav(mandarin)])
+            try await run("audio EN + frame, low", [Self.header(), .jpeg(frame, detail: .low), .wav(english)])
+            try await run("audio EN + frame, auto", [Self.header(), .jpeg(frame, detail: .auto), .wav(english)])
+            try await run("audio ZH + frame, auto", [Self.header(), .jpeg(frame, detail: .auto), .wav(mandarin)])
 
-            // Staged: frame and voice go up while the user speaks; the final request is small.
-            let stageStart = Date()
-            let staged = try await client.stage(GatewayRequest(
+            let request = GatewayRequest(
                 input: [.user([.text("Trial \(UUID().uuidString)"), Self.header(), .jpeg(frame, detail: .auto), .wav(english)])],
                 instructions: persona
-            ))
-            results["stage ack (frame + audio)", default: []].append((Date().timeIntervalSince(stageStart), Date().timeIntervalSince(stageStart)))
-            let final = try await Self.measure(client.stream(GatewayRequest(
+            )
+            let stageStart = ProcessInfo.processInfo.systemUptime
+            let staged = try await client.stage(request)
+            let elapsed = ProcessInfo.processInfo.systemUptime - stageStart
+            results["stage ack (frame + audio)", default: Samples()].completed.append(elapsed)
+            let final = try await Self.measure(client, GatewayRequest(
                 input: [.user([.text("The user stopped speaking.")])], instructions: persona, previousResponseID: staged
-            )))
-            record("staged final, audio EN + frame", final)
+            ))
+            results["staged final, audio EN + frame", default: Samples()].record(final)
         }
 
-        func median(_ values: [TimeInterval]) -> Int {
-            let sorted = values.sorted(), n = sorted.count
-            return Int(((n % 2 == 1 ? sorted[n / 2] : (sorted[n / 2 - 1] + sorted[n / 2]) / 2) * 1000).rounded())
-        }
         for (label, values) in results.sorted(by: { $0.key < $1.key }) {
-            print("LIVE BENCH \(label.padding(toLength: 32, withPad: " ", startingAt: 0)) first text \(median(values.map(\.0))) ms  done \(median(values.map(\.1))) ms  (n=\(values.count))")
+            print("LIVE BENCH \(label)  first text \(Self.medianMS(values.firstText)) ms (n=\(values.firstText.count))  " +
+                  "done \(Self.medianMS(values.completed)) ms (n=\(values.completed.count))")
         }
     }
 }
