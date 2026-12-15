@@ -1,0 +1,249 @@
+import AppKit
+import AVFoundation
+import os
+
+/// The one audio engine of a session. The microphone and OpenDive's voice share it so voice
+/// processing hears both sides: it cancels OpenDive's own voice out of the microphone.
+///
+/// Starting and restarting the engine with voice processing takes a few hundred milliseconds, so
+/// all of it runs on a private queue, never the main thread. When the audio device changes or the
+/// Mac wakes, the engine is rebuilt for the new device; if that fails (no microphone left), the
+/// host reports it and tries again on the next device change.
+final class AudioEngineHost: @unchecked Sendable {
+    /// What the voice player node plays: mono 32-bit float at 24 kHz.
+    static let playerFormat = AVAudioFormat(standardFormatWithSampleRate: 24_000, channels: 1)!
+
+    /// Microphone samples (channel 0, device rate) and the host time, in seconds, at which the last
+    /// one was heard. Called on the audio I/O thread for every render quantum (~10 ms).
+    typealias InputHandler = @Sendable (_ samples: [Float], _ sampleRate: Double, _ endTime: TimeInterval) -> Void
+
+    enum State: Equatable, Sendable {
+        case running
+        /// The engine was rebuilt for a new device; anything queued on `player` is gone.
+        case restarted
+        /// No usable audio device; recovery is automatic when one appears.
+        case unavailable
+    }
+
+    let engine = AVAudioEngine()
+    let player = AVAudioPlayerNode()
+
+    /// Called on the host's queue when the engine restarts or becomes unavailable.
+    var onStateChange: (@Sendable (State) -> Void)? {
+        get { stateHandler.withLock { $0 } }
+        set { stateHandler.withLock { $0 = newValue } }
+    }
+
+    private static let log = Logger(subsystem: "ai.opendive.mac", category: "audio")
+
+    private let queue = DispatchQueue(label: "ai.opendive.audio-engine", qos: .userInitiated)
+    private let inputHandler = OSAllocatedUnfairLock<InputHandler?>(initialState: nil)
+    private let stateHandler = OSAllocatedUnfairLock<(@Sendable (State) -> Void)?>(initialState: nil)
+    private let running = OSAllocatedUnfairLock(initialState: false)
+    /// Held while the engine starts or stops, and while the voice starts the player: playing on a
+    /// stopped engine raises an exception.
+    private let lifecycle = NSLock()
+    // Only touched on `queue`.
+    private var wanted = false
+    private var configured = false
+    private var sink: AVAudioSinkNode?
+    private var observers: [NSObjectProtocol] = []
+
+    init() {
+        let center = NotificationCenter.default
+        observers.append(center.addObserver(
+            forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil
+        ) { [weak self] _ in
+            guard let self else { return }
+            self.queue.async { self.rebuild(reason: "device change") }
+        })
+        // Audio devices can come back different after sleep.
+        observers.append(NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification, object: nil, queue: nil
+        ) { [weak self] _ in
+            guard let self else { return }
+            self.queue.async { self.rebuild(reason: "wake") }
+        })
+    }
+
+    deinit {
+        for observer in observers {
+            NotificationCenter.default.removeObserver(observer)
+            NSWorkspace.shared.notificationCenter.removeObserver(observer)
+        }
+        engine.stop()
+    }
+
+    var isRunning: Bool { running.withLock { $0 } }
+
+    /// The time from handing audio to the device until it is heard.
+    var outputLatency: TimeInterval { engine.outputNode.presentationLatency }
+
+    func setInputHandler(_ handler: InputHandler?) {
+        inputHandler.withLock { $0 = handler }
+    }
+
+    /// Queues a buffer in `playerFormat` on the voice player and makes sure it is playing.
+    /// `isCurrent` is checked under the same lock as `stopPlayer()`, so a buffer whose speech was
+    /// stopped meanwhile is dropped instead of playing after the stop; it returns true then.
+    /// Returns false, without scheduling, when the engine isn't running.
+    func schedule(_ buffer: AVAudioPCMBuffer, isCurrent: () -> Bool, completion: @escaping @Sendable () -> Void) -> Bool {
+        lifecycle.withLock {
+            guard running.withLock({ $0 }) else { return false }
+            guard isCurrent() else { return true }
+            player.scheduleBuffer(buffer, completionCallbackType: .dataPlayedBack) { _ in completion() }
+            if !player.isPlaying { player.play() }
+            return true
+        }
+    }
+
+    /// Silences the voice from the next render cycle (~10 ms) without waiting for anything.
+    func mutePlayer() {
+        player.volume = 0
+    }
+
+    /// Drops everything queued on the player and unmutes it. Waits for the render thread, which
+    /// can take tens of milliseconds, so call it off the main thread, after `mutePlayer()`.
+    func stopPlayer() {
+        lifecycle.withLock {
+            player.stop()
+            player.volume = 1
+        }
+    }
+
+    /// Starts the engine if it isn't running. Safe to call from the microphone and the voice.
+    func start() async throws {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            queue.async {
+                do {
+                    try self.startOnQueue()
+                    continuation.resume()
+                } catch {
+                    continuation.resume(throwing: error)
+                }
+            }
+        }
+    }
+
+    /// Stops the engine and releases the microphone. Returns once it has stopped.
+    func stop() async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            queue.async {
+                self.wanted = false
+                self.stopEngine()
+                continuation.resume()
+            }
+        }
+    }
+
+    // MARK: - On the queue
+
+    private func startOnQueue() throws {
+        wanted = true
+        lifecycle.lock()
+        defer { lifecycle.unlock() }
+        guard !running.withLock({ $0 }) else { return }
+        do {
+            if !configured {
+                try configure()
+                configured = true
+            }
+            try connectGraph()
+            engine.prepare()
+            try engine.start()
+            running.withLock { $0 = true }
+            Self.log.info("Audio engine started")
+        } catch {
+            Self.log.error("Audio engine failed to start: \(error.localizedDescription, privacy: .public)")
+            stopEngineLocked()
+            throw error
+        }
+    }
+
+    private func stopEngine() {
+        lifecycle.withLock { stopEngineLocked() }
+    }
+
+    private func stopEngineLocked() {
+        player.stop()
+        engine.stop()
+        if let sink {
+            engine.disconnectNodeInput(sink)
+            engine.detach(sink)
+            self.sink = nil
+        }
+        if running.withLock({ $0 }) { Self.log.info("Audio engine stopped") }
+        running.withLock { $0 = false }
+    }
+
+    private func rebuild(reason: String) {
+        guard wanted else { return }
+        Self.log.info("Rebuilding audio engine after \(reason, privacy: .public)")
+        stopEngine()
+        do {
+            try startOnQueue()
+            onStateChange?(.restarted)
+        } catch {
+            wanted = true       // keep trying on the next device change
+            onStateChange?(.unavailable)
+        }
+    }
+
+    private func configure() throws {
+        // Voice processing must be switched on before the graph is built and the engine starts.
+        // On the input node it covers the output too, giving echo cancellation between them.
+        let input = engine.inputNode
+        try input.setVoiceProcessingEnabled(true)
+        // By default voice processing ducks every other app hard; keep the user's audio audible.
+        input.voiceProcessingOtherAudioDuckingConfiguration =
+            AVAudioVoiceProcessingOtherAudioDuckingConfiguration(enableAdvancedDucking: true, duckingLevel: .min)
+        engine.attach(player)
+    }
+
+    /// (Re)connects voice and microphone using the current device formats.
+    private func connectGraph() throws {
+        let input = engine.inputNode
+        let format = input.outputFormat(forBus: 0)
+        guard format.sampleRate > 0, format.channelCount > 0 else { throw VoiceIOError.noMicrophone }
+
+        engine.disconnectNodeOutput(player)
+        engine.connect(player, to: engine.mainMixerNode, format: Self.playerFormat)
+        // Voice processing refuses to initialize unless what we render runs at the same rate as
+        // what it captures ("client-side input and output formats do not match"), and the output
+        // device's own rate often differs (44.1 kHz speakers, 48 kHz microphone).
+        engine.disconnectNodeOutput(engine.mainMixerNode)
+        engine.connect(engine.mainMixerNode, to: engine.outputNode,
+                       format: AVAudioFormat(standardFormatWithSampleRate: format.sampleRate, channels: 2))
+        if let sink {
+            engine.disconnectNodeInput(sink)
+            engine.detach(sink)
+        }
+        let newSink = makeSink(format: format)
+        engine.attach(newSink)
+        engine.connect(input, to: newSink, format: format)
+        sink = newSink
+    }
+
+    /// A sink node receives each render quantum (~10 ms) directly, unlike a tap which batches
+    /// ~100 ms. Low microphone latency is what makes barge-in fast.
+    private func makeSink(format: AVAudioFormat) -> AVAudioSinkNode {
+        let sampleRate = format.sampleRate
+        let stride = format.isInterleaved ? max(Int(format.channelCount), 1) : 1
+        let handlerBox = inputHandler
+        return AVAudioSinkNode { timestamp, frameCount, bufferList -> OSStatus in
+            guard let handler = handlerBox.withLock({ $0 }) else { return noErr }
+            let buffers = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: bufferList))
+            guard let first = buffers.first, let data = first.mData else { return noErr }
+            let floats = data.assumingMemoryBound(to: Float.self)
+            let count = Int(frameCount)
+            var samples = [Float](repeating: 0, count: count)
+            for i in 0..<count { samples[i] = floats[i * stride] }   // channel 0: the processed voice
+            let stamp = timestamp.pointee
+            let start = stamp.mFlags.contains(.hostTimeValid)
+                ? AVAudioTime.seconds(forHostTime: stamp.mHostTime)
+                : ProcessInfo.processInfo.systemUptime - Double(count) / sampleRate
+            handler(samples, sampleRate, start + Double(count) / sampleRate)
+            return noErr
+        }
+    }
+}
