@@ -1,0 +1,150 @@
+# How OpenAI Skydive works
+
+[Open Skydive](../../README.md) · [Performance evidence](performance.md) · [Safety and privacy](safety.md)
+
+**December 14, 2026 · Launch research · macOS**
+
+The most important change is **when new information can affect an action**. During a press demonstration, [MacStories editor Federico Viticci][press] asked Skydive over a speaker to build a shortcut for his site's RSS feed. He reports that the Shortcuts editor was already open before he finished the request. The workflow later stopped at an Apple permission prompt.
+
+OpenAI says desktop video and native microphone input reach GPT-6.1 Terra during reasoning and execution. The earlier ChatGPT comparison used the same named model. That makes the surrounding system central to explaining the speedup. [Launch article][launch] · [Engineering discussion, 04:56–06:18][runtime] · [System card, A.1][model]
+
+## How to read the evidence
+
+- **Documented** means a product document, a public presentation by the team or a published evaluation says so. Performance figures are OpenAI's measurements.
+- **Attributed** identifies an engineer's public comment or a journalist's account. It carries the scope of that statement.
+- **Inference** describes a consequence or plausible explanation. **Unknown** marks details the reviewed sources do not settle.
+- **Context** describes another product, API or OS capability. It helps explain boundaries without establishing that Skydive uses it.
+
+This study uses public material only. It includes a reading of the embedded evaluation video's final counters and the launch broadcast's automatic captions. Captions sometimes garble names and version numbers, so the written system card governs model identity. We did no product testing, network capture or reverse engineering.
+
+## What changed in the interaction loop
+
+**Documented.** In the earlier interaction described by OpenAI, the model requested a screenshot, received it, decided what to do and requested another observation after acting. With Skydive, desktop updates can keep arriving during execution. The [launch illustration][build] shows several actions against uninterrupted video and audio. It gives no frame rate or action interval. The [public computer-use guide][computer] also shows that one conventional turn can contain several ordered actions before the next screenshot. The original [Computer-Using Agent research][cua] gives historical context for this screenshot loop. The launch speed comparison uses Terra on both sides.
+
+**Conceptual timeline.** Horizontal position illustrates ordering only. The safety checks apply to proposed actions and responses. The diagram does not specify thread boundaries or message formats.
+
+```text
+Time advances to the right →
+
+Earlier interaction
+Screen      snapshot A                               snapshot B
+Model                  interpret → request actions              interpret
+Desktop                                           act
+
+Skydive
+Screen      ────────── visible desktop updates throughout ──────────────
+Voice       ─────── request still in progress ─────── correction ──────
+Model             interpret → propose       observe → revise → propose
+Checks                         review                          review
+Desktop                            act → panel opens               act
+```
+
+**Inference.** A new frame need not wait for the model to ask for it. Some observation and transport time can overlap work already in progress. A decision that depends on the contents of a newly opened panel still has to wait for the relevant pixels. The [performance note](performance.md) explains which delays this distinction can plausibly reduce.
+
+## Model and available interfaces
+
+| Question | Public evidence | Boundary |
+| --- | --- | --- |
+| Which model acts? | The [Skydive appendix, A.1][model] names **GPT-6.1 Terra** and compares Terra in different execution environments. The [Terra announcement][terra] emphasizes efficiency, visual reasoning and precise computer use. | The model name alone gives no checkpoint hash, parameter count or equality of serving settings. |
+| How do the inputs meet? | In the [broadcast][runtime], the team describes video, native audio and reasoning as interleaved while actions run. [Engadget][engadget] reports Ari Weinstein describing one model handling those activities. | This supports a shared acting model. Media encoders, auxiliary services and the separate safety reviewer can still exist. |
+| What training made this possible? | The [research discussion at 20:14][research] credits pretraining, reinforcement learning, post-training and inference work. The [Terra card, §2][card] refers to the same types of training and data as [GPT-6 Astra][astra]. | No Skydive-specific data mixture, demonstration source, reward for low latency, model architecture or training recipe is given. |
+| What can a developer call? | The [public Terra model page][api] lists text input/output, image input, streaming and computer use. It lists audio and video as unsupported. | Public response streaming does not by itself expose continuous audiovisual input. The reviewed docs do not identify a public Skydive endpoint. |
+
+A useful distinction for Open Skydive is that **a named model, an API contract and a deployed product describe different things**. A sequence of still images might represent a screen over time. The Terra API page alone cannot explain the direct audio path, how fresh images enter ongoing inference, or how actions leave it. Conversely, the product's behavior does not prove that OpenAI trained a new set of weights.
+
+## Real-time vision and audio
+
+### Desktop video
+
+**Documented.** Skydive observes the visible desktop across applications, including while acting. [OpenAI][build] describes video at the desktop boundary and images entering the inference stack. Both descriptions can hold if the system selects or encodes frames along the way. [ChatGPT Learn][learn] explicitly includes scrolling, clicking and typing during speech.
+
+**Attributed.** In the thread under his [Skydive announcement][post], OpenAI's Justin Uberti identified **WebRTC** in response to a [question about desktop video][question]. His [reply][reply] establishes a strong public basis for naming the video transport. He did not answer the accompanying question about on-device inference. The thread does not establish a codec, the route for control messages, or which other media share the connection.
+
+**Inference.** Three rates matter independently. The display refreshes, the capture/transport path delivers pictures, and the model consumes visual updates. Consider a dialog that briefly covers a button. The screen may refresh many times while just one useful change reaches the model. A fast link can still carry stale frames if they queue. The useful quantity is the age of the observation that informed a decision.
+
+**Unknown.** Capture resolution and cadence, encoding format, frame dropping, changed-region detection, visual token count, OCR, timestamp encoding, cross-display synchronization and whether Skydive's own overlays re-enter the visual input.
+
+### Microphone and steering
+
+**Documented.** In listening mode, speech enters the model as a [stream of audio tokens][build]. A person can switch to typing or redirect the task in progress. At [05:38–06:18][audio], the presenter distinguishes instructions from background discussion about what to draw. The [Mac help article][help] describes muting and the optional microphone permission.
+
+**Inference.** The acting model can use partial speech before the end of an utterance. Waiting for a complete transcript on every turn would be inconsistent with that behavior. A parallel transcript for review remains possible. Recognizing that someone is addressing the assistant gives no assurance about the speaker's identity or authority.
+
+**Unknown.** The audio tokenizer, where it runs, packet duration, speech detection, echo handling and time alignment with video. Audio tokens describe model input. They do not specify the bytes sent over the network. The documents describe microphone input and visual feedback. They do not establish a separate system-audio feed or spoken responses.
+
+## Inference and transport
+
+**Documented.** OpenAI [rebuilt the desktop connection and optimized media delivery into inference][build]. The team describes the model, network and client as joint constraints at [05:08–05:36][network]. It also removed the old turn boundaries that used to make safety checks convenient. The new checks can still hold a proposed action before execution. [Safety discussion, 17:10–19:06][checks]
+
+**Inference.** The system must preserve enough recent context to relate a correction to the visible task. For instance, after a user says to move *that* legend, the previous instruction, the chart and the current selection all matter. A long-lived inference session and a series of requests that reuse prior context could both support some of these behaviors. The demos cannot identify which state resides on a model worker, in a client or between services.
+
+### Related systems and the limits of comparison
+
+| Public system | What it establishes | What remains unverified for Skydive |
+| --- | --- | --- |
+| [OpenAI voice infrastructure][voice] | WebRTC can terminate at a stateful service behind packet relays. Internal services can use other protocols. | The routing path, session ownership and protocol from that edge to Terra. |
+| [GPT-Live engineering report][live] | OpenAI has described stateful inference, replacement workers prepared with existing context and faster session setup with WARP. | Session handoff, cache reuse, compaction policy and WARP use. Faster connection setup alone would not explain repeated clicks in an active session. |
+| [GPT-Live delegation guide][delegate] | Its voice frontend passes image interpretation to a vision-capable backend. | A voice model delegating Skydive's vision or actions to Terra. The launch account instead places both inputs at the acting model. |
+| [Ultrafast preview][ultra] | OpenAI disclosed Cerebras hardware and output throughput for GPT-5.6 Sol on a named API tier. | The accelerator, region, batching, quantization, use of speculative decoding, token throughput and scheduling behind Skydive's Default and Fastest modes. |
+
+## Desktop control and feedback
+
+**Documented.** [Mac setup and control instructions][help] distinguish Screen Recording for vision, Accessibility or Device Control and Data Access for input, and an optional microphone. Skydive can move its pointer, click, type and scroll. It can also present text, pointers and drawings over an app. [ChatGPT Learn][learn] describes typing instructions to Skydive as it operates another app.
+
+**Inference.** Pointing to a toolbar and editing a document have different effects. A transient annotation can guide the user without saving an edit. For coordinate clicks the intended control must still be at the chosen location. For ordinary typing the right field must still have focus. Window motion, scaling and a human taking over can invalidate an otherwise correct decision. OpenAI does not publish the event ordering or target validation procedure.
+
+**Context.** On macOS, [ScreenCaptureKit][capture] can supply display or window frames and distinct audio streams. [Quartz events][quartz] can carry synthetic input. Permissions alone do not identify either API or show that Terra receives an Accessibility tree, DOM, clipboard, or app-specific commands. The [ordinary Computer Use documentation][legacy] describes its own app approvals and locked-use options. [MacStories][press] reports that launch-day Skydive did not operate on a locked Mac.
+
+## What the launch demonstrations establish
+
+| Broadcast segment | What the presenters describe | Limit of the evidence |
+| --- | --- | --- |
+| [03:25–04:43 · Gmail][email] | They revise a draft verbally and confirm sending. | A single observed confirmation leaves the policy for other actions open. |
+| [06:21–07:05 · Video search][video] | The presenter notes a missed moment, gives another cue and asks for a pause on the desired scene. | Real-time steering allows error recovery. Exact frame selection on the first attempt remains fallible. |
+| [07:09–07:44 · Photo Booth][booth] | The team asks for labels and scorekeeping over a visible camera preview. | Desktop video can expose the preview. Direct camera access is unnecessary to explain this example. |
+| [10:19–10:49 · Illustrator][draw] | The presenters distinguish screen drawings from operations inside Illustrator and ask for a moving clock hand. | This illustrates the two output surfaces and sensitivity to elapsed time. It does not disclose a clock API or timing precision. |
+
+## Implications for Open Skydive
+
+Three questions would change what the project can realistically claim. First, can a new observation change a pending decision while an earlier action runs? Second, how often does a correction arrive too late to prevent an unwanted effect? Third, does faster reaction improve completion at comparable quality and cost? The [timing analysis](performance.md) and [safety evidence](safety.md) identify what public results answer and what remains unmeasured.
+
+## Primary source guide
+
+- [Meet Skydive][launch] covers data flow, interaction, speed claims and limitations. The target-click results appear in the animation under *A new era of computing*.
+- [OpenAI's broadcast][broadcast] explains the interaction at 04:56, safety at 17:10, and training and evaluation at 20:14.
+- [GPT-6.1 Terra system card][card] gives the model background. [Appendix A in the PDF][model] gives the Skydive-specific evidence and full tables. The change log dates this addition to December 14.
+- [Using Skydive on your Mac][help] and [ChatGPT Learn][learn] describe the controls. [Terra's API reference][api] describes the developer-facing model separately.
+
+[launch]: https://openai.com/index/meet-skydive/
+[build]: https://openai.com/index/meet-skydive/#how-we-built-this
+[model]: https://deploymentsafety.openai.com/gpt-6-1-terra/gpt-6-1-terra.pdf#page=39
+[card]: https://deploymentsafety.openai.com/gpt-6-1-terra/skydive
+[astra]: https://deploymentsafety.openai.com/gpt-6-astra/model-data-and-training
+[terra]: https://openai.com/index/introducing-gpt-6-1-terra/
+[api]: https://developers.openai.com/api/docs/models/gpt-6.1-terra
+[computer]: https://developers.openai.com/api/docs/guides/tools-computer-use
+[cua]: https://openai.com/index/computer-using-agent/
+[press]: https://www.macstories.net/stories/openais-skydive-redefines-computer-use-again/
+[help]: https://help.openai.com/en/articles/20001745-using-skydive-on-your-mac
+[learn]: https://learn.chatgpt.com/docs/features/skydive
+[legacy]: https://learn.chatgpt.com/docs/computer-use
+[post]: https://x.com/juberti/status/2132558047935410192
+[question]: https://x.com/ramkumarkoppu/status/2132616400846155832
+[reply]: https://x.com/juberti/status/2132623396823523543
+[engadget]: https://www.engadget.com/2345641/chatgpt-can-now-use-your-computer-while-you-tell-it-what-to-do/
+[voice]: https://openai.com/index/delivering-low-latency-voice-ai-at-scale/
+[live]: https://openai.com/index/continuous-voice-interaction-with-gpt-live/
+[delegate]: https://developers.openai.com/api/docs/guides/live-delegation#add-images-and-visual-context
+[ultra]: https://openai.com/index/previewing-ultrafast/
+[capture]: https://developer.apple.com/documentation/screencapturekit/capturing-screen-content-in-macos
+[quartz]: https://developer.apple.com/documentation/coregraphics/cgevent
+[broadcast]: https://www.youtube.com/watch?v=suIHOhNhgao
+[runtime]: https://www.youtube.com/watch?v=suIHOhNhgao&t=296s
+[network]: https://www.youtube.com/watch?v=suIHOhNhgao&t=308s
+[audio]: https://www.youtube.com/watch?v=suIHOhNhgao&t=338s
+[research]: https://www.youtube.com/watch?v=suIHOhNhgao&t=1214s
+[checks]: https://www.youtube.com/watch?v=suIHOhNhgao&t=1030s
+[email]: https://www.youtube.com/watch?v=suIHOhNhgao&t=205s
+[video]: https://www.youtube.com/watch?v=suIHOhNhgao&t=381s
+[booth]: https://www.youtube.com/watch?v=suIHOhNhgao&t=429s
+[draw]: https://www.youtube.com/watch?v=suIHOhNhgao&t=619s
