@@ -8,7 +8,7 @@ The Mac app uses Astra through Magpie and speaks with a local voice. **The main 
 
 The target is a median of **1 s or less** from the end of speech to the first audible reply or visible action. In [two pairs of synthetic app trials](session-engine.md#synthetic-screen-check), the first action was ready **1,683–1,756 ms (en-US)** and **1,815–1,893 ms (zh-CN)** after submission. These times exclude voice activity detection, screen capture and action execution.
 
-All four trials already exceed the budget. Measure the full interval repeatedly on a Mac with speech and action tasks. Record each stage separately to locate the delay before changing how long the app waits for silence.
+All four trials already exceed the budget. The [endpoint tests](../research/spoken-pointing.md#why-keep-500-ms-of-silence) found that 200 ms of silence split both requests and 300 ms split a Mandarin correction. Keep 500 ms for now. Use the [local timing report](session-engine.md#measurement) to measure capture, gateway and validation separately on real tasks. Software timestamps still need comparison with the visible and audible results.
 
 ## 2. Does staging help?
 
@@ -58,7 +58,7 @@ Test calls, videos, nearby voices and corrections. Measure unintended replies, m
 
 Astra accepts speech and images on the tested gateway. Terra produced text sooner on [matched image trials](../research/astra-multiframe.md), but the gateway’s Terra route lacks audio input. OpenDive currently keeps the same model for follow-up steps.
 
-Compare Astra alone with Terra handling subsequent screen-only steps. Include context transfer time, click accuracy and how often users need to correct the result.
+In [eight matched pointing trials](../research/spoken-pointing.md), Realtime returned commands sooner but missed the smaller Send button in both languages. Keep Astra for targeting. Compare Astra alone with Terra handling subsequent screen-only steps. Include context transfer time, click accuracy and how often users need to correct the result.
 
 ## 9. Marks and on-screen writing
 

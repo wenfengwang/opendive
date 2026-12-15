@@ -99,7 +99,27 @@ Esc, other physical input, new speech, Stop or a stale target cancels the countd
 
 ## Measurement
 
-When writable, `~/Library/Application Support/OpenDive/sessions/<session>.jsonl` records event names, turn numbers, elapsed milliseconds and action kinds. It omits audio, images, transcripts, typed text, URLs and credentials. It records speech boundaries, requests, first text, playback start, action dispatch and completion, interruptions, takeover, failures and Stop.
+When writable, `~/Library/Application Support/OpenDive/sessions/<session>.jsonl` records event names, turn numbers, elapsed milliseconds and action kinds. It omits audio, images, transcripts, typed text, URLs and credentials.
+
+After a session ends, run the following from `macos/` to summarize the timing files you select. The example includes every local session. Pass a single file to examine just one. Report mode runs before AppKit starts and makes no network requests.
+
+```sh
+build/OpenDive.app/Contents/MacOS/OpenDive --timing-report \
+  "$HOME/Library/Application Support/OpenDive/sessions/"*.jsonl
+```
+
+The [report](../../macos/Sources/OpenDiveCore/Session/SessionTimingReport.swift) shows the sample count and median for each interval. Use the per-turn onset line to evaluate the whole path. Adding the stage medians can combine different turns.
+
+| Stage | Recorded events | Interpretation |
+| --- | --- | --- |
+| End of speech | `speechEnded` → `vadCommitted` | Last voiced frame to receipt of the listener event, including silence detection. |
+| Capture | `captureStarted` → `captureReady` | Fresh request frame including JPEG encoding. |
+| Gateway | `requestSent` → `responseCreated` or `firstText` | Client-observed events, including local request work. Some gateways deliver both together. |
+| Parsing | `firstText` → `commandReady` or `speechReady` | First complete command or sentence observed by the engine. A prior action can delay the reading of subsequent deltas. |
+| Validation | `validationStarted` → `validationReady` | Fresh frame for a proposed action. A countdown adds another check before the click. |
+| Dispatch | `action` → `actionFinished` | An action handed to MacHands and reported as successful. `actionBlocked` and `actionFailed` count rejections and unsuccessful dispatches separately. |
+
+The stage medians use the first request in each turn. Onset uses the earliest successful dispatch or planned audio start across the turn, measured from the last voiced frame. A missing event contributes no sample. Check the sample count against the number of utterances. Logs from older builds may lack individual stages.
 
 The [north star](north-star.md#guardrails) remains completion without user repair, with median reply onset at or below 1 second, barge-in within 300 ms, takeover within 100 ms and zero unwanted outward actions. The timing log captures software events. Audible silence, a visible desktop effect and task correctness still need real-device observations. The 500 ms speech-end delay consumes half the reply budget before capture and model inference.
 
@@ -121,6 +141,10 @@ On December 15, 2026 the [test](../../macos/Tests/OpenDiveCoreTests/SessionEngin
 | Revised Mandarin | 1,813 | 1,815 | 1,871 |
 
 All times start at submission. The harness bypassed microphone capture, speech detection, screen acquisition, actual drawing and speech playback. Every trial exceeded the one-second budget even with those stages excluded. The sample is too small to attribute the variation to the instructions. The supplied transcript also means these trials cannot establish speech recognition accuracy.
+
+### Voice-only screen targeting
+
+In a [separate comparison](../research/spoken-pointing.md), the same spoken requests went to both models with no transcript. Both located the large Send button. Realtime produced coordinates earlier and missed both trials on a smaller button. Astra hit both. To keep gateway tests reproducible and avoid sending personal data, live tests now use generated images by default. The legacy real-display tests require both `OPENDIVE_LIVE_TESTS=1` and `OPENDIVE_LIVE_SCREEN=1`. Enabling both can send the main display to the gateway. The small-button test always uses a synthetic image.
 
 ## Code layout
 

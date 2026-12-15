@@ -28,11 +28,11 @@ During a session, OpenDive listens and samples the display under the pointer. Id
 
 Move the mouse to interrupt an action. **Tab can approve a pending click.** Some countdowns can also click automatically after spoken approval. Checks can miss a sensitive action or mishear consent. Stop cannot undo completed actions or retract data already sent.
 
-See the [session engine](docs/design/session-engine.md) and [open questions](docs/design/open-questions.md) for implementation details and testing limits.
+The [local timing report](docs/design/session-engine.md#measurement) breaks down delays from speech detection to action dispatch. See the [session engine](docs/design/session-engine.md) and [open questions](docs/design/open-questions.md) for implementation details and testing limits.
 
 ## Research
 
-- **OpenDive experiments** · [Gateway timing and corrections](docs/research/realtime-experiments.md) · [Astra and ordered screenshots](docs/research/astra-multiframe.md) · [Direct OpenAI API tests](docs/research/openai-direct-api.md)
+- **OpenDive experiments** · [Spoken pointing and response times](docs/research/spoken-pointing.md) · [Gateway timing and corrections](docs/research/realtime-experiments.md) · [Astra and ordered screenshots](docs/research/astra-multiframe.md) · [Direct OpenAI API tests](docs/research/openai-direct-api.md)
 - **OpenAI Skydive** · [How it works](docs/research/skydive.md) · [Media path](docs/research/skydive-media-path.md) · [WebRTC signaling](docs/research/how-realtime-sd-works.md) · [Performance](docs/research/performance.md) · [Safety](docs/research/safety.md) · [User experience](docs/research/skydive-ux.md)
 - **Alternatives** · [Self-hosted models](docs/research/self-hosted-omni-models.md)
 
