@@ -88,19 +88,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             controller.setPreparing(true)
             let previousShutdown = shutdown
             startup = Task {
-                do {
-                    await previousShutdown?.value
-                    try Task.checkCancellation()
-                    try await runner.prepare()
-                    try Task.checkCancellation()
-                    settings.close()
-                    controller.start()
-                    try await runner.start()
-                } catch {
-                    guard self.runner === runner else { return }
-                    if controller.machine.isInSession { controller.stop() } else { endSession() }
-                    settings.show(message: error.localizedDescription)
-                }
+                await previousShutdown?.value
+                await SessionStartup.run(
+                    prepare: { try await runner.prepare() },
+                    showBar: {
+                        settings.close()
+                        controller.start()
+                        await controller.waitForTransition()
+                        return controller.phase == .bar && controller.barWindow.isVisible
+                    },
+                    startCapture: { try await runner.start() },
+                    restoreLauncher: {
+                        guard self.runner === runner else { return false }
+                        if controller.machine.isInSession {
+                            controller.stop()
+                            await controller.waitForTransition()
+                        } else {
+                            endSession()
+                        }
+                        return self.runner == nil && controller.phase == .window
+                    },
+                    showError: { settings.show(message: $0.localizedDescription) }
+                )
             }
         } catch {
             settings.show(message: error.localizedDescription)

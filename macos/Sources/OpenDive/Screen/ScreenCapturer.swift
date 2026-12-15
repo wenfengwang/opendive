@@ -23,8 +23,11 @@ final class ScreenCapturer {
 
     /// Starts sampling. Throws when Screen Recording permission is missing.
     func start(onFrame: @escaping @Sendable (ScreenFrame, _ thumbnail: [UInt8]) -> Void) async throws {
+        try Task.checkCancellation()
         stop()
         _ = try await shareableContent(forceRefresh: true)
+        // A new Task does not inherit cancellation from a stopped startup task.
+        try Task.checkCancellation()
         loop = Task { [weak self] in
             while !Task.isCancelled {
                 let started = ContinuousClock.now
@@ -45,6 +48,7 @@ final class ScreenCapturer {
     /// Captures the display under the pointer right now. Nil when capture fails.
     func captureNow() async -> (ScreenFrame, [UInt8])? {
         do {
+            try Task.checkCancellation()
             let pointer = CGEvent(source: nil)?.location ?? .zero
             var content = try await shareableContent(forceRefresh: false)
             var display = Self.display(under: pointer, in: content)
@@ -67,12 +71,14 @@ final class ScreenCapturer {
             config.showsCursor = true
             config.capturesAudio = false
 
+            try Task.checkCancellation()
             let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
+            try Task.checkCancellation()
             let capturedAt = Date().timeIntervalSince1970
             let encoded = await Task.detached(priority: .userInitiated) {
                 (Self.jpeg(image), FrameSampling.thumbnail(of: image))
             }.value
-            guard let jpeg = encoded.0 else { return nil }
+            guard !Task.isCancelled, let jpeg = encoded.0 else { return nil }
 
             let geometry = FrameGeometry(
                 displayID: display.displayID,
@@ -93,6 +99,7 @@ final class ScreenCapturer {
         }
         // Off-screen windows too, so OpenDive's app is listed (and excluded) even before its panel shows.
         let fresh = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
+        try Task.checkCancellation()
         content = fresh
         contentFetchedAt = Date()
         return fresh

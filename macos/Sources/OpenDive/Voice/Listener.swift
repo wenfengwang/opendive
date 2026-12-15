@@ -56,22 +56,31 @@ final class Listener: @unchecked Sendable {
 
     /// Starts listening. Throws `VoiceIOError` when the microphone can't be used.
     func start(onEvent: @escaping @Sendable (ListenerEvent) -> Void) async throws {
+        try Task.checkCancellation()
         guard await Microphone.requestPermission() else { throw VoiceIOError.microphoneDenied }
+        try Task.checkCancellation()
         let recognitionAllowed = await UtteranceTranscriber.requestAuthorization()
         let queue = microphone.queue
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            queue.async { [weak self] in
-                defer { continuation.resume() }
-                guard let self else { return }
-                self.reset()
-                self.onEvent = onEvent
-                self.transcriber = recognitionAllowed ? UtteranceTranscriber(queue: queue) : nil
-                self.transcriber?.onPartial = { [weak self] text in self?.emit(.speech(.partial(text))) }
-                self.transcripts.withLock { $0 = self.transcriber != nil }
-            }
+        try await SessionStartup.onDeviceQueue(queue) { [weak self] _ in
+            guard let self else { return }
+            self.reset()
+            self.onEvent = onEvent
+            self.transcriber = recognitionAllowed ? UtteranceTranscriber(queue: queue) : nil
+            self.transcriber?.onPartial = { [weak self] text in self?.emit(.speech(.partial(text))) }
+            self.transcripts.withLock { $0 = self.transcriber != nil }
         }
         do {
-            try await microphone.start { [weak self] frame in self?.process(frame) }
+            try await withTaskCancellationHandler {
+                try Task.checkCancellation()
+                try await microphone.start { [weak self] frame in self?.process(frame) }
+                try Task.checkCancellation()
+            } onCancel: { [microphone] in
+                // Detach the input handler even if the hardware is still starting.
+                microphone.stop()
+            }
+        } catch let error as CancellationError {
+            await stop()
+            throw error
         } catch let error as VoiceIOError {
             await shutDown()
             throw error

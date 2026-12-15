@@ -1,5 +1,6 @@
 import AppKit
 import AVFoundation
+import OpenDiveCore
 import os
 
 /// The one audio engine of a session. The microphone and OpenDive's voice share it so voice
@@ -113,15 +114,8 @@ final class AudioEngineHost: @unchecked Sendable {
 
     /// Starts the engine if it isn't running. Safe to call from the microphone and the voice.
     func start() async throws {
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-            queue.async {
-                do {
-                    try self.startOnQueue()
-                    continuation.resume()
-                } catch {
-                    continuation.resume(throwing: error)
-                }
-            }
+        try await SessionStartup.onDeviceQueue(queue) { checkCancellation in
+            try self.startOnQueue(checkCancellation: checkCancellation)
         }
     }
 
@@ -138,23 +132,32 @@ final class AudioEngineHost: @unchecked Sendable {
 
     // MARK: - On the queue
 
-    private func startOnQueue() throws {
-        wanted = true
+    private func startOnQueue(checkCancellation: () throws -> Void = {}) throws {
         lifecycle.lock()
         defer { lifecycle.unlock() }
+        try checkCancellation()
+        wanted = true
         guard !running.withLock({ $0 }) else { return }
         do {
             if !configured {
                 try configure()
                 configured = true
             }
+            try checkCancellation()
             try connectGraph()
             engine.prepare()
+            try checkCancellation()
             try engine.start()
+            try checkCancellation()
             running.withLock { $0 = true }
             Self.log.info("Audio engine started")
         } catch {
-            Self.log.error("Audio engine failed to start: \(error.localizedDescription, privacy: .public)")
+            // A queued configuration change must not restart a failed launch. Only
+            // rebuild() opts an already active session back into device recovery.
+            wanted = false
+            if !(error is CancellationError) {
+                Self.log.error("Audio engine failed to start: \(error.localizedDescription, privacy: .public)")
+            }
             stopEngineLocked()
             throw error
         }
