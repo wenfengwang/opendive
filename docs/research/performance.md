@@ -6,9 +6,9 @@
 
 OpenAI reports two different gains. The interval between a new visual target and a responsive click shrank by **about 17× or 26×** depending on the tier. The time per desktop workflow on OSWorld 2.1 fell by **over 5×** at reportedly similar accuracy. The launch headline of over 10× has no separate measurement protocol in the article. [OpenAI results][results]
 
-## Reconstructing the click comparison
+## Visual reaction time
 
-**Documented.** OpenAI describes a synthetic test in which the model responds to a moving target. The embedded animation shows three grids with changing targets. In [the announcement][results], let the 60-second animation finish and read the summary cards before the loop restarts. The running counters change during the test. The [broadcast at 21:17][clicks] separately describes more than 300 clicks per minute on Fastest.
+**Documented.** In [OpenAI’s 60-second comparison][results], the model responds to changing visual targets. The baseline is earlier ChatGPT Computer Use. The [broadcast at 21:17][clicks] reports more than 300 clicks per minute on Fastest.
 
 | Configuration | Duration | Hits | Average reaction | Baseline time ÷ reaction |
 | --- | ---: | ---: | ---: | ---: |
@@ -16,7 +16,7 @@ OpenAI reports two different gains. The interval between a new visual target and
 | Skydive, Default | 60 s | 210 | 276 ms | 16.87× |
 | Skydive, Fastest | 60 s | 322 | 178 ms | 26.16× |
 
-The first three numeric columns transcribe OpenAI's final display. The article identifies the baseline tier. The last column is our calculation. These are vendor results from the displayed comparison. We did not run the test.
+These figures describe OpenAI’s benchmark. Open Skydive has no local performance results yet.
 
 **Derived.** Dividing 4,656 by 276 and 178 reproduces the rounded 17× and 26× claims. The hit-count ratios would give 17.50× and 26.83×. In particular, 60,000 ms divided by 322 hits is about 186 ms per hit, while the displayed mean reaction is 178 ms. The hit count alone cannot recover the reported mean. The public materials give insufficient timing details to assign the gap to a particular component.
 

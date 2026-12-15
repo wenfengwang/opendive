@@ -15,8 +15,6 @@ OpenAI says desktop video and native microphone input reach GPT-6.1 Terra during
 - **Inference** describes a consequence or plausible explanation. **Unknown** marks details the reviewed sources do not settle.
 - **Context** describes another product, API or OS capability. It helps explain boundaries without establishing that Skydive uses it.
 
-This study uses public material only. It includes a reading of the embedded evaluation video's final counters and the launch broadcast's automatic captions. Captions sometimes garble names and version numbers, so the written system card governs model identity. We did no product testing, network capture or reverse engineering.
-
 ## What changed in the interaction loop
 
 **Documented.** In the earlier interaction described by OpenAI, the model requested a screenshot, received it, decided what to do and requested another observation after acting. With Skydive, desktop updates can keep arriving during execution. The [launch illustration][build] shows several actions against uninterrupted video and audio. It gives no frame rate or action interval. The [public computer-use guide][computer] also shows that one conventional turn can contain several ordered actions before the next screenshot. The original [Computer-Using Agent research][cua] gives historical context for this screenshot loop. The launch speed comparison uses Terra on both sides.
@@ -51,6 +49,12 @@ Desktop                            act → panel opens               act
 | What can a developer call? | The [public Terra model page][api] lists text input/output, image input, streaming and computer use. It lists audio and video as unsupported. | Public response streaming does not by itself expose continuous audiovisual input. The reviewed docs do not identify a public Skydive endpoint. |
 
 A useful distinction for Open Skydive is that **a named model, an API contract and a deployed product describe different things**. A sequence of still images might represent a screen over time. The Terra API page alone cannot explain the direct audio path, how fresh images enter ongoing inference, or how actions leave it. Conversely, the product's behavior does not prove that OpenAI trained a new set of weights.
+
+### Same model, different tools
+
+A **harness** is the software that supplies context, makes tools available and returns the effects of an action to the model. For a repository question, a coding agent could run a command and read its output. A desktop agent could operate a terminal window and read the result on screen. Both routes can answer the same question, but the second depends on the right window being visible and in focus.
+
+The [system card comparison][model] evaluates GPT-6.1 Terra in the Codex and Skydive harnesses. The [visual reaction benchmark](performance.md) uses earlier ChatGPT Computer Use as its baseline. Those figures do not measure a speed difference between Codex and Skydive.
 
 ## Real-time vision and audio
 
@@ -106,7 +110,7 @@ A useful distinction for Open Skydive is that **a named model, an API contract a
 
 ## Implications for Open Skydive
 
-Three questions would change what the project can realistically claim. First, can a new observation change a pending decision while an earlier action runs? Second, how often does a correction arrive too late to prevent an unwanted effect? Third, does faster reaction improve completion at comparable quality and cost? The [timing analysis](performance.md) and [safety evidence](safety.md) identify what public results answer and what remains unmeasured.
+The [proposed Open Skydive architecture](../architecture.md) applies these ideas to an offline writing task. Three questions would change what the project can realistically claim. First, can a new observation change a pending decision while an earlier action runs? Second, how often does a correction arrive too late to prevent an unwanted effect? Third, does faster reaction improve completion at comparable quality and cost? The [timing analysis](performance.md) and [safety evidence](safety.md) identify what public results answer and what remains unmeasured.
 
 ## Primary source guide
 

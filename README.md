@@ -1,22 +1,33 @@
 # Open Skydive
 
-[opendive.ai](https://opendive.ai) · [Research](#research) · [Run the website locally](#website) · [Share a use case](https://github.com/wenfengwang/openskydive/issues)
+[opendive.ai](https://opendive.ai) · [Product specification](docs/product-spec.md) · [Architecture](docs/architecture.md) · [Research](#research) · [Run the website locally](#website) · [Share a use case](https://github.com/wenfengwang/openskydive/issues)
 
 Open Skydive is an independent project to build an **open-source, local-first desktop agent for macOS**. The goal is to let you guide a task by voice or text in real time, change direction as you watch, and take over at the keyboard.
 
-**Open Skydive is in the research and design phase.** You can watch the simulated concept and read three research notes. There’s no desktop app to install yet.
+**Open Skydive is in the research and design phase.** You can watch the [simulated concept](https://opendive.ai), read the design proposals and explore three research notes. There’s no desktop app to install yet.
+
+## What we want to build
+
+Keep working in the foreground while you direct other tasks in English or Mandarin. For example, you could ask for two independent document checks, narrow one to the installation steps and come back to your unsent review comment without losing your place.
+
+- The [product specification](docs/product-spec.md) starts with one offline writing task. Later stages cover browsing and cross-app work, on-screen annotations, parallel tasks, and sending or publishing under explicit authorization.
+- The [proposed architecture](docs/architecture.md) separates the model from the software that listens, observes and acts. The goal is to compare local models while keeping the same controls for corrections, takeover and stopping.
 
 ## Proposed first pilot
 
 Imagine asking for a two-paragraph introduction in Apple Notes. Halfway through the first line, you say, “Actually, make it one sentence in Chinese.” Could the agent drop the old instruction, revise the same draft and leave your own edits intact?
 
-We want to start with one new, unshared note on one Mac. The pilot would keep speech, screen content and model processing on the device. Taking over the keyboard would pause the agent until you explicitly resume. Stop would end the task and leave the draft in place.
+The offline pilot would use one unlocked Mac, one display and one new, local, unshared note per session. Speech, screen content and model processing would stay on the device.
+
+- **Take over.** If you start typing, the agent should stop conflicting input immediately and release any keys it holds. Once the conflict clears, it could continue after checking the task, draft and ownership of the text. It should ask if there’s risk or ownership is unclear.
+- **Pause.** The task should wait for you to choose Resume.
+- **Stop.** The task should end permanently, leaving the draft in place.
 
 We plan to try this on an M1 Pro Mac with 32 GB of memory. We haven’t tested local model quality, latency or safety on that hardware. Three questions will guide the first trials.
 
 - **Timing.** How soon does the first useful edit appear, and how quickly does a spoken correction change what gets typed?
 - **Accuracy.** If you switch notes or edit the draft yourself, can the agent discard pending changes based on the old screen?
-- **Control.** Can you stop the task even when the model is slow to respond, with no further keystrokes from the agent?
+- **Control.** If the model stalls, can you stop the task immediately and prevent all new task input while still releasing held keys and buttons?
 
 ## Research
 
