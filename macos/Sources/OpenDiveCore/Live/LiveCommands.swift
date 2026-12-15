@@ -66,6 +66,10 @@ public enum LiveComputerCommand: Equatable, Sendable {
     case finish
     case unsupported(type: String)
 
+    private static let namedHotkeys: [String: [String]] = [
+        "spotlight": ["cmd", "space"],
+    ]
+
     /// Parses a ready command. Returns nil for display commands (`label`, `clear`, `fill`) that the
     /// session handles separately.
     public static func parse(_ command: LiveCommand) -> LiveComputerCommand? {
@@ -99,6 +103,7 @@ public enum LiveComputerCommand: Equatable, Sendable {
                 return .hotkey(keys: keys)
             }
             if let key = fields["key"]?.stringValue { return .hotkey(keys: [key]) }
+            if let name = fields["name"]?.stringValue, let keys = namedHotkeys[name] { return .hotkey(keys: keys) }
             return .unsupported(type: command.type)
         case "computer.sleep", "computer.wait":
             let milliseconds = fields["ms"]?.doubleValue ?? fields["milliseconds"]?.doubleValue ?? 0

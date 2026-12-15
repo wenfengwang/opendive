@@ -146,3 +146,25 @@ struct LivePointerResolverTests {
         #expect(image.y == 180)
     }
 }
+
+@Suite("Named live hotkeys")
+struct LiveNamedHotkeyTests {
+    private func parse(_ fields: String) throws -> LiveComputerCommand? {
+        let json = #"{"type":"computer.commands","updates":[{"op":"ready","command_id":"h","command":{"type":"computer.hotkey",\#(fields)}}]}"#
+        guard case .commands(let updates) = try LiveServerEvent.decode(Data(json.utf8)),
+              let command = updates.first?.command else { return nil }
+        return LiveComputerCommand.parse(command)
+    }
+
+    @Test func mapsSpotlightToCommandSpace() throws {
+        #expect(try parse(#""name":"spotlight""#) == .hotkey(keys: ["cmd", "space"]))
+    }
+
+    @Test func keepsExplicitKeysAheadOfName() throws {
+        #expect(try parse(#""name":"spotlight","keys":["cmd","tab"]"#) == .hotkey(keys: ["cmd", "tab"]))
+    }
+
+    @Test func leavesUnknownNamesUnsupported() throws {
+        #expect(try parse(#""name":"warp_drive""#) == .unsupported(type: "computer.hotkey"))
+    }
+}
