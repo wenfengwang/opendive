@@ -2,7 +2,7 @@
 
 **OpenDive is an independent, open-source alternative to [OpenAI Skydive](https://openai.com/index/meet-skydive/) for macOS.** Talk to it about the screen under your pointer. It can answer aloud, point things out, click and type.
 
-[opendive.ai](https://opendive.ai) · [Mac quickstart](#mac-quickstart) · [Research](#research) · [Run the website locally](#website) · [Share a use case](https://github.com/wenfengwang/openskydive/issues)
+[opendive.ai](https://opendive.ai) · [Mac quickstart](#mac-quickstart) · [Research](#research) · [Run the website locally](#website) · [Share a use case](https://github.com/wenfengwang/opendive/issues)
 
 ## Mac quickstart
 

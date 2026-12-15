@@ -2,7 +2,7 @@ import Image from "next/image";
 import Concept from "./Concept";
 import Examples from "./Examples";
 
-const repository = "https://github.com/wenfengwang/openskydive";
+const repository = "https://github.com/wenfengwang/opendive";
 
 const research = [
   ["skydive", "Architecture", "Skydive can act while you speak and keep watching as the screen changes.", "M3 7l9-5 9 5-9 5-9-5Zm0 5 9 5 9-5M3 17l9 5 9-5"],

@@ -27,7 +27,7 @@ test("navigation and research links have real destinations", () => {
   for (const [, id] of page.matchAll(/href="#([^"]*)"/g)) {
     assert.ok(id && page.includes('id="' + id + '"'), "Missing section " + id);
   }
-  const repo = "https://github.com/wenfengwang/openskydive";
+  const repo = "https://github.com/wenfengwang/opendive";
   assert.ok(page.includes('href="' + repo + '"'));
   for (const note of ["skydive", "performance", "safety"]) {
     const file = "docs/research/" + note + ".md";
@@ -99,7 +99,7 @@ test("structured data describes the project, site and FAQ", () => {
     assert.ok(types.includes(type), "Missing " + type);
   }
   const code = items.find((item) => item["@type"] === "SoftwareSourceCode");
-  assert.equal(code.codeRepository, "https://github.com/wenfengwang/openskydive");
+  assert.equal(code.codeRepository, "https://github.com/wenfengwang/opendive");
   assert.match(code.license, /MIT/);
   assert.ok(!JSON.stringify(items).includes("aggregateRating"));
   const faq = items.find((item) => item["@type"] === "FAQPage");
