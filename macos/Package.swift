@@ -13,11 +13,13 @@ let package = Package(
     targets: [
         .target(name: "OpenDiveCore"),
         .target(name: "OpenDiveResponses", dependencies: ["OpenDiveCore"]),
+        .target(name: "OpenDiveSpeech"),
         .executableTarget(name: "OpenDiveDemo", dependencies: ["OpenDiveCore"]),
         .executableTarget(name: "OpenDiveTrial", dependencies: ["OpenDiveCore", "OpenDiveResponses"]),
         .testTarget(name: "OpenDiveTrialTests", dependencies: ["OpenDiveTrial"]),
         .testTarget(name: "OpenDiveCoreTests", dependencies: ["OpenDiveCore"]),
         .testTarget(name: "OpenDiveResponsesTests", dependencies: ["OpenDiveResponses", "OpenDiveCore"]),
+        .testTarget(name: "OpenDiveSpeechTests", dependencies: ["OpenDiveSpeech"]),
         .testTarget(name: "OpenDiveDemoTests", dependencies: ["OpenDiveDemo", "OpenDiveCore"])
     ]
 )
