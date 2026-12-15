@@ -6,7 +6,7 @@ import os
 /// Watches the physical mouse and keyboard. The moment the user touches either, they are in
 /// control and OpenDive's hands stop; control comes back after 1.5 s without input.
 ///
-/// A listen-only event tap on its own thread sees input within a millisecond or two. When the
+/// An event tap on its own thread sees input within a millisecond or two. When the
 /// tap is not allowed (no Input Monitoring or Accessibility permission) or stops working, it
 /// falls back to AppKit global event monitors. OpenDive's own events carry
 /// `SyntheticInput.sourceUserData` and are ignored.
@@ -28,6 +28,11 @@ final class TakeoverMonitor: TakeoverState, @unchecked Sendable {
 
     private let lock = NSLock()
     private var tracker = TakeoverTracker()
+    private var confirmation = ConfirmationKeys()
+
+    func beginConfirmation() { lock.withLock { confirmation.begin() } }
+    func endConfirmation() { lock.withLock { confirmation.end() } }
+    var acceptedEarly: Bool { lock.withLock { confirmation.accepted } }
     private var tap: CFMachPort?
     private var tapSource: CFRunLoopSource?
     private var tapRunLoop: CFRunLoop?
@@ -77,7 +82,7 @@ final class TakeoverMonitor: TakeoverState, @unchecked Sendable {
             releaseTimer?.cancel()
             releaseTimer = nil
         }
-        lock.withLock { tracker.reset() }
+        lock.withLock { tracker.reset(); confirmation = ConfirmationKeys() }
         mode = .off
     }
 
@@ -141,14 +146,16 @@ final class TakeoverMonitor: TakeoverState, @unchecked Sendable {
         let retained = Unmanaged.passRetained(self)
         let callback: CGEventTapCallBack = { _, type, event, refcon in
             if let refcon {
-                Unmanaged<TakeoverMonitor>.fromOpaque(refcon).takeUnretainedValue().handleTap(type, event)
+                let monitor = Unmanaged<TakeoverMonitor>.fromOpaque(refcon).takeUnretainedValue()
+                if monitor.consumeConfirmationKey(type, event) { return nil }
+                monitor.handleTap(type, event)
             }
             return Unmanaged.passUnretained(event)
         }
         guard let port = CGEvent.tapCreate(
             tap: .cgSessionEventTap,
             place: .headInsertEventTap,
-            options: .listenOnly,
+            options: .defaultTap,
             eventsOfInterest: Self.eventMask,
             callback: callback,
             userInfo: retained.toOpaque()
@@ -179,6 +186,17 @@ final class TakeoverMonitor: TakeoverState, @unchecked Sendable {
         thread.qualityOfService = .userInteractive
         thread.start()
         return true
+    }
+
+    private func consumeConfirmationKey(_ type: CGEventType, _ event: CGEvent) -> Bool {
+        guard type == .keyDown || type == .keyUp, event.getIntegerValueField(.keyboardEventKeycode) == 48,
+              isPhysical(event) else { return false }
+        if type == .keyDown && !event.flags.intersection([.maskCommand, .maskControl, .maskAlternate, .maskShift]).isEmpty {
+            return false
+        }
+        return lock.withLock {
+            confirmation.consumeTab(isDown: type == .keyDown, isRepeat: event.getIntegerValueField(.keyboardEventAutorepeat) != 0)
+        }
     }
 
     private func handleTap(_ type: CGEventType, _ event: CGEvent) {

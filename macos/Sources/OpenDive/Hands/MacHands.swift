@@ -57,11 +57,7 @@ final class MacHands: ComputerHands {
     /// Whether macOS lets OpenDive post mouse and keyboard events.
     static var hasAccessibilityPermission: Bool { AXIsProcessTrusted() }
 
-    nonisolated func perform(_ action: ComputerAction, geometry: FrameGeometry?) async throws -> String {
-        try await run(action, geometry: geometry)
-    }
-
-    private func run(_ action: ComputerAction, geometry: FrameGeometry?) async throws -> String {
+    func perform(_ action: ComputerAction, geometry: FrameGeometry?) async throws -> String {
         try Task.checkCancellation()
         let kind = Self.kind(of: action)
         let started = ContinuousClock.now
@@ -81,6 +77,9 @@ final class MacHands: ComputerHands {
             let result = try await act(action, geometry: geometry)
             Self.log.info("\(kind, privacy: .public) done in \(Self.milliseconds(since: started), privacy: .public) ms")
             return result
+        } catch is InputFocusChanged {
+            Self.log.info("\(kind, privacy: .public): paused, the input target changed")
+            return "paused: the input target changed or became unavailable"
         } catch is TakenOver {
             Self.log.info("\(kind, privacy: .public): stopped, the user took over")
             return SyntheticInput.pausedResult
@@ -105,7 +104,8 @@ final class MacHands: ComputerHands {
             }
 
         case let .move(x, y):
-            try await movePointer(to: try screenPoint(x, y, geometry, tool: "move_pointer"))
+            try await movePointer(to: try screenPoint(x, y, geometry, tool: "move_pointer"),
+                                  focus: try Focus(foreground: Self.foreground))
             return "moved the pointer"
 
         case let .drag(fromX, fromY, toX, toY):
@@ -159,7 +159,8 @@ final class MacHands: ComputerHands {
     // MARK: Mouse
 
     private func click(at point: CGPoint, button: MouseButton, count: Int) async throws {
-        try await movePointer(to: point)
+        let focus = try Self.pointerFocus(at: point)
+        try await movePointer(to: point, focus: focus)
         let (down, up, cgButton): (CGEventType, CGEventType, CGMouseButton) = button == .right
             ? (.rightMouseDown, .rightMouseUp, .right)
             : (.leftMouseDown, .leftMouseUp, .left)
@@ -168,6 +169,7 @@ final class MacHands: ComputerHands {
 
         for click in 1...max(1, count) {
             if click > 1 { try await pause(Self.doubleClickGap) }
+            try checkTarget(focus)
             postMouse(down, at: point, button: cgButton, clickState: click)
             isDown = true
             try await Task.sleep(for: Self.pressGap)
@@ -177,13 +179,15 @@ final class MacHands: ComputerHands {
     }
 
     private func drag(from: CGPoint, to: CGPoint) async throws {
-        try await movePointer(to: from)
+        let focus = try Self.pointerFocus(at: from)
+        try await movePointer(to: from, focus: focus)
         var position = from
+        try checkTarget(focus)
         postMouse(.leftMouseDown, at: from, button: .left, clickState: 1)
         defer { postMouse(.leftMouseUp, at: position, button: .left, clickState: 1) }
         try await pause(Self.dragSettle)
         for point in PointerPath.points(from: from, to: to) {
-            try checkpoint()
+            try checkpoint(focus)
             postMouse(.leftMouseDragged, at: point, button: .left, clickState: 1)
             position = point
             try await Task.sleep(for: .seconds(PointerPath.stepInterval))
@@ -192,9 +196,12 @@ final class MacHands: ComputerHands {
     }
 
     private func scroll(at point: CGPoint, dx: Double, dy: Double) async throws {
-        try await movePointer(to: point)
+        let focus = try Self.pointerFocus(at: point)
+        try await movePointer(to: point, focus: focus)
+        // Scrolling itself changes the element under the pointer.
+        try checkTarget(focus)
         for step in ScrollPlan.steps(dx: dx, dy: dy) {
-            try checkpoint()
+            try checkpoint(focus)
             if let event = CGEvent(
                 scrollWheelEvent2Source: source, units: .line, wheelCount: 2,
                 wheel1: step.vertical, wheel2: step.horizontal, wheel3: 0)
@@ -207,14 +214,14 @@ final class MacHands: ComputerHands {
     }
 
     /// An eased move from wherever the pointer is now, so the user can follow it.
-    private func movePointer(to target: CGPoint) async throws {
+    private func movePointer(to target: CGPoint, focus: Focus) async throws {
         let start = CGEvent(source: nil)?.location ?? target
         for point in PointerPath.points(from: start, to: target) {
-            try checkpoint()
+            try checkpoint(focus)
             postMouse(.mouseMoved, at: point, button: .left, clickState: 0)
             try await Task.sleep(for: .seconds(PointerPath.stepInterval))
         }
-        try checkpoint()
+        try checkpoint(focus)
     }
 
     private func postMouse(_ type: CGEventType, at point: CGPoint, button: CGMouseButton, clickState: Int) {
@@ -228,15 +235,16 @@ final class MacHands: ComputerHands {
     // MARK: Keyboard
 
     private func type(_ text: String) async throws {
+        let focus = try Self.keyboardFocus(for: .typeText(text))
         let chunks = TypingPlan.chunks(text)
         try await KeyboardLayout.withPlainTyping {
             for chunk in chunks {
-                try checkpoint()
                 switch chunk {
                 case .text(let run):
+                    try checkTarget(focus)
                     postUnicode(run)
                 case .key(let name):
-                    try await post(try KeyChord([name]))
+                    try await post(try KeyChord([name]), focus: focus)
                 }
                 try await Task.sleep(for: Self.typingGap)
             }
@@ -254,24 +262,27 @@ final class MacHands: ComputerHands {
     }
 
     private func press(_ keys: [String]) async throws {
+        let focus = try Self.keyboardFocus(for: .pressKeys(keys))
         let chord = try KeyChord(keys, characterKeyCodes: KeyboardLayout.characterKeyCodes())
         // Input methods ignore shortcuts with cmd or ctrl, so only plain keys need a plain layout.
         let isShortcut = keys.contains { $0 == "cmd" || $0 == "ctrl" }
         if isShortcut {
-            try await post(chord)
+            try await post(chord, focus: focus)
         } else {
-            try await KeyboardLayout.withPlainTyping { try await post(chord) }
+            try await KeyboardLayout.withPlainTyping { try await post(chord, focus: focus) }
         }
     }
 
     /// Posts a chord; if interrupted half-way, releases whatever is still held.
-    private func post(_ chord: KeyChord) async throws {
+    private func post(_ chord: KeyChord, focus: Focus) async throws {
         var posted = 0
         defer {
             for stroke in chord.releaseStrokes(afterPosting: posted) { postKey(stroke) }
         }
         for stroke in chord.strokes {
-            try checkpoint()
+            // The key itself may change focus. Always let releases through.
+            if stroke.isDown { try checkTarget(focus) }
+            else { try checkpoint() }
             postKey(stroke)
             posted += 1
             try await Task.sleep(for: Self.keyGap)
@@ -333,14 +344,55 @@ final class MacHands: ComputerHands {
         }
     }
 
+    // MARK: Input focus
+
+    private struct Element: Equatable {
+        let raw: AXUIElement
+
+        static func == (lhs: Element, rhs: Element) -> Bool {
+            CFEqual(lhs.raw, rhs.raw)
+        }
+    }
+
+    private typealias Focus = InputFocus<Element>
+
+    private static func foreground() -> Int32? {
+        NSWorkspace.shared.frontmostApplication?.processIdentifier
+    }
+
+    private static func pointerFocus(at point: CGPoint) throws -> Focus {
+        try Focus(foreground: foreground) {
+            guard !ActionTarget.hitsOpenDive(point), let hit = ActionTarget.hit(at: point) else { return nil }
+            return Element(raw: hit)
+        }
+    }
+
+    private static func keyboardFocus(for action: ComputerAction) throws -> Focus {
+        let focus = try Focus(foreground: foreground) {
+            ActionTarget.focusedElement().map(Element.init)
+        }
+        // The field may have changed since the runner's permission check. Validate again
+        // after capturing it, then check its identity immediately before each input.
+        guard ActionTarget.allowsKeyboard(action) else { throw InputFocusChanged() }
+        return focus
+    }
+
     // MARK: Steps
 
     private struct TakenOver: Error {}
 
     /// Stops the action when its task is cancelled or the user grabs the mouse or keyboard.
-    private func checkpoint() throws {
+    private func checkpoint(_ focus: Focus? = nil) throws {
         try Task.checkCancellation()
         if takeover.userIsInControl { throw TakenOver() }
+        try focus?.requireForeground()
+    }
+
+    private func checkTarget(_ focus: Focus) throws {
+        try checkpoint()
+        try focus.requireTarget()
+        // Cancellation or takeover can arrive during a synchronous Accessibility lookup.
+        try checkpoint()
     }
 
     private func pause(_ duration: Duration) async throws {
