@@ -275,6 +275,32 @@ struct ChatGPTAuthTests {
         #expect(refreshedSession.email == "test@example.com")
     }
 
+    @Test func forcedRefreshRenewsAFreshToken() async throws {
+        let key = try TestRSAKey()
+        let transport = MockOAuthTransport(key: key, clock: clock)
+        await transport.setAccessTokenLifetime(86_400)
+        let browser = FakeBrowser(transport: transport)
+        let directory = makeTestDirectory()
+        defer { removeTestDirectory(directory) }
+        let auth = makeAuth(directory: directory, transport: transport, browser: browser)
+
+        _ = try await auth.signIn()
+        let before = try #require(try storedState(directory).activeProfile)
+        #expect(try await auth.accessToken() == before.credentials?.accessToken)
+        #expect(await transport.jsonRequests(path: "/oauth/token").isEmpty)
+
+        let refreshed = try await auth.accessToken(forceRefresh: true)
+        let requests = await transport.jsonRequests(path: "/oauth/token")
+        #expect(requests.count == 1)
+        #expect(requests.first?["grant_type"] == "refresh_token")
+        #expect(requests.first?["refresh_token"] == "refresh-token-1")
+        let profile = try #require(try storedState(directory).activeProfile)
+        #expect(profile.status == .connected)
+        #expect(profile.credentials?.accessToken == refreshed)
+        #expect(profile.credentials?.refreshToken == "refreshed-refresh-token-1")
+        #expect(try await auth.accessToken() == refreshed)
+    }
+
     @Test func refreshWithoutIDTokenOrRotationKeepsBindingAndCredentials() async throws {
         let key = try TestRSAKey()
         let transport = MockOAuthTransport(key: key, clock: clock)
@@ -486,10 +512,13 @@ struct ChatGPTIDTokenTests {
         }
         expectInvalid(nonce: "other-nonce")
         expectInvalid(audience: "other-audience")
-        var tampered = token
-        let last = tampered.removeLast()
-        tampered.append(last == "A" ? "B" : "A")
-        expectInvalid(token: tampered)
+        // Change a digit well inside the signature; changing the final base64url character can
+        // only alter unused padding bits and decode to the same signature bytes.
+        var tampered = Array(token)
+        let lastDot = tampered.lastIndex(of: ".") ?? tampered.count
+        let target = min(lastDot + 8, tampered.count - 2)
+        tampered[target] = tampered[target] == "A" ? "B" : "A"
+        expectInvalid(token: String(tampered))
 
         let expired = try key.makeIDToken(
             audience: "iapp_test",

@@ -7,8 +7,25 @@ let package = Package(
     products: [
         .executable(name: "OpenDive", targets: ["OpenDive"]),
     ],
+    dependencies: [
+        .package(url: "https://github.com/stasel/WebRTC.git", exact: "159.0.0"),
+    ],
     targets: [
         .target(name: "OpenDiveCore"),
+        .target(
+            name: "OpenDiveAudioBridge",
+            dependencies: [.product(name: "WebRTC", package: "WebRTC")],
+            path: "Sources/OpenDiveAudioBridge",
+            publicHeadersPath: "include"
+        ),
+        .target(
+            name: "OpenDiveLive",
+            dependencies: [
+                "OpenDiveCore",
+                "OpenDiveAudioBridge",
+                .product(name: "WebRTC", package: "WebRTC"),
+            ]
+        ),
         .executableTarget(name: "OpenDive", dependencies: ["OpenDiveCore"]),
         .testTarget(name: "OpenDiveCoreTests", dependencies: ["OpenDiveCore"]),
     ]

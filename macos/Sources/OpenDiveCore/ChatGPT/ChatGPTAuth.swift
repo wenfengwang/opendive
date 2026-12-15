@@ -159,7 +159,9 @@ public actor ChatGPTAuth {
         }
     }
 
-    public func accessToken() async throws -> String {
+    /// Returns a usable access token. `forceRefresh` renews even when the current token has not
+    /// reached the proactive refresh window, for example after the session service rejected it.
+    public func accessToken(forceRefresh: Bool = false) async throws -> String {
         guard !signingIn else {
             throw ChatGPTAuthError(code: .busy, message: "A ChatGPT sign-in is already in progress.")
         }
@@ -172,19 +174,19 @@ public actor ChatGPTAuth {
             }
             throw ChatGPTAuthError(code: .signInRequired, message: "Sign in with ChatGPT to continue.")
         }
-        if profile.pendingRefresh == nil, credentials.expiresAt > now().timeIntervalSince1970 + Self.refreshWindow {
+        if !forceRefresh, profile.pendingRefresh == nil, credentials.expiresAt > now().timeIntervalSince1970 + Self.refreshWindow {
             return credentials.accessToken
         }
         if let task = refreshTask {
             return try await task.value
         }
-        let task = Task { try await self.refreshAccessToken() }
+        let task = Task { try await self.refreshAccessToken(force: forceRefresh) }
         refreshTask = task
         defer { refreshTask = nil }
         return try await task.value
     }
 
-    private func refreshAccessToken() async throws -> String {
+    private func refreshAccessToken(force: Bool = false) async throws -> String {
         var state = try store.loadState() ?? StoredState()
         guard let index = state.profiles.firstIndex(where: { $0.id == state.activeProfileId }) else {
             throw ChatGPTAuthError(code: .signInRequired, message: "Sign in with ChatGPT to continue.")
@@ -210,7 +212,7 @@ public actor ChatGPTAuth {
             try markReauthenticationRequired(&state, index: index)
             throw ChatGPTAuthError(code: .reauthenticationRequired, message: "Your ChatGPT connection expired. Sign in again.")
         }
-        if current.expiresAt > now().timeIntervalSince1970 + Self.refreshWindow {
+        if !force, current.expiresAt > now().timeIntervalSince1970 + Self.refreshWindow {
             return current.accessToken
         }
         let response = try await postJSON(ChatGPTAuthConfiguration.tokenEndpoint, object: [
