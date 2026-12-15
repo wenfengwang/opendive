@@ -21,4 +21,6 @@ A higher score never justifies breaking these. Each one is what makes the conver
 
 ## How we measure
 
-The [session engine](session-engine.md#measurement) logs local event times when it can write to the application support directory. Speech boundaries, model requests, playback start, interruptions, takeover and action dispatch help locate delays. The log omits audio, images and transcripts. Actual speaker silence, visible effects and task correctness need separate observation. To score completion without repair, run the same scenarios on each build and count corrections, repeats, undos and manual finishes.
+The [session engine](session-engine.md#measurement) logs local event times when it can write to the application support directory. The log omits audio, images and transcripts. The timing report tracks reply onset and how quickly OpenDive mutes scheduled playback or releases held keys and mouse buttons. Its interruption counts cover only paired software events. Actual speaker silence, visible effects and task correctness need separate observation.
+
+To score completion without repair, run the same scenarios on each build and count corrections, repeats, undos and manual finishes.

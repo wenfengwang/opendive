@@ -32,6 +32,17 @@ final class TimingFixture {
 }
 
 struct TimingLogTests {
+    @Test func interruptionEventsCarryOnlyTheCurrentTurnAndSuppliedTime() throws {
+        let fixture = try TimingFixture(start: 10)
+        fixture.log.record(.speechStarted, at: 10.1)
+        fixture.log.record(.playbackMuted, at: 10.223)
+        fixture.log.record(.takeover, at: 10.33)
+        fixture.log.record(.inputReleased, at: 10.341)
+        #expect(try fixture.names == ["speechStarted", "playbackMuted", "takeover", "inputReleased"])
+        #expect(try fixture.rows.compactMap { $0["ms"] as? Int } == [100, 223, 330, 341])
+        #expect(try fixture.rows.allSatisfy { Set($0.keys) == ["event", "turn", "ms"] && $0["turn"] as? Int == 1 })
+    }
+
     @Test func recordsLastVoicedFrameSeparatelyFromDetectorReceipt() throws {
         let fixture = try TimingFixture(start: 10)
         fixture.log.record(.speechStarted, at: 10.1)

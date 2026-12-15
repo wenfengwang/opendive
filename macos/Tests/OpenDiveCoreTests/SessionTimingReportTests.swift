@@ -3,6 +3,72 @@ import Testing
 @testable import OpenDiveCore
 
 struct SessionTimingReportTests {
+    @Test func interruptionStatisticsIncludeUnfinishedTurnsAndCountOnlyStrictOverruns() throws {
+        var report = SessionTimingReport()
+        try report.addSession("""
+        {"event":"speechStarted","turn":1,"ms":0}
+        {"event":"interrupted","turn":1,"ms":40}
+        {"event":"playbackMuted","turn":1,"ms":300}
+        {"event":"takeover","turn":1,"ms":310}
+        {"event":"inputReleased","turn":1,"ms":410}
+        {"event":"takeover","turn":1,"ms":500}
+        {"event":"interrupted","turn":1,"ms":540}
+        {"event":"inputReleased","turn":1,"ms":601}
+        {"event":"speechStarted","turn":2,"ms":700}
+        {"event":"playbackMuted","turn":2,"ms":1021}
+        {"event":"speechEnded","turn":2,"ms":1300}
+        {"event":"takeover","turn":2,"ms":1550}
+        {"event":"inputReleased","turn":2,"ms":1550}
+        """)
+        #expect(report.turns == 1)
+        #expect(report.samples(.mute).sorted() == [300, 321])
+        #expect(report.samples(.release).sorted() == [0, 100, 101])
+        #expect(report.description.contains("Speech onset to playback mute   median 310.5 ms   n=2   worst 321 ms   1 over 300 ms"))
+        #expect(report.description.contains("Takeover to held input release   median 100.0 ms   n=3   worst 101 ms   1 over 100 ms"))
+    }
+
+    @Test func legacyEventsAndOrphansCannotInventAnInterruptionSample() throws {
+        var report = SessionTimingReport()
+        try report.addSession("""
+        {"event":"speechStarted","turn":1,"ms":10}
+        {"event":"bargeIn","turn":1,"ms":100}
+        {"event":"takeover","turn":1,"ms":200}
+        {"event":"interrupted","turn":1,"ms":210}
+        {"event":"inputReleased","turn":2,"ms":220}
+        {"event":"playbackMuted","turn":2,"ms":230}
+        """)
+        try report.addSession("""
+        {"event":"playbackMuted","turn":1,"ms":260}
+        {"event":"inputReleased","turn":1,"ms":280}
+        """)
+        #expect(report.samples(.mute).isEmpty)
+        #expect(report.samples(.release).isEmpty)
+        #expect(report.description.contains("Speech onset to playback mute   no samples"))
+        #expect(report.description.contains("Takeover to held input release   no samples"))
+    }
+
+    @Test func rejectsInvalidTimestampsAndConsumesEachPairOnce() throws {
+        var report = SessionTimingReport()
+        try report.addSession("""
+        {"event":"speechStarted","turn":1,"ms":-9223372036854775808}
+        {"event":"playbackMuted","turn":1,"ms":9223372036854775807}
+        {"event":"takeover","turn":1,"ms":-1}
+        {"event":"inputReleased","turn":1,"ms":10}
+        {"event":"speechStarted","turn":2,"ms":100}
+        {"event":"playbackMuted","turn":2,"ms":90}
+        {"event":"playbackMuted","turn":2,"ms":150}
+        {"event":"takeover","turn":2,"ms":200}
+        {"event":"inputReleased","turn":2,"ms":199}
+        {"event":"inputReleased","turn":2,"ms":240}
+        {"event":"takeover","turn":2,"ms":250}
+        {"event":"takeover","turn":2,"ms":280}
+        {"event":"inputReleased","turn":2,"ms":300}
+        {"event":"inputReleased","turn":2,"ms":320}
+        """)
+        #expect(report.samples(.mute).isEmpty)
+        #expect(report.samples(.release) == [20])
+    }
+
     @Test func separatesEndpointAndFirstRequestFromFollowUp() throws {
         let log = """
         {"event":"speechStarted","turn":1,"ms":60}

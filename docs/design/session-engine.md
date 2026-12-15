@@ -121,7 +121,14 @@ The [report](../../macos/Sources/OpenDiveCore/Session/SessionTimingReport.swift)
 | Validation | `validationStarted` → `validationReady` | Fresh frame for a proposed action. A countdown adds another check before the click. |
 | Dispatch | `action` → `actionFinished` | An action handed to MacHands and reported as successful. `actionBlocked` and `actionFailed` count rejections and unsuccessful dispatches separately. |
 
-The stage medians use the first request in each turn. Onset uses the earliest successful dispatch or planned audio start across the turn, measured from the last voiced frame. A missing event contributes no sample. Check the sample count against the number of utterances. Logs from older builds may lack individual stages.
+The stage medians use the first request in each turn. Onset uses the earliest successful dispatch or planned audio start across the turn, measured from the last voiced frame. A missing event contributes no sample. Check the onset sample count against the number of ended utterances. Logs from older builds may lack individual stages.
+
+Two interruption lines report the median, sample count, worst time and number strictly over the target. Each pair must occur in order in the same turn and session. An interruption can count without a `speechEnded` event. The report skips unmatched events and never infers a mute from an older `bargeIn` marker.
+
+| Interval | Target | What the clock measures |
+| --- | ---: | --- |
+| `speechStarted` → `playbackMuted` | ≤ 300 ms | First voiced frame to setting the player volume to zero during scheduled playback. Audio already buffered for the speakers can still play. |
+| `takeover` → `inputReleased` | ≤ 100 ms | Detection of physical input to dispatch of the final synthetic key-up or mouse-up event. Only takeovers with a held key or button produce a sample. The target app can receive the event later. |
 
 The [north star](north-star.md#guardrails) remains completion without user repair, with median reply onset at or below 1 second, barge-in within 300 ms, takeover within 100 ms and zero unwanted outward actions. The timing log captures software events. Audible silence, a visible desktop effect and task correctness still need real-device observations. The 500 ms speech-end delay consumes half the reply budget before capture and model inference.
 

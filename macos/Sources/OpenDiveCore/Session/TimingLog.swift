@@ -6,7 +6,7 @@ public final class TimingLog {
         case captureStarted, captureReady, requestSent, responseCreated, firstText
         case commandReady, speechReady, playbackStarted
         case validationStarted, validationReady, action, actionBlocked, actionFinished, actionFailed
-        case bargeIn, takeover, interrupted, failed, stopped
+        case bargeIn, playbackMuted, takeover, inputReleased, interrupted, failed, stopped
     }
 
     struct Entry: Codable {
