@@ -7,8 +7,8 @@ The engineering sequence below describes what to build and test. The product sta
 | Order | Engineering work | Prerequisite | Decision before proceeding |
 | --- | --- | --- | --- |
 | [P1](tasks/P1-harness.md) | Real-time harness with a scripted model and in-memory draft | None | Can a user correct, pause, take over and stop even when a response is late? |
-| P2 | Model quality and latency, starting with OpenAI | P1 control tests | Does the strongest selected model improve the final draft and visual decisions on synthetic cases? Record time to first useful output, delays after correction, failures and cost. |
-| P3 | Concurrent observation, speech and inference | P2 interface and cancellation tests | Can a new instruction or a changed window invalidate an action before it is applied? |
+| [P2](tasks/P2-model.md) | Model quality and latency, starting with OpenAI | P1 control tests | Does the strongest selected model improve the final draft and visual decisions on synthetic cases? Record time to first useful output, delays after correction, failures and cost. |
+| [P3](tasks/P3-native.md) | Concurrent observation, speech and inference | P2 interface and cancellation tests | Can a new instruction or a changed window invalidate an action before it is applied? |
 | P4 | Incremental edits and physical takeover | P3 observation checks | With explicit permission, can the agent stay in the selected draft and yield immediately to the user? |
 | P5 | Multiple independent tasks | P4 control checks | Can a correction reach the intended task while another finishes without taking focus? |
 | P6 | Permission and privacy release review | P1–P5 checks | Can users inspect, restrict and revoke access? Does denial prevent further effects, including retries? |
