@@ -1,100 +1,128 @@
 # Session engine
 
-**Status:** implementation spec, December 2026. Read [User journey](user-journey.md) and [North star](north-star.md) first. Evidence for the contract: [Skydive's media path](../research/skydive-media-path.md) and [teardown](../research/skydive-teardown.md).
+**Implementation as of December 15, 2026.** Press Start to talk to OpenDive while it sees the display under the pointer. It can answer out loud, point things out and use the Mac. The [user journey](user-journey.md) describes the intended experience. The [north star](north-star.md) defines the outcomes we still need to measure.
 
-When the user presses Start session, OpenDive behaves like a person sitting next to them: it keeps listening and watching, answers out loud, and acts on the Mac. The user can talk over it, take the mouse, or change their mind at any moment.
+## Starting and stopping
+
+Opening the main window starts no microphone or screen capture. **Start** checks the gateway and the selected model first. The app requires Microphone, Screen Recording and Accessibility access. Settings shows permission status and links to System Settings. Speech Recognition is optional. Without an available on-device recognizer the model still gets audio, but the app cannot verify a spoken confirmation.
+
+Once those checks pass, the session bar appears and the app starts input monitoring, screen sampling and voice I/O. **Stop** cancels the turn, silences speech, removes marks and any countdown, stops monitoring and capture, closes the gateway session and finishes audio teardown. A new session waits for the previous one to shut down.
 
 ## Model access
 
-OpenDive talks to models only through the local **Magpie gateway** and uses only **OpenAI models**.
-
-| Setting | Default |
+| Setting | Current behavior |
 | --- | --- |
-| Gateway | `http://127.0.0.1:3425/v1` |
-| Endpoint | `/v1/responses` (HTTP streaming, or the Responses WebSocket at the same path) |
-| Model | `codex/gpt-6.3-astra`, the only OpenAI model on the gateway that accepts **audio input** as well as images, tools and streaming |
-| Gateway key | Optional. If the gateway asks for one, the user enters it in Settings; it is stored in the login Keychain and never written to disk or logs. |
+| Gateway | Settings accepts HTTP or HTTPS on a loopback address. The default is Magpie at `http://127.0.0.1:3425/v1`. |
+| Model | The default is `codex/gpt-6.3-astra`. The picker filters `GET /v1/models` to `codex/` models offering text, image and audio input. |
+| Key | Optional. The app keeps the key in Keychain under the gateway address. User defaults hold the address and model. |
+| Transport | `POST /v1/responses` with streamed HTTP server-sent events, low reasoning effort and a requested priority tier. A request for priority does not guarantee that tier. |
 
-What the gateway does **not** offer for OpenAI models, as checked on December 15, 2026 and in the [real-time experiments](../research/realtime-experiments.md): no Realtime API, no server-side voice activity detection, no audio output, and no way to steer a response that is already generating (`response.steer` is rejected). Each of these is handled on the Mac instead.
+The gateway can forward audio, images and text to a hosted model. Requests include `store: true` and use `previous_response_id` to connect completed steps. The app repeats its [instructions](../../macos/Sources/OpenDiveCore/Session/Persona.swift) on each request. If the gateway has forgotten an ID, the client retries that step once on a fresh chain. The [direct Realtime experiments](../research/openai-direct-api.md) are a separate research path.
 
 ## The conversation loop
 
+```text
+Microphone → local speech detection → speech starts → interrupt speech and action
+                       │
+                utterance ends
+                       ↓
+       WAV + transcript when available       fresh screen capture
+                       └─────────────┬───────────────┘
+                                     ↓
+                      one Responses request per step ←─────┐
+                                     ↓                     │
+                              streamed text                │
+                         ┌───────────┴───────────┐         │
+                     sentences             command lines   │
+                         ↓                       ↓         │
+                local speech + captions     local checks   │
+                                                 ↓         │
+                                          actions or marks │
+                                                 ↓         │
+                                      results + fresh frame┘
 ```
-mic ─► local VAD + on-device speech recognition ─► (speech start)  ─► barge-in: silence voice, cancel reply
-  │                                              └► (speech end)   ─► send turn
-  └──────── audio of the utterance (PCM → WAV) ──────────────────────────┐
-screen ─► changed frames ─────────────────────────────────────────────────┤
-                                                                         ▼
-                                     Responses API, codex/gpt-6.3-astra, previous_response_id chain
-                                                                         │ streamed lines
-                         ┌──────────── speech lines ────────────────────┤
-                         ▼                                              └─ command lines ─► hands / marks
-           sentence-by-sentence speech on the Mac                                      │
-                                                                         results + fresh frame ─► next request
-```
 
-1. **Listening.** The microphone runs with voice processing (echo cancellation) on, so OpenDive never hears its own voice. A local voice activity detector and Apple's on-device speech recognizer run continuously. They decide when the user starts speaking and when an utterance has ended (about 500 ms of silence).
-2. **Staging while the user speaks.** As soon as speech starts, OpenDive begins uploading: audio fragments and the newest screen frame are added to the conversation without asking for a reply (`generate: false`, chained with `previous_response_id`). When the utterance ends, only a small final request is needed, which shortens the time to the first word.
-3. **The turn.** The final request carries the last audio fragment and a fresh frame and asks for a reply, with reasoning effort low and the priority service tier. The model hears the user's own voice (native audio input), not a transcript. The local transcript is kept only for logging and for deciding whether speech was addressed to OpenDive.
-4. **Speaking back.** The reply streams as text. Each complete sentence is spoken immediately by the Mac's on-device speech synthesizer, so OpenDive starts talking before the whole reply has arrived.
-5. **Acting.** Command lines in the reply run on the Mac (mouse, keyboard, apps, URLs, marks) as soon as each line is complete. Their results, plus a fresh frame, go into the next step so the model sees what happened and continues.
-6. **Barge-in.** When the user starts speaking while OpenDive is talking or acting, speech stops at once, the in-flight request is cancelled and its late output is discarded. The new utterance becomes the next turn.
-7. **Seeing between turns.** While idle, a changed frame is staged at most once a second so the model always has a recent picture of the screen when the user speaks.
+1. **Listen locally.** The detector processes 20 ms frames. It needs about 120 ms of voice to start and 500 ms of silence to finish. The recorder retains 300 ms of lead-in and about 150 ms of trailing audio, with a 120-second recording limit. Voice processing and a playback reference reduce echo. A device interruption discards the unfinished utterance.
+2. **Submit the turn.** After speech ends the app captures a new JPEG and sends the full utterance as 16 kHz mono PCM16 in a WAV file. The latest local transcript, possibly partial, goes in the text header. The listener can produce audio fragments, but this loop sends none ahead of the turn.
+3. **Speak and act.** The Mac synthesizes complete sentences as they arrive. The parser dispatches ordinary commands in order once their lines are complete and the local checks pass. The model can answer conversationally without issuing commands.
+4. **Observe the result.** After commands, the engine sends their outcomes and a fresh frame. Follow-up steps omit the prior utterance and transcript. A reply with no commands ends the turn. The engine allows up to **12 steps per turn** and **8 commands per step**.
+5. **Wait for speech.** During a session, ScreenCaptureKit samples the display under the pointer about twice a second, excluding OpenDive’s windows. These local samples help cancel a pending click if its target changes. There are **no idle uploads**, pre-Start frames or speculative audio requests. The [gateway measurements](../../macos/Sources/OpenDiveCore/Gateway/GatewayClient.swift) found that staging over HTTP incurred a full upstream request.
 
-## Step protocol (Skydive's contract)
+## Step protocol
 
-OpenDive copies the input/output contract that [Skydive uses](../research/skydive-media-path.md), adapted to a request-per-step model.
+The step format draws on the [Skydive media research](../research/skydive-media-path.md) and [Mac app teardown](../research/skydive-teardown.md). OpenDive implements it with a text stream over HTTP.
 
-**Each step's input** is one request in the `previous_response_id` chain containing:
+Each request begins with the local date and time, elapsed session time, capture time relative to session start, and `Round-trip` (the preceding request’s time to first text). `Held modifiers`, `Confirmed commands` with their results, an optional `Interrupted` reason, and `User` with the available transcript complete the header. The JPEG follows at up to 1,280 pixels on its long edge, with image detail set to `auto`.
 
-- The newest screen frame (JPEG), preceded by a short text header:
-  `Time`, `Monotonic time` and `Frame time` (seconds since session start, on the client's monotonic clock), `Round-trip` (last measured), `Held modifiers`, `Confirmed commands` (the commands from the previous step that ran, with their results), `Interrupted` (present when the user took over or spoke during the previous step), and `User` (local transcript of what was said, for context only).
-- The user's audio for the utterance that ended this step, as native audio input, when there is one.
+The model writes one command per line. Coordinates use a 0–1000 grid with the origin at the top left of the captured display. Other lines are speech.
 
-Inputs that arrive while a step is generating (new speech, takeover, command results) are queued and go into the next step with the next frame, never sent on their own.
+| Purpose | Commands |
+| --- | --- |
+| Pointer | `click X Y`, `double X Y`, `right X Y`, `move X Y`, `drag X1 Y1 X2 Y2`, `scroll X Y DX DY` |
+| Text, shortcuts and apps | `type "text"`, `press cmd+l`, `open "App name"`, `url "https://example.com"` |
+| Click-through marks | `point X Y "label"`, `circle X Y W H "label"`, `clear` |
+| Pending clicks | `confirm MS X Y`, `confirm cancel` |
+| Timing | `wait MS` or `wait until T`, where `T` is an absolute session time in seconds. Each wait is limited to 10 seconds. |
 
-**Each step's output** is streamed text, one item per line:
+**Parsing.** Even pointer movement and typing wait for a complete command line. The client never types a partial string just because its first tokens arrived. Only a successfully completed response can terminate the last line without a newline. Malformed commands, failed actions and stale targets stop the remaining batch. The engine reports the failure on the next step. Actions already executed cannot be rolled back.
 
-- A **command line** starts with a command verb followed by its arguments. Coordinates are on a 0–1000 grid over that step's frame:
-  `click X Y` · `double X Y` · `right X Y` · `move X Y` · `drag X1 Y1 X2 Y2` · `scroll X Y DX DY` · `type "text"` · `press cmd+l` · `open "App name"` · `url "https://…"` · `point X Y "label"` · `circle X Y W H "label"` · `clear` · `confirm MS X Y` · `confirm cancel` · `wait MS` · `wait until T` (an absolute monotonic time from the header; time already spent on the round trip is deducted)
-- **Any other line is speech** and is spoken as soon as the line (or sentence) is complete.
+### Freshness
 
-The client parses the stream as tokens arrive. As soon as a pointer command's coordinates are readable, OpenDive's pointer starts moving toward the target; the click or key press itself waits until the line is complete. Typed text is entered as it streams. So OpenDive starts talking and acting before the reply has finished. A line that looks like a command but has invalid arguments is treated as speech only if it reads as a sentence; otherwise it is dropped and reported back as a failed command.
+Before dispatching an action, the app captures the display again and checks for user control, held modifiers and a change of foreground app. The new image must be nonempty, at most two seconds old, at least as recent as the original and from the same display geometry. The [freshness check](../../macos/Sources/OpenDiveCore/Session/FrameFreshness.swift) compares 64 × 40 grayscale thumbnails on a 0–255 scale.
 
-**When steps happen:** when the user finishes an utterance; after a step's commands have run (so the model sees the result and continues), until a step produces no commands; never while idle. Frames staged while idle keep the model's picture of the screen recent.
+- The mean absolute change across the display must be below 12.
+- At a pointer target, the mean change in a 3 × 3 neighborhood must be below 24 and the center cell’s change below 80. Drags check both ends.
+- Pending clicks also use local samples during the countdown and a new capture immediately before clicking.
 
-**Confirming outward clicks (Skydive's countdown):** `confirm MS X Y` shows the pending click at its target: a marker on the spot plus a small pill with a countdown, in the app's visual language. When the countdown ends, the click happens. Tab clicks now. Esc, touching the mouse or keyboard, or the model's `confirm cancel` cancels it. The outcome (clicked, clicked early, cancelled by the user, cancelled by OpenDive) is reported in the next step's `Confirmed commands`. A plain `click` whose target is a send, delete, buy or post control is a protocol violation the persona must avoid.
-
-**Freshness:** every step has a frame ID and capture time, and every command inherits them. Before a command runs, the client checks it is still valid: no display change, no user input and no large change at the target since that frame was captured. Otherwise the command is skipped and reported as stale in the next step.
-
-**Warm-up:** when the main window appears, OpenDive opens the gateway connection, starts screen capture and stages one frame, so pressing the play button does not wait for any of it.
-
-## Outputs
-
-- **Voice.** On-device speech synthesis, streamed sentence by sentence and cut instantly on barge-in. The gateway has no OpenAI voice model, so this is the only option today; the model never knows or cares how its words are voiced.
-- **Hands.** Tools for the mouse and keyboard, opening apps and URLs, and waiting. Coordinates are on a 0–1000 grid over the latest frame and are mapped to screen points by the client.
-- **Marks.** Tools to point at or circle something on screen with a short label, drawn in a click-through overlay that fades on its own. Marks never change the user's documents.
-
-## Being a person, not a tool
-
-The model's instructions describe a person sitting next to the user:
-
-- Speaks briefly and naturally, in the user's language. Never reads out coordinates or describes its tool calls. Replies are written to be spoken.
-- Acts as soon as a request is clear. Talks while doing things when that helps.
-- Clicks that send, delete, buy or post are never plain clicks: they always go through `confirm`, so the user sees the pending click and can stop it.
-- When the user takes the mouse or keyboard, stops acting and waits. Picks up when asked.
-- Happy to chat about anything, not only computer tasks.
+These checks can miss small changes, switches between similar windows in the same app, and changes after the final check. They can also reject an otherwise valid command when unrelated content changes.
 
 ## User control
 
-- **Takeover is a boundary.** A global monitor watches physical mouse and keyboard input; OpenDive's own synthetic events are tagged and ignored. On physical input OpenDive at once stops the action in progress, releases every key and mouse button it holds, skips the rest of the current reply and marks the next header `Interrupted`. It may act again only after a fresh frame captured after the user's input, and only once the user has been quiet for a moment (separate quiet periods for pointer, keyboard and clicks). Pressing Esc twice also stops the current reply.
-- **Stop.** Ends the session: cancels requests, stops capture, clears marks and speech.
+**Speaking over a reply** stops local speech and cancels work in progress. The engine ignores late output and retires an interrupted request chain so the gateway cannot replay its pending inputs. This can lose earlier conversational context. The next turn includes the interruption reason.
+
+**Taking the mouse or keyboard** interrupts the turn, clears marks and withdraws approval. The monitor ignores OpenDive’s tagged synthetic events. The same 1.5 seconds of quiet applies to pointer, keyboard and click input. A cancelled turn stays stopped until another spoken request. If the Core Graphics event tap is unavailable, AppKit monitoring provides partial coverage and the app disables confirmed clicks.
+
+### Sensitive actions
+
+The model is instructed to ask a short spoken question before sending, posting, deleting, buying or taking another outward action. A sensitive click must use `confirm MS X Y`. The parser accepts 3,000–10,000 ms. It waits for the completed response before showing the marker, so `confirm cancel` can withdraw a pending click in that response.
+
+| Evidence available to the app | Behavior at the marker |
+| --- | --- |
+| A marked button and a matching spoken question, followed after playback by a verified final affirmative within 30 seconds, with the same foreground app, screen, coordinates and Accessibility label | The countdown can click on expiry. An unmodified physical Tab clicks early. |
+| No verified approval, including unavailable recognition, a partial transcript or a final result that ends before the speaker’s last correction | The marker requires a physical Tab. It waits at least 6 seconds and cancels on expiry. |
+
+[SpokenApproval](../../macos/Sources/OpenDiveCore/Session/SessionProtection.swift) checks a limited English and Chinese vocabulary. The model must first point at the button. The question must name a single recognized action matching the button and end in a question mark. The 30-second window starts when the engine queues the question for speech. The next utterance must begin after playback finishes and match an accepted phrase such as “yes”, “go ahead” or “确认”. The recognizer’s final result must cover the last voiced frame when the utterance ends. The app does not wait for a later transcription. Approval is single use. An intervening action that changes the computer clears it.
+
+Esc, other physical input, new speech, Stop or a stale target cancels the countdown. A result following a confirmation allows one final observation and spoken reply. Another action requires a new request.
+
+[ActionTarget](../../macos/Sources/OpenDive/Hands/ActionTarget.swift) examines Accessibility titles and descriptions on a control and its parent. It rejects plain clicks on recognized sensitive controls. A missing hit-test target stops the click even after confirmation. The app rechecks foreground and target identity before mouse-down and between typing chunks. Keyboard input is limited to navigation and a few editing shortcuts. Typing and deletion require a recognized text field, text area or combo box. Return is restricted to recognized search fields. **These checks cannot guarantee that every outward action is caught.** Mislabeled controls, custom shortcuts and background speech can defeat the assumptions behind them. Matching a transcript cannot establish who spoke or whether they intended that exact action.
 
 ## Measurement
 
-The engine records timing events (speech start and end, request sent, first text, first spoken word, first action, barge-in, takeover, actions) to `~/Library/Application Support/OpenDive/sessions/<session>.jsonl`, so the [north star guardrails](north-star.md#guardrails) can be computed from real sessions. The reply-onset guardrail (≤ 1 s) is the one most at risk with a request/response model; staging during speech and speaking the first sentence early exist to protect it.
+When writable, `~/Library/Application Support/OpenDive/sessions/<session>.jsonl` records event names, turn numbers, elapsed milliseconds and action kinds. It omits audio, images, transcripts, typed text, URLs and credentials. It records speech boundaries, requests, first text, playback start, action dispatch and completion, interruptions, takeover, failures and Stop.
+
+The [north star](north-star.md#guardrails) remains completion without user repair, with median reply onset at or below 1 second, barge-in within 300 ms, takeover within 100 ms and zero unwanted outward actions. The timing log captures software events. Audible silence, a visible desktop effect and task correctness still need real-device observations. The 500 ms speech-end delay consumes half the reply budget before capture and model inference.
+
+From `macos/`, run the offline suite with `swift test --skip GatewayLive`. The following opt-in test sends synthetic English and Mandarin speech and a generated email image to the default gateway. Set `OPENDIVE_GATEWAY_URL` and `OPENDIVE_GATEWAY_KEY` in the test environment if needed. This test can incur model charges. It uses fake speech output and hands, and records time from submission to first text, speech ready and action ready.
+
+```sh
+OPENDIVE_LIVE_TESTS=1 swift test --filter 'SessionEngineGatewayLiveTests/handlesSpokenInputAgainstASyntheticScreen'
+```
+
+### Synthetic screen check
+
+On December 15, 2026 the [test](../../macos/Tests/OpenDiveCoreTests/SessionEngineTests.swift) sent a generated 1,280 × 800 email form, synthetic speech and the known transcript to `codex/gpt-6.3-astra` through Magpie. Each request asked the model to point to Send without clicking. All four trials below returned only pointing commands within 40 horizontal and 25 vertical grid units of the expected position (898, 100). The second pair ran after updating the instructions for confirmations.
+
+| Trial | First text (ms) | Point ready (ms) | Speech ready (ms) |
+| --- | ---: | ---: | ---: |
+| Initial English | 1,755 | 1,756 | 1,919 |
+| Initial Mandarin | 1,890 | 1,893 | 2,074 |
+| Revised English | 1,680 | 1,683 | 1,823 |
+| Revised Mandarin | 1,813 | 1,815 | 1,871 |
+
+All times start at submission. The harness bypassed microphone capture, speech detection, screen acquisition, actual drawing and speech playback. Every trial exceeded the one-second budget even with those stages excluded. The sample is too small to attribute the variation to the instructions. The supplied transcript also means these trials cannot establish speech recognition accuracy.
 
 ## Code layout
 
-- `OpenDiveCore` (Foundation only, unit tested): gateway client and Responses protocol, step protocol (frame header, streaming command parser), turn and staging logic, voice activity detection, grid ↔ screen mapping, frame change gate, sentence splitter for speech, the engine behind protocols, timing log.
-- `OpenDive` (AppKit, SwiftUI, AVFoundation, Speech, ScreenCaptureKit, CoreGraphics): microphone, speech recognizer, speech synthesizer, screen capture, mouse and keyboard, takeover monitor, mark overlay, permissions, Settings, wiring to the panel.
+- [SessionEngine](../../macos/Sources/OpenDiveCore/Session/SessionEngine.swift) runs the turn loop. [StepParser](../../macos/Sources/OpenDiveCore/Session/StepParser.swift) separates speech from commands. [GatewayConversation](../../macos/Sources/OpenDiveCore/Gateway/GatewayConversation.swift) maintains the response chain.
+- [SessionRunner](../../macos/Sources/OpenDive/SessionRunner.swift) connects the panel, permissions, voice, capture, hands, takeover monitor and [countdown](../../macos/Sources/OpenDive/Hands/ClickCountdown.swift). [TimingLog](../../macos/Sources/OpenDiveCore/Session/TimingLog.swift) writes local measurements.

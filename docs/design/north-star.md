@@ -21,4 +21,4 @@ A higher score never justifies breaking these. Each one is what makes the conver
 
 ## How we measure
 
-Every session writes local timing events: user speech start and end, first reply audio, first action, barge-in, takeover and every action performed. The reply onset, barge-in and takeover guardrails are computed from these logs. Done without repair is scored by replaying recorded sessions against a fixed scenario set and by reviewing real sessions.
+The [session engine](session-engine.md#measurement) logs local event times when it can write to the application support directory. Speech boundaries, model requests, playback start, interruptions, takeover and action dispatch help locate delays. The log omits audio, images and transcripts. Actual speaker silence, visible effects and task correctness need separate observation. To score completion without repair, run the same scenarios on each build and count corrections, repeats, undos and manual finishes.

@@ -1,23 +1,40 @@
 # Open Skydive
 
-**An open-source alternative to [OpenAI Skydive](https://openai.com/index/meet-skydive/) for macOS.**
+**OpenDive is an independent, open-source alternative to [OpenAI Skydive](https://openai.com/index/meet-skydive/) for macOS.** Talk to it about the screen under your pointer. It can answer aloud, point things out, click and type.
 
-[opendive.ai](https://opendive.ai) · [Research](#research) · [Run the website locally](#website) · [Share a use case](https://github.com/wenfengwang/openskydive/issues)
+[opendive.ai](https://opendive.ai) · [Mac quickstart](#mac-quickstart) · [Research](#research) · [Run the website locally](#website) · [Share a use case](https://github.com/wenfengwang/openskydive/issues)
 
-Open Skydive is an independent project. The desktop app is being rebuilt from scratch.
+## Mac quickstart
+
+**Experimental.** OpenDive can take real actions on your Mac. Try it with sample data, close sensitive documents and stay present. Desktop safety and responsiveness still need real-world testing.
+
+You need macOS 14 or later and Swift 6. Run these commands from the repository root. The tests skip live gateway calls. The build uses ad hoc signing for local use only.
+
+```sh
+cd macos
+swift test --skip GatewayLive
+scripts/build-app.sh release
+open build/OpenDive.app
+```
+
+1. Start a local [Magpie gateway](https://usemagpie.ai/docs/integrate) with access to an OpenAI model that accepts text, images and audio. The defaults are `http://127.0.0.1:3425/v1` and `codex/gpt-6.3-astra`.
+2. Open **OpenDive → Settings**. Use a loopback URL. If your gateway requires a key, enter only its Magpie key. OpenDive saves it in the login Keychain for that address. Click **Test Connection** to refresh the model list, choose a model and click **Save**.
+3. Press **Start**. Allow Microphone, Screen Recording and Accessibility. Speech Recognition is optional and enables local captions and spoken confirmation checks. Settings shows missing permissions. Reopen OpenDive if macOS requests it.
+4. Try “Point to the Apple menu.” Click **Stop** on the session bar to end capture and control.
+
+## Privacy and control
+
+During a session, OpenDive listens and samples the display under the pointer. Idle frames stay local. After each utterance, OpenDive sends microphone audio, screenshots and any rough transcript through Magpie to a hosted model. This can include background voices. Follow-up steps send action results and fresh screenshots. OpenDive requests stored responses to preserve context. Local timing logs record event times and action types.
+
+Move the mouse to interrupt an action. **Tab can approve a pending click.** Some countdowns can also click automatically after spoken approval. Checks can miss a sensitive action or mishear consent. Stop cannot undo completed actions or retract data already sent.
+
+See the [session engine](docs/design/session-engine.md) and [open questions](docs/design/open-questions.md) for implementation details and testing limits.
 
 ## Research
 
-These findings describe **OpenAI’s Skydive**, plus our own real-time experiments. Open Skydive is independent of OpenAI and has no desktop benchmarks yet.
-
-| Research note | Key finding |
-| --- | --- |
-| [How Skydive works](docs/research/skydive.md) | GPT-6.1 Terra receives screen updates while actions run and can act before the speaker finishes. The public Terra API doesn’t offer the same continuous audio and video inputs. |
-| [How audio and video reach the model](docs/research/skydive-media-path.md) | Speech enters the model as native audio tokens. The Mac app streams H.264 desktop video and Opus audio over WebRTC, the engine consumes one timestamped picture at a time, and actions come back as server-parsed command updates in picture coordinates. No public API offers this path. |
-| [Where the speedup comes from](docs/research/performance.md) | The 17× and 26× gains measure reactions to a visual target. On OSWorld 2.1, time per desktop task fell from about 11 minutes to 2. |
-| [Safety, user control and privacy](docs/research/safety.md) | A safety check can block a proposed action. Moving the mouse can pause control temporarily. Stop ends the task without undoing earlier actions. |
-| [Working alongside Skydive](docs/research/skydive-ux.md) | Short instructions like “make it bigger” work because the user and the agent see the same screen. The user watches the result and steps in when something looks off. |
-| [Real-time experiments](docs/research/realtime-experiments.md) | A client can keep listening and watching while a model request is pending and discard obsolete answers. The tested gateway rejected every attempt to steer an active response. |
+- **OpenDive experiments** · [Gateway timing and corrections](docs/research/realtime-experiments.md) · [Astra and ordered screenshots](docs/research/astra-multiframe.md) · [Direct OpenAI API tests](docs/research/openai-direct-api.md)
+- **OpenAI Skydive** · [How it works](docs/research/skydive.md) · [Media path](docs/research/skydive-media-path.md) · [WebRTC signaling](docs/research/how-realtime-sd-works.md) · [Performance](docs/research/performance.md) · [Safety](docs/research/safety.md) · [User experience](docs/research/skydive-ux.md)
+- **Alternatives** · [Self-hosted models](docs/research/self-hosted-omni-models.md)
 
 ## Website
 

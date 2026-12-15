@@ -13,7 +13,7 @@ Don't import concepts from other AI products. OpenDive has:
 - **No tasks.** Nothing starts, completes or gets cancelled as a unit. There is no step counter, task label or task history.
 - **No text input.** You talk. There is no prompt box and no typing mode.
 - **No push-to-talk.** Once a session starts, OpenDive is always listening to the microphone and always watching the screen.
-- **No confirmation dialogs.** Ordinary questions are asked out loud, as people do. The one exception is an outward or irreversible click (send, delete, buy, post): OpenDive shows the pending click at its target with a short countdown, as Skydive does. It goes through when the countdown ends; Tab does it now; Esc or touching the mouse cancels it.
+- **No confirmation dialogs.** OpenDive points at an outward or irreversible action and asks out loud. The pending click appears at its target with a countdown. After verified spoken approval it can click on expiry. Otherwise only a physical Tab can confirm it. Esc, speaking or touching the mouse cancels it. See [confirmation checks](session-engine.md#sensitive-actions).
 
 ## Journey
 
@@ -25,7 +25,7 @@ Install → First launch → main window ⇄ Session (bar)
 
 ### 1. Install
 
-Download a disk image from the website and drag OpenDive into Applications. The app must be signed and notarized, or macOS blocks the first launch. Sparkle handles updates.
+The planned release uses a signed, notarized disk image and Sparkle updates. The current [Mac quickstart](../../README.md#mac-quickstart) builds a local app from source.
 
 ### 2. First launch
 
@@ -60,7 +60,7 @@ Figma: [main window](assets/figma/main-window.png), [pressed](assets/figma/main-
 | 100–250 ms | Hold for 150 ms. |
 | 250 ms → | The main window hides and the session bar appears at the top centre of the screen. |
 
-From that moment OpenDive hears the microphone and sees the screen continuously. With Reduce Motion enabled, the window and bar cross-fade without movement.
+These are animation targets. Gateway and permission checks can postpone the transition. Once the session starts, OpenDive listens continuously and samples the screen locally. With Reduce Motion enabled, the window and bar cross-fade without movement.
 
 ### 5. In a session
 
@@ -88,5 +88,5 @@ Click **Stop**. The session ends, the bar disappears and the main window returns
 ## Consequences to design for
 
 - **Who is being addressed.** With the microphone always open, OpenDive hears phone calls, colleagues and video audio. Telling instructions apart from everything else is the hardest part of this model and shapes the whole experience.
-- **Cost.** A session consumes model usage whether or not anyone speaks, and it never ends automatically. A forgotten session keeps costing money. This is an accepted tradeoff.
+- **Cost.** Idle frames stay on the Mac. Detected speech, including background conversations, can trigger uploads and model charges. A forgotten session keeps listening.
 - **Visibility.** Because OpenDive is always watching during a session, it must always be obvious that a session is running.
