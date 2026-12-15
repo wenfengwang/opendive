@@ -152,7 +152,7 @@ final class LiveSessionRunner {
                     self.listen(event, receivedAt: receivedAt)
                 }
             }
-            try await io.start(transcribe: false) { event in
+            try await io.start { event in
                 sink.yield((event, ProcessInfo.processInfo.systemUptime))
             }
             io.voice.onStartedSpeaking = { [weak self] heardAt in
@@ -332,14 +332,11 @@ final class LiveSessionRunner {
             speechQueue.userSpeechStarted()
             if io.voice.isSpeaking { io.voice.stopSpeaking() }
             io.voice.acknowledgeSpeechStart(at: time)
-        case .speech(.partial(let text), _):
-            panel.updateTranscript(text, isFinal: false)
-        case .speech(.ended(_, let text), _):
+        case .speech(.ended, _):
             Self.log.info("User speech ended")
             if let diagnostics = session?.diagnostics() {
                 Self.log.info("WebRTC: \(diagnostics.messagesReceived) messages in, video \(diagnostics.videoFramesPushed) frames, audio queued \(diagnostics.audioQueuedFrames) delivered \(diagnostics.audioDeliveredFrames) dropped \(diagnostics.audioDroppedFrames)")
             }
-            panel.updateTranscript(text, isFinal: true)
             let replies = speechQueue.userSpeechEnded()
             if replies.isEmpty { showThinking() }
             for reply in replies {
@@ -347,7 +344,7 @@ final class LiveSessionRunner {
             }
         case .level(let level):
             panel.updateLevel(level)
-        case .fragment, .utterance:
+        case .utterance:
             break
         case .interrupted:
             speechQueue.interrupted()

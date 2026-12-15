@@ -6,7 +6,7 @@ import os
 ///
 /// - `listener` reports what the user says (`ListenerEvent`).
 /// - `voice` is the session's `VoiceOutput`; `voice.onStartedSpeaking` gives the time the reply
-///   became audible, for the timing log.
+///   became audible.
 final class VoiceIO: @unchecked Sendable {
     private static let log = Logger(subsystem: "ai.opendive.mac", category: "voice")
 
@@ -16,10 +16,9 @@ final class VoiceIO: @unchecked Sendable {
     private let host = AudioEngineHost()
     private let playback = PlaybackReference()
 
-    /// `voiceFactory` lets a live session supply OpenAI Realtime speech while sharing this
-    /// engine and echo reference. Without it, the local system synthesizer is used.
-    init(voiceFactory: ((AudioEngineHost, PlaybackReference) -> any SpeechVoice)? = nil) {
-        let selected = voiceFactory?(host, playback) ?? Voice(host: host, playback: playback)
+    /// `voiceFactory` builds the session's voice on this engine and echo reference.
+    init(voiceFactory: (AudioEngineHost, PlaybackReference) -> any SpeechVoice) {
+        let selected = voiceFactory(host, playback)
         voice = selected
         listener = Listener(microphone: Microphone(host: host), playback: playback, voice: selected)
         host.onStateChange = { [weak self] state in
@@ -34,10 +33,9 @@ final class VoiceIO: @unchecked Sendable {
         listener.setLiveTap(tap)
     }
 
-    /// Starts listening and loads the voices. Throws `VoiceIOError` when the microphone can't be used.
-    /// Pass `transcribe: false` to skip local captions and the Speech Recognition permission.
-    func start(transcribe: Bool = true, onEvent: @escaping @Sendable (ListenerEvent) -> Void) async throws {
-        try await listener.start(transcribe: transcribe, onEvent: onEvent)
+    /// Starts listening and warms up the voice. Throws `VoiceIOError` when the microphone can't be used.
+    func start(onEvent: @escaping @Sendable (ListenerEvent) -> Void) async throws {
+        try await listener.start(onEvent: onEvent)
         voice.warmUp()
         Self.log.info("Voice I/O started")
     }

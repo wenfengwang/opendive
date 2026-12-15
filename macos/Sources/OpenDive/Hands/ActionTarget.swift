@@ -9,23 +9,11 @@ enum ActionTarget {
         return NSApp.windows.contains { $0.isVisible && !$0.ignoresMouseEvents && $0.frame.contains(global) }
     }
 
-    static func needsConfirmation(at point: CGPoint) -> Bool {
-        guard let element = hit(at: point) else { return true }
-        return sensitiveLabel(element) != nil || parent(element).flatMap(sensitiveLabel) != nil
-    }
-
-    /// Whether the element under `point` declares a sensitive action. Unlike
-    /// `needsConfirmation`, a point with no accessibility element is not treated as sensitive.
+    /// Whether the element under `point` declares a sensitive action. A point with no
+    /// accessibility element is not treated as sensitive.
     static func isSensitive(at point: CGPoint) -> Bool {
         guard let element = hit(at: point) else { return false }
         return sensitiveLabel(element) != nil || parent(element).flatMap(sensitiveLabel) != nil
-    }
-
-    static func approvalTarget(x: Double, y: Double, in frame: ScreenFrame) -> ApprovalTarget? {
-        let point = frame.geometry.screenPoint(gridX: x, gridY: y)
-        guard let element = hit(at: point),
-              let label = sensitiveLabel(element) ?? parent(element).flatMap(sensitiveLabel) else { return nil }
-        return ApprovalTarget(x: x, y: y, label: label)
     }
 
     static func hit(at point: CGPoint) -> AXUIElement? {

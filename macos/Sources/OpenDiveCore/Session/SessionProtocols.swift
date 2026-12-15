@@ -20,6 +20,5 @@ public protocol TakeoverState: AnyObject, Sendable {
 /// What the local speech detector heard.
 public enum SpeechSignal: Sendable {
     case started(at: TimeInterval)
-    case partial(String)
-    case ended(at: TimeInterval, transcript: String)
+    case ended(at: TimeInterval)
 }
