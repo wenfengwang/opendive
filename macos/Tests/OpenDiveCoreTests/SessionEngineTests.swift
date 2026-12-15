@@ -85,6 +85,60 @@ private final class SessionFixture {
 @MainActor
 @Suite("Session engine")
 struct SessionEngineTests {
+    @Test func timesFirstCompleteOutputsBeforeValidationAndResetsForNextResponse() async throws {
+        let f = SessionFixture()
+        let timing = try TimingFixture()
+        f.engine.timing = timing.log
+        f.submit("private transcript")
+        try await waitFor { f.requests.count == 1 }
+        await f.gateway.reply(0, [.created(responseID: "private id"), .created(responseID: "retry"),
+                                  .textDelta("type \"private")], finish: false)
+        try await waitFor { f.events.contains(.firstText) }
+        #expect(try timing.names == ["captureStarted", "captureReady", "requestSent", "responseCreated", "firstText"])
+        try await f.answer(0, " sentence\"\nTyping.\nDone.\nmove 2 3\n")
+        try await f.answer(1, "Finished.")
+        try await waitFor { f.events.last == .idle }
+        #expect(try timing.names == [
+            "captureStarted", "captureReady", "requestSent", "responseCreated", "firstText",
+            "commandReady", "speechReady", "validationStarted", "validationReady", "validationStarted", "validationReady",
+            "captureStarted", "captureReady", "requestSent", "firstText", "speechReady",
+        ])
+        let rows = try timing.rows
+        #expect(rows.first { $0["event"] as? String == "commandReady" }?["action"] as? String == "type")
+        #expect(!String(describing: rows).contains("private"))
+    }
+
+    @Test func staleValidationNeverLogsDispatchOrCompletion() async throws {
+        let f = SessionFixture()
+        let timing = try TimingFixture()
+        f.engine.timing = timing.log
+        f.captured = { index in
+            var frame = snapshot(UInt8(index))
+            if index == 2 { frame.1[0] = 0 }
+            return frame
+        }
+        f.submit()
+        try await f.answer(0, "click 0 0")
+        try await f.answer(1, "Please check.")
+        try await waitFor { f.events.last == .idle }
+        #expect(try timing.names == [
+            "captureStarted", "captureReady", "requestSent", "firstText", "commandReady",
+            "validationStarted", "validationReady", "actionBlocked",
+            "captureStarted", "captureReady", "requestSent", "firstText", "speechReady",
+        ])
+        #expect(f.commands.isEmpty)
+    }
+
+    @Test func failedCaptureDoesNotMarkAFrameReady() async throws {
+        let f = SessionFixture()
+        let timing = try TimingFixture()
+        f.engine.timing = timing.log
+        f.captured = { _ in nil }
+        f.submit()
+        try await waitFor { f.events.last == .idle }
+        #expect(try timing.names == ["captureStarted"])
+    }
+
     @Test func checksChangesAtTheTargetAndRejectsStaleOrInvalidFrames() {
         let original = snapshot(1)
         let command = SessionCommand.confirm(milliseconds: 3000, x: 500, y: 500)

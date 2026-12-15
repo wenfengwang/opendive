@@ -13,6 +13,7 @@ public enum SessionEvent: Equatable, Sendable {
 
 @MainActor
 public final class SessionEngine {
+    package var timing: TimingLog?
     static let maximumSteps = 12
     private static let maximumCommands = 8
     private let responder: any GatewayResponding
@@ -110,16 +111,19 @@ public final class SessionEngine {
         var results: [String] = []
         for step in 0..<Self.maximumSteps {
             try Task.checkCancellation()
+            timing?.record(.captureStarted)
             guard let snapshot = await capture(), Self.isRecent(snapshot.0) else {
                 throw ToolError("OpenDive couldn't capture the screen. Check Screen Recording access.")
             }
             try Task.checkCancellation()
+            timing?.record(.captureReady)
             let header = makeHeader(snapshot.0, results: results, transcript: step == 0 ? transcript : "")
             interruption = nil
             var input: [GatewayContent] = [.text(header), .jpeg(snapshot.0.jpeg, detail: .auto)]
             if step == 0 { input.append(.wav(utterance.wav)) }
 
             let sent = elapsed
+            timing?.record(.requestSent)
             onEvent(.requestSent)
             try Task.checkCancellation()
             let finalObservation = results.contains { $0.hasPrefix("confirm ") }
@@ -154,7 +158,9 @@ public final class SessionEngine {
         _ stream: AsyncThrowingStream<GatewayEvent, Error>, sent: TimeInterval,
         snapshot: (ScreenFrame, [UInt8]), finalObservation: Bool
     ) async throws -> [String] {
+        var firstCreated = true
         var firstText = true
+        var readiness = TimingLog.Readiness()
         var parser = StepParser()
         var results: [String] = []
         var blocked = false
@@ -165,6 +171,10 @@ public final class SessionEngine {
             let outputs: [StepOutput]
             switch event {
             case .created:
+                if firstCreated {
+                    firstCreated = false
+                    timing?.record(.responseCreated)
+                }
                 continue
             case .functionCall:
                 throw GatewayError.malformedEvent("unexpected function call")
@@ -172,6 +182,7 @@ public final class SessionEngine {
                 if firstText {
                     firstText = false
                     roundTrip = elapsed - sent
+                    timing?.record(.firstText)
                     onEvent(.firstText)
                 }
                 outputs = parser.append(text)
@@ -181,6 +192,7 @@ public final class SessionEngine {
                 outputs = parser.finish()
             }
 
+            if !blocked { readiness.observe(outputs, log: timing) }
             for output in outputs {
                 try Task.checkCancellation()
                 guard !blocked else { break }
@@ -190,19 +202,23 @@ public final class SessionEngine {
                     continue
                 }
                 if finalObservation {
+                    timing?.record(.actionBlocked)
                     throw ToolError("OpenDive paused after the confirmation. Ask again to perform another action.")
                 }
                 guard results.count < Self.maximumCommands else {
+                    timing?.record(.actionBlocked)
                     throw ToolError("OpenDive paused because the reply contained too many commands.")
                 }
                 switch output {
                 case .speech: break
                 case .invalid(let verb):
+                    timing?.record(.actionBlocked)
                     results.append("\(verb): failed (invalid arguments)")
                     blocked = true
                 case .waitUntil(let target):
                     let delay = max(0, target - elapsed)
                     if delay > Double(ToolCatalog.maxWaitMilliseconds) / 1000 {
+                        timing?.record(.actionBlocked)
                         results.append("wait: failed (deadline too far away)")
                         blocked = true
                     } else {
@@ -212,7 +228,8 @@ public final class SessionEngine {
                 case let .command(command, line):
                     if case .cancelConfirmation = command {
                         confirmation = nil
-                    } else if confirmation != nil {
+                    } else if let pending = confirmation {
+                        timing?.record(.actionBlocked, command: pending.0)
                         results.append("confirm: failed (unexpected command after pending click)")
                         blocked = true
                         continue
@@ -245,10 +262,13 @@ public final class SessionEngine {
             return "waited \(ms) ms"
         }
         if command != .cancelConfirmation {
-            try checkControl()
+            try checkControl(for: command)
+            timing?.record(.validationStarted, command: command)
             let current = await capture()
-            try checkControl()
+            try checkControl(for: command)
+            if current != nil { timing?.record(.validationReady, command: command) }
             guard let current, Self.isFresh(command, from: snapshot, to: current) else {
+                timing?.record(.actionBlocked, command: command)
                 return "stale (screen changed or unavailable)"
             }
         }
@@ -276,9 +296,10 @@ public final class SessionEngine {
         return summary
     }
 
-    private func checkControl() throws {
+    private func checkControl(for command: SessionCommand) throws {
         try Task.checkCancellation()
         if userInControl() {
+            timing?.record(.actionBlocked, command: command)
             takeover()
             throw CancellationError()
         }

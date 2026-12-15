@@ -70,6 +70,7 @@ final class SessionRunner {
             heldModifiers: { Self.modifiers() },
             onEvent: { [weak self] in self?.handle($0) }
         )
+        engine?.timing = timing
         monitor.onTakeover = { [weak self] in
             guard let self, self.active else { return }
             self.timing?.record(.takeover)
@@ -89,14 +90,15 @@ final class SessionRunner {
             }
         }
         try Task.checkCancellation()
-        let (stream, sink) = AsyncStream.makeStream(of: ListenerEvent.self)
+        let (stream, sink) = AsyncStream.makeStream(of: (ListenerEvent, TimeInterval).self)
         events = Task { [weak self] in
-            for await event in stream {
+            for await (event, receivedAt) in stream {
                 guard let self, self.active, !Task.isCancelled else { break }
-                self.listen(event)
+                self.listen(event, receivedAt: receivedAt)
             }
         }
-        try await io.start { event in sink.yield(event) }
+        // Timestamp receipt on the listener queue so main-thread delays are not charged to VAD.
+        try await io.start { event in sink.yield((event, ProcessInfo.processInfo.systemUptime)) }
         try Task.checkCancellation()
     }
 
@@ -132,7 +134,7 @@ final class SessionRunner {
         return frame
     }
 
-    private func listen(_ event: ListenerEvent) {
+    private func listen(_ event: ListenerEvent, receivedAt: TimeInterval) {
         switch event {
         case .speech(.started(let time)):
             let interrupting = io.voice.isSpeaking
@@ -146,9 +148,9 @@ final class SessionRunner {
         case .speech(.partial(let text)):
             panel.updateTranscript(text, isFinal: false)
         case .speech(.ended(let time, let text)):
+            timing?.speechEnded(at: time, receivedAt: receivedAt)
             transcript = text
             panel.updateTranscript(text)
-            timing?.record(.speechEnded, at: time)
         case .utterance(let audio, let isFinal):
             approved = approval.answer(transcript, at: ProcessInfo.processInfo.systemUptime) && isFinal
             engine?.submit(audio, transcript: transcript)
@@ -179,8 +181,7 @@ final class SessionRunner {
         switch event {
         case .requestSent:
             requestApp = currentApp
-            timing?.record(.requestSent)
-        case .firstText: timing?.record(.firstText)
+        case .firstText: break
         case .speech(let text):
             if !approved {
                 approval.asked(text, at: ProcessInfo.processInfo.systemUptime)
@@ -189,8 +190,7 @@ final class SessionRunner {
                 questionApp = requestApp
             }
             panel.updateTranscript(text)
-        case .action: break
-        case .actionResult: timing?.record(.actionFinished)
+        case .action, .actionResult: break
         case .interrupted: timing?.record(.interrupted)
         case .idle: break
         case .failure(let message):
@@ -214,6 +214,9 @@ final class SessionRunner {
             countdown.cancel()
             return "cancelled"
         }
+        var dispatched = false
+        var outcome: String?
+        defer { timing?.actionEnded(command, dispatched: dispatched, result: outcome) }
         guard let baseline = lastFrame, baseline.0.geometry == frame.geometry else { return "stale frame" }
         let action: ComputerAction
         var early = false
@@ -236,8 +239,10 @@ final class SessionRunner {
                                                   milliseconds: ms, monitor: monitor, autoClick: autoClick)
             guard result != .cancelled else { return "stale or cancelled click" }
             early = result == .early
-            guard let fresh = await screen.captureNow(),
-                  SessionEngine.isFresh(command, from: baseline, to: fresh),
+            timing?.record(.validationStarted, command: command)
+            guard let fresh = await screen.captureNow() else { return "stale target" }
+            if !Task.isCancelled { timing?.record(.validationReady, command: command) }
+            guard SessionEngine.isFresh(command, from: baseline, to: fresh),
                   ActionTarget.approvalTarget(x: x, y: y, in: frame) == target else { return "stale target" }
             action = .click(x: x, y: y, button: .left, count: 1)
         case .cancelConfirmation:
@@ -271,8 +276,10 @@ final class SessionRunner {
         try Task.checkCancellation()
         guard active, !monitor.userIsInControl, currentApp == NSWorkspace.shared.frontmostApplication?.processIdentifier
         else { return "stale focus" }
+        dispatched = true
         timing?.record(.action, action: action)
         let result = try await hands.perform(action, geometry: frame.geometry)
+        outcome = result
         if case .point(let x, let y, _) = action, result == "pointed" {
             pointedTarget = ActionTarget.approvalTarget(x: x, y: y, in: frame)
         }
