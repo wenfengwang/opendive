@@ -52,7 +52,18 @@ In a [GPT-Live client delegation test](../research/openai-direct-api.md#can-a-vo
 
 The app sends detected utterances and asks the model to ignore background speech. That leaves a risk of transmitting a private conversation or acting on a bystander’s words. When the local transcript is incomplete, a confirmation countdown requires a physical Tab press to click.
 
-Test calls, videos, nearby voices and corrections. Measure unintended replies, missed requests and unwanted outward actions. Decide whether to filter speech locally before upload.
+In two Mandarin trials, a synthetic Tingting voice asked Xiaoming for flour in the kitchen, then asked OpenDive to point to Send without clicking. Both used a generated email draft and no transcript. The first turn completed with no reply or command in both trials.
+
+- A direct `GatewayClient` call through Magpie received `previous_response_not_found` on the second turn. The direct request could not be scored.
+- In a separate trial, the app’s `GatewayConversation` kept the original chain across two requests with no retry. Astra returned speech and one point inside Send, with no click. Only the offline tests exercised recovery on a fresh chain.
+
+The [two-turn probe](../../macos/Tests/OpenDiveCoreTests/AddresseeTests.swift) executes no actions. To repeat the app’s conversation test from `macos/`, run the command below. It enables response storage via local Magpie and can use model quota for up to three requests including a retry.
+
+```sh
+OPENDIVE_LIVE_TESTS=1 OPENDIVE_LIVE_ADDRESSEE=1 OPENDIVE_LIVE_SCREEN=0 swift test --filter AddresseeGatewayLiveTests/overheardThenAddressed
+```
+
+Silence still required uploading the audio. Test calls, videos, nearby voices and corrections with real microphones. Measure unintended replies, missed requests and unwanted outward actions. Decide whether to filter speech locally before upload.
 
 ## 8. Which model per step
 
