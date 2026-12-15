@@ -26,7 +26,9 @@ mkdir -p "$contents/MacOS" "$contents/Resources" "$icons"
 swiftc -parse-as-library Sources/OpenDiveApp/Wing.swift App/Icon.swift -o "$review/render-icon"
 "$review/render-icon" "$icons"
 iconutil -c icns "$icons" -o "$contents/Resources/OpenDive.icns"
-cp "$bin/OpenDiveApp" "$contents/MacOS/"
+# Release builds still carry absolute build paths in their debug symbols.
+# Keep SwiftPM's executable intact for local diagnostics.
+strip -o "$contents/MacOS/OpenDiveApp" "$bin/OpenDiveApp"
 plist="$contents/Info.plist"
 cp App/Info.plist "$plist"
 if [[ -n "$endpoint" ]]; then plutil -insert OpenDiveEndpoint -string "$endpoint" "$plist"; fi
