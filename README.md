@@ -41,16 +41,24 @@ These findings describe **OpenAI’s Skydive**. Open Skydive is independent of O
 
 ## Website
 
-The Next.js site runs the concept animation in your browser using sample data. It never requests microphone or screen access. The chart, design and calendar examples illustrate longer-term ideas beyond the proposed pilot.
+The [Next.js site](websites/) runs the concept animation in your browser using sample data. It never requests microphone or screen access. The chart, design and calendar examples illustrate longer-term ideas beyond the proposed pilot.
 
-Run `pnpm install --frozen-lockfile` and `pnpm dev` for local development. Run `pnpm build` before `pnpm test` because the tests check the production export in `out/`. The build fetches Geist through `next/font` and serves it locally.
+To start the development server, run these commands from the repository root.
 
-To publish an update, upload the contents of `out/` to the production deployment of the `opendive-ai` project on Cloudflare Pages. Keep `index.html` and `_headers` at the archive root. Pushing to GitHub does not trigger a deployment.
+```sh
+cd websites
+pnpm install --frozen-lockfile
+pnpm dev
+```
+
+For a production check, run `pnpm build` followed by `pnpm test` in `websites/`. The tests read the static export. The build fetches Geist through `next/font` and serves it locally.
+
+To publish an update, upload the contents of `websites/out/` to the production deployment of the `opendive-ai` project on Cloudflare Pages. Keep `index.html` and `_headers` at the archive root. Pushing to GitHub does not trigger a deployment.
 
 ## License
 
 The [MIT License](LICENSE) covers all original Open Skydive work, including code, tests, documentation, and research notes.
 
-Third-party dependencies, the Geist font, the GitHub mark, and works quoted or linked in the research retain their own terms. The website export includes [license notices](public/licenses.txt).
+Third-party dependencies, the Geist font, the GitHub mark, and works quoted or linked in the research retain their own terms. The website export includes [license notices](websites/public/licenses.txt).
 
-`public/freefall.webp` is excluded from the MIT license. The repository does not document its source or reuse rights.
+`websites/public/freefall.webp` is excluded from the MIT license. The repository does not document its source or reuse rights.

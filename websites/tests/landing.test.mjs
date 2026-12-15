@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 
+const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
 const directory = fileURLToPath(new URL("../out/", import.meta.url));
 const html = () => readFileSync(join(directory, "index.html"), "utf8");
 
@@ -31,7 +32,7 @@ test("navigation and research links have real destinations", () => {
   for (const note of ["skydive", "performance", "safety"]) {
     const file = "docs/research/" + note + ".md";
     assert.ok(page.includes('href="' + repo + '/blob/main/' + file + '"'));
-    assert.ok(statSync(file).isFile());
+    assert.ok(statSync(join(repositoryRoot, file)).isFile());
   }
 });
 
