@@ -15,4 +15,4 @@ Each case has a stable ID. For the same case, record simulated results separatel
 | UC-007 | Redirect one of two tasks | Only the selected task changes. A background result leaves focus alone. | P5 | C1, C2 |
 | UC-008 | Pause, correct and then explicitly resume | No action occurs during the pause. Only the latest instruction can continue. | P1 sample | P0-07 |
 | UC-009 | End a session with work pending | Clear the temporary draft in the demo. A late result cannot enter a new session. Preserve any real user-created artifacts in later trials. | P1 sample | Section 3 |
-| UC-010 | Decline or revoke permission to use a hosted model | No new outbound content or retries. A running local task keeps its scope. | P2 transport tests | Section 4 |
+| [UC-010](UC-010.md) | Decline or revoke permission to use a hosted model | No new outbound content or retries. A running local task keeps its scope. | P2 transport tests | Section 4 |

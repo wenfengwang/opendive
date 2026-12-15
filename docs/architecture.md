@@ -2,7 +2,7 @@
 
 [Open Skydive](../README.md) · [Product specification](product-spec.md) · [Performance research](research/performance.md)
 
-**Implementation scope.** The first [development milestone](progress.md) uses a Swift package, one in-memory draft and a scripted model. The Apple Notes, voice, vision and hosted inference paths below are design goals. Model quality and real desktop latency remain unmeasured.
+**Implementation scope.** The first [development milestone](progress.md) uses a Swift package, one in-memory draft and a scripted model. The [OpenDive preview](preview.md) adds independent drafts, local text operations and opt-in input and writing modes. Its [streaming trial](tasks/P2-model.md) and scripted demo run separately. The broader desktop workflow, including Apple Notes, remains a proposal. Model quality and real desktop latency remain unmeasured.
 
 ## What happens when you change your mind?
 
@@ -50,7 +50,7 @@ A delayed result may explain an earlier effect. It cannot authorize new input. A
 
 Establish a quality baseline with OpenAI before optimizing for local inference. The [technical decision](decisions/ADR-001.md) records the proposed model and transport. Start with the same synthetic writing request and a typed correction. Compare the final text, time to useful output and whether a delayed response can still affect a stopped task.
 
-The model adapter should accept only the approved example and return proposed text. The controller owns the draft. A gateway running on the Mac may send content to a hosted provider. Show the destination, fields, retention limits or unknowns and potential charges before enabling a live request. Withhold the request if permission is missing. No live call is part of the scripted demo.
+The trial adapter accepts an approved instruction and returns proposed text. It omits the previous draft from the request. The controller owns the draft. A gateway running on the Mac may send content to a hosted provider. Show the destination, fields, retention limits or unknowns and potential charges before enabling a live request. Withhold the request if permission is missing. No live call is part of the scripted demo.
 
 ## What to try on an M1 Pro with 32 GB
 

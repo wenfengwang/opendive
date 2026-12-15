@@ -6,26 +6,37 @@
 
 Open Skydive is an independent project building a local-first desktop agent. Our goal is to let you guide a task by voice or text, change direction as you watch, and take over at the keyboard.
 
-**Early developer preview.** The [native demo](macos/) works on a simulated draft with scripted replies. It does not access Apple Notes, capture your screen, listen to the microphone or send data to a model. There is no packaged desktop release yet.
+**OpenDive for Mac is an early developer preview.** Write in a floating panel, switch between independent drafts and interrupt a response. Try local text tools immediately. On-device writing, dictation and a separately approved OpenAI gateway are optional. See the [preview guide](docs/preview.md) for setup, data boundaries and current limitations.
 
-## Run the draft demo
+## Build the native app
 
-Use a Mac running macOS 26 or later with a Swift 6.2 or newer toolchain and the macOS SDK. From the repository root, run the following commands.
+Use macOS 26 or later with Swift 6.2 or newer and the macOS SDK. From the repository root, run these commands.
 
 ```sh
 cd macos
-swift test
-swift run OpenDiveDemo
+swift test -c release
+bash build-app.sh
+open .build/Review/OpenDive.app
 ```
 
+Choose **Packing list**, press Return and try **Bullets**. Press **⌘N** for another task or **⌘S** to save a copy. The [packaging instructions](docs/preview.md#build-a-local-preview) produce a local disk image. The preview uses an ad hoc signature and has no Apple notarization.
+
+## Run the draft demo
+
+From `macos/`, run `swift run OpenDiveDemo` for a separate offline exercise with scripted replies. It uses no model service or device permissions.
+
 Start the sample introduction. While text appears, switch to a single sentence in Chinese. Try Pause and Resume, then take over the draft or press Stop. [The use cases](docs/use-cases/README.md) describe what should happen if a late reply arrives.
+
+## Replay the model trial offline
+
+From `macos/`, run `swift run OpenDiveTrial`. It replays two example responses through the streaming decoder and checks whether a Chinese sentence replaces an English draft. See the [trial guide](docs/tasks/P2-model.md) for the exact inputs, the optional hosted run and what the timings mean.
 
 ## What we want to build
 
 Keep working in the foreground while you direct other tasks in English or Mandarin. For example, you could ask for two independent document checks, narrow one to the installation steps and come back to your unsent review comment without losing your place.
 
 - The [product specification](docs/product-spec.md) starts with one offline writing task. Later stages cover browsing and cross-app work, on-screen annotations, parallel tasks, and sending or publishing under explicit authorization.
-- The [proposed architecture](docs/architecture.md) separates the model from the software that listens, observes and acts. The next experiment will compare the scripted draft with an explicitly authorized OpenAI response using synthetic text. The [engineering roadmap](docs/roadmap.md) keeps the offline pilot separate.
+- The [proposed architecture](docs/architecture.md) separates the model from the software that listens, observes and acts. The command-line trial can use an explicitly approved OpenAI request with synthetic text. The [engineering roadmap](docs/roadmap.md) keeps the offline pilot separate.
 
 ## Proposed first pilot
 
