@@ -25,6 +25,9 @@ package struct InputFocus<Element: Equatable> {
         }
     }
 
+    /// Whether this focus also watches a target element, not just the foreground app.
+    package var tracksTarget: Bool { target != nil }
+
     /// Pointer animation and ongoing scrolling must not block on Accessibility calls.
     package func requireForeground() throws {
         guard foreground() == process else { throw InputFocusChanged() }
