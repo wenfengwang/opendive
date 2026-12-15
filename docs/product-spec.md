@@ -12,7 +12,7 @@ Open Skydive is intended for people who divide their attention between an editor
 
 The primary measure is the **share of requested tasks completed correctly under the latest instruction without the user having to repair the result**. Count a task once across corrections and retries. Include failures, timeouts and unverified outcomes in the denominator. Exclude deliberate user cancellations from this rate and report them separately. Wrong-target actions, lost user work and unauthorized disclosures block release regardless of the completion rate.
 
-All capabilities and stages below are proposed. The targets are acceptance criteria, and performance remains unmeasured.
+All release stages below are proposed. The targets are acceptance criteria, and performance remains unmeasured. The [engineering roadmap](roadmap.md) separates the scripted demo and the proposed hosted experiment from Stage A. Neither can count as a successful offline trial.
 
 ## 2. Release scope and acceptance
 

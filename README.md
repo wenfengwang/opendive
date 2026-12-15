@@ -1,17 +1,31 @@
 # Open Skydive
 
-[opendive.ai](https://opendive.ai) · [Product specification](docs/product-spec.md) · [Architecture](docs/architecture.md) · [Research](#research) · [Run the website locally](#website) · [Share a use case](https://github.com/wenfengwang/openskydive/issues)
+**An open-source alternative to [OpenAI Skydive](https://openai.com/index/meet-skydive/) for macOS.**
 
-Open Skydive is an independent project to build an **open-source, local-first desktop agent for macOS**. The goal is to let you guide a task by voice or text in real time, change direction as you watch, and take over at the keyboard.
+[opendive.ai](https://opendive.ai) · [Progress](docs/progress.md) · [Product specification](docs/product-spec.md) · [Architecture](docs/architecture.md) · [Research](#research) · [Run the website locally](#website) · [Share a use case](https://github.com/wenfengwang/openskydive/issues)
 
-**Open Skydive is in the research and design phase.** You can watch the [simulated concept](https://opendive.ai), read the design proposals and explore three research notes. There’s no desktop app to install yet.
+Open Skydive is an independent project building a local-first desktop agent. Our goal is to let you guide a task by voice or text, change direction as you watch, and take over at the keyboard.
+
+**Early developer preview.** The [native demo](macos/) works on a simulated draft with scripted replies. It does not access Apple Notes, capture your screen, listen to the microphone or send data to a model. There is no packaged desktop release yet.
+
+## Run the draft demo
+
+Use a Mac running macOS 26 or later with a Swift 6.2 or newer toolchain and the macOS SDK. From the repository root, run the following commands.
+
+```sh
+cd macos
+swift test
+swift run OpenDiveDemo
+```
+
+Start the sample introduction. While text appears, switch to a single sentence in Chinese. Try Pause and Resume, then take over the draft or press Stop. [The use cases](docs/use-cases/README.md) describe what should happen if a late reply arrives.
 
 ## What we want to build
 
 Keep working in the foreground while you direct other tasks in English or Mandarin. For example, you could ask for two independent document checks, narrow one to the installation steps and come back to your unsent review comment without losing your place.
 
 - The [product specification](docs/product-spec.md) starts with one offline writing task. Later stages cover browsing and cross-app work, on-screen annotations, parallel tasks, and sending or publishing under explicit authorization.
-- The [proposed architecture](docs/architecture.md) separates the model from the software that listens, observes and acts. The goal is to compare local models while keeping the same controls for corrections, takeover and stopping.
+- The [proposed architecture](docs/architecture.md) separates the model from the software that listens, observes and acts. The next experiment will compare the scripted draft with an explicitly authorized OpenAI response using synthetic text. The [engineering roadmap](docs/roadmap.md) keeps the offline pilot separate.
 
 ## Proposed first pilot
 

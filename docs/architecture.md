@@ -2,7 +2,7 @@
 
 [Open Skydive](../README.md) · [Product specification](product-spec.md) · [Performance research](research/performance.md)
 
-**Design proposal.** Open Skydive has no desktop implementation yet. The first experiment is an offline Apple Notes task. Local model quality, latency and safety remain unmeasured.
+**Implementation scope.** The first [development milestone](progress.md) uses a Swift package, one in-memory draft and a scripted model. The Apple Notes, voice, vision and hosted inference paths below are design goals. Model quality and real desktop latency remain unmeasured.
 
 ## What happens when you change your mind?
 
@@ -46,9 +46,15 @@ The executor would check four things before each small batch of input.
 
 A delayed result may explain an earlier effect. It cannot authorize new input. A stopped task stays stopped. An explicit pause waits for Resume. After a manual takeover, unaffected tasks can continue. Once the conflict clears, check again before continuing and ask for confirmation if there is risk or uncertainty about ownership.
 
+## The first model experiment
+
+Establish a quality baseline with OpenAI before optimizing for local inference. The [technical decision](decisions/ADR-001.md) records the proposed model and transport. Start with the same synthetic writing request and a typed correction. Compare the final text, time to useful output and whether a delayed response can still affect a stopped task.
+
+The model adapter should accept only the approved example and return proposed text. The controller owns the draft. A gateway running on the Mac may send content to a hosted provider. Show the destination, fields, retention limits or unknowns and potential charges before enabling a live request. Withhold the request if permission is missing. No live call is part of the scripted demo.
+
 ## What to try on an M1 Pro with 32 GB
 
-Start with one unlocked Mac, one display and one new local note. Keep the network off throughout the pilot. The table lists candidates to evaluate. Model quality, memory use and response time on this configuration are open questions.
+For the separate offline pilot, use one unlocked Mac, one display and one new local note. Keep the network off throughout that trial. The following candidates still need evaluation for quality, memory use and response time.
 
 | Experiment | Candidates | Question to answer |
 | --- | --- | --- |
@@ -65,7 +71,7 @@ The offline pilot must work without a hosted service. Missing local resources sh
 
 ## How to compare the experiments
 
-Run the same synthetic drafts first with scripted replies, then with local text generation, speech and finally optional vision. Change one component at a time. Separate cold starts from warm sessions and record peak memory, memory pressure and swap alongside task outcomes. Keep timing records free of user content.
+Use the same synthetic drafts for the scripted and hosted baselines. Later, repeat them with local text generation, speech and optional vision. Change one component at a time. Separate cold starts from warm sessions and record peak memory, memory pressure and swap alongside task outcomes. Keep timing records free of user content.
 
 | Measure | Start and finish |
 | --- | --- |
