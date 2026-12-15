@@ -9,11 +9,13 @@ enum ListenerEvent: Sendable {
     /// A piece of the utterance in progress, to stage while the user is still talking.
     case fragment(AudioFragment)
     /// The whole utterance, right after `.speech(.ended)`.
-    case utterance(Utterance)
+    case utterance(Utterance, isFinal: Bool)
+    case interrupted
     /// The microphone stopped delivering audio; listening resumes on its own when it can.
     case microphoneLost(VoiceIOError)
     /// The microphone is back after `microphoneLost`.
     case microphoneRestored
+    case level(Double)
 }
 
 /// Listens to the user the way a person does: notices at once when they start talking, waits for
@@ -41,7 +43,7 @@ final class Listener: @unchecked Sendable {
     private var transcriber: UtteranceTranscriber?
     private var lead: [AudioFrame] = []
     private var lost = false
-    private var lastFrameTime: TimeInterval = 0
+    private var lastMeterTime: TimeInterval = 0
 
     /// `playback` tells the listener what OpenDive is saying, so its echo is not taken for the user.
     init(microphone: Microphone, playback: PlaybackReference) {
@@ -74,7 +76,7 @@ final class Listener: @unchecked Sendable {
             await shutDown()
             throw error
         } catch {
-            Self.log.error("Microphone failed to start: \(error.localizedDescription, privacy: .public)")
+            Self.log.error("Microphone failed to start")
             await shutDown()
             throw VoiceIOError.audioUnavailable
         }
@@ -92,11 +94,14 @@ final class Listener: @unchecked Sendable {
     func engineStateChanged(_ state: AudioEngineHost.State) {
         microphone.queue.async {
             guard self.onEvent != nil else { return }
-            // Audio before and after a device change doesn't belong to one utterance.
-            if self.detector.isSpeaking { self.finishUtterance(lastVoice: self.lastFrameTime, now: self.lastFrameTime) }
-            // A new device has its own noise floor and echo path: learn both again.
-            self.detector = VoiceActivityDetector()
-            self.lead.removeAll()
+            if state != .running {
+                // A device change can cut off a correction. Never submit a partial command.
+                self.recorder.cancel()
+                self.transcriber?.cancelAll()
+                self.detector = VoiceActivityDetector()
+                self.lead.removeAll()
+                self.emit(.interrupted)
+            }
             switch state {
             case .running, .restarted:
                 if self.lost {
@@ -115,13 +120,16 @@ final class Listener: @unchecked Sendable {
     // MARK: - On the microphone queue
 
     private func process(_ frame: AudioFrame) {
-        guard onEvent != nil else { return }
-        lastFrameTime = frame.endTime
+        guard onEvent != nil, !lost else { return }
         lead.append(frame)
         if lead.count > Self.leadFrames { lead.removeFirst(lead.count - Self.leadFrames) }
 
-        let event = detector.process(
-            frame.samples, endingAt: frame.endTime, playbackLevel: playback.level(near: frame.endTime))
+        let output = playback.level(near: frame.endTime)
+        let event = detector.process(frame.samples, endingAt: frame.endTime, playbackLevel: output)
+        if frame.endTime - lastMeterTime >= 0.04 {
+            lastMeterTime = frame.endTime
+            emit(.level(SessionProtection.meter(input: VoiceActivityDetector.level(of: frame.samples), playback: output)))
+        }
         // Appended before a start is handled, so the frame that confirmed speech is in the pre-roll.
         if let fragment = recorder.append(frame.samples) { emit(.fragment(fragment)) }
 
@@ -145,12 +153,12 @@ final class Listener: @unchecked Sendable {
     }
 
     private func finishUtterance(lastVoice: TimeInterval, now: TimeInterval) {
-        let transcript = transcriber?.end() ?? ""
-        emit(.speech(.ended(at: lastVoice, transcript: transcript)))
+        let transcript = transcriber?.end() ?? UtteranceTranscript()
+        emit(.speech(.ended(at: lastVoice, transcript: transcript.text)))
         let trailing = max(0, now - lastVoice - Self.keptTail)
         if let utterance = recorder.end(trimmingTrailing: trailing) {
-            Self.log.debug("Utterance of \(utterance.duration, format: .fixed(precision: 2)) s; transcript \(transcript, privacy: .private)")
-            emit(.utterance(utterance))
+            Self.log.debug("Utterance of \(utterance.duration, format: .fixed(precision: 2)) s")
+            emit(.utterance(utterance, isFinal: transcript.isFinal(at: lastVoice)))
         }
     }
 

@@ -3,9 +3,8 @@ import OpenDiveCore
 import os
 import Speech
 
-/// On-device transcripts of each utterance, for the timing log and for telling whether speech
-/// was meant for OpenDive. The model hears the audio itself, so transcripts are best effort:
-/// when recognition is unavailable, OpenDive keeps working without them.
+/// On-device transcripts help determine whether speech was meant for OpenDive. The model
+/// also receives audio, so OpenDive can keep working when recognition is unavailable.
 ///
 /// Audio never leaves the Mac for recognition (`requiresOnDeviceRecognition`). Each utterance
 /// gets its own request, which keeps requests short and their results unambiguous.
@@ -23,7 +22,8 @@ final class UtteranceTranscriber: @unchecked Sendable {
     private var request: SFSpeechAudioBufferRecognitionRequest?
     private var task: SFSpeechRecognitionTask?
     private var utterance = 0
-    private var latest = ""
+    private var latest = UtteranceTranscript()
+    private var lastAudioTime: TimeInterval?
     /// Requests whose audio has ended, kept until their final result so they can be cancelled.
     private var finishing: [Int: SFSpeechRecognitionTask] = [:]
 
@@ -69,7 +69,6 @@ final class UtteranceTranscriber: @unchecked Sendable {
     func begin(with lead: [AudioFrame]) {
         cancelCurrent()
         utterance += 1
-        latest = ""
         guard recognizer.isAvailable else { return }
         let request = SFSpeechAudioBufferRecognitionRequest()
         request.requiresOnDeviceRecognition = true
@@ -93,17 +92,19 @@ final class UtteranceTranscriber: @unchecked Sendable {
         buffer.frameLength = AVAudioFrameCount(frame.samples.count)
         frame.samples.withUnsafeBufferPointer { channel.update(from: $0.baseAddress!, count: $0.count) }
         request.append(buffer)
+        lastAudioTime = frame.endTime
     }
 
     /// The utterance ended: returns the newest transcript at once, without waiting for the
     /// recognizer to finish, so the turn is never delayed by recognition.
-    func end() -> String {
+    func end() -> UtteranceTranscript {
         if let request, let task {
             request.endAudio()
             finishing[utterance] = task
         }
         request = nil
         task = nil
+        defer { latest = UtteranceTranscript() }
         return latest
     }
 
@@ -118,18 +119,17 @@ final class UtteranceTranscriber: @unchecked Sendable {
         task?.cancel()
         task = nil
         request = nil
+        latest = UtteranceTranscript()
+        lastAudioTime = nil
     }
 
     private func handle(id: Int, text: String?, isFinal: Bool, failed: Bool) {
         if isFinal || failed { finishing[id] = nil }
         guard id == utterance, request != nil else { return }
-        if let text, !text.isEmpty, text != latest {
-            latest = text
-            onPartial?(text)
-        }
-        if failed {
-            // "No speech detected" and similar end the request; the next utterance tries again.
-            Self.log.debug("Recognition request ended with an error")
+        let prior = latest.text
+        latest.update(text, isFinal: isFinal, failed: failed, through: lastAudioTime)
+        if latest.text != prior { onPartial?(latest.text) }
+        if isFinal || failed {
             task = nil
             request = nil
         }

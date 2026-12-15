@@ -111,6 +111,7 @@ public struct UtteranceRecorder: Sendable {
 
     /// Drops the utterance in progress (a false start). Pre-roll starts filling again.
     public mutating func cancel() {
+        preRoll = Data()
         recording = nil
         sentBytes = 0
         nextIndex = 0

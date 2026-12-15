@@ -54,6 +54,8 @@ final class Voice: VoiceOutput, @unchecked Sendable {
         var scheduled = 0
         var speaking = false
         var audible = false
+        var lastSentencePlayed = false
+        var playbackEnded: TimeInterval?
         var replyLocale: String?
         var rate = AVSpeechUtteranceDefaultSpeechRate
         /// When the audio queued on the player will have been heard (host clock).
@@ -87,6 +89,7 @@ final class Voice: VoiceOutput, @unchecked Sendable {
     }
 
     var isSpeaking: Bool { state.withLock { $0.speaking } }
+    var lastPlaybackEnd: TimeInterval? { state.withLock { $0.playbackEnded } }
 
     /// Loads the voices OpenDive is likely to use. The first sentence in a cold voice can take a
     /// second to start; warmed up, it starts in tens of milliseconds.
@@ -110,6 +113,8 @@ final class Voice: VoiceOutput, @unchecked Sendable {
             s.synthesizing = false
             s.scheduled = 0
             s.audible = false
+            s.playbackEnded = nil
+            s.lastSentencePlayed = false
             s.replyLocale = nil
             s.queueEnd = 0
             defer { s.speaking = false }
@@ -140,7 +145,10 @@ final class Voice: VoiceOutput, @unchecked Sendable {
     private func enqueue(_ items: [Item], speaking: Bool) {
         let start: Int? = state.withLock { s in
             s.pending += items
-            if speaking { s.speaking = true }
+            if speaking {
+                s.speaking = true
+                s.playbackEnded = nil
+            }
             guard !s.synthesizing else { return nil }
             s.synthesizing = true
             return s.generation
@@ -156,7 +164,9 @@ final class Voice: VoiceOutput, @unchecked Sendable {
                 s.synthesizing = false
                 return nil
             }
-            return (s.pending.removeFirst(), s.replyLocale, s.rate)
+            let item = s.pending.removeFirst()
+            if case .sentence = item { s.lastSentencePlayed = false }
+            return (item, s.replyLocale, s.rate)
         }
         guard let next else {
             finishIfIdle(generation: generation)
@@ -184,6 +194,7 @@ final class Voice: VoiceOutput, @unchecked Sendable {
         }
         queue.asyncAfter(deadline: .now() + Self.synthesisTimeout) { [weak self] in
             guard let self, job.markFinished() else { return }
+            self.state.withLock { if $0.generation == generation { $0.lastSentencePlayed = false } }
             Self.log.error("Speech synthesis did not finish; skipping a sentence")
             self.synthesizeNext(generation: generation)
         }
@@ -210,6 +221,7 @@ final class Voice: VoiceOutput, @unchecked Sendable {
         let timing: (first: Bool, heardAt: TimeInterval)? = state.withLock { s in
             guard s.generation == generation else { return nil }
             s.scheduled += 1
+            s.lastSentencePlayed = true
             let heardAt = max(now + latency, s.queueEnd)
             s.queueEnd = heardAt + duration
             defer { s.audible = true }
@@ -243,6 +255,7 @@ final class Voice: VoiceOutput, @unchecked Sendable {
             guard s.generation == generation, s.speaking, !s.synthesizing, s.scheduled == 0, s.pending.isEmpty
             else { return false }
             s.speaking = false
+            if s.lastSentencePlayed { s.playbackEnded = ProcessInfo.processInfo.systemUptime }
             s.audible = false
             s.replyLocale = nil
             return true

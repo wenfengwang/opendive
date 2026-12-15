@@ -102,6 +102,28 @@ struct VoiceUtteranceRecorderTests {
         #expect(abs(utterance.duration - 0.3) < 1e-9)
     }
 
+    @Test func deviceChangeDiscardsIdleAudioAndIncompleteSpeech() throws {
+        for recording in [false, true] {
+            var recorder = UtteranceRecorder()
+            for _ in 0..<15 { _ = recorder.append(frame(0.1)) }
+            if recording {
+                recorder.begin()
+                for _ in 0..<25 { _ = recorder.append(frame(0.2)) }
+            }
+            recorder.cancel()
+            #expect(!recorder.isRecording)
+            #expect(recorder.end() == nil)
+
+            _ = recorder.append(frame(0.3))
+            recorder.begin()
+            _ = recorder.append(frame(0.4))
+            let ended = recorder.end()
+            let next = try #require(ended)
+            #expect(values(next.pcm16) == [0.3, 0.4])
+            #expect(next.finalFragment?.index == 0)
+        }
+    }
+
     @Test func reportsWhenTheLengthLimitIsReached() {
         var recorder = UtteranceRecorder(preRoll: 0, maximumDuration: 1)
         recorder.begin()

@@ -20,10 +20,9 @@ final class VoiceIO: @unchecked Sendable {
         listener = Listener(microphone: Microphone(host: host), playback: playback)
         voice = Voice(host: host, playback: playback)
 
-        let listener = listener, voice = voice
-        host.onStateChange = { state in
-            listener.engineStateChanged(state)
-            voice.engineStateChanged(state)
+        host.onStateChange = { [weak listener, weak voice] state in
+            listener?.engineStateChanged(state)
+            voice?.engineStateChanged(state)
         }
     }
 
