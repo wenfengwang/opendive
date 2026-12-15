@@ -236,8 +236,11 @@ final class LiveSessionRunner {
             break
         case .message(let data):
             guard let decoded = try? LiveServerEvent.decode(data) else {
-                Self.log.error("Could not decode a live session event")
+                Self.log.error("Could not decode a live session event: \(Self.rawText(data), privacy: .public)")
                 return
+            }
+            if decoded.needsRawCapture {
+                Self.log.info("Raw server event: \(Self.rawText(data), privacy: .public)")
             }
             handle(decoded)
         case .state(let state):
@@ -445,6 +448,11 @@ final class LiveSessionRunner {
         func receive(samples: [Float], sampleRate: Double, endTime: TimeInterval) {
             session?.enqueueMicrophone(samples: samples, sampleRate: sampleRate)
         }
+    }
+
+    private static func rawText(_ data: Data) -> String {
+        let text = String(decoding: data, as: UTF8.self)
+        return text.count > 4000 ? String(text.prefix(4000)) + "…" : text
     }
 
     private static func describe(_ event: LiveServerEvent) -> String {

@@ -174,3 +174,33 @@ public enum LivePointerResolver {
         (gridX / FrameGeometry.gridSize * imageSize.width, gridY / FrameGeometry.gridSize * imageSize.height)
     }
 }
+
+extension LiveServerEvent {
+    /// Whether the raw event should be kept for inspection: anything the session does not act on
+    /// yet, plus drawing and confirmation commands. Ready pointer and keyboard commands are skipped.
+    public var needsRawCapture: Bool {
+        switch self {
+        case .sessionCreated:
+            return false
+        case .commands(let updates):
+            return updates.contains { update in
+                switch update.operation {
+                case .begin, .delta:
+                    return false
+                case .cancelled, .other:
+                    return true
+                case .ready:
+                    guard let command = update.command else { return true }
+                    switch LiveComputerCommand.parse(command) {
+                    case nil, .unsupported?, .confirm?, .cancelConfirmation?:
+                        return true
+                    default:
+                        return false
+                    }
+                }
+            }
+        case .labelUpdated, .safetyStarted, .safetyFinished, .accepted, .serviceError, .closed, .unknown:
+            return true
+        }
+    }
+}
