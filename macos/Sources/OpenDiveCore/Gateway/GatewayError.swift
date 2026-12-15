@@ -86,11 +86,11 @@ extension GatewayError: CustomStringConvertible, LocalizedError {
         case .unauthorized(let status): return "The gateway needs a valid key (HTTP \(status))."
         case .rateLimited: return "The gateway is rate limiting requests."
         case .previousResponseNotFound: return "The gateway no longer has the conversation."
-        case .rejected(let status, let code, let message): return "The gateway refused the request (HTTP \(status), \(code ?? "no code")): \(message)"
-        case .server(let status, let code, let message): return "The model failed (\(status.map { "HTTP \($0)" } ?? "stream"), \(code ?? "no code")): \(message)"
+        case .rejected(let status, _, _): return "The gateway refused the request (HTTP \(status)). Check the selected model."
+        case .server: return "The model could not complete the request. Please try again."
         case .timedOut: return "The gateway took too long to answer."
         case .streamEndedEarly: return "The reply stopped before it was complete."
-        case .malformedEvent(let reason): return "The gateway sent an unreadable event: \(reason)"
+        case .malformedEvent: return "The gateway sent an unreadable event."
         }
     }
 

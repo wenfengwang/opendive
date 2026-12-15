@@ -49,8 +49,8 @@ import Foundation
      gave 1,615 vs 1,801 ms (7 of 8).
  So OpenDive uses HTTP only: one transport, ids that survive reconnects, and cancellation by
  cancelling the request (the stream ends on our side at once, measured 0 ms; the chain carries on
- from the last finished response). Because each stage costs a full prompt, stage once per
- utterance and queue idle frames (`GatewayConversation.enqueue`).
+ from the last finished response). Each stage costs a full prompt. The app sends one complete
+ utterance with the current frame and keeps idle samples local.
 
  Measured time to first text delta / to completion, Swift client, Persona instructions, unique
  content per trial, medians of n=5 (`GatewayLiveTests.benchmark`, December 15, 2026):
@@ -107,7 +107,7 @@ public final class GatewayClient: GatewayResponding {
         settings.requestCachePolicy = .reloadIgnoringLocalCacheData
         settings.urlCache = nil
         settings.httpCookieStorage = nil
-        session = URLSession(configuration: settings)
+        session = URLSession(configuration: settings, delegate: GatewayRedirectPolicy(), delegateQueue: nil)
     }
 
     deinit {
@@ -244,5 +244,14 @@ public final class GatewayClient: GatewayResponding {
 
     private static func retryAfter(_ response: URLResponse) -> TimeInterval? {
         ((response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Retry-After")).flatMap(TimeInterval.init)
+    }
+}
+
+
+final class GatewayRedirectPolicy: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask,
+                    willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest) async -> URLRequest? {
+        nil
     }
 }
