@@ -2,13 +2,13 @@
 
 December 15, 2026 · [North star](north-star.md) · [Session engine](session-engine.md) · [User journey](user-journey.md)
 
-The Mac app uses Astra through Magpie and speaks with a local voice. **The main unknown is how often it completes real tasks without a correction while meeting the timing and safety targets.** Questions 11 and 14 are resolved for the current build and research notes.
+The Mac app signs in with a ChatGPT account and runs live sessions over WebRTC with it. **The main unknown is how often it completes real tasks without a correction while meeting the timing and safety targets.** Question 14 is resolved for the current build and research notes; account sign-in and live sessions are implemented; reply reliability remains open under question 11.
 
-## 1. Reply onset on the gateway path
+## 1. Reply onset on the model path
 
-The target is a median of **1 s or less** from the end of speech to the first audible reply or visible action. In [two pairs of synthetic app trials](session-engine.md#synthetic-screen-check), the first action was ready **1,683–1,756 ms (en-US)** and **1,815–1,893 ms (zh-CN)** after submission. These times exclude voice activity detection, screen capture and action execution.
+The target is a median of **1 s or less** from the end of speech to the first audible reply or visible action. In the [December 15 synthetic app trials](session-engine.md#synthetic-screen-check), the first action was ready **1,683–1,756 ms (en-US)** and **1,815–1,893 ms (zh-CN)** after submission. These times exclude voice activity detection, screen capture and action execution.
 
-All four trials already exceed the budget. The [endpoint tests](../research/spoken-pointing.md#why-keep-500-ms-of-silence) found that 200 ms of silence split both requests and 300 ms split a Mandarin correction. Keep 500 ms for now. Use the [local timing report](session-engine.md#measurement) to measure capture, gateway and validation separately on real tasks. Software timestamps still need comparison with the visible and audible results.
+All four trials already exceed the budget. The [endpoint tests](../research/spoken-pointing.md#why-keep-500-ms-of-silence) found that 200 ms of silence split both requests and 300 ms split a Mandarin correction. Keep 500 ms for now. Use the [local timing report](session-engine.md#measurement) to measure capture, model request and validation separately on real tasks. Software timestamps still need comparison with the visible and audible results.
 
 ## 2. Does staging help?
 
@@ -22,17 +22,17 @@ Can new observations redirect an answer in progress? The route matters.
 
 | Route | Observation |
 | --- | --- |
-| Magpie Responses | Rejected four `response.steer` probes. |
+| Local Responses gateway (earlier research) | Rejected four `response.steer` probes. |
 | Direct OpenAI Realtime | Acknowledged a color card added during a reply. Only the second turn reflected it in the one conclusive trial. |
 | Direct OpenAI Responses, Astra | Accepted `response.steer` with text and a color chart. The original reply finished, then an automatic continuation answered correctly. Time from steering to that answer was 1,661 ms in one trial. |
 
 None establishes that a single generation incorporated new input while decoding. The [self-hosting survey](../research/self-hosted-omni-models.md) proposes MiniCPM-o 4.5 with a separate desktop model. It reports no local benchmarks.
 
-Keep Magpie as the baseline. Revisit the OpenAI-only policy after comparing local and hosted engines on the same Mac tasks. Weigh click accuracy, interruptions and latency against hardware cost.
+The app is moving to ChatGPT sessions; none of these experimental routes is wired in yet. Revisit local engines after comparing them with the ChatGPT session path on the same Mac tasks. Weigh click accuracy, interruptions and latency against hardware cost.
 
 ## 4. Several frames per step
 
-[Astra answered 72/72 synthetic trials correctly](../research/astra-multiframe.md) and Terra 36/36 across nine sequences of eight frames. The gateway rejected the tested MP4 formats. Desktop accuracy remains unknown. The tests had no single-frame control.
+[Astra answered 72/72 synthetic trials correctly](../research/astra-multiframe.md) and Terra 36/36 across nine sequences of eight frames. Earlier trials rejected the tested MP4 formats. Desktop accuracy remains unknown. The tests had no single-frame control.
 
 One current frame can miss a brief alert. Before adding history, compare one, two and eight frames with spoken questions and verified screen transitions. Measure corrections, time to act and tokens.
 
@@ -54,20 +54,16 @@ The app sends detected utterances and asks the model to ignore background speech
 
 In two Mandarin trials, a synthetic Tingting voice asked Xiaoming for flour in the kitchen, then asked OpenDive to point to Send without clicking. Both used a generated email draft and no transcript. The first turn completed with no reply or command in both trials.
 
-- A direct `GatewayClient` call through Magpie received `previous_response_not_found` on the second turn. The direct request could not be scored.
+- A direct model request through a local gateway (earlier research) received `previous_response_not_found` on the second turn. The direct request could not be scored.
 - In a separate trial, the app’s `GatewayConversation` kept the original chain across two requests with no retry. Astra returned speech and one point inside Send, with no click. Only the offline tests exercised recovery on a fresh chain.
 
-The [two-turn probe](../../macos/Tests/OpenDiveCoreTests/AddresseeTests.swift) executes no actions. To repeat the app’s conversation test from `macos/`, run the command below. It enables response storage via local Magpie and can use model quota for up to three requests including a retry.
-
-```sh
-OPENDIVE_LIVE_TESTS=1 OPENDIVE_LIVE_ADDRESSEE=1 OPENDIVE_LIVE_SCREEN=0 swift test --filter AddresseeGatewayLiveTests/overheardThenAddressed
-```
+The live two-turn probe has been removed with the local gateway path. The offline [conversation tests](../../macos/Tests/OpenDiveCoreTests/GatewayConversationTests.swift) cover chain continuity and retry.
 
 Silence still required uploading the audio. Test calls, videos, nearby voices and corrections with real microphones. Measure unintended replies, missed requests and unwanted outward actions. Decide whether to filter speech locally before upload.
 
 ## 8. Which model per step
 
-Astra accepts speech and images on the tested gateway. Terra produced text sooner on [matched image trials](../research/astra-multiframe.md), but the gateway’s Terra route lacks audio input. OpenDive currently keeps the same model for follow-up steps.
+In earlier gateway research, Astra accepted speech and images. Terra produced text sooner on [matched image trials](../research/astra-multiframe.md), but the tested Terra route lacked audio input. The step protocol keeps one model for follow-up steps.
 
 In [eight matched pointing trials](../research/spoken-pointing.md), Realtime returned commands sooner but missed the smaller Send button in both languages. Keep Astra for targeting. Compare Astra alone with Terra handling subsequent screen-only steps. Include context transfer time, click accuracy and how often users need to correct the result.
 
@@ -79,15 +75,15 @@ Test whether people find the intended target. Add writing or shapes to the desig
 
 ## 10. First launch
 
-Start checks the gateway and model before requesting permissions. Microphone, Screen Recording and Accessibility are required. Speech Recognition is optional. Settings explains data sharing, shows permission status and links to System Settings.
+Start checks the ChatGPT account before requesting permissions. Microphone, Screen Recording and Accessibility are required. Speech Recognition is optional. Settings shows permission status and links to System Settings.
 
 The first-run design remains deferred. Test a clean install, denial, relaunch and recovery before deciding how to guide people through the prompts.
 
-## 11. Gateway key
+## 11. Session credentials
 
-**Resolved locally.** Settings accepts an optional gateway key and keeps it in the login Keychain by loopback address. OpenDive needs no direct OpenAI API key. Authentication can vary by deployment, so check both model discovery and a response when validating another installation.
+**ChatGPT account sign-in resolved locally.** Settings signs in with the Codex-style ChatGPT OAuth client through `127.0.0.1:1455` (fallback `1457`) and saves the connection under `~/Library/Application Support/OpenDive/chatgpt/`. See [ChatGPT account sign-in through a local callback](../research/chatgpt-sign-in.md).
 
-**ChatGPT account.** Settings can sign in with the Codex-style ChatGPT OAuth client through `127.0.0.1:1455` (fallback `1457`) and saves the connection under `~/Library/Application Support/OpenDive/chatgpt/`. See [ChatGPT account sign-in through a local callback](../research/chatgpt-sign-in.md). Sessions still use the Magpie gateway; removing Magpie, routing sessions through ChatGPT, account switching and Keychain-backed credential encryption remain open.
+**Open:** routing sessions through the ChatGPT connection, account switching and Keychain-backed credential encryption. Sessions do not run yet, so Start cannot use the saved connection.
 
 ## 12. Cost of an always-on session
 

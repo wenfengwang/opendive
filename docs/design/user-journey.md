@@ -31,7 +31,7 @@ The planned release uses a signed, notarized disk image and Sparkle updates. The
 
 ### 2. First launch
 
-Opening OpenDive shows the launcher. Capture stays off. Settings lets the user test their local Magpie connection, choose a model and check permissions. The first-run walkthrough is still open.
+Opening OpenDive shows the launcher. Capture stays off. Settings lets the user sign in with a ChatGPT account and check permissions. The first-run walkthrough is still open.
 
 ### 3. The main window
 
@@ -60,7 +60,7 @@ Compare the original [window layout](assets/figma/main-window.png) and [pressed 
 | 100–250 ms | Hold the pressed state for 150 ms. |
 | After 250 ms | The session bar replaces the launcher. |
 
-These times describe the animation. The app checks the gateway and model, then requests permissions. Microphone, Screen Recording and Accessibility are required. Speech Recognition is optional. The menu bar offers **Cancel Session Start** during preparation.
+These times describe the animation. The app checks the ChatGPT account, then requests permissions. Microphone, Screen Recording and Accessibility are required. On macOS 27.2 the last two appear as one Device Control and Data Access permission. The menu bar offers **Cancel Session Start** during preparation.
 
 Capture begins only once the session bar is visible and Stop is available. With Reduce Motion enabled, the two surfaces cross-fade over 150 ms. If startup fails, the launcher returns and Settings explains the problem.
 

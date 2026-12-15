@@ -38,7 +38,7 @@ Stored credentials are owner-only JSON rather than Keychain-encrypted, matching 
 
 ## Limits
 
-- OpenDive supports only ChatGPT login. Sessions still route through the Magpie gateway while the ChatGPT session path is being migrated.
+- OpenDive supports only ChatGPT login. Live sessions and the reply voice use the saved connection's access token.
 - This flow reuses the Codex/ChatGPT OAuth client. Review this choice against OpenAI's terms and branding guidelines before distribution.
 - The flow uses fixed loopback ports `1455` and `1457`. If both are occupied, sign-in fails with a port error.
 - Settings currently supports one active profile. The file format retains the account binding but there is no account picker or "add another account" control yet.
