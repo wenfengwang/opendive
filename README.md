@@ -2,6 +2,14 @@
 
 Open Skydive is under development.
 
+## Website
+
+[opendive.ai](https://opendive.ai) is a Next.js App Router site. Its concept player uses simulated examples and never requests access to the microphone or screen.
+
+Run `pnpm install --frozen-lockfile` and `pnpm dev` for local development. Run `pnpm build` before `pnpm test` because the tests check the production export in `out/`. The build fetches Geist through `next/font` and serves it locally.
+
+To publish an update, upload the contents of `out/` to the production deployment of the `opendive-ai` project on Cloudflare Pages. Keep `index.html` and `_headers` at the archive root. Pushing to GitHub does not trigger a deployment.
+
 ## Research
 
 This independent study examines the public evidence behind OpenAI's Skydive launch on December 14, 2026. The project is in the research phase.

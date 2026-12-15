@@ -1,0 +1,127 @@
+import Image from "next/image";
+import Concept from "./Concept";
+import Examples from "./Examples";
+
+const repository = "https://github.com/wenfengwang/openskydive";
+
+const research = [
+  ["skydive", "Architecture", "How voice, vision and desktop actions fit together.", "M3 7l9-5 9 5-9 5-9-5Zm0 5 9 5 9-5M3 17l9 5 9-5"],
+  ["performance", "Speed and latency", "What a fast click tells us about finishing a task.", "M3 18a10 10 0 1 1 18 0M12 14l5-6M3 18h18"],
+  ["safety", "Safety and privacy", "When an agent should pause, ask or give back control.", "M12 2 4 5v6c0 5 4 9 8 11 4-2 8-6 8-11V5l-8-3Zm-3.5 10 2.5 2.5 4.5-5"],
+];
+
+const questions = [
+  ["Can I try Open Skydive today?", "We’re still doing the research. The concept animation illustrates a possible interaction. There’s no desktop app to install yet."],
+  ["Is this an OpenAI project?", "Open Skydive is an independent project inspired by OpenAI’s Skydive. Our research draws on public sources. We have no affiliation with OpenAI."],
+  ["Does this site use my microphone or screen?", "No. The animation and examples use sample data. They run in your browser without recording audio, reading your screen or controlling any apps."],
+  ["How can I contribute?", <>Start with the <a href="#research">research notes</a>. If you spot an error or have a useful source or use case, <a href={repository + "/issues"}>open an issue on GitHub</a>.</>],
+];
+
+function Logo() {
+  return (
+    <a className="logo" href="#top">
+      <svg width="40" height="32" aria-hidden="true" viewBox="0 0 42 28" fill="currentColor">
+        <path d="M0 5 15 9 21 16 27 9 42 5 21 27Z" />
+        <path d="M6 1 17 4 21 9 25 4 36 1 26 7 21 13 16 7Z" />
+      </svg>
+      Open Skydive
+    </a>
+  );
+}
+
+function Arrow({ direction = "diagonal" }) {
+  return (
+    <svg aria-hidden="true" className={"arrow " + direction} width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M5 12h14m-7-7 7 7-7 7" />
+    </svg>
+  );
+}
+
+function Github() {
+  return (
+    <a href={repository} className="github">
+      <svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
+        <path d="M12 .5a11.8 11.8 0 0 0-3.73 23c.6.11.81-.26.81-.57v-2.22c-3.31.72-4-1.4-4-1.4-.54-1.39-1.33-1.76-1.33-1.76-1.09-.75.08-.73.08-.73 1.21.08 1.84 1.23 1.84 1.23 1.07 1.83 2.8 1.3 3.48.99.11-.77.42-1.3.76-1.6-2.64-.3-5.42-1.32-5.42-5.9 0-1.3.47-2.36 1.23-3.19-.13-.3-.54-1.51.12-3.15 0 0 1-.32 3.27 1.22a11.5 11.5 0 0 1 5.96 0c2.27-1.54 3.26-1.22 3.26-1.22.66 1.64.25 2.85.12 3.15.77.83 1.23 1.9 1.23 3.19 0 4.59-2.79 5.59-5.44 5.89.43.37.81 1.1.81 2.22v3.28c0 .32.22.69.82.57A11.8 11.8 0 0 0 12 .5Z"/>
+      </svg>
+      GitHub <Arrow />
+    </a>
+  );
+}
+
+function Hero() {
+  return (
+    <section className="hero" id="top" aria-labelledby="title">
+      <div className="sky">
+        <Image src="/freefall.webp" alt="" fill preload />
+      </div>
+      <header>
+        <Logo />
+        <nav aria-label="Main navigation">
+          <a href="#vision">Vision</a>
+          <a href="#research">Research</a>
+          <a href="#faq">FAQ</a>
+        </nav>
+        <Github />
+      </header>
+      <div className="heroCopy">
+        <span className="status">In development</span>
+        <h1 id="title">Talk to your<br />computer.</h1>
+        <p>We’re building an open-source AI agent that sees your screen and follows your voice in real time.</p>
+        <div className="heroActions">
+          <Concept />
+          <a className="read" href="#research">Read the research <Arrow direction="down" /></a>
+        </div>
+      </div>
+      <a className="scroll" href="#vision"><span><Arrow direction="down" /></span>Scroll to explore</a>
+    </section>
+  );
+}
+
+export default function Page() {
+  return (
+    <main>
+      <Hero />
+      <section id="vision" className="article sectionGrid">
+        <div>
+          <h2>Work out loud.</h2>
+          <p>Imagine asking for a change while you’re looking at a document, then adjusting it as you watch. Say “move that over” and the agent would use what’s on screen to understand what you mean.</p>
+          <p>That’s the vision for Open Skydive. You guide the work and decide when to take over.</p>
+        </div>
+        <Examples />
+      </section>
+      <section id="research" className="paper">
+        <div className="article sectionGrid">
+          <div>
+            <h2>Open research</h2>
+            <p>Our first three notes examine what OpenAI has shared about Skydive, what we can infer and which questions are still open.</p>
+          </div>
+          <div>
+            {research.map(([slug, title, description, icon]) => (
+              <a className="note" key={slug} href={repository + "/blob/main/docs/research/" + slug + ".md"}>
+                <svg aria-hidden="true" width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.6">
+                  <path d={icon} />
+                </svg>
+                <div><h3>{title}</h3><span>{description}</span></div>
+                <Arrow />
+              </a>
+            ))}
+          </div>
+        </div>
+      </section>
+      <section id="faq" className="article sectionGrid">
+        <h2>FAQ</h2>
+        <div>{questions.map(([question, answer]) => (
+          <details key={question}>
+            <summary>{question}</summary>
+            <p>{answer}</p>
+          </details>
+        ))}</div>
+      </section>
+      <footer>
+        <Logo />
+        <span>An independent project.</span>
+        <Github />
+      </footer>
+    </main>
+  );
+}
