@@ -33,7 +33,7 @@ public final class Workspace {
     }
 
     public func add() {
-        let draft = WorkspaceDraft(writer: writer)
+        let draft = WorkspaceDraft(writer: writer, number: drafts.count + 1)
         drafts.append(draft)
         selected = draft
     }
@@ -85,9 +85,9 @@ public final class WorkspaceDraft: Identifiable {
     public private(set) var phase: DraftPhase = .ready
     public private(set) var errorMessage: String?
 
-    public var title: String {
-        instruction.split(whereSeparator: \.isNewline).first.map { String($0.prefix(44)) } ?? "New draft"
-    }
+    private let number: Int
+    private var name = "New draft"
+    public var title: String { String("\(number) · \(name)".prefix(44)) }
 
     public var canSubmit: Bool {
         [.ready, .running, .paused, .completed, .failed].contains(phase)
@@ -104,7 +104,22 @@ public final class WorkspaceDraft: Identifiable {
     @ObservationIgnored private(set) var work: Task<Void, Never>?
     @ObservationIgnored private(set) var waiter: CheckedContinuation<Void, Never>?
 
-    fileprivate init(writer: Writer) { self.writer = writer }
+    fileprivate init(writer: Writer, number: Int = 1) {
+        self.writer = writer
+        self.number = number
+    }
+
+    private static func initialName(_ input: String) -> String {
+        var body = input.drop(while: \.isWhitespace)
+        if let colon = body.prefix(44).firstIndex(where: { ":：".contains($0) }) {
+            let command = body[..<colon].trimmingCharacters(in: .whitespaces).lowercased()
+            if ["write", "写", "写入"].contains(command) {
+                body = body[body.index(after: colon)...].drop(while: \.isWhitespace)
+            }
+        }
+        let line = body.prefix(44).prefix { !$0.isNewline }.trimmingCharacters(in: .whitespaces)
+        return line.isEmpty ? "New draft" : line
+    }
 
     fileprivate func configure(_ writer: Writer) {
         if activeMode == .openAI || pending?.writer.mode == .openAI { stop() }
@@ -126,6 +141,7 @@ public final class WorkspaceDraft: Identifiable {
         }
         invalidate()
         errorMessage = nil
+        if instruction.isEmpty { name = Self.initialName(composer) }
         instruction = composer
         composer = ""
         if phase == .paused {
@@ -185,6 +201,7 @@ public final class WorkspaceDraft: Identifiable {
         errorMessage = nil
         composer = ""
         instruction = ""
+        name = "New draft"
         text = ""
         phase = .ended
     }
