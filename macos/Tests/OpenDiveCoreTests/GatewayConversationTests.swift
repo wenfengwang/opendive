@@ -263,7 +263,8 @@ struct GatewayConversationTests {
         _ = try await collect(retry)
     }
 
-    @Test func startsAFreshChainWhenTheGatewayForgotTheOldOne() async throws {
+    @Test(arguments: [false, true])
+    func startsAFreshChainWhenTheGatewayForgotTheOldOne(afterMetadata: Bool) async throws {
         let gateway = FakeGateway()
         let conversation = GatewayConversation(responder: gateway, instructions: "p")
         let first = await conversation.respond([frame1])
@@ -271,14 +272,47 @@ struct GatewayConversationTests {
         _ = try await collect(first)
 
         let second = await conversation.respond([speech])
-        await gateway.reply(1, [], error: GatewayError.previousResponseNotFound)
+        let metadata: [GatewayEvent] = afterMetadata ? [.created(responseID: "lost"), .textDelta("")] : []
+        await gateway.reply(1, metadata, error: GatewayError.previousResponseNotFound)
         await gateway.waitFor(.reply, count: 3)
         let retry = gateway.requests[2].1
         #expect(retry.previousResponseID == nil)
         #expect(retry.input == [speech])
         await gateway.reply(2, [.created(responseID: "r2"), completed("r2")])
-        #expect(try await collect(second).count == 2)
+        #expect(try await collect(second).last == completed("r2"))
         #expect(await conversation.headID == "r2")
+    }
+
+    @Test(arguments: [
+        GatewayEvent.textDelta("cli"),
+        .textDelta("click 10 20\n"),
+        .functionCall(GatewayFunctionCall(callID: "c1", name: "click", arguments: "{}")),
+    ])
+    func lateMissingResponseNeverRetriesOrRequeuesExposedInput(_ output: GatewayEvent) async throws {
+        let gateway = FakeGateway()
+        let conversation = GatewayConversation(responder: gateway, instructions: "p")
+        let first = await conversation.respond([frame1])
+        await gateway.reply(0, [completed("r1")])
+        _ = try await collect(first)
+
+        let second = await conversation.respond([speech])
+        await conversation.enqueue([frame2])
+        await gateway.reply(1, [output, .textDelta("")], error: GatewayError.previousResponseNotFound)
+        while await conversation.isReplying && gateway.requests.count == 2 { await Task.yield() }
+        if gateway.requests.count > 2 {
+            // Finish a buggy retry so the regression reports a failure instead of hanging.
+            await gateway.reply(2, [], error: GatewayError.previousResponseNotFound)
+        }
+        await #expect(throws: GatewayError.previousResponseNotFound) { _ = try await collect(second) }
+        #expect(gateway.requests.count == 2)
+        #expect(await conversation.headID == nil)
+        #expect(await conversation.unsentItemCount == 1)
+        let next = gateway.requests.count
+        let third = await conversation.respond([])
+        await gateway.reply(next, [completed("r3")])
+        _ = try await collect(third)
+        #expect(gateway.requests[next].1.previousResponseID == nil)
+        #expect(gateway.requests[next].1.input == [frame2])
     }
 
     @Test func aFailedStageKeepsItsItemsForTheReply() async throws {

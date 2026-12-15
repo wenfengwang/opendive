@@ -85,6 +85,27 @@ private final class SessionFixture {
 @MainActor
 @Suite("Session engine")
 struct SessionEngineTests {
+    @Test func missingResponseAfterAStreamedClickCannotRepeatTheClick() async throws {
+        let f = SessionFixture()
+        f.submit("background")
+        try await f.answer(0, "")
+        try await waitFor { f.events.last == .idle }
+        f.submit("click once")
+        let click = GatewayEvent.textDelta("click 10 20\n")
+        await f.gateway.reply(1, [click], finish: false)
+        try await waitFor { f.commands.count == 1 }
+        #expect(f.requests[1].previousResponseID == "id0")
+        await f.gateway.reply(1, [], error: GatewayError.previousResponseNotFound)
+        try await waitFor { f.requests.count > 2 || f.events.last == .idle }
+        if f.requests.count > 2 {
+            await f.gateway.reply(2, [click], error: GatewayError.previousResponseNotFound)
+            try await waitFor { f.events.last == .idle }
+        }
+        #expect(f.requests.count == 2)
+        #expect(f.commands == [.action(.click(x: 10, y: 20, button: .left, count: 1))])
+        #expect(f.events.contains(.failure(GatewayError.previousResponseNotFound.localizedDescription)))
+    }
+
     @Test func retargetedKeyboardWaitsForANewObservationEvenWhenPixelsAndPIDMatch() async throws {
         let f = SessionFixture()
         var field: String? = "first"

@@ -9,7 +9,8 @@ import Foundation
 ///   abandoned and its items travel inline, chained on the last finished response.
 /// - A new `respond`, `cancelReply` or `reset` cancels the reply in flight; its stream ends and late
 ///   events are dropped. Input of a reply that did not complete stays queued for the next step.
-/// - If the gateway has forgotten the chain, the reply is retried once on a fresh chain.
+/// - If the gateway forgot the chain before any output, retry once on a fresh chain.
+///   A missing-chain error after output ends the reply without replaying its input.
 public actor GatewayConversation {
     /// Queued frames beyond this are dropped oldest first while the gateway is unreachable.
     /// Audio and function outputs are never dropped.
@@ -114,10 +115,17 @@ public actor GatewayConversation {
         var previous = headID
         while true {
             let request = GatewayRequest(input: input, instructions: instructions, previousResponseID: previous, tools: tools)
+            var emittedOutput = false
             do {
                 for try await event in responder.stream(request) {
                     guard let reply, reply.generation == current else { return }
-                    if case .completed(let completion) = event {
+                    switch event {
+                    case .created: break
+                    case .textDelta(let text):
+                        if !text.isEmpty { emittedOutput = true }
+                    case .functionCall:
+                        emittedOutput = true
+                    case .completed(let completion):
                         headID = completion.responseID
                         self.reply = nil
                         reply.continuation.yield(event)
@@ -131,9 +139,14 @@ public actor GatewayConversation {
                 guard reply?.generation == current else { return }
                 fail(generation: current, GatewayError.streamEndedEarly)
                 return
-            } catch GatewayError.previousResponseNotFound where previous != nil {
+            } catch GatewayError.previousResponseNotFound {
                 guard reply?.generation == current else { return }
                 headID = nil
+                // A reader may already have executed a command or buffered a partial line.
+                guard previous != nil, !emittedOutput else {
+                    fail(generation: current, GatewayError.previousResponseNotFound, requeue: !emittedOutput)
+                    return
+                }
                 previous = nil
             } catch {
                 guard reply?.generation == current else { return }
@@ -143,11 +156,13 @@ public actor GatewayConversation {
         }
     }
 
-    private func fail(generation current: Int, _ error: Error) {
+    private func fail(generation current: Int, _ error: Error, requeue: Bool = true) {
         guard let reply, reply.generation == current else { return }
         self.reply = nil
-        pending = reply.items + pending
-        trimPending()
+        if requeue {
+            pending = reply.items + pending
+            trimPending()
+        }
         reply.continuation.finish(throwing: error)
     }
 
