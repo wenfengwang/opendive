@@ -31,15 +31,17 @@ final class AudioEngineHost: @unchecked Sendable {
 
     /// Called on the host's queue when the engine restarts or becomes unavailable.
     var onStateChange: (@Sendable (State) -> Void)? {
-        get { stateHandler.withLock { $0 } }
-        set { stateHandler.withLock { $0 = newValue } }
+        get { stateHandler.withLock { $0 }?.call }
+        set { stateHandler.withLock { $0 = newValue.map(StateHandlerBox.init) } }
     }
 
     private static let log = Logger(subsystem: "ai.opendive.mac", category: "audio")
 
     private let queue = DispatchQueue(label: "ai.opendive.audio-engine", qos: .userInitiated)
-    private let inputHandler = OSAllocatedUnfairLock<InputHandler?>(initialState: nil)
-    private let stateHandler = OSAllocatedUnfairLock<(@Sendable (State) -> Void)?>(initialState: nil)
+    /// Closures live in class boxes: `withLock` writes its inout state back, and a bare function
+    /// value gains a reabstraction thunk on every read, overflowing the I/O thread's stack.
+    private let inputHandler = OSAllocatedUnfairLock<InputHandlerBox?>(initialState: nil)
+    private let stateHandler = OSAllocatedUnfairLock<StateHandlerBox?>(initialState: nil)
     private let running = OSAllocatedUnfairLock(initialState: false)
     /// Held while the engine starts or stops, and while the voice starts the player: playing on a
     /// stopped engine raises an exception.
@@ -81,7 +83,7 @@ final class AudioEngineHost: @unchecked Sendable {
     var outputLatency: TimeInterval { engine.outputNode.presentationLatency }
 
     func setInputHandler(_ handler: InputHandler?) {
-        inputHandler.withLock { $0 = handler }
+        inputHandler.withLock { $0 = handler.map(InputHandlerBox.init) }
     }
 
     /// Queues a buffer in `playerFormat` on the voice player and makes sure it is playing.
@@ -234,7 +236,7 @@ final class AudioEngineHost: @unchecked Sendable {
         let stride = format.isInterleaved ? max(Int(format.channelCount), 1) : 1
         let handlerBox = inputHandler
         return AVAudioSinkNode { timestamp, frameCount, bufferList -> OSStatus in
-            guard let handler = handlerBox.withLock({ $0 }) else { return noErr }
+            guard let handler = handlerBox.withLock({ $0 })?.call else { return noErr }
             let buffers = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: bufferList))
             guard let first = buffers.first, let data = first.mData else { return noErr }
             let floats = data.assumingMemoryBound(to: Float.self)
@@ -249,4 +251,14 @@ final class AudioEngineHost: @unchecked Sendable {
             return noErr
         }
     }
+}
+
+private final class InputHandlerBox: Sendable {
+    let call: AudioEngineHost.InputHandler
+    init(_ call: @escaping AudioEngineHost.InputHandler) { self.call = call }
+}
+
+private final class StateHandlerBox: Sendable {
+    let call: @Sendable (AudioEngineHost.State) -> Void
+    init(_ call: @escaping @Sendable (AudioEngineHost.State) -> Void) { self.call = call }
 }
