@@ -34,19 +34,9 @@ enum ActionTarget {
         return (field as! AXUIElement)
     }
 
-    static func allowsKeyboard(_ action: ComputerAction, on target: AXUIElement) -> Bool {
-        AXUIElementSetMessagingTimeout(target, 0.08)
-        guard let role = attribute(target, kAXRoleAttribute) as? String,
-              attribute(target, kAXSubroleAttribute) as? String != kAXSecureTextFieldSubrole else { return false }
-        if SessionProtection.requiresEditableFocus(action) {
-            return [kAXTextFieldRole, kAXTextAreaRole, kAXComboBoxRole].contains(role)
-        }
-        if case .pressKeys(let keys) = action {
-            if keys.contains("return") {
-                return attribute(target, kAXSubroleAttribute) as? String == kAXSearchFieldSubrole
-            }
-        }
-        return true
+    static func isSecureField(_ element: AXUIElement) -> Bool {
+        AXUIElementSetMessagingTimeout(element, 0.08)
+        return attribute(element, kAXSubroleAttribute) as? String == kAXSecureTextFieldSubrole
     }
 
     private static func sensitiveLabel(_ target: AXUIElement) -> String? {

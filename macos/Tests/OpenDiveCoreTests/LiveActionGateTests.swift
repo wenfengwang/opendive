@@ -79,4 +79,19 @@ struct LiveActionGateTests {
         let date = LiveCaptureTime.date(ntpMilliseconds: 4_006_363_027_617)
         #expect(abs(date.timeIntervalSince1970 - 1_797_374_227.617) < 0.001)
     }
+
+    @Test func eventExposesReadyCommandIDsCaptureTimesAndCancellations() throws {
+        let event = try LiveServerEvent.decode(Data(#"""
+        {"type":"computer.commands","updates":[
+          {"op":"ready","command_id":"a","input_video_capture_ntp_ms":4006363027617,"command":{"type":"computer.move","at":[1,2]}},
+          {"op":"cancelled","command_id":"b"},
+          {"op":"begin","command_id":"c","command":{"type":"computer.text","text":""}},
+          {"op":"ready","command":{"type":"computer.click"}}
+        ]}
+        """#.utf8))
+        #expect(event.readyUpdates.map(\.commandID) == ["a", nil])
+        #expect(event.readyUpdates.map(\.command.type) == ["computer.move", "computer.click"])
+        #expect(event.readyUpdates.map(\.capturedAt) == [LiveCaptureTime.date(ntpMilliseconds: 4_006_363_027_617), nil])
+        #expect(event.cancelledCommandIDs == ["b"])
+    }
 }

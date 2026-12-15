@@ -128,3 +128,49 @@ public struct KeyChord: Equatable, Sendable {
         }
     }
 }
+
+public enum KeyNames {
+    public static let modifiers: Set<String> = ["cmd", "shift", "option", "ctrl", "fn"]
+
+    public static let named: Set<String> = [
+        "return", "tab", "space", "delete", "forward_delete", "escape",
+        "up", "down", "left", "right", "home", "end", "page_up", "page_down",
+        "f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8", "f9", "f10", "f11", "f12",
+    ]
+
+    /// Single characters on a US keyboard, lowercase.
+    public static let characters: Set<String> = Set(
+        "abcdefghijklmnopqrstuvwxyz0123456789`-=[]\\;',./".map { String($0) }
+    )
+
+    private static let synonyms: [String: String] = [
+        "command": "cmd", "⌘": "cmd", "meta": "cmd", "super": "cmd", "win": "cmd", "windows": "cmd",
+        "control": "ctrl", "⌃": "ctrl", "ctl": "ctrl",
+        "alt": "option", "opt": "option", "⌥": "option",
+        "⇧": "shift", "function": "fn",
+        "enter": "return", "⏎": "return", "↩": "return",
+        "esc": "escape", "backspace": "delete", "back_space": "delete", "⌫": "delete",
+        "del": "forward_delete", "forwarddelete": "forward_delete", "⌦": "forward_delete",
+        "spacebar": "space", " ": "space",
+        "arrow_up": "up", "arrowup": "up", "up_arrow": "up", "↑": "up",
+        "arrow_down": "down", "arrowdown": "down", "down_arrow": "down", "↓": "down",
+        "arrow_left": "left", "arrowleft": "left", "left_arrow": "left", "←": "left",
+        "arrow_right": "right", "arrowright": "right", "right_arrow": "right", "→": "right",
+        "pageup": "page_up", "pgup": "page_up", "pagedown": "page_down", "pgdn": "page_down",
+        "minus": "-", "equals": "=", "comma": ",", "period": ".", "slash": "/",
+    ]
+
+    /// The canonical name for a key, or nil when it is not a key OpenDive can press.
+    public static func canonical(_ raw: String) -> String? {
+        if raw == " " { return "space" }
+        var key = raw.trimmingCharacters(in: .whitespaces).lowercased()
+        if key.count > 1 {
+            key = key.replacingOccurrences(of: " ", with: "_").replacingOccurrences(of: "-", with: "_")
+        }
+        key = synonyms[key] ?? key
+        if modifiers.contains(key) || named.contains(key) || characters.contains(key) {
+            return key
+        }
+        return nil
+    }
+}

@@ -60,16 +60,6 @@ public enum SessionProtection {
         }
     }
 
-    public static func requiresEditableFocus(_ action: ComputerAction) -> Bool {
-        switch action {
-        case .typeText: return true
-        case .pressKeys(let keys):
-            return keys.count == 1 && (KeyNames.characters.contains(keys[0]) ||
-                ["space", "delete", "forward_delete"].contains(keys[0]))
-        default: return false
-        }
-    }
-
     public static func meter(input: Double, playback: Double?) -> Double {
         let peak = max(input.isFinite ? input : -100, playback ?? -100)
         return min(1, max(0, (peak + 52) / 46))

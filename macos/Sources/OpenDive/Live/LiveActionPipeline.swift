@@ -1,0 +1,97 @@
+import Foundation
+import OpenDiveCore
+import os
+
+/// Runs a live session's commands one at a time through the action gate and the input executor.
+///
+/// Taking the mouse or keyboard does not clear the queue: commands that reach the gate while the
+/// user is in control, or that were decided from a frame older than the user's release, are
+/// skipped, so nothing from before the interruption is replayed.
+@MainActor
+final class LiveActionPipeline {
+    struct Report {
+        let commandID: String?
+        let command: LiveComputerCommand
+        let result: LiveInputResult
+    }
+
+    private static let log = Logger(subsystem: "ai.opendive.mac", category: "live-actions")
+
+    var onReport: ((Report) -> Void)?
+
+    private let executor: LiveInputExecutor
+    private let confirmationMode: LiveConfirmationMode
+    private var gate = LiveActionGate()
+    private var task: Task<Void, Never>?
+    private var continuation: AsyncStream<(commandID: String?, command: LiveComputerCommand, capturedAt: Date?)>.Continuation?
+
+    init(executor: LiveInputExecutor, confirmationMode: LiveConfirmationMode) {
+        self.executor = executor
+        self.confirmationMode = confirmationMode
+    }
+
+    func start() {
+        guard task == nil else { return }
+        gate.reset()
+        let (stream, continuation) = AsyncStream.makeStream(
+            of: (commandID: String?, command: LiveComputerCommand, capturedAt: Date?).self
+        )
+        self.continuation = continuation
+        task = Task { [weak self] in
+            for await item in stream {
+                guard let self, !Task.isCancelled else { break }
+                await self.run(item.command, id: item.commandID, capturedAt: item.capturedAt)
+            }
+        }
+    }
+
+    func stop() {
+        continuation?.finish()
+        continuation = nil
+        task?.cancel()
+        task = nil
+        executor.cancel()
+        gate.reset()
+    }
+
+    func enqueue(_ command: LiveCommand, id: String?, capturedAt: Date?) {
+        guard let parsed = LiveComputerCommand.parse(command) else { return }
+        if case .confirm = parsed {
+            Self.log.info("Confirmation request answered by mode \(String(describing: self.confirmationMode), privacy: .public)")
+        }
+        guard let action = parsed.resolvingConfirmation(confirmationMode) else { return }
+        continuation?.yield((id, action, capturedAt))
+    }
+
+    func serviceCancelled(_ id: String) {
+        if gate.cancel(id) {
+            Self.log.info("Service cancelled the running action")
+            executor.cancel()
+        }
+    }
+
+    func userTookControl() {
+        _ = gate.userTookControl()
+        executor.cancel()
+    }
+
+    func userReleasedControl(at date: Date) {
+        gate.userReleasedControl(at: date)
+    }
+
+    private func run(_ command: LiveComputerCommand, id: String?, capturedAt: Date?) async {
+        let result: LiveInputResult
+        if let skip = gate.admit(id, capturedAt: capturedAt) {
+            result = .skipped(skip)
+        } else {
+            result = await executor.perform(command)
+            gate.finish(id)
+        }
+        Self.log.info("Action \(Self.name(of: command), privacy: .public): \(String(describing: result), privacy: .public)")
+        onReport?(Report(commandID: id, command: command, result: result))
+    }
+
+    private static func name(of command: LiveComputerCommand) -> String {
+        String(describing: command).prefix { $0 != "(" }.description
+    }
+}

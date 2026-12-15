@@ -7,11 +7,6 @@ public protocol VoiceOutput: AnyObject {
     var isSpeaking: Bool { get }
 }
 
-/// Performs an action on the Mac and returns a short result for the model.
-public protocol ComputerHands: AnyObject {
-    func perform(_ action: ComputerAction, geometry: FrameGeometry?) async throws -> String
-}
-
 /// Whether the user is using the physical mouse or keyboard right now.
 public protocol TakeoverState: AnyObject, Sendable {
     var userIsInControl: Bool { get }

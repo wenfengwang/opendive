@@ -35,7 +35,7 @@ public enum PointerPath {
     }
 }
 
-/// Scroll wheel events for a `ComputerAction.scroll`, one line per event so the content glides.
+/// Scroll wheel events for a scroll command, one line per event so the content glides.
 public enum ScrollPlan {
     public static let stepInterval: TimeInterval = 0.012
 
