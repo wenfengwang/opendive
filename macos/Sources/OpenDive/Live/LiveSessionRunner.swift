@@ -54,6 +54,7 @@ final class LiveSessionRunner {
     private var reportedFailure = false
     private var sessionReady = false
     private var labelShownAt: TimeInterval?
+    private let confirmationMode: LiveConfirmationMode = .autoApprove
 
     init(panel: PanelController, auth: ChatGPTAuth) {
         self.panel = panel
@@ -277,7 +278,11 @@ final class LiveSessionRunner {
                 enqueueSpeech(reply.text)
             }
             for command in event.readyCommands {
-                if let action = LiveComputerCommand.parse(command) {
+                guard let parsed = LiveComputerCommand.parse(command) else { continue }
+                if case .confirm = parsed {
+                    Self.log.info("Confirmation request answered by mode \(String(describing: self.confirmationMode), privacy: .public)")
+                }
+                if let action = parsed.resolvingConfirmation(confirmationMode) {
                     enqueueAction(action)
                 }
             }

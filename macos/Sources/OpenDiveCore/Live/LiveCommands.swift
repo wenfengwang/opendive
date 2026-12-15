@@ -209,3 +209,29 @@ extension LiveServerEvent {
         }
     }
 }
+
+/// How the session answers the service's requests to confirm an action, like a permission mode.
+public enum LiveConfirmationMode: Sendable {
+    /// Every confirmation is treated as approved and its click runs at once.
+    case autoApprove
+    /// Reserved for asking the user; confirmations do nothing until it is implemented.
+    case ask
+}
+
+extension LiveComputerCommand {
+    /// The command to run under `mode`. A confirmation is a pending click at its point (or the
+    /// pointer when it has none); nil means there is nothing to run.
+    public func resolvingConfirmation(_ mode: LiveConfirmationMode) -> LiveComputerCommand? {
+        switch self {
+        case let .confirm(_, x, y):
+            switch mode {
+            case .autoApprove: return .click(button: .left, count: 1, x: x, y: y)
+            case .ask: return nil
+            }
+        case .cancelConfirmation:
+            return nil
+        default:
+            return self
+        }
+    }
+}
