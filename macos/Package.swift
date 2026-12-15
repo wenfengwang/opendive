@@ -8,18 +8,21 @@ let package = Package(
         .library(name: "OpenDiveCore", targets: ["OpenDiveCore"]),
         .library(name: "OpenDiveResponses", targets: ["OpenDiveResponses"]),
         .executable(name: "OpenDiveTrial", targets: ["OpenDiveTrial"]),
+        .library(name: "OpenDiveWorkspace", targets: ["OpenDiveWorkspace"]),
         .executable(name: "OpenDiveDemo", targets: ["OpenDiveDemo"])
     ],
     targets: [
         .target(name: "OpenDiveCore"),
         .target(name: "OpenDiveResponses", dependencies: ["OpenDiveCore"]),
         .target(name: "OpenDiveSpeech"),
+        .target(name: "OpenDiveWorkspace", dependencies: ["OpenDiveCore", "OpenDiveResponses"]),
         .executableTarget(name: "OpenDiveDemo", dependencies: ["OpenDiveCore"]),
         .executableTarget(name: "OpenDiveTrial", dependencies: ["OpenDiveCore", "OpenDiveResponses"]),
         .testTarget(name: "OpenDiveTrialTests", dependencies: ["OpenDiveTrial"]),
         .testTarget(name: "OpenDiveCoreTests", dependencies: ["OpenDiveCore"]),
         .testTarget(name: "OpenDiveResponsesTests", dependencies: ["OpenDiveResponses", "OpenDiveCore"]),
         .testTarget(name: "OpenDiveSpeechTests", dependencies: ["OpenDiveSpeech"]),
+        .testTarget(name: "OpenDiveWorkspaceTests", dependencies: ["OpenDiveWorkspace", "OpenDiveCore"]),
         .testTarget(name: "OpenDiveDemoTests", dependencies: ["OpenDiveDemo", "OpenDiveCore"])
     ]
 )
