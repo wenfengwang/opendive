@@ -26,7 +26,16 @@ let package = Package(
                 .product(name: "WebRTC", package: "WebRTC"),
             ]
         ),
-        .executableTarget(name: "OpenDive", dependencies: ["OpenDiveCore"]),
+        .executableTarget(
+            name: "OpenDive",
+            dependencies: ["OpenDiveCore", "OpenDiveLive"],
+            linkerSettings: [
+                .unsafeFlags([
+                    "-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks",
+                    "-Xlinker", "-rpath", "-Xlinker", "@executable_path",
+                ]),
+            ]
+        ),
         .testTarget(name: "OpenDiveCoreTests", dependencies: ["OpenDiveCore"]),
     ]
 )

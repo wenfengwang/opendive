@@ -182,9 +182,15 @@ private struct PanelButtonStyle: ButtonStyle {
 final class SessionBarModel: ObservableObject {
     @Published private(set) var transcript = BarTranscript()
     @Published private(set) var levels = Array(repeating: 0.0, count: 6)
+    @Published private(set) var status: String?
 
     func updateTranscript(_ text: String, isFinal: Bool) {
         transcript.update(text, isFinal: isFinal, at: ProcessInfo.processInfo.systemUptime)
+    }
+
+    func updateStatus(_ text: String?) {
+        let next = text?.isEmpty == true ? nil : text
+        if status != next { status = next }
     }
 
     func updateLevel(_ level: Double) {
@@ -196,6 +202,7 @@ final class SessionBarModel: ObservableObject {
     func reset() {
         transcript = BarTranscript()
         levels = Array(repeating: 0, count: levels.count)
+        status = nil
     }
 }
 
@@ -212,7 +219,7 @@ struct BarContent: View {
             Waveform(levels: model.levels)
                 .foregroundStyle(Color(hex: palette.accent))
                 .position(x: Layout.waveFrame.midX, y: Layout.waveFrame.midY)
-            TranscriptLine(transcript: model.transcript)
+            TranscriptLine(transcript: model.transcript, status: model.status)
                 .foregroundStyle(Color(hex: palette.text))
                 .frame(width: Layout.transcriptFrame.width, height: Layout.transcriptFrame.height)
                 .position(x: Layout.transcriptFrame.midX, y: Layout.transcriptFrame.midY)
@@ -259,6 +266,7 @@ private struct Waveform: View {
 
 private struct TranscriptLine: View {
     let transcript: BarTranscript
+    let status: String?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var expired = false
 
@@ -274,6 +282,10 @@ private struct TranscriptLine: View {
                     } else {
                         scrollingText
                     }
+                } else if let status {
+                    Text(verbatim: status)
+                        .lineLimit(1)
+                        .foregroundStyle(.secondary)
                 }
             }
             .font(.system(size: 13))
@@ -289,8 +301,8 @@ private struct TranscriptLine: View {
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Conversation")
-            .accessibilityValue(transcript.latest)
-            .accessibilityHidden(expired || transcript.text.isEmpty)
+            .accessibilityValue(!expired && !transcript.text.isEmpty ? transcript.latest : (status ?? ""))
+            .accessibilityHidden((expired || transcript.text.isEmpty) && status == nil)
             .task(id: transcript.updatedAt) {
                 expired = false
                 guard !transcript.text.isEmpty else { return }

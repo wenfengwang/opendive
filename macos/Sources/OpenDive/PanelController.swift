@@ -220,6 +220,11 @@ final class PanelController: NSObject, NSWindowDelegate {
         bar.updateLevel(level)
     }
 
+    func updateStatus(_ status: String?) {
+        guard machine.isInSession else { return }
+        bar.updateStatus(status)
+    }
+
     private func centerWindow(on screen: NSScreen?) {
         guard let screen = screen ?? NSScreen.main else { return }
         let frame = Layout.windowFrame(in: screen.frame)

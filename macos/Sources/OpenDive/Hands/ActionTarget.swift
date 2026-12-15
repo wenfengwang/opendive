@@ -14,6 +14,13 @@ enum ActionTarget {
         return sensitiveLabel(element) != nil || parent(element).flatMap(sensitiveLabel) != nil
     }
 
+    /// Whether the element under `point` declares a sensitive action. Unlike
+    /// `needsConfirmation`, a point with no accessibility element is not treated as sensitive.
+    static func isSensitive(at point: CGPoint) -> Bool {
+        guard let element = hit(at: point) else { return false }
+        return sensitiveLabel(element) != nil || parent(element).flatMap(sensitiveLabel) != nil
+    }
+
     static func approvalTarget(x: Double, y: Double, in frame: ScreenFrame) -> ApprovalTarget? {
         let point = frame.geometry.screenPoint(gridX: x, gridY: y)
         guard let element = hit(at: point),

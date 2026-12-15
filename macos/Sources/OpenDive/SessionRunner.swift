@@ -140,18 +140,20 @@ final class SessionRunner {
 
     private func listen(_ event: ListenerEvent, receivedAt: TimeInterval) {
         switch event {
-        case .speech(.started(let time)):
-            let interrupting = io.voice.isSpeaking
+        case .speech(.started(let time), let mutedAt):
+            let interrupting = mutedAt != nil || io.voice.isSpeaking
             pointedTarget = nil
             if io.voice.lastPlaybackEnd.map({ $0 <= time }) != true { resetApproval() }
             transcript = ""
             timing?.record(.speechStarted, at: time)
+            if let mutedAt { timing?.record(.playbackMuted, at: mutedAt) }
             engine?.speechStarted()
+            io.voice.acknowledgeSpeechStart(at: time)
             countdown.cancel()
             if interrupting { timing?.record(.bargeIn) }
-        case .speech(.partial(let text)):
+        case .speech(.partial(let text), _):
             panel.updateTranscript(text, isFinal: false)
-        case .speech(.ended(let time, let text)):
+        case .speech(.ended(let time, let text), _):
             timing?.speechEnded(at: time, receivedAt: receivedAt)
             transcript = text
             panel.updateTranscript(text)

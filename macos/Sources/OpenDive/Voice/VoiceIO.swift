@@ -11,24 +11,33 @@ final class VoiceIO: @unchecked Sendable {
     private static let log = Logger(subsystem: "ai.opendive.mac", category: "voice")
 
     let listener: Listener
-    let voice: Voice
+    let voice: any SpeechVoice
 
     private let host = AudioEngineHost()
+    private let playback = PlaybackReference()
 
-    init() {
-        let playback = PlaybackReference()
-        listener = Listener(microphone: Microphone(host: host), playback: playback)
-        voice = Voice(host: host, playback: playback)
-
-        host.onStateChange = { [weak listener, weak voice] state in
-            listener?.engineStateChanged(state)
-            voice?.engineStateChanged(state)
+    /// `voiceFactory` lets a live session supply OpenAI Realtime speech while sharing this
+    /// engine and echo reference. Without it, the local system synthesizer is used.
+    init(voiceFactory: ((AudioEngineHost, PlaybackReference) -> any SpeechVoice)? = nil) {
+        let selected = voiceFactory?(host, playback) ?? Voice(host: host, playback: playback)
+        voice = selected
+        listener = Listener(microphone: Microphone(host: host), playback: playback, voice: selected)
+        host.onStateChange = { [weak self] state in
+            self?.listener.engineStateChanged(state)
+            self?.voice.engineStateChanged(state)
         }
     }
 
+    /// Adds a tap for live transport on the same echo-cancelled microphone signal. It runs on the
+    /// microphone's serial queue, not in the audio I/O render block.
+    func setLiveTap(_ tap: MicrophoneTap?) {
+        listener.setLiveTap(tap)
+    }
+
     /// Starts listening and loads the voices. Throws `VoiceIOError` when the microphone can't be used.
-    func start(onEvent: @escaping @Sendable (ListenerEvent) -> Void) async throws {
-        try await listener.start(onEvent: onEvent)
+    /// Pass `transcribe: false` to skip local captions and the Speech Recognition permission.
+    func start(transcribe: Bool = true, onEvent: @escaping @Sendable (ListenerEvent) -> Void) async throws {
+        try await listener.start(transcribe: transcribe, onEvent: onEvent)
         voice.warmUp()
         Self.log.info("Voice I/O started")
     }

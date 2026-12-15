@@ -12,7 +12,7 @@ import os
 /// soon as the previous one is synthesized, which is much faster than it plays, so there is no
 /// gap between sentences. `stopSpeaking()` mutes the player at once and returns in microseconds;
 /// the next render cycle is silent, so OpenDive stops within about 10 ms plus the device latency.
-final class Voice: VoiceOutput, @unchecked Sendable {
+final class Voice: SpeechVoice, @unchecked Sendable {
     private static let log = Logger(subsystem: "ai.opendive.mac", category: "voice")
     /// A sentence whose synthesis shows no sign of finishing by then is skipped.
     static let synthesisTimeout: TimeInterval = 8
@@ -48,10 +48,10 @@ final class Voice: VoiceOutput, @unchecked Sendable {
     }
 
     private struct State {
-        var generation = 0
+        var gate = PlaybackGate()
+        var generation: Int { gate.generation }
         var pending: [Item] = []
         var synthesizing = false
-        var scheduled = 0
         var speaking = false
         var audible = false
         var lastSentencePlayed = false
@@ -106,12 +106,28 @@ final class Voice: VoiceOutput, @unchecked Sendable {
         enqueue([.sentence(text)], speaking: true)
     }
 
+    /// On the microphone queue, before recognition or a hop to the main actor. Keep speaking
+    /// and approval state intact until the session cancels the interrupted response.
+    func speechStarted(at onset: TimeInterval) -> TimeInterval? {
+        guard state.withLock({ $0.gate.hold(at: onset) }) else { return nil }
+        let mutedAt = host.mutePlayer(while: { self.state.withLock { $0.gate.scheduled > 0 } })
+        if let mutedAt { playback.cancel(after: mutedAt) }
+        return mutedAt
+    }
+
+    func acknowledgeSpeechStart(at onset: TimeInterval) {
+        state.withLock { $0.gate.acknowledge(at: onset) }
+    }
+
+    func listenerStopped() {
+        state.withLock { $0.gate.endSession() }
+    }
+
     func stopSpeaking() {
         let wasSpeaking = state.withLock { s -> Bool in
-            s.generation += 1
+            s.gate.stop()
             s.pending.removeAll()
             s.synthesizing = false
-            s.scheduled = 0
             s.audible = false
             s.playbackEnded = nil
             s.lastSentencePlayed = false
@@ -144,6 +160,7 @@ final class Voice: VoiceOutput, @unchecked Sendable {
 
     private func enqueue(_ items: [Item], speaking: Bool) {
         let start: Int? = state.withLock { s in
+            guard !speaking || !s.gate.isHeld else { return nil }
             s.pending += items
             if speaking {
                 s.speaking = true
@@ -219,8 +236,7 @@ final class Voice: VoiceOutput, @unchecked Sendable {
         let latency = host.outputLatency
         let duration = Double(buffer.frameLength) / buffer.format.sampleRate
         let timing: (first: Bool, heardAt: TimeInterval)? = state.withLock { s in
-            guard s.generation == generation else { return nil }
-            s.scheduled += 1
+            guard s.generation == generation, !s.gate.isHeld else { return nil }
             s.lastSentencePlayed = true
             let heardAt = max(now + latency, s.queueEnd)
             s.queueEnd = heardAt + duration
@@ -228,9 +244,8 @@ final class Voice: VoiceOutput, @unchecked Sendable {
             return (!s.audible, heardAt)
         }
         guard let (first, heardAt) = timing else { return }
-        playback.record(buffer, startingAt: heardAt)
         // Never call into the engine while holding `state`: stopping the player calls back into it.
-        let scheduled = host.schedule(buffer, isCurrent: { [state] in state.withLock { $0.generation == generation } }) {
+        let scheduled = host.schedule(buffer, reserve: { [state] in state.withLock { $0.gate.schedule(generation) } }) {
             [weak self] in self?.played(generation: generation)
         }
         guard scheduled else {
@@ -238,21 +253,23 @@ final class Voice: VoiceOutput, @unchecked Sendable {
             stopSpeaking()
             return
         }
+        // A concurrent interruption may have removed the reference while we scheduled.
+        let current = { @Sendable [state] in state.withLock { $0.generation == generation && !$0.gate.isHeld } }
+        playback.record(buffer, startingAt: heardAt, isCurrent: current)
         if first {
-            queue.async { self.onStartedSpeaking?(heardAt) }
+            queue.async { if current() { self.onStartedSpeaking?(heardAt) } }
         }
     }
 
     private func played(generation: Int) {
-        state.withLock { s in
-            if s.generation == generation, s.scheduled > 0 { s.scheduled -= 1 }
-        }
+        state.withLock { $0.gate.played(generation) }
         finishIfIdle(generation: generation)
     }
 
     private func finishIfIdle(generation: Int) {
         let finished = state.withLock { s -> Bool in
-            guard s.generation == generation, s.speaking, !s.synthesizing, s.scheduled == 0, s.pending.isEmpty
+            guard s.generation == generation, s.speaking, !s.synthesizing,
+                  !s.gate.isHeld, s.gate.scheduled == 0, s.pending.isEmpty
             else { return false }
             s.speaking = false
             if s.lastSentencePlayed { s.playbackEnded = ProcessInfo.processInfo.systemUptime }

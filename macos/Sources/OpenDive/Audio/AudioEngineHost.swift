@@ -46,6 +46,9 @@ final class AudioEngineHost: @unchecked Sendable {
     /// Held while the engine starts or stops, and while the voice starts the player: playing on a
     /// stopped engine raises an exception.
     private let lifecycle = NSLock()
+    /// A delayed mute must never silence the next reply after a concurrent device reset.
+    /// Separate from lifecycle so it never waits for hardware startup or player.stop().
+    private let volume = NSLock()
     // Only touched on `queue`.
     private var wanted = false
     private var configured = false
@@ -87,22 +90,27 @@ final class AudioEngineHost: @unchecked Sendable {
     }
 
     /// Queues a buffer in `playerFormat` on the voice player and makes sure it is playing.
-    /// `isCurrent` is checked under the same lock as `stopPlayer()`, so a buffer whose speech was
+    /// `reserve` is checked under the same lock as `stopPlayer()`, so a buffer whose speech was
     /// stopped meanwhile is dropped instead of playing after the stop; it returns true then.
     /// Returns false, without scheduling, when the engine isn't running.
-    func schedule(_ buffer: AVAudioPCMBuffer, isCurrent: () -> Bool, completion: @escaping @Sendable () -> Void) -> Bool {
+    func schedule(_ buffer: AVAudioPCMBuffer, reserve: () -> Bool, completion: @escaping @Sendable () -> Void) -> Bool {
         lifecycle.withLock {
             guard running.withLock({ $0 }) else { return false }
-            guard isCurrent() else { return true }
+            guard reserve() else { return true }
             player.scheduleBuffer(buffer, completionCallbackType: .dataPlayedBack) { _ in completion() }
             if !player.isPlaying { player.play() }
             return true
         }
     }
 
-    /// Silences the voice from the next render cycle (~10 ms) without waiting for anything.
-    func mutePlayer() {
-        player.volume = 0
+    /// Time of the software mute, before the next render cycle and device output latency.
+    @discardableResult
+    func mutePlayer(while needed: () -> Bool = { true }) -> TimeInterval? {
+        volume.withLock {
+            guard needed() else { return nil }
+            player.volume = 0
+            return ProcessInfo.processInfo.systemUptime
+        }
     }
 
     /// Drops everything queued on the player and unmutes it. Waits for the render thread, which
@@ -110,7 +118,7 @@ final class AudioEngineHost: @unchecked Sendable {
     func stopPlayer() {
         lifecycle.withLock {
             player.stop()
-            player.volume = 1
+            volume.withLock { player.volume = 1 }
         }
     }
 

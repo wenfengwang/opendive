@@ -6,7 +6,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var controller: PanelController!
     private var statusItem: NSStatusItem!
     private let settings = SettingsController()
-    private var runner: SessionRunner?
+    private var runner: LiveSessionRunner?
     private var startup: Task<Void, Never>?
     private var shutdown: Task<Void, Never>?
 
@@ -82,38 +82,46 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func startSession() {
         guard runner == nil, controller.phase == .window else { return }
-        do {
-            let runner = SessionRunner(panel: controller, configuration: try settings.configuration())
-            self.runner = runner
-            controller.setPreparing(true)
-            let previousShutdown = shutdown
-            startup = Task {
-                await previousShutdown?.value
-                await SessionStartup.run(
-                    prepare: { try await runner.prepare() },
-                    showBar: {
-                        settings.close()
-                        controller.start()
-                        await controller.waitForTransition()
-                        return controller.phase == .bar && controller.barWindow.isVisible
-                    },
-                    startCapture: { try await runner.start() },
-                    restoreLauncher: {
-                        guard self.runner === runner else { return false }
-                        if controller.machine.isInSession {
-                            controller.stop()
-                            await controller.waitForTransition()
-                        } else {
-                            endSession()
-                        }
-                        return self.runner == nil && controller.phase == .window
-                    },
-                    showError: { settings.show(message: $0.localizedDescription) }
-                )
-            }
-        } catch {
-            settings.show(message: error.localizedDescription)
+        let runner = LiveSessionRunner(panel: controller, auth: ChatGPTAuth())
+        runner.onFailure = { [weak self, weak runner] message in
+            guard let self, let runner, self.runner === runner else { return }
+            self.failSession(message)
         }
+        self.runner = runner
+        controller.setPreparing(true)
+        let previousShutdown = shutdown
+        startup = Task {
+            await previousShutdown?.value
+            await SessionStartup.run(
+                prepare: { try await runner.prepare() },
+                showBar: {
+                    settings.close()
+                    controller.start()
+                    await controller.waitForTransition()
+                    return controller.phase == .bar && controller.barWindow.isVisible
+                },
+                startCapture: { try await runner.start() },
+                restoreLauncher: {
+                    guard self.runner === runner else { return false }
+                    if controller.machine.isInSession {
+                        controller.stop()
+                        await controller.waitForTransition()
+                    } else {
+                        endSession()
+                    }
+                    return self.runner == nil && controller.phase == .window
+                },
+                showError: { settings.show(message: $0.localizedDescription) }
+            )
+        }
+    }
+
+    private func failSession(_ message: String) {
+        if controller.machine.isInSession {
+            controller.stop()
+        }
+        endSession()
+        settings.show(message: message)
     }
 
     private func endSession() {

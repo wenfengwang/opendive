@@ -5,7 +5,7 @@ import os
 /// What the listener heard, in order.
 enum ListenerEvent: Sendable {
     /// Speech started, a newer partial transcript, or speech ended.
-    case speech(SpeechSignal)
+    case speech(SpeechSignal, mutedAt: TimeInterval? = nil)
     /// A piece of the utterance in progress, to stage while the user is still talking.
     case fragment(AudioFragment)
     /// The whole utterance, right after `.speech(.ended)`.
@@ -34,6 +34,7 @@ final class Listener: @unchecked Sendable {
 
     private let microphone: Microphone
     private let playback: PlaybackReference
+    private let voice: any SpeechVoice
     private let transcripts = OSAllocatedUnfairLock(initialState: false)
 
     // Only touched on `microphone.queue`.
@@ -46,20 +47,28 @@ final class Listener: @unchecked Sendable {
     private var lastMeterTime: TimeInterval = 0
 
     /// `playback` tells the listener what OpenDive is saying, so its echo is not taken for the user.
-    init(microphone: Microphone, playback: PlaybackReference) {
+    init(microphone: Microphone, playback: PlaybackReference, voice: any SpeechVoice) {
         self.microphone = microphone
         self.playback = playback
+        self.voice = voice
     }
 
     /// Whether on-device transcripts are being produced.
     var transcriptsAvailable: Bool { transcripts.withLock { $0 } }
 
+    /// Forwards raw processed microphone samples to the live transport on the microphone queue.
+    func setLiveTap(_ tap: MicrophoneTap?) {
+        microphone.setTap(tap)
+    }
+
     /// Starts listening. Throws `VoiceIOError` when the microphone can't be used.
-    func start(onEvent: @escaping @Sendable (ListenerEvent) -> Void) async throws {
+    /// Set `transcribe` to false when local captions are not wanted, so Speech Recognition is
+    /// neither requested nor used; voice activity detection and barge-in do not depend on it.
+    func start(transcribe: Bool = true, onEvent: @escaping @Sendable (ListenerEvent) -> Void) async throws {
         try Task.checkCancellation()
         guard await Microphone.requestPermission() else { throw VoiceIOError.microphoneDenied }
         try Task.checkCancellation()
-        let recognitionAllowed = await UtteranceTranscriber.requestAuthorization()
+        let recognitionAllowed = transcribe ? await UtteranceTranscriber.requestAuthorization() : false
         let queue = microphone.queue
         try await SessionStartup.onDeviceQueue(queue) { [weak self] _ in
             guard let self else { return }
@@ -135,6 +144,10 @@ final class Listener: @unchecked Sendable {
 
         let output = playback.level(near: frame.endTime)
         let event = detector.process(frame.samples, endingAt: frame.endTime, playbackLevel: output)
+        if case .speechStarted(let onset) = event {
+            let mutedAt = voice.speechStarted(at: onset)
+            emit(.speech(.started(at: onset), mutedAt: mutedAt))
+        }
         if frame.endTime - lastMeterTime >= 0.04 {
             lastMeterTime = frame.endTime
             emit(.level(SessionProtection.meter(input: VoiceActivityDetector.level(of: frame.samples), playback: output)))
@@ -147,7 +160,6 @@ final class Listener: @unchecked Sendable {
             recorder.begin()
             transcriber?.begin(with: lead)
             Self.log.debug("Speech started; detected \(Int((frame.endTime - onset) * 1000)) ms after onset")
-            emit(.speech(.started(at: onset)))
         case .speechEnded(let lastVoice):
             transcriber?.append(frame)
             finishUtterance(lastVoice: lastVoice, now: frame.endTime)
@@ -189,6 +201,7 @@ final class Listener: @unchecked Sendable {
                 self.transcriber?.cancelAll()
                 self.transcriber = nil
                 self.transcripts.withLock { $0 = false }
+                self.voice.listenerStopped()
                 self.reset()
                 continuation.resume()
             }

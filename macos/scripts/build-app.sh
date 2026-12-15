@@ -6,6 +6,19 @@ config="${1:-release}"
 root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
 
+# A stable signing identity keeps macOS privacy grants (Screen Recording, Microphone,
+# Accessibility) attached to this app across rebuilds. Without one, fall back to ad-hoc signing,
+# whose code hash changes on every build and makes macOS ask for those grants again.
+identity="${CODE_SIGN_IDENTITY:-}"
+if [[ -z "$identity" ]]; then
+    identity="$(security find-identity -v -p codesigning 2>/dev/null |
+        awk -F'"' '/Apple Development/ { print $2; exit }')"
+fi
+if [[ -z "$identity" ]]; then
+    identity="-"
+    echo "No Apple Development identity found; signing ad-hoc." >&2
+fi
+
 icon="Resources/OpenDive.icns"
 if [[ ! -s "$icon" ]]; then
     echo "Missing app icon at $root/$icon" >&2
@@ -21,6 +34,13 @@ rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$bin" "$app/Contents/MacOS/OpenDive"
 cp "$icon" "$app/Contents/Resources/OpenDive.icns"
+framework="$(dirname "$bin")/WebRTC.framework"
+if [[ ! -d "$framework" ]]; then
+    echo "Missing WebRTC.framework at $framework" >&2
+    exit 1
+fi
+mkdir -p "$app/Contents/Frameworks"
+ditto "$framework" "$app/Contents/Frameworks/WebRTC.framework"
 
 cat > "$plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -36,9 +56,8 @@ cat > "$plist" <<PLIST
   <key>CFBundleShortVersionString</key><string>0.1.1</string>
   <key>CFBundleVersion</key><string>3</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
-  <key>NSMicrophoneUsageDescription</key><string>During a session OpenDive sends speech, a live transcript and screenshots to the model through your gateway. The service stores responses for conversation context.</string>
-  <key>NSSpeechRecognitionUsageDescription</key><string>OpenDive transcribes your speech on this Mac to show live captions.</string>
-  <key>NSScreenCaptureUsageDescription</key><string>OpenDive sends screenshots through your gateway to the model when you speak and after actions.</string>
+  <key>NSMicrophoneUsageDescription</key><string>During a live session OpenDive streams microphone audio to your ChatGPT account for real-time voice conversation.</string>
+  <key>NSScreenCaptureUsageDescription</key><string>During a live session OpenDive streams the display under the pointer to your ChatGPT account so the assistant can see your screen.</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSPrincipalClass</key><string>NSApplication</string>
 </dict>
@@ -57,6 +76,8 @@ if [[ "$(plutil -extract CFBundleIdentifier raw -o - "$plist")" != "ai.opendive.
     exit 1
 fi
 
-codesign --force --sign - "$app" >/dev/null
+codesign --force --sign "$identity" "$app/Contents/Frameworks/WebRTC.framework" >/dev/null
+codesign --force --sign "$identity" "$app" >/dev/null
 codesign --verify --strict "$app"
-echo "Built $root/$app"
+codesign --verify --strict "$app/Contents/Frameworks/WebRTC.framework"
+echo "Built $root/$app (signed with: $identity)"

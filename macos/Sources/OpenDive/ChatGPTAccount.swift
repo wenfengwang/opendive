@@ -157,7 +157,7 @@ struct ChatGPTAccountSettings: View {
         } header: {
             Text("ChatGPT account")
         } footer: {
-            Text("OpenDive saves the connection privately on this Mac. Sessions still use the Magpie gateway.")
+            Text("OpenDive saves the connection privately on this Mac. Sessions use this ChatGPT account.")
                 .fixedSize(horizontal: false, vertical: true)
         }
         .task {

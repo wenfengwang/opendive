@@ -13,11 +13,14 @@ final class PlaybackReference: Sendable {
     private let levels = OSAllocatedUnfairLock(initialState: PlaybackLevels())
 
     /// Records a mono buffer that starts being heard at `start` (host clock seconds).
-    func record(_ buffer: AVAudioPCMBuffer, startingAt start: TimeInterval) {
+    func record(_ buffer: AVAudioPCMBuffer, startingAt start: TimeInterval, isCurrent: @Sendable () -> Bool) {
         guard let channel = buffer.floatChannelData?[0] else { return }
         let samples = Array(UnsafeBufferPointer(start: channel, count: Int(buffer.frameLength)))
         let rate = buffer.format.sampleRate
-        levels.withLock { $0.record(samples, sampleRate: rate, startingAt: start) }
+        levels.withLock {
+            guard isCurrent() else { return }
+            $0.record(samples, sampleRate: rate, startingAt: start)
+        }
     }
 
     /// Playback stopped at `time`.
