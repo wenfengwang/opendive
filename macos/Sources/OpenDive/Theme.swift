@@ -1,23 +1,17 @@
 import SwiftUI
 
-/// Colours and type measured from the Figma design.
 enum Theme {
+    static let glass = LinearGradient(
+        colors: [Color(hex: 0x4B668F), Color(hex: 0x395A8D), Color(hex: 0x44668E)],
+        startPoint: .topLeading,
+        endPoint: .bottomTrailing
+    )
+    static let barGlass = Color(hex: 0x54789C)
     static let steel = Color(hex: 0x4E6E8F)
-    static let steelHover = Color(hex: 0x45637F)
-    static let steelPressed = Color(hex: 0x3C5770)
-
     static let surface = Color.white
     static let hairline = Color.black.opacity(0.08)
-    static let divider = Color(hex: 0xEAEAEA)
-
     static let titleInk = Color(hex: 0x111111)
-    static let bodyInk = Color(hex: 0x4A4F57)
-    static let secondaryInk = Color(hex: 0x6B7079)
-    static let barInk = Color(hex: 0x3A4B5D)
-
-    static let close = Color(hex: 0xEC6A5E)
-    static let minimize = Color(hex: 0xF4BF4F)
-    static let zoom = Color(hex: 0x61C554)
+    static let secondaryInk = Color.secondary
 }
 
 extension Color {

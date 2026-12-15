@@ -1,24 +1,34 @@
 import AppKit
 import OpenDiveCore
-import SwiftUI
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var controller: PanelController!
     private var statusItem: NSStatusItem!
-    private var settingsWindow: NSWindow?
+    private let settings = SettingsController()
+    private var runner: SessionRunner?
+    private var startup: Task<Void, Never>?
+    private var shutdown: Task<Void, Never>?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         controller = PanelController()
         controller.openSettings = { [weak self] in self?.openSettings() }
-        controller.onPhaseChange = { [weak self] _ in self?.refreshStatusItem() }
+        controller.onStartRequested = { [weak self] in self?.startSession() }
+        controller.onPhaseChange = { [weak self] phase in
+            guard let self else { return }
+            if phase == .toWindow || phase == .hidden { self.endSession() }
+            self.refreshStatusItem()
+        }
+        settings.onClose = { [weak self] in
+            guard let self, self.controller.phase.shouldYieldAfterSettings(
+                isActive: NSApp.isActive, hasKeyWindow: NSApp.keyWindow != nil
+            ) else { return }
+            NSApp.deactivate()
+        }
 
         NSApp.mainMenu = makeMainMenu()
         makeStatusItem()
         controller.showWindow()
-        #if DEBUG
-        DebugScript.run(on: controller) { [weak self] in self?.controller.setBarHovered($0) }
-        #endif
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -47,15 +57,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
-        switch controller.phase {
-        case .bar, .toBar:
+        switch controller.phase.menuAction(hasRunner: runner != nil) {
+        case .stop:
             menu.addItem(item("Stop Session", #selector(stopSession)))
-        case .hidden:
+        case .reopen:
             menu.addItem(item("Open OpenDive", #selector(reopen)))
-        case .window, .toWindow:
+        case .start:
             menu.addItem(item("Start Session", #selector(startSession)))
+        case .cancelPreparation:
+            menu.addItem(item("Cancel Session Start", #selector(stopSession)))
+        case nil:
+            break
         }
-        menu.addItem(.separator())
+        if !menu.items.isEmpty { menu.addItem(.separator()) }
         menu.addItem(item("Settings…", #selector(openSettingsAction)))
         menu.addItem(item("Quit OpenDive", #selector(NSApplication.terminate(_:)), target: NSApp))
     }
@@ -66,10 +80,63 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return item
     }
 
-    @objc private func startSession() { controller.start() }
-    @objc private func stopSession() { controller.stop() }
+    @objc private func startSession() {
+        guard runner == nil, controller.phase == .window else { return }
+        do {
+            let runner = SessionRunner(panel: controller, configuration: try settings.configuration())
+            self.runner = runner
+            controller.setPreparing(true)
+            let previousShutdown = shutdown
+            startup = Task {
+                do {
+                    await previousShutdown?.value
+                    try Task.checkCancellation()
+                    try await runner.prepare()
+                    try Task.checkCancellation()
+                    settings.close()
+                    controller.start()
+                    try await runner.start()
+                } catch {
+                    guard self.runner === runner else { return }
+                    if controller.machine.isInSession { controller.stop() } else { endSession() }
+                    settings.show(message: error.localizedDescription)
+                }
+            }
+        } catch {
+            settings.show(message: error.localizedDescription)
+        }
+    }
+
+    private func endSession() {
+        guard let session = runner else { return }
+        runner = nil
+        controller.setPreparing(false)
+        let starting = startup
+        startup = nil
+        starting?.cancel()
+        session.stop()
+        shutdown = Task {
+            await starting?.value
+            await session.finish()
+        }
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        endSession()
+    }
+
+    private func openSettings() {
+        if !controller.machine.isInSession { endSession() }
+        settings.show()
+    }
+
+    @objc private func stopSession() {
+        if controller.machine.isInSession { controller.stop() } else { endSession() }
+    }
     @objc private func reopen() { controller.reopen() }
-    @objc private func closeWindow() { controller.close() }
+    @objc private func closeWindow() {
+        if settings.isKeyWindow { settings.close() } else { controller.close() }
+    }
     @objc private func openSettingsAction() { openSettings() }
 
     // MARK: Main menu
@@ -88,6 +155,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         appItem.submenu = appMenu
         main.addItem(appItem)
 
+        let editItem = NSMenuItem()
+        let editMenu = NSMenu(title: "Edit")
+        editMenu.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        editMenu.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        editMenu.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        editMenu.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        editItem.submenu = editMenu
+        main.addItem(editItem)
+
         let windowItem = NSMenuItem()
         let windowMenu = NSMenu(title: "Window")
         windowMenu.addItem(item("Close", #selector(closeWindow), key: "w"))
@@ -95,38 +171,5 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         main.addItem(windowItem)
 
         return main
-    }
-
-    // MARK: Settings
-
-    private func openSettings() {
-        if settingsWindow == nil {
-            let window = NSWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 420, height: 220),
-                styleMask: [.titled, .closable],
-                backing: .buffered,
-                defer: false
-            )
-            window.title = "Settings"
-            window.isReleasedWhenClosed = false
-            window.contentView = NSHostingView(rootView: SettingsView())
-            window.center()
-            settingsWindow = window
-        }
-        settingsWindow?.makeKeyAndOrderFront(nil)
-        NSApp.activate()
-    }
-}
-
-struct SettingsView: View {
-    var body: some View {
-        VStack(spacing: 8) {
-            Text("Settings")
-                .font(.system(size: 15, weight: .semibold))
-            Text("Settings aren't designed yet.")
-                .font(.system(size: 13))
-                .foregroundStyle(Theme.secondaryInk)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

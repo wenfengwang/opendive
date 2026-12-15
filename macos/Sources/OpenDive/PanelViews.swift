@@ -1,213 +1,268 @@
+import AppKit
 import OpenDiveCore
 import SwiftUI
 
-/// Values the morph drives every frame.
 @MainActor
 final class PanelModel: ObservableObject {
-    @Published var windowContent: Double = 1
-    @Published var barContent: Double = 0
-    @Published var barHovered = false
+    @Published var pinned = false
+    @Published var preparing = false
+    @Published var pressed = false
 }
-
-struct PanelActions {
-    var start: () -> Void
-    var stop: () -> Void
-    var close: () -> Void
-    var minimize: () -> Void
-    var openSettings: () -> Void
-    var barMoved: () -> Void
-}
-
-/// Contents of both forms. The surface itself (white fill, rounded corners, hairline) is the panel's
-/// own layer, which the controller resizes in step with the window so it never lags the morph.
-struct PanelRoot: View {
-    @ObservedObject var model: PanelModel
-    let actions: PanelActions
-
-    var body: some View {
-        Color.clear
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .overlay {
-                WindowContent(actions: actions, interactive: model.windowContent > 0.99)
-                    .frame(width: Layout.windowSize.width, height: Layout.windowSize.height)
-                    .opacity(model.windowContent)
-                    .allowsHitTesting(model.windowContent > 0.99)
-                    .accessibilityHidden(model.windowContent < 0.5)
-            }
-            .overlay {
-                BarContent(hovered: model.barHovered)
-                    .frame(width: Layout.barSize.width, height: Layout.barSize.height)
-                    .opacity(model.barContent)
-                    .overlay {
-                        if model.barContent > 0.99 {
-                            PointerArea(
-                                onClick: actions.stop,
-                                onHover: { model.barHovered = $0 },
-                                onDragEnd: actions.barMoved
-                            )
-                            .accessibilityElement()
-                            .accessibilityLabel("Stop session")
-                            .accessibilityAddTraits(.isButton)
-                            .accessibilityAction { actions.stop() }
-                        }
-                    }
-                    .accessibilityHidden(model.barContent < 0.5)
-            }
-    }
-}
-
-// MARK: - Window
 
 struct WindowContent: View {
-    let actions: PanelActions
-    /// AppKit views ignore SwiftUI hit-testing rules, so the drag area only exists while the window is at rest.
-    let interactive: Bool
+    @ObservedObject var model: PanelModel
+    let titleBarHeight: CGFloat
+    let start: () -> Void
+    let pin: () -> Void
+    let settings: () -> Void
+
+    @Environment(\.accessibilityReduceTransparency) private var opaque
+    @Environment(\.colorSchemeContrast) private var contrast
+    @State private var showProgress = false
+    @State private var hovering = false
 
     var body: some View {
-        VStack(spacing: 0) {
-            ZStack {
-                if interactive {
-                    PointerArea()   // drag the window by its title bar
-                }
-                Text("OpenDive")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(Theme.titleInk)
-                    .allowsHitTesting(false)
-                HStack {
-                    TrafficLights(close: actions.close, minimize: actions.minimize)
+        ZStack {
+            Theme.glass.opacity(opaque ? 1 : 0.8)
+            VStack(spacing: 0) {
+                Color.clear.frame(height: titleBarHeight)
+                Rectangle().fill(.black.opacity(0.14)).frame(height: 1)
+                HStack(spacing: 0) {
                     Spacer()
-                    SettingsButton(action: actions.openSettings)
+                    UtilityButton(
+                        symbol: model.pinned ? "pin.fill" : "pin",
+                        label: model.pinned ? "Unpin window" : "Keep window on top",
+                        action: pin
+                    )
+                    .accessibilityValue(model.pinned ? "On" : "Off")
+                    UtilityButton(symbol: "gearshape", label: "Settings", action: settings)
                 }
-                .padding(.leading, 23)
-                .padding(.trailing, 25)
+                .padding(.trailing, 14)
+                .padding(.top, 7)
+                Spacer()
             }
-            .frame(height: Layout.titleBarHeight)
 
-            Rectangle().fill(Theme.divider).frame(height: 1)
+            VStack(spacing: 18) {
+                Button(action: start) {
+                    ZStack {
+                        if showProgress && model.preparing {
+                            ProgressView().controlSize(.small)
+                        } else {
+                            Image(systemName: "play.fill")
+                                .font(.system(size: 22))
+                                .offset(x: 2)
+                        }
+                    }
+                    .frame(width: 74, height: 74)
+                    .foregroundStyle(.white)
+                }
+                .buttonStyle(PlayStyle(pressed: model.pressed || model.preparing, hovering: hovering))
+                .keyboardShortcut(.defaultAction)
+                .onHover { hovering = $0 }
+                .accessibilityLabel(model.preparing ? "Preparing session" : "Start session")
+                .accessibilityIdentifier("startSession")
+                .help("Start session (Return)")
 
-            VStack(spacing: 16) {
-                Text("Talk naturally and share your screen.")
-                    .font(.system(size: 15))
-                    .foregroundStyle(Theme.bodyInk)
-                StartButton(action: actions.start)
+                Text(showProgress && model.preparing ? "Preparing session…" : "Click to start a session")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.white.opacity(contrast == .increased ? 1 : 0.73))
+                    .accessibilityHidden(true)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .offset(y: -3)
+            .offset(y: 10)
+        }
+        .task(id: model.preparing) {
+            showProgress = false
+            guard model.preparing else { return }
+            try? await Task.sleep(for: .milliseconds(200))
+            if !Task.isCancelled { showProgress = true }
         }
     }
 }
 
-struct TrafficLights: View {
-    let close: () -> Void
-    let minimize: () -> Void
-    @State private var hovered = false
+private struct UtilityButton: View {
+    let symbol: String
+    let label: String
+    let action: () -> Void
+    @Environment(\.colorSchemeContrast) private var contrast
+    @State private var hovering = false
 
     var body: some View {
-        HStack(spacing: 8) {
-            light(Theme.close, symbol: "xmark", label: "Close", action: close)
-            light(Theme.minimize, symbol: "minus", label: "Minimize", action: minimize)
-            light(Theme.zoom, symbol: nil, label: "Zoom", action: nil)
-        }
-        .onHover { hovered = $0 }
-    }
-
-    private func light(_ color: Color, symbol: String?, label: String, action: (() -> Void)?) -> some View {
-        Button {
-            action?()
-        } label: {
-            Circle()
-                .fill(color)
-                .overlay(Circle().strokeBorder(Color.black.opacity(0.12), lineWidth: 0.5))
-                .overlay {
-                    if hovered, let symbol {
-                        Image(systemName: symbol)
-                            .font(.system(size: 6.5, weight: .heavy))
-                            .foregroundStyle(Color.black.opacity(0.55))
-                    }
-                }
-                .frame(width: 12, height: 12)
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 16, weight: .light))
+                .foregroundStyle(.white.opacity(hovering || contrast == .increased ? 1 : 0.67))
+                .frame(width: 32, height: 32)
+                .background(.white.opacity(hovering ? 0.1 : 0), in: Circle())
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .allowsHitTesting(action != nil)   // zoom stays full colour, like the design, but does nothing
+        .onHover { hovering = $0 }
+        .help(label)
         .accessibilityLabel(label)
     }
 }
 
-struct SettingsButton: View {
-    let action: () -> Void
-    @State private var hovered = false
-
-    var body: some View {
-        Button(action: action) {
-            Text("Settings")
-                .font(.system(size: 15))
-                .foregroundStyle(hovered ? Theme.bodyInk : Theme.secondaryInk)
-        }
-        .buttonStyle(.plain)
-        .onHover { hovered = $0 }
-    }
-}
-
-struct StartButton: View {
-    let action: () -> Void
-    @State private var hovered = false
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 10) {
-                Image(systemName: "play.fill").font(.system(size: 13))
-                Text("Start session").font(.system(size: 16, weight: .semibold))
-            }
-            .foregroundStyle(.white)
-            .frame(width: 157, height: 42)
-        }
-        .buttonStyle(StartButtonStyle(hovered: hovered))
-        .onHover { hovered = $0 }
-        .keyboardShortcut(.defaultAction)
-    }
-}
-
-struct StartButtonStyle: ButtonStyle {
-    let hovered: Bool
+private struct PlayStyle: ButtonStyle {
+    let pressed: Bool
+    let hovering: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeBody(configuration: Configuration) -> some View {
+        let down = pressed || configuration.isPressed
+        let fill = down ? 0.21 : (hovering ? 0.17 : 0.1)
         configuration.label
             .background(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(configuration.isPressed ? Theme.steelPressed : hovered ? Theme.steelHover : Theme.steel)
+                LinearGradient(
+                    colors: [.white.opacity(fill + 0.07), .white.opacity(fill - 0.025)],
+                    startPoint: .top, endPoint: .bottom
+                ), in: Circle()
             )
-            .scaleEffect(configuration.isPressed ? 0.98 : 1)
-            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
-            .animation(.easeOut(duration: 0.12), value: hovered)
-            .contentShape(Rectangle())
+            .overlay(Circle().strokeBorder(.white.opacity(0.28), lineWidth: 1))
+            .contentShape(Circle())
+            .scaleEffect(down && !reduceMotion ? 0.95 : 1)
+            .animation(.easeOut(duration: Morph.pressDuration), value: down)
+            .animation(.easeOut(duration: Morph.pressDuration), value: hovering)
     }
 }
 
-// MARK: - Bar
+@MainActor
+final class SessionBarModel: ObservableObject {
+    @Published private(set) var transcript = BarTranscript()
+    @Published private(set) var levels = Array(repeating: 0.0, count: 6)
 
-/// Listening, or Stop while the pointer is over the bar.
+    func updateTranscript(_ text: String, isFinal: Bool) {
+        transcript.update(text, isFinal: isFinal, at: ProcessInfo.processInfo.systemUptime)
+    }
+
+    func updateLevel(_ level: Double) {
+        let sample = level.isFinite ? min(1, max(0, level)) : 0
+        guard sample > 0 || levels.contains(where: { $0 > 0 }) else { return }
+        levels = Array(levels.dropFirst()) + [sample]
+    }
+
+    func reset() {
+        transcript = BarTranscript()
+        levels = Array(repeating: 0, count: levels.count)
+    }
+}
+
 struct BarContent: View {
-    let hovered: Bool
+    @ObservedObject var model: SessionBarModel
+    let stop: () -> Void
+    let moved: () -> Void
+    @Environment(\.accessibilityReduceTransparency) private var opaque
+    @State private var hovering = false
 
     var body: some View {
-        ZStack {
-            HStack(spacing: 10) {
-                Circle().fill(Theme.steel).frame(width: 12, height: 12)
-                Text("Listening")
+        HStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Waveform(levels: model.levels)
+                TranscriptLine(transcript: model.transcript)
             }
-            .opacity(hovered ? 0 : 1)
+            .padding(.leading, 43)
+            .padding(.trailing, 8)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .overlay { PointerArea(onDragEnd: moved).accessibilityHidden(true) }
 
-            HStack(spacing: 10) {
-                Circle()
-                    .fill(Theme.steel)
-                    .overlay(RoundedRectangle(cornerRadius: 0.8).fill(.white).frame(width: 5, height: 5))
-                    .frame(width: 12, height: 12)
+            Button(action: stop) {
                 Text("Stop")
+                    .font(.system(size: 14))
+                    .foregroundStyle(.white)
+                    .frame(width: 58, height: 32)
+                    .background(.white.opacity(hovering ? 0.32 : 0.22), in: Capsule())
+                    .contentShape(Capsule())
             }
-            .opacity(hovered ? 1 : 0)
+            .buttonStyle(.plain)
+            .onHover { hovering = $0 }
+            .accessibilityLabel("Stop session")
+            .accessibilityIdentifier("stopSession")
+            .help("Stop session")
+            .padding(.trailing, 16)
         }
-        .font(.system(size: 13, weight: .semibold))
-        .foregroundStyle(Theme.barInk)
-        .animation(.easeOut(duration: 0.15), value: hovered)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Theme.barGlass.opacity(opaque ? 1 : 0.76), in: Capsule())
+        .overlay(Capsule().strokeBorder(.white.opacity(0.16), lineWidth: 1).allowsHitTesting(false))
+    }
+}
+
+private struct Waveform: View {
+    let levels: [Double]
+    private let idle: [CGFloat] = [5, 11, 20, 12, 15, 5]
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(levels.indices, id: \.self) { index in
+                Capsule()
+                    .fill(.white)
+                    .frame(width: 2, height: idle[index] + (reduceMotion ? 0 : levels[index] * 10))
+            }
+        }
+        .frame(width: 22, height: 32)
+        .animation(.linear(duration: 0.075), value: levels)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Session active. Microphone and screen sharing on.")
+    }
+}
+
+private struct TranscriptLine: View {
+    let transcript: BarTranscript
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var expired = false
+
+    var body: some View {
+        Color.clear
+            .frame(height: 22)
+            .overlay(alignment: .leading) {
+                if !expired && !transcript.text.isEmpty {
+                    if reduceMotion {
+                        Text(verbatim: transcript.latest)
+                            .lineLimit(1)
+                            .truncationMode(.head)
+                    } else {
+                        scrollingText
+                    }
+                }
+            }
+            .font(.system(size: 13))
+            .foregroundStyle(.white)
+            .clipped()
+            .mask {
+                LinearGradient(
+                    stops: [
+                        .init(color: .clear, location: 0), .init(color: .white, location: 0.09),
+                        .init(color: .white, location: 0.91), .init(color: .clear, location: 1)
+                    ],
+                    startPoint: .leading, endPoint: .trailing
+                )
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Conversation")
+            .accessibilityValue(transcript.latest)
+            .accessibilityHidden(expired || transcript.text.isEmpty)
+            .task(id: transcript.updatedAt) {
+                expired = false
+                guard !transcript.text.isEmpty else { return }
+                try? await Task.sleep(for: .seconds(BarTranscript.duration))
+                if !Task.isCancelled { expired = true }
+            }
+    }
+
+    private var scrollingText: some View {
+        let attributes: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 13)]
+        let width = (transcript.text as NSString).size(withAttributes: attributes).width
+        let latest = (transcript.latest as NSString).size(withAttributes: attributes).width
+        return GeometryReader { geo in
+            TimelineView(.animation(minimumInterval: 1 / 30)) { _ in
+                let x = transcript.offset(
+                    width: width, latestWidth: latest, viewport: geo.size.width,
+                    at: ProcessInfo.processInfo.systemUptime
+                )
+                Text(verbatim: transcript.text)
+                    .fixedSize()
+                    .frame(height: geo.size.height)
+                    .offset(x: x)
+            }
+        }
     }
 }

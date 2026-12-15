@@ -9,30 +9,30 @@ struct SessionMachineTests {
         #expect(!machine.isInSession)
     }
 
-    @Test func startMorphsToTheBarThenListens() {
+    @Test func startShowsTheBar() {
         var machine = SessionMachine()
         let r1 = machine.start()
         #expect(r1)
         #expect(machine.phase == .toBar)
         #expect(machine.isInSession)
-        machine.finishMorph()
+        machine.finishTransition(from: .toBar)
         #expect(machine.phase == .bar)
         #expect(machine.isInSession)
     }
 
-    @Test func stopMorphsBackToTheWindow() {
+    @Test func stopReturnsToTheWindow() {
         var machine = SessionMachine()
         machine.start()
-        machine.finishMorph()
+        machine.finishTransition(from: .toBar)
         let r2 = machine.stop()
         #expect(r2)
         #expect(machine.phase == .toWindow)
         #expect(!machine.isInSession)
-        machine.finishMorph()
+        machine.finishTransition(from: .toWindow)
         #expect(machine.phase == .window)
     }
 
-    @Test func startAndStopCanInterruptAMorph() {
+    @Test func startAndStopCanInterruptATransition() {
         var machine = SessionMachine()
         machine.start()
         let r3 = machine.stop()
@@ -51,7 +51,7 @@ struct SessionMachineTests {
         machine.start()
         let r6 = machine.start()
         #expect(!r6)
-        machine.finishMorph()
+        machine.finishTransition(from: .toBar)
         let r7 = machine.start()
         #expect(!r7)
         #expect(machine.phase == .bar)
@@ -72,7 +72,7 @@ struct SessionMachineTests {
     @Test func aSessionCannotBeClosedLikeAWindow() {
         var machine = SessionMachine()
         machine.start()
-        machine.finishMorph()
+        machine.finishTransition(from: .toBar)
         let r11 = machine.close()
         #expect(!r11)
         let r12 = machine.reopen()

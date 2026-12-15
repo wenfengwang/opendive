@@ -1,258 +1,246 @@
 import AppKit
 import OpenDiveCore
-import QuartzCore
 import SwiftUI
 
-/// A borderless panel that is either the start window or the floating bar.
-final class OpenDivePanel: NSPanel {
-    var acceptsKey = true
-    override var canBecomeKey: Bool { acceptsKey }
-    override var canBecomeMain: Bool { acceptsKey }
+private final class SessionPanel: NSPanel {
+    override var canBecomeKey: Bool { false }
+    override var canBecomeMain: Bool { false }
 }
 
-/// Owns the one panel and drives the window ⇄ bar morph frame by frame.
+private final class PanelHost<Content: View>: NSHostingView<Content> {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
 @MainActor
-final class PanelController: NSObject {
+final class PanelController: NSObject, NSWindowDelegate {
     private(set) var machine = SessionMachine()
+    var phase: Phase { machine.phase }
     var onPhaseChange: ((Phase) -> Void)?
+    var onStartRequested: (() -> Void)?
     var openSettings: () -> Void = {}
 
+    let window: NSWindow
+    let barWindow: NSWindow
     private let model = PanelModel()
-    private let panel: OpenDivePanel
-    private var current: MorphState
-    private var morph: Morph?
-    private var morphStart: CFTimeInterval = 0
-    private var displayLink: CADisplayLink?
-
+    private let bar = SessionBarModel()
+    private var transition: Task<Void, Never>?
     private static let barOriginKey = "barOrigin"
+    private static let pinnedKey = "windowPinned"
 
     override init() {
-        let visible = (NSScreen.main ?? NSScreen.screens[0]).visibleFrame
-        let frame = Layout.windowFrame(in: visible)
-        current = .window(frame)
-        panel = OpenDivePanel(
-            contentRect: frame,
+        window = NSWindow(
+            contentRect: NSRect(origin: .zero, size: Layout.windowSize),
+            styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
+            backing: .buffered, defer: false
+        )
+        barWindow = SessionPanel(
+            contentRect: NSRect(origin: .zero, size: Layout.barSize),
             styleMask: [.borderless, .nonactivatingPanel],
-            backing: .buffered,
-            defer: false
+            backing: .buffered, defer: false
         )
         super.init()
 
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = true
-        panel.isMovable = false            // moved by PointerArea, never by AppKit
-        panel.hidesOnDeactivate = false
-        panel.isReleasedWhenClosed = false
-        panel.appearance = NSAppearance(named: .aqua)   // the design is light-only for now
-        panel.title = "OpenDive"
-
-        let actions = PanelActions(
-            start: { [weak self] in self?.start() },
-            stop: { [weak self] in self?.stop() },
-            close: { [weak self] in self?.close() },
-            minimize: { NSApp.hide(nil) },
-            openSettings: { [weak self] in self?.openSettings() },
-            barMoved: { [weak self] in self?.barMoved() }
-        )
-        let host = NSHostingView(rootView: PanelRoot(model: model, actions: actions))
-        host.sizingOptions = []
-        host.wantsLayer = true
-        if let layer = host.layer {
-            layer.backgroundColor = NSColor.white.cgColor
-            layer.cornerCurve = .continuous
-            layer.masksToBounds = true            // clips SwiftUI and AppKit contents alike
-            layer.borderWidth = 0.5
-            layer.borderColor = NSColor.black.withAlphaComponent(0.08).cgColor
+        for surface in [window, barWindow] {
+            surface.isOpaque = false
+            surface.backgroundColor = .clear
+            surface.isReleasedWhenClosed = false
+            surface.appearance = NSAppearance(named: .darkAqua)
+            surface.animationBehavior = .none
         }
-        panel.contentView = host
 
-        applyWindowBehaviour()
-        apply(current)
+        window.title = "OpenDive"
+        window.titlebarAppearsTransparent = true
+        window.titlebarSeparatorStyle = .none
+        window.delegate = self
+        model.pinned = UserDefaults.standard.bool(forKey: Self.pinnedKey)
+        window.level = model.pinned ? .floating : .normal
+        centerWindow(on: NSScreen.main)
+
+        let content = WindowContent(
+            model: model,
+            titleBarHeight: max(Layout.titleBarHeight, window.frame.height - window.contentLayoutRect.height),
+            start: { [weak self] in self?.requestStart() },
+            pin: { [weak self] in self?.togglePin() },
+            settings: { [weak self] in self?.openSettings() }
+        )
+        window.contentView = glass(content, in: window)
+
+        barWindow.title = "OpenDive Session"
+        barWindow.level = .floating
+        barWindow.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
+        barWindow.hidesOnDeactivate = false
+        barWindow.canHide = false
+        barWindow.hasShadow = false
+        let strip = BarContent(
+            model: bar,
+            stop: { [weak self] in self?.stop() },
+            moved: { [weak self] in self?.barMoved() }
+        )
+        barWindow.contentView = glass(strip, in: barWindow, radius: Layout.barRadius)
+
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(screensChanged),
+            name: NSApplication.didChangeScreenParametersNotification, object: nil
+        )
     }
 
-    var phase: Phase { machine.phase }
-
-    func setBarHovered(_ hovered: Bool) { model.barHovered = hovered }
-
-
-    // MARK: Journey
+    private func glass<Content: View>(_ content: Content, in window: NSWindow, radius: CGFloat = 0) -> NSView {
+        let glass = NSVisualEffectView(frame: NSRect(origin: .zero, size: window.frame.size))
+        glass.blendingMode = .behindWindow
+        glass.material = .underWindowBackground
+        glass.state = .active
+        glass.wantsLayer = true
+        if radius > 0 {
+            glass.layer?.cornerRadius = radius
+            glass.layer?.masksToBounds = true
+        }
+        let host = PanelHost(rootView: content.ignoresSafeArea())
+        host.sizingOptions = []
+        host.frame = glass.bounds
+        host.autoresizingMask = [.width, .height]
+        glass.addSubview(host)
+        return glass
+    }
 
     func showWindow() {
-        guard machine.phase == .window else { return }
-        panel.makeKeyAndOrderFront(nil)
+        guard phase == .window else { return }
+        if window.isMiniaturized { window.deminiaturize(nil) }
+        window.makeKeyAndOrderFront(nil)
         NSApp.activate()
     }
 
-    func start() {
-        guard machine.start() else { return }
-        model.barHovered = false
-        applyBarBehaviour()
-        run(Morph.open(from: current, to: barFrame()))
-        changed()
-    }
-
-    func stop() {
-        guard machine.stop() else { return }
-        model.barHovered = false
-        run(Morph.close(from: current, to: windowFrame()))
-        changed()
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        close()
+        return false
     }
 
     func close() {
         guard machine.close() else { return }
-        NSAnimationContext.runAnimationGroup({ ctx in
-            ctx.duration = 0.15
-            panel.animator().alphaValue = 0
-        }, completionHandler: { [weak self] in
-            Task { @MainActor in
-                self?.panel.orderOut(nil)
-                self?.panel.alphaValue = 1
-            }
-        })
-        changed()
+        window.orderOut(nil)
+        onPhaseChange?(phase)
     }
 
-    /// Dock icon, menu bar item or relaunch: bring the window back.
     func reopen() {
         if machine.reopen() {
-            current = .window(windowFrame())
-            apply(current)
-            panel.alphaValue = 0
-            panel.makeKeyAndOrderFront(nil)
-            NSApp.activate()
-            NSAnimationContext.runAnimationGroup { ctx in
-                ctx.duration = 0.2
-                panel.animator().alphaValue = 1
-            }
-            changed()
+            centerWindow(on: NSScreen.main)
+            onPhaseChange?(phase)
+        }
+        if phase == .bar {
+            barWindow.orderFrontRegardless()
         } else {
             showWindow()
         }
     }
 
-    // MARK: Morph
-
-    private func run(_ next: Morph) {
-        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
-            crossfade(to: next.to)
-            return
-        }
-        morph = next
-        morphStart = CACurrentMediaTime()
-        if displayLink == nil, let view = panel.contentView {
-            let link = view.displayLink(target: self, selector: #selector(tick(_:)))
-            link.add(to: .main, forMode: .common)
-            displayLink = link
-        }
+    private func togglePin() {
+        model.pinned.toggle()
+        window.level = model.pinned ? .floating : .normal
+        UserDefaults.standard.set(model.pinned, forKey: Self.pinnedKey)
     }
 
-    @objc private func tick(_ link: CADisplayLink) {
-        guard let morph else { return }
-        let t = CACurrentMediaTime() - morphStart
-        current = morph.state(at: t)
-        apply(current)
-        if t >= morph.duration { finish() }
+    func setPreparing(_ preparing: Bool) {
+        model.preparing = preparing
     }
 
-    private func crossfade(to state: MorphState) {
-        NSAnimationContext.runAnimationGroup({ ctx in
-            ctx.duration = 0.12
-            panel.animator().alphaValue = 0
-        }, completionHandler: { [weak self] in
-            Task { @MainActor in
-                guard let self else { return }
-                self.current = state
-                self.apply(state)
-                NSAnimationContext.runAnimationGroup { ctx in
-                    ctx.duration = 0.16
-                    self.panel.animator().alphaValue = 1
-                }
-                self.finish()
+    private func requestStart() {
+        guard phase == .window, !model.preparing else { return }
+        if let onStartRequested { onStartRequested() } else { start() }
+    }
+
+    func start() {
+        guard machine.start() else { return }
+        transition?.cancel()
+        model.preparing = false
+        model.pressed = true
+        transition = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(Morph.startDelay))
+            guard let self, !Task.isCancelled else { return }
+            self.positionBar()
+            await self.switchWindows(to: .toBar)
+        }
+        onPhaseChange?(phase)
+    }
+
+    func stop() {
+        guard machine.stop() else { return }
+        transition?.cancel()
+        model.pressed = false
+        bar.reset()
+        centerWindow(on: barWindow.screen ?? window.screen)
+        transition = Task { [weak self] in
+            guard !Task.isCancelled else { return }
+            await self?.switchWindows(to: .toWindow)
+        }
+        onPhaseChange?(phase)
+    }
+
+    private func switchWindows(to direction: Phase) async {
+        let starting = direction == .toBar
+        let incoming = starting ? barWindow : window
+        let outgoing = starting ? window : barWindow
+        let fade = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion && outgoing.isVisible
+        incoming.alphaValue = fade ? 0 : 1
+        if starting {
+            incoming.orderFrontRegardless()
+        } else {
+            if window.isMiniaturized { window.deminiaturize(nil) }
+            window.makeKeyAndOrderFront(nil)
+            NSApp.activate()
+        }
+        if fade {
+            await NSAnimationContext.runAnimationGroup { context in
+                context.duration = Morph.crossfadeDuration
+                incoming.animator().alphaValue = 1
+                outgoing.animator().alphaValue = 0
             }
-        })
-    }
-
-    private func finish() {
-        displayLink?.invalidate()
-        displayLink = nil
-        morph = nil
-        apply(current)
-        machine.finishMorph()
-        switch machine.phase {
-        case .window:
-            applyWindowBehaviour()
-            panel.makeKey()
-        case .bar:
-            applyBarBehaviour()
-        default:
-            break
         }
-        changed()
+        guard !Task.isCancelled else { return }
+        outgoing.orderOut(nil)
+        outgoing.alphaValue = 1
+        if starting && NSApp.isActive && NSApp.keyWindow == nil {
+            NSApp.deactivate()
+        }
+        model.pressed = false
+        machine.finishTransition(from: direction)
+        onPhaseChange?(phase)
     }
 
-    private func apply(_ state: MorphState) {
-        // Sub-point positions keep the motion smooth; snap to whole points once at rest so text stays crisp.
-        panel.setFrame(morph == nil ? state.frame.snapped : state.frame, display: true)
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        panel.contentView?.layer?.cornerRadius = state.cornerRadius
-        CATransaction.commit()
-        model.windowContent = state.windowContent
-        model.barContent = state.barContent
-        panel.invalidateShadow()
+    func updateTranscript(_ text: String, isFinal: Bool = true) {
+        guard machine.isInSession else { return }
+        bar.updateTranscript(text, isFinal: isFinal)
     }
 
-    // MARK: Window behaviour
-
-    private func applyWindowBehaviour() {
-        panel.level = .normal
-        panel.collectionBehavior = [.managed, .fullScreenNone]
-        panel.acceptsKey = true
+    func updateLevel(_ level: Double) {
+        guard machine.isInSession else { return }
+        bar.updateLevel(level)
     }
 
-    /// The bar floats above other apps on every Space and never takes focus from the user's work.
-    private func applyBarBehaviour() {
-        panel.level = .floating
-        panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
-        panel.acceptsKey = false
-        if panel.isKeyWindow { panel.resignKey() }
+    private func centerWindow(on screen: NSScreen?) {
+        guard let screen = screen ?? NSScreen.main else { return }
+        let frame = Layout.windowFrame(in: screen.frame)
+        window.setFrame(window.constrainFrameRect(frame, to: screen), display: true)
     }
 
-    // MARK: Geometry
-
-    private var visibleFrame: CGRect {
-        (panel.screen ?? NSScreen.main ?? NSScreen.screens[0]).visibleFrame
+    @objc private func screensChanged() {
+        if phase == .bar { positionBar() }
     }
 
-    private func windowFrame() -> CGRect {
-        Layout.windowFrame(in: visibleFrame)
-    }
-
-    private func barFrame() -> CGRect {
+    private func positionBar() {
         var saved: CGPoint?
         if let stored = UserDefaults.standard.dictionary(forKey: Self.barOriginKey),
            let x = stored["x"] as? Double, let y = stored["y"] as? Double {
             saved = CGPoint(x: x, y: y)
         }
-        return Layout.barFrame(in: visibleFrame, savedOrigin: saved)
+        let previous = saved.flatMap { point in NSScreen.screens.first { $0.frame.contains(point) } }
+        guard let screen = previous ?? window.screen ?? NSScreen.main else { return }
+        let frame = Layout.barFrame(in: screen.visibleFrame, savedOrigin: previous == nil ? nil : saved)
+        barWindow.setFrame(frame, display: true)
     }
 
     private func barMoved() {
-        guard machine.phase == .bar else { return }
-        let frame = Layout.barFrame(in: visibleFrame, savedOrigin: panel.frame.origin)
-        panel.setFrameOrigin(frame.origin)
-        current = .bar(frame)
+        guard phase == .bar, let visible = barWindow.screen?.visibleFrame ?? NSScreen.main?.visibleFrame else { return }
+        let frame = Layout.barFrame(in: visible, savedOrigin: barWindow.frame.origin)
+        barWindow.setFrameOrigin(frame.origin)
         UserDefaults.standard.set(["x": frame.origin.x, "y": frame.origin.y], forKey: Self.barOriginKey)
-    }
-
-    private func changed() {
-        onPhaseChange?(machine.phase)
-    }
-}
-
-private extension CGRect {
-    var snapped: CGRect {
-        CGRect(x: origin.x.rounded(), y: origin.y.rounded(), width: width.rounded(), height: height.rounded())
     }
 }
