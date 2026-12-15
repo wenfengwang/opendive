@@ -133,11 +133,55 @@ public enum LiveComputerCommand: Equatable, Sendable {
 public extension LiveServerEvent {
     /// Ready commands from a `computer.commands` event, in wire order.
     var readyCommands: [LiveCommand] {
+        readyUpdates.map(\.command)
+    }
+
+    /// Ready commands with their ids, in wire order.
+    var readyUpdates: [(commandID: String?, command: LiveCommand)] {
         guard case .commands(let updates) = self else { return [] }
         return updates.compactMap { update in
             guard update.operation == .ready, let command = update.command else { return nil }
-            return command
+            return (update.commandID, command)
         }
+    }
+
+    /// Ids of commands the service withdrew.
+    var cancelledCommandIDs: [String] {
+        guard case .commands(let updates) = self else { return [] }
+        return updates.compactMap { $0.operation == .cancelled ? $0.commandID : nil }
+    }
+}
+
+/// Tracks which queued actions the service cancelled and which one is running.
+public struct LiveActionTracker: Sendable {
+    private static let maximumPending = 256
+    private var cancelled: Set<String> = []
+    private var running: String?
+
+    public init() {}
+
+    /// Marks `id` cancelled. Returns true when it is the action running now.
+    public mutating func cancel(_ id: String) -> Bool {
+        if running == id { return true }
+        if cancelled.count >= Self.maximumPending { cancelled.removeAll() }
+        cancelled.insert(id)
+        return false
+    }
+
+    /// Returns whether the action may run, and marks it running if so.
+    public mutating func start(_ id: String?) -> Bool {
+        if let id, cancelled.remove(id) != nil { return false }
+        running = id
+        return true
+    }
+
+    public mutating func finish(_ id: String?) {
+        if running == id { running = nil }
+    }
+
+    public mutating func reset() {
+        cancelled.removeAll()
+        running = nil
     }
 }
 

@@ -42,7 +42,8 @@ final class LiveSessionRunner {
     private lazy var keyboardHands = MacHands(takeover: monitor, marks: marks, observedFocus: { MacHands.observeKeyboardFocus() })
     private var liveHands: LiveHands?
     private var actionTask: Task<Void, Never>?
-    private var actionContinuation: AsyncStream<LiveComputerCommand>.Continuation?
+    private var actionContinuation: AsyncStream<(commandID: String?, action: LiveComputerCommand)>.Continuation?
+    private var actionTracker = LiveActionTracker()
     private var thinkingReset: Task<Void, Never>?
     private var audioTap: LiveAudioTap?
     private var session: LiveWebRTCSession?
@@ -277,13 +278,17 @@ final class LiveSessionRunner {
             for reply in replies {
                 enqueueSpeech(reply.text)
             }
-            for command in event.readyCommands {
+            for id in event.cancelledCommandIDs where actionTracker.cancel(id) {
+                Self.log.info("Service cancelled the running action")
+                liveHands?.cancel()
+            }
+            for (commandID, command) in event.readyUpdates {
                 guard let parsed = LiveComputerCommand.parse(command) else { continue }
                 if case .confirm = parsed {
                     Self.log.info("Confirmation request answered by mode \(String(describing: self.confirmationMode), privacy: .public)")
                 }
                 if let action = parsed.resolvingConfirmation(confirmationMode) {
-                    enqueueAction(action)
+                    enqueueAction(action, commandID: commandID)
                 }
             }
         case .serviceError(let error):
@@ -325,7 +330,6 @@ final class LiveSessionRunner {
             cancelThinkingReset()
             panel.updateStatus("Listening")
             speechQueue.userSpeechStarted()
-            cancelActions(restart: true)
             if io.voice.isSpeaking { io.voice.stopSpeaking() }
             io.voice.acknowledgeSpeechStart(at: time)
         case .speech(.partial(let text), _):
@@ -348,7 +352,6 @@ final class LiveSessionRunner {
         case .interrupted:
             speechQueue.interrupted()
             cancelThinkingReset()
-            cancelActions(restart: true)
             if io.voice.isSpeaking { io.voice.stopSpeaking() }
             panel.updateLevel(0)
             panel.updateStatus("Listening")
@@ -394,19 +397,24 @@ final class LiveSessionRunner {
         thinkingReset = nil
     }
 
-    private func enqueueAction(_ action: LiveComputerCommand) {
+    private func enqueueAction(_ action: LiveComputerCommand, commandID: String?) {
         if actionTask == nil { startActionPipeline() }
-        actionContinuation?.yield(action)
+        actionContinuation?.yield((commandID, action))
     }
 
     private func startActionPipeline() {
         guard actionTask == nil else { return }
-        let (stream, continuation) = AsyncStream.makeStream(of: LiveComputerCommand.self)
+        let (stream, continuation) = AsyncStream.makeStream(of: (commandID: String?, action: LiveComputerCommand).self)
         actionContinuation = continuation
         actionTask = Task { [weak self] in
-            for await command in stream {
+            for await (commandID, action) in stream {
                 guard let self, self.active, !Task.isCancelled else { break }
-                await self.liveHands?.perform(command)
+                guard self.actionTracker.start(commandID) else {
+                    Self.log.info("Skipped an action the service cancelled")
+                    continue
+                }
+                await self.liveHands?.perform(action)
+                self.actionTracker.finish(commandID)
             }
         }
     }
@@ -420,12 +428,14 @@ final class LiveSessionRunner {
 
     private func cancelActions(restart: Bool) {
         stopActionPipeline()
+        actionTracker.reset()
         liveHands?.cancel()
         if restart, active, liveHands != nil { startActionPipeline() }
     }
 
     private func teardownActions() {
         stopActionPipeline()
+        actionTracker.reset()
         liveHands?.cancel()
         liveHands = nil
         monitor.onTakeover = nil
