@@ -6,6 +6,7 @@ import SwiftUI
 final class SettingsController: NSObject, NSWindowDelegate, ObservableObject {
     fileprivate var window: NSWindow?
     @Published fileprivate var notice: Notice?
+    let chatGPT = ChatGPTAccountModel()
 
     fileprivate enum Notice {
         case connected
@@ -19,7 +20,7 @@ final class SettingsController: NSObject, NSWindowDelegate, ObservableObject {
         if let message { notice = .error(message) }
         if window == nil {
             let window = NSWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 520, height: 628),
+                contentRect: NSRect(x: 0, y: 0, width: 520, height: 720),
                 styleMask: [.titled, .closable],
                 backing: .buffered,
                 defer: false
@@ -28,7 +29,7 @@ final class SettingsController: NSObject, NSWindowDelegate, ObservableObject {
             window.level = UserDefaults.standard.bool(forKey: "windowPinned") ? .floating : .normal
             window.isReleasedWhenClosed = false
             window.delegate = self
-            window.contentView = NSHostingView(rootView: SettingsForm(controller: self))
+            window.contentView = NSHostingView(rootView: SettingsForm(controller: self, chatGPT: chatGPT))
             window.center()
             self.window = window
         }
@@ -52,6 +53,7 @@ final class SettingsController: NSObject, NSWindowDelegate, ObservableObject {
 
 private struct SettingsForm: View {
     @ObservedObject var controller: SettingsController
+    @ObservedObject var chatGPT: ChatGPTAccountModel
     @AppStorage("windowPinned") private var pinned = false
     @State private var preferences = GatewayPreferences()
     @State private var key = ""
@@ -100,6 +102,7 @@ private struct SettingsForm: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .disabled(test != nil)
+                ChatGPTAccountSettings(model: chatGPT)
                 SettingsPermissions()
             }
             .formStyle(.grouped)

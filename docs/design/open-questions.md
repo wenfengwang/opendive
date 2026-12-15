@@ -87,6 +87,8 @@ The first-run design remains deferred. Test a clean install, denial, relaunch an
 
 **Resolved locally.** Settings accepts an optional gateway key and keeps it in the login Keychain by loopback address. OpenDive needs no direct OpenAI API key. Authentication can vary by deployment, so check both model discovery and a response when validating another installation.
 
+**ChatGPT account.** Settings can sign in with the Codex-style ChatGPT OAuth client through `127.0.0.1:1455` (fallback `1457`) and saves the connection under `~/Library/Application Support/OpenDive/chatgpt/`. See [ChatGPT account sign-in through a local callback](../research/chatgpt-sign-in.md). Sessions still use the Magpie gateway; removing Magpie, routing sessions through ChatGPT, account switching and Keychain-backed credential encryption remain open.
+
 ## 12. Cost of an always-on session
 
 Idle capture stays local. A spoken turn sends audio, a screenshot and any rough transcript. Further steps send fresh screenshots and action results on a stored response chain. Background conversation and long tasks can therefore consume an allowance.
