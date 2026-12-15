@@ -35,3 +35,11 @@ The Next.js site runs the concept animation in your browser using sample data. I
 Run `pnpm install --frozen-lockfile` and `pnpm dev` for local development. Run `pnpm build` before `pnpm test` because the tests check the production export in `out/`. The build fetches Geist through `next/font` and serves it locally.
 
 To publish an update, upload the contents of `out/` to the production deployment of the `opendive-ai` project on Cloudflare Pages. Keep `index.html` and `_headers` at the archive root. Pushing to GitHub does not trigger a deployment.
+
+## License
+
+The [MIT License](LICENSE) covers all original Open Skydive work, including code, tests, documentation, and research notes.
+
+Third-party dependencies, the Geist font, the GitHub mark, and works quoted or linked in the research retain their own terms. The website export includes [license notices](public/licenses.txt).
+
+`public/freefall.webp` is excluded from the MIT license. The repository does not document its source or reuse rights.
