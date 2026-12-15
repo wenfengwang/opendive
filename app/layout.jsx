@@ -4,7 +4,7 @@ import "./globals.css";
 const geist = Geist({ subsets: ["latin"], display: "swap" });
 const title = "Open Skydive — Talk to your computer";
 const description =
-  "An independent project exploring real-time desktop control with voice and vision. Watch the concept and read the research.";
+  "Explore the vision for an open-source, local-first macOS agent you could guide by voice or text in real time. Watch the simulated concept and read the research.";
 
 export const metadata = {
   metadataBase: new URL("https://opendive.ai"),

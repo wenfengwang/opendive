@@ -5,16 +5,17 @@ import Examples from "./Examples";
 const repository = "https://github.com/wenfengwang/openskydive";
 
 const research = [
-  ["skydive", "Architecture", "How voice, vision and desktop actions fit together.", "M3 7l9-5 9 5-9 5-9-5Zm0 5 9 5 9-5M3 17l9 5 9-5"],
-  ["performance", "Speed and latency", "What a fast click tells us about finishing a task.", "M3 18a10 10 0 1 1 18 0M12 14l5-6M3 18h18"],
-  ["safety", "Safety and privacy", "When an agent should pause, ask or give back control.", "M12 2 4 5v6c0 5 4 9 8 11 4-2 8-6 8-11V5l-8-3Zm-3.5 10 2.5 2.5 4.5-5"],
+  ["skydive", "Architecture", "Skydive can act while you speak and keep watching as the screen changes.", "M3 7l9-5 9 5-9 5-9-5Zm0 5 9 5 9-5M3 17l9 5 9-5"],
+  ["performance", "Speed and latency", "Skydive reacted to visual targets 17× or 26× faster. Full tasks on OSWorld were over 5× faster.", "M3 18a10 10 0 1 1 18 0M12 14l5-6M3 18h18"],
+  ["safety", "Safety and privacy", "Taking over the mouse can pause a task. Stop ends it.", "M12 2 4 5v6c0 5 4 9 8 11 4-2 8-6 8-11V5l-8-3Zm-3.5 10 2.5 2.5 4.5-5"],
 ];
 
 const questions = [
-  ["Can I try Open Skydive today?", "We’re still doing the research. The concept animation illustrates a possible interaction. There’s no desktop app to install yet."],
-  ["Is this an OpenAI project?", "Open Skydive is an independent project inspired by OpenAI’s Skydive. Our research draws on public sources. We have no affiliation with OpenAI."],
+  ["Can I try Open Skydive today?", "You can watch the simulated concept and read three research notes. There’s no desktop app to install yet. The chart and sample requests show ideas beyond the first pilot."],
+  ["What does local-first mean?", "Our goal for the first pilot is to process voice, text and screen content on your Mac. We haven’t tested how quickly or reliably a local model can respond."],
+  ["Is this an OpenAI project?", "No. Open Skydive is an independent project inspired by OpenAI’s Skydive. We have no affiliation with OpenAI."],
   ["Does this site use my microphone or screen?", "No. The animation and examples use sample data. They run in your browser without recording audio, reading your screen or controlling any apps."],
-  ["How can I contribute?", <>Start with the <a href="#research">research notes</a>. If you spot an error or have a useful source or use case, <a href={repository + "/issues"}>open an issue on GitHub</a>.</>],
+  ["How can I contribute?", <>Tell us about a task you’d like to guide by voice. Where would you want the assistant to pause or let you take over? <a href={repository + "/issues"}>Share an example on GitHub</a>.</>],
 ];
 
 function Logo() {
@@ -66,7 +67,7 @@ function Hero() {
       <div className="heroCopy">
         <span className="status">In development</span>
         <h1 id="title">Talk to your<br />computer.</h1>
-        <p>We’re building an open-source AI agent that sees your screen and follows your voice in real time.</p>
+        <p>Our goal is an open-source, local-first desktop agent for macOS that you can guide by voice or text in real time.</p>
         <div className="heroActions">
           <Concept />
           <a className="read" href="#research">Read the research <Arrow direction="down" /></a>
@@ -84,8 +85,8 @@ export default function Page() {
       <section id="vision" className="article sectionGrid">
         <div>
           <h2>Work out loud.</h2>
-          <p>Imagine asking for a change while you’re looking at a document, then adjusting it as you watch. Say “move that over” and the agent would use what’s on screen to understand what you mean.</p>
-          <p>That’s the vision for Open Skydive. You guide the work and decide when to take over.</p>
+          <p>Imagine asking for two paragraphs in Apple Notes. As the first line appears, you change your mind. “Actually, make it one sentence in Chinese.”</p>
+          <p>For our first pilot, we want to see whether the agent can revise the same local draft as you speak, then hand it back when you start typing.</p>
         </div>
         <Examples />
       </section>
@@ -93,7 +94,7 @@ export default function Page() {
         <div className="article sectionGrid">
           <div>
             <h2>Open research</h2>
-            <p>Our first three notes examine what OpenAI has shared about Skydive, what we can infer and which questions are still open.</p>
+            <p>These findings describe OpenAI’s Skydive. For Open Skydive, we want to know how quickly a correction can change the very next action.</p>
           </div>
           <div>
             {research.map(([slug, title, description, icon]) => (
