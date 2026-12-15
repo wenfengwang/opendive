@@ -38,6 +38,19 @@ for key in OpenDiveEndpoint OpenDiveModel; do
     plutil -remove "$key" "$plist"
 done
 
+# Even a correctly signed executable can still contain private build paths.
+printf 'char source[] = "/%s/fixture/build/main.swift"; int main(void) { return 0; }\n' Users |
+    clang -x c -o "$binary" -
+sign_fixture
+expect_failure "build path"
+printf 'int main(void) { return 0; }\n' | clang -x c -o "$binary" -
+
+mkdir -p "$app/Contents/Resources"
+touch "$app/Contents/Resources/leftover.txt"
+sign_fixture
+expect_failure "unexpected file"
+mv "$app/Contents/Resources/leftover.txt" "$scratch/"
+
 sign_fixture
 plutil -replace CFBundleVersion -string 2 "$plist"
 expect_failure "signature"

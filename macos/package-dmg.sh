@@ -17,6 +17,18 @@ binary="$app/Contents/MacOS/OpenDiveApp"
 
 [[ -f "$plist" && -x "$binary" ]] || fail "build OpenDive.app first"
 [[ -z "$(find "$app" -type l -print -quit)" ]] || fail "unexpected link inside app"
+unexpected=$(cd "$app" && find . ! -type d \
+    ! -path ./Contents/Info.plist \
+    ! -path ./Contents/MacOS/OpenDiveApp \
+    ! -path ./Contents/Resources/OpenDive.icns \
+    ! -path ./Contents/_CodeSignature/CodeResources -print -quit)
+[[ -z "$unexpected" ]] || fail "unexpected file inside preview app"
+# Scan the binary without printing any matched paths. A read error must fail closed.
+if LC_ALL=C grep -aEq '/(Users|home|private/var/folders|worktrees)/' "$binary"; then
+    fail "local build path in executable"
+elif [[ $? != 1 ]]; then
+    fail "could not inspect executable"
+fi
 [[ "$(plutil -extract CFBundleIdentifier raw "$plist")" = org.opendive.OpenDive &&
    "$(plutil -extract CFBundleExecutable raw "$plist")" = OpenDiveApp ]] || fail "unexpected app"
 for key in OpenDiveEndpoint OpenDiveModel; do
