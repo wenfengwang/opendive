@@ -4,7 +4,7 @@ import "./globals.css";
 const geist = Geist({ subsets: ["latin"], display: "swap" });
 const title = "Open Skydive — The open-source OpenAI Skydive alternative for macOS";
 const description =
-  "Open Skydive is an independent, open-source (MIT) alternative to OpenAI Skydive: an early-stage, local-first macOS agent you guide by voice or text.";
+  "Open Skydive is an independent, open-source (MIT) alternative to OpenAI Skydive: an early-stage macOS agent you guide by voice or text.";
 const image = { url: "/og.jpg", width: 1200, height: 630, alt: "A skydiver in orange above a sea of clouds" };
 
 export const metadata = {
@@ -18,7 +18,6 @@ export const metadata = {
     "open-source Skydive",
     "voice controlled computer use agent",
     "computer use agent for Mac",
-    "local-first macOS agent",
   ],
   applicationName: "Open Skydive",
   alternates: { canonical: "/" },

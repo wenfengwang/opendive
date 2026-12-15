@@ -111,6 +111,16 @@ test("structured data describes the project, site and FAQ", () => {
   }
 });
 
+test("the copy makes no claims about an undecided product plan", () => {
+  const page = html();
+  assert.doesNotMatch(page, /local-first/i);
+  assert.doesNotMatch(page, /pilot/i);
+  assert.match(
+    page,
+    /<meta name="description" content="Open Skydive is an independent, open-source \(MIT\) alternative to OpenAI Skydive: an early-stage macOS agent you guide by voice or text\."/,
+  );
+});
+
 test("the export includes a sitemap and robots.txt for crawlers", () => {
   const sitemap = readFileSync(join(directory, "sitemap.xml"), "utf8");
   assert.match(sitemap, /<loc>https:\/\/opendive\.ai\/?<\/loc>/);

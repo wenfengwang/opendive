@@ -13,12 +13,11 @@ const research = [
 const contribute = "Tell us about a task you’d like to guide by voice. Where would you want the assistant to pause or let you take over?";
 
 const questions = [
-  ["What is Open Skydive?", "Open Skydive is an independent, open-source alternative to OpenAI Skydive. Our goal is a local-first desktop agent for macOS that you can guide by voice or text in real time. It’s in early development."],
-  ["Can I try Open Skydive today?", "You can watch the simulated concept and read three research notes. There’s no desktop app to install yet. The chart and sample requests show ideas beyond the first pilot."],
+  ["What is Open Skydive?", "Open Skydive is an independent, open-source alternative to OpenAI Skydive. Our goal is a desktop agent for macOS that you can guide by voice or text in real time. It’s in early development."],
+  ["Can I try Open Skydive today?", "You can watch the simulated concept and read three research notes. There’s no desktop app to install yet. The chart and sample requests are illustrative ideas, not committed features."],
   ["Is Open Skydive free and open source?", "Yes. Open Skydive’s original work is released under the MIT License and developed in the open on GitHub."],
   ["Is Open Skydive affiliated with OpenAI?", "No. Open Skydive is an independent project inspired by OpenAI’s Skydive. It is not affiliated with or endorsed by OpenAI."],
-  ["Which platforms will Open Skydive support?", "The first pilot targets macOS. We haven’t committed to other platforms yet."],
-  ["What does local-first mean?", "Our goal for the first pilot is to process voice, text and screen content on your Mac. We haven’t tested how quickly or reliably a local model can respond."],
+  ["Which platforms will Open Skydive support?", "Open Skydive is being built for macOS first. Other platforms may follow later."],
   ["Does this site use my microphone or screen?", "No. The animation and examples use sample data. They run in your browser without recording audio, reading your screen or controlling any apps."],
   ["How can I contribute?", <>{contribute} <a href={repository + "/issues"}>Share an example on GitHub</a>.</>, contribute + " Share an example on GitHub."],
 ];
@@ -45,7 +44,7 @@ const structuredData = {
       "@type": "SoftwareSourceCode",
       name: "Open Skydive",
       alternateName: "Open-source OpenAI Skydive alternative",
-      description: "An independent, open-source alternative to OpenAI Skydive: an early-stage, local-first macOS agent you guide by voice or text in real time. Not affiliated with OpenAI.",
+      description: "An independent, open-source alternative to OpenAI Skydive: an early-stage macOS agent you guide by voice or text in real time. Not affiliated with OpenAI.",
       url: "https://opendive.ai/",
       codeRepository: repository,
       license: "https://opensource.org/licenses/MIT",
@@ -113,7 +112,7 @@ function Hero() {
       <div className="heroCopy">
         <span className="status">In development</span>
         <h1 id="title"><span className="kicker">Open Skydive: the open-source OpenAI Skydive alternative</span>Talk to your<br />computer.</h1>
-        <p>Our goal is an open-source, local-first desktop agent for macOS that you can guide by voice or text in real time.</p>
+        <p>Our goal is an open-source desktop agent for macOS that you can guide by voice or text in real time.</p>
         <div className="heroActions">
           <Concept />
           <a className="read" href="#research">Read the research <Arrow direction="down" /></a>
@@ -133,7 +132,7 @@ export default function Page() {
         <div>
           <h2>Work out loud.</h2>
           <p>Imagine asking for two paragraphs in Apple Notes. As the first line appears, you change your mind. “Actually, make it one sentence in Chinese.”</p>
-          <p>For our first pilot, we want to see whether the agent can revise the same local draft as you speak, then hand it back when you start typing.</p>
+          <p>We want to explore whether the agent can revise the same draft as you speak, then hand it back when you start typing.</p>
         </div>
         <Examples />
       </section>
