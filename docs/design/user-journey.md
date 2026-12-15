@@ -1,6 +1,6 @@
 # User journey
 
-**Status:** agreed direction, December 2026. The main window and session bar follow the Figma design in `assets/figma/`. Onboarding is still open.
+**December 2026.** The main window and session bar follow the approved [Figma frames](assets/figma/). Open the [offline preview](prototype.html) in a browser to try the controls, drag the bar and see sample dialogue. It uses no microphone, screen capture or network access.
 
 ## Core idea
 
@@ -29,11 +29,11 @@ The planned release uses a signed, notarized disk image and Sparkle updates. The
 
 ### 2. First launch
 
-Welcome, permissions and model setup. **Open:** the exact steps. A session needs the microphone, Screen Recording and Accessibility at once, which makes this the step where people are most likely to hesitate.
+Opening OpenDive shows the launcher. Capture stays off. Settings lets the user test their local Magpie connection, choose a model and check permissions. The first-run walkthrough is still open.
 
 ### 3. The main window
 
-Figma: [main window](assets/figma/main-window.png), [pressed](assets/figma/main-window-pressed.png). This is what OpenDive looks like whenever no session is running. It appears when you open the app and again after you leave a session. Closing it leaves OpenDive in the menu bar; opening the app brings it back.
+Compare the [main window](assets/figma/main-window.png) and [pressed state](assets/figma/main-window-pressed.png). Closing the launcher leaves OpenDive in the menu bar. Choose **Open OpenDive** there to bring it back.
 
 ```
 ┌──────────────── OpenDive ────────────────┐   ← standard title bar, window buttons
@@ -46,44 +46,41 @@ Figma: [main window](assets/figma/main-window.png), [pressed](assets/figma/main-
 └───────────────────────────────────────────┘
 ```
 
-- A centred macOS **utility panel**, about 378 × 299 pt including its standard title bar ("OpenDive", semibold, white).
-- **Warm blue translucent glass**: the desktop shows through, tinted around `#4B668F`–`#395A8D`, with a hairline under the title bar.
-- Top right of the content: thin-line **Pin** and **Settings** icons (about 16 pt), white and dimmed (~60 %), 32 pt apart. Pin keeps the window above other windows; the pinned state shows a filled pin. Settings also open with ⌘, and from the menu bar.
-- Centre: a **round play button**, about 74 pt across, filled with ~10 % white, a faint white ring and a white play glyph.
-- Below it, 12 pt text in white at ~70 %: **"Click to start a session"**. Return also starts a session.
+- The centred 378 × 299 pt window uses translucent blue glass, a semibold white title and a hairline under the title bar.
+- The **Pin** and **Settings** controls sit 32 pt apart in the top right. A filled pin keeps the window on top. Settings also opens with ⌘, or from the menu bar.
+- A 74 pt **play button** sits above the 12 pt hint “Click to start a session”. Clicking it, pressing Return or choosing **Start Session** from the menu bar starts preparation.
 
 ### 4. Starting a session
 
 | Time | What happens |
 | --- | --- |
-| 0–100 ms | Pressed state: the play button visibly presses in (slightly smaller, brighter fill). |
-| 100–250 ms | Hold for 150 ms. |
-| 250 ms → | The main window hides and the session bar appears at the top centre of the screen. |
+| 0–100 ms | The play button darkens with an inset shadow along its top edge. Its diameter stays at 74 pt. |
+| 100–250 ms | Hold the pressed state for 150 ms. |
+| After 250 ms | The session bar replaces the launcher. |
 
-These are animation targets. Gateway and permission checks can postpone the transition. Once the session starts, OpenDive listens continuously and samples the screen locally. With Reduce Motion enabled, the window and bar cross-fade without movement.
+These times describe the animation. The app checks the gateway and model, then requests permissions. Microphone, Screen Recording and Accessibility are required. Speech Recognition is optional. The menu bar offers **Cancel Session Start** during preparation.
+
+Capture begins only once the session bar is visible and Stop is available. With Reduce Motion enabled, the two surfaces cross-fade over 150 ms. If startup fails, the launcher returns and Settings explains the problem.
 
 ### 5. In a session
 
-Figma: [session bar](assets/figma/session-bar-a.png) (the two Figma frames are the ends of the scrolling animation).
+The [first](assets/figma/session-bar-a.png) and [last](assets/figma/session-bar-b.png) Figma frames show the ends of the scrolling animation.
 
 ```
 (  ılıılı   …she said Thursday at three, so I moved it…   [ Stop ]  )
 ```
 
-- A **semi-transparent rounded bar**, about 293 × 55 pt with fully rounded ends, centred horizontally about 27 pt below the menu bar (below the notch). Same warm blue glass as the main window.
-- **Left: live voice** — a waveform glyph (about 22 pt, white) whose bars move with the voice in the room: the user speaking and OpenDive speaking. Still when it is quiet.
-- **Right: Stop** — a pill about 58 × 32 pt, ~25 % white fill, "Stop" in white, 16 pt from the bar's right end. Always visible.
-- **Middle: what is being said**, scrolling right to left in one line, clipped with soft faded edges: the live transcript of the conversation, both the user's words as they are recognised and OpenDive's spoken replies. Linear scrolling at the pace of the Figma prototype (one 6-second loop across the text area). When nothing new is said, the last words drift out and the middle stays empty.
-- The bar can be dragged and remembers its position.
-- Talk at any time. OpenDive responds at any time, in any form: speaking, writing or drawing on screen, pointing at something, or operating the computer.
-- When you take the mouse or keyboard, OpenDive steps back, as a person would let go. They are still there and the conversation continues.
-- Sessions never end on their own, however long they sit idle. Usage is not shown.
+- The 293 × 55 pt blue glass bar first appears centred 27 pt below the menu bar. Drag it to move it. OpenDive remembers the position.
+- **Voice.** Six white strokes form a 22 pt waveform. At rest their heights are 5, 13, 20, 9, 15 and 5 pt. They move with speech from either side.
+- **Transcript.** Recognised words and spoken replies scroll on one line with faded edges. The last words drift out over 6 seconds. Reduce Motion keeps the waveform still and shows the latest line without scrolling.
+- **Stop.** The always-visible 58 × 32 pt pill has a 17% white fill and sits 16 pt from the right edge.
+- Talk at any time. OpenDive can speak, point, circle or operate the Mac. Taking the mouse or keyboard interrupts the current action. The session stays open, including through long silences.
 
-**Open:** how on-screen writing and annotations look.
+The design for richer annotations and writing is still open.
 
 ### 6. Leaving a session
 
-Click **Stop**. The session ends, the bar disappears and the main window returns in the centre of the screen. OpenDive stops listening and watching. Stop is the only way a session ends.
+Click **Stop** on the bar or choose **Stop Session** from the menu bar. OpenDive cancels the current turn, stops capture and returns to the centred launcher. A new session waits for shutdown to finish. **Quit OpenDive** ends the session and exits the app. Stopping cannot undo earlier actions.
 
 ## Consequences to design for
 

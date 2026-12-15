@@ -3,521 +3,461 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>OpenDive · component prototype</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>OpenDive · Offline interface preview</title>
 <style>
-  :root {
-    color-scheme: light dark;
-    --stage: #e6e9ec;
-    --ink: #15181d;
-    --ink-2: #5d646d;
-    --canopy: #ff5b23;
-    --canopy-lo: #d23d0c;
+  * { box-sizing: border-box }
+  body {
+    margin: 0;
+    overflow: hidden;
+    background: #498dc2;
+    font: 13px -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+    color: white;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  button {
+    display: grid;
+    place-items: center;
+    background: none;
+    color: inherit;
+    font: inherit;
+    padding: 0;
+    border: none;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  button:focus-visible, [tabindex]:focus-visible { outline: 2px solid white; outline-offset: 3px }
+  svg { display: block }
+  .wallpaper { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none }
+  .menu, .menu span { display: flex; align-items: center; gap: 22px }
+  .menu {
+    position: fixed;
+    inset: 0 0 auto;
+    height: 34px;
+    padding: 0 20px;
+    z-index: 5;
+    font-weight: 500;
+    color: #081727;
+    background: #d0edff12;
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+  }
+  .menu .brand { gap: 12px; font-weight: 700 }
+  #preview {
+    margin-left: auto;
+    padding: 4px 8px;
+    border-radius: 6px;
+    display: flex;
+    gap: 7px;
+  }
+  #preview:is(:hover,:focus-visible) { background: #ffffff4d }
+  @media (max-width: 700px) { .menu .menus { display: none } }
+  @media (max-width: 400px) { .menu { padding: 0 10px; gap: 4px } .date { display: none } }
 
-    /* glass material (light) */
-    --glass-win: 246, 247, 249;
-    --glass-bar: 252, 252, 253;
-    --hairline: rgba(0, 0, 0, 0.12);
-    --rim: rgba(255, 255, 255, 0.85);
-    --shadow-rgb: 16, 22, 30;
-    --gear: rgba(21, 24, 29, 0.9);
-    --stop-bg: rgba(21, 24, 29, 0.9);
-    --stop-bg-hover: #000;
-    --stop-glyph: #fff;
-
-    --sys: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
-    --mono: ui-monospace, "SF Mono", Menlo, monospace;
+  #launcher, #bar {
+    position: fixed;
+    overflow: hidden;
+    opacity: 0;
+    pointer-events: none;
+    z-index: 1;
+    -webkit-backdrop-filter: blur(28px) saturate(75%);
+    backdrop-filter: blur(28px) saturate(75%);
   }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --stage: #1b1e22;
-      --ink: #eef0f2;
-      --ink-2: #9aa2ab;
-      --glass-win: 40, 43, 48;
-      --glass-bar: 48, 51, 57;
-      --hairline: rgba(0, 0, 0, 0.5);
-      --rim: rgba(255, 255, 255, 0.14);
-      --shadow-rgb: 0, 0, 0;
-      --gear: rgba(238, 240, 242, 0.9);
-      --stop-bg: rgba(238, 240, 242, 0.92);
-      --stop-bg-hover: #fff;
-      --stop-glyph: #15181d;
-    }
+  #launcher {
+    width: min(378px, 100vw - 16px);
+    height: min(299px, 100dvh - 42px);
+    background: linear-gradient(142deg, #657689eb, #385d90eb 34%, #31558feb 55%, #4b6d94eb 86%, #3e618eeb);
+    border-radius: 14px;
+    box-shadow: 0 4px 18px #02163242, 0 10px 24px #02163218, inset 0 .5px #ffffff21;
   }
-
-  * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; overflow: hidden; }
-  body { font-family: var(--sys); color: var(--ink); background: var(--stage); -webkit-font-smoothing: antialiased; }
-  button { font: inherit; color: inherit; -webkit-tap-highlight-color: transparent; }
-  :focus { outline: none; }
-  :focus-visible { outline: 2px solid color-mix(in srgb, var(--canopy) 80%, transparent); outline-offset: 3px; }
-
-  /* ================= OpenDive: one panel, two forms ================= */
-  #panel {
-    position: fixed; z-index: 10; overflow: hidden; touch-action: none;
-    -webkit-backdrop-filter: blur(40px) saturate(1.8); backdrop-filter: blur(40px) saturate(1.8);
+  #launcher:has(#pin[aria-pressed=true]) { z-index: 4 }
+  body:is([data-phase=window],[data-phase=press],[data-phase=hold]) #launcher,
+  [data-phase=bar] #bar { opacity: 1; pointer-events: auto }
+  #title {
+    height: 27px;
+    display: grid;
+    place-items: center;
+    font-weight: 600;
+    border-bottom: 1px solid #0002;
+    touch-action: none;
   }
-  #panel.hidden { display: none; }
-  /* hairline + top rim drawn above content so they follow the morphing radius */
-  #panel::after {
-    content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
-    box-shadow: inset 0 0 0 0.5px var(--hairline), inset 0 0.5px 0 0 var(--rim);
+  .lights { position: absolute; display: flex; gap: 7px; top: 8px; left: 8px }
+  .lights > * { width: 10px; height: 10px; border-radius: 50%; font: bold 10px/10px sans-serif; color: transparent }
+  #close { background: #ff7068 }
+  #minimize { background: #ffbf2c }
+  .lights i { background: #16bd39 }
+  .lights:hover button { color: #0009 }
+  .tools { position: absolute; top: 35px; right: 14px; display: flex }
+  .tools button { width: 32px; height: 32px; border-radius: 50%; opacity: .68 }
+  .tools button:hover, #pin[aria-pressed=true] { opacity: 1; background: #ffffff16 }
+  #pin[aria-pressed=true] path { fill: currentColor }
+  .tools svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linejoin: round; stroke-linecap: round }
+  .play {
+    position: absolute;
+    inset: calc(50% + 10.5px) 0 auto;
+    transform: translateY(-50%);
+    display: grid;
+    justify-items: center;
+    gap: 18px;
   }
-
-  .chrome { position: absolute; inset: 0; pointer-events: none; }
-  .chrome > * { pointer-events: auto; }
-  .lights { position: absolute; top: 16px; left: 16px; display: flex; gap: 8px; }
-  .lights button {
-    width: 12px; height: 12px; border-radius: 50%; border: 0; padding: 0; position: relative;
-    box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.18);
+  #start {
+    width: 74px;
+    height: 74px;
+    background: linear-gradient(#ffffff36, #ffffff18);
+    border: 1px solid #ffffff47;
+    border-radius: 50%;
+    transition: box-shadow 100ms ease-out, border-color 100ms ease-out, background-color 100ms ease-out;
   }
-  .lights .close { background: #ff5f57; }
-  .lights .min { background: #febc2e; }
-  .lights .zoom { background: #28c840; }
-  .lights button::before { content: ""; position: absolute; inset: 0; opacity: 0; transition: opacity 120ms; }
-  .lights:hover .close::before {
-    opacity: 1;
-    background:
-      linear-gradient(45deg, transparent 45%, rgba(77, 0, 0, 0.7) 45%, rgba(77, 0, 0, 0.7) 55%, transparent 55%) center / 6px 6px no-repeat,
-      linear-gradient(-45deg, transparent 45%, rgba(77, 0, 0, 0.7) 45%, rgba(77, 0, 0, 0.7) 55%, transparent 55%) center / 6px 6px no-repeat;
+  #start svg { margin-left: 4px }
+  #start:hover { background-color: #ffffff10 }
+  #start:active, :is([data-phase=press],[data-phase=hold]) #start {
+    background: linear-gradient(#ffffff1c, #ffffff0b);
+    border-color: #ffffff36;
+    box-shadow: inset 0 2px 3px #00000038;
   }
-  .gear {
-    position: absolute; top: 10px; right: 10px; width: 28px; height: 24px; border: 0; padding: 0;
-    border-radius: 7px; background: none; display: grid; place-items: center;
-    opacity: 0.32; transition: opacity 180ms, background 180ms;
+  .play span { color: #ffffffbc; font-size: 12px; line-height: 15px }
+  #title, #grip { cursor: grab }
+  #title:active, #grip:active { cursor: grabbing }
+  #bar {
+    width: min(293px, 100vw - 12px);
+    height: 55px;
+    border-radius: 28px;
+    background: linear-gradient(#5080a6e8, #6586a6e8);
+    box-shadow: inset 0 0 0 .5px #ffffff1f;
+    display: flex;
+    align-items: center;
+    padding-right: 16px;
   }
-  #panel:hover .gear, .gear:focus-visible { opacity: 0.8; }
-  .gear:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); opacity: 1; }
-  .gear:active { background: color-mix(in srgb, var(--ink) 14%, transparent); }
-  .gear svg { width: 16px; height: 16px; }
-
-  /* the orb: the same object in both forms */
-  #core { position: absolute; border: 0; padding: 0; background: none; border-radius: 50%; }
-  .orb-halo {
-    position: absolute; inset: -30%; border-radius: 50%; pointer-events: none;
-    background: radial-gradient(circle, rgba(255, 91, 35, 0.42) 0%, rgba(255, 91, 35, 0) 62%);
-    opacity: 0; transform: scale(0.8);
+  #grip {
+    min-width: 0;
+    flex: 1;
+    display: flex;
+    align-items: center;
+    height: 100%;
+    padding: 0 8px 0 43px;
+    gap: 8px;
+    touch-action: none;
   }
-  .orb {
-    position: absolute; inset: 0; border-radius: 50%;
-    background:
-      radial-gradient(120% 120% at 30% 22%, rgba(255, 236, 224, 0.55) 0%, rgba(255, 236, 224, 0) 34%),
-      radial-gradient(circle at 50% 50%, var(--canopy) 0%, #f64f17 58%, var(--canopy-lo) 100%);
-    box-shadow:
-      inset 0 1px 1px rgba(255, 255, 255, 0.45),
-      inset 0 -4px 10px rgba(120, 22, 0, 0.28),
-      0 1px 2px rgba(150, 40, 0, 0.25);
-    transition: filter 420ms ease;
+  #grip:focus-visible { outline-offset: -6px; border-radius: 24px }
+  .wave { display: flex; gap: 2px; align-items: center; height: 32px }
+  .wave i { width: 2px; border-radius: 3px; height: var(--h); background: white }
+  .speaking .wave i { animation: pulse .5s ease-in-out var(--delay) alternate infinite }
+  @keyframes pulse { to { height: calc(var(--h) + 10px) } }
+  .captions {
+    min-width: 0;
+    flex: 1;
+    overflow: hidden;
+    line-height: 22px;
+    white-space: nowrap;
+    -webkit-mask-image: linear-gradient(90deg, transparent, black 10px, black calc(100% - 10px), transparent);
+    mask-image: linear-gradient(90deg, transparent, black 10px, black calc(100% - 10px), transparent);
   }
-  .press { position: absolute; inset: 0; transition: transform 160ms cubic-bezier(.3, .7, .4, 1); }
-  #panel.win #core:hover .press { transform: scale(1.04); }
-  #panel.win #core:active .press { transform: scale(0.95); }
-  .glyph { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
-  .glyph svg { width: 30%; height: 30%; margin-left: 6%; filter: drop-shadow(0 1px 1px rgba(120, 22, 0, 0.3)); }
-  #panel.yield .orb { filter: saturate(0.25) brightness(1.12); }
-
-  .stop {
-    position: absolute; top: 12px; right: 12px; width: 28px; height: 28px; border-radius: 50%;
-    border: 0; padding: 0; background: var(--stop-bg); display: grid; place-items: center;
-    opacity: 0; transform: translateX(-6px) scale(0.85); pointer-events: none;
-    transition: opacity 160ms ease, transform 220ms cubic-bezier(.3, .8, .4, 1), background 120ms;
+  #words { display: block; width: max-content; padding-left: 10px }
+  .speaking #words { animation: drift 6s linear forwards }
+  @keyframes drift { to { transform: translateX(-100%) } }
+  #stop { flex: 0 0 58px; height: 32px; border-radius: 16px; background: #ffffff2b; font-size: 14px }
+  #stop:hover { background: #ffffff45 }
+  #stop:active { background: #ffffff2e }
+  [data-reduced=true] :is(#launcher,#bar) { transition: opacity 150ms }
+  [data-reduced=true] #start { transition: none }
+  [data-reduced=true] .speaking :is(#words,i) { animation: none }
+  [data-reduced=true] #words { width: 100%; padding: 0; text-align: center }
+  [data-reduced=true] .captions { mask: none; -webkit-mask: none }
+  #reopen {
+    display: none;
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%,-50%);
+    padding: 12px 22px;
+    background: #395a8df5;
+    border-radius: 24px;
+    box-shadow: 0 6px 24px #15396040;
   }
-  .stop i { width: 9px; height: 9px; border-radius: 2.5px; background: var(--stop-glyph); }
-  .stop:hover { background: var(--stop-bg-hover); }
-  #panel.bar.expanded .stop { opacity: 1; transform: none; pointer-events: auto; }
-  #panel:not(.bar) .stop { transition: none; opacity: 0; }
-  #panel.bar.expanded .stop:active { transform: scale(0.92); }
-
-  .ripple { position: fixed; z-index: 9; border-radius: 50%; pointer-events: none; border: 1.5px solid rgba(255, 91, 35, 0.55); }
-
-  /* ================= prototype controls (not part of the product) ================= */
-  .proto {
-    position: fixed; left: 16px; bottom: 16px; z-index: 50; width: 288px;
-    background: #f7f8f9; border-radius: 10px; font-size: 12.5px;
-    box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 10%, transparent), 0 10px 28px -14px rgba(0, 0, 0, 0.3);
+  [data-phase=closed] #reopen { display: grid }
+  dialog {
+    width: min(330px, 94vw);
+    background: #f3f7fdf7;
+    color: #14283e;
+    padding: 22px;
+    border: none;
+    border-radius: 16px;
+    box-shadow: 0 18px 60px #06183250;
+    accent-color: #285faf;
   }
-  @media (prefers-color-scheme: dark) { .proto { background: #26292e; } }
-  .proto header {
-    display: flex; justify-content: space-between; align-items: center; padding: 10px 12px;
-    font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.05em; text-transform: uppercase; color: var(--ink-2);
-  }
-  .proto header button { border: 0; background: none; font-family: var(--mono); font-size: 10.5px; color: var(--ink-2); cursor: pointer; padding: 2px 6px; border-radius: 4px; }
-  .proto header button:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); }
-  .proto .content { padding: 0 12px 12px; }
-  .proto.collapsed .content { display: none; }
-  .stage-note { padding: 2px 0 12px; border-bottom: 1px dashed color-mix(in srgb, var(--ink) 16%, transparent); line-height: 1.5; color: var(--ink-2); }
-  .stage-note strong { display: block; font-size: 13.5px; color: var(--ink); }
-  .group { padding-top: 10px; }
-  .group .label { font-family: var(--mono); font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-2); margin-bottom: 6px; }
-  .group .row { display: flex; flex-wrap: wrap; gap: 6px; }
-  .chip { border: 1px solid color-mix(in srgb, var(--ink) 16%, transparent); background: transparent; border-radius: 6px; padding: 5px 9px; cursor: pointer; }
-  .chip:hover:not(:disabled) { border-color: var(--ink); }
-  .chip:disabled { opacity: 0.38; cursor: not-allowed; }
-  .chip[aria-pressed="true"] { background: var(--ink); color: var(--stage); border-color: var(--ink); }
-  .hint { margin-top: 6px; color: var(--ink-2); font-size: 11.5px; line-height: 1.45; }
-
-  .narrow { display: none; }
-  @media (max-width: 640px) {
-    .narrow { display: grid; place-items: center; position: fixed; inset: 0; z-index: 100; padding: 32px; background: var(--stage); text-align: center; }
-  }
+  dialog::backdrop { background: #10274733 }
+  h1 { margin: 0; font-size: 17px }
+  p { margin: 8px 0 16px; line-height: 1.45; color: #495c71 }
+  label, footer { display: flex; align-items: center; justify-content: space-between }
+  label { min-height: 38px; border-top: 1px solid #16314b17; cursor: pointer }
+  footer { gap: 12px; margin-top: 18px }
+  footer button { padding: 7px 12px; border-radius: 8px; background: #193e6610 }
+  footer button:hover { filter: brightness(.92) }
+  footer button:focus-visible { outline-color: #24599c }
+  #done { background: #285faf; color: white; padding-inline: 22px }
 </style>
 </head>
-<body>
+<body data-phase="window">
+<svg class="wallpaper" viewBox="0 0 1512 982" preserveAspectRatio="none" aria-hidden="true">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#53aee7"/><stop offset=".16" stop-color="#b8c3d5"/>
+      <stop offset=".38" stop-color="#e3d7b1"/><stop offset=".52" stop-color="#dcd6b8"/>
+      <stop offset=".64" stop-color="#0596eb"/><stop offset="1" stop-color="#003ac3"/>
+    </linearGradient>
+    <linearGradient id="tide" x1=".3" y1="0" x2=".6" y2="1">
+      <stop stop-color="#27bee1"/><stop offset=".24" stop-color="#3868bc"/>
+      <stop offset=".5" stop-color="#177fe3"/><stop offset=".83" stop-color="#0337b9"/><stop offset="1" stop-color="#010a61"/>
+    </linearGradient>
+    <linearGradient id="ridge" x1=".3" y1=".05" x2=".7" y2=".87">
+      <stop stop-color="#b3d7e3"/><stop offset=".4" stop-color="#0080d4"/>
+      <stop offset=".57" stop-color="#bacfbe"/><stop offset=".8" stop-color="#44c2d0"/><stop offset="1" stop-color="#0884cc"/>
+    </linearGradient>
+    <linearGradient id="ice" x1=".5" y1=".2" x2=".4" y2="1">
+      <stop stop-color="#c4d9df"/><stop offset=".48" stop-color="#9cc4d0"/><stop offset="1" stop-color="#1761a2"/>
+    </linearGradient>
+    <filter id="soft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="19"/></filter>
+    <filter id="blur" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="40"/></filter>
+    <path id="swell" d="M-12 845 C459 718 688 105 1264 -6 H1530 V1000 H-12Z"/>
+    <clipPath id="edge"><use href="#swell"/></clipPath>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h1512v982H0z"/>
+  <g filter="url(#soft)">
+    <path fill="#0580c6" d="M-30 483 Q81 370 317 519 L-40 660Z"/>
+    <path fill="#04b9ce" d="M-20 438 Q274 566 254 642 H-20Z"/>
+    <path fill="#012fc2" d="M-40 603 Q378 559 558 443 L449 982 H-40Z"/>
+    <path fill="#0079ed" d="M-50 666 Q232 747 472 565 L-50 944Z"/>
+    <path fill="#002cd0" d="M-35 736 Q139 762 349 672 L-35 856Z"/>
+  </g>
+  <use href="#swell" fill="url(#tide)"/>
+  <g clip-path="url(#edge)">
+    <g filter="url(#blur)">
+      <path fill="url(#ice)" d="M-30 518 Q683 741 683 1020 H-30Z"/>
+      <path fill="#61a5de" d="M248 666 Q982 123 1630 389 Q1032 480 633 727Z"/>
+      <path fill="#034cb6" d="M320 675 Q852 152 1550 347 Q947 321 639 601Z"/>
+    </g>
+    <g filter="url(#soft)">
+      <path fill="#0144bb" d="M117 799 Q683 386 1202 38 H1600 V384 Q1030 217 117 799Z"/>
+      <path fill="url(#ridge)" d="M458 551 Q878 -82 1570 -50 V334 Q1320 200 1170 276 Q1270 204 458 551Z"/>
+      <path stroke="#0776c9" stroke-width="35" fill="none" d="M674 383 Q1180 -55 1560 39"/>
+      <path stroke="#c2d4b8" stroke-width="20" fill="none" d="M723 374 Q1204 91 1560 131"/>
+      <path fill="#0b9cdb" d="M1302 269 L1570 139 V305Z"/>
+      <path fill="url(#ice)" d="M1069 1006 Q1249 683 1560 395 V1006Z"/>
+    </g>
+  </g>
+  <path d="M-12 845 C459 718 688 105 1264 -6" stroke="#e5f6ffb8" stroke-width="3" fill="none"/>
+</svg>
 
-<div id="panel" class="win" role="dialog" aria-label="OpenDive">
-  <div class="chrome" id="chrome">
-    <div class="lights">
-      <button class="close" id="closeBtn" aria-label="Close window"></button>
-      <button class="min" tabindex="-1" aria-hidden="true"></button>
-      <button class="zoom" tabindex="-1" aria-hidden="true"></button>
-    </div>
-    <button class="gear" id="gearBtn" aria-label="Settings" title="Settings">
-      <svg viewBox="0 0 16 16" fill="none" stroke="var(--gear)" stroke-width="1.3" stroke-linejoin="round">
-        <path d="M6.9 1.6h2.2l.35 1.75a5 5 0 0 1 1.2.7l1.7-.57 1.1 1.9-1.34 1.18a5 5 0 0 1 0 1.4l1.34 1.18-1.1 1.9-1.7-.57a5 5 0 0 1-1.2.7L9.1 14.4H6.9l-.35-1.75a5 5 0 0 1-1.2-.7l-1.7.57-1.1-1.9 1.34-1.18a5 5 0 0 1 0-1.4L2.55 6.86l1.1-1.9 1.7.57a5 5 0 0 1 1.2-.7z"/>
-        <circle cx="8" cy="8" r="2"/>
+<header class="menu">
+  <span class="brand">
+    <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+      <circle cx="9" cy="9" r="8" fill="currentColor"/><path fill="#70b6e6" d="M7 5.4 13 9l-6 3.6z"/>
+    </svg>
+    OpenDive
+  </span>
+  <span aria-hidden="true" class="menus">File　 Edit　 View　 Go　 Window　 Help</span>
+  <button id="preview" aria-haspopup="dialog">
+    <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+      <rect x="1" y="2" width="14" height="4.5" rx="2.25"/><rect x="1" y="9.5" width="14" height="4.5" rx="2.25"/>
+      <circle cx="5" cy="4.25" r=".85"/><circle cx="11" cy="11.75" r=".85"/>
+    </svg>
+    Offline preview
+  </button>
+  <time class="date" aria-hidden="true">Mon Jun 10　9:41 AM</time>
+</header>
+
+<main id="launcher" aria-label="OpenDive">
+  <div id="title">OpenDive</div>
+  <div class="lights">
+    <button id="close" title="Close window" aria-label="Close window">×</button>
+    <button id="minimize" title="Minimize window" aria-label="Minimize window">−</button>
+    <i aria-hidden="true"></i>
+  </div>
+  <div class="tools">
+    <button id="pin" title="Keep window on top" aria-label="Keep window on top" aria-pressed="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M7 2h10q2 0 1 2l-3 2v6l4 3v2H5v-2l4-3V6L6 4q-1-2 1-2Z"/><path d="M12 17v6"/>
+      </svg>
+    </button>
+    <button id="settings" title="Preview settings" aria-label="Preview settings" aria-haspopup="dialog">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="m10 2 4 0 .6 3 2 1.2 3-1 2 3.5-2.4 2.1v2.4l2.4 2.1-2 3.5-3-1-2 1.2-.6 3h-4l-.6-3-2-1.2-3 1-2-3.5 2.4-2.1v-2.4L2.4 8.7l2-3.5 3 1 2-1.2Z"/>
+        <circle cx="12" cy="12" r="3.8"/>
       </svg>
     </button>
   </div>
-  <button id="core" aria-label="Start">
-    <span class="press">
-      <span class="orb-halo" id="halo"></span>
-      <span class="orb" id="orb"></span>
-      <span class="glyph" id="glyph"><svg viewBox="0 0 12 14"><path d="M1.6 1.1C1.6.4 2.4 0 3 .4l8.1 5.6c.5.4.5 1.2 0 1.6L3 13.6c-.6.4-1.4 0-1.4-.7z" fill="#fff"/></svg></span>
-    </span>
-  </button>
-  <button class="stop" id="stopBtn" aria-label="End session" title="End session"><i></i></button>
-</div>
-
-<aside class="proto" id="proto" aria-label="Prototype controls">
-  <header>OpenDive · prototype <button id="protoToggle" aria-expanded="true">hide</button></header>
-  <div class="content">
-    <div class="stage-note" id="stageNote"></div>
-    <div class="group">
-      <div class="label">In session · exploratory</div>
-      <div class="row">
-        <button class="chip sim" id="simSpeak" disabled>He speaks</button>
-        <button class="chip sim" id="simYield" disabled>You take over</button>
-      </div>
-      <div class="hint">In-session visuals aren't decided. These are sketches to react to.</div>
-    </div>
-    <div class="group">
-      <div class="label">Prototype</div>
-      <div class="row">
-        <button class="chip" id="reopenBtn" disabled>Open OpenDive</button>
-        <button class="chip" id="micBtn" aria-pressed="false">Use my microphone</button>
-        <button class="chip" id="motionBtn" aria-pressed="false">Reduce motion</button>
-        <button class="chip" id="resetBtn">Reset bar position</button>
-      </div>
-    </div>
+  <div class="play">
+    <button id="start" title="Start session (Return)" aria-label="Start session">
+      <svg viewBox="0 0 20 22" width="20" height="22" aria-hidden="true">
+        <path d="M1 4Q1 -.7 5.1 1.7L17.7 9Q21 11 17.7 13L5.1 20.3Q1 22.7 1 18Z" fill="currentColor"/>
+      </svg>
+    </button>
+    <span>Click to start a session</span>
   </div>
-</aside>
+</main>
 
-<div class="narrow">Open this prototype on a wider screen.</div>
+<section id="bar" aria-label="Simulated session" inert>
+  <div id="grip" tabindex="0" aria-label="Move the session bar by dragging or using the arrow keys">
+    <span class="wave" aria-hidden="true">
+      <i style="--h:5px;--delay:-.2s"></i><i style="--h:13px;--delay:-.4s"></i>
+      <i style="--h:20px;--delay:-.1s"></i><i style="--h:9px;--delay:-.7s"></i>
+      <i style="--h:15px;--delay:-.3s"></i><i style="--h:5px;--delay:-.8s"></i>
+    </span>
+    <div class="captions"><span id="words" aria-live="polite"></span></div>
+  </div>
+  <button id="stop" aria-label="Stop session">Stop</button>
+</section>
 
+<button id="reopen">Open OpenDive</button>
+<dialog id="controls" aria-labelledby="heading">
+  <h1 id="heading">Preview settings</h1>
+  <p>This offline demo uses sample dialogue. It never listens, captures your screen or controls your Mac.</p>
+  <label>Simulated transcript <input id="simulate" type="checkbox" checked></label>
+  <label>Reduce Motion <input id="reduce" type="checkbox"></label>
+  <footer>
+    <button id="reset">Reset bar position</button>
+    <button id="done">Done</button>
+  </footer>
+</dialog>
 <script>
-(() => {
-  const $ = (id) => document.getElementById(id);
-  const panel = $("panel"), chrome = $("chrome"), core = $("core"), glyph = $("glyph");
-  const orb = $("orb"), halo = $("halo");
+  const byId = id => document.getElementById(id)
+  const page = document.body
+  const launcher = byId('launcher')
+  const bar = byId('bar')
+  const grip = byId('grip')
+  const words = byId('words')
+  const controls = byId('controls')
+  const reduce = byId('reduce')
+  const simulate = byId('simulate')
+  const pin = byId('pin')
+  const motionPreference = matchMedia('(prefers-reduced-motion: reduce)')
+  const dialogue = ['When is lunch?', 'At half past one.', 'And the call?', 'Thursday at three.']
+  let line = 0
+  let speechTimer
+  let transition
+  let barOrigin
+  let windowOrigin
 
-  // Geometry (px). Window: compact, single purpose. Bar: 6px of glass around a 40px orb.
-  const WIN_W = 320, WIN_H = 220, WIN_R = 18, WIN_ORB = 76;
-  const BAR = 52, BAR_OPEN = 92, BAR_ORB = 40, BAR_TOP = 28;
-
-  const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
-  const lerp = (a, b, t) => a + (b - a) * t;
-  const spring = (x) => (x >= 1 ? 1 : 1 - Math.exp(-6.5 * x) * Math.cos(7.5 * x));
-  const easeOut = (x) => 1 - Math.pow(1 - x, 3);
-  const dark = matchMedia("(prefers-color-scheme: dark)");
-
-  let mode = "win";          // win | bar | hidden | morphing
-  let target = "win";
-  let reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  let barCenter = null;
-  try { const v = JSON.parse(localStorage.getItem("od.bar")); if (v && v.x) barCenter = v; } catch {}
-  let running = null;
-
-  function barC() {
-    const c = barCenter || { x: innerWidth / 2, y: BAR_TOP + BAR / 2 };
-    return { x: clamp(c.x, BAR, innerWidth - BAR), y: clamp(c.y, BAR / 2 + 8, innerHeight - BAR) };
-  }
-  function winState() {
-    return { x: (innerWidth - WIN_W) / 2, y: Math.max(40, (innerHeight - WIN_H) / 2 - 24), w: WIN_W, h: WIN_H, r: WIN_R, b: 0, cs: WIN_ORB, chrome: 1, glyph: 1, press: 1 };
-  }
-  function barState() {
-    const c = barC();
-    return { x: c.x - BAR / 2, y: c.y - BAR / 2, w: BAR, h: BAR, r: BAR / 2, b: 1, cs: BAR_ORB, chrome: 0, glyph: 0, press: 1 };
+  function position(panel, saved) {
+    const { width, height } = panel.getBoundingClientRect()
+    const left = saved?.left ?? (innerWidth - width) / 2
+    const top = saved?.top ?? (panel === bar ? 34 + 27 : (innerHeight - height) / 2)
+    const x = Math.max(0, Math.min(innerWidth - width, left))
+    const y = Math.max(34, Math.min(innerHeight - height, top))
+    panel.style.left = x + 'px'
+    panel.style.top = y + 'px'
+    return { left: x, top: y }
   }
 
-  // Material interpolates from window glass to bar glass.
-  const cssVar = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
-  function bg(b) {
-    const w = cssVar("--glass-win").split(",").map(Number), r = cssVar("--glass-bar").split(",").map(Number);
-    const a = dark.matches ? lerp(0.82, 0.74, b) : lerp(0.8, 0.7, b);
-    return `rgba(${w.map((c, i) => Math.round(lerp(c, r[i], b))).join(",")},${a.toFixed(3)})`;
-  }
-  function shadow(b) {
-    const s = cssVar("--shadow-rgb");
-    return `0 ${lerp(24, 6, b).toFixed(1)}px ${lerp(60, 22, b).toFixed(1)}px ${lerp(-16, -6, b).toFixed(1)}px rgba(${s},${lerp(0.3, 0.24, b).toFixed(3)}), 0 2px 6px rgba(${s},0.06)`;
+  function layout() {
+    position(launcher, windowOrigin)
+    position(bar, barOrigin)
   }
 
-  function apply(s) {
-    panel.style.transition = "none";
-    Object.assign(panel.style, { left: s.x + "px", top: s.y + "px", width: s.w + "px", height: s.h + "px", borderRadius: s.r + "px", backgroundColor: bg(s.b), boxShadow: shadow(s.b), opacity: 1, transform: "none" });
-    chrome.style.opacity = s.chrome;
-    chrome.style.visibility = s.chrome < 0.02 ? "hidden" : "visible";
-    const cx = orbX(s.w, s.h);
-    Object.assign(core.style, { left: cx - s.cs / 2 + "px", top: s.h / 2 - s.cs / 2 + "px", width: s.cs + "px", height: s.cs + "px", transform: "none" });
-    glyph.style.opacity = s.glyph;
-  }
-
-  // In the bar the orb is anchored left (so ■ can unfold to its right); in the window it is centred.
-  const orbX = (w, h) => lerp(h / 2, w / 2, clamp((h - BAR) / 40));
-
-  // One timeline sampled into frames: size, position, radius, material and contents stay in lockstep.
-  function buildFrames(from, to, kind) {
-    const total = kind === "open" ? 520 : 480, N = 52, frames = [];
-    const p0 = { x: from.x + from.w / 2, y: from.y + from.h / 2 }, p1 = { x: to.x + to.w / 2, y: to.y + to.h / 2 };
-    const dx = p1.x - p0.x, dy = p1.y - p0.y, dist = Math.hypot(dx, dy) || 1, bow = 0.14;
-    const ctrl = { x: (p0.x + p1.x) / 2 - (dy / dist) * dist * bow, y: (p0.y + p1.y) / 2 + (dx / dist) * dist * bow };
-    for (let i = 0; i <= N; i++) {
-      const t = (i / N) * total;
-      let m, chromeT, glyphT, bT, press = 1;
-      if (kind === "open") {
-        press = t < 90 ? 1 - 0.06 * Math.sin((Math.PI * t) / 90) : 1;   // acknowledge the click
-        m = t < 90 ? 0 : spring((t - 90) / 430);
-        chromeT = clamp((t - 90) / 120);
-        glyphT = clamp((t - 140) / 180);
-        bT = easeOut(clamp((t - 90) / 240));
-      } else {
-        m = spring(t / 430);
-        glyphT = clamp((t - 200) / 200);
-        chromeT = clamp((t - 300) / 180);
-        bT = easeOut(clamp(t / 280));
-      }
-      const u = clamp(m), mp = clamp(m, 0, 1.15);
-      const cx = (1 - u) ** 2 * p0.x + 2 * (1 - u) * u * ctrl.x + u * u * p1.x;
-      const cy = (1 - u) ** 2 * p0.y + 2 * (1 - u) * u * ctrl.y + u * u * p1.y;
-      const ox = m > 1 ? dx * (m - 1) * 0.12 : 0, oy = m > 1 ? dy * (m - 1) * 0.12 : 0;
-      const w = Math.max(BAR - 4, lerp(from.w, to.w, mp)), h = Math.max(BAR - 4, lerp(from.h, to.h, mp));
-      frames.push({
-        x: cx + ox - w / 2, y: cy + oy - h / 2, w, h,
-        r: Math.min(lerp(from.r, to.r, u), h / 2),
-        b: lerp(from.b, to.b, bT),
-        cs: lerp(from.cs, to.cs, mp), press,
-        chrome: lerp(from.chrome, to.chrome, chromeT),
-        glyph: lerp(from.glyph, to.glyph, glyphT),
-      });
+  function draggable(handle, panel) {
+    let drag
+    handle.addEventListener('pointerdown', event => {
+      if (event.button !== 0 || drag) return
+      const { left, top } = panel.getBoundingClientRect()
+      drag = { id: event.pointerId, x: event.clientX - left, y: event.clientY - top }
+      handle.setPointerCapture(event.pointerId)
+    })
+    handle.addEventListener('pointermove', event => {
+      if (drag?.id !== event.pointerId) return
+      const origin = position(panel, { left: event.clientX - drag.x, top: event.clientY - drag.y })
+      if (panel === bar) barOrigin = origin
+      else windowOrigin = origin
+    })
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+      handle.addEventListener(type, () => { drag = null })
     }
-    return { frames, total };
   }
 
-  function currentFrame() {
-    if (!running) return null;
-    const t = running.anims[0].currentTime || 0;
-    return running.frames[Math.round(clamp(t / running.total) * (running.frames.length - 1))];
+  function sample(delay = 550) {
+    clearTimeout(speechTimer)
+    grip.classList.remove('speaking')
+    words.textContent = ''
+    if (page.dataset.phase !== 'bar' || !simulate.checked) return
+    speechTimer = setTimeout(() => {
+      words.textContent = dialogue[line++ % dialogue.length]
+      grip.classList.add('speaking')
+      speechTimer = setTimeout(() => sample(750), 6000)
+    }, delay)
   }
 
-  function morph(kind, to, done) {
-    const mid = currentFrame();
-    if (running) running.anims.forEach((a) => a.cancel());
-    if (reduceMotion) return crossfade(to, done);
-    let from = mid;
-    if (!from) {
-      from = kind === "open" ? winState() : barState();
-      if (kind === "close") { from.w = parseFloat(panel.style.width) || BAR; }   // may be expanded
+  function phase(next) {
+    clearTimeout(transition)
+    page.dataset.phase = next
+    launcher.inert = next !== 'window'
+    bar.inert = next !== 'bar'
+    if (next === 'window') {
+      windowOrigin = null
+      layout()
+      byId('start').focus({ preventScroll: true })
     }
-    const { frames, total } = buildFrames(from, to, mid ? "close" : kind);
-    const opts = { duration: total, easing: "linear", fill: "forwards" };
-    chrome.style.visibility = "visible";
-    const anims = [
-      panel.animate(frames.map((f) => ({ left: f.x + "px", top: f.y + "px", width: f.w + "px", height: f.h + "px", borderRadius: f.r + "px", backgroundColor: bg(f.b), boxShadow: shadow(f.b) })), opts),
-      chrome.animate(frames.map((f) => ({ opacity: f.chrome })), opts),
-      core.animate(frames.map((f) => ({ left: orbX(f.w, f.h) - f.cs / 2 + "px", top: f.h / 2 - f.cs / 2 + "px", width: f.cs + "px", height: f.cs + "px", transform: `scale(${f.press})` })), opts),
-      glyph.animate(frames.map((f) => ({ opacity: f.glyph })), opts),
-    ];
-    running = { anims, frames, total };
-    anims[0].finished.then(() => {
-      if (!running || running.anims !== anims) return;
-      anims.forEach((a) => a.cancel());
-      running = null;
-      apply(to);
-      done();
-    }).catch(() => {});
-  }
-
-  function crossfade(to, done) {
-    running = null;
-    const out = panel.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 120, fill: "forwards" });
-    out.finished.then(() => {
-      out.cancel(); apply(to);
-      panel.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160 });
-      done();
-    });
-  }
-
-  // ---------------- journey ----------------
-  function startSession() {
-    if (target === "bar") return;
-    target = "bar"; mode = "morphing"; panel.className = "morphing";
-    core.setAttribute("aria-label", "OpenDive");
-    note();
-    morph("open", barState(), () => { mode = "bar"; panel.className = "bar"; note(); });
-  }
-  function endSession() {
-    if (target === "win") return;
-    target = "win"; mode = "morphing"; panel.className = "morphing";
-    note();
-    morph("close", winState(), () => { mode = "win"; panel.className = "win"; core.setAttribute("aria-label", "Start"); note(); });
-  }
-  function closeWindow() {
-    if (mode !== "win") return;
-    panel.animate([{ opacity: 1, transform: "scale(1)" }, { opacity: 0, transform: "scale(0.97)" }], { duration: 150, easing: "ease-in" })
-      .finished.then(() => { mode = target = "hidden"; panel.className = "hidden"; note(); });
-  }
-  function reopenWindow() {
-    if (mode !== "hidden") return;
-    mode = target = "win"; panel.className = "win"; apply(winState());
-    panel.animate([{ opacity: 0, transform: "scale(0.97)" }, { opacity: 1, transform: "scale(1)" }], { duration: 200, easing: "cubic-bezier(.2,.8,.3,1)" });
-    note();
-  }
-
-  // ---------------- bar: hover reveals ■, drag to move ----------------
-  let leaveTimer;
-  function expand(on) {
-    if (mode !== "bar") return;
-    clearTimeout(leaveTimer);
-    panel.classList.toggle("expanded", on);
-    panel.style.transition = "width 240ms cubic-bezier(.3,.8,.4,1)";
-    panel.style.width = (on ? BAR_OPEN : BAR) + "px";
-  }
-  panel.addEventListener("pointerenter", () => expand(true));
-  panel.addEventListener("pointerleave", () => { leaveTimer = setTimeout(() => expand(false), 280); });
-  panel.addEventListener("focusin", () => expand(true));
-  panel.addEventListener("focusout", (e) => { if (!panel.contains(e.relatedTarget)) expand(false); });
-
-  let drag = null;
-  panel.addEventListener("pointerdown", (e) => {
-    if (mode !== "bar" || e.target.closest(".stop")) return;
-    const c = barC();
-    drag = { sx: e.clientX, sy: e.clientY, cx: c.x, cy: c.y, moved: false };
-    panel.setPointerCapture(e.pointerId);
-  });
-  panel.addEventListener("pointermove", (e) => {
-    if (!drag) return;
-    const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
-    if (!drag.moved && Math.hypot(dx, dy) < 4) return;
-    drag.moved = true;
-    barCenter = { x: drag.cx + dx, y: drag.cy + dy };
-    const c = barC();
-    panel.style.transition = "width 240ms cubic-bezier(.3,.8,.4,1)";
-    panel.style.left = c.x - BAR / 2 + "px";
-    panel.style.top = c.y - BAR / 2 + "px";
-  });
-  panel.addEventListener("pointerup", () => {
-    if (drag && drag.moved) { barCenter = barC(); localStorage.setItem("od.bar", JSON.stringify(barCenter)); }
-    drag = null;
-  });
-
-  // ---------------- the orb is alive in a session: breath + sound ----------------
-  let level = 0, simTarget = 0.04, nextBurst = performance.now() + 2600, burstUntil = 0, boostUntil = 0;
-  let analyser = null, buf = null;
-  function tick(now) {
-    let raw;
-    if (analyser) {
-      analyser.getFloatTimeDomainData(buf);
-      let sum = 0; for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
-      raw = clamp(Math.sqrt(sum / buf.length) * 7);
-    } else {
-      if (now > nextBurst) { burstUntil = now + 900 + Math.random() * 1600; nextBurst = burstUntil + 2600 + Math.random() * 4200; }
-      if (Math.random() < 0.12) simTarget = now < burstUntil ? 0.22 + Math.random() * 0.45 : 0.02 + Math.random() * 0.05;
-      raw = simTarget;
+    if (next === 'closed') byId('reopen').focus()
+    if (next === 'bar') {
+      line = 0
+      byId('stop').focus({ preventScroll: true })
     }
-    if (now < boostUntil) raw = Math.max(raw, 0.5 + 0.3 * Math.abs(Math.sin(now / 95)));
-    level += (raw - level) * 0.16;
-    const live = target === "bar" ? 1 : 0;
-    const l = level * live, breath = (Math.sin(now / 1200) + 1) / 2;
-    orb.style.transform = live ? `scale(${(1 + l * 0.12 + breath * 0.02).toFixed(4)})` : "";
-    halo.style.opacity = (l * 1.6).toFixed(3);
-    halo.style.transform = `scale(${(0.8 + l * 0.5).toFixed(3)})`;
-    requestAnimationFrame(tick);
-  }
-  requestAnimationFrame(tick);
-
-  // ---------------- exploratory sketches ----------------
-  function speak() {
-    if (mode !== "bar") return;
-    boostUntil = performance.now() + 2400;
-    let n = 0;
-    const id = setInterval(() => {
-      if (mode !== "bar" || ++n > 6) return clearInterval(id);
-      const r = core.getBoundingClientRect(), ring = document.createElement("div");
-      ring.className = "ripple";
-      Object.assign(ring.style, { left: r.left + "px", top: r.top + "px", width: r.width + "px", height: r.height + "px" });
-      document.body.appendChild(ring);
-      ring.animate([{ transform: "scale(1)", opacity: 0.8 }, { transform: "scale(2.4)", opacity: 0 }], { duration: 1100, easing: "cubic-bezier(.2,.7,.3,1)" })
-        .finished.then(() => ring.remove());
-    }, 380);
-  }
-  function yieldControl() {
-    if (mode !== "bar") return;
-    panel.classList.add("yield");
-    setTimeout(() => panel.classList.remove("yield"), 1800);
+    sample()
   }
 
-  // ---------------- wiring ----------------
-  core.addEventListener("click", () => { if (target === "win") startSession(); });
-  $("stopBtn").addEventListener("click", (e) => { e.stopPropagation(); endSession(); });
-  $("closeBtn").addEventListener("click", closeWindow);
-  $("reopenBtn").addEventListener("click", reopenWindow);
-  $("simSpeak").addEventListener("click", speak);
-  $("simYield").addEventListener("click", yieldControl);
-  $("motionBtn").setAttribute("aria-pressed", reduceMotion);
-  $("motionBtn").addEventListener("click", (e) => { reduceMotion = !reduceMotion; e.currentTarget.setAttribute("aria-pressed", reduceMotion); });
-  $("resetBtn").addEventListener("click", () => {
-    barCenter = null; localStorage.removeItem("od.bar");
-    if (mode === "bar") {
-      panel.style.transition = "left 320ms cubic-bezier(.3,.8,.4,1), top 320ms cubic-bezier(.3,.8,.4,1)";
-      const s = barState(); panel.style.left = s.x + "px"; panel.style.top = s.y + "px";
+  function start() {
+    if (page.dataset.phase !== 'window') return
+    phase('press')
+    transition = setTimeout(() => {
+      phase('hold')
+      transition = setTimeout(() => phase('bar'), 150)
+    }, 100)
+  }
+
+  byId('start').addEventListener('click', start)
+  byId('stop').addEventListener('click', () => phase('window'))
+  byId('reopen').addEventListener('click', () => phase('window'))
+  for (const id of ['close', 'minimize']) byId(id).addEventListener('click', () => phase('closed'))
+  pin.addEventListener('click', () => {
+    const pinned = pin.getAttribute('aria-pressed') !== 'true'
+    pin.setAttribute('aria-pressed', String(pinned))
+    pin.title = pinned ? 'Unpin window' : 'Keep window on top'
+  })
+
+  function setMotion() { page.dataset.reduced = String(reduce.checked) }
+  reduce.checked = motionPreference.matches
+  setMotion()
+  motionPreference.addEventListener('change', event => {
+    reduce.checked = event.matches
+    setMotion()
+  })
+  reduce.addEventListener('change', setMotion)
+  simulate.addEventListener('change', () => sample())
+  for (const id of ['preview', 'settings']) byId(id).addEventListener('click', () => controls.showModal())
+  byId('done').addEventListener('click', () => controls.close())
+  byId('reset').addEventListener('click', () => {
+    barOrigin = null
+    layout()
+  })
+
+  document.addEventListener('keydown', event => {
+    if (controls.open || event.repeat || event.metaKey || event.altKey || event.ctrlKey) return
+    if (event.key === 'Escape' && page.dataset.phase !== 'window') phase('window')
+    if (event.key === 'Enter' && event.target === page) {
+      if (page.dataset.phase === 'closed') phase('window')
+      else start()
     }
-  });
-  $("micBtn").addEventListener("click", async (e) => {
-    const btn = e.currentTarget;
-    if (analyser) { analyser = null; btn.setAttribute("aria-pressed", "false"); return; }
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const ctx = new AudioContext();
-      analyser = ctx.createAnalyser(); analyser.fftSize = 1024; buf = new Float32Array(analyser.fftSize);
-      ctx.createMediaStreamSource(stream).connect(analyser);
-      btn.setAttribute("aria-pressed", "true");
-    } catch { btn.textContent = "Microphone blocked"; btn.disabled = true; }
-  });
-  $("protoToggle").addEventListener("click", (e) => {
-    const collapsed = $("proto").classList.toggle("collapsed");
-    e.currentTarget.textContent = collapsed ? "show" : "hide";
-    e.currentTarget.setAttribute("aria-expanded", !collapsed);
-  });
-  function reapply() {
-    if (mode === "win") apply(winState());
-    if (mode === "bar") { const s = barState(); apply(s); if (panel.classList.contains("expanded")) panel.style.width = BAR_OPEN + "px"; }
-  }
-  dark.addEventListener("change", reapply);
-  addEventListener("resize", reapply);
-
-  function note() {
-    document.querySelectorAll(".sim").forEach((b) => (b.disabled = mode !== "bar"));
-    $("reopenBtn").disabled = mode !== "hidden";
-    const [title, body] = {
-      win: ["▶ window", "No session. Press ▶ to start."],
-      bar: ["In session", "Listening and watching. Hover the bar to reveal ■. Drag to move it."],
-      morphing: target === "bar" ? ["Starting", "The window becomes the bar."] : ["Ending", "The bar becomes the window again."],
-      hidden: ["Window closed", "OpenDive stays in the menu bar. Use Open OpenDive to bring it back."],
-    }[mode];
-    $("stageNote").innerHTML = `<strong>${title}</strong>${body}`;
-  }
-
-  apply(winState());
-  note();
-})();
+  })
+  grip.addEventListener('keydown', event => {
+    const shift = { ArrowUp: [0,-8], ArrowDown: [0,8], ArrowLeft: [-8,0], ArrowRight: [8,0] }[event.key]
+    if (!shift) return
+    event.preventDefault()
+    const { left, top } = bar.getBoundingClientRect()
+    barOrigin = position(bar, { left: left + shift[0], top: top + shift[1] })
+  })
+  draggable(byId('title'), launcher)
+  draggable(grip, bar)
+  window.addEventListener('resize', layout)
+  layout()
 </script>
 </body>
 </html>

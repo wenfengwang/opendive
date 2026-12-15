@@ -8,14 +8,18 @@
 
 **Experimental.** OpenDive can take real actions on your Mac. Try it with sample data, close sensitive documents and stay present. Desktop safety and responsiveness still need real-world testing.
 
-You need macOS 14 or later and Swift 6. Run these commands from the repository root. The tests skip live gateway calls. The build uses ad hoc signing for local use only.
+You need macOS 14 or later and Swift 6. If OpenDive is running, choose **Quit OpenDive** before rebuilding. Closing the window leaves it running in the menu bar.
+
+Run these commands from the repository root. They skip live gateway tests and launch the exact bundle just built. Opening by name can select another copy.
 
 ```sh
-cd macos
-swift test --skip GatewayLive
-scripts/build-app.sh release
-open build/OpenDive.app
+cd macos &&
+  swift test --skip GatewayLive &&
+  scripts/build-app.sh release &&
+  open "$PWD/build/OpenDive.app"
 ```
+
+This local build uses ad hoc signing. Its bundle ID is `ai.opendive.mac` and its version is 0.1.1 (2). The launcher has a blue glass window, a round play button, a pin and a gear. You can also open the [offline preview](docs/design/prototype.html) in a browser without any setup.
 
 1. Start a local [Magpie gateway](https://usemagpie.ai/docs/integrate) with access to an OpenAI model that accepts text, images and audio. The defaults are `http://127.0.0.1:3425/v1` and `codex/gpt-6.3-astra`.
 2. Open **OpenDive → Settings**. Use a loopback URL. If your gateway requires a key, enter only its Magpie key. OpenDive saves it in the login Keychain for that address. Click **Test Connection** to refresh the model list, choose a model and click **Save**.
