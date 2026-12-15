@@ -38,6 +38,48 @@ struct WorkspaceTests {
         workspace.configure(Writer(mode: mode) { _ in model })
     }
 
+    @Test func titleKeepsTheFirstAcceptedInstructionAcrossCorrections() {
+        let draft = workspace.selected
+        let blank = draft.title
+        use(.openAI)
+        draft.composer = String(repeating: "a", count: 4097)
+        draft.submit()
+        #expect(draft.title == blank)
+        workspace.useOffline()
+        draft.composer = "  \n  Write: Notebook  \nCamera"
+        draft.submit()
+        let title = draft.title
+        #expect(title == "1 · Notebook")
+        for command in ["Bullets", "Shorten"] {
+            draft.composer = command
+            draft.submit()
+            #expect(draft.title == title)
+            #expect(draft.instruction == command)
+        }
+        workspace.endSession()
+        #expect(!draft.title.contains("Notebook"))
+        #expect(workspace.selected.title == blank)
+    }
+
+    @Test func titlesDistinguishDuplicateDraftsAndBoundLongNames() {
+        let first = workspace.selected
+        workspace.add()
+        let second = workspace.selected
+        #expect(first.title != second.title)
+        for draft in [first, second] {
+            draft.composer = "写：  上午逛博物馆\n下午看海"
+            draft.submit()
+            #expect(draft.title.hasSuffix("· 上午逛博物馆"))
+        }
+        #expect(first.title != second.title)
+        workspace.add()
+        workspace.selected.composer = "Plan: " + String(repeating: "图", count: 80)
+        workspace.selected.submit()
+        #expect(workspace.selected.title.contains("Plan: 图"))
+        #expect(workspace.selected.title.count <= 44)
+        workspace.endSession()
+    }
+
     @Test func separateDraftsCompleteInReverseAndNeverStealSelection() async throws {
         use(.offline)
         let first = workspace.selected
