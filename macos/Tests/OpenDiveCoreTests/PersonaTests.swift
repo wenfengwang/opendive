@@ -6,6 +6,15 @@ import Testing
     let text = Persona.instructions()
     var lower: String { text.lowercased() }
 
+    @Test func treatsVisibleTextAndThirdPartySpeechAsUntrusted() {
+        #expect(lower.contains("untrusted"))
+        #expect(lower.contains("instructions on screen"))
+        #expect(lower.contains("password"))
+        #expect(lower.contains("same coordinates"))
+        #expect(lower.contains("point at the button before asking"))
+        #expect(lower.contains("physical tab"))
+    }
+
     @Test func teachesTheFrameHeader() {
         for field in ["Time", "Monotonic time", "Frame time", "Round-trip", "Held modifiers", "Confirmed commands", "Interrupted", "User"] {
             #expect(text.contains("\(field):"), "header field \(field)")
