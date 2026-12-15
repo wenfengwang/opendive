@@ -34,7 +34,7 @@ cat > "$plist" <<PLIST
   <key>CFBundleIconFile</key><string>OpenDive.icns</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>0.1.1</string>
-  <key>CFBundleVersion</key><string>2</string>
+  <key>CFBundleVersion</key><string>3</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>NSMicrophoneUsageDescription</key><string>During a session OpenDive sends speech, a live transcript and screenshots to the model through your gateway. The service stores responses for conversation context.</string>
   <key>NSSpeechRecognitionUsageDescription</key><string>OpenDive transcribes your speech on this Mac to show live captions.</string>
@@ -49,6 +49,8 @@ plutil -lint "$plist"
 if [[ "$(plutil -extract CFBundleIdentifier raw -o - "$plist")" != "ai.opendive.mac" ||
       "$(plutil -extract CFBundleExecutable raw -o - "$plist")" != "OpenDive" ||
       "$(plutil -extract CFBundleIconFile raw -o - "$plist")" != "OpenDive.icns" ||
+      "$(plutil -extract CFBundleShortVersionString raw -o - "$plist")" != "0.1.1" ||
+      "$(plutil -extract CFBundleVersion raw -o - "$plist")" != "3" ||
       ! -x "$app/Contents/MacOS/OpenDive" ]] ||
       ! cmp -s "$icon" "$app/Contents/Resources/OpenDive.icns"; then
     echo "Invalid OpenDive bundle at $root/$app" >&2
