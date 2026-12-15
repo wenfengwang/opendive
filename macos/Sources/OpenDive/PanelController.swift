@@ -44,7 +44,6 @@ final class PanelController: NSObject, NSWindowDelegate {
             surface.isOpaque = false
             surface.backgroundColor = .clear
             surface.isReleasedWhenClosed = false
-            surface.appearance = NSAppearance(named: .darkAqua)
             surface.animationBehavior = .none
         }
 

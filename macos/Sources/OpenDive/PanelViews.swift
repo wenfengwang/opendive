@@ -16,53 +16,68 @@ struct WindowContent: View {
     let pin: () -> Void
     let settings: () -> Void
 
-    @Environment(\.accessibilityReduceTransparency) private var opaque
-    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.panelPalette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showProgress = false
     @State private var hovering = false
 
     var body: some View {
+        let outline = RoundedRectangle(cornerRadius: Layout.windowRadius, style: .continuous)
         ZStack(alignment: .topLeading) {
-            Theme.glass.opacity(opaque ? 1 : 0.92)
+            PanelSurface(color: palette.launcher)
+                .overlay(RadialGradient(
+                    colors: [Color(hex: palette.accent).opacity(0.07), .clear],
+                    center: .center, startRadius: 0, endRadius: 230
+                ))
 
             Text("OpenDive")
                 .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(.white)
+                .foregroundStyle(Color(hex: palette.text))
                 .frame(width: Layout.windowSize.width, height: titleBarHeight)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
             Rectangle()
-                .fill(.black.opacity(0.13))
+                .fill(palette.hairline)
                 .frame(height: 1)
                 .offset(y: titleBarHeight - 1)
 
             HStack(spacing: 0) {
                 UtilityButton(
                     symbol: model.pinned ? "pin.fill" : "pin",
+                    color: model.pinned ? palette.accent : palette.pin,
                     label: model.pinned ? "Unpin window" : "Keep window on top",
                     action: pin
                 )
                 .accessibilityValue(model.pinned ? "On" : "Off")
-                UtilityButton(symbol: "gearshape", label: "Settings", action: settings)
+                UtilityButton(symbol: "gearshape", color: palette.accent, label: "Settings", action: settings)
             }
             .position(x: Layout.windowSize.width - 46, y: Layout.utilityCenterY(titleHeight: titleBarHeight))
 
             Button(action: start) {
                 Group {
                     if showProgress && model.preparing {
-                        ProgressView().controlSize(.small)
+                        TimelineView(.animation(minimumInterval: 1 / 30, paused: reduceMotion)) { context in
+                            let turn = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1)
+                            Circle().trim(from: 0, to: 0.74)
+                                .stroke(style: StrokeStyle(lineWidth: 2.2, lineCap: .round))
+                                .frame(width: 16, height: 16)
+                                .rotationEffect(.degrees(reduceMotion ? 0 : turn * 360))
+                        }
                     } else {
                         Image(systemName: "play.fill")
                             .resizable().scaledToFit()
                             .frame(width: 18, height: 20)
                             .offset(x: 2)
+                            .opacity(model.preparing ? 0.6 : 1)
                     }
                 }
-                .foregroundStyle(.white)
+                .foregroundStyle(Color(hex: palette.playInk))
                 .frame(width: Layout.playFrame.width, height: Layout.playFrame.height)
+                .contentShape(Circle())
             }
-            .buttonStyle(PlayStyle(pressed: model.pressed || model.preparing, hovering: hovering))
+            .buttonStyle(PanelButtonStyle(kind: .play, hovering: hovering, pressed: model.pressed))
             .keyboardShortcut(.defaultAction)
+            .disabled(model.preparing)
             .onHover { hovering = $0 }
             .accessibilityLabel(model.preparing ? "Preparing session" : "Start session")
             .accessibilityIdentifier("startSession")
@@ -71,12 +86,13 @@ struct WindowContent: View {
 
             Text(showProgress && model.preparing ? "Preparing session…" : "Click to start a session")
                 .font(.system(size: 12))
-                .foregroundStyle(.white.opacity(contrast == .increased ? 1 : 0.73))
+                .foregroundStyle(Color(hex: palette.hint))
                 .accessibilityHidden(true)
                 .position(x: Layout.playFrame.midX, y: Layout.hintCenterY)
         }
         .frame(width: Layout.windowSize.width, height: Layout.windowSize.height)
-        .clipShape(RoundedRectangle(cornerRadius: Layout.windowRadius, style: .continuous))
+        .clipShape(outline)
+        .overlay(outline.strokeBorder(palette.hairline, lineWidth: 0.6).allowsHitTesting(false))
         .task(id: model.preparing) {
             showProgress = false
             guard model.preparing else { return }
@@ -88,54 +104,77 @@ struct WindowContent: View {
 
 private struct UtilityButton: View {
     let symbol: String
+    let color: UInt32
     let label: String
     let action: () -> Void
-    @Environment(\.colorSchemeContrast) private var contrast
     @State private var hovering = false
 
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 16, weight: .light))
-                .foregroundStyle(.white.opacity(hovering || contrast == .increased ? 1 : 0.67))
+                .font(.system(size: 16))
+                .foregroundStyle(Color(hex: color))
                 .frame(width: 32, height: 32)
-                .background(.white.opacity(hovering ? 0.1 : 0), in: Circle())
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PanelButtonStyle(kind: .utility, hovering: hovering))
         .onHover { hovering = $0 }
         .help(label)
         .accessibilityLabel(label)
     }
 }
 
-private struct PlayStyle: ButtonStyle {
-    let pressed: Bool
+private struct PanelButtonStyle: ButtonStyle {
+    enum Kind { case utility, play, stop }
+    let kind: Kind
     let hovering: Bool
+    var pressed = false
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.panelPalette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeBody(configuration: Configuration) -> some View {
-        let down = pressed || configuration.isPressed
-        let top = down ? 0.13 : (hovering ? 0.26 : 0.21)
-        let bottom = down ? 0.06 : (hovering ? 0.15 : 0.095)
+        let state = PanelControlState(enabled: enabled, hovering: hovering, pressed: pressed || configuration.isPressed)
         configuration.label
-            .background {
-                Circle().fill(
-                    LinearGradient(colors: [.white.opacity(top), .white.opacity(bottom)],
-                                   startPoint: .top, endPoint: .bottom)
-                )
-                if down {
-                    let radius = Layout.playFrame.width / 2
-                    Circle().fill(RadialGradient(
-                        colors: [.clear, .black.opacity(0.12)],
-                        center: UnitPoint(x: 0.5, y: 0.52), startRadius: radius - 6, endRadius: radius
-                    ))
-                }
+            .opacity(enabled || kind == .play ? 1 : 0.6)
+            .background { background(state) }
+            .animation(reduceMotion ? nil : .easeOut(duration: Morph.pressDuration), value: state)
+    }
+
+    @ViewBuilder
+    private func background(_ state: PanelControlState) -> some View {
+        let down = state == .pressed
+        let hot = state == .hovered
+        let accent = Color(hex: palette.accent)
+        switch kind {
+        case .utility:
+            if down || hot {
+                let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+                shape.fill(down ? accent.opacity(0.12) : Color.white.opacity(palette.dark ? 0.1 : 0.85))
+                    .overlay(shape.strokeBorder(palette.hairline, lineWidth: 0.5))
+                    .padding(2)
             }
-            .overlay(Circle().strokeBorder(.white.opacity(down ? 0.21 : 0.28), lineWidth: 1))
-            .contentShape(Circle())
-            .animation(reduceMotion ? nil : .easeOut(duration: Morph.pressDuration), value: down)
-            .animation(reduceMotion ? nil : .easeOut(duration: Morph.pressDuration), value: hovering)
+        case .play:
+            let teal = Color(hex: palette.playInk)
+            let inset = down || state == .disabled
+            Circle().fill(LinearGradient(colors: [.white, Color(hex: 0xF9FCFC)], startPoint: .top, endPoint: .bottom))
+                .shadow(color: .black.opacity(inset ? 0.02 : 0.075), radius: inset ? 1 : 2, y: 1)
+                .shadow(color: teal.opacity(inset ? 0.04 : hot ? 0.17 : 0.12), radius: inset ? 2 : 7, y: inset ? 1 : 4)
+            Circle().fill(teal.opacity(inset ? 0.11 : hot ? 0.04 : 0))
+            if down {
+                let radius = Layout.playFrame.width / 2
+                Circle().fill(RadialGradient(
+                    colors: [.clear, .black.opacity(0.12)],
+                    center: UnitPoint(x: 0.5, y: 0.52), startRadius: radius - 6, endRadius: radius
+                ))
+            }
+            Circle().strokeBorder(.white.opacity(0.95), lineWidth: 2)
+            Circle().strokeBorder(teal.opacity(palette.increasedContrast ? 0.8 : hot || down ? 0.35 : 0.15), lineWidth: 0.7)
+        case .stop:
+            let pill = RoundedRectangle(cornerRadius: Layout.stopFrame.height / 2, style: .circular)
+            pill.fill(Color(hex: palette.stopFill(state)))
+                .overlay(pill.strokeBorder(accent.opacity(palette.increasedContrast ? 0.75 : hot ? 0.19 : 0.08), lineWidth: 0.5))
+        }
     }
 }
 
@@ -164,15 +203,17 @@ struct BarContent: View {
     @ObservedObject var model: SessionBarModel
     let stop: () -> Void
     let moved: () -> Void
-    @Environment(\.accessibilityReduceTransparency) private var opaque
+    @Environment(\.panelPalette) private var palette
     @State private var hovering = false
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            Capsule().fill(Theme.barGlass.opacity(opaque ? 1 : 0.91))
+            PanelSurface(color: palette.bar).clipShape(Capsule())
             Waveform(levels: model.levels)
+                .foregroundStyle(Color(hex: palette.accent))
                 .position(x: Layout.waveFrame.midX, y: Layout.waveFrame.midY)
             TranscriptLine(transcript: model.transcript)
+                .foregroundStyle(Color(hex: palette.text))
                 .frame(width: Layout.transcriptFrame.width, height: Layout.transcriptFrame.height)
                 .position(x: Layout.transcriptFrame.midX, y: Layout.transcriptFrame.midY)
             PointerArea(onDragEnd: moved)
@@ -180,13 +221,12 @@ struct BarContent: View {
                 .accessibilityHidden(true)
             Button(action: stop) {
                 Text("Stop")
-                    .font(.system(size: 14))
-                    .foregroundStyle(.white)
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(Color(hex: palette.stopInk))
                     .frame(width: Layout.stopFrame.width, height: Layout.stopFrame.height)
-                    .background(.white.opacity(hovering ? 0.27 : 0.17), in: Capsule())
                     .contentShape(Capsule())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PanelButtonStyle(kind: .stop, hovering: hovering))
             .onHover { hovering = $0 }
             .accessibilityLabel("Stop session")
             .accessibilityIdentifier("stopSession")
@@ -194,7 +234,7 @@ struct BarContent: View {
             .position(x: Layout.stopFrame.midX, y: Layout.stopFrame.midY)
         }
         .frame(width: Layout.barSize.width, height: Layout.barSize.height)
-        .overlay(Capsule().strokeBorder(.white.opacity(0.12), lineWidth: 0.5).allowsHitTesting(false))
+        .overlay(Capsule().strokeBorder(palette.hairline, lineWidth: 0.6).allowsHitTesting(false))
     }
 }
 
@@ -207,7 +247,6 @@ private struct Waveform: View {
         HStack(spacing: 2) {
             ForEach(levels.indices, id: \.self) { index in
                 Capsule()
-                    .fill(.white)
                     .frame(width: 2, height: idle[index] + (reduceMotion ? 0 : levels[index] * 10))
             }
         }
@@ -238,7 +277,6 @@ private struct TranscriptLine: View {
                 }
             }
             .font(.system(size: 13))
-            .foregroundStyle(.white)
             .clipped()
             .mask {
                 LinearGradient(
