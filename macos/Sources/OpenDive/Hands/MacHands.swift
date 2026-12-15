@@ -35,12 +35,14 @@ final class MacHands: ComputerHands {
 
     private let takeover: any TakeoverState
     private let marks: MarkOverlay
+    private let observedFocus: () -> Focus?
     private let apps = InstalledApps()
     private let source: CGEventSource?
 
-    init(takeover: any TakeoverState, marks: MarkOverlay) {
+    init(takeover: any TakeoverState, marks: MarkOverlay, observedFocus: @escaping () -> Focus?) {
         self.takeover = takeover
         self.marks = marks
+        self.observedFocus = observedFocus
         let source = CGEventSource(stateID: .privateState)
         source?.userData = SyntheticInput.sourceUserData
         // By default the system ignores the user's own input for a moment after a synthetic
@@ -235,7 +237,7 @@ final class MacHands: ComputerHands {
     // MARK: Keyboard
 
     private func type(_ text: String) async throws {
-        let focus = try Self.keyboardFocus(for: .typeText(text))
+        let focus = try keyboardFocus(for: .typeText(text))
         let chunks = TypingPlan.chunks(text)
         try await KeyboardLayout.withPlainTyping {
             for chunk in chunks {
@@ -262,7 +264,7 @@ final class MacHands: ComputerHands {
     }
 
     private func press(_ keys: [String]) async throws {
-        let focus = try Self.keyboardFocus(for: .pressKeys(keys))
+        let focus = try keyboardFocus(for: .pressKeys(keys))
         let chord = try KeyChord(keys, characterKeyCodes: KeyboardLayout.characterKeyCodes())
         // Input methods ignore shortcuts with cmd or ctrl, so only plain keys need a plain layout.
         let isShortcut = keys.contains { $0 == "cmd" || $0 == "ctrl" }
@@ -346,7 +348,7 @@ final class MacHands: ComputerHands {
 
     // MARK: Input focus
 
-    private struct Element: Equatable {
+    struct Element: Equatable {
         let raw: AXUIElement
 
         static func == (lhs: Element, rhs: Element) -> Bool {
@@ -354,7 +356,7 @@ final class MacHands: ComputerHands {
         }
     }
 
-    private typealias Focus = InputFocus<Element>
+    typealias Focus = InputFocus<Element>
 
     private static func foreground() -> Int32? {
         NSWorkspace.shared.frontmostApplication?.processIdentifier
@@ -367,13 +369,16 @@ final class MacHands: ComputerHands {
         }
     }
 
-    private static func keyboardFocus(for action: ComputerAction) throws -> Focus {
-        let focus = try Focus(foreground: foreground) {
+    static func observeKeyboardFocus() -> Focus? {
+        try? Focus(foreground: foreground) {
             ActionTarget.focusedElement().map(Element.init)
         }
-        // The field may have changed since the runner's permission check. Validate again
-        // after capturing it, then check its identity immediately before each input.
-        guard ActionTarget.allowsKeyboard(action) else { throw InputFocusChanged() }
+    }
+
+    private func keyboardFocus(for action: ComputerAction) throws -> Focus {
+        // Retain this observation through layout switching, modifier keys and text chunks.
+        guard let focus = observedFocus(),
+              ActionTarget.allowsKeyboard(action, on: try focus.requireTarget().raw) else { throw InputFocusChanged() }
         return focus
     }
 

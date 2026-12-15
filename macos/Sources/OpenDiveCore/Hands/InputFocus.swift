@@ -4,7 +4,7 @@ package struct InputFocusChanged: Error {
 }
 
 /// The original foreground application and, for an action that commits input, its target.
-/// Keep the snapshot local to one action so a newer task cannot overwrite it during a delay.
+/// Keep a local copy for every action so a later observation cannot retarget it mid-input.
 @MainActor
 package struct InputFocus<Element: Equatable> {
     private let foreground: () -> Int32?
@@ -30,10 +30,14 @@ package struct InputFocus<Element: Equatable> {
         guard foreground() == process else { throw InputFocusChanged() }
     }
 
-    package func requireTarget() throws {
+    @discardableResult
+    package func requireTarget() throws -> Element {
+        try Task.checkCancellation()
         try requireForeground()
         guard let original, target?() == original else { throw InputFocusChanged() }
         // Even a bounded Accessibility query may finish after a different app has taken focus.
         try requireForeground()
+        try Task.checkCancellation()
+        return original
     }
 }

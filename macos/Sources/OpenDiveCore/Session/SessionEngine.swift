@@ -14,6 +14,7 @@ public enum SessionEvent: Equatable, Sendable {
 @MainActor
 public final class SessionEngine {
     package var timing: TimingLog?
+    package var observeKeyboardFocus: (@MainActor () -> Void)?
     static let maximumSteps = 12
     private static let maximumCommands = 8
     private let responder: any GatewayResponding
@@ -112,6 +113,8 @@ public final class SessionEngine {
         for step in 0..<Self.maximumSteps {
             try Task.checkCancellation()
             timing?.record(.captureStarted)
+            observeKeyboardFocus?()
+            try Task.checkCancellation()
             guard let snapshot = await capture(), Self.isRecent(snapshot.0) else {
                 throw ToolError("OpenDive couldn't capture the screen. Check Screen Recording access.")
             }
@@ -164,6 +167,7 @@ public final class SessionEngine {
         var parser = StepParser()
         var results: [String] = []
         var blocked = false
+        var needsFocusObservation = false
         var confirmation: (SessionCommand, String)?
         var completed = false
         for try await event in stream {
@@ -239,6 +243,24 @@ public final class SessionEngine {
                         // "confirm cancel" later in this same response.
                         confirmation = (command, line)
                         continue
+                    }
+                    // Apps may move focus asynchronously after clicks or navigation.
+                    // Never type against the previous image while the new field settles.
+                    switch command {
+                    case .action(.typeText), .action(.pressKeys):
+                        if needsFocusObservation {
+                            timing?.record(.actionBlocked, command: command)
+                            results.append("\(line): stale keyboard focus (observe again)")
+                            blocked = true
+                            continue
+                        }
+                        if case .action(.pressKeys(let keys)) = command {
+                            needsFocusObservation = keys == ["cmd", "l"] || keys == ["cmd", "f"] ||
+                                keys.contains { ["tab", "return", "escape"].contains($0) }
+                        }
+                    case .action(.click), .action(.drag), .action(.openApp), .action(.openURL):
+                        needsFocusObservation = true
+                    default: break
                     }
                     let result = try await execute(command, snapshot: snapshot)
                     results.append("\(line): \(result)")

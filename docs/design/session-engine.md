@@ -72,6 +72,8 @@ Before dispatching an action, the app captures the display again and checks for 
 
 - The mean absolute change across the display must be below 12.
 - At a pointer target, the mean change in a 3 × 3 neighborhood must be below 24 and the center cell’s change below 80. Drags check both ends.
+- At the start of each model observation, the app remembers the focused Accessibility element locally. It must still match before keyboard dispatch, each key-down and each chunk of text. Missing or changed focus blocks input. Idle screen samples do not query keyboard focus.
+- After a click, drag, app or URL launch, or a shortcut that may switch fields, keyboard input needs a new model observation. A pending command from the old view is discarded even if focus has yet to move.
 - Pending clicks also use local samples during the countdown and a new capture immediately before clicking.
 
 These checks can miss small changes, switches between similar windows in the same app, and changes after the final check. They can also reject an otherwise valid command when unrelated content changes.

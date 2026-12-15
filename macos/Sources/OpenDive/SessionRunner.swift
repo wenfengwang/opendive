@@ -10,7 +10,8 @@ final class SessionRunner {
     private let screen = ScreenCapturer()
     private let monitor = TakeoverMonitor()
     private let marks = MarkOverlay()
-    private lazy var hands = MacHands(takeover: monitor, marks: marks)
+    private var requestFocus: MacHands.Focus?
+    private lazy var hands = MacHands(takeover: monitor, marks: marks, observedFocus: { [weak self] in self?.requestFocus })
     private let countdown = ClickCountdown()
     private var engine: SessionEngine?
     private var events: Task<Void, Never>?
@@ -71,6 +72,7 @@ final class SessionRunner {
             onEvent: { [weak self] in self?.handle($0) }
         )
         engine?.timing = timing
+        engine?.observeKeyboardFocus = { [weak self] in self?.requestFocus = MacHands.observeKeyboardFocus() }
         monitor.onTakeover = { [weak self] in
             guard let self, self.active else { return }
             self.timing?.record(.takeover)
@@ -114,6 +116,7 @@ final class SessionRunner {
         monitor.stop()
         screen.stop()
         lastFrame = nil
+        requestFocus = nil
         io.voice.onStartedSpeaking = nil
         timing?.finish()
         timing = nil
@@ -191,8 +194,10 @@ final class SessionRunner {
             }
             panel.updateTranscript(text)
         case .action, .actionResult: break
-        case .interrupted: timing?.record(.interrupted)
-        case .idle: break
+        case .interrupted:
+            requestFocus = nil
+            timing?.record(.interrupted)
+        case .idle: requestFocus = nil
         case .failure(let message):
             resetApproval()
             timing?.record(.failed)
@@ -269,7 +274,8 @@ final class SessionRunner {
                 }
             }
         case .typeText, .pressKeys:
-            guard ActionTarget.allowsKeyboard(action) else { return "failed: protected input or uncertain focus" }
+            guard let requestFocus, let field = try? requestFocus.requireTarget() else { return "stale keyboard focus" }
+            guard ActionTarget.allowsKeyboard(action, on: field.raw) else { return "failed: protected input or uncertain focus" }
         default:
             break
         }

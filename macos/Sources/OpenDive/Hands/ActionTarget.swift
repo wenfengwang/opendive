@@ -39,8 +39,7 @@ enum ActionTarget {
         return (field as! AXUIElement)
     }
 
-    static func allowsKeyboard(_ action: ComputerAction) -> Bool {
-        guard let target = focusedElement() else { return false }
+    static func allowsKeyboard(_ action: ComputerAction, on target: AXUIElement) -> Bool {
         AXUIElementSetMessagingTimeout(target, 0.08)
         guard let role = attribute(target, kAXRoleAttribute) as? String,
               attribute(target, kAXSubroleAttribute) as? String != kAXSecureTextFieldSubrole else { return false }

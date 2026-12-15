@@ -59,6 +59,30 @@ struct InputFocusTests {
         #expect(typed == [.text("first")])
     }
 
+    @Test func fieldIdentityComesFromObservationNotTheFirstKeystroke() throws {
+        let desktop = Desktop()
+        let observed = try desktop.focus()
+        #expect(try observed.requireTarget() == "first")
+        desktop.element = "retargeted"
+        #expect(throws: InputFocusChanged.self) { try observed.requireTarget() }
+        desktop.element = nil
+        #expect(throws: InputFocusChanged.self) { try observed.requireTarget() }
+    }
+
+    @Test func cancellationDuringLookupCannotAuthorizeTheFirstKeystroke() async {
+        let desktop = Desktop()
+        let task = Task { @MainActor in
+            let observed = try InputFocus(foreground: { desktop.pid }, target: {
+                desktop.lookups += 1
+                if desktop.lookups == 2 { withUnsafeCurrentTask { $0?.cancel() } }
+                return desktop.element
+            })
+            _ = try observed.requireTarget()
+            Issue.record("Used a field from a cancelled observation")
+        }
+        await #expect(throws: CancellationError.self) { try await task.value }
+    }
+
     @Test func foregroundChangeDuringAnElementLookupAborts() throws {
         let desktop = Desktop()
         let focus = try InputFocus(foreground: { desktop.pid }, target: {

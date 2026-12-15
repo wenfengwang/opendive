@@ -85,6 +85,48 @@ private final class SessionFixture {
 @MainActor
 @Suite("Session engine")
 struct SessionEngineTests {
+    @Test func retargetedKeyboardWaitsForANewObservationEvenWhenPixelsAndPIDMatch() async throws {
+        let f = SessionFixture()
+        var field: String? = "first"
+        var observed: InputFocus<String>?
+        var entered = [String]()
+        var observations = [Int]()
+        f.engine.observeKeyboardFocus = { [unowned f] in
+            observations.append(f.captures)
+            observed = try? InputFocus(foreground: { 17 }, target: { field })
+        }
+        f.result = { _ in
+            guard let observed, let original = try? observed.requireTarget() else { return "stale keyboard focus" }
+            entered.append(original)
+            return "typed"
+        }
+        f.submit()
+        try await waitFor { f.requests.count == 1 }
+        field = "second"
+        try await f.answer(0, "type \"wrong\"\npress delete")
+        try await waitFor { f.requests.count == 2 }
+        #expect(entered.isEmpty)
+        #expect(try f.header(1).contains("stale keyboard focus"))
+        try await f.answer(1, "type \"correct\"")
+        try await f.answer(2, "Done.")
+        try await waitFor { f.events.last == .idle }
+        #expect(entered == ["second"])
+        #expect(observations == [0, 2, 4])
+    }
+
+    @Test func clickThenTypeNeedsAnotherFrameEvenBeforeFocusSettles() async throws {
+        let f = SessionFixture()
+        f.submit()
+        try await f.answer(0, "click 10 20\ntype \"too soon\"\npress delete")
+        try await waitFor { f.requests.count == 2 }
+        #expect(f.commands == [.action(.click(x: 10, y: 20, button: .left, count: 1))])
+        #expect(try f.header(1).contains("stale keyboard focus"))
+        try await f.answer(1, "type \"after observation\"")
+        try await f.answer(2, "Done.")
+        try await waitFor { f.events.last == .idle }
+        #expect(f.commands.last == .action(.typeText("after observation")))
+    }
+
     @Test func timesFirstCompleteOutputsBeforeValidationAndResetsForNextResponse() async throws {
         let f = SessionFixture()
         let timing = try TimingFixture()
