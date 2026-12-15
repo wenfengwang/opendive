@@ -13,6 +13,7 @@ These findings describe **OpenAI’s Skydive**, plus our own real-time experimen
 | Research note | Key finding |
 | --- | --- |
 | [How Skydive works](docs/research/skydive.md) | GPT-6.1 Terra receives screen updates while actions run and can act before the speaker finishes. The public Terra API doesn’t offer the same continuous audio and video inputs. |
+| [How audio and video reach the model](docs/research/skydive-media-path.md) | Speech enters the model as native audio tokens. The Mac app streams H.264 desktop video and Opus audio over WebRTC, the engine consumes one timestamped picture at a time, and actions come back as server-parsed command updates in picture coordinates. No public API offers this path. |
 | [Where the speedup comes from](docs/research/performance.md) | The 17× and 26× gains measure reactions to a visual target. On OSWorld 2.1, time per desktop task fell from about 11 minutes to 2. |
 | [Safety, user control and privacy](docs/research/safety.md) | A safety check can block a proposed action. Moving the mouse can pause control temporarily. Stop ends the task without undoing earlier actions. |
 | [Working alongside Skydive](docs/research/skydive-ux.md) | Short instructions like “make it bigger” work because the user and the agent see the same screen. The user watches the result and steps in when something looks off. |
