@@ -10,6 +10,7 @@ final class SettingsController: NSObject, NSWindowDelegate, ObservableObject {
 
     var isKeyWindow: Bool { window?.isKeyWindow == true }
     var onClose: (() -> Void)?
+    var showWelcomeGuide: (() -> Void)?
 
     func show(message: String? = nil) {
         if let message { notice = message }
@@ -52,6 +53,13 @@ private struct SettingsForm: View {
                 LiveSessionSettingsView()
                 OpenAIVoiceSettingsView()
                 SettingsPermissions()
+                Section {
+                    HStack {
+                        Text("Set up your account and permissions step by step.")
+                        Spacer()
+                        Button("Show Welcome Guide") { controller.showWelcomeGuide?() }
+                    }
+                }
             }
             .formStyle(.grouped)
             Divider()

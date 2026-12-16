@@ -6,6 +6,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var controller: PanelController!
     private var statusItem: NSStatusItem!
     private let settings = SettingsController()
+    private lazy var onboarding = OnboardingController(chatGPT: settings.chatGPT)
     private let history = SessionHistoryController()
     private let liveDetails = LiveDetailsController()
     private var runner: LiveSessionRunner?
@@ -34,13 +35,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         settings.onClose = { [weak self] in self?.yieldFocusIfInSession() }
         history.onClose = { [weak self] in self?.yieldFocusIfInSession() }
+        settings.showWelcomeGuide = { [weak self] in self?.onboarding.show(fromStart: true) }
+        onboarding.onClose = { [weak self] in self?.controller.showWindow() }
+        onboarding.onStartSession = { [weak self] in self?.startSession() }
         history.liveDirectory = { [weak self] in self?.runner?.recordDirectory }
         history.onWindowsChanged = { [weak self] in self?.runner?.showOwnWindowsInVideo() }
 
         NSApp.mainMenu = makeMainMenu()
         makeStatusItem()
         watchFrontmostApp()
-        controller.showWindow()
+        if onboarding.showsAtLaunch {
+            onboarding.show()
+        } else {
+            controller.showWindow()
+        }
     }
 
     // MARK: Focus
@@ -208,6 +216,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             settings.close()
         } else if history.isKeyWindow {
             history.close()
+        } else if onboarding.isKeyWindow {
+            onboarding.close()
         } else {
             controller.close()
         }
