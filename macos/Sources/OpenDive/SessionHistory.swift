@@ -225,13 +225,13 @@ final class LiveDetailsController: NSObject, NSWindowDelegate {
         let model = SessionHistoryModel(liveDirectory: { live })
         model.start(selecting: live)
         let panel = NSPanel(
-            contentRect: Self.frame(size: NSSize(width: 460, height: 400), bar: bar),
+            contentRect: NSRect(x: 0, y: 0, width: 460, height: 400),
             styleMask: [.titled, .closable, .resizable, .utilityWindow, .nonactivatingPanel],
             backing: .buffered,
             defer: false
         )
+        panel.setFrame(Self.frame(size: panel.frame.size, bar: bar), display: false)
         panel.title = "Live"
-        panel.isMovable = false
         panel.level = .floating
         panel.hidesOnDeactivate = false
         panel.becomesKeyOnlyIfNeeded = true
