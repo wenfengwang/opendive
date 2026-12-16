@@ -13,6 +13,28 @@ python3 -m venv .venv && .venv/bin/pip install -e '.[dev]'
 
 Point the macOS client at `http://127.0.0.1:8080/realtime/sd` (`LiveWebRTCConfiguration.signalingURL`) with any bearer token, or the one given by `--token`.
 
+## Backends
+
+`--backend` picks what decides the commands. The default `script` replays a fixed sequence for contract tests.
+
+| Backend | Flags | What it is | Needs |
+| --- | --- | --- | --- |
+| `qwen` (recommended) | `--turn-policy draft --turn-seconds 0.25 --unit-seconds 0.25 --chat-url URL` | Qwen3-Omni-30B-A3B behind vLLM, one request per spoken request with the frame and the speech; a draft starts after 0.25 s of silence and its pointer and keyboard commands are released when a completeness judge says the sentence is finished | a running vLLM server, about 68 GB of GPU |
+| `qwen` | `--turn-policy silence --turn-seconds 1.5` | the same model, answering after a fixed silence window (the baseline) | the same |
+| `qwen` | `--stop reminder\|judge\|loop\|judge+loop` | the same, with a stop policy that ends the turn once the request is done; off by default (`docs/research/explore-i-stop.md`) | the same |
+| `minicpm` | `--model DIR` | MiniCPM-o 4.5 deciding and writing coordinates itself; weak clicks | one GPU, 21 GB |
+| `minicpm` | `--model DIR --grounder-url URL` | MiniCPM-o writes `click "the blue Submit button"` and a Holo grounder places it | the grounder server (Transformers 5 environment) |
+| `minicpm` | `--model DIR --lora ADAPTER [--grounder-url URL]` | MiniCPM-o with the PEFT adapter of `docs/research/explore-e-sft.md`, merged at load: valid command syntax, Chinese, no early action on half sentences, one command per turn for multi-step forms | the adapter directory |
+
+Recommended start:
+
+```
+vllm serve Qwen/Qwen3-Omni-30B-A3B-Instruct --served-model-name qwen3omni --dtype bfloat16 --max-model-len 16384 --gpu-memory-utilization 0.70 --max-num-seqs 8 --enable-prefix-caching --limit-mm-per-prompt '{"image":1,"audio":4,"video":0}' --attention-backend TRITON_ATTN --mm-encoder-attn-backend TORCH_SDPA --moe-backend triton
+.venv/bin/python -m sd_server --port 8080 --token local --backend qwen --turn-policy draft --turn-seconds 0.25 --unit-seconds 0.25 --chat-url http://127.0.0.1:8000/v1 --chat-model qwen3omni
+```
+
+The three vLLM attention and MoE flags are needed on RTX PRO 6000 Blackwell (sm_120) drivers where the default kernels fail. The survey of all routes is `docs/research/sd-endpoint-open-models.md`.
+
 ## Check without macOS
 
 ```
