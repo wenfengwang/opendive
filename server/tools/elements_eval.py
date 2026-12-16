@@ -3,6 +3,7 @@
     python elements_eval.py omniparser WEIGHTS_DIR CASES_DIR OUT.jsonl [--tokenizer MODEL_DIR] [--annotate DIR]
     python elements_eval.py --summary OUT.jsonl
 
+`match_hit` is whether matching the case's own target description against the element texts (elements/match.py) lands in the box.
 A case is recalled when the center of some element lies inside the target box, which is exactly when choosing that
 element would hit. `n_hit` counts how many elements do.
 """
@@ -17,6 +18,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 
 from sd_server.elements.base import serialize
+from sd_server.elements.match import match
 
 
 def run(args) -> None:
@@ -38,19 +40,23 @@ def run(args) -> None:
     warm = Image.open(Path(args.cases) / cases[0]["image"]).convert("RGB")
     for _ in range(3):
         extractor.extract(warm)
-    torch.cuda.reset_peak_memory_stats()
+    cuda = args.device == "cuda"
+    if cuda:
+        torch.cuda.reset_peak_memory_stats()
     if args.annotate:
         Path(args.annotate).mkdir(parents=True, exist_ok=True)
     with Path(args.out).open("w") as sink:
-        sink.write(json.dumps({"meta": {"load_s": load_s, "loaded_gb": torch.cuda.memory_allocated() / 2**30, "cases": len(cases)}}) + "\n")
+        sink.write(json.dumps({"meta": {"load_s": load_s, "loaded_gb": torch.cuda.memory_allocated() / 2**30 if cuda else 0, "cases": len(cases)}}) + "\n")
         for case in cases:
             image = Image.open(Path(args.cases) / case["image"]).convert("RGB")
             elements = extractor.extract(image)
             x0, y0, x1, y1 = case["box"]
             hits = [e for e in elements if x0 <= e.center[0] <= x1 and y0 <= e.center[1] <= y1]
             text = serialize(elements, image.size)
+            matched = match(case["target"], elements)
             row = {**{k: case[k] for k in ("id", "set", "group", "target", "box", "size")}, **extractor.last,
-                   "recalled": bool(hits), "n_hit": len(hits), "chars": len(text)}
+                   "recalled": bool(hits), "n_hit": len(hits), "chars": len(text),
+                   "matched": matched is not None, "match_hit": bool(matched and x0 <= matched.center[0] <= x1 and y0 <= matched.center[1] <= y1)}
             if tokenizer:
                 row["tokens"] = len(tokenizer(text)["input_ids"])
             sink.write(json.dumps(row) + "\n")
@@ -61,7 +67,7 @@ def run(args) -> None:
                     draw.rectangle(e.box, outline="red" if e.kind == "icon" else "green", width=2)
                 draw.rectangle(case["box"], outline="blue", width=3)
                 canvas.save(Path(args.annotate) / f"{case['id']}.png")
-        sink.write(json.dumps({"peak_gb": torch.cuda.max_memory_allocated() / 2**30}) + "\n")
+        sink.write(json.dumps({"peak_gb": torch.cuda.max_memory_allocated() / 2**30 if cuda else 0}) + "\n")
 
 
 def summary(path: str) -> None:
@@ -81,7 +87,8 @@ def summary(path: str) -> None:
             return
         ms = sorted(r["total_ms"] for r in group)
         toks = [r.get("tokens", r["chars"] / 3.5) for r in group]
-        print(f"  {label:26s} n={len(group):4d} recall {sum(r['recalled'] for r in group) / len(group):6.1%}  elements p50 {statistics.median(r['n'] for r in group):4.0f}  tokens p50 {statistics.median(toks):5.0f} max {max(toks):5.0f}  total p50 {statistics.median(ms):5.0f} ms p95 {ms[int(len(ms) * .95) - 1]:5.0f}  ocr p50 {statistics.median(r['ocr_ms'] for r in group):4.0f} detect p50 {statistics.median(r['detect_ms'] for r in group):4.0f}")
+        match = f" match-hit {sum(r['match_hit'] for r in group) / len(group):6.1%}" if "match_hit" in group[0] else ""
+        print(f"  {label:26s} n={len(group):4d} recall {sum(r['recalled'] for r in group) / len(group):6.1%}{match} elements p50 {statistics.median(r['n'] for r in group):4.0f}  tokens p50 {statistics.median(toks):5.0f} max {max(toks):5.0f}  total p50 {statistics.median(ms):5.0f} ms p95 {ms[int(len(ms) * .95) - 1]:5.0f}  ocr p50 {statistics.median(r['ocr_ms'] for r in group):4.0f} detect p50 {statistics.median(r['detect_ms'] for r in group):4.0f}")
 
     line("ALL", rows)
     for s in sorted({r["set"] for r in rows}):

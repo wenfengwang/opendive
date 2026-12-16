@@ -36,6 +36,7 @@ class OmniParserExtractor:
         self.ocr = RapidOCR()
         self.conf, self.iou, self.min_icon, self.max_icon_frac = conf, iou, min_icon, max_icon_frac
         self.last: dict[str, float] = {}
+        self.extract(Image.new("RGB", (IMGSZ, IMGSZ * 9 // 16), "white"))
 
     def extract(self, image: Image.Image) -> list[Element]:
         t0 = time.perf_counter()

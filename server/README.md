@@ -50,6 +50,8 @@ Inferred, not confirmed by the client code: HTTP status codes and error codes ot
 - `model/commandlang.py`: the line-based command text the prompt (`model/prompt.py`) asks for, and the parser that turns model text of any chunking into `begin`/`delta`/`ready` updates with coordinates scaled from a 0..1000 grid to frame pixels.
 - `engine.py`: the unit loop. Every `--unit-seconds` of media time it takes `audio.window` and the frame captured for that window, prefills both, streams the backend's text through the parser and emits the commands stamped with that frame's capture time. Command results and `input.text.append` become text for the next unit; `audio_clear` and an `interrupted` result call `interrupt()`, which cancels an open typing or label command. A backend slower than real time skips units (`max_lag_units`) instead of falling behind. Per-unit timings are in `session.engine.timings`.
 
+`--elements DIR` (OmniParser v2 weights, `icon_detect_v3`; needs `rapidocr` and `onnxruntime`) makes the engine extract a numbered element list from every frame that changed, feed it to the model as text and resolve `click #N` against the list of the frame the command was decided from. `docs/research/explore-b-elements.md` has the measurements; it is not the default.
+
 One loaded model serves one session at a time.
 
 ```

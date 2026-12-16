@@ -3,6 +3,8 @@
     python elements_bench.py MODEL_DIR WEIGHTS_DIR CASES_DIR OUT.jsonl --cond c0|c1 [--reps 5] [--sets synth,desktop] [--list system|text]
 
 c0: the model writes `click X,Y` on a 0..1000 grid from the frame alone (the step 4 prompt).
+c3: the model writes `click "description"` (the grounded prompt, no list in its context) and the description is matched to the text of
+the extractor's elements by string overlap.
 c1: the frame plus the numbered element list of OmniParserExtractor; the model writes `click #ID`.
 Each trial replays one spoken request ("Please click <target>.") over the same frame, one unit per second, until the
 first click command or `--max-units`. A hit is a click inside the target box; no command, a number outside the list
@@ -24,17 +26,18 @@ import scene
 from sd_server.elements.base import serialize
 from sd_server.model.backend import Listening, Text, TurnEnd
 from sd_server.model.commandlang import CommandParser, FrameRef, place
-from sd_server.model.prompt import ELEMENT_PROMPT, SYSTEM_PROMPT, elements_text
+from sd_server.elements.match import match
+from sd_server.model.prompt import ELEMENT_PROMPT, GROUNDED_PROMPT, SYSTEM_PROMPT
 
 SR = 16000
 
 
-def trial(backend, parser_cls, image, speech, prompt, listing, mode, max_units, lead):
+def trial(backend, parser_cls, image, speech, prompt, listing, mode, max_units, lead, header):
     audio = np.concatenate([np.zeros(lead * SR, np.float32), speech, np.zeros(max_units * SR, np.float32)])
     total = lead + int(np.ceil(len(speech) / SR)) + max_units
-    backend.reset(prompt + (("\n" + elements_text(listing)) if listing and mode == "system" else ""))
+    backend.reset(prompt + (("\n" + f"{header}\n{listing}") if listing and mode == "system" else ""))
     if listing and mode == "text":
-        backend.add_text(elements_text(listing))
+        backend.add_text(f"{header}\n{listing}")
     parser = parser_cls()
     ref = FrameRef(1, image.width, image.height)
     units = []
@@ -54,7 +57,7 @@ def trial(backend, parser_cls, image, speech, prompt, listing, mode, max_units, 
                 updates += parser.finish_line()
         units.append({"unit": unit, "text": text, "ms": (time.perf_counter() - t0) * 1000})
         for u in updates:
-            if u["op"] in ("ready", "pick") and u["command"]["type"] in ("computer.click", "computer.move"):
+            if u["op"] in ("ready", "pick", "ground") and u["command"]["type"] in ("computer.click", "computer.move"):
                 return units, u
     return units, None
 
@@ -65,7 +68,7 @@ def main() -> None:
     ap.add_argument("weights")
     ap.add_argument("cases")
     ap.add_argument("out")
-    ap.add_argument("--cond", required=True, choices=["c0", "c1"])
+    ap.add_argument("--cond", required=True, choices=["c0", "c1", "c3"])
     ap.add_argument("--reps", type=int, default=5)
     ap.add_argument("--sets")
     ap.add_argument("--limit", type=int)
@@ -73,7 +76,8 @@ def main() -> None:
     ap.add_argument("--list", default="text", choices=["system", "text"])
     ap.add_argument("--max-units", type=int, default=6)
     ap.add_argument("--lead", type=int, default=1)
-    ap.add_argument("--listing", help="jsonl of precomputed element lists keyed by image name")
+    ap.add_argument("--prompt-file", help="system prompt to use instead of the built-in one of the condition")
+    ap.add_argument("--header", default="Screen elements:", help="first line of the list text")
     args = ap.parse_args()
 
     cases = [json.loads(l) for l in (Path(args.cases) / "cases.jsonl").read_text().splitlines()]
@@ -89,12 +93,12 @@ def main() -> None:
     backend = MiniCPMBackend(args.model)
     extractor = None
     cache: dict[str, tuple] = {}
-    if args.cond == "c1":
+    if args.cond in ("c1", "c3"):
         from sd_server.elements.omniparser import OmniParserExtractor
 
         extractor = OmniParserExtractor(args.weights)
     speech_cache: dict[str, np.ndarray] = {}
-    prompt = ELEMENT_PROMPT if args.cond == "c1" else SYSTEM_PROMPT
+    prompt = Path(args.prompt_file).read_text() if args.prompt_file else ELEMENT_PROMPT if args.cond == "c1" else GROUNDED_PROMPT if args.cond == "c3" else SYSTEM_PROMPT
     out = Path(args.out)
     done = set()
     if out.exists():
@@ -117,10 +121,15 @@ def main() -> None:
                         cache[case["image"]] = (els, serialize(els, image.size), dict(extractor.last))
                     elements, listing, ext = cache[case["image"]]
                     row["extract_ms"] = ext["total_ms"]
-                units, update = trial(backend, CommandParser, image, speech_cache[case["target"]], prompt, listing, args.list, args.max_units, args.lead)
+                units, update = trial(backend, CommandParser, image, speech_cache[case["target"]], prompt, listing if args.cond == "c1" else None, args.list, args.max_units, args.lead, args.header)
                 point, status = None, "none"
                 if update is not None:
-                    if update["op"] == "pick":
+                    if update["op"] == "ground":
+                        chosen = match(update["target"], elements)
+                        status = "ok" if chosen else "no_match"
+                        if chosen:
+                            point = list(chosen.center)
+                    elif update["op"] == "pick":
                         chosen = next((e for e in elements if e.id == update["element"]), None)
                         status = "ok" if chosen else "bad_id"
                         if chosen:
