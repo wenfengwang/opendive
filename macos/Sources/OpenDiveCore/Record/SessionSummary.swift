@@ -28,6 +28,8 @@ public struct SessionSummary: Equatable, Sendable {
     public let endReason: String?
     public let utterances: Int
     public let replies: Int
+    public let transcripts: Int
+    public let transcriptFailures: Int
     public let actionsByStatus: [String: Int]
     public let actionsByCode: [String: Int]
     /// From the end of each utterance to the first service event that follows it.
@@ -44,6 +46,9 @@ public struct SessionSummary: Equatable, Sendable {
         endReason = ended?.meta["reason"]?.stringValue
         utterances = events.filter { $0.kind == SessionEventKind.userSpeechEnded }.count
         replies = events.filter { $0.kind == SessionEventKind.assistantReply }.count
+        let transcriptEvents = events.filter { $0.kind == SessionEventKind.userTranscript }
+        transcriptFailures = transcriptEvents.filter { $0.meta["error"] != nil }.count
+        transcripts = transcriptEvents.count - transcriptFailures
 
         var byStatus: [String: Int] = [:]
         var byCode: [String: Int] = [:]
@@ -73,6 +78,38 @@ public struct SessionSummary: Equatable, Sendable {
             }
         }
         return delays
+    }
+}
+
+/// What the user and the assistant said, in order. Each transcript is placed where its utterance
+/// ended rather than where the transcript arrived.
+public enum SessionConversation {
+    public static func lines(_ events: [SessionEvent]) -> [String] {
+        let transcripts = Dictionary(
+            events.filter { $0.kind == SessionEventKind.userTranscript }.compactMap { event in
+                event.meta["utterance"]?.doubleValue.map { (Int($0), event) }
+            },
+            uniquingKeysWith: { first, _ in first }
+        )
+        var lines: [(ms: Int, text: String)] = []
+        for event in events {
+            switch event.kind {
+            case SessionEventKind.userSpeechEnded:
+                let transcript = event.meta["utterance"]?.doubleValue.flatMap { transcripts[Int($0)] }
+                lines.append((event.ms, "user       " + said(transcript)))
+            case SessionEventKind.assistantReply:
+                lines.append((event.ms, "assistant  " + (event.content.map { $0["text"]?.stringValue ?? "" } ?? "(content not recorded)")))
+            default:
+                break
+            }
+        }
+        return lines.map { "\(SessionTimeline.clock($0.ms))  \($0.text)" }
+    }
+
+    private static func said(_ transcript: SessionEvent?) -> String {
+        guard let transcript else { return "(no transcript)" }
+        if let error = transcript.meta["error"]?.stringValue { return "(transcription failed: \(error))" }
+        return transcript.content?["text"]?.stringValue ?? "(content not recorded)"
     }
 }
 

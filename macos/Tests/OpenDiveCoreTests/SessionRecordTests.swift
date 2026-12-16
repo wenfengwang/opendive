@@ -233,6 +233,35 @@ struct SessionSummaryTests {
         #expect(SessionTimeline.lines([heard])[0].hasSuffix("你好"))
     }
 
+    @Test func conversationPutsWhatWasSaidWhereItWasSaid() {
+        let events = [
+            event(1, 1_000, SessionEventKind.userSpeechStarted, ["utterance": .number(1)]),
+            event(2, 2_000, SessionEventKind.userSpeechEnded, ["utterance": .number(1)]),
+            event(3, 3_000, SessionEventKind.assistantReply, ["command_id": .string("c1")], content: ["text": .string("好的")]),
+            event(4, 4_500, SessionEventKind.userTranscript, ["utterance": .number(1)], content: ["text": .string("打开 2048")]),
+            event(5, 6_000, SessionEventKind.userSpeechEnded, ["utterance": .number(2)]),
+            event(6, 8_000, SessionEventKind.userTranscript, ["utterance": .number(2), "error": .string("cancelled")]),
+            event(7, 9_000, SessionEventKind.userSpeechEnded, ["utterance": .number(3)]),
+            event(8, 9_500, SessionEventKind.assistantReply, ["command_id": .string("c2")]),
+        ]
+        #expect(SessionConversation.lines(events) == [
+            "+00:02.000  user       打开 2048",
+            "+00:03.000  assistant  好的",
+            "+00:06.000  user       (transcription failed: cancelled)",
+            "+00:09.000  user       (no transcript)",
+            "+00:09.500  assistant  (content not recorded)",
+        ])
+    }
+
+    @Test func countsTranscripts() {
+        let summary = SessionSummary(events: [
+            event(1, 0, SessionEventKind.userTranscript, ["utterance": .number(1)], content: ["text": .string("a")]),
+            event(2, 0, SessionEventKind.userTranscript, ["utterance": .number(2), "error": .string("cancelled")]),
+        ])
+        #expect(summary.transcripts == 1)
+        #expect(summary.transcriptFailures == 1)
+    }
+
     @Test func timelineFiltersByKindPrefix() {
         let lines = SessionTimeline.lines(events, kindPrefix: "action.")
         #expect(lines.count == 2)

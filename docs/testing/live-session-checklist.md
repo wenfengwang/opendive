@@ -18,7 +18,7 @@ The end-to-end behaviours a live session must get right, how to check each one, 
 
 Useful log lines: `Server event:` (what the service sent), `Action <name>: <result>` (what ran and why not), `Media (speech ended):` (what WebRTC actually sent), `Voice audible … ms after its label was shown`.
 
-Each session is also saved as a record. `.build/debug/opendive-sessions stats latest` gives counts and delays; `show latest --kind action.` lists every action and its result.
+Each session is also saved as a record. `.build/debug/opendive-sessions stats latest` gives counts, delays and the record's folder; `conversation latest` prints what was said on both sides; `show latest --kind action.` lists every action, its result and the screen picture it was decided on.
 
 ## Session
 

@@ -7,6 +7,7 @@ Usage: opendive-sessions [--root <folder>] <command>
 Commands:
   list                                List recorded sessions, newest first
   show <session> [--kind <prefix>]    Print a session's timeline
+  conversation <session>              Print what the user and the assistant said
   stats <session>                     Print counts and delays for a session
   export <session> [--without-media] [--output <file.zip>]
                                       Pack a session into a zip file
@@ -83,16 +84,26 @@ case "show":
     let archive = resolve(arguments.first)
     SessionTimeline.lines(archive.events, kindPrefix: kind).forEach { print($0) }
 
+case "conversation":
+    let archive = resolve(arguments.first)
+    SessionConversation.lines(archive.events).forEach { print($0) }
+
 case "stats":
     let archive = resolve(arguments.first)
     let summary = SessionSummary(events: archive.events)
+    func files(_ folder: String) -> Int {
+        (try? FileManager.default.contentsOfDirectory(atPath: archive.directory.appendingPathComponent(folder).path))?.count ?? 0
+    }
     print("""
     Session      \(archive.directory.lastPathComponent)
+    Folder       \(archive.directory.path)
     App          \(archive.metadata.appVersion) on macOS \(archive.metadata.osVersion)
     Settings     \(archive.metadata.settings.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: " "))
     Duration     \(seconds(summary.durationMilliseconds)), ended: \(summary.endReason ?? archive.metadata.endReason ?? "running")
     Utterances   \(summary.utterances)
     Replies      \(summary.replies)
+    Transcripts  \(summary.transcripts), failed \(summary.transcriptFailures)
+    Media        \(files("audio")) recordings, \(files("frames")) pictures
     Actions      \(counts(summary.actionsByStatus))
     Codes        \(counts(summary.actionsByCode))
     Speech end → first service event   \(describe(summary.firstServerEvent))
