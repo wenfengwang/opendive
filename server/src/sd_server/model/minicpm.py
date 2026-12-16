@@ -61,6 +61,7 @@ class MiniCPMBackend:
         self._texts.clear()
         self.trace.clear()
         self._interrupted = False
+        self.duplex.model.reset_session(reset_token2wav_cache=False)
         self.duplex.prepare(prefix_system_prompt=system_prompt)
 
     def add_text(self, text: str) -> None:

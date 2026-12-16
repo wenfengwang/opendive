@@ -196,13 +196,13 @@ def main() -> None:
     parser.add_argument("--width", type=int, default=1280)
     parser.add_argument("--height", type=int, default=720)
     parser.add_argument("--seed", type=int, help="jitter the button positions with this seed")
-    parser.add_argument("--grounder", help="Holo model directory: the model writes descriptions and this model finds them")
+    parser.add_argument("--grounder-url", help="grounding server (sd_server.grounding.serve): the model writes descriptions and that server finds them")
     args = parser.parse_args()
     grounder = None
-    if args.grounder:
-        from sd_server.grounding.holo import HoloGrounder
+    if args.grounder_url:
+        from sd_server.grounding.remote import RemoteGrounder
 
-        grounder = HoloGrounder(args.grounder)
+        grounder = RemoteGrounder(args.grounder_url)
     report = asyncio.run(run(args, grounder=grounder))
     Path(args.report).write_text(json.dumps(report, ensure_ascii=False, indent=1, default=str))
     print(json.dumps({k: report[k] for k in ("utterance", "connect_ms", "first_ready_after_speech_end_ms", "skipped_units", "mem_gb")}))

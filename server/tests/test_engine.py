@@ -242,3 +242,15 @@ async def test_a_description_without_a_grounder_is_reported_not_found(serve, cli
     session, client, _ = await start(serve, clients, backend)
     await until(lambda: len(backend.calls) >= 3)
     assert updates(client) == []
+
+
+async def test_a_grounder_that_fails_does_not_stop_later_commands(serve, clients):
+    class Broken(FakeGrounder):
+        def locate(self, image, target):
+            raise OSError("connection refused")
+
+    backend = FakeBackend(['click "the OK button"\n', "press enter\n", None, None])
+    session, client, _ = await start(serve, clients, backend, grounder=Broken())
+    await until(lambda: len(updates(client)) >= 1)
+    assert [u["command"]["type"] for u in updates(client)] == ["computer.press"]
+    assert session.engine.grounding[0]["found"] is False

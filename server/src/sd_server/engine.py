@@ -205,7 +205,10 @@ class Engine:
         started = time.perf_counter()
         located = None
         if self.grounder is not None:
-            located = await loop.run_in_executor(self._grounding, self.grounder.locate, image, target)
+            try:
+                located = await loop.run_in_executor(self._grounding, self.grounder.locate, image, target)
+            except Exception as error:
+                log.error("grounding %r failed: %r", target, error)
         self.grounding.append({"command_id": update["command_id"], "target": target, "ms": (time.perf_counter() - started) * 1000, "found": located is not None})
         if located is None:
             self.add_text(f'Command results: {update["command_id"]} {update["command"]["type"].removeprefix("computer.")} "{target}": failed (target not found on the screen)')

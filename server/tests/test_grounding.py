@@ -42,3 +42,50 @@ def test_the_fake_grounder_answers_from_its_table_and_records_calls():
     assert grounder.locate(image, "the unicorn") is None
     assert grounder.calls == [((64, 32), "the OK button"), ((64, 32), "the unicorn")]
     assert grounder.images[0] is image
+
+
+def serving(answers, delay=0.0):
+    import threading
+
+    from sd_server.grounding.remote import make_server
+
+    grounder = FakeGrounder(answers, delay=delay)
+    server = make_server(grounder)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return grounder, server, f"http://127.0.0.1:{server.server_address[1]}"
+
+
+def test_a_remote_grounder_sends_the_frame_and_the_description_and_returns_pixels_of_that_frame():
+    from sd_server.grounding.remote import RemoteGrounder
+
+    grounder, server, url = serving({"the OK button": (12.5, 30.0), "提交按钮": (1, 2)})
+    try:
+        remote = RemoteGrounder(url)
+        image = Image.new("RGB", (320, 180), "#123456")
+        assert remote.locate(image, "the OK button") == Located(12.5, 30.0)
+        assert remote.locate(image, "提交按钮") == Located(1, 2)
+        assert grounder.calls == [((320, 180), "the OK button"), ((320, 180), "提交按钮")]
+        assert grounder.images[0].getpixel((5, 5)) == (0x12, 0x34, 0x56)
+    finally:
+        server.shutdown()
+
+
+def test_a_remote_grounder_returns_none_when_the_server_finds_nothing():
+    from sd_server.grounding.remote import RemoteGrounder
+
+    _, server, url = serving({})
+    try:
+        assert RemoteGrounder(url).locate(Image.new("RGB", (16, 16)), "the unicorn") is None
+    finally:
+        server.shutdown()
+
+
+def test_a_remote_grounder_gives_up_after_its_timeout():
+    from sd_server.grounding.remote import RemoteGrounder
+
+    _, server, url = serving({"x": (1, 1)}, delay=1.0)
+    try:
+        with pytest.raises(OSError):
+            RemoteGrounder(url, timeout=0.2).locate(Image.new("RGB", (16, 16)), "x")
+    finally:
+        server.shutdown()

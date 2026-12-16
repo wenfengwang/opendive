@@ -220,7 +220,7 @@ async def interrupt(args, backend, grounder) -> dict:
     image, boxes = page_with(args)
     rig = await open_rig(args, backend, grounder, image)
     first = "Please type the following text: the quick brown fox jumps over the lazy dog near the river bank by the old mill"
-    rig.say(first, at=3.0)
+    rig.say(first, at=args.lead)
 
     started = await rig.sleep(30, until=lambda: any(u["op"] == "begin" for _, u in rig.updates()))
     await rig.sleep(args.after)
@@ -245,12 +245,12 @@ async def interrupt(args, backend, grounder) -> dict:
 
 
 LONG_PLAN = [
-    (5, "Please click the blue Submit button.", "click", "Submit"),
-    (35, "Please click the gray Cancel button.", "click", "Cancel"),
-    (65, "Please type hello world.", "text", None),
-    (95, "Please press the enter key.", "press", None),
-    (125, "Please scroll down.", "scroll", None),
-    (155, "Please click the blue Submit button.", "click", "Submit"),
+    (10, "Please click the blue Submit button.", "click", "Submit"),
+    (40, "Please click the gray Cancel button.", "click", "Cancel"),
+    (70, "Please type hello world.", "text", None),
+    (100, "Please press the enter key.", "press", None),
+    (130, "Please scroll down.", "scroll", None),
+    (160, "Please click the blue Submit button.", "click", "Submit"),
 ]
 
 
@@ -400,7 +400,7 @@ def main() -> None:
     parser.add_argument("model")
     parser.add_argument("report")
     parser.add_argument("scenario", choices=["single", "interrupt", "long", "multistep", "concurrent"])
-    parser.add_argument("--grounder")
+    parser.add_argument("--grounder-url", help="grounding server started with sd_server.grounding.serve")
     parser.add_argument("--window", default="off")
     parser.add_argument("--window-high", type=int, default=8000)
     parser.add_argument("--window-low", type=int, default=6000)
@@ -412,12 +412,12 @@ def main() -> None:
     parser.add_argument("--layout", default="default")
     parser.add_argument("--width", type=int, default=1280)
     parser.add_argument("--height", type=int, default=720)
-    parser.add_argument("--lead", type=float, default=3.0)
-    parser.add_argument("--seconds", type=float, default=16)
+    parser.add_argument("--lead", type=float, default=8.0)
+    parser.add_argument("--seconds", type=float, default=22)
     parser.add_argument("--reps", type=int, default=1)
     parser.add_argument("--mode", choices=["takeover", "speech"], default="speech")
     parser.add_argument("--after", type=float, default=0.5, help="interrupt scenario: seconds after the first typing update")
-    parser.add_argument("--duration", type=float, default=170)
+    parser.add_argument("--duration", type=float, default=185)
     parser.add_argument("--task", choices=list(MULTI_TASKS), default="five")
     parser.add_argument("--sessions", type=int, default=2)
     parser.add_argument("--share", action="store_true", help="concurrent scenario: both sessions share one loaded model")
@@ -429,10 +429,10 @@ def main() -> None:
         return MiniCPMBackend(args.model, window=args.window, window_high_tokens=args.window_high, window_low_tokens=args.window_low)
 
     grounder = None
-    if args.grounder:
-        from sd_server.grounding.holo import HoloGrounder
+    if args.grounder_url:
+        from sd_server.grounding.remote import RemoteGrounder
 
-        grounder = HoloGrounder(args.grounder)
+        grounder = RemoteGrounder(args.grounder_url)
     reports = []
     if args.scenario == "concurrent":
         first = load()

@@ -1,6 +1,6 @@
 """Runs smoke cases several times in one process (models loaded once) and writes one report per run.
 
-    python e2e_bench.py MODEL_DIR OUT_DIR --mode direct|grounded [--grounder HOLO_DIR] [--reps 5] [--cases submit,cancel,ok720,ok1080]
+    python e2e_bench.py MODEL_DIR OUT_DIR --mode direct|grounded [--grounder-url URL] [--reps 5] [--cases submit,cancel,ok720,ok1080]
 """
 
 import argparse
@@ -26,11 +26,11 @@ def main() -> None:
     parser.add_argument("model")
     parser.add_argument("out")
     parser.add_argument("--mode", choices=["direct", "grounded"], required=True)
-    parser.add_argument("--grounder")
+    parser.add_argument("--grounder-url")
     parser.add_argument("--reps", type=int, default=5)
     parser.add_argument("--cases", default=",".join(CASES))
-    parser.add_argument("--seconds", type=float, default=15)
-    parser.add_argument("--lead", type=float, default=3)
+    parser.add_argument("--seconds", type=float, default=22)
+    parser.add_argument("--lead", type=float, default=8)
     args = parser.parse_args()
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -40,9 +40,9 @@ def main() -> None:
     backend = MiniCPMBackend(args.model)
     grounder = None
     if args.mode == "grounded":
-        from sd_server.grounding.holo import HoloGrounder
+        from sd_server.grounding.remote import RemoteGrounder
 
-        grounder = HoloGrounder(args.grounder)
+        grounder = RemoteGrounder(args.grounder_url)
     for name in args.cases.split(","):
         for rep in range(args.reps):
             path = out / f"{args.mode}-{name}-{rep}.json"
