@@ -48,7 +48,7 @@ async def main_async(args: argparse.Namespace) -> None:
     out = Path(args.out)
     (out / "history").mkdir(parents=True, exist_ok=True)
     cfg = Config(backend=args.backend, unit_seconds=args.unit_seconds, silence_units=args.silence_units, temperature=args.temperature,
-                 freeze=args.freeze, tempo=args.tempo, gate=args.gate, prompt=args.prompt,
+                 freeze=args.freeze, reminder=args.reminder, tempo=args.tempo, gate=args.gate, prompt=args.prompt,
                  scripted=json.loads(args.scripted) if args.scripted else {})
     desktop = Desktop(args.display)
     desktop.start()
@@ -91,6 +91,7 @@ def main() -> None:
     p.add_argument("--shards", type=int, default=1)
     p.add_argument("--backend", default="qwen", choices=["qwen", "scripted"])
     p.add_argument("--freeze", action="store_true")
+    p.add_argument("--reminder", action="store_true", help="append a reminder to every command-results text")
     p.add_argument("--tempo", type=float, default=1.0)
     p.add_argument("--gate", default="boundary", choices=["boundary", "swift", "off"])
     p.add_argument("--unit-seconds", type=float, default=0.25)

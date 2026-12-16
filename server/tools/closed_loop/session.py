@@ -55,6 +55,7 @@ class Config:
     max_after_speech: float = 25.0
     prompt: str = "prompt_wait.txt"
     cursor: bool = True
+    reminder: bool = False
     scripted: dict[str, float] = field(default_factory=dict)
 
 
@@ -255,7 +256,7 @@ async def run_episode(ctx: Context, task: Task, cfg: Config, rep: int, workdir: 
     observe = lambda: to_obs(ctx.world.latest(SID), task.app)
     ctx.prompt = prompt_text(cfg.prompt) if cfg.prompt else SYSTEM_PROMPT
     ctx.backend = make_backend(cfg.backend, silence_units=cfg.silence_units, temperature=cfg.temperature, pause=clock.pause, resume=clock.resume,
-                               freeze=cfg.freeze, task=task, observe=observe, seed=rep, **cfg.scripted)
+                               freeze=cfg.freeze, reminder=cfg.reminder, task=task, observe=observe, seed=rep, **cfg.scripted)
     ctx.server.app[CONFIG]["system_prompt"] = ctx.prompt
     ctx.server.app[CONFIG]["engine"] = EngineConfig(unit_seconds=cfg.unit_seconds)
 

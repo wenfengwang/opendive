@@ -20,6 +20,7 @@ for group in "$@"; do
     gates)   run gate_swift 140 --tasks headline --reps 5 --backend qwen --gate swift
              run gate_off 160 --tasks headline --reps 5 --backend qwen --gate off ;;
     prompt)  run prompt_closed 180 --tasks headline --reps $REPS --backend qwen --prompt prompt_closed.txt
+             run prompt_reminder 190 --tasks headline --reps $REPS --backend qwen --prompt prompt_closed.txt --reminder
              run unit1s 200 --tasks headline --reps 5 --backend qwen --unit-seconds 1.0 --silence-units 1 ;;
     tempo)   run tempo_half 220 --tasks $DYN --reps $REPS --backend qwen --tempo 0.5
              run tempo_double 240 --tasks $DYN --reps $REPS --backend qwen --tempo 2.0 ;;

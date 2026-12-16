@@ -31,9 +31,19 @@ def with_pause(respond: Callable[..., Iterator[str]], pause: Callable[[], None],
     return wrapped
 
 
-def qwen_respond(temperature: float) -> Callable[..., Iterator[str]]:
-    return OpenAIChat(os.environ.get("SD_OPENAI_URL", "http://127.0.0.1:8000/v1"), os.environ.get("SD_OPENAI_MODEL", "qwen3omni"),
+REMINDER = " Look at the screen now. If the request is done, answer none."
+
+
+def qwen_respond(temperature: float, reminder: bool = False) -> Callable[..., Iterator[str]]:
+    chat = OpenAIChat(os.environ.get("SD_OPENAI_URL", "http://127.0.0.1:8000/v1"), os.environ.get("SD_OPENAI_MODEL", "qwen3omni"),
                       temperature=temperature, extra=json.loads(os.environ.get("SD_OPENAI_EXTRA", "{}")))
+    if not reminder:
+        return chat
+
+    def respond(system: str, frame: object, audio: object, texts: list[str], history: list[dict]) -> Iterator[str]:
+        return chat(system, frame, audio, [t + REMINDER if t.startswith("Command results") else t for t in texts], history)
+
+    return respond
 
 
 def command_line(action: object, obs: Obs, rng: random.Random, aim_sigma: float) -> str | None:
@@ -73,10 +83,10 @@ class ScriptedPolicy:
             yield line
 
 
-def make_backend(kind: str, *, silence_units: int, temperature: float, pause: Callable[[], None], resume: Callable[[], None], freeze: bool,
+def make_backend(kind: str, *, silence_units: int, temperature: float, pause: Callable[[], None], resume: Callable[[], None], freeze: bool, reminder: bool = False,
                  task: Task | None = None, observe: Callable[[], Obs | None] | None = None, **scripted: float) -> TurnBackend:
     if kind == "qwen":
-        respond: Callable[..., Iterator[str]] = qwen_respond(temperature)
+        respond: Callable[..., Iterator[str]] = qwen_respond(temperature, reminder)
     elif kind == "scripted":
         assert task is not None and observe is not None
         respond = ScriptedPolicy(task, observe, **scripted)

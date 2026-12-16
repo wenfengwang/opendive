@@ -7,6 +7,7 @@ Each DIR holds episodes_*.jsonl. Rates carry a Wilson 95% interval and their sam
 """
 
 import argparse
+import gzip
 import json
 import math
 import statistics
@@ -42,9 +43,13 @@ def mcnemar(b: int, c: int) -> float:
     return min(1.0, 2 * tail)
 
 
-def load(directory: Path) -> list[dict]:
+def load(source: Path) -> list[dict]:
+    """The rows of a directory of episodes_*.jsonl files, or of one .jsonl.gz file written by `pack`."""
+    if source.is_file():
+        with gzip.open(source, "rt") as f:
+            return [json.loads(line) for line in f if line]
     rows = []
-    for file in sorted(directory.glob("episodes_*.jsonl")):
+    for file in sorted(source.glob("episodes_*.jsonl")):
         rows += [json.loads(line) for line in file.read_text().splitlines() if line]
     return rows
 
@@ -149,6 +154,20 @@ def latency_table(rows: list[dict]) -> list[str]:
     return out
 
 
+def answer_table(rows: list[dict]) -> list[str]:
+    answers = [m["text"].strip() for r in rows for m in r["model_calls"]]
+    lines = [[l.strip() for l in a.splitlines() if l.strip()] for a in answers]
+    commands = [l for l in lines if l and l != ["none"]]
+    repeated = [l for l in commands if len(l) != len(set(l))]
+    waiting = [l for l in commands if any(x.split()[0] in ("wait", "say") for x in l)]
+    out = ["| answers | n | share |", "|---|---|---|"]
+    out.append(f"| `none` | {sum(l == ['none'] for l in lines)} | {sum(l == ['none'] for l in lines) / len(lines):.0%} |")
+    out.append(f"| with commands | {len(commands)} | {len(commands) / len(lines):.0%} |")
+    out.append(f"| ... with the same line twice inside one answer (first 160 characters) | {len(repeated)} | {len(repeated) / max(1, len(commands)):.0%} of those |")
+    out.append(f"| ... with wait or say lines | {len(waiting)} | {len(waiting) / max(1, len(commands)):.0%} of those |")
+    return out
+
+
 def failure_table(rows: list[dict]) -> list[str]:
     failed = [r for r in rows if not r["success"]]
     counts = Counter(failure_mode(r) for r in failed)
@@ -191,7 +210,7 @@ def pair_table(a: list[dict], b: list[dict], names: tuple[str, str], key=lambda 
 def summarize(directory: Path) -> list[str]:
     rows = load(directory)
     head = [r for r in rows if r["tier"] != "diag"]
-    lines = [f"## {directory.name}: {len(rows)} episodes ({len(head)} headline)", "", "### Success by tier", ""]
+    lines = [f"## {directory.name.removesuffix('.jsonl.gz')}: {len(rows)} episodes ({len(head)} headline)", "", "### Success by tier", ""]
     lines += success_table(head, lambda r: r["tier"], TIERS[:4]) + [""]
     lines += success_table(head, lambda r: r["lang"]) + [""]
     lines += success_table(head, lambda r: "all headline tasks") + ["", "### Success by task", ""]
@@ -199,7 +218,7 @@ def summarize(directory: Path) -> list[str]:
     lines += success_table([r for r in rows if r["tier"] == "diag"], lambda r: r["spec"] + "/" + r["lang"]) + ["", "### Command grades (headline)", ""]
     lines += grade_table(head, lambda r: r["tier"], TIERS[:4]) + [""] + grade_table(head, lambda r: "all headline tasks") + ["", "### First graded command of each episode", ""]
     lines += first_command_table(head, lambda r: r["tier"], TIERS[:4]) + [""] + first_command_table(head, lambda r: "all headline tasks") + ["", "### Wrong and late reasons", ""]
-    lines += reason_table(head) + ["", "### Failure modes (failed headline episodes)", ""] + failure_table(head) + ["", "### Latency (shared GPU)", ""] + latency_table(head) + [""]
+    lines += reason_table(head) + ["", "### Failure modes (failed headline episodes)", ""] + failure_table(head) + ["", "### Model answers", ""] + answer_table(head) + ["", "### Latency (shared GPU)", ""] + latency_table(head) + [""]
     return lines
 
 
