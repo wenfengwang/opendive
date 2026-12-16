@@ -23,6 +23,16 @@ final class LiveInputExecutor {
 
     private struct DestinationChanged: Error {}
 
+    enum PointerActivity {
+        case moved(from: CGPoint, to: CGPoint)
+        case clicked(LiveCommandButton, count: Int, at: CGPoint)
+        case dragBegan(at: CGPoint)
+        case dragEnded
+        case scrolled(at: CGPoint)
+    }
+
+    var onPointer: ((PointerActivity) -> Void)?
+
     private let takeover: TakeoverMonitor
     private let geometry: () -> FrameGeometry?
     private let guardsSensitiveControls: Bool
@@ -116,7 +126,9 @@ final class LiveInputExecutor {
     // MARK: - Pointer
 
     private func movePointer(to target: CGPoint, dragging: Bool) async -> Bool {
-        let path = PointerPath.points(from: currentPointer(), to: target)
+        let start = currentPointer()
+        onPointer?(.moved(from: start, to: target))
+        let path = PointerPath.points(from: start, to: target)
         let flags = modifierFlags
         for (index, point) in path.enumerated() {
             guard !Task.isCancelled, !takeover.userIsInControl else { return false }
@@ -154,6 +166,7 @@ final class LiveInputExecutor {
         }
         let types = mouseTypes(for: button)
         let flags = modifierFlags
+        onPointer?(.clicked(button, count: total, at: point))
         for index in 0..<total {
             if index > 0 { try? await Task.sleep(for: .milliseconds(70)) }
             guard !Task.isCancelled, !takeover.userIsInControl else { return .interrupted }
@@ -177,6 +190,7 @@ final class LiveInputExecutor {
         let types = mouseTypes(for: button)
         post(mouseEvent(types.down, at: point, button: types.cgButton, flags: modifierFlags, clickState: 1))
         dragButton = button
+        onPointer?(.dragBegan(at: point))
         resetClickChain()
         return .done("began drag with \(button.rawValue)")
     }
@@ -184,6 +198,7 @@ final class LiveInputExecutor {
     private func scroll(dx: Double, dy: Double) async -> LiveInputResult {
         resetClickChain()
         let point = currentPointer()
+        onPointer?(.scrolled(at: point))
         // Protocol deltas are negative for content moving down or right; ScrollPlan uses the
         // opposite sign.
         for step in ScrollPlan.steps(dx: -dx, dy: -dy) {
@@ -371,6 +386,7 @@ final class LiveInputExecutor {
             let types = mouseTypes(for: button)
             post(mouseEvent(types.up, at: currentPointer(), button: types.cgButton, flags: modifierFlags, clickState: 1))
             dragButton = nil
+            onPointer?(.dragEnded)
         }
         for key in heldKeys.reversed() {
             post(keyEvent(key.code, down: false, flags: key.flags))

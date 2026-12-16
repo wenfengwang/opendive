@@ -137,6 +137,7 @@ final class LiveSessionRunner {
         overlay.onWindowsChanged = { [weak self] in self?.showOwnWindowsInVideo() }
         overlay.open()
         self.overlay = overlay
+        executor.onPointer = { [weak overlay] activity in overlay?.showPointer(activity) }
         let router = LiveEventRouter(presenter: presenter, pipeline: pipeline, overlay: overlay)
         router.onReady = { [weak self] in
             Self.log.info("Live session ready")
@@ -323,6 +324,7 @@ final class LiveSessionRunner {
         Self.log.info("User took control; pausing actions")
         recorder?.record(SessionEventKind.takeoverBegan)
         pipeline?.userTookControl()
+        overlay?.hidePointer()
         presenter.userTookControl()
     }
 

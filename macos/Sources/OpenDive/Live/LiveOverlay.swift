@@ -14,6 +14,8 @@ final class LiveOverlay {
     private var scene = LiveOverlayScene()
     private var windows: [OverlayWindow] = []
     private var screenObserver: NSObjectProtocol?
+    private var cursor = AgentCursor()
+    private var cursorTimer: Timer?
 
     init(geometry: @escaping () -> FrameGeometry?) {
         self.geometry = geometry
@@ -35,6 +37,7 @@ final class LiveOverlay {
         if let screenObserver { NotificationCenter.default.removeObserver(screenObserver) }
         screenObserver = nil
         scene = LiveOverlayScene()
+        hidePointer()
         windows.forEach { $0.orderOut(nil) }
         windows.removeAll()
     }
@@ -49,6 +52,40 @@ final class LiveOverlay {
             return .done("showed the label in the session bar")
         case .label, .shape, .line:
             return shown ? .done("drew") : .blocked(.noFrame)
+        }
+    }
+
+    func showPointer(_ activity: LiveInputExecutor.PointerActivity) {
+        let now = ProcessInfo.processInfo.systemUptime
+        switch activity {
+        case let .moved(from, to): cursor.move(from: from, to: to, at: now)
+        case let .clicked(button, count, point): cursor.click(button, count: count, at: point, time: now)
+        case .dragBegan(let point): cursor.beginDrag(at: point, time: now)
+        case .dragEnded: cursor.endDrag(time: now)
+        case .scrolled(let point): cursor.scroll(at: point, time: now)
+        }
+        drawPointer()
+        guard cursorTimer == nil else { return }
+        let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.drawPointer() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        cursorTimer = timer
+    }
+
+    func hidePointer() {
+        cursor.hide()
+        drawPointer()
+    }
+
+    private func drawPointer() {
+        let frame = cursor.frame(at: ProcessInfo.processInfo.systemUptime)
+        for window in windows where window.canvas.cursor != frame {
+            window.canvas.cursor = frame
+        }
+        if frame == nil {
+            cursorTimer?.invalidate()
+            cursorTimer = nil
         }
     }
 
@@ -107,6 +144,10 @@ private final class OverlayCanvas: NSView {
         didSet { needsDisplay = true }
     }
 
+    var cursor: AgentCursor.Frame? {
+        didSet { needsDisplay = true }
+    }
+
     init(frame: NSRect, displayBounds: CGRect) {
         self.displayBounds = displayBounds
         super.init(frame: frame)
@@ -124,11 +165,75 @@ private final class OverlayCanvas: NSView {
             case .label(let label): draw(label, geometry: item.geometry)
             }
         }
+        if let cursor { draw(cursor) }
+    }
+
+    private func local(_ global: CGPoint) -> CGPoint {
+        CGPoint(x: global.x - displayBounds.minX, y: global.y - displayBounds.minY)
+    }
+
+    private func draw(_ cursor: AgentCursor.Frame) {
+        let accent = Self.accent
+        if cursor.trail.count > 1, cursor.trailOpacity > 0 {
+            let path = NSBezierPath()
+            path.move(to: local(cursor.trail[0]))
+            cursor.trail.dropFirst().forEach { path.line(to: local($0)) }
+            path.lineWidth = 3
+            path.lineCapStyle = .round
+            path.lineJoinStyle = .round
+            path.setLineDash([6, 5], count: 2, phase: 0)
+            accent.withAlphaComponent(0.8 * cursor.trailOpacity).setStroke()
+            path.stroke()
+        }
+        for ripple in cursor.ripples {
+            let eased = 1 - pow(1 - ripple.progress, 3)
+            let radius = 6 + 22 * eased
+            let center = local(ripple.center)
+            let ring = NSBezierPath(ovalIn: CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2))
+            ring.lineWidth = 2.5
+            if ripple.button != .left { ring.setLineDash([4, 3], count: 2, phase: 0) }
+            accent.withAlphaComponent(0.18 * (1 - ripple.progress)).setFill()
+            ring.fill()
+            accent.withAlphaComponent(1 - ripple.progress).setStroke()
+            ring.stroke()
+        }
+        guard cursor.opacity > 0 else { return }
+        let tip = local(cursor.pointer)
+        NSGraphicsContext.saveGraphicsState()
+        defer { NSGraphicsContext.restoreGraphicsState() }
+        accent.withAlphaComponent(0.2 * cursor.opacity).setFill()
+        NSBezierPath(ovalIn: CGRect(x: tip.x - 14, y: tip.y - 14, width: 28, height: 28)).fill()
+        let shadow = NSShadow()
+        shadow.shadowColor = NSColor.black.withAlphaComponent(0.35 * cursor.opacity)
+        shadow.shadowBlurRadius = 3
+        shadow.shadowOffset = NSSize(width: 0, height: -1)
+        shadow.set()
+        let outline: [CGPoint] = [(0, 0), (0, 21), (5.2, 16.2), (8.6, 24), (11.9, 22.6), (8.6, 15), (15.4, 15)]
+            .map { CGPoint(x: tip.x + $0.0, y: tip.y + $0.1) }
+        let arrow = NSBezierPath()
+        arrow.move(to: outline[0])
+        outline.dropFirst().forEach { arrow.line(to: $0) }
+        arrow.close()
+        arrow.lineJoinStyle = .round
+        arrow.lineWidth = 1.5
+        accent.withAlphaComponent(cursor.opacity).setFill()
+        arrow.fill()
+        NSColor.white.withAlphaComponent(cursor.opacity).setStroke()
+        arrow.stroke()
+    }
+
+    private static var accent: NSColor {
+        let hex = PanelPalette(dark: false, increasedContrast: NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast).accent
+        return NSColor(
+            srgbRed: CGFloat((hex >> 16) & 0xFF) / 255,
+            green: CGFloat((hex >> 8) & 0xFF) / 255,
+            blue: CGFloat(hex & 0xFF) / 255,
+            alpha: 1
+        )
     }
 
     private func local(_ point: LivePicturePoint, _ geometry: FrameGeometry) -> CGPoint {
-        let global = geometry.screenPoint(picture: point)
-        return CGPoint(x: global.x - displayBounds.minX, y: global.y - displayBounds.minY)
+        local(geometry.screenPoint(picture: point))
     }
 
     private func draw(_ shape: LiveDrawShape, geometry: FrameGeometry) {
