@@ -1,0 +1,905 @@
+{
+ "c0": {
+  "meta": {
+   "condition": "C0",
+   "side": 384,
+   "slices": 9,
+   "prompt": "plain",
+   "oracle": -1,
+   "replay_units": 0,
+   "refine": false,
+   "peak_gb": 21.20162010192871,
+   "reserved_gb": 21.564453125,
+   "gpu_other": "26003, 22788 MiB\n26543, 21886 MiB"
+  },
+  "all": {
+   "n": 170,
+   "hits": 23,
+   "rate": 0.13529411764705881,
+   "ci95": [
+    0.09187317681924101,
+    0.19483380240782544
+   ]
+  },
+  "answered": 155,
+  "fallback": 0,
+  "looked": 0,
+  "targets": {
+   "min_runs_per_target": 1,
+   "targets": 40,
+   "targets_under_5_runs": 11
+  },
+  "median_dist_px": 155.42522317822161,
+  "latency": {
+   "units_from_speech_end_to_point_p50": 0,
+   "unit_ms_p50_without_crop": 412.7096040001561
+  },
+  "sets": {
+   "desktop": {
+    "n": 80,
+    "hits": 6,
+    "rate": 0.075,
+    "ci95": [
+     0.03482477485108787,
+     0.15412200097380097
+    ]
+   },
+   "screenspot": {
+    "n": 60,
+    "hits": 10,
+    "rate": 0.16666666666666666,
+    "ci95": [
+     0.09313077201321032,
+     0.28031851497207827
+    ]
+   },
+   "synth": {
+    "n": 30,
+    "hits": 7,
+    "rate": 0.23333333333333334,
+    "ci95": [
+     0.11792239210501232,
+     0.40928672330324267
+    ]
+   }
+  },
+  "small_targets": {
+   "n": 140,
+   "hits": 11,
+   "rate": 0.07857142857142857,
+   "ci95": [
+    0.04443691687302743,
+    0.13521625717397984
+   ]
+  },
+  "look_has_target": null,
+  "crop_reading": null
+ },
+ "c2_s1": {
+  "meta": {
+   "condition": "C2",
+   "side": 384,
+   "slices": 1,
+   "prompt": "plain",
+   "oracle": -1,
+   "replay_units": 0,
+   "refine": false,
+   "peak_gb": 17.037024974822998,
+   "reserved_gb": 18.369140625,
+   "gpu_other": "26003, 22796 MiB\n33514, 35292 MiB\n33919, 17308 MiB"
+  },
+  "all": {
+   "n": 170,
+   "hits": 65,
+   "rate": 0.38235294117647056,
+   "ci95": [
+    0.3126653266721371,
+    0.45724015049788425
+   ]
+  },
+  "answered": 169,
+  "fallback": 0,
+  "looked": 0,
+  "targets": {
+   "min_runs_per_target": 1,
+   "targets": 40,
+   "targets_under_5_runs": 11
+  },
+  "median_dist_px": 57.30619512757761,
+  "latency": {
+   "chat_ms_p50": 2680.689782999707
+  },
+  "sets": {
+   "desktop": {
+    "n": 80,
+    "hits": 21,
+    "rate": 0.2625,
+    "ci95": [
+     0.1785727122600286,
+     0.3681916624656446
+    ]
+   },
+   "screenspot": {
+    "n": 60,
+    "hits": 16,
+    "rate": 0.26666666666666666,
+    "ci95": [
+     0.17132496487078852,
+     0.3900895360189135
+    ]
+   },
+   "synth": {
+    "n": 30,
+    "hits": 28,
+    "rate": 0.9333333333333333,
+    "ci95": [
+     0.7867618227892791,
+     0.9815233646723066
+    ]
+   }
+  },
+  "small_targets": {
+   "n": 140,
+   "hits": 40,
+   "rate": 0.2857142857142857,
+   "ci95": [
+    0.2173886674936126,
+    0.36548582778452665
+   ]
+  },
+  "look_has_target": null,
+  "crop_reading": null
+ },
+ "c2_s9": {
+  "meta": {
+   "condition": "C2",
+   "side": 384,
+   "slices": 9,
+   "prompt": "plain",
+   "oracle": -1,
+   "replay_units": 0,
+   "refine": false,
+   "peak_gb": 18.159417629241943,
+   "reserved_gb": 19.794921875,
+   "gpu_other": "26003, 22794 MiB\n30498, 6880 MiB\n30496, 6880 MiB\n30497, 6880 MiB\n32283, 17308 MiB"
+  },
+  "all": {
+   "n": 170,
+   "hits": 111,
+   "rate": 0.6529411764705882,
+   "ci95": [
+    0.5787158950513918,
+    0.7204069846275805
+   ]
+  },
+  "answered": 169,
+  "fallback": 0,
+  "looked": 0,
+  "targets": {
+   "min_runs_per_target": 1,
+   "targets": 40,
+   "targets_under_5_runs": 11
+  },
+  "median_dist_px": 32.449961479175904,
+  "latency": {
+   "chat_ms_p50": 2257.9221945002246
+  },
+  "sets": {
+   "desktop": {
+    "n": 80,
+    "hits": 55,
+    "rate": 0.6875,
+    "ci95": [
+     0.5793201821792608,
+     0.7784974167215235
+    ]
+   },
+   "screenspot": {
+    "n": 60,
+    "hits": 26,
+    "rate": 0.43333333333333335,
+    "ci95": [
+     0.31572200394400635,
+     0.5589678534530513
+    ]
+   },
+   "synth": {
+    "n": 30,
+    "hits": 30,
+    "rate": 1.0,
+    "ci95": [
+     0.8864829086095221,
+     1.0
+    ]
+   }
+  },
+  "small_targets": {
+   "n": 140,
+   "hits": 86,
+   "rate": 0.6142857142857143,
+   "ci95": [
+    0.5316264521252486,
+    0.6908404837264105
+   ]
+  },
+  "look_has_target": null,
+  "crop_reading": null
+ },
+ "c3_s4": {
+  "meta": {
+   "condition": "C3",
+   "side": 384,
+   "slices": 4,
+   "prompt": "plain",
+   "oracle": -1,
+   "replay_units": 0,
+   "refine": false,
+   "peak_gb": 22.312893390655518,
+   "reserved_gb": 24.3046875,
+   "gpu_other": "38708, 33614 MiB\n45242, 21886 MiB"
+  },
+  "all": {
+   "n": 90,
+   "hits": 13,
+   "rate": 0.14444444444444443,
+   "ci95": [
+    0.08639907001192244,
+    0.23160062308793938
+   ]
+  },
+  "answered": 77,
+  "fallback": 0,
+  "looked": 0,
+  "targets": {
+   "min_runs_per_target": 5,
+   "targets": 18,
+   "targets_under_5_runs": 0
+  },
+  "median_dist_px": 212.94130646729863,
+  "latency": {
+   "units_from_speech_end_to_point_p50": -2,
+   "unit_ms_p50_without_crop": 1001.1587610006245
+  },
+  "sets": {
+   "screenspot": {
+    "n": 60,
+    "hits": 9,
+    "rate": 0.15,
+    "ci95": [
+     0.08097349242295689,
+     0.26114825891159615
+    ]
+   },
+   "synth": {
+    "n": 30,
+    "hits": 4,
+    "rate": 0.13333333333333333,
+    "ci95": [
+     0.05309569424218104,
+     0.2968168394441695
+    ]
+   }
+  },
+  "small_targets": {
+   "n": 65,
+   "hits": 2,
+   "rate": 0.03076923076923077,
+   "ci95": [
+    0.008478819400945352,
+    0.10542905025926008
+   ]
+  },
+  "look_has_target": null,
+  "crop_reading": null
+ },
+ "c3_s9": {
+  "meta": {
+   "condition": "C3",
+   "side": 384,
+   "slices": 9,
+   "prompt": "plain",
+   "oracle": -1,
+   "replay_units": 0,
+   "refine": false,
+   "peak_gb": null,
+   "reserved_gb": null,
+   "gpu_other": "38708, 33614 MiB\n46903, 21886 MiB"
+  },
+  "all": {
+   "n": 18,
+   "hits": 0,
+   "rate": 0.0,
+   "ci95": [
+    0.0,
+    0.1758845505823749
+   ]
+  },
+  "answered": 8,
+  "fallback": 0,
+  "looked": 0,
+  "targets": {
+   "min_runs_per_target": 3,
+   "targets": 4,
+   "targets_under_5_runs": 1
+  },
+  "median_dist_px": 342.3527111746348,
+  "latency": {
+   "units_from_speech_end_to_point_p50": -1.0,
+   "unit_ms_p50_without_crop": 1665.421241000331
+  },
+  "sets": {
+   "synth": {
+    "n": 18,
+    "hits": 0,
+    "rate": 0.0,
+    "ci95": [
+     0.0,
+     0.1758845505823749
+    ]
+   }
+  },
+  "small_targets": {
+   "n": 8,
+   "hits": 0,
+   "rate": 0.0,
+   "ci95": [
+    0.0,
+    0.3244156195108769
+   ]
+  },
+  "look_has_target": null,
+  "crop_reading": null
+ },
+ "c1a_384": {
+  "meta": {
+   "condition": "C1",
+   "side": 384,
+   "slices": 9,
+   "prompt": "look",
+   "oracle": -1,
+   "replay_units": 3,
+   "refine": false,
+   "peak_gb": 21.377681732177734,
+   "reserved_gb": 21.875,
+   "gpu_other": "38708, 33612 MiB\n40792, 9166 MiB\n40794, 9166 MiB\n40793, 10052 MiB\n43629, 21886 MiB"
+  },
+  "all": {
+   "n": 170,
+   "hits": 13,
+   "rate": 0.07647058823529412,
+   "ci95": [
+    0.04523134860197735,
+    0.12642836921009987
+   ]
+  },
+  "answered": 127,
+  "fallback": 0,
+  "looked": 18,
+  "targets": {
+   "min_runs_per_target": 1,
+   "targets": 40,
+   "targets_under_5_runs": 11
+  },
+  "median_dist_px": 186.76188047886004,
+  "latency": {
+   "units_from_speech_end_to_point_p50": 0,
+   "unit_ms_p50_without_crop": 462.5945509997109,
+   "unit_ms_p50_with_crop": 673.5541674988781
+  },
+  "sets": {
+   "desktop": {
+    "n": 80,
+    "hits": 2,
+    "rate": 0.025,
+    "ci95": [
+     0.006882748898125228,
+     0.08664600055322111
+    ]
+   },
+   "screenspot": {
+    "n": 60,
+    "hits": 7,
+    "rate": 0.11666666666666667,
+    "ci95": [
+     0.05767647403450049,
+     0.2217902059985814
+    ]
+   },
+   "synth": {
+    "n": 30,
+    "hits": 4,
+    "rate": 0.13333333333333333,
+    "ci95": [
+     0.05309569424218104,
+     0.2968168394441695
+    ]
+   }
+  },
+  "small_targets": {
+   "n": 140,
+   "hits": 5,
+   "rate": 0.03571428571428571,
+   "ci95": [
+    0.015349489267215272,
+    0.08087858383541985
+   ]
+  },
+  "look_has_target": {
+   "n": 18,
+   "hits": 14,
+   "rate": 0.7777777777777778,
+   "ci95": [
+    0.5478497354769452,
+    0.90999218086618
+   ]
+  },
+  "crop_reading": {
+   "n": 4,
+   "target_inside_crop": 3,
+   "pearson_x": -0.021236175916523173,
+   "pearson_y": 0.9447689557402887,
+   "median_err_grid": 222.68289923366615,
+   "median_err_if_click_crop_centre": 217.1475282961768
+  }
+ },
+ "c1b_256": {
+  "meta": {
+   "condition": "C1",
+   "side": 256,
+   "slices": 9,
+   "prompt": "refine",
+   "oracle": -1,
+   "replay_units": 3,
+   "refine": true,
+   "peak_gb": 21.381289958953857,
+   "reserved_gb": 21.80078125,
+   "gpu_other": "26003, 22866 MiB\n33514, 49108 MiB\n37199, 21886 MiB"
+  },
+  "all": {
+   "n": 170,
+   "hits": 15,
+   "rate": 0.08823529411764706,
+   "ci95": [
+    0.05419991529001811,
+    0.14046925480505695
+   ]
+  },
+  "answered": 141,
+  "fallback": 82,
+  "looked": 141,
+  "targets": {
+   "min_runs_per_target": 1,
+   "targets": 40,
+   "targets_under_5_runs": 11
+  },
+  "median_dist_px": 170.8156901458411,
+  "latency": {
+   "units_from_speech_end_to_point_p50": 3,
+   "unit_ms_p50_without_crop": 393.0334329998004,
+   "unit_ms_p50_with_crop": 568.5619260002568
+  },
+  "sets": {
+   "desktop": {
+    "n": 80,
+    "hits": 2,
+    "rate": 0.025,
+    "ci95": [
+     0.006882748898125228,
+     0.08664600055322111
+    ]
+   },
+   "screenspot": {
+    "n": 60,
+    "hits": 9,
+    "rate": 0.15,
+    "ci95": [
+     0.08097349242295689,
+     0.26114825891159615
+    ]
+   },
+   "synth": {
+    "n": 30,
+    "hits": 4,
+    "rate": 0.13333333333333333,
+    "ci95": [
+     0.05309569424218104,
+     0.2968168394441695
+    ]
+   }
+  },
+  "small_targets": {
+   "n": 140,
+   "hits": 3,
+   "rate": 0.02142857142857143,
+   "ci95": [
+    0.007313870780766552,
+    0.06110583534041121
+   ]
+  },
+  "look_has_target": {
+   "n": 141,
+   "hits": 72,
+   "rate": 0.5106382978723404,
+   "ci95": [
+    0.4289450255878892,
+    0.5917672559665812
+   ]
+  },
+  "crop_reading": {
+   "n": 59,
+   "target_inside_crop": 31,
+   "pearson_x": 0.029518693603505737,
+   "pearson_y": 0.244115131120273,
+   "median_err_grid": 541.3222562912503,
+   "median_err_if_click_crop_centre": 381.2648082421275
+  }
+ },
+ "c1b_384": {
+  "meta": {
+   "condition": "C1",
+   "side": 384,
+   "slices": 9,
+   "prompt": "refine",
+   "oracle": -1,
+   "replay_units": 3,
+   "refine": true,
+   "peak_gb": 21.392035007476807,
+   "reserved_gb": 21.865234375,
+   "gpu_other": "38708, 29910 MiB\n39129, 22724 MiB\n39456, 21886 MiB"
+  },
+  "all": {
+   "n": 170,
+   "hits": 15,
+   "rate": 0.08823529411764706,
+   "ci95": [
+    0.05419991529001811,
+    0.14046925480505695
+   ]
+  },
+  "answered": 141,
+  "fallback": 83,
+  "looked": 141,
+  "targets": {
+   "min_runs_per_target": 1,
+   "targets": 40,
+   "targets_under_5_runs": 11
+  },
+  "median_dist_px": 197.0406049523803,
+  "latency": {
+   "units_from_speech_end_to_point_p50": 3,
+   "unit_ms_p50_without_crop": 461.41846499995154,
+   "unit_ms_p50_with_crop": 610.2609140016284
+  },
+  "sets": {
+   "desktop": {
+    "n": 80,
+    "hits": 7,
+    "rate": 0.0875,
+    "ci95": [
+     0.04303145464743989,
+     0.1697698277708346
+    ]
+   },
+   "screenspot": {
+    "n": 60,
+    "hits": 3,
+    "rate": 0.05,
+    "ci95": [
+     0.01714919117914121,
+     0.13700734625099836
+    ]
+   },
+   "synth": {
+    "n": 30,
+    "hits": 5,
+    "rate": 0.16666666666666666,
+    "ci95": [
+     0.07336434240351683,
+     0.33564705185680177
+    ]
+   }
+  },
+  "small_targets": {
+   "n": 140,
+   "hits": 8,
+   "rate": 0.05714285714285714,
+   "ci95": [
+    0.02923613475481686,
+    0.10870448882000434
+   ]
+  },
+  "look_has_target": {
+   "n": 141,
+   "hits": 96,
+   "rate": 0.6808510638297872,
+   "ci95": [
+    0.5999872071201119,
+    0.7521215793058872
+   ]
+  },
+  "crop_reading": {
+   "n": 58,
+   "target_inside_crop": 49,
+   "pearson_x": 0.12597405282759175,
+   "pearson_y": 0.46692303730259993,
+   "median_err_grid": 417.5324663544973,
+   "median_err_if_click_crop_centre": 332.7326129994957
+  }
+ },
+ "c1b_512": {
+  "meta": {
+   "condition": "C1",
+   "side": 512,
+   "slices": 9,
+   "prompt": "refine",
+   "oracle": -1,
+   "replay_units": 3,
+   "refine": true,
+   "peak_gb": 21.379600048065186,
+   "reserved_gb": 21.80078125,
+   "gpu_other": "38708, 29912 MiB\n40792, 9166 MiB\n40794, 9166 MiB\n40793, 10052 MiB\n42367, 21886 MiB"
+  },
+  "all": {
+   "n": 170,
+   "hits": 16,
+   "rate": 0.09411764705882353,
+   "ci95": [
+    0.058763852148011386,
+    0.14741004408856256
+   ]
+  },
+  "answered": 139,
+  "fallback": 83,
+  "looked": 139,
+  "targets": {
+   "min_runs_per_target": 1,
+   "targets": 40,
+   "targets_under_5_runs": 11
+  },
+  "median_dist_px": 199.4674158854022,
+  "latency": {
+   "units_from_speech_end_to_point_p50": 3,
+   "unit_ms_p50_without_crop": 473.6857490006514,
+   "unit_ms_p50_with_crop": 650.1634529995499
+  },
+  "sets": {
+   "desktop": {
+    "n": 80,
+    "hits": 5,
+    "rate": 0.0625,
+    "ci95": [
+     0.026988977697985535,
+     0.1381032915335177
+    ]
+   },
+   "screenspot": {
+    "n": 60,
+    "hits": 7,
+    "rate": 0.11666666666666667,
+    "ci95": [
+     0.05767647403450049,
+     0.2217902059985814
+    ]
+   },
+   "synth": {
+    "n": 30,
+    "hits": 4,
+    "rate": 0.13333333333333333,
+    "ci95": [
+     0.05309569424218104,
+     0.2968168394441695
+    ]
+   }
+  },
+  "small_targets": {
+   "n": 140,
+   "hits": 8,
+   "rate": 0.05714285714285714,
+   "ci95": [
+    0.02923613475481686,
+    0.10870448882000434
+   ]
+  },
+  "look_has_target": {
+   "n": 139,
+   "hits": 105,
+   "rate": 0.7553956834532374,
+   "ci95": [
+    0.6776998710026987,
+    0.8193542084811491
+   ]
+  },
+  "crop_reading": {
+   "n": 56,
+   "target_inside_crop": 49,
+   "pearson_x": 0.25433165349844133,
+   "pearson_y": 0.7133454220292385,
+   "median_err_grid": 287.109375,
+   "median_err_if_click_crop_centre": 353.29434545609416
+  }
+ },
+ "c1o_j0_384": {
+  "meta": {
+   "condition": "C1",
+   "side": 384,
+   "slices": 9,
+   "prompt": "refine",
+   "oracle": 0.0,
+   "replay_units": 0,
+   "refine": false,
+   "peak_gb": 21.309664249420166,
+   "reserved_gb": 21.78125,
+   "gpu_other": "26003, 22866 MiB\n33514, 35292 MiB\n34618, 21886 MiB"
+  },
+  "all": {
+   "n": 170,
+   "hits": 26,
+   "rate": 0.15294117647058825,
+   "ci95": [
+    0.10655823875556346,
+    0.21466291889599975
+   ]
+  },
+  "answered": 154,
+  "fallback": 0,
+  "looked": 170,
+  "targets": {
+   "min_runs_per_target": 1,
+   "targets": 40,
+   "targets_under_5_runs": 11
+  },
+  "median_dist_px": 91.72011357930326,
+  "latency": {
+   "units_from_speech_end_to_point_p50": -1.0,
+   "unit_ms_p50_without_crop": 553.4214029994473,
+   "unit_ms_p50_with_crop": 744.485613499819
+  },
+  "sets": {
+   "desktop": {
+    "n": 80,
+    "hits": 6,
+    "rate": 0.075,
+    "ci95": [
+     0.03482477485108787,
+     0.15412200097380097
+    ]
+   },
+   "screenspot": {
+    "n": 60,
+    "hits": 12,
+    "rate": 0.2,
+    "ci95": [
+     0.11828389736858964,
+     0.3178204609181701
+    ]
+   },
+   "synth": {
+    "n": 30,
+    "hits": 8,
+    "rate": 0.26666666666666666,
+    "ci95": [
+     0.14182495553910618,
+     0.4444830204431169
+    ]
+   }
+  },
+  "small_targets": {
+   "n": 140,
+   "hits": 13,
+   "rate": 0.09285714285714286,
+   "ci95": [
+    0.055069647850878777,
+    0.1523918931775859
+   ]
+  },
+  "look_has_target": {
+   "n": 170,
+   "hits": 170,
+   "rate": 1.0,
+   "ci95": [
+    0.9779017220274089,
+    1.0
+   ]
+  },
+  "crop_reading": {
+   "n": 154,
+   "target_inside_crop": 154,
+   "pearson_x": 0.32907643954323806,
+   "pearson_y": 0.7752372208402759,
+   "median_err_grid": 238.85446244610222,
+   "median_err_if_click_crop_centre": 234.375
+  }
+ },
+ "c1o_j150_384": {
+  "meta": {
+   "condition": "C1",
+   "side": 384,
+   "slices": 9,
+   "prompt": "refine",
+   "oracle": 150.0,
+   "replay_units": 0,
+   "refine": false,
+   "peak_gb": 21.310577392578125,
+   "reserved_gb": 21.78125,
+   "gpu_other": "26003, 22866 MiB\n33514, 49108 MiB\n35853, 21886 MiB"
+  },
+  "all": {
+   "n": 170,
+   "hits": 21,
+   "rate": 0.12352941176470589,
+   "ci95": [
+    0.0822323360010466,
+    0.18146519094302196
+   ]
+  },
+  "answered": 156,
+  "fallback": 0,
+  "looked": 170,
+  "targets": {
+   "min_runs_per_target": 1,
+   "targets": 40,
+   "targets_under_5_runs": 11
+  },
+  "median_dist_px": 116.90547302640087,
+  "latency": {
+   "units_from_speech_end_to_point_p50": -1.0,
+   "unit_ms_p50_without_crop": 550.245342999915,
+   "unit_ms_p50_with_crop": 742.3990255001627
+  },
+  "sets": {
+   "desktop": {
+    "n": 80,
+    "hits": 7,
+    "rate": 0.0875,
+    "ci95": [
+     0.04303145464743989,
+     0.1697698277708346
+    ]
+   },
+   "screenspot": {
+    "n": 60,
+    "hits": 8,
+    "rate": 0.13333333333333333,
+    "ci95": [
+     0.06914026978309641,
+     0.24165394590072103
+    ]
+   },
+   "synth": {
+    "n": 30,
+    "hits": 6,
+    "rate": 0.2,
+    "ci95": [
+     0.09504978102401235,
+     0.37306047381027446
+    ]
+   }
+  },
+  "small_targets": {
+   "n": 140,
+   "hits": 10,
+   "rate": 0.07142857142857142,
+   "ci95": [
+    0.03925796000206603,
+    0.12649103055421254
+   ]
+  },
+  "look_has_target": {
+   "n": 170,
+   "hits": 170,
+   "rate": 1.0,
+   "ci95": [
+    0.9779017220274089,
+    1.0
+   ]
+  },
+  "crop_reading": {
+   "n": 156,
+   "target_inside_crop": 156,
+   "pearson_x": 0.450407262873528,
+   "pearson_y": 0.8044112954161262,
+   "median_err_grid": 304.44133600625224,
+   "median_err_if_click_crop_centre": 361.9241282312339
+  }
+ }
+}

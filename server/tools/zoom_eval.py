@@ -14,6 +14,7 @@ point command. A hit is that point inside the target box.
 """
 
 import argparse
+import copy
 import json
 import math
 import random
@@ -63,6 +64,24 @@ class Speech:
         return self.cache[text]
 
 
+SNAPSHOTS: dict[str, tuple] = {}
+
+
+def start_session(backend, prompt: str) -> None:
+    """`prepare` feeds the system prompt one token at a time, seconds per run. The first run per prompt does that and keeps the
+    language model cache it ends with; later runs prepare a one-line prompt and put the kept cache in its place."""
+    duplex = backend.duplex
+    duplex.model.reset_session(reset_token2wav_cache=False)
+    if prompt not in SNAPSHOTS:
+        backend.reset(prompt)
+        SNAPSHOTS[prompt] = (copy.deepcopy(duplex.decoder.cache), duplex.decoder._system_preserve_length)
+        return
+    backend.reset("")
+    cache, length = SNAPSHOTS[prompt]
+    duplex.decoder.cache = copy.deepcopy(cache)
+    duplex.decoder._system_preserve_length = length
+
+
 def run_duplex(backend, case, image, prompt, args, speech, controller) -> dict:
     audio = np.concatenate([np.zeros(args.lead * RATE, np.float32), speech(utterance(case)), np.zeros((args.tail + 8) * RATE, np.float32)])
     speech_end = args.lead + math.ceil(len(speech(utterance(case))) / RATE)
@@ -70,9 +89,7 @@ def run_duplex(backend, case, image, prompt, args, speech, controller) -> dict:
     chunks = [audio[u * RATE:(u + 1) * RATE] for u in range(args.lead, speech_end)][-args.replay_units:] if args.replay_units else []
     replay_from = None
     rng = random.Random(f"{case['id']}-{args.seed}")
-    backend.reset(prompt)
-    if hasattr(backend.duplex.model, "reset_session"):
-        backend.duplex.model.reset_session(reset_token2wav_cache=False)
+    start_session(backend, prompt)
     if controller:
         controller.clear()
         controller.looks.clear()

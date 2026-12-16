@@ -52,6 +52,8 @@ Inferred, not confirmed by the client code: HTTP status codes and error codes ot
 
 One loaded model serves one session at a time.
 
+`--look-side N` turns on the look action (`look.py`): a crop of N pixels of the full-resolution frame is shown to the model in the next unit and its point commands are mapped back through the crop to frame pixels. `--look-mode refine` (default) turns the model's first point command into the look, `explicit` has the model write `look X,Y`; `--look-replay K` plays the last K units of the user's speech again with the crop. It did not improve MiniCPM-o's clicks, see `docs/research/explore-c-zoom.md`; `tools/zoom_eval.py` and `tools/zoom_report.py` reproduce the measurements.
+
 ```
 .venv/bin/python -m pytest                                  # no GPU needed, uses the fake backend
 SD_MINICPM_MODEL=/path/to/MiniCPM-o-4_5 .venv/bin/python -m pytest -m gpu
