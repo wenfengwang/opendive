@@ -18,9 +18,10 @@ def window(seconds: float):
     return lambda config: (GatedTurnBackend(chat(config), SilenceWindow(seconds)), prompts.TURN_PROMPT)
 
 
-def gate(prompt: str, *, judged: bool = False, early=("say",), settle: bool = True, **policy):
+def gate(prompt: str, *, judged: bool = False, early=("say",), settle: bool = True, warm: bool = False, **policy):
     def build(config):
-        return GatedTurnBackend(chat(config), DraftGate(**policy), judge=judge(config) if judged else None, early_verbs=early, settle=settle), prompt
+        model = chat(config)
+        return GatedTurnBackend(model, DraftGate(**policy), judge=judge(config) if judged else None, early_verbs=early, settle=settle, warm=model.warm if warm else None), prompt
     return build
 
 
@@ -34,4 +35,11 @@ METHODS = {
     "C1": {"name": "C1", "build": gate(prompts.TURN_PROMPT, judged=True, draft_at=0.25, release_at=0.25, use_judge=True)},
     "C2": {"name": "C2", "build": gate(prompts.TURN_PROMPT, judged=True, draft_at=0.25, release_at=0.75, use_judge=True)},
     "D1": {"name": "D1", "build": gate(prompts.TURN_PROMPT, judged=True, early=("say", "move"), draft_at=0.25, release_at=0.75, use_judge=True)},
+    "H050": {"name": "H050", "build": gate(prompts.TURN_PROMPT, judged=True, draft_at=0.25, release_at=0.5, use_judge=True)},
+    "H100": {"name": "H100", "build": gate(prompts.TURN_PROMPT, judged=True, draft_at=0.25, release_at=1.0, use_judge=True)},
+    "H125": {"name": "H125", "build": gate(prompts.TURN_PROMPT, judged=True, draft_at=0.25, release_at=1.25, use_judge=True)},
+    "P15": {"name": "P15", "build": gate(prompts.TURN_PROMPT, judged=True, draft_at=0.25, release_at=0.25, use_judge=True, patience=1.5)},
+    "W1": {"name": "W1", "build": gate(prompts.TURN_PROMPT, judged=True, warm=True, draft_at=0.25, release_at=0.25, use_judge=True)},
+    "E1": {"name": "E1", "unit": 0.1, "build": gate(prompts.TURN_PROMPT, judged=True, warm=True, draft_at=0.2, release_at=0.2, use_judge=True)},
+    "E2": {"name": "E2", "unit": 0.1, "build": gate(prompts.TURN_PROMPT, judged=True, warm=True, early=("say", "move"), draft_at=0.2, release_at=0.6, use_judge=True)},
 }

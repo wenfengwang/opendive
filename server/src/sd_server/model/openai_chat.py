@@ -41,7 +41,7 @@ class OpenAIChat:
             return {"type": "input_audio", "input_audio": {"data": base64.b64encode(raw).decode(), "format": "wav"}}
         return {"type": "audio_url", "audio_url": {"url": data_url("audio/wav", raw)}}
 
-    def __call__(self, system: str, frame: Image.Image | None, audio: np.ndarray | None, texts: list[str], history: list[dict] | None = None) -> Iterator[str]:
+    def _request(self, system: str, frame: Image.Image | None, audio: np.ndarray | None, texts: list[str], history: list[dict] | None, **body) -> urllib.request.Request:
         messages = [{"role": "system", "content": system}]
         for turn in history or []:
             earlier = [self.audio_part_for(turn["audio"])] if turn["audio"] is not None else []
@@ -57,9 +57,11 @@ class OpenAIChat:
         for text in texts:
             content.append({"type": "text", "text": text})
         body = {"model": self.model, "stream": True, "max_tokens": self.max_tokens, "temperature": self.temperature,
-                "messages": messages + [{"role": "user", "content": content}], **self.extra}
-        request = urllib.request.Request(self.url, json.dumps(body).encode(), {"Content-Type": "application/json"})
-        with urllib.request.urlopen(request, timeout=300) as response:
+                "messages": messages + [{"role": "user", "content": content}], **self.extra, **body}
+        return urllib.request.Request(self.url, json.dumps(body).encode(), {"Content-Type": "application/json"})
+
+    def __call__(self, system: str, frame: Image.Image | None, audio: np.ndarray | None, texts: list[str], history: list[dict] | None = None) -> Iterator[str]:
+        with urllib.request.urlopen(self._request(system, frame, audio, texts, history), timeout=300) as response:
             for line in response:
                 line = line.decode().strip()
                 if not line.startswith("data:") or line.endswith("[DONE]"):
@@ -68,6 +70,11 @@ class OpenAIChat:
                 if delta:
                     yield delta
 
+    def warm(self, system: str, frame: Image.Image | None, history: list[dict] | None = None) -> None:
+        """Makes the server prefill the system prompt, the history and the frame, which every later call with them shares as its prefix."""
+        request = self._request(system, frame, None, [], history, max_tokens=1, stream=False)
+        with urllib.request.urlopen(request, timeout=300) as response:
+            response.read()
 
 def completeness_judge(chat: "OpenAIChat", prompt: str) -> Callable[[np.ndarray], bool]:
     """A `GatedTurnBackend` judge: True when the model hears a finished sentence. It sees the audio only and answers in one word."""

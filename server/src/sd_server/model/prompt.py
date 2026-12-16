@@ -78,3 +78,10 @@ TUNED_SENTENCE = (
     "or after 请点击 / 点击 / 请点 (Chinese), is unfinished: answer with the single word: wait. Only a request that names the target completely gets commands."
 )
 TURN_PROMPT_TUNED = TURN_PROMPT.replace(f"\n{RESULTS_SENTENCE}", f"\n{TUNED_SENTENCE}\n{RESULTS_SENTENCE}", 1)
+
+JUDGE_PROMPT_EXAMPLES = (
+    JUDGE_PROMPT
+    + " Unfinished examples: \"Turn on the\", \"Can you move that over to\", \"Select the first one and\", \"把那个\", \"先打开设置然后\". "
+    "Finished examples: \"Turn it off.\", \"Can you move that over there?\", \"Select the first one.\", \"把那个关掉。\", \"打开设置。\". "
+    "A sentence with a verb and everything it acts on is complete even if it is short."
+)

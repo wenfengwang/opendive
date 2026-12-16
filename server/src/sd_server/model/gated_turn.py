@@ -8,6 +8,7 @@ default everything but `say`) are held until the policy commits and are then rel
 which aborts the request, and drops what it held.
 `respond` has the signature of `TurnBackend`'s and may block; closing its generator must cancel the request.
 An optional `judge(audio) -> bool` (True: the sentence is complete) runs beside each draft and its answer reaches the policy as `Draft.judged`.
+An optional `warm(system, frame, history)` is called once when speech starts so that the server has prefilled everything a draft will share by the time it is needed.
 """
 
 import threading
@@ -165,7 +166,7 @@ class _Draft:
 class GatedTurnBackend:
     def __init__(self, respond: Respond, policy: TurnPolicy, *, speech_rms: float = 0.01, max_audio_seconds: float = 30.0, history_turns: int = 3,
                  give_up_seconds: float = 8.0, early_verbs: Iterable[str] = ("say",), verdict_wait: float = 0.3,
-                 judge: Callable[[np.ndarray], bool] | None = None, settle: bool = True):
+                 judge: Callable[[np.ndarray], bool] | None = None, settle: bool = True, warm: Callable[[str, Image.Image | None, list[dict]], None] | None = None):
         self.respond = respond
         self.policy = policy
         self.speech_rms = speech_rms
@@ -176,6 +177,7 @@ class GatedTurnBackend:
         self.verdict_wait = verdict_wait
         self.judge = judge
         self.settle = settle
+        self.warm = warm
         self.trace: list[dict] = []
         self.prompt = ""
         self._history: list[dict] = []
@@ -211,6 +213,8 @@ class GatedTurnBackend:
         if audio is None or not len(audio):
             return
         if float(np.sqrt(np.mean(np.square(audio)))) >= self.speech_rms:
+            if not self._speaking and self.warm is not None:
+                threading.Thread(target=self._warm, args=(self._frame, list(self._history)), daemon=True).start()
             self._drop_draft("speech resumed")
             self._speaking = True
             self._silent_seconds = 0.0
@@ -221,6 +225,14 @@ class GatedTurnBackend:
             if self._silent_seconds >= self.give_up_seconds:
                 self._drop_draft("gave up")
                 self._audio, self._speaking = [], False
+
+    def _warm(self, frame: Image.Image | None, history: list[dict]) -> None:
+        started = time.perf_counter()
+        try:
+            self.warm(self.prompt, frame, history)
+        except Exception:
+            pass
+        self.trace.append({"kind": "warm", "wall_ms": (time.perf_counter() - started) * 1000})
 
     def interrupt(self) -> None:
         self._interrupted = True

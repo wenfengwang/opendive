@@ -1,7 +1,8 @@
 """The turn-taking scenarios: a spoken timeline, the page it is spoken against and what a correct reaction is.
 
 Every scenario is built from Piper segments (cast.py, trimmed to the voiced part) and exact gaps, after `LEAD` seconds of silence.
-`t_end` is when the user's last speech ends; `target` is the button a correct click lands on, None when nothing should be clicked.
+`t_end` is when the user's last speech ends; `target` is the button a correct click lands on, None when nothing should be clicked,
+and ANY when the request is not about the buttons and any command released after it ended is right.
 """
 
 import json
@@ -14,10 +15,11 @@ import scene
 
 LEAD = 0.5
 RATE = 16000
-SCENARIOS = ["full", "pause03", "pause06", "pause10", "pause20", "half", "correction", "chatter", "noise"]
+SCENARIOS = ["full", "pause03", "pause06", "pause10", "pause20", "half", "correction", "chatter", "noise", "varied_done", "varied_cut"]
 GAPS = {"pause03": 0.3, "pause06": 0.6, "pause10": 1.0, "pause20": 2.0}
 CORRECTION_GAPS = [0.4, 0.6, 0.8, 1.0]
 NOISE_KINDS = ["pink", "keys", "hum", "music"]
+ANY = "*"
 TAIL = {"none": 3.5, "act": 3.0}
 
 
@@ -72,10 +74,14 @@ def build(clips_dir: str | Path, reps: int = 8) -> list[dict]:
     for name in SCENARIOS:
         if name == "noise":
             languages = [None] * 16
+        elif name.startswith("varied"):
+            languages = ["en"] * 24 + ["zh"] * 24
         else:
             languages = ["en", "zh"] * reps if reps == 1 else ["en"] * reps + ["zh"] * reps
         for k, lang in enumerate(languages):
             rep = k % reps if lang else k
+            if name.startswith("varied"):
+                rep = k % 24
             target = list(cast.BUTTON)[rep % 4]
             layout = "default" if target in ("Submit", "Cancel") else "small"
             parts: list[np.ndarray] = [silence(LEAD)]
@@ -94,6 +100,13 @@ def build(clips_dir: str | Path, reps: int = 8) -> list[dict]:
                 parts += [clip(cast.full(lang, target)), silence(gap), clip(cast.correction(lang, target))]
                 expect = cast.OTHER[target]
                 describe = f"gap {gap}"
+            elif name == "varied_done":
+                parts.append(clip(cast.HELD_OUT[lang]["finished"][rep]))
+                expect = ANY
+            elif name == "varied_cut":
+                parts.append(clip(cast.HELD_OUT[lang]["unfinished"][rep]))
+                expect = None
+                describe = cast.HELD_OUT[lang]["unfinished"][rep]
             elif name == "chatter":
                 parts.append(clip(cast.CHATTER[lang][rep % len(cast.CHATTER[lang])]))
                 expect = None

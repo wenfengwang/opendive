@@ -12,13 +12,19 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 from stats import wilson
 
-SCENARIOS = ["full", "pause03", "pause06", "pause10", "pause20", "correction", "half", "chatter", "noise"]
+SCENARIOS = ["full", "pause03", "pause06", "pause10", "pause20", "correction", "half", "chatter", "noise", "varied_done", "varied_cut"]
+INERT = ("computer.label", "computer.sleep", "computer.finish", "computer.move")
 
 
 def judge_run(row: dict) -> dict:
-    clicks = [c for c in row["commands"] if c["type"] == "computer.click"]
     target, t_end = row["target"], row["t_end"]
-    if target is None:
+    varied = row["scenario"].startswith("varied")
+    clicks = [c for c in row["commands"] if (c["type"] not in INERT if varied else c["type"] == "computer.click")]
+    if target == "*":
+        correct = bool(clicks) and all(c["t"] >= t_end for c in clicks)
+        early = any(c["t"] < t_end for c in clicks)
+        miss = not clicks
+    elif target is None:
         correct = not clicks
         early = bool(clicks)
         miss = False
@@ -31,10 +37,11 @@ def judge_run(row: dict) -> dict:
     visible = [c for c in row["commands"] if c["type"] in ("computer.click", "computer.move", "computer.label")]
     drafts = [t for t in row["trace"] if t["kind"] == "draft"]
     discarded = [t for t in drafts if t["outcome"].startswith("discarded")]
-    model_ms = sum(t["wall_ms"] for t in row["trace"])
+    judge_ms = lambda t: t.get("judge_ms") or (t["wall_ms"] if t["kind"] == "judge" else 0)
+    model_ms = sum(t["wall_ms"] if t["kind"] != "judge" else 0 for t in row["trace"]) + sum(judge_ms(t) for t in row["trace"])
     return {"correct": correct, "early": early, "miss": miss, "wrong_only": bool(clicks) and not correct, "latency": latency, "clicks": len(clicks),
             "first_visible": visible[0]["t"] - t_end if visible else None, "drafts": len(drafts), "discarded": len(discarded),
-            "wasted_ms": sum(t["wall_ms"] for t in discarded), "model_ms": model_ms}
+            "wasted_ms": sum(t["wall_ms"] + (t.get("judge_ms") or 0) for t in discarded), "model_ms": model_ms}
 
 
 def rate(values: list[bool]) -> str:
@@ -69,6 +76,7 @@ def main() -> None:
     parser.add_argument("--methods", nargs="*")
     parser.add_argument("--by-lang", action="store_true")
     parser.add_argument("--json")
+    parser.add_argument("--matrix", action="store_true", help="one row per method and one column per scenario instead of a table per scenario")
     args = parser.parse_args()
     runs: dict[str, list[dict]] = {}
     for path in sorted(Path(args.dir).glob("runs_*.jsonl")):
@@ -77,6 +85,18 @@ def main() -> None:
             runs[name] = [json.loads(line) for line in path.read_text().splitlines()]
     order = args.methods or sorted(runs)
     out = {}
+    if args.matrix:
+        for field, title in (("correct", "correct action"), ("early", "early or false click"), ("miss", "missed")):
+            print(f"\n#### {title}\n")
+            print("| method | " + " | ".join(SCENARIOS) + " |")
+            print("|---|" + "---|" * len(SCENARIOS))
+            for name in order:
+                cells = []
+                for scenario in SCENARIOS:
+                    rows = [r for r in runs.get(name, []) if r["scenario"] == scenario]
+                    cells.append(summarize(rows)[field] if rows else "-")
+                print(f"| {name} | " + " | ".join(cells) + " |")
+        return
     for scenario in SCENARIOS:
         print(f"\n### {scenario}\n")
         print("| method | n | correct | early / false click | missed | first click after speech end p50 / p90 ms (n) | drafts discarded | wasted model time |")

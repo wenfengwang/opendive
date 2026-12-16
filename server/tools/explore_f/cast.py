@@ -11,12 +11,30 @@ CHATTER = {
 
 HELD_OUT = {
     "en": {
-        "unfinished": ["Open the file menu and then", "Please type my name,", "Scroll down a bit and then click the", "Click on the blue", "Press the", "Could you please"],
-        "finished": ["Please scroll down.", "Press the enter key.", "Type hello world.", "Open the file menu.", "Double click the folder on the desktop.", "Move the pointer to the top left corner."],
+        "unfinished": [
+            "Open the", "Scroll down and then", "Please type", "Can you click on", "Drag the file to", "Close this window and", "Go to the settings and click the", "I want you to",
+            "Press the escape key and then press", "Search for", "Move the mouse over to the", "Select all the text and", "Take a screenshot of", "Double click on the",
+            "Please scroll up a little and", "Type my email address,", "Right click the", "Switch to the other", "Could you open the menu and then choose", "Click the green",
+            "Copy this and paste it into the", "Let's go back to", "Hit the", "Now click on the button that says",
+        ],
+        "finished": [
+            "Open the settings.", "Scroll down.", "Please type hello.", "Can you click on the red icon?", "Drag the file to the trash.", "Close this window.", "Go to the settings and click the save button.",
+            "I want you to open the browser.", "Press the escape key.", "Search for cheap flights.", "Move the mouse over to the dock.", "Select all the text.", "Take a screenshot of the window.",
+            "Double click on the folder.", "Please scroll up a little.", "Type my email address.", "Right click the image.", "Switch to the other tab.", "Could you open the menu and then choose print?",
+            "Click the green button.", "Copy this and paste it into the document.", "Let's go back to the home page.", "Hit the enter key.", "Now click on the button that says continue.",
+        ],
     },
     "zh": {
-        "unfinished": ["请帮我把那个", "先点击蓝色的然后", "请在输入框里", "请按", "麻烦你把", "请打开文件菜单然后"],
-        "finished": ["请向下滚动。", "请按回车键。", "请输入你好世界。", "请打开文件菜单。", "请双击桌面上的文件夹。", "请把鼠标移到左上角。"],
+        "unfinished": [
+            "打开", "先向下滚动然后", "请输入", "你能点击一下", "把文件拖到", "关闭这个窗口并且", "去设置里面点击", "我想让你", "先按退出键再按", "搜索", "把鼠标移到", "选择所有文字并且",
+            "帮我截一张", "双击那个", "请向上滚动一点然后", "输入我的邮箱地址,", "右键点击那个", "切换到另一个", "你可以打开菜单然后选择", "点击绿色的", "把这个复制然后粘贴到", "我们回到", "按一下",
+            "现在点击那个写着",
+        ],
+        "finished": [
+            "打开设置。", "向下滚动。", "请输入你好。", "你能点击一下那个红色图标吗?", "把文件拖到垃圾桶。", "关闭这个窗口。", "去设置里面点击保存按钮。", "我想让你打开浏览器。", "按退出键。", "搜索便宜的机票。",
+            "把鼠标移到程序坞。", "选择所有文字。", "帮我截一张窗口的图。", "双击那个文件夹。", "请向上滚动一点。", "输入我的邮箱地址。", "右键点击那张图片。", "切换到另一个标签页。",
+            "你可以打开菜单然后选择打印。", "点击绿色的按钮。", "把这个复制然后粘贴到文档里。", "我们回到首页。", "按一下回车键。", "现在点击写着继续的按钮。",
+        ],
     },
 }
 

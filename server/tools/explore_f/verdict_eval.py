@@ -39,7 +39,7 @@ def main() -> None:
     parser.add_argument("prompt")
     parser.add_argument("--clips", default="/home/user/work/trackF/clips")
     parser.add_argument("--url", default="http://127.0.0.1:8000/v1")
-    parser.add_argument("--layouts", type=int, default=2)
+    parser.add_argument("--layouts", type=int, default=1)
     parser.add_argument("--judge", action="store_true")
     args = parser.parse_args()
     clips = Path(args.clips)

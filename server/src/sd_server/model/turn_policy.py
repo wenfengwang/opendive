@@ -15,6 +15,7 @@ answer of the backend's separate completeness judge, which runs beside the draft
 Commands of a draft keep the capture time of the frame the draft was started from.
 """
 
+import time
 from dataclasses import dataclass
 from typing import Literal, Protocol
 
@@ -100,17 +101,21 @@ class Judged:
     def __init__(self, judge, at: float = 0.25):
         self.judge = judge
         self.at = at
+        self.trace: list[dict] = []
         self._asked: dict[int, bool] = {}
 
     def reset(self) -> None:
         self._asked.clear()
+        self.trace.clear()
 
     def decide(self, heard: Heard, draft: Draft | None) -> Plan:
         if heard.silence < self.at - EPSILON:
             return Plan()
         key = len(heard.audio) - round(heard.silence * 16000)
         if key not in self._asked:
+            started = time.perf_counter()
             self._asked[key] = bool(self.judge(heard.audio))
+            self.trace.append({"kind": "judge", "wall_ms": (time.perf_counter() - started) * 1000})
         return Plan(commit=self._asked[key])
 
 

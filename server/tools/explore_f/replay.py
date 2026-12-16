@@ -22,7 +22,6 @@ import scenarios
 from sd_server.model.backend import Listening, Text, TurnEnd
 from sd_server.model.commandlang import CommandParser, FrameRef
 
-UNIT = 0.25
 SETTLE = 1.0
 RESULT_DELAY = 0.1
 
@@ -36,13 +35,14 @@ def run_one(method: dict, case: dict, config: dict) -> dict:
     backend.reset(prompt)
     parser = CommandParser()
     ref = FrameRef(1, 1280, 720)
-    chunk = int(UNIT * 16000)
+    unit = method.get("unit", 0.25)
+    chunk = int(unit * 16000)
     units = len(case["audio"]) // chunk
     commands, results, texts_due = [], [], []
     started = time.perf_counter()
     last_command = None
     for u in range(units):
-        wait = started + (u + 1) * UNIT - time.perf_counter()
+        wait = started + (u + 1) * unit - time.perf_counter()
         if wait > 0:
             time.sleep(wait)
         now = time.perf_counter() - started
@@ -50,7 +50,7 @@ def run_one(method: dict, case: dict, config: dict) -> dict:
             if due <= now:
                 backend.add_text(text)
                 texts_due.remove((due, text))
-        backend.prefill(case["audio"][u * chunk:(u + 1) * chunk], case["image"], (u + 1) * UNIT)
+        backend.prefill(case["audio"][u * chunk:(u + 1) * chunk], case["image"], (u + 1) * unit)
         for event in backend.generate():
             at = time.perf_counter() - started
             updates = []
@@ -69,11 +69,12 @@ def run_one(method: dict, case: dict, config: dict) -> dict:
                 commands.append(row)
                 last_command = at
                 if command["type"] in ("computer.click", "computer.move"):
-                    texts_due.append((at + RESULT_DELAY, f"Command results: {update['command_id']} {command['type'].removeprefix('computer.')} at {command['at'][0]},{command['at'][1]}: succeeded"))
-        if last_command is not None and time.perf_counter() - started - last_command > SETTLE and (u + 1) * UNIT > case["t_end"]:
+                    x, y = command["at"] if "at" in command else (command["x"]["absolute"], command["y"]["absolute"])
+                    texts_due.append((at + RESULT_DELAY, f"Command results: {update['command_id']} {command['type'].removeprefix('computer.')} at {x},{y}: succeeded"))
+        if last_command is not None and time.perf_counter() - started - last_command > SETTLE and (u + 1) * unit > case["t_end"]:
             break
     time.sleep(0.05)
-    trace = backend.trace
+    trace = backend.trace + getattr(backend.policy, "trace", [])
     return {"method": method["name"], "id": case["id"], "scenario": case["scenario"], "lang": case["lang"], "target": case["target"], "detail": case["detail"],
             "t_end": case["t_end"], "commands": commands, "trace": [{k: v for k, v in t.items() if k != "text"} | {"text": t.get("text", "")[:80]} for t in trace], "duration": time.perf_counter() - started}
 
@@ -87,12 +88,24 @@ def main() -> None:
     parser.add_argument("--workers", type=int, default=3)
     parser.add_argument("--reps", type=int, default=8)
     parser.add_argument("--scenario", nargs="*")
+    parser.add_argument("--interleave", action="store_true", help="one run at a time, every method on the same case before the next case")
     args = parser.parse_args()
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     cases = [c for c in scenarios.build(args.clips, args.reps) if not args.scenario or c["scenario"] in args.scenario]
     config = {"url": args.url}
     lock = threading.Lock()
+    if args.interleave:
+        for case in cases:
+            for name in args.methods:
+                path = out / f"runs_{name}.jsonl"
+                if path.exists() and case["id"] in {json.loads(line)["id"] for line in path.read_text().splitlines()}:
+                    continue
+                row = run_one(methods.METHODS[name], case, config)
+                with open(path, "a") as sink:
+                    sink.write(json.dumps(row, ensure_ascii=False) + "\n")
+            print(case["id"], flush=True)
+        return
     for name in args.methods:
         method = methods.METHODS[name]
         path = out / f"runs_{name}.jsonl"

@@ -200,3 +200,34 @@ def test_policies_decide_from_silence_and_the_draft():
     assert gate.decide(heard(0.0), None) == Plan()
     assert gate.decide(heard(0.25), None) == Plan(speculate=True)
     assert gate.decide(heard(0.75), None) == Plan(speculate=True, commit=True)
+
+
+def test_warm_is_called_once_when_speech_starts_with_the_frame_and_history():
+    import time
+
+    calls = []
+    backend = GatedTurnBackend(Respond([["click 1,1\n"]]), SilenceWindow(0.25), warm=lambda system, frame, history: calls.append((system, frame, len(history))))
+    backend.reset("s")
+    run(backend, [SILENCE, SPEECH, SPEECH, SILENCE])
+    time.sleep(0.1)
+    assert calls == [("s", FRAME, 0)]
+
+
+def test_qwen_backend_wires_the_policy_and_the_judge():
+    from sd_server.model.qwen_turn import qwen_backend
+
+    silence = qwen_backend("http://127.0.0.1:1/v1", "m", "silence", 0.5)
+    assert isinstance(silence.policy, SilenceWindow) and silence.policy.seconds == 0.5 and silence.judge is None
+    draft = qwen_backend("http://127.0.0.1:1/v1", "m", "draft", 0.75)
+    assert isinstance(draft.policy, DraftGate) and (draft.policy.release_at, draft.policy.use_judge) == (0.75, True)
+    assert draft.judge is not None and draft.warm is not None
+
+
+def test_completeness_judge_reads_the_first_word():
+    from sd_server.model.openai_chat import completeness_judge
+
+    seen = []
+    chat = lambda system, frame, audio, texts, history: iter(seen.append(frame) or ["Unfin", "ished."])
+    assert completeness_judge(chat, "p")(SPEECH) is False
+    assert completeness_judge(lambda *a: iter(["complete"]), "p")(SPEECH) is True
+    assert seen == [None]
