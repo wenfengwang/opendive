@@ -231,6 +231,7 @@ final class LiveDetailsController: NSObject, NSWindowDelegate {
             defer: false
         )
         panel.title = "Live"
+        panel.isMovable = false
         panel.level = .floating
         panel.hidesOnDeactivate = false
         panel.becomesKeyOnlyIfNeeded = true
