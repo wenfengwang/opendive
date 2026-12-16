@@ -9,6 +9,7 @@ from .app import SIGNALING_PATH, create_app
 from .engine import EngineConfig
 from .media import MediaConfig
 from .model.prompt import GROUNDED_PROMPT, SYSTEM_PROMPT
+from .model.qwen_turn import STOPS
 from .script import default_script
 
 
@@ -30,6 +31,7 @@ def main() -> None:
     parser.add_argument("--chat-url", default="http://127.0.0.1:8000/v1", help="OpenAI-compatible endpoint of the qwen backend")
     parser.add_argument("--chat-model", default="qwen3omni")
     parser.add_argument("--turn-policy", choices=["silence", "draft"], default="draft", help="qwen backend: when a request counts as finished")
+    parser.add_argument("--stop", choices=STOPS, default="none", help="qwen backend: how the model is made to stop acting once the request is done")
     parser.add_argument("--turn-seconds", type=float, default=0.5, help="qwen backend: seconds of silence before the answer may act")
     args = parser.parse_args()
 
@@ -55,7 +57,7 @@ def main() -> None:
         from .model.qwen_turn import SYSTEM_PROMPT as QWEN_PROMPT, qwen_backend
 
         system_prompt = QWEN_PROMPT
-        backend = lambda: qwen_backend(args.chat_url, args.chat_model, args.turn_policy, args.turn_seconds)
+        backend = lambda: qwen_backend(args.chat_url, args.chat_model, args.turn_policy, args.turn_seconds, args.stop)
     app = create_app(token=args.token, script=partial(default_script, args.step_delay), record=sink,
         media=MediaConfig(audio_sample_rate=args.audio_rate), media_log_interval=args.media_log,
         backend=backend, grounder=grounder, system_prompt=system_prompt, engine=EngineConfig(unit_seconds=args.unit_seconds),

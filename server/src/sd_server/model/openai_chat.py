@@ -92,3 +92,12 @@ def completeness_judge(chat: "OpenAIChat", prompt: str, *, normalise: bool = Fal
         return not "".join(chat(prompt, None, heard, [], [])).strip().lower().startswith("unfinished")
 
     return judge
+
+
+def done_judge(chat: "OpenAIChat", prompt: str) -> Callable[[np.ndarray, Image.Image], bool]:
+    """A `DoneJudge` judge: True when the model, given the spoken request and the screen as it is now, says `done`."""
+
+    def judge(audio: np.ndarray, frame: Image.Image) -> bool:
+        return "".join(chat(prompt, frame, audio, [], [])).strip().lower().startswith("done")
+
+    return judge

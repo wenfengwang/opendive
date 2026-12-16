@@ -85,3 +85,10 @@ JUDGE_PROMPT_EXAMPLES = (
     "Finished examples: \"Turn it off.\", \"Can you move that over there?\", \"Select the first one.\", \"把那个关掉。\", \"打开设置。\". "
     "A sentence with a verb and everything it acts on is complete even if it is short."
 )
+
+DONE_PROMPT = (
+    "You hear a request a user made to an assistant that operates their computer, and you see the screen as it is now, after the assistant acted on it. "
+    "Decide whether the request has been fully carried out: the screen shows its result and nothing the user asked for is still missing. "
+    "Answer with one word: done or continue."
+)
+REMINDER_QUESTION = "Is the user's request done? If it is done, answer none."

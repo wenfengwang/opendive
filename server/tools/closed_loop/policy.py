@@ -13,6 +13,8 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 
 from sd_server.model.openai_chat import OpenAIChat
+from sd_server.model.prompt import TURN_PROMPT
+from sd_server.model.qwen_turn import qwen_backend
 from sd_server.model.turn import TurnBackend
 
 from .tasks import Click, Key, Obs, Scroll, Task, Type
@@ -84,7 +86,10 @@ class ScriptedPolicy:
 
 
 def make_backend(kind: str, *, silence_units: int, temperature: float, pause: Callable[[], None], resume: Callable[[], None], freeze: bool, reminder: bool = False,
-                 task: Task | None = None, observe: Callable[[], Obs | None] | None = None, **scripted: float) -> TurnBackend:
+                 task: Task | None = None, observe: Callable[[], Obs | None] | None = None, turn: str = "silence", stop: str = "none", turn_seconds: float = 0.25, **scripted: float):
+    if kind == "qwen" and turn == "draft":
+        assert not freeze and not reminder
+        return qwen_backend(os.environ.get("SD_OPENAI_URL", "http://127.0.0.1:8000/v1"), os.environ.get("SD_OPENAI_MODEL", "qwen3omni"), "draft", turn_seconds, stop, temperature)
     if kind == "qwen":
         respond: Callable[..., Iterator[str]] = qwen_respond(temperature, reminder)
     elif kind == "scripted":
@@ -98,4 +103,6 @@ def make_backend(kind: str, *, silence_units: int, temperature: float, pause: Ca
 
 
 def prompt_text(name: str) -> str:
+    if name == "turn":
+        return TURN_PROMPT
     return next(d / name for d in PROMPTS if (d / name).exists()).read_text()

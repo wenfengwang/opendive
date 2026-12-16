@@ -8,6 +8,7 @@ default everything but `say`) are held until the policy commits and are then rel
 which aborts the request, and drops what it held.
 `respond` has the signature of `TurnBackend`'s and may block; closing its generator must cancel the request.
 An optional `judge(audio) -> bool` (True: the sentence is complete) runs beside each draft and its answer reaches the policy as `Draft.judged`.
+An optional `stop` (see `stop_policy`) is asked before each follow-up call that answers command results, may end the turn or reword the results text, and vets the answer, which for that reason is released whole.
 An optional `warm(system, frame, history)` is called once when speech starts so that the server has prefilled everything a draft will share by the time it is needed.
 """
 
@@ -20,6 +21,7 @@ import numpy as np
 from PIL import Image
 
 from .backend import BackendEvent, Listening, Text, TurnEnd
+from .stop_policy import Followup, StopPolicy, frame_change
 from .turn import INTERRUPTED, Respond
 from .turn_policy import Draft, Heard, TurnPolicy, Verdict
 
@@ -102,6 +104,7 @@ class _Draft:
         self.judged: str | None = None if judge is None else "pending"
         self.judge_ms: float | None = None
         self.judge_error: Exception | None = None
+        self.frame: Image.Image | None = None
         self.judged_event = threading.Event()
         threading.Thread(target=self._run, args=(respond, args), daemon=True).start()
         if judge is not None:
@@ -166,7 +169,8 @@ class _Draft:
 class GatedTurnBackend:
     def __init__(self, respond: Respond, policy: TurnPolicy, *, speech_rms: float = 0.01, max_audio_seconds: float = 30.0, history_turns: int = 3,
                  give_up_seconds: float = 8.0, early_verbs: Iterable[str] = ("say",), verdict_wait: float = 0.3,
-                 judge: Callable[[np.ndarray], bool] | None = None, settle: bool = True, warm: Callable[[str, Image.Image | None, list[dict]], None] | None = None):
+                 judge: Callable[[np.ndarray], bool] | None = None, settle: bool = True, warm: Callable[[str, Image.Image | None, list[dict]], None] | None = None,
+                 stop: StopPolicy | None = None, max_wait_units: int = 4, settled_change: float = 0.0008):
         self.respond = respond
         self.policy = policy
         self.speech_rms = speech_rms
@@ -178,6 +182,9 @@ class GatedTurnBackend:
         self.judge = judge
         self.settle = settle
         self.warm = warm
+        self.stop = stop
+        self.max_wait_units = max_wait_units
+        self.settled_change = settled_change
         self.trace: list[dict] = []
         self.prompt = ""
         self._history: list[dict] = []
@@ -190,6 +197,11 @@ class GatedTurnBackend:
         self._interrupted = False
         self._stop = threading.Event()
         self._draft: _Draft | None = None
+        self._request: np.ndarray | None = None
+        self._call_frame: Image.Image | None = None
+        self._replies: list[str] = []
+        self._unit_settled = True
+        self._waits = 0
 
     def reset(self, system_prompt: str) -> None:
         self._drop_draft("reset")
@@ -199,6 +211,9 @@ class GatedTurnBackend:
         self._history.clear()
         self.trace.clear()
         self.policy.reset()
+        if self.stop is not None:
+            self.stop.reset()
+        self._request, self._call_frame, self._replies, self._unit_settled, self._waits = None, None, [], True, 0
         self._speaking = False
         self._silent_seconds = 0.0
         self._interrupted = False
@@ -209,6 +224,8 @@ class GatedTurnBackend:
 
     def prefill(self, audio: np.ndarray | None, frame: Image.Image | None, t: float) -> None:
         if frame is not None:
+            if self.stop is not None and self._frame is not None:
+                self._unit_settled = frame_change(self._frame, frame) < self.settled_change
             self._frame, self._frame_t = frame, t
         if audio is None or not len(audio):
             return
@@ -248,7 +265,7 @@ class GatedTurnBackend:
         settled = bool(self._history) and self._history[-1]["reply"].split()[-1:] in (["finish"], ["none"], [])
         if not self._speaking:
             if self._texts and not settled:
-                yield from self._direct(None)
+                yield from self._follow()
             else:
                 yield Listening()
             return
@@ -278,6 +295,7 @@ class GatedTurnBackend:
     def _start_draft(self, audio: np.ndarray) -> _Draft:
         texts = ([INTERRUPTED] if self._interrupted else []) + self._texts
         draft = _Draft(self.respond, (self.prompt, self._frame, audio, texts, list(self._history)), self._frame_t, self.early_verbs, texts, self.judge)
+        draft.frame = self._frame
         self._draft = draft
         return draft
 
@@ -304,10 +322,36 @@ class GatedTurnBackend:
         if self._stop.is_set():
             return
         self._end_turn(draft, "committed")
+        self._request, self._call_frame, self._replies = audio, draft.frame, [draft.reply]
         self._history = (self._history + [{"audio": audio, "texts": draft.texts, "reply": draft.reply}])[-self.history_turns:]
         yield TurnEnd()
 
-    def _direct(self, audio: np.ndarray | None) -> Iterator[BackendEvent]:
+    def _follow(self) -> Iterator[BackendEvent]:
+        if self.stop is None or self._interrupted:
+            yield from self._direct(None)
+            return
+        view = Followup(self._request, self._frame, self._call_frame, self._unit_settled, list(self._texts), list(self._replies))
+        started = time.perf_counter()
+        plan = self.stop.follow(view)
+        self.trace.append({"kind": "stop", "t": time.time(), "stop": plan.stop, "wait": plan.wait, "note": plan.note, "ms": (time.perf_counter() - started) * 1000})
+        if plan.wait and self._waits < self.max_wait_units:
+            self._waits += 1
+            yield Listening()
+            return
+        self._waits = 0
+        if plan.stop:
+            self._finish_quietly(self._texts, "none")
+            yield TurnEnd()
+            return
+        if plan.texts is not None:
+            self._texts = list(plan.texts)
+        yield from self._direct(None, view)
+
+    def _finish_quietly(self, texts: list[str], reply: str) -> None:
+        self._history = (self._history + [{"audio": None, "texts": texts, "reply": reply}])[-self.history_turns:]
+        self._texts, self._interrupted = [], False
+
+    def _direct(self, audio: np.ndarray | None, view: Followup | None = None) -> Iterator[BackendEvent]:
         texts = ([INTERRUPTED] if self._interrupted else []) + self._texts
         history = list(self._history)
         self._texts, self._audio, self._speaking, self._silent_seconds, self._interrupted = [], [], False, 0.0, False
@@ -315,6 +359,7 @@ class GatedTurnBackend:
         first = None
         pieces = []
         stream = iter(self.respond(self.prompt, self._frame, audio, texts, history))
+        vetted = view is not None
         try:
             for piece in stream:
                 if self._stop.is_set():
@@ -322,12 +367,24 @@ class GatedTurnBackend:
                 if first is None:
                     first = (time.perf_counter() - started) * 1000
                 pieces.append(piece)
-                yield Text(piece)
+                if not vetted:
+                    yield Text(piece)
         finally:
             close = getattr(stream, "close", None)
             if close:
                 close()
         reply = "".join(pieces)
+        if audio is not None:
+            self._request, self._replies = audio, []
+        self._call_frame = self._frame
+        if vetted:
+            reason = self.stop.vet(view, reply)
+            self.trace.append({"kind": "vet", "t": time.time(), "dropped": reason, "text": reply})
+            if reason:
+                reply = "none"
+            elif reply:
+                yield Text(reply)
+        self._replies.append(reply)
         self.trace.append({"kind": "direct", "first_piece_ms": first, "wall_ms": (time.perf_counter() - started) * 1000, "audio_s": 0 if audio is None else len(audio) / 16000, "text": reply})
         self._history = (self._history + [{"audio": audio, "texts": texts, "reply": reply}])[-self.history_turns:]
         yield TurnEnd()

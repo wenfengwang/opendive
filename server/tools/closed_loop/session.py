@@ -56,6 +56,9 @@ class Config:
     prompt: str = "prompt_wait.txt"
     cursor: bool = True
     reminder: bool = False
+    turn: str = "silence"
+    stop: str = "none"
+    turn_seconds: float = 0.25
     scripted: dict[str, float] = field(default_factory=dict)
 
 
@@ -256,7 +259,7 @@ async def run_episode(ctx: Context, task: Task, cfg: Config, rep: int, workdir: 
     observe = lambda: to_obs(ctx.world.latest(SID), task.app)
     ctx.prompt = prompt_text(cfg.prompt) if cfg.prompt else SYSTEM_PROMPT
     ctx.backend = make_backend(cfg.backend, silence_units=cfg.silence_units, temperature=cfg.temperature, pause=clock.pause, resume=clock.resume,
-                               freeze=cfg.freeze, reminder=cfg.reminder, task=task, observe=observe, seed=rep, **cfg.scripted)
+                               freeze=cfg.freeze, reminder=cfg.reminder, turn=cfg.turn, stop=cfg.stop, turn_seconds=cfg.turn_seconds, task=task, observe=observe, seed=rep, **cfg.scripted)
     ctx.server.app[CONFIG]["system_prompt"] = ctx.prompt
     ctx.server.app[CONFIG]["engine"] = EngineConfig(unit_seconds=cfg.unit_seconds)
 
@@ -334,6 +337,10 @@ async def run_episode(ctx: Context, task: Task, cfg: Config, rep: int, workdir: 
     timings = [t.__dict__ for t in session.engine.timings if t.emitted or not t.listened]
     skipped_units = session.engine.skipped_units
     trace = list(ctx.backend.trace)
+    for entry in trace:
+        if entry.get("kind") in ("stop", "vet"):
+            seen = [o for t, o in history if t <= entry["t"] and o is not None]
+            entry["done_at_t"] = bool(seen) and bool(task.done(seen[-1]))
     frames = video.count
     sent = list(video.captured)
     await client.close()
