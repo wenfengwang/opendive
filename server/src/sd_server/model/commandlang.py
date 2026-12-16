@@ -7,6 +7,8 @@ inside X,Y are ignored.
 
     click X,Y | double X,Y | rclick X,Y | move X,Y
     click "description" | double "description" | rclick "description" | move "description"
+    look X,Y | look X,Y,W,H   ask for a closer look: not a command, it comes out as a `look` update with the centre and
+                              the size (None without W,H) in frame pixels
     scroll DY[,DX]            pixels, positive scrolls down
     type "text" | say "text"  the closing quote may be left out, then the line ends the text
     press KEY | hotkey KEY+KEY | wait MS | finish
@@ -38,6 +40,23 @@ TEXT_VERBS = {"type": "computer.text", "say": "computer.label"}
 KEY_ALIASES = {"return": "enter", "esc": "escape", "command": "cmd", "control": "ctrl", "option": "alt"}
 ESCAPES = {"n": "\n", "t": "\t", '"': '"', "\\": "\\"}
 POINT = re.compile(r"(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)")
+LOOK = re.compile(r"(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)(?:,(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?))?")
+
+
+@dataclass(frozen=True)
+class Region:
+    """A rectangle of the frame in frame pixels. When a frame is viewed through one, the 0..1000 grid spans it."""
+
+    x: int
+    y: int
+    w: int
+    h: int
+
+    def to_frame(self, gx: float, gy: float) -> tuple[float, float]:
+        return self.x + min(max(gx, 0.0), GRID) / GRID * self.w, self.y + min(max(gy, 0.0), GRID) / GRID * self.h
+
+    def from_frame(self, px: float, py: float) -> tuple[float, float]:
+        return (px - self.x) / self.w * GRID, (py - self.y) / self.h * GRID
 
 
 @dataclass(frozen=True)
@@ -47,6 +66,7 @@ class FrameRef:
     height: int
     seq: int | None = None
     basis: str | None = None
+    region: Region | None = None
 
 
 @dataclass
@@ -177,6 +197,18 @@ class CommandParser:
     def _plain(self, line: str, frame: FrameRef, out: list[dict[str, Any]]) -> None:
         verb, _, rest = line.partition(" ")
         verb = verb.lower()
+        if verb == "look":
+            looked = LOOK.fullmatch(re.sub(r"\s+", "", rest))
+            if not looked:
+                self.rejected.append(line)
+                return
+            cx, cy = _point(float(looked[1]), float(looked[2]), frame)
+            size = None
+            if looked[3] is not None:
+                span = _span(frame)
+                size = [_axis(float(looked[3]), span[0]), _axis(float(looked[4]), span[1])]
+            out.append(_update(frame, op="look", center=[cx, cy], size=size))
+            return
         if verb in POINT_VERBS and not POINT.fullmatch(re.sub(r"\s+", "", rest)):
             target = _description(rest)
             if not any(char.isalpha() for char in target):
@@ -218,8 +250,18 @@ def place(command: dict[str, Any], x: float, y: float) -> dict[str, Any]:
     return {**command, "at": [round(x), round(y)]}
 
 
-def _axis(value: float, size: int) -> float:
+def _axis(value: float, size: float) -> float:
     return min(max(value, 0.0), GRID) / GRID * size
+
+
+def _span(frame: FrameRef) -> tuple[float, float]:
+    return (frame.width, frame.height) if frame.region is None else (frame.region.w, frame.region.h)
+
+
+def _point(gx: float, gy: float, frame: FrameRef) -> tuple[float, float]:
+    if frame.region is not None:
+        return frame.region.to_frame(gx, gy)
+    return _axis(gx, frame.width), _axis(gy, frame.height)
 
 
 def _build(verb: str, rest: str, frame: FrameRef) -> dict[str, Any] | None:
@@ -228,7 +270,7 @@ def _build(verb: str, rest: str, frame: FrameRef) -> dict[str, Any] | None:
         if not match:
             return None
         kind, fields = POINT_VERBS[verb]
-        x, y = _axis(float(match[1]), frame.width), _axis(float(match[2]), frame.height)
+        x, y = _point(float(match[1]), float(match[2]), frame)
         if kind == "computer.move":
             return {"type": kind, "x": {"absolute": round(x)}, "y": {"absolute": round(y)}}
         return {"type": kind, **fields, "at": [round(x), round(y)]}

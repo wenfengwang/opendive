@@ -1,5 +1,5 @@
 import time
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -14,6 +14,7 @@ class PrefillCall:
     frame_size: tuple[int, int] | None
     t: float
     texts: list[str]
+    crop_sizes: list[tuple[int, int]] = field(default_factory=list)
 
 
 @dataclass
@@ -43,8 +44,8 @@ class FakeBackend:
     def add_text(self, text: str) -> None:
         self._pending.append(text)
 
-    def prefill(self, audio: np.ndarray | None, frame: Image.Image | None, t: float) -> None:
-        self.calls.append(PrefillCall(None if audio is None else len(audio), None if frame is None else frame.size, t, self._pending))
+    def prefill(self, audio: np.ndarray | None, frame: Image.Image | None, t: float, crops: Sequence[Image.Image] = ()) -> None:
+        self.calls.append(PrefillCall(None if audio is None else len(audio), None if frame is None else frame.size, t, self._pending, [c.size for c in crops]))
         self._pending = []
         self._stop = False
 

@@ -18,12 +18,16 @@ import numpy as np
 from PIL import Image
 
 from .grounding.base import Grounder
+from .look import LookConfig, LookController
 from .media import MediaIngest
 from .model.backend import Listening, StreamingBackend, Text, TurnEnd
 from .model.commandlang import CommandParser, FrameRef, place
 from .protocol import CommandResult
 
 log = logging.getLogger("sd_server")
+
+SPEECH_RMS = 0.01
+QUIET_UNITS = 2
 
 Emit = Callable[[list[dict[str, Any]], FrameRef | None], Awaitable[None]]
 
@@ -33,6 +37,7 @@ class EngineConfig:
     unit_seconds: float = 1.0
     sample_rate: int = 16_000
     max_lag_units: int = 3
+    look: LookConfig | None = None
 
 
 @dataclass
@@ -72,6 +77,10 @@ class Engine:
     _outbox: asyncio.Queue = field(default_factory=asyncio.Queue)
     _begun: set[str] = field(default_factory=set)
     _grounding: ThreadPoolExecutor = field(default_factory=lambda: ThreadPoolExecutor(1, "grounder"))
+    looker: LookController | None = None
+    _speech: list[np.ndarray] = field(default_factory=list)
+    _quiet: int = 0
+    _replay: list[np.ndarray] = field(default_factory=list)
 
     def add_text(self, text: str) -> None:
         self._texts.append(text)
@@ -84,7 +93,14 @@ class Engine:
             lines.append(f"{result.command_id} {detail}: {tail}".replace(" :", ":"))
         self.add_text("Command results: " + "; ".join(lines))
 
+    def __post_init__(self) -> None:
+        if self.config.look is not None:
+            self.looker = LookController(self.config.look)
+
     async def interrupt(self) -> None:
+        if self.looker is not None:
+            self.looker.clear()
+        self._replay.clear()
         self._interrupted = True
         self._generation += 1
         self.backend.interrupt()
@@ -127,13 +143,22 @@ class Engine:
         ref = FrameRef(frame.capture_ntp_ms, frame.width, frame.height, frame.seq, frame.capture_basis)
         timing = UnitTiming(index, end, frame.seq, ref.capture_ntp_ms, behind=behind)
         self.timings.append(timing)
+        shown = image = frame.image()
+        crops = []
+        if self.looker:
+            note = self.looker.take_note()
+            if note:
+                self.add_text(note)
+            crops = self.looker.take_crops()
+            ref, image = self.looker.view(ref, shown)
         audio = self._audio(end)
+        if self.looker and audio is not None:
+            audio = self._heard(audio, bool(crops))
         timing.audio_rms = 0.0 if audio is None else float(np.sqrt(np.mean(np.square(audio))))
         texts, self._texts = self._texts, []
         timing.fed = list(texts)
         loop = asyncio.get_running_loop()
         events: asyncio.Queue = asyncio.Queue()
-        image = frame.image()
         self._interrupted = False
 
         def work() -> None:
@@ -141,7 +166,7 @@ class Engine:
             try:
                 for text in texts:
                     self.backend.add_text(text)
-                self.backend.prefill(audio, image, end)
+                self.backend.prefill(audio, shown, end, crops)
                 prefilled = time.perf_counter()
                 timing.prefill_ms = (prefilled - started) * 1000
                 for event in self.backend.generate():
@@ -171,6 +196,11 @@ class Engine:
             elif isinstance(event, TurnEnd) and not self._interrupted:
                 await self._send(self.parser.finish_line(), timing, ref, image)
         await task
+        if self.looker:
+            expired = self.looker.unit_done()
+            if expired:
+                update, source_ref, source_image = expired
+                await self._send([update], timing, source_ref, source_image)
 
     async def _send(self, updates: list[dict[str, Any]], timing: UnitTiming, ref: FrameRef, image: Image.Image) -> None:
         if not updates:
@@ -186,6 +216,12 @@ class Engine:
             for update in updates:
                 if generation != self._generation:
                     break
+                if self.looker is not None:
+                    update = self.looker.handle(update, image, ref)
+                    if update is None:
+                        continue
+                elif update["op"] == "look":
+                    continue
                 if update["op"] == "ground":
                     update = await self._ground(update, image, loop)
                     if update is None:
@@ -213,6 +249,22 @@ class Engine:
         command = place(update["command"], located.x, located.y)
         placed = {k: v for k, v in update.items() if k not in ("target", "command")}
         return {**placed, "op": "ready", "command": command}
+
+    def _heard(self, audio: np.ndarray, crop: bool) -> np.ndarray:
+        """Tracks the latest run of speech and, in the unit that carries a crop, starts playing it back in place of the live audio."""
+        replay = self.looker.config.replay_units
+        if crop and replay and self._speech:
+            self._replay = self._speech[-replay:]
+        if self._replay:
+            return self._replay.pop(0)
+        if float(np.sqrt(np.mean(np.square(audio)))) > SPEECH_RMS:
+            if self._quiet >= QUIET_UNITS:
+                self._speech = []
+            self._speech.append(audio)
+            self._quiet = 0
+        else:
+            self._quiet += 1
+        return audio
 
     def _audio(self, end: float) -> np.ndarray | None:
         chunk = self.media.audio.window(end - self.config.unit_seconds, end)

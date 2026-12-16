@@ -25,7 +25,8 @@ from sd_server.app import SIGNALING_PATH, SESSIONS, create_app
 from sd_server.engine import EngineConfig
 from sd_server.media import MediaConfig
 from sd_server.model.minicpm import MiniCPMBackend
-from sd_server.model.prompt import GROUNDED_PROMPT, SYSTEM_PROMPT
+from sd_server.look import LookConfig
+from sd_server.model.prompt import GROUNDED_PROMPT, LOOK_PROMPT, REFINE_PROMPT, SYSTEM_PROMPT
 from sd_server.simclient import SimClient
 from swift_port import LiveActionGate, capture_unix
 
@@ -116,8 +117,12 @@ async def run(args, backend=None, grounder=None) -> dict:
     speech = scene.speak(args.utterance, voice=args.voice) if args.utterance else np.zeros(0, np.float32)
     backend = backend or MiniCPMBackend(args.model)
     prompt = GROUNDED_PROMPT if grounder else SYSTEM_PROMPT
+    look = None
+    if args.look_side:
+        look = LookConfig(side=args.look_side, refine=args.look_mode == "refine", replay_units=args.look_replay)
+        prompt = REFINE_PROMPT if look.refine else LOOK_PROMPT
     server = TestServer(create_app(
-        token="smoke", backend=lambda: backend, grounder=(lambda: grounder) if grounder else None, system_prompt=prompt, engine=EngineConfig(unit_seconds=args.unit_seconds),
+        token="smoke", backend=lambda: backend, grounder=(lambda: grounder) if grounder else None, system_prompt=prompt, engine=EngineConfig(unit_seconds=args.unit_seconds, look=look),
         media=MediaConfig(first_frame_timeout=10, clock_sync_timeout=3),
     ))
     await server.start_server()
@@ -172,6 +177,7 @@ async def run(args, backend=None, grounder=None) -> dict:
         "commands": admitted, "timings": timings, "skipped_units": session.engine.skipped_units,
         "rejected_lines": session.engine.parser.rejected,
         "interrupted_at_s": None if interrupted_at is None else interrupted_at - audio.started,
+        "looks": [] if session.engine.looker is None else session.engine.looker.looks,
         "grounding": session.engine.grounding, "grounded": grounder is not None, "trace": backend.trace, "frames_sent": video.count, "command_frames": session.log.command_frames,
         "events": [e for _, e in received if e["type"] != "computer.commands"],
         "mem_gb": backend._torch.cuda.max_memory_allocated() / 2**30,
@@ -196,6 +202,9 @@ def main() -> None:
     parser.add_argument("--width", type=int, default=1280)
     parser.add_argument("--height", type=int, default=720)
     parser.add_argument("--seed", type=int, help="jitter the button positions with this seed")
+    parser.add_argument("--look-side", type=int, default=0, help="crop side in pixels; turns the look action on")
+    parser.add_argument("--look-mode", choices=["refine", "explicit"], default="refine")
+    parser.add_argument("--look-replay", type=int, default=3)
     parser.add_argument("--grounder", help="Holo model directory: the model writes descriptions and this model finds them")
     args = parser.parse_args()
     grounder = None

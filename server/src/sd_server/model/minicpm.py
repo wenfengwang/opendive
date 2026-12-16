@@ -7,10 +7,12 @@ when the cache passes `window_high_tokens`, down to `window_low_tokens`) or "con
 
 The duplex wrapper returns one result per unit, so text arrives in one `Text` event per unit, not token by token.
 Text input waits until the model's turn has ended: fed mid-turn, the model repeats it as its own output.
+A unit may carry several pictures: `streaming_prefill` takes a `frame_list` and a `max_slice_nums` per picture, and feeds each as
+`<image>`, 64 embeddings, `</image>` (plus `<slice>` groups when its slice count is above 1). The first is the screen, the rest are crops.
 """
 
 import time
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from typing import Any
 
 import numpy as np
@@ -35,6 +37,8 @@ class MiniCPMBackend:
         window: str = "off",
         window_high_tokens: int = 8000,
         window_low_tokens: int = 6000,
+        frame_slices: int = 1,
+        crop_slices: int = 1,
     ):
         import torch
         from transformers import AutoModel
@@ -49,8 +53,11 @@ class MiniCPMBackend:
             basic_window_high_tokens=window_high_tokens, basic_window_low_tokens=window_low_tokens,
         )
         self.max_new_tokens = max_new_tokens_per_unit
+        self.frame_slices = frame_slices
+        self.crop_slices = crop_slices
         self.decode_mode = decode_mode
         self.temperature = temperature
+        self.listen_prob_scale = 1.0
         self.last_prefill: dict[str, Any] = {}
         self.last_generate: dict[str, Any] = {}
         self.trace: list[dict[str, Any]] = []
@@ -66,7 +73,7 @@ class MiniCPMBackend:
     def add_text(self, text: str) -> None:
         self._texts.append(text)
 
-    def prefill(self, audio: np.ndarray | None, frame: Image.Image | None, t: float) -> None:
+    def prefill(self, audio: np.ndarray | None, frame: Image.Image | None, t: float, crops: Sequence[Image.Image] = ()) -> None:
         if self._interrupted:
             self._interrupted = False
             self.duplex.current_turn_ended = True
@@ -74,9 +81,11 @@ class MiniCPMBackend:
         texts = []
         if self.duplex.current_turn_ended:
             texts, self._texts = self._texts, []
+        frames = ([frame] if frame is not None else []) + list(crops)
+        slices = ([self.frame_slices] if frame is not None else []) + [self.crop_slices] * len(crops)
         self.last_prefill = self.duplex.streaming_prefill(
-            audio_waveform=audio, frame_list=[frame] if frame is not None else None,
-            text_list=texts or None, max_slice_nums=1, batch_vision_feed=False,
+            audio_waveform=audio, frame_list=frames or None,
+            text_list=texts or None, max_slice_nums=slices or 1, batch_vision_feed=False,
         )
         self._sync()
 
@@ -85,6 +94,7 @@ class MiniCPMBackend:
         before = len(self.duplex.total_ids)
         result = self.duplex.streaming_generate(
             max_new_speak_tokens_per_chunk=self.max_new_tokens, decode_mode=self.decode_mode, temperature=self.temperature,
+            listen_prob_scale=self.listen_prob_scale,
         )
         self._sync()
         tokens = self.duplex.tokenizer.convert_ids_to_tokens(self.duplex.total_ids[before:])
@@ -97,6 +107,12 @@ class MiniCPMBackend:
             yield Text(result["text"])
         if result["end_of_turn"]:
             yield TurnEnd()
+
+    def grounder(self, max_slice_nums: int = 9):
+        """A grounder on the weights this backend already holds: no second copy in GPU memory."""
+        from ..grounding.minicpm import MiniCPMGrounder
+
+        return MiniCPMGrounder(self.duplex.model, self.duplex.tokenizer, max_slice_nums=max_slice_nums)
 
     def cache_tokens(self) -> int:
         return self.duplex.decoder.get_cache_length()
