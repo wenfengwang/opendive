@@ -30,6 +30,13 @@ public enum LiveMediaStatistics {
             var text = "video out \(video.values["packetsSent"] ?? "?") pkts \(video.values["bytesSent"] ?? "?") B"
             text += " frames \(video.values["framesEncoded"] ?? "?") keyframes \(video.values["keyFramesEncoded"] ?? "?")"
             if let reason = video.values["qualityLimitationReason"], reason != "none" { text += " limited by \(reason)" }
+            if (video.values["framesEncoded"].flatMap(Int.init) ?? 0) == 0 {
+                let source = entries.first { $0.type == "media-source" && $0.values["kind"] == "video" }?.values ?? [:]
+                let uplink = entries.first { $0.type == "candidate-pair" && $0.values["state"] == "succeeded" }?.values["availableOutgoingBitrate"]
+                text += " (source \(source["frames"] ?? "?") frames at \(source["framesPerSecond"] ?? "?") fps \(source["width"] ?? "?")x\(source["height"] ?? "?")"
+                text += ", encoder \(video.values["encoderImplementation"] ?? "?"), active \(video.values["active"] ?? "?")"
+                text += ", target \(video.values["targetBitrate"] ?? "?") bps, uplink \(uplink ?? "?") bps)"
+            }
             parts.append(text)
         } else {
             parts.append("video out none")
