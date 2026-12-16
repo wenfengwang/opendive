@@ -1,25 +1,56 @@
 import Image from "next/image";
-import Concept from "./Concept";
-import Examples from "./Examples";
 
 const repository = "https://github.com/wenfengwang/opendive";
 const download = repository + "/releases/latest/download/OpenDive.dmg";
+const name = "OpenDive";
 
-const research = [
-  ["skydive", "Architecture", "Skydive can act while you speak and keep watching as the screen changes.", "M3 7l9-5 9 5-9 5-9-5Zm0 5 9 5 9-5M3 17l9 5 9-5"],
-  ["performance", "Speed and latency", "Skydive reacted to visual targets 17× or 26× faster. Full tasks on OSWorld were over 5× faster.", "M3 18a10 10 0 1 1 18 0M12 14l5-6M3 18h18"],
-  ["safety", "Safety and privacy", "Taking over the mouse can pause a task. Stop ends it.", "M12 2 4 5v6c0 5 4 9 8 11 4-2 8-6 8-11V5l-8-3Zm-3.5 10 2.5 2.5 4.5-5"],
+const features = [
+  ["Live WebRTC audio and video", "✅", "✅"],
+  ["Voice input", "✅", "✅"],
+  ["Typing input", "✅", "❌"],
+  ["Spoken replies", "❌", "✅"],
+  ["Multiple displays", "✅", "✅"],
+  ["Mouse and keyboard control", "✅", "✅"],
+  ["Labels and shapes on screen", "✅", "✅"],
+  ["Freehand ink and canvas windows", "✅", "❌"],
+  ["Pauses when you take over", "✅", "✅"],
+  ["Stop button", "✅", "✅"],
+  ["Esc twice to stop", "✅", "❌"],
+  ["Global shortcut", "✅", "❌"],
+  ["Custom instructions", "✅", "❌"],
+  ["Action and model speed", "✅", "❌"],
+  ["Safety review and click confirmation", "✅", "🚧"],
+  ["Session history and recordings", "❌", "✅"],
+  ["Automatic reconnect", "✅", "✅"],
+  ["macOS 14 to 25", "❌", "✅"],
+  ["Open source", "❌", "✅"],
 ];
 
-const contribute = "Tell us about a task you’d like to guide by voice. Where would you want the assistant to pause or let you take over?";
+const diagram = `microphone + screen video ──WebRTC──▶ chatgpt.com/realtime/sd
+                                           │
+          spoken replies ◀─────────────────┤
+                                           ▼
+your Mac ◀── input executor ◀── action gate ◀── computer.* commands
+     └────── on-screen drawings ◀──────────────── (label, line, shape)`;
+
+const research = [
+  ["skydive", "How Skydive works", "Skydive can act while you speak and keep watching as the screen changes.", "M3 7l9-5 9 5-9 5-9-5Zm0 5 9 5 9-5M3 17l9 5 9-5"],
+  ["skydive-media-path", "The media path", "Desktop video travels over WebRTC and reaches the model as timestamped pictures.", "M3 18a10 10 0 1 1 18 0M12 14l5-6M3 18h18"],
+  ["safety", "Safety and privacy", "Taking over the mouse can pause a task. Stop ends it.", "M12 2 4 5v6c0 5 4 9 8 11 4-2 8-6 8-11V5l-8-3Zm-3.5 10 2.5 2.5 4.5-5"],
+  ["chatgpt-sign-in", "Signing in with ChatGPT", "How OpenDive connects to your ChatGPT account and where the tokens are kept.", "M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3"],
+];
+
+const contribute = "Tell us about a task you’d like to hand to a voice agent, and where it should stop and let you take over.";
 
 const questions = [
-  ["What is Open Skydive?", "Open Skydive is an independent, open-source alternative to OpenAI Skydive. Our goal is a desktop agent for macOS that you can guide by voice or text in real time. It’s in early development."],
-  ["Can I try Open Skydive today?", <>Yes. <a href={download}>Download the macOS app</a> (macOS 14 or later). It’s an early release and updates itself. You can also watch the simulated concept and read three research notes. The chart and sample requests are illustrative ideas, not committed features.</>, "Yes. Download the macOS app (macOS 14 or later). It’s an early release and updates itself. You can also watch the simulated concept and read three research notes. The chart and sample requests are illustrative ideas, not committed features."],
-  ["Is Open Skydive free and open source?", "Yes. Open Skydive’s original work is released under the MIT License and developed in the open on GitHub."],
-  ["Is Open Skydive affiliated with OpenAI?", "No. Open Skydive is an independent project inspired by OpenAI’s Skydive. It is not affiliated with or endorsed by OpenAI."],
-  ["Which platforms will Open Skydive support?", "Open Skydive is being built for macOS first. Other platforms may follow later."],
-  ["Does this site use my microphone or screen?", "No. The animation and examples use sample data. They run in your browser without recording audio, reading your screen or controlling any apps."],
+  ["What is OpenDive?", "OpenDive is an independent, open-source voice and screen agent for macOS, in the spirit of OpenAI Skydive. Talk to it about what is on your screen. It answers aloud, clicks, types, scrolls and draws on the screen to show you things."],
+  ["Is it a screenshot agent?", "No. Your microphone and a live video of your displays stream to the model over WebRTC, so it sees and hears continuously, including while it acts. It does not take a screenshot before each step."],
+  ["Why only ChatGPT sign-in?", "The real-time audio and video channel OpenDive uses is only open to ChatGPT accounts. There is no public API for it, so API keys and other models are not supported for now."],
+  ["How do I install it?", <>Download <a href={download}>OpenDive.dmg</a>, drag it to Applications, sign in with ChatGPT and allow Screen Recording, Accessibility and the Microphone. It needs macOS 14 or later. Releases are notarized and update themselves.</>, "Download OpenDive.dmg, drag it to Applications, sign in with ChatGPT and allow Screen Recording, Accessibility and the Microphone. It needs macOS 14 or later. Releases are notarized and update themselves."],
+  ["What does it send to OpenAI?", "While a session runs, microphone audio and video of your displays stream to OpenAI, including anything visible on screen. Session records stay on your Mac for 7 days, and you can turn them off in Settings."],
+  ["Is it safe to let it control my Mac?", "Try it with sample data and stay present. Confirmation requests from the model are currently approved automatically, so there is no prompt before a sensitive action. Moving the mouse or typing stops it at once, and Stop ends capture and control, but it cannot undo completed actions."],
+  ["Is it free and open source?", "Yes. OpenDive is released under the MIT License and developed in the open on GitHub."],
+  ["Is it affiliated with OpenAI?", "No. OpenDive is an independent project inspired by OpenAI’s Skydive. It is not affiliated with or endorsed by OpenAI."],
   ["How can I contribute?", <>{contribute} <a href={repository + "/issues"}>Share an example on GitHub</a>.</>, contribute + " Share an example on GitHub."],
 ];
 
@@ -30,27 +61,26 @@ const structuredData = {
       "@type": "WebSite",
       "@id": "https://opendive.ai/#website",
       url: "https://opendive.ai/",
-      name: "Open Skydive",
+      name,
       inLanguage: "en",
       publisher: { "@id": "https://opendive.ai/#organization" },
     },
     {
       "@type": "Organization",
       "@id": "https://opendive.ai/#organization",
-      name: "Open Skydive",
+      name,
       url: "https://opendive.ai/",
       sameAs: [repository],
     },
     {
       "@type": "SoftwareSourceCode",
-      name: "Open Skydive",
+      name,
       alternateName: "Open-source OpenAI Skydive alternative",
-      description: "An independent, open-source alternative to OpenAI Skydive: an early-stage macOS agent you guide by voice or text in real time. Not affiliated with OpenAI.",
+      description: "An independent, open-source alternative to OpenAI Skydive: a macOS voice and screen agent that streams live audio and video over WebRTC, not screenshots. Not affiliated with OpenAI.",
       url: "https://opendive.ai/",
       codeRepository: repository,
       license: "https://opensource.org/licenses/MIT",
-      creativeWorkStatus: "In development",
-      keywords: "open source OpenAI Skydive, OpenAI Skydive alternative, voice controlled computer use agent, macOS",
+      keywords: "open source OpenAI Skydive, OpenAI Skydive alternative, voice controlled computer use agent, WebRTC, macOS",
       author: { "@id": "https://opendive.ai/#organization" },
     },
     {
@@ -71,7 +101,7 @@ function Logo() {
         <path d="M0 5 15 9 21 16 27 9 42 5 21 27Z" />
         <path d="M6 1 17 4 21 9 25 4 36 1 26 7 21 13 16 7Z" />
       </svg>
-      Open Skydive
+      OpenDive
     </a>
   );
 }
@@ -104,22 +134,23 @@ function Hero() {
       <header>
         <Logo />
         <nav aria-label="Main navigation">
-          <a href="#vision">Vision</a>
+          <a href="#features">Features</a>
+          <a href="#how">How it works</a>
           <a href="#research">Research</a>
           <a href="#faq">FAQ</a>
         </nav>
         <Github />
       </header>
       <div className="heroCopy">
-        <span className="status">In development</span>
-        <h1 id="title"><span className="kicker">Open Skydive: the open-source OpenAI Skydive alternative</span>Talk to your<br />computer.</h1>
-        <p>Our goal is an open-source desktop agent for macOS that you can guide by voice or text in real time.</p>
+        <span className="status">Open source · MIT</span>
+        <h1 id="title"><span className="kicker">OpenDive: the open-source OpenAI Skydive alternative</span>Talk to your<br />computer.</h1>
+        <p>A voice and screen agent for macOS. It streams live audio and video, not screenshots, so it sees and hears while it acts.</p>
         <div className="heroActions">
-          <Concept />
-          <a className="read" href={download}>Download for macOS <Arrow direction="down" /></a>
+          <a className="primaryAction" href={download}>Download for macOS <Arrow direction="down" /></a>
+          <a className="read" href={repository + "#readme"}>Read the README <Arrow /></a>
         </div>
       </div>
-      <a className="scroll" href="#vision"><span><Arrow direction="down" /></span>Scroll to explore</a>
+      <a className="scroll" href="#features"><span><Arrow direction="down" /></span>Scroll to explore</a>
     </section>
   );
 }
@@ -129,19 +160,34 @@ export default function Page() {
     <main>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData).replace(/</g, "\\u003c") }} />
       <Hero />
-      <section id="vision" className="article sectionGrid">
+      <section id="features" className="article sectionGrid">
         <div>
-          <h2>Work out loud.</h2>
-          <p>Imagine asking for two paragraphs in Apple Notes. As the first line appears, you change your mind. “Actually, make it one sentence in Chinese.”</p>
-          <p>We want to explore whether the agent can revise the same draft as you speak, then hand it back when you start typing.</p>
+          <h2>Real time, not screenshots.</h2>
+          <p>OpenDive streams your microphone and a live video of your displays to the model over WebRTC. It keeps watching while it clicks and types.</p>
+          <p>That channel is only open to ChatGPT accounts, so for now OpenDive supports ChatGPT subscription login only.</p>
         </div>
-        <Examples />
+        <div className="tableWrap">
+          <table>
+            <thead><tr><th scope="col">Feature</th><th scope="col">OpenAI Skydive</th><th scope="col">OpenDive</th></tr></thead>
+            <tbody>{features.map(([feature, skydive, opendive]) => (
+              <tr key={feature}><th scope="row">{feature}</th><td>{skydive}</td><td>{opendive}</td></tr>
+            ))}</tbody>
+          </table>
+        </div>
+      </section>
+      <section id="how" className="article sectionGrid">
+        <div>
+          <h2>How it works</h2>
+          <p>Audio (Opus) and screen video (H.264) are two continuous WebRTC tracks. The model streams <code>computer.*</code> commands back on a data channel.</p>
+          <p>Each command passes a local action gate before it becomes mouse or keyboard input, and gets a result back. Commands based on an outdated picture are skipped, not replayed.</p>
+        </div>
+        <pre className="diagram" aria-label="Data flow between your Mac and the realtime endpoint">{diagram}</pre>
       </section>
       <section id="research" className="paper">
         <div className="article sectionGrid">
           <div>
             <h2>Open research</h2>
-            <p>These findings describe OpenAI’s Skydive. For Open Skydive, we want to know how quickly a correction can change the very next action.</p>
+            <p>Notes on how OpenAI’s Skydive works, and how OpenDive signs in and connects.</p>
           </div>
           <div>
             {research.map(([slug, title, description, icon]) => (

@@ -10,13 +10,11 @@ const html = () => readFileSync(join(directory, "index.html"), "utf8");
 
 test("the production page identifies the project and its release status", () => {
   const page = html();
-  assert.match(page, /<title>Open Skydive/);
+  assert.match(page, /<title>OpenDive/);
   assert.match(page, /rel="canonical" href="https:\/\/opendive\.ai\/?"/);
-  assert.match(page, /In development/);
+  assert.match(page, /Open source/);
   assert.equal(page.match(/<h1[ >]/g)?.length, 1);
-  assert.match(page, /<dialog[ >]/);
-  assert.match(page, /Watch concept/);
-  assert.doesNotMatch(page, /Download now|Get the app/);
+  assert.doesNotMatch(page, /<dialog[ >]|Watch concept|Simulated concept|In development|Open Skydive/);
 });
 
 test("the download link points to the latest macOS release", () => {
@@ -29,7 +27,7 @@ test("the download link points to the latest macOS release", () => {
 
 test("navigation and research links have real destinations", () => {
   const page = html();
-  for (const id of ["vision", "research", "faq"]) {
+  for (const id of ["features", "how", "research", "faq"]) {
     assert.ok(page.includes('href="#' + id + '"'));
   }
   for (const [, id] of page.matchAll(/href="#([^"]*)"/g)) {
@@ -37,7 +35,7 @@ test("navigation and research links have real destinations", () => {
   }
   const repo = "https://github.com/wenfengwang/opendive";
   assert.ok(page.includes('href="' + repo + '"'));
-  for (const note of ["skydive", "performance", "safety"]) {
+  for (const note of ["skydive", "skydive-media-path", "safety", "chatgpt-sign-in"]) {
     const file = "docs/research/" + note + ".md";
     assert.ok(page.includes('href="' + repo + '/blob/main/' + file + '"'));
     assert.ok(statSync(join(repositoryRoot, file)).isFile());
@@ -56,12 +54,11 @@ test("Next.js exports a self-contained page and compact artwork", () => {
   assert.ok(photo.size > 20_000 && photo.size < 550_000);
 });
 
-test("concept and FAQ are accessible without device permissions", () => {
+test("the feature table and FAQ are accessible without device permissions", () => {
   const page = html();
-  assert.match(page, /aria-haspopup="dialog"/);
-  assert.match(page, /Simulated concept/);
   assert.ok(page.match(/<summary[ >]/g)?.length >= 3);
-  assert.match(page, /aria-label="Next example"/);
+  assert.match(page, /<th scope="col">OpenDive<\/th>/);
+  assert.ok(page.match(/<tr>/g)?.length >= 10);
   const headers = readFileSync(join(directory, "_headers"), "utf8");
   assert.match(headers, /microphone=\(\)/);
   assert.match(headers, /display-capture=\(\)/);
@@ -76,7 +73,7 @@ const jsonLd = (page) =>
 test("search metadata positions the project as an open-source OpenAI Skydive alternative", () => {
   const page = html();
   const title = page.match(/<title>([^<]*)<\/title>/)?.[1] ?? "";
-  assert.match(title, /Open Skydive/);
+  assert.match(title, /OpenDive/);
   assert.match(title, /open-source OpenAI Skydive alternative/i);
   const description = page.match(/<meta name="description" content="([^"]*)"/)?.[1] ?? "";
   assert.match(description, /open-source/i);
@@ -119,14 +116,13 @@ test("structured data describes the project, site and FAQ", () => {
   }
 });
 
-test("the copy makes no claims about an undecided product plan", () => {
+test("the copy states the real-time approach and the ChatGPT-only limit", () => {
   const page = html();
+  assert.match(page, /WebRTC/);
+  assert.match(page, /not screenshots/i);
+  assert.match(page, /ChatGPT subscription login only/);
+  assert.match(page, /chatgpt\.com\/realtime\/sd/);
   assert.doesNotMatch(page, /local-first/i);
-  assert.doesNotMatch(page, /pilot/i);
-  assert.match(
-    page,
-    /<meta name="description" content="Open Skydive is an independent, open-source \(MIT\) alternative to OpenAI Skydive: an early-stage macOS agent you guide by voice or text\."/,
-  );
 });
 
 test("the export includes a sitemap and robots.txt for crawlers", () => {
