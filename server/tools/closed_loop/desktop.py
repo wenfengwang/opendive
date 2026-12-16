@@ -24,7 +24,7 @@ class Desktop:
         self.number = number
         self.size = size
         self.display = f":{number}"
-        self.env = {**os.environ, "DISPLAY": self.display, "GTK_THEME": "Adwaita", "NO_AT_BRIDGE": "1"}
+        self.env = {**os.environ, "DISPLAY": self.display, "GTK_THEME": "Adwaita", "NO_AT_BRIDGE": "1", "DBUS_SESSION_BUS_ADDRESS": "disabled:"}
         self._procs: dict[str, subprocess.Popen] = {}
         self._tmp = Path(tempfile.mkdtemp(prefix=f"cl{number}_"))
         self._grabber = None

@@ -7,6 +7,7 @@ elements, in the 1280x720 frame.
 """
 
 import re
+import unicodedata
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
@@ -90,7 +91,8 @@ def screen_rects(rects: dict[str, list[int]], geom: dict[str, float]) -> dict[st
 
 
 def norm(text: str) -> str:
-    return re.sub(r"\s+", " ", text).strip().casefold().rstrip(".。!!")
+    """Case, punctuation and spacing do not matter when comparing what was typed with what was asked for."""
+    return re.sub(r"\s+", " ", "".join(c for c in text if not unicodedata.category(c).startswith("P"))).strip().casefold()
 
 
 def contains(box: Box, point: tuple[float, float]) -> bool:
@@ -299,13 +301,30 @@ def _dynamic(lang: str) -> list[Task]:
     ]
 
 
+def _ladder() -> list[Task]:
+    """The same two dynamic tasks with the room for latency squeezed: a dialog that stays open `win` ms (it opens 500 ms before the request ends),
+    and a button that moves `speed` pixels per second. English only: the language does not change how long the model takes."""
+
+    def hit(o: Obs) -> bool:
+        return any(c["id"] == "start" for c in o.state["clicks"]) and not any(c["id"] == "quit" for c in o.state["clicks"])
+
+    out = []
+    for win in (1100, 1400, 1700):
+        out.append(Task(f"ladder_dialog_{win}_en", f"ladder_dialog_{win}", "en", "ladder", "Click Stay signed in.", WebApp("dyn.html", f"lang=en&mode=dialog&open=-500&win={win}"),
+                        lambda o: bool(o.state["stayed"]), lambda o: [Click(("stay",))] if o.state["open"] else [], window_ms=win))
+    for speed in (150, 220, 300):
+        out.append(Task(f"ladder_slide_{speed}_en", f"ladder_slide_{speed}", "en", "ladder", "Click the red Start button.", WebApp("dyn.html", f"lang=en&mode=slide&speed={speed}"),
+                        hit, lambda o: [] if any(c["id"] == "start" for c in o.state["clicks"]) else [Click(("start",))]))
+    return out
+
+
 def all_tasks() -> list[Task]:
     out: list[Task] = []
     for lang in ("en", "zh"):
         out += _form(lang, "form_send") + _form(lang, "form_reset") + _form(lang, "form_name")
         out += [_files(lang), _settings(lang)] + _shop(lang) + _todo(lang) + [_editor(lang), _calc(lang)] + _long(lang) + _dynamic(lang)
-    return out
+    return out + _ladder()
 
 
 TASKS = {t.id: t for t in all_tasks()}
-HEADLINE = [t for t in TASKS.values() if t.tier != "diag"]
+HEADLINE = [t for t in TASKS.values() if t.tier not in ("diag", "ladder")]

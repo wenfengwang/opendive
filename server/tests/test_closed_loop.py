@@ -255,3 +255,41 @@ def test_failure_modes_are_exclusive_and_ordered():
     assert report.failure_mode({**base, "grade": {**base["grade"], "reasons": {"wrong_text": 1}}}) == "wrong text"
     assert report.failure_mode({**base, "grade": {**base["grade"], "counts": {"correct": 0, "late": 2, "wrong": 0, "neutral": 0}}}).startswith("late")
     assert report.failure_mode(base).startswith("stopped early")
+
+
+def test_typed_text_is_compared_without_case_punctuation_or_spacing():
+    from closed_loop.tasks import norm
+
+    assert norm(" Hello,  World! ") == norm("hello world") == "hello world"
+    assert norm("买牛奶。") == norm("买牛奶")
+
+
+def test_regrade_reproduces_the_grades_from_the_stored_history(tmp_path):
+    import gzip
+
+    from closed_loop.regrade import regrade
+
+    task = TASKS["form_send_en"]
+    rects = {"send": [100, 100, 200, 140]}
+    sent = {**FORM, "submitted": FORM["values"], "submits": 1}
+    history = [[0.0, 0.0, FORM, rects], [1.05, 0.0, sent, rects]]
+    with gzip.open(tmp_path / "h.json.gz", "wt") as f:
+        json.dump(history, f)
+    command = {"type": "computer.click", "button": "left", "at": [150, 120]}
+    row = {"task": task.id, "speech_end": 0.0, "duration_after_speech_s": 3.0,
+           "commands": [{"id": "c", "command": command, "captured": 0.9, "received": 1.0, "started": 1.0, "finished": 1.05, "gate": None, "status": "succeeded", "code": None}]}
+    out = regrade(row, tmp_path / "h.json.gz")
+    assert out["success"] and out["commands"][0]["grade"] == "correct" and out["grade"]["counts"]["correct"] == 1
+    assert out["done_after_speech_s"] == pytest.approx(1.05)
+
+
+def test_grade_shares_split_late_by_cause():
+    from closed_loop import report
+
+    def cmd(grade, reason=""):
+        return {"grade": grade, "reason": reason}
+
+    rows = [{"commands": [cmd("correct"), cmd("late", "window_closed"), cmd("late", "dropped_stale"), cmd("late", "duplicate"), cmd("late", "dropped_duplicate"),
+                          cmd("wrong", "after_done"), cmd("wrong", "off_target"), cmd("neutral")], "grade": {"missed_windows": 2}}]
+    shares = report.grade_shares(rows)
+    assert shares == {"correct": 1, "wrong": 1, "late_world": 1, "late_dropped": 1, "late_repeat": 2, "after_done": 1, "missed": 2}
