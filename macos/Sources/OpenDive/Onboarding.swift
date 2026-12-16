@@ -226,15 +226,52 @@ private struct WelcomeStep: View {
 
 private struct AccountStep: View {
     @ObservedObject var chatGPT: ChatGPTAccountModel
+    @Environment(\.panelPalette) private var palette
 
     var body: some View {
-        VStack(spacing: 8) {
-            StepHeader(title: "Sign in with ChatGPT", message: "OpenDive runs sessions with your ChatGPT account.")
-            Form {
-                ChatGPTAccountSettings(model: chatGPT)
+        VStack(spacing: 24) {
+            Image(systemName: "person.crop.circle")
+                .font(.system(size: 44))
+                .foregroundStyle(Color(hex: palette.accent))
+                .padding(.top, 28)
+                .accessibilityHidden(true)
+            StepHeader(
+                title: "Sign in with ChatGPT",
+                message: "Sessions run on your ChatGPT account. The sign-in is saved privately on this Mac."
+            )
+            .padding(.top, -24)
+            status
+                .frame(maxWidth: 400)
+        }
+        .padding(.horizontal, 32)
+        .task { await chatGPT.refresh() }
+    }
+
+    @ViewBuilder private var status: some View {
+        if let session = chatGPT.session, session.isSignedIn {
+            Label("Signed in as \(session.email ?? session.name ?? "your ChatGPT account")", systemImage: "checkmark.circle.fill")
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(Color(hex: palette.accent))
+        } else if chatGPT.operation == .signingIn {
+            VStack(spacing: 10) {
+                ProgressView().controlSize(.small)
+                Text("Finish signing in in your browser.")
+                    .font(.system(size: 13))
+                    .foregroundStyle(Color(hex: palette.hint))
             }
-            .formStyle(.grouped)
-            .scrollContentBackground(.hidden)
+        } else {
+            VStack(spacing: 10) {
+                Button("Continue with ChatGPT", action: chatGPT.signIn)
+                    .controlSize(.large)
+                    .buttonStyle(.borderedProminent)
+                if let error = chatGPT.errorMessage {
+                    Text(error)
+                        .font(.system(size: 12))
+                        .foregroundStyle(.red)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
         }
     }
 }
@@ -274,7 +311,9 @@ private struct PermissionsStep: View {
                             Text("You can continue without the microphone, but OpenDive can't hear you until you allow it.")
                         }
                     }
+                    .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
             .formStyle(.grouped)
