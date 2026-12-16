@@ -96,6 +96,14 @@ final class LiveActionPipeline {
         gate.drawingsChanged(decidedAt: date)
     }
 
+    func displaySwitching(to generation: Int) {
+        gate.displaySwitching(to: generation)
+    }
+
+    func displayShown(generation: Int, since date: Date) {
+        gate.displayShown(generation: generation, since: date)
+    }
+
     private func run(_ command: LiveComputerCommand, id: String?, capturedAt: Date?) async {
         let started = ContinuousClock.now
         let result: LiveInputResult

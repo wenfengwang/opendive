@@ -6,8 +6,9 @@ import os
 
 /// Runs a live session's pointer and keyboard commands on the Mac and reports what happened.
 ///
-/// Coordinates are pixels of the captured video frame, mapped through the current display
-/// geometry. Keyboard input goes to a destination, the frontmost app and its focused element,
+/// Coordinates are pixels of the captured video frame, mapped through the current composite
+/// geometry; a pointer command aimed at a display's thumbnail shows that display in the large view
+/// instead. Keyboard input goes to a destination, the frontmost app and its focused element,
 /// and stops if that destination changes. Drags and held keys stay down across commands until a
 /// release, a stop, or `cancel()`.
 @MainActor
@@ -34,7 +35,8 @@ final class LiveInputExecutor {
     var onPointer: ((PointerActivity) -> Void)?
 
     private let takeover: TakeoverMonitor
-    private let geometry: () -> FrameGeometry?
+    private let geometry: () -> CompositeGeometry?
+    private let peek: (UInt32) -> Bool
     private let guardsSensitiveControls: Bool
     private let source: CGEventSource?
     private var heldModifiers: [String] = []
@@ -45,9 +47,15 @@ final class LiveInputExecutor {
 
     /// `guardsSensitiveControls` refuses clicks and drags on controls labelled as outward or
     /// destructive actions, for confirmation modes that review those actions.
-    init(takeover: TakeoverMonitor, geometry: @escaping () -> FrameGeometry?, guardsSensitiveControls: Bool) {
+    init(
+        takeover: TakeoverMonitor,
+        geometry: @escaping () -> CompositeGeometry?,
+        peek: @escaping (UInt32) -> Bool,
+        guardsSensitiveControls: Bool
+    ) {
         self.takeover = takeover
         self.geometry = geometry
+        self.peek = peek
         self.guardsSensitiveControls = guardsSensitiveControls
         let source = CGEventSource(stateID: .privateState)
         source?.userData = SyntheticInput.sourceUserData
@@ -70,14 +78,17 @@ final class LiveInputExecutor {
         guard AXIsProcessTrusted() else { return .blocked(.accessibilityMissing) }
         switch command {
         case let .move(x, y):
-            guard let target = screenPoint(x: x, y: y) else { return .blocked(.noFrame) }
+            guard let resolved = target(x: x, y: y) else { return .blocked(.noFrame) }
+            guard case .screen(let target) = resolved else { return show(resolved) }
             resetClickChain()
             return await movePointer(to: target, dragging: dragButton != nil) ? .done("moved") : .interrupted
         case let .click(button, count, x, y):
-            guard let target = screenPoint(x: x, y: y) else { return .blocked(.noFrame) }
+            guard let resolved = target(x: x, y: y) else { return .blocked(.noFrame) }
+            guard case .screen(let target) = resolved else { return show(resolved) }
             return await click(button: button, count: count, at: target)
         case let .drag(button, x, y):
-            guard let target = screenPoint(x: x, y: y) else { return .blocked(.noFrame) }
+            guard let resolved = target(x: x, y: y) else { return .blocked(.noFrame) }
+            guard case .screen(let target) = resolved else { return show(resolved) }
             return await beginDrag(button: button, at: target)
         case .release:
             releaseHeld()
@@ -108,15 +119,21 @@ final class LiveInputExecutor {
 
     // MARK: - Coordinates
 
-    private func screenPoint(x: LiveAxis?, y: LiveAxis?) -> CGPoint? {
+    private func target(x: LiveAxis?, y: LiveAxis?) -> CompositeGeometry.Target? {
         guard let geometry = geometry() else { return nil }
         let size = (Double(geometry.imageSize.width), Double(geometry.imageSize.height))
         guard size.0 > 0, size.1 > 0 else { return nil }
-        let pointer = geometry.gridPoint(screen: currentPointer())
-        let current = LivePointerResolver.imagePoint(gridX: pointer.x, gridY: pointer.y, imageSize: size)
-        let resolved = LivePointerResolver.resolvePoint(x: x, y: y, current: current, imageSize: size)
-        let grid = LivePointerResolver.gridPoint(imageX: resolved.x, imageY: resolved.y, imageSize: size)
-        return geometry.screenPoint(gridX: grid.x, gridY: grid.y)
+        let pointer = geometry.main.picturePoint(screen: currentPointer())
+        let resolved = LivePointerResolver.resolvePoint(x: x, y: y, current: (pointer.x, pointer.y), imageSize: size)
+        return geometry.target(picture: LivePicturePoint(x: resolved.x, y: resolved.y))
+    }
+
+    private func show(_ target: CompositeGeometry.Target) -> LiveInputResult {
+        guard case .peek(let display) = target else { return .blocked(.noFrame) }
+        resetClickChain()
+        guard peek(display.id) else { return .blocked(.noFrame) }
+        Self.log.info("Peeked at display \(display.number)")
+        return .done("showed display \(display.number) in the large view")
     }
 
     private func currentPointer() -> CGPoint {

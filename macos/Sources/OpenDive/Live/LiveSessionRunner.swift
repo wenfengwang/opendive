@@ -145,10 +145,15 @@ final class LiveSessionRunner {
         let executor = LiveInputExecutor(
             takeover: monitor,
             geometry: { [weak capture] in capture?.geometry },
+            peek: { [weak capture] display in capture?.peek(at: display) ?? false },
             guardsSensitiveControls: confirmationMode != .autoApprove
         )
         let pipeline = LiveActionPipeline(executor: executor, confirmationMode: confirmationMode)
-        let overlay = LiveOverlay(geometry: { [weak capture] in capture?.geometry })
+        capture.onLayoutChange = { [weak pipeline] generation in pipeline?.displaySwitching(to: generation) }
+        capture.onLayoutShown = { [weak pipeline] generation, since in
+            Task { @MainActor in pipeline?.displayShown(generation: generation, since: since) }
+        }
+        let overlay = LiveOverlay(geometry: { [weak capture] in capture?.geometry?.main })
         overlay.onWindowsChanged = { [weak self] in self?.showOwnWindowsInVideo() }
         overlay.open()
         self.overlay = overlay
