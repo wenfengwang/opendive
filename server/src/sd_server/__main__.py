@@ -6,6 +6,7 @@ from functools import partial
 from aiohttp import web
 
 from .app import SIGNALING_PATH, create_app
+from .media import MediaConfig
 from .script import default_script
 
 
@@ -16,6 +17,8 @@ def main() -> None:
     parser.add_argument("--token", help="accept only this bearer token (default: any non-empty token)")
     parser.add_argument("--step-delay", type=float, default=0.5, help="seconds between scripted events")
     parser.add_argument("--record", help="append every sent and received event to this JSONL file")
+    parser.add_argument("--audio-rate", type=int, default=16000, help="sample rate of the decoded mono PCM")
+    parser.add_argument("--media-log", type=float, default=0.0, help="log resolution, fps, bitrate and clock offset every N seconds")
     args = parser.parse_args()
 
     logging.basicConfig(level=logging.INFO)
@@ -23,7 +26,9 @@ def main() -> None:
     if args.record:
         file = open(args.record, "a", buffering=1, encoding="utf-8")
         sink = lambda line: print(line, file=file)
-    app = create_app(token=args.token, script=partial(default_script, args.step_delay), record=sink)
+    app = create_app(token=args.token, script=partial(default_script, args.step_delay), record=sink,
+        media=MediaConfig(audio_sample_rate=args.audio_rate), media_log_interval=args.media_log,
+    )
     print(f"listening on http://{args.host}:{args.port}{SIGNALING_PATH}", file=sys.stderr)
     web.run_app(app, host=args.host, port=args.port, print=None)
 

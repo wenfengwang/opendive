@@ -1,4 +1,5 @@
 import asyncio
+import json
 import logging
 import time
 import uuid
@@ -8,6 +9,7 @@ from typing import Any
 from aiohttp import web
 
 from . import protocol
+from .media import MediaConfig
 from .protocol import ProtocolError
 from .script import Step, default_script
 from .session import Session, dumps_record
@@ -15,6 +17,7 @@ from .session import Session, dumps_record
 log = logging.getLogger("sd_server")
 
 SIGNALING_PATH = "/realtime/sd"
+DIAGNOSTICS_PATH = "/diagnostics/media"
 SESSIONS = web.AppKey("sessions", dict)
 CONFIG = web.AppKey("config", dict)
 
@@ -53,6 +56,7 @@ async def _signal(request: web.Request) -> web.Response:
         config["script"](),
         clock=config["clock"],
         max_pending=config["max_pending"],
+        media=config["media"],
     )
     session.log.context = parsed.context
     if config["record"]:
@@ -67,6 +71,29 @@ async def _signal(request: web.Request) -> web.Response:
     return web.json_response(protocol.session_response(session.id, answer))
 
 
+async def _diagnostics(request: web.Request) -> web.Response:
+    if _bearer(request) is None:
+        return _json_error(ProtocolError(401, "invalid_token", "A valid bearer token is required.", type="authentication_error"))
+    sessions = request.app[SESSIONS]
+    return web.json_response({sid: await s.media.stats() for sid, s in sessions.items() if not s.closed.is_set()})
+
+
+async def _log_media(app: web.Application):
+    interval = app[CONFIG]["media_log_interval"]
+
+    async def loop() -> None:
+        while True:
+            await asyncio.sleep(interval)
+            for sid, session in list(app[SESSIONS].items()):
+                if not session.closed.is_set():
+                    log.info("media %s %s", sid, json.dumps(await session.media.stats()))
+
+    task = asyncio.ensure_future(loop()) if interval else None
+    yield
+    if task:
+        task.cancel()
+
+
 async def _close_sessions(app: web.Application) -> None:
     await asyncio.gather(*(s.close("server_shutdown") for s in app[SESSIONS].values()))
 
@@ -78,13 +105,18 @@ def create_app(
     clock: Callable[[], float] = time.time,
     max_pending: int = protocol.MAX_PENDING_RESULTS,
     record: Callable[[str], None] | None = None,
+    media: MediaConfig = MediaConfig(),
+    media_log_interval: float = 0.0,
 ) -> web.Application:
     app = web.Application(client_max_size=protocol.MAX_BODY_BYTES)
     config: dict[str, Any] = {
         "token": token, "script": script, "clock": clock, "max_pending": max_pending, "record": record,
+        "media": media, "media_log_interval": media_log_interval,
     }
     app[CONFIG] = config
     app[SESSIONS] = {}
     app.router.add_post(SIGNALING_PATH, _signal)
+    app.router.add_get(DIAGNOSTICS_PATH, _diagnostics)
+    app.cleanup_ctx.append(_log_media)
     app.on_shutdown.append(_close_sessions)
     return app

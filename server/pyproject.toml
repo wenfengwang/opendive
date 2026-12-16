@@ -3,7 +3,7 @@ name = "sd-server"
 version = "0.1.0"
 description = "Protocol-compatible stand-in for the chatgpt.com/realtime/sd skydive endpoint"
 requires-python = ">=3.11"
-dependencies = ["aiortc>=1.9", "aiohttp>=3.9"]
+dependencies = ["aiortc>=1.17,<1.18", "aiohttp>=3.9", "numpy", "pillow"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "pytest-asyncio>=0.24"]

@@ -6,6 +6,7 @@ import pytest_asyncio
 from aiohttp.test_utils import TestServer
 
 from sd_server.app import SIGNALING_PATH, SESSIONS, create_app
+from sd_server.media import MediaConfig
 from sd_server.script import default_script
 from sd_server.simclient import SimClient
 
@@ -31,6 +32,7 @@ async def serve():
 
     async def start(**options) -> Running:
         options.setdefault("script", default_script)
+        options.setdefault("media", MediaConfig(clock_sync_timeout=0))
         server = TestServer(create_app(**options))
         await server.start_server()
         started.append(server)

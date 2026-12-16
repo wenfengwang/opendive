@@ -9,6 +9,7 @@ from typing import Any
 from aiortc import RTCConfiguration, RTCPeerConnection, RTCSessionDescription
 
 from . import protocol
+from .media import MediaConfig, MediaIngest
 from .protocol import ClientEventError, CommandResult
 from .script import Step
 
@@ -24,6 +25,7 @@ class SessionLog:
     text_appends: list[str] = field(default_factory=list)
     audio_clears: int = 0
     media_frames: dict[str, int] = field(default_factory=lambda: {"video": 0, "audio": 0})
+    command_frames: list[dict[str, Any]] = field(default_factory=list)
     context: str | None = None
     sink: Callable[[str, dict[str, Any]], None] | None = None
 
@@ -41,6 +43,7 @@ class Session:
         clock: Callable[[], float] = time.time,
         max_pending: int = protocol.MAX_PENDING_RESULTS,
         results_timeout: float = 5.0,
+        media: MediaConfig = MediaConfig(),
     ):
         self.id = session_id
         self.log = SessionLog()
@@ -49,6 +52,8 @@ class Session:
         self._script = script
         self._clock = clock
         self._max_pending = max_pending
+        self.media = MediaIngest(media, wall=clock)
+        self.log.media_frames = self.media.frames_decoded
         self._results_timeout = results_timeout
         self._pc = RTCPeerConnection(RTCConfiguration(iceServers=[]))
         self._channel = self._pc.createDataChannel(
@@ -76,6 +81,7 @@ class Session:
         if reason and self._channel.readyState == "open":
             self._send(protocol.closed_event(reason))
         self.closed.set()
+        self.media.stop()
         for task in list(self._tasks):
             task.cancel()
         await self._pc.close()
@@ -102,18 +108,11 @@ class Session:
             self._spawn(self.close())
 
     def _on_track(self, track) -> None:
-        self._spawn(self._drain(track))
-
-    async def _drain(self, track) -> None:
-        try:
-            while True:
-                await track.recv()
-                self.log.media_frames[track.kind] += 1
-        except Exception:
-            return
+        self.media.attach(self._pc, track)
 
     async def _run_script(self) -> None:
         self._send(protocol.session_created(self.id))
+        await self.media.wait_ready()
         for step in self._script:
             if step.delay:
                 await asyncio.sleep(step.delay)
@@ -128,9 +127,6 @@ class Session:
         while self._pending:
             self._pending_changed.clear()
             await self._pending_changed.wait()
-
-    def _ntp_ms(self) -> int:
-        return int((self._clock() + protocol.NTP_UNIX_OFFSET_SECONDS) * 1000)
 
     async def _emit(self, event: dict[str, Any]) -> None:
         if event["type"] != "computer.commands":
@@ -148,8 +144,18 @@ class Session:
             await self._pending_changed.wait()
         self._pending |= issued
         self._batch_seq += 1
-        capture = self._ntp_ms()
-        updates = [{**u, "input_video_capture_ntp_ms": capture} for u in event["updates"]]
+        # The field names the capture time of the frame the command is decided from, on the Mac's clock.
+        # Swift reads a missing field as unknown and does not gate on it, so it is omitted without a frame.
+        frame = self.media.video.latest()
+        capture = frame.capture_ntp_ms if frame else None
+        updates = [{**u, "input_video_capture_ntp_ms": capture} if capture is not None else dict(u) for u in event["updates"]]
+        for u in updates:
+            self.log.command_frames.append({
+                "command_id": u["command_id"], "op": u["op"], "batch_seq": self._batch_seq,
+                "frame_seq": frame.seq if frame else None,
+                "capture_ntp_ms": capture,
+                "capture_basis": frame.capture_basis if frame else None,
+            })
         self._send({"type": event["type"], "batch_seq": self._batch_seq, "updates": updates})
 
     def _on_message(self, raw: str | bytes) -> None:

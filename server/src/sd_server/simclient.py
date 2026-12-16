@@ -2,14 +2,19 @@
 
 import argparse
 import asyncio
+import fractions
 import json
+import time
 import uuid
 from collections.abc import Awaitable, Callable
 from typing import Any
 
 import aiohttp
+import av
+import numpy as np
 from aiortc import (
     AudioStreamTrack,
+    MediaStreamTrack,
     RTCConfiguration,
     RTCPeerConnection,
     RTCRtpSender,
@@ -20,6 +25,78 @@ from aiortc import (
 from . import protocol
 
 TokenProvider = Callable[[bool], Awaitable[str]]
+
+BIT_BLOCK = 32
+FRAME_BITS = 16
+
+
+def read_frame_number(rgb: np.ndarray) -> int:
+    row = rgb[BIT_BLOCK // 2, :, :].mean(axis=1)
+    bits = [row[i * BIT_BLOCK + BIT_BLOCK // 2] > 128 for i in range(FRAME_BITS)]
+    return sum(int(bit) << i for i, bit in enumerate(bits))
+
+
+class NumberedVideoTrack(MediaStreamTrack):
+    """Paced synthetic video whose frame number is drawn into the first pixels (`read_frame_number`).
+
+    `captured[n]` is the wall time at which frame n was produced and is the ground truth for capture
+    times. RTP timestamps follow the same moment, like the macOS client's `timeStampNs`.
+    """
+
+    kind = "video"
+
+    def __init__(self, width: int = 1280, height: int = 720, fps: int = 15, wall: Callable[[], float] = time.time):
+        super().__init__()
+        self.width, self.height, self.fps, self._wall = width, height, fps, wall
+        self.captured: dict[int, float] = {}
+        self.count = 0
+        self._start: float | None = None
+
+    async def recv(self) -> av.VideoFrame:
+        if self._start is None:
+            self._start = time.monotonic()
+        delay = self._start + self.count / self.fps - time.monotonic()
+        if delay > 0:
+            await asyncio.sleep(delay)
+        pts = round((time.monotonic() - self._start) * 90_000)
+        number = self.count
+        self.captured[number] = self._wall()
+        image = np.full((self.height, self.width, 3), 96, dtype=np.uint8)
+        image[:, :, 1] = np.linspace(40, 200, self.width, dtype=np.uint8)[None, :]
+        for bit in range(FRAME_BITS):
+            image[: BIT_BLOCK, bit * BIT_BLOCK:(bit + 1) * BIT_BLOCK] = 255 if (number >> bit) & 1 else 0
+        frame = av.VideoFrame.from_ndarray(image, format="rgb24")
+        frame.pts, frame.time_base = pts, fractions.Fraction(1, 90_000)
+        self.count += 1
+        return frame
+
+
+class ToneAudioTrack(MediaStreamTrack):
+    """Paced 48 kHz stereo sine, in 20 ms frames. `started` is the wall time of sample 0."""
+
+    kind = "audio"
+
+    def __init__(self, frequency: float = 440.0, amplitude: float = 0.5, wall: Callable[[], float] = time.time):
+        super().__init__()
+        self.frequency, self.amplitude, self._wall = frequency, amplitude, wall
+        self.started: float | None = None
+        self._samples = 0
+        self._start: float | None = None
+
+    async def recv(self) -> av.AudioFrame:
+        if self._start is None:
+            self._start = time.monotonic()
+            self.started = self._wall()
+        delay = self._start + self._samples / 48_000 - time.monotonic()
+        if delay > 0:
+            await asyncio.sleep(delay)
+        t = (self._samples + np.arange(960)) / 48_000
+        wave = (np.sin(2 * np.pi * self.frequency * t) * self.amplitude * 32767).astype(np.int16)
+        frame = av.AudioFrame.from_ndarray(np.stack([wave, wave], axis=1).reshape(1, -1), format="s16", layout="stereo")
+        frame.sample_rate = 48_000
+        frame.pts, frame.time_base = self._samples, fractions.Fraction(1, 48_000)
+        self._samples += 960
+        return frame
 
 
 class SignalingError(Exception):
@@ -57,6 +134,8 @@ class SimClient:
         context: str | None = None,
         auto_results: bool = True,
         result_delay: float = 0.0,
+        video: MediaStreamTrack | None = None,
+        audio: MediaStreamTrack | None = None,
     ):
         self.url = url
         self.context = context
@@ -77,9 +156,9 @@ class SimClient:
         self.channel.on("open", self._opened.set)
         self.channel.on("message", self._on_message)
 
-        video = self._pc.addTransceiver(VideoStreamTrack(), direction="sendrecv")
+        video = self._pc.addTransceiver(video or VideoStreamTrack(), direction="sendrecv")
         video.setCodecPreferences([c for c in RTCRtpSender.getCapabilities("video").codecs if c.mimeType == "video/H264"])
-        audio = self._pc.addTransceiver(AudioStreamTrack(), direction="sendrecv")
+        audio = self._pc.addTransceiver(audio or AudioStreamTrack(), direction="sendrecv")
         audio.setCodecPreferences([c for c in RTCRtpSender.getCapabilities("audio").codecs if c.mimeType == "audio/opus"])
 
     async def create_offer(self) -> str:
