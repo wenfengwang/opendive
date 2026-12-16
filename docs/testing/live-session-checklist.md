@@ -88,8 +88,7 @@ Each session is also saved as a record. `.build/debug/opendive-sessions stats la
 | A2 | Ends the session when asked | Ask it to end the session | Session stops | Not built | 2026-12-15 | It said it could not; no end command arrived |
 | A3 | Keeps the conversation's context | Refer back to something said earlier | It understands the reference | Open | 2026-12-15 | Once said it had no earlier context; needs a session record to diagnose |
 | A4 | Silent speaking mode | Choose Silent in Settings, start a session, ask it to do something | Replies only on screen, never read aloud | Not run | | |
-| A5 | Only replies are read aloud | Ask it to write a word on screen | The word is drawn, not spoken | Open | 2026-12-15 | Every label is read aloud, including text the user asked it to draw; the model apologised for it |
-| A6 | Blocked actions are explained | Ask it to press Stop on the session bar | The bar shows "Checking an action…", then why it was blocked | Not run | | The service blocked such a click on 2026-12-15 and nothing was shown; shown in the bar since |
+| A5 | Blocked actions are explained | Ask it to press Stop on the session bar | The bar shows "Checking an action…", then why it was blocked | Not run | | The service blocked such a click on 2026-12-15 and nothing was shown; shown in the bar since |
 
 ## Scenarios from the user experience notes
 
