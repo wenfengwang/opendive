@@ -6,6 +6,7 @@ let package = Package(
     platforms: [.macOS(.v14)],
     products: [
         .executable(name: "OpenDive", targets: ["OpenDive"]),
+        .executable(name: "opendive-sessions", targets: ["OpenDiveSessions"]),
     ],
     dependencies: [
         .package(url: "https://github.com/stasel/WebRTC.git", exact: "159.0.0"),
@@ -36,6 +37,7 @@ let package = Package(
                 ]),
             ]
         ),
+        .executableTarget(name: "OpenDiveSessions", dependencies: ["OpenDiveCore"]),
         .testTarget(name: "OpenDiveCoreTests", dependencies: ["OpenDiveCore"]),
     ]
 )
