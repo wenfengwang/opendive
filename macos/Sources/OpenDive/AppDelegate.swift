@@ -9,6 +9,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var runner: LiveSessionRunner?
     private var startup: Task<Void, Never>?
     private var shutdown: Task<Void, Never>?
+    private var focus = FocusMemory(ownProcess: getpid())
+    private var workspaceObservers: [NSObjectProtocol] = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         controller = PanelController()
@@ -28,7 +30,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         NSApp.mainMenu = makeMainMenu()
         makeStatusItem()
+        watchFrontmostApp()
         controller.showWindow()
+    }
+
+    // MARK: Focus
+
+    private func watchFrontmostApp() {
+        if let frontmost = NSWorkspace.shared.frontmostApplication {
+            focus.activated(frontmost.processIdentifier)
+        }
+        let center = NSWorkspace.shared.notificationCenter
+        workspaceObservers = [
+            center.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] note in
+                guard let process = (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.processIdentifier else { return }
+                MainActor.assumeIsolated { self?.focus.activated(process) }
+            },
+            center.addObserver(forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main) { [weak self] note in
+                guard let process = (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.processIdentifier else { return }
+                MainActor.assumeIsolated { self?.focus.terminated(process) }
+            },
+        ]
+    }
+
+    /// Starting a session makes OpenDive frontmost, so keys would go to OpenDive, not the app the
+    /// user was working in. Hand focus back to that app.
+    private func returnFocus() {
+        guard let process = focus.appToRestore,
+              let app = NSRunningApplication(processIdentifier: process), !app.isTerminated else { return }
+        app.activate(from: .current, options: [])
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -98,7 +128,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     settings.close()
                     controller.start()
                     await controller.waitForTransition()
-                    return controller.phase == .bar && controller.barWindow.isVisible
+                    let shown = controller.phase == .bar && controller.barWindow.isVisible
+                    if shown { self.returnFocus() }
+                    return shown
                 },
                 startCapture: { try await runner.start() },
                 restoreLauncher: {
