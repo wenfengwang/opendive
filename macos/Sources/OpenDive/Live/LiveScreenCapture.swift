@@ -68,9 +68,7 @@ final class LiveScreenCapture {
             let filter = SCContentFilter(display: display, excludingApplications: ownApp, exceptingWindows: [])
             let scale = CGFloat(filter.pointPixelScale)
             let pixels = CGSize(width: CGFloat(display.width) * scale, height: CGFloat(display.height) * scale)
-            let size = FrameSampling.encodedSize(for: pixels, maxLongEdge: maxLongEdge)
-            let width = max(2, Int(size.width.rounded()) & ~1)
-            let height = max(2, Int(size.height.rounded()) & ~1)
+            let (width, height) = FrameSampling.streamSize(for: pixels, maxLongEdge: maxLongEdge)
             return (width, height)
         } catch {
             return nil

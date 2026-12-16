@@ -16,6 +16,15 @@ public enum FrameSampling {
         return CGSize(width: (size.width * scale).rounded(), height: (size.height * scale).rounded())
     }
 
+    /// The pixel size of the video sent to the model. WebRTC's hardware H.264 encoder produces no
+    /// frames at all for sizes that are not whole 16 × 16 macroblocks (1280 × 830 failed, 1280 × 720
+    /// works), so both sides are rounded to a multiple of 16.
+    public static func streamSize(for size: CGSize, maxLongEdge: CGFloat = maxLongEdge) -> (width: Int, height: Int) {
+        let encoded = encodedSize(for: size, maxLongEdge: maxLongEdge)
+        func macroblocks(_ value: CGFloat) -> Int { max(16, Int((value / 16).rounded()) * 16) }
+        return (macroblocks(encoded.width), macroblocks(encoded.height))
+    }
+
     /// A 64 × 40 grayscale thumbnail, one byte per pixel, rows top to bottom.
     public static func thumbnail(of image: CGImage) -> [UInt8] {
         var pixels = [UInt8](repeating: 0, count: thumbnailWidth * thumbnailHeight)

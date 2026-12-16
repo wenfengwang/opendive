@@ -10,6 +10,17 @@ struct FrameSamplingTests {
         #expect(size.height == 831)
     }
 
+    @Test func streamSizesAreWholeMacroblocks() {
+        let builtIn = FrameSampling.streamSize(for: CGSize(width: 3024, height: 1964))
+        #expect(builtIn.width == 1280 && builtIn.height == 832)
+        let external = FrameSampling.streamSize(for: CGSize(width: 1920, height: 1080))
+        #expect(external.width == 1280 && external.height == 720)
+        let portrait = FrameSampling.streamSize(for: CGSize(width: 1080, height: 1920))
+        #expect(portrait.width == 720 && portrait.height == 1280)
+        let small = FrameSampling.streamSize(for: CGSize(width: 1000, height: 700))
+        #expect(small.width == 1008 && small.height == 704)
+    }
+
     @Test func portraitDisplayLimitsTheHeight() {
         let size = FrameSampling.encodedSize(for: CGSize(width: 1080, height: 1920))
         #expect(size.height == 1280)
