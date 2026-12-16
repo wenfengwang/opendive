@@ -1,0 +1,90 @@
+import asyncio
+import logging
+import time
+import uuid
+from collections.abc import Callable
+from typing import Any
+
+from aiohttp import web
+
+from . import protocol
+from .protocol import ProtocolError
+from .script import Step, default_script
+from .session import Session, dumps_record
+
+log = logging.getLogger("sd_server")
+
+SIGNALING_PATH = "/realtime/sd"
+SESSIONS = web.AppKey("sessions", dict)
+CONFIG = web.AppKey("config", dict)
+
+
+def _json_error(error: ProtocolError, headers: dict[str, str] | None = None) -> web.Response:
+    return web.json_response(error.body(), status=error.status, headers=headers)
+
+
+def _bearer(request: web.Request) -> str | None:
+    scheme, _, token = request.headers.get("Authorization", "").partition(" ")
+    token = token.strip()
+    return token if scheme.lower() == "bearer" and token else None
+
+
+async def _signal(request: web.Request) -> web.Response:
+    config = request.app[CONFIG]
+    token = _bearer(request)
+    if token is None or (config["token"] is not None and token != config["token"]):
+        return _json_error(
+            ProtocolError(401, "invalid_token", "A valid bearer token is required.", type="authentication_error"),
+            {"WWW-Authenticate": "Bearer"},
+        )
+    try:
+        if request.content_type != "application/json":
+            raise ProtocolError(415, "unsupported_media_type", "The request body must be application/json.")
+        try:
+            body = await request.read()
+        except web.HTTPRequestEntityTooLarge:
+            raise ProtocolError(413, "request_too_large", "The request body is too large.") from None
+        parsed = protocol.parse_session_request(body)
+    except ProtocolError as error:
+        return _json_error(error)
+
+    session = Session(
+        "rtc_" + uuid.uuid4().hex[:24],
+        config["script"](),
+        clock=config["clock"],
+        max_pending=config["max_pending"],
+    )
+    session.log.context = parsed.context
+    if config["record"]:
+        session.log.sink = lambda kind, payload: config["record"](dumps_record(session.id, kind, payload, config["clock"]))
+    try:
+        answer = await session.negotiate(parsed.offer_sdp)
+    except Exception:
+        log.exception("rejected offer")
+        await session.close()
+        return _json_error(ProtocolError(400, "invalid_offer", "The WebRTC offer could not be applied."))
+    request.app[SESSIONS][session.id] = session
+    return web.json_response(protocol.session_response(session.id, answer))
+
+
+async def _close_sessions(app: web.Application) -> None:
+    await asyncio.gather(*(s.close("server_shutdown") for s in app[SESSIONS].values()))
+
+
+def create_app(
+    *,
+    token: str | None = None,
+    script: Callable[[], list[Step]] = default_script,
+    clock: Callable[[], float] = time.time,
+    max_pending: int = protocol.MAX_PENDING_RESULTS,
+    record: Callable[[str], None] | None = None,
+) -> web.Application:
+    app = web.Application(client_max_size=protocol.MAX_BODY_BYTES)
+    config: dict[str, Any] = {
+        "token": token, "script": script, "clock": clock, "max_pending": max_pending, "record": record,
+    }
+    app[CONFIG] = config
+    app[SESSIONS] = {}
+    app.router.add_post(SIGNALING_PATH, _signal)
+    app.on_shutdown.append(_close_sessions)
+    return app

@@ -1,0 +1,202 @@
+import asyncio
+import json
+import logging
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from typing import Any
+
+from aiortc import RTCConfiguration, RTCPeerConnection, RTCSessionDescription
+
+from . import protocol
+from .protocol import ClientEventError, CommandResult
+from .script import Step
+
+log = logging.getLogger("sd_server")
+
+
+@dataclass
+class SessionLog:
+    sent: list[dict[str, Any]] = field(default_factory=list)
+    received: list[dict[str, Any]] = field(default_factory=list)
+    rejected: list[dict[str, Any]] = field(default_factory=list)
+    results: list[CommandResult] = field(default_factory=list)
+    text_appends: list[str] = field(default_factory=list)
+    audio_clears: int = 0
+    media_frames: dict[str, int] = field(default_factory=lambda: {"video": 0, "audio": 0})
+    context: str | None = None
+    sink: Callable[[str, dict[str, Any]], None] | None = None
+
+    def record(self, kind: str, payload: dict[str, Any]) -> None:
+        if self.sink:
+            self.sink(kind, payload)
+
+
+class Session:
+    def __init__(
+        self,
+        session_id: str,
+        script: list[Step],
+        *,
+        clock: Callable[[], float] = time.time,
+        max_pending: int = protocol.MAX_PENDING_RESULTS,
+        results_timeout: float = 5.0,
+    ):
+        self.id = session_id
+        self.log = SessionLog()
+        self.closed = asyncio.Event()
+        self.script_finished = asyncio.Event()
+        self._script = script
+        self._clock = clock
+        self._max_pending = max_pending
+        self._results_timeout = results_timeout
+        self._pc = RTCPeerConnection(RTCConfiguration(iceServers=[]))
+        self._channel = self._pc.createDataChannel(
+            "", ordered=True, negotiated=True, id=protocol.DATA_CHANNEL_ID
+        )
+        self._tasks: set[asyncio.Task] = set()
+        self._pending: set[str] = set()
+        self._pending_changed = asyncio.Event()
+        self._seen_event_ids: set[str] = set()
+        self._event_count = 0
+        self._batch_seq = 0
+        self._channel.on("open", self._on_open)
+        self._channel.on("message", self._on_message)
+        self._pc.on("track", self._on_track)
+        self._pc.on("connectionstatechange", self._on_connection_state)
+
+    async def negotiate(self, offer_sdp: str) -> str:
+        await self._pc.setRemoteDescription(RTCSessionDescription(sdp=offer_sdp, type="offer"))
+        await self._pc.setLocalDescription(await self._pc.createAnswer())
+        return self._pc.localDescription.sdp
+
+    async def close(self, reason: str | None = None) -> None:
+        if self.closed.is_set():
+            return
+        if reason and self._channel.readyState == "open":
+            self._send(protocol.closed_event(reason))
+        self.closed.set()
+        for task in list(self._tasks):
+            task.cancel()
+        await self._pc.close()
+
+    def _spawn(self, coroutine) -> None:
+        task = asyncio.ensure_future(coroutine)
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
+
+    def _send(self, event: dict[str, Any]) -> None:
+        if self._channel.readyState != "open":
+            return
+        self._event_count += 1
+        event = {"event_id": f"event_{self._event_count}", **event}
+        self._channel.send(protocol.encode_event(event))
+        self.log.sent.append(event)
+        self.log.record("sent", event)
+
+    def _on_open(self) -> None:
+        self._spawn(self._run_script())
+
+    def _on_connection_state(self) -> None:
+        if self._pc.connectionState in ("failed", "closed"):
+            self._spawn(self.close())
+
+    def _on_track(self, track) -> None:
+        self._spawn(self._drain(track))
+
+    async def _drain(self, track) -> None:
+        try:
+            while True:
+                await track.recv()
+                self.log.media_frames[track.kind] += 1
+        except Exception:
+            return
+
+    async def _run_script(self) -> None:
+        self._send(protocol.session_created(self.id))
+        for step in self._script:
+            if step.delay:
+                await asyncio.sleep(step.delay)
+            await self._emit(step.event)
+        try:
+            await asyncio.wait_for(self._all_answered(), self._results_timeout)
+        except asyncio.TimeoutError:
+            log.warning("session %s: %d commands never answered", self.id, len(self._pending))
+        self.script_finished.set()
+
+    async def _all_answered(self) -> None:
+        while self._pending:
+            self._pending_changed.clear()
+            await self._pending_changed.wait()
+
+    def _ntp_ms(self) -> int:
+        return int((self._clock() + protocol.NTP_UNIX_OFFSET_SECONDS) * 1000)
+
+    async def _emit(self, event: dict[str, Any]) -> None:
+        if event["type"] != "computer.commands":
+            self._send(event)
+            return
+        issued = {u["command_id"] for u in event["updates"] if u["op"] == "ready"}
+        warned = False
+        while len(self._pending | issued) > self._max_pending:
+            if not warned:
+                self._send(protocol.error_event(
+                    "Too many desktop commands are awaiting results.", code="limit_exceeded"
+                ))
+                warned = True
+            self._pending_changed.clear()
+            await self._pending_changed.wait()
+        self._pending |= issued
+        self._batch_seq += 1
+        capture = self._ntp_ms()
+        updates = [{**u, "input_video_capture_ntp_ms": capture} for u in event["updates"]]
+        self._send({"type": event["type"], "batch_seq": self._batch_seq, "updates": updates})
+
+    def _on_message(self, raw: str | bytes) -> None:
+        try:
+            message = protocol.parse_client_message(raw, self._seen_event_ids)
+        except ClientEventError as error:
+            self._reject(raw, error)
+            return
+        try:
+            self._handle(message)
+        except ClientEventError as error:
+            self._reject(raw, error)
+            return
+        self.log.received.append(message)
+        self.log.record("received", message)
+
+    def _reject(self, raw: str | bytes, error: ClientEventError) -> None:
+        text = raw if isinstance(raw, str) else raw.decode(errors="replace")
+        entry = {"raw": text, "code": error.code, "client_event_id": error.client_event_id}
+        self.log.rejected.append(entry)
+        self.log.record("rejected", entry)
+        self._send(error.event())
+
+    def _handle(self, message: dict[str, Any]) -> None:
+        kind, event_id = message.get("type"), message["event_id"]
+        if kind == "computer.command.results":
+            results = protocol.parse_command_results(message)
+            ids = [r.command_id for r in results]
+            if len(set(ids)) != len(ids) or not set(ids) <= self._pending:
+                raise ClientEventError(
+                    "Every result must answer a distinct command still awaiting one.",
+                    code="unknown_command", client_event_id=event_id,
+                )
+            self.log.results.extend(results)
+            self._pending -= set(ids)
+            self._pending_changed.set()
+        elif kind == "input.text.append":
+            text = message.get("text")
+            if not isinstance(text, str) or not text:
+                raise ClientEventError("Expected non-empty text.", client_event_id=event_id)
+            self.log.text_appends.append(text)
+            self._send(protocol.accepted_event(event_id))
+        elif kind == "audio_clear":
+            self.log.audio_clears += 1
+        else:
+            raise ClientEventError("Expected a valid computer-profile event.", client_event_id=event_id)
+
+
+def dumps_record(session_id: str, kind: str, payload: dict[str, Any], clock: Callable[[], float]) -> str:
+    return json.dumps({"t": clock(), "session": session_id, "kind": kind, "payload": payload}, ensure_ascii=False)
