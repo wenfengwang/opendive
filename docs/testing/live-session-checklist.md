@@ -36,7 +36,7 @@ Each session is also saved as a record. `.build/debug/opendive-sessions stats la
 | ID | Behaviour | How to check | Expected | Status | Last checked | Notes |
 | --- | --- | --- | --- | --- | --- | --- |
 | V1 | Replies are spoken soon after the text appears | Ask a question | Voice within about 0.7 s of the text | Pass | 2026-12-15 | Usually 0.4–0.65 s; outliers 1.3 s and 1.8 s |
-| V2 | Replies arrive quickly after speech ends | Ask short questions | First reply text within about 1–2 s | Open | 2026-12-15 | 21:12 session: median 3.5 s, p90 8.7 s, max 10.8 s from end of speech to reply text; the wait is before the service replies |
+| V2 | Replies arrive quickly after speech ends | Ask short questions | First reply text within about 1–2 s | Open | 2026-12-15 | 21:40 session: median 1.8 s, p90 9.1 s, max 15.1 s from end of speech to reply text. The slow ones were drawing requests: the commands, including the spoken label, were decided on a picture taken 8.5–16 s before they arrived |
 | V3 | Speaking over a reply silences it | Talk while it speaks | Voice stops at once | Pass | 2026-12-15 | |
 | V4 | Talking does not cancel work in progress | Talk while it types or clicks | The work continues | Pass | 2026-12-15 | Typing and Return completed while the user spoke |
 | V5 | Voice stays fast after a quiet minute | Stay silent for 2 minutes, then ask | Same delay as usual | Open | 2026-12-15 | The voice connection is closed after about 90 s idle; the next reply reconnects and takes about 450 ms longer |
@@ -53,7 +53,7 @@ Each session is also saved as a record. `.build/debug/opendive-sessions stats la
 | K6 | Clicks and drags | Ask it to click and drag | Both happen at the right place | Pass | 2026-12-15 | |
 | K7 | Never types into a password field | Focus a password field and ask it to type | Refused with `secure_field` | Not run | | |
 | K8 | Multiple displays | Put the target window on another display | The model can see and use it | Fail | 2026-12-15 | Only the display under the pointer is captured |
-| K9 | Apps that block screen recording | Put WeChat on the captured display and ask about it | The model can see it, or the user learns that it can't | Open | 2026-12-15 | WeChat's window is blank in the video; the model said no WeChat window was on screen and nobody was told why |
+| K9 | Apps that block screen recording | Put WeChat on the captured display and ask about it | The model can see it, or the user learns that it can't | Not run | 2026-12-15 | WeChat's chats are visible in the pictures saved from the 21:40 session. The blank result came from capturing WeChat's window on its own; ask the model about WeChat to confirm |
 
 ## Taking control
 
@@ -78,7 +78,7 @@ Each session is also saved as a record. `.build/debug/opendive-sessions stats la
 | D1 | Replies drawn on screen | Ask it to show its answer on screen, in red, larger, then clear it | Text appears, restyles and clears | Pass | 2026-12-15 | "你好，世界！" was moved, enlarged, turned blue and cleared as asked |
 | D2 | Shapes | Ask it to highlight an area | Rectangle or fill appears | Not run | | Built on 2026-12-15 |
 | D3 | The model sees what the user sees | Ask it what it drew, or where the session bar is | It describes its own drawings and the bar | Pass | 2026-12-15 | It described the session bar being dragged, and its own blue label at the bottom right |
-| D4 | Lines | Ask it to underline something or draw with lines | Lines appear | Not run | | Every `computer.line` was answered unsupported before 2026-12-15 (39 in one session); drawn since |
+| D4 | Lines | Ask it to underline something or draw with lines | Lines appear | Pass | 2026-12-15 | It drew a triangle and a cat with lines, all succeeded and visible in the saved pictures |
 
 ## Assistant behaviour
 
