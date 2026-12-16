@@ -16,7 +16,11 @@ def cell(path: Path) -> str:
     if not path.exists():
         return "-"
     _, rows = load(str(path))
-    return fmt(sum(1 for r in rows if r["hit"]), len(rows)) if rows else "-"
+    if not rows:
+        return "-"
+    text = fmt(sum(1 for r in rows if r["hit"]), len(rows))
+    px = sum(1 for r in rows if r["clicked"] and r["first_click"].get("hit_if_pixels"))
+    return text + (f" (read as pixels: {fmt(px, len(rows))})" if px > sum(1 for r in rows if r["hit"]) else "")
 
 
 def clicked(path: Path) -> str:
@@ -52,7 +56,38 @@ def behaviour(path: Path) -> dict[str, str]:
     return out
 
 
+def counts(path: Path) -> dict[str, str]:
+    if not path.exists():
+        return {}
+    rows = [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
+    out = {}
+    for check in dict.fromkeys(r["check"] for r in rows):
+        group = [r for r in rows if r["check"] == check]
+        if check == "interrupt":
+            began = [r for r in group if r["began_unit"] is not None]
+            out[check] = f"{sum(1 for r in began if r['units_with_text_after'] == 0)}/{len(began)}"
+        else:
+            out[check] = f"{sum(r['ok'] for r in group)}/{len(group)}"
+    return out
+
+
+BEHAVIOUR_COLUMNS = ["type_en", "scroll_en", "press_en", "multi_en", "chatter_en", "type_zh", "scroll_zh", "press_zh", "silence_20s", "interrupt"]
+
+
+def behaviour_table(root: Path, tags: list[str]) -> None:
+    print("| model, prompt | " + " | ".join(BEHAVIOUR_COLUMNS) + " |")
+    print("|" + "---|" * (len(BEHAVIOUR_COLUMNS) + 1))
+    for tag in tags:
+        for suffix, label in (("beh_piper", "step 4 prompt"), ("beh_none", "`none` prompt")):
+            c = counts(root / f"{tag}_{suffix}.jsonl")
+            if c:
+                print(f"| {tag}, {label} | " + " | ".join(c.get(col, "-") for col in BEHAVIOUR_COLUMNS) + " |")
+
+
 def main() -> None:
+    if sys.argv[1] == "--behaviour":
+        behaviour_table(Path(sys.argv[2]), sys.argv[3:])
+        return
     root = Path(sys.argv[1])
     tags = sys.argv[2:]
     print("| model | " + " | ".join(name for name, _ in COLUMNS) + " |")

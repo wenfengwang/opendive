@@ -23,7 +23,7 @@ def unit(backend, audio):
 def test_answers_once_after_speech_ends():
     calls = []
 
-    def respond(system, frame, audio, texts):
+    def respond(system, frame, audio, texts, history):
         calls.append((system, frame, len(audio), texts))
         yield "click 5"
         yield "00,300\n"
@@ -40,7 +40,7 @@ def test_answers_once_after_speech_ends():
 
 def test_text_input_triggers_a_call_and_interrupt_is_reported():
     seen = []
-    backend = TurnBackend(lambda system, frame, audio, texts: iter(seen.append((audio, texts)) or ["finish"]))
+    backend = TurnBackend(lambda system, frame, audio, texts, history: iter(seen.append((audio, texts)) or ["finish"]))
     backend.reset("s")
     backend.add_text("Command results: ok")
     backend.interrupt()
@@ -50,7 +50,7 @@ def test_text_input_triggers_a_call_and_interrupt_is_reported():
 
 def test_new_speech_after_a_turn_starts_a_new_buffer():
     lengths = []
-    backend = TurnBackend(lambda system, frame, audio, texts: iter(lengths.append(len(audio)) or ["x"]))
+    backend = TurnBackend(lambda system, frame, audio, texts, history: iter(lengths.append(len(audio)) or ["x"]))
     backend.reset("s")
     for audio in (SPEECH, SILENCE, SPEECH, SPEECH, SILENCE):
         unit(backend, audio)
@@ -77,12 +77,15 @@ def test_openai_chat_streams_pieces_and_sends_media():
     server = HTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     chat = OpenAIChat(f"http://127.0.0.1:{server.server_port}/v1", "m", max_tokens=8)
-    pieces = list(chat("sys", FRAME, SPEECH, ["note"]))
+    pieces = list(chat("sys", FRAME, SPEECH, ["note"], [{"audio": SPEECH, "texts": [], "reply": "click 1,2"}]))
     server.shutdown()
     assert pieces == ["cl", "ick 1,2"]
     body = Handler.bodies[0]
     assert body["model"] == "m" and body["stream"] and body["max_tokens"] == 8
-    kinds = [part["type"] for part in body["messages"][1]["content"]]
+    roles = [m["role"] for m in body["messages"]]
+    assert roles == ["system", "user", "assistant", "user"]
+    assert body["messages"][2]["content"] == "click 1,2"
+    kinds = [part["type"] for part in body["messages"][3]["content"]]
     assert kinds == ["image_url", "input_audio", "text"]
 
 
@@ -93,3 +96,65 @@ def test_gander_tool_calls_become_command_lines():
     assert tool_call_line({"name": "type_text", "arguments": {"text": "hi"}}) == 'type "hi"\n'
     assert tool_call_line({"name": "press_key", "arguments": {"key": "tab"}}) == "press tab\n"
     assert tool_call_line({"name": "task_start", "arguments": {"name": "x"}}) == ""
+
+
+def test_history_carries_earlier_turns_and_is_capped():
+    seen = []
+    backend = TurnBackend(lambda system, frame, audio, texts, history: iter(seen.append([(h["audio"] is not None, h["texts"], h["reply"]) for h in history]) or ["ok"]), history_turns=2)
+    backend.reset("s")
+    for _ in range(3):
+        unit(backend, SPEECH)
+        unit(backend, SILENCE)
+    backend.add_text("Command results: done")
+    unit(backend, SILENCE)
+    assert seen[0] == []
+    assert seen[1] == [(True, [], "ok")]
+    assert seen[2] == [(True, [], "ok"), (True, [], "ok")]
+    assert seen[3] == [(True, [], "ok"), (True, [], "ok")]
+    backend.reset("s")
+    unit(backend, SPEECH)
+    unit(backend, SILENCE)
+    assert seen[4] == []
+
+
+def test_results_after_finish_wait_for_the_next_speech():
+    replies = iter(["click 1,2", "finish", "click 3,4"])
+    texts_seen = []
+    backend = TurnBackend(lambda system, frame, audio, texts, history: iter(texts_seen.append(texts) or [next(replies)]))
+    backend.reset("s")
+    unit(backend, SPEECH)
+    unit(backend, SILENCE)
+    backend.add_text("Command results: click ok")
+    assert unit(backend, SILENCE) == [Text("finish"), TurnEnd()]
+    backend.add_text("Command results: finish ok")
+    assert unit(backend, SILENCE) == [Listening()]
+    assert unit(backend, SPEECH) == [Listening()]
+    assert unit(backend, SILENCE) == [Text("click 3,4"), TurnEnd()]
+    assert texts_seen == [[], ["Command results: click ok"], ["Command results: finish ok"]]
+
+
+def test_wait_keeps_the_audio_until_more_speech_arrives():
+    heard = []
+    replies = iter(["wait", "click 1,2"])
+    backend = TurnBackend(lambda system, frame, audio, texts, history: iter(heard.append(len(audio)) or [next(replies)]), give_up_seconds=5)
+    backend.reset("s")
+    unit(backend, SPEECH)
+    assert unit(backend, SILENCE) == [Text("wait"), TurnEnd()]
+    for _ in range(3):
+        assert unit(backend, SILENCE) == [Listening()]
+    unit(backend, SPEECH)
+    assert unit(backend, SILENCE) == [Text("click 1,2"), TurnEnd()]
+    assert heard == [2 * 16000, 7 * 16000]
+
+
+def test_wait_is_dropped_after_the_give_up_time():
+    heard = []
+    backend = TurnBackend(lambda system, frame, audio, texts, history: iter(heard.append(len(audio)) or ["wait"]), give_up_seconds=3)
+    backend.reset("s")
+    unit(backend, SPEECH)
+    unit(backend, SILENCE)
+    for _ in range(4):
+        unit(backend, SILENCE)
+    unit(backend, SPEECH)
+    unit(backend, SILENCE)
+    assert heard == [2 * 16000, 2 * 16000]

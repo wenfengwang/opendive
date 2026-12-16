@@ -35,22 +35,29 @@ class OpenAIChat:
         self.audio_part = audio_part
         self.extra = extra or {}
 
-    def __call__(self, system: str, frame: Image.Image | None, audio: np.ndarray | None, texts: list[str]) -> Iterator[str]:
+    def audio_part_for(self, audio: np.ndarray) -> dict:
+        raw = wav_bytes(audio)
+        if self.audio_part == "input_audio":
+            return {"type": "input_audio", "input_audio": {"data": base64.b64encode(raw).decode(), "format": "wav"}}
+        return {"type": "audio_url", "audio_url": {"url": data_url("audio/wav", raw)}}
+
+    def __call__(self, system: str, frame: Image.Image | None, audio: np.ndarray | None, texts: list[str], history: list[dict] | None = None) -> Iterator[str]:
+        messages = [{"role": "system", "content": system}]
+        for turn in history or []:
+            earlier = [self.audio_part_for(turn["audio"])] if turn["audio"] is not None else []
+            earlier += [{"type": "text", "text": text} for text in turn["texts"]]
+            messages += [{"role": "user", "content": earlier or [{"type": "text", "text": "(no input)"}]}, {"role": "assistant", "content": turn["reply"] or "none"}]
         content: list[dict] = []
         if frame is not None:
             png = io.BytesIO()
             frame.save(png, format="PNG")
             content.append({"type": "image_url", "image_url": {"url": data_url("image/png", png.getvalue())}})
         if audio is not None:
-            raw = wav_bytes(audio)
-            if self.audio_part == "input_audio":
-                content.append({"type": "input_audio", "input_audio": {"data": base64.b64encode(raw).decode(), "format": "wav"}})
-            else:
-                content.append({"type": "audio_url", "audio_url": {"url": data_url("audio/wav", raw)}})
+            content.append(self.audio_part_for(audio))
         for text in texts:
             content.append({"type": "text", "text": text})
         body = {"model": self.model, "stream": True, "max_tokens": self.max_tokens, "temperature": self.temperature,
-                "messages": [{"role": "system", "content": system}, {"role": "user", "content": content}], **self.extra}
+                "messages": messages + [{"role": "user", "content": content}], **self.extra}
         request = urllib.request.Request(self.url, json.dumps(body).encode(), {"Content-Type": "application/json"})
         with urllib.request.urlopen(request, timeout=300) as response:
             for line in response:

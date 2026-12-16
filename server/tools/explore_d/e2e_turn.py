@@ -30,10 +30,21 @@ def main() -> None:
     parser.add_argument("--width", type=int, default=1280)
     parser.add_argument("--height", type=int, default=720)
     parser.add_argument("--seed", type=int)
+    parser.add_argument("--silence-units", type=int, default=1)
+    parser.add_argument("--prompt")
+    parser.add_argument("--pause", type=float, help="split the request in two at 'click' with this many seconds of silence in between")
     args = parser.parse_args()
     args.model = None
+    if args.pause:
+        import numpy as np
+
+        first, second = args.utterance.split(" click ", 1)
+        speak = smoke.scene.speak
+        smoke.scene.speak = lambda text, **kw: np.concatenate([speak(first + " click", **kw), np.zeros(int(args.pause * 16000), np.float32), speak(second, **kw)])
+    if args.prompt:
+        smoke.SYSTEM_PROMPT = Path(args.prompt).read_text()
     backend = TurnBackend(OpenAIChat(os.environ.get("SD_OPENAI_URL", "http://127.0.0.1:8000/v1"), os.environ["SD_OPENAI_MODEL"],
-                                     extra=json.loads(os.environ.get("SD_OPENAI_EXTRA", "{}"))))
+                                     extra=json.loads(os.environ.get("SD_OPENAI_EXTRA", "{}"))), silence_units=args.silence_units)
     report = asyncio.run(smoke.run(args, backend=backend))
     Path(args.report).write_text(json.dumps(report, ensure_ascii=False, indent=1, default=str))
     print(json.dumps({k: report[k] for k in ("utterance", "connect_ms", "first_ready_after_speech_end_ms", "skipped_units")}))

@@ -28,7 +28,7 @@ class HFOmni:
             self.model = Qwen2_5OmniForConditionalGeneration.from_pretrained(path, dtype=torch.bfloat16, device_map="cuda", enable_audio_output=False)
         self.model.eval()
 
-    def __call__(self, system: str, frame: Image.Image | None, audio: np.ndarray | None, texts: list[str]) -> Iterator[str]:
+    def __call__(self, system: str, frame: Image.Image | None, audio: np.ndarray | None, texts: list[str], history: list[dict] | None = None) -> Iterator[str]:
         from transformers import TextIteratorStreamer
 
         content: list[dict] = []
@@ -45,9 +45,8 @@ class HFOmni:
         kwargs = dict(inputs, streamer=streamer, max_new_tokens=self.max_new_tokens, do_sample=self.temperature > 0)
         if self.temperature > 0:
             kwargs["temperature"] = self.temperature
-        if self.kind == "roma":
-            kwargs["return_audio"] = False
-        thread = threading.Thread(target=lambda: self.model.generate(**kwargs))
+        generate = self.model.thinker.generate if self.kind == "roma" else self.model.generate
+        thread = threading.Thread(target=lambda: generate(**kwargs))
         thread.start()
         yield from (piece for piece in streamer if piece)
         thread.join()
