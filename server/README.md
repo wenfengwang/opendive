@@ -1,6 +1,6 @@
 # sd-server
 
-A stand-in for the `https://chatgpt.com/realtime/sd` endpoint that the OpenDive macOS client talks to. It implements the wire contract only, with no model: signaling, a negotiated WebRTC data channel (id 0), a scripted `computer.commands` sequence, and a record of what the client sends back.
+A stand-in for the `https://chatgpt.com/realtime/sd` endpoint that the OpenDive macOS client talks to. It implements the wire contract: signaling, a negotiated WebRTC data channel (id 0), and a record of what the client sends back. Commands come either from a scripted sequence or from a streaming model backend (below).
 
 The contract is read from `macos/Sources/OpenDiveCore/Live/` and `macos/Sources/OpenDiveLive/LiveWebRTCSession.swift`. Where the code does not say, `docs/research/skydive-teardown.md` was used and the guess is listed under "Inferred" below.
 
@@ -38,6 +38,26 @@ Inferred, not confirmed by the client code: HTTP status codes and error codes ot
 
 `sd_server.media.MediaIngest` (one per session) decodes the client's H.264 and Opus through aiortc/PyAV into a `FrameRing` of the newest `frame_ring` frames (`latest()`, `frame_at(capture_unix)`, `frame.ndarray()` RGB, `frame.image()` PIL) and an `AudioRing` of mono int16 PCM at `--audio-rate` (`window(start_unix, end_unix)`, `read(i, j)`, `since(i)`). Old frames are dropped, nothing waits for a consumer; gaps in RTP time become silence. Threading and loss rules are in the module docstring.
 
-`input_video_capture_ntp_ms` in every command update is the capture time of `latest()` at the moment the command is sent, on the Mac's clock. It is resolved from RTCP Sender Reports (RTP timestamp to the sender's NTP time), which aiortc receives but does not expose, so `media.py` taps `RTCRtpReceiver._handle_rtcp_packet` and reads the RTP origin from the receiver's timestamp mapper (private aiortc API, hence `aiortc<1.18`). Before the first Sender Report capture times are estimates from frame arrival and are labelled `estimate` in `session.log.command_frames`; the session waits (bounded by `MediaConfig`) for the first frame and the first report before running the script, and omits the field when no frame ever arrived (Swift reads a missing field as unknown and does not gate on it).
+`input_video_capture_ntp_ms` in every command update is the capture time of the frame the command was decided from, on the Mac's clock: the newest frame at send time for the script, the frame prefilled for the command's unit for a model backend. It is resolved from RTCP Sender Reports (RTP timestamp to the sender's NTP time), which aiortc receives but does not expose, so `media.py` taps `RTCRtpReceiver._handle_rtcp_packet` and reads the RTP origin from the receiver's timestamp mapper (private aiortc API, hence `aiortc<1.18`). Before the first Sender Report capture times are estimates from frame arrival and are labelled `estimate` in `session.log.command_frames`; the session waits (bounded by `MediaConfig`) for the first frame and the first report before running the script, and omits the field when no frame ever arrived (Swift reads a missing field as unknown and does not gate on it).
 
 `GET /diagnostics/media` (bearer token) and `--media-log N` report resolution, frame rate, bitrate, audio format, ring fill, and the estimated client-minus-server clock offset.
+
+## Model backend
+
+`--backend minicpm --model DIR` runs MiniCPM-o 4.5 (`openbmb/MiniCPM-o-4_5`, bf16, about 21 GB of GPU memory, speech synthesis off) instead of the script. The pieces:
+
+- `model/backend.py`: `StreamingBackend` (`reset`, `add_text`, `prefill(audio, frame, t)`, `generate()` yielding `Text`, `Listening`, `TurnEnd`, `interrupt`). `model/fake.py` is a scripted backend for tests without a GPU; `model/minicpm.py` is the real one and imports torch only when constructed.
+- `model/commandlang.py`: the line-based command text the prompt (`model/prompt.py`) asks for, and the parser that turns model text of any chunking into `begin`/`delta`/`ready` updates with coordinates scaled from a 0..1000 grid to frame pixels.
+- `engine.py`: the unit loop. Every `--unit-seconds` of media time it takes `audio.window` and the frame captured for that window, prefills both, streams the backend's text through the parser and emits the commands stamped with that frame's capture time. Command results and `input.text.append` become text for the next unit; `audio_clear` and an `interrupted` result call `interrupt()`, which cancels an open typing or label command. A backend slower than real time skips units (`max_lag_units`) instead of falling behind. Per-unit timings are in `session.engine.timings`.
+
+One loaded model serves one session at a time.
+
+```
+.venv/bin/python -m pytest                                  # no GPU needed, uses the fake backend
+SD_MINICPM_MODEL=/path/to/MiniCPM-o-4_5 .venv/bin/python -m pytest -m gpu
+python tools/smoke.py MODEL_DIR report.json --utterance "Please click the blue Submit button."   # GPU
+python tools/probe.py MODEL_DIR "Please click the blue Submit button."                            # GPU, no WebRTC
+python tools/duplex_bench.py MODEL_DIR VIDEO out.jsonl                                           # model card example, timings
+```
+
+Measurements and failure modes: `docs/research/minicpm-o-step4.md`.
