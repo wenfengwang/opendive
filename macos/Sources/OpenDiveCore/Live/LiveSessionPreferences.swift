@@ -11,6 +11,9 @@ public enum LiveSpeakingMode: String, Codable, CaseIterable, Sendable {
 /// Settings that apply when a live session starts. Kept private to this Mac.
 public struct LiveSessionPreferences: Codable, Equatable, Sendable {
     public var speakingMode: LiveSpeakingMode = .proactive
+    /// Saves each session's timeline with what was said, shown and done. When off, only timings
+    /// and states are kept.
+    public var recordsSessions = true
 
     /// Fixed for now; a setting can choose it later.
     public var confirmationMode: LiveConfirmationMode { .autoApprove }
@@ -21,10 +24,12 @@ public struct LiveSessionPreferences: Codable, Equatable, Sendable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let mode = try? container.decodeIfPresent(String.self, forKey: .speakingMode)
         speakingMode = mode.flatMap(LiveSpeakingMode.init(rawValue:)) ?? .proactive
+        recordsSessions = (try? container.decodeIfPresent(Bool.self, forKey: .recordsSessions)) ?? true
     }
 
     private enum CodingKeys: String, CodingKey {
         case speakingMode
+        case recordsSessions
     }
 
     public static var defaultFileURL: URL {

@@ -13,6 +13,7 @@ final class LiveActionPipeline {
     private static let log = Logger(subsystem: "ai.opendive.mac", category: "live-actions")
 
     var onResult: ((LiveCommandResult) -> Void)?
+    var recorder: SessionRecorder?
 
     private let executor: LiveInputExecutor
     private let confirmationMode: LiveConfirmationMode
@@ -51,14 +52,14 @@ final class LiveActionPipeline {
 
     func enqueue(_ command: LiveCommand, id: String?, capturedAt: Date?) {
         guard let parsed = LiveComputerCommand.parse(command) else {
-            if let id { onResult?(LiveCommandResult(commandID: id, notExecuted: command.type)) }
+            if let id { finish(LiveCommandResult(commandID: id, notExecuted: command.type), action: command.type) }
             return
         }
         if case .confirm = parsed {
             Self.log.info("Confirmation request answered by mode \(String(describing: self.confirmationMode), privacy: .public)")
         }
         guard let action = parsed.resolvingConfirmation(confirmationMode) else {
-            if let id { onResult?(LiveCommandResult(commandID: id, notExecuted: command.type)) }
+            if let id { finish(LiveCommandResult(commandID: id, notExecuted: command.type), action: command.type) }
             return
         }
         continuation?.yield((id, action, capturedAt))
@@ -81,6 +82,7 @@ final class LiveActionPipeline {
     }
 
     private func run(_ command: LiveComputerCommand, id: String?, capturedAt: Date?) async {
+        let started = ContinuousClock.now
         let result: LiveInputResult
         if let skip = gate.admit(id, capturedAt: capturedAt) {
             result = .skipped(skip)
@@ -89,7 +91,19 @@ final class LiveActionPipeline {
             gate.finish(id)
         }
         Self.log.info("Action \(Self.name(of: command), privacy: .public): \(String(describing: result), privacy: .public)")
-        if let id { onResult?(LiveCommandResult(commandID: id, result: result)) }
+        guard let id else { return }
+        let elapsed = started.duration(to: .now).components
+        let milliseconds = Double(elapsed.seconds * 1000) + Double(elapsed.attoseconds) / 1e15
+        finish(LiveCommandResult(commandID: id, result: result), action: Self.name(of: command),
+               extra: ["duration_ms": .number(milliseconds.rounded()),
+                       "captured_at": capturedAt.map { .string(Date.ISO8601FormatStyle(includingFractionalSeconds: true).format($0)) } ?? .null])
+    }
+
+    private func finish(_ result: LiveCommandResult, action: String, extra: [String: LiveJSON] = [:]) {
+        var meta = result.recordMeta.merging(extra) { $1 }
+        meta["action"] = .string(action)
+        recorder?.record(SessionEventKind.actionFinished, meta)
+        onResult?(result)
     }
 
     private static func name(of command: LiveComputerCommand) -> String {

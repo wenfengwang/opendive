@@ -72,6 +72,12 @@ public final class SessionRecorder: @unchecked Sendable {
     private var file: FileHandle?
     private var seq = 0
 
+    public static var defaultRoot: URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support")
+        return base.appendingPathComponent("OpenDive/sessions", isDirectory: true)
+    }
+
     public static func directoryName(for date: Date, suffix: String) -> String {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")

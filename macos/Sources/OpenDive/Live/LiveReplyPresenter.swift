@@ -19,6 +19,7 @@ final class LiveReplyPresenter {
     private var paused = false
 
     var speaksReplies = true
+    var recorder: SessionRecorder?
 
     init(panel: PanelController, voice: any SpeechVoice) {
         self.panel = panel
@@ -70,7 +71,9 @@ final class LiveReplyPresenter {
     func voiceStarted(heardAt: TimeInterval) {
         if let shownAt = labelShownAt {
             labelShownAt = nil
-            Self.log.info("Voice audible \(Int(((heardAt - shownAt) * 1000).rounded())) ms after its label was shown")
+            let latency = Int(((heardAt - shownAt) * 1000).rounded())
+            Self.log.info("Voice audible \(latency) ms after its label was shown")
+            recorder?.record(SessionEventKind.voiceAudible, ["latency_ms": .number(Double(latency))])
         }
         cancelThinkingReset()
         panel.updateStatus("Speaking")

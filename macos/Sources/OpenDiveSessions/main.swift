@@ -34,9 +34,7 @@ func fail(_ message: String) -> Never {
     exit(1)
 }
 
-let defaultRoot = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-    .appendingPathComponent("OpenDive/sessions", isDirectory: true)
-let root = option("--root").map { URL(fileURLWithPath: $0, isDirectory: true) } ?? defaultRoot
+let root = option("--root").map { URL(fileURLWithPath: $0, isDirectory: true) } ?? SessionRecorder.defaultRoot
 
 func resolve(_ name: String?) -> SessionArchive {
     let sessions = SessionArchive.sessions(in: root)

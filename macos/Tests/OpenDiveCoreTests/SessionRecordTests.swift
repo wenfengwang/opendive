@@ -95,6 +95,10 @@ struct SessionRecorderTests {
         #expect(try SessionArchive(directory: recorder.directory).events.isEmpty)
     }
 
+    @Test func defaultRootIsInApplicationSupport() {
+        #expect(SessionRecorder.defaultRoot.path.hasSuffix("Application Support/OpenDive/sessions"))
+    }
+
     @Test func listsSessionsNewestFirst() throws {
         let root = makeRoot()
         defer { try? FileManager.default.removeItem(at: root) }

@@ -21,12 +21,20 @@ struct LiveSessionPreferencesTests {
         #expect(try decoder.decode(LiveSessionPreferences.self, from: Data(#"{"speakingMode":"silent"}"#.utf8)).speakingMode == .silent)
     }
 
+    @Test func recordsSessionsUnlessTurnedOff() throws {
+        let decoder = JSONDecoder()
+        #expect(LiveSessionPreferences().recordsSessions)
+        #expect(try decoder.decode(LiveSessionPreferences.self, from: Data("{}".utf8)).recordsSessions)
+        #expect(try decoder.decode(LiveSessionPreferences.self, from: Data(#"{"recordsSessions":false}"#.utf8)).recordsSessions == false)
+    }
+
     @Test func savesPrivatelyAndLoadsBack() throws {
         let directory = makeDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let url = directory.appendingPathComponent("live.json")
         var preferences = LiveSessionPreferences()
         preferences.speakingMode = .silent
+        preferences.recordsSessions = false
         #expect(LiveSessionPreferences.save(preferences, to: url))
         #expect(LiveSessionPreferences.load(from: url) == preferences)
         let file = try FileManager.default.attributesOfItem(atPath: url.path)

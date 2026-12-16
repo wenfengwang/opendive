@@ -11,6 +11,7 @@ final class LiveEventRouter {
     var onFailure: ((String) -> Void)?
     var onNotice: ((String) -> Void)?
     var onResult: ((LiveCommandResult) -> Void)?
+    var recorder: SessionRecorder?
 
     private let presenter: LiveReplyPresenter
     private let pipeline: LiveActionPipeline
@@ -28,6 +29,7 @@ final class LiveEventRouter {
     }
 
     func route(_ data: Data) {
+        record(data)
         guard let event = try? LiveServerEvent.decode(data) else {
             Self.log.error("Could not decode a live session event: \(Self.rawText(data), privacy: .public)")
             return
@@ -41,6 +43,8 @@ final class LiveEventRouter {
             onReady?()
         case .commands:
             for reply in speech.consume(event) {
+                recorder?.record(SessionEventKind.assistantReply, ["command_id": reply.commandID.map(LiveJSON.string) ?? .null],
+                                 content: ["text": .string(reply.text)])
                 presenter.reply(reply.text)
             }
             for id in event.cancelledCommandIDs {
@@ -54,8 +58,10 @@ final class LiveEventRouter {
                 }
             }
         case .serviceError(let error) where error.endsSession:
+            recordError(error)
             onFailure?(error.message)
         case .serviceError(let error):
+            recordError(error)
             Self.log.error("Service rejected a request (\(error.code ?? "", privacy: .public)): \(error.message, privacy: .public)")
             if error.code == "limit_exceeded" { onNotice?(error.message) }
         case .closed(let reason, _):
@@ -73,7 +79,35 @@ final class LiveEventRouter {
         }
         let outcome = overlay.apply(drawing)
         Self.log.info("Drawing \(command.type, privacy: .public): \(String(describing: outcome), privacy: .public)")
-        if let id { onResult?(LiveCommandResult(commandID: id, result: outcome)) }
+        if let id {
+            let result = LiveCommandResult(commandID: id, result: outcome)
+            recorder?.record(SessionEventKind.actionFinished, result.recordMeta.merging(["action": .string(command.type)]) { $1 })
+            onResult?(result)
+        }
+    }
+
+    private func record(_ data: Data) {
+        guard let recorder else { return }
+        let raw = try? JSONDecoder().decode(LiveJSON.self, from: data)
+        var meta: [String: LiveJSON] = ["type": raw?.objectValue?["type"] ?? .string("unreadable")]
+        if let updates = raw?.objectValue?["updates"]?.arrayValue {
+            let summary = updates.compactMap { update -> String? in
+                guard let object = update.objectValue else { return nil }
+                let op = object["op"]?.stringValue ?? "?"
+                return "\(op):\(object["command"]?.objectValue?["type"]?.stringValue ?? "?")"
+            }
+            meta["commands"] = .string(summary.joined(separator: " "))
+        }
+        recorder.record(SessionEventKind.serverEvent, meta, content: raw.map { ["event": $0] } ?? [:])
+    }
+
+    private func recordError(_ error: LiveServiceError) {
+        var meta: [String: LiveJSON] = ["message": .string(error.message)]
+        if let code = error.code { meta["code"] = .string(code) }
+        if let type = error.type { meta["type"] = .string(type) }
+        if let id = error.clientEventID { meta["client_event_id"] = .string(id) }
+        meta["ends_session"] = .bool(error.endsSession)
+        recorder?.record(SessionEventKind.serviceError, meta)
     }
 
     private static func rawText(_ data: Data) -> String {

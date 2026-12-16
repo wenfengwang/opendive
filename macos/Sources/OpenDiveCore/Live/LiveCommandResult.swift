@@ -45,6 +45,13 @@ public struct LiveCommandResult: Equatable, Sendable {
         self.init(commandID: commandID, status: status, code: code)
     }
 
+    /// How the result appears in a session record.
+    public var recordMeta: [String: LiveJSON] {
+        var meta: [String: LiveJSON] = ["command_id": .string(commandID), "status": .string(status.rawValue)]
+        if let code { meta["code"] = .string(code) }
+        return meta
+    }
+
     var jsonObject: [String: Any] {
         var object: [String: Any] = ["command_id": commandID, "status": status.rawValue]
         if let code { object["code"] = code }

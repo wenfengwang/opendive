@@ -86,6 +86,13 @@ struct LiveCommandResultTests {
         }
     }
 
+    @Test func describesItselfForTheSessionRecord() {
+        let failed = LiveCommandResult(commandID: "c1", result: .blocked(.secureField))
+        #expect(failed.recordMeta == ["command_id": .string("c1"), "status": .string("failed"), "code": .string("secure_field")])
+        let done = LiveCommandResult(commandID: "c2", result: .done("typed"))
+        #expect(done.recordMeta == ["command_id": .string("c2"), "status": .string("succeeded")])
+    }
+
     @Test func commandsThatAreNotExecutedStillGetAResult() {
         #expect(LiveCommandResult(commandID: "a", notExecuted: "computer.label").status == .succeeded)
         #expect(LiveCommandResult(commandID: "a", notExecuted: "label").status == .succeeded)
