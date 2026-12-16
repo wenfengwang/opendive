@@ -53,6 +53,7 @@ final class LiveSessionRunner {
     private var speech: SessionSpeechRecorder?
     private let transcriber: SpeechTranscriber
     private var utterance = 0
+    private var interruption = LiveInterruptionNotice()
     private var active = false
     private var reportedFailure = false
 
@@ -117,6 +118,7 @@ final class LiveSessionRunner {
             SessionSpeechRecorder(recorder: $0) { wav in try await transcriber.transcribe(wav: wav) }
         }
         utterance = 0
+        interruption.reset()
         recorder?.record(SessionEventKind.sessionStarted, [
             "speaking_mode": .string(preferences.speakingMode.rawValue),
             "records_content": .bool(preferences.recordsSessions),
@@ -293,6 +295,7 @@ final class LiveSessionRunner {
     }
 
     private func report(_ result: LiveCommandResult) {
+        interruption.observe(result)
         guard let session else { return }
         do {
             let eventID = try session.send(.commandResults([result]))
@@ -350,6 +353,21 @@ final class LiveSessionRunner {
         recorder?.record(SessionEventKind.takeoverEnded)
         pipeline?.userReleasedControl(at: Date())
         presenter.userReleasedControl()
+        if let text = interruption.userReleasedControl() { sendText(text) }
+    }
+
+    private func sendText(_ text: String) {
+        guard let session else { return }
+        do {
+            let eventID = try session.send(.textAppend(text))
+            recorder?.record(SessionEventKind.clientMessage, [
+                "type": .string("input.text.append"),
+                "event_id": .string(eventID),
+            ], content: ["text": .string(text)])
+        } catch {
+            Self.log.error("Could not send a text message: \(error.localizedDescription, privacy: .public)")
+            recorder?.record(SessionEventKind.notice, ["what": .string("could not send a text message")])
+        }
     }
 
     // MARK: - Teardown
