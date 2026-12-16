@@ -70,8 +70,7 @@ public enum LiveComputerCommand: Equatable, Sendable {
         "spotlight": ["cmd", "space"],
     ]
 
-    /// Parses a ready command. Returns nil for display commands (`label`, `clear`, `fill`) that the
-    /// session handles separately.
+    /// Parses a ready command. Returns nil for drawing commands, which the overlay handles.
     public static func parse(_ command: LiveCommand) -> LiveComputerCommand? {
         let fields = command.fields
         switch command.type {
@@ -122,7 +121,7 @@ public enum LiveComputerCommand: Equatable, Sendable {
             return .hangup
         case "computer.finish":
             return .finish
-        case "computer.label", "computer.clear", "computer.fill", "label":
+        case _ where LiveDrawCommand.handles(command.type):
             return nil
         default:
             return .unsupported(type: command.type)
