@@ -10,14 +10,17 @@ final class LiveEventRouter {
     var onReady: (() -> Void)?
     var onFailure: ((String) -> Void)?
     var onNotice: ((String) -> Void)?
+    var onResult: ((LiveCommandResult) -> Void)?
 
     private let presenter: LiveReplyPresenter
     private let pipeline: LiveActionPipeline
+    private let overlay: LiveOverlay
     private var speech = LiveSpeechExtractor()
 
-    init(presenter: LiveReplyPresenter, pipeline: LiveActionPipeline) {
+    init(presenter: LiveReplyPresenter, pipeline: LiveActionPipeline, overlay: LiveOverlay) {
         self.presenter = presenter
         self.pipeline = pipeline
+        self.overlay = overlay
     }
 
     func reset() {
@@ -44,7 +47,11 @@ final class LiveEventRouter {
                 pipeline.serviceCancelled(id)
             }
             for update in event.readyUpdates {
-                pipeline.enqueue(update.command, id: update.commandID, capturedAt: update.capturedAt)
+                if LiveDrawCommand.handles(update.command.type) {
+                    draw(update.command, id: update.commandID)
+                } else {
+                    pipeline.enqueue(update.command, id: update.commandID, capturedAt: update.capturedAt)
+                }
             }
         case .serviceError(let error) where error.endsSession:
             onFailure?(error.message)
@@ -56,6 +63,17 @@ final class LiveEventRouter {
         case .labelUpdated, .safetyStarted, .safetyFinished, .accepted, .unknown:
             break
         }
+    }
+
+    private func draw(_ command: LiveCommand, id: String?) {
+        guard let drawing = LiveDrawCommand(command) else {
+            Self.log.error("Ignored a malformed \(command.type, privacy: .public) command")
+            if let id { onResult?(LiveCommandResult(commandID: id, status: .failed, code: "invalid_command")) }
+            return
+        }
+        let outcome = overlay.apply(drawing)
+        Self.log.info("Drawing \(command.type, privacy: .public): \(String(describing: outcome), privacy: .public)")
+        if let id { onResult?(LiveCommandResult(commandID: id, result: outcome)) }
     }
 
     private static func rawText(_ data: Data) -> String {

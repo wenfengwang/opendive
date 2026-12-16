@@ -26,4 +26,10 @@ struct LiveSessionContextTests {
         #expect(text.contains("opendive_frontmost"))
         #expect(text.contains("opendive_window"))
     }
+
+    @Test func allowsDrawingAndSaysWhereDrawingsAppear() {
+        let text = LiveSessionContext.instructions()
+        #expect(!text.contains("Do not use drawing commands"))
+        #expect(text.contains("appear on screen and in your video"))
+    }
 }

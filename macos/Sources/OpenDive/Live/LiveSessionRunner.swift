@@ -39,6 +39,7 @@ final class LiveSessionRunner {
     private let presenter: LiveReplyPresenter
     private var pipeline: LiveActionPipeline?
     private var router: LiveEventRouter?
+    private var overlay: LiveOverlay?
     private var session: LiveWebRTCSession?
     private var capture: LiveScreenCapture?
     private var audioTap: LiveAudioTap?
@@ -109,7 +110,11 @@ final class LiveSessionRunner {
             guardsSensitiveControls: confirmationMode != .autoApprove
         )
         let pipeline = LiveActionPipeline(executor: executor, confirmationMode: confirmationMode)
-        let router = LiveEventRouter(presenter: presenter, pipeline: pipeline)
+        let overlay = LiveOverlay(geometry: { [weak capture] in capture?.geometry })
+        overlay.onWindowsChanged = { [weak self] in self?.showOwnWindowsInVideo() }
+        overlay.open()
+        self.overlay = overlay
+        let router = LiveEventRouter(presenter: presenter, pipeline: pipeline, overlay: overlay)
         router.onReady = { [weak self] in
             Self.log.info("Live session ready")
             self?.presenter.ready()
@@ -117,6 +122,7 @@ final class LiveSessionRunner {
         router.onFailure = { [weak self] message in self?.fail(message) }
         router.onNotice = { [weak self] message in self?.presenter.notice(message) }
         pipeline.onResult = { [weak self] result in self?.report(result) }
+        router.onResult = { [weak self] result in self?.report(result) }
         self.pipeline = pipeline
         self.router = router
 
@@ -144,7 +150,7 @@ final class LiveSessionRunner {
             try await capture.start { [weak session] pixelBuffer, timestamp in
                 session?.pushVideoFrame(pixelBuffer, timestampNs: timestamp)
             }
-            capture.include(windows: [panel.barWindow.windowNumber])
+            showOwnWindowsInVideo()
             try Task.checkCancellation()
 
             let (stream, sink) = AsyncStream.makeStream(of: ListenerEvent.self)
@@ -234,6 +240,10 @@ final class LiveSessionRunner {
         }
     }
 
+    private func showOwnWindowsInVideo() {
+        capture?.include(windows: [panel.barWindow.windowNumber] + (overlay?.windowNumbers ?? []))
+    }
+
     private func report(_ result: LiveCommandResult) {
         guard let session else { return }
         do {
@@ -275,6 +285,8 @@ final class LiveSessionRunner {
         pipeline = nil
         router?.reset()
         router = nil
+        overlay?.close()
+        overlay = nil
         monitor.onTakeover = nil
         monitor.onRelease = nil
         monitor.stop()
