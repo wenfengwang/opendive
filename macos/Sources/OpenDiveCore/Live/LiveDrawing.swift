@@ -375,8 +375,17 @@ public struct LiveOverlayScene: Equatable, Sendable {
 extension FrameGeometry {
     /// The global screen point under a pixel of the captured frame.
     public func screenPoint(picture point: LivePicturePoint) -> CGPoint {
-        let size = (Double(imageSize.width), Double(imageSize.height))
-        let grid = LivePointerResolver.gridPoint(imageX: point.x, imageY: point.y, imageSize: size)
+        let size = (Double(pictureRect.width), Double(pictureRect.height))
+        let grid = LivePointerResolver.gridPoint(imageX: point.x - pictureRect.minX, imageY: point.y - pictureRect.minY, imageSize: size)
         return screenPoint(gridX: grid.x, gridY: grid.y)
+    }
+
+    /// The pixel of the captured frame showing a global screen point. Points off this display fall
+    /// outside `pictureRect`.
+    public func picturePoint(screen point: CGPoint) -> LivePicturePoint {
+        let grid = gridPoint(screen: point)
+        let size = (Double(pictureRect.width), Double(pictureRect.height))
+        let image = LivePointerResolver.imagePoint(gridX: grid.x, gridY: grid.y, imageSize: size)
+        return LivePicturePoint(x: pictureRect.minX + image.x, y: pictureRect.minY + image.y)
     }
 }

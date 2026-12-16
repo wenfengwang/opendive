@@ -12,11 +12,14 @@ public struct FrameGeometry: Equatable, Sendable {
     public var screenFrame: CGRect
     /// Pixel size of the encoded frame. The grid does not depend on it; it is kept for diagnostics.
     public var imageSize: CGSize
+    /// The part of the encoded frame, in pixels from its top-left corner, that shows this display.
+    public var pictureRect: CGRect
 
-    public init(displayID: UInt32, screenFrame: CGRect, imageSize: CGSize) {
+    public init(displayID: UInt32, screenFrame: CGRect, imageSize: CGSize, pictureRect: CGRect? = nil) {
         self.displayID = displayID
         self.screenFrame = screenFrame
         self.imageSize = imageSize
+        self.pictureRect = pictureRect ?? CGRect(origin: .zero, size: imageSize)
     }
 
     /// The global CG point under a grid position, clamped so it always lands on this display.
