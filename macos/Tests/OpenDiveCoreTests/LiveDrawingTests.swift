@@ -120,11 +120,127 @@ struct LiveDrawingTests {
         #expect(try drawing(#"{"type":"computer.clear"}"#) == .clear)
     }
 
+    @Test func parsesACircleFromItsCenterAndRadius() throws {
+        let parsed = try drawing(#"{"type":"computer.circle","center":[100,50],"radius":20,"style":{"stroke":"red","width":3}}"#)
+        #expect(parsed == .shape(LiveDrawShape(
+            id: nil, from: LivePicturePoint(x: 80, y: 30), to: LivePicturePoint(x: 120, y: 70),
+            fill: nil, stroke: .named("red"), kind: .ellipse, width: 3
+        )))
+        let fromAt = try drawing(#"{"type":"computer.circle","at":[100,50],"r":20,"style":{"fill":"blue"}}"#)
+        #expect(fromAt == .shape(LiveDrawShape(
+            id: nil, from: LivePicturePoint(x: 80, y: 30), to: LivePicturePoint(x: 120, y: 70),
+            fill: .named("blue"), stroke: nil, kind: .ellipse
+        )))
+    }
+
+    @Test func parsesACircleFromItsBoundingBox() throws {
+        let parsed = try drawing(#"{"type":"computer.ellipse","from":[10,20],"to":[30,60],"id":"ring"}"#)
+        #expect(parsed == .shape(LiveDrawShape(
+            id: "ring", from: LivePicturePoint(x: 10, y: 20), to: LivePicturePoint(x: 30, y: 60),
+            fill: nil, stroke: .primary, kind: .ellipse
+        )))
+    }
+
+    @Test func circlesNeedAPlaceAndAPositiveRadius() throws {
+        #expect(try drawing(#"{"type":"computer.circle","radius":20}"#) == nil)
+        #expect(try drawing(#"{"type":"computer.circle","center":[1,2]}"#) == nil)
+        #expect(try drawing(#"{"type":"computer.circle","center":[1,2],"radius":0}"#) == nil)
+        #expect(try drawing(#"{"type":"computer.circle","center":[1,2],"radius":"big"}"#) == nil)
+    }
+
+    @Test func parsesAPlatterAsARoundedBackground() throws {
+        let plain = try drawing(#"{"type":"computer.platter","from":[10,20],"to":[300,120]}"#)
+        #expect(plain == .shape(LiveDrawShape(
+            id: nil, from: LivePicturePoint(x: 10, y: 20), to: LivePicturePoint(x: 300, y: 120),
+            fill: nil, stroke: nil, kind: .platter
+        )))
+        guard case .shape(let tinted) = try #require(try drawing(##"{"type":"computer.platter","from":[1,2],"to":[3,4],"style":{"fill":"#00000080"}}"##)) else {
+            Issue.record("Expected a shape")
+            return
+        }
+        #expect(tinted.fill == LiveDrawColor.parse("#00000080"))
+        #expect(try drawing(#"{"type":"computer.platter","from":[1,2]}"#) == nil)
+    }
+
+    @Test func parsesAPolylineThroughItsPoints() throws {
+        let parsed = try drawing(#"{"type":"computer.polyline","points":[[1,2],[3,4],{"x":5,"y":6}],"style":{"stroke":"green","width":5}}"#)
+        #expect(parsed == .path(LiveDrawPath(
+            id: nil,
+            strokes: [[LivePicturePoint(x: 1, y: 2), LivePicturePoint(x: 3, y: 4), LivePicturePoint(x: 5, y: 6)]],
+            color: .named("green"), width: 5
+        )))
+    }
+
+    @Test func parsesInkWithOneOrSeveralStrokes() throws {
+        let single = try drawing(#"{"type":"computer.ink","points":[[0,0],[10,10]],"style":{"color":"red"}}"#)
+        #expect(single == .path(LiveDrawPath(
+            id: nil, strokes: [[LivePicturePoint(x: 0, y: 0), LivePicturePoint(x: 10, y: 10)]],
+            color: .named("red"), width: LiveDrawLine.defaultWidth
+        )))
+        let several = try drawing(#"{"type":"computer.ink","strokes":[[[0,0],[1,1]],[[5,5]],[[7,7],[8,8]]]}"#)
+        guard case .path(let path) = try #require(several) else {
+            Issue.record("Expected a path")
+            return
+        }
+        #expect(path.strokes.count == 2)
+        #expect(path.color == .primary)
+    }
+
+    @Test func inkCanTakeItsPointsFromTheUpdate() throws {
+        let wire = #"{"type":"computer.commands","updates":[{"op":"ready","command_id":"d","points":[[0,0],[4,4]],"command":{"type":"computer.ink"}}]}"#
+        let update = try #require(try LiveServerEvent.decode(Data(wire.utf8)).readyUpdates.first)
+        #expect(LiveDrawCommand(update.command) == nil)
+        #expect(LiveDrawCommand(update.command, updatePoints: update.points) == .path(LiveDrawPath(
+            id: nil, strokes: [[LivePicturePoint(x: 0, y: 0), LivePicturePoint(x: 4, y: 4)]],
+            color: .primary, width: LiveDrawLine.defaultWidth
+        )))
+    }
+
+    @Test func pathsNeedAtLeastTwoPoints() throws {
+        #expect(try drawing(#"{"type":"computer.polyline","points":[[1,2]]}"#) == nil)
+        #expect(try drawing(#"{"type":"computer.polyline"}"#) == nil)
+        #expect(try drawing(#"{"type":"computer.ink","points":"scribble"}"#) == nil)
+    }
+
+    @Test func parsesAnArcAsAPathAlongTheCircle() throws {
+        let parsed = try drawing(#"{"type":"computer.arc","center":[100,100],"radius":50,"start_angle":0,"end_angle":90,"style":{"stroke":"orange","width":4}}"#)
+        guard case .path(let path) = try #require(parsed) else {
+            Issue.record("Expected a path")
+            return
+        }
+        #expect(path.color == .named("orange"))
+        #expect(path.width == 4)
+        let points = try #require(path.strokes.first)
+        #expect(points.count > 2)
+        let first = try #require(points.first), last = try #require(points.last)
+        #expect(abs(first.x - 150) < 0.001 && abs(first.y - 100) < 0.001)
+        #expect(abs(last.x - 100) < 0.001 && abs(last.y - 150) < 0.001)
+        #expect(points.allSatisfy { abs(hypot($0.x - 100, $0.y - 100) - 50) < 0.001 })
+    }
+
+    @Test func arcsAcceptShortAngleNamesAndDefaultToAFullCircle() throws {
+        let short = try drawing(#"{"type":"computer.arc","at":[0,0],"r":10,"start":180,"end":270}"#)
+        guard case .path(let quarter) = try #require(short), let end = quarter.strokes.first?.last else {
+            Issue.record("Expected a path")
+            return
+        }
+        #expect(abs(end.x) < 0.001 && abs(end.y + 10) < 0.001)
+        let full = try drawing(#"{"type":"computer.arc","center":[0,0],"radius":10}"#)
+        guard case .path(let circle) = try #require(full), let points = circle.strokes.first,
+              let first = points.first, let last = points.last else {
+            Issue.record("Expected a path")
+            return
+        }
+        #expect(abs(first.x - last.x) < 0.001 && abs(first.y - last.y) < 0.001)
+        #expect(try drawing(#"{"type":"computer.arc","radius":10,"start":0,"end":90}"#) == nil)
+    }
+
     @Test func knowsWhichCommandsAreDrawings() {
-        for type in ["computer.label", "label", "computer.rect", "computer.fill", "computer.line", "computer.clear"] {
+        for type in ["computer.label", "label", "computer.rect", "computer.fill", "computer.line", "computer.clear",
+                     "computer.circle", "computer.ellipse", "computer.arc", "computer.polyline", "computer.ink", "computer.platter"] {
             #expect(LiveDrawCommand.handles(type), "\(type)")
         }
-        for type in ["computer.move", "computer.confirm", "computer.teleport"] {
+        for type in ["computer.move", "computer.confirm", "computer.teleport", "computer.canvas"] {
             #expect(!LiveDrawCommand.handles(type), "\(type)")
         }
     }
@@ -227,6 +343,16 @@ struct LiveOverlaySceneTests {
         #expect(scene.items == [LiveOverlayScene.Item(drawing: .line(line), geometry: geometry)])
         let shownWithoutADisplay = scene.apply(.line(line), geometry: nil)
         #expect(!shownWithoutADisplay)
+        scene.apply(.clear, geometry: nil)
+        #expect(scene.items.isEmpty)
+    }
+
+    @Test func keepsPathsUntilCleared() {
+        var scene = LiveOverlayScene()
+        let path = LiveDrawPath(id: "ink", strokes: [[LivePicturePoint(x: 0, y: 0), LivePicturePoint(x: 9, y: 9)]], color: .primary, width: 2)
+        let shown = scene.apply(.path(path), geometry: geometry)
+        #expect(shown)
+        #expect(scene.items == [LiveOverlayScene.Item(drawing: .path(path), geometry: geometry)])
         scene.apply(.clear, geometry: nil)
         #expect(scene.items.isEmpty)
     }

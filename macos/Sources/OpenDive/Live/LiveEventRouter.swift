@@ -62,7 +62,7 @@ final class LiveEventRouter {
             for update in event.readyUpdates {
                 if let id = update.commandID { commands.issued(id) }
                 if LiveDrawCommand.handles(update.command.type) {
-                    draw(update.command, id: update.commandID, capturedAt: update.capturedAt)
+                    draw(update.command, id: update.commandID, capturedAt: update.capturedAt, points: update.points)
                 } else {
                     pipeline.enqueue(update.command, id: update.commandID, capturedAt: update.capturedAt)
                 }
@@ -86,8 +86,8 @@ final class LiveEventRouter {
         }
     }
 
-    private func draw(_ command: LiveCommand, id: String?, capturedAt: Date?) {
-        guard let drawing = LiveDrawCommand(command) else {
+    private func draw(_ command: LiveCommand, id: String?, capturedAt: Date?, points: LiveJSON?) {
+        guard let drawing = LiveDrawCommand(command, updatePoints: points) else {
             Self.log.error("Ignored a malformed \(command.type, privacy: .public) command")
             if let id { onResult?(LiveCommandResult(commandID: id, status: .failed, code: "invalid_command")) }
             return

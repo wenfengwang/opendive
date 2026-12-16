@@ -12,9 +12,20 @@ public struct LivePicturePoint: Equatable, Sendable {
     }
 
     static func parse(_ value: LiveJSON?) -> LivePicturePoint? {
-        guard let values = value?.arrayValue?.compactMap(\.doubleValue), values.count >= 2,
-              values[0].isFinite, values[1].isFinite else { return nil }
+        let values: [Double]
+        if let object = value?.objectValue {
+            guard let x = object["x"]?.doubleValue, let y = object["y"]?.doubleValue else { return nil }
+            values = [x, y]
+        } else {
+            guard let array = value?.arrayValue?.compactMap(\.doubleValue), array.count >= 2 else { return nil }
+            values = array
+        }
+        guard values[0].isFinite, values[1].isFinite else { return nil }
         return LivePicturePoint(x: values[0], y: values[1])
+    }
+
+    static func parseList(_ value: LiveJSON?) -> [LivePicturePoint] {
+        value?.arrayValue?.compactMap(parse) ?? []
     }
 }
 
@@ -98,19 +109,35 @@ public struct LiveDrawLabel: Equatable, Sendable {
     public var pointSize: Double { size ?? textStyle.pointSize }
 }
 
+/// A rectangle, ellipse or platter inside the box from `from` to `to`.
 public struct LiveDrawShape: Equatable, Sendable {
+    public enum Kind: Equatable, Sendable {
+        case rect
+        case ellipse
+        /// A rounded background panel; without a fill it uses the overlay's label background.
+        case platter
+    }
+
     public var id: String?
     public var from: LivePicturePoint
     public var to: LivePicturePoint
     public var fill: LiveDrawColor?
     public var stroke: LiveDrawColor?
+    public var kind: Kind
+    /// Stroke width in screen points.
+    public var width: Double
 
-    public init(id: String?, from: LivePicturePoint, to: LivePicturePoint, fill: LiveDrawColor?, stroke: LiveDrawColor?) {
+    public init(
+        id: String?, from: LivePicturePoint, to: LivePicturePoint, fill: LiveDrawColor?, stroke: LiveDrawColor?,
+        kind: Kind = .rect, width: Double = LiveDrawLine.defaultWidth
+    ) {
         self.id = id
         self.from = from
         self.to = to
         self.fill = fill
         self.stroke = stroke
+        self.kind = kind
+        self.width = width
     }
 }
 
@@ -133,22 +160,50 @@ public struct LiveDrawLine: Equatable, Sendable {
     }
 }
 
+/// Open strokes through picture points: polylines, ink and arcs.
+public struct LiveDrawPath: Equatable, Sendable {
+    public var id: String?
+    /// Each stroke has at least two points.
+    public var strokes: [[LivePicturePoint]]
+    public var color: LiveDrawColor
+    /// Stroke width in screen points.
+    public var width: Double
+
+    public init(id: String?, strokes: [[LivePicturePoint]], color: LiveDrawColor, width: Double) {
+        self.id = id
+        self.strokes = strokes
+        self.color = color
+        self.width = width
+    }
+}
+
 /// A drawing command from `computer.commands`, shown to the user on top of the screen.
 public enum LiveDrawCommand: Equatable, Sendable {
     case label(LiveDrawLabel)
     case shape(LiveDrawShape)
     case line(LiveDrawLine)
+    case path(LiveDrawPath)
     case clear
 
+    private static let types: Set<String> = [
+        "computer.label", "label", "computer.rect", "computer.fill", "computer.line", "computer.clear",
+        "computer.circle", "computer.ellipse", "computer.arc", "computer.polyline", "computer.ink", "computer.platter",
+    ]
+
     public static func handles(_ type: String) -> Bool {
-        ["computer.label", "label", "computer.rect", "computer.fill", "computer.line", "computer.clear"].contains(type)
+        types.contains(type)
     }
 
-    /// Nil when the command is not a drawing or is missing what it needs.
-    public init?(_ command: LiveCommand) {
+    /// Nil when the command is not a drawing or is missing what it needs. `updatePoints` is the
+    /// `points` of the command's update, used when the command carries none itself.
+    public init?(_ command: LiveCommand, updatePoints: LiveJSON? = nil) {
         let fields = command.fields
         let style = fields["style"]?.objectValue ?? [:]
         let id = fields["id"]?.stringValue
+        let fill = LiveDrawColor.parse(style["fill"]?.stringValue)
+        let stroke = LiveDrawColor.parse(style["stroke"]?.stringValue)
+        let color = LiveDrawColor.parse(style["color"]?.stringValue)
+        let width = Self.positive(style["width"]) ?? LiveDrawLine.defaultWidth
         switch command.type {
         case "computer.label", "label":
             let text = (command.text ?? command.body ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -164,23 +219,78 @@ public enum LiveDrawCommand: Equatable, Sendable {
             ))
         case "computer.rect", "computer.fill":
             guard let from = LivePicturePoint.parse(fields["from"]), let to = LivePicturePoint.parse(fields["to"]) else { return nil }
-            let fill = LiveDrawColor.parse(style["fill"]?.stringValue)
-            let stroke = LiveDrawColor.parse(style["stroke"]?.stringValue)
-            let color = LiveDrawColor.parse(style["color"]?.stringValue)
             if command.type == "computer.fill" {
-                self = .shape(LiveDrawShape(id: id, from: from, to: to, fill: fill ?? color ?? .primary, stroke: stroke))
+                self = .shape(LiveDrawShape(id: id, from: from, to: to, fill: fill ?? color ?? .primary, stroke: stroke, width: width))
             } else {
-                self = .shape(LiveDrawShape(id: id, from: from, to: to, fill: fill, stroke: stroke ?? color ?? (fill == nil ? .primary : nil)))
+                self = .shape(LiveDrawShape(id: id, from: from, to: to, fill: fill, stroke: stroke ?? color ?? (fill == nil ? .primary : nil), width: width))
             }
+        case "computer.circle", "computer.ellipse":
+            let from: LivePicturePoint, to: LivePicturePoint
+            if let center = Self.center(fields) {
+                guard let radius = Self.positive(fields["radius"] ?? fields["r"]) else { return nil }
+                from = LivePicturePoint(x: center.x - radius, y: center.y - radius)
+                to = LivePicturePoint(x: center.x + radius, y: center.y + radius)
+            } else {
+                guard let start = LivePicturePoint.parse(fields["from"]), let end = LivePicturePoint.parse(fields["to"]) else { return nil }
+                from = start
+                to = end
+            }
+            self = .shape(LiveDrawShape(
+                id: id, from: from, to: to, fill: fill, stroke: stroke ?? color ?? (fill == nil ? .primary : nil), kind: .ellipse, width: width
+            ))
+        case "computer.platter":
+            guard let from = LivePicturePoint.parse(fields["from"]), let to = LivePicturePoint.parse(fields["to"]) else { return nil }
+            self = .shape(LiveDrawShape(id: id, from: from, to: to, fill: fill ?? color, stroke: stroke, kind: .platter, width: width))
         case "computer.line":
             guard let from = LivePicturePoint.parse(fields["from"]), let to = LivePicturePoint.parse(fields["to"]) else { return nil }
-            let color = LiveDrawColor.parse(style["stroke"]?.stringValue) ?? LiveDrawColor.parse(style["color"]?.stringValue) ?? .primary
-            let width = style["width"]?.doubleValue.flatMap { $0.isFinite && $0 > 0 ? $0 : nil } ?? LiveDrawLine.defaultWidth
-            self = .line(LiveDrawLine(id: id, from: from, to: to, color: color, width: width))
+            self = .line(LiveDrawLine(id: id, from: from, to: to, color: stroke ?? color ?? .primary, width: width))
+        case "computer.polyline", "computer.ink":
+            let strokes = Self.strokes(fields["strokes"] ?? fields["points"] ?? updatePoints)
+            guard !strokes.isEmpty else { return nil }
+            self = .path(LiveDrawPath(id: id, strokes: strokes, color: stroke ?? color ?? .primary, width: width))
+        case "computer.arc":
+            guard let center = Self.center(fields), let radius = Self.positive(fields["radius"] ?? fields["r"]) else { return nil }
+            let start = Self.angle(fields, ["start_angle", "startAngle", "start"]) ?? 0
+            let end = Self.angle(fields, ["end_angle", "endAngle", "end"]) ?? start + 360
+            guard let points = Self.arc(center: center, radius: radius, startDegrees: start, endDegrees: end) else { return nil }
+            self = .path(LiveDrawPath(id: id, strokes: [points], color: stroke ?? color ?? .primary, width: width))
         case "computer.clear":
             self = .clear
         default:
             return nil
+        }
+    }
+
+    private static func positive(_ value: LiveJSON?) -> Double? {
+        value?.doubleValue.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
+    }
+
+    private static func center(_ fields: [String: LiveJSON]) -> LivePicturePoint? {
+        LivePicturePoint.parse(fields["center"]) ?? LivePicturePoint.parse(fields["at"])
+    }
+
+    private static func angle(_ fields: [String: LiveJSON], _ names: [String]) -> Double? {
+        names.lazy.compactMap { fields[$0]?.doubleValue }.first { $0.isFinite }
+    }
+
+    /// Accepts one stroke (`[[x,y],...]`) or several (`[[[x,y],...],...]`); strokes with fewer
+    /// than two points are dropped.
+    private static func strokes(_ value: LiveJSON?) -> [[LivePicturePoint]] {
+        guard let items = value?.arrayValue, let first = items.first else { return [] }
+        let nested = first.arrayValue?.first.map { $0.arrayValue != nil || $0.objectValue != nil } ?? false
+        let strokes = nested ? items.map(LivePicturePoint.parseList) : [LivePicturePoint.parseList(value)]
+        return strokes.filter { $0.count >= 2 }
+    }
+
+    /// Angles are in degrees from the +x axis, growing toward +y (clockwise on screen, where y
+    /// points down). The arc runs from `start` to `end` and is capped at one full turn.
+    static func arc(center: LivePicturePoint, radius: Double, startDegrees: Double, endDegrees: Double) -> [LivePicturePoint]? {
+        let sweep = min(max(endDegrees - startDegrees, -360), 360)
+        guard sweep != 0 else { return nil }
+        let segments = max(8, Int((abs(sweep) / 5).rounded(.up)))
+        return (0...segments).map { index in
+            let radians = (startDegrees + sweep * Double(index) / Double(segments)) * .pi / 180
+            return LivePicturePoint(x: center.x + radius * cos(radians), y: center.y + radius * sin(radians))
         }
     }
 }
@@ -194,6 +304,7 @@ public struct LiveOverlayScene: Equatable, Sendable {
             case label(LiveDrawLabel)
             case shape(LiveDrawShape)
             case line(LiveDrawLine)
+            case path(LiveDrawPath)
         }
 
         public var drawing: Drawing
@@ -204,6 +315,7 @@ public struct LiveOverlayScene: Equatable, Sendable {
             case .label(let label): label.id
             case .shape(let shape): shape.id
             case .line(let line): line.id
+            case .path(let path): path.id
             }
         }
     }
@@ -229,6 +341,8 @@ public struct LiveOverlayScene: Equatable, Sendable {
             drawing = .shape(shape)
         case .line(let line):
             drawing = .line(line)
+        case .path(let path):
+            drawing = .path(path)
         }
         guard let geometry else { return false }
         let item = Item(drawing: drawing, geometry: geometry)

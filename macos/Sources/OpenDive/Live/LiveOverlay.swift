@@ -50,7 +50,7 @@ final class LiveOverlay {
             return .done("cleared drawings")
         case .label(let label) where label.at == nil:
             return .done("showed the label in the session bar")
-        case .label, .shape, .line:
+        case .label, .shape, .line, .path:
             return shown ? .done("drew") : .blocked(.noFrame)
         }
     }
@@ -136,6 +136,7 @@ private final class OverlayWindow: NSPanel {
 private final class OverlayCanvas: NSView {
     private static let labelPadding: CGFloat = 6
     private static let maximumLabelWidth: CGFloat = 520
+    private static let platterRadius: CGFloat = 12
 
     /// The display in global CG coordinates: origin at the top-left of the main display.
     private let displayBounds: CGRect
@@ -162,6 +163,7 @@ private final class OverlayCanvas: NSView {
             switch item.drawing {
             case .shape(let shape): draw(shape, geometry: item.geometry)
             case .line(let line): draw(line, geometry: item.geometry)
+            case .path(let path): draw(path, geometry: item.geometry)
             case .label(let label): draw(label, geometry: item.geometry)
             }
         }
@@ -240,16 +242,43 @@ private final class OverlayCanvas: NSView {
         let from = local(shape.from, geometry)
         let to = local(shape.to, geometry)
         let rect = CGRect(x: min(from.x, to.x), y: min(from.y, to.y), width: abs(to.x - from.x), height: abs(to.y - from.y))
+        func outline(_ rect: CGRect) -> NSBezierPath {
+            switch shape.kind {
+            case .rect: NSBezierPath(rect: rect)
+            case .ellipse: NSBezierPath(ovalIn: rect)
+            case .platter: NSBezierPath(roundedRect: rect, xRadius: Self.platterRadius, yRadius: Self.platterRadius)
+            }
+        }
         if let fill = shape.fill {
             Self.color(fill).setFill()
-            NSBezierPath(rect: rect).fill()
+            outline(rect).fill()
+        } else if shape.kind == .platter {
+            NSColor.textBackgroundColor.withAlphaComponent(0.85).setFill()
+            outline(rect).fill()
         }
         if let stroke = shape.stroke {
             Self.color(stroke).setStroke()
-            let path = NSBezierPath(rect: rect.insetBy(dx: 1, dy: 1))
-            path.lineWidth = 2
+            let inset = CGFloat(shape.width) / 2
+            let path = outline(rect.insetBy(dx: inset, dy: inset))
+            path.lineWidth = CGFloat(shape.width)
             path.stroke()
         }
+    }
+
+    private func draw(_ drawing: LiveDrawPath, geometry: FrameGeometry) {
+        let path = NSBezierPath()
+        for stroke in drawing.strokes {
+            guard let first = stroke.first else { continue }
+            path.move(to: local(first, geometry))
+            for point in stroke.dropFirst() {
+                path.line(to: local(point, geometry))
+            }
+        }
+        path.lineWidth = CGFloat(drawing.width)
+        path.lineCapStyle = .round
+        path.lineJoinStyle = .round
+        Self.color(drawing.color).setStroke()
+        path.stroke()
     }
 
     private func draw(_ line: LiveDrawLine, geometry: FrameGeometry) {

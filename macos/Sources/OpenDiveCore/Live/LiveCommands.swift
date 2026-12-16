@@ -136,12 +136,12 @@ public extension LiveServerEvent {
     }
 
     /// Ready commands with their ids and the capture time of the frame they were based on.
-    var readyUpdates: [(commandID: String?, command: LiveCommand, capturedAt: Date?)] {
+    var readyUpdates: [(commandID: String?, command: LiveCommand, capturedAt: Date?, points: LiveJSON?)] {
         guard case .commands(let updates) = self else { return [] }
         return updates.compactMap { update in
             guard update.operation == .ready, let command = update.command else { return nil }
             let capturedAt = update.inputVideoCaptureNTPMilliseconds.map(LiveCaptureTime.date(ntpMilliseconds:))
-            return (update.commandID, command, capturedAt)
+            return (update.commandID, command, capturedAt, update.points)
         }
     }
 
