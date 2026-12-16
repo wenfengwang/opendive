@@ -1,20 +1,17 @@
-Open Skydive website
-====================
+OpenDive website
+================
 
-The project's MIT license covers original Open Skydive material only.
+The project's MIT license covers original OpenDive material only.
 Third-party components retain their own licenses and copyright notices.
 
 The GitHub mark belongs to GitHub, Inc. See the GitHub logo guidelines
 at https://brand.github.com/foundations/logo.
 
-The image freefall.webp is excluded from the project's MIT license.
-This project grants no rights to reuse that image.
-
 MIT License
 -----------
 
-Open Skydive
-Copyright (c) 2026 Open Skydive contributors
+OpenDive
+Copyright (c) 2026 OpenDive contributors
 
 Next.js
 Copyright (c) 2025 Vercel, Inc.
