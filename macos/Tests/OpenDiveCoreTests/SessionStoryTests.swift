@@ -94,6 +94,19 @@ struct SessionStoryTests {
         ])
     }
 
+    @Test func mergesRepeatedTakeovers() {
+        let items = SessionStory.items([
+            event(1_000, SessionEventKind.takeoverBegan),
+            event(1_500, SessionEventKind.takeoverEnded),
+            event(2_000, SessionEventKind.takeoverBegan),
+            event(2_500, SessionEventKind.takeoverEnded),
+            event(3_000, SessionEventKind.takeoverBegan),
+            event(4_000, SessionEventKind.userSpeechEnded, ["utterance": .number(1)]),
+            event(5_000, SessionEventKind.takeoverEnded),
+        ])
+        #expect(items.map(\.text) == ["You took control 3 times", "(no transcript)", "You let go"])
+    }
+
     @Test func showsSafetyReviewsTakeoversAndTheEnd() {
         let blocked: LiveJSON = .object([
             "type": .string("computer.safety.finished"),
@@ -109,7 +122,6 @@ struct SessionStoryTests {
         #expect(items.map(\.kind) == [
             .activity(text: "Blocked: Click Stop. Not allowed.", picture: nil, problem: true),
             .note(text: "You took control"),
-            .note(text: "You let go"),
             .note(text: "Session ended: The connection failed."),
         ])
     }

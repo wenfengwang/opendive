@@ -35,6 +35,7 @@ public enum SessionStory {
         let pictures = pictures.sorted()
         var items: [SessionStoryItem] = []
         var group: [SessionEvent] = []
+        var takeovers = 0
 
         func flush() {
             guard let first = group.first, let last = group.last else { return }
@@ -49,6 +50,7 @@ public enum SessionStory {
 
         func add(_ event: SessionEvent, _ kind: SessionStoryItem.Kind) {
             flush()
+            takeovers = 0
             items.append(SessionStoryItem(id: event.seq, ms: event.ms, kind: kind))
         }
 
@@ -70,9 +72,15 @@ public enum SessionStory {
                 else { continue }
                 add(event, .activity(text: notice, picture: nil, problem: true))
             case SessionEventKind.takeoverBegan:
-                add(event, .note(text: "You took control"))
+                if takeovers > 0, group.isEmpty, let last = items.popLast() {
+                    takeovers += 1
+                    items.append(SessionStoryItem(id: last.id, ms: last.ms, kind: .note(text: "You took control \(takeovers) times")))
+                } else {
+                    add(event, .note(text: "You took control"))
+                    takeovers = 1
+                }
             case SessionEventKind.takeoverEnded:
-                add(event, .note(text: "You let go"))
+                if takeovers == 0 || !group.isEmpty { add(event, .note(text: "You let go")) }
             case SessionEventKind.serviceError:
                 add(event, .note(text: "Service error: " + (event.meta["message"]?.stringValue ?? "unknown")))
             case SessionEventKind.sessionEnded:
