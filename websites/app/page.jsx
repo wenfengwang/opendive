@@ -3,6 +3,7 @@ import Concept from "./Concept";
 import Examples from "./Examples";
 
 const repository = "https://github.com/wenfengwang/opendive";
+const download = repository + "/releases/latest/download/OpenDive.dmg";
 
 const research = [
   ["skydive", "Architecture", "Skydive can act while you speak and keep watching as the screen changes.", "M3 7l9-5 9 5-9 5-9-5Zm0 5 9 5 9-5M3 17l9 5 9-5"],
@@ -14,7 +15,7 @@ const contribute = "Tell us about a task you’d like to guide by voice. Where w
 
 const questions = [
   ["What is Open Skydive?", "Open Skydive is an independent, open-source alternative to OpenAI Skydive. Our goal is a desktop agent for macOS that you can guide by voice or text in real time. It’s in early development."],
-  ["Can I try Open Skydive today?", "You can watch the simulated concept and read three research notes. There’s no desktop app to install yet. The chart and sample requests are illustrative ideas, not committed features."],
+  ["Can I try Open Skydive today?", <>Yes. <a href={download}>Download the macOS app</a> (macOS 14 or later). It’s an early release and updates itself. You can also watch the simulated concept and read three research notes. The chart and sample requests are illustrative ideas, not committed features.</>, "Yes. Download the macOS app (macOS 14 or later). It’s an early release and updates itself. You can also watch the simulated concept and read three research notes. The chart and sample requests are illustrative ideas, not committed features."],
   ["Is Open Skydive free and open source?", "Yes. Open Skydive’s original work is released under the MIT License and developed in the open on GitHub."],
   ["Is Open Skydive affiliated with OpenAI?", "No. Open Skydive is an independent project inspired by OpenAI’s Skydive. It is not affiliated with or endorsed by OpenAI."],
   ["Which platforms will Open Skydive support?", "Open Skydive is being built for macOS first. Other platforms may follow later."],
@@ -115,7 +116,7 @@ function Hero() {
         <p>Our goal is an open-source desktop agent for macOS that you can guide by voice or text in real time.</p>
         <div className="heroActions">
           <Concept />
-          <a className="read" href="#research">Read the research <Arrow direction="down" /></a>
+          <a className="read" href={download}>Download for macOS <Arrow direction="down" /></a>
         </div>
       </div>
       <a className="scroll" href="#vision"><span><Arrow direction="down" /></span>Scroll to explore</a>

@@ -19,6 +19,14 @@ test("the production page identifies the project and its release status", () => 
   assert.doesNotMatch(page, /Download now|Get the app/);
 });
 
+test("the download link points to the latest macOS release", () => {
+  const page = html();
+  const dmg = "https://github.com/wenfengwang/opendive/releases/latest/download/OpenDive.dmg";
+  assert.ok(page.includes('href="' + dmg + '"'));
+  assert.match(page, /Download for macOS/);
+  assert.doesNotMatch(page, /no desktop app to install/);
+});
+
 test("navigation and research links have real destinations", () => {
   const page = html();
   for (const id of ["vision", "research", "faq"]) {
