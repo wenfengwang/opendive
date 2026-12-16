@@ -3,26 +3,32 @@ and, optionally, one of the stop policies of `stop_policy`."""
 
 from .gated_turn import GatedTurnBackend
 from .openai_chat import OpenAIChat, completeness_judge, done_judge
-from .prompt import DONE_PROMPT, JUDGE_PROMPT, REMINDER_QUESTION, TURN_PROMPT
-from .stop_policy import Chain, DoneJudge, LoopGuard, Never, Reminder, StopPolicy
+from .prompt import DONE_PROMPT, DONE_PROMPT_STRICT, JUDGE_PROMPT, REMINDER_QUESTION, TURN_PROMPT
+from .stop_policy import Chain, Confirm, DoneJudge, LoopGuard, Never, Reminder, StopPolicy
 from .turn_policy import DraftGate, SilenceWindow
 
 POLICIES = ("silence", "draft")
-STOPS = ("none", "reminder", "judge", "loop", "judge+loop")
+STOPS = ("none", "reminder", "judge", "loop", "judge+loop", "confirm", "strict", "strict+loop", "repeat", "retry")
 
 
 def stop_policy(name: str, url: str, model: str) -> StopPolicy:
     """`reminder`: ask after every result whether the request is done. `judge`: a separate one-word call (done or continue) on the request and the screen.
-    `loop`: end the turn when the model repeats its last click or the screen stops changing."""
+    `loop`: end the turn when the model repeats its last click or the screen stops changing. `repeat`: only the repeated-click rule. `retry`: the same, but a click that changed nothing may be repeated. `confirm`: the loop rule, but only when the done judge agrees. `strict`: the judge with a prompt that asks for the visible result."""
     if name == "none":
         return Never()
+    if name == "confirm":
+        return Confirm(LoopGuard(), done_judge(OpenAIChat(url, model, max_tokens=4, temperature=0.0), DONE_PROMPT))
     parts: list[StopPolicy] = []
     if "reminder" in name:
         parts.append(Reminder(REMINDER_QUESTION))
-    if "judge" in name:
-        parts.append(DoneJudge(done_judge(OpenAIChat(url, model, max_tokens=4, temperature=0.0), DONE_PROMPT)))
+    if "judge" in name or "strict" in name:
+        parts.append(DoneJudge(done_judge(OpenAIChat(url, model, max_tokens=4, temperature=0.0), DONE_PROMPT_STRICT if "strict" in name else DONE_PROMPT)))
     if "loop" in name:
         parts.append(LoopGuard())
+    if name == "repeat":
+        parts.append(LoopGuard(unchanged=0))
+    if name == "retry":
+        parts.append(LoopGuard(unchanged=0, retry=True))
     return parts[0] if len(parts) == 1 else Chain(*parts)
 
 

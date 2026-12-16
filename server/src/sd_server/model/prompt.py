@@ -91,4 +91,10 @@ DONE_PROMPT = (
     "Decide whether the request has been fully carried out: the screen shows its result and nothing the user asked for is still missing. "
     "Answer with one word: done or continue."
 )
+DONE_PROMPT_STRICT = (
+    "You hear a request a user made to an assistant that operates their computer, and you see the screen as it is now, after the assistant acted on it. "
+    "Decide whether the request has been fully carried out. Be strict: the screen must show the result the request asks for, not only that something was clicked. "
+    "A selected or highlighted item is not an opened one, a filled field is not a sent form, and a request you cannot see the result of is not done. "
+    "Answer with one word: done or continue."
+)
 REMINDER_QUESTION = "Is the user's request done? If it is done, answer none."

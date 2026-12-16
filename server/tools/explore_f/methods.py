@@ -3,6 +3,7 @@
 from sd_server.model import prompt as prompts
 from sd_server.model.gated_turn import GatedTurnBackend
 from sd_server.model.openai_chat import OpenAIChat, completeness_judge
+from sd_server.model.qwen_turn import stop_policy
 from sd_server.model.turn_policy import DraftGate, Judged, SilenceWindow
 
 
@@ -18,10 +19,11 @@ def window(seconds: float):
     return lambda config: (GatedTurnBackend(chat(config), SilenceWindow(seconds)), prompts.TURN_PROMPT)
 
 
-def gate(prompt: str, *, judged: bool = False, early=("say",), settle: bool = True, warm: bool = False, normalise: bool = False, **policy):
+def gate(prompt: str, *, judged: bool = False, early=("say",), settle: bool = True, warm: bool = False, normalise: bool = False, stop: str = "none", **policy):
     def build(config):
         model = chat(config)
-        return GatedTurnBackend(model, DraftGate(**policy), judge=judge(config, normalise) if judged else None, early_verbs=early, settle=settle, warm=model.warm if warm else None), prompt
+        return GatedTurnBackend(model, DraftGate(**policy), judge=judge(config, normalise) if judged else None, early_verbs=early, settle=settle, warm=model.warm if warm else None,
+                                stop=None if stop == "none" else stop_policy(stop, config["url"], "qwen3omni")), prompt
     return build
 
 
@@ -45,6 +47,11 @@ METHODS = {
     "G3": {"name": "G3", "unit": 0.1, "build": gate(prompts.TURN_PROMPT, judged=True, warm=True, draft_at=0.3, release_at=0.3, use_judge=True)},
     "G4": {"name": "G4", "unit": 0.1, "build": gate(prompts.TURN_PROMPT, judged=True, warm=True, draft_at=0.4, release_at=0.4, use_judge=True)},
     "C1k": {"name": "C1k", "build": gate(prompts.TURN_PROMPT, judged=True, warm=True, normalise=True, draft_at=0.25, release_at=0.25, use_judge=True)},
+    "C1k_reminder": {"name": "C1k_reminder", "build": gate(prompts.TURN_PROMPT, judged=True, warm=True, normalise=True, stop="reminder", draft_at=0.25, release_at=0.25, use_judge=True)},
+    "C1k_judge": {"name": "C1k_judge", "build": gate(prompts.TURN_PROMPT, judged=True, warm=True, normalise=True, stop="judge", draft_at=0.25, release_at=0.25, use_judge=True)},
+    "C1k_loop": {"name": "C1k_loop", "build": gate(prompts.TURN_PROMPT, judged=True, warm=True, normalise=True, stop="loop", draft_at=0.25, release_at=0.25, use_judge=True)},
+    "C1k_judgeloop": {"name": "C1k_judgeloop", "build": gate(prompts.TURN_PROMPT, judged=True, warm=True, normalise=True, stop="judge+loop", draft_at=0.25, release_at=0.25, use_judge=True)},
+    "C1k_retry": {"name": "C1k_retry", "build": gate(prompts.TURN_PROMPT, judged=True, warm=True, normalise=True, stop="retry", draft_at=0.25, release_at=0.25, use_judge=True)},
     "C2k": {"name": "C2k", "build": gate(prompts.TURN_PROMPT, judged=True, warm=True, normalise=True, draft_at=0.25, release_at=0.75, use_judge=True)},
     "C4k": {"name": "C4k", "build": gate(prompts.TURN_PROMPT, judged=True, warm=True, normalise=True, draft_at=0.25, release_at=0.5, use_judge=True)},
     "G4k": {"name": "G4k", "unit": 0.1, "build": gate(prompts.TURN_PROMPT, judged=True, warm=True, normalise=True, draft_at=0.4, release_at=0.4, use_judge=True)},

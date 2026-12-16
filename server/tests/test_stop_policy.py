@@ -103,3 +103,28 @@ def test_helpers():
     assert isinstance(stop_policy("none", "u", "m"), Never)
     assert isinstance(stop_policy("judge+loop", "u", "m"), Chain)
     assert isinstance(stop_policy("loop", "u", "m"), LoopGuard)
+
+
+def test_confirm_stops_only_when_the_judge_agrees():
+    from sd_server.model.stop_policy import Confirm
+
+    for agrees in (True, False):
+        backend, respond = start([["click 10,10\n"], ["click 15,15\n"]], Confirm(LoopGuard(radius=12, unchanged=9), lambda audio, frame: agrees))
+        backend.prefill(SILENCE, MARKED, 0.75)
+        events = follow(backend, MARKED, 1.0)
+        assert (text(events) == "") is agrees
+        assert [t["dropped"] for t in backend.trace if t["kind"] == "vet"] == (["repeat"] if agrees else [""])
+
+
+def test_the_repeat_rule_alone_never_stops_on_a_still_screen():
+    backend, respond = start([["click 10,10\n"], ["click 500,500\n"]], stop_policy("repeat", "u", "m"))
+    backend.prefill(SILENCE, BLANK, 0.75)
+    assert text(follow(backend, BLANK, 1.0)) == "click 500,500\n"
+
+
+def test_retry_allows_a_repeated_click_only_when_the_screen_did_not_change():
+    backend, respond = start([["click 10,10\n"], ["click 12,12\n"]], stop_policy("retry", "u", "m"))
+    assert text(follow(backend, BLANK, 0.75)) == "click 12,12\n"
+
+    backend, respond = start([["click 10,10\n"], ["click 12,12\n"]], stop_policy("retry", "u", "m"))
+    assert text(follow(backend, MARKED, 0.75)) == ""

@@ -13,6 +13,8 @@ import math
 import statistics
 from pathlib import Path
 
+from .report import load
+
 
 def wilson(k: int, n: int, z: float = 1.96) -> tuple[float, float]:
     if n == 0:
@@ -37,10 +39,6 @@ def mcnemar(a_only: int, b_only: int) -> float:
     return min(1.0, 2 * sum(math.comb(n, i) for i in range(k + 1)) / 2**n)
 
 
-def load(directory: Path) -> list[dict]:
-    return [json.loads(line) for file in sorted(directory.glob("episodes_*.jsonl")) for line in file.read_text().splitlines()]
-
-
 def extra_commands(row: dict) -> int:
     if row["done_after_speech_s"] is None:
         return 0
@@ -51,6 +49,11 @@ def extra_commands(row: dict) -> int:
 def first_delay(row: dict) -> float | None:
     times = [c["received"] - row["speech_end"] for c in row["commands"]]
     return min(times) if times else None
+
+
+def last_command(row: dict) -> float | None:
+    times = [c["finished"] - row["speech_end"] for c in row["commands"] if c["finished"] is not None]
+    return max(times) if times else None
 
 
 def decisions(row: dict) -> list[dict]:
@@ -75,6 +78,7 @@ def summary(rows: list[dict]) -> dict:
         "commands": sum(r["n_commands"] for r in rows),
         "duration": statistics.median(r["duration_after_speech_s"] for r in rows),
         "to_done": statistics.median([r["done_after_speech_s"] for r in rows if r["done_after_speech_s"] is not None] or [float("nan")]),
+        "last": statistics.mean(x for x in map(last_command, rows) if x is not None),
         "first": statistics.median(delays) if delays else float("nan"),
         "stops": len(ended),
         "false_stops": sum(not d["done_at_t"] for d in ended),
@@ -90,11 +94,11 @@ def summary(rows: list[dict]) -> dict:
 
 
 def table(conds: dict[str, list[dict]], ref: str | None) -> str:
-    out = ["| Condition | Episodes | Success at the end | Done at some point | Done then lost | Commands after done (episodes with any) | Commands / episode | Median duration after the request (s) | Median first command (s) |",
+    out = ["| Condition | Episodes | Success at the end | Done at some point | Done then lost | Commands after done (episodes with any) | Commands / episode | Mean time of the last command after the request (s) | Median first command (s) |",
            "| --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
     for name, rows in conds.items():
         s = summary(rows)
-        out.append(f"| {name} | {s['n']} | {cell(s['success'], s['n'])} | {cell(s['ever'], s['n'])} | {cell(s['lost'], s['ever'])} | {s['extra']} in {s['extra_eps']}/{s['n']} | {s['commands'] / s['n']:.1f} | {s['duration']:.1f} | {s['first']:.2f} |")
+        out.append(f"| {name} | {s['n']} | {cell(s['success'], s['n'])} | {cell(s['ever'], s['n'])} | {cell(s['lost'], s['ever'])} | {s['extra']} in {s['extra_eps']}/{s['n']} | {s['commands'] / s['n']:.1f} | {s['last']:.1f} | {s['first']:.2f} |")
     out += ["", "| Condition | Stop decisions | Wrong stops (task not done at that moment) | Episodes that were stopped and never done | Continue decisions | Missed stops (task already done) | Answers vetted | Dropped | Dropped while not done | Median policy call (ms) |",
             "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
     for name, rows in conds.items():
@@ -149,7 +153,7 @@ def main() -> None:
     p.add_argument("--tiers", action="store_true")
     p.add_argument("--tasks", action="store_true")
     args = p.parse_args()
-    conds = {c: load(Path(args.root) / c) for c in args.conds}
+    conds = {c: load(next(p for p in (Path(args.root) / c, Path(args.root) / f"{c}.jsonl.gz") if p.exists())) for c in args.conds}
     print(table(conds, args.ref))
     if args.tiers:
         print("\n" + by_tier(conds))

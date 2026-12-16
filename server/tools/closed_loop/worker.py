@@ -56,7 +56,7 @@ async def main_async(args: argparse.Namespace) -> None:
     await ctx.start()
     skip = done_keys(out)
     plan = [(task, rep) for rep in range(args.rep_start, args.rep_start + args.reps) for task in select(args.tasks) if (task, rep) not in skip]
-    plan = plan[args.shard::args.shards]
+    plan = plan[args.shard::args.shards][:args.max_episodes]
     target = out / f"episodes_{args.shard}.jsonl"
     try:
         for task_id, rep in plan:
@@ -95,6 +95,7 @@ def main() -> None:
     p.add_argument("--turn", default="silence", choices=["silence", "draft"], help="silence: TurnBackend with --silence-units; draft: GatedTurnBackend with the draft policy")
     p.add_argument("--stop", default="none", help="stop policy of the draft backend: none, reminder, judge, loop, judge+loop")
     p.add_argument("--turn-seconds", type=float, default=0.25)
+    p.add_argument("--max-episodes", type=int, default=None, help="stop after this many episodes; the process grows with every episode, so a caller restarts it until nothing is left")
     p.add_argument("--tempo", type=float, default=1.0)
     p.add_argument("--gate", default="boundary", choices=["boundary", "swift", "off"])
     p.add_argument("--unit-seconds", type=float, default=0.25)

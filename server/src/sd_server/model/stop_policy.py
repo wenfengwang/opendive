@@ -99,18 +99,19 @@ def clicks(text: str) -> list[tuple[str, int, int]]:
 class LoopGuard(Never):
     """Ends the turn when the model repeats itself. `radius` is on the 0..1000 grid: an answer whose first click lands within it of
     the last click of the previous answer is dropped. `unchanged` follow-ups in a row whose screen did not change (a fraction of
-    pixels below `change`) end the turn before the model is asked again."""
+    pixels below `change`) end the turn before the model is asked again; 0 turns that rule off. With `retry`, a repeated click is dropped only if the screen changed since the last call: a click that changed nothing may be tried again."""
 
     radius: int = 12
     unchanged: int = 2
     change: float = 0.0008
+    retry: bool = False
     _still: int = field(default=0, init=False)
 
     def reset(self) -> None:
         self._still = 0
 
     def follow(self, view: Followup) -> Plan:
-        if view.frame is None or view.previous is None:
+        if self.unchanged <= 0 or view.frame is None or view.previous is None:
             return Plan()
         if not view.settled:
             return Plan(wait=True, note="unsettled")
@@ -118,6 +119,8 @@ class LoopGuard(Never):
         return Plan(stop=True, note="unchanged") if self._still >= self.unchanged else Plan()
 
     def vet(self, view: Followup, answer: str) -> str:
+        if self.retry and view.frame is not None and view.previous is not None and frame_change(view.previous, view.frame) < self.change:
+            return ""
         before = next((clicks(r) for r in reversed(view.replies) if clicks(r)), [])
         now = clicks(answer)
         if before and now and now[0][0] == before[-1][0] and abs(now[0][1] - before[-1][1]) <= self.radius and abs(now[0][2] - before[-1][2]) <= self.radius:
@@ -148,6 +151,30 @@ class Chain(Never):
 
     def vet(self, view: Followup, answer: str) -> str:
         return next((reason for policy in self.policies if (reason := policy.vet(view, answer))), "")
+
+
+class Confirm(Never):
+    """Lets `inner` suspect that the request is done and ends the turn only if `judge(request audio, frame)` agrees."""
+
+    def __init__(self, inner: StopPolicy, judge: Callable[[np.ndarray, Image.Image], bool]):
+        self.inner = inner
+        self.judge = judge
+
+    def reset(self) -> None:
+        self.inner.reset()
+
+    def follow(self, view: Followup) -> Plan:
+        plan = self.inner.follow(view)
+        if plan.stop and not self._done(view):
+            return Plan(note=plan.note + "/not done")
+        return plan
+
+    def vet(self, view: Followup, answer: str) -> str:
+        reason = self.inner.vet(view, answer)
+        return reason if reason and self._done(view) else ""
+
+    def _done(self, view: Followup) -> bool:
+        return view.request is not None and view.frame is not None and self.judge(view.request, view.frame)
 
 
 class Scripted(Never):

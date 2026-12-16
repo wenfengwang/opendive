@@ -18,7 +18,7 @@ COMMAND_KEYS = ("id", "command", "captured", "received", "started", "finished", 
 def compact(row: dict) -> dict:
     out = {k: v for k, v in row.items() if k not in ("unit_timings", "commands", "model_calls")}
     out["commands"] = [{k: c[k] for k in COMMAND_KEYS if k in c} for c in row["commands"]]
-    out["model_calls"] = [{**{k: v for k, v in m.items() if k != "text"}, "text": m["text"][:160]} for m in row["model_calls"]]
+    out["model_calls"] = [{**{k: v for k, v in m.items() if k != "text"}, **({"text": m["text"][:160]} if "text" in m else {})} for m in row["model_calls"]]
     return out
 
 
