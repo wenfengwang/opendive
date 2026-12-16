@@ -118,6 +118,72 @@ struct LiveActionGateTests {
         #expect(LiveCommandResult(commandID: "a", result: .skipped(.staleFrame)).code == "stale_context")
     }
 
+    @Test func aDisplaySwitchRejectsCommandsFromEarlierFrames() {
+        var gate = LiveActionGate()
+        gate.displaySwitching(to: 1)
+        gate.displayShown(generation: 1, since: t0)
+        let stale = gate.admit("old", capturedAt: t0.addingTimeInterval(-0.05))
+        let fresh = gate.admit("new", capturedAt: t0)
+        #expect(stale == .staleFrame)
+        #expect(fresh == nil)
+    }
+
+    @Test func untilTheNewLayoutIsShownEveryCapturedCommandIsStale() {
+        var gate = LiveActionGate()
+        gate.displaySwitching(to: 1)
+        let pending = gate.admit("a", capturedAt: t0.addingTimeInterval(60))
+        #expect(pending == .staleFrame)
+    }
+
+    @Test func anOlderLayoutBeingShownDoesNotLiftTheFence() {
+        var gate = LiveActionGate()
+        gate.displaySwitching(to: 1)
+        gate.displaySwitching(to: 2)
+        gate.displayShown(generation: 1, since: t0)
+        let early = gate.admit("a", capturedAt: t0.addingTimeInterval(1))
+        gate.displayShown(generation: 2, since: t0.addingTimeInterval(2))
+        let between = gate.admit("b", capturedAt: t0.addingTimeInterval(1.5))
+        let after = gate.admit("c", capturedAt: t0.addingTimeInterval(2.1))
+        #expect(early == .staleFrame)
+        #expect(between == .staleFrame)
+        #expect(after == nil)
+    }
+
+    @Test func theLaterOfTheReleaseAndSwitchFencesApplies() {
+        var gate = LiveActionGate()
+        gate.displaySwitching(to: 1)
+        gate.displayShown(generation: 1, since: t0)
+        _ = gate.userTookControl()
+        gate.userReleasedControl(at: t0.addingTimeInterval(5))
+        let beforeRelease = gate.admit("a", capturedAt: t0.addingTimeInterval(3))
+        #expect(beforeRelease == .staleFrame)
+        gate.displaySwitching(to: 2)
+        gate.displayShown(generation: 2, since: t0.addingTimeInterval(8))
+        let beforeSwitch = gate.admit("b", capturedAt: t0.addingTimeInterval(6))
+        let afterBoth = gate.admit("c", capturedAt: t0.addingTimeInterval(9))
+        #expect(beforeSwitch == .staleFrame)
+        #expect(afterBoth == nil)
+    }
+
+    @Test func commandsWithoutACaptureTimeAreNotFencedBySwitches() {
+        var gate = LiveActionGate()
+        gate.displaySwitching(to: 1)
+        let skip = gate.admit("a", capturedAt: nil)
+        #expect(skip == nil)
+    }
+
+    @Test func resetForgetsDisplaySwitches() {
+        var gate = LiveActionGate()
+        gate.displaySwitching(to: 3)
+        gate.reset()
+        let skip = gate.admit("a", capturedAt: t0)
+        #expect(skip == nil)
+        gate.displaySwitching(to: 1)
+        gate.displayShown(generation: 1, since: t0)
+        let fresh = gate.admit("b", capturedAt: t0)
+        #expect(fresh == nil)
+    }
+
     @Test func captureTimesConvertFromNTPMilliseconds() {
         let date = LiveCaptureTime.date(ntpMilliseconds: 4_006_363_027_617)
         #expect(abs(date.timeIntervalSince1970 - 1_797_374_227.617) < 0.001)

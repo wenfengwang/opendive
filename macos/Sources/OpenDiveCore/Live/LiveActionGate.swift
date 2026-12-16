@@ -18,6 +18,8 @@ public enum LiveCaptureTime {
 ///
 /// A pointer press decided from a frame captured before the overlay's drawings last changed is
 /// skipped too, since the drawings may now cover what the model meant to press.
+/// Switching the display in the large view is a boundary too: once a switch to a new display
+/// generation starts, only commands decided from a frame showing that generation may run.
 public struct LiveActionGate: Sendable {
     private static let maximumCancelled = 256
     private var cancelled: Set<String> = []
@@ -25,6 +27,8 @@ public struct LiveActionGate: Sendable {
     private var inControl = false
     private var releasedAt: Date?
     private var drawingsChangedAt: Date?
+    private var displayGeneration = 0
+    private var switchedAt: Date?
 
     public init() {}
 
@@ -36,6 +40,7 @@ public struct LiveActionGate: Sendable {
         if inControl { return .userInControl }
         if let releasedAt, let capturedAt, capturedAt < releasedAt { return .staleFrame }
         if pressesPointer, let drawingsChangedAt, let capturedAt, capturedAt < drawingsChangedAt { return .staleFrame }
+        if let switchedAt, let capturedAt, capturedAt < switchedAt { return .staleFrame }
         running = id
         return nil
     }
@@ -62,6 +67,19 @@ public struct LiveActionGate: Sendable {
         releasedAt = date
     }
 
+    /// Rejects every command with a capture time until `displayShown` reports this generation.
+    public mutating func displaySwitching(to generation: Int) {
+        guard generation > displayGeneration else { return }
+        displayGeneration = generation
+        switchedAt = .distantFuture
+    }
+
+    /// The capture time from which frames show `generation`.
+    public mutating func displayShown(generation: Int, since date: Date) {
+        guard generation == displayGeneration else { return }
+        switchedAt = date
+    }
+
     /// Marks `id` withdrawn by the service. Returns true when it is the command running now.
     public mutating func cancel(_ id: String) -> Bool {
         if running == id { return true }
@@ -76,5 +94,7 @@ public struct LiveActionGate: Sendable {
         inControl = false
         releasedAt = nil
         drawingsChangedAt = nil
+        displayGeneration = 0
+        switchedAt = nil
     }
 }
