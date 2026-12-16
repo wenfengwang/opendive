@@ -30,6 +30,8 @@ final class LiveSessionRunner {
     private static let log = Logger(subsystem: "ai.opendive.mac", category: "live")
 
     var onFailure: ((String) -> Void)?
+    /// The assistant asked to end the session; handled like the user pressing Stop.
+    var onEndRequested: (() -> Void)?
     /// Other OpenDive windows on screen, shown in the model's video like the session bar.
     var extraWindows: () -> [Int] = { [] }
 
@@ -148,6 +150,7 @@ final class LiveSessionRunner {
         router.onNotice = { [weak self] message in self?.presenter.notice(message) }
         pipeline.onResult = { [weak self] result in self?.report(result) }
         router.onResult = { [weak self] result in self?.report(result) }
+        pipeline.onEndRequested = { [weak self] in self?.assistantEndedSession() }
         pipeline.recorder = recorder
         router.recorder = recorder
         let frames = recorder.flatMap { $0.recordsContent ? SessionFrameRecorder(recorder: $0) : nil }
@@ -300,6 +303,19 @@ final class LiveSessionRunner {
         } catch {
             Self.log.error("Could not report a command result: \(error.localizedDescription, privacy: .public)")
             recorder?.record(SessionEventKind.notice, ["what": .string("could not report a result"), "command_id": .string(result.commandID)])
+        }
+    }
+
+    private func assistantEndedSession() {
+        guard active else { return }
+        Self.log.info("Assistant asked to end the session")
+        recorder?.record(SessionEventKind.notice, ["what": .string("assistant ended the session")])
+        // Closing the peer connection at once can drop the command result still queued on the
+        // data channel, so the session ends after a short grace period.
+        Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(250))
+            guard let self, self.active else { return }
+            self.onEndRequested?()
         }
     }
 

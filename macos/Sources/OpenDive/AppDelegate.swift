@@ -133,6 +133,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             guard let self, let runner, self.runner === runner else { return }
             self.failSession(message)
         }
+        runner.onEndRequested = { [weak self, weak runner] in
+            guard let self, let runner, self.runner === runner else { return }
+            self.stopSession()
+        }
         self.runner = runner
         controller.setPreparing(true)
         let previousShutdown = shutdown

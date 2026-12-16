@@ -49,12 +49,19 @@ struct LiveSessionContextTests {
         #expect(!text.contains("When you start a task"))
     }
 
+    @Test func letsTheModelEndTheSession() {
+        let text = LiveSessionContext.instructions()
+        #expect(text.contains("end the session"))
+        #expect(text.contains("computer.hangup"))
+    }
+
     @Test func bothModesShareTheRestOfTheInstructions() {
         for mode in LiveSpeakingMode.allCases {
             let text = LiveSessionContext.instructions(speakingMode: mode)
             #expect(text.contains("computer.label"), "\(mode)")
             #expect(text.contains("session bar"), "\(mode)")
             #expect(text.contains("appear on screen and in your video"), "\(mode)")
+            #expect(text.contains("computer.hangup"), "\(mode)")
             #expect(text.utf8.count <= LiveSessionRequest.maximumContextBytes, "\(mode)")
         }
     }

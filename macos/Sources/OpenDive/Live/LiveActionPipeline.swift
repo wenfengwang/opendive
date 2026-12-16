@@ -13,6 +13,7 @@ final class LiveActionPipeline {
     private static let log = Logger(subsystem: "ai.opendive.mac", category: "live-actions")
 
     var onResult: ((LiveCommandResult) -> Void)?
+    var onEndRequested: (() -> Void)?
     var recorder: SessionRecorder?
     var frames: SessionFrameRecorder?
 
@@ -85,13 +86,22 @@ final class LiveActionPipeline {
     private func run(_ command: LiveComputerCommand, id: String?, capturedAt: Date?) async {
         let started = ContinuousClock.now
         let result: LiveInputResult
-        if let skip = gate.admit(id, capturedAt: capturedAt) {
+        if command.endsSession {
+            executor.cancel()
+            result = LiveComputerCommand.sessionEndedResult
+        } else if let skip = gate.admit(id, capturedAt: capturedAt) {
             result = .skipped(skip)
         } else {
             result = await executor.perform(command)
             gate.finish(id)
         }
         Self.log.info("Action \(Self.name(of: command), privacy: .public): \(String(describing: result), privacy: .public)")
+        defer {
+            if command.endsSession {
+                task?.cancel()
+                onEndRequested?()
+            }
+        }
         guard let id else { return }
         let elapsed = started.duration(to: .now).components
         let milliseconds = Double(elapsed.seconds * 1000) + Double(elapsed.attoseconds) / 1e15

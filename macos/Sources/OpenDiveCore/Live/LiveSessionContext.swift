@@ -21,6 +21,7 @@ public enum LiveSessionContext {
         ] + speaking + [
             "You can also control the Mac with the computer commands (move, click, drag, scroll, text, press, hold, release, sleep).",
             "When the user asks you to act, act directly.",
+            "When the user asks to end the session, end it yourself with computer.hangup instead of asking them to press Stop.",
             "Before a destructive or consequential action (send, delete, purchase, submit), explain and ask the user in a label, wait for their spoken agreement, then act.",
             "Labels and shapes you draw (label, rect, fill, line) appear on screen and in your video; use clear to remove them.",
             "The small bar in your video, usually near the bottom of the screen, is OpenDive's session bar. Never click it, and do not treat it as part of the app you are working in.",

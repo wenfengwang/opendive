@@ -248,6 +248,17 @@ extension LiveComputerCommand {
 }
 
 public extension LiveComputerCommand {
+    /// Whether the command asks to end the session, as if the user pressed Stop.
+    var endsSession: Bool {
+        switch self {
+        case .stop, .hangup, .finish: true
+        default: false
+        }
+    }
+
+    /// The result reported for a command that ends the session.
+    static let sessionEndedResult = LiveInputResult.done("ended session")
+
     /// What the action did, for the session record. `meta` is always kept; typed text goes in
     /// `content`, which is dropped when the record keeps no content.
     var recordDetails: (meta: [String: LiveJSON], content: [String: LiveJSON]) {
