@@ -52,7 +52,10 @@ Each session is also saved as a record. `.build/debug/opendive-sessions stats la
 | K5 | Holding a key | Ask it to hold an arrow key in a game | Key stays down until released | Not run | | |
 | K6 | Clicks and drags | Ask it to click and drag | Both happen at the right place | Pass | 2026-12-15 | |
 | K7 | Never types into a password field | Focus a password field and ask it to type | Refused with `secure_field` | Not run | | |
-| K8 | Multiple displays | Put the target window on another display | The model can see and use it | Fail | 2026-12-15 | Only the display under the pointer is captured |
+| K8 | Multiple displays | Put the target window on another display | The model can see and use it | Not run | | The video is now a composite: the large view plus numbered thumbnails of the other displays |
+| K10 | Peeking at another display | With two displays, ask about something only on the other one | The model clicks its thumbnail, `Large view shows display` is logged, and the next actions land on that display | Not run | | |
+| K11 | Display switch fence | Move the pointer to the other display while the model is mid-task | Actions decided before the switch end with `stale_context`; later ones land on the new display | Not run | | |
+| K12 | Single display unchanged | Run K1 and K6 on a Mac with one display | Same results as before, and no `Large view shows display` lines | Not run | | |
 | K9 | Apps that block screen recording | Put WeChat on the captured display and ask about it | The model can see it, or the user learns that it can't | Not run | 2026-12-15 | WeChat's chats are visible in the pictures saved from the 21:40 session. The blank result came from capturing WeChat's window on its own; ask the model about WeChat to confirm |
 
 ## Taking control
