@@ -33,7 +33,11 @@ final class OnboardingController: NSObject, NSWindowDelegate, ObservableObject {
             window.title = "Welcome to OpenDive"
             window.isReleasedWhenClosed = false
             window.delegate = self
-            window.contentView = NSHostingView(rootView: OnboardingView(controller: self, chatGPT: chatGPT))
+            let host = NSHostingView(rootView: OnboardingView(controller: self, chatGPT: chatGPT)
+                .frame(width: 560, height: 560))
+            host.sizingOptions = []
+            window.contentView = host
+            window.setContentSize(NSSize(width: 560, height: 560))
             window.center()
             self.window = window
         }
