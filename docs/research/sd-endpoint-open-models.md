@@ -16,7 +16,7 @@ The goal is a server that speaks the `chatgpt.com/realtime/sd` protocol with ope
 | Qwen3-Omni, turn-based (D) | Whole frame and speech in one request, answer is command text; the engine decides when the request is finished | Answers in about 180 ms; first command 0.22 s on an idle card with one silent 0.25 s unit, but a pause of 0.6 s inside a request sends the first half to the model with every silence window up to 1 s | explore-d-bases |
 | + draft and completeness judge (F) | Start answering after 0.25 s of silence, hold pointer and keyboard commands until a one-word judge says the sentence is finished | Paused requests (0.3 to 2.0 s inside) 64/64 correct against 0/64 for a 0.25 s window and 48/64 for 1.5 s; half sentences 16/16 held; first click 464 ms (p50, 16 runs, one stream); 2 of 36 early clicks over WebRTC | explore-f-turn |
 | Closed loop on a desktop (H) | Xvfb with Chromium, Mousepad and PCManFM, spoken tasks, success read from the application | Qwen3-Omni with D's prompt completes 218/320 = 68% [63%, 73%]; the task was done at some point in 252/320 = 79%; the first command is right in 275/320 = 86% | explore-h-closed-loop |
-| Stopping (I) | Make the model stop once the task is done | See [explore-i-stop.md](explore-i-stop.md) | explore-i-stop |
+| Stopping (I) | Make the model stop once the task is done | A reminder or a done judge removes "done, then lost" but also lowers "done at some point" (74% to 64% to 67%), so the success stays 64% to 67%; dropping a repeat of the last click (`--stop loop`) raised it from 65% to 66% (gated, 4 runs, 1,280 episodes) to 72% and 73% (2 runs, 640 episodes, rerun p = 0.001) | explore-i-stop |
 
 ## What the measurements say
 
@@ -28,7 +28,7 @@ The goal is a server that speaks the `chatgpt.com/realtime/sd` protocol with ope
 
 ## Recommendation
 
-Mainline: **Qwen3-Omni-30B-A3B-Instruct behind vLLM with the draft-and-judge turn policy**, `--backend qwen --turn-policy draft --turn-seconds 0.25 --unit-seconds 0.25` (C1k: fastest, literal) or a hold of 0.5 s to 1.25 s when users correct themselves after finishing a sentence (F measured 2/16 corrected at 0.25 s and 14/16 at 1.25 s, a product choice). Keep MiniCPM-o with the grounder and the LoRA as the route when a single small duplex model on one card matters more than click accuracy and multi-step reliability; it needs the grounder for clicks and the adapter for turns. The stop policy of track I is optional and off by default; see its note for what it buys.
+Mainline: **Qwen3-Omni-30B-A3B-Instruct behind vLLM with the draft-and-judge turn policy**, `--backend qwen --turn-policy draft --turn-seconds 0.25 --unit-seconds 0.25` (C1k: fastest, literal) or a hold of 0.5 s to 1.25 s when users correct themselves after finishing a sentence (F measured 2/16 corrected at 0.25 s and 14/16 at 1.25 s, a product choice). Keep MiniCPM-o with the grounder and the LoRA as the route when a single small duplex model on one card matters more than click accuracy and multi-step reliability; it needs the grounder for clicks and the adapter for turns. The stop rule `--stop loop` of track I is optional and off by default; it is worth about seven points of closed-loop success on the headline tasks and costs scroll tasks that need a repeated click.
 
 ## Open problems
 
