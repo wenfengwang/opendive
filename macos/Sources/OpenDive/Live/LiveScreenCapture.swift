@@ -3,12 +3,14 @@ import CoreMedia
 import CoreVideo
 import Foundation
 import OpenDiveCore
+import os
 import ScreenCaptureKit
 
 @MainActor
 final class LiveScreenCapture {
     static let defaultFPS = 15
     static let contentLifetime: TimeInterval = 5
+    private static let log = Logger(subsystem: "ai.opendive.mac", category: "live-capture")
 
     var onError: (@Sendable (String) -> Void)?
 
@@ -33,6 +35,11 @@ final class LiveScreenCapture {
     private var content: SCShareableContent?
     private var contentFetchedAt = Date.distantPast
     private var displayID: CGDirectDisplayID?
+    private var display: SCDisplay?
+    private var wantedWindows: [Int] = []
+    private var includedWindows: Set<UInt32> = []
+    private var filterUpdate: Task<Void, Never>?
+    private var filterIsStale = false
     private var onFrame: (@Sendable (CVPixelBuffer, Int64) -> Void)?
     private var monitor: Task<Void, Never>?
     private var running = false
@@ -85,10 +92,31 @@ final class LiveScreenCapture {
         }
     }
 
+    /// Shows these OpenDive windows, by window number, in the captured video. The rest of OpenDive
+    /// stays out of the picture.
+    func include(windows numbers: [Int]) {
+        wantedWindows = numbers
+        filterIsStale = true
+        guard filterUpdate == nil else { return }
+        filterUpdate = Task { [weak self] in
+            while let self, self.filterIsStale {
+                self.filterIsStale = false
+                await self.updateFilter()
+            }
+            self?.filterUpdate = nil
+        }
+    }
+
     func stop() {
         running = false
         monitor?.cancel()
         monitor = nil
+        filterUpdate?.cancel()
+        filterUpdate = nil
+        filterIsStale = false
+        wantedWindows = []
+        includedWindows = []
+        display = nil
         onFrame = nil
         if let stream {
             let oldOutput = output
@@ -120,8 +148,7 @@ final class LiveScreenCapture {
     }
 
     private func startStream(display: SCDisplay, content: SCShareableContent) async throws {
-        let ownApp = content.applications.filter { $0.processID == getpid() }
-        let filter = SCContentFilter(display: display, excludingApplications: ownApp, exceptingWindows: [])
+        let (filter, included) = await contentFilter(for: display, content: content)
         let configuration = SCStreamConfiguration()
         configuration.width = targetWidth
         configuration.height = targetHeight
@@ -152,6 +179,41 @@ final class LiveScreenCapture {
         self.output = output
         self.streamDelegate = delegate
         self.displayID = display.displayID
+        self.display = display
+        includedWindows = included
+    }
+
+    private func updateFilter() async {
+        guard running, !restarting, let stream, let display else { return }
+        guard let content = try? await shareableContent(forceRefresh: false) else { return }
+        let (filter, included) = await contentFilter(for: display, content: content)
+        guard running, self.stream === stream, included != includedWindows else { return }
+        do {
+            try await stream.updateContentFilter(filter)
+            includedWindows = included
+            Self.log.info("Capture shows \(included.count) OpenDive windows")
+        } catch {
+            Self.log.error("Could not update the capture filter: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    /// Excludes OpenDive except for the wanted windows. A window created after the last window
+    /// list was fetched is missing from it, so the list is refreshed once in that case.
+    private func contentFilter(for display: SCDisplay, content: SCShareableContent) async -> (SCContentFilter, Set<UInt32>) {
+        var content = content
+        var display = display
+        var plan = LiveCaptureWindowPlan(wanted: wantedWindows, available: Set(content.windows.map(\.windowID)))
+        if !plan.missing.isEmpty, let fresh = try? await shareableContent(forceRefresh: true) {
+            content = fresh
+            display = fresh.displays.first { $0.displayID == display.displayID } ?? display
+            plan = LiveCaptureWindowPlan(wanted: wantedWindows, available: Set(fresh.windows.map(\.windowID)))
+        }
+        if !plan.missing.isEmpty {
+            Self.log.error("Capture could not find \(plan.missing.count) OpenDive windows to show")
+        }
+        let ownApp = content.applications.filter { $0.processID == getpid() }
+        let windows = content.windows.filter { plan.included.contains($0.windowID) }
+        return (SCContentFilter(display: display, excludingApplications: ownApp, exceptingWindows: windows), plan.included)
     }
 
     private func switchStream(to display: SCDisplay, content: SCShareableContent) async throws {

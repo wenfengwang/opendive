@@ -14,4 +14,16 @@ struct LiveSessionContextTests {
         #expect(!text.isEmpty)
         #expect(text.utf8.count <= LiveSessionRequest.maximumContextBytes)
     }
+
+    @Test func describesTheSessionBar() {
+        let text = LiveSessionContext.instructions()
+        #expect(text.contains("session bar"))
+        #expect(text.contains("Never click"))
+    }
+
+    @Test func explainsResultsAboutOpenDivesOwnWindows() {
+        let text = LiveSessionContext.instructions()
+        #expect(text.contains("opendive_frontmost"))
+        #expect(text.contains("opendive_window"))
+    }
 }

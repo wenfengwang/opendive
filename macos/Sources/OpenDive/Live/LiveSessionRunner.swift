@@ -144,6 +144,7 @@ final class LiveSessionRunner {
             try await capture.start { [weak session] pixelBuffer, timestamp in
                 session?.pushVideoFrame(pixelBuffer, timestampNs: timestamp)
             }
+            capture.include(windows: [panel.barWindow.windowNumber])
             try Task.checkCancellation()
 
             let (stream, sink) = AsyncStream.makeStream(of: ListenerEvent.self)

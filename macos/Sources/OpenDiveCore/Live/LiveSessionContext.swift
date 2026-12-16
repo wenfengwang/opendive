@@ -12,6 +12,8 @@ public enum LiveSessionContext {
             "Before a destructive or consequential action (send, delete, purchase, submit), explain and ask the user in a label, wait for their spoken agreement, then act.",
             "Do not send status or filler labels.",
             "Do not use drawing commands.",
+            "The small bar in your video, usually near the bottom of the screen, is OpenDive's session bar. Never click it, and do not treat it as part of the app you are working in.",
+            "A command result with code opendive_frontmost or opendive_window means OpenDive's own window had keyboard focus or was in the way; the command did not reach the app.",
         ].joined(separator: " ")
     }
 }
