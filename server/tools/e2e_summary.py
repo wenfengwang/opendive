@@ -24,6 +24,7 @@ def main() -> None:
             reports.setdefault(path.stem.rsplit("-", 1)[0], []).append(report)
         print(f"== {directory}" + (" (runs with no other GPU process)" if "--exclusive" in sys.argv else ""))
         totals = {"n": 0, "clicked": 0, "hit": 0}
+        everything = {"latency": [], "age": [], "ground": [], "prefill": [], "generate": []}
         for name, runs in reports.items():
             first = []
             for r in runs:
@@ -38,12 +39,22 @@ def main() -> None:
             generate = [t["generate_ms"] for r in runs for t in r["timings"]]
             speaking = [t["generate_ms"] for r in runs for t in r["timings"] if not t["listened"]]
             n_commands = [len(r["commands"]) for r in runs]
+            gates = [c["gate"] for r in runs for c in r["commands"]]
+            errors = [c["capture_error_ms"] for r in runs for c in r["commands"] if c.get("capture_error_ms") is not None]
             print(f"  {name:14s} n={len(runs)} clicked={clicked} hit={hits}  first-command after speech end p50 {med(latency):6.0f} ms  frame age {med(ages):5.0f} ms"
-                  f"  grounding p50 {med(ground):5.0f} ms (n={len(ground)})  unit prefill {med(prefill):4.0f} + generate {med(generate):4.0f} ms  skipped {sum(r['skipped_units'] for r in runs)}  commands/run {statistics.mean(n_commands):.1f}")
+                  f"  grounding p50 {med(ground):5.0f} ms (n={len(ground)})  unit prefill {med(prefill):4.0f} + generate {med(generate):4.0f} ms  skipped {sum(r['skipped_units'] for r in runs)}  commands/run {statistics.mean(n_commands):.1f}"
+                  f"  admitted {sum(g == 'admitted' for g in gates)}/{len(gates)}  capture error p50 {med(errors):.0f} ms")
+            everything["latency"] += latency
+            everything["age"] += ages
+            everything["ground"] += ground
+            everything["prefill"] += prefill
+            everything["generate"] += generate
             totals["n"] += len(runs)
             totals["clicked"] += clicked
             totals["hit"] += hits
-        print(f"  TOTAL n={totals['n']} clicked={totals['clicked']} hit={totals['hit']} ({totals['hit'] / max(totals['n'], 1):.0%})")
+        print(f"  TOTAL n={totals['n']} clicked={totals['clicked']} hit={totals['hit']} ({totals['hit'] / max(totals['n'], 1):.0%})"
+              f"  first-command p50 {med(everything['latency']):.0f} ms  frame age p50 {med(everything['age']):.0f} ms  grounding p50 {med(everything['ground']):.0f} ms"
+              f"  unit prefill p50 {med(everything['prefill']):.0f} + generate p50 {med(everything['generate']):.0f} ms")
 
 
 if __name__ == "__main__":

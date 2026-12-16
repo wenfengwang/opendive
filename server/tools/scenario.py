@@ -17,7 +17,6 @@ from pathlib import Path
 
 import numpy as np
 from aiohttp.test_utils import TestServer
-from aiortc import MediaStreamTrack
 from PIL import Image, ImageDraw, ImageFont
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -30,52 +29,6 @@ from sd_server.engine import EngineConfig
 from sd_server.media import MediaConfig
 from sd_server.model.prompt import GROUNDED_PROMPT, SYSTEM_PROMPT
 from sd_server.simclient import SimClient
-
-TOTAL_SECONDS = 400
-
-
-class TimelineAudio(MediaStreamTrack):
-    """48 kHz stereo audio that plays silence except where speech has been put into its buffer."""
-
-    kind = "audio"
-
-    def __init__(self, seconds: int = TOTAL_SECONDS):
-        super().__init__()
-        self.buffer = np.zeros(seconds * 48_000, np.float32)
-        self.samples = 0
-        self.started: float | None = None
-        self._start: float | None = None
-
-    @property
-    def position(self) -> float:
-        return self.samples / 48_000
-
-    def put(self, speech: np.ndarray, at: float) -> float:
-        """Writes 16 kHz speech to start `at` seconds into the stream and returns when it ends."""
-        wave = np.repeat(speech, 3)
-        start = int(at * 48_000)
-        self.buffer[start:start + len(wave)] = wave[:len(self.buffer) - start]
-        return at + len(speech) / 16_000
-
-    async def recv(self):
-        import av
-        import fractions
-
-        if self._start is None:
-            self._start = time.monotonic()
-            self.started = time.time()
-        delay = self._start + self.samples / 48_000 - time.monotonic()
-        if delay > 0:
-            await asyncio.sleep(delay)
-        chunk = self.buffer[self.samples:self.samples + 960]
-        chunk = np.pad(chunk, (0, 960 - len(chunk)))
-        pcm = (np.clip(chunk, -1, 1) * 32767).astype(np.int16)
-        frame = av.AudioFrame.from_ndarray(np.stack([pcm, pcm], axis=1).reshape(1, -1), format="s16", layout="stereo")
-        frame.sample_rate = 48_000
-        frame.pts, frame.time_base = self.samples, fractions.Fraction(1, 48_000)
-        self.samples += 960
-        return frame
-
 
 class Clips:
     def __init__(self, directory: str | None):
@@ -93,7 +46,7 @@ class Rig:
     server: TestServer
     client: SimClient
     video: smoke.PageVideoTrack
-    audio: TimelineAudio
+    audio: smoke.TimelineAudio
     session: object
     backend: object
     clips: Clips
@@ -114,6 +67,10 @@ class Rig:
         end = self.audio.put(self.clips.speech(text, self.voice), start)
         self.speeches.append({"text": text, "start": start, "end": end})
         return start, end
+
+    async def engine_ready(self, units: int = 2) -> None:
+        while self.session.engine is None or len(self.session.engine.timings) < units:
+            await asyncio.sleep(0.05)
 
     def interrupt(self) -> float:
         at = self.now()
@@ -166,7 +123,7 @@ async def open_rig(args, backend, grounder, image: Image.Image, prompt: str | No
         engine=EngineConfig(unit_seconds=1.0), media=MediaConfig(first_frame_timeout=10, clock_sync_timeout=3),
     ))
     await server.start_server()
-    video, audio = smoke.PageVideoTrack(image), TimelineAudio()
+    video, audio = smoke.PageVideoTrack(image), smoke.TimelineAudio()
 
     async def provider(_: bool) -> str:
         return "scn"
@@ -210,7 +167,8 @@ def page_with(args, layout="default", width=1280, height=720):
 async def single(args, backend, grounder) -> dict:
     image, boxes = page_with(args, args.layout, args.width, args.height)
     rig = await open_rig(args, backend, grounder, image)
-    rig.say(args.utterance, at=args.lead)
+    await rig.engine_ready()
+    rig.say(args.utterance, at=rig.audio.position + args.lead)
     await rig.sleep(args.seconds)
     report = summarize(rig)
     box = boxes.get(args.target) if args.target else None
@@ -224,7 +182,8 @@ async def interrupt(args, backend, grounder) -> dict:
     image, boxes = page_with(args)
     rig = await open_rig(args, backend, grounder, image)
     first = "Please type the following text: the quick brown fox jumps over the lazy dog near the river bank by the old mill"
-    rig.say(first, at=args.lead)
+    await rig.engine_ready()
+    rig.say(first, at=rig.audio.position + args.lead)
 
     started = await rig.sleep(30, until=lambda: any(u["op"] == "begin" for _, u in rig.updates()))
     await rig.sleep(args.after)
@@ -272,9 +231,11 @@ async def long(args, backend, grounder) -> dict:
     logging.getLogger().addHandler(handler)
     logging.getLogger().setLevel(logging.WARNING)
     rig = await open_rig(args, backend, grounder, image)
+    await rig.engine_ready()
+    base = rig.audio.position
     for at, text, _, _ in LONG_PLAN:
-        if at < args.duration - 10:
-            rig.say(text, at=at)
+        if at - LONG_PLAN[0][0] < args.duration - 25:
+            rig.say(text, at=base + at - LONG_PLAN[0][0])
     await rig.sleep(args.duration, sample_every=2.0)
     report = summarize(rig)
     outcomes = []
@@ -370,7 +331,8 @@ async def multistep(args, backend, grounder) -> dict:
 
     rig.hooks.append(on_update)
     text, check = MULTI_TASKS[args.task]
-    rig.say(text, at=args.lead)
+    await rig.engine_ready()
+    rig.say(text, at=rig.audio.position + args.lead)
     await rig.sleep(args.seconds)
     report = summarize(rig)
     report["multistep"] = {"task": args.task, "success": bool(check(env)), "steps": env.steps, "values": env.values, "submitted": env.submitted}
@@ -381,8 +343,9 @@ async def multistep(args, backend, grounder) -> dict:
 async def concurrent(args, backends, grounder) -> dict:
     image, boxes = page_with(args)
     rigs = [await open_rig(args, b, grounder, image) for b in backends]
+    await asyncio.gather(*(rig.engine_ready() for rig in rigs))
     for k, rig in enumerate(rigs):
-        rig.say("Please click the blue Submit button.", at=args.lead + 0.5 * k)
+        rig.say("Please click the blue Submit button.", at=rig.audio.position + args.lead + 0.5 * k)
 
     async def watch(rig: Rig) -> None:
         await rig.sleep(args.seconds, sample_every=2.0)
@@ -417,12 +380,12 @@ def main() -> None:
     parser.add_argument("--layout", default="default")
     parser.add_argument("--width", type=int, default=1280)
     parser.add_argument("--height", type=int, default=720)
-    parser.add_argument("--lead", type=float, default=8.0)
-    parser.add_argument("--seconds", type=float, default=22)
+    parser.add_argument("--lead", type=float, default=1.0, help="seconds between the engine running and the first speech")
+    parser.add_argument("--seconds", type=float, default=14, help="seconds to watch after the speech starts")
     parser.add_argument("--reps", type=int, default=1)
     parser.add_argument("--mode", choices=["takeover", "speech"], default="speech")
     parser.add_argument("--after", type=float, default=0.5, help="interrupt scenario: seconds after the first typing update")
-    parser.add_argument("--duration", type=float, default=185)
+    parser.add_argument("--duration", type=float, default=180, help="long scenario: seconds after the engine runs")
     parser.add_argument("--task", choices=list(MULTI_TASKS), default="five")
     parser.add_argument("--sessions", type=int, default=2)
     parser.add_argument("--share", action="store_true", help="concurrent scenario: both sessions share one loaded model")

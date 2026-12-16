@@ -50,14 +50,30 @@ Inferred, not confirmed by the client code: HTTP status codes and error codes ot
 - `model/commandlang.py`: the line-based command text the prompt (`model/prompt.py`) asks for, and the parser that turns model text of any chunking into `begin`/`delta`/`ready` updates with coordinates scaled from a 0..1000 grid to frame pixels.
 - `engine.py`: the unit loop. Every `--unit-seconds` of media time it takes `audio.window` and the frame captured for that window, prefills both, streams the backend's text through the parser and emits the commands stamped with that frame's capture time. Command results and `input.text.append` become text for the next unit; `audio_clear` and an `interrupted` result call `interrupt()`, which cancels an open typing or label command. A backend slower than real time skips units (`max_lag_units`) instead of falling behind. Per-unit timings are in `session.engine.timings`.
 
-One loaded model serves one session at a time.
+One loaded model serves one session at a time: the context cache of the language model lives in the duplex wrapper, but the audio encoder cache and the streaming processor live in the loaded model. With `--backend minicpm` the server answers a second concurrent session with `503 server_busy`. `--window off|basic|context` selects MiniCPM-o's own sliding window over its context cache.
+
+## Grounding
+
+MiniCPM-o sees 448 px frames and cannot place clicks. With `--grounder-url`, the prompt (`GROUNDED_PROMPT`) tells it to write `click "the blue Submit button"` instead of coordinates, and a separate grounding model finds the described element on the full-resolution frame of the unit that wrote the command. The command carries that frame's capture time.
+
+- `grounding/base.py`: `Grounder.locate(image, target) -> Located(x, y) | None`, pixels of the image it is given. `grounding/fake.py` answers from a table for tests.
+- `grounding/holo.py`: Holo-3.1 and Holo4 (`Hcompany/*`, Apache-2.0) through Transformers 5: H Company's localization prompt, `smart_resize`, JSON `{"x","y"}` on a 0..1000 grid, thinking off.
+- `grounding/remote.py`, `grounding/serve.py`: the grounder as an HTTP service, because the Holo models need Transformers 5 and MiniCPM-o needs 4.51 and cannot share a process.
+- `engine.py`: updates leave through one ordered outbox. A `ground` update waits while the grounder runs, the model keeps listening, later commands wait behind it, and an interrupt drops everything the old generation still held. A description the grounder cannot find sends nothing and is reported to the model as a failed command.
+
+```
+python -m sd_server.grounding.serve holo /path/to/Holo-3.1-4B --port 8091        # Transformers 5 environment
+python -m sd_server --backend minicpm --model DIR --grounder-url http://127.0.0.1:8091
+```
+
+Tools for the GPU machine: `tools/ground_cases.py` and `tools/ground_eval.py` score a grounder offline; `tools/e2e_bench.py` and `tools/e2e_summary.py` repeat smoke cases with and without the grounder; `tools/scenario.py` runs interrupts, long sessions, multi-step forms and two sessions at once; `tools/tts_clips.py` makes speech clips; `tools/prompt_probe.py` tries prompts without WebRTC. Results: `docs/research/minicpm-o-step5.md`.
 
 ```
 .venv/bin/python -m pytest                                  # no GPU needed, uses the fake backend
-SD_MINICPM_MODEL=/path/to/MiniCPM-o-4_5 .venv/bin/python -m pytest -m gpu
+SD_MINICPM_MODEL=/path/to/MiniCPM-o-4_5 SD_HOLO_MODEL=/path/to/Holo-3.1-4B SD_GROUNDER_URL=http://127.0.0.1:8091 .venv/bin/python -m pytest -m gpu   # Holo needs its own environment, see Grounding
 python tools/smoke.py MODEL_DIR report.json --utterance "Please click the blue Submit button."   # GPU
 python tools/probe.py MODEL_DIR "Please click the blue Submit button."                            # GPU, no WebRTC
 python tools/duplex_bench.py MODEL_DIR VIDEO out.jsonl                                           # model card example, timings
 ```
 
-Measurements and failure modes: `docs/research/minicpm-o-step4.md`.
+Measurements and failure modes: `docs/research/minicpm-o-step4.md`, `docs/research/minicpm-o-step5.md`.

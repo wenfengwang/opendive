@@ -1,7 +1,7 @@
 """End-to-end smoke test on a GPU machine: a simulated client streams a rendered page and synthetic speech over
 WebRTC to a server running MiniCPM-o, and the commands that come back are timed and checked.
 
-    python smoke.py MODEL_DIR REPORT.json --utterance "click the blue Submit button" [--seconds 14] [--lead 3]
+    python smoke.py MODEL_DIR REPORT.json --utterance "click the blue Submit button" [--seconds 14] [--lead 1]
 """
 
 import argparse
@@ -55,43 +55,57 @@ class PageVideoTrack(MediaStreamTrack):
         return frame
 
 
-class SpeechAudioTrack(MediaStreamTrack):
-    """16 kHz mono speech, sent after `lead` seconds of silence as 48 kHz stereo; `speech_*` are wall times."""
+class TimelineAudio(MediaStreamTrack):
+    """48 kHz stereo audio that plays silence except where speech has been put into its buffer."""
 
     kind = "audio"
 
-    def __init__(self, speech: np.ndarray, lead: float):
+    def __init__(self, seconds: int = 700):
         super().__init__()
-        wave = np.repeat(speech, 3)
-        self.wave = np.concatenate([np.zeros(int(lead * 48_000), np.float32), wave])
-        self.lead = lead
-        self.speech_seconds = len(speech) / 16_000
+        self.buffer = np.zeros(seconds * 48_000, np.float32)
+        self.samples = 0
         self.started: float | None = None
-        self._samples = 0
         self._start: float | None = None
+        self.speech_at: float | None = None
+        self.speech_until: float | None = None
+
+    @property
+    def position(self) -> float:
+        return self.samples / 48_000
 
     @property
     def speech_start(self) -> float | None:
-        return None if self.started is None else self.started + self.lead
+        return None if self.started is None or self.speech_at is None else self.started + self.speech_at
 
     @property
     def speech_end(self) -> float | None:
-        return None if self.started is None else self.started + self.lead + self.speech_seconds
+        return None if self.started is None or self.speech_until is None else self.started + self.speech_until
 
-    async def recv(self) -> av.AudioFrame:
+    def put(self, speech: np.ndarray, at: float) -> float:
+        """Writes 16 kHz speech to start `at` seconds into the stream and returns when it ends."""
+        wave = np.repeat(speech, 3)
+        start = int(at * 48_000)
+        self.buffer[start:start + len(wave)] = wave[:len(self.buffer) - start]
+        self.speech_at, self.speech_until = at, at + len(speech) / 16_000
+        return self.speech_until
+
+    async def recv(self):
+        import av
+        import fractions
+
         if self._start is None:
             self._start = time.monotonic()
             self.started = time.time()
-        delay = self._start + self._samples / 48_000 - time.monotonic()
+        delay = self._start + self.samples / 48_000 - time.monotonic()
         if delay > 0:
             await asyncio.sleep(delay)
-        chunk = self.wave[self._samples:self._samples + 960]
+        chunk = self.buffer[self.samples:self.samples + 960]
         chunk = np.pad(chunk, (0, 960 - len(chunk)))
         pcm = (np.clip(chunk, -1, 1) * 32767).astype(np.int16)
         frame = av.AudioFrame.from_ndarray(np.stack([pcm, pcm], axis=1).reshape(1, -1), format="s16", layout="stereo")
         frame.sample_rate = 48_000
-        frame.pts, frame.time_base = self._samples, fractions.Fraction(1, 48_000)
-        self._samples += 960
+        frame.pts, frame.time_base = self.samples, fractions.Fraction(1, 48_000)
+        self.samples += 960
         return frame
 
 
@@ -123,7 +137,7 @@ async def run(args, backend=None, grounder=None) -> dict:
         media=MediaConfig(first_frame_timeout=10, clock_sync_timeout=3),
     ))
     await server.start_server()
-    video, audio = PageVideoTrack(image), SpeechAudioTrack(speech, args.lead)
+    video, audio = PageVideoTrack(image), TimelineAudio()
     received: list[tuple[float, dict]] = []
 
     async def provider(_: bool) -> str:
@@ -136,6 +150,9 @@ async def run(args, backend=None, grounder=None) -> dict:
     connected = time.time()
     session = session[session_id]
     seen = 0
+    while session.engine is None or len(session.engine.timings) < 2:
+        await asyncio.sleep(0.05)
+    audio.put(speech, audio.position + args.lead)
     deadline = time.monotonic() + args.seconds
     interrupt_at = None if args.interrupt_after is None else time.monotonic() + args.interrupt_after
     interrupted_at = None
@@ -168,7 +185,7 @@ async def run(args, backend=None, grounder=None) -> dict:
     report = {
         "utterance": args.utterance, "size": [width, height], "unit_seconds": args.unit_seconds,
         "connect_ms": (connected - connect_started) * 1000,
-        "speech_start_s": args.lead, "speech_end_s": args.lead + audio.speech_seconds,
+        "speech_start_s": audio.speech_at, "speech_end_s": audio.speech_until,
         "first_ready_after_speech_end_ms": None if not ready else (ready[0][0] - audio.speech_end) * 1000,
         "first_update_after_speech_start_ms": None if not updates else (updates[0][0] - audio.speech_start) * 1000,
         "commands": admitted, "timings": timings, "skipped_units": session.engine.skipped_units,
@@ -188,8 +205,8 @@ def main() -> None:
     parser.add_argument("model")
     parser.add_argument("report")
     parser.add_argument("--utterance", default="Please click the blue Submit button.")
-    parser.add_argument("--seconds", type=float, default=22)
-    parser.add_argument("--lead", type=float, default=8)
+    parser.add_argument("--seconds", type=float, default=14, help="seconds to watch after the speech starts")
+    parser.add_argument("--lead", type=float, default=1.0, help="seconds between the engine running and the speech starting")
     parser.add_argument("--unit-seconds", type=float, default=1.0)
     parser.add_argument("--layout", choices=list(scene.LAYOUTS), default="default")
     parser.add_argument("--target", help="label of the button a click should land in")

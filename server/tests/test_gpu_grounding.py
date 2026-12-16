@@ -39,7 +39,7 @@ async def test_a_spoken_click_request_is_grounded_and_lands_on_the_button():
     from sd_server.grounding.remote import RemoteGrounder
 
     args = argparse.Namespace(
-        model=MINICPM, utterance="Please click the blue Submit button.", seconds=22, lead=8, unit_seconds=1.0,
+        model=MINICPM, utterance="Please click the blue Submit button.", seconds=14, lead=1.0, unit_seconds=1.0,
         layout="default", target="Submit", voice="en-us", width=1280, height=720, interrupt_after=None,
     )
     report = await smoke.run(args, grounder=RemoteGrounder(GROUNDER_URL))

@@ -16,7 +16,7 @@ async def test_spoken_click_request_produces_a_fresh_admitted_click_on_the_butto
     import smoke
 
     args = argparse.Namespace(
-        model=MODEL, utterance="Please click the blue Submit button.", seconds=22, lead=8, unit_seconds=1.0,
+        model=MODEL, utterance="Please click the blue Submit button.", seconds=14, lead=1.0, unit_seconds=1.0,
         layout="default", target="Submit", voice="en-us", width=1280, height=720, interrupt_after=None,
     )
     report = await smoke.run(args)

@@ -15,6 +15,9 @@ A point verb with a description instead of X,Y is not a command yet: it comes ou
 command without its position and the description, and whoever resolves the description on the frame the command was
 decided from completes it with `place`. The closing quote of a description ends the line.
 
+When the opening quote of a text command is the last character the model wrote in a unit, the space that starts the next
+unit's first word is the model's word separator, not text, and is dropped.
+
 A command is announced with `begin` when its verb is read, `delta` carries typed or spoken text as it
 arrives, and `ready` closes it. Every update carries the capture time of the frame the command was
 decided from, which is the frame of the unit in which the verb appeared.
@@ -58,6 +61,7 @@ class _Open:
     started: bool = False
     text: str = ""
     escape: bool = False
+    after_split_quote: bool = False
 
 
 @dataclass
@@ -74,6 +78,8 @@ class CommandParser:
         out: list[dict[str, Any]] = []
         for char in text:
             self._char(char, frame, out)
+        if self._open is not None and self._open.quoted and not self._open.text and not self._open.escape:
+            self._open.after_split_quote = True
         return out
 
     def finish_line(self) -> list[dict[str, Any]]:
@@ -130,6 +136,10 @@ class CommandParser:
     def _text_char(self, char: str, out: list[dict[str, Any]]) -> None:
         open_ = self._open
         assert open_ is not None
+        if open_.after_split_quote:
+            if char == " ":
+                return
+            open_.after_split_quote = False
         if open_.escape:
             open_.escape = False
             self._append(ESCAPES.get(char, char), out)

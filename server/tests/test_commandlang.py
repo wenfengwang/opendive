@@ -199,3 +199,19 @@ def test_place_puts_a_position_into_a_grounded_command():
 def test_an_empty_description_is_rejected():
     parser, out = run('click ""\n')
     assert out == [] and parser.rejected == ['click ""']
+
+
+def test_the_space_that_starts_the_next_unit_after_an_opening_quote_is_not_typed():
+    _, out = run('type "', ' John"')
+    assert ready(out) == [{"type": "computer.text", "text": "John"}]
+    assert "".join(u["append"] for u in out if u["op"] == "delta") == "John"
+
+
+def test_a_space_after_the_opening_quote_in_the_same_unit_is_typed():
+    _, out = run('type " John"')
+    assert ready(out) == [{"type": "computer.text", "text": " John"}]
+
+
+def test_only_the_first_space_run_after_a_split_quote_is_dropped():
+    _, out = run('type "', '  a b "')
+    assert ready(out) == [{"type": "computer.text", "text": "a b "}]
