@@ -32,4 +32,29 @@ struct LiveSessionContextTests {
         #expect(!text.contains("Do not use drawing commands"))
         #expect(text.contains("appear on screen and in your video"))
     }
+
+    @Test func proactiveModeReadsRepliesAloudAndReportsProgress() {
+        let text = LiveSessionContext.instructions(speakingMode: .proactive)
+        #expect(text.contains("OpenDive reads label text aloud"))
+        #expect(text.contains("When you start a task"))
+        #expect(!text.contains("not read aloud"))
+    }
+
+    @Test func silentModeWorksQuietlyAndOnlyLabelsWhenNeeded() {
+        let text = LiveSessionContext.instructions(speakingMode: .silent)
+        #expect(text.contains("not read aloud"))
+        #expect(text.contains("Work quietly"))
+        #expect(!text.contains("OpenDive reads label text aloud"))
+        #expect(!text.contains("When you start a task"))
+    }
+
+    @Test func bothModesShareTheRestOfTheInstructions() {
+        for mode in LiveSpeakingMode.allCases {
+            let text = LiveSessionContext.instructions(speakingMode: mode)
+            #expect(text.contains("computer.label"), "\(mode)")
+            #expect(text.contains("session bar"), "\(mode)")
+            #expect(text.contains("appear on screen and in your video"), "\(mode)")
+            #expect(text.utf8.count <= LiveSessionRequest.maximumContextBytes, "\(mode)")
+        }
+    }
 }

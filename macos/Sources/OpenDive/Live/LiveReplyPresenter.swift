@@ -5,7 +5,7 @@ import os
 /// Shows and speaks a live session's replies and keeps the session bar's status current.
 ///
 /// Replies that arrive while the user is talking are held until they stop, and dropped if they
-/// start talking again.
+/// start talking again. In silent sessions replies are only shown.
 @MainActor
 final class LiveReplyPresenter {
     private static let log = Logger(subsystem: "ai.opendive.mac", category: "live")
@@ -17,6 +17,8 @@ final class LiveReplyPresenter {
     private var thinkingReset: Task<Void, Never>?
     private var labelShownAt: TimeInterval?
     private var paused = false
+
+    var speaksReplies = true
 
     init(panel: PanelController, voice: any SpeechVoice) {
         self.panel = panel
@@ -46,6 +48,11 @@ final class LiveReplyPresenter {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         panel.updateTranscript(trimmed, isFinal: true)
+        guard speaksReplies else {
+            cancelThinkingReset()
+            panel.updateStatus(restingStatus)
+            return
+        }
         if labelShownAt == nil || !voice.isSpeaking { labelShownAt = ProcessInfo.processInfo.systemUptime }
         let ready = queue.receive(trimmed)
         if ready.isEmpty {

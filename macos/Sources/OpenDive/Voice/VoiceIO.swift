@@ -33,10 +33,11 @@ final class VoiceIO: @unchecked Sendable {
         listener.setLiveTap(tap)
     }
 
-    /// Starts listening and warms up the voice. Throws `VoiceIOError` when the microphone can't be used.
-    func start(onEvent: @escaping @Sendable (ListenerEvent) -> Void) async throws {
+    /// Starts listening and, when `warmsVoice` is set, warms up the voice. Throws `VoiceIOError` when
+    /// the microphone can't be used.
+    func start(warmsVoice: Bool = true, onEvent: @escaping @Sendable (ListenerEvent) -> Void) async throws {
         try await listener.start(onEvent: onEvent)
-        voice.warmUp()
+        if warmsVoice { voice.warmUp() }
         Self.log.info("Voice I/O started")
     }
 

@@ -35,7 +35,6 @@ final class LiveSessionRunner {
     private let auth: ChatGPTAuth
     private let io: VoiceIO
     private let monitor = TakeoverMonitor()
-    private let confirmationMode: LiveConfirmationMode = .autoApprove
     private let presenter: LiveReplyPresenter
     private var pipeline: LiveActionPipeline?
     private var router: LiveEventRouter?
@@ -91,10 +90,13 @@ final class LiveSessionRunner {
 
     func start() async throws {
         guard !active else { return }
-        Self.log.info("Starting live session")
+        let preferences = LiveSessionPreferences.load()
+        let confirmationMode = preferences.confirmationMode
+        Self.log.info("Starting live session (speaking: \(preferences.speakingMode.rawValue, privacy: .public))")
         active = true
         reportedFailure = false
         presenter.reset()
+        presenter.speaksReplies = preferences.speakingMode == .proactive
         presenter.connecting()
 
         let target = await LiveScreenCapture.targetSize(maxLongEdge: 1280) ?? (width: 1280, height: 720)
@@ -128,7 +130,7 @@ final class LiveSessionRunner {
 
         let session = LiveWebRTCSession(
             configuration: LiveWebRTCConfiguration(
-                context: LiveSessionContext.instructions(),
+                context: LiveSessionContext.instructions(speakingMode: preferences.speakingMode),
                 videoWidth: target.width,
                 videoHeight: target.height,
                 videoFPS: LiveScreenCapture.defaultFPS,
@@ -160,7 +162,7 @@ final class LiveSessionRunner {
                     self.listen(event)
                 }
             }
-            try await io.start { event in sink.yield(event) }
+            try await io.start(warmsVoice: presenter.speaksReplies) { event in sink.yield(event) }
             io.voice.onStartedSpeaking = { [weak self] heardAt in
                 Task { @MainActor in self?.presenter.voiceStarted(heardAt: heardAt) }
             }
