@@ -17,6 +17,9 @@ public enum SessionEventKind {
     public static let voiceAudible = "voice.audible"
     public static let mediaStats = "media.stats"
     public static let healthNoResponse = "health.no_response"
+    public static let healthNoVideo = "health.no_video"
+    public static let sessionReconnecting = "session.reconnecting"
+    public static let sessionReconnected = "session.reconnected"
     public static let serviceError = "service.error"
     public static let notice = "notice"
 }

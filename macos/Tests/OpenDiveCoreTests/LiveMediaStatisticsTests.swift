@@ -30,6 +30,17 @@ struct LiveMediaStatisticsTests {
         #expect(summary == "audio out 10 pkts 800 B; video out 2 pkts 0 B frames 0 keyframes 0 (source 35 frames at 7 fps 1280x720, encoder VideoToolbox, active 1, target 250000 bps, uplink 300000 bps)")
     }
 
+    @Test func readsEncodedVideoFrames() {
+        #expect(LiveMediaStatistics.framesEncoded([
+            .init(type: "outbound-rtp", values: ["kind": "audio", "packetsSent": "10"]),
+            .init(type: "outbound-rtp", values: ["kind": "video", "framesEncoded": "42"]),
+        ]) == 42)
+        #expect(LiveMediaStatistics.framesEncoded([
+            .init(type: "outbound-rtp", values: ["kind": "video", "framesEncoded": "0"]),
+        ]) == 0)
+        #expect(LiveMediaStatistics.framesEncoded([]) == nil)
+    }
+
     @Test func reportsMissingMedia() {
         #expect(LiveMediaStatistics.summary([]) == "audio out none; video out none")
     }

@@ -12,6 +12,11 @@ public enum LiveMediaStatistics {
         }
     }
 
+    public static func framesEncoded(_ entries: [Entry]) -> Int? {
+        entries.first { $0.type == "outbound-rtp" && $0.values["kind"] == "video" }?
+            .values["framesEncoded"].flatMap(Int.init)
+    }
+
     public static func summary(_ entries: [Entry]) -> String {
         let outbound = entries.filter { $0.type == "outbound-rtp" }
         let source = entries.first { $0.type == "media-source" && $0.values["kind"] == "audio" }
