@@ -96,8 +96,8 @@ struct LiveProtocolTests {
         let noContextSession = try #require(noContextObject["session"] as? [String: Any])
         #expect(noContextSession["context"] == nil)
 
-        #expect(try LiveClientMessage.audioClear.encoded() == Data(#"{"type":"audio_clear"}"#.utf8))
-        let textBody = try LiveClientMessage.textAppend("Hello").encoded()
+        #expect(try LiveClientMessage.audioClear.encoded(eventID: "evt_1") == Data(#"{"event_id":"evt_1","type":"audio_clear"}"#.utf8))
+        let textBody = try LiveClientMessage.textAppend("Hello").encoded(eventID: "evt_2")
         let textObject = try #require(JSONSerialization.jsonObject(with: textBody) as? [String: Any])
         #expect(textObject["type"] as? String == "input.text.append")
         #expect(textObject["text"] as? String == "Hello")

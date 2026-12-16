@@ -294,11 +294,15 @@ public final class LiveWebRTCSession: @unchecked Sendable {
         closeResources(emit: true)
     }
 
-    public func send(_ message: LiveClientMessage) async throws {
-        try await sendRaw(try message.encoded())
+    /// Sends a client message in order on the data channel and returns its event id.
+    @discardableResult
+    public func send(_ message: LiveClientMessage) throws -> String {
+        let eventID = LiveClientMessage.makeEventID()
+        try sendRaw(try message.encoded(eventID: eventID))
+        return eventID
     }
 
-    public func sendRaw(_ data: Data) async throws {
+    public func sendRaw(_ data: Data) throws {
         guard let channel = currentDataChannel(), channel.readyState == .open else {
             throw LiveWebRTCError.dataChannelClosed
         }

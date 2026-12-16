@@ -9,6 +9,7 @@ final class LiveEventRouter {
 
     var onReady: (() -> Void)?
     var onFailure: ((String) -> Void)?
+    var onNotice: ((String) -> Void)?
 
     private let presenter: LiveReplyPresenter
     private let pipeline: LiveActionPipeline
@@ -45,8 +46,11 @@ final class LiveEventRouter {
             for update in event.readyUpdates {
                 pipeline.enqueue(update.command, id: update.commandID, capturedAt: update.capturedAt)
             }
-        case .serviceError(let error):
+        case .serviceError(let error) where error.endsSession:
             onFailure?(error.message)
+        case .serviceError(let error):
+            Self.log.error("Service rejected a request (\(error.code ?? "", privacy: .public)): \(error.message, privacy: .public)")
+            if error.code == "limit_exceeded" { onNotice?(error.message) }
         case .closed(let reason, _):
             onFailure?(reason.map { "The live session ended: \($0)" } ?? "The live session ended.")
         case .labelUpdated, .safetyStarted, .safetyFinished, .accepted, .unknown:

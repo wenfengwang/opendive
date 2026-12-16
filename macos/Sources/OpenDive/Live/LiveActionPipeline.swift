@@ -2,22 +2,17 @@ import Foundation
 import OpenDiveCore
 import os
 
-/// Runs a live session's commands one at a time through the action gate and the input executor.
+/// Runs a live session's commands one at a time through the action gate and the input executor,
+/// and produces exactly one result for every command the service issued with an id.
 ///
 /// Taking the mouse or keyboard does not clear the queue: commands that reach the gate while the
 /// user is in control, or that were decided from a frame older than the user's release, are
 /// skipped, so nothing from before the interruption is replayed.
 @MainActor
 final class LiveActionPipeline {
-    struct Report {
-        let commandID: String?
-        let command: LiveComputerCommand
-        let result: LiveInputResult
-    }
-
     private static let log = Logger(subsystem: "ai.opendive.mac", category: "live-actions")
 
-    var onReport: ((Report) -> Void)?
+    var onResult: ((LiveCommandResult) -> Void)?
 
     private let executor: LiveInputExecutor
     private let confirmationMode: LiveConfirmationMode
@@ -55,11 +50,17 @@ final class LiveActionPipeline {
     }
 
     func enqueue(_ command: LiveCommand, id: String?, capturedAt: Date?) {
-        guard let parsed = LiveComputerCommand.parse(command) else { return }
+        guard let parsed = LiveComputerCommand.parse(command) else {
+            if let id { onResult?(LiveCommandResult(commandID: id, notExecuted: command.type)) }
+            return
+        }
         if case .confirm = parsed {
             Self.log.info("Confirmation request answered by mode \(String(describing: self.confirmationMode), privacy: .public)")
         }
-        guard let action = parsed.resolvingConfirmation(confirmationMode) else { return }
+        guard let action = parsed.resolvingConfirmation(confirmationMode) else {
+            if let id { onResult?(LiveCommandResult(commandID: id, notExecuted: command.type)) }
+            return
+        }
         continuation?.yield((id, action, capturedAt))
     }
 
@@ -88,7 +89,7 @@ final class LiveActionPipeline {
             gate.finish(id)
         }
         Self.log.info("Action \(Self.name(of: command), privacy: .public): \(String(describing: result), privacy: .public)")
-        onReport?(Report(commandID: id, command: command, result: result))
+        if let id { onResult?(LiveCommandResult(commandID: id, result: result)) }
     }
 
     private static func name(of command: LiveComputerCommand) -> String {

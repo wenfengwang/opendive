@@ -110,6 +110,10 @@ final class LiveReplyPresenter {
         panel.updateTranscript("Microphone restored", isFinal: true)
     }
 
+    func notice(_ text: String) {
+        panel.updateTranscript(text, isFinal: true)
+    }
+
     func level(_ value: Double) {
         panel.updateLevel(value)
     }

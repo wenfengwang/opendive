@@ -72,12 +72,20 @@ public struct LiveServiceError: Equatable, Sendable {
     public let type: String?
     public let code: String?
     public let param: String?
+    /// Set when the error is about a message this client sent.
+    public let clientEventID: String?
 
-    public init(message: String, type: String? = nil, code: String? = nil, param: String? = nil) {
+    public init(message: String, type: String? = nil, code: String? = nil, param: String? = nil, clientEventID: String? = nil) {
         self.message = message
         self.type = type
         self.code = code
         self.param = param
+        self.clientEventID = clientEventID
+    }
+
+    /// Errors about one client message, and the pending-results limit, leave the session usable.
+    public var endsSession: Bool {
+        clientEventID == nil && code != "limit_exceeded"
     }
 }
 
@@ -171,7 +179,7 @@ public enum LiveServerEvent: Equatable, Sendable {
                 raw: raw
             )
 
-        case "accepted":
+        case "accepted", "input.accepted":
             return .accepted(raw)
 
         case "error":
@@ -230,7 +238,8 @@ public enum LiveServerEvent: Equatable, Sendable {
             message: message,
             type: error["type"]?.stringValue ?? raw["type"]?.stringValue,
             code: error["code"]?.stringValue ?? raw["code"]?.stringValue,
-            param: error["param"]?.stringValue ?? raw["param"]?.stringValue
+            param: error["param"]?.stringValue ?? raw["param"]?.stringValue,
+            clientEventID: error["client_event_id"]?.stringValue ?? raw["client_event_id"]?.stringValue
         )
     }
 }
@@ -264,15 +273,26 @@ extension LiveCommandUpdate {
 public enum LiveClientMessage: Equatable, Sendable {
     case audioClear
     case textAppend(String)
+    case commandResults([LiveCommandResult])
 
-    public func encoded() throws -> Data {
+    /// The service rejects any client message without a unique `event_id`.
+    public func encoded(eventID: String) throws -> Data {
+        var object: [String: Any] = ["event_id": eventID]
         switch self {
         case .audioClear:
-            return Data(#"{"type":"audio_clear"}"#.utf8)
+            object["type"] = "audio_clear"
         case .textAppend(let text):
-            let object: [String: Any] = ["type": "input.text.append", "text": text]
-            return try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys, .withoutEscapingSlashes])
+            object["type"] = "input.text.append"
+            object["text"] = text
+        case .commandResults(let results):
+            object["type"] = "computer.command.results"
+            object["results"] = results.map(\.jsonObject)
         }
+        return try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys, .withoutEscapingSlashes])
+    }
+
+    public static func makeEventID() -> String {
+        "evt_" + UUID().uuidString.lowercased().replacingOccurrences(of: "-", with: "")
     }
 }
 

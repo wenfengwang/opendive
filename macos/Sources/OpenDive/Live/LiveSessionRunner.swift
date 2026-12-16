@@ -115,6 +115,8 @@ final class LiveSessionRunner {
             self?.presenter.ready()
         }
         router.onFailure = { [weak self] message in self?.fail(message) }
+        router.onNotice = { [weak self] message in self?.presenter.notice(message) }
+        pipeline.onResult = { [weak self] result in self?.report(result) }
         self.pipeline = pipeline
         self.router = router
 
@@ -228,6 +230,15 @@ final class LiveSessionRunner {
             presenter.microphoneLost(error)
         case .microphoneRestored:
             presenter.microphoneRestored()
+        }
+    }
+
+    private func report(_ result: LiveCommandResult) {
+        guard let session else { return }
+        do {
+            try session.send(.commandResults([result]))
+        } catch {
+            Self.log.error("Could not report a command result: \(error.localizedDescription, privacy: .public)")
         }
     }
 
