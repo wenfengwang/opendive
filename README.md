@@ -18,6 +18,8 @@ The first launch walks you through it:
 
 ## What it does
 
+<img src="docs/assets/live-panel.png" alt="The OpenDive session bar with its live view open. The assistant answers: Yes, I can see your screen. The OpenDive GitHub repository is open in Chrome." width="560">
+
 - **Sees your screen.** The display under the pointer is the large view; other displays appear as thumbnails it can switch to.
 - **Uses the mouse and keyboard.** Its own teal pointer glides to each target and ripples on every click, so you can follow what it does.
 - **Draws to show you things.** Labels, lines, shapes and highlights appear on screen until it clears them.
