@@ -14,6 +14,7 @@ final class LiveActionPipeline {
 
     var onResult: ((LiveCommandResult) -> Void)?
     var recorder: SessionRecorder?
+    var frames: SessionFrameRecorder?
 
     private let executor: LiveInputExecutor
     private let confirmationMode: LiveConfirmationMode
@@ -94,9 +95,12 @@ final class LiveActionPipeline {
         guard let id else { return }
         let elapsed = started.duration(to: .now).components
         let milliseconds = Double(elapsed.seconds * 1000) + Double(elapsed.attoseconds) / 1e15
-        finish(LiveCommandResult(commandID: id, result: result), action: Self.name(of: command),
-               extra: ["duration_ms": .number(milliseconds.rounded()),
-                       "captured_at": capturedAt.map { .string(Date.ISO8601FormatStyle(includingFractionalSeconds: true).format($0)) } ?? .null])
+        var extra: [String: LiveJSON] = [
+            "duration_ms": .number(milliseconds.rounded()),
+            "captured_at": capturedAt.map { .string(Date.ISO8601FormatStyle(includingFractionalSeconds: true).format($0)) } ?? .null,
+        ]
+        if let frame = capturedAt.flatMap({ frames?.path(closestTo: $0) }) { extra["frame"] = .string(frame) }
+        finish(LiveCommandResult(commandID: id, result: result), action: Self.name(of: command), extra: extra)
     }
 
     private func finish(_ result: LiveCommandResult, action: String, extra: [String: LiveJSON] = [:]) {

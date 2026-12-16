@@ -104,7 +104,8 @@ public enum SessionTimeline {
             return text()
         case SessionEventKind.actionFinished:
             let parts = [meta["action"]?.stringValue, "→", meta["status"]?.stringValue, meta["code"]?.stringValue]
-            return parts.compactMap { $0 }.joined(separator: " ")
+            let outcome = parts.compactMap { $0 }.joined(separator: " ")
+            return meta["frame"]?.stringValue.map { "\(outcome)  \($0)" } ?? outcome
         case SessionEventKind.serverEvent, SessionEventKind.clientMessage:
             return [meta["type"]?.stringValue, meta["commands"]?.stringValue].compactMap { $0 }.joined(separator: " ")
         default:

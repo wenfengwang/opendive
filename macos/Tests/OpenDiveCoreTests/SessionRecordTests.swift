@@ -47,6 +47,15 @@ struct SessionRecorderTests {
         #expect(archive.events[1].content?["text"]?.stringValue == "你好")
     }
 
+    @Test func measuresTimeSinceTheSessionStarted() throws {
+        let root = makeRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        var clock = 10.0
+        let recorder = try SessionRecorder(root: root, metadata: metadata(Date()), uptime: { clock })
+        clock = 12.345
+        #expect(recorder.elapsedMilliseconds == 2345)
+    }
+
     @Test func dropsContentWhenRecordingIsOff() throws {
         let root = makeRoot()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -208,6 +217,13 @@ struct SessionSummaryTests {
         let withoutContent = SessionTimeline.lines([event(1, 1_234, SessionEventKind.assistantReply, ["command_id": .string("c1")])])
         #expect(withoutContent[0].hasPrefix("+00:01.234"))
         #expect(withoutContent[0].contains("not recorded"))
+    }
+
+    @Test func timelinePointsToThePictureBehindAnAction() {
+        let action = event(1, 0, SessionEventKind.actionFinished, [
+            "action": .string("click"), "status": .string("succeeded"), "frame": .string("frames/00004000.jpg"),
+        ])
+        #expect(SessionTimeline.lines([action])[0].hasSuffix("click → succeeded  frames/00004000.jpg"))
     }
 
     @Test func timelineSaysWhyATranscriptIsMissing() {

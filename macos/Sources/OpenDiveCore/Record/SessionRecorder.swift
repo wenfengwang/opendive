@@ -109,13 +109,18 @@ public final class SessionRecorder: @unchecked Sendable {
         file = try FileHandle(forWritingTo: events)
     }
 
+    /// Time since the session started, on the clock its events use.
+    public var elapsedMilliseconds: Int {
+        Int(((uptime() - start) * 1000).rounded())
+    }
+
     public func record(_ kind: String, _ meta: [String: LiveJSON] = [:], content: [String: LiveJSON] = [:]) {
         lock.withLock {
             guard let file else { return }
             seq += 1
             let event = SessionEvent(
                 seq: seq,
-                ms: Int(((uptime() - start) * 1000).rounded()),
+                ms: elapsedMilliseconds,
                 time: SessionClock.string(from: Date()),
                 kind: kind,
                 meta: meta,

@@ -12,6 +12,7 @@ final class LiveEventRouter {
     var onNotice: ((String) -> Void)?
     var onResult: ((LiveCommandResult) -> Void)?
     var recorder: SessionRecorder?
+    var frames: SessionFrameRecorder?
 
     private let presenter: LiveReplyPresenter
     private let pipeline: LiveActionPipeline
@@ -52,7 +53,7 @@ final class LiveEventRouter {
             }
             for update in event.readyUpdates {
                 if LiveDrawCommand.handles(update.command.type) {
-                    draw(update.command, id: update.commandID)
+                    draw(update.command, id: update.commandID, capturedAt: update.capturedAt)
                 } else {
                     pipeline.enqueue(update.command, id: update.commandID, capturedAt: update.capturedAt)
                 }
@@ -76,7 +77,7 @@ final class LiveEventRouter {
         }
     }
 
-    private func draw(_ command: LiveCommand, id: String?) {
+    private func draw(_ command: LiveCommand, id: String?, capturedAt: Date?) {
         guard let drawing = LiveDrawCommand(command) else {
             Self.log.error("Ignored a malformed \(command.type, privacy: .public) command")
             if let id { onResult?(LiveCommandResult(commandID: id, status: .failed, code: "invalid_command")) }
@@ -86,7 +87,10 @@ final class LiveEventRouter {
         Self.log.info("Drawing \(command.type, privacy: .public): \(String(describing: outcome), privacy: .public)")
         if let id {
             let result = LiveCommandResult(commandID: id, result: outcome)
-            recorder?.record(SessionEventKind.actionFinished, result.recordMeta.merging(["action": .string(command.type)]) { $1 })
+            var meta = result.recordMeta
+            meta["action"] = .string(command.type)
+            if let frame = capturedAt.flatMap({ frames?.path(closestTo: $0) }) { meta["frame"] = .string(frame) }
+            recorder?.record(SessionEventKind.actionFinished, meta)
             onResult?(result)
         }
     }

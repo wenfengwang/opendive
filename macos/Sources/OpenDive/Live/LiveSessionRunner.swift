@@ -145,6 +145,10 @@ final class LiveSessionRunner {
         router.onResult = { [weak self] result in self?.report(result) }
         pipeline.recorder = recorder
         router.recorder = recorder
+        let frames = recorder.flatMap { $0.recordsContent ? SessionFrameRecorder(recorder: $0) : nil }
+        let encoder = frames.map { _ in LiveFrameEncoder() }
+        pipeline.frames = frames
+        router.frames = frames
         presenter.recorder = recorder
         self.pipeline = pipeline
         self.router = router
@@ -172,6 +176,10 @@ final class LiveSessionRunner {
         do {
             try await capture.start { [weak session] pixelBuffer, timestamp in
                 session?.pushVideoFrame(pixelBuffer, timestampNs: timestamp)
+                let now = Date()
+                guard let frames, let encoder, let recorder, frames.wantsFrame(at: now),
+                      let jpeg = encoder.jpeg(from: pixelBuffer) else { return }
+                frames.add(jpeg, at: now, ms: recorder.elapsedMilliseconds)
             }
             showOwnWindowsInVideo()
             try Task.checkCancellation()
