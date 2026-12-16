@@ -125,7 +125,7 @@ struct VoiceEndpointTests {
         for frame in pipeline.process(input, endingAt: Double(input.count) / rate) {
             let event = detector.process(frame.samples, endingAt: frame.endTime)
             // Mirror Listener.process and finishUtterance, including the 150 ms retained tail.
-            _ = recorder.append(frame.samples)
+            recorder.append(frame.samples)
             switch event {
             case .speechStarted:
                 recorder.begin()
