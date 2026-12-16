@@ -1,5 +1,6 @@
 import AppKit
 import OpenDiveCore
+import Sparkle
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
@@ -9,6 +10,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private lazy var onboarding = OnboardingController(chatGPT: settings.chatGPT)
     private let history = SessionHistoryController()
     private let liveDetails = LiveDetailsController()
+    private let updater = SPUStandardUpdaterController(
+        startingUpdater: UpdateSettings(info: Bundle.main.infoDictionary ?? [:]).canCheckForUpdates,
+        updaterDelegate: nil,
+        userDriverDelegate: nil
+    )
     private var runner: LiveSessionRunner?
     private var startup: Task<Void, Never>?
     private var shutdown: Task<Void, Never>?
@@ -124,6 +130,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if !menu.items.isEmpty { menu.addItem(.separator()) }
         menu.addItem(item("Session History…", #selector(openHistory)))
         menu.addItem(item("Settings…", #selector(openSettingsAction)))
+        menu.addItem(checkForUpdatesItem())
         menu.addItem(item("Quit OpenDive", #selector(NSApplication.terminate(_:)), target: NSApp))
     }
 
@@ -131,6 +138,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
         item.target = target ?? self
         return item
+    }
+
+    private func checkForUpdatesItem() -> NSMenuItem {
+        item("Check for Updates…", #selector(SPUStandardUpdaterController.checkForUpdates(_:)), target: updater)
     }
 
     @objc private func startSession() {
@@ -243,6 +254,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let appItem = NSMenuItem()
         let appMenu = NSMenu()
         appMenu.addItem(withTitle: "About OpenDive", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        appMenu.addItem(checkForUpdatesItem())
         appMenu.addItem(.separator())
         appMenu.addItem(item("Session History…", #selector(openHistory), key: "y"))
         appMenu.addItem(item("Settings…", #selector(openSettingsAction), key: ","))

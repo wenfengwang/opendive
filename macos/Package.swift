@@ -10,6 +10,7 @@ let package = Package(
     ],
     dependencies: [
         .package(url: "https://github.com/stasel/WebRTC.git", exact: "159.0.0"),
+        .package(url: "https://github.com/sparkle-project/Sparkle.git", exact: "2.11.0"),
     ],
     targets: [
         .target(name: "OpenDiveCore"),
@@ -29,7 +30,11 @@ let package = Package(
         ),
         .executableTarget(
             name: "OpenDive",
-            dependencies: ["OpenDiveCore", "OpenDiveLive"],
+            dependencies: [
+                "OpenDiveCore",
+                "OpenDiveLive",
+                .product(name: "Sparkle", package: "Sparkle"),
+            ],
             linkerSettings: [
                 .unsafeFlags([
                     "-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks",

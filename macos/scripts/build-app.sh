@@ -25,6 +25,12 @@ if [[ ! -s "$icon" ]]; then
     exit 1
 fi
 
+sparkle_key="$(tr -d '[:space:]' < Resources/SparklePublicKey.txt)"
+if [[ "$sparkle_key" == "REPLACE_WITH_SPARKLE_PUBLIC_ED_KEY" ]]; then
+    sparkle_key=""
+    echo "Resources/SparklePublicKey.txt still holds the placeholder; in-app updates are off." >&2
+fi
+
 swift build -c "$config" --product OpenDive
 bin="$(swift build -c "$config" --show-bin-path)/OpenDive"
 
@@ -39,8 +45,14 @@ if [[ ! -d "$framework" ]]; then
     echo "Missing WebRTC.framework at $framework" >&2
     exit 1
 fi
+sparkle="$(dirname "$bin")/Sparkle.framework"
+if [[ ! -d "$sparkle" ]]; then
+    echo "Missing Sparkle.framework at $sparkle" >&2
+    exit 1
+fi
 mkdir -p "$app/Contents/Frameworks"
 ditto "$framework" "$app/Contents/Frameworks/WebRTC.framework"
+ditto "$sparkle" "$app/Contents/Frameworks/Sparkle.framework"
 
 cat > "$plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -60,9 +72,15 @@ cat > "$plist" <<PLIST
   <key>NSScreenCaptureUsageDescription</key><string>During a live session OpenDive streams the display under the pointer to your ChatGPT account so the assistant can see your screen.</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSPrincipalClass</key><string>NSApplication</string>
+  <key>SUFeedURL</key><string>https://github.com/wenfengwang/opendive/releases/latest/download/appcast.xml</string>
+  <key>SUEnableAutomaticChecks</key><true/>
 </dict>
 </plist>
 PLIST
+
+if [[ -n "$sparkle_key" ]]; then
+    plutil -insert SUPublicEDKey -string "$sparkle_key" "$plist"
+fi
 
 plutil -lint "$plist"
 if [[ "$(plutil -extract CFBundleIdentifier raw -o - "$plist")" != "ai.opendive.mac" ||
@@ -76,8 +94,20 @@ if [[ "$(plutil -extract CFBundleIdentifier raw -o - "$plist")" != "ai.opendive.
     exit 1
 fi
 
-codesign --force --sign "$identity" "$app/Contents/Frameworks/WebRTC.framework" >/dev/null
+# Sign inside-out: Sparkle's helpers first, then the frameworks, then the app. --deep would sign
+# nested code with the wrong options.
+sparkle_app="$app/Contents/Frameworks/Sparkle.framework"
+for code in \
+    "$sparkle_app/Versions/B/XPCServices/Installer.xpc" \
+    "$sparkle_app/Versions/B/XPCServices/Downloader.xpc" \
+    "$sparkle_app/Versions/B/Autoupdate" \
+    "$sparkle_app/Versions/B/Updater.app" \
+    "$sparkle_app" \
+    "$app/Contents/Frameworks/WebRTC.framework"; do
+    codesign --force --sign "$identity" --preserve-metadata=entitlements "$code" >/dev/null
+done
 codesign --force --sign "$identity" "$app" >/dev/null
 codesign --verify --strict "$app"
 codesign --verify --strict "$app/Contents/Frameworks/WebRTC.framework"
+codesign --verify --strict "$sparkle_app"
 echo "Built $root/$app (signed with: $identity)"
