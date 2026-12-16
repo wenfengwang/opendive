@@ -103,9 +103,9 @@ The English baseline is better than step 5's closed loop (2 of 6) suggested: in 
 | All three | 15 | 2/15 = 13.3% [3.7, 37.9] | 4/15 = 26.7% [10.9, 52.0] | 12/15 = **80.0%** [54.8, 93.0] |
 | Median number of commands written (3 / 5 / 5 asked) | | 1 / 1 / 1 | 1 / 4 / 2 | 3 / 5 / 5 |
 | Five steps, with the model's own coordinates (no grounder) | 5 | 0/5 = 0% [0, 43.4] | 0/5 = 0% [0, 43.4] | not run |
-| Interrupt: typing started | 8 | 7/8 = 87.5% [52.9, 97.8] | 8/8 = 100% [67.6, 100] | not finished in time |
-| Interrupt: the old command went on after `audio_clear` | 7 / 8 | 1/7 = 14.3% [2.6, 51.3] | 0/8 = 0% [0, 32.4] | not finished in time |
-| Interrupt: the new request was clicked | 7 / 8 | 5/7 = 71.4% [35.9, 91.8] | 8/8 = **100%** [67.6, 100] | not finished in time |
+| Interrupt: typing started | 8 | 7/8 = 87.5% [52.9, 97.8] | 8/8 = 100% [67.6, 100] | 8/8 = 100% [67.6, 100] |
+| Interrupt: the old command went on after `audio_clear` | 7 / 8 / 8 | 1/7 = 14.3% [2.6, 51.3] | 0/8 = 0% [0, 32.4] | 0/8 = 0% [0, 32.4] |
+| Interrupt: the new request was clicked | 7 / 8 / 8 | 5/7 = 71.4% [35.9, 91.8] | 8/8 = **100%** [67.6, 100] | 8/8 = 100% [67.6, 100] |
 
 Track A measured the baseline at 4 of 15 and 2 of 6 in its own harness; the numbers here come from this harness and are the ones to compare with each other. Samples are five runs per cell, so the intervals are wide (the lower end of 12 of 15 is 55%); one training run per adapter, no seeds repeated.
 

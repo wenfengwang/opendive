@@ -53,6 +53,13 @@
   "steps_written": "median 1",
   "skipped_units": "median 0"
  },
+ "v3b|kokoro|oracle|interrupt|speech": {
+  "typing_started": "8/8 = 100.0% [67.6, 100.0]",
+  "old_updates_after": "0/8 = 0.0% [0.0, 32.4]",
+  "new_command_after": "8/8 = 100.0% [67.6, 100.0]",
+  "new_click_on_submit": "8/8 = 100.0% [67.6, 100.0]",
+  "skipped_units": "median 0"
+ },
  "v3b|kokoro|oracle|multistep|five": {
   "success": "3/5 = 60.0% [23.1, 88.2]",
   "steps_written": "median 5",
