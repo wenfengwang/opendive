@@ -16,7 +16,7 @@ CHROME_FLAGS = [
     "--no-sandbox", "--start-maximized", "--disable-background-networking", "--disable-sync", "--password-store=basic", "--disable-component-update",
     "--disable-session-crash-bubble", "--noerrdialogs", "--disable-gpu", "--force-device-scale-factor=1",
 ]
-APPS = ("chrome", "mousepad")
+APPS = ("chrome", "mousepad", "pcmanfm")
 
 
 class Desktop:
@@ -67,6 +67,9 @@ class Desktop:
 
     def launch_mousepad(self, path: Path) -> None:
         self._procs["mousepad"] = subprocess.Popen(["mousepad", str(path)], env=self.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+
+    def launch_files(self, directory: Path) -> None:
+        self._procs["pcmanfm"] = subprocess.Popen(["pcmanfm", "--no-desktop", str(directory)], env={**self.env, "LC_ALL": "C.UTF-8"}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
 
     def windows(self) -> list[str]:
         out = subprocess.run(["wmctrl", "-l"], env=self.env, capture_output=True, text=True).stdout

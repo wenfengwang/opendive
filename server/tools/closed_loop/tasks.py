@@ -58,13 +58,18 @@ class EditorApp:
 
 
 @dataclass(frozen=True)
+class FilesApp:
+    folders: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class Task:
     id: str
     spec: str
     lang: str
     tier: str
     utterance: str
-    app: WebApp | EditorApp
+    app: WebApp | EditorApp | FilesApp
     done: Callable[[Obs], bool]
     next_actions: Callable[[Obs], list[Action]]
     window_ms: float | None = None
@@ -204,6 +209,19 @@ def _todo(lang: str) -> list[Task]:
     ]
 
 
+def icon_box(index: int) -> Box:
+    return (160 + 94 * index, 92, 247 + 94 * index, 165)
+
+
+def _files(lang: str) -> Task:
+    en = lang == "en"
+    folders = ("Documents", "Downloads", "Music", "Photos", "Projects", "Videos") if en else ("下载", "图片", "文档", "视频", "音乐", "项目")
+    target = "Photos" if en else "图片"
+    return Task(f"files_open_{lang}", "files_open", lang, "single", "Open the Photos folder." if en else "打开图片文件夹。", FilesApp(folders),
+                lambda o: o.state["title"] == target,
+                lambda o: [] if o.state["title"] == target else [Click(("icon",)), Key(("enter",))])
+
+
 def _editor(lang: str) -> Task:
     en = lang == "en"
     text = "hello world" if en else "你好世界"
@@ -285,7 +303,7 @@ def all_tasks() -> list[Task]:
     out: list[Task] = []
     for lang in ("en", "zh"):
         out += _form(lang, "form_send") + _form(lang, "form_reset") + _form(lang, "form_name")
-        out += [_settings(lang)] + _shop(lang) + _todo(lang) + [_editor(lang), _calc(lang)] + _long(lang) + _dynamic(lang)
+        out += [_files(lang), _settings(lang)] + _shop(lang) + _todo(lang) + [_editor(lang), _calc(lang)] + _long(lang) + _dynamic(lang)
     return out
 
 

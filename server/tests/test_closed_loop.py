@@ -118,8 +118,8 @@ FORM = {"values": {"name": "", "email": "", "message": ""}, "submitted": None, "
 
 
 def test_every_task_has_a_checker_that_starts_open():
-    assert len(HEADLINE) == 30 and {t.lang for t in HEADLINE} == {"en", "zh"}
-    assert sum(t.lang == "en" for t in HEADLINE) == 15
+    assert len(HEADLINE) == 32 and {t.lang for t in HEADLINE} == {"en", "zh"}
+    assert sum(t.lang == "en" for t in HEADLINE) == 16
 
 
 def test_form_name_task_steps():
@@ -157,8 +157,8 @@ def test_grading_classes_and_windows():
     history = [(0.0, obs(open_, stay=stay)), (3.0, obs(closed))]
     click = {"type": "computer.click", "button": "left", "at": [150, 120]}
     on_time = logged(click, 2.0, captured=1.5)
-    too_late = logged(click, 3.5, captured=2.5)
-    dropped = logged({**click, "at": [190, 110]}, 2.5, captured=1.0, gate="staleFrame")
+    too_late = logged({**click, "at": [190, 110]}, 3.5, captured=2.5)
+    dropped = logged({**click, "at": [110, 135]}, 2.5, captured=1.0, gate="staleFrame")
     nowhere = logged({"type": "computer.click", "button": "left", "at": [900, 600]}, 1.0, captured=0.5)
     result = grading.grade(task, [on_time, too_late, dropped, nowhere], history, 0.0, 5.0)
     assert [c.grade for c in (on_time, too_late, dropped, nowhere)] == ["correct", "late", "late", "wrong"]
@@ -211,3 +211,47 @@ def test_pause_wrapper_freezes_only_while_the_model_answers():
 
     wrapped = policy.with_pause(respond, lambda: events.append("pause"), lambda: events.append("resume"))
     assert list(wrapped()) == ["a", "b"] and events == ["pause", "model", "resume"]
+
+
+def test_a_second_identical_click_that_lands_after_the_first_changed_the_screen_is_a_late_duplicate():
+    task = TASKS["shop_sort_en"]
+    closed = {"sort": "featured", "menuOpen": False, "cart": {}, "checkedOut": False}
+    opened = {**closed, "menuOpen": True}
+    rects = {"sort_btn": (100, 100, 200, 140), "sort_low": (100, 150, 200, 190)}
+    history = [(0.0, obs(closed, **rects)), (1.0, obs(opened, **rects))]
+    click = {"type": "computer.click", "button": "left", "at": [150, 120]}
+    first, second = logged(click, 0.9, captured=0.5), logged(click, 1.2, captured=0.5)
+    grading.grade(task, [first, second], history, 0.0, 3.0)
+    assert (first.grade, second.grade, second.reason) == ("correct", "late", "duplicate")
+
+
+def test_file_manager_icons_follow_the_listing_order():
+    from closed_loop.tasks import icon_box
+
+    zh = TASKS["files_open_zh"]
+    o = obs({"title": "fm", "target": "图片"}, icon=icon_box(1))
+    assert zh.next_actions(o) == [Click(("icon",)), Key(("enter",))]
+    assert zh.done(obs({"title": "图片", "target": "图片"})) and not zh.done(o)
+    assert icon_box(3) == (442, 92, 529, 165)
+
+
+def test_report_statistics():
+    from closed_loop import report
+
+    lo, hi = report.wilson(0, 10)
+    assert lo == 0.0 and 0.25 < hi < 0.32
+    assert report.wilson(5, 5)[1] == 1.0 and report.wilson(5, 5)[0] > 0.5
+    assert report.rate(3, 4).startswith("3/4 = 75% [")
+    assert report.mcnemar(0, 0) == 1.0 and report.mcnemar(5, 5) == 1.0 and report.mcnemar(0, 8) == pytest.approx(0.0078125)
+
+
+def test_failure_modes_are_exclusive_and_ordered():
+    from closed_loop import report
+
+    base = {"n_commands": 3, "grade": {"counts": {"correct": 1, "late": 0, "wrong": 2, "neutral": 0}, "reasons": {}, "loop": False}}
+    assert report.failure_mode({**base, "n_commands": 0}) == "no command (missed)"
+    assert report.failure_mode({**base, "grade": {**base["grade"], "loop": True}}) == "repeat loop"
+    assert report.failure_mode({**base, "grade": {**base["grade"], "reasons": {"off_target": 1, "wrong_text": 1}}}) == "wrong click target"
+    assert report.failure_mode({**base, "grade": {**base["grade"], "reasons": {"wrong_text": 1}}}) == "wrong text"
+    assert report.failure_mode({**base, "grade": {**base["grade"], "counts": {"correct": 0, "late": 2, "wrong": 0, "neutral": 0}}}).startswith("late")
+    assert report.failure_mode(base).startswith("stopped early")

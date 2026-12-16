@@ -32,7 +32,7 @@ from .desktop import Desktop
 from .executor import Executor
 from .grade import Logged, grade, obs_at
 from .policy import make_backend, prompt_text
-from .tasks import EDITOR_RECTS, EditorApp, Obs, Task, WebApp, screen_rects
+from .tasks import EDITOR_RECTS, EditorApp, FilesApp, Obs, Task, WebApp, icon_box, screen_rects
 from .world import Snapshot, World, WorldClock
 
 SID = "dev"
@@ -52,7 +52,7 @@ class Config:
     render_margin: float = 0.05
     quiet: float = 3.0
     no_response: float = 10.0
-    max_after_speech: float = 30.0
+    max_after_speech: float = 25.0
     prompt: str = "prompt_wait.txt"
     cursor: bool = True
     scripted: dict[str, float] = field(default_factory=dict)
@@ -148,24 +148,30 @@ class SpeechTrack(MediaStreamTrack):
         return frame
 
 
-def to_obs(snap: Snapshot | None, app: WebApp | EditorApp) -> Obs | None:
+def to_obs(snap: Snapshot | None, app: WebApp | EditorApp | FilesApp) -> Obs | None:
     if snap is None:
         return None
-    rects = EDITOR_RECTS if isinstance(app, EditorApp) else screen_rects(snap.rects, snap.geom)
+    if isinstance(app, EditorApp):
+        rects = EDITOR_RECTS
+    elif isinstance(app, FilesApp):
+        rects = {"icon": icon_box(app.folders.index(snap.state["target"]))}
+    else:
+        rects = screen_rects(snap.rects, snap.geom)
     return Obs(snap.state, rects, snap.t, snap.vt)
 
 
-class EditorObserver(threading.Thread):
-    def __init__(self, world: World, desktop: Desktop, path: Path):
+class AppObserver(threading.Thread):
+    """Polls the state of a desktop application that has no page to report it, and records a snapshot whenever it changes."""
+
+    def __init__(self, world: World, read):
         super().__init__(daemon=True)
-        self.world, self.desktop, self.path = world, desktop, path
+        self.world, self.read = world, read
         self.stop = threading.Event()
 
     def run(self) -> None:
         last = None
         while not self.stop.is_set():
-            titles = self.desktop.window_titles()
-            state = {"content": self.path.read_text() if self.path.exists() else "", "modified": "*" in titles}
+            state = self.read()
             if state != last:
                 self.world.record(SID, Snapshot(time.time(), 0.0, state, {}, {}))
                 last = state
@@ -198,7 +204,7 @@ def clip_for(ctx: Context, task: Task) -> np.ndarray:
     return ctx.clips[task.utterance]
 
 
-def setup_app(ctx: Context, task: Task, clock: WorldClock, workdir: Path) -> EditorObserver | None:
+def setup_app(ctx: Context, task: Task, clock: WorldClock, workdir: Path) -> AppObserver | None:
     d = ctx.desktop
     d.kill_apps()
     ctx.world.new_episode(SID, clock)
@@ -217,14 +223,26 @@ def setup_app(ctx: Context, task: Task, clock: WorldClock, workdir: Path) -> Edi
             raise RuntimeError("page did not load")
         time.sleep(0.8)
         return None
-    path = workdir / "note.txt"
-    path.write_text("")
-    d.launch_mousepad(path)
-    if not d.wait_window("Mousepad", 20):
-        raise RuntimeError("editor did not start")
-    d.maximize("Mousepad")
+    if isinstance(app, FilesApp):
+        root = workdir / "fm"
+        for name in app.folders:
+            (root / name).mkdir(parents=True)
+        (root / "notes.txt").touch()
+        d.launch_files(root)
+        if not d.wait_window("fm", 20):
+            raise RuntimeError("file manager did not start")
+        d.maximize("fm")
+        target = "Photos" if task.lang == "en" else "图片"
+        observer = AppObserver(ctx.world, lambda: {"title": next((t for t in d.windows() if t in app.folders or t == "fm"), ""), "target": target})
+    else:
+        path = workdir / "note.txt"
+        path.write_text("")
+        d.launch_mousepad(path)
+        if not d.wait_window("Mousepad", 20):
+            raise RuntimeError("editor did not start")
+        d.maximize("Mousepad")
+        observer = AppObserver(ctx.world, lambda: {"content": path.read_text() if path.exists() else "", "modified": "*" in d.window_titles()})
     time.sleep(1.0)
-    observer = EditorObserver(ctx.world, d, path)
     observer.start()
     time.sleep(0.4)
     return observer
@@ -316,6 +334,7 @@ async def run_episode(ctx: Context, task: Task, cfg: Config, rep: int, workdir: 
     skipped_units = session.engine.skipped_units
     trace = list(ctx.backend.trace)
     frames = video.count
+    sent = list(video.captured)
     await client.close()
     if observer:
         observer.stop.set()
@@ -332,7 +351,8 @@ async def run_episode(ctx: Context, task: Task, cfg: Config, rep: int, workdir: 
         "n_dropped": sum(c.gate is not None for c in commands), "skipped_units": skipped_units, "frames_sent": frames,
         "pause_total_s": sum(b - a for a, b in clock.pause_log), "model_calls": trace,
         "commands": [{"id": c.command_id, "command": c.command, "captured": c.captured, "received": c.received, "started": c.started, "finished": c.finished,
-                      "gate": c.gate, "status": c.status, "code": c.code, "grade": c.grade, "reason": c.reason, "slow": c.slow, "repeat": c.repeat, "age_ms": c.age_ms}
+                      "gate": c.gate, "status": c.status, "code": c.code, "grade": c.grade,
+                      "capture_error_ms": None if c.captured is None or not sent else min(abs(c.captured - t) for t in sent) * 1000, "reason": c.reason, "slow": c.slow, "repeat": c.repeat, "age_ms": c.age_ms}
                      for c in commands],
         "speech_end": speech_end, "grade": result, "unit_timings": [{k: t[k] for k in ("index", "prefill_ms", "first_text_ms", "generate_ms", "behind", "text")} for t in timings if t["text"] or t["generate_ms"] > 50],
         "final_state": None if final is None else {k: v for k, v in final.state.items() if k != "clicks"},

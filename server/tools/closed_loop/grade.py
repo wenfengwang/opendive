@@ -4,7 +4,7 @@ For a command decided from the frame captured at t_s and applied at t_i, with B(
 
   correct  the command is in B(t_i): it was right when it landed
   late     it is not in B(t_i) but was in B(t_s): the world moved on, or the command was dropped for a stale frame, after
-           the model had decided right
+           the model had decided right (reason `duplicate` when it repeats a command already applied, `window_closed` otherwise)
   wrong    it is in neither: a perception or reasoning error that speed would not have fixed
   missed   counted per window, not per command: a span in which B was not empty, after the request ended, in which the
            model issued no graded command at all
@@ -108,16 +108,18 @@ def grade(task: Task, commands: list[Logged], history: History, speech_end: floa
             continue
         done = task.done(obs_i)
         c.age_ms = None if c.captured is None else (landed - c.captured) * 1000
+        duplicate = any(_same_action(e.command, c.command) for e in executed[-REPEAT_WINDOW:])
         if c.gate is None and good(c.command, obs_i, task):
             c.grade = "correct"
             c.slow = c.age_ms is not None and c.age_ms > slow_ms
         elif obs_s is not None and good(c.command, obs_s, task) and not (c.gate is None and done):
             c.grade = "late"
-            duplicate = any(_same_action(e.command, c.command) for e in executed[-REPEAT_WINDOW:])
-            c.reason = ("dropped_duplicate" if duplicate else "dropped_stale") if c.gate else "window_closed"
+            c.reason = ("dropped_duplicate" if duplicate else "dropped_stale") if c.gate else ("duplicate" if duplicate else "window_closed")
         else:
             c.grade = "wrong"
             c.reason = _reason(c.command, obs_i, task, done)
+            if duplicate and c.gate is None and c.reason != "after_done":
+                c.reason = "duplicate"
         if c.gate is None:
             for earlier in reversed(executed[-REPEAT_WINDOW:]):
                 if _same_action(earlier.command, c.command) and _state_key(obs_at(history, earlier.started)) == _state_key(obs_i):

@@ -17,7 +17,7 @@ from sd_server.model.turn import TurnBackend
 
 from .tasks import Click, Key, Obs, Scroll, Task, Type
 
-PROMPTS = Path(__file__).parents[1] / "explore_d"
+PROMPTS = [Path(__file__).parent, Path(__file__).parents[1] / "explore_d"]
 
 
 def with_pause(respond: Callable[..., Iterator[str]], pause: Callable[[], None], resume: Callable[[], None]) -> Callable[..., Iterator[str]]:
@@ -88,4 +88,4 @@ def make_backend(kind: str, *, silence_units: int, temperature: float, pause: Ca
 
 
 def prompt_text(name: str) -> str:
-    return (PROMPTS / name).read_text()
+    return next(d / name for d in PROMPTS if (d / name).exists()).read_text()
