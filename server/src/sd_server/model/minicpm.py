@@ -2,6 +2,8 @@
 
 One instance is one session: the context cache of the language model lives in the wrapper, and the audio encoder cache
 and the streaming processor live in the loaded model, so two sessions need two loaded models.
+`lora` is the directory of a PEFT adapter for the language model, merged into the weights at load; `slices` is the
+number of high-resolution slices cut from each frame besides its overview (1 is the overview alone).
 `window` is the model's own sliding window over the language model cache: "off", "basic" (drop the oldest units
 when the cache passes `window_high_tokens`, down to `window_low_tokens`) or "context".
 
@@ -35,6 +37,8 @@ class MiniCPMBackend:
         window: str = "off",
         window_high_tokens: int = 8000,
         window_low_tokens: int = 6000,
+        lora: str | None = None,
+        slices: int = 1,
     ):
         import torch
         from transformers import AutoModel
@@ -42,12 +46,17 @@ class MiniCPMBackend:
         model = AutoModel.from_pretrained(
             model_path, trust_remote_code=True, attn_implementation=attn_implementation, torch_dtype=torch.bfloat16,
         )
+        if lora:
+            from peft import PeftModel
+
+            model.llm = PeftModel.from_pretrained(model.llm, lora).merge_and_unload()
         model.eval().to(device)
         self._torch = torch
         self.duplex = model.as_duplex(
             generate_audio=False, sliding_window_mode=window,
             basic_window_high_tokens=window_high_tokens, basic_window_low_tokens=window_low_tokens,
         )
+        self.slices = slices
         self.max_new_tokens = max_new_tokens_per_unit
         self.decode_mode = decode_mode
         self.temperature = temperature
@@ -76,7 +85,7 @@ class MiniCPMBackend:
             texts, self._texts = self._texts, []
         self.last_prefill = self.duplex.streaming_prefill(
             audio_waveform=audio, frame_list=[frame] if frame is not None else None,
-            text_list=texts or None, max_slice_nums=1, batch_vision_feed=False,
+            text_list=texts or None, max_slice_nums=self.slices, batch_vision_feed=False,
         )
         self._sync()
 

@@ -23,6 +23,7 @@ def main() -> None:
     parser.add_argument("--media-log", type=float, default=0.0, help="log resolution, fps, bitrate and clock offset every N seconds")
     parser.add_argument("--backend", choices=["script", "minicpm"], default="script")
     parser.add_argument("--model", default="openbmb/MiniCPM-o-4_5", help="MiniCPM-o weights directory or Hugging Face id")
+    parser.add_argument("--lora", help="PEFT adapter directory for the MiniCPM-o language model, merged at load")
     parser.add_argument("--unit-seconds", type=float, default=1.0, help="media time per model step")
     args = parser.parse_args()
 
@@ -35,7 +36,7 @@ def main() -> None:
     if args.backend == "minicpm":
         from .model.minicpm import MiniCPMBackend
 
-        loaded = MiniCPMBackend(args.model)
+        loaded = MiniCPMBackend(args.model, lora=args.lora)
         backend = lambda: loaded
     app = create_app(token=args.token, script=partial(default_script, args.step_delay), record=sink,
         media=MediaConfig(audio_sample_rate=args.audio_rate), media_log_interval=args.media_log,
