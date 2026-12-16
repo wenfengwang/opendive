@@ -21,11 +21,15 @@ def main() -> None:
     parser.add_argument("--record", help="append every sent and received event to this JSONL file")
     parser.add_argument("--audio-rate", type=int, default=16000, help="sample rate of the decoded mono PCM")
     parser.add_argument("--media-log", type=float, default=0.0, help="log resolution, fps, bitrate and clock offset every N seconds")
-    parser.add_argument("--backend", choices=["script", "minicpm"], default="script")
+    parser.add_argument("--backend", choices=["script", "minicpm", "qwen"], default="script")
     parser.add_argument("--model", default="openbmb/MiniCPM-o-4_5", help="MiniCPM-o weights directory or Hugging Face id")
     parser.add_argument("--grounder-url", help="grounding server (python -m sd_server.grounding.serve): the model describes targets and the grounder finds them")
     parser.add_argument("--window", choices=["off", "basic", "context"], default="basic", help="MiniCPM-o's sliding window over its context cache")
     parser.add_argument("--unit-seconds", type=float, default=1.0, help="media time per model step")
+    parser.add_argument("--chat-url", default="http://127.0.0.1:8000/v1", help="OpenAI-compatible endpoint of the qwen backend")
+    parser.add_argument("--chat-model", default="qwen3omni")
+    parser.add_argument("--turn-policy", choices=["silence", "draft"], default="draft", help="qwen backend: when a request counts as finished")
+    parser.add_argument("--turn-seconds", type=float, default=0.5, help="qwen backend: seconds of silence before the answer may act")
     args = parser.parse_args()
 
     logging.basicConfig(level=logging.INFO)
@@ -45,10 +49,16 @@ def main() -> None:
 
         remote = RemoteGrounder(args.grounder_url)
         grounder = lambda: remote
+    system_prompt = GROUNDED_PROMPT if grounder else SYSTEM_PROMPT
+    if args.backend == "qwen":
+        from .model.qwen_turn import SYSTEM_PROMPT as QWEN_PROMPT, qwen_backend
+
+        system_prompt = QWEN_PROMPT
+        backend = lambda: qwen_backend(args.chat_url, args.chat_model, args.turn_policy, args.turn_seconds)
     app = create_app(token=args.token, script=partial(default_script, args.step_delay), record=sink,
         media=MediaConfig(audio_sample_rate=args.audio_rate), media_log_interval=args.media_log,
-        backend=backend, grounder=grounder, system_prompt=GROUNDED_PROMPT if grounder else SYSTEM_PROMPT, engine=EngineConfig(unit_seconds=args.unit_seconds),
-        max_sessions=1 if backend else None,
+        backend=backend, grounder=grounder, system_prompt=system_prompt, engine=EngineConfig(unit_seconds=args.unit_seconds),
+        max_sessions=1 if args.backend == "minicpm" else None,
     )
     print(f"listening on http://{args.host}:{args.port}{SIGNALING_PATH}", file=sys.stderr)
     web.run_app(app, host=args.host, port=args.port, print=None)

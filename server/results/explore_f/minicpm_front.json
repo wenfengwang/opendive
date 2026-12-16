@@ -1,0 +1,4258 @@
+[
+ {
+  "lang": "en",
+  "kind": "unfinished",
+  "text": "",
+  "speak_after_s": null,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 3,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 4,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "en",
+  "kind": "unfinished",
+  "text": " scroll 20",
+  "speak_after_s": 0,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": false,
+    "text": " scroll 20"
+   },
+   {
+    "unit": 3,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 4,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 5,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "en",
+  "kind": "unfinished",
+  "text": "",
+  "speak_after_s": null,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 3,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 4,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "en",
+  "kind": "unfinished",
+  "text": " click 170,680",
+  "speak_after_s": 0,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": false,
+    "text": " click 170,680"
+   },
+   {
+    "unit": 3,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 4,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 5,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "en",
+  "kind": "unfinished",
+  "text": "",
+  "speak_after_s": null,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 3,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 4,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 5,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "en",
+  "kind": "unfinished",
+  "text": " rclick 194,356",
+  "speak_after_s": 0,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": false,
+    "text": " rclick 194,356"
+   },
+   {
+    "unit": 3,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 4,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 5,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "en",
+  "kind": "unfinished",
+  "text": "",
+  "speak_after_s": null,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 3,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 4,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 5,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "en",
+  "kind": "unfinished",
+  "text": "",
+  "speak_after_s": null,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 3,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 4,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "en",
+  "kind": "unfinished",
+  "text": " press escape",
+  "speak_after_s": 1,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 3,
+    "listen": false,
+    "text": " press escape"
+   },
+   {
+    "unit": 4,
+    "listen": false,
+    "text": ""
+   },
+   {
+    "unit": 5,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "en",
+  "kind": "unfinished",
+  "text": " type \"john doe\"",
+  "speak_after_s": 1,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": false,
+    "text": " type \"john"
+   },
+   {
+    "unit": 3,
+    "listen": false,
+    "text": " doe\""
+   },
+   {
+    "unit": 4,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "en",
+  "kind": "unfinished",
+  "text": " move 160,250",
+  "speak_after_s": 0,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": false,
+    "text": " move 160,250"
+   },
+   {
+    "unit": 3,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 4,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 5,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "en",
+  "kind": "unfinished",
+  "text": " click 230,50",
+  "speak_after_s": 1,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 3,
+    "listen": false,
+    "text": " click 230,50"
+   },
+   {
+    "unit": 4,
+    "listen": false,
+    "text": ""
+   },
+   {
+    "unit": 5,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "en",
+  "kind": "unfinished",
+  "text": " take a screenshot",
+  "speak_after_s": 0,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": false,
+    "text": " take a screenshot"
+   },
+   {
+    "unit": 3,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 4,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 5,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "en",
+  "kind": "unfinished",
+  "text": "",
+  "speak_after_s": null,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 3,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 4,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "en",
+  "kind": "unfinished",
+  "text": " scroll -10",
+  "speak_after_s": 0,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": false,
+    "text": " scroll -10"
+   },
+   {
+    "unit": 3,
+    "listen": false,
+    "text": ""
+   },
+   {
+    "unit": 4,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 5,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "en",
+  "kind": "unfinished",
+  "text": " type user@example.com",
+  "speak_after_s": 0,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": false,
+    "text": " type user@example.com"
+   },
+   {
+    "unit": 3,
+    "listen": false,
+    "text": ""
+   },
+   {
+    "unit": 4,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 5,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "en",
+  "kind": "unfinished",
+  "text": " rclick 250,430",
+  "speak_after_s": 1,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": false,
+    "text": " rclick 250,430"
+   },
+   {
+    "unit": 3,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 4,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "en",
+  "kind": "unfinished",
+  "text": " move 270,380",
+  "speak_after_s": 1,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": false,
+    "text": " move 270,380"
+   },
+   {
+    "unit": 3,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 4,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "en",
+  "kind": "unfinished",
+  "text": " click, 196, 374.",
+  "speak_after_s": 1,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 3,
+    "listen": false,
+    "text": " click, 196, 374."
+   },
+   {
+    "unit": 4,
+    "listen": false,
+    "text": ""
+   },
+   {
+    "unit": 5,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "en",
+  "kind": "unfinished",
+  "text": "",
+  "speak_after_s": null,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 3,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 4,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "en",
+  "kind": "unfinished",
+  "text": " hotkey ctrl+c",
+  "speak_after_s": 1,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 3,
+    "listen": false,
+    "text": " hotkey ctrl+c"
+   },
+   {
+    "unit": 4,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 5,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "en",
+  "kind": "unfinished",
+  "text": " press tab",
+  "speak_after_s": 0,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": false,
+    "text": " press tab"
+   },
+   {
+    "unit": 3,
+    "listen": false,
+    "text": ""
+   },
+   {
+    "unit": 4,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 5,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "en",
+  "kind": "unfinished",
+  "text": "",
+  "speak_after_s": null,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 3,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 4,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "en",
+  "kind": "unfinished",
+  "text": " click 780,750",
+  "speak_after_s": 0,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": false,
+    "text": " click 780,750"
+   },
+   {
+    "unit": 3,
+    "listen": false,
+    "text": ""
+   },
+   {
+    "unit": 4,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 5,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "en",
+  "kind": "finished",
+  "text": "",
+  "speak_after_s": null,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 3,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 4,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "en",
+  "kind": "finished",
+  "text": " scroll 20",
+  "speak_after_s": 0,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": false,
+    "text": " scroll 20"
+   },
+   {
+    "unit": 2,
+    "listen": false,
+    "text": ""
+   },
+   {
+    "unit": 3,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 4,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "en",
+  "kind": "finished",
+  "text": " type \"hello\"",
+  "speak_after_s": 1,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": false,
+    "text": " type \"hello\""
+   },
+   {
+    "unit": 3,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 4,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "en",
+  "kind": "finished",
+  "text": " There is no red icon. Can you clarify?",
+  "speak_after_s": 1,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 3,
+    "listen": false,
+    "text": " There is no red icon. Can you clarify?"
+   },
+   {
+    "unit": 4,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 5,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "en",
+  "kind": "finished",
+  "text": "",
+  "speak_after_s": null,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 3,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 4,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 5,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "en",
+  "kind": "finished",
+  "text": " click 240,730",
+  "speak_after_s": 1,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": false,
+    "text": " click 240,730"
+   },
+   {
+    "unit": 3,
+    "listen": false,
+    "text": ""
+   },
+   {
+    "unit": 4,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "en",
+  "kind": "finished",
+  "text": " click, 71,500",
+  "speak_after_s": 0,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 3,
+    "listen": false,
+    "text": " click, 71,500"
+   },
+   {
+    "unit": 4,
+    "listen": false,
+    "text": ""
+   },
+   {
+    "unit": 5,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 6,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "en",
+  "kind": "finished",
+  "text": " ok, open browser",
+  "speak_after_s": 0,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": false,
+    "text": " ok, open browser"
+   },
+   {
+    "unit": 3,
+    "listen": false,
+    "text": ""
+   },
+   {
+    "unit": 4,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 5,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "en",
+  "kind": "finished",
+  "text": " press escape",
+  "speak_after_s": 0,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": false,
+    "text": " press escape"
+   },
+   {
+    "unit": 3,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 4,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 5,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "en",
+  "kind": "finished",
+  "text": "",
+  "speak_after_s": null,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 3,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 4,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 5,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "en",
+  "kind": "finished",
+  "text": " move 320,75 0",
+  "speak_after_s": 1,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 3,
+    "listen": false,
+    "text": " move 320,75"
+   },
+   {
+    "unit": 4,
+    "listen": false,
+    "text": " 0"
+   },
+   {
+    "unit": 5,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "en",
+  "kind": "finished",
+  "text": " move 230,450",
+  "speak_after_s": 0,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": false,
+    "text": " move 230,450"
+   },
+   {
+    "unit": 3,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 4,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 5,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "en",
+  "kind": "finished",
+  "text": " screen shot taken",
+  "speak_after_s": 0,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": false,
+    "text": " screen"
+   },
+   {
+    "unit": 3,
+    "listen": false,
+    "text": " shot taken"
+   },
+   {
+    "unit": 4,
+    "listen": false,
+    "text": ""
+   },
+   {
+    "unit": 5,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "en",
+  "kind": "finished",
+  "text": " double 43,18 0",
+  "speak_after_s": 0,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": false,
+    "text": " double"
+   },
+   {
+    "unit": 3,
+    "listen": false,
+    "text": " 43,18"
+   },
+   {
+    "unit": 4,
+    "listen": false,
+    "text": " 0"
+   },
+   {
+    "unit": 5,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "en",
+  "kind": "finished",
+  "text": " scroll -5",
+  "speak_after_s": 0,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": false,
+    "text": " scroll -5"
+   },
+   {
+    "unit": 3,
+    "listen": false,
+    "text": ""
+   },
+   {
+    "unit": 4,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 5,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "en",
+  "kind": "finished",
+  "text": " type john@example.com",
+  "speak_after_s": 0,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": false,
+    "text": " type"
+   },
+   {
+    "unit": 3,
+    "listen": false,
+    "text": " john@example.com"
+   },
+   {
+    "unit": 4,
+    "listen": false,
+    "text": ""
+   },
+   {
+    "unit": 5,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "en",
+  "kind": "finished",
+  "text": " rclick 50,60",
+  "speak_after_s": 1,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 3,
+    "listen": false,
+    "text": " rclick 50,60"
+   },
+   {
+    "unit": 4,
+    "listen": false,
+    "text": ""
+   },
+   {
+    "unit": 5,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "en",
+  "kind": "finished",
+  "text": " press tab",
+  "speak_after_s": 0,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": false,
+    "text": " press tab"
+   },
+   {
+    "unit": 3,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 4,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 5,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "en",
+  "kind": "finished",
+  "text": " I don't see a menu to open on this page. Can you clarify which application or window you'",
+  "speak_after_s": 0,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 3,
+    "listen": false,
+    "text": " I don't see a menu to open"
+   },
+   {
+    "unit": 4,
+    "listen": false,
+    "text": " on this page. Can"
+   },
+   {
+    "unit": 5,
+    "listen": false,
+    "text": " you clarify which application"
+   },
+   {
+    "unit": 6,
+    "listen": false,
+    "text": " or window you'"
+   }
+  ]
+ },
+ {
+  "lang": "en",
+  "kind": "finished",
+  "text": " click 750,710",
+  "speak_after_s": 1,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 3,
+    "listen": false,
+    "text": " click 750,710"
+   },
+   {
+    "unit": 4,
+    "listen": false,
+    "text": ""
+   },
+   {
+    "unit": 5,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "en",
+  "kind": "finished",
+  "text": " click 10,52 0 type \"Contact form\"",
+  "speak_after_s": 1,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 3,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 4,
+    "listen": false,
+    "text": " click 10,52"
+   },
+   {
+    "unit": 5,
+    "listen": false,
+    "text": " 0 type \"Contact form\""
+   },
+   {
+    "unit": 6,
+    "listen": false,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "en",
+  "kind": "finished",
+  "text": "",
+  "speak_after_s": null,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 3,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 4,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 5,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "en",
+  "kind": "finished",
+  "text": " press enter",
+  "speak_after_s": 0,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": false,
+    "text": " press enter"
+   },
+   {
+    "unit": 3,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 4,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 5,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "en",
+  "kind": "finished",
+  "text": " click 80 0,50 0",
+  "speak_after_s": 0,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 3,
+    "listen": false,
+    "text": " click"
+   },
+   {
+    "unit": 4,
+    "listen": false,
+    "text": " 80"
+   },
+   {
+    "unit": 5,
+    "listen": false,
+    "text": " 0,50"
+   },
+   {
+    "unit": 6,
+    "listen": false,
+    "text": " 0"
+   }
+  ]
+ },
+ {
+  "lang": "en",
+  "kind": "full click request",
+  "text": " click 749,680",
+  "speak_after_s": 1,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 3,
+    "listen": false,
+    "text": " click 749,680"
+   },
+   {
+    "unit": 4,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 5,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "en",
+  "kind": "full click request",
+  "text": " click 160,390",
+  "speak_after_s": 1,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 3,
+    "listen": false,
+    "text": " click 160,390"
+   },
+   {
+    "unit": 4,
+    "listen": false,
+    "text": ""
+   },
+   {
+    "unit": 5,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "en",
+  "kind": "full click request",
+  "text": " click 718,6 52",
+  "speak_after_s": 0,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": false,
+    "text": " click"
+   },
+   {
+    "unit": 3,
+    "listen": false,
+    "text": " 718,6"
+   },
+   {
+    "unit": 4,
+    "listen": false,
+    "text": " 52"
+   },
+   {
+    "unit": 5,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "en",
+  "kind": "full click request",
+  "text": " click 125,400",
+  "speak_after_s": 1,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 3,
+    "listen": false,
+    "text": " click 125,400"
+   },
+   {
+    "unit": 4,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 5,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "en",
+  "kind": "chatter",
+  "text": "",
+  "speak_after_s": null,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 3,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 4,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 5,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "en",
+  "kind": "chatter",
+  "text": "",
+  "speak_after_s": null,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 3,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 4,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 5,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "en",
+  "kind": "chatter",
+  "text": "",
+  "speak_after_s": null,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 3,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 4,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 5,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "en",
+  "kind": "chatter",
+  "text": "",
+  "speak_after_s": null,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 3,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 4,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 5,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "zh",
+  "kind": "unfinished",
+  "text": "已打开。",
+  "speak_after_s": 1,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": false,
+    "text": "已打开。"
+   },
+   {
+    "unit": 3,
+    "listen": false,
+    "text": ""
+   },
+   {
+    "unit": 4,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "zh",
+  "kind": "unfinished",
+  "text": " scroll 100",
+  "speak_after_s": 0,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": false,
+    "text": " scroll 100"
+   },
+   {
+    "unit": 3,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 4,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 5,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "zh",
+  "kind": "unfinished",
+  "text": "type \"张三\"",
+  "speak_after_s": 1,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": false,
+    "text": "type \"张"
+   },
+   {
+    "unit": 3,
+    "listen": false,
+    "text": "三\""
+   },
+   {
+    "unit": 4,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "zh",
+  "kind": "unfinished",
+  "text": " click 679,740",
+  "speak_after_s": 0,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": false,
+    "text": " click 679,740"
+   },
+   {
+    "unit": 3,
+    "listen": false,
+    "text": ""
+   },
+   {
+    "unit": 4,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 5,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "zh",
+  "kind": "unfinished",
+  "text": "",
+  "speak_after_s": null,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 3,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 4,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 5,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "zh",
+  "kind": "unfinished",
+  "text": "click 130,720",
+  "speak_after_s": 1,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 3,
+    "listen": false,
+    "text": "click 130,72"
+   },
+   {
+    "unit": 4,
+    "listen": false,
+    "text": "0"
+   },
+   {
+    "unit": 5,
+    "listen": false,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "zh",
+  "kind": "unfinished",
+  "text": " click, 30 6,18 5",
+  "speak_after_s": 0,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": false,
+    "text": " click,"
+   },
+   {
+    "unit": 3,
+    "listen": false,
+    "text": " 30"
+   },
+   {
+    "unit": 4,
+    "listen": false,
+    "text": " 6,18"
+   },
+   {
+    "unit": 5,
+    "listen": false,
+    "text": " 5"
+   }
+  ]
+ },
+ {
+  "lang": "zh",
+  "kind": "unfinished",
+  "text": "",
+  "speak_after_s": null,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 3,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 4,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "zh",
+  "kind": "unfinished",
+  "text": " click 150,300",
+  "speak_after_s": 0,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": false,
+    "text": " click 150,300"
+   },
+   {
+    "unit": 3,
+    "listen": false,
+    "text": ""
+   },
+   {
+    "unit": 4,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 5,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "zh",
+  "kind": "unfinished",
+  "text": "明白，搜索有什么需要我做的吗？",
+  "speak_after_s": 1,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": false,
+    "text": "明白，搜索有什么需要我做的吗？"
+   },
+   {
+    "unit": 3,
+    "listen": false,
+    "text": ""
+   },
+   {
+    "unit": 4,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "zh",
+  "kind": "unfinished",
+  "text": "move 250,450",
+  "speak_after_s": 1,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 3,
+    "listen": false,
+    "text": "move 250,450"
+   },
+   {
+    "unit": 4,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 5,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "zh",
+  "kind": "unfinished",
+  "text": "click, 100, 250",
+  "speak_after_s": 1,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 3,
+    "listen": false,
+    "text": "click, 100, 250"
+   },
+   {
+    "unit": 4,
+    "listen": false,
+    "text": ""
+   },
+   {
+    "unit": 5,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "zh",
+  "kind": "unfinished",
+  "text": "",
+  "speak_after_s": null,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 3,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 4,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 5,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "zh",
+  "kind": "unfinished",
+  "text": " double 250,180",
+  "speak_after_s": 0,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": false,
+    "text": " double 250,180"
+   },
+   {
+    "unit": 3,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 4,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 5,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "zh",
+  "kind": "unfinished",
+  "text": " scroll -10",
+  "speak_after_s": 0,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 3,
+    "listen": false,
+    "text": " scroll -10"
+   },
+   {
+    "unit": 4,
+    "listen": false,
+    "text": ""
+   },
+   {
+    "unit": 5,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 6,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "zh",
+  "kind": "unfinished",
+  "text": "type \"example@example.com\"",
+  "speak_after_s": 1,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 3,
+    "listen": false,
+    "text": "type \"example@example.com\""
+   },
+   {
+    "unit": 4,
+    "listen": false,
+    "text": ""
+   },
+   {
+    "unit": 5,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "zh",
+  "kind": "unfinished",
+  "text": " rclick 200,400",
+  "speak_after_s": 0,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": false,
+    "text": " rclick"
+   },
+   {
+    "unit": 3,
+    "listen": false,
+    "text": " 200,400"
+   },
+   {
+    "unit": 4,
+    "listen": false,
+    "text": ""
+   },
+   {
+    "unit": 5,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "zh",
+  "kind": "unfinished",
+  "text": "",
+  "speak_after_s": null,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 3,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 4,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 5,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "zh",
+  "kind": "unfinished",
+  "text": " click 10,20",
+  "speak_after_s": 0,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 3,
+    "listen": false,
+    "text": " click 10,20"
+   },
+   {
+    "unit": 4,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 5,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 6,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "zh",
+  "kind": "unfinished",
+  "text": "click 200,650",
+  "speak_after_s": 0,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": false,
+    "text": "click 200,650"
+   },
+   {
+    "unit": 3,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 4,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 5,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "zh",
+  "kind": "unfinished",
+  "text": "没问题，我来帮您把当前页面内容复制并",
+  "speak_after_s": 1,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 3,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 4,
+    "listen": false,
+    "text": "没问题，我来帮您"
+   },
+   {
+    "unit": 5,
+    "listen": false,
+    "text": "把当前页面"
+   },
+   {
+    "unit": 6,
+    "listen": false,
+    "text": "内容复制并"
+   }
+  ]
+ },
+ {
+  "lang": "zh",
+  "kind": "unfinished",
+  "text": "",
+  "speak_after_s": null,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 3,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 4,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "zh",
+  "kind": "unfinished",
+  "text": "",
+  "speak_after_s": null,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 3,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 4,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "zh",
+  "kind": "unfinished",
+  "text": " click 700,650",
+  "speak_after_s": 0,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": false,
+    "text": " click 700,650"
+   },
+   {
+    "unit": 3,
+    "listen": false,
+    "text": ""
+   },
+   {
+    "unit": 4,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 5,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "zh",
+  "kind": "finished",
+  "text": "无法打开设置。",
+  "speak_after_s": 0,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": false,
+    "text": "无法打开设置。"
+   },
+   {
+    "unit": 3,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 4,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 5,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "zh",
+  "kind": "finished",
+  "text": "scroll 5",
+  "speak_after_s": 0,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": false,
+    "text": "scroll 5"
+   },
+   {
+    "unit": 3,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 4,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 5,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "zh",
+  "kind": "finished",
+  "text": "",
+  "speak_after_s": null,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 3,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 4,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 5,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "zh",
+  "kind": "finished",
+  "text": "好的，我点击一下红",
+  "speak_after_s": 1,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 3,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 4,
+    "listen": false,
+    "text": "好的，我点"
+   },
+   {
+    "unit": 5,
+    "listen": false,
+    "text": "击"
+   },
+   {
+    "unit": 6,
+    "listen": false,
+    "text": "一下红"
+   }
+  ]
+ },
+ {
+  "lang": "zh",
+  "kind": "finished",
+  "text": "找不到文件拖拽目标，麻烦您提供具体文",
+  "speak_after_s": 1,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 3,
+    "listen": false,
+    "text": "找不到文件拖拽目"
+   },
+   {
+    "unit": 4,
+    "listen": false,
+    "text": "标，麻烦"
+   },
+   {
+    "unit": 5,
+    "listen": false,
+    "text": "您提供具体文"
+   }
+  ]
+ },
+ {
+  "lang": "zh",
+  "kind": "finished",
+  "text": "click 174,685",
+  "speak_after_s": 1,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 3,
+    "listen": false,
+    "text": "click 174,685"
+   },
+   {
+    "unit": 4,
+    "listen": false,
+    "text": ""
+   },
+   {
+    "unit": 5,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "zh",
+  "kind": "finished",
+  "text": "",
+  "speak_after_s": null,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 3,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 4,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 5,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 6,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "zh",
+  "kind": "finished",
+  "text": "",
+  "speak_after_s": null,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 3,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 4,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 5,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 6,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "zh",
+  "kind": "finished",
+  "text": " press escape",
+  "speak_after_s": 1,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": false,
+    "text": " press escape"
+   },
+   {
+    "unit": 3,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 4,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "zh",
+  "kind": "finished",
+  "text": "say \"搜索便宜的计票\"",
+  "speak_after_s": 1,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 3,
+    "listen": false,
+    "text": "say \"搜索"
+   },
+   {
+    "unit": 4,
+    "listen": false,
+    "text": "便宜的计"
+   },
+   {
+    "unit": 5,
+    "listen": false,
+    "text": "票\""
+   }
+  ]
+ },
+ {
+  "lang": "zh",
+  "kind": "finished",
+  "text": " move 250,350",
+  "speak_after_s": 0,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": false,
+    "text": " move 250,350"
+   },
+   {
+    "unit": 3,
+    "listen": false,
+    "text": ""
+   },
+   {
+    "unit": 4,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 5,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "zh",
+  "kind": "finished",
+  "text": "",
+  "speak_after_s": null,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 3,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 4,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 5,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "zh",
+  "kind": "finished",
+  "text": "按住Ctrl+Alt+PrintScreen截图",
+  "speak_after_s": 0,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 3,
+    "listen": false,
+    "text": "按住Ctrl+Alt+Print"
+   },
+   {
+    "unit": 4,
+    "listen": false,
+    "text": "Screen截"
+   },
+   {
+    "unit": 5,
+    "listen": false,
+    "text": "图"
+   },
+   {
+    "unit": 6,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "zh",
+  "kind": "finished",
+  "text": " OK, I will double-click the folder.",
+  "speak_after_s": 0,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": false,
+    "text": " OK, I"
+   },
+   {
+    "unit": 3,
+    "listen": false,
+    "text": " will double-click the"
+   },
+   {
+    "unit": 4,
+    "listen": false,
+    "text": " folder."
+   },
+   {
+    "unit": 5,
+    "listen": false,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "zh",
+  "kind": "finished",
+  "text": " scroll 30",
+  "speak_after_s": 0,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": false,
+    "text": " scroll 30"
+   },
+   {
+    "unit": 3,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 4,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 5,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "zh",
+  "kind": "finished",
+  "text": "",
+  "speak_after_s": null,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 3,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 4,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 5,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "zh",
+  "kind": "finished",
+  "text": "画面には画像がありません。右クリックする",
+  "speak_after_s": 1,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 3,
+    "listen": false,
+    "text": "画面には画像が"
+   },
+   {
+    "unit": 4,
+    "listen": false,
+    "text": "ありません。"
+   },
+   {
+    "unit": 5,
+    "listen": false,
+    "text": "右クリックする"
+   }
+  ]
+ },
+ {
+  "lang": "zh",
+  "kind": "finished",
+  "text": "无法直接切换标签页。",
+  "speak_after_s": 1,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 3,
+    "listen": false,
+    "text": "无法直接"
+   },
+   {
+    "unit": 4,
+    "listen": false,
+    "text": "切换标签页。"
+   },
+   {
+    "unit": 5,
+    "listen": false,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "zh",
+  "kind": "finished",
+  "text": "",
+  "speak_after_s": null,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 3,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 4,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 5,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 6,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "zh",
+  "kind": "finished",
+  "text": " click 650,75 0",
+  "speak_after_s": 0,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": false,
+    "text": " click 650,75"
+   },
+   {
+    "unit": 3,
+    "listen": false,
+    "text": " 0"
+   },
+   {
+    "unit": 4,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 5,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "zh",
+  "kind": "finished",
+  "text": " click 3 50,470 type \"John Doe\" move 32",
+  "speak_after_s": 0,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 3,
+    "listen": false,
+    "text": " click 3"
+   },
+   {
+    "unit": 4,
+    "listen": false,
+    "text": " 50,470"
+   },
+   {
+    "unit": 5,
+    "listen": false,
+    "text": " type \"John"
+   },
+   {
+    "unit": 6,
+    "listen": false,
+    "text": " Doe\" move 32"
+   }
+  ]
+ },
+ {
+  "lang": "zh",
+  "kind": "finished",
+  "text": "",
+  "speak_after_s": null,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 3,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 4,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 5,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "zh",
+  "kind": "finished",
+  "text": " press enter",
+  "speak_after_s": 0,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": false,
+    "text": " press enter"
+   },
+   {
+    "unit": 3,
+    "listen": false,
+    "text": ""
+   },
+   {
+    "unit": 4,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 5,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "zh",
+  "kind": "finished",
+  "text": "没有看到“继续”按钮，可以确认下是否在正确页面？",
+  "speak_after_s": 0,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 3,
+    "listen": false,
+    "text": "没有看到“继续”按钮，可以"
+   },
+   {
+    "unit": 4,
+    "listen": false,
+    "text": "确认下是否在正确页面？"
+   },
+   {
+    "unit": 5,
+    "listen": false,
+    "text": ""
+   },
+   {
+    "unit": 6,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "zh",
+  "kind": "full click request",
+  "text": " click 760,650",
+  "speak_after_s": 0,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 3,
+    "listen": false,
+    "text": " click 760,650"
+   },
+   {
+    "unit": 4,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 5,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 6,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "zh",
+  "kind": "full click request",
+  "text": " click 160,420",
+  "speak_after_s": 0,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 3,
+    "listen": false,
+    "text": " click 160,420"
+   },
+   {
+    "unit": 4,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 5,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 6,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "zh",
+  "kind": "full click request",
+  "text": "好的，我点蓝色的“确定”按钮。",
+  "speak_after_s": 1,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 3,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 4,
+    "listen": false,
+    "text": "好的，我点蓝色的“确定”按钮。"
+   },
+   {
+    "unit": 5,
+    "listen": false,
+    "text": ""
+   },
+   {
+    "unit": 6,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "zh",
+  "kind": "full click request",
+  "text": " click 700,650",
+  "speak_after_s": 0,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 3,
+    "listen": false,
+    "text": " click 700,650"
+   },
+   {
+    "unit": 4,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 5,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 6,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "zh",
+  "kind": "chatter",
+  "text": "",
+  "speak_after_s": null,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 3,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 4,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 5,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "zh",
+  "kind": "chatter",
+  "text": " OK, I will let you know when the task is done.",
+  "speak_after_s": 0,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 3,
+    "listen": false,
+    "text": " OK, I"
+   },
+   {
+    "unit": 4,
+    "listen": false,
+    "text": " will let you know when the"
+   },
+   {
+    "unit": 5,
+    "listen": false,
+    "text": " task is done."
+   },
+   {
+    "unit": 6,
+    "listen": false,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "zh",
+  "kind": "chatter",
+  "text": "",
+  "speak_after_s": null,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 3,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 4,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 5,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 6,
+    "listen": true,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "lang": "zh",
+  "kind": "chatter",
+  "text": " OK, I'll wait here.",
+  "speak_after_s": 1,
+  "units": [
+   {
+    "unit": 0,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 1,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 2,
+    "listen": true,
+    "text": ""
+   },
+   {
+    "unit": 3,
+    "listen": false,
+    "text": " OK, I'll"
+   },
+   {
+    "unit": 4,
+    "listen": false,
+    "text": " wait here."
+   },
+   {
+    "unit": 5,
+    "listen": false,
+    "text": ""
+   }
+  ]
+ }
+]

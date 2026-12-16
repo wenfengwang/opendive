@@ -193,7 +193,7 @@ async def run(args, backend=None, grounder=None) -> dict:
         "interrupted_at_s": None if interrupted_at is None else interrupted_at - audio.started,
         "grounding": session.engine.grounding, "grounded": grounder is not None, "trace": backend.trace, "frames_sent": video.count, "command_frames": session.log.command_frames,
         "events": [e for _, e in received if e["type"] != "computer.commands"],
-        "gpu_peers": peers.stop(), "mem_gb": backend._torch.cuda.max_memory_allocated() / 2**30,
+        "gpu_peers": peers.stop(), "mem_gb": backend._torch.cuda.max_memory_allocated() / 2**30 if hasattr(backend, "_torch") else None,
     }
     await client.close()
     await server.close()

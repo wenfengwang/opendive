@@ -25,6 +25,8 @@ from .protocol import CommandResult
 
 log = logging.getLogger("sd_server")
 
+DECIDED_ON_UNITS = 64
+
 Emit = Callable[[list[dict[str, Any]], FrameRef | None], Awaitable[None]]
 
 
@@ -71,6 +73,7 @@ class Engine:
     _generation: int = 0
     _outbox: asyncio.Queue = field(default_factory=asyncio.Queue)
     _begun: set[str] = field(default_factory=set)
+    _decided_on: dict[float, tuple[FrameRef, Image.Image]] = field(default_factory=dict)
     _grounding: ThreadPoolExecutor = field(default_factory=lambda: ThreadPoolExecutor(1, "grounder"))
 
     def add_text(self, text: str) -> None:
@@ -127,13 +130,16 @@ class Engine:
         ref = FrameRef(frame.capture_ntp_ms, frame.width, frame.height, frame.seq, frame.capture_basis)
         timing = UnitTiming(index, end, frame.seq, ref.capture_ntp_ms, behind=behind)
         self.timings.append(timing)
+        image = frame.image()
+        self._decided_on[end] = (ref, image)
+        while len(self._decided_on) > DECIDED_ON_UNITS:
+            del self._decided_on[next(iter(self._decided_on))]
         audio = self._audio(end)
         timing.audio_rms = 0.0 if audio is None else float(np.sqrt(np.mean(np.square(audio))))
         texts, self._texts = self._texts, []
         timing.fed = list(texts)
         loop = asyncio.get_running_loop()
         events: asyncio.Queue = asyncio.Queue()
-        image = frame.image()
         self._interrupted = False
 
         def work() -> None:
@@ -151,6 +157,7 @@ class Engine:
                 loop.call_soon_threadsafe(events.put_nowait, (error, 0.0))
             loop.call_soon_threadsafe(events.put_nowait, (None, 0.0))
 
+        decided = (ref, image)
         started = time.perf_counter()
         task = loop.run_in_executor(None, work)
         while True:
@@ -162,14 +169,15 @@ class Engine:
                 break
             if isinstance(event, Listening):
                 timing.listened = True
-                await self._send(self.parser.finish_line(), timing, ref, image)
+                await self._send(self.parser.finish_line(), timing, *decided)
             elif isinstance(event, Text) and not self._interrupted:
                 if timing.first_text_ms is None:
                     timing.first_text_ms = (at - started) * 1000
                 timing.text += event.text
-                await self._send(self.parser.feed(event.text, ref), timing, ref, image)
+                decided = self._decided_on.get(event.basis, decided) if event.basis is not None else (ref, image)
+                await self._send(self.parser.feed(event.text, decided[0]), timing, *decided)
             elif isinstance(event, TurnEnd) and not self._interrupted:
-                await self._send(self.parser.finish_line(), timing, ref, image)
+                await self._send(self.parser.finish_line(), timing, *decided)
         await task
 
     async def _send(self, updates: list[dict[str, Any]], timing: UnitTiming, ref: FrameRef, image: Image.Image) -> None:

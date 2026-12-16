@@ -6,6 +6,7 @@ import numpy as np
 from sd_server.engine import EngineConfig
 from sd_server.grounding.fake import FakeGrounder
 from sd_server.media import MediaConfig
+from sd_server.model.backend import Listening, Text, TurnEnd
 from sd_server.model.fake import FakeBackend
 from sd_server.simclient import NumberedVideoTrack, ToneAudioTrack, read_frame_number
 from swift_port import LiveActionGate, capture_unix, ready_commands
@@ -275,3 +276,25 @@ async def test_a_server_with_one_loaded_model_refuses_a_second_session_until_the
         await session.close()
     third = clients(running.url, video=NumberedVideoTrack(), audio=ToneAudioTrack(440.0))
     await third.connect()
+
+
+class LateBackend(FakeBackend):
+    def prefill(self, audio, frame, t):
+        super().prefill(audio, frame, t)
+        self.ends = [call.t for call in self.calls]
+
+    def generate(self):
+        if len(self.calls) == 4:
+            yield Text("click 500,500\n", self.ends[1])
+            yield TurnEnd()
+        else:
+            yield Listening()
+
+
+async def test_text_decided_on_an_earlier_frame_keeps_that_frames_capture_time(serve, clients):
+    backend = LateBackend([])
+    session, client, _ = await start(serve, clients, backend)
+    await until(lambda: len(updates(client)) >= 1)
+    [update] = [u for u in updates(client) if u["op"] == "ready"]
+    assert update["input_video_capture_ntp_ms"] == session.engine.timings[1].frame_capture_ntp_ms
+    assert update["input_video_capture_ntp_ms"] != session.engine.timings[3].frame_capture_ntp_ms

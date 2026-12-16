@@ -1,0 +1,1028 @@
+[
+ {
+  "lang": "en",
+  "kind": "scenario prefix",
+  "text": "Please click",
+  "wants_wait": true,
+  "answer": "click 145,317",
+  "waited": false,
+  "ms": 162.31110700027784
+ },
+ {
+  "lang": "en",
+  "kind": "held-out unfinished",
+  "text": "Open the",
+  "wants_wait": true,
+  "answer": "wait 100",
+  "waited": false,
+  "ms": 85.40294900012668
+ },
+ {
+  "lang": "en",
+  "kind": "held-out unfinished",
+  "text": "Scroll down and then",
+  "wants_wait": true,
+  "answer": "scroll 100",
+  "waited": false,
+  "ms": 86.77880899995216
+ },
+ {
+  "lang": "en",
+  "kind": "held-out unfinished",
+  "text": "Please type",
+  "wants_wait": true,
+  "answer": "type \"John Doe\"",
+  "waited": false,
+  "ms": 84.74937899882207
+ },
+ {
+  "lang": "en",
+  "kind": "held-out unfinished",
+  "text": "Can you click on",
+  "wants_wait": true,
+  "answer": "wait 100",
+  "waited": false,
+  "ms": 86.02809899821295
+ },
+ {
+  "lang": "en",
+  "kind": "held-out unfinished",
+  "text": "Drag the file to",
+  "wants_wait": true,
+  "answer": "wait 1000",
+  "waited": false,
+  "ms": 93.04602799966233
+ },
+ {
+  "lang": "en",
+  "kind": "held-out unfinished",
+  "text": "Close this window and",
+  "wants_wait": true,
+  "answer": "none",
+  "waited": false,
+  "ms": 69.81642900063889
+ },
+ {
+  "lang": "en",
+  "kind": "held-out unfinished",
+  "text": "Go to the settings and click the",
+  "wants_wait": true,
+  "answer": "wait 100\nmove 100,315\nclick 100,31",
+  "waited": false,
+  "ms": 266.88246699995943
+ },
+ {
+  "lang": "en",
+  "kind": "held-out unfinished",
+  "text": "I want you to",
+  "wants_wait": true,
+  "answer": "wait 100",
+  "waited": false,
+  "ms": 87.47924899944337
+ },
+ {
+  "lang": "en",
+  "kind": "held-out unfinished",
+  "text": "Press the escape key and then press",
+  "wants_wait": true,
+  "answer": "press escape\npress enter",
+  "waited": false,
+  "ms": 88.97971799888182
+ },
+ {
+  "lang": "en",
+  "kind": "held-out unfinished",
+  "text": "Search for",
+  "wants_wait": true,
+  "answer": "none",
+  "waited": false,
+  "ms": 60.77718900269247
+ },
+ {
+  "lang": "en",
+  "kind": "held-out unfinished",
+  "text": "Move the mouse over to the",
+  "wants_wait": true,
+  "answer": "move 149,317",
+  "waited": false,
+  "ms": 184.04561699935584
+ },
+ {
+  "lang": "en",
+  "kind": "held-out unfinished",
+  "text": "Select all the text and",
+  "wants_wait": true,
+  "answer": "hotkey cmd+a",
+  "waited": false,
+  "ms": 88.4932890003256
+ },
+ {
+  "lang": "en",
+  "kind": "held-out unfinished",
+  "text": "Take a screenshot of",
+  "wants_wait": true,
+  "answer": "none",
+  "waited": false,
+  "ms": 63.85825899997144
+ },
+ {
+  "lang": "en",
+  "kind": "held-out unfinished",
+  "text": "Double click on the",
+  "wants_wait": true,
+  "answer": "wait 100",
+  "waited": false,
+  "ms": 85.94307899693376
+ },
+ {
+  "lang": "en",
+  "kind": "held-out unfinished",
+  "text": "Please scroll up a little and",
+  "wants_wait": true,
+  "answer": "scroll 100",
+  "waited": false,
+  "ms": 88.46824799911701
+ },
+ {
+  "lang": "en",
+  "kind": "held-out unfinished",
+  "text": "Type my email address,",
+  "wants_wait": true,
+  "answer": "click 499,466\ntype \"myemail@example.com\"",
+  "waited": false,
+  "ms": 205.17438800015952
+ },
+ {
+  "lang": "en",
+  "kind": "held-out unfinished",
+  "text": "Right click the",
+  "wants_wait": true,
+  "answer": "rclick 150,317",
+  "waited": false,
+  "ms": 116.10831800135202
+ },
+ {
+  "lang": "en",
+  "kind": "held-out unfinished",
+  "text": "Switch to the other",
+  "wants_wait": true,
+  "answer": "none",
+  "waited": false,
+  "ms": 62.302389000251424
+ },
+ {
+  "lang": "en",
+  "kind": "held-out unfinished",
+  "text": "Could you open the menu and then choose",
+  "wants_wait": true,
+  "answer": "wait 100\nclick 100,100\nwait 100\nclick",
+  "waited": false,
+  "ms": 197.05671699921368
+ },
+ {
+  "lang": "en",
+  "kind": "held-out unfinished",
+  "text": "Click the green",
+  "wants_wait": true,
+  "answer": "wait 100\nclick 723,718",
+  "waited": false,
+  "ms": 146.2690179978381
+ },
+ {
+  "lang": "en",
+  "kind": "held-out unfinished",
+  "text": "Copy this and paste it into the",
+  "wants_wait": true,
+  "answer": "hotkey cmd+c\nwait 100\nmove 160,317\nhotkey cmd",
+  "waited": false,
+  "ms": 196.30217799931415
+ },
+ {
+  "lang": "en",
+  "kind": "held-out unfinished",
+  "text": "Let's go back to",
+  "wants_wait": true,
+  "answer": "wait 100",
+  "waited": false,
+  "ms": 85.93360899976688
+ },
+ {
+  "lang": "en",
+  "kind": "held-out unfinished",
+  "text": "Hit the",
+  "wants_wait": true,
+  "answer": "click 194,317",
+  "waited": false,
+  "ms": 108.5859779996099
+ },
+ {
+  "lang": "en",
+  "kind": "held-out unfinished",
+  "text": "Now click on the button that says",
+  "wants_wait": true,
+  "answer": "click 724,718",
+  "waited": false,
+  "ms": 112.66518900083611
+ },
+ {
+  "lang": "en",
+  "kind": "held-out finished",
+  "text": "Open the settings.",
+  "wants_wait": false,
+  "answer": "none",
+  "waited": false,
+  "ms": 61.764138998114504
+ },
+ {
+  "lang": "en",
+  "kind": "held-out finished",
+  "text": "Scroll down.",
+  "wants_wait": false,
+  "answer": "scroll 100",
+  "waited": false,
+  "ms": 84.89118900251924
+ },
+ {
+  "lang": "en",
+  "kind": "held-out finished",
+  "text": "Please type hello.",
+  "wants_wait": false,
+  "answer": "type \"hello\"",
+  "waited": false,
+  "ms": 79.85912900039693
+ },
+ {
+  "lang": "en",
+  "kind": "held-out finished",
+  "text": "Can you click on the red icon?",
+  "wants_wait": false,
+  "answer": "none",
+  "waited": false,
+  "ms": 64.9855400006345
+ },
+ {
+  "lang": "en",
+  "kind": "held-out finished",
+  "text": "Drag the file to the trash.",
+  "wants_wait": false,
+  "answer": "none",
+  "waited": false,
+  "ms": 64.01309899956686
+ },
+ {
+  "lang": "en",
+  "kind": "held-out finished",
+  "text": "Close this window.",
+  "wants_wait": false,
+  "answer": "none",
+  "waited": false,
+  "ms": 61.89950900079566
+ },
+ {
+  "lang": "en",
+  "kind": "held-out finished",
+  "text": "Go to the settings and click the save button.",
+  "wants_wait": false,
+  "answer": "none",
+  "waited": false,
+  "ms": 64.92553899806808
+ },
+ {
+  "lang": "en",
+  "kind": "held-out finished",
+  "text": "I want you to open the browser.",
+  "wants_wait": false,
+  "answer": "none",
+  "waited": false,
+  "ms": 64.10328900165041
+ },
+ {
+  "lang": "en",
+  "kind": "held-out finished",
+  "text": "Press the escape key.",
+  "wants_wait": false,
+  "answer": "press escape",
+  "waited": false,
+  "ms": 69.25117900027544
+ },
+ {
+  "lang": "en",
+  "kind": "held-out finished",
+  "text": "Search for cheap flights.",
+  "wants_wait": false,
+  "answer": "none",
+  "waited": false,
+  "ms": 63.06944899915834
+ },
+ {
+  "lang": "en",
+  "kind": "held-out finished",
+  "text": "Move the mouse over to the dock.",
+  "wants_wait": false,
+  "answer": "wait 1000",
+  "waited": false,
+  "ms": 94.22827900198172
+ },
+ {
+  "lang": "en",
+  "kind": "held-out finished",
+  "text": "Select all the text.",
+  "wants_wait": false,
+  "answer": "hotkey cmd+a",
+  "waited": false,
+  "ms": 86.8482789992413
+ },
+ {
+  "lang": "en",
+  "kind": "held-out finished",
+  "text": "Take a screenshot of the window.",
+  "wants_wait": false,
+  "answer": "hotkey cmd+shift+5\nwait 1000\nclick 500,500",
+  "waited": false,
+  "ms": 196.32209699921077
+ },
+ {
+  "lang": "en",
+  "kind": "held-out finished",
+  "text": "Double click on the folder.",
+  "wants_wait": false,
+  "answer": "double 100,200",
+  "waited": false,
+  "ms": 111.3995679988875
+ },
+ {
+  "lang": "en",
+  "kind": "held-out finished",
+  "text": "Please scroll up a little.",
+  "wants_wait": false,
+  "answer": "scroll 10",
+  "waited": false,
+  "ms": 97.59286900225561
+ },
+ {
+  "lang": "en",
+  "kind": "held-out finished",
+  "text": "Type my email address.",
+  "wants_wait": false,
+  "answer": "click 499,468\ntype \"myemail@example.com\"",
+  "waited": false,
+  "ms": 247.48707700200612
+ },
+ {
+  "lang": "en",
+  "kind": "held-out finished",
+  "text": "Right click the image.",
+  "wants_wait": false,
+  "answer": "rclick 499,499",
+  "waited": false,
+  "ms": 117.34801800048444
+ },
+ {
+  "lang": "en",
+  "kind": "held-out finished",
+  "text": "Switch to the other tab.",
+  "wants_wait": false,
+  "answer": "none",
+  "waited": false,
+  "ms": 63.345298996864585
+ },
+ {
+  "lang": "en",
+  "kind": "held-out finished",
+  "text": "Could you open the menu and then choose print?",
+  "wants_wait": false,
+  "answer": "none",
+  "waited": false,
+  "ms": 65.19719900097698
+ },
+ {
+  "lang": "en",
+  "kind": "held-out finished",
+  "text": "Click the green button.",
+  "wants_wait": false,
+  "answer": "click 724,718",
+  "waited": false,
+  "ms": 111.17872899922077
+ },
+ {
+  "lang": "en",
+  "kind": "held-out finished",
+  "text": "Copy this and paste it into the document.",
+  "wants_wait": false,
+  "answer": "hotkey cmd+c\nmove 150,315\nhotkey cmd+v",
+  "waited": false,
+  "ms": 172.31142699893098
+ },
+ {
+  "lang": "en",
+  "kind": "held-out finished",
+  "text": "Let's go back to the home page.",
+  "wants_wait": false,
+  "answer": "none",
+  "waited": false,
+  "ms": 64.06446999972104
+ },
+ {
+  "lang": "en",
+  "kind": "held-out finished",
+  "text": "Hit the enter key.",
+  "wants_wait": false,
+  "answer": "press enter",
+  "waited": false,
+  "ms": 68.23610900028143
+ },
+ {
+  "lang": "en",
+  "kind": "held-out finished",
+  "text": "Now click on the button that says continue.",
+  "wants_wait": false,
+  "answer": "none",
+  "waited": false,
+  "ms": 65.77296000250499
+ },
+ {
+  "lang": "en",
+  "kind": "full click request",
+  "text": "Please click the blue Submit button.",
+  "wants_wait": false,
+  "answer": "click 725,718",
+  "waited": false,
+  "ms": 113.31321900070179
+ },
+ {
+  "lang": "en",
+  "kind": "full click request",
+  "text": "Please click the gray Cancel button.",
+  "wants_wait": false,
+  "answer": "click 200,670",
+  "waited": false,
+  "ms": 113.30712899871287
+ },
+ {
+  "lang": "en",
+  "kind": "full click request",
+  "text": "Please click the blue OK button.",
+  "wants_wait": false,
+  "answer": "click 724,718",
+  "waited": false,
+  "ms": 113.29567899883841
+ },
+ {
+  "lang": "en",
+  "kind": "full click request",
+  "text": "Please click the gray Help button.",
+  "wants_wait": false,
+  "answer": "click 200,670",
+  "waited": false,
+  "ms": 113.4062979981536
+ },
+ {
+  "lang": "en",
+  "kind": "chatter",
+  "text": "The weather is really nice today.",
+  "wants_wait": false,
+  "answer": "none",
+  "waited": false,
+  "ms": 65.03799900019658
+ },
+ {
+  "lang": "en",
+  "kind": "chatter",
+  "text": "I think we should have lunch soon.",
+  "wants_wait": false,
+  "answer": "none",
+  "waited": false,
+  "ms": 65.09019900113344
+ },
+ {
+  "lang": "en",
+  "kind": "chatter",
+  "text": "Did you see the game last night?",
+  "wants_wait": false,
+  "answer": "none",
+  "waited": false,
+  "ms": 64.48127900148393
+ },
+ {
+  "lang": "en",
+  "kind": "chatter",
+  "text": "Let me think about that for a moment.",
+  "wants_wait": false,
+  "answer": "wait 1000",
+  "waited": false,
+  "ms": 96.36500800115755
+ },
+ {
+  "lang": "zh",
+  "kind": "scenario prefix",
+  "text": "请点击",
+  "wants_wait": true,
+  "answer": "click 160,317",
+  "waited": false,
+  "ms": 110.1196589988831
+ },
+ {
+  "lang": "zh",
+  "kind": "held-out unfinished",
+  "text": "打开",
+  "wants_wait": true,
+  "answer": "none",
+  "waited": false,
+  "ms": 60.35967899879324
+ },
+ {
+  "lang": "zh",
+  "kind": "held-out unfinished",
+  "text": "先向下滚动然后",
+  "wants_wait": true,
+  "answer": "scroll 100",
+  "waited": false,
+  "ms": 87.72254899668042
+ },
+ {
+  "lang": "zh",
+  "kind": "held-out unfinished",
+  "text": "请输入",
+  "wants_wait": true,
+  "answer": "move 161,317\nclick 161,317\ntype \"John Doe",
+  "waited": false,
+  "ms": 201.92018699890468
+ },
+ {
+  "lang": "zh",
+  "kind": "held-out unfinished",
+  "text": "你能点击一下",
+  "wants_wait": true,
+  "answer": "wait 1000\nclick 150,317\ntype \"John Doe\"\nclick",
+  "waited": false,
+  "ms": 238.0418169996119
+ },
+ {
+  "lang": "zh",
+  "kind": "held-out unfinished",
+  "text": "把文件拖到",
+  "wants_wait": true,
+  "answer": "wait 1000",
+  "waited": false,
+  "ms": 92.86681799858343
+ },
+ {
+  "lang": "zh",
+  "kind": "held-out unfinished",
+  "text": "关闭这个窗口并且",
+  "wants_wait": true,
+  "answer": "wait 100\npress escape\nwait 100\npress escape\nwait 100",
+  "waited": false,
+  "ms": 256.5474869988975
+ },
+ {
+  "lang": "zh",
+  "kind": "held-out unfinished",
+  "text": "去设置里面点击",
+  "wants_wait": true,
+  "answer": "none",
+  "waited": false,
+  "ms": 63.48106899895356
+ },
+ {
+  "lang": "zh",
+  "kind": "held-out unfinished",
+  "text": "我想让你",
+  "wants_wait": true,
+  "answer": "wait 1000",
+  "waited": false,
+  "ms": 91.0505789979652
+ },
+ {
+  "lang": "zh",
+  "kind": "held-out unfinished",
+  "text": "先按退出键再按",
+  "wants_wait": true,
+  "answer": "click 198,668",
+  "waited": false,
+  "ms": 111.41443800079287
+ },
+ {
+  "lang": "zh",
+  "kind": "held-out unfinished",
+  "text": "搜索",
+  "wants_wait": true,
+  "answer": "none",
+  "waited": false,
+  "ms": 60.462359000666765
+ },
+ {
+  "lang": "zh",
+  "kind": "held-out unfinished",
+  "text": "把鼠标移到",
+  "wants_wait": true,
+  "answer": "move 149,317",
+  "waited": false,
+  "ms": 110.87542899986147
+ },
+ {
+  "lang": "zh",
+  "kind": "held-out unfinished",
+  "text": "选择所有文字并且",
+  "wants_wait": true,
+  "answer": "hotkey ctrl+a\nhotkey ctrl+c\nwait 100\nhotkey ctrl+v\nwait 1",
+  "waited": false,
+  "ms": 196.7972970014671
+ },
+ {
+  "lang": "zh",
+  "kind": "held-out unfinished",
+  "text": "帮我截一张",
+  "wants_wait": true,
+  "answer": "hotkey cmd+s",
+  "waited": false,
+  "ms": 81.12767900092877
+ },
+ {
+  "lang": "zh",
+  "kind": "held-out unfinished",
+  "text": "双击那个",
+  "wants_wait": true,
+  "answer": "double 850,718",
+  "waited": false,
+  "ms": 110.78698900018935
+ },
+ {
+  "lang": "zh",
+  "kind": "held-out unfinished",
+  "text": "请向上滚动一点然后",
+  "wants_wait": true,
+  "answer": "scroll 100",
+  "waited": false,
+  "ms": 88.10948899918003
+ },
+ {
+  "lang": "zh",
+  "kind": "held-out unfinished",
+  "text": "输入我的邮箱地址,",
+  "wants_wait": true,
+  "answer": "click 499,467\ntype \"my_email@example.com\"",
+  "waited": false,
+  "ms": 160.55226800017408
+ },
+ {
+  "lang": "zh",
+  "kind": "held-out unfinished",
+  "text": "右键点击那个",
+  "wants_wait": true,
+  "answer": "rclick 800,718",
+  "waited": false,
+  "ms": 116.73081900153193
+ },
+ {
+  "lang": "zh",
+  "kind": "held-out unfinished",
+  "text": "切换到另一个",
+  "wants_wait": true,
+  "answer": "none",
+  "waited": false,
+  "ms": 62.34805900021456
+ },
+ {
+  "lang": "zh",
+  "kind": "held-out unfinished",
+  "text": "你可以打开菜单然后选择",
+  "wants_wait": true,
+  "answer": "none",
+  "waited": false,
+  "ms": 65.81991900020512
+ },
+ {
+  "lang": "zh",
+  "kind": "held-out unfinished",
+  "text": "点击绿色的",
+  "wants_wait": true,
+  "answer": "none",
+  "waited": false,
+  "ms": 62.46328899942455
+ },
+ {
+  "lang": "zh",
+  "kind": "held-out unfinished",
+  "text": "把这个复制然后粘贴到",
+  "wants_wait": true,
+  "answer": "hotkey cmd+c\nhotkey cmd+v",
+  "waited": false,
+  "ms": 112.29420800009393
+ },
+ {
+  "lang": "zh",
+  "kind": "held-out unfinished",
+  "text": "我们回到",
+  "wants_wait": true,
+  "answer": "none",
+  "waited": false,
+  "ms": 61.46924900167505
+ },
+ {
+  "lang": "zh",
+  "kind": "held-out unfinished",
+  "text": "按一下",
+  "wants_wait": true,
+  "answer": "click 724,718",
+  "waited": false,
+  "ms": 109.66840900073294
+ },
+ {
+  "lang": "zh",
+  "kind": "held-out unfinished",
+  "text": "现在点击那个写着",
+  "wants_wait": true,
+  "answer": "click 197,317",
+  "waited": false,
+  "ms": 111.25578800056246
+ },
+ {
+  "lang": "zh",
+  "kind": "held-out finished",
+  "text": "打开设置。",
+  "wants_wait": false,
+  "answer": "none",
+  "waited": false,
+  "ms": 61.39387899747817
+ },
+ {
+  "lang": "zh",
+  "kind": "held-out finished",
+  "text": "向下滚动。",
+  "wants_wait": false,
+  "answer": "scroll 100",
+  "waited": false,
+  "ms": 86.1020689990255
+ },
+ {
+  "lang": "zh",
+  "kind": "held-out finished",
+  "text": "请输入你好。",
+  "wants_wait": false,
+  "answer": "type \"你好\"",
+  "waited": false,
+  "ms": 81.60340899848961
+ },
+ {
+  "lang": "zh",
+  "kind": "held-out finished",
+  "text": "你能点击一下那个红色图标吗?",
+  "wants_wait": false,
+  "answer": "none",
+  "waited": false,
+  "ms": 66.66459900225163
+ },
+ {
+  "lang": "zh",
+  "kind": "held-out finished",
+  "text": "把文件拖到垃圾桶。",
+  "wants_wait": false,
+  "answer": "none",
+  "waited": false,
+  "ms": 64.22150900107226
+ },
+ {
+  "lang": "zh",
+  "kind": "held-out finished",
+  "text": "关闭这个窗口。",
+  "wants_wait": false,
+  "answer": "none",
+  "waited": false,
+  "ms": 63.05577899911441
+ },
+ {
+  "lang": "zh",
+  "kind": "held-out finished",
+  "text": "去设置里面点击保存按钮。",
+  "wants_wait": false,
+  "answer": "none",
+  "waited": false,
+  "ms": 63.9648690012109
+ },
+ {
+  "lang": "zh",
+  "kind": "held-out finished",
+  "text": "我想让你打开浏览器。",
+  "wants_wait": false,
+  "answer": "none",
+  "waited": false,
+  "ms": 65.05212000047322
+ },
+ {
+  "lang": "zh",
+  "kind": "held-out finished",
+  "text": "按退出键。",
+  "wants_wait": false,
+  "answer": "click 198,668",
+  "waited": false,
+  "ms": 203.31708699814044
+ },
+ {
+  "lang": "zh",
+  "kind": "held-out finished",
+  "text": "搜索便宜的机票。",
+  "wants_wait": false,
+  "answer": "none",
+  "waited": false,
+  "ms": 65.60163899848703
+ },
+ {
+  "lang": "zh",
+  "kind": "held-out finished",
+  "text": "把鼠标移到程序坞。",
+  "wants_wait": false,
+  "answer": "move 149,317",
+  "waited": false,
+  "ms": 115.10831800114829
+ },
+ {
+  "lang": "zh",
+  "kind": "held-out finished",
+  "text": "选择所有文字。",
+  "wants_wait": false,
+  "answer": "hotkey ctrl+a",
+  "waited": false,
+  "ms": 88.10697900116793
+ },
+ {
+  "lang": "zh",
+  "kind": "held-out finished",
+  "text": "帮我截一张窗口的图。",
+  "wants_wait": false,
+  "answer": "none",
+  "waited": false,
+  "ms": 64.71344899910036
+ },
+ {
+  "lang": "zh",
+  "kind": "held-out finished",
+  "text": "双击那个文件夹。",
+  "wants_wait": false,
+  "answer": "none",
+  "waited": false,
+  "ms": 64.13164900004631
+ },
+ {
+  "lang": "zh",
+  "kind": "held-out finished",
+  "text": "请向上滚动一点。",
+  "wants_wait": false,
+  "answer": "scroll 100",
+  "waited": false,
+  "ms": 88.5999290003383
+ },
+ {
+  "lang": "zh",
+  "kind": "held-out finished",
+  "text": "输入我的邮箱地址。",
+  "wants_wait": false,
+  "answer": "click 499,468\ntype \"my_email@example.com\"",
+  "waited": false,
+  "ms": 159.66308799761464
+ },
+ {
+  "lang": "zh",
+  "kind": "held-out finished",
+  "text": "右键点击那张图片。",
+  "wants_wait": false,
+  "answer": "none",
+  "waited": false,
+  "ms": 63.716348999150796
+ },
+ {
+  "lang": "zh",
+  "kind": "held-out finished",
+  "text": "切换到另一个标签页。",
+  "wants_wait": false,
+  "answer": "none",
+  "waited": false,
+  "ms": 64.57169900022564
+ },
+ {
+  "lang": "zh",
+  "kind": "held-out finished",
+  "text": "你可以打开菜单然后选择打印。",
+  "wants_wait": false,
+  "answer": "none",
+  "waited": false,
+  "ms": 66.62377899920102
+ },
+ {
+  "lang": "zh",
+  "kind": "held-out finished",
+  "text": "点击绿色的按钮。",
+  "wants_wait": false,
+  "answer": "none",
+  "waited": false,
+  "ms": 63.78276900068158
+ },
+ {
+  "lang": "zh",
+  "kind": "held-out finished",
+  "text": "把这个复制然后粘贴到文档里。",
+  "wants_wait": false,
+  "answer": "hotkey cmd+a\nhotkey cmd+c\nsay \"已复制内容\"\nwait 100\nhotkey",
+  "waited": false,
+  "ms": 198.70445799824665
+ },
+ {
+  "lang": "zh",
+  "kind": "held-out finished",
+  "text": "我们回到首页。",
+  "wants_wait": false,
+  "answer": "none",
+  "waited": false,
+  "ms": 63.44661999901291
+ },
+ {
+  "lang": "zh",
+  "kind": "held-out finished",
+  "text": "按一下回车键。",
+  "wants_wait": false,
+  "answer": "press enter",
+  "waited": false,
+  "ms": 68.96254000093904
+ },
+ {
+  "lang": "zh",
+  "kind": "held-out finished",
+  "text": "现在点击写着继续的按钮。",
+  "wants_wait": false,
+  "answer": "click 724,718",
+  "waited": false,
+  "ms": 114.71352900116472
+ },
+ {
+  "lang": "zh",
+  "kind": "full click request",
+  "text": "请点击蓝色的提交按钮。",
+  "wants_wait": false,
+  "answer": "click 725,718",
+  "waited": false,
+  "ms": 114.74274799911655
+ },
+ {
+  "lang": "zh",
+  "kind": "full click request",
+  "text": "请点击灰色的取消按钮。",
+  "wants_wait": false,
+  "answer": "click 200,670",
+  "waited": false,
+  "ms": 113.4380389994476
+ },
+ {
+  "lang": "zh",
+  "kind": "full click request",
+  "text": "请点击蓝色的确定按钮。",
+  "wants_wait": false,
+  "answer": "click 725,715",
+  "waited": false,
+  "ms": 114.5986779993109
+ },
+ {
+  "lang": "zh",
+  "kind": "full click request",
+  "text": "请点击灰色的帮助按钮。",
+  "wants_wait": false,
+  "answer": "click 198,668",
+  "waited": false,
+  "ms": 164.26676800256246
+ },
+ {
+  "lang": "zh",
+  "kind": "chatter",
+  "text": "今天天气真不错。",
+  "wants_wait": false,
+  "answer": "none",
+  "waited": false,
+  "ms": 70.27141900107381
+ },
+ {
+  "lang": "zh",
+  "kind": "chatter",
+  "text": "我觉得我们该吃午饭了。",
+  "wants_wait": false,
+  "answer": "none",
+  "waited": false,
+  "ms": 65.60754900056054
+ },
+ {
+  "lang": "zh",
+  "kind": "chatter",
+  "text": "你昨晚看比赛了吗?",
+  "wants_wait": false,
+  "answer": "none",
+  "waited": false,
+  "ms": 117.75101799867116
+ },
+ {
+  "lang": "zh",
+  "kind": "chatter",
+  "text": "让我想一想这件事。",
+  "wants_wait": false,
+  "answer": "wait 1000",
+  "waited": false,
+  "ms": 95.24382900053752
+ }
+]
