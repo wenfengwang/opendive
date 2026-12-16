@@ -89,6 +89,13 @@ final class LiveOverlay {
         }
     }
 
+    /// Returns whether a drawn label with that id was found.
+    func update(_ update: LiveLabelUpdate) -> Bool {
+        let found = scene.update(update)
+        redraw()
+        return found
+    }
+
     private func rebuildWindows() {
         windows.forEach { $0.orderOut(nil) }
         windows = NSScreen.screens.compactMap { screen in

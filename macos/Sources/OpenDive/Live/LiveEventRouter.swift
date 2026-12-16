@@ -81,7 +81,10 @@ final class LiveEventRouter {
         case .safetyFinished(_, let outcome, let explanation, _):
             Self.log.info("Safety review \(outcome ?? "unknown", privacy: .public)")
             presenter.safetyCheckFinished(notice: LiveSafetyReview.notice(outcome: outcome, explanation: explanation))
-        case .labelUpdated, .accepted, .unknown:
+        case .labelUpdated(let update):
+            let found = overlay.update(update)
+            Self.log.info("Label update for \(update.labelID ?? "no id", privacy: .public): \(found ? "applied" : "no drawn label", privacy: .public)")
+        case .accepted, .unknown:
             break
         }
     }

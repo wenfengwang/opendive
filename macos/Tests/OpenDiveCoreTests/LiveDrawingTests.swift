@@ -365,6 +365,38 @@ struct LiveOverlaySceneTests {
         #expect(scene.items.compactMap(text) == ["second", "other"])
     }
 
+    @Test func aLabelUpdateChangesTheLabelWithThatID() throws {
+        var scene = LiveOverlayScene()
+        scene.apply(label("Working…", id: "status"), geometry: geometry)
+        scene.apply(label("other"), geometry: geometry)
+        let event = try LiveServerEvent.decode(Data(#"{"type":"computer.label.updated","label_id":"status","text":"Done","style":{"color":"green"}}"#.utf8))
+        guard case .labelUpdated(let update) = event else {
+            Issue.record("Expected a label update")
+            return
+        }
+        let updated = scene.update(update)
+        #expect(updated)
+        guard case .label(let changed) = try #require(scene.items.first).drawing else {
+            Issue.record("Expected a label")
+            return
+        }
+        #expect(changed.text == "Done")
+        #expect(changed.color == .named("green"))
+        #expect(changed.at == LivePicturePoint(x: 10, y: 10))
+        #expect(changed.textStyle == .body)
+        #expect(scene.items.compactMap(text) == ["Done", "other"])
+    }
+
+    @Test func aLabelUpdateForAnUnknownLabelChangesNothing() {
+        var scene = LiveOverlayScene()
+        scene.apply(label("a", id: "status"), geometry: geometry)
+        let before = scene
+        let missing = scene.update(LiveLabelUpdate(raw: ["label_id": .string("gone"), "text": .string("b")]))
+        let withoutID = scene.update(LiveLabelUpdate(raw: ["label": .string("b")]))
+        #expect(!missing && !withoutID)
+        #expect(scene == before)
+    }
+
     @Test func labelsWithoutAPositionAreNotDrawn() {
         var scene = LiveOverlayScene()
         let shown = scene.apply(label("spoken only", at: nil), geometry: geometry)

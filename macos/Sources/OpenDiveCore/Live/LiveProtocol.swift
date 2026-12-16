@@ -149,10 +149,37 @@ public struct LiveCommandUpdate: Equatable, Sendable {
     }
 }
 
+/// A `computer.label.updated` event: new text or style for the drawn label with `label_id`.
+/// Fields may sit on the event or in a `label` object; absent ones leave the label unchanged.
+public struct LiveLabelUpdate: Equatable, Sendable {
+    public let labelID: String?
+    public let text: String?
+    public let at: LivePicturePoint?
+    public let color: LiveDrawColor?
+    public let textStyle: LiveTextStyle?
+    public let raw: [String: LiveJSON]
+
+    public init(raw: [String: LiveJSON]) {
+        let label = raw["label"]?.objectValue ?? [:]
+        func field(_ names: String...) -> LiveJSON? {
+            names.lazy.compactMap { raw[$0] ?? label[$0] }.first
+        }
+        labelID = field("label_id", "labelID", "labelId")?.stringValue ?? label["id"]?.stringValue
+        let text = (field("text", "body")?.stringValue ?? raw["label"]?.stringValue)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        self.text = text?.isEmpty == false ? text : nil
+        at = LivePicturePoint.parse(field("at"))
+        let style = field("style")?.objectValue ?? [:]
+        color = LiveDrawColor.parse(style["color"]?.stringValue)
+        textStyle = LiveTextStyle.parse(style["text_style"]?.stringValue)
+        self.raw = raw
+    }
+}
+
 public enum LiveServerEvent: Equatable, Sendable {
     case sessionCreated(LiveSessionCreated)
     case commands([LiveCommandUpdate])
-    case labelUpdated([String: LiveJSON])
+    case labelUpdated(LiveLabelUpdate)
     case safetyStarted(checkID: String?, raw: [String: LiveJSON])
     case safetyFinished(checkID: String?, outcome: String?, explanation: String?, raw: [String: LiveJSON])
     case accepted([String: LiveJSON])
@@ -179,7 +206,7 @@ public enum LiveServerEvent: Equatable, Sendable {
             return .commands(updates)
 
         case "computer.label.updated":
-            return .labelUpdated(raw)
+            return .labelUpdated(LiveLabelUpdate(raw: raw))
 
         case "computer.safety.started":
             return .safetyStarted(checkID: raw["check_id"]?.stringValue ?? raw["checkID"]?.stringValue, raw: raw)

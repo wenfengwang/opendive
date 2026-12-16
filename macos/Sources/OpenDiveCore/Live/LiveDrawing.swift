@@ -356,6 +356,20 @@ public struct LiveOverlayScene: Equatable, Sendable {
         }
         return true
     }
+
+    /// Returns whether a drawn label with the update's id was found.
+    @discardableResult
+    public mutating func update(_ update: LiveLabelUpdate) -> Bool {
+        guard let id = update.labelID,
+              let index = items.firstIndex(where: { $0.id == id }),
+              case .label(var label) = items[index].drawing else { return false }
+        if let text = update.text { label.text = text }
+        if let at = update.at { label.at = at }
+        if let color = update.color { label.color = color }
+        if let textStyle = update.textStyle { label.textStyle = textStyle }
+        items[index].drawing = .label(label)
+        return true
+    }
 }
 
 extension FrameGeometry {

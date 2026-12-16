@@ -58,6 +58,32 @@ struct LiveProtocolTests {
         #expect(replies.first?.commandID == "cmd_1")
     }
 
+    @Test func decodesLabelUpdates() throws {
+        func update(_ json: String) throws -> LiveLabelUpdate? {
+            guard case .labelUpdated(let update) = try LiveServerEvent.decode(Data(json.utf8)) else { return nil }
+            return update
+        }
+        let flat = try #require(try update(#"{"type":"computer.label.updated","label_id":"status","text":"Saved","at":[5,6],"style":{"color":"red","text_style":"headline"}}"#))
+        #expect(flat.labelID == "status")
+        #expect(flat.text == "Saved")
+        #expect(flat.at == LivePicturePoint(x: 5, y: 6))
+        #expect(flat.color == .named("red"))
+        #expect(flat.textStyle == .headline)
+
+        let nested = try #require(try update(#"{"type":"computer.label.updated","label":{"id":"s","text":"Next"}}"#))
+        #expect(nested.labelID == "s")
+        #expect(nested.text == "Next")
+        #expect(nested.at == nil && nested.color == nil && nested.textStyle == nil)
+
+        let camel = try #require(try update(#"{"type":"computer.label.updated","labelID":"s","body":"B"}"#))
+        #expect(camel.labelID == "s")
+        #expect(camel.text == "B")
+
+        let titleOnly = try #require(try update(#"{"type":"computer.label.updated","label":"Play 2048"}"#))
+        #expect(titleOnly.labelID == nil)
+        #expect(titleOnly.text == "Play 2048")
+    }
+
     @Test func decodesErrorsAndUnknownEvents() throws {
         let errorData = Data(#"{"type":"error","event_id":"e","error":{"message":"A video track is required.","type":"invalid_request_error","code":"invalid_offer","param":""}}"#.utf8)
         guard case .serviceError(let error) = try LiveServerEvent.decode(errorData) else {
