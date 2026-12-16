@@ -120,6 +120,16 @@ final class LiveReplyPresenter {
         panel.updateTranscript("Microphone restored", isFinal: true)
     }
 
+    func safetyCheckStarted() {
+        cancelThinkingReset()
+        panel.updateStatus("Checking an action…")
+    }
+
+    func safetyCheckFinished(notice: String?) {
+        if let notice { panel.updateTranscript(notice, isFinal: true) }
+        panel.updateStatus(restingStatus)
+    }
+
     func notice(_ text: String) {
         panel.updateTranscript(text, isFinal: true)
     }

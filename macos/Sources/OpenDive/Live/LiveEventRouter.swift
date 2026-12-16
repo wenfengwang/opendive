@@ -66,7 +66,12 @@ final class LiveEventRouter {
             if error.code == "limit_exceeded" { onNotice?(error.message) }
         case .closed(let reason, _):
             onFailure?(reason.map { "The live session ended: \($0)" } ?? "The live session ended.")
-        case .labelUpdated, .safetyStarted, .safetyFinished, .accepted, .unknown:
+        case .safetyStarted:
+            presenter.safetyCheckStarted()
+        case .safetyFinished(_, let outcome, let explanation, _):
+            Self.log.info("Safety review \(outcome ?? "unknown", privacy: .public)")
+            presenter.safetyCheckFinished(notice: LiveSafetyReview.notice(outcome: outcome, explanation: explanation))
+        case .labelUpdated, .accepted, .unknown:
             break
         }
     }
