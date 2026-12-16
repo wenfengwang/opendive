@@ -51,6 +51,7 @@ private struct SettingsForm: View {
         VStack(spacing: 0) {
             Form {
                 ChatGPTAccountSettings(model: chatGPT)
+                LiveSessionSettingsView()
                 OpenAIVoiceSettingsView()
                 SettingsPermissions()
             }
