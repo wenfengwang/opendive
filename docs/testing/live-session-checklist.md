@@ -72,9 +72,9 @@ Useful log lines: `Server event:` (what the service sent), `Action <name>: <resu
 
 | ID | Behaviour | How to check | Expected | Status | Last checked | Notes |
 | --- | --- | --- | --- | --- | --- | --- |
-| D1 | Replies drawn on screen | Ask it to show its answer on screen, in red, larger, then clear it | Text appears, restyles and clears | Not built | 2026-12-15 | The model sent labels with position and style; nothing was drawn |
-| D2 | Shapes | Ask it to highlight an area | Rectangle or fill appears | Not built | | |
-| D3 | The model sees what the user sees | Ask it what it drew, or where the session bar is | It describes its own drawings and the bar | Not built | | The session bar and drawings are being added to the model's video |
+| D1 | Replies drawn on screen | Ask it to show its answer on screen, in red, larger, then clear it | Text appears, restyles and clears | Not run | | Built on 2026-12-15 |
+| D2 | Shapes | Ask it to highlight an area | Rectangle or fill appears | Not run | | Built on 2026-12-15 |
+| D3 | The model sees what the user sees | Ask it what it drew, or where the session bar is | It describes its own drawings and the bar | Not run | | The session bar and drawings are in the model's video since 2026-12-15 |
 
 ## Assistant behaviour
 
@@ -83,6 +83,7 @@ Useful log lines: `Server event:` (what the service sent), `Action <name>: <resu
 | A1 | Introduces itself as OpenDive | Ask who it is | "OpenDive" | Fail | 2026-12-15 | Introduced itself by another name twice |
 | A2 | Ends the session when asked | Ask it to end the session | Session stops | Not built | 2026-12-15 | It said it could not; no end command arrived |
 | A3 | Keeps the conversation's context | Refer back to something said earlier | It understands the reference | Open | 2026-12-15 | Once said it had no earlier context; needs a session record to diagnose |
+| A4 | Silent speaking mode | Choose Silent in Settings, start a session, ask it to do something | Replies only on screen, never read aloud | Not run | | |
 
 ## Scenarios from the user experience notes
 
