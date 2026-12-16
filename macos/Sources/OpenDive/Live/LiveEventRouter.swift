@@ -82,7 +82,7 @@ final class LiveEventRouter {
             Self.log.info("Safety review \(outcome ?? "unknown", privacy: .public)")
             presenter.safetyCheckFinished(notice: LiveSafetyReview.notice(outcome: outcome, explanation: explanation))
         case .labelUpdated(let update):
-            let found = overlay.update(update)
+            let found = changingDrawings(decidedAt: nil) { overlay.update(update) }
             Self.log.info("Label update for \(update.labelID ?? "no id", privacy: .public): \(found ? "applied" : "no drawn label", privacy: .public)")
         case .accepted, .unknown:
             break
@@ -95,7 +95,7 @@ final class LiveEventRouter {
             if let id { onResult?(LiveCommandResult(commandID: id, status: .failed, code: "invalid_command")) }
             return
         }
-        let outcome = overlay.apply(drawing)
+        let outcome = changingDrawings(decidedAt: capturedAt) { overlay.apply(drawing) }
         Self.log.info("Drawing \(command.type, privacy: .public): \(String(describing: outcome), privacy: .public)")
         if let id {
             let result = LiveCommandResult(commandID: id, result: outcome)
@@ -105,6 +105,15 @@ final class LiveEventRouter {
             recorder?.record(SessionEventKind.actionFinished, meta)
             onResult?(result)
         }
+    }
+
+    private func changingDrawings<Result>(decidedAt: Date?, _ change: () -> Result) -> Result {
+        let before = overlay.drawings
+        let result = change()
+        if overlay.drawings != before {
+            pipeline.drawingsChanged(decidedAt: decidedAt ?? Date())
+        }
+        return result
     }
 
     private func record(_ data: Data) {

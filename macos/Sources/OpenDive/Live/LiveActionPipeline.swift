@@ -7,7 +7,8 @@ import os
 ///
 /// Taking the mouse or keyboard does not clear the queue: commands that reach the gate while the
 /// user is in control, or that were decided from a frame older than the user's release, are
-/// skipped, so nothing from before the interruption is replayed.
+/// skipped, so nothing from before the interruption is replayed. Likewise a click or drag decided
+/// from a frame older than the last change to the overlay's drawings is skipped as stale.
 @MainActor
 final class LiveActionPipeline {
     private static let log = Logger(subsystem: "ai.opendive.mac", category: "live-actions")
@@ -91,13 +92,17 @@ final class LiveActionPipeline {
         gate.userReleasedControl(at: date)
     }
 
+    func drawingsChanged(decidedAt date: Date) {
+        gate.drawingsChanged(decidedAt: date)
+    }
+
     private func run(_ command: LiveComputerCommand, id: String?, capturedAt: Date?) async {
         let started = ContinuousClock.now
         let result: LiveInputResult
         if command.endsSession {
             executor.cancel()
             result = LiveComputerCommand.sessionEndedResult
-        } else if let skip = gate.admit(id, capturedAt: capturedAt) {
+        } else if let skip = gate.admit(id, capturedAt: capturedAt, pressesPointer: command.pressesPointer) {
             result = .skipped(skip)
         } else {
             result = await executor.perform(command)

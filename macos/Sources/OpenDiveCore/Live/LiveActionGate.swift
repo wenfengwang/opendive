@@ -15,24 +15,35 @@ public enum LiveCaptureTime {
 /// Taking the mouse or keyboard opens an interruption boundary: commands are refused while the
 /// user is in control, and afterwards only commands decided from a frame captured after the user
 /// let go may run. Earlier commands are never replayed.
+///
+/// A pointer press decided from a frame captured before the overlay's drawings last changed is
+/// skipped too, since the drawings may now cover what the model meant to press.
 public struct LiveActionGate: Sendable {
     private static let maximumCancelled = 256
     private var cancelled: Set<String> = []
     private var running: String?
     private var inControl = false
     private var releasedAt: Date?
+    private var drawingsChangedAt: Date?
 
     public init() {}
 
     public var userIsInControl: Bool { inControl }
 
     /// Returns nil when the command may run, and marks it running.
-    public mutating func admit(_ id: String?, capturedAt: Date?) -> LiveSkipReason? {
+    public mutating func admit(_ id: String?, capturedAt: Date?, pressesPointer: Bool = false) -> LiveSkipReason? {
         if let id, cancelled.remove(id) != nil { return .cancelledByService }
         if inControl { return .userInControl }
         if let releasedAt, let capturedAt, capturedAt < releasedAt { return .staleFrame }
+        if pressesPointer, let drawingsChangedAt, let capturedAt, capturedAt < drawingsChangedAt { return .staleFrame }
         running = id
         return nil
+    }
+
+    /// `decidedAt` is the capture time of the frame the drawing was decided from, or when it was
+    /// applied if unknown. Presses decided from that frame or later knew about the drawing.
+    public mutating func drawingsChanged(decidedAt: Date) {
+        drawingsChangedAt = max(drawingsChangedAt ?? decidedAt, decidedAt)
     }
 
     public mutating func finish(_ id: String?) {
@@ -64,5 +75,6 @@ public struct LiveActionGate: Sendable {
         running = nil
         inControl = false
         releasedAt = nil
+        drawingsChangedAt = nil
     }
 }

@@ -23,6 +23,8 @@ final class LiveOverlay {
 
     var windowNumbers: [Int] { windows.map(\.windowNumber) }
 
+    var drawings: [LiveOverlayScene.Item] { scene.items }
+
     func open() {
         guard screenObserver == nil else { return }
         rebuildWindows()

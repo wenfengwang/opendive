@@ -256,6 +256,14 @@ public extension LiveComputerCommand {
         }
     }
 
+    /// Whether the command presses a mouse button at a place on screen.
+    var pressesPointer: Bool {
+        switch self {
+        case .click, .drag: true
+        default: false
+        }
+    }
+
     /// The result reported for a command that ends the session.
     static let sessionEndedResult = LiveInputResult.done("ended session")
 

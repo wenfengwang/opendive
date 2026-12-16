@@ -75,6 +75,49 @@ struct LiveActionGateTests {
         #expect(skip == nil)
     }
 
+    @Test func pointerPressesFromBeforeADrawingChangeAreStale() {
+        var gate = LiveActionGate()
+        gate.drawingsChanged(decidedAt: t0.addingTimeInterval(5))
+        let stale = gate.admit("old", capturedAt: t0.addingTimeInterval(4), pressesPointer: true)
+        let sameFrame = gate.admit("same", capturedAt: t0.addingTimeInterval(5), pressesPointer: true)
+        let fresh = gate.admit("new", capturedAt: t0.addingTimeInterval(6), pressesPointer: true)
+        #expect(stale == .staleFrame)
+        #expect(sameFrame == nil)
+        #expect(fresh == nil)
+    }
+
+    @Test func drawingChangesDoNotHoldBackOtherCommands() {
+        var gate = LiveActionGate()
+        gate.drawingsChanged(decidedAt: t0.addingTimeInterval(5))
+        let typing = gate.admit("text", capturedAt: t0, pressesPointer: false)
+        let unknownFrame = gate.admit("click", capturedAt: nil, pressesPointer: true)
+        #expect(typing == nil)
+        #expect(unknownFrame == nil)
+    }
+
+    @Test func theLatestDrawingChangeCounts() {
+        var gate = LiveActionGate()
+        gate.drawingsChanged(decidedAt: t0.addingTimeInterval(8))
+        gate.drawingsChanged(decidedAt: t0.addingTimeInterval(3))
+        let skip = gate.admit("a", capturedAt: t0.addingTimeInterval(7), pressesPointer: true)
+        #expect(skip == .staleFrame)
+        gate.reset()
+        let afterReset = gate.admit("a", capturedAt: t0.addingTimeInterval(7), pressesPointer: true)
+        #expect(afterReset == nil)
+    }
+
+    @Test func clicksAndDragsPressThePointer() {
+        #expect(LiveComputerCommand.click(button: .left, count: 1, x: nil, y: nil).pressesPointer)
+        #expect(LiveComputerCommand.drag(button: .left, x: nil, y: nil).pressesPointer)
+        #expect(!LiveComputerCommand.move(x: nil, y: nil).pressesPointer)
+        #expect(!LiveComputerCommand.text("hi").pressesPointer)
+        #expect(!LiveComputerCommand.scroll(dx: 0, dy: 1).pressesPointer)
+    }
+
+    @Test func staleDrawingContextIsReportedAsStaleContext() {
+        #expect(LiveCommandResult(commandID: "a", result: .skipped(.staleFrame)).code == "stale_context")
+    }
+
     @Test func captureTimesConvertFromNTPMilliseconds() {
         let date = LiveCaptureTime.date(ntpMilliseconds: 4_006_363_027_617)
         #expect(abs(date.timeIntervalSince1970 - 1_797_374_227.617) < 0.001)
