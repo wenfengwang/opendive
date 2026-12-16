@@ -27,7 +27,7 @@ def main() -> None:
     parser.add_argument("--units", type=int, default=18)
     parser.add_argument("--lead", type=int, default=3)
     parser.add_argument("--layout", default="default")
-    parser.add_argument("--window", default="off")
+    parser.add_argument("--window", default="basic")
     args = parser.parse_args()
 
     backend = MiniCPMBackend(args.model, window=args.window)

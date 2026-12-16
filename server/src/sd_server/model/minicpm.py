@@ -32,7 +32,7 @@ class MiniCPMBackend:
         max_new_tokens_per_unit: int = 20,
         decode_mode: str = "sampling",
         temperature: float = 0.7,
-        window: str = "off",
+        window: str = "basic",
         window_high_tokens: int = 8000,
         window_low_tokens: int = 6000,
         interrupt_note: str | None = INTERRUPTED,

@@ -231,15 +231,16 @@ async def long(args, backend, grounder) -> dict:
     logging.getLogger().addHandler(handler)
     logging.getLogger().setLevel(logging.WARNING)
     rig = await open_rig(args, backend, grounder, image)
+    plan = LONG_PLAN + [(LONG_PLAN[-1][0] + 30 * k, "Please click the blue Submit button.", "click", "Submit") for k in range(1, int(args.duration // 30))]
+    plan = [step for step in plan if step[0] - plan[0][0] < args.duration - 25]
     await rig.engine_ready()
     base = rig.audio.position
-    for at, text, _, _ in LONG_PLAN:
-        if at - LONG_PLAN[0][0] < args.duration - 25:
-            rig.say(text, at=base + at - LONG_PLAN[0][0])
+    for at, text, _, _ in plan:
+        rig.say(text, at=base + at - plan[0][0])
     await rig.sleep(args.duration, sample_every=2.0)
     report = summarize(rig)
     outcomes = []
-    for (at, text, kind, target), speech in zip(LONG_PLAN, rig.speeches):
+    for (at, text, kind, target), speech in zip(plan, rig.speeches):
         window = [c for c in report["commands"] if speech["start"] <= c["t"] <= speech["start"] + 14]
         want = {"click": "computer.click", "text": "computer.text", "press": "computer.press", "scroll": "computer.scroll"}[kind]
         matching = [c for c in window if c["command"]["type"] == want]
@@ -368,7 +369,7 @@ def main() -> None:
     parser.add_argument("report")
     parser.add_argument("scenario", choices=["single", "interrupt", "long", "multistep", "concurrent"])
     parser.add_argument("--grounder-url", help="grounding server started with sd_server.grounding.serve")
-    parser.add_argument("--window", default="off")
+    parser.add_argument("--window", default="basic")
     parser.add_argument("--window-high", type=int, default=8000)
     parser.add_argument("--window-low", type=int, default=6000)
     parser.add_argument("--interrupt-note", help="text fed to the model after an interrupt; empty feeds nothing")

@@ -24,7 +24,7 @@ def main() -> None:
     parser.add_argument("--backend", choices=["script", "minicpm"], default="script")
     parser.add_argument("--model", default="openbmb/MiniCPM-o-4_5", help="MiniCPM-o weights directory or Hugging Face id")
     parser.add_argument("--grounder-url", help="grounding server (python -m sd_server.grounding.serve): the model describes targets and the grounder finds them")
-    parser.add_argument("--window", choices=["off", "basic", "context"], default="off", help="MiniCPM-o's sliding window over its context cache")
+    parser.add_argument("--window", choices=["off", "basic", "context"], default="basic", help="MiniCPM-o's sliding window over its context cache")
     parser.add_argument("--unit-seconds", type=float, default=1.0, help="media time per model step")
     args = parser.parse_args()
 
