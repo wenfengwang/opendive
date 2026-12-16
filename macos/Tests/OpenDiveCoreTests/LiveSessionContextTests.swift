@@ -21,6 +21,13 @@ struct LiveSessionContextTests {
         #expect(text.contains("Never click"))
     }
 
+    @Test func explainsTheMultiDisplayCompositeAndPeeking() {
+        let text = LiveSessionContext.instructions()
+        #expect(text.contains("numbered thumbnails"))
+        #expect(text.contains("Clicking a thumbnail shows that display in the large view"))
+        #expect(text.contains("stale_context"))
+    }
+
     @Test func explainsResultsAboutOpenDivesOwnWindows() {
         let text = LiveSessionContext.instructions()
         #expect(text.contains("opendive_frontmost"))
