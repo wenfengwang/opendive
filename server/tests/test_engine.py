@@ -254,3 +254,24 @@ async def test_a_grounder_that_fails_does_not_stop_later_commands(serve, clients
     await until(lambda: len(updates(client)) >= 1)
     assert [u["command"]["type"] for u in updates(client)] == ["computer.press"]
     assert session.engine.grounding[0]["found"] is False
+
+
+async def test_a_server_with_one_loaded_model_refuses_a_second_session_until_the_first_ends(serve, clients):
+    import pytest
+
+    from sd_server.simclient import SignalingError
+
+    backend = FakeBackend([None] * 40)
+    running = await serve(token=TOKEN, backend=lambda: backend, system_prompt="x", engine=EngineConfig(unit_seconds=UNIT), max_sessions=1,
+        media=MediaConfig(first_frame_timeout=5, clock_sync_timeout=3))
+    first = clients(running.url, video=NumberedVideoTrack(), audio=ToneAudioTrack(440.0))
+    await first.connect()
+    second = clients(running.url, video=NumberedVideoTrack(), audio=ToneAudioTrack(440.0))
+    with pytest.raises(SignalingError) as refused:
+        await second.connect()
+    assert refused.value.status == 503 and refused.value.body["error"]["code"] == "server_busy"
+    await first.close()
+    for session in running.sessions.values():
+        await session.close()
+    third = clients(running.url, video=NumberedVideoTrack(), audio=ToneAudioTrack(440.0))
+    await third.connect()

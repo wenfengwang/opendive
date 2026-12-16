@@ -2,7 +2,7 @@
 
     python tts_clips.py MODEL_DIR OUT_DIR TEXTS.json
 
-TEXTS.json is a list of strings. Writes OUT_DIR/<sha1 prefix>.wav per text and OUT_DIR/clips.json mapping text to file.
+TEXTS.json is a list of strings. Writes OUT_DIR/<sha1 prefix>.wav per text and adds it to OUT_DIR/clips.json, which maps text to file.
 The reference voice is assets/HT_ref_audio.wav in the model directory, as in the model card's TTS example.
 """
 
@@ -31,7 +31,8 @@ def main() -> None:
     model.init_tts()
     ref, _ = librosa.load(str(Path(model_dir) / "assets" / "HT_ref_audio.wav"), sr=16000, mono=True)
     system = {"role": "system", "content": ["模仿音频样本的音色并生成新的内容。", ref, "请用这种声音风格来为用户提供帮助。 直接作答，不要有冗余内容"]}
-    index = {}
+    index_path = out / "clips.json"
+    index = json.loads(index_path.read_text()) if index_path.exists() else {}
     for text in json.loads(Path(texts_file).read_text()):
         path = out / clip_name(text)
         model.chat(
@@ -40,7 +41,7 @@ def main() -> None:
         )
         index[text] = path.name
         print(text, "->", path.name, flush=True)
-    (out / "clips.json").write_text(json.dumps(index, ensure_ascii=False, indent=1))
+    index_path.write_text(json.dumps(index, ensure_ascii=False, indent=1))
 
 
 if __name__ == "__main__":

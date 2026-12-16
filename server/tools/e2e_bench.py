@@ -28,7 +28,9 @@ def main() -> None:
     parser.add_argument("--mode", choices=["direct", "grounded"], required=True)
     parser.add_argument("--grounder-url")
     parser.add_argument("--reps", type=int, default=5)
+    parser.add_argument("--rep-offset", type=int, default=0, help="first repetition number, for resuming or interleaving runs")
     parser.add_argument("--cases", default=",".join(CASES))
+    parser.add_argument("--no-jitter", action="store_true", help="keep the button positions of the step 4 smoke runs")
     parser.add_argument("--seconds", type=float, default=22)
     parser.add_argument("--lead", type=float, default=8)
     args = parser.parse_args()
@@ -44,13 +46,13 @@ def main() -> None:
 
         grounder = RemoteGrounder(args.grounder_url)
     for name in args.cases.split(","):
-        for rep in range(args.reps):
+        for rep in range(args.rep_offset, args.rep_offset + args.reps):
             path = out / f"{args.mode}-{name}-{rep}.json"
             if path.exists():
                 continue
             run_args = argparse.Namespace(
                 model=args.model, seconds=args.seconds, lead=args.lead, unit_seconds=1.0, voice="en-us",
-                interrupt_after=None, seed=rep, **CASES[name],
+                interrupt_after=None, seed=None if args.no_jitter else rep, **CASES[name],
             )
             report = asyncio.run(smoke.run(run_args, backend=backend, grounder=grounder))
             path.write_text(json.dumps(report, ensure_ascii=False, indent=1, default=str))

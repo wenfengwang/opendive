@@ -35,6 +35,7 @@ class MiniCPMBackend:
         window: str = "off",
         window_high_tokens: int = 8000,
         window_low_tokens: int = 6000,
+        interrupt_note: str | None = INTERRUPTED,
     ):
         import torch
         from transformers import AutoModel
@@ -56,6 +57,7 @@ class MiniCPMBackend:
         self.trace: list[dict[str, Any]] = []
         self._texts: list[str] = []
         self._interrupted = False
+        self.interrupt_note = interrupt_note
 
     def reset(self, system_prompt: str) -> None:
         self._texts.clear()
@@ -71,7 +73,8 @@ class MiniCPMBackend:
         if self._interrupted:
             self._interrupted = False
             self.duplex.current_turn_ended = True
-            self._texts.insert(0, INTERRUPTED)
+            if self.interrupt_note:
+                self._texts.insert(0, self.interrupt_note)
         texts = []
         if self.duplex.current_turn_ended:
             texts, self._texts = self._texts, []

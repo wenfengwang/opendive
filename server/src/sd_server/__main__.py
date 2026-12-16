@@ -8,7 +8,7 @@ from aiohttp import web
 from .app import SIGNALING_PATH, create_app
 from .engine import EngineConfig
 from .media import MediaConfig
-from .model.prompt import SYSTEM_PROMPT
+from .model.prompt import GROUNDED_PROMPT, SYSTEM_PROMPT
 from .script import default_script
 
 
@@ -23,6 +23,8 @@ def main() -> None:
     parser.add_argument("--media-log", type=float, default=0.0, help="log resolution, fps, bitrate and clock offset every N seconds")
     parser.add_argument("--backend", choices=["script", "minicpm"], default="script")
     parser.add_argument("--model", default="openbmb/MiniCPM-o-4_5", help="MiniCPM-o weights directory or Hugging Face id")
+    parser.add_argument("--grounder-url", help="grounding server (python -m sd_server.grounding.serve): the model describes targets and the grounder finds them")
+    parser.add_argument("--window", choices=["off", "basic", "context"], default="off", help="MiniCPM-o's sliding window over its context cache")
     parser.add_argument("--unit-seconds", type=float, default=1.0, help="media time per model step")
     args = parser.parse_args()
 
@@ -35,11 +37,18 @@ def main() -> None:
     if args.backend == "minicpm":
         from .model.minicpm import MiniCPMBackend
 
-        loaded = MiniCPMBackend(args.model)
+        loaded = MiniCPMBackend(args.model, window=args.window)
         backend = lambda: loaded
+    grounder = None
+    if args.grounder_url:
+        from .grounding.remote import RemoteGrounder
+
+        remote = RemoteGrounder(args.grounder_url)
+        grounder = lambda: remote
     app = create_app(token=args.token, script=partial(default_script, args.step_delay), record=sink,
         media=MediaConfig(audio_sample_rate=args.audio_rate), media_log_interval=args.media_log,
-        backend=backend, system_prompt=SYSTEM_PROMPT, engine=EngineConfig(unit_seconds=args.unit_seconds),
+        backend=backend, grounder=grounder, system_prompt=GROUNDED_PROMPT if grounder else SYSTEM_PROMPT, engine=EngineConfig(unit_seconds=args.unit_seconds),
+        max_sessions=1 if backend else None,
     )
     print(f"listening on http://{args.host}:{args.port}{SIGNALING_PATH}", file=sys.stderr)
     web.run_app(app, host=args.host, port=args.port, print=None)

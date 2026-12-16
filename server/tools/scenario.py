@@ -24,6 +24,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 sys.path.insert(0, str(Path(__file__).parents[1] / "tests"))
 import scene
 import smoke
+from gpu_peers import GpuPeers
 from sd_server.app import SIGNALING_PATH, SESSIONS, create_app
 from sd_server.engine import EngineConfig
 from sd_server.media import MediaConfig
@@ -100,6 +101,7 @@ class Rig:
     log: list = field(default_factory=list)
     seen: int = 0
     hooks: list = field(default_factory=list)
+    peers: GpuPeers | None = None
     samples: list = field(default_factory=list)
     interrupts: list = field(default_factory=list)
     speeches: list = field(default_factory=list)
@@ -171,7 +173,9 @@ async def open_rig(args, backend, grounder, image: Image.Image, prompt: str | No
 
     client = SimClient(str(server.make_url(SIGNALING_PATH)), provider, video=video, audio=audio)
     session_id = await client.connect()
+    peers = GpuPeers().start()
     rig = Rig(server, client, video, audio, server.app[SESSIONS][session_id], backend, Clips(getattr(args, "audio_dir", None)), getattr(args, "voice", "en-us"))
+    rig.peers = peers
     rig.hooks.extend(hooks)
     return rig
 
@@ -187,7 +191,7 @@ def summarize(rig: Rig) -> dict:
         "all_updates": [{"t": at, **u} for at, u in rig.updates() if u["op"] != "ready"],
         "timings": [{k: v for k, v in t.__dict__.items() if k in ("index", "prefill_ms", "generate_ms", "listened", "text", "behind", "audio_rms", "first_text_ms", "fed")} | {"end_rel": t.unit_end - rig.audio.started} for t in timings],
         "skipped_units": rig.session.engine.skipped_units, "grounding": rig.session.engine.grounding,
-        "rejected_lines": rig.session.engine.parser.rejected, "memory": rig.samples, "trace": rig.backend.trace[-400:],
+        "rejected_lines": rig.session.engine.parser.rejected, "memory": rig.samples, "gpu_peers": rig.peers.stop(), "trace": rig.backend.trace[-400:],
     }
 
 
@@ -404,6 +408,7 @@ def main() -> None:
     parser.add_argument("--window", default="off")
     parser.add_argument("--window-high", type=int, default=8000)
     parser.add_argument("--window-low", type=int, default=6000)
+    parser.add_argument("--interrupt-note", help="text fed to the model after an interrupt; empty feeds nothing")
     parser.add_argument("--audio-dir")
     parser.add_argument("--prompt-file")
     parser.add_argument("--voice", default="en-us")
@@ -426,7 +431,8 @@ def main() -> None:
     from sd_server.model.minicpm import MiniCPMBackend
 
     def load() -> MiniCPMBackend:
-        return MiniCPMBackend(args.model, window=args.window, window_high_tokens=args.window_high, window_low_tokens=args.window_low)
+        options = {} if args.interrupt_note is None else {"interrupt_note": args.interrupt_note or None}
+        return MiniCPMBackend(args.model, window=args.window, window_high_tokens=args.window_high, window_low_tokens=args.window_low, **options)
 
     grounder = None
     if args.grounder_url:

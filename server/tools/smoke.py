@@ -21,6 +21,7 @@ from aiortc import MediaStreamTrack
 sys.path.insert(0, str(Path(__file__).parent))
 sys.path.insert(0, str(Path(__file__).parents[1] / "tests"))
 import scene
+from gpu_peers import GpuPeers
 from sd_server.app import SIGNALING_PATH, SESSIONS, create_app
 from sd_server.engine import EngineConfig
 from sd_server.media import MediaConfig
@@ -115,6 +116,7 @@ async def run(args, backend=None, grounder=None) -> dict:
     target = next((b for b in buttons if b.label.lower() == (args.target or "").lower()), None)
     speech = scene.speak(args.utterance, voice=args.voice) if args.utterance else np.zeros(0, np.float32)
     backend = backend or MiniCPMBackend(args.model)
+    peers = GpuPeers().start()
     prompt = GROUNDED_PROMPT if grounder else SYSTEM_PROMPT
     server = TestServer(create_app(
         token="smoke", backend=lambda: backend, grounder=(lambda: grounder) if grounder else None, system_prompt=prompt, engine=EngineConfig(unit_seconds=args.unit_seconds),
@@ -174,7 +176,7 @@ async def run(args, backend=None, grounder=None) -> dict:
         "interrupted_at_s": None if interrupted_at is None else interrupted_at - audio.started,
         "grounding": session.engine.grounding, "grounded": grounder is not None, "trace": backend.trace, "frames_sent": video.count, "command_frames": session.log.command_frames,
         "events": [e for _, e in received if e["type"] != "computer.commands"],
-        "mem_gb": backend._torch.cuda.max_memory_allocated() / 2**30,
+        "gpu_peers": peers.stop(), "mem_gb": backend._torch.cuda.max_memory_allocated() / 2**30,
     }
     await client.close()
     await server.close()

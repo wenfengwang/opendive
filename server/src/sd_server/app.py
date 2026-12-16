@@ -54,6 +54,10 @@ async def _signal(request: web.Request) -> web.Response:
     except ProtocolError as error:
         return _json_error(error)
 
+    limit = config["max_sessions"]
+    if limit is not None and sum(1 for s in request.app[SESSIONS].values() if not s.closed.is_set()) >= limit:
+        return _json_error(ProtocolError(503, "server_busy", "The server is already running its maximum number of sessions.", type="server_error"))
+
     backend = config["backend"]
     session = Session(
         "rtc_" + uuid.uuid4().hex[:24],
@@ -119,12 +123,13 @@ def create_app(
     grounder: Callable[[], Grounder] | None = None,
     system_prompt: str = "",
     engine: EngineConfig = EngineConfig(),
+    max_sessions: int | None = None,
 ) -> web.Application:
     app = web.Application(client_max_size=protocol.MAX_BODY_BYTES)
     config: dict[str, Any] = {
         "token": token, "script": script, "clock": clock, "max_pending": max_pending, "record": record,
         "media": media, "media_log_interval": media_log_interval,
-        "backend": backend, "grounder": grounder, "system_prompt": system_prompt, "engine": engine,
+        "backend": backend, "grounder": grounder, "max_sessions": max_sessions, "system_prompt": system_prompt, "engine": engine,
     }
     app[CONFIG] = config
     app[SESSIONS] = {}
