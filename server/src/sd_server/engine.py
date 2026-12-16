@@ -1,17 +1,26 @@
-"""The unit loop that drives a streaming backend from a session's media and turns its text into commands."""
+"""The unit loop that drives a streaming backend from a session's media and turns its text into commands.
+
+Updates leave through one ordered outbox. A `ground` update waits there while the grounder finds its description on
+the full-resolution frame the command was decided from; everything behind it waits too, so commands keep the order
+the model wrote them in. An interrupt starts a new generation and whatever the old one still held is dropped.
+"""
 
 import asyncio
 import logging
 import time
 from collections.abc import Awaitable, Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from typing import Any
 
 import numpy as np
 
+from PIL import Image
+
+from .grounding.base import Grounder
 from .media import MediaIngest
 from .model.backend import Listening, StreamingBackend, Text, TurnEnd
-from .model.commandlang import CommandParser, FrameRef
+from .model.commandlang import CommandParser, FrameRef, place
 from .protocol import CommandResult
 
 log = logging.getLogger("sd_server")
@@ -50,13 +59,19 @@ class Engine:
     emit: Emit
     system_prompt: str
     config: EngineConfig = EngineConfig()
+    grounder: Grounder | None = None
     clock: Callable[[], float] = time.time
     parser: CommandParser = field(default_factory=CommandParser)
     timings: list[UnitTiming] = field(default_factory=list)
     skipped_units: int = 0
+    grounding: list[dict[str, Any]] = field(default_factory=list)
     _texts: list[str] = field(default_factory=list)
     _described: dict[str, str] = field(default_factory=dict)
     _interrupted: bool = False
+    _generation: int = 0
+    _outbox: asyncio.Queue = field(default_factory=asyncio.Queue)
+    _begun: set[str] = field(default_factory=set)
+    _grounding: ThreadPoolExecutor = field(default_factory=lambda: ThreadPoolExecutor(1, "grounder"))
 
     def add_text(self, text: str) -> None:
         self._texts.append(text)
@@ -71,14 +86,23 @@ class Engine:
 
     async def interrupt(self) -> None:
         self._interrupted = True
+        self._generation += 1
         self.backend.interrupt()
-        cancelled = self.parser.cancel()
+        cancelled = [u for u in self.parser.cancel() if u["command_id"] in self._begun]
         if cancelled:
             await self.emit(cancelled, None)
 
     async def run(self) -> None:
         loop = asyncio.get_running_loop()
         await loop.run_in_executor(None, self.backend.reset, self.system_prompt)
+        delivery = asyncio.create_task(self._deliver())
+        try:
+            await self._run_units()
+        finally:
+            delivery.cancel()
+            self._grounding.shutdown(wait=False, cancel_futures=True)
+
+    async def _run_units(self) -> None:
         unit = self.config.unit_seconds
         end = self.clock()
         index = 0
@@ -109,6 +133,7 @@ class Engine:
         timing.fed = list(texts)
         loop = asyncio.get_running_loop()
         events: asyncio.Queue = asyncio.Queue()
+        image = frame.image()
         self._interrupted = False
 
         def work() -> None:
@@ -116,7 +141,7 @@ class Engine:
             try:
                 for text in texts:
                     self.backend.add_text(text)
-                self.backend.prefill(audio, frame.image(), end)
+                self.backend.prefill(audio, image, end)
                 prefilled = time.perf_counter()
                 timing.prefill_ms = (prefilled - started) * 1000
                 for event in self.backend.generate():
@@ -137,24 +162,57 @@ class Engine:
                 break
             if isinstance(event, Listening):
                 timing.listened = True
-                await self._send(self.parser.finish_line(), timing, ref)
+                await self._send(self.parser.finish_line(), timing, ref, image)
             elif isinstance(event, Text) and not self._interrupted:
                 if timing.first_text_ms is None:
                     timing.first_text_ms = (at - started) * 1000
                 timing.text += event.text
-                await self._send(self.parser.feed(event.text, ref), timing, ref)
+                await self._send(self.parser.feed(event.text, ref), timing, ref, image)
             elif isinstance(event, TurnEnd) and not self._interrupted:
-                await self._send(self.parser.finish_line(), timing, ref)
+                await self._send(self.parser.finish_line(), timing, ref, image)
         await task
 
-    async def _send(self, updates: list[dict[str, Any]], timing: UnitTiming, ref: FrameRef) -> None:
+    async def _send(self, updates: list[dict[str, Any]], timing: UnitTiming, ref: FrameRef, image: Image.Image) -> None:
         if not updates:
             return
-        for update in updates:
-            if update["op"] == "ready":
-                self._described[update["command_id"]] = describe(update["command"])
         timing.emitted += len(updates)
-        await self.emit(updates, ref)
+        self._outbox.put_nowait((self._generation, updates, ref, image))
+
+    async def _deliver(self) -> None:
+        loop = asyncio.get_running_loop()
+        while True:
+            generation, updates, ref, image = await self._outbox.get()
+            out = []
+            for update in updates:
+                if generation != self._generation:
+                    break
+                if update["op"] == "ground":
+                    update = await self._ground(update, image, loop)
+                    if update is None:
+                        continue
+                    if generation != self._generation:
+                        break
+                if update["op"] == "begin":
+                    self._begun.add(update["command_id"])
+                elif update["op"] == "ready":
+                    self._described[update["command_id"]] = describe(update["command"])
+                out.append(update)
+            if out and generation == self._generation:
+                await self.emit(out, ref)
+
+    async def _ground(self, update: dict[str, Any], image: Image.Image, loop: asyncio.AbstractEventLoop) -> dict[str, Any] | None:
+        target = update["target"]
+        started = time.perf_counter()
+        located = None
+        if self.grounder is not None:
+            located = await loop.run_in_executor(self._grounding, self.grounder.locate, image, target)
+        self.grounding.append({"command_id": update["command_id"], "target": target, "ms": (time.perf_counter() - started) * 1000, "found": located is not None})
+        if located is None:
+            self.add_text(f'Command results: {update["command_id"]} {update["command"]["type"].removeprefix("computer.")} "{target}": failed (target not found on the screen)')
+            return None
+        command = place(update["command"], located.x, located.y)
+        placed = {k: v for k, v in update.items() if k not in ("target", "command")}
+        return {**placed, "op": "ready", "command": command}
 
     def _audio(self, end: float) -> np.ndarray | None:
         chunk = self.media.audio.window(end - self.config.unit_seconds, end)

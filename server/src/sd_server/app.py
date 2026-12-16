@@ -11,6 +11,7 @@ from aiohttp import web
 from . import protocol
 from .media import MediaConfig
 from .engine import EngineConfig
+from .grounding.base import Grounder
 from .model.backend import StreamingBackend
 from .protocol import ProtocolError
 from .script import Step, default_script
@@ -58,6 +59,7 @@ async def _signal(request: web.Request) -> web.Response:
         "rtc_" + uuid.uuid4().hex[:24],
         None if backend else config["script"](),
         backend=backend() if backend else None,
+        grounder=config["grounder"]() if config["grounder"] else None,
         system_prompt=config["system_prompt"],
         engine=config["engine"],
         clock=config["clock"],
@@ -114,6 +116,7 @@ def create_app(
     media: MediaConfig = MediaConfig(),
     media_log_interval: float = 0.0,
     backend: Callable[[], StreamingBackend] | None = None,
+    grounder: Callable[[], Grounder] | None = None,
     system_prompt: str = "",
     engine: EngineConfig = EngineConfig(),
 ) -> web.Application:
@@ -121,7 +124,7 @@ def create_app(
     config: dict[str, Any] = {
         "token": token, "script": script, "clock": clock, "max_pending": max_pending, "record": record,
         "media": media, "media_log_interval": media_log_interval,
-        "backend": backend, "system_prompt": system_prompt, "engine": engine,
+        "backend": backend, "grounder": grounder, "system_prompt": system_prompt, "engine": engine,
     }
     app[CONFIG] = config
     app[SESSIONS] = {}

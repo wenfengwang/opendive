@@ -4,6 +4,7 @@ import time
 import numpy as np
 
 from sd_server.engine import EngineConfig
+from sd_server.grounding.fake import FakeGrounder
 from sd_server.media import MediaConfig
 from sd_server.model.fake import FakeBackend
 from sd_server.simclient import NumberedVideoTrack, ToneAudioTrack, read_frame_number
@@ -15,9 +16,9 @@ UNIT = 0.25
 CAPTURE_TOLERANCE = 1 / 15
 
 
-async def start(serve, clients, backend, *, engine=EngineConfig(unit_seconds=UNIT), **client_options):
+async def start(serve, clients, backend, *, engine=EngineConfig(unit_seconds=UNIT), grounder=None, **client_options):
     running = await serve(
-        token=TOKEN, backend=lambda: backend, system_prompt="be brief", engine=engine,
+        token=TOKEN, backend=lambda: backend, grounder=(lambda: grounder) if grounder else None, system_prompt="be brief", engine=engine,
         media=MediaConfig(first_frame_timeout=5, clock_sync_timeout=3),
     )
     video = NumberedVideoTrack()
@@ -169,3 +170,75 @@ async def test_the_client_freshness_gate_refuses_commands_from_before_the_user_l
     after = [v for v, u in zip(verdicts, batch) if capture_unix(u) >= released]
     assert before and after
     assert set(before) == {"staleFrame"} and set(after) == {None}
+
+
+async def test_a_described_click_is_grounded_on_the_frame_of_the_unit_that_wrote_it(serve, clients):
+    backend = FakeBackend(['click "the Submit button"\n', None, None])
+    grounder = FakeGrounder({"the Submit button": (900.4, 500.6)})
+    session, client, _ = await start(serve, clients, backend, grounder=grounder)
+    await until(lambda: len(updates(client)) >= 1)
+    click = updates(client)[0]
+    assert click["op"] == "ready" and click["command"] == {"type": "computer.click", "button": "left", "at": [900, 501]}
+    assert grounder.calls == [((1280, 720), "the Submit button")]
+    unit = session.engine.timings[0]
+    assert read_frame_number(np.asarray(grounder.images[0])) == unit.frame_seq
+    assert click["input_video_capture_ntp_ms"] == unit.frame_capture_ntp_ms
+
+
+async def test_the_model_keeps_listening_while_a_slow_grounder_works_and_the_command_keeps_its_old_frame(serve, clients):
+    backend = FakeBackend(['click "the Submit button"\n'] + [None] * 8)
+    grounder = FakeGrounder({"the Submit button": (10, 20)}, delay=1.0)
+    session, client, _ = await start(serve, clients, backend, grounder=grounder)
+    await until(lambda: len(backend.calls) >= 4)
+    assert updates(client) == []
+    await until(lambda: len(updates(client)) >= 1)
+    assert len(backend.calls) >= 4
+    assert updates(client)[0]["input_video_capture_ntp_ms"] == session.engine.timings[0].frame_capture_ntp_ms
+    assert session.engine.grounding[0]["ms"] >= 1000
+
+
+async def test_commands_after_a_grounded_one_wait_for_it(serve, clients):
+    backend = FakeBackend(['click "the OK button"\n', "press enter\n", 'click 500,500\n', None, None])
+    grounder = FakeGrounder({"the OK button": (100, 100)}, delay=0.8)
+    session, client, _ = await start(serve, clients, backend, grounder=grounder)
+    await until(lambda: len(updates(client)) >= 3)
+    assert [u["command_id"] for u in updates(client)[:3]] == ["cmd_1", "cmd_2", "cmd_3"]
+    assert [u["command"]["type"] for u in updates(client)[:3]] == ["computer.click", "computer.press", "computer.click"]
+
+
+async def test_an_interrupt_drops_a_command_still_being_grounded_and_what_waited_behind_it(serve, clients):
+    backend = FakeBackend(['click "the OK button"\npress enter\n'] + [None] * 12)
+    grounder = FakeGrounder({"the OK button": (100, 100)}, delay=1.0)
+    session, client, _ = await start(serve, clients, backend, grounder=grounder)
+    await until(lambda: grounder.calls)
+    client.send("audio_clear")
+    await until(lambda: backend.interrupts == 1)
+    await asyncio.sleep(1.6)
+    assert updates(client) == []
+
+
+async def test_after_an_interrupt_the_next_request_is_grounded_and_sent(serve, clients):
+    backend = FakeBackend(['click "the OK button"\n'] + [None] * 3 + ['click "the Cancel button"\n'] + [None] * 8)
+    grounder = FakeGrounder({"the OK button": (100, 100), "the Cancel button": (300, 300)}, delay=0.6)
+    session, client, _ = await start(serve, clients, backend, grounder=grounder)
+    await until(lambda: grounder.calls)
+    client.send("audio_clear")
+    await until(lambda: len(updates(client)) >= 1, timeout=15)
+    assert [u["command"]["at"] for u in updates(client)] == [[300, 300]]
+
+
+async def test_a_description_the_grounder_cannot_find_sends_nothing_and_tells_the_model(serve, clients):
+    backend = FakeBackend(['click "the unicorn"\n', None, None, None])
+    session, client, _ = await start(serve, clients, backend, grounder=FakeGrounder())
+    await until(lambda: len(backend.calls) >= 4)
+    assert updates(client) == []
+    fed = [text for call in backend.calls for text in call.texts]
+    assert fed == ['Command results: cmd_1 click "the unicorn": failed (target not found on the screen)']
+    assert session.engine.grounding[0]["found"] is False
+
+
+async def test_a_description_without_a_grounder_is_reported_not_found(serve, clients):
+    backend = FakeBackend(['click "the OK button"\n', None, None])
+    session, client, _ = await start(serve, clients, backend)
+    await until(lambda: len(backend.calls) >= 3)
+    assert updates(client) == []

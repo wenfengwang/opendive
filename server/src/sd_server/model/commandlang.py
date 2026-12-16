@@ -6,9 +6,14 @@ writes each unit's text separately and may leave a space inside a number that st
 inside X,Y are ignored.
 
     click X,Y | double X,Y | rclick X,Y | move X,Y
+    click "description" | double "description" | rclick "description" | move "description"
     scroll DY[,DX]            pixels, positive scrolls down
     type "text" | say "text"  the closing quote may be left out, then the line ends the text
     press KEY | hotkey KEY+KEY | wait MS | finish
+
+A point verb with a description instead of X,Y is not a command yet: it comes out as a `ground` update holding the
+command without its position and the description, and whoever resolves the description on the frame the command was
+decided from completes it with `place`. The closing quote of a description ends the line.
 
 A command is announced with `begin` when its verb is read, `delta` carries typed or spoken text as it
 arrives, and `ready` closes it. Every update carries the capture time of the frame the command was
@@ -102,6 +107,8 @@ class CommandParser:
         verb = verb.lower()
         if space and verb in TEXT_VERBS:
             self._begin_text(verb, rest, out)
+        elif space and verb in POINT_VERBS and char == '"' and len(rest.strip()) > 2 and rest.strip().startswith('"'):
+            self._end_line(out)
 
     def _begin_text(self, verb: str, rest: str, out: list[dict[str, Any]]) -> None:
         rest = rest.lstrip()
@@ -170,6 +177,14 @@ class CommandParser:
     def _plain(self, line: str, frame: FrameRef, out: list[dict[str, Any]]) -> None:
         verb, _, rest = line.partition(" ")
         verb = verb.lower()
+        if verb in POINT_VERBS and not POINT.fullmatch(re.sub(r"\s+", "", rest)):
+            target = _description(rest)
+            if not any(char.isalpha() for char in target):
+                self.rejected.append(line)
+                return
+            kind, fields = POINT_VERBS[verb]
+            out.append(_update(frame, op="ground", command_id=self._new_id(), command={"type": kind, **fields}, target=target))
+            return
         command = _build(verb, rest.strip(), frame)
         if command is None:
             self.rejected.append(line)
@@ -187,6 +202,20 @@ def _update(frame: FrameRef, **fields: Any) -> dict[str, Any]:
     if frame.capture_ntp_ms is not None:
         fields["input_video_capture_ntp_ms"] = frame.capture_ntp_ms
     return fields
+
+
+def _description(rest: str) -> str:
+    rest = rest.strip()
+    if rest.startswith('"'):
+        rest = rest[1:].split('"')[0]
+    return rest.strip()
+
+
+def place(command: dict[str, Any], x: float, y: float) -> dict[str, Any]:
+    """The command of a `ground` update with its position in frame pixels."""
+    if command["type"] == "computer.move":
+        return {**command, "x": {"absolute": round(x)}, "y": {"absolute": round(y)}}
+    return {**command, "at": [round(x), round(y)]}
 
 
 def _axis(value: float, size: int) -> float:

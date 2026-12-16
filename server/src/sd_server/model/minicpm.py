@@ -1,5 +1,10 @@
 """MiniCPM-o 4.5 in full-duplex mode as a `StreamingBackend`.
 
+One instance is one session: the context cache of the language model lives in the wrapper, and the audio encoder cache
+and the streaming processor live in the loaded model, so two sessions need two loaded models.
+`window` is the model's own sliding window over the language model cache: "off", "basic" (drop the oldest units
+when the cache passes `window_high_tokens`, down to `window_low_tokens`) or "context".
+
 The duplex wrapper returns one result per unit, so text arrives in one `Text` event per unit, not token by token.
 Text input waits until the model's turn has ended: fed mid-turn, the model repeats it as its own output.
 """
@@ -27,6 +32,9 @@ class MiniCPMBackend:
         max_new_tokens_per_unit: int = 20,
         decode_mode: str = "sampling",
         temperature: float = 0.7,
+        window: str = "off",
+        window_high_tokens: int = 8000,
+        window_low_tokens: int = 6000,
     ):
         import torch
         from transformers import AutoModel
@@ -36,7 +44,10 @@ class MiniCPMBackend:
         )
         model.eval().to(device)
         self._torch = torch
-        self.duplex = model.as_duplex(generate_audio=False)
+        self.duplex = model.as_duplex(
+            generate_audio=False, sliding_window_mode=window,
+            basic_window_high_tokens=window_high_tokens, basic_window_low_tokens=window_low_tokens,
+        )
         self.max_new_tokens = max_new_tokens_per_unit
         self.decode_mode = decode_mode
         self.temperature = temperature
@@ -86,6 +97,9 @@ class MiniCPMBackend:
             yield Text(result["text"])
         if result["end_of_turn"]:
             yield TurnEnd()
+
+    def cache_tokens(self) -> int:
+        return self.duplex.decoder.get_cache_length()
 
     def interrupt(self) -> None:
         self._interrupted = True

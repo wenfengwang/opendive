@@ -125,7 +125,7 @@ def test_missing_capture_time_is_omitted():
 
 
 @pytest.mark.parametrize("line", [
-    "Sure, I will click the button", "click here", "click 1", "scroll down", "press", "hotkey cmd+", "wait soon",
+    "Sure, I will click the button", "click 500 300", "click 1", "scroll down", "press", "hotkey cmd+", "wait soon",
     "finish now", "drag 1,1", "",
 ])
 def test_unparseable_lines_are_rejected_and_produce_nothing(line):
@@ -148,3 +148,54 @@ def test_cancel_withdraws_an_open_text_command_and_drops_a_partial_line():
     parser.feed("click 9", F1)
     assert parser.cancel() == []
     assert parser.finish_line() == []
+
+
+def grounds(updates):
+    return [u for u in updates if u["op"] == "ground"]
+
+
+@pytest.mark.parametrize("line,target,command", [
+    ('click "the blue Submit button"', "the blue Submit button", {"type": "computer.click", "button": "left"}),
+    ('double "the file icon"', "the file icon", {"type": "computer.click", "button": "left", "count": 2}),
+    ('rclick "the desktop"', "the desktop", {"type": "computer.click", "button": "right"}),
+    ('move "the OK button"', "the OK button", {"type": "computer.move"}),
+    ("click the Cancel button", "the Cancel button", {"type": "computer.click", "button": "left"}),
+    ("click 提交按钮", "提交按钮", {"type": "computer.click", "button": "left"}),
+])
+def test_a_point_verb_with_a_description_asks_to_be_grounded(line, target, command):
+    parser, out = run(line + "\n")
+    assert out == [{"op": "ground", "command_id": "cmd_1", "input_video_capture_ntp_ms": 1000, "target": target, "command": command}]
+    assert parser.rejected == []
+
+
+def test_the_closing_quote_of_a_description_ends_the_line_without_a_newline():
+    _, out = run('click "the Submit', ' button"')
+    assert [u["target"] for u in grounds(out)] == ["the Submit button"]
+
+
+def test_an_opening_quote_alone_does_not_end_the_line():
+    _, out = run('click "', 'x"')
+    assert [u["target"] for u in grounds(out)] == ["x"]
+
+
+def test_a_description_keeps_the_frame_of_the_unit_where_the_verb_began():
+    _, out = run('click "the Sub', 'mit button"\n', frames=[F1, F2])
+    assert grounds(out)[0]["input_video_capture_ntp_ms"] == 1000
+
+
+def test_numbers_still_make_a_direct_click_and_descriptions_mix_with_other_commands():
+    _, out = run('click 500,500\nclick "the OK button"\npress enter\n')
+    assert [u["op"] for u in out] == ["ready", "ground", "ready"]
+    assert [u["command_id"] for u in out] == ["cmd_1", "cmd_2", "cmd_3"]
+
+
+def test_place_puts_a_position_into_a_grounded_command():
+    from sd_server.model.commandlang import place
+
+    assert place({"type": "computer.click", "button": "left", "count": 2}, 10.4, 20.6) == {"type": "computer.click", "button": "left", "count": 2, "at": [10, 21]}
+    assert place({"type": "computer.move"}, 5.0, 6.0) == {"type": "computer.move", "x": {"absolute": 5}, "y": {"absolute": 6}}
+
+
+def test_an_empty_description_is_rejected():
+    parser, out = run('click ""\n')
+    assert out == [] and parser.rejected == ['click ""']
