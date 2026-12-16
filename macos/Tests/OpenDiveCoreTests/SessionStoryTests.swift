@@ -55,7 +55,7 @@ struct SessionStoryTests {
         ], pictures: [9_000, 10_150, 11_000, 13_000])
         #expect(items.map(\.kind) == [
             .activity(text: "Drew 3 lines", picture: "frames/00011000.jpg", problem: false),
-            .activity(text: "Cleared the drawings", picture: "frames/00013000.jpg", problem: false),
+            .activity(text: "Cleared the drawings", picture: nil, problem: false),
         ])
     }
 

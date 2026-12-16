@@ -22,8 +22,8 @@ public struct SessionStoryItem: Equatable, Sendable, Identifiable {
 }
 
 /// Tells a session record as a conversation for people rather than developers. Each utterance is
-/// placed where it ended, repeated actions are grouped, and each group shows the first saved
-/// picture of the screen after it.
+/// placed where it ended, repeated actions are grouped, and each group that changed the screen
+/// shows the first saved picture after it.
 public enum SessionStory {
     public static func items(_ events: [SessionEvent], pictures: [Int] = []) -> [SessionStoryItem] {
         let transcripts = Dictionary(
@@ -38,8 +38,11 @@ public enum SessionStory {
 
         func flush() {
             guard let first = group.first, let last = group.last else { return }
-            let picture = pictures.first { $0 > last.ms }.map { String(format: "frames/%08d.jpg", $0) }
             let problem = first.meta["status"]?.stringValue != "succeeded"
+            let action = first.meta["action"]?.stringValue ?? ""
+            let picture = problem || unpictured.contains(action)
+                ? nil
+                : pictures.first { $0 > last.ms }.map { String(format: "frames/%08d.jpg", $0) }
             items.append(SessionStoryItem(id: first.seq, ms: first.ms, kind: .activity(text: describe(group), picture: picture, problem: problem)))
             group = []
         }
@@ -84,6 +87,7 @@ public enum SessionStory {
     }
 
     private static let hidden: Set<String> = ["computer.label", "label", "sleep"]
+    private static let unpictured: Set<String> = ["computer.clear", "move", "hold", "release"]
 
     private static func said(_ transcript: SessionEvent?) -> String {
         guard let transcript else { return "(no transcript)" }
