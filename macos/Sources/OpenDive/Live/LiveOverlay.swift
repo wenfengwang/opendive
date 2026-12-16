@@ -47,7 +47,7 @@ final class LiveOverlay {
             return .done("cleared drawings")
         case .label(let label) where label.at == nil:
             return .done("showed the label in the session bar")
-        case .label, .shape:
+        case .label, .shape, .line:
             return shown ? .done("drew") : .blocked(.noFrame)
         }
     }
@@ -120,6 +120,7 @@ private final class OverlayCanvas: NSView {
         for item in items {
             switch item.drawing {
             case .shape(let shape): draw(shape, geometry: item.geometry)
+            case .line(let line): draw(line, geometry: item.geometry)
             case .label(let label): draw(label, geometry: item.geometry)
             }
         }
@@ -144,6 +145,16 @@ private final class OverlayCanvas: NSView {
             path.lineWidth = 2
             path.stroke()
         }
+    }
+
+    private func draw(_ line: LiveDrawLine, geometry: FrameGeometry) {
+        let path = NSBezierPath()
+        path.move(to: local(line.from, geometry))
+        path.line(to: local(line.to, geometry))
+        path.lineWidth = CGFloat(line.width)
+        path.lineCapStyle = .round
+        Self.color(line.color).setStroke()
+        path.stroke()
     }
 
     private func draw(_ label: LiveDrawLabel, geometry: FrameGeometry) {

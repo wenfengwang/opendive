@@ -89,22 +89,50 @@ struct LiveDrawingTests {
         #expect(try drawing(#"{"type":"computer.fill","to":[10,20]}"#) == nil)
     }
 
+    @Test func parsesALineAsTheServiceSendsIt() throws {
+        let parsed = try drawing(#"{"from":[970,637],"style":{"stroke":"blue","width":4},"to":[954,661],"type":"computer.line"}"#)
+        #expect(parsed == .line(LiveDrawLine(
+            id: nil, from: LivePicturePoint(x: 970, y: 637), to: LivePicturePoint(x: 954, y: 661),
+            color: .named("blue"), width: 4
+        )))
+    }
+
+    @Test func linesDefaultToAThinPrimaryStroke() throws {
+        let plain = try drawing(#"{"type":"computer.line","from":[1,2],"to":[3,4]}"#)
+        #expect(plain == .line(LiveDrawLine(
+            id: nil, from: LivePicturePoint(x: 1, y: 2), to: LivePicturePoint(x: 3, y: 4),
+            color: .primary, width: LiveDrawLine.defaultWidth
+        )))
+        guard case .line(let colored) = try #require(try drawing(#"{"type":"computer.line","from":[1,2],"to":[3,4],"style":{"color":"red","width":0}}"#)) else {
+            Issue.record("Expected a line")
+            return
+        }
+        #expect(colored.color == .named("red"))
+        #expect(colored.width == LiveDrawLine.defaultWidth)
+    }
+
+    @Test func linesNeedBothEnds() throws {
+        #expect(try drawing(#"{"type":"computer.line","from":[10,20]}"#) == nil)
+        #expect(try drawing(#"{"type":"computer.line","to":[10,20]}"#) == nil)
+    }
+
     @Test func parsesClear() throws {
         #expect(try drawing(#"{"type":"computer.clear"}"#) == .clear)
     }
 
     @Test func knowsWhichCommandsAreDrawings() {
-        for type in ["computer.label", "label", "computer.rect", "computer.fill", "computer.clear"] {
+        for type in ["computer.label", "label", "computer.rect", "computer.fill", "computer.line", "computer.clear"] {
             #expect(LiveDrawCommand.handles(type), "\(type)")
         }
-        for type in ["computer.move", "computer.line", "computer.confirm"] {
+        for type in ["computer.move", "computer.confirm", "computer.teleport"] {
             #expect(!LiveDrawCommand.handles(type), "\(type)")
         }
     }
 
     @Test func drawingsAreNotInputCommands() throws {
         #expect(LiveComputerCommand.parse(try command(#"{"type":"computer.rect","from":[1,2],"to":[3,4]}"#)) == nil)
-        #expect(LiveComputerCommand.parse(try command(#"{"type":"computer.line","from":[1,2],"to":[3,4]}"#)) == .unsupported(type: "computer.line"))
+        #expect(LiveComputerCommand.parse(try command(#"{"type":"computer.line","from":[1,2],"to":[3,4]}"#)) == nil)
+        #expect(LiveComputerCommand.parse(try command(#"{"type":"computer.teleport","to":[3,4]}"#)) == .unsupported(type: "computer.teleport"))
     }
 }
 
@@ -188,6 +216,18 @@ struct LiveOverlaySceneTests {
         #expect(scene.items.allSatisfy { $0.geometry == geometry })
         let cleared = scene.apply(.clear, geometry: nil)
         #expect(cleared)
+        #expect(scene.items.isEmpty)
+    }
+
+    @Test func keepsLinesUntilCleared() {
+        var scene = LiveOverlayScene()
+        let line = LiveDrawLine(id: nil, from: LivePicturePoint(x: 0, y: 0), to: LivePicturePoint(x: 9, y: 9), color: .named("blue"), width: 4)
+        let shown = scene.apply(.line(line), geometry: geometry)
+        #expect(shown)
+        #expect(scene.items == [LiveOverlayScene.Item(drawing: .line(line), geometry: geometry)])
+        let shownWithoutADisplay = scene.apply(.line(line), geometry: nil)
+        #expect(!shownWithoutADisplay)
+        scene.apply(.clear, geometry: nil)
         #expect(scene.items.isEmpty)
     }
 

@@ -114,14 +114,34 @@ public struct LiveDrawShape: Equatable, Sendable {
     }
 }
 
+public struct LiveDrawLine: Equatable, Sendable {
+    public static let defaultWidth: Double = 2
+
+    public var id: String?
+    public var from: LivePicturePoint
+    public var to: LivePicturePoint
+    public var color: LiveDrawColor
+    /// Stroke width in screen points.
+    public var width: Double
+
+    public init(id: String?, from: LivePicturePoint, to: LivePicturePoint, color: LiveDrawColor, width: Double) {
+        self.id = id
+        self.from = from
+        self.to = to
+        self.color = color
+        self.width = width
+    }
+}
+
 /// A drawing command from `computer.commands`, shown to the user on top of the screen.
 public enum LiveDrawCommand: Equatable, Sendable {
     case label(LiveDrawLabel)
     case shape(LiveDrawShape)
+    case line(LiveDrawLine)
     case clear
 
     public static func handles(_ type: String) -> Bool {
-        ["computer.label", "label", "computer.rect", "computer.fill", "computer.clear"].contains(type)
+        ["computer.label", "label", "computer.rect", "computer.fill", "computer.line", "computer.clear"].contains(type)
     }
 
     /// Nil when the command is not a drawing or is missing what it needs.
@@ -152,6 +172,11 @@ public enum LiveDrawCommand: Equatable, Sendable {
             } else {
                 self = .shape(LiveDrawShape(id: id, from: from, to: to, fill: fill, stroke: stroke ?? color ?? (fill == nil ? .primary : nil)))
             }
+        case "computer.line":
+            guard let from = LivePicturePoint.parse(fields["from"]), let to = LivePicturePoint.parse(fields["to"]) else { return nil }
+            let color = LiveDrawColor.parse(style["stroke"]?.stringValue) ?? LiveDrawColor.parse(style["color"]?.stringValue) ?? .primary
+            let width = style["width"]?.doubleValue.flatMap { $0.isFinite && $0 > 0 ? $0 : nil } ?? LiveDrawLine.defaultWidth
+            self = .line(LiveDrawLine(id: id, from: from, to: to, color: color, width: width))
         case "computer.clear":
             self = .clear
         default:
@@ -168,6 +193,7 @@ public struct LiveOverlayScene: Equatable, Sendable {
         public enum Drawing: Equatable, Sendable {
             case label(LiveDrawLabel)
             case shape(LiveDrawShape)
+            case line(LiveDrawLine)
         }
 
         public var drawing: Drawing
@@ -177,6 +203,7 @@ public struct LiveOverlayScene: Equatable, Sendable {
             switch drawing {
             case .label(let label): label.id
             case .shape(let shape): shape.id
+            case .line(let line): line.id
             }
         }
     }
@@ -200,6 +227,8 @@ public struct LiveOverlayScene: Equatable, Sendable {
             drawing = .label(label)
         case .shape(let shape):
             drawing = .shape(shape)
+        case .line(let line):
+            drawing = .line(line)
         }
         guard let geometry else { return false }
         let item = Item(drawing: drawing, geometry: geometry)

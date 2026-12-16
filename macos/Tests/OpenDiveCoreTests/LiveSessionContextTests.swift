@@ -31,6 +31,7 @@ struct LiveSessionContextTests {
         let text = LiveSessionContext.instructions()
         #expect(!text.contains("Do not use drawing commands"))
         #expect(text.contains("appear on screen and in your video"))
+        #expect(text.contains("(label, rect, fill, line)"))
     }
 
     @Test func proactiveModeReadsRepliesAloudAndReportsProgress() {
