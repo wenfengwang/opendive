@@ -134,6 +134,17 @@ final class LiveReplyPresenter {
         panel.updateTranscript(text, isFinal: true)
     }
 
+    func reconnecting() {
+        cancelThinkingReset()
+        panel.updateStatus("Reconnecting…")
+    }
+
+    func noResponse() {
+        cancelThinkingReset()
+        panel.updateTranscript("No reply from the service yet. Try asking again.", isFinal: true)
+        panel.updateStatus(restingStatus)
+    }
+
     func level(_ value: Double) {
         panel.updateLevel(value)
     }

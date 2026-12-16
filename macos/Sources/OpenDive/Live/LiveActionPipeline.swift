@@ -52,6 +52,14 @@ final class LiveActionPipeline {
         gate.reset()
     }
 
+    /// Drops the commands of a lost connection and keeps the user's takeover state.
+    func connectionReset() {
+        let userInControl = gate.userIsInControl
+        stop()
+        start()
+        if userInControl { _ = gate.userTookControl() }
+    }
+
     func enqueue(_ command: LiveCommand, id: String?, capturedAt: Date?) {
         guard let parsed = LiveComputerCommand.parse(command) else {
             if let id { finish(LiveCommandResult(commandID: id, notExecuted: command.type), action: command.type) }

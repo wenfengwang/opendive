@@ -9,6 +9,7 @@ final class LiveEventRouter {
 
     var onReady: (() -> Void)?
     var onFailure: ((String) -> Void)?
+    var onConnectionLost: ((String) -> Void)?
     var onNotice: ((String) -> Void)?
     var onResult: ((LiveCommandResult) -> Void)?
     var recorder: SessionRecorder?
@@ -18,6 +19,7 @@ final class LiveEventRouter {
     private let pipeline: LiveActionPipeline
     private let overlay: LiveOverlay
     private var speech = LiveSpeechExtractor()
+    private var commands = LiveCommandLedger()
 
     init(presenter: LiveReplyPresenter, pipeline: LiveActionPipeline, overlay: LiveOverlay) {
         self.presenter = presenter
@@ -27,6 +29,12 @@ final class LiveEventRouter {
 
     func reset() {
         speech.reset()
+        commands.reset()
+    }
+
+    /// True once for each command issued on the current connection, whose result may be reported.
+    func claim(_ commandID: String) -> Bool {
+        commands.resolve(commandID)
     }
 
     func route(_ data: Data) {
@@ -52,6 +60,7 @@ final class LiveEventRouter {
                 pipeline.serviceCancelled(id)
             }
             for update in event.readyUpdates {
+                if let id = update.commandID { commands.issued(id) }
                 if LiveDrawCommand.handles(update.command.type) {
                     draw(update.command, id: update.commandID, capturedAt: update.capturedAt)
                 } else {
@@ -60,7 +69,7 @@ final class LiveEventRouter {
             }
         case .serviceError(let error) where error.endsSession:
             recordError(error)
-            onFailure?(error.message)
+            onConnectionLost?(error.message)
         case .serviceError(let error):
             recordError(error)
             Self.log.error("Service rejected a request (\(error.code ?? "", privacy: .public)): \(error.message, privacy: .public)")

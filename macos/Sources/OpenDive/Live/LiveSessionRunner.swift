@@ -46,8 +46,11 @@ final class LiveSessionRunner {
     private var router: LiveEventRouter?
     private var overlay: LiveOverlay?
     private var session: LiveWebRTCSession?
+    private var configuration: LiveWebRTCConfiguration?
+    private var generation = 0
+    private var connected = false
+    private let link = LiveConnectionLink()
     private var capture: LiveScreenCapture?
-    private var audioTap: LiveAudioTap?
     private var events: Task<Void, Never>?
     private var recorder: SessionRecorder?
     private var speech: SessionSpeechRecorder?
@@ -56,6 +59,11 @@ final class LiveSessionRunner {
     private var interruption = LiveInterruptionNotice()
     private var active = false
     private var reportedFailure = false
+    private var responseWatchdog = LiveResponseWatchdog()
+    private var responseCheck: Task<Void, Never>?
+    private var videoWatch: Task<Void, Never>?
+    private var reconnectPolicy = LiveReconnectPolicy()
+    private var reconnectTask: Task<Void, Never>?
 
     init(panel: PanelController, auth: ChatGPTAuth) {
         self.panel = panel
@@ -109,6 +117,9 @@ final class LiveSessionRunner {
         Self.log.info("Starting live session (speaking: \(preferences.speakingMode.rawValue, privacy: .public))")
         active = true
         reportedFailure = false
+        connected = false
+        responseWatchdog.reset()
+        reconnectPolicy.reset()
         presenter.reset()
         presenter.speaksReplies = preferences.speakingMode == .proactive
         presenter.connecting()
@@ -149,6 +160,7 @@ final class LiveSessionRunner {
             self?.presenter.ready()
         }
         router.onFailure = { [weak self] message in self?.fail(message) }
+        router.onConnectionLost = { [weak self] message in self?.connectionLost(reason: "service_error", message: message) }
         router.onNotice = { [weak self] message in self?.presenter.notice(message) }
         pipeline.onResult = { [weak self] result in self?.report(result) }
         router.onResult = { [weak self] result in self?.report(result) }
@@ -163,29 +175,22 @@ final class LiveSessionRunner {
         self.pipeline = pipeline
         self.router = router
 
-        let session = LiveWebRTCSession(
-            configuration: LiveWebRTCConfiguration(
-                context: LiveSessionContext.instructions(speakingMode: preferences.speakingMode),
-                videoWidth: target.width,
-                videoHeight: target.height,
-                videoFPS: LiveScreenCapture.defaultFPS,
-                minBitrateBps: 250_000,
-                currentBitrateBps: 1_000_000,
-                maxBitrateBps: 2_500_000
-            ),
-            tokenProvider: { [auth] forceRefresh in try await auth.accessToken(forceRefresh: forceRefresh) },
-            eventHandler: { [weak self] event in
-                Task { @MainActor in self?.handle(event) }
-            }
+        let configuration = LiveWebRTCConfiguration(
+            context: LiveSessionContext.instructions(speakingMode: preferences.speakingMode),
+            videoWidth: target.width,
+            videoHeight: target.height,
+            videoFPS: LiveScreenCapture.defaultFPS,
+            minBitrateBps: 250_000,
+            currentBitrateBps: 1_000_000,
+            maxBitrateBps: 2_500_000
         )
-        self.session = session
-        let tap = LiveAudioTap(session: session)
-        audioTap = tap
-        io.setLiveTap(tap)
+        self.configuration = configuration
+        let session = makeSession(configuration)
+        io.setLiveTap(link)
 
         do {
-            try await capture.start { [weak session] pixelBuffer, timestamp in
-                session?.pushVideoFrame(pixelBuffer, timestampNs: timestamp)
+            try await capture.start { [link] pixelBuffer, timestamp in
+                link.session?.pushVideoFrame(pixelBuffer, timestampNs: timestamp)
                 let now = Date()
                 guard let frames, let encoder, let recorder, frames.wantsFrame(at: now),
                       let jpeg = encoder.jpeg(from: pixelBuffer) else { return }
@@ -222,6 +227,7 @@ final class LiveSessionRunner {
             _ = try await session.start()
             Self.log.info("Live session connected")
             try Task.checkCancellation()
+            connectionOpened()
         } catch {
             Self.log.error("Live session start failed: \(error.localizedDescription, privacy: .public)")
             active = false
@@ -248,18 +254,177 @@ final class LiveSessionRunner {
 
     // MARK: - Events
 
-    private func handle(_ event: LiveSessionEvent) {
-        guard active else { return }
+    private func makeSession(_ configuration: LiveWebRTCConfiguration) -> LiveWebRTCSession {
+        generation += 1
+        let generation = generation
+        let session = LiveWebRTCSession(
+            configuration: configuration,
+            tokenProvider: { [auth] forceRefresh in try await auth.accessToken(forceRefresh: forceRefresh) },
+            eventHandler: { [weak self] event in
+                Task { @MainActor in self?.handle(event, generation: generation) }
+            }
+        )
+        self.session = session
+        link.session = session
+        return session
+    }
+
+    private func handle(_ event: LiveSessionEvent, generation: Int) {
+        guard active, generation == self.generation else { return }
         switch event {
         case .message(let data):
+            responseWatchdog.serviceEventReceived()
+            responseCheck?.cancel()
             router?.route(data)
         case .state(.failed):
-            fail("The live session connection failed.")
+            connectionLost(reason: "connection_failed", message: "The live session connection failed.")
         case .failed(let message):
-            fail(message)
+            connectionLost(reason: "connection_failed", message: message)
         case .dataChannelOpened, .state:
             break
         }
+    }
+
+    // MARK: - Health
+
+    private static var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
+
+    private func connectionOpened() {
+        connected = true
+        reconnectPolicy.connected(at: Self.now)
+        watchVideo()
+    }
+
+    /// Replaces a broken connection, keeping capture, overlay, recorder and the session bar.
+    /// Only events from the newest connection are handled, and only results for commands it
+    /// issued are reported to it.
+    private func connectionLost(reason: String, message: String) {
+        guard active, connected else { return }
+        connected = false
+        scheduleReconnect(reason: reason, message: message)
+    }
+
+    private func scheduleReconnect(reason: String, message: String) {
+        guard let delay = reconnectPolicy.nextDelay(at: Self.now) else {
+            fail(message)
+            return
+        }
+        let attempt = reconnectPolicy.attempt
+        Self.log.error("Live connection lost (\(reason, privacy: .public)): \(message, privacy: .public); reconnecting in \(delay) s, attempt \(attempt)")
+        recorder?.record(SessionEventKind.sessionReconnecting, [
+            "reason": .string(reason),
+            "message": .string(message),
+            "attempt": .number(Double(attempt)),
+            "delay_ms": .number((delay * 1000).rounded()),
+        ])
+        presenter.reconnecting()
+        dropConnection()
+        reconnectTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            guard !Task.isCancelled else { return }
+            await self?.reconnect(attempt: attempt)
+        }
+    }
+
+    private func reconnect(attempt: Int) async {
+        guard active, let configuration else { return }
+        let session = makeSession(configuration)
+        do {
+            _ = try await session.start()
+            guard active, session === self.session else { return }
+            Self.log.info("Live session reconnected")
+            recorder?.record(SessionEventKind.sessionReconnected, ["attempt": .number(Double(attempt))])
+            presenter.ready()
+            connectionOpened()
+        } catch {
+            guard active, session === self.session else { return }
+            scheduleReconnect(reason: "reconnect_failed", message: error.localizedDescription)
+        }
+    }
+
+    private func dropConnection() {
+        stopWatchdogs()
+        if let session { logSummary(session) }
+        session?.stop()
+        session = nil
+        link.session = nil
+        generation += 1
+        pipeline?.connectionReset()
+        router?.reset()
+    }
+
+    private func watchVideo() {
+        videoWatch?.cancel()
+        guard let session else { return }
+        let generation = generation
+        videoWatch = Task { [weak self, weak session] in
+            var watchdog = LiveVideoWatchdog()
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(2))
+                guard let session, !Task.isCancelled else { return }
+                let stats = await session.mediaStats()
+                let pushed = session.diagnostics().videoFramesPushed
+                switch watchdog.observe(framesPushed: pushed, framesEncoded: stats.framesEncoded, at: Self.now) {
+                case .waiting:
+                    continue
+                case .healthy:
+                    return
+                case .stalled:
+                    self?.videoStalled(framesPushed: pushed, summary: stats.summary, generation: generation)
+                    return
+                }
+            }
+        }
+    }
+
+    private func videoStalled(framesPushed: Int, summary: String, generation: Int) {
+        guard active, connected, generation == self.generation else { return }
+        Self.log.error("No video encoded after \(framesPushed) pushed frames: \(summary, privacy: .public)")
+        recorder?.record(SessionEventKind.healthNoVideo, [
+            "frames_pushed": .number(Double(framesPushed)),
+            "summary": .string(summary),
+        ])
+        connectionLost(reason: "no_video", message: "The screen video is not reaching the service.")
+    }
+
+    private func watchResponse() {
+        responseWatchdog.userSpeechEnded(at: Self.now)
+        responseCheck?.cancel()
+        let wait = Duration.seconds(responseWatchdog.timeout) + .milliseconds(100)
+        responseCheck = Task { [weak self] in
+            try? await Task.sleep(for: wait)
+            guard let self, !Task.isCancelled, self.active,
+                  self.responseWatchdog.isOverdue(at: Self.now) else { return }
+            self.noResponse()
+        }
+    }
+
+    private func noResponse() {
+        Self.log.error("No service event since the user stopped speaking")
+        presenter.noResponse()
+        var meta: [String: LiveJSON] = [
+            "utterance": .number(Double(utterance)),
+            "timeout_s": .number(responseWatchdog.timeout),
+        ]
+        guard let session, let recorder else {
+            recorder?.record(SessionEventKind.healthNoResponse, meta)
+            return
+        }
+        let diagnostics = session.diagnostics()
+        meta["messages_in"] = .number(Double(diagnostics.messagesReceived))
+        meta["frames_pushed"] = .number(Double(diagnostics.videoFramesPushed))
+        Task {
+            meta["summary"] = .string(await session.mediaReport())
+            recorder.record(SessionEventKind.healthNoResponse, meta)
+        }
+    }
+
+    private func stopWatchdogs() {
+        responseCheck?.cancel()
+        responseCheck = nil
+        responseWatchdog.reset()
+        videoWatch?.cancel()
+        videoWatch = nil
     }
 
     private func listen(_ event: ListenerEvent) {
@@ -267,12 +432,15 @@ final class LiveSessionRunner {
         case .speech(.started(let onset), _):
             Self.log.info("User speech started")
             utterance += 1
+            responseWatchdog.userSpeechStarted()
+            responseCheck?.cancel()
             recorder?.record(SessionEventKind.userSpeechStarted, ["utterance": .number(Double(utterance))])
             presenter.userSpeechStarted(at: onset)
         case .speech(.ended, _):
             Self.log.info("User speech ended")
             recorder?.record(SessionEventKind.userSpeechEnded, ["utterance": .number(Double(utterance))])
             logMedia(reason: "speech ended")
+            if connected { watchResponse() }
             presenter.userSpeechEnded()
         case .level(let level):
             presenter.level(level)
@@ -296,7 +464,10 @@ final class LiveSessionRunner {
 
     private func report(_ result: LiveCommandResult) {
         interruption.observe(result)
-        guard let session else { return }
+        guard let session, router?.claim(result.commandID) == true else {
+            Self.log.info("Not reporting a result for a command from an earlier connection")
+            return
+        }
         do {
             let eventID = try session.send(.commandResults([result]))
             var meta = result.recordMeta
@@ -373,6 +544,11 @@ final class LiveSessionRunner {
     // MARK: - Teardown
 
     private func teardown() {
+        reconnectTask?.cancel()
+        reconnectTask = nil
+        stopWatchdogs()
+        connected = false
+        generation += 1
         events?.cancel()
         events = nil
         pipeline?.stop()
@@ -385,14 +561,11 @@ final class LiveSessionRunner {
         monitor.onRelease = nil
         monitor.stop()
         io.setLiveTap(nil)
-        audioTap = nil
+        link.session = nil
         io.voice.onStartedSpeaking = nil
         io.voice.onFinishedSpeaking = nil
         io.voice.stopSpeaking()
-        if let session {
-            let diagnostics = session.diagnostics()
-            Self.log.info("Live session summary: videoFrames=\(diagnostics.videoFramesPushed) messages=\(diagnostics.messagesReceived) audioQueued=\(diagnostics.audioQueuedFrames) audioDelivered=\(diagnostics.audioDeliveredFrames) audioDropped=\(diagnostics.audioDroppedFrames)")
-        }
+        if let session { logSummary(session) }
         session?.stop()
         session = nil
         capture?.onError = nil
@@ -400,6 +573,11 @@ final class LiveSessionRunner {
         capture = nil
         recorder = nil
         speech = nil
+    }
+
+    private func logSummary(_ session: LiveWebRTCSession) {
+        let diagnostics = session.diagnostics()
+        Self.log.info("Live session summary: videoFrames=\(diagnostics.videoFramesPushed) messages=\(diagnostics.messagesReceived) audioQueued=\(diagnostics.audioQueuedFrames) audioDelivered=\(diagnostics.audioDeliveredFrames) audioDropped=\(diagnostics.audioDroppedFrames)")
     }
 
     private func endRecord(reason: String, message: String? = nil, waitsForTranscripts: Bool = true) {
@@ -463,11 +641,13 @@ final class LiveSessionRunner {
         onFailure?(clean.isEmpty ? "The live session ended unexpectedly." : clean)
     }
 
-    private final class LiveAudioTap: MicrophoneTap, @unchecked Sendable {
-        private weak var session: LiveWebRTCSession?
+    private final class LiveConnectionLink: MicrophoneTap, @unchecked Sendable {
+        private let lock = NSLock()
+        private weak var current: LiveWebRTCSession?
 
-        init(session: LiveWebRTCSession) {
-            self.session = session
+        var session: LiveWebRTCSession? {
+            get { lock.withLock { current } }
+            set { lock.withLock { current = newValue } }
         }
 
         func receive(samples: [Float], sampleRate: Double, endTime: TimeInterval) {

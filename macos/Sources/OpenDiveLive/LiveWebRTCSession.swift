@@ -314,7 +314,18 @@ public final class LiveWebRTCSession: @unchecked Sendable {
 
     /// What the peer connection has actually sent, from WebRTC's stats report.
     public func mediaReport() async -> String {
-        guard let peer = withStateLock({ peerConnection }) else { return "no peer connection" }
+        await mediaStats().summary
+    }
+
+    public struct MediaStats: Sendable {
+        public let summary: String
+        public let framesEncoded: Int?
+    }
+
+    public func mediaStats() async -> MediaStats {
+        guard let peer = withStateLock({ peerConnection }) else {
+            return MediaStats(summary: "no peer connection", framesEncoded: nil)
+        }
         return await withCheckedContinuation { continuation in
             peer.statistics { report in
                 let entries = report.statistics.values.map { stats in
@@ -323,7 +334,10 @@ public final class LiveWebRTCSession: @unchecked Sendable {
                         values: stats.values.mapValues { "\($0)" }
                     )
                 }
-                continuation.resume(returning: LiveMediaStatistics.summary(entries))
+                continuation.resume(returning: MediaStats(
+                    summary: LiveMediaStatistics.summary(entries),
+                    framesEncoded: LiveMediaStatistics.framesEncoded(entries)
+                ))
             }
         }
     }
