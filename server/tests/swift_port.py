@@ -140,3 +140,47 @@ def swift_fixtures() -> list[dict[str, Any]]:
             if isinstance(value, dict) and isinstance(value.get("type"), str):
                 found.append(value)
     return found
+
+
+class LiveActionGate:
+    """Port of macos/Sources/OpenDiveCore/Live/LiveActionGate.swift, with times as unix seconds."""
+
+    def __init__(self) -> None:
+        self.cancelled: set[str] = set()
+        self.running: str | None = None
+        self.in_control = False
+        self.released_at: float | None = None
+        self.drawings_changed_at: float | None = None
+        self.switched_at: float | None = None
+
+    def admit(self, command_id: str | None, captured_at: float | None, presses_pointer: bool = False) -> str | None:
+        if command_id is not None and command_id in self.cancelled:
+            self.cancelled.discard(command_id)
+            return "cancelledByService"
+        if self.in_control:
+            return "userInControl"
+        if self.released_at is not None and captured_at is not None and captured_at < self.released_at:
+            return "staleFrame"
+        if presses_pointer and self.drawings_changed_at is not None and captured_at is not None and captured_at < self.drawings_changed_at:
+            return "staleFrame"
+        if self.switched_at is not None and captured_at is not None and captured_at < self.switched_at:
+            return "staleFrame"
+        self.running = command_id
+        return None
+
+    def drawings_changed(self, decided_at: float) -> None:
+        self.drawings_changed_at = max(self.drawings_changed_at or decided_at, decided_at)
+
+    def user_took_control(self) -> str | None:
+        self.in_control = True
+        running, self.running = self.running, None
+        return running
+
+    def user_released_control(self, at: float) -> None:
+        self.in_control = False
+        self.released_at = at
+
+
+def capture_unix(update: dict[str, Any]) -> float | None:
+    ntp_ms = update.get("input_video_capture_ntp_ms")
+    return None if ntp_ms is None else ntp_ms / 1000 - 2_208_988_800

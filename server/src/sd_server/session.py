@@ -11,6 +11,9 @@ from aiortc import RTCConfiguration, RTCPeerConnection, RTCSessionDescription
 from . import protocol
 from .media import MediaConfig, MediaIngest
 from .protocol import ClientEventError, CommandResult
+from .engine import Engine, EngineConfig
+from .model.backend import StreamingBackend
+from .model.commandlang import FrameRef
 from .script import Step
 
 log = logging.getLogger("sd_server")
@@ -38,8 +41,11 @@ class Session:
     def __init__(
         self,
         session_id: str,
-        script: list[Step],
+        script: list[Step] | None = None,
         *,
+        backend: StreamingBackend | None = None,
+        system_prompt: str = "",
+        engine: EngineConfig = EngineConfig(),
         clock: Callable[[], float] = time.time,
         max_pending: int = protocol.MAX_PENDING_RESULTS,
         results_timeout: float = 5.0,
@@ -49,7 +55,11 @@ class Session:
         self.log = SessionLog()
         self.closed = asyncio.Event()
         self.script_finished = asyncio.Event()
-        self._script = script
+        self._script = script or []
+        self._backend = backend
+        self._system_prompt = system_prompt
+        self._engine_config = engine
+        self.engine: Engine | None = None
         self._clock = clock
         self._max_pending = max_pending
         self.media = MediaIngest(media, wall=clock)
@@ -101,7 +111,7 @@ class Session:
         self.log.record("sent", event)
 
     def _on_open(self) -> None:
-        self._spawn(self._run_script())
+        self._spawn(self._run_engine() if self._backend else self._run_script())
 
     def _on_connection_state(self) -> None:
         if self._pc.connectionState in ("failed", "closed"):
@@ -123,6 +133,18 @@ class Session:
             log.warning("session %s: %d commands never answered", self.id, len(self._pending))
         self.script_finished.set()
 
+    async def _run_engine(self) -> None:
+        self._send(protocol.session_created(self.id))
+        await self.media.wait_ready()
+        self.engine = Engine(
+            self._backend, self.media, self._emit_updates, self._system_prompt, self._engine_config, clock=self._clock,
+        )
+        if self.log.context:
+            self.engine.add_text(f"User context: {self.log.context}")
+        for text in self.log.text_appends:
+            self.engine.add_text(text)
+        await self.engine.run()
+
     async def _all_answered(self) -> None:
         while self._pending:
             self._pending_changed.clear()
@@ -132,7 +154,15 @@ class Session:
         if event["type"] != "computer.commands":
             self._send(event)
             return
-        issued = {u["command_id"] for u in event["updates"] if u["op"] == "ready"}
+        # The capture time names the frame the command is decided from, on the Mac's clock. A script has no
+        # frame of its own, so it takes the newest. Swift reads a missing field as unknown and does not gate on it.
+        frame = self.media.video.latest()
+        capture = frame.capture_ntp_ms if frame else None
+        updates = [{**u, "input_video_capture_ntp_ms": capture} if capture is not None else dict(u) for u in event["updates"]]
+        await self._emit_updates(updates, FrameRef(capture, frame.width, frame.height, frame.seq, frame.capture_basis) if frame else None)
+
+    async def _emit_updates(self, updates: list[dict[str, Any]], ref: FrameRef | None) -> None:
+        issued = {u["command_id"] for u in updates if u["op"] == "ready"}
         warned = False
         while len(self._pending | issued) > self._max_pending:
             if not warned:
@@ -144,19 +174,14 @@ class Session:
             await self._pending_changed.wait()
         self._pending |= issued
         self._batch_seq += 1
-        # The field names the capture time of the frame the command is decided from, on the Mac's clock.
-        # Swift reads a missing field as unknown and does not gate on it, so it is omitted without a frame.
-        frame = self.media.video.latest()
-        capture = frame.capture_ntp_ms if frame else None
-        updates = [{**u, "input_video_capture_ntp_ms": capture} if capture is not None else dict(u) for u in event["updates"]]
         for u in updates:
             self.log.command_frames.append({
                 "command_id": u["command_id"], "op": u["op"], "batch_seq": self._batch_seq,
-                "frame_seq": frame.seq if frame else None,
-                "capture_ntp_ms": capture,
-                "capture_basis": frame.capture_basis if frame else None,
+                "frame_seq": ref.seq if ref else None,
+                "capture_ntp_ms": u.get("input_video_capture_ntp_ms"),
+                "capture_basis": ref.basis if ref else None,
             })
-        self._send({"type": event["type"], "batch_seq": self._batch_seq, "updates": updates})
+        self._send({"type": "computer.commands", "batch_seq": self._batch_seq, "updates": updates})
 
     def _on_message(self, raw: str | bytes) -> None:
         try:
@@ -192,14 +217,22 @@ class Session:
             self.log.results.extend(results)
             self._pending -= set(ids)
             self._pending_changed.set()
+            if self.engine:
+                self.engine.report(results)
+                if any(r.status == "interrupted" for r in results):
+                    self._spawn(self.engine.interrupt())
         elif kind == "input.text.append":
             text = message.get("text")
             if not isinstance(text, str) or not text:
                 raise ClientEventError("Expected non-empty text.", client_event_id=event_id)
             self.log.text_appends.append(text)
+            if self.engine:
+                self.engine.add_text(text)
             self._send(protocol.accepted_event(event_id))
         elif kind == "audio_clear":
             self.log.audio_clears += 1
+            if self.engine:
+                self._spawn(self.engine.interrupt())
         else:
             raise ClientEventError("Expected a valid computer-profile event.", client_event_id=event_id)
 

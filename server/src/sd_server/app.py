@@ -10,6 +10,8 @@ from aiohttp import web
 
 from . import protocol
 from .media import MediaConfig
+from .engine import EngineConfig
+from .model.backend import StreamingBackend
 from .protocol import ProtocolError
 from .script import Step, default_script
 from .session import Session, dumps_record
@@ -51,9 +53,13 @@ async def _signal(request: web.Request) -> web.Response:
     except ProtocolError as error:
         return _json_error(error)
 
+    backend = config["backend"]
     session = Session(
         "rtc_" + uuid.uuid4().hex[:24],
-        config["script"](),
+        None if backend else config["script"](),
+        backend=backend() if backend else None,
+        system_prompt=config["system_prompt"],
+        engine=config["engine"],
         clock=config["clock"],
         max_pending=config["max_pending"],
         media=config["media"],
@@ -107,11 +113,15 @@ def create_app(
     record: Callable[[str], None] | None = None,
     media: MediaConfig = MediaConfig(),
     media_log_interval: float = 0.0,
+    backend: Callable[[], StreamingBackend] | None = None,
+    system_prompt: str = "",
+    engine: EngineConfig = EngineConfig(),
 ) -> web.Application:
     app = web.Application(client_max_size=protocol.MAX_BODY_BYTES)
     config: dict[str, Any] = {
         "token": token, "script": script, "clock": clock, "max_pending": max_pending, "record": record,
         "media": media, "media_log_interval": media_log_interval,
+        "backend": backend, "system_prompt": system_prompt, "engine": engine,
     }
     app[CONFIG] = config
     app[SESSIONS] = {}
