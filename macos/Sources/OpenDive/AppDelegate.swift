@@ -90,7 +90,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        controller.reopen()
+        reopen()
         return true
     }
 
@@ -221,7 +221,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func stopSession() {
         if controller.machine.isInSession { controller.stop() } else { endSession() }
     }
-    @objc private func reopen() { controller.reopen() }
+    @objc private func reopen() {
+        if onboarding.showsAtLaunch {
+            onboarding.show()
+        } else {
+            controller.reopen()
+        }
+    }
     @objc private func closeWindow() {
         if settings.isKeyWindow {
             settings.close()
