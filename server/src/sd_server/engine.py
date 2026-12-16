@@ -37,6 +37,7 @@ class UnitTiming:
     first_text_ms: float | None = None
     generate_ms: float = 0.0
     listened: bool = False
+    audio_rms: float = 0.0
     text: str = ""
     emitted: int = 0
 
@@ -102,6 +103,7 @@ class Engine:
         timing = UnitTiming(index, end, frame.seq, ref.capture_ntp_ms, behind=behind)
         self.timings.append(timing)
         audio = self._audio(end)
+        timing.audio_rms = 0.0 if audio is None else float(np.sqrt(np.mean(np.square(audio))))
         texts, self._texts = self._texts, []
         loop = asyncio.get_running_loop()
         events: asyncio.Queue = asyncio.Queue()
