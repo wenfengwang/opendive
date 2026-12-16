@@ -117,24 +117,10 @@ case "export":
     let archive = resolve(arguments.first)
     let name = archive.directory.lastPathComponent
     let destination = URL(fileURLWithPath: output ?? FileManager.default.currentDirectoryPath + "/opendive-\(name).zip")
-    let staging = FileManager.default.temporaryDirectory.appendingPathComponent("opendive-export-\(UUID().uuidString)")
-    let copy = staging.appendingPathComponent(name)
     do {
-        try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
-        try FileManager.default.copyItem(at: archive.directory, to: copy)
-        if withoutMedia {
-            for folder in ["audio", "frames"] { try? FileManager.default.removeItem(at: copy.appendingPathComponent(folder)) }
-        }
-        let ditto = Process()
-        ditto.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
-        ditto.arguments = ["-c", "-k", "--norsrc", "--noextattr", "--keepParent", copy.path, destination.path]
-        try ditto.run()
-        ditto.waitUntilExit()
-        try? FileManager.default.removeItem(at: staging)
-        guard ditto.terminationStatus == 0 else { fail("Could not create \(destination.path).") }
+        try SessionExport.zip(archive.directory, to: destination, withoutMedia: withoutMedia)
         print(destination.path)
     } catch {
-        try? FileManager.default.removeItem(at: staging)
         fail("Could not export \(name): \(error.localizedDescription)")
     }
 
