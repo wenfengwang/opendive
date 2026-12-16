@@ -4,7 +4,6 @@ import SwiftUI
 
 @MainActor
 final class PanelModel: ObservableObject {
-    @Published var pinned = false
     @Published var preparing = false
     @Published var pressed = false
     /// Why the last session ended, shown until the next one starts.
@@ -15,7 +14,6 @@ struct WindowContent: View {
     @ObservedObject var model: PanelModel
     let titleBarHeight: CGFloat
     let start: () -> Void
-    let pin: () -> Void
     let history: () -> Void
     let settings: () -> Void
 
@@ -23,6 +21,7 @@ struct WindowContent: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showProgress = false
     @State private var hovering = false
+    @State private var utilityHint: String?
 
     var body: some View {
         let outline = RoundedRectangle(cornerRadius: Layout.windowRadius, style: .continuous)
@@ -45,17 +44,21 @@ struct WindowContent: View {
                 .offset(y: titleBarHeight - 1)
 
             HStack(spacing: 0) {
-                UtilityButton(
-                    symbol: model.pinned ? "pin.fill" : "pin",
-                    color: model.pinned ? palette.accent : palette.pin,
-                    label: model.pinned ? "Unpin window" : "Keep window on top",
-                    action: pin
-                )
-                .accessibilityValue(model.pinned ? "On" : "Off")
-                UtilityButton(symbol: "clock.arrow.circlepath", color: palette.accent, label: "Session History", action: history)
-                UtilityButton(symbol: "gearshape", color: palette.accent, label: "Settings", action: settings)
+                UtilityButton(symbol: "clock.arrow.circlepath", color: palette.accent, label: "Session History",
+                              hint: $utilityHint, action: history)
+                UtilityButton(symbol: "gearshape", color: palette.accent, label: "Settings", hint: $utilityHint, action: settings)
             }
-            .position(x: Layout.windowSize.width - 62, y: Layout.utilityCenterY(titleHeight: titleBarHeight))
+            .position(x: Layout.windowSize.width - 46, y: Layout.utilityCenterY(titleHeight: titleBarHeight))
+            if let utilityHint {
+                Text(utilityHint)
+                    .font(.system(size: 11))
+                    .foregroundStyle(Color(hex: palette.hint))
+                    .fixedSize()
+                    .frame(width: 160, alignment: .trailing)
+                    .position(x: Layout.windowSize.width - 16 - 80, y: Layout.utilityCenterY(titleHeight: titleBarHeight) + 26)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
 
             Button(action: start) {
                 Group {
@@ -114,6 +117,7 @@ private struct UtilityButton: View {
     let symbol: String
     let color: UInt32
     let label: String
+    @Binding var hint: String?
     let action: () -> Void
     @State private var hovering = false
 
@@ -126,7 +130,10 @@ private struct UtilityButton: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(PanelButtonStyle(kind: .utility, hovering: hovering))
-        .onHover { hovering = $0 }
+        .onHover { inside in
+            hovering = inside
+            if inside { hint = label } else if hint == label { hint = nil }
+        }
         .help(label)
         .accessibilityLabel(label)
     }
@@ -224,13 +231,25 @@ struct BarContent: View {
     @State private var hovering = false
     @State private var hoveringDetails = false
 
+    private var hint: String? {
+        if hoveringDetails { return model.detailsShown ? "Hide live details" : "Show live details" }
+        if hovering { return "Stop the session" }
+        return nil
+    }
+
     var body: some View {
         ZStack(alignment: .topLeading) {
             PanelSurface(color: palette.bar).clipShape(Capsule())
             Waveform(levels: model.levels)
                 .foregroundStyle(Color(hex: palette.accent))
                 .position(x: Layout.waveFrame.midX, y: Layout.waveFrame.midY)
-            TranscriptLine(transcript: model.transcript, status: model.status)
+            Group {
+                if let hint {
+                    Text(hint).font(.system(size: 13)).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                } else {
+                    TranscriptLine(transcript: model.transcript, status: model.status)
+                }
+            }
                 .foregroundStyle(Color(hex: palette.text))
                 .frame(width: Layout.transcriptFrame.width, height: Layout.transcriptFrame.height)
                 .position(x: Layout.transcriptFrame.midX, y: Layout.transcriptFrame.midY)
@@ -238,7 +257,7 @@ struct BarContent: View {
                 .frame(width: Layout.detailsFrame.minX - 4, height: Layout.barSize.height)
                 .accessibilityHidden(true)
             Button(action: details) {
-                Image(systemName: model.detailsShown ? "chevron.up" : "text.bubble")
+                Image(systemName: model.detailsShown ? "chevron.up" : "chevron.down")
                     .font(.system(size: 14, weight: .medium))
                     .foregroundStyle(Color(hex: palette.accent))
                     .frame(width: Layout.detailsFrame.width, height: Layout.detailsFrame.height)

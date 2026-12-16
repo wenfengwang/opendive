@@ -16,7 +16,6 @@ struct PanelPaletteTests {
         let colors = PanelPalette(dark: dark, increasedContrast: increasedContrast)
         #expect(contrast(colors.hint, colors.launcher) >= 4.5)
         #expect(contrast(colors.text, colors.bar) >= 4.5)
-        #expect(contrast(colors.pin, colors.launcher) >= 3)
         #expect(contrast(colors.accent, colors.launcher) >= 3)
         #expect(contrast(colors.accent, colors.bar) >= 3)
         #expect(contrast(colors.playInk, 0xF9FCFC) >= 3)
@@ -33,7 +32,6 @@ struct PanelPaletteTests {
         for dark in [true, false] {
             let colors = PanelPalette(dark: dark, increasedContrast: false)
             #expect(colors.playInk == 0x088A87)
-            #expect(colors.accent != colors.pin)
         }
     }
 

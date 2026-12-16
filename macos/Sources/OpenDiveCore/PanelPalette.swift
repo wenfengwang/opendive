@@ -25,7 +25,6 @@ package struct PanelPalette: Sendable, Equatable {
         return dark ? 0xEFF3F4 : 0x313638
     }
     package var hint: UInt32 { increasedContrast ? text : (dark ? 0xC0CBCC : 0x565D60) }
-    package var pin: UInt32 { dark || increasedContrast ? hint : 0x50575A }
     package var playInk: UInt32 { increasedContrast ? 0x005C5A : 0x088A87 }
     package var accent: UInt32 { dark ? (increasedContrast ? 0x86ECE3 : 0x57D6CC) : playInk }
     package var stopInk: UInt32 { increasedContrast ? text : (dark ? 0x86ECE3 : 0x046B69) }

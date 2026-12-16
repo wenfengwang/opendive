@@ -21,7 +21,6 @@ final class SettingsController: NSObject, NSWindowDelegate, ObservableObject {
                 defer: false
             )
             window.title = "OpenDive Settings"
-            window.level = UserDefaults.standard.bool(forKey: "windowPinned") ? .floating : .normal
             window.isReleasedWhenClosed = false
             window.delegate = self
             window.contentView = NSHostingView(rootView: SettingsForm(controller: self, chatGPT: chatGPT))
@@ -45,7 +44,6 @@ final class SettingsController: NSObject, NSWindowDelegate, ObservableObject {
 private struct SettingsForm: View {
     @ObservedObject var controller: SettingsController
     @ObservedObject var chatGPT: ChatGPTAccountModel
-    @AppStorage("windowPinned") private var pinned = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -68,6 +66,5 @@ private struct SettingsForm: View {
             }
             .padding(16)
         }
-        .onChange(of: pinned) { controller.window?.level = pinned ? .floating : .normal }
     }
 }

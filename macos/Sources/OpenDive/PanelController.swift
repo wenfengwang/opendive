@@ -27,7 +27,6 @@ final class PanelController: NSObject, NSWindowDelegate {
     private let bar = SessionBarModel()
     private var transition: Task<Void, Never>?
     private static let barOriginKey = "barOrigin"
-    private static let pinnedKey = "windowPinned"
 
     override init() {
         window = NSWindow(
@@ -55,15 +54,13 @@ final class PanelController: NSObject, NSWindowDelegate {
         window.titlebarSeparatorStyle = .none
         window.hasShadow = true
         window.delegate = self
-        model.pinned = UserDefaults.standard.bool(forKey: Self.pinnedKey)
-        window.level = model.pinned ? .floating : .normal
+        window.level = .normal
         centerWindow(on: NSScreen.main)
 
         let content = WindowContent(
             model: model,
             titleBarHeight: Layout.titleBarHeight,
             start: { [weak self] in self?.requestStart() },
-            pin: { [weak self] in self?.togglePin() },
             history: { [weak self] in self?.openHistory() },
             settings: { [weak self] in self?.openSettings() }
         )
@@ -135,12 +132,6 @@ final class PanelController: NSObject, NSWindowDelegate {
         } else {
             showWindow()
         }
-    }
-
-    private func togglePin() {
-        model.pinned.toggle()
-        window.level = model.pinned ? .floating : .normal
-        UserDefaults.standard.set(model.pinned, forKey: Self.pinnedKey)
     }
 
     func setPreparing(_ preparing: Bool) {
