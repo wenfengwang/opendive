@@ -4,7 +4,7 @@ import base64
 import io
 import json
 import urllib.request
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 
 import numpy as np
 from PIL import Image
@@ -67,3 +67,12 @@ class OpenAIChat:
                 delta = json.loads(line[5:])["choices"][0]["delta"].get("content")
                 if delta:
                     yield delta
+
+
+def completeness_judge(chat: "OpenAIChat", prompt: str) -> Callable[[np.ndarray], bool]:
+    """A `GatedTurnBackend` judge: True when the model hears a finished sentence. It sees the audio only and answers in one word."""
+
+    def judge(audio: np.ndarray) -> bool:
+        return not "".join(chat(prompt, None, audio, [], [])).strip().lower().startswith("unfinished")
+
+    return judge

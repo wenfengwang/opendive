@@ -16,7 +16,10 @@ from PIL import Image
 
 @dataclass(frozen=True)
 class Text:
+    """`basis` is the `t` of the `prefill` whose frame this text was decided from, or None for the unit being generated."""
+
     text: str
+    basis: float | None = None
 
 
 @dataclass(frozen=True)
