@@ -8,6 +8,7 @@ import argparse
 import asyncio
 import fractions
 import json
+import random
 import sys
 import time
 from pathlib import Path
@@ -24,7 +25,7 @@ from sd_server.app import SIGNALING_PATH, SESSIONS, create_app
 from sd_server.engine import EngineConfig
 from sd_server.media import MediaConfig
 from sd_server.model.minicpm import MiniCPMBackend
-from sd_server.model.prompt import SYSTEM_PROMPT
+from sd_server.model.prompt import GROUNDED_PROMPT, SYSTEM_PROMPT
 from sd_server.simclient import SimClient
 from swift_port import LiveActionGate, capture_unix
 
@@ -93,15 +94,30 @@ class SpeechAudioTrack(MediaStreamTrack):
         return frame
 
 
-async def run(args) -> dict:
+def jittered(buttons: list, seed: int | None) -> list:
+    if seed is None:
+        return buttons
+    rng = random.Random(seed)
+    moved = []
+    for b in buttons:
+        dx, dy = rng.randint(-60, 60), rng.randint(-50, 50)
+        moved.append(scene.Button(b.label, (b.box[0] + dx, b.box[1] + dy, b.box[2] + dx, b.box[3] + dy), b.fill, b.text_fill))
+    return moved
+
+
+async def run(args, backend=None, grounder=None) -> dict:
     width, height = args.width, args.height
     buttons = scene.LAYOUTS[args.layout](width, height)
+    if args.layout == "small" and width == 1280:
+        buttons = [scene.Button(b.label, (b.box[0], b.box[1], b.box[0] + 110, b.box[1] + 44), b.fill) for b in buttons]
+    buttons = jittered(buttons, getattr(args, "seed", None))
     image = scene.render_page(width, height, buttons)
     target = next((b for b in buttons if b.label.lower() == (args.target or "").lower()), None)
     speech = scene.speak(args.utterance, voice=args.voice) if args.utterance else np.zeros(0, np.float32)
-    backend = MiniCPMBackend(args.model)
+    backend = backend or MiniCPMBackend(args.model)
+    prompt = GROUNDED_PROMPT if grounder else SYSTEM_PROMPT
     server = TestServer(create_app(
-        token="smoke", backend=lambda: backend, system_prompt=SYSTEM_PROMPT, engine=EngineConfig(unit_seconds=args.unit_seconds),
+        token="smoke", backend=lambda: backend, grounder=(lambda: grounder) if grounder else None, system_prompt=prompt, engine=EngineConfig(unit_seconds=args.unit_seconds),
         media=MediaConfig(first_frame_timeout=10, clock_sync_timeout=3),
     ))
     await server.start_server()
@@ -156,7 +172,7 @@ async def run(args) -> dict:
         "commands": admitted, "timings": timings, "skipped_units": session.engine.skipped_units,
         "rejected_lines": session.engine.parser.rejected,
         "interrupted_at_s": None if interrupted_at is None else interrupted_at - audio.started,
-        "trace": backend.trace, "frames_sent": video.count, "command_frames": session.log.command_frames,
+        "grounding": session.engine.grounding, "grounded": grounder is not None, "trace": backend.trace, "frames_sent": video.count, "command_frames": session.log.command_frames,
         "events": [e for _, e in received if e["type"] != "computer.commands"],
         "mem_gb": backend._torch.cuda.max_memory_allocated() / 2**30,
     }
@@ -179,8 +195,15 @@ def main() -> None:
     parser.add_argument("--interrupt-after", type=float, help="seconds after connecting at which the client sends audio_clear")
     parser.add_argument("--width", type=int, default=1280)
     parser.add_argument("--height", type=int, default=720)
+    parser.add_argument("--seed", type=int, help="jitter the button positions with this seed")
+    parser.add_argument("--grounder", help="Holo model directory: the model writes descriptions and this model finds them")
     args = parser.parse_args()
-    report = asyncio.run(run(args))
+    grounder = None
+    if args.grounder:
+        from sd_server.grounding.holo import HoloGrounder
+
+        grounder = HoloGrounder(args.grounder)
+    report = asyncio.run(run(args, grounder=grounder))
     Path(args.report).write_text(json.dumps(report, ensure_ascii=False, indent=1, default=str))
     print(json.dumps({k: report[k] for k in ("utterance", "connect_ms", "first_ready_after_speech_end_ms", "skipped_units", "mem_gb")}))
     for c in report["commands"]:

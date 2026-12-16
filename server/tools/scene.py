@@ -55,17 +55,22 @@ def button_center_grid(button: Button, width: int, height: int) -> tuple[float, 
     return ((button.box[0] + button.box[2]) / 2 / width * 1000, (button.box[1] + button.box[3]) / 2 / height * 1000)
 
 
+def load_audio(path: str, sample_rate: int = 16_000) -> np.ndarray:
+    """Mono float32 samples of an audio file."""
+    import av
+
+    container = av.open(path)
+    resampler = av.AudioResampler(format="flt", layout="mono", rate=sample_rate)
+    chunks = []
+    for frame in container.decode(audio=0):
+        for resampled in resampler.resample(frame):
+            chunks.append(resampled.to_ndarray().reshape(-1))
+    container.close()
+    return np.concatenate(chunks).astype(np.float32)
+
+
 def speak(text: str, sample_rate: int = 16_000, voice: str = "en-us", speed: int = 150) -> np.ndarray:
     """Mono float32 speech. Needs the espeak-ng binary."""
     with tempfile.NamedTemporaryFile(suffix=".wav") as out:
         subprocess.run(["espeak-ng", "-v", voice, "-s", str(speed), "-w", out.name, text], check=True)
-        import av
-
-        container = av.open(out.name)
-        resampler = av.AudioResampler(format="flt", layout="mono", rate=sample_rate)
-        chunks = []
-        for frame in container.decode(audio=0):
-            for resampled in resampler.resample(frame):
-                chunks.append(resampled.to_ndarray().reshape(-1))
-        container.close()
-    return np.concatenate(chunks).astype(np.float32)
+        return load_audio(out.name, sample_rate)
