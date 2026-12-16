@@ -140,7 +140,8 @@ public enum SessionTimeline {
             if let error = meta["error"]?.stringValue { return "transcription failed: \(error)" }
             return text()
         case SessionEventKind.actionFinished:
-            let parts = [meta["action"]?.stringValue, "→", meta["status"]?.stringValue, meta["code"]?.stringValue]
+            let keys = meta["key"]?.stringValue ?? meta["keys"]?.stringValue
+            let parts = [meta["action"]?.stringValue, keys, "→", meta["status"]?.stringValue, meta["code"]?.stringValue]
             let outcome = parts.compactMap { $0 }.joined(separator: " ")
             return meta["frame"]?.stringValue.map { "\(outcome)  \($0)" } ?? outcome
         case SessionEventKind.serverEvent, SessionEventKind.clientMessage:

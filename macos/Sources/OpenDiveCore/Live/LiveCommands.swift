@@ -246,3 +246,41 @@ extension LiveComputerCommand {
         }
     }
 }
+
+public extension LiveComputerCommand {
+    /// What the action did, for the session record. `meta` is always kept; typed text goes in
+    /// `content`, which is dropped when the record keeps no content.
+    var recordDetails: (meta: [String: LiveJSON], content: [String: LiveJSON]) {
+        func place(_ x: LiveAxis?, _ y: LiveAxis?) -> [String: LiveJSON] {
+            guard let x = x?.absolute, let y = y?.absolute else { return [:] }
+            return ["at": .array([.number(x), .number(y)])]
+        }
+        switch self {
+        case .move(let x, let y):
+            return (place(x, y), [:])
+        case .click(let button, let count, let x, let y):
+            return (["button": .string(button.rawValue), "count": .number(Double(count))].merging(place(x, y)) { $1 }, [:])
+        case .drag(let button, let x, let y):
+            return (["button": .string(button.rawValue)].merging(place(x, y)) { $1 }, [:])
+        case .scroll(let dx, let dy):
+            return (["dx": .number(dx), "dy": .number(dy)], [:])
+        case .text(let text):
+            return (["characters": .number(Double(text.count))], ["text": .string(text)])
+        case .hold(let key):
+            return (["key": .string(key)], [:])
+        case .press(let key, let character, let modifiers):
+            var meta: [String: LiveJSON] = [:]
+            if let key { meta["key"] = .string(key) }
+            if !modifiers.isEmpty { meta["modifiers"] = .string(modifiers.joined(separator: "+")) }
+            return (meta, character.map { ["character": .string($0)] } ?? [:])
+        case .hotkey(let keys):
+            return (["keys": .string(keys.joined(separator: "+"))], [:])
+        case .sleep(let milliseconds):
+            return (["sleep_ms": .number(Double(milliseconds))], [:])
+        case .unsupported(let type):
+            return (["type": .string(type)], [:])
+        case .release, .confirm, .cancelConfirmation, .stop, .hangup, .finish:
+            return ([:], [:])
+        }
+    }
+}

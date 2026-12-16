@@ -226,6 +226,13 @@ struct SessionSummaryTests {
         #expect(SessionTimeline.lines([action])[0].hasSuffix("click → succeeded  frames/00004000.jpg"))
     }
 
+    @Test func timelineNamesTheKeysAnActionUsed() {
+        let press = event(1, 0, SessionEventKind.actionFinished, ["action": .string("press"), "key": .string("down"), "status": .string("succeeded")])
+        #expect(SessionTimeline.lines([press])[0].hasSuffix("press down → succeeded"))
+        let hotkey = event(2, 0, SessionEventKind.actionFinished, ["action": .string("hotkey"), "keys": .string("cmd+space"), "status": .string("succeeded")])
+        #expect(SessionTimeline.lines([hotkey])[0].hasSuffix("hotkey cmd+space → succeeded"))
+    }
+
     @Test func timelineSaysWhyATranscriptIsMissing() {
         let failed = event(1, 0, SessionEventKind.userTranscript, ["utterance": .number(1), "error": .string("cancelled")])
         #expect(SessionTimeline.lines([failed])[0].hasSuffix("transcription failed: cancelled"))
