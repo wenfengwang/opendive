@@ -42,4 +42,6 @@ METHODS = {
     "W1": {"name": "W1", "build": gate(prompts.TURN_PROMPT, judged=True, warm=True, draft_at=0.25, release_at=0.25, use_judge=True)},
     "E1": {"name": "E1", "unit": 0.1, "build": gate(prompts.TURN_PROMPT, judged=True, warm=True, draft_at=0.2, release_at=0.2, use_judge=True)},
     "E2": {"name": "E2", "unit": 0.1, "build": gate(prompts.TURN_PROMPT, judged=True, warm=True, early=("say", "move"), draft_at=0.2, release_at=0.6, use_judge=True)},
+    "G3": {"name": "G3", "unit": 0.1, "build": gate(prompts.TURN_PROMPT, judged=True, warm=True, draft_at=0.3, release_at=0.3, use_judge=True)},
+    "G4": {"name": "G4", "unit": 0.1, "build": gate(prompts.TURN_PROMPT, judged=True, warm=True, draft_at=0.4, release_at=0.4, use_judge=True)},
 }

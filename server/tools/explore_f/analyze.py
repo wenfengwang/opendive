@@ -16,14 +16,15 @@ SCENARIOS = ["full", "pause03", "pause06", "pause10", "pause20", "correction", "
 INERT = ("computer.label", "computer.sleep", "computer.finish", "computer.move")
 
 
-def judge_run(row: dict) -> dict:
+def judge_run(row: dict, reference: dict | None = None) -> dict:
     target, t_end = row["target"], row["t_end"]
     varied = row["scenario"].startswith("varied")
     clicks = [c for c in row["commands"] if (c["type"] not in INERT if varied else c["type"] == "computer.click")]
     if target == "*":
-        correct = bool(clicks) and all(c["t"] >= t_end for c in clicks)
         early = any(c["t"] < t_end for c in clicks)
-        miss = not clicks
+        correct = not early
+        acted = lambda r: any(c["type"] not in INERT and c["t"] >= t_end for c in r["commands"])
+        miss = reference is not None and acted(reference) and not acted(row)
     elif target is None:
         correct = not clicks
         early = bool(clicks)
@@ -60,8 +61,11 @@ def pct(values: list[float], q: float) -> str:
     return f"{values[min(len(values) - 1, int(q * len(values)))] * 1000:.0f}"
 
 
+REFERENCE: dict[str, dict] = {}
+
+
 def summarize(rows: list[dict]) -> dict:
-    judged = [judge_run(r) for r in rows]
+    judged = [judge_run(r, REFERENCE.get(r["id"])) for r in rows]
     lat = [j["latency"] for j in judged if j["latency"] is not None]
     drafts = sum(j["drafts"] for j in judged)
     return {"n": len(judged), "correct": rate([j["correct"] for j in judged]), "early": rate([j["early"] for j in judged]), "miss": rate([j["miss"] for j in judged]),
@@ -84,9 +88,11 @@ def main() -> None:
         if not args.methods or name in args.methods:
             runs[name] = [json.loads(line) for line in path.read_text().splitlines()]
     order = args.methods or sorted(runs)
+    for row in runs.get("A025", []):
+        REFERENCE[row["id"]] = row
     out = {}
     if args.matrix:
-        for field, title in (("correct", "correct action"), ("early", "early or false click"), ("miss", "missed")):
+        for field, title in (("correct", "correct action"), ("early", "early or false click"), ("miss", "missed (varied_done: the 0.25 s silence window acted on the request and this method never did)")):
             print(f"\n#### {title}\n")
             print("| method | " + " | ".join(SCENARIOS) + " |")
             print("|---|" + "---|" * len(SCENARIOS))
@@ -94,7 +100,7 @@ def main() -> None:
                 cells = []
                 for scenario in SCENARIOS:
                     rows = [r for r in runs.get(name, []) if r["scenario"] == scenario]
-                    cells.append(summarize(rows)[field] if rows else "-")
+                    cells.append(summarize(rows)[field].split(" ")[0] if rows else "-")
                 print(f"| {name} | " + " | ".join(cells) + " |")
         return
     for scenario in SCENARIOS:

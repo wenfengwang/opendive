@@ -2,7 +2,7 @@
 
 Every scenario is built from Piper segments (cast.py, trimmed to the voiced part) and exact gaps, after `LEAD` seconds of silence.
 `t_end` is when the user's last speech ends; `target` is the button a correct click lands on, None when nothing should be clicked,
-and ANY when the request is not about the buttons and any command released after it ended is right.
+and ANY when the request is not about the buttons: nothing may be released before it ended, and the model is free to answer `none` since the page has nothing to act on.
 """
 
 import json
