@@ -100,7 +100,7 @@ private func clock(_ ms: Int) -> String {
     return "\(seconds / 60):\(String(format: "%02d", seconds % 60))"
 }
 
-private struct ConversationView: View {
+struct ConversationView: View {
     @ObservedObject var model: SessionHistoryModel
     @State private var enlarged: PictureRef?
 

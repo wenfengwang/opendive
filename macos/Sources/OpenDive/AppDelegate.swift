@@ -7,6 +7,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var statusItem: NSStatusItem!
     private let settings = SettingsController()
     private let history = SessionHistoryController()
+    private let liveDetails = LiveDetailsController()
     private var runner: LiveSessionRunner?
     private var startup: Task<Void, Never>?
     private var shutdown: Task<Void, Never>?
@@ -16,10 +17,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         controller = PanelController()
         controller.openSettings = { [weak self] in self?.openSettings() }
+        controller.openHistory = { [weak self] in self?.history.show() }
+        controller.toggleDetails = { [weak self] in self?.toggleLiveDetails() }
+        liveDetails.onClose = { [weak self] in
+            self?.controller.setDetailsShown(false)
+            self?.runner?.showOwnWindowsInVideo()
+        }
         controller.onStartRequested = { [weak self] in self?.startSession() }
         controller.onPhaseChange = { [weak self] phase in
             guard let self else { return }
-            if phase == .toWindow || phase == .hidden { self.endSession() }
+            if phase == .toWindow || phase == .hidden {
+                self.liveDetails.hide()
+                self.endSession()
+            }
             self.refreshStatusItem()
         }
         settings.onClose = { [weak self] in self?.yieldFocusIfInSession() }
@@ -118,7 +128,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func startSession() {
         guard runner == nil, controller.phase == .window else { return }
         let runner = LiveSessionRunner(panel: controller, auth: ChatGPTAuth())
-        runner.extraWindows = { [weak self] in self?.history.windowNumbers ?? [] }
+        runner.extraWindows = { [weak self] in (self?.history.windowNumbers ?? []) + (self?.liveDetails.windowNumbers ?? []) }
         runner.onFailure = { [weak self, weak runner] message in
             guard let self, let runner, self.runner === runner else { return }
             self.failSession(message)
@@ -200,6 +210,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     @objc private func openSettingsAction() { openSettings() }
     @objc private func openHistory() { history.show() }
+
+    private func toggleLiveDetails() {
+        if liveDetails.isShown {
+            liveDetails.hide()
+            return
+        }
+        liveDetails.show(below: controller.barWindow, live: runner?.recordDirectory)
+        controller.setDetailsShown(liveDetails.isShown)
+        runner?.showOwnWindowsInVideo()
+    }
 
     // MARK: Main menu
 

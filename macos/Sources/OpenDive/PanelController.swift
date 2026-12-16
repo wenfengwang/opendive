@@ -18,6 +18,8 @@ final class PanelController: NSObject, NSWindowDelegate {
     var onPhaseChange: ((Phase) -> Void)?
     var onStartRequested: (() -> Void)?
     var openSettings: () -> Void = {}
+    var openHistory: () -> Void = {}
+    var toggleDetails: () -> Void = {}
 
     let window: NSWindow
     let barWindow: NSWindow
@@ -62,6 +64,7 @@ final class PanelController: NSObject, NSWindowDelegate {
             titleBarHeight: Layout.titleBarHeight,
             start: { [weak self] in self?.requestStart() },
             pin: { [weak self] in self?.togglePin() },
+            history: { [weak self] in self?.openHistory() },
             settings: { [weak self] in self?.openSettings() }
         )
         window.contentView = glass(content, in: window, radius: Layout.windowRadius)
@@ -75,6 +78,7 @@ final class PanelController: NSObject, NSWindowDelegate {
         let strip = BarContent(
             model: bar,
             stop: { [weak self] in self?.stop() },
+            details: { [weak self] in self?.toggleDetails() },
             moved: { [weak self] in self?.barMoved() }
         )
         barWindow.contentView = glass(strip, in: barWindow, radius: Layout.barRadius)
@@ -169,6 +173,10 @@ final class PanelController: NSObject, NSWindowDelegate {
             await self.switchWindows(to: .toBar)
         }
         onPhaseChange?(phase)
+    }
+
+    func setDetailsShown(_ shown: Bool) {
+        bar.detailsShown = shown
     }
 
     func stop() {

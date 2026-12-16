@@ -16,6 +16,7 @@ struct WindowContent: View {
     let titleBarHeight: CGFloat
     let start: () -> Void
     let pin: () -> Void
+    let history: () -> Void
     let settings: () -> Void
 
     @Environment(\.panelPalette) private var palette
@@ -51,9 +52,10 @@ struct WindowContent: View {
                     action: pin
                 )
                 .accessibilityValue(model.pinned ? "On" : "Off")
+                UtilityButton(symbol: "clock.arrow.circlepath", color: palette.accent, label: "Session History", action: history)
                 UtilityButton(symbol: "gearshape", color: palette.accent, label: "Settings", action: settings)
             }
-            .position(x: Layout.windowSize.width - 46, y: Layout.utilityCenterY(titleHeight: titleBarHeight))
+            .position(x: Layout.windowSize.width - 62, y: Layout.utilityCenterY(titleHeight: titleBarHeight))
 
             Button(action: start) {
                 Group {
@@ -189,6 +191,7 @@ final class SessionBarModel: ObservableObject {
     @Published private(set) var transcript = BarTranscript()
     @Published private(set) var levels = Array(repeating: 0.0, count: 6)
     @Published private(set) var status: String?
+    @Published var detailsShown = false
 
     func updateTranscript(_ text: String, isFinal: Bool) {
         transcript.update(text, isFinal: isFinal, at: ProcessInfo.processInfo.systemUptime)
@@ -215,9 +218,11 @@ final class SessionBarModel: ObservableObject {
 struct BarContent: View {
     @ObservedObject var model: SessionBarModel
     let stop: () -> Void
+    let details: () -> Void
     let moved: () -> Void
     @Environment(\.panelPalette) private var palette
     @State private var hovering = false
+    @State private var hoveringDetails = false
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -230,8 +235,20 @@ struct BarContent: View {
                 .frame(width: Layout.transcriptFrame.width, height: Layout.transcriptFrame.height)
                 .position(x: Layout.transcriptFrame.midX, y: Layout.transcriptFrame.midY)
             PointerArea(onDragEnd: moved)
-                .frame(width: Layout.stopFrame.minX - 4, height: Layout.barSize.height)
+                .frame(width: Layout.detailsFrame.minX - 4, height: Layout.barSize.height)
                 .accessibilityHidden(true)
+            Button(action: details) {
+                Image(systemName: model.detailsShown ? "chevron.up" : "text.bubble")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(Color(hex: palette.accent))
+                    .frame(width: Layout.detailsFrame.width, height: Layout.detailsFrame.height)
+                    .contentShape(Circle())
+            }
+            .buttonStyle(PanelButtonStyle(kind: .utility, hovering: hoveringDetails))
+            .onHover { hoveringDetails = $0 }
+            .accessibilityLabel(model.detailsShown ? "Hide live details" : "Show live details")
+            .help(model.detailsShown ? "Hide live details" : "Show what was said and done")
+            .position(x: Layout.detailsFrame.midX, y: Layout.detailsFrame.midY)
             Button(action: stop) {
                 Text("Stop")
                     .font(.system(size: 14, weight: .medium))

@@ -16,7 +16,7 @@ struct LayoutTests {
 
     @Test func barIsACapsuleBelowTheMenuBar() {
         let frame = Layout.barFrame(in: visible, savedOrigin: nil)
-        #expect(frame.size == CGSize(width: 293, height: 55))
+        #expect(frame.size == CGSize(width: 329, height: 55))
         #expect(frame.midX == visible.midX)
         #expect(frame.maxY == visible.maxY - 27)
         #expect(Layout.barRadius == frame.height / 2)
@@ -41,7 +41,11 @@ struct LayoutTests {
         #expect(stop.midY == Layout.barSize.height / 2)
         #expect(Layout.waveFrame == CGRect(x: 43, y: 11.5, width: 22, height: 32))
         #expect(Layout.transcriptFrame.minX == Layout.waveFrame.maxX + 8)
-        #expect(Layout.transcriptFrame.maxX == stop.minX - 8)
+        let details = Layout.detailsFrame
+        #expect(details.maxX == stop.minX - 4)
+        #expect(details.width == 32 && details.midY == stop.midY)
+        #expect(Layout.transcriptFrame.maxX == details.minX - 8)
+        #expect(Layout.transcriptFrame.width == 138)
         #expect(Layout.transcriptFrame.midY == stop.midY)
     }
 

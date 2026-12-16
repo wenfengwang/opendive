@@ -57,14 +57,15 @@ public enum Layout {
     public static let playFrame = CGRect(x: windowSize.width / 2 - 37, y: 106.5, width: 74, height: 74)
     public static let hintCenterY: CGFloat = 206
     public static func utilityCenterY(titleHeight: CGFloat) -> CGFloat { titleHeight + 24 }
-    public static let barSize = CGSize(width: 293, height: 55)
+    public static let barSize = CGSize(width: 329, height: 55)
     public static let barRadius = barSize.height / 2
     public static let barTopMargin: CGFloat = 27
     public static let waveFrame = CGRect(x: 43, y: (barSize.height - 32) / 2, width: 22, height: 32)
     public static let stopFrame = CGRect(x: barSize.width - 16 - 58, y: waveFrame.minY, width: 58, height: 32)
+    public static let detailsFrame = CGRect(x: stopFrame.minX - 4 - 32, y: waveFrame.minY, width: 32, height: 32)
     public static let transcriptFrame = CGRect(
         x: waveFrame.maxX + 8, y: (barSize.height - 22) / 2,
-        width: stopFrame.minX - waveFrame.maxX - 16, height: 22
+        width: detailsFrame.minX - waveFrame.maxX - 16, height: 22
     )
 
     public static func windowFrame(in display: CGRect) -> CGRect {

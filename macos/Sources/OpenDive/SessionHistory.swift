@@ -86,9 +86,9 @@ final class SessionHistoryModel: ObservableObject {
 
     var selectedIsLive: Bool { selection != nil && selection == liveDirectory() }
 
-    func start() {
+    func start(selecting url: URL? = nil) {
         reloadList()
-        selection = sessions.first?.url
+        selection = url ?? sessions.first?.url
         refresh = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(1))
@@ -205,5 +205,60 @@ final class SessionHistoryModel: ObservableObject {
         }
         reloadList()
         self.selection = sessions.first?.url
+    }
+}
+
+/// The live conversation in a small panel under the session bar. It moves with the bar and never
+/// makes OpenDive the active app, so the model's keys keep going to the app the user works in.
+@MainActor
+final class LiveDetailsController: NSObject, NSWindowDelegate {
+    var onClose: (() -> Void)?
+
+    private var panel: NSPanel?
+    private var model: SessionHistoryModel?
+
+    var isShown: Bool { panel != nil }
+    var windowNumbers: [Int] { panel.map { [$0.windowNumber] } ?? [] }
+
+    func show(below bar: NSWindow, live: URL?) {
+        guard panel == nil, let live else { return }
+        let model = SessionHistoryModel(liveDirectory: { live })
+        model.start(selecting: live)
+        let panel = NSPanel(
+            contentRect: Self.frame(size: NSSize(width: 460, height: 400), bar: bar),
+            styleMask: [.titled, .closable, .resizable, .utilityWindow, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
+        panel.title = "Live"
+        panel.level = .floating
+        panel.hidesOnDeactivate = false
+        panel.becomesKeyOnlyIfNeeded = true
+        panel.isReleasedWhenClosed = false
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        panel.delegate = self
+        panel.contentView = NSHostingView(rootView: ConversationView(model: model))
+        bar.addChildWindow(panel, ordered: .above)
+        panel.orderFrontRegardless()
+        self.panel = panel
+        self.model = model
+    }
+
+    func hide() { panel?.close() }
+
+    func windowWillClose(_ notification: Notification) {
+        panel?.parent?.removeChildWindow(panel!)
+        model?.stop()
+        model = nil
+        panel = nil
+        onClose?()
+    }
+
+    private static func frame(size: NSSize, bar: NSWindow) -> NSRect {
+        let visible = bar.screen?.visibleFrame ?? NSScreen.main?.visibleFrame ?? .zero
+        var origin = NSPoint(x: bar.frame.midX - size.width / 2, y: bar.frame.minY - 8 - size.height)
+        if origin.y < visible.minY { origin.y = bar.frame.maxY + 8 }
+        origin.x = min(max(origin.x, visible.minX), visible.maxX - size.width)
+        return NSRect(origin: origin, size: size)
     }
 }
