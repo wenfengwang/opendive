@@ -45,6 +45,7 @@ def main() -> None:
     ap.add_argument("--prompt")
     ap.add_argument("--limit", type=int)
     ap.add_argument("--reverse", action="store_true")
+    ap.add_argument("--subset", type=int, help="keep a fixed random subset of this many rows")
     args = ap.parse_args()
     root, out = Path(args.root), Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -57,6 +58,7 @@ def main() -> None:
     for name, child in model.named_children():
         if name != "llm":
             child.cuda()
+    model.llm.model.embed_tokens.cuda()
     duplex = model.as_duplex(device="cuda", generate_audio=False)
     tok = duplex.tokenizer
     duplex.decoder.feed = lambda *a, **k: (None, None)
@@ -90,6 +92,8 @@ def main() -> None:
     model.get_vision_embedding = vision_once
 
     rows = [json.loads(line) for line in open(root / args.jsonl)]
+    if args.subset:
+        rows = random.Random(0).sample(rows, args.subset)
     rows = rows[args.shard::args.shards][: args.limit]
     if args.reverse:
         rows.reverse()

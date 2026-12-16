@@ -21,7 +21,12 @@ import torch.nn.functional as F
 sys.path.insert(0, str(Path(__file__).parent))
 
 
-def build(row: dict, embed, prompt_ids: torch.Tensor, ids: dict[str, int], device: str):
+def build(row: dict, embed, prompts: dict[str, torch.Tensor], ids: dict[str, int], device: str, tokenizer):
+    frames = row.get("frames_vis") or [row["vis"]]
+    n_units = len(row["targets"])
+    unit_frame = row.get("unit_frame") or [0] * n_units
+    texts = row.get("text") or [None] * n_units
+    prompt_ids = prompts[row.get("prompt", "coord")]
     pieces = [embed(prompt_ids)]
     labels = [torch.full((len(prompt_ids),), -100)]
 
@@ -36,12 +41,15 @@ def build(row: dict, embed, prompt_ids: torch.Tensor, ids: dict[str, int], devic
 
     for u, target in enumerate(row["targets"]):
         tokens([ids["<unit>"]], False)
-        for s in range(row["vis"].shape[0]):
+        vis = frames[unit_frame[u]]
+        for s in range(vis.shape[0]):
             open_, close = ("<image>", "</image>") if s == 0 else ("<slice>", "</slice>")
             tokens([ids[open_]], False)
-            media(row["vis"][s])
+            media(vis[s])
             tokens([ids[close]], False)
         media(row["audio"][u])
+        if texts[u]:
+            tokens(tokenizer.encode(texts[u], add_special_tokens=False), False)
         tokens(target, True)
         tokens([ids["</unit>"]], False)
     return torch.cat(pieces), torch.cat(labels)
@@ -85,7 +93,10 @@ def main() -> None:
     ap.add_argument("--save-every", type=int, default=200)
     ap.add_argument("--eval-every", type=int, default=100)
     ap.add_argument("--eval-n", type=int, default=200)
-    ap.add_argument("--prompt")
+    ap.add_argument("--init-adapter")
+    ap.add_argument("--extra-cache")
+    ap.add_argument("--extra-n", type=int, default=0)
+    ap.add_argument("--extra-eval")
     ap.add_argument("--no-checkpointing", action="store_true")
     args = ap.parse_args()
     out = Path(args.out)
@@ -94,7 +105,7 @@ def main() -> None:
 
     from peft import LoraConfig, PeftModel, get_peft_model
     from transformers import AutoModel, AutoTokenizer
-    from sd_server.model.prompt import SYSTEM_PROMPT
+    from sd_server.model.prompt import GROUNDED_PROMPT, SYSTEM_PROMPT
 
     tok = AutoTokenizer.from_pretrained(args.model, trust_remote_code=True)
     full = AutoModel.from_pretrained(args.model, trust_remote_code=True, attn_implementation="sdpa", torch_dtype=torch.bfloat16)
@@ -102,13 +113,14 @@ def main() -> None:
     del full
     llm.to(device)
     ids = {t: tok.convert_tokens_to_ids(t) for t in ("<unit>", "</unit>", "<image>", "</image>", "<slice>", "</slice>")}
-    prompt = Path(args.prompt).read_text() if args.prompt else SYSTEM_PROMPT
-    prompt_ids = torch.tensor(tok.encode("<|im_start|>system\n" + prompt + "<|im_end|>", add_special_tokens=False), device=device)
+    prompts = {name: torch.tensor(tok.encode("<|im_start|>system\n" + text + "<|im_end|>", add_special_tokens=False), device=device) for name, text in (("coord", SYSTEM_PROMPT), ("ground", GROUNDED_PROMPT))}
 
     ckpts = sorted(out.glob("step-*"), key=lambda p: int(p.name.split("-")[1]))
     config = LoraConfig(r=args.rank, lora_alpha=args.alpha, lora_dropout=0.05, target_modules=["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"], task_type="CAUSAL_LM")
     if ckpts:
         model = PeftModel.from_pretrained(llm, ckpts[-1], is_trainable=True)
+    elif args.init_adapter:
+        model = PeftModel.from_pretrained(llm, args.init_adapter, is_trainable=True)
     else:
         model = get_peft_model(llm, config)
     model.print_trainable_parameters()
@@ -118,7 +130,13 @@ def main() -> None:
     embed = model.get_base_model().model.embed_tokens
 
     train_files = sorted(Path(args.train_cache).glob("*.pt"))
+    if args.extra_cache:
+        extra = sorted(Path(args.extra_cache).glob("*.pt"))
+        random.Random(1).shuffle(extra)
+        train_files += extra[: args.extra_n]
     eval_files = sorted(Path(args.eval_cache).glob("*.pt"))[: args.eval_n]
+    if args.extra_eval:
+        eval_files += sorted(Path(args.extra_eval).glob("*.pt"))[: args.eval_n]
     steps_per_epoch = len(train_files) // (args.batch * args.accum)
     total = args.max_steps or int(steps_per_epoch * args.epochs)
     print(f"{len(train_files)} train, {len(eval_files)} eval, {total} steps", flush=True)
@@ -137,7 +155,7 @@ def main() -> None:
 
     def load(path: Path):
         row = torch.load(path)
-        return build(row, embed, prompt_ids, ids, device)
+        return build(row, embed, prompts, ids, device, tok)
 
     def evaluate() -> dict:
         model.eval()

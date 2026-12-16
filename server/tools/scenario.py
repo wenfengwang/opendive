@@ -196,6 +196,32 @@ def is_click_on(command: dict, box) -> bool:
     return bool(at) and box[0] <= at[0] <= box[2] and box[1] <= at[1] <= box[3]
 
 
+class KeywordGrounder:
+    """Stands in for a GUI grounding model on the test pages: the first keyword found in the description gives the position."""
+
+    def __init__(self, table: list[tuple[str, tuple[float, float]]]):
+        self.table = table
+
+    def locate(self, image, target: str):
+        from sd_server.grounding.base import Located
+
+        text = target.lower()
+        for keyword, (x, y) in self.table:
+            if keyword in text:
+                return Located(x, y)
+        return None
+
+
+def oracle_for(scenario: str, args) -> KeywordGrounder:
+    def mid(box):
+        return ((box[0] + box[2]) / 2, (box[1] + box[3]) / 2)
+
+    if scenario == "multistep":
+        return KeywordGrounder([("submit", mid(FormEnv.SUBMIT)), ("email", mid(FormEnv.EMAIL)), ("name", mid(FormEnv.NAME))])
+    _, boxes = page_with(args, args.layout, args.width, args.height)
+    return KeywordGrounder([(label.lower(), mid(box)) for label, box in boxes.items()])
+
+
 def page_with(args, layout="default", width=1280, height=720):
     buttons = scene.LAYOUTS[layout](width, height)
     if layout == "small" and width == 1280:
@@ -401,6 +427,8 @@ def main() -> None:
     parser.add_argument("report")
     parser.add_argument("scenario", choices=["single", "interrupt", "long", "multistep", "concurrent"])
     parser.add_argument("--grounder")
+    parser.add_argument("--oracle", action="store_true", help="ground descriptions with a keyword table of the test page instead of a model")
+    parser.add_argument("--lora", help="PEFT adapter directory merged into the MiniCPM language model")
     parser.add_argument("--window", default="off")
     parser.add_argument("--window-high", type=int, default=8000)
     parser.add_argument("--window-low", type=int, default=6000)
@@ -426,13 +454,15 @@ def main() -> None:
     from sd_server.model.minicpm import MiniCPMBackend
 
     def load() -> MiniCPMBackend:
-        return MiniCPMBackend(args.model, window=args.window, window_high_tokens=args.window_high, window_low_tokens=args.window_low)
+        return MiniCPMBackend(args.model, window=args.window, window_high_tokens=args.window_high, window_low_tokens=args.window_low, lora=args.lora)
 
     grounder = None
     if args.grounder:
         from sd_server.grounding.holo import HoloGrounder
 
         grounder = HoloGrounder(args.grounder)
+    if args.oracle:
+        grounder = oracle_for(args.scenario, args)
     reports = []
     if args.scenario == "concurrent":
         first = load()
