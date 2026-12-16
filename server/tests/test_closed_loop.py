@@ -1,0 +1,213 @@
+import json
+import urllib.request
+
+import pytest
+
+from closed_loop import grade as grading
+from closed_loop import policy
+from closed_loop.executor import Pointer, key_name, normalized_keys, plan
+from closed_loop.session import FreshnessGate
+from closed_loop.tasks import HEADLINE, TASKS, Click, Key, Obs, Scroll, Type, good, matches, screen_rects
+from closed_loop.world import Snapshot, World, WorldClock
+
+SIZE = (1280, 720)
+
+
+def argv(command, pointer=None):
+    return [s.argv for s in plan(command, pointer or Pointer(), SIZE).steps if s.argv]
+
+
+def test_click_uses_frame_pixels_and_clamps():
+    assert argv({"type": "computer.click", "at": [300, 200], "button": "left"}) == [["mousemove", "300", "200"], ["click", "--repeat", "1", "--delay", "40", "1"]]
+    assert argv({"type": "computer.click", "at": [5000, -9], "button": "right", "count": 2})[0] == ["mousemove", "1279", "0"]
+    assert argv({"type": "computer.click", "at": [1, 1], "button": "right", "count": 2})[1][-1] == "3"
+
+
+def test_move_absolute_and_relative():
+    assert argv({"type": "computer.move", "x": {"absolute": 100}, "y": {"absolute": 50}}) == [["mousemove", "100", "50"]]
+    assert argv({"type": "computer.move", "x": {"relative": 10}, "y": {"relative": -20}}, Pointer(640, 360)) == [["mousemove", "650", "340"]]
+
+
+def test_scroll_direction_and_ticks():
+    down = argv({"type": "computer.scroll", "dy": 300, "dx": 0})
+    assert down == [["click", "--repeat", "6", "--delay", "15", "5"]]
+    assert argv({"type": "computer.scroll", "dy": -10})[0][-1] == "4"
+    assert argv({"type": "computer.scroll", "dy": 0, "dx": 120}) == [["click", "--repeat", "2", "--delay", "15", "7"]]
+
+
+def test_keys_follow_the_linux_desktop():
+    assert key_name("cmd") == "ctrl" and key_name("enter") == "Return" and key_name("F5") == "F5"
+    assert argv({"type": "computer.hotkey", "keys": ["cmd", "s"]}) == [["key", "--clearmodifiers", "ctrl+s"]]
+    assert argv({"type": "computer.press", "key": "enter"}) == [["key", "--clearmodifiers", "Return"]]
+    assert argv({"type": "computer.text", "text": "你好 -x"})[0][-2:] == ["--", "你好 -x"]
+    assert normalized_keys(["cmd", "S"]) == ("ctrl", "s")
+
+
+def test_unsupported_and_session_end():
+    assert plan({"type": "computer.drag"}, Pointer(), SIZE).unsupported == "computer.drag"
+    assert plan({"type": "computer.finish"}, Pointer(), SIZE).ends_session
+    assert plan({"type": "computer.sleep", "ms": 99999}, Pointer(), SIZE).steps[0].sleep == 5.0
+
+
+def test_pointer_reported_by_plan():
+    assert plan({"type": "computer.click", "at": [10, 20]}, Pointer(), SIZE).pointer == (10, 20)
+
+
+def test_screen_rects_map_css_to_frame():
+    geom = {"sx": 0, "sy": 0, "ow": 1280, "oh": 720, "iw": 1280, "ih": 631}
+    rects = screen_rects({"a": [100, 100, 200, 60], "below": [0, 900, 10, 10]}, geom)
+    assert rects == {"a": (100, 189, 300, 249)}
+
+
+def test_freshness_gate_modes():
+    command = {"type": "computer.click", "at": [1, 1]}
+    boundary = FreshnessGate("boundary", 0.05)
+    assert boundary.admit("a", 10.0, command, 1) is None
+    boundary.applied(command, 11.0, 1)
+    assert boundary.admit("b", 10.0, command, 1) is None
+    assert boundary.admit("c", 10.5, command, 2) == "staleFrame"
+    assert boundary.admit("d", 11.2, command, 3) is None
+    assert boundary.admit("e", 10.5, {"type": "computer.sleep", "ms": 1}, 2) is None
+    swift = FreshnessGate("swift", 0.05)
+    swift.applied(command, 11.0, 1)
+    assert swift.admit("c", 10.5, command, 2) is None
+    assert FreshnessGate("off", 0).admit("c", None, command, None) is None
+
+
+def test_world_clock_freezes_and_scales():
+    now = [100.0]
+    clock = WorldClock(origin=100.0, wall=lambda: now[0])
+    now[0] = 102.0
+    assert clock.now() == pytest.approx(2.0)
+    clock.pause()
+    now[0] = 110.0
+    assert clock.now() == pytest.approx(2.0)
+    clock.resume()
+    now[0] = 111.0
+    assert clock.now() == pytest.approx(3.0)
+    assert clock.pause_log == [(102.0, 110.0)]
+    clock.set_origin(now[0])
+    assert clock.now() == pytest.approx(0.0)
+    fast = WorldClock(origin=0.0, rate=2.0, wall=lambda: now[0])
+    now[0] += 1.0
+    assert fast.now() == pytest.approx(2 * 112.0)
+
+
+def test_world_server_round_trip():
+    world = World()
+    world.start()
+    try:
+        clock = WorldClock(origin=0.0)
+        world.new_episode("dev", clock)
+        base = f"http://127.0.0.1:{world.port}"
+        vt = json.load(urllib.request.urlopen(f"{base}/vt?sid=dev"))
+        assert vt["paused"] is False and vt["vt"] > 1e6
+        body = json.dumps({"state": {"a": 1}, "rects": {"x": [1, 2, 3, 4]}, "vt": 5, "geom": {}}).encode()
+        urllib.request.urlopen(urllib.request.Request(f"{base}/state?sid=dev", body, method="POST"))
+        assert world.latest("dev").state == {"a": 1}
+        assert b"Contact" in urllib.request.urlopen(f"{base}/static/form.html").read()
+    finally:
+        world.stop()
+
+
+def obs(state, **rects):
+    return Obs(state, {k: v for k, v in rects.items()}, 0.0, 0.0)
+
+
+FORM = {"values": {"name": "", "email": "", "message": ""}, "submitted": None, "submits": 0, "resets": 0, "focus": None}
+
+
+def test_every_task_has_a_checker_that_starts_open():
+    assert len(HEADLINE) == 30 and {t.lang for t in HEADLINE} == {"en", "zh"}
+    assert sum(t.lang == "en" for t in HEADLINE) == 15
+
+
+def test_form_name_task_steps():
+    task = TASKS["form_name_en"]
+    rects = {"name": (10, 10, 100, 40), "send": (10, 200, 100, 240)}
+    assert task.next_actions(obs(FORM, **rects)) == [Click(("name",))]
+    typing = {**FORM, "focus": "name"}
+    assert task.next_actions(obs(typing, **rects)) == [Type("Anna")]
+    typed = {**typing, "values": {**FORM["values"], "name": "Anna"}}
+    assert task.next_actions(obs(typed, **rects)) == [Click(("send",))]
+    sent = {**typed, "submitted": {"name": "Anna", "email": "", "message": ""}}
+    assert task.done(obs(sent, **rects)) and task.next_actions(obs(sent, **rects)) == []
+
+
+def test_matching_commands():
+    o = obs({}, send=(10, 10, 110, 50))
+    click = lambda x, y: {"type": "computer.click", "button": "left", "at": [x, y]}
+    assert matches(click(50, 30), Click(("send",)), o) and not matches(click(500, 30), Click(("send",)), o)
+    assert not matches({"type": "computer.click", "button": "right", "at": [50, 30]}, Click(("send",)), o)
+    assert matches({"type": "computer.text", "text": " Anna. "}, Type("anna"), o)
+    assert matches({"type": "computer.hotkey", "keys": ["cmd", "s"]}, Key(("ctrl+s",)), o)
+    assert matches({"type": "computer.press", "key": "return"}, Key(("enter",)), o)
+    assert matches({"type": "computer.scroll", "dy": 200}, Scroll(1), o) and not matches({"type": "computer.scroll", "dy": -200}, Scroll(1), o)
+
+
+def logged(command, t, *, captured=None, gate=None):
+    return grading.Logged("c", command, captured, t, t, None if gate else t + 0.05, gate, "skipped" if gate else "succeeded", None)
+
+
+def test_grading_classes_and_windows():
+    task = TASKS["dyn_dialog_en"]
+    open_ = {"open": True, "stayed": False, "gone": False, "clicks": []}
+    closed = {"open": False, "stayed": False, "gone": "expired", "clicks": []}
+    stay = (100, 100, 200, 140)
+    history = [(0.0, obs(open_, stay=stay)), (3.0, obs(closed))]
+    click = {"type": "computer.click", "button": "left", "at": [150, 120]}
+    on_time = logged(click, 2.0, captured=1.5)
+    too_late = logged(click, 3.5, captured=2.5)
+    dropped = logged({**click, "at": [190, 110]}, 2.5, captured=1.0, gate="staleFrame")
+    nowhere = logged({"type": "computer.click", "button": "left", "at": [900, 600]}, 1.0, captured=0.5)
+    result = grading.grade(task, [on_time, too_late, dropped, nowhere], history, 0.0, 5.0)
+    assert [c.grade for c in (on_time, too_late, dropped, nowhere)] == ["correct", "late", "late", "wrong"]
+    assert too_late.reason == "window_closed" and dropped.reason == "dropped_stale" and nowhere.reason == "off_target"
+    assert result["counts"] == {"correct": 1, "late": 2, "wrong": 1, "neutral": 0} and result["missed_windows"] == 0
+    assert grading.grade(task, [], history, 0.0, 5.0)["missed_windows"] == 1
+
+
+def test_repeats_and_loops():
+    task = TASKS["form_send_en"]
+    base = dict(FORM)
+    sent = {**FORM, "submitted": FORM["values"], "submits": 1}
+    rects = {"send": (100, 100, 200, 140)}
+    history = [(0.0, obs(base, **rects)), (1.05, obs(sent, **rects))]
+    click = {"type": "computer.click", "button": "left", "at": [150, 120]}
+    commands = [logged(click, 1.0, captured=0.9), logged(click, 2.0, captured=1.9), logged(click, 3.0, captured=2.9), logged(click, 4.0, captured=3.9)]
+    result = grading.grade(task, commands, history, 0.0, 6.0)
+    assert [c.repeat for c in commands] == [False, False, True, True]
+    assert result["loop"] and result["repeats"] == 2
+    assert commands[1].grade == "wrong" and commands[1].reason == "after_done"
+
+
+def test_dropped_duplicate_is_named():
+    task = TASKS["form_send_en"]
+    rects = {"send": (100, 100, 200, 140)}
+    sent = {**FORM, "submitted": FORM["values"], "submits": 1}
+    history = [(0.0, obs(FORM, **rects)), (1.05, obs(sent, **rects))]
+    click = {"type": "computer.click", "button": "left", "at": [150, 120]}
+    commands = [logged(click, 1.0, captured=0.9), logged(click, 1.2, captured=0.9, gate="staleFrame")]
+    grading.grade(task, commands, history, 0.0, 3.0)
+    assert commands[1].grade == "late" and commands[1].reason == "dropped_duplicate"
+
+
+def test_scripted_policy_writes_pixels_on_the_grid_and_waits_for_nothing():
+    task = TASKS["form_send_en"]
+    o = obs(FORM, send=(100, 100, 300, 200))
+    out = "".join(policy.ScriptedPolicy(task, lambda: o, latency=0, jitter=0)("", None, None, [], []))
+    assert out == f"click {200 / 1280 * 1000:.0f},{150 / 720 * 1000:.0f}"
+    done = obs({**FORM, "submitted": FORM["values"]}, send=(100, 100, 300, 200))
+    assert "".join(policy.ScriptedPolicy(task, lambda: done, latency=0, jitter=0)("", None, None, [], [])) == "none"
+
+
+def test_pause_wrapper_freezes_only_while_the_model_answers():
+    events = []
+
+    def respond(*args):
+        events.append("model")
+        yield "a"
+        yield "b"
+
+    wrapped = policy.with_pause(respond, lambda: events.append("pause"), lambda: events.append("resume"))
+    assert list(wrapped()) == ["a", "b"] and events == ["pause", "model", "resume"]
