@@ -16,13 +16,26 @@ public enum FrameSampling {
         return CGSize(width: (size.width * scale).rounded(), height: (size.height * scale).rounded())
     }
 
-    /// The pixel size of the video sent to the model. WebRTC's hardware H.264 encoder produces no
-    /// frames at all for sizes that are not whole 16 × 16 macroblocks (1280 × 830 failed, 1280 × 720
-    /// works), so both sides are rounded to a multiple of 16.
+    /// H.264 level 3.1, which WebRTC negotiates, allows 3600 macroblocks a frame (1280 × 720).
+    /// Larger frames, like 1280 × 832 from a MacBook display, are never encoded and the model
+    /// receives no video.
+    public static let maximumMacroblocks = 3600
+
+    /// The pixel size of the video sent to the model: whole 16 × 16 macroblocks, at most
+    /// `maximumMacroblocks` of them, keeping the display's shape.
     public static func streamSize(for size: CGSize, maxLongEdge: CGFloat = maxLongEdge) -> (width: Int, height: Int) {
         let encoded = encodedSize(for: size, maxLongEdge: maxLongEdge)
-        func macroblocks(_ value: CGFloat) -> Int { max(16, Int((value / 16).rounded()) * 16) }
-        return (macroblocks(encoded.width), macroblocks(encoded.height))
+        guard encoded.width > 0, encoded.height > 0 else { return (16, 16) }
+        let landscape = encoded.width >= encoded.height
+        let aspect = landscape ? encoded.width / encoded.height : encoded.height / encoded.width
+        func blocks(_ value: CGFloat) -> Int { max(1, Int((value / 16).rounded())) }
+        var long = blocks(max(encoded.width, encoded.height))
+        var short = blocks(CGFloat(long * 16) / aspect)
+        while long * short > maximumMacroblocks, long > 1 {
+            long -= 1
+            short = blocks(CGFloat(long * 16) / aspect)
+        }
+        return landscape ? (long * 16, short * 16) : (short * 16, long * 16)
     }
 
     /// A 64 × 40 grayscale thumbnail, one byte per pixel, rows top to bottom.

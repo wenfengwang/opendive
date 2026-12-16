@@ -12,13 +12,18 @@ struct FrameSamplingTests {
 
     @Test func streamSizesAreWholeMacroblocks() {
         let builtIn = FrameSampling.streamSize(for: CGSize(width: 3024, height: 1964))
-        #expect(builtIn.width == 1280 && builtIn.height == 832)
+        #expect(builtIn.width == 1184 && builtIn.height == 768)
         let external = FrameSampling.streamSize(for: CGSize(width: 1920, height: 1080))
         #expect(external.width == 1280 && external.height == 720)
         let portrait = FrameSampling.streamSize(for: CGSize(width: 1080, height: 1920))
         #expect(portrait.width == 720 && portrait.height == 1280)
         let small = FrameSampling.streamSize(for: CGSize(width: 1000, height: 700))
         #expect(small.width == 1008 && small.height == 704)
+        for size in [CGSize(width: 3024, height: 1964), CGSize(width: 3440, height: 1440), CGSize(width: 2560, height: 1600)] {
+            let stream = FrameSampling.streamSize(for: size)
+            #expect((stream.width / 16) * (stream.height / 16) <= FrameSampling.maximumMacroblocks, "\(size)")
+            #expect(stream.width % 16 == 0 && stream.height % 16 == 0, "\(size)")
+        }
     }
 
     @Test func portraitDisplayLimitsTheHeight() {
