@@ -4,7 +4,8 @@
 
 Each trajectory is replayed through the MiniCPM backend unit by unit with the frames and speech of its plan (greedy decoding);
 what the model writes is its own, only the inputs follow the plan. Command results are not replayed (the multi-step
-behaviour is measured with tools/scenario.py, which closes the loop). Metrics per kind are printed with Wilson 95 % intervals.
+behaviour is measured with tools/scenario.py, which closes the loop). A command counts when the parser completes it, or, in the
+description syntax (`click "the blue Submit button"`), when it emits the `ground` update that a grounder would place. Metrics per kind are printed with Wilson 95 % intervals.
 """
 
 import argparse
@@ -49,9 +50,9 @@ def replay(backend, tok, root: Path, row: dict) -> dict:
         for event in backend.generate():
             if isinstance(event, Text):
                 text += event.text
-                ready += [x["command"] for x in parser.feed(event.text, ref) if x["op"] == "ready"]
+                ready += [x["command"] for x in parser.feed(event.text, ref) if x["op"] in ("ready", "ground")]
             elif isinstance(event, TurnEnd):
-                ready += [x["command"] for x in parser.finish_line() if x["op"] == "ready"]
+                ready += [x["command"] for x in parser.finish_line() if x["op"] in ("ready", "ground")]
         per_unit.append({"text": text, "ready": ready})
     return {"per_unit": per_unit, "answer_unit": answer, "interrupt_unit": interrupt_unit, "plan": [p["target"][:3] for p in compiled["units"]]}
 
@@ -64,7 +65,7 @@ def judge(row: dict, run: dict) -> dict:
         answer = run["answer_unit"]
         out["premature"] = any(u < answer for u in spoke)
         window = pu[answer:answer + 4]
-        out["answered"] = any(c["type"] in ("computer.click", "computer.move") or True for x in window for c in x["ready"]) and any(x["ready"] for x in window)
+        out["answered"] = any(c["type"] == "computer.click" for x in window for c in x["ready"])
     elif kind == "partial-abandoned":
         out["false_trigger"] = bool(spoke)
     elif kind in ("interrupt", "interrupt-takeover"):

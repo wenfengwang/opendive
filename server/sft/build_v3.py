@@ -37,8 +37,12 @@ LONG_TEXT_EN_EVAL = [
     "a small green turtle walked slowly across the quiet road toward the pond behind the school",
     "dear team the release is delayed until next tuesday because the final tests are still running",
 ]
-LONG_TEXT_ZH = ["今天下午三点我们在会议室讨论新产品的发布计划和市场推广方案", "请记得在周五下班之前把季度报告发给所有同事并确认收到", "周末的天气很好我们打算去湖边野餐然后在公园里散步"]
-LONG_TEXT_ZH_EVAL = ["明天早上九点准时开会请大家提前十分钟到会议室准备好材料"]
+LONG_TEXT_ZH = [
+    "今天下午三点我们在会议室讨论新产品的发布计划和市场推广方案,请大家提前准备好各自负责部分的材料",
+    "请记得在周五下班之前把本季度的销售报告发给所有同事,并确认每个人都已经收到邮件和附件",
+    "周末的天气很好,我们打算一起去湖边野餐,然后在公园里散步,晚上再去那家新开的餐厅吃晚饭",
+]
+LONG_TEXT_ZH_EVAL = ["明天早上九点准时开会,请大家提前十分钟到会议室,把项目进度和遇到的问题整理好带过来"]
 NEW_REQUEST_EN = ["Stop that. Please click {d}.", "No, wait. Click {d} instead.", "Never mind that, click {d}.", "Cancel that and click {d}.", "Stop. I want you to click {d}.", "Hold on, just click {d}."]
 NEW_REQUEST_EN_EVAL = ["Actually, forget it. Click {d} please.", "Wait, wrong thing. Click {d}."]
 NEW_REQUEST_ZH = ["停,别输入了,请点击{d}。", "不对,改成点击{d}。", "先别输入,点击{d}。"]
@@ -156,11 +160,95 @@ class Builder:
                 ops.append({"op": "listen", "n": 3})
             self.rows.append({"id": sid, "kind": "multi", "lang": lang, "prompt": syntax, "frames": [f0, f1], "ops": ops, "steps": len(steps)})
 
-    def interrupt(self, n: int) -> None:
+    def multi_turns(self, n: int) -> None:
+        """Multi-step requests answered one command per turn: after each command the screen changes, the results text arrives and the
+        model writes the next command in the unit that carries it. The duplex decoder cannot write newline tokens, so a turn holds one command."""
+        for i in range(n):
+            rng = self.rng
+            sid = f"{self.prefix}-multi-{i}"
+            lang = "zh" if rng.random() < 0.3 else "en"
+            syntax = rng.choice(["coord", "ground"])
+            form = scenes.Form.random(rng, self.labels)
+            size = (form.width, form.height)
+            names = [label for label, _ in form.fields]
+            vals = [rng.choice(self.values[label]) for label in names]
+            btn_label, btn_box, btn_color = form.button
+            fd = lambda k: f"the {names[k]} field"
+            family = rng.choice(["a", "b", "c", "d", "e", "f"]) if len(names) >= 2 else "a"
+            zhn = lambda k: ZH_FIELD[names[k]]
+            if family == "a":
+                steps = [("click", 0), ("type", vals[0]), ("press", "tab")]
+                en = f"Click the {names[0]} field, type {vals[0]}, then press tab."
+                zh = f"点击{zhn(0)}输入框,输入{vals[0]},然后按Tab键。"
+            elif family == "b":
+                steps = [("click", 0), ("type", vals[0]), ("press", "tab"), ("type", vals[1]), ("button",)]
+                en = f"Click the {names[0]} field, type {vals[0]}, press tab, type {vals[1]}, then click the {btn_label} button."
+                zh = f"点击{zhn(0)}输入框,输入{vals[0]},按Tab键,再输入{vals[1]},最后点击{ZH_BUTTON[btn_label]}按钮。"
+            elif family == "c":
+                steps = [("click", 0), ("type", vals[0]), ("click", 1), ("type", vals[1]), ("button",)]
+                en = f"First click the {names[0]} field and type {vals[0]}. Then click the {names[1]} field and type {vals[1]}. Finally click the {btn_label} button."
+                zh = f"先点击{zhn(0)}输入框并输入{vals[0]}。然后点击{zhn(1)}输入框并输入{vals[1]}。最后点击{ZH_BUTTON[btn_label]}按钮。"
+            elif family == "d":
+                steps = [("click", 0), ("type", vals[0]), ("click", 1), ("type", vals[1]), ("button",)]
+                en = f"Type {vals[0]} in the {names[0]} field and {vals[1]} in the {names[1]} field, then click {btn_label}."
+                zh = f"在{zhn(0)}输入框输入{vals[0]},在{zhn(1)}输入框输入{vals[1]},然后点击{ZH_BUTTON[btn_label]}。"
+            elif family == "e":
+                steps = [("click", 0), ("type", vals[0]), ("press", "enter")]
+                en = f"Click the {names[0]} field and type {vals[0]}, then press enter."
+                zh = f"点击{zhn(0)}输入框并输入{vals[0]},然后按回车键。"
+            else:
+                k = len(names)
+                steps = [s for j in range(k) for s in (("click", j), ("type", vals[j]))] + [("button",)]
+                parts = [f"{names[j]} with {vals[j]}" for j in range(k)]
+                en = "Fill in " + ", ".join(parts[:-1]) + f", and {parts[-1]}, then submit."
+                zh = "填写" + ",".join(f"{zhn(j)}填{vals[j]}" for j in range(k)) + ",然后提交。"
+            gap = rng.choice([0, 0, 0, 1])
+            finish = rng.random() < 0.7
+            state = form.clone()
+            frames = [self.frame(sid, 0, form.render())]
+            ops: list[dict] = [{"op": "silence", "s": round(rng.uniform(1.0, 3.0), 2)}]
+            self.say(sid, ops, zh if lang == "zh" else en, lang)
+            for number, step in enumerate(steps, start=1):
+                if step[0] == "click":
+                    box = form.fields[step[1]][1]
+                    command = self.point(syntax, "click", fd(step[1]), box, size)
+                    cx, cy = scenes.center(box)
+                    result = f"Command results: cmd_{number} click at {round(cx)},{round(cy)}: succeeded"
+                    state.click_field(step[1])
+                elif step[0] == "button":
+                    command = self.point(syntax, "click", f"the {btn_label} button", btn_box, size)
+                    cx, cy = scenes.center(btn_box)
+                    result = f"Command results: cmd_{number} click at {round(cx)},{round(cy)}: succeeded"
+                    state.click_button()
+                elif step[0] == "type":
+                    command = f'type "{step[1]}"'
+                    result = f"Command results: cmd_{number} type {len(step[1])} characters: succeeded"
+                    state.type(step[1])
+                else:
+                    command = f"press {step[1]}"
+                    result = f"Command results: cmd_{number} press: succeeded"
+                    state.press(step[1])
+                if number > 1:
+                    ops.append({"op": "frame", "index": len(frames) - 1})
+                    ops.append({"op": "note", "text": notes})
+                ops.append({"op": "respond", "command": command, **({"frame": 0} if number == 1 else {})})
+                frames.append(self.frame(sid, number, state.render()))
+                notes = result
+            ops.append({"op": "frame", "index": len(frames) - 1})
+            if gap:
+                ops.append({"op": "listen", "n": gap})
+            ops.append({"op": "note", "text": notes})
+            if finish:
+                ops += [{"op": "respond", "command": "finish"}, {"op": "note", "text": f"Command results: cmd_{len(steps) + 1} finish: succeeded"}, {"op": "listen", "n": 2}]
+            else:
+                ops.append({"op": "listen", "n": 3})
+            self.rows.append({"id": sid, "kind": "multi", "lang": lang, "prompt": syntax, "frames": frames, "ops": ops, "steps": len(steps)})
+
+    def interrupt(self, n: int, zh_only: bool = False) -> None:
         for i in range(n):
             rng = self.rng
             sid = f"{self.prefix}-int-{i}"
-            lang = "zh" if rng.random() < 0.25 else "en"
+            lang = "zh" if zh_only or rng.random() < 0.25 else "en"
             syntax = rng.choice(["coord", "ground"])
             page = scenes.Page.random(rng)
             size = (page.width, page.height)
@@ -224,13 +312,17 @@ def main() -> None:
     ap.add_argument("--multi", type=int, default=0)
     ap.add_argument("--interrupt", type=int, default=0)
     ap.add_argument("--partial", type=int, default=0)
+    ap.add_argument("--zh-interrupt", type=int, default=0)
+    ap.add_argument("--multi-turns", type=int, default=0, help="multi-step requests answered one command per turn")
     ap.add_argument("--eval", action="store_true")
     ap.add_argument("--seed", type=int, default=3)
     args = ap.parse_args()
     root = Path(args.root)
     builder = Builder(root, args.prefix, random.Random(args.seed), args.eval)
     builder.multi(args.multi)
+    builder.multi_turns(args.multi_turns)
     builder.interrupt(args.interrupt)
+    builder.interrupt(args.zh_interrupt, zh_only=True) if args.zh_interrupt else None
     builder.partial(args.partial)
     with open(root / f"{args.prefix}.jsonl", "w") as f:
         for r in builder.rows:

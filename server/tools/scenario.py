@@ -113,6 +113,11 @@ class Rig:
         self.speeches.append({"text": text, "start": start, "end": end})
         return start, end
 
+    async def engine_ready(self, units: int = 2) -> float:
+        """Waits until the engine has run `units` units and returns the audio position at which speech may start without being lost."""
+        await self.sleep(120, until=lambda: self.session.engine is not None and len(self.session.engine.timings) >= units)
+        return self.audio.position
+
     def interrupt(self) -> float:
         at = self.now()
         self.interrupts.append(at)
@@ -232,7 +237,7 @@ def page_with(args, layout="default", width=1280, height=720):
 async def single(args, backend, grounder) -> dict:
     image, boxes = page_with(args, args.layout, args.width, args.height)
     rig = await open_rig(args, backend, grounder, image)
-    rig.say(args.utterance, at=args.lead)
+    rig.say(args.utterance, at=await rig.engine_ready() + args.lead)
     await rig.sleep(args.seconds)
     report = summarize(rig)
     box = boxes.get(args.target) if args.target else None
@@ -246,7 +251,7 @@ async def interrupt(args, backend, grounder) -> dict:
     image, boxes = page_with(args)
     rig = await open_rig(args, backend, grounder, image)
     first = "Please type the following text: the quick brown fox jumps over the lazy dog near the river bank by the old mill"
-    rig.say(first, at=3.0)
+    rig.say(first, at=await rig.engine_ready() + 3.0)
 
     started = await rig.sleep(30, until=lambda: any(u["op"] == "begin" for _, u in rig.updates()))
     await rig.sleep(args.after)
@@ -392,7 +397,7 @@ async def multistep(args, backend, grounder) -> dict:
 
     rig.hooks.append(on_update)
     text, check = MULTI_TASKS[args.task]
-    rig.say(text, at=args.lead)
+    rig.say(text, at=await rig.engine_ready() + args.lead)
     await rig.sleep(args.seconds)
     report = summarize(rig)
     report["multistep"] = {"task": args.task, "success": bool(check(env)), "steps": env.steps, "values": env.values, "submitted": env.submitted}

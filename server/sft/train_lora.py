@@ -94,6 +94,7 @@ def main() -> None:
     ap.add_argument("--eval-every", type=int, default=100)
     ap.add_argument("--eval-n", type=int, default=200)
     ap.add_argument("--init-adapter")
+    ap.add_argument("--more-cache", nargs="*", default=[])
     ap.add_argument("--extra-cache")
     ap.add_argument("--extra-n", type=int, default=0)
     ap.add_argument("--extra-eval")
@@ -129,14 +130,22 @@ def main() -> None:
         model.enable_input_require_grads()
     embed = model.get_base_model().model.embed_tokens
 
-    train_files = sorted(Path(args.train_cache).glob("*.pt"))
+    def listed(directory: str) -> list[Path]:
+        valid = Path(directory) / "valid.json"
+        if valid.exists():
+            return [Path(directory) / name for name in json.loads(valid.read_text())]
+        return sorted(Path(directory).glob("*.pt"))
+
+    train_files = listed(args.train_cache)
+    for more in args.more_cache:
+        train_files += listed(more)
     if args.extra_cache:
         extra = sorted(Path(args.extra_cache).glob("*.pt"))
         random.Random(1).shuffle(extra)
         train_files += extra[: args.extra_n]
-    eval_files = sorted(Path(args.eval_cache).glob("*.pt"))[: args.eval_n]
+    eval_files = listed(args.eval_cache)[: args.eval_n]
     if args.extra_eval:
-        eval_files += sorted(Path(args.extra_eval).glob("*.pt"))[: args.eval_n]
+        eval_files += listed(args.extra_eval)[: args.eval_n]
     steps_per_epoch = len(train_files) // (args.batch * args.accum)
     total = args.max_steps or int(steps_per_epoch * args.epochs)
     print(f"{len(train_files)} train, {len(eval_files)} eval, {total} steps", flush=True)

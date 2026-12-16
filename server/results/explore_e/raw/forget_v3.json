@@ -1,0 +1,98 @@
+{
+ "lora": "adapters/v3_final",
+ "correct": 12,
+ "n": 12,
+ "rows": [
+  {
+   "question": "What is the capital of France? Answer in one word.",
+   "expect": "Paris",
+   "answer": "Paris",
+   "ok": true,
+   "s": 1.6587862968444824
+  },
+  {
+   "question": "What is 17 times 23? Answer with the number only.",
+   "expect": "391",
+   "answer": "391",
+   "ok": true,
+   "s": 0.8912022113800049
+  },
+  {
+   "question": "Translate to French: 'Good morning, how are you?'",
+   "expect": "bonjour",
+   "answer": "Bonjour, comment allez-vous ?",
+   "ok": true,
+   "s": 0.5756001472473145
+  },
+  {
+   "question": "Write a Python function that returns the n-th Fibonacci number.",
+   "expect": "def ",
+   "answer": "```python\ndef fibonacci(n):\n    if n == 0:\n        return 0\n    elif n == 1:\n        return 1\n    a, b = 0, 1\n    for _ in range(2, n + 1):\n        c = a + b\n        a = b\n        b = c\n    return b\n```",
+   "ok": true,
+   "s": 6.762915849685669
+  },
+  {
+   "question": "Who wrote the play Romeo and Juliet?",
+   "expect": "Shakespeare",
+   "answer": "William Shakespeare",
+   "ok": true,
+   "s": 1.0554611682891846
+  },
+  {
+   "question": "What is the chemical symbol of gold?",
+   "expect": "Au",
+   "answer": "Au",
+   "ok": true,
+   "s": 2.829909563064575
+  },
+  {
+   "question": "法国的首都是哪里?一个词回答。",
+   "expect": "巴黎",
+   "answer": "巴黎",
+   "ok": true,
+   "s": 0.42138075828552246
+  },
+  {
+   "question": "请把“今天天气很好”翻译成英文。",
+   "expect": "weather",
+   "answer": "当然，将“今天天气很好”翻译成英文，可以表达为 \"The weather is very nice today.\" 这句话中，\"The weather\" 指的是天气状况，\"is very nice\" 描述了天气的美好，而 \"today\" 则明确了时间是在今天。这样的翻译既准确又自然，能够很好地传达原句的意思。",
+   "ok": true,
+   "s": 4.165284633636475
+  },
+  {
+   "question": "用一句话解释什么是光合作用。",
+   "expect": "光",
+   "answer": "光合作用是植物、藻类和某些细菌利用光能将二氧化碳和水转化为有机物和氧气的过程，这一过程不仅为这些生物提供了生长所需的能量和物质，还为地球上的其他生物提供了氧气和食物来源。",
+   "ok": true,
+   "s": 3.3399431705474854
+  },
+  {
+   "question": "1+1等于几?只回答数字。",
+   "expect": "2",
+   "answer": "2",
+   "ok": true,
+   "s": 0.7284407615661621
+  },
+  {
+   "question": "Summarize in one sentence why the sky is blue.",
+   "expect": "scatter",
+   "answer": "The sky appears blue because sunlight scatters more in the shorter blue wavelengths when it interacts with molecules and small particles in the Earth's atmosphere.",
+   "ok": true,
+   "s": 2.4293341636657715
+  },
+  {
+   "question": "Name three primary colors.",
+   "expect": "red",
+   "answer": "The three primary colors are red, blue, and yellow.",
+   "ok": true,
+   "s": 1.180673599243164
+  },
+  {
+   "question": "What kind of screen is this? Describe it in one sentence.",
+   "expect": "",
+   "answer": "This is a screenshot of a Visual Studio Code editor displaying a Python script with syntax highlighting and error messages in the terminal panel.",
+   "ok": null,
+   "s": 4.236032247543335
+  }
+ ]
+}

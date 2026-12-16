@@ -1,0 +1,3622 @@
+{
+ "args": {
+  "model": "models/MiniCPM-o-4_5",
+  "report": "results/scn/v3_kokoro_oracle_multistep_three.json",
+  "scenario": "multistep",
+  "grounder": null,
+  "oracle": true,
+  "lora": "adapters/v3_final",
+  "window": "off",
+  "window_high": 8000,
+  "window_low": 6000,
+  "audio_dir": "clips/af_heart",
+  "prompt_file": null,
+  "voice": "en-us",
+  "utterance": "Please click the blue Submit button.",
+  "target": null,
+  "layout": "default",
+  "width": 1280,
+  "height": 720,
+  "lead": 2.0,
+  "seconds": 28.0,
+  "reps": 5,
+  "mode": "speech",
+  "after": 0.5,
+  "duration": 170,
+  "task": "three",
+  "sessions": 2,
+  "share": false
+ },
+ "runs": [
+  {
+   "speeches": [
+    {
+     "text": "Click the Name field, type John, then press tab.",
+     "start": 15.66,
+     "end": 18.984
+    }
+   ],
+   "interrupts": [],
+   "commands": [
+    {
+     "t": 22.97881293296814,
+     "id": "cmd_1",
+     "command": {
+      "type": "computer.click",
+      "button": "left",
+      "at": [
+       640,
+       260
+      ]
+     },
+     "capture_ntp_ms": 4006422260056
+    }
+   ],
+   "all_updates": [],
+   "timings": [
+    {
+     "index": 0,
+     "behind": 0.0004317760467529297,
+     "prefill_ms": 556.3767659987207,
+     "first_text_ms": null,
+     "generate_ms": 231.99422000107006,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 12.59969425201416
+    },
+    {
+     "index": 1,
+     "behind": 0.0002987384796142578,
+     "prefill_ms": 341.09706500021275,
+     "first_text_ms": null,
+     "generate_ms": 134.76393399832887,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 13.59969425201416
+    },
+    {
+     "index": 2,
+     "behind": 0.0012586116790771484,
+     "prefill_ms": 166.85152199897857,
+     "first_text_ms": null,
+     "generate_ms": 43.25730800155725,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 14.59969425201416
+    },
+    {
+     "index": 3,
+     "behind": 0.0007970333099365234,
+     "prefill_ms": 384.90340300086245,
+     "first_text_ms": null,
+     "generate_ms": 109.09212499973364,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 15.59969425201416
+    },
+    {
+     "index": 4,
+     "behind": 0.00036716461181640625,
+     "prefill_ms": 371.29763399934745,
+     "first_text_ms": null,
+     "generate_ms": 117.30830499982403,
+     "listened": true,
+     "audio_rms": 0.06001878157258034,
+     "text": "",
+     "fed": [],
+     "end_rel": 16.59969425201416
+    },
+    {
+     "index": 5,
+     "behind": 0.0007922649383544922,
+     "prefill_ms": 394.1161929997179,
+     "first_text_ms": null,
+     "generate_ms": 140.87366400053725,
+     "listened": true,
+     "audio_rms": 0.042292650789022446,
+     "text": "",
+     "fed": [],
+     "end_rel": 17.59969425201416
+    },
+    {
+     "index": 6,
+     "behind": 4.935264587402344e-05,
+     "prefill_ms": 339.38970500094,
+     "first_text_ms": null,
+     "generate_ms": 122.80799499967543,
+     "listened": true,
+     "audio_rms": 0.04136534407734871,
+     "text": "",
+     "fed": [],
+     "end_rel": 18.59969425201416
+    },
+    {
+     "index": 7,
+     "behind": 0.0009639263153076172,
+     "prefill_ms": 342.149285999767,
+     "first_text_ms": 1791.8205530004343,
+     "generate_ms": 1449.6122969994758,
+     "listened": false,
+     "audio_rms": 7.716634172538761e-06,
+     "text": " click \"the Name field with label 'Name' on the left side of the screen near",
+     "fed": [],
+     "end_rel": 19.59969425201416
+    },
+    {
+     "index": 8,
+     "behind": 0.7937774658203125,
+     "prefill_ms": 350.4371950002678,
+     "first_text_ms": 1574.6606230004545,
+     "generate_ms": 1224.2008279990841,
+     "listened": false,
+     "audio_rms": 0.0,
+     "text": "the top left corner of the screen and enter John then press tab",
+     "fed": [],
+     "end_rel": 20.59969425201416
+    },
+    {
+     "index": 9,
+     "behind": 1.3696067333221436,
+     "prefill_ms": 345.1983850009128,
+     "first_text_ms": null,
+     "generate_ms": 121.30357499881939,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 21.59969425201416
+    },
+    {
+     "index": 10,
+     "behind": 0.8369460105895996,
+     "prefill_ms": 417.88598200037086,
+     "first_text_ms": null,
+     "generate_ms": 124.04456399963237,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [
+      "Command results: cmd_1 click at 640,260: succeeded"
+     ],
+     "end_rel": 22.59969425201416
+    },
+    {
+     "index": 11,
+     "behind": 0.37981414794921875,
+     "prefill_ms": 386.5828930011048,
+     "first_text_ms": null,
+     "generate_ms": 129.2356350004411,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 23.59969425201416
+    },
+    {
+     "index": 12,
+     "behind": 0.0006945133209228516,
+     "prefill_ms": 400.1507129996753,
+     "first_text_ms": null,
+     "generate_ms": 133.07417499891017,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 24.59969425201416
+    },
+    {
+     "index": 13,
+     "behind": 9.012222290039062e-05,
+     "prefill_ms": 383.32052400073735,
+     "first_text_ms": null,
+     "generate_ms": 134.16145399969537,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 25.59969425201416
+    },
+    {
+     "index": 14,
+     "behind": 5.793571472167969e-05,
+     "prefill_ms": 365.4973449993122,
+     "first_text_ms": null,
+     "generate_ms": 145.9618330009107,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 26.59969425201416
+    },
+    {
+     "index": 15,
+     "behind": 0.0010235309600830078,
+     "prefill_ms": 376.10160399890447,
+     "first_text_ms": null,
+     "generate_ms": 133.910743999877,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 27.59969425201416
+    },
+    {
+     "index": 16,
+     "behind": 0.0006597042083740234,
+     "prefill_ms": 384.3677539989585,
+     "first_text_ms": null,
+     "generate_ms": 131.7744740008493,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 28.59969425201416
+    },
+    {
+     "index": 17,
+     "behind": 0.0007102489471435547,
+     "prefill_ms": 386.58925399977306,
+     "first_text_ms": null,
+     "generate_ms": 137.28065400027845,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 29.59969425201416
+    },
+    {
+     "index": 18,
+     "behind": 0.0005488395690917969,
+     "prefill_ms": 385.3795340000943,
+     "first_text_ms": null,
+     "generate_ms": 133.0384339999,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 30.59969425201416
+    },
+    {
+     "index": 19,
+     "behind": 2.193450927734375e-05,
+     "prefill_ms": 342.0028660002572,
+     "first_text_ms": null,
+     "generate_ms": 129.1545740004949,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 31.59969425201416
+    },
+    {
+     "index": 20,
+     "behind": 0.0012710094451904297,
+     "prefill_ms": 418.02406199894904,
+     "first_text_ms": null,
+     "generate_ms": 112.6102650014218,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 32.59969425201416
+    },
+    {
+     "index": 21,
+     "behind": 0.0011432170867919922,
+     "prefill_ms": 406.27890300129366,
+     "first_text_ms": null,
+     "generate_ms": 128.79365399930975,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 33.59969425201416
+    },
+    {
+     "index": 22,
+     "behind": 0.0015349388122558594,
+     "prefill_ms": 375.6635539994022,
+     "first_text_ms": null,
+     "generate_ms": 112.85167500136595,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 34.59969425201416
+    },
+    {
+     "index": 23,
+     "behind": 0.0012161731719970703,
+     "prefill_ms": 395.3554229992733,
+     "first_text_ms": null,
+     "generate_ms": 139.13184400007594,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 35.59969425201416
+    },
+    {
+     "index": 24,
+     "behind": 0.0007264614105224609,
+     "prefill_ms": 396.6483029998926,
+     "first_text_ms": null,
+     "generate_ms": 139.34589400014374,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 36.59969425201416
+    },
+    {
+     "index": 25,
+     "behind": 0.0013322830200195312,
+     "prefill_ms": 400.0820929995825,
+     "first_text_ms": null,
+     "generate_ms": 128.11068399969372,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 37.59969425201416
+    },
+    {
+     "index": 26,
+     "behind": 0.0004391670227050781,
+     "prefill_ms": 393.0172029995447,
+     "first_text_ms": null,
+     "generate_ms": 143.45965400025307,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 38.59969425201416
+    },
+    {
+     "index": 27,
+     "behind": 0.0005812644958496094,
+     "prefill_ms": 406.69117300058133,
+     "first_text_ms": null,
+     "generate_ms": 104.0757049995591,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 39.59969425201416
+    },
+    {
+     "index": 28,
+     "behind": 0.0012896060943603516,
+     "prefill_ms": 416.8953219996183,
+     "first_text_ms": null,
+     "generate_ms": 133.85491400003957,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 40.59969425201416
+    },
+    {
+     "index": 29,
+     "behind": 0.0014362335205078125,
+     "prefill_ms": 0.0,
+     "first_text_ms": null,
+     "generate_ms": 0.0,
+     "listened": false,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 41.59969425201416
+    }
+   ],
+   "skipped_units": 0,
+   "grounding": [
+    {
+     "command_id": "cmd_1",
+     "target": "the Name field with label 'Name' on the left side of the screen nearthe top left corner of the screen and enter John then press tab",
+     "ms": 1.0889799996220972,
+     "found": true
+    }
+   ],
+   "rejected_lines": [],
+   "memory": [],
+   "trace": [
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.2100200653076172
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.10790181159973145
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.03847455978393555
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.09011220932006836
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.09807777404785156
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.11403799057006836
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.10962057113647461
+    },
+    {
+     "tokens": [
+      "<|speak|>",
+      "Ġclick",
+      "Ġ\"",
+      "the",
+      "ĠName",
+      "Ġfield",
+      "Ġwith",
+      "Ġlabel",
+      "Ġ'",
+      "Name",
+      "'",
+      "Ġon",
+      "Ġthe",
+      "Ġleft",
+      "Ġside",
+      "Ġof",
+      "Ġthe",
+      "Ġscreen",
+      "Ġnear",
+      "<|chunk_eos|>",
+      "</unit>"
+     ],
+     "listen": false,
+     "end_of_turn": false,
+     "cost_llm": 1.4227063655853271
+    },
+    {
+     "tokens": [
+      "<|speak|>",
+      "the",
+      "Ġtop",
+      "Ġleft",
+      "Ġcorner",
+      "Ġof",
+      "Ġthe",
+      "Ġscreen",
+      "Ġand",
+      "Ġenter",
+      "ĠJohn",
+      "Ġthen",
+      "Ġpress",
+      "Ġtab",
+      "<|turn_eos|>",
+      "<|chunk_eos|>",
+      "</unit>"
+     ],
+     "listen": false,
+     "end_of_turn": true,
+     "cost_llm": 1.1973154544830322
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.0982966423034668
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.09887051582336426
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.10611701011657715
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.10724878311157227
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.1069333553314209
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.1198568344116211
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.11234116554260254
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.1066138744354248
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.11001348495483398
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.1094658374786377
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.10997557640075684
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.08712625503540039
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.10979127883911133
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.1024312973022461
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.11174535751342773
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.1162271499633789
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.10867714881896973
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.12133479118347168
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.08195996284484863
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.10222840309143066
+    }
+   ],
+   "multistep": {
+    "task": "three",
+    "success": false,
+    "steps": [
+     "click name"
+    ],
+    "values": {
+     "name": "",
+     "email": ""
+    },
+    "submitted": false
+   }
+  },
+  {
+   "speeches": [
+    {
+     "text": "Click the Name field, type John, then press tab.",
+     "start": 15.24,
+     "end": 18.564
+    }
+   ],
+   "interrupts": [],
+   "commands": [
+    {
+     "t": 24.136672735214233,
+     "id": "cmd_1",
+     "command": {
+      "type": "computer.click",
+      "button": "left",
+      "at": [
+       640,
+       260
+      ]
+     },
+     "capture_ntp_ms": 4006422301886
+    }
+   ],
+   "all_updates": [],
+   "timings": [
+    {
+     "index": 0,
+     "behind": 0.0007193088531494141,
+     "prefill_ms": 354.25410400057444,
+     "first_text_ms": null,
+     "generate_ms": 102.94866599906527,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 12.20749282836914
+    },
+    {
+     "index": 1,
+     "behind": 0.0009891986846923828,
+     "prefill_ms": 361.7221639997297,
+     "first_text_ms": null,
+     "generate_ms": 125.13354499969864,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 13.20749282836914
+    },
+    {
+     "index": 2,
+     "behind": 0.0008590221405029297,
+     "prefill_ms": 245.64792899946042,
+     "first_text_ms": null,
+     "generate_ms": 93.47507600068639,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 14.20749282836914
+    },
+    {
+     "index": 3,
+     "behind": 0.0010941028594970703,
+     "prefill_ms": 365.9739840004477,
+     "first_text_ms": null,
+     "generate_ms": 120.79309499858937,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 15.20749282836914
+    },
+    {
+     "index": 4,
+     "behind": 0.0004220008850097656,
+     "prefill_ms": 343.2416249997914,
+     "first_text_ms": null,
+     "generate_ms": 142.78477399966505,
+     "listened": true,
+     "audio_rms": 0.06002514809370041,
+     "text": "",
+     "fed": [],
+     "end_rel": 16.20749282836914
+    },
+    {
+     "index": 5,
+     "behind": 0.00021839141845703125,
+     "prefill_ms": 368.01463499978126,
+     "first_text_ms": null,
+     "generate_ms": 130.77338400034932,
+     "listened": true,
+     "audio_rms": 0.04211554303765297,
+     "text": "",
+     "fed": [],
+     "end_rel": 17.20749282836914
+    },
+    {
+     "index": 6,
+     "behind": 0.0007152557373046875,
+     "prefill_ms": 367.24196399882203,
+     "first_text_ms": null,
+     "generate_ms": 124.86253400129499,
+     "listened": true,
+     "audio_rms": 0.04042714834213257,
+     "text": "",
+     "fed": [],
+     "end_rel": 18.20749282836914
+    },
+    {
+     "index": 7,
+     "behind": 0.0007388591766357422,
+     "prefill_ms": 319.95479599936516,
+     "first_text_ms": 1773.4190130013303,
+     "generate_ms": 1453.4430870007782,
+     "listened": false,
+     "audio_rms": 6.332857083179988e-06,
+     "text": " click \"the Name field with the placeholder 'Name' and a gray outline under the Sign",
+     "fed": [],
+     "end_rel": 19.20749282836914
+    },
+    {
+     "index": 8,
+     "behind": 0.7751414775848389,
+     "prefill_ms": 392.48534299986204,
+     "first_text_ms": 1948.1789560013567,
+     "generate_ms": 1555.6746630009002,
+     "listened": false,
+     "audio_rms": 0.0,
+     "text": " up title, positioned on the left side of the screen at approximately the middle height of the",
+     "fed": [],
+     "end_rel": 20.20749282836914
+    },
+    {
+     "index": 9,
+     "behind": 1.724212408065796,
+     "prefill_ms": 333.4745259999181,
+     "first_text_ms": 1172.6878299996315,
+     "generate_ms": 839.6207539990428,
+     "listened": false,
+     "audio_rms": 0.0,
+     "text": "image, to type John. type \"John\". press tab",
+     "fed": [],
+     "end_rel": 21.20749282836914
+    },
+    {
+     "index": 10,
+     "behind": 1.898273229598999,
+     "prefill_ms": 308.135676999882,
+     "first_text_ms": null,
+     "generate_ms": 85.13174600011553,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 22.20749282836914
+    },
+    {
+     "index": 11,
+     "behind": 1.292490005493164,
+     "prefill_ms": 302.73424699953466,
+     "first_text_ms": null,
+     "generate_ms": 102.48787499949685,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [
+      "Command results: cmd_1 click at 640,260: succeeded"
+     ],
+     "end_rel": 23.20749282836914
+    },
+    {
+     "index": 12,
+     "behind": 0.6987621784210205,
+     "prefill_ms": 311.7483470014122,
+     "first_text_ms": null,
+     "generate_ms": 149.0078139995603,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 24.20749282836914
+    },
+    {
+     "index": 13,
+     "behind": 0.1603989601135254,
+     "prefill_ms": 371.143974000006,
+     "first_text_ms": null,
+     "generate_ms": 135.89086399952066,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 25.20749282836914
+    },
+    {
+     "index": 14,
+     "behind": 0.0005011558532714844,
+     "prefill_ms": 376.1342939997121,
+     "first_text_ms": null,
+     "generate_ms": 140.1168640004471,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 26.20749282836914
+    },
+    {
+     "index": 15,
+     "behind": 0.0005788803100585938,
+     "prefill_ms": 408.27514300144685,
+     "first_text_ms": null,
+     "generate_ms": 113.80664499847626,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 27.20749282836914
+    },
+    {
+     "index": 16,
+     "behind": 0.0006699562072753906,
+     "prefill_ms": 377.02367400015646,
+     "first_text_ms": null,
+     "generate_ms": 134.654393999881,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 28.20749282836914
+    },
+    {
+     "index": 17,
+     "behind": 9.083747863769531e-05,
+     "prefill_ms": 336.61881599982735,
+     "first_text_ms": null,
+     "generate_ms": 120.55241500092961,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 29.20749282836914
+    },
+    {
+     "index": 18,
+     "behind": 0.0007736682891845703,
+     "prefill_ms": 364.18429399964225,
+     "first_text_ms": null,
+     "generate_ms": 136.55079499949352,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 30.20749282836914
+    },
+    {
+     "index": 19,
+     "behind": 0.0007901191711425781,
+     "prefill_ms": 392.0132930015825,
+     "first_text_ms": null,
+     "generate_ms": 130.95145499937644,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 31.20749282836914
+    },
+    {
+     "index": 20,
+     "behind": 0.0007541179656982422,
+     "prefill_ms": 374.26517399944714,
+     "first_text_ms": null,
+     "generate_ms": 125.80967500070983,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 32.20749282836914
+    },
+    {
+     "index": 21,
+     "behind": 0.0010242462158203125,
+     "prefill_ms": 403.5073929990176,
+     "first_text_ms": null,
+     "generate_ms": 112.58933499993873,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 33.20749282836914
+    },
+    {
+     "index": 22,
+     "behind": 0.0006291866302490234,
+     "prefill_ms": 278.4979480002221,
+     "first_text_ms": null,
+     "generate_ms": 91.97040599974571,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 34.20749282836914
+    },
+    {
+     "index": 23,
+     "behind": 0.0008301734924316406,
+     "prefill_ms": 275.3110480007308,
+     "first_text_ms": null,
+     "generate_ms": 90.54790600021079,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 35.20749282836914
+    },
+    {
+     "index": 24,
+     "behind": 0.00014972686767578125,
+     "prefill_ms": 263.9321589995234,
+     "first_text_ms": null,
+     "generate_ms": 81.46265600043989,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 36.20749282836914
+    },
+    {
+     "index": 25,
+     "behind": 0.00028443336486816406,
+     "prefill_ms": 244.01906999992207,
+     "first_text_ms": null,
+     "generate_ms": 82.01595600075962,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 37.20749282836914
+    },
+    {
+     "index": 26,
+     "behind": 0.0008761882781982422,
+     "prefill_ms": 263.0311190005159,
+     "first_text_ms": null,
+     "generate_ms": 99.39612599919201,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 38.20749282836914
+    },
+    {
+     "index": 27,
+     "behind": 0.000247955322265625,
+     "prefill_ms": 262.78750900019077,
+     "first_text_ms": null,
+     "generate_ms": 100.05925499899604,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 39.20749282836914
+    },
+    {
+     "index": 28,
+     "behind": 0.00014066696166992188,
+     "prefill_ms": 244.08124000001408,
+     "first_text_ms": null,
+     "generate_ms": 75.57847600037348,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 40.20749282836914
+    },
+    {
+     "index": 29,
+     "behind": 0.0006573200225830078,
+     "prefill_ms": 0.0,
+     "first_text_ms": null,
+     "generate_ms": 0.0,
+     "listened": false,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 41.20749282836914
+    }
+   ],
+   "skipped_units": 0,
+   "grounding": [
+    {
+     "command_id": "cmd_1",
+     "target": "the Name field with the placeholder 'Name' and a gray outline under the Sign up title, positioned on the left side of the screen at approximately the middle height of theimage, to type John. type",
+     "ms": 1.2438599987945054,
+     "found": true
+    }
+   ],
+   "rejected_lines": [
+    "John\". press tab"
+   ],
+   "memory": [],
+   "trace": [
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.09090781211853027
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.09844422340393066
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.07517647743225098
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.09738755226135254
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.11596965789794922
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.10411834716796875
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.10394144058227539
+    },
+    {
+     "tokens": [
+      "<|speak|>",
+      "Ġclick",
+      "Ġ\"",
+      "the",
+      "ĠName",
+      "Ġfield",
+      "Ġwith",
+      "Ġthe",
+      "Ġplaceholder",
+      "Ġ'",
+      "Name",
+      "'",
+      "Ġand",
+      "Ġa",
+      "Ġgray",
+      "Ġoutline",
+      "Ġunder",
+      "Ġthe",
+      "ĠSign",
+      "<|chunk_eos|>",
+      "</unit>"
+     ],
+     "listen": false,
+     "end_of_turn": false,
+     "cost_llm": 1.4343905448913574
+    },
+    {
+     "tokens": [
+      "<|speak|>",
+      "Ġup",
+      "Ġtitle",
+      ",",
+      "Ġpositioned",
+      "Ġon",
+      "Ġthe",
+      "Ġleft",
+      "Ġside",
+      "Ġof",
+      "Ġthe",
+      "Ġscreen",
+      "Ġat",
+      "Ġapproximately",
+      "Ġthe",
+      "Ġmiddle",
+      "Ġheight",
+      "Ġof",
+      "Ġthe",
+      "<|chunk_eos|>",
+      "</unit>"
+     ],
+     "listen": false,
+     "end_of_turn": false,
+     "cost_llm": 1.5286469459533691
+    },
+    {
+     "tokens": [
+      "<|speak|>",
+      "image",
+      ",",
+      "Ġto",
+      "Ġtype",
+      "ĠJohn",
+      ".",
+      "Ġtype",
+      "Ġ\"",
+      "John",
+      "\".",
+      "Ġpress",
+      "Ġtab",
+      "<|turn_eos|>",
+      "<|chunk_eos|>",
+      "</unit>"
+     ],
+     "listen": false,
+     "end_of_turn": true,
+     "cost_llm": 0.812323808670044
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.06660866737365723
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.08135724067687988
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.1237020492553711
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.11676979064941406
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.1132056713104248
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.08652758598327637
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.1140446662902832
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.10005354881286621
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.10918188095092773
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.11160755157470703
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.10009598731994629
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.09109187126159668
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.06116795539855957
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.07195663452148438
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.06707906723022461
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.06725788116455078
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.08219623565673828
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.07884979248046875
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.06296205520629883
+    }
+   ],
+   "multistep": {
+    "task": "three",
+    "success": false,
+    "steps": [
+     "click name"
+    ],
+    "values": {
+     "name": "",
+     "email": ""
+    },
+    "submitted": false
+   }
+  },
+  {
+   "speeches": [
+    {
+     "text": "Click the Name field, type John, then press tab.",
+     "start": 12.1,
+     "end": 15.424
+    }
+   ],
+   "interrupts": [],
+   "commands": [
+    {
+     "t": 17.693392038345337,
+     "id": "cmd_1",
+     "command": {
+      "type": "computer.click",
+      "button": "left",
+      "at": [
+       640,
+       260
+      ]
+     },
+     "capture_ntp_ms": 4006422340554
+    }
+   ],
+   "all_updates": [],
+   "timings": [
+    {
+     "index": 0,
+     "behind": 0.0010204315185546875,
+     "prefill_ms": 226.99270999873988,
+     "first_text_ms": null,
+     "generate_ms": 93.41017600127088,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 9.069463968276978
+    },
+    {
+     "index": 1,
+     "behind": 0.0008037090301513672,
+     "prefill_ms": 246.65343000015127,
+     "first_text_ms": null,
+     "generate_ms": 72.33548600015638,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 10.069463968276978
+    },
+    {
+     "index": 2,
+     "behind": 0.0005693435668945312,
+     "prefill_ms": 223.41213099934976,
+     "first_text_ms": null,
+     "generate_ms": 77.24027599942929,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 11.069463968276978
+    },
+    {
+     "index": 3,
+     "behind": 0.00034356117248535156,
+     "prefill_ms": 257.0730889983679,
+     "first_text_ms": null,
+     "generate_ms": 75.95602700166637,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 12.069463968276978
+    },
+    {
+     "index": 4,
+     "behind": 0.0008976459503173828,
+     "prefill_ms": 233.77079000056256,
+     "first_text_ms": null,
+     "generate_ms": 92.78262599946174,
+     "listened": true,
+     "audio_rms": 0.06002514809370041,
+     "text": "",
+     "fed": [],
+     "end_rel": 13.069463968276978
+    },
+    {
+     "index": 5,
+     "behind": 0.00014328956604003906,
+     "prefill_ms": 242.7308999995148,
+     "first_text_ms": null,
+     "generate_ms": 73.74787700064189,
+     "listened": true,
+     "audio_rms": 0.04211318492889404,
+     "text": "",
+     "fed": [],
+     "end_rel": 14.069463968276978
+    },
+    {
+     "index": 6,
+     "behind": 0.0006711483001708984,
+     "prefill_ms": 238.97695999949065,
+     "first_text_ms": null,
+     "generate_ms": 89.18889599954127,
+     "listened": true,
+     "audio_rms": 0.04035334661602974,
+     "text": "",
+     "fed": [],
+     "end_rel": 15.069463968276978
+    },
+    {
+     "index": 7,
+     "behind": 0.000990152359008789,
+     "prefill_ms": 234.8711699996784,
+     "first_text_ms": 1101.132672998574,
+     "generate_ms": 866.2441230007971,
+     "listened": false,
+     "audio_rms": 6.314447546174051e-06,
+     "text": " click \"the Name field with the placeholder 'Name' in the upper left section of the",
+     "fed": [],
+     "end_rel": 16.069463968276978
+    },
+    {
+     "index": 8,
+     "behind": 0.1030428409576416,
+     "prefill_ms": 240.4539590006607,
+     "first_text_ms": 506.69246800134715,
+     "generate_ms": 266.2208689998806,
+     "listened": false,
+     "audio_rms": 0.0,
+     "text": "form\"",
+     "fed": [],
+     "end_rel": 17.069463968276978
+    },
+    {
+     "index": 9,
+     "behind": 0.0005428791046142578,
+     "prefill_ms": 285.3690480005753,
+     "first_text_ms": null,
+     "generate_ms": 79.27596599984099,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [
+      "Command results: cmd_1 click at 640,260: succeeded"
+     ],
+     "end_rel": 18.069463968276978
+    },
+    {
+     "index": 10,
+     "behind": 0.0006577968597412109,
+     "prefill_ms": 230.610999999044,
+     "first_text_ms": null,
+     "generate_ms": 79.10918700144975,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 19.069463968276978
+    },
+    {
+     "index": 11,
+     "behind": 0.0002105236053466797,
+     "prefill_ms": 240.5169300000125,
+     "first_text_ms": null,
+     "generate_ms": 82.76583600127196,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 20.069463968276978
+    },
+    {
+     "index": 12,
+     "behind": 0.0007891654968261719,
+     "prefill_ms": 178.16319200028374,
+     "first_text_ms": null,
+     "generate_ms": 43.685998000000836,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 21.069463968276978
+    },
+    {
+     "index": 13,
+     "behind": 0.0004134178161621094,
+     "prefill_ms": 266.64070900005754,
+     "first_text_ms": null,
+     "generate_ms": 84.06423599990376,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 22.069463968276978
+    },
+    {
+     "index": 14,
+     "behind": 0.00048613548278808594,
+     "prefill_ms": 226.6446800003905,
+     "first_text_ms": null,
+     "generate_ms": 77.42911700006516,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 23.069463968276978
+    },
+    {
+     "index": 15,
+     "behind": 0.0002505779266357422,
+     "prefill_ms": 247.68985900118423,
+     "first_text_ms": null,
+     "generate_ms": 94.79744599957485,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 24.069463968276978
+    },
+    {
+     "index": 16,
+     "behind": 0.0006587505340576172,
+     "prefill_ms": 273.7271080004575,
+     "first_text_ms": null,
+     "generate_ms": 87.83382599904144,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 25.069463968276978
+    },
+    {
+     "index": 17,
+     "behind": 0.0004627704620361328,
+     "prefill_ms": 256.08024900066084,
+     "first_text_ms": null,
+     "generate_ms": 95.72687599938945,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 26.069463968276978
+    },
+    {
+     "index": 18,
+     "behind": 0.0003514289855957031,
+     "prefill_ms": 265.04957799988915,
+     "first_text_ms": null,
+     "generate_ms": 83.74337699933676,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 27.069463968276978
+    },
+    {
+     "index": 19,
+     "behind": 0.000110626220703125,
+     "prefill_ms": 261.8480390010518,
+     "first_text_ms": null,
+     "generate_ms": 82.00883599965891,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 28.069463968276978
+    },
+    {
+     "index": 20,
+     "behind": 0.0006475448608398438,
+     "prefill_ms": 234.37660000126925,
+     "first_text_ms": null,
+     "generate_ms": 81.17355600006704,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 29.069463968276978
+    },
+    {
+     "index": 21,
+     "behind": 9.107589721679688e-05,
+     "prefill_ms": 268.0519780005852,
+     "first_text_ms": null,
+     "generate_ms": 95.22829600064142,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 30.069463968276978
+    },
+    {
+     "index": 22,
+     "behind": 8.225440979003906e-05,
+     "prefill_ms": 256.89413899999636,
+     "first_text_ms": null,
+     "generate_ms": 95.53827600029763,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 31.069463968276978
+    },
+    {
+     "index": 23,
+     "behind": 0.0010230541229248047,
+     "prefill_ms": 259.8160280012962,
+     "first_text_ms": null,
+     "generate_ms": 81.00801699947624,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 32.06946396827698
+    },
+    {
+     "index": 24,
+     "behind": 0.0002536773681640625,
+     "prefill_ms": 289.6085470001708,
+     "first_text_ms": null,
+     "generate_ms": 76.60042700081249,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 33.06946396827698
+    },
+    {
+     "index": 25,
+     "behind": 0.0008375644683837891,
+     "prefill_ms": 182.7333119999821,
+     "first_text_ms": null,
+     "generate_ms": 44.40922800131375,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 34.06946396827698
+    },
+    {
+     "index": 26,
+     "behind": 0.0010669231414794922,
+     "prefill_ms": 260.6823079986498,
+     "first_text_ms": null,
+     "generate_ms": 88.5411170002044,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 35.06946396827698
+    },
+    {
+     "index": 27,
+     "behind": 0.0008816719055175781,
+     "prefill_ms": 243.69056000068667,
+     "first_text_ms": null,
+     "generate_ms": 72.81894699917757,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 36.06946396827698
+    },
+    {
+     "index": 28,
+     "behind": 0.0005128383636474609,
+     "prefill_ms": 283.03348700137576,
+     "first_text_ms": null,
+     "generate_ms": 83.30948699949658,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 37.06946396827698
+    },
+    {
+     "index": 29,
+     "behind": 0.001024007797241211,
+     "prefill_ms": 0.0,
+     "first_text_ms": null,
+     "generate_ms": 0.0,
+     "listened": false,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 38.06946396827698
+    }
+   ],
+   "skipped_units": 0,
+   "grounding": [
+    {
+     "command_id": "cmd_1",
+     "target": "the Name field with the placeholder 'Name' in the upper left section of theform",
+     "ms": 0.30495999999402557,
+     "found": true
+    }
+   ],
+   "rejected_lines": [],
+   "memory": [],
+   "trace": [
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.07555651664733887
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.05564427375793457
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.06460404396057129
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.057895660400390625
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.07471227645874023
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.05652570724487305
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.0713808536529541
+    },
+    {
+     "tokens": [
+      "<|speak|>",
+      "Ġclick",
+      "Ġ\"",
+      "the",
+      "ĠName",
+      "Ġfield",
+      "Ġwith",
+      "Ġthe",
+      "Ġplaceholder",
+      "Ġ'",
+      "Name",
+      "'",
+      "Ġin",
+      "Ġthe",
+      "Ġupper",
+      "Ġleft",
+      "Ġsection",
+      "Ġof",
+      "Ġthe",
+      "<|chunk_eos|>",
+      "</unit>"
+     ],
+     "listen": false,
+     "end_of_turn": false,
+     "cost_llm": 0.8492441177368164
+    },
+    {
+     "tokens": [
+      "<|speak|>",
+      "form",
+      "\"",
+      "<|turn_eos|>",
+      "<|chunk_eos|>",
+      "</unit>"
+     ],
+     "listen": false,
+     "end_of_turn": true,
+     "cost_llm": 0.2486715316772461
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.06245565414428711
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.06124448776245117
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.06451630592346191
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.03801274299621582
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.06645369529724121
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.06768512725830078
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.08111071586608887
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.06936264038085938
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.07722878456115723
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.06678652763366699
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.06592011451721191
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.06665396690368652
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.07657957077026367
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.08191442489624023
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.06236886978149414
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.05786275863647461
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.03739452362060547
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.07733511924743652
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.06054282188415527
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.06219625473022461
+    }
+   ],
+   "multistep": {
+    "task": "three",
+    "success": false,
+    "steps": [
+     "click name"
+    ],
+    "values": {
+     "name": "",
+     "email": ""
+    },
+    "submitted": false
+   }
+  },
+  {
+   "speeches": [
+    {
+     "text": "Click the Name field, type John, then press tab.",
+     "start": 12.54,
+     "end": 15.863999999999999
+    }
+   ],
+   "interrupts": [],
+   "commands": [
+    {
+     "t": 18.20122003555298,
+     "id": "cmd_1",
+     "command": {
+      "type": "computer.click",
+      "button": "left",
+      "at": [
+       640,
+       260
+      ]
+     },
+     "capture_ntp_ms": 4006422379399
+    },
+    {
+     "t": 21.13952922821045,
+     "id": "cmd_2",
+     "command": {
+      "type": "computer.text",
+      "text": "John"
+     },
+     "capture_ntp_ms": 4006422383399
+    },
+    {
+     "t": 24.02803063392639,
+     "id": "cmd_3",
+     "command": {
+      "type": "computer.press",
+      "key": "tab"
+     },
+     "capture_ntp_ms": 4006422386399
+    }
+   ],
+   "all_updates": [
+    {
+     "t": 21.13952922821045,
+     "op": "begin",
+     "command_id": "cmd_2",
+     "command_type": "computer.text",
+     "begins_typing": true,
+     "input_video_capture_ntp_ms": 4006422383399
+    },
+    {
+     "t": 21.13952922821045,
+     "op": "delta",
+     "command_id": "cmd_2",
+     "field": "text",
+     "append": "John",
+     "input_video_capture_ntp_ms": 4006422383399
+    }
+   ],
+   "timings": [
+    {
+     "index": 0,
+     "behind": 0.0007374286651611328,
+     "prefill_ms": 257.34268899941526,
+     "first_text_ms": null,
+     "generate_ms": 79.08705699992424,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 9.492923021316528
+    },
+    {
+     "index": 1,
+     "behind": 0.0010223388671875,
+     "prefill_ms": 241.15669000093476,
+     "first_text_ms": null,
+     "generate_ms": 78.42750599957071,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 10.492923021316528
+    },
+    {
+     "index": 2,
+     "behind": 0.0005130767822265625,
+     "prefill_ms": 226.89290999915102,
+     "first_text_ms": null,
+     "generate_ms": 94.97015600027225,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 11.492923021316528
+    },
+    {
+     "index": 3,
+     "behind": 0.0004584789276123047,
+     "prefill_ms": 261.74158899993927,
+     "first_text_ms": null,
+     "generate_ms": 78.31269599955704,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 12.492923021316528
+    },
+    {
+     "index": 4,
+     "behind": 8.606910705566406e-05,
+     "prefill_ms": 240.75941999944916,
+     "first_text_ms": null,
+     "generate_ms": 94.0195950006455,
+     "listened": true,
+     "audio_rms": 0.06002221629023552,
+     "text": "",
+     "fed": [],
+     "end_rel": 13.492923021316528
+    },
+    {
+     "index": 5,
+     "behind": 0.002075672149658203,
+     "prefill_ms": 214.6746210000856,
+     "first_text_ms": null,
+     "generate_ms": 79.27418599865632,
+     "listened": true,
+     "audio_rms": 0.042141519486904144,
+     "text": "",
+     "fed": [],
+     "end_rel": 14.492923021316528
+    },
+    {
+     "index": 6,
+     "behind": 0.00025200843811035156,
+     "prefill_ms": 230.76849000062793,
+     "first_text_ms": null,
+     "generate_ms": 74.0189369989821,
+     "listened": true,
+     "audio_rms": 0.04088375344872475,
+     "text": "",
+     "fed": [],
+     "end_rel": 15.492923021316528
+    },
+    {
+     "index": 7,
+     "behind": 0.0006103515625,
+     "prefill_ms": 249.1799590006849,
+     "first_text_ms": 1116.0929220004618,
+     "generate_ms": 866.8867229989701,
+     "listened": false,
+     "audio_rms": 6.785444838897092e-06,
+     "text": " click \"the Name field with the label 'Name' above it on the left side of",
+     "fed": [],
+     "end_rel": 16.49292302131653
+    },
+    {
+     "index": 8,
+     "behind": 0.11763548851013184,
+     "prefill_ms": 254.2982889990526,
+     "first_text_ms": 578.8719550000678,
+     "generate_ms": 324.5569560003787,
+     "listened": false,
+     "audio_rms": 0.0,
+     "text": "the screen\"",
+     "fed": [],
+     "end_rel": 17.49292302131653
+    },
+    {
+     "index": 9,
+     "behind": 0.00043702125549316406,
+     "prefill_ms": 288.67877700031386,
+     "first_text_ms": null,
+     "generate_ms": 84.13645699874905,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [
+      "Command results: cmd_1 click at 640,260: succeeded"
+     ],
+     "end_rel": 18.49292302131653
+    },
+    {
+     "index": 10,
+     "behind": 0.00046515464782714844,
+     "prefill_ms": 232.02934999972058,
+     "first_text_ms": null,
+     "generate_ms": 79.22832599979301,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 19.49292302131653
+    },
+    {
+     "index": 11,
+     "behind": 0.0005452632904052734,
+     "prefill_ms": 248.98394900083076,
+     "first_text_ms": 606.3128040004813,
+     "generate_ms": 357.30993499964825,
+     "listened": false,
+     "audio_rms": 0.0,
+     "text": " type \"John\"",
+     "fed": [],
+     "end_rel": 20.49292302131653
+    },
+    {
+     "index": 12,
+     "behind": 0.0001361370086669922,
+     "prefill_ms": 292.6636270003655,
+     "first_text_ms": null,
+     "generate_ms": 96.27727599945501,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [
+      "Command results: cmd_2 type 4 characters: succeeded"
+     ],
+     "end_rel": 21.49292302131653
+    },
+    {
+     "index": 13,
+     "behind": 0.002028942108154297,
+     "prefill_ms": 269.2729379996308,
+     "first_text_ms": null,
+     "generate_ms": 96.3754059994244,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 22.49292302131653
+    },
+    {
+     "index": 14,
+     "behind": 0.0004241466522216797,
+     "prefill_ms": 248.44612900051288,
+     "first_text_ms": 532.1116769991932,
+     "generate_ms": 283.64425799918536,
+     "listened": false,
+     "audio_rms": 0.0,
+     "text": " press tab",
+     "fed": [],
+     "end_rel": 23.49292302131653
+    },
+    {
+     "index": 15,
+     "behind": 0.0005905628204345703,
+     "prefill_ms": 317.1411259991146,
+     "first_text_ms": null,
+     "generate_ms": 81.6045560004568,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [
+      "Command results: cmd_3 press: succeeded"
+     ],
+     "end_rel": 24.49292302131653
+    },
+    {
+     "index": 16,
+     "behind": 0.0018796920776367188,
+     "prefill_ms": 233.15128099966387,
+     "first_text_ms": null,
+     "generate_ms": 96.75492499991378,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 25.49292302131653
+    },
+    {
+     "index": 17,
+     "behind": 0.002089977264404297,
+     "prefill_ms": 256.06904000051145,
+     "first_text_ms": null,
+     "generate_ms": 83.84313599890447,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 26.49292302131653
+    },
+    {
+     "index": 18,
+     "behind": 0.0007352828979492188,
+     "prefill_ms": 258.22499800051446,
+     "first_text_ms": null,
+     "generate_ms": 96.45146600087173,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 27.49292302131653
+    },
+    {
+     "index": 19,
+     "behind": 0.0002703666687011719,
+     "prefill_ms": 237.8151689990773,
+     "first_text_ms": null,
+     "generate_ms": 80.23626700014574,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 28.49292302131653
+    },
+    {
+     "index": 20,
+     "behind": 0.0020537376403808594,
+     "prefill_ms": 284.0267780011345,
+     "first_text_ms": null,
+     "generate_ms": 82.18626699999731,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 29.49292302131653
+    },
+    {
+     "index": 21,
+     "behind": 0.00024628639221191406,
+     "prefill_ms": 260.80143899889663,
+     "first_text_ms": null,
+     "generate_ms": 85.65510700100276,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 30.49292302131653
+    },
+    {
+     "index": 22,
+     "behind": 0.0006306171417236328,
+     "prefill_ms": 273.0202580005425,
+     "first_text_ms": null,
+     "generate_ms": 82.69057599864027,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 31.49292302131653
+    },
+    {
+     "index": 23,
+     "behind": 0.0009958744049072266,
+     "prefill_ms": 260.2821889995539,
+     "first_text_ms": null,
+     "generate_ms": 97.51006599981338,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 32.49292302131653
+    },
+    {
+     "index": 24,
+     "behind": 0.0002753734588623047,
+     "prefill_ms": 262.24530800027424,
+     "first_text_ms": null,
+     "generate_ms": 82.73860699955549,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 33.49292302131653
+    },
+    {
+     "index": 25,
+     "behind": 0.0007350444793701172,
+     "prefill_ms": 291.3925279990508,
+     "first_text_ms": null,
+     "generate_ms": 80.84139600032358,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 34.49292302131653
+    },
+    {
+     "index": 26,
+     "behind": 0.00039649009704589844,
+     "prefill_ms": 277.35153900175646,
+     "first_text_ms": null,
+     "generate_ms": 81.82795599896053,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 35.49292302131653
+    },
+    {
+     "index": 27,
+     "behind": 0.00040793418884277344,
+     "prefill_ms": 285.89507800097635,
+     "first_text_ms": null,
+     "generate_ms": 85.82473599926743,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 36.49292302131653
+    },
+    {
+     "index": 28,
+     "behind": 0.0007221698760986328,
+     "prefill_ms": 249.39058999916597,
+     "first_text_ms": null,
+     "generate_ms": 82.3187460009649,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 37.49292302131653
+    },
+    {
+     "index": 29,
+     "behind": 0.0019965171813964844,
+     "prefill_ms": 0.0,
+     "first_text_ms": null,
+     "generate_ms": 0.0,
+     "listened": false,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 38.49292302131653
+    }
+   ],
+   "skipped_units": 0,
+   "grounding": [
+    {
+     "command_id": "cmd_1",
+     "target": "the Name field with the label 'Name' above it on the left side ofthe screen",
+     "ms": 0.20042000141984317,
+     "found": true
+    }
+   ],
+   "rejected_lines": [],
+   "memory": [],
+   "trace": [
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.0587921142578125
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.06042170524597168
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.07746458053588867
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.06158804893493652
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.0747220516204834
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.06117725372314453
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.06379079818725586
+    },
+    {
+     "tokens": [
+      "<|speak|>",
+      "Ġclick",
+      "Ġ\"",
+      "the",
+      "ĠName",
+      "Ġfield",
+      "Ġwith",
+      "Ġthe",
+      "Ġlabel",
+      "Ġ'",
+      "Name",
+      "'",
+      "Ġabove",
+      "Ġit",
+      "Ġon",
+      "Ġthe",
+      "Ġleft",
+      "Ġside",
+      "Ġof",
+      "<|chunk_eos|>",
+      "</unit>"
+     ],
+     "listen": false,
+     "end_of_turn": false,
+     "cost_llm": 0.8598546981811523
+    },
+    {
+     "tokens": [
+      "<|speak|>",
+      "the",
+      "Ġscreen",
+      "\"",
+      "<|turn_eos|>",
+      "<|chunk_eos|>",
+      "</unit>"
+     ],
+     "listen": false,
+     "end_of_turn": true,
+     "cost_llm": 0.30643248558044434
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.06936097145080566
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.06130218505859375
+    },
+    {
+     "tokens": [
+      "<|speak|>",
+      "Ġtype",
+      "Ġ\"",
+      "John",
+      "\"",
+      "<|turn_eos|>",
+      "<|chunk_eos|>",
+      "</unit>"
+     ],
+     "listen": false,
+     "end_of_turn": true,
+     "cost_llm": 0.3474431037902832
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.07789373397827148
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.07799386978149414
+    },
+    {
+     "tokens": [
+      "<|speak|>",
+      "Ġpress",
+      "Ġtab",
+      "<|turn_eos|>",
+      "<|chunk_eos|>",
+      "</unit>"
+     ],
+     "listen": false,
+     "end_of_turn": true,
+     "cost_llm": 0.2693924903869629
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.0673375129699707
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.07926511764526367
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.06708025932312012
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.07787704467773438
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.06618857383728027
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.0635983943939209
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.0673971176147461
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.06544876098632812
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.07895731925964355
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.06438970565795898
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.062255859375
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.06062817573547363
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.06470489501953125
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.06738924980163574
+    }
+   ],
+   "multistep": {
+    "task": "three",
+    "success": true,
+    "steps": [
+     "click name",
+     "type name",
+     "tab"
+    ],
+    "values": {
+     "name": "John",
+     "email": ""
+    },
+    "submitted": false
+   }
+  },
+  {
+   "speeches": [
+    {
+     "text": "Click the Name field, type John, then press tab.",
+     "start": 11.8,
+     "end": 15.124
+    }
+   ],
+   "interrupts": [],
+   "commands": [
+    {
+     "t": 17.49581742286682,
+     "id": "cmd_1",
+     "command": {
+      "type": "computer.click",
+      "button": "left",
+      "at": [
+       640,
+       260
+      ]
+     },
+     "capture_ntp_ms": 4006422417555
+    }
+   ],
+   "all_updates": [],
+   "timings": [
+    {
+     "index": 0,
+     "behind": 0.0008974075317382812,
+     "prefill_ms": 233.7805400002253,
+     "first_text_ms": null,
+     "generate_ms": 73.86418699934438,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 8.767700433731079
+    },
+    {
+     "index": 1,
+     "behind": 0.0004894733428955078,
+     "prefill_ms": 252.05327900039265,
+     "first_text_ms": null,
+     "generate_ms": 73.78532700022333,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 9.767700433731079
+    },
+    {
+     "index": 2,
+     "behind": 0.0006644725799560547,
+     "prefill_ms": 223.4568300009414,
+     "first_text_ms": null,
+     "generate_ms": 91.59385599923553,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 10.767700433731079
+    },
+    {
+     "index": 3,
+     "behind": 0.0009171962738037109,
+     "prefill_ms": 245.10261900104524,
+     "first_text_ms": null,
+     "generate_ms": 80.01163699918834,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 11.767700433731079
+    },
+    {
+     "index": 4,
+     "behind": 0.0010111331939697266,
+     "prefill_ms": 248.24277900006564,
+     "first_text_ms": null,
+     "generate_ms": 79.8327070006053,
+     "listened": true,
+     "audio_rms": 0.06002514809370041,
+     "text": "",
+     "fed": [],
+     "end_rel": 12.767700433731079
+    },
+    {
+     "index": 5,
+     "behind": 7.557868957519531e-05,
+     "prefill_ms": 215.3710909988149,
+     "first_text_ms": null,
+     "generate_ms": 85.07578600074339,
+     "listened": true,
+     "audio_rms": 0.042130064219236374,
+     "text": "",
+     "fed": [],
+     "end_rel": 13.767700433731079
+    },
+    {
+     "index": 6,
+     "behind": 0.0002970695495605469,
+     "prefill_ms": 244.09369900058664,
+     "first_text_ms": null,
+     "generate_ms": 87.7211269998952,
+     "listened": true,
+     "audio_rms": 0.040423888713121414,
+     "text": "",
+     "fed": [],
+     "end_rel": 14.767700433731079
+    },
+    {
+     "index": 7,
+     "behind": 0.00011205673217773438,
+     "prefill_ms": 230.0805600007152,
+     "first_text_ms": 1101.4905429983628,
+     "generate_ms": 871.3932129994646,
+     "listened": false,
+     "audio_rms": 6.337450940918643e-06,
+     "text": " click \"the Name field with the placeholder 'Name' in the Sign up section of the",
+     "fed": [],
+     "end_rel": 15.767700433731079
+    },
+    {
+     "index": 8,
+     "behind": 0.1025381088256836,
+     "prefill_ms": 253.44983899958606,
+     "first_text_ms": 575.1954749994184,
+     "generate_ms": 321.87883599908673,
+     "listened": false,
+     "audio_rms": 0.0,
+     "text": "form screen\"",
+     "fed": [],
+     "end_rel": 16.76770043373108
+    },
+    {
+     "index": 9,
+     "behind": 0.0006053447723388672,
+     "prefill_ms": 301.4204669998435,
+     "first_text_ms": null,
+     "generate_ms": 70.91850699907809,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [
+      "Command results: cmd_1 click at 640,260: succeeded"
+     ],
+     "end_rel": 17.76770043373108
+    },
+    {
+     "index": 10,
+     "behind": 0.0001621246337890625,
+     "prefill_ms": 261.75290900027903,
+     "first_text_ms": null,
+     "generate_ms": 77.30338600049436,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 18.76770043373108
+    },
+    {
+     "index": 11,
+     "behind": 0.0002932548522949219,
+     "prefill_ms": 253.64466900100524,
+     "first_text_ms": null,
+     "generate_ms": 77.54550699974061,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 19.76770043373108
+    },
+    {
+     "index": 12,
+     "behind": 9.655952453613281e-05,
+     "prefill_ms": 242.60158899960516,
+     "first_text_ms": null,
+     "generate_ms": 75.63705699976708,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 20.76770043373108
+    },
+    {
+     "index": 13,
+     "behind": 0.0005452632904052734,
+     "prefill_ms": 260.79333900088386,
+     "first_text_ms": null,
+     "generate_ms": 78.4818259999156,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 21.76770043373108
+    },
+    {
+     "index": 14,
+     "behind": 0.0010197162628173828,
+     "prefill_ms": 242.3157489993173,
+     "first_text_ms": null,
+     "generate_ms": 94.77373600020655,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 22.76770043373108
+    },
+    {
+     "index": 15,
+     "behind": 0.00036025047302246094,
+     "prefill_ms": 259.5814889991743,
+     "first_text_ms": null,
+     "generate_ms": 88.0433960010123,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 23.76770043373108
+    },
+    {
+     "index": 16,
+     "behind": 0.0003800392150878906,
+     "prefill_ms": 240.92383900097047,
+     "first_text_ms": null,
+     "generate_ms": 43.82014799921308,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 24.76770043373108
+    },
+    {
+     "index": 17,
+     "behind": 0.0010118484497070312,
+     "prefill_ms": 269.6790680001868,
+     "first_text_ms": null,
+     "generate_ms": 91.91604599982384,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 25.76770043373108
+    },
+    {
+     "index": 18,
+     "behind": 0.0004372596740722656,
+     "prefill_ms": 271.1654480008292,
+     "first_text_ms": null,
+     "generate_ms": 81.32477599974663,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 26.76770043373108
+    },
+    {
+     "index": 19,
+     "behind": 0.0010325908660888672,
+     "prefill_ms": 265.47502799985523,
+     "first_text_ms": null,
+     "generate_ms": 80.60613700035901,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 27.76770043373108
+    },
+    {
+     "index": 20,
+     "behind": 0.0009944438934326172,
+     "prefill_ms": 232.95782999957737,
+     "first_text_ms": null,
+     "generate_ms": 79.79388599960657,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 28.76770043373108
+    },
+    {
+     "index": 21,
+     "behind": 0.0005657672882080078,
+     "prefill_ms": 272.8262380005617,
+     "first_text_ms": null,
+     "generate_ms": 84.89611599907221,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 29.76770043373108
+    },
+    {
+     "index": 22,
+     "behind": 7.605552673339844e-05,
+     "prefill_ms": 237.9191890013317,
+     "first_text_ms": null,
+     "generate_ms": 80.39189699957205,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 30.76770043373108
+    },
+    {
+     "index": 23,
+     "behind": 0.00028967857360839844,
+     "prefill_ms": 269.087048000074,
+     "first_text_ms": null,
+     "generate_ms": 75.16666700030328,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 31.76770043373108
+    },
+    {
+     "index": 24,
+     "behind": 0.0001494884490966797,
+     "prefill_ms": 271.09209799891687,
+     "first_text_ms": null,
+     "generate_ms": 97.6542860007612,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 32.76770043373108
+    },
+    {
+     "index": 25,
+     "behind": 0.0010519027709960938,
+     "prefill_ms": 276.2537990001874,
+     "first_text_ms": null,
+     "generate_ms": 48.78915700101061,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 33.76770043373108
+    },
+    {
+     "index": 26,
+     "behind": 0.0005288124084472656,
+     "prefill_ms": 278.79370899972855,
+     "first_text_ms": null,
+     "generate_ms": 81.62197599995125,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 34.76770043373108
+    },
+    {
+     "index": 27,
+     "behind": 0.0006008148193359375,
+     "prefill_ms": 267.45840900002804,
+     "first_text_ms": null,
+     "generate_ms": 89.54551600072591,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 35.76770043373108
+    },
+    {
+     "index": 28,
+     "behind": 0.0009946823120117188,
+     "prefill_ms": 275.3166990005411,
+     "first_text_ms": null,
+     "generate_ms": 90.60069599945564,
+     "listened": true,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 36.76770043373108
+    },
+    {
+     "index": 29,
+     "behind": 0.0010066032409667969,
+     "prefill_ms": 0.0,
+     "first_text_ms": null,
+     "generate_ms": 0.0,
+     "listened": false,
+     "audio_rms": 0.0,
+     "text": "",
+     "fed": [],
+     "end_rel": 37.76770043373108
+    }
+   ],
+   "skipped_units": 0,
+   "grounding": [
+    {
+     "command_id": "cmd_1",
+     "target": "the Name field with the placeholder 'Name' in the Sign up section of theform screen",
+     "ms": 0.2649199996085372,
+     "found": true
+    }
+   ],
+   "rejected_lines": [],
+   "memory": [],
+   "trace": [
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.06464886665344238
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.05358719825744629
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.07365989685058594
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.0619049072265625
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.06179356575012207
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.06719350814819336
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.0697941780090332
+    },
+    {
+     "tokens": [
+      "<|speak|>",
+      "Ġclick",
+      "Ġ\"",
+      "the",
+      "ĠName",
+      "Ġfield",
+      "Ġwith",
+      "Ġthe",
+      "Ġplaceholder",
+      "Ġ'",
+      "Name",
+      "'",
+      "Ġin",
+      "Ġthe",
+      "ĠSign",
+      "Ġup",
+      "Ġsection",
+      "Ġof",
+      "Ġthe",
+      "<|chunk_eos|>",
+      "</unit>"
+     ],
+     "listen": false,
+     "end_of_turn": false,
+     "cost_llm": 0.8627903461456299
+    },
+    {
+     "tokens": [
+      "<|speak|>",
+      "form",
+      "Ġscreen",
+      "\"",
+      "<|turn_eos|>",
+      "<|chunk_eos|>",
+      "</unit>"
+     ],
+     "listen": false,
+     "end_of_turn": true,
+     "cost_llm": 0.30376148223876953
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.05351614952087402
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.06437516212463379
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.06287097930908203
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.057721614837646484
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.0616605281829834
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.07655787467956543
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.0697019100189209
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.036809682846069336
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.07347750663757324
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.06271171569824219
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.06709480285644531
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.06805610656738281
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.0667569637298584
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.06862950325012207
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.0649576187133789
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.07901453971862793
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.04164290428161621
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.06119203567504883
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.06859850883483887
+    },
+    {
+     "tokens": [
+      "<|listen|>",
+      "</unit>"
+     ],
+     "listen": true,
+     "end_of_turn": false,
+     "cost_llm": 0.06937670707702637
+    }
+   ],
+   "multistep": {
+    "task": "three",
+    "success": false,
+    "steps": [
+     "click name"
+    ],
+    "values": {
+     "name": "",
+     "email": ""
+    },
+    "submitted": false
+   }
+  }
+ ]
+}

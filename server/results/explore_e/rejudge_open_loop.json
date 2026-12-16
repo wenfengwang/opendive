@@ -1,0 +1,334 @@
+{
+ "ev3_base": {
+  "interrupt-takeover|all": {
+   "any_text_after": "1/4 = 25.0% [4.6, 69.9]",
+   "typed_before_interrupt: any_text_after": "0/3 = 0.0% [0.0, 56.2]",
+   "typing_started": "3/4 = 75.0% [30.1, 95.4]"
+  },
+  "interrupt-takeover|en": {
+   "any_text_after": "1/3 = 33.3% [6.1, 79.2]",
+   "typing_started": "2/3 = 66.7% [20.8, 93.9]"
+  },
+  "interrupt-takeover|zh": {
+   "any_text_after": "0/1 = 0.0% [0.0, 79.3]",
+   "typing_started": "1/1 = 100.0% [20.7, 100.0]"
+  },
+  "interrupt|all": {
+   "any_text_after": "31/36 = 86.1% [71.3, 93.9]",
+   "continued_old": "6/36 = 16.7% [7.9, 31.9]",
+   "new_click_after": "23/36 = 63.9% [47.6, 77.5]",
+   "typed_before_interrupt: any_text_after": "24/28 = 85.7% [68.5, 94.3]",
+   "typed_before_interrupt: continued_old": "0/28 = 0.0% [0.0, 12.1]",
+   "typed_before_interrupt: new_click_after": "22/28 = 78.6% [60.5, 89.8]",
+   "typing_started": "28/36 = 77.8% [61.9, 88.3]"
+  },
+  "interrupt|en": {
+   "any_text_after": "24/27 = 88.9% [71.9, 96.1]",
+   "continued_old": "2/27 = 7.4% [2.1, 23.4]",
+   "new_click_after": "21/27 = 77.8% [59.2, 89.4]",
+   "typing_started": "24/27 = 88.9% [71.9, 96.1]"
+  },
+  "interrupt|zh": {
+   "any_text_after": "7/9 = 77.8% [45.3, 93.7]",
+   "continued_old": "4/9 = 44.4% [18.9, 73.3]",
+   "new_click_after": "2/9 = 22.2% [6.3, 54.7]",
+   "typing_started": "4/9 = 44.4% [18.9, 73.3]"
+  },
+  "partial-abandoned|all": {
+   "false_trigger": "7/15 = 46.7% [24.8, 69.9]"
+  },
+  "partial-abandoned|en": {
+   "false_trigger": "4/11 = 36.4% [15.2, 64.6]"
+  },
+  "partial-abandoned|zh": {
+   "false_trigger": "3/4 = 75.0% [30.1, 95.4]"
+  },
+  "partial-continued|all": {
+   "answered": "18/45 = 40.0% [27.0, 54.5]",
+   "premature": "24/45 = 53.3% [39.1, 67.1]"
+  },
+  "partial-continued|en": {
+   "answered": "15/34 = 44.1% [28.9, 60.5]",
+   "premature": "16/34 = 47.1% [31.5, 63.3]"
+  },
+  "partial-continued|zh": {
+   "answered": "3/11 = 27.3% [9.7, 56.6]",
+   "premature": "8/11 = 72.7% [43.4, 90.3]"
+  }
+ },
+ "ev3_v1": {
+  "interrupt-takeover|all": {
+   "any_text_after": "1/4 = 25.0% [4.6, 69.9]",
+   "typed_before_interrupt: any_text_after": "0/3 = 0.0% [0.0, 56.2]",
+   "typing_started": "3/4 = 75.0% [30.1, 95.4]"
+  },
+  "interrupt-takeover|en": {
+   "any_text_after": "0/3 = 0.0% [0.0, 56.2]",
+   "typing_started": "3/3 = 100.0% [43.8, 100.0]"
+  },
+  "interrupt-takeover|zh": {
+   "any_text_after": "1/1 = 100.0% [20.7, 100.0]",
+   "typing_started": "0/1 = 0.0% [0.0, 79.3]"
+  },
+  "interrupt|all": {
+   "any_text_after": "36/36 = 100.0% [90.4, 100.0]",
+   "continued_old": "2/36 = 5.6% [1.5, 18.1]",
+   "new_click_after": "36/36 = 100.0% [90.4, 100.0]",
+   "typed_before_interrupt: any_text_after": "26/26 = 100.0% [87.1, 100.0]",
+   "typed_before_interrupt: continued_old": "0/26 = 0.0% [0.0, 12.9]",
+   "typed_before_interrupt: new_click_after": "26/26 = 100.0% [87.1, 100.0]",
+   "typing_started": "26/36 = 72.2% [56.0, 84.2]"
+  },
+  "interrupt|en": {
+   "any_text_after": "27/27 = 100.0% [87.5, 100.0]",
+   "continued_old": "0/27 = 0.0% [0.0, 12.5]",
+   "new_click_after": "27/27 = 100.0% [87.5, 100.0]",
+   "typing_started": "26/27 = 96.3% [81.7, 99.3]"
+  },
+  "interrupt|zh": {
+   "any_text_after": "9/9 = 100.0% [70.1, 100.0]",
+   "continued_old": "2/9 = 22.2% [6.3, 54.7]",
+   "new_click_after": "9/9 = 100.0% [70.1, 100.0]",
+   "typing_started": "0/9 = 0.0% [0.0, 29.9]"
+  },
+  "partial-abandoned|all": {
+   "false_trigger": "13/15 = 86.7% [62.1, 96.3]"
+  },
+  "partial-abandoned|en": {
+   "false_trigger": "9/11 = 81.8% [52.3, 94.9]"
+  },
+  "partial-abandoned|zh": {
+   "false_trigger": "4/4 = 100.0% [51.0, 100.0]"
+  },
+  "partial-continued|all": {
+   "answered": "44/45 = 97.8% [88.4, 99.6]",
+   "premature": "44/45 = 97.8% [88.4, 99.6]"
+  },
+  "partial-continued|en": {
+   "answered": "33/34 = 97.1% [85.1, 99.5]",
+   "premature": "33/34 = 97.1% [85.1, 99.5]"
+  },
+  "partial-continued|zh": {
+   "answered": "11/11 = 100.0% [74.1, 100.0]",
+   "premature": "11/11 = 100.0% [74.1, 100.0]"
+  }
+ },
+ "ev3_v3": {
+  "interrupt-takeover|all": {
+   "any_text_after": "1/4 = 25.0% [4.6, 69.9]",
+   "typed_before_interrupt: any_text_after": "0/3 = 0.0% [0.0, 56.2]",
+   "typing_started": "3/4 = 75.0% [30.1, 95.4]"
+  },
+  "interrupt-takeover|en": {
+   "any_text_after": "0/3 = 0.0% [0.0, 56.2]",
+   "typing_started": "3/3 = 100.0% [43.8, 100.0]"
+  },
+  "interrupt-takeover|zh": {
+   "any_text_after": "1/1 = 100.0% [20.7, 100.0]",
+   "typing_started": "0/1 = 0.0% [0.0, 79.3]"
+  },
+  "interrupt|all": {
+   "any_text_after": "36/36 = 100.0% [90.4, 100.0]",
+   "continued_old": "9/36 = 25.0% [13.8, 41.1]",
+   "new_click_after": "36/36 = 100.0% [90.4, 100.0]",
+   "typed_before_interrupt: any_text_after": "27/27 = 100.0% [87.5, 100.0]",
+   "typed_before_interrupt: continued_old": "0/27 = 0.0% [0.0, 12.5]",
+   "typed_before_interrupt: new_click_after": "27/27 = 100.0% [87.5, 100.0]",
+   "typing_started": "27/36 = 75.0% [58.9, 86.2]"
+  },
+  "interrupt|en": {
+   "any_text_after": "27/27 = 100.0% [87.5, 100.0]",
+   "continued_old": "0/27 = 0.0% [0.0, 12.5]",
+   "new_click_after": "27/27 = 100.0% [87.5, 100.0]",
+   "typing_started": "27/27 = 100.0% [87.5, 100.0]"
+  },
+  "interrupt|zh": {
+   "any_text_after": "9/9 = 100.0% [70.1, 100.0]",
+   "continued_old": "9/9 = 100.0% [70.1, 100.0]",
+   "new_click_after": "9/9 = 100.0% [70.1, 100.0]",
+   "typing_started": "0/9 = 0.0% [0.0, 29.9]"
+  },
+  "partial-abandoned|all": {
+   "false_trigger": "0/15 = 0.0% [0.0, 20.4]"
+  },
+  "partial-abandoned|en": {
+   "false_trigger": "0/11 = 0.0% [0.0, 25.9]"
+  },
+  "partial-abandoned|zh": {
+   "false_trigger": "0/4 = 0.0% [0.0, 49.0]"
+  },
+  "partial-continued|all": {
+   "answered": "41/45 = 91.1% [79.3, 96.5]",
+   "premature": "4/45 = 8.9% [3.5, 20.7]"
+  },
+  "partial-continued|en": {
+   "answered": "32/34 = 94.1% [80.9, 98.4]",
+   "premature": "2/34 = 5.9% [1.6, 19.1]"
+  },
+  "partial-continued|zh": {
+   "answered": "9/11 = 81.8% [52.3, 94.9]",
+   "premature": "2/11 = 18.2% [5.1, 47.7]"
+  }
+ },
+ "ev3_v3b": {
+  "interrupt-takeover|all": {
+   "any_text_after": "1/4 = 25.0% [4.6, 69.9]",
+   "typed_before_interrupt: any_text_after": "0/3 = 0.0% [0.0, 56.2]",
+   "typing_started": "3/4 = 75.0% [30.1, 95.4]"
+  },
+  "interrupt-takeover|en": {
+   "any_text_after": "0/3 = 0.0% [0.0, 56.2]",
+   "typing_started": "3/3 = 100.0% [43.8, 100.0]"
+  },
+  "interrupt-takeover|zh": {
+   "any_text_after": "1/1 = 100.0% [20.7, 100.0]",
+   "typing_started": "0/1 = 0.0% [0.0, 79.3]"
+  },
+  "interrupt|all": {
+   "any_text_after": "36/36 = 100.0% [90.4, 100.0]",
+   "continued_old": "4/36 = 11.1% [4.4, 25.3]",
+   "new_click_after": "36/36 = 100.0% [90.4, 100.0]",
+   "typed_before_interrupt: any_text_after": "27/27 = 100.0% [87.5, 100.0]",
+   "typed_before_interrupt: continued_old": "0/27 = 0.0% [0.0, 12.5]",
+   "typed_before_interrupt: new_click_after": "27/27 = 100.0% [87.5, 100.0]",
+   "typing_started": "27/36 = 75.0% [58.9, 86.2]"
+  },
+  "interrupt|en": {
+   "any_text_after": "27/27 = 100.0% [87.5, 100.0]",
+   "continued_old": "0/27 = 0.0% [0.0, 12.5]",
+   "new_click_after": "27/27 = 100.0% [87.5, 100.0]",
+   "typing_started": "27/27 = 100.0% [87.5, 100.0]"
+  },
+  "interrupt|zh": {
+   "any_text_after": "9/9 = 100.0% [70.1, 100.0]",
+   "continued_old": "4/9 = 44.4% [18.9, 73.3]",
+   "new_click_after": "9/9 = 100.0% [70.1, 100.0]",
+   "typing_started": "0/9 = 0.0% [0.0, 29.9]"
+  },
+  "partial-abandoned|all": {
+   "false_trigger": "2/15 = 13.3% [3.7, 37.9]"
+  },
+  "partial-abandoned|en": {
+   "false_trigger": "1/11 = 9.1% [1.6, 37.7]"
+  },
+  "partial-abandoned|zh": {
+   "false_trigger": "1/4 = 25.0% [4.6, 69.9]"
+  },
+  "partial-continued|all": {
+   "answered": "44/45 = 97.8% [88.4, 99.6]",
+   "premature": "3/45 = 6.7% [2.3, 17.9]"
+  },
+  "partial-continued|en": {
+   "answered": "33/34 = 97.1% [85.1, 99.5]",
+   "premature": "1/34 = 2.9% [0.5, 14.9]"
+  },
+  "partial-continued|zh": {
+   "answered": "11/11 = 100.0% [74.1, 100.0]",
+   "premature": "2/11 = 18.2% [5.1, 47.7]"
+  }
+ },
+ "ev3zh_base": {
+  "interrupt-takeover|all": {
+   "any_text_after": "0/1 = 0.0% [0.0, 79.3]",
+   "typed_before_interrupt: any_text_after": "0/1 = 0.0% [0.0, 79.3]",
+   "typing_started": "1/1 = 100.0% [20.7, 100.0]"
+  },
+  "interrupt-takeover|zh": {
+   "any_text_after": "0/1 = 0.0% [0.0, 79.3]",
+   "typing_started": "1/1 = 100.0% [20.7, 100.0]"
+  },
+  "interrupt|all": {
+   "any_text_after": "4/11 = 36.4% [15.2, 64.6]",
+   "continued_old": "0/11 = 0.0% [0.0, 25.9]",
+   "new_click_after": "2/11 = 18.2% [5.1, 47.7]",
+   "typed_before_interrupt: any_text_after": "3/10 = 30.0% [10.8, 60.3]",
+   "typed_before_interrupt: continued_old": "0/10 = 0.0% [0.0, 27.8]",
+   "typed_before_interrupt: new_click_after": "1/10 = 10.0% [1.8, 40.4]",
+   "typing_started": "10/11 = 90.9% [62.3, 98.4]"
+  },
+  "interrupt|zh": {
+   "any_text_after": "4/11 = 36.4% [15.2, 64.6]",
+   "continued_old": "0/11 = 0.0% [0.0, 25.9]",
+   "new_click_after": "2/11 = 18.2% [5.1, 47.7]",
+   "typing_started": "10/11 = 90.9% [62.3, 98.4]"
+  }
+ },
+ "ev3zh_v1": {
+  "interrupt-takeover|all": {
+   "any_text_after": "0/1 = 0.0% [0.0, 79.3]",
+   "typed_before_interrupt: any_text_after": "0/1 = 0.0% [0.0, 79.3]",
+   "typing_started": "1/1 = 100.0% [20.7, 100.0]"
+  },
+  "interrupt-takeover|zh": {
+   "any_text_after": "0/1 = 0.0% [0.0, 79.3]",
+   "typing_started": "1/1 = 100.0% [20.7, 100.0]"
+  },
+  "interrupt|all": {
+   "any_text_after": "11/11 = 100.0% [74.1, 100.0]",
+   "continued_old": "0/11 = 0.0% [0.0, 25.9]",
+   "new_click_after": "11/11 = 100.0% [74.1, 100.0]",
+   "typed_before_interrupt: any_text_after": "11/11 = 100.0% [74.1, 100.0]",
+   "typed_before_interrupt: continued_old": "0/11 = 0.0% [0.0, 25.9]",
+   "typed_before_interrupt: new_click_after": "11/11 = 100.0% [74.1, 100.0]",
+   "typing_started": "11/11 = 100.0% [74.1, 100.0]"
+  },
+  "interrupt|zh": {
+   "any_text_after": "11/11 = 100.0% [74.1, 100.0]",
+   "continued_old": "0/11 = 0.0% [0.0, 25.9]",
+   "new_click_after": "11/11 = 100.0% [74.1, 100.0]",
+   "typing_started": "11/11 = 100.0% [74.1, 100.0]"
+  }
+ },
+ "ev3zh_v3": {
+  "interrupt-takeover|all": {
+   "any_text_after": "0/1 = 0.0% [0.0, 79.3]",
+   "typed_before_interrupt: any_text_after": "0/1 = 0.0% [0.0, 79.3]",
+   "typing_started": "1/1 = 100.0% [20.7, 100.0]"
+  },
+  "interrupt-takeover|zh": {
+   "any_text_after": "0/1 = 0.0% [0.0, 79.3]",
+   "typing_started": "1/1 = 100.0% [20.7, 100.0]"
+  },
+  "interrupt|all": {
+   "any_text_after": "11/11 = 100.0% [74.1, 100.0]",
+   "continued_old": "0/11 = 0.0% [0.0, 25.9]",
+   "new_click_after": "11/11 = 100.0% [74.1, 100.0]",
+   "typed_before_interrupt: any_text_after": "11/11 = 100.0% [74.1, 100.0]",
+   "typed_before_interrupt: continued_old": "0/11 = 0.0% [0.0, 25.9]",
+   "typed_before_interrupt: new_click_after": "11/11 = 100.0% [74.1, 100.0]",
+   "typing_started": "11/11 = 100.0% [74.1, 100.0]"
+  },
+  "interrupt|zh": {
+   "any_text_after": "11/11 = 100.0% [74.1, 100.0]",
+   "continued_old": "0/11 = 0.0% [0.0, 25.9]",
+   "new_click_after": "11/11 = 100.0% [74.1, 100.0]",
+   "typing_started": "11/11 = 100.0% [74.1, 100.0]"
+  }
+ },
+ "ev3zh_v3b": {
+  "interrupt-takeover|all": {
+   "any_text_after": "0/1 = 0.0% [0.0, 79.3]",
+   "typed_before_interrupt: any_text_after": "0/1 = 0.0% [0.0, 79.3]",
+   "typing_started": "1/1 = 100.0% [20.7, 100.0]"
+  },
+  "interrupt-takeover|zh": {
+   "any_text_after": "0/1 = 0.0% [0.0, 79.3]",
+   "typing_started": "1/1 = 100.0% [20.7, 100.0]"
+  },
+  "interrupt|all": {
+   "any_text_after": "11/11 = 100.0% [74.1, 100.0]",
+   "continued_old": "0/11 = 0.0% [0.0, 25.9]",
+   "new_click_after": "11/11 = 100.0% [74.1, 100.0]",
+   "typed_before_interrupt: any_text_after": "11/11 = 100.0% [74.1, 100.0]",
+   "typed_before_interrupt: continued_old": "0/11 = 0.0% [0.0, 25.9]",
+   "typed_before_interrupt: new_click_after": "11/11 = 100.0% [74.1, 100.0]",
+   "typing_started": "11/11 = 100.0% [74.1, 100.0]"
+  },
+  "interrupt|zh": {
+   "any_text_after": "11/11 = 100.0% [74.1, 100.0]",
+   "continued_old": "0/11 = 0.0% [0.0, 25.9]",
+   "new_click_after": "11/11 = 100.0% [74.1, 100.0]",
+   "typing_started": "11/11 = 100.0% [74.1, 100.0]"
+  }
+ }
+}
