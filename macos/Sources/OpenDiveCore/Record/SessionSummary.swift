@@ -97,7 +97,10 @@ public enum SessionTimeline {
             return content[key]?.stringValue ?? ""
         }
         switch event.kind {
-        case SessionEventKind.assistantReply, SessionEventKind.userTranscript:
+        case SessionEventKind.assistantReply:
+            return text()
+        case SessionEventKind.userTranscript:
+            if let error = meta["error"]?.stringValue { return "transcription failed: \(error)" }
             return text()
         case SessionEventKind.actionFinished:
             let parts = [meta["action"]?.stringValue, "→", meta["status"]?.stringValue, meta["code"]?.stringValue]

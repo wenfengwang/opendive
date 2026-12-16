@@ -70,6 +70,23 @@ struct SessionRecorderTests {
         #expect(FileManager.default.fileExists(atPath: url.deletingLastPathComponent().path))
     }
 
+    @Test func writesMediaFilesPrivately() throws {
+        let root = makeRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let recorder = try SessionRecorder(root: root, metadata: metadata(Date()))
+        let path = recorder.writeMedia(Data([1, 2, 3]), folder: "audio", name: "u1.wav")
+        #expect(path == "audio/u1.wav")
+        let url = recorder.directory.appendingPathComponent("audio/u1.wav")
+        #expect(try Data(contentsOf: url) == Data([1, 2, 3]))
+        let mode = try FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? NSNumber
+        #expect(mode?.intValue == 0o600)
+
+        var meta = metadata(Date())
+        meta.recordsContent = false
+        let withoutContent = try SessionRecorder(root: root, metadata: meta)
+        #expect(withoutContent.writeMedia(Data([1]), folder: "audio", name: "u1.wav") == nil)
+    }
+
     @Test func finishingRecordsTheEndAndKeepsFilesPrivate() throws {
         let root = makeRoot()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -191,6 +208,13 @@ struct SessionSummaryTests {
         let withoutContent = SessionTimeline.lines([event(1, 1_234, SessionEventKind.assistantReply, ["command_id": .string("c1")])])
         #expect(withoutContent[0].hasPrefix("+00:01.234"))
         #expect(withoutContent[0].contains("not recorded"))
+    }
+
+    @Test func timelineSaysWhyATranscriptIsMissing() {
+        let failed = event(1, 0, SessionEventKind.userTranscript, ["utterance": .number(1), "error": .string("cancelled")])
+        #expect(SessionTimeline.lines([failed])[0].hasSuffix("transcription failed: cancelled"))
+        let heard = event(2, 0, SessionEventKind.userTranscript, ["utterance": .number(2)], content: ["text": .string("你好")])
+        #expect(SessionTimeline.lines([heard])[0].hasSuffix("你好"))
     }
 
     @Test func timelineFiltersByKindPrefix() {

@@ -44,6 +44,8 @@ final class LiveSessionRunner {
     private var audioTap: LiveAudioTap?
     private var events: Task<Void, Never>?
     private var recorder: SessionRecorder?
+    private var speech: SessionSpeechRecorder?
+    private let transcriber: SpeechTranscriber
     private var utterance = 0
     private var active = false
     private var reportedFailure = false
@@ -57,6 +59,9 @@ final class LiveSessionRunner {
         })
         self.io = io
         presenter = LiveReplyPresenter(panel: panel, voice: io.voice)
+        transcriber = SpeechTranscriber(transport: ChatGPTURLSessionTransport()) {
+            try await credentials.token(preferences: OpenAIVoicePreferences.load())
+        }
     }
 
     func prepare() async throws {
@@ -102,6 +107,9 @@ final class LiveSessionRunner {
         presenter.connecting()
         let recorder = Self.makeRecorder(preferences)
         self.recorder = recorder
+        speech = recorder.map { [transcriber] in
+            SessionSpeechRecorder(recorder: $0) { wav in try await transcriber.transcribe(wav: wav) }
+        }
         utterance = 0
         recorder?.record(SessionEventKind.sessionStarted, [
             "speaking_mode": .string(preferences.speakingMode.rawValue),
@@ -215,7 +223,7 @@ final class LiveSessionRunner {
     }
 
     func finish() async {
-        endRecord(reason: "app_quit")
+        endRecord(reason: "app_quit", waitsForTranscripts: false)
         teardown()
         await io.stop()
     }
@@ -250,8 +258,8 @@ final class LiveSessionRunner {
             presenter.userSpeechEnded()
         case .level(let level):
             presenter.level(level)
-        case .utterance:
-            break
+        case .utterance(let spoken):
+            speech?.add(spoken, number: utterance)
         case .interrupted:
             recorder?.record(SessionEventKind.notice, ["what": .string("audio interrupted")])
             presenter.audioInterrupted()
@@ -343,15 +351,26 @@ final class LiveSessionRunner {
         capture?.stop()
         capture = nil
         recorder = nil
+        speech = nil
     }
 
-    private func endRecord(reason: String, message: String? = nil) {
+    private func endRecord(reason: String, message: String? = nil, waitsForTranscripts: Bool = true) {
         guard let recorder else { return }
         var meta: [String: LiveJSON] = ["reason": .string(reason)]
         if let message { meta["message"] = .string(message) }
         recorder.record(SessionEventKind.sessionEnded, meta)
-        recorder.finish(reason: reason)
         self.recorder = nil
+        let speech = speech
+        self.speech = nil
+        let ended = Date()
+        guard let speech, waitsForTranscripts else {
+            recorder.finish(reason: reason, now: ended)
+            return
+        }
+        Task {
+            await speech.drain(timeout: .seconds(20))
+            recorder.finish(reason: reason, now: ended)
+        }
     }
 
     private static func makeRecorder(_ preferences: LiveSessionPreferences) -> SessionRecorder? {

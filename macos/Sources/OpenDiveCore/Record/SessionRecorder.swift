@@ -140,6 +140,15 @@ public final class SessionRecorder: @unchecked Sendable {
         return folderURL.appendingPathComponent(name)
     }
 
+    /// Saves a media file in this session. Returns its path inside the session folder, or nil when
+    /// the record keeps no content or the file could not be written.
+    public func writeMedia(_ data: Data, folder: String, name: String) -> String? {
+        guard let url = mediaURL(folder, name),
+              FileManager.default.createFile(atPath: url.path, contents: data, attributes: [.posixPermissions: 0o600])
+        else { return nil }
+        return folder + "/" + name
+    }
+
     public func finish(reason: String, now: Date = Date()) {
         lock.withLock {
             guard let file else { return }
