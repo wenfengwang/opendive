@@ -104,6 +104,7 @@ struct SessionRecorderTests {
         recorder.finish(reason: "stopped", now: start.addingTimeInterval(60))
         let archive = try SessionArchive(directory: recorder.directory)
         #expect(archive.metadata.endReason == "stopped")
+        #expect(SessionMetadata.read(from: recorder.directory) == archive.metadata)
         #expect(archive.metadata.endedAt == start.addingTimeInterval(60))
         let manager = FileManager.default
         let directoryMode = try manager.attributesOfItem(atPath: recorder.directory.path)[.posixPermissions] as? NSNumber

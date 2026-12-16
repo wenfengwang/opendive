@@ -30,6 +30,10 @@ final class LiveSessionRunner {
     private static let log = Logger(subsystem: "ai.opendive.mac", category: "live")
 
     var onFailure: ((String) -> Void)?
+    /// Other OpenDive windows on screen, shown in the model's video like the session bar.
+    var extraWindows: () -> [Int] = { [] }
+
+    var recordDirectory: URL? { recorder?.directory }
 
     private let panel: PanelController
     private let auth: ChatGPTAuth
@@ -280,8 +284,8 @@ final class LiveSessionRunner {
         }
     }
 
-    private func showOwnWindowsInVideo() {
-        capture?.include(windows: [panel.barWindow.windowNumber] + (overlay?.windowNumbers ?? []))
+    func showOwnWindowsInVideo() {
+        capture?.include(windows: [panel.barWindow.windowNumber] + (overlay?.windowNumbers ?? []) + extraWindows())
     }
 
     private func report(_ result: LiveCommandResult) {

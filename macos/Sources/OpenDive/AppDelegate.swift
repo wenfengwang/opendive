@@ -6,6 +6,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var controller: PanelController!
     private var statusItem: NSStatusItem!
     private let settings = SettingsController()
+    private let history = SessionHistoryController()
     private var runner: LiveSessionRunner?
     private var startup: Task<Void, Never>?
     private var shutdown: Task<Void, Never>?
@@ -21,12 +22,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if phase == .toWindow || phase == .hidden { self.endSession() }
             self.refreshStatusItem()
         }
-        settings.onClose = { [weak self] in
-            guard let self, self.controller.phase.shouldYieldAfterSettings(
-                isActive: NSApp.isActive, hasKeyWindow: NSApp.keyWindow != nil
-            ) else { return }
-            NSApp.deactivate()
-        }
+        settings.onClose = { [weak self] in self?.yieldFocusIfInSession() }
+        history.onClose = { [weak self] in self?.yieldFocusIfInSession() }
+        history.liveDirectory = { [weak self] in self?.runner?.recordDirectory }
+        history.onWindowsChanged = { [weak self] in self?.runner?.showOwnWindowsInVideo() }
 
         NSApp.mainMenu = makeMainMenu()
         makeStatusItem()
@@ -35,6 +34,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     // MARK: Focus
+
+    private func yieldFocusIfInSession() {
+        guard controller.phase.shouldYieldAfterSettings(isActive: NSApp.isActive, hasKeyWindow: NSApp.keyWindow != nil) else { return }
+        NSApp.deactivate()
+    }
 
     private func watchFrontmostApp() {
         if let frontmost = NSWorkspace.shared.frontmostApplication {
@@ -100,6 +104,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             break
         }
         if !menu.items.isEmpty { menu.addItem(.separator()) }
+        menu.addItem(item("Session History…", #selector(openHistory)))
         menu.addItem(item("Settings…", #selector(openSettingsAction)))
         menu.addItem(item("Quit OpenDive", #selector(NSApplication.terminate(_:)), target: NSApp))
     }
@@ -113,6 +118,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func startSession() {
         guard runner == nil, controller.phase == .window else { return }
         let runner = LiveSessionRunner(panel: controller, auth: ChatGPTAuth())
+        runner.extraWindows = { [weak self] in self?.history.windowNumbers ?? [] }
         runner.onFailure = { [weak self, weak runner] message in
             guard let self, let runner, self.runner === runner else { return }
             self.failSession(message)
@@ -184,9 +190,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     @objc private func reopen() { controller.reopen() }
     @objc private func closeWindow() {
-        if settings.isKeyWindow { settings.close() } else { controller.close() }
+        if settings.isKeyWindow {
+            settings.close()
+        } else if history.isKeyWindow {
+            history.close()
+        } else {
+            controller.close()
+        }
     }
     @objc private func openSettingsAction() { openSettings() }
+    @objc private func openHistory() { history.show() }
 
     // MARK: Main menu
 
@@ -197,6 +210,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let appMenu = NSMenu()
         appMenu.addItem(withTitle: "About OpenDive", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
         appMenu.addItem(.separator())
+        appMenu.addItem(item("Session History…", #selector(openHistory), key: "y"))
         appMenu.addItem(item("Settings…", #selector(openSettingsAction), key: ","))
         appMenu.addItem(.separator())
         appMenu.addItem(withTitle: "Hide OpenDive", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")

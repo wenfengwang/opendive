@@ -27,6 +27,12 @@ public struct SessionMetadata: Codable, Equatable, Sendable {
         case settings
     }
 
+    /// The `session.json` in a session folder, or nil when it is missing or unreadable.
+    public static func read(from directory: URL) -> SessionMetadata? {
+        guard let data = try? Data(contentsOf: directory.appendingPathComponent("session.json")) else { return nil }
+        return try? decoder().decode(SessionMetadata.self, from: data)
+    }
+
     static func encoder() -> JSONEncoder {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
