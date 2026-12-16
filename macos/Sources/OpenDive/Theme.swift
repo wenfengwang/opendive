@@ -45,3 +45,12 @@ extension Color {
         )
     }
 }
+
+extension View {
+    /// Grouped forms right-align section footers on macOS; keep them in line with the rows above.
+    func leadingFooter() -> some View {
+        multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}

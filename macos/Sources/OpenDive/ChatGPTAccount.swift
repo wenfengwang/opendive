@@ -158,7 +158,7 @@ struct ChatGPTAccountSettings: View {
             Text("ChatGPT account")
         } footer: {
             Text("OpenDive saves the connection privately on this Mac. Sessions use this ChatGPT account.")
-                .fixedSize(horizontal: false, vertical: true)
+                .leadingFooter()
         }
         .task {
             await model.refresh()

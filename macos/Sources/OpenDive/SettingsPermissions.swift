@@ -46,11 +46,14 @@ struct SettingsPermissions: View {
         } header: {
             Text("Permissions")
         } footer: {
-            if PrivacyPermissions.usesUnifiedDeviceControl {
-                Text("On macOS 27.2, computer control is under Device Control and Data Access, while screen capture is still listed separately under Screen & System Audio Recording. If Screen Recording was just allowed, quit and reopen OpenDive.")
-            } else {
-                Text("Starting a session will request missing access. Return here to check the updated permissions.")
+            Group {
+                if PrivacyPermissions.usesUnifiedDeviceControl {
+                    Text("On macOS 27.2, computer control is under Device Control and Data Access, while screen capture is still listed separately under Screen & System Audio Recording. If Screen Recording was just allowed, quit and reopen OpenDive.")
+                } else {
+                    Text("Starting a session will request missing access. Return here to check the updated permissions.")
+                }
             }
+            .leadingFooter()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             access = Access()

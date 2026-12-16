@@ -311,9 +311,7 @@ private struct PermissionsStep: View {
                             Text("You can continue without the microphone, but OpenDive can't hear you until you allow it.")
                         }
                     }
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .leadingFooter()
                 }
             }
             .formStyle(.grouped)

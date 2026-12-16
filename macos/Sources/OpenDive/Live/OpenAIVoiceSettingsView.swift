@@ -36,7 +36,7 @@ struct OpenAIVoiceSettingsView: View {
             Text("OpenAI voice")
         } footer: {
             Text("Spoken replies use OpenAI Realtime voice. With no API key, OpenDive uses your ChatGPT account. The voice is AI-generated.")
-                .fixedSize(horizontal: false, vertical: true)
+                .leadingFooter()
         }
         .onAppear {
             preferences = OpenAIVoicePreferences.load()
