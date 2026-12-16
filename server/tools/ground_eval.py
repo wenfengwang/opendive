@@ -10,7 +10,6 @@ time to the first generated token (the image prefill), `total_ms` the time until
 import argparse
 import json
 import statistics
-import sys
 import time
 from pathlib import Path
 
