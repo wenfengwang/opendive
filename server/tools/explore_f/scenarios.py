@@ -63,7 +63,7 @@ def page(layout: str, seed: int) -> tuple:
     return scene.render_page(1280, 720, shifted), {b.label: b.box for b in shifted}
 
 
-def build(clips_dir: str | Path, reps: int = 8) -> list[dict]:
+def build(clips_dir: str | Path, reps: int = 8, phase: bool = False) -> list[dict]:
     clips = Path(clips_dir)
     index = json.loads((clips / "clips.json").read_text())
 
@@ -84,7 +84,7 @@ def build(clips_dir: str | Path, reps: int = 8) -> list[dict]:
                 rep = k % 24
             target = list(cast.BUTTON)[rep % 4]
             layout = "default" if target in ("Submit", "Cancel") else "small"
-            parts: list[np.ndarray] = [silence(LEAD)]
+            parts: list[np.ndarray] = [silence(LEAD + (0.037 * (k + 1) % 0.1 if phase else 0.0))]
             expect = target
             describe = ""
             if name == "full":
@@ -120,6 +120,6 @@ def build(clips_dir: str | Path, reps: int = 8) -> list[dict]:
             tail = TAIL["act"] if expect else TAIL["none"]
             audio = np.concatenate([speech, silence(tail)])
             image, boxes = page(layout, 1000 * SCENARIOS.index(name) + k)
-            cases.append({"id": f"{name}-{lang or 'na'}-{k}", "scenario": name, "lang": lang, "target": expect, "layout": layout, "detail": describe,
+            cases.append({"id": f"{name}-{lang or 'na'}-{k}{'-p' if phase else ''}", "scenario": name, "lang": lang, "target": expect, "layout": layout, "detail": describe,
                           "audio": audio, "t_end": t_end, "image": image, "boxes": boxes})
     return cases

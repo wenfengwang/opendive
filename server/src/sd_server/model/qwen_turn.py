@@ -10,11 +10,11 @@ POLICIES = ("silence", "draft")
 
 def qwen_backend(url: str, model: str, policy: str, seconds: float) -> GatedTurnBackend:
     """`silence`: answer after `seconds` of silence. `draft`: draft the answer after 0.25 s of silence, let the completeness judge
-    clear it, and release pointer and keyboard commands once `seconds` of silence have passed."""
+    (which hears the speech with its surrounding silence normalised) clear it, and release pointer and keyboard commands once `seconds` of silence have passed."""
     chat = OpenAIChat(url, model, max_tokens=64, temperature=0.0)
     if policy == "silence":
         return GatedTurnBackend(chat, SilenceWindow(seconds))
-    judge = completeness_judge(OpenAIChat(url, model, max_tokens=4, temperature=0.0), JUDGE_PROMPT)
+    judge = completeness_judge(OpenAIChat(url, model, max_tokens=4, temperature=0.0), JUDGE_PROMPT, normalise=True)
     return GatedTurnBackend(chat, DraftGate(0.25, seconds, use_judge=True), judge=judge, warm=chat.warm)
 
 

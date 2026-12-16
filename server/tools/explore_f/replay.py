@@ -88,11 +88,12 @@ def main() -> None:
     parser.add_argument("--workers", type=int, default=3)
     parser.add_argument("--reps", type=int, default=8)
     parser.add_argument("--scenario", nargs="*")
+    parser.add_argument("--phase", action="store_true", help="shift every scenario by a different fraction of a unit so that speech dips fall on other unit boundaries")
     parser.add_argument("--interleave", action="store_true", help="one run at a time, every method on the same case before the next case")
     args = parser.parse_args()
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    cases = [c for c in scenarios.build(args.clips, args.reps) if not args.scenario or c["scenario"] in args.scenario]
+    cases = [c for c in scenarios.build(args.clips, args.reps, args.phase) if not args.scenario or c["scenario"] in args.scenario]
     config = {"url": args.url}
     lock = threading.Lock()
     if args.interleave:

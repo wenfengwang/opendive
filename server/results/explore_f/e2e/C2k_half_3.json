@@ -1,0 +1,357 @@
+{
+ "utterance": "scripted",
+ "size": [
+  1280,
+  720
+ ],
+ "unit_seconds": 0.25,
+ "connect_ms": 34.529924392700195,
+ "speech_start_s": 2.0,
+ "speech_end_s": 2.7443125,
+ "first_ready_after_speech_end_ms": null,
+ "first_update_after_speech_start_ms": null,
+ "commands": [],
+ "timings": [
+  {
+   "index": 0,
+   "unit_end": 1797439249.4505706,
+   "frame_seq": 23,
+   "frame_capture_ntp_ms": 4006428049440,
+   "behind": 9.512901306152344e-05,
+   "prefill_ms": 0.03805999949690886,
+   "first_text_ms": null,
+   "generate_ms": 0.014690001989947632,
+   "listened": true,
+   "audio_rms": 0.0,
+   "text": "",
+   "fed": [],
+   "emitted": 0
+  },
+  {
+   "index": 1,
+   "unit_end": 1797439249.7005706,
+   "frame_seq": 26,
+   "frame_capture_ntp_ms": 4006428049641,
+   "behind": 0.0005590915679931641,
+   "prefill_ms": 0.03406999894650653,
+   "first_text_ms": null,
+   "generate_ms": 0.012910000805277377,
+   "listened": true,
+   "audio_rms": 0.0,
+   "text": "",
+   "fed": [],
+   "emitted": 0
+  },
+  {
+   "index": 2,
+   "unit_end": 1797439249.9505706,
+   "frame_seq": 30,
+   "frame_capture_ntp_ms": 4006428049907,
+   "behind": 0.00048661231994628906,
+   "prefill_ms": 0.030870000045979396,
+   "first_text_ms": null,
+   "generate_ms": 0.01998000152525492,
+   "listened": true,
+   "audio_rms": 0.0,
+   "text": "",
+   "fed": [],
+   "emitted": 0
+  },
+  {
+   "index": 3,
+   "unit_end": 1797439250.2005706,
+   "frame_seq": 34,
+   "frame_capture_ntp_ms": 4006428050174,
+   "behind": 0.002079486846923828,
+   "prefill_ms": 0.40160999924410135,
+   "first_text_ms": null,
+   "generate_ms": 0.05185000190977007,
+   "listened": true,
+   "audio_rms": 0.3198246359825134,
+   "text": "",
+   "fed": [],
+   "emitted": 0
+  },
+  {
+   "index": 4,
+   "unit_end": 1797439250.4505706,
+   "frame_seq": 38,
+   "frame_capture_ntp_ms": 4006428050440,
+   "behind": 0.0008184909820556641,
+   "prefill_ms": 0.03524000203469768,
+   "first_text_ms": null,
+   "generate_ms": 0.0511699981871061,
+   "listened": true,
+   "audio_rms": 0.13281099498271942,
+   "text": "",
+   "fed": [],
+   "emitted": 0
+  },
+  {
+   "index": 5,
+   "unit_end": 1797439250.7005706,
+   "frame_seq": 41,
+   "frame_capture_ntp_ms": 4006428050641,
+   "behind": 0.0004253387451171875,
+   "prefill_ms": 0.03560999903129414,
+   "first_text_ms": null,
+   "generate_ms": 0.03617000038502738,
+   "listened": true,
+   "audio_rms": 0.045754026621580124,
+   "text": "",
+   "fed": [],
+   "emitted": 0
+  },
+  {
+   "index": 6,
+   "unit_end": 1797439250.9505706,
+   "frame_seq": 45,
+   "frame_capture_ntp_ms": 4006428050907,
+   "behind": 0.0009667873382568359,
+   "prefill_ms": 0.03551000190782361,
+   "first_text_ms": null,
+   "generate_ms": 138.07358899794053,
+   "listened": true,
+   "audio_rms": 0.0,
+   "text": "",
+   "fed": [],
+   "emitted": 0
+  },
+  {
+   "index": 7,
+   "unit_end": 1797439251.2005706,
+   "frame_seq": 49,
+   "frame_capture_ntp_ms": 4006428051174,
+   "behind": 0.0009851455688476562,
+   "prefill_ms": 0.04017999890493229,
+   "first_text_ms": null,
+   "generate_ms": 0.08299000182887539,
+   "listened": true,
+   "audio_rms": 0.0,
+   "text": "",
+   "fed": [],
+   "emitted": 0
+  },
+  {
+   "index": 8,
+   "unit_end": 1797439251.4505706,
+   "frame_seq": 53,
+   "frame_capture_ntp_ms": 4006428051440,
+   "behind": 0.0005121231079101562,
+   "prefill_ms": 0.033469998015789315,
+   "first_text_ms": null,
+   "generate_ms": 0.051110000640619546,
+   "listened": true,
+   "audio_rms": 0.0,
+   "text": "",
+   "fed": [],
+   "emitted": 0
+  },
+  {
+   "index": 9,
+   "unit_end": 1797439251.7005706,
+   "frame_seq": 56,
+   "frame_capture_ntp_ms": 4006428051640,
+   "behind": 0.0004611015319824219,
+   "prefill_ms": 0.03262999962316826,
+   "first_text_ms": null,
+   "generate_ms": 0.04872000135947019,
+   "listened": true,
+   "audio_rms": 0.0,
+   "text": "",
+   "fed": [],
+   "emitted": 0
+  },
+  {
+   "index": 10,
+   "unit_end": 1797439251.9505706,
+   "frame_seq": 60,
+   "frame_capture_ntp_ms": 4006428051907,
+   "behind": 0.0008285045623779297,
+   "prefill_ms": 0.03156000093440525,
+   "first_text_ms": null,
+   "generate_ms": 0.045879998651798815,
+   "listened": true,
+   "audio_rms": 0.0,
+   "text": "",
+   "fed": [],
+   "emitted": 0
+  },
+  {
+   "index": 11,
+   "unit_end": 1797439252.2005706,
+   "frame_seq": 64,
+   "frame_capture_ntp_ms": 4006428052174,
+   "behind": 0.0010190010070800781,
+   "prefill_ms": 0.031609997677151114,
+   "first_text_ms": null,
+   "generate_ms": 0.047950001317076385,
+   "listened": true,
+   "audio_rms": 0.0,
+   "text": "",
+   "fed": [],
+   "emitted": 0
+  },
+  {
+   "index": 12,
+   "unit_end": 1797439252.4505706,
+   "frame_seq": 68,
+   "frame_capture_ntp_ms": 4006428052440,
+   "behind": 0.0007381439208984375,
+   "prefill_ms": 0.05759999839938246,
+   "first_text_ms": null,
+   "generate_ms": 0.049270001909462735,
+   "listened": true,
+   "audio_rms": 0.0,
+   "text": "",
+   "fed": [],
+   "emitted": 0
+  },
+  {
+   "index": 13,
+   "unit_end": 1797439252.7005706,
+   "frame_seq": 71,
+   "frame_capture_ntp_ms": 4006428052640,
+   "behind": 0.0010378360748291016,
+   "prefill_ms": 0.047599998652003706,
+   "first_text_ms": null,
+   "generate_ms": 0.05917000089539215,
+   "listened": true,
+   "audio_rms": 0.0,
+   "text": "",
+   "fed": [],
+   "emitted": 0
+  },
+  {
+   "index": 14,
+   "unit_end": 1797439252.9505706,
+   "frame_seq": 75,
+   "frame_capture_ntp_ms": 4006428052907,
+   "behind": 0.0008103847503662109,
+   "prefill_ms": 0.051679999160114676,
+   "first_text_ms": null,
+   "generate_ms": 0.0594100019952748,
+   "listened": true,
+   "audio_rms": 0.0,
+   "text": "",
+   "fed": [],
+   "emitted": 0
+  },
+  {
+   "index": 15,
+   "unit_end": 1797439253.2005706,
+   "frame_seq": 79,
+   "frame_capture_ntp_ms": 4006428053174,
+   "behind": 0.0004665851593017578,
+   "prefill_ms": 0.04874000296695158,
+   "first_text_ms": null,
+   "generate_ms": 0.05641999814542942,
+   "listened": true,
+   "audio_rms": 0.0,
+   "text": "",
+   "fed": [],
+   "emitted": 0
+  },
+  {
+   "index": 16,
+   "unit_end": 1797439253.4505706,
+   "frame_seq": 83,
+   "frame_capture_ntp_ms": 4006428053440,
+   "behind": 0.0005774497985839844,
+   "prefill_ms": 0.058239998907083645,
+   "first_text_ms": null,
+   "generate_ms": 0.05474000136018731,
+   "listened": true,
+   "audio_rms": 0.0,
+   "text": "",
+   "fed": [],
+   "emitted": 0
+  },
+  {
+   "index": 17,
+   "unit_end": 1797439253.7005706,
+   "frame_seq": 86,
+   "frame_capture_ntp_ms": 4006428053640,
+   "behind": 0.0009984970092773438,
+   "prefill_ms": 0.05180999869480729,
+   "first_text_ms": null,
+   "generate_ms": 0.06928999937372282,
+   "listened": true,
+   "audio_rms": 0.0,
+   "text": "",
+   "fed": [],
+   "emitted": 0
+  },
+  {
+   "index": 18,
+   "unit_end": 1797439253.9505706,
+   "frame_seq": 90,
+   "frame_capture_ntp_ms": 4006428053907,
+   "behind": 0.0007033348083496094,
+   "prefill_ms": 0.05674000203725882,
+   "first_text_ms": null,
+   "generate_ms": 0.1023599979816936,
+   "listened": true,
+   "audio_rms": 0.0,
+   "text": "",
+   "fed": [],
+   "emitted": 0
+  }
+ ],
+ "skipped_units": 0,
+ "rejected_lines": [],
+ "interrupted_at_s": null,
+ "grounding": [],
+ "grounded": false,
+ "trace": [
+  {
+   "kind": "warm",
+   "wall_ms": 129.2322379995312
+  }
+ ],
+ "frames_sent": 95,
+ "command_frames": [],
+ "events": [
+  {
+   "event_id": "event_1",
+   "type": "session.created",
+   "session": {
+    "id": "rtc_1e1446bd58394ac282ca162d",
+    "computer": {
+     "platform": "macos",
+     "keyboard": {
+      "layout": "en-US",
+      "keys": [
+       "space",
+       "cmd"
+      ]
+     },
+     "drawing": {
+      "supported": [
+       "label",
+       "fill",
+       "clear"
+      ]
+     },
+     "timing": {
+      "sleep_mode": "elapsed_credit"
+     },
+     "capabilities": [
+      "pointer",
+      "keyboard",
+      "drawing",
+      "timing"
+     ]
+    },
+    "tools": []
+   }
+  }
+ ],
+ "mem_gb": null,
+ "basis_ok": [],
+ "case": {
+  "id": "half-en-3",
+  "t_end": 1.2443125,
+  "target": null
+ }
+}

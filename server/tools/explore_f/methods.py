@@ -10,18 +10,18 @@ def chat(config: dict) -> OpenAIChat:
     return OpenAIChat(config["url"], "qwen3omni", max_tokens=64, temperature=0.0)
 
 
-def judge(config: dict):
-    return completeness_judge(OpenAIChat(config["url"], "qwen3omni", max_tokens=4, temperature=0.0), prompts.JUDGE_PROMPT)
+def judge(config: dict, normalise: bool = False):
+    return completeness_judge(OpenAIChat(config["url"], "qwen3omni", max_tokens=4, temperature=0.0), prompts.JUDGE_PROMPT, normalise=normalise)
 
 
 def window(seconds: float):
     return lambda config: (GatedTurnBackend(chat(config), SilenceWindow(seconds)), prompts.TURN_PROMPT)
 
 
-def gate(prompt: str, *, judged: bool = False, early=("say",), settle: bool = True, warm: bool = False, **policy):
+def gate(prompt: str, *, judged: bool = False, early=("say",), settle: bool = True, warm: bool = False, normalise: bool = False, **policy):
     def build(config):
         model = chat(config)
-        return GatedTurnBackend(model, DraftGate(**policy), judge=judge(config) if judged else None, early_verbs=early, settle=settle, warm=model.warm if warm else None), prompt
+        return GatedTurnBackend(model, DraftGate(**policy), judge=judge(config, normalise) if judged else None, early_verbs=early, settle=settle, warm=model.warm if warm else None), prompt
     return build
 
 
@@ -44,4 +44,8 @@ METHODS = {
     "E2": {"name": "E2", "unit": 0.1, "build": gate(prompts.TURN_PROMPT, judged=True, warm=True, early=("say", "move"), draft_at=0.2, release_at=0.6, use_judge=True)},
     "G3": {"name": "G3", "unit": 0.1, "build": gate(prompts.TURN_PROMPT, judged=True, warm=True, draft_at=0.3, release_at=0.3, use_judge=True)},
     "G4": {"name": "G4", "unit": 0.1, "build": gate(prompts.TURN_PROMPT, judged=True, warm=True, draft_at=0.4, release_at=0.4, use_judge=True)},
+    "C1k": {"name": "C1k", "build": gate(prompts.TURN_PROMPT, judged=True, warm=True, normalise=True, draft_at=0.25, release_at=0.25, use_judge=True)},
+    "C2k": {"name": "C2k", "build": gate(prompts.TURN_PROMPT, judged=True, warm=True, normalise=True, draft_at=0.25, release_at=0.75, use_judge=True)},
+    "C4k": {"name": "C4k", "build": gate(prompts.TURN_PROMPT, judged=True, warm=True, normalise=True, draft_at=0.25, release_at=0.5, use_judge=True)},
+    "G4k": {"name": "G4k", "unit": 0.1, "build": gate(prompts.TURN_PROMPT, judged=True, warm=True, normalise=True, draft_at=0.4, release_at=0.4, use_judge=True)},
 }

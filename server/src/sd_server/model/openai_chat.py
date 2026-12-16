@@ -76,10 +76,19 @@ class OpenAIChat:
         with urllib.request.urlopen(request, timeout=300) as response:
             response.read()
 
-def completeness_judge(chat: "OpenAIChat", prompt: str) -> Callable[[np.ndarray], bool]:
+def canonical(audio: np.ndarray, rate: int = 16000, floor: float = 0.005, lead: float = 0.2, tail: float = 0.3) -> np.ndarray:
+    """The speech of `audio` with its leading silence cut to `lead` seconds and its trailing silence replaced by `tail` seconds, so that the judge hears the same thing wherever the unit boundaries fell."""
+    loud = np.flatnonzero(np.abs(audio) > floor)
+    if not len(loud):
+        return audio
+    return np.concatenate([np.zeros(int(lead * rate), audio.dtype), audio[loud[0]:loud[-1] + 1], np.zeros(int(tail * rate), audio.dtype)])
+
+
+def completeness_judge(chat: "OpenAIChat", prompt: str, *, normalise: bool = False) -> Callable[[np.ndarray], bool]:
     """A `GatedTurnBackend` judge: True when the model hears a finished sentence. It sees the audio only and answers in one word."""
 
     def judge(audio: np.ndarray) -> bool:
-        return not "".join(chat(prompt, None, audio, [], [])).strip().lower().startswith("unfinished")
+        heard = canonical(audio) if normalise else audio
+        return not "".join(chat(prompt, None, heard, [], [])).strip().lower().startswith("unfinished")
 
     return judge

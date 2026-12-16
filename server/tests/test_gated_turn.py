@@ -231,3 +231,13 @@ def test_completeness_judge_reads_the_first_word():
     assert completeness_judge(chat, "p")(SPEECH) is False
     assert completeness_judge(lambda *a: iter(["complete"]), "p")(SPEECH) is True
     assert seen == [None]
+
+
+def test_canonical_audio_does_not_depend_on_the_silence_around_the_speech():
+    from sd_server.model.openai_chat import canonical
+
+    speech = np.full(8000, 0.2, np.float32)
+    a = canonical(np.concatenate([np.zeros(500, np.float32), speech, np.zeros(1000, np.float32)]))
+    b = canonical(np.concatenate([np.zeros(6000, np.float32), speech, np.zeros(9000, np.float32)]))
+    assert len(a) == len(b) == 3200 + 8000 + 4800 and np.array_equal(a, b)
+    assert np.array_equal(canonical(np.zeros(100, np.float32)), np.zeros(100, np.float32))
