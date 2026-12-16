@@ -1,0 +1,146 @@
+"""Turns `computer.*` commands into X11 input on the virtual desktop.
+
+Coordinates in a command are pixels of the 1280x720 frame, which is the screen, so they are used as they are. The macOS
+vocabulary is mapped onto the Linux desktop: cmd is ctrl and option is alt.
+"""
+
+import asyncio
+import time
+from dataclasses import dataclass, field
+from typing import Any
+
+SCROLL_PIXELS_PER_TICK = 50
+MAX_SLEEP_MS = 5000
+TYPE_DELAY_MS = 8
+CLICK_DELAY_MS = 40
+SETTLE_SECONDS = 0.1
+
+KEYS = {
+    "enter": "Return", "return": "Return", "tab": "Tab", "escape": "Escape", "esc": "Escape", "space": "space",
+    "backspace": "BackSpace", "delete": "Delete", "up": "Up", "down": "Down", "left": "Left", "right": "Right",
+    "home": "Home", "end": "End", "pageup": "Prior", "pagedown": "Next",
+    "cmd": "ctrl", "command": "ctrl", "ctrl": "ctrl", "control": "ctrl", "alt": "alt", "option": "alt", "shift": "shift",
+}
+BUTTONS = {"left": "1", "middle": "2", "right": "3"}
+
+
+def key_name(key: str) -> str:
+    key = key.strip().lower()
+    if key in KEYS:
+        return KEYS[key]
+    if len(key) > 1 and key[0] == "f" and key[1:].isdigit():
+        return key.upper()
+    return key
+
+
+def normalized_keys(keys: list[str]) -> tuple[str, ...]:
+    return tuple(key_name(k).lower() for k in keys)
+
+
+def clamp(value: float, size: int) -> int:
+    return int(min(max(round(value), 0), size - 1))
+
+
+@dataclass
+class Pointer:
+    x: int = 640
+    y: int = 360
+
+
+@dataclass
+class Step:
+    argv: list[str] | None = None
+    sleep: float = 0.0
+
+
+@dataclass
+class Plan:
+    steps: list[Step] = field(default_factory=list)
+    pointer: tuple[int, int] | None = None
+    ends_session: bool = False
+    unsupported: str | None = None
+
+
+def _axis(value: Any, current: int, size: int) -> int:
+    if isinstance(value, (int, float)):
+        return clamp(value, size)
+    absolute = value.get("absolute") if isinstance(value, dict) else None
+    relative = value.get("relative") if isinstance(value, dict) else None
+    out = current if absolute is None else absolute
+    return clamp(out + (relative or 0), size)
+
+
+def plan(command: dict[str, Any], pointer: Pointer, size: tuple[int, int]) -> Plan:
+    kind = command["type"]
+    width, height = size
+    out = Plan()
+    if kind in ("computer.click", "computer.move"):
+        if "at" in command:
+            x, y = clamp(command["at"][0], width), clamp(command["at"][1], height)
+        else:
+            x, y = _axis(command.get("x"), pointer.x, width), _axis(command.get("y"), pointer.y, height)
+        out.steps.append(Step(["mousemove", str(x), str(y)]))
+        out.pointer = (x, y)
+        if kind == "computer.click":
+            count = max(1, int(command.get("count", 1)))
+            out.steps.append(Step(["click", "--repeat", str(count), "--delay", str(CLICK_DELAY_MS), BUTTONS.get(command.get("button", "left"), "1")]))
+    elif kind == "computer.scroll":
+        dx, dy = float(command.get("dx", 0)), float(command.get("dy", 0))
+        for amount, positive, negative in ((dy, "5", "4"), (dx, "7", "6")):
+            if amount:
+                ticks = max(1, round(abs(amount) / SCROLL_PIXELS_PER_TICK))
+                out.steps.append(Step(["click", "--repeat", str(ticks), "--delay", "15", positive if amount > 0 else negative]))
+    elif kind in ("computer.text", "computer.type"):
+        out.steps.append(Step(["type", "--delay", str(TYPE_DELAY_MS), "--clearmodifiers", "--", command["text"]]))
+    elif kind == "computer.press":
+        key = command.get("key") or command.get("character")
+        modifiers = [key_name(m) for m in command.get("modifiers", [])]
+        out.steps.append(Step(["key", "--clearmodifiers", "+".join(modifiers + [key_name(key)])]))
+    elif kind == "computer.hotkey":
+        keys = command.get("keys") or [command["key"]]
+        out.steps.append(Step(["key", "--clearmodifiers", "+".join(key_name(k) for k in keys)]))
+    elif kind in ("computer.sleep", "computer.wait"):
+        out.steps.append(Step(sleep=min(float(command.get("ms", command.get("milliseconds", 0))), MAX_SLEEP_MS) / 1000))
+    elif kind == "computer.label":
+        pass
+    elif kind in ("computer.finish", "computer.stop", "computer.hangup"):
+        out.ends_session = True
+    else:
+        out.unsupported = kind
+    return out
+
+
+@dataclass
+class Executed:
+    status: str
+    code: str | None
+    started: float
+    finished: float
+    pointer: tuple[int, int]
+
+
+class Executor:
+    def __init__(self, env: dict[str, str], size: tuple[int, int] = (1280, 720)):
+        self.env = env
+        self.size = size
+        self.pointer = Pointer()
+
+    async def run(self, command: dict[str, Any]) -> Executed:
+        planned = plan(command, self.pointer, self.size)
+        started = time.time()
+        if planned.unsupported:
+            return Executed("failed", "unsupported", started, time.time(), (self.pointer.x, self.pointer.y))
+        for step in planned.steps:
+            if step.sleep:
+                await asyncio.sleep(step.sleep)
+            elif step.argv:
+                process = await asyncio.create_subprocess_exec("xdotool", *step.argv, env=self.env, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE)
+                _, error = await process.communicate()
+                if process.returncode:
+                    return Executed("failed", "input_error", started, time.time(), (self.pointer.x, self.pointer.y))
+        if planned.pointer:
+            self.pointer.x, self.pointer.y = planned.pointer
+        finished = time.time()
+        if command["type"] not in ("computer.sleep", "computer.label", "computer.finish"):
+            await asyncio.sleep(SETTLE_SECONDS)
+        return Executed("succeeded", None, started, finished, (self.pointer.x, self.pointer.y))

@@ -1,0 +1,28 @@
+<!doctype html><html><head><meta charset="utf-8"><title>To-do</title><link rel="stylesheet" href="/static/base.css"><script src="/static/world.js"></script></head>
+<body><header><h1 data-i="title">My tasks</h1></header>
+<main style="max-width:760px"><div class="row"><input type="text" id="new" data-r="new" autocomplete="off"><button id="add" data-r="add" data-i="add">Add</button></div>
+<div class="card" id="list" style="margin-top:20px"></div></main>
+<script>
+const D = { en: { title: "My tasks", add: "Add", ph: "New task", items: ["Write report", "Call Mom", "Pay rent", "Book flight"] },
+  zh: { title: "我的任务", add: "添加", ph: "新任务", items: ["写周报", "给妈妈打电话", "交房租", "订机票"] } };
+W.apply(D);
+const T = W.t(D);
+const input = document.getElementById("new"); input.placeholder = T.ph;
+let items = T.items.map((text) => ({ text, done: false }));
+const draw = () => {
+  const list = document.getElementById("list"); list.innerHTML = "";
+  items.forEach((it, i) => {
+    const row = document.createElement("div"); row.className = "row"; row.style.cssText = "padding:10px 4px;border-bottom:1px solid #eee";
+    const box = document.createElement("div"); box.dataset.r = "chk_" + i; box.style.cssText = `width:26px;height:26px;border:2px solid #5f6368;border-radius:6px;flex:none;text-align:center;line-height:22px;${it.done ? "background:#1f6feb;color:#fff;border-color:#1f6feb" : ""}`; box.textContent = it.done ? "✓" : "";
+    box.onclick = () => { it.done = !it.done; draw(); W.report(); };
+    const t = document.createElement("span"); t.style.cssText = `flex:1;${it.done ? "text-decoration:line-through;color:#80868b" : ""}`; t.textContent = it.text;
+    const del = document.createElement("button"); del.className = "icon"; del.textContent = "✕"; del.dataset.r = "del_" + i; del.onclick = () => { items.splice(i, 1); draw(); W.report(); };
+    row.append(box, t, del); list.appendChild(row);
+  });
+};
+const add = () => { const v = input.value.trim(); if (v) { items.push({ text: v, done: false }); input.value = ""; draw(); W.report(); } };
+document.getElementById("add").onclick = add;
+input.addEventListener("keydown", (e) => { if (e.key === "Enter") add(); });
+draw();
+W.extra = () => ({ items: items.map((i) => ({ ...i })), typed: input.value, focus: document.activeElement.id || null });
+</script></body></html>

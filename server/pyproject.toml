@@ -19,5 +19,9 @@ where = ["src"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
-addopts = "-m 'not gpu'"
-markers = ["gpu: needs a CUDA GPU and the MiniCPM-o weights in $SD_MINICPM_MODEL; run with -m gpu"]
+pythonpath = ["tools"]
+addopts = "-m 'not gpu and not desktop'"
+markers = [
+    "gpu: needs a CUDA GPU and the MiniCPM-o weights in $SD_MINICPM_MODEL; run with -m gpu",
+    "desktop: needs Xvfb, openbox, xdotool and a Chromium (CL_CHROME); run with -m desktop",
+]

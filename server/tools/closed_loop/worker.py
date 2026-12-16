@@ -1,0 +1,106 @@
+"""Runs episodes on one virtual desktop and appends one JSON line per episode.
+
+    python -m closed_loop.worker --display 90 --cond live --out DIR --tasks headline --reps 5 --clips CLIPS --backend qwen
+
+Episodes already present in DIR (any worker file) are skipped, so an interrupted run resumes. The world history of each episode goes to
+DIR/history/TASK_REP.json.gz and is kept out of the JSON lines.
+"""
+
+import argparse
+import asyncio
+import gzip
+import json
+import tempfile
+import traceback
+from pathlib import Path
+
+from .desktop import Desktop
+from .session import Config, Context, run_episode
+from .tasks import HEADLINE, TASKS
+from .tts import load
+
+
+def done_keys(out: Path) -> set[tuple[str, int]]:
+    keys = set()
+    for file in out.glob("episodes_*.jsonl"):
+        for line in file.read_text().splitlines():
+            row = json.loads(line)
+            keys.add((row["task"], row["rep"]))
+    return keys
+
+
+def select(spec: str) -> list[str]:
+    if spec == "headline":
+        return [t.id for t in HEADLINE]
+    if spec == "all":
+        return list(TASKS)
+    return spec.split(",")
+
+
+def ignore_double_close(loop: asyncio.AbstractEventLoop, context: dict) -> None:
+    if isinstance(context.get("exception"), asyncio.InvalidStateError):
+        return
+    loop.default_exception_handler(context)
+
+
+async def main_async(args: argparse.Namespace) -> None:
+    asyncio.get_running_loop().set_exception_handler(ignore_double_close)
+    out = Path(args.out)
+    (out / "history").mkdir(parents=True, exist_ok=True)
+    cfg = Config(backend=args.backend, unit_seconds=args.unit_seconds, silence_units=args.silence_units, temperature=args.temperature,
+                 freeze=args.freeze, reminder=args.reminder, tempo=args.tempo, gate=args.gate, prompt=args.prompt,
+                 scripted=json.loads(args.scripted) if args.scripted else {})
+    desktop = Desktop(args.display)
+    desktop.start()
+    ctx = Context(desktop, load(Path(args.clips)))
+    await ctx.start()
+    skip = done_keys(out)
+    plan = [(task, rep) for rep in range(args.rep_start, args.rep_start + args.reps) for task in select(args.tasks) if (task, rep) not in skip]
+    plan = plan[args.shard::args.shards]
+    target = out / f"episodes_{args.shard}.jsonl"
+    try:
+        for task_id, rep in plan:
+            workdir = Path(tempfile.mkdtemp(prefix="cl_ep_"))
+            try:
+                row = await run_episode(ctx, TASKS[task_id], cfg, rep, workdir)
+            except Exception:
+                traceback.print_exc()
+                desktop.kill_apps()
+                continue
+            with gzip.open(out / "history" / f"{task_id}_{rep}.json.gz", "wt") as f:
+                json.dump(row.pop("history"), f)
+            row["cond"] = args.cond
+            with target.open("a") as f:
+                f.write(json.dumps(row, ensure_ascii=False, default=str) + "\n")
+            print(f"{args.cond} {task_id} rep{rep} success={row['success']} cmds={row['n_commands']} dropped={row['n_dropped']} {row['grade']['counts']}", flush=True)
+    finally:
+        await ctx.stop()
+        desktop.stop()
+
+
+def main() -> None:
+    p = argparse.ArgumentParser()
+    p.add_argument("--display", type=int, default=90)
+    p.add_argument("--cond", default="live")
+    p.add_argument("--out", required=True)
+    p.add_argument("--clips", required=True)
+    p.add_argument("--tasks", default="headline")
+    p.add_argument("--reps", type=int, default=5)
+    p.add_argument("--rep-start", type=int, default=0)
+    p.add_argument("--shard", type=int, default=0)
+    p.add_argument("--shards", type=int, default=1)
+    p.add_argument("--backend", default="qwen", choices=["qwen", "scripted"])
+    p.add_argument("--freeze", action="store_true")
+    p.add_argument("--reminder", action="store_true", help="append a reminder to every command-results text")
+    p.add_argument("--tempo", type=float, default=1.0)
+    p.add_argument("--gate", default="boundary", choices=["boundary", "swift", "off"])
+    p.add_argument("--unit-seconds", type=float, default=0.25)
+    p.add_argument("--silence-units", type=int, default=2)
+    p.add_argument("--temperature", type=float, default=0.2)
+    p.add_argument("--prompt", default="prompt_wait.txt")
+    p.add_argument("--scripted", help="JSON of ScriptedPolicy options: latency, jitter, aim_sigma, slip")
+    asyncio.run(main_async(p.parse_args()))
+
+
+if __name__ == "__main__":
+    main()

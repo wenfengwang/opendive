@@ -1,0 +1,44 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Live</title><link rel="stylesheet" href="/static/base.css"><script src="/static/world.js"></script></head>
+<body style="overflow:hidden"><header><h1 data-i="title"></h1></header>
+<main id="m" style="position:relative;height:520px"></main>
+<script>
+const D = { en: { title: "Game lobby", start: "Start", quit: "Quit", dlgTitle: "Session expiring", dlgBody: "You will be signed out soon.", stay: "Stay signed in", signout: "Sign out", dash: "Dashboard", banner: "New message from Sam", dismiss: "Dismiss" },
+  zh: { title: "游戏大厅", start: "开始", quit: "退出", dlgTitle: "会话即将过期", dlgBody: "你很快将被退出登录。", stay: "保持登录", signout: "退出登录", dash: "仪表盘", banner: "山姆发来新消息", dismiss: "关闭" } };
+W.apply(D);
+const T = W.t(D), m = document.getElementById("m"), mode = W.q.get("mode");
+const num = (k, d) => parseFloat(W.q.get(k) ?? d);
+const mk = (tag, css, text, r) => { const e = document.createElement(tag); e.style.cssText = css; if (text) e.textContent = text; if (r) e.dataset.r = r; m.appendChild(e); return e; };
+let events = [];
+if (mode === "slide") {
+  document.querySelector("h1").textContent = T.title;
+  const speed = num("speed", 70), lo = 40, hi = 1080 - 40, span = hi - lo, period = 2 * span / speed * 1000;
+  const b = mk("button", "position:absolute;top:180px;width:150px;height:64px;background:#d93025;font-size:22px", T.start, "start");
+  mk("button", "position:absolute;top:420px;left:560px;background:#9aa0a6", T.quit, "quit");
+  const frame = () => { const t = ((W.vt() % period) + period) % period / 1000; const d = t * speed; b.style.left = lo + (d <= span ? d : 2 * span - d) + "px"; requestAnimationFrame(frame); };
+  frame();
+} else if (mode === "dialog") {
+  document.querySelector("h1").textContent = T.dash;
+  mk("div", "font-size:20px", "42 active users · 7 open tickets");
+  const openAt = num("open", -500), win = num("win", 2000);
+  const d = mk("div", "position:absolute;left:300px;top:60px;width:480px;padding:24px;background:#fff;border:2px solid #202124;border-radius:12px;box-shadow:0 8px 32px rgba(0,0,0,.4);display:none");
+  d.innerHTML = `<h2 style="margin-top:0">${T.dlgTitle}</h2><p>${T.dlgBody}</p>`;
+  const row = document.createElement("div"); row.className = "row";
+  const stay = Object.assign(document.createElement("button"), { textContent: T.stay }); stay.dataset.r = "stay";
+  const out = Object.assign(document.createElement("button"), { textContent: T.signout, className: "secondary" }); out.dataset.r = "signout";
+  row.append(stay, out); d.appendChild(row);
+  let stayed = false, gone = false, wasOpen = false;
+  stay.onclick = () => { stayed = true; W.report(); }; out.onclick = () => { gone = true; W.report(); };
+  setInterval(() => { const t = W.vt(); const open = t >= openAt && t < openAt + win && !stayed && !gone; d.style.display = open ? "block" : "none"; if (open) wasOpen = true; if (!open && wasOpen && !stayed && !gone && t >= openAt + win) { gone = "expired"; } }, 20);
+  W.extra = () => ({ stayed, gone, open: d.style.display === "block" });
+} else if (mode === "banner") {
+  document.querySelector("h1").textContent = T.dash;
+  const at = num("at", 3000), dur = num("dur", 6000);
+  const bn = mk("div", "position:absolute;right:20px;top:20px;width:420px;padding:16px;background:#fff;border:2px solid #1f6feb;border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.3);display:none", T.banner);
+  const dis = Object.assign(document.createElement("button"), { textContent: T.dismiss, style: "display:block;margin-top:10px" }); dis.dataset.r = "dismiss"; bn.appendChild(dis);
+  let dismissed = false, seen = false;
+  dis.onclick = () => { dismissed = true; W.report(); };
+  setInterval(() => { const t = W.vt(); const open = t >= at && t < at + dur && !dismissed; bn.style.display = open ? "block" : "none"; if (open) seen = true; }, 20);
+  W.extra = () => ({ dismissed, seen });
+}
+if (mode !== "dialog" && mode !== "banner") W.extra = () => ({});
+</script></body></html>

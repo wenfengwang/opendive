@@ -1,0 +1,101 @@
+"""Backends for the closed loop: the Qwen3-Omni turn backend, and a scripted policy that stands in for a model.
+
+The scripted policy reads the task's own state (so it is a perfect perceiver) and writes the next step, with a configurable
+latency, aim error and slip rate. It checks the harness, the gate, the pause control and the grading; it says nothing about any model.
+"""
+
+import json
+import os
+import random
+import threading
+import time
+from collections.abc import Callable, Iterator
+from pathlib import Path
+
+from sd_server.model.openai_chat import OpenAIChat
+from sd_server.model.turn import TurnBackend
+
+from .tasks import Click, Key, Obs, Scroll, Task, Type
+
+PROMPTS = [Path(__file__).parent, Path(__file__).parents[1] / "explore_d"]
+
+
+def with_pause(respond: Callable[..., Iterator[str]], pause: Callable[[], None], resume: Callable[[], None]) -> Callable[..., Iterator[str]]:
+    def wrapped(*args: object) -> Iterator[str]:
+        pause()
+        try:
+            yield from respond(*args)
+        finally:
+            resume()
+
+    return wrapped
+
+
+REMINDER = " Look at the screen now. If the request is done, answer none."
+
+
+def qwen_respond(temperature: float, reminder: bool = False) -> Callable[..., Iterator[str]]:
+    chat = OpenAIChat(os.environ.get("SD_OPENAI_URL", "http://127.0.0.1:8000/v1"), os.environ.get("SD_OPENAI_MODEL", "qwen3omni"),
+                      temperature=temperature, extra=json.loads(os.environ.get("SD_OPENAI_EXTRA", "{}")))
+    if not reminder:
+        return chat
+
+    def respond(system: str, frame: object, audio: object, texts: list[str], history: list[dict]) -> Iterator[str]:
+        return chat(system, frame, audio, [t + REMINDER if t.startswith("Command results") else t for t in texts], history)
+
+    return respond
+
+
+def command_line(action: object, obs: Obs, rng: random.Random, aim_sigma: float) -> str | None:
+    if isinstance(action, Click):
+        name = next((n for n in action.names if n in obs.rects), None)
+        if name is None:
+            return None
+        x1, y1, x2, y2 = obs.rects[name]
+        x = (x1 + x2) / 2 + rng.gauss(0, aim_sigma)
+        y = (y1 + y2) / 2 + rng.gauss(0, aim_sigma)
+        return f"click {min(max(x, 0), 1279) / 1280 * 1000:.0f},{min(max(y, 0), 719) / 720 * 1000:.0f}"
+    if isinstance(action, Type):
+        return 'type "' + action.text.replace('"', '\\"') + '"'
+    if isinstance(action, Key):
+        key = action.keys[0]
+        return f"hotkey {key}" if "+" in key else f"press {key}"
+    if isinstance(action, Scroll):
+        return f"scroll {300 * action.sign}"
+    return None
+
+
+class ScriptedPolicy:
+    def __init__(self, task: Task, observe: Callable[[], Obs | None], *, latency: float = 0.4, jitter: float = 0.1, aim_sigma: float = 0.0, slip: float = 0.0, seed: int = 0):
+        self.task, self.observe, self.latency, self.jitter, self.aim_sigma, self.slip = task, observe, latency, jitter, aim_sigma, slip
+        self.rng = random.Random(seed)
+
+    def __call__(self, system: str, frame: object, audio: object, texts: list[str], history: list[dict]) -> Iterator[str]:
+        obs = self.observe()
+        time.sleep(max(0.0, self.rng.gauss(self.latency, self.jitter)))
+        actions = self.task.next_actions(obs) if obs is not None else []
+        line = command_line(actions[0], obs, self.rng, self.aim_sigma) if actions else None
+        if line is None:
+            yield "none"
+        elif self.rng.random() < self.slip:
+            yield f"click {self.rng.randint(0, 1000)},{self.rng.randint(0, 1000)}"
+        else:
+            yield line
+
+
+def make_backend(kind: str, *, silence_units: int, temperature: float, pause: Callable[[], None], resume: Callable[[], None], freeze: bool, reminder: bool = False,
+                 task: Task | None = None, observe: Callable[[], Obs | None] | None = None, **scripted: float) -> TurnBackend:
+    if kind == "qwen":
+        respond: Callable[..., Iterator[str]] = qwen_respond(temperature, reminder)
+    elif kind == "scripted":
+        assert task is not None and observe is not None
+        respond = ScriptedPolicy(task, observe, **scripted)
+    else:
+        raise ValueError(kind)
+    if freeze:
+        respond = with_pause(respond, pause, resume)
+    return TurnBackend(respond, silence_units=silence_units)
+
+
+def prompt_text(name: str) -> str:
+    return next(d / name for d in PROMPTS if (d / name).exists()).read_text()
