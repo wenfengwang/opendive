@@ -26,7 +26,7 @@ Each session is also saved as a record. `.build/debug/opendive-sessions stats la
 | --- | --- | --- | --- | --- | --- | --- |
 | S1 | Start opens a session | Press Start | Session bar appears, status Listening, log shows `session.created` | Pass | 2026-12-15 | |
 | S2 | Stop ends the session | Press Stop on the session bar | Capture, microphone and control stop; launcher returns | Pass | 2026-12-15 | |
-| S3 | The service answers speech | Ask a question after Start | A reply within a few seconds | Open | 2026-12-15 | 4 of 10 app sessions got only `session.created` and no reply (17:01, 17:03, 17:05, 18:45). Not reproduced with the command-line probe. Media diagnostics now log what was sent |
+| S3 | The service answers speech | Ask a question after Start | A reply within a few seconds | Pass | 2026-12-16 | Sessions started on a MacBook display streamed 1280x830, beyond H.264 level 3.1, so no video was encoded and the service never replied. Streams are now capped at 3600 macroblocks (1184x768); a session on the built-in display replied at once |
 | S4 | Long sessions keep running | Let it play a game on its own for 3+ minutes | No stop; no `limit_exceeded` | Pass | 2026-12-15 | 10 minutes, 376 actions, no service error, after command results were added |
 | S5 | A session that ends on an error says why | Force a service error | Reason shown under the start button | Not run | | Shown in the launcher since 2026-12-15 |
 | S6 | The first action after Start reaches the target app | Press Start, then ask it to type or press a key in the app you were using | The key reaches that app | Not run | 2026-12-15 | Failed before: OpenDive stayed frontmost after Start. Focus now returns to the previous app once the session bar is up; recheck |
