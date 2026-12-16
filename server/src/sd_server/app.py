@@ -11,6 +11,7 @@ from aiohttp import web
 from . import protocol
 from .media import MediaConfig
 from .engine import EngineConfig
+from .elements.base import Extractor
 from .grounding.base import Grounder
 from .model.backend import StreamingBackend
 from .protocol import ProtocolError
@@ -60,6 +61,7 @@ async def _signal(request: web.Request) -> web.Response:
         None if backend else config["script"](),
         backend=backend() if backend else None,
         grounder=config["grounder"]() if config["grounder"] else None,
+        extractor=config["extractor"]() if config["extractor"] else None,
         system_prompt=config["system_prompt"],
         engine=config["engine"],
         clock=config["clock"],
@@ -117,6 +119,7 @@ def create_app(
     media_log_interval: float = 0.0,
     backend: Callable[[], StreamingBackend] | None = None,
     grounder: Callable[[], Grounder] | None = None,
+    extractor: Callable[[], Extractor] | None = None,
     system_prompt: str = "",
     engine: EngineConfig = EngineConfig(),
 ) -> web.Application:
@@ -124,7 +127,7 @@ def create_app(
     config: dict[str, Any] = {
         "token": token, "script": script, "clock": clock, "max_pending": max_pending, "record": record,
         "media": media, "media_log_interval": media_log_interval,
-        "backend": backend, "grounder": grounder, "system_prompt": system_prompt, "engine": engine,
+        "backend": backend, "grounder": grounder, "extractor": extractor, "system_prompt": system_prompt, "engine": engine,
     }
     app[CONFIG] = config
     app[SESSIONS] = {}

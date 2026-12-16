@@ -11,6 +11,7 @@ from aiortc import RTCConfiguration, RTCPeerConnection, RTCSessionDescription
 from . import protocol
 from .media import MediaConfig, MediaIngest
 from .protocol import ClientEventError, CommandResult
+from .elements.base import Extractor
 from .engine import Engine, EngineConfig
 from .grounding.base import Grounder
 from .model.backend import StreamingBackend
@@ -46,6 +47,7 @@ class Session:
         *,
         backend: StreamingBackend | None = None,
         grounder: Grounder | None = None,
+        extractor: Extractor | None = None,
         system_prompt: str = "",
         engine: EngineConfig = EngineConfig(),
         clock: Callable[[], float] = time.time,
@@ -60,6 +62,7 @@ class Session:
         self._script = script or []
         self._backend = backend
         self._grounder = grounder
+        self._extractor = extractor
         self._system_prompt = system_prompt
         self._engine_config = engine
         self.engine: Engine | None = None
@@ -140,7 +143,7 @@ class Session:
         self._send(protocol.session_created(self.id))
         await self.media.wait_ready()
         self.engine = Engine(
-            self._backend, self.media, self._emit_updates, self._system_prompt, self._engine_config, self._grounder, clock=self._clock,
+            self._backend, self.media, self._emit_updates, self._system_prompt, self._engine_config, self._grounder, self._extractor, clock=self._clock,
         )
         if self.log.context:
             self.engine.add_text(f"User context: {self.log.context}")

@@ -7,9 +7,13 @@ inside X,Y are ignored.
 
     click X,Y | double X,Y | rclick X,Y | move X,Y
     click "description" | double "description" | rclick "description" | move "description"
+    click #N | double #N | rclick #N | move #N     N is an element of the numbered list shown with the frame
     scroll DY[,DX]            pixels, positive scrolls down
     type "text" | say "text"  the closing quote may be left out, then the line ends the text
     press KEY | hotkey KEY+KEY | wait MS | finish
+
+A point verb with an element number comes out as a `pick` update holding the command without its position and the number,
+for whoever holds the element list of the frame the command was decided from to complete with `place`.
 
 A point verb with a description instead of X,Y is not a command yet: it comes out as a `ground` update holding the
 command without its position and the description, and whoever resolves the description on the frame the command was
@@ -38,6 +42,7 @@ TEXT_VERBS = {"type": "computer.text", "say": "computer.label"}
 KEY_ALIASES = {"return": "enter", "esc": "escape", "command": "cmd", "control": "ctrl", "option": "alt"}
 ESCAPES = {"n": "\n", "t": "\t", '"': '"', "\\": "\\"}
 POINT = re.compile(r"(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)")
+ELEMENT = re.compile(r"#(\d+)")
 
 
 @dataclass(frozen=True)
@@ -177,6 +182,11 @@ class CommandParser:
     def _plain(self, line: str, frame: FrameRef, out: list[dict[str, Any]]) -> None:
         verb, _, rest = line.partition(" ")
         verb = verb.lower()
+        picked = ELEMENT.fullmatch(rest.strip().replace("# ", "#")) if verb in POINT_VERBS else None
+        if picked:
+            kind, fields = POINT_VERBS[verb]
+            out.append(_update(frame, op="pick", command_id=self._new_id(), command={"type": kind, **fields}, element=int(picked[1])))
+            return
         if verb in POINT_VERBS and not POINT.fullmatch(re.sub(r"\s+", "", rest)):
             target = _description(rest)
             if not any(char.isalpha() for char in target):

@@ -8,7 +8,7 @@ from aiohttp import web
 from .app import SIGNALING_PATH, create_app
 from .engine import EngineConfig
 from .media import MediaConfig
-from .model.prompt import SYSTEM_PROMPT
+from .model.prompt import ELEMENT_PROMPT, SYSTEM_PROMPT
 from .script import default_script
 
 
@@ -23,6 +23,7 @@ def main() -> None:
     parser.add_argument("--media-log", type=float, default=0.0, help="log resolution, fps, bitrate and clock offset every N seconds")
     parser.add_argument("--backend", choices=["script", "minicpm"], default="script")
     parser.add_argument("--model", default="openbmb/MiniCPM-o-4_5", help="MiniCPM-o weights directory or Hugging Face id")
+    parser.add_argument("--elements", metavar="DIR", help="OmniParser v2 weights directory: show the model a numbered element list of every changed frame and let it click by number")
     parser.add_argument("--unit-seconds", type=float, default=1.0, help="media time per model step")
     args = parser.parse_args()
 
@@ -37,9 +38,15 @@ def main() -> None:
 
         loaded = MiniCPMBackend(args.model)
         backend = lambda: loaded
+    extractor = None
+    if args.elements:
+        from .elements.omniparser import OmniParserExtractor
+
+        loaded_extractor = OmniParserExtractor(args.elements)
+        extractor = lambda: loaded_extractor
     app = create_app(token=args.token, script=partial(default_script, args.step_delay), record=sink,
         media=MediaConfig(audio_sample_rate=args.audio_rate), media_log_interval=args.media_log,
-        backend=backend, system_prompt=SYSTEM_PROMPT, engine=EngineConfig(unit_seconds=args.unit_seconds),
+        backend=backend, extractor=extractor, system_prompt=ELEMENT_PROMPT if args.elements else SYSTEM_PROMPT, engine=EngineConfig(unit_seconds=args.unit_seconds),
     )
     print(f"listening on http://{args.host}:{args.port}{SIGNALING_PATH}", file=sys.stderr)
     web.run_app(app, host=args.host, port=args.port, print=None)

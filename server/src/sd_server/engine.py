@@ -2,7 +2,8 @@
 
 Updates leave through one ordered outbox. A `ground` update waits there while the grounder finds its description on
 the full-resolution frame the command was decided from; everything behind it waits too, so commands keep the order
-the model wrote them in. An interrupt starts a new generation and whatever the old one still held is dropped.
+the model wrote them in. A `pick` update names an element of the numbered list that was shown with the frame the
+command was decided from and is resolved against that list. An interrupt starts a new generation and whatever the old one still held is dropped.
 """
 
 import asyncio
@@ -17,10 +18,12 @@ import numpy as np
 
 from PIL import Image
 
+from .elements.base import Element, Extractor, serialize
 from .grounding.base import Grounder
 from .media import MediaIngest
 from .model.backend import Listening, StreamingBackend, Text, TurnEnd
 from .model.commandlang import CommandParser, FrameRef, place
+from .model.prompt import elements_text
 from .protocol import CommandResult
 
 log = logging.getLogger("sd_server")
@@ -33,6 +36,7 @@ class EngineConfig:
     unit_seconds: float = 1.0
     sample_rate: int = 16_000
     max_lag_units: int = 3
+    element_change: float = 2.0
 
 
 @dataclass
@@ -50,6 +54,8 @@ class UnitTiming:
     text: str = ""
     fed: list[str] = field(default_factory=list)
     emitted: int = 0
+    extract_ms: float | None = None
+    elements: int = 0
 
 
 @dataclass
@@ -60,12 +66,16 @@ class Engine:
     system_prompt: str
     config: EngineConfig = EngineConfig()
     grounder: Grounder | None = None
+    extractor: Extractor | None = None
     clock: Callable[[], float] = time.time
     parser: CommandParser = field(default_factory=CommandParser)
     timings: list[UnitTiming] = field(default_factory=list)
     skipped_units: int = 0
     grounding: list[dict[str, Any]] = field(default_factory=list)
+    picks: list[dict[str, Any]] = field(default_factory=list)
     _texts: list[str] = field(default_factory=list)
+    _listed: np.ndarray | None = None
+    _listing: list[Element] = field(default_factory=list)
     _described: dict[str, str] = field(default_factory=dict)
     _interrupted: bool = False
     _generation: int = 0
@@ -139,6 +149,12 @@ class Engine:
         def work() -> None:
             started = time.perf_counter()
             try:
+                if self.extractor is not None and self._screen_changed(image):
+                    found = time.perf_counter()
+                    self._listing = self.extractor.extract(image)
+                    timing.extract_ms = (time.perf_counter() - found) * 1000
+                    timing.elements = len(self._listing)
+                    texts.append(elements_text(serialize(self._listing, image.size)))
                 for text in texts:
                     self.backend.add_text(text)
                 self.backend.prefill(audio, image, end)
@@ -176,17 +192,21 @@ class Engine:
         if not updates:
             return
         timing.emitted += len(updates)
-        self._outbox.put_nowait((self._generation, updates, ref, image))
+        self._outbox.put_nowait((self._generation, updates, ref, image, self._listing))
 
     async def _deliver(self) -> None:
         loop = asyncio.get_running_loop()
         while True:
-            generation, updates, ref, image = await self._outbox.get()
+            generation, updates, ref, image, listing = await self._outbox.get()
             out = []
             for update in updates:
                 if generation != self._generation:
                     break
-                if update["op"] == "ground":
+                if update["op"] == "pick":
+                    update = self._pick(update, listing)
+                    if update is None:
+                        continue
+                elif update["op"] == "ground":
                     update = await self._ground(update, image, loop)
                     if update is None:
                         continue
@@ -212,6 +232,23 @@ class Engine:
             return None
         command = place(update["command"], located.x, located.y)
         placed = {k: v for k, v in update.items() if k not in ("target", "command")}
+        return {**placed, "op": "ready", "command": command}
+
+    def _screen_changed(self, image: Image.Image) -> bool:
+        small = np.asarray(image.convert("L").resize((160, 90)), dtype=np.int16)
+        previous, self._listed = self._listed, small
+        return previous is None or float(np.abs(small - previous).mean()) > self.config.element_change
+
+    def _pick(self, update: dict[str, Any], listing: list[Element]) -> dict[str, Any] | None:
+        number = update["element"]
+        element = next((e for e in listing if e.id == number), None)
+        kind = update["command"]["type"].removeprefix("computer.")
+        self.picks.append({"command_id": update["command_id"], "element": number, "found": element is not None})
+        if element is None:
+            self.add_text(f"Command results: {update['command_id']} {kind} #{number}: failed (no such element in the list)")
+            return None
+        command = place(update["command"], *element.center)
+        placed = {k: v for k, v in update.items() if k not in ("element", "command")}
         return {**placed, "op": "ready", "command": command}
 
     def _audio(self, end: float) -> np.ndarray | None:

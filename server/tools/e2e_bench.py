@@ -1,6 +1,6 @@
 """Runs smoke cases several times in one process (models loaded once) and writes one report per run.
 
-    python e2e_bench.py MODEL_DIR OUT_DIR --mode direct|grounded [--grounder HOLO_DIR] [--reps 5] [--cases submit,cancel,ok720,ok1080]
+    python e2e_bench.py MODEL_DIR OUT_DIR --mode direct|grounded|elements [--grounder HOLO_DIR] [--elements OMNIPARSER_DIR] [--reps 5] [--cases submit,cancel,ok720,ok1080]
 """
 
 import argparse
@@ -25,8 +25,9 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("model")
     parser.add_argument("out")
-    parser.add_argument("--mode", choices=["direct", "grounded"], required=True)
+    parser.add_argument("--mode", choices=["direct", "grounded", "elements"], required=True)
     parser.add_argument("--grounder")
+    parser.add_argument("--elements")
     parser.add_argument("--reps", type=int, default=5)
     parser.add_argument("--cases", default=",".join(CASES))
     parser.add_argument("--seconds", type=float, default=15)
@@ -43,6 +44,11 @@ def main() -> None:
         from sd_server.grounding.holo import HoloGrounder
 
         grounder = HoloGrounder(args.grounder)
+    extractor = None
+    if args.mode == "elements":
+        from sd_server.elements.omniparser import OmniParserExtractor
+
+        extractor = OmniParserExtractor(args.elements)
     for name in args.cases.split(","):
         for rep in range(args.reps):
             path = out / f"{args.mode}-{name}-{rep}.json"
@@ -52,7 +58,7 @@ def main() -> None:
                 model=args.model, seconds=args.seconds, lead=args.lead, unit_seconds=1.0, voice="en-us",
                 interrupt_after=None, seed=rep, **CASES[name],
             )
-            report = asyncio.run(smoke.run(run_args, backend=backend, grounder=grounder))
+            report = asyncio.run(smoke.run(run_args, backend=backend, grounder=grounder, extractor=extractor))
             path.write_text(json.dumps(report, ensure_ascii=False, indent=1, default=str))
             clicks = [c for c in report["commands"] if c["command"]["type"] == "computer.click"]
             print(name, rep, "clicks", [(c["command"]["at"], c["hit_target"]) for c in clicks], "first_ready_ms", report["first_ready_after_speech_end_ms"], flush=True)

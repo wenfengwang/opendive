@@ -3,6 +3,8 @@ import time
 
 import numpy as np
 
+from sd_server.elements.base import Element
+from sd_server.elements.fake import FakeExtractor
 from sd_server.engine import EngineConfig
 from sd_server.grounding.fake import FakeGrounder
 from sd_server.media import MediaConfig
@@ -16,9 +18,9 @@ UNIT = 0.25
 CAPTURE_TOLERANCE = 1 / 15
 
 
-async def start(serve, clients, backend, *, engine=EngineConfig(unit_seconds=UNIT), grounder=None, **client_options):
+async def start(serve, clients, backend, *, engine=EngineConfig(unit_seconds=UNIT), grounder=None, extractor=None, **client_options):
     running = await serve(
-        token=TOKEN, backend=lambda: backend, grounder=(lambda: grounder) if grounder else None, system_prompt="be brief", engine=engine,
+        token=TOKEN, backend=lambda: backend, grounder=(lambda: grounder) if grounder else None, extractor=(lambda: extractor) if extractor else None, system_prompt="be brief", engine=engine,
         media=MediaConfig(first_frame_timeout=5, clock_sync_timeout=3),
     )
     video = NumberedVideoTrack()
@@ -242,3 +244,36 @@ async def test_a_description_without_a_grounder_is_reported_not_found(serve, cli
     session, client, _ = await start(serve, clients, backend)
     await until(lambda: len(backend.calls) >= 3)
     assert updates(client) == []
+
+
+ELEMENTS = [Element(1, "text", "Cancel", (100, 600, 300, 650)), Element(2, "text", "Submit", (700, 600, 1100, 700)), Element(3, "icon", "", (10, 10, 40, 40))]
+
+
+async def test_a_picked_element_is_clicked_at_its_center_and_the_list_is_fed_with_the_frame(serve, clients):
+    backend = FakeBackend([None, "click #2\n", None, None])
+    extractor = FakeExtractor(ELEMENTS)
+    session, client, _ = await start(serve, clients, backend, extractor=extractor)
+    await until(lambda: len(updates(client)) >= 1)
+    click = updates(client)[0]
+    assert click["op"] == "ready" and click["command"] == {"type": "computer.click", "button": "left", "at": [900, 650]}
+    assert click["input_video_capture_ntp_ms"] == session.engine.timings[1].frame_capture_ntp_ms
+    first = backend.calls[0].texts
+    assert first == ["Screen elements:\n1|Cancel|15,86\n2|Submit|70,90\n3|icon|1,3"]
+    assert extractor.calls[0] == (1280, 720)
+
+
+async def test_the_list_is_extracted_again_only_when_the_screen_changed(serve, clients):
+    backend = FakeBackend([None] * 8)
+    extractor = FakeExtractor(ELEMENTS)
+    session, client, video = await start(serve, clients, backend, extractor=extractor, engine=EngineConfig(unit_seconds=UNIT, element_change=1000.0))
+    await until(lambda: len(backend.calls) >= 6)
+    assert len(extractor.calls) == 1
+    assert [t.extract_ms is not None for t in session.engine.timings[:4]] == [True, False, False, False]
+
+
+async def test_a_number_outside_the_list_is_reported_to_the_model_and_nothing_is_sent(serve, clients):
+    backend = FakeBackend(["click #9\n"] + [None] * 5)
+    session, client, _ = await start(serve, clients, backend, extractor=FakeExtractor(ELEMENTS))
+    await until(lambda: any("no such element" in t for call in backend.calls for t in call.texts))
+    assert updates(client) == []
+    assert session.engine.picks == [{"command_id": "cmd_1", "element": 9, "found": False}]

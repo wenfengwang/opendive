@@ -199,3 +199,21 @@ def test_place_puts_a_position_into_a_grounded_command():
 def test_an_empty_description_is_rejected():
     parser, out = run('click ""\n')
     assert out == [] and parser.rejected == ['click ""']
+
+
+@pytest.mark.parametrize("line,number,command", [
+    ("click #12", 12, {"type": "computer.click", "button": "left"}),
+    ("click # 3", 3, {"type": "computer.click", "button": "left"}),
+    ("double #4", 4, {"type": "computer.click", "button": "left", "count": 2}),
+    ("rclick #5", 5, {"type": "computer.click", "button": "right"}),
+    ("move #6", 6, {"type": "computer.move"}),
+])
+def test_a_point_verb_with_an_element_number_asks_to_be_picked(line, number, command):
+    parser, out = run(line + "\n")
+    assert out == [{"op": "pick", "command_id": "cmd_1", "input_video_capture_ntp_ms": 1000, "element": number, "command": command}]
+    assert parser.rejected == []
+
+
+def test_a_number_that_straddles_two_chunks_is_one_element():
+    _, out = run("click #1", "2\n")
+    assert [u["element"] for u in out] == [12]
