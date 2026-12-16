@@ -68,9 +68,10 @@ class Rig:
         self.speeches.append({"text": text, "start": start, "end": end})
         return start, end
 
-    async def engine_ready(self, units: int = 2) -> None:
+    async def engine_ready(self, units: int = 2) -> float:
         while self.session.engine is None or len(self.session.engine.timings) < units:
             await asyncio.sleep(0.05)
+        return self.audio.position
 
     def interrupt(self) -> float:
         at = self.now()
@@ -157,6 +158,32 @@ def is_click_on(command: dict, box) -> bool:
     return bool(at) and box[0] <= at[0] <= box[2] and box[1] <= at[1] <= box[3]
 
 
+class KeywordGrounder:
+    """Stands in for a GUI grounding model on the test pages: the first keyword found in the description gives the position."""
+
+    def __init__(self, table: list[tuple[str, tuple[float, float]]]):
+        self.table = table
+
+    def locate(self, image, target: str):
+        from sd_server.grounding.base import Located
+
+        text = target.lower()
+        for keyword, (x, y) in self.table:
+            if keyword in text:
+                return Located(x, y)
+        return None
+
+
+def oracle_for(scenario: str, args) -> KeywordGrounder:
+    def mid(box):
+        return ((box[0] + box[2]) / 2, (box[1] + box[3]) / 2)
+
+    if scenario == "multistep":
+        return KeywordGrounder([("submit", mid(FormEnv.SUBMIT)), ("email", mid(FormEnv.EMAIL)), ("name", mid(FormEnv.NAME))])
+    _, boxes = page_with(args, args.layout, args.width, args.height)
+    return KeywordGrounder([(label.lower(), mid(box)) for label, box in boxes.items()])
+
+
 def page_with(args, layout="default", width=1280, height=720):
     buttons = scene.LAYOUTS[layout](width, height)
     if layout == "small" and width == 1280:
@@ -167,8 +194,7 @@ def page_with(args, layout="default", width=1280, height=720):
 async def single(args, backend, grounder) -> dict:
     image, boxes = page_with(args, args.layout, args.width, args.height)
     rig = await open_rig(args, backend, grounder, image)
-    await rig.engine_ready()
-    rig.say(args.utterance, at=rig.audio.position + args.lead)
+    rig.say(args.utterance, at=await rig.engine_ready() + args.lead)
     await rig.sleep(args.seconds)
     report = summarize(rig)
     box = boxes.get(args.target) if args.target else None
@@ -182,8 +208,7 @@ async def interrupt(args, backend, grounder) -> dict:
     image, boxes = page_with(args)
     rig = await open_rig(args, backend, grounder, image)
     first = "Please type the following text: the quick brown fox jumps over the lazy dog near the river bank by the old mill"
-    await rig.engine_ready()
-    rig.say(first, at=rig.audio.position + args.lead)
+    rig.say(first, at=await rig.engine_ready() + args.lead)
 
     started = await rig.sleep(30, until=lambda: any(u["op"] == "begin" for _, u in rig.updates()))
     await rig.sleep(args.after)
@@ -332,8 +357,7 @@ async def multistep(args, backend, grounder) -> dict:
 
     rig.hooks.append(on_update)
     text, check = MULTI_TASKS[args.task]
-    await rig.engine_ready()
-    rig.say(text, at=rig.audio.position + args.lead)
+    rig.say(text, at=await rig.engine_ready() + args.lead)
     await rig.sleep(args.seconds)
     report = summarize(rig)
     report["multistep"] = {"task": args.task, "success": bool(check(env)), "steps": env.steps, "values": env.values, "submitted": env.submitted}
@@ -370,6 +394,8 @@ def main() -> None:
     parser.add_argument("scenario", choices=["single", "interrupt", "long", "multistep", "concurrent"])
     parser.add_argument("--grounder-url", help="grounding server started with sd_server.grounding.serve")
     parser.add_argument("--window", default="basic")
+    parser.add_argument("--oracle", action="store_true", help="ground descriptions with a keyword table of the test page instead of a model")
+    parser.add_argument("--lora", help="PEFT adapter directory merged into the MiniCPM language model")
     parser.add_argument("--window-high", type=int, default=8000)
     parser.add_argument("--window-low", type=int, default=6000)
     parser.add_argument("--interrupt-note", help="text fed to the model after an interrupt; empty feeds nothing")
@@ -396,13 +422,15 @@ def main() -> None:
 
     def load() -> MiniCPMBackend:
         options = {} if args.interrupt_note is None else {"interrupt_note": args.interrupt_note or None}
-        return MiniCPMBackend(args.model, window=args.window, window_high_tokens=args.window_high, window_low_tokens=args.window_low, **options)
+        return MiniCPMBackend(args.model, window=args.window, window_high_tokens=args.window_high, window_low_tokens=args.window_low, lora=args.lora, **options)
 
     grounder = None
     if args.grounder_url:
         from sd_server.grounding.remote import RemoteGrounder
 
         grounder = RemoteGrounder(args.grounder_url)
+    if args.oracle:
+        grounder = oracle_for(args.scenario, args)
     reports = []
     if args.scenario == "concurrent":
         first = load()

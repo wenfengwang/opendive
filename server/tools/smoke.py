@@ -129,7 +129,7 @@ async def run(args, backend=None, grounder=None) -> dict:
     image = scene.render_page(width, height, buttons)
     target = next((b for b in buttons if b.label.lower() == (args.target or "").lower()), None)
     speech = scene.speak(args.utterance, voice=args.voice) if args.utterance else np.zeros(0, np.float32)
-    backend = backend or MiniCPMBackend(args.model)
+    backend = backend or MiniCPMBackend(args.model, lora=getattr(args, "lora", None))
     peers = GpuPeers().start()
     prompt = GROUNDED_PROMPT if grounder else SYSTEM_PROMPT
     server = TestServer(create_app(
@@ -216,6 +216,7 @@ def main() -> None:
     parser.add_argument("--height", type=int, default=720)
     parser.add_argument("--seed", type=int, help="jitter the button positions with this seed")
     parser.add_argument("--grounder-url", help="grounding server (sd_server.grounding.serve): the model writes descriptions and that server finds them")
+    parser.add_argument("--lora", help="PEFT adapter directory merged into the MiniCPM language model")
     args = parser.parse_args()
     grounder = None
     if args.grounder_url:

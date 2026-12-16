@@ -25,6 +25,7 @@ def main() -> None:
     parser.add_argument("--model", default="openbmb/MiniCPM-o-4_5", help="MiniCPM-o weights directory or Hugging Face id")
     parser.add_argument("--grounder-url", help="grounding server (python -m sd_server.grounding.serve): the model describes targets and the grounder finds them")
     parser.add_argument("--window", choices=["off", "basic", "context"], default="basic", help="MiniCPM-o's sliding window over its context cache")
+    parser.add_argument("--lora", help="PEFT adapter directory for the MiniCPM-o language model, merged at load")
     parser.add_argument("--unit-seconds", type=float, default=1.0, help="media time per model step")
     parser.add_argument("--chat-url", default="http://127.0.0.1:8000/v1", help="OpenAI-compatible endpoint of the qwen backend")
     parser.add_argument("--chat-model", default="qwen3omni")
@@ -41,7 +42,7 @@ def main() -> None:
     if args.backend == "minicpm":
         from .model.minicpm import MiniCPMBackend
 
-        loaded = MiniCPMBackend(args.model, window=args.window)
+        loaded = MiniCPMBackend(args.model, window=args.window, lora=args.lora)
         backend = lambda: loaded
     grounder = None
     if args.grounder_url:

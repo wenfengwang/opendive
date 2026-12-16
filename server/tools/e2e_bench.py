@@ -1,6 +1,6 @@
 """Runs smoke cases several times in one process (models loaded once) and writes one report per run.
 
-    python e2e_bench.py MODEL_DIR OUT_DIR --mode direct|grounded [--grounder-url URL] [--reps 5] [--cases submit,cancel,ok720,ok1080]
+    python e2e_bench.py MODEL_DIR OUT_DIR --mode direct|grounded [--grounder-url URL] [--lora DIR] [--reps 5] [--cases submit,cancel,ok720,ok1080]
 """
 
 import argparse
@@ -27,6 +27,7 @@ def main() -> None:
     parser.add_argument("out")
     parser.add_argument("--mode", choices=["direct", "grounded"], required=True)
     parser.add_argument("--grounder-url")
+    parser.add_argument("--lora", help="PEFT adapter directory merged into the MiniCPM language model")
     parser.add_argument("--reps", type=int, default=5)
     parser.add_argument("--rep-offset", type=int, default=0, help="first repetition number, for resuming or interleaving runs")
     parser.add_argument("--cases", default=",".join(CASES))
@@ -39,7 +40,7 @@ def main() -> None:
 
     from sd_server.model.minicpm import MiniCPMBackend
 
-    backend = MiniCPMBackend(args.model)
+    backend = MiniCPMBackend(args.model, lora=args.lora)
     grounder = None
     if args.mode == "grounded":
         from sd_server.grounding.remote import RemoteGrounder
