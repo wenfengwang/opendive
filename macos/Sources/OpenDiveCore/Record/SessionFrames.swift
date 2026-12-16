@@ -1,11 +1,12 @@
 import Foundation
 
-/// Keeps the last few seconds of a session's screen pictures and saves some of them to its record
+/// Keeps a session's recent screen pictures and saves some of them to its record
 /// under `frames/`: one every two seconds, and on request the one closest to when a command was
 /// decided. Files are named by their time in the session, in milliseconds.
 public final class SessionFrameRecorder: @unchecked Sendable {
     public static let sampleInterval: TimeInterval = 0.5
-    public static let keptDuration: TimeInterval = 10
+    /// The model can take 20 s to act on a picture, so pictures are kept a little longer than that.
+    public static let keptDuration: TimeInterval = 30
     public static let savedInterval: TimeInterval = 2
     public static let matchTolerance: TimeInterval = 1
 

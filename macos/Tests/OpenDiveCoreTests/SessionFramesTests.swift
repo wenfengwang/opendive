@@ -73,11 +73,11 @@ struct SessionFramesTests {
         #expect(frames.path(closestTo: start.addingTimeInterval(20)) == nil)
     }
 
-    @Test func forgetsPicturesOlderThanTenSeconds() throws {
+    @Test func keepsPicturesForSlowDecisionsButNotLonger() throws {
         let recorder = try makeRecorder()
         defer { cleanUp(recorder) }
         let frames = SessionFrameRecorder(recorder: recorder)
-        offer(frames, from: 0, to: 15)
+        offer(frames, from: 0, to: 35)
         #expect(frames.path(closestTo: start.addingTimeInterval(3)) == nil)
         #expect(frames.path(closestTo: start.addingTimeInterval(5.6)) == "frames/00005500.jpg")
     }
