@@ -216,9 +216,7 @@ final class LiveSessionRunner {
             presenter.userSpeechStarted(at: onset)
         case .speech(.ended, _):
             Self.log.info("User speech ended")
-            if let diagnostics = session?.diagnostics() {
-                Self.log.info("WebRTC: \(diagnostics.messagesReceived) messages in, video \(diagnostics.videoFramesPushed) frames, audio queued \(diagnostics.audioQueuedFrames) delivered \(diagnostics.audioDeliveredFrames) dropped \(diagnostics.audioDroppedFrames)")
-            }
+            logMedia(reason: "speech ended")
             presenter.userSpeechEnded()
         case .level(let level):
             presenter.level(level)
@@ -230,6 +228,15 @@ final class LiveSessionRunner {
             presenter.microphoneLost(error)
         case .microphoneRestored:
             presenter.microphoneRestored()
+        }
+    }
+
+    private func logMedia(reason: String) {
+        guard let session else { return }
+        let diagnostics = session.diagnostics()
+        Task {
+            let report = await session.mediaReport()
+            Self.log.info("Media (\(reason, privacy: .public)): \(diagnostics.messagesReceived) messages in, \(diagnostics.videoFramesPushed) frames pushed; \(report, privacy: .public)")
         }
     }
 

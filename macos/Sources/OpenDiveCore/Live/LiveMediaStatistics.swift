@@ -1,0 +1,44 @@
+import Foundation
+
+/// A one-line summary of what the WebRTC session has actually sent, from its stats report.
+public enum LiveMediaStatistics {
+    public struct Entry: Sendable {
+        public let type: String
+        public let values: [String: String]
+
+        public init(type: String, values: [String: String]) {
+            self.type = type
+            self.values = values
+        }
+    }
+
+    public static func summary(_ entries: [Entry]) -> String {
+        let outbound = entries.filter { $0.type == "outbound-rtp" }
+        let source = entries.first { $0.type == "media-source" && $0.values["kind"] == "audio" }
+        var parts: [String] = []
+
+        if let audio = outbound.first(where: { $0.values["kind"] == "audio" }) {
+            var text = "audio out \(audio.values["packetsSent"] ?? "?") pkts \(audio.values["bytesSent"] ?? "?") B"
+            if let level = source?.values["audioLevel"] { text += " level \(level)" }
+            if let energy = source?.values["totalAudioEnergy"] { text += " energy \(energy)" }
+            parts.append(text)
+        } else {
+            parts.append("audio out none")
+        }
+
+        if let video = outbound.first(where: { $0.values["kind"] == "video" }) {
+            var text = "video out \(video.values["packetsSent"] ?? "?") pkts \(video.values["bytesSent"] ?? "?") B"
+            text += " frames \(video.values["framesEncoded"] ?? "?") keyframes \(video.values["keyFramesEncoded"] ?? "?")"
+            if let reason = video.values["qualityLimitationReason"], reason != "none" { text += " limited by \(reason)" }
+            parts.append(text)
+        } else {
+            parts.append("video out none")
+        }
+
+        let pair = entries.first { $0.type == "candidate-pair" && $0.values["state"] == "succeeded" && $0.values["nominated"] != "0" }
+        if let rtt = pair?.values["currentRoundTripTime"].flatMap(Double.init) {
+            parts.append("rtt \(Int((rtt * 1000).rounded())) ms")
+        }
+        return parts.joined(separator: "; ")
+    }
+}
