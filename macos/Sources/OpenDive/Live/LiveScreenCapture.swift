@@ -111,8 +111,6 @@ final class LiveScreenCapture {
         running = false
         monitor?.cancel()
         monitor = nil
-        filterUpdate?.cancel()
-        filterUpdate = nil
         filterIsStale = false
         wantedWindows = []
         includedWindows = []
