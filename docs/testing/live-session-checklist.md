@@ -27,7 +27,7 @@ Useful log lines: `Server event:` (what the service sent), `Action <name>: <resu
 | S3 | The service answers speech | Ask a question after Start | A reply within a few seconds | Open | 2026-12-15 | 4 of 10 app sessions got only `session.created` and no reply (17:01, 17:03, 17:05, 18:45). Not reproduced with the command-line probe. Media diagnostics now log what was sent |
 | S4 | Long sessions keep running | Let it play a game on its own for 3+ minutes | No stop; no `limit_exceeded` | Pass | 2026-12-15 | 10 minutes, 376 actions, no service error, after command results were added |
 | S5 | A session that ends on an error says why | Force a service error | Reason shown under the start button | Not run | | Shown in the launcher since 2026-12-15 |
-| S6 | The first action after Start reaches the target app | Press Start, then ask it to type or press a key in the app you were using | The key reaches that app | Fail | 2026-12-15 | OpenDive is frontmost after Start, so the first key press and shortcut were refused and one click landed on OpenDive's window |
+| S6 | The first action after Start reaches the target app | Press Start, then ask it to type or press a key in the app you were using | The key reaches that app | Not run | 2026-12-15 | Failed before: OpenDive stayed frontmost after Start. Focus now returns to the previous app once the session bar is up; recheck |
 
 ## Voice
 
@@ -74,6 +74,7 @@ Useful log lines: `Server event:` (what the service sent), `Action <name>: <resu
 | --- | --- | --- | --- | --- | --- | --- |
 | D1 | Replies drawn on screen | Ask it to show its answer on screen, in red, larger, then clear it | Text appears, restyles and clears | Not built | 2026-12-15 | The model sent labels with position and style; nothing was drawn |
 | D2 | Shapes | Ask it to highlight an area | Rectangle or fill appears | Not built | | |
+| D3 | The model sees what the user sees | Ask it what it drew, or where the session bar is | It describes its own drawings and the bar | Not built | | The session bar and drawings are being added to the model's video |
 
 ## Assistant behaviour
 
