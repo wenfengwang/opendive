@@ -121,7 +121,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             controller.stop()
         }
         endSession()
-        settings.show(message: message)
+        controller.showNotice("Session ended: \(message)")
     }
 
     private func endSession() {

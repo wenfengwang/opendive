@@ -143,6 +143,10 @@ final class PanelController: NSObject, NSWindowDelegate {
         model.preparing = preparing
     }
 
+    func showNotice(_ text: String?) {
+        model.notice = text
+    }
+
     private func requestStart() {
         guard phase == .window, !model.preparing else { return }
         if let onStartRequested { onStartRequested() } else { start() }
@@ -155,6 +159,7 @@ final class PanelController: NSObject, NSWindowDelegate {
     func start() {
         guard machine.start() else { return }
         transition?.cancel()
+        model.notice = nil
         model.preparing = false
         model.pressed = true
         transition = Task { [weak self] in

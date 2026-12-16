@@ -7,6 +7,8 @@ final class PanelModel: ObservableObject {
     @Published var pinned = false
     @Published var preparing = false
     @Published var pressed = false
+    /// Why the last session ended, shown until the next one starts.
+    @Published var notice: String?
 }
 
 struct WindowContent: View {
@@ -84,10 +86,14 @@ struct WindowContent: View {
             .help("Start session (Return)")
             .position(x: Layout.playFrame.midX, y: Layout.playFrame.midY)
 
-            Text(showProgress && model.preparing ? "Preparing session…" : "Click to start a session")
-                .font(.system(size: 12))
+            Text(showProgress && model.preparing ? "Preparing session…" : (model.notice ?? "Click to start a session"))
+                .font(.system(size: model.notice == nil ? 12 : 11))
                 .foregroundStyle(Color(hex: palette.hint))
-                .accessibilityHidden(true)
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .frame(width: Layout.windowSize.width - 48)
+                .help(model.notice ?? "")
+                .accessibilityHidden(model.notice == nil)
                 .position(x: Layout.playFrame.midX, y: Layout.hintCenterY)
         }
         .frame(width: Layout.windowSize.width, height: Layout.windowSize.height)
