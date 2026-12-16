@@ -18,6 +18,8 @@ The end-to-end behaviours a live session must get right, how to check each one, 
 
 Useful log lines: `Server event:` (what the service sent), `Action <name>: <result>` (what ran and why not), `Media (speech ended):` (what WebRTC actually sent), `Voice audible … ms after its label was shown`.
 
+Each session is also saved as a record. `.build/debug/opendive-sessions stats latest` gives counts and delays; `show latest --kind action.` lists every action and its result.
+
 ## Session
 
 | ID | Behaviour | How to check | Expected | Status | Last checked | Notes |
@@ -34,7 +36,7 @@ Useful log lines: `Server event:` (what the service sent), `Action <name>: <resu
 | ID | Behaviour | How to check | Expected | Status | Last checked | Notes |
 | --- | --- | --- | --- | --- | --- | --- |
 | V1 | Replies are spoken soon after the text appears | Ask a question | Voice within about 0.7 s of the text | Pass | 2026-12-15 | Usually 0.4–0.65 s; outliers 1.3 s and 1.8 s |
-| V2 | Replies arrive quickly after speech ends | Ask short questions | First reply text within about 1–2 s | Open | 2026-12-15 | 2.3–8.8 s from end of speech to reply text; the wait is before the service replies |
+| V2 | Replies arrive quickly after speech ends | Ask short questions | First reply text within about 1–2 s | Open | 2026-12-15 | 21:12 session: median 3.5 s, p90 8.7 s, max 10.8 s from end of speech to reply text; the wait is before the service replies |
 | V3 | Speaking over a reply silences it | Talk while it speaks | Voice stops at once | Pass | 2026-12-15 | |
 | V4 | Talking does not cancel work in progress | Talk while it types or clicks | The work continues | Pass | 2026-12-15 | Typing and Return completed while the user spoke |
 | V5 | Voice stays fast after a quiet minute | Stay silent for 2 minutes, then ask | Same delay as usual | Open | 2026-12-15 | The voice connection is closed after about 90 s idle; the next reply reconnects and takes about 450 ms longer |
@@ -51,6 +53,7 @@ Useful log lines: `Server event:` (what the service sent), `Action <name>: <resu
 | K6 | Clicks and drags | Ask it to click and drag | Both happen at the right place | Pass | 2026-12-15 | |
 | K7 | Never types into a password field | Focus a password field and ask it to type | Refused with `secure_field` | Not run | | |
 | K8 | Multiple displays | Put the target window on another display | The model can see and use it | Fail | 2026-12-15 | Only the display under the pointer is captured |
+| K9 | Apps that block screen recording | Put WeChat on the captured display and ask about it | The model can see it, or the user learns that it can't | Open | 2026-12-15 | WeChat's window is blank in the video; the model said no WeChat window was on screen and nobody was told why |
 
 ## Taking control
 
@@ -72,9 +75,10 @@ Useful log lines: `Server event:` (what the service sent), `Action <name>: <resu
 
 | ID | Behaviour | How to check | Expected | Status | Last checked | Notes |
 | --- | --- | --- | --- | --- | --- | --- |
-| D1 | Replies drawn on screen | Ask it to show its answer on screen, in red, larger, then clear it | Text appears, restyles and clears | Not run | | Built on 2026-12-15 |
+| D1 | Replies drawn on screen | Ask it to show its answer on screen, in red, larger, then clear it | Text appears, restyles and clears | Pass | 2026-12-15 | "你好，世界！" was moved, enlarged, turned blue and cleared as asked |
 | D2 | Shapes | Ask it to highlight an area | Rectangle or fill appears | Not run | | Built on 2026-12-15 |
-| D3 | The model sees what the user sees | Ask it what it drew, or where the session bar is | It describes its own drawings and the bar | Not run | | The session bar and drawings are in the model's video since 2026-12-15 |
+| D3 | The model sees what the user sees | Ask it what it drew, or where the session bar is | It describes its own drawings and the bar | Pass | 2026-12-15 | It described the session bar being dragged, and its own blue label at the bottom right |
+| D4 | Lines | Ask it to underline something or draw with lines | Lines appear | Not run | | Every `computer.line` was answered unsupported before 2026-12-15 (39 in one session); drawn since |
 
 ## Assistant behaviour
 
@@ -84,6 +88,8 @@ Useful log lines: `Server event:` (what the service sent), `Action <name>: <resu
 | A2 | Ends the session when asked | Ask it to end the session | Session stops | Not built | 2026-12-15 | It said it could not; no end command arrived |
 | A3 | Keeps the conversation's context | Refer back to something said earlier | It understands the reference | Open | 2026-12-15 | Once said it had no earlier context; needs a session record to diagnose |
 | A4 | Silent speaking mode | Choose Silent in Settings, start a session, ask it to do something | Replies only on screen, never read aloud | Not run | | |
+| A5 | Only replies are read aloud | Ask it to write a word on screen | The word is drawn, not spoken | Open | 2026-12-15 | Every label is read aloud, including text the user asked it to draw; the model apologised for it |
+| A6 | Blocked actions are explained | Ask it to press Stop on the session bar | The bar shows "Checking an action…", then why it was blocked | Not run | | The service blocked such a click on 2026-12-15 and nothing was shown; shown in the bar since |
 
 ## Scenarios from the user experience notes
 
