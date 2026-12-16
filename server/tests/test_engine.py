@@ -84,6 +84,14 @@ async def test_a_command_finished_in_a_later_unit_keeps_the_frame_where_it_began
     assert typing[-1]["command"]["text"] == "hello world"
 
 
+async def test_a_silent_unit_finishes_the_line_the_model_left_open(serve, clients):
+    backend = FakeBackend(["click 500,500", None, None])
+    session, client, _ = await start(serve, clients, backend)
+    await until(lambda: len(updates(client)) >= 1)
+    assert [t.listened for t in session.engine.timings[:2]] == [False, True]
+    assert updates(client)[0]["input_video_capture_ntp_ms"] == session.engine.timings[0].frame_capture_ntp_ms
+
+
 async def test_results_come_back_as_text_in_the_next_unit(serve, clients):
     backend = FakeBackend(["click 500,500\n", None, None])
     session, client, _ = await start(serve, clients, backend)

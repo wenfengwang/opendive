@@ -43,6 +43,17 @@ def test_plain_verbs(line, command):
     assert action_is_supported(command)
 
 
+@pytest.mark.parametrize("line", ["click 860,8 20", "click 860, 820", "click  860 , 820 ", "click 8 60,820"])
+def test_spaces_inside_the_coordinate_pair_are_ignored(line):
+    _, out = run(line + "\n", frames=[FrameRef(1, 1000, 1000)])
+    assert ready(out)[0]["at"] == [860, 820]
+
+
+def test_two_numbers_without_a_comma_are_not_a_point():
+    parser, out = run("click 500 300\n")
+    assert out == [] and parser.rejected == ["click 500 300"]
+
+
 def test_coordinates_clamp_to_the_picture():
     _, out = run("click 1500,-20\n")
     assert ready(out)[0]["at"] == [1000, 0]

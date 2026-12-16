@@ -1,7 +1,7 @@
 """MiniCPM-o 4.5 in full-duplex mode as a `StreamingBackend`.
 
-One loaded model serves one session at a time: `reset` rewinds its streaming state. The duplex wrapper returns
-one result per unit, so text arrives in one `Text` event per unit, not token by token. Speech synthesis is off.
+The duplex wrapper returns one result per unit, so text arrives in one `Text` event per unit, not token by token.
+Text input waits until the model's turn has ended: fed mid-turn, the model repeats it as its own output.
 """
 
 import time
@@ -42,11 +42,13 @@ class MiniCPMBackend:
         self.temperature = temperature
         self.last_prefill: dict[str, Any] = {}
         self.last_generate: dict[str, Any] = {}
+        self.trace: list[dict[str, Any]] = []
         self._texts: list[str] = []
         self._interrupted = False
 
     def reset(self, system_prompt: str) -> None:
         self._texts.clear()
+        self.trace.clear()
         self._interrupted = False
         self.duplex.prepare(prefix_system_prompt=system_prompt)
 
@@ -54,11 +56,13 @@ class MiniCPMBackend:
         self._texts.append(text)
 
     def prefill(self, audio: np.ndarray | None, frame: Image.Image | None, t: float) -> None:
-        texts, self._texts = self._texts, []
         if self._interrupted:
             self._interrupted = False
             self.duplex.current_turn_ended = True
-            texts.insert(0, INTERRUPTED)
+            self._texts.insert(0, INTERRUPTED)
+        texts = []
+        if self.duplex.current_turn_ended:
+            texts, self._texts = self._texts, []
         self.last_prefill = self.duplex.streaming_prefill(
             audio_waveform=audio, frame_list=[frame] if frame is not None else None,
             text_list=texts or None, max_slice_nums=1, batch_vision_feed=False,
@@ -67,11 +71,14 @@ class MiniCPMBackend:
 
     def generate(self) -> Iterator[BackendEvent]:
         started = time.perf_counter()
+        before = len(self.duplex.total_ids)
         result = self.duplex.streaming_generate(
             max_new_speak_tokens_per_chunk=self.max_new_tokens, decode_mode=self.decode_mode, temperature=self.temperature,
         )
         self._sync()
-        self.last_generate = {**result, "wall_ms": (time.perf_counter() - started) * 1000}
+        tokens = self.duplex.tokenizer.convert_ids_to_tokens(self.duplex.total_ids[before:])
+        self.last_generate = {**result, "wall_ms": (time.perf_counter() - started) * 1000, "tokens": tokens}
+        self.trace.append({"tokens": tokens, "listen": result["is_listen"], "end_of_turn": result["end_of_turn"], "cost_llm": result["cost_llm"]})
         if result["is_listen"]:
             yield Listening()
             return

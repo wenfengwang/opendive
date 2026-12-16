@@ -119,8 +119,14 @@ async def run(args) -> dict:
     session = session[session_id]
     seen = 0
     deadline = time.monotonic() + args.seconds
+    interrupt_at = None if args.interrupt_after is None else time.monotonic() + args.interrupt_after
+    interrupted_at = None
     while time.monotonic() < deadline:
         await asyncio.sleep(0.05)
+        if interrupt_at and time.monotonic() >= interrupt_at:
+            interrupt_at = None
+            interrupted_at = time.time()
+            client.send("audio_clear")
         while seen < len(client.events):
             received.append((time.time(), client.events[seen]))
             seen += 1
@@ -138,6 +144,7 @@ async def run(args) -> dict:
             "command_id": u["command_id"], "command": u["command"], "received_at": at - audio.started,
             "frame_age_ms": None if captured is None else (at - captured) * 1000,
             "capture_ntp_ms": u.get("input_video_capture_ntp_ms"), "gate": verdict or "admitted",
+            "capture_error_ms": None if captured is None else min(abs(captured - sent) for sent in video.captured) * 1000,
         })
     timings = [t.__dict__ for t in session.engine.timings]
     report = {
@@ -148,7 +155,8 @@ async def run(args) -> dict:
         "first_update_after_speech_start_ms": None if not updates else (updates[0][0] - audio.speech_start) * 1000,
         "commands": admitted, "timings": timings, "skipped_units": session.engine.skipped_units,
         "rejected_lines": session.engine.parser.rejected,
-        "frames_sent": video.count, "command_frames": session.log.command_frames,
+        "interrupted_at_s": None if interrupted_at is None else interrupted_at - audio.started,
+        "trace": backend.trace, "frames_sent": video.count, "command_frames": session.log.command_frames,
         "events": [e for _, e in received if e["type"] != "computer.commands"],
         "mem_gb": backend._torch.cuda.max_memory_allocated() / 2**30,
     }
@@ -168,6 +176,7 @@ def main() -> None:
     parser.add_argument("--layout", choices=list(scene.LAYOUTS), default="default")
     parser.add_argument("--target", help="label of the button a click should land in")
     parser.add_argument("--voice", default="en-us")
+    parser.add_argument("--interrupt-after", type=float, help="seconds after connecting at which the client sends audio_clear")
     parser.add_argument("--width", type=int, default=1280)
     parser.add_argument("--height", type=int, default=720)
     args = parser.parse_args()

@@ -39,6 +39,7 @@ class UnitTiming:
     listened: bool = False
     audio_rms: float = 0.0
     text: str = ""
+    fed: list[str] = field(default_factory=list)
     emitted: int = 0
 
 
@@ -105,6 +106,7 @@ class Engine:
         audio = self._audio(end)
         timing.audio_rms = 0.0 if audio is None else float(np.sqrt(np.mean(np.square(audio))))
         texts, self._texts = self._texts, []
+        timing.fed = list(texts)
         loop = asyncio.get_running_loop()
         events: asyncio.Queue = asyncio.Queue()
         self._interrupted = False
@@ -135,6 +137,7 @@ class Engine:
                 break
             if isinstance(event, Listening):
                 timing.listened = True
+                await self._send(self.parser.finish_line(), timing, ref)
             elif isinstance(event, Text) and not self._interrupted:
                 if timing.first_text_ms is None:
                     timing.first_text_ms = (at - started) * 1000

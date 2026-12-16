@@ -1,7 +1,9 @@
 """The line-based command text the model is prompted to write, and the streaming parser that turns it into
 `computer.commands` updates.
 
-Grammar, one command per line. Coordinates are X,Y on a 0..1000 grid over the picture the model saw.
+Grammar, one command per line. Coordinates are X,Y on a 0..1000 grid over the picture the model saw. The model
+writes each unit's text separately and may leave a space inside a number that straddles two units, so spaces
+inside X,Y are ignored.
 
     click X,Y | double X,Y | rclick X,Y | move X,Y
     scroll DY[,DX]            pixels, positive scrolls down
@@ -30,7 +32,7 @@ POINT_VERBS = {
 TEXT_VERBS = {"type": "computer.text", "say": "computer.label"}
 KEY_ALIASES = {"return": "enter", "esc": "escape", "command": "cmd", "control": "ctrl", "option": "alt"}
 ESCAPES = {"n": "\n", "t": "\t", '"': '"', "\\": "\\"}
-POINT = re.compile(r"\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$")
+POINT = re.compile(r"(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)")
 
 
 @dataclass(frozen=True)
@@ -193,7 +195,7 @@ def _axis(value: float, size: int) -> float:
 
 def _build(verb: str, rest: str, frame: FrameRef) -> dict[str, Any] | None:
     if verb in POINT_VERBS:
-        match = POINT.fullmatch(rest)
+        match = POINT.fullmatch(re.sub(r"\s+", "", rest))
         if not match:
             return None
         kind, fields = POINT_VERBS[verb]
