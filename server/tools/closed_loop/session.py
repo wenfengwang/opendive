@@ -68,6 +68,7 @@ class Config:
     settle_seconds: float = SETTLE_SECONDS
     result_frame_wait: float = EngineConfig.result_frame_wait
     track_lead: float | None = None
+    audio_prefetch: int | None = None
 
 
 class FreshnessGate:
@@ -294,6 +295,7 @@ async def run_episode(ctx: Context, task: Task, cfg: Config, rep: int, workdir: 
                                freeze=cfg.freeze, reminder=cfg.reminder, turn=cfg.turn, stop=cfg.stop, turn_seconds=cfg.turn_seconds, turn_patience=cfg.turn_patience, task=task, observe=observe, seed=rep, **options)
     ctx.server.app[CONFIG]["system_prompt"] = ctx.prompt
     ctx.server.app[CONFIG]["engine"] = EngineConfig(unit_seconds=cfg.unit_seconds, result_frame_wait=cfg.result_frame_wait, track_lead=cfg.track_lead)
+    ctx.server.app[CONFIG]["media"] = MediaConfig(first_frame_timeout=10, clock_sync_timeout=3, audio_prefetch=cfg.audio_prefetch)
 
     speech = clip_for(ctx, task)
     video, audio = ScreenTrack(ctx.desktop, ctx.executor, cursor=cfg.cursor), SpeechTrack(speech, cfg.lead)

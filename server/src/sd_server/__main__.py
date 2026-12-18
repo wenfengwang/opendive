@@ -22,6 +22,8 @@ def main() -> None:
     parser.add_argument("--step-delay", type=float, default=0.5, help="seconds between scripted events")
     parser.add_argument("--record", help="append every sent and received event to this JSONL file")
     parser.add_argument("--audio-rate", type=int, default=16000, help="sample rate of the decoded mono PCM")
+    parser.add_argument("--audio-prefetch", type=int, help="complete audio packets the jitter buffer waits for before it releases one (aiortc's default 4, about 60 ms); "
+                                                           "fewer hear the end of speech sooner but leave less room for reordered packets")
     parser.add_argument("--media-log", type=float, default=0.0, help="log resolution, fps, bitrate and clock offset every N seconds")
     parser.add_argument("--backend", choices=["script", "minicpm", "qwen", "cascade"], default="script")
     parser.add_argument("--model", default="openbmb/MiniCPM-o-4_5", help="MiniCPM-o weights directory or Hugging Face id")
@@ -93,7 +95,7 @@ def main() -> None:
             reflex_rules=args.reflex_rules, seconds=args.turn_seconds, patience=args.turn_patience, correction_window=args.correction_window,
             rejoin_window=args.rejoin_window, addressee=args.addressee, screen_words=args.screen_words)
     app = create_app(token=args.token, script=partial(default_script, args.step_delay), record=sink,
-        media=MediaConfig(audio_sample_rate=args.audio_rate), media_log_interval=args.media_log,
+        media=MediaConfig(audio_sample_rate=args.audio_rate, audio_prefetch=args.audio_prefetch), media_log_interval=args.media_log,
         backend=backend, grounder=grounder, system_prompt=system_prompt, engine=EngineConfig(unit_seconds=args.unit_seconds, result_frame_wait=args.result_frame_wait if args.result_frame_wait is not None else 0.0 if args.backend == "minicpm" else 0.3,
                             track_lead=args.track_lead),
         max_sessions=1 if args.backend == "minicpm" else None,
