@@ -1,0 +1,249 @@
+import json
+import random
+
+import numpy as np
+import pytest
+
+from voices import PROFILES, Style, VoiceBank, VoiceSpec, apply_acoustics
+from voices import audio as au
+from voices.acoustics import agc
+from voices.bank import Cache, read_specs
+from voices.style import FILLERS, script
+
+RATE = 16_000
+
+
+class FakeEngine:
+    name = "fake"
+
+    def __init__(self, native_rate=True, native_emotion=False):
+        self.native_rate = native_rate
+        self.native_emotion = native_emotion
+        self.calls = []
+
+    def render(self, spec, text, rate, emotion):
+        self.calls.append((spec.id, text, rate, emotion))
+        n = int(0.06 * len(text) * RATE / rate)
+        t = np.arange(n) / RATE
+        return (0.5 * np.sin(2 * np.pi * 220 * t)).astype(np.float32)
+
+
+def spec(id, lang="en", accent="us", engine="fake", weight=1.0, gender="female"):
+    return VoiceSpec(id=id, engine=engine, lang=lang, accent=accent, gender=gender, weight=weight)
+
+
+@pytest.fixture
+def bank(tmp_path):
+    engine = FakeEngine()
+    specs = [spec("a"), spec("b", accent="gb"), spec("c", lang="zh", accent="standard"), spec("z", weight=0.0), spec("x", engine="missing")]
+    return VoiceBank(specs, {"fake": engine}, Cache(tmp_path)), engine
+
+
+def test_plain_style_speaks_the_text_unchanged():
+    plan = script("Open the  settings page.", "en", Style(), seed=1)
+    assert plan.segments == ("Open the settings page.",) and plan.pauses == ()
+
+
+def test_disfluency_is_deterministic_and_adds_fillers_and_pauses():
+    text = "Open the settings page and turn on dark mode for me please"
+    style = Style(disfluency=1.0)
+    assert script(text, "en", style, seed=7) == script(text, "en", style, seed=7)
+    plans = [script(text, "en", style, seed=s) for s in range(40)]
+    words = [p.text.replace(",", " ").split() for p in plans]
+    assert sum(any(f in w for f in ("uh", "um", "er")) for w in words) > 30
+    assert sum(len(p.segments) > 1 for p in plans) > 15
+    assert all(len(p.pauses) == len(p.segments) - 1 and all(x > 0 for x in p.pauses) for p in plans)
+    assert all("settings" in p.text and "dark" in p.text for p in plans)
+
+
+def test_chinese_disfluency_uses_chinese_fillers():
+    plans = [script("打开设置，把深色模式打开", "zh", Style(disfluency=1.0), seed=s) for s in range(30)]
+    joined = "".join(p.text for p in plans)
+    assert any(f in joined for f in FILLERS["zh"])
+    assert not any(f" {f}," in joined for f in ("uh", "um"))
+    assert all("深色模式" in p.text.replace("，", "") or "深色" in p.text for p in plans)
+
+
+def test_emotion_without_engine_support_changes_rate_and_pauses():
+    hesitant = script("Open the settings page and then the display tab", "en", Style(emotion="hesitant"), seed=3)
+    impatient = script("Open the settings page", "en", Style(emotion="impatient"), seed=3)
+    assert hesitant.rate < 1.0 < impatient.rate
+    native = script("Open the settings page", "en", Style(emotion="impatient"), seed=3, native_emotion=True)
+    assert native.rate == 1.0
+
+
+def test_sample_filters_and_never_picks_zero_weight_voices(bank):
+    bank, _ = bank
+    rng = random.Random(0)
+    assert {bank.sample("en", rng).id for _ in range(50)} == {"a", "b"}
+    assert bank.sample("en", rng, accent="gb").id == "b"
+    assert bank.sample("en", rng, exclude={"a"}).id == "b"
+    assert bank.sample("zh", rng).id == "c"
+    with pytest.raises(LookupError):
+        bank.sample("en", rng, engine="piper")
+    assert bank.get("z").id == "z"
+    with pytest.raises(KeyError):
+        bank.get("x")
+
+
+def test_sample_is_reproducible_from_the_rng(bank):
+    bank, _ = bank
+    first = [bank.sample("en", random.Random(5)).id for _ in range(5)]
+    assert first == [bank.sample("en", random.Random(5)).id for _ in range(5)]
+
+
+def test_synthesize_returns_16k_float_and_caches_segments(bank):
+    bank, engine = bank
+    voice = bank.get("a")
+    audio = voice.synthesize("Open the settings")
+    assert audio.dtype == np.float32 and audio.ndim == 1 and len(audio) > RATE // 2
+    assert np.max(np.abs(audio)) <= 1.0
+    calls = len(engine.calls)
+    again = voice.synthesize("Open the settings")
+    assert len(engine.calls) == calls and np.allclose(audio, again, atol=1e-4)
+    voice.synthesize("Open the settings", Style(rate=1.5))
+    assert len(engine.calls) == calls + 1 and engine.calls[-1][2] == 1.5
+
+
+def test_volume_scales_without_new_synthesis(bank):
+    bank, engine = bank
+    voice = bank.get("a")
+    loud = voice.synthesize("Close it")
+    calls = len(engine.calls)
+    quiet = voice.synthesize("Close it", Style(volume=0.5))
+    assert len(engine.calls) == calls
+    assert np.isclose(np.max(np.abs(quiet)), 0.5 * np.max(np.abs(loud)), rtol=0.01)
+
+
+def test_rate_is_applied_by_stretching_when_the_engine_cannot(tmp_path):
+    engine = FakeEngine(native_rate=False)
+    bank = VoiceBank([spec("a")], {"fake": engine}, Cache(tmp_path))
+    normal = bank.get("a").synthesize("Open the settings page now")
+    fast = bank.get("a").synthesize("Open the settings page now", Style(rate=1.5))
+    assert all(call[2] == 1.0 for call in engine.calls)
+    assert len(engine.calls) == 1
+    assert 0.6 < len(fast) / len(normal) < 0.75
+
+
+def test_spoken_text_matches_what_is_synthesized(bank):
+    bank, engine = bank
+    voice = bank.get("a")
+    style = Style(disfluency=1.0)
+    text = "Please open the settings page and turn on dark mode"
+    spoken = voice.spoken(text, style)
+    voice.synthesize(text, style)
+    rendered = " ".join(call[1] for call in engine.calls)
+    assert rendered.replace(" ", "") == spoken.replace(" … ", " ").replace(" ", "")
+
+
+def test_load_lists_only_voices_whose_engine_is_available(tmp_path, monkeypatch):
+    import voices.engines.piper as piper_engine
+
+    path = tmp_path / "bank.json"
+    path.write_text(json.dumps({"voices": [
+        {"id": "p", "engine": "piper", "lang": "en", "params": {"model": "en_US-lessac-medium"}},
+        {"id": "e", "engine": "nonexistent", "lang": "en"},
+    ]}))
+    monkeypatch.setattr(piper_engine, "available", lambda: False)
+    assert VoiceBank.load(str(path)).voices == []
+    monkeypatch.setattr(piper_engine, "available", lambda: True)
+    assert [v.id for v in VoiceBank.load(str(path)).voices] == ["p"]
+
+
+def test_shipped_bank_is_well_formed():
+    specs = read_specs()
+    ids = [s.id for s in specs]
+    assert len(ids) == len(set(ids))
+    assert {s.lang for s in specs} >= {"en", "zh"}
+    assert all(s.gender in ("female", "male") for s in specs)
+    assert all(s.source for s in specs)
+
+
+def tone(freq, seconds, rate=RATE):
+    t = np.arange(int(seconds * rate)) / rate
+    return np.sin(2 * np.pi * freq * t).astype(np.float32)
+
+
+def peak_freq(x, rate=RATE):
+    spectrum = np.abs(np.fft.rfft(x * np.hanning(len(x))))
+    return np.fft.rfftfreq(len(x), 1 / rate)[np.argmax(spectrum)]
+
+
+def test_resample_keeps_frequency_and_duration():
+    out = au.resample(tone(1000, 1.0, 22050), 22050, RATE)
+    assert len(out) == RATE
+    assert abs(peak_freq(out) - 1000) < 3
+
+
+def test_stretch_changes_duration_not_pitch():
+    x = tone(300, 2.0)
+    fast = au.stretch(x, 1.25)
+    assert abs(len(fast) - len(x) / 1.25) < RATE * 0.01
+    assert abs(peak_freq(fast) - 300) < 5
+
+
+@pytest.fixture
+def assets(tmp_path):
+    rng = np.random.default_rng(0)
+    root = tmp_path / "acoustics"
+    rirs, noises = [], []
+    for i, distance in enumerate((0.5, 1.0, 3.0)):
+        h = np.zeros(4000, np.float32)
+        h[int(distance / 343 * RATE)] = 1.0
+        h += (rng.normal(0, 1, 4000) * np.exp(-np.arange(4000) / (600 * distance)) * 0.2 * distance).astype(np.float32)
+        au.write_wav(root / f"rir{i}.wav", h / np.max(np.abs(h)))
+        rirs.append({"path": f"rir{i}.wav", "distance": distance, "room": "test"})
+    for kind in ("room", "office", "cafe"):
+        au.write_wav(root / f"{kind}.wav", (rng.normal(0, 0.1, RATE * 3)).astype(np.float32))
+        noises.append({"path": f"{kind}.wav", "kind": kind})
+    (root / "index.json").write_text(json.dumps({"rirs": rirs, "noises": noises}))
+    return root
+
+
+def speech_like(seconds=2.0):
+    x = tone(200, seconds) * (0.5 + 0.5 * np.sin(2 * np.pi * 3 * np.arange(int(seconds * RATE)) / RATE))
+    return np.concatenate([np.zeros(RATE // 2), 0.3 * x, np.zeros(RATE // 2)]).astype(np.float32)
+
+
+def test_profiles_cover_the_agreed_set():
+    assert set(PROFILES) >= {"clean", "laptop_quiet", "laptop_office", "cafe", "far_field"}
+
+
+def test_clean_is_identity_and_unknown_profile_fails():
+    x = speech_like()
+    assert np.array_equal(apply_acoustics(x, "clean", random.Random(0)), x)
+    with pytest.raises(ValueError):
+        apply_acoustics(x, "underwater", random.Random(0))
+
+
+def test_acoustic_profiles_are_bounded_reproducible_and_ordered(assets):
+    x = speech_like()
+    out = {p: apply_acoustics(x, p, random.Random(1), assets=assets) for p in PROFILES if p != "clean"}
+    for p, y in out.items():
+        assert y.dtype == np.float32 and len(y) >= len(x) and np.all(np.isfinite(y)) and np.max(np.abs(y)) <= 1.0, p
+        assert np.array_equal(y, apply_acoustics(x, p, random.Random(1), assets=assets)), p
+    assert not np.array_equal(out["cafe"], apply_acoustics(x, "cafe", random.Random(2), assets=assets))
+
+    def rms(y, a, b):
+        return float(np.sqrt(np.mean(y[int(a * RATE): int(b * RATE)] ** 2)))
+
+    def noise_ratio(y):
+        return rms(y, 0.05, 0.45) / rms(y, 0.8, 2.2)
+
+    assert noise_ratio(out["cafe"]) > noise_ratio(out["laptop_office"]) > noise_ratio(out["laptop_quiet"])
+    assert rms(out["far_field"], 0.8, 2.2) < 0.4 * rms(out["laptop_quiet"], 0.8, 2.2)
+
+
+def test_agc_lifts_quiet_speech_towards_the_target():
+    x = 0.01 * tone(300, 3.0)
+    y = agc(x, target_dbfs=-20.0)
+    level = 20 * np.log10(np.sqrt(np.mean(y[2 * RATE:] ** 2)))
+    assert -23 < level < -17
+
+
+def test_piper_voice_synthesizes_real_speech(tmp_path):
+    pytest.importorskip("piper_tts")
+    bank = VoiceBank.load()
+    audio = bank.get("piper-lessac").synthesize("Open the settings.")
+    assert audio.dtype == np.float32 and 0.5 < len(audio) / RATE < 4
+    assert np.sqrt(np.mean(audio**2)) > 0.01
