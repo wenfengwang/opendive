@@ -19,3 +19,7 @@
 - 下一步：eval1（GPU 评测 #1）：同一套成绩单跑三组，旧默认 Qwen3-Omni、级联+Qwen3.8(MTP)、级联+Qwen3-Omni 执行器。
 
 - 12-18 待办（循环每次检查）：InstaBox 真机验证。owner 已同意租 Mac，但升级套餐只能用登录会话（仪表盘或 instabox login），API key 不能调计费接口，所以要 owner 在 instabox.sh 把 org "sxian.wang@gmail.com"（个人 org，org_9590...）升到 Pro（$20/月）。检查办法：`curl -s -H "X-API-Key: $(cat ~/.config/instabox/api-key)" https://api.instabox.sh/v1/orgs` 里 tier 不再是 free。升级后立刻派子 agent：租 macos 模板（--accept-24h-minimum，最低 $12，一个 24 小时租期内做完，结束删除），先查屏幕录制/麦克风/辅助功能权限、音频输入、桌面能否被程序控制，再编译运行 OpenDive 客户端并连我们 GPU 上的服务端做端到端。
+
+- 12-18 合并 macverify（InstaBox 真机验证，docs 之外的报告在 ~/workspace/macverify/，REPORT 全文在子 agent 回复里）。**真 OpenDive 客户端首次连上我们的服务端，五个验证点全过**：①WebRTC 握手和数据通道 ②H.264 1200x752 约 15 fps 加 Opus 48 kHz 到达服务端 ③点击、流式打字（含中文）、回车、快捷键、滚动、画标签在 Mac 上真实执行并回执 ④接管（cliclick 和 VNC 移鼠标）后命令回 skipped/user_input，客户端发"用户刚动过鼠标"通知 ⑤语音经 BlackHole 虚拟声卡到服务端，与原句频谱相关 0.909（未做识别核对）。客户端补丁很小：设置 OPENDIVE_SIGNALING_URL 和 OPENDIVE_DEV_TOKEN 时连该地址并跳过 ChatGPT 检查。Mac：macOS 26.6.2，SIP 关，sudo 免密，可直接写 TCC.db 授予屏幕录制/辅助功能/麦克风；只有 CLT 时要用 SDK 26.5 才能编译（全量约 25 秒）；444 个客户端测试过。花费约 $12（24 小时最低租期，待账单确认），机器已删除。
+- 发现的客户端与服务端配合问题（待修，派 compat 子 agent）：1 点击切换 app 后立刻打字被拒（opendive_frontmost），加 300 ms 等待就好；2 静止画面客户端不发帧，服务端不能把"没新帧"当断流，指令的画面时间可能是 140 秒前；3 用户说完 15 秒内服务端必须有事件，否则客户端报"没有回应"；4 H.264 客户端要 High，服务端回 Baseline；5 客户端被杀时服务端关连接两次抛 InvalidStateError（和测试收尾的噪声可能是同一处）。
+- 从 Mac 连云上 GPU 服务端：Mac 在 NAT 后，出站 UDP 可用，服务端侧需要公网可达 UDP 或 TURN。延迟没量。
