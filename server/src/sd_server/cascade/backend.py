@@ -43,7 +43,7 @@ from .reflex import RULES, Hit, Reflex
 log = logging.getLogger("sd_server")
 
 END = object()
-REVERSIBLE = frozenset({"say", "move", "wait", "none", "finish"})
+REVERSIBLE = frozenset({"say", "move", "wait", "none"})
 POINTED = frozenset({"click", "double", "rclick", "drag"})
 CORRECTED = "corrected"
 SPOKE_AGAIN = "[The user spoke again: your unfinished commands were dropped.]"
