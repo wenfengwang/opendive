@@ -15,6 +15,8 @@ Point the macOS client at `http://127.0.0.1:8080/realtime/sd` (`LiveWebRTCConfig
 
 ## Backends
 
+Command results wait for a frame captured after they arrived before the backend answers them, at most `--result-frame-wait` seconds (default 0.3, 0 for `minicpm`); that frame starts a unit at once (`docs/plan/x3-lowoverhead.md`).
+
 `--backend` picks what decides the commands. The default `script` replays a fixed sequence for contract tests.
 
 | Backend | Flags | What it is | Needs |
@@ -24,6 +26,7 @@ Point the macOS client at `http://127.0.0.1:8080/realtime/sd` (`LiveWebRTCConfig
 | `qwen` | `--turn-policy silence --turn-seconds 1.5` | the same model, answering after a fixed silence window (the baseline) | the same |
 | `qwen` | `--stop loop` | the same, and a model that repeats its last click is stopped (`model/stop_policy.py`; the other choices are `reminder`, `judge`, `repeat`, `retry`, `confirm`, `strict`); off by default, measured in `docs/research/explore-i-stop.md` | the same |
 | `cascade` | `--unit-seconds 0.25 --turn-seconds 0.25 --chat-url URL --chat-model NAME --asr-url URL [--grounder-url URL]` | route B: Qwen3-ASR transcribes, a judge reads the transcript, Qwen3.8-27B with thinking off writes up to four command lines from the transcript and the newest frame, fixed phrases (`--reflex`) skip the model; design in `docs/plan/route-b-cascade.md`, deployment in `tools/cascade/README.md`; not yet run on a GPU | SGLang with Qwen3.8-27B-FP8, a Qwen3-ASR service, about 76 GB together with Holo (estimate) |
+| `cascade` | `--correction-window SECONDS` | clicks, keys and typing of a spoken request wait until that long after the speech ended (a click's target is shown with a move at once); speech before then is taken as a correction and heard together with the request; off by default, `docs/plan/x3-correction.md` | the same |
 | `minicpm` | `--model DIR` | MiniCPM-o 4.5 deciding and writing coordinates itself; weak clicks | one GPU, 21 GB |
 | `minicpm` | `--model DIR --grounder-url URL` | MiniCPM-o writes `click "the blue Submit button"` and a Holo grounder places it | the grounder server (Transformers 5 environment) |
 | `minicpm` | `--model DIR --lora ADAPTER [--grounder-url URL]` | MiniCPM-o with the PEFT adapter of `docs/research/explore-e-sft.md`, merged at load: valid command syntax, Chinese, no early action on half sentences, one command per turn for multi-step forms | the adapter directory |

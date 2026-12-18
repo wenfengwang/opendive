@@ -255,7 +255,7 @@ class CascadeBackend:
         if audio is None or not len(audio):
             return
         if float(np.sqrt(np.mean(np.square(audio)))) >= self.speech_rms:
-            if not self._speaking and self._reopen is not None and t < self._reopen[0]:
+            if not self._speaking and self._reopen is not None and (t < self._reopen[0] or self._reopen[4].holding()):
                 self._reopen_utterance()
             if self._active is not None:
                 self._active.cancel("speech resumed")
@@ -364,7 +364,9 @@ class CascadeBackend:
         deadline = time.perf_counter() + self.slice_seconds
         while True:
             yield from self._take(step)
-            if step.finished and (step.token.cancelled or not step.holding()):
+            if step.finished and step.holding() and not step.token.cancelled:
+                return
+            if step.finished:
                 break
             left = deadline - time.perf_counter()
             if left <= 0:

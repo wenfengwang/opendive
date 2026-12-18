@@ -1,3 +1,5 @@
+import time
+
 from sd_server.cascade.fake import FakeTranscriber
 from sd_server.model.backend import Listening, Text, TurnEnd
 
@@ -67,3 +69,20 @@ def test_an_interrupt_inside_the_window_drops_the_click_and_does_not_reopen(mode
     out = run(backend, [SILENCE, SILENCE, SILENCE, SILENCE], start=2)
     assert "click" not in text(sum(out, []))
     assert backend._reopen is None
+
+
+def test_speech_in_the_unit_the_window_ends_is_still_a_correction_while_the_click_is_held(models):
+    replies = iter([["click 100,100\n"], ["click 900,900\n"]])
+    asr = FakeTranscriber(lambda seconds: "click submit" if seconds < 0.4 else "click submit no click cancel")
+    backend = backend_for(models(act=lambda body: next(replies)), asr, correction_window=0.5)
+    out = run(backend, [SPEECH, SILENCE, SPEECH, SILENCE, SILENCE, SILENCE, SILENCE])
+    assert "click 100,100" not in text(sum(out, []))
+    assert [o for o, _ in steps(backend)][:1] == ["cancelled: corrected"]
+
+
+def test_a_step_that_only_holds_lines_does_not_hold_up_the_unit(models):
+    backend = backend_for(models(), FakeTranscriber("click it"), correction_window=2.0)
+    run(backend, [SPEECH, SILENCE])
+    started = time.perf_counter()
+    assert feed(backend, SILENCE, 0.75) == []
+    assert time.perf_counter() - started < 0.2

@@ -4,8 +4,8 @@ without a GPU. The cases are S3's replay cases (`pause`, `correction`) plus expl
     python -m bench.correction_eval run OUT [--clips-f DIR] [--reps 8] [--methods base,hold1.25,window1.25] [--workers 8] [--unit 0.25]
     python -m bench.correction_eval report OUT
 
-The stand-ins: speech recognition returns the text of every segment of the case that started inside the stretch of the
-case's audio the utterance holds (40 ms); the text judge (230 ms) calls the first half of a paused request unfinished and anything else complete; the executor
+The stand-ins: speech recognition returns the text of every segment of the case that overlaps the stretch of the case's
+audio the utterance holds by at least 0.1 s (40 ms); the text judge (230 ms) calls the first half of a paused request unfinished and anything else complete; the executor
 (300 ms to its line) clicks the button the transcript asks for last: the corrected one once the correction is heard, the
 named one for a whole request, nothing for half a request. They model when each part of the speech can be known, not
 how well a model understands it.
@@ -66,13 +66,13 @@ def segments(case: dict, seconds: dict[str, float]) -> list[tuple[float, str, st
 class Locating:
     """Speech recognition for one replayed case. The replay feeds unit `u` (media time `u * unit` to `(u + 1) * unit`) right
     after `(u + 1) * unit` seconds of wall time, so an utterance knows from the wall clock which stretch of the case it holds;
-    its text is that of the segments that started in it, from its first to its last unit with speech."""
+    its text is that of the segments heard in it, from its first to its last unit with speech."""
 
-    def __init__(self, case: dict, parts: list, unit: float):
+    def __init__(self, case: dict, parts: list, seconds: dict[str, float], unit: float):
         self.unit, self.started = unit, time.perf_counter()
         audio = case["audio"]
         first = np.flatnonzero(np.abs(audio) > 0.005)[0] / scenarios.RATE
-        self.onsets = [(first + onset, text) for onset, text, _ in parts]
+        self.onsets = [(first + onset, first + onset + seconds[text], text) for onset, text, _ in parts]
 
     def open(self) -> "Located":
         return Located(self)
@@ -98,7 +98,7 @@ class Located(Buffered):
         if token.cancelled:
             raise Cancelled(token.reason)
         start, end = self.span or (0.0, 0.0)
-        return " ".join(text for onset, text in self.owner.onsets if start - HEARD_AFTER <= onset <= end - HEARD_AFTER)
+        return " ".join(text for onset, until, text in self.owner.onsets if onset <= end - HEARD_AFTER and until >= start + HEARD_AFTER)
 
 
 def stand_ins(case: dict, seconds: dict[str, float], unit: float) -> tuple[FakeOpenAI, Locating]:
@@ -115,7 +115,7 @@ def stand_ins(case: dict, seconds: dict[str, float], unit: float) -> tuple[FakeO
         x1, y1, x2, y2 = case["boxes"][known[-1][2]]
         return [EXECUTOR_SECONDS, f"click {(x1 + x2) / 2 / 1280 * 1000:.0f},{(y1 + y2) / 2 / 720 * 1000:.0f}\n"]
 
-    return FakeOpenAI(chat), Locating(case, parts, unit)
+    return FakeOpenAI(chat), Locating(case, parts, seconds, unit)
 
 
 def parse_method(name: str) -> dict:
