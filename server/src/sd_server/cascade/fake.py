@@ -65,6 +65,7 @@ class FakeOpenAI:
     asr_delay: float = 0.0
     requests: list[dict] = field(default_factory=list)
     transcriptions: list[float] = field(default_factory=list)
+    asr_bodies: list[bytes] = field(default_factory=list)
     aborted: list[float] = field(default_factory=list)
 
     def __post_init__(self) -> None:
@@ -129,6 +130,7 @@ class FakeOpenAI:
             audio = np.frombuffer(w.readframes(w.getnframes()), np.int16).astype(np.float32) / 32767
         seconds = speech_seconds(audio)
         self.transcriptions.append(seconds)
+        self.asr_bodies.append(body[:start])
         time.sleep(self.asr_delay)
         payload = json.dumps({"text": self.transcribe(seconds)}).encode()
         try:

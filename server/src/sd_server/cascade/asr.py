@@ -112,13 +112,16 @@ class Buffered:
 class HttpTranscriber:
     """Qwen3-ASR behind the OpenAI transcription route `POST {url}/audio/transcriptions` (multipart `file`, `model`,
     optional `language` and `prompt`; JSON answer with `text`), which SGLang-Omni (`sgl-omni serve`), vLLM and
-    `qwen-asr-serve` all offer."""
+    `qwen-asr-serve` all offer. Qwen3-ASR reads `prompt` as context that biases the transcript towards its words;
+    `context()`, when given, is asked at every decode and joined to the fixed `prompt`."""
 
-    def __init__(self, url: str, model: str, *, language: str | None = None, prompt: str | None = None, timeout: float = 5.0, max_seconds: float = 30.0):
+    def __init__(self, url: str, model: str, *, language: str | None = None, prompt: str | None = None, context: Callable[[], str] | None = None,
+                 timeout: float = 5.0, max_seconds: float = 30.0):
         self.url = url.rstrip("/") + "/audio/transcriptions"
         self.model = model
         self.language = language
         self.prompt = prompt
+        self.context = context
         self.timeout = timeout
         self.max_seconds = max_seconds
 
@@ -129,8 +132,9 @@ class HttpTranscriber:
         fields = {"model": self.model, "response_format": "json"}
         if self.language:
             fields["language"] = self.language
-        if self.prompt:
-            fields["prompt"] = self.prompt
+        prompt = ", ".join(p for p in (self.prompt, self.context() if self.context else None) if p)
+        if prompt:
+            fields["prompt"] = prompt
         with post_form(self.url, fields, {"file": ("speech.wav", "audio/wav", wav_bytes(audio))}, token, timeout=self.timeout) as call:
             body = json.loads(call.read())
         return clean_asr_text(body.get("text", ""))

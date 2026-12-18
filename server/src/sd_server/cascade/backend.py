@@ -39,6 +39,7 @@ from .calls import Cancelled, Token
 from .executor import Executor, Turn
 from .judge import AudioJudge, Judge, TextJudge
 from .reflex import RULES, Hit, Reflex
+from .screen_words import ScreenText, context, correct, rapid_ocr
 
 log = logging.getLogger("sd_server")
 
@@ -47,6 +48,7 @@ REVERSIBLE = frozenset({"say", "move", "wait", "none"})
 POINTED = frozenset({"click", "double", "rclick", "drag"})
 CORRECTED = "corrected"
 SPOKE_AGAIN = "[The user spoke again: your unfinished commands were dropped.]"
+SCREEN_WAIT = 0.1
 STAGES = ("speech_end", "started", "transcribed", "judged", "exec_started", "first_token", "first_line", "committed", "released", "cancel_requested", "ended")
 
 
@@ -96,6 +98,12 @@ class _Step:
                 self.said = transcript.text
                 self.mark("transcribed")
                 self.record.update(said=self.said, asr_ms=transcript.ms, asr_reused=transcript.reused)
+                if owner.screen is not None and self.said.strip():
+                    fix = correct(self.said, owner.screen.lines(owner.screen_wait))
+                    self.record["screen_read"] = owner.screen.read_at
+                    if fix.swaps:
+                        self.record.update(heard=self.said, said=fix.text, swaps=[list(s) for s in fix.swaps])
+                        self.said = fix.text
                 self.hit = owner.reflex.match(self.said) if owner.reflex is not None and self.said.strip() else None
                 self._start_judge(audio)
                 if not self.said.strip():
@@ -202,7 +210,7 @@ class CascadeBackend:
     def __init__(self, transcriber: Transcriber, executor: Executor, policy: TurnPolicy, *, judge: Judge | None = None, reflex: Reflex | None = None,
                  speech_rms: float = 0.01, max_audio_seconds: float = 30.0, history_turns: int = 8, give_up_seconds: float = 8.0,
                  early_verbs: Iterable[str] = ("say",), verdict_wait: float = 0.5, slice_seconds: float = 0.2, correction_window: float | None = None,
-                 clock: Callable[[], float] = time.time):
+                 screen: ScreenText | None = None, screen_wait: float = SCREEN_WAIT, clock: Callable[[], float] = time.time):
         self.transcriber = transcriber
         self.executor = executor
         self.policy = policy
@@ -216,6 +224,8 @@ class CascadeBackend:
         self.verdict_wait = verdict_wait
         self.slice_seconds = slice_seconds
         self.correction_window = correction_window
+        self.screen = screen
+        self.screen_wait = screen_wait
         self.clock = clock
         self.trace: list[dict] = []
         self.prompt = ""
@@ -263,6 +273,8 @@ class CascadeBackend:
             self._drop_step("speech resumed")
             if self._utterance is None:
                 self._utterance, self._audio = self.transcriber.open(), []
+                if self.screen is not None:
+                    self.screen.look(self._frame)
             self._speaking, self._silent_seconds, self._speech_end = True, 0.0, t
             self._audio.append(audio)
             self._utterance.feed(audio, True)
@@ -422,16 +434,21 @@ class CascadeBackend:
 def cascade_backend(chat_url: str, chat_model: str, asr_url: str, asr_model: str, *, asr_language: str | None = None, extra: dict | None = None,
                     lines: int = 4, history_turns: int = 8, judge: str = "text", judge_url: str | None = None, judge_model: str | None = None,
                     reflex: bool = True, reflex_rules: str | None = None, seconds: float = 0.25, patience: float | None = 2.5,
-                    correction_window: float | None = None) -> CascadeBackend:
+                    correction_window: float | None = None, screen_words: str = "off") -> CascadeBackend:
     """`judge`: `text` asks the executor's server about the transcript, `audio` asks an audio model (`judge_url`, `judge_model`) about the speech,
-    `off` releases after `seconds` of silence without a judge."""
+    `off` releases after `seconds` of silence without a judge. `screen_words`: `ocr` reads the screen when speech starts, gives its short lines
+    to the recognizer as context and replaces sound-alike spans of the transcript with on-screen phrases (`screen_words.correct`); `off` does
+    neither."""
     judges = {"text": lambda: TextJudge(chat_url, chat_model, extra=extra), "audio": lambda: AudioJudge(judge_url or chat_url, judge_model or chat_model), "off": lambda: None}
+    screen = {"off": lambda: None, "ocr": lambda: ScreenText(rapid_ocr())}[screen_words]()
     return CascadeBackend(
-        HttpTranscriber(asr_url, asr_model, language=asr_language),
+        HttpTranscriber(asr_url, asr_model, language=asr_language, context=(lambda: context(screen.lines(SCREEN_WAIT))) if screen else None),
         Executor(chat_url, chat_model, max_lines=lines, history_turns=history_turns, extra=extra),
         DraftGate(0.25, seconds, use_judge=judge != "off", patience=patience),
         judge=judges[judge](),
         reflex=Reflex.load(reflex_rules or RULES) if reflex else None,
         history_turns=history_turns,
         correction_window=correction_window,
+        screen=screen,
+        screen_wait=SCREEN_WAIT,
     )

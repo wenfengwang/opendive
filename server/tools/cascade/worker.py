@@ -29,6 +29,7 @@ def options() -> tuple[argparse.Namespace, list[str]]:
     p.add_argument("--asr-url", default="http://127.0.0.1:30001/v1")
     p.add_argument("--asr-model", default="Qwen/Qwen3-ASR-1.7B")
     p.add_argument("--asr-language")
+    p.add_argument("--screen-words", choices=["off", "ocr"], default="off")
     p.add_argument("--exec-lines", type=int, default=4)
     p.add_argument("--judge", choices=["text", "audio", "off"], default="text")
     p.add_argument("--judge-url")
@@ -51,7 +52,8 @@ def main() -> None:
     def make_backend(kind: str, **given: object):
         return cascade_backend(args.chat_url, args.chat_model, args.asr_url, args.asr_model, asr_language=args.asr_language, extra=args.chat_extra,
                                lines=args.exec_lines, judge=args.judge, judge_url=args.judge_url, judge_model=args.judge_model, reflex=args.reflex == "on",
-                               reflex_rules=args.reflex_rules, seconds=given["turn_seconds"], patience=given["turn_patience"])
+                               reflex_rules=args.reflex_rules, seconds=given["turn_seconds"], patience=given["turn_patience"],
+                               screen_words=args.screen_words)
 
     session.make_backend = make_backend
     session.prompt_text = lambda name: executor_prompt(args.exec_lines)
