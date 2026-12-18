@@ -41,10 +41,11 @@ def test_regression_set_freezes_one_case_per_cause_and_tracks_versions(rounds, t
     rs = RegressionSet(tmp_path / "set")
     frozen: list[tuple[str, str]] = []
     picks = rs.select(a)
-    made = rs.freeze(a, picks, lambda episode, cases, case_id: frozen.append((episode.name, case_id)) or cases / case_id)
+    made = rs.freeze(a, picks, lambda episode, cases, case_id: frozen.append((episode.name, case_id)) or cases / case_id, "engine1")
     assert made == [f"RT-{i:04d}" for i in range(1, len(made) + 1)] and len(frozen) == len(made)
     assert len(made) == sum(1 for c in a.clusters) + 1, "the mishearing group splits by the confused words"
-    assert rs.select(a) == [], "a second freeze of the same round adds nothing"
+    assert rs.select(a, min_total=50) == [], "a second freeze of the same round adds nothing, whatever the minimum"
+    assert {c["engine_commit"] for c in rs.index()["cases"].values()} == {"engine1"}
     cases = {c: v["source"]["episode_id"] for c, v in rs.index()["cases"].items()}
     out = rounds / "replays"
     for version in (2, 3):
@@ -191,7 +192,7 @@ def test_freezing_calls_the_engine_freezer(rounds, tmp_path):
     modes = pytest.importorskip("redteam.modes")
     a = analyze(load_run(rounds / "v1-find"), None)
     rs = RegressionSet(tmp_path / "set")
-    made = rs.freeze(a, rs.select(a)[:2], modes.freeze)
+    made = rs.freeze(a, rs.select(a)[:2], modes.freeze, "rtcore")
     for case_id in made:
         case = json.loads((tmp_path / "set" / "cases" / case_id / "case.json").read_text())
         assert case["case_id"] == case_id and case["card"]["case_id"] == case_id and case["plans"]
@@ -218,3 +219,9 @@ def test_voice_slices_split_engines_and_closed_from_open_source():
     assert slice_values({"voice_id": "kokoro:am_adam-m"}, "engine") == ["kokoro"]
     assert slice_values({"voice_id": "elevenlabs-flash-katie"}, "source") == ["ElevenLabs"]
     assert slice_values({"voice_id": "piper-vctk-p294"}, "source") == ["开源"]
+
+
+def test_picks_per_group_grow_with_its_size():
+    from redteam_judge.regression import quota_for
+
+    assert [quota_for(n) for n in (1, 2, 3, 4, 7, 13, 40)] == [1, 1, 1, 2, 3, 5, 14]

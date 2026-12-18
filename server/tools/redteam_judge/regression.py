@@ -5,8 +5,9 @@ The set is a directory: `index.json` ({next, cases: {case_id: {signature, dedupe
 The frozen case format and the replay belong to the red-team engine (rt-core); this module calls its freezer,
 `redteam.modes.freeze(episode, cases, case_id) -> Path`, which writes `cases/<case_id>/`, and never writes a case file itself.
 
-Selection: failed episodes of a round, at most `per_signature` cases per failure group (for a mishearing, per confused words), the
-group's representative first, and never two cases with the same content (task, tactics, persona, language and the red team's lines).
+Selection: failed episodes of a round the checker decided, 1 to 5 cases per failure group by its size (a mishearing grouped further by
+its missed words), the group's representative first, topped up to a minimum total from the largest groups, and never two cases with the
+same content (task, tactics, persona, language and the red team's lines). Each case records the engine commit that froze it.
 Episodes that ended on a red-team fault belong to no failure group, so they are never frozen.
 A case passes on a replay when the task succeeded and every tactic passed.
 """
@@ -22,6 +23,12 @@ from .clusters import dedupe_key, signature
 from .record import Episode, Run
 
 Freezer = Callable[[Path, Path, str], Path]
+MAX_PER_GROUP = 5
+
+
+def quota_for(size: int) -> int:
+    """Picks for a failure group of `size` episodes before topping up: one per three episodes, at least one."""
+    return max(1, -(-size // 3))
 
 
 def content_key(ep: Episode) -> str:
@@ -49,31 +56,47 @@ class RegressionSet:
             return []
         return [json.loads(line) for line in self.results_file.read_text().splitlines() if line.strip()]
 
-    def select(self, a: Analysis, per_signature: int = 1) -> list[tuple[Episode, str, str]]:
+    def select(self, a: Analysis, min_total: int = 0, max_per_group: int = MAX_PER_GROUP) -> list[tuple[Episode, str, str]]:
+        """Failed, decided episodes grouped by dedupe key (a mishearing also by its missed words). Each group gets quota(size) picks, the
+        representative first; while the total is under `min_total`, the largest groups get one more each, up to `max_per_group` and their
+        size. Keys already in the set count against their quota; contents already frozen are skipped."""
         index = self.index()
         taken: dict[str, int] = {}
         contents = {c["content"] for c in index["cases"].values()}
         for c in index["cases"].values():
             taken[c["dedupe"]] = taken.get(c["dedupe"], 0) + 1
         episodes = {ep.id: ep for ep in a.run.episodes}
-        order = []
+        groups: dict[str, list[tuple[Episode, str]]] = {}
         for group in a.clusters:
-            order += [group.representative] + [e for e in group.episodes if e != group.representative]
+            for episode_id in [group.representative] + [e for e in group.episodes if e != group.representative]:
+                ep, v = episodes[episode_id], a.verdicts[episode_id]
+                if v.success is None:
+                    continue
+                key = dedupe_key(group.signature, v.primary.variant)
+                if content_key(ep) not in contents:
+                    groups.setdefault(key, []).append((ep, group.signature))
+        quota = {k: max(0, min(quota_for(len(g)), max_per_group) - taken.get(k, 0)) for k, g in groups.items()}
+        while sum(quota.values()) < min_total:
+            room = sorted((k for k, g in groups.items() if quota[k] + taken.get(k, 0) < min(max_per_group, len(g))), key=lambda k: (-len(groups[k]), k))
+            if not room:
+                break
+            for k in room:
+                quota[k] += 1
+                if sum(quota.values()) >= min_total:
+                    break
         picks = []
-        for episode_id in order:
-            ep = episodes[episode_id]
-            p = a.verdicts[episode_id].primary
-            sig = signature(p.type, p.tactic, ep.family_at(p.t))
-            key = dedupe_key(sig, p.variant)
-            content = content_key(ep)
-            if taken.get(key, 0) >= per_signature or content in contents:
-                continue
-            taken[key] = taken.get(key, 0) + 1
-            contents.add(content)
-            picks.append((ep, sig, key))
+        for key in sorted(groups, key=lambda k: (-len(groups[k]), k)):
+            chosen = 0
+            for ep, sig in groups[key]:
+                content = content_key(ep)
+                if chosen >= quota[key] or content in contents:
+                    continue
+                contents.add(content)
+                picks.append((ep, sig, key))
+                chosen += 1
         return picks
 
-    def freeze(self, a: Analysis, picks: list[tuple[Episode, str, str]], freezer: Freezer) -> list[str]:
+    def freeze(self, a: Analysis, picks: list[tuple[Episode, str, str]], freezer: Freezer, engine_commit: str) -> list[str]:
         index = self.index()
         made = []
         for ep, sig, key in picks:
@@ -83,7 +106,7 @@ class RegressionSet:
             index["cases"][case_id] = {"signature": sig, "dedupe": key, "types": sorted({f.type for f in v.findings}), "content": content_key(ep),
                                        "evidence": v.primary.evidence if v.primary else "",
                                        "source": {"run_id": a.run.id, "episode_id": ep.id, "commit": a.run.commit, "started": a.run.started, "dir": str(ep.dir)},
-                                       "frozen_at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")}
+                                       "frozen_at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"), "engine_commit": engine_commit}
             index["next"] += 1
             self.save(index)
             self._append({"case_id": case_id, "commit": a.run.commit, "run_id": a.run.id, "episode_id": ep.id, "started": a.run.started, "passed": False,

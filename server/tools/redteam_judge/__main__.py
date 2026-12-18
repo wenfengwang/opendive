@@ -5,7 +5,7 @@ Run from server/ with PYTHONPATH=tools:src.
     python -m redteam_judge check RUN
     python -m redteam_judge judge RUN [--archive DIR] [--soft] [--judges A:gemini-3.8-flash,...] [--main JUDGE] [--no-state] [--cap USD] [--ledger FILE]
                                       [--regression SET] [--against COMMIT] [--out DIR] [--headline FILE]
-    python -m redteam_judge freeze RUN --regression SET [--per-signature 1] [--dry-run]     (calls the engine's redteam.modes.freeze)
+    python -m redteam_judge freeze RUN --regression SET [--min-total 50] [--max-per-group 5] --engine-commit SHA [--dry-run]   (calls redteam.modes.freeze)
     python -m redteam_judge diff --regression SET OLD NEW
     python -m redteam_judge scoreboard RUN --scoreboard ../docs/plan/SCOREBOARD.md --gpu TEXT [--note TEXT]
     python -m redteam_judge samples OUT [--regress SET]
@@ -94,14 +94,17 @@ def cmd_freeze(args) -> None:
     run = load_run(Path(args.run))
     a = analyze(run, None)
     rs = regression.RegressionSet(Path(args.regression))
-    picks = rs.select(a, args.per_signature)
+    picks = rs.select(a, args.min_total, args.max_per_group)
     for ep, sig, key in picks:
         print(f"{ep.id}\t{sig}\t{a.verdicts[ep.id].primary.evidence}")
+    print(f"{len(picks)} picks")
     if args.dry_run or not picks:
         return
+    if not args.engine_commit:
+        raise SystemExit("--engine-commit is required to freeze")
     from redteam.modes import freeze
 
-    made = rs.freeze(a, picks, freeze)
+    made = rs.freeze(a, picks, freeze, args.engine_commit)
     print(" ".join(made))
 
 
@@ -138,7 +141,9 @@ def main() -> None:
     f = sub.add_parser("freeze")
     f.add_argument("run")
     f.add_argument("--regression", required=True)
-    f.add_argument("--per-signature", type=int, default=1)
+    f.add_argument("--min-total", type=int, default=0, help="top the picks up from the largest groups to at least this many")
+    f.add_argument("--max-per-group", type=int, default=regression.MAX_PER_GROUP)
+    f.add_argument("--engine-commit", help="the rtcore commit whose freeze is called (required unless --dry-run)")
     f.add_argument("--dry-run", action="store_true")
     d = sub.add_parser("diff")
     d.add_argument("--regression", required=True)
