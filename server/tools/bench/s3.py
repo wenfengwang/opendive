@@ -120,7 +120,8 @@ def run_replay(out: Path, backend: str, items: list[str], reps: int, clips_dir: 
         row = replay.run_one(m, case, {"case": case})
         with lock, path.open("a") as f:
             f.write(json.dumps(row, ensure_ascii=False) + "\n")
-        print(f"s3 replay {case['id']}: {'pass' if analyze.judge_run(row)['correct'] else 'fail'}", flush=True)
+        judged = analyze.judge_run(row)
+        print(f"s3 replay {case['id']}: {'pass' if judged['correct'] and not judged['early'] else 'fail'}", flush=True)
 
     try:
         with ThreadPoolExecutor(1 if backend == "fake" else workers) as pool:
@@ -212,7 +213,7 @@ def table(out: Path) -> tuple[list[str], dict]:
         if item in REPLAY:
             rows = [r for r in replayed if r["scenario"] in REPLAY[item]]
             judged = [analyze.judge_run(r) for r in rows]
-            passed = [j["correct"] for j in judged]
+            passed = [j["correct"] and not j["early"] for j in judged]
             delays = [j["latency"] for j in judged if j["latency"] is not None]
             how = "replay"
         else:
