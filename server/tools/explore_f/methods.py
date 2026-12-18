@@ -52,6 +52,8 @@ METHODS = {
     "C1k_loop": {"name": "C1k_loop", "build": gate(prompts.TURN_PROMPT, judged=True, warm=True, normalise=True, stop="loop", draft_at=0.25, release_at=0.25, use_judge=True)},
     "C1k_judgeloop": {"name": "C1k_judgeloop", "build": gate(prompts.TURN_PROMPT, judged=True, warm=True, normalise=True, stop="judge+loop", draft_at=0.25, release_at=0.25, use_judge=True)},
     "C1k_retry": {"name": "C1k_retry", "build": gate(prompts.TURN_PROMPT, judged=True, warm=True, normalise=True, stop="retry", draft_at=0.25, release_at=0.25, use_judge=True)},
+    "C1kP20": {"name": "C1kP20", "build": gate(prompts.TURN_PROMPT, judged=True, warm=True, normalise=True, draft_at=0.25, release_at=0.25, use_judge=True, patience=2.0)},
+    "C1kP25": {"name": "C1kP25", "build": gate(prompts.TURN_PROMPT, judged=True, warm=True, normalise=True, draft_at=0.25, release_at=0.25, use_judge=True, patience=2.5)},
     "C2k": {"name": "C2k", "build": gate(prompts.TURN_PROMPT, judged=True, warm=True, normalise=True, draft_at=0.25, release_at=0.75, use_judge=True)},
     "C4k": {"name": "C4k", "build": gate(prompts.TURN_PROMPT, judged=True, warm=True, normalise=True, draft_at=0.25, release_at=0.5, use_judge=True)},
     "G4k": {"name": "G4k", "unit": 0.1, "build": gate(prompts.TURN_PROMPT, judged=True, warm=True, normalise=True, draft_at=0.4, release_at=0.4, use_judge=True)},
