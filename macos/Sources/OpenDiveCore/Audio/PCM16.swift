@@ -8,7 +8,7 @@ public enum PCM16 {
     /// Float samples in -1...1 (clamped) to little-endian 16-bit PCM.
     public static func encode(_ samples: [Float]) -> Data {
         var data = Data(count: samples.count * 2)
-        data.withUnsafeMutableBytes { raw in
+        data.withUnsafeMutableBytes { (raw: UnsafeMutableRawBufferPointer) in
             for (i, sample) in samples.enumerated() {
                 let clamped = min(max(sample, -1), 1)
                 let value = UInt16(bitPattern: Int16((clamped * 32_767).rounded()))

@@ -25,6 +25,18 @@ private enum LiveSessionPreparationError: LocalizedError {
     }
 }
 
+struct LiveDevServer {
+    let signalingURL: URL
+    let token: String
+
+    static let current: LiveDevServer? = {
+        let environment = ProcessInfo.processInfo.environment
+        guard let url = environment["OPENDIVE_SIGNALING_URL"].flatMap(URL.init(string:)),
+              let token = environment["OPENDIVE_DEV_TOKEN"], !token.isEmpty else { return nil }
+        return LiveDevServer(signalingURL: url, token: token)
+    }()
+}
+
 @MainActor
 final class LiveSessionRunner {
     private static let log = Logger(subsystem: "ai.opendive.mac", category: "live")
@@ -81,8 +93,12 @@ final class LiveSessionRunner {
 
     func prepare() async throws {
         do {
-            Self.log.info("Preparing live session: checking ChatGPT account")
-            _ = try await auth.accessToken()
+            if let dev = LiveDevServer.current {
+                Self.log.info("Preparing live session: development server \(dev.signalingURL.absoluteString, privacy: .public), no ChatGPT account")
+            } else {
+                Self.log.info("Preparing live session: checking ChatGPT account")
+                _ = try await auth.accessToken()
+            }
             try Task.checkCancellation()
             Self.log.info("Preparing live session: microphone (status \(AVCaptureDevice.authorizationStatus(for: .audio).rawValue))")
             guard await Microphone.requestPermission() else { throw VoiceIOError.microphoneDenied }
@@ -187,7 +203,8 @@ final class LiveSessionRunner {
             videoFPS: LiveScreenCapture.defaultFPS,
             minBitrateBps: 250_000,
             currentBitrateBps: 1_000_000,
-            maxBitrateBps: 2_500_000
+            maxBitrateBps: 2_500_000,
+            signalingURL: LiveDevServer.current?.signalingURL ?? LiveWebRTCConfiguration().signalingURL
         )
         self.configuration = configuration
         let session = makeSession(configuration)
@@ -264,7 +281,10 @@ final class LiveSessionRunner {
         let generation = generation
         let session = LiveWebRTCSession(
             configuration: configuration,
-            tokenProvider: { [auth] forceRefresh in try await auth.accessToken(forceRefresh: forceRefresh) },
+            tokenProvider: { [auth] forceRefresh in
+                if let dev = LiveDevServer.current { return dev.token }
+                return try await auth.accessToken(forceRefresh: forceRefresh)
+            },
             eventHandler: { [weak self] event in
                 Task { @MainActor in self?.handle(event, generation: generation) }
             }
