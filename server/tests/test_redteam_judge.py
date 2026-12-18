@@ -23,7 +23,7 @@ def test_sample_records_follow_the_contract(sample_root):
         assert problems(ep) == [], ep.id
         frames = ep.frames()
         assert frames and abs(frames[1][0] - frames[0][0] - 0.5) < 1e-6
-        assert (ep.dir / "audio" / "mix.wav").exists()
+        assert ep.mix.exists() and ep.mix.name == "input.wav"
 
 
 def test_every_sample_episode_gets_its_expected_primary_failure(sample_root):
@@ -32,7 +32,8 @@ def test_every_sample_episode_gets_its_expected_primary_failure(sample_root):
             verdict = classify(ep)
             got = verdict.primary.type if verdict.primary else None
             assert got == samples.expected(samples.scenario_of(ep.id), version), (ep.id, [f.evidence for f in verdict.findings])
-            assert verdict.failed == (got is not None)
+            if got != "red_fault":
+                assert verdict.failed == (got is not None)
             if verdict.primary:
                 assert verdict.primary.type in TYPES and verdict.primary.evidence
 
@@ -54,8 +55,20 @@ def test_misheard_carries_the_confused_words(sample_root):
 
 
 def test_success_with_a_failed_tactic_is_a_failure_led_by_the_linked_finding(sample_root):
-    v = classify(load_episode(sample_root / "v3-find" / "ep03-barge_talk_over"))
-    assert v.success and v.failed and v.failed_tactics == ["interrupt_blue"] and v.primary.type == "talk_over"
+    v = classify(load_episode(sample_root / "v1-find" / "ep07-takeover_todo"))
+    assert v.success and v.failed and v.failed_tactics == ["takeover"] and v.primary.type == "takeover_conflict"
+    assert "被拒：用户正在操作" in v.primary.evidence and any("交还控制后" in f.evidence for f in v.findings)
+
+
+def test_raw_recognition_separates_mishearing_from_a_wrong_correction(sample_root):
+    v = classify(load_episode(sample_root / "v1-find" / "ep23-miscorrected_bt"))
+    assert v.primary.type == "miscorrected" and "原识别「打开蓝牙。」" in v.primary.evidence and v.primary.variant == "蓝牙→通知"
+
+
+def test_a_red_team_fault_is_not_a_blue_failure(sample_root):
+    v = classify(load_episode(sample_root / "v3-find" / "ep08-red_fault_shop"))
+    assert v.primary.type == "red_fault" and v.primary.category == "red" and v.findings == [v.primary]
+    assert v.failed_tactics == [], "a tactic the grader did not test (passed null) is not a failed tactic"
 
 
 def test_fabricated_claim_needs_a_claim_and_no_effective_command(sample_root):
