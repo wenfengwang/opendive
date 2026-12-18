@@ -110,3 +110,14 @@ def summarize(run: dict) -> dict[str, Any]:
         "sessions": sessions, "reconnects": len(sessions) - 1, "recovery_s": recoveries,
         "longest_video_gap_s": round(float(np.diff(arrivals).max()), 2) if len(arrivals) > 1 else None,
     }
+
+
+if __name__ == "__main__":
+    import sys
+
+    for path in sys.argv[1:]:
+        with open(path) as file:
+            run = json.load(file)
+        run["summary"] = summarize(run)
+        with open(path, "w") as file:
+            json.dump(run, file)
