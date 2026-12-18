@@ -20,6 +20,7 @@ from .calls import Token, post_json, sse_data
 NO_THINKING = {"chat_template_kwargs": {"enable_thinking": False}}
 
 MARKER = re.compile(r"^(?:[-*•]\s+|\d+[.)]\s+)")
+FINISHED_POINT = re.compile(r"(?:click|double|rclick|move|drag)\s+\d+\s*,\s*(?:\d{4}|(?!100$)\d{3})", re.I)
 DESCRIPTION = re.compile(r'"[^"]*[^\W\d_][^"]*"')
 
 
@@ -49,14 +50,20 @@ def command_line(raw: str) -> str | None:
     return f"{verb} {rest}".strip()
 
 
-def command_lines(deltas: Iterable[tuple[str, str | None]], max_lines: int) -> Iterator[str]:
-    """Complete command lines, each ending in a newline, out of streamed `(text, finish_reason)` pieces."""
+def command_lines(deltas: Iterable[tuple[str, str | None]], max_lines: int, early: bool = False) -> Iterator[str]:
+    """Complete command lines, each ending in a newline, out of streamed `(text, finish_reason)` pieces. With `early`, a pointer
+    line whose second coordinate can take no more digits on the 0..1000 grid goes out before its newline arrives."""
     pending = ""
     thinking = False
     count = 0
     finish = None
+    skip = False
     for text, reason in deltas:
         finish = reason or finish
+        if skip:
+            if "\n" not in text:
+                continue
+            skip, text = False, text.split("\n", 1)[1]
         pending += text
         while True:
             if thinking or pending.lstrip().startswith("<think>"):
@@ -79,6 +86,14 @@ def command_lines(deltas: Iterable[tuple[str, str | None]], max_lines: int) -> I
             count += 1
             if count >= max_lines:
                 return
+        if early and not thinking and FINISHED_POINT.fullmatch(MARKER.sub("", pending.strip().strip("`").strip())):
+            command = command_line(pending)
+            if command is not None:
+                yield command + "\n"
+                pending, skip = "", True
+                count += 1
+                if count >= max_lines:
+                    return
     if pending.strip() and finish != "length" and not thinking:
         command = command_line(pending)
         if command is not None:
@@ -113,7 +128,7 @@ def chat_deltas(url: str, body: dict, token: Token, timeout: float) -> Iterator[
 
 class Executor:
     def __init__(self, url: str, model: str, *, max_lines: int = 4, history_turns: int = 8, max_tokens: int = 192, temperature: float = 0.0,
-                 extra: dict | None = None, longest: int = 1280, image_format: str = "jpeg", timeout: float = 10.0):
+                 extra: dict | None = None, longest: int = 1280, image_format: str = "jpeg", timeout: float = 10.0, early_lines: bool = False):
         self.url = url
         self.model = model
         self.max_lines = max_lines
@@ -124,6 +139,7 @@ class Executor:
         self.longest = longest
         self.image_format = image_format
         self.timeout = timeout
+        self.early_lines = early_lines
 
     def body(self, system: str, said: str | None, frame: Image.Image | None, texts: list[str], history: list[Turn]) -> dict:
         messages: list[dict] = [{"role": "system", "content": system}]
@@ -151,6 +167,6 @@ class Executor:
 
         source = deltas()
         try:
-            yield from command_lines(source, self.max_lines)
+            yield from command_lines(source, self.max_lines, self.early_lines)
         finally:
             source.close()
