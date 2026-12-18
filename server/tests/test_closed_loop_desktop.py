@@ -1,5 +1,6 @@
 import shutil
 import tempfile
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -7,7 +8,7 @@ import pytest
 
 from closed_loop.desktop import CHROME, Desktop
 from closed_loop.session import Config, Context, run_episode
-from closed_loop.tasks import TASKS
+from closed_loop.tasks import TASKS, WebApp
 
 pytestmark = [
     pytest.mark.desktop,
@@ -34,3 +35,13 @@ async def test_scripted_policy_completes_a_task_on_the_real_desktop(context, tas
     assert row["success"] and row["n_dropped"] == 0
     assert row["grade"]["counts"]["wrong"] == 0 and row["grade"]["counts"]["correct"] >= 1
     assert all(c["capture_error_ms"] < 60 for c in row["commands"])
+
+
+async def test_an_episode_does_not_end_while_a_long_wait_runs(context):
+    task = TASKS["wait_enable_en"]
+    task = replace(task, app=WebApp(task.app.page, task.app.query.replace("at=1500", "at=2500").replace("win=2000", "win=8000")))
+    cfg = Config(backend="scripted", scripted={"latency": 0.0, "jitter": 0.0, "idle": "wait 3000"})
+    row = await run_episode(context, task, cfg, 0, Path(tempfile.mkdtemp()))
+    waits = [c for c in row["commands"] if c["command"]["type"] == "computer.sleep"]
+    assert waits and waits[0]["finished"] - waits[0]["started"] >= 2.9
+    assert row["success"] and row["grade"]["counts"]["correct"] == 1

@@ -22,7 +22,7 @@ import sys
 from pathlib import Path
 
 from . import convert, regression, report, samples, scoreboard, soft
-from .analysis import Analysis, Rate, analyze, save
+from .analysis import Analysis, analyze, save
 from .clusters import Archive
 from .gemini import CAP_USD, LEDGER, Ledger
 from .record import load_run, problems
@@ -44,6 +44,7 @@ def run_soft(a: Analysis, archive: Archive, specs: list[soft.JudgeSpec], main: s
     errors = sum("error" in r for per in results.values() for r in per.values())
     return {"judges": names, "main": main, "with_state": with_state, "prompt_version": soft.PROMPT_VERSION, "results": results, "errors": errors,
             "summary": soft.summary(results, main), "agreement": pairs, "calibration": {n: soft.calibration(results, truth, n) for n in names},
+            "to_review": soft.disagreements(results, truth, main),
             "costs": soft.costs(results), "ledger_total": ledger.total(), "cap": cap}
 
 
@@ -54,11 +55,9 @@ def summary_of(a: Analysis) -> dict:
     out = {"run_id": run.id, "mode": run.mode, "started": run.started, "ended": run.ended, "blue": run.blue, "sample": run.sample,
            "converted": bool(run.meta.get("converted_from")), "episodes": len(run.episodes), "success": a.overall.text(), "not_failed": a.not_failed.text(),
            "clusters": len(a.clusters), "new_clusters": new, "new_clusters_per_hour": new / hours if hours else None, "wall_hours": hours,
-           "red_faults": len(a.red_faults), "crashed": len(run.crashed), "red_brain_usd": round(a.red_brain_usd, 4)}
+           "undecided": len(a.undecided), "red_faults": len(a.red_faults), "crashed": len(run.crashed), "red_brain_usd": round(a.red_brain_usd, 4)}
     if a.soft:
-        c = a.soft["calibration"][a.soft["main"]]
-        out["soft"] = {"main": a.soft["main"], "means": {soft.RUBRIC[k][0]: v["mean"] for k, v in a.soft["summary"].items()},
-                       "false_success": Rate(c["judge_yes_checker_fail"], c["judge_yes"]).text(), "cost": a.soft["costs"]["total"]}
+        out["soft"] = {"main": a.soft["main"], "means": {soft.RUBRIC[k][0]: v["mean"] for k, v in a.soft["summary"].items()}, "cost": a.soft["costs"]["total"]}
     if a.regression:
         out["regression"] = {k: a.regression[k] for k in ("set", "cases", "recorded", "pass_now", "diff") if k in a.regression}
     return out

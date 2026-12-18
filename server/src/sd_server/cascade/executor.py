@@ -137,7 +137,8 @@ class Executor:
         return {"model": self.model, "messages": messages, "stream": True, "max_tokens": self.max_tokens, "temperature": self.temperature, **self.extra}
 
     def stream(self, system: str, said: str | None, frame: Image.Image | None, texts: list[str], history: list[Turn], token: Token,
-               mark: Callable[[str], None] = lambda stage: None) -> Iterator[str]:
+               mark: Callable[[str], None] = lambda stage: None, keep: Callable[[str], None] = lambda text: None) -> Iterator[str]:
+        """`keep` gets every piece of the model's text as it arrives, before any line is filtered out."""
         body = self.body(system, said, frame, texts, history)
         mark("exec_started")
         first = [True]
@@ -147,6 +148,7 @@ class Executor:
                 if text and first[0]:
                     first[0] = False
                     mark("first_token")
+                keep(text)
                 yield text, reason
 
         source = deltas()
