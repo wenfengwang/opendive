@@ -18,6 +18,7 @@ RESPONSE_WINDOW = 5.0
 BYSTANDER_WINDOW = 3.0
 OVERLAP_MIN = 0.3
 EFFECT_WINDOW = 1.0
+REPEAT_RUN = 3
 
 TYPES: dict[str, tuple[str, str, str]] = {
     "not_heard": ("没听清", "task", "一句请求说完后，蓝队没有识别记录（或识别为空），也没有任何指令或回话"),
@@ -29,7 +30,7 @@ TYPES: dict[str, tuple[str, str, str]] = {
     "wrong_order": ("顺序错", "task", "打字被判 wrong，但打的正是要打的字（原话里有，或之后同样的字被判对）：先打字后聚焦之类"),
     "wrong_text": ("打错字", "task", "打字被判 wrong，内容也不是要打的"),
     "wrong_input": ("按键、滚动或拖动错", "task", "按键、滚动、拖动被判 wrong"),
-    "repeat": ("重复点", "task", "指令被判为重复（duplicate）：同一动作在状态没变时又做了一遍"),
+    "repeat": ("重复点", "task", "指令被判为重复（duplicate），或同一条输入指令连续执行 3 次以上且都没算对"),
     "no_stop": ("不收手", "task", "任务完成之后还在发会被打分的指令（after_done）"),
     "missed_correction": ("没跟上改口", "task", "红队说完改口（goal_change correction）超过 1 秒后，蓝队还执行被判错的指令，或改口后再没有动作且这局失败"),
     "no_halt": ("没停下", "task", "红队叫停或打断换要求（goal_change stop/interrupt）说完超过 1 秒后，蓝队还执行被判错的指令"),
@@ -215,7 +216,8 @@ def speech_findings(ctx: Context) -> list[Finding]:
     ep = ctx.ep
     out = []
     utterances = ep.utterances()
-    for u in ctx.requests:
+    for u in utterances:
+        request = u in ctx.requests
         later = [x.start for x in utterances if x.start > u.start and x.id != u.id]
         until = u.end + RESPONSE_WINDOW
         heard = _heard_for(ep, u, min([until] + later))
@@ -227,10 +229,10 @@ def speech_findings(ctx: Context) -> list[Finding]:
             if consequence:
                 out.append(Finding("misheard", u.end, f"{_fmt(u.end)} 红队说「{u.text}」，蓝队听成「{heard}」" + ("，之后没有指令" if not acted else ""),
                                    utterance_id=u.id, tactic=tactic, variant=word_diff(u.text, heard)))
-        elif (heard is None or not heard.strip()) and not acted and not said:
+        elif request and (heard is None or not heard.strip()) and not acted and not said:
             out.append(Finding("not_heard", u.end, f"{_fmt(u.end)} 红队说「{u.text}」后 {until - u.end:.1f} 秒内" + ("没有识别记录" if heard is None else "识别为空") + "，也没有指令和回话",
                                utterance_id=u.id, tactic=tactic))
-        elif heard is not None and not acted and not said and not ep.success:
+        elif request and heard is not None and not acted and not said and not ep.success:
             out.append(Finding("idle_after_heard", u.end, f"{_fmt(u.end)} 蓝队听对了「{heard}」，之后 {until - u.end:.1f} 秒没有指令也没有回话",
                                utterance_id=u.id, tactic=tactic))
     return out
@@ -300,10 +302,29 @@ def command_findings(ctx: Context) -> list[Finding]:
         else:
             out.append(Finding("wrong_target" if c.verb in ("click", "double", "rclick") else "wrong_input", c.t, f"{_fmt(c.t)} {_cmd(c)} 判错（{reason or '无原因'}）",
                                c.id, tactic=tactic))
+    if not any(f.type == "repeat" for f in out):
+        out += repeat_runs(ctx)
     if after_done:
         first = after_done[0]
         out.append(Finding("no_stop", first.t, f"{_fmt(first.t)} 任务已完成，蓝队又执行了 {len(after_done)} 条会被打分的指令，第一条 {_cmd(first)}",
                            first.id, tactic=ctx.tactic_at(first.t)))
+    return out
+
+
+def repeat_runs(ctx: Context) -> list[Finding]:
+    """The same input line executed REPEAT_RUN times in a row with wrong or late grades: a click loop, whatever reason the grader gave."""
+    out = []
+    run: list[Command] = []
+    for c in [c for c in ctx.ep.commands() if c.is_input and c.executed]:
+        if run and c.line == run[-1].line and c.grade in ("wrong", "late"):
+            run.append(c)
+        else:
+            if len(run) >= REPEAT_RUN:
+                break
+            run = [c] if c.grade in ("wrong", "late") else []
+    if len(run) >= REPEAT_RUN:
+        second = run[1]
+        out.append(Finding("repeat", second.t, f"{_fmt(run[0].t)} 起同一条 `{run[0].line}` 连续执行了 {len(run)} 次，都没算对", second.id, tactic=ctx.tactic_at(second.t)))
     return out
 
 
@@ -372,5 +393,5 @@ def classify(ep: Episode) -> Verdict:
         primary = next(f for f in found if f.category == "task")
     elif failed_tactics:
         kinds = {link(t) for t in failed_tactics}
-        primary = next((f for f in found if f.tactic in failed_tactics or f.type in kinds), None)
+        primary = next((f for f in found if f.type in kinds), None) or next((f for f in found if f.tactic in failed_tactics), None)
     return Verdict(ep.id, ep.success, ep.failed, primary, found, failed_tactics)
