@@ -105,7 +105,7 @@ class Archive:
         runs = self.runs()
         runs[run.id] = {"run_id": run.id, "started": run.started, "commit": run.commit, "backend": run.blue.get("backend"), "mode": run.mode,
                         "path": str(run.dir), "sample": run.sample, "episodes": len(run.episodes),
-                        "failed": sum(v.failed for v in verdicts.values()), "success": sum(v.success for v in verdicts.values()),
+                        "failed": sum(v.failed for v in verdicts.values()), "success": sum(bool(v.success) for v in verdicts.values()), "undecided": sum(v.success is None for v in verdicts.values()),
                         "red_faults": sum(bool(v.primary and v.primary.category == "red") for v in verdicts.values())}
         self.runs_file.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in sorted(runs.values(), key=lambda r: (r["started"], r["run_id"]))))
         sigs = self.signatures()

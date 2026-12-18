@@ -118,8 +118,10 @@ class Episode:
         return str(self.card.get("id") or self.dir.name)
 
     @property
-    def success(self) -> bool:
-        return bool(self.grade.get("success"))
+    def success(self) -> bool | None:
+        """The checker's verdict; None when it left the episode undecided (the user's last word stopped the work midway)."""
+        value = self.grade.get("success")
+        return None if value is None else bool(value)
 
     @property
     def tactics(self) -> list[str]:
@@ -131,7 +133,7 @@ class Episode:
 
     @property
     def failed(self) -> bool:
-        return not self.success or bool(self.failed_tactics)
+        return self.success is False or bool(self.failed_tactics)
 
     @property
     def blue(self) -> dict:

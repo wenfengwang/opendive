@@ -58,9 +58,13 @@ def soft_section_md(a: Analysis) -> list[str]:
             k = "-" if r["kappa"] is None else f"{r['kappa']:.2f}"
             out.append(f"| {name} | {r['n']} | {Rate(r['agree'], r['n']).text()} | {k} | {r['scored_both']} | {Rate(r['within_one'], r['scored_both']).text()} |")
     for judge, c in s.get("calibration", {}).items():
-        out += ["", f"校准 `{judge}`（评判的\"办成了吗\"对检查程序）：评判说办成而检查程序判失败 {Rate(c['judge_yes_checker_fail'], c['judge_yes']).text()}；"
-                f"检查程序判失败而评判说办成 {Rate(c['judge_yes_checker_fail'], c['checker_fail']).text()}；检查程序判成功而评判说没办成 {Rate(c['checker_pass_judge_no'], c['checker_pass']).text()}；"
-                f"说不准 {c['unsure']} 局；总一致 {Rate(c['agree'], c['n']).text()}。"]
+        wrong = c["judge_yes_checker_fail"] + c["checker_pass_judge_no"]
+        out += ["", f"评判 `{judge}` 和检查程序不一致（成败以检查程序为准，这只是评判自己的错误率；只算检查程序判定了的局）：{Rate(wrong, c['n']).text()}；"
+                f"其中评判说办成而检查判失败 {c['judge_yes_checker_fail']} 局，检查判成功而评判说没办成 {c['checker_pass_judge_no']} 局；说不准 {c['unsure']} 局。"]
+    review = s.get("to_review") or []
+    if review:
+        out += ["", f"待人看：主评判和检查程序不一致的 {len(review)} 局（不改变任何成绩）", "", "| 局 | 检查程序 | 评判 | 评判的依据 |", "|---|---|---|---|"]
+        out += [f"| `{r['episode_id']}` | {'成功' if r['checker'] else '失败'} | {r['judge']} | {md(r['evidence'])} |" for r in review]
     return out
 
 
@@ -90,8 +94,9 @@ def markdown(a: Analysis) -> str:
     if run.sample:
         out += ["> 样例数据：手写的样例记录，不是真实蓝队的运行，数字只说明报告能生成。", ""]
     out += [f"- 模式 {run.mode}；蓝队 {run.blue.get('backend')} @ {run.commit}；{when(run)}；记录目录 `{run.dir}`",
+            f"- 检查程序未判定（用户最后叫停、做到一半停下，成败交给招数规则）{len(a.undecided)} 局，不进主成绩和切片；其中招数没过的 {sum(a.verdicts[k].failed for k in a.undecided)} 局",
             f"- 红队故障（大脑出错结束，不算蓝队失败，不进失败组）{len(a.red_faults)} 局；引擎没跑完、没有记录的局 {len(run.crashed)} 个（不计入任何数字）；红队大脑花费 {a.red_brain_usd:.4f} 美元",
-            f"- 主成绩（检查程序判任务成功）：{a.overall.text()}",
+            f"- 主成绩（检查程序判任务成功，只算判定了的局）：{a.overall.text()}",
             f"- 任务成功且所有招数通过：{a.not_failed.text()}",
             f"- 失败类 {len(a.clusters)} 个，其中本轮首次出现 {sum(c.new for c in a.clusters)} 个", "", "## 按切片的通过率（任务成功，Wilson 95%）", ""]
     for dim, title in DIMENSIONS:
@@ -114,7 +119,7 @@ def markdown(a: Analysis) -> str:
     for ep in run.episodes:
         v = a.verdicts[ep.id]
         p = v.primary
-        out.append(f"| `{ep.id}` | {'是' if ep.success else '否'} | {', '.join(ep.tactics) or '-'} | {p.name if p else '-'} | {md(p.evidence) if p else ''} |")
+        out.append(f"| `{ep.id}` | {'未判定' if ep.success is None else '是' if ep.success else '否'} | {', '.join(ep.tactics) or '-'} | {p.name if p else '-'} | {md(p.evidence) if p else ''} |")
     return "\n".join(out) + "\n"
 
 
@@ -263,7 +268,10 @@ def episode_html(a: Analysis, ep: Episode, frames_store: dict) -> str:
     if main and soft_row.get(main) and "error" not in soft_row[main]:
         r = soft_row[main]
         cells = " ".join(f'<span class="chip" title="{esc(r["evidence"][item])}">{esc(soft.RUBRIC[item][0])} {"-" if r["scores"][item] is None else r["scores"][item]}</span>' for item in soft.ITEMS)
-        parts.append(f'<div class="soft">软指标（{esc(main)}，不进主成绩）：{cells} <span class="chip" title="{esc(r["success_evidence"])}">评判认为办成：{esc(r["task_success"])}</span></div>')
+        flag = ""
+        if ep.success is not None and r["task_success"] != "unsure" and (r["task_success"] == "yes") != ep.success:
+            flag = f' <span class="chip review" title="{esc(r["success_evidence"])}">待人看：评判说{"办成了" if r["task_success"] == "yes" else "没办成"}，检查程序判{"成功" if ep.success else "失败"}（以检查程序为准）</span>'
+        parts.append(f'<div class="soft">软指标（{esc(main)}，不进主成绩）：{cells}{flag}</div>')
     others = [f for f in v.findings if f is not p]
     if others:
         parts.append("<ul class='findings'>" + "".join(f"<li><b>{esc(f.name)}</b>（{'行为' if f.category == 'conduct' else '任务'}）：{esc(f.evidence)}</li>" for f in others) + "</ul>")
@@ -314,7 +322,7 @@ th{color:var(--text-secondary);font-weight:600}
 .media{display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap}.frame{width:480px;border:1px solid var(--border);border-radius:4px}figure{margin:0}
 .align{font-size:12px;width:100%}.align tr{cursor:pointer}.align tr:hover{background:var(--grid)}.align tr.hl{outline:2px solid var(--critical)}
 .gr-wrong{color:var(--critical)}.gr-late{color:#a86b00}.gr-correct{color:#006300}.tag{border:1px solid var(--border);border-radius:4px;padding:0 4px;font-size:11px}
-.chip{display:inline-block;border:1px solid var(--border);border-radius:10px;padding:0 8px;margin:2px;font-size:12px}.soft{margin:6px 0}.muted{color:var(--muted);font-size:12px}
+.chip.review{border-color:var(--warning)}.chip{display:inline-block;border:1px solid var(--border);border-radius:10px;padding:0 8px;margin:2px;font-size:12px}.soft{margin:6px 0}.muted{color:var(--muted);font-size:12px}
 .findings{margin:4px 0;color:var(--text-secondary);font-size:12px}code{font-size:12px}
 """
 
