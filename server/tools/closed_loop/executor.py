@@ -105,7 +105,7 @@ def text_steps(text: str, spare: tuple[int, ...]) -> list[Step]:
     return steps
 
 
-def plan(command: dict[str, Any], pointer: Pointer, size: tuple[int, int], held: str | None = None, spare: tuple[int, ...] = ()) -> Plan:
+def plan(command: dict[str, Any], pointer: Pointer, size: tuple[int, int], held: str | None = None, spare: tuple[int, ...] = (), click_delay_ms: int = CLICK_DELAY_MS) -> Plan:
     kind = command["type"]
     width, height = size
     out = Plan(held=held)
@@ -123,7 +123,7 @@ def plan(command: dict[str, Any], pointer: Pointer, size: tuple[int, int], held:
         out.pointer = (x, y)
         if kind == "computer.click":
             count = max(1, int(command.get("count", 1)))
-            out.steps.append(Step(["click", "--repeat", str(count), "--delay", str(CLICK_DELAY_MS), BUTTONS.get(command.get("button", "left"), "1")]))
+            out.steps.append(Step(["click", "--repeat", str(count), "--delay", str(click_delay_ms), BUTTONS.get(command.get("button", "left"), "1")]))
         elif kind == "computer.drag":
             out.steps.append(Step(["mousedown", BUTTONS.get(command.get("button", "left"), "1")]))
             out.held = BUTTONS.get(command.get("button", "left"), "1")
@@ -167,9 +167,11 @@ class Executed:
 
 
 class Executor:
-    def __init__(self, env: dict[str, str], size: tuple[int, int] = (1280, 720)):
+    def __init__(self, env: dict[str, str], size: tuple[int, int] = (1280, 720), click_delay_ms: int = CLICK_DELAY_MS, settle_seconds: float = SETTLE_SECONDS):
         self.env = env
         self.size = size
+        self.click_delay_ms = click_delay_ms
+        self.settle_seconds = settle_seconds
         self.pointer = Pointer()
         self.held: str | None = None
         self._spare: tuple[int, ...] | None = None
@@ -186,7 +188,7 @@ class Executor:
 
     async def run(self, command: dict[str, Any]) -> Executed:
         text = command.get("text") if command["type"] in ("computer.text", "computer.type") else None
-        planned = plan(command, self.pointer, self.size, self.held, self.spare() if text and not text.isascii() else ())
+        planned = plan(command, self.pointer, self.size, self.held, self.spare() if text and not text.isascii() else (), self.click_delay_ms)
         started = time.time()
         if planned.unsupported:
             return Executed("failed", "unsupported", started, time.time(), (self.pointer.x, self.pointer.y))
@@ -202,6 +204,6 @@ class Executor:
             self.pointer.x, self.pointer.y = planned.pointer
         self.held = planned.held
         finished = time.time()
-        if command["type"] not in ("computer.sleep", "computer.label", "computer.finish"):
-            await asyncio.sleep(SETTLE_SECONDS)
+        if command["type"] not in ("computer.sleep", "computer.label", "computer.finish") and self.settle_seconds > 0:
+            await asyncio.sleep(self.settle_seconds)
         return Executed("succeeded", None, started, finished, (self.pointer.x, self.pointer.y))

@@ -30,7 +30,7 @@ from sd_server.simclient import SimClient
 from swift_port import LiveActionGate, capture_unix
 
 from .desktop import Desktop
-from .executor import Executor
+from .executor import CLICK_DELAY_MS, SETTLE_SECONDS, Executor
 from .grade import Logged, grade, obs_at
 from .policy import make_backend, prompt_text
 from .tasks import EDITOR_RECTS, EditorApp, FilesApp, Obs, Task, WebApp, icon_box, screen_rects
@@ -62,6 +62,10 @@ class Config:
     turn_seconds: float = 0.25
     turn_patience: float | None = PATIENCE
     scripted: dict[str, float] = field(default_factory=dict)
+    cascade: dict[str, Any] = field(default_factory=dict)
+    prompt_extra: str = ""
+    click_delay_ms: int = CLICK_DELAY_MS
+    settle_seconds: float = SETTLE_SECONDS
 
 
 class FreshnessGate:
@@ -281,9 +285,11 @@ async def run_episode(ctx: Context, task: Task, cfg: Config, rep: int, workdir: 
     loop = asyncio.get_running_loop()
     observer = await loop.run_in_executor(None, setup_app, ctx, task, clock, workdir)
     observe = lambda: to_obs(ctx.world.latest(SID), task.app)
-    ctx.prompt = prompt_text(cfg.prompt) if cfg.prompt else SYSTEM_PROMPT
+    ctx.prompt = (prompt_text(cfg.prompt) if cfg.prompt else SYSTEM_PROMPT) + cfg.prompt_extra
+    ctx.executor.click_delay_ms, ctx.executor.settle_seconds = cfg.click_delay_ms, cfg.settle_seconds
+    options = {"cascade": cfg.cascade} if cfg.backend == "cascade" else cfg.scripted
     ctx.backend = make_backend(cfg.backend, silence_units=cfg.silence_units, temperature=cfg.temperature, pause=clock.pause, resume=clock.resume,
-                               freeze=cfg.freeze, reminder=cfg.reminder, turn=cfg.turn, stop=cfg.stop, turn_seconds=cfg.turn_seconds, turn_patience=cfg.turn_patience, task=task, observe=observe, seed=rep, **cfg.scripted)
+                               freeze=cfg.freeze, reminder=cfg.reminder, turn=cfg.turn, stop=cfg.stop, turn_seconds=cfg.turn_seconds, turn_patience=cfg.turn_patience, task=task, observe=observe, seed=rep, **options)
     ctx.server.app[CONFIG]["system_prompt"] = ctx.prompt
     ctx.server.app[CONFIG]["engine"] = EngineConfig(unit_seconds=cfg.unit_seconds)
 
