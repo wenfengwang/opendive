@@ -58,6 +58,10 @@ def main() -> None:
                                                                 "(a click's target is shown with a move at once) and new speech corrects the request; default off")
     parser.add_argument("--rejoin-window", type=float, help="cascade backend: seconds after the speech ends during which new speech joins a request that did nothing "
                                                             "(nothing but say, move, wait or none) and both are heard as one; default off")
+    parser.add_argument("--speculate-at", type=float, help="cascade backend: seconds of silence after which a step starts while its acting lines still wait for --turn-seconds (default: the backend's)")
+    parser.add_argument("--trailing-silence", choices=["on", "off"], help="cascade backend: count the quiet end of a loud unit as silence (default: the backend's)")
+    parser.add_argument("--early-lines", choices=["on", "off"], help="cascade backend: let a click line out as soon as its coordinates are complete (default: the backend's)")
+    parser.add_argument("--image-longest", type=int, help="cascade backend: longer side in pixels of the frame the executor sees (default: the backend's)")
     parser.add_argument("--addressee", choices=["off", "text"], default="off", help="cascade backend: also ask the executor's server whether the speech was meant "
                                                                                      "for the assistant, and do nothing when it was not; needs a judge")
     args = parser.parse_args()
@@ -90,10 +94,13 @@ def main() -> None:
         from .cascade.prompt import executor_prompt
 
         system_prompt = executor_prompt(args.exec_lines, described=grounder is not None)
+        speed = {k: v for k, v in {"speculate_at": args.speculate_at, "image_longest": args.image_longest,
+                                   "trailing_silence": None if args.trailing_silence is None else args.trailing_silence == "on",
+                                   "early_lines": None if args.early_lines is None else args.early_lines == "on"}.items() if v is not None}
         backend = lambda: cascade_backend(args.chat_url, args.chat_model, args.asr_url, args.asr_model, asr_language=args.asr_language, extra=args.chat_extra,
             lines=args.exec_lines, judge=args.judge, judge_url=args.judge_url, judge_model=args.judge_model, reflex=args.reflex == "on",
             reflex_rules=args.reflex_rules, seconds=args.turn_seconds, patience=args.turn_patience, correction_window=args.correction_window,
-            rejoin_window=args.rejoin_window, addressee=args.addressee, screen_words=args.screen_words)
+            rejoin_window=args.rejoin_window, addressee=args.addressee, screen_words=args.screen_words, **speed)
     app = create_app(token=args.token, script=partial(default_script, args.step_delay), record=sink,
         media=MediaConfig(audio_sample_rate=args.audio_rate, audio_prefetch=args.audio_prefetch), media_log_interval=args.media_log,
         backend=backend, grounder=grounder, system_prompt=system_prompt, engine=EngineConfig(unit_seconds=args.unit_seconds, result_frame_wait=args.result_frame_wait if args.result_frame_wait is not None else 0.0 if args.backend == "minicpm" else 0.3,
