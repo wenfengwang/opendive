@@ -189,10 +189,17 @@ class VoiceBank:
         self._voices = {s.id: SynthVoice(s, engines[s.engine], self._cache) for s in specs if s.engine in engines}
 
     @classmethod
-    def load(cls, path: str | None = None) -> "VoiceBank":
+    def load(cls, path: str | None = None, remote: bool = True) -> "VoiceBank":
         specs = read_specs(path)
         names = {s.engine for s in specs if s.engine in ENGINES}
         engines = {n: _engine(n) for n in names if _engine_module(n).available()}
+        server = os.environ.get("VOICES_SERVER")
+        if remote and server and names - engines.keys():
+            from .engines.remote import RemoteEngine, offered
+
+            for e in offered(server):
+                if e["name"] in names and e["name"] not in engines:
+                    engines[e["name"]] = RemoteEngine(server, e["name"], e["native_rate"], e["native_emotion"])
         return cls(specs, engines)
 
     @property

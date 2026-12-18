@@ -391,3 +391,32 @@ def test_realism_statistics():
     shares = kind_shares(real)
     assert shares["deletion"] == 1.0 and js_divergence(shares, shares) == 0.0
     assert spearman([1, 2, 3, 4], [10, 20, 30, 40]) == pytest.approx(1.0)
+
+
+async def test_remote_engine_renders_through_the_server(tmp_path, monkeypatch):
+    import asyncio
+
+    from aiohttp.test_utils import TestServer
+
+    import voices.engines.voxcpm as voxcpm
+    from voices.serve import make_app
+
+    engine = FakeEngine(native_rate=False, native_emotion=True)
+    served = VoiceBank([spec("g", engine="voxcpm2")], {"voxcpm2": engine}, Cache(tmp_path / "server"))
+    server = TestServer(make_app(served))
+    await server.start_server()
+    try:
+        path = tmp_path / "bank.json"
+        path.write_text(json.dumps({"voices": [{"id": "g", "engine": "voxcpm2", "lang": "en"}]}))
+        monkeypatch.setattr(voxcpm, "available", lambda: False)
+        monkeypatch.setenv("VOICES_HOME", str(tmp_path / "client"))
+        assert (await asyncio.to_thread(VoiceBank.load, str(path))).voices == []
+        monkeypatch.setenv("VOICES_SERVER", str(server.make_url("/")))
+        bank = await asyncio.to_thread(VoiceBank.load, str(path))
+        voice = bank.get("g")
+        assert voice._engine.native_emotion and not voice._engine.native_rate
+        audio = await asyncio.to_thread(voice.synthesize, "Open the settings")
+        assert audio.dtype == np.float32 and len(audio) > RATE // 2
+        assert engine.calls[-1][1] == "Open the settings"
+    finally:
+        await server.close()
