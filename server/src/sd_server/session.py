@@ -78,6 +78,9 @@ class Session:
         self._seen_event_ids: set[str] = set()
         self._event_count = 0
         self._batch_seq = 0
+        self._last_press: str | None = None
+        self._last_press_answered: float | None = None
+        self._settles: set[str] = set()
         self._channel.on("open", self._on_open)
         self._channel.on("message", self._on_message)
         self._pc.on("track", self._on_track)
@@ -167,7 +170,29 @@ class Session:
         updates = [{**u, "input_video_capture_ntp_ms": capture} if capture is not None else dict(u) for u in event["updates"]]
         await self._emit_updates(updates, FrameRef(capture, frame.width, frame.height, frame.seq, frame.capture_basis) if frame else None)
 
+    def _settle_focus(self, updates: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        out = []
+        for update in updates:
+            kind = update["command"]["type"] if update["op"] == "ready" else None
+            if kind is None or kind in protocol.DRAWING_COMMANDS:
+                out.append(update)
+                continue
+            if kind in protocol.KEYBOARD_COMMANDS and self._last_press is not None:
+                waited = 0.0 if self._last_press_answered is None else (time.monotonic() - self._last_press_answered) * 1000
+                if waited < protocol.FOCUS_SETTLE_MS:
+                    command_id = f"settle_{len(self._settles) + 1}"
+                    self._settles.add(command_id)
+                    sleep = {"op": "ready", "command_id": command_id, "command": {"type": "computer.sleep", "ms": float(round(protocol.FOCUS_SETTLE_MS - waited))}}
+                    if "input_video_capture_ntp_ms" in update:
+                        sleep["input_video_capture_ntp_ms"] = update["input_video_capture_ntp_ms"]
+                    out.append(sleep)
+            self._last_press = update["command_id"] if kind in protocol.POINTER_PRESS_COMMANDS else None
+            self._last_press_answered = None
+            out.append(update)
+        return out
+
     async def _emit_updates(self, updates: list[dict[str, Any]], ref: FrameRef | None) -> None:
+        updates = self._settle_focus(updates)
         issued = {u["command_id"] for u in updates if u["op"] == "ready"}
         warned = False
         while len(self._pending | issued) > self._max_pending:
@@ -223,8 +248,16 @@ class Session:
             self.log.results.extend(results)
             self._pending -= set(ids)
             self._pending_changed.set()
+            for result in results:
+                if result.command_id == self._last_press:
+                    if result.status == "succeeded":
+                        self._last_press_answered = time.monotonic()
+                    else:
+                        self._last_press = None
             if self.engine:
-                self.engine.report(results)
+                reported = [r for r in results if r.command_id not in self._settles]
+                if reported:
+                    self.engine.report(reported)
                 if any(r.status == "interrupted" for r in results):
                     self._spawn(self.engine.interrupt())
         elif kind == "input.text.append":

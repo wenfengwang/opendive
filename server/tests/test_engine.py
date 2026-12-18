@@ -202,9 +202,9 @@ async def test_commands_after_a_grounded_one_wait_for_it(serve, clients):
     backend = FakeBackend(['click "the OK button"\n', "press enter\n", 'click 500,500\n', None, None])
     grounder = FakeGrounder({"the OK button": (100, 100)}, delay=0.8)
     session, client, _ = await start(serve, clients, backend, grounder=grounder)
-    await until(lambda: len(updates(client)) >= 3)
-    assert [u["command_id"] for u in updates(client)[:3]] == ["cmd_1", "cmd_2", "cmd_3"]
-    assert [u["command"]["type"] for u in updates(client)[:3]] == ["computer.click", "computer.press", "computer.click"]
+    await until(lambda: len(updates(client)) >= 4)
+    assert [u["command_id"] for u in updates(client)[:4]] == ["cmd_1", "settle_1", "cmd_2", "cmd_3"]
+    assert [u["command"]["type"] for u in updates(client)[:4]] == ["computer.click", "computer.sleep", "computer.press", "computer.click"]
 
 
 async def test_an_interrupt_drops_a_command_still_being_grounded_and_what_waited_behind_it(serve, clients):
@@ -298,3 +298,14 @@ async def test_text_decided_on_an_earlier_frame_keeps_that_frames_capture_time(s
     [update] = [u for u in updates(client) if u["op"] == "ready"]
     assert update["input_video_capture_ntp_ms"] == session.engine.timings[1].frame_capture_ntp_ms
     assert update["input_video_capture_ntp_ms"] != session.engine.timings[3].frame_capture_ntp_ms
+
+
+async def test_the_focus_settle_sleep_reaches_the_client_but_not_the_model(serve, clients):
+    backend = FakeBackend(['click 500,500\ntype "hi"\n'] + [None] * 6)
+    session, client, _ = await start(serve, clients, backend)
+    await until(lambda: len(session.log.results) >= 3)
+    await until(lambda: any("Command results" in text for call in backend.calls for text in call.texts))
+    ready = [(u["command_id"], u["command"]["type"]) for u in updates(client) if u["op"] == "ready"]
+    assert ready == [("cmd_1", "computer.click"), ("settle_1", "computer.sleep"), ("cmd_2", "computer.text")]
+    fed = [text for call in backend.calls for text in call.texts if text.startswith("Command results")]
+    assert "settle" not in " ".join(fed) and "cmd_1" in " ".join(fed)

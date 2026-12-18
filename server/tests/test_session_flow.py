@@ -375,3 +375,77 @@ async def test_client_going_away_closes_the_session_once_without_loop_errors(ser
     finally:
         loop.set_exception_handler(previous)
     assert errors == []
+
+
+def ready_ids(updates):
+    return [(u["command_id"], u["command"]["type"]) for u in updates if u["op"] == "ready"]
+
+
+async def test_keyboard_input_right_after_a_pointer_press_waits_for_focus_to_settle():
+    from sd_server.script import begin, delta
+    from sd_server.session import Session
+
+    session = Session("s")
+    try:
+        out = session._settle_focus([
+            ready("c", {"type": "computer.click", "at": [1, 2]}, input_video_capture_ntp_ms=7),
+            begin("t", "computer.text", begins_typing=True, input_video_capture_ntp_ms=7),
+            delta("t", field="text", append="hi", input_video_capture_ntp_ms=7),
+            ready("l", {"type": "computer.label", "text": "typing"}),
+            ready("t", {"type": "computer.text", "text": "hi"}, input_video_capture_ntp_ms=7),
+            ready("e", {"type": "computer.press", "key": "enter"}),
+        ])
+    finally:
+        await session.close()
+    assert ready_ids(out) == [
+        ("c", "computer.click"), ("l", "computer.label"), ("settle_1", "computer.sleep"), ("t", "computer.text"), ("e", "computer.press"),
+    ]
+    settle = next(u for u in out if u["command_id"] == "settle_1")
+    assert settle == {
+        "op": "ready", "command_id": "settle_1", "command": {"type": "computer.sleep", "ms": float(protocol.FOCUS_SETTLE_MS)},
+        "input_video_capture_ntp_ms": 7,
+    }
+
+
+@pytest.mark.parametrize("between", [
+    [ready("m", {"type": "computer.move", "x": {"absolute": 1}, "y": {"absolute": 2}})],
+    [ready("w", {"type": "computer.sleep", "ms": 300.0})],
+    [ready("s", {"type": "computer.scroll", "dy": 3, "dx": 0})],
+])
+async def test_other_queued_input_between_press_and_keyboard_needs_no_settle(between):
+    from sd_server.session import Session
+
+    session = Session("s")
+    try:
+        out = session._settle_focus([ready("c", {"type": "computer.click", "at": [1, 2]}), *between, ready("k", {"type": "computer.hotkey", "keys": ["cmd", "v"]})])
+    finally:
+        await session.close()
+    assert not any(u["command_id"].startswith("settle_") for u in out)
+
+
+async def test_the_settle_spans_batches_and_counts_time_since_the_press_was_answered(serve, clients):
+    running = await serve(script=lambda: [
+        commands(ready("c1", {"type": "computer.click", "at": [1, 2]})),
+        commands(ready("t1", {"type": "computer.text", "text": "a"}), delay=0.4),
+        commands(ready("c2", {"type": "computer.click", "at": [1, 2]})),
+        commands(ready("t2", {"type": "computer.text", "text": "b"}), delay=0.1),
+        commands(ready("c3", {"type": "computer.click", "at": [1, 2]})),
+        commands(ready("t3", {"type": "computer.text", "text": "c"}), delay=0.1),
+    ])
+    client = clients(running.url, auto_results=False)
+    session = running.sessions[await client.connect()]
+
+    async def answer(command_id, status="succeeded", code=None):
+        await client.wait_for(lambda events: command_id in [cid for _, cid, _ in update_ops(events)])
+        client.send_results({"command_id": command_id, "status": status} | ({"code": code} if code else {}))
+
+    await answer("c1")
+    await answer("t1")
+    await answer("c2", "skipped", "user_input")
+    await answer("t2")
+    await answer("c3")
+    await client.wait_for(lambda events: "t3" in [cid for _, cid, _ in update_ops(events)])
+    ids = [cid for op, cid, _ in update_ops(client.events) if op == "ready"]
+    assert ids == ["c1", "t1", "c2", "t2", "c3", "settle_1", "t3"]
+    sleep = next(u for e in client.events if e["type"] == "computer.commands" for u in e["updates"] if u["command_id"] == "settle_1")
+    assert 0 < sleep["command"]["ms"] < protocol.FOCUS_SETTLE_MS
