@@ -115,7 +115,7 @@ async def _diagnostics(request: web.Request) -> web.Response:
     if (refused := _unauthorized(request)) is not None:
         return refused
     sessions = request.app[SESSIONS]
-    return web.json_response({sid: await s.media.stats() for sid, s in sessions.items() if not s.closed.is_set()})
+    return web.json_response({sid: await s.media.stats() for sid, s in list(sessions.items()) if not s.closed.is_set()})
 
 
 async def _log_media(app: web.Application):
