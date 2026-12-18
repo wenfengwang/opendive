@@ -68,6 +68,7 @@
 | `--reflex`、`--reflex-rules` | `on`、内置表 | 反射层 |
 | `--turn-seconds`、`--turn-patience` | 0.5（建议 0.25）、2.5 | 同 Qwen3-Omni 后端 |
 | `--grounder-url` | 无 | 有它时提示词改为描述写法，Holo 定位 |
+| `--screen-words` | `off` | `ocr`：开口时用 OCR 读画面，屏幕短行作为识别上下文，识别后把读音和屏幕标签相同的片段换成标签（[x2-results.md](x2-results.md)）；要装 `screen-words` 附加依赖 |
 
 ## 六、已知风险
 

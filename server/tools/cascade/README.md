@@ -82,6 +82,7 @@ cd server
   --asr-url http://127.0.0.1:30001/v1 --asr-model Qwen/Qwen3-ASR-1.7B
 # 让执行模型写描述、由 Holo 定位：再加 --grounder-url http://127.0.0.1:8091
 # 其他开关：--judge text|audio|off  --reflex on|off  --reflex-rules FILE  --exec-lines 4  --turn-patience 2.5|off  --chat-extra JSON
+# 屏幕词（识别上下文加读音纠错）：--screen-words ocr，需要 pip install ".[screen-words]"
 ```
 
 `--unit-seconds 0.25` 必须给（默认 1.0）。`--judge audio` 要一个能听音频的模型（`--judge-url`、`--judge-model`，比如 Qwen3-Omni），96 GB 方案里没有它。
