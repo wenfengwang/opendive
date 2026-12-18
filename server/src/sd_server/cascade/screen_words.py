@@ -136,6 +136,17 @@ def correct(text: str, items: Iterable[str], threshold: float = 1.0) -> Fix:
     return Fix(out, tuple(reversed(swaps)))
 
 
+def context(lines: Iterable[str], max_lines: int = 60, max_chars: int = 24) -> str:
+    """The short on-screen lines (labels, names, menu items) as recognition context, comma-separated: at most `max_lines`
+    lines of at most `max_chars` characters, without lines that are only digits, prices or symbols."""
+    kept: list[str] = []
+    for line in lines:
+        line = re.sub(r"[◉○▾✕📄·#]", " ", unicodedata.normalize("NFKC", line)).strip()
+        if line and len(line) <= max_chars and TOKEN.search(line) and not re.fullmatch(r"[\d\s$€¥.,:/%+-]+", line) and line not in kept:
+            kept.append(line)
+    return ", ".join(kept[:max_lines])
+
+
 def rapid_ocr() -> Callable[[Image.Image], list[str]]:
     import numpy as np
     from rapidocr_onnxruntime import RapidOCR

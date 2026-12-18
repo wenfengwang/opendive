@@ -3,11 +3,12 @@ import threading
 import numpy as np
 from PIL import Image
 
-from sd_server.cascade.asr import Buffered
+from sd_server.cascade.asr import Buffered, HttpTranscriber
 from sd_server.cascade.backend import CascadeBackend
 from sd_server.cascade.executor import Executor
 from sd_server.cascade.fake import FakeOpenAI
-from sd_server.cascade.screen_words import Fix, ScreenText, correct, latin_key, phrases
+from sd_server.cascade.calls import Token
+from sd_server.cascade.screen_words import Fix, ScreenText, context, correct, latin_key, phrases
 from sd_server.model.turn_policy import DraftGate
 
 UNIT = 4000
@@ -125,3 +126,35 @@ def test_the_factory_takes_the_pre_roll_and_leaves_the_screen_off_by_default():
     backend = cascade_backend("http://127.0.0.1:9/v1", "m", "http://127.0.0.1:9/v1", "asr", asr_pre_roll=0.5)
     assert backend.pre_roll_samples == 8000 and backend.screen is None
     assert cascade_backend("http://127.0.0.1:9/v1", "m", "http://127.0.0.1:9/v1", "asr").pre_roll_samples == 0
+
+
+def test_recognition_context_is_the_short_on_screen_lines_without_numbers():
+    lines = ["Mini Shop", "Sort: Featured ▾", "Cart: 0", "$59", "Checkout", "Checkout", "1047", "This section describes the terms that apply"]
+    assert context(lines) == "Mini Shop, Sort: Featured, Cart: 0, Checkout"
+    assert context(["a"] * 3 + [str(i) + "x" for i in range(100)], max_lines=3) == "a, 0x, 1x"
+
+
+def test_the_http_transcriber_sends_the_context_of_every_decode_as_the_prompt():
+    server = FakeOpenAI(lambda body: [], transcribe=lambda seconds: "Undo that.")
+    try:
+        screens = iter(["Undo, Inbox", ""])
+        transcriber = HttpTranscriber(server.url, "asr", prompt="desktop", context=lambda: next(screens))
+        for _ in range(2):
+            utterance = transcriber.open()
+            utterance.feed(SPEECH, True)
+            assert utterance.stable(Token()).text == "Undo that."
+        first, second = server.asr_bodies
+        assert b'name="prompt"\r\n\r\ndesktop, Undo, Inbox\r\n' in first
+        assert b'name="prompt"\r\n\r\ndesktop\r\n' in second
+    finally:
+        server.close()
+
+
+def test_screen_words_ocr_wires_one_screen_reader_into_the_recognizer_context_and_the_correction(monkeypatch):
+    import sd_server.cascade.backend as module
+
+    monkeypatch.setattr(module, "rapid_ocr", lambda: (lambda frame: ["Conversation archived.", "Undo"]))
+    backend = module.cascade_backend("http://127.0.0.1:9/v1", "m", "http://127.0.0.1:9/v1", "asr", screen_words="ocr")
+    backend.screen.look(FRAME)
+    assert backend.transcriber.context() == "Conversation archived., Undo"
+    assert backend.screen.lines() == ["Conversation archived.", "Undo"]
