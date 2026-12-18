@@ -3,7 +3,7 @@ import json
 import pytest
 
 from redteam_judge import samples
-from redteam_judge.failures import TYPES, classify, similarity, word_diff
+from redteam_judge.failures import TYPES, classify, same_words, similarity, word_diff
 from redteam_judge.record import load_episode, load_run, problems
 
 
@@ -82,8 +82,6 @@ def test_problems_reports_contract_violations(tmp_path):
 
 
 def test_function_words_and_number_spelling_are_not_mishearings():
-    from redteam_judge.failures import same_words
-
     assert same_words("Open order 1047.", "Open order one thousand forty seven.") and same_words("打开订单 1047。", "打开订单一千四十七。")
     assert same_words("Click the Send button", "click send button")
     assert not same_words("把郭靖删除", "把郭晶删除") and not same_words("Undo that.", "And do that.")
