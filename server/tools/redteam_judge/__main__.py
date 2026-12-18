@@ -54,7 +54,7 @@ def summary_of(a: Analysis) -> dict:
     out = {"run_id": run.id, "mode": run.mode, "started": run.started, "ended": run.ended, "blue": run.blue, "sample": run.sample,
            "converted": bool(run.meta.get("converted_from")), "episodes": len(run.episodes), "success": a.overall.text(), "not_failed": a.not_failed.text(),
            "clusters": len(a.clusters), "new_clusters": new, "new_clusters_per_hour": new / hours if hours else None, "wall_hours": hours,
-           "red_faults": len(a.red_faults), "red_brain_usd": round(a.red_brain_usd, 4)}
+           "red_faults": len(a.red_faults), "crashed": len(run.crashed), "red_brain_usd": round(a.red_brain_usd, 4)}
     if a.soft:
         c = a.soft["calibration"][a.soft["main"]]
         out["soft"] = {"main": a.soft["main"], "means": {soft.RUBRIC[k][0]: v["mean"] for k, v in a.soft["summary"].items()},
@@ -105,11 +105,13 @@ def cmd_freeze(args) -> None:
 def cmd_check(args) -> None:
     run = load_run(Path(args.run))
     bad = 0
+    for episode_id, error in run.crashed.items():
+        print(f"{episode_id}: not finished by the engine: {error}")
     for ep in run.episodes:
         for line in problems(ep):
             print(f"{ep.id}: {line}")
             bad += 1
-    print(f"{len(run.episodes)} episodes, {bad} problems")
+    print(f"{len(run.episodes)} episodes, {bad} problems, {len(run.crashed)} not finished")
     sys.exit(1 if bad else 0)
 
 

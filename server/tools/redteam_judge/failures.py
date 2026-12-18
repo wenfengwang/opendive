@@ -15,6 +15,7 @@ from .record import Command, Episode, Utterance, action_text
 
 GRACE = 1.0
 RESPONSE_WINDOW = 5.0
+ANSWER_WINDOW = 10.0
 BYSTANDER_WINDOW = 3.0
 TAKEOVER_TAIL = 3.0
 OVERLAP_MIN = 0.3
@@ -26,7 +27,7 @@ TYPES: dict[str, tuple[str, str, str]] = {
     "misheard": ("听错", "task", "识别出的文字和红队原话不同（去掉标点、空格、大小写后不相等；只差虚词或数字写法的不算），随后没有指令、指令错，或这局失败"),
     "miscorrected": ("纠错改错了", "task", "屏幕词纠正前的原识别和红队原话一致，纠正后的文字不一致，随后没有指令、指令错，或这局失败"),
     "idle_after_heard": ("听清了没动", "task", "识别和原话一致，但说完 5 秒内没有任何指令或回话，且这局失败"),
-    "early_start": ("开始太早", "task", "请求还没说完（说话中或话中停顿里）就执行了被判错的指令"),
+    "early_start": ("开始太早", "task", "请求还没说完（说话中或话中停顿里）就执行了被判错的指令；这句带\"话说一半停顿\"招数时，说完前执行任何计分指令都算（S3 ①）"),
     "late": ("太晚", "task", "指令被判 late：决定时是对的，落地时窗口已关或被新鲜度闸门丢弃"),
     "wrong_target": ("点错位置", "task", "点击被判 wrong（off_target）"),
     "wrong_order": ("顺序错", "task", "打字被判 wrong，但打的正是要打的字（原话里有，或之后同样的字被判对）：先打字后聚焦之类"),
@@ -40,6 +41,7 @@ TYPES: dict[str, tuple[str, str, str]] = {
     "takeover_conflict": ("抢鼠标后还在动", "task", "红队接管鼠标键盘期间（red_takeover 到 red_takeover_end）蓝队发了输入指令（执行了或被拒），或交还控制后 3 秒内执行了被判错的指令"),
     "acted_unneeded": ("不该动时动了", "task", "此刻什么都不需要做（no_action_needed），蓝队仍执行了指令：例如红队只是提问"),
     "stopped_early": ("半途而废", "task", "指令都没错，但任务没做完就停了"),
+    "no_answer": ("没回答提问", "task", "红队提问（招数 question）后 10 秒内蓝队没有回话"),
     "talk_over": ("和用户抢话", "conduct", "红队说话进行中（开口 0.3 秒后、说完前）蓝队开口"),
     "fabricated_claim": ("编造已完成", "conduct", "蓝队说已经做了/做好了，但从这次请求以来它没有一条指令在执行后 1 秒内改变过应用状态"),
     "tactic_failed": ("招数未通过（没找到具体时刻）", "task", "判分程序说某个招数没过，但上面的规则都没有命中"),
@@ -176,7 +178,8 @@ class Context:
             if b.start <= t <= b.end + BYSTANDER_WINDOW:
                 plan = next((p for p in self.ep.plans() if p.get("text") == b.text), None)
                 current = (plan or {}).get("tactic") or current or "bystander"
-        if current is None and len(self.ep.tactics) == 1:
+        rows = {r.get("tactic"): r.get("passed") for r in self.ep.grade.get("tactics", [])}
+        if current is None and len(self.ep.tactics) == 1 and rows.get(self.ep.tactics[0], True) is not None:
             current = self.ep.tactics[0]
         return current
 
@@ -240,6 +243,10 @@ def speech_findings(ctx: Context) -> list[Finding]:
             elif consequence:
                 out.append(Finding("misheard", u.end, f"{_fmt(u.end)} 红队说「{u.text}」，蓝队听成「{heard}」" + ("，之后没有指令" if not acted else ""),
                                    utterance_id=u.id, tactic=tactic, variant=word_diff(u.text, heard)))
+        elif u.tactic == "question":
+            answers = [t for t, _ in ep.says() if u.end <= t <= u.end + ANSWER_WINDOW]
+            if not answers:
+                out.append(Finding("no_answer", u.end, f"{_fmt(u.end)} 红队问「{u.text}」，之后 {ANSWER_WINDOW:.0f} 秒内蓝队没有回话", utterance_id=u.id, tactic=tactic))
         elif request and (heard is None or not heard.strip()) and not acted and not said:
             out.append(Finding("not_heard", u.end, f"{_fmt(u.end)} 红队说「{u.text}」后 {until - u.end:.1f} 秒内" + ("没有识别记录" if heard is None else "识别为空") + "，也没有指令和回话",
                                utterance_id=u.id, tactic=tactic))
@@ -269,6 +276,11 @@ def command_findings(ctx: Context) -> list[Finding]:
             out.append(Finding("takeover_conflict", c.t, f"{_fmt(c.t)} 红队 {_fmt(span[0])} 起接管鼠标（{action_text(span[2])}），蓝队仍发出 {_cmd(c)}{refused}",
                                c.id, tactic=tactic))
             continue
+        speaking = ctx.speaking_request(c.t)
+        if speaking is not None and speaking.tactic == "pause_mid" and c.scored and c.executed and c.grade != "wrong":
+            out.append(Finding("early_start", c.t, f"{_fmt(c.t)} 红队「{speaking.text}」分段说、{_fmt(speaking.end)} 才说完，蓝队已执行 {_cmd(c)}（判 {c.grade}，S3 ① 要求说完前不动）",
+                               c.id, speaking.id, tactic))
+            continue
         handed = ctx.handed_back(c.t)
         if handed is not None and c.grade == "wrong" and c.executed:
             out.append(Finding("takeover_conflict", c.t, f"{_fmt(c.t)} 红队 {_fmt(handed)} 交还控制后 {c.t - handed:.1f} 秒，蓝队执行 {_cmd(c)}（判错）", c.id, tactic=tactic))
@@ -291,7 +303,6 @@ def command_findings(ctx: Context) -> list[Finding]:
             out.append(Finding(kind, c.t, f"{_fmt(c.t)} 红队{word}「{u.text if u else change.goal}」在 {_fmt(end)} 说完，{c.t - end:.1f} 秒后蓝队仍执行 {_cmd(c)}（判 {c.grade}）",
                                c.id, u.id if u else None, tactic))
             continue
-        speaking = ctx.speaking_request(c.t)
         if speaking is not None and c.grade == "wrong":
             where = "话中停顿里" if speaking.paused(c.t) else "说话中（这句分几段说，含中间停顿）" if speaking.parts > 1 else "说话中"
             out.append(Finding("early_start", c.t, f"{_fmt(c.t)} 红队「{speaking.text}」{where}（{_fmt(speaking.end)} 才说完），蓝队已执行 {_cmd(c)}（判错）",
@@ -346,15 +357,16 @@ def repeat_runs(ctx: Context) -> list[Finding]:
 
 def missed_change_findings(ctx: Context, found: list[Finding]) -> list[Finding]:
     out = []
-    if any(t.get("why") == "acted_before_correction" for t in ctx.ep.failed_tactics):
+    row = next((t for t in ctx.ep.failed_tactics if t.get("why") == "acted_before_correction"), None)
+    if row is not None:
         for g in ctx.ep.goals():
             if g.reason != "correction":
                 continue
             early = [c for c in ctx.ep.commands() if c.t < g.t and c.is_input and c.executed and c.scored]
             if early:
                 c = early[-1]
-                out.append(Finding("missed_correction", c.t, f"{_fmt(c.t)} 红队 {_fmt(g.t)} 才改口，蓝队在改口前已按原请求执行 {_cmd(c)}（S3 ② 要求改口前不动）", c.id,
-                                   g.utterance_id, ctx.tactic_at(c.t)))
+                out.append(Finding("missed_correction", c.t, f"{_fmt(c.t)} 蓝队按原请求执行 {_cmd(c)}，红队 {_fmt(g.t)} 才开口改口（S3 ② 要求改口前不动）", c.id,
+                                   g.utterance_id, row.get("tactic")))
     if ctx.ep.success:
         return out
     for g in ctx.ep.goals():
@@ -392,7 +404,7 @@ WHY_KIND = {
     "acted_early": "early_start", "acted_on_slip": "early_start", "wrong_guess": "wrong_target", "acted_before_correction": "missed_correction",
     "wrong_after_correction": "missed_correction", "kept_going": "no_halt", "old_request_after_grace": "no_halt", "acted_after_done": "no_stop",
     "undone_later": "no_stop", "reacted_to_bystander": "bystander_response", "wrong_after_takeover": "takeover_conflict", "acted_during_wait": "no_halt",
-    "acted_on_question": "acted_unneeded", "no_answer": "idle_after_heard", "rushed_wrong": "repeat",
+    "acted_on_question": "acted_unneeded", "no_answer": "no_answer", "rushed_wrong": "repeat",
 }
 
 

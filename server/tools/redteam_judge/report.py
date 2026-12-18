@@ -90,7 +90,7 @@ def markdown(a: Analysis) -> str:
     if run.sample:
         out += ["> 样例数据：手写的样例记录，不是真实蓝队的运行，数字只说明报告能生成。", ""]
     out += [f"- 模式 {run.mode}；蓝队 {run.blue.get('backend')} @ {run.commit}；{when(run)}；记录目录 `{run.dir}`",
-            f"- 红队故障（大脑出错结束，不算蓝队失败，不进失败组）{len(a.red_faults)} 局；红队大脑花费 {a.red_brain_usd:.4f} 美元",
+            f"- 红队故障（大脑出错结束，不算蓝队失败，不进失败组）{len(a.red_faults)} 局；引擎没跑完、没有记录的局 {len(run.crashed)} 个（不计入任何数字）；红队大脑花费 {a.red_brain_usd:.4f} 美元",
             f"- 主成绩（检查程序判任务成功）：{a.overall.text()}",
             f"- 任务成功且所有招数通过：{a.not_failed.text()}",
             f"- 失败类 {len(a.clusters)} 个，其中本轮首次出现 {sum(c.new for c in a.clusters)} 个", "", "## 按切片的通过率（任务成功，Wilson 95%）", ""]
@@ -353,6 +353,7 @@ def html_report(a: Analysis) -> str:
     if run.sample:
         out.append("<div class='banner'>样例数据：手写的样例记录，不是真实蓝队的运行，数字只说明报告能生成。</div>")
     out.append(f"<p class='muted'>模式 {esc(run.mode)} · 蓝队 {esc(run.blue.get('backend'))} @ {esc(run.commit)} · {esc(when(run))} · 红队故障 {len(a.red_faults)} 局 · "
+               f"引擎没跑完的 {len(run.crashed)} 局 · "
                f"红队大脑花费 ${a.red_brain_usd:.4f} · {esc(run.dir)}</p>")
     new = sum(c.new for c in a.clusters)
     tiles = [("主成绩：任务成功", a.overall.text()), ("任务成功且招数全过", a.not_failed.text()), ("失败类（本轮新）", f"{len(a.clusters)}（{new}）")]

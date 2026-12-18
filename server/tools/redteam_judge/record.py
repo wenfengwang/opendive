@@ -301,6 +301,7 @@ class Run:
     dir: Path
     meta: dict
     episodes: list[Episode]
+    crashed: dict[str, str] = field(default_factory=dict)
 
     @property
     def id(self) -> str:
@@ -339,8 +340,15 @@ def load_run(path: Path) -> Run:
     path = Path(path)
     meta_file = path / "run.json"
     meta = json.loads(meta_file.read_text()) if meta_file.exists() else {}
-    episodes = [load_episode(d) for d in sorted(path.iterdir()) if d.is_dir() and (d / "card.json").exists()]
-    return Run(path, meta, episodes)
+    dirs = [d for d in sorted(path.iterdir()) if d.is_dir() and (d / "card.json").exists()]
+    crashed = {d.name: _last_line(d / "error.txt") for d in dirs if not (d / "grade.json").exists()}
+    return Run(path, meta, [load_episode(d) for d in dirs if d.name not in crashed], crashed)
+
+
+def _last_line(path: Path) -> str:
+    """An episode the engine could not finish has a card and, usually, error.txt with the traceback, but no events or grade."""
+    lines = [line for line in path.read_text().splitlines() if line.strip()] if path.exists() else []
+    return lines[-1][:200] if lines else "no grade.json"
 
 
 def problems(ep: Episode) -> list[str]:
