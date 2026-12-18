@@ -125,3 +125,37 @@ async def test_a_zero_wait_feeds_results_at_the_next_unit_boundary(serve, client
     await until(lambda: fed_units(session))
     unit = fed_units(session)[0]
     assert not unit.early and unit.unit_end - sent < 0.25 + 0.06
+
+
+async def test_at_tenth_second_units_the_cascade_transcribes_the_request_whole_and_once(serve, clients):
+    from sd_server.cascade.asr import Buffered
+    from sd_server.cascade.backend import CascadeBackend
+    from sd_server.cascade.executor import Executor
+    from sd_server.cascade.fake import FakeOpenAI
+    from sd_server.cascade.judge import TextJudge
+    from sd_server.cascade.prompt import TEXT_JUDGE_PROMPT
+    from sd_server.model.turn_policy import DraftGate
+    from test_cascade_e2e import SpokenTrack
+
+    heard = []
+
+    class Recorder:
+        def open(self):
+            return Buffered(lambda audio, token: heard.append(audio) or "click the send button")
+
+    models = FakeOpenAI(lambda body: ["complete"] if body["messages"][0]["content"] == TEXT_JUDGE_PROMPT else ["none"])
+    backend = CascadeBackend(Recorder(), Executor(models.url, "m"), DraftGate(0.25, 0.25, use_judge=True, patience=2.5), judge=TextJudge(models.url, "m"))
+    try:
+        running = await serve(token=TOKEN, backend=lambda: backend, system_prompt="", engine=EngineConfig(unit_seconds=0.1),
+                              media=MediaConfig(first_frame_timeout=5, clock_sync_timeout=3))
+        client = clients(running.url, video=NumberedVideoTrack(), audio=SpokenTrack([(2.0, 3.2)]))
+        await client.connect()
+        await until(lambda: heard, timeout=15)
+        await asyncio.sleep(1.0)
+        assert len(heard) == 1
+        loud = np.flatnonzero(np.abs(heard[0]) > 0.02)
+        speech = heard[0][loud[0]:loud[-1] + 1]
+        assert abs(len(speech) / 16000 - 1.2) < 0.06
+        assert longest_quiet_run(speech) < 80
+    finally:
+        models.close()
