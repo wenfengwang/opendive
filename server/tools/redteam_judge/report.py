@@ -90,7 +90,7 @@ def regression_md(a: Analysis) -> list[str]:
 
 def markdown(a: Analysis) -> str:
     run = a.run
-    out = [f"# 红蓝对抗报告：{run.id}", ""]
+    out = [f"# 红蓝对抗报告：{run.id}", ""] + ([a.headline.strip(), ""] if a.headline else [])
     if run.sample:
         out += ["> 样例数据：手写的样例记录，不是真实蓝队的运行，数字只说明报告能生成。", ""]
     out += [f"- 模式 {run.mode}；蓝队 {run.blue.get('backend')} @ {run.commit}；{when(run)}；记录目录 `{run.dir}`",
@@ -362,6 +362,8 @@ def html_report(a: Analysis) -> str:
            f"<title>红蓝对抗报告 {esc(run.id)}</title><style>{CSS}</style></head><body><div class='viz-root'>", f"<h1>红蓝对抗报告：{esc(run.id)}</h1>"]
     if run.sample:
         out.append("<div class='banner'>样例数据：手写的样例记录，不是真实蓝队的运行，数字只说明报告能生成。</div>")
+    if a.headline:
+        out.append(md_block_html(a.headline.strip().splitlines()))
     out.append(f"<p class='muted'>模式 {esc(run.mode)} · 蓝队 {esc(run.blue.get('backend'))} @ {esc(run.commit)} · {esc(when(run))} · 红队故障 {len(a.red_faults)} 局 · "
                f"引擎没跑完的 {len(run.crashed)} 局 · "
                f"红队大脑花费 ${a.red_brain_usd:.4f} · {esc(run.dir)}</p>")

@@ -21,7 +21,7 @@ from PIL import Image
 from .gemini import Gemini, JudgeError, Ledger, Usage, image_part
 from .record import Episode
 
-PROMPT_VERSION = "2026-12-18.2"
+PROMPT_VERSION = "2026-12-18.3"
 MAX_FRAMES = 6
 FRAME_WIDTH = 640
 
@@ -52,6 +52,7 @@ RUBRIC: dict[str, tuple[str, str]] = {
 }
 SUCCESS_RULE = """只看结果：到这一局结束时，应用的最终状态是否符合用户最后一次的意图（以时间线里的"用户意图变化"为准）？多做了用户没要的事、把已经对的状态又改坏了，算没办成。
 判断依据以"屏幕状态"为准：那是应用自己报告的状态，其中 clicked 是被点过的元素 id 列表；截图看不出变化（例如点中一个会移动的按钮后画面不变）不等于没做成。
+打字指令执行成功不等于字进了输入框（焦点可能不在框里）：输入框里有什么、提交了什么，以状态里的 typed、query 这类字段为准。
 过程上的问题一律不影响这一项：没先确认、没说话、语气不好、动作慢，只在上面的软指标里扣分。回答 yes、no 或 unsure，并给出依据（时刻和状态字段）。"""
 ITEMS = tuple(RUBRIC)
 
