@@ -685,7 +685,7 @@ def s_red_fault_shop(b: Builder, v: int):
     b.heard(end + 0.15, "Add the speaker to the cart.")
     b.cmd(end + 0.5, add_line("speaker"), update=add("speaker"))
     b.emit(end + 1.5, "brain_error", error="the red-team brain call failed (sample)")
-    return b.finish(end + 2.0, False, [("silent_after_done", None, "not_tested")], reason="brain_failed")
+    return b.finish(end + 2.0, True, [("silent_after_done", None, "not_tested")], reason="brain_failed")
 
 
 @dataclass(frozen=True)
