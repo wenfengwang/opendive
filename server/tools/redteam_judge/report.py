@@ -261,8 +261,10 @@ def episode_html(a: Analysis, ep: Episode, frames_store: dict) -> str:
     parts.append(timeline_svg(ep, v, ep.end))
     parts.append('<div class="media">')
     if images:
-        parts.append(f'<figure><img class="frame" data-ep="{esc(ep.id)}" alt="截图" src="{images[0]}"><figcaption><input type="range" class="scrub" data-ep="{esc(ep.id)}" min="0" '
-                     f'max="{len(index) - 1}" value="0"><span class="ft" data-ep="{esc(ep.id)}">{index[0][0]:.2f}s</span>（{len(index)} 张，共 {len(ep.frames())} 张）</figcaption></figure>')
+        start = max([i for i, (t, _) in enumerate(index) if p is not None and t <= p.t + 0.25] or [0])
+        parts.append(f'<figure><img class="frame" data-ep="{esc(ep.id)}" alt="截图" src="{images[index[start][1]]}"><figcaption><input type="range" class="scrub" data-ep="{esc(ep.id)}" min="0" '
+                     f'max="{len(index) - 1}" value="{start}"><span class="ft" data-ep="{esc(ep.id)}">{index[start][0]:.2f}s</span>（{len(index)} 张，共 {len(ep.frames())} 张；'
+                     f'{"打开时停在主要失败的时刻" if p else "打开时是第一张"}）</figcaption></figure>')
     else:
         parts.append("<p class='muted'>这一局没有截图。</p>")
     mix = mix_file(ep)
@@ -369,11 +371,9 @@ def html_report(a: Analysis) -> str:
     out.append("</table><h2>所有发现</h2><table><tr><th>类型</th><th>类别</th><th>局数</th><th>规则</th></tr>")
     out += [f"<tr><td>{esc(TYPES[k][0])} <code>{esc(k)}</code></td><td>{'任务' if TYPES[k][1] == 'task' else '行为'}</td><td>{n}</td><td class='muted'>{esc(TYPES[k][2])}</td></tr>" for k, n in a.finding_counts.items()]
     out.append("</table><h2>软指标（单列，不进主成绩）</h2>")
-    out.append("".join(f"<p>{esc(line)}</p>" if not line.startswith("|") else "" for line in soft_section_md(a) if line and not line.startswith("|")))
-    out.append(md_table_html([line for line in soft_section_md(a) if line.startswith("|")]))
+    out.append(md_block_html(soft_section_md(a)))
     if a.regression:
-        reg = regression_md(a)
-        out.append("<h2>回归集</h2>" + "".join(f"<p>{esc(line)}</p>" for line in reg if line and not line.startswith(("|", "#"))) + md_table_html([l for l in reg if l.startswith("|")]))
+        out.append("<h2>回归集</h2>" + md_block_html([line for line in regression_md(a) if not line.startswith("#")]))
     out.append("<h2>每局</h2><div class='legend'><span><i style='background:var(--series-1)'></i>红队说话</span><span><i style='background:var(--series-5)'></i>旁人</span>"
                "<span><i style='background:var(--series-2)'></i>接管</span><span><i style='background:var(--series-7)'></i>意图变化</span><span><i style='background:var(--series-3)'></i>蓝队说</span>"
                "<span><i style='background:var(--good)'></i>✓ 指令判对</span><span><i style='background:var(--critical)'></i>✗ 判错</span><span><i style='background:var(--warning)'></i>! 太晚</span>"
@@ -385,15 +385,21 @@ def html_report(a: Analysis) -> str:
     return "".join(out)
 
 
-def md_table_html(lines: list[str]) -> str:
+def md_block_html(lines: list[str]) -> str:
+    """Paragraphs, bullet lines and pipe tables of the Markdown sections, in their order."""
     out, open_ = [], False
     for line in lines:
+        if not line.startswith("|"):
+            if open_:
+                out.append("</table>")
+                open_ = False
+            if line.strip():
+                out.append(f"<p>{esc(line.removeprefix('- '))}</p>")
+            continue
         cells = [c.strip().replace("\0", "|") for c in line.replace("\\|", "\0").strip().strip("|").split("|")]
         if set("".join(cells)) <= set("-"):
             continue
-        if line.startswith("| 项") or not open_:
-            if open_:
-                out.append("</table>")
+        if not open_:
             out.append("<table><tr>" + "".join(f"<th>{esc(c)}</th>" for c in cells) + "</tr>")
             open_ = True
             continue

@@ -153,7 +153,7 @@ class Builder:
     card: dict
     rng: random.Random
     events: list[dict] = field(default_factory=list)
-    timeline: list[tuple[float, dict, tuple[int, int] | None]] = field(default_factory=list)
+    updates: list[tuple[float, int, Callable[[dict], None] | None, tuple[int, int] | None]] = field(default_factory=list)
     grades: list[dict] = field(default_factory=list)
     clips: list[tuple[float, np.ndarray]] = field(default_factory=list)
     n_cmd: int = 0
@@ -162,26 +162,24 @@ class Builder:
 
     def __post_init__(self) -> None:
         self.dir = self.root / self.episode_id
-        self.timeline.append((0.0, APPS[self.app](), None))
-        self.emit(0.0, "app_state", state=copy.deepcopy(self.timeline[0][1]))
 
     def emit(self, t: float, kind: str, **data) -> None:
         self.events.append({"t": round(t, 3), "kind": kind, **data})
 
     def state(self, t: float) -> dict:
-        return copy.deepcopy([s for at, s, _ in self.timeline if at <= t][-1])
+        state = APPS[self.app]()
+        for at, _, update, _ in sorted(self.updates, key=lambda u: (u[0], u[1])):
+            if at <= t and update:
+                update(state)
+        return state
 
     def cursor(self, t: float) -> tuple[int, int] | None:
-        return [c for at, _, c in self.timeline if at <= t][-1]
+        moves = [(at, seq, c) for at, seq, _, c in self.updates if at <= t and c is not None]
+        return max(moves)[2] if moves else None
 
     def change(self, t: float, update: Callable[[dict], None] | None, cursor: tuple[int, int] | None = None) -> None:
-        state = self.state(t)
-        if update:
-            update(state)
-        self.timeline.append((t, state, cursor if cursor is not None else self.cursor(t)))
-        self.timeline.sort(key=lambda x: x[0])
-        if update:
-            self.emit(t, "app_state", state=copy.deepcopy(state))
+        """Updates replay in time order, so a change scheduled earlier for a later moment applies on top of what happened before it."""
+        self.updates.append((t, len(self.updates), update, cursor))
 
     def say(self, t: float, text: str, tactic: str | None = None, pause: tuple[int, float] | None = None, uid: str | None = None,
             trigger: dict | None = None, style: dict | None = None, rate: float = 1.0) -> float:
@@ -253,6 +251,12 @@ class Builder:
 
     def finish(self, t: float, success: bool, tactics: list[tuple[str, bool, str]] = (), reason: str = "quiet") -> Path:
         self.emit(t, "episode_end", reason=reason)
+        previous = None
+        for at in [0.0] + sorted({u[0] for u in self.updates if u[2] is not None and u[0] <= t}):
+            state = self.state(at)
+            if state != previous:
+                self.emit(at, "app_state", state=state)
+                previous = state
         frames = self.dir / "frames"
         frames.mkdir(parents=True, exist_ok=True)
         drawn: dict[str, str] = {}
