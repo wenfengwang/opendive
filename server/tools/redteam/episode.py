@@ -40,7 +40,7 @@ from .audio import MixTrack, read_wav, with_pauses, write_wav
 from .brain import BrainView, Plan, ScriptedBrain, first_click, jpeg
 from .card import Card
 from .goals import GOAL_KEY, IDLE, STOP, Goal, Menu, lookup
-from .grading import SegmentRecord, grade_episode, op_of
+from .grading import SegmentRecord, grade_episode, op_of, recorded
 from .relay import RelayVoice
 from .triggers import Moment, TriggerError, evaluate, parse
 from voices import Style, VoiceBank, apply_acoustics
@@ -98,7 +98,7 @@ class Recorder:
 
 
 def state_key(state: dict) -> str:
-    return json.dumps({k: v for k, v in state.items() if k != "clicks"}, sort_keys=True, default=str)
+    return json.dumps(recorded(state), sort_keys=True, default=str)
 
 
 def describe_command(command: dict, size: tuple[int, int] = (1280, 720)) -> str:
@@ -356,7 +356,7 @@ class Episode:
             if key != self.last_state:
                 self.last_state = key
                 self.state_changed_at = self.now()
-                self.rec.emit("app_state", state={k: v for k, v in snap.state.items() if k != "clicks"}, segment=self.seg)
+                self.rec.emit("app_state", state=recorded(snap.state), segment=self.seg)
         for entry in list(getattr(self.ctx.backend, "trace", None) or []):
             if entry.get("said") is not None and id(entry) not in self.heard_ids:
                 self.heard_ids.add(id(entry))

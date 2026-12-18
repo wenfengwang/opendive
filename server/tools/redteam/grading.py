@@ -22,6 +22,14 @@ class SegmentRecord:
     speech_end: float | None
 
 
+def recorded(state: dict) -> dict:
+    """The state as recorded: the page's raw click log becomes the list of element ids clicked, which some checkers read."""
+    out = {k: v for k, v in state.items() if k != "clicks"}
+    if "clicks" in state:
+        out["clicked"] = [c.get("id") for c in state["clicks"] if c.get("id")]
+    return out
+
+
 def op_of(command: dict[str, Any]) -> str:
     return command["type"].removeprefix("computer.")
 
@@ -62,7 +70,7 @@ def grade_episode(events: list[dict], logs: list[Logged], segments: list[Segment
         goal_id = final.state.get(GOAL_KEY) if final else None
         success = segment_success(seg, goals, goal_id, final)
         seg_out.append({"segment": seg.index, "task_id": seg.task.id, "final_goal": goal_id, "success": success,
-                        "final_state": None if final is None else {k: v for k, v in final.state.items() if k != "clicks"}})
+                        "final_state": None if final is None else recorded(final.state)})
         for c in mine:
             landed = c.started if c.gate is None else c.received
             obs = obs_at(seg.history, landed)
