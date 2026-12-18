@@ -208,3 +208,29 @@ def test_the_keep_callback_sees_the_raw_text_including_prose(fake):
 def test_a_line_cut_by_the_token_limit_on_the_wire_is_not_sent(fake):
     server = fake(lambda body: Reply(["click 1,1\n", 'type "hel'], finish="length"))
     assert list(Executor(server.url, "m").stream("S", "go", None, [], [], Token())) == ["click 1,1\n"]
+
+
+def test_early_lines_let_a_finished_click_out_before_its_newline():
+    seen = []
+
+    def pieces():
+        for piece in ["click 500,", "30", "0", "\nscroll 3", "00\n", "click 7,8\n"]:
+            seen.append(piece)
+            yield piece, None
+
+    lines = command_lines(pieces(), 4, early=True)
+    assert next(lines) == "click 500,300\n" and seen[-1] == "0"
+    assert list(lines) == ["scroll 300\n", "click 7,8\n"]
+
+
+def test_early_lines_wait_for_coordinates_that_could_still_grow():
+    def pieces(*texts):
+        return ((t, None) for t in texts)
+
+    assert list(command_lines(pieces("click 500,100", "0\n"), 4, early=True)) == ["click 500,1000\n"]
+    assert list(command_lines(pieces("click 500,50", "\n"), 4, early=True)) == ["click 500,50\n"]
+    assert list(command_lines(pieces("type \"hello 123\"", "\n"), 4, early=True)) == ['type "hello 123"\n']
+
+
+def test_an_early_line_counts_towards_the_most_lines():
+    assert list(command_lines(((t, None) for t in ["click 1,200", "\nclick 2,300", "\nclick 3,400\n"]), 2, early=True)) == ["click 1,200\n", "click 2,300\n"]

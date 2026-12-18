@@ -161,6 +161,18 @@ async def test_at_tenth_second_units_the_cascade_transcribes_the_request_whole_a
         models.close()
 
 
+async def test_a_smaller_audio_prefetch_replaces_the_receivers_jitter_buffer(serve, clients):
+    backend = Recording([None] * 200)
+    running = await serve(token=TOKEN, backend=lambda: backend, system_prompt="", engine=EngineConfig(unit_seconds=0.1),
+                          media=MediaConfig(first_frame_timeout=5, clock_sync_timeout=3, audio_prefetch=1))
+    client = clients(running.url, video=NumberedVideoTrack(), audio=ToneAudioTrack(440.0, 0.5))
+    session = running.sessions[await client.connect()]
+    await until(lambda: len(backend.audio) >= 8)
+    receiver = session.media._receivers["audio"]
+    assert receiver._RTCRtpReceiver__jitter_buffer._keep == 0
+    assert longest_quiet_run(np.concatenate(backend.audio[2:])) < 80
+
+
 async def test_with_a_batch_wait_results_wait_for_the_rest_of_their_batch(serve, clients):
     backend = FakeBackend(["click 100,100\nclick 200,200\n"] + [None] * 100)
     session, client = await start(serve, clients, backend, EngineConfig(unit_seconds=0.1, result_frame_wait=0.0, result_batch_wait=1.0), video=StillAfter(8),

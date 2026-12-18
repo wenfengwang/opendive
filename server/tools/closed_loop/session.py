@@ -67,6 +67,8 @@ class Config:
     click_delay_ms: int = CLICK_DELAY_MS
     settle_seconds: float = SETTLE_SECONDS
     result_frame_wait: float = EngineConfig.result_frame_wait
+    track_lead: float | None = None
+    audio_prefetch: int | None = None
     result_batch_wait: float = EngineConfig.result_batch_wait
 
 
@@ -293,7 +295,9 @@ async def run_episode(ctx: Context, task: Task, cfg: Config, rep: int, workdir: 
     ctx.backend = make_backend(cfg.backend, silence_units=cfg.silence_units, temperature=cfg.temperature, pause=clock.pause, resume=clock.resume,
                                freeze=cfg.freeze, reminder=cfg.reminder, turn=cfg.turn, stop=cfg.stop, turn_seconds=cfg.turn_seconds, turn_patience=cfg.turn_patience, task=task, observe=observe, seed=rep, **options)
     ctx.server.app[CONFIG]["system_prompt"] = ctx.prompt
-    ctx.server.app[CONFIG]["engine"] = EngineConfig(unit_seconds=cfg.unit_seconds, result_frame_wait=cfg.result_frame_wait, result_batch_wait=cfg.result_batch_wait)
+    ctx.server.app[CONFIG]["engine"] = EngineConfig(unit_seconds=cfg.unit_seconds, result_frame_wait=cfg.result_frame_wait, result_batch_wait=cfg.result_batch_wait,
+                                                    track_lead=cfg.track_lead)
+    ctx.server.app[CONFIG]["media"] = MediaConfig(first_frame_timeout=10, clock_sync_timeout=3, audio_prefetch=cfg.audio_prefetch)
 
     speech = clip_for(ctx, task)
     video, audio = ScreenTrack(ctx.desktop, ctx.executor, cursor=cfg.cursor), SpeechTrack(speech, cfg.lead)
@@ -378,6 +382,7 @@ async def run_episode(ctx: Context, task: Task, cfg: Config, rep: int, workdir: 
     session = ctx.server.app[SESSIONS][session_id]
     timings = [t.__dict__ for t in session.engine.timings if t.emitted or not t.listened]
     skipped_units = session.engine.skipped_units
+    tracked = list(session.engine.tracked)
     trace = list(ctx.backend.trace)
     for entry in trace:
         if entry.get("kind") in ("stop", "vet"):
@@ -404,7 +409,7 @@ async def run_episode(ctx: Context, task: Task, cfg: Config, rep: int, workdir: 
                       "gate": c.gate, "status": c.status, "code": c.code, "grade": c.grade, "target": c.target,
                       "capture_error_ms": None if c.captured is None or not sent else min(abs(c.captured - t) for t in sent) * 1000, "reason": c.reason, "slow": c.slow, "repeat": c.repeat, "age_ms": c.age_ms}
                      for c in commands],
-        "speech_end": speech_end, "cue": cue, "grade": result, "unit_timings": [{k: t[k] for k in ("index", "prefill_ms", "first_text_ms", "generate_ms", "behind", "text", "early")} for t in timings if t["text"] or t["generate_ms"] > 50],
+        "speech_end": speech_end, "cue": cue, "grade": result, "tracked": tracked, "unit_timings": [{k: t[k] for k in ("index", "prefill_ms", "first_text_ms", "generate_ms", "behind", "text", "early")} for t in timings if t["text"] or t["generate_ms"] > 50],
         "final_state": None if final is None else {k: v for k, v in final.state.items() if k != "clicks"},
         "history": [[t, o.vt, o.state, o.rects] for t, o in history if o is not None],
     }

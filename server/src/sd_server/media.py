@@ -92,6 +92,7 @@ class MediaConfig:
     audio_ring_seconds: float = 30.0
     first_frame_timeout: float = 5.0
     clock_sync_timeout: float = 2.0
+    audio_prefetch: int | None = None
 
 
 class VideoFrame:
@@ -439,6 +440,8 @@ class MediaIngest:
         self._audio_at: float | None = None
 
     def attach(self, pc: RTCPeerConnection, track) -> None:
+        """`audio_prefetch`, when set, holds audio until that many packets are in instead of `AUDIO_PREFETCH` (4, about 60 ms at 20 ms
+        packets): less delay, less room for reordering."""
         receiver = next(r for r in pc.getReceivers() if r.track is track)
         clock = self.video_clock if track.kind == "video" else self.audio_clock
         self._receivers[track.kind] = receiver
@@ -447,7 +450,8 @@ class MediaIngest:
             self.recovery = VideoRecovery(receiver)
             self._tasks.append(asyncio.ensure_future(self.recovery.run()))
         else:
-            receiver._RTCRtpReceiver__jitter_buffer = AudioJitterBuffer(capacity=AUDIO_JITTER_PACKETS, prefetch=AUDIO_PREFETCH)
+            prefetch = AUDIO_PREFETCH if self.config.audio_prefetch is None else self.config.audio_prefetch
+            receiver._RTCRtpReceiver__jitter_buffer = AudioJitterBuffer(capacity=AUDIO_JITTER_PACKETS, prefetch=prefetch)
         pump = self._pump_video if track.kind == "video" else self._pump_audio
         self._tasks.append(asyncio.ensure_future(pump(track, receiver)))
 
