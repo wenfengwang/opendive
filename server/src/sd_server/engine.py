@@ -1,5 +1,10 @@
 """The unit loop that drives a streaming backend from a session's media and turns its text into commands.
 
+Each unit hands the backend the audio received since the previous unit, so the units together carry every sample once
+whatever the transport delay, and one frame. Command results are held back until a frame captured after they arrived
+is in (at most `result_frame_wait` seconds), so the backend never answers them from a picture of the screen before the
+commands ran; such a frame starts the next unit at once instead of at its boundary.
+
 Updates leave through one ordered outbox. A `ground` update waits there while the grounder finds its description on
 the full-resolution frame the command was decided from; everything behind it waits too, so commands keep the order
 the model wrote them in. An interrupt starts a new generation and whatever the old one still held is dropped.
@@ -26,6 +31,7 @@ from .protocol import CommandResult
 log = logging.getLogger("sd_server")
 
 DECIDED_ON_UNITS = 64
+FRESH_POLL_SECONDS = 0.005
 
 Emit = Callable[[list[dict[str, Any]], FrameRef | None], Awaitable[None]]
 
@@ -35,6 +41,7 @@ class EngineConfig:
     unit_seconds: float = 1.0
     sample_rate: int = 16_000
     max_lag_units: int = 3
+    result_frame_wait: float = 0.3
 
 
 @dataclass
@@ -44,6 +51,7 @@ class UnitTiming:
     frame_seq: int | None
     frame_capture_ntp_ms: int | None
     behind: float = 0.0
+    early: bool = False
     prefill_ms: float = 0.0
     first_text_ms: float | None = None
     generate_ms: float = 0.0
@@ -76,6 +84,10 @@ class Engine:
     _begun: set[str] = field(default_factory=set)
     _decided_on: dict[float, tuple[FrameRef, Image.Image]] = field(default_factory=dict)
     _grounding: ThreadPoolExecutor = field(default_factory=lambda: ThreadPoolExecutor(1, "grounder"))
+    _audio_next: int | None = None
+    _results_at: float | None = None
+    _fresh_after: float | None = None
+    _results_arrived: asyncio.Event = field(default_factory=asyncio.Event)
 
     def add_text(self, text: str) -> None:
         self._texts.append(text)
@@ -87,6 +99,10 @@ class Engine:
             tail = result.status if result.code is None else f"{result.status} ({result.code})"
             lines.append(f"{result.command_id} {detail}: {tail}".replace(" :", ":"))
         self.add_text("Command results: " + "; ".join(lines))
+        if self.config.result_frame_wait > 0:
+            self._results_at = self.clock()
+            self._fresh_after = self._results_at + (self.media.video_clock.offset_estimate() or 0.0)
+            self._results_arrived.set()
 
     async def interrupt(self) -> None:
         self._interrupted = True
@@ -112,25 +128,49 @@ class Engine:
         index = 0
         while True:
             end += unit
-            wait = end - self.clock()
-            if wait > 0:
-                await asyncio.sleep(wait)
+            early = await self._until(end)
+            if early:
+                end = self.clock()
             behind = self.clock() - end
             if behind > unit * self.config.max_lag_units:
                 skipped = int(behind // unit)
                 self.skipped_units += skipped
                 end += skipped * unit
                 behind = self.clock() - end
-            await self._unit(index, end, behind)
+            await self._unit(index, end, behind, early)
             index += 1
 
-    async def _unit(self, index: int, end: float, behind: float) -> None:
-        frame = self.media.video.frame_at(end) or self.media.video.latest()
+    async def _until(self, end: float) -> bool:
+        """Sleeps until `end`; True if a frame that answers held command results came in first."""
+        while (wait := end - self.clock()) > 0:
+            if self._fresh_after is None:
+                self._results_arrived.clear()
+                try:
+                    await asyncio.wait_for(self._results_arrived.wait(), wait)
+                except asyncio.TimeoutError:
+                    return False
+                continue
+            if self._holding(self.media.video.latest()) is False:
+                return True
+            await asyncio.sleep(min(FRESH_POLL_SECONDS, wait))
+        return False
+
+    def _holding(self, frame) -> bool | None:
+        """None: no results are held. True: they wait for a newer frame than `frame`. False: `frame` may answer them."""
+        if self._fresh_after is None or not self._texts:
+            return None
+        if frame is None or self.clock() - self._results_at >= self.config.result_frame_wait:
+            return False
+        shown = self.media.still.shown_until(frame)
+        return shown is not None and shown[0] < self._fresh_after
+
+    async def _unit(self, index: int, end: float, behind: float, early: bool = False) -> None:
+        frame = self.media.video.latest() if early else self.media.video.frame_at(end) or self.media.video.latest()
         if frame is None:
             return
         capture, basis = self.media.stamp(frame)
         ref = FrameRef(capture, frame.width, frame.height, frame.seq, basis)
-        timing = UnitTiming(index, end, frame.seq, ref.capture_ntp_ms, behind=behind)
+        timing = UnitTiming(index, end, frame.seq, ref.capture_ntp_ms, behind=behind, early=early)
         self.timings.append(timing)
         image = frame.image()
         self._decided_on[end] = (ref, image)
@@ -138,7 +178,9 @@ class Engine:
             del self._decided_on[next(iter(self._decided_on))]
         audio = self._audio(end)
         timing.audio_rms = 0.0 if audio is None else float(np.sqrt(np.mean(np.square(audio))))
-        texts, self._texts = self._texts, []
+        texts = []
+        if not self._holding(frame):
+            texts, self._texts, self._fresh_after = self._texts, [], None
         timing.fed = list(texts)
         loop = asyncio.get_running_loop()
         events: asyncio.Queue = asyncio.Queue()
@@ -232,14 +274,15 @@ class Engine:
         return {**placed, "op": "ready", "command": command}
 
     def _audio(self, end: float) -> np.ndarray | None:
-        chunk = self.media.audio.window(end - self.config.unit_seconds, end)
+        ring = self.media.audio
+        if self._audio_next is None:
+            chunk = ring.window(end - self.config.unit_seconds, end)
+        else:
+            chunk = ring.since(max(self._audio_next, ring.start_index))
         if chunk is None:
             return None
-        samples = chunk.float32()
-        want = round(self.config.unit_seconds * self.config.sample_rate)
-        if len(samples) < want:
-            samples = np.pad(samples, (want - len(samples), 0))
-        return samples[-want:]
+        self._audio_next = chunk.end_index
+        return chunk.float32()
 
 
 def describe(command: dict[str, Any]) -> str:

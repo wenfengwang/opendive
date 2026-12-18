@@ -1,0 +1,127 @@
+import asyncio
+import time
+from dataclasses import dataclass, field
+
+import numpy as np
+
+from sd_server.engine import EngineConfig
+from sd_server.media import MediaConfig
+from sd_server.model.fake import FakeBackend
+from sd_server.simclient import NumberedVideoTrack, ToneAudioTrack
+
+from conftest import TOKEN
+
+NTP_UNIX = 2_208_988_800
+
+
+@dataclass
+class Recording(FakeBackend):
+    audio: list[np.ndarray] = field(default_factory=list)
+    ends: list[float] = field(default_factory=list)
+
+    def prefill(self, audio, frame, t):
+        super().prefill(audio, frame, t)
+        if audio is not None:
+            self.audio.append(audio)
+            self.ends.append(t)
+
+
+class StillAfter(NumberedVideoTrack):
+    """Sends `count` frames and then none, like a client that captures on change looking at a still screen."""
+
+    def __init__(self, count: int):
+        super().__init__()
+        self.limit = count
+
+    async def recv(self):
+        if self.count >= self.limit:
+            await asyncio.sleep(3600)
+        return await super().recv()
+
+
+async def start(serve, clients, backend, engine, video=None, **client_options):
+    running = await serve(token=TOKEN, backend=lambda: backend, system_prompt="", engine=engine, media=MediaConfig(first_frame_timeout=5, clock_sync_timeout=3))
+    client = clients(running.url, video=video or NumberedVideoTrack(), audio=ToneAudioTrack(440.0, 0.5), **client_options)
+    session = running.sessions[await client.connect()]
+    return session, client
+
+
+async def until(predicate, timeout=10.0):
+    deadline = time.monotonic() + timeout
+    while not predicate():
+        assert time.monotonic() < deadline, "timed out"
+        await asyncio.sleep(0.01)
+
+
+def updates(client):
+    return [u for e in client.events if e["type"] == "computer.commands" for u in e["updates"]]
+
+
+def longest_quiet_run(audio: np.ndarray) -> int:
+    quiet = np.abs(audio) < 0.01
+    best = run = 0
+    for q in quiet:
+        run = run + 1 if q else 0
+        best = max(best, run)
+    return best
+
+
+async def check_every_sample_arrives(serve, clients, unit):
+    backend = Recording([None] * 200)
+    session, client = await start(serve, clients, backend, EngineConfig(unit_seconds=unit))
+    await until(lambda: len(backend.audio) >= 3 + round(1.5 / unit))
+    chunks = list(backend.audio[2:])
+    assert max(longest_quiet_run(c) for c in chunks) < 80
+    joined = np.concatenate(chunks)
+    assert longest_quiet_run(joined) < 80
+    assert abs(len(joined) / 16000 - (backend.ends[-1] - backend.ends[1])) < 0.08
+
+
+async def test_quarter_second_units_carry_every_audio_sample_once(serve, clients):
+    await check_every_sample_arrives(serve, clients, 0.25)
+
+
+async def test_tenth_second_units_carry_every_audio_sample_once(serve, clients):
+    await check_every_sample_arrives(serve, clients, 0.1)
+
+
+def fed_units(session):
+    return [t for t in session.engine.timings if any(text.startswith("Command results") for text in t.fed)]
+
+
+async def test_results_wait_for_a_frame_captured_after_they_arrived_and_start_a_unit_at_once(serve, clients):
+    backend = FakeBackend(["click 500,500\n"] + [None] * 100)
+    session, client = await start(serve, clients, backend, EngineConfig(unit_seconds=0.25), auto_results=False)
+    await until(lambda: updates(client))
+    await asyncio.sleep(0.4)
+    sent = time.time()
+    client.send_results({"command_id": "cmd_1", "status": "succeeded"})
+    await until(lambda: fed_units(session))
+    unit = fed_units(session)[0]
+    assert unit.frame_capture_ntp_ms / 1000 - NTP_UNIX >= sent - 0.01
+    assert unit.early
+    assert unit.unit_end - sent < 0.2
+
+
+async def test_without_a_new_frame_results_are_held_at_most_the_wait(serve, clients):
+    backend = FakeBackend(["click 500,500\n"] + [None] * 100)
+    session, client = await start(serve, clients, backend, EngineConfig(unit_seconds=0.1, result_frame_wait=0.3), video=StillAfter(8), auto_results=False)
+    await until(lambda: updates(client))
+    await asyncio.sleep(0.8)
+    sent = time.time()
+    client.send_results({"command_id": "cmd_1", "status": "succeeded"})
+    await until(lambda: fed_units(session))
+    waited = fed_units(session)[0].unit_end - sent
+    assert 0.25 <= waited < 0.3 + 0.1 + 0.08
+
+
+async def test_a_zero_wait_feeds_results_at_the_next_unit_boundary(serve, clients):
+    backend = FakeBackend(["click 500,500\n"] + [None] * 100)
+    session, client = await start(serve, clients, backend, EngineConfig(unit_seconds=0.25, result_frame_wait=0.0), video=StillAfter(8), auto_results=False)
+    await until(lambda: updates(client))
+    await asyncio.sleep(0.8)
+    sent = time.time()
+    client.send_results({"command_id": "cmd_1", "status": "succeeded"})
+    await until(lambda: fed_units(session))
+    unit = fed_units(session)[0]
+    assert not unit.early and unit.unit_end - sent < 0.25 + 0.06

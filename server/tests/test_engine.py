@@ -41,11 +41,11 @@ async def until(predicate, timeout=10.0):
 
 async def test_every_unit_prefills_one_audio_chunk_and_one_frame_then_generates(serve, clients):
     backend = FakeBackend([None, None, "click 500,500\n", None])
-    session, client, _ = await start(serve, clients, backend)
+    session, client, _ = await start(serve, clients, backend, engine=EngineConfig(unit_seconds=UNIT, result_frame_wait=0.0))
     await until(lambda: len(backend.calls) >= 5)
 
     assert backend.prompt == "be brief" and backend.resets == 1
-    assert all(call.audio_samples == 4000 for call in backend.calls)
+    assert all(abs(call.audio_samples - 4000) <= 640 for call in backend.calls[1:])
     assert all(call.frame_size == (1280, 720) for call in backend.calls)
     ends = [call.t for call in backend.calls]
     assert all(abs((b - a) - UNIT) < 0.05 for a, b in zip(ends, ends[1:]))
