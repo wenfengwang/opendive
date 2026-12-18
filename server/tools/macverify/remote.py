@@ -26,6 +26,7 @@ API = "https://api.instabox.sh"
 KEY_FILE = Path.home() / ".config/instabox/api-key"
 STATE = Path.home() / ".config/opendive-net/mac.json"
 DESKTOP_SPOT = (1250, 600)
+SAFETY_DELETE_SECONDS = 6 * 3600
 
 
 def api(method: str, path: str, body=None, data: bytes | None = None, timeout: float = 120) -> tuple[int, bytes]:
@@ -59,7 +60,8 @@ def machine() -> str:
 def create() -> None:
     if state().get("id") and not state().get("deleted"):
         sys.exit(f"a Mac is already recorded in {STATE}: {state()['id']}")
-    status, body = api("POST", "/v1/machines", {"templateId": "macos", "acceptMinimumLease": True, "name": "opendive-net-mac"})
+    status, body = api("POST", "/v1/machines", {"templateId": "macos", "acceptMinimumLease": True, "name": "opendive-net-mac",
+                                                "deleteAfterSeconds": SAFETY_DELETE_SECONDS})
     if status >= 300:
         sys.exit(f"create failed: {status} {body[:300]!r}")
     reply = json.loads(body)
