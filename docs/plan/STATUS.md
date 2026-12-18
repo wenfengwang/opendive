@@ -17,3 +17,5 @@
 
 - 12-18 合并 bench（S1/S2/S3 测试台与统一入口 run_scorecard，SCOREBOARD 骨架）。全套 430 项过。测试台自检：脚本直点下限 4 ms（10,778 样本）；不含模型的整条管线下限约 243 ms（引擎 0.25 秒一个单元加执行器点击后固定等 0.14 秒；单元改 0.1 秒后 184 ms），所以要量 ≤300 ms 这档，得先改这两处。S2 扩到 45 种任务×中英文=90，顺手修了 xdotool 打中文丢最后一个字（之前 explore-h/i 的中文结果受影响，影响大小没重量）。命令语言新增 drag/release（只加不改）。OSWorld：本机无硬件虚拟化，只作外部对照，工作量约 7-11 人日，暂缓。待确认：默认提示词"命令成功就回答 none"在 S1 上可能点一次就停；提示词没教拖动。
 - 下一步：eval1（GPU 评测 #1）：同一套成绩单跑三组，旧默认 Qwen3-Omni、级联+Qwen3.8(MTP)、级联+Qwen3-Omni 执行器。
+
+- 12-18 待办（循环每次检查）：InstaBox 真机验证。owner 已同意租 Mac，但升级套餐只能用登录会话（仪表盘或 instabox login），API key 不能调计费接口，所以要 owner 在 instabox.sh 把 org "sxian.wang@gmail.com"（个人 org，org_9590...）升到 Pro（$20/月）。检查办法：`curl -s -H "X-API-Key: $(cat ~/.config/instabox/api-key)" https://api.instabox.sh/v1/orgs` 里 tier 不再是 free。升级后立刻派子 agent：租 macos 模板（--accept-24h-minimum，最低 $12，一个 24 小时租期内做完，结束删除），先查屏幕录制/麦克风/辅助功能权限、音频输入、桌面能否被程序控制，再编译运行 OpenDive 客户端并连我们 GPU 上的服务端做端到端。
