@@ -1,6 +1,6 @@
 # 红蓝对抗：裁判席和档案室
 
-[路线图](sota-plan.md) · [成绩单](SCOREBOARD.md) · [第一轮评测](eval1.md) · [全双工行为测试](bench-s3.md)
+[路线图](sota-plan.md) · [成绩单](SCOREBOARD.md) · [第一轮评测](eval1.md) · [全双工行为测试](bench-s3.md) · [红蓝对抗第一份报告](redteam-report-1.md)
 
 红队（会看屏幕、随机应变的假用户）和蓝队（被测的全双工电脑操作系统）每打完一轮，这一部分负责：读每局记录，给每局失败归类并写出证据，把相同根因的失败聚成一组，请评判模型打软指标，生成报告，维护回归集，往成绩单写一行。代码在 `server/tools/redteam_judge/`，不用 GPU，不进蓝队。
 
