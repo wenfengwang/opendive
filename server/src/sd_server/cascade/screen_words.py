@@ -12,6 +12,7 @@ been transcribed.
 
 import re
 import threading
+import time
 import unicodedata
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
@@ -163,10 +164,13 @@ def rapid_ocr() -> Callable[[Image.Image], list[str]]:
 class ScreenText:
     """The text of the newest frame handed to `look`, read by `read(frame) -> lines` on one background thread. `look`
     never blocks and drops the frame when a read is running. `lines(wait)` waits at most `wait` seconds for a running
-    read and returns the newest finished one (empty before the first)."""
+    read and returns the newest finished one (empty before the first). `read_at` is the wall-clock start and end of the
+    newest finished read."""
 
-    def __init__(self, read: Callable[[Image.Image], list[str]]):
+    def __init__(self, read: Callable[[Image.Image], list[str]], clock: Callable[[], float] = time.time):
         self.read = read
+        self.clock = clock
+        self.read_at: tuple[float, float] | None = None
         self._lock = threading.Lock()
         self._done = threading.Event()
         self._done.set()
@@ -183,10 +187,12 @@ class ScreenText:
         threading.Thread(target=self._read, args=(frame,), daemon=True).start()
 
     def _read(self, frame: Image.Image) -> None:
+        started = self.clock()
         try:
             lines = self.read(frame)
             with self._lock:
                 self._lines = lines
+                self.read_at = (started, self.clock())
         except Exception as error:
             self.error = error
         finally:

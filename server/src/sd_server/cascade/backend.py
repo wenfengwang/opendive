@@ -88,6 +88,7 @@ class _Step:
                 self.record.update(said=self.said, asr_ms=transcript.ms, asr_reused=transcript.reused)
                 if owner.screen is not None and self.said.strip():
                     fix = correct(self.said, owner.screen.lines(owner.screen_wait))
+                    self.record["screen_read"] = owner.screen.read_at
                     if fix.swaps:
                         self.record.update(heard=self.said, said=fix.text, swaps=[list(s) for s in fix.swaps])
                         self.said = fix.text

@@ -101,6 +101,8 @@ def test_the_executor_gets_the_corrected_transcript_and_the_trace_keeps_what_was
         assert call["messages"][-1]["content"][-1]["text"] == "The user said: 撤销刚才的操作。"
         [step] = backend.trace
         assert (step["heard"], step["said"], step["swaps"]) == ("车校刚才的操作。", "撤销刚才的操作。", [["车校", "撤销"]])
+        start, end = step["screen_read"]
+        assert start <= end <= step["times"]["ended"]
         assert looked == [(64, 36)]
     finally:
         server.close()
