@@ -1,10 +1,11 @@
 """Synthesizes many lines ahead of time into the disk cache, optionally also as wav files.
 
     python -m voices.pregen JOBS.json [--out DIR] [--bank BANK.json] [--threads N]
-    python -m voices.pregen --lines LINES.json --voices ID[,ID...] [--styles NAME[,NAME...]] [--out DIR]
+    python -m voices.pregen --lines LINES.json|common|tasks --voices ID[,ID...] [--styles NAME[,NAME...]] [--out DIR]
 
 JOBS.json is a list of {"voice", "text", "style": {...}?, "name"?}; LINES.json is a list of strings or a {"lang": [strings]} map
-(each voice gets the lines of its language). Named styles: plain, casual, hesitant, impatient, fast, slow.
+(each voice gets the lines of its language). "common" is voices/lines.json (short interjections, corrections, hurry-ups);
+"tasks" is every request and cue sentence of closed_loop.tasks. Named styles: plain, casual, hesitant, impatient, fast, slow.
 With --out, writes DIR/<name or hash>.wav and appends one JSON line per item to DIR/index.jsonl.
 ElevenLabs items not yet cached are counted first; the run stops if they would exceed the character budget, and the
 account's character count is printed before and after.
@@ -33,10 +34,25 @@ STYLES = {
 }
 
 
+def read_lines(source: str):
+    if source == "common":
+        return json.loads(Path(__file__).with_name("lines.json").read_text())
+    if source == "tasks":
+        from closed_loop.tasks import TASKS
+
+        lines: dict[str, list[str]] = {}
+        for task in TASKS.values():
+            for text in (task.utterance, task.cue):
+                if text and text not in lines.setdefault(task.lang, []):
+                    lines[task.lang].append(text)
+        return lines
+    return json.loads(Path(source).read_text())
+
+
 def expand(args, bank: VoiceBank) -> list[dict]:
     if args.jobs:
         return json.loads(Path(args.jobs).read_text())
-    lines = json.loads(Path(args.lines).read_text())
+    lines = read_lines(args.lines)
     jobs = []
     for voice_id in args.voices.split(","):
         voice = bank.get(voice_id)

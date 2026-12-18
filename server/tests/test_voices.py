@@ -420,3 +420,33 @@ async def test_remote_engine_renders_through_the_server(tmp_path, monkeypatch):
         assert engine.calls[-1][1] == "Open the settings"
     finally:
         await server.close()
+
+
+def test_elevenlabs_retries_transient_failures_without_charging_twice(eleven, monkeypatch):
+    import urllib.error
+
+    elevenlabs, sent, _ = eleven
+    real = elevenlabs.urllib.request.urlopen
+    failures = [urllib.error.URLError("timed out"), urllib.error.HTTPError("u", 503, "busy", {}, None)]
+
+    def flaky(request, timeout=None):
+        if failures:
+            raise failures.pop(0)
+        return real(request, timeout)
+
+    monkeypatch.setattr(elevenlabs.urllib.request, "urlopen", flaky)
+    monkeypatch.setattr(elevenlabs.time, "sleep", lambda s: None)
+    engine = elevenlabs.FlashEngine()
+    voice = VoiceSpec(id="el", engine="elevenlabs-flash", lang="en", params={"voice_id": "abc"})
+    assert len(engine.render(voice, "Open it", 1.0, None)) == RATE // 2
+    assert engine.ledger.used() == 7
+
+
+def test_pregen_line_sources():
+    from voices.pregen import read_lines
+
+    common = read_lines("common")
+    assert len(common["en"]) >= 20 and len(common["zh"]) >= 20
+    tasks = read_lines("tasks")
+    assert {"en", "zh"} <= set(tasks) and all(len(set(v)) == len(v) for v in tasks.values())
+    assert "Please click the Send button." in tasks["en"]
