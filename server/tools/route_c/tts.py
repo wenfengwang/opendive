@@ -2,7 +2,7 @@
 
     PYTHONPATH=tools:src python -m route_c.tts OUT_DIR --start 0 --count 8000
 
-Writes OUT_DIR/index.json in the format of `closed_loop.tts` (sentence -> wav file) plus OUT_DIR/voices.json (sentence -> voice id,
+Several processes can share the work: `--shard I --shards N` takes every N-th seed into OUT_DIR/shardI. Writes OUT_DIR/index.json in the format of `closed_loop.tts` (sentence -> wav file) plus OUT_DIR/voices.json (sentence -> voice id,
 rate, disfluency). The voice, rate and disfluency follow from the sentence, so a sentence always sounds the same. Needs `piper-tts`
 and the Piper voices under VOICES_HOME.
 """
@@ -36,14 +36,16 @@ def main() -> None:
     p.add_argument("out")
     p.add_argument("--start", type=int, default=0)
     p.add_argument("--count", type=int, default=1000)
+    p.add_argument("--shard", type=int, default=0)
+    p.add_argument("--shards", type=int, default=1)
     args = p.parse_args()
-    out = Path(args.out)
+    out = Path(args.out) / f"shard{args.shard}" if args.shards > 1 else Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     index = json.loads((out / "index.json").read_text()) if (out / "index.json").exists() else {}
     used = json.loads((out / "voices.json").read_text()) if (out / "voices.json").exists() else {}
     bank = VoiceBank.load()
     made = 0
-    for seed in range(args.start, args.start + args.count):
+    for seed in range(args.start + args.shard, args.start + args.count, args.shards):
         g = generate(seed)
         for text in (g.sentence, g.cue):
             if not text or text in index or not verdict(text)[0]:
@@ -54,7 +56,7 @@ def main() -> None:
             index[text] = name
             used[text] = {"voice": voice.id, "rate": style.rate, "disfluency": style.disfluency}
             made += 1
-            if made % 200 == 0:
+            if made % 50 == 0:
                 (out / "index.json").write_text(json.dumps(index, ensure_ascii=False, indent=0))
                 (out / "voices.json").write_text(json.dumps(used, ensure_ascii=False, indent=0))
                 print(f"{made} clips, seed {seed}", flush=True)

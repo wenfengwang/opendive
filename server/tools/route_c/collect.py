@@ -5,7 +5,7 @@
 
 The episodes are those of `cascade.worker` (same backend, same executor prompt, same engine); `--gen A:N` registers the generated
 tasks with seeds A..A+N-1 of `--split` (`train`, `dev` or `all`, see `gen.split`) that pass the leak check, and `--tasks` defaults to
-all of them. `--lead` is the silence before the request (the worker's default is 4 s).
+all of them. `--lead` is the silence before the request (the worker's default is 4 s) and `--quiet` the silence that ends an episode.
 
 Every executor call goes to DIR/calls/TASK_REP.jsonl as it ends: the request body exactly as sent (the picture is stored as
 DIR/img/TASK_REP_N.jpg, the bytes that were sent, and the body names the file instead), the command lines the executor passed on
@@ -23,7 +23,6 @@ from dataclasses import replace
 from pathlib import Path
 
 from closed_loop import session, tasks, worker
-from closed_loop.tts import load as load_clips
 
 from sd_server.cascade.backend import cascade_backend
 from sd_server.cascade.prompt import executor_prompt
@@ -119,6 +118,27 @@ class Recorder:
         judge.ask = wrapped
 
 
+class Clips(dict):
+    """Sentence -> 16 kHz speech, read from the clip directories' indexes when first asked for (thousands of clips, one episode at a time)."""
+
+    def __init__(self, directories: list[Path]):
+        super().__init__()
+        self.files: dict[str, Path] = {}
+        for d in directories:
+            if (d / "index.json").exists():
+                for text, name in json.loads((d / "index.json").read_text()).items():
+                    self.files[text] = d / name
+
+    def __missing__(self, text: str):
+        import scene
+
+        audio = self[text] = scene.load_audio(str(self.files[text]), 16_000)
+        return audio
+
+    def __contains__(self, text: object) -> bool:
+        return text in self.files
+
+
 def gen_ids(spec: str, which: str) -> list[str]:
     start, _, count = spec.partition(":")
     ids = []
@@ -141,6 +161,7 @@ def options() -> tuple[argparse.Namespace, list[str]]:
     p.add_argument("--gen", default="0:100")
     p.add_argument("--split", choices=["train", "dev", "all"], default="train")
     p.add_argument("--lead", type=float, default=1.5)
+    p.add_argument("--quiet", type=float, default=2.5, help="seconds without commands that end an episode (the worker's default is 3)")
     p.add_argument("--policy", choices=["cascade", "scripted"], default="cascade", help="scripted: the perfect-perceiver policy of closed_loop (checks pages, B(t) and checkers; no model, nothing recorded)")
     p.add_argument("--extra-clips", default="")
     p.add_argument("--chat-url", default="http://127.0.0.1:30000/v1")
@@ -175,16 +196,13 @@ def main() -> None:
         Recorder(out, f"{given['task'].id}_{given['seed']}").attach(backend)
         return backend
 
-    base_load, base_run, base_select = worker.load, worker.run_episode, worker.select
+    base_run, base_select = worker.run_episode, worker.select
 
-    def load(directory: Path) -> dict:
-        clips = base_load(directory)
-        for extra in filter(None, args.extra_clips.split(",")):
-            clips.update(base_load(Path(extra)))
-        return clips
+    def load(directory: Path) -> "Clips":
+        return Clips([directory, *map(Path, filter(None, args.extra_clips.split(",")))])
 
     worker.load = load
-    worker.run_episode = lambda ctx, t, cfg, rep, workdir: base_run(ctx, t, replace(cfg, lead=args.lead), rep, workdir)
+    worker.run_episode = lambda ctx, t, cfg, rep, workdir: base_run(ctx, t, replace(cfg, lead=args.lead, quiet=args.quiet), rep, workdir)
     worker.select = lambda spec: ids if spec == "gen" else base_select(spec)
     if args.policy == "scripted":
         sys.argv = [sys.argv[0], "--backend", "scripted", "--scripted", json.dumps({"latency": 0.2, "jitter": 0.0, "idle": "wait 100"}), *rest]

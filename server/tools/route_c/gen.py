@@ -377,7 +377,8 @@ class Builder:
                       o=o["label"], g=c["label"].lower() if self.lang == "en" else c["label"]), [[Val(c["id"], "select", o["id"], (o["id"],), menu=c["id"])]]
 
     def form(self, fields: int, extra: bool = False) -> tuple[str, list[list[Goal]]]:
-        specs = self.p.take(self.d.inputs, fields)
+        pool = [i for i in self.d.inputs if self.lang == "en" or i[1] not in ("email", "code")] or list(self.d.inputs)
+        specs = self.p.take(pool, fields)
         comps = [self.p.input(lab, req=True) for lab, _ in specs]
         values = [sample_value(self.rng, kind, self.lang) for _, kind in specs]
         (label, done) = self.p.take(self.d.buttons)[0]

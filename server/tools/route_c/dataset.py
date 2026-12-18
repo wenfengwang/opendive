@@ -13,6 +13,7 @@ only when no acting command was sent. A call whose pointer, key or text command 
 """
 
 import argparse
+import gzip
 import json
 import re
 from collections import Counter
@@ -58,6 +59,32 @@ def grades(commands: list[dict], lines: list[list]) -> list[str]:
     return out
 
 
+def history(run: Path, task: str, rep: int) -> list:
+    path = run / "history" / f"{task}_{rep}.json.gz"
+    if not path.exists():
+        return []
+    with gzip.open(path, "rt") as f:
+        return json.load(f)
+
+
+def target_rect(snapshots: list, at: float, target: str) -> list[int] | None:
+    """The screen rectangle the first pointer command of `target` falls in, in the world state current at `at`."""
+    m = re.match(r"^(?:click|double|rclick|move|drag)\s+(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)", target)
+    if not m:
+        return None
+    x, y = float(m.group(1)) / 1000 * 1280, float(m.group(2)) / 1000 * 720
+    rects = None
+    for t, _, _, r in snapshots:
+        if t <= at:
+            rects = r
+        else:
+            break
+    if not rects:
+        return None
+    hits = [box for box in rects.values() if box[0] <= x <= box[2] and box[1] <= y <= box[3]]
+    return min(hits, key=lambda b: (b[2] - b[0]) * (b[3] - b[1])) if hits else None
+
+
 def idle_ok(row: dict) -> bool:
     return not any(c["command"]["type"] in ACTING for c in row["commands"])
 
@@ -81,6 +108,7 @@ def build(runs: list[Path], keep_wrong: bool = False, judge: bool = False) -> tu
                 continue
             stats["successful"] += 1
             stats[f"family:{row['spec']}"] += 1
+            snapshots = history(run, row["task"], row["rep"])
             for n, call in enumerate(calls(run, row["task"], row["rep"])):
                 if call["kind"] == "judge":
                     answer = (call.get("answer") or "").strip().lower()
@@ -116,7 +144,8 @@ def build(runs: list[Path], keep_wrong: bool = False, judge: bool = False) -> tu
                 target = "\n".join(text.rstrip("\n") for text, _ in call["lines"])
                 samples.append({"id": f"{row['task']}_{row['rep']}_{n}", "kind": "exec", "task": row["task"], "family": row["spec"], "lang": row["lang"],
                                 "split": split_of(row["task"]), "messages": messages, "target": target,
-                                "first_verb": target.split()[0].lower(), "request": call["body"].get("max_tokens")})
+                                "first_verb": target.split()[0].lower(), "request": call["body"].get("max_tokens"),
+                                "target_rect": target_rect(snapshots, call["started"], target)})
                 stats["kept"] += 1
                 stats[f"verb:{target.split()[0].lower()}"] += 1
     return samples, stats
