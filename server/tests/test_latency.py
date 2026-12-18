@@ -60,3 +60,11 @@ def test_a_closed_loop_directory_reads_the_page_history(tmp_path):
     kind, rows = analyse(tmp_path)
     assert kind == "speech" and round(rows[0]["changed"], 2) == 0.33
     assert summary(rows, "speech")["executor_bound"] == 1
+
+
+def test_without_a_stored_offset_the_page_clock_is_matched_to_the_clicks():
+    from bench.latency import s1_offset
+
+    starts = [1000.0 + 0.5 * k for k in range(10)]
+    run = {"log": [{"hit": (s + 0.003 - 990.0) * 1000} for s in starts], "commands": [{"command": {"type": "computer.click"}, "started": s} for s in starts]}
+    assert abs(s1_offset(run) - 990.0) < 0.01
