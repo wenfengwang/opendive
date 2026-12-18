@@ -4,7 +4,7 @@ Run from server/ with PYTHONPATH=tools:src.
 
     python -m redteam_judge check RUN
     python -m redteam_judge judge RUN [--archive DIR] [--soft] [--judges A:gemini-3.8-flash,...] [--main JUDGE] [--no-state] [--cap USD] [--ledger FILE]
-                                      [--regression SET] [--against COMMIT] [--out DIR]
+                                      [--regression SET] [--against COMMIT] [--out DIR] [--headline FILE]
     python -m redteam_judge freeze RUN --regression SET [--per-signature 1] [--dry-run]     (calls the engine's redteam.modes.freeze)
     python -m redteam_judge diff --regression SET OLD NEW
     python -m redteam_judge scoreboard RUN --scoreboard ../docs/plan/SCOREBOARD.md --gpu TEXT [--note TEXT]
@@ -67,6 +67,8 @@ def cmd_judge(args) -> None:
     run = load_run(Path(args.run))
     archive = Archive(Path(args.archive) if args.archive else run.dir.parent / "archive")
     a = analyze(run, archive)
+    if args.headline:
+        a.headline = Path(args.headline).read_text()
     if args.soft:
         specs = [soft.JudgeSpec.parse(x) for x in args.judges.split(",")]
         a.soft = run_soft(a, archive, specs, args.main or specs[0].name, not args.no_state, args.cap, Path(args.ledger), args.workers)
@@ -132,6 +134,7 @@ def main() -> None:
     j.add_argument("--regression")
     j.add_argument("--against")
     j.add_argument("--out")
+    j.add_argument("--headline", help="a Markdown file whose text opens report.md and report.html (the round's summary in a few sentences)")
     f = sub.add_parser("freeze")
     f.add_argument("run")
     f.add_argument("--regression", required=True)

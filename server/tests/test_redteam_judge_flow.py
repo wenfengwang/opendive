@@ -29,7 +29,7 @@ def test_groups_merge_the_same_cause_across_tasks_and_keep_the_first_round(round
     first = analyze(load_run(rounds / "v1-find"), archive)
     sigs = {c.signature: c for c in first.clusters}
     misheard = sigs["misheard|-"]
-    assert misheard.count == 2 and set(misheard.variants) == {"undo→and do", "撤销→车校"} and set(misheard.langs) == {"en", "zh"}
+    assert misheard.count == 2 and set(misheard.variants) == {"undo", "撤销"} and set(misheard.langs) == {"en", "zh"}
     assert archive.first_seen("no_stop|silent_after_done")["run_id"] == "v1-find", "the earliest round by start time wins, whatever the judging order"
     assert {c.signature: c.new for c in first.clusters}["no_stop|silent_after_done"]
     archive.annotate(later.run, later.clusters)
@@ -207,3 +207,13 @@ def test_undecided_episodes_stay_out_of_the_score_and_judge_disagreements_are_on
     listed = soft.disagreements(results, truth, "j")
     assert {r["episode_id"] for r in listed} == {ep.id for ep in run.episodes if ep.success is False}
     assert soft.calibration(results, truth, "j")["n"] == len(run.episodes) - 1
+
+
+def test_voice_slices_split_engines_and_closed_from_open_source():
+    from redteam_judge.analysis import slice_values
+
+    assert slice_values({"voice_id": "elevenlabs-flash-katie"}, "engine") == ["elevenlabs"]
+    assert slice_values({"voice_id": "piper-vctk-p294"}, "engine") == ["piper"]
+    assert slice_values({"voice_id": "kokoro:am_adam-m"}, "engine") == ["kokoro"]
+    assert slice_values({"voice_id": "elevenlabs-flash-katie"}, "source") == ["ElevenLabs"]
+    assert slice_values({"voice_id": "piper-vctk-p294"}, "source") == ["开源"]

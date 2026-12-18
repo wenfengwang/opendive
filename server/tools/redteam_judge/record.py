@@ -53,6 +53,10 @@ class Utterance:
     planned_at: float | None = None
     speaker: str = "red"
     parts: int = 1
+    spoken: str = ""
+
+    def __post_init__(self) -> None:
+        self.spoken = self.spoken or self.text
 
     def speaking(self, t: float) -> bool:
         return any(a <= t < b for a, b in self.segments)
@@ -181,13 +185,14 @@ class Episode:
                 if e.get("audio") and e["audio"] not in audio[key]:
                     audio[key].append(e["audio"])
         tactics = {e["utterance_id"]: e.get("tactic") for e in self.of(start_kind) if e.get("utterance_id")}
+        spoken = {e["utterance_id"]: e.get("spoken") for e in self.of(start_kind) if e.get("utterance_id") and e.get("spoken")}
         out = []
         for key in order:
             segs = [(a, b if b is not None else self.end) for a, b in spans[key]]
             plan = plans.get(key, {})
             text = " ".join(texts[key]) or plan.get("text", "")
             out.append(Utterance(key, text, segs[0][0], segs[-1][1], segs, audio[key], plan.get("tactic") or tactics.get(key), plan.get("style"),
-                                 plan.get("trigger"), plan.get("t"), speaker, max(len(segs), len(plan.get("segments") or []))))
+                                 plan.get("trigger"), plan.get("t"), speaker, max(len(segs), len(plan.get("segments") or [])), spoken.get(key, "")))
         return out
 
     def utterances(self) -> list[Utterance]:
@@ -269,6 +274,11 @@ class Episode:
             else:
                 break
         return found or (self.frames()[0][1] if self.frames() else None)
+
+    def family_at(self, t: float) -> str:
+        """The family of the task being worked on at `t`: the latest segment_start, or the card's only task."""
+        started = [e.get("task_id") for e in self.of("segment_start") if e["t"] <= t and e.get("task_id")]
+        return _family(started[-1]) if started else self.task_family()
 
     def task_family(self) -> str:
         ids = self.card.get("task_ids") or ["?"]

@@ -1,8 +1,9 @@
 """Everything the report needs about one round: verdicts, failure groups with their first round, pass rates by slice."""
 
 import json
+import re
 from collections import defaultdict
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 
 from closed_loop.report import wilson
@@ -11,7 +12,14 @@ from .clusters import Archive, Cluster, cluster
 from .failures import TYPES, Verdict, classify
 from .record import Run
 
-DIMENSIONS = (("tactic", "招数"), ("persona", "性格"), ("task", "任务"), ("lang", "语言"), ("voice", "声音"), ("engine", "声音引擎"), ("acoustics", "声学环境"))
+DIMENSIONS = (("tactic", "招数"), ("persona", "性格"), ("task", "任务"), ("lang", "语言"), ("voice", "声音"), ("engine", "声音引擎"), ("source", "声音来源"),
+              ("acoustics", "声学环境"))
+CLOSED_ENGINES = frozenset({"elevenlabs"})
+
+
+def engine_of(voice_id: str) -> str:
+    """Voice ids start with the engine: `piper-vctk-p294`, `elevenlabs-flash-katie`, `kokoro:am_adam`."""
+    return re.split(r"[:\-]", voice_id, maxsplit=1)[0]
 
 
 def slice_values(card: dict, dim: str) -> list[str]:
@@ -22,7 +30,9 @@ def slice_values(card: dict, dim: str) -> list[str]:
     if dim == "voice":
         return [str(card.get("voice_id"))]
     if dim == "engine":
-        return [str(card.get("voice_id") or "?").split(":", 1)[0]]
+        return [engine_of(str(card.get("voice_id") or "?"))]
+    if dim == "source":
+        return ["ElevenLabs" if engine_of(str(card.get("voice_id") or "?")) in CLOSED_ENGINES else "开源"]
     return [str(card.get(dim))]
 
 
@@ -56,7 +66,7 @@ class Analysis:
     finding_counts: dict[str, int]
     soft: dict | None = None
     regression: dict | None = None
-    extra: dict = field(default_factory=dict)
+    headline: str = ""
 
     @property
     def decided(self) -> list[Verdict]:
