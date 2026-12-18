@@ -71,6 +71,7 @@ class Call:
         self._headers = {"Content-Type": content_type, **(headers or {})}
         self._response: http.client.HTTPResponse | None = None
         self._sock: socket.socket | None = None
+        self._unbind: Callable[[], None] = lambda: None
 
     def __enter__(self) -> "Call":
         self.token.check()
@@ -84,7 +85,7 @@ class Call:
             self.token.check()
         except BaseException as error:
             self.close()
-            raise self._translate(error) from error
+            self._raise(error)
         if self._response.status >= 400:
             detail = self._response.read()[:500].decode(errors="replace")
             self.close()
@@ -99,23 +100,21 @@ class Call:
         try:
             for raw in self._response:
                 yield raw.decode(errors="replace").rstrip("\r\n")
-        except BaseException as error:
-            raise self._translate(error) from error
+        except Exception as error:
+            self._raise(error)
         self.token.check()
 
     def read(self) -> bytes:
         assert self._response is not None
         try:
             body = self._response.read()
-        except BaseException as error:
-            raise self._translate(error) from error
+        except Exception as error:
+            self._raise(error)
         self.token.check()
         return body
 
     def close(self) -> None:
-        unbind = getattr(self, "_unbind", None)
-        if unbind:
-            unbind()
+        self._unbind()
         if self._response is not None:
             self._response.close()
         self._conn.close()
@@ -130,10 +129,10 @@ class Call:
             except OSError:
                 pass
 
-    def _translate(self, error: BaseException) -> BaseException:
+    def _raise(self, error: BaseException) -> None:
         if self.token.cancelled and isinstance(error, (OSError, http.client.HTTPException, ValueError, AttributeError)):
-            return Cancelled(self.token.reason)
-        return error
+            raise Cancelled(self.token.reason) from error
+        raise error
 
 
 def post_json(url: str, body: dict, token: Token, *, timeout: float = 30.0, headers: dict[str, str] | None = None) -> Call:

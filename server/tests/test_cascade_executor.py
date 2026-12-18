@@ -187,3 +187,8 @@ def test_the_executor_prompts_name_the_line_limit_and_the_pointing_mode():
     assert "at most 4 lines" in grid and "0..1000 grid" in grid and "click 300,800" in grid
     assert "at most 3 lines" in described and "never write coordinates" in described and 'click "the green Save button"' in described
     assert "{" not in grid and "{" not in described
+
+
+def test_a_line_cut_by_the_token_limit_on_the_wire_is_not_sent(fake):
+    server = fake(lambda body: Reply(["click 1,1\n", 'type "hel'], finish="length"))
+    assert list(Executor(server.url, "m").stream("S", "go", None, [], [], Token())) == ["click 1,1\n"]

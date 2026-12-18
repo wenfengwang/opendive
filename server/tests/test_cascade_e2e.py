@@ -1,7 +1,6 @@
 import asyncio
 import time
 
-import numpy as np
 
 from sd_server.cascade.asr import HttpTranscriber
 from sd_server.cascade.backend import CascadeBackend
