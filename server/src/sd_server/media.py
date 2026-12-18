@@ -16,6 +16,17 @@ time stay proportional, and samples older than the ring are overwritten.
 Time. Every frame and every audio sample has a capture time on the sender's wall clock, resolved
 through `RtpClock` when it is asked for, so frames received before the first Sender Report are
 corrected retroactively once it arrives.
+
+Lost audio. Audio is never retransmitted, so a lost packet only delays the packets behind it until the
+jitter buffer gives up on it, after as many newer packets as the buffer holds. aiortc's audio buffer
+holds 16 (320 ms); measured at 1% to 10% loss this put 10% of audio 150 to 250 ms late. Here it holds
+`AUDIO_JITTER_PACKETS` (160 ms) and keeps aiortc's prefetch of 4 packets, which absorbs reordering.
+aiortc also takes a packet to be complete only once the next one is there, so it threw away the
+packet before every loss as well; `AudioJitterBuffer` releases every Opus packet on its own.
+
+Lost video. `VideoRecovery` repeats NACKs for packets still missing and, once aiortc has given up
+on a frame (it sends a PLI then), holds back every decoded frame until a keyframe arrives, asking
+for one again until it does: frames decoded against a lost reference show parts of older pictures.
 """
 
 import asyncio
@@ -30,6 +41,7 @@ from typing import Any
 import av
 import numpy as np
 from aiortc import RTCPeerConnection, codecs
+from aiortc.jitterbuffer import JitterBuffer, JitterFrame
 from aiortc.mediastreams import MediaStreamError
 from aiortc.rtcrtpreceiver import RTCRtpReceiver
 from aiortc.rtp import RtcpSrPacket
@@ -40,6 +52,12 @@ log = logging.getLogger("sd_server")
 
 VIDEO_CLOCK_RATE = 90_000
 AUDIO_CLOCK_RATE = 48_000
+RECOVERY_TICK = 0.02
+NACK_RETRIES = 5
+NACK_INTERVAL = (0.04, 0.15, 0.5)
+KEYFRAME_RETRY = 0.6
+AUDIO_JITTER_PACKETS = 8
+AUDIO_PREFETCH = 4
 VIDEO_SEND_LATENCY = 0.5
 BASIS_STILL = "still_since_capture"
 H264_CONSTRAINED_HIGH = "640c1f"
@@ -160,6 +178,102 @@ class StillFrame:
         if captured is None or still is None or still[0] != frame.seq or still[1] <= captured[0]:
             return captured
         return still[1], BASIS_STILL
+
+
+class AudioJitterBuffer(JitterBuffer):
+    """aiortc's jitter buffer, with every RTP packet a whole frame, which an Opus packet is (RFC 7587 section 4.2).
+
+    Overrides aiortc 1.17's `_remove_frames`, using its `_packets`, `_origin` and `remove`.
+    """
+
+    def _remove_frames(self, keep: int) -> list[JitterFrame]:
+        count = 0
+        while count < self.capacity and self._packets[(self._origin + count) % self.capacity] is not None:
+            count += 1
+        packets = [self._packets[(self._origin + i) % self.capacity] for i in range(max(count - keep, 0))]
+        self.remove(len(packets))
+        return [JitterFrame(data=p._data, timestamp=p.timestamp) for p in packets]
+
+
+class VideoRecovery:
+    """Retransmission requests and keyframe requests of one video receiver, beyond what aiortc does by itself.
+
+    aiortc sends one NACK when it first sees packets missing and, after a frame has waited a second of newer media
+    for them, drops it and sends one PLI. A lost NACK, a lost retransmission or a lost PLI is never repeated, and
+    the macOS client's encoder sends keyframes only when asked, so the picture then stays broken. Here every missing
+    packet is asked for again every `interval` (1.2 times the median time retransmissions took, within
+    `NACK_INTERVAL`) up to `NACK_RETRIES` times, and after a PLI frames are held back until a keyframe arrives, with
+    the PLI repeated every `KEYFRAME_RETRY` seconds until then.
+
+    Uses aiortc 1.17's receiver internals: `_send_rtcp_nack`, `_send_rtcp_pli` and the NACK generator's `missing` set.
+    """
+
+    def __init__(self, receiver: RTCRtpReceiver, clock: Callable[[], float] = time.monotonic):
+        self._clock = clock
+        self._send_nack = receiver._send_rtcp_nack
+        self._send_pli = receiver._send_rtcp_pli
+        self._missing: set[int] = receiver._RTCRtpReceiver__nack_generator.missing
+        receiver._send_rtcp_nack = self._nack
+        receiver._send_rtcp_pli = self._pli
+        self._ssrc: int | None = None
+        self._asked: dict[int, tuple[float, float, int]] = {}
+        self._took: deque[float] = deque(maxlen=32)
+        self._pli_at = 0.0
+        self.awaiting_keyframe = False
+        self.held = 0
+        self.nack_retries = 0
+        self.keyframe_requests = 0
+
+    @property
+    def interval(self) -> float:
+        low, default, high = NACK_INTERVAL
+        if not self._took:
+            return default
+        return min(high, max(low, 1.2 * float(np.median(self._took))))
+
+    async def _nack(self, media_ssrc: int, lost: list[int]) -> None:
+        self._ssrc = media_ssrc
+        now = self._clock()
+        for seq in lost:
+            first, _, count = self._asked.get(seq, (now, now, 0))
+            self._asked[seq] = (first, now, count)
+        await self._send_nack(media_ssrc, lost)
+
+    async def _pli(self, media_ssrc: int) -> None:
+        self._ssrc = media_ssrc
+        self.awaiting_keyframe = True
+        self._pli_at = self._clock()
+        self.keyframe_requests += 1
+        await self._send_pli(media_ssrc)
+
+    def admit(self, frame: av.VideoFrame) -> bool:
+        if frame.key_frame:
+            self.awaiting_keyframe = False
+        elif self.awaiting_keyframe:
+            self.held += 1
+            return False
+        return True
+
+    async def tick(self) -> None:
+        now = self._clock()
+        for seq in [s for s in self._asked if s not in self._missing]:
+            first, _, _ = self._asked.pop(seq)
+            self._took.append(now - first)
+        interval = self.interval
+        due = [seq for seq, (_, last, count) in self._asked.items() if count < NACK_RETRIES and now - last >= interval]
+        if due and self._ssrc is not None:
+            for seq in due:
+                first, _, count = self._asked[seq]
+                self._asked[seq] = (first, now, count + 1)
+            self.nack_retries += len(due)
+            await self._send_nack(self._ssrc, sorted(due))
+        if self.awaiting_keyframe and self._ssrc is not None and now - self._pli_at >= KEYFRAME_RETRY:
+            await self._pli(self._ssrc)
+
+    async def run(self) -> None:
+        while True:
+            await asyncio.sleep(RECOVERY_TICK)
+            await self.tick()
 
 
 class FrameRing:
@@ -316,17 +430,24 @@ class MediaIngest:
         self.audio = AudioRing(self.audio_clock, config.audio_sample_rate, config.audio_ring_seconds)
         self.frames_decoded = {"video": 0, "audio": 0}
         self._receivers: dict[str, RTCRtpReceiver] = {}
+        self.recovery: VideoRecovery | None = None
         self._tasks: list[asyncio.Task] = []
         self._byte_samples: dict[str, tuple[float, int]] = {}
         self._arrivals: deque[float] = deque(maxlen=512)
         self._first_report = asyncio.Event()
         self._started_at = time.monotonic()
+        self._audio_at: float | None = None
 
     def attach(self, pc: RTCPeerConnection, track) -> None:
         receiver = next(r for r in pc.getReceivers() if r.track is track)
         clock = self.video_clock if track.kind == "video" else self.audio_clock
         self._receivers[track.kind] = receiver
         self._tap_sender_reports(receiver, clock, track.kind == "video")
+        if track.kind == "video":
+            self.recovery = VideoRecovery(receiver)
+            self._tasks.append(asyncio.ensure_future(self.recovery.run()))
+        else:
+            receiver._RTCRtpReceiver__jitter_buffer = AudioJitterBuffer(capacity=AUDIO_JITTER_PACKETS, prefetch=AUDIO_PREFETCH)
         pump = self._pump_video if track.kind == "video" else self._pump_audio
         self._tasks.append(asyncio.ensure_future(pump(track, receiver)))
 
@@ -380,6 +501,8 @@ class MediaIngest:
         try:
             while True:
                 frame = await track.recv()
+                if self.recovery and not self.recovery.admit(frame):
+                    continue
                 now, wall = time.monotonic(), self._wall()
                 clock.set_origin(self._rtp_origin(receiver))
                 clock.note_arrival(frame.pts, wall)
@@ -398,9 +521,14 @@ class MediaIngest:
                 clock.set_origin(self._rtp_origin(receiver))
                 clock.note_arrival(frame.pts, self._wall())
                 self.audio.push(frame, frame.pts)
+                self._audio_at = time.monotonic()
                 self.frames_decoded["audio"] += 1
         except MediaStreamError:
             return
+
+    def audio_gap(self) -> float | None:
+        """Seconds since the last audio frame arrived; None before the first."""
+        return None if self._audio_at is None else time.monotonic() - self._audio_at
 
     def _fps(self) -> float | None:
         recent = [t for t in self._arrivals if t >= time.monotonic() - 5]
@@ -433,6 +561,9 @@ class MediaIngest:
                 "dropped_from_ring": self.video.dropped,
                 "capture_basis": capture[1] if capture else None,
                 "latest_age_s": (time.monotonic() - latest.received_at) if latest else None,
+                "held_until_keyframe": self.recovery.held if self.recovery else 0,
+                "keyframe_requests": self.recovery.keyframe_requests if self.recovery else 0,
+                "nack_retries": self.recovery.nack_retries if self.recovery else 0,
             },
             "audio": {
                 "source": self.audio.source_format or None,

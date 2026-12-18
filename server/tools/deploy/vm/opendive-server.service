@@ -1,0 +1,17 @@
+[Unit]
+Description=OpenDive sd_server behind Caddy
+After=network-online.target opendive-boot.service
+Requires=opendive-boot.service
+
+[Service]
+User=opendive
+EnvironmentFile=/etc/opendive/address.env
+EnvironmentFile=/etc/opendive/server.env
+Environment=PYTHONPATH=/opt/opendive/server/src:/opt/opendive/server/tools
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/opendive/venv/bin/python -m ${SD_MODULE} --host 127.0.0.1 --port 8080 --token-file /etc/opendive/token --public-address ${PUBLIC_ADDRESS} --udp-ports ${UDP_PORTS} $SD_ARGS
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

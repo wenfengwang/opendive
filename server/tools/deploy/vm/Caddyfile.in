@@ -1,0 +1,15 @@
+{
+	default_sni @PUBLIC_ADDRESS@
+	servers {
+		protocols h1 h2
+	}
+}
+
+https://@PUBLIC_ADDRESS@ {
+	tls {
+		issuer acme {
+			profile shortlived
+		}
+	}
+	reverse_proxy 127.0.0.1:8080
+}
