@@ -18,6 +18,7 @@ from pathlib import Path
 from sd_server.model.qwen_turn import PATIENCE, parse_patience
 
 from .desktop import Desktop
+from .executor import CLICK_DELAY_MS, SETTLE_SECONDS
 from .policy import ScriptedPolicy
 from .session import SID, Config, Context, run_episode, to_obs
 from .tasks import HEADLINE, S2, TASKS
@@ -55,7 +56,12 @@ async def main_async(args: argparse.Namespace) -> None:
     (out / "history").mkdir(parents=True, exist_ok=True)
     cfg = Config(backend=args.backend, unit_seconds=args.unit_seconds, silence_units=args.silence_units, temperature=args.temperature,
                  freeze=args.freeze, reminder=args.reminder, turn=args.turn, stop=args.stop, turn_seconds=args.turn_seconds, turn_patience=args.turn_patience, tempo=args.tempo, gate=args.gate, prompt=args.prompt,
-                 scripted=json.loads(args.scripted) if args.scripted else {})
+                 scripted=json.loads(args.scripted) if args.scripted else {}, cascade=json.loads(args.cascade) if args.cascade else {},
+                 click_delay_ms=args.click_delay_ms, settle_seconds=args.settle_seconds)
+    if args.backend == "cascade":
+        if not cfg.cascade:
+            raise SystemExit("--backend cascade needs --cascade JSON with chat_url and chat_model")
+        cfg.turn, cfg.prompt = "draft", f"cascade:{cfg.cascade.get('lines', 4)}"
     holder: dict = {}
     if args.backend == "fake":
         from bench.fake_vllm import FakeChat
@@ -106,7 +112,9 @@ def main() -> None:
     p.add_argument("--rep-start", type=int, default=0)
     p.add_argument("--shard", type=int, default=0)
     p.add_argument("--shards", type=int, default=1)
-    p.add_argument("--backend", default="qwen", choices=["qwen", "scripted", "fake"], help="fake: the qwen path against a stand-in chat endpoint that answers like the scripted policy")
+    p.add_argument("--backend", default="qwen", choices=["qwen", "scripted", "fake", "cascade"],
+                   help="fake: the qwen path against a stand-in chat endpoint that answers like the scripted policy; cascade: the route B backend (--cascade)")
+    p.add_argument("--cascade", help="JSON of cascade_backend options: chat_url, chat_model, asr_url, asr_model, lines, judge, reflex, extra, ...")
     p.add_argument("--freeze", action="store_true")
     p.add_argument("--reminder", action="store_true", help="append a reminder to every command-results text")
     p.add_argument("--turn", default="silence", choices=["silence", "draft"], help="silence: TurnBackend with --silence-units; draft: GatedTurnBackend with the draft policy")
@@ -118,6 +126,8 @@ def main() -> None:
     p.add_argument("--gate", default="boundary", choices=["boundary", "swift", "off"])
     p.add_argument("--unit-seconds", type=float, default=0.25)
     p.add_argument("--silence-units", type=int, default=2)
+    p.add_argument("--click-delay-ms", type=int, default=CLICK_DELAY_MS, help="executor: xdotool delay between press and release of a click")
+    p.add_argument("--settle-seconds", type=float, default=SETTLE_SECONDS, help="executor: wait after a command before its result goes back")
     p.add_argument("--temperature", type=float, default=0.2)
     p.add_argument("--prompt", default="prompt_wait.txt")
     p.add_argument("--scripted", help="JSON of ScriptedPolicy options: latency, jitter, aim_sigma, slip")

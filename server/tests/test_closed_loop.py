@@ -318,3 +318,18 @@ def test_grade_shares_split_late_by_cause():
                           cmd("wrong", "after_done"), cmd("wrong", "off_target"), cmd("neutral")], "grade": {"missed_windows": 2}}]
     shares = report.grade_shares(rows)
     assert shares == {"correct": 1, "wrong": 1, "late_world": 1, "late_dropped": 1, "late_repeat": 2, "after_done": 1, "missed": 2}
+
+
+def test_click_delay_is_a_parameter():
+    assert plan({"type": "computer.click", "at": [5, 5]}, Pointer(), (1280, 720)).steps[-1].argv[4] == "40"
+    assert plan({"type": "computer.click", "at": [5, 5]}, Pointer(), (1280, 720), click_delay_ms=0).steps[-1].argv[4] == "0"
+
+
+def test_cascade_backend_and_prompt_from_options():
+    from sd_server.cascade.backend import CascadeBackend
+    from sd_server.cascade.prompt import executor_prompt
+
+    backend = policy.make_backend("cascade", silence_units=2, temperature=0.2, pause=None, resume=None, freeze=False, turn_seconds=0.25, turn_patience=None,
+                                  cascade={"chat_url": "http://127.0.0.1:1/v1", "chat_model": "m", "asr_url": "http://127.0.0.1:2/v1", "lines": 2, "reflex": False})
+    assert isinstance(backend, CascadeBackend) and backend.reflex is None and backend.executor.max_lines == 2 and backend.policy.patience is None
+    assert policy.prompt_text("cascade:2") == executor_prompt(2) and policy.prompt_text("cascade") == executor_prompt(4)

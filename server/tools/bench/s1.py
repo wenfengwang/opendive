@@ -2,7 +2,8 @@
 was clicked. Reaction time = hit time - appearance time (both `performance.now()` of the page: the appearance is the animation frame
 that first draws the target, the hit is the `mousedown` event's time stamp).
 
-    python -m bench.s1 --driver direct|scripted|fake|qwen --out DIR [--reps N] [--lang en|zh] [--size 64 --max-live 1 --respawn 0 --interval 0 --life 6000 --duration 60]
+    python -m bench.s1 --driver direct|scripted|fake|qwen|cascade --out DIR [--reps N] [--lang en|zh] [--size 64 --max-live 1 --respawn 0 --interval 0 --life 6000 --duration 60]
+                       [--unit-seconds 0.25 --click-delay-ms 40 --settle-seconds 0.1] [--task-prompt on|off] [--cascade JSON]
 
 Drivers:
   direct    a loop that reads the page's own state and clicks with xdotool, no server: the floor of the page, X and xdotool
@@ -10,6 +11,10 @@ Drivers:
             the floor of the whole pipeline
   fake      the `qwen` path (draft, completeness judge, warm-up, follow-ups) against a stand-in chat endpoint that answers like `scripted`
   qwen      the default backend against the chat endpoint in SD_OPENAI_URL (Qwen3-Omni on vLLM)
+  cascade   the route B backend (speech recognition, text judge, executor model), options in --cascade
+
+The model drivers get TASK_PROMPT appended to their system prompt (--task-prompt off: the prompt as it is), the same text for
+every backend: the default prompts end a request once a command succeeded, and this test is one request that goes on.
 
 For every driver but `direct` the user first says "Start, and click the dots as fast as they appear." and targets start when the speech ends.
 Rows go to DIR/s1.jsonl; `python -m bench.s1_report DIR` prints the tables.
@@ -29,6 +34,7 @@ from pathlib import Path
 import numpy as np
 
 from closed_loop.desktop import Desktop
+from closed_loop.executor import CLICK_DELAY_MS, SETTLE_SECONDS
 from closed_loop.policy import ScriptedPolicy
 from closed_loop.session import SID, Config, Context, run_episode, setup_app, to_obs
 from closed_loop.tasks import Task
@@ -36,6 +42,12 @@ from closed_loop.tasks_more import S1_UTTERANCE, target_task
 from closed_loop.world import WorldClock
 
 from .fake_vllm import FakeChat
+
+TASK_PROMPT = """
+This request is a continuing test, not a single action: red dots keep appearing one after another until the time is up.
+Each time command results arrive, look at the new picture: if a red dot is on the screen, click its center; if there is none, answer: wait 100.
+A click that succeeded does not end this request. Answer none only when the page says the time is up.
+"""
 
 
 @dataclass(frozen=True)
@@ -128,12 +140,17 @@ def run_direct(ctx: Context, lang: str, params: Params, workdir: Path, poll: flo
     return {"driver": "direct", "lang": lang, "params": asdict(params), **summarize(final)}
 
 
-def episode_config(driver: str, params: Params, temperature: float = 0.2, unit_seconds: float = 0.25) -> Config:
+def episode_config(driver: str, params: Params, temperature: float = 0.2, unit_seconds: float = 0.25, waits: dict | None = None, task_prompt: bool = True,
+                   cascade: dict | None = None) -> Config:
     span = params.duration + 2.5
-    common = {"max_after_speech": span, "quiet": span + 10, "no_response": span, "unit_seconds": unit_seconds}
+    common = {"max_after_speech": span, "quiet": span + 10, "no_response": span, "unit_seconds": unit_seconds, **(waits or {})}
     if driver == "scripted":
         return Config(backend="scripted", scripted={"latency": 0.0, "jitter": 0.0, "idle": "wait 30"}, **common)
-    return Config(backend="qwen", turn="draft", prompt="turn", turn_seconds=0.25, stop="none", temperature=temperature, **common)
+    extra = TASK_PROMPT if task_prompt else ""
+    if driver == "cascade":
+        assert cascade
+        return Config(backend="cascade", turn="draft", prompt=f"cascade:{cascade.get('lines', 4)}", turn_seconds=0.25, cascade=cascade, prompt_extra=extra, **common)
+    return Config(backend="qwen", turn="draft", prompt="turn", turn_seconds=0.25, stop="none", temperature=temperature, prompt_extra=extra, **common)
 
 
 def oracle(holder: dict):
@@ -144,18 +161,22 @@ def oracle(holder: dict):
     return answer
 
 
-async def run_engine(ctx: Context, driver: str, lang: str, params: Params, workdir: Path, rep: int, holder: dict | None = None, unit_seconds: float = 0.25) -> dict:
+async def run_engine(ctx: Context, driver: str, lang: str, params: Params, workdir: Path, rep: int, holder: dict | None = None, unit_seconds: float = 0.25,
+                     waits: dict | None = None, task_prompt: bool = True, cascade: dict | None = None) -> dict:
     t = task(lang, params)
     if holder is not None:
         holder["policy"] = ScriptedPolicy(t, lambda: to_obs(ctx.world.latest(SID), t.app), latency=0.0, jitter=0.0, idle="wait 30")
-    row = await run_episode(ctx, t, episode_config(driver, params, unit_seconds=unit_seconds), rep, workdir)
+    cfg = episode_config(driver, params, unit_seconds=unit_seconds, waits=waits, task_prompt=task_prompt, cascade=cascade)
+    row = await run_episode(ctx, t, cfg, rep, workdir)
     last = row["history"][-1][2] if row["history"] else {}
     final = {**row["final_state"], "clicks": last.get("clicks", [])}
     first = next((c["received"] - row["speech_end"] for c in row["commands"]), None)
-    return {"driver": driver, "lang": lang, "rep": rep, "params": asdict(params), "unit_seconds": unit_seconds, **summarize(final), "breakdown": breakdown(final, row["commands"]),
+    return {"driver": driver, "lang": lang, "rep": rep, "params": asdict(params), "unit_seconds": unit_seconds, "click_delay_ms": cfg.click_delay_ms, "settle_seconds": cfg.settle_seconds,
+            "task_prompt": task_prompt, "cascade": cascade, **summarize(final), "breakdown": breakdown(final, row["commands"]),
             "n_commands": row["n_commands"], "n_dropped": row["n_dropped"], "first_command_s": first, "grade": row["grade"]["counts"],
             "model_calls": len(row["model_calls"]), "skipped_units": row["skipped_units"], "speech_end": row["speech_end"],
-            "commands": [{k: c[k] for k in ("command", "captured", "received", "started", "finished", "status", "grade")} for c in row["commands"]], "answers": [m.get("text", "")[:80] for m in row["model_calls"]]}
+            "commands": [{k: c[k] for k in ("command", "captured", "received", "started", "finished", "status", "grade")} for c in row["commands"]],
+            "answers": [(m.get("text") or m.get("reply") or "")[:80] for m in row["model_calls"]], "model_calls_trace": row["model_calls"]}
 
 
 def stand_in_speech(seconds: float = 1.6) -> np.ndarray:
@@ -181,7 +202,7 @@ async def run(args: argparse.Namespace) -> list[dict]:
     clips = load_clips(args.clips)
     for text in S1_UTTERANCE.values():
         if text not in clips:
-            if args.driver == "qwen":
+            if args.driver in ("qwen", "cascade"):
                 raise SystemExit(f"no clip for {text!r}: pass --clips (python -m closed_loop.tts VOICES CLIPS)")
             clips[text] = stand_in_speech()
     desktop = Desktop(args.display)
@@ -204,7 +225,9 @@ async def run(args: argparse.Namespace) -> list[dict]:
                 row = await asyncio.get_running_loop().run_in_executor(None, run_direct, ctx, args.lang, p, workdir)
                 row["rep"] = rep
             else:
-                row = await run_engine(ctx, args.driver, args.lang, p, workdir, rep, holder, args.unit_seconds)
+                waits = {"click_delay_ms": args.click_delay_ms, "settle_seconds": args.settle_seconds}
+                row = await run_engine(ctx, args.driver, args.lang, p, workdir, rep, holder, args.unit_seconds, waits, args.task_prompt == "on",
+                                       json.loads(args.cascade) if args.cascade else None)
             row["cond"] = args.cond or args.driver
             rows.append(row)
             with (out / "s1.jsonl").open("a") as f:
@@ -220,7 +243,7 @@ async def run(args: argparse.Namespace) -> list[dict]:
 
 def parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser()
-    p.add_argument("--driver", choices=["direct", "scripted", "fake", "qwen"], default="direct")
+    p.add_argument("--driver", choices=["direct", "scripted", "fake", "qwen", "cascade"], default="direct")
     p.add_argument("--out", required=True)
     p.add_argument("--cond", help="label of the condition in the rows (default: the driver)")
     p.add_argument("--reps", type=int, default=1)
@@ -228,6 +251,10 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--display", type=int, default=120)
     p.add_argument("--clips", help="the directory `python -m closed_loop.tts` wrote; needed for --driver qwen")
     p.add_argument("--unit-seconds", type=float, default=0.25, help="the engine's unit (closed-loop drivers)")
+    p.add_argument("--click-delay-ms", type=int, default=CLICK_DELAY_MS, help="xdotool's delay after a click (closed-loop drivers)")
+    p.add_argument("--settle-seconds", type=float, default=SETTLE_SECONDS, help="the executor's wait after an input before it reports the result (closed-loop drivers)")
+    p.add_argument("--task-prompt", choices=["on", "off"], default="on", help="append TASK_PROMPT to the system prompt of the model drivers")
+    p.add_argument("--cascade", help="JSON of cascade_backend options for --driver cascade (chat_url, chat_model, asr_url, ...)")
     defaults = Params()
     p.add_argument("--size", type=int, default=defaults.size, help="target diameter in pixels of the 1280x720 screen")
     p.add_argument("--max-live", type=int, default=defaults.max_live, help="targets on screen at once")

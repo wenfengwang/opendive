@@ -100,8 +100,20 @@ class ScriptedPolicy:
             yield line
 
 
+def cascade_from(options: dict, turn_seconds: float, turn_patience: float | None):
+    from sd_server.cascade.backend import cascade_backend
+
+    given = dict(options)
+    return cascade_backend(given.pop("chat_url"), given.pop("chat_model"), given.pop("asr_url", "http://127.0.0.1:30001/v1"), given.pop("asr_model", "Qwen/Qwen3-ASR-1.7B"),
+                           seconds=turn_seconds, patience=turn_patience, **given)
+
+
 def make_backend(kind: str, *, silence_units: int, temperature: float, pause: Callable[[], None], resume: Callable[[], None], freeze: bool, reminder: bool = False,
-                 task: Task | None = None, observe: Callable[[], Obs | None] | None = None, turn: str = "silence", stop: str = "none", turn_seconds: float = 0.25, turn_patience: float | None = PATIENCE, **scripted: float):
+                 task: Task | None = None, observe: Callable[[], Obs | None] | None = None, turn: str = "silence", stop: str = "none", turn_seconds: float = 0.25, turn_patience: float | None = PATIENCE,
+                 cascade: dict | None = None, **scripted: float):
+    if kind == "cascade":
+        assert not freeze and not reminder and stop == "none" and cascade
+        return cascade_from(cascade, turn_seconds, turn_patience)
     if kind == "qwen" and turn == "draft":
         assert not freeze and not reminder
         return qwen_backend(os.environ.get("SD_OPENAI_URL", "http://127.0.0.1:8000/v1"), os.environ.get("SD_OPENAI_MODEL", "qwen3omni"), "draft", turn_seconds, stop, temperature, turn_patience)
@@ -120,4 +132,8 @@ def make_backend(kind: str, *, silence_units: int, temperature: float, pause: Ca
 def prompt_text(name: str) -> str:
     if name == "turn":
         return TURN_PROMPT
+    if name.startswith("cascade"):
+        from sd_server.cascade.prompt import executor_prompt
+
+        return executor_prompt(int(name.partition(":")[2] or 4))
     return next(d / name for d in PROMPTS if (d / name).exists()).read_text()
