@@ -1,5 +1,6 @@
 """Script cards: one per episode, hidden from the assistant. A card chains one to three tasks into one session, gives the user a persona,
-assigns each tactic to a task, and fixes the language, the voices and the acoustic environment.
+assigns each tactic to a task, and fixes the language, the voices and the acoustic environment (laptop office at the least: clean
+synthetic speech is easier to recognize than real users, see redteam-voices.md).
 
 A share of users (`eleven_share`) speak with an ElevenLabs voice (accented English, regional Chinese; Chinese with v3, because Flash
 misreads Chinese characters); a card with the code-switching tactic gets one more often, because the Piper voices of one language
@@ -18,7 +19,7 @@ from .tactics import PERSONAS, TACTICS, WRONG_NAMES
 
 CLICK_FIRST = ("form_send", "form_reset", "settings_dark", "shop_add", "shop_checkout", "todo_check2", "radio_shipping", "table_sort", "read_delayed",
                "dialog_keep", "settings_two", "table_check", "shop_sort", "select_country", "search_filter", "read_reply", "dialog_confirm", "todo_add", "form_name")
-ACOUSTICS = (("clean", 0.3), ("laptop_quiet", 0.25), ("laptop_office", 0.2), ("cafe", 0.15), ("far_field", 0.1))
+ACOUSTICS = (("laptop_office", 0.5), ("cafe", 0.3), ("far_field", 0.2))
 CODE_SWITCH_ELEVEN = 0.8
 ELEVEN_ENGINE = {"en": "elevenlabs-flash", "zh": "elevenlabs-v3"}
 TRANSFORM_FOLLOW_CLASH = {("pause_mid", "correction"), ("self_repair", "correction"), ("rapid_fire", "correction")}
