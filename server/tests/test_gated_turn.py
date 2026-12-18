@@ -291,8 +291,7 @@ def test_speech_just_before_the_patience_drops_the_held_draft():
     out = run(backend, [SPEECH, SPEECH] + [SILENCE] * 9 + [SPEECH] + [SILENCE] * 9)
     assert text(sum(out, [])) == ""
     assert drafts(backend) == [("discarded: speech resumed", "unfinished")]
-    out = run(backend, [SILENCE])
-    assert text(out[0]) == "click 2,2\n"
+    assert text(feed(backend, SILENCE, 0.25 * 22)) == "click 2,2\n"
     assert backend.respond.calls[-1][0] == 13 * UNIT
 
 
