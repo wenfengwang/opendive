@@ -1303,6 +1303,964 @@
     "language_code": "zh"
    },
    "source": "ElevenLabs library Loh - Singapore Mandarin; voice library, rate 1.0, no cloning"
+  },
+  {
+   "id": "qwen3tts-us-1",
+   "engine": "qwen3tts",
+   "lang": "en",
+   "accent": "us",
+   "gender": "female",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "mode": "clone",
+    "ref": "us-1.flac",
+    "ref_text": "During the epoch, a majority of the city's buildings were erected."
+   },
+   "source": "Qwen3-TTS-12Hz-1.7B-Base (Apache-2.0) clone of Common Voice 17.0 en test (CC0) clip common_voice_en_17746709.mp3"
+  },
+  {
+   "id": "qwen3tts-us-2",
+   "engine": "qwen3tts",
+   "lang": "en",
+   "accent": "us",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "mode": "clone",
+    "ref": "us-2.flac",
+    "ref_text": "Tom Hanks is the third highest-grossing actor in North America."
+   },
+   "source": "Qwen3-TTS-12Hz-1.7B-Base (Apache-2.0) clone of Common Voice 17.0 en test (CC0) clip common_voice_en_17825703.mp3"
+  },
+  {
+   "id": "qwen3tts-gb-1",
+   "engine": "qwen3tts",
+   "lang": "en",
+   "accent": "gb",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "mode": "clone",
+    "ref": "gb-1.flac",
+    "ref_text": "Jason opened some old, dusty chests in the attic of his house."
+   },
+   "source": "Qwen3-TTS-12Hz-1.7B-Base (Apache-2.0) clone of Common Voice 17.0 en test (CC0) clip common_voice_en_17363905.mp3"
+  },
+  {
+   "id": "qwen3tts-gb-2",
+   "engine": "qwen3tts",
+   "lang": "en",
+   "accent": "gb",
+   "gender": "female",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "mode": "clone",
+    "ref": "gb-2.flac",
+    "ref_text": "They require movement of the glottis during pronunciation and have a staccato sound."
+   },
+   "source": "Qwen3-TTS-12Hz-1.7B-Base (Apache-2.0) clone of Common Voice 17.0 en test (CC0) clip common_voice_en_18828400.mp3"
+  },
+  {
+   "id": "qwen3tts-in-1",
+   "engine": "qwen3tts",
+   "lang": "en",
+   "accent": "in",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "mode": "clone",
+    "ref": "in-1.flac",
+    "ref_text": "Index arithmetic is performed to create this."
+   },
+   "source": "Qwen3-TTS-12Hz-1.7B-Base (Apache-2.0) clone of Common Voice 17.0 en test (CC0) clip common_voice_en_17801699.mp3"
+  },
+  {
+   "id": "qwen3tts-in-2",
+   "engine": "qwen3tts",
+   "lang": "en",
+   "accent": "in",
+   "gender": "female",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "mode": "clone",
+    "ref": "in-2.flac",
+    "ref_text": "Like many transmorphs, she reverts to her human form if exhausted or knocked unconscious."
+   },
+   "source": "Qwen3-TTS-12Hz-1.7B-Base (Apache-2.0) clone of Common Voice 17.0 en test (CC0) clip common_voice_en_27655907.mp3"
+  },
+  {
+   "id": "qwen3tts-sichuan-1",
+   "engine": "qwen3tts",
+   "lang": "zh",
+   "accent": "sichuan",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "mode": "clone",
+    "ref": "sichuan-1.flac",
+    "ref_text": "在托尔金和其子民修筑。"
+   },
+   "source": "Qwen3-TTS-12Hz-1.7B-Base (Apache-2.0) clone of Common Voice 17.0 zh-CN test (CC0) clip common_voice_zh-CN_22060635"
+  },
+  {
+   "id": "qwen3tts-sichuan-2",
+   "engine": "qwen3tts",
+   "lang": "zh",
+   "accent": "sichuan",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "mode": "clone",
+    "ref": "sichuan-2.flac",
+    "ref_text": "辖境相当今云南省昆明市一带。"
+   },
+   "source": "Qwen3-TTS-12Hz-1.7B-Base (Apache-2.0) clone of Common Voice 17.0 zh-CN test (CC0) clip common_voice_zh-CN_22213508"
+  },
+  {
+   "id": "qwen3tts-shandong-1",
+   "engine": "qwen3tts",
+   "lang": "zh",
+   "accent": "shandong",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "mode": "clone",
+    "ref": "shandong-1.flac",
+    "ref_text": "能高刀伤草为菊科小苦贾属下的一个种。"
+   },
+   "source": "Qwen3-TTS-12Hz-1.7B-Base (Apache-2.0) clone of Common Voice 17.0 zh-CN test (CC0) clip common_voice_zh-CN_22080491"
+  },
+  {
+   "id": "qwen3tts-shandong-2",
+   "engine": "qwen3tts",
+   "lang": "zh",
+   "accent": "shandong",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "mode": "clone",
+    "ref": "shandong-2.flac",
+    "ref_text": "砷酸镱具有磷钇矿晶体结构。"
+   },
+   "source": "Qwen3-TTS-12Hz-1.7B-Base (Apache-2.0) clone of Common Voice 17.0 zh-CN test (CC0) clip common_voice_zh-CN_22107209"
+  },
+  {
+   "id": "qwen3tts-beijing-1",
+   "engine": "qwen3tts",
+   "lang": "zh",
+   "accent": "beijing",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "mode": "clone",
+    "ref": "beijing-1.flac",
+    "ref_text": "第一种与他的堕落学说有相联系。"
+   },
+   "source": "Qwen3-TTS-12Hz-1.7B-Base (Apache-2.0) clone of Common Voice 17.0 zh-CN test (CC0) clip common_voice_zh-CN_22051643"
+  },
+  {
+   "id": "qwen3tts-beijing-2",
+   "engine": "qwen3tts",
+   "lang": "zh",
+   "accent": "beijing",
+   "gender": "female",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "mode": "clone",
+    "ref": "beijing-2.flac",
+    "ref_text": "学生每学年要参加由协会举办的为期一周的教育研讨会。"
+   },
+   "source": "Qwen3-TTS-12Hz-1.7B-Base (Apache-2.0) clone of Common Voice 17.0 zh-CN test (CC0) clip common_voice_zh-CN_18990888"
+  },
+  {
+   "id": "qwen3tts-northeast-1",
+   "engine": "qwen3tts",
+   "lang": "zh",
+   "accent": "northeast",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "mode": "clone",
+    "ref": "northeast-1.flac",
+    "ref_text": "苏格兰人口包含从古至今苏格兰领土内的人类数量。"
+   },
+   "source": "Qwen3-TTS-12Hz-1.7B-Base (Apache-2.0) clone of Common Voice 17.0 zh-CN test (CC0) clip common_voice_zh-CN_21253674"
+  },
+  {
+   "id": "qwen3tts-northeast-2",
+   "engine": "qwen3tts",
+   "lang": "zh",
+   "accent": "northeast",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "mode": "clone",
+    "ref": "northeast-2.flac",
+    "ref_text": "他们都从台湾移民到美国。"
+   },
+   "source": "Qwen3-TTS-12Hz-1.7B-Base (Apache-2.0) clone of Common Voice 17.0 zh-CN test (CC0) clip common_voice_zh-CN_22418875"
+  },
+  {
+   "id": "qwen3tts-cantonese-1",
+   "engine": "qwen3tts",
+   "lang": "zh",
+   "accent": "cantonese",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "mode": "clone",
+    "ref": "cantonese-1.flac",
+    "ref_text": "女王批准岛民们迁徙至诺福克岛。"
+   },
+   "source": "Qwen3-TTS-12Hz-1.7B-Base (Apache-2.0) clone of Common Voice 17.0 zh-CN test (CC0) clip common_voice_zh-CN_22147709"
+  },
+  {
+   "id": "qwen3tts-cantonese-2",
+   "engine": "qwen3tts",
+   "lang": "zh",
+   "accent": "cantonese",
+   "gender": "female",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "mode": "clone",
+    "ref": "cantonese-2.flac",
+    "ref_text": "无线电发射机使用低通滤波器阻塞可能引起与其它通信发生干扰的谐波发射。"
+   },
+   "source": "Qwen3-TTS-12Hz-1.7B-Base (Apache-2.0) clone of Common Voice 17.0 zh-CN test (CC0) clip common_voice_zh-CN_33442090"
+  },
+  {
+   "id": "qwen3tts-taiwan-1",
+   "engine": "qwen3tts",
+   "lang": "zh",
+   "accent": "taiwan",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "mode": "clone",
+    "ref": "taiwan-1.flac",
+    "ref_text": "他們都自以為是最聰明的一群人"
+   },
+   "source": "Qwen3-TTS-12Hz-1.7B-Base (Apache-2.0) clone of Common Voice 17.0 zh-TW test (CC0) clip common_voice_zh-TW_19876300"
+  },
+  {
+   "id": "qwen3tts-taiwan-2",
+   "engine": "qwen3tts",
+   "lang": "zh",
+   "accent": "taiwan",
+   "gender": "female",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "mode": "clone",
+    "ref": "taiwan-2.flac",
+    "ref_text": "但這句之所以是傳言，代表是沒有說服力的"
+   },
+   "source": "Qwen3-TTS-12Hz-1.7B-Base (Apache-2.0) clone of Common Voice 17.0 zh-TW test (CC0) clip common_voice_zh-TW_20290193"
+  },
+  {
+   "id": "qwen3tts-l2_zh-1",
+   "engine": "qwen3tts",
+   "lang": "en",
+   "accent": "l2_zh",
+   "gender": "female",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "mode": "clone",
+    "ref": "l2_zh-1.flac",
+    "ref_text": "Her is not in the military"
+   },
+   "source": "Qwen3-TTS-12Hz-1.7B-Base (Apache-2.0) clone of speechocean762 test (CC BY 4.0) clip so762_0567_91acaca5"
+  },
+  {
+   "id": "qwen3tts-l2_zh-2",
+   "engine": "qwen3tts",
+   "lang": "en",
+   "accent": "l2_zh",
+   "gender": "female",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "mode": "clone",
+    "ref": "l2_zh-2.flac",
+    "ref_text": "There was no one else she wanted by her side."
+   },
+   "source": "Qwen3-TTS-12Hz-1.7B-Base (Apache-2.0) clone of speechocean762 test (CC BY 4.0) clip so762_9622_8eb4ba7d"
+  },
+  {
+   "id": "voxcpm2-us-1",
+   "engine": "voxcpm2",
+   "lang": "en",
+   "accent": "us",
+   "gender": "female",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "ref": "us-1.flac",
+    "ref_text": "During the epoch, a majority of the city's buildings were erected."
+   },
+   "source": "VoxCPM2 (Apache-2.0) clone of Common Voice 17.0 en test (CC0) clip common_voice_en_17746709.mp3"
+  },
+  {
+   "id": "voxcpm2-us-2",
+   "engine": "voxcpm2",
+   "lang": "en",
+   "accent": "us",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "ref": "us-2.flac",
+    "ref_text": "Tom Hanks is the third highest-grossing actor in North America."
+   },
+   "source": "VoxCPM2 (Apache-2.0) clone of Common Voice 17.0 en test (CC0) clip common_voice_en_17825703.mp3"
+  },
+  {
+   "id": "voxcpm2-gb-1",
+   "engine": "voxcpm2",
+   "lang": "en",
+   "accent": "gb",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "ref": "gb-1.flac",
+    "ref_text": "Jason opened some old, dusty chests in the attic of his house."
+   },
+   "source": "VoxCPM2 (Apache-2.0) clone of Common Voice 17.0 en test (CC0) clip common_voice_en_17363905.mp3"
+  },
+  {
+   "id": "voxcpm2-gb-2",
+   "engine": "voxcpm2",
+   "lang": "en",
+   "accent": "gb",
+   "gender": "female",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "ref": "gb-2.flac",
+    "ref_text": "They require movement of the glottis during pronunciation and have a staccato sound."
+   },
+   "source": "VoxCPM2 (Apache-2.0) clone of Common Voice 17.0 en test (CC0) clip common_voice_en_18828400.mp3"
+  },
+  {
+   "id": "voxcpm2-in-1",
+   "engine": "voxcpm2",
+   "lang": "en",
+   "accent": "in",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "ref": "in-1.flac",
+    "ref_text": "Index arithmetic is performed to create this."
+   },
+   "source": "VoxCPM2 (Apache-2.0) clone of Common Voice 17.0 en test (CC0) clip common_voice_en_17801699.mp3"
+  },
+  {
+   "id": "voxcpm2-in-2",
+   "engine": "voxcpm2",
+   "lang": "en",
+   "accent": "in",
+   "gender": "female",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "ref": "in-2.flac",
+    "ref_text": "Like many transmorphs, she reverts to her human form if exhausted or knocked unconscious."
+   },
+   "source": "VoxCPM2 (Apache-2.0) clone of Common Voice 17.0 en test (CC0) clip common_voice_en_27655907.mp3"
+  },
+  {
+   "id": "voxcpm2-sichuan-1",
+   "engine": "voxcpm2",
+   "lang": "zh",
+   "accent": "sichuan",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "ref": "sichuan-1.flac",
+    "ref_text": "在托尔金和其子民修筑。"
+   },
+   "source": "VoxCPM2 (Apache-2.0) clone of Common Voice 17.0 zh-CN test (CC0) clip common_voice_zh-CN_22060635"
+  },
+  {
+   "id": "voxcpm2-sichuan-2",
+   "engine": "voxcpm2",
+   "lang": "zh",
+   "accent": "sichuan",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "ref": "sichuan-2.flac",
+    "ref_text": "辖境相当今云南省昆明市一带。"
+   },
+   "source": "VoxCPM2 (Apache-2.0) clone of Common Voice 17.0 zh-CN test (CC0) clip common_voice_zh-CN_22213508"
+  },
+  {
+   "id": "voxcpm2-shandong-1",
+   "engine": "voxcpm2",
+   "lang": "zh",
+   "accent": "shandong",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "ref": "shandong-1.flac",
+    "ref_text": "能高刀伤草为菊科小苦贾属下的一个种。"
+   },
+   "source": "VoxCPM2 (Apache-2.0) clone of Common Voice 17.0 zh-CN test (CC0) clip common_voice_zh-CN_22080491"
+  },
+  {
+   "id": "voxcpm2-shandong-2",
+   "engine": "voxcpm2",
+   "lang": "zh",
+   "accent": "shandong",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "ref": "shandong-2.flac",
+    "ref_text": "砷酸镱具有磷钇矿晶体结构。"
+   },
+   "source": "VoxCPM2 (Apache-2.0) clone of Common Voice 17.0 zh-CN test (CC0) clip common_voice_zh-CN_22107209"
+  },
+  {
+   "id": "voxcpm2-beijing-1",
+   "engine": "voxcpm2",
+   "lang": "zh",
+   "accent": "beijing",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "ref": "beijing-1.flac",
+    "ref_text": "第一种与他的堕落学说有相联系。"
+   },
+   "source": "VoxCPM2 (Apache-2.0) clone of Common Voice 17.0 zh-CN test (CC0) clip common_voice_zh-CN_22051643"
+  },
+  {
+   "id": "voxcpm2-beijing-2",
+   "engine": "voxcpm2",
+   "lang": "zh",
+   "accent": "beijing",
+   "gender": "female",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "ref": "beijing-2.flac",
+    "ref_text": "学生每学年要参加由协会举办的为期一周的教育研讨会。"
+   },
+   "source": "VoxCPM2 (Apache-2.0) clone of Common Voice 17.0 zh-CN test (CC0) clip common_voice_zh-CN_18990888"
+  },
+  {
+   "id": "voxcpm2-northeast-1",
+   "engine": "voxcpm2",
+   "lang": "zh",
+   "accent": "northeast",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "ref": "northeast-1.flac",
+    "ref_text": "苏格兰人口包含从古至今苏格兰领土内的人类数量。"
+   },
+   "source": "VoxCPM2 (Apache-2.0) clone of Common Voice 17.0 zh-CN test (CC0) clip common_voice_zh-CN_21253674"
+  },
+  {
+   "id": "voxcpm2-northeast-2",
+   "engine": "voxcpm2",
+   "lang": "zh",
+   "accent": "northeast",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "ref": "northeast-2.flac",
+    "ref_text": "他们都从台湾移民到美国。"
+   },
+   "source": "VoxCPM2 (Apache-2.0) clone of Common Voice 17.0 zh-CN test (CC0) clip common_voice_zh-CN_22418875"
+  },
+  {
+   "id": "voxcpm2-cantonese-1",
+   "engine": "voxcpm2",
+   "lang": "zh",
+   "accent": "cantonese",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "ref": "cantonese-1.flac",
+    "ref_text": "女王批准岛民们迁徙至诺福克岛。"
+   },
+   "source": "VoxCPM2 (Apache-2.0) clone of Common Voice 17.0 zh-CN test (CC0) clip common_voice_zh-CN_22147709"
+  },
+  {
+   "id": "voxcpm2-cantonese-2",
+   "engine": "voxcpm2",
+   "lang": "zh",
+   "accent": "cantonese",
+   "gender": "female",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "ref": "cantonese-2.flac",
+    "ref_text": "无线电发射机使用低通滤波器阻塞可能引起与其它通信发生干扰的谐波发射。"
+   },
+   "source": "VoxCPM2 (Apache-2.0) clone of Common Voice 17.0 zh-CN test (CC0) clip common_voice_zh-CN_33442090"
+  },
+  {
+   "id": "voxcpm2-taiwan-1",
+   "engine": "voxcpm2",
+   "lang": "zh",
+   "accent": "taiwan",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "ref": "taiwan-1.flac",
+    "ref_text": "他們都自以為是最聰明的一群人"
+   },
+   "source": "VoxCPM2 (Apache-2.0) clone of Common Voice 17.0 zh-TW test (CC0) clip common_voice_zh-TW_19876300"
+  },
+  {
+   "id": "voxcpm2-taiwan-2",
+   "engine": "voxcpm2",
+   "lang": "zh",
+   "accent": "taiwan",
+   "gender": "female",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "ref": "taiwan-2.flac",
+    "ref_text": "但這句之所以是傳言，代表是沒有說服力的"
+   },
+   "source": "VoxCPM2 (Apache-2.0) clone of Common Voice 17.0 zh-TW test (CC0) clip common_voice_zh-TW_20290193"
+  },
+  {
+   "id": "voxcpm2-l2_zh-1",
+   "engine": "voxcpm2",
+   "lang": "en",
+   "accent": "l2_zh",
+   "gender": "female",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "ref": "l2_zh-1.flac",
+    "ref_text": "Her is not in the military"
+   },
+   "source": "VoxCPM2 (Apache-2.0) clone of speechocean762 test (CC BY 4.0) clip so762_0567_91acaca5"
+  },
+  {
+   "id": "voxcpm2-l2_zh-2",
+   "engine": "voxcpm2",
+   "lang": "en",
+   "accent": "l2_zh",
+   "gender": "female",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "ref": "l2_zh-2.flac",
+    "ref_text": "There was no one else she wanted by her side."
+   },
+   "source": "VoxCPM2 (Apache-2.0) clone of speechocean762 test (CC BY 4.0) clip so762_9622_8eb4ba7d"
+  },
+  {
+   "id": "qwen3tts-eric-zh",
+   "engine": "qwen3tts",
+   "lang": "zh",
+   "accent": "sichuan",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "mode": "custom",
+    "speaker": "Eric"
+   },
+   "source": "Qwen3-TTS-12Hz-1.7B-CustomVoice (Apache-2.0) preset speaker Eric"
+  },
+  {
+   "id": "qwen3tts-dylan-zh",
+   "engine": "qwen3tts",
+   "lang": "zh",
+   "accent": "beijing",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "mode": "custom",
+    "speaker": "Dylan"
+   },
+   "source": "Qwen3-TTS-12Hz-1.7B-CustomVoice (Apache-2.0) preset speaker Dylan"
+  },
+  {
+   "id": "qwen3tts-vivian-zh",
+   "engine": "qwen3tts",
+   "lang": "zh",
+   "accent": "standard",
+   "gender": "female",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "mode": "custom",
+    "speaker": "Vivian"
+   },
+   "source": "Qwen3-TTS-12Hz-1.7B-CustomVoice (Apache-2.0) preset speaker Vivian"
+  },
+  {
+   "id": "qwen3tts-serena-zh",
+   "engine": "qwen3tts",
+   "lang": "zh",
+   "accent": "standard",
+   "gender": "female",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "mode": "custom",
+    "speaker": "Serena"
+   },
+   "source": "Qwen3-TTS-12Hz-1.7B-CustomVoice (Apache-2.0) preset speaker Serena"
+  },
+  {
+   "id": "qwen3tts-uncle_fu-zh",
+   "engine": "qwen3tts",
+   "lang": "zh",
+   "accent": "standard",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "mode": "custom",
+    "speaker": "Uncle_Fu"
+   },
+   "source": "Qwen3-TTS-12Hz-1.7B-CustomVoice (Apache-2.0) preset speaker Uncle_Fu"
+  },
+  {
+   "id": "qwen3tts-aiden-en",
+   "engine": "qwen3tts",
+   "lang": "en",
+   "accent": "us",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "mode": "custom",
+    "speaker": "Aiden"
+   },
+   "source": "Qwen3-TTS-12Hz-1.7B-CustomVoice (Apache-2.0) preset speaker Aiden"
+  },
+  {
+   "id": "qwen3tts-ryan-en",
+   "engine": "qwen3tts",
+   "lang": "en",
+   "accent": "us",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "mode": "custom",
+    "speaker": "Ryan"
+   },
+   "source": "Qwen3-TTS-12Hz-1.7B-CustomVoice (Apache-2.0) preset speaker Ryan"
+  },
+  {
+   "id": "qwen3tts-ono_anna-en",
+   "engine": "qwen3tts",
+   "lang": "en",
+   "accent": "l2_ja",
+   "gender": "female",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "mode": "custom",
+    "speaker": "Ono_Anna"
+   },
+   "source": "Qwen3-TTS-12Hz-1.7B-CustomVoice (Apache-2.0) preset speaker Ono_Anna"
+  },
+  {
+   "id": "qwen3tts-sohee-en",
+   "engine": "qwen3tts",
+   "lang": "en",
+   "accent": "l2_ko",
+   "gender": "female",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "mode": "custom",
+    "speaker": "Sohee"
+   },
+   "source": "Qwen3-TTS-12Hz-1.7B-CustomVoice (Apache-2.0) preset speaker Sohee"
+  },
+  {
+   "id": "qwen3tts-vivian-en",
+   "engine": "qwen3tts",
+   "lang": "en",
+   "accent": "l2_zh",
+   "gender": "female",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "mode": "custom",
+    "speaker": "Vivian"
+   },
+   "source": "Qwen3-TTS-12Hz-1.7B-CustomVoice (Apache-2.0) preset speaker Vivian"
+  },
+  {
+   "id": "qwen3tts-eric-en",
+   "engine": "qwen3tts",
+   "lang": "en",
+   "accent": "l2_zh",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "mode": "custom",
+    "speaker": "Eric"
+   },
+   "source": "Qwen3-TTS-12Hz-1.7B-CustomVoice (Apache-2.0) preset speaker Eric"
+  },
+  {
+   "id": "kokoro-af_heart-en",
+   "engine": "kokoro",
+   "lang": "en",
+   "accent": "us",
+   "gender": "female",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "voice": "af_heart",
+    "lang_code": "a"
+   },
+   "source": "Kokoro-82M v1.0 (Apache-2.0) voice af_heart"
+  },
+  {
+   "id": "kokoro-af_bella-en",
+   "engine": "kokoro",
+   "lang": "en",
+   "accent": "us",
+   "gender": "female",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "voice": "af_bella",
+    "lang_code": "a"
+   },
+   "source": "Kokoro-82M v1.0 (Apache-2.0) voice af_bella"
+  },
+  {
+   "id": "kokoro-am_michael-en",
+   "engine": "kokoro",
+   "lang": "en",
+   "accent": "us",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "voice": "am_michael",
+    "lang_code": "a"
+   },
+   "source": "Kokoro-82M v1.0 (Apache-2.0) voice am_michael"
+  },
+  {
+   "id": "kokoro-am_fenrir-en",
+   "engine": "kokoro",
+   "lang": "en",
+   "accent": "us",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "voice": "am_fenrir",
+    "lang_code": "a"
+   },
+   "source": "Kokoro-82M v1.0 (Apache-2.0) voice am_fenrir"
+  },
+  {
+   "id": "kokoro-bf_emma-en",
+   "engine": "kokoro",
+   "lang": "en",
+   "accent": "gb",
+   "gender": "female",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "voice": "bf_emma",
+    "lang_code": "b"
+   },
+   "source": "Kokoro-82M v1.0 (Apache-2.0) voice bf_emma"
+  },
+  {
+   "id": "kokoro-bm_george-en",
+   "engine": "kokoro",
+   "lang": "en",
+   "accent": "gb",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "voice": "bm_george",
+    "lang_code": "b"
+   },
+   "source": "Kokoro-82M v1.0 (Apache-2.0) voice bm_george"
+  },
+  {
+   "id": "kokoro-hf_alpha-en",
+   "engine": "kokoro",
+   "lang": "en",
+   "accent": "in",
+   "gender": "female",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "voice": "hf_alpha",
+    "lang_code": "h"
+   },
+   "source": "Kokoro-82M v1.0 (Apache-2.0) voice hf_alpha, speaking English through the 'h' pipeline (accent by voice and phonemizer, not a real speaker)"
+  },
+  {
+   "id": "kokoro-hm_omega-en",
+   "engine": "kokoro",
+   "lang": "en",
+   "accent": "in",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "voice": "hm_omega",
+    "lang_code": "h"
+   },
+   "source": "Kokoro-82M v1.0 (Apache-2.0) voice hm_omega, speaking English through the 'h' pipeline (accent by voice and phonemizer, not a real speaker)"
+  },
+  {
+   "id": "kokoro-zf_xiaobei-en",
+   "engine": "kokoro",
+   "lang": "en",
+   "accent": "l2_zh",
+   "gender": "female",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "voice": "zf_xiaobei",
+    "lang_code": "a"
+   },
+   "source": "Kokoro-82M v1.0 (Apache-2.0) voice zf_xiaobei"
+  },
+  {
+   "id": "kokoro-zm_yunjian-en",
+   "engine": "kokoro",
+   "lang": "en",
+   "accent": "l2_zh",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "voice": "zm_yunjian",
+    "lang_code": "a"
+   },
+   "source": "Kokoro-82M v1.0 (Apache-2.0) voice zm_yunjian"
+  },
+  {
+   "id": "kokoro-jf_alpha-en",
+   "engine": "kokoro",
+   "lang": "en",
+   "accent": "l2_ja",
+   "gender": "female",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "voice": "jf_alpha",
+    "lang_code": "a"
+   },
+   "source": "Kokoro-82M v1.0 (Apache-2.0) voice jf_alpha"
+  },
+  {
+   "id": "kokoro-zf_xiaoxiao-zh",
+   "engine": "kokoro",
+   "lang": "zh",
+   "accent": "standard",
+   "gender": "female",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "voice": "zf_xiaoxiao",
+    "lang_code": "z"
+   },
+   "source": "Kokoro-82M v1.0 (Apache-2.0) voice zf_xiaoxiao"
+  },
+  {
+   "id": "kokoro-zf_xiaoyi-zh",
+   "engine": "kokoro",
+   "lang": "zh",
+   "accent": "standard",
+   "gender": "female",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "voice": "zf_xiaoyi",
+    "lang_code": "z"
+   },
+   "source": "Kokoro-82M v1.0 (Apache-2.0) voice zf_xiaoyi"
+  },
+  {
+   "id": "kokoro-zm_yunxi-zh",
+   "engine": "kokoro",
+   "lang": "zh",
+   "accent": "standard",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "voice": "zm_yunxi",
+    "lang_code": "z"
+   },
+   "source": "Kokoro-82M v1.0 (Apache-2.0) voice zm_yunxi"
+  },
+  {
+   "id": "kokoro-zm_yunjian-zh",
+   "engine": "kokoro",
+   "lang": "zh",
+   "accent": "standard",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "voice": "zm_yunjian",
+    "lang_code": "z"
+   },
+   "source": "Kokoro-82M v1.0 (Apache-2.0) voice zm_yunjian"
+  },
+  {
+   "id": "kokoro-zm_yunyang-zh",
+   "engine": "kokoro",
+   "lang": "zh",
+   "accent": "standard",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "voice": "zm_yunyang",
+    "lang_code": "z"
+   },
+   "source": "Kokoro-82M v1.0 (Apache-2.0) voice zm_yunyang"
   }
  ]
 }

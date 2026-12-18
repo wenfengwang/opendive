@@ -341,3 +341,53 @@ def test_elevenlabs_budget_is_enforced_before_sending(eleven, monkeypatch):
     with pytest.raises(RuntimeError):
         engine.render(voice, "Close it now", 1.0, None)
     assert len(sent) == 1 and engine.ledger.used() == 7
+
+
+def test_prefetch_renders_missing_segments_in_batches(tmp_path):
+    class BatchEngine(FakeEngine):
+        def __init__(self):
+            super().__init__()
+            self.batches = []
+
+        def render_batch(self, spec, texts, rate, emotion):
+            self.batches.append(list(texts))
+            return [self.render(spec, t, rate, emotion) for t in texts]
+
+    engine = BatchEngine()
+    bank = VoiceBank([spec("a")], {"fake": engine}, Cache(tmp_path))
+    voice = bank.get("a")
+    voice.synthesize("Close it")
+    texts = ["Close it", "Open the door", "Turn it off", "Go back", "Next one"]
+    assert voice.prefetch(texts, batch=2) == 4
+    assert [len(b) for b in engine.batches] == [2, 2]
+    calls = len(engine.calls)
+    for text in texts:
+        voice.synthesize(text)
+    assert len(engine.calls) == calls
+    assert voice.missing_segments("Something new") == ["Something new"]
+
+
+def test_realism_scoring_splits_error_kinds():
+    from voices.realism import score
+
+    s = score("Open the settings page", "open a setting page now", "en")
+    assert s.length == 4 and s.errors == 3
+    assert s.kinds["insertion"] == 1 and s.kinds["sound_alike"] + s.kinds["substitution"] == 2
+    zh = score("撤销刚才的操作", "车校刚才操作", "zh")
+    assert zh.kinds["sound_alike"] == 2 and zh.kinds["substitution"] == 0 and zh.kinds["deletion"] == 1
+    assert score("打开设置", "打开社区", "zh").kinds["substitution"] == 1
+    assert score("你好", "你好。", "zh").errors == 0
+
+
+def test_realism_statistics():
+    from voices.realism import Score, js_divergence, kind_shares, paired_difference, spearman, wilson
+
+    low, high = wilson(5, 50)
+    assert 0.04 < low < 0.05 and 0.2 < high < 0.22
+    real = [Score(1, 10, {"deletion": 1}) for _ in range(30)]
+    synth = [Score(0, 10, {}) for _ in range(30)]
+    diff, lo, hi = paired_difference(list(zip(real, synth)))
+    assert diff == pytest.approx(-0.1) and lo == pytest.approx(-0.1) and hi == pytest.approx(-0.1)
+    shares = kind_shares(real)
+    assert shares["deletion"] == 1.0 and js_divergence(shares, shares) == 0.0
+    assert spearman([1, 2, 3, 4], [10, 20, 30, 40]) == pytest.approx(1.0)
