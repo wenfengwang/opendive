@@ -16,6 +16,7 @@ import asyncio
 import json
 import os
 import random
+import re
 import shutil
 import subprocess
 import sys
@@ -132,6 +133,11 @@ def supervise(args, passthrough: list[str]) -> None:
         (run / "run.json").write_text(json.dumps({"run_id": run.name, "mode": args.mode, "started": time.time(), "blue": blue,
                                                   "red": {"brain": args.brain, "model": "gemini-3.8-flash" if args.brain == "gemini" else args.brain}, "argv": sys.argv[1:],
                                                   "cases_dir": str(Path(args.cases_dir).resolve()) if args.mode == "regress" else None}, indent=1))
+    if args.mode == "find":
+        for d in sorted(run.iterdir()):
+            if d.is_dir() and re.fullmatch(r"e\d{4}", d.name) and not (d / "grade.json").exists():
+                (run / "crashed").mkdir(exist_ok=True)
+                shutil.move(str(d), str(run / "crashed" / d.name))
     procs: dict[int, subprocess.Popen] = {}
     stalls = 0
     while True:
