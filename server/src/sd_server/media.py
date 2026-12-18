@@ -419,6 +419,7 @@ class MediaIngest:
         self._arrivals: deque[float] = deque(maxlen=512)
         self._first_report = asyncio.Event()
         self._started_at = time.monotonic()
+        self._audio_at: float | None = None
 
     def attach(self, pc: RTCPeerConnection, track) -> None:
         receiver = next(r for r in pc.getReceivers() if r.track is track)
@@ -503,9 +504,14 @@ class MediaIngest:
                 clock.set_origin(self._rtp_origin(receiver))
                 clock.note_arrival(frame.pts, self._wall())
                 self.audio.push(frame, frame.pts)
+                self._audio_at = time.monotonic()
                 self.frames_decoded["audio"] += 1
         except MediaStreamError:
             return
+
+    def audio_gap(self) -> float | None:
+        """Seconds since the last audio frame arrived; None before the first."""
+        return None if self._audio_at is None else time.monotonic() - self._audio_at
 
     def _fps(self) -> float | None:
         recent = [t for t in self._arrivals if t >= time.monotonic() - 5]

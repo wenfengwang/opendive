@@ -42,6 +42,7 @@ class EngineConfig:
     sample_rate: int = 16_000
     max_lag_units: int = 3
     result_frame_wait: float = 0.3
+    stall_seconds: float = 1.0
 
 
 @dataclass
@@ -75,6 +76,7 @@ class Engine:
     parser: CommandParser = field(default_factory=CommandParser)
     timings: list[UnitTiming] = field(default_factory=list)
     skipped_units: int = 0
+    stalled_units: int = 0
     grounding: list[dict[str, Any]] = field(default_factory=list)
     _texts: list[str] = field(default_factory=list)
     _described: dict[str, str] = field(default_factory=dict)
@@ -137,8 +139,21 @@ class Engine:
                 self.skipped_units += skipped
                 end += skipped * unit
                 behind = self.clock() - end
+            if self._stalled():
+                continue
             await self._unit(index, end, behind, early)
             index += 1
+
+    def _stalled(self) -> bool:
+        """No audio has come in for `stall_seconds`: the link is down, and anything decided now would act on what the
+        screen and the user were before it went down, then reach the Mac late, in a burst, once it is back. The client
+        sends audio all the time, so its absence is the signal; the next unit after a stall hears only its own window."""
+        gap = self.media.audio_gap()
+        if gap is None or gap < self.config.stall_seconds:
+            return False
+        self.stalled_units += 1
+        self._audio_next = None
+        return True
 
     async def _until(self, end: float) -> bool:
         """Sleeps until `end`; True if a frame that answers held command results came in first."""

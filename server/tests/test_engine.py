@@ -362,3 +362,28 @@ def test_the_receipt_interval_plus_the_engines_lag_stays_inside_the_clients_15_s
 
     config = EngineConfig()
     assert protocol.SILENCE_RECEIPT_SECONDS + (config.max_lag_units + 1) * config.unit_seconds < 15
+
+
+async def test_units_stop_while_no_audio_comes_in_and_resume_with_only_their_own_audio(serve, clients):
+    backend = FakeBackend([None] * 400)
+    session, client, _ = await start(serve, clients, backend, engine=EngineConfig(unit_seconds=UNIT, result_frame_wait=0.0))
+    await until(lambda: len(backend.calls) >= 4)
+    receiver = next(r for r in session._pc.getReceivers() if r.track and r.track.kind == "audio")
+    handle = receiver._handle_rtp_packet
+    cut = {"on": True}
+
+    async def lossy(packet, arrival_time_ms):
+        if not cut["on"]:
+            await handle(packet, arrival_time_ms)
+
+    receiver._handle_rtp_packet = lossy
+    cut_at = time.time()
+    await asyncio.sleep(2.5)
+    during = [c for c in backend.calls if c.t > cut_at + session.engine.config.stall_seconds + 2 * UNIT]
+    cut["on"] = False
+    restored = time.time()
+    await until(lambda: any(c.t > restored + 2 * UNIT for c in backend.calls))
+    assert during == []
+    assert session.engine.stalled_units >= 4
+    resumed = next(c for c in backend.calls if c.t > cut_at + 2.5)
+    assert resumed.audio_samples is None or resumed.audio_samples <= 2 * 4000
