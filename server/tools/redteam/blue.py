@@ -13,7 +13,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
-from closed_loop.policy import command_line, make_backend, prompt_text
+from closed_loop.policy import cascade_prompt, command_line, make_backend, prompt_text
 from closed_loop.session import Config
 from closed_loop.tasks import Obs
 from sd_server.model.qwen_turn import PATIENCE
@@ -128,7 +128,7 @@ def build(cfg: BlueConfig, goals: dict[str, Goal], plans: dict[str, tuple], time
         return make_backend("cascade", silence_units=loop.silence_units, temperature=0.0, pause=pause, resume=resume, freeze=False,
                             turn_seconds=cfg.turn_seconds, turn_patience=cfg.turn_patience, cascade=options), loop
     if cfg.backend == "cascade":
-        loop.turn, loop.prompt, loop.cascade = "draft", f"cascade:{cfg.cascade.get('lines', 4)}", cfg.cascade
+        loop.turn, loop.prompt, loop.cascade = "draft", cascade_prompt(cfg.cascade), cfg.cascade
         return make_backend("cascade", silence_units=loop.silence_units, temperature=0.0, pause=pause, resume=resume, freeze=False,
                             turn_seconds=cfg.turn_seconds, turn_patience=cfg.turn_patience, cascade=cfg.cascade), loop
     if cfg.backend == "qwen":
