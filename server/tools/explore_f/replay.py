@@ -67,7 +67,8 @@ def run_one(method: dict, case: dict, config: dict) -> dict:
                     row["at"] = command["at"]
                     row["hit"] = next((label for label, box in case["boxes"].items() if inside(box, command["at"])), None)
                 commands.append(row)
-                last_command = at
+                if command["type"] not in ("computer.move", "computer.label"):
+                    last_command = at
                 if command["type"] in ("computer.click", "computer.move"):
                     x, y = command["at"] if "at" in command else (command["x"]["absolute"], command["y"]["absolute"])
                     texts_due.append((at + RESULT_DELAY, f"Command results: {update['command_id']} {command['type'].removeprefix('computer.')} at {x},{y}: succeeded"))
