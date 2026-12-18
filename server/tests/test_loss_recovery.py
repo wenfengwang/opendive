@@ -157,7 +157,7 @@ async def test_a_lost_command_is_sent_again_after_a_fraction_of_a_second(serve, 
     await session._emit({"type": "computer.commands", "updates": [{"op": "ready", "command_id": "lost_one", "command": {"type": "computer.sleep", "ms": 0.0}}]})
     await client.wait_for(lambda events: any(e["type"] == "computer.commands" for e in events), 5)
     took = asyncio.get_running_loop().time() - dropped[0]
-    assert took < 0.7
+    assert took < 0.8
 
 
 @pytest.mark.parametrize("lost", [{10}, {10, 11}, {10, 12}, set(range(10, 25))])

@@ -19,15 +19,16 @@ from .script import Step
 
 log = logging.getLogger("sd_server")
 
-SCTP_RTO_INITIAL = 1.0
-SCTP_RTO_MIN = 0.2
+SCTP_RTO_INITIAL = 0.5
+SCTP_RTO_MIN = 0.4
 
 
 def quick_data_channel_retransmission() -> None:
     """aiortc keeps RFC 4960's retransmission timer: a lost message waits at least 1 s, 3 s before the first round trip
-    is measured, when nothing is sent after it to trigger a fast retransmission, which is how commands usually go. RFC 9260
-    sets the initial value to 1 s; the floor is lowered to 200 ms, so the timer follows the measured round trip
-    (smoothed round trip plus four times its variation) on any path slower than that."""
+    is measured, when nothing is sent after it to trigger a fast retransmission, which is how commands usually go. The
+    Mac's side of the channel is libwebrtc's dcsctp, whose bounds are taken here: initial 500 ms, floor 400 ms, which
+    must stay above the peer's delayed acknowledgement of up to 200 ms. Above the floor the timer follows the measured
+    round trip (smoothed round trip plus four times its variation)."""
     rtcsctptransport.SCTP_RTO_INITIAL = SCTP_RTO_INITIAL
     rtcsctptransport.SCTP_RTO_MIN = SCTP_RTO_MIN
 
