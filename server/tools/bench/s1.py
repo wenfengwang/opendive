@@ -37,7 +37,7 @@ from sd_server.engine import EngineConfig
 
 from closed_loop.desktop import Desktop
 from closed_loop.executor import CLICK_DELAY_MS, SETTLE_SECONDS
-from closed_loop.policy import ScriptedPolicy
+from closed_loop.policy import ScriptedPolicy, cascade_prompt
 from closed_loop.session import SID, Config, Context, run_episode, setup_app, to_obs
 from closed_loop.tasks import Task
 from closed_loop.tasks_more import S1_UTTERANCE, target_task
@@ -151,7 +151,7 @@ def episode_config(driver: str, params: Params, temperature: float = 0.2, unit_s
     extra = TASK_PROMPT if task_prompt else ""
     if driver == "cascade":
         assert cascade
-        return Config(backend="cascade", turn="draft", prompt=f"cascade:{cascade.get('lines', 4)}", turn_seconds=0.25, cascade=cascade, prompt_extra=extra, **common)
+        return Config(backend="cascade", turn="draft", prompt=cascade_prompt(cascade), turn_seconds=0.25, cascade=cascade, prompt_extra=extra, **common)
     return Config(backend="qwen", turn="draft", prompt="turn", turn_seconds=0.25, stop="none", temperature=temperature, prompt_extra=extra, **common)
 
 

@@ -20,7 +20,7 @@ from sd_server.model.qwen_turn import PATIENCE, parse_patience
 
 from .desktop import Desktop
 from .executor import CLICK_DELAY_MS, SETTLE_SECONDS
-from .policy import ScriptedPolicy
+from .policy import ScriptedPolicy, cascade_prompt
 from .session import SID, Config, Context, run_episode, to_obs
 from .tasks import HEADLINE, S2, TASKS
 from .tts import load
@@ -62,7 +62,7 @@ async def main_async(args: argparse.Namespace) -> None:
     if args.backend == "cascade":
         if not cfg.cascade:
             raise SystemExit("--backend cascade needs --cascade JSON with chat_url and chat_model")
-        cfg.turn, cfg.prompt = "draft", f"cascade:{cfg.cascade.get('lines', 4)}"
+        cfg.turn, cfg.prompt = "draft", cascade_prompt(cfg.cascade)
     holder: dict = {}
     if args.backend == "fake":
         from bench.fake_vllm import FakeChat
@@ -115,7 +115,8 @@ def main() -> None:
     p.add_argument("--shards", type=int, default=1)
     p.add_argument("--backend", default="qwen", choices=["qwen", "scripted", "fake", "cascade"],
                    help="fake: the qwen path against a stand-in chat endpoint that answers like the scripted policy; cascade: the route B backend (--cascade)")
-    p.add_argument("--cascade", help="JSON of cascade_backend options: chat_url, chat_model, asr_url, asr_model, lines, judge, reflex, extra, ...")
+    p.add_argument("--cascade", help="JSON of cascade_backend options: chat_url, chat_model, asr_url, asr_model, lines, judge, reflex, extra, ...; "
+                                     "guide: true puts the executor's working rules in its prompt")
     p.add_argument("--freeze", action="store_true")
     p.add_argument("--reminder", action="store_true", help="append a reminder to every command-results text")
     p.add_argument("--turn", default="silence", choices=["silence", "draft"], help="silence: TurnBackend with --silence-units; draft: GatedTurnBackend with the draft policy")
