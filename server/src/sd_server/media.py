@@ -21,6 +21,8 @@ Lost audio. Audio is never retransmitted, so a lost packet only delays the packe
 jitter buffer gives up on it, after as many newer packets as the buffer holds. aiortc's audio buffer
 holds 16 (320 ms); measured at 1% to 10% loss this put 10% of audio 150 to 250 ms late. Here it holds
 `AUDIO_JITTER_PACKETS` (160 ms) and keeps aiortc's prefetch of 4 packets, which absorbs reordering.
+aiortc also takes a packet to be complete only once the next one is there, so it threw away the
+packet before every loss as well; `AudioJitterBuffer` releases every Opus packet on its own.
 
 Lost video. `VideoRecovery` repeats NACKs for packets still missing and, once aiortc has given up
 on a frame (it sends a PLI then), holds back every decoded frame until a keyframe arrives, asking
@@ -39,7 +41,7 @@ from typing import Any
 import av
 import numpy as np
 from aiortc import RTCPeerConnection, codecs
-from aiortc.jitterbuffer import JitterBuffer
+from aiortc.jitterbuffer import JitterBuffer, JitterFrame
 from aiortc.mediastreams import MediaStreamError
 from aiortc.rtcrtpreceiver import RTCRtpReceiver
 from aiortc.rtp import RtcpSrPacket
@@ -176,6 +178,21 @@ class StillFrame:
         if captured is None or still is None or still[0] != frame.seq or still[1] <= captured[0]:
             return captured
         return still[1], BASIS_STILL
+
+
+class AudioJitterBuffer(JitterBuffer):
+    """aiortc's jitter buffer, with every RTP packet a whole frame, which an Opus packet is (RFC 7587 section 4.2).
+
+    Overrides aiortc 1.17's `_remove_frames`, using its `_packets`, `_origin` and `remove`.
+    """
+
+    def _remove_frames(self, keep: int) -> list[JitterFrame]:
+        count = 0
+        while count < self.capacity and self._packets[(self._origin + count) % self.capacity] is not None:
+            count += 1
+        packets = [self._packets[(self._origin + i) % self.capacity] for i in range(max(count - keep, 0))]
+        self.remove(len(packets))
+        return [JitterFrame(data=p._data, timestamp=p.timestamp) for p in packets]
 
 
 class VideoRecovery:
@@ -430,7 +447,7 @@ class MediaIngest:
             self.recovery = VideoRecovery(receiver)
             self._tasks.append(asyncio.ensure_future(self.recovery.run()))
         else:
-            receiver._RTCRtpReceiver__jitter_buffer = JitterBuffer(capacity=AUDIO_JITTER_PACKETS, prefetch=AUDIO_PREFETCH)
+            receiver._RTCRtpReceiver__jitter_buffer = AudioJitterBuffer(capacity=AUDIO_JITTER_PACKETS, prefetch=AUDIO_PREFETCH)
         pump = self._pump_video if track.kind == "video" else self._pump_audio
         self._tasks.append(asyncio.ensure_future(pump(track, receiver)))
 
