@@ -128,9 +128,9 @@ def run_direct(ctx: Context, lang: str, params: Params, workdir: Path, poll: flo
     return {"driver": "direct", "lang": lang, "params": asdict(params), **summarize(final)}
 
 
-def episode_config(driver: str, params: Params, temperature: float = 0.2) -> Config:
+def episode_config(driver: str, params: Params, temperature: float = 0.2, unit_seconds: float = 0.25) -> Config:
     span = params.duration + 2.5
-    common = {"max_after_speech": span, "quiet": span + 10, "no_response": span}
+    common = {"max_after_speech": span, "quiet": span + 10, "no_response": span, "unit_seconds": unit_seconds}
     if driver == "scripted":
         return Config(backend="scripted", scripted={"latency": 0.0, "jitter": 0.0, "idle": "wait 30"}, **common)
     return Config(backend="qwen", turn="draft", prompt="turn", turn_seconds=0.25, stop="none", temperature=temperature, **common)
@@ -144,15 +144,15 @@ def oracle(holder: dict):
     return answer
 
 
-async def run_engine(ctx: Context, driver: str, lang: str, params: Params, workdir: Path, rep: int, holder: dict | None = None) -> dict:
+async def run_engine(ctx: Context, driver: str, lang: str, params: Params, workdir: Path, rep: int, holder: dict | None = None, unit_seconds: float = 0.25) -> dict:
     t = task(lang, params)
     if holder is not None:
         holder["policy"] = ScriptedPolicy(t, lambda: to_obs(ctx.world.latest(SID), t.app), latency=0.0, jitter=0.0, idle="wait 30")
-    row = await run_episode(ctx, t, episode_config(driver, params), rep, workdir)
+    row = await run_episode(ctx, t, episode_config(driver, params, unit_seconds=unit_seconds), rep, workdir)
     last = row["history"][-1][2] if row["history"] else {}
     final = {**row["final_state"], "clicks": last.get("clicks", [])}
     first = next((c["received"] - row["speech_end"] for c in row["commands"]), None)
-    return {"driver": driver, "lang": lang, "rep": rep, "params": asdict(params), **summarize(final), "breakdown": breakdown(final, row["commands"]),
+    return {"driver": driver, "lang": lang, "rep": rep, "params": asdict(params), "unit_seconds": unit_seconds, **summarize(final), "breakdown": breakdown(final, row["commands"]),
             "n_commands": row["n_commands"], "n_dropped": row["n_dropped"], "first_command_s": first, "grade": row["grade"]["counts"],
             "model_calls": len(row["model_calls"]), "skipped_units": row["skipped_units"], "speech_end": row["speech_end"],
             "commands": [{k: c[k] for k in ("command", "captured", "received", "started", "finished", "status", "grade")} for c in row["commands"]], "answers": [m.get("text", "")[:80] for m in row["model_calls"]]}
@@ -204,7 +204,7 @@ async def run(args: argparse.Namespace) -> list[dict]:
                 row = await asyncio.get_running_loop().run_in_executor(None, run_direct, ctx, args.lang, p, workdir)
                 row["rep"] = rep
             else:
-                row = await run_engine(ctx, args.driver, args.lang, p, workdir, rep, holder)
+                row = await run_engine(ctx, args.driver, args.lang, p, workdir, rep, holder, args.unit_seconds)
             row["cond"] = args.cond or args.driver
             rows.append(row)
             with (out / "s1.jsonl").open("a") as f:
@@ -227,6 +227,7 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--lang", choices=["en", "zh"], default="en")
     p.add_argument("--display", type=int, default=120)
     p.add_argument("--clips", help="the directory `python -m closed_loop.tts` wrote; needed for --driver qwen")
+    p.add_argument("--unit-seconds", type=float, default=0.25, help="the engine's unit (closed-loop drivers)")
     defaults = Params()
     p.add_argument("--size", type=int, default=defaults.size, help="target diameter in pixels of the 1280x720 screen")
     p.add_argument("--max-live", type=int, default=defaults.max_live, help="targets on screen at once")

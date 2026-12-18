@@ -221,3 +221,14 @@ def test_scorecard_row_has_the_scoreboard_columns():
             "s3": {item: {"pass": 2, "n": 2} for item in ("pause", "correction", "interrupt", "stop", "bystander", "fast")}}
     row = run_scorecard.row(card)
     assert row.count("|") == 8 and "mean 244" in row and "floor 5 ms" in row and "8/8 = 100%" in row and "⑥ 2/2" in row
+
+
+def test_scoreboard_rows_go_into_their_section(tmp_path):
+    from bench import run_scorecard
+
+    board = tmp_path / "SCOREBOARD.md"
+    board.write_text("# x\n\n## 成绩\n\n| a |\n| --- |\n\n## 测试台下限（脚本对照，不是模型成绩）\n\n| a |\n| --- |\n")
+    run_scorecard.insert_row(board, run_scorecard.HEADINGS["qwen"], "| model |")
+    run_scorecard.insert_row(board, run_scorecard.HEADINGS["scripted"], "| floor |")
+    lines = board.read_text().splitlines()
+    assert lines.index("| model |") == lines.index("| --- |") + 1 and lines[-1] == "| floor |"

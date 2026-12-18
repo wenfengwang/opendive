@@ -105,3 +105,17 @@ Measurements and failure modes: `docs/research/minicpm-o-step4.md`, `docs/resear
 ## Closed-loop desktop evaluation
 
 `tools/closed_loop/` runs spoken tasks on a virtual 1280x720 Linux desktop (Chromium pages, Mousepad, PCManFM) through the real WebRTC path: the screen goes out as 15 fps video, Piper speech as audio, the engine and a `TurnBackend` decide commands, and a client applies them with xdotool, answers them and drops stale ones. Success comes from the application's own state; each command is graded correct, wrong, late or missed. `suite.sh` lists every run, `python -m closed_loop.report` prints the tables, `tests/test_closed_loop.py` covers the executor, gate, grading and tasks without a desktop (`-m desktop` for a real one). Method and results: `docs/research/explore-h-closed-loop.md`.
+
+## Scorecard (S1, S2, S3)
+
+`tools/bench/` measures the three scorecard metrics of `docs/plan/sota-plan.md` on the closed-loop desktop. `--backend` (or `--driver`) is `qwen` for the default approach against `SD_OPENAI_URL`, `scripted` for a policy that reads the application state (the harness's own floor), and `fake` for the qwen code path against a stand-in chat endpoint (`bench/fake_vllm.py`).
+
+```
+python -m bench.s1 --driver direct|scripted|fake|qwen --out DIR [--duration 60 --size 64 --max-live 1 ...]   # click-reaction test
+python -m bench.s1_report DIR
+python -m closed_loop.run --tasks s2 ...                                                                    # 45 task types x 2 languages
+python -m bench.s3 run DIR --backend qwen --clips CLIPS --clips-f CLIPS_F && python -m bench.s3 report DIR   # six behaviour items
+python -m bench.run_scorecard DIR --backend scripted [--full] [--scoreboard ../docs/plan/SCOREBOARD.md]        # all three, one SCOREBOARD row
+```
+
+`tests/test_bench.py` runs without a desktop; `tests/test_bench_desktop.py` (`-m desktop`) runs the S1 drivers and new task types on Xvfb. Methods and limits: `docs/plan/bench-s1.md`, `docs/plan/bench-s2-osworld.md`, `docs/plan/bench-s3.md`.

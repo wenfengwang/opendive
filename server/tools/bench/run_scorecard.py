@@ -5,7 +5,7 @@
 Without --full it is a smoke run of a few minutes that checks the harness itself: S1 for 20 s plus the 10 s xdotool floor, S2 on
 eight tasks (one or two per level), S3 with the smallest sample per item. With --full: S1 three runs of 60 s, S2 all tasks twice,
 S3 eight cases per replay scenario and three repetitions per closed-loop task. The numbers land in OUT/scorecard.json; with
---scoreboard the row is appended to that file's table.
+--scoreboard the row goes into that file's results table (qwen) or its harness-floor table (scripted, fake).
 """
 
 import argparse
@@ -106,6 +106,22 @@ def row(card: dict) -> str:
     return f"| {card['date']} | {card['version']} | {s1_cell} | {s2_cell} | {s3_cell} | {card['gpu']} | {card['note']} |"
 
 
+def insert_row(path: Path, heading: str, line: str) -> None:
+    """Appends `line` to the table that follows `heading` (a `## ` line) in the scoreboard file."""
+    lines = path.read_text().splitlines()
+    at = lines.index(heading)
+    end = at + 1
+    while end < len(lines) and not lines[end].startswith("|"):
+        end += 1
+    while end < len(lines) and lines[end].startswith("|"):
+        end += 1
+    lines.insert(end, line)
+    path.write_text("\n".join(lines) + "\n")
+
+
+HEADINGS = {"qwen": "## 成绩", "scripted": "## 测试台下限（脚本对照，不是模型成绩）", "fake": "## 测试台下限（脚本对照，不是模型成绩）"}
+
+
 def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("out")
@@ -131,8 +147,7 @@ def main() -> None:
     (out / "scorecard.json").write_text(json.dumps(card, ensure_ascii=False, indent=1))
     print(card["row"])
     if args.scoreboard:
-        with open(args.scoreboard, "a") as f:
-            f.write(card["row"] + "\n")
+        insert_row(Path(args.scoreboard), HEADINGS[args.backend], card["row"])
 
 
 if __name__ == "__main__":
