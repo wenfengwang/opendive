@@ -168,7 +168,7 @@ def main() -> None:
     p.add_argument("--max-len", type=int, default=6144)
     p.add_argument("--limit", type=int)
     p.add_argument("--keep-none", type=float, default=1.0, help="share of executor samples whose answer is only `none` to keep (the rest are dropped at random)")
-    p.add_argument("--split", default="train", help="train only on samples of this split (`gen.split`); dev samples are held out")
+    p.add_argument("--split", default="train", help="train only on samples of this split (`dataset.split_of`); dev, holdout and other samples are never trained on")
     p.add_argument("--log-every", type=int, default=10)
     p.add_argument("--eval-every", type=int, default=200)
     p.add_argument("--eval-n", type=int, default=300)

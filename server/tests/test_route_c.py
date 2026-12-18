@@ -163,3 +163,13 @@ def test_offline_agreement_rules():
     assert offline.agree("scroll 300", "scroll 600", None) and not offline.agree("scroll -300", "scroll 300", None)
     assert offline.agree("none", "none", None) and not offline.agree(None, "none", None) and not offline.agree("press enter", "click 1,1", None)
     assert offline.wilson(0, 0) == (0.0, 0.0) and offline.wilson(5, 10)[0] < 0.5 < offline.wilson(5, 10)[1]
+
+
+def test_held_out_families_never_reach_the_training_split(tmp_path):
+    assert set(gen.HOLDOUT) <= set(gen.FAMILIES)
+    run = write_run(tmp_path, family="kanban")
+    samples, _ = dataset.build([run], judge=True, hold=frozenset({"kanban"}))
+    assert samples and all(s["split"] == "holdout" for s in samples)
+    samples, _ = dataset.build([run], judge=True)
+    assert all(s["split"] == "train" for s in samples)
+    assert dataset.split_of("s2_task_en", "kanban", frozenset({"kanban"})) == "other"

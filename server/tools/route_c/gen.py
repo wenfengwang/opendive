@@ -902,6 +902,9 @@ def task(gen: GenTask) -> Task:
                 cue=gen.cue, cue_when=cue_when, cue_delay=0.6 if gen.cue else 0.0)
 
 
+HOLDOUT = ("kanban", "slider", "search", "list_delete", "tab")
+
+
 def split(seed: int) -> str:
     return "dev" if seed % 20 == 0 else "train"
 

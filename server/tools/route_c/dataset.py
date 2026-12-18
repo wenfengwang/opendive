@@ -9,6 +9,10 @@ cancelled, not a draft that new speech replaced) and passed on at least one line
 only when no acting command was sent. A call whose pointer, key or text command the grader marked `wrong` is dropped unless
 `--keep-wrong`. Each sample carries its task's split (`gen.split`): dev tasks are never trained on.
 
+`--hold-families A,B` marks every sample of those task families as split `holdout` (default `gen.HOLDOUT`; `none` for no holdout):
+whole families the student never trains on, so agreement on them measures generalization to unseen kinds of task rather than to
+new seeds of the same kinds.
+
 `--judge` adds the completeness judge's answers (text-only samples; the cascade asks the same model) from the same episodes.
 """
 
@@ -89,14 +93,16 @@ def idle_ok(row: dict) -> bool:
     return not any(c["command"]["type"] in ACTING for c in row["commands"])
 
 
-def split_of(task: str) -> str:
+def split_of(task: str, family: str | None = None, hold: frozenset[str] = frozenset()) -> str:
     from .gen import split
 
     m = SEED.match(task)
-    return split(int(m.group(1))) if m else "other"
+    if not m:
+        return "other"
+    return "holdout" if family in hold else split(int(m.group(1)))
 
 
-def build(runs: list[Path], keep_wrong: bool = False, judge: bool = False) -> tuple[list[dict], Counter]:
+def build(runs: list[Path], keep_wrong: bool = False, judge: bool = False, hold: frozenset[str] = frozenset()) -> tuple[list[dict], Counter]:
     samples: list[dict] = []
     stats: Counter = Counter()
     seen_judge: set[tuple[str, str]] = set()
@@ -115,7 +121,7 @@ def build(runs: list[Path], keep_wrong: bool = False, judge: bool = False) -> tu
                     key = (call["prompt"], call["said"])
                     if judge and not call["cancelled"] and answer in ("complete", "unfinished") and key not in seen_judge:
                         seen_judge.add(key)
-                        samples.append({"id": f"{row['task']}_{row['rep']}_j{n}", "kind": "judge", "task": row["task"], "split": split_of(row["task"]),
+                        samples.append({"id": f"{row['task']}_{row['rep']}_j{n}", "kind": "judge", "task": row["task"], "split": split_of(row["task"], row["spec"], hold),
                                         "messages": [{"role": "system", "content": call["prompt"]}, {"role": "user", "content": call["said"]}], "target": answer})
                         stats["judge"] += 1
                     continue
@@ -143,7 +149,7 @@ def build(runs: list[Path], keep_wrong: bool = False, judge: bool = False) -> tu
                         messages.append(m)
                 target = "\n".join(text.rstrip("\n") for text, _ in call["lines"])
                 samples.append({"id": f"{row['task']}_{row['rep']}_{n}", "kind": "exec", "task": row["task"], "family": row["spec"], "lang": row["lang"],
-                                "split": split_of(row["task"]), "messages": messages, "target": target,
+                                "split": split_of(row["task"], row["spec"], hold), "messages": messages, "target": target,
                                 "first_verb": target.split()[0].lower(), "request": call["body"].get("max_tokens"),
                                 "target_rect": target_rect(snapshots, call["started"], target)})
                 stats["kept"] += 1
@@ -157,8 +163,12 @@ def main() -> None:
     p.add_argument("runs", nargs="+")
     p.add_argument("--keep-wrong", action="store_true")
     p.add_argument("--judge", action="store_true")
+    p.add_argument("--hold-families", default=None)
     args = p.parse_args()
-    samples, stats = build([Path(r) for r in args.runs], args.keep_wrong, args.judge)
+    from .gen import HOLDOUT
+
+    names = HOLDOUT if args.hold_families is None else tuple(f for f in args.hold_families.split(",") if f and f != "none")
+    samples, stats = build([Path(r) for r in args.runs], args.keep_wrong, args.judge, frozenset(names))
     out = Path(args.out)
     with out.open("w") as f:
         for s in samples:
