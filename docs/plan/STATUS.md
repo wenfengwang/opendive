@@ -11,3 +11,6 @@
 - 12-18 派出：cascade 分支（路线 B 后端实现，无 GPU）、gpu-lab（GPU 环境准备和首次实测，结束必须停机）。bench 仍在做。
 
 - 12-18 合并 cascade：路线 B 后端（--backend cascade）。全套 405 项过（原 269 + 新增 136），仅假识别和假执行服务验证，未上 GPU。待 GPU 验证：三个服务同卡显存（估约 76 GB）、关思考是否生效、说完到首行指令的分解、文字裁判正确率、取消是否真停、闭环冒烟、反射层误触发。测试收尾偶见 asyncio InvalidStateError 噪声，待查。
+
+- 12-18 gpu-lab 完成（报告在 ~/workspace/gpu-lab/REPORT.md，不在仓库）：Qwen3.8-27B-FP8 + Qwen3-ASR + Holo 同卡 78 GB。单步：Qwen3.8 整步 382 ms（MTP 299 ms）、点中 79/80；Qwen3-Omni 168 ms、点中 78/80，ScreenSpot 88/96 对 87/96。结论：单步上 Qwen3.8 不更准、慢一倍多；价值要看多步闭环。机时 45 分钟，四台全部 TERMINATED。
+- 决定：级联后端的执行器做成可换（Qwen3.8 或 Qwen3-Omni，都是 OpenAI 兼容接口）；基准测试台合并后，第一轮成绩单跑三组：旧默认 Qwen3-Omni、级联+Qwen3.8(MTP)、级联+Qwen3-Omni 执行器。
