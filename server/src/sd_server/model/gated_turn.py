@@ -23,7 +23,7 @@ from PIL import Image
 from .backend import BackendEvent, Listening, Text, TurnEnd
 from .stop_policy import Followup, StopPolicy, frame_change
 from .turn import INTERRUPTED, Respond
-from .turn_policy import Draft, Heard, TurnPolicy, Verdict
+from .turn_policy import Draft, Heard, TurnPolicy, Verdict, silence
 
 END = object()
 
@@ -194,6 +194,7 @@ class GatedTurnBackend:
         self._frame_t = 0.0
         self._speaking = False
         self._silent_seconds = 0.0
+        self._last_loud = 0.0
         self._interrupted = False
         self._stop = threading.Event()
         self._draft: _Draft | None = None
@@ -234,10 +235,10 @@ class GatedTurnBackend:
                 threading.Thread(target=self._warm, args=(self._frame, list(self._history)), daemon=True).start()
             self._drop_draft("speech resumed")
             self._speaking = True
-            self._silent_seconds = 0.0
+            self._silent_seconds, self._last_loud = 0.0, t
             self._audio.append(audio)
         elif self._speaking:
-            self._silent_seconds += len(audio) / 16000
+            self._silent_seconds = silence(self._last_loud, t)
             self._audio.append(audio)
             if self._silent_seconds >= self.give_up_seconds:
                 self._drop_draft("gave up")

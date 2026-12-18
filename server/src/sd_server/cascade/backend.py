@@ -41,7 +41,7 @@ from PIL import Image
 from ..model.backend import BackendEvent, Listening, Text, TurnEnd
 from ..model.gated_turn import Router
 from ..model.turn import INTERRUPTED
-from ..model.turn_policy import EPSILON, Draft, DraftGate, Heard, TurnPolicy
+from ..model.turn_policy import EPSILON, Draft, DraftGate, Heard, TurnPolicy, silence
 from .asr import RATE, HttpTranscriber, Transcriber, Utterance
 from .calls import Cancelled, Token
 from .executor import Executor, Turn
@@ -323,7 +323,7 @@ class CascadeBackend:
             self._audio.append(audio)
             self._utterance.feed(audio, True)
         elif self._speaking:
-            self._silent_seconds += len(audio) / RATE
+            self._silent_seconds = silence(self._speech_end, t)
             self._audio.append(audio)
             self._utterance.feed(audio, False)
             if self._silent_seconds >= self.give_up_seconds:
