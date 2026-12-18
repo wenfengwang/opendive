@@ -27,3 +27,5 @@
 - 12-18 事故：两个 Opus 子 agent（eval1、compat）中途因模型额度用尽失败（HTTP 403，"免费套餐本月 Paddock Cloud 模型额度用尽"，发送的模型是 claude-opus-5-5）。试了 Sonnet 能正常起子 agent，所以改用 Sonnet 接手：eval1（GPU 评测进程仍在 opendive-gpu-4 上跑，前任 09:07:51Z 开机，8 小时上限到 17:07Z）和 compat（分支已有 4 个提交加一批未提交修改）。注意：此后子 agent 一律用 model sonnet，直到 Opus 额度恢复；记忆里"所有工作用 Opus"的规则暂时无法满足。
 
 - 12-18 Opus 额度已解除（owner 通知，探测子 agent 通过）。新派子 agent 恢复用 opus；eval1 和 compat 的 Sonnet 接手者继续跑，审核时加严（尤其评测分析部分）。
+
+- 12-18 合并 compat（Sonnet 接手完成，我审过并自己跑测试：451 项全过，收尾噪声消失）：①点击后键盘命令前补 200 ms sleep（扣掉已过时间，不报给模型）②静止画面：用视频流的 RTCP 发送报告证明"这段时间没发新帧"，才把最新帧的采集时间标为报告时间减 0.5 秒（basis still_since_capture），否则仍用真实采集时间；"等首帧"告警只在一帧都没收到时才响 ③模型听到但沉默且 5 秒无事件时发 input.accepted 作心跳（客户端当空操作并复位 15 秒计时）④H.264 应答改 Constrained High ⑤连接只关一次（Session.close 不再取消自己，pc.close 加 shield）。隐患：静止画面逻辑读了 aiortc 私有属性 _RTCRtpReceiver__rtx_ssrc，升级 aiortc 会碎；0.5 秒发送延迟是假设值。仍需真机复验：点击后立刻打字不再 opendive_frontmost；静止 30 秒后指令的采集时间接近当前；说完后模型不动作不弹"没有回应"；真客户端 SDP 里 video 为 640c1f；杀客户端后服务端无 InvalidStateError。级联后端一步超过 15 秒仍会触发"没有回应"（有意留的）。
