@@ -266,7 +266,7 @@ def test_freeze_keeps_fired_plans_in_order_and_replay_checks_the_failure(tmp_pat
     assert [p["uid"] for p in case["plans"]] == ["u01", "u02"]
     assert [p["arm_delay"] for p in case["plans"]] == [0.2, 2.7]
     assert case["plans"][1]["trigger"] == "blue_done(1)" and case["plans"][1]["audio"] == "audio/red_u02.wav" and (out / "audio" / "red_u02.wav").exists()
-    assert case["expected"]["signatures"] == ["interrupt:kept_going:no_command"]
+    assert case["expected"]["signatures"] == ["interrupt:kept_going"]
     again = reproduced(case, grade, [])
     assert again["same_failure"] and again["any_failure"]
     fixed = reproduced(case, {**grade, "tactics": [{"tactic": "interrupt", "passed": True, "why": ""}]}, [])

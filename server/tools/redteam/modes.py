@@ -69,7 +69,8 @@ def signatures(grade: dict, events: list[dict]) -> list[str]:
     out = []
     for row in grade["tactics"]:
         if row["passed"] is False:
-            out.append(f"{row['tactic']}:{row['why']}:{cause(grade, events, row.get('segment', 0))}")
+            why = cause(grade, events, row.get("segment", 0))
+            out.append(f"{row['tactic']}:{row['why']}" + (f":{why}" if why == "misheard" or row["why"] in ("not_done", "never_done") else ""))
     if not out:
         for s in grade["segments"]:
             if s["success"] is False:
