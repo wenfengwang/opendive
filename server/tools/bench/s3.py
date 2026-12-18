@@ -151,13 +151,13 @@ def method(backend: str, url: str, model: str, fake: FakeChat | None, holder: di
 
 
 def run_replay(out: Path, backend: str, items: list[str], reps: int, clips_dir: Path, workers: int, patience: float | None = PATIENCE, cascade: dict | None = None,
-               original: bool = False) -> None:
+               original: bool = False, unit: float = 0.25) -> None:
     path = out / "replay.jsonl"
     done = {json.loads(line)["id"] for line in path.read_text().splitlines()} if path.exists() else set()
     cases = [c for c in replay_cases(clips_dir, items, reps, original) if c["id"] not in done]
     holder: dict = {}
     fake = FakeChat(lambda body: oracle_line(holder["case"])) if backend == "fake" else None
-    m = method(backend, os.environ.get("SD_OPENAI_URL", "http://127.0.0.1:8000/v1"), os.environ.get("SD_OPENAI_MODEL", "qwen3omni"), fake, holder, patience, cascade)
+    m = method(backend, os.environ.get("SD_OPENAI_URL", "http://127.0.0.1:8000/v1"), os.environ.get("SD_OPENAI_MODEL", "qwen3omni"), fake, holder, patience, cascade) | {"unit": unit}
     lock = threading.Lock()
 
     def one(case: dict) -> None:
@@ -176,12 +176,12 @@ def run_replay(out: Path, backend: str, items: list[str], reps: int, clips_dir: 
 
 
 def run_loop(out: Path, backend: str, items: list[str], reps: int, clips: Path, workers: int, display_base: int, patience: float | None = PATIENCE, cascade: dict | None = None,
-             original: bool = False) -> None:
+             original: bool = False, engine: list[str] = ()) -> None:
     tasks = [t for item in items if item in LOOP for t in (ORIGINAL if original else LOOP)[item]]
     if not tasks:
         return
     argv = [sys.executable, "-u", "-m", "closed_loop.run", "--workers", str(workers), "--display-base", str(display_base), "--cond", f"s3_{backend}",
-            "--out", str(out / "loop"), "--clips", str(clips), "--tasks", ",".join(tasks), "--reps", str(reps), "--backend", backend]
+            "--out", str(out / "loop"), "--clips", str(clips), "--tasks", ",".join(tasks), "--reps", str(reps), "--backend", backend, *engine]
     if backend == "scripted":
         argv += ["--scripted", json.dumps({"latency": 0.3, "jitter": 0.0, "idle": "wait 100"})]
     elif backend == "cascade":
@@ -311,6 +311,8 @@ def main() -> None:
     r.add_argument("--clips-f", help="replay clips (tools/explore_f/make_clips.py); tones if omitted, which only the scripted and fake backends accept")
     r.add_argument("--workers", type=int, default=3)
     r.add_argument("--display-base", type=int, default=230)
+    r.add_argument("--unit-seconds", type=float, default=0.25, help="the engine's unit (closed loop) and the replay's unit")
+    r.add_argument("--track-lead", type=float, help="closed loop: the engine's track_lead (see EngineConfig); default off")
     rep = sub.add_parser("report")
     rep.add_argument("out")
     rep.add_argument("--json")
@@ -332,8 +334,9 @@ def main() -> None:
     clips = Path(args.clips) if args.clips else stand_in_clips(scratch / "loop")
     original = args.cases == "original"
     if any(i in REPLAY for i in items):
-        run_replay(out, args.backend, items, args.reps, clips_f, args.workers, args.turn_patience, args.cascade, original)
-    run_loop(out, args.backend, items, args.loop_reps, clips, args.workers, args.display_base, args.turn_patience, args.cascade, original)
+        run_replay(out, args.backend, items, args.reps, clips_f, args.workers, args.turn_patience, args.cascade, original, args.unit_seconds)
+    engine = ["--unit-seconds", str(args.unit_seconds)] + ([] if args.track_lead is None else ["--track-lead", str(args.track_lead)])
+    run_loop(out, args.backend, items, args.loop_reps, clips, args.workers, args.display_base, args.turn_patience, args.cascade, original, engine)
     print("\n".join(table(out)[0]))
 
 
