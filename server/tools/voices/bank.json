@@ -1575,36 +1575,6 @@
    "source": "Qwen3-TTS-12Hz-1.7B-Base (Apache-2.0) clone of Common Voice 17.0 zh-TW test (CC0) clip common_voice_zh-TW_20290193"
   },
   {
-   "id": "qwen3tts-l2_zh-1",
-   "engine": "qwen3tts",
-   "lang": "en",
-   "accent": "l2_zh",
-   "gender": "female",
-   "age": "adult",
-   "weight": 1.0,
-   "params": {
-    "mode": "clone",
-    "ref": "l2_zh-1.flac",
-    "ref_text": "Her is not in the military"
-   },
-   "source": "Qwen3-TTS-12Hz-1.7B-Base (Apache-2.0) clone of speechocean762 test (CC BY 4.0) clip so762_0567_91acaca5"
-  },
-  {
-   "id": "qwen3tts-l2_zh-2",
-   "engine": "qwen3tts",
-   "lang": "en",
-   "accent": "l2_zh",
-   "gender": "female",
-   "age": "adult",
-   "weight": 1.0,
-   "params": {
-    "mode": "clone",
-    "ref": "l2_zh-2.flac",
-    "ref_text": "There was no one else she wanted by her side."
-   },
-   "source": "Qwen3-TTS-12Hz-1.7B-Base (Apache-2.0) clone of speechocean762 test (CC BY 4.0) clip so762_9622_8eb4ba7d"
-  },
-  {
    "id": "voxcpm2-us-1",
    "engine": "voxcpm2",
    "lang": "en",
@@ -1855,34 +1825,6 @@
     "ref_text": "但這句之所以是傳言，代表是沒有說服力的"
    },
    "source": "VoxCPM2 (Apache-2.0) clone of Common Voice 17.0 zh-TW test (CC0) clip common_voice_zh-TW_20290193"
-  },
-  {
-   "id": "voxcpm2-l2_zh-1",
-   "engine": "voxcpm2",
-   "lang": "en",
-   "accent": "l2_zh",
-   "gender": "female",
-   "age": "adult",
-   "weight": 1.0,
-   "params": {
-    "ref": "l2_zh-1.flac",
-    "ref_text": "Her is not in the military"
-   },
-   "source": "VoxCPM2 (Apache-2.0) clone of speechocean762 test (CC BY 4.0) clip so762_0567_91acaca5"
-  },
-  {
-   "id": "voxcpm2-l2_zh-2",
-   "engine": "voxcpm2",
-   "lang": "en",
-   "accent": "l2_zh",
-   "gender": "female",
-   "age": "adult",
-   "weight": 1.0,
-   "params": {
-    "ref": "l2_zh-2.flac",
-    "ref_text": "There was no one else she wanted by her side."
-   },
-   "source": "VoxCPM2 (Apache-2.0) clone of speechocean762 test (CC BY 4.0) clip so762_9622_8eb4ba7d"
   },
   {
    "id": "qwen3tts-eric-zh",
@@ -2261,6 +2203,354 @@
     "lang_code": "z"
    },
    "source": "Kokoro-82M v1.0 (Apache-2.0) voice zm_yunyang"
+  },
+  {
+   "id": "qwen3tts-design-sichuan-f",
+   "engine": "qwen3tts",
+   "lang": "zh",
+   "accent": "sichuan",
+   "gender": "female",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "mode": "clone",
+    "ref": "design-sichuan-f.flac",
+    "ref_text": "我今天下午要去银行办点事，顺便把上个月的账单也交了。"
+   },
+   "source": "Qwen3-TTS-12Hz-1.7B-Base (Apache-2.0) clone of a Qwen3-TTS VoiceDesign reference (no real speaker): 一位三十多岁的成都女性，说普通话，带有明显的四川口音，语气自然随意，像平时跟人聊天。"
+  },
+  {
+   "id": "qwen3tts-design-cantonese-f",
+   "engine": "qwen3tts",
+   "lang": "zh",
+   "accent": "cantonese",
+   "gender": "female",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "mode": "clone",
+    "ref": "design-cantonese-f.flac",
+    "ref_text": "我今天下午要去银行办点事，顺便把上个月的账单也交了。"
+   },
+   "source": "Qwen3-TTS-12Hz-1.7B-Base (Apache-2.0) clone of a Qwen3-TTS VoiceDesign reference (no real speaker): 一位四十岁左右的广州女性，母语是粤语，说普通话时带有明显的广东口音，平翘舌不分，语气平和。"
+  },
+  {
+   "id": "qwen3tts-design-northeast-f",
+   "engine": "qwen3tts",
+   "lang": "zh",
+   "accent": "northeast",
+   "gender": "female",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "mode": "clone",
+    "ref": "design-northeast-f.flac",
+    "ref_text": "我今天下午要去银行办点事，顺便把上个月的账单也交了。"
+   },
+   "source": "Qwen3-TTS-12Hz-1.7B-Base (Apache-2.0) clone of a Qwen3-TTS VoiceDesign reference (no real speaker): 一位三十岁的哈尔滨女性，说普通话带浓重的东北口音，语调上扬，爽快直接。"
+  },
+  {
+   "id": "qwen3tts-design-shandong-f",
+   "engine": "qwen3tts",
+   "lang": "zh",
+   "accent": "shandong",
+   "gender": "female",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "mode": "clone",
+    "ref": "design-shandong-f.flac",
+    "ref_text": "我今天下午要去银行办点事，顺便把上个月的账单也交了。"
+   },
+   "source": "Qwen3-TTS-12Hz-1.7B-Base (Apache-2.0) clone of a Qwen3-TTS VoiceDesign reference (no real speaker): 一位五十岁的山东女性，说普通话带明显的山东口音，声音朴实。"
+  },
+  {
+   "id": "qwen3tts-design-l2_zh-m",
+   "engine": "qwen3tts",
+   "lang": "en",
+   "accent": "l2_zh",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "mode": "clone",
+    "ref": "design-l2_zh-m.flac",
+    "ref_text": "I need to stop by the bank this afternoon and pay last month's bills while I'm there."
+   },
+   "source": "Qwen3-TTS-12Hz-1.7B-Base (Apache-2.0) clone of a Qwen3-TTS VoiceDesign reference (no real speaker): A Chinese man in his thirties from Beijing speaking English as a second language, with a noticeable Mandarin accent, casual tone."
+  },
+  {
+   "id": "qwen3tts-design-l2_ja-m",
+   "engine": "qwen3tts",
+   "lang": "en",
+   "accent": "l2_ja",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "mode": "clone",
+    "ref": "design-l2_ja-m.flac",
+    "ref_text": "I need to stop by the bank this afternoon and pay last month's bills while I'm there."
+   },
+   "source": "Qwen3-TTS-12Hz-1.7B-Base (Apache-2.0) clone of a Qwen3-TTS VoiceDesign reference (no real speaker): A Japanese man in his forties speaking English with a strong Japanese accent, polite and a little hesitant."
+  },
+  {
+   "id": "qwen3tts-design-l2_ko-m",
+   "engine": "qwen3tts",
+   "lang": "en",
+   "accent": "l2_ko",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "mode": "clone",
+    "ref": "design-l2_ko-m.flac",
+    "ref_text": "I need to stop by the bank this afternoon and pay last month's bills while I'm there."
+   },
+   "source": "Qwen3-TTS-12Hz-1.7B-Base (Apache-2.0) clone of a Qwen3-TTS VoiceDesign reference (no real speaker): A Korean man in his twenties speaking English with a noticeable Korean accent, relaxed."
+  },
+  {
+   "id": "qwen3tts-design-l2_es-f",
+   "engine": "qwen3tts",
+   "lang": "en",
+   "accent": "l2_es",
+   "gender": "female",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "mode": "clone",
+    "ref": "design-l2_es-f.flac",
+    "ref_text": "I need to stop by the bank this afternoon and pay last month's bills while I'm there."
+   },
+   "source": "Qwen3-TTS-12Hz-1.7B-Base (Apache-2.0) clone of a Qwen3-TTS VoiceDesign reference (no real speaker): A Mexican woman in her thirties speaking English with a clear Spanish accent, warm and quick."
+  },
+  {
+   "id": "qwen3tts-design-l2_de-m",
+   "engine": "qwen3tts",
+   "lang": "en",
+   "accent": "l2_de",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "mode": "clone",
+    "ref": "design-l2_de-m.flac",
+    "ref_text": "I need to stop by the bank this afternoon and pay last month's bills while I'm there."
+   },
+   "source": "Qwen3-TTS-12Hz-1.7B-Base (Apache-2.0) clone of a Qwen3-TTS VoiceDesign reference (no real speaker): A German man in his fifties speaking English with a strong German accent, precise."
+  },
+  {
+   "id": "qwen3tts-design-l2_ru-f",
+   "engine": "qwen3tts",
+   "lang": "en",
+   "accent": "l2_ru",
+   "gender": "female",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "mode": "clone",
+    "ref": "design-l2_ru-f.flac",
+    "ref_text": "I need to stop by the bank this afternoon and pay last month's bills while I'm there."
+   },
+   "source": "Qwen3-TTS-12Hz-1.7B-Base (Apache-2.0) clone of a Qwen3-TTS VoiceDesign reference (no real speaker): A Russian woman in her thirties speaking English with a noticeable Russian accent, direct."
+  },
+  {
+   "id": "voxcpm2-design-sichuan-f",
+   "engine": "voxcpm2",
+   "lang": "zh",
+   "accent": "sichuan",
+   "gender": "female",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "ref": "design-sichuan-f.flac",
+    "ref_text": "我今天下午要去银行办点事，顺便把上个月的账单也交了。"
+   },
+   "source": "VoxCPM2 (Apache-2.0) clone of a Qwen3-TTS VoiceDesign reference (no real speaker): 一位三十多岁的成都女性，说普通话，带有明显的四川口音，语气自然随意，像平时跟人聊天。"
+  },
+  {
+   "id": "voxcpm2-design-cantonese-f",
+   "engine": "voxcpm2",
+   "lang": "zh",
+   "accent": "cantonese",
+   "gender": "female",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "ref": "design-cantonese-f.flac",
+    "ref_text": "我今天下午要去银行办点事，顺便把上个月的账单也交了。"
+   },
+   "source": "VoxCPM2 (Apache-2.0) clone of a Qwen3-TTS VoiceDesign reference (no real speaker): 一位四十岁左右的广州女性，母语是粤语，说普通话时带有明显的广东口音，平翘舌不分，语气平和。"
+  },
+  {
+   "id": "voxcpm2-design-northeast-f",
+   "engine": "voxcpm2",
+   "lang": "zh",
+   "accent": "northeast",
+   "gender": "female",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "ref": "design-northeast-f.flac",
+    "ref_text": "我今天下午要去银行办点事，顺便把上个月的账单也交了。"
+   },
+   "source": "VoxCPM2 (Apache-2.0) clone of a Qwen3-TTS VoiceDesign reference (no real speaker): 一位三十岁的哈尔滨女性，说普通话带浓重的东北口音，语调上扬，爽快直接。"
+  },
+  {
+   "id": "voxcpm2-design-shandong-f",
+   "engine": "voxcpm2",
+   "lang": "zh",
+   "accent": "shandong",
+   "gender": "female",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "ref": "design-shandong-f.flac",
+    "ref_text": "我今天下午要去银行办点事，顺便把上个月的账单也交了。"
+   },
+   "source": "VoxCPM2 (Apache-2.0) clone of a Qwen3-TTS VoiceDesign reference (no real speaker): 一位五十岁的山东女性，说普通话带明显的山东口音，声音朴实。"
+  },
+  {
+   "id": "voxcpm2-design-l2_zh-m",
+   "engine": "voxcpm2",
+   "lang": "en",
+   "accent": "l2_zh",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "ref": "design-l2_zh-m.flac",
+    "ref_text": "I need to stop by the bank this afternoon and pay last month's bills while I'm there."
+   },
+   "source": "VoxCPM2 (Apache-2.0) clone of a Qwen3-TTS VoiceDesign reference (no real speaker): A Chinese man in his thirties from Beijing speaking English as a second language, with a noticeable Mandarin accent, casual tone."
+  },
+  {
+   "id": "voxcpm2-design-l2_ja-m",
+   "engine": "voxcpm2",
+   "lang": "en",
+   "accent": "l2_ja",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "ref": "design-l2_ja-m.flac",
+    "ref_text": "I need to stop by the bank this afternoon and pay last month's bills while I'm there."
+   },
+   "source": "VoxCPM2 (Apache-2.0) clone of a Qwen3-TTS VoiceDesign reference (no real speaker): A Japanese man in his forties speaking English with a strong Japanese accent, polite and a little hesitant."
+  },
+  {
+   "id": "voxcpm2-design-l2_ko-m",
+   "engine": "voxcpm2",
+   "lang": "en",
+   "accent": "l2_ko",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "ref": "design-l2_ko-m.flac",
+    "ref_text": "I need to stop by the bank this afternoon and pay last month's bills while I'm there."
+   },
+   "source": "VoxCPM2 (Apache-2.0) clone of a Qwen3-TTS VoiceDesign reference (no real speaker): A Korean man in his twenties speaking English with a noticeable Korean accent, relaxed."
+  },
+  {
+   "id": "voxcpm2-design-l2_es-f",
+   "engine": "voxcpm2",
+   "lang": "en",
+   "accent": "l2_es",
+   "gender": "female",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "ref": "design-l2_es-f.flac",
+    "ref_text": "I need to stop by the bank this afternoon and pay last month's bills while I'm there."
+   },
+   "source": "VoxCPM2 (Apache-2.0) clone of a Qwen3-TTS VoiceDesign reference (no real speaker): A Mexican woman in her thirties speaking English with a clear Spanish accent, warm and quick."
+  },
+  {
+   "id": "voxcpm2-design-l2_de-m",
+   "engine": "voxcpm2",
+   "lang": "en",
+   "accent": "l2_de",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "ref": "design-l2_de-m.flac",
+    "ref_text": "I need to stop by the bank this afternoon and pay last month's bills while I'm there."
+   },
+   "source": "VoxCPM2 (Apache-2.0) clone of a Qwen3-TTS VoiceDesign reference (no real speaker): A German man in his fifties speaking English with a strong German accent, precise."
+  },
+  {
+   "id": "voxcpm2-design-l2_ru-f",
+   "engine": "voxcpm2",
+   "lang": "en",
+   "accent": "l2_ru",
+   "gender": "female",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "ref": "design-l2_ru-f.flac",
+    "ref_text": "I need to stop by the bank this afternoon and pay last month's bills while I'm there."
+   },
+   "source": "VoxCPM2 (Apache-2.0) clone of a Qwen3-TTS VoiceDesign reference (no real speaker): A Russian woman in her thirties speaking English with a noticeable Russian accent, direct."
+  },
+  {
+   "id": "qwen3tts-l2_zh-3",
+   "engine": "qwen3tts",
+   "lang": "en",
+   "accent": "l2_zh",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "mode": "clone",
+    "ref": "l2_zh-3.flac",
+    "ref_text": "He allowed five wrongs and eight hits over five innings"
+   },
+   "source": "Qwen3-TTS-12Hz-1.7B-Base (Apache-2.0) clone of speechocean762 train speaker 1012 (CC BY 4.0)"
+  },
+  {
+   "id": "qwen3tts-l2_zh-4",
+   "engine": "qwen3tts",
+   "lang": "en",
+   "accent": "l2_zh",
+   "gender": "female",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "mode": "clone",
+    "ref": "l2_zh-4.flac",
+    "ref_text": "There was no request made for the guard today"
+   },
+   "source": "Qwen3-TTS-12Hz-1.7B-Base (Apache-2.0) clone of speechocean762 train speaker 2402 (CC BY 4.0)"
+  },
+  {
+   "id": "voxcpm2-l2_zh-3",
+   "engine": "voxcpm2",
+   "lang": "en",
+   "accent": "l2_zh",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "ref": "l2_zh-3.flac",
+    "ref_text": "He allowed five wrongs and eight hits over five innings"
+   },
+   "source": "VoxCPM2 (Apache-2.0) clone of speechocean762 train speaker 1012 (CC BY 4.0)"
+  },
+  {
+   "id": "voxcpm2-l2_zh-4",
+   "engine": "voxcpm2",
+   "lang": "en",
+   "accent": "l2_zh",
+   "gender": "female",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "ref": "l2_zh-4.flac",
+    "ref_text": "There was no request made for the guard today"
+   },
+   "source": "VoxCPM2 (Apache-2.0) clone of speechocean762 train speaker 2402 (CC BY 4.0)"
   }
  ]
 }
