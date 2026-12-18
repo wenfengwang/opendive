@@ -1,16 +1,17 @@
-"""Everything the report needs about one round: verdicts, failure groups with their first round, pass rates by slice."""
+"""Everything the report needs about one round: verdicts, failure groups with their first round, pass rates by slice. Episodes played by a
+fallback red brain are kept apart from all of it (`fallback`)."""
 
 import json
 import re
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from closed_loop.report import wilson
 
 from .clusters import Archive, Cluster, cluster
 from .failures import TYPES, Verdict, classify, suspect_voice
-from .record import Run
+from .record import Episode, Run
 
 DIMENSIONS = (("phase", "红队配置"), ("tactic", "招数"), ("persona", "性格"), ("task", "任务"), ("lang", "语言"), ("voice", "声音"), ("engine", "声音引擎"),
               ("source", "声音来源"), ("acoustics", "声学环境"))
@@ -72,6 +73,12 @@ class Analysis:
     regression: dict | None = None
     headline: str = ""
     media: str = "full"
+    fallback: list[tuple[Episode, Verdict]] = field(default_factory=list)
+
+    @property
+    def fallback_rate(self) -> Rate:
+        decided = [v for _, v in self.fallback if v.success is not None]
+        return Rate(sum(bool(v.success) for v in decided), len(decided))
 
     @property
     def decided(self) -> list[Verdict]:
@@ -121,6 +128,8 @@ def analyze(run: Run, archive: Archive | None, phases: tuple[str, str, str] | No
         first, before, after = phases
         for ep in run.episodes:
             ep.card["_phase"] = after if ep.id >= first else before
+    fallback = [(ep, classify(ep)) for ep in run.episodes if run.fallback(ep)]
+    run = Run(run.dir, run.meta, [ep for ep in run.episodes if not run.fallback(ep)], run.crashed)
     verdicts = {ep.id: classify(ep) for ep in run.episodes}
     groups = cluster(run, verdicts)
     if archive is not None:
@@ -145,7 +154,7 @@ def analyze(run: Run, archive: Archive | None, phases: tuple[str, str, str] | No
         for kind in {f.type for f in v.findings}:
             counts[kind] += 1
     return Analysis(run, verdicts, groups, slices, {k: Rate(sum(v), len(v)) for k, v in sorted(tactic_acc.items())},
-                    dict(sorted(counts.items(), key=lambda kv: -kv[1])))
+                    dict(sorted(counts.items(), key=lambda kv: -kv[1])), fallback=fallback)
 
 
 def save(a: Analysis, out: Path) -> None:

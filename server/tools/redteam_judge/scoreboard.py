@@ -30,7 +30,7 @@ def row(summary: dict, gpu: str, note: str, date: str | None = None) -> str:
         means = "，".join(f"{name} {m:.2f}" for name, m in soft["means"].items() if m is not None)
         soft_cell = f"{soft['main']}：{means}（0–2 分）"
     per_hour = summary["new_clusters_per_hour"]
-    faults = "".join(f"；{name} {summary[key]} 局" for key, name in (("undecided", "检查程序未判定"), ("red_faults", "红队故障"), ("crashed", "引擎没跑完")) if summary[key])
+    faults = "".join(f"；{name} {summary[key]} 局" for key, name in (("fallback", "红队大脑退回（单列）"), ("undecided", "检查程序未判定"), ("red_faults", "红队故障"), ("crashed", "引擎没跑完")) if summary[key])
     return (f"| {date or datetime.date.today().isoformat()} | {summary['blue']['commit']} {summary['blue'].get('backend', '')} | {summary['run_id']}（{summary['mode']}，{summary['episodes']} 局） | "
             f"{summary['success']} | {summary['not_failed']} | {summary['clusters']}（{summary['new_clusters']}，{'-' if per_hour is None else f'{per_hour:.1f}'}） | {reg_cell} | {soft_cell} | {gpu} | {note}{faults} |")
 

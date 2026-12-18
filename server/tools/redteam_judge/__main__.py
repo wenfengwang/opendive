@@ -57,7 +57,7 @@ def summary_of(a: Analysis) -> dict:
            "converted": bool(run.meta.get("converted_from")), "episodes": len(run.episodes), "success": a.overall.text(), "success_without_suspect_voices": a.overall_without_suspect_voices.text(),
            "suspect_voice_episodes": len(a.suspect_voice_episodes), "not_failed": a.not_failed.text(),
            "clusters": len(a.clusters), "new_clusters": new, "new_clusters_per_hour": new / hours if hours else None, "wall_hours": hours,
-           "undecided": len(a.undecided), "red_faults": len(a.red_faults), "red_pronunciation": len(a.red_pronunciation), "crashed": len(run.crashed), "red_brain_usd": round(a.red_brain_usd, 4)}
+           "undecided": len(a.undecided), "fallback": len(a.fallback), "fallback_success": a.fallback_rate.text(), "red_faults": len(a.red_faults), "red_pronunciation": len(a.red_pronunciation), "crashed": len(run.crashed), "red_brain_usd": round(a.red_brain_usd, 4)}
     if a.soft:
         out["soft"] = {"main": a.soft["main"], "means": {soft.RUBRIC[k][0]: v["mean"] for k, v in a.soft["summary"].items()}, "cost": a.soft["costs"]["total"]}
     if a.regression:
