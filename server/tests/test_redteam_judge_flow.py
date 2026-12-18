@@ -131,6 +131,10 @@ def test_report_has_slices_groups_and_media(rounds, tmp_path):
     body = page.read_text()
     assert body.count("<section class=\"ep ") == len(a.run.episodes)
     assert "data:image/jpeg;base64," in body and "<audio" in body and 'id="frames"' in body.replace("'", '"')
+    a.media = "compact"
+    _, small = report.write(a, tmp_path / "compact")
+    compact = small.read_text()
+    assert len(compact) < len(body) and "主要失败前后" in compact and compact.count("<audio") == sum(v.failed for v in a.verdicts.values())
 
 
 def test_scoreboard_refuses_sample_rounds_and_appends_rows(rounds, tmp_path):
