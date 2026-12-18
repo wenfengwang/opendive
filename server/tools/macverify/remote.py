@@ -30,8 +30,9 @@ DESKTOP_SPOT = (1250, 600)
 SAFETY_DELETE_SECONDS = 6 * 3600
 
 
-def api(method: str, path: str, body=None, data: bytes | None = None, timeout: float = 120, key: str | None = None) -> tuple[int, bytes]:
-    headers = {"X-API-Key": KEY_FILE.read_text().strip()}
+def api(method: str, path: str, body=None, data: bytes | None = None, timeout: float = 120, key: str | None = None,
+        extra: dict[str, str] | None = None) -> tuple[int, bytes]:
+    headers = {"X-API-Key": KEY_FILE.read_text().strip(), **(extra or {})}
     if key:
         headers["Idempotency-Key"] = key
     if body is not None:
@@ -142,7 +143,7 @@ def get(remote: str, local: str) -> None:
 
 def delete() -> None:
     lease = describe().get("lease")
-    status, body = api("DELETE", f"/v1/machines/{machine()}")
+    status, body = api("DELETE", f"/v1/machines/{machine()}?now=true", key=f"delete-now-{machine()}", extra={"X-Confirm-Delete": machine()})
     if status >= 300:
         sys.exit(f"delete failed: {status} {body[:300]!r}")
     save(deleted=time.time(), lease=lease or state().get("lease"))
