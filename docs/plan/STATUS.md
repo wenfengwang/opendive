@@ -25,3 +25,5 @@
 - 从 Mac 连云上 GPU 服务端：Mac 在 NAT 后，出站 UDP 可用，服务端侧需要公网可达 UDP 或 TURN。延迟没量。
 
 - 12-18 事故：两个 Opus 子 agent（eval1、compat）中途因模型额度用尽失败（HTTP 403，"免费套餐本月 Paddock Cloud 模型额度用尽"，发送的模型是 claude-opus-5-5）。试了 Sonnet 能正常起子 agent，所以改用 Sonnet 接手：eval1（GPU 评测进程仍在 opendive-gpu-4 上跑，前任 09:07:51Z 开机，8 小时上限到 17:07Z）和 compat（分支已有 4 个提交加一批未提交修改）。注意：此后子 agent 一律用 model sonnet，直到 Opus 额度恢复；记忆里"所有工作用 Opus"的规则暂时无法满足。
+
+- 12-18 Opus 额度已解除（owner 通知，探测子 agent 通过）。新派子 agent 恢复用 opus；eval1 和 compat 的 Sonnet 接手者继续跑，审核时加严（尤其评测分析部分）。
