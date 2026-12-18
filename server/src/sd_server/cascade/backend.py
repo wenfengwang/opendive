@@ -12,6 +12,11 @@ passes its lines on for at most `slice_seconds` per unit and returns, so that sp
 not written yet. Lines already passed on have been sent and stay in the history. `interrupt` (any thread) cancels every
 running step and the next call is told the user took control.
 
+With a `correction_window`, a step committed from speech keeps its irreversible lines (every verb but `REVERSIBLE`) until
+`correction_window` seconds of media time after the speech ended, and shows where a held pointer command will act with a
+`move` at once. Speech before then is taken as the user correcting the request: the step is cancelled without a trace in
+the history and the utterance is reopened, so the next step transcribes the request and the correction together.
+
 Requests are cancelled through `calls.Token`, which closes their sockets. `trace` gets one record per step when it starts;
 `times` in it fills in with the wall-clock time of each stage (see `STAGES`) and `outcome` is set when the step ends.
 """
@@ -38,6 +43,9 @@ from .reflex import RULES, Hit, Reflex
 log = logging.getLogger("sd_server")
 
 END = object()
+REVERSIBLE = frozenset({"say", "move", "wait", "none", "finish"})
+POINTED = frozenset({"click", "double", "rclick", "drag"})
+CORRECTED = "corrected"
 SPOKE_AGAIN = "[The user spoke again: your unfinished commands were dropped.]"
 STAGES = ("speech_end", "started", "transcribed", "judged", "exec_started", "first_token", "first_line", "committed", "released", "cancel_requested", "ended")
 
@@ -60,6 +68,10 @@ class _Step:
         self.error: BaseException | None = None
         self.judged = None if owner.judge is None or utterance is None else "pending"
         self.judged_event = threading.Event()
+        self.hold_until: float | None = None
+        self.held: list[str] = []
+        self.partial = ""
+        self.turn: Turn | None = None
         self.times: dict[str, float] = {}
         self.record = {"kind": "step", "source": "follow" if utterance is None else "speech", "times": self.times, "outcome": None}
         owner.trace.append(self.record)
@@ -158,11 +170,39 @@ class _Step:
     def view(self) -> Draft:
         return Draft(self.router.verdict, self.judged, self.owner.clock() - self.times["started"])
 
+    def holding(self) -> bool:
+        return bool(self.held or self.partial)
+
+    def window(self, text: str, now: float) -> str:
+        """What of the released `text` may go out at media time `now`; the rest waits in `held` until `hold_until`."""
+        if self.hold_until is None:
+            return text
+        if now >= self.hold_until:
+            out = "".join(self.held) + self.partial + text
+            self.held, self.partial, self.hold_until = [], "", None
+            return out
+        out = []
+        *lines, self.partial = (self.partial + text).split("\n")
+        for line in lines:
+            words = line.split()
+            verb = words[0].lower() if words else ""
+            if not self.held and verb in REVERSIBLE:
+                out.append(line + "\n")
+                continue
+            if not self.held and verb in POINTED and len(words) > 1 and not words[1].startswith('"'):
+                out.append("move " + "".join(words[1:]) + "\n")
+            self.held.append(line + "\n")
+        if self.finished and self.partial:
+            self.held.append(self.partial)
+            self.partial = ""
+        return "".join(out)
+
 
 class CascadeBackend:
     def __init__(self, transcriber: Transcriber, executor: Executor, policy: TurnPolicy, *, judge: Judge | None = None, reflex: Reflex | None = None,
                  speech_rms: float = 0.01, max_audio_seconds: float = 30.0, history_turns: int = 8, give_up_seconds: float = 8.0,
-                 early_verbs: Iterable[str] = ("say",), verdict_wait: float = 0.5, slice_seconds: float = 0.2, clock: Callable[[], float] = time.time):
+                 early_verbs: Iterable[str] = ("say",), verdict_wait: float = 0.5, slice_seconds: float = 0.2, correction_window: float | None = None,
+                 clock: Callable[[], float] = time.time):
         self.transcriber = transcriber
         self.executor = executor
         self.policy = policy
@@ -175,6 +215,7 @@ class CascadeBackend:
         self.early_verbs = frozenset(early_verbs)
         self.verdict_wait = verdict_wait
         self.slice_seconds = slice_seconds
+        self.correction_window = correction_window
         self.clock = clock
         self.trace: list[dict] = []
         self.prompt = ""
@@ -190,6 +231,7 @@ class CascadeBackend:
         self._interrupted = False
         self._step: _Step | None = None
         self._active: _Step | None = None
+        self._reopen: tuple | None = None
 
     def reset(self, system_prompt: str) -> None:
         for step in (self._step, self._active):
@@ -202,6 +244,7 @@ class CascadeBackend:
         self._end_utterance()
         self._interrupted = False
         self._step = self._active = None
+        self._reopen = None
 
     def add_text(self, text: str) -> None:
         self._texts.append(text)
@@ -212,8 +255,11 @@ class CascadeBackend:
         if audio is None or not len(audio):
             return
         if float(np.sqrt(np.mean(np.square(audio)))) >= self.speech_rms:
+            if not self._speaking and self._reopen is not None and t < self._reopen[0]:
+                self._reopen_utterance()
             if self._active is not None:
                 self._active.cancel("speech resumed")
+            self._reopen = None
             self._drop_step("speech resumed")
             if self._utterance is None:
                 self._utterance, self._audio = self.transcriber.open(), []
@@ -230,6 +276,7 @@ class CascadeBackend:
 
     def interrupt(self) -> None:
         self._interrupted = True
+        self._reopen = None
         for step in (self._step, self._active):
             if step is not None:
                 step.cancel("interrupted")
@@ -278,6 +325,10 @@ class CascadeBackend:
         del self._texts[:step.consumed]
         if step.texts[:1] == [INTERRUPTED]:
             self._interrupted = False
+        if self.correction_window is not None and step.said is not None:
+            step.hold_until = self._speech_end + self.correction_window
+            self._reopen = (step.hold_until, self._utterance, list(self._audio), self._speech_end, step)
+            self._utterance = None
         self._end_utterance()
         self._active = step
         self._commit(step)
@@ -301,7 +352,7 @@ class CascadeBackend:
                 break
 
     def _take(self, step: _Step) -> Iterator[BackendEvent]:
-        text = step.router.take()
+        text = step.window(step.router.take(), self._frame_t)
         if text and not step.token.cancelled:
             step.released += text
             step.mark("released")
@@ -313,7 +364,7 @@ class CascadeBackend:
         deadline = time.perf_counter() + self.slice_seconds
         while True:
             yield from self._take(step)
-            if step.finished:
+            if step.finished and (step.token.cancelled or not step.holding()):
                 break
             left = deadline - time.perf_counter()
             if left <= 0:
@@ -332,12 +383,15 @@ class CascadeBackend:
 
     def _finish(self, step: _Step, outcome: str) -> None:
         step.record.update(outcome=outcome, reply=step.released, error=None if step.error is None else repr(step.error))
+        if step.token.reason == CORRECTED:
+            return
         if not (outcome == "committed" or step.released or (outcome.startswith("cancelled") and step.said)):
             return
         if step.hit is not None and step.released:
             self.reflex.fired(step.hit)
         settled = step.hit is not None or step.released.split()[-1:] in (["finish"], ["none"], [])
-        self._history = (self._history + [Turn(step.said, [t for t in step.texts if t != INTERRUPTED], step.released, settled)])[-self.history_turns:]
+        step.turn = Turn(step.said, [t for t in step.texts if t != INTERRUPTED], step.released, settled)
+        self._history = (self._history + [step.turn])[-self.history_turns:]
 
     def _drop_step(self, reason: str) -> None:
         step, self._step = self._step, None
@@ -345,6 +399,17 @@ class CascadeBackend:
             step.cancel(reason)
             step.record["outcome"] = "discarded: " + reason
             step.record["reply"] = step.released
+
+    def _reopen_utterance(self) -> None:
+        _, utterance, audio, speech_end, step = self._reopen
+        step.cancel(CORRECTED)
+        step.record["corrected"] = True
+        self._history = [turn for turn in self._history if turn is not step.turn]
+        self._texts[:0] = [t for t in step.texts if t != INTERRUPTED]
+        self._interrupted = self._interrupted or step.texts[:1] == [INTERRUPTED]
+        if self._utterance is not None:
+            self._utterance.close()
+        self._utterance, self._audio, self._speech_end = utterance, audio, speech_end
 
     def _end_utterance(self) -> None:
         if self._utterance is not None:
@@ -354,7 +419,8 @@ class CascadeBackend:
 
 def cascade_backend(chat_url: str, chat_model: str, asr_url: str, asr_model: str, *, asr_language: str | None = None, extra: dict | None = None,
                     lines: int = 4, history_turns: int = 8, judge: str = "text", judge_url: str | None = None, judge_model: str | None = None,
-                    reflex: bool = True, reflex_rules: str | None = None, seconds: float = 0.25, patience: float | None = 2.5) -> CascadeBackend:
+                    reflex: bool = True, reflex_rules: str | None = None, seconds: float = 0.25, patience: float | None = 2.5,
+                    correction_window: float | None = None) -> CascadeBackend:
     """`judge`: `text` asks the executor's server about the transcript, `audio` asks an audio model (`judge_url`, `judge_model`) about the speech,
     `off` releases after `seconds` of silence without a judge."""
     judges = {"text": lambda: TextJudge(chat_url, chat_model, extra=extra), "audio": lambda: AudioJudge(judge_url or chat_url, judge_model or chat_model), "off": lambda: None}
@@ -365,4 +431,5 @@ def cascade_backend(chat_url: str, chat_model: str, asr_url: str, asr_model: str
         judge=judges[judge](),
         reflex=Reflex.load(reflex_rules or RULES) if reflex else None,
         history_turns=history_turns,
+        correction_window=correction_window,
     )
