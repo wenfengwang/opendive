@@ -1,6 +1,7 @@
 """S3, full-duplex behaviour: six items, each a pass rate with a Wilson 95% interval and the delay of the first command.
 
-    python -m bench.s3 run OUT --backend scripted|fake|qwen [--reps 8] [--loop-reps 3] [--items pause,correction,...] [--clips DIR] [--clips-f DIR] [--workers 3]
+    python -m bench.s3 run OUT --backend scripted|fake|qwen|cascade [--reps 8] [--loop-reps 3] [--items pause,correction,...] [--clips DIR] [--clips-f DIR] [--workers 3]
+                         [--turn-patience 2.5|off] [--cascade JSON]
     python -m bench.s3 report OUT
 
 | item | harness | cases | pass |
@@ -19,7 +20,8 @@ answered while the interruption was still being spoken).
 Backends: `qwen` is the default approach (draft after 0.25 s, normalised completeness judge, warm-up; temperature 0 in replay as in
 explore_f, 0.2 in the closed loop as in explore_h/i), against SD_OPENAI_URL. `scripted` checks the harness: a perfect policy (in replay it
 answers only after 2.5 s of silence, so it never acts early). `fake` is the qwen path against a stand-in endpoint that answers like the
-scripted policy and whose judge always says complete: it checks the plumbing and fails the pause items by design.
+scripted policy and whose judge always says complete: it checks the plumbing and fails the pause items by design. `cascade` is the
+route B backend (speech recognition, text judge, executor model) with the options in --cascade, temperature 0 everywhere.
 """
 
 import argparse
@@ -45,7 +47,9 @@ import scenarios
 from closed_loop.report import wilson
 from sd_server.model.gated_turn import GatedTurnBackend
 from sd_server.model.prompt import TURN_PROMPT
-from sd_server.model.qwen_turn import qwen_backend
+from closed_loop.policy import cascade_from
+from sd_server.cascade.prompt import executor_prompt
+from sd_server.model.qwen_turn import PATIENCE, parse_patience, qwen_backend
 from sd_server.model.turn_policy import SilenceWindow
 
 from .fake_vllm import FakeChat
@@ -95,25 +99,28 @@ def oracle_line(case: dict) -> str:
     return f"click {(x1 + x2) / 2 / 1280 * 1000:.0f},{(y1 + y2) / 2 / 720 * 1000:.0f}"
 
 
-def method(backend: str, url: str, model: str, fake: FakeChat | None, holder: dict) -> dict:
-    if backend == "scripted":
+def method(backend: str, url: str, model: str, fake: FakeChat | None, holder: dict, patience: float | None = PATIENCE, cascade: dict | None = None) -> dict:
+    if backend == "cascade":
+        assert cascade
+        build = lambda config: (cascade_from(cascade, 0.25, patience), executor_prompt(cascade.get("lines", 4)))
+    elif backend == "scripted":
         build = lambda config: (GatedTurnBackend(lambda *a: iter([oracle_line(config["case"])]), SilenceWindow(2.5)), TURN_PROMPT)
     elif backend == "fake":
         def build(config):
             holder["case"] = config["case"]
             return qwen_backend(fake.url, model, "draft", 0.25), TURN_PROMPT
     else:
-        build = lambda config: (qwen_backend(url, model, "draft", 0.25, "none", 0.0), TURN_PROMPT)
+        build = lambda config: (qwen_backend(url, model, "draft", 0.25, "none", 0.0, patience), TURN_PROMPT)
     return {"name": backend, "build": build}
 
 
-def run_replay(out: Path, backend: str, items: list[str], reps: int, clips_dir: Path, workers: int) -> None:
+def run_replay(out: Path, backend: str, items: list[str], reps: int, clips_dir: Path, workers: int, patience: float | None = PATIENCE, cascade: dict | None = None) -> None:
     path = out / "replay.jsonl"
     done = {json.loads(line)["id"] for line in path.read_text().splitlines()} if path.exists() else set()
     cases = [c for c in replay_cases(clips_dir, items, reps) if c["id"] not in done]
     holder: dict = {}
     fake = FakeChat(lambda body: oracle_line(holder["case"])) if backend == "fake" else None
-    m = method(backend, os.environ.get("SD_OPENAI_URL", "http://127.0.0.1:8000/v1"), os.environ.get("SD_OPENAI_MODEL", "qwen3omni"), fake, holder)
+    m = method(backend, os.environ.get("SD_OPENAI_URL", "http://127.0.0.1:8000/v1"), os.environ.get("SD_OPENAI_MODEL", "qwen3omni"), fake, holder, patience, cascade)
     lock = threading.Lock()
 
     def one(case: dict) -> None:
@@ -131,7 +138,7 @@ def run_replay(out: Path, backend: str, items: list[str], reps: int, clips_dir: 
             fake.close()
 
 
-def run_loop(out: Path, backend: str, items: list[str], reps: int, clips: Path, workers: int, display_base: int) -> None:
+def run_loop(out: Path, backend: str, items: list[str], reps: int, clips: Path, workers: int, display_base: int, patience: float | None = PATIENCE, cascade: dict | None = None) -> None:
     tasks = [t for item in items if item in LOOP for t in LOOP[item]]
     if not tasks:
         return
@@ -139,8 +146,10 @@ def run_loop(out: Path, backend: str, items: list[str], reps: int, clips: Path, 
             "--out", str(out / "loop"), "--clips", str(clips), "--tasks", ",".join(tasks), "--reps", str(reps), "--backend", backend]
     if backend == "scripted":
         argv += ["--scripted", json.dumps({"latency": 0.3, "jitter": 0.0, "idle": "wait 100"})]
+    elif backend == "cascade":
+        argv += ["--cascade", json.dumps(cascade), "--turn-seconds", "0.25", "--turn-patience", "off" if patience is None else str(patience)]
     else:
-        argv += ["--turn", "draft", "--prompt", "turn", "--turn-seconds", "0.25"]
+        argv += ["--turn", "draft", "--prompt", "turn", "--turn-seconds", "0.25", "--turn-patience", "off" if patience is None else str(patience)]
     subprocess.run(argv, check=True)
 
 
@@ -236,7 +245,9 @@ def main() -> None:
     sub = p.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("run")
     r.add_argument("out")
-    r.add_argument("--backend", choices=["scripted", "fake", "qwen"], default="qwen")
+    r.add_argument("--backend", choices=["scripted", "fake", "qwen", "cascade"], default="qwen")
+    r.add_argument("--turn-patience", type=parse_patience, default=PATIENCE, help="qwen and cascade: seconds of silence after which a draft the judge holds is released; off: never")
+    r.add_argument("--cascade", type=json.loads, help="JSON of cascade_backend options for --backend cascade (chat_url, chat_model, asr_url, ...)")
     r.add_argument("--items", default=",".join(ITEMS))
     r.add_argument("--reps", type=int, default=8, help="replay: cases per scenario and language (as explore_f's --reps)")
     r.add_argument("--loop-reps", type=int, default=3, help="closed loop: repetitions per task")
@@ -257,14 +268,14 @@ def main() -> None:
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     items = args.items.split(",")
-    if args.backend == "qwen" and not (args.clips and args.clips_f):
+    if args.backend in ("qwen", "cascade") and not (args.clips and args.clips_f):
         raise SystemExit("--backend qwen needs real speech: --clips and --clips-f")
     scratch = Path(tempfile.mkdtemp(prefix="s3_"))
     clips_f = Path(args.clips_f) if args.clips_f else stand_in_clips_f(scratch / "f")
     clips = Path(args.clips) if args.clips else stand_in_clips(scratch / "loop")
     if any(i in REPLAY for i in items):
-        run_replay(out, args.backend, items, args.reps, clips_f, args.workers)
-    run_loop(out, args.backend, items, args.loop_reps, clips, args.workers, args.display_base)
+        run_replay(out, args.backend, items, args.reps, clips_f, args.workers, args.turn_patience, args.cascade)
+    run_loop(out, args.backend, items, args.loop_reps, clips, args.workers, args.display_base, args.turn_patience, args.cascade)
     print("\n".join(table(out)[0]))
 
 

@@ -1,11 +1,13 @@
 """Runs the scorecard (S1, S2, S3) for one backend and writes one row of docs/plan/SCOREBOARD.md.
 
-    python -m bench.run_scorecard OUT --backend scripted|fake|qwen [--full] [--clips DIR --clips-f DIR] [--gpu TEXT] [--note TEXT] [--scoreboard PATH]
+    python -m bench.run_scorecard OUT --backend scripted|fake|qwen|cascade [--full] [--clips DIR --clips-f DIR] [--gpu TEXT] [--note TEXT] [--scoreboard PATH]
+                                  [--turn-patience 2.5|off] [--cascade JSON --label TEXT] [--s2-reps N] [--s2-tasks SPEC] [--parts s1,s2,s3]
 
 Without --full it is a smoke run of a few minutes that checks the harness itself: S1 for 20 s plus the 10 s xdotool floor, S2 on
 eight tasks (one or two per level), S3 with the smallest sample per item. With --full: S1 three runs of 60 s, S2 all tasks twice,
 S3 eight cases per replay scenario and three repetitions per closed-loop task. The numbers land in OUT/scorecard.json; with
---scoreboard the row goes into that file's results table (qwen) or its harness-floor table (scripted, fake).
+--scoreboard the row goes into that file's results table (qwen, cascade) or its harness-floor table (scripted, fake). A part already
+in OUT/scorecard.json is not run again; every part resumes where it stopped.
 """
 
 import argparse
@@ -19,6 +21,8 @@ from pathlib import Path
 
 from closed_loop.report import load as load_episodes
 from closed_loop.report import wilson
+
+from sd_server.model.qwen_turn import PATIENCE, parse_patience
 
 from . import s3
 from .s1_report import load as load_s1
@@ -34,6 +38,8 @@ def python(*argv: str) -> None:
 
 
 def version() -> str:
+    if os.environ.get("SD_VERSION"):
+        return os.environ["SD_VERSION"]
     sha = subprocess.run(["git", "-C", str(SERVER), "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip()
     dirty = subprocess.run(["git", "-C", str(SERVER), "status", "--porcelain", "--untracked-files=no"], capture_output=True, text=True).stdout.strip()
     return sha + ("+dirty" if dirty else "")
@@ -43,13 +49,24 @@ BACKENDS = {
     "scripted": "scripted policy (harness check, no model)",
     "fake": "qwen path against a stand-in endpoint (plumbing check, no model)",
     "qwen": "Qwen3-Omni-30B-A3B, draft 0.25 s + judge, stop none",
+    "cascade": "cascade",
 }
 
 
-def run_s1(out: Path, backend: str, full: bool, clips: str | None) -> dict:
-    driver = {"scripted": "scripted", "fake": "fake", "qwen": "qwen"}[backend]
+def patience_arg(patience: float | None) -> str:
+    return "off" if patience is None else f"{patience:g}"
+
+
+def backend_args(backend: str, patience: float | None, cascade: dict | None) -> list[str]:
+    if backend == "cascade":
+        return ["--cascade", json.dumps(cascade), "--turn-seconds", "0.25", "--turn-patience", patience_arg(patience)]
+    return ["--turn", "draft", "--prompt", "turn", "--turn-seconds", "0.25", "--turn-patience", patience_arg(patience)]
+
+
+def run_s1(out: Path, backend: str, full: bool, clips: str | None, cascade: dict | None = None) -> dict:
+    driver = backend
     reps, duration = (3, 60) if full else (1, 20)
-    extra = ["--clips", clips] if clips else []
+    extra = (["--clips", clips] if clips else []) + (["--cascade", json.dumps(cascade)] if cascade else [])
     python("bench.s1", "--driver", "direct", "--out", str(out / "s1"), "--cond", "floor_direct", "--duration", "10", "--display", "211")
     python("bench.s1", "--driver", driver, "--out", str(out / "s1"), "--cond", driver, "--reps", str(reps), "--duration", str(duration), "--display", "212", *extra)
     rows = load_s1([str(out / "s1")])
@@ -64,11 +81,11 @@ def run_s1(out: Path, backend: str, full: bool, clips: str | None) -> dict:
     return out_
 
 
-def run_s2(out: Path, backend: str, full: bool, clips: str) -> dict:
-    tasks = "s2" if full else ",".join(SMOKE_S2)
+def run_s2(out: Path, backend: str, full: bool, clips: str, patience: float | None = PATIENCE, cascade: dict | None = None, reps: int | None = None, tasks: str | None = None) -> dict:
+    tasks = tasks or ("s2" if full else ",".join(SMOKE_S2))
     argv = ["closed_loop.run", "--workers", "3", "--display-base", "214", "--cond", f"s2_{backend}", "--out", str(out / "s2"), "--clips", clips,
-            "--tasks", tasks, "--reps", "2" if full else "1", "--backend", backend]
-    argv += ["--scripted", SCRIPTED] if backend == "scripted" else ["--turn", "draft", "--prompt", "turn", "--turn-seconds", "0.25"]
+            "--tasks", tasks, "--reps", str(reps or (2 if full else 1)), "--backend", backend]
+    argv += ["--scripted", SCRIPTED] if backend == "scripted" else backend_args(backend, patience, cascade)
     python(*argv)
     rows = load_episodes(out / "s2")
     k, n = sum(r["success"] for r in rows), len(rows)
@@ -82,9 +99,10 @@ def run_s2(out: Path, backend: str, full: bool, clips: str) -> dict:
             "median_done_s": statistics.median(done) if done else None, "tasks": len({r["task"] for r in rows})}
 
 
-def run_s3(out: Path, backend: str, full: bool, clips: str | None, clips_f: str | None) -> dict:
-    argv = ["bench.s3", "run", str(out / "s3"), "--backend", backend, "--reps", "8" if full else "1", "--loop-reps", "3" if full else "1", "--display-base", "220"]
-    argv += (["--clips", clips] if clips else []) + (["--clips-f", clips_f] if clips_f else [])
+def run_s3(out: Path, backend: str, full: bool, clips: str | None, clips_f: str | None, patience: float | None = PATIENCE, cascade: dict | None = None) -> dict:
+    argv = ["bench.s3", "run", str(out / "s3"), "--backend", backend, "--reps", "8" if full else "1", "--loop-reps", "3" if full else "1", "--display-base", "220",
+            "--turn-patience", patience_arg(patience)]
+    argv += (["--clips", clips] if clips else []) + (["--clips-f", clips_f] if clips_f else []) + (["--cascade", json.dumps(cascade)] if cascade else [])
     python(*argv)
     return s3.table(out / "s3")[1]
 
@@ -119,13 +137,19 @@ def insert_row(path: Path, heading: str, line: str) -> None:
     path.write_text("\n".join(lines) + "\n")
 
 
-HEADINGS = {"qwen": "## 成绩", "scripted": "## 测试台下限（脚本对照，不是模型成绩）", "fake": "## 测试台下限（脚本对照，不是模型成绩）"}
+HEADINGS = {"qwen": "## 成绩", "cascade": "## 成绩", "scripted": "## 测试台下限（脚本对照，不是模型成绩）", "fake": "## 测试台下限（脚本对照，不是模型成绩）"}
 
 
 def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("out")
     p.add_argument("--backend", choices=list(BACKENDS), default="qwen")
+    p.add_argument("--turn-patience", type=parse_patience, default=PATIENCE)
+    p.add_argument("--cascade", type=json.loads, help="JSON of cascade_backend options for --backend cascade")
+    p.add_argument("--label", help="the backend's description in the row (default: a fixed text per backend)")
+    p.add_argument("--s2-reps", type=int, help="repetitions per S2 task (default 2 with --full, 1 without)")
+    p.add_argument("--s2-tasks", help="S2 task list (closed_loop.worker --tasks; default all of S2 with --full)")
+    p.add_argument("--parts", default="s1,s2,s3")
     p.add_argument("--full", action="store_true")
     p.add_argument("--clips", help="closed-loop clips (python -m closed_loop.tts); needed for qwen, also used for the S2 runs of the others")
     p.add_argument("--clips-f", help="replay clips (tools/explore_f/make_clips.py); needed for qwen")
@@ -133,18 +157,36 @@ def main() -> None:
     p.add_argument("--note", default="")
     p.add_argument("--scoreboard")
     args = p.parse_args()
-    if args.backend == "qwen" and not (args.clips and args.clips_f):
-        raise SystemExit("--backend qwen needs --clips and --clips-f")
+    if args.backend in ("qwen", "cascade") and not (args.clips and args.clips_f):
+        raise SystemExit(f"--backend {args.backend} needs --clips and --clips-f")
+    if args.backend == "cascade" and not args.cascade:
+        raise SystemExit("--backend cascade needs --cascade JSON with chat_url and chat_model")
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     clips = args.clips or str(s3.stand_in_clips(out / "stand_in_clips"))
-    card = {"date": datetime.date.today().isoformat(), "version": f"{version()} {BACKENDS[args.backend]}", "backend": args.backend, "full": args.full,
-            "gpu": args.gpu, "note": ("full" if args.full else "smoke") + (f"; {args.note}" if args.note else ""), "s1_driver": args.backend}
-    card["s1"] = run_s1(out, args.backend, args.full, args.clips)
-    card["s2"] = run_s2(out, args.backend, args.full, clips)
-    card["s3"] = run_s3(out, args.backend, args.full, args.clips, args.clips_f)
+    saved = out / "scorecard.json"
+    card = json.loads(saved.read_text()) if saved.exists() else {}
+    card.update({"date": datetime.date.today().isoformat(), "version": f"{version()} {args.label or BACKENDS[args.backend]}", "backend": args.backend, "full": args.full,
+                 "gpu": args.gpu, "note": ("full" if args.full else "smoke") + (f"; {args.note}" if args.note else ""), "s1_driver": args.backend,
+                 "turn_patience": args.turn_patience, "cascade": args.cascade})
+    parts = args.parts.split(",")
+
+    def save() -> None:
+        saved.write_text(json.dumps(card, ensure_ascii=False, indent=1))
+
+    if "s1" in parts and "s1" not in card:
+        card["s1"] = run_s1(out, args.backend, args.full, args.clips, args.cascade)
+        save()
+    if "s2" in parts and "s2" not in card:
+        card["s2"] = run_s2(out, args.backend, args.full, clips, args.turn_patience, args.cascade, args.s2_reps, args.s2_tasks)
+        save()
+    if "s3" in parts and "s3" not in card:
+        card["s3"] = run_s3(out, args.backend, args.full, args.clips, args.clips_f, args.turn_patience, args.cascade)
+        save()
+    if not all(k in card for k in ("s1", "s2", "s3")):
+        return
     card["row"] = row(card)
-    (out / "scorecard.json").write_text(json.dumps(card, ensure_ascii=False, indent=1))
+    save()
     print(card["row"])
     if args.scoreboard:
         insert_row(Path(args.scoreboard), HEADINGS[args.backend], card["row"])
