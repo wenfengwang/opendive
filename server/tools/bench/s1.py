@@ -174,7 +174,7 @@ async def run_engine(ctx: Context, driver: str, lang: str, params: Params, workd
     final = {**row["final_state"], "clicks": last.get("clicks", [])}
     first = next((c["received"] - row["speech_end"] for c in row["commands"]), None)
     return {"driver": driver, "lang": lang, "rep": rep, "params": asdict(params), "unit_seconds": unit_seconds, "click_delay_ms": cfg.click_delay_ms, "settle_seconds": cfg.settle_seconds, "result_frame_wait": cfg.result_frame_wait,
-            "task_prompt": task_prompt, "cascade": cascade, **summarize(final), "breakdown": breakdown(final, row["commands"]),
+            "task_prompt": task_prompt, "cascade": cascade, **summarize(final), "breakdown": breakdown(final, row["commands"]), "page_offset": page_to_wall(final),
             "n_commands": row["n_commands"], "n_dropped": row["n_dropped"], "first_command_s": first, "grade": row["grade"]["counts"],
             "model_calls": len(row["model_calls"]), "skipped_units": row["skipped_units"], "speech_end": row["speech_end"],
             "commands": [{k: c[k] for k in ("command", "captured", "received", "started", "finished", "status", "grade")} for c in row["commands"]],
