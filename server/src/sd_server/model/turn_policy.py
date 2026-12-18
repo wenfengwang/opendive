@@ -32,6 +32,17 @@ class Heard:
     silence: float
 
 
+def silence(last_loud: float, t: float) -> float:
+    """The silence after speech at the end of the unit that ends at `t`, when the last loud unit ended at `last_loud`.
+
+    It is measured on the engine's unit clock, not by counting the quiet samples: the engine hands each unit the audio that
+    arrived since the unit before, which runs a packet or so longer or shorter than the unit, so a sample count reaches a
+    threshold of whole units (the default 0.25 s of silence is one 0.25 s unit) only about half of the time. On the unit clock
+    every quiet unit adds its own length. Whether a unit is loud is still decided on the audio it carries.
+    """
+    return t - last_loud
+
+
 @dataclass(frozen=True)
 class Draft:
     verdict: Verdict
