@@ -16,7 +16,7 @@ from pathlib import Path
 
 from .desktop import Desktop
 from .session import Config, Context, run_episode
-from .tasks import HEADLINE, TASKS
+from .tasks import HEADLINE, S2, TASKS
 from .tts import load
 
 
@@ -32,6 +32,8 @@ def done_keys(out: Path) -> set[tuple[str, int]]:
 def select(spec: str) -> list[str]:
     if spec == "headline":
         return [t.id for t in HEADLINE]
+    if spec == "s2":
+        return [t.id for t in S2]
     if spec == "all":
         return list(TASKS)
     return spec.split(",")

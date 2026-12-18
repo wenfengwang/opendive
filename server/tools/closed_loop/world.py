@@ -78,6 +78,7 @@ class World:
     def __init__(self, port: int = 0):
         self.clocks: dict[str, WorldClock] = {}
         self.history: dict[str, list[Snapshot]] = {}
+        self.overlay: dict[str, dict] = {}
         self._lock = threading.Lock()
         world = self
 
@@ -134,7 +135,18 @@ class World:
 
     def record(self, sid: str, snap: Snapshot) -> None:
         with self._lock:
+            if self.overlay.get(sid):
+                snap.state = {**snap.state, **self.overlay[sid]}
             self.history.setdefault(sid, []).append(snap)
+
+    def annotate(self, sid: str, **fields) -> None:
+        """Adds `fields` to the state of every snapshot from now on, starting with a copy of the latest one."""
+        with self._lock:
+            self.overlay.setdefault(sid, {}).update(fields)
+            history = self.history.setdefault(sid, [])
+            if history:
+                last = history[-1]
+                history.append(Snapshot(time.time(), last.vt, {**last.state, **fields}, last.rects, last.geom))
 
     def latest(self, sid: str) -> Snapshot | None:
         with self._lock:
@@ -156,3 +168,4 @@ class World:
         with self._lock:
             self.clocks[sid] = clock
             self.history[sid] = []
+            self.overlay[sid] = {}

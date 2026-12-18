@@ -1,0 +1,42 @@
+<!doctype html><html><head><meta charset="utf-8"><title>People</title><link rel="stylesheet" href="/static/base.css"><script src="/static/world.js"></script>
+<style>table{width:100%;border-collapse:collapse;font-size:16px}th{text-align:left;padding:6px 8px;cursor:pointer;user-select:none}td{padding:4px 8px;height:32px}tr+tr td{border-top:1px solid #dadce0}</style></head>
+<body><header><h1 data-i="title"></h1></header>
+<main style="padding-top:12px"><div class="row" style="margin-bottom:8px"><input type="text" id="filter" data-r="filter" autocomplete="off" style="width:360px"><span style="flex:1"></span><button class="danger" id="delsel" data-r="delete_sel" data-i="delsel"></button></div>
+<table><thead><tr><th style="width:44px"></th><th data-r="th_name" id="th_name"></th><th data-r="th_city" id="th_city"></th><th data-r="th_dept" id="th_dept"></th><th data-r="th_salary" id="th_salary"></th></tr></thead><tbody id="rows"></tbody></table></main>
+<div class="modal" id="dlg" style="display:none"><div><h2 id="dlgtext" style="margin-top:0"></h2><div class="row"><button class="danger" data-r="dlg_ok" id="dlgok" data-i="ok"></button><button class="secondary" data-r="dlg_cancel" id="dlgcancel" data-i="cancel"></button></div></div></div>
+<script>
+const D = { en: { title: "Team directory", name: "Name", city: "City", dept: "Department", salary: "Salary", delsel: "Delete selected", ok: "Delete", cancel: "Cancel", ph: "Filter by city", confirm: (n) => `Delete ${n} people?`,
+    people: ["Alice", "Bob", "Carol", "David", "Emma", "Frank", "Grace", "Henry", "Irene", "Jack", "Karen", "Leo"], cities: ["Berlin", "Paris", "London", "Madrid"], depts: ["Sales", "Design", "Support"] },
+  zh: { title: "团队名录", name: "姓名", city: "城市", dept: "部门", salary: "工资", delsel: "删除所选", ok: "删除", cancel: "取消", ph: "按城市筛选", confirm: (n) => `删除 ${n} 个人?`,
+    people: ["李娜", "王强", "陈静", "刘洋", "赵敏", "黄磊", "周婷", "吴刚", "徐丽", "孙杰", "马超", "朱琳"], cities: ["柏林", "巴黎", "伦敦", "马德里"], depts: ["销售", "设计", "客服"] } };
+W.apply(D);
+const T = W.t(D), el = (i) => document.getElementById(i);
+const salaries = [5200, 4100, 6800, 3900, 7400, 4500, 6100, 3600, 5800, 4900, 7000, 4300];
+let people = T.people.map((n, i) => ({ name: n, city: T.cities[[0, 1, 2, 0, 3, 1, 2, 3, 0, 1, 2, 3][i]], dept: T.depts[i % 3], salary: salaries[i] }));
+let sort = { key: null, dir: 1 }, selected = new Set(), dialog = false;
+el("filter").placeholder = T.ph;
+for (const k of ["name", "city", "dept", "salary"]) el("th_" + k).onclick = () => { sort = { key: k, dir: sort.key === k ? -sort.dir : 1 }; draw(); W.report(); };
+el("filter").oninput = () => draw();
+el("delsel").onclick = () => { if (selected.size) { dialog = true; el("dlgtext").textContent = T.confirm(selected.size); el("dlg").style.display = "flex"; } W.report(); };
+el("dlgok").onclick = () => { people = people.filter((p) => !selected.has(p.name)); selected.clear(); dialog = false; el("dlg").style.display = "none"; draw(); W.report(); };
+el("dlgcancel").onclick = () => { dialog = false; el("dlg").style.display = "none"; W.report(); };
+const shown = () => {
+  const f = el("filter").value.trim().toLowerCase();
+  let out = people.filter((p) => !f || p.city.toLowerCase().includes(f));
+  if (sort.key) out = [...out].sort((a, b) => (a[sort.key] > b[sort.key] ? 1 : a[sort.key] < b[sort.key] ? -1 : 0) * sort.dir);
+  return out;
+};
+const draw = () => {
+  for (const k of ["name", "city", "dept", "salary"]) el("th_" + k).textContent = T[k] + (sort.key === k ? (sort.dir > 0 ? " ▲" : " ▼") : "");
+  const rows = el("rows"); rows.innerHTML = "";
+  for (const p of shown()) {
+    const tr = document.createElement("tr");
+    const c = document.createElement("td"); const b = document.createElement("div"); b.className = "box" + (selected.has(p.name) ? " on" : ""); b.textContent = selected.has(p.name) ? "✓" : ""; b.dataset.r = "chk_" + p.name;
+    b.onclick = () => { selected.has(p.name) ? selected.delete(p.name) : selected.add(p.name); draw(); W.report(); }; c.appendChild(b); tr.appendChild(c);
+    for (const k of ["name", "city", "dept", "salary"]) { const td = document.createElement("td"); td.textContent = k === "salary" ? "$" + p[k] : p[k]; tr.appendChild(td); }
+    rows.appendChild(tr);
+  }
+};
+draw();
+W.extra = () => ({ sort: { ...sort }, filter: el("filter").value, focus: document.activeElement.id || null, selected: [...selected].sort(), people: people.map((p) => p.name), shown: shown().map((p) => p.name), dialog });
+</script></body></html>

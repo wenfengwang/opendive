@@ -17,7 +17,7 @@ import json
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
-from .tasks import GRADED, Obs, Task, good
+from .tasks import Obs, Task, good, graded, point
 
 SLOW_MS = 1500.0
 REPEAT_PIXELS = 12
@@ -64,8 +64,11 @@ def _state_key(obs: Obs | None) -> str:
 def _same_action(a: dict[str, Any], b: dict[str, Any]) -> bool:
     if a["type"] != b["type"]:
         return False
-    if a["type"] == "computer.click":
-        return a.get("button") == b.get("button") and abs(a["at"][0] - b["at"][0]) <= REPEAT_PIXELS and abs(a["at"][1] - b["at"][1]) <= REPEAT_PIXELS
+    if a["type"] in ("computer.click", "computer.drag", "computer.move"):
+        pa, pb = point(a), point(b)
+        return a.get("button") == b.get("button") and pa is not None and pb is not None and abs(pa[0] - pb[0]) <= REPEAT_PIXELS and abs(pa[1] - pb[1]) <= REPEAT_PIXELS
+    if a["type"] == "computer.release":
+        return True
     if a["type"] in ("computer.text", "computer.type"):
         return a["text"] == b["text"]
     if a["type"] == "computer.press":
@@ -91,13 +94,15 @@ def _reason(command: dict[str, Any], obs: Obs, task: Task, done: bool) -> str:
         return "wrong_key"
     if kind == "computer.scroll":
         return "wrong_scroll"
+    if kind in ("computer.drag", "computer.move", "computer.release"):
+        return "wrong_drag"
     return "other"
 
 
 def grade(task: Task, commands: list[Logged], history: History, speech_end: float, ended: float, slow_ms: float = SLOW_MS) -> dict[str, Any]:
     executed: list[Logged] = []
     for c in commands:
-        if c.command["type"] not in GRADED:
+        if not graded(c.command, task):
             c.grade = "neutral"
             continue
         landed = c.started if c.gate is None else c.received
@@ -126,13 +131,13 @@ def grade(task: Task, commands: list[Logged], history: History, speech_end: floa
                     c.repeat = True
                     break
             executed.append(c)
-    graded = [c for c in commands if c.grade in ("correct", "late", "wrong")]
+    scored = [c for c in commands if c.grade in ("correct", "late", "wrong")]
     return {
         "counts": {k: sum(c.grade == k for c in commands) for k in ("correct", "late", "wrong", "neutral")},
         "slow": sum(c.slow for c in commands),
         "repeats": sum(c.repeat for c in commands),
         "loop": _longest_run(commands) >= 2,
-        "missed_windows": missed_windows(task, graded, history, speech_end, ended),
+        "missed_windows": missed_windows(task, scored, history, speech_end, ended),
         "reasons": _tally(c.reason for c in commands if c.reason),
     }
 
@@ -170,9 +175,9 @@ def windows(task: Task, history: History, speech_end: float, ended: float) -> li
     return spans
 
 
-def missed_windows(task: Task, graded: list[Logged], history: History, speech_end: float, ended: float) -> int:
+def missed_windows(task: Task, scored: list[Logged], history: History, speech_end: float, ended: float) -> int:
     missed = 0
     for start, end in windows(task, history, speech_end, ended):
-        if not any(start <= (c.started if c.gate is None else c.received) <= end + 0.5 for c in graded):
+        if not any(start <= (c.started if c.gate is None else c.received) <= end + 0.5 for c in scored):
             missed += 1
     return missed

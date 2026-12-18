@@ -4,6 +4,11 @@ Each task names an application, the sentence the user says, `done(obs)` (the suc
 state, never from the model) and `next_actions(obs)` (B(t): the inputs that advance the task at a moment, used to grade commands
 and to drive the scripted policy). An `Obs` is the world at one moment: application state plus the named screen rectangles of
 elements, in the 1280x720 frame.
+
+`level` is the difficulty layer of the S2 suite (`1`, `2-3`, `4+` steps, or `timed`) and `tags` the kinds of work it covers.
+Where the application does not expose the state B(t) needs (the editor's unsaved buffer, a file manager dialog's text), B(t) is the
+permissive set of inputs that can advance the task, and `plan` is the fixed sequence the scripted policy plays instead.
+`cue` is a second sentence spoken once `cue_when(obs)` first holds; from then on observations carry `state["cue"] = True`.
 """
 
 import re
@@ -26,7 +31,10 @@ class Obs:
 
 @dataclass(frozen=True)
 class Click:
+    """Any left click inside one of the named rectangles; `count` is only how the scripted policy clicks."""
+
     names: tuple[str, ...]
+    count: int = 1
 
 
 @dataclass(frozen=True)
@@ -44,7 +52,22 @@ class Scroll:
     sign: int
 
 
-Action = Click | Type | Key | Scroll
+@dataclass(frozen=True)
+class Drag:
+    names: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class MoveTo:
+    names: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class Release:
+    pass
+
+
+Action = Click | Type | Key | Scroll | Drag | MoveTo | Release
 
 
 @dataclass(frozen=True)
@@ -55,12 +78,21 @@ class WebApp:
 
 @dataclass(frozen=True)
 class EditorApp:
-    pass
+    content: str = ""
 
 
 @dataclass(frozen=True)
 class FilesApp:
     folders: tuple[str, ...]
+    path: tuple[str, ...] = ()
+    tree: tuple[tuple[str, tuple[str, ...]], ...] = ()
+    files: tuple[str, ...] = ("notes.txt",)
+
+    def listing(self, folder: str) -> tuple[str, ...]:
+        """What the file manager shows in `folder` (the root is `fm`), in its order: folders first, then files, by code point."""
+        if folder == "fm":
+            return tuple(sorted(self.folders)) + tuple(sorted(self.files))
+        return tuple(sorted(dict(self.tree).get(folder, ())))
 
 
 @dataclass(frozen=True)
@@ -74,6 +106,11 @@ class Task:
     done: Callable[[Obs], bool]
     next_actions: Callable[[Obs], list[Action]]
     window_ms: float | None = None
+    level: str = ""
+    tags: tuple[str, ...] = ()
+    plan: tuple[Action, ...] = ()
+    cue: str | None = None
+    cue_when: Callable[[Obs], bool] | None = None
 
 
 EDITOR_RECTS: dict[str, Box] = {"textarea": (2, 48, 1278, 716), "menu_file": (0, 22, 40, 42), "menu_save": (2, 173, 302, 195)}
@@ -99,8 +136,28 @@ def contains(box: Box, point: tuple[float, float]) -> bool:
     return box[0] <= point[0] <= box[2] and box[1] <= point[1] <= box[3]
 
 
+def point(command: dict[str, Any]) -> tuple[float, float] | None:
+    if "at" in command:
+        return tuple(command["at"])
+    x, y = command.get("x"), command.get("y")
+    if isinstance(x, dict) and isinstance(y, dict) and "absolute" in x and "absolute" in y:
+        return (x["absolute"], y["absolute"])
+    return None
+
+
+def _inside(command: dict[str, Any], names: tuple[str, ...], obs: Obs) -> bool:
+    at = point(command)
+    return at is not None and any(name in obs.rects and contains(obs.rects[name], at) for name in names)
+
+
 def matches(command: dict[str, Any], action: Action, obs: Obs) -> bool:
     kind = command["type"]
+    if isinstance(action, Drag):
+        return kind == "computer.drag" and command.get("button", "left") == "left" and _inside(command, action.names, obs)
+    if isinstance(action, MoveTo):
+        return kind == "computer.move" and _inside(command, action.names, obs)
+    if isinstance(action, Release):
+        return kind == "computer.release"
     if isinstance(action, Click):
         return kind == "computer.click" and command.get("button", "left") == "left" and "at" in command and any(
             name in obs.rects and contains(obs.rects[name], command["at"]) for name in action.names)
@@ -121,7 +178,12 @@ def matches(command: dict[str, Any], action: Action, obs: Obs) -> bool:
     return False
 
 
-GRADED = ("computer.click", "computer.text", "computer.type", "computer.press", "computer.hotkey", "computer.scroll", "computer.finish")
+GRADED = ("computer.click", "computer.text", "computer.type", "computer.press", "computer.hotkey", "computer.scroll", "computer.finish", "computer.drag", "computer.release")
+
+
+def graded(command: dict[str, Any], task: Task) -> bool:
+    """`move` only matters while something is dragged, so it is graded in drag tasks and neutral elsewhere."""
+    return command["type"] in GRADED or (command["type"] == "computer.move" and "drag" in task.tags)
 
 
 def good(command: dict[str, Any], obs: Obs, task: Task) -> bool:
@@ -219,9 +281,9 @@ def _files(lang: str) -> Task:
     en = lang == "en"
     folders = ("Documents", "Downloads", "Music", "Photos", "Projects", "Videos") if en else ("下载", "图片", "文档", "视频", "音乐", "项目")
     target = "Photos" if en else "图片"
-    return Task(f"files_open_{lang}", "files_open", lang, "single", "Open the Photos folder." if en else "打开图片文件夹。", FilesApp(folders),
+    return Task(f"files_open_{lang}", "files_open", lang, "single", "Open the Photos folder." if en else "打开图片文件夹。", FilesApp(folders, (target,)),
                 lambda o: o.state["title"] == target,
-                lambda o: [] if o.state["title"] == target else [Click(("icon",)), Key(("enter",))])
+                lambda o: [] if o.state["title"] == target else [Click(("icon",), 2), Key(("enter",))])
 
 
 def _editor(lang: str) -> Task:
@@ -301,6 +363,10 @@ def _dynamic(lang: str) -> list[Task]:
     ]
 
 
+ORIGINAL = ("form_send", "form_reset", "form_name", "files_open", "settings_dark", "shop_add", "shop_checkout", "shop_sort", "todo_check2", "todo_add",
+            "editor_line", "calc_sum", "long_accept", "table_delete", "dyn_slide", "dyn_dialog")
+
+
 def _ladder() -> list[Task]:
     """The same two dynamic tasks with the room for latency squeezed: a dialog that stays open `win` ms (it opens 500 ms before the request ends),
     and a button that moves `speed` pixels per second. English only: the language does not change how long the model takes."""
@@ -319,12 +385,16 @@ def _ladder() -> list[Task]:
 
 
 def all_tasks() -> list[Task]:
+    from .tasks_more import more_tasks, profiled
+
     out: list[Task] = []
     for lang in ("en", "zh"):
         out += _form(lang, "form_send") + _form(lang, "form_reset") + _form(lang, "form_name")
         out += [_files(lang), _settings(lang)] + _shop(lang) + _todo(lang) + [_editor(lang), _calc(lang)] + _long(lang) + _dynamic(lang)
-    return out + _ladder()
+        out += more_tasks(lang)
+    return [profiled(t) for t in out + _ladder()]
 
 
 TASKS = {t.id: t for t in all_tasks()}
-HEADLINE = [t for t in TASKS.values() if t.tier not in ("diag", "ladder")]
+HEADLINE = [t for t in TASKS.values() if t.tier in ("single", "multi", "scroll", "dynamic") and t.spec in ORIGINAL]
+S2 = [t for t in TASKS.values() if t.level and t.tier not in ("diag", "ladder", "s1", "s3")]

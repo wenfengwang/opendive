@@ -243,7 +243,7 @@ def test_file_manager_icons_follow_the_listing_order():
 
     zh = TASKS["files_open_zh"]
     o = obs({"title": "fm", "target": "图片"}, icon=icon_box(1))
-    assert zh.next_actions(o) == [Click(("icon",)), Key(("enter",))]
+    assert zh.next_actions(o) == [Click(("icon",), 2), Key(("enter",))]
     assert zh.done(obs({"title": "图片", "target": "图片"})) and not zh.done(o)
     assert icon_box(3) == (442, 92, 529, 165)
 

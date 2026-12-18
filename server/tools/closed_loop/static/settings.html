@@ -1,6 +1,9 @@
 <!doctype html><html><head><meta charset="utf-8"><title>Settings</title><link rel="stylesheet" href="/static/base.css"><script src="/static/world.js"></script></head>
 <body><header><h1 data-i="title">Settings</h1></header>
-<main style="max-width:760px"><div class="card" id="list"></div></main>
+<main style="max-width:760px"><div class="card" id="list"></div>
+<div class="card row" id="vol" hidden style="margin-top:16px;justify-content:space-between;user-select:none"><span id="vlabel"></span><div id="track" style="position:relative;width:320px;height:8px;border-radius:4px;background:#bdc1c6;margin:12px 16px">
+<div id="fill" style="position:absolute;left:0;top:0;bottom:0;border-radius:4px;background:#1f6feb"></div><div data-r="vol_end" style="position:absolute;right:-8px;top:-14px;width:40px;height:36px;pointer-events:none"></div>
+<div id="knob" data-r="vol_knob" style="position:absolute;top:-11px;width:30px;height:30px;margin-left:-15px;border-radius:15px;background:#fff;border:2px solid #1f6feb;cursor:grab"></div></div><b id="vval" style="width:48px"></b></div></main>
 <script>
 const D = { en: { title: "Settings", wifi: "Wi-Fi", bluetooth: "Bluetooth", dark: "Dark mode", notifications: "Notifications", sound: "Sound", location: "Location services" },
   zh: { title: "设置", wifi: "无线网络", bluetooth: "蓝牙", dark: "深色模式", notifications: "通知", sound: "声音", location: "定位服务" } };
@@ -14,5 +17,16 @@ for (const k of Object.keys(toggles)) {
   sw.onclick = () => { toggles[k] = !toggles[k]; sw.classList.toggle("on", toggles[k]); if (k === "dark") document.body.classList.toggle("dark", toggles[k]); W.report(); };
   row.appendChild(sw); list.appendChild(row);
 }
-W.extra = () => ({ toggles: { ...toggles } });
+let volume = 30, dragging = false;
+const withVolume = W.q.get("volume") === "1";
+if (withVolume) {
+  const vol = document.getElementById("vol"), track = document.getElementById("track"), knob = document.getElementById("knob");
+  vol.hidden = false; document.getElementById("vlabel").textContent = W.lang === "zh" ? "音量" : "Volume";
+  const paint = () => { knob.style.left = volume + "%"; document.getElementById("fill").style.width = volume + "%"; document.getElementById("vval").textContent = volume; };
+  knob.addEventListener("mousedown", (e) => { dragging = true; e.preventDefault(); W.report(); });
+  document.addEventListener("mousemove", (e) => { if (!dragging) return; const b = track.getBoundingClientRect(); volume = Math.round(Math.min(100, Math.max(0, (e.clientX - b.left) / b.width * 100))); paint(); W.report(); });
+  document.addEventListener("mouseup", () => { if (dragging) { dragging = false; W.report(); } });
+  paint();
+}
+W.extra = () => withVolume ? { toggles: { ...toggles }, volume, dragging } : { toggles: { ...toggles } };
 </script></body></html>

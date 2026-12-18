@@ -17,7 +17,7 @@ from sd_server.model.prompt import TURN_PROMPT
 from sd_server.model.qwen_turn import qwen_backend
 from sd_server.model.turn import TurnBackend
 
-from .tasks import Click, Key, Obs, Scroll, Task, Type
+from .tasks import Click, Drag, Key, MoveTo, Obs, Release, Scroll, Task, Type
 
 PROMPTS = [Path(__file__).parent, Path(__file__).parents[1] / "explore_d"]
 
@@ -49,14 +49,17 @@ def qwen_respond(temperature: float, reminder: bool = False) -> Callable[..., It
 
 
 def command_line(action: object, obs: Obs, rng: random.Random, aim_sigma: float) -> str | None:
-    if isinstance(action, Click):
+    if isinstance(action, (Click, Drag, MoveTo)):
         name = next((n for n in action.names if n in obs.rects), None)
         if name is None:
             return None
         x1, y1, x2, y2 = obs.rects[name]
         x = (x1 + x2) / 2 + rng.gauss(0, aim_sigma)
         y = (y1 + y2) / 2 + rng.gauss(0, aim_sigma)
-        return f"click {min(max(x, 0), 1279) / 1280 * 1000:.0f},{min(max(y, 0), 719) / 720 * 1000:.0f}"
+        verb = ("double" if action.count == 2 else "click") if isinstance(action, Click) else "drag" if isinstance(action, Drag) else "move"
+        return f"{verb} {min(max(x, 0), 1279) / 1280 * 1000:.0f},{min(max(y, 0), 719) / 720 * 1000:.0f}"
+    if isinstance(action, Release):
+        return "release"
     if isinstance(action, Type):
         return 'type "' + action.text.replace('"', '\\"') + '"'
     if isinstance(action, Key):
@@ -68,17 +71,29 @@ def command_line(action: object, obs: Obs, rng: random.Random, aim_sigma: float)
 
 
 class ScriptedPolicy:
-    def __init__(self, task: Task, observe: Callable[[], Obs | None], *, latency: float = 0.4, jitter: float = 0.1, aim_sigma: float = 0.0, slip: float = 0.0, seed: int = 0):
-        self.task, self.observe, self.latency, self.jitter, self.aim_sigma, self.slip = task, observe, latency, jitter, aim_sigma, slip
+    """`idle` is the answer when nothing can be done yet but the task is not done; `none` ends the turn."""
+
+    def __init__(self, task: Task, observe: Callable[[], Obs | None], *, latency: float = 0.4, jitter: float = 0.1, aim_sigma: float = 0.0, slip: float = 0.0, seed: int = 0, idle: str = "none"):
+        self.task, self.observe, self.latency, self.jitter, self.aim_sigma, self.slip, self.idle = task, observe, latency, jitter, aim_sigma, slip, idle
         self.rng = random.Random(seed)
+        self.step = 0
+
+    def _actions(self, obs: Obs | None) -> list[object]:
+        if obs is None or self.task.done(obs):
+            return []
+        if self.task.plan:
+            return [self.task.plan[self.step]] if self.step < len(self.task.plan) else []
+        return self.task.next_actions(obs)
 
     def __call__(self, system: str, frame: object, audio: object, texts: list[str], history: list[dict]) -> Iterator[str]:
         obs = self.observe()
         time.sleep(max(0.0, self.rng.gauss(self.latency, self.jitter)))
-        actions = self.task.next_actions(obs) if obs is not None else []
+        actions = self._actions(obs)
         line = command_line(actions[0], obs, self.rng, self.aim_sigma) if actions else None
+        if line is not None and self.task.plan:
+            self.step += 1
         if line is None:
-            yield "none"
+            yield "none" if obs is None or self.task.done(obs) else self.idle
         elif self.rng.random() < self.slip:
             yield f"click {self.rng.randint(0, 1000)},{self.rng.randint(0, 1000)}"
         else:

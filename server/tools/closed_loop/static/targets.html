@@ -1,0 +1,55 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Targets</title><link rel="stylesheet" href="/static/base.css"><script src="/static/world.js"></script>
+<style>.dot{position:absolute;border-radius:50%;background:#d93025;border:3px solid #fff;box-shadow:0 0 0 2px #d93025;cursor:pointer}</style></head>
+<body style="overflow:hidden"><header><h1 data-i="title"></h1><span id="score"></span></header><div id="field" style="position:absolute;left:0;right:0;top:64px;bottom:0"></div>
+<script>
+const D = { en: { title: "Reaction test", waiting: "Waiting to start", hits: "Hits", over: "Time is up" }, zh: { title: "反应测试", waiting: "等待开始", hits: "命中", over: "时间到" } };
+W.apply(D);
+const T = W.t(D), field = document.getElementById("field"), score = document.getElementById("score");
+const num = (k, d) => parseFloat(W.q.get(k) ?? d);
+const P = { size: num("size", 64), maxLive: num("max_live", 1), respawn: num("respawn", 0), interval: num("interval", 0), life: num("life", 6000), duration: num("duration", 60), seed: num("seed", 1), margin: num("margin", 24) };
+let s = P.seed >>> 0 || 1;
+const rand = () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+let t0 = null, finished = false, readyAt = 0, nextAt = 0, seq = 0;
+const log = [], misclicks = [], live = new Map();
+const place = () => {
+  const b = field.getBoundingClientRect(), r = P.size / 2;
+  for (let k = 0; k < 50; k++) {
+    const x = P.margin + r + rand() * (b.width - 2 * (P.margin + r)), y = P.margin + r + rand() * (b.height - 2 * (P.margin + r));
+    if ([...live.values()].every((o) => Math.hypot(o.x - x, o.y - y) > P.size * 1.5)) return [x, y];
+  }
+  return [b.width / 2, b.height / 2];
+};
+const spawn = (now) => {
+  const [x, y] = place(), id = ++seq, e = document.createElement("div");
+  e.className = "dot"; e.dataset.r = "t" + id;
+  e.style.cssText = `left:${x - P.size / 2}px;top:${y - P.size / 2}px;width:${P.size}px;height:${P.size}px`;
+  field.appendChild(e);
+  const entry = { id, x: Math.round(x), y: Math.round(y), appear: now - t0, hit: null, expired: null };
+  live.set(id, { ...entry, el: e, entry }); log.push(entry);
+  setTimeout(W.report, 0);
+};
+const remove = (o) => { o.el.remove(); live.delete(o.id); };
+const frame = (now) => {
+  if (t0 === null && W.vt() >= 0) t0 = now;
+  if (t0 !== null && !finished) {
+    const t = now - t0;
+    for (const o of [...live.values()]) if (t - o.entry.appear >= P.life) { o.entry.expired = t; remove(o); readyAt = Math.max(readyAt, t + P.respawn); setTimeout(W.report, 0); }
+    if (t >= P.duration * 1000) { finished = true; for (const o of [...live.values()]) remove(o); setTimeout(W.report, 0); }
+    else if (P.interval > 0) { if (t >= nextAt && live.size < P.maxLive) { spawn(now); nextAt = t + P.interval; } }
+    else if (live.size < P.maxLive && t >= readyAt) spawn(now);
+  }
+  const hits = log.filter((e) => e.hit !== null).length;
+  score.textContent = t0 === null ? T.waiting : finished ? `${T.over} · ${T.hits} ${hits}` : `${T.hits} ${hits}`;
+  requestAnimationFrame(frame);
+};
+requestAnimationFrame(frame);
+document.addEventListener("mousedown", (e) => {
+  if (t0 === null || finished || e.button !== 0) return;
+  const t = e.timeStamp - t0, b = field.getBoundingClientRect();
+  const o = [...live.values()].find((o) => Math.hypot(e.clientX - b.left - o.x, e.clientY - b.top - o.y) <= P.size / 2 + 3);
+  if (o) { o.entry.hit = t; remove(o); readyAt = Math.max(readyAt, t + P.respawn); }
+  else misclicks.push({ t: Math.round(t), x: e.clientX, y: e.clientY });
+  setTimeout(W.report, 0);
+}, true);
+W.extra = () => ({ params: P, started: t0 !== null, finished, live: [...live.keys()], log: log.map((e) => ({ ...e })), misclicks: [...misclicks] });
+</script></body></html>
