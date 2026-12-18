@@ -62,12 +62,11 @@ def profiled(task: Task) -> Task:
     return replace(task, level=level, tags=tags) if level else task
 
 
-def _field(o: Obs, field: str, value: str, focus_key: str = "focus") -> list:
+def _field(o: Obs, field: str, value: str) -> list:
     """Click-then-type for one empty text field: click it unless it has the focus, then type."""
-    current = o.state["values"][field] if "values" in o.state else o.state[field]
-    if norm(current) == norm(value) or current:
+    if o.state[field]:
         return []
-    return [Type(value)] if o.state[focus_key] == field else [Click((field,))]
+    return [Type(value)] if o.state["focus"] == field else [Click((field,))]
 
 
 def _signup(lang: str) -> list[Task]:
