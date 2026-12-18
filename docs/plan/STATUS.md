@@ -6,3 +6,6 @@
 - 12-18 owner 授权向上游推送：sd-server、explore-b-elements、explore-c-zoom 已推到 origin（分支，不是 main）。
 
 - 12-18 合并 fix-judge：裁判判"没说完"的草稿静音满 2.5 秒照样放行（--turn-patience，默认 2.5，off 为旧行为）。测试 269 过。代价：只说半句就停的情况 2.5 秒后会照半句执行（推算，没测）。默认值待 GPU 验证：用基准测试台的 S3 和 fix-judge 里的 patience_gpu.sh 比 off 与 2.5。
+
+- 12-18 合并 scout（开源模型与社区调研，docs/plan/scout-2026-12-18.md）。结论：没有开源模型能同时听和操作电脑；先试路线 B 的组合一（Qwen3-ASR + Qwen3.8-27B 关思考 + Holo + 反射层），再加全双工前台成路线 A。核实了 SGLive 原文：说完到首个动作 0.74-1.06 秒（4090 机器，6 个任务），无成功率；修正了调研里对 SGLive 硬件的描述。
+- 12-18 派出：cascade 分支（路线 B 后端实现，无 GPU）、gpu-lab（GPU 环境准备和首次实测，结束必须停机）。bench 仍在做。
