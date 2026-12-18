@@ -156,3 +156,33 @@ async def test_a_lost_command_is_sent_again_after_a_fraction_of_a_second(serve, 
     await client.wait_for(lambda events: any(e["type"] == "computer.commands" for e in events), 5)
     took = asyncio.get_running_loop().time() - dropped[0]
     assert took < 0.7
+
+
+def test_a_lost_audio_packet_holds_back_at_most_the_buffer_of_packets_behind_it():
+    from aiortc.jitterbuffer import JitterBuffer
+    from aiortc.rtp import RtpPacket
+
+    from sd_server.media import AUDIO_JITTER_PACKETS, AUDIO_PREFETCH
+
+    buffer = JitterBuffer(capacity=AUDIO_JITTER_PACKETS, prefetch=AUDIO_PREFETCH)
+    released: list[tuple[int, int]] = []
+    for seq in range(40):
+        if seq == 10:
+            continue
+        packet = RtpPacket(payload_type=111, sequence_number=seq, timestamp=seq * 960)
+        packet._data = b"x"
+        _, frames = buffer.add(packet)
+        released += [(f.timestamp // 960, seq) for f in frames]
+    waited = {frame: arrival - frame for frame, arrival in released}
+    assert max(waited.values()) <= AUDIO_JITTER_PACKETS
+    assert waited[5] == AUDIO_PREFETCH
+    assert 10 not in waited and waited[11] <= AUDIO_JITTER_PACKETS
+
+
+async def test_the_audio_receiver_uses_the_shorter_buffer(serve, clients):
+    from sd_server.media import AUDIO_JITTER_PACKETS
+
+    running = await serve(token=TOKEN, script=lambda: [])
+    session = running.sessions[await clients(running.url).connect()]
+    receiver = next(r for r in session._pc.getReceivers() if r.track and r.track.kind == "audio")
+    assert getattr(receiver, "_RTCRtpReceiver__jitter_buffer").capacity == AUDIO_JITTER_PACKETS

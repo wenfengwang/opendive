@@ -17,6 +17,11 @@ Time. Every frame and every audio sample has a capture time on the sender's wall
 through `RtpClock` when it is asked for, so frames received before the first Sender Report are
 corrected retroactively once it arrives.
 
+Lost audio. Audio is never retransmitted, so a lost packet only delays the packets behind it until the
+jitter buffer gives up on it, after as many newer packets as the buffer holds. aiortc's audio buffer
+holds 16 (320 ms); measured at 1% to 10% loss this put 10% of audio 150 to 250 ms late. Here it holds
+`AUDIO_JITTER_PACKETS` (160 ms) and keeps aiortc's prefetch of 4 packets, which absorbs reordering.
+
 Lost video. `VideoRecovery` repeats NACKs for packets still missing and, once aiortc has given up
 on a frame (it sends a PLI then), holds back every decoded frame until a keyframe arrives, asking
 for one again until it does: frames decoded against a lost reference show parts of older pictures.
@@ -34,6 +39,7 @@ from typing import Any
 import av
 import numpy as np
 from aiortc import RTCPeerConnection, codecs
+from aiortc.jitterbuffer import JitterBuffer
 from aiortc.mediastreams import MediaStreamError
 from aiortc.rtcrtpreceiver import RTCRtpReceiver
 from aiortc.rtp import RtcpSrPacket
@@ -48,6 +54,8 @@ RECOVERY_TICK = 0.02
 NACK_RETRIES = 5
 NACK_INTERVAL = (0.04, 0.15, 0.5)
 KEYFRAME_RETRY = 0.6
+AUDIO_JITTER_PACKETS = 8
+AUDIO_PREFETCH = 4
 VIDEO_SEND_LATENCY = 0.5
 BASIS_STILL = "still_since_capture"
 H264_CONSTRAINED_HIGH = "640c1f"
@@ -420,6 +428,8 @@ class MediaIngest:
         if track.kind == "video":
             self.recovery = VideoRecovery(receiver)
             self._tasks.append(asyncio.ensure_future(self.recovery.run()))
+        else:
+            receiver._RTCRtpReceiver__jitter_buffer = JitterBuffer(capacity=AUDIO_JITTER_PACKETS, prefetch=AUDIO_PREFETCH)
         pump = self._pump_video if track.kind == "video" else self._pump_audio
         self._tasks.append(asyncio.ensure_future(pump(track, receiver)))
 
