@@ -145,6 +145,9 @@ def supervise(args, passthrough: list[str]) -> None:
             stalls += 1
             if stalls > 3:
                 break
+    meta = json.loads((run / "run.json").read_text())
+    meta["ended"] = time.time()
+    (run / "run.json").write_text(json.dumps(meta, indent=1))
 
 
 def add_common(p: argparse.ArgumentParser) -> None:
