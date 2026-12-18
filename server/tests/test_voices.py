@@ -247,3 +247,97 @@ def test_piper_voice_synthesizes_real_speech(tmp_path):
     audio = bank.get("piper-lessac").synthesize("Open the settings.")
     assert audio.dtype == np.float32 and 0.5 < len(audio) / RATE < 4
     assert np.sqrt(np.mean(audio**2)) > 0.01
+
+
+class FakeResponse:
+    def __init__(self, payload: bytes, chunk: int = 333):
+        self.payload = payload
+        self.chunk = chunk
+        self.pos = 0
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def read(self, n: int = -1) -> bytes:
+        end = len(self.payload) if n < 0 else min(len(self.payload), self.pos + n)
+        out, self.pos = self.payload[self.pos:end], end
+        return out
+
+    def read1(self, n: int) -> bytes:
+        return self.read(min(n, self.chunk))
+
+
+@pytest.fixture
+def eleven(tmp_path, monkeypatch):
+    from voices.engines import elevenlabs
+
+    key = tmp_path / "api-key"
+    key.write_text("test-key\n")
+    monkeypatch.setattr(elevenlabs, "KEY_FILE", key)
+    monkeypatch.setenv("VOICES_HOME", str(tmp_path / "home"))
+    sent = []
+    pcm = (0.25 * tone(200, 0.5) * 32767).astype("<i2").tobytes()
+
+    def urlopen(request, timeout=None):
+        sent.append({"url": request.full_url, "headers": dict(request.header_items()), "body": json.loads(request.data) if request.data else None})
+        return FakeResponse(pcm)
+
+    monkeypatch.setattr(elevenlabs.urllib.request, "urlopen", urlopen)
+    return elevenlabs, sent, key
+
+
+def test_elevenlabs_is_listed_only_with_a_key(eleven, tmp_path):
+    elevenlabs, _, key = eleven
+    path = tmp_path / "bank.json"
+    path.write_text(json.dumps({"voices": [{"id": "el", "engine": "elevenlabs-flash", "lang": "en", "params": {"voice_id": "abc"}}]}))
+    assert [v.id for v in VoiceBank.load(str(path)).voices] == ["el"]
+    key.unlink()
+    assert VoiceBank.load(str(path)).voices == []
+
+
+def test_elevenlabs_flash_request_and_decoding(eleven):
+    elevenlabs, sent, _ = eleven
+    engine = elevenlabs.FlashEngine()
+    voice = VoiceSpec(id="el", engine="elevenlabs-flash", lang="zh", params={"voice_id": "abc", "language_code": "zh"})
+    audio = engine.render(voice, "打开设置", 1.1, None)
+    request = sent[-1]
+    assert request["url"] == "https://api.elevenlabs.io/v1/text-to-speech/abc?output_format=pcm_16000"
+    assert request["headers"]["Xi-api-key"] == "test-key"
+    assert request["body"] == {"text": "打开设置", "model_id": "eleven_flash_v2_5", "voice_settings": {"speed": 1.1}, "language_code": "zh"}
+    assert audio.dtype == np.float32 and len(audio) == RATE // 2 and abs(peak_freq(audio) - 200) < 3
+    fast = engine.render(voice, "打开设置", 1.5, None)
+    assert sent[-1]["body"]["voice_settings"]["speed"] == 1.2
+    assert abs(len(fast) - len(audio) / 1.25) < RATE * 0.01
+
+
+def test_elevenlabs_v3_uses_audio_tags_for_emotion(eleven, tmp_path):
+    elevenlabs, sent, _ = eleven
+    engine = elevenlabs.V3Engine()
+    voice = VoiceSpec(id="el3", engine="elevenlabs-v3", lang="en", params={"voice_id": "xyz", "settings": {"stability": 0.5}})
+    engine.render(voice, "Hurry up.", 1.0, "impatient")
+    assert sent[-1]["body"] == {"text": "[impatient] Hurry up.", "model_id": "eleven_v3", "voice_settings": {"stability": 0.5}}
+    bank = VoiceBank([voice], {"elevenlabs-v3": engine}, Cache(tmp_path / "cache"))
+    assert bank.get("el3").spoken("Hurry up.", Style(emotion="impatient")) == "Hurry up."
+
+
+def test_elevenlabs_stream_yields_whole_samples(eleven):
+    elevenlabs, sent, _ = eleven
+    engine = elevenlabs.FlashEngine()
+    voice = VoiceSpec(id="el", engine="elevenlabs-flash", lang="en", params={"voice_id": "abc"})
+    chunks = list(engine.stream(voice, "Hello there"))
+    assert sent[-1]["url"].startswith("https://api.elevenlabs.io/v1/text-to-speech/abc/stream?")
+    assert len(chunks) > 3 and sum(map(len, chunks)) == RATE // 2
+
+
+def test_elevenlabs_budget_is_enforced_before_sending(eleven, monkeypatch):
+    elevenlabs, sent, _ = eleven
+    monkeypatch.setenv("ELEVENLABS_CHAR_BUDGET", "12")
+    engine = elevenlabs.FlashEngine()
+    voice = VoiceSpec(id="el", engine="elevenlabs-flash", lang="en", params={"voice_id": "abc"})
+    engine.render(voice, "Open it", 1.0, None)
+    with pytest.raises(RuntimeError):
+        engine.render(voice, "Close it now", 1.0, None)
+    assert len(sent) == 1 and engine.ledger.used() == 7

@@ -15,6 +15,8 @@ from .style import Style, script, seed_for
 
 ENGINES = {
     "piper": "voices.engines.piper:Engine",
+    "elevenlabs-v3": "voices.engines.elevenlabs:V3Engine",
+    "elevenlabs-flash": "voices.engines.elevenlabs:FlashEngine",
 }
 
 

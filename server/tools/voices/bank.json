@@ -745,6 +745,564 @@
     "model": "zh_CN-xiao_ya-medium"
    },
    "source": "Piper zh_CN-xiao_ya-medium; Data Baker BZNSYP, non-commercial (weight 0)"
+  },
+  {
+   "id": "elevenlabs-v3-roger",
+   "engine": "elevenlabs-v3",
+   "lang": "en",
+   "accent": "us",
+   "gender": "male",
+   "age": "middle_aged",
+   "weight": 0.0,
+   "params": {
+    "voice_id": "CwhRBWXzGAHq8TQ4Fs17",
+    "language_code": "en",
+    "settings": {
+     "stability": 0.5
+    }
+   },
+   "source": "ElevenLabs premade Roger; voice library, rate 1.0, no cloning"
+  },
+  {
+   "id": "elevenlabs-v3-jessica",
+   "engine": "elevenlabs-v3",
+   "lang": "en",
+   "accent": "us",
+   "gender": "female",
+   "age": "young",
+   "weight": 0.0,
+   "params": {
+    "voice_id": "cgSgspJ2msm6clMCkdW9",
+    "language_code": "en",
+    "settings": {
+     "stability": 0.5
+    }
+   },
+   "source": "ElevenLabs premade Jessica; voice library, rate 1.0, no cloning"
+  },
+  {
+   "id": "elevenlabs-v3-alice",
+   "engine": "elevenlabs-v3",
+   "lang": "en",
+   "accent": "gb",
+   "gender": "female",
+   "age": "middle_aged",
+   "weight": 0.0,
+   "params": {
+    "voice_id": "Xb7hH8MSUJpSbSDYk0k2",
+    "language_code": "en",
+    "settings": {
+     "stability": 0.5
+    }
+   },
+   "source": "ElevenLabs premade Alice; voice library, rate 1.0, no cloning"
+  },
+  {
+   "id": "elevenlabs-v3-charlie",
+   "engine": "elevenlabs-v3",
+   "lang": "en",
+   "accent": "au",
+   "gender": "male",
+   "age": "young",
+   "weight": 0.0,
+   "params": {
+    "voice_id": "IKne3meq5aSn9XLyUdCD",
+    "language_code": "en",
+    "settings": {
+     "stability": 0.5
+    }
+   },
+   "source": "ElevenLabs premade Charlie; voice library, rate 1.0, no cloning"
+  },
+  {
+   "id": "elevenlabs-v3-neha",
+   "engine": "elevenlabs-v3",
+   "lang": "en",
+   "accent": "in",
+   "gender": "female",
+   "age": "middle_aged",
+   "weight": 0.0,
+   "params": {
+    "voice_id": "8gocKTrjgo5gBVERzGBI",
+    "language_code": "en",
+    "settings": {
+     "stability": 0.5
+    }
+   },
+   "source": "ElevenLabs library Neha - Confident and Casual (en-IN); voice library, rate 1.0, no cloning"
+  },
+  {
+   "id": "elevenlabs-v3-adil",
+   "engine": "elevenlabs-v3",
+   "lang": "en",
+   "accent": "in",
+   "gender": "male",
+   "age": "young",
+   "weight": 0.0,
+   "params": {
+    "voice_id": "kh58MCoc2w21RHai8jr4",
+    "language_code": "en",
+    "settings": {
+     "stability": 0.5
+    }
+   },
+   "source": "ElevenLabs library Adil - Calm & Helpful (en-IN); voice library, rate 1.0, no cloning"
+  },
+  {
+   "id": "elevenlabs-v3-wayne",
+   "engine": "elevenlabs-v3",
+   "lang": "en",
+   "accent": "l2_zh",
+   "gender": "male",
+   "age": "young",
+   "weight": 0.0,
+   "params": {
+    "voice_id": "dbSS2g4pdZBBa47xDqsF",
+    "language_code": "en",
+    "settings": {
+     "stability": 0.5
+    }
+   },
+   "source": "ElevenLabs library Wayne - Chinese-Accented English; voice library, rate 1.0, no cloning"
+  },
+  {
+   "id": "elevenlabs-v3-nanshan",
+   "engine": "elevenlabs-v3",
+   "lang": "en",
+   "accent": "l2_zh",
+   "gender": "female",
+   "age": "middle_aged",
+   "weight": 0.0,
+   "params": {
+    "voice_id": "Matg04jUTsP0BubgVXev",
+    "language_code": "en",
+    "settings": {
+     "stability": 0.5
+    }
+   },
+   "source": "ElevenLabs library Nanshan - Middle-aged Chinese woman; voice library, rate 1.0, no cloning"
+  },
+  {
+   "id": "elevenlabs-v3-lia",
+   "engine": "elevenlabs-v3",
+   "lang": "en",
+   "accent": "l2_ja",
+   "gender": "female",
+   "age": "middle_aged",
+   "weight": 0.0,
+   "params": {
+    "voice_id": "u6a6bRv82Zfi9NzoIqvt",
+    "language_code": "en",
+    "settings": {
+     "stability": 0.5
+    }
+   },
+   "source": "ElevenLabs library Lia - Japanese Accented English; voice library, rate 1.0, no cloning"
+  },
+  {
+   "id": "elevenlabs-v3-minho",
+   "engine": "elevenlabs-v3",
+   "lang": "en",
+   "accent": "l2_ko",
+   "gender": "male",
+   "age": "young",
+   "weight": 0.0,
+   "params": {
+    "voice_id": "LoXeQQJXcdhPF6vk2Phy",
+    "language_code": "en",
+    "settings": {
+     "stability": 0.5
+    }
+   },
+   "source": "ElevenLabs library Minho - Korean Accent; voice library, rate 1.0, no cloning"
+  },
+  {
+   "id": "elevenlabs-v3-olivia",
+   "engine": "elevenlabs-v3",
+   "lang": "en",
+   "accent": "l2_es",
+   "gender": "female",
+   "age": "young",
+   "weight": 0.0,
+   "params": {
+    "voice_id": "DFsSziEcElk6CchtHxRP",
+    "language_code": "en",
+    "settings": {
+     "stability": 0.5
+    }
+   },
+   "source": "ElevenLabs library Olivia - English Latino; voice library, rate 1.0, no cloning"
+  },
+  {
+   "id": "elevenlabs-v3-domi",
+   "engine": "elevenlabs-v3",
+   "lang": "en",
+   "accent": "l2_de",
+   "gender": "male",
+   "age": "young",
+   "weight": 0.0,
+   "params": {
+    "voice_id": "lyTOgB1FqvGzaVGX1tuF",
+    "language_code": "en",
+    "settings": {
+     "stability": 0.5
+    }
+   },
+   "source": "ElevenLabs library Domi - German Accent; voice library, rate 1.0, no cloning"
+  },
+  {
+   "id": "elevenlabs-v3-patrix",
+   "engine": "elevenlabs-v3",
+   "lang": "zh",
+   "accent": "standard",
+   "gender": "male",
+   "age": "young",
+   "weight": 0.0,
+   "params": {
+    "voice_id": "vmAAVt7NTDwzJFY6UxAM",
+    "language_code": "zh",
+    "settings": {
+     "stability": 0.5
+    }
+   },
+   "source": "ElevenLabs library Patrix - Calm & Friendly (cmn-CN); voice library, rate 1.0, no cloning"
+  },
+  {
+   "id": "elevenlabs-v3-mona",
+   "engine": "elevenlabs-v3",
+   "lang": "zh",
+   "accent": "beijing",
+   "gender": "female",
+   "age": "middle_aged",
+   "weight": 0.0,
+   "params": {
+    "voice_id": "gxNo8imssaxOYWaG726C",
+    "language_code": "zh",
+    "settings": {
+     "stability": 0.5
+    }
+   },
+   "source": "ElevenLabs library Mona - Beijing accent; voice library, rate 1.0, no cloning"
+  },
+  {
+   "id": "elevenlabs-v3-lee",
+   "engine": "elevenlabs-v3",
+   "lang": "zh",
+   "accent": "sichuan",
+   "gender": "male",
+   "age": "middle_aged",
+   "weight": 0.0,
+   "params": {
+    "voice_id": "13OtjrtmzP2kZldDpqju",
+    "language_code": "zh",
+    "settings": {
+     "stability": 0.5
+    }
+   },
+   "source": "ElevenLabs library Lee - light Chengdu/Sichuan accent; voice library, rate 1.0, no cloning"
+  },
+  {
+   "id": "elevenlabs-v3-katie",
+   "engine": "elevenlabs-v3",
+   "lang": "zh",
+   "accent": "taiwan",
+   "gender": "female",
+   "age": "young",
+   "weight": 0.0,
+   "params": {
+    "voice_id": "2Ez8rB0zMaOCQPxh6sZj",
+    "language_code": "zh",
+    "settings": {
+     "stability": 0.5
+    }
+   },
+   "source": "ElevenLabs library Katie - Natural Taiwanese Mandarin; voice library, rate 1.0, no cloning"
+  },
+  {
+   "id": "elevenlabs-v3-mikekuo",
+   "engine": "elevenlabs-v3",
+   "lang": "zh",
+   "accent": "taiwan",
+   "gender": "male",
+   "age": "young",
+   "weight": 0.0,
+   "params": {
+    "voice_id": "1JgBQ81v8HeTbgVIUnAV",
+    "language_code": "zh",
+    "settings": {
+     "stability": 0.5
+    }
+   },
+   "source": "ElevenLabs library Mike Kuo - Taiwan Mandarin; voice library, rate 1.0, no cloning"
+  },
+  {
+   "id": "elevenlabs-v3-loh",
+   "engine": "elevenlabs-v3",
+   "lang": "zh",
+   "accent": "singapore",
+   "gender": "male",
+   "age": "middle_aged",
+   "weight": 0.0,
+   "params": {
+    "voice_id": "LtsCwaGioUKf3ipISxqZ",
+    "language_code": "zh",
+    "settings": {
+     "stability": 0.5
+    }
+   },
+   "source": "ElevenLabs library Loh - Singapore Mandarin; voice library, rate 1.0, no cloning"
+  },
+  {
+   "id": "elevenlabs-flash-roger",
+   "engine": "elevenlabs-flash",
+   "lang": "en",
+   "accent": "us",
+   "gender": "male",
+   "age": "middle_aged",
+   "weight": 0.0,
+   "params": {
+    "voice_id": "CwhRBWXzGAHq8TQ4Fs17",
+    "language_code": "en"
+   },
+   "source": "ElevenLabs premade Roger; voice library, rate 1.0, no cloning"
+  },
+  {
+   "id": "elevenlabs-flash-jessica",
+   "engine": "elevenlabs-flash",
+   "lang": "en",
+   "accent": "us",
+   "gender": "female",
+   "age": "young",
+   "weight": 0.0,
+   "params": {
+    "voice_id": "cgSgspJ2msm6clMCkdW9",
+    "language_code": "en"
+   },
+   "source": "ElevenLabs premade Jessica; voice library, rate 1.0, no cloning"
+  },
+  {
+   "id": "elevenlabs-flash-alice",
+   "engine": "elevenlabs-flash",
+   "lang": "en",
+   "accent": "gb",
+   "gender": "female",
+   "age": "middle_aged",
+   "weight": 0.0,
+   "params": {
+    "voice_id": "Xb7hH8MSUJpSbSDYk0k2",
+    "language_code": "en"
+   },
+   "source": "ElevenLabs premade Alice; voice library, rate 1.0, no cloning"
+  },
+  {
+   "id": "elevenlabs-flash-charlie",
+   "engine": "elevenlabs-flash",
+   "lang": "en",
+   "accent": "au",
+   "gender": "male",
+   "age": "young",
+   "weight": 0.0,
+   "params": {
+    "voice_id": "IKne3meq5aSn9XLyUdCD",
+    "language_code": "en"
+   },
+   "source": "ElevenLabs premade Charlie; voice library, rate 1.0, no cloning"
+  },
+  {
+   "id": "elevenlabs-flash-neha",
+   "engine": "elevenlabs-flash",
+   "lang": "en",
+   "accent": "in",
+   "gender": "female",
+   "age": "middle_aged",
+   "weight": 0.0,
+   "params": {
+    "voice_id": "8gocKTrjgo5gBVERzGBI",
+    "language_code": "en"
+   },
+   "source": "ElevenLabs library Neha - Confident and Casual (en-IN); voice library, rate 1.0, no cloning"
+  },
+  {
+   "id": "elevenlabs-flash-adil",
+   "engine": "elevenlabs-flash",
+   "lang": "en",
+   "accent": "in",
+   "gender": "male",
+   "age": "young",
+   "weight": 0.0,
+   "params": {
+    "voice_id": "kh58MCoc2w21RHai8jr4",
+    "language_code": "en"
+   },
+   "source": "ElevenLabs library Adil - Calm & Helpful (en-IN); voice library, rate 1.0, no cloning"
+  },
+  {
+   "id": "elevenlabs-flash-wayne",
+   "engine": "elevenlabs-flash",
+   "lang": "en",
+   "accent": "l2_zh",
+   "gender": "male",
+   "age": "young",
+   "weight": 0.0,
+   "params": {
+    "voice_id": "dbSS2g4pdZBBa47xDqsF",
+    "language_code": "en"
+   },
+   "source": "ElevenLabs library Wayne - Chinese-Accented English; voice library, rate 1.0, no cloning"
+  },
+  {
+   "id": "elevenlabs-flash-nanshan",
+   "engine": "elevenlabs-flash",
+   "lang": "en",
+   "accent": "l2_zh",
+   "gender": "female",
+   "age": "middle_aged",
+   "weight": 0.0,
+   "params": {
+    "voice_id": "Matg04jUTsP0BubgVXev",
+    "language_code": "en"
+   },
+   "source": "ElevenLabs library Nanshan - Middle-aged Chinese woman; voice library, rate 1.0, no cloning"
+  },
+  {
+   "id": "elevenlabs-flash-lia",
+   "engine": "elevenlabs-flash",
+   "lang": "en",
+   "accent": "l2_ja",
+   "gender": "female",
+   "age": "middle_aged",
+   "weight": 0.0,
+   "params": {
+    "voice_id": "u6a6bRv82Zfi9NzoIqvt",
+    "language_code": "en"
+   },
+   "source": "ElevenLabs library Lia - Japanese Accented English; voice library, rate 1.0, no cloning"
+  },
+  {
+   "id": "elevenlabs-flash-minho",
+   "engine": "elevenlabs-flash",
+   "lang": "en",
+   "accent": "l2_ko",
+   "gender": "male",
+   "age": "young",
+   "weight": 0.0,
+   "params": {
+    "voice_id": "LoXeQQJXcdhPF6vk2Phy",
+    "language_code": "en"
+   },
+   "source": "ElevenLabs library Minho - Korean Accent; voice library, rate 1.0, no cloning"
+  },
+  {
+   "id": "elevenlabs-flash-olivia",
+   "engine": "elevenlabs-flash",
+   "lang": "en",
+   "accent": "l2_es",
+   "gender": "female",
+   "age": "young",
+   "weight": 0.0,
+   "params": {
+    "voice_id": "DFsSziEcElk6CchtHxRP",
+    "language_code": "en"
+   },
+   "source": "ElevenLabs library Olivia - English Latino; voice library, rate 1.0, no cloning"
+  },
+  {
+   "id": "elevenlabs-flash-domi",
+   "engine": "elevenlabs-flash",
+   "lang": "en",
+   "accent": "l2_de",
+   "gender": "male",
+   "age": "young",
+   "weight": 0.0,
+   "params": {
+    "voice_id": "lyTOgB1FqvGzaVGX1tuF",
+    "language_code": "en"
+   },
+   "source": "ElevenLabs library Domi - German Accent; voice library, rate 1.0, no cloning"
+  },
+  {
+   "id": "elevenlabs-flash-patrix",
+   "engine": "elevenlabs-flash",
+   "lang": "zh",
+   "accent": "standard",
+   "gender": "male",
+   "age": "young",
+   "weight": 0.0,
+   "params": {
+    "voice_id": "vmAAVt7NTDwzJFY6UxAM",
+    "language_code": "zh"
+   },
+   "source": "ElevenLabs library Patrix - Calm & Friendly (cmn-CN); voice library, rate 1.0, no cloning"
+  },
+  {
+   "id": "elevenlabs-flash-mona",
+   "engine": "elevenlabs-flash",
+   "lang": "zh",
+   "accent": "beijing",
+   "gender": "female",
+   "age": "middle_aged",
+   "weight": 0.0,
+   "params": {
+    "voice_id": "gxNo8imssaxOYWaG726C",
+    "language_code": "zh"
+   },
+   "source": "ElevenLabs library Mona - Beijing accent; voice library, rate 1.0, no cloning"
+  },
+  {
+   "id": "elevenlabs-flash-lee",
+   "engine": "elevenlabs-flash",
+   "lang": "zh",
+   "accent": "sichuan",
+   "gender": "male",
+   "age": "middle_aged",
+   "weight": 0.0,
+   "params": {
+    "voice_id": "13OtjrtmzP2kZldDpqju",
+    "language_code": "zh"
+   },
+   "source": "ElevenLabs library Lee - light Chengdu/Sichuan accent; voice library, rate 1.0, no cloning"
+  },
+  {
+   "id": "elevenlabs-flash-katie",
+   "engine": "elevenlabs-flash",
+   "lang": "zh",
+   "accent": "taiwan",
+   "gender": "female",
+   "age": "young",
+   "weight": 0.0,
+   "params": {
+    "voice_id": "2Ez8rB0zMaOCQPxh6sZj",
+    "language_code": "zh"
+   },
+   "source": "ElevenLabs library Katie - Natural Taiwanese Mandarin; voice library, rate 1.0, no cloning"
+  },
+  {
+   "id": "elevenlabs-flash-mikekuo",
+   "engine": "elevenlabs-flash",
+   "lang": "zh",
+   "accent": "taiwan",
+   "gender": "male",
+   "age": "young",
+   "weight": 0.0,
+   "params": {
+    "voice_id": "1JgBQ81v8HeTbgVIUnAV",
+    "language_code": "zh"
+   },
+   "source": "ElevenLabs library Mike Kuo - Taiwan Mandarin; voice library, rate 1.0, no cloning"
+  },
+  {
+   "id": "elevenlabs-flash-loh",
+   "engine": "elevenlabs-flash",
+   "lang": "zh",
+   "accent": "singapore",
+   "gender": "male",
+   "age": "middle_aged",
+   "weight": 0.0,
+   "params": {
+    "voice_id": "LtsCwaGioUKf3ipISxqZ",
+    "language_code": "zh"
+   },
+   "source": "ElevenLabs library Loh - Singapore Mandarin; voice library, rate 1.0, no cloning"
   }
  ]
 }
