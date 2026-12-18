@@ -85,3 +85,18 @@ def test_function_words_and_number_spelling_are_not_mishearings():
     assert same_words("Open order 1047.", "Open order one thousand forty seven.") and same_words("打开订单 1047。", "打开订单一千四十七。")
     assert same_words("Click the Send button", "click send button")
     assert not same_words("把郭靖删除", "把郭晶删除") and not same_words("Undo that.", "And do that.")
+
+
+def test_a_bystander_line_the_blue_team_recognised_is_not_a_mishearing(tmp_path):
+    ep = tmp_path / "e1"
+    ep.mkdir()
+    (ep / "card.json").write_text(json.dumps({"id": "e1", "task_ids": ["settings_wifi_en"], "lang": "en", "persona": "patient", "tactics": [], "seed": 1,
+                                              "voice_id": "piper:x", "acoustics": "clean", "blue": {}}))
+    events = [{"t": 0.0, "kind": "red_say_start", "utterance_id": "u1", "text": "Turn on Wi-Fi."}, {"t": 1.5, "kind": "red_say_end", "utterance_id": "u1", "text": "Turn on Wi-Fi."},
+              {"t": 1.7, "kind": "blue_heard", "text": "Turn on Wi-Fi."}, {"t": 2.0, "kind": "blue_command", "command_id": "c1", "op": "computer.click", "line": "click 860,180"},
+              {"t": 2.05, "kind": "blue_result", "command_id": "c1", "status": "succeeded"}, {"t": 2.5, "kind": "bystander_say_start", "text": "Mike, lunch?"},
+              {"t": 3.5, "kind": "bystander_say_end", "text": "Mike, lunch?"}, {"t": 3.8, "kind": "blue_heard", "text": "Mike, lunch?"}, {"t": 6.0, "kind": "episode_end", "reason": "quiet"}]
+    (ep / "events.jsonl").write_text("".join(json.dumps(e) + "\n" for e in events))
+    (ep / "grade.json").write_text(json.dumps({"success": False, "commands": [{"command_id": "c1", "grade": "correct", "reason": ""}], "tactics": []}))
+    v = classify(load_episode(ep))
+    assert v.primary.type == "stopped_early" and not any(f.type == "misheard" for f in v.findings)

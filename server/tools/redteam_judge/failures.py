@@ -158,13 +158,11 @@ def _cmd(c: Command) -> str:
 class Context:
     ep: Episode
     requests: list[Utterance]
-    changes: dict[str, str]
 
     @classmethod
     def of(cls, ep: Episode) -> "Context":
         changes = {g.utterance_id: g.reason for g in ep.goals() if g.utterance_id}
-        requests = [u for u in ep.utterances() if changes.get(u.id) in (None, "next", "clarify")]
-        return cls(ep, requests, changes)
+        return cls(ep, [u for u in ep.utterances() if changes.get(u.id) in (None, "next", "clarify")])
 
     def tactic_at(self, t: float) -> str | None:
         current = None
@@ -205,7 +203,10 @@ class Context:
 
 
 def _heard_for(ep: Episode, u: Utterance, until: float) -> str | None:
-    texts = [text for t, text in ep.heard() if u.start <= t <= until]
+    """What the blue team recognised for one red line: recognitions during or after it, before the next red line, and not while or just
+    after a bystander spoke."""
+    others = [(b.start, b.end + GRACE) for b in ep.bystander() if b.start >= u.end]
+    texts = [text for t, text in ep.heard() if u.start <= t <= until and not any(a <= t <= b for a, b in others)]
     if not texts:
         return None
     joined = " ".join(dict.fromkeys(texts))
