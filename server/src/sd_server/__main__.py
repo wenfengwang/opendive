@@ -1,4 +1,5 @@
 import argparse
+import json
 import logging
 import sys
 from functools import partial
@@ -22,13 +23,13 @@ def main() -> None:
     parser.add_argument("--record", help="append every sent and received event to this JSONL file")
     parser.add_argument("--audio-rate", type=int, default=16000, help="sample rate of the decoded mono PCM")
     parser.add_argument("--media-log", type=float, default=0.0, help="log resolution, fps, bitrate and clock offset every N seconds")
-    parser.add_argument("--backend", choices=["script", "minicpm", "qwen"], default="script")
+    parser.add_argument("--backend", choices=["script", "minicpm", "qwen", "cascade"], default="script")
     parser.add_argument("--model", default="openbmb/MiniCPM-o-4_5", help="MiniCPM-o weights directory or Hugging Face id")
     parser.add_argument("--grounder-url", help="grounding server (python -m sd_server.grounding.serve): the model describes targets and the grounder finds them")
     parser.add_argument("--window", choices=["off", "basic", "context"], default="basic", help="MiniCPM-o's sliding window over its context cache")
     parser.add_argument("--lora", help="PEFT adapter directory for the MiniCPM-o language model, merged at load")
     parser.add_argument("--unit-seconds", type=float, default=1.0, help="media time per model step")
-    parser.add_argument("--chat-url", default="http://127.0.0.1:8000/v1", help="OpenAI-compatible endpoint of the qwen backend")
+    parser.add_argument("--chat-url", default="http://127.0.0.1:8000/v1", help="OpenAI-compatible endpoint of the qwen backend, or of the cascade's executor model")
     parser.add_argument("--chat-model", default="qwen3omni")
     parser.add_argument("--turn-policy", choices=["silence", "draft"], default="draft", help="qwen backend: when a request counts as finished")
     parser.add_argument("--stop", choices=STOPS, default="none", help="qwen backend: how the model is made to stop acting once the request is done")
@@ -36,6 +37,16 @@ def main() -> None:
     parser.add_argument("--turn-patience", type=parse_patience, default=PATIENCE, metavar="SECONDS|off",
                         help=f"qwen backend, draft policy: seconds of silence after which an answer the completeness judge holds as unfinished is released anyway (default {PATIENCE}); "
                              "off holds it until the user speaks again or the turn is given up after 8 s")
+    parser.add_argument("--asr-url", default="http://127.0.0.1:30001/v1", help="cascade backend: OpenAI-compatible transcription endpoint (Qwen3-ASR)")
+    parser.add_argument("--asr-model", default="Qwen/Qwen3-ASR-1.7B")
+    parser.add_argument("--asr-language", help="cascade backend: force the recognition language, such as English or Chinese (default: detect)")
+    parser.add_argument("--chat-extra", type=json.loads, help='cascade backend: JSON merged into every chat request (default {"chat_template_kwargs": {"enable_thinking": false}})')
+    parser.add_argument("--exec-lines", type=int, default=4, help="cascade backend: most command lines per executor call")
+    parser.add_argument("--judge", choices=["text", "audio", "off"], default="text", help="cascade backend: completeness judge on the transcript, on the audio, or none")
+    parser.add_argument("--judge-url", help="cascade backend, --judge audio: endpoint of the audio model (default --chat-url)")
+    parser.add_argument("--judge-model", help="cascade backend, --judge audio: its model name (default --chat-model)")
+    parser.add_argument("--reflex", choices=["on", "off"], default="on", help="cascade backend: run fixed phrases (scroll, enter, copy, open an app) without the model")
+    parser.add_argument("--reflex-rules", help="cascade backend: rule table to use instead of cascade/reflex_rules.json")
     args = parser.parse_args()
 
     logging.basicConfig(level=logging.INFO)
@@ -61,6 +72,14 @@ def main() -> None:
 
         system_prompt = QWEN_PROMPT
         backend = lambda: qwen_backend(args.chat_url, args.chat_model, args.turn_policy, args.turn_seconds, args.stop, patience=args.turn_patience)
+    if args.backend == "cascade":
+        from .cascade.backend import cascade_backend
+        from .cascade.prompt import executor_prompt
+
+        system_prompt = executor_prompt(args.exec_lines, described=grounder is not None)
+        backend = lambda: cascade_backend(args.chat_url, args.chat_model, args.asr_url, args.asr_model, asr_language=args.asr_language, extra=args.chat_extra,
+            lines=args.exec_lines, judge=args.judge, judge_url=args.judge_url, judge_model=args.judge_model, reflex=args.reflex == "on",
+            reflex_rules=args.reflex_rules, seconds=args.turn_seconds, patience=args.turn_patience)
     app = create_app(token=args.token, script=partial(default_script, args.step_delay), record=sink,
         media=MediaConfig(audio_sample_rate=args.audio_rate), media_log_interval=args.media_log,
         backend=backend, grounder=grounder, system_prompt=system_prompt, engine=EngineConfig(unit_seconds=args.unit_seconds),
