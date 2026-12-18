@@ -1,4 +1,5 @@
 import asyncio
+import hmac
 import json
 import logging
 import time
@@ -9,6 +10,7 @@ from typing import Any
 from aiohttp import web
 
 from . import protocol
+from .ice import announce, bind_udp_in
 from .media import MediaConfig
 from .engine import EngineConfig
 from .grounding.base import Grounder
@@ -35,14 +37,21 @@ def _bearer(request: web.Request) -> str | None:
     return token if scheme.lower() == "bearer" and token else None
 
 
+def _unauthorized(request: web.Request) -> web.Response | None:
+    expected = request.app[CONFIG]["token"]
+    token = _bearer(request)
+    if token is not None and (expected is None or hmac.compare_digest(token.encode(), expected.encode())):
+        return None
+    return _json_error(
+        ProtocolError(401, "invalid_token", "A valid bearer token is required.", type="authentication_error"),
+        {"WWW-Authenticate": "Bearer"},
+    )
+
+
 async def _signal(request: web.Request) -> web.Response:
     config = request.app[CONFIG]
-    token = _bearer(request)
-    if token is None or (config["token"] is not None and token != config["token"]):
-        return _json_error(
-            ProtocolError(401, "invalid_token", "A valid bearer token is required.", type="authentication_error"),
-            {"WWW-Authenticate": "Bearer"},
-        )
+    if (refused := _unauthorized(request)) is not None:
+        return refused
     try:
         if request.content_type != "application/json":
             raise ProtocolError(415, "unsupported_media_type", "The request body must be application/json.")
@@ -80,12 +89,14 @@ async def _signal(request: web.Request) -> web.Response:
         await session.close()
         return _json_error(ProtocolError(400, "invalid_offer", "The WebRTC offer could not be applied."))
     request.app[SESSIONS][session.id] = session
+    if config["public_address"]:
+        answer = announce(answer, config["public_address"])
     return web.json_response(protocol.session_response(session.id, answer))
 
 
 async def _diagnostics(request: web.Request) -> web.Response:
-    if _bearer(request) is None:
-        return _json_error(ProtocolError(401, "invalid_token", "A valid bearer token is required.", type="authentication_error"))
+    if (refused := _unauthorized(request)) is not None:
+        return refused
     sessions = request.app[SESSIONS]
     return web.json_response({sid: await s.media.stats() for sid, s in sessions.items() if not s.closed.is_set()})
 
@@ -110,6 +121,14 @@ async def _close_sessions(app: web.Application) -> None:
     await asyncio.gather(*(s.close("server_shutdown") for s in app[SESSIONS].values()))
 
 
+async def _udp_ports(app: web.Application):
+    ports = app[CONFIG]["udp_ports"]
+    undo = bind_udp_in(asyncio.get_running_loop(), ports) if ports else None
+    yield
+    if undo:
+        undo()
+
+
 def create_app(
     *,
     token: str | None = None,
@@ -124,17 +143,21 @@ def create_app(
     system_prompt: str = "",
     engine: EngineConfig = EngineConfig(),
     max_sessions: int | None = None,
+    public_address: str | None = None,
+    udp_ports: range | None = None,
 ) -> web.Application:
     app = web.Application(client_max_size=protocol.MAX_BODY_BYTES)
     config: dict[str, Any] = {
         "token": token, "script": script, "clock": clock, "max_pending": max_pending, "record": record,
         "media": media, "media_log_interval": media_log_interval,
         "backend": backend, "grounder": grounder, "max_sessions": max_sessions, "system_prompt": system_prompt, "engine": engine,
+        "public_address": public_address, "udp_ports": udp_ports,
     }
     app[CONFIG] = config
     app[SESSIONS] = {}
     app.router.add_post(SIGNALING_PATH, _signal)
     app.router.add_get(DIAGNOSTICS_PATH, _diagnostics)
     app.cleanup_ctx.append(_log_media)
+    app.cleanup_ctx.append(_udp_ports)
     app.on_shutdown.append(_close_sessions)
     return app

@@ -1,13 +1,16 @@
 import argparse
+import ipaddress
 import json
 import logging
 import sys
 from functools import partial
+from pathlib import Path
 
 from aiohttp import web
 
 from .app import SIGNALING_PATH, create_app
 from .engine import EngineConfig
+from .ice import parse_ports
 from .media import MediaConfig
 from .model.prompt import GROUNDED_PROMPT, SYSTEM_PROMPT
 from .model.qwen_turn import PATIENCE, STOPS, parse_patience
@@ -18,7 +21,11 @@ def main() -> None:
     parser = argparse.ArgumentParser(prog="sd_server")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8080)
-    parser.add_argument("--token", help="accept only this bearer token (default: any non-empty token)")
+    parser.add_argument("--token", help="accept only this bearer token (default: any non-empty token, allowed only on a loopback --host)")
+    parser.add_argument("--token-file", type=Path, help="read the bearer token from this file instead")
+    parser.add_argument("--public-address", help="IPv4 address clients reach this host at, announced in place of the private one (one-to-one NAT, such as a cloud VM's external IP)")
+    parser.add_argument("--udp-ports", type=parse_ports, metavar="FIRST-LAST", help="bind the media (ICE) sockets to these UDP ports, the ones the firewall opens (default: any)")
+    parser.add_argument("--max-sessions", type=int, help="refuse new sessions beyond this many open ones (default: none, 1 for minicpm)")
     parser.add_argument("--step-delay", type=float, default=0.5, help="seconds between scripted events")
     parser.add_argument("--record", help="append every sent and received event to this JSONL file")
     parser.add_argument("--audio-rate", type=int, default=16000, help="sample rate of the decoded mono PCM")
@@ -57,6 +64,10 @@ def main() -> None:
     parser.add_argument("--addressee", choices=["off", "text"], default="off", help="cascade backend: also ask the executor's server whether the speech was meant "
                                                                                      "for the assistant, and do nothing when it was not; needs a judge")
     args = parser.parse_args()
+    if args.token_file:
+        args.token = args.token_file.read_text().strip()
+    if args.token is None and not _loopback(args.host):
+        parser.error("--host other than loopback needs --token or --token-file")
 
     logging.basicConfig(level=logging.INFO)
     sink = None
@@ -93,10 +104,20 @@ def main() -> None:
     app = create_app(token=args.token, script=partial(default_script, args.step_delay), record=sink,
         media=MediaConfig(audio_sample_rate=args.audio_rate), media_log_interval=args.media_log,
         backend=backend, grounder=grounder, system_prompt=system_prompt, engine=EngineConfig(unit_seconds=args.unit_seconds, result_frame_wait=args.result_frame_wait if args.result_frame_wait is not None else 0.0 if args.backend == "minicpm" else 0.3),
-        max_sessions=1 if args.backend == "minicpm" else None,
+        max_sessions=args.max_sessions if args.max_sessions is not None else 1 if args.backend == "minicpm" else None,
+        public_address=args.public_address, udp_ports=args.udp_ports,
     )
     print(f"listening on http://{args.host}:{args.port}{SIGNALING_PATH}", file=sys.stderr)
     web.run_app(app, host=args.host, port=args.port, print=None)
+
+
+def _loopback(host: str) -> bool:
+    if host == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
 
 
 if __name__ == "__main__":
