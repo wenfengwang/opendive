@@ -95,9 +95,12 @@ class Session:
             self._send(protocol.closed_event(reason))
         self.closed.set()
         self.media.stop()
+        current = asyncio.current_task()
         for task in list(self._tasks):
-            task.cancel()
-        await self._pc.close()
+            if task is not current:
+                task.cancel()
+        # aiortc's concurrent close() calls share one future; cancelling a caller mid-close cancels that future.
+        await asyncio.shield(self._pc.close())
 
     def _spawn(self, coroutine) -> None:
         task = asyncio.ensure_future(coroutine)

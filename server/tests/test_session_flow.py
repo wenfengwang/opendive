@@ -345,3 +345,33 @@ async def test_event_size_limit():
 
     with pytest.raises(ValueError):
         encode_event({"type": "x", "pad": "a" * protocol.MAX_EVENT_BYTES})
+
+
+async def test_close_racing_the_peer_connections_own_close_leaves_both_clean(serve, clients):
+    running = await serve(script=lambda: [])
+    client = clients(running.url)
+    session = running.sessions[await client.connect()]
+    own = asyncio.ensure_future(session._pc.close())
+    await asyncio.sleep(0)
+    session._spawn(session.close())
+    await asyncio.wait_for(own, 5)
+    await asyncio.wait_for(session.closed.wait(), 5)
+    assert own.exception() is None
+
+
+async def test_client_going_away_closes_the_session_once_without_loop_errors(serve, clients):
+    errors = []
+    loop = asyncio.get_running_loop()
+    previous = loop.get_exception_handler()
+    loop.set_exception_handler(lambda _, context: errors.append(context))
+    try:
+        running = await serve(script=lambda: [])
+        client = clients(running.url)
+        session = running.sessions[await client.connect()]
+        await client.close()
+        await asyncio.wait_for(session.closed.wait(), 10)
+        await asyncio.sleep(0.5)
+        await session.close()
+    finally:
+        loop.set_exception_handler(previous)
+    assert errors == []
