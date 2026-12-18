@@ -120,3 +120,13 @@ def test_inflections_and_split_long_words_are_heard_but_split_short_words_are_no
     assert missing_words("Move the Fix login bug card", "move the fixed login bug card") == []
     assert missing_words("set the country dropdown to Japan", "set the country drop down to Japan") == []
     assert missing_words("Rename the notes file to todo.", "Rename the notes filed to do.") == ["todo"]
+
+
+def test_hearing_failures_under_a_known_mispronouncing_voice_go_to_the_red_team(sample_root):
+    ep = load_episode(sample_root / "v1-find" / "ep09-misheard_undo_zh")
+    assert classify(ep).primary.type == "misheard"
+    ep.card["voice_id"] = "elevenlabs-flash-mona"
+    v = classify(ep)
+    assert v.primary.type == "red_pronunciation" and v.primary.category == "red" and "elevenlabs-flash-mona" in v.primary.evidence
+    ep.card["lang"] = "en"
+    assert classify(ep).primary.type == "misheard"

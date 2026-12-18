@@ -8,7 +8,8 @@ kinds (started early, did not halt, misheard...) are not split by task: the same
 
 The archive is a directory shared by all rounds: `runs.jsonl` (one line per judged round) and `clusters.json` (per signature, the
 number of episodes in every round). The first round of a signature is the earliest by `started`, whatever order rounds are judged in.
-Episodes that ended on a red-team fault are not failures of the blue team and form no group.
+Episodes that ended on a red-team fault, and hearing failures under a red voice known to mispronounce, are not failures of the blue team
+and form no group.
 """
 
 import json
@@ -109,7 +110,7 @@ class Archive:
         runs[run.id] = {"run_id": run.id, "started": run.started, "commit": run.commit, "backend": run.blue.get("backend"), "mode": run.mode,
                         "path": str(run.dir), "sample": run.sample, "episodes": len(run.episodes),
                         "failed": sum(v.failed for v in verdicts.values()), "success": sum(bool(v.success) for v in verdicts.values()), "undecided": sum(v.success is None for v in verdicts.values()),
-                        "red_faults": sum(bool(v.primary and v.primary.category == "red") for v in verdicts.values())}
+                        "red_faults": sum(bool(v.primary and v.primary.type == "red_fault") for v in verdicts.values())}
         self.runs_file.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in sorted(runs.values(), key=lambda r: (r["started"], r["run_id"]))))
         sigs = self.signatures()
         for counts in sigs.values():

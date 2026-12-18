@@ -5,7 +5,7 @@ The set is a directory: `index.json` ({next, cases: {case_id: {signature, dedupe
 The frozen case format and the replay belong to the red-team engine (rt-core); this module calls its freezer,
 `redteam.modes.freeze(episode, cases, case_id) -> Path`, which writes `cases/<case_id>/`, and never writes a case file itself.
 
-Selection: failed episodes of a round the checker decided, 1 to 5 cases per failure group by its size (a mishearing grouped further by
+Selection: failed episodes of a round the checker decided, leaving out those spoken by a red voice known to mispronounce, 1 to 5 cases per failure group by its size (a mishearing grouped further by
 its missed words), the group's representative first, topped up to a minimum total from the largest groups, and never two cases with the
 same content (task, tactics, persona, language and the red team's lines). Each case records the engine commit that froze it.
 Episodes that ended on a red-team fault belong to no failure group, so they are never frozen.
@@ -20,6 +20,7 @@ from typing import Callable
 
 from .analysis import Analysis
 from .clusters import dedupe_key, signature
+from .failures import suspect_voice
 from .record import Episode, Run
 
 Freezer = Callable[[Path, Path, str], Path]
@@ -70,7 +71,7 @@ class RegressionSet:
         for group in a.clusters:
             for episode_id in [group.representative] + [e for e in group.episodes if e != group.representative]:
                 ep, v = episodes[episode_id], a.verdicts[episode_id]
-                if v.success is None:
+                if v.success is None or suspect_voice(ep):
                     continue
                 key = dedupe_key(group.signature, v.primary.variant)
                 if content_key(ep) not in contents:

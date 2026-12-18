@@ -10,6 +10,7 @@ Run from server/ with PYTHONPATH=tools:src.
     python -m redteam_judge scoreboard RUN --scoreboard ../docs/plan/SCOREBOARD.md --gpu TEXT [--note TEXT]
     python -m redteam_judge samples OUT [--regress SET]
     python -m redteam_judge convert SRC OUT --run-id ID --commit SHA --backend TEXT [--suite s2|s3]
+    python -m redteam_judge voicecheck RUN [--episodes IDS] [--hearing-failures]
 
 `judge` writes RUN/judge/ (verdicts.json, clusters.json, slices.json, soft.json, summary.json, report.md, report.html) and records the
 round in the archive (default: RUN/../archive), which is where failure groups get their first round and judge answers are cached.
@@ -21,7 +22,7 @@ import json
 import sys
 from pathlib import Path
 
-from . import convert, regression, report, samples, scoreboard, soft
+from . import convert, regression, report, samples, scoreboard, soft, voicecheck
 from .analysis import Analysis, analyze, save
 from .clusters import Archive
 from .gemini import CAP_USD, LEDGER, Ledger
@@ -53,9 +54,10 @@ def summary_of(a: Analysis) -> dict:
     hours = run.wall_hours
     new = sum(c.new for c in a.clusters)
     out = {"run_id": run.id, "mode": run.mode, "started": run.started, "ended": run.ended, "blue": run.blue, "sample": run.sample,
-           "converted": bool(run.meta.get("converted_from")), "episodes": len(run.episodes), "success": a.overall.text(), "not_failed": a.not_failed.text(),
+           "converted": bool(run.meta.get("converted_from")), "episodes": len(run.episodes), "success": a.overall.text(), "success_without_suspect_voices": a.overall_without_suspect_voices.text(),
+           "suspect_voice_episodes": len(a.suspect_voice_episodes), "not_failed": a.not_failed.text(),
            "clusters": len(a.clusters), "new_clusters": new, "new_clusters_per_hour": new / hours if hours else None, "wall_hours": hours,
-           "undecided": len(a.undecided), "red_faults": len(a.red_faults), "crashed": len(run.crashed), "red_brain_usd": round(a.red_brain_usd, 4)}
+           "undecided": len(a.undecided), "red_faults": len(a.red_faults), "red_pronunciation": len(a.red_pronunciation), "crashed": len(run.crashed), "red_brain_usd": round(a.red_brain_usd, 4)}
     if a.soft:
         out["soft"] = {"main": a.soft["main"], "means": {soft.RUBRIC[k][0]: v["mean"] for k, v in a.soft["summary"].items()}, "cost": a.soft["costs"]["total"]}
     if a.regression:
@@ -66,7 +68,7 @@ def summary_of(a: Analysis) -> dict:
 def cmd_judge(args) -> None:
     run = load_run(Path(args.run))
     archive = Archive(Path(args.archive) if args.archive else run.dir.parent / "archive")
-    a = analyze(run, archive)
+    a = analyze(run, archive, tuple(args.phases.split(",", 2)) if args.phases else None)
     if args.headline:
         a.headline = Path(args.headline).read_text()
     if args.soft:
@@ -137,6 +139,7 @@ def main() -> None:
     j.add_argument("--regression")
     j.add_argument("--against")
     j.add_argument("--out")
+    j.add_argument("--phases", help="FIRST_ID,LABEL_BEFORE,LABEL_AFTER: slice a round whose red-team configuration changed at episode FIRST_ID")
     j.add_argument("--headline", help="a Markdown file whose text opens report.md and report.html (the round's summary in a few sentences)")
     f = sub.add_parser("freeze")
     f.add_argument("run")
@@ -158,9 +161,10 @@ def main() -> None:
     s.add_argument("--note", default="")
     sub.add_parser("samples", add_help=False)
     sub.add_parser("convert", add_help=False)
-    if len(sys.argv) > 1 and sys.argv[1] in ("convert", "samples"):
+    sub.add_parser("voicecheck", add_help=False)
+    if len(sys.argv) > 1 and sys.argv[1] in ("convert", "samples", "voicecheck"):
         command = sys.argv.pop(1)
-        (convert.main if command == "convert" else samples.main)()
+        {"convert": convert.main, "samples": samples.main, "voicecheck": voicecheck.main}[command]()
         return
     args = p.parse_args()
     if args.cmd == "judge":

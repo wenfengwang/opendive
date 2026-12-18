@@ -214,7 +214,8 @@ def test_undecided_episodes_stay_out_of_the_score_and_judge_disagreements_are_on
 def test_voice_slices_split_engines_and_closed_from_open_source():
     from redteam_judge.analysis import slice_values
 
-    assert slice_values({"voice_id": "elevenlabs-flash-katie"}, "engine") == ["elevenlabs"]
+    assert slice_values({"voice_id": "elevenlabs-flash-katie"}, "engine") == ["elevenlabs-flash"]
+    assert slice_values({"voice_id": "elevenlabs-v3-katie"}, "engine") == ["elevenlabs-v3"]
     assert slice_values({"voice_id": "piper-vctk-p294"}, "engine") == ["piper"]
     assert slice_values({"voice_id": "kokoro:am_adam-m"}, "engine") == ["kokoro"]
     assert slice_values({"voice_id": "elevenlabs-flash-katie"}, "source") == ["ElevenLabs"]
@@ -225,3 +226,9 @@ def test_picks_per_group_grow_with_its_size():
     from redteam_judge.regression import quota_for
 
     assert [quota_for(n) for n in (1, 2, 3, 4, 7, 13, 40)] == [1, 1, 1, 2, 3, 5, 14]
+
+
+def test_a_round_splits_into_phases_by_episode_id(rounds):
+    a = analyze(load_run(rounds / "v1-find"), None, ("ep05", "前", "后"))
+    assert sum(r.n for r in a.slices["phase"].values()) == a.overall.n and set(a.slices["phase"]) == {"前", "后"}
+    assert a.slices["phase"]["前"].n == sum(1 for ep in a.run.episodes if ep.id < "ep05" and ep.success is not None)
