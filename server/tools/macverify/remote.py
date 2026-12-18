@@ -19,6 +19,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 import wave
 from pathlib import Path
 
@@ -29,8 +30,10 @@ DESKTOP_SPOT = (1250, 600)
 SAFETY_DELETE_SECONDS = 6 * 3600
 
 
-def api(method: str, path: str, body=None, data: bytes | None = None, timeout: float = 120) -> tuple[int, bytes]:
+def api(method: str, path: str, body=None, data: bytes | None = None, timeout: float = 120, key: str | None = None) -> tuple[int, bytes]:
     headers = {"X-API-Key": KEY_FILE.read_text().strip()}
+    if key:
+        headers["Idempotency-Key"] = key
     if body is not None:
         data = json.dumps(body).encode()
         headers["Content-Type"] = "application/json"
@@ -60,8 +63,10 @@ def machine() -> str:
 def create() -> None:
     if state().get("id") and not state().get("deleted"):
         sys.exit(f"a Mac is already recorded in {STATE}: {state()['id']}")
+    key = state().get("create_key") if not state().get("id") and state().get("create_key") else str(uuid.uuid4())
+    save(create_key=key)
     status, body = api("POST", "/v1/machines", {"templateId": "macos", "acceptMinimumLease": True, "name": "opendive-net-mac",
-                                                "deleteAfterSeconds": SAFETY_DELETE_SECONDS})
+                                                "deleteAfterSeconds": SAFETY_DELETE_SECONDS}, key=key)
     if status >= 300:
         sys.exit(f"create failed: {status} {body[:300]!r}")
     reply = json.loads(body)
