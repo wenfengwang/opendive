@@ -1,0 +1,750 @@
+{
+ "voices": [
+  {
+   "id": "piper-lessac",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "us",
+   "gender": "female",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "model": "en_US-lessac-medium"
+   },
+   "source": "Piper en_US-lessac-medium (Blizzard 2013 Lessac)"
+  },
+  {
+   "id": "piper-ryan",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "us",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "model": "en_US-ryan-medium"
+   },
+   "source": "Piper en_US-ryan-medium"
+  },
+  {
+   "id": "piper-amy",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "us",
+   "gender": "female",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "model": "en_US-amy-medium"
+   },
+   "source": "Piper en_US-amy-medium"
+  },
+  {
+   "id": "piper-joe",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "us",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "model": "en_US-joe-medium"
+   },
+   "source": "Piper en_US-joe-medium"
+  },
+  {
+   "id": "piper-alan",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "gb",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "model": "en_GB-alan-medium"
+   },
+   "source": "Piper en_GB-alan-medium"
+  },
+  {
+   "id": "piper-alba",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "gb_scottish",
+   "gender": "female",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "model": "en_GB-alba-medium"
+   },
+   "source": "Piper en_GB-alba-medium"
+  },
+  {
+   "id": "piper-northern-male",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "gb_northern",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "model": "en_GB-northern_english_male-medium"
+   },
+   "source": "Piper en_GB-northern_english_male-medium"
+  },
+  {
+   "id": "piper-vctk-p248",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "in",
+   "gender": "female",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "model": "en_GB-vctk-medium",
+    "speaker": "p248"
+   },
+   "source": "Piper en_GB-vctk-medium; VCTK 0.92, CC BY 4.0"
+  },
+  {
+   "id": "piper-vctk-p251",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "in",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "model": "en_GB-vctk-medium",
+    "speaker": "p251"
+   },
+   "source": "Piper en_GB-vctk-medium; VCTK 0.92, CC BY 4.0"
+  },
+  {
+   "id": "piper-vctk-p376",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "in",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "model": "en_GB-vctk-medium",
+    "speaker": "p376"
+   },
+   "source": "Piper en_GB-vctk-medium; VCTK 0.92, CC BY 4.0"
+  },
+  {
+   "id": "piper-vctk-p326",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "au",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "model": "en_GB-vctk-medium",
+    "speaker": "p326"
+   },
+   "source": "Piper en_GB-vctk-medium; VCTK 0.92, CC BY 4.0"
+  },
+  {
+   "id": "piper-vctk-p374",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "au",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "model": "en_GB-vctk-medium",
+    "speaker": "p374"
+   },
+   "source": "Piper en_GB-vctk-medium; VCTK 0.92, CC BY 4.0"
+  },
+  {
+   "id": "piper-vctk-p335",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "nz",
+   "gender": "female",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "model": "en_GB-vctk-medium",
+    "speaker": "p335"
+   },
+   "source": "Piper en_GB-vctk-medium; VCTK 0.92, CC BY 4.0"
+  },
+  {
+   "id": "piper-vctk-p314",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "za",
+   "gender": "female",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "model": "en_GB-vctk-medium",
+    "speaker": "p314"
+   },
+   "source": "Piper en_GB-vctk-medium; VCTK 0.92, CC BY 4.0"
+  },
+  {
+   "id": "piper-vctk-p347",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "za",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "model": "en_GB-vctk-medium",
+    "speaker": "p347"
+   },
+   "source": "Piper en_GB-vctk-medium; VCTK 0.92, CC BY 4.0"
+  },
+  {
+   "id": "piper-vctk-p245",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "ie",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "model": "en_GB-vctk-medium",
+    "speaker": "p245"
+   },
+   "source": "Piper en_GB-vctk-medium; VCTK 0.92, CC BY 4.0"
+  },
+  {
+   "id": "piper-vctk-p288",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "ie",
+   "gender": "female",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "model": "en_GB-vctk-medium",
+    "speaker": "p288"
+   },
+   "source": "Piper en_GB-vctk-medium; VCTK 0.92, CC BY 4.0"
+  },
+  {
+   "id": "piper-vctk-p237",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "gb_scottish",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "model": "en_GB-vctk-medium",
+    "speaker": "p237"
+   },
+   "source": "Piper en_GB-vctk-medium; VCTK 0.92, CC BY 4.0"
+  },
+  {
+   "id": "piper-vctk-p294",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "us",
+   "gender": "female",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "model": "en_GB-vctk-medium",
+    "speaker": "p294"
+   },
+   "source": "Piper en_GB-vctk-medium; VCTK 0.92, CC BY 4.0"
+  },
+  {
+   "id": "piper-vctk-p302",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "ca",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "model": "en_GB-vctk-medium",
+    "speaker": "p302"
+   },
+   "source": "Piper en_GB-vctk-medium; VCTK 0.92, CC BY 4.0"
+  },
+  {
+   "id": "piper-arctic-ksp",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "in",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "model": "en_US-arctic-medium",
+    "speaker": "ksp"
+   },
+   "source": "Piper en_US-arctic-medium; CMU ARCTIC original speakers, CMU licence (any use)"
+  },
+  {
+   "id": "piper-arctic-awb",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "gb_scottish",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "model": "en_US-arctic-medium",
+    "speaker": "awb"
+   },
+   "source": "Piper en_US-arctic-medium; CMU ARCTIC original speakers, CMU licence (any use)"
+  },
+  {
+   "id": "piper-arctic-jmk",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "ca",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "model": "en_US-arctic-medium",
+    "speaker": "jmk"
+   },
+   "source": "Piper en_US-arctic-medium; CMU ARCTIC original speakers, CMU licence (any use)"
+  },
+  {
+   "id": "piper-arctic-bdl",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "us",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "model": "en_US-arctic-medium",
+    "speaker": "bdl"
+   },
+   "source": "Piper en_US-arctic-medium; CMU ARCTIC original speakers, CMU licence (any use)"
+  },
+  {
+   "id": "piper-arctic-slt",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "us",
+   "gender": "female",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "model": "en_US-arctic-medium",
+    "speaker": "slt"
+   },
+   "source": "Piper en_US-arctic-medium; CMU ARCTIC original speakers, CMU licence (any use)"
+  },
+  {
+   "id": "piper-arctic-clb",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "us",
+   "gender": "female",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "model": "en_US-arctic-medium",
+    "speaker": "clb"
+   },
+   "source": "Piper en_US-arctic-medium; CMU ARCTIC original speakers, CMU licence (any use)"
+  },
+  {
+   "id": "piper-arctic-rms",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "us",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "model": "en_US-arctic-medium",
+    "speaker": "rms"
+   },
+   "source": "Piper en_US-arctic-medium; CMU ARCTIC original speakers, CMU licence (any use)"
+  },
+  {
+   "id": "piper-l2arctic-bwc",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "l2_zh",
+   "gender": "male",
+   "age": "adult",
+   "weight": 0.0,
+   "params": {
+    "model": "en_US-l2arctic-medium",
+    "speaker": "BWC"
+   },
+   "source": "Piper en_US-l2arctic-medium; L2-ARCTIC, CC BY-NC 4.0 (weight 0 until the non-commercial terms are cleared)"
+  },
+  {
+   "id": "piper-l2arctic-lxc",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "l2_zh",
+   "gender": "female",
+   "age": "adult",
+   "weight": 0.0,
+   "params": {
+    "model": "en_US-l2arctic-medium",
+    "speaker": "LXC"
+   },
+   "source": "Piper en_US-l2arctic-medium; L2-ARCTIC, CC BY-NC 4.0 (weight 0 until the non-commercial terms are cleared)"
+  },
+  {
+   "id": "piper-l2arctic-ncc",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "l2_zh",
+   "gender": "female",
+   "age": "adult",
+   "weight": 0.0,
+   "params": {
+    "model": "en_US-l2arctic-medium",
+    "speaker": "NCC"
+   },
+   "source": "Piper en_US-l2arctic-medium; L2-ARCTIC, CC BY-NC 4.0 (weight 0 until the non-commercial terms are cleared)"
+  },
+  {
+   "id": "piper-l2arctic-txhc",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "l2_zh",
+   "gender": "male",
+   "age": "adult",
+   "weight": 0.0,
+   "params": {
+    "model": "en_US-l2arctic-medium",
+    "speaker": "TXHC"
+   },
+   "source": "Piper en_US-l2arctic-medium; L2-ARCTIC, CC BY-NC 4.0 (weight 0 until the non-commercial terms are cleared)"
+  },
+  {
+   "id": "piper-l2arctic-hjk",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "l2_ko",
+   "gender": "female",
+   "age": "adult",
+   "weight": 0.0,
+   "params": {
+    "model": "en_US-l2arctic-medium",
+    "speaker": "HJK"
+   },
+   "source": "Piper en_US-l2arctic-medium; L2-ARCTIC, CC BY-NC 4.0 (weight 0 until the non-commercial terms are cleared)"
+  },
+  {
+   "id": "piper-l2arctic-hkk",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "l2_ko",
+   "gender": "male",
+   "age": "adult",
+   "weight": 0.0,
+   "params": {
+    "model": "en_US-l2arctic-medium",
+    "speaker": "HKK"
+   },
+   "source": "Piper en_US-l2arctic-medium; L2-ARCTIC, CC BY-NC 4.0 (weight 0 until the non-commercial terms are cleared)"
+  },
+  {
+   "id": "piper-l2arctic-ydck",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "l2_ko",
+   "gender": "female",
+   "age": "adult",
+   "weight": 0.0,
+   "params": {
+    "model": "en_US-l2arctic-medium",
+    "speaker": "YDCK"
+   },
+   "source": "Piper en_US-l2arctic-medium; L2-ARCTIC, CC BY-NC 4.0 (weight 0 until the non-commercial terms are cleared)"
+  },
+  {
+   "id": "piper-l2arctic-ykwk",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "l2_ko",
+   "gender": "male",
+   "age": "adult",
+   "weight": 0.0,
+   "params": {
+    "model": "en_US-l2arctic-medium",
+    "speaker": "YKWK"
+   },
+   "source": "Piper en_US-l2arctic-medium; L2-ARCTIC, CC BY-NC 4.0 (weight 0 until the non-commercial terms are cleared)"
+  },
+  {
+   "id": "piper-l2arctic-hqtv",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "l2_vi",
+   "gender": "male",
+   "age": "adult",
+   "weight": 0.0,
+   "params": {
+    "model": "en_US-l2arctic-medium",
+    "speaker": "HQTV"
+   },
+   "source": "Piper en_US-l2arctic-medium; L2-ARCTIC, CC BY-NC 4.0 (weight 0 until the non-commercial terms are cleared)"
+  },
+  {
+   "id": "piper-l2arctic-pnv",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "l2_vi",
+   "gender": "female",
+   "age": "adult",
+   "weight": 0.0,
+   "params": {
+    "model": "en_US-l2arctic-medium",
+    "speaker": "PNV"
+   },
+   "source": "Piper en_US-l2arctic-medium; L2-ARCTIC, CC BY-NC 4.0 (weight 0 until the non-commercial terms are cleared)"
+  },
+  {
+   "id": "piper-l2arctic-thv",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "l2_vi",
+   "gender": "female",
+   "age": "adult",
+   "weight": 0.0,
+   "params": {
+    "model": "en_US-l2arctic-medium",
+    "speaker": "THV"
+   },
+   "source": "Piper en_US-l2arctic-medium; L2-ARCTIC, CC BY-NC 4.0 (weight 0 until the non-commercial terms are cleared)"
+  },
+  {
+   "id": "piper-l2arctic-tlv",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "l2_vi",
+   "gender": "male",
+   "age": "adult",
+   "weight": 0.0,
+   "params": {
+    "model": "en_US-l2arctic-medium",
+    "speaker": "TLV"
+   },
+   "source": "Piper en_US-l2arctic-medium; L2-ARCTIC, CC BY-NC 4.0 (weight 0 until the non-commercial terms are cleared)"
+  },
+  {
+   "id": "piper-l2arctic-aba",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "l2_ar",
+   "gender": "male",
+   "age": "adult",
+   "weight": 0.0,
+   "params": {
+    "model": "en_US-l2arctic-medium",
+    "speaker": "ABA"
+   },
+   "source": "Piper en_US-l2arctic-medium; L2-ARCTIC, CC BY-NC 4.0 (weight 0 until the non-commercial terms are cleared)"
+  },
+  {
+   "id": "piper-l2arctic-ska",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "l2_ar",
+   "gender": "female",
+   "age": "adult",
+   "weight": 0.0,
+   "params": {
+    "model": "en_US-l2arctic-medium",
+    "speaker": "SKA"
+   },
+   "source": "Piper en_US-l2arctic-medium; L2-ARCTIC, CC BY-NC 4.0 (weight 0 until the non-commercial terms are cleared)"
+  },
+  {
+   "id": "piper-l2arctic-ybaa",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "l2_ar",
+   "gender": "male",
+   "age": "adult",
+   "weight": 0.0,
+   "params": {
+    "model": "en_US-l2arctic-medium",
+    "speaker": "YBAA"
+   },
+   "source": "Piper en_US-l2arctic-medium; L2-ARCTIC, CC BY-NC 4.0 (weight 0 until the non-commercial terms are cleared)"
+  },
+  {
+   "id": "piper-l2arctic-zhaa",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "l2_ar",
+   "gender": "female",
+   "age": "adult",
+   "weight": 0.0,
+   "params": {
+    "model": "en_US-l2arctic-medium",
+    "speaker": "ZHAA"
+   },
+   "source": "Piper en_US-l2arctic-medium; L2-ARCTIC, CC BY-NC 4.0 (weight 0 until the non-commercial terms are cleared)"
+  },
+  {
+   "id": "piper-l2arctic-asi",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "l2_hi",
+   "gender": "male",
+   "age": "adult",
+   "weight": 0.0,
+   "params": {
+    "model": "en_US-l2arctic-medium",
+    "speaker": "ASI"
+   },
+   "source": "Piper en_US-l2arctic-medium; L2-ARCTIC, CC BY-NC 4.0 (weight 0 until the non-commercial terms are cleared)"
+  },
+  {
+   "id": "piper-l2arctic-rrbi",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "l2_hi",
+   "gender": "male",
+   "age": "adult",
+   "weight": 0.0,
+   "params": {
+    "model": "en_US-l2arctic-medium",
+    "speaker": "RRBI"
+   },
+   "source": "Piper en_US-l2arctic-medium; L2-ARCTIC, CC BY-NC 4.0 (weight 0 until the non-commercial terms are cleared)"
+  },
+  {
+   "id": "piper-l2arctic-svbi",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "l2_hi",
+   "gender": "female",
+   "age": "adult",
+   "weight": 0.0,
+   "params": {
+    "model": "en_US-l2arctic-medium",
+    "speaker": "SVBI"
+   },
+   "source": "Piper en_US-l2arctic-medium; L2-ARCTIC, CC BY-NC 4.0 (weight 0 until the non-commercial terms are cleared)"
+  },
+  {
+   "id": "piper-l2arctic-tni",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "l2_hi",
+   "gender": "female",
+   "age": "adult",
+   "weight": 0.0,
+   "params": {
+    "model": "en_US-l2arctic-medium",
+    "speaker": "TNI"
+   },
+   "source": "Piper en_US-l2arctic-medium; L2-ARCTIC, CC BY-NC 4.0 (weight 0 until the non-commercial terms are cleared)"
+  },
+  {
+   "id": "piper-l2arctic-ebvs",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "l2_es",
+   "gender": "male",
+   "age": "adult",
+   "weight": 0.0,
+   "params": {
+    "model": "en_US-l2arctic-medium",
+    "speaker": "EBVS"
+   },
+   "source": "Piper en_US-l2arctic-medium; L2-ARCTIC, CC BY-NC 4.0 (weight 0 until the non-commercial terms are cleared)"
+  },
+  {
+   "id": "piper-l2arctic-erms",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "l2_es",
+   "gender": "male",
+   "age": "adult",
+   "weight": 0.0,
+   "params": {
+    "model": "en_US-l2arctic-medium",
+    "speaker": "ERMS"
+   },
+   "source": "Piper en_US-l2arctic-medium; L2-ARCTIC, CC BY-NC 4.0 (weight 0 until the non-commercial terms are cleared)"
+  },
+  {
+   "id": "piper-l2arctic-mbmps",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "l2_es",
+   "gender": "female",
+   "age": "adult",
+   "weight": 0.0,
+   "params": {
+    "model": "en_US-l2arctic-medium",
+    "speaker": "MBMPS"
+   },
+   "source": "Piper en_US-l2arctic-medium; L2-ARCTIC, CC BY-NC 4.0 (weight 0 until the non-commercial terms are cleared)"
+  },
+  {
+   "id": "piper-l2arctic-njs",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "l2_es",
+   "gender": "female",
+   "age": "adult",
+   "weight": 0.0,
+   "params": {
+    "model": "en_US-l2arctic-medium",
+    "speaker": "NJS"
+   },
+   "source": "Piper en_US-l2arctic-medium; L2-ARCTIC, CC BY-NC 4.0 (weight 0 until the non-commercial terms are cleared)"
+  },
+  {
+   "id": "piper-huayan",
+   "engine": "piper",
+   "lang": "zh",
+   "accent": "standard",
+   "gender": "female",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "model": "zh_CN-huayan-medium"
+   },
+   "source": "Piper zh_CN-huayan-medium; HuaYan_TTS, licence unknown"
+  },
+  {
+   "id": "piper-chaowen",
+   "engine": "piper",
+   "lang": "zh",
+   "accent": "standard",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "model": "zh_CN-chaowen-medium"
+   },
+   "source": "Piper zh_CN-chaowen-medium; OHF voice-datasets, CC0"
+  },
+  {
+   "id": "piper-xiaoya",
+   "engine": "piper",
+   "lang": "zh",
+   "accent": "standard",
+   "gender": "female",
+   "age": "adult",
+   "weight": 0.0,
+   "params": {
+    "model": "zh_CN-xiao_ya-medium"
+   },
+   "source": "Piper zh_CN-xiao_ya-medium; Data Baker BZNSYP, non-commercial (weight 0)"
+  }
+ ]
+}
