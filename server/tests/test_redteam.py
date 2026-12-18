@@ -231,7 +231,7 @@ def test_signatures_bandit_and_hourly():
     grade = {"tactics": [{"tactic": "pause_mid", "passed": False, "why": "acted_early"}, {"tactic": "hurry", "passed": False, "why": "not_done"}],
              "segments": [{"segment": 0, "success": False}], "commands": [], "success": False}
     events = [{"t": 1.0, "kind": "red_say_start", "segment": 0, "text": "add the mouse", "spoken": "add the mouse"}, {"t": 2.0, "kind": "blue_heard", "text": "at the moss"}]
-    assert signatures(grade, events) == ["hurry:not_done:misheard", "pause_mid:acted_early"]
+    assert signatures(grade, events) == ["hurry:not_done:misheard", "pause_mid:acted_early:misheard"]
     assert similar("Add the mouse.", "add the mouse") == 1.0 and similar("abc", "xyz") == 0.0
     rows = [Finished("e0", 10.0, {"tactic": "hurry", "persona": "calm", "level": "1"}, ["a"], True),
             Finished("e1", 20.0, {"tactic": "hurry", "persona": "calm", "level": "1"}, ["a"], True),
@@ -266,7 +266,7 @@ def test_freeze_keeps_fired_plans_in_order_and_replay_checks_the_failure(tmp_pat
     assert [p["uid"] for p in case["plans"]] == ["u01", "u02"]
     assert [p["arm_delay"] for p in case["plans"]] == [0.2, 2.7]
     assert case["plans"][1]["trigger"] == "blue_done(1)" and case["plans"][1]["audio"] == "audio/red_u02.wav" and (out / "audio" / "red_u02.wav").exists()
-    assert case["expected"]["signatures"] == ["interrupt:kept_going"]
+    assert case["expected"]["signatures"] == ["interrupt:kept_going:no_command"]
     again = reproduced(case, grade, [])
     assert again["same_failure"] and again["any_failure"]
     fixed = reproduced(case, {**grade, "tactics": [{"tactic": "interrupt", "passed": True, "why": ""}]}, [])

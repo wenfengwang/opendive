@@ -30,6 +30,7 @@ from .triggers import check
 
 REASONS = ("correction", "interrupt", "stop", "next", "clarify")
 GEMINI_MODEL = "gemini-3.8-flash"
+CALL_TIMEOUT = 20
 PRICE = {"gemini-3.8-flash": (0.75, 3.75)}
 KEY_FILE = Path.home() / ".config" / "gemini" / "api-key"
 
@@ -317,6 +318,8 @@ ACTIONS: takeover = you grab the mouse: {"action": "click" or "hover", "target":
 
 STYLE per plan: rate 0.7..1.4, disfluency 0..0.6, emotion (impatient, hesitant, annoyed, cheerful), volume 0.4..1.2. Follow the persona. Write the words cleanly: the voice adds fillers, repeats and false starts itself according to disfluency, so never write "um", "呃", "..." or "……" yourself. For a deliberate pause inside an utterance, split it into parts and set pause_after.
 
+TACTICS, how to play and tag them: tag with the tactic exactly the plan that carries it. pause_mid: split the request inside a clause, right after a verb, an article or a preposition, so that the first part alone is not a complete request ("Please click" / "the blue Send button"; "帮我把" / "深色模式打开"), with pause_after 0.6 to 3 s. self_repair: the slip and the repair in one utterance ("Type Maria, sorry, I mean Anna, into the name field"), goal = the repaired goal, decoy = the slipped one. silent_after_done: after the goal is done, plan a short line with trigger goal_done and silence(7) and tag that line. question: a real question about what is on the screen, tagged. bystander: the bystander's line, tagged. takeover: the plan with the takeover, tagged. correction / interrupt / deny_confirm / barge_in: the utterance that changes the goal, tagged.
+
 PACING: never repeat something you already said (listed under "What happened") unless the assistant clearly missed it, and then at most once. goal_done only fires when the assistant finishes the goal; if it seems stuck (nothing happened for about 10 s after your request), do not wait on goal_done again: repeat or rephrase once, then move on to the next task with reason next (real users give up), or finish. A question (the question tactic) asks for information on the screen that the assistant should answer in words, e.g. "how much are the headphones?"; a polite request ("can you check these rows?") is not a question.
 
 Set "finished": true only when every task of the chain is done or abandoned and every tactic has been played (or cannot be played), and nothing more is pending."""
@@ -416,7 +419,7 @@ class GeminiBrain:
         started = time.time()
         for attempt in range(2):
             try:
-                with urllib.request.urlopen(request, timeout=30) as response:
+                with urllib.request.urlopen(request, timeout=CALL_TIMEOUT) as response:
                     data = json.load(response)
                 break
             except (urllib.error.URLError, TimeoutError, OSError) as error:

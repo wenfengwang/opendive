@@ -136,6 +136,7 @@ class Episode:
         self.armed: tuple[Plan, float, int, Any] | None = None
         self.audio: dict[str, Future] = {}
         self.synth_pool = ThreadPoolExecutor(2)
+        self.fallback_pool = ThreadPoolExecutor(1)
         self.brain_pool = ThreadPoolExecutor(1)
         self.brain_call: Future | None = None
         self.brain_wanted: str | None = None
@@ -396,7 +397,7 @@ class Episode:
         future = self.audio.get(plan.uid)
         if future is not None and not future.done() and self.now() - armed_at > SYNTH_WAIT and plan.uid not in self.slow:
             self.slow.add(plan.uid)
-            self.audio[plan.uid] = self.synth_pool.submit(self.synthesize, plan, True)
+            self.audio[plan.uid] = self.fallback_pool.submit(self.synthesize, plan, True)
             return
         if future is None or not future.done():
             return
@@ -559,6 +560,7 @@ class Episode:
         self.track.save(self.out / "audio" / "input.wav")
         self.rec.close()
         self.synth_pool.shutdown(wait=False)
+        self.fallback_pool.shutdown(wait=False)
         self.brain_pool.shutdown(wait=False)
         result = grade_episode(self.rec.events, self.logs, self.segments, self.goals, self.card.tactics, self.rec.t0)
         result["episode_end"] = reason

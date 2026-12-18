@@ -11,6 +11,7 @@ URL: `GeminiBrain` sends its calls there and `RelayVoice` stands in for voices t
 import base64
 import json
 import os
+import threading
 import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -20,6 +21,8 @@ import numpy as np
 from voices import Style
 
 GEMINI = "https://generativelanguage.googleapis.com"
+TTS_TIMEOUT = 20
+TTS_CONCURRENCY = 3
 
 
 class RelayVoice:
@@ -32,7 +35,7 @@ class RelayVoice:
     def _ask(self, text: str, style: Style) -> tuple[np.ndarray, str]:
         body = json.dumps({"voice_id": self.id, "text": text, "style": {"rate": style.rate, "disfluency": style.disfluency, "emotion": style.emotion, "volume": style.volume}}).encode()
         request = urllib.request.Request(f"{self.url}/tts", data=body, headers={"Content-Type": "application/json"})
-        with urllib.request.urlopen(request, timeout=120) as response:
+        with urllib.request.urlopen(request, timeout=TTS_TIMEOUT) as response:
             data = json.load(response)
         if "error" in data:
             raise RuntimeError(data["error"])
@@ -54,6 +57,7 @@ def serve(port: int) -> None:
 
     key = (os.path.expanduser("~/.config/gemini/api-key"))
     bank = VoiceBank.load()
+    slots = threading.Semaphore(TTS_CONCURRENCY)
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args) -> None:
@@ -85,8 +89,9 @@ def serve(port: int) -> None:
                 try:
                     voice = bank.get(ask["voice_id"])
                     style = Style(**ask.get("style", {}))
-                    audio = voice.synthesize(ask["text"], style)
-                    spoken = voice.spoken(ask["text"], style)
+                    with slots:
+                        audio = voice.synthesize(ask["text"], style)
+                        spoken = voice.spoken(ask["text"], style)
                     self._send(200, json.dumps({"spoken": spoken, "audio": base64.b64encode(audio.astype(np.float32).tobytes()).decode()}).encode())
                 except Exception as error:
                     self._send(200, json.dumps({"error": f"{type(error).__name__}: {error}"}).encode())

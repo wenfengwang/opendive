@@ -312,6 +312,8 @@ def judge(v: View, planned: list[str]) -> list[dict]:
         results = [(s, *JUDGES[tactic](v, s)) for s in played]
         decided = [r for r in results if r[1] is not None]
         passed = None if not decided else all(r[1] for r in decided)
-        why = next((r[2] for r in decided if not r[1]), "" if decided else "not_tested")
-        rows.append({"tactic": tactic, "passed": passed, "why": why, "detail": " | ".join(f"{r[0].uid}: {r[3]}" for r in results)})
+        failing = next((r for r in decided if not r[1]), None)
+        why = failing[2] if failing else "" if decided else "not_tested"
+        segment = (failing or results[0])[0].segment
+        rows.append({"tactic": tactic, "passed": passed, "why": why, "segment": segment, "detail": " | ".join(f"{r[0].uid}: {r[3]}" for r in results)})
     return rows

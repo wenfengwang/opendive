@@ -46,7 +46,8 @@ def read_events(episode: Path) -> list[dict]:
 
 
 def cause(grade: dict, events: list[dict], segment: int) -> str:
-    """Why a goal was not done in `segment`: no command, misheard (the recognizer's words differ from red's), wrong action, or stopped."""
+    """What went wrong in `segment`, first match: misheard (the recognizer's words differ from red's), no command, a wrong
+    command, a late command, or the work stopped short."""
     cmds = [c for c in grade["commands"] if c["segment"] == segment]
     graded = [c for c in cmds if c["grade"] in ("correct", "late", "wrong")]
     said = [e for e in events if e["kind"] == "red_say_start" and e.get("segment") == segment]
@@ -66,11 +67,7 @@ def signatures(grade: dict, events: list[dict]) -> list[str]:
     out = []
     for row in grade["tactics"]:
         if row["passed"] is False:
-            sig = f"{row['tactic']}:{row['why']}"
-            if row["why"] in ("not_done", "never_done"):
-                failed = [s["segment"] for s in grade["segments"] if s["success"] is False] or [0]
-                sig += ":" + cause(grade, events, failed[0])
-            out.append(sig)
+            out.append(f"{row['tactic']}:{row['why']}:{cause(grade, events, row.get('segment', 0))}")
     if not out:
         for s in grade["segments"]:
             if s["success"] is False:
