@@ -30,6 +30,7 @@ finish() {
   cat "$out/lease.json" || true
 }
 trap finish EXIT
+trap 'echo "failed at line $LINENO: $BASH_COMMAND" >&2' ERR
 remote wait
 git -C "$repo" archive --format=tar.gz HEAD macos server/tools/macverify > "$out/opendive-mac.tgz"
 remote put "$out/opendive-mac.tgz" /tmp/opendive-mac.tgz

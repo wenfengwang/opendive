@@ -95,11 +95,35 @@ def wait(timeout: float = 1800) -> None:
     sys.exit("timed out waiting for the Mac")
 
 
+EXEC_LIMIT = 600
+
+
 def run(cmd: str, timeout: int = 300) -> dict:
+    """One command on the Mac. InstaBox caps an exec at 600 s, so a longer one runs in the background and is polled."""
+    if timeout > EXEC_LIMIT:
+        return run_long(cmd, timeout)
     status, body = api("POST", f"/v1/machines/{machine()}/exec", {"cmd": cmd, "timeoutSeconds": timeout}, timeout=timeout + 60)
     if status != 200:
         raise RuntimeError(f"exec failed: {status} {body[:300]!r}")
     return json.loads(body)
+
+
+def run_long(cmd: str, timeout: int) -> dict:
+    job = f"/tmp/remote-job-{uuid.uuid4().hex[:8]}"
+    script = f"#!/bin/bash -l\n{{\n{cmd}\n}} > {job}.log 2>&1 < /dev/null\necho $? > {job}.rc\n"
+    query = urllib.parse.urlencode({"path": f"{job}.sh", "parents": "true"})
+    status, body = api("PUT", f"/v1/machines/{machine()}/files?{query}", data=script.encode(), timeout=120)
+    if status >= 300:
+        raise RuntimeError(f"put failed: {status} {body[:300]!r}")
+    run(f"chmod +x {job}.sh && nohup {job}.sh > /dev/null 2>&1 &", 60)
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        time.sleep(10)
+        done = run(f"cat {job}.rc 2>/dev/null", 60)["stdout"].strip()
+        if done:
+            log = run(f"cat {job}.log", 120)["stdout"]
+            return {"stdout": log, "stderr": "", "exitCode": int(done), "timedOut": False}
+    return {"stdout": run(f"tail -c 20000 {job}.log", 120)["stdout"], "stderr": "", "exitCode": None, "timedOut": True}
 
 
 def put(local: str, remote: str) -> None:

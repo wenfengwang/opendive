@@ -6,7 +6,7 @@
 #   mac-public.sh stop
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
-app="$(cd "$here/../../../macos/build" 2>/dev/null && pwd)/OpenDive.app"
+app="$here/../../../macos/build/OpenDive.app"
 logs="${MACVERIFY_LOGS:-$HOME/macverify-logs}"
 case "${1:-}" in
   setup)
