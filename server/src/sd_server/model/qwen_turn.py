@@ -9,6 +9,11 @@ from .turn_policy import DraftGate, SilenceWindow
 
 POLICIES = ("silence", "draft")
 STOPS = ("none", "reminder", "judge", "loop", "judge+loop", "confirm", "strict", "strict+loop", "repeat", "retry")
+PATIENCE = 2.5
+
+
+def parse_patience(value: str) -> float | None:
+    return None if value == "off" else float(value)
 
 
 def stop_policy(name: str, url: str, model: str) -> StopPolicy:
@@ -32,15 +37,17 @@ def stop_policy(name: str, url: str, model: str) -> StopPolicy:
     return parts[0] if len(parts) == 1 else Chain(*parts)
 
 
-def qwen_backend(url: str, model: str, policy: str, seconds: float, stop: str = "none", temperature: float = 0.0) -> GatedTurnBackend:
+def qwen_backend(url: str, model: str, policy: str, seconds: float, stop: str = "none", temperature: float = 0.0, patience: float | None = PATIENCE) -> GatedTurnBackend:
     """`silence`: answer after `seconds` of silence. `draft`: draft the answer after 0.25 s of silence, let the completeness judge
-    (which hears the speech with its surrounding silence normalised) clear it, and release pointer and keyboard commands once `seconds` of silence have passed."""
+    (which hears the speech with its surrounding silence normalised) clear it, and release pointer and keyboard commands once `seconds` of silence have passed.
+    A draft the judge calls unfinished is released anyway after `patience` seconds of silence, longer than the pauses inside a request that the judge is there
+    to wait out; None holds it until the turn is given up."""
     chat = OpenAIChat(url, model, max_tokens=64, temperature=temperature)
     follow = None if stop == "none" else stop_policy(stop, url, model)
     if policy == "silence":
         return GatedTurnBackend(chat, SilenceWindow(seconds), stop=follow)
     judge = completeness_judge(OpenAIChat(url, model, max_tokens=4, temperature=0.0), JUDGE_PROMPT, normalise=True)
-    return GatedTurnBackend(chat, DraftGate(0.25, seconds, use_judge=True), judge=judge, warm=chat.warm, stop=follow)
+    return GatedTurnBackend(chat, DraftGate(0.25, seconds, use_judge=True, patience=patience), judge=judge, warm=chat.warm, stop=follow)
 
 
 SYSTEM_PROMPT = TURN_PROMPT
