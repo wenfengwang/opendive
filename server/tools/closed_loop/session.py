@@ -355,9 +355,9 @@ async def run_episode(ctx: Context, task: Task, cfg: Config, rep: int, workdir: 
     while True:
         await asyncio.sleep(0.1)
         now = time.time()
-        if task.cue and cue is None and now > speech_end:
+        if task.cue and cue is None and now > speech_end + task.cue_delay:
             seen = observe()
-            if seen is not None and task.cue_when(seen):
+            if seen is not None and (task.cue_when is None or task.cue_when(seen)):
                 start, end = audio.say(ctx.clips[task.cue])
                 ctx.world.annotate(SID, cue=True)
                 cue = {"start": start, "end": end}
@@ -400,7 +400,7 @@ async def run_episode(ctx: Context, task: Task, cfg: Config, rep: int, workdir: 
         "n_dropped": sum(c.gate is not None for c in commands), "skipped_units": skipped_units, "frames_sent": frames,
         "pause_total_s": sum(b - a for a, b in clock.pause_log), "model_calls": trace,
         "commands": [{"id": c.command_id, "command": c.command, "captured": c.captured, "received": c.received, "started": c.started, "finished": c.finished,
-                      "gate": c.gate, "status": c.status, "code": c.code, "grade": c.grade,
+                      "gate": c.gate, "status": c.status, "code": c.code, "grade": c.grade, "target": c.target,
                       "capture_error_ms": None if c.captured is None or not sent else min(abs(c.captured - t) for t in sent) * 1000, "reason": c.reason, "slow": c.slow, "repeat": c.repeat, "age_ms": c.age_ms}
                      for c in commands],
         "speech_end": speech_end, "cue": cue, "grade": result, "unit_timings": [{k: t[k] for k in ("index", "prefill_ms", "first_text_ms", "generate_ms", "behind", "text", "early")} for t in timings if t["text"] or t["generate_ms"] > 50],

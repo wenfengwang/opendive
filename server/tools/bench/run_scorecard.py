@@ -111,6 +111,13 @@ def fmt_ms(v: float | None) -> str:
     return "-" if v is None else f"{v:.0f}"
 
 
+def s3_count(cell: dict) -> str:
+    """pass/n, then the first suite's cases alone (`s3.ORIGINAL`) when the run had more."""
+    kept = cell.get("original")
+    extra = f" (first suite {kept['pass']}/{kept['n']})" if kept and kept["n"] != cell["n"] else ""
+    return f"{cell['pass']}/{cell['n']}{extra}"
+
+
 def row(card: dict) -> str:
     s1 = card["s1"][card["s1_driver"]]
     floor = card["s1"]["floor_direct"]
@@ -120,7 +127,7 @@ def row(card: dict) -> str:
     lo, hi = s2["ci"]
     s2_cell = f"{s2['success']}/{s2['n']} = {s2['success'] / s2['n']:.0%} [{lo:.0%}, {hi:.0%}], {s2['tasks']} tasks; " + ", ".join(f"{lv}: {a}/{b}" for lv, (a, b) in s2["by_level"].items())
     marks = "①②③④⑤⑥"
-    s3_cell = " ".join(f"{marks[i]} {card['s3'][item]['pass']}/{card['s3'][item]['n']}" for i, item in enumerate(s3.ITEMS))
+    s3_cell = " ".join(f"{marks[i]} {s3_count(card['s3'][item])}" for i, item in enumerate(s3.ITEMS))
     return f"| {card['date']} | {card['version']} | {s1_cell} | {s2_cell} | {s3_cell} | {card['gpu']} | {card['note']} |"
 
 

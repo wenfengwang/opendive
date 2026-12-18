@@ -31,3 +31,12 @@ async def test_an_episode_whose_first_command_comes_late_runs_to_the_end(context
     cfg = Config(backend="scripted", scripted={"latency": 2.3, "jitter": 0.0, "idle": "wait 100"})
     row = await run_episode(context, TASKS["settings_two_en"], cfg, 0, Path(tempfile.mkdtemp()))
     assert row["success"] and row["grade"]["counts"]["correct"] == 2
+
+
+@pytest.mark.parametrize("task_id", ["fast_popup_stay_en", "fast_nav_300_zh", "fast_shift_300_en", "s3x_int_switch_add_en", "s3x_int_stop_delete_zh"])
+async def test_scripted_policy_completes_the_new_s3_tasks(context, task_id):
+    cfg = Config(backend="scripted", scripted={"latency": 0.2, "jitter": 0.0, "idle": "wait 100"})
+    row = await run_episode(context, TASKS[task_id], cfg, 0, Path(tempfile.mkdtemp()))
+    assert row["success"] and row["grade"]["counts"]["wrong"] == 0
+    if TASKS[task_id].cue:
+        assert row["cue"] is not None and row["cue"]["start"] >= row["speech_end"] + TASKS[task_id].cue_delay

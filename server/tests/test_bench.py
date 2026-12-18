@@ -204,7 +204,7 @@ def test_s3_replay_cases_and_the_oracle(tmp_path):
     from bench import s3
 
     clips = s3.stand_in_clips_f(tmp_path / "f")
-    cases = s3.replay_cases(clips, ["pause", "bystander"], 1)
+    cases = s3.replay_cases(clips, ["pause", "bystander"], 1, original=True)
     assert {c["scenario"] for c in cases} == {"pause03", "pause06", "pause10", "pause20", "bystander"}
     by = [c for c in cases if c["scenario"] == "bystander"]
     assert len(by) == 2 and all(c["target"] is None for c in by) and s3.oracle_line(by[0]) == "none"
