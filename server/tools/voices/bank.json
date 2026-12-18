@@ -716,7 +716,8 @@
    "age": "adult",
    "weight": 5.0,
    "params": {
-    "model": "zh_CN-huayan-medium"
+    "model": "zh_CN-huayan-medium",
+    "respell": true
    },
    "source": "Piper zh_CN-huayan-medium; HuaYan_TTS, licence unknown"
   },
@@ -729,7 +730,8 @@
    "age": "adult",
    "weight": 1.5,
    "params": {
-    "model": "zh_CN-chaowen-medium"
+    "model": "zh_CN-chaowen-medium",
+    "respell": true
    },
    "source": "Piper zh_CN-chaowen-medium; OHF voice-datasets, CC0"
   },
@@ -742,7 +744,8 @@
    "age": "adult",
    "weight": 0.0,
    "params": {
-    "model": "zh_CN-xiao_ya-medium"
+    "model": "zh_CN-xiao_ya-medium",
+    "respell": true
    },
    "source": "Piper zh_CN-xiao_ya-medium; Data Baker BZNSYP, non-commercial (weight 0)"
   },
@@ -2144,7 +2147,8 @@
    "weight": 2.0,
    "params": {
     "voice": "zf_xiaoxiao",
-    "lang_code": "z"
+    "lang_code": "z",
+    "respell": true
    },
    "source": "Kokoro-82M v1.0 (Apache-2.0) voice zf_xiaoxiao"
   },
@@ -2158,7 +2162,8 @@
    "weight": 2.0,
    "params": {
     "voice": "zf_xiaoyi",
-    "lang_code": "z"
+    "lang_code": "z",
+    "respell": true
    },
    "source": "Kokoro-82M v1.0 (Apache-2.0) voice zf_xiaoyi"
   },
@@ -2172,7 +2177,8 @@
    "weight": 2.0,
    "params": {
     "voice": "zm_yunxi",
-    "lang_code": "z"
+    "lang_code": "z",
+    "respell": true
    },
    "source": "Kokoro-82M v1.0 (Apache-2.0) voice zm_yunxi"
   },
@@ -2186,7 +2192,8 @@
    "weight": 2.0,
    "params": {
     "voice": "zm_yunjian",
-    "lang_code": "z"
+    "lang_code": "z",
+    "respell": true
    },
    "source": "Kokoro-82M v1.0 (Apache-2.0) voice zm_yunjian"
   },
@@ -2200,7 +2207,8 @@
    "weight": 2.0,
    "params": {
     "voice": "zm_yunyang",
-    "lang_code": "z"
+    "lang_code": "z",
+    "respell": true
    },
    "source": "Kokoro-82M v1.0 (Apache-2.0) voice zm_yunyang"
   },

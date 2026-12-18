@@ -450,3 +450,111 @@ def test_pregen_line_sources():
     tasks = read_lines("tasks")
     assert {"en", "zh"} <= set(tasks) and all(len(set(v)) == len(v) for v in tasks.values())
     assert "Please click the Send button." in tasks["en"]
+
+
+def test_respelling_fixes_interface_polyphones_only_in_engine_text():
+    from voices import pronounce
+
+    assert pronounce.find("请点一下重置按钮，再把第三行删掉") == ["重置", "第三行"]
+    assert pronounce.respell("请点一下重置按钮，再把第三行删掉") == "请点一下虫置按钮，再把第三航删掉"
+    assert pronounce.respell("这一步很重要") == "这一步很众要"
+
+
+def test_keyword_check_accepts_homophones_and_rejects_misreadings():
+    from voices.check import said, verify
+
+    assert said("重置", "请点一下重置按钮", "zh")
+    assert said("重置", "请点一下虫置按钮", "zh")
+    assert not said("重置", "请点一下中指按钮", "zh")
+    assert not said("第三行", "把第三形删掉", "zh")
+    assert said("第三行", "把第三航删掉", "zh")
+    assert said("undo", "Undo that.", "en") and not said("undo", "And do that.", "en")
+    ok = verify("请点一下重置按钮。", "嗯，请点一下重置按钮", "zh")
+    assert ok.passed and ok.keywords == ("重置",) and ok.missing == ()
+    bad = verify("请点一下重置按钮。", "请点一下钟之按钮", "zh")
+    assert not bad.passed and bad.missing == ("重置",)
+    babble = verify("Open the settings page and turn on dark mode", "hello", "en")
+    assert not babble.passed and babble.error > 0.34
+
+
+class SeedEngine(FakeEngine):
+    stochastic = True
+
+    def render(self, spec, text, rate, emotion):
+        self.calls.append((spec.id, text, rate, emotion, spec.params.get("seed", 0)))
+        n = int(0.06 * len(text) * RATE)
+        return (0.3 * np.sin(2 * np.pi * 220 * np.arange(n) / RATE)).astype(np.float32)
+
+
+class EchoChecker:
+    """Hears the last text the engine rendered, or a misreading when the engine's seed is in `bad_seeds`."""
+
+    name = "echo"
+
+    def __init__(self, engine, bad_seeds=(0,), wrong="中指"):
+        self.engine, self.bad_seeds, self.wrong, self.calls = engine, set(bad_seeds), wrong, 0
+
+    def transcribe(self, audio, lang):
+        self.calls += 1
+        call = self.engine.calls[-1]
+        text = call[1]
+        return text.replace("重置", self.wrong) if call[-1] in self.bad_seeds else text
+
+
+def test_self_check_retries_stochastic_engines_and_caches_the_choice(tmp_path):
+    engine = SeedEngine()
+    checker = EchoChecker(engine)
+    bank = VoiceBank([spec("q", lang="zh", accent="standard")], {"fake": engine}, Cache(tmp_path), checker)
+    voice = bank.get("q")
+    audio, check = voice.render("点一下重置")
+    assert check.passed and check.attempts == 2 and check.checker == "echo"
+    assert [c[-1] for c in engine.calls] == [0, 1]
+    calls, checks = len(engine.calls), checker.calls
+    again, same = voice.render("点一下重置")
+    assert same == check and np.allclose(again, audio, atol=1e-4)
+    assert checker.calls == checks and len(engine.calls) == calls
+    assert voice.check("点一下重置") == check
+
+
+def test_self_check_gives_up_on_deterministic_engines_and_marks_failure(tmp_path):
+    engine = FakeEngine()
+    checker = EchoChecker(engine, bad_seeds=())
+    checker.transcribe = lambda audio, lang: "点一下中指"
+    bank = VoiceBank([spec("p", lang="zh", accent="standard")], {"fake": engine}, Cache(tmp_path), checker)
+    check = bank.get("p").check("点一下重置")
+    assert check.passed is False and check.attempts == 1 and check.missing == ("重置",) and check.heard == "点一下中指"
+
+
+def test_without_a_checker_nothing_is_checked(tmp_path):
+    bank = VoiceBank([spec("a")], {"fake": FakeEngine()}, Cache(tmp_path))
+    assert bank.get("a").check("Open it").passed is None
+
+
+def test_say_switches_voice_or_drops_the_line(tmp_path):
+    from voices.bank import Unpronounceable
+
+    engine = FakeEngine()
+    heard = {"bad": "点一下中指", "good": "点一下重置"}
+
+    class ByVoice:
+        name = "byvoice"
+
+        def transcribe(self, audio, lang):
+            return heard[engine.calls[-1][0]]
+
+    bank = VoiceBank([spec("bad", lang="zh", accent="sichuan"), spec("good", lang="zh", accent="sichuan")], {"fake": engine}, Cache(tmp_path), ByVoice())
+    said = bank.say(bank.get("bad"), "点一下重置", rng=random.Random(0))
+    assert said.voice.id == "good" and said.check.passed and said.spoken == "点一下重置"
+    heard["good"] = "点一下中指"
+    with pytest.raises(Unpronounceable) as error:
+        bank.say(bank.get("bad"), "点一下重置按钮", rng=random.Random(0))
+    assert set(error.value.checks) == {"bad", "good"}
+
+
+def test_respell_param_changes_only_what_the_engine_reads(tmp_path):
+    engine = FakeEngine()
+    s = VoiceSpec(id="h", engine="fake", lang="zh", accent="standard", gender="female", params={"respell": True})
+    voice = VoiceBank([s], {"fake": engine}, Cache(tmp_path)).get("h")
+    voice.synthesize("请点一下重置按钮")
+    assert engine.calls[-1][1] == "请点一下虫置按钮"
+    assert voice.spoken("请点一下重置按钮") == "请点一下重置按钮"

@@ -6,7 +6,8 @@
 JOBS.json is a list of {"voice", "text", "style": {...}?, "name"?}; LINES.json is a list of strings or a {"lang": [strings]} map
 (each voice gets the lines of its language). "common" is voices/lines.json (short interjections, corrections, hurry-ups);
 "tasks" is every request and cue sentence of closed_loop.tasks. Named styles: plain, casual, hesitant, impatient, fast, slow.
-With --out, writes DIR/<name or hash>.wav and appends one JSON line per item to DIR/index.jsonl.
+With --out, writes DIR/<name or hash>.wav and appends one JSON line per item to DIR/index.jsonl, including the
+pronunciation self-check (skip it with --no-check). Jobs may carry "keywords" for the check.
 ElevenLabs items not yet cached are counted first; the run stops if they would exceed the character budget, and the
 account's character count is printed before and after.
 """
@@ -81,8 +82,9 @@ def main() -> None:
     parser.add_argument("--bank")
     parser.add_argument("--threads", type=int, default=1)
     parser.add_argument("--batch", type=int, default=1)
+    parser.add_argument("--no-check", action="store_true")
     args = parser.parse_args()
-    bank = VoiceBank.load(args.bank)
+    bank = VoiceBank.load(args.bank, check=not args.no_check)
     jobs = expand(args, bank)
     chars = uncached_elevenlabs_chars(bank, jobs)
     if chars:
@@ -101,9 +103,9 @@ def main() -> None:
         voice = bank.get(job["voice"])
         style = Style(**job.get("style", {}))
         start = time.time()
-        audio = voice.synthesize(job["text"], style)
+        audio, check = voice.render(job["text"], style, tuple(job.get("keywords", ())))
         row = {"voice": voice.id, "engine": voice.engine, "text": job["text"], "style": asdict(style), "spoken": voice.spoken(job["text"], style),
-               "seconds": round(len(audio) / au.RATE, 3), "synth_s": round(time.time() - start, 3)}
+               "seconds": round(len(audio) / au.RATE, 3), "synth_s": round(time.time() - start, 3), "check": check.to_json()}
         if args.out:
             name = job.get("name") or hashlib.sha1(json.dumps([voice.id, job["text"], row["style"]], ensure_ascii=False).encode()).hexdigest()[:16]
             au.write_wav(args.out / f"{name}.wav", audio)
