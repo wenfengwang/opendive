@@ -38,8 +38,8 @@ def judge_run(row: dict, reference: dict | None = None) -> dict:
     visible = [c for c in row["commands"] if c["type"] in ("computer.click", "computer.move", "computer.label")]
     drafts = [t for t in row["trace"] if t["kind"] == "draft"]
     discarded = [t for t in drafts if t["outcome"].startswith("discarded")]
-    judge_ms = lambda t: t.get("judge_ms") or (t["wall_ms"] if t["kind"] == "judge" else 0)
-    model_ms = sum(t["wall_ms"] if t["kind"] != "judge" else 0 for t in row["trace"]) + sum(judge_ms(t) for t in row["trace"])
+    judge_ms = lambda t: t.get("judge_ms") or (t.get("wall_ms") or 0 if t["kind"] == "judge" else 0)
+    model_ms = sum(t.get("wall_ms") or 0 if t["kind"] != "judge" else 0 for t in row["trace"]) + sum(judge_ms(t) for t in row["trace"])
     return {"correct": correct, "early": early, "miss": miss, "wrong_only": bool(clicks) and not correct, "latency": latency, "clicks": len(clicks),
             "first_visible": visible[0]["t"] - t_end if visible else None, "drafts": len(drafts), "discarded": len(discarded),
             "wasted_ms": sum(t["wall_ms"] + (t.get("judge_ms") or 0) for t in discarded), "model_ms": model_ms}
