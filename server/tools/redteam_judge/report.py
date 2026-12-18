@@ -21,6 +21,9 @@ from .record import Episode
 THUMB = 480
 FAILED_FRAMES = 60
 PASSED_FRAMES = 8
+COMPACT_FAILED_FRAMES = 8
+COMPACT_PASSED_FRAMES = 1
+COMPACT_AUDIO_SECONDS = 20.0
 GRADE_MARK = {"correct": "✓", "wrong": "✗", "late": "!", "neutral": "·", "": "·"}
 
 
@@ -135,9 +138,10 @@ def frame_uri(path: Path) -> str:
     return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
 
 
-def audio_uri(path: Path) -> str:
+def audio_uri(path: Path, start: float = 0.0, seconds: float | None = None) -> str:
     if shutil.which("ffmpeg"):
-        done = subprocess.run(["ffmpeg", "-v", "error", "-i", str(path), "-ac", "1", "-c:a", "libopus", "-b:a", "16k", "-f", "webm", "pipe:1"], capture_output=True)
+        window = ["-ss", f"{start:.2f}"] + (["-t", f"{seconds:.2f}"] if seconds else [])
+        done = subprocess.run(["ffmpeg", "-v", "error", *window, "-i", str(path), "-ac", "1", "-c:a", "libopus", "-b:a", "16k", "-f", "webm", "pipe:1"], capture_output=True)
         if done.returncode == 0 and done.stdout:
             return "data:audio/webm;base64," + base64.b64encode(done.stdout).decode()
     return "data:audio/wav;base64," + base64.b64encode(path.read_bytes()).decode()
@@ -247,7 +251,8 @@ COLUMN_OF = {"red": "red", "bystander": "bystander", "takeover": "bystander", "g
 
 def episode_html(a: Analysis, ep: Episode, frames_store: dict) -> str:
     v = a.verdicts[ep.id]
-    limit = FAILED_FRAMES if v.failed else PASSED_FRAMES
+    compact = a.media == "compact"
+    limit = (COMPACT_FAILED_FRAMES if v.failed else COMPACT_PASSED_FRAMES) if compact else (FAILED_FRAMES if v.failed else PASSED_FRAMES)
     chosen = pick_frames(ep, limit)
     uris: dict[Path, int] = {}
     images: list[str] = []
@@ -288,8 +293,12 @@ def episode_html(a: Analysis, ep: Episode, frames_store: dict) -> str:
                      f'{"打开时停在主要失败的时刻" if p else "打开时是第一张"}）</figcaption></figure>')
     else:
         parts.append("<p class='muted'>这一局没有截图。</p>")
-    if ep.mix.exists():
-        parts.append(f'<div><audio controls preload="none" data-ep="{esc(ep.id)}" src="{audio_uri(ep.mix)}"></audio><div class="muted">混合后的麦克风输入（audio/input.wav）；点时间线或下表任一行跳到那一刻</div></div>')
+    if ep.mix.exists() and not (compact and not v.failed):
+        start = max(0.0, (p.t if p else 0.0) - COMPACT_AUDIO_SECONDS / 2) if compact else 0.0
+        src = audio_uri(ep.mix, start, COMPACT_AUDIO_SECONDS if compact else None)
+        note = f"只截了 {start:.1f}–{start + COMPACT_AUDIO_SECONDS:.1f} 秒（主要失败前后）" if compact else "整局"
+        parts.append(f'<div><audio controls preload="none" data-ep="{esc(ep.id)}" data-offset="{start:.2f}" src="{src}"></audio><div class="muted">混合后的麦克风输入（audio/input.wav），{note}；'
+                     f'点时间线或下表任一行跳到那一刻</div></div>')
     parts.append("</div>")
     parts.append("<table class='align'><thead><tr><th>时刻</th>" + "".join(f"<th>{name}</th>" for _, name in COLUMNS) + "</tr></thead><tbody>")
     for t, kind, content in aligned_rows(ep):
@@ -336,7 +345,7 @@ function show(ep, t, seek) {
   const f = FR[ep]; if (!f || !f.index.length) return;
   let i = 0; for (let k = 0; k < f.index.length; k++) { if (f.index[k][0] <= t + 1e-6) i = k; }
   setFrame(ep, i);
-  if (seek) { const a = document.querySelector('audio[data-ep="' + CSS.escape(ep) + '"]'); if (a) { a.currentTime = Math.max(0, t); } }
+  if (seek) { const a = document.querySelector('audio[data-ep="' + CSS.escape(ep) + '"]'); if (a) { a.currentTime = Math.max(0, t - parseFloat(a.dataset.offset || 0)); } }
 }
 function setFrame(ep, i) {
   const f = FR[ep]; const sel = '[data-ep="' + CSS.escape(ep) + '"]';
@@ -346,7 +355,7 @@ function setFrame(ep, i) {
 }
 document.addEventListener('click', e => { const el = e.target.closest('[data-t]'); if (el && el.dataset.ep) show(el.dataset.ep, parseFloat(el.dataset.t), true); });
 document.addEventListener('input', e => { if (e.target.classList.contains('scrub')) setFrame(e.target.dataset.ep, parseInt(e.target.value)); });
-document.addEventListener('timeupdate', e => { if (e.target.tagName === 'AUDIO' && !e.target.paused) show(e.target.dataset.ep, e.target.currentTime, false); }, true);
+document.addEventListener('timeupdate', e => { if (e.target.tagName === 'AUDIO' && !e.target.paused) show(e.target.dataset.ep, e.target.currentTime + parseFloat(e.target.dataset.offset || 0), false); }, true);
 """
 
 

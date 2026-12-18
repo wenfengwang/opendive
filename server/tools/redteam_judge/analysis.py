@@ -71,6 +71,7 @@ class Analysis:
     soft: dict | None = None
     regression: dict | None = None
     headline: str = ""
+    media: str = "full"
 
     @property
     def decided(self) -> list[Verdict]:

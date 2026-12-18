@@ -71,6 +71,7 @@ def cmd_judge(args) -> None:
     a = analyze(run, archive, tuple(args.phases.split(",", 2)) if args.phases else None)
     if args.headline:
         a.headline = Path(args.headline).read_text()
+    a.media = args.media
     if args.soft:
         specs = [soft.JudgeSpec.parse(x) for x in args.judges.split(",")]
         a.soft = run_soft(a, archive, specs, args.main or specs[0].name, not args.no_state, args.cap, Path(args.ledger), args.workers)
@@ -139,6 +140,8 @@ def main() -> None:
     j.add_argument("--regression")
     j.add_argument("--against")
     j.add_argument("--out")
+    j.add_argument("--media", choices=("full", "compact"), default="full",
+                   help="compact: 8 frames and 20 s of audio around the failure for failed episodes, one frame for the others (for rounds of hundreds)")
     j.add_argument("--phases", help="FIRST_ID,LABEL_BEFORE,LABEL_AFTER: slice a round whose red-team configuration changed at episode FIRST_ID")
     j.add_argument("--headline", help="a Markdown file whose text opens report.md and report.html (the round's summary in a few sentences)")
     f = sub.add_parser("freeze")
