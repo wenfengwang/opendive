@@ -243,7 +243,7 @@ def main() -> None:
         print(f"resumed at step {step}", flush=True)
         train = torch.utils.data.DataLoader(Samples((rows * math.ceil(args.epochs + 1))[micro + skipped:], processor, args.max_len), batch_size=1, shuffle=False,
                                             num_workers=args.workers, collate_fn=first, prefetch_factor=4, persistent_workers=True)
-    window_loss = window_tokens = 0.0
+    window_loss = window_tokens = window_answer = 0.0
     window_start = time.time()
     began = time.time()
     if dev is not None:
@@ -262,6 +262,7 @@ def main() -> None:
             loss = model(**batch).loss
             (loss / args.accum).backward()
             window_loss += loss.item() * n_answer
+            window_answer += n_answer
             window_tokens += batch["input_ids"].shape[1]
             micro += 1
             if micro % args.accum:
@@ -274,13 +275,13 @@ def main() -> None:
             step += 1
             if step % args.log_every == 0:
                 elapsed = time.time() - window_start
-                record = {"step": step, "of": steps, "epoch": epoch, "loss_per_answer_token_sum": window_loss, "loss": None, "lr": lr_at(step - 1),
+                record = {"step": step, "of": steps, "epoch": epoch, "loss": window_loss / max(window_answer, 1), "answer_tokens": window_answer, "lr": lr_at(step - 1),
                           "grad_norm": float(norm), "tokens_per_s": window_tokens / elapsed, "samples": micro, "skipped": skipped,
                           "mem_gb": torch.cuda.max_memory_allocated() / 1e9, "elapsed_s": time.time() - began}
                 log.write(json.dumps(record) + "\n")
                 log.flush()
                 print(record, flush=True)
-                window_loss = window_tokens = 0.0
+                window_loss = window_tokens = window_answer = 0.0
                 window_start = time.time()
             if dev is not None and step % args.eval_every == 0:
                 record = {"step": step, **evaluate(model, dev, device, args.eval_n)}
