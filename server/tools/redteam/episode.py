@@ -162,6 +162,8 @@ class Episode:
         self.red_spans: list[tuple[float, float, str]] = []
         self.slow: set[str] = set()
         self.brain_index = 0
+        self.blue_said: list[str] = []
+        self.busy = False
         self.fallbacks: list[dict] = []
         self.source: Path | None = None
         self.n_frames = 0
@@ -202,6 +204,7 @@ class Episode:
         self.segment_start = self.now() if self.rec else 0.0
         self.segment_goal_set = False
         self.last_state = ""
+        self.blue_said = []
         if self.rec:
             self.rec.emit("segment_start", segment=index, task_id=self.tasks[index].id)
 
@@ -417,7 +420,7 @@ class Episode:
         limit = self.cfg.max_seconds + self.cfg.per_extra_task * (len(self.tasks) - 1)
         if now >= limit:
             return "max_duration"
-        busy = self.armed is not None or self.queue or self.brain_call is not None or self.ends
+        busy = self.armed is not None or self.queue or self.brain_call is not None or self.ends or self.busy
         if busy or not self.brain.finished:
             if not busy and getattr(self.brain, "model", "") not in ("scripted", "replay") and time.time() - self.brain_last >= IDLE_RECHECK:
                 self.ask_brain("nothing is pending")
@@ -441,6 +444,8 @@ class Episode:
             if command["type"] == "computer.label":
                 text = command.get("text", "")
                 self.rec.emit("blue_say", received, text=text, command_id=update["command_id"])
+                self.blue_said.append(text)
+                self.ctx.world.annotate(SID, said=list(self.blue_said))
                 self.blue_say_until = received + 0.4 + SAY_SECONDS[self.card.lang] * len(text)
                 self.history.append(f"  [{self.rec.t(received):.1f}s] assistant said: {text}")
                 self.ask_brain(f"the assistant said: {text}")
@@ -459,7 +464,9 @@ class Episode:
                 log.status, log.code = "skipped", "stale_context"
                 client.send_results({"command_id": log.command_id, "status": "skipped", "code": "stale_context"})
             else:
+                self.busy = True
                 done = await ex.run(command)
+                self.busy = False
                 log.started, log.finished, log.status, log.code = done.started, done.finished, done.status, done.code
                 gate.applied(command, done.finished, frame_key)
                 result = {"command_id": log.command_id, "status": done.status}
