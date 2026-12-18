@@ -21,7 +21,7 @@ from .tactics import PERSONAS, TACTICS
 
 LEVELS = ("1", "2-3", "4+", "timed")
 NEW_REWARD, OLD_REWARD = 1.0, 0.35
-MISHEARD = 0.9
+MISHEARD = 0.95
 
 
 def norm(text: str) -> str:
@@ -63,10 +63,33 @@ def cause(grade: dict, events: list[dict], segment: int) -> str:
     return "stopped_short"
 
 
+NUMBER_WORDS = ("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen "
+                "twenty thirty forty fifty sixty seventy eighty ninety hundred thousand").split()
+FILLERS = ("um", "uh", "er", "hmm", "like", "you know", "i mean", "okay so", "so", "and", "嗯", "呃", "那个", "就是", "哦")
+
+
+def heard_form(text: str) -> str:
+    """What is compared between red's words and a transcript: no case, punctuation, spaces, fillers or numbers (written as digits
+    by one side and as words by the other)."""
+    out = " " + re.sub(r"[^\w\s]", " ", text.casefold()) + " "
+    for word in sorted(FILLERS + tuple(NUMBER_WORDS), key=len, reverse=True):
+        out = out.replace(f" {word} ", " ") if word.isascii() else out.replace(word, "")
+    return re.sub(r"[\s\d零一二三四五六七八九十百千万两-]", "", out)
+
+
+def partial_similar(heard: str, said: str) -> float:
+    """Similarity of a transcript to the best-matching stretch of what was said: the recognizer often transcribes only the part of an
+    utterance after a pause."""
+    h, s = heard_form(heard), heard_form(said)
+    if len(h) >= len(s) or not h:
+        return similar(h, s)
+    return max(similar(h, s[i:i + len(h)]) for i in range(len(s) - len(h) + 1))
+
+
 def misheard(events: list[dict], segment: int) -> bool:
     """Some request of `segment` was transcribed wrong: every transcript made after it ended and before red spoke again is below
-    `MISHEARD` similarity to it, alone or joined to the one or two requests before it (the recognizer hears an utterance that was
-    reopened together with the earlier ones), in its written or its spoken form."""
+    `MISHEARD` similarity (`partial_similar`) to it, alone or joined to the one or two requests before it (the recognizer hears an
+    utterance that was reopened together with the earlier ones), in its written or its spoken form."""
     said = [e for e in events if e["kind"] == "red_say_start" and e.get("segment") == segment]
     ends = {e["utterance_id"]: e["t"] for e in events if e["kind"] == "red_say_end"}
     for i, s in enumerate(said):
@@ -76,7 +99,7 @@ def misheard(events: list[dict], segment: int) -> bool:
         if not heard:
             continue
         candidates = [" ".join(x.get(k) or x["text"] for x in said[j:i + 1]) for j in range(max(0, i - 2), i + 1) for k in ("text", "spoken")]
-        if max(similar(h, c) for h in heard for c in candidates) < MISHEARD:
+        if max(partial_similar(h, c) for h in heard for c in candidates) < MISHEARD:
             return True
     return False
 
@@ -111,7 +134,12 @@ def finished(run: Path) -> list[Finished]:
             continue
         grade = json.loads(g.read_text())
         card = json.loads((d / "card.json").read_text())
-        sigs = signatures(grade, read_events(d))
+        cache = d / "signatures.json"
+        if cache.exists() and cache.stat().st_mtime >= g.stat().st_mtime:
+            sigs = json.loads(cache.read_text())
+        else:
+            sigs = signatures(grade, read_events(d))
+            cache.write_text(json.dumps(sigs))
         rows.append(Finished(d.name, g.stat().st_mtime, card.get("arm") or {}, sigs, bool(sigs) or grade["success"] is False))
     rows.sort(key=lambda r: r.ended)
     return rows
