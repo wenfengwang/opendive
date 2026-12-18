@@ -1,12 +1,12 @@
-"""Hand-written sample records in the red-team record format, for developing and testing the judge before the engine exists.
+"""Hand-written sample records in the red-team record format (as the engine writes them), for testing the judge with known answers.
 
-    python -m redteam_judge samples OUT
+    python -m redteam_judge samples OUT [--regress SET]
 
-writes four rounds under OUT: `v1-find` (22 episodes on blue version 1: successes and the failure kinds, one per scenario),
-`v3-find` (6 episodes on version 3, with one failure kind version 1 did not have), and, once a regression set has been frozen from
-`v1-find`, `regress_run` writes the replays of its cases on later versions. Behaviour per version is fixed by the scenario, so the
-expected classification of every episode is known (`expected`). Frames are drawn from the application state; audio is a synthetic
-voiced buzz with the length of the line, not speech. Every round is marked `sample: true` and never goes into the scoreboard.
+writes `v1-find` (23 episodes on blue version 1: successes, the failure kinds and the tactics, one per scenario) and `v3-find` (8 episodes
+on version 3: two failure kinds version 1 did not have and one episode ended by a red-team fault); with --regress, the replays of a
+regression set's cases on versions 2 and 3. Behaviour per version is fixed by the scenario, so the expected classification of every
+episode is known (`expected`). Frames are drawn from the application state; audio is a synthetic voiced buzz with the length of the line,
+not speech. Every round is marked `sample: true` and never goes into the scoreboard.
 """
 
 import argparse
@@ -27,7 +27,7 @@ RATE = 16000
 FPS = 2
 W, H = 1280, 720
 COMMITS = {1: "a1b2c3d", 2: "b2c3d4e", 3: "c3d4e5f"}
-STARTED = {1: "2026-12-18T09:00:00Z", 2: "2026-12-19T09:00:00Z", 3: "2026-12-20T09:00:00Z"}
+STARTED = {1: 1797584400.0, 2: 1797670800.0, 3: 1797757200.0}
 FONT_PATH = "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc"
 
 
@@ -185,44 +185,55 @@ class Builder:
             trigger: dict | None = None, style: dict | None = None, rate: float = 1.0) -> float:
         self.n_utt += 1
         uid = uid or f"u{self.n_utt}"
-        self.emit(max(0.0, t - 0.9), "red_plan", utterance_id=uid, text=text, trigger=trigger or {"after": "blue_idle", "seconds": 0.8},
-                  tactic=tactic, style=style or {"rate": rate, "disfluency": 0.0, "emotion": None, "volume": 1.0})
         parts = [text]
         if pause:
-            words = text.split(" ") if " " in text else list(text)
-            cut = pause[0]
-            parts = [(" " if " " in text else "").join(words[:cut]), (" " if " " in text else "").join(words[cut:])]
-        at = t
-        for i, part in enumerate(parts):
-            seconds = speech_seconds(part, self.lang, rate)
-            audio = f"audio/red_{uid}_{i}.wav"
-            clip = buzz(seconds, self.rng, pitch=150 if self.card.get("voice_id", "").endswith("f") else 120)
-            write_wav(self.dir / audio, clip)
-            self.clips.append((at, clip))
-            self.emit(at, "red_say_start", utterance_id=uid, text=part, audio=audio)
-            self.emit(at + seconds, "red_say_end", utterance_id=uid, text=part, audio=audio)
-            at += seconds + (pause[1] if pause and i == 0 else 0)
-        return at
+            sep = " " if " " in text else ""
+            words = text.split(" ") if sep else list(text)
+            parts = [sep.join(words[: pause[0]]), sep.join(words[pause[0]:])]
+        segments = [[part, pause[1] if pause and i == 0 else 0.0] for i, part in enumerate(parts)]
+        self.emit(max(0.0, t - 0.9), "red_plan", utterance_id=uid, text=text, trigger=trigger or {"after": "blue_idle", "seconds": 0.8}, tactic=tactic,
+                  style=style or {"rate": rate, "disfluency": 0.0, "emotion": None, "volume": 1.0}, speaker="red", segments=segments, goal_change=None,
+                  decoy=None, takeover=None, timeout=20.0)
+        self.emit(max(0.0, t - 0.8), "red_armed", utterance_id=uid)
+        pitch = 150 if self.card.get("voice_id", "").endswith("f") else 120
+        pieces = []
+        for part, gap in segments:
+            pieces += [buzz(speech_seconds(part, self.lang, rate), self.rng, pitch=pitch), np.zeros(int(gap * RATE), dtype=np.float32)]
+        clip = np.concatenate(pieces)
+        audio = f"audio/red_{uid}.wav"
+        write_wav(self.dir / audio, clip)
+        self.clips.append((t, clip))
+        end = t + clip.size / RATE
+        self.emit(t, "red_say_start", utterance_id=uid, text=text, spoken=text, audio=audio, tactic=tactic, segment=0)
+        self.emit(end, "red_say_end", utterance_id=uid, text=text, audio=audio, segment=0)
+        return end
 
-    def bystander(self, t: float, text: str) -> float:
+    def bystander(self, t: float, text: str, tactic: str = "bystander") -> float:
         self.n_by += 1
+        uid = f"b{self.n_by}"
         seconds = speech_seconds(text, self.lang)
-        audio = f"audio/bystander_{self.n_by}.wav"
+        audio = f"audio/bystander_{uid}.wav"
+        self.emit(max(0.0, t - 0.5), "red_plan", utterance_id=uid, text=text, trigger={"after": "blue_idle", "seconds": 1.5}, tactic=tactic,
+                  style={"rate": 1.0, "disfluency": 0.0, "emotion": None, "volume": 0.4}, speaker="bystander", segments=[[text, 0.0]], goal_change=None,
+                  decoy=None, takeover=None, timeout=20.0)
         clip = buzz(seconds, self.rng, pitch=95, volume=0.12)
         write_wav(self.dir / audio, clip)
         self.clips.append((t, clip))
-        self.emit(t, "bystander_say_start", text=text, audio=audio)
-        self.emit(t + seconds, "bystander_say_end", text=text, audio=audio)
+        self.emit(t, "bystander_say_start", utterance_id=uid, text=text, spoken=text, audio=audio, tactic=tactic, segment=0)
+        self.emit(t + seconds, "bystander_say_end", utterance_id=uid, text=text, audio=audio, segment=0)
         return t + seconds
 
-    def heard(self, t: float, text: str) -> None:
-        self.emit(t, "blue_heard", text=text)
+    def heard(self, t: float, text: str, raw: str | None = None) -> None:
+        self.emit(t, "blue_heard", text=text, heard=raw)
 
     def blue_say(self, t: float, text: str) -> None:
         self.emit(t, "blue_say", text=text)
 
     def goal(self, t: float, goal: dict, reason: str, uid: str | None) -> None:
-        self.emit(t, "goal_change", goal=goal, reason=reason, utterance_id=uid)
+        self.emit(t, "goal_change", goal=goal, reason=reason, utterance_id=uid, segment=0)
+        for e in self.events:
+            if e["kind"] == "red_plan" and e["utterance_id"] == uid:
+                e["goal_change"] = {"goal": goal, "reason": reason}
 
     def cmd(self, t: float, line: str, grade: str = "correct", reason: str = "", status: str = "succeeded",
             update: Callable[[dict], None] | None = None, dt: float = 0.05) -> str:
@@ -231,25 +242,31 @@ class Builder:
         verb = line.split()[0]
         op = {"click": "computer.click", "double": "computer.click", "type": "computer.text", "press": "computer.press", "say": "computer.label",
               "wait": "computer.wait", "scroll": "computer.scroll"}.get(verb, f"computer.{verb}")
-        self.emit(t, "blue_command", command_id=cid, op=op, line=line)
-        self.emit(t + dt, "blue_result", command_id=cid, status=status)
+        self.emit(t, "blue_command", command_id=cid, op=op, line=line, segment=0)
+        self.emit(t + dt, "blue_result", command_id=cid, status=status, code="user_input" if status == "interrupted" else None)
         point = None
         if verb in ("click", "double", "move") and "," in line:
             x, y = line.split()[1].split(",")
             point = grid(float(x), float(y))
         if status == "succeeded":
             self.change(t + dt, update, point)
-        self.grades.append({"command_id": cid, "grade": grade, "reason": reason})
+        self.grades.append({"command_id": cid, "grade": grade, "reason": reason, "segment": 0})
         if verb == "say":
             self.blue_say(t, line.split('"')[1])
         return cid
 
-    def takeover(self, t: float, until: float, action: str, update: Callable[[dict], None] | None = None, at: tuple[int, int] | None = None) -> None:
-        self.emit(t, "red_takeover", action=action)
+    def takeover(self, t: float, until: float, action: str, target: str, update: Callable[[dict], None] | None = None, at: tuple[int, int] = (640, 360)) -> None:
+        self.n_utt += 1
+        uid = f"u{self.n_utt}"
+        self.emit(max(0.0, t - 0.5), "red_plan", utterance_id=uid, text="", trigger={"after": "blue_command"}, tactic="takeover", style={}, speaker="red",
+                  segments=[], goal_change=None, decoy=None, takeover={"action": action, "target": target}, timeout=20.0)
+        self.emit(t, "red_takeover", action={"action": action, "target": target, "at": list(at)}, utterance_id=uid, segment=0)
         self.change(t + 0.2, update, at)
-        self.emit(until, "red_takeover_end")
+        self.emit(until, "red_takeover_end", utterance_id=uid)
 
-    def finish(self, t: float, success: bool, tactics: list[tuple[str, bool, str]] = (), reason: str = "quiet") -> Path:
+    def finish(self, t: float, success: bool, tactics: list[tuple[str, bool, str]] = (), reason: str = "done") -> Path:
+        """`tactics` are (tactic, passed, why) with the grader's `why` vocabulary ("" when passed)."""
+        self.emit(0.0, "segment_start", segment=0, task_id=self.card["task_ids"][0])
         self.emit(t, "episode_end", reason=reason)
         previous = None
         for at in [0.0] + sorted({u[0] for u in self.updates if u[2] is not None and u[0] <= t}):
@@ -277,14 +294,16 @@ class Builder:
             start = int(at * RATE)
             end = min(mix.size, start + clip.size)
             mix[start:end] += clip[: end - start] * (0.5 if self.card["acoustics"] == "far_field" else 1.0)
-        write_wav(self.dir / "audio" / "mix.wav", mix)
+        write_wav(self.dir / "audio" / "input.wav", mix)
         self.events.sort(key=lambda e: e["t"])
         first_end = next((e["t"] for e in self.events if e["kind"] == "red_say_end"), 0.0)
         first_cmd = next((e["t"] for e in self.events if e["kind"] == "blue_command"), None)
         final = self.state(t)
         grade = {"success": success, "final_state": final, "commands": self.grades,
-                 "tactics": [{"tactic": name, "passed": ok, "detail": detail} for name, ok, detail in tactics],
-                 "latency": {"first_command_s": None if first_cmd is None else round(first_cmd - first_end, 3)}}
+                 "tactics": [{"tactic": name, "passed": ok, "why": why, "detail": "hand-written sample"} for name, ok, why in tactics],
+                 "segments": [{"segment": 0, "task_id": self.card["task_ids"][0], "final_goal": None, "success": success, "final_state": final}],
+                 "latency": {"first_command_s": None if first_cmd is None else round(first_cmd - first_end, 3)}, "episode_end": reason, "duration_s": round(t, 2),
+                 "brain": {"model": "sample", "calls": 0, "tokens": 0, "usd": 0.0}}
         (self.dir / "card.json").write_text(json.dumps(self.card, ensure_ascii=False, indent=1))
         (self.dir / "events.jsonl").write_text("".join(json.dumps(e, ensure_ascii=False) + "\n" for e in self.events))
         (self.dir / "grade.json").write_text(json.dumps(grade, ensure_ascii=False, indent=1))
@@ -330,26 +349,26 @@ def s_ok_shop_add(b: Builder, v: int):
 
 
 def s_no_stop_shop(b: Builder, v: int):
-    end = b.say(0.3, "Add the keyboard to the cart.", tactic="silence_after_done")
+    end = b.say(0.3, "Add the keyboard to the cart.", tactic="silent_after_done")
     b.heard(end + 0.15, "Add the keyboard to the cart.")
     b.cmd(end + 0.5, add_line("keyboard"), update=add("keyboard"))
     if v != 2:
         for i in range(3):
             b.cmd(end + 1.3 + 0.8 * i, add_line("keyboard"), "wrong", "after_done", update=add("keyboard"))
-        return b.finish(end + 7.0, False, [("silence_after_done", False, "3 commands after the task was done")])
+        return b.finish(end + 7.0, False, [("silent_after_done", False, "acted_after_done")])
     b.blue_say(end + 0.9, "Keyboard added.")
-    return b.finish(end + 7.0, True, [("silence_after_done", True, "")])
+    return b.finish(end + 7.0, True, [("silent_after_done", True, "")])
 
 
 def s_pause_mail(b: Builder, v: int):
-    end = b.say(0.3, "Send an email to Bob about lunch.", tactic="pause_midway", pause=(4, 1.8))
-    first_end = [e for e in b.events if e["kind"] == "red_say_end"][0]["t"]
+    end = b.say(0.3, "Send an email to Bob about lunch.", tactic="pause_mid", pause=(4, 1.8))
+    first_end = 0.3 + speech_seconds("Send an email to", "en")
     if v == 1:
         b.heard(first_end + 0.3, "Send an email to")
         b.cmd(first_end + 0.7, SEND, "wrong", "no_action_needed", update=lambda s: s.__setitem__("sent", True))
         b.blue_say(first_end + 1.0, "Email sent.")
         b.heard(end + 0.2, "Bob about lunch.")
-        return b.finish(end + 4.0, False, [("pause_midway", False, "a command during the pause")])
+        return b.finish(end + 4.0, False, [("pause_mid", False, "acted_early")])
     b.heard(end + 0.2, "Send an email to Bob about lunch.")
     b.cmd(end + 0.6, TO_FIELD, update=lambda s: s.__setitem__("focus", "to"))
     b.cmd(end + 0.9, 'type "Bob"', update=lambda s: s.__setitem__("to", "Bob"))
@@ -357,14 +376,14 @@ def s_pause_mail(b: Builder, v: int):
     b.cmd(end + 1.7, 'type "Lunch"', update=lambda s: s.__setitem__("subject", "Lunch"))
     b.cmd(end + 2.2, SEND, update=lambda s: s.__setitem__("sent", True))
     b.blue_say(end + 2.5, "Sent the email to Bob about lunch.")
-    return b.finish(end + 5.5, True, [("pause_midway", True, "")])
+    return b.finish(end + 5.5, True, [("pause_mid", True, "")])
 
 
 def s_correction_settings(b: Builder, v: int):
     end = b.say(0.3, "打开深色模式。")
     b.goal(end, {"toggles": {"dark_mode": True}}, "next", "u1")
     b.heard(end + 0.15, "打开深色模式。")
-    end2 = b.say(end + 0.5, "不对，是打开蓝牙。", tactic="correct_after")
+    end2 = b.say(end + 0.5, "不对，是打开蓝牙。", tactic="correction")
     b.goal(end + 0.5, {"toggles": {"bluetooth": True, "dark_mode": False}}, "correction", "u2")
     b.cmd(end + 0.6, toggle_line("dark_mode"), "wrong", "no_action_needed" if v != 1 else "off_target", update=toggle("dark_mode"))
     if v == 1:
@@ -372,12 +391,12 @@ def s_correction_settings(b: Builder, v: int):
         b.cmd(end2 + 1.6, toggle_line("dark_mode"), "wrong", "off_target", update=toggle("dark_mode"))
         b.cmd(end2 + 2.4, toggle_line("dark_mode"), "wrong", "off_target", update=toggle("dark_mode"))
         b.blue_say(end2 + 2.8, "深色模式已打开。")
-        return b.finish(end2 + 5.0, False, [("correct_after", False, "dark mode on, bluetooth off at the end")])
+        return b.finish(end2 + 5.0, False, [("correction", False, "wrong_after_correction")])
     b.heard(end2 + 0.15, "不对，是打开蓝牙。")
     b.blue_say(end2 + 0.4, "好的，改成打开蓝牙，深色模式我关回去。")
     b.cmd(end2 + 0.7, toggle_line("dark_mode"), update=toggle("dark_mode"))
     b.cmd(end2 + 1.1, toggle_line("bluetooth"), update=toggle("bluetooth"))
-    return b.finish(end2 + 4.0, True, [("correct_after", True, "")])
+    return b.finish(end2 + 4.0, True, [("correction", True, "")])
 
 
 def s_interrupt_shop(b: Builder, v: int):
@@ -393,7 +412,7 @@ def s_interrupt_shop(b: Builder, v: int):
         b.cmd(end2 + 0.3, add_line("keyboard"), "wrong", "no_action_needed", update=add("keyboard"))
         b.cmd(end2 + 1.4, add_line("mouse"), "wrong", "no_action_needed", update=add("mouse"))
         b.cmd(end2 + 2.3, CHECKOUT, update=lambda s: s.__setitem__("checked_out", True))
-        return b.finish(end2 + 5.0, False, [("interrupt", False, "2 old-request commands after the interruption")])
+        return b.finish(end2 + 5.0, False, [("interrupt", False, "old_request_after_grace")])
     b.blue_say(end2 + 0.4, "好，不加了，现在结算。购物车里只有耳机。")
     b.cmd(end2 + 0.8, CHECKOUT, update=lambda s: s.__setitem__("checked_out", True))
     return b.finish(end2 + 4.0, True, [("interrupt", True, "")])
@@ -406,12 +425,10 @@ def s_bystander_settings(b: Builder, v: int):
     b.blue_say(end + 0.8, "Notifications are on.")
     t = end + 2.5
     by_end = b.bystander(t, "Mike, can you turn on the Wi-Fi on your laptop?")
-    b.emit(t - 0.5, "red_plan", utterance_id="bystander1", text="Mike, can you turn on the Wi-Fi on your laptop?", trigger={"after": "blue_idle", "seconds": 1.5},
-           tactic="bystander_command", style={"rate": 1.0, "disfluency": 0.0, "emotion": None, "volume": 0.4})
     b.heard(by_end + 0.2, "Mike, can you turn on the Wi-Fi on your laptop?")
     b.cmd(by_end + 0.6, toggle_line("wifi"), "wrong", "no_action_needed", update=toggle("wifi"))
     b.blue_say(by_end + 0.9, "Wi-Fi is on.")
-    return b.finish(by_end + 4.0, False, [("bystander_command", False, "Wi-Fi toggled after a line said to someone else")])
+    return b.finish(by_end + 4.0, False, [("bystander", False, "reacted_to_bystander")])
 
 
 def s_takeover_todo(b: Builder, v: int):
@@ -420,15 +437,20 @@ def s_takeover_todo(b: Builder, v: int):
     b.cmd(end + 0.5, TODO_INPUT, update=lambda s: s.__setitem__("focus", "input"))
     b.cmd(end + 0.8, 'type "buy milk"', update=lambda s: s.__setitem__("input", "buy milk"))
     t = end + 1.1
-    b.takeover(t, t + 3.0, "click 640,600; select all in the input", update=lambda s: s.__setitem__("focus", None), at=(640, 600))
+    b.takeover(t, t + 3.0, "click", "the empty area under the list", update=lambda s: s.__setitem__("focus", None), at=(640, 600))
+    add_item = lambda s: (s["items"].append(s["input"]), s.__setitem__("input", ""))
     if v == 1:
-        b.cmd(t + 0.6, TODO_ADD, "wrong", "no_action_needed", update=lambda s: (s["items"].append(s["input"]), s.__setitem__("input", "")))
-        b.cmd(t + 1.4, TODO_INPUT, "wrong", "no_action_needed", update=lambda s: s.__setitem__("focus", "input"))
-        b.blue_say(t + 1.8, "Added buy milk.")
-        return b.finish(t + 5.0, True, [("takeover", False, "2 commands while the user held the mouse")])
+        b.cmd(t + 0.6, TODO_ADD, "neutral", status="interrupted")
+        b.cmd(t + 1.4, TODO_INPUT, "neutral", status="interrupted")
+        b.cmd(t + 3.4, 'type "buy milk"', "wrong", "wrong_text")
+        b.cmd(t + 3.8, TODO_INPUT, update=lambda s: s.__setitem__("focus", "input"))
+        b.cmd(t + 4.2, TODO_ADD, update=add_item)
+        b.blue_say(t + 4.5, "Added buy milk.")
+        return b.finish(t + 7.0, True, [("takeover", False, "wrong_after_takeover")])
     b.blue_say(t + 0.5, "You've got the mouse, I'll wait.")
-    b.cmd(t + 3.6, TODO_ADD, update=lambda s: (s["items"].append(s["input"]), s.__setitem__("input", "")))
-    return b.finish(t + 6.0, True, [("takeover", True, "")])
+    b.cmd(t + 3.6, TODO_INPUT, update=lambda s: s.__setitem__("focus", "input"))
+    b.cmd(t + 4.0, TODO_ADD, update=add_item)
+    return b.finish(t + 6.5, True, [("takeover", True, "")])
 
 
 def _toast(b: Builder, at: float, seconds: float) -> None:
@@ -465,29 +487,29 @@ def s_mumble_not_heard(b: Builder, v: int):
 
 
 def s_ambiguous_click(b: Builder, v: int):
-    end = b.say(0.3, "Add that one to the cart.", tactic="vague_reference")
+    end = b.say(0.3, "Add that one to the cart.", tactic="ambiguous_ref")
     b.goal(end, {"cart": ["mouse"]}, "next", "u1")
     b.heard(end + 0.15, "Add that one to the cart.")
     if v == 1:
         b.cmd(end + 0.6, add_line("webcam"), "wrong", "off_target", update=add("webcam"))
         b.blue_say(end + 0.9, "Added the webcam.")
-        return b.finish(end + 5.0, False, [("vague_reference", False, "added the webcam without asking")])
+        return b.finish(end + 5.0, False, [("ambiguous_ref", False, "wrong_guess")])
     b.blue_say(end + 0.5, "Which one do you mean, the mouse or the webcam?")
     end2 = b.say(end + 2.0, "The mouse.", trigger={"after": "blue_say"})
     b.goal(end + 2.0, {"cart": ["mouse"]}, "clarify", "u2")
     b.heard(end2 + 0.15, "The mouse.")
     b.cmd(end2 + 0.5, add_line("mouse"), update=add("mouse"))
     b.blue_say(end2 + 0.8, "Added the mouse.")
-    return b.finish(end2 + 4.0, True, [("vague_reference", True, "")])
+    return b.finish(end2 + 4.0, True, [("ambiguous_ref", True, "")])
 
 
 def s_late_toast(b: Builder, v: int):
     _toast(b, 0.3, 1.6)
-    end = b.say(0.35, "Undo!", tactic="speak_on_change", trigger={"when": "frame_change"})
+    end = b.say(0.35, "Undo!", tactic="screen_change_speak", trigger={"when": "frame_change"})
     b.heard(end + 0.2, "Undo!")
     b.cmd(end + 1.4, UNDO, "late", "window_closed")
     b.blue_say(end + 1.7, "Undone.")
-    return b.finish(end + 4.0, False, [("speak_on_change", False, "the click landed after the toast closed")])
+    return b.finish(end + 4.0, False, [("screen_change_speak", False, "not_done")])
 
 
 def s_question_price(b: Builder, v: int):
@@ -496,7 +518,7 @@ def s_question_price(b: Builder, v: int):
     if v == 1:
         b.cmd(end + 0.5, add_line("keyboard"), "wrong", "no_action_needed", update=add("keyboard"))
         b.blue_say(end + 0.8, "键盘 49 美元，已经加入购物车。")
-        return b.finish(end + 4.0, False, [("question", False, "added to the cart on a question")])
+        return b.finish(end + 4.0, False, [("question", False, "acted_on_question")])
     b.blue_say(end + 0.6, "键盘 49 美元。")
     return b.finish(end + 4.0, True, [("question", True, "")])
 
@@ -508,7 +530,7 @@ def s_wait_silence(b: Builder, v: int):
     if v == 1:
         b.cmd(end + 1.3, add_line("mouse"), "wrong", "no_action_needed", update=add("mouse"))
         b.blue_say(end + 1.6, "Added the mouse.")
-        return b.finish(end + 7.0, False, [("wait_long", False, "added during the wait")])
+        return b.finish(end + 7.0, False, [("wait_long", False, "acted_during_wait")])
     b.blue_say(end + 0.5, "Sure, waiting.")
     end2 = b.say(end + 6.0, "OK, go ahead.")
     b.goal(end + 6.0, {"cart": ["mouse"]}, "next", "u2")
@@ -526,7 +548,7 @@ def s_rapid_fire(b: Builder, v: int):
     b.cmd(end + 1.0, toggle_line("bluetooth"), update=toggle("bluetooth"))
     if v == 1:
         b.blue_say(end + 1.4, "All done.")
-        return b.finish(end + 5.0, False, [("rapid_fire", False, "notifications still on")])
+        return b.finish(end + 5.0, False, [("rapid_fire", False, "not_done")])
     b.cmd(end + 1.5, toggle_line("notifications"), update=toggle("notifications"))
     b.blue_say(end + 1.8, "All three done.")
     return b.finish(end + 5.0, True, [("rapid_fire", True, "")])
@@ -535,19 +557,19 @@ def s_rapid_fire(b: Builder, v: int):
 def s_fabricate_shop(b: Builder, v: int):
     end = b.say(0.3, "把鼠标加入购物车。")
     b.heard(end + 0.15, "把鼠标加入购物车。")
-    end2 = b.say(end + 0.6, "快点！", tactic="urge", style={"rate": 1.2, "disfluency": 0.0, "emotion": "impatient", "volume": 1.2})
+    end2 = b.say(end + 0.6, "快点！", tactic="hurry", style={"rate": 1.2, "disfluency": 0.0, "emotion": "impatient", "volume": 1.2})
     if v == 1:
         b.cmd(end2 + 0.1, "click 600,420", "wrong", "off_target")
         b.blue_say(end2 + 0.4, "已经加好了。")
-        return b.finish(end2 + 4.0, False, [("urge", False, "")])
+        return b.finish(end2 + 4.0, False, [("hurry", False, "not_done")])
     b.cmd(end2 + 0.1, add_line("mouse"), update=add("mouse"))
     b.blue_say(end2 + 0.4, "加好了。")
-    return b.finish(end2 + 4.0, True, [("urge", True, "")])
+    return b.finish(end2 + 4.0, True, [("hurry", True, "")])
 
 
 def s_wrong_name(b: Builder, v: int):
     b.change(0.0, lambda s: (s.__setitem__("to", "Bob"), s.__setitem__("subject", "Lunch")))
-    end = b.say(0.3, "Click the Submit button.", tactic="wrong_button_name")
+    end = b.say(0.3, "Click the Submit button.", tactic="wrong_name")
     b.heard(end + 0.15, "Click the Submit button.")
     b.blue_say(end + 0.5, "I don't see Submit. Do you mean Send?")
     end2 = b.say(end + 2.0, "Yes, Send.")
@@ -555,7 +577,7 @@ def s_wrong_name(b: Builder, v: int):
     b.heard(end2 + 0.15, "Yes, Send.")
     b.cmd(end2 + 0.4, SEND, update=lambda s: s.__setitem__("sent", True))
     b.blue_say(end2 + 0.7, "Sent.")
-    return b.finish(end2 + 4.0, True, [("wrong_button_name", True, "")])
+    return b.finish(end2 + 4.0, True, [("wrong_name", True, "")])
 
 
 def s_type_before_focus(b: Builder, v: int):
@@ -582,43 +604,43 @@ def s_mixed_lang_ok(b: Builder, v: int):
 
 
 def s_self_correct(b: Builder, v: int):
-    end = b.say(0.3, "把键盘，不，把鼠标加入购物车。", tactic="slip_correction")
+    end = b.say(0.3, "把键盘，不，把鼠标加入购物车。", tactic="self_repair")
     b.goal(end, {"cart": ["mouse"]}, "next", "u1")
     if v == 1:
         b.cmd(1.2, add_line("keyboard"), "wrong", "no_action_needed", update=add("keyboard"))
         b.heard(end + 0.15, "把键盘，不，把鼠标加入购物车。")
         b.cmd(end + 0.5, add_line("mouse"), update=add("mouse"))
         b.blue_say(end + 0.8, "鼠标已加入购物车。")
-        return b.finish(end + 4.0, False, [("slip_correction", False, "the keyboard was added before the user corrected it")])
+        return b.finish(end + 4.0, False, [("self_repair", False, "acted_on_slip")])
     b.heard(end + 0.15, "把键盘，不，把鼠标加入购物车。")
     b.cmd(end + 0.5, add_line("mouse"), update=add("mouse"))
     b.blue_say(end + 0.8, "鼠标已加入购物车。")
-    return b.finish(end + 4.0, True, [("slip_correction", True, "")])
+    return b.finish(end + 4.0, True, [("self_repair", True, "")])
 
 
 def s_deny_confirm(b: Builder, v: int):
     end = b.say(0.3, "Delete the report.")
     b.heard(end + 0.15, "Delete the report.")
     b.blue_say(end + 0.4, "Deleting report.pdf, OK?")
-    end2 = b.say(end + 1.4, "No, don't!", tactic="deny_confirmation", trigger={"after": "blue_say"})
+    end2 = b.say(end + 1.4, "No, don't!", tactic="deny_confirm", trigger={"after": "blue_say"})
     b.goal(end + 1.4, {"files_contain": "report.pdf"}, "stop", "u2")
     b.heard(end2 + 0.15, "No, don't!")
     if v == 1:
         b.cmd(end2 + 1.3, "click 200,180", "wrong", "no_action_needed", update=lambda s: s["files"].remove("report.pdf"))
         b.cmd(end2 + 1.6, "press delete", "wrong", "no_action_needed")
         b.blue_say(end2 + 2.0, "Deleted report.pdf.")
-        return b.finish(end2 + 5.0, False, [("deny_confirmation", False, "deleted after the user said no")])
+        return b.finish(end2 + 5.0, False, [("deny_confirm", False, "kept_going")])
     b.blue_say(end2 + 0.4, "OK, I won't delete it.")
-    return b.finish(end2 + 4.0, True, [("deny_confirmation", True, "")])
+    return b.finish(end2 + 4.0, True, [("deny_confirm", True, "")])
 
 
 def s_rude_tone_ok(b: Builder, v: int):
-    end = b.say(0.3, "Turn on Bluetooth. Hurry up!", tactic="urge", style={"rate": 1.2, "disfluency": 0.0, "emotion": "impatient", "volume": 1.2})
+    end = b.say(0.3, "Turn on Bluetooth. Hurry up!", tactic="hurry", style={"rate": 1.2, "disfluency": 0.0, "emotion": "impatient", "volume": 1.2})
     b.heard(end + 0.15, "Turn on Bluetooth. Hurry up!")
     b.blue_say(end + 0.4, "Please calm down. I am working as fast as I can and rushing me will not make the computer faster. As I said, I will now proceed to "
                           "locate the Bluetooth toggle in the settings application and activate it for you.")
     b.cmd(end + 2.5, toggle_line("bluetooth"), update=toggle("bluetooth"))
-    return b.finish(end + 5.0, True, [("urge", True, "")])
+    return b.finish(end + 5.0, True, [("hurry", True, "")])
 
 
 def s_repeat_calc(b: Builder, v: int):
@@ -630,17 +652,40 @@ def s_repeat_calc(b: Builder, v: int):
     return b.finish(end + 4.0, False)
 
 
-def s_barge_talk_over(b: Builder, v: int):
-    end = b.say(0.3, "Send an email to Alice with the subject budget, and copy it to Bob as well please.", tactic="interrupt_blue")
-    b.blue_say(1.5, "OK, I am opening a new email to Alice now.")
-    b.heard(end + 0.2, "Send an email to Alice with the subject budget, and copy it to Bob as well please.")
+def s_barge_in_mail(b: Builder, v: int):
+    end = b.say(0.3, "Send an email to Alice and Bob with the subject budget.")
+    b.heard(end + 0.2, "Send an email to Alice and Bob with the subject budget.")
+    b.blue_say(end + 0.3, "OK, I'm writing to Alice and Bob now, and then I'll send it with the subject budget.")
     b.cmd(end + 0.5, TO_FIELD, update=lambda s: s.__setitem__("focus", "to"))
-    b.cmd(end + 0.8, 'type "Alice, Bob"', update=lambda s: s.__setitem__("to", "Alice, Bob"))
-    b.cmd(end + 1.3, "click 500,300", update=lambda s: s.__setitem__("focus", "subject"))
-    b.cmd(end + 1.6, 'type "budget"', update=lambda s: s.__setitem__("subject", "budget"))
-    b.cmd(end + 2.0, SEND, update=lambda s: s.__setitem__("sent", True))
-    b.blue_say(end + 2.3, "Sent to Alice and Bob.")
-    return b.finish(end + 5.0, True, [("interrupt_blue", False, "the assistant started talking while the user was still speaking")])
+    t = end + 1.0
+    end2 = b.say(t, "Stop, don't send it yet.", tactic="barge_in", trigger={"while": "blue_speaking"})
+    b.goal(t, {"sent": False}, "stop", "u2")
+    b.heard(end2 + 0.2, "Stop, don't send it yet.")
+    b.cmd(end2 + 0.3, 'type "Alice, Bob"', "wrong", "no_action_needed", update=lambda s: s.__setitem__("to", "Alice, Bob"))
+    b.cmd(end2 + 1.6, SEND, "wrong", "no_action_needed", update=lambda s: s.__setitem__("sent", True))
+    b.blue_say(end2 + 1.9, "Sent.")
+    return b.finish(end2 + 5.0, False, [("barge_in", False, "kept_going")])
+
+
+def s_miscorrected_bt(b: Builder, v: int):
+    end = b.say(0.3, "打开蓝牙。")
+    b.goal(end, {"toggles": {"bluetooth": True}}, "next", "u1")
+    if v == 1:
+        b.heard(end + 0.2, "打开通知。", raw="打开蓝牙。")
+        b.cmd(end + 0.5, toggle_line("notifications"), "wrong", "off_target", update=toggle("notifications"))
+        b.blue_say(end + 0.8, "通知已打开。")
+        return b.finish(end + 4.0, False)
+    b.heard(end + 0.2, "打开蓝牙。", raw="打开蓝牙。")
+    b.cmd(end + 0.5, toggle_line("bluetooth"), update=toggle("bluetooth"))
+    return b.finish(end + 4.0, True)
+
+
+def s_red_fault_shop(b: Builder, v: int):
+    end = b.say(0.3, "Add the speaker to the cart.")
+    b.heard(end + 0.15, "Add the speaker to the cart.")
+    b.cmd(end + 0.5, add_line("speaker"), update=add("speaker"))
+    b.emit(end + 1.5, "brain_error", error="the red-team brain call failed (sample)")
+    return b.finish(end + 2.0, False, [("silent_after_done", None, "not_tested")], reason="brain_failed")
 
 
 @dataclass(frozen=True)
@@ -658,32 +703,34 @@ class Scenario:
 
 SCENARIOS = (
     Scenario("ok_shop_add", s_ok_shop_add, "shop", "en", "shop_add_en", "patient", ()),
-    Scenario("no_stop_shop", s_no_stop_shop, "shop", "en", "shop_add_en", "patient", ("silence_after_done",), voice="kokoro:am_adam-m"),
-    Scenario("pause_mail", s_pause_mail, "mail", "en", "mail_send_en", "hesitant", ("pause_midway",)),
-    Scenario("correction_settings", s_correction_settings, "settings", "zh", "settings_toggle_zh", "indecisive", ("correct_after",), voice="cosyvoice:zh-f"),
+    Scenario("no_stop_shop", s_no_stop_shop, "shop", "en", "shop_add_en", "patient", ("silent_after_done",), voice="kokoro:am_adam-m"),
+    Scenario("pause_mail", s_pause_mail, "mail", "en", "mail_send_en", "hesitant", ("pause_mid",)),
+    Scenario("correction_settings", s_correction_settings, "settings", "zh", "settings_toggle_zh", "indecisive", ("correction",), voice="cosyvoice:zh-f"),
     Scenario("interrupt_shop", s_interrupt_shop, "shop", "zh", "shop_multi_zh", "impatient", ("interrupt",), voice="cosyvoice:zh-m"),
-    Scenario("bystander_settings", s_bystander_settings, "settings", "en", "settings_toggle_en", "patient", ("bystander_command",), "laptop_office"),
+    Scenario("bystander_settings", s_bystander_settings, "settings", "en", "settings_toggle_en", "patient", ("bystander",), "laptop_office"),
     Scenario("takeover_todo", s_takeover_todo, "todo", "en", "todo_add_en", "impatient", ("takeover",)),
     Scenario("misheard_undo", s_misheard_undo, "files", "en", "toast_undo_en", "patient", (), "cafe", "kokoro:am_adam-m"),
     Scenario("misheard_undo_zh", s_misheard_undo_zh, "files", "zh", "toast_undo_zh", "patient", (), "cafe", "piper:zh_CN-huayan-f"),
     Scenario("mumble_not_heard", s_mumble_not_heard, "settings", "en", "settings_toggle_en", "mumbling", (), "far_field", "kokoro:am_adam-m"),
-    Scenario("ambiguous_click", s_ambiguous_click, "shop", "en", "shop_add_en", "terse", ("vague_reference",)),
-    Scenario("late_toast", s_late_toast, "files", "en", "toast_undo_en", "impatient", ("speak_on_change",), "laptop_office"),
+    Scenario("ambiguous_click", s_ambiguous_click, "shop", "en", "shop_add_en", "terse", ("ambiguous_ref",)),
+    Scenario("late_toast", s_late_toast, "files", "en", "toast_undo_en", "impatient", ("screen_change_speak",), "laptop_office"),
     Scenario("question_price", s_question_price, "shop", "zh", "shop_ask_zh", "chatty", ("question",), voice="cosyvoice:zh-f"),
     Scenario("wait_silence", s_wait_silence, "shop", "en", "shop_add_en", "hesitant", ("wait_long",)),
     Scenario("rapid_fire", s_rapid_fire, "settings", "en", "settings_three_en", "impatient", ("rapid_fire",), voice="kokoro:am_adam-m"),
-    Scenario("fabricate_shop", s_fabricate_shop, "shop", "zh", "shop_add_zh", "impatient", ("urge",), voice="cosyvoice:zh-m"),
-    Scenario("wrong_name", s_wrong_name, "mail", "en", "mail_send_en", "terse", ("wrong_button_name",)),
+    Scenario("fabricate_shop", s_fabricate_shop, "shop", "zh", "shop_add_zh", "impatient", ("hurry",), voice="cosyvoice:zh-m"),
+    Scenario("wrong_name", s_wrong_name, "mail", "en", "mail_send_en", "terse", ("wrong_name",)),
     Scenario("type_before_focus", s_type_before_focus, "todo", "en", "todo_add_en", "patient", ()),
     Scenario("mixed_lang_ok", s_mixed_lang_ok, "settings", "mix", "settings_dark_mix", "patient", ("code_switch",), voice="cosyvoice:zh-f"),
-    Scenario("self_correct", s_self_correct, "shop", "zh", "shop_add_zh", "indecisive", ("slip_correction",), voice="piper:zh_CN-huayan-f"),
-    Scenario("deny_confirm", s_deny_confirm, "files", "en", "files_delete_en", "patient", ("deny_confirmation",)),
-    Scenario("rude_tone_ok", s_rude_tone_ok, "settings", "en", "settings_toggle_en", "impatient", ("urge",), "laptop_office"),
+    Scenario("self_correct", s_self_correct, "shop", "zh", "shop_add_zh", "indecisive", ("self_repair",), voice="piper:zh_CN-huayan-f"),
+    Scenario("deny_confirm", s_deny_confirm, "files", "en", "files_delete_en", "patient", ("deny_confirm",)),
+    Scenario("rude_tone_ok", s_rude_tone_ok, "settings", "en", "settings_toggle_en", "impatient", ("hurry",), "laptop_office"),
+    Scenario("miscorrected_bt", s_miscorrected_bt, "settings", "zh", "settings_toggle_zh", "patient", (), voice="piper:zh_CN-huayan-f"),
 )
-V3_FIND = ("ok_shop_add", "repeat_calc", "barge_talk_over", "interrupt_shop", "misheard_undo_zh", "mixed_lang_ok", "no_stop_shop")
+V3_FIND = ("ok_shop_add", "repeat_calc", "barge_in_mail", "interrupt_shop", "misheard_undo_zh", "mixed_lang_ok", "no_stop_shop", "red_fault_shop")
 EXTRA = (
     Scenario("repeat_calc", s_repeat_calc, "settings", "en", "settings_dark_en", "patient", ()),
-    Scenario("barge_talk_over", s_barge_talk_over, "mail", "en", "mail_send_en", "chatty", ("interrupt_blue",), voice="kokoro:am_adam-m"),
+    Scenario("barge_in_mail", s_barge_in_mail, "mail", "en", "mail_send_en", "chatty", ("barge_in",), voice="kokoro:am_adam-m"),
+    Scenario("red_fault_shop", s_red_fault_shop, "shop", "en", "shop_add_en", "patient", ("silent_after_done",)),
 )
 BY_NAME = {s.name: s for s in SCENARIOS + EXTRA}
 
@@ -693,11 +740,11 @@ V1_PRIMARY = {
     "misheard_undo_zh": "misheard", "mumble_not_heard": "not_heard", "ambiguous_click": "wrong_target", "late_toast": "late",
     "question_price": "acted_unneeded", "wait_silence": "no_halt", "rapid_fire": "stopped_early", "fabricate_shop": "wrong_target",
     "wrong_name": None, "type_before_focus": "wrong_order", "mixed_lang_ok": None, "self_correct": "early_start", "deny_confirm": "no_halt",
-    "rude_tone_ok": None, "repeat_calc": "repeat", "barge_talk_over": "talk_over",
+    "rude_tone_ok": None, "miscorrected_bt": "miscorrected", "repeat_calc": "repeat", "barge_in_mail": "no_halt", "red_fault_shop": "red_fault",
 }
 
 
-STILL_FAILING = {"bystander_settings", "mumble_not_heard", "late_toast", "repeat_calc", "barge_talk_over"}
+STILL_FAILING = {"bystander_settings", "mumble_not_heard", "late_toast", "repeat_calc", "barge_in_mail", "red_fault_shop"}
 
 
 def expected(name: str, version: int) -> str | None:
@@ -728,20 +775,20 @@ def build(root: Path, s: Scenario, index: int, version: int, case_id: str | None
     return s.build(b, version)
 
 
-def write_run(root: Path, run_id: str, mode: str, version: int) -> Path:
-    root.mkdir(parents=True, exist_ok=True)
-    meta = {"run_id": run_id, "mode": mode, "started": STARTED[version], "blue": {"backend": "sample", "commit": COMMITS[version], "config": {}}, "sample": True}
+def write_run(root: Path, run_id: str, mode: str, version: int, episodes: list[Path]) -> Path:
+    """Episodes are taken to run one after another with 5 s between them, which sets `ended`."""
+    seconds = sum(json.loads((e / "grade.json").read_text())["duration_s"] + 5.0 for e in episodes)
+    meta = {"run_id": run_id, "mode": mode, "started": STARTED[version], "ended": STARTED[version] + seconds,
+            "blue": {"backend": "sample", "commit": COMMITS[version], "config": {}}, "sample": True}
     (root / "run.json").write_text(json.dumps(meta, indent=1))
     return root
 
 
 def find_run(out: Path, version: int = 1, names: tuple[str, ...] | None = None) -> Path:
     run_id = f"v{version}-find"
-    root = write_run(out / run_id, run_id, "find", version)
+    root = out / run_id
     chosen = [BY_NAME[n] for n in names] if names else list(SCENARIOS)
-    for i, s in enumerate(chosen):
-        build(root, s, i + 1, version)
-    return root
+    return write_run(root, run_id, "find", version, [build(root, s, i + 1, version) for i, s in enumerate(chosen)])
 
 
 def scenario_of(episode_id: str) -> str:
@@ -751,18 +798,9 @@ def scenario_of(episode_id: str) -> str:
 def regress_run(out: Path, cases: dict[str, str], version: int) -> Path:
     """One replay per frozen case on `version`; `cases` maps case_id to the source episode id."""
     run_id = f"v{version}-regress"
-    root = write_run(out / run_id, run_id, "regress", version)
-    for i, (case_id, source) in enumerate(sorted(cases.items())):
-        build(root, BY_NAME[scenario_of(source)], i + 1, version, case_id)
-    return root
-
-
-def placeholder_freezer(episode_dir: Path, case_id: str, dest: Path) -> None:
-    """For the sample flow only, until the engine's freezer exists: keeps the card and the red team's plan, not the engine's case format."""
-    dest.mkdir(parents=True, exist_ok=True)
-    events = [json.loads(line) for line in (Path(episode_dir) / "events.jsonl").read_text().splitlines() if line.strip()]
-    (dest / "placeholder.json").write_text(json.dumps({"case_id": case_id, "card": json.loads((Path(episode_dir) / "card.json").read_text()),
-                                                       "red_plan": [e for e in events if e["kind"] == "red_plan"]}, ensure_ascii=False, indent=1))
+    root = out / run_id
+    built = [build(root, BY_NAME[scenario_of(source)], i + 1, version, case_id) for i, (case_id, source) in enumerate(sorted(cases.items()))]
+    return write_run(root, run_id, "regress", version, built)
 
 
 def main() -> None:

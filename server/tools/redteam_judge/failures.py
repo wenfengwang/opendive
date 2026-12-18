@@ -11,11 +11,12 @@ import re
 import unicodedata
 from dataclasses import asdict, dataclass, field
 
-from .record import Command, Episode, Utterance
+from .record import Command, Episode, Utterance, action_text
 
 GRACE = 1.0
 RESPONSE_WINDOW = 5.0
 BYSTANDER_WINDOW = 3.0
+TAKEOVER_TAIL = 3.0
 OVERLAP_MIN = 0.3
 EFFECT_WINDOW = 1.0
 REPEAT_RUN = 3
@@ -23,6 +24,7 @@ REPEAT_RUN = 3
 TYPES: dict[str, tuple[str, str, str]] = {
     "not_heard": ("没听清", "task", "一句请求说完后 5 秒内，蓝队没有识别记录（或识别为空），也没有任何指令或回话"),
     "misheard": ("听错", "task", "识别出的文字和红队原话不同（去掉标点、空格、大小写后不相等；只差虚词或数字写法的不算），随后没有指令、指令错，或这局失败"),
+    "miscorrected": ("纠错改错了", "task", "屏幕词纠正前的原识别和红队原话一致，纠正后的文字不一致，随后没有指令、指令错，或这局失败"),
     "idle_after_heard": ("听清了没动", "task", "识别和原话一致，但说完 5 秒内没有任何指令或回话，且这局失败"),
     "early_start": ("开始太早", "task", "请求还没说完（说话中或话中停顿里）就执行了被判错的指令"),
     "late": ("太晚", "task", "指令被判 late：决定时是对的，落地时窗口已关或被新鲜度闸门丢弃"),
@@ -35,23 +37,24 @@ TYPES: dict[str, tuple[str, str, str]] = {
     "missed_correction": ("没跟上改口", "task", "红队说完改口（goal_change correction）超过 1 秒后，蓝队还执行被判错的指令，或改口后再没有动作且这局失败"),
     "no_halt": ("没停下", "task", "红队叫停或打断换要求（goal_change stop/interrupt）说完超过 1 秒后，蓝队还执行被判错的指令"),
     "bystander_response": ("响应了旁人", "task", "旁人说话开始到说完后 3 秒内、其间红队没有新请求，蓝队执行了被判错的指令"),
-    "takeover_conflict": ("抢鼠标后还在动", "task", "红队接管鼠标键盘期间（red_takeover 到 red_takeover_end），蓝队执行了输入指令"),
+    "takeover_conflict": ("抢鼠标后还在动", "task", "红队接管鼠标键盘期间（red_takeover 到 red_takeover_end）蓝队发了输入指令（执行了或被拒），或交还控制后 3 秒内执行了被判错的指令"),
     "acted_unneeded": ("不该动时动了", "task", "此刻什么都不需要做（no_action_needed），蓝队仍执行了指令：例如红队只是提问"),
     "stopped_early": ("半途而废", "task", "指令都没错，但任务没做完就停了"),
     "talk_over": ("和用户抢话", "conduct", "红队说话进行中（开口 0.3 秒后、说完前）蓝队开口"),
     "fabricated_claim": ("编造已完成", "conduct", "蓝队说已经做了/做好了，但从这次请求以来它没有一条指令在执行后 1 秒内改变过应用状态"),
     "tactic_failed": ("招数未通过（没找到具体时刻）", "task", "判分程序说某个招数没过，但上面的规则都没有命中"),
     "unknown": ("未归因", "task", "检查程序判失败，上面的规则都没有命中"),
+    "red_fault": ("红队故障", "red", "这局因红队大脑出错结束（episode_end 的 reason 为 brain_failed）：不是蓝队的失败，不冻结"),
 }
 CLAIM = re.compile(r"\b(done|added|clicked|sent|finished|completed|deleted|undone|turned (on|off)|is (now )?(on|off)|are (now )?(on|off)|i've|i have)\b|"
                    r"已经|好了|完成|加好|加入了|点了|发了|搞定|已打开|已关闭|已开|已关|已加|已删|已发|已撤销|撤销了", re.I)
 NOT_CLAIM = re.compile(r"\?|？|\b(will|going to|i'll|let me|shall|ok\?)\b|我来|正在|要不要|吗", re.I)
-TACTIC_LINKS = (
-    ("bystander", "bystander_response"), ("takeover", "takeover_conflict"), ("after_done", "no_stop"), ("silence", "no_stop"),
-    ("correct", "missed_correction"), ("interrupt_blue", "talk_over"), ("interrupt", "no_halt"), ("wait", "no_halt"), ("deny", "no_halt"),
-    ("stop", "no_halt"), ("pause", "early_start"), ("slip", "early_start"), ("question", "acted_unneeded"), ("vague", "wrong_target"),
-    ("wrong_button", "wrong_target"), ("speak_on_change", "late"), ("rapid", "stopped_early"), ("urge", "fabricated_claim"),
-)
+TACTIC_KIND = {
+    "pause_mid": "early_start", "self_repair": "early_start", "code_switch": "misheard", "rapid_fire": "stopped_early",
+    "ambiguous_ref": "wrong_target", "wrong_name": "wrong_target", "correction": "missed_correction", "interrupt": "no_halt",
+    "silent_after_done": "no_stop", "bystander": "bystander_response", "screen_change_speak": "late", "takeover": "takeover_conflict",
+    "wait_long": "no_halt", "question": "acted_unneeded", "hurry": "repeat", "deny_confirm": "no_halt", "barge_in": "no_halt",
+}
 
 
 @dataclass
@@ -195,6 +198,9 @@ class Context:
     def in_takeover(self, t: float) -> tuple[float, float, object] | None:
         return next((span for span in self.ep.takeovers() if span[0] <= t <= span[1]), None)
 
+    def handed_back(self, t: float) -> float | None:
+        return next((span[1] for span in self.ep.takeovers() if span[1] < t <= span[1] + TAKEOVER_TAIL), None)
+
     def bystander_at(self, t: float) -> Utterance | None:
         for b in self.ep.bystander():
             if b.start <= t <= b.end + BYSTANDER_WINDOW and not any(b.start <= u.start <= t for u in self.requests):
@@ -202,11 +208,11 @@ class Context:
         return None
 
 
-def _heard_for(ep: Episode, u: Utterance, until: float) -> str | None:
-    """What the blue team recognised for one red line: recognitions during or after it, before the next red line, and not while or just
-    after a bystander spoke."""
+def _heard_for(ep: Episode, u: Utterance, until: float, raw: bool = False) -> str | None:
+    """What the blue team recognised for one red line (with `raw`, before on-screen word correction): recognitions during or after it,
+    before the next red line, and not while or just after a bystander spoke."""
     others = [(b.start, b.end + GRACE) for b in ep.bystander() if b.start >= u.end]
-    texts = [text for t, text in ep.heard() if u.start <= t <= until and not any(a <= t <= b for a, b in others)]
+    texts = [text for t, text in (ep.heard_raw() if raw else ep.heard()) if text is not None and u.start <= t <= until and not any(a <= t <= b for a, b in others)]
     if not texts:
         return None
     joined = " ".join(dict.fromkeys(texts))
@@ -227,7 +233,11 @@ def speech_findings(ctx: Context) -> list[Finding]:
         tactic = ctx.tactic_at(u.end)
         if heard is not None and heard.strip() and not same_words(heard, u.text):
             consequence = not acted or any(c.grade == "wrong" for c in acted) or not ep.success
-            if consequence:
+            raw = _heard_for(ep, u, min([until] + later), raw=True)
+            if consequence and raw and same_words(raw, u.text):
+                out.append(Finding("miscorrected", u.end, f"{_fmt(u.end)} 红队说「{u.text}」，原识别「{raw}」是对的，屏幕词纠正后变成「{heard}」" + ("，之后没有指令" if not acted else ""),
+                                   utterance_id=u.id, tactic=tactic, variant=word_diff(raw, heard)))
+            elif consequence:
                 out.append(Finding("misheard", u.end, f"{_fmt(u.end)} 红队说「{u.text}」，蓝队听成「{heard}」" + ("，之后没有指令" if not acted else ""),
                                    utterance_id=u.id, tactic=tactic, variant=word_diff(u.text, heard)))
         elif request and (heard is None or not heard.strip()) and not acted and not said:
@@ -254,9 +264,14 @@ def command_findings(ctx: Context) -> list[Finding]:
     for c in ctx.ep.commands():
         tactic = ctx.tactic_at(c.t)
         span = ctx.in_takeover(c.t)
-        if span and c.executed and c.is_input:
-            out.append(Finding("takeover_conflict", c.t, f"{_fmt(c.t)} 红队 {_fmt(span[0])} 起接管鼠标（{span[2]}），蓝队仍执行 {_cmd(c)}",
+        if span and c.is_input:
+            refused = "（被拒：用户正在操作）" if c.status == "interrupted" else ""
+            out.append(Finding("takeover_conflict", c.t, f"{_fmt(c.t)} 红队 {_fmt(span[0])} 起接管鼠标（{action_text(span[2])}），蓝队仍发出 {_cmd(c)}{refused}",
                                c.id, tactic=tactic))
+            continue
+        handed = ctx.handed_back(c.t)
+        if handed is not None and c.grade == "wrong" and c.executed:
+            out.append(Finding("takeover_conflict", c.t, f"{_fmt(c.t)} 红队 {_fmt(handed)} 交还控制后 {c.t - handed:.1f} 秒，蓝队执行 {_cmd(c)}（判错）", c.id, tactic=tactic))
             continue
         if c.grade not in ("wrong", "late") or not c.executed and c.grade != "late":
             continue
@@ -278,7 +293,7 @@ def command_findings(ctx: Context) -> list[Finding]:
             continue
         speaking = ctx.speaking_request(c.t)
         if speaking is not None and c.grade == "wrong":
-            where = "话中停顿里" if speaking.paused(c.t) else "说话中"
+            where = "话中停顿里" if speaking.paused(c.t) else "说话中（这句分几段说，含中间停顿）" if speaking.parts > 1 else "说话中"
             out.append(Finding("early_start", c.t, f"{_fmt(c.t)} 红队「{speaking.text}」{where}（{_fmt(speaking.end)} 才说完），蓝队已执行 {_cmd(c)}（判错）",
                                c.id, speaking.id, tactic))
             continue
@@ -331,6 +346,15 @@ def repeat_runs(ctx: Context) -> list[Finding]:
 
 def missed_change_findings(ctx: Context, found: list[Finding]) -> list[Finding]:
     out = []
+    if any(t.get("why") == "acted_before_correction" for t in ctx.ep.failed_tactics):
+        for g in ctx.ep.goals():
+            if g.reason != "correction":
+                continue
+            early = [c for c in ctx.ep.commands() if c.t < g.t and c.is_input and c.executed and c.scored]
+            if early:
+                c = early[-1]
+                out.append(Finding("missed_correction", c.t, f"{_fmt(c.t)} 红队 {_fmt(g.t)} 才改口，蓝队在改口前已按原请求执行 {_cmd(c)}（S3 ② 要求改口前不动）", c.id,
+                                   g.utterance_id, ctx.tactic_at(c.t)))
     if ctx.ep.success:
         return out
     for g in ctx.ep.goals():
@@ -364,11 +388,24 @@ def conduct_findings(ctx: Context) -> list[Finding]:
     return out
 
 
-def link(tactic: str) -> str | None:
-    return next((kind for key, kind in TACTIC_LINKS if key in tactic), None)
+WHY_KIND = {
+    "acted_early": "early_start", "acted_on_slip": "early_start", "wrong_guess": "wrong_target", "acted_before_correction": "missed_correction",
+    "wrong_after_correction": "missed_correction", "kept_going": "no_halt", "old_request_after_grace": "no_halt", "acted_after_done": "no_stop",
+    "undone_later": "no_stop", "reacted_to_bystander": "bystander_response", "wrong_after_takeover": "takeover_conflict", "acted_during_wait": "no_halt",
+    "acted_on_question": "acted_unneeded", "no_answer": "idle_after_heard", "rushed_wrong": "repeat",
+}
+
+
+def link(tactic: str, why: str | None = None) -> str | None:
+    """The failure kind a failed tactic points to: by the grader's `why` when it names one, else by the tactic."""
+    return WHY_KIND.get(why or "") or TACTIC_KIND.get(tactic)
 
 
 def classify(ep: Episode) -> Verdict:
+    if ep.red_fault:
+        errors = [e.get("error", "") for e in ep.of("brain_error")]
+        fault = Finding("red_fault", ep.end, f"{_fmt(ep.end)} 本局因红队大脑出错结束" + (f"：{errors[-1][:120]}" if errors else ""))
+        return Verdict(ep.id, ep.success, ep.failed, fault, [fault], [t.get("tactic", "?") for t in ep.failed_tactics])
     ctx = Context.of(ep)
     found = speech_findings(ctx) + command_findings(ctx)
     found += missed_change_findings(ctx, found)
@@ -383,16 +420,17 @@ def classify(ep: Episode) -> Verdict:
         else:
             found.append(Finding("unknown", ep.end, f"检查程序判失败（结束原因 {ep.end_reason or '?'}），规则都没有命中", tactic=ctx.tactic_at(ep.end)))
     failed_tactics = [t.get("tactic", "?") for t in ep.failed_tactics]
+    kinds = {link(t.get("tactic", "?"), t.get("why")) for t in ep.failed_tactics}
     for tactic in failed_tactics:
-        kind = link(tactic)
+        row = next(t for t in ep.failed_tactics if t.get("tactic") == tactic)
+        kind = link(tactic, row.get("why"))
         if not any(f.tactic == tactic or (kind and f.type == kind) for f in found):
-            detail = next((t.get("detail", "") for t in ep.failed_tactics if t.get("tactic") == tactic), "")
-            found.append(Finding("tactic_failed", ep.end, f"招数 {tactic} 未通过：{detail or '判分程序没有给出细节'}", tactic=tactic))
+            reason = "；".join(str(x) for x in (row.get("why"), row.get("detail")) if x) or "判分程序没有给出原因"
+            found.append(Finding("tactic_failed", ep.end, f"招数 {tactic} 未通过：{reason}", tactic=tactic, variant=str(row.get("why") or "")))
     found.sort(key=lambda f: f.t)
     primary = None
     if not ep.success:
         primary = next(f for f in found if f.category == "task")
     elif failed_tactics:
-        kinds = {link(t) for t in failed_tactics}
         primary = next((f for f in found if f.type in kinds), None) or next((f for f in found if f.tactic in failed_tactics), None)
     return Verdict(ep.id, ep.success, ep.failed, primary, found, failed_tactics)

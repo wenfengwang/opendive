@@ -1,7 +1,7 @@
 """Turns closed-loop episode files (closed_loop.session rows, e.g. eval1's S2 and S3 runs) into red-team records, so the judge can be
 checked on real blue-team behaviour with the application checker's verdict as ground truth.
 
-    python -m redteam_judge convert SRC OUT --run-id ID --commit SHA --backend TEXT [--suite s2|s3] [--started ISO]
+    python -m redteam_judge convert SRC OUT --run-id ID --commit SHA --backend TEXT [--suite s2|s3] [--started UNIX_SECONDS]
 
 SRC holds episodes_*.jsonl and history/<task>_<rep>.json.gz. The episode clock starts at the estimated start of the request: the rows only
 have the end of the speech, so its start is the end minus a length estimated from the text (0.36 s per English word, 0.24 s per Chinese
@@ -135,7 +135,7 @@ def main() -> None:
     p.add_argument("--commit", required=True)
     p.add_argument("--backend", required=True)
     p.add_argument("--suite", choices=("s2", "s3"), default="s2")
-    p.add_argument("--started", default="")
+    p.add_argument("--started", type=float, default=0.0)
     args = p.parse_args()
     meta = {"run_id": args.run_id, "mode": "find", "started": args.started, "blue": {"backend": args.backend, "commit": args.commit, "config": {}},
             "converted_from": str(args.src)}

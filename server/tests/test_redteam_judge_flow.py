@@ -30,10 +30,10 @@ def test_groups_merge_the_same_cause_across_tasks_and_keep_the_first_round(round
     sigs = {c.signature: c for c in first.clusters}
     misheard = sigs["misheard|-"]
     assert misheard.count == 2 and set(misheard.variants) == {"undo→and do", "撤销→车校"} and set(misheard.langs) == {"en", "zh"}
-    assert archive.first_seen("no_stop|silence_after_done")["run_id"] == "v1-find", "the earliest round by start time wins, whatever the judging order"
-    assert {c.signature: c.new for c in first.clusters}["no_stop|silence_after_done"]
+    assert archive.first_seen("no_stop|silent_after_done")["run_id"] == "v1-find", "the earliest round by start time wins, whatever the judging order"
+    assert {c.signature: c.new for c in first.clusters}["no_stop|silent_after_done"]
     archive.annotate(later.run, later.clusters)
-    assert {c.signature: c.new for c in later.clusters} == {"no_stop|silence_after_done": False, "repeat|-": True}
+    assert {c.signature: c.new for c in later.clusters} == {"no_stop|silent_after_done": False, "repeat|-": True}
 
 
 def test_regression_set_freezes_one_case_per_cause_and_tracks_versions(rounds, tmp_path):
@@ -41,7 +41,7 @@ def test_regression_set_freezes_one_case_per_cause_and_tracks_versions(rounds, t
     rs = RegressionSet(tmp_path / "set")
     frozen: list[tuple[str, str]] = []
     picks = rs.select(a)
-    made = rs.freeze(a, picks, lambda src, case_id, dest: frozen.append((src.name, case_id)))
+    made = rs.freeze(a, picks, lambda episode, cases, case_id: frozen.append((episode.name, case_id)) or cases / case_id)
     assert made == [f"RT-{i:04d}" for i in range(1, len(made) + 1)] and len(frozen) == len(made)
     assert len(made) == sum(1 for c in a.clusters) + 1, "the mishearing group splits by the confused words"
     assert rs.select(a) == [], "a second freeze of the same round adds nothing"
@@ -162,7 +162,7 @@ def test_convert_turns_closed_loop_rows_into_records(tmp_path):
                [t0 + 3.5, 0, {"cart": {"headphones": 2}, "clicks": [1, 2]}, {}]]
     with gzip.open(src / "history" / "shop_add_en_0.json.gz", "wt") as f:
         json.dump(history, f)
-    meta = {"run_id": "conv", "mode": "find", "started": "", "blue": {"backend": "eval1 B", "commit": "0bc110c", "config": {}}, "converted_from": str(src)}
+    meta = {"run_id": "conv", "mode": "find", "started": 1000.0, "blue": {"backend": "eval1 B", "commit": "0bc110c", "config": {}}, "converted_from": str(src)}
     assert convert(src, tmp_path / "out", meta) == 1
     run = load_run(tmp_path / "out")
     ep = run.episodes[0]
@@ -172,3 +172,24 @@ def test_convert_turns_closed_loop_rows_into_records(tmp_path):
     a = analyze(run, None)
     assert a.verdicts[ep.id].primary.type == "no_stop" and summary_of(a)["converted"]
     assert line({"type": "computer.text", "text": "hi"}) == 'type "hi"' and line({"type": "computer.hotkey", "keys": ["ctrl", "a"]}) == "hotkey ctrl+a"
+
+
+def test_new_groups_per_hour_use_the_round_wall_clock(rounds, tmp_path):
+    a = analyze(load_run(rounds / "v1-find"), Archive(tmp_path / "archive"))
+    summary = summary_of(a)
+    meta = json.loads((rounds / "v1-find" / "run.json").read_text())
+    hours = (meta["ended"] - meta["started"]) / 3600
+    assert summary["wall_hours"] == pytest.approx(hours) and summary["new_clusters"] == len(a.clusters)
+    assert summary["new_clusters_per_hour"] == pytest.approx(len(a.clusters) / hours)
+
+
+def test_freezing_calls_the_engine_freezer(rounds, tmp_path):
+    pytest.importorskip("redteam.modes")
+    from redteam_judge.regression import DEFAULT_FREEZER, resolve
+
+    a = analyze(load_run(rounds / "v1-find"), None)
+    rs = RegressionSet(tmp_path / "set")
+    made = rs.freeze(a, rs.select(a)[:2], resolve(DEFAULT_FREEZER))
+    for case_id in made:
+        case = json.loads((tmp_path / "set" / "cases" / case_id / "case.json").read_text())
+        assert case["case_id"] == case_id and case["card"]["case_id"] == case_id and case["plans"]

@@ -49,11 +49,12 @@ def run_soft(a: Analysis, archive: Archive, specs: list[soft.JudgeSpec], main: s
 
 def summary_of(a: Analysis) -> dict:
     run = a.run
-    hours = sum(ep.end for ep in run.episodes) / 3600
+    hours = run.wall_hours
     new = sum(c.new for c in a.clusters)
-    out = {"run_id": run.id, "mode": run.mode, "started": run.started, "blue": run.blue, "sample": run.sample, "converted": bool(run.meta.get("converted_from")),
-           "episodes": len(run.episodes), "success": a.overall.text(), "not_failed": a.not_failed.text(), "clusters": len(a.clusters), "new_clusters": new,
-           "new_clusters_per_hour": new / hours if hours else None, "episode_hours": hours}
+    out = {"run_id": run.id, "mode": run.mode, "started": run.started, "ended": run.ended, "blue": run.blue, "sample": run.sample,
+           "converted": bool(run.meta.get("converted_from")), "episodes": len(run.episodes), "success": a.overall.text(), "not_failed": a.not_failed.text(),
+           "clusters": len(a.clusters), "new_clusters": new, "new_clusters_per_hour": new / hours if hours else None, "wall_hours": hours,
+           "red_faults": len(a.red_faults), "red_brain_usd": round(a.red_brain_usd, 4)}
     if a.soft:
         c = a.soft["calibration"][a.soft["main"]]
         out["soft"] = {"main": a.soft["main"], "means": {soft.RUBRIC[k][0]: v["mean"] for k, v in a.soft["summary"].items()},

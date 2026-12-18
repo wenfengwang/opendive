@@ -2,11 +2,12 @@
 
 The set is a directory: `index.json` ({next, cases: {case_id: {signature, dedupe, types, content, source, frozen_at}}}), `results.jsonl`
 (one line per replay: case_id, commit, run_id, episode_id, started, passed, primary) and `cases/<case_id>/`, written by the freezer.
-The frozen case format and the replay belong to the red-team engine (rt-core); this module calls its freezer as
-`freezer(episode_dir, case_id, dest_dir)` and never writes a case file itself.
+The frozen case format and the replay belong to the red-team engine (rt-core); this module calls its freezer,
+`redteam.modes.freeze(episode, cases, case_id) -> Path`, which writes `cases/<case_id>/`, and never writes a case file itself.
 
 Selection: failed episodes of a round, at most `per_signature` cases per failure group (for a mishearing, per confused words), the
 group's representative first, and never two cases with the same content (task, tactics, persona, language and the red team's lines).
+Episodes that ended on a red-team fault belong to no failure group, so they are never frozen.
 A case passes on a replay when the task succeeded and every tactic passed.
 """
 
@@ -21,8 +22,8 @@ from .analysis import Analysis
 from .clusters import dedupe_key, signature
 from .record import Episode, Run
 
-DEFAULT_FREEZER = "redteam.freeze:freeze_case"
-Freezer = Callable[[Path, str, Path], None]
+DEFAULT_FREEZER = "redteam.modes:freeze"
+Freezer = Callable[[Path, Path, str], Path]
 
 
 def resolve(spec: str) -> Freezer:
@@ -84,7 +85,7 @@ class RegressionSet:
         made = []
         for ep, sig, key in picks:
             case_id = f"RT-{index['next']:04d}"
-            freezer(ep.dir, case_id, self.path / "cases" / case_id)
+            freezer(ep.dir, self.path / "cases", case_id)
             v = a.verdicts[ep.id]
             index["cases"][case_id] = {"signature": sig, "dedupe": key, "types": sorted({f.type for f in v.findings}), "content": content_key(ep),
                                        "evidence": v.primary.evidence if v.primary else "",
