@@ -41,10 +41,11 @@ def test_regression_set_freezes_one_case_per_cause_and_tracks_versions(rounds, t
     rs = RegressionSet(tmp_path / "set")
     frozen: list[tuple[str, str]] = []
     picks = rs.select(a)
-    made = rs.freeze(a, picks, lambda episode, cases, case_id: frozen.append((episode.name, case_id)) or cases / case_id)
+    made = rs.freeze(a, picks, lambda episode, cases, case_id: frozen.append((episode.name, case_id)) or cases / case_id, "engine1")
     assert made == [f"RT-{i:04d}" for i in range(1, len(made) + 1)] and len(frozen) == len(made)
     assert len(made) == sum(1 for c in a.clusters) + 1, "the mishearing group splits by the confused words"
-    assert rs.select(a) == [], "a second freeze of the same round adds nothing"
+    assert rs.select(a, min_total=50) == [], "a second freeze of the same round adds nothing, whatever the minimum"
+    assert {c["engine_commit"] for c in rs.index()["cases"].values()} == {"engine1"}
     cases = {c: v["source"]["episode_id"] for c, v in rs.index()["cases"].items()}
     out = rounds / "replays"
     for version in (2, 3):
@@ -107,6 +108,7 @@ def test_timeline_hides_the_checker_and_marks_hidden_intent(rounds):
     assert "用户意图变化（蓝队看不到）：interrupt" in text and "蓝队指令 c3" in text and "屏幕状态变化" in text
     assert "after_done" not in text and "wrong" not in text and "correct" not in text
     assert "屏幕状态" not in soft.timeline(ep, with_state=False)
+    assert "第 1 件事开始（任务 shop_multi_zh）" in text
     frames = soft.key_frames(ep)
     assert 1 <= len(frames) <= soft.MAX_FRAMES and all(jpeg[:2] == b"\xff\xd8" for _, jpeg in frames)
 
@@ -190,7 +192,7 @@ def test_freezing_calls_the_engine_freezer(rounds, tmp_path):
     modes = pytest.importorskip("redteam.modes")
     a = analyze(load_run(rounds / "v1-find"), None)
     rs = RegressionSet(tmp_path / "set")
-    made = rs.freeze(a, rs.select(a)[:2], modes.freeze)
+    made = rs.freeze(a, rs.select(a)[:2], modes.freeze, "rtcore")
     for case_id in made:
         case = json.loads((tmp_path / "set" / "cases" / case_id / "case.json").read_text())
         assert case["case_id"] == case_id and case["card"]["case_id"] == case_id and case["plans"]
@@ -212,8 +214,21 @@ def test_undecided_episodes_stay_out_of_the_score_and_judge_disagreements_are_on
 def test_voice_slices_split_engines_and_closed_from_open_source():
     from redteam_judge.analysis import slice_values
 
-    assert slice_values({"voice_id": "elevenlabs-flash-katie"}, "engine") == ["elevenlabs"]
+    assert slice_values({"voice_id": "elevenlabs-flash-katie"}, "engine") == ["elevenlabs-flash"]
+    assert slice_values({"voice_id": "elevenlabs-v3-katie"}, "engine") == ["elevenlabs-v3"]
     assert slice_values({"voice_id": "piper-vctk-p294"}, "engine") == ["piper"]
     assert slice_values({"voice_id": "kokoro:am_adam-m"}, "engine") == ["kokoro"]
     assert slice_values({"voice_id": "elevenlabs-flash-katie"}, "source") == ["ElevenLabs"]
     assert slice_values({"voice_id": "piper-vctk-p294"}, "source") == ["开源"]
+
+
+def test_picks_per_group_grow_with_its_size():
+    from redteam_judge.regression import quota_for
+
+    assert [quota_for(n) for n in (1, 2, 3, 4, 7, 13, 40)] == [1, 1, 1, 2, 3, 5, 14]
+
+
+def test_a_round_splits_into_phases_by_episode_id(rounds):
+    a = analyze(load_run(rounds / "v1-find"), None, ("ep05", "前", "后"))
+    assert sum(r.n for r in a.slices["phase"].values()) == a.overall.n and set(a.slices["phase"]) == {"前", "后"}
+    assert a.slices["phase"]["前"].n == sum(1 for ep in a.run.episodes if ep.id < "ep05" and ep.success is not None)

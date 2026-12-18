@@ -95,11 +95,15 @@ def markdown(a: Analysis) -> str:
         out += ["> 样例数据：手写的样例记录，不是真实蓝队的运行，数字只说明报告能生成。", ""]
     out += [f"- 模式 {run.mode}；蓝队 {run.blue.get('backend')} @ {run.commit}；{when(run)}；记录目录 `{run.dir}`",
             f"- 检查程序未判定（用户最后叫停、做到一半停下，成败交给招数规则）{len(a.undecided)} 局，不进主成绩和切片；其中招数没过的 {sum(a.verdicts[k].failed for k in a.undecided)} 局",
+            f"- 红队发音可疑（中文 + ElevenLabs Flash 的局里，主要失败是听错、没听清或纠错改错了；不算蓝队失败，不进失败组）{len(a.red_pronunciation)} 局",
             f"- 红队故障（大脑出错结束，不算蓝队失败，不进失败组）{len(a.red_faults)} 局；引擎没跑完、没有记录的局 {len(run.crashed)} 个（不计入任何数字）；红队大脑花费 {a.red_brain_usd:.4f} 美元",
             f"- 主成绩（检查程序判任务成功，只算判定了的局）：{a.overall.text()}",
+            f"- 不含红队声音可疑的局（中文 + ElevenLabs Flash，{len(a.suspect_voice_episodes)} 局，不论成败都去掉）：{a.overall_without_suspect_voices.text()}",
             f"- 任务成功且所有招数通过：{a.not_failed.text()}",
             f"- 失败类 {len(a.clusters)} 个，其中本轮首次出现 {sum(c.new for c in a.clusters)} 个", "", "## 按切片的通过率（任务成功，Wilson 95%）", ""]
     for dim, title in DIMENSIONS:
+        if not a.slices[dim]:
+            continue
         out += [f"### {title}", "", "| 取值 | 通过 |", "|---|---|"]
         out += [f"| {md(k)} | {r.text()} |" for k, r in a.slices[dim].items()] + [""]
     if a.tactic_pass:
@@ -368,12 +372,15 @@ def html_report(a: Analysis) -> str:
                f"引擎没跑完的 {len(run.crashed)} 局 · "
                f"红队大脑花费 ${a.red_brain_usd:.4f} · {esc(run.dir)}</p>")
     new = sum(c.new for c in a.clusters)
-    tiles = [("主成绩：任务成功", a.overall.text()), ("任务成功且招数全过", a.not_failed.text()), ("失败类（本轮新）", f"{len(a.clusters)}（{new}）")]
+    tiles = [("主成绩：任务成功", a.overall.text()), ("不含红队声音可疑的局", a.overall_without_suspect_voices.text()), ("任务成功且招数全过", a.not_failed.text()),
+             ("失败类（本轮新）", f"{len(a.clusters)}（{new}）")]
     if a.soft:
         tiles.append(("软指标评判花费", f"${a.soft['costs']['total']:.4f}"))
     out.append("<div class='tiles'>" + "".join(f"<div class='tile'><div class='v'>{esc(v)}</div><div class='l'>{esc(l)}</div></div>" for l, v in tiles) + "</div>")
     out.append("<h2>按切片的通过率（任务成功，Wilson 95%）</h2><div class='slices'>")
     for dim, title in DIMENSIONS:
+        if not a.slices[dim]:
+            continue
         out.append(f"<div><h3>{esc(title)}</h3><table><tr><th>取值</th><th>通过</th><th>点和区间</th></tr>")
         out += [f"<tr><td>{esc(k)}</td><td>{esc(r.text())}</td><td>{ci_svg(r)}</td></tr>" for k, r in a.slices[dim].items()]
         out.append("</table></div>")

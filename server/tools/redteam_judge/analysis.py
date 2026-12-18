@@ -9,17 +9,19 @@ from pathlib import Path
 from closed_loop.report import wilson
 
 from .clusters import Archive, Cluster, cluster
-from .failures import TYPES, Verdict, classify
+from .failures import TYPES, Verdict, classify, suspect_voice
 from .record import Run
 
-DIMENSIONS = (("tactic", "招数"), ("persona", "性格"), ("task", "任务"), ("lang", "语言"), ("voice", "声音"), ("engine", "声音引擎"), ("source", "声音来源"),
-              ("acoustics", "声学环境"))
+DIMENSIONS = (("phase", "红队配置"), ("tactic", "招数"), ("persona", "性格"), ("task", "任务"), ("lang", "语言"), ("voice", "声音"), ("engine", "声音引擎"),
+              ("source", "声音来源"), ("acoustics", "声学环境"))
 CLOSED_ENGINES = frozenset({"elevenlabs"})
 
 
 def engine_of(voice_id: str) -> str:
-    """Voice ids start with the engine: `piper-vctk-p294`, `elevenlabs-flash-katie`, `kokoro:am_adam`."""
-    return re.split(r"[:\-]", voice_id, maxsplit=1)[0]
+    """Voice ids start with the engine: `piper-vctk-p294`, `elevenlabs-flash-katie` (ElevenLabs names its model too: flash, v3),
+    `kokoro:am_adam`."""
+    parts = re.split(r"[:\-]", voice_id)
+    return "-".join(parts[:2]) if parts[0] in CLOSED_ENGINES and len(parts) > 2 else parts[0]
 
 
 def slice_values(card: dict, dim: str) -> list[str]:
@@ -32,7 +34,9 @@ def slice_values(card: dict, dim: str) -> list[str]:
     if dim == "engine":
         return [engine_of(str(card.get("voice_id") or "?"))]
     if dim == "source":
-        return ["ElevenLabs" if engine_of(str(card.get("voice_id") or "?")) in CLOSED_ENGINES else "开源"]
+        return ["ElevenLabs" if engine_of(str(card.get("voice_id") or "?")).split("-")[0] in CLOSED_ENGINES else "开源"]
+    if dim == "phase":
+        return [card["_phase"]] if card.get("_phase") else []
     return [str(card.get(dim))]
 
 
@@ -83,7 +87,21 @@ class Analysis:
 
     @property
     def red_faults(self) -> list[str]:
-        return [k for k, v in self.verdicts.items() if v.primary and v.primary.category == "red"]
+        return [k for k, v in self.verdicts.items() if v.primary and v.primary.type == "red_fault"]
+
+    @property
+    def red_pronunciation(self) -> list[str]:
+        return [k for k, v in self.verdicts.items() if v.primary and v.primary.type == "red_pronunciation"]
+
+    @property
+    def overall_without_suspect_voices(self) -> Rate:
+        """The main score over the decided episodes whose red voice is not a known mispronouncer (all of them left out, passed or not)."""
+        keep = [self.verdicts[ep.id] for ep in self.run.episodes if not suspect_voice(ep) and self.verdicts[ep.id].success is not None]
+        return Rate(sum(bool(v.success) for v in keep), len(keep))
+
+    @property
+    def suspect_voice_episodes(self) -> list[str]:
+        return [ep.id for ep in self.run.episodes if suspect_voice(ep)]
 
     @property
     def red_brain_usd(self) -> float:
@@ -95,7 +113,13 @@ class Analysis:
         return Rate(sum(not v.failed for v in self.decided), len(self.decided))
 
 
-def analyze(run: Run, archive: Archive | None) -> Analysis:
+def analyze(run: Run, archive: Archive | None, phases: tuple[str, str, str] | None = None) -> Analysis:
+    """`phases` = (first episode id of the second phase, label before, label after): episodes are claimed in start order, so the id
+    splits a round whose red-team configuration changed midway."""
+    if phases:
+        first, before, after = phases
+        for ep in run.episodes:
+            ep.card["_phase"] = after if ep.id >= first else before
     verdicts = {ep.id: classify(ep) for ep in run.episodes}
     groups = cluster(run, verdicts)
     if archive is not None:

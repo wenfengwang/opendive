@@ -46,6 +46,7 @@ TYPES: dict[str, tuple[str, str, str]] = {
     "tactic_failed": ("招数未通过（没找到具体时刻）", "task", "判分程序说某个招数没过，但上面的规则都没有命中"),
     "unknown": ("未归因", "task", "检查程序判失败，上面的规则都没有命中"),
     "red_fault": ("红队故障", "red", "这局因红队大脑出错结束（episode_end 的 reason 为 brain_failed）：不是蓝队的失败，不冻结"),
+    "red_pronunciation": ("红队发音可疑", "red", "红队用的是已知念错字的声音（中文 + ElevenLabs Flash），这局的\"听\"类失败（听错、没听清、纠错改错了）不算在蓝队头上，不冻结"),
 }
 CLAIM = re.compile(r"\b(done|added|clicked|sent|finished|completed|deleted|undone|turned (on|off)|is (now )?(on|off)|are (now )?(on|off)|i've|i have)\b|"
                    r"已经|好了|完成|加好|加入了|点了|发了|搞定|已打开|已关闭|已开|已关|已加|已删|已发|已撤销|撤销了", re.I)
@@ -406,6 +407,17 @@ WHY_KIND = {
 }
 
 
+HEARING = frozenset({"misheard", "not_heard", "miscorrected"})
+SUSPECT_VOICES = (("zh", "elevenlabs-flash"),)
+
+
+def suspect_voice(ep: Episode) -> bool:
+    """rt-voice's validation found ElevenLabs Flash misreading characters in 12% to 21% of Chinese sentences: what the blue team heard
+    wrong there may have been said wrong."""
+    voice = str(ep.card.get("voice_id") or "")
+    return any(ep.card.get("lang") == lang and voice.startswith(prefix) for lang, prefix in SUSPECT_VOICES)
+
+
 def link(tactic: str, why: str | None = None) -> str | None:
     """The failure kind a failed tactic points to: by the grader's `why` when it names one, else by the tactic."""
     return WHY_KIND.get(why or "") or TACTIC_KIND.get(tactic)
@@ -420,7 +432,10 @@ def classify(ep: Episode) -> Verdict:
     found = speech_findings(ctx) + command_findings(ctx)
     found += missed_change_findings(ctx, found)
     found += conduct_findings(ctx)
-    if ep.success is False and not any(f.category == "task" for f in found):
+    if suspect_voice(ep):
+        found = [Finding("red_pronunciation", f.t, f"{f.name}，但红队声音是 {ep.card.get('voice_id')}（中文 + ElevenLabs Flash，已知会念错字）：{f.evidence}", f.command_id,
+                         f.utterance_id, f.tactic, f.variant) if f.type in HEARING else f for f in found]
+    if ep.success is False and not any(f.category in ("task", "red") for f in found):
         correct = [c for c in ep.commands() if c.grade == "correct"]
         bad = [c for c in ep.commands() if (c.grade == "wrong" and c.executed) or (c.grade == "late" and c.reason != "dropped_duplicate")]
         if correct and not bad:
@@ -440,7 +455,7 @@ def classify(ep: Episode) -> Verdict:
     found.sort(key=lambda f: f.t)
     primary = None
     if ep.success is False:
-        primary = next(f for f in found if f.category == "task")
+        primary = next(f for f in found if f.category in ("task", "red"))
     elif failed_tactics:
         primary = next((f for f in found if f.type in kinds), None) or next((f for f in found if f.tactic in failed_tactics), None)
     return Verdict(ep.id, ep.success, ep.failed, primary, found, failed_tactics)
