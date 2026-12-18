@@ -38,12 +38,10 @@ class Card:
     blue: dict
     segments: list[Segment]
     case_id: str | None = None
+    arm: dict | None = None
 
     def to_json(self) -> dict:
-        out = asdict(self)
-        if out["case_id"] is None:
-            del out["case_id"]
-        return out
+        return {k: v for k, v in asdict(self).items() if v is not None or k not in ("case_id", "arm")}
 
     @classmethod
     def from_json(cls, data: dict) -> "Card":

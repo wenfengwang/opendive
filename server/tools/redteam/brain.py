@@ -47,7 +47,8 @@ class Plan:
     decoy: str | None = None
     takeover: dict | None = None
     timeout: float = 20.0
-    min_delay: float = 0.0
+    arm_delay: float = 0.0
+    audio: str | None = None
 
     @property
     def text(self) -> str:
@@ -271,7 +272,8 @@ class ScriptedBrain:
 
 
 class ReplayBrain:
-    """The fired plans of a frozen case, in order; a plan that fired at once (`now`) after a delay keeps that delay as `min_delay`."""
+    """The fired plans of a frozen case, in their firing order, each armed `arm_delay` seconds after the previous one fired (as in the
+    original episode, where it was armed when the brain's answer came back) and played from its frozen audio."""
 
     model = "replay"
 

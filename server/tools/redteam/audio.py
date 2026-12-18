@@ -1,4 +1,4 @@
-"""The microphone of the red team's side: red's and the bystander's speech mixed over an optional room-noise bed, sent as WebRTC audio.
+"""The microphone of the red team's side: red's and the bystander's speech mixed, sent as WebRTC audio.
 
 Speech is added at the frame about to be sent, so it overlaps whatever is still playing (the user talking over the bystander, or
 the reverse). Every sample sent is kept at 16 kHz for `audio/input.wav`.
@@ -22,10 +22,9 @@ FRAME = 960
 class MixTrack(MediaStreamTrack):
     kind = "audio"
 
-    def __init__(self, bed: np.ndarray | None = None):
+    def __init__(self):
         super().__init__()
         self.buffer = np.zeros(OUT_RATE * 4, np.float32)
-        self.bed = bed if bed is not None and len(bed) else None
         self.sent: list[np.ndarray] = []
         self.started: float | None = None
         self._start: float | None = None
@@ -63,9 +62,6 @@ class MixTrack(MediaStreamTrack):
         if self._samples + FRAME > len(self.buffer):
             self.buffer = np.concatenate([self.buffer, np.zeros(OUT_RATE * 4, np.float32)])
         chunk = self.buffer[self._samples:self._samples + FRAME].copy()
-        if self.bed is not None:
-            idx = (np.arange(self._samples, self._samples + FRAME) // 3) % len(self.bed)
-            chunk += self.bed[idx]
         self.sent.append(chunk[::3])
         pcm = (np.clip(chunk, -1, 1) * 32767).astype(np.int16)
         frame = av.AudioFrame.from_ndarray(np.stack([pcm, pcm], axis=1).reshape(1, -1), format="s16", layout="stereo")

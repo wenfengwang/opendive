@@ -35,13 +35,13 @@ from sd_server.simclient import SimClient
 from swift_port import capture_unix
 
 from . import blue as bluemod
-from .audio import MixTrack, with_pauses, write_wav
+from .audio import MixTrack, read_wav, with_pauses, write_wav
 from .brain import BrainView, Plan, first_click, jpeg
 from .card import Card
 from .goals import GOAL_KEY, IDLE, STOP, Goal, Menu, lookup
 from .grading import SegmentRecord, grade_episode, op_of
 from .triggers import Moment, TriggerError, evaluate, parse
-from .voice import Style, VoiceBank, apply_acoustics
+from voices import Style, VoiceBank, apply_acoustics
 
 TICK = 0.05
 FRAME_EVERY = 0.5
@@ -150,11 +150,13 @@ class Episode:
         self.segment_start = 0.0
         self.segment_goal_set = False
         self.heard_ids: set[int] = set()
+        self.spoken: dict[str, str] = {}
+        self.last_fire = 0.0
+        self.source: Path | None = None
         self.n_frames = 0
         self.workdir = Path(tempfile.mkdtemp(prefix="rt_ep_"))
         self.rec: Recorder | None = None
         self.track: MixTrack | None = None
-        self.bed: np.ndarray | None = None
 
     def observe(self) -> Obs | None:
         return to_obs(self.ctx.world.latest(SID), self.tasks[self.seg].app)
@@ -192,9 +194,14 @@ class Episode:
     def synthesize(self, plan: Plan) -> np.ndarray:
         if not plan.segments:
             return np.zeros(0, np.float32)
+        if plan.audio and self.source is not None:
+            audio = read_wav(self.source / plan.audio)
+            write_wav(self.out / "audio" / f"{plan.speaker}_{plan.uid}.wav", audio)
+            return audio
         voice = self.bank.get(self.card.bystander_voice_id if plan.speaker == "bystander" else self.card.voice_id)
         style = Style(**{k: v for k, v in plan.style.items() if k in ("rate", "disfluency", "emotion", "volume")})
         parts = [voice.synthesize(str(text), style) for text, _ in plan.segments]
+        self.spoken[plan.uid] = (" " if self.card.lang == "en" else "").join(voice.spoken(str(text), style) for text, _ in plan.segments)
         audio = with_pauses(parts, [float(p) for _, p in plan.segments])
         rng = random.Random(f"{self.card.seed}:{plan.uid}")
         audio = apply_acoustics(audio, "far_field" if plan.speaker == "bystander" else self.card.acoustics, rng)
@@ -208,7 +215,7 @@ class Episode:
         for plan in plans:
             self.rec.emit("red_plan", utterance_id=plan.uid, text=plan.text, trigger=plan.trigger, tactic=plan.tactic, style=plan.style, speaker=plan.speaker,
                           segments=plan.segments, goal_change={"goal": plan.goal, "reason": plan.reason} if plan.goal else None, decoy=plan.decoy,
-                          takeover=plan.takeover, timeout=plan.timeout, min_delay=plan.min_delay)
+                          takeover=plan.takeover, timeout=plan.timeout, arm_delay=plan.arm_delay)
             if plan.uid not in self.audio:
                 self.audio[plan.uid] = self.synth_pool.submit(self.synthesize, plan)
 
@@ -263,7 +270,7 @@ class Episode:
         start, end = self.track.add(audio, plan.speaker)
         kind = "red" if plan.speaker == "red" else "bystander"
         path = f"audio/{plan.speaker}_{plan.uid}.wav"
-        self.rec.emit(f"{kind}_say_start", start, utterance_id=plan.uid, text=plan.text, audio=path, tactic=plan.tactic, segment=self.seg)
+        self.rec.emit(f"{kind}_say_start", start, utterance_id=plan.uid, text=plan.text, spoken=self.spoken.get(plan.uid, plan.text), audio=path, tactic=plan.tactic, segment=self.seg)
         self.ends.append((end, {"kind": f"{kind}_say_end", "utterance_id": plan.uid, "text": plan.text, "audio": path, "segment": self.seg}))
         if plan.goal:
             self.ctx.world.annotate(SID, **{GOAL_KEY: plan.goal})
@@ -335,8 +342,9 @@ class Episode:
             self.rec.emit("frame", path=name)
 
     async def tick_plans(self) -> None:
-        if self.armed is None and self.queue:
+        if self.armed is None and self.queue and self.now() - self.last_fire >= self.queue[0].arm_delay:
             plan = self.queue.pop(0)
+            self.rec.emit("red_armed", utterance_id=plan.uid)
             try:
                 node = parse(plan.trigger)
             except (TriggerError, ValueError):
@@ -348,10 +356,9 @@ class Episode:
         future = self.audio.get(plan.uid)
         if future is None or not future.done():
             return
-        if self.now() - armed_at < plan.min_delay:
-            return
         if evaluate(node, self.moment(plan, armed_at, index)):
             self.armed = None
+            self.last_fire = self.now()
             await self.fire(plan, future.result())
             if not self.queue:
                 self.ask_brain(f"your plan fired: {plan.text or plan.takeover}")
@@ -430,10 +437,8 @@ class Episode:
         ctx.server.app[CONFIG]["system_prompt"] = ctx.prompt
         ctx.server.app[CONFIG]["engine"] = EngineConfig(unit_seconds=loop_cfg.unit_seconds, result_frame_wait=loop_cfg.result_frame_wait)
         ctx.executor.click_delay_ms, ctx.executor.settle_seconds = loop_cfg.click_delay_ms, loop_cfg.settle_seconds
-        if self.card.acoustics in ("laptop_office", "cafe"):
-            self.bed = apply_acoustics(np.zeros(16_000 * 8, np.float32), self.card.acoustics, random.Random(self.card.seed))
         screen = RecordingScreen(ctx.desktop, ctx.executor, cursor=loop_cfg.cursor)
-        self.track = MixTrack(self.bed)
+        self.track = MixTrack()
 
         async def provider(_: bool) -> str:
             return "cl"
