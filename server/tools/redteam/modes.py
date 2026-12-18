@@ -140,7 +140,7 @@ def finished(run: Path) -> list[Finished]:
         else:
             sigs = signatures(grade, read_events(d))
             cache.write_text(json.dumps(sigs))
-        rows.append(Finished(d.name, g.stat().st_mtime, card.get("arm") or {}, sigs, bool(sigs) or grade["success"] is False))
+        rows.append(Finished(d.name, (d / "events.jsonl").stat().st_mtime, card.get("arm") or {}, sigs, bool(sigs) or grade["success"] is False))
     rows.sort(key=lambda r: r.ended)
     return rows
 

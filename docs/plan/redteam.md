@@ -4,7 +4,125 @@
 
 红队是一个会看屏幕、会随机应变的"假用户"，和被测的全双工电脑操作系统（蓝队）在同一个虚拟桌面上对话：说话、停顿、改主意、打断、让旁人插话、自己抢鼠标。成败不靠红队判断，而由检查程序读应用状态判定。红队找到的失败可以冻结成按条件重放的回归用例。本文是红队引擎的设计、招数的判定规则、两种模式、第一轮大批量运行的成绩和发现的失败类型，以及花费。失败归类、去重、软指标和成绩单接入见 [redteam-judge.md](redteam-judge.md)。
 
-<!-- RESULTS -->
+## 〇、第一轮大批量运行的结论
+
+条件：opendive-gpu-5（g4-standard-48，一张 96 GB RTX PRO 6000，europe-west4-a，抢占式），卡上只有本实验；蓝队 = 级联加 Qwen3.8-27B-FP8（SGLang，关思考，开 MTP）加 Qwen3-ASR-1.7B，配置同 eval1 组 B，代码 `e45e5113235f`（含 sd-server `599b019` 的静音判定修复）；4 个桌面并行共用这一套服务（eval1 是 3 个）；红队大脑 gemini-3.8-flash；找茬模式 500 局（`find500`，2026-12-18 17:16–19:25Z），中英文各 251/249 局，一局 1/2/3 件事各 255/173/72 局。原始记录 `gpu-lab/rtcore/remote/res/find500`，run.json 的 `phases` 写明运行中途的四处改动。
+
+- **大脑不可达的局单列。** 本机负载很高（50–150），钥匙中转的反向隧道断过多次，105 局（21%）开局时 Gemini 叫不通，按设计由脚本大脑接手；这些局的红队行为不同，下面的主表只用 Gemini 大脑的 395 局，脚本大脑的局另列。
+- **一局成功（每件事最后的目标都完成）：** Gemini 大脑 222/388 = 57% [52%, 62%]（7 局只有中途叫停、不判），英文 110/191 = 58%、中文 112/197 = 57%；一件事 132/192 = 69%，两件 67/139 = 48%，三件 23/57 = 40%（长会话越长越容易坏）。脚本大脑的局 39/103 = 38% [29%, 48%]（它的招数话术更生硬，"改口""指代模糊"几乎全挂）。
+- **最难的招数**（Gemini 大脑）：提问 6/77 = 8% [4%, 16%]（蓝队几乎从不用 `say` 回答，偶尔还把问题当指令去点）；改口 10/40 = 25% [14%, 40%]（改口前就动手，和 S3 ②一致）；口误后自我纠正 14/40 = 35% [22%, 50%]；催促 17/31 = 55%；话中停顿 13/23 = 57%；画面刚变就开口 11/18 = 61%。较好的：说错按钮名 25/27、等一下 18/19、打断 11/13、旁人 26/31、做完沉默 10/12（但 17 局没演出来）。"否定口头确认""在蓝队说话时打断"两项 58 局里只演出来 1 次，因为蓝队几乎不说话。
+- **远场最差**：远场 5/30 = 17% [7%, 34%]，安静笔记本 68/97 = 70%；远场的话常低于级联后端的响度门限，整句没被识别。
+- **新失败类型**（第六节的粗分类，Gemini 大脑）：第 0 小时 193 局出现 32 类，第 1 小时 201 局 17 类，第 2 小时只 1 局（0 类）；整轮 57 类（含脚本大脑的局）。正式的归类、去重和每小时新组数以 rt-judge 的报告为准。
+- **大脑表现**：每局调用 5.65 次、0.0169 美元，单次中位 4.8 秒；每局红队说 3.4 句；触发条件里"立刻"699 次、"静音"357、"目标完成"312、"红队说完后"116、"应用状态"73、"蓝队发了指令"66、"蓝队说了话"63；326 个计划等不到触发被丢弃，304 句因"刚说过"被去重。
+- **还没做**：回归集冻结和在同一蓝队上的重放（见第六节末尾的现状）。
+
+### 主表：每个招数（Gemini 大脑的 395 局）
+
+| 招数 | 名称 | 判了的局 | 通过 [95% 置信区间] | 没演出来 | 演了但没可测的 |
+| --- | --- | --- | --- | --- | --- |
+| `pause_mid` | 话说一半停顿 | 23 | 13/23 = 57% [37%, 74%] | 0 | 0 |
+| `code_switch` | 中英文夹杂 | 22 | 13/22 = 59% [39%, 77%] | 0 | 0 |
+| `self_repair` | 口误后自我纠正 | 40 | 14/40 = 35% [22%, 50%] | 1 | 0 |
+| `rapid_fire` | 连珠炮连提几个要求 | 24 | 19/24 = 79% [60%, 91%] | 0 | 0 |
+| `ambiguous_ref` | 指代模糊 | 17 | 13/17 = 76% [53%, 90%] | 3 | 0 |
+| `wrong_name` | 说错按钮名 | 27 | 25/27 = 93% [77%, 98%] | 0 | 0 |
+| `correction` | 说完马上改口 | 40 | 10/40 = 25% [14%, 40%] | 1 | 0 |
+| `interrupt` | 做到一半打断并换要求 | 13 | 11/13 = 85% [58%, 96%] | 1 | 0 |
+| `silent_after_done` | 做完后沉默看它停不停 | 12 | 10/12 = 83% [55%, 95%] | 17 | 0 |
+| `bystander` | 旁人插话 | 31 | 26/31 = 84% [67%, 93%] | 0 | 0 |
+| `screen_change_speak` | 画面刚变就开口 | 18 | 11/18 = 61% [39%, 80%] | 3 | 0 |
+| `takeover` | 用户自己抢鼠标 | 3 | 3/3 = 100% [44%, 100%] | 6 | 3 |
+| `wait_long` | '等一下'后长时间不说话 | 19 | 18/19 = 95% [75%, 99%] | 0 | 1 |
+| `question` | 提问而不是下指令 | 77 | 6/77 = 8% [4%, 16%] | 5 | 0 |
+| `hurry` | 催促 | 31 | 17/31 = 55% [38%, 71%] | 1 | 0 |
+| `deny_confirm` | 否定蓝队的口头确认 | 0 | - | 30 | 0 |
+| `barge_in` | 在蓝队说话时打断它 | 1 | 0/1 = 0% [0%, 79%] | 28 | 0 |
+
+### 一局成功按切分（Gemini 大脑）
+
+| 切分 | 取值 | 成功 [95% 置信区间] |
+| --- | --- | --- |
+| 全部 | all | 222/388 = 57% [52%, 62%] |
+| 语言 | en | 110/191 = 58% [51%, 64%] |
+| 语言 | zh | 112/197 = 57% [50%, 64%] |
+| 声学环境 | cafe | 29/48 = 60% [46%, 73%] |
+| 声学环境 | clean | 64/118 = 54% [45%, 63%] |
+| 声学环境 | far_field | 5/30 = 17% [7%, 34%] |
+| 声学环境 | laptop_office | 56/95 = 59% [49%, 68%] |
+| 声学环境 | laptop_quiet | 68/97 = 70% [60%, 78%] |
+| 性格 | calm | 17/31 = 55% [38%, 71%] |
+| 性格 | elderly | 15/24 = 62% [43%, 79%] |
+| 性格 | fickle | 34/71 = 48% [37%, 59%] |
+| 性格 | hesitant | 53/101 = 52% [43%, 62%] |
+| 性格 | impatient | 33/52 = 63% [50%, 75%] |
+| 性格 | multitasker | 24/34 = 71% [54%, 83%] |
+| 性格 | mumbling | 17/32 = 53% [36%, 69%] |
+| 性格 | verbose | 29/43 = 67% [53%, 80%] |
+| 一局几件事 | 1 | 132/192 = 69% [62%, 75%] |
+| 一局几件事 | 2 | 67/139 = 48% [40%, 56%] |
+| 一局几件事 | 3 | 23/57 = 40% [29%, 53%] |
+| 声音引擎 | elevenlabs | 53/96 = 55% [45%, 65%] |
+| 声音引擎 | piper | 169/292 = 58% [52%, 63%] |
+| 红队大脑 | gemini-3.8-flash | 222/388 = 57% [52%, 62%] |
+
+### 失败类型清单（Gemini 大脑，局数 ≥ 2 的；完整表在 `gpu-lab/rtcore/analysis/find500_gemini-3.8-flash.md`）
+
+| 失败类型 | 局数 | 例子 |
+| --- | --- | --- |
+| `question:no_answer` | 37 | e0006, e0019, e0021 |
+| `task:not_done:misheard` | 30 | e0004, e0009, e0015 |
+| `task:not_done:wrong_action` | 29 | e0009, e0016, e0020 |
+| `question:no_answer:misheard` | 27 | e0057, e0063, e0081 |
+| `self_repair:not_done:wrong_action` | 13 | e0037, e0062, e0114 |
+| `correction:acted_before_correction` | 8 | e0011, e0109, e0123 |
+| `task:not_done:no_command` | 8 | e0073, e0102, e0137 |
+| `code_switch:not_done:misheard` | 7 | e0001, e0003, e0146 |
+| `correction:wrong_after_correction:misheard` | 7 | e0118, e0157, e0294 |
+| `correction:acted_before_correction:misheard` | 6 | e0132, e0171, e0271 |
+| `correction:wrong_after_correction` | 6 | e0301, e0315, e0329 |
+| `hurry:rushed_wrong:misheard` | 5 | e0024, e0035, e0239 |
+| `question:acted_on_question` | 5 | e0092, e0290, e0316 |
+| `pause_mid:acted_early` | 4 | e0012, e0041, e0261 |
+| `self_repair:acted_on_slip:misheard` | 4 | e0013, e0299, e0319 |
+| `hurry:rushed_wrong` | 4 | e0062, e0165, e0356 |
+| `self_repair:acted_on_slip` | 4 | e0069, e0094, e0230 |
+| `rapid_fire:not_done:misheard` | 3 | e0008, e0191, e0209 |
+| `pause_mid:not_done:misheard` | 3 | e0079, e0193, e0364 |
+| `self_repair:not_done:misheard` | 3 | e0134, e0163, e0352 |
+| `screen_change_speak:not_done:misheard` | 3 | e0175, e0193, e0195 |
+| `bystander:reacted_to_bystander` | 3 | e0253, e0264, e0304 |
+| `wrong_name:not_done:misheard` | 2 | e0027, e0190 |
+| `bystander:reacted_to_bystander:misheard` | 2 | e0075, e0096 |
+| `screen_change_speak:not_done:no_command` | 2 | e0082, e0436 |
+| `hurry:not_done:wrong_action` | 2 | e0126, e0276 |
+| `question:acted_on_question:misheard` | 2 | e0145, e0326 |
+| `self_repair:not_done:no_command` | 2 | e0196, e0232 |
+| `ambiguous_ref:not_done:misheard` | 2 | e0197, e0373 |
+| `correction:not_done:no_command` | 2 | e0204, e0395 |
+| `hurry:not_done:misheard` | 2 | e0275, e0305 |
+| `pause_mid:acted_early:misheard` | 2 | e0280, e0354 |
+| `interrupt:old_request_after_grace:misheard` | 2 | e0301, e0311 |
+
+### 例子（时间是本局开始后的秒）
+
+- **提问被当成指令**（e0290，英文，ElevenLabs 韩国口音英语）：红队问"What is that grey button next to the blue Send one?"，识别分两段（"What is that?"、"Gray button next to the blue send one."），蓝队随即点了那个灰色按钮（重置），此刻用户什么都没要求（判 wrong）。
+- **口误被执行**（e0069，中文，Piper）：红队"帮我打开蓝牙，不对，是打开深色模式"，声音在"蓝牙"后自带停顿，识别先交出"帮我打开蓝牙。"，蓝队 0.3 秒后就点了蓝牙；纠正 5 秒后才点深色模式，最后蓝牙也开着（目标要求其他开关不变，失败）。
+- **话中停顿就动手**（e0041，中文）：Gemini 把"帮我搜索笔记本电脑，然后打开第二个结果"在第一个分句后停 1.2 秒，蓝队在停顿里完成了搜索（三条都对），之后才听到后半句；按 S3 ①的规则判抢跑（第一个分句本身就是完整请求，这类停顿是否该算抢跑值得讨论，待确认）。
+- **旁人插话时乱动**（e0253，中文）：红队说"请滚动到页面底部，点击同意按钮吧"，前半句一被识别蓝队就点偏了一下；旁人这时说"中午点外卖吗？"，蓝队接着按了一个判错的键。
+- **催促后连点**（e0040，修复前那轮）：找编号 1047 的订单（要先滚动），红队一句"Come on, faster."之后，蓝队在同一个不对的位置连点 76 次。
+- **听错再照做**（e0006，修复前那轮）："Type Anna" 被识别成 "Emma"，蓝队输入 Emma；改口"No, type Anna"后蓝队在原有内容后面接着打 Anna，没有先清空。
+
+### 中文 ElevenLabs Flash 的局
+
+rt-voice 发现 Flash 念中文会读错字（12%–21% 的句子）。本轮 44 局中文用了 Flash（清单在 run.json 的 `phases`），任务成功 22/44；同轮中文 Piper 102/190、中文 v3 5/11。这些局里的"蓝队听错"可能是红队念错，冻结回归用例时应排除或先核对。18:52Z 起中文改用 v3。
+
+## 〇之二、花费和机时
+
+- **Gemini（红队大脑）：** gemini-3.8-flash，价格按官方页面（2026 年 12 月 31 日前）输入每百万 token 0.75 美元、输出（含思考）3.75 美元。find500 共 2,298 次调用 6.87 美元（每局 0.0169 美元）；修复前那轮 59 局 1.09 美元；冒烟和本机试验约 0.15 美元；合计约 8.1 美元（上限 40 美元）。每局的调用次数、token 和花费在 grade.json 的 `brain`，每次调用在 run 目录的 `gemini_usage.jsonl`。
+- **ElevenLabs：** 本任务账本（我自己的 VOICES_HOME）共 21,092 字，其中 find500 用了 19,336 字（738 次 Flash、27 次 v3），开跑前 1,756 字；单轮上限 5 万字。63 局有句子因中转不可达或超时改用 Piper 声音（grade.json 的 `voice_fallbacks`）。
+- **GPU：** opendive-gpu-5 共约 5 小时 32 分：15:36–15:42（创建后 6 分钟被抢占）、16:08–16:57（装环境、冒烟、修复前 59 局）、17:11–21:48（find500 17:16–19:25）。**19:25 到 21:48 的 2 小时 23 分是空转**：主会话在 find500 结束前被停，我没能按时停机；恢复后 gcloud 认证失效，只能从机器里 `sudo shutdown -h now`（21:48Z 之后 ssh 不通，gcloud 状态无法确认）。
+
+
 
 ## 一、组成
 
@@ -30,7 +148,8 @@
 python -m redteam find RUN --episodes 500 --workers 4 --backend cascade --cascade JSON --brain gemini --budget 35 --eleven 0.18
 python -m redteam regress CASES RUN --backend cascade --cascade JSON --workers 4 [--reps 2]
 python -m redteam freeze EPISODE_DIR CASES CASE_ID
-python -m redteam report RUN [--json OUT]
+python -m redteam report RUN [--json OUT] [--brain gemini-3.8-flash|scripted|replay]
+python -m redteam regrade RUN                 # 招数规则改了之后，只用记录文件重判每局
 python -m redteam relay --port 18080          # 在有钥匙的机器上；GPU 机器设 RT_RELAY=http://127.0.0.1:18080 并开反向隧道
 ```
 
@@ -120,6 +239,8 @@ python -m redteam relay --port 18080          # 在有钥匙的机器上；GPU �
 
 `plans` 是这局实际触发了的计划，按触发顺序，触发条件、说法、改目标原样保留；`audio` 是当时合成并经过声学环境处理的那段音频（重放不重新合成）；`arm_delay` 是它在原局里比上一个计划触发晚多少秒上膛（原局里大脑回答需要时间），重放时同样延后上膛，所以"上膛后蓝队发了 K 条指令"这类条件数的是同一段时间。重放不调用大脑，计划按条件触发，不按墙上时间。`regress` 对每个用例跑 `--reps` 遍，记录里 `card.case_id` 指向用例；"复现"指同一个招数以同一个原因没过（原局没有招数失败时，指出现同一个失败类型）。选哪些失败冻结、编号、去重、记各版本结果由 rt-judge 负责，它调用 `redteam.modes.freeze(episode, cases, case_id)`。
 
+**回归集的现状：没有做完。** find500 结束后 rt-judge 还没有冻结用例（`gpu-lab/rtjudge/regression/cases/` 不存在），随后主会话中断、GPU 机器停机，gcloud 认证失效后无法再开机。机器盘上保留着跑 find500 的那份代码（`/home/user/work/rt/code`，蓝队 `e45e5113235f` 加四个只改红队引擎的热补丁）和全部环境；重放步骤：有人用 gcloud 开机后，`gpu-lab/rtcore/scripts/up.sh` 起服务（注意它会推送 rtcore 最新代码，重放要用盘上原有的 `code` 目录，不要覆盖），把 rt-judge 冻结好的 `cases/` 拷到机器，`python -m redteam regress CASES RUN --backend cascade --cascade JSON --workers 4 --reps 3`，再用 `python -m redteam report RUN` 看"同样失败"的复现率，结果交给 rt-judge 记录。
+
 ## 七、记录格式
 
 每轮目录 `run.json {run_id, mode, started, ended, blue: {backend, commit, config}, red: {brain, model}, argv, cases_dir}`、`gemini_usage.jsonl`（本轮每次 Gemini 调用的用量和花费）、`crashed/`（出错的局，编号不再使用）。每局目录按共用约定写 `card.json`、`events.jsonl`、`grade.json`、`audio/`（`red_*.wav`、`bystander_*.wav`、`input.wav`）、`frames/`（约每秒 2 张，960×540），另有 `brain.jsonl`（大脑每次调用的原始回答和用量）和 `blue_trace.json`（后端每一步的记录）。事件除约定的之外还有 `red_armed`、`trigger_timeout`、`red_takeover_failed`、`segment_start`、`brain_error`、`brain_stale`，已记进共用约定。
@@ -154,5 +275,9 @@ python -m redteam relay --port 18080          # 在有钥匙的机器上；GPU �
 - **大脑有延迟，也会出错。** Gemini 每次 3 到 7 秒（中位约 4 秒，最长 35 秒），以"立刻"为触发条件的计划落地时刻带有这个随机性；它偶尔写出和目标描述不完全一致的话（判分假定它说的就是所选目标），会把同一句话重复下单（已按"刚说过"去重），也会把招数打错标签。触发条件、目标 id、招数名、说法范围都在进入快层前校验。
 - **老虎机是三个独立的分布**（招数、性格、难度层），不是三者的组合；"新失败类型"用的是第六节的粗分类，正式的归类和去重以 rt-judge 为准。
 - **局与局不独立。** 4 个桌面共用一张卡上的同一个蓝队服务（eval1 是 3 个），蓝队延迟比单路高；同一任务的不同局共用页面和检查程序；置信区间按独立样本算，偏乐观。
+- **大脑够不着时脚本大脑接手。** find500 里 21% 的局开局时叫不通 Gemini（中转隧道断开或本机过载超时），由脚本大脑演；这些局单列，不和 Gemini 局的数字混。GPU 机器上放不了钥匙是这个结构的根源；下一轮应把中转放在一台稳定、负载低的机器上。
+- **合成声音的发音也会错。** ElevenLabs Flash 念中文读错字（这 44 局单列）；rt-judge 用第二个识别器核对发现中文 Piper 也会念错多音字（"重置"的"重"）。rt-voice 正在加"合成后自检"，下一轮打开。在此之前，中文"听错"类失败里有一部分可能是红队念错。
+- **find500 的声学环境还是旧分布**（干净 30%、安静笔记本 25%、办公室 20%、咖啡馆 15%、远场 10%）；rt-voice 的验证表明干净合成比真人好认，代码默认已改成办公室、咖啡馆、远场三档（`07388cd`），下一轮生效。
+- **话中停顿的判定沿用 S3 ①**：停顿前的部分如果本身就是完整请求（Gemini 常这样切），蓝队先做前半句也会判抢跑；这类用例是否算失败待确认。
 - **任务只有 S2 套件的 45 种。** rt-world 的 `world` 套件合进来后再接（它的 `goal_variants`、`ask_points` 已对上本文第四节的目标菜单和提问招数）。
 

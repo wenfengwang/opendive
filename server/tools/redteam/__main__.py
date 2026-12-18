@@ -218,6 +218,7 @@ def main() -> None:
     rep = sub.add_parser("report")
     rep.add_argument("run")
     rep.add_argument("--json")
+    rep.add_argument("--brain", help="only episodes whose red team ran on this brain (gemini-3.8-flash, scripted, replay)")
     rg = sub.add_parser("regrade")
     rg.add_argument("run")
     rl = sub.add_parser("relay")
@@ -246,7 +247,7 @@ def main() -> None:
     elif args.cmd == "report":
         from .report import report
 
-        text, data = report(Path(args.run))
+        text, data = report(Path(args.run), args.brain)
         print(text)
         if args.json:
             Path(args.json).write_text(json.dumps(data, ensure_ascii=False, indent=1))

@@ -20,18 +20,22 @@ def rate(k: int, n: int) -> str:
     return f"{k}/{n} = {k / n:.0%} [{lo:.0%}, {hi:.0%}]"
 
 
-def episodes(run: Path) -> list[tuple[Path, dict, dict, list[dict]]]:
+def episodes(run: Path, brain: str | None = None) -> list[tuple[Path, dict, dict, list[dict]]]:
     out = []
     for d in sorted(p for p in run.iterdir() if p.is_dir()):
         if (d / "grade.json").exists():
-            out.append((d, json.loads((d / "card.json").read_text()), json.loads((d / "grade.json").read_text()), read_events(d)))
+            grade = json.loads((d / "grade.json").read_text())
+            if brain is None or grade.get("brain", {}).get("model") == brain:
+                out.append((d, json.loads((d / "card.json").read_text()), grade, read_events(d)))
     return out
 
 
-def report(run: Path) -> tuple[str, dict[str, Any]]:
+def report(run: Path, brain: str | None = None) -> tuple[str, dict[str, Any]]:
+    """`brain`: only the episodes whose red team ran on that brain (the scripted brain takes over when Gemini cannot be reached)."""
     meta = json.loads((run / "run.json").read_text()) if (run / "run.json").exists() else {}
-    eps = episodes(run)
-    errors = sum(1 for d in run.iterdir() if d.is_dir() and not (d / "grade.json").exists())
+    eps = episodes(run, brain)
+    errors = sum(1 for d in run.iterdir() if d.is_dir() and d.name != "crashed" and not (d / "grade.json").exists()) + \
+        (sum(1 for _ in (run / "crashed").iterdir()) if (run / "crashed").exists() else 0)
     lines = [f"# Red team run {run.name} ({meta.get('mode', '?')})", "",
              f"Blue: {json.dumps(meta.get('blue', {}), ensure_ascii=False)}", f"Red brain: {meta.get('red', {})}",
              f"Episodes graded: {len(eps)}; without a grade (crashed or running): {errors}", ""]
@@ -81,7 +85,7 @@ def report(run: Path) -> tuple[str, dict[str, Any]]:
     lines += [f"| {s} | {n} | {', '.join(examples[s])} |" for s, n in sigs.most_common()]
     data["failure_types"] = {s: {"n": n, "examples": examples[s]} for s, n in sigs.items()}
     if meta.get("mode") == "find" and eps:
-        rows = finished(run)
+        rows = [r for r in finished(run) if brain is None or r.episode in {d.name for d, _, _, _ in eps}]
         hours = hourly(rows, meta.get("started", rows[0].ended))
         lines += ["", "## New failure types per hour", "", "| hour | episodes | failed | new types |", "|---|---|---|---|"]
         lines += [f"| {h['hour']} | {h['episodes']} | {h['failed']} | {h['new_types']} |" for h in hours]
