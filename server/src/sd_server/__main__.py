@@ -56,6 +56,8 @@ def main() -> None:
                                                             "(nothing but say, move, wait or none) and both are heard as one; default off")
     parser.add_argument("--addressee", choices=["off", "text"], default="off", help="cascade backend: also ask the executor's server whether the speech was meant "
                                                                                      "for the assistant, and do nothing when it was not; needs a judge")
+    parser.add_argument("--exec-guide", choices=["off", "on"], default="off", help="cascade backend: working rules (find what is off screen, wait for a change, "
+                                                                                  "drag, clear what covers the target) and the drag and release commands in the executor's prompt")
     args = parser.parse_args()
 
     logging.basicConfig(level=logging.INFO)
@@ -85,7 +87,7 @@ def main() -> None:
         from .cascade.backend import cascade_backend
         from .cascade.prompt import executor_prompt
 
-        system_prompt = executor_prompt(args.exec_lines, described=grounder is not None)
+        system_prompt = executor_prompt(args.exec_lines, described=grounder is not None, guide=args.exec_guide == "on")
         backend = lambda: cascade_backend(args.chat_url, args.chat_model, args.asr_url, args.asr_model, asr_language=args.asr_language, extra=args.chat_extra,
             lines=args.exec_lines, judge=args.judge, judge_url=args.judge_url, judge_model=args.judge_model, reflex=args.reflex == "on",
             reflex_rules=args.reflex_rules, seconds=args.turn_seconds, patience=args.turn_patience, correction_window=args.correction_window,

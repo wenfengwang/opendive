@@ -104,6 +104,7 @@ def cascade_from(options: dict, turn_seconds: float, turn_patience: float | None
     from sd_server.cascade.backend import cascade_backend
 
     given = dict(options)
+    given.pop("guide", None)
     return cascade_backend(given.pop("chat_url"), given.pop("chat_model"), given.pop("asr_url", "http://127.0.0.1:30001/v1"), given.pop("asr_model", "Qwen/Qwen3-ASR-1.7B"),
                            seconds=turn_seconds, patience=turn_patience, **given)
 
@@ -129,11 +130,17 @@ def make_backend(kind: str, *, silence_units: int, temperature: float, pause: Ca
     return TurnBackend(respond, silence_units=silence_units)
 
 
+def cascade_prompt(options: dict) -> str:
+    """The prompt name of the cascade with `options`: `cascade:LINES`, or `cascade:LINES:guide` when `guide` is set."""
+    return f"cascade:{options.get('lines', 4)}" + (":guide" if options.get("guide") else "")
+
+
 def prompt_text(name: str) -> str:
     if name == "turn":
         return TURN_PROMPT
     if name.startswith("cascade"):
         from sd_server.cascade.prompt import executor_prompt
 
-        return executor_prompt(int(name.partition(":")[2] or 4))
+        lines, _, guide = name.partition(":")[2].partition(":")
+        return executor_prompt(int(lines or 4), guide=guide == "guide")
     return next(d / name for d in PROMPTS if (d / name).exists()).read_text()

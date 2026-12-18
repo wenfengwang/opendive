@@ -138,7 +138,7 @@ def oracle_line(case: dict) -> str:
 def method(backend: str, url: str, model: str, fake: FakeChat | None, holder: dict, patience: float | None = PATIENCE, cascade: dict | None = None) -> dict:
     if backend == "cascade":
         assert cascade
-        build = lambda config: (cascade_from(cascade, 0.25, patience), executor_prompt(cascade.get("lines", 4)))
+        build = lambda config: (cascade_from(cascade, 0.25, patience), executor_prompt(cascade.get("lines", 4), guide=bool(cascade.get("guide"))))
     elif backend == "scripted":
         build = lambda config: (GatedTurnBackend(lambda *a: iter([oracle_line(config["case"])]), SilenceWindow(2.5)), TURN_PROMPT)
     elif backend == "fake":
