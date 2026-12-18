@@ -1,0 +1,23 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Orders</title><link rel="stylesheet" href="/static/base.css"><script src="/static/world.js"></script></head>
+<body><header><h1 id="h"></h1></header><main id="m" style="max-width:900px"></main>
+<script>
+const D = { en: { orders: "All orders", order: "Order", items: "items", open: "Open", opened: "Opened order", profile: "Your profile", edit: "Edit profile", editing: "Editing profile.", about: "About", body: "Profile details, activity and settings for your account are listed below. Scroll to read the full history." },
+  zh: { orders: "全部订单", order: "订单", items: "件商品", open: "打开", opened: "已打开订单", profile: "个人资料", edit: "编辑资料", editing: "正在编辑资料。", about: "简介", body: "下面列出了你账户的资料、动态和设置。向下滚动可以查看完整记录。" } };
+const T = W.t(D), m = document.getElementById("m"), mode = W.q.get("mode"), h = document.getElementById("h");
+if (mode === "find") {
+  h.textContent = T.orders;
+  const target = parseInt(W.q.get("target") ?? "1047");
+  let opened = null;
+  for (let n = 1001; n <= 1060; n++) { const row = document.createElement("div"); row.className = "row card"; row.style.cssText = "margin-bottom:8px;padding:8px 16px"; row.id = "row_" + n;
+    row.innerHTML = `<b style="width:200px">${T.order} #${n}</b><span style="flex:1">${(n * 7) % 5 + 1} ${T.items} · $${((n * 37) % 180 + 20).toFixed(2)}</span>`;
+    const b = document.createElement("button"); b.textContent = T.open; b.dataset.r = "open_" + n; b.onclick = () => { opened = n; W.report(); }; row.appendChild(b); m.appendChild(row); }
+  W.extra = () => ({ opened, target, target_y: Math.round(document.getElementById("row_" + target).getBoundingClientRect().top), view_h: innerHeight });
+} else {
+  h.textContent = T.profile;
+  let edited = false;
+  const b = document.createElement("button"); b.textContent = T.edit; b.dataset.r = "edit"; b.onclick = () => { edited = true; b.textContent = T.editing; W.report(); }; m.appendChild(b);
+  for (let i = 1; i <= 10; i++) { const s = document.createElement("section"); s.innerHTML = `<h2>${T.about} ${i}</h2><p>${T.body}</p><p>${T.body}</p>`; m.appendChild(s); }
+  addEventListener("load", () => { scrollTo(0, document.body.scrollHeight); W.report(); });
+  W.extra = () => ({ edited, edit_y: Math.round(b.getBoundingClientRect().top) });
+}
+</script></body></html>

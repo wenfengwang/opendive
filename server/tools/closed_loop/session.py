@@ -37,7 +37,7 @@ from .tasks import EDITOR_RECTS, EditorApp, FilesApp, Obs, Task, WebApp, icon_bo
 from .world import Snapshot, World, WorldClock
 
 SID = "dev"
-ACTING = ("computer.click", "computer.text", "computer.type", "computer.press", "computer.hotkey", "computer.scroll")
+ACTING = ("computer.click", "computer.text", "computer.type", "computer.press", "computer.hotkey", "computer.scroll", "computer.drag", "computer.release")
 
 
 @dataclass
@@ -138,6 +138,13 @@ class SpeechTrack(MediaStreamTrack):
     def speech_end(self) -> float | None:
         return None if self.started is None else self.started + self.lead + self.seconds
 
+    def say(self, speech: np.ndarray) -> tuple[float, float]:
+        """Speaks `speech` from the next audio frame on; returns its wall-clock start and end."""
+        at = self._samples
+        self.wave = np.concatenate([self.wave[:at], np.zeros(max(0, at - len(self.wave)), np.float32), np.repeat(speech, 3), np.zeros(48_000 * 2, np.float32)])
+        start = (self.started or time.time()) + at / 48_000
+        return start, start + len(speech) / 16_000
+
     async def recv(self) -> av.AudioFrame:
         if self._start is None:
             self._start = time.monotonic()
@@ -160,7 +167,10 @@ def to_obs(snap: Snapshot | None, app: WebApp | EditorApp | FilesApp) -> Obs | N
     if isinstance(app, EditorApp):
         rects = EDITOR_RECTS
     elif isinstance(app, FilesApp):
-        rects = {"icon": icon_box(app.folders.index(snap.state["target"]))}
+        shown = app.listing(snap.state["title"])
+        rects = {f"icon:{name}": icon_box(i) for i, name in enumerate(shown)}
+        if snap.state["target"] in shown:
+            rects["icon"] = icon_box(shown.index(snap.state["target"]))
     else:
         rects = screen_rects(snap.rects, snap.geom)
     return Obs(snap.state, rects, snap.t, snap.vt)
@@ -233,16 +243,28 @@ def setup_app(ctx: Context, task: Task, clock: WorldClock, workdir: Path) -> App
         root = workdir / "fm"
         for name in app.folders:
             (root / name).mkdir(parents=True)
-        (root / "notes.txt").touch()
+        for name, children in app.tree:
+            for child in children:
+                (root / name / child).mkdir(parents=True)
+        for name in app.files:
+            (root / name).touch()
         d.launch_files(root)
         if not d.wait_window("fm", 20):
             raise RuntimeError("file manager did not start")
         d.maximize("fm")
-        target = "Photos" if task.lang == "en" else "图片"
-        observer = AppObserver(ctx.world, lambda: {"title": next((t for t in d.windows() if t in app.folders or t == "fm"), ""), "target": target})
+        known = {"fm", *app.folders, *(c for _, children in app.tree for c in children)}
+
+        def read_files() -> dict:
+            titles = d.windows()
+            title = next((t for t in titles if t in known), "")
+            steps = ("fm",) + app.path
+            target = steps[steps.index(title) + 1] if title in steps[:-1] else ""
+            return {"title": title, "target": target, "root": sorted(e.name for e in root.iterdir()), "dialogs": sorted(t for t in titles if t and t not in known)}
+
+        observer = AppObserver(ctx.world, read_files)
     else:
         path = workdir / "note.txt"
-        path.write_text("")
+        path.write_text(app.content)
         d.launch_mousepad(path)
         if not d.wait_window("Mousepad", 20):
             raise RuntimeError("editor did not start")
@@ -321,9 +343,18 @@ async def run_episode(ctx: Context, task: Task, cfg: Config, rep: int, workdir: 
 
     worker = asyncio.create_task(apply())
     hard_end = speech_end + cfg.max_after_speech
+    cue: dict[str, float] | None = None
     while True:
         await asyncio.sleep(0.1)
         now = time.time()
+        if task.cue and cue is None and now > speech_end:
+            seen = observe()
+            if seen is not None and task.cue_when(seen):
+                start, end = audio.say(ctx.clips[task.cue])
+                ctx.world.annotate(SID, cue=True)
+                cue = {"start": start, "end": end}
+                hard_end = max(hard_end, end + cfg.max_after_speech)
+                state["last_activity"] = end
         if now >= hard_end:
             break
         if commands and queue.empty() and now - state["last_activity"] >= cfg.quiet and now > speech_end + 2:
@@ -364,7 +395,7 @@ async def run_episode(ctx: Context, task: Task, cfg: Config, rep: int, workdir: 
                       "gate": c.gate, "status": c.status, "code": c.code, "grade": c.grade,
                       "capture_error_ms": None if c.captured is None or not sent else min(abs(c.captured - t) for t in sent) * 1000, "reason": c.reason, "slow": c.slow, "repeat": c.repeat, "age_ms": c.age_ms}
                      for c in commands],
-        "speech_end": speech_end, "grade": result, "unit_timings": [{k: t[k] for k in ("index", "prefill_ms", "first_text_ms", "generate_ms", "behind", "text")} for t in timings if t["text"] or t["generate_ms"] > 50],
+        "speech_end": speech_end, "cue": cue, "grade": result, "unit_timings": [{k: t[k] for k in ("index", "prefill_ms", "first_text_ms", "generate_ms", "behind", "text")} for t in timings if t["text"] or t["generate_ms"] > 50],
         "final_state": None if final is None else {k: v for k, v in final.state.items() if k != "clicks"},
         "history": [[t, o.vt, o.state, o.rects] for t, o in history if o is not None],
     }

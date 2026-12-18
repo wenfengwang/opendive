@@ -10,6 +10,7 @@ import argparse
 import asyncio
 import gzip
 import json
+import os
 import tempfile
 import traceback
 from pathlib import Path
@@ -17,8 +18,9 @@ from pathlib import Path
 from sd_server.model.qwen_turn import PATIENCE, parse_patience
 
 from .desktop import Desktop
-from .session import Config, Context, run_episode
-from .tasks import HEADLINE, TASKS
+from .policy import ScriptedPolicy
+from .session import SID, Config, Context, run_episode, to_obs
+from .tasks import HEADLINE, S2, TASKS
 from .tts import load
 
 
@@ -34,6 +36,8 @@ def done_keys(out: Path) -> set[tuple[str, int]]:
 def select(spec: str) -> list[str]:
     if spec == "headline":
         return [t.id for t in HEADLINE]
+    if spec == "s2":
+        return [t.id for t in S2]
     if spec == "all":
         return list(TASKS)
     return spec.split(",")
@@ -52,6 +56,14 @@ async def main_async(args: argparse.Namespace) -> None:
     cfg = Config(backend=args.backend, unit_seconds=args.unit_seconds, silence_units=args.silence_units, temperature=args.temperature,
                  freeze=args.freeze, reminder=args.reminder, turn=args.turn, stop=args.stop, turn_seconds=args.turn_seconds, turn_patience=args.turn_patience, tempo=args.tempo, gate=args.gate, prompt=args.prompt,
                  scripted=json.loads(args.scripted) if args.scripted else {})
+    holder: dict = {}
+    if args.backend == "fake":
+        from bench.fake_vllm import FakeChat
+        from bench.s1 import oracle
+
+        fake = FakeChat(oracle(holder))
+        os.environ["SD_OPENAI_URL"] = fake.url
+        cfg.backend = "qwen"
     desktop = Desktop(args.display)
     desktop.start()
     ctx = Context(desktop, load(Path(args.clips)))
@@ -63,6 +75,9 @@ async def main_async(args: argparse.Namespace) -> None:
     try:
         for task_id, rep in plan:
             workdir = Path(tempfile.mkdtemp(prefix="cl_ep_"))
+            if args.backend == "fake":
+                task = TASKS[task_id]
+                holder["policy"] = ScriptedPolicy(task, lambda task=task: to_obs(ctx.world.latest(SID), task.app), latency=0.0, jitter=0.0, idle="wait 100")
             try:
                 row = await run_episode(ctx, TASKS[task_id], cfg, rep, workdir)
             except Exception:
@@ -91,7 +106,7 @@ def main() -> None:
     p.add_argument("--rep-start", type=int, default=0)
     p.add_argument("--shard", type=int, default=0)
     p.add_argument("--shards", type=int, default=1)
-    p.add_argument("--backend", default="qwen", choices=["qwen", "scripted"])
+    p.add_argument("--backend", default="qwen", choices=["qwen", "scripted", "fake"], help="fake: the qwen path against a stand-in chat endpoint that answers like the scripted policy")
     p.add_argument("--freeze", action="store_true")
     p.add_argument("--reminder", action="store_true", help="append a reminder to every command-results text")
     p.add_argument("--turn", default="silence", choices=["silence", "draft"], help="silence: TurnBackend with --silence-units; draft: GatedTurnBackend with the draft policy")

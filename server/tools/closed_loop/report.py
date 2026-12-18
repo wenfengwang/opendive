@@ -68,7 +68,7 @@ def failure_mode(row: dict) -> str:
         return "repeat loop"
     if reasons.get("off_target"):
         return "wrong click target"
-    for key, name in (("wrong_text", "wrong text"), ("wrong_key", "wrong key"), ("wrong_scroll", "wrong scroll")):
+    for key, name in (("wrong_text", "wrong text"), ("wrong_key", "wrong key"), ("wrong_scroll", "wrong scroll"), ("wrong_drag", "wrong drag")):
         if reasons.get(key):
             return name
     if counts["late"]:

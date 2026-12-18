@@ -29,6 +29,8 @@ def test_click_scales_grid_to_frame_pixels():
     ("double 100,200", {"type": "computer.click", "button": "left", "count": 2, "at": [100, 100]}),
     ("rclick 0,1000", {"type": "computer.click", "button": "right", "at": [0, 500]}),
     ("move 1000,0", {"type": "computer.move", "x": {"absolute": 1000}, "y": {"absolute": 0}}),
+    ("drag 500,200", {"type": "computer.drag", "button": "left", "x": {"absolute": 500}, "y": {"absolute": 100}}),
+    ("release", {"type": "computer.release"}),
     ("scroll 300", {"type": "computer.scroll", "dy": 300, "dx": 0}),
     ("scroll -200,40", {"type": "computer.scroll", "dy": -200, "dx": 40}),
     ("press Return", {"type": "computer.press", "key": "enter"}),
@@ -126,7 +128,7 @@ def test_missing_capture_time_is_omitted():
 
 @pytest.mark.parametrize("line", [
     "Sure, I will click the button", "click 500 300", "click 1", "scroll down", "press", "hotkey cmd+", "wait soon",
-    "finish now", "drag 1,1", "",
+    "finish now", "drag 1", "release now", "",
 ])
 def test_unparseable_lines_are_rejected_and_produce_nothing(line):
     parser, out = run(line + "\n")

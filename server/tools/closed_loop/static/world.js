@@ -1,12 +1,13 @@
 (() => {
   const q = new URLSearchParams(location.search);
-  const W = window.W = { sid: q.get("sid") || "dev", lang: q.get("lang") || "en", q, clicks: [], state: {}, extra: () => ({}) };
+  const W = window.W = { sid: q.get("sid") || "dev", lang: q.get("lang") || "en", q, clicks: [], state: {}, extra: () => ({}), synced: false };
   let base = { vt: 0, at: performance.now(), rate: 1, paused: false };
   W.vt = () => (base.paused ? base.vt : base.vt + (performance.now() - base.at) * base.rate);
   const poll = async () => {
     try {
       const j = await (await fetch(`/vt?sid=${W.sid}`, { cache: "no-store" })).json();
       base = { vt: j.vt, at: performance.now(), rate: j.rate, paused: j.paused };
+      W.synced = true;
     } catch (e) {}
     setTimeout(poll, 25);
   };
@@ -28,7 +29,7 @@
       geom: { sx: screenX, sy: screenY, ow: outerWidth, oh: outerHeight, iw: innerWidth, ih: innerHeight },
     });
     const key = body.replace(/"vt":[^,]*,"t":[^,]*,/, "");
-    if (force || key !== last) { last = key; fetch(`/state?sid=${W.sid}`, { method: "POST", body, keepalive: true }).catch(() => {}); }
+    if (force || key !== last) { last = key; fetch(`/state?sid=${W.sid}`, { method: "POST", body, keepalive: body.length < 60000 }).catch(() => {}); }
   };
   W.report = () => send(true);
   setInterval(() => send(false), 50);

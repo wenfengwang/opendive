@@ -1,0 +1,37 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Search</title><link rel="stylesheet" href="/static/base.css"><script src="/static/world.js"></script>
+<style>.res{padding:10px 14px;border-bottom:1px solid #eee;cursor:pointer}.res:hover{background:#e8f0fe}.side{width:240px;flex:none}.side .row{margin:8px 0;cursor:pointer}</style></head>
+<body><header><h1 data-i="title"></h1><input type="text" id="q" data-r="search" autocomplete="off" style="width:420px"><button id="go" data-r="search_btn" data-i="go"></button></header>
+<main class="row" style="align-items:flex-start;gap:24px">
+<div class="side card"><b data-i="filters"></b>
+<div class="row" data-r="f_stock" id="f_stock"><div class="box" id="stockbox"></div><span data-i="stock"></span></div><div id="prices"></div></div>
+<div style="flex:1"><div id="count" style="color:#5f6368;margin-bottom:8px"></div><div class="card" id="list" style="padding:0"></div><div class="card" id="page" hidden style="margin-top:12px"></div></div></main>
+<script>
+const D = { en: { title: "Market", go: "Search", filters: "Filters", stock: "In stock only", any: "Any price", under50: "Under $50", over50: "$50 and up", ph: "Search products", results: (n) => `${n} results`, out: "Out of stock", inn: "In stock", opened: "Product page:" },
+  zh: { title: "商城", go: "搜索", filters: "筛选", stock: "只看有货", any: "不限价格", under50: "50元以下", over50: "50元及以上", ph: "搜索商品", results: (n) => `${n} 个结果`, out: "缺货", inn: "有货", opened: "商品页面:" } };
+W.apply(D);
+const T = W.t(D), el = (i) => document.getElementById(i);
+const items = [["mouse_w", "wireless mouse", "无线鼠标", 29, 1], ["mouse_g", "gaming mouse", "游戏鼠标", 59, 1], ["pad", "mouse pad", "鼠标垫", 12, 0],
+  ["stand", "laptop stand", "笔记本电脑支架", 39, 1], ["laptop_g", "gaming laptop", "游戏笔记本电脑", 1299, 1], ["bag", "laptop bag", "笔记本电脑包", 49, 0], ["laptop_t", "thin laptop", "轻薄笔记本电脑", 899, 1],
+  ["hp_w", "wireless headphones", "无线耳机", 89, 1], ["hp_s", "studio headphones", "录音室耳机", 149, 0], ["hp_k", "kids headphones", "儿童耳机", 25, 1], ["hp_sp", "sport headphones", "运动耳机", 45, 0], ["hp_n", "noise cancelling headphones", "降噪耳机", 199, 1]]
+  .map(([id, en, zh, price, stock]) => ({ id, name: W.lang === "zh" ? zh : en, price, stock: !!stock }));
+let query = W.q.get("q") || "", stock = false, price = "any", opened = null;
+if (query) { query = W.lang === "zh" ? { headphones: "耳机" }[query] || query : query; el("q").value = query; }
+el("q").placeholder = T.ph;
+const norm = (s) => s.toLowerCase().replace(/\s+/g, " ").trim();
+const results = () => !query ? [] : items.filter((i) => norm(i.name).includes(norm(query)) && (!stock || i.stock) && (price === "any" || (price === "under50" ? i.price < 50 : i.price >= 50)));
+const submit = () => { query = el("q").value; opened = null; draw(); W.report(); };
+el("go").onclick = submit;
+el("q").addEventListener("keydown", (e) => { if (e.key === "Enter") submit(); });
+el("f_stock").onclick = () => { stock = !stock; draw(); W.report(); };
+const draw = () => {
+  el("stockbox").className = "box" + (stock ? " on" : ""); el("stockbox").textContent = stock ? "✓" : "";
+  const p = el("prices"); p.innerHTML = "";
+  for (const k of ["any", "under50", "over50"]) { const d = document.createElement("div"); d.className = "row"; d.dataset.r = "f_" + k; d.textContent = (price === k ? "◉ " : "○ ") + T[k]; d.onclick = () => { price = k; draw(); W.report(); }; p.appendChild(d); }
+  const r = results(); el("count").textContent = query ? T.results(r.length) : "";
+  const list = el("list"); list.innerHTML = "";
+  r.forEach((it, i) => { const d = document.createElement("div"); d.className = "res"; d.dataset.r = "res_" + i; d.innerHTML = `<b>${it.name}</b> · $${it.price} · <span style="color:${it.stock ? "#188038" : "#d93025"}">${it.stock ? T.inn : T.out}</span>`; d.onclick = () => { opened = it.id; draw(); W.report(); }; list.appendChild(d); });
+  const pg = el("page"); pg.hidden = !opened; if (opened) pg.textContent = `${T.opened} ${items.find((i) => i.id === opened).name}`;
+};
+draw();
+W.extra = () => ({ typed: el("q").value, query, stock, price, opened, results: results().map((i) => i.id), focus: document.activeElement.id || null });
+</script></body></html>

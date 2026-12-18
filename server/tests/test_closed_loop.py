@@ -44,9 +44,34 @@ def test_keys_follow_the_linux_desktop():
 
 
 def test_unsupported_and_session_end():
-    assert plan({"type": "computer.drag"}, Pointer(), SIZE).unsupported == "computer.drag"
+    assert plan({"type": "computer.hold", "key": "shift"}, Pointer(), SIZE).unsupported == "computer.hold"
     assert plan({"type": "computer.finish"}, Pointer(), SIZE).ends_session
     assert plan({"type": "computer.sleep", "ms": 99999}, Pointer(), SIZE).steps[0].sleep == 5.0
+
+
+def test_drag_presses_moves_with_the_button_held_and_releases():
+    down = plan({"type": "computer.drag", "button": "left", "x": {"absolute": 100}, "y": {"absolute": 50}}, Pointer(0, 0), SIZE)
+    assert [s.argv for s in down.steps] == [["mousemove", "100", "50"], ["mousedown", "1"]] and down.held == "1"
+    moved = plan({"type": "computer.move", "x": {"absolute": 600}, "y": {"absolute": 50}}, Pointer(100, 50), SIZE, held="1")
+    assert [s.argv for s in moved.steps][0] == ["mousemove", "200", "50"] and moved.steps[-1].argv == ["mousemove", "600", "50"] and moved.held == "1"
+    assert argv({"type": "computer.move", "x": {"absolute": 600}, "y": {"absolute": 50}}) == [["mousemove", "600", "50"]]
+    up = plan({"type": "computer.release"}, Pointer(), SIZE, held="1")
+    assert [s.argv for s in up.steps] == [["mouseup", "1"]] and up.held is None
+    assert plan({"type": "computer.release"}, Pointer(), SIZE).steps == []
+    again = plan({"type": "computer.drag", "x": {"absolute": 1}, "y": {"absolute": 1}}, Pointer(), SIZE, held="1")
+    assert again.steps[0].argv == ["mouseup", "1"]
+
+
+def test_non_ascii_text_is_bound_to_spare_keycodes_before_it_is_typed():
+    from closed_loop.executor import text_steps
+
+    assert [(s.program, s.argv) for s in text_steps("hello", (200,))] == [("xdotool", ["type", "--delay", "8", "--clearmodifiers", "--", "hello"])]
+    steps = text_steps("a柏林柏", (200, 201))
+    assert [(s.program, s.argv) for s in steps] == [("xmodmap", ["-e", "keycode 200 = U67CF U67CF", "-e", "keycode 201 = U6797 U6797"]),
+                                                    ("xdotool", ["type", "--delay", "8", "--clearmodifiers", "--", "a柏林柏"])]
+    split = text_steps("你好世", (200, 201))
+    assert [s.argv[-1] for s in split if s.program == "xdotool" and s.argv] == ["你好", "世"] and any(s.sleep for s in split)
+    assert plan({"type": "computer.text", "text": "你好"}, Pointer(), SIZE, spare=(200, 201)).steps[0].program == "xmodmap"
 
 
 def test_pointer_reported_by_plan():
@@ -230,7 +255,7 @@ def test_file_manager_icons_follow_the_listing_order():
 
     zh = TASKS["files_open_zh"]
     o = obs({"title": "fm", "target": "图片"}, icon=icon_box(1))
-    assert zh.next_actions(o) == [Click(("icon",)), Key(("enter",))]
+    assert zh.next_actions(o) == [Click(("icon",), 2), Key(("enter",))]
     assert zh.done(obs({"title": "图片", "target": "图片"})) and not zh.done(o)
     assert icon_box(3) == (442, 92, 529, 165)
 
