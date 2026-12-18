@@ -198,6 +198,13 @@ def test_the_working_guide_and_the_drag_commands_are_in_the_prompt_only_when_ask
     assert "{" not in grid and "{" not in described
 
 
+def test_the_keep_callback_sees_the_raw_text_including_prose(fake):
+    server = fake(lambda body: Reply(["Sure.\n", "click 1,1\n"]))
+    seen = []
+    assert list(Executor(server.url, "m").stream("S", "go", None, [], [], Token(), keep=seen.append)) == ["click 1,1\n"]
+    assert "".join(seen) == "Sure.\nclick 1,1\n"
+
+
 def test_a_line_cut_by_the_token_limit_on_the_wire_is_not_sent(fake):
     server = fake(lambda body: Reply(["click 1,1\n", 'type "hel'], finish="length"))
     assert list(Executor(server.url, "m").stream("S", "go", None, [], [], Token())) == ["click 1,1\n"]
