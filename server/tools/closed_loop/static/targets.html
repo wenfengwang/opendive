@@ -30,7 +30,7 @@ const spawn = (now) => {
 };
 const remove = (o) => { o.el.remove(); live.delete(o.id); };
 const frame = (now) => {
-  if (t0 === null && W.vt() >= 0) t0 = now;
+  if (t0 === null && W.synced && W.vt() >= 0) t0 = now;
   if (t0 !== null && !finished) {
     const t = now - t0;
     for (const o of [...live.values()]) if (t - o.entry.appear >= P.life) { o.entry.expired = t; remove(o); readyAt = Math.max(readyAt, t + P.respawn); setTimeout(W.report, 0); }

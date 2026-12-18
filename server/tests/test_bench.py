@@ -1,0 +1,171 @@
+import json
+import urllib.request
+
+import numpy as np
+import pytest
+
+from bench import s1
+from bench.fake_vllm import FakeChat
+from closed_loop.policy import ScriptedPolicy
+from closed_loop.session import SpeechTrack
+from closed_loop.tasks import S2, TASKS, Drag, FilesApp, Key, MoveTo, Obs, Release, Type, good, graded, matches
+from closed_loop.world import Snapshot, World
+from sd_server.model.backend import Text
+from sd_server.model.commandlang import CommandParser, FrameRef
+from sd_server.model.prompt import TURN_PROMPT
+from sd_server.model.qwen_turn import qwen_backend
+
+LEVELS = {"1", "2-3", "4+", "timed"}
+COVERED = {"form", "table", "list", "files", "editor", "search", "dialog", "settings", "drag", "scroll", "read", "click_type", "timed"}
+
+
+def test_the_s2_suite_has_forty_task_types_in_both_languages_with_levels_and_coverage():
+    specs = {t.spec for t in S2}
+    assert len(specs) >= 40
+    for spec in specs:
+        assert {t.lang for t in S2 if t.spec == spec} == {"en", "zh"}
+    assert {t.level for t in S2} == LEVELS and all(t.level in LEVELS for t in S2)
+    assert COVERED <= {tag for t in S2 for tag in t.tags}
+    assert not {"s1", "s3", "diag", "ladder"} & {t.tier for t in S2}
+
+
+def test_drag_actions_match_the_protocol_commands():
+    obs = Obs({}, {"knob": (10, 10, 30, 30), "end": (300, 0, 340, 40)})
+    assert matches({"type": "computer.drag", "button": "left", "x": {"absolute": 20}, "y": {"absolute": 20}}, Drag(("knob",)), obs)
+    assert not matches({"type": "computer.drag", "button": "left", "x": {"absolute": 200}, "y": {"absolute": 20}}, Drag(("knob",)), obs)
+    assert matches({"type": "computer.move", "x": {"absolute": 320}, "y": {"absolute": 20}}, MoveTo(("end",)), obs)
+    assert matches({"type": "computer.release"}, Release(), obs)
+    task = TASKS["settings_volume_en"]
+    assert graded({"type": "computer.move"}, task) and not graded({"type": "computer.move"}, TASKS["form_send_en"])
+
+
+def test_volume_task_walks_drag_move_release():
+    task = TASKS["settings_volume_en"]
+    rects = {"vol_knob": (500, 300, 530, 330), "vol_end": (800, 290, 840, 330)}
+    state = {"toggles": {}, "volume": 30, "dragging": False}
+    assert task.next_actions(Obs(state, rects)) == [Drag(("vol_knob",))]
+    assert task.next_actions(Obs({**state, "dragging": True}, rects)) == [MoveTo(("vol_end",))]
+    assert task.next_actions(Obs({**state, "dragging": True, "volume": 100}, rects)) == [Release()]
+    assert task.done(Obs({**state, "volume": 100}, rects)) and not task.done(Obs({**state, "volume": 100, "dragging": True}, rects))
+
+
+def test_signup_accepts_any_order_and_rejects_typing_without_focus():
+    task = TASKS["signup_form_en"]
+    state = {"values": {"name": "", "city": ""}, "agree": False, "created": None, "creates": 0, "focus": None}
+    rects = {"name": (0, 0, 10, 10), "city": (20, 0, 30, 10), "agree": (40, 0, 50, 10), "create": (60, 0, 70, 10)}
+    obs = Obs(state, rects)
+    assert good({"type": "computer.click", "at": [45, 5]}, obs, task) and good({"type": "computer.click", "at": [25, 5]}, obs, task)
+    assert not good({"type": "computer.text", "text": "Maria"}, obs, task)
+    assert good({"type": "computer.text", "text": "maria"}, Obs({**state, "focus": "name"}, rects), task)
+    filled = {**state, "values": {"name": "Maria", "city": "Boston"}, "agree": True}
+    assert good({"type": "computer.click", "at": [65, 5]}, Obs(filled, rects), task)
+    assert task.done(Obs({**filled, "created": {"name": "Maria", "city": "Boston", "agree": True}, "creates": 1}, rects))
+
+
+def test_scripted_policy_plays_the_plan_when_the_state_is_hidden():
+    task = TASKS["editor_clear_en"]
+    obs = Obs({"content": "draft text to remove", "modified": False}, {})
+    policy = ScriptedPolicy(task, lambda: obs, latency=0, jitter=0)
+    lines = ["".join(policy("", None, None, [], [])) for _ in range(4)]
+    assert lines == ["hotkey ctrl+a", "press delete", "hotkey ctrl+s", "none"]
+
+
+def test_scripted_policy_waits_instead_of_ending_the_turn_when_told():
+    task = TASKS["wait_enable_en"]
+    obs = Obs({"confirmed": False, "early": 0, "enabled": False}, {"confirm": (0, 0, 10, 10)})
+    assert "".join(ScriptedPolicy(task, lambda: obs, latency=0, jitter=0)("", None, None, [], [])) == "none"
+    assert "".join(ScriptedPolicy(task, lambda: obs, latency=0, jitter=0, idle="wait 100")("", None, None, [], [])) == "wait 100"
+
+
+def test_files_listing_and_the_next_folder_on_the_path():
+    app = FilesApp(("Photos", "Projects"), ("Projects", "2026"), (("Projects", ("2026", "2025")),), ("b.txt", "a.txt"))
+    assert app.listing("fm") == ("Photos", "Projects", "a.txt", "b.txt") and app.listing("Projects") == ("2025", "2026")
+    task = TASKS["files_nested_en"]
+    assert task.next_actions(Obs({"title": "Projects", "target": "2026", "root": [], "dialogs": []}, {})) and task.done(Obs({"title": "2026", "target": "", "root": [], "dialogs": []}, {}))
+
+
+def test_world_annotation_reaches_every_later_snapshot():
+    world = World()
+    world.record("a", Snapshot(1.0, 0.0, {"x": 1}, {}, {}))
+    world.annotate("a", cue=True)
+    world.record("a", Snapshot(9e9, 0.0, {"x": 2}, {}, {}))
+    assert [s.state for s in world.history["a"]] == [{"x": 1}, {"x": 1, "cue": True}, {"x": 2, "cue": True}]
+
+
+def test_speech_track_says_a_second_sentence_from_the_current_position():
+    track = SpeechTrack(np.ones(16000, np.float32) * 0.1, lead=0.5)
+    track.started, track._samples = 100.0, 48_000 * 3
+    start, end = track.say(np.ones(8000, np.float32) * 0.3)
+    assert (start, end) == (103.0, 103.5)
+    assert track.wave[48_000 * 3] == pytest.approx(0.3) and track.wave[48_000 * 3 - 1] == 0
+
+
+def test_interrupt_task_switches_to_checkout_after_the_cue():
+    task = TASKS["s3_interrupt_en"]
+    state = {"cart": {"headphones": 1}, "checkedOut": False, "sort": "featured", "menuOpen": False}
+    assert task.cue and task.cue_when(Obs(state, {}))
+    assert [a.names for a in task.next_actions(Obs(state, {}))] == [("add_keyboard",)]
+    assert [a.names for a in task.next_actions(Obs({**state, "cue": True}, {}))] == [("checkout",)]
+
+
+STATE = {
+    "finished": True, "started": True, "live": [],
+    "log": [{"id": 1, "x": 100, "y": 100, "appear": 0.0, "hit": 300.0, "expired": None}, {"id": 2, "x": 200, "y": 100, "appear": 310.0, "hit": 510.0, "expired": None},
+            {"id": 3, "x": 300, "y": 100, "appear": 520.0, "hit": None, "expired": 6520.0}, {"id": 4, "x": 300, "y": 100, "appear": 6520.0, "hit": None, "expired": None}],
+    "misclicks": [{"t": 400, "x": 1, "y": 1}],
+    "clicks": [{"id": "t1", "t": 1000.3}, {"id": "t2", "t": 1000.51}, {"id": None, "t": 1000.4}],
+}
+
+
+def test_s1_summary_counts_every_target_that_appeared():
+    out = s1.summarize(STATE)
+    assert (out["targets"], out["hits"], out["missed"], out["open_at_end"], out["misclicks"]) == (4, 2, 1, 1, 1)
+    assert out["mean_ms"] == 250 and out["median_ms"] == 250 and out["p90_ms"] == 300 and out["min_ms"] == 200
+
+
+def test_s1_breakdown_splits_the_reaction_by_the_command_times():
+    assert s1.page_to_wall(STATE) == pytest.approx(1000.0)
+    commands = [{"command": {"type": "computer.click"}, "status": "succeeded", "captured": 1000.1, "received": 1000.25, "started": 1000.28, "finished": 1000.3}]
+    out = s1.breakdown(STATE, commands)
+    assert out["n"] == 1 and out["to_frame"] == pytest.approx(100) and out["decide"] == pytest.approx(150) and out["queue"] == pytest.approx(30) and out["input"] == pytest.approx(20)
+
+
+def test_s1_params_reach_the_page_and_the_task():
+    task = s1.task("zh", s1.Params(size=48, max_live=3, duration=30))
+    assert "size=48" in task.app.query and "max_live=3" in task.app.query and "duration=30" in task.app.query and task.app.page == "targets.html"
+    obs = Obs({"started": True, "finished": False, "live": [3, 4]}, {"t3": (0, 0, 10, 10)})
+    assert task.next_actions(obs)[0].names == ("t3", "t4")
+    assert s1.episode_config("qwen", s1.Params(duration=60)).max_after_speech == pytest.approx(62.5)
+
+
+def test_fake_chat_serves_answers_the_judge_and_the_warm_up():
+    fake = FakeChat(lambda body: "click 500,500")
+    try:
+        body = {"model": "m", "stream": True, "max_tokens": 64, "messages": []}
+        request = urllib.request.Request(fake.url + "/chat/completions", json.dumps(body).encode(), {"Content-Type": "application/json"})
+        text = "".join(json.loads(line[5:])["choices"][0]["delta"]["content"] for line in urllib.request.urlopen(request).read().decode().splitlines() if line.startswith("data: {"))
+        assert text == "click 500,500"
+    finally:
+        fake.close()
+
+
+def test_the_default_qwen_backend_runs_to_a_released_click_against_the_fake_endpoint():
+    fake = FakeChat(lambda body: "click 250,750")
+    try:
+        backend = qwen_backend(fake.url, "qwen3omni", "draft", 0.25)
+        backend.reset(TURN_PROMPT)
+        frame = __import__("PIL.Image", fromlist=["Image"]).new("RGB", (1280, 720))
+        speech = (0.2 * np.sin(2 * np.pi * 220 * np.arange(16000) / 16000)).astype(np.float32)
+        parser, ready = CommandParser(), []
+        units = [speech[i:i + 4000] for i in range(0, 16000, 4000)] + [np.zeros(4000, np.float32)] * 12
+        for k, unit in enumerate(units):
+            backend.prefill(unit, frame, (k + 1) * 0.25)
+            for event in backend.generate():
+                if isinstance(event, Text):
+                    ready += [u for u in parser.feed(event.text, FrameRef(1, 1280, 720)) if u["op"] == "ready"]
+            __import__("time").sleep(0.05)
+        ready += [u for u in parser.finish_line() if u["op"] == "ready"]
+        assert [u["command"] for u in ready][:1] == [{"type": "computer.click", "button": "left", "at": [320, 540]}]
+        assert {r["kind"] for r in fake.requests} >= {"answer", "judge"}
+    finally:
+        fake.close()
