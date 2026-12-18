@@ -14,6 +14,19 @@ NTP_UNIX_OFFSET_SECONDS = 2_208_988_800
 MAX_BODY_BYTES = 2 * MAX_OFFER_BYTES + 4 * MAX_CONTEXT_BYTES
 
 RESULT_STATUSES = ("succeeded", "failed", "skipped", "interrupted")
+
+# The macOS client draws these as soon as they arrive; every other command waits its turn in one input queue.
+DRAWING_COMMANDS = frozenset({
+    "computer.label", "label", "computer.rect", "computer.fill", "computer.line", "computer.clear", "computer.circle",
+    "computer.ellipse", "computer.arc", "computer.polyline", "computer.ink", "computer.platter",
+})
+POINTER_PRESS_COMMANDS = frozenset({"computer.click", "computer.drag"})
+# The client refuses keyboard input (`opendive_frontmost`) while OpenDive is the active app, checked when the command
+# starts. A press that brings another app forward takes effect only after the client's main run loop turns.
+KEYBOARD_COMMANDS = frozenset({"computer.text", "computer.press", "computer.hotkey", "computer.hold"})
+FOCUS_SETTLE_MS = 200
+# The client reports "no reply" when no event at all arrives within 15 s of the end of the user's speech.
+SILENCE_RECEIPT_SECONDS = 5.0
 RESULT_CODE = re.compile(r"[a-z0-9_-]+")
 
 
@@ -127,6 +140,10 @@ def error_event(
 
 def accepted_event(client_event_id: str) -> dict[str, Any]:
     return {"type": "input.accepted", "client_event_id": client_event_id, "delivery": "inference_transport"}
+
+
+def audio_accepted_event() -> dict[str, Any]:
+    return {"type": "input.accepted", "input": "audio", "delivery": "inference_transport"}
 
 
 def closed_event(reason: str) -> dict[str, Any]:

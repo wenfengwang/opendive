@@ -24,22 +24,47 @@ import threading
 import time
 from collections import deque
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 import av
 import numpy as np
-from aiortc import RTCPeerConnection
+from aiortc import RTCPeerConnection, codecs
 from aiortc.mediastreams import MediaStreamError
 from aiortc.rtcrtpreceiver import RTCRtpReceiver
 from aiortc.rtp import RtcpSrPacket
 
-from .clocks import BASIS_SENDER_REPORT, RtpClock, unix_to_ntp_ms
+from .clocks import BASIS_SENDER_REPORT, RtpClock, ntp64_to_unix, unix_to_ntp_ms
 
 log = logging.getLogger("sd_server")
 
 VIDEO_CLOCK_RATE = 90_000
 AUDIO_CLOCK_RATE = 48_000
+VIDEO_SEND_LATENCY = 0.5
+BASIS_STILL = "still_since_capture"
+H264_CONSTRAINED_HIGH = "640c1f"
+
+
+def accept_h264_high() -> None:
+    """Lets answers pick Constrained High H.264, which the macOS client offers first.
+
+    aiortc lists only Baseline profiles and answers with the offer's codecs it lists, in the offer's order.
+    Receiving needs nothing else: its decoder is libavcodec's, which decodes every profile, and this server never
+    sends video.
+    """
+    video = codecs.CODECS["video"]
+    if any(c.parameters.get("profile-level-id") == H264_CONSTRAINED_HIGH for c in video):
+        return
+    base = next(c for c in video if c.mimeType == "video/H264" and c.parameters.get("packetization-mode") == "1")
+    rtx = next(c for c in video if c.mimeType == "video/rtx" and c.parameters.get("apt") == base.payloadType)
+    payload_type = max(c.payloadType for c in video) + 1
+    video += [
+        replace(base, payloadType=payload_type, parameters={**base.parameters, "profile-level-id": H264_CONSTRAINED_HIGH}),
+        replace(rtx, payloadType=payload_type + 1, parameters={"apt": payload_type}),
+    ]
+
+
+accept_h264_high()
 
 
 @dataclass(frozen=True)
@@ -103,6 +128,38 @@ class VideoFrame:
 
     def image(self):
         return self._av.to_image()
+
+
+class StillFrame:
+    """How long the newest frame is known to have stayed the picture on the Mac.
+
+    The client captures on change: a frame is sent only when the screen changes, so a still screen sends no video.
+    Two consecutive RTCP Sender Reports of the video stream with the same packet count mean the Mac sent no video
+    between them, and if the newest frame had arrived before the earlier report did, no newer frame was sent before
+    it. Then the frame still showed the screen up to the later report's sender time, less `VIDEO_SEND_LATENCY`, the
+    bound assumed on capture to first packet sent (encoder and pacer). `LiveActionGate` only compares capture times
+    with its boundaries (the user's release, drawings, a display switch), never with the current time, so a frame of
+    a still screen counts as captured at that later time.
+    """
+
+    def __init__(self) -> None:
+        self._reports: dict[int, tuple[int, float]] = {}
+        self._still: tuple[int, float] | None = None
+
+    def note_report(self, ssrc: int, packet_count: int, sender_unix: float, arrival: float, newest: "VideoFrame | None") -> None:
+        previous = self._reports.get(ssrc)
+        self._reports[ssrc] = (packet_count, arrival)
+        if newest is None or previous is None or previous[0] != packet_count or newest.received_at >= previous[1]:
+            self._still = None
+            return
+        self._still = (newest.seq, sender_unix - VIDEO_SEND_LATENCY)
+
+    def shown_until(self, frame: "VideoFrame") -> tuple[float, str] | None:
+        captured = frame.capture()
+        still = self._still
+        if captured is None or still is None or still[0] != frame.seq or still[1] <= captured[0]:
+            return captured
+        return still[1], BASIS_STILL
 
 
 class FrameRing:
@@ -255,6 +312,7 @@ class MediaIngest:
         self.video_clock = RtpClock(VIDEO_CLOCK_RATE, wall)
         self.audio_clock = RtpClock(AUDIO_CLOCK_RATE, wall)
         self.video = FrameRing(config.frame_ring)
+        self.still = StillFrame()
         self.audio = AudioRing(self.audio_clock, config.audio_sample_rate, config.audio_ring_seconds)
         self.frames_decoded = {"video": 0, "audio": 0}
         self._receivers: dict[str, RTCRtpReceiver] = {}
@@ -268,7 +326,7 @@ class MediaIngest:
         receiver = next(r for r in pc.getReceivers() if r.track is track)
         clock = self.video_clock if track.kind == "video" else self.audio_clock
         self._receivers[track.kind] = receiver
-        self._tap_sender_reports(receiver, clock)
+        self._tap_sender_reports(receiver, clock, track.kind == "video")
         pump = self._pump_video if track.kind == "video" else self._pump_audio
         self._tasks.append(asyncio.ensure_future(pump(track, receiver)))
 
@@ -282,7 +340,7 @@ class MediaIngest:
         Both waits are bounded; commands sent after a timeout carry estimated capture times.
         """
         if not await self.video.wait_first(self.config.first_frame_timeout):
-            log.warning("no video frame within %.1f s", self.config.first_frame_timeout)
+            log.warning("no video frame yet after %.1f s; the client sends frames only when its screen changes", self.config.first_frame_timeout)
             return
         if self.config.clock_sync_timeout <= 0:
             return
@@ -291,15 +349,23 @@ class MediaIngest:
         except asyncio.TimeoutError:
             log.warning("no RTCP Sender Report within %.1f s; capture times are estimates", self.config.clock_sync_timeout)
 
-    def _tap_sender_reports(self, receiver: RTCRtpReceiver, clock: RtpClock) -> None:
+    def stamp(self, frame: VideoFrame) -> tuple[int | None, str | None]:
+        """The capture time to put on a command decided from `frame`, NTP milliseconds on the Mac's clock, and its basis."""
+        shown = self.still.shown_until(frame)
+        return (None, None) if shown is None else (unix_to_ntp_ms(shown[0]), shown[1])
+
+    def _tap_sender_reports(self, receiver: RTCRtpReceiver, clock: RtpClock, video: bool) -> None:
         original = receiver._handle_rtcp_packet
+        retransmissions = receiver._RTCRtpReceiver__rtx_ssrc
 
         async def handle(packet) -> None:
             if isinstance(packet, RtcpSrPacket):
                 info = packet.sender_info
                 clock.note_sender_report(info.ntp_timestamp, info.rtp_timestamp)
-                if clock is self.video_clock:
+                if video:
                     self._first_report.set()
+                    if packet.ssrc not in retransmissions:
+                        self.still.note_report(packet.ssrc, info.packet_count, ntp64_to_unix(info.ntp_timestamp), time.monotonic(), self.video.latest())
             await original(packet)
 
         receiver._handle_rtcp_packet = handle
