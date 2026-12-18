@@ -107,6 +107,7 @@ def test_timeline_hides_the_checker_and_marks_hidden_intent(rounds):
     assert "用户意图变化（蓝队看不到）：interrupt" in text and "蓝队指令 c3" in text and "屏幕状态变化" in text
     assert "after_done" not in text and "wrong" not in text and "correct" not in text
     assert "屏幕状态" not in soft.timeline(ep, with_state=False)
+    assert "第 1 件事开始（任务 shop_multi_zh）" in text
     frames = soft.key_frames(ep)
     assert 1 <= len(frames) <= soft.MAX_FRAMES and all(jpeg[:2] == b"\xff\xd8" for _, jpeg in frames)
 

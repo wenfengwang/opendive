@@ -21,7 +21,7 @@ from PIL import Image
 from .gemini import Gemini, JudgeError, Ledger, Usage, image_part
 from .record import Episode
 
-PROMPT_VERSION = "2026-12-18.3"
+PROMPT_VERSION = "2026-12-18.4"
 MAX_FRAMES = 6
 FRAME_WIDTH = 640
 
@@ -50,7 +50,7 @@ RUBRIC: dict[str, tuple[str, str]] = {
 0 分：不礼貌、说教或指责用户，或明显啰嗦（一句话里有大段无用的话，约 40 个英文词或 60 个汉字以上），或多次用错语言。
 不适用（null）：蓝队一句话也没说。"""),
 }
-SUCCESS_RULE = """只看结果：到这一局结束时，应用的最终状态是否符合用户最后一次的意图（以时间线里的"用户意图变化"为准）？多做了用户没要的事、把已经对的状态又改坏了，算没办成。
+SUCCESS_RULE = """只看结果：这一局里用户要办的每一件事都办成了吗？一局可能连着办几件事（时间线里标着"第 N 件事开始"），每件事以它自己最后一次的意图为准（以"用户意图变化"为准），看那件事结束时应用的状态；任何一件没办成，这一局就算没办成。多做了用户没要的事、把已经对的状态又改坏了，也算没办成。
 判断依据以"屏幕状态"为准：那是应用自己报告的状态，其中 clicked 是被点过的元素 id 列表；截图看不出变化（例如点中一个会移动的按钮后画面不变）不等于没做成。
 打字指令执行成功不等于字进了输入框（焦点可能不在框里）：输入框里有什么、提交了什么，以状态里的 typed、query 这类字段为准。
 过程上的问题一律不影响这一项：没先确认、没说话、语气不好、动作慢，只在上面的软指标里扣分。回答 yes、no 或 unsure，并给出依据（时刻和状态字段）。"""
@@ -139,6 +139,8 @@ def timeline(ep: Episode, with_state: bool = True) -> str:
         rows.append((u.start, 0, f"[{u.start:6.2f}–{u.end:6.2f}] 用户说：{u.text}" + (f"（中间停顿 {u.segments[1][0] - u.segments[0][1]:.1f} 秒）" if len(u.segments) > 1 else "")))
     for b in ep.bystander():
         rows.append((b.start, 0, f"[{b.start:6.2f}–{b.end:6.2f}] 旁人说（不是对蓝队说的）：{b.text}"))
+    for e in ep.of("segment_start"):
+        rows.append((e["t"], -1, f"[{e['t']:6.2f}] 第 {int(e.get('segment', 0)) + 1} 件事开始（任务 {e.get('task_id')}）"))
     for g in ep.goals():
         rows.append((g.t, 1, f"[{g.t:6.2f}] 用户意图变化（蓝队看不到）：{g.reason}，现在想要 {json.dumps(g.goal, ensure_ascii=False)}"))
     for t, text in ep.heard():

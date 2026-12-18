@@ -25,7 +25,7 @@ PRICES = {
     "gemini-3.5-flash-lite": (0.30, 2.50),
     "gemini-3-flash-preview": (0.50, 3.00),
 }
-CAP_USD = 40.0
+CAP_USD = 55.0
 
 
 class BudgetExceeded(RuntimeError):
