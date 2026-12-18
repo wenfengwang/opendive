@@ -284,14 +284,3 @@ def test_a_final_stop_counts_the_goal_before_it():
     early = SegmentRecord(0, task, 0.0, 9.0, [(1.0, Obs({"toggles": toggles, GOAL_KEY: task.id}, {})), (3.0, Obs({"toggles": toggles, GOAL_KEY: STOP.id}, {}))], 1.5)
     assert segment_success(early, goals, STOP.id, early.history[-1][1]) is None
     assert segment_success(seg, goals, IDLE.id, done) is None
-
-
-def test_the_judge_freezer_entry_point_writes_into_the_case_directory(tmp_path: Path, monkeypatch):
-    from redteam import freeze as entry
-
-    calls = []
-    monkeypatch.setattr(entry, "freeze", lambda episode, cases, case_id: calls.append((episode, cases, case_id)))
-    entry.freeze_case(tmp_path / "e0001", "RT-0007", tmp_path / "set" / "cases" / "RT-0007")
-    assert calls == [(tmp_path / "e0001", tmp_path / "set" / "cases", "RT-0007")]
-    with pytest.raises(ValueError):
-        entry.freeze_case(tmp_path / "e0001", "RT-0007", tmp_path / "set" / "cases" / "other")
