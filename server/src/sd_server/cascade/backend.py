@@ -41,7 +41,7 @@ from PIL import Image
 from ..model.backend import BackendEvent, Listening, Text, TurnEnd
 from ..model.gated_turn import Router
 from ..model.turn import INTERRUPTED
-from ..model.turn_policy import Draft, DraftGate, Heard, TurnPolicy
+from ..model.turn_policy import EPSILON, Draft, DraftGate, Heard, TurnPolicy
 from .asr import RATE, HttpTranscriber, Transcriber, Utterance
 from .calls import Cancelled, Token
 from .executor import Executor, Turn
@@ -58,6 +58,7 @@ CORRECTED = "corrected"
 NOT_ADDRESSED = "not addressed"
 SPOKE_AGAIN = "[The user spoke again: your unfinished commands were dropped.]"
 SCREEN_WAIT = 0.1
+SILENCE_FRAME = 320
 STAGES = ("speech_end", "started", "transcribed", "judged", "exec_started", "first_token", "first_line", "committed", "released", "cancel_requested", "ended")
 
 
@@ -80,6 +81,7 @@ class _Step:
         self.judged = None if owner.judge is None or utterance is None else "pending"
         self.judged_event = threading.Event()
         self.addressed = threading.Event()
+        self.awaited = False
         self.hold_until: float | None = None
         self.held: list[str] = []
         self.partial = ""
@@ -248,7 +250,7 @@ class CascadeBackend:
                  speech_rms: float = 0.01, max_audio_seconds: float = 30.0, history_turns: int = 8, give_up_seconds: float = 8.0,
                  early_verbs: Iterable[str] = ("say",), verdict_wait: float = 0.5, slice_seconds: float = 0.2, correction_window: float | None = None,
                  rejoin_window: float | None = None, addressee: Callable[[str, Token], bool] | None = None, screen: ScreenText | None = None,
-                 screen_wait: float = SCREEN_WAIT, clock: Callable[[], float] = time.time):
+                 screen_wait: float = SCREEN_WAIT, trailing_silence: bool = False, clock: Callable[[], float] = time.time):
         self.transcriber = transcriber
         self.executor = executor
         self.policy = policy
@@ -266,6 +268,7 @@ class CascadeBackend:
         self.addressee = addressee
         self.screen = screen
         self.screen_wait = screen_wait
+        self.trailing_silence = trailing_silence
         self.clock = clock
         self.trace: list[dict] = []
         self.prompt = ""
@@ -315,7 +318,8 @@ class CascadeBackend:
                 self._utterance, self._audio = self.transcriber.open(), []
                 if self.screen is not None:
                     self.screen.look(self._frame)
-            self._speaking, self._silent_seconds, self._speech_end = True, 0.0, t
+            quiet = self._quiet_tail(audio) if self.trailing_silence else 0.0
+            self._speaking, self._silent_seconds, self._speech_end = True, quiet, t - quiet
             self._audio.append(audio)
             self._utterance.feed(audio, True)
         elif self._speaking:
@@ -325,6 +329,12 @@ class CascadeBackend:
             if self._silent_seconds >= self.give_up_seconds:
                 self._drop_step("gave up")
                 self._end_utterance()
+
+    def _quiet_tail(self, audio: np.ndarray) -> float:
+        """Seconds of 20 ms frames at the end of a loud chunk whose own level is under `speech_rms`."""
+        frames = audio[len(audio) % SILENCE_FRAME:].reshape(-1, SILENCE_FRAME)
+        loud = np.flatnonzero(np.sqrt(np.mean(np.square(frames), axis=1)) >= self.speech_rms)
+        return (len(frames) - (loud[-1] + 1 if len(loud) else 0)) * SILENCE_FRAME / RATE
 
     def interrupt(self) -> None:
         self._interrupted = True
@@ -355,9 +365,10 @@ class CascadeBackend:
         plan = self.policy.decide(heard, step.view() if step else None)
         if plan.speculate and step is None:
             step = self._step = self._start(self._utterance, audio, ([INTERRUPTED] if self._interrupted else []) + self._texts, len(self._texts))
-            if not plan.commit:
-                self._await_verdict(step)
-                plan = self.policy.decide(heard, step.view())
+        if step is not None and not plan.commit and not step.awaited and heard.silence >= getattr(self.policy, "release_at", 0.0) - EPSILON:
+            step.awaited = True
+            self._await_verdict(step)
+            plan = self.policy.decide(heard, step.view())
         if step is not None:
             step.drain()
         if not plan.commit:
@@ -481,12 +492,15 @@ class CascadeBackend:
 def cascade_backend(chat_url: str, chat_model: str, asr_url: str, asr_model: str, *, asr_language: str | None = None, extra: dict | None = None,
                     lines: int = 4, history_turns: int = 8, judge: str = "text", judge_url: str | None = None, judge_model: str | None = None,
                     reflex: bool = True, reflex_rules: str | None = None, seconds: float = 0.25, patience: float | None = 2.5,
-                    correction_window: float | None = None, rejoin_window: float | None = None, addressee: str = "off", screen_words: str = "off") -> CascadeBackend:
+                    correction_window: float | None = None, rejoin_window: float | None = None, addressee: str = "off", screen_words: str = "off",
+                    speculate_at: float = 0.25, trailing_silence: bool = False) -> CascadeBackend:
     """`judge`: `text` asks the executor's server about the transcript, `audio` asks an audio model (`judge_url`, `judge_model`) about the speech,
     `off` releases after `seconds` of silence without a judge. `addressee`: `text` also asks the executor's server whether the transcript was
     meant for the assistant (needs a judge); `off` does not. `screen_words`: `ocr` reads the screen when speech starts, gives its short lines
     to the recognizer as context and replaces sound-alike spans of the transcript with on-screen phrases (`screen_words.correct`); `off` does
-    neither."""
+    neither. `speculate_at`: seconds of silence after which a step starts (transcription, judge and executor), while its pointer,
+    key and typing lines still wait for the commit after `seconds`; below `seconds` the step is a speculation that new speech
+    throws away. `trailing_silence`: the quiet 20 ms frames at the end of a loud unit count as silence already."""
     judges = {"text": lambda: TextJudge(chat_url, chat_model, extra=extra), "audio": lambda: AudioJudge(judge_url or chat_url, judge_model or chat_model), "off": lambda: None}
     if addressee != "off" and judge == "off":
         raise ValueError("the addressee judge needs a completeness judge")
@@ -494,7 +508,7 @@ def cascade_backend(chat_url: str, chat_model: str, asr_url: str, asr_model: str
     return CascadeBackend(
         HttpTranscriber(asr_url, asr_model, language=asr_language, context=(lambda: context(screen.lines(SCREEN_WAIT))) if screen else None),
         Executor(chat_url, chat_model, max_lines=lines, history_turns=history_turns, extra=extra),
-        DraftGate(0.25, seconds, use_judge=judge != "off", patience=patience),
+        DraftGate(speculate_at, seconds, use_judge=judge != "off", patience=patience),
         judge=judges[judge](),
         reflex=Reflex.load(reflex_rules or RULES) if reflex else None,
         history_turns=history_turns,
@@ -503,4 +517,5 @@ def cascade_backend(chat_url: str, chat_model: str, asr_url: str, asr_model: str
         addressee={"off": lambda: None, "text": lambda: AddresseeJudge(chat_url, chat_model, extra=extra)}[addressee](),
         screen=screen,
         screen_wait=SCREEN_WAIT,
+        trailing_silence=trailing_silence,
     )
