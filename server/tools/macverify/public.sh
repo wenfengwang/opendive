@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # The real OpenDive client on a rented InstaBox Mac against sd_server on the public staging VM (tools/deploy), end to end.
 # Costs money: a Mac lease is at least 24 hours (about $12), so run it only with approval. The Mac is deleted when this
-# script exits, whatever happened. Results go to $MACVERIFY_OUT (default /home/user/workspace/gpu-lab/net/mac/<time>).
+# script exits, whatever happened, unless MACVERIFY_KEEP_ON_FAILURE is set and a step failed (then it deletes itself 6 h
+# after creation). Results go to $MACVERIFY_OUT (default /home/user/workspace/gpu-lab/net/mac/<time>).
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 repo="$(git -C "$here" rev-parse --show-toplevel)"
@@ -14,14 +15,13 @@ out="${MACVERIFY_OUT:-/home/user/workspace/gpu-lab/net/mac/$(date -u +%Y%m%dT%H%
 remote() { python3 -I "$here/remote.py" "$@"; }
 mkdir -p "$out"
 
-"$deploy" up
-"$deploy" push
-"$deploy" mode macverify.serve --record /opt/opendive/macverify-events.jsonl --media-log 5
-url="$("$deploy" url)"
-ip="$(gcloud compute instances describe "$vm" --zone "$zone" --project "$project" --format='value(networkInterfaces[0].accessConfigs[0].natIP)')"
-
 remote create
 finish() {
+  local status=$?
+  if [ "$status" != 0 ] && [ -n "${MACVERIFY_KEEP_ON_FAILURE:-}" ]; then
+    echo "failed ($status); the Mac is kept for a retry by hand and deletes itself 6 h after creation: python3 -I $here/remote.py delete" >&2
+    return
+  fi
   remote exec "~/opendive/server/tools/macverify/mac-public.sh stop" || true
   sleep 5
   "$deploy" logs 3000 > "$out/server.log" 2>&1 || true
@@ -38,6 +38,12 @@ remote put "$token_file" /tmp/opendive-token
 remote exec "install -m 600 /tmp/opendive-token ~/.opendive-token && rm /tmp/opendive-token"
 remote exec "~/opendive/server/tools/macverify/mac-public.sh setup" --timeout 1800 > "$out/setup.log" 2>&1
 remote exec "~/opendive/server/tools/macverify/build-client.sh" --timeout 1800 > "$out/build.log" 2>&1
+
+"$deploy" up
+"$deploy" push
+"$deploy" mode macverify.serve --record /opt/opendive/macverify-events.jsonl --media-log 5
+url="$("$deploy" url)"
+ip="$(gcloud compute instances describe "$vm" --zone "$zone" --project "$project" --format='value(networkInterfaces[0].accessConfigs[0].natIP)')"
 remote exec "~/opendive/server/tools/macverify/mac-public.sh start $url ~/.opendive-token" --timeout 300
 remote check --url "$url" --token-file "$token_file" --out "$out/report.json" --server-ip "$ip" | tee "$out/check.txt"
 mac_home="$(remote exec 'echo $HOME')"
