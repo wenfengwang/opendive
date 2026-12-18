@@ -51,5 +51,6 @@ document.addEventListener("mousedown", (e) => {
   else misclicks.push({ t: Math.round(t), x: e.clientX, y: e.clientY });
   setTimeout(W.report, 0);
 }, true);
-W.extra = () => ({ params: P, started: t0 !== null, finished, live: [...live.keys()], log: log.map((e) => ({ ...e })), misclicks: [...misclicks] });
+W.extra = () => ({ params: P, started: t0 !== null, finished, live: [...live.keys()], targets: log.length, hits: log.filter((e) => e.hit !== null).length, misses: misclicks.length,
+  recent: log.slice(-8).map((e) => ({ ...e })), log: finished ? log.map((e) => ({ ...e })) : [], misclicks: finished ? [...misclicks] : [] });
 </script></body></html>

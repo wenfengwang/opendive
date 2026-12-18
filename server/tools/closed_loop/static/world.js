@@ -29,7 +29,7 @@
       geom: { sx: screenX, sy: screenY, ow: outerWidth, oh: outerHeight, iw: innerWidth, ih: innerHeight },
     });
     const key = body.replace(/"vt":[^,]*,"t":[^,]*,/, "");
-    if (force || key !== last) { last = key; fetch(`/state?sid=${W.sid}`, { method: "POST", body, keepalive: true }).catch(() => {}); }
+    if (force || key !== last) { last = key; fetch(`/state?sid=${W.sid}`, { method: "POST", body, keepalive: body.length < 60000 }).catch(() => {}); }
   };
   W.report = () => send(true);
   setInterval(() => send(false), 50);
