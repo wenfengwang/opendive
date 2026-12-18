@@ -173,9 +173,9 @@ class Session:
         # The capture time names the frame the command is decided from, on the Mac's clock. A script has no
         # frame of its own, so it takes the newest. Swift reads a missing field as unknown and does not gate on it.
         frame = self.media.video.latest()
-        capture = frame.capture_ntp_ms if frame else None
+        capture, basis = self.media.stamp(frame) if frame else (None, None)
         updates = [{**u, "input_video_capture_ntp_ms": capture} if capture is not None else dict(u) for u in event["updates"]]
-        await self._emit_updates(updates, FrameRef(capture, frame.width, frame.height, frame.seq, frame.capture_basis) if frame else None)
+        await self._emit_updates(updates, FrameRef(capture, frame.width, frame.height, frame.seq, basis) if frame else None)
 
     def _settle_focus(self, updates: list[dict[str, Any]]) -> list[dict[str, Any]]:
         out = []

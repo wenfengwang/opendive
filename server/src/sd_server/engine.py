@@ -128,7 +128,8 @@ class Engine:
         frame = self.media.video.frame_at(end) or self.media.video.latest()
         if frame is None:
             return
-        ref = FrameRef(frame.capture_ntp_ms, frame.width, frame.height, frame.seq, frame.capture_basis)
+        capture, basis = self.media.stamp(frame)
+        ref = FrameRef(capture, frame.width, frame.height, frame.seq, basis)
         timing = UnitTiming(index, end, frame.seq, ref.capture_ntp_ms, behind=behind)
         self.timings.append(timing)
         image = frame.image()

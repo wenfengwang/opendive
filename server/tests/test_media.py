@@ -368,3 +368,93 @@ def test_constrained_high_h264_decodes_like_the_receiver_does():
     decoded = [f for i, p in enumerate(packets) for f in decoder.decode(JitterFrame(bytes(p), i))]
     assert decoder.codec.profile == "High"
     assert len(decoded) == 5 and (decoded[0].width, decoded[0].height) == (320, 192)
+
+
+class Shown:
+    def __init__(self, seq, received_at, captured):
+        self.seq, self.received_at, self._captured = seq, received_at, captured
+
+    def capture(self):
+        return None if self._captured is None else (self._captured, clocks.BASIS_SENDER_REPORT)
+
+
+def test_a_still_screen_keeps_its_frame_shown_until_a_report_that_saw_no_new_video():
+    from sd_server.media import BASIS_STILL, VIDEO_SEND_LATENCY, StillFrame
+    from swift_port import LiveActionGate
+
+    frame = Shown(7, received_at=10.0, captured=1000.0)
+    still = StillFrame()
+    still.note_report(1, 50, 1000.4, 10.4, frame)
+    assert still.shown_until(frame) == (1000.0, clocks.BASIS_SENDER_REPORT)
+    still.note_report(1, 50, 1003.0, 13.0, frame)
+    assert still.shown_until(frame) == (1003.0 - VIDEO_SEND_LATENCY, BASIS_STILL)
+
+    gate = LiveActionGate()
+    gate.user_released_control(at=1001.5)
+    assert gate.admit("a", 1000.0) == "staleFrame"
+    assert gate.admit("b", still.shown_until(frame)[0]) is None
+
+
+@pytest.mark.parametrize("reports, newest", [
+    ([(1, 50, 1000.4, 10.4), (1, 51, 1003.0, 13.0)], Shown(7, 10.0, 1000.0)),
+    ([(1, 50, 1000.4, 10.4), (1, 50, 1003.0, 13.0)], Shown(7, 10.5, 1000.0)),
+    ([(1, 50, 1000.4, 10.4), (2, 50, 1003.0, 13.0)], Shown(7, 10.0, 1000.0)),
+    ([(1, 50, 1000.1, 10.1), (1, 50, 1000.3, 10.3)], Shown(7, 10.0, 1000.0)),
+])
+def test_a_frame_is_only_its_capture_time_old_without_proof_that_nothing_newer_was_sent(reports, newest):
+    from sd_server.media import StillFrame
+
+    still = StillFrame()
+    for ssrc, count, sender, arrival in reports:
+        still.note_report(ssrc, count, sender, arrival, newest)
+    assert still.shown_until(newest) == (1000.0, clocks.BASIS_SENDER_REPORT)
+
+
+def test_only_the_frame_the_reports_vouched_for_is_extended():
+    from sd_server.media import StillFrame
+
+    old, new = Shown(7, 10.0, 1000.0), Shown(8, 13.5, 1003.2)
+    still = StillFrame()
+    still.note_report(1, 50, 1000.4, 10.4, old)
+    still.note_report(1, 50, 1003.0, 13.0, old)
+    assert still.shown_until(new) == (1003.2, clocks.BASIS_SENDER_REPORT)
+
+
+class StillVideoTrack(NumberedVideoTrack):
+    def __init__(self, frames: int):
+        super().__init__(width=320, height=192)
+        self.frames = frames
+
+    async def recv(self):
+        if self.count >= self.frames:
+            await asyncio.Event().wait()
+        return await super().recv()
+
+
+async def test_commands_on_a_still_screen_carry_the_time_its_picture_was_last_known_current(serve, clients):
+    from sd_server.media import BASIS_STILL
+
+    running = await serve(script=lambda: [], media=MediaConfig(clock_sync_timeout=3))
+    video = StillVideoTrack(frames=5)
+    client = clients(running.url, video=video, audio=ToneAudioTrack(440.0))
+    session = running.sessions[await client.connect()]
+    media = session.media
+    deadline = time.monotonic() + 8
+    while media.stamp(media.video.latest())[1] != BASIS_STILL if media.video.latest() else True:
+        assert time.monotonic() < deadline, "no pair of quiet sender reports"
+        await asyncio.sleep(0.05)
+    frame = media.video.latest()
+    stamped, _ = media.stamp(frame)
+    assert frame.seq == 4
+    assert frame.capture_ntp_ms < stamped <= clocks.unix_to_ntp_ms(time.time())
+
+
+async def test_only_a_stream_that_never_showed_a_frame_is_reported_as_missing_video(serve, clients, caplog):
+    media = MediaConfig(first_frame_timeout=0.6, clock_sync_timeout=0)
+    with caplog.at_level("WARNING", logger="sd_server"):
+        await start_media(serve, clients, media=media, video=StillVideoTrack(frames=3))
+        await asyncio.sleep(1.5)
+        assert [r for r in caplog.records if "no video frame" in r.getMessage()] == []
+        await start_media(serve, clients, media=media, video=SilentVideoTrack())
+        await asyncio.sleep(0.9)
+    assert [r for r in caplog.records if "no video frame" in r.getMessage()]
