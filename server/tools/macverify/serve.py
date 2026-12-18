@@ -91,7 +91,7 @@ async def session_log(request: web.Request) -> web.Response:
         "results": [r.__dict__ if hasattr(r, "__dict__") else r for r in log.results],
         "received_types": [m.get("type") if isinstance(m, dict) else type(m).__name__ for m in log.received],
         "rejected": log.rejected, "audio_clears": log.audio_clears, "text_appends": log.text_appends,
-        "media_frames": log.media_frames, "media": await session.media.stats(),
+        "media_frames": log.media_frames, "media": await session.media.stats(), "command_frames": log.command_frames,
         "offer": sdp_summary(session._pc.remoteDescription), "answer": sdp_summary(session._pc.localDescription),
     }, dumps=lambda o: json.dumps(o, default=str))
 
