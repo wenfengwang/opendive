@@ -22,6 +22,7 @@ from .session import Session, dumps_record
 log = logging.getLogger("sd_server")
 
 SIGNALING_PATH = "/realtime/sd"
+STALE_SESSION_SECONDS = 5.0
 DIAGNOSTICS_PATH = "/diagnostics/media"
 SESSIONS = web.AppKey("sessions", dict)
 CONFIG = web.AppKey("config", dict)
@@ -64,7 +65,7 @@ async def _signal(request: web.Request) -> web.Response:
         return _json_error(error)
 
     limit = config["max_sessions"]
-    if limit is not None and sum(1 for s in request.app[SESSIONS].values() if not s.closed.is_set()) >= limit:
+    if limit is not None and not await _room_for_one(request.app, limit):
         return _json_error(ProtocolError(503, "server_busy", "The server is already running its maximum number of sessions.", type="server_error"))
 
     backend = config["backend"]
@@ -93,6 +94,20 @@ async def _signal(request: web.Request) -> web.Response:
     if config["public_address"]:
         answer = announce(answer, config["public_address"])
     return web.json_response(protocol.session_response(session.id, answer))
+
+
+async def _room_for_one(app: web.Application, limit: int) -> bool:
+    """At the limit, sessions that have had no audio for `STALE_SESSION_SECONDS` make room: the client sends audio all
+    the time, so their client is gone, usually to reconnect after a network change. Their own connection would only
+    notice after ICE consent expires, about 30 s, longer than the client's three reconnect attempts take."""
+    sessions = [s for s in app[SESSIONS].values() if not s.closed.is_set()]
+    if len(sessions) < limit:
+        return True
+    stale = [s for s in sessions if s.silent_for() >= STALE_SESSION_SECONDS]
+    for session in stale:
+        log.warning("session %s: no audio for %.1f s, closed to make room", session.id, session.silent_for())
+    await asyncio.gather(*(s.close("stale") for s in stale))
+    return len(sessions) - len(stale) < limit
 
 
 async def _diagnostics(request: web.Request) -> web.Response:

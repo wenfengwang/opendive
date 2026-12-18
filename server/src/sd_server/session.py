@@ -85,6 +85,7 @@ class Session:
         self.log.media_frames = self.media.frames_decoded
         self._results_timeout = results_timeout
         self._on_close = on_close
+        self._created = time.monotonic()
         self._pc = RTCPeerConnection(RTCConfiguration(iceServers=[]))
         self._channel = self._pc.createDataChannel(
             "", ordered=True, negotiated=True, id=protocol.DATA_CHANNEL_ID
@@ -103,6 +104,11 @@ class Session:
         self._channel.on("message", self._on_message)
         self._pc.on("track", self._on_track)
         self._pc.on("connectionstatechange", self._on_connection_state)
+
+    def silent_for(self) -> float:
+        """Seconds since audio last arrived, or since the session was created if none has."""
+        gap = self.media.audio_gap()
+        return time.monotonic() - self._created if gap is None else gap
 
     async def negotiate(self, offer_sdp: str) -> str:
         await self._pc.setRemoteDescription(RTCSessionDescription(sdp=offer_sdp, type="offer"))

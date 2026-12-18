@@ -144,3 +144,26 @@ def test_a_public_host_without_a_token_is_refused():
     done = subprocess.run([sys.executable, "-m", "sd_server", "--host", "0.0.0.0"], cwd=server, env={"PYTHONPATH": str(server / "src")},
                           capture_output=True, text=True, timeout=60)
     assert done.returncode == 2 and "needs --token" in done.stderr
+
+
+@pytest.mark.parametrize("silent, admitted", [(10.0, True), (0.0, False)])
+async def test_at_the_session_limit_a_session_without_audio_makes_room(serve, clients, silent, admitted):
+    import time
+
+    from sd_server.simclient import SignalingError
+
+    running = await serve(token=TOKEN, script=lambda: [], max_sessions=1)
+    first = running.sessions[await clients(running.url).connect()]
+    for _ in range(100):
+        if first.media.audio_gap() is not None:
+            break
+        await asyncio.sleep(0.05)
+    first.media._audio_at = time.monotonic() - silent
+    second = clients(running.url)
+    if admitted:
+        await second.connect()
+        assert first.closed.is_set() and list(running.sessions) == [second.session_id]
+    else:
+        with pytest.raises(SignalingError) as info:
+            await second.connect()
+        assert info.value.status == 503 and not first.closed.is_set()
