@@ -57,7 +57,7 @@ case "${1:-}" in
   samehost)
     label="$2" seconds="$3"
     on "$server_vm" "$server_zone" "set -e; cd /opt/opendive/server; mkdir -p /tmp/probe-out
-      PYTHONPATH=src:tools sudo -u opendive /opt/opendive/venv/bin/python -m netprobe.serve --port 8081 --token-file /etc/opendive/token >/tmp/probe-out/samehost-server.log 2>&1 &
+      sudo -u opendive env PYTHONPATH=src:tools /opt/opendive/venv/bin/python -m netprobe.serve --port 8081 --token-file /etc/opendive/token >/tmp/probe-out/samehost-server.log 2>&1 &
       server=\$!; sleep 3
       sudo PYTHONPATH=src:tools /opt/opendive/venv/bin/python -m netprobe.client --url http://127.0.0.1:8081/realtime/sd --token-file /etc/opendive/token \
         --seconds $seconds --label '$label' --out /tmp/probe-out/$label.json >/dev/null

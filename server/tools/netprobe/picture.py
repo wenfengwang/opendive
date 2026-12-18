@@ -22,8 +22,26 @@ def background(width: int, height: int) -> np.ndarray:
     return image
 
 
+def texture(width: int) -> np.ndarray:
+    rng = np.random.default_rng(7)
+    blocks = rng.integers(0, 2, size=((BAND[1] - BAND[0]) // 16 + 1, (width + 64) // 16 + 1, 1), dtype=np.uint8) * 255
+    return blocks.repeat(16, axis=0).repeat(16, axis=1)[:BAND[1] - BAND[0]].repeat(3, axis=2)
+
+
+def band(texture: np.ndarray, number: int, width: int) -> np.ndarray:
+    shift = (number * STEP) % 64
+    return texture[:, shift:shift + width]
+
+
 def read_number(rgb: np.ndarray) -> int:
     return read_frame_number(rgb)
+
+
+def band_error(rgb: np.ndarray, number: int, drawn: np.ndarray) -> float:
+    """Mean absolute difference of the moving band from the band of frame `number`: a frame decoded against a lost
+    reference shows parts of older frames there."""
+    got = rgb[BAND[0]:BAND[1]:4, ::4].astype(np.int16)
+    return float(np.abs(got - band(drawn, number, rgb.shape[1])[::4, ::4]).mean())
 
 
 def damage(rgb: np.ndarray) -> float:
@@ -47,9 +65,7 @@ class ProbeVideoTrack(MediaStreamTrack):
         self.count = 0
         self._start: float | None = None
         self._background = background(width, height)
-        rng = np.random.default_rng(7)
-        blocks = rng.integers(0, 256, size=((BAND[1] - BAND[0]) // 4, (width + 64) // 4 + 1, 3), dtype=np.uint8)
-        self._texture = blocks.repeat(4, axis=0).repeat(4, axis=1)
+        self._texture = texture(width)
 
     async def recv(self) -> av.VideoFrame:
         if self._start is None:
@@ -61,8 +77,7 @@ class ProbeVideoTrack(MediaStreamTrack):
         number = self.count
         self.captured[number] = self._wall()
         image = self._background.copy()
-        shift = (number * STEP) % 64
-        image[BAND[0]:BAND[1]] = self._texture[:, shift:shift + self.width]
+        image[BAND[0]:BAND[1]] = band(self._texture, number, self.width)
         for bit in range(FRAME_BITS):
             image[:BIT_BLOCK, bit * BIT_BLOCK:(bit + 1) * BIT_BLOCK] = 255 if (number >> bit) & 1 else 0
         frame = av.VideoFrame.from_ndarray(image, format="rgb24")

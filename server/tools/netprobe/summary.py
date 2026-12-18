@@ -7,7 +7,21 @@ import numpy as np
 
 STALL = 0.25
 DAMAGED = 10.0
+WRONG_BAND = 20.0
 TAIL = 2.0
+
+
+def wrong_flags(frames: list) -> list[bool]:
+    """A frame shows the wrong picture when its number was already seen (an older frame shown again), its band is not
+    the band of its number (parts of older frames), or the static background is off."""
+    seen: set[int] = set()
+    flags = []
+    for frame in frames:
+        number, damage = frame[0], frame[2]
+        band = frame[3] if len(frame) > 3 else 0.0
+        flags.append(number in seen or damage > DAMAGED or band > WRONG_BAND)
+        seen.add(number)
+    return flags
 
 
 def spread(values: list[float]) -> dict[str, Any]:
@@ -31,20 +45,27 @@ def session_numbers(s: dict, fps: int) -> dict[str, Any]:
     end = (server.get("closed_at") or marks.get("end") or 0) - TAIL
     captured = {int(k): v for k, v in s["captured"].items()}
     frames = server.get("frames", [])
-    arrivals = sorted(t for _, t, _ in frames)
+    wrong = wrong_flags(frames)
+    good = [f for f, w in zip(frames, wrong) if not w]
+    arrivals = sorted(f[1] for f in good)
     gaps = np.diff(arrivals) if len(arrivals) > 1 else np.array([])
-    numbers = [n for n, _, _ in frames]
+    numbers = {f[0] for f in good}
     made = [n for n, t in captured.items() if t < end]
-    latency = [t - captured[n] for n, t, _ in frames if n in captured]
+    latency = [f[1] - captured[f[0]] for f in good if f[0] in captured]
+    wrong_s = 0.0
+    for i, (frame, flag) in enumerate(zip(frames, wrong)):
+        if flag:
+            following = frames[i + 1][1] if i + 1 < len(frames) else frame[1]
+            wrong_s += following - frame[1]
     out["video"] = {
-        "made": len(made), "decoded": len(set(numbers) & set(made)),
-        "missing": len(set(made) - set(numbers)),
+        "made": len(made), "decoded": len(numbers & set(made)),
+        "missing": len(set(made) - numbers),
+        "wrong_frames": int(sum(wrong)), "wrong_shown_s": round(wrong_s, 2),
         "latency": spread(latency),
         "stalls_over_250ms": int((gaps > STALL).sum()), "stalls_over_1s": int((gaps > 1.0).sum()),
         "stalled_s": round(float(np.clip(gaps[gaps > STALL] - 1 / fps, 0, None).sum()), 2) if len(gaps) else 0.0,
         "longest_gap_ms": round(float(gaps.max()) * 1000, 1) if len(gaps) else None,
-        "damaged": int(sum(1 for _, _, d in frames if d > DAMAGED)),
-        "damage_max": round(max((d for _, _, d in frames), default=0.0), 1),
+        "band_error_p50": round(float(np.median([f[3] for f in good])), 1) if good and len(good[0]) > 3 else None,
     }
     holes = [h for _, h in server.get("audio_holes", [])]
     out["audio"] = {
@@ -79,7 +100,7 @@ def session_numbers(s: dict, fps: int) -> dict[str, Any]:
 
 def summarize(run: dict) -> dict[str, Any]:
     sessions = [session_numbers(s, run["fps"]) for s in run["sessions"]]
-    arrivals = sorted(t for s in run["sessions"] for _, t, _ in ((s.get("server") or {}).get("frames", [])))
+    arrivals = sorted(f[1] for s in run["sessions"] for f in ((s.get("server") or {}).get("frames", [])))
     recoveries = []
     for previous, following in zip(run["sessions"], run["sessions"][1:]):
         broken = [t for t, _, v in previous["states"] if v in ("failed", "closed")]

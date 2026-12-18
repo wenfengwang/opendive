@@ -23,7 +23,7 @@ Mac 客户端 ──HTTPS 443──▶ Caddy（Let's Encrypt 的 IP 证书）─
 | `./net.sh create` | 建防火墙规则和机器（已有就跳过），装 Python、Caddy 和服务，生成并装令牌，部署当前提交，等到 HTTPS 可用 |
 | `./net.sh up` | 开机并等到可用（打印地址） |
 | `./net.sh down` | 停机（TERMINATED，磁盘和配置保留） |
-| `./net.sh push` | 把当前提交（`git archive HEAD`）部署上去并重启 |
+| `./net.sh push [提交]` | 把当前提交（或指定提交，`git archive`）部署上去并重启 |
 | `./net.sh mode MODULE [参数]` | 换服务：`mode sd_server --backend script`、`mode netprobe.serve`（测量用）、`mode macverify.serve`（真机复验用） |
 | `./net.sh status` / `url` / `logs [N]` | 状态、信令地址、服务和 Caddy 的日志 |
 | `./net.sh token` | 重新把本机令牌装到机器上 |

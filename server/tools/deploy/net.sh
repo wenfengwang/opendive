@@ -36,8 +36,8 @@ token() {
 
 push() {
   local commit
-  commit="$(git -C "$repo" rev-parse --short HEAD)"
-  git -C "$repo" archive --format=tar.gz HEAD server | g compute ssh "$vm" --zone "$zone" --quiet --command "set -e
+  commit="$(git -C "$repo" rev-parse --short "${1:-HEAD}")"
+  git -C "$repo" archive --format=tar.gz "$commit" server | g compute ssh "$vm" --zone "$zone" --quiet --command "set -e
     sudo rm -rf /opt/opendive/server.new && sudo install -d -o opendive -g opendive /opt/opendive/server.new
     sudo tar -xz -C /opt/opendive/server.new --strip-components=1 --no-same-owner && echo $commit | sudo tee /opt/opendive/server.new/COMMIT >/dev/null
     sudo chown -R opendive:opendive /opt/opendive/server.new
@@ -77,7 +77,7 @@ case "${1:-}" in
     ready
     ;;
   down) g compute instances stop "$vm" --zone "$zone" ;;
-  push) push; ready ;;
+  push) push "${2:-HEAD}"; ready ;;
   token) token; echo "token in $token_file" ;;
   mode)
     shift
@@ -93,7 +93,7 @@ case "${1:-}" in
   firewall) firewall ;;
   logs) on_vm "sudo journalctl -u opendive-server -u caddy -n ${2:-80} --no-pager" ;;
   *)
-    echo "usage: $0 create|up|down|push|token|mode MODULE [ARGS]|status|url|firewall|logs [N]" >&2
+    echo "usage: $0 create|up|down|push [REV]|token|mode MODULE [ARGS]|status|url|firewall|logs [N]" >&2
     exit 2
     ;;
 esac

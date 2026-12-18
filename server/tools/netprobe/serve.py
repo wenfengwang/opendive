@@ -23,7 +23,7 @@ from sd_server.ice import parse_ports
 from sd_server.media import AUDIO_CLOCK_RATE, MediaConfig
 from sd_server.script import commands, ready
 
-from .picture import damage, read_number
+from .picture import band_error, damage, read_number, texture
 
 REPORTS = web.AppKey("reports", OrderedDict)
 KEEP_REPORTS = 64
@@ -36,7 +36,8 @@ def probe_script(interval: float, count: int):
 class Probe:
     def __init__(self, session):
         self.session = session
-        self.frames: list[tuple[int, float, float]] = []
+        self.frames: list[tuple[int, float, float, float]] = []
+        self._texture: dict[int, object] = {}
         self.audio_holes: list[tuple[float, float]] = []
         self.audio_late = 0
         self.audio_frames = 0
@@ -56,7 +57,9 @@ class Probe:
         def on_frame(frame) -> None:
             arrived = time.time()
             rgb = frame.ndarray()
-            self.frames.append((read_number(rgb), arrived, damage(rgb)))
+            number = read_number(rgb)
+            drawn = self._texture.setdefault(rgb.shape[1], texture(rgb.shape[1]))
+            self.frames.append((number, arrived, damage(rgb), band_error(rgb, number, drawn)))
             push_frame(frame)
 
         def on_audio(frame, pts) -> None:
