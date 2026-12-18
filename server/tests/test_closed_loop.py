@@ -62,6 +62,18 @@ def test_drag_presses_moves_with_the_button_held_and_releases():
     assert again.steps[0].argv == ["mouseup", "1"]
 
 
+def test_non_ascii_text_is_bound_to_spare_keycodes_before_it_is_typed():
+    from closed_loop.executor import text_steps
+
+    assert [(s.program, s.argv) for s in text_steps("hello", (200,))] == [("xdotool", ["type", "--delay", "8", "--clearmodifiers", "--", "hello"])]
+    steps = text_steps("a柏林柏", (200, 201))
+    assert [(s.program, s.argv) for s in steps] == [("xmodmap", ["-e", "keycode 200 = U67CF U67CF", "-e", "keycode 201 = U6797 U6797"]),
+                                                    ("xdotool", ["type", "--delay", "8", "--clearmodifiers", "--", "a柏林柏"])]
+    split = text_steps("你好世", (200, 201))
+    assert [s.argv[-1] for s in split if s.program == "xdotool" and s.argv] == ["你好", "世"] and any(s.sleep for s in split)
+    assert plan({"type": "computer.text", "text": "你好"}, Pointer(), SIZE, spare=(200, 201)).steps[0].program == "xmodmap"
+
+
 def test_pointer_reported_by_plan():
     assert plan({"type": "computer.click", "at": [10, 20]}, Pointer(), SIZE).pointer == (10, 20)
 

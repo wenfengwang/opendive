@@ -15,6 +15,7 @@ TYPE_DELAY_MS = 8
 CLICK_DELAY_MS = 40
 SETTLE_SECONDS = 0.1
 DRAG_STEPS = 5
+REBIND_SECONDS = 0.2
 
 KEYS = {
     "enter": "Return", "return": "Return", "tab": "Tab", "escape": "Escape", "esc": "Escape", "space": "space",
@@ -52,6 +53,7 @@ class Pointer:
 class Step:
     argv: list[str] | None = None
     sleep: float = 0.0
+    program: str = "xdotool"
 
 
 @dataclass
@@ -72,7 +74,38 @@ def _axis(value: Any, current: int, size: int) -> int:
     return clamp(out + (relative or 0), size)
 
 
-def plan(command: dict[str, Any], pointer: Pointer, size: tuple[int, int], held: str | None = None) -> Plan:
+def type_step(text: str) -> Step:
+    return Step(["type", "--delay", str(TYPE_DELAY_MS), "--clearmodifiers", "--", text])
+
+
+def text_steps(text: str, spare: tuple[int, ...]) -> list[Step]:
+    """xdotool types a character missing from the keymap by binding it to a scratch keycode and unbinding it right after the key
+    event; the application can read the event after the unbinding and drop the character (seen with the last Chinese character of
+    a string). So characters outside ASCII are bound to `spare` keycodes with xmodmap before the text is typed and stay bound."""
+    if not spare or text.isascii():
+        return [type_step(text)]
+    chunks: list[tuple[list[str], str]] = []
+    bound: list[str] = []
+    chunk = ""
+    for char in text:
+        new = not char.isascii() and char not in bound
+        if new and len(bound) == len(spare):
+            chunks.append((bound, chunk))
+            bound, chunk = [], ""
+        if new:
+            bound.append(char)
+        chunk += char
+    chunks.append((bound, chunk))
+    steps: list[Step] = []
+    for i, (chars, part) in enumerate(chunks):
+        if i:
+            steps.append(Step(sleep=REBIND_SECONDS))
+        steps.append(Step([arg for code, c in zip(spare, chars) for arg in ("-e", f"keycode {code} = U{ord(c):04X} U{ord(c):04X}")], program="xmodmap"))
+        steps.append(type_step(part))
+    return steps
+
+
+def plan(command: dict[str, Any], pointer: Pointer, size: tuple[int, int], held: str | None = None, spare: tuple[int, ...] = ()) -> Plan:
     kind = command["type"]
     width, height = size
     out = Plan(held=held)
@@ -101,7 +134,7 @@ def plan(command: dict[str, Any], pointer: Pointer, size: tuple[int, int], held:
                 ticks = max(1, round(abs(amount) / SCROLL_PIXELS_PER_TICK))
                 out.steps.append(Step(["click", "--repeat", str(ticks), "--delay", "15", positive if amount > 0 else negative]))
     elif kind in ("computer.text", "computer.type"):
-        out.steps.append(Step(["type", "--delay", str(TYPE_DELAY_MS), "--clearmodifiers", "--", command["text"]]))
+        out.steps += text_steps(command["text"], spare)
     elif kind == "computer.press":
         key = command.get("key") or command.get("character")
         modifiers = [key_name(m) for m in command.get("modifiers", [])]
@@ -139,9 +172,21 @@ class Executor:
         self.size = size
         self.pointer = Pointer()
         self.held: str | None = None
+        self._spare: tuple[int, ...] | None = None
+
+    def spare(self) -> tuple[int, ...]:
+        """Keycodes with nothing bound in the display's keymap, minus one that xdotool keeps for its own scratch binding."""
+        if self._spare is None:
+            import subprocess
+
+            out = subprocess.run(["xmodmap", "-pke"], env=self.env, capture_output=True, text=True).stdout
+            free = [int(line.split()[1]) for line in out.splitlines() if line.startswith("keycode") and len(line.split()) <= 3]
+            self._spare = tuple(free[1:-1])
+        return self._spare
 
     async def run(self, command: dict[str, Any]) -> Executed:
-        planned = plan(command, self.pointer, self.size, self.held)
+        text = command.get("text") if command["type"] in ("computer.text", "computer.type") else None
+        planned = plan(command, self.pointer, self.size, self.held, self.spare() if text and not text.isascii() else ())
         started = time.time()
         if planned.unsupported:
             return Executed("failed", "unsupported", started, time.time(), (self.pointer.x, self.pointer.y))
@@ -149,7 +194,7 @@ class Executor:
             if step.sleep:
                 await asyncio.sleep(step.sleep)
             elif step.argv:
-                process = await asyncio.create_subprocess_exec("xdotool", *step.argv, env=self.env, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE)
+                process = await asyncio.create_subprocess_exec(step.program, *step.argv, env=self.env, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE)
                 _, error = await process.communicate()
                 if process.returncode:
                     return Executed("failed", "input_error", started, time.time(), (self.pointer.x, self.pointer.y))
