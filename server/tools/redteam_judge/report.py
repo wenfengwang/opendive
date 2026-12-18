@@ -248,6 +248,8 @@ def aligned_rows(ep: Episode) -> list[tuple[float, str, str]]:
         rows.append((e["t"], "takeover", f"<span class='muted'>接管 {esc(e.get('utterance_id'))} 没做成</span>"))
     for e in ep.of("brain_stale"):
         rows.append((e["t"], "red", f"<span class='muted'>红队大脑的计划和刚说过的话重复，丢掉 {esc(json.dumps(e.get('dropped'), ensure_ascii=False)[:160])}</span>"))
+    for e in ep.of("voice_error"):
+        rows.append((e["t"], "red", f"<span class='muted'>红队声音出错：{esc(json.dumps({k: v for k, v in e.items() if k not in ('t', 'kind')}, ensure_ascii=False)[:160])}</span>"))
     for e in ep.of("brain_error"):
         rows.append((e["t"], "red", f"<span class='muted'>红队大脑出错：{esc(str(e.get('error', ''))[:160])}</span>"))
     return sorted(rows, key=lambda r: r[0])

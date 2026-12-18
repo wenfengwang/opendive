@@ -17,7 +17,7 @@ Event kinds and their fields:
     blue_heard {text}   blue_command {command_id, op, line}   blue_result {command_id, status}   blue_say {text}
     app_state {state}   frame {path}   episode_end {reason}          reason: done | max_duration | brain_failed | ...
     red_armed {utterance_id}   red_takeover_failed {utterance_id}   segment_start {segment, task_id}   trigger_timeout {utterance_id, trigger}
-    brain_error {error}   brain_stale {dropped}
+    brain_error {error}   brain_stale {dropped}   voice_error {utterance_id, error} (the red voice could not synthesise a line)
 
 red_plan also carries speaker (red | bystander), segments, goal_change, takeover; the say events carry utterance_id, spoken, tactic and
 segment; blue_heard carries heard, the recognition before on-screen word correction (or null). grade.json tactics are
@@ -32,7 +32,7 @@ from typing import Any
 KINDS = frozenset({
     "red_plan", "red_say_start", "red_say_end", "bystander_say_start", "bystander_say_end", "red_takeover", "red_takeover_end",
     "goal_change", "blue_heard", "blue_command", "blue_result", "blue_say", "app_state", "frame", "episode_end",
-    "red_armed", "red_takeover_failed", "segment_start", "trigger_timeout", "brain_error", "brain_stale",
+    "red_armed", "red_takeover_failed", "segment_start", "trigger_timeout", "brain_error", "brain_stale", "voice_error",
 })
 MIX = "audio/input.wav"
 GOAL_REASONS = frozenset({"correction", "interrupt", "stop", "next", "clarify"})
