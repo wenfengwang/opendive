@@ -11,7 +11,6 @@ URL: `GeminiBrain` sends its calls there and `RelayVoice` stands in for voices t
 import base64
 import json
 import os
-import threading
 import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -55,7 +54,6 @@ def serve(port: int) -> None:
 
     key = (os.path.expanduser("~/.config/gemini/api-key"))
     bank = VoiceBank.load()
-    lock = threading.Lock()
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args) -> None:
@@ -87,9 +85,8 @@ def serve(port: int) -> None:
                 try:
                     voice = bank.get(ask["voice_id"])
                     style = Style(**ask.get("style", {}))
-                    with lock:
-                        audio = voice.synthesize(ask["text"], style)
-                        spoken = voice.spoken(ask["text"], style)
+                    audio = voice.synthesize(ask["text"], style)
+                    spoken = voice.spoken(ask["text"], style)
                     self._send(200, json.dumps({"spoken": spoken, "audio": base64.b64encode(audio.astype(np.float32).tobytes()).decode()}).encode())
                 except Exception as error:
                     self._send(200, json.dumps({"error": f"{type(error).__name__}: {error}"}).encode())

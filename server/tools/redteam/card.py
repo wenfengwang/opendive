@@ -20,6 +20,7 @@ CLICK_FIRST = ("form_send", "form_reset", "settings_dark", "shop_add", "shop_che
                "dialog_keep", "settings_two", "table_check", "shop_sort", "select_country", "search_filter", "read_reply", "dialog_confirm", "todo_add", "form_name")
 ACOUSTICS = (("clean", 0.3), ("laptop_quiet", 0.25), ("laptop_office", 0.2), ("cafe", 0.15), ("far_field", 0.1))
 CODE_SWITCH_ELEVEN = 0.8
+ELEVEN_ENGINE = "elevenlabs-flash"
 TRANSFORM_FOLLOW_CLASH = {("pause_mid", "correction"), ("self_repair", "correction"), ("rapid_fire", "correction")}
 
 
@@ -103,7 +104,7 @@ def make_card(rng: random.Random, episode_id: str, *, lang: str, bank, red_model
         slots = [i for i, s in enumerate(segments) if fits(extra, TASKS[s.task_id]) and compatible(s.tactics, extra)]
         if slots:
             segments[rng.choice(slots)].tactics.append(extra)
-    eleven = [v.id for v in read_specs() if v.engine.startswith("elevenlabs") and v.lang == lang]
+    eleven = [v.id for v in read_specs() if v.engine == ELEVEN_ENGINE and v.lang == lang]
     voice = bank.sample(lang, rng)
     mixed = any("code_switch" in s.tactics for s in segments)
     if eleven and eleven_share > 0 and rng.random() < (max(eleven_share, CODE_SWITCH_ELEVEN) if mixed else eleven_share):

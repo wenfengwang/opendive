@@ -38,6 +38,8 @@ def report(run: Path) -> tuple[str, dict[str, Any]]:
     data: dict[str, Any] = {"run": run.name, "meta": meta, "episodes": len(eps), "ungraded": errors}
     by: dict[str, dict[str, list[bool]]] = defaultdict(lambda: defaultdict(list))
     for d, card, grade, _ in eps:
+        if grade["success"] is None:
+            continue
         ok = bool(grade["success"])
         by["all"]["all"].append(ok)
         by["language"][card["lang"]].append(ok)
@@ -46,7 +48,7 @@ def report(run: Path) -> tuple[str, dict[str, Any]]:
         by["tasks in the session"][str(len(card["task_ids"]))].append(ok)
         by["voice engine"]["elevenlabs" if card["voice_id"].startswith("elevenlabs") else card["voice_id"].split("-")[0]].append(ok)
         by["red brain"][grade.get("brain", {}).get("model", "?")].append(ok)
-    lines += ["## Session success (every task's final goal met)", "", "| split | value | success [95% CI] |", "|---|---|---|"]
+    lines += ["## Session success (every task's final goal met; sessions whose only task was stopped midway are left out)", "", "| split | value | success [95% CI] |", "|---|---|---|"]
     data["success"] = {}
     for split, groups in by.items():
         for value, oks in sorted(groups.items()):

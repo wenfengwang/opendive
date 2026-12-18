@@ -11,7 +11,7 @@ from redteam import triggers
 from redteam.brain import GeminiBrain, Plan, ScriptedBrain
 from redteam.card import TRANSFORM_FOLLOW_CLASH, compatible, fits, make_card, pool
 from redteam.goals import GOAL_KEY, IDLE, STOP, Menu, lookup, session_task, settings_goal, shop_goal
-from redteam.grading import SegmentRecord, grade_episode
+from redteam.grading import SegmentRecord, grade_episode, segment_success
 from redteam.modes import Bandit, Finished, freeze, hourly, reproduced, signatures, similar
 from redteam.tactics import TACTICS, Cmd, Said, View, judge
 
@@ -271,3 +271,16 @@ def test_freeze_keeps_fired_plans_in_order_and_replay_checks_the_failure(tmp_pat
     assert again["same_failure"] and again["any_failure"]
     fixed = reproduced(case, {**grade, "tactics": [{"tactic": "interrupt", "passed": True, "why": ""}]}, [])
     assert not fixed["same_failure"] and not fixed["any_failure"]
+
+
+def test_a_final_stop_counts_the_goal_before_it():
+    task = TASKS["settings_dark_en"]
+    goals = dict(Menu.of(task).goals)
+    toggles = {"wifi": True, "bluetooth": False, "dark": False, "notifications": False, "sound": True, "location": False}
+    done = Obs({"toggles": dict(toggles, dark=True), GOAL_KEY: task.id}, {})
+    stopped = Obs({"toggles": dict(toggles, dark=True), GOAL_KEY: STOP.id}, {})
+    seg = SegmentRecord(0, task, 0.0, 9.0, [(1.0, Obs({"toggles": toggles, GOAL_KEY: task.id}, {})), (2.0, done), (3.0, stopped)], 1.5)
+    assert segment_success(seg, goals, STOP.id, stopped) is True
+    early = SegmentRecord(0, task, 0.0, 9.0, [(1.0, Obs({"toggles": toggles, GOAL_KEY: task.id}, {})), (3.0, Obs({"toggles": toggles, GOAL_KEY: STOP.id}, {}))], 1.5)
+    assert segment_success(early, goals, STOP.id, early.history[-1][1]) is None
+    assert segment_success(seg, goals, IDLE.id, done) is None

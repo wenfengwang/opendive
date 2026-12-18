@@ -8,7 +8,7 @@ from typing import Any
 from closed_loop.grade import Logged, grade, obs_at
 from closed_loop.tasks import Obs, Task, graded, matches
 
-from .goals import GOAL_KEY, STOP, Goal, lookup, session_task
+from .goals import GOAL_KEY, IDLE, STOP, Goal, lookup, session_task
 from .tactics import Cmd, Said, View, judge
 
 
@@ -60,8 +60,7 @@ def grade_episode(events: list[dict], logs: list[Logged], segments: list[Segment
             reasons[k] = reasons.get(k, 0) + n
         final = seg.history[-1][1] if seg.history else None
         goal_id = final.state.get(GOAL_KEY) if final else None
-        goal = lookup(goals, goal_id)
-        success = None if goal_id in (None, "idle") else (True if goal_id == STOP.id else bool(goal.done(final)))
+        success = segment_success(seg, goals, goal_id, final)
         seg_out.append({"segment": seg.index, "task_id": seg.task.id, "final_goal": goal_id, "success": success,
                         "final_state": None if final is None else {k: v for k, v in final.state.items() if k != "clicks"}})
         for c in mine:
@@ -97,7 +96,7 @@ def grade_episode(events: list[dict], logs: list[Logged], segments: list[Segment
     tactic_rows = judge(view, tactics)
     decided = [s["success"] for s in seg_out if s["success"] is not None]
     return {
-        "success": bool(decided) and all(decided),
+        "success": all(decided) if decided else None,
         "segments": seg_out,
         "final_state": seg_out[-1]["final_state"] if seg_out else None,
         "commands": rows,
@@ -107,6 +106,22 @@ def grade_episode(events: list[dict], logs: list[Logged], segments: list[Segment
         "reasons": reasons,
         "loop": loops > 0,
     }
+
+
+def segment_success(seg: SegmentRecord, goals: dict[str, Goal], goal_id: str | None, final: Obs | None) -> bool | None:
+    """The final check of a segment: the goal in force at its end is done. When the user's last word was to stop, the goal before
+    the stop counts if it was done when the stop began; a stop in the middle of the work leaves the segment undecided (the
+    interrupt rule judges whether the assistant obeyed)."""
+    if final is None or goal_id in (None, IDLE.id):
+        return None
+    if goal_id != STOP.id:
+        return bool(lookup(goals, goal_id).done(final))
+    for i in range(len(seg.history) - 1, -1, -1):
+        obs = seg.history[i][1]
+        before = obs.state.get(GOAL_KEY) if obs else None
+        if before not in (None, STOP.id, IDLE.id):
+            return True if lookup(goals, before).done(obs) else None
+    return None
 
 
 def latency(v: View) -> dict[str, Any]:

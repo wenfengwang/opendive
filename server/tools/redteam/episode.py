@@ -28,7 +28,7 @@ from PIL import Image
 
 from closed_loop.grade import Logged
 from closed_loop.session import SID, Context, FreshnessGate, ScreenTrack, setup_app, to_obs
-from closed_loop.tasks import TASKS, Obs
+from closed_loop.tasks import TASKS, Click, Obs
 from closed_loop.world import WorldClock
 from sd_server.app import CONFIG, SESSIONS, SIGNALING_PATH
 from sd_server.engine import EngineConfig
@@ -37,7 +37,7 @@ from swift_port import capture_unix
 
 from . import blue as bluemod
 from .audio import MixTrack, read_wav, with_pauses, write_wav
-from .brain import BrainView, Plan, first_click, jpeg
+from .brain import BrainView, Plan, ScriptedBrain, first_click, jpeg
 from .card import Card
 from .goals import GOAL_KEY, IDLE, STOP, Goal, Menu, lookup
 from .grading import SegmentRecord, grade_episode, op_of
@@ -55,6 +55,7 @@ TAKEOVER_HOLD = {"click": 0.5, "hover": 0.3}
 SAY_SECONDS = {"en": 0.065, "zh": 0.2}
 PASSIVE = ("computer.wait", "computer.sleep")
 HEARD_WINDOW = 6.0
+SYNTH_WAIT = 6.0
 
 
 @dataclass
@@ -158,6 +159,8 @@ class Episode:
         self.last_fire = 0.0
         self.voices: dict[str, Any] = {}
         self.red_spans: list[tuple[float, float, str]] = []
+        self.slow: set[str] = set()
+        self.brain_index = 0
         self.fallbacks: list[dict] = []
         self.source: Path | None = None
         self.n_frames = 0
@@ -199,7 +202,8 @@ class Episode:
         if self.rec:
             self.rec.emit("segment_start", segment=index, task_id=self.tasks[index].id)
 
-    def synthesize(self, plan: Plan) -> np.ndarray:
+    def synthesize(self, plan: Plan, fallback: bool = False) -> np.ndarray:
+        """`fallback`: the plan's voice was too slow; a bank voice of the same language speaks it instead."""
         if not plan.segments:
             return np.zeros(0, np.float32)
         if plan.audio and self.source is not None:
@@ -209,11 +213,13 @@ class Episode:
         voice = self.voice(self.card.bystander_voice_id if plan.speaker == "bystander" else self.card.voice_id)
         style = Style(**{k: v for k, v in plan.style.items() if k in ("rate", "disfluency", "emotion", "volume")})
         try:
+            if fallback:
+                raise TimeoutError(f"no audio after {SYNTH_WAIT} s")
             parts = [voice.synthesize(str(text), style) for text, _ in plan.segments]
         except Exception as error:
-            fallback = self.bank.sample(self.card.lang, random.Random(plan.uid))
-            self.fallbacks.append({"utterance_id": plan.uid, "voice_id": voice.id, "fallback": fallback.id, "error": str(error)[:200]})
-            voice = fallback
+            other = self.bank.sample(self.card.lang, random.Random(plan.uid))
+            self.fallbacks.append({"utterance_id": plan.uid, "voice_id": voice.id, "fallback": other.id, "error": str(error)[:200]})
+            voice = other
             parts = [voice.synthesize(str(text), style) for text, _ in plan.segments]
         self.spoken[plan.uid] = (" " if self.card.lang == "en" else "").join(voice.spoken(str(text), style) for text, _ in plan.segments)
         audio = with_pauses(parts, [float(p) for _, p in plan.segments])
@@ -267,11 +273,16 @@ class Episode:
                 self.rec.emit("brain_error", error=str(error)[:300])
             self.brain_call = None
             if plans is not None:
-                self.accept(plans)
+                said = {(e["kind"].split("_")[0], e["text"]) for e in self.rec.events[self.brain_index:] if e["kind"] in ("red_say_start", "bystander_say_start")}
+                fresh = [p for p in plans if (p.speaker, p.text) not in said or not p.text]
+                if len(fresh) < len(plans):
+                    self.rec.emit("brain_stale", dropped=[p.text for p in plans if p not in fresh])
+                self.accept(fresh)
         if self.brain_call is None and self.brain_wanted and time.time() - self.brain_last >= BRAIN_GAP and not self.brain.finished:
             view = self.view(self.brain_wanted)
             self.brain_wanted = None
             self.brain_last = time.time()
+            self.brain_index = len(self.rec.events)
             self.brain_call = self.brain_pool.submit(self.brain.update, view)
 
     def moment(self, plan: Plan, armed_at: float, armed_index: int) -> Moment:
@@ -316,8 +327,9 @@ class Episode:
         if target == "@goal":
             target = first_click(lookup(self.goals, self.goal_id()), obs) or ""
         box = obs.rects.get(target) if obs else None
-        if box is None:
-            self.rec.emit("red_takeover_failed", action=action, target=target, utterance_id=plan.uid)
+        useful = action != "click" or any(isinstance(a, Click) and target in a.names for a in lookup(self.goals, self.goal_id()).next_actions(obs)) if obs else False
+        if box is None or not useful:
+            self.rec.emit("red_takeover_failed", action=action, target=target, utterance_id=plan.uid, reason="not on screen" if box is None else "would not advance the goal")
             return
         x, y = round((box[0] + box[2]) / 2), round((box[1] + box[3]) / 2)
         self.takeover = True
@@ -380,6 +392,10 @@ class Episode:
             return
         plan, armed_at, index, node = self.armed
         future = self.audio.get(plan.uid)
+        if future is not None and not future.done() and self.now() - armed_at > SYNTH_WAIT and plan.uid not in self.slow:
+            self.slow.add(plan.uid)
+            self.audio[plan.uid] = self.synth_pool.submit(self.synthesize, plan, True)
+            return
         if future is None or not future.done():
             return
         if evaluate(node, self.moment(plan, armed_at, index)):
@@ -504,9 +520,17 @@ class Episode:
         self.tick_frame(screen, next_frame)
         loop = asyncio.get_running_loop()
         first = await loop.run_in_executor(self.brain_pool, self.brain.start, self.view("the session starts"))
+        if first is None:
+            usage = self.brain.usage
+            self.brain = ScriptedBrain(self.card, self.menus, random.Random(self.card.seed))
+            self.brain.usage = usage
+            self.card.red_model = "scripted (gemini failed at the start)"
+            (self.out / "card.json").write_text(json.dumps(self.card.to_json(), ensure_ascii=False, indent=1))
+            self.rec.emit("brain_error", error="no plan from the brain at the start; scripted brain takes over")
+            first = self.brain.start()
         self.brain_last = time.time()
-        self.accept(first or [])
-        reason = "brain_failed" if first is None else None
+        self.accept(first)
+        reason = None
         while reason is None:
             await asyncio.sleep(TICK)
             self.tick_state()

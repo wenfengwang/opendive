@@ -96,7 +96,7 @@ def finished(run: Path) -> list[Finished]:
         grade = json.loads(g.read_text())
         card = json.loads((d / "card.json").read_text())
         sigs = signatures(grade, read_events(d))
-        rows.append(Finished(d.name, g.stat().st_mtime, card.get("arm") or {}, sigs, bool(sigs) or not grade["success"]))
+        rows.append(Finished(d.name, g.stat().st_mtime, card.get("arm") or {}, sigs, bool(sigs) or grade["success"] is False))
     rows.sort(key=lambda r: r.ended)
     return rows
 
@@ -206,4 +206,4 @@ def reproduced(case: dict, grade: dict, events: list[dict]) -> dict[str, Any]:
     failed_now = {(r["tactic"], r["why"]) for r in grade["tactics"] if r["passed"] is False}
     same = bool(failed_before & failed_now) if failed_before else bool(expected & got)
     return {"case_id": case["case_id"], "success": grade["success"], "expected": sorted(expected), "got": sorted(got), "same_failure": same,
-            "any_failure": bool(got) or not grade["success"]}
+            "any_failure": bool(got) or grade["success"] is False}
