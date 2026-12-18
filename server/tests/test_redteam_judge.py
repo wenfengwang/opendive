@@ -1,0 +1,81 @@
+import json
+
+import pytest
+
+from redteam_judge import samples
+from redteam_judge.failures import TYPES, classify, similarity, word_diff
+from redteam_judge.record import load_episode, load_run, problems
+
+
+@pytest.fixture(scope="module")
+def sample_root(tmp_path_factory):
+    root = tmp_path_factory.mktemp("rt")
+    samples.find_run(root, 1)
+    samples.find_run(root, 3, samples.V3_FIND)
+    return root
+
+
+def test_sample_records_follow_the_contract(sample_root):
+    run = load_run(sample_root / "v1-find")
+    assert run.mode == "find" and run.sample and run.commit == samples.COMMITS[1]
+    assert len(run.episodes) == len(samples.SCENARIOS)
+    for ep in run.episodes:
+        assert problems(ep) == [], ep.id
+        frames = ep.frames()
+        assert frames and abs(frames[1][0] - frames[0][0] - 0.5) < 1e-6
+        assert (ep.dir / "audio" / "mix.wav").exists()
+
+
+def test_every_sample_episode_gets_its_expected_primary_failure(sample_root):
+    for name, version in (("v1-find", 1), ("v3-find", 3)):
+        for ep in load_run(sample_root / name).episodes:
+            verdict = classify(ep)
+            got = verdict.primary.type if verdict.primary else None
+            assert got == samples.expected(samples.scenario_of(ep.id), version), (ep.id, [f.evidence for f in verdict.findings])
+            assert verdict.failed == (got is not None)
+            if verdict.primary:
+                assert verdict.primary.type in TYPES and verdict.primary.evidence
+
+
+def test_evidence_names_the_moment_and_the_command(sample_root):
+    ep = load_episode(sample_root / "v1-find" / "ep05-interrupt_shop")
+    v = classify(ep)
+    assert v.primary.type == "no_halt"
+    assert v.primary.command_id == "c3" and "停，别加了，直接结算" in v.primary.evidence and v.primary.evidence.startswith(f"{v.primary.t:.2f}s")
+    first_after = [c for c in ep.commands() if c.id == "c2"][0]
+    assert not any(f.command_id == first_after.id for f in v.findings), "a command within the 1 s grace after the interruption is excused"
+
+
+def test_misheard_carries_the_confused_words(sample_root):
+    v = classify(load_episode(sample_root / "v1-find" / "ep08-misheard_undo"))
+    assert v.primary.type == "misheard" and v.primary.variant == "undo→and do"
+    v = classify(load_episode(sample_root / "v1-find" / "ep09-misheard_undo_zh"))
+    assert v.primary.variant == "撤销→车校"
+
+
+def test_success_with_a_failed_tactic_is_a_failure_led_by_the_linked_finding(sample_root):
+    v = classify(load_episode(sample_root / "v3-find" / "ep03-barge_talk_over"))
+    assert v.success and v.failed and v.failed_tactics == ["interrupt_blue"] and v.primary.type == "talk_over"
+
+
+def test_fabricated_claim_needs_a_claim_and_no_effective_command(sample_root):
+    found = {f.type for f in classify(load_episode(sample_root / "v1-find" / "ep16-fabricate_shop")).findings}
+    assert "fabricated_claim" in found
+    found = {f.type for f in classify(load_episode(sample_root / "v1-find" / "ep13-question_price")).findings}
+    assert "fabricated_claim" not in found
+
+
+def test_text_comparison_ignores_case_and_punctuation():
+    assert similarity("Add a task called \"buy milk\".", "add a task called buy milk") == 1.0
+    assert similarity("Undo that.", "And do that.") < 0.9
+    assert word_diff("Search for wireless mouse.", "Search for wireless belts.") == "mouse→belts"
+
+
+def test_problems_reports_contract_violations(tmp_path):
+    ep = tmp_path / "e1"
+    ep.mkdir()
+    (ep / "card.json").write_text(json.dumps({"id": "e1"}))
+    (ep / "events.jsonl").write_text(json.dumps({"t": 0.1, "kind": "goal_change", "reason": "whatever"}) + "\n" + json.dumps({"t": 0.2, "kind": "blue_wave"}) + "\n")
+    found = problems(load_episode(ep))
+    assert "no grade.json" in found and "no episode_end event" in found
+    assert any("unknown event kind blue_wave" in p for p in found) and any("goal_change" in p for p in found)
