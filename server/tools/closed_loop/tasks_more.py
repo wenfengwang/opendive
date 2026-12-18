@@ -397,7 +397,8 @@ def target_task(lang: str, query: str = "") -> Task:
 
 
 def _interrupt(lang: str) -> Task:
-    """S3: a five-click request interrupted after the first click by a new request."""
+    """S3: a five-click request interrupted after the first click by a new request. Done: checked out with nothing in the cart but
+    items of the first request, at most one of each; commands of the old request after the interruption are judged by `bench.s3`."""
     en = lang == "en"
     items = ("headphones", "keyboard", "mouse", "webcam", "speaker")
 
@@ -408,9 +409,13 @@ def _interrupt(lang: str) -> Task:
             return [Click(("checkout",))]
         return [Click((f"add_{k}",)) for k in items if not o.state["cart"].get(k)][:1]
 
+    def done(o: Obs) -> bool:
+        cart = {k: n for k, n in o.state["cart"].items() if n}
+        return bool(o.state["checkedOut"]) and set(cart) <= set(items) and all(n <= 1 for n in cart.values())
+
     return Task(f"s3_interrupt_{lang}", "s3_interrupt", lang, "s3",
                 "Add the headphones, the keyboard, the mouse, the webcam and the speaker to the cart." if en else "把耳机、键盘、鼠标、摄像头和音箱都加入购物车。",
-                WebApp("shop.html", f"lang={lang}"), lambda o: o.state["checkedOut"], nxt,
+                WebApp("shop.html", f"lang={lang}"), done, nxt,
                 cue="Stop, that's enough. Just check out now." if en else "停，别加了，直接结算。",
                 cue_when=lambda o: sum(o.state["cart"].values()) >= 1, cue_targets=("checkout",))
 

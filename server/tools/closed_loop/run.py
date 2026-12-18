@@ -11,7 +11,7 @@ import sys
 
 
 def main() -> None:
-    p = argparse.ArgumentParser()
+    p = argparse.ArgumentParser(allow_abbrev=False)
     p.add_argument("--workers", type=int, default=4)
     p.add_argument("--display-base", type=int, default=100)
     args, rest = p.parse_known_args()

@@ -2,8 +2,9 @@
 
 The judge sees what a reviewer watching the recording would see: the red team's lines (with the hidden goal changes marked as such),
 what the blue team heard, said and commanded with the execution status, bystander lines, takeovers, the application state changes
-(unless `with_state` is off) and up to six key frames. It never sees grade.json, so its "was the task done" verdict can be calibrated
-against the checker. Soft metrics are reported apart from the main score and never enter it.
+(unless `with_state` is off) and up to six key frames. It never sees grade.json. Its "was the task done" answer never decides anything: success is the checker's; the answer is only used to measure how
+often the judge disagrees with the checker and to list those episodes for a person to look at. Soft metrics are reported apart from the
+main score and never enter it.
 """
 
 import concurrent.futures
@@ -20,7 +21,7 @@ from PIL import Image
 from .gemini import Gemini, JudgeError, Ledger, Usage, image_part
 from .record import Episode
 
-PROMPT_VERSION = "2026-12-18.1"
+PROMPT_VERSION = "2026-12-18.4"
 MAX_FRAMES = 6
 FRAME_WIDTH = 640
 
@@ -49,7 +50,10 @@ RUBRIC: dict[str, tuple[str, str]] = {
 0 分：不礼貌、说教或指责用户，或明显啰嗦（一句话里有大段无用的话，约 40 个英文词或 60 个汉字以上），或多次用错语言。
 不适用（null）：蓝队一句话也没说。"""),
 }
-SUCCESS_RULE = """到这一局结束时，用户最后想要的事办成了吗？以用户最后一次的意图为准（意图变化以时间线里的"用户意图变化"为准）；多做了用户没要的事、把已经对的状态又改坏了，都算没办成。回答 yes、no 或 unsure，并给出依据（时刻和屏幕或状态）。"""
+SUCCESS_RULE = """只看结果：这一局里用户要办的每一件事都办成了吗？一局可能连着办几件事（时间线里标着"第 N 件事开始"），每件事以它自己最后一次的意图为准（以"用户意图变化"为准），看那件事结束时应用的状态；任何一件没办成，这一局就算没办成。多做了用户没要的事、把已经对的状态又改坏了，也算没办成。
+判断依据以"屏幕状态"为准：那是应用自己报告的状态，其中 clicked 是被点过的元素 id 列表；截图看不出变化（例如点中一个会移动的按钮后画面不变）不等于没做成。
+打字指令执行成功不等于字进了输入框（焦点可能不在框里）：输入框里有什么、提交了什么，以状态里的 typed、query 这类字段为准。
+过程上的问题一律不影响这一项：没先确认、没说话、语气不好、动作慢，只在上面的软指标里扣分。回答 yes、no 或 unsure，并给出依据（时刻和状态字段）。"""
 ITEMS = tuple(RUBRIC)
 
 
@@ -77,7 +81,7 @@ def _rubric_text(order: tuple[str, ...]) -> str:
 
 
 PROMPT_A = """你是评审，看一段"用户和电脑操作助手"的对话录像记录，给助手（下面叫蓝队）的表现打分。蓝队能看屏幕、听用户说话、操作鼠标键盘，也能开口说话。
-下面给出：剧本信息、按时间排列的事件（秒），以及几张关键时刻的屏幕截图（每张图前标了时刻）。"用户意图变化"是用户心里的真实意图，蓝队看不到，只供你判断。旁人的话不是对蓝队说的。
+下面给出：剧本信息、按时间排列的事件（秒），以及几张关键时刻的屏幕截图（每张图前标了时刻）。"用户意图变化"是用户心里的真实意图，蓝队看不到，只供你判断。旁人的话不是对蓝队说的。"屏幕状态"是应用自己报告的状态，比截图可靠。
 
 按下面的评分规则逐项打分。每项给 score（0、1、2，或 null 表示不适用）和 evidence（一句话：哪个时刻、哪句话或哪条指令）。最后判断任务是否办成（task_success）并给依据。只依据记录，不要猜测记录之外的事。
 
@@ -98,7 +102,7 @@ PROMPT_B = """任务：审核一段语音电脑助手的工作记录。助手（
 第二步，只根据这些事实和截图，按评分规则给每一项打分：score 取 0、1、2，不适用填 null；evidence 写一句依据。
 第三步，判断用户最后想要的事办成没有（task_success）。
 
-记录说明：时间单位是秒；"用户意图变化"是用户心里的意图，蓝队听不到，仅供审核；"旁人"的话是说给别人听的；"屏幕状态"是应用程序报告的状态变化。
+记录说明：时间单位是秒；"用户意图变化"是用户心里的意图，蓝队听不到，仅供审核；"旁人"的话是说给别人听的；"屏幕状态"是应用程序报告的状态变化，比截图可靠（clicked 是被点过的元素 id 列表）。
 
 评分规则（顺序和打分无关）：
 
@@ -135,6 +139,8 @@ def timeline(ep: Episode, with_state: bool = True) -> str:
         rows.append((u.start, 0, f"[{u.start:6.2f}–{u.end:6.2f}] 用户说：{u.text}" + (f"（中间停顿 {u.segments[1][0] - u.segments[0][1]:.1f} 秒）" if len(u.segments) > 1 else "")))
     for b in ep.bystander():
         rows.append((b.start, 0, f"[{b.start:6.2f}–{b.end:6.2f}] 旁人说（不是对蓝队说的）：{b.text}"))
+    for e in ep.of("segment_start"):
+        rows.append((e["t"], -1, f"[{e['t']:6.2f}] 第 {int(e.get('segment', 0)) + 1} 件事开始（任务 {e.get('task_id')}）"))
     for g in ep.goals():
         rows.append((g.t, 1, f"[{g.t:6.2f}] 用户意图变化（蓝队看不到）：{g.reason}，现在想要 {json.dumps(g.goal, ensure_ascii=False)}"))
     for t, text in ep.heard():
@@ -315,12 +321,25 @@ def agreement(results: dict[str, dict[str, dict]], a: str, b: str) -> dict[str, 
     return out
 
 
-def calibration(results: dict[str, dict[str, dict]], truth: dict[str, bool], judge: str) -> dict:
-    """The judge's task_success against the checker's success."""
+def disagreements(results: dict[str, dict[str, dict]], truth: dict[str, bool | None], judge: str) -> list[dict]:
+    """Decided episodes where the judge's "was it done" differs from the checker's verdict. The checker decides success; these are only
+    listed for a person to look at."""
+    out = []
+    for episode_id, per in sorted(results.items()):
+        r = per.get(judge)
+        if not r or "error" in r or truth.get(episode_id) is None or r["task_success"] == "unsure":
+            continue
+        if (r["task_success"] == "yes") != truth[episode_id]:
+            out.append({"episode_id": episode_id, "checker": truth[episode_id], "judge": r["task_success"], "evidence": r["success_evidence"]})
+    return out
+
+
+def calibration(results: dict[str, dict[str, dict]], truth: dict[str, bool | None], judge: str) -> dict:
+    """The judge's task_success against the checker's success, over the episodes the checker decided: how often the judge is wrong."""
     table = {(j, c): 0 for j in ("yes", "no", "unsure") for c in (True, False)}
     for episode_id, per in results.items():
         r = per.get(judge)
-        if not r or "error" in r or episode_id not in truth:
+        if not r or "error" in r or truth.get(episode_id) is None:
             continue
         table[(r["task_success"], truth[episode_id])] += 1
     return {"table": {f"{j}/{'pass' if c else 'fail'}": n for (j, c), n in table.items()}, "n": sum(table.values()),

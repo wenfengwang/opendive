@@ -333,3 +333,7 @@ def test_cascade_backend_and_prompt_from_options():
                                   cascade={"chat_url": "http://127.0.0.1:1/v1", "chat_model": "m", "asr_url": "http://127.0.0.1:2/v1", "lines": 2, "reflex": False})
     assert isinstance(backend, CascadeBackend) and backend.reflex is None and backend.executor.max_lines == 2 and backend.policy.patience is None
     assert policy.prompt_text("cascade:2") == executor_prompt(2) and policy.prompt_text("cascade") == executor_prompt(4)
+    assert policy.prompt_text("cascade:2:guide") == executor_prompt(2, guide=True)
+    assert policy.cascade_prompt({"lines": 2}) == "cascade:2" and policy.cascade_prompt({"guide": True}) == "cascade:4:guide"
+    guided = policy.cascade_from({"chat_url": "http://127.0.0.1:1/v1", "chat_model": "m", "guide": True, "reflex": False}, 0.25, None)
+    assert isinstance(guided, CascadeBackend)

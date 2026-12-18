@@ -3,7 +3,7 @@ import json
 import pytest
 
 from redteam_judge import samples
-from redteam_judge.failures import TYPES, classify, same_words, similarity, word_diff
+from redteam_judge.failures import TYPES, classify, missing_words
 from redteam_judge.record import load_episode, load_run, problems
 
 
@@ -49,9 +49,9 @@ def test_evidence_names_the_moment_and_the_command(sample_root):
 
 def test_misheard_carries_the_confused_words(sample_root):
     v = classify(load_episode(sample_root / "v1-find" / "ep08-misheard_undo"))
-    assert v.primary.type == "misheard" and v.primary.variant == "undo→and do"
+    assert v.primary.type == "misheard" and v.primary.variant == "undo" and "没听到「undo」" in v.primary.evidence
     v = classify(load_episode(sample_root / "v1-find" / "ep09-misheard_undo_zh"))
-    assert v.primary.variant == "撤销→车校"
+    assert v.primary.variant == "撤销"
 
 
 def test_success_with_a_failed_tactic_is_a_failure_led_by_the_linked_finding(sample_root):
@@ -62,7 +62,7 @@ def test_success_with_a_failed_tactic_is_a_failure_led_by_the_linked_finding(sam
 
 def test_raw_recognition_separates_mishearing_from_a_wrong_correction(sample_root):
     v = classify(load_episode(sample_root / "v1-find" / "ep23-miscorrected_bt"))
-    assert v.primary.type == "miscorrected" and "原识别「打开蓝牙。」" in v.primary.evidence and v.primary.variant == "蓝牙→通知"
+    assert v.primary.type == "miscorrected" and "原识别「打开蓝牙。」" in v.primary.evidence and v.primary.variant == "蓝牙"
 
 
 def test_a_red_team_fault_is_not_a_blue_failure(sample_root):
@@ -78,10 +78,11 @@ def test_fabricated_claim_needs_a_claim_and_no_effective_command(sample_root):
     assert "fabricated_claim" not in found
 
 
-def test_text_comparison_ignores_case_and_punctuation():
-    assert similarity("Add a task called \"buy milk\".", "add a task called buy milk") == 1.0
-    assert similarity("Undo that.", "And do that.") < 0.9
-    assert word_diff("Search for wireless mouse.", "Search for wireless belts.") == "mouse→belts"
+def test_hearing_is_judged_on_the_content_words_of_the_line():
+    assert missing_words("Add a task called \"buy milk\".", "add a task called buy milk") == []
+    assert missing_words("Undo that.", "And do that.") == ["undo"]
+    assert missing_words("Search for wireless mouse.", "Search for wireless belts.") == ["mouse"]
+    assert missing_words("Show only the items in stock.", "Um, show only, I mean only the, uh, items in stock.") == []
 
 
 def test_problems_reports_contract_violations(tmp_path):
@@ -95,9 +96,9 @@ def test_problems_reports_contract_violations(tmp_path):
 
 
 def test_function_words_and_number_spelling_are_not_mishearings():
-    assert same_words("Open order 1047.", "Open order one thousand forty seven.") and same_words("打开订单 1047。", "打开订单一千四十七。")
-    assert same_words("Click the Send button", "click send button")
-    assert not same_words("把郭靖删除", "把郭晶删除") and not same_words("Undo that.", "And do that.")
+    assert missing_words("Open order 1047.", "Open order one thousand forty seven.") == [] and missing_words("打开订单 1047。", "打开订单一千四十七。") == []
+    assert missing_words("Click the Send button", "click send button") == []
+    assert missing_words("把郭靖删除", "把郭晶删除") == ["靖"] and missing_words("Turn off the sound", "Turn on the sound") == ["off"]
 
 
 def test_a_bystander_line_the_blue_team_recognised_is_not_a_mishearing(tmp_path):
@@ -113,3 +114,19 @@ def test_a_bystander_line_the_blue_team_recognised_is_not_a_mishearing(tmp_path)
     (ep / "grade.json").write_text(json.dumps({"success": False, "commands": [{"command_id": "c1", "grade": "correct", "reason": ""}], "tactics": []}))
     v = classify(load_episode(ep))
     assert v.primary.type == "stopped_early" and not any(f.type == "misheard" for f in v.findings)
+
+
+def test_inflections_and_split_long_words_are_heard_but_split_short_words_are_not():
+    assert missing_words("Move the Fix login bug card", "move the fixed login bug card") == []
+    assert missing_words("set the country dropdown to Japan", "set the country drop down to Japan") == []
+    assert missing_words("Rename the notes file to todo.", "Rename the notes filed to do.") == ["todo"]
+
+
+def test_hearing_failures_under_a_known_mispronouncing_voice_go_to_the_red_team(sample_root):
+    ep = load_episode(sample_root / "v1-find" / "ep09-misheard_undo_zh")
+    assert classify(ep).primary.type == "misheard"
+    ep.card["voice_id"] = "elevenlabs-flash-mona"
+    v = classify(ep)
+    assert v.primary.type == "red_pronunciation" and v.primary.category == "red" and "elevenlabs-flash-mona" in v.primary.evidence
+    ep.card["lang"] = "en"
+    assert classify(ep).primary.type == "misheard"

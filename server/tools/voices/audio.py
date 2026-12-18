@@ -23,8 +23,8 @@ def resample(audio: np.ndarray, rate_in: int, rate_out: int = RATE) -> np.ndarra
     return out[cut : cut + int(round(len(audio) * rate_out / rate_in))].astype(np.float32)
 
 
-def read_wav(path: str | Path) -> tuple[np.ndarray, int]:
-    with wave.open(str(path), "rb") as w:
+def read_wav(path) -> tuple[np.ndarray, int]:
+    with wave.open(path if hasattr(path, "read") else str(path), "rb") as w:
         rate, width, channels = w.getframerate(), w.getsampwidth(), w.getnchannels()
         raw = w.readframes(w.getnframes())
     if width == 2:
@@ -56,10 +56,12 @@ def load(path: str | Path, rate: int = RATE) -> np.ndarray:
     return np.concatenate(chunks).astype(np.float32) if chunks else np.zeros(0, np.float32)
 
 
-def write_wav(path: str | Path, audio: np.ndarray, rate: int = RATE) -> None:
+def write_wav(path, audio: np.ndarray, rate: int = RATE) -> None:
     pcm = (np.clip(audio, -1, 1) * 32767).astype("<i2")
-    Path(path).parent.mkdir(parents=True, exist_ok=True)
-    with wave.open(str(path), "wb") as w:
+    if not hasattr(path, "write"):
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+        path = str(path)
+    with wave.open(path, "wb") as w:
         w.setnchannels(1)
         w.setsampwidth(2)
         w.setframerate(rate)

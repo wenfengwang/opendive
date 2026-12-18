@@ -1,13 +1,15 @@
 """Groups the primary failures of a round by root cause and remembers, across rounds, where each group was first seen.
 
-A group's signature is the failure kind plus its trigger: the tactic in play at the failing moment, or, for kinds that depend on the
-screen and the task (a wrong click, a late command, stopping early...) and happen without a tactic, the task family. Timing and hearing
+A group's signature is the failure kind plus its trigger: the tactic in play at the failing moment when it is a tactic that provokes that
+kind, or, for kinds that depend on the screen and the task (a wrong click, a late command, stopping early...), the family of the task
+being worked on at that moment. Timing and hearing
 kinds (started early, did not halt, misheard...) are not split by task: the same cause shows up on every task. Inside a group,
 `variants` keeps what differs (for a mishearing, the confused words).
 
 The archive is a directory shared by all rounds: `runs.jsonl` (one line per judged round) and `clusters.json` (per signature, the
 number of episodes in every round). The first round of a signature is the earliest by `started`, whatever order rounds are judged in.
-Episodes that ended on a red-team fault are not failures of the blue team and form no group.
+Episodes that ended on a red-team fault, and hearing failures under a red voice known to mispronounce, are not failures of the blue team
+and form no group.
 """
 
 import json
@@ -15,7 +17,7 @@ from collections import Counter
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-from .failures import TYPES, Verdict
+from .failures import TACTIC_KINDS, TYPES, Verdict
 from .record import Run
 
 TASK_SCOPED = frozenset({"wrong_target", "wrong_text", "wrong_order", "wrong_input", "late", "stopped_early", "unknown", "acted_unneeded",
@@ -24,7 +26,9 @@ VARIANT_SPLIT = frozenset({"misheard", "miscorrected"})
 
 
 def signature(kind: str, tactic: str | None, family: str) -> str:
-    if tactic:
+    """A tactic is the trigger only when it is one that provokes this kind of failure (a mishearing during a hurry is a mishearing);
+    otherwise screen and task kinds are grouped by task family and timing and hearing kinds across tasks."""
+    if tactic and kind in TACTIC_KINDS.get(tactic, ()):
         return f"{kind}|{tactic}"
     return f"{kind}|task:{family}" if kind in TASK_SCOPED else f"{kind}|-"
 
@@ -69,7 +73,7 @@ def cluster(run: Run, verdicts: dict[str, Verdict]) -> list[Cluster]:
         if not v.primary or v.primary.category == "red":
             continue
         p = v.primary
-        sig = signature(p.type, p.tactic, ep.task_family())
+        sig = signature(p.type, p.tactic, ep.family_at(p.t))
         c = groups.setdefault(sig, Cluster(sig, p.type, sig.split("|", 1)[1]))
         c.episodes.append(ep.id)
         c.evidence[ep.id] = p.evidence
@@ -105,8 +109,8 @@ class Archive:
         runs = self.runs()
         runs[run.id] = {"run_id": run.id, "started": run.started, "commit": run.commit, "backend": run.blue.get("backend"), "mode": run.mode,
                         "path": str(run.dir), "sample": run.sample, "episodes": len(run.episodes),
-                        "failed": sum(v.failed for v in verdicts.values()), "success": sum(v.success for v in verdicts.values()),
-                        "red_faults": sum(bool(v.primary and v.primary.category == "red") for v in verdicts.values())}
+                        "failed": sum(v.failed for v in verdicts.values()), "success": sum(bool(v.success) for v in verdicts.values()), "undecided": sum(v.success is None for v in verdicts.values()),
+                        "red_faults": sum(bool(v.primary and v.primary.type == "red_fault") for v in verdicts.values())}
         self.runs_file.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in sorted(runs.values(), key=lambda r: (r["started"], r["run_id"]))))
         sigs = self.signatures()
         for counts in sigs.values():

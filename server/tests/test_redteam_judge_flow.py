@@ -29,7 +29,7 @@ def test_groups_merge_the_same_cause_across_tasks_and_keep_the_first_round(round
     first = analyze(load_run(rounds / "v1-find"), archive)
     sigs = {c.signature: c for c in first.clusters}
     misheard = sigs["misheard|-"]
-    assert misheard.count == 2 and set(misheard.variants) == {"undo→and do", "撤销→车校"} and set(misheard.langs) == {"en", "zh"}
+    assert misheard.count == 2 and set(misheard.variants) == {"undo", "撤销"} and set(misheard.langs) == {"en", "zh"}
     assert archive.first_seen("no_stop|silent_after_done")["run_id"] == "v1-find", "the earliest round by start time wins, whatever the judging order"
     assert {c.signature: c.new for c in first.clusters}["no_stop|silent_after_done"]
     archive.annotate(later.run, later.clusters)
@@ -41,10 +41,11 @@ def test_regression_set_freezes_one_case_per_cause_and_tracks_versions(rounds, t
     rs = RegressionSet(tmp_path / "set")
     frozen: list[tuple[str, str]] = []
     picks = rs.select(a)
-    made = rs.freeze(a, picks, lambda episode, cases, case_id: frozen.append((episode.name, case_id)) or cases / case_id)
+    made = rs.freeze(a, picks, lambda episode, cases, case_id: frozen.append((episode.name, case_id)) or cases / case_id, "engine1")
     assert made == [f"RT-{i:04d}" for i in range(1, len(made) + 1)] and len(frozen) == len(made)
     assert len(made) == sum(1 for c in a.clusters) + 1, "the mishearing group splits by the confused words"
-    assert rs.select(a) == [], "a second freeze of the same round adds nothing"
+    assert rs.select(a, min_total=50) == [], "a second freeze of the same round adds nothing, whatever the minimum"
+    assert {c["engine_commit"] for c in rs.index()["cases"].values()} == {"engine1"}
     cases = {c: v["source"]["episode_id"] for c, v in rs.index()["cases"].items()}
     out = rounds / "replays"
     for version in (2, 3):
@@ -107,6 +108,7 @@ def test_timeline_hides_the_checker_and_marks_hidden_intent(rounds):
     assert "用户意图变化（蓝队看不到）：interrupt" in text and "蓝队指令 c3" in text and "屏幕状态变化" in text
     assert "after_done" not in text and "wrong" not in text and "correct" not in text
     assert "屏幕状态" not in soft.timeline(ep, with_state=False)
+    assert "第 1 件事开始（任务 shop_multi_zh）" in text
     frames = soft.key_frames(ep)
     assert 1 <= len(frames) <= soft.MAX_FRAMES and all(jpeg[:2] == b"\xff\xd8" for _, jpeg in frames)
 
@@ -129,6 +131,10 @@ def test_report_has_slices_groups_and_media(rounds, tmp_path):
     body = page.read_text()
     assert body.count("<section class=\"ep ") == len(a.run.episodes)
     assert "data:image/jpeg;base64," in body and "<audio" in body and 'id="frames"' in body.replace("'", '"')
+    a.media = "compact"
+    _, small = report.write(a, tmp_path / "compact")
+    compact = small.read_text()
+    assert len(compact) < len(body) and "主要失败前后" in compact and compact.count("<audio") == sum(v.failed for v in a.verdicts.values())
 
 
 def test_scoreboard_refuses_sample_rounds_and_appends_rows(rounds, tmp_path):
@@ -158,8 +164,9 @@ def test_convert_turns_closed_loop_rows_into_records(tmp_path):
                         {"id": "cmd_2", "command": {"type": "computer.click", "button": "left", "at": [880, 180]}, "received": t0 + 3.4, "started": t0 + 3.4,
                          "finished": t0 + 3.45, "gate": None, "status": "succeeded", "grade": "wrong", "reason": "after_done"}]}
     (src / "episodes_0.jsonl").write_text(json.dumps(row) + "\n")
-    history = [[t0 + 0.1, 0, {"cart": {"headphones": 0}, "clicks": []}, {}], [t0 + 2.7, 0, {"cart": {"headphones": 1}, "clicks": [1]}, {}],
-               [t0 + 3.5, 0, {"cart": {"headphones": 2}, "clicks": [1, 2]}, {}]]
+    click = {"vt": 1, "id": "add_headphones", "x": 880, "y": 180}
+    history = [[t0 + 0.1, 0, {"cart": {"headphones": 0}, "clicks": []}, {}], [t0 + 2.7, 0, {"cart": {"headphones": 1}, "clicks": [click]}, {}],
+               [t0 + 3.5, 0, {"cart": {"headphones": 2}, "clicks": [click, {"vt": 2, "x": 5, "y": 5}, click]}, {}]]
     with gzip.open(src / "history" / "shop_add_en_0.json.gz", "wt") as f:
         json.dump(history, f)
     meta = {"run_id": "conv", "mode": "find", "started": 1000.0, "blue": {"backend": "eval1 B", "commit": "0bc110c", "config": {}}, "converted_from": str(src)}
@@ -169,6 +176,8 @@ def test_convert_turns_closed_loop_rows_into_records(tmp_path):
     assert problems(ep) == ["no episode_end event"] or problems(ep) == []
     assert [c.line for c in ep.commands()] == ["click 880,180", "click 880,180"] and ep.heard()[0][1] == row["utterance"]
     assert [s["cart"]["headphones"] for _, s in ep.states()] == [0, 1, 2]
+    assert [s["clicked"] for _, s in ep.states()] == [[], ["add_headphones"], ["add_headphones", "add_headphones"]], "clicks off any element have no id"
+    assert ep.grade["final_state"]["clicked"] == ["add_headphones", "add_headphones"]
     a = analyze(run, None)
     assert a.verdicts[ep.id].primary.type == "no_stop" and summary_of(a)["converted"]
     assert line({"type": "computer.text", "text": "hi"}) == 'type "hi"' and line({"type": "computer.hotkey", "keys": ["ctrl", "a"]}) == "hotkey ctrl+a"
@@ -187,7 +196,43 @@ def test_freezing_calls_the_engine_freezer(rounds, tmp_path):
     modes = pytest.importorskip("redteam.modes")
     a = analyze(load_run(rounds / "v1-find"), None)
     rs = RegressionSet(tmp_path / "set")
-    made = rs.freeze(a, rs.select(a)[:2], modes.freeze)
+    made = rs.freeze(a, rs.select(a)[:2], modes.freeze, "rtcore")
     for case_id in made:
         case = json.loads((tmp_path / "set" / "cases" / case_id / "case.json").read_text())
         assert case["case_id"] == case_id and case["card"]["case_id"] == case_id and case["plans"]
+
+
+def test_undecided_episodes_stay_out_of_the_score_and_judge_disagreements_are_only_listed(rounds, tmp_path):
+    run = load_run(rounds / "v1-find")
+    first = run.episodes[0]
+    first.grade["success"] = None
+    a = analyze(run, None)
+    assert first.id in a.undecided and a.overall.n == len(run.episodes) - 1 and not a.verdicts[first.id].failed
+    truth = {ep.id: ep.success for ep in run.episodes}
+    results = {ep.id: {"j": {"scores": {}, "task_success": "yes", "success_evidence": "state"}} for ep in run.episodes}
+    listed = soft.disagreements(results, truth, "j")
+    assert {r["episode_id"] for r in listed} == {ep.id for ep in run.episodes if ep.success is False}
+    assert soft.calibration(results, truth, "j")["n"] == len(run.episodes) - 1
+
+
+def test_voice_slices_split_engines_and_closed_from_open_source():
+    from redteam_judge.analysis import slice_values
+
+    assert slice_values({"voice_id": "elevenlabs-flash-katie"}, "engine") == ["elevenlabs-flash"]
+    assert slice_values({"voice_id": "elevenlabs-v3-katie"}, "engine") == ["elevenlabs-v3"]
+    assert slice_values({"voice_id": "piper-vctk-p294"}, "engine") == ["piper"]
+    assert slice_values({"voice_id": "kokoro:am_adam-m"}, "engine") == ["kokoro"]
+    assert slice_values({"voice_id": "elevenlabs-flash-katie"}, "source") == ["ElevenLabs"]
+    assert slice_values({"voice_id": "piper-vctk-p294"}, "source") == ["开源"]
+
+
+def test_picks_per_group_grow_with_its_size():
+    from redteam_judge.regression import quota_for
+
+    assert [quota_for(n) for n in (1, 2, 3, 4, 7, 13, 40)] == [1, 1, 1, 2, 3, 5, 14]
+
+
+def test_a_round_splits_into_phases_by_episode_id(rounds):
+    a = analyze(load_run(rounds / "v1-find"), None, ("ep05", "前", "后"))
+    assert sum(r.n for r in a.slices["phase"].values()) == a.overall.n and set(a.slices["phase"]) == {"前", "后"}
+    assert a.slices["phase"]["前"].n == sum(1 for ep in a.run.episodes if ep.id < "ep05" and ep.success is not None)

@@ -15,6 +15,9 @@ from .style import Style, script, seed_for
 
 ENGINES = {
     "piper": "voices.engines.piper:Engine",
+    "kokoro": "voices.engines.kokoro:Engine",
+    "qwen3tts": "voices.engines.qwen3tts:Engine",
+    "voxcpm2": "voices.engines.voxcpm:Engine",
     "elevenlabs-v3": "voices.engines.elevenlabs:V3Engine",
     "elevenlabs-flash": "voices.engines.elevenlabs:FlashEngine",
 }
@@ -130,10 +133,41 @@ class SynthVoice:
         out = np.concatenate(pieces) * plan.volume
         return np.clip(out, -1.0, 1.0).astype(np.float32)
 
+    def _key(self, text: str, rate: float, emotion: str | None) -> str:
+        parts = [self.spec.engine, self.spec.id, self.spec.params, text, round(rate, 3) if self._engine.native_rate else 1.0, emotion]
+        return hashlib.sha256(json.dumps(parts, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+
+    def missing_segments(self, text: str, style: Style = Style()) -> list[str]:
+        plan = self.script(text, style)
+        emotion = style.emotion if self._engine.native_emotion else None
+        return [s for s in plan.segments if not self._cache.path(self.spec.engine, self._key(s, plan.rate, emotion)).exists()]
+
+    def prefetch(self, texts: list[str], style: Style = Style(), batch: int = 8) -> int:
+        """Renders every uncached segment of these texts, `batch` at a time when the engine has render_batch."""
+        emotion = style.emotion if self._engine.native_emotion else None
+        todo: dict[str, tuple[str, float]] = {}
+        for text in texts:
+            plan = self.script(text, style)
+            rate = plan.rate if self._engine.native_rate else 1.0
+            for segment in plan.segments:
+                key = self._key(segment, plan.rate, emotion)
+                if key not in todo and not self._cache.path(self.spec.engine, key).exists():
+                    todo[key] = (segment, rate)
+        items = sorted(todo.items(), key=lambda kv: len(kv[1][0]))
+        render_batch = getattr(self._engine, "render_batch", None)
+        for i in range(0, len(items), batch):
+            chunk = items[i : i + batch]
+            if render_batch and len(chunk) > 1:
+                audios = render_batch(self.spec, [seg for _, (seg, _) in chunk], chunk[0][1][1], emotion)
+            else:
+                audios = [self._engine.render(self.spec, seg, rate, emotion) for _, (seg, rate) in chunk]
+            for (key, _), audio in zip(chunk, audios):
+                self._cache.put(self.spec.engine, key, audio)
+        return len(items)
+
     def _segment(self, text: str, rate: float, emotion: str | None) -> np.ndarray:
         native_rate = self._engine.native_rate
-        key_parts = [self.spec.engine, self.spec.id, self.spec.params, text, round(rate, 3) if native_rate else 1.0, emotion]
-        key = hashlib.sha256(json.dumps(key_parts, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+        key = self._key(text, rate, emotion)
         audio = self._cache.get(self.spec.engine, key)
         if audio is None:
             audio = self._engine.render(self.spec, text, rate if native_rate else 1.0, emotion)
@@ -155,10 +189,17 @@ class VoiceBank:
         self._voices = {s.id: SynthVoice(s, engines[s.engine], self._cache) for s in specs if s.engine in engines}
 
     @classmethod
-    def load(cls, path: str | None = None) -> "VoiceBank":
+    def load(cls, path: str | None = None, remote: bool = True) -> "VoiceBank":
         specs = read_specs(path)
         names = {s.engine for s in specs if s.engine in ENGINES}
         engines = {n: _engine(n) for n in names if _engine_module(n).available()}
+        server = os.environ.get("VOICES_SERVER")
+        if remote and server and names - engines.keys():
+            from .engines.remote import RemoteEngine, offered
+
+            for e in offered(server):
+                if e["name"] in names and e["name"] not in engines:
+                    engines[e["name"]] = RemoteEngine(server, e["name"], e["native_rate"], e["native_emotion"])
         return cls(specs, engines)
 
     @property

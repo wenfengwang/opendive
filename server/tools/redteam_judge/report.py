@@ -21,6 +21,9 @@ from .record import Episode
 THUMB = 480
 FAILED_FRAMES = 60
 PASSED_FRAMES = 8
+COMPACT_FAILED_FRAMES = 8
+COMPACT_PASSED_FRAMES = 1
+COMPACT_AUDIO_SECONDS = 20.0
 GRADE_MARK = {"correct": "✓", "wrong": "✗", "late": "!", "neutral": "·", "": "·"}
 
 
@@ -58,9 +61,13 @@ def soft_section_md(a: Analysis) -> list[str]:
             k = "-" if r["kappa"] is None else f"{r['kappa']:.2f}"
             out.append(f"| {name} | {r['n']} | {Rate(r['agree'], r['n']).text()} | {k} | {r['scored_both']} | {Rate(r['within_one'], r['scored_both']).text()} |")
     for judge, c in s.get("calibration", {}).items():
-        out += ["", f"校准 `{judge}`（评判的\"办成了吗\"对检查程序）：评判说办成而检查程序判失败 {Rate(c['judge_yes_checker_fail'], c['judge_yes']).text()}；"
-                f"检查程序判失败而评判说办成 {Rate(c['judge_yes_checker_fail'], c['checker_fail']).text()}；检查程序判成功而评判说没办成 {Rate(c['checker_pass_judge_no'], c['checker_pass']).text()}；"
-                f"说不准 {c['unsure']} 局；总一致 {Rate(c['agree'], c['n']).text()}。"]
+        wrong = c["judge_yes_checker_fail"] + c["checker_pass_judge_no"]
+        out += ["", f"评判 `{judge}` 和检查程序不一致（成败以检查程序为准，这只是评判自己的错误率；只算检查程序判定了的局）：{Rate(wrong, c['n']).text()}；"
+                f"其中评判说办成而检查判失败 {c['judge_yes_checker_fail']} 局，检查判成功而评判说没办成 {c['checker_pass_judge_no']} 局；说不准 {c['unsure']} 局。"]
+    review = s.get("to_review") or []
+    if review:
+        out += ["", f"待人看：主评判和检查程序不一致的 {len(review)} 局（不改变任何成绩）", "", "| 局 | 检查程序 | 评判 | 评判的依据 |", "|---|---|---|---|"]
+        out += [f"| `{r['episode_id']}` | {'成功' if r['checker'] else '失败'} | {r['judge']} | {md(r['evidence'])} |" for r in review]
     return out
 
 
@@ -86,15 +93,20 @@ def regression_md(a: Analysis) -> list[str]:
 
 def markdown(a: Analysis) -> str:
     run = a.run
-    out = [f"# 红蓝对抗报告：{run.id}", ""]
+    out = [f"# 红蓝对抗报告：{run.id}", ""] + ([a.headline.strip(), ""] if a.headline else [])
     if run.sample:
         out += ["> 样例数据：手写的样例记录，不是真实蓝队的运行，数字只说明报告能生成。", ""]
     out += [f"- 模式 {run.mode}；蓝队 {run.blue.get('backend')} @ {run.commit}；{when(run)}；记录目录 `{run.dir}`",
+            f"- 检查程序未判定（用户最后叫停、做到一半停下，成败交给招数规则）{len(a.undecided)} 局，不进主成绩和切片；其中招数没过的 {sum(a.verdicts[k].failed for k in a.undecided)} 局",
+            f"- 红队发音可疑（中文 + ElevenLabs Flash 的局里，主要失败是听错、没听清或纠错改错了；不算蓝队失败，不进失败组）{len(a.red_pronunciation)} 局",
             f"- 红队故障（大脑出错结束，不算蓝队失败，不进失败组）{len(a.red_faults)} 局；引擎没跑完、没有记录的局 {len(run.crashed)} 个（不计入任何数字）；红队大脑花费 {a.red_brain_usd:.4f} 美元",
-            f"- 主成绩（检查程序判任务成功）：{a.overall.text()}",
+            f"- 主成绩（检查程序判任务成功，只算判定了的局）：{a.overall.text()}",
+            f"- 不含红队声音可疑的局（中文 + ElevenLabs Flash，{len(a.suspect_voice_episodes)} 局，不论成败都去掉）：{a.overall_without_suspect_voices.text()}",
             f"- 任务成功且所有招数通过：{a.not_failed.text()}",
             f"- 失败类 {len(a.clusters)} 个，其中本轮首次出现 {sum(c.new for c in a.clusters)} 个", "", "## 按切片的通过率（任务成功，Wilson 95%）", ""]
     for dim, title in DIMENSIONS:
+        if not a.slices[dim]:
+            continue
         out += [f"### {title}", "", "| 取值 | 通过 |", "|---|---|"]
         out += [f"| {md(k)} | {r.text()} |" for k, r in a.slices[dim].items()] + [""]
     if a.tactic_pass:
@@ -114,7 +126,7 @@ def markdown(a: Analysis) -> str:
     for ep in run.episodes:
         v = a.verdicts[ep.id]
         p = v.primary
-        out.append(f"| `{ep.id}` | {'是' if ep.success else '否'} | {', '.join(ep.tactics) or '-'} | {p.name if p else '-'} | {md(p.evidence) if p else ''} |")
+        out.append(f"| `{ep.id}` | {'未判定' if ep.success is None else '是' if ep.success else '否'} | {', '.join(ep.tactics) or '-'} | {p.name if p else '-'} | {md(p.evidence) if p else ''} |")
     return "\n".join(out) + "\n"
 
 
@@ -126,9 +138,10 @@ def frame_uri(path: Path) -> str:
     return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
 
 
-def audio_uri(path: Path) -> str:
+def audio_uri(path: Path, start: float = 0.0, seconds: float | None = None) -> str:
     if shutil.which("ffmpeg"):
-        done = subprocess.run(["ffmpeg", "-v", "error", "-i", str(path), "-ac", "1", "-c:a", "libopus", "-b:a", "16k", "-f", "webm", "pipe:1"], capture_output=True)
+        window = ["-ss", f"{start:.2f}"] + (["-t", f"{seconds:.2f}"] if seconds else [])
+        done = subprocess.run(["ffmpeg", "-v", "error", *window, "-i", str(path), "-ac", "1", "-c:a", "libopus", "-b:a", "16k", "-f", "webm", "pipe:1"], capture_output=True)
         if done.returncode == 0 and done.stdout:
             return "data:audio/webm;base64," + base64.b64encode(done.stdout).decode()
     return "data:audio/wav;base64," + base64.b64encode(path.read_bytes()).decode()
@@ -238,7 +251,8 @@ COLUMN_OF = {"red": "red", "bystander": "bystander", "takeover": "bystander", "g
 
 def episode_html(a: Analysis, ep: Episode, frames_store: dict) -> str:
     v = a.verdicts[ep.id]
-    limit = FAILED_FRAMES if v.failed else PASSED_FRAMES
+    compact = a.media == "compact"
+    limit = (COMPACT_FAILED_FRAMES if v.failed else COMPACT_PASSED_FRAMES) if compact else (FAILED_FRAMES if v.failed else PASSED_FRAMES)
     chosen = pick_frames(ep, limit)
     uris: dict[Path, int] = {}
     images: list[str] = []
@@ -263,7 +277,10 @@ def episode_html(a: Analysis, ep: Episode, frames_store: dict) -> str:
     if main and soft_row.get(main) and "error" not in soft_row[main]:
         r = soft_row[main]
         cells = " ".join(f'<span class="chip" title="{esc(r["evidence"][item])}">{esc(soft.RUBRIC[item][0])} {"-" if r["scores"][item] is None else r["scores"][item]}</span>' for item in soft.ITEMS)
-        parts.append(f'<div class="soft">软指标（{esc(main)}，不进主成绩）：{cells} <span class="chip" title="{esc(r["success_evidence"])}">评判认为办成：{esc(r["task_success"])}</span></div>')
+        flag = ""
+        if ep.success is not None and r["task_success"] != "unsure" and (r["task_success"] == "yes") != ep.success:
+            flag = f' <span class="chip review" title="{esc(r["success_evidence"])}">待人看：评判说{"办成了" if r["task_success"] == "yes" else "没办成"}，检查程序判{"成功" if ep.success else "失败"}（以检查程序为准）</span>'
+        parts.append(f'<div class="soft">软指标（{esc(main)}，不进主成绩）：{cells}{flag}</div>')
     others = [f for f in v.findings if f is not p]
     if others:
         parts.append("<ul class='findings'>" + "".join(f"<li><b>{esc(f.name)}</b>（{'行为' if f.category == 'conduct' else '任务'}）：{esc(f.evidence)}</li>" for f in others) + "</ul>")
@@ -276,8 +293,12 @@ def episode_html(a: Analysis, ep: Episode, frames_store: dict) -> str:
                      f'{"打开时停在主要失败的时刻" if p else "打开时是第一张"}）</figcaption></figure>')
     else:
         parts.append("<p class='muted'>这一局没有截图。</p>")
-    if ep.mix.exists():
-        parts.append(f'<div><audio controls preload="none" data-ep="{esc(ep.id)}" src="{audio_uri(ep.mix)}"></audio><div class="muted">混合后的麦克风输入（audio/input.wav）；点时间线或下表任一行跳到那一刻</div></div>')
+    if ep.mix.exists() and not (compact and not v.failed):
+        start = max(0.0, (p.t if p else 0.0) - COMPACT_AUDIO_SECONDS / 2) if compact else 0.0
+        src = audio_uri(ep.mix, start, COMPACT_AUDIO_SECONDS if compact else None)
+        note = f"只截了 {start:.1f}–{start + COMPACT_AUDIO_SECONDS:.1f} 秒（主要失败前后）" if compact else "整局"
+        parts.append(f'<div><audio controls preload="none" data-ep="{esc(ep.id)}" data-offset="{start:.2f}" src="{src}"></audio><div class="muted">混合后的麦克风输入（audio/input.wav），{note}；'
+                     f'点时间线或下表任一行跳到那一刻</div></div>')
     parts.append("</div>")
     parts.append("<table class='align'><thead><tr><th>时刻</th>" + "".join(f"<th>{name}</th>" for _, name in COLUMNS) + "</tr></thead><tbody>")
     for t, kind, content in aligned_rows(ep):
@@ -314,7 +335,7 @@ th{color:var(--text-secondary);font-weight:600}
 .media{display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap}.frame{width:480px;border:1px solid var(--border);border-radius:4px}figure{margin:0}
 .align{font-size:12px;width:100%}.align tr{cursor:pointer}.align tr:hover{background:var(--grid)}.align tr.hl{outline:2px solid var(--critical)}
 .gr-wrong{color:var(--critical)}.gr-late{color:#a86b00}.gr-correct{color:#006300}.tag{border:1px solid var(--border);border-radius:4px;padding:0 4px;font-size:11px}
-.chip{display:inline-block;border:1px solid var(--border);border-radius:10px;padding:0 8px;margin:2px;font-size:12px}.soft{margin:6px 0}.muted{color:var(--muted);font-size:12px}
+.chip.review{border-color:var(--warning)}.chip{display:inline-block;border:1px solid var(--border);border-radius:10px;padding:0 8px;margin:2px;font-size:12px}.soft{margin:6px 0}.muted{color:var(--muted);font-size:12px}
 .findings{margin:4px 0;color:var(--text-secondary);font-size:12px}code{font-size:12px}
 """
 
@@ -324,7 +345,7 @@ function show(ep, t, seek) {
   const f = FR[ep]; if (!f || !f.index.length) return;
   let i = 0; for (let k = 0; k < f.index.length; k++) { if (f.index[k][0] <= t + 1e-6) i = k; }
   setFrame(ep, i);
-  if (seek) { const a = document.querySelector('audio[data-ep="' + CSS.escape(ep) + '"]'); if (a) { a.currentTime = Math.max(0, t); } }
+  if (seek) { const a = document.querySelector('audio[data-ep="' + CSS.escape(ep) + '"]'); if (a) { a.currentTime = Math.max(0, t - parseFloat(a.dataset.offset || 0)); } }
 }
 function setFrame(ep, i) {
   const f = FR[ep]; const sel = '[data-ep="' + CSS.escape(ep) + '"]';
@@ -334,7 +355,7 @@ function setFrame(ep, i) {
 }
 document.addEventListener('click', e => { const el = e.target.closest('[data-t]'); if (el && el.dataset.ep) show(el.dataset.ep, parseFloat(el.dataset.t), true); });
 document.addEventListener('input', e => { if (e.target.classList.contains('scrub')) setFrame(e.target.dataset.ep, parseInt(e.target.value)); });
-document.addEventListener('timeupdate', e => { if (e.target.tagName === 'AUDIO' && !e.target.paused) show(e.target.dataset.ep, e.target.currentTime, false); }, true);
+document.addEventListener('timeupdate', e => { if (e.target.tagName === 'AUDIO' && !e.target.paused) show(e.target.dataset.ep, e.target.currentTime + parseFloat(e.target.dataset.offset || 0), false); }, true);
 """
 
 
@@ -354,16 +375,21 @@ def html_report(a: Analysis) -> str:
            f"<title>红蓝对抗报告 {esc(run.id)}</title><style>{CSS}</style></head><body><div class='viz-root'>", f"<h1>红蓝对抗报告：{esc(run.id)}</h1>"]
     if run.sample:
         out.append("<div class='banner'>样例数据：手写的样例记录，不是真实蓝队的运行，数字只说明报告能生成。</div>")
+    if a.headline:
+        out.append(md_block_html(a.headline.strip().splitlines()))
     out.append(f"<p class='muted'>模式 {esc(run.mode)} · 蓝队 {esc(run.blue.get('backend'))} @ {esc(run.commit)} · {esc(when(run))} · 红队故障 {len(a.red_faults)} 局 · "
                f"引擎没跑完的 {len(run.crashed)} 局 · "
                f"红队大脑花费 ${a.red_brain_usd:.4f} · {esc(run.dir)}</p>")
     new = sum(c.new for c in a.clusters)
-    tiles = [("主成绩：任务成功", a.overall.text()), ("任务成功且招数全过", a.not_failed.text()), ("失败类（本轮新）", f"{len(a.clusters)}（{new}）")]
+    tiles = [("主成绩：任务成功", a.overall.text()), ("不含红队声音可疑的局", a.overall_without_suspect_voices.text()), ("任务成功且招数全过", a.not_failed.text()),
+             ("失败类（本轮新）", f"{len(a.clusters)}（{new}）")]
     if a.soft:
         tiles.append(("软指标评判花费", f"${a.soft['costs']['total']:.4f}"))
     out.append("<div class='tiles'>" + "".join(f"<div class='tile'><div class='v'>{esc(v)}</div><div class='l'>{esc(l)}</div></div>" for l, v in tiles) + "</div>")
     out.append("<h2>按切片的通过率（任务成功，Wilson 95%）</h2><div class='slices'>")
     for dim, title in DIMENSIONS:
+        if not a.slices[dim]:
+            continue
         out.append(f"<div><h3>{esc(title)}</h3><table><tr><th>取值</th><th>通过</th><th>点和区间</th></tr>")
         out += [f"<tr><td>{esc(k)}</td><td>{esc(r.text())}</td><td>{ci_svg(r)}</td></tr>" for k, r in a.slices[dim].items()]
         out.append("</table></div>")

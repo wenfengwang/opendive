@@ -5,7 +5,7 @@ checked on real blue-team behaviour with the application checker's verdict as gr
 
 SRC holds episodes_*.jsonl and history/<task>_<rep>.json.gz. The episode clock starts at the estimated start of the request: the rows only
 have the end of the speech, so its start is the end minus a length estimated from the text (0.36 s per English word, 0.24 s per Chinese
-character). Commands keep their pixel coordinates. A cascade row's recognised text becomes `blue_heard`; S3's interruption becomes a
+character). Commands keep their pixel coordinates; states keep the clicked element ids as `clicked`, as the engine records them. A cascade row's recognised text becomes `blue_heard`; S3's interruption becomes a
 red line with an `interrupt` goal change. Converted rounds have no frames and no audio.
 """
 
@@ -45,6 +45,13 @@ def line(command: dict) -> str:
     return kind
 
 
+def recorded(state: dict) -> dict:
+    """The state as the red-team engine records it: the page's raw click log becomes `clicked`, the ids of the elements clicked."""
+    out = {k: v for k, v in state.items() if k != "clicks"}
+    out["clicked"] = [c.get("id") for c in state.get("clicks", []) if c.get("id")]
+    return out
+
+
 def episode(row: dict, history: list, run_meta: dict, item: str | None) -> tuple[dict, list[dict], dict]:
     task = TASKS.get(row["task"])
     speech = speech_seconds(row["utterance"], row["lang"])
@@ -78,7 +85,7 @@ def episode(row: dict, history: list, run_meta: dict, item: str | None) -> tuple
             events.append({"t": rel(c["received"]), "kind": "blue_say", "text": c["command"].get("text", "")})
     previous = None
     for t, _vt, state, _rects in history:
-        state = {k: v for k, v in state.items() if k != "clicks"}
+        state = recorded(state)
         if state != previous:
             events.append({"t": max(0.0, rel(t)), "kind": "app_state", "state": state})
             previous = state
@@ -95,7 +102,8 @@ def episode(row: dict, history: list, run_meta: dict, item: str | None) -> tuple
         passed, _delay, note = judge_loop(item, row)
         tactics = [{"tactic": tactic, "passed": passed, "detail": note}]
     first = min((c["received"] for c in row["commands"]), default=None)
-    grade = {"success": bool(row["success"]), "final_state": row["final_state"],
+    final = {**row["final_state"], "clicked": recorded(history[-1][2])["clicked"]} if history and row["final_state"] is not None else row["final_state"]
+    grade = {"success": bool(row["success"]), "final_state": final,
              "commands": [{"command_id": c["id"], "grade": c["grade"], "reason": c["reason"]} for c in row["commands"]],
              "tactics": tactics, "latency": {"first_command_s": None if first is None else round(first - row["speech_end"], 3)}}
     return card, events, grade
