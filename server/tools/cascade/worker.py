@@ -20,7 +20,7 @@ from sd_server.cascade.prompt import executor_prompt
 
 
 def options() -> tuple[argparse.Namespace, list[str]]:
-    p = argparse.ArgumentParser(add_help=False)
+    p = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
     p.add_argument("--workers", type=int, default=1)
     p.add_argument("--display-base", type=int, default=100)
     p.add_argument("--chat-url", default="http://127.0.0.1:30000/v1")
