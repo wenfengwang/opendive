@@ -33,7 +33,7 @@
 
 ## 四、工作方式
 
-- **我只协调和审阅，子 agent 做具体工作。** 每个子 agent 在自己的 git 工作区和分支里干活（`worktrees/<名字>`，从 `sd-server` 开，不用 `git stash`），做完我审、我合并进 `sd-server`。只在本地提交，不推送，不碰 `main`，不碰 prod。
+- **我只协调和审阅，子 agent 做具体工作。** 每个子 agent 在自己的 git 工作区和分支里干活（`worktrees/<名字>`，从 `sd-server` 开，不用 `git stash`），做完我审、我合并进 `sd-server`。及时提交；owner 已授权向上游推送：里程碑合并进 `sd-server` 后推 `origin sd-server`，需要时对 `main` 开 PR（PR 要等 CI 绿、我自己审过再合）；推之前扫密钥和内部标识；不碰 prod。
 - **GPU：** 只用 staging 项目，gcloud 命令显式带 `--project`（默认项目是 prod，不要用）；用完立刻停机。批量实验前先开机，跑完立刻停。
 - **纯开源：** 闭源模型只当对照或评判，不进最终方案。云上闭源模型的调用要记在成本里。
 - **汇报：** 每个里程碑向 owner 汇报一次（中文，附验证结果）；循环每次醒来只在有实质进展或被阻塞时才汇报。
