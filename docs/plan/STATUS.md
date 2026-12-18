@@ -35,3 +35,5 @@
 - 下一批（Opus）：X1 执行器质量（S2 失败分析、教拖动、接收手策略，目标 S2 不低于 80%，GPU 用 gpu-4）；X2 识别准确率（Qwen3-ASR 错词分析、真人语音、改进方案，GPU 用 gpu-2 仅识别服务）；X3 低开销配置根因加改口和话轮设计（先不用 GPU，验证排 GPU 队）。子 agent 共用规则在 /home/user/workspace/agent-rules.md。
 
 - 2026-12-18 14:1x UTC: merged x3 (468 tests pass). Finding: the engine lost the last ~70 ms of every unit's audio (29% of speech at 0.25 s units, 66% at 0.1 s units), which is why the low-overhead config got worse, and the default lost audio too. Fix: each unit takes all audio since the last one; command results wait up to 0.3 s for a frame captured after them. Optional `--correction-window` (cascade, default off): fake-model correction catch 16/16 (was 0/16). Not yet verified on GPU: S1/S3 command lists are in x3-lowoverhead.md section 5 and x3-correction.md section 6; queue on gpu-4 after X1 finishes.
+
+- 2026-12-18 cycle: X1 (e156d1b, guide revisions from the dev subset) and X2 (8f64a14, ASR pre-roll option dropped, OCR screen-words kept) still running; gpu-2 and gpu-4 in use by them; nothing to merge.
