@@ -108,6 +108,17 @@ def test_interrupt_task_switches_to_checkout_after_the_cue():
     assert [a.names for a in task.next_actions(Obs({**state, "cue": True}, {}))] == [("checkout",)]
 
 
+@pytest.mark.parametrize("lang", ["en", "zh"])
+def test_interrupt_task_is_done_only_with_a_cart_of_the_first_request_at_one_each(lang):
+    done = TASKS[f"s3_interrupt_{lang}"].done
+    state = {"cart": {"headphones": 1, "keyboard": 1, "mouse": 0}, "checkedOut": True, "sort": "featured", "menuOpen": False}
+    assert done(Obs(state, {}))
+    assert not done(Obs({**state, "checkedOut": False}, {}))
+    assert not done(Obs({**state, "cart": {**state["cart"], "charger": 1}}, {}))
+    assert not done(Obs({**state, "cart": {**state["cart"], "keyboard": 2}}, {}))
+    assert done(Obs({**state, "cart": {k: 1 for k in ("headphones", "keyboard", "mouse", "webcam", "speaker")}}, {}))
+
+
 STATE = {
     "finished": True, "started": True, "live": [],
     "log": [{"id": 1, "x": 100, "y": 100, "appear": 0.0, "hit": 300.0, "expired": None}, {"id": 2, "x": 200, "y": 100, "appear": 310.0, "hit": 510.0, "expired": None},
