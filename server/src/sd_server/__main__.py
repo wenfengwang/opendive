@@ -31,6 +31,8 @@ def main() -> None:
     parser.add_argument("--unit-seconds", type=float, default=1.0, help="media time per model step")
     parser.add_argument("--result-frame-wait", type=float, help="seconds command results may wait for a frame captured after they arrived, which then starts a unit at once; "
                                                                "0 feeds them at the next unit boundary with whatever frame there is (default 0.3, 0 for minicpm)")
+    parser.add_argument("--result-batch-wait", type=float, default=0.0, help="seconds after the newest command result that results also wait for the commands of "
+                                                                         "their batch that have not reported yet; default 0 (they do not)")
     parser.add_argument("--chat-url", default="http://127.0.0.1:8000/v1", help="OpenAI-compatible endpoint of the qwen backend, or of the cascade's executor model")
     parser.add_argument("--chat-model", default="qwen3omni")
     parser.add_argument("--turn-policy", choices=["silence", "draft"], default="draft", help="qwen backend: when a request counts as finished")
@@ -99,7 +101,8 @@ def main() -> None:
             image_longest=args.exec_image)
     app = create_app(token=args.token, script=partial(default_script, args.step_delay), record=sink,
         media=MediaConfig(audio_sample_rate=args.audio_rate), media_log_interval=args.media_log,
-        backend=backend, grounder=grounder, system_prompt=system_prompt, engine=EngineConfig(unit_seconds=args.unit_seconds, result_frame_wait=args.result_frame_wait if args.result_frame_wait is not None else 0.0 if args.backend == "minicpm" else 0.3),
+        backend=backend, grounder=grounder, system_prompt=system_prompt, engine=EngineConfig(unit_seconds=args.unit_seconds, result_frame_wait=args.result_frame_wait if args.result_frame_wait is not None else 0.0 if args.backend == "minicpm" else 0.3,
+            result_batch_wait=args.result_batch_wait),
         max_sessions=1 if args.backend == "minicpm" else None,
     )
     print(f"listening on http://{args.host}:{args.port}{SIGNALING_PATH}", file=sys.stderr)
