@@ -67,6 +67,7 @@ class Config:
     click_delay_ms: int = CLICK_DELAY_MS
     settle_seconds: float = SETTLE_SECONDS
     result_frame_wait: float = EngineConfig.result_frame_wait
+    result_batch_wait: float = EngineConfig.result_batch_wait
 
 
 class FreshnessGate:
@@ -292,7 +293,7 @@ async def run_episode(ctx: Context, task: Task, cfg: Config, rep: int, workdir: 
     ctx.backend = make_backend(cfg.backend, silence_units=cfg.silence_units, temperature=cfg.temperature, pause=clock.pause, resume=clock.resume,
                                freeze=cfg.freeze, reminder=cfg.reminder, turn=cfg.turn, stop=cfg.stop, turn_seconds=cfg.turn_seconds, turn_patience=cfg.turn_patience, task=task, observe=observe, seed=rep, **options)
     ctx.server.app[CONFIG]["system_prompt"] = ctx.prompt
-    ctx.server.app[CONFIG]["engine"] = EngineConfig(unit_seconds=cfg.unit_seconds, result_frame_wait=cfg.result_frame_wait)
+    ctx.server.app[CONFIG]["engine"] = EngineConfig(unit_seconds=cfg.unit_seconds, result_frame_wait=cfg.result_frame_wait, result_batch_wait=cfg.result_batch_wait)
 
     speech = clip_for(ctx, task)
     video, audio = ScreenTrack(ctx.desktop, ctx.executor, cursor=cfg.cursor), SpeechTrack(speech, cfg.lead)

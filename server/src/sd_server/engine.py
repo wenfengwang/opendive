@@ -3,7 +3,9 @@
 Each unit hands the backend the audio received since the previous unit, so the units together carry every sample once
 whatever the transport delay, and one frame. Command results are held back until a frame captured after they arrived
 is in (at most `result_frame_wait` seconds), so the backend never answers them from a picture of the screen before the
-commands ran; such a frame starts the next unit at once instead of at its boundary.
+commands ran; such a frame starts the next unit at once instead of at its boundary. With `result_batch_wait`, they are also
+held while a command the client was sent has not reported, at most that long after the newest result, so the backend
+answers the end of a batch rather than its middle.
 
 Updates leave through one ordered outbox. A `ground` update waits there while the grounder finds its description on
 the full-resolution frame the command was decided from; everything behind it waits too, so commands keep the order
@@ -42,6 +44,7 @@ class EngineConfig:
     sample_rate: int = 16_000
     max_lag_units: int = 3
     result_frame_wait: float = 0.3
+    result_batch_wait: float = 0.0
 
 
 @dataclass
@@ -99,7 +102,7 @@ class Engine:
             tail = result.status if result.code is None else f"{result.status} ({result.code})"
             lines.append(f"{result.command_id} {detail}: {tail}".replace(" :", ":"))
         self.add_text("Command results: " + "; ".join(lines))
-        if self.config.result_frame_wait > 0:
+        if self.config.result_frame_wait > 0 or self.config.result_batch_wait > 0:
             self._results_at = self.clock()
             self._fresh_after = self._results_at + (self.media.video_clock.offset_estimate() or 0.0)
             self._results_arrived.set()
@@ -156,10 +159,13 @@ class Engine:
         return False
 
     def _holding(self, frame) -> bool | None:
-        """None: no results are held. True: they wait for a newer frame than `frame`. False: `frame` may answer them."""
+        """None: no results are held. True: they wait for the rest of their batch or a newer frame than `frame`. False: `frame` may answer them."""
         if self._fresh_after is None or not self._texts:
             return None
-        if frame is None or self.clock() - self._results_at >= self.config.result_frame_wait:
+        waited = self.clock() - self._results_at
+        if self._described and waited < self.config.result_batch_wait:
+            return True
+        if frame is None or waited >= self.config.result_frame_wait:
             return False
         shown = self.media.still.shown_until(frame)
         return shown is not None and shown[0] < self._fresh_after

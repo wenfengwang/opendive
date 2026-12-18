@@ -159,3 +159,29 @@ async def test_at_tenth_second_units_the_cascade_transcribes_the_request_whole_a
         assert longest_quiet_run(speech) < 80
     finally:
         models.close()
+
+
+async def test_with_a_batch_wait_results_wait_for_the_rest_of_their_batch(serve, clients):
+    backend = FakeBackend(["click 100,100\nclick 200,200\n"] + [None] * 100)
+    session, client = await start(serve, clients, backend, EngineConfig(unit_seconds=0.1, result_frame_wait=0.0, result_batch_wait=1.0), video=StillAfter(8),
+                                  auto_results=False)
+    await until(lambda: len([u for u in updates(client) if u["op"] == "ready"]) == 2)
+    await asyncio.sleep(0.5)
+    client.send_results({"command_id": "cmd_1", "status": "succeeded"})
+    await asyncio.sleep(0.5)
+    assert not fed_units(session)
+    client.send_results({"command_id": "cmd_2", "status": "succeeded"})
+    await until(lambda: fed_units(session))
+    assert fed_units(session)[0].fed == ["Command results: cmd_1 click at 128,72: succeeded", "Command results: cmd_2 click at 256,144: succeeded"]
+
+
+async def test_a_batch_wait_gives_up_on_a_command_that_never_reports(serve, clients):
+    backend = FakeBackend(["click 100,100\nclick 200,200\n"] + [None] * 100)
+    session, client = await start(serve, clients, backend, EngineConfig(unit_seconds=0.1, result_frame_wait=0.0, result_batch_wait=0.4), video=StillAfter(8),
+                                  auto_results=False)
+    await until(lambda: len([u for u in updates(client) if u["op"] == "ready"]) == 2)
+    await asyncio.sleep(0.5)
+    sent = time.time()
+    client.send_results({"command_id": "cmd_1", "status": "succeeded"})
+    await until(lambda: fed_units(session))
+    assert 0.35 <= fed_units(session)[0].unit_end - sent < 0.4 + 0.1 + 0.08
