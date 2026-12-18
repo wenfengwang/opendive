@@ -167,6 +167,8 @@ def main() -> None:
     p.add_argument("--accum", type=int, default=8)
     p.add_argument("--max-len", type=int, default=6144)
     p.add_argument("--limit", type=int)
+    p.add_argument("--keep-none", type=float, default=1.0, help="share of executor samples whose answer is only `none` to keep (the rest are dropped at random)")
+    p.add_argument("--split", default="train", help="train only on samples of this split (`gen.split`); dev samples are held out")
     p.add_argument("--log-every", type=int, default=10)
     p.add_argument("--eval-every", type=int, default=200)
     p.add_argument("--eval-n", type=int, default=300)
@@ -202,8 +204,13 @@ def main() -> None:
     total = sum(p.numel() for p in model.parameters())
     print(f"trainable {trainable / 1e6:.1f} M of {total / 1e6:.1f} M", flush=True)
 
-    rows = load(args.data, args.limit, args.seed)
+    rows = [r for r in load(args.data) if r.get("split", "train") == args.split]
+    pick = random.Random(args.seed + 1)
+    rows = [r for r in rows if r.get("kind") != "exec" or r["target"] != "none" or pick.random() < args.keep_none]
+    if args.limit is not None and len(rows) > args.limit:
+        rows = random.Random(args.seed).sample(rows, args.limit)
     random.Random(args.seed).shuffle(rows)
+    print(f"{len(rows)} training samples ({sum(r.get('kind') == 'judge' for r in rows)} judge, {sum(r['target'] == 'none' for r in rows)} none)", flush=True)
     train = torch.utils.data.DataLoader(Samples(rows * math.ceil(args.epochs), processor, args.max_len), batch_size=1, shuffle=False, num_workers=args.workers,
                                         collate_fn=first, prefetch_factor=4, persistent_workers=True)
     dev = None

@@ -161,7 +161,7 @@ def options() -> tuple[argparse.Namespace, list[str]]:
     p.add_argument("--gen", default="0:100")
     p.add_argument("--split", choices=["train", "dev", "all"], default="train")
     p.add_argument("--lead", type=float, default=1.5)
-    p.add_argument("--quiet", type=float, default=2.5, help="seconds without commands that end an episode (the worker's default is 3)")
+    p.add_argument("--quiet", type=float, default=5.0, help="seconds without commands that end an episode (the worker's default is 3)")
     p.add_argument("--policy", choices=["cascade", "scripted"], default="cascade", help="scripted: the perfect-perceiver policy of closed_loop (checks pages, B(t) and checkers; no model, nothing recorded)")
     p.add_argument("--extra-clips", default="")
     p.add_argument("--chat-url", default="http://127.0.0.1:30000/v1")
