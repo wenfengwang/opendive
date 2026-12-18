@@ -127,9 +127,19 @@ class Bandit:
         return {f: {k: round(a / (a + b), 3) for k, (a, b) in arms.items()} for f, arms in self.post.items()}
 
 
+def claimed(run: Path) -> int:
+    return sum(1 for d in run.iterdir() if d.is_dir() and re.fullmatch(r"e\d{4}", d.name))
+
+
 def claim(run: Path, limit: int) -> str | None:
-    for i in range(limit):
+    """The next free episode id while fewer than `limit` are claimed; ids of crashed episodes (moved to `crashed/`) are not reused."""
+    crashed = {d.name for d in (run / "crashed").iterdir()} if (run / "crashed").exists() else set()
+    i = 0
+    while claimed(run) < limit:
         d = run / f"e{i:04d}"
+        i += 1
+        if d.name in crashed:
+            continue
         try:
             d.mkdir()
             return d.name

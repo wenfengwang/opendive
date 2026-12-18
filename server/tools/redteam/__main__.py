@@ -16,6 +16,7 @@ import asyncio
 import json
 import os
 import random
+import shutil
 import subprocess
 import sys
 import time
@@ -99,6 +100,8 @@ async def worker(args) -> None:
             except Exception:
                 traceback.print_exc()
                 (run / eid / "error.txt").write_text(traceback.format_exc())
+                (run / "crashed").mkdir(exist_ok=True)
+                shutil.move(str(run / eid), str(run / "crashed" / eid))
                 desktop.kill_apps()
                 done += 1
                 continue
@@ -114,7 +117,9 @@ async def worker(args) -> None:
 def remaining(args) -> int:
     run = Path(args.run)
     if args.mode == "find":
-        return args.episodes - sum(1 for d in run.iterdir() if d.is_dir() and d.name.startswith("e"))
+        from .modes import claimed
+
+        return args.episodes - claimed(run)
     cases = [Path(args.cases_dir) / c for c in args.cases.split(",")] if args.cases else sorted(Path(args.cases_dir).iterdir())
     return sum(1 for c in cases if (c / "case.json").exists() for r in range(args.reps) if not (run / f"{c.name}_r{r}" / "grade.json").exists())
 
