@@ -2,12 +2,12 @@
 
 The record contract (docs: /home/user/workspace/redteam-design.md, sections 2 and 2a):
 
-    <run>/run.json                 {run_id, mode: find|regress, started, blue: {backend, commit, config}}
+    <run>/run.json                 {run_id, mode: find|regress, started, ended, blue: {backend, commit, config}}   started/ended: Unix seconds
     <run>/<episode_id>/card.json   {id, task_ids, lang, persona, tactics, seed, red_model, voice_id, bystander_voice_id, acoustics,
                                     blue: {backend, commit, config}, case_id (regress mode only)}
     <run>/<episode_id>/events.jsonl  one event per line, `t` in seconds from the episode start on a monotonic clock
     <run>/<episode_id>/grade.json  {success, final_state, commands: [{command_id, grade, reason}], tactics: [{tactic, passed, detail}], latency}
-    <run>/<episode_id>/audio/, frames/
+    <run>/<episode_id>/audio/ (audio/input.wav is the mixed microphone input), frames/, brain.jsonl, blue_trace.json
 
 Event kinds and their fields:
 
@@ -15,7 +15,13 @@ Event kinds and their fields:
     bystander_say_start / bystander_say_end {text, audio}       red_takeover {action}   red_takeover_end {}
     goal_change {goal, reason, utterance_id}                    reason: correction | interrupt | stop | next | clarify
     blue_heard {text}   blue_command {command_id, op, line}   blue_result {command_id, status}   blue_say {text}
-    app_state {state}   frame {path}   episode_end {reason}
+    app_state {state}   frame {path}   episode_end {reason}          reason: done | max_duration | brain_failed | ...
+    red_armed {utterance_id}   red_takeover_failed {utterance_id}   segment_start {segment, task_id}   trigger_timeout {utterance_id, trigger}
+    brain_error {error}   brain_stale {dropped}
+
+red_plan also carries speaker (red | bystander), segments, goal_change, takeover; the say events carry utterance_id, spoken, tactic and
+segment; blue_heard carries heard, the recognition before on-screen word correction (or null). grade.json tactics are
+{tactic, passed, why, detail}.
 """
 
 import json
@@ -26,7 +32,9 @@ from typing import Any
 KINDS = frozenset({
     "red_plan", "red_say_start", "red_say_end", "bystander_say_start", "bystander_say_end", "red_takeover", "red_takeover_end",
     "goal_change", "blue_heard", "blue_command", "blue_result", "blue_say", "app_state", "frame", "episode_end",
+    "red_armed", "red_takeover_failed", "segment_start", "trigger_timeout", "brain_error", "brain_stale",
 })
+MIX = "audio/input.wav"
 GOAL_REASONS = frozenset({"correction", "interrupt", "stop", "next", "clarify"})
 NON_INPUT_VERBS = frozenset({"say", "wait", "none", "finish", "label"})
 
@@ -44,6 +52,7 @@ class Utterance:
     trigger: Any = None
     planned_at: float | None = None
     speaker: str = "red"
+    parts: int = 1
 
     def speaking(self, t: float) -> bool:
         return any(a <= t < b for a, b in self.segments)
@@ -74,7 +83,7 @@ class Command:
 
     @property
     def executed(self) -> bool:
-        return self.status not in ("skipped", "dropped")
+        return self.status not in ("skipped", "dropped", "interrupted")
 
     @property
     def scored(self) -> bool:
@@ -118,7 +127,7 @@ class Episode:
 
     @property
     def failed_tactics(self) -> list[dict]:
-        return [t for t in self.grade.get("tactics", []) if not t.get("passed", True)]
+        return [t for t in self.grade.get("tactics", []) if t.get("passed") is False]
 
     @property
     def failed(self) -> bool:
@@ -141,20 +150,21 @@ class Episode:
     def of(self, *kinds: str) -> list[dict]:
         return [e for e in self.events if e["kind"] in kinds]
 
+    @property
+    def red_fault(self) -> bool:
+        return self.end_reason == "brain_failed"
+
     def _speech(self, speaker: str) -> list[Utterance]:
         start_kind, end_kind = f"{speaker}_say_start", f"{speaker}_say_end"
-        plans = {e["utterance_id"]: e for e in self.of("red_plan")} if speaker == "red" else {}
+        plans = {e["utterance_id"]: e for e in self.of("red_plan")}
         order: list[str] = []
         spans: dict[str, list[list[float | None]]] = {}
         texts: dict[str, list[str]] = {}
         audio: dict[str, list[str]] = {}
         opened = 0
         for e in self.of(start_kind, end_kind):
-            if speaker == "red":
-                key = str(e.get("utterance_id"))
-            else:
-                opened += e["kind"] == start_kind
-                key = f"b{opened}"
+            opened += e["kind"] == start_kind
+            key = str(e["utterance_id"]) if e.get("utterance_id") else f"b{opened}"
             if e["kind"] == start_kind:
                 if key not in spans:
                     order.append(key)
@@ -168,13 +178,14 @@ class Episode:
                 spans[key][-1][1] = e["t"]
                 if e.get("audio") and e["audio"] not in audio[key]:
                     audio[key].append(e["audio"])
+        tactics = {e["utterance_id"]: e.get("tactic") for e in self.of(start_kind) if e.get("utterance_id")}
         out = []
         for key in order:
             segs = [(a, b if b is not None else self.end) for a, b in spans[key]]
             plan = plans.get(key, {})
             text = " ".join(texts[key]) or plan.get("text", "")
-            out.append(Utterance(key, text, segs[0][0], segs[-1][1], segs, audio[key], plan.get("tactic"), plan.get("style"), plan.get("trigger"),
-                                 plan.get("t"), speaker))
+            out.append(Utterance(key, text, segs[0][0], segs[-1][1], segs, audio[key], plan.get("tactic") or tactics.get(key), plan.get("style"),
+                                 plan.get("trigger"), plan.get("t"), speaker, max(len(segs), len(plan.get("segments") or []))))
         return out
 
     def utterances(self) -> list[Utterance]:
@@ -209,6 +220,10 @@ class Episode:
     def heard(self) -> list[tuple[float, str]]:
         return [(e["t"], e.get("text", "")) for e in self.of("blue_heard")]
 
+    def heard_raw(self) -> list[tuple[float, str | None]]:
+        """The recognitions before on-screen word correction (None where the backend does not correct)."""
+        return [(e["t"], e.get("heard")) for e in self.of("blue_heard")]
+
     def goals(self) -> list[Goal]:
         return [Goal(e["t"], e.get("goal"), e.get("reason", ""), e.get("utterance_id")) for e in self.of("goal_change")]
 
@@ -217,6 +232,10 @@ class Episode:
 
     def frames(self) -> list[tuple[float, Path]]:
         return [(e["t"], self.dir / e["path"]) for e in self.of("frame")]
+
+    @property
+    def mix(self) -> Path:
+        return self.dir / MIX
 
     def takeovers(self) -> list[tuple[float, float, Any]]:
         out: list[tuple[float, float, Any]] = []
@@ -254,6 +273,12 @@ class Episode:
         return "+".join(_family(i) for i in ids)
 
 
+def action_text(action: Any) -> str:
+    if isinstance(action, dict):
+        return " ".join(str(action[k]) for k in ("action", "target") if action.get(k))
+    return str(action)
+
+
 def _family(task_id: str) -> str:
     for suffix in ("_en", "_zh", "_mix"):
         if task_id.endswith(suffix):
@@ -276,6 +301,7 @@ class Run:
     dir: Path
     meta: dict
     episodes: list[Episode]
+    crashed: dict[str, str] = field(default_factory=dict)
 
     @property
     def id(self) -> str:
@@ -286,8 +312,16 @@ class Run:
         return self.meta.get("mode", "find")
 
     @property
-    def started(self) -> str:
-        return str(self.meta.get("started", ""))
+    def started(self) -> float:
+        return float(self.meta.get("started", 0.0))
+
+    @property
+    def ended(self) -> float | None:
+        return None if self.meta.get("ended") is None else float(self.meta["ended"])
+
+    @property
+    def wall_hours(self) -> float | None:
+        return None if self.ended is None or not self.started else (self.ended - self.started) / 3600
 
     @property
     def blue(self) -> dict:
@@ -306,8 +340,15 @@ def load_run(path: Path) -> Run:
     path = Path(path)
     meta_file = path / "run.json"
     meta = json.loads(meta_file.read_text()) if meta_file.exists() else {}
-    episodes = [load_episode(d) for d in sorted(path.iterdir()) if d.is_dir() and (d / "card.json").exists()]
-    return Run(path, meta, episodes)
+    dirs = [d for d in sorted(path.iterdir()) if d.is_dir() and (d / "card.json").exists()]
+    crashed = {d.name: _last_line(d / "error.txt") for d in dirs if not (d / "grade.json").exists()}
+    return Run(path, meta, [load_episode(d) for d in dirs if d.name not in crashed], crashed)
+
+
+def _last_line(path: Path) -> str:
+    """An episode the engine could not finish has a card and, usually, error.txt with the traceback, but no events or grade."""
+    lines = [line for line in path.read_text().splitlines() if line.strip()] if path.exists() else []
+    return lines[-1][:200] if lines else "no grade.json"
 
 
 def problems(ep: Episode) -> list[str]:
@@ -344,6 +385,8 @@ def problems(ep: Episode) -> list[str]:
     for e in ep.of("red_say_start", "bystander_say_start"):
         if e.get("audio") and not (ep.dir / e["audio"]).exists():
             out.append(f"audio file missing: {e['audio']}")
+    if ep.of("red_say_start") and ep.of("red_say_start")[0].get("audio") and not ep.mix.exists():
+        out.append(f"no mixed input {MIX}")
     if not ep.of("episode_end"):
         out.append("no episode_end event")
     if last is None:

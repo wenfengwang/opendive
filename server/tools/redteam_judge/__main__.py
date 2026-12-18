@@ -5,7 +5,7 @@ Run from server/ with PYTHONPATH=tools:src.
     python -m redteam_judge check RUN
     python -m redteam_judge judge RUN [--archive DIR] [--soft] [--judges A:gemini-3.8-flash,...] [--main JUDGE] [--no-state] [--cap USD] [--ledger FILE]
                                       [--regression SET] [--against COMMIT] [--out DIR]
-    python -m redteam_judge freeze RUN --regression SET [--per-signature 1] [--freezer MODULE:FUNC] [--dry-run]
+    python -m redteam_judge freeze RUN --regression SET [--per-signature 1] [--dry-run]     (calls the engine's redteam.modes.freeze)
     python -m redteam_judge diff --regression SET OLD NEW
     python -m redteam_judge scoreboard RUN --scoreboard ../docs/plan/SCOREBOARD.md --gpu TEXT [--note TEXT]
     python -m redteam_judge samples OUT [--regress SET]
@@ -49,11 +49,12 @@ def run_soft(a: Analysis, archive: Archive, specs: list[soft.JudgeSpec], main: s
 
 def summary_of(a: Analysis) -> dict:
     run = a.run
-    hours = sum(ep.end for ep in run.episodes) / 3600
+    hours = run.wall_hours
     new = sum(c.new for c in a.clusters)
-    out = {"run_id": run.id, "mode": run.mode, "started": run.started, "blue": run.blue, "sample": run.sample, "converted": bool(run.meta.get("converted_from")),
-           "episodes": len(run.episodes), "success": a.overall.text(), "not_failed": a.not_failed.text(), "clusters": len(a.clusters), "new_clusters": new,
-           "new_clusters_per_hour": new / hours if hours else None, "episode_hours": hours}
+    out = {"run_id": run.id, "mode": run.mode, "started": run.started, "ended": run.ended, "blue": run.blue, "sample": run.sample,
+           "converted": bool(run.meta.get("converted_from")), "episodes": len(run.episodes), "success": a.overall.text(), "not_failed": a.not_failed.text(),
+           "clusters": len(a.clusters), "new_clusters": new, "new_clusters_per_hour": new / hours if hours else None, "wall_hours": hours,
+           "red_faults": len(a.red_faults), "crashed": len(run.crashed), "red_brain_usd": round(a.red_brain_usd, 4)}
     if a.soft:
         c = a.soft["calibration"][a.soft["main"]]
         out["soft"] = {"main": a.soft["main"], "means": {soft.RUBRIC[k][0]: v["mean"] for k, v in a.soft["summary"].items()},
@@ -97,18 +98,22 @@ def cmd_freeze(args) -> None:
         print(f"{ep.id}\t{sig}\t{a.verdicts[ep.id].primary.evidence}")
     if args.dry_run or not picks:
         return
-    made = rs.freeze(a, picks, regression.resolve(args.freezer))
+    from redteam.modes import freeze
+
+    made = rs.freeze(a, picks, freeze)
     print(" ".join(made))
 
 
 def cmd_check(args) -> None:
     run = load_run(Path(args.run))
     bad = 0
+    for episode_id, error in run.crashed.items():
+        print(f"{episode_id}: not finished by the engine: {error}")
     for ep in run.episodes:
         for line in problems(ep):
             print(f"{ep.id}: {line}")
             bad += 1
-    print(f"{len(run.episodes)} episodes, {bad} problems")
+    print(f"{len(run.episodes)} episodes, {bad} problems, {len(run.crashed)} not finished")
     sys.exit(1 if bad else 0)
 
 
@@ -132,7 +137,6 @@ def main() -> None:
     f.add_argument("run")
     f.add_argument("--regression", required=True)
     f.add_argument("--per-signature", type=int, default=1)
-    f.add_argument("--freezer", default=regression.DEFAULT_FREEZER)
     f.add_argument("--dry-run", action="store_true")
     d = sub.add_parser("diff")
     d.add_argument("--regression", required=True)

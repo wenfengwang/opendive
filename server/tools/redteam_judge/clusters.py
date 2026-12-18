@@ -7,6 +7,7 @@ kinds (started early, did not halt, misheard...) are not split by task: the same
 
 The archive is a directory shared by all rounds: `runs.jsonl` (one line per judged round) and `clusters.json` (per signature, the
 number of episodes in every round). The first round of a signature is the earliest by `started`, whatever order rounds are judged in.
+Episodes that ended on a red-team fault are not failures of the blue team and form no group.
 """
 
 import json
@@ -18,8 +19,8 @@ from .failures import TYPES, Verdict
 from .record import Run
 
 TASK_SCOPED = frozenset({"wrong_target", "wrong_text", "wrong_order", "wrong_input", "late", "stopped_early", "unknown", "acted_unneeded",
-                         "idle_after_heard", "tactic_failed"})
-VARIANT_SPLIT = frozenset({"misheard"})
+                         "idle_after_heard", "tactic_failed", "miscorrected"})
+VARIANT_SPLIT = frozenset({"misheard", "miscorrected"})
 
 
 def signature(kind: str, tactic: str | None, family: str) -> str:
@@ -65,7 +66,7 @@ def cluster(run: Run, verdicts: dict[str, Verdict]) -> list[Cluster]:
     sizes = {ep.id: len(ep.events) for ep in run.episodes}
     for ep in run.episodes:
         v = verdicts[ep.id]
-        if not v.primary:
+        if not v.primary or v.primary.category == "red":
             continue
         p = v.primary
         sig = signature(p.type, p.tactic, ep.task_family())
@@ -104,7 +105,8 @@ class Archive:
         runs = self.runs()
         runs[run.id] = {"run_id": run.id, "started": run.started, "commit": run.commit, "backend": run.blue.get("backend"), "mode": run.mode,
                         "path": str(run.dir), "sample": run.sample, "episodes": len(run.episodes),
-                        "failed": sum(v.failed for v in verdicts.values()), "success": sum(v.success for v in verdicts.values())}
+                        "failed": sum(v.failed for v in verdicts.values()), "success": sum(v.success for v in verdicts.values()),
+                        "red_faults": sum(bool(v.primary and v.primary.category == "red") for v in verdicts.values())}
         self.runs_file.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in sorted(runs.values(), key=lambda r: (r["started"], r["run_id"]))))
         sigs = self.signatures()
         for counts in sigs.values():

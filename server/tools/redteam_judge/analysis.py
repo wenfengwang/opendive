@@ -63,6 +63,14 @@ class Analysis:
         return Rate(sum(v.success for v in self.verdicts.values()), len(self.verdicts))
 
     @property
+    def red_faults(self) -> list[str]:
+        return [k for k, v in self.verdicts.items() if v.primary and v.primary.category == "red"]
+
+    @property
+    def red_brain_usd(self) -> float:
+        return sum(float((ep.grade.get("brain") or {}).get("usd") or 0.0) for ep in self.run.episodes)
+
+    @property
     def not_failed(self) -> Rate:
         return Rate(sum(not v.failed for v in self.verdicts.values()), len(self.verdicts))
 
@@ -83,7 +91,8 @@ def analyze(run: Run, archive: Archive | None) -> Analysis:
     tactic_acc: dict[str, list[bool]] = defaultdict(list)
     for ep in run.episodes:
         for t in ep.grade.get("tactics", []):
-            tactic_acc[t.get("tactic", "?")].append(bool(t.get("passed")))
+            if t.get("passed") is not None:
+                tactic_acc[t.get("tactic", "?")].append(bool(t["passed"]))
     counts: dict[str, int] = defaultdict(int)
     for v in verdicts.values():
         for kind in {f.type for f in v.findings}:
