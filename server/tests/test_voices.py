@@ -133,7 +133,7 @@ def test_spoken_text_matches_what_is_synthesized(bank):
     spoken = voice.spoken(text, style)
     voice.synthesize(text, style)
     rendered = " ".join(call[1] for call in engine.calls)
-    assert rendered.replace(" ", "") == spoken.replace(" … ", " ").replace(" ", "")
+    assert rendered.replace(" ", "") == spoken.replace(" ", "")
 
 
 def test_load_lists_only_voices_whose_engine_is_available(tmp_path, monkeypatch):

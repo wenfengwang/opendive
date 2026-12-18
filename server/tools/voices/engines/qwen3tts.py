@@ -11,6 +11,7 @@ from ..bank import VoiceSpec
 MODELS = {"clone": "Qwen/Qwen3-TTS-12Hz-1.7B-Base", "custom": "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice", "design": "Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign"}
 LANGUAGES = {"en": "English", "zh": "Chinese"}
 REFS = Path(__file__).parents[1] / "refs"
+TOKENS_PER_SECOND = 12.5
 
 
 def available() -> bool:
@@ -56,13 +57,15 @@ class Engine:
 
         mode = spec.params.get("mode", "clone")
         languages = [LANGUAGES[spec.lang]] * len(texts)
+        per_unit = 0.35 if spec.lang == "zh" else 0.1
+        limit = {"max_new_tokens": int(TOKENS_PER_SECOND * (3 + per_unit * max(map(len, texts))))}
         with self._lock:
             torch.manual_seed(spec.params.get("seed", 0))
             if mode == "clone":
-                wavs, sr = self._model("clone").generate_voice_clone(text=texts, language=languages, voice_clone_prompt=self._prompt(spec))
+                wavs, sr = self._model("clone").generate_voice_clone(text=texts, language=languages, voice_clone_prompt=self._prompt(spec), **limit)
             elif mode == "custom":
                 n = len(texts)
-                wavs, sr = self._model("custom").generate_custom_voice(text=texts, language=languages, speaker=[spec.params["speaker"]] * n, instruct=[spec.params.get("instruct", "")] * n)
+                wavs, sr = self._model("custom").generate_custom_voice(text=texts, language=languages, speaker=[spec.params["speaker"]] * n, instruct=[spec.params.get("instruct", "")] * n, **limit)
             else:
-                wavs, sr = self._model("design").generate_voice_design(text=texts, language=languages, instruct=[spec.params["instruct"]] * len(texts))
+                wavs, sr = self._model("design").generate_voice_design(text=texts, language=languages, instruct=[spec.params["instruct"]] * len(texts), **limit)
         return [au.resample(np.asarray(w, dtype=np.float32), sr) for w in wavs]

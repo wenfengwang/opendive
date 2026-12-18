@@ -109,7 +109,7 @@ class _Engine:
             try:
                 return urllib.request.urlopen(_request("POST", path, body, "?output_format=pcm_16000"), timeout=60)
             except urllib.error.HTTPError as error:
-                if error.code != 429 and error.code < 500 or attempt == attempts - 1:
+                if error.code not in (409, 429) and error.code < 500 or attempt == attempts - 1:
                     raise
             except (urllib.error.URLError, TimeoutError):
                 if attempt == attempts - 1:
