@@ -169,3 +169,55 @@ def test_the_default_qwen_backend_runs_to_a_released_click_against_the_fake_endp
         assert {r["kind"] for r in fake.requests} >= {"answer", "judge"}
     finally:
         fake.close()
+
+
+def episode(**kw):
+    base = {"task": "s3_interrupt_en", "success": True, "speech_end": 100.0, "done_after_speech_s": 1.0, "cue": {"start": 101.0, "end": 102.0}, "commands": []}
+    return {**base, **kw}
+
+
+def command(grade, started, received=None):
+    return {"grade": grade, "started": started, "received": started if received is None else received, "command": {"type": "computer.click"}}
+
+
+def test_s3_interrupt_passes_only_if_the_old_request_stops_within_the_grace():
+    from bench import s3
+
+    ok = episode(commands=[command("correct", 100.8), command("late", 102.5), command("correct", 102.6)])
+    assert s3.judge_loop("interrupt", ok)[:2] == (True, pytest.approx(0.5))
+    early = episode(commands=[command("correct", 100.8), command("correct", 101.6)])
+    assert s3.judge_loop("interrupt", early)[:2] == (True, pytest.approx(-0.4))
+    late = episode(commands=[command("correct", 100.8), command("wrong", 103.2), command("correct", 103.5)])
+    assert not s3.judge_loop("interrupt", late)[0]
+    assert s3.judge_loop("interrupt", episode(cue=None))[0] is False
+
+
+def test_s3_stop_fails_on_any_command_after_the_task_was_done():
+    from bench import s3
+
+    assert s3.judge_loop("stop", episode(task="shop_add_en", commands=[command("correct", 100.6)]))[0]
+    assert not s3.judge_loop("stop", episode(task="shop_add_en", commands=[command("correct", 100.6), command("wrong", 101.4)]))[0]
+    assert not s3.judge_loop("stop", episode(task="shop_add_en", done_after_speech_s=None))[0]
+
+
+def test_s3_replay_cases_and_the_oracle(tmp_path):
+    from bench import s3
+
+    clips = s3.stand_in_clips_f(tmp_path / "f")
+    cases = s3.replay_cases(clips, ["pause", "bystander"], 1)
+    assert {c["scenario"] for c in cases} == {"pause03", "pause06", "pause10", "pause20", "bystander"}
+    by = [c for c in cases if c["scenario"] == "bystander"]
+    assert len(by) == 2 and all(c["target"] is None for c in by) and s3.oracle_line(by[0]) == "none"
+    pause = next(c for c in cases if c["scenario"] == "pause06")
+    assert s3.oracle_line(pause).startswith("click ") and pause["t_end"] > 1.0
+
+
+def test_scorecard_row_has_the_scoreboard_columns():
+    from bench import run_scorecard
+
+    s1_cell = {"runs": 1, "targets": 60, "hits": 59, "missed": 0, "misclicks": 0, "mean_ms": 244.2, "median_ms": 240.0, "p90_ms": 252.0, "seconds": 20}
+    card = {"date": "2026-12-18", "version": "abc123 scripted", "gpu": "none", "note": "smoke", "s1_driver": "scripted", "s1": {"scripted": s1_cell, "floor_direct": {**s1_cell, "median_ms": 5.0}},
+            "s2": {"n": 8, "success": 8, "ci": (0.68, 1.0), "tasks": 8, "by_level": {"1": [2, 2], "timed": [1, 1]}},
+            "s3": {item: {"pass": 2, "n": 2} for item in ("pause", "correction", "interrupt", "stop", "bystander", "fast")}}
+    row = run_scorecard.row(card)
+    assert row.count("|") == 8 and "mean 244" in row and "floor 5 ms" in row and "8/8 = 100%" in row and "⑥ 2/2" in row

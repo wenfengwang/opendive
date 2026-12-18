@@ -8,6 +8,11 @@ CHATTER = {
     "zh": ["今天天气真不错。", "我觉得我们该吃午饭了。", "你昨晚看比赛了吗?", "让我想一想这件事。"],
 }
 
+BYSTANDER = {
+    "en": ["Mike, can you click the blue button on your screen?", "Did you send the invoice to Sarah yet?", "I will press submit on that form after lunch.", "Hey, turn the music down a little, please."],
+    "zh": ["小李，你点一下你屏幕上那个蓝色按钮。", "你把发票发给莎拉了吗?", "我吃完午饭再去点提交。", "喂，把音乐声音关小一点。"],
+}
+
 
 HELD_OUT = {
     "en": {
@@ -71,7 +76,7 @@ def all_texts() -> dict[str, str]:
         for target in BUTTON:
             for text in (full(lang, target), *split(lang, target), *half(lang, target), correction(lang, target)):
                 out[text] = lang
-        for text in CHATTER[lang]:
+        for text in CHATTER[lang] + BYSTANDER[lang]:
             out[text] = lang
         for texts in HELD_OUT[lang].values():
             for text in texts:
