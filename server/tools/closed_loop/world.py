@@ -1,7 +1,7 @@
 """The local web server behind the browser tasks: static pages, the world clock the pages follow, and the state they report.
 
 A page asks `/vt` for the world time and reports its state and element rectangles to `/state`; the harness reads both back
-as the ground truth for checkers and for grading commands. World time is zero at `origin` and runs at `rate` world seconds per
+as the ground truth for checkers and for grading commands. A generated page reads its layout from `/spec/KEY` (`SPECS[KEY]`). World time is zero at `origin` and runs at `rate` world seconds per
 wall second except while paused, so freezing the world stops every page-side schedule at once.
 """
 
@@ -14,6 +14,7 @@ from urllib.parse import parse_qs, urlparse
 
 STATIC = Path(__file__).parent / "static"
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css"}
+SPECS: dict[str, dict] = {}
 
 
 class WorldClock:
@@ -103,6 +104,10 @@ class World:
                         self._send(200, json.dumps({"vt": -1e9, "rate": 1, "paused": True}).encode(), "application/json")
                     else:
                         self._send(200, json.dumps({"vt": clock.now() * 1000, "rate": clock.rate, "paused": clock.paused}).encode(), "application/json")
+                    return
+                if url.path.startswith("/spec/"):
+                    spec = SPECS.get(url.path.removeprefix("/spec/"))
+                    self._send(200 if spec is not None else 404, json.dumps(spec, ensure_ascii=False).encode(), "application/json")
                     return
                 name = url.path.removeprefix("/static/").lstrip("/") or "index.html"
                 file = (STATIC / name).resolve()
