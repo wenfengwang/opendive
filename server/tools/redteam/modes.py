@@ -21,6 +21,7 @@ from .tactics import PERSONAS, TACTICS
 
 LEVELS = ("1", "2-3", "4+", "timed")
 NEW_REWARD, OLD_REWARD = 1.0, 0.35
+MISHEARD = 0.9
 
 
 def norm(text: str) -> str:
@@ -46,13 +47,14 @@ def read_events(episode: Path) -> list[dict]:
 
 
 def cause(grade: dict, events: list[dict], segment: int) -> str:
-    """What went wrong in `segment`, first match: misheard (the recognizer's words differ from red's), no command, a wrong
-    command, a late command, or the work stopped short."""
+    """What went wrong in `segment`, first match: misheard (no transcript of the segment is within `MISHEARD` character similarity
+    of what red wrote or of what the voice said, fillers included), no command, a wrong command, a late command, or the work
+    stopped short."""
     cmds = [c for c in grade["commands"] if c["segment"] == segment]
     graded = [c for c in cmds if c["grade"] in ("correct", "late", "wrong")]
     said = [e for e in events if e["kind"] == "red_say_start" and e.get("segment") == segment]
     heard = [e["text"] for e in events if e["kind"] == "blue_heard" and any(s["t"] <= e["t"] for s in said)]
-    if heard and said and max(similar(h, s.get("spoken") or s["text"]) for h in heard for s in said) < 0.8:
+    if heard and said and max(similar(h, s.get(k) or s["text"]) for h in heard for s in said for k in ("text", "spoken")) < MISHEARD:
         return "misheard"
     if not graded:
         return "no_command"
