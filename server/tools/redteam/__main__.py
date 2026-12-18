@@ -57,6 +57,8 @@ async def worker(args) -> None:
     ctx = Context(desktop, {})
     await ctx.start()
     bank = VoiceBank.load()
+    for lang in ("en", "zh"):
+        bank.sample(lang, random.Random(0), engine="piper").synthesize("Hello." if lang == "en" else "你好。")
     todo: list[tuple[str, Path | None]] = []
     if args.mode == "regress":
         cases = sorted(Path(args.cases_dir).iterdir()) if not args.cases else [Path(args.cases_dir) / c for c in args.cases.split(",")]

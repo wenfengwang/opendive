@@ -52,9 +52,7 @@ def cause(grade: dict, events: list[dict], segment: int) -> str:
     stopped short."""
     cmds = [c for c in grade["commands"] if c["segment"] == segment]
     graded = [c for c in cmds if c["grade"] in ("correct", "late", "wrong")]
-    said = [e for e in events if e["kind"] == "red_say_start" and e.get("segment") == segment]
-    heard = [e["text"] for e in events if e["kind"] == "blue_heard" and any(s["t"] <= e["t"] for s in said)]
-    if heard and said and max(similar(h, s.get(k) or s["text"]) for h in heard for s in said for k in ("text", "spoken")) < MISHEARD:
+    if misheard(events, segment):
         return "misheard"
     if not graded:
         return "no_command"
@@ -63,6 +61,24 @@ def cause(grade: dict, events: list[dict], segment: int) -> str:
     if any(c["grade"] == "late" for c in graded):
         return "too_late"
     return "stopped_short"
+
+
+def misheard(events: list[dict], segment: int) -> bool:
+    """Some request of `segment` was transcribed wrong: every transcript made after it ended and before red spoke again is below
+    `MISHEARD` similarity to it, alone or joined to the one or two requests before it (the recognizer hears an utterance that was
+    reopened together with the earlier ones), in its written or its spoken form."""
+    said = [e for e in events if e["kind"] == "red_say_start" and e.get("segment") == segment]
+    ends = {e["utterance_id"]: e["t"] for e in events if e["kind"] == "red_say_end"}
+    for i, s in enumerate(said):
+        end = ends.get(s["utterance_id"], s["t"])
+        nxt = said[i + 1]["t"] if i + 1 < len(said) else float("inf")
+        heard = [e["text"] for e in events if e["kind"] == "blue_heard" and end <= e["t"] < nxt and e.get("text", "").strip()]
+        if not heard:
+            continue
+        candidates = [" ".join(x.get(k) or x["text"] for x in said[j:i + 1]) for j in range(max(0, i - 2), i + 1) for k in ("text", "spoken")]
+        if max(similar(h, c) for h in heard for c in candidates) < MISHEARD:
+            return True
+    return False
 
 
 def signatures(grade: dict, events: list[dict]) -> list[str]:

@@ -398,11 +398,16 @@ class Episode:
             return
         plan, armed_at, index, node = self.armed
         future = self.audio.get(plan.uid)
-        if future is not None and not future.done() and self.now() - armed_at > SYNTH_WAIT and plan.uid not in self.slow:
+        relayed = isinstance(self.voices.get(self.card.bystander_voice_id if plan.speaker == "bystander" else self.card.voice_id), RelayVoice)
+        if relayed and future is not None and not future.done() and self.now() - armed_at > SYNTH_WAIT and plan.uid not in self.slow:
             self.slow.add(plan.uid)
             self.audio[plan.uid] = self.fallback_pool.submit(self.synthesize, plan, True)
             return
         if future is None or not future.done():
+            return
+        if future.exception() is not None:
+            self.armed = None
+            self.rec.emit("voice_error", utterance_id=plan.uid, error=str(future.exception())[:300])
             return
         if evaluate(node, self.moment(plan, armed_at, index)):
             self.armed = None

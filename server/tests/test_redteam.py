@@ -12,7 +12,7 @@ from redteam.brain import GeminiBrain, Plan, ScriptedBrain
 from redteam.card import TRANSFORM_FOLLOW_CLASH, compatible, fits, make_card, pool
 from redteam.goals import GOAL_KEY, IDLE, STOP, Menu, lookup, session_task, settings_goal, shop_goal
 from redteam.grading import SegmentRecord, grade_episode, segment_success
-from redteam.modes import Bandit, Finished, freeze, hourly, reproduced, signatures, similar
+from redteam.modes import Bandit, Finished, freeze, hourly, misheard, reproduced, signatures, similar
 from redteam.tactics import TACTICS, Cmd, Said, View, judge
 
 
@@ -230,9 +230,14 @@ def test_grade_episode_uses_the_goal_in_force():
 def test_signatures_bandit_and_hourly():
     grade = {"tactics": [{"tactic": "pause_mid", "passed": False, "why": "acted_early"}, {"tactic": "hurry", "passed": False, "why": "not_done"}],
              "segments": [{"segment": 0, "success": False}], "commands": [], "success": False}
-    events = [{"t": 1.0, "kind": "red_say_start", "segment": 0, "text": "add the mouse", "spoken": "add the mouse"}, {"t": 2.0, "kind": "blue_heard", "text": "at the moss"}]
+    events = [{"t": 1.0, "kind": "red_say_start", "utterance_id": "u1", "segment": 0, "text": "add the mouse", "spoken": "add the mouse"},
+              {"t": 1.8, "kind": "red_say_end", "utterance_id": "u1"}, {"t": 2.0, "kind": "blue_heard", "text": "at the moss"}]
     assert signatures(grade, events) == ["hurry:not_done:misheard", "pause_mid:acted_early:misheard"]
     assert similar("Add the mouse.", "add the mouse") == 1.0 and similar("abc", "xyz") == 0.0
+    two = [{"t": 1.0, "kind": "red_say_start", "utterance_id": "u1", "segment": 0, "text": "add the mouse"}, {"t": 1.8, "kind": "red_say_end", "utterance_id": "u1"},
+           {"t": 2.0, "kind": "red_say_start", "utterance_id": "u2", "segment": 0, "text": "no, the keyboard"}, {"t": 2.9, "kind": "red_say_end", "utterance_id": "u2"},
+           {"t": 3.1, "kind": "blue_heard", "text": "add the mouse no the keyboard"}]
+    assert not misheard(two, 0) and misheard(two[:-1] + [{"t": 3.1, "kind": "blue_heard", "text": "at the moss no the cupboard"}], 0)
     rows = [Finished("e0", 10.0, {"tactic": "hurry", "persona": "calm", "level": "1"}, ["a"], True),
             Finished("e1", 20.0, {"tactic": "hurry", "persona": "calm", "level": "1"}, ["a"], True),
             Finished("e2", 4000.0, {"tactic": "pause_mid", "persona": "calm", "level": "1"}, [], False)]
