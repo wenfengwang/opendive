@@ -14,3 +14,6 @@
 
 - 12-18 gpu-lab 完成（报告在 ~/workspace/gpu-lab/REPORT.md，不在仓库）：Qwen3.8-27B-FP8 + Qwen3-ASR + Holo 同卡 78 GB。单步：Qwen3.8 整步 382 ms（MTP 299 ms）、点中 79/80；Qwen3-Omni 168 ms、点中 78/80，ScreenSpot 88/96 对 87/96。结论：单步上 Qwen3.8 不更准、慢一倍多；价值要看多步闭环。机时 45 分钟，四台全部 TERMINATED。
 - 决定：级联后端的执行器做成可换（Qwen3.8 或 Qwen3-Omni，都是 OpenAI 兼容接口）；基准测试台合并后，第一轮成绩单跑三组：旧默认 Qwen3-Omni、级联+Qwen3.8(MTP)、级联+Qwen3-Omni 执行器。
+
+- 12-18 合并 bench（S1/S2/S3 测试台与统一入口 run_scorecard，SCOREBOARD 骨架）。全套 430 项过。测试台自检：脚本直点下限 4 ms（10,778 样本）；不含模型的整条管线下限约 243 ms（引擎 0.25 秒一个单元加执行器点击后固定等 0.14 秒；单元改 0.1 秒后 184 ms），所以要量 ≤300 ms 这档，得先改这两处。S2 扩到 45 种任务×中英文=90，顺手修了 xdotool 打中文丢最后一个字（之前 explore-h/i 的中文结果受影响，影响大小没重量）。命令语言新增 drag/release（只加不改）。OSWorld：本机无硬件虚拟化，只作外部对照，工作量约 7-11 人日，暂缓。待确认：默认提示词"命令成功就回答 none"在 S1 上可能点一次就停；提示词没教拖动。
+- 下一步：eval1（GPU 评测 #1）：同一套成绩单跑三组，旧默认 Qwen3-Omni、级联+Qwen3.8(MTP)、级联+Qwen3-Omni 执行器。
