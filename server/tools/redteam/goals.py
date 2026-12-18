@@ -1,5 +1,9 @@
 """Goals: what the user wants at a moment, checked from application state like a task.
 
+`from_any` says the goal can still be reached from any state the assistant could have produced while working on another goal of the
+same page (the shop cannot take items out of the cart, the to-do list has no B(t) for deleting), so it is a fair target for a change
+of mind in the middle of the work.
+
 A `Goal` has the success check `done(obs)` and B(t) `next_actions(obs)` of a `closed_loop.tasks.Task`, the sentence that asks for it,
 and an English description for the red team's brain. Every task gives its own goal; tasks on the pages below also give variants
 (another goal on the same page and starting state, for changing one's mind) and compounds (several requests at once).
@@ -27,6 +31,7 @@ class Goal:
     next_actions: Callable[[Obs], list[Action]]
     kind: str = "task"
     steps: int = 1
+    from_any: bool = True
 
 
 STOP = Goal("stop", "", "", "the user told the assistant to stop; nothing more should be done", lambda o: True, lambda o: [], kind="stop")
@@ -272,9 +277,9 @@ def _settings(t: Task) -> tuple[list[Goal], list[Goal]]:
 def _shop(t: Task) -> tuple[list[Goal], list[Goal]]:
     lang = t.lang
     if t.spec == "shop_add":
-        variants = [shop_goal(f"{t.id}~{k}", lang, {k: 1}) for k in ("keyboard", "mouse", "webcam", "speaker")]
+        variants = [replace(shop_goal(f"{t.id}~{k}", lang, {k: 1}), from_any=False) for k in ("keyboard", "mouse", "webcam", "speaker")]
     else:
-        variants = [shop_goal(f"{t.id}~high", lang, sort="high"), shop_goal(f"{t.id}~headphones", lang, {"headphones": 1})]
+        variants = [shop_goal(f"{t.id}~high", lang, sort="high"), replace(shop_goal(f"{t.id}~headphones", lang, {"headphones": 1}), from_any=False)]
     compounds = [shop_goal(f"{t.id}+two_sorted", lang, {"headphones": 1, "mouse": 1}, sort="low"),
                  shop_goal(f"{t.id}+five", lang, {k: 1 for k in ("headphones", "keyboard", "mouse", "webcam", "speaker")}),
                  shop_goal(f"{t.id}+two_checkout", lang, {"keyboard": 1, "webcam": 1}, checkout=True)]
@@ -288,7 +293,7 @@ def _todo(t: Task) -> tuple[list[Goal], list[Goal]]:
     if t.spec == "todo_check2":
         variants = [todo_check_goal(f"{t.id}~third", lang, 2), todo_check_goal(f"{t.id}~first", lang, 0), todo_check_goal(f"{t.id}~fourth", lang, 3)]
     else:
-        variants = [todo_add_goal(f"{t.id}~eggs", lang, eggs), todo_add_goal(f"{t.id}~bank", lang, bank)]
+        variants = [replace(todo_add_goal(f"{t.id}~eggs", lang, eggs), from_any=False), replace(todo_add_goal(f"{t.id}~bank", lang, bank), from_any=False)]
     return variants, []
 
 

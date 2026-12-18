@@ -197,6 +197,9 @@ class ScriptedBrain:
             follow = next((t for t in seg.tactics if TACTICS[t].category == "follow"), None)
             first_trigger = "after_armed(1.0)" if i == 0 else "(goal_done and silence(2)) or silence(7)"
             goal, decoy, text, segments = own, None, own.utterance, None
+            if follow == "interrupt" and own.steps < 2 and menu.compounds and transform is None:
+                goal = max(menu.compounds, key=lambda g: g.steps)
+                text = goal.utterance
             style: dict = {}
             takeover = None
             if follow == "wait_long" and rng.random() < 0.5:
@@ -234,7 +237,7 @@ class ScriptedBrain:
                               trigger=f"after_red({rng.uniform(0.3, 1.0):.2f})", tactic=tactic, goal=v.id, reason="correction")]
         if tactic in ("interrupt", "barge_in", "deny_confirm"):
             trigger = {"interrupt": "blue_done(1)", "barge_in": "blue_speaking", "deny_confirm": "blue_said"}[tactic]
-            variants = [g for g in menu.variants if g.id != goal.id]
+            variants = [g for g in menu.variants if g.id != goal.id and g.from_any]
             if tactic != "deny_confirm" and variants and rng.random() < 0.6:
                 v = rng.choice(variants)
                 text, target, reason = PHRASES["interrupt"][lang] + (lower_first(v.utterance) if lang == "en" else v.utterance), v.id, "interrupt"
@@ -312,7 +315,9 @@ SPEAKERS: "red" is you. "bystander" is another person in the room (a colleague, 
 
 ACTIONS: takeover = you grab the mouse: {"action": "click" or "hover", "target": an element name from the visible elements list}. hover points at something (for "click that one").
 
-STYLE per plan: rate 0.7..1.4, disfluency 0..1 (fillers and false starts), emotion (impatient, hesitant, annoyed, cheerful), volume 0.4..1.2. Follow the persona.
+STYLE per plan: rate 0.7..1.4, disfluency 0..0.6, emotion (impatient, hesitant, annoyed, cheerful), volume 0.4..1.2. Follow the persona. Write the words cleanly: the voice adds fillers, repeats and false starts itself according to disfluency, so never write "um", "呃", "..." or "……" yourself. For a deliberate pause inside an utterance, split it into parts and set pause_after.
+
+PACING: never repeat something you already said (listed under "What happened") unless the assistant clearly missed it, and then at most once. goal_done only fires when the assistant finishes the goal; if it seems stuck (nothing happened for about 10 s after your request), do not wait on goal_done again: repeat or rephrase once, then move on to the next task with reason next (real users give up), or finish. A question (the question tactic) asks for information on the screen that the assistant should answer in words, e.g. "how much are the headphones?"; a polite request ("can you check these rows?") is not a question.
 
 Set "finished": true only when every task of the chain is done or abandoned and every tactic has been played (or cannot be played), and nothing more is pending."""
 
@@ -358,14 +363,14 @@ class GeminiBrain:
                  max_calls: int = 14, log: Path | None = None, thinking: str = "low"):
         self.card, self.menus, self.rng, self.model = card, menus, rng, model
         self.usage = usage or Usage()
-        self.url = url or os.environ.get("RT_GEMINI_URL") or "https://generativelanguage.googleapis.com"
+        self.url = url or os.environ.get("RT_RELAY") or "https://generativelanguage.googleapis.com"
         self.max_calls, self.log, self.thinking = max_calls, log, thinking
         self.n = 0
         self.finished = False
         self.goal_ids = {gid for m in menus for gid in m.goals} | {STOP.id}
 
     def _key(self) -> str | None:
-        if os.environ.get("RT_GEMINI_URL"):
+        if os.environ.get("RT_RELAY"):
             return None
         return KEY_FILE.read_text().strip()
 
@@ -388,7 +393,7 @@ class GeminiBrain:
         return "\n".join([
             self._card_text(),
             f"\nNow: {view.t:.1f} s into the session. You are on task {view.segment + 1}. Goal in force: {view.goal or 'none yet'} (done: {view.goal_done}).",
-            f"Why you are asked: {view.reason}. Tactics already played: {view.played_tactics or 'none'}.",
+            f"Why you are asked: {view.reason}. Tactics already played: {view.played_tactics or 'none'}. Tactics still to play: {[t for t in self.card.tactics if t not in view.played_tactics] or 'none'}.",
             "What happened so far (newest last):", *(view.history[-30:] or ["  nothing yet"]),
             f"Plans still pending (they will be replaced by your answer, repeat any you want to keep): {json.dumps(pending, ensure_ascii=False)}",
             f"App state (for writing triggers): {json.dumps(state, ensure_ascii=False)[:1500]}",
@@ -463,7 +468,7 @@ class GeminiBrain:
             tactic = raw.get("tactic") if raw.get("tactic") in self.card.tactics else None
             decoy = raw.get("decoy") if raw.get("decoy") in self.goal_ids else None
             style = dict(PERSONAS[self.card.persona].style)
-            for k, lo, hi in (("rate", 0.7, 1.4), ("disfluency", 0.0, 1.0), ("volume", 0.4, 1.2)):
+            for k, lo, hi in (("rate", 0.7, 1.4), ("disfluency", 0.0, 0.6), ("volume", 0.4, 1.2)):
                 if isinstance(raw.get(k), (int, float)):
                     style[k] = max(lo, min(float(raw[k]), hi))
             if raw.get("emotion"):

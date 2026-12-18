@@ -71,7 +71,7 @@ async def worker(args) -> None:
                 rng = random.Random(f"{args.seed}:{eid}")
                 arm = Bandit(finished(run)).draw(rng)
                 lang = args.lang or ("en" if index % 2 == 0 else "zh")
-                card = make_card(rng, eid, lang=lang, bank=bank, red_model="", blue=blue, tactic=arm["tactic"], persona=arm["persona"], level=arm["level"])
+                card = make_card(rng, eid, lang=lang, bank=bank, red_model="", blue=blue, tactic=arm["tactic"], persona=arm["persona"], level=arm["level"], eleven_share=args.eleven)
                 card.arm = arm
                 menus = [Menu.of(TASKS[s.task_id]) for s in card.segments]
                 usage = Usage(run / LEDGER, args.budget)
@@ -125,7 +125,8 @@ def supervise(args, passthrough: list[str]) -> None:
     if not (run / "run.json").exists():
         _, blue = blue_config(args)
         (run / "run.json").write_text(json.dumps({"run_id": run.name, "mode": args.mode, "started": time.time(), "blue": blue,
-                                                  "red": {"brain": args.brain, "model": "gemini-3.8-flash" if args.brain == "gemini" else args.brain}, "argv": sys.argv[1:]}, indent=1))
+                                                  "red": {"brain": args.brain, "model": "gemini-3.8-flash" if args.brain == "gemini" else args.brain}, "argv": sys.argv[1:],
+                                                  "cases_dir": str(Path(args.cases_dir).resolve()) if args.mode == "regress" else None}, indent=1))
     procs: dict[int, subprocess.Popen] = {}
     stalls = 0
     while True:
@@ -169,6 +170,7 @@ def main() -> None:
     f.add_argument("--budget", type=float, default=35.0, help="USD of Gemini calls for the whole run; past it the scripted brain takes over")
     f.add_argument("--max-calls", type=int, default=14)
     f.add_argument("--lang", choices=["en", "zh"])
+    f.add_argument("--eleven", type=float, default=0.0, help="share of episodes whose user speaks with an ElevenLabs voice")
     add_common(f)
     r = sub.add_parser("regress")
     r.add_argument("cases_dir")
@@ -187,6 +189,7 @@ def main() -> None:
     w.add_argument("--budget", type=float, default=35.0)
     w.add_argument("--max-calls", type=int, default=14)
     w.add_argument("--lang")
+    w.add_argument("--eleven", type=float, default=0.0)
     w.add_argument("--cases-dir")
     w.add_argument("--cases")
     w.add_argument("--reps", type=int, default=1)
@@ -209,7 +212,7 @@ def main() -> None:
                   "--max-seconds", str(args.max_seconds), "--seed", str(args.seed), "--run", args.run, "--mode", args.cmd] + (["--cascade", args.cascade] if args.cascade else []) \
             + (["--no-frames"] if args.no_frames else [])
         if args.cmd == "find":
-            common += ["--episodes", str(args.episodes), "--brain", args.brain, "--budget", str(args.budget), "--max-calls", str(args.max_calls)] + (["--lang", args.lang] if args.lang else [])
+            common += ["--episodes", str(args.episodes), "--brain", args.brain, "--budget", str(args.budget), "--max-calls", str(args.max_calls), "--eleven", str(args.eleven)] + (["--lang", args.lang] if args.lang else [])
         else:
             args.brain = "replay"
             common += ["--cases-dir", args.cases_dir, "--reps", str(args.reps)] + (["--cases", args.cases] if args.cases else [])

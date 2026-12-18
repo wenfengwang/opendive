@@ -4,7 +4,7 @@ A trigger is a small expression, `atom`s joined with `and`, `or`, `not` and pare
 plan became the next one to play. Times are seconds.
 
     now                      at once
-    after_red(S)             S seconds after red's last utterance ended (after the segment started, if red has not spoken)
+    after_red(S)             S seconds after red's last utterance ended (after the segment started, if red has not spoken); never while red speaks
     after_armed(S)           S seconds after the plan was armed
     silence(S)               nobody spoke and the assistant sent no command for S seconds
     blue_cmds(K[, VERB])     the assistant sent K commands since armed (VERB: click, type, press, scroll, drag, any graded)
@@ -235,7 +235,7 @@ def evaluate(node: Any, m: Moment) -> bool:
     if kind == "now":
         return True
     if kind == "after_red":
-        return m.now - (m.red_end if m.red_end is not None else m.segment_start) >= node[1]
+        return not m.red_speaking and m.now - (m.red_end if m.red_end is not None else m.segment_start) >= node[1]
     if kind == "after_armed":
         return m.now - m.armed_at >= node[1]
     if kind == "silence":

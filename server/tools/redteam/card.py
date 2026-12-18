@@ -4,8 +4,10 @@ assigns each tactic to a task, and fixes the language, the voices and the acoust
 import json
 import random
 from dataclasses import asdict, dataclass, field
+from types import SimpleNamespace
 
 from closed_loop.tasks import S2, TASKS, Task, WebApp
+from voices.bank import read_specs
 
 from .goals import Menu
 from .tactics import PERSONAS, TACTICS, WRONG_NAMES
@@ -78,7 +80,7 @@ def weighted(rng: random.Random, items: list[tuple[str, float]]) -> str:
 
 
 def make_card(rng: random.Random, episode_id: str, *, lang: str, bank, red_model: str, blue: dict, tactic: str | None = None, persona: str | None = None,
-              level: str | None = None, n_tasks: int | None = None, tasks: list[Task] | None = None) -> Card:
+              level: str | None = None, n_tasks: int | None = None, tasks: list[Task] | None = None, eleven_share: float = 0.0) -> Card:
     persona = persona or rng.choice(sorted(PERSONAS))
     tactic = tactic or weighted(rng, [(t, 1.0 + PERSONAS[persona].weights.get(t, 0)) for t in sorted(TACTICS)])
     candidates = [t for t in (tasks or pool(lang)) if t.lang == lang]
@@ -97,7 +99,10 @@ def make_card(rng: random.Random, episode_id: str, *, lang: str, bank, red_model
         slots = [i for i, s in enumerate(segments) if fits(extra, TASKS[s.task_id]) and compatible(s.tactics, extra)]
         if slots:
             segments[rng.choice(slots)].tactics.append(extra)
+    eleven = [v.id for v in read_specs() if v.engine.startswith("elevenlabs") and v.lang == lang]
     voice = bank.sample(lang, rng)
+    if eleven and rng.random() < eleven_share:
+        voice = SimpleNamespace(id=rng.choice(eleven))
     try:
         other = bank.sample(lang, rng, exclude={voice.id})
     except LookupError:

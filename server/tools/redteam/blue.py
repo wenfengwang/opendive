@@ -15,17 +15,18 @@ from typing import Any, Callable
 
 from closed_loop.policy import command_line, make_backend, prompt_text
 from closed_loop.session import Config
-from closed_loop.tasks import Obs, Task
+from closed_loop.tasks import Obs
 from sd_server.model.qwen_turn import PATIENCE
 
 from .goals import GOAL_KEY, Goal, lookup
 
 
 class GoalPolicy:
-    """Answers with the next step of the goal in force; a task with a fixed `plan` (editor and file-manager tasks) plays it in order."""
+    """Answers with the next step of the goal in force; a task with a fixed `plan` (editor and file-manager tasks) plays it in order;
+    `timed` are the goals of time-window tasks, for which it waits until the target shows."""
 
-    def __init__(self, goals: dict[str, Goal], plans: dict[str, tuple], observe: Callable[[], Obs | None], *, latency: float = 0.3, idle: str = "wait 100", seed: int = 0):
-        self.goals, self.plans, self.observe, self.latency, self.idle = goals, plans, observe, latency, idle
+    def __init__(self, goals: dict[str, Goal], plans: dict[str, tuple], observe: Callable[[], Obs | None], *, latency: float = 0.3, timed: set[str] = frozenset(), seed: int = 0):
+        self.goals, self.plans, self.observe, self.latency, self.timed = goals, plans, observe, latency, timed
         self.steps: dict[str, int] = {}
         self.rng = random.Random(seed)
 
@@ -44,12 +45,16 @@ class GoalPolicy:
             line = command_line(self.plans[gid][step], obs, self.rng, 0.0)
             if line is not None:
                 self.steps[gid] = step + 1
-            return line or self.idle
+            return line or self.idle(gid)
         for action in goal.next_actions(obs):
             line = command_line(action, obs, self.rng, 0.0)
             if line is not None:
                 return line
-        return self.idle
+        return self.idle(gid)
+
+    def idle(self, gid: str | None) -> str:
+        """Waiting only makes sense for a goal whose target has yet to appear; otherwise the turn ends."""
+        return "wait 100" if gid in self.timed else "none"
 
     def __call__(self, system: str, frame: object, audio: object, texts: list[str], history: list[dict]):
         time.sleep(self.latency)
@@ -90,10 +95,10 @@ class Fakes:
         self.servers.clear()
 
 
-def build(cfg: BlueConfig, task: Task, goals: dict[str, Goal], plans: dict[str, tuple], observe: Callable[[], Obs | None], heard: Callable[[float], str],
+def build(cfg: BlueConfig, goals: dict[str, Goal], plans: dict[str, tuple], timed: set[str], observe: Callable[[], Obs | None], heard: Callable[[float], str],
           fakes: Fakes, seed: int) -> tuple[Any, Config]:
     """The backend and the `closed_loop` config (prompt, turn-taking) for one episode."""
-    policy = GoalPolicy(goals, plans, observe, latency=cfg.latency if cfg.backend == "scripted" else 0.0, seed=seed)
+    policy = GoalPolicy(goals, plans, observe, latency=cfg.latency if cfg.backend == "scripted" else 0.0, timed=timed, seed=seed)
     loop = Config(backend=cfg.backend, unit_seconds=cfg.unit_seconds, temperature=cfg.temperature, turn_seconds=cfg.turn_seconds, turn_patience=cfg.turn_patience, gate=cfg.gate)
     pause = resume = lambda: None
     if cfg.backend == "scripted":

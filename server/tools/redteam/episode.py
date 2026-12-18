@@ -12,6 +12,7 @@ bystander_*.wav, input.wav), frames/.
 
 import asyncio
 import json
+import os
 import random
 import subprocess
 import tempfile
@@ -40,6 +41,7 @@ from .brain import BrainView, Plan, first_click, jpeg
 from .card import Card
 from .goals import GOAL_KEY, IDLE, STOP, Goal, Menu, lookup
 from .grading import SegmentRecord, grade_episode, op_of
+from .relay import RelayVoice
 from .triggers import Moment, TriggerError, evaluate, parse
 from voices import Style, VoiceBank, apply_acoustics
 
@@ -51,6 +53,8 @@ QUIET_END = 4.0
 NO_RESPONSE = 10.0
 TAKEOVER_HOLD = {"click": 0.5, "hover": 0.3}
 SAY_SECONDS = {"en": 0.065, "zh": 0.2}
+PASSIVE = ("computer.wait", "computer.sleep")
+HEARD_WINDOW = 6.0
 
 
 @dataclass
@@ -152,6 +156,9 @@ class Episode:
         self.heard_ids: set[int] = set()
         self.spoken: dict[str, str] = {}
         self.last_fire = 0.0
+        self.voices: dict[str, Any] = {}
+        self.red_spans: list[tuple[float, float, str]] = []
+        self.fallbacks: list[dict] = []
         self.source: Path | None = None
         self.n_frames = 0
         self.workdir = Path(tempfile.mkdtemp(prefix="rt_ep_"))
@@ -169,9 +176,10 @@ class Episode:
         return (snap.state.get(GOAL_KEY) if snap else None) or IDLE.id
 
     def heard(self, seconds: float) -> str:
-        cutoff = time.time() - seconds - 1.5
-        words = [e["text"] for e in self.rec.events if e["kind"] == "red_say_start" and e["t"] + self.rec.t0 >= cutoff]
-        return " ".join(words)
+        """The fake recognizer's transcript: what red said in utterances that were still playing in the last `HEARD_WINDOW` seconds
+        (bystanders are not transcribed)."""
+        cutoff = self.now() - max(seconds, 0.0) - HEARD_WINDOW
+        return " ".join(text for start, end, text in self.red_spans if end >= cutoff and start <= self.now())
 
     async def launch(self, index: int) -> None:
         loop = asyncio.get_running_loop()
@@ -198,15 +206,31 @@ class Episode:
             audio = read_wav(self.source / plan.audio)
             write_wav(self.out / "audio" / f"{plan.speaker}_{plan.uid}.wav", audio)
             return audio
-        voice = self.bank.get(self.card.bystander_voice_id if plan.speaker == "bystander" else self.card.voice_id)
+        voice = self.voice(self.card.bystander_voice_id if plan.speaker == "bystander" else self.card.voice_id)
         style = Style(**{k: v for k, v in plan.style.items() if k in ("rate", "disfluency", "emotion", "volume")})
-        parts = [voice.synthesize(str(text), style) for text, _ in plan.segments]
+        try:
+            parts = [voice.synthesize(str(text), style) for text, _ in plan.segments]
+        except Exception as error:
+            fallback = self.bank.sample(self.card.lang, random.Random(plan.uid))
+            self.fallbacks.append({"utterance_id": plan.uid, "voice_id": voice.id, "fallback": fallback.id, "error": str(error)[:200]})
+            voice = fallback
+            parts = [voice.synthesize(str(text), style) for text, _ in plan.segments]
         self.spoken[plan.uid] = (" " if self.card.lang == "en" else "").join(voice.spoken(str(text), style) for text, _ in plan.segments)
         audio = with_pauses(parts, [float(p) for _, p in plan.segments])
         rng = random.Random(f"{self.card.seed}:{plan.uid}")
         audio = apply_acoustics(audio, "far_field" if plan.speaker == "bystander" else self.card.acoustics, rng)
         write_wav(self.out / "audio" / f"{plan.speaker}_{plan.uid}.wav", audio)
         return audio
+
+    def voice(self, voice_id: str):
+        if voice_id not in self.voices:
+            try:
+                self.voices[voice_id] = self.bank.get(voice_id)
+            except KeyError:
+                if not os.environ.get("RT_RELAY"):
+                    raise
+                self.voices[voice_id] = RelayVoice(voice_id, self.card.lang, os.environ["RT_RELAY"])
+        return self.voices[voice_id]
 
     def accept(self, plans: list[Plan]) -> None:
         if self.armed is not None:
@@ -271,6 +295,8 @@ class Episode:
         kind = "red" if plan.speaker == "red" else "bystander"
         path = f"audio/{plan.speaker}_{plan.uid}.wav"
         self.rec.emit(f"{kind}_say_start", start, utterance_id=plan.uid, text=plan.text, spoken=self.spoken.get(plan.uid, plan.text), audio=path, tactic=plan.tactic, segment=self.seg)
+        if kind == "red":
+            self.red_spans.append((self.rec.t(start), self.rec.t(end), self.spoken.get(plan.uid, plan.text)))
         self.ends.append((end, {"kind": f"{kind}_say_end", "utterance_id": plan.uid, "text": plan.text, "audio": path, "segment": self.seg}))
         if plan.goal:
             self.ctx.world.annotate(SID, **{GOAL_KEY: plan.goal})
@@ -390,8 +416,9 @@ class Episode:
             frame_key = update.get("input_video_capture_ntp_ms")
             line = describe_command(command)
             self.rec.emit("blue_command", received, command_id=update["command_id"], op=op_of(command), line=line, segment=self.seg)
-            self.last_activity = self.rec.t(received)
-            self.last_blue_after_red = True
+            if command["type"] not in PASSIVE:
+                self.last_activity = self.rec.t(received)
+                self.last_blue_after_red = True
             if command["type"] == "computer.label":
                 text = command.get("text", "")
                 self.rec.emit("blue_say", received, text=text, command_id=update["command_id"])
@@ -421,7 +448,8 @@ class Episode:
                     result["code"] = done.code
                 client.send_results(result)
             self.rec.emit("blue_result", command_id=log.command_id, status=log.status, code=log.code)
-            self.last_activity = self.now()
+            if command["type"] not in PASSIVE:
+                self.last_activity = self.now()
 
     async def run(self) -> dict:
         ctx = self.ctx
@@ -430,8 +458,8 @@ class Episode:
         (self.out / "card.json").write_text(json.dumps(self.card.to_json(), ensure_ascii=False, indent=1))
         await self.launch(0)
         fakes = bluemod.Fakes()
-        stask = self.tasks[0]
-        backend, loop_cfg = bluemod.build(self.blue_cfg, stask, self.goals, self.plans_of, self.observe, self.heard, fakes, self.card.seed)
+        timed = {t.id for t in self.tasks if t.level == "timed" or t.window_ms}
+        backend, loop_cfg = bluemod.build(self.blue_cfg, self.goals, self.plans_of, timed, self.observe, self.heard, fakes, self.card.seed)
         ctx.backend = backend
         ctx.prompt = bluemod.system_prompt(loop_cfg)
         ctx.server.app[CONFIG]["system_prompt"] = ctx.prompt
@@ -511,6 +539,7 @@ class Episode:
         result["duration_s"] = round(self.now(), 2)
         result["brain"] = {"model": getattr(self.brain, "model", "?"), **self.brain.usage.to_json()}
         result["n_commands"] = len(self.logs)
+        result["voice_fallbacks"] = self.fallbacks
         result["blue_trace_steps"] = len(trace)
         result["skipped_units"] = session.engine.skipped_units if session.engine else None
         (self.out / "grade.json").write_text(json.dumps(result, ensure_ascii=False, indent=1, default=str))
