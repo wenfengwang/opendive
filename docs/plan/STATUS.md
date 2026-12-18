@@ -43,3 +43,5 @@
 - 2026-12-18 cycle: only X1 still running (92fa744, optional recall of the request in follow-up calls); gpu-4 in use by it, others TERMINATED; X2/X3 validation queued behind it.
 
 - 2026-12-18 15:3x UTC: dispatched a1 (route A minimal: open full-duplex front + Qwen3.8 executor, gate on handover accuracy first, same-machine comparison with route B; gpu-2, 6 h cap) and s3x (S3 items 3/4/5/6 to at least 40 samples each, root cause of interrupt failures, fix behind a flag; no GPU). X1 still on gpu-4. eval2 (X1+X2+X3 combined, plus ablations) goes on gpu-4 after X1.
+
+- 2026-12-18 15:4x UTC: dispatched osw (OSWorld-Verified turn-based baseline with Qwen3.8 via the official Qwen agent, about 50 tasks without accounts; gpu-3 for the model, one new CPU VM opendive-osworld-1 with nested virtualization in staging; OSWorld VMs may reach the internet; step 2, the duplex adapter, design only).
