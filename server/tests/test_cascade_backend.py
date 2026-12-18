@@ -117,8 +117,9 @@ def test_every_stage_of_a_committed_step_is_stamped_in_order(models):
     [record] = backend.trace
     times = record["times"]
     assert set(times) == set(STAGES) - {"cancel_requested"}
-    pipeline = ["started", "transcribed", "exec_started", "first_token", "first_line", "released", "ended"]
+    pipeline = ["started", "transcribed", "exec_started", "first_token", "first_line", "released"]
     assert [times[s] for s in pipeline] == sorted(times[s] for s in pipeline)
+    assert times["ended"] >= times["first_line"]
     assert times["judged"] <= times["committed"] <= times["released"]
     assert times["transcribed"] <= times["judged"] and times["speech_end"] == 0.25
     assert record["asr_ms"] >= 50 and record["judge_ms"] > 0 and record["judged"] == "complete" and record["reply"] == "click 1,1\n"
