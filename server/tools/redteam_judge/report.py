@@ -3,6 +3,7 @@ and the commands aligned with the red team's lines. Pass rates carry Wilson 95% 
 own section and never enter the pass rate."""
 
 import base64
+import datetime
 import html
 import io
 import json
@@ -25,6 +26,13 @@ GRADE_MARK = {"correct": "✓", "wrong": "✗", "late": "!", "neutral": "·", ""
 
 def esc(x) -> str:
     return html.escape(str(x), quote=True)
+
+
+def when(run) -> str:
+    fmt = lambda t: datetime.datetime.fromtimestamp(t, datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    if not run.started:
+        return "开始时间不明"
+    return f"{fmt(run.started)} 开始" + (f"，墙钟 {run.wall_hours:.2f} 小时" if run.wall_hours is not None else "，未记结束时间")
 
 
 def md(x) -> str:
@@ -81,7 +89,8 @@ def markdown(a: Analysis) -> str:
     out = [f"# 红蓝对抗报告：{run.id}", ""]
     if run.sample:
         out += ["> 样例数据：手写的样例记录，不是真实蓝队的运行，数字只说明报告能生成。", ""]
-    out += [f"- 模式 {run.mode}；蓝队 {run.blue.get('backend')} @ {run.commit}；开始 {run.started}；记录目录 `{run.dir}`",
+    out += [f"- 模式 {run.mode}；蓝队 {run.blue.get('backend')} @ {run.commit}；{when(run)}；记录目录 `{run.dir}`",
+            f"- 红队故障（大脑出错结束，不算蓝队失败，不进失败组）{len(a.red_faults)} 局；引擎没跑完、没有记录的局 {len(run.crashed)} 个（不计入任何数字）；红队大脑花费 {a.red_brain_usd:.4f} 美元",
             f"- 主成绩（检查程序判任务成功）：{a.overall.text()}",
             f"- 任务成功且所有招数通过：{a.not_failed.text()}",
             f"- 失败类 {len(a.clusters)} 个，其中本轮首次出现 {sum(c.new for c in a.clusters)} 个", "", "## 按切片的通过率（任务成功，Wilson 95%）", ""]
@@ -115,14 +124,6 @@ def frame_uri(path: Path) -> str:
     buf = io.BytesIO()
     img.save(buf, "JPEG", quality=62)
     return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
-
-
-def mix_file(ep: Episode) -> Path | None:
-    audio = ep.dir / "audio"
-    if not audio.is_dir():
-        return None
-    files = sorted(audio.iterdir())
-    return next((f for f in files if f.name.startswith(("mix", "input"))), None)
 
 
 def audio_uri(path: Path) -> str:
@@ -220,6 +221,14 @@ def aligned_rows(ep: Episode) -> list[tuple[float, str, str]]:
         rows.append((c.t, "command", f"<code>{esc(c.line or c.op)}</code> → {esc(c.status)} <span class='gr gr-{esc(c.grade)}'>{GRADE_MARK.get(c.grade, '·')} {esc(c.grade)} {esc(c.reason)}</span>"))
     for t, text in ep.says():
         rows.append((t, "say", esc(text)))
+    for e in ep.of("trigger_timeout"):
+        rows.append((e["t"], "red", f"<span class='muted'>台词 {esc(e.get('utterance_id'))} 等不到触发，被丢弃</span>"))
+    for e in ep.of("red_takeover_failed"):
+        rows.append((e["t"], "takeover", f"<span class='muted'>接管 {esc(e.get('utterance_id'))} 没做成</span>"))
+    for e in ep.of("brain_stale"):
+        rows.append((e["t"], "red", f"<span class='muted'>红队大脑的计划和刚说过的话重复，丢掉 {esc(json.dumps(e.get('dropped'), ensure_ascii=False)[:160])}</span>"))
+    for e in ep.of("brain_error"):
+        rows.append((e["t"], "red", f"<span class='muted'>红队大脑出错：{esc(str(e.get('error', ''))[:160])}</span>"))
     return sorted(rows, key=lambda r: r[0])
 
 
@@ -267,9 +276,8 @@ def episode_html(a: Analysis, ep: Episode, frames_store: dict) -> str:
                      f'{"打开时停在主要失败的时刻" if p else "打开时是第一张"}）</figcaption></figure>')
     else:
         parts.append("<p class='muted'>这一局没有截图。</p>")
-    mix = mix_file(ep)
-    if mix:
-        parts.append(f'<div><audio controls preload="none" data-ep="{esc(ep.id)}" src="{audio_uri(mix)}"></audio><div class="muted">混合后的输入音频（{esc(mix.name)}）；点时间线或下表任一行跳到那一刻</div></div>')
+    if ep.mix.exists():
+        parts.append(f'<div><audio controls preload="none" data-ep="{esc(ep.id)}" src="{audio_uri(ep.mix)}"></audio><div class="muted">混合后的麦克风输入（audio/input.wav）；点时间线或下表任一行跳到那一刻</div></div>')
     parts.append("</div>")
     parts.append("<table class='align'><thead><tr><th>时刻</th>" + "".join(f"<th>{name}</th>" for _, name in COLUMNS) + "</tr></thead><tbody>")
     for t, kind, content in aligned_rows(ep):
@@ -346,7 +354,9 @@ def html_report(a: Analysis) -> str:
            f"<title>红蓝对抗报告 {esc(run.id)}</title><style>{CSS}</style></head><body><div class='viz-root'>", f"<h1>红蓝对抗报告：{esc(run.id)}</h1>"]
     if run.sample:
         out.append("<div class='banner'>样例数据：手写的样例记录，不是真实蓝队的运行，数字只说明报告能生成。</div>")
-    out.append(f"<p class='muted'>模式 {esc(run.mode)} · 蓝队 {esc(run.blue.get('backend'))} @ {esc(run.commit)} · 开始 {esc(run.started)} · {esc(run.dir)}</p>")
+    out.append(f"<p class='muted'>模式 {esc(run.mode)} · 蓝队 {esc(run.blue.get('backend'))} @ {esc(run.commit)} · {esc(when(run))} · 红队故障 {len(a.red_faults)} 局 · "
+               f"引擎没跑完的 {len(run.crashed)} 局 · "
+               f"红队大脑花费 ${a.red_brain_usd:.4f} · {esc(run.dir)}</p>")
     new = sum(c.new for c in a.clusters)
     tiles = [("主成绩：任务成功", a.overall.text()), ("任务成功且招数全过", a.not_failed.text()), ("失败类（本轮新）", f"{len(a.clusters)}（{new}）")]
     if a.soft:
