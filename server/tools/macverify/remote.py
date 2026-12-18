@@ -176,7 +176,10 @@ class Server:
             return error.code, error.read()
 
     def log(self) -> dict | None:
-        status, body = self.call("GET", "/macverify/log")
+        try:
+            status, body = self.call("GET", "/macverify/log")
+        except OSError:
+            return None
         return json.loads(body) if status == 200 else None
 
     def commands(self, updates: list[dict], timeout: float = 30) -> tuple[dict[str, tuple[str, str | None]], float]:
@@ -198,12 +201,17 @@ def ready(command_id: str, command: dict) -> dict:
     return {"op": "ready", "command_id": command_id, "command": command}
 
 
-def wait_for_session(server: Server, timeout: float, other_than: str | None = None) -> dict | None:
+def wait_for_session(server: Server, timeout: float, other_than: str | None = None, nudge=None) -> dict | None:
+    """The newest open session with video. The client sends video only when the screen changes, so `nudge` (moving
+    the pointer) is called while a new session has none yet."""
     deadline = time.time() + timeout
     while time.time() < deadline:
         log = server.log()
-        if log and log.get("session") != other_than and log["media"]["video"]["width"]:
-            return log
+        if log and log.get("session") != other_than:
+            if log["media"]["video"]["width"]:
+                return log
+            if nudge:
+                nudge()
         time.sleep(1)
     return None
 
@@ -280,6 +288,9 @@ def check(url: str, token_file: Path, out: Path, server_ip: str | None) -> None:
          seconds=round(time.time() - t0, 2))
 
     t0 = time.time()
+    keys = []
+    for n, key in enumerate("12*34="):
+        keys += [ready(f"k_{n}", {"type": "computer.text", "text": key}), ready(f"k_{n}w", {"type": "computer.sleep", "ms": 150.0})]
     results, _ = server.commands([
         ready("k_spot", {"type": "computer.hotkey", "keys": ["cmd", "space"]}),
         ready("k_w1", {"type": "computer.sleep", "ms": 800.0}),
@@ -288,8 +299,7 @@ def check(url: str, token_file: Path, out: Path, server_ip: str | None) -> None:
         ready("k_open", {"type": "computer.press", "key": "enter"}),
         ready("k_w3", {"type": "computer.sleep", "ms": 2500.0}),
         ready("k_clear", {"type": "computer.press", "key": "escape"}),
-        ready("k_sum", {"type": "computer.text", "text": "12*34="}),
-        ready("k_w4", {"type": "computer.sleep", "ms": 500.0}),
+        *keys,
         ready("k_copy", {"type": "computer.hotkey", "keys": ["cmd", "c"]}),
     ], timeout=60)
     time.sleep(1)
@@ -337,7 +347,7 @@ def check(url: str, token_file: Path, out: Path, server_ip: str | None) -> None:
         time.sleep(40)
         mac("sudo pfctl -a com.apple/opendive -F all 2>&1 | tail -1", 30)
         restored = time.time()
-        log = wait_for_session(server, 120, other_than=before)
+        log = wait_for_session(server, 120, other_than=before, nudge=lambda: mac("cliclick m:+5,+5 m:-5,-5", 30))
         back = time.time()
         results = {}
         if log:
