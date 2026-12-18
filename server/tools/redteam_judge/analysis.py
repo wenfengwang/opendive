@@ -59,8 +59,17 @@ class Analysis:
     extra: dict = field(default_factory=dict)
 
     @property
+    def decided(self) -> list[Verdict]:
+        return [v for v in self.verdicts.values() if v.success is not None]
+
+    @property
+    def undecided(self) -> list[str]:
+        return [k for k, v in self.verdicts.items() if v.success is None]
+
+    @property
     def overall(self) -> Rate:
-        return Rate(sum(v.success for v in self.verdicts.values()), len(self.verdicts))
+        """The main score: the checker's task success over the episodes it decided."""
+        return Rate(sum(bool(v.success) for v in self.decided), len(self.decided))
 
     @property
     def red_faults(self) -> list[str]:
@@ -72,7 +81,8 @@ class Analysis:
 
     @property
     def not_failed(self) -> Rate:
-        return Rate(sum(not v.failed for v in self.verdicts.values()), len(self.verdicts))
+        """Task success with every tactic passed, over the decided episodes (undecided ones are listed on their own)."""
+        return Rate(sum(not v.failed for v in self.decided), len(self.decided))
 
 
 def analyze(run: Run, archive: Archive | None) -> Analysis:
@@ -85,6 +95,8 @@ def analyze(run: Run, archive: Archive | None) -> Analysis:
     for dim, _ in DIMENSIONS:
         acc: dict[str, list[bool]] = defaultdict(list)
         for ep in run.episodes:
+            if ep.success is None:
+                continue
             for value in slice_values(ep.card, dim):
                 acc[value].append(ep.success)
         slices[dim] = {k: Rate(sum(v), len(v)) for k, v in sorted(acc.items())}

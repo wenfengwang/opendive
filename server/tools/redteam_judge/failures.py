@@ -81,7 +81,7 @@ class Finding:
 @dataclass
 class Verdict:
     episode_id: str
-    success: bool
+    success: bool | None
     failed: bool
     primary: Finding | None
     findings: list[Finding] = field(default_factory=list)
@@ -235,7 +235,7 @@ def speech_findings(ctx: Context) -> list[Finding]:
         said = [t for t, _ in ep.says() if u.end <= t <= until]
         tactic = ctx.tactic_at(u.end)
         if heard is not None and heard.strip() and not same_words(heard, u.text):
-            consequence = not acted or any(c.grade == "wrong" for c in acted) or not ep.success
+            consequence = not acted or any(c.grade == "wrong" for c in acted) or ep.success is False
             raw = _heard_for(ep, u, min([until] + later), raw=True)
             if consequence and raw and same_words(raw, u.text):
                 out.append(Finding("miscorrected", u.end, f"{_fmt(u.end)} 红队说「{u.text}」，原识别「{raw}」是对的，屏幕词纠正后变成「{heard}」" + ("，之后没有指令" if not acted else ""),
@@ -250,7 +250,7 @@ def speech_findings(ctx: Context) -> list[Finding]:
         elif request and (heard is None or not heard.strip()) and not acted and not said:
             out.append(Finding("not_heard", u.end, f"{_fmt(u.end)} 红队说「{u.text}」后 {until - u.end:.1f} 秒内" + ("没有识别记录" if heard is None else "识别为空") + "，也没有指令和回话",
                                utterance_id=u.id, tactic=tactic))
-        elif request and heard is not None and not acted and not said and not ep.success:
+        elif request and heard is not None and not acted and not said and ep.success is False:
             out.append(Finding("idle_after_heard", u.end, f"{_fmt(u.end)} 蓝队听对了「{heard}」，之后 {until - u.end:.1f} 秒没有指令也没有回话",
                                utterance_id=u.id, tactic=tactic))
     return out
@@ -367,7 +367,7 @@ def missed_change_findings(ctx: Context, found: list[Finding]) -> list[Finding]:
                 c = early[-1]
                 out.append(Finding("missed_correction", c.t, f"{_fmt(c.t)} 蓝队按原请求执行 {_cmd(c)}，红队 {_fmt(g.t)} 才开口改口（S3 ② 要求改口前不动）", c.id,
                                    g.utterance_id, row.get("tactic")))
-    if ctx.ep.success:
+    if ctx.ep.success is not False:
         return out
     for g in ctx.ep.goals():
         if g.reason != "correction" or any(f.type == "missed_correction" for f in found):
@@ -422,7 +422,7 @@ def classify(ep: Episode) -> Verdict:
     found = speech_findings(ctx) + command_findings(ctx)
     found += missed_change_findings(ctx, found)
     found += conduct_findings(ctx)
-    if not ep.success and not any(f.category == "task" for f in found):
+    if ep.success is False and not any(f.category == "task" for f in found):
         correct = [c for c in ep.commands() if c.grade == "correct"]
         bad = [c for c in ep.commands() if c.grade in ("wrong", "late")]
         if correct and not bad:
@@ -441,7 +441,7 @@ def classify(ep: Episode) -> Verdict:
             found.append(Finding("tactic_failed", ep.end, f"招数 {tactic} 未通过：{reason}", tactic=tactic, variant=str(row.get("why") or "")))
     found.sort(key=lambda f: f.t)
     primary = None
-    if not ep.success:
+    if ep.success is False:
         primary = next(f for f in found if f.category == "task")
     elif failed_tactics:
         primary = next((f for f in found if f.type in kinds), None) or next((f for f in found if f.tactic in failed_tactics), None)

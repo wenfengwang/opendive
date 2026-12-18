@@ -158,8 +158,9 @@ def test_convert_turns_closed_loop_rows_into_records(tmp_path):
                         {"id": "cmd_2", "command": {"type": "computer.click", "button": "left", "at": [880, 180]}, "received": t0 + 3.4, "started": t0 + 3.4,
                          "finished": t0 + 3.45, "gate": None, "status": "succeeded", "grade": "wrong", "reason": "after_done"}]}
     (src / "episodes_0.jsonl").write_text(json.dumps(row) + "\n")
-    history = [[t0 + 0.1, 0, {"cart": {"headphones": 0}, "clicks": []}, {}], [t0 + 2.7, 0, {"cart": {"headphones": 1}, "clicks": [1]}, {}],
-               [t0 + 3.5, 0, {"cart": {"headphones": 2}, "clicks": [1, 2]}, {}]]
+    click = {"vt": 1, "id": "add_headphones", "x": 880, "y": 180}
+    history = [[t0 + 0.1, 0, {"cart": {"headphones": 0}, "clicks": []}, {}], [t0 + 2.7, 0, {"cart": {"headphones": 1}, "clicks": [click]}, {}],
+               [t0 + 3.5, 0, {"cart": {"headphones": 2}, "clicks": [click, {"vt": 2, "x": 5, "y": 5}, click]}, {}]]
     with gzip.open(src / "history" / "shop_add_en_0.json.gz", "wt") as f:
         json.dump(history, f)
     meta = {"run_id": "conv", "mode": "find", "started": 1000.0, "blue": {"backend": "eval1 B", "commit": "0bc110c", "config": {}}, "converted_from": str(src)}
@@ -169,6 +170,8 @@ def test_convert_turns_closed_loop_rows_into_records(tmp_path):
     assert problems(ep) == ["no episode_end event"] or problems(ep) == []
     assert [c.line for c in ep.commands()] == ["click 880,180", "click 880,180"] and ep.heard()[0][1] == row["utterance"]
     assert [s["cart"]["headphones"] for _, s in ep.states()] == [0, 1, 2]
+    assert [s["clicked"] for _, s in ep.states()] == [[], ["add_headphones"], ["add_headphones", "add_headphones"]], "clicks off any element have no id"
+    assert ep.grade["final_state"]["clicked"] == ["add_headphones", "add_headphones"]
     a = analyze(run, None)
     assert a.verdicts[ep.id].primary.type == "no_stop" and summary_of(a)["converted"]
     assert line({"type": "computer.text", "text": "hi"}) == 'type "hi"' and line({"type": "computer.hotkey", "keys": ["ctrl", "a"]}) == "hotkey ctrl+a"
@@ -191,3 +194,16 @@ def test_freezing_calls_the_engine_freezer(rounds, tmp_path):
     for case_id in made:
         case = json.loads((tmp_path / "set" / "cases" / case_id / "case.json").read_text())
         assert case["case_id"] == case_id and case["card"]["case_id"] == case_id and case["plans"]
+
+
+def test_undecided_episodes_stay_out_of_the_score_and_judge_disagreements_are_only_listed(rounds, tmp_path):
+    run = load_run(rounds / "v1-find")
+    first = run.episodes[0]
+    first.grade["success"] = None
+    a = analyze(run, None)
+    assert first.id in a.undecided and a.overall.n == len(run.episodes) - 1 and not a.verdicts[first.id].failed
+    truth = {ep.id: ep.success for ep in run.episodes}
+    results = {ep.id: {"j": {"scores": {}, "task_success": "yes", "success_evidence": "state"}} for ep in run.episodes}
+    listed = soft.disagreements(results, truth, "j")
+    assert {r["episode_id"] for r in listed} == {ep.id for ep in run.episodes if ep.success is False}
+    assert soft.calibration(results, truth, "j")["n"] == len(run.episodes) - 1
