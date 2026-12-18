@@ -15,7 +15,6 @@ from voices.bank import read_specs
 from .goals import Menu
 from .tactics import PERSONAS, TACTICS, WRONG_NAMES
 
-EXCLUDED = ("settings_volume", "drag_card")
 CLICK_FIRST = ("form_send", "form_reset", "settings_dark", "shop_add", "shop_checkout", "todo_check2", "radio_shipping", "table_sort", "read_delayed",
                "dialog_keep", "settings_two", "table_check", "shop_sort", "select_country", "search_filter", "read_reply", "dialog_confirm", "todo_add", "form_name")
 ACOUSTICS = (("clean", 0.3), ("laptop_quiet", 0.25), ("laptop_office", 0.2), ("cafe", 0.15), ("far_field", 0.1))
@@ -58,7 +57,7 @@ class Card:
 
 
 def pool(lang: str) -> list[Task]:
-    return [t for t in S2 if t.lang == lang and t.spec not in EXCLUDED]
+    return [t for t in S2 if t.lang == lang]
 
 
 def fits(tactic: str, task: Task) -> bool:

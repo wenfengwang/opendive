@@ -117,7 +117,7 @@ def test_cards_are_deterministic_and_fit_their_tactics():
             seg = next(s for s in a.segments if tactic in s.tactics)
             assert fits(tactic, TASKS[seg.task_id])
             assert a.voice_id != a.bystander_voice_id
-    assert not any(t.spec in ("drag_card", "settings_volume") for t in pool("en"))
+    assert len(pool("en")) == len(pool("zh")) == 45
     assert not compatible(["pause_mid"], "self_repair") and not compatible(["pause_mid"], "correction") and compatible(["pause_mid"], "hurry")
     assert ("pause_mid", "correction") in TRANSFORM_FOLLOW_CLASH
 
