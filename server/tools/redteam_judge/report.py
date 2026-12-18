@@ -9,6 +9,7 @@ import io
 import json
 import shutil
 import subprocess
+from collections import Counter
 from pathlib import Path
 
 from PIL import Image
@@ -98,6 +99,8 @@ def markdown(a: Analysis) -> str:
         out += ["> 样例数据：手写的样例记录，不是真实蓝队的运行，数字只说明报告能生成。", ""]
     out += [f"- 模式 {run.mode}；蓝队 {run.blue.get('backend')} @ {run.commit}；{when(run)}；记录目录 `{run.dir}`",
             f"- 检查程序未判定（用户最后叫停、做到一半停下，成败交给招数规则）{len(a.undecided)} 局，不进主成绩和切片；其中招数没过的 {sum(a.verdicts[k].failed for k in a.undecided)} 局",
+            f"- 红队大脑退回别的大脑（{', '.join(sorted({str(ep.card.get('red_model')) for ep, _ in a.fallback})) or '-'}）的局 {len(a.fallback)} 个：单列，不进主成绩、切片、失败组和回归集；"
+            f"它们自己的任务成功 {a.fallback_rate.text()}",
             f"- 红队发音可疑（中文 + ElevenLabs Flash 的局里，主要失败是听错、没听清或纠错改错了；不算蓝队失败，不进失败组）{len(a.red_pronunciation)} 局",
             f"- 红队故障（大脑出错结束，不算蓝队失败，不进失败组）{len(a.red_faults)} 局；引擎没跑完、没有记录的局 {len(run.crashed)} 个（不计入任何数字）；红队大脑花费 {a.red_brain_usd:.4f} 美元",
             f"- 主成绩（检查程序判任务成功，只算判定了的局）：{a.overall.text()}",
@@ -120,6 +123,11 @@ def markdown(a: Analysis) -> str:
         out.append(f"| {c.name} `{c.type}` | {c.count} | {md(c.scope)} | {seen} | `{c.representative}` | {md(c.evidence[c.representative])}{md(variants)} |")
     out += ["", "## 所有发现（一局可有多个，含行为类）", "", "| 类型 | 名称 | 类别 | 局数 |", "|---|---|---|---|"]
     out += [f"| `{k}` | {TYPES[k][0]} | {'任务' if TYPES[k][1] == 'task' else '行为'} | {n} |" for k, n in a.finding_counts.items()]
+    if a.fallback:
+        kinds = Counter(v.primary.name for _, v in a.fallback if v.failed and v.primary)
+        out += ["", f"## 红队大脑退回的局（{len(a.fallback)} 局，单列）", "",
+                f"任务成功 {a.fallback_rate.text()}（只算检查程序判定了的局）；主要失败：" + ("，".join(f"{k} {n}" for k, n in kinds.most_common()) or "无") + "。",
+                "", "局号：" + "、".join(ep.id for ep, _ in a.fallback)]
     out += ["", "## 软指标（单列，不进主成绩）", ""] + soft_section_md(a)
     out += regression_md(a)
     out += ["", "## 每局", "", "| 局 | 成功 | 招数 | 主要失败 | 证据 |", "|---|---|---|---|---|"]

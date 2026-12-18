@@ -236,3 +236,15 @@ def test_a_round_splits_into_phases_by_episode_id(rounds):
     a = analyze(load_run(rounds / "v1-find"), None, ("ep05", "前", "后"))
     assert sum(r.n for r in a.slices["phase"].values()) == a.overall.n and set(a.slices["phase"]) == {"前", "后"}
     assert a.slices["phase"]["前"].n == sum(1 for ep in a.run.episodes if ep.id < "ep05" and ep.success is not None)
+
+
+def test_episodes_of_a_fallback_red_brain_are_kept_apart(rounds, tmp_path):
+    run = load_run(rounds / "v1-find")
+    run.meta["red"] = {"model": "gemini-3.8-flash"}
+    run.episodes[1].card["red_model"] = "scripted (gemini failed at the start)"
+    a = analyze(run, None)
+    assert [ep.id for ep, _ in a.fallback] == [run.episodes[1].id] and len(a.run.episodes) == len(run.episodes) - 1
+    assert a.overall.n == sum(ep.success is not None for ep in run.episodes) - 1
+    assert all(run.episodes[1].id not in c.episodes for c in a.clusters)
+    md, _ = report.write(a, tmp_path / "out")
+    assert "红队大脑退回的局（1 局，单列）" in md.read_text()

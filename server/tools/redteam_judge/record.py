@@ -347,6 +347,15 @@ class Run:
     def sample(self) -> bool:
         return bool(self.meta.get("sample"))
 
+    @property
+    def red_model(self) -> str | None:
+        return (self.meta.get("red") or {}).get("model")
+
+    def fallback(self, ep: Episode) -> bool:
+        """The episode was played by another red brain than the round's (the engine falls back to its script when Gemini fails at the
+        start); such episodes are not this round's red team and are reported apart."""
+        return bool(self.red_model) and ep.card.get("red_model") not in (None, self.red_model)
+
 
 def load_run(path: Path) -> Run:
     path = Path(path)
