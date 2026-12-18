@@ -1,0 +1,182 @@
+import hashlib
+import importlib
+import json
+import os
+import random
+import threading
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Protocol
+
+import numpy as np
+
+from . import audio as au
+from .style import Style, script, seed_for
+
+ENGINES = {
+    "piper": "voices.engines.piper:Engine",
+}
+
+
+def home() -> Path:
+    return Path(os.environ.get("VOICES_HOME", "~/.cache/opendive/voices")).expanduser()
+
+
+@dataclass(frozen=True)
+class VoiceSpec:
+    id: str
+    engine: str
+    lang: str
+    accent: str | None = None
+    gender: str | None = None
+    age: str | None = None
+    weight: float = 1.0
+    params: dict = field(default_factory=dict)
+    source: str = ""
+
+
+class Engine(Protocol):
+    """Renders one text segment as float32 16 kHz mono; `rate` and `emotion` are honoured only when native_* is set."""
+
+    name: str
+    native_rate: bool
+    native_emotion: bool
+
+    def render(self, spec: VoiceSpec, text: str, rate: float, emotion: str | None) -> np.ndarray: ...
+
+
+class Voice(Protocol):
+    id: str
+    lang: str
+    accent: str | None
+    engine: str
+    gender: str | None
+
+    def synthesize(self, text: str, style: Style = Style()) -> np.ndarray: ...
+
+
+class Cache:
+    def __init__(self, root: Path):
+        self.root = root
+
+    def path(self, engine: str, key: str) -> Path:
+        return self.root / engine / key[:2] / f"{key}.wav"
+
+    def get(self, engine: str, key: str) -> np.ndarray | None:
+        path = self.path(engine, key)
+        if not path.exists():
+            return None
+        data, _ = au.read_wav(path)
+        return data
+
+    def put(self, engine: str, key: str, audio: np.ndarray) -> None:
+        path = self.path(engine, key)
+        tmp = path.with_suffix(f".{os.getpid()}.{threading.get_ident()}.tmp")
+        au.write_wav(tmp, audio)
+        os.replace(tmp, path)
+
+
+def _trim(audio: np.ndarray, floor_db: float = -45.0) -> np.ndarray:
+    if not len(audio):
+        return audio
+    peak = float(np.max(np.abs(audio)))
+    if peak <= 0:
+        return audio[:0]
+    frame = au.RATE // 100
+    n = len(audio) // frame
+    if n == 0:
+        return audio
+    energy = np.sqrt(np.mean(audio[: n * frame].reshape(n, frame) ** 2, axis=1))
+    loud = np.nonzero(energy > peak * 10 ** (floor_db / 20))[0]
+    if not len(loud):
+        return audio[:0]
+    return audio[max(0, (loud[0] - 2) * frame) : min(len(audio), (loud[-1] + 3) * frame)]
+
+
+class SynthVoice:
+    def __init__(self, spec: VoiceSpec, engine: Engine, cache: Cache):
+        self.spec = spec
+        self._engine = engine
+        self._cache = cache
+
+    id = property(lambda self: self.spec.id)
+    lang = property(lambda self: self.spec.lang)
+    accent = property(lambda self: self.spec.accent)
+    gender = property(lambda self: self.spec.gender)
+    engine = property(lambda self: self.spec.engine)
+
+    def __repr__(self) -> str:
+        return f"SynthVoice({self.spec.id})"
+
+    def script(self, text: str, style: Style = Style()):
+        seed = seed_for(self.spec.id, text, style.rate, style.disfluency, style.emotion)
+        return script(text, self.spec.lang, style, seed, native_emotion=self._engine.native_emotion)
+
+    def spoken(self, text: str, style: Style = Style()) -> str:
+        return self.script(text, style).text
+
+    def synthesize(self, text: str, style: Style = Style()) -> np.ndarray:
+        plan = self.script(text, style)
+        emotion = style.emotion if self._engine.native_emotion else None
+        margin = np.zeros(au.RATE // 20, np.float32)
+        pieces = [margin]
+        for i, segment in enumerate(plan.segments):
+            pieces.append(_trim(self._segment(segment, plan.rate, emotion)))
+            if i < len(plan.pauses):
+                pieces.append(np.zeros(int(plan.pauses[i] * au.RATE), np.float32))
+        pieces.append(margin)
+        out = np.concatenate(pieces) * plan.volume
+        return np.clip(out, -1.0, 1.0).astype(np.float32)
+
+    def _segment(self, text: str, rate: float, emotion: str | None) -> np.ndarray:
+        native_rate = self._engine.native_rate
+        key_parts = [self.spec.engine, self.spec.id, self.spec.params, text, round(rate, 3) if native_rate else 1.0, emotion]
+        key = hashlib.sha256(json.dumps(key_parts, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+        audio = self._cache.get(self.spec.engine, key)
+        if audio is None:
+            audio = self._engine.render(self.spec, text, rate if native_rate else 1.0, emotion)
+            self._cache.put(self.spec.engine, key, audio)
+        return audio if native_rate else au.stretch(audio, rate)
+
+
+def _engine_module(name: str):
+    return importlib.import_module(ENGINES[name].split(":")[0])
+
+
+def _engine(name: str) -> Engine:
+    return getattr(_engine_module(name), ENGINES[name].split(":")[1])()
+
+
+class VoiceBank:
+    def __init__(self, specs: list[VoiceSpec], engines: dict[str, Engine], cache: Cache | None = None):
+        self._cache = cache or Cache(home() / "cache")
+        self._voices = {s.id: SynthVoice(s, engines[s.engine], self._cache) for s in specs if s.engine in engines}
+
+    @classmethod
+    def load(cls, path: str | None = None) -> "VoiceBank":
+        specs = read_specs(path)
+        names = {s.engine for s in specs if s.engine in ENGINES}
+        engines = {n: _engine(n) for n in names if _engine_module(n).available()}
+        return cls(specs, engines)
+
+    @property
+    def voices(self) -> list[SynthVoice]:
+        return list(self._voices.values())
+
+    def get(self, voice_id: str) -> SynthVoice:
+        return self._voices[voice_id]
+
+    def sample(self, lang: str, rng: random.Random, *, accent: str | None = None, engine: str | None = None, exclude: set[str] = frozenset()) -> SynthVoice:
+        pool = [
+            v for v in self._voices.values()
+            if v.lang == lang and (accent is None or v.accent == accent) and (engine is None or v.engine == engine)
+            and v.id not in exclude and v.spec.weight > 0
+        ]
+        if not pool:
+            raise LookupError(f"no voice for lang={lang} accent={accent} engine={engine}")
+        return rng.choices(pool, weights=[v.spec.weight for v in pool])[0]
+
+
+def read_specs(path: str | None = None) -> list[VoiceSpec]:
+    data = json.loads(Path(path or Path(__file__).with_name("bank.json")).read_text())
+    return [VoiceSpec(**entry) for entry in data["voices"]]
