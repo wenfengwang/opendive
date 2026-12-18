@@ -23,6 +23,7 @@ class Engine:
     name = "voxcpm2"
     native_rate = False
     native_emotion = False
+    stochastic = True
 
     def __init__(self):
         self._model = None
