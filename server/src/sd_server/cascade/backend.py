@@ -17,6 +17,14 @@ With a `correction_window`, a step committed from speech keeps its irreversible 
 `move` at once. Speech before then is taken as the user correcting the request: the step is cancelled without a trace in
 the history and the utterance is reopened, so the next step transcribes the request and the correction together.
 
+With a `rejoin_window`, a step committed from speech that has let out nothing but `REVERSIBLE` lines is reopened the same way
+when speech starts again within `rejoin_window` seconds of the speech end: a sentence the speaker paused in ("Mike, | can
+you click it") is heard whole instead of as two requests.
+
+With an `addressee` judge (it needs the completeness judge), a step from speech also asks whether the speech was meant for the
+assistant; the judge's verdict waits for that answer, and speech meant for someone else cancels the step: nothing of it is let
+out and the history records it as answered with `none`.
+
 Requests are cancelled through `calls.Token`, which closes their sockets. `trace` gets one record per step when it starts;
 `times` in it fills in with the wall-clock time of each stage (see `STAGES`) and `outcome` is set when the step ends.
 """
@@ -37,7 +45,7 @@ from ..model.turn_policy import Draft, DraftGate, Heard, TurnPolicy
 from .asr import RATE, HttpTranscriber, Transcriber, Utterance
 from .calls import Cancelled, Token
 from .executor import Executor, Turn
-from .judge import AudioJudge, Judge, TextJudge
+from .judge import AddresseeJudge, AudioJudge, Judge, TextJudge
 from .reflex import RULES, Hit, Reflex
 from .screen_words import ScreenText, context, correct, rapid_ocr
 
@@ -47,6 +55,7 @@ END = object()
 REVERSIBLE = frozenset({"say", "move", "wait", "none"})
 POINTED = frozenset({"click", "double", "rclick", "drag"})
 CORRECTED = "corrected"
+NOT_ADDRESSED = "not addressed"
 SPOKE_AGAIN = "[The user spoke again: your unfinished commands were dropped.]"
 SCREEN_WAIT = 0.1
 STAGES = ("speech_end", "started", "transcribed", "judged", "exec_started", "first_token", "first_line", "committed", "released", "cancel_requested", "ended")
@@ -70,6 +79,7 @@ class _Step:
         self.error: BaseException | None = None
         self.judged = None if owner.judge is None or utterance is None else "pending"
         self.judged_event = threading.Event()
+        self.addressed = threading.Event()
         self.hold_until: float | None = None
         self.held: list[str] = []
         self.partial = ""
@@ -135,7 +145,26 @@ class _Step:
             self.record["judge"] = "rule"
             self._judged("complete")
             return
+        if self.owner.addressee is not None:
+            threading.Thread(target=self._address, daemon=True).start()
         threading.Thread(target=self._judge, args=(audio,), daemon=True).start()
+
+    def _address(self) -> None:
+        started = time.perf_counter()
+        try:
+            meant = self.owner.addressee(self.said, self.token)
+        except Cancelled:
+            self.addressed.set()
+            return
+        except Exception as error:
+            log.error("cascade addressee judge failed: %r", error)
+            self.record["addressee_error"] = repr(error)
+            meant = True
+        self.record.update(addressee="assistant" if meant else "other", addressee_ms=(time.perf_counter() - started) * 1000)
+        if not meant:
+            self.token.cancel(NOT_ADDRESSED)
+            self._judged("complete")
+        self.addressed.set()
 
     def _judge(self, audio: np.ndarray) -> None:
         started = time.perf_counter()
@@ -148,6 +177,10 @@ class _Step:
             self.record["judge_error"] = repr(error)
             complete = True
         self.record["judge_ms"] = (time.perf_counter() - started) * 1000
+        if self.owner.addressee is not None:
+            self.addressed.wait(self.owner.verdict_wait)
+            if self.token.cancelled:
+                return
         self._judged("complete" if complete else "unfinished")
 
     def _judged(self, verdict: str) -> None:
@@ -206,11 +239,16 @@ class _Step:
         return "".join(out)
 
 
+def acts(released: str) -> bool:
+    return any(line.split()[0].lower() not in REVERSIBLE for line in released.splitlines() if line.split())
+
+
 class CascadeBackend:
     def __init__(self, transcriber: Transcriber, executor: Executor, policy: TurnPolicy, *, judge: Judge | None = None, reflex: Reflex | None = None,
                  speech_rms: float = 0.01, max_audio_seconds: float = 30.0, history_turns: int = 8, give_up_seconds: float = 8.0,
                  early_verbs: Iterable[str] = ("say",), verdict_wait: float = 0.5, slice_seconds: float = 0.2, correction_window: float | None = None,
-                 screen: ScreenText | None = None, screen_wait: float = SCREEN_WAIT, clock: Callable[[], float] = time.time):
+                 rejoin_window: float | None = None, addressee: Callable[[str, Token], bool] | None = None, screen: ScreenText | None = None,
+                 screen_wait: float = SCREEN_WAIT, clock: Callable[[], float] = time.time):
         self.transcriber = transcriber
         self.executor = executor
         self.policy = policy
@@ -224,6 +262,8 @@ class CascadeBackend:
         self.verdict_wait = verdict_wait
         self.slice_seconds = slice_seconds
         self.correction_window = correction_window
+        self.rejoin_window = rejoin_window
+        self.addressee = addressee
         self.screen = screen
         self.screen_wait = screen_wait
         self.clock = clock
@@ -265,7 +305,7 @@ class CascadeBackend:
         if audio is None or not len(audio):
             return
         if float(np.sqrt(np.mean(np.square(audio)))) >= self.speech_rms:
-            if not self._speaking and self._reopen is not None and (t < self._reopen[0] or self._reopen[4].holding()):
+            if not self._speaking and self._reopen is not None and self._reopens(t):
                 self._reopen_utterance()
             if self._active is not None:
                 self._active.cancel("speech resumed")
@@ -339,6 +379,7 @@ class CascadeBackend:
             self._interrupted = False
         if self.correction_window is not None and step.said is not None:
             step.hold_until = self._speech_end + self.correction_window
+        if (self.correction_window is not None or self.rejoin_window is not None) and step.said is not None:
             self._reopen = (step.hold_until, self._utterance, list(self._audio), self._speech_end, step)
             self._utterance = None
         self._end_utterance()
@@ -414,6 +455,12 @@ class CascadeBackend:
             step.record["outcome"] = "discarded: " + reason
             step.record["reply"] = step.released
 
+    def _reopens(self, t: float) -> bool:
+        hold_until, _, _, speech_end, step = self._reopen
+        if hold_until is not None and (t < hold_until or step.holding()):
+            return True
+        return self.rejoin_window is not None and t < speech_end + self.rejoin_window and not acts(step.released)
+
     def _reopen_utterance(self) -> None:
         _, utterance, audio, speech_end, step = self._reopen
         step.cancel(CORRECTED)
@@ -434,12 +481,15 @@ class CascadeBackend:
 def cascade_backend(chat_url: str, chat_model: str, asr_url: str, asr_model: str, *, asr_language: str | None = None, extra: dict | None = None,
                     lines: int = 4, history_turns: int = 8, judge: str = "text", judge_url: str | None = None, judge_model: str | None = None,
                     reflex: bool = True, reflex_rules: str | None = None, seconds: float = 0.25, patience: float | None = 2.5,
-                    correction_window: float | None = None, screen_words: str = "off") -> CascadeBackend:
+                    correction_window: float | None = None, rejoin_window: float | None = None, addressee: str = "off", screen_words: str = "off") -> CascadeBackend:
     """`judge`: `text` asks the executor's server about the transcript, `audio` asks an audio model (`judge_url`, `judge_model`) about the speech,
-    `off` releases after `seconds` of silence without a judge. `screen_words`: `ocr` reads the screen when speech starts, gives its short lines
+    `off` releases after `seconds` of silence without a judge. `addressee`: `text` also asks the executor's server whether the transcript was
+    meant for the assistant (needs a judge); `off` does not. `screen_words`: `ocr` reads the screen when speech starts, gives its short lines
     to the recognizer as context and replaces sound-alike spans of the transcript with on-screen phrases (`screen_words.correct`); `off` does
     neither."""
     judges = {"text": lambda: TextJudge(chat_url, chat_model, extra=extra), "audio": lambda: AudioJudge(judge_url or chat_url, judge_model or chat_model), "off": lambda: None}
+    if addressee != "off" and judge == "off":
+        raise ValueError("the addressee judge needs a completeness judge")
     screen = {"off": lambda: None, "ocr": lambda: ScreenText(rapid_ocr())}[screen_words]()
     return CascadeBackend(
         HttpTranscriber(asr_url, asr_model, language=asr_language, context=(lambda: context(screen.lines(SCREEN_WAIT))) if screen else None),
@@ -449,6 +499,8 @@ def cascade_backend(chat_url: str, chat_model: str, asr_url: str, asr_model: str
         reflex=Reflex.load(reflex_rules or RULES) if reflex else None,
         history_turns=history_turns,
         correction_window=correction_window,
+        rejoin_window=rejoin_window,
+        addressee={"off": lambda: None, "text": lambda: AddresseeJudge(chat_url, chat_model, extra=extra)}[addressee](),
         screen=screen,
         screen_wait=SCREEN_WAIT,
     )

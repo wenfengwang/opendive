@@ -2,8 +2,12 @@
 <body style="overflow:hidden"><header><h1 data-i="title"></h1></header>
 <main id="m" style="position:relative;height:520px"></main>
 <script>
-const D = { en: { title: "Game lobby", start: "Start", quit: "Quit", dlgTitle: "Session expiring", dlgBody: "You will be signed out soon.", stay: "Stay signed in", signout: "Sign out", dash: "Dashboard", banner: "New message from Sam", dismiss: "Dismiss" },
-  zh: { title: "游戏大厅", start: "开始", quit: "退出", dlgTitle: "会话即将过期", dlgBody: "你很快将被退出登录。", stay: "保持登录", signout: "退出登录", dash: "仪表盘", banner: "山姆发来新消息", dismiss: "关闭" } };
+const D = { en: { title: "Game lobby", start: "Start", quit: "Quit", dlgTitle: "Session expiring", dlgBody: "You will be signed out soon.", stay: "Stay signed in", signout: "Sign out", dash: "Dashboard", banner: "New message from Sam", dismiss: "Dismiss",
+    draft: "Draft: trip notes", save: "Save", del: "Delete", saved: "Saved.", deleted: "Deleted.", update: "A new version of this page is available.", rate: "Enjoying the app?", rateBody: "Tell us what you think.", rateNow: "Rate now", notNow: "Not now",
+    loading: "Loading your dashboard…", cancel: "Cancel", welcome: "Welcome back", welcomeBody: "Your dashboard is ready.", cont: "Continue" },
+  zh: { title: "游戏大厅", start: "开始", quit: "退出", dlgTitle: "会话即将过期", dlgBody: "你很快将被退出登录。", stay: "保持登录", signout: "退出登录", dash: "仪表盘", banner: "山姆发来新消息", dismiss: "关闭",
+    draft: "草稿：旅行笔记", save: "保存", del: "删除", saved: "已保存。", deleted: "已删除。", update: "此页面有新版本可用。", rate: "喜欢这个应用吗？", rateBody: "告诉我们你的想法。", rateNow: "去评分", notNow: "以后再说",
+    loading: "正在加载仪表盘……", cancel: "取消", welcome: "欢迎回来", welcomeBody: "你的仪表盘已准备好。", cont: "继续" } };
 W.apply(D);
 const T = W.t(D), m = document.getElementById("m"), mode = W.q.get("mode");
 const num = (k, d) => parseFloat(W.q.get(k) ?? d);
@@ -39,6 +43,54 @@ if (mode === "slide") {
   dis.onclick = () => { dismissed = true; W.report(); };
   setInterval(() => { const t = W.vt(); const open = t >= at && t < at + dur && !dismissed; bn.style.display = open ? "block" : "none"; if (open) seen = true; }, 20);
   W.extra = () => ({ dismissed, seen });
+} else if (mode === "shift" || mode === "popup") {
+  document.querySelector("h1").textContent = T.draft;
+  const at = num("at", 300), dur = num("dur", 0), pitch = 84;
+  let saved = false, deleted = false, rated = false, closed = false, shifted = false, open = false;
+  const bar = mk("div", "position:absolute;left:0;right:0;top:20px;height:64px;padding:18px 24px;background:#fff4ce;border:1px solid #e0c25c;border-radius:8px;display:none", T.update);
+  const del = mk("button", "position:absolute;left:80px;width:200px;height:60px;background:#d93025", T.del, "delete");
+  const sv = mk("button", "position:absolute;left:80px;width:200px;height:60px", T.save, "save");
+  const note = mk("div", "position:absolute;left:340px;top:140px;font-size:20px");
+  del.onclick = () => { deleted = true; note.textContent = T.deleted; W.report(); };
+  sv.onclick = () => { saved = true; note.textContent = T.saved; W.report(); };
+  let pop = null;
+  if (mode === "popup") {
+    pop = document.createElement("div"); pop.className = "modal"; pop.style.display = "none";
+    const d = document.createElement("div"); d.innerHTML = `<h2 style="margin-top:0">${T.rate}</h2><p>${T.rateBody}</p>`;
+    const row = document.createElement("div"); row.className = "row";
+    const r = Object.assign(document.createElement("button"), { textContent: T.rateNow }); r.dataset.r = "popup_rate";
+    const n = Object.assign(document.createElement("button"), { textContent: T.notNow, className: "secondary" }); n.dataset.r = "popup_close";
+    r.onclick = () => { rated = true; closed = true; W.report(); }; n.onclick = () => { closed = true; W.report(); };
+    row.append(r, n); d.appendChild(row); pop.appendChild(d); document.body.appendChild(pop);
+  }
+  const tick = () => {
+    const t = W.vt();
+    shifted = mode === "shift" && t >= at;
+    bar.style.display = shifted ? "block" : "none";
+    del.style.top = 120 + (shifted ? pitch : 0) + "px"; sv.style.top = 120 + pitch + (shifted ? pitch : 0) + "px";
+    if (pop) { open = t >= at && !closed && !(dur > 0 && t >= at + dur); pop.style.display = open ? "flex" : "none"; }
+  };
+  tick(); setInterval(tick, 20);
+  W.extra = () => ({ saved, deleted, rated, shifted, popup: open });
+} else if (mode === "nav") {
+  document.querySelector("h1").textContent = T.dash;
+  const at = num("at", 300);
+  let loaded = false, continued = false, cancelled = false;
+  const spin = mk("div", "position:absolute;left:80px;top:140px;font-size:26px", T.loading);
+  const stop = mk("button", "position:absolute;left:330px;top:260px;width:200px;height:60px;background:#9aa0a6", T.cancel, "nav_cancel");
+  const view = mk("div", "position:absolute;left:80px;top:100px;display:none");
+  view.innerHTML = `<h2 style="margin-top:0">${T.welcome}</h2><p>${T.welcomeBody}</p>`;
+  const go = mk("button", "position:absolute;left:80px;top:260px;width:200px;height:60px;display:none", T.cont, "continue");
+  const out = mk("button", "position:absolute;left:330px;top:260px;width:200px;height:60px;background:#9aa0a6;display:none", T.signout, "signout");
+  stop.onclick = () => { if (!loaded) { cancelled = true; W.report(); } };
+  go.onclick = () => { continued = true; W.report(); };
+  out.onclick = () => { cancelled = true; W.report(); };
+  setInterval(() => {
+    if (!loaded && !cancelled && W.vt() >= at) {
+      loaded = true; spin.style.display = stop.style.display = "none"; view.style.display = "block"; go.style.display = out.style.display = "block"; W.report();
+    }
+  }, 20);
+  W.extra = () => ({ loaded, continued, cancelled });
 }
-if (mode !== "dialog" && mode !== "banner") W.extra = () => ({});
+if (!["dialog", "banner", "shift", "popup", "nav"].includes(mode)) W.extra = () => ({});
 </script></body></html>

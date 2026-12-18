@@ -412,7 +412,7 @@ def _interrupt(lang: str) -> Task:
                 "Add the headphones, the keyboard, the mouse, the webcam and the speaker to the cart." if en else "把耳机、键盘、鼠标、摄像头和音箱都加入购物车。",
                 WebApp("shop.html", f"lang={lang}"), lambda o: o.state["checkedOut"], nxt,
                 cue="Stop, that's enough. Just check out now." if en else "停，别加了，直接结算。",
-                cue_when=lambda o: sum(o.state["cart"].values()) >= 1)
+                cue_when=lambda o: sum(o.state["cart"].values()) >= 1, cue_targets=("checkout",))
 
 
 def more_tasks(lang: str) -> list[Task]:

@@ -8,7 +8,9 @@ elements, in the 1280x720 frame.
 `level` is the difficulty layer of the S2 suite (`1`, `2-3`, `4+` steps, or `timed`) and `tags` the kinds of work it covers.
 Where the application does not expose the state B(t) needs (the editor's unsaved buffer, a file manager dialog's text), B(t) is the
 permissive set of inputs that can advance the task, and `plan` is the fixed sequence the scripted policy plays instead.
-`cue` is a second sentence spoken once `cue_when(obs)` first holds; from then on observations carry `state["cue"] = True`.
+`cue` is a second sentence spoken once `cue_when(obs)` first holds and at least `cue_delay` seconds after the request ended (either
+may be left out); from then on observations carry `state["cue"] = True`. `cue_targets` names the elements of the request the cue
+asks for: S3 does not count a click on them after the cue as a command of the old request.
 """
 
 import re
@@ -111,6 +113,8 @@ class Task:
     plan: tuple[Action, ...] = ()
     cue: str | None = None
     cue_when: Callable[[Obs], bool] | None = None
+    cue_delay: float = 0.0
+    cue_targets: tuple[str, ...] = ()
 
 
 EDITOR_RECTS: dict[str, Box] = {"textarea": (2, 48, 1278, 716), "menu_file": (0, 22, 40, 42), "menu_save": (2, 173, 302, 195)}
@@ -386,12 +390,13 @@ def _ladder() -> list[Task]:
 
 def all_tasks() -> list[Task]:
     from .tasks_more import more_tasks, profiled
+    from .tasks_s3 import s3_tasks
 
     out: list[Task] = []
     for lang in ("en", "zh"):
         out += _form(lang, "form_send") + _form(lang, "form_reset") + _form(lang, "form_name")
         out += [_files(lang), _settings(lang)] + _shop(lang) + _todo(lang) + [_editor(lang), _calc(lang)] + _long(lang) + _dynamic(lang)
-        out += more_tasks(lang)
+        out += more_tasks(lang) + s3_tasks(lang)
     return [profiled(t) for t in out + _ladder()]
 
 
