@@ -4,7 +4,8 @@
 search window, on grey half-resolution images) and gives its displacement in full-resolution pixels: (0, 0) when the
 patch did not change, None when the patch is flat or is nowhere in the window (covered, closed, redrawn).
 `aim` follows the target into the newest frames and moves the point with it; when the last three frames agree on a
-steady velocity it also moves it on by that velocity for `ahead` seconds, the time until the input lands.
+steady velocity it also moves it on by that velocity for `ahead` seconds, the time until the input lands. It works on the
+part of each frame the search can reach, so a click costs a few milliseconds whatever the screen size.
 """
 
 import numpy as np
@@ -53,13 +54,18 @@ def follow(before: np.ndarray, after: np.ndarray, x: float, y: float, *, half: t
     return float((sx0 + ix - x0) * SCALE), float((sy0 + iy - y0) * SCALE)
 
 
-def aim(before: np.ndarray, frames: list[tuple[np.ndarray, float]], x: float, y: float, ahead: float, *, max_speed: float = 1500.0,
-        agree: float = 0.35) -> tuple[float, float] | None:
-    """Where to point at `ahead` seconds after the newest of `frames` (grey frames with their capture times, oldest first, all
-    newer than `before`), or None when the target cannot be followed into the newest frame."""
+def aim(before: np.ndarray, frames: list[tuple[np.ndarray, float]], x: float, y: float, ahead: float, *, half: tuple[int, int] = (48, 24),
+        reach: int = 160, max_speed: float = 1500.0, agree: float = 0.35) -> tuple[float, float] | None:
+    """Where to point at `ahead` seconds after the newest of `frames` (RGB frames of the size of `before` with their capture times, oldest
+    first, all newer than `before`), or None when the target cannot be followed into the newest frame."""
     if not frames:
         return None
-    moved = [follow(before, frame, x, y) for frame, _ in frames[-3:]]
+    height, width = before.shape[:2]
+    x0, y0 = max(0, int(x) - half[0] - reach) & ~1, max(0, int(y) - half[1] - reach) & ~1
+    x1, y1 = min(width, int(x) + half[0] + reach), min(height, int(y) + half[1] + reach)
+    cut = lambda rgb: grey(rgb[y0:y1, x0:x1])
+    old = cut(before)
+    moved = [follow(old, cut(frame), x - x0, y - y0, half=half, reach=reach) for frame, _ in frames[-3:]]
     if moved[-1] is None:
         return None
     dx, dy = moved[-1]

@@ -42,21 +42,27 @@ def test_a_target_out_of_reach_is_not_followed():
 
 
 def test_aim_follows_into_the_newest_frame_and_leads_a_steady_motion():
-    before = grey(screen(400))
-    frames = [(grey(screen(400 + 220 * t)), t) for t in (0.2, 0.267, 0.333)]
+    before = screen(400)
+    frames = [(screen(400 + 220 * t), t) for t in (0.2, 0.267, 0.333)]
     x, y = aim(before, frames, 475, 325, ahead=0.1)
     assert x == pytest.approx(475 + 220 * 0.333 + 22, abs=4) and y == pytest.approx(325, abs=2)
 
 
 def test_aim_does_not_lead_a_jump():
-    before = grey(screen(400))
-    frames = [(grey(screen(400)), 0.2), (grey(screen(400)), 0.267), (grey(screen(400, 384)), 0.333)]
+    before = screen(400)
+    frames = [(screen(400), 0.2), (screen(400), 0.267), (screen(400, 384), 0.333)]
     x, y = aim(before, frames, 475, 325, ahead=0.1)
     assert x == pytest.approx(475, abs=2) and y == pytest.approx(409, abs=2)
 
 
 def test_aim_gives_up_when_the_newest_frame_lost_the_target():
-    before = grey(screen(400))
+    before = screen(400)
     gone = screen(400)
     gone[300:350, 400:550] = 235
-    assert aim(before, [(grey(screen(420)), 0.1), (grey(gone), 0.2)], 475, 325, ahead=0.05) is None
+    assert aim(before, [(screen(420), 0.1), (gone, 0.2)], 475, 325, ahead=0.05) is None
+
+
+def test_aim_near_the_edge_of_the_screen():
+    before = screen(10, 650)
+    x, y = aim(before, [(screen(60, 650), 0.1)], 85, 675, ahead=0.0)
+    assert x == pytest.approx(135, abs=2) and y == pytest.approx(675, abs=2)

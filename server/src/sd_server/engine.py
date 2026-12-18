@@ -31,7 +31,7 @@ from .media import MediaIngest
 from .model.backend import Listening, StreamingBackend, Text, TurnEnd
 from .model.commandlang import CommandParser, FrameRef, place
 from .protocol import CommandResult
-from .track import aim, grey
+from .track import aim
 
 log = logging.getLogger("sd_server")
 
@@ -291,7 +291,7 @@ class Engine:
         started = time.perf_counter()
         x, y = update["command"]["at"]
         ahead = self.clock() + (self.media.video_clock.offset_estimate() or 0.0) - newer[-1].capture_unix + self.config.track_lead
-        point = aim(grey(np.asarray(image)), [(grey(f.ndarray()), f.capture_unix) for f in newer], x, y, ahead)
+        point = aim(np.asarray(image), [(f.ndarray(), f.capture_unix) for f in newer], x, y, ahead)
         record = {"command_id": update["command_id"], "at": [x, y], "frames": len(newer), "ahead": ahead, "ms": (time.perf_counter() - started) * 1000}
         self.tracked.append(record)
         if point is None:
