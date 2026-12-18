@@ -321,12 +321,13 @@ async def run_episode(ctx: Context, task: Task, cfg: Config, rep: int, workdir: 
     clock.set_origin(speech_end)
     gate = FreshnessGate(cfg.gate, cfg.render_margin)
     commands: list[Logged] = []
-    state = {"last_activity": time.time(), "finish": None}
+    state = {"last_activity": time.time(), "finish": None, "busy": False}
     cancelled: set[str] = set()
 
     async def apply() -> None:
         while True:
             update, received = await queue.get()
+            state["busy"], state["last_activity"] = True, max(state["last_activity"], time.time())
             command = update["command"]
             captured = capture_unix(update)
             frame_key = update.get("input_video_capture_ntp_ms")
@@ -346,7 +347,7 @@ async def run_episode(ctx: Context, task: Task, cfg: Config, rep: int, workdir: 
                 if done.code:
                     result["code"] = done.code
                 client.send_results(result)
-            state["last_activity"] = time.time()
+            state["busy"], state["last_activity"] = False, max(state["last_activity"], time.time())
 
     worker = asyncio.create_task(apply())
     hard_end = speech_end + cfg.max_after_speech
@@ -364,7 +365,7 @@ async def run_episode(ctx: Context, task: Task, cfg: Config, rep: int, workdir: 
                 state["last_activity"] = end
         if now >= hard_end:
             break
-        if commands and queue.empty() and now - state["last_activity"] >= cfg.quiet and now > speech_end + 2:
+        if commands and queue.empty() and not state["busy"] and now - state["last_activity"] >= cfg.quiet and now > speech_end + 2:
             break
         if not commands and now >= speech_end + cfg.no_response:
             break
