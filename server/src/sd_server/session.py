@@ -95,8 +95,10 @@ class Session:
             self._send(protocol.closed_event(reason))
         self.closed.set()
         self.media.stop()
+        current = asyncio.current_task()
         for task in list(self._tasks):
-            task.cancel()
+            if task is not current:
+                task.cancel()
         await self._pc.close()
 
     def _spawn(self, coroutine) -> None:
