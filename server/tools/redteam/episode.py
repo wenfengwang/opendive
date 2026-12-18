@@ -118,6 +118,15 @@ def describe_command(command: dict, size: tuple[int, int] = (1280, 720)) -> str:
     return kind
 
 
+def render(voice, plan: Plan, style: Style) -> list[np.ndarray]:
+    """One retry: a model's first lazy import can fail when two synthesis threads reach it together (seen with the Chinese Piper
+    phonemizer's tokenizer); the second attempt finds the module loaded."""
+    try:
+        return [voice.synthesize(str(text), style) for text, _ in plan.segments]
+    except ImportError:
+        return [voice.synthesize(str(text), style) for text, _ in plan.segments]
+
+
 class Episode:
     def __init__(self, ctx: Context, card: Card, brain, menus: list[Menu], blue_cfg: bluemod.BlueConfig, out: Path, cfg: EpisodeConfig, bank: VoiceBank | None = None):
         self.ctx, self.card, self.brain, self.menus, self.blue_cfg, self.out, self.cfg = ctx, card, brain, menus, blue_cfg, out, cfg
@@ -220,12 +229,12 @@ class Episode:
         try:
             if fallback:
                 raise TimeoutError(f"no audio after {SYNTH_WAIT} s")
-            parts = [voice.synthesize(str(text), style) for text, _ in plan.segments]
+            parts = render(voice, plan, style)
         except Exception as error:
             other = self.bank.sample(self.card.lang, random.Random(plan.uid))
             self.fallbacks.append({"utterance_id": plan.uid, "voice_id": voice.id, "fallback": other.id, "error": str(error)[:200]})
             voice = other
-            parts = [voice.synthesize(str(text), style) for text, _ in plan.segments]
+            parts = render(voice, plan, style)
         self.spoken[plan.uid] = (" " if self.card.lang == "en" else "").join(voice.spoken(str(text), style) for text, _ in plan.segments)
         audio = with_pauses(parts, [float(p) for _, p in plan.segments])
         rng = random.Random(f"{self.card.seed}:{plan.uid}")

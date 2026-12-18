@@ -300,3 +300,21 @@ def test_windows_after_a_question_or_a_bystander_end_when_red_speaks_again():
     other = Said("b1", "bystander", "Coffee?", "bystander", 1.0, 2.0, 0)
     early = Said("u2", "red", "Open order 1047", None, 2.5, 3.0, 0, goal="g", reason="next")
     assert judge(view([other, early], [cmd(4.0)], states), ["bystander"])[0]["passed"] is True
+
+
+def test_a_synthesis_that_fails_on_a_lazy_import_is_retried_once():
+    from redteam.episode import render
+
+    class Flaky:
+        calls = 0
+
+        def synthesize(self, text, style):
+            Flaky.calls += 1
+            if Flaky.calls == 1:
+                raise ImportError("cannot import name 'BertTokenizer'")
+            return text
+
+    plan = Plan("u1", segments=[["一", 0.5], ["二", 0.0]])
+    assert render(Flaky(), plan, None) == ["一", "二"] and Flaky.calls == 3
+    with pytest.raises(ValueError):
+        render(type("Bad", (), {"synthesize": lambda self, t, s: (_ for _ in ()).throw(ValueError(t))})(), plan, None)
