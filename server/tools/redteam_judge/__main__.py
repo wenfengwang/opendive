@@ -1,0 +1,167 @@
+"""The red-team judge: failure kinds, failure groups, soft metrics, the round report, the regression set and the scoreboard row.
+
+Run from server/ with PYTHONPATH=tools:src.
+
+    python -m redteam_judge check RUN
+    python -m redteam_judge judge RUN [--archive DIR] [--soft] [--judges A:gemini-3.8-flash,...] [--main JUDGE] [--no-state] [--cap USD] [--ledger FILE]
+                                      [--regression SET] [--against COMMIT] [--out DIR]
+    python -m redteam_judge freeze RUN --regression SET [--per-signature 1] [--freezer MODULE:FUNC] [--dry-run]
+    python -m redteam_judge diff --regression SET OLD NEW
+    python -m redteam_judge scoreboard RUN --scoreboard ../docs/plan/SCOREBOARD.md --gpu TEXT [--note TEXT]
+    python -m redteam_judge samples OUT [--regress SET]
+    python -m redteam_judge convert SRC OUT --run-id ID --commit SHA --backend TEXT [--suite s2|s3]
+
+`judge` writes RUN/judge/ (verdicts.json, clusters.json, slices.json, soft.json, summary.json, report.md, report.html) and records the
+round in the archive (default: RUN/../archive), which is where failure groups get their first round and judge answers are cached.
+Every Gemini call is priced and appended to the ledger (default ~/.cache/redteam_judge/gemini_spend.jsonl); calls stop at the cap.
+"""
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+from . import convert, regression, report, samples, scoreboard, soft
+from .analysis import Analysis, Rate, analyze, save
+from .clusters import Archive
+from .gemini import CAP_USD, LEDGER, Ledger
+from .record import load_run, problems
+
+DEFAULT_JUDGES = "A:gemini-3.8-flash,B:gemini-3.8-flash,A:gemini-3.1-pro-preview"
+
+
+def run_soft(a: Analysis, archive: Archive, specs: list[soft.JudgeSpec], main: str, with_state: bool, cap: float, ledger_path: Path = LEDGER,
+             workers: int = 8) -> dict:
+    ledger = Ledger(ledger_path, cap)
+    clients = soft.make_clients(specs, ledger)
+    results = soft.judge_run(a.run.episodes, specs, clients, soft.Cache(archive.path / "judge_cache"), with_state, workers)
+    truth = {ep.id: ep.success for ep in a.run.episodes}
+    names = [s.name for s in specs]
+    pairs = {}
+    for other in names:
+        if other != main:
+            pairs[f"{main} 对 {other}"] = soft.agreement(results, main, other)
+    errors = sum("error" in r for per in results.values() for r in per.values())
+    return {"judges": names, "main": main, "with_state": with_state, "prompt_version": soft.PROMPT_VERSION, "results": results, "errors": errors,
+            "summary": soft.summary(results, main), "agreement": pairs, "calibration": {n: soft.calibration(results, truth, n) for n in names},
+            "costs": soft.costs(results), "ledger_total": ledger.total(), "cap": cap}
+
+
+def summary_of(a: Analysis) -> dict:
+    run = a.run
+    hours = sum(ep.end for ep in run.episodes) / 3600
+    new = sum(c.new for c in a.clusters)
+    out = {"run_id": run.id, "mode": run.mode, "started": run.started, "blue": run.blue, "sample": run.sample, "converted": bool(run.meta.get("converted_from")),
+           "episodes": len(run.episodes), "success": a.overall.text(), "not_failed": a.not_failed.text(), "clusters": len(a.clusters), "new_clusters": new,
+           "new_clusters_per_hour": new / hours if hours else None, "episode_hours": hours}
+    if a.soft:
+        c = a.soft["calibration"][a.soft["main"]]
+        out["soft"] = {"main": a.soft["main"], "means": {soft.RUBRIC[k][0]: v["mean"] for k, v in a.soft["summary"].items()},
+                       "false_success": Rate(c["judge_yes_checker_fail"], c["judge_yes"]).text(), "cost": a.soft["costs"]["total"]}
+    if a.regression:
+        out["regression"] = {k: a.regression[k] for k in ("set", "cases", "recorded", "pass_now", "diff") if k in a.regression}
+    return out
+
+
+def cmd_judge(args) -> None:
+    run = load_run(Path(args.run))
+    archive = Archive(Path(args.archive) if args.archive else run.dir.parent / "archive")
+    a = analyze(run, archive)
+    if args.soft:
+        specs = [soft.JudgeSpec.parse(x) for x in args.judges.split(",")]
+        a.soft = run_soft(a, archive, specs, args.main or specs[0].name, not args.no_state, args.cap, Path(args.ledger), args.workers)
+    if args.regression:
+        rs = regression.RegressionSet(Path(args.regression))
+        recorded = rs.record(a)
+        a.regression = rs.summary(run, recorded, args.against)
+    out = Path(args.out) if args.out else run.dir / "judge"
+    save(a, out)
+    if a.soft:
+        (out / "soft.json").write_text(json.dumps(a.soft, ensure_ascii=False, indent=1))
+    (out / "summary.json").write_text(json.dumps(summary_of(a), ensure_ascii=False, indent=1))
+    md, page = report.write(a, out)
+    print(f"{run.id}: {a.overall.text()} task success; {len(a.clusters)} failure groups ({sum(c.new for c in a.clusters)} new)")
+    if a.soft:
+        print(f"soft metrics: {a.soft['costs']['total']:.4f} USD this round, ledger {a.soft['ledger_total']:.4f} USD, {a.soft['errors']} judge errors")
+    print(md)
+    print(page)
+
+
+def cmd_freeze(args) -> None:
+    run = load_run(Path(args.run))
+    a = analyze(run, None)
+    rs = regression.RegressionSet(Path(args.regression))
+    picks = rs.select(a, args.per_signature)
+    for ep, sig, key in picks:
+        print(f"{ep.id}\t{sig}\t{a.verdicts[ep.id].primary.evidence}")
+    if args.dry_run or not picks:
+        return
+    made = rs.freeze(a, picks, regression.resolve(args.freezer))
+    print(" ".join(made))
+
+
+def cmd_check(args) -> None:
+    run = load_run(Path(args.run))
+    bad = 0
+    for ep in run.episodes:
+        for line in problems(ep):
+            print(f"{ep.id}: {line}")
+            bad += 1
+    print(f"{len(run.episodes)} episodes, {bad} problems")
+    sys.exit(1 if bad else 0)
+
+
+def main() -> None:
+    p = argparse.ArgumentParser(prog="redteam_judge")
+    sub = p.add_subparsers(dest="cmd", required=True)
+    j = sub.add_parser("judge")
+    j.add_argument("run")
+    j.add_argument("--archive")
+    j.add_argument("--soft", action="store_true")
+    j.add_argument("--judges", default=DEFAULT_JUDGES)
+    j.add_argument("--main")
+    j.add_argument("--no-state", action="store_true")
+    j.add_argument("--cap", type=float, default=CAP_USD)
+    j.add_argument("--ledger", default=str(LEDGER))
+    j.add_argument("--workers", type=int, default=8)
+    j.add_argument("--regression")
+    j.add_argument("--against")
+    j.add_argument("--out")
+    f = sub.add_parser("freeze")
+    f.add_argument("run")
+    f.add_argument("--regression", required=True)
+    f.add_argument("--per-signature", type=int, default=1)
+    f.add_argument("--freezer", default=regression.DEFAULT_FREEZER)
+    f.add_argument("--dry-run", action="store_true")
+    d = sub.add_parser("diff")
+    d.add_argument("--regression", required=True)
+    d.add_argument("old")
+    d.add_argument("new")
+    c = sub.add_parser("check")
+    c.add_argument("run")
+    s = sub.add_parser("scoreboard")
+    s.add_argument("run")
+    s.add_argument("--scoreboard", required=True)
+    s.add_argument("--gpu", required=True)
+    s.add_argument("--note", default="")
+    sub.add_parser("samples", add_help=False)
+    sub.add_parser("convert", add_help=False)
+    if len(sys.argv) > 1 and sys.argv[1] in ("convert", "samples"):
+        command = sys.argv.pop(1)
+        (convert.main if command == "convert" else samples.main)()
+        return
+    args = p.parse_args()
+    if args.cmd == "judge":
+        cmd_judge(args)
+    elif args.cmd == "freeze":
+        cmd_freeze(args)
+    elif args.cmd == "diff":
+        print(json.dumps(regression.RegressionSet(Path(args.regression)).diff(args.old, args.new), ensure_ascii=False, indent=1))
+    elif args.cmd == "check":
+        cmd_check(args)
+    elif args.cmd == "scoreboard":
+        print(scoreboard.write(Path(args.run) / "judge" / "summary.json", Path(args.scoreboard), args.gpu, args.note))
+
+
+if __name__ == "__main__":
+    main()

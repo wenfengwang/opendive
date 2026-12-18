@@ -751,14 +751,27 @@ def regress_run(out: Path, cases: dict[str, str], version: int) -> Path:
     return root
 
 
+def placeholder_freezer(episode_dir: Path, case_id: str, dest: Path) -> None:
+    """For the sample flow only, until the engine's freezer exists: keeps the card and the red team's plan, not the engine's case format."""
+    dest.mkdir(parents=True, exist_ok=True)
+    events = [json.loads(line) for line in (Path(episode_dir) / "events.jsonl").read_text().splitlines() if line.strip()]
+    (dest / "placeholder.json").write_text(json.dumps({"case_id": case_id, "card": json.loads((Path(episode_dir) / "card.json").read_text()),
+                                                       "red_plan": [e for e in events if e["kind"] == "red_plan"]}, ensure_ascii=False, indent=1))
+
+
 def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("out")
+    p.add_argument("--regress", help="a regression set frozen from v1-find: write its replays on versions 2 and 3")
     args = p.parse_args()
     out = Path(args.out)
-    find_run(out, 1)
-    find_run(out, 3, V3_FIND)
-    print(out)
+    if args.regress:
+        cases = {cid: c["source"]["episode_id"] for cid, c in json.loads((Path(args.regress) / "index.json").read_text())["cases"].items()}
+        for version in (2, 3):
+            print(regress_run(out, cases, version))
+        return
+    print(find_run(out, 1))
+    print(find_run(out, 3, V3_FIND))
 
 
 if __name__ == "__main__":

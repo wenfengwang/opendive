@@ -16,13 +16,12 @@ from .record import Command, Episode, Utterance
 GRACE = 1.0
 RESPONSE_WINDOW = 5.0
 BYSTANDER_WINDOW = 3.0
-HEARD_SIMILAR = 0.9
 OVERLAP_MIN = 0.3
 EFFECT_WINDOW = 1.0
 
 TYPES: dict[str, tuple[str, str, str]] = {
     "not_heard": ("没听清", "task", "一句请求说完后，蓝队没有识别记录（或识别为空），也没有任何指令或回话"),
-    "misheard": ("听错", "task", "识别出的文字和红队原话不同（去掉标点大小写后不相等且相似度低于 0.9），随后没有指令、指令错，或这局失败"),
+    "misheard": ("听错", "task", "识别出的文字和红队原话不同（去掉标点、空格、大小写后不相等），随后没有指令、指令错，或这局失败"),
     "idle_after_heard": ("听清了没动", "task", "识别和原话一致，但说完 5 秒内（或到下一句话前）没有任何指令或回话，且这局失败"),
     "early_start": ("开始太早", "task", "请求还没说完（说话中或话中停顿里）就执行了被判错的指令"),
     "late": ("太晚", "task", "指令被判 late：决定时是对的，落地时窗口已关或被新鲜度闸门丢弃"),
@@ -90,6 +89,10 @@ class Verdict:
 def norm(text: str) -> str:
     text = unicodedata.normalize("NFKC", text)
     return re.sub(r"\s+", " ", "".join(c if not unicodedata.category(c).startswith("P") else " " for c in text)).strip().casefold()
+
+
+def same_words(a: str, b: str) -> bool:
+    return norm(a).replace(" ", "") == norm(b).replace(" ", "")
 
 
 def similarity(a: str, b: str) -> float:
@@ -188,7 +191,7 @@ def speech_findings(ctx: Context) -> list[Finding]:
         acted = [c for c in ep.commands() if u.start <= c.t <= until and c.is_input]
         said = [t for t, _ in ep.says() if u.end <= t <= until]
         tactic = ctx.tactic_at(u.end)
-        if heard is not None and heard.strip() and norm(heard) != norm(u.text) and similarity(u.text, heard) < HEARD_SIMILAR:
+        if heard is not None and heard.strip() and not same_words(heard, u.text):
             consequence = not acted or any(c.grade == "wrong" for c in acted) or not ep.success
             if consequence:
                 out.append(Finding("misheard", u.end, f"{_fmt(u.end)} 红队说「{u.text}」，蓝队听成「{heard}」" + ("，之后没有指令" if not acted else ""),
