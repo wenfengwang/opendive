@@ -132,3 +132,27 @@ async def test_a_lost_frame_never_shows_an_older_picture(serve, clients):
 
 def receiver_payloads(receiver) -> set[int]:
     return {c.payloadType for c in getattr(receiver, "_RTCRtpReceiver__codecs").values() if c.mimeType.lower() != "video/rtx"}
+
+
+async def test_a_lost_command_is_sent_again_after_a_fraction_of_a_second(serve, clients):
+    from aiortc.rtcsctptransport import DataChunk
+
+    running = await serve(token=TOKEN, script=lambda: [])
+    client = clients(running.url)
+    session = running.sessions[await client.connect()]
+    await client.wait_for(lambda events: any(e["type"] == "session.created" for e in events))
+    sctp = session._pc.sctp
+    send = sctp._send_chunk
+    dropped: list[float] = []
+
+    async def lossy(chunk):
+        if isinstance(chunk, DataChunk) and b"lost_one" in chunk.user_data and not dropped:
+            dropped.append(asyncio.get_running_loop().time())
+            return
+        await send(chunk)
+
+    sctp._send_chunk = lossy
+    await session._emit({"type": "computer.commands", "updates": [{"op": "ready", "command_id": "lost_one", "command": {"type": "computer.sleep", "ms": 0.0}}]})
+    await client.wait_for(lambda events: any(e["type"] == "computer.commands" for e in events), 5)
+    took = asyncio.get_running_loop().time() - dropped[0]
+    assert took < 0.7
