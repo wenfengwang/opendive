@@ -5,7 +5,7 @@ Run from server/ with PYTHONPATH=tools:src.
     python -m redteam_judge check RUN
     python -m redteam_judge judge RUN [--archive DIR] [--soft] [--judges A:gemini-3.8-flash,...] [--main JUDGE] [--no-state] [--cap USD] [--ledger FILE]
                                       [--regression SET] [--against COMMIT] [--out DIR]
-    python -m redteam_judge freeze RUN --regression SET [--per-signature 1] [--freezer MODULE:FUNC] [--dry-run]
+    python -m redteam_judge freeze RUN --regression SET [--per-signature 1] [--dry-run]     (calls the engine's redteam.modes.freeze)
     python -m redteam_judge diff --regression SET OLD NEW
     python -m redteam_judge scoreboard RUN --scoreboard ../docs/plan/SCOREBOARD.md --gpu TEXT [--note TEXT]
     python -m redteam_judge samples OUT [--regress SET]
@@ -98,7 +98,9 @@ def cmd_freeze(args) -> None:
         print(f"{ep.id}\t{sig}\t{a.verdicts[ep.id].primary.evidence}")
     if args.dry_run or not picks:
         return
-    made = rs.freeze(a, picks, regression.resolve(args.freezer))
+    from redteam.modes import freeze
+
+    made = rs.freeze(a, picks, freeze)
     print(" ".join(made))
 
 
@@ -135,7 +137,6 @@ def main() -> None:
     f.add_argument("run")
     f.add_argument("--regression", required=True)
     f.add_argument("--per-signature", type=int, default=1)
-    f.add_argument("--freezer", default=regression.DEFAULT_FREEZER)
     f.add_argument("--dry-run", action="store_true")
     d = sub.add_parser("diff")
     d.add_argument("--regression", required=True)

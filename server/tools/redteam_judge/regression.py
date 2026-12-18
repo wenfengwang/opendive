@@ -13,7 +13,6 @@ A case passes on a replay when the task succeeded and every tactic passed.
 
 import datetime
 import hashlib
-import importlib
 import json
 from pathlib import Path
 from typing import Callable
@@ -22,13 +21,7 @@ from .analysis import Analysis
 from .clusters import dedupe_key, signature
 from .record import Episode, Run
 
-DEFAULT_FREEZER = "redteam.modes:freeze"
 Freezer = Callable[[Path, Path, str], Path]
-
-
-def resolve(spec: str) -> Freezer:
-    module, name = spec.split(":", 1)
-    return getattr(importlib.import_module(module), name)
 
 
 def content_key(ep: Episode) -> str:

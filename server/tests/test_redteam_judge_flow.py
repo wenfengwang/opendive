@@ -184,12 +184,10 @@ def test_new_groups_per_hour_use_the_round_wall_clock(rounds, tmp_path):
 
 
 def test_freezing_calls_the_engine_freezer(rounds, tmp_path):
-    pytest.importorskip("redteam.modes")
-    from redteam_judge.regression import DEFAULT_FREEZER, resolve
-
+    modes = pytest.importorskip("redteam.modes")
     a = analyze(load_run(rounds / "v1-find"), None)
     rs = RegressionSet(tmp_path / "set")
-    made = rs.freeze(a, rs.select(a)[:2], resolve(DEFAULT_FREEZER))
+    made = rs.freeze(a, rs.select(a)[:2], modes.freeze)
     for case_id in made:
         case = json.loads((tmp_path / "set" / "cases" / case_id / "case.json").read_text())
         assert case["case_id"] == case_id and case["card"]["case_id"] == case_id and case["plans"]
