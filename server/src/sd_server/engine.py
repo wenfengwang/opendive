@@ -25,11 +25,11 @@ import numpy as np
 
 from PIL import Image
 
+from .clocks import unix_to_ntp_ms
 from .grounding.base import Grounder
 from .media import MediaIngest
 from .model.backend import Listening, StreamingBackend, Text, TurnEnd
 from .model.commandlang import CommandParser, FrameRef, place
-from .clocks import unix_to_ntp_ms
 from .protocol import CommandResult
 from .track import aim, grey
 
