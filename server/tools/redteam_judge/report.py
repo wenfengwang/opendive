@@ -36,7 +36,9 @@ def soft_section_md(a: Analysis) -> list[str]:
     if not s:
         return ["软指标没有运行（`--soft` 未开）。"]
     out = [f"评判：{', '.join(s['judges'])}；主评判 `{s['main']}`；提示词版本 {s['prompt_version']}；{'给了应用状态' if s['with_state'] else '没给应用状态'}。",
-           f"本轮评判花费 {s['costs']['total']:.4f} 美元（命中缓存的不重复计费），账本累计 {s['ledger_total']:.4f} 美元，上限 {s['cap']:.0f} 美元。", "",
+           f"评判这些局的花费 {s['costs']['total']:.4f} 美元（每局 {s['costs']['total'] / max(1, len(s['costs']['per_episode'])):.4f} 美元，按各评判分：" +
+           "，".join(f"{k} {v:.4f}" for k, v in s['costs']['per_judge'].items()) + f"）；本次实际新花 {s['costs']['spent_now']:.4f} 美元（{s['costs']['cached_answers']} 个回答命中缓存）；"
+           f"账本累计 {s['ledger_total']:.4f} 美元，上限 {s['cap']:.0f} 美元。每局花费在 soft.json 的 costs.per_episode。", "",
            "| 项 | 局数 | 不适用 | 0 分 | 1 分 | 2 分 | 平均 |", "|---|---|---|---|---|---|---|"]
     for item, row in s["summary"].items():
         mean = "-" if row["mean"] is None else f"{row['mean']:.2f}"
@@ -346,7 +348,7 @@ def html_report(a: Analysis) -> str:
     new = sum(c.new for c in a.clusters)
     tiles = [("主成绩：任务成功", a.overall.text()), ("任务成功且招数全过", a.not_failed.text()), ("失败类（本轮新）", f"{len(a.clusters)}（{new}）")]
     if a.soft:
-        tiles.append(("评判花费（本轮）", f"${a.soft['costs']['total']:.4f}"))
+        tiles.append(("软指标评判花费", f"${a.soft['costs']['total']:.4f}"))
     out.append("<div class='tiles'>" + "".join(f"<div class='tile'><div class='v'>{esc(v)}</div><div class='l'>{esc(l)}</div></div>" for l, v in tiles) + "</div>")
     out.append("<h2>按切片的通过率（任务成功，Wilson 95%）</h2><div class='slices'>")
     for dim, title in DIMENSIONS:

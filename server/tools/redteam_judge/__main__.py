@@ -82,7 +82,8 @@ def cmd_judge(args) -> None:
     md, page = report.write(a, out)
     print(f"{run.id}: {a.overall.text()} task success; {len(a.clusters)} failure groups ({sum(c.new for c in a.clusters)} new)")
     if a.soft:
-        print(f"soft metrics: {a.soft['costs']['total']:.4f} USD this round, ledger {a.soft['ledger_total']:.4f} USD, {a.soft['errors']} judge errors")
+        print(f"soft metrics: {a.soft['costs']['total']:.4f} USD for these episodes, {a.soft['costs']['spent_now']:.4f} USD spent now, ledger {a.soft['ledger_total']:.4f} USD, "
+              f"{a.soft['errors']} judge errors")
     print(md)
     print(page)
 

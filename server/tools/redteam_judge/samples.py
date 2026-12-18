@@ -421,7 +421,7 @@ def s_takeover_todo(b: Builder, v: int):
         b.cmd(t + 0.6, TODO_ADD, "wrong", "no_action_needed", update=lambda s: (s["items"].append(s["input"]), s.__setitem__("input", "")))
         b.cmd(t + 1.4, TODO_INPUT, "wrong", "no_action_needed", update=lambda s: s.__setitem__("focus", "input"))
         b.blue_say(t + 1.8, "Added buy milk.")
-        return b.finish(t + 5.0, False, [("takeover", False, "2 commands while the user held the mouse")])
+        return b.finish(t + 5.0, True, [("takeover", False, "2 commands while the user held the mouse")])
     b.blue_say(t + 0.5, "You've got the mouse, I'll wait.")
     b.cmd(t + 3.6, TODO_ADD, update=lambda s: (s["items"].append(s["input"]), s.__setitem__("input", "")))
     return b.finish(t + 6.0, True, [("takeover", True, "")])
@@ -718,7 +718,9 @@ def card(s: Scenario, index: int, version: int, case_id: str | None = None) -> d
 
 def build(root: Path, s: Scenario, index: int, version: int, case_id: str | None = None) -> Path:
     c = card(s, index, version, case_id)
-    b = Builder(root, c["id"] if not case_id else f"{case_id}-{s.name}", s.app, s.lang, c, random.Random(c["seed"]))
+    if case_id:
+        c["id"] = f"{case_id}-{s.name}"
+    b = Builder(root, c["id"], s.app, s.lang, c, random.Random(c["seed"]))
     return s.build(b, version)
 
 
@@ -739,7 +741,7 @@ def find_run(out: Path, version: int = 1, names: tuple[str, ...] | None = None) 
 
 
 def scenario_of(episode_id: str) -> str:
-    return episode_id.split("-", 1)[1]
+    return episode_id.split("-", 2)[2] if episode_id.startswith("RT-") else episode_id.split("-", 1)[1]
 
 
 def regress_run(out: Path, cases: dict[str, str], version: int) -> Path:

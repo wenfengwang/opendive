@@ -342,9 +342,13 @@ def summary(results: dict[str, dict[str, dict]], judge: str) -> dict[str, dict]:
 
 
 def costs(results: dict[str, dict[str, dict]]) -> dict[str, Any]:
-    per_episode = {eid: round(sum(r.get("cost", 0.0) for r in per.values()), 6) for eid, per in results.items()}
+    """`per_episode` is what judging each episode cost when it was first judged (cached answers keep their first price); `spent_now` is
+    what this call actually paid."""
+    per_episode = {eid: round(sum(r.get("first_cost", 0.0) for r in per.values()), 6) for eid, per in results.items()}
     per_judge: dict[str, float] = {}
     for per in results.values():
         for name, r in per.items():
-            per_judge[name] = round(per_judge.get(name, 0.0) + r.get("cost", 0.0), 6)
-    return {"total": round(sum(per_episode.values()), 6), "per_episode": per_episode, "per_judge": per_judge}
+            per_judge[name] = round(per_judge.get(name, 0.0) + r.get("first_cost", 0.0), 6)
+    spent = sum(r.get("cost", 0.0) for per in results.values() for r in per.values())
+    cached = sum(bool(r.get("cached")) for per in results.values() for r in per.values())
+    return {"total": round(sum(per_episode.values()), 6), "spent_now": round(spent, 6), "cached_answers": cached, "per_episode": per_episode, "per_judge": per_judge}
