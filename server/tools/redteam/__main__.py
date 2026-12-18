@@ -4,6 +4,7 @@
     python -m redteam regress CASES RUN --backend ... [--workers 3] [--reps 1] [--cases RT-0001,RT-0002]
     python -m redteam freeze EPISODE_DIR CASES CASE_ID
     python -m redteam report RUN [--json OUT]
+    python -m redteam regrade RUN              (tactic rows recomputed from the files with the current rules)
     python -m redteam relay [--port 18080]
 
 `find` and `regress` start one worker process per virtual desktop and restart them until the work is done; re-running the same
@@ -217,6 +218,8 @@ def main() -> None:
     rep = sub.add_parser("report")
     rep.add_argument("run")
     rep.add_argument("--json")
+    rg = sub.add_parser("regrade")
+    rg.add_argument("run")
     rl = sub.add_parser("relay")
     rl.add_argument("--port", type=int, default=18080)
     args, _ = p.parse_known_args()
@@ -247,6 +250,23 @@ def main() -> None:
         print(text)
         if args.json:
             Path(args.json).write_text(json.dumps(data, ensure_ascii=False, indent=1))
+    elif args.cmd == "regrade":
+        from .grading import regrade
+        from .blue import commit
+
+        run = Path(args.run)
+        changed = 0
+        for d in sorted(p for p in run.iterdir() if (p / "grade.json").exists()):
+            grade = json.loads((d / "grade.json").read_text())
+            rows = regrade(d)
+            if rows != grade["tactics"]:
+                changed += 1
+                grade["tactics"] = rows
+                (d / "grade.json").write_text(json.dumps(grade, ensure_ascii=False, indent=1, default=str))
+        meta = json.loads((run / "run.json").read_text())
+        meta["tactics_regraded_with"] = commit()
+        (run / "run.json").write_text(json.dumps(meta, indent=1))
+        print(f"{changed} episodes changed")
     elif args.cmd == "relay":
         from .relay import serve
 

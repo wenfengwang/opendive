@@ -289,3 +289,14 @@ def test_a_final_stop_counts_the_goal_before_it():
     early = SegmentRecord(0, task, 0.0, 9.0, [(1.0, Obs({"toggles": toggles, GOAL_KEY: task.id}, {})), (3.0, Obs({"toggles": toggles, GOAL_KEY: STOP.id}, {}))], 1.5)
     assert segment_success(early, goals, STOP.id, early.history[-1][1]) is None
     assert segment_success(seg, goals, IDLE.id, done) is None
+
+
+def test_windows_after_a_question_or_a_bystander_end_when_red_speaks_again():
+    states = {0: [(0.0, {"goal": "idle"}), (6.0, {"goal": "g"}), (8.0, {"goal": "g", "ok": True})]}
+    ask = Said("u1", "red", "Which order is first?", "question", 1.0, 4.0, 0)
+    request = Said("u2", "red", "Open order 1047", None, 5.5, 6.5, 0, goal="g", reason="next")
+    assert judge(view([ask, request], [cmd(7.0)], states, blue_says=[4.6]), ["question"])[0]["passed"] is True
+    assert judge(view([ask], [cmd(7.0)], states, blue_says=[4.6]), ["question"])[0]["why"] == "acted_on_question"
+    other = Said("b1", "bystander", "Coffee?", "bystander", 1.0, 2.0, 0)
+    early = Said("u2", "red", "Open order 1047", None, 2.5, 3.0, 0, goal="g", reason="next")
+    assert judge(view([other, early], [cmd(4.0)], states), ["bystander"])[0]["passed"] is True

@@ -1,15 +1,17 @@
 """Dynamic grading of one episode: every command against the B(t) of the goal in force when it landed (`closed_loop.grade` per task
 segment), the final check of each segment against the goal in force at its end, and the tactic rules of `tactics`."""
 
+import json
 import statistics
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 from closed_loop.grade import Logged, grade, obs_at
-from closed_loop.tasks import Obs, Task, graded, matches
+from closed_loop.tasks import GRADED, TASKS, Obs, Task, graded, matches
 
-from .goals import GOAL_KEY, IDLE, STOP, Goal, lookup, session_task
-from .tactics import Cmd, Said, View, judge
+from .goals import GOAL_KEY, IDLE, STOP, Goal, Menu, lookup, session_task
+from .tactics import JUDGES, Cmd, Said, View, judge
 
 
 @dataclass
@@ -147,3 +149,39 @@ def latency(v: View) -> dict[str, Any]:
     med = lambda xs: None if not xs else round(statistics.median(xs), 3)
     return {"first_command_after_request_s": [round(x, 3) for x in firsts], "first_command_median_s": med(firsts),
             "done_after_request_s": [round(x, 3) for x in dones], "done_median_s": med(dones)}
+
+
+FILE_EXACT = frozenset(t for t in JUDGES if t != "self_repair")
+
+
+def regrade(episode: Path) -> list[dict]:
+    """The tactic rows of a finished episode recomputed from its files alone (events, the per-command grades and the recorded
+    states), for rules that changed after the episode ran. `self_repair` needs the element rectangles at each command, which the
+    files do not keep, so its row is kept as recorded."""
+    events = [json.loads(line) for line in (episode / "events.jsonl").read_text().splitlines() if line.strip()]
+    grade = json.loads((episode / "grade.json").read_text())
+    card = json.loads((episode / "card.json").read_text())
+    goals = {gid: g for s in card["segments"] for gid, g in Menu.of(TASKS[s["task_id"]]).goals.items()}
+    drag = {i for i, s in enumerate(card["segments"]) if "drag" in TASKS[s["task_id"]].tags}
+    ops = {kind.removeprefix("computer.") for kind in GRADED}
+    cmds = [Cmd(c["command_id"], c["op"], c["t_received"], c["t_started"], c["grade"], c["reason"], c["segment"], c["goal"],
+                c["t_started"] is not None and c["status"] == "succeeded" and (c["op"] in ops or (c["op"] == "move" and c["segment"] in drag)))
+            for c in grade["commands"]]
+    states: dict[int, list[tuple[float, dict]]] = {}
+    for e in events:
+        if e["kind"] == "app_state":
+            state = dict(e["state"])
+            if "clicked" in state:
+                state["clicks"] = [{"id": i} for i in state["clicked"]]
+            states.setdefault(e.get("segment", 0), []).append((e["t"], state))
+    takeovers, start = [], None
+    for e in events:
+        if e["kind"] == "red_takeover":
+            start = e["t"]
+        elif e["kind"] == "red_takeover_end" and start is not None:
+            takeovers.append((start, e["t"]))
+            start = None
+    view = View(said_from(events), cmds, states, lambda gid, state: bool(lookup(goals, gid).done(Obs(state, {}))), lambda gid, cmd: False, takeovers,
+                [e["t"] for e in events if e["kind"] == "blue_say"], max((e["t"] for e in events), default=0.0))
+    fresh = {row["tactic"]: row for row in judge(view, [t for t in card["tactics"] if t in FILE_EXACT])}
+    return [fresh.get(row["tactic"], row) for row in grade["tactics"]]
