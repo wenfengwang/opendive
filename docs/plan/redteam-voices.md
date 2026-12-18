@@ -17,7 +17,8 @@
 3. **引擎对比**：自动预测的自然度（UTMOS，只代表"像录音棚"）Qwen3-TTS 设计声音和 Kokoro 英文最高（4.3–4.4），真人录音最低（2.3–2.7）——它衡量的不是"像真人用户"。速度：Piper 本机 CPU 每句 0.06–0.15 秒，Kokoro 在 GPU 上 0.13 秒，ElevenLabs Flash 流式首包 0.19 秒、v3 0.42–0.72 秒，Qwen3-TTS 和 VoxCPM2 在 L4 上每句 2–4 秒（要提前合成或批量）。
 4. **推荐默认组合**：开源引擎按口音组配比、组内按引擎族平分（第八节）；ElevenLabs 默认不抽，需要情绪、最高自然度时按 id 用 v3，英文低延迟插话用 Flash，中文不用 Flash。
 5. **口语化和声学环境**：语气词、重复、说一半重来、半句停顿、情绪（v3 原生，其他按表改语速停顿音量）都做了且可复现；五档声学环境用公开冲激响应和噪声。**口语化没有和真人口语比过**（没找到许可合适、带口音的自发口语数据），只能说"做了"，不能说"像"。
-6. 机时 2 小时 33 分（上限 10 小时），结束 TERMINATED；ElevenLabs 本任务账本约 63,622 字（上限 15 万）。
+6. **中文多音字（第十二节）**：中文 Piper 的 huayan 声音用 espeak 的普通话规则，没有多音字消歧，76 句界面指令里 69 个可核对的多音字词念错 19 个（28%，例如"重置"念成 zhòng），Kokoro 念错 16 个（23%），用 g2pW 消歧的 chaowen、xiao_ya 念错 6 个（9%）。已改成对这 8 个声音用同音同调、只有一个读音的字替换后再合成（重置→虫置），前端核对全部读对（只剩"模板""卡住"两个没有替换字）。另加了合成后的发音自检（本地 Whisper 转写，关键词没念出来就重试、换声音或丢弃），默认开。Qwen3-TTS、VoxCPM2、ElevenLabs 的念错率要 GPU 测，**gcloud 认证失效，还没测**。
+7. 机时 2 小时 33 分（上限 10 小时），结束 TERMINATED；ElevenLabs 本任务账本约 63,622 字（上限 15 万）。
 
 ## 二、怎么用
 
@@ -39,6 +40,7 @@ heard = apply_acoustics(audio, "laptop_office", rng)      # 比输入长约 0.1 
 - **GPU 引擎远程用**：在装了 qwen-tts / voxcpm 的 GPU 环境里跑 `python -m voices.serve --port 8790`，使用方设 `VOICES_SERVER=http://主机:8790`，`VoiceBank.load()` 会把本地跑不了、服务端有的引擎接成远程引擎（缓存仍在本地）。
 - **声学素材**：`python -m voices.fetch` 下载 SLR28（1.3 GB）和 DEMAND 五个场景（约 470 MB），在 `$VOICES_HOME/acoustics/` 生成约 53 MB 的冲激响应和噪声。
 - **ElevenLabs**：key 只从 `~/.config/elevenlabs/api-key` 读，没有这个文件就不列出；每次请求的字数记在 `$VOICES_HOME/elevenlabs/usage.jsonl`，超过 `ELEVENLABS_CHAR_BUDGET`（默认 150000）直接拒绝；网络超时、409、429、5xx 自动重试最多 4 次，重试不重复记账。`engine.stream()` 是流式接口（逐块返回 16 kHz），`render()` 是非流式。
+- **发音自检**：`voice.check(text, style)` 返回这句的自检结果（`passed`、识别器听到的 `heard`、要核对的 `keywords`、没念出来的 `missing`、尝试次数 `attempts`），和 `voice.spoken()` 一起写进事件日志；`bank.say(voice, text, style, rng)` 在自检不过时换同口音的其他声音，都不过就抛 `Unpronounceable`（这句丢掉、换个说法）。装了 `faster-whisper` 就默认开，`VOICES_CHECK=off` 或 `VoiceBank.load(check=False)` 关；识别器 `VOICES_CHECK_MODEL`（默认 large-v3-turbo）、`VOICES_CHECK_DEVICE`（默认自动，有 GPU 用 GPU）。
 - **依赖**（共用 venv 都没装，测试里真合成的那一项自动跳过）：Piper 要 `piper-tts`，中文声音另要 `unicode_rbnf sentence_stream transformers` 和 `pip install --no-deps g2pw`；Kokoro 要 `kokoro "misaki[zh,en]"`，新版 torch 下要卸掉 `spacy-curated-transformers curated-transformers curated-tokenizers`（它们用了已删除的 `torch.jit.script`）；Qwen3-TTS 要 `qwen-tts` 和 GPU；VoxCPM2 要 `voxcpm`、GPU、torch 2.8 和 Python 头文件（`python3.12-dev`，torch.compile 要用）。
 
 ## 三、声音库
@@ -360,6 +362,7 @@ ElevenLabs 接了 `eleven_v3`（表现力最强，支持音频标签）和 `elev
 - **重口音用户会被低估**：非母语英文目前没有一个默认可用的声音能达到真人的难度，报告里涉及口音的失败率要按"下限"读。
 - **合成要提前做**：慢层写出下一句时就 `synthesize()`（结果进缓存，触发时直接播放）；Qwen3-TTS、VoxCPM2 每句 2–4 秒，要靠这一点或 `prefetch()` 批量；需要即时插话时用 Piper、GPU 上的 Kokoro 或 Flash（英文）。
 - **克隆声音要接 GPU 服务**：在有 GPU 的环境跑 `python -m voices.serve`，红队进程设 `VOICES_SERVER`；没有服务时这些声音自动不出现。
+- **把 `voice.check()` 和 `spoken` 一起记下来**：自检没过（`passed` 为 false）的句子，rt-judge 不应把蓝队"听错"算在蓝队头上；最好用 `bank.say()`，让不过的句子换声音或丢弃，不播给蓝队。
 - **新加声音先验证**：坏参考会克隆出含糊的乱音，按第七节的流程（同句真人对比，`voices.realism`）过一遍再给权重。
 
 ## 九、许可证清单
@@ -384,6 +387,8 @@ ElevenLabs 接了 `eleven_v3`（表现力最强，支持音频标签）和 `elev
 | 房间冲激响应：OpenSLR SLR28 仿真部分 | Apache-2.0 | 可用；SLR28 里的真实冲激响应（RWCP 仅限研究、AIR 未声明）没用 |
 | 噪声：DEMAND | CC BY-SA 3.0 | 只在本地生成测试音频，不分发改编物 |
 | 验证用识别模型 Qwen3-ASR-1.7B | Apache-2.0 | 同闭环 |
+| 发音自检识别器：Whisper（faster-whisper 包装，large-v3-turbo 权重） | MIT | 只在测试端转写红队自己的合成 |
+| Piper 中文拼音前端的 g2pW（ONNX 版，经 piper-tts 下载） | Apache-2.0 | 同 Piper |
 | 预测自然度 UTMOS22（SpeechMOS 包装） | 包装代码 MIT，模型权重的许可待确认 | 只作参考，不进任何结论的判定 |
 
 ## 十、版本、机时、额度
@@ -401,4 +406,50 @@ ElevenLabs 接了 `eleven_v3`（表现力最强，支持音频标签）和 `elev
 - 识别用 transformers 后端，不是闭环的 SGLang-Omni；没有过 Opus 编码和闭环的响度门限。
 - 麦克风频响是参数模型，不是实测；没有模拟浏览器降噪和回声消除。
 - Kokoro 在共用的本机 CPU 上每句 7–15 秒，实时用要放 GPU 或经 `voices.serve`。
+- 多音字只核对了声母和韵母，声调念错（如"旋转"的"转"念成第三声）不计；端到端模型（Qwen3-TTS、VoxCPM2、ElevenLabs）的念错率和自检在真实合成上的误报率待 GPU 测。
 - 许可证待确认：huayan（数据许可未知）、lessac 等单人 Piper 模型逐个模型卡、L2-ARCTIC 非商用条款对内部测试是否适用、IndexTTS2（没用）。
+
+## 十二、发音：多音字和发音自检
+
+### 问题和原因
+
+rt-judge 用第二个识别器核对前 100 局时，"重置"两个识别器都听成"中指"。原因在中文 Piper 的文字前端（把汉字变成读音的那一步）：
+
+| 声音 | 前端 | 多音字消歧 |
+| --- | --- | --- |
+| piper-huayan | espeak-ng 的普通话规则（`phoneme_type: espeak`） | 只有 espeak 自带的少量词条，g2pW 对它不起作用 |
+| piper-chaowen、piper-xiaoya | 拼音前端，g2pW（BERT 多音字模型，ONNX） | 生效，但不全对 |
+| Kokoro 中文 5 个 | misaki 的 pypinyin 加词典 | 部分 |
+| Qwen3-TTS、VoxCPM2、ElevenLabs | 端到端，没有可单独检查的前端 | 只能合成后识别来查 |
+
+红队默认抽样里 huayan 的权重是中文 Piper 里最大的，所以红队念错的多半是它。闭环 S2 任务句子里 huayan 念错 2 句：form_reset_zh 的"重置"（第一轮评测里记成识别错的"重置→终止/中止"其实是 Piper 念成了 zhòng zhì）和 table_check_zh 的"两行"（念成 xíng）。
+
+### 前端审计
+
+`voices/pronounce.py` 列了 91 个界面常用的多音字词和正确读音（重置、重新、第三行、两行、长按、调整、调用、还原、上传、相册、旋转、右上角、角色、降序、空格、音乐、模板、设为、校准、应用、加载、只显示、选中、卡住、弹出、分辨率、对称、便宜、折叠……），76 句指令覆盖了其中 78 个。对每个有替换字的词（同音同调、只有一个读音的字，如"重"→"虫"、"行"→"航"），比较原句和替换后句子的音素（去掉声调和重音符号）：不同就说明前端把原词的声母或韵母念错了。这个方法不用合成也不用识别，结果是确定的；在 chaowen 上和直接比拼音的结果一致（6 个对 6 个）。
+
+| 前端 | 核对的词次 | 念错 | Wilson 95% | 念错的词 |
+| --- | --- | --- | --- | --- |
+| huayan（espeak） | 69 | 19 = 28% | [19%, 39%] | 重置、重启、重试、重命名、重做（念 zhòng），第一/二/三行、行高、换行、行号（念 xíng），调大、调小、调高、调亮（念 diào），角色（jiǎo），弹窗（dàn），便宜（biàn） |
+| Kokoro（misaki） | 69 | 16 = 23% | [15%, 34%] | 重置、重试、重命名、重做，第一/二/三行、行高、行号，长按（zhǎng），调大、调小、调高、调亮，弹出、弹窗（dàn） |
+| chaowen、xiao_ya（g2pW） | 69 | 6 = 9% | [4%, 18%] | 换行（xíng）、调小（diào）、调用（tiáo）、校准（xiào）、弹窗（dàn）、对称（chēng）；另有没有替换字的模板（mó）、卡住（kǎ） |
+
+（同一个词出现在两句里算两次；声调错不计，例如 huayan 和 Kokoro 都把"设为"的"为"念成第四声。）
+
+### 修法：同音替换
+
+对 `params.respell` 为真的声音，合成前把表里的词换成替换写法（重置→虫置、第三行→第三航、长按→常按、弹出→谈出），只改送给引擎的文字，`spoken()` 和日志里的原话不变。`bank.json` 里给 Piper 和 Kokoro 的 8 个中文声音打开了它。替换后：chaowen 直接比拼音 81 个词次里 79 个读对（剩下"模板""卡住"没有合适的替换字）；huayan 和 Kokoro 的替换字都是单一读音，审计里的念错全部消失。端到端引擎没有打开替换：它们念错与否要先测，替换字可能反而影响它们的语调。
+
+### 发音自检（`voices/check.py`）
+
+- **识别器**：Whisper（faster-whisper，MIT 许可），默认 large-v3-turbo，指定语言、贪心、不带前文。和蓝队的 Qwen3-ASR 无关，避免"红队念错、蓝队也听错"被同一个模型的偏差掩盖。SenseVoice 没用：模型许可证是自定义的，没写能否商用。
+- **核对什么**：调用方给的关键词，加上句子里出现的表内多音字词。中文关键词算"念出来了"：转写里有这个词，或者转写里有一串字能读成它的正确读音（不带声调）——所以识别写成同音别字也算对，"重置"念成 zhòng zhì、被写成"中指"就算错。英文要求同一个词出现。另外原句的词或字有超过三分之一没出现或不对（插入的语气词不算）也算失败，用来抓含糊乱念。
+- **不过怎么办**：有随机性的引擎（Qwen3-TTS、VoxCPM2、ElevenLabs）换随机种子重合成，最多再试 2 次；确定性的引擎（Piper、Kokoro）重试没用，直接记失败。`bank.say()` 再不过就换同语言同口音的其他声音，都不过抛 `Unpronounceable`。结果和选中的那次合成一起缓存，同一句同一风格不会重复识别。
+- **本地验证**（共用 CPU，负载 90 以上，方向性）：huayan 不替换时，"重置"被听成"钟之"、"第三行"被听成"第三形"、"弹出"被听成"盘处"，自检都判失败；chaowen 前 12 句（其中 1 句前端念错），large-v3-turbo 判过 10 句，small 判过 8 句，所以默认用 large-v3-turbo。CPU 上每句 19–31 秒（机器被其他任务占满，不能代表正常速度）；GPU 上的速度没测。
+- 端到端（同样的共用 CPU，4 句）：huayan 打开替换后，"请点一下重置按钮""选中李娜和陈静这两行""关掉弹出的窗口"自检都通过，转写里分别有"重置""两行""弹出"；chaowen 打开替换后的"在这里换行"被听成"在这里换好"判了失败——它的前端读音是对的（换航，hang），这是自检的误报。误报一定存在，比例待 GPU 上大批量测；在测出来之前，自检失败的句子建议按"可疑"处理（换声音或丢弃），不要据此给声音降权。
+
+### 还没做（等 GPU）
+
+- 各引擎×口音的念错率：用 76 句多音字指令和闭环任务句子，让所有中文声音（以及英文声音）合成，开自检，数"第一次合成就不过"和"重试后仍不过"的比例；同时用前端已核对正确的 chaowen（替换后）估计自检的误报率。脚本已就绪（`python -m voices.pregen` 的每行输出带自检结果，任务可带 `keywords`），gcloud 认证恢复后在 gpu-1 上跑（预计 2 小时以内）。
+- 权重暂不调：Piper 和 Kokoro 中文已改成替换后合成；端到端引擎的念错率出来后再定。
+

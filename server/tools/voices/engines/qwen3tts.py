@@ -26,6 +26,7 @@ class Engine:
     name = "qwen3tts"
     native_rate = False
     native_emotion = False
+    stochastic = True
 
     def __init__(self):
         self._models: dict = {}

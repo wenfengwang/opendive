@@ -83,6 +83,7 @@ class _Engine:
     model = ""
     native_rate = True
     native_emotion = False
+    stochastic = True
 
     def __init__(self):
         self.ledger = Ledger(home() / "elevenlabs" / "usage.jsonl", int(os.environ.get("ELEVENLABS_CHAR_BUDGET", "150000")))

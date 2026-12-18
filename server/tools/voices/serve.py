@@ -4,12 +4,13 @@
 
 Clients set VOICES_SERVER=http://host:port; VoiceBank.load then lists voices whose engine is only available there.
 GET /engines -> {"engines": [{"name", "native_rate", "native_emotion"}]}
-POST /render {"voice", "text", "rate", "emotion"} -> 16 kHz mono 16-bit wav
+POST /render {"voice", "text", "rate", "emotion", "seed"} -> 16 kHz mono 16-bit wav (text already respelled by the client)
 """
 
 import argparse
 import asyncio
 import io
+from dataclasses import replace
 
 from aiohttp import web
 
@@ -28,13 +29,14 @@ def wav_bytes(audio) -> bytes:
 async def engines(request: web.Request) -> web.Response:
     bank = request.app[BANK]
     seen = {v.engine: v._engine for v in bank.voices}
-    return web.json_response({"engines": [{"name": n, "native_rate": e.native_rate, "native_emotion": e.native_emotion} for n, e in seen.items()]})
+    return web.json_response({"engines": [{"name": n, "native_rate": e.native_rate, "native_emotion": e.native_emotion, "stochastic": getattr(e, "stochastic", False)} for n, e in seen.items()]})
 
 
 async def render(request: web.Request) -> web.Response:
     body = await request.json()
     voice = request.app[BANK].get(body["voice"])
-    audio = await asyncio.to_thread(voice._engine.render, voice.spec, body["text"], float(body.get("rate", 1.0)), body.get("emotion"))
+    spec = voice.spec if body.get("seed") is None else replace(voice.spec, params={**voice.spec.params, "seed": body["seed"]})
+    audio = await asyncio.to_thread(voice._engine.render, spec, body["text"], float(body.get("rate", 1.0)), body.get("emotion"))
     return web.Response(body=wav_bytes(audio), content_type="audio/wav")
 
 
@@ -51,7 +53,7 @@ def main() -> None:
     parser.add_argument("--port", type=int, default=8790)
     parser.add_argument("--bank")
     args = parser.parse_args()
-    web.run_app(make_app(VoiceBank.load(args.bank, remote=False)), host=args.host, port=args.port)
+    web.run_app(make_app(VoiceBank.load(args.bank, remote=False, check=False)), host=args.host, port=args.port)
 
 
 if __name__ == "__main__":
