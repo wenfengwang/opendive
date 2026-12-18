@@ -753,7 +753,7 @@
    "accent": "us",
    "gender": "male",
    "age": "middle_aged",
-   "weight": 1.0,
+   "weight": 0.0,
    "params": {
     "voice_id": "CwhRBWXzGAHq8TQ4Fs17",
     "language_code": "en",
@@ -770,7 +770,7 @@
    "accent": "us",
    "gender": "female",
    "age": "young",
-   "weight": 1.0,
+   "weight": 0.0,
    "params": {
     "voice_id": "cgSgspJ2msm6clMCkdW9",
     "language_code": "en",
@@ -787,7 +787,7 @@
    "accent": "gb",
    "gender": "female",
    "age": "middle_aged",
-   "weight": 1.0,
+   "weight": 0.0,
    "params": {
     "voice_id": "Xb7hH8MSUJpSbSDYk0k2",
     "language_code": "en",
@@ -804,7 +804,7 @@
    "accent": "au",
    "gender": "male",
    "age": "young",
-   "weight": 1.0,
+   "weight": 0.0,
    "params": {
     "voice_id": "IKne3meq5aSn9XLyUdCD",
     "language_code": "en",
@@ -821,7 +821,7 @@
    "accent": "in",
    "gender": "female",
    "age": "middle_aged",
-   "weight": 1.0,
+   "weight": 0.0,
    "params": {
     "voice_id": "8gocKTrjgo5gBVERzGBI",
     "language_code": "en",
@@ -838,7 +838,7 @@
    "accent": "in",
    "gender": "male",
    "age": "young",
-   "weight": 1.0,
+   "weight": 0.0,
    "params": {
     "voice_id": "kh58MCoc2w21RHai8jr4",
     "language_code": "en",
@@ -855,7 +855,7 @@
    "accent": "l2_zh",
    "gender": "male",
    "age": "young",
-   "weight": 1.0,
+   "weight": 0.0,
    "params": {
     "voice_id": "dbSS2g4pdZBBa47xDqsF",
     "language_code": "en",
@@ -872,7 +872,7 @@
    "accent": "l2_zh",
    "gender": "female",
    "age": "middle_aged",
-   "weight": 1.0,
+   "weight": 0.0,
    "params": {
     "voice_id": "Matg04jUTsP0BubgVXev",
     "language_code": "en",
@@ -889,7 +889,7 @@
    "accent": "l2_ja",
    "gender": "female",
    "age": "middle_aged",
-   "weight": 1.0,
+   "weight": 0.0,
    "params": {
     "voice_id": "u6a6bRv82Zfi9NzoIqvt",
     "language_code": "en",
@@ -906,7 +906,7 @@
    "accent": "l2_ko",
    "gender": "male",
    "age": "young",
-   "weight": 1.0,
+   "weight": 0.0,
    "params": {
     "voice_id": "LoXeQQJXcdhPF6vk2Phy",
     "language_code": "en",
@@ -923,7 +923,7 @@
    "accent": "l2_es",
    "gender": "female",
    "age": "young",
-   "weight": 1.0,
+   "weight": 0.0,
    "params": {
     "voice_id": "DFsSziEcElk6CchtHxRP",
     "language_code": "en",
@@ -940,7 +940,7 @@
    "accent": "l2_de",
    "gender": "male",
    "age": "young",
-   "weight": 1.0,
+   "weight": 0.0,
    "params": {
     "voice_id": "lyTOgB1FqvGzaVGX1tuF",
     "language_code": "en",
@@ -957,7 +957,7 @@
    "accent": "standard",
    "gender": "male",
    "age": "young",
-   "weight": 1.0,
+   "weight": 0.0,
    "params": {
     "voice_id": "vmAAVt7NTDwzJFY6UxAM",
     "language_code": "zh",
@@ -974,7 +974,7 @@
    "accent": "beijing",
    "gender": "female",
    "age": "middle_aged",
-   "weight": 1.0,
+   "weight": 0.0,
    "params": {
     "voice_id": "gxNo8imssaxOYWaG726C",
     "language_code": "zh",
@@ -991,7 +991,7 @@
    "accent": "sichuan",
    "gender": "male",
    "age": "middle_aged",
-   "weight": 1.0,
+   "weight": 0.0,
    "params": {
     "voice_id": "13OtjrtmzP2kZldDpqju",
     "language_code": "zh",
@@ -1008,7 +1008,7 @@
    "accent": "taiwan",
    "gender": "female",
    "age": "young",
-   "weight": 1.0,
+   "weight": 0.0,
    "params": {
     "voice_id": "2Ez8rB0zMaOCQPxh6sZj",
     "language_code": "zh",
@@ -1025,7 +1025,7 @@
    "accent": "taiwan",
    "gender": "male",
    "age": "young",
-   "weight": 1.0,
+   "weight": 0.0,
    "params": {
     "voice_id": "1JgBQ81v8HeTbgVIUnAV",
     "language_code": "zh",
@@ -1042,7 +1042,7 @@
    "accent": "singapore",
    "gender": "male",
    "age": "middle_aged",
-   "weight": 1.0,
+   "weight": 0.0,
    "params": {
     "voice_id": "LtsCwaGioUKf3ipISxqZ",
     "language_code": "zh",
@@ -1059,7 +1059,7 @@
    "accent": "us",
    "gender": "male",
    "age": "middle_aged",
-   "weight": 1.0,
+   "weight": 0.0,
    "params": {
     "voice_id": "CwhRBWXzGAHq8TQ4Fs17",
     "language_code": "en"
@@ -1073,7 +1073,7 @@
    "accent": "us",
    "gender": "female",
    "age": "young",
-   "weight": 1.0,
+   "weight": 0.0,
    "params": {
     "voice_id": "cgSgspJ2msm6clMCkdW9",
     "language_code": "en"
@@ -1087,7 +1087,7 @@
    "accent": "gb",
    "gender": "female",
    "age": "middle_aged",
-   "weight": 1.0,
+   "weight": 0.0,
    "params": {
     "voice_id": "Xb7hH8MSUJpSbSDYk0k2",
     "language_code": "en"
@@ -1101,7 +1101,7 @@
    "accent": "au",
    "gender": "male",
    "age": "young",
-   "weight": 1.0,
+   "weight": 0.0,
    "params": {
     "voice_id": "IKne3meq5aSn9XLyUdCD",
     "language_code": "en"
@@ -1115,7 +1115,7 @@
    "accent": "in",
    "gender": "female",
    "age": "middle_aged",
-   "weight": 1.0,
+   "weight": 0.0,
    "params": {
     "voice_id": "8gocKTrjgo5gBVERzGBI",
     "language_code": "en"
@@ -1129,7 +1129,7 @@
    "accent": "in",
    "gender": "male",
    "age": "young",
-   "weight": 1.0,
+   "weight": 0.0,
    "params": {
     "voice_id": "kh58MCoc2w21RHai8jr4",
     "language_code": "en"
@@ -1143,7 +1143,7 @@
    "accent": "l2_zh",
    "gender": "male",
    "age": "young",
-   "weight": 1.0,
+   "weight": 0.0,
    "params": {
     "voice_id": "dbSS2g4pdZBBa47xDqsF",
     "language_code": "en"
@@ -1157,7 +1157,7 @@
    "accent": "l2_zh",
    "gender": "female",
    "age": "middle_aged",
-   "weight": 1.0,
+   "weight": 0.0,
    "params": {
     "voice_id": "Matg04jUTsP0BubgVXev",
     "language_code": "en"
@@ -1171,7 +1171,7 @@
    "accent": "l2_ja",
    "gender": "female",
    "age": "middle_aged",
-   "weight": 1.0,
+   "weight": 0.0,
    "params": {
     "voice_id": "u6a6bRv82Zfi9NzoIqvt",
     "language_code": "en"
@@ -1185,7 +1185,7 @@
    "accent": "l2_ko",
    "gender": "male",
    "age": "young",
-   "weight": 1.0,
+   "weight": 0.0,
    "params": {
     "voice_id": "LoXeQQJXcdhPF6vk2Phy",
     "language_code": "en"
@@ -1199,7 +1199,7 @@
    "accent": "l2_es",
    "gender": "female",
    "age": "young",
-   "weight": 1.0,
+   "weight": 0.0,
    "params": {
     "voice_id": "DFsSziEcElk6CchtHxRP",
     "language_code": "en"
@@ -1213,7 +1213,7 @@
    "accent": "l2_de",
    "gender": "male",
    "age": "young",
-   "weight": 1.0,
+   "weight": 0.0,
    "params": {
     "voice_id": "lyTOgB1FqvGzaVGX1tuF",
     "language_code": "en"
@@ -1227,7 +1227,7 @@
    "accent": "standard",
    "gender": "male",
    "age": "young",
-   "weight": 1.0,
+   "weight": 0.0,
    "params": {
     "voice_id": "vmAAVt7NTDwzJFY6UxAM",
     "language_code": "zh"
@@ -1241,7 +1241,7 @@
    "accent": "beijing",
    "gender": "female",
    "age": "middle_aged",
-   "weight": 1.0,
+   "weight": 0.0,
    "params": {
     "voice_id": "gxNo8imssaxOYWaG726C",
     "language_code": "zh"
@@ -1255,7 +1255,7 @@
    "accent": "sichuan",
    "gender": "male",
    "age": "middle_aged",
-   "weight": 1.0,
+   "weight": 0.0,
    "params": {
     "voice_id": "13OtjrtmzP2kZldDpqju",
     "language_code": "zh"
@@ -1269,7 +1269,7 @@
    "accent": "taiwan",
    "gender": "female",
    "age": "young",
-   "weight": 1.0,
+   "weight": 0.0,
    "params": {
     "voice_id": "2Ez8rB0zMaOCQPxh6sZj",
     "language_code": "zh"
@@ -1283,7 +1283,7 @@
    "accent": "taiwan",
    "gender": "male",
    "age": "young",
-   "weight": 1.0,
+   "weight": 0.0,
    "params": {
     "voice_id": "1JgBQ81v8HeTbgVIUnAV",
     "language_code": "zh"
@@ -1297,7 +1297,7 @@
    "accent": "singapore",
    "gender": "male",
    "age": "middle_aged",
-   "weight": 1.0,
+   "weight": 0.0,
    "params": {
     "voice_id": "LtsCwaGioUKf3ipISxqZ",
     "language_code": "zh"
