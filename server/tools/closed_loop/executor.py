@@ -14,6 +14,7 @@ MAX_SLEEP_MS = 5000
 TYPE_DELAY_MS = 8
 CLICK_DELAY_MS = 40
 SETTLE_SECONDS = 0.1
+DRAG_STEPS = 5
 
 KEYS = {
     "enter": "Return", "return": "Return", "tab": "Tab", "escape": "Escape", "esc": "Escape", "space": "space",
@@ -59,6 +60,7 @@ class Plan:
     pointer: tuple[int, int] | None = None
     ends_session: bool = False
     unsupported: str | None = None
+    held: str | None = None
 
 
 def _axis(value: Any, current: int, size: int) -> int:
@@ -70,20 +72,28 @@ def _axis(value: Any, current: int, size: int) -> int:
     return clamp(out + (relative or 0), size)
 
 
-def plan(command: dict[str, Any], pointer: Pointer, size: tuple[int, int]) -> Plan:
+def plan(command: dict[str, Any], pointer: Pointer, size: tuple[int, int], held: str | None = None) -> Plan:
     kind = command["type"]
     width, height = size
-    out = Plan()
-    if kind in ("computer.click", "computer.move"):
+    out = Plan(held=held)
+    if kind == "computer.drag" and held:
+        out.steps.append(Step(["mouseup", held]))
+    if kind in ("computer.click", "computer.move", "computer.drag"):
         if "at" in command:
             x, y = clamp(command["at"][0], width), clamp(command["at"][1], height)
         else:
             x, y = _axis(command.get("x"), pointer.x, width), _axis(command.get("y"), pointer.y, height)
+        if kind == "computer.move" and held:
+            for k in range(1, DRAG_STEPS):
+                out.steps.append(Step(["mousemove", str(round(pointer.x + (x - pointer.x) * k / DRAG_STEPS)), str(round(pointer.y + (y - pointer.y) * k / DRAG_STEPS))]))
         out.steps.append(Step(["mousemove", str(x), str(y)]))
         out.pointer = (x, y)
         if kind == "computer.click":
             count = max(1, int(command.get("count", 1)))
             out.steps.append(Step(["click", "--repeat", str(count), "--delay", str(CLICK_DELAY_MS), BUTTONS.get(command.get("button", "left"), "1")]))
+        elif kind == "computer.drag":
+            out.steps.append(Step(["mousedown", BUTTONS.get(command.get("button", "left"), "1")]))
+            out.held = BUTTONS.get(command.get("button", "left"), "1")
     elif kind == "computer.scroll":
         dx, dy = float(command.get("dx", 0)), float(command.get("dy", 0))
         for amount, positive, negative in ((dy, "5", "4"), (dx, "7", "6")):
@@ -103,6 +113,10 @@ def plan(command: dict[str, Any], pointer: Pointer, size: tuple[int, int]) -> Pl
         out.steps.append(Step(sleep=min(float(command.get("ms", command.get("milliseconds", 0))), MAX_SLEEP_MS) / 1000))
     elif kind == "computer.label":
         pass
+    elif kind == "computer.release":
+        if held:
+            out.steps.append(Step(["mouseup", held]))
+        out.held = None
     elif kind in ("computer.finish", "computer.stop", "computer.hangup"):
         out.ends_session = True
     else:
@@ -124,9 +138,10 @@ class Executor:
         self.env = env
         self.size = size
         self.pointer = Pointer()
+        self.held: str | None = None
 
     async def run(self, command: dict[str, Any]) -> Executed:
-        planned = plan(command, self.pointer, self.size)
+        planned = plan(command, self.pointer, self.size, self.held)
         started = time.time()
         if planned.unsupported:
             return Executed("failed", "unsupported", started, time.time(), (self.pointer.x, self.pointer.y))
@@ -140,6 +155,7 @@ class Executor:
                     return Executed("failed", "input_error", started, time.time(), (self.pointer.x, self.pointer.y))
         if planned.pointer:
             self.pointer.x, self.pointer.y = planned.pointer
+        self.held = planned.held
         finished = time.time()
         if command["type"] not in ("computer.sleep", "computer.label", "computer.finish"):
             await asyncio.sleep(SETTLE_SECONDS)

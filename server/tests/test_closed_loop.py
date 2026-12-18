@@ -44,9 +44,22 @@ def test_keys_follow_the_linux_desktop():
 
 
 def test_unsupported_and_session_end():
-    assert plan({"type": "computer.drag"}, Pointer(), SIZE).unsupported == "computer.drag"
+    assert plan({"type": "computer.hold", "key": "shift"}, Pointer(), SIZE).unsupported == "computer.hold"
     assert plan({"type": "computer.finish"}, Pointer(), SIZE).ends_session
     assert plan({"type": "computer.sleep", "ms": 99999}, Pointer(), SIZE).steps[0].sleep == 5.0
+
+
+def test_drag_presses_moves_with_the_button_held_and_releases():
+    down = plan({"type": "computer.drag", "button": "left", "x": {"absolute": 100}, "y": {"absolute": 50}}, Pointer(0, 0), SIZE)
+    assert [s.argv for s in down.steps] == [["mousemove", "100", "50"], ["mousedown", "1"]] and down.held == "1"
+    moved = plan({"type": "computer.move", "x": {"absolute": 600}, "y": {"absolute": 50}}, Pointer(100, 50), SIZE, held="1")
+    assert [s.argv for s in moved.steps][0] == ["mousemove", "200", "50"] and moved.steps[-1].argv == ["mousemove", "600", "50"] and moved.held == "1"
+    assert argv({"type": "computer.move", "x": {"absolute": 600}, "y": {"absolute": 50}}) == [["mousemove", "600", "50"]]
+    up = plan({"type": "computer.release"}, Pointer(), SIZE, held="1")
+    assert [s.argv for s in up.steps] == [["mouseup", "1"]] and up.held is None
+    assert plan({"type": "computer.release"}, Pointer(), SIZE).steps == []
+    again = plan({"type": "computer.drag", "x": {"absolute": 1}, "y": {"absolute": 1}}, Pointer(), SIZE, held="1")
+    assert again.steps[0].argv == ["mouseup", "1"]
 
 
 def test_pointer_reported_by_plan():

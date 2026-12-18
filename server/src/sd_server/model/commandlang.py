@@ -36,6 +36,7 @@ POINT_VERBS = {
     "double": ("computer.click", {"button": "left", "count": 2}),
     "rclick": ("computer.click", {"button": "right"}),
     "move": ("computer.move", {}),
+    "drag": ("computer.drag", {"button": "left"}),
 }
 TEXT_VERBS = {"type": "computer.text", "say": "computer.label"}
 KEY_ALIASES = {"return": "enter", "esc": "escape", "command": "cmd", "control": "ctrl", "option": "alt"}
@@ -223,7 +224,7 @@ def _description(rest: str) -> str:
 
 def place(command: dict[str, Any], x: float, y: float) -> dict[str, Any]:
     """The command of a `ground` update with its position in frame pixels."""
-    if command["type"] == "computer.move":
+    if command["type"] in ("computer.move", "computer.drag"):
         return {**command, "x": {"absolute": round(x)}, "y": {"absolute": round(y)}}
     return {**command, "at": [round(x), round(y)]}
 
@@ -239,9 +240,11 @@ def _build(verb: str, rest: str, frame: FrameRef) -> dict[str, Any] | None:
             return None
         kind, fields = POINT_VERBS[verb]
         x, y = _axis(float(match[1]), frame.width), _axis(float(match[2]), frame.height)
-        if kind == "computer.move":
-            return {"type": kind, "x": {"absolute": round(x)}, "y": {"absolute": round(y)}}
+        if kind in ("computer.move", "computer.drag"):
+            return {"type": kind, **fields, "x": {"absolute": round(x)}, "y": {"absolute": round(y)}}
         return {"type": kind, **fields, "at": [round(x), round(y)]}
+    if verb == "release" and not rest:
+        return {"type": "computer.release"}
     if verb == "scroll":
         numbers = re.fullmatch(r"(-?\d+)(?:\s*,\s*(-?\d+))?", rest)
         if not numbers:
