@@ -1,6 +1,6 @@
 """Where the time of one step goes, from the cascade's stage stamps and the closed loop's command records.
 
-    python -m bench.latency DIR [DIR ...] [--json OUT]
+    python -m bench.latency DIR [DIR ...] [--json OUT] [--tasks PREFIX,...]
 
 A DIR with `episodes_*.jsonl` (closed loop: task completion, S3 closed-loop items) gives, for the first command of every
 episode that has one, the times of each stage after the end of the spoken request (the end of the clip, as the
@@ -94,12 +94,14 @@ def episode_stages(row: dict, states: list[tuple[float, dict]]) -> dict | None:
     return out
 
 
-def loop_rows(directory: Path) -> list[dict]:
+def loop_rows(directory: Path, tasks: tuple[str, ...] = ()) -> list[dict]:
     rows = []
     for file in sorted(directory.glob("episodes_*.jsonl")):
         for line in file.read_text().splitlines():
             if line:
                 row = json.loads(line)
+                if tasks and not row["task"].startswith(tasks):
+                    continue
                 stages = episode_stages(row, history(directory, row["task"], row["rep"]))
                 if stages is not None:
                     rows.append(stages)
@@ -180,22 +182,24 @@ def table(title: str, result: dict) -> list[str]:
     return lines + [""]
 
 
-def analyse(directory: Path) -> tuple[str, list[dict]]:
+def analyse(directory: Path, tasks: tuple[str, ...] = ()) -> tuple[str, list[dict]]:
     if (directory / "s1.jsonl").exists():
         return "s1", s1_rows(directory / "s1.jsonl")
     if directory.is_file() and directory.name.startswith("s1"):
         return "s1", s1_rows(directory)
-    return "speech", loop_rows(directory)
+    return "speech", loop_rows(directory, tasks)
 
 
 def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("dirs", nargs="+")
     p.add_argument("--json")
+    p.add_argument("--tasks", default="", help="closed loop: only tasks whose id starts with one of these comma-separated prefixes")
     args = p.parse_args()
+    tasks = tuple(t for t in args.tasks.split(",") if t)
     results = {}
     for d in args.dirs:
-        kind, rows = analyse(Path(d))
+        kind, rows = analyse(Path(d), tasks)
         results[d] = {"kind": kind, **summary(rows, kind), "rows": rows}
         print("\n".join(table(f"{d} ({kind})", results[d])))
     if args.json:
