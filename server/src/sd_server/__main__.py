@@ -112,15 +112,10 @@ def main() -> None:
             image_longest=args.exec_image)
     app = create_app(token=args.token, script=partial(default_script, args.step_delay), record=sink,
         media=MediaConfig(audio_sample_rate=args.audio_rate), media_log_interval=args.media_log,
-<<<<<<< HEAD
         backend=backend, grounder=grounder, system_prompt=system_prompt, engine=EngineConfig(unit_seconds=args.unit_seconds, result_frame_wait=args.result_frame_wait if args.result_frame_wait is not None else 0.0 if args.backend == "minicpm" else 0.3,
             result_batch_wait=args.result_batch_wait),
-        max_sessions=1 if args.backend == "minicpm" else None,
-=======
-        backend=backend, grounder=grounder, system_prompt=system_prompt, engine=EngineConfig(unit_seconds=args.unit_seconds, result_frame_wait=args.result_frame_wait if args.result_frame_wait is not None else 0.0 if args.backend == "minicpm" else 0.3),
         max_sessions=args.max_sessions if args.max_sessions is not None else 1 if args.backend == "minicpm" else None,
         public_address=args.public_address, udp_ports=args.udp_ports,
->>>>>>> net
     )
     print(f"listening on http://{args.host}:{args.port}{SIGNALING_PATH}", file=sys.stderr)
     web.run_app(app, host=args.host, port=args.port, print=None)

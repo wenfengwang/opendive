@@ -44,11 +44,8 @@ class EngineConfig:
     sample_rate: int = 16_000
     max_lag_units: int = 3
     result_frame_wait: float = 0.3
-<<<<<<< HEAD
     result_batch_wait: float = 0.0
-=======
     stall_seconds: float = 1.0
->>>>>>> net
 
 
 @dataclass
