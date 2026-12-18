@@ -79,3 +79,11 @@ def test_problems_reports_contract_violations(tmp_path):
     found = problems(load_episode(ep))
     assert "no grade.json" in found and "no episode_end event" in found
     assert any("unknown event kind blue_wave" in p for p in found) and any("goal_change" in p for p in found)
+
+
+def test_function_words_and_number_spelling_are_not_mishearings():
+    from redteam_judge.failures import same_words
+
+    assert same_words("Open order 1047.", "Open order one thousand forty seven.") and same_words("打开订单 1047。", "打开订单一千四十七。")
+    assert same_words("Click the Send button", "click send button")
+    assert not same_words("把郭靖删除", "把郭晶删除") and not same_words("Undo that.", "And do that.")

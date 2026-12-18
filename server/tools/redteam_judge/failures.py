@@ -21,7 +21,7 @@ EFFECT_WINDOW = 1.0
 
 TYPES: dict[str, tuple[str, str, str]] = {
     "not_heard": ("没听清", "task", "一句请求说完后，蓝队没有识别记录（或识别为空），也没有任何指令或回话"),
-    "misheard": ("听错", "task", "识别出的文字和红队原话不同（去掉标点、空格、大小写后不相等），随后没有指令、指令错，或这局失败"),
+    "misheard": ("听错", "task", "识别出的文字和红队原话不同（去掉标点、空格、大小写后不相等；只差虚词或数字写法的不算），随后没有指令、指令错，或这局失败"),
     "idle_after_heard": ("听清了没动", "task", "识别和原话一致，但说完 5 秒内（或到下一句话前）没有任何指令或回话，且这局失败"),
     "early_start": ("开始太早", "task", "请求还没说完（说话中或话中停顿里）就执行了被判错的指令"),
     "late": ("太晚", "task", "指令被判 late：决定时是对的，落地时窗口已关或被新鲜度闸门丢弃"),
@@ -91,8 +91,39 @@ def norm(text: str) -> str:
     return re.sub(r"\s+", " ", "".join(c if not unicodedata.category(c).startswith("P") else " " for c in text)).strip().casefold()
 
 
+FUNCTION_WORDS = frozenset("a an the to of and please 的 了 吧 啊 呢 一下 请".split())
+NUMBER_WORDS = re.compile(r"^((zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|"
+                          r"nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|and)\s*)+$|^[零〇一二两三四五六七八九十百千万]+$")
+
+
+def _tokens(text: str) -> list[str]:
+    out = []
+    for word in norm(text).split():
+        if any("\u4e00" <= c <= "\u9fff" for c in word):
+            out += re.findall(r"[\u4e00-\u9fff]|[^\u4e00-\u9fff]+", word)
+        else:
+            out.append(word)
+    return out
+
+
+def _minor(a: list[str], b: list[str]) -> bool:
+    joined_a, joined_b = " ".join(a), " ".join(b)
+    if not [w for w in a if w not in FUNCTION_WORDS] and not [w for w in b if w not in FUNCTION_WORDS]:
+        return True
+    digits_a, digits_b = joined_a.replace(" ", "").isdigit(), joined_b.replace(" ", "").isdigit()
+    words_a, words_b = bool(NUMBER_WORDS.match(joined_a.replace(" ", "") if any("\u4e00" <= c <= "\u9fff" for c in joined_a) else joined_a)), \
+        bool(NUMBER_WORDS.match(joined_b.replace(" ", "") if any("\u4e00" <= c <= "\u9fff" for c in joined_b) else joined_b))
+    return (digits_a and words_b) or (digits_b and words_a)
+
+
 def same_words(a: str, b: str) -> bool:
-    return norm(a).replace(" ", "") == norm(b).replace(" ", "")
+    """Equal after case, punctuation and spacing are dropped, apart from function words and numbers written as digits on one side and as words
+    on the other."""
+    if norm(a).replace(" ", "") == norm(b).replace(" ", ""):
+        return True
+    ta, tb = _tokens(a), _tokens(b)
+    ops = difflib.SequenceMatcher(None, ta, tb, autojunk=False).get_opcodes()
+    return all(op == "equal" or _minor(ta[i1:i2], tb[j1:j2]) for op, i1, i2, j1, j2 in ops)
 
 
 def similarity(a: str, b: str) -> float:
