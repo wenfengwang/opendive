@@ -30,6 +30,7 @@ from typing import Any
 import av
 import numpy as np
 from aiortc import RTCPeerConnection, codecs
+from aiortc.jitterbuffer import JitterBuffer
 from aiortc.mediastreams import MediaStreamError
 from aiortc.rtcrtpreceiver import RTCRtpReceiver
 from aiortc.rtp import RtcpSrPacket
@@ -74,6 +75,7 @@ class MediaConfig:
     audio_ring_seconds: float = 30.0
     first_frame_timeout: float = 5.0
     clock_sync_timeout: float = 2.0
+    audio_prefetch: int | None = None
 
 
 class VideoFrame:
@@ -323,7 +325,11 @@ class MediaIngest:
         self._started_at = time.monotonic()
 
     def attach(self, pc: RTCPeerConnection, track) -> None:
+        """`audio_prefetch`, when set, replaces aiortc's audio jitter buffer, which holds every packet until 4 complete ones are in
+        (about 60 ms at 20 ms packets), with one that holds until `audio_prefetch` are: less delay, less room for reordering."""
         receiver = next(r for r in pc.getReceivers() if r.track is track)
+        if track.kind == "audio" and self.config.audio_prefetch is not None:
+            receiver._RTCRtpReceiver__jitter_buffer = JitterBuffer(capacity=16, prefetch=self.config.audio_prefetch)
         clock = self.video_clock if track.kind == "video" else self.audio_clock
         self._receivers[track.kind] = receiver
         self._tap_sender_reports(receiver, clock, track.kind == "video")
