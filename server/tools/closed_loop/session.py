@@ -25,6 +25,7 @@ from sd_server.app import CONFIG, SESSIONS, SIGNALING_PATH, create_app
 from sd_server.engine import EngineConfig
 from sd_server.media import MediaConfig
 from sd_server.model.prompt import SYSTEM_PROMPT
+from sd_server.model.qwen_turn import PATIENCE
 from sd_server.simclient import SimClient
 from swift_port import LiveActionGate, capture_unix
 
@@ -59,6 +60,7 @@ class Config:
     turn: str = "silence"
     stop: str = "none"
     turn_seconds: float = 0.25
+    turn_patience: float | None = PATIENCE
     scripted: dict[str, float] = field(default_factory=dict)
 
 
@@ -259,7 +261,7 @@ async def run_episode(ctx: Context, task: Task, cfg: Config, rep: int, workdir: 
     observe = lambda: to_obs(ctx.world.latest(SID), task.app)
     ctx.prompt = prompt_text(cfg.prompt) if cfg.prompt else SYSTEM_PROMPT
     ctx.backend = make_backend(cfg.backend, silence_units=cfg.silence_units, temperature=cfg.temperature, pause=clock.pause, resume=clock.resume,
-                               freeze=cfg.freeze, reminder=cfg.reminder, turn=cfg.turn, stop=cfg.stop, turn_seconds=cfg.turn_seconds, task=task, observe=observe, seed=rep, **cfg.scripted)
+                               freeze=cfg.freeze, reminder=cfg.reminder, turn=cfg.turn, stop=cfg.stop, turn_seconds=cfg.turn_seconds, turn_patience=cfg.turn_patience, task=task, observe=observe, seed=rep, **cfg.scripted)
     ctx.server.app[CONFIG]["system_prompt"] = ctx.prompt
     ctx.server.app[CONFIG]["engine"] = EngineConfig(unit_seconds=cfg.unit_seconds)
 

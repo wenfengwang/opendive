@@ -19,7 +19,8 @@ Point the macOS client at `http://127.0.0.1:8080/realtime/sd` (`LiveWebRTCConfig
 
 | Backend | Flags | What it is | Needs |
 | --- | --- | --- | --- |
-| `qwen` (recommended) | `--turn-policy draft --turn-seconds 0.25 --unit-seconds 0.25 --chat-url URL` | Qwen3-Omni-30B-A3B behind vLLM, one request per spoken request with the frame and the speech; a draft starts after 0.25 s of silence and its pointer and keyboard commands are released when a completeness judge says the sentence is finished | a running vLLM server, about 68 GB of GPU |
+| `qwen` (recommended) | `--turn-policy draft --turn-seconds 0.25 --unit-seconds 0.25 --chat-url URL` | Qwen3-Omni-30B-A3B behind vLLM, one request per spoken request with the frame and the speech; a draft starts after 0.25 s of silence and its pointer and keyboard commands are released when a completeness judge says the sentence is finished, or after 2.5 s of silence if the judge calls it unfinished | a running vLLM server, about 68 GB of GPU |
+| `qwen` | `--turn-patience SECONDS` | how long a draft the judge calls unfinished is held before it is released anyway (default 2.5, longer than the pauses of up to 2.0 s inside a request that the judge waits out); a request the user really left half-finished is then also answered after 2.5 s; `off` holds the draft until the user speaks again, and after 8 s of silence the request is dropped without an answer | the same |
 | `qwen` | `--turn-policy silence --turn-seconds 1.5` | the same model, answering after a fixed silence window (the baseline) | the same |
 | `qwen` | `--stop loop` | the same, and a model that repeats its last click is stopped (`model/stop_policy.py`; the other choices are `reminder`, `judge`, `repeat`, `retry`, `confirm`, `strict`); off by default, measured in `docs/research/explore-i-stop.md` | the same |
 | `minicpm` | `--model DIR` | MiniCPM-o 4.5 deciding and writing coordinates itself; weak clicks | one GPU, 21 GB |

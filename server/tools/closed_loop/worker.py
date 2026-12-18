@@ -14,6 +14,8 @@ import tempfile
 import traceback
 from pathlib import Path
 
+from sd_server.model.qwen_turn import PATIENCE, parse_patience
+
 from .desktop import Desktop
 from .session import Config, Context, run_episode
 from .tasks import HEADLINE, TASKS
@@ -48,7 +50,7 @@ async def main_async(args: argparse.Namespace) -> None:
     out = Path(args.out)
     (out / "history").mkdir(parents=True, exist_ok=True)
     cfg = Config(backend=args.backend, unit_seconds=args.unit_seconds, silence_units=args.silence_units, temperature=args.temperature,
-                 freeze=args.freeze, reminder=args.reminder, turn=args.turn, stop=args.stop, turn_seconds=args.turn_seconds, tempo=args.tempo, gate=args.gate, prompt=args.prompt,
+                 freeze=args.freeze, reminder=args.reminder, turn=args.turn, stop=args.stop, turn_seconds=args.turn_seconds, turn_patience=args.turn_patience, tempo=args.tempo, gate=args.gate, prompt=args.prompt,
                  scripted=json.loads(args.scripted) if args.scripted else {})
     desktop = Desktop(args.display)
     desktop.start()
@@ -95,6 +97,7 @@ def main() -> None:
     p.add_argument("--turn", default="silence", choices=["silence", "draft"], help="silence: TurnBackend with --silence-units; draft: GatedTurnBackend with the draft policy")
     p.add_argument("--stop", default="none", help="stop policy of the draft backend: none, reminder, judge, loop, judge+loop")
     p.add_argument("--turn-seconds", type=float, default=0.25)
+    p.add_argument("--turn-patience", type=parse_patience, default=PATIENCE, help="draft backend: seconds of silence after which a draft the judge holds is released; off: never")
     p.add_argument("--max-episodes", type=int, default=None, help="stop after this many episodes; the process grows with every episode, so a caller restarts it until nothing is left")
     p.add_argument("--tempo", type=float, default=1.0)
     p.add_argument("--gate", default="boundary", choices=["boundary", "swift", "off"])

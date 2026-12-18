@@ -68,8 +68,9 @@ class DraftGate:
     """Draft after `draft_at` seconds of silence and commit after `release_at` once the evidence the flags ask for says complete.
 
     `use_verdict` reads the first line of the draft, `use_judge` the backend's judge; `unfinished` from either keeps the
-    turn open however long it is quiet, except that `patience` seconds of silence commit anyway. With neither flag the
-    draft only hides the model's compute and the commit waits out the window.
+    turn open while it is quiet, until `patience` seconds of silence (never before `release_at`) commit anyway; None keeps
+    it open until the backend gives the turn up. With neither flag the draft only hides the model's compute and the commit
+    waits out the window.
     """
 
     def __init__(self, draft_at: float = 0.25, release_at: float = 0.25, *, use_verdict: bool = False, use_judge: bool = False, patience: float | None = None):
@@ -88,7 +89,7 @@ class DraftGate:
             ready = ready and draft is not None and draft.verdict in ("complete", "none")
         if self.use_judge:
             ready = ready and draft is not None and draft.judged == "complete"
-        late = self.patience is not None and draft is not None and heard.silence >= self.patience - EPSILON
+        late = self.patience is not None and draft is not None and heard.silence >= max(self.patience, self.release_at) - EPSILON
         return Plan(speculate=heard.silence >= self.draft_at - EPSILON, commit=(ready and heard.silence >= self.release_at - EPSILON) or late)
 
 

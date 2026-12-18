@@ -1,12 +1,13 @@
 import threading
 
 import numpy as np
+import pytest
 from PIL import Image
 
 from sd_server.model.backend import Listening, Text, TurnEnd
 from sd_server.model.gated_turn import GatedTurnBackend, Router
 from sd_server.model.turn import TurnBackend
-from sd_server.model.turn_policy import DraftGate, Heard, Judged, Plan, Scripted, SilenceWindow
+from sd_server.model.turn_policy import Draft, DraftGate, Heard, Judged, Plan, Scripted, SilenceWindow
 
 UNIT = 4000
 SPEECH = np.full(UNIT, 0.2, np.float32)
@@ -241,3 +242,85 @@ def test_canonical_audio_does_not_depend_on_the_silence_around_the_speech():
     b = canonical(np.concatenate([np.zeros(6000, np.float32), speech, np.zeros(9000, np.float32)]))
     assert len(a) == len(b) == 3200 + 8000 + 4800 and np.array_equal(a, b)
     assert np.array_equal(canonical(np.zeros(100, np.float32)), np.zeros(100, np.float32))
+
+
+
+def default_draft_backend(answers, judge, **options):
+    from sd_server.model.qwen_turn import qwen_backend
+
+    backend = qwen_backend("http://127.0.0.1:1/v1", "m", "draft", 0.25, **options)
+    backend.respond, backend.judge, backend.warm = Respond(answers), judge, None
+    backend.reset("s")
+    return backend
+
+
+def drafts(backend):
+    return [(t["outcome"], t["judged"]) for t in backend.trace if t["kind"] == "draft"]
+
+
+def test_a_complete_request_the_judge_calls_unfinished_is_released_after_the_patience():
+    backend = default_draft_backend([["click 317,500\n"]], lambda audio: False)
+    out = run(backend, [SPEECH, SPEECH] + [SILENCE] * 14)
+    assert all(events == [Listening()] for events in out[:11])
+    assert out[11] == [Text("click 317,500\n", 0.75), TurnEnd()]
+    assert all(events == [Listening()] for events in out[12:])
+    assert drafts(backend) == [("committed", "unfinished")]
+
+
+def test_without_patience_the_held_draft_is_given_up_and_nothing_is_sent():
+    backend = default_draft_backend([["click 317,500\n"]], lambda audio: False, patience=None)
+    out = run(backend, [SPEECH, SPEECH] + [SILENCE] * 40)
+    assert text(sum(out, [])) == ""
+    assert drafts(backend) == [("discarded: gave up", "unfinished")]
+
+
+@pytest.mark.parametrize("pause_units", [1, 2, 4, 8, 9])
+def test_a_pause_inside_the_request_shorter_than_the_patience_releases_nothing(pause_units):
+    respond = [["click 1,1\n"], ["click 2,2\n"]]
+    backend = default_draft_backend(respond, lambda audio: len(audio) > (2 + pause_units) * UNIT)
+    out = run(backend, [SPEECH, SPEECH] + [SILENCE] * pause_units + [SPEECH, SILENCE, SILENCE])
+    assert text(sum(out[:-2], [])) == ""
+    assert text(out[-2] + out[-1]) == "click 2,2\n"
+    assert backend.respond.calls[-1][0] == (3 + pause_units + 1) * UNIT
+    assert drafts(backend)[-1] == ("committed", "complete")
+    assert all(outcome == "discarded: speech resumed" for outcome, _ in drafts(backend)[:-1])
+
+
+def test_speech_just_before_the_patience_drops_the_held_draft():
+    backend = default_draft_backend([["click 1,1\n"], ["click 2,2\n"]], lambda audio: False)
+    out = run(backend, [SPEECH, SPEECH] + [SILENCE] * 9 + [SPEECH] + [SILENCE] * 9)
+    assert text(sum(out, [])) == ""
+    assert drafts(backend) == [("discarded: speech resumed", "unfinished")]
+    out = run(backend, [SILENCE])
+    assert text(out[0]) == "click 2,2\n"
+    assert backend.respond.calls[-1][0] == 13 * UNIT
+
+
+def test_at_the_patience_a_draft_the_model_itself_answered_with_wait_gives_the_turn_up():
+    backend = default_draft_backend([["wait"]], lambda audio: False)
+    out = run(backend, [SPEECH] + [SILENCE] * 12)
+    assert text(sum(out, [])) == ""
+    assert drafts(backend) == [("gave up", "unfinished")]
+
+
+def test_draft_gate_patience_boundaries():
+    heard = lambda s: Heard(SPEECH, s)
+    held = Draft("complete", "unfinished", 1.0)
+    gate = DraftGate(0.25, 0.25, use_judge=True, patience=2.5)
+    assert gate.decide(heard(2.25), held) == Plan(speculate=True)
+    assert gate.decide(heard(2.5), held) == Plan(speculate=True, commit=True)
+    assert gate.decide(heard(2.5), None) == Plan(speculate=True)
+    assert gate.decide(heard(0.25), Draft("complete", "complete", 0.1)) == Plan(speculate=True, commit=True)
+    assert gate.decide(heard(2.5), Draft("pending", "pending", 2.2)) == Plan(speculate=True, commit=True)
+    assert DraftGate(0.25, 0.25, use_judge=True).decide(heard(7.75), held) == Plan(speculate=True)
+    slow = DraftGate(0.25, 3.0, use_judge=True, patience=2.5)
+    assert slow.decide(heard(2.75), held) == Plan(speculate=True)
+    assert slow.decide(heard(3.0), held) == Plan(speculate=True, commit=True)
+
+
+def test_turn_patience_flag():
+    from sd_server.model.qwen_turn import PATIENCE, parse_patience, qwen_backend
+
+    assert parse_patience("off") is None and parse_patience("1.75") == 1.75
+    assert qwen_backend("http://127.0.0.1:1/v1", "m", "draft", 0.25).policy.patience == PATIENCE == 2.5
+    assert qwen_backend("http://127.0.0.1:1/v1", "m", "draft", 0.25, patience=None).policy.patience is None
