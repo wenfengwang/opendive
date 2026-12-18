@@ -114,3 +114,9 @@ def test_a_bystander_line_the_blue_team_recognised_is_not_a_mishearing(tmp_path)
     (ep / "grade.json").write_text(json.dumps({"success": False, "commands": [{"command_id": "c1", "grade": "correct", "reason": ""}], "tactics": []}))
     v = classify(load_episode(ep))
     assert v.primary.type == "stopped_early" and not any(f.type == "misheard" for f in v.findings)
+
+
+def test_inflections_and_split_long_words_are_heard_but_split_short_words_are_not():
+    assert missing_words("Move the Fix login bug card", "move the fixed login bug card") == []
+    assert missing_words("set the country dropdown to Japan", "set the country drop down to Japan") == []
+    assert missing_words("Rename the notes file to todo.", "Rename the notes filed to do.") == ["todo"]

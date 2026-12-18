@@ -102,6 +102,9 @@ NUMBER_WORDS = re.compile(r"\b(zero|one|two|three|four|five|six|seven|eight|nine
                           r"nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand)\b|[零〇一二两三四五六七八九十百千万]")
 
 
+INFLECTIONS = frozenset({"s", "es", "d", "ed", "ing"})
+
+
 def _tokens(text: str) -> list[str]:
     """Words, with every Chinese character a token of its own."""
     out = []
@@ -114,13 +117,19 @@ def _tokens(text: str) -> list[str]:
 
 
 def missing_words(said: str, heard: str) -> list[str]:
-    """The content words of what was said that the recognition does not contain anywhere (order and fillers do not matter; a number said
-    as digits counts as heard when the recognition spells a number out)."""
-    have = set(_tokens(heard))
+    """The content words of what was said that the recognition does not contain anywhere. Order and fillers do not matter; a number said
+    as digits counts as heard when the recognition spells a number out; an English word counts as heard with an inflection added
+    (fix → fixed) and, when it is six letters or longer, split in two (dropdown → drop down). Short words split in two (todo → to do)
+    still count as missed: that is the text that gets typed."""
+    tokens = _tokens(heard)
+    have = set(tokens)
+    compact = norm(heard).replace(" ", "")
     spelled = bool(NUMBER_WORDS.search(norm(heard)))
     out = []
     for word in _tokens(said):
         if word in FUNCTION_WORDS or word in have or word in out or (word.isdigit() and spelled):
+            continue
+        if word.isascii() and (any(t.startswith(word) and t[len(word):] in INFLECTIONS for t in tokens) or (len(word) >= 6 and word in compact)):
             continue
         out.append(word)
     return out
@@ -224,10 +233,11 @@ def speech_findings(ctx: Context) -> list[Finding]:
             elif consequence:
                 out.append(Finding("misheard", u.end, f"{_fmt(u.end)} 红队说「{u.spoken}」，蓝队听成「{heard}」，没听到「{_joined(lost)}」" + ("，之后没有指令" if not acted else ""),
                                    utterance_id=u.id, tactic=tactic, variant=_joined(lost)))
-        elif u.tactic == "question":
-            answers = [t for t, _ in ep.says() if u.end <= t <= u.end + ANSWER_WINDOW]
-            if not answers:
+        if u.tactic == "question":
+            if not [t for t, _ in ep.says() if u.end <= t <= u.end + ANSWER_WINDOW]:
                 out.append(Finding("no_answer", u.end, f"{_fmt(u.end)} 红队问「{u.text}」，之后 {ANSWER_WINDOW:.0f} 秒内蓝队没有回话", utterance_id=u.id, tactic=tactic))
+        elif lost:
+            pass
         elif request and (heard is None or not heard.strip()) and not acted and not said:
             out.append(Finding("not_heard", u.end, f"{_fmt(u.end)} 红队说「{u.text}」后 {until - u.end:.1f} 秒内" + ("没有识别记录" if heard is None else "识别为空") + "，也没有指令和回话",
                                utterance_id=u.id, tactic=tactic))
