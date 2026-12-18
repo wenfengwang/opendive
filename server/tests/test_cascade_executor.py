@@ -189,6 +189,22 @@ def test_the_executor_prompts_name_the_line_limit_and_the_pointing_mode():
     assert "{" not in grid and "{" not in described
 
 
+def test_the_working_guide_and_the_drag_commands_are_in_the_prompt_only_when_asked():
+    grid, described, bare = executor_prompt(4, guide=True), executor_prompt(4, described=True, guide=True), executor_prompt(4)
+    assert "How to work:" in grid and "write drag X,Y on it, then move X,Y to where it should go, then release" in grid
+    assert 'write drag "description" on it' in described and "drag X,Y" not in described
+    assert grid.index("How to work:") < grid.index("Commands:") and "release                release the held button" in grid
+    assert "How to work:" not in bare and "drag" not in bare and "release" not in bare
+    assert "{" not in grid and "{" not in described
+
+
+def test_the_keep_callback_sees_the_raw_text_including_prose(fake):
+    server = fake(lambda body: Reply(["Sure.\n", "click 1,1\n"]))
+    seen = []
+    assert list(Executor(server.url, "m").stream("S", "go", None, [], [], Token(), keep=seen.append)) == ["click 1,1\n"]
+    assert "".join(seen) == "Sure.\nclick 1,1\n"
+
+
 def test_a_line_cut_by_the_token_limit_on_the_wire_is_not_sent(fake):
     server = fake(lambda body: Reply(["click 1,1\n", 'type "hel'], finish="length"))
     assert list(Executor(server.url, "m").stream("S", "go", None, [], [], Token())) == ["click 1,1\n"]

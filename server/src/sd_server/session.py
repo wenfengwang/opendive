@@ -6,7 +6,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
-from aiortc import RTCConfiguration, RTCPeerConnection, RTCSessionDescription
+from aiortc import RTCConfiguration, RTCPeerConnection, RTCSessionDescription, rtcsctptransport
 
 from . import protocol
 from .media import MediaConfig, MediaIngest
@@ -18,6 +18,22 @@ from .model.commandlang import FrameRef
 from .script import Step
 
 log = logging.getLogger("sd_server")
+
+SCTP_RTO_INITIAL = 0.5
+SCTP_RTO_MIN = 0.4
+
+
+def quick_data_channel_retransmission() -> None:
+    """aiortc keeps RFC 4960's retransmission timer: a lost message waits at least 1 s, 3 s before the first round trip
+    is measured, when nothing is sent after it to trigger a fast retransmission, which is how commands usually go. The
+    Mac's side of the channel is libwebrtc's dcsctp, whose bounds are taken here: initial 500 ms, floor 400 ms, which
+    must stay above the peer's delayed acknowledgement of up to 200 ms. Above the floor the timer follows the measured
+    round trip (smoothed round trip plus four times its variation)."""
+    rtcsctptransport.SCTP_RTO_INITIAL = SCTP_RTO_INITIAL
+    rtcsctptransport.SCTP_RTO_MIN = SCTP_RTO_MIN
+
+
+quick_data_channel_retransmission()
 
 
 @dataclass
@@ -52,10 +68,12 @@ class Session:
         max_pending: int = protocol.MAX_PENDING_RESULTS,
         results_timeout: float = 5.0,
         media: MediaConfig = MediaConfig(),
+        on_close: Callable[[], None] | None = None,
     ):
         self.id = session_id
         self.log = SessionLog()
         self.closed = asyncio.Event()
+        self.opened = asyncio.Event()
         self.script_finished = asyncio.Event()
         self._script = script or []
         self._backend = backend
@@ -68,6 +86,8 @@ class Session:
         self.media = MediaIngest(media, wall=clock)
         self.log.media_frames = self.media.frames_decoded
         self._results_timeout = results_timeout
+        self._on_close = on_close
+        self._created = time.monotonic()
         self._pc = RTCPeerConnection(RTCConfiguration(iceServers=[]))
         self._channel = self._pc.createDataChannel(
             "", ordered=True, negotiated=True, id=protocol.DATA_CHANNEL_ID
@@ -87,6 +107,11 @@ class Session:
         self._pc.on("track", self._on_track)
         self._pc.on("connectionstatechange", self._on_connection_state)
 
+    def silent_for(self) -> float:
+        """Seconds since audio last arrived, or since the session was created if none has."""
+        gap = self.media.audio_gap()
+        return time.monotonic() - self._created if gap is None else gap
+
     async def negotiate(self, offer_sdp: str) -> str:
         await self._pc.setRemoteDescription(RTCSessionDescription(sdp=offer_sdp, type="offer"))
         await self._pc.setLocalDescription(await self._pc.createAnswer())
@@ -98,6 +123,8 @@ class Session:
         if reason and self._channel.readyState == "open":
             self._send(protocol.closed_event(reason))
         self.closed.set()
+        if self._on_close:
+            self._on_close()
         self.media.stop()
         current = asyncio.current_task()
         for task in list(self._tasks):
@@ -121,7 +148,22 @@ class Session:
         self.log.sent.append(event)
         self.log.record("sent", event)
 
+    def expect_open(self, seconds: float) -> None:
+        """Closes the session unless its data channel opens within `seconds`. aiortc's ICE, on the answering side, waits
+        for the client's checks without any limit, so a client that posts an offer and never gets through (UDP blocked,
+        gone, reconnecting elsewhere) would otherwise keep its session and its UDP port for good."""
+
+        async def deadline() -> None:
+            try:
+                await asyncio.wait_for(self.opened.wait(), seconds)
+            except asyncio.TimeoutError:
+                log.warning("session %s: not connected within %.0f s, closed", self.id, seconds)
+                await self.close("not_connected")
+
+        self._spawn(deadline())
+
     def _on_open(self) -> None:
+        self.opened.set()
         self._spawn(self._run_engine() if self._backend else self._run_script())
 
     def _on_connection_state(self) -> None:

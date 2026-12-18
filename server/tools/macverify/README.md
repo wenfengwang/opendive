@@ -33,3 +33,9 @@ The first session after a new signature shows macOS's "bypass the system private
 ## Audio
 
 The client captures through Apple's voice processing (VPIO). On this virtual Mac, VPIO returns silence when the output device is the VM's "Apple Virtual Sound Device", whatever the input. With BlackHole 16ch as the output device and BlackHole 2ch as the input, the microphone signal passes. `setup-mac.sh` sets both.
+
+## Against the public server
+
+`public.sh` (run here, not on the Mac) does the same with the server on the staging VM of `tools/deploy` instead of on the Mac: it rents an InstaBox macOS machine, builds the client there, starts it against `https://<external IP>/realtime/sd` with the token from `~/.config/opendive-net/<vm>.token`, presses Start and Allow (`mac-public.sh`), and runs `remote.py check` from here: session and SDP, media, ping, basic commands, three tasks checked on the Mac (a Finder folder, TextEdit typing, Calculator 12*34 through the clipboard), the still-screen capture time, takeover, voice and a reconnect after a 40 s UDP block. The Mac is deleted when the script exits (`MACVERIFY_KEEP_ON_FAILURE=1` keeps it after a failure; it then deletes itself 6 h after creation). A macOS lease is billed for at least 24 hours.
+
+`computer.text` with several characters reaches Calculator as its first character only; the check types there one key per command.

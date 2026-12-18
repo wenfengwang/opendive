@@ -1,4 +1,5 @@
 import asyncio
+import hmac
 import json
 import logging
 import time
@@ -9,6 +10,7 @@ from typing import Any
 from aiohttp import web
 
 from . import protocol
+from .ice import announce, bind_udp_in
 from .media import MediaConfig
 from .engine import EngineConfig
 from .grounding.base import Grounder
@@ -21,6 +23,7 @@ log = logging.getLogger("sd_server")
 
 SIGNALING_PATH = "/realtime/sd"
 DIAGNOSTICS_PATH = "/diagnostics/media"
+STALE_SESSION_SECONDS = 5.0
 SESSIONS = web.AppKey("sessions", dict)
 CONFIG = web.AppKey("config", dict)
 
@@ -35,14 +38,21 @@ def _bearer(request: web.Request) -> str | None:
     return token if scheme.lower() == "bearer" and token else None
 
 
+def _unauthorized(request: web.Request) -> web.Response | None:
+    expected = request.app[CONFIG]["token"]
+    token = _bearer(request)
+    if token is not None and (expected is None or hmac.compare_digest(token.encode(), expected.encode())):
+        return None
+    return _json_error(
+        ProtocolError(401, "invalid_token", "A valid bearer token is required.", type="authentication_error"),
+        {"WWW-Authenticate": "Bearer"},
+    )
+
+
 async def _signal(request: web.Request) -> web.Response:
     config = request.app[CONFIG]
-    token = _bearer(request)
-    if token is None or (config["token"] is not None and token != config["token"]):
-        return _json_error(
-            ProtocolError(401, "invalid_token", "A valid bearer token is required.", type="authentication_error"),
-            {"WWW-Authenticate": "Bearer"},
-        )
+    if (refused := _unauthorized(request)) is not None:
+        return refused
     try:
         if request.content_type != "application/json":
             raise ProtocolError(415, "unsupported_media_type", "The request body must be application/json.")
@@ -55,7 +65,7 @@ async def _signal(request: web.Request) -> web.Response:
         return _json_error(error)
 
     limit = config["max_sessions"]
-    if limit is not None and sum(1 for s in request.app[SESSIONS].values() if not s.closed.is_set()) >= limit:
+    if limit is not None and not await _room_for_one(request.app, limit):
         return _json_error(ProtocolError(503, "server_busy", "The server is already running its maximum number of sessions.", type="server_error"))
 
     backend = config["backend"]
@@ -69,6 +79,7 @@ async def _signal(request: web.Request) -> web.Response:
         clock=config["clock"],
         max_pending=config["max_pending"],
         media=config["media"],
+        on_close=lambda: request.app[SESSIONS].pop(session.id, None),
     )
     session.log.context = parsed.context
     if config["record"]:
@@ -80,14 +91,31 @@ async def _signal(request: web.Request) -> web.Response:
         await session.close()
         return _json_error(ProtocolError(400, "invalid_offer", "The WebRTC offer could not be applied."))
     request.app[SESSIONS][session.id] = session
+    session.expect_open(config["connect_timeout"])
+    if config["public_address"]:
+        answer = announce(answer, config["public_address"])
     return web.json_response(protocol.session_response(session.id, answer))
 
 
+async def _room_for_one(app: web.Application, limit: int) -> bool:
+    """At the limit, sessions that have had no audio for `STALE_SESSION_SECONDS` make room: the client sends audio all
+    the time, so their client is gone, usually to reconnect after a network change. Their own connection would only
+    notice after ICE consent expires, about 30 s, longer than the client's three reconnect attempts take."""
+    sessions = [s for s in app[SESSIONS].values() if not s.closed.is_set()]
+    if len(sessions) < limit:
+        return True
+    stale = [s for s in sessions if s.silent_for() >= STALE_SESSION_SECONDS]
+    for session in stale:
+        log.warning("session %s: no audio for %.1f s, closed to make room", session.id, session.silent_for())
+    await asyncio.gather(*(s.close("stale") for s in stale))
+    return len(sessions) - len(stale) < limit
+
+
 async def _diagnostics(request: web.Request) -> web.Response:
-    if _bearer(request) is None:
-        return _json_error(ProtocolError(401, "invalid_token", "A valid bearer token is required.", type="authentication_error"))
+    if (refused := _unauthorized(request)) is not None:
+        return refused
     sessions = request.app[SESSIONS]
-    return web.json_response({sid: await s.media.stats() for sid, s in sessions.items() if not s.closed.is_set()})
+    return web.json_response({sid: await s.media.stats() for sid, s in list(sessions.items()) if not s.closed.is_set()})
 
 
 async def _log_media(app: web.Application):
@@ -107,7 +135,15 @@ async def _log_media(app: web.Application):
 
 
 async def _close_sessions(app: web.Application) -> None:
-    await asyncio.gather(*(s.close("server_shutdown") for s in app[SESSIONS].values()))
+    await asyncio.gather(*(s.close("server_shutdown") for s in list(app[SESSIONS].values())))
+
+
+async def _udp_ports(app: web.Application):
+    ports = app[CONFIG]["udp_ports"]
+    undo = bind_udp_in(asyncio.get_running_loop(), ports) if ports else None
+    yield
+    if undo:
+        undo()
 
 
 def create_app(
@@ -124,17 +160,22 @@ def create_app(
     system_prompt: str = "",
     engine: EngineConfig = EngineConfig(),
     max_sessions: int | None = None,
+    public_address: str | None = None,
+    udp_ports: range | None = None,
+    connect_timeout: float = 30.0,
 ) -> web.Application:
     app = web.Application(client_max_size=protocol.MAX_BODY_BYTES)
     config: dict[str, Any] = {
         "token": token, "script": script, "clock": clock, "max_pending": max_pending, "record": record,
         "media": media, "media_log_interval": media_log_interval,
         "backend": backend, "grounder": grounder, "max_sessions": max_sessions, "system_prompt": system_prompt, "engine": engine,
+        "public_address": public_address, "udp_ports": udp_ports, "connect_timeout": connect_timeout,
     }
     app[CONFIG] = config
     app[SESSIONS] = {}
     app.router.add_post(SIGNALING_PATH, _signal)
     app.router.add_get(DIAGNOSTICS_PATH, _diagnostics)
     app.cleanup_ctx.append(_log_media)
+    app.cleanup_ctx.append(_udp_ports)
     app.on_shutdown.append(_close_sessions)
     return app

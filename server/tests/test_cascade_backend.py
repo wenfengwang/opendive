@@ -5,7 +5,7 @@ import pytest
 from PIL import Image
 
 from sd_server.cascade.asr import HttpTranscriber
-from sd_server.cascade.backend import SPOKE_AGAIN, STAGES, CascadeBackend, cascade_backend
+from sd_server.cascade.backend import RECALL, SPOKE_AGAIN, STAGES, CascadeBackend, cascade_backend
 from sd_server.cascade.executor import Executor
 from sd_server.cascade.fake import FakeOpenAI, FakeTranscriber
 from sd_server.cascade.judge import AudioJudge, TextJudge
@@ -256,6 +256,64 @@ def test_an_empty_transcript_and_a_none_answer_send_nothing(models):
     assert feed(backend, SILENCE, 2.0) == [Listening()]
 
 
+def test_the_trace_keeps_the_model_text_that_no_command_came_out_of(models):
+    m = models(act=lambda body: ["I cannot see that button.\n", "none"])
+    backend = backend_for(m, FakeTranscriber("click the blue button"))
+    out = run(backend, [SPEECH, SILENCE, SILENCE])
+    assert text(sum(out, [])) == ""
+    until(lambda: backend.trace[0].get("raw") is not None)
+    assert backend.trace[0]["raw"] == "I cannot see that button.\nnone"
+
+
+def test_with_settle_a_follow_up_waits_while_the_screen_moves_and_at_most_settle_units(models):
+    m = models(act=lambda body: ["click 1,1\n"])
+    backend = backend_for(m, FakeTranscriber("open the photos folder"), settle=0.01, settle_units=2)
+    run(backend, [SPEECH, SILENCE])
+    black, white = Image.new("RGB", (64, 36), "black"), FRAME
+    backend.add_text("Command results: cmd_1: succeeded")
+    backend.prefill(SILENCE, black, 0.75)
+    assert list(backend.generate()) == [Listening()]
+    backend.prefill(SILENCE, black, 1.0)
+    out = list(backend.generate())
+    assert text(out) == "click 1,1\n" and len(m.executor_calls) == 2
+    backend.add_text("Command results: cmd_2: succeeded")
+    for t, frame in ((1.25, white), (1.5, black)):
+        backend.prefill(SILENCE, frame, t)
+        assert list(backend.generate()) == [Listening()]
+    backend.prefill(SILENCE, white, 1.75)
+    assert text(list(backend.generate())) == "click 1,1\n" and len(m.executor_calls) == 3
+
+
+def test_without_settle_a_follow_up_starts_at_once_on_a_moving_screen(models):
+    m = models(act=lambda body: ["click 1,1\n"])
+    backend = backend_for(m, FakeTranscriber("open the photos folder"))
+    run(backend, [SPEECH, SILENCE])
+    backend.add_text("Command results: cmd_1: succeeded")
+    backend.prefill(SILENCE, Image.new("RGB", (64, 36), "black"), 0.75)
+    assert text(list(backend.generate())) == "click 1,1\n"
+
+
+def test_with_recall_a_follow_up_repeats_the_request_it_continues(models):
+    m = models(act=lambda body: ["click 1,1\n"])
+    backend = backend_for(m, FakeTranscriber("search for laptop and open the second result"), recall=True)
+    run(backend, [SPEECH, SILENCE])
+    backend.add_text("Command results: cmd_1: succeeded")
+    feed(backend, SILENCE, 0.75)
+    assert said_in(m.executor_calls[1]) == f"Command results: cmd_1: succeeded\n{RECALL}search for laptop and open the second result"
+    backend.add_text("Command results: cmd_2: succeeded")
+    feed(backend, SILENCE, 1.0)
+    assert said_in(m.executor_calls[2]).endswith(f"{RECALL}search for laptop and open the second result")
+
+
+def test_without_recall_a_follow_up_carries_only_the_results(models):
+    m = models(act=lambda body: ["click 1,1\n"])
+    backend = backend_for(m, FakeTranscriber("search for laptop and open the second result"))
+    run(backend, [SPEECH, SILENCE])
+    backend.add_text("Command results: cmd_1: succeeded")
+    feed(backend, SILENCE, 0.75)
+    assert said_in(m.executor_calls[1]) == "Command results: cmd_1: succeeded"
+
+
 def test_interrupt_cancels_the_running_step_and_the_next_call_says_so(models):
     replies = iter([["click 1,1\n", 1.0, "click 2,2\n"], ["click 3,3\n"]])
     m = models(act=lambda body: next(replies))
@@ -321,5 +379,7 @@ def test_the_factory_wires_the_judges_the_reflex_and_the_gate():
     assert backend.executor.extra == {"chat_template_kwargs": {"enable_thinking": False}} and backend.executor.max_lines == 4
     audio = cascade_backend("u", "m", "a", "r", judge="audio", judge_url="http://127.0.0.1:3/v1", judge_model="qwen3omni", reflex=False, extra={})
     assert isinstance(audio.judge, AudioJudge) and audio.reflex is None and audio.executor.extra == {}
-    off = cascade_backend("u", "m", "a", "r", judge="off", lines=2)
+    assert backend.settle is None and not backend.recall and backend.executor.longest == 1280
+    off = cascade_backend("u", "m", "a", "r", judge="off", lines=2, settle=0.01, recall=True, image_longest=960)
     assert off.judge is None and off.policy.use_judge is False and off.executor.max_lines == 2
+    assert off.settle == 0.01 and off.recall and off.executor.longest == 960

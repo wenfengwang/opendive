@@ -25,8 +25,12 @@ With an `addressee` judge (it needs the completeness judge), a step from speech 
 assistant; the judge's verdict waits for that answer, and speech meant for someone else cancels the step: nothing of it is let
 out and the history records it as answered with `none`.
 
+With `settle`, a follow-up (a step that answers command results or typed text) waits while the screen still changes from one
+unit to the next, for at most `settle_units` units. With `recall`, a follow-up's text ends with the newest request heard.
+
 Requests are cancelled through `calls.Token`, which closes their sockets. `trace` gets one record per step when it starts;
-`times` in it fills in with the wall-clock time of each stage (see `STAGES`) and `outcome` is set when the step ends.
+`times` in it fills in with the wall-clock time of each stage (see `STAGES`), `outcome` is set when the step ends and `raw`
+holds the executor's whole text before any line was filtered out.
 """
 
 import logging
@@ -40,6 +44,7 @@ from PIL import Image
 
 from ..model.backend import BackendEvent, Listening, Text, TurnEnd
 from ..model.gated_turn import Router
+from ..model.stop_policy import frame_change
 from ..model.turn import INTERRUPTED
 from ..model.turn_policy import EPSILON, Draft, DraftGate, Heard, TurnPolicy, silence
 from .asr import RATE, HttpTranscriber, Transcriber, Utterance
@@ -57,6 +62,7 @@ POINTED = frozenset({"click", "double", "rclick", "drag"})
 CORRECTED = "corrected"
 NOT_ADDRESSED = "not addressed"
 SPOKE_AGAIN = "[The user spoke again: your unfinished commands were dropped.]"
+RECALL = "The request you are carrying out: "
 SCREEN_WAIT = 0.1
 SILENCE_FRAME = 320
 STAGES = ("speech_end", "started", "transcribed", "judged", "exec_started", "first_token", "first_line", "committed", "released", "cancel_requested", "ended")
@@ -87,6 +93,7 @@ class _Step:
         self.partial = ""
         self.turn: Turn | None = None
         self.times: dict[str, float] = {}
+        self.raw: list[str] = []
         self.record = {"kind": "step", "source": "follow" if utterance is None else "speech", "times": self.times, "outcome": None}
         owner.trace.append(self.record)
         if speech_end is not None:
@@ -127,7 +134,7 @@ class _Step:
                     for line in self.hit.lines:
                         self.pieces.put(line + "\n")
                     return
-            for line in owner.executor.stream(owner.prompt, self.said, frame, self.texts, history, self.token, self.mark):
+            for line in owner.executor.stream(owner.prompt, self.said, frame, self.texts, history, self.token, self.mark, self.raw.append):
                 self.mark("first_line")
                 self.pieces.put(line)
         except Cancelled:
@@ -137,6 +144,7 @@ class _Step:
         finally:
             if self.judged == "pending" and self.said is None:
                 self._judged("complete")
+            self.record["raw"] = "".join(self.raw)
             self.mark("ended")
             self.pieces.put(END)
 
@@ -250,7 +258,8 @@ class CascadeBackend:
                  speech_rms: float = 0.01, max_audio_seconds: float = 30.0, history_turns: int = 8, give_up_seconds: float = 8.0,
                  early_verbs: Iterable[str] = ("say",), verdict_wait: float = 0.5, slice_seconds: float = 0.2, correction_window: float | None = None,
                  rejoin_window: float | None = None, addressee: Callable[[str, Token], bool] | None = None, screen: ScreenText | None = None,
-                 screen_wait: float = SCREEN_WAIT, trailing_silence: bool = False, clock: Callable[[], float] = time.time):
+                 screen_wait: float = SCREEN_WAIT, trailing_silence: bool = False, settle: float | None = None, settle_units: int = 4, recall: bool = False,
+                 clock: Callable[[], float] = time.time):
         self.transcriber = transcriber
         self.executor = executor
         self.policy = policy
@@ -269,6 +278,9 @@ class CascadeBackend:
         self.screen = screen
         self.screen_wait = screen_wait
         self.trailing_silence = trailing_silence
+        self.settle = settle
+        self.settle_units = settle_units
+        self.recall = recall
         self.clock = clock
         self.trace: list[dict] = []
         self.prompt = ""
@@ -278,6 +290,8 @@ class CascadeBackend:
         self._utterance: Utterance | None = None
         self._frame: Image.Image | None = None
         self._frame_t = 0.0
+        self._previous: Image.Image | None = None
+        self._settling = 0
         self._speaking = False
         self._silent_seconds = 0.0
         self._speech_end: float | None = None
@@ -298,13 +312,15 @@ class CascadeBackend:
         self._interrupted = False
         self._step = self._active = None
         self._reopen = None
+        self._previous = None
+        self._settling = 0
 
     def add_text(self, text: str) -> None:
         self._texts.append(text)
 
     def prefill(self, audio: np.ndarray | None, frame: Image.Image | None, t: float) -> None:
         if frame is not None:
-            self._frame, self._frame_t = frame, t
+            self._previous, self._frame, self._frame_t = self._frame, frame, t
         if audio is None or not len(audio):
             return
         if float(np.sqrt(np.mean(np.square(audio)))) >= self.speech_rms:
@@ -350,8 +366,12 @@ class CascadeBackend:
         if self._interrupted and self._step is not None:
             self._drop_step("interrupted")
         if not self._speaking:
-            if self._texts and not (self._history and self._history[-1].settled):
-                texts = ([INTERRUPTED] if self._interrupted else []) + self._texts
+            if self._texts and not (self._history and self._history[-1].settled) and self._moving():
+                self._settling += 1
+                yield Listening()
+            elif self._texts and not (self._history and self._history[-1].settled):
+                self._settling = 0
+                texts = ([INTERRUPTED] if self._interrupted else []) + self._texts + self._recalled()
                 self._texts, self._interrupted = [], False
                 self._active = self._start(None, None, texts, 0)
                 self._commit(self._active)
@@ -397,6 +417,18 @@ class CascadeBackend:
         self._active = step
         self._commit(step)
         yield from self._stream()
+
+    def _recalled(self) -> list[str]:
+        """With `recall`, a follow-up repeats the newest request heard, so that the model checks every part of it against the screen."""
+        said = next((turn.said for turn in reversed(self._history) if turn.said), None) if self.recall else None
+        return [RECALL + said] if said else []
+
+    def _moving(self) -> bool:
+        """With `settle` set, a follow-up waits while the screen still changes from one unit to the next by at least `settle`
+        (a fraction of pixels, see `frame_change`), for at most `settle_units` units."""
+        if self.settle is None or self._settling >= self.settle_units or self._previous is None or self._frame is None:
+            return False
+        return frame_change(self._previous, self._frame) >= self.settle
 
     def _start(self, utterance: Utterance | None, audio: np.ndarray | None, texts: list[str], consumed: int) -> _Step:
         return _Step(self, utterance, audio, self._frame, self._frame_t, texts, consumed, list(self._history), self._speech_end if utterance else None)
@@ -493,12 +525,14 @@ def cascade_backend(chat_url: str, chat_model: str, asr_url: str, asr_model: str
                     lines: int = 4, history_turns: int = 8, judge: str = "text", judge_url: str | None = None, judge_model: str | None = None,
                     reflex: bool = True, reflex_rules: str | None = None, seconds: float = 0.25, patience: float | None = 2.5,
                     correction_window: float | None = None, rejoin_window: float | None = None, addressee: str = "off", screen_words: str = "off",
-                    speculate_at: float = 0.25, trailing_silence: bool = False, early_lines: bool = False, image_longest: int = 1280) -> CascadeBackend:
+                    settle: float | None = None, recall: bool = False, image_longest: int = 1280, speculate_at: float = 0.25, trailing_silence: bool = False,
+                    early_lines: bool = False) -> CascadeBackend:
     """`judge`: `text` asks the executor's server about the transcript, `audio` asks an audio model (`judge_url`, `judge_model`) about the speech,
     `off` releases after `seconds` of silence without a judge. `addressee`: `text` also asks the executor's server whether the transcript was
     meant for the assistant (needs a judge); `off` does not. `screen_words`: `ocr` reads the screen when speech starts, gives its short lines
     to the recognizer as context and replaces sound-alike spans of the transcript with on-screen phrases (`screen_words.correct`); `off` does
-    neither. `speculate_at`: seconds of silence after which a step starts (transcription, judge and executor), while its pointer,
+    neither. `settle`: hold a follow-up call while the screen is still moving (the fraction of pixels changed since the previous unit at
+    which it counts as moving, see `CascadeBackend._moving`); None: never. `recall`: every follow-up call repeats the request it continues. `speculate_at`: seconds of silence after which a step starts (transcription, judge and executor), while its pointer,
     key and typing lines still wait for the commit after `seconds`; below `seconds` the step is a speculation that new speech
     throws away. `trailing_silence`: the quiet 20 ms frames at the end of a loud unit count as silence already. `early_lines`: a click
     line leaves as soon as its second coordinate is complete, without waiting for the newline (`executor.command_lines`).
@@ -520,4 +554,6 @@ def cascade_backend(chat_url: str, chat_model: str, asr_url: str, asr_model: str
         screen=screen,
         screen_wait=SCREEN_WAIT,
         trailing_silence=trailing_silence,
+        settle=settle,
+        recall=recall,
     )

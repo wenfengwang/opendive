@@ -3,7 +3,7 @@
 The API key is read from ~/.config/gemini/api-key on every client construction and sent only in the `x-goog-api-key` header, never in
 a URL, an error message or a file. Cost is computed from the response's usageMetadata (prompt tokens at the input price, candidate and
 thought tokens at the output price) with the prices below, which are the paid-tier list prices on ai.google.dev/gemini-api/docs/pricing
-as read on 2026-12-18 (gemini-3.8-flash: the rate in force through 2026-12-31). Every call is appended to the ledger (one per user by default, shared by
+as read on 2026-12-18 (gemini-3.8-flash: the rate in force through 2026-12-31; gemini-3.5-transcribe: the audio input price). Every call is appended to the ledger (one per user by default, shared by
 all rounds and archives); a call is refused once the ledger's total reaches the cap.
 """
 
@@ -24,8 +24,9 @@ PRICES = {
     "gemini-3.1-pro-preview": (2.00, 12.00),
     "gemini-3.5-flash-lite": (0.30, 2.50),
     "gemini-3-flash-preview": (0.50, 3.00),
+    "gemini-3.5-transcribe": (2.00, 12.00),
 }
-CAP_USD = 40.0
+CAP_USD = 55.0
 
 
 class BudgetExceeded(RuntimeError):
@@ -82,6 +83,10 @@ def image_part(jpeg: bytes) -> dict:
     return {"inline_data": {"mime_type": "image/jpeg", "data": base64.b64encode(jpeg).decode()}}
 
 
+def audio_part(wav: bytes) -> dict:
+    return {"inline_data": {"mime_type": "audio/wav", "data": base64.b64encode(wav).decode()}}
+
+
 class Gemini:
     def __init__(self, model: str, ledger: Ledger, key_file: Path = KEY_FILE, timeout: float = 180.0, retries: int = 3):
         if model not in PRICES:
@@ -92,9 +97,9 @@ class Gemini:
         self.retries = retries
         self._key = Path(key_file).read_text().strip()
 
-    def generate(self, parts: list[dict], *, tag: str, schema: dict | None = None) -> tuple[str, Usage]:
+    def generate(self, parts: list[dict], *, tag: str, schema: dict | None = None, mime: str = "application/json") -> tuple[str, Usage]:
         self.ledger.check()
-        config: dict[str, Any] = {"responseMimeType": "application/json"}
+        config: dict[str, Any] = {"responseMimeType": mime}
         if schema:
             config["responseSchema"] = schema
         body = json.dumps({"contents": [{"role": "user", "parts": parts}], "generationConfig": config}).encode()

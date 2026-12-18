@@ -17,7 +17,7 @@ build-backend = "setuptools.build_meta"
 where = ["src"]
 
 [tool.setuptools.package-data]
-"sd_server.cascade" = ["*.json"]
+"sd_server.cascade" = ["*.json", "*.txt"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

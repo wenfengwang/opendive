@@ -23,10 +23,7 @@ class Script:
 
     @property
     def text(self) -> str:
-        out = self.segments[0]
-        for pause, segment in zip(self.pauses, self.segments[1:]):
-            out += " … " + segment if pause >= 0.6 else " " + segment
-        return out
+        return " ".join(self.segments)
 
 
 EMOTIONS = {
@@ -68,6 +65,9 @@ def script(text: str, lang: str, style: Style, seed: int, native_emotion: bool =
     units = _fillers(units, lang, level, rng)
     if rng.random() < 0.7 * level:
         opener = rng.choice(OPENERS[lang])
+        first = units[0]
+        if lang == "en" and len(first) > 1 and first[1:2].islower() and first != "I":
+            units[0] = first[0].lower() + first[1:]
         units.insert(0, opener + ("," if lang == "en" else "，"))
     segments, pauses = _split(units, lang, level, pause_scale, rng)
     return Script(tuple(segments), tuple(pauses), rate, volume)
@@ -103,8 +103,8 @@ def _fillers(units: list[str], lang: str, level: float, rng: random.Random) -> l
     for slot in sorted(rng.sample(slots, min(count, len(slots))), reverse=True):
         filler = rng.choice(FILLERS[lang])
         units.insert(slot, f"{filler}," if lang == "en" else f"{filler}，")
-        if lang == "en" and not units[slot - 1].endswith((",", ".", "?", "!")):
-            units[slot - 1] += ","
+        if not units[slot - 1].endswith((",", ".", "?", "!", "，", "。", "？", "！", "…", "—")):
+            units[slot - 1] += "," if lang == "en" else "，"
     return units
 
 
@@ -133,7 +133,7 @@ def _restart(units: list[str], lang: str, level: float, rng: random.Random) -> l
     if not restart:
         return units
     mark = "—" if lang == "en" else "……"
-    return units[:end] + [restart + mark] + units[start:]
+    return units[:start] + [restart + mark] + units[start:]
 
 
 def _split(units: list[str], lang: str, level: float, pause_scale: float, rng: random.Random) -> tuple[list[str], list[float]]:
@@ -149,4 +149,8 @@ def _split(units: list[str], lang: str, level: float, pause_scale: float, rng: r
                 pauses.append(round(pause_scale * (0.3 + 1.1 * level * rng.random()), 3))
             segments.append(segment)
         prev = cut
+    trail = "..." if lang == "en" else "……"
+    for i in range(len(segments) - 1):
+        if not segments[i].endswith((".", "?", "!", "。", "？", "！", "…", "—")):
+            segments[i] = segments[i].rstrip(",，、 ") + trail
     return segments, pauses

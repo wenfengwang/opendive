@@ -4,12 +4,13 @@ Run from server/ with PYTHONPATH=tools:src.
 
     python -m redteam_judge check RUN
     python -m redteam_judge judge RUN [--archive DIR] [--soft] [--judges A:gemini-3.8-flash,...] [--main JUDGE] [--no-state] [--cap USD] [--ledger FILE]
-                                      [--regression SET] [--against COMMIT] [--out DIR]
-    python -m redteam_judge freeze RUN --regression SET [--per-signature 1] [--dry-run]     (calls the engine's redteam.modes.freeze)
+                                      [--regression SET] [--against COMMIT] [--out DIR] [--headline FILE]
+    python -m redteam_judge freeze RUN --regression SET [--min-total 50] [--max-per-group 5] --engine-commit SHA [--dry-run]   (calls redteam.modes.freeze)
     python -m redteam_judge diff --regression SET OLD NEW
     python -m redteam_judge scoreboard RUN --scoreboard ../docs/plan/SCOREBOARD.md --gpu TEXT [--note TEXT]
     python -m redteam_judge samples OUT [--regress SET]
     python -m redteam_judge convert SRC OUT --run-id ID --commit SHA --backend TEXT [--suite s2|s3]
+    python -m redteam_judge voicecheck RUN [--episodes IDS] [--hearing-failures]
 
 `judge` writes RUN/judge/ (verdicts.json, clusters.json, slices.json, soft.json, summary.json, report.md, report.html) and records the
 round in the archive (default: RUN/../archive), which is where failure groups get their first round and judge answers are cached.
@@ -21,8 +22,8 @@ import json
 import sys
 from pathlib import Path
 
-from . import convert, regression, report, samples, scoreboard, soft
-from .analysis import Analysis, Rate, analyze, save
+from . import convert, regression, report, samples, scoreboard, soft, voicecheck
+from .analysis import Analysis, analyze, save
 from .clusters import Archive
 from .gemini import CAP_USD, LEDGER, Ledger
 from .record import load_run, problems
@@ -44,6 +45,7 @@ def run_soft(a: Analysis, archive: Archive, specs: list[soft.JudgeSpec], main: s
     errors = sum("error" in r for per in results.values() for r in per.values())
     return {"judges": names, "main": main, "with_state": with_state, "prompt_version": soft.PROMPT_VERSION, "results": results, "errors": errors,
             "summary": soft.summary(results, main), "agreement": pairs, "calibration": {n: soft.calibration(results, truth, n) for n in names},
+            "to_review": soft.disagreements(results, truth, main),
             "costs": soft.costs(results), "ledger_total": ledger.total(), "cap": cap}
 
 
@@ -52,13 +54,12 @@ def summary_of(a: Analysis) -> dict:
     hours = run.wall_hours
     new = sum(c.new for c in a.clusters)
     out = {"run_id": run.id, "mode": run.mode, "started": run.started, "ended": run.ended, "blue": run.blue, "sample": run.sample,
-           "converted": bool(run.meta.get("converted_from")), "episodes": len(run.episodes), "success": a.overall.text(), "not_failed": a.not_failed.text(),
+           "converted": bool(run.meta.get("converted_from")), "episodes": len(run.episodes), "success": a.overall.text(), "success_without_suspect_voices": a.overall_without_suspect_voices.text(),
+           "suspect_voice_episodes": len(a.suspect_voice_episodes), "not_failed": a.not_failed.text(),
            "clusters": len(a.clusters), "new_clusters": new, "new_clusters_per_hour": new / hours if hours else None, "wall_hours": hours,
-           "red_faults": len(a.red_faults), "crashed": len(run.crashed), "red_brain_usd": round(a.red_brain_usd, 4)}
+           "undecided": len(a.undecided), "red_faults": len(a.red_faults), "red_pronunciation": len(a.red_pronunciation), "crashed": len(run.crashed), "red_brain_usd": round(a.red_brain_usd, 4)}
     if a.soft:
-        c = a.soft["calibration"][a.soft["main"]]
-        out["soft"] = {"main": a.soft["main"], "means": {soft.RUBRIC[k][0]: v["mean"] for k, v in a.soft["summary"].items()},
-                       "false_success": Rate(c["judge_yes_checker_fail"], c["judge_yes"]).text(), "cost": a.soft["costs"]["total"]}
+        out["soft"] = {"main": a.soft["main"], "means": {soft.RUBRIC[k][0]: v["mean"] for k, v in a.soft["summary"].items()}, "cost": a.soft["costs"]["total"]}
     if a.regression:
         out["regression"] = {k: a.regression[k] for k in ("set", "cases", "recorded", "pass_now", "diff") if k in a.regression}
     return out
@@ -67,7 +68,10 @@ def summary_of(a: Analysis) -> dict:
 def cmd_judge(args) -> None:
     run = load_run(Path(args.run))
     archive = Archive(Path(args.archive) if args.archive else run.dir.parent / "archive")
-    a = analyze(run, archive)
+    a = analyze(run, archive, tuple(args.phases.split(",", 2)) if args.phases else None)
+    if args.headline:
+        a.headline = Path(args.headline).read_text()
+    a.media = args.media
     if args.soft:
         specs = [soft.JudgeSpec.parse(x) for x in args.judges.split(",")]
         a.soft = run_soft(a, archive, specs, args.main or specs[0].name, not args.no_state, args.cap, Path(args.ledger), args.workers)
@@ -93,14 +97,17 @@ def cmd_freeze(args) -> None:
     run = load_run(Path(args.run))
     a = analyze(run, None)
     rs = regression.RegressionSet(Path(args.regression))
-    picks = rs.select(a, args.per_signature)
+    picks = rs.select(a, args.min_total, args.max_per_group)
     for ep, sig, key in picks:
         print(f"{ep.id}\t{sig}\t{a.verdicts[ep.id].primary.evidence}")
+    print(f"{len(picks)} picks")
     if args.dry_run or not picks:
         return
+    if not args.engine_commit:
+        raise SystemExit("--engine-commit is required to freeze")
     from redteam.modes import freeze
 
-    made = rs.freeze(a, picks, freeze)
+    made = rs.freeze(a, picks, freeze, args.engine_commit)
     print(" ".join(made))
 
 
@@ -133,10 +140,16 @@ def main() -> None:
     j.add_argument("--regression")
     j.add_argument("--against")
     j.add_argument("--out")
+    j.add_argument("--media", choices=("full", "compact"), default="full",
+                   help="compact: 8 frames and 20 s of audio around the failure for failed episodes, one frame for the others (for rounds of hundreds)")
+    j.add_argument("--phases", help="FIRST_ID,LABEL_BEFORE,LABEL_AFTER: slice a round whose red-team configuration changed at episode FIRST_ID")
+    j.add_argument("--headline", help="a Markdown file whose text opens report.md and report.html (the round's summary in a few sentences)")
     f = sub.add_parser("freeze")
     f.add_argument("run")
     f.add_argument("--regression", required=True)
-    f.add_argument("--per-signature", type=int, default=1)
+    f.add_argument("--min-total", type=int, default=0, help="top the picks up from the largest groups to at least this many")
+    f.add_argument("--max-per-group", type=int, default=regression.MAX_PER_GROUP)
+    f.add_argument("--engine-commit", help="the rtcore commit whose freeze is called (required unless --dry-run)")
     f.add_argument("--dry-run", action="store_true")
     d = sub.add_parser("diff")
     d.add_argument("--regression", required=True)
@@ -151,9 +164,10 @@ def main() -> None:
     s.add_argument("--note", default="")
     sub.add_parser("samples", add_help=False)
     sub.add_parser("convert", add_help=False)
-    if len(sys.argv) > 1 and sys.argv[1] in ("convert", "samples"):
+    sub.add_parser("voicecheck", add_help=False)
+    if len(sys.argv) > 1 and sys.argv[1] in ("convert", "samples", "voicecheck"):
         command = sys.argv.pop(1)
-        (convert.main if command == "convert" else samples.main)()
+        {"convert": convert.main, "samples": samples.main, "voicecheck": voicecheck.main}[command]()
         return
     args = p.parse_args()
     if args.cmd == "judge":

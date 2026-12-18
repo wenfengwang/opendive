@@ -2,6 +2,7 @@ import json
 import os
 import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Iterator
@@ -82,6 +83,7 @@ class _Engine:
     model = ""
     native_rate = True
     native_emotion = False
+    stochastic = True
 
     def __init__(self):
         self.ledger = Ledger(home() / "elevenlabs" / "usage.jsonl", int(os.environ.get("ELEVENLABS_CHAR_BUDGET", "150000")))
@@ -100,11 +102,20 @@ class _Engine:
             body["seed"] = spec.params["seed"]
         return body
 
-    def _post(self, spec: VoiceSpec, text: str, rate: float, emotion: str | None, stream: bool):
+    def _post(self, spec: VoiceSpec, text: str, rate: float, emotion: str | None, stream: bool, attempts: int = 4):
         body = self._body(spec, self._text(text, emotion), rate)
         self.ledger.spend(len(body["text"]), self.model, spec.id)
         path = f"/v1/text-to-speech/{spec.params['voice_id']}" + ("/stream" if stream else "")
-        return urllib.request.urlopen(_request("POST", path, body, "?output_format=pcm_16000"), timeout=120)
+        for attempt in range(attempts):
+            try:
+                return urllib.request.urlopen(_request("POST", path, body, "?output_format=pcm_16000"), timeout=60)
+            except urllib.error.HTTPError as error:
+                if error.code not in (409, 429) and error.code < 500 or attempt == attempts - 1:
+                    raise
+            except (urllib.error.URLError, TimeoutError):
+                if attempt == attempts - 1:
+                    raise
+            time.sleep(2 ** (attempt + 1))
 
     def _rest(self, audio: np.ndarray, rate: float) -> np.ndarray:
         if not self.native_rate:
