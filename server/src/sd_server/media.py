@@ -24,12 +24,12 @@ import threading
 import time
 from collections import deque
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 import av
 import numpy as np
-from aiortc import RTCPeerConnection
+from aiortc import RTCPeerConnection, codecs
 from aiortc.mediastreams import MediaStreamError
 from aiortc.rtcrtpreceiver import RTCRtpReceiver
 from aiortc.rtp import RtcpSrPacket
@@ -40,6 +40,29 @@ log = logging.getLogger("sd_server")
 
 VIDEO_CLOCK_RATE = 90_000
 AUDIO_CLOCK_RATE = 48_000
+H264_CONSTRAINED_HIGH = "640c1f"
+
+
+def accept_h264_high() -> None:
+    """Lets answers pick Constrained High H.264, which the macOS client offers first.
+
+    aiortc lists only Baseline profiles and answers with the offer's codecs it lists, in the offer's order.
+    Receiving needs nothing else: its decoder is libavcodec's, which decodes every profile, and this server never
+    sends video.
+    """
+    video = codecs.CODECS["video"]
+    if any(c.parameters.get("profile-level-id") == H264_CONSTRAINED_HIGH for c in video):
+        return
+    base = next(c for c in video if c.mimeType == "video/H264" and c.parameters.get("packetization-mode") == "1")
+    rtx = next(c for c in video if c.mimeType == "video/rtx" and c.parameters.get("apt") == base.payloadType)
+    payload_type = max(c.payloadType for c in video) + 1
+    video += [
+        replace(base, payloadType=payload_type, parameters={**base.parameters, "profile-level-id": H264_CONSTRAINED_HIGH}),
+        replace(rtx, payloadType=payload_type + 1, parameters={"apt": payload_type}),
+    ]
+
+
+accept_h264_high()
 
 
 @dataclass(frozen=True)

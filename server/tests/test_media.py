@@ -9,11 +9,14 @@ import aiortc.clock
 import av
 import numpy as np
 import pytest
-from aiortc import MediaStreamTrack
+from aiortc import MediaStreamTrack, RTCPeerConnection, RTCRtpSender
+from aiortc.codecs.h264 import H264Decoder
+from aiortc.jitterbuffer import JitterFrame
 
 from sd_server import clocks
 from sd_server.media import AudioRing, FrameRing, MediaConfig, VideoFrame
 from sd_server.script import Step, commands, ready
+from sd_server.session import Session
 from sd_server.simclient import NumberedVideoTrack, ToneAudioTrack, read_frame_number
 
 from conftest import TOKEN
@@ -312,3 +315,56 @@ async def test_diagnostics_endpoint_reports_the_media_state(serve, clients):
     assert report["clock"]["basis"] == clocks.BASIS_SENDER_REPORT
     assert abs(report["clock"]["client_minus_server_ms"]) < 50
     print("\ndiagnostics:", report)
+
+
+def video_payloads(sdp: str) -> list[tuple[str, str]]:
+    lines = sdp.splitlines()
+    section = lines[next(i for i, l in enumerate(lines) if l.startswith("m=video ")):]
+    section = section[:next((i for i, l in enumerate(section[1:], 1) if l.startswith("m=")), len(section))]
+    order = section[0].split()[3:]
+    fmtp = {l.split()[0].removeprefix("a=fmtp:"): l.split(" ", 1)[1] for l in section if l.startswith("a=fmtp:")}
+    rtpmap = {l.split()[0].removeprefix("a=rtpmap:"): l.split()[1] for l in section if l.startswith("a=rtpmap:")}
+    return [(rtpmap[pt], fmtp.get(pt, "")) for pt in order]
+
+
+async def offer_like_the_macos_client() -> tuple[RTCPeerConnection, str]:
+    pc = RTCPeerConnection()
+    pc.createDataChannel("", negotiated=True, id=0)
+    h264 = [c for c in RTCRtpSender.getCapabilities("video").codecs if c.mimeType == "video/H264"]
+    by_profile = {c.parameters["profile-level-id"]: c for c in h264}
+    pc.addTransceiver("video", direction="sendonly").setCodecPreferences([by_profile["640c1f"], by_profile["42e01f"]])
+    pc.addTransceiver("audio", direction="sendrecv")
+    await pc.setLocalDescription(await pc.createOffer())
+    return pc, pc.localDescription.sdp
+
+
+async def test_answer_takes_constrained_high_h264_when_the_offer_prefers_it():
+    pc, offer = await offer_like_the_macos_client()
+    assert "profile-level-id=640c1f" in video_payloads(offer)[0][1]
+    session = Session("s")
+    try:
+        answer = await session.negotiate(offer)
+    finally:
+        await session.close()
+        await pc.close()
+    first = video_payloads(answer)[0]
+    assert first[0] == "H264/90000" and "profile-level-id=640c1f" in first[1] and "packetization-mode=1" in first[1]
+
+
+def test_constrained_high_h264_decodes_like_the_receiver_does():
+    encoder = av.CodecContext.create("libx264", "w")
+    encoder.width, encoder.height, encoder.pix_fmt = 320, 192, "yuv420p"
+    encoder.time_base = fractions.Fraction(1, 15)
+    encoder.options = {"profile": "high", "tune": "zerolatency"}
+    image = np.zeros((192, 320, 3), dtype=np.uint8)
+    packets = []
+    for index in range(5):
+        image[:, : 64 * (index + 1)] = 255
+        frame = av.VideoFrame.from_ndarray(image, format="rgb24").reformat(format="yuv420p")
+        frame.pts = index
+        packets += encoder.encode(frame)
+    packets += encoder.encode(None)
+    decoder = H264Decoder()
+    decoded = [f for i, p in enumerate(packets) for f in decoder.decode(JitterFrame(bytes(p), i))]
+    assert decoder.codec.profile == "High"
+    assert len(decoded) == 5 and (decoded[0].width, decoded[0].height) == (320, 192)
