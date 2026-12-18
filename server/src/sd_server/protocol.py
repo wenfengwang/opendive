@@ -25,6 +25,8 @@ POINTER_PRESS_COMMANDS = frozenset({"computer.click", "computer.drag"})
 # starts. A press that brings another app forward takes effect only after the client's main run loop turns.
 KEYBOARD_COMMANDS = frozenset({"computer.text", "computer.press", "computer.hotkey", "computer.hold"})
 FOCUS_SETTLE_MS = 200
+# The client reports "no reply" when no event at all arrives within 15 s of the end of the user's speech.
+SILENCE_RECEIPT_SECONDS = 5.0
 RESULT_CODE = re.compile(r"[a-z0-9_-]+")
 
 
@@ -138,6 +140,10 @@ def error_event(
 
 def accepted_event(client_event_id: str) -> dict[str, Any]:
     return {"type": "input.accepted", "client_event_id": client_event_id, "delivery": "inference_transport"}
+
+
+def audio_accepted_event() -> dict[str, Any]:
+    return {"type": "input.accepted", "input": "audio", "delivery": "inference_transport"}
 
 
 def closed_event(reason: str) -> dict[str, Any]:

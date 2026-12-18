@@ -309,3 +309,56 @@ async def test_the_focus_settle_sleep_reaches_the_client_but_not_the_model(serve
     assert ready == [("cmd_1", "computer.click"), ("settle_1", "computer.sleep"), ("cmd_2", "computer.text")]
     fed = [text for call in backend.calls for text in call.texts if text.startswith("Command results")]
     assert "settle" not in " ".join(fed) and "cmd_1" in " ".join(fed)
+
+
+def receipts(client):
+    return [e for e in client.events if e["type"] == "input.accepted" and e.get("input") == "audio"]
+
+
+async def longest_quiet(client, seconds):
+    count, changed, longest = len(client.events), time.monotonic(), 0.0
+    deadline = changed + seconds
+    while time.monotonic() < deadline:
+        await asyncio.sleep(0.02)
+        if len(client.events) != count:
+            count, longest, changed = len(client.events), max(longest, time.monotonic() - changed), time.monotonic()
+    return max(longest, time.monotonic() - changed)
+
+
+async def test_a_silent_model_still_gets_an_event_to_the_client_well_inside_its_reply_watchdog(serve, clients, monkeypatch):
+    from sd_server import protocol
+
+    monkeypatch.setattr(protocol, "SILENCE_RECEIPT_SECONDS", 0.5)
+    backend = FakeBackend([None] * 40)
+    session, client, _ = await start(serve, clients, backend)
+    await until(lambda: receipts(client))
+    assert await longest_quiet(client, 3.0) <= 0.5 + 3 * UNIT
+    first = receipts(client)[0]
+    assert first == {"event_id": first["event_id"], "type": "input.accepted", "input": "audio", "delivery": "inference_transport"}
+    assert {e["type"] for e in client.events} == {"session.created", "input.accepted"}
+
+
+async def test_no_receipt_while_the_model_writes_commands_or_is_still_working(serve, clients, monkeypatch):
+    from sd_server import protocol
+
+    monkeypatch.setattr(protocol, "SILENCE_RECEIPT_SECONDS", 0.0)
+    backend = FakeBackend(["click 1,1\n"] * 40)
+    session, client, _ = await start(serve, clients, backend)
+    await until(lambda: session.engine is not None and len(session.engine.timings) >= 6)
+    assert receipts(client) == []
+
+    class Working(FakeBackend):
+        def generate(self):
+            return iter(())
+
+    working = Working([])
+    session, client, _ = await start(serve, clients, working)
+    await until(lambda: session.engine is not None and len(session.engine.timings) >= 6)
+    assert receipts(client) == []
+
+
+def test_the_receipt_interval_plus_the_engines_lag_stays_inside_the_clients_15_s_watchdog():
+    from sd_server import protocol
+
+    config = EngineConfig()
+    assert protocol.SILENCE_RECEIPT_SECONDS + (config.max_lag_units + 1) * config.unit_seconds < 15

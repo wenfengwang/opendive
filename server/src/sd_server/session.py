@@ -78,6 +78,7 @@ class Session:
         self._seen_event_ids: set[str] = set()
         self._event_count = 0
         self._batch_seq = 0
+        self._last_sent = time.monotonic()
         self._last_press: str | None = None
         self._last_press_answered: float | None = None
         self._settles: set[str] = set()
@@ -116,6 +117,7 @@ class Session:
         self._event_count += 1
         event = {"event_id": f"event_{self._event_count}", **event}
         self._channel.send(protocol.encode_event(event))
+        self._last_sent = time.monotonic()
         self.log.sent.append(event)
         self.log.record("sent", event)
 
@@ -147,12 +149,17 @@ class Session:
         await self.media.wait_ready()
         self.engine = Engine(
             self._backend, self.media, self._emit_updates, self._system_prompt, self._engine_config, self._grounder, clock=self._clock,
+            silent=self._model_silent,
         )
         if self.log.context:
             self.engine.add_text(f"User context: {self.log.context}")
         for text in self.log.text_appends:
             self.engine.add_text(text)
         await self.engine.run()
+
+    def _model_silent(self) -> None:
+        if time.monotonic() - self._last_sent >= protocol.SILENCE_RECEIPT_SECONDS:
+            self._send(protocol.audio_accepted_event())
 
     async def _all_answered(self) -> None:
         while self._pending:

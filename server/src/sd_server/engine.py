@@ -63,6 +63,7 @@ class Engine:
     config: EngineConfig = EngineConfig()
     grounder: Grounder | None = None
     clock: Callable[[], float] = time.time
+    silent: Callable[[], None] | None = None
     parser: CommandParser = field(default_factory=CommandParser)
     timings: list[UnitTiming] = field(default_factory=list)
     skipped_units: int = 0
@@ -160,12 +161,14 @@ class Engine:
         decided = (ref, image)
         started = time.perf_counter()
         task = loop.run_in_executor(None, work)
+        failed = False
         while True:
             event, at = await events.get()
             if event is None:
                 break
             if isinstance(event, Exception):
                 log.error("backend failed on unit %d: %r", index, event)
+                failed = True
                 break
             if isinstance(event, Listening):
                 timing.listened = True
@@ -179,6 +182,8 @@ class Engine:
             elif isinstance(event, TurnEnd) and not self._interrupted:
                 await self._send(self.parser.finish_line(), timing, *decided)
         await task
+        if self.silent is not None and audio is not None and timing.listened and not timing.text and not failed:
+            self.silent()
 
     async def _send(self, updates: list[dict[str, Any]], timing: UnitTiming, ref: FrameRef, image: Image.Image) -> None:
         if not updates:
