@@ -169,7 +169,7 @@ class _Step:
 class CascadeBackend:
     def __init__(self, transcriber: Transcriber, executor: Executor, policy: TurnPolicy, *, judge: Judge | None = None, reflex: Reflex | None = None,
                  speech_rms: float = 0.01, max_audio_seconds: float = 30.0, history_turns: int = 8, give_up_seconds: float = 8.0,
-                 early_verbs: Iterable[str] = ("say",), verdict_wait: float = 0.5, slice_seconds: float = 0.2, pre_roll_seconds: float = 0.0,
+                 early_verbs: Iterable[str] = ("say",), verdict_wait: float = 0.5, slice_seconds: float = 0.2,
                  screen: ScreenText | None = None, screen_wait: float = SCREEN_WAIT, clock: Callable[[], float] = time.time):
         self.transcriber = transcriber
         self.executor = executor
@@ -183,7 +183,6 @@ class CascadeBackend:
         self.early_verbs = frozenset(early_verbs)
         self.verdict_wait = verdict_wait
         self.slice_seconds = slice_seconds
-        self.pre_roll_samples = int(pre_roll_seconds * RATE)
         self.screen = screen
         self.screen_wait = screen_wait
         self.clock = clock
@@ -192,7 +191,6 @@ class CascadeBackend:
         self._history: list[Turn] = []
         self._texts: list[str] = []
         self._audio: list[np.ndarray] = []
-        self._before = np.zeros(0, np.float32)
         self._utterance: Utterance | None = None
         self._frame: Image.Image | None = None
         self._frame_t = 0.0
@@ -211,7 +209,6 @@ class CascadeBackend:
         self.trace.clear()
         self.policy.reset()
         self._history, self._texts = [], []
-        self._before = np.zeros(0, np.float32)
         self._end_utterance()
         self._interrupted = False
         self._step = self._active = None
@@ -230,9 +227,6 @@ class CascadeBackend:
             self._drop_step("speech resumed")
             if self._utterance is None:
                 self._utterance, self._audio = self.transcriber.open(), []
-                if len(self._before):
-                    self._utterance.feed(self._before, False)
-                self._before = np.zeros(0, np.float32)
                 if self.screen is not None:
                     self.screen.look(self._frame)
             self._speaking, self._silent_seconds, self._speech_end = True, 0.0, t
@@ -245,8 +239,6 @@ class CascadeBackend:
             if self._silent_seconds >= self.give_up_seconds:
                 self._drop_step("gave up")
                 self._end_utterance()
-        elif self.pre_roll_samples:
-            self._before = np.concatenate([self._before, audio])[-self.pre_roll_samples:]
 
     def interrupt(self) -> None:
         self._interrupted = True
@@ -375,11 +367,11 @@ class CascadeBackend:
 def cascade_backend(chat_url: str, chat_model: str, asr_url: str, asr_model: str, *, asr_language: str | None = None, extra: dict | None = None,
                     lines: int = 4, history_turns: int = 8, judge: str = "text", judge_url: str | None = None, judge_model: str | None = None,
                     reflex: bool = True, reflex_rules: str | None = None, seconds: float = 0.25, patience: float | None = 2.5,
-                    asr_pre_roll: float = 0.0, screen_words: str = "off") -> CascadeBackend:
+                    screen_words: str = "off") -> CascadeBackend:
     """`judge`: `text` asks the executor's server about the transcript, `audio` asks an audio model (`judge_url`, `judge_model`) about the speech,
-    `off` releases after `seconds` of silence without a judge. `asr_pre_roll`: seconds of the quiet audio before the first loud chunk that the
-    recognizer also gets. `screen_words`: `ocr` reads the screen when speech starts, gives its short lines to the recognizer as context
-    and replaces sound-alike spans of the transcript with on-screen phrases (`screen_words.correct`); `off` does neither."""
+    `off` releases after `seconds` of silence without a judge. `screen_words`: `ocr` reads the screen when speech starts, gives its short lines
+    to the recognizer as context and replaces sound-alike spans of the transcript with on-screen phrases (`screen_words.correct`); `off` does
+    neither."""
     judges = {"text": lambda: TextJudge(chat_url, chat_model, extra=extra), "audio": lambda: AudioJudge(judge_url or chat_url, judge_model or chat_model), "off": lambda: None}
     screen = {"off": lambda: None, "ocr": lambda: ScreenText(rapid_ocr())}[screen_words]()
     return CascadeBackend(
@@ -389,7 +381,6 @@ def cascade_backend(chat_url: str, chat_model: str, asr_url: str, asr_model: str
         judge=judges[judge](),
         reflex=Reflex.load(reflex_rules or RULES) if reflex else None,
         history_turns=history_turns,
-        pre_roll_seconds=asr_pre_roll,
         screen=screen,
         screen_wait=SCREEN_WAIT,
     )

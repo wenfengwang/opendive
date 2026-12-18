@@ -40,7 +40,6 @@ def main() -> None:
     parser.add_argument("--asr-url", default="http://127.0.0.1:30001/v1", help="cascade backend: OpenAI-compatible transcription endpoint (Qwen3-ASR)")
     parser.add_argument("--asr-model", default="Qwen/Qwen3-ASR-1.7B")
     parser.add_argument("--asr-language", help="cascade backend: force the recognition language, such as English or Chinese (default: detect)")
-    parser.add_argument("--asr-pre-roll", type=float, default=0.0, help="cascade backend: seconds of the quiet audio before speech starts that the recognizer also gets")
     parser.add_argument("--screen-words", choices=["off", "ocr"], default="off", help="cascade backend: replace sound-alikes of on-screen labels in the transcript (ocr reads the screen; needs the screen-words extra)")
     parser.add_argument("--chat-extra", type=json.loads, help='cascade backend: JSON merged into every chat request (default {"chat_template_kwargs": {"enable_thinking": false}})')
     parser.add_argument("--exec-lines", type=int, default=4, help="cascade backend: most command lines per executor call")
@@ -81,7 +80,7 @@ def main() -> None:
         system_prompt = executor_prompt(args.exec_lines, described=grounder is not None)
         backend = lambda: cascade_backend(args.chat_url, args.chat_model, args.asr_url, args.asr_model, asr_language=args.asr_language, extra=args.chat_extra,
             lines=args.exec_lines, judge=args.judge, judge_url=args.judge_url, judge_model=args.judge_model, reflex=args.reflex == "on",
-            reflex_rules=args.reflex_rules, seconds=args.turn_seconds, patience=args.turn_patience, asr_pre_roll=args.asr_pre_roll, screen_words=args.screen_words)
+            reflex_rules=args.reflex_rules, seconds=args.turn_seconds, patience=args.turn_patience, screen_words=args.screen_words)
     app = create_app(token=args.token, script=partial(default_script, args.step_delay), record=sink,
         media=MediaConfig(audio_sample_rate=args.audio_rate), media_log_interval=args.media_log,
         backend=backend, grounder=grounder, system_prompt=system_prompt, engine=EngineConfig(unit_seconds=args.unit_seconds),

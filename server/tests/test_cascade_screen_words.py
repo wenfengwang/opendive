@@ -86,20 +86,6 @@ def run(backend, units):
         list(backend.generate())
 
 
-def test_pre_roll_gives_the_recognizer_the_quiet_audio_before_the_first_loud_chunk():
-    server = FakeOpenAI(lambda body: ["click 1,1\n"])
-    try:
-        quiet = np.full(UNIT, 0.001, np.float32)
-        plain, rolled = Transcriber("hi"), Transcriber("hi")
-        run(make(server, plain), [quiet, quiet, SPEECH, SILENCE, SILENCE])
-        run(make(server, rolled, pre_roll_seconds=0.3), [quiet, quiet, SPEECH, SILENCE, SILENCE])
-        assert len(plain.heard[0]) == 2 * UNIT
-        assert len(rolled.heard[0]) == int(0.3 * 16000) + 2 * UNIT
-        assert np.allclose(rolled.heard[0][:int(0.3 * 16000)], 0.001)
-    finally:
-        server.close()
-
-
 def test_the_executor_gets_the_corrected_transcript_and_the_trace_keeps_what_was_heard():
     server = FakeOpenAI(lambda body: ["click 1,1\n"])
     try:
@@ -120,12 +106,11 @@ def test_the_executor_gets_the_corrected_transcript_and_the_trace_keeps_what_was
         server.close()
 
 
-def test_the_factory_takes_the_pre_roll_and_leaves_the_screen_off_by_default():
+def test_the_screen_is_off_by_default():
     from sd_server.cascade.backend import cascade_backend
 
-    backend = cascade_backend("http://127.0.0.1:9/v1", "m", "http://127.0.0.1:9/v1", "asr", asr_pre_roll=0.5)
-    assert backend.pre_roll_samples == 8000 and backend.screen is None
-    assert cascade_backend("http://127.0.0.1:9/v1", "m", "http://127.0.0.1:9/v1", "asr").pre_roll_samples == 0
+    backend = cascade_backend("http://127.0.0.1:9/v1", "m", "http://127.0.0.1:9/v1", "asr")
+    assert backend.screen is None and backend.transcriber.context is None
 
 
 def test_recognition_context_is_the_short_on_screen_lines_without_numbers():
