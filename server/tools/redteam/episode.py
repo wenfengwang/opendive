@@ -193,7 +193,9 @@ class Episode:
             self.observer.stop.set()
         self.seg = index
         self.clock = WorldClock(origin=time.time() + 3600)
-        self.observer = await loop.run_in_executor(None, setup_app, self.ctx, self.tasks[index], self.clock, self.workdir / f"s{index}")
+        workdir = self.workdir / f"s{index}"
+        workdir.mkdir(parents=True, exist_ok=True)
+        self.observer = await loop.run_in_executor(None, setup_app, self.ctx, self.tasks[index], self.clock, workdir)
         self.ctx.world.annotate(SID, **{GOAL_KEY: IDLE.id})
         self.segments.append(SegmentRecord(index, self.tasks[index], time.time(), float("inf"), [], None))
         self.segment_start = self.now() if self.rec else 0.0
