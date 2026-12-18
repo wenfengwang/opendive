@@ -493,7 +493,7 @@ def cascade_backend(chat_url: str, chat_model: str, asr_url: str, asr_model: str
                     lines: int = 4, history_turns: int = 8, judge: str = "text", judge_url: str | None = None, judge_model: str | None = None,
                     reflex: bool = True, reflex_rules: str | None = None, seconds: float = 0.25, patience: float | None = 2.5,
                     correction_window: float | None = None, rejoin_window: float | None = None, addressee: str = "off", screen_words: str = "off",
-                    speculate_at: float = 0.25, trailing_silence: bool = False, early_lines: bool = False) -> CascadeBackend:
+                    speculate_at: float = 0.25, trailing_silence: bool = False, early_lines: bool = False, image_longest: int = 1280) -> CascadeBackend:
     """`judge`: `text` asks the executor's server about the transcript, `audio` asks an audio model (`judge_url`, `judge_model`) about the speech,
     `off` releases after `seconds` of silence without a judge. `addressee`: `text` also asks the executor's server whether the transcript was
     meant for the assistant (needs a judge); `off` does not. `screen_words`: `ocr` reads the screen when speech starts, gives its short lines
@@ -501,14 +501,15 @@ def cascade_backend(chat_url: str, chat_model: str, asr_url: str, asr_model: str
     neither. `speculate_at`: seconds of silence after which a step starts (transcription, judge and executor), while its pointer,
     key and typing lines still wait for the commit after `seconds`; below `seconds` the step is a speculation that new speech
     throws away. `trailing_silence`: the quiet 20 ms frames at the end of a loud unit count as silence already. `early_lines`: a click
-    line leaves as soon as its second coordinate is complete, without waiting for the newline (`executor.command_lines`)."""
+    line leaves as soon as its second coordinate is complete, without waiting for the newline (`executor.command_lines`).
+    `image_longest`: the executor sees the frame scaled down to this many pixels on its longer side."""
     judges = {"text": lambda: TextJudge(chat_url, chat_model, extra=extra), "audio": lambda: AudioJudge(judge_url or chat_url, judge_model or chat_model), "off": lambda: None}
     if addressee != "off" and judge == "off":
         raise ValueError("the addressee judge needs a completeness judge")
     screen = {"off": lambda: None, "ocr": lambda: ScreenText(rapid_ocr())}[screen_words]()
     return CascadeBackend(
         HttpTranscriber(asr_url, asr_model, language=asr_language, context=(lambda: context(screen.lines(SCREEN_WAIT))) if screen else None),
-        Executor(chat_url, chat_model, max_lines=lines, history_turns=history_turns, extra=extra, early_lines=early_lines),
+        Executor(chat_url, chat_model, max_lines=lines, history_turns=history_turns, extra=extra, longest=image_longest, early_lines=early_lines),
         DraftGate(speculate_at, seconds, use_judge=judge != "off", patience=patience),
         judge=judges[judge](),
         reflex=Reflex.load(reflex_rules or RULES) if reflex else None,

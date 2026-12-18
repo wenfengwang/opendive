@@ -100,3 +100,11 @@ def test_the_default_gate_still_waits_for_the_verdict_in_the_unit_that_starts_th
     out = unit(backend, SILENCE, 0.5)
     assert out[-1] == TurnEnd() and text(out) == "click 500,500\n"
     assert all(isinstance(e, Listening) for e in sum(run(backend, [SILENCE], start=5), []))
+
+
+def test_the_factory_scales_the_executor_frame_to_image_longest():
+    from sd_server.cascade.backend import cascade_backend
+
+    backend = cascade_backend("http://127.0.0.1:9/v1", "m", "http://127.0.0.1:9/v1", "a", image_longest=640)
+    assert backend.executor.longest == 640
+    assert cascade_backend("http://127.0.0.1:9/v1", "m", "http://127.0.0.1:9/v1", "a").executor.longest == 1280
