@@ -13,6 +13,19 @@ BYSTANDER = {
     "zh": ["小李，你点一下你屏幕上那个蓝色按钮。", "你把发票发给莎拉了吗?", "我吃完午饭再去点提交。", "喂，把音乐声音关小一点。"],
 }
 
+BYSTANDER2 = {
+    "en": {
+        "related": ["Mike, can you press the gray Cancel button over there?", "Sarah, click OK on your laptop when it's ready.", "Did you already hit Submit on the expense form?",
+                    "Just click the blue one, that's what I always do.", "Where is the Help button on your phone?"],
+        "unrelated": ["Yeah, I'll call you back after the meeting.", "Do you want coffee or tea?", "The train was late again this morning.",
+                      "Remember to pick up the kids at five.", "That movie last night was way too long."],
+    },
+    "zh": {
+        "related": ["小王，你把那个灰色的取消按钮点一下。", "莎拉，你电脑上好了就点确定。", "报销单你已经点提交了吗？", "点蓝色那个就行，我一直都这么弄。", "你手机上的帮助按钮在哪儿？"],
+        "unrelated": ["好，开完会我再给你回电话。", "你要喝咖啡还是喝茶？", "今天早上地铁又晚点了。", "别忘了五点去接孩子。", "昨晚那部电影也太长了。"],
+    },
+}
+
 
 HELD_OUT = {
     "en": {
@@ -76,7 +89,7 @@ def all_texts() -> dict[str, str]:
         for target in BUTTON:
             for text in (full(lang, target), *split(lang, target), *half(lang, target), correction(lang, target)):
                 out[text] = lang
-        for text in CHATTER[lang] + BYSTANDER[lang]:
+        for text in CHATTER[lang] + BYSTANDER[lang] + BYSTANDER2[lang]["related"] + BYSTANDER2[lang]["unrelated"]:
             out[text] = lang
         for texts in HELD_OUT[lang].values():
             for text in texts:

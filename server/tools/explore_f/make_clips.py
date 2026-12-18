@@ -1,6 +1,8 @@
 """Piper clips for every segment in cast.py, trimmed to the voiced part so that scenarios control every gap exactly.
 
     python make_clips.py VOICES_DIR OUT_DIR
+
+Segments already in OUT_DIR/clips.json are kept as they are, so adding sentences to cast.py leaves the old clips untouched.
 """
 
 import hashlib
@@ -34,8 +36,10 @@ def main() -> None:
     voices_dir, out_dir = Path(sys.argv[1]), Path(sys.argv[2])
     out_dir.mkdir(parents=True, exist_ok=True)
     voices = {"en": PiperVoice.load(voices_dir / "en_US-lessac-medium.onnx"), "zh": PiperVoice.load(voices_dir / "zh_CN-huayan-medium.onnx")}
-    index = {}
+    index = json.loads((out_dir / "clips.json").read_text()) if (out_dir / "clips.json").exists() else {}
     for text, lang in cast.all_texts().items():
+        if text in index:
+            continue
         raw = io.BytesIO()
         with wave.open(raw, "wb") as w:
             voices[lang].synthesize_wav(text, w)

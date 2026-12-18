@@ -52,6 +52,10 @@ def main() -> None:
     parser.add_argument("--reflex-rules", help="cascade backend: rule table to use instead of cascade/reflex_rules.json")
     parser.add_argument("--correction-window", type=float, help="cascade backend: seconds after the speech ends during which clicks, keys and typing wait "
                                                                 "(a click's target is shown with a move at once) and new speech corrects the request; default off")
+    parser.add_argument("--rejoin-window", type=float, help="cascade backend: seconds after the speech ends during which new speech joins a request that did nothing "
+                                                            "(nothing but say, move, wait or none) and both are heard as one; default off")
+    parser.add_argument("--addressee", choices=["off", "text"], default="off", help="cascade backend: also ask the executor's server whether the speech was meant "
+                                                                                     "for the assistant, and do nothing when it was not; needs a judge")
     args = parser.parse_args()
 
     logging.basicConfig(level=logging.INFO)
@@ -85,7 +89,7 @@ def main() -> None:
         backend = lambda: cascade_backend(args.chat_url, args.chat_model, args.asr_url, args.asr_model, asr_language=args.asr_language, extra=args.chat_extra,
             lines=args.exec_lines, judge=args.judge, judge_url=args.judge_url, judge_model=args.judge_model, reflex=args.reflex == "on",
             reflex_rules=args.reflex_rules, seconds=args.turn_seconds, patience=args.turn_patience, correction_window=args.correction_window,
-            screen_words=args.screen_words)
+            rejoin_window=args.rejoin_window, addressee=args.addressee, screen_words=args.screen_words)
     app = create_app(token=args.token, script=partial(default_script, args.step_delay), record=sink,
         media=MediaConfig(audio_sample_rate=args.audio_rate), media_log_interval=args.media_log,
         backend=backend, grounder=grounder, system_prompt=system_prompt, engine=EngineConfig(unit_seconds=args.unit_seconds, result_frame_wait=args.result_frame_wait if args.result_frame_wait is not None else 0.0 if args.backend == "minicpm" else 0.3),

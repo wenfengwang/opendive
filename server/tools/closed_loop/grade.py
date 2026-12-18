@@ -10,14 +10,15 @@ For a command decided from the frame captured at t_s and applied at t_i, with B(
            model issued no graded command at all
 
 A command dropped by the freshness gate is graded with t_i taken as the time it was dropped, so it is `late` when it was right at t_s.
-`slow` is a separate flag on correct commands that landed more than `slow_ms` after their frame was captured.
+`slow` is a separate flag on correct commands that landed more than `slow_ms` after their frame was captured. `target` is the named
+element a pointer command landed on, if any.
 """
 
 import json
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
-from .tasks import Obs, Task, good, graded, point
+from .tasks import Obs, Task, contains, good, graded, point
 
 SLOW_MS = 1500.0
 REPEAT_PIXELS = 12
@@ -40,6 +41,7 @@ class Logged:
     slow: bool = False
     repeat: bool = False
     age_ms: float | None = None
+    target: str | None = None
 
 
 History = list[tuple[float, Obs]]
@@ -112,6 +114,8 @@ def grade(task: Task, commands: list[Logged], history: History, speech_end: floa
             c.grade = "neutral"
             continue
         done = task.done(obs_i)
+        at = point(c.command)
+        c.target = None if at is None else next((name for name, box in obs_i.rects.items() if contains(box, at)), None)
         c.age_ms = None if c.captured is None else (landed - c.captured) * 1000
         duplicate = any(_same_action(e.command, c.command) for e in executed[-REPEAT_WINDOW:])
         if c.gate is None and good(c.command, obs_i, task):

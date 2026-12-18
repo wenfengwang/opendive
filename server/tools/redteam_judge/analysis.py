@@ -1,0 +1,103 @@
+"""Everything the report needs about one round: verdicts, failure groups with their first round, pass rates by slice."""
+
+import json
+from collections import defaultdict
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from closed_loop.report import wilson
+
+from .clusters import Archive, Cluster, cluster
+from .failures import TYPES, Verdict, classify
+from .record import Run
+
+DIMENSIONS = (("tactic", "招数"), ("persona", "性格"), ("task", "任务"), ("lang", "语言"), ("voice", "声音"), ("engine", "声音引擎"), ("acoustics", "声学环境"))
+
+
+def slice_values(card: dict, dim: str) -> list[str]:
+    if dim == "tactic":
+        return list(card.get("tactics") or []) or ["（无招数）"]
+    if dim == "task":
+        return list(card.get("task_ids") or ["?"])
+    if dim == "voice":
+        return [str(card.get("voice_id"))]
+    if dim == "engine":
+        return [str(card.get("voice_id") or "?").split(":", 1)[0]]
+    return [str(card.get(dim))]
+
+
+@dataclass
+class Rate:
+    k: int
+    n: int
+
+    @property
+    def p(self) -> float:
+        return self.k / self.n if self.n else 0.0
+
+    @property
+    def ci(self) -> tuple[float, float]:
+        return wilson(self.k, self.n)
+
+    def text(self) -> str:
+        if not self.n:
+            return "-"
+        lo, hi = self.ci
+        return f"{self.k}/{self.n} = {self.p:.0%} [{lo:.0%}, {hi:.0%}]"
+
+
+@dataclass
+class Analysis:
+    run: Run
+    verdicts: dict[str, Verdict]
+    clusters: list[Cluster]
+    slices: dict[str, dict[str, Rate]]
+    tactic_pass: dict[str, Rate]
+    finding_counts: dict[str, int]
+    soft: dict | None = None
+    regression: dict | None = None
+    extra: dict = field(default_factory=dict)
+
+    @property
+    def overall(self) -> Rate:
+        return Rate(sum(v.success for v in self.verdicts.values()), len(self.verdicts))
+
+    @property
+    def not_failed(self) -> Rate:
+        return Rate(sum(not v.failed for v in self.verdicts.values()), len(self.verdicts))
+
+
+def analyze(run: Run, archive: Archive | None) -> Analysis:
+    verdicts = {ep.id: classify(ep) for ep in run.episodes}
+    groups = cluster(run, verdicts)
+    if archive is not None:
+        archive.record(run, groups, verdicts)
+        archive.annotate(run, groups)
+    slices: dict[str, dict[str, Rate]] = {}
+    for dim, _ in DIMENSIONS:
+        acc: dict[str, list[bool]] = defaultdict(list)
+        for ep in run.episodes:
+            for value in slice_values(ep.card, dim):
+                acc[value].append(ep.success)
+        slices[dim] = {k: Rate(sum(v), len(v)) for k, v in sorted(acc.items())}
+    tactic_acc: dict[str, list[bool]] = defaultdict(list)
+    for ep in run.episodes:
+        for t in ep.grade.get("tactics", []):
+            tactic_acc[t.get("tactic", "?")].append(bool(t.get("passed")))
+    counts: dict[str, int] = defaultdict(int)
+    for v in verdicts.values():
+        for kind in {f.type for f in v.findings}:
+            counts[kind] += 1
+    return Analysis(run, verdicts, groups, slices, {k: Rate(sum(v), len(v)) for k, v in sorted(tactic_acc.items())},
+                    dict(sorted(counts.items(), key=lambda kv: -kv[1])))
+
+
+def save(a: Analysis, out: Path) -> None:
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "verdicts.json").write_text(json.dumps({k: v.to_json() for k, v in a.verdicts.items()}, ensure_ascii=False, indent=1))
+    (out / "clusters.json").write_text(json.dumps([c.to_json() for c in a.clusters], ensure_ascii=False, indent=1))
+    (out / "slices.json").write_text(json.dumps({dim: {k: [r.k, r.n] for k, r in vals.items()} for dim, vals in a.slices.items()}, ensure_ascii=False, indent=1))
+
+
+def type_table() -> list[tuple[str, str, str, str]]:
+    return [(code, name, category, rule) for code, (name, category, rule) in TYPES.items()]
