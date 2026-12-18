@@ -73,6 +73,7 @@ class Session:
         self.id = session_id
         self.log = SessionLog()
         self.closed = asyncio.Event()
+        self.opened = asyncio.Event()
         self.script_finished = asyncio.Event()
         self._script = script or []
         self._backend = backend
@@ -147,7 +148,22 @@ class Session:
         self.log.sent.append(event)
         self.log.record("sent", event)
 
+    def expect_open(self, seconds: float) -> None:
+        """Closes the session unless its data channel opens within `seconds`. aiortc's ICE, on the answering side, waits
+        for the client's checks without any limit, so a client that posts an offer and never gets through (UDP blocked,
+        gone, reconnecting elsewhere) would otherwise keep its session and its UDP port for good."""
+
+        async def deadline() -> None:
+            try:
+                await asyncio.wait_for(self.opened.wait(), seconds)
+            except asyncio.TimeoutError:
+                log.warning("session %s: not connected within %.0f s, closed", self.id, seconds)
+                await self.close("not_connected")
+
+        self._spawn(deadline())
+
     def _on_open(self) -> None:
+        self.opened.set()
         self._spawn(self._run_engine() if self._backend else self._run_script())
 
     def _on_connection_state(self) -> None:

@@ -22,8 +22,8 @@ from .session import Session, dumps_record
 log = logging.getLogger("sd_server")
 
 SIGNALING_PATH = "/realtime/sd"
-STALE_SESSION_SECONDS = 5.0
 DIAGNOSTICS_PATH = "/diagnostics/media"
+STALE_SESSION_SECONDS = 5.0
 SESSIONS = web.AppKey("sessions", dict)
 CONFIG = web.AppKey("config", dict)
 
@@ -91,6 +91,7 @@ async def _signal(request: web.Request) -> web.Response:
         await session.close()
         return _json_error(ProtocolError(400, "invalid_offer", "The WebRTC offer could not be applied."))
     request.app[SESSIONS][session.id] = session
+    session.expect_open(config["connect_timeout"])
     if config["public_address"]:
         answer = announce(answer, config["public_address"])
     return web.json_response(protocol.session_response(session.id, answer))
@@ -161,13 +162,14 @@ def create_app(
     max_sessions: int | None = None,
     public_address: str | None = None,
     udp_ports: range | None = None,
+    connect_timeout: float = 30.0,
 ) -> web.Application:
     app = web.Application(client_max_size=protocol.MAX_BODY_BYTES)
     config: dict[str, Any] = {
         "token": token, "script": script, "clock": clock, "max_pending": max_pending, "record": record,
         "media": media, "media_log_interval": media_log_interval,
         "backend": backend, "grounder": grounder, "max_sessions": max_sessions, "system_prompt": system_prompt, "engine": engine,
-        "public_address": public_address, "udp_ports": udp_ports,
+        "public_address": public_address, "udp_ports": udp_ports, "connect_timeout": connect_timeout,
     }
     app[CONFIG] = config
     app[SESSIONS] = {}

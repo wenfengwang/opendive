@@ -148,17 +148,11 @@ def test_a_public_host_without_a_token_is_refused():
 
 @pytest.mark.parametrize("silent, admitted", [(10.0, True), (0.0, False)])
 async def test_at_the_session_limit_a_session_without_audio_makes_room(serve, clients, silent, admitted):
-    import time
-
     from sd_server.simclient import SignalingError
 
     running = await serve(token=TOKEN, script=lambda: [], max_sessions=1)
     first = running.sessions[await clients(running.url).connect()]
-    for _ in range(100):
-        if first.media.audio_gap() is not None:
-            break
-        await asyncio.sleep(0.05)
-    first.media._audio_at = time.monotonic() - silent
+    first.media.audio_gap = lambda: silent
     second = clients(running.url)
     if admitted:
         await second.connect()
@@ -167,3 +161,23 @@ async def test_at_the_session_limit_a_session_without_audio_makes_room(serve, cl
         with pytest.raises(SignalingError) as info:
             await second.connect()
         assert info.value.status == 503 and not first.closed.is_set()
+
+
+async def test_a_session_whose_client_never_connects_is_closed(serve, clients, offer_sdp):
+    from conftest import request_body
+
+    running = await serve(token=TOKEN, script=lambda: [], connect_timeout=0.5)
+    async with aiohttp.ClientSession() as http:
+        async with http.post(running.url, data=request_body(offer_sdp), headers={"Content-Type": "application/json", "Authorization": f"Bearer {TOKEN}"}) as response:
+            assert response.status == 200
+            session_id = (await response.json())["session"]["id"]
+    session = running.sessions[session_id]
+    await asyncio.wait_for(session.closed.wait(), 5)
+    assert running.sessions == {}
+
+
+async def test_a_connected_session_outlives_the_connect_deadline(serve, clients):
+    running = await serve(token=TOKEN, script=lambda: [], connect_timeout=0.5)
+    session = running.sessions[await clients(running.url).connect()]
+    await asyncio.sleep(1.0)
+    assert not session.closed.is_set()
