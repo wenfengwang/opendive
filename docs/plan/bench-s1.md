@@ -9,27 +9,53 @@ OpenAI 公布的对比：60 秒里屏幕上不断出现新目标，量点中数�
 我们的版本在 `server/tools/closed_loop/` 的虚拟桌面上跑：Chromium 打开 `static/targets.html`，页面按参数随机放出红色圆点，**用页面自己的时钟**（`performance.now()`）记下每个圆点出现的时刻（第一次画出它的那一帧）和被点中的时刻（`mousedown` 事件的时间戳）。**反应时间 = 点中时刻 − 出现时刻。** 页面同时记点中数、漏掉数（寿命用完还没被点中）、结束时还在屏幕上的数、误点数（没点在任何圆点上的点击）。
 
 ```
-python -m bench.s1 --driver direct|scripted|fake|qwen --out DIR [--reps 3] [--lang en|zh] [--unit-seconds 0.25]
+python -m bench.s1 --driver direct|scripted|fake|qwen|cascade --out DIR [--reps 3] [--lang en|zh] [--unit-seconds 0.25 --click-delay-ms 40 --settle-seconds 0.1]
+                   [--task-prompt on|off] [--cascade JSON]
                    [--size 64 --max-live 1 --respawn 0 --interval 0 --life 6000 --duration 60 --seed 1]
 python -m bench.s1_report DIR [DIR ...]
 ```
 
 在 `server/` 下运行，`PYTHONPATH=tools:src`。`--driver qwen` 需要 `--clips`（`python -m closed_loop.tts VOICES CLIPS` 生成的 Piper 语音）和 `SD_OPENAI_URL`。
 
-### 四种驱动
+### 五种驱动
 
 | 驱动 | 是什么 | 量的是 |
 | --- | --- | --- |
 | `direct` | 不经服务端：一个循环直接读页面上报的状态，用一次 `xdotool mousemove X Y click --delay 0 1` 点圆心 | 页面、X 服务器和 xdotool 本身的下限 |
 | `scripted` | 完整闭环（屏幕 15 帧每秒走 WebRTC、语音、引擎的单元循环、客户端、执行器），但"模型"是读页面状态、立即回答的脚本，没有圆点时回答 `wait 30` | 我们整条管线（不含模型）的下限，和桌面任务实验里的脚本对照同一个意思 |
 | `fake` | 默认后端的完整代码路径（0.25 秒静音后起草、完整性裁判、预热、命令结果后的后续调用）对着一个假的 OpenAI 兼容服务，服务按 `scripted` 的答案回话 | 默认后端的代码路径本身多花的时间；不含模型推理 |
-| `qwen` | 默认做法：Qwen3-Omni，起草加裁判（0.25 秒），提示词 `TURN_PROMPT`，温度 0.2，不开收手策略，服务地址 `SD_OPENAI_URL` | 默认做法的成绩（要 GPU） |
+| `qwen` | 默认做法：Qwen3-Omni，起草加裁判（0.25 秒），提示词 `TURN_PROMPT` 加 S1 任务提示，温度 0.2，不开收手策略，服务地址 `SD_OPENAI_URL` | 默认做法的成绩（要 GPU） |
+| `cascade` | 级联后端（路线 B）：识别、文字裁判、执行模型，提示词是级联的执行提示词加 S1 任务提示，选项用 `--cascade` 的 JSON 传（`chat_url`、`chat_model`、`asr_url` 等） | 级联的成绩（要 GPU） |
 
 ### 用户怎么下指令（假设）
 
 除 `direct` 外，用户先说一句"Start, and click the dots as fast as they appear."（中文"开始，尽快点出现的圆点。"），话说完时第一个圆点出现，之后不再说话，模型要自己持续点下去，直到 60 秒结束。**假设：** SkyDive 的官方测试也是"一句话启动、之后自主连续点击"的持续任务。理由是 60 秒里 210 到 322 次点击，每次点击都要一句新指令是不可能的；视频里也没有逐次的语音。这一点官方没有说明，是推断。
 
 第一个圆点的反应时间包含端点检测（回合式后端要等 0.5 秒静音），只影响平均值的一项（60 秒里约 1/60 到 1/200）。
+
+### S1 的任务提示（所有后端同一份）
+
+默认提示词（`TURN_PROMPT`）和级联的执行提示词都写了"命令结果显示成功，请求就做完了，回答 none"。S1 是一个持续的请求，照默认提示词，模型点中第一个圆点后就会收手。所以有模型的驱动（`qwen`、`cascade`）在各自的系统提示词末尾**追加同一段文字**（`bench/s1.py` 的 `TASK_PROMPT`，`--task-prompt off` 可以去掉）：
+
+```
+This request is a continuing test, not a single action: red dots keep appearing one after another until the time is up.
+Each time command results arrive, look at the new picture: if a red dot is on the screen, click its center; if there is none, answer: wait 100.
+A click that succeeded does not end this request. Answer none only when the page says the time is up.
+```
+
+它只说明"这是持续任务、没看见就等"，不教定位、不给坐标。这样 S1 量的是反应速度，而不是"会不会在第一次成功后停下"；后者归 S3 的"做完收手"。
+
+### 低开销配置
+
+默认配置下，整条管线（不含模型）的下限约 240 毫秒，大部分是测试台和引擎的固定开销（见下文"时间花在哪"）。为了量得出 ≤ 300 毫秒这一档，另跑一个"低开销配置"，和默认配置分开列：
+
+| 参数 | 默认 | 低开销 |
+| --- | --- | --- |
+| 引擎单元 `--unit-seconds` | 0.25 秒 | 0.1 秒 |
+| xdotool 点击后的延迟 `--click-delay-ms` | 40 毫秒 | 0 |
+| 执行后回报结果前的等待 `--settle-seconds` | 0.1 秒 | 0.03 秒 |
+
+后两项是闭环测试台客户端的固定等待（`closed_loop.executor`，现在是 `Config.click_delay_ms`、`Config.settle_seconds`），不是 Mac 客户端的行为。低开销配置下"静音多久开始起草"等门控参数不变（仍按秒算）。
 
 ### 默认参数和理由
 
@@ -87,6 +113,6 @@ python -m bench.s1_report DIR [DIR ...]
 ## 局限
 
 - 脚本对照和 `fake` 读的是页面状态，不看画面，所以不含定位误差；`qwen` 才含定位。
-- 回合式后端在没看见圆点时如果回答 `none`，这一轮就结束，之后不会再点。默认提示词里有"命令结果显示成功就回答 none"，**默认做法很可能点一次就停**；这是要量的行为，但意味着 S1 的默认成绩可能主要反映"会不会持续做"，而不是速度。需要 GPU 实测确认（待确认）。
+- 回合式后端在没看见圆点时如果回答 `none`，这一轮就结束，之后不会再点。默认提示词里有"命令结果显示成功就回答 none"，所以 S1 给所有后端追加了同一段任务提示（见上）。不加任务提示时的表现见 eval1.md。
 - 机器和其他会话共用，时间数字受负载影响；每次结果写明负载情况。
 - 只有一种目标外观（红色圆点、白边），没有干扰物。
