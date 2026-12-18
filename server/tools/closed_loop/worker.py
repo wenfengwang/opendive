@@ -15,6 +15,7 @@ import tempfile
 import traceback
 from pathlib import Path
 
+from sd_server.engine import EngineConfig
 from sd_server.model.qwen_turn import PATIENCE, parse_patience
 
 from .desktop import Desktop
@@ -57,7 +58,7 @@ async def main_async(args: argparse.Namespace) -> None:
     cfg = Config(backend=args.backend, unit_seconds=args.unit_seconds, silence_units=args.silence_units, temperature=args.temperature,
                  freeze=args.freeze, reminder=args.reminder, turn=args.turn, stop=args.stop, turn_seconds=args.turn_seconds, turn_patience=args.turn_patience, tempo=args.tempo, gate=args.gate, prompt=args.prompt,
                  scripted=json.loads(args.scripted) if args.scripted else {}, cascade=json.loads(args.cascade) if args.cascade else {},
-                 click_delay_ms=args.click_delay_ms, settle_seconds=args.settle_seconds)
+                 click_delay_ms=args.click_delay_ms, settle_seconds=args.settle_seconds, result_frame_wait=args.result_frame_wait)
     if args.backend == "cascade":
         if not cfg.cascade:
             raise SystemExit("--backend cascade needs --cascade JSON with chat_url and chat_model")
@@ -128,6 +129,7 @@ def main() -> None:
     p.add_argument("--silence-units", type=int, default=2)
     p.add_argument("--click-delay-ms", type=int, default=CLICK_DELAY_MS, help="executor: xdotool delay between press and release of a click")
     p.add_argument("--settle-seconds", type=float, default=SETTLE_SECONDS, help="executor: wait after a command before its result goes back")
+    p.add_argument("--result-frame-wait", type=float, default=EngineConfig.result_frame_wait, help="engine: seconds command results may wait for a frame captured after they arrived; 0: the next unit's frame")
     p.add_argument("--temperature", type=float, default=0.2)
     p.add_argument("--prompt", default="prompt_wait.txt")
     p.add_argument("--scripted", help="JSON of ScriptedPolicy options: latency, jitter, aim_sigma, slip")
