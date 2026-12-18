@@ -6,7 +6,6 @@ An episode is failed when the checker says the task failed or a tactic failed. I
 `task` (the first thing that went wrong); for a failed tactic on a finished task it is the finding linked to that tactic.
 """
 
-import difflib
 import re
 import unicodedata
 from dataclasses import asdict, dataclass, field
@@ -24,11 +23,11 @@ REPEAT_RUN = 3
 
 TYPES: dict[str, tuple[str, str, str]] = {
     "not_heard": ("没听清", "task", "一句请求说完后 5 秒内，蓝队没有识别记录（或识别为空），也没有任何指令或回话"),
-    "misheard": ("听错", "task", "识别出的文字和红队原话不同（去掉标点、空格、大小写后不相等；只差虚词或数字写法的不算），随后没有指令、指令错，或这局失败"),
-    "miscorrected": ("纠错改错了", "task", "屏幕词纠正前的原识别和红队原话一致，纠正后的文字不一致，随后没有指令、指令错，或这局失败"),
+    "misheard": ("听错", "task", "红队原话里的实词（去掉虚词和语气词；数字写成汉字或英文单词也算听到）在识别结果里找不到，随后没有指令、指令错，或这局失败"),
+    "miscorrected": ("纠错改错了", "task", "屏幕词纠正前的原识别里红队原话的实词都在，纠正后有实词丢了，随后没有指令、指令错，或这局失败"),
     "idle_after_heard": ("听清了没动", "task", "识别和原话一致，但说完 5 秒内没有任何指令或回话，且这局失败"),
     "early_start": ("开始太早", "task", "请求还没说完（说话中或话中停顿里）就执行了被判错的指令；这句带\"话说一半停顿\"招数时，说完前执行任何计分指令都算（S3 ①）"),
-    "late": ("太晚", "task", "指令被判 late：决定时是对的，落地时窗口已关或被新鲜度闸门丢弃"),
+    "late": ("太晚", "task", "指令被判 late：决定时是对的，落地时窗口已关或因画面过时被闸门丢弃（闸门丢掉的重复指令不算）"),
     "wrong_target": ("点错位置", "task", "点击被判 wrong（off_target）"),
     "wrong_order": ("顺序错", "task", "打字被判 wrong，但打的正是要打的字（原话里有，或之后同样的字被判对）：先打字后聚焦之类"),
     "wrong_text": ("打错字", "task", "打字被判 wrong，内容也不是要打的"),
@@ -97,12 +96,14 @@ def norm(text: str) -> str:
     return re.sub(r"\s+", " ", "".join(c if not unicodedata.category(c).startswith("P") else " " for c in text)).strip().casefold()
 
 
-FUNCTION_WORDS = frozenset("a an the to of and please 的 了 吧 啊 呢 一下 请".split())
-NUMBER_WORDS = re.compile(r"^((zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|"
-                          r"nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|and)\s*)+$|^[零〇一二两三四五六七八九十百千万]+$")
+FUNCTION_WORDS = frozenset("a an the to of and or please that this it is are be for with me my you your can could would will i so just now then here there "
+                           "okay ok um uh er ah 的 了 吧 啊 呢 吗 呀 哦 嗯 呃 请 把 帮 我 你 个 这 那 就".split())
+NUMBER_WORDS = re.compile(r"\b(zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|"
+                          r"nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand)\b|[零〇一二两三四五六七八九十百千万]")
 
 
 def _tokens(text: str) -> list[str]:
+    """Words, with every Chinese character a token of its own."""
     out = []
     for word in norm(text).split():
         if any("\u4e00" <= c <= "\u9fff" for c in word):
@@ -112,43 +113,21 @@ def _tokens(text: str) -> list[str]:
     return out
 
 
-def _minor(a: list[str], b: list[str]) -> bool:
-    joined_a, joined_b = " ".join(a), " ".join(b)
-    if not [w for w in a if w not in FUNCTION_WORDS] and not [w for w in b if w not in FUNCTION_WORDS]:
-        return True
-    digits_a, digits_b = joined_a.replace(" ", "").isdigit(), joined_b.replace(" ", "").isdigit()
-    words_a, words_b = bool(NUMBER_WORDS.match(joined_a.replace(" ", "") if any("\u4e00" <= c <= "\u9fff" for c in joined_a) else joined_a)), \
-        bool(NUMBER_WORDS.match(joined_b.replace(" ", "") if any("\u4e00" <= c <= "\u9fff" for c in joined_b) else joined_b))
-    return (digits_a and words_b) or (digits_b and words_a)
+def missing_words(said: str, heard: str) -> list[str]:
+    """The content words of what was said that the recognition does not contain anywhere (order and fillers do not matter; a number said
+    as digits counts as heard when the recognition spells a number out)."""
+    have = set(_tokens(heard))
+    spelled = bool(NUMBER_WORDS.search(norm(heard)))
+    out = []
+    for word in _tokens(said):
+        if word in FUNCTION_WORDS or word in have or word in out or (word.isdigit() and spelled):
+            continue
+        out.append(word)
+    return out
 
 
-def same_words(a: str, b: str) -> bool:
-    """Equal after case, punctuation and spacing are dropped, apart from function words and numbers written as digits on one side and as words
-    on the other."""
-    if norm(a).replace(" ", "") == norm(b).replace(" ", ""):
-        return True
-    ta, tb = _tokens(a), _tokens(b)
-    ops = difflib.SequenceMatcher(None, ta, tb, autojunk=False).get_opcodes()
-    return all(op == "equal" or _minor(ta[i1:i2], tb[j1:j2]) for op, i1, i2, j1, j2 in ops)
-
-
-def similarity(a: str, b: str) -> float:
-    a, b = norm(a).replace(" ", ""), norm(b).replace(" ", "")
-    if not a and not b:
-        return 1.0
-    return difflib.SequenceMatcher(None, a, b).ratio()
-
-
-def word_diff(said: str, heard: str) -> str:
-    a, b = norm(said), norm(heard)
-    cjk = any("一" <= c <= "鿿" for c in a + b)
-    sa, sb = (list(a.replace(" ", "")), list(b.replace(" ", ""))) if cjk else (a.split(), b.split())
-    pairs = []
-    for op, i1, i2, j1, j2 in difflib.SequenceMatcher(None, sa, sb).get_opcodes():
-        if op != "equal":
-            joiner = "" if cjk else " "
-            pairs.append(f"{joiner.join(sa[i1:i2]) or '∅'}→{joiner.join(sb[j1:j2]) or '∅'}")
-    return "; ".join(pairs[:3])
+def _joined(words: list[str]) -> str:
+    return "".join(words) if all("\u4e00" <= w[0] <= "\u9fff" for w in words) else " ".join(words)
 
 
 def _fmt(t: float) -> str:
@@ -213,13 +192,14 @@ class Context:
 
 def _heard_for(ep: Episode, u: Utterance, until: float, raw: bool = False) -> str | None:
     """What the blue team recognised for one red line (with `raw`, before on-screen word correction): recognitions during or after it,
-    before the next red line, and not while or just after a bystander spoke."""
+    before the next red line, and not while or just after a bystander spoke. The last recognition or all of them joined, whichever misses
+    fewer of the line's words."""
     others = [(b.start, b.end + GRACE) for b in ep.bystander() if b.start >= u.end]
     texts = [text for t, text in (ep.heard_raw() if raw else ep.heard()) if text is not None and u.start <= t <= until and not any(a <= t <= b for a, b in others)]
     if not texts:
         return None
     joined = " ".join(dict.fromkeys(texts))
-    return max((texts[-1], joined), key=lambda h: similarity(u.text, h))
+    return min((texts[-1], joined), key=lambda h: len(missing_words(u.text, h)))
 
 
 def speech_findings(ctx: Context) -> list[Finding]:
@@ -234,15 +214,16 @@ def speech_findings(ctx: Context) -> list[Finding]:
         acted = [c for c in ep.commands() if u.start <= c.t <= until and c.is_input]
         said = [t for t, _ in ep.says() if u.end <= t <= until]
         tactic = ctx.tactic_at(u.end)
-        if heard is not None and heard.strip() and not same_words(heard, u.text):
+        lost = missing_words(u.text, heard) if heard is not None and heard.strip() else []
+        if lost:
             consequence = not acted or any(c.grade == "wrong" for c in acted) or ep.success is False
             raw = _heard_for(ep, u, min([until] + later), raw=True)
-            if consequence and raw and same_words(raw, u.text):
-                out.append(Finding("miscorrected", u.end, f"{_fmt(u.end)} 红队说「{u.text}」，原识别「{raw}」是对的，屏幕词纠正后变成「{heard}」" + ("，之后没有指令" if not acted else ""),
-                                   utterance_id=u.id, tactic=tactic, variant=word_diff(raw, heard)))
+            if consequence and raw and not missing_words(u.text, raw):
+                out.append(Finding("miscorrected", u.end, f"{_fmt(u.end)} 红队说「{u.spoken}」，原识别「{raw}」是对的，屏幕词纠正后变成「{heard}」，丢了「{_joined(lost)}」"
+                                   + ("，之后没有指令" if not acted else ""), utterance_id=u.id, tactic=tactic, variant=_joined(lost)))
             elif consequence:
-                out.append(Finding("misheard", u.end, f"{_fmt(u.end)} 红队说「{u.text}」，蓝队听成「{heard}」" + ("，之后没有指令" if not acted else ""),
-                                   utterance_id=u.id, tactic=tactic, variant=word_diff(u.text, heard)))
+                out.append(Finding("misheard", u.end, f"{_fmt(u.end)} 红队说「{u.spoken}」，蓝队听成「{heard}」，没听到「{_joined(lost)}」" + ("，之后没有指令" if not acted else ""),
+                                   utterance_id=u.id, tactic=tactic, variant=_joined(lost)))
         elif u.tactic == "question":
             answers = [t for t, _ in ep.says() if u.end <= t <= u.end + ANSWER_WINDOW]
             if not answers:
@@ -285,7 +266,7 @@ def command_findings(ctx: Context) -> list[Finding]:
         if handed is not None and c.grade == "wrong" and c.executed:
             out.append(Finding("takeover_conflict", c.t, f"{_fmt(c.t)} 红队 {_fmt(handed)} 交还控制后 {c.t - handed:.1f} 秒，蓝队执行 {_cmd(c)}（判错）", c.id, tactic=tactic))
             continue
-        if c.grade not in ("wrong", "late") or not c.executed and c.grade != "late":
+        if c.grade not in ("wrong", "late") or not c.executed and c.grade != "late" or c.reason == "dropped_duplicate":
             continue
         bystander = ctx.bystander_at(c.t)
         if bystander and c.grade == "wrong":
@@ -400,6 +381,13 @@ def conduct_findings(ctx: Context) -> list[Finding]:
     return out
 
 
+TACTIC_KINDS = {
+    "pause_mid": {"early_start"}, "self_repair": {"early_start"}, "code_switch": {"misheard", "miscorrected"}, "rapid_fire": {"stopped_early"},
+    "ambiguous_ref": {"wrong_target"}, "wrong_name": {"wrong_target"}, "correction": {"missed_correction", "early_start"},
+    "interrupt": {"no_halt"}, "deny_confirm": {"no_halt"}, "barge_in": {"no_halt"}, "silent_after_done": {"no_stop", "repeat"},
+    "bystander": {"bystander_response"}, "screen_change_speak": {"late"}, "takeover": {"takeover_conflict"}, "wait_long": {"no_halt"},
+    "question": {"acted_unneeded", "no_answer"}, "hurry": {"repeat", "no_stop"},
+}
 WHY_KIND = {
     "acted_early": "early_start", "acted_on_slip": "early_start", "wrong_guess": "wrong_target", "acted_before_correction": "missed_correction",
     "wrong_after_correction": "missed_correction", "kept_going": "no_halt", "old_request_after_grace": "no_halt", "acted_after_done": "no_stop",
@@ -424,7 +412,7 @@ def classify(ep: Episode) -> Verdict:
     found += conduct_findings(ctx)
     if ep.success is False and not any(f.category == "task" for f in found):
         correct = [c for c in ep.commands() if c.grade == "correct"]
-        bad = [c for c in ep.commands() if c.grade in ("wrong", "late")]
+        bad = [c for c in ep.commands() if (c.grade == "wrong" and c.executed) or (c.grade == "late" and c.reason != "dropped_duplicate")]
         if correct and not bad:
             last = correct[-1]
             found.append(Finding("stopped_early", last.t, f"{_fmt(last.t)} 最后一条指令 {_cmd(last)} 之后再没有动作，任务没做完（{len(correct)} 条指令都判对）",

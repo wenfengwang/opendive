@@ -63,7 +63,7 @@ class RegressionSet:
         for episode_id in order:
             ep = episodes[episode_id]
             p = a.verdicts[episode_id].primary
-            sig = signature(p.type, p.tactic, ep.task_family())
+            sig = signature(p.type, p.tactic, ep.family_at(p.t))
             key = dedupe_key(sig, p.variant)
             content = content_key(ep)
             if taken.get(key, 0) >= per_signature or content in contents:
