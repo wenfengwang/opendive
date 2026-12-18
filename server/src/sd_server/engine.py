@@ -8,6 +8,9 @@ commands ran; such a frame starts the next unit at once instead of at its bounda
 Updates leave through one ordered outbox. A `ground` update waits there while the grounder finds its description on
 the full-resolution frame the command was decided from; everything behind it waits too, so commands keep the order
 the model wrote them in. An interrupt starts a new generation and whatever the old one still held is dropped.
+
+With `track_lead` set, a click whose target moved between the frame it was decided from and the newest frames is moved
+with it (`track.aim`) on its way out, led by the newest frame's age plus `track_lead` seconds; its frame reference stays.
 """
 
 import asyncio
@@ -26,7 +29,9 @@ from .grounding.base import Grounder
 from .media import MediaIngest
 from .model.backend import Listening, StreamingBackend, Text, TurnEnd
 from .model.commandlang import CommandParser, FrameRef, place
+from .clocks import unix_to_ntp_ms
 from .protocol import CommandResult
+from .track import aim, grey
 
 log = logging.getLogger("sd_server")
 
@@ -42,6 +47,7 @@ class EngineConfig:
     sample_rate: int = 16_000
     max_lag_units: int = 3
     result_frame_wait: float = 0.3
+    track_lead: float | None = None
 
 
 @dataclass
@@ -76,6 +82,7 @@ class Engine:
     timings: list[UnitTiming] = field(default_factory=list)
     skipped_units: int = 0
     grounding: list[dict[str, Any]] = field(default_factory=list)
+    tracked: list[dict[str, Any]] = field(default_factory=list)
     _texts: list[str] = field(default_factory=list)
     _described: dict[str, str] = field(default_factory=dict)
     _interrupted: bool = False
@@ -248,6 +255,8 @@ class Engine:
                         continue
                     if generation != self._generation:
                         break
+                if update["op"] == "ready" and self.config.track_lead is not None and "at" in update["command"]:
+                    update = await loop.run_in_executor(self._grounding, self._track, update, image)
                 if update["op"] == "begin":
                     self._begun.add(update["command_id"])
                 elif update["op"] == "ready":
@@ -272,6 +281,25 @@ class Engine:
         command = place(update["command"], located.x, located.y)
         placed = {k: v for k, v in update.items() if k not in ("target", "command")}
         return {**placed, "op": "ready", "command": command}
+
+    def _track(self, update: dict[str, Any], image: Image.Image) -> dict[str, Any]:
+        decided = update.get("input_video_capture_ntp_ms")
+        frames = [f for f in self.media.video.snapshot() if f.capture_unix is not None]
+        newer = [f for f in frames if decided is not None and unix_to_ntp_ms(f.capture_unix) > decided][-3:]
+        if not newer:
+            return update
+        started = time.perf_counter()
+        x, y = update["command"]["at"]
+        ahead = self.clock() + (self.media.video_clock.offset_estimate() or 0.0) - newer[-1].capture_unix + self.config.track_lead
+        point = aim(grey(np.asarray(image)), [(grey(f.ndarray()), f.capture_unix) for f in newer], x, y, ahead)
+        record = {"command_id": update["command_id"], "at": [x, y], "frames": len(newer), "ahead": ahead, "ms": (time.perf_counter() - started) * 1000}
+        self.tracked.append(record)
+        if point is None:
+            return update
+        width, height = image.size
+        moved = [min(max(round(point[0]), 0), width - 1), min(max(round(point[1]), 0), height - 1)]
+        record["to"] = moved
+        return {**update, "command": {**update["command"], "at": moved}}
 
     def _audio(self, end: float) -> np.ndarray | None:
         ring = self.media.audio
