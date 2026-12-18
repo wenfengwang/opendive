@@ -272,7 +272,7 @@ async def test_a_server_with_one_loaded_model_refuses_a_second_session_until_the
         await second.connect()
     assert refused.value.status == 503 and refused.value.body["error"]["code"] == "server_busy"
     await first.close()
-    for session in running.sessions.values():
+    for session in list(running.sessions.values()):
         await session.close()
     third = clients(running.url, video=NumberedVideoTrack(), audio=ToneAudioTrack(440.0))
     await third.connect()
