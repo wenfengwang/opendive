@@ -78,6 +78,7 @@ async def _signal(request: web.Request) -> web.Response:
         clock=config["clock"],
         max_pending=config["max_pending"],
         media=config["media"],
+        on_close=lambda: request.app[SESSIONS].pop(session.id, None),
     )
     session.log.context = parsed.context
     if config["record"]:
@@ -118,7 +119,7 @@ async def _log_media(app: web.Application):
 
 
 async def _close_sessions(app: web.Application) -> None:
-    await asyncio.gather(*(s.close("server_shutdown") for s in app[SESSIONS].values()))
+    await asyncio.gather(*(s.close("server_shutdown") for s in list(app[SESSIONS].values())))
 
 
 async def _udp_ports(app: web.Application):

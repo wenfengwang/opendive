@@ -52,6 +52,7 @@ class Session:
         max_pending: int = protocol.MAX_PENDING_RESULTS,
         results_timeout: float = 5.0,
         media: MediaConfig = MediaConfig(),
+        on_close: Callable[[], None] | None = None,
     ):
         self.id = session_id
         self.log = SessionLog()
@@ -68,6 +69,7 @@ class Session:
         self.media = MediaIngest(media, wall=clock)
         self.log.media_frames = self.media.frames_decoded
         self._results_timeout = results_timeout
+        self._on_close = on_close
         self._pc = RTCPeerConnection(RTCConfiguration(iceServers=[]))
         self._channel = self._pc.createDataChannel(
             "", ordered=True, negotiated=True, id=protocol.DATA_CHANNEL_ID
@@ -98,6 +100,8 @@ class Session:
         if reason and self._channel.readyState == "open":
             self._send(protocol.closed_event(reason))
         self.closed.set()
+        if self._on_close:
+            self._on_close()
         self.media.stop()
         current = asyncio.current_task()
         for task in list(self._tasks):

@@ -130,6 +130,15 @@ async def test_diagnostics_need_the_configured_token(serve):
                 assert response.status == status
 
 
+async def test_closed_sessions_are_forgotten(serve, clients):
+    running = await serve(token=TOKEN, script=lambda: [])
+    client = clients(running.url)
+    session = running.sessions[await client.connect()]
+    await client.close()
+    await asyncio.wait_for(session.closed.wait(), 10)
+    assert running.sessions == {}
+
+
 def test_a_public_host_without_a_token_is_refused():
     server = Path(__file__).parents[1]
     done = subprocess.run([sys.executable, "-m", "sd_server", "--host", "0.0.0.0"], cwd=server, env={"PYTHONPATH": str(server / "src")},
