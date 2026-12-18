@@ -33,6 +33,8 @@ from pathlib import Path
 
 import numpy as np
 
+from sd_server.engine import EngineConfig
+
 from closed_loop.desktop import Desktop
 from closed_loop.executor import CLICK_DELAY_MS, SETTLE_SECONDS
 from closed_loop.policy import ScriptedPolicy
@@ -171,7 +173,7 @@ async def run_engine(ctx: Context, driver: str, lang: str, params: Params, workd
     last = row["history"][-1][2] if row["history"] else {}
     final = {**row["final_state"], "clicks": last.get("clicks", [])}
     first = next((c["received"] - row["speech_end"] for c in row["commands"]), None)
-    return {"driver": driver, "lang": lang, "rep": rep, "params": asdict(params), "unit_seconds": unit_seconds, "click_delay_ms": cfg.click_delay_ms, "settle_seconds": cfg.settle_seconds,
+    return {"driver": driver, "lang": lang, "rep": rep, "params": asdict(params), "unit_seconds": unit_seconds, "click_delay_ms": cfg.click_delay_ms, "settle_seconds": cfg.settle_seconds, "result_frame_wait": cfg.result_frame_wait,
             "task_prompt": task_prompt, "cascade": cascade, **summarize(final), "breakdown": breakdown(final, row["commands"]),
             "n_commands": row["n_commands"], "n_dropped": row["n_dropped"], "first_command_s": first, "grade": row["grade"]["counts"],
             "model_calls": len(row["model_calls"]), "skipped_units": row["skipped_units"], "speech_end": row["speech_end"],
@@ -225,7 +227,7 @@ async def run(args: argparse.Namespace) -> list[dict]:
                 row = await asyncio.get_running_loop().run_in_executor(None, run_direct, ctx, args.lang, p, workdir)
                 row["rep"] = rep
             else:
-                waits = {"click_delay_ms": args.click_delay_ms, "settle_seconds": args.settle_seconds}
+                waits = {"click_delay_ms": args.click_delay_ms, "settle_seconds": args.settle_seconds, "result_frame_wait": args.result_frame_wait}
                 row = await run_engine(ctx, args.driver, args.lang, p, workdir, rep, holder, args.unit_seconds, waits, args.task_prompt == "on",
                                        json.loads(args.cascade) if args.cascade else None)
             row["cond"] = args.cond or args.driver
@@ -253,6 +255,7 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--unit-seconds", type=float, default=0.25, help="the engine's unit (closed-loop drivers)")
     p.add_argument("--click-delay-ms", type=int, default=CLICK_DELAY_MS, help="xdotool's delay after a click (closed-loop drivers)")
     p.add_argument("--settle-seconds", type=float, default=SETTLE_SECONDS, help="the executor's wait after an input before it reports the result (closed-loop drivers)")
+    p.add_argument("--result-frame-wait", type=float, default=EngineConfig.result_frame_wait, help="engine: seconds command results may wait for a frame captured after they arrived; 0: the next unit's frame")
     p.add_argument("--task-prompt", choices=["on", "off"], default="on", help="append TASK_PROMPT to the system prompt of the model drivers")
     p.add_argument("--cascade", help="JSON of cascade_backend options for --driver cascade (chat_url, chat_model, asr_url, ...)")
     defaults = Params()

@@ -29,6 +29,8 @@ def main() -> None:
     parser.add_argument("--window", choices=["off", "basic", "context"], default="basic", help="MiniCPM-o's sliding window over its context cache")
     parser.add_argument("--lora", help="PEFT adapter directory for the MiniCPM-o language model, merged at load")
     parser.add_argument("--unit-seconds", type=float, default=1.0, help="media time per model step")
+    parser.add_argument("--result-frame-wait", type=float, help="seconds command results may wait for a frame captured after they arrived, which then starts a unit at once; "
+                                                               "0 feeds them at the next unit boundary with whatever frame there is (default 0.3, 0 for minicpm)")
     parser.add_argument("--chat-url", default="http://127.0.0.1:8000/v1", help="OpenAI-compatible endpoint of the qwen backend, or of the cascade's executor model")
     parser.add_argument("--chat-model", default="qwen3omni")
     parser.add_argument("--turn-policy", choices=["silence", "draft"], default="draft", help="qwen backend: when a request counts as finished")
@@ -47,6 +49,8 @@ def main() -> None:
     parser.add_argument("--judge-model", help="cascade backend, --judge audio: its model name (default --chat-model)")
     parser.add_argument("--reflex", choices=["on", "off"], default="on", help="cascade backend: run fixed phrases (scroll, enter, copy, open an app) without the model")
     parser.add_argument("--reflex-rules", help="cascade backend: rule table to use instead of cascade/reflex_rules.json")
+    parser.add_argument("--correction-window", type=float, help="cascade backend: seconds after the speech ends during which clicks, keys and typing wait "
+                                                                "(a click's target is shown with a move at once) and new speech corrects the request; default off")
     args = parser.parse_args()
 
     logging.basicConfig(level=logging.INFO)
@@ -79,10 +83,10 @@ def main() -> None:
         system_prompt = executor_prompt(args.exec_lines, described=grounder is not None)
         backend = lambda: cascade_backend(args.chat_url, args.chat_model, args.asr_url, args.asr_model, asr_language=args.asr_language, extra=args.chat_extra,
             lines=args.exec_lines, judge=args.judge, judge_url=args.judge_url, judge_model=args.judge_model, reflex=args.reflex == "on",
-            reflex_rules=args.reflex_rules, seconds=args.turn_seconds, patience=args.turn_patience)
+            reflex_rules=args.reflex_rules, seconds=args.turn_seconds, patience=args.turn_patience, correction_window=args.correction_window)
     app = create_app(token=args.token, script=partial(default_script, args.step_delay), record=sink,
         media=MediaConfig(audio_sample_rate=args.audio_rate), media_log_interval=args.media_log,
-        backend=backend, grounder=grounder, system_prompt=system_prompt, engine=EngineConfig(unit_seconds=args.unit_seconds),
+        backend=backend, grounder=grounder, system_prompt=system_prompt, engine=EngineConfig(unit_seconds=args.unit_seconds, result_frame_wait=args.result_frame_wait if args.result_frame_wait is not None else 0.0 if args.backend == "minicpm" else 0.3),
         max_sessions=1 if args.backend == "minicpm" else None,
     )
     print(f"listening on http://{args.host}:{args.port}{SIGNALING_PATH}", file=sys.stderr)
