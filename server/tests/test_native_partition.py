@@ -61,6 +61,85 @@ def test_partition_checks_both_speakers_and_near_text_without_redrawing(monkeypa
     assert checked["dev"]["speech_passed"] == {"en/plain": 1}
 
 
+def test_training_only_pilot_voice_reuse_checks_every_role_and_preserves_text_guards(monkeypatch):
+    old = example("a", "Read the eastern dispatch aloud")
+    old.lines["background"] = Line("Bring me the dictionary", "b", 1., "bystander")
+    monkeypatch.setattr(plan, "read_root", lambda *args: [(old, plan.texts(old) | {"Discuss the latest figures"})])
+    monkeypatch.setattr(plan, "VOICES", [SimpleNamespace(lang="en", id=v) for v in "abcde"])
+    boundary = Boundary([])
+    boundary.voices.add("c")
+    before = boundary.voices.copy()
+    scenes = {1100: example("a", "Start the outer ring"), 1101: example("e", "Fetch", "d"),
+              1102: example("a", "Read the eastern dispatch aloud now"), 1103: example("e", "Discuss the latest figures"),
+              20: example("e", "Measure", "b"), 21: example("d", "Close the attic window"),
+              40: example("a", "Look into the cellar"), 41: example("d", "Test", "b"),
+              42: example("d", "Start the outer ring!"), 43: example("d", "A fresh proposal")}
+    monkeypatch.setattr(plan, "scene_for", lambda mode, seed, boundary: scenes[seed])
+    args = options(dev=(40, 4))
+    strict = plan.partition(args, boundary)
+    assert "reuse_pilot_voices_for_training" not in strict
+    assert not strict["cues"]["selected"] and not strict["train"]["selected"]
+    report = plan.partition(args, boundary, reuse_pilot_voices_for_training=True)
+    assert report["reuse_pilot_voices_for_training"] is True
+    assert report["cues"]["start_count"] == [[1100, 1]]
+    assert report["train"]["start_count"] == [[20, 1]]
+    assert report["dev"]["start_count"] == [[43, 1]]
+    assert report["dev"]["rejected"] == {"pilot voice": 2, "text in previous partition": 1}
+    assert boundary.voices == before
+
+
+def test_pilot_reuse_rechecks_eligible_recordings_and_actual_commands_across_roots(monkeypatch):
+    scenes = {1: example("a", "Lower the volume"), 2: example("b", "View the full schedule"),
+              1100: example("a", "Start the outer ring"), 20: example("b", "Measure"),
+              40: example("d", "A fresh proposal")}
+    for seed, scene in scenes.items():
+        scene.metadata = lambda seconds, seed=seed: dict(seed=seed, screen=[1280, 720])
+    monkeypatch.setattr(plan, "VOICES", [SimpleNamespace(lang="en", id=v) for v in "abd"])
+    monkeypatch.setattr(plan, "scene_for", lambda mode, seed, boundary: scenes[seed])
+
+    def recordings(root, split, *args):
+        if root == Path("pilot"):
+            return [Path({"train": "1", "dev": "2"}[split])]
+        return [root]
+
+    def read(path):
+        scene = scenes[int(path.parent.name)]
+        if path.name == "meta.json":
+            return dump(scene.metadata(.2))
+        turns = [dict(key=k, text=line.text, speaker=line.speaker, voice_id=line.voice) for k, line in scene.lines.items()]
+        return dump(dict(utterances=turns))
+
+    def clips(scene, root):
+        if root == Path("failed") and scene is scenes[20]:
+            raise Excluded("speech mismatch")
+
+    monkeypatch.setattr(plan, "recordings", recordings)
+    monkeypatch.setattr(Path, "read_text", read)
+    monkeypatch.setattr(plan, "rows", lambda path: [])
+    monkeypatch.setattr(plan, "clips_for", clips)
+    args = options(cues=(1100, 1), train=(20, 1), dev=(40, 1))
+    boundary = Boundary([])
+    planned = plan.partition(args, boundary, reuse_pilot_voices_for_training=True)
+    args.clips = Path("clips")
+    args.recorded = [("cues", "1100"), ("train", "20"), ("dev", "40")]
+    checked = plan.partition(args, boundary, reuse_pilot_voices_for_training=True)
+    for mode in plan.MODES:
+        assert checked[mode]["recorded"] == checked[mode]["speech_passed"] == planned[mode]["selected"]
+    with pytest.raises(ValueError, match="outside partition"):
+        plan.partition(args, boundary)
+    args.clips = Path("failed")
+    with pytest.raises(ValueError, match="outside partition"):
+        plan.partition(args, boundary, reuse_pilot_voices_for_training=True)
+    args.clips = Path("clips")
+    args.recorded.append(("train", "pilot"))
+    with pytest.raises(ValueError, match="duplicate"):
+        plan.partition(args, boundary, reuse_pilot_voices_for_training=True)
+    args.recorded.pop()
+    monkeypatch.setattr(plan, "rows", lambda path: [dict(target="say A fresh proposal")] if path.parent.name == "20" else [])
+    with pytest.raises(Excluded, match="reserved sentence"):
+        plan.partition(args, boundary, reuse_pilot_voices_for_training=True)
+
+
 def test_recorded_roots_reject_reused_id_wrong_window_and_changed_speech(monkeypatch):
     scene = example("train", "See the splash screen")
     meta = dict(seed=20, screen=[1280, 720])

@@ -104,7 +104,7 @@ def category(scene):
     return f"{scene.task.lang}/{scene.tactic}"
 
 
-def partition(args, boundary):
+def partition(args, boundary, *, reuse_pilot_voices_for_training=False):
     spans = windows(args)
     seen, previous = set(), set()
     pilot = {}
@@ -120,6 +120,8 @@ def partition(args, boundary):
         require(0 <= count <= len(available), "invalid dev voice reservation")
         dev.update(available[:count])
     result = dict(pilot_episodes=len(seen), pilot_shared_voices=len(pilot["train"] & pilot["dev"]))
+    if reuse_pilot_voices_for_training:
+        result["reuse_pilot_voices_for_training"] = True
     recorded = previous.copy()
     for mode, seeds in spans.items():
         guard = outside(previous)
@@ -131,7 +133,7 @@ def partition(args, boundary):
                 key = category(scene)
                 raw[key] += 1
                 voices = {line.voice for line in scene.lines.values()}
-                if voices & used:
+                if voices & used and (mode == "dev" or not reuse_pilot_voices_for_training):
                     raise Excluded("pilot voice")
                 if (voices - dev if mode == "dev" else voices & dev):
                     raise Excluded("voice partition")
@@ -184,6 +186,8 @@ def main():
     p.add_argument("--exclude", type=Path, required=True)
     p.add_argument("--pilot", type=Path, required=True, help="previously audited regular train and dev root")
     p.add_argument("--pilot-end", type=int, required=True, help="reserve [0, end), including rejected attempts")
+    p.add_argument("--reuse-pilot-voices-for-training", action="store_true",
+                   help="allow non-frozen pilot voices in cues/train only; still exclude pilot recordings, seeds and texts")
     p.add_argument("--dev-voices", type=int, nargs=2, required=True, metavar=("EN", "ZH"),
                    help="first N unused voices sorted by ID in each language; rest for training")
     for mode in MODES:
@@ -195,7 +199,8 @@ def main():
     args = p.parse_args()
     require(all(mode in MODES for mode, _ in args.recorded), "unknown recording mode")
     require(args.exclude.is_file(), "use a frozen exclusion manifest")
-    print(dump(partition(args, Boundary.load(args.exclude))), end="")
+    report = partition(args, Boundary.load(args.exclude), reuse_pilot_voices_for_training=args.reuse_pilot_voices_for_training)
+    print(dump(report), end="")
 
 
 if __name__ == "__main__":
