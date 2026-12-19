@@ -163,13 +163,16 @@ class Policy:
             return raw, True, tuple(ids), ended
         return raw, False, tuple(ids), ended
 
+    def _parallel(self, h):
+        import torch
+
+        return torch.stack([self.head(i, h).argmax() for i in range(3)]).tolist()
+
     def _compact(self, h, forced):
+        if self.route == "R2":
+            guesses = self._parallel(h)
         gold = labels(forced) if forced is not None else None
         values = []
-        if self.route == "R2":
-            import torch
-
-            guesses = torch.stack([self.head(i, h).argmax() for i in range(3)]).tolist()
         for i in range(3):
             if self.collect is not None:
                 self.collect[i].append((h.detach().clone(), gold[i]))
@@ -190,7 +193,8 @@ class Policy:
         import torch
 
         def now():
-            torch.cuda.synchronize()
+            if embeds.is_cuda:
+                torch.cuda.synchronize()
             return time.perf_counter()
 
         start = time.perf_counter()
