@@ -1,0 +1,243 @@
+import asyncio
+import json
+from dataclasses import replace
+from itertools import count
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock
+
+import numpy as np
+import pytest
+from PIL import Image
+
+from sd_server.engine import Engine
+from sd_server.native.backend import NativeBackend
+from sd_server.native.layout import WAIT, SegmentStream, Step, Stream
+from sd_server.session import Session
+
+from test_native_backend import Encoder, setup
+
+
+class Playback:
+    def __init__(self, policy):
+        self.policy = policy
+        self.decoder = policy.model.llm
+        policy.model.llm = self.forward
+        self.events = count()
+        self.frame = Image.new("RGB", (100, 50))
+
+    def start(self, capacity=128):
+        self.policy.reset("")
+        config = self.policy.config
+        layout = SegmentStream if config.layout == "segments" else Stream
+        self.reference = layout(Encoder(None, None, config), config.context, config.max_output)
+        self.wire = []
+        self.peer = Session("memory", backend=self.policy, max_pending=capacity)
+        self.peer._channel.readyState = "open"
+        self.peer._channel.send = lambda raw: self.wire.append(json.loads(raw))
+        self.peer.media.video.push(SimpleNamespace(seq=1, width=100, height=50, received_wall=1,
+                                                   capture=lambda: (1, "test"), image=lambda: self.frame))
+        self.engine = self.peer.engine = Engine(self.policy, self.peer.media, self.peer._emit_updates, "", self.policy.engine_config())
+        self.engine._audio_next = 0
+
+    def submit(self, pool, work, *args):
+        done = asyncio.get_running_loop().create_future()
+        done.set_result(work(*args))
+        if self.before_delivery:
+            self.before_delivery()
+        return done
+
+    def forward(self, **inputs):
+        if (embeddings := inputs.get("inputs_embeds")) is not None:
+            self.observed = [*(inputs["past_key_values"] or ()), *embeddings[0]]
+            stream = self.policy._stream
+            self.history = [*stream.encoder.header, *(i for turn in stream._history for block in turn for i in block.ids)]
+        return self.decoder(**inputs)
+
+    async def step(self, line=WAIT, *, sent=True, before_delivery=None):
+        index = len(self.engine.timings)
+        end = (index + 1) * self.engine.config.unit_seconds
+        pending = asyncio.Queue()
+        self.engine._snapshot(pending, end)
+        self.before_delivery = before_delivery
+        self.decoder.tokens = ([0] if self.reference.readout else []) + [*map(ord, line), 1]
+        self.observed = None
+        async with asyncio.timeout(2):
+            await self.engine._unit(index, end, 0, snapshot=pending.get_nowait())
+        timing = self.engine.timings[-1]
+        assert not timing.failed and self.engine._outbox.empty()
+        step = Step(np.empty(0, np.float32), self.frame if index == 0 else None, tuple(timing.fed))
+        prefix = self.reference.observe(step)
+        assert self.history == self.observed == [i for b in prefix.blocks for i in b.ids]
+        assert self.policy.trace[-1]["reset"] == prefix.reset
+        expected = line.replace("~", "a") if sent else WAIT
+        if self.reference.readout:
+            self.reference.supervise(expected)
+        else:
+            self.reference.finish(expected)
+        return timing.fed
+
+    def message(self, kind, **fields):
+        self.peer._on_message(json.dumps(dict(type=kind, event_id=str(next(self.events)), **fields)))
+
+    def report(self, cid, status="succeeded", **fields):
+        self.message("computer.command.results", results=[dict(command_id=cid, status=status, **fields)])
+
+
+@pytest.fixture(params=["turns", "segments"])
+async def live(request, setup, monkeypatch):
+    monkeypatch.setattr("sd_server.session.RTCPeerConnection", lambda *a: MagicMock(close=AsyncMock()))
+    playback = Playback(NativeBackend(layout=request.param))
+    monkeypatch.setattr(asyncio.get_running_loop(), "run_in_executor", playback.submit)
+    try:
+        yield playback
+    finally:
+        await playback.peer.close()
+        playback.policy.close()
+
+
+async def test_closed_and_line_terminated_text_are_single_batches(live):
+    live.start()
+    for n, (verb, kind, closing) in enumerate([
+        ("type", "computer.text", '"'), ("say", "computer.label", '"'),
+        ("type", "computer.text", ""), ("say", "computer.label", ""),
+    ], 1):
+        await live.step(f'{verb} "abc\\"d{closing}')
+        assert len(live.wire) == n
+        begin, delta, ready = batch = live.wire[-1]["updates"]
+        assert [u["op"] for u in batch] == ["begin", "delta", "ready"]
+        assert {u["command_id"] for u in batch} == {f"cmd_{n}"}
+        assert {u["input_video_capture_ntp_ms"] for u in batch} == {2208988801000}
+        assert begin["command_type"] == ready["command"]["type"] == kind
+        assert delta["append"] == ready["command"]["text"] == 'abc"d'
+    await live.step()
+    assert not live.engine._begun
+
+
+async def test_new_media_wait_and_invalid_text_are_not_interrupts(live):
+    live.start()
+
+    def receive_more():
+        live.peer.media.audio._append(np.ones(8, np.int16))
+        live.peer.media.video.push(SimpleNamespace(seq=2, width=100, height=50, received_wall=2,
+                                                   capture=lambda: (2, "test"), image=lambda: live.frame))
+
+    await live.step("wait 25", before_delivery=receive_more)
+    await live.step('say "bad"finish', sent=False)
+    assert live.policy.trace[-1]["invalid"]
+    await live.step()
+    assert live.engine.generation == 0 and live.peer._pending == {"cmd_1"}
+    assert live.engine.timings[1].audio_samples == 8 and live.engine.timings[1].frame_seq == 2
+    event, = live.wire
+    assert event["updates"][0]["command"] == {"type": "computer.sleep", "ms": 25}
+    assert event["updates"][0]["input_video_capture_ntp_ms"] == 2208988801000
+
+
+async def test_clear_either_side_of_write_and_late_takeover(live):
+    live.start()
+    await live.step('say "discard', sent=False, before_delivery=lambda: live.message("audio_clear"))
+    assert not live.wire
+    send = live.peer._send
+
+    def clear_after_write(event):
+        accepted = send(event)
+        live.message("audio_clear")
+        return accepted
+
+    live.peer._send = clear_after_write
+    await live.step('type "sent')
+    live.peer._send = send
+    assert len(live.wire) == 1 and live.engine.generation == 2
+    cid = live.wire[0]["updates"][-1]["command_id"]
+    live.report(cid, "interrupted", code="user_input")
+    assert live.engine.generation == 2
+    assert await live.step() == [f"Command results: {cid} type 4 characters: interrupted (user_input)"]
+    assert not live.peer.log.rejected
+
+
+async def test_focus_settle_consumes_capacity_but_is_not_a_decision_or_result(live, monkeypatch):
+    monkeypatch.setattr("sd_server.session.time", SimpleNamespace(monotonic=lambda: 1.0))
+    live.start(capacity=2)
+    await live.step("click 200,400")
+    await live.step('type "blocked', sent=False)
+    assert len(live.wire) == 2 and live.wire[1]["error"]["code"] == "limit_exceeded"
+    assert live.peer._pending == {"cmd_1"} and not live.peer._settles
+    live.report("cmd_2")
+    assert live.wire[-1]["error"]["code"] == "unknown_command"
+    live.report("cmd_1")
+    assert await live.step() == ["Command results: cmd_1 click at 20,20: succeeded"]
+    assert len(live.wire) == 3
+    await live.step('type "fresh')
+    batch = live.wire[-1]
+    assert batch["batch_seq"] == 2
+    assert [(u["op"], u["command_id"]) for u in batch["updates"]] == [
+        ("begin", "cmd_3"), ("delta", "cmd_3"), ("ready", "settle_1"), ("ready", "cmd_3")]
+    assert batch["updates"][-1]["command"]["text"] == "fresh"
+    assert set(live.engine._described) == {"cmd_3"}
+    live.report("settle_1")
+    assert await live.step("press tab") == []
+    assert live.peer._pending == {"cmd_3", "cmd_4"}
+
+
+async def test_failed_writes_do_not_publish_or_replay_after_a_result(live):
+    live.start()
+    await live.step("move 1,2")
+    channel = live.peer._channel
+    channel.readyState = "closed"
+    await live.step('say "never', sent=False)
+    channel.readyState = "open"
+    send, channel.send = channel.send, MagicMock(side_effect=ConnectionError())
+    await live.step('type "never"', sent=False)
+    channel.send = send
+    assert live.peer._pending == set(live.engine._described) == {"cmd_1"}
+    live.report("cmd_1")
+    assert await live.step() == ["Command results: cmd_1 move: succeeded"]
+    await live.step("finish")
+    assert [e["batch_seq"] for e in live.wire] == [1, 2]
+    assert live.wire[-1]["updates"] == [{"op": "ready", "command_id": "cmd_4", "command": {"type": "computer.finish"},
+                                        "input_video_capture_ntp_ms": 2208988801000}]
+    assert await live.step() == []
+
+
+async def test_repeated_action_credits_real_ids_in_result_order_even_if_recording_fails(live):
+    live.start()
+    await live.step("press tab")
+    live.peer.log.sink = MagicMock(side_effect=OSError())
+    await live.step("press tab")
+    live.peer.log.sink = None
+    assert [e["updates"][0]["command_id"] for e in live.wire] == ["cmd_1", "cmd_2"]
+    live.report("cmd_2", "failed", code="secure_field")
+    live.report("cmd_1", "skipped", code="stale_context")
+    assert await live.step() == ["Command results: cmd_2 press: failed (secure_field)",
+                                 "Command results: cmd_1 press: skipped (stale_context)"]
+    assert not live.peer._pending and not live.engine._described
+    assert await live.step() == []
+
+
+async def test_canonical_tokens_and_screen_survive_rebuild_but_failed_proposals_do_not(live):
+    live.policy.config = replace(live.policy.config, context=56, max_output=14)
+    live.start()
+    for _ in range(5):
+        await live.step("s~y ok")
+        live.peer._channel.readyState = "closed"
+        await live.step("s~y no", sent=False)
+        live.peer._channel.readyState = "open"
+    await live.step()
+    assert [e["updates"][-1]["command"]["text"] for e in live.wire] == ["ok"] * 5
+    assert sum(row["vision_encoded"] for row in live.policy.trace) == 1
+    assert any(row["reset"] and row["vision_tokens"] for row in live.policy.trace[1:])
+
+
+async def test_close_with_outstanding_decode_cannot_affect_reused_weights(live):
+    live.start()
+    await live.step('say "stale', sent=False, before_delivery=live.peer._start_close)
+    await live.peer.close()
+    assert not live.wire and not live.peer._pending
+    live.start()
+    await live.step("finish")
+    assert live.peer._pending == {"cmd_1"}
+    await live.peer.close()
+    live.start()
+    assert not live.peer._pending
+    await live.step("press tab")
+    assert live.wire[0]["updates"][0]["command_id"] == "cmd_1"
+    assert await live.step() == []
