@@ -49,7 +49,7 @@ def _reject(reason, *, truncated=False):
                 max_new_tokens=_LIMIT, new_tokens=0, generation_sha256=generation_sha256([]))
 
 
-def _answer(tokenizer, ids):
+def _answer(tokenizer, ids, *, parse=decode):
     if len(ids) > _LIMIT:
         raise RuntimeError('Generation exceeded the requested budget')
     stats = dict(new_tokens=len(ids), max_new_tokens=_LIMIT, generation_sha256=generation_sha256(ids))
@@ -64,7 +64,7 @@ def _answer(tokenizer, ids):
     if ('<|' in text or '<tts_' in text or '<tool_' in text
             or text.count('<think>') != body.count(_THINK) or text.count('</think>') != body.count(_END_THINK)):
         return dict(decode(''), **stats, boundary_error='invalid_special_token')
-    result = decode(text)
+    result = parse(text)
     if result['boundary_error'] or '<think' in result['raw'].lower() or '</think' in result['raw'].lower():
         return dict(decode(''), **stats, boundary_error=result['boundary_error'] or 'malformed_thinking')
     return dict(result, **stats)
