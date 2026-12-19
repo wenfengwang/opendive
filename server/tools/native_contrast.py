@@ -11,7 +11,6 @@ Recombined uses seen axes in unseen pairs; novel uses neither axis. No feedback 
 """
 
 import argparse
-import hashlib
 import json
 import random
 import sys
@@ -58,7 +57,7 @@ def wait_control(task):
 
 def fit(model, processor, enc, route, seed, arm, file):
     import torch
-    from safetensors.torch import load_file, save_file
+    from native_head_fit import optimize, roundtrip
 
     torch.manual_seed(seed)
     head = make_head(enc)
@@ -70,26 +69,9 @@ def fit(model, processor, enc, route, seed, arm, file):
             for step, line in episode:
                 teacher.forced = line
                 teacher.decide(step)
-    features = [torch.stack([h for h, _ in slot]).float() for slot in data]
-    targets = [torch.tensor([y for _, y in slot], device=head.table.device) for slot in data]
-    for i, h in enumerate(features):
-        head.center[i].copy_(h.mean(0))
-    optim = torch.optim.AdamW(head.parameters(), lr=0.04)
-    trace = []
-    for n in range(101):
-        losses = [torch.nn.functional.cross_entropy(head(i, h), targets[i]) for i, h in enumerate(features)]
-        if n in (0, 1, 10, 50, 100):
-            trace.append(dict(step=n, losses=[x.item() for x in losses]))
-        if n < 100:
-            optim.zero_grad(set_to_none=True)
-            sum(losses).backward()
-            optim.step()
-    save_file(head.state_dict(), str(file))
-    restored = make_head(enc)
-    restored.load_state_dict(load_file(str(file), device=str(head.table.device)), strict=True)
-    if not all(torch.equal(x, restored.state_dict()[k]) for k, x in head.state_dict().items()):
-        raise RuntimeError("weight round trip failed")
-    return restored, dict(trace=trace, counts=list(map(len, data)), sha256=hashlib.sha256(file.read_bytes()).hexdigest())
+    info = optimize(head, data)
+    restored, digest = roundtrip(enc, head, route, file)
+    return restored, dict(**info, sha256=digest)
 
 
 def conditions(task):
