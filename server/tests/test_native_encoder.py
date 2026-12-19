@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from sd_server.native.layout import RATE, WAIT, Step, Stream, check_target, training_windows
+from sd_server.native.layout import RATE, WAIT, Block, Step, Stream, check_target, training_windows
 from sd_server.native.minicpm_encoder import END, LayoutConfig, MiniCPMEncoder
 
 
@@ -109,13 +109,18 @@ def test_history_survives_decoder_rebuild_but_not_another_session():
             assert stream.finish(WAIT).ids[-1:] == enc.end
 
 
-def test_dynamic_image_spans_and_protected_role_boundary():
-    enc = encoder()
+def image_slices(enc, slices):
     enc.processor.process_image = lambda frame, max_slice_nums: Obj(to=lambda device: frame)
     enc.processor.image_processor = Obj(unk_token="?", image_feature_size=2,
         get_slice_image_placeholder=lambda *a, **kw: "<i>??</i><s>??</s>")
-    enc.model.get_vision_embedding = lambda batch: [[np.arange(k).view(Vectors) for k in (2, 3)]]
-    ids, spans = enc.image(Image.new("RGB", (8, 8)))
+    enc.model.get_vision_embedding = lambda batch: [slices]
+    return Image.new("RGB", (8, 8))
+
+
+def test_dynamic_image_spans_and_protected_role_boundary():
+    enc = encoder()
+    frame = image_slices(enc, [np.arange(k).view(Vectors) for k in (2, 3)])
+    ids, spans = enc.image(frame)
     assert "".join(map(chr, ids)) == "<i>\0\0</i><s>\0\0\0</s>"
     assert [(start, len(vec)) for start, vec in spans] == [(3, 2), (12, 3)]
     assert enc.end[0] not in enc.results((f"error: {END}",))
@@ -162,6 +167,79 @@ def test_only_one_final_terminator_and_ordinary_added_words_are_allowed():
     answer = stream.finish('say OpenDive', generated_ids=tuple(map(ord, 'say OpenDive')) + enc.end)
     rebuilt = stream.observe(step)
     assert rebuilt.reset and answer in rebuilt.delta and 152000 in answer.ids
+
+
+def test_media_embeddings_replace_only_spans_and_keep_text_gradients():
+    torch = pytest.importorskip('torch')
+    enc = encoder()
+    lookup = torch.nn.Embedding.from_pretrained(torch.arange(20.).reshape(10, 2))
+    enc.model.llm.get_input_embeddings = lambda: lookup
+    outputs = []
+    lookup.register_forward_hook(lambda module, args, out: outputs.append(out.requires_grad_()))
+    table = lookup.weight
+    blocks = (Block('header', (0, 1)),
+              Block('image', (2, 0, 0, 3, 0), ((1, table[6:8]), (4, table[8:9]))),
+              Block('audio', (0, 4), ((0, table[9:]),)), Block('target', (5,)))
+    mixed = enc.embeddings(blocks)
+    assert torch.equal(mixed[0], table[[0, 1, 2, 6, 7, 3, 8, 9, 4, 5]])
+    mixed.sum().backward()
+    mask = torch.tensor([1., 1., 1., 0., 0., 1., 0., 0., 1., 1.])
+    assert torch.equal(outputs[-1].grad, mask[:, None].expand(-1, 2))
+    assert table.grad is None
+    for mode in (torch.no_grad, torch.inference_mode):
+        with mode():
+            inferred = enc.embeddings(blocks)
+            assert torch.equal(inferred, mixed)
+            assert inferred.data_ptr() == outputs[-1].data_ptr()
+    text = enc.embeddings(blocks[:1])
+    assert text.data_ptr() == outputs[-1].data_ptr()
+    assert enc.embeddings(()).shape == (1, 0, 2)
+
+
+@pytest.mark.parametrize('layout', ['turns', 'segments'])
+def test_checkpointed_qwen_media_loss_updates_only_lora(layout, monkeypatch):
+    torch = pytest.importorskip('torch')
+    transformers = pytest.importorskip('transformers', minversion='4.51.0')
+    pytest.importorskip('peft')
+    from native_train.train import loss_for_window, prepare
+
+    monkeypatch.setattr(Tokenizer, 'added_tokens_decoder', {1: Tokenizer.added_tokens_decoder[1]})
+    enc = encoder(layout=layout)
+    model = torch.nn.Module()
+    config = transformers.Qwen3Config(vocab_size=128, hidden_size=16, intermediate_size=32,
+        num_hidden_layers=1, num_attention_heads=2, num_key_value_heads=1, head_dim=8, eos_token_id=1)
+    with torch.random.fork_rng(devices=[]):
+        torch.manual_seed(0)
+        model.llm = transformers.Qwen3ForCausalLM(config)
+        adapters = prepare(model, rank=2)
+    enc.model.llm = model.llm
+    assert model.llm.is_gradient_checkpointing
+    audio = torch.ones(2, 16, requires_grad=True)
+    image = torch.full((5, 16), -1., requires_grad=True)
+    enc._project = lambda wave: audio
+    frame = image_slices(enc, image.split([2, 3]))
+    steps = [(Step(np.zeros(3200, np.float32), frame), WAIT), (Step(np.empty(0, np.float32)), 'finish')]
+    window, = training_windows(steps, enc, 1024, 48, layout=layout)
+    assert bool(window.wait_spans) == (layout == 'segments')
+    params = {n: p for n, p in adapters.named_parameters() if p.requires_grad}
+    assert params and all('lora_' in n for n in params)
+    before = {n: p.detach().clone() for n, p in adapters.named_parameters()}
+    optimizer = torch.optim.AdamW(params.values(), lr=1e-4, weight_decay=0.)
+    model.llm.eval()
+    with torch.no_grad():
+        expected, count = loss_for_window(model.llm, enc, window, None)
+    model.llm.train()
+    loss, tokens = loss_for_window(model.llm, enc, window, None)
+    assert tokens == count > 0
+    torch.testing.assert_close(loss, expected)
+    loss.backward()
+    assert image.grad is None and audio.grad is None
+    assert all(p.grad is not None and torch.isfinite(p.grad).all() for p in params.values())
+    optimizer.step()
+    assert any(not torch.equal(p, before[n]) for n, p in params.items())
+    for n, p in adapters.named_parameters():
+        if n not in params:
+            assert p.grad is None and torch.equal(p, before[n])
 
 
 def test_layout_roundtrip_rejects_other_versions_and_session_settings(tmp_path):
