@@ -111,12 +111,14 @@ def test_caches_only_new_observations_and_reuses_weights_across_sessions(setup):
     assert policy.model is policy._stream is None
 
 
-@pytest.mark.parametrize("bad", ["click 20,40\nfinish", "click Submit", "", "type " + "1" * 45])
+@pytest.mark.parametrize("bad", ["click 20,40\nfinish", "click Submit", "<wait><|tts_eos|>", "", "type " + "1" * 45])
 def test_never_dispatches_invalid_or_unterminated_output(setup, bad):
     policy = backend.NativeBackend()
     policy.reset("")
     assert run(policy, bad) == [Listening()]
-    assert policy.trace[-1]["invalid"] and policy._cache == [2, 3, 5, *map(ord, WAIT), 1]
+    record = policy.trace[-1]
+    assert record["invalid"] and record["raw"] == bad[:48] and record["terminated"] == (len(bad) < 48)
+    assert policy._cache == [2, 3, 5, *map(ord, WAIT), 1]
     assert run(policy, "finish", interrupt=True) == []
     assert policy.trace[-1]["interrupted"]
     assert run(policy, "finish") == [Text("finish"), TurnEnd()]
@@ -129,6 +131,19 @@ def test_noncanonical_tokenization_rebuilds_canonical_history(setup):
     run(policy, WAIT)
     assert policy.trace[-1]["reset"] and ord("~") not in policy._cache
     assert policy._cache == [2, 3, 5, *map(ord, "say hello"), 1, 3, 5, *map(ord, WAIT), 1]
+
+
+def test_rebuild_reuses_visual_projection_without_reencoding_the_image(setup):
+    policy = backend.NativeBackend()
+    policy.config = backend.LayoutConfig(context=23, max_output=10)
+    policy.reset("")
+    frame = Image.new("RGB", (20, 15))
+    for i in range(3):
+        run(policy, WAIT, frame)
+    assert [t["reset"] for t in policy.trace] == [True, False, True]
+    assert [t["vision_encoded"] for t in policy.trace] == [True, False, False]
+    assert [t["vision_tokens"] for t in policy.trace] == [1, 0, 1]
+    assert policy._cache == [2, 3, 4, 5, *map(ord, WAIT), 1]
 
 
 def test_export_loads_only_matching_layout_and_merges_once(setup, tmp_path, monkeypatch):

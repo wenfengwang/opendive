@@ -79,8 +79,8 @@ class NativeBackend:
         import torch
 
         self._stop.clear()
-        record = dict(t=t, vision_encoded=False, reset=False, input_tokens=0, output_tokens=0, cache_tokens=0,
-                      line="", invalid=False, interrupted=False, encode_ms=0.0, prefill_ms=0.0, decode_ms=0.0)
+        record = dict(t=t, vision_encoded=False, vision_tokens=0, reset=False, input_tokens=0, output_tokens=0, cache_tokens=0,
+                      raw="", line="", invalid=False, interrupted=False, encode_ms=0.0, prefill_ms=0.0, decode_ms=0.0)
         self.trace.append(record)
         started = time.perf_counter()
         try:
@@ -144,9 +144,10 @@ class NativeBackend:
             token = self._forward(input_ids=token)
             if ids[-1] == end:
                 break
-        record["output_tokens"] = len(ids)
-        if not self._stop.is_set() and ids and ids[-1] == end:
-            line = self.processor.tokenizer.decode(ids[:-1], skip_special_tokens=False, clean_up_tokenization_spaces=False)
+        ended = bool(ids) and ids[-1] == end
+        line = self.processor.tokenizer.decode(ids[:-1] if ended else ids, skip_special_tokens=False, clean_up_tokenization_spaces=False)
+        record.update(output_tokens=len(ids), raw=line, terminated=ended)
+        if not self._stop.is_set() and ended:
             try:
                 self._stream.finish(line, generated_ids=tuple(ids))
                 return line
