@@ -1,0 +1,22 @@
+from pathlib import Path
+
+MODEL_ID = "openbmb/MiniCPM-o-4_5"
+REVISION = "fb09628e98b1f55d8d5b863e0eccfcdd11bff499"
+
+
+def load_base(model_path: str | Path = MODEL_ID, *, device: str = "cuda"):
+    """Shared by training and inference. A local path must contain trusted model code and weights."""
+    import torch
+    from transformers import AutoModel, AutoProcessor
+
+    path = str(model_path)
+    if path != MODEL_ID and not Path(path).is_dir():
+        raise ValueError(f"expected {MODEL_ID} or a local weights directory, got {path}")
+    revision = REVISION if path == MODEL_ID else None
+    model = AutoModel.from_pretrained(
+        path, revision=revision, trust_remote_code=True, use_safetensors=True,
+        init_tts=False, attn_implementation="sdpa", torch_dtype=torch.bfloat16,
+    ).eval().to(device)
+    processor = AutoProcessor.from_pretrained(path, revision=revision, trust_remote_code=True)
+    model.prepare_processor(processor=processor)
+    return model, processor
