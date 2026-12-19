@@ -116,6 +116,30 @@ PYTHONPATH=src "$PY" -m pytest -q tests/test_native_{feedback_pairs,feedback,cue
 
 后续只有获准采集时才使用同一计划做 `speech`；全量缓存就绪后加 `--clips "$C"` 重算计划，`record`、`audit` 使用重算后的计划、缓存和同一独立新根，不能加 `--start/--count/--cues/--duplex-dev`。续录先复核已有局。同一窗口内的局逐局审计后，给上节跨根复核命令追加 `--feedback-pairs 392000 1400 --recorded feedback_pairs "$NEW_TRAIN"`，保留所有既有根。看 `feedback_pairs.recorded_pairs` 而非候选数；`blind` 按语言和场景列出时机命中 `hit`、误发 `extra`、漏首动作 `missed_first` 和漏后续 `missed_later`，缺项为零。再用 `overlap.py "$NEW_TRAIN/train"` 查持续讲话和接管。
 
+## 同一句话，先点输入框、直接输入，还是停手？
+
+`--focus-pairs` 只用于训练，不改变默认批次。新任务在 `gen/app.html` 上编辑一条本地自然观察草稿。步道笔记只有地形和植被两个文本框，没有提交、发送或保存动作。请求指定一栏和一个词，空着才写，不动另一栏。同组共用请求录音、开始时刻和页面样式。听完整句再留 420 毫秒，按当时收到的画面选动作；命令成功本身不代表可以写字。
+
+每组连续 7 个种子，按 `seed % 7` 从零起依次为：
+
+- `empty`：空框未聚焦，先点击目标，看到目标获得焦点才输入。`ready`：目标空框已聚焦，直接输入。`other`：另一栏聚焦，必须先切回目标。`filled`：目标框聚焦且已填好，全程等待。
+- `reveal`、`reverse`、`complete`：起初笔记折叠，画面、声音、第一次点击及其回报相同。展开后前两局的栏位上下对调，下一次点击的位置必须随之改变；后一局已填好，不再点或写。旧图未更新时不按回报猜位置。
+
+现有页面的 `.field:focus` 有持续的两像素强调色外框。录制前用桌面点击建立所需焦点，不写入模型动作、回报或用户接管。录制和私有复核按页面实际配色核对折叠区标题、两栏标签、框的上下外沿和框内是否有字。去掉占位文字，窄光标不算内容。缺线索、被遮挡、误写另一栏或内容不符就拒收。像素检查不识字，也不是运行时规则。模型仍只接收截至本步的波形、新图和已到达回报；不能把私有状态、局标签、转写或控件框送入模型。整组复核按 `read_steps` 的实际输入和先前输出逐步比对，出现相同可见历史对应不同标签就报错，缺组员也不能通过最终审计。
+
+从 `server` 使用上文只读复现的 `partition` 函数及原窗口。`FOCUS_PLAN` 是仓库外的新私有文件；已有后续实录时同时传入全部旧根的 `--recorded` 参数。旧批次允许复用试录音色的开关对这一组无效：冻结、试录和先前实录的所有说话人、同一声音的其他编号及开发预留音色都排除。请求和要输入的词均检查，任一组员不属训练划分则整组不用。
+
+```bash
+(set -C; partition --feedback-pairs 392000 1400 --focus-pairs 399448 70 > "${FOCUS_PLAN:?}")
+"$PY" -I tools/native_data/batch.py plan --exclude "$E" --split train --focus-pairs "$FOCUS_PLAN"
+PYTHONPATH=src "$PY" -m pytest -q tests/test_native_{focus_pairs,feedback_pairs,partition,cues,duplex_dev,script}.py \
+  tests/test_native_capture.py::test_private_exclusions_roundtrip
+```
+
+`cb449d4`，本地单线程、无显卡。冻结清单和 7 局试录只用于隔离复算。固定窗口 70 个种子，49 个因所在组含非训练种子排除，7 个因音色排除。入口重建得到 **2 个完整英文组、14 个文字候选**，组首为 399448 和 399462，目标分别在第一、第二栏。排除试录并保留开发音色后无剩余中文音色，不放宽条件。旧五个窗口的候选数依次仍为 686、368、64、2775、787。上述 109 项测试通过，包含两组标记波形和模拟页面的录制、回放、审计，以及画面滞后、焦点标记消失、误写和输入历史冲突的反例。这些是固定清点，不是抽样成功率、真实录制或模型成绩。浏览器实际外框、文字可辨性及语音质量仍待实录核验。
+
+获准实录后才用同一私有计划做 `speech`。加 `--clips` 重算分区，`record` 和 `audit` 使用复核后的计划和独立训练根，不加 `--steps`、`--start` 或 `--count`，不混用其他生成器。最后保留全部旧根，追加 `--recorded focus_pairs "$FOCUS_ROOT"` 做跨根复核，以 `focus_pairs.recorded_groups` 为准，不把 `eligible_groups` 当实录组数。
+
 ## 批量运行
 
 本地只生成排除索引和少量文字计划。用项目虚拟环境解释器，`batch.py` 用 `-I` 并从自身位置加载当前工作区。

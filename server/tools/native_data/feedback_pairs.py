@@ -24,6 +24,15 @@ def paired(seeds):
             for parity, lang in enumerate(("en", "zh")) for a, b in PAIRS}
 
 
+def check_prefix(history, decisions, step, target):
+    history.update(step.audio.tobytes())
+    history.update(dump((step.frame is not None, step.results)).encode())
+    if step.frame is not None:
+        history.update(step.frame.tobytes())
+    require(decisions.setdefault(history.digest(), target) == target, "conflicting targets for identical visible history")
+    history.update(dump(target).encode())
+
+
 def check_recording(scene, steps, pivots, decisions):
     """Compare full visible prefixes before adding this step's target. Count blind sends, not command correctness."""
     history = hashlib.sha256()
@@ -31,12 +40,7 @@ def check_recording(scene, steps, pivots, decisions):
     sent = received = 0
     counts = Counter()
     for step, target in steps:
-        history.update(step.audio.tobytes())
-        history.update(dump((step.frame is not None, step.results)).encode())
-        if step.frame is not None:
-            history.update(step.frame.tobytes())
-        require(decisions.setdefault(history.digest(), target) == target, "conflicting targets for identical visible history")
-        history.update(dump(target).encode())
+        check_prefix(history, decisions, step, target)
         if target != WAIT:
             counts["hit" if predicted else "missed_later" if sent else "missed_first"] += 1
             sent += 1

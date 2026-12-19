@@ -14,6 +14,7 @@ if __name__ in ("__main__", "__mp_main__"):
     sys.path[:0] = [str(Path(__file__).resolve().parents[i] / name) for i, name in ((1, ""), (2, "src"))]
 
 from closed_loop.world import SPECS
+from native_data import focus_pairs
 from native_data.capture import Browser, audit, record
 from native_data.cues import cue_scene
 from native_data.duplex_dev import duplex_scene
@@ -22,6 +23,7 @@ from native_data.feedback_pairs import feedback_scene
 from native_data.isolation import Boundary, Excluded
 from native_data.script import scenario
 from native_data.sound import bank_for, clips_for, synthesize
+from native_train.data import read_steps
 
 
 def plan_digest(exclude, report):
@@ -43,6 +45,8 @@ def partition_seeds(args, mode):
         require(mode != "duplex_dev" or count == 1, "invalid development seed range")
         seeds.extend(range(start, start + count))
     require(seeds and seeds == sorted(set(seeds)) and len(seeds) == expected, "incomplete dialogue plan")
+    if mode == "focus_pairs":
+        require(focus_pairs.complete(seeds) == report["eligible_groups"], "changed focus groups")
     return tuple(seeds)
 
 
@@ -51,6 +55,11 @@ def duplex_seeds(args):
 
 
 def planned(args, seed, boundary):
+    if getattr(args, "focus_pairs", None) is not None:
+        require(not args.cues and not getattr(args, "duplex_dev", None) and not getattr(args, "feedback_pairs", None),
+                "choose one dialogue generator")
+        require(seed in args.focus_pairs, "seed outside focus partition")
+        return focus_pairs.focus_scene(seed, boundary, split=args.split)
     if getattr(args, "feedback_pairs", None) is not None:
         require(not args.cues and not getattr(args, "duplex_dev", None), "choose one dialogue generator")
         require(seed in args.feedback_pairs, "seed outside feedback partition")
@@ -63,7 +72,8 @@ def planned(args, seed, boundary):
 
 
 def scenes(args, boundary, counts, lane=0, log=None):
-    seeds = getattr(args, "feedback_pairs", None) or getattr(args, "duplex_dev", None) or range(args.start, args.start + args.count)
+    seeds = (getattr(args, "focus_pairs", None) or getattr(args, "feedback_pairs", None) or getattr(args, "duplex_dev", None)
+             or range(args.start, args.start + args.count))
     for seed in seeds[lane::args.workers]:
         SPECS.clear()
         try:
@@ -81,6 +91,7 @@ def summary(scene):
 def verify(args, boundary):
     directory = args.out / args.split
     counts = Counter()
+    focus, pivots, decisions = set(), {}, {}
     for root in sorted(directory.glob("native-*")):
         SPECS.clear()
         meta = json.loads((root / "meta.json").read_text())
@@ -93,6 +104,11 @@ def verify(args, boundary):
         counts["verified_clips"] += len(scene.lines)
         counts[summary(scene)] += 1
         counts["episodes"] += 1
+        if isinstance(scene, focus_pairs.FocusScene):
+            focus_pairs.check_recording(scene, read_steps(root), pivots, decisions)
+            focus.add(scene.seed)
+    if focus and args.action == "audit":
+        focus_pairs.complete(focus)
     print(dump({"audited": counts}), flush=True)
     return counts["steps"]
 
@@ -163,13 +179,17 @@ def main():
     parser.add_argument("--cues", action="store_true", help="matched listening dialogues; use a separate train output root")
     parser.add_argument("--duplex-dev", type=Path, metavar="PLAN", help="private partition --ranges report; separate dev output root")
     parser.add_argument("--feedback-pairs", type=Path, metavar="PLAN", help="private partition --ranges report; separate train output root")
+    parser.add_argument("--focus-pairs", type=Path, metavar="PLAN", help="private partition --ranges report; separate journal training root")
     args = parser.parse_args()
-    if args.feedback_pairs:
+    if args.feedback_pairs or args.focus_pairs:
+        if args.focus_pairs and (args.feedback_pairs or args.steps):
+            parser.error("--focus-pairs requires whole groups, without --feedback-pairs or --steps")
+        mode = "focus_pairs" if args.focus_pairs else "feedback_pairs"
         if args.split != "train" or args.action == "exclude" or args.cues or args.duplex_dev or args.seconds != .2:
-            parser.error("--feedback-pairs requires train, 0.2 s steps and no other dialogue generator or exclude")
+            parser.error(f"--{mode.replace('_', '-')} requires train, 0.2 s steps and no other dialogue generator or exclude")
         if args.start is not None or args.count is not None or not args.exclude.is_file():
             parser.error("use the frozen manifest and partition ranges only, not --start or --count")
-        args.feedback_pairs = partition_seeds(args, "feedback_pairs")
+        setattr(args, mode, partition_seeds(args, mode))
     if args.duplex_dev:
         if args.split != "dev" or args.action == "exclude" or args.cues or args.seconds != .2:
             parser.error("--duplex-dev requires --split dev, 0.2 s steps and no --cues or exclude")
