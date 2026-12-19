@@ -190,15 +190,15 @@ def _attention_replay(attn, packed, order, k, isolated, padded, causal, queries)
             for key, d in diffs.items()}
 
 
-def _aligned(run, indices, expected, causal, rotary):
+def _aligned(run, indices, expected, rotary):
     positions = run['positions'][indices]
     if not torch.equal(positions, torch.arange(len(indices), device=indices.device)):
         raise ValueError('logical position mismatch')
     mask = run['mask']
     if mask is None:
-        if len(indices) != len(run['positions']) or not torch.equal(expected, causal):
-            raise ValueError('unexpected implicit causal mask')
-    elif not torch.equal(mask[indices], expected):
+        n = len(run['positions'])
+        mask = expected.new_full((n, n), torch.finfo(expected.dtype).min).triu_(1)
+    if not torch.equal(mask[indices], expected):
         raise ValueError('visible keys differ')
     if any(not torch.equal(x[:, indices], y) for x, y in zip(run['rotary'], rotary, strict=True)):
         raise ValueError('rotary mismatch')
@@ -241,7 +241,7 @@ def _step(llm, modules, window, x, packed, repeat, pick, ref, single):
                                    (reference, front, causal), (repeat_ref, front, causal),
                                    (alone, keep, isolated[keep]), (dense, front, padded[:k]), (short, front, causal)):
         rotary = tuple(x[:, keep] for x in packed['rotary']) if run is reference else reference['rotary']
-        _aligned(run, indices, expected, causal, rotary)
+        _aligned(run, indices, expected, rotary)
         if not torch.equal(run['values']['rms.in'][indices], z[0]):
             raise ValueError('different first-layer inputs')
     if reference['mask'] is not None or short['mask'] is None:
@@ -267,6 +267,8 @@ def trace_projections(model, processor, config, paths, destination):
     if (config.layout != 'segments' or model.training or llm.training
             or llm.config._attn_implementation != 'sdpa' or llm.config.sliding_window is not None):
         raise ValueError('expected segmented eval model with full SDPA')
+    if any(getattr(module, 'merged', False) for module in llm.modules()):
+        raise ValueError('merged adapters are not safe to trace')
     if torch.get_float32_matmul_precision() != 'highest':
         raise ValueError('FP32 control requires highest matmul precision')
     modules = _operators(llm.model.layers[0])

@@ -204,6 +204,14 @@ class ProjectionTraceTest(unittest.TestCase):
         self.assertEqual(runs['v.base']['native']['fixed_shape'], 0)
         self.assertEqual(runs['v.base']['float32']['length'], 0)
 
+    def test_merged_adapter_outside_the_probe_is_not_unmerged_by_forward(self):
+        other = self.model.llm.model.layers[1].self_attn.v_proj
+        other.enable_adapters(False)
+        other.merge()
+        with self.assertRaisesRegex(ValueError, 'merged adapters'):
+            self.run_trace()
+        self.assertTrue(other.merged)
+
     def test_refuses_different_embeddings_and_disabled_adapter(self):
         original = list(self.probe.synthetic_steps(3))
         changed = list(self.probe.synthetic_steps(3))
