@@ -1,0 +1,178 @@
+import json
+from dataclasses import replace
+from types import SimpleNamespace
+
+import pytest
+from PIL import Image, ImageDraw
+
+from closed_loop.tasks import Obs, contains
+from closed_loop.world import SPECS
+from native_data.capture import record
+from native_data.clarify_pairs import CASES, check_recording, clarify_scene
+from native_data.episode import RATE, WAIT, rows
+from native_data.isolation import Boundary, Excluded
+from native_data.script import Script
+from native_data.sound import CheckedClips
+from native_train.data import read_steps
+from route_c import gen
+from test_native_cues import COMMON, markers
+
+
+@pytest.fixture(scope="module")
+def boundary():
+    return Boundary([])
+
+
+def scene(case, boundary, start=400064):
+    return clarify_scene(start + CASES.index(case), boundary)
+
+
+def clips(s, _=None):
+    sound = replace(s, lines={k: replace(line, speaker="user") for k, line in s.lines.items()})
+    return CheckedClips(markers(sound), {k: dict(passed=True, error=0) for k in s.lines})
+
+
+class ArchiveUI:
+    def __init__(self, s, fault=None):
+        spec = SPECS[gen.key_for(s.seed)]
+        block, = spec["blocks"]
+        items, = block["items"]
+        assert items["type"] == "list" and not spec["nav"]
+        self.rows = list(items["rows"])
+        assert all(set(row) == {"id", "title", "meta"} for row in self.rows)
+        self.card = s.card
+        self.fault = fault
+        self.opened = []
+        self.commands = []
+        self.cache = None
+
+    async def observe(self, now, end_request):
+        if self.cache is None:
+            image = Image.new("RGB", (1280, 720), self.card)
+            draw = ImageDraw.Draw(image)
+            rects = {}
+            color = "white" if self.card[0] < 128 else "black"
+            for row, y in zip(self.rows, (180, 252), strict=True):
+                rects[row["id"]] = (240, y, 1040, y + 72)
+                if self.fault != "title":
+                    draw.text((250, y + 24), row["title"], color)
+                if self.fault != "month":
+                    draw.text((935, y + 24), "April" if self.fault == "same" else row["meta"], color)
+            if self.opened:
+                draw.text((250, 335), "Opened: Boiler inspection", color)
+            state = dict(ready=True, overlay=self.fault == "overlay", opened=self.opened.copy())
+            self.cache = Obs(state, rects), image.tobytes()
+        return self.cache
+
+    async def execute(self, cmd):
+        self.commands.append(cmd)
+        if cmd["type"] == "computer.label":
+            if self.fault == "failed":
+                raise Excluded("failed desktop command")
+            if self.fault == "reorder":
+                self.rows.reverse()
+                self.cache = None
+            return
+        assert cmd["type"] == "computer.click" and not self.opened
+        row, = [k for k, box in self.cache[0].rects.items() if contains(box, cmd["at"])]
+        self.opened.append(row)
+        self.cache = None
+
+
+async def capture(s, boundary, out, fault=None):
+    ui = ArchiveUI(s, fault)
+    await record(ui, s, clips(s), boundary, .2, out)
+    root = out / "train" / s.metadata(.2)["id"]
+    events = json.loads((root / "episode.json").read_text())
+    steps = list(rows(root / "steps.jsonl"))
+    commands = [(r["i"], r["target"]) for r in steps if r["target"] != WAIT]
+    assert not events["takeover"] and len(commands) == len(ui.commands) == len(events["arrivals"])
+    return SimpleNamespace(root=root, steps=steps, commands=commands, ui=ui, events=events, scene=s)
+
+
+@pytest.mark.parametrize("start", [400064, 400204])
+async def test_trigger_then_real_step_prefixes_and_only_the_requested_open(start, boundary, tmp_path):
+    runs = [await capture(scene(case, boundary, start), boundary, tmp_path) for case in CASES]
+    unique, explicit, april, october, late, cancel, bystander = runs
+    i, ask = april.commands[0]
+    assert ask == 'say "Do you mean April or October?"'
+    assert unique.commands == explicit.commands == [(i, april.commands[1][1])]
+    assert april.commands[1][1] != october.commands[1][1]
+    assert late.commands[1][0] > april.commands[1][0] and late.commands[1][1] == april.commands[1][1]
+    assert cancel.commands == bystander.commands == [(i, ask)]
+    assert bystander.scene.lines["cue0"].text == april.scene.lines["cue0"].text
+    assert bystander.scene.lines["cue0"].voice != april.scene.lines["cue0"].voice
+    assert bystander.scene.same_distance and bystander.scene.lines["cue0"].speaker == "bystander"
+    pivots, decisions, waves = {}, {}, {}
+    for run in runs:
+        s = run.scene
+        check_recording(s, read_steps(run.root), pivots, decisions)
+        waves[s.case] = b"".join(step.audio.tobytes() for step, _ in read_steps(run.root))
+        assert run.ui.opened == ([] if s.case in ("cancel", "bystander") else ["october" if s.case == "october" else "april"])
+        assert all(step["target"] == WAIT for step in run.steps[:i])
+        if s.case in ("unique", "explicit"):
+            assert len(run.events["utterances"]) == 1
+            continue
+        assert run.commands[0] == (i, ask) and run.ui.commands[0]["type"] == "computer.label"
+        request, reply = run.events["utterances"]
+        assert [request["key"], reply["key"]] == ["request", "cue0"]
+        assert run.steps[i]["t1"] >= request["t1"] + .42
+        assert run.ui.commands[0]["at"] == [26, 29]
+        assert run.steps[i + 1]["results"] == ["Command results: cmd_1 label at 26,29: succeeded"]
+        assert run.steps[i + 1]["t1"] < reply["t0"]
+        assert not any(waves[s.case][round(request["t1"] * RATE)*4:round(reply["t0"] * RATE)*4])
+        assert all(r["target"] == WAIT for r in run.steps[i + 1:] if r["t1"] < reply["t1"] + .42)
+        assert run.steps[-1]["t1"] >= reply["t1"] + 1
+        assert run.events["goals"][0]["goal"].endswith("_ask")
+        if s.case == "bystander":
+            assert len(run.events["goals"]) == 1
+        else:
+            assert run.events["goals"][1]["t"] == reply["t1"]
+    fork = (round(april.events["utterances"][1]["t0"] * RATE) + COMMON) * 4
+    same = [waves[k] for k in ("april", "october", "cancel", "bystander")]
+    assert len({w[:fork] for w in same}) == 1 and len({w[fork:fork+16] for w in same}) == 4
+    assert waves["explicit"] != waves["unique"]
+
+
+def test_no_reply_without_the_right_question_or_target_before_hearing_it(boundary):
+    s = scene("october", boundary)
+    script = Script(s, {"request": RATE, "cue0": RATE + 1}, .2)
+    hidden = Obs(dict(ready=True, opened=[]), {})
+    script.begin(hidden)
+    for i in range(50):
+        assert script.step(i, hidden) == WAIT
+    assert [u["key"] for u in script.utterances] == ["request"]
+    assert script.goal == s.grants["request"] and not script.said
+    shown = replace(hidden, rects={"april": (0, 50, 700, 100), "october": (0, 100, 700, 150)})
+    assert script.step(50, shown).startswith("say ") and len(script.utterances) == 1
+    for i in range(51, 63):
+        assert script.step(i, shown) == WAIT
+        if (i + 1) * script.n < round(script.utterances[-1]["t1"] * RATE):
+            assert script.goal is s.grants["request"]
+    assert script.goal is s.grants["cue0"]
+
+
+async def test_latest_pixels_not_old_position_or_hidden_row_id(boundary, tmp_path):
+    s = scene("april", boundary)
+    run = await capture(s, boundary, tmp_path, "reorder")
+    assert run.ui.opened == ["april"] and run.commands[1][1] == "click 500,300"
+    assert run.steps[run.commands[0][0]]["frame"] != run.steps[run.commands[1][0]]["frame"]
+
+
+@pytest.mark.parametrize("fault", ["title", "month", "same", "overlay", "failed"])
+async def test_no_publication_with_unusable_rows_or_failed_question(fault, tmp_path, boundary):
+    with pytest.raises(Excluded):
+        await capture(scene("april", boundary), boundary, tmp_path, fault)
+    assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize("case", ["explicit", "october", "bystander"])
+async def test_conflicting_supervision_rejected_even_if_turn_labels_differ(case, boundary, tmp_path):
+    reference = await capture(scene("april", boundary), boundary, tmp_path)
+    changed = await capture(scene(case, boundary), boundary, tmp_path)
+    decisions, pivots = {}, {}
+    check_recording(reference.scene, read_steps(reference.root), pivots, decisions)
+    forged = ((replace(step, audio=base.audio), target)
+              for (base, _), (step, target) in zip(read_steps(reference.root), read_steps(changed.root)))
+    with pytest.raises(ValueError, match="identical visible history"):
+        check_recording(changed.scene, forged, pivots, decisions)
