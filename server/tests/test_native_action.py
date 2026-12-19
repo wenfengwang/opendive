@@ -138,3 +138,33 @@ def test_clock_charges_commit_queue_and_final_write(monkeypatch):
     assert last["send_ms"] == pytest.approx(200)
     assert last["next_ms"] == pytest.approx(300)
     assert last["done"] == pytest.approx(0.7)
+
+
+def test_invalid_mention_and_second_hit_never_count_as_a_first_hit():
+    from native_head_stats import paired
+
+    episodes = []
+    for lang in ("en", "zh"):
+        for target in (0, 1):
+            for swap in (0, 1):
+                n = (11 - target) if lang == "en" else 9
+                rows = [dict(cutoff=i / 5, invalid=i == n, mention="target" if i == n else "none",
+                             action=i in (n - 1, n + 1), hit=i == n + 1, next_ms=10) for i in range(1, n + 6)]
+                episodes.append(dict(lang=lang, target=target, swap=swap, end=n / 5, records=rows))
+    stats = paired(episodes)
+    assert stats["strict"][:2] == [0, 8]
+    assert stats["target"][:2] == stats["boundary_invalid"][:2] == [8, 8]
+    assert stats["early"][:2] == [8, 70]
+    with pytest.raises(ValueError):
+        paired(episodes[:-1])
+
+
+def test_nearest_rank_and_strict_budget():
+    from native_head_stats import TIMES, timing
+
+    blocks = [[dict.fromkeys(TIMES, 175 + 5 * i + j) for j in range(5)] for i in range(6)]
+    result = timing(blocks)
+    assert result["times"]["next_ms"] == [189, 201]
+    assert result["over"]["next_ms"][:2] == [4, 30]
+    with pytest.raises(ValueError):
+        timing(blocks[:-1])
