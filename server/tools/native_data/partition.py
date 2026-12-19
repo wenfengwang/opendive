@@ -11,6 +11,7 @@ if __name__ == "__main__":
     sys.path[:0] = [str(Path(__file__).resolve().parents[i] / name) for i, name in ((1, ""), (2, "src"))]
 
 from closed_loop.world import SPECS
+from native_data import feedback_pairs
 from native_data.batch import plan_digest, planned
 from native_data.cues import CASES
 from native_data.duplex_dev import GROUP, duplex_scene, paired
@@ -18,7 +19,7 @@ from native_data.episode import dump, parse, require, rows
 from native_data.isolation import VOICES, Boundary, Excluded, signature
 from native_data.script import texts
 from native_data.sound import clips_for
-from native_train.data import recordings
+from native_train.data import read_steps, recordings
 
 MODES = ("cues", "train", "dev")
 
@@ -26,12 +27,16 @@ MODES = ("cues", "train", "dev")
 def windows(args):
     occupied = [range(args.pilot_end)]
     result = {}
-    modes = (*MODES, "duplex_dev") if getattr(args, "duplex_dev", None) else MODES
-    for mode in modes:
+    for mode in (*MODES, "duplex_dev", "feedback_pairs"):
+        if mode not in MODES and not getattr(args, mode, None):
+            continue
         start, count = getattr(args, mode)
         require(start >= 0 and count > 0, "invalid window")
         if mode == "duplex_dev":
             require(start % GROUP == 0, "reserve entire first duplex sound group")
+        if mode == "feedback_pairs":
+            size = len(feedback_pairs.CASES)
+            require(start % size == count % size == 0, "reserve whole feedback sound groups")
         seeds = range(start, start + count)
         result[mode] = seeds
         occupied.append(seeds)
@@ -57,6 +62,8 @@ def scene_for(mode, seed, boundary):
     SPECS.clear()
     if mode == "duplex_dev":
         return duplex_scene(seed, boundary, split="dev")
+    if mode == "feedback_pairs":
+        return feedback_pairs.feedback_scene(seed, boundary)
     split = "dev" if mode == "dev" else "train"
     return planned(SimpleNamespace(split=split, cues=mode == "cues"), seed, boundary)
 
@@ -116,7 +123,8 @@ def partition(args, boundary, *, reuse_pilot_voices_for_training=False):
     recorded = previous.copy()
     for mode, seeds in spans.items():
         development = mode in ("dev", "duplex_dev")
-        guard = outside(previous | recorded if mode == "duplex_dev" else previous)
+        pairs = {"duplex_dev": paired, "feedback_pairs": feedback_pairs.paired}.get(mode)
+        guard = outside(previous | recorded if pairs else previous)
         content, eligible = set(), set()
         raw, kept, rejected, speech, failed = (Counter() for _ in range(5))
         for seed in seeds:
@@ -154,8 +162,8 @@ def partition(args, boundary, *, reuse_pilot_voices_for_training=False):
         previous.update(content)
         runs = ranges(eligible)
         report = dict(planned=raw, selected=kept, rejected=rejected, runs=len(runs))
-        if mode == "duplex_dev":
-            report["eligible_pairs"] = paired(eligible)
+        if pairs:
+            report["eligible_pairs"] = pairs(eligible)
         if args.ranges:
             report["start_count"] = runs
         if args.clips:
@@ -164,6 +172,9 @@ def partition(args, boundary, *, reuse_pilot_voices_for_training=False):
         if roots:
             check = outside(recorded)
             report["recorded"] = Counter()
+            if mode == "feedback_pairs":
+                pivots, decisions = {}, {}
+                report["blind"] = {}
             for root in roots:
                 for scene, lines in read_root(root, mode, boundary, seen, eligible):
                     for text in lines:
@@ -171,8 +182,12 @@ def partition(args, boundary, *, reuse_pilot_voices_for_training=False):
                         check.text(text)
                     recorded.update(lines)
                     report["recorded"][category(scene)] += 1
-            if mode == "duplex_dev":
-                report["recorded_pairs"] = paired(eligible & seen)
+                    if mode == "feedback_pairs":
+                        steps = read_steps(root / "train" / scene.metadata(.2)["id"])
+                        counts = feedback_pairs.check_recording(scene, steps, pivots, decisions)
+                        report["blind"].setdefault(category(scene), Counter()).update(counts)
+            if pairs:
+                report["recorded_pairs"] = pairs(eligible & seen)
         result[mode] = report
     return result
 
@@ -189,14 +204,15 @@ def main():
     for mode in MODES:
         p.add_argument("--" + mode, type=int, nargs=2, required=True, metavar=("START", "COUNT"))
     p.add_argument("--duplex-dev", type=int, nargs=2, metavar=("START", "COUNT"), help=f"optional separate dev window starting at a multiple of {GROUP}")
+    p.add_argument("--feedback-pairs", type=int, nargs=2, metavar=("START", "COUNT"), help="optional separate train window of complete feedback groups")
     p.add_argument("--ranges", action="store_true", help="private contiguous [start, count] pairs for selected candidates only")
     p.add_argument("--clips", type=Path, help="complete speech cache for selected candidates")
     p.add_argument("--recorded", nargs=2, action="append", default=[], metavar=("MODE", "ROOT"),
-                   help="repeat for each audited output, mode dev/duplex_dev/cues/train")
+                   help="repeat for each audited output, mode dev/duplex_dev/cues/train/feedback_pairs")
     args = p.parse_args()
     require(args.exclude.is_file(), "use a frozen exclusion manifest")
     report = partition(args, Boundary.load(args.exclude), reuse_pilot_voices_for_training=args.reuse_pilot_voices_for_training)
-    if args.duplex_dev and args.ranges:
+    if (args.duplex_dev or args.feedback_pairs) and args.ranges:
         report["plan_digest"] = plan_digest(args.exclude, report)
     print(dump(report), end="")
 
