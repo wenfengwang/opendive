@@ -29,8 +29,6 @@ def answer(tokenizer, ids, budget):
         stats['tts_separator'] = True
         if not result['raw'].strip() and not result['boundary_error']:
             result['boundary_error'] = 'empty_template'
-        if result['boundary_error'] != 'malformed_thinking':
-            result['raw'] += TTS_END
     return {**result, **stats}
 
 

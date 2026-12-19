@@ -112,7 +112,7 @@ def test_id_zero_and_special_token_boundaries():
     assert classify(answer(Tokens(), [4, 2], 2)) == 'empty_template'
     assert classify(answer(Tokens(), [2], 1)) == 'empty'
     valid = answer(Tokens(), [7, 8, 9, 1, 4, 3], 6)
-    assert valid['raw'] == 'finish<|tts_eos|>' and valid['tts_separator'] and valid['line'] == 'finish'
+    assert valid['raw'] == 'finish' and valid['tts_separator'] and valid['line'] == 'finish'
     assert 'private' not in dump(valid) and len(valid['generation_sha256']) == 64
     for ids in ([1, 0, 2], [1, 4, 4, 2], [1, 4, 0, 2], [1, 5, 6, 2], [1, 2, 3], [7, 7, 1, 9, 1, 2]):
         assert answer(Tokens(), ids, 4096)['line'] is None
