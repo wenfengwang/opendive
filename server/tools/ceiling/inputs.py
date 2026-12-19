@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import numpy as np
 from native_data.capture import digest
 from native_data.episode import RATE, dump, parse, require, rows
-from native_data.isolation import Boundary, signature
+from native_data.isolation import VOICE_IDS, Boundary, signature
 from native_data.script import Line
 from native_data.sound import clip_path, clips_for
 from route_c.leak import evaluation_texts
@@ -66,7 +66,8 @@ def speech(suite, root, reserved, hashes):
             require(spec.lang == task.lang and spec.weight > 0 and identity(spec) not in used, 'unavailable voice')
             sources.add('synthetic')
         else:
-            require(re.fullmatch('human-[a-z0-9-]+', voice) and rec.get('dedicated') is True, 'unknown or non-dedicated speaker')
+            require(re.fullmatch('human-[a-z0-9-]+', voice) and rec.get('dedicated') is True and rec.get('consented') is True,
+                    'unknown, non-dedicated or unapproved speaker')
             sources.add('human')
         line = Line(task.utterance, voice, float(rec.get('speed', 1)))
         path = clip_path(root, line)
@@ -75,10 +76,11 @@ def speech(suite, root, reserved, hashes):
         with wave.open(str(path)) as f:
             require(f.getparams()[:3] == (1, 2, RATE), 'expected mono 16k PCM16')
             samples = f.getnframes()
-        checked = clips_for(SimpleNamespace(lines={'request': line}), root)
+        checked = clips_for(SimpleNamespace(lines={'request': line}, grants={}), root)
         check, pcm = checked.checks['request'], checked.tracks['request']
         require(check['sha256'] not in hashes and samples == len(pcm) and samples <= 30 * RATE, 'duplicate, truncated or long clip')
-        require(check.get('error') == 0 and not check.get('missing') and check['checker'] != 'unchecked', 'need exact speech quality check')
+        require(check.get('error') == 0 and not check.get('missing') and check['checker'].strip().lower() not in ('', 'none', 'unchecked'),
+                'need exact speech quality check')
         hashes.add(check['sha256'])
         clips[task.utterance] = np.asarray(pcm, dtype=np.float32)
         proofs[task.id] = dict(**rec, check=check, samples=samples)
@@ -86,10 +88,12 @@ def speech(suite, root, reserved, hashes):
     return clips, dict(source=sources.pop(), clips=proofs)
 
 
-def prepare(suite, exclude, pilot, recorded, audio):
+def prepare(suite, exclude, pilot, recorded, audio, reserve_voices=()):
     require(fingerprint(suite) == LOCK and exclude.is_file(), 'case drift or missing exclusion manifest')
     guard = Boundary.load(exclude)
     guard.add(map(signature, evaluation_texts()))
+    guard.voices.update(VOICE_IDS)
+    guard.voices.update(reserve_voices)
     hashes = set()
     proof = dict(suite=LOCK, exclude=digest(exclude.read_bytes()), pilot=reserve(pilot, guard, hashes, pilot=True),
                  recorded=[reserve(root, guard, hashes) for root in recorded])
