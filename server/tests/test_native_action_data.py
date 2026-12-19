@@ -5,6 +5,7 @@ import numpy as np
 import pytest
 
 from native_action import labels
+from native_action_coverage import coverage
 from native_action_data import episodes
 from native_data.episode import WAIT, dump, rows
 from native_data.sample import sample
@@ -92,3 +93,43 @@ def test_no_holdout_or_misaligned_recordings(tmp_path):
     (path / 'steps.jsonl').write_text(''.join(map(dump, steps)))
     with pytest.raises(ValueError, match='alignment'):
         list(episodes(tmp_path, 'dev', Mock()))
+
+
+def test_coverage_separates_raw_eligible_and_all_wait(tmp_path):
+    recording(tmp_path, changes={1: 'say secret'})
+    recording(tmp_path, split='dev', changes={1: 'scroll 10'})
+    audit = coverage(tmp_path, Mock())
+    assert 'secret' not in dump(audit) and str(tmp_path) not in dump(audit)
+    train, dev = audit['train'], audit['dev']
+    assert train['raw'] == train['eligible']
+    first, = train['recordings']
+    assert (first['first_action_i'], first['first_command_i']) == (1, 2)
+    assert first['actions'][1]['xy'] == (500, 500)
+    assert first['actions'][1]['cutoff_ms'] == 600
+    assert first['user_window'] == {'text': 1, 'click': 1}
+    assert first['user_ongoing'] == {'text': 1}
+    assert first['loss_counts'] == {'kind': 6, 'x': 1, 'y': 1}
+    assert dev['raw']['first_verbs'] == {'scroll': 1}
+    assert dev['raw']['kinds'] == dict(wait=3, click=1, text=1, unsupported=1)
+    assert dev['raw']['all_wait']['step_exact'][:2] == [3, 6]
+    assert dev['raw']['all_wait']['first_action_exact'][:2] == [0, 1]
+    assert dev['raw']['loss_counts'] == dict(kind=0, x=0, y=0)
+    assert dev['eligible']['steps'] == 0 and dev['eligible']['all_wait']['step_exact'] is None
+
+
+def test_seen_axis_is_not_a_seen_point_or_time(tmp_path):
+    recording(tmp_path)
+    recording(tmp_path, split='dev', changes={1: 'click 500,1', 2: 'click 1,500'})
+    seen = coverage(tmp_path, Mock())['dev']['eligible']['clicks_seen_in_train']
+    assert seen['x'][:2] == seen['y'][:2] == seen['cutoff_ms'][:2] == [1, 2]
+    assert seen['xy'][:2] == [0, 2]
+
+
+def test_no_action_has_no_first_hit_denominator(tmp_path):
+    for split in ('train', 'dev'):
+        recording(tmp_path, split=split, changes={2: WAIT, 4: WAIT})
+    stats = coverage(tmp_path, Mock())['train']['eligible']
+    assert stats['loss_counts'] == dict(kind=6, x=0, y=0)
+    assert stats['user_window']['wait'] == 2
+    assert stats['all_wait']['first_action_exact'] is None
+    assert stats['all_wait']['episode_exact'][:2] == [1, 1]
