@@ -48,12 +48,17 @@ class Pointer(nn.Module):
         offsets = self.offset(local).sigmoid()
         return logits, offsets
 
-    def loss(self, h, patches, xy):
+    def loss(self, h, patches, xy, rival=None):
         logits, offsets = self(h, self.project(patches))
         index, delta = locate(xy, patches.shape[:2])
         cell = F.cross_entropy(logits, torch.tensor(index, device=h.device))
         local = F.mse_loss(offsets[index], offsets.new_tensor(delta))
-        return torch.stack((cell, local))
+        if rival is None:
+            return torch.stack((cell, local))
+        other, _ = locate(rival, patches.shape[:2])
+        if index == other:
+            raise ValueError('paired clicks must occupy distinct patches')
+        return torch.stack((cell, local, F.softplus(logits[other] - logits[index])))
 
 
 class SpatialPolicy(Policy):
@@ -111,7 +116,7 @@ class SpatialPolicy(Policy):
         return self.head(0, h).argmax().item(), *self.xy
 
 
-def fit_pair(head, pointer, samples):
+def fit_head(head, samples):
     slots = [[], [], []]
     clicks = []
     for h, patches, line in samples:
@@ -122,7 +127,10 @@ def fit_pair(head, pointer, samples):
             if patches is None:
                 raise ValueError('click before first image')
             clicks.append((h, patches, codes[1:]))
-    baseline = optimize(head, slots)
+    return optimize(head, slots), clicks
+
+
+def fit_pointer(pointer, head, clicks):
     pointer.center.copy_(head.center[1])
     optim = torch.optim.AdamW(pointer.parameters(), lr=0.04)
     trace = []
@@ -138,5 +146,10 @@ def fit_pair(head, pointer, samples):
             if not i:
                 gradients = checked_norms({k: p.grad for k, p in pointer.named_parameters()}, 'gradient')
             optim.step()
+    return dict(spatial_losses=trace, spatial_gradients=gradients)
+
+
+def fit_pair(head, pointer, samples):
+    baseline, clicks = fit_head(head, samples)
     return dict(counts=baseline['counts'], r2_losses=[baseline['trace'][i]['losses'] for i in (0, -1)],
-                spatial_losses=trace, spatial_gradients=gradients)
+                **fit_pointer(pointer, head, clicks))

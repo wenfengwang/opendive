@@ -3,7 +3,6 @@
 import argparse
 import hashlib
 import json
-import math
 import os
 import sys
 from collections import defaultdict
@@ -19,8 +18,9 @@ import numpy as np
 import torch
 
 from native_action import CONFIG, Policy, make_head
-from native_contrast_cases import RADIUS, choices, evaluation
-from native_contrast_stats import metrics, rate
+from native_contrast_cases import choices, evaluation
+from native_contrast_stats import metrics
+from native_spatial_stats import point_diagnostic
 from native_spatial import Pointer, SpatialPolicy, fit_pair
 from sd_server.native.base import REVISION
 from sd_server.native.minicpm_encoder import END, MiniCPMEncoder
@@ -70,16 +70,6 @@ class R2Probe(Policy):
         codes = super()._parallel(h)
         self.xy = tuple(codes[1:])
         return codes
-
-
-def point_diagnostic(episodes, lead):
-    points = {t: rows[lead]['point'] for t, rows in episodes.items()}
-    hits = {t: math.dist(p, t.target) <= RADIUS for t, p in points.items()}
-    result = dict(hit=rate(hits.values()), yellow=rate(math.dist(p, t.points[0]) <= RADIUS for t, p in points.items()),
-                  mint=rate(math.dist(p, t.points[1]) <= RADIUS for t, p in points.items()))
-    for field, name in (('cue', 'same_image'), ('swap', 'same_audio')):
-        result[name] = rate(hit and hits[replace(t, **{field: 1})] for t, hit in hits.items() if getattr(t, field) == 0)
-    return result
 
 
 @torch.no_grad()
