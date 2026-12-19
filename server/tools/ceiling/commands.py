@@ -30,15 +30,15 @@ def decode(raw: str, *, prefilled=False) -> dict:
     tags = re.findall(r'(?i)<\s*/?\s*think\b[^>]*>?', value)
     error = None
     if tags:
-        if tags != ['<think>', '</think>'] or not value.lstrip().startswith('<think>'):
+        if tags != ['<think>', '</think>'] or not value.lstrip(' \r\n').startswith('<think>'):
             raw, error = '', 'malformed_thinking'
         else:
-            thought, _, raw = value.lstrip()[7:].partition('</think>')
+            thought, _, raw = value.lstrip(' \r\n')[7:].partition('</think>')
             if not thought.strip():
                 error = 'empty_thinking'
             elif not raw.strip():
                 error = 'missing_final'
-    text = raw.strip()
+    text = raw.strip(' \r\n')
     refusal = text.lower() in ('refuse', 'refusal')
     unsupported = bool(re.match(r'(?i)^(?:ask|wait|say|type|press|hotkey|drag|move|double|rclick|release)\b|^<wait>', text))
     return dict(raw=raw, line=text if not error and LINE.fullmatch(text) else None, refusal=refusal, unsupported=unsupported,
