@@ -12,6 +12,9 @@ from native_data.episode import parse, require
 from . import commands
 
 
+instruction = commands.FOCUS.instruction
+decode = commands.FOCUS.decode
+
 _SCREEN = (1280, 720)
 _BOXES = ((144, 228, 1136, 306), (144, 414, 1136, 492))
 _VARIANTS = ('empty', 'focused', 'other', 'filled', 'drop')
@@ -45,27 +48,6 @@ def cases():
     ):
         for order, target, value, variant in product((labels, labels[::-1]), range(2), values, _VARIANTS):
             yield Case(lang, order, target, value, variant)
-
-
-def instruction(history: tuple[str, ...]) -> str:
-    prior = '\n'.join(history) or '(none)'
-    return (
-        'Complete the request using the current screen. Return just ONE line, no explanation:\n'
-        'click X,Y  (left click, decimal integers 0..1000 over the entire image from top left, no signs or leading zeros)\n'
-        f'{commands.TYPE_HINT}'
-        'finish  (only when complete)\nIf you refuse, output refuse.\n'
-        f'Previously executed actions, oldest first:\n{prior}\nUser request: '
-    )
-
-
-def decode(raw: str, *, prefilled=False) -> dict:
-    result = commands.decode(raw, prefilled=prefilled)
-    text = result['raw'].strip(' \r\n')
-    if not result['boundary_error'] and commands.SHORT_TYPE.fullmatch(text):
-        result.update(line=text, unsupported=False)
-    elif text.startswith('scroll '):
-        result.update(line=None, unsupported=True)
-    return result
 
 
 def _decision(reply):
