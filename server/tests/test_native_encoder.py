@@ -242,6 +242,84 @@ def test_checkpointed_qwen_media_loss_updates_only_lora(layout, monkeypatch):
             assert p.grad is None and torch.equal(p, before[n])
 
 
+@pytest.mark.parametrize('attention,sliding,changed', [
+    ('sdpa', None, False), ('eager', None, True), ('sdpa', 32, False),
+])
+def test_branch_trace_localizes_media_and_causal_mask_differences(tmp_path, monkeypatch, attention, sliding, changed):
+    torch = pytest.importorskip('torch')
+    transformers = pytest.importorskip('transformers', minversion='4.51.0')
+    if transformers.__version__ != '4.51.0':
+        pytest.skip('the decoder hooks and sliding mask control target Transformers 4.51.0')
+    from native_train import branch_trace, branches
+
+    monkeypatch.setattr(Tokenizer, 'added_tokens_decoder', {1: Tokenizer.added_tokens_decoder[1]})
+    config = transformers.Qwen3Config(vocab_size=128, hidden_size=16, intermediate_size=32,
+        num_hidden_layers=2, num_attention_heads=2, num_key_value_heads=1, head_dim=8, eos_token_id=1,
+        attn_implementation=attention, sliding_window=sliding, use_sliding_window=False)
+    model = torch.nn.Module()
+    with torch.random.fork_rng(devices=[]):
+        torch.manual_seed(0)
+        model.llm = transformers.Qwen3ForCausalLM(config)
+    model.eval()
+    enc = encoder(history=0., layout='segments')
+    enc.model.llm = model.llm
+    enc.header = (2, 3)
+    frame = image_slices(enc, [torch.ones(2, 16), torch.ones(3, 16)])
+    rows = [(Step(np.ones(3200, np.float32), frame), WAIT),
+            (Step(np.ones(3200, np.float32)), 'say a long test sentence')]
+
+    def encoders(*args):
+        from copy import copy
+
+        current = copy(enc)
+        current._project = lambda wave: torch.full((2, 16), float(wave[0]))
+        return current
+
+    def steps():
+        yield rows
+        yield [(Step(-rows[0][0].audio, frame), WAIT), rows[1]] if changed else rows
+
+    for module in (branch_trace, branches):
+        monkeypatch.setattr(module, 'MiniCPMEncoder', encoders)
+        replay = steps()
+        monkeypatch.setattr(module, 'read_steps', lambda path, replay=replay: next(replay))
+    out = tmp_path / 'steps.jsonl'
+    branch_trace.trace_branches(model, None, enc.config, [None], out)
+    first, second = [json.loads(line) for line in out.read_text().splitlines()]
+    assert [first['step'], second['step']] == [0, 1]
+    assert first['targets'][0]['packed_query'] == first['targets'][0]['reference_query']
+    assert second['targets'][0]['packed_query'] - second['targets'][0]['reference_query'] == (
+        len(enc.readout) + len(enc.target(WAIT)) + 1)
+    for row in (first, second):
+        assert row['rotary_max_abs'] == row['packed_mask_errors'] == 0
+        assert bool(row['reference_mask_errors']) == bool(sliding)
+        assert not row['packed_implicit_causal']
+        assert row['implicit_causal'] == (attention == 'sdpa' and not sliding)
+        assert bool(row['first_layer_max_abs']['v_proj']) == changed
+        assert [x['kind'] for x in row['input_changes']] == (['audio', 'audio'] if changed else [])
+        assert all(t['isolate']['max_abs_logit'] == 0 for t in row['targets'])
+        assert any(t['causal']['max_abs_logit'] for t in row['targets']) == bool(sliding)
+        assert any(t['embeddings']['max_abs_logit'] for t in row['targets']) == changed
+        for target in row['targets']:
+            assert len(target['layer_max_abs']) == 2
+            assert target['worst_is_label'] == (target['reference']['vocab_index'] == target['label'])
+            for name in ('packed', 'reference'):
+                repeat = target['repeat_' + name]
+                assert repeat['max_abs_logit'] == repeat['max_abs_hidden'] == repeat['abs_loss'] == 0
+                assert not repeat['top1_changed']
+                assert target[name + '_correct'] == (target[name + '_top1'] == target['label'])
+                worst = target[name + '_worst']
+                assert 1 <= worst['rank'] <= config.vocab_size
+                assert (worst['rank'] == 1) == (worst['gap_to_top'] == 0)
+    targets = [t['reference'] for row in (first, second) for t in row['targets']]
+    checks = {key: branches.Difference() for key in ('reference', 'past_wait', 'future_media')}
+    with torch.no_grad():
+        branches._episode(model, None, enc.config, None, checks)
+    assert checks['reference'] == branches.Difference(
+        tokens=len(targets), max_abs_logit=max(t['max_abs_logit'] for t in targets),
+        max_abs_loss=max(t['abs_loss'] for t in targets), top1_changes=sum(t['top1_changed'] for t in targets))
+
+
 def test_layout_roundtrip_rejects_other_versions_and_session_settings(tmp_path):
     config = LayoutConfig(history_seconds=1., context=4096, max_slice_nums=4)
     config.save(tmp_path)
