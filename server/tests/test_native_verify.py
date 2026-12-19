@@ -56,8 +56,9 @@ def test_pause_does_not_shorten_schedule_export_or_touch_holdout(tmp_path, monke
     assert seen.count('holdout') == 1 and seen[-1] == 'holdout'
 
 
-@pytest.mark.parametrize('extra, expected', [([], 'dev'), (['--split', 'holdout'], 'holdout')])
-def test_autonomous_evaluation_split_is_explicit(monkeypatch, extra, expected):
+@pytest.mark.parametrize('extra, expected, layout', [([], 'dev', 'turns'),
+                                                    (['--split', 'holdout', '--layout', 'segments'], 'holdout', 'segments')])
+def test_autonomous_evaluation_split_is_explicit(monkeypatch, extra, expected, layout):
     monkeypatch.setattr(sys, 'argv', ['evaluate', '--regression', 'unused', '--data', 'unused', *extra])
     monkeypatch.setattr(Boundary, 'load', Mock())
     paths = Mock(return_value=[])
@@ -68,6 +69,29 @@ def test_autonomous_evaluation_split_is_explicit(monkeypatch, extra, expected):
     monkeypatch.setattr(evaluate, 'evaluate', Mock(return_value={}))
     evaluate.main()
     assert paths.call_args.args[1] == expected
+    assert backend.NativeBackend.call_args.kwargs['layout'] == layout
+
+
+def test_verification_propagates_layout_to_training_and_both_live_policies(tmp_path, monkeypatch):
+    args = Obj(phase='pause', out=tmp_path, data=tmp_path, regression=tmp_path, history_seconds=0.,
+               context=1024, layout='segments', step_seconds=.2, max_output=48)
+    monkeypatch.setitem(sys.modules, 'torch', Mock())
+    monkeypatch.setattr(train, 'fit', Mock())
+    verify.worker(args)
+    opts = train.fit.call_args.args[0]
+    assert opts.layout == 'segments' and not opts.final_holdout
+    monkeypatch.setattr(backend, 'NativeBackend', Mock())
+    audit = train.fit.call_args.kwargs['audit']
+    audit.load(train.LayoutConfig(layout=opts.layout), 2, ['a', 'b'])
+    assert backend.NativeBackend.call_args.kwargs['layout'] == 'segments'
+    monkeypatch.setattr(Boundary, 'load', Mock())
+    monkeypatch.setattr(train, 'development_set', Mock())
+    monkeypatch.setattr(verify, 'replay', Mock(side_effect=RuntimeError('no real data')))
+    args.phase = 'reload'
+    with pytest.raises(RuntimeError, match='no real data'):
+        verify.worker(args)
+    assert backend.NativeBackend.call_args.kwargs['layout'] == 'segments'
+    assert backend.NativeBackend.call_args.kwargs['checkpoint'] == tmp_path / 'restart/final'
 
 
 def curves():

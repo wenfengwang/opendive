@@ -38,13 +38,13 @@ class Vectors(np.ndarray):
         return self
 
 
-def encoder(history=1.):
+def encoder(history=1., layout='turns'):
     apm = Obj(conv1=Obj(stride=(1,), weight=Obj(device="cpu")), conv2=Obj(stride=(2,)),
               embed_positions=Obj(weight=Obj(shape=(1500,))))
     model = Obj(apm=apm, llm=Obj(config=Obj(eos_token_id=1, max_position_embeddings=8192)),
                 config=Obj(audio_pool_step=5))
     processor = Obj(tokenizer=Tokenizer(), audio_processor=Obj(hop_length=160))
-    enc = MiniCPMEncoder(model, processor, LayoutConfig(history_seconds=history))
+    enc = MiniCPMEncoder(model, processor, LayoutConfig(history_seconds=history, layout=layout))
     enc.waves = []
 
     def project(wave):
@@ -79,6 +79,21 @@ def test_jitter_audio_only_projects_each_new_sample_once(history):
             used += valid
             sent = np.concatenate((sent, emitted[:valid]))
         assert used == n
+
+
+def test_segmented_audio_removes_only_the_temporary_readout_and_preserves_projections():
+    original = encoder()
+    segmented = encoder(layout='segments')
+    assert not original.readout and segmented.readout
+    for n in (0, 1, 3200, 6700, 0):
+        wave = np.arange(n, dtype=np.float32)
+        full, vectors = original.audio(wave)
+        persistent, spans = segmented.audio(wave)
+        assert persistent + segmented.readout == full
+        assert persistent[-len(segmented._reply):] == segmented._ids(segmented.tokenizer.audio_end)
+        for (i, a), (j, b) in zip(vectors, spans, strict=True):
+            assert i == j
+            np.testing.assert_array_equal(a, b)
 
 
 def test_history_survives_decoder_rebuild_but_not_another_session():
