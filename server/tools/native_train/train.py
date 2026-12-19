@@ -22,6 +22,7 @@ def options(argv=None):
     p.add_argument('--data', type=Path, required=True)
     p.add_argument('--regression', type=Path, required=True)
     p.add_argument('--out', type=Path, required=True)
+    p.add_argument('--layout', choices=['turns', 'segments'], default='turns')
     p.add_argument('--step-seconds', type=float, default=.2)
     p.add_argument('--history-seconds', type=float, choices=[0., 1.], default=0.)
     p.add_argument('--context', type=int, default=8192)
@@ -58,20 +59,52 @@ def prepare(model, rank):
     return get_peft_model(llm, spec).train()
 
 
-def loss_for_window(llm, encoder, window, metrics):
+def branch_attention(window, embeds):
+    if not window.wait_spans:
+        return {}
     import torch
 
-    embeds = encoder.embeddings(window.blocks)
+    positions, expiry = window.attention_plan()
+    n = len(positions)
+    key = torch.arange(n, device=embeds.device)
+    query = key[:, None]
+    blocked = (key > query) | (query >= torch.tensor(expiry, device=embeds.device))
+    mask = embeds.new_zeros((n, n)).masked_fill_(blocked, torch.finfo(embeds.dtype).min)
+    return dict(position_ids=torch.tensor([positions], device=embeds.device), attention_mask=mask[None, None])
+
+
+def target_states(llm, encoder, window, *, embeds=None):
+    import torch
+
+    if sum(len(block.ids) for block in window.blocks) > encoder.config.context:
+        raise ValueError('physical training window exceeds context')
+    if embeds is None:
+        embeds = encoder.embeddings(window.blocks)
     indices, targets = shifted(window)
     positions = torch.tensor(indices, device=embeds.device)
     labels = torch.tensor(targets, device=embeds.device)
     with torch.autocast('cuda', dtype=torch.bfloat16):
-        hidden = llm.model(inputs_embeds=embeds, use_cache=False, return_dict=True).last_hidden_state
-        logits = llm.get_output_embeddings()(hidden[0].index_select(0, positions))
-        loss = torch.nn.functional.cross_entropy(logits.float(), labels, reduction='sum')
+        hidden = llm.model(inputs_embeds=embeds, **branch_attention(window, embeds),
+                           use_cache=False, return_dict=True).last_hidden_state
+    return hidden[0].index_select(0, positions), labels
+
+
+def target_logits(llm, states):
+    import torch
+
+    with torch.autocast('cuda', dtype=torch.bfloat16):
+        return llm.get_output_embeddings()(states)
+
+
+def loss_for_window(llm, encoder, window, metrics):
+    import torch
+
+    states, labels = target_states(llm, encoder, window)
+    logits = target_logits(llm, states)
+    loss = torch.nn.functional.cross_entropy(logits.float(), labels, reduction='sum')
     if metrics is not None:
         metrics.teacher_forced(window, logits.argmax(-1).tolist(), encoder)
-    return loss, len(targets)
+    return loss, len(labels)
 
 
 def run_batch(model, processor, config, paths, *, train):
@@ -82,7 +115,7 @@ def run_batch(model, processor, config, paths, *, train):
     model.llm.train(train)
     for path in paths:
         encoder = MiniCPMEncoder(model, processor, config)
-        for window in training_windows(read_steps(path), encoder, config.context, config.max_output):
+        for window in training_windows(read_steps(path), encoder, config.context, config.max_output, layout=config.layout):
             with torch.set_grad_enabled(train):
                 loss, count = loss_for_window(model.llm, encoder, window, metrics)
                 if train:
@@ -149,7 +182,7 @@ def fit(args, *, audit=None):
     from native_data.isolation import Boundary
     import torch
 
-    config = LayoutConfig(step_seconds=args.step_seconds, history_seconds=args.history_seconds,
+    config = LayoutConfig(layout=args.layout, step_seconds=args.step_seconds, history_seconds=args.history_seconds,
                           context=args.context, max_output=args.max_output, max_slice_nums=args.max_slice_nums)
     boundary = Boundary.load(args.regression)
     train = recordings(args.data, 'train', config.step_seconds, boundary)

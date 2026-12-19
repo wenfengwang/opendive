@@ -54,6 +54,21 @@ class Prefix:
 class Window:
     blocks: tuple[Block, ...]
     loss_from: int
+    wait_spans: tuple[tuple[int, int], ...] = ()
+
+    def attention_plan(self) -> tuple[Ids, Ids]:
+        """For query q, key k is visible iff k <= q < expiry[k]. Positions exclude prior branches."""
+        n = _length(self.blocks)
+        expiry = [n] * n
+        positions = []
+        start = position = 0
+        for left, right in self.wait_spans:
+            positions.extend(range(position, position + right - start))
+            expiry[left:right] = [right] * (right - left)
+            position += left - start
+            start = right
+        positions.extend(range(position, position + n - start))
+        return tuple(positions), tuple(expiry)
 
     @property
     def input_ids(self) -> Ids:
@@ -206,8 +221,53 @@ class SegmentStream(_History):
         return self._decide(line, None)
 
 
+def reference_windows(steps: Iterable[tuple[Step, str]], encoder: Encoder,
+                      context: int, max_output: int) -> Iterator[Window]:
+    """One standalone segmented query per step, with only its own answer supervised."""
+    stream = SegmentStream(encoder, context, max_output)
+    query = Block('readout', stream.readout)
+    for step, line in steps:
+        prefix = stream.observe(step)
+        answer = stream.supervise(line)
+        yield Window((*prefix.blocks, query, answer), len(prefix.blocks) + 1)
+
+
+def _segment_windows(steps: Iterable[tuple[Step, str]], stream: SegmentStream) -> Iterator[Window]:
+    query = Block('readout', stream.readout)
+    reserve = len(query.ids) + stream.max_output
+    blocks = []
+    waits = []
+    size = 0
+    for step, line in steps:
+        prefix = stream.observe(step)
+        extra = _length(prefix.delta)
+        if blocks and (prefix.reset or size + extra + reserve > stream.context):
+            yield Window(tuple(blocks), loss_from, tuple(waits))
+            blocks, waits = [], []
+        if not blocks:
+            blocks = list(prefix.blocks)
+            loss_from = len(blocks) + 1
+            size = stream.used
+        else:
+            blocks.extend(prefix.delta)
+            size += extra
+        answer = stream.supervise(line)
+        blocks.extend((query, answer))
+        end = size + len(query.ids) + len(answer.ids)
+        if line == WAIT:
+            waits.append((size, end))
+        size = end
+    if blocks:
+        yield Window(tuple(blocks), loss_from, tuple(waits))
+
+
 def training_windows(steps: Iterable[tuple[Step, str]], encoder: Encoder,
-                     context: int, max_output: int) -> Iterator[Window]:
+                     context: int, max_output: int, *, layout: str = 'turns') -> Iterator[Window]:
+    if layout == 'segments':
+        yield from _segment_windows(steps, SegmentStream(encoder, context, max_output))
+        return
+    if layout != 'turns':
+        raise ValueError('unknown native layout')
     stream = Stream(encoder, context, max_output)
     window = None
     for step, line in steps:
