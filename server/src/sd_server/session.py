@@ -2,7 +2,7 @@ import asyncio
 import json
 import logging
 import time
-from collections.abc import Callable
+from collections.abc import Callable, KeysView
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -95,7 +95,8 @@ class Session:
             "", ordered=True, negotiated=True, id=protocol.DATA_CHANNEL_ID
         )
         self._tasks: set[asyncio.Task] = set()
-        self._pending: set[str] = set()
+        self._issued: dict[str, int] = {}
+        self._script_generation = 0
         self._pending_changed = asyncio.Event()
         self._seen_event_ids: set[str] = set()
         self._event_count = 0
@@ -166,15 +167,16 @@ class Session:
         task.add_done_callback(self._tasks.discard)
         return task
 
-    def _send(self, event: dict[str, Any]) -> None:
+    def _send(self, event: dict[str, Any]) -> bool:
         if (self.closing and event["type"] != "closed") or self._channel.readyState != "open":
-            return
-        self._event_count += 1
-        event = {"event_id": f"event_{self._event_count}", **event}
+            return False
+        event = {"event_id": f"event_{self._event_count + 1}", **event}
         self._channel.send(protocol.encode_event(event))
+        self._event_count += 1
         self._last_sent = time.monotonic()
         self.log.sent.append(event)
         self.log.record("sent", event)
+        return True
 
     def expect_open(self, seconds: float) -> None:
         """Closes the session unless its data channel opens within `seconds`. aiortc's ICE, on the answering side, waits
@@ -234,6 +236,22 @@ class Session:
         if time.monotonic() - self._last_sent >= protocol.SILENCE_RECEIPT_SECONDS:
             self._send(protocol.audio_accepted_event())
 
+    @property
+    def _pending(self) -> KeysView[str]:
+        return self._issued.keys()
+
+    @property
+    def _generation(self) -> int:
+        return self.engine.generation if self.engine else self._script_generation
+
+    def _interrupt(self) -> None:
+        if self.engine:
+            notify_peer = self.engine.interrupt()
+            self._spawn(notify_peer)
+        else:
+            self._script_generation += 1
+        self._pending_changed.set()
+
     async def _all_answered(self) -> None:
         while self._pending:
             self._pending_changed.clear()
@@ -252,30 +270,34 @@ class Session:
 
     def _settle_focus(self, updates: list[dict[str, Any]]) -> list[dict[str, Any]]:
         out = []
+        last_press, answered = self._last_press, self._last_press_answered
+        settles = len(self._settles)
         for update in updates:
             kind = update["command"]["type"] if update["op"] == "ready" else None
             if kind is None or kind in protocol.DRAWING_COMMANDS:
                 out.append(update)
                 continue
-            if kind in protocol.KEYBOARD_COMMANDS and self._last_press is not None:
-                waited = 0.0 if self._last_press_answered is None else (time.monotonic() - self._last_press_answered) * 1000
+            if kind in protocol.KEYBOARD_COMMANDS and last_press is not None:
+                waited = 0.0 if answered is None else (time.monotonic() - answered) * 1000
                 if waited < protocol.FOCUS_SETTLE_MS:
-                    command_id = f"settle_{len(self._settles) + 1}"
-                    self._settles.add(command_id)
-                    sleep = {"op": "ready", "command_id": command_id, "command": {"type": "computer.sleep", "ms": float(round(protocol.FOCUS_SETTLE_MS - waited))}}
+                    settles += 1
+                    sleep = {"op": "ready", "command_id": f"settle_{settles}", "command": {"type": "computer.sleep", "ms": float(round(protocol.FOCUS_SETTLE_MS - waited))}}
                     if "input_video_capture_ntp_ms" in update:
                         sleep["input_video_capture_ntp_ms"] = update["input_video_capture_ntp_ms"]
                     out.append(sleep)
-            self._last_press = update["command_id"] if kind in protocol.POINTER_PRESS_COMMANDS else None
-            self._last_press_answered = None
+            last_press = update["command_id"] if kind in protocol.POINTER_PRESS_COMMANDS else None
+            answered = None
             out.append(update)
         return out
 
-    async def _emit_updates(self, updates: list[dict[str, Any]], ref: FrameRef | None) -> None:
-        updates = self._settle_focus(updates)
-        issued = {u["command_id"] for u in updates if u["op"] == "ready"}
+    async def _emit_updates(self, updates: list[dict[str, Any]], ref: FrameRef | None) -> bool:
+        generation = self._generation
         warned = False
-        while len(self._pending | issued) > self._max_pending:
+        while not self.closing and generation == self._generation:
+            planned = self._settle_focus(updates)
+            issued = {u["command_id"] for u in planned if u["op"] == "ready"}
+            if len(self._pending | issued) <= self._max_pending:
+                break
             if not warned:
                 self._send(protocol.error_event(
                     "Too many desktop commands are awaiting results.", code="limit_exceeded"
@@ -283,16 +305,26 @@ class Session:
                 warned = True
             self._pending_changed.clear()
             await self._pending_changed.wait()
-        self._pending |= issued
+        else:
+            return False
+
+        # No suspension from the final generation check through send and publication of its receipt state.
+        if not self._send({"type": "computer.commands", "batch_seq": self._batch_seq + 1, "updates": planned}):
+            return False
         self._batch_seq += 1
-        for u in updates:
+        self._issued.update(dict.fromkeys(issued, generation))
+        self._settles.update(issued.difference(u["command_id"] for u in updates))
+        for u in planned:
+            if u["op"] == "ready" and (kind := u["command"]["type"]) not in protocol.DRAWING_COMMANDS:
+                self._last_press = u["command_id"] if kind in protocol.POINTER_PRESS_COMMANDS else None
+                self._last_press_answered = None
             self.log.command_frames.append({
                 "command_id": u["command_id"], "op": u["op"], "batch_seq": self._batch_seq,
                 "frame_seq": ref.seq if ref else None,
                 "capture_ntp_ms": u.get("input_video_capture_ntp_ms"),
                 "capture_basis": ref.basis if ref else None,
             })
-        self._send({"type": "computer.commands", "batch_seq": self._batch_seq, "updates": updates})
+        return True
 
     def _on_message(self, raw: str | bytes) -> None:
         if self.closing:
@@ -328,9 +360,13 @@ class Session:
                     code="unknown_command", client_event_id=event_id,
                 )
             self.log.results.extend(results)
-            self._pending -= set(ids)
-            self._pending_changed.set()
+            interrupt = False
             for result in results:
+                generation = self._issued.pop(result.command_id)
+                if generation == self._generation and (
+                    result.status == "interrupted" or (result.status == "skipped" and result.code == "user_input")
+                ):
+                    interrupt = True
                 if result.command_id == self._last_press:
                     if result.status == "succeeded":
                         self._last_press_answered = time.monotonic()
@@ -340,8 +376,10 @@ class Session:
                 reported = [r for r in results if r.command_id not in self._settles]
                 if reported:
                     self.engine.report(reported)
-                if any(r.status == "interrupted" for r in results):
-                    self._spawn(self.engine.interrupt())
+            if interrupt:
+                self._interrupt()
+            else:
+                self._pending_changed.set()
         elif kind == "input.text.append":
             text = message.get("text")
             if not isinstance(text, str) or not text:
@@ -352,8 +390,7 @@ class Session:
             self._send(protocol.accepted_event(event_id))
         elif kind == "audio_clear":
             self.log.audio_clears += 1
-            if self.engine:
-                self._spawn(self.engine.interrupt())
+            self._interrupt()
         else:
             raise ClientEventError("Expected a valid computer-profile event.", client_event_id=event_id)
 

@@ -41,7 +41,7 @@ log = logging.getLogger("sd_server")
 DECIDED_ON_UNITS = 64
 FRESH_POLL_SECONDS = 0.005
 
-Emit = Callable[[list[dict[str, Any]], FrameRef | None], Awaitable[None]]
+Emit = Callable[[list[dict[str, Any]], FrameRef | None], Awaitable[bool | None]]
 
 
 @dataclass(frozen=True)
@@ -112,10 +112,9 @@ class Engine:
     tracked: list[dict[str, Any]] = field(default_factory=list)
     _texts: list[str] = field(default_factory=list)
     _described: dict[str, str] = field(default_factory=dict)
-    _interrupted: bool = False
-    _generation: int = 0
+    generation: int = 0
     _outbox: asyncio.Queue = field(default_factory=asyncio.Queue)
-    _begun: set[str] = field(default_factory=set)
+    _begun: dict[str, dict[str, Any]] = field(default_factory=dict)
     _decided_on: dict[float, tuple[FrameRef, Image.Image]] = field(default_factory=dict)
     _grounding: ThreadPoolExecutor = field(default_factory=lambda: ThreadPoolExecutor(1, "grounder"))
     _audio_next: int | None = None
@@ -135,11 +134,16 @@ class Engine:
             self._fresh_after = self._results_at + (self.media.video_clock.offset_estimate() or 0.0)
             self._results_arrived.set()
 
-    async def interrupt(self) -> None:
-        self._interrupted = True
-        self._generation += 1
+    def interrupt(self) -> Awaitable[None]:
+        # Revoke synchronously. Only notifying the peer of already published begins can wait.
+        self.generation += 1
         self.backend.interrupt()
-        cancelled = [u for u in self.parser.cancel() if u["command_id"] in self._begun]
+        self.parser.cancel()
+        cancelled = list(self._begun.values())
+        self._begun.clear()
+        return self._notify_cancelled(cancelled)
+
+    async def _notify_cancelled(self, cancelled: list[dict[str, Any]]) -> None:
         if cancelled:
             await self.emit(cancelled, None)
 
@@ -156,13 +160,17 @@ class Engine:
             await self._submit(self._inference, self.backend.reset, self.system_prompt)
             await self._run_units()
         finally:
+            self.generation += 1
             delivery.cancel()
             self._inference.shutdown(wait=False, cancel_futures=True)
             self._grounding.shutdown(wait=False, cancel_futures=True)
+            drained = asyncio.gather(delivery, *self._in_flight, return_exceptions=True)
             try:
                 self.backend.interrupt()
+                await asyncio.shield(drained)
             finally:
-                await asyncio.gather(delivery, *self._in_flight, return_exceptions=True)
+                # A close can arrive while a failed unit loop is already draining.
+                await drained
 
     async def _run_units(self) -> None:
         if self.config.fixed_steps:
@@ -172,7 +180,7 @@ class Engine:
                 index = 0
                 while True:
                     step = await pending.get()
-                    if step.generation != self._generation:
+                    if step.generation != self.generation:
                         self.skipped_units += 1
                         continue
                     await self._unit(index, step.end, self.clock() - step.end, snapshot=step)
@@ -226,12 +234,12 @@ class Engine:
             self.folded_units += pending.qsize()
             while not pending.empty():
                 skipped = pending.get_nowait()
-                if skipped.generation == self._generation:
+                if skipped.generation == self.generation:
                     texts.extend(skipped.texts)
                 self.skipped_units += 1
         texts.extend(self._texts)
         self._texts.clear()
-        pending.put_nowait(_Snapshot(now, frame, ref, self.media.audio.end_index, self.media.audio_received_wall, texts, self._generation))
+        pending.put_nowait(_Snapshot(now, frame, ref, self.media.audio.end_index, self.media.audio_received_wall, texts, self.generation))
 
     def _stalled(self) -> bool:
         """No audio has come in for `stall_seconds`: the link is down, and anything decided now would act on what the
@@ -298,7 +306,7 @@ class Engine:
         timing.fed = list(texts)
         loop = asyncio.get_running_loop()
         events: asyncio.Queue = asyncio.Queue()
-        self._interrupted = False
+        generation = self.generation
 
         def work() -> None:
             timing.started_wall = self.clock()
@@ -309,6 +317,9 @@ class Engine:
                 self.backend.prefill(audio, image, end)
                 prefilled = time.perf_counter()
                 timing.prefill_ms = (prefilled - started) * 1000
+                # Prefill can clear the backend stop flag. Keep the observation but revoke its decode again.
+                if generation != self.generation:
+                    self.backend.interrupt()
                 for event in self.backend.generate():
                     loop.call_soon_threadsafe(events.put_nowait, (event, time.perf_counter()))
                 timing.generate_ms = (time.perf_counter() - prefilled) * 1000
@@ -331,52 +342,62 @@ class Engine:
                 log.error("backend failed on unit %d: %r", index, event)
                 failed = True
                 break
+            if generation != self.generation:
+                continue
             if isinstance(event, Listening):
                 timing.listened = True
                 await self._send(self.parser.finish_line(), timing, *decided)
-            elif isinstance(event, Text) and not self._interrupted:
+            elif isinstance(event, Text):
                 if timing.first_text_ms is None:
                     timing.first_text_ms = (at - started) * 1000
                 timing.text += event.text
                 decided = self._decided_on.get(event.basis, decided) if event.basis is not None else (ref, image)
                 await self._send(self.parser.feed(event.text, decided[0]), timing, *decided)
-            elif isinstance(event, TurnEnd) and not self._interrupted:
+            elif isinstance(event, TurnEnd):
                 await self._send(self.parser.finish_line(), timing, *decided)
         await worker
-        if self.silent is not None and audio is not None and timing.listened and not timing.text and not failed:
+        if generation == self.generation and self.silent is not None and audio is not None and timing.listened and not timing.text and not failed:
             self.silent()
 
     async def _send(self, updates: list[dict[str, Any]], timing: UnitTiming, ref: FrameRef, image: Image.Image) -> None:
         if not updates:
             return
+        # Unit timing counts parser output. Only the session records what reached the channel.
         timing.emitted += len(updates)
         timing.ready_ids.extend(u["command_id"] for u in updates if u["op"] == "ready")
-        self._outbox.put_nowait((self._generation, updates, ref, image))
+        self._outbox.put_nowait((self.generation, updates, ref, image))
 
     async def _deliver(self) -> None:
         while True:
             generation, updates, ref, image = await self._outbox.get()
             out = []
             for update in updates:
-                if generation != self._generation:
+                if generation != self.generation:
                     break
                 if update["op"] == "ground":
                     update = await self._ground(update, image)
                     if update is None:
                         continue
-                    if generation != self._generation:
+                    if generation != self.generation:
                         break
                 if update["op"] == "ready" and self.config.track_lead is not None and "at" in update["command"]:
                     update = await self._submit(self._grounding, self._track, update, image)
-                if update["op"] == "begin":
-                    self._begun.add(update["command_id"])
-                elif update["op"] == "ready":
-                    self._described[update["command_id"]] = describe(update["command"])
                 out.append(update)
-            if out and generation == self._generation:
-                await self.emit(out, ref)
+            if not out or generation != self.generation or await self.emit(out, ref) is False:
+                continue
+            for update in out:
+                cid = update["command_id"]
+                if update["op"] == "begin":
+                    cancel = {"op": "cancelled", "command_id": cid, "command": {"type": update["command_type"]}}
+                    if "input_video_capture_ntp_ms" in update:
+                        cancel["input_video_capture_ntp_ms"] = update["input_video_capture_ntp_ms"]
+                    self._begun[cid] = cancel
+                elif update["op"] == "ready":
+                    self._begun.pop(cid, None)
+                    self._described[cid] = describe(update["command"])
 
     async def _ground(self, update: dict[str, Any], image: Image.Image) -> dict[str, Any] | None:
+        generation = self.generation
         target = update["target"]
         started = time.perf_counter()
         located = None
@@ -386,6 +407,8 @@ class Engine:
             except Exception as error:
                 log.error("grounding %r failed: %r", target, error)
         self.grounding.append({"command_id": update["command_id"], "target": target, "ms": (time.perf_counter() - started) * 1000, "found": located is not None})
+        if generation != self.generation:
+            return None
         if located is None:
             self.add_text(f'Command results: {update["command_id"]} {update["command"]["type"].removeprefix("computer.")} "{target}": failed (target not found on the screen)')
             return None
