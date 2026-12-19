@@ -124,6 +124,25 @@ def test_never_dispatches_invalid_or_unterminated_output(setup, bad):
     assert run(policy, "finish") == [Text("finish"), TurnEnd()]
 
 
+@pytest.mark.parametrize("bad", ["say hello<|tts_eos|>", "type text<|turn_eos|>"])
+def test_rejected_text_never_emits_or_leaves_its_tokens_in_the_next_step(setup, bad):
+    policy = backend.NativeBackend()
+    policy.reset("")
+    encoder = policy._stream.encoder
+    target = encoder.target
+
+    def checked(line):
+        if line == bad:
+            raise ValueError("reserved token")
+        return target(line)
+
+    encoder.target = checked
+    assert run(policy, bad) == [Listening()]
+    assert policy.trace[-1]["raw"] == bad and policy.trace[-1]["invalid"]
+    assert run(policy, "press tab") == [Text("press tab"), TurnEnd()]
+    assert policy._cache == [2, 3, 5, *map(ord, WAIT), 1, 3, 5, *map(ord, "press tab"), 1]
+
+
 def test_noncanonical_tokenization_rebuilds_canonical_history(setup):
     policy = backend.NativeBackend()
     policy.reset("")
