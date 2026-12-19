@@ -11,6 +11,7 @@ from PIL import Image
 
 from native_data.sample import sample
 from native_train.data import batches, fingerprint, read_steps, recordings
+from native_train.evaluate import evaluate
 from native_train.metrics import Accuracy, shifted
 from native_train.train import export, learning_rate, resume, save
 from sd_server.native.layout import WAIT, Step, Stream, training_windows
@@ -74,6 +75,23 @@ def test_future_media_does_not_change_past_and_invalid_timing_fails(tmp_path):
     path.write_text(''.join(json.dumps(row) + '\n' for row in rows))
     with pytest.raises(ValueError, match='alignment'):
         list(read_steps(root))
+
+
+def test_live_replay_does_not_credit_invalid_wait_fallback_or_send_labels(tmp_path):
+    backend = Mock(config=LayoutConfig(), trace=[])
+    lines = iter(['press a', WAIT, 'click 500,500', WAIT, 'say Lit up', WAIT])
+
+    def generate():
+        backend.trace.append(dict(line=next(lines), invalid=len(backend.trace) == 1, interrupted=False))
+        return ()
+
+    backend.generate.side_effect = generate
+    result = evaluate(backend, [sample(tmp_path, 'en')])
+    backend.reset.assert_called_once_with('')
+    assert [call.args for call in backend.add_text.call_args_list] == [('succeeded',), ('succeeded',)]
+    assert result['invalid'] == result['non_wait_on_wait'] == 1
+    assert result['open_loop']['wait']['correct'] == 2
+    assert result['open_loop']['all']['correct'] == 4
 
 
 def test_shifted_supervision_and_per_kind_exact_match(tmp_path):
