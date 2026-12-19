@@ -15,6 +15,7 @@ from closed_loop.desktop import Desktop
 from closed_loop.session import Context
 from closed_loop.tts import load
 from closed_loop.worker import ignore_double_close
+from sd_server.native.minicpm_encoder import LayoutConfig
 
 from . import suites
 from .timing import Live, summary
@@ -30,6 +31,7 @@ def arguments(argv=None):
     p.add_argument("--model", type=Path, required=True)
     p.add_argument("--model-version", required=True)
     p.add_argument("--native-checkpoint", type=Path)
+    p.add_argument("--native-layout", choices=("turns", "segments"), default="turns")
     p.add_argument("--unit-seconds", type=float, default=0.2)
     p.add_argument("--native-max-output", type=int, default=48)
     p.add_argument("--gpu-use", choices=("exclusive", "shared"), required=True)
@@ -67,6 +69,7 @@ def inputs(args):
     info = {}
     if args.native_checkpoint:
         root = args.native_checkpoint
+        LayoutConfig.load(root, layout=args.native_layout, step_seconds=args.unit_seconds, max_output=args.native_max_output)
         weights = root / "adapter" / "adapter_model.safetensors"
         info["checkpoint_sha256"] = fingerprint(root, [weights, *root.rglob("*.json")])
     for root, key in ((args.clips, "index.json"), (args.clips_f, "clips.json")):
@@ -105,7 +108,8 @@ def inputs(args):
 def make_backend(args):
     from sd_server.native.backend import NativeBackend
 
-    return NativeBackend(str(args.model.resolve()), checkpoint=args.native_checkpoint, step_seconds=args.unit_seconds, max_new_tokens=args.native_max_output)
+    return NativeBackend(str(args.model.resolve()), checkpoint=args.native_checkpoint, layout=args.native_layout,
+                         step_seconds=args.unit_seconds, max_new_tokens=args.native_max_output)
 
 
 def versions():
@@ -118,9 +122,12 @@ def versions():
     return result
 
 
-def timings(path, unit):
+def timings(path, unit, episodes):
     with path.open() as f:
-        return summary((json.loads(line) for line in f), unit)
+        result = summary((json.loads(line) for line in f), unit)
+    if result["episodes"] != episodes:
+        raise RuntimeError(f"{path}: {result['episodes']} timed episodes but {episodes} scored")
+    return result
 
 
 async def run_part(ctx, part, args, blue):
@@ -128,21 +135,25 @@ async def run_part(ctx, part, args, blue):
     out.mkdir()
     if part == "s1":
         score = await suites.targets(ctx, out)
+        episodes = score["runs"]
     elif part == "s2":
         score = await suites.closed(ctx, out, part)
+        episodes = score["success"]["n"]
     elif part == "s3":
         score = await suites.duplex(ctx, out, args.clips_f)
+        replay = sum(score[item]["n"] for item in suites.s3.REPLAY)
+        loop = sum(score[item]["n"] for item in suites.s3.LOOP)
+        return {"score": score, "replay_timing": timings(out / "timing.jsonl", args.unit_seconds, replay),
+                "loop_timing": timings(out / "loop" / "timing.jsonl", args.unit_seconds, loop)}
     elif part == "osworld":
         from .osworld import run
 
         score = await run(ctx.native, out, args)
+        episodes = score["n"]
     else:
         score = await suites.red(ctx, out, part, args, blue)
-    result = {"score": score, "timing": timings(out / "timing.jsonl", args.unit_seconds)}
-    if part == "s3":
-        result["replay_timing"] = result.pop("timing")
-        result["loop_timing"] = timings(out / "loop" / "timing.jsonl", args.unit_seconds)
-    return result
+        episodes = score["episodes"]
+    return {"score": score, "timing": timings(out / "timing.jsonl", args.unit_seconds, episodes)}
 
 
 async def main(args):
@@ -159,11 +170,15 @@ async def main(args):
     save()
     backend = make_backend(args)
     try:
+        run["native_layout"] = backend.config.layout
+        if run["native_layout"] != args.native_layout:
+            raise ValueError(f"requested native layout {args.native_layout}, backend loaded {run['native_layout']}")
         from torch import cuda
 
         live = Live(backend, args.unit_seconds)
         run.update(engine=asdict(live.engine), gpu=cuda.get_device_name(), device=cuda.current_device(), total_bytes=cuda.mem_get_info()[1])
-        blue = {"backend": "native", "commit": run["commit"], "model": args.model_version, "checkpoint": info.get("checkpoint_sha256"), "engine": run["engine"]}
+        blue = {"backend": "native", "commit": run["commit"], "model": args.model_version, "checkpoint": info.get("checkpoint_sha256"),
+                "native_layout": run["native_layout"], "engine": run["engine"]}
         asyncio.get_running_loop().set_exception_handler(ignore_double_close)
         for part in args.parts:
             run["active"] = part
