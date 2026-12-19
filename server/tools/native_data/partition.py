@@ -11,10 +11,12 @@ if __name__ == "__main__":
     sys.path[:0] = [str(Path(__file__).resolve().parents[i] / name) for i, name in ((1, ""), (2, "src"))]
 
 from closed_loop.world import SPECS
-from native_data.batch import planned
+from native_data.batch import plan_digest, planned
 from native_data.cues import CASES
+from native_data.duplex_dev import GROUP, duplex_scene, paired
 from native_data.episode import dump, parse, require, rows
 from native_data.isolation import VOICES, Boundary, Excluded, signature
+from native_data.script import texts
 from native_data.sound import clips_for
 from native_train.data import recordings
 
@@ -24,9 +26,12 @@ MODES = ("cues", "train", "dev")
 def windows(args):
     occupied = [range(args.pilot_end)]
     result = {}
-    for mode in MODES:
+    modes = (*MODES, "duplex_dev") if getattr(args, "duplex_dev", None) else MODES
+    for mode in modes:
         start, count = getattr(args, mode)
         require(start >= 0 and count > 0, "invalid window")
+        if mode == "duplex_dev":
+            require(start % GROUP == 0, "reserve entire first duplex sound group")
         seeds = range(start, start + count)
         result[mode] = seeds
         occupied.append(seeds)
@@ -50,29 +55,14 @@ def ranges(seeds):
 
 def scene_for(mode, seed, boundary):
     SPECS.clear()
+    if mode == "duplex_dev":
+        return duplex_scene(seed, boundary, split="dev")
     split = "dev" if mode == "dev" else "train"
     return planned(SimpleNamespace(split=split, cues=mode == "cues"), seed, boundary)
 
 
-def texts(scene):
-    result = {scene.task.utterance, *(line.text for line in scene.lines.values())}
-    if scene.variant:
-        result.add(scene.variant.utterance)
-    if scene.ask:
-        result.add(scene.ask.answers[0])
-    order = [k for k, line in scene.lines.items() if line.speaker == "user" and k not in ("request", "question")]
-    order.insert(0, "request")
-    if scene.ask:
-        order.insert(0, "question")
-    user = [scene.lines[k].text for k in order]
-    for i in range(len(user)):
-        for j in range(i + 2, len(user) + 1):
-            result.add(" ".join(user[i:j]))
-    return result
-
-
 def read_root(root, mode, boundary, seen, allowed):
-    split = "dev" if mode == "dev" else "train"
+    split = "dev" if mode in ("dev", "duplex_dev") else "train"
     for path in recordings(root, split, .2, boundary):
         meta = json.loads((path / "meta.json").read_text())
         seed = meta["seed"]
@@ -106,6 +96,7 @@ def category(scene):
 
 def partition(args, boundary, *, reuse_pilot_voices_for_training=False):
     spans = windows(args)
+    require(all(mode in spans for mode, _ in args.recorded), "unknown recording mode or missing window")
     seen, previous = set(), set()
     pilot = {}
     for split in ("train", "dev"):
@@ -124,7 +115,8 @@ def partition(args, boundary, *, reuse_pilot_voices_for_training=False):
         result["reuse_pilot_voices_for_training"] = True
     recorded = previous.copy()
     for mode, seeds in spans.items():
-        guard = outside(previous)
+        development = mode in ("dev", "duplex_dev")
+        guard = outside(previous | recorded if mode == "duplex_dev" else previous)
         content, eligible = set(), set()
         raw, kept, rejected, speech, failed = (Counter() for _ in range(5))
         for seed in seeds:
@@ -133,9 +125,9 @@ def partition(args, boundary, *, reuse_pilot_voices_for_training=False):
                 key = category(scene)
                 raw[key] += 1
                 voices = {line.voice for line in scene.lines.values()}
-                if voices & used and (mode == "dev" or not reuse_pilot_voices_for_training):
+                if voices & used and (development or not reuse_pilot_voices_for_training):
                     raise Excluded("pilot voice")
-                if (voices - dev if mode == "dev" else voices & dev):
+                if (voices - dev if development else voices & dev):
                     raise Excluded("voice partition")
                 lines = texts(scene)
                 for text in sorted(lines):
@@ -162,6 +154,8 @@ def partition(args, boundary, *, reuse_pilot_voices_for_training=False):
         previous.update(content)
         runs = ranges(eligible)
         report = dict(planned=raw, selected=kept, rejected=rejected, runs=len(runs))
+        if mode == "duplex_dev":
+            report["eligible_pairs"] = paired(eligible)
         if args.ranges:
             report["start_count"] = runs
         if args.clips:
@@ -177,6 +171,8 @@ def partition(args, boundary, *, reuse_pilot_voices_for_training=False):
                         check.text(text)
                     recorded.update(lines)
                     report["recorded"][category(scene)] += 1
+            if mode == "duplex_dev":
+                report["recorded_pairs"] = paired(eligible & seen)
         result[mode] = report
     return result
 
@@ -192,14 +188,16 @@ def main():
                    help="first N unused voices sorted by ID in each language; rest for training")
     for mode in MODES:
         p.add_argument("--" + mode, type=int, nargs=2, required=True, metavar=("START", "COUNT"))
+    p.add_argument("--duplex-dev", type=int, nargs=2, metavar=("START", "COUNT"), help=f"optional separate dev window starting at a multiple of {GROUP}")
     p.add_argument("--ranges", action="store_true", help="private contiguous [start, count] pairs for selected candidates only")
     p.add_argument("--clips", type=Path, help="complete speech cache for selected candidates")
     p.add_argument("--recorded", nargs=2, action="append", default=[], metavar=("MODE", "ROOT"),
-                   help="repeat for each audited output, mode dev/cues/train")
+                   help="repeat for each audited output, mode dev/duplex_dev/cues/train")
     args = p.parse_args()
-    require(all(mode in MODES for mode, _ in args.recorded), "unknown recording mode")
     require(args.exclude.is_file(), "use a frozen exclusion manifest")
     report = partition(args, Boundary.load(args.exclude), reuse_pilot_voices_for_training=args.reuse_pilot_voices_for_training)
+    if args.duplex_dev and args.ranges:
+        report["plan_digest"] = plan_digest(args.exclude, report)
     print(dump(report), end="")
 
 
