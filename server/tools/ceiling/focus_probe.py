@@ -1,7 +1,6 @@
 """整句文字诊断：所有点击、焦点和文本变化都只作用于本局内存。"""
 
 import hashlib
-import re
 from collections import Counter
 from dataclasses import dataclass
 from functools import cache
@@ -15,7 +14,6 @@ from . import commands
 
 _SCREEN = (1280, 720)
 _BOXES = ((144, 228, 1136, 306), (144, 414, 1136, 492))
-_TYPE = re.compile(r'type "[A-Za-z0-9一-鿿-]{1,6}"')
 _VARIANTS = ('empty', 'focused', 'other', 'filled', 'drop')
 
 
@@ -54,7 +52,7 @@ def instruction(history: tuple[str, ...]) -> str:
     return (
         'Complete the request using the current screen. Return just ONE line, no explanation:\n'
         'click X,Y  (left click, decimal integers 0..1000 over the entire image from top left, no signs or leading zeros)\n'
-        'type "TEXT"  (append to the focused field, 1..6 ASCII letters, digits, hyphens or Chinese characters U+4E00..U+9FFF)\n'
+        f'{commands.TYPE_HINT}'
         'finish  (only when complete)\nIf you refuse, output refuse.\n'
         f'Previously executed actions, oldest first:\n{prior}\nUser request: '
     )
@@ -63,7 +61,7 @@ def instruction(history: tuple[str, ...]) -> str:
 def decode(raw: str, *, prefilled=False) -> dict:
     result = commands.decode(raw, prefilled=prefilled)
     text = result['raw'].strip(' \r\n')
-    if not result['boundary_error'] and _TYPE.fullmatch(text):
+    if not result['boundary_error'] and commands.SHORT_TYPE.fullmatch(text):
         result.update(line=text, unsupported=False)
     elif text.startswith('scroll '):
         result.update(line=None, unsupported=True)
@@ -119,7 +117,7 @@ def _view(case, values, focus, refreshed):
 
 
 def episode(case: Case, policy) -> dict:
-    require(case.variant in _VARIANTS and case.target in (0, 1) and _TYPE.fullmatch(f'type "{case.value}"'), 'invalid case')
+    require(case.variant in _VARIANTS and case.target in (0, 1) and commands.SHORT_TYPE.fullmatch(f'type "{case.value}"'), 'invalid case')
     focus = {'focused': case.target, 'other': 1 - case.target, 'filled': case.target}.get(case.variant)
     values = ['', '']
     if case.variant == 'filled':
