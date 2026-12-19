@@ -1,11 +1,13 @@
 """What the session needs from a streaming multimodal model, independent of which model it is.
 
 The session cuts media time into fixed units. For each unit it calls `prefill` with that unit's audio and
-one frame, then drains `generate`. The backend keeps its own context across units; `reset` starts a new one.
+one frame, then drains `generate` or takes one `propose` decision from a DirectBackend. The backend keeps its
+own context across units; `reset` starts a new one.
 All methods block and run on a worker thread, except `interrupt`, which may be called from any thread
 and makes a running `generate` return early.
 """
 
+from abc import ABC, abstractmethod
 from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Protocol
@@ -33,6 +35,20 @@ class TurnEnd:
 
 
 BackendEvent = Text | Listening | TurnEnd
+
+
+@dataclass
+class DirectCommand:
+    """One completed line. Only the engine sets sent_id, after publication and before the next prefill."""
+
+    line: str
+    sent_id: str | None = None
+
+
+class DirectBackend(ABC):
+    @abstractmethod
+    def propose(self) -> DirectCommand | Listening | None:
+        """Make one live decision instead of streaming partial text. Unsent proposals expire this unit."""
 
 
 class StreamingBackend(Protocol):

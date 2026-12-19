@@ -92,11 +92,8 @@ def check_target(line: str, encoder: Encoder, *, generated_ids: Ids | None = Non
         if any(token in controls for token in generated_ids[:-n]):
             raise ValueError("model control token in generated body")
     body = encoder.target(line)
-    if line != WAIT:
-        parser = CommandParser()
-        updates = parser.feed(line, FrameRef(None, 1000, 1000)) + parser.finish_line()
-        if parser.rejected or [u["op"] for u in updates if u["op"] in ("ready", "ground")] != ["ready"]:
-            raise ValueError(f"expected one direct command: {line!r}")
+    if line != WAIT and not CommandParser().direct(line, FrameRef(None, 1000, 1000)):
+        raise ValueError(f"expected one direct command: {line!r}")
     return body
 
 
@@ -165,7 +162,7 @@ class _History:
         blocks = (self._header, *(b for turn in self._history for b in turn))
         return Prefix(blocks, reset, blocks if reset else self._history[-1])
 
-    def _answer(self, line: str, generated_ids: Ids | None) -> Block:
+    def prepare(self, line: str, generated_ids: Ids | None) -> Block:
         if not self._pending:
             raise RuntimeError("observe before finish")
         if generated_ids is not None and len(generated_ids) > self.max_output:
@@ -176,23 +173,28 @@ class _History:
             raise ValueError(f"target needs {len(ids)} positions including end; budget {self.max_output}")
         return Block("target", ids)
 
-    def _commit(self, answer: Block | None):
+    def commit(self, answer: Block | None) -> tuple[Block, ...]:
+        """Append the prepared answer or the layout's no-action suffix."""
         if not self._pending:
             raise RuntimeError('observe before finish')
+        if answer is None and not self.segmented:
+            answer = self.prepare(WAIT, None)
+        suffix = ()
         if answer is not None:
             suffix = (Block('readout', self.readout), answer) if self.segmented else (answer,)
             self._history[-1] += suffix
             self.used += _length(suffix)
         self._pending = False
+        return suffix
 
 
 class Stream(_History):
     """Original per-turn layout: every answer, including wait, is durable."""
 
     def finish(self, line: str, *, generated_ids: Ids | None = None) -> Block:
-        answer = self._answer(line, generated_ids)
+        answer = self.prepare(line, generated_ids)
         self._reset = generated_ids is not None and generated_ids != answer.ids
-        self._commit(answer)
+        self.commit(answer)
         return answer
 
 
@@ -202,18 +204,18 @@ class SegmentStream(_History):
     segmented = True
 
     def _decide(self, line: str, ids: Ids | None) -> Block:
-        answer = self._answer(line, ids)
-        self._commit(None if line == WAIT else answer)
+        answer = self.prepare(line, ids)
+        self.commit(None if line == WAIT else answer)
         return answer
 
     def finish(self, raw: str, ids: Ids, interrupted: bool) -> tuple[Ids | None, bool]:
         if interrupted:
-            self._commit(None)
+            self.commit(None)
             return None, False
         try:
             answer = self._decide(raw, ids)
         except ValueError:
-            self._commit(None)
+            self.commit(None)
             return None, True
         return (None if raw == WAIT else answer.ids), False
 
