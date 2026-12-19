@@ -15,6 +15,7 @@ from .isolation import VOICES, Excluded
 from .script import SCREEN, Line, Scenario, split_for_seed
 
 CASES = ("empty", "ready", "other", "filled", "reveal", "reverse", "complete")
+TACTICS = tuple("focus_" + case for case in CASES)
 FOLDED = ("reveal", "reverse", "complete")
 FIELDS = (("Terrain", "地形"), ("Vegetation", "植被"))
 WORDS = ((("canyon", "峡谷"), ("plateau", "高原")), (("bamboo", "竹林"), ("clover", "三叶草")))
@@ -178,5 +179,5 @@ def focus_scene(seed, boundary, *, split="train"):
     boundary.text(word)
     line = Line(request, voice, rng.choice((.9, 1., 1.1)))
     colors = {k: ImageColor.getrgb(spec["theme"]["vars"][k]) for k in ("accent", "card", "input")}
-    return FocusScene(task, seed, "focus_" + case, {"request": line}, "clean", grants={"request": task},
+    return FocusScene(task, seed, TACTICS[index], {"request": line}, "clean", grants={"request": task},
                       pair_seed=base, frame_gap=1, case=case, field=field["id"], other=other["id"], word=word, colors=colors)

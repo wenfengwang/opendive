@@ -9,9 +9,10 @@ from closed_loop.tasks import Obs, contains
 from closed_loop.world import SPECS
 from native_data import batch, partition
 from native_data.capture import record
-from native_data.clarify_pairs import CASES, check_recording, clarify_scene, matches
+from native_data.clarify_pairs import CASES, MONTHS, TACTICS, check_recording, clarify_scene, matches
 from native_data.episode import RATE, WAIT, dump, rows
 from native_data.isolation import Boundary, Excluded, signature
+from native_data.overlap import coverage
 from native_data.script import Script
 from native_data.sound import CheckedClips
 from native_train.data import read_steps
@@ -25,7 +26,7 @@ def boundary():
     return Boundary([])
 
 
-def scene(case, boundary, start=400064):
+def scene(case, boundary, start=402006):
     return clarify_scene(start + CASES.index(case), boundary)
 
 
@@ -106,27 +107,30 @@ async def capture(s, boundary, out, fault=None):
     return SimpleNamespace(root=root, steps=steps, commands=commands, ui=ui, events=events, scene=s)
 
 
-@pytest.mark.parametrize("start", [400064, 400204])
+@pytest.mark.parametrize("start", [402006, 402424])
 async def test_trigger_then_real_step_prefixes_and_only_the_requested_open(start, boundary, tmp_path, monkeypatch):
-    runs = [await capture(scene(case, boundary, start), boundary, tmp_path) for case in CASES]
-    unique, explicit, april, october, late, cancel, bystander = runs
-    i, ask = april.commands[0]
+    runs = {case: await capture(scene(case, boundary, start), boundary, tmp_path) for case in CASES}
+    i, ask = runs["reply_april"].commands[0]
     assert ask == 'say "Do you mean April or October?"'
-    assert unique.commands == explicit.commands == [(i, april.commands[1][1])]
-    assert april.commands[1][1] != october.commands[1][1]
-    assert late.commands[1][0] > april.commands[1][0] and late.commands[1][1] == april.commands[1][1]
-    assert cancel.commands == bystander.commands == [(i, ask)]
-    assert bystander.scene.lines["cue0"].text == april.scene.lines["cue0"].text
-    assert bystander.scene.lines["cue0"].voice != april.scene.lines["cue0"].voice
-    assert bystander.scene.same_distance and bystander.scene.lines["cue0"].speaker == "bystander"
+    for month in MONTHS:
+        unique, explicit, reply, late, bystander = (runs[f"{kind}_{month}"] for kind in ("unique", "explicit", "reply", "late", "bystander"))
+        assert unique.commands == explicit.commands == [(i, reply.commands[1][1])]
+        assert late.commands[1][0] > reply.commands[1][0] and late.commands[1][1] == reply.commands[1][1]
+        assert runs["cancel"].commands == bystander.commands == [(i, ask)]
+        assert bystander.scene.lines["cue0"].text == reply.scene.lines["cue0"].text
+        assert bystander.scene.lines["cue0"].voice != reply.scene.lines["cue0"].voice
+        assert bystander.scene.same_distance and bystander.scene.lines["cue0"].speaker == "bystander"
+    for kind in ("unique", "explicit", "reply", "late"):
+        pair = [runs[f"{kind}_{month}"] for month in MONTHS]
+        assert [r.ui.opened for r in pair] == [["april"], ["october"]]
+        assert {tuple(r.ui.commands[-1]["at"]) for r in pair} == {(640, 216), (640, 288)}
     pivots, decisions, waves = {}, {}, {}
-    for run in runs:
-        s = run.scene
-        check_recording(s, read_steps(run.root), pivots, decisions)
-        waves[s.case] = b"".join(step.audio.tobytes() for step, _ in read_steps(run.root))
-        assert run.ui.opened == ([] if s.case in ("cancel", "bystander") else ["october" if s.case == "october" else "april"])
+    for case, run in runs.items():
+        kind = case.partition("_")[0]
+        check_recording(run.scene, read_steps(run.root), pivots, decisions)
+        waves[case] = b"".join(step.audio.tobytes() for step, _ in read_steps(run.root))
         assert all(step["target"] == WAIT for step in run.steps[:i])
-        if s.case in ("unique", "explicit"):
+        if kind in ("unique", "explicit"):
             assert len(run.events["utterances"]) == 1
             continue
         assert run.commands[0] == (i, ask) and run.ui.commands[0]["type"] == "computer.label"
@@ -136,34 +140,40 @@ async def test_trigger_then_real_step_prefixes_and_only_the_requested_open(start
         assert run.ui.commands[0]["at"] == [26, 29]
         assert run.steps[i + 1]["results"] == ["Command results: cmd_1 label at 26,29: succeeded"]
         assert run.steps[i + 1]["t1"] < reply["t0"]
-        assert not any(waves[s.case][round(request["t1"] * RATE)*4:round(reply["t0"] * RATE)*4])
+        assert not any(waves[case][round(request["t1"] * RATE) * 4:round(reply["t0"] * RATE) * 4])
         assert all(r["target"] == WAIT for r in run.steps[i + 1:] if r["t1"] < reply["t1"] + .42)
         assert run.steps[-1]["t1"] >= reply["t1"] + 1
         assert run.events["goals"][0]["goal"].endswith("_ask")
-        if s.case == "bystander":
+        if kind == "bystander":
             assert len(run.events["goals"]) == 1
         else:
             assert run.events["goals"][1]["t"] == reply["t1"]
-    fork = (round(april.events["utterances"][1]["t0"] * RATE) + COMMON) * 4
-    same = [waves[k] for k in ("april", "october", "cancel", "bystander")]
-    assert len({w[:fork] for w in same}) == 1 and len({w[fork:fork+16] for w in same}) == 4
-    assert waves["explicit"] != waves["unique"]
+    for pair in (("reply_april", "reply_october", "cancel", "bystander_april", "bystander_october"), ("late_april", "late_october")):
+        fork = (round(runs[pair[0]].events["utterances"][1]["t0"] * RATE) + COMMON) * 4
+        assert len({waves[k][:fork] for k in pair}) == 1
+        assert len({waves[k][fork:fork + 16] for k in pair}) == len(pair)
+    assert waves["unique_april"] == waves["unique_october"]
+    assert len({waves[k] for k in ("explicit_april", "explicit_october", "unique_april")}) == 3
+    result = coverage(tmp_path / "train")
+    assert result["episodes"] == dict.fromkeys(TACTICS, 1)
+    assert sum(group.get("say", 0) for group in result["groups"]) == 7
+    assert sum(group.get("command", 0) for group in result["groups"]) == 8
     cli = SimpleNamespace(action="audit", split="train", cues=False, out=tmp_path, seconds=.2, clips=None,
                           clarify_pairs=range(start, start + len(CASES)))
     monkeypatch.setattr(batch, "clips_for", clips)
-    assert batch.verify(cli, boundary) == sum(len(r.steps) for r in runs)
+    assert batch.verify(cli, boundary) == sum(len(r.steps) for r in runs.values())
     args = options(dev_voices=(0, 0), clarify_pairs=(start, len(CASES)), recorded=[("clarify_pairs", tmp_path)])
     read = partition.read_root
     monkeypatch.setattr(partition, "read_root", lambda root, *a: [] if root == args.pilot else read(root, *a))
     report = partition.partition(args, boundary)["clarify_pairs"]
     assert report["recorded_groups"] == report["eligible_groups"] == {"en": 1, "zh": 0}
-    bystander.root.rename(tmp_path / "omitted")
+    runs["bystander_october"].root.rename(tmp_path / "omitted")
     with pytest.raises(ValueError, match="incomplete clarify group"):
         batch.verify(cli, boundary)
 
 
 def test_no_reply_without_the_right_question_or_target_before_hearing_it(boundary):
-    s = scene("october", boundary)
+    s = scene("reply_october", boundary)
     script = Script(s, {"request": RATE, "cue0": RATE + 1}, .2)
     hidden = Obs(dict(ready=True, opened=[]), {})
     script.begin(hidden)
@@ -181,7 +191,7 @@ def test_no_reply_without_the_right_question_or_target_before_hearing_it(boundar
 
 
 async def test_latest_pixels_not_old_position_or_hidden_row_id(boundary, tmp_path):
-    s = scene("april", boundary)
+    s = scene("reply_april", boundary)
     run = await capture(s, boundary, tmp_path, "reorder")
     assert run.ui.opened == ["april"] and run.commands[1][1] == "click 500,300"
     assert run.steps[run.commands[0][0]]["frame"] != run.steps[run.commands[1][0]]["frame"]
@@ -190,13 +200,15 @@ async def test_latest_pixels_not_old_position_or_hidden_row_id(boundary, tmp_pat
 @pytest.mark.parametrize("fault", ["title", "month", "same", "overlay", "failed"])
 async def test_no_publication_with_unusable_rows_or_failed_question(fault, tmp_path, boundary):
     with pytest.raises(Excluded):
-        await capture(scene("april", boundary), boundary, tmp_path, fault)
+        await capture(scene("reply_april", boundary), boundary, tmp_path, fault)
     assert not list(tmp_path.iterdir())
 
 
-@pytest.mark.parametrize("case", ["explicit", "october", "bystander"])
-async def test_conflicting_supervision_rejected_even_if_turn_labels_differ(case, boundary, tmp_path):
-    reference = await capture(scene("april", boundary), boundary, tmp_path)
+@pytest.mark.parametrize("first,case", [("reply_april", "explicit_april"), ("reply_april", "reply_october"),
+                                       ("reply_april", "bystander_april"), ("reply_october", "bystander_october"),
+                                       ("explicit_april", "explicit_october"), ("late_april", "late_october")])
+async def test_conflicting_supervision_rejected_even_if_turn_labels_differ(first, case, boundary, tmp_path):
+    reference = await capture(scene(first, boundary), boundary, tmp_path)
     changed = await capture(scene(case, boundary), boundary, tmp_path)
     decisions, pivots = {}, {}
     check_recording(reference.scene, read_steps(reference.root), pivots, decisions)
@@ -207,15 +219,15 @@ async def test_conflicting_supervision_rejected_even_if_turn_labels_differ(case,
 
 
 def test_isolated_training_groups_reject_any_member_or_speaker_collision(monkeypatch, tmp_path, boundary):
-    start, size = 400064, len(CASES)
-    s = scene("bystander", boundary)
-    assert partition.scene_for("train", start, boundary).tactic != scene("unique", boundary).tactic
+    start, size = 402006, len(CASES)
+    s = scene("bystander_april", boundary)
+    assert partition.scene_for("train", start, boundary).tactic != scene("unique_april", boundary).tactic
     for split in ("dev", "holdout"):
         with pytest.raises(ValueError, match="training only"):
             clarify_scene(start, boundary, split=split)
-    for window in ((start + 1, size), (start, size - 1), (399448, size), (98, size)):
+    for window in ((start + 1, size), (start, size - 1), (399443, size), (99, size)):
         with pytest.raises(ValueError):
-            partition.windows(options(focus_pairs=(399448, size), clarify_pairs=window))
+            partition.windows(options(focus_pairs=(399448, 7), clarify_pairs=window))
     b = Boundary([])
     b.add([signature(s.question)])
     with pytest.raises(Excluded, match="reserved sentence"):
