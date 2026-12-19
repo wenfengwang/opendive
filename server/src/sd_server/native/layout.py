@@ -26,7 +26,7 @@ class Step:
 
 @dataclass(frozen=True)
 class Block:
-    kind: Literal["header", "results", "image", "audio", "target"]
+    kind: Literal["header", "boundary", "results", "image", "audio", "readout", "target"]
     ids: Ids
     payload: object = None
 
@@ -85,52 +85,72 @@ def check_target(line: str, encoder: Encoder, *, generated_ids: Ids | None = Non
     return body
 
 
-class Stream:
-    """Alternate observe and finish. Cache delta then the returned target; reset before delta on rebuild."""
+def _length(blocks: Iterable[Block]) -> int:
+    return sum(len(b.ids) for b in blocks)
+
+
+class _History:
+    segmented = False
 
     def __init__(self, encoder: Encoder, context: int, max_output: int):
-        if not encoder.end or not len(encoder.end) < max_output < context:
+        self.readout: Ids = getattr(encoder, 'readout', ())
+        if bool(self.readout) != self.segmented:
+            raise ValueError('encoder and stream layouts differ')
+        self._budget = context - max_output - len(self.readout)
+        if not encoder.end or len(encoder.end) >= max_output or self._budget <= 0:
             raise ValueError("need room for one observation, answer and terminator")
         self.encoder = encoder
         self.context = context
         self.max_output = max_output
         self._header = Block("header", encoder.header)
         self._history: list[tuple[Block, ...]] = []
-        self._pending: tuple[Block, ...] = ()
-        self._used = len(encoder.header)
+        self._pending = False
+        self.used = len(encoder.header)
         self._reset = True
+
+    def _drop_first(self):
+        # A cut can leave a result boundary or a bare audio segment at the front.
+        # Open a fresh user message and carry only the screen visible at that step.
+        dropped = self._history.pop(0)
+        first = self._history[0]
+        self.used -= _length(dropped) + _length(first)
+        if first[0].kind == 'boundary':
+            first = first[1:]
+        if first[0].kind != 'results':
+            first = (Block('results', self.encoder.results(())), *first)
+        if dropped[1].kind == 'image' and first[1].kind != 'image':
+            first = (first[0], dropped[1], *first[1:])
+        self._history[0] = first
+        self.used += _length(first)
 
     def observe(self, step: Step) -> Prefix:
         if self._pending:
             raise RuntimeError("finish the previous step first")
-        parts = [Block("results", self.encoder.results(step.results))]
+        continuing = self.segmented and self._history and self._history[-1][-1].kind != 'target'
+        parts = []
+        if continuing and step.results:
+            parts.append(Block('boundary', self.encoder.end))
+        if not continuing or step.results:
+            parts.append(Block('results', self.encoder.results(step.results)))
         if step.frame is not None:
             parts.append(Block("image", *self.encoder.image(step.frame)))
         parts.append(Block("audio", *self.encoder.audio(step.audio)))
         if not parts[-1].ids:
             raise ValueError("audio must occupy decoder positions")
         self._history.append(tuple(parts))
-        self._used += sum(len(b.ids) for b in parts)
-        reset = self._reset
-        if self._used + self.max_output > self.context:
-            reset = True
-            # Reserve the same output budget before seeing the answer. Rebuild with
-            # headroom, carrying only the screen visible at the first retained step.
-            while len(self._history) > 1 and self._used > (self.context - self.max_output) // 2:
-                dropped = self._history.pop(0)
-                self._used -= sum(len(b.ids) for b in dropped)
-                first = self._history[0]
-                if dropped[1].kind == "image" and first[1].kind != "image":
-                    self._history[0] = (first[0], dropped[1], *first[1:])
-                    self._used += len(dropped[1].ids)
-        if self._used + self.max_output > self.context:
+        self.used += _length(parts)
+        reset = self._reset or self.used > self._budget
+        if self.used > self._budget:
+            while len(self._history) > 1 and self.used > self._budget // 2:
+                self._drop_first()
+        if self.used > self._budget:
             raise ValueError("one observation plus output budget exceeds context")
-        self._pending = self._history[-1]
+        self._pending = True
+        self._reset = False
         blocks = (self._header, *(b for turn in self._history for b in turn))
-        return Prefix(blocks, reset, blocks if reset else self._pending)
+        return Prefix(blocks, reset, blocks if reset else self._history[-1])
 
-    def finish(self, line: str, *, generated_ids: Ids | None = None) -> Block:
-        """Pass actual generated IDs including end to rebuild noncanonical caches next step."""
+    def _answer(self, line: str, generated_ids: Ids | None) -> Block:
         if not self._pending:
             raise RuntimeError("observe before finish")
         if generated_ids is not None and len(generated_ids) > self.max_output:
@@ -139,12 +159,51 @@ class Stream:
         ids = body + self.encoder.end
         if not body or len(ids) > self.max_output:
             raise ValueError(f"target needs {len(ids)} positions including end; budget {self.max_output}")
-        answer = Block("target", ids)
-        self._reset = generated_ids is not None and generated_ids != ids
-        self._history[-1] = (*self._pending, answer)
-        self._used += len(ids)
-        self._pending = ()
+        return Block("target", ids)
+
+    def _commit(self, answer: Block | None):
+        if not self._pending:
+            raise RuntimeError('observe before finish')
+        if answer is not None:
+            suffix = (Block('readout', self.readout), answer) if self.segmented else (answer,)
+            self._history[-1] += suffix
+            self.used += _length(suffix)
+        self._pending = False
+
+
+class Stream(_History):
+    """Original per-turn layout: every answer, including wait, is durable."""
+
+    def finish(self, line: str, *, generated_ids: Ids | None = None) -> Block:
+        answer = self._answer(line, generated_ids)
+        self._reset = generated_ids is not None and generated_ids != answer.ids
+        self._commit(answer)
         return answer
+
+
+class SegmentStream(_History):
+    """Cache observe().delta, then query with readout. Roll back to the observation if no IDs commit."""
+
+    segmented = True
+
+    def _decide(self, line: str, ids: Ids | None) -> Block:
+        answer = self._answer(line, ids)
+        self._commit(None if line == WAIT else answer)
+        return answer
+
+    def finish(self, raw: str, ids: Ids, interrupted: bool) -> tuple[Ids | None, bool]:
+        if interrupted:
+            self._commit(None)
+            return None, False
+        try:
+            answer = self._decide(raw, ids)
+        except ValueError:
+            self._commit(None)
+            return None, True
+        return (None if raw == WAIT else answer.ids), False
+
+    def supervise(self, line: str) -> Block:
+        return self._decide(line, None)
 
 
 def training_windows(steps: Iterable[tuple[Step, str]], encoder: Encoder,
