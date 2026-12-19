@@ -1,0 +1,46 @@
+# 同任务基模上限对照（仅开发实验）
+
+先看给足时间、完整指令和最新截图时能不能做完，再看换成声音及持续交互后，同一道题丢在哪一步。不是产品输入方式，不改正式评测，也不使用正式评测选型。
+
+## 跑之前
+
+在 `server` 目录使用项目虚拟环境。`check` 不加载模型、不开桌面，输出题号、指令和隔离证据。下面的变量均为绝对路径；`PY` 是虚拟环境的 Python。`EXCLUDE` 是已有脱敏排除索引 `exclude.json.gz`，不是冻结题目录。`PILOT` 是审计过的试录根（含 `train/`、`dev/`）。**每增加一批已有录制，就加一次 `--recorded 根目录`**，涵盖训练、提示、开发及双工录制；不要传单条录制或分片里的 `train/`。所有臂用同一版根清单重新检查，未提供的外部数据不在检查范围内。
+
+```bash
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 HF_HUB_OFFLINE=1
+PYTHONPATH=src "$PY" -m pytest -q tests/test_ceiling.py
+lab=("$PY" -I -c 'import runpy,sys; sys.path[:0]=["src","tools"]; runpy.run_module("ceiling",run_name="__main__")')
+guard=(--exclude "$EXCLUDE" --pilot "$PILOT")
+# 有后续录制、其他预留音色时追加，例如：
+# guard+=(--recorded "$TRAIN" --recorded "$DEV" --reserve-voice "$RESERVED_ID")
+"${lab[@]}" --arm check "${guard[@]}"
+```
+
+页面和指令在 `cases.py` 独立定义，没有可采样的训练种子，不加入任务注册表。复用现有 `gen/app.html` 控件和评分器，按页面规格、目标、提交数据及渲染文件校验锁定指纹。检查正式任务、脱敏索引和上述录制的任务编号、指令近重复、录制音色和音频摘要；整个原生采集音色池（含尚未录制的预留音色）默认禁用。开发题、截图、录音和轨迹不回灌训练。页面机制跟开发生成器有交集，不能声称模型从未见过同类控件或预训练材料。
+
+## 实测
+
+只在获准的、隔离的离线实验机上跑，备好 Xvfb、Openbox、Chromium、xdotool、字体、闭环及模型依赖，确认显示号空闲。固定代码、浏览器、字体、分辨率、显卡条件和本地模型快照；`REV` 为权重的确切版本，`GPU_USE` 为 `exclusive` 或 `shared`。`OUT` 在仓库外，每臂用新目录。`LIMIT` 必须设为获批的整批安全时限（GNU timeout 非零时长），不是模型反应时限。外层另按机时限制执行停机。超时、报错或中断留下未完成批次，不从中挑成功局。
+
+```bash
+run=(timeout -s INT -k 30s "${LIMIT:?}" "${lab[@]}" "${guard[@]}" --display 292
+     --model "$MODEL" --model-version "$REV" --gpu-use "$GPU_USE")
+"${run[@]}" --arm text --out "$OUT/text"
+# 只有专用语音整套核验通过才能继续：
+"${lab[@]}" --arm check "${guard[@]}" --audio "$AUDIO"
+"${run[@]}" --arm audio --audio "$AUDIO" --out "$OUT/audio"
+"${run[@]}" --arm live --audio "$AUDIO" --out "$OUT/live"
+```
+
+`text` 和 `audio` 默认 `--adapter ceiling.minicpm:factory`，用 MiniCPM-o 4.5 标准 `chat`。每步给整条指令、当前 RGB 截图和已执行的动作历史，重新解码一次。`audio` 直接给波形，不给指令文字、不转写。贪心，单步最多 4096 个新词元，剩余上下文不足时下调，记录实际长度和截断。`live` 仅对同一 MiniCPM 基模的完整任务复用 `native_eval.timing.Live` 和 `closed_loop.session.run_episode`，播放同一波形，沿用原生步长、输出和结束条件，不套整句预算。三者共用同一 `Task`、`setup_app`、执行器与 `task.done`。不要拿其他模型的实时结果来凑配对。
+
+专用语音放在 `$AUDIO`。`index.json` 为每个题号映射到一条记录；授权专用真人示例 `{"voice_id":"human-speaker01","dedicated":true,"consented":true}`，开源合成示例结构 `{"voice_id":"音色库中的独立ID","speed":1.0}`。同一目录不得混真人和合成。用 `native_data.script.Line(task.utterance, voice_id, float(speed))`（默认 1.0）及 `native_data.sound.clip_path(root,line)` 得到 WAV 路径，16 kHz 单声道 PCM16，最长 30 秒；同名 `.json` 复用 `clips_for` 的质检记录，须有对应 `key`、实际质检人或工具的 `checker`、`passed=true`、`error=0`、无缺词及原 WAV 的 `sha256`。先逐题独立质检内容、自然度、授权及说话人来源，再封存；工具校验记录绑定，不能代替听审。只接收语音库中许可且未占用的 Piper/Kokoro，或有授权的独立真人。没有合格声源时只报文字，语音标待测，不借正式音色、改 ID 或用文字顶替。
+
+其他候选用独立模块 `--adapter 模块:函数`。加载函数接本地模型目录 `Path`，返回无跨题记忆的 `policy(*, image, request, history)`。输入仅当前 1280×720 PIL RGB、完整字符串或一维 16 kHz float32 波形、已执行规范行元组。只有明确设置 `factory.audio = True` 才接受音频，否则该栏不适用。可复用 `ceiling.commands.instruction(history)` 和 `decode(raw)`，或确定性映射模型原生动作。返回 `raw`、`line`（无合法动作时为 null）、`new_tokens`、`max_new_tokens`、`truncated`，另可标 `refusal`、`unsupported`、`failure`。仅允许 `click X,Y`（全屏 0..1000 整数，端点落到末像素）、`scroll DY`（非零整数，绝对值不超过 1000，正向下）和 `finish`。无正号、前导零或多行命令；拒绝越界，不吸附控件，不从候选目标代选。询问、输入、等待等在这组题的动作集外，不据此评价相应能力。
+
+## 怎么判读
+
+- 只看 `run.json` 中 `complete=true` 且进程成功退出的完整批次。先逐题按 ID、套题指纹、模型版本、语音摘要、初始状态和布局配对，核查截图差异；分别列双方都成、仅一方成、都不成。中文、英文及真人、合成分开读。完整任务 12 局（影像导出、货运预订、分区排班，各两个目标、两种语言），最多 24 次决策；同页单步 6 局限一次，不并入完整任务。语言和页面重复，Wilson 95% 区间仅作方向性参考。
+- `success` 只看真实末态。检查排序结果、所选项目、未要求更改的字段、确认次数和**提交当时**的快照，错交后再改界面不算完成；不强制参考操作顺序。`finish` 只终止，不赋成功；提前结束、步数用尽、做完又动手和做完主动结束分开看。不因中途达标替模型收手。
+- 每题 `episode.json` 与逐步 PNG 记录原始输出、输入帧、执行结果和真实状态。先看 `no_legal_output`、`stop`、各步 `kind` 和原文：空输出、格式错误、明确拒绝、显式失败、动作不支持或截断都不执行，均留在分母。未结构化的自然语言拒答需人工看原文。合法动作再看 `expected`、`boxes_hit`、`actual`（网页报告的实际落点）、`reference_match`、`progress`、`regained` 和 `undone_extra`，区分点空、点到相似项、步骤没推进、已达目标丢失后恢复或撤回多余更改。参考动作只作事后诊断，不是唯一正确路线；未命中不直接等于规划错误。
+- 保留模型加载开销、各步耗时和词元、峰值显存、显卡和软件版本。实时臂保留原生命令、历史和逐步时序；它与整句臂还差流式表示、视频编码、提示及动作预算，差值不能单独归因于速度。这里是本地浏览器中可交互的开发应用，不是外部桌面软件全能测试，也没有测改口或打断。
