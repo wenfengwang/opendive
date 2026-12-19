@@ -15,8 +15,11 @@ from closed_loop.desktop import Desktop
 from closed_loop.executor import Executor
 from closed_loop.tasks import Obs, screen_rects
 from closed_loop.world import World, WorldClock
+from sd_server.feedback import describe, format_results
+from sd_server.model.commandlang import CommandParser
+from sd_server.protocol import CommandResult
 
-from .episode import RATE, WAIT, dump, parse, replay, require, rows, write
+from .episode import RATE, WAIT, dump, parse, parse_ready, replay, require, rows, write
 from .isolation import Excluded
 from .script import SCREEN, Script
 from .sound import microphone
@@ -88,8 +91,17 @@ class Browser:
             raise Excluded("failed desktop command")
 
 
-def feedback(number, now, n):
-    return dict(t=(now + n) / RATE, text=f"Command results: cmd_{number}: succeeded")
+def model_command(parser, target, boundary):
+    update = parse_ready(target, SCREEN, parser)
+    if "text" in update["command"]:
+        boundary.text(update["command"]["text"])
+    return update
+
+
+def feedback(update, now, n):
+    """Success arrives one simulated step later, not after measured execution time."""
+    result = CommandResult(update["command_id"], "succeeded", None)
+    return dict(t=(now + n) / RATE, text=format_results([(result, describe(update["command"]))]))
 
 
 def events(script, arrivals, checks):
@@ -121,6 +133,7 @@ def audit(root, trace, scene, clips, boundary, seconds, counts=None):
     require(record["frames"] == [[r["t"], digest((root / r["path"]).read_bytes())] for r in frames], "wrong frame")
     changes = {i: Obs(**o) for i, o in record["states"]}
     script = Script(scene, {k: len(c) for k, c in clips.tracks.items()}, seconds)
+    parser = CommandParser()
     obs = changes[0]
     script.begin(obs)
     arrivals = []
@@ -132,10 +145,8 @@ def audit(root, trace, scene, clips, boundary, seconds, counts=None):
         obs = changes.get(i + 1, obs)
         require(script.step(i, obs) == target, "policy mismatch")
         if target != WAIT:
-            cmd = parse(target, SCREEN)
-            if "text" in cmd:
-                boundary.text(cmd["text"])
-            arrivals.append(feedback(len(arrivals) + 1, now, script.n))
+            update = model_command(parser, target, boundary)
+            arrivals.append(feedback(update, now, script.n))
         success = script.success(now)
         if counts is not None:
             kind = "wait" if target == WAIT else "say" if target.startswith("say ") else "command"
@@ -154,6 +165,7 @@ def audit(root, trace, scene, clips, boundary, seconds, counts=None):
 async def record(driver, scene, clips, boundary, seconds, out: Path):
     meta = scene.metadata(seconds)
     script = Script(scene, {k: len(c) for k, c in clips.tracks.items()}, seconds)
+    parser = CommandParser()
     require(script.n % 16 == 0, "record at whole milliseconds")
     images, targets, arrivals, states = [], [], [], []
     previous = None
@@ -176,11 +188,9 @@ async def record(driver, scene, clips, boundary, seconds, out: Path):
         if len(script.takeover) > before:
             await driver.execute(parse(script.takeover[-1]["target"], SCREEN))
         elif target != WAIT:
-            cmd = parse(target, SCREEN)
-            if "text" in cmd:
-                boundary.text(cmd["text"])
-            await driver.execute(cmd)
-            arrivals.append(feedback(len(arrivals) + 1, now, script.n))
+            update = model_command(parser, target, boundary)
+            await driver.execute(update["command"])
+            arrivals.append(feedback(update, now, script.n))
         if script.success(now):
             break
         if len(arrivals) > 80:
