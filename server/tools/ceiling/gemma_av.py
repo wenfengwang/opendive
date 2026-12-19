@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from ceiling.commands import LINE, decode, generation_sha256, instruction
+from ceiling.commands import DESKTOP, FOCUS, decode, generation_sha256
 
 _TEMPLATE_SHA256 = 'ae53464bf3be25802b3a5b37def7fd89667067d7577049b3b2d74c4d8de4c6d4'
 _MAX_NEW = 4096
@@ -93,7 +93,7 @@ def _result(tokenizer, generated, thinking, *, parse=decode, max_new_tokens=_MAX
                 generation_sha256=generation_sha256(generated))
 
 
-def _load(model: Path, thinking: bool):
+def _load(model: Path, thinking: bool, *, actions=DESKTOP):
     if not model.is_dir():
         raise ValueError('Expected a local Gemma 4 12B Unified snapshot directory')
     import torch
@@ -117,11 +117,11 @@ def _load(model: Path, thinking: bool):
     def step(image, request, history):
         if not isinstance(image, Image.Image) or image.mode != 'RGB' or image.size != (1280, 720):
             return _reject('invalid_screen')
-        if not isinstance(history, tuple) or any(
-            not isinstance(line, str) or not LINE.fullmatch(line) or line == 'finish' for line in history
-        ):
+        if not actions.valid_history(history):
             return _reject('invalid_history')
-        prompt = instruction(history)
+        if actions is FOCUS and not isinstance(request, str):
+            return _reject('invalid_request')
+        prompt = actions.instruction(history)
         audio = None
         if isinstance(request, str):
             if not request.strip():
@@ -155,7 +155,7 @@ def _load(model: Path, thinking: bool):
             prefix = inputs['input_ids'].shape[1]
             output = net.generate(**inputs.to(net.device), do_sample=False, num_beams=1,
                                   max_new_tokens=_MAX_NEW, return_dict_in_generate=False)
-            return _result(processor.tokenizer, output[0, prefix:].tolist(), thinking)
+            return _result(processor.tokenizer, output[0, prefix:].tolist(), thinking, parse=actions.decode)
 
     def policy(*, image: Image.Image, request: str | np.ndarray, history: tuple[str, ...]) -> dict:
         return dict(step(image, request, history), enable_thinking=thinking)
@@ -165,6 +165,10 @@ def _load(model: Path, thinking: bool):
 
 def factory(model: Path):
     return _load(model, thinking=True)
+
+
+def focus_factory(*, model: Path):
+    return _load(model, thinking=True, actions=FOCUS)
 
 
 def no_thinking_factory(model: Path):
