@@ -152,6 +152,34 @@ def test_grouping_by_locked_id_not_order_and_real_end_states(batches):
     assert rev['full']['all']['left_only'] == 2 and rev['dual_targets']['left'] == dual['right']
 
 
+@pytest.mark.parametrize('index,change', [
+    (13, lambda s: s.update(modal='confirm')), (13, lambda s: s['values'].pop('c2')),
+    (13, lambda s: s['values'].update(c0=True)), (13, lambda s: s['clicks'].append(dict(id='save'))),
+    (13, lambda s: s['sort'].update(list='2')), (13, lambda s: s['values'].update(mode='m1')),
+    (17, lambda s: s['values'].pop('z0s0')), (17, lambda s: s['values'].update(area='area1')),
+    (17, lambda s: s['values'].update(z1s0=False)),
+])
+def test_identical_unreset_starts_do_not_prove_comparability(batches, index, change):
+    case = SUITE[index]
+    for run, rows in batches.values():
+        initial = rows[case.task.id]['initial']
+        change(initial['state'])
+        initial['progress'] = case.progress(Obs(initial['state'], initial['rects']))
+        run['summary'] = summarize(list(rows.values()))
+    with pytest.raises(pairs.InvalidBatch, match='未重置'):
+        pairs.compare(LEFT, RIGHT)
+
+
+def test_first_control_needs_one_new_click(batches):
+    rows = [batches[LEFT][1][SUITE[i].task.id] for i in (0, 6)]
+    stale = rows[0]['steps'][0]['actual']
+    rows[0]['initial']['state']['clicks'] = [stale]
+    assert pairs._first(rows, set()) == ('unknown_target', False)
+    rows[0]['initial']['state']['clicks'] = []
+    rows[0]['steps'][0]['after']['state']['clicks'].append(stale)
+    assert pairs._first(rows, set()) == ('unknown_target', False)
+
+
 def test_wrong_repeat_recovery_active_stop_and_limits(batches):
     report = pairs.compare(LEFT, RIGHT)
     left, right = report['full']['left'], report['full']['right']

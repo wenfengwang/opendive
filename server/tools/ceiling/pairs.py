@@ -154,6 +154,18 @@ def _view(case, view):
     return progress['done']
 
 
+def _reset(page, state):
+    content = page.spec['blocks'][0]['items'][0]
+    values, sort = page.init, {content['id']: None}
+    if content['type'] == 'tabs':
+        path = [('tab', content['id'], content['active'])]
+        values = {k: v for k, v in page.init.items() if k not in page.path or page.path[k] == path}
+        values[content['id']] = content['active']
+        sort = {}
+    expected = dict(values=values, sort=sort, clicks=[], pressed=[], submits={}, removed=[], early=0, modal=None)
+    return all(state[k] == v for k, v in expected.items())
+
+
 def _episode(case, row, model, adapter):
     task, steps, view = case.task, row['steps'], row['initial']
     single = task.level == '1'
@@ -161,7 +173,7 @@ def _episode(case, row, model, adapter):
     _check(row['task'] == task.id and row['lang'] == task.lang and row['group'] == ('single' if single else 'full')
            and 1 <= len(steps) <= limit and 'commands' not in row and 'timing' not in row, '题目、组别或步数不符')
     done = _view(case, view)
-    _check(not done and not view['state']['pressed'] and not view['state']['submits'], '起始状态已提交或已达标')
+    _check(not done and _reset(case.page, view['state']), '页面起始状态未重置')
     actions = 0
     for i, step in enumerate(steps, 1):
         out = step['output']
@@ -273,10 +285,10 @@ def _first(rows, sorts):
     if any('at' not in s['command'] for s in steps):
         return ('same_scroll' if same else 'different_actions'), same
     ids = []
-    for s in steps:
+    for row, s in zip(rows, steps):
         clicks = s['after']['state'].get('clicks')
         event = s.get('actual')
-        if not (isinstance(clicks, list) and clicks and isinstance(event, dict) and event == clicks[-1] and event.get('id')):
+        if not (isinstance(event, dict) and event.get('id') and clicks == row['initial']['state']['clicks'] + [event]):
             return 'unknown_target', same
         ids.append(event['id'])
     if ids[0] != ids[1]:
