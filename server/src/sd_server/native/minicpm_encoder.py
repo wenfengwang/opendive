@@ -175,7 +175,10 @@ class MiniCPMEncoder:
 
         lookup = self.model.llm.get_input_embeddings()
         ids = [token for b in blocks for token in b.ids]
-        out = lookup(torch.tensor(ids, device=lookup.weight.device))
+        out = lookup(torch.tensor(ids, dtype=torch.long, device=lookup.weight.device))
+        # PEFT checkpointing can make the frozen lookup output a grad-requiring leaf.
+        if torch.is_grad_enabled() and out.requires_grad and any(b.payload for b in blocks):
+            out = out.clone()
         offset = 0
         for block in blocks:
             for start, vectors in block.payload or ():
