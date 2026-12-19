@@ -136,6 +136,36 @@ def test_rejected_decision_only_keeps_observation(body):
     assert lab.calls[-1][1] == [40] and lab.calls[-1][0].count('<|im_start|>assistant') == 1
 
 
+@pytest.mark.parametrize('line', ['click 3,20', 'finish'])
+@pytest.mark.parametrize('reason', ['interrupted', 'timeout'])
+def test_stop_during_final_decode_or_validation_does_not_commit(monkeypatch, line, reason):
+    lab = Lab(line, 'click 4,5')
+    now = 0
+    monkeypatch.setattr(prefix, 'time', SimpleNamespace(perf_counter=lambda: now))
+    obj, name = (lab.tokenizer, 'decode') if line != 'finish' else (prefix.omni, '_answer')
+    original = getattr(obj, name)
+
+    def stop_before_return(*args, **kwargs):
+        nonlocal now
+        value = original(*args, **kwargs)
+        if (value['line'] if name == '_answer' else value) == line:
+            if reason == 'timeout':
+                now += prefix._STEP_SECONDS
+            else:
+                lab.policy.interrupt()
+        return value
+
+    monkeypatch.setattr(obj, name, stop_before_return)
+    cancelled = lab.policy.decide(Step(audio(3201), screen()))
+    assert cancelled['evaluated'] and cancelled['interrupted'] and cancelled['stop_reason'] == reason
+    assert cancelled['line'] is None and cancelled['raw'] == ''
+    resumed = lab.policy.decide(Step(audio(639)))
+    assert resumed['line'] == 'click 4,5' and not resumed['interrupted']
+    prompt, lengths, colors = lab.calls[-1]
+    assert prompt.count('<|im_start|>assistant') == 1 and lengths == [24] and colors == [3]
+    np.testing.assert_array_equal(lab.clips[-1], np.r_[audio(3201), audio(639)])
+
+
 def test_empty_is_not_wait_and_early_packet_is_not_lost():
     lab = Lab('finish')
     for step in (Step(audio(160)), Step(audio(0), screen()), Step(audio(0))):

@@ -129,15 +129,18 @@ class PrefixPolicy:
         self._ends = []
         self._pcm = np.empty(_MAX_SAMPLES, np.float32)
         self._step = 0
-        self._stop = threading.Event()
+        self._commit = threading.Lock()
+        self._interrupted = False
         self._closed = False
 
     def interrupt(self):
-        self._stop.set()
+        with self._commit:
+            self._interrupted = True
 
     def decide(self, step: Step) -> dict:
-        self._stop.clear()
-        started = time.perf_counter()
+        with self._commit:
+            self._interrupted = False
+            started = time.perf_counter()
         self._step += 1
         start = self._ends[-1] if self._ends else 0
         trace = dict(step=self._step, revision=omni._REVISION, context=self._context, max_samples=_MAX_SAMPLES,
@@ -207,25 +210,38 @@ class PrefixPolicy:
         if error:
             return reject(error, truncated=True)
 
+        def stop_reason():
+            if self._interrupted:
+                return 'interrupted'
+            if time.perf_counter() - started >= _STEP_SECONDS:
+                return 'timeout'
+            return None
+
         def stopped():
-            return self._stop.is_set() or time.perf_counter() - started >= _STEP_SECONDS
+            with self._commit:
+                return stop_reason() is not None
 
         before = time.perf_counter()
         trace.update(prepare_ms=(before - started) * 1000)
+        result = None
         if not stopped():
             trace['evaluated'] = True
             output = self._generate(inputs, stopped)
             trace['inference_ms'] = (time.perf_counter() - before) * 1000
-        if stopped():
-            trace['interrupted'] = True
-            return reject('interrupted' if self._stop.is_set() else 'timeout', close=False)
-        if output.ndim != 2 or output.shape[0] != 1 or not np.array_equal(output[:, :size], ids):
-            return reject('generation_prefix_mismatch')
-        result = omni._answer(tokenizer, output[0, size:].tolist())
-        if result['raw'].strip(' \r\n') == WAIT and not result['boundary_error'] and not result['truncated']:
-            result.update(line=WAIT, unsupported=False)
-        line = result['line']
-        if line and line != WAIT:
-            self._prompt += _QUERY + line + '<|im_end|>\n' + _USER
-            self._closed = line == 'finish'
-        return dict(result, **trace, invalid=line is None)
+            if not stopped() and output.ndim == 2 and output.shape[0] == 1 and np.array_equal(output[:, :size], ids):
+                result = omni._answer(tokenizer, output[0, size:].tolist())
+                if result['raw'].strip(' \r\n') == WAIT and not result['boundary_error'] and not result['truncated']:
+                    result.update(line=WAIT, unsupported=False)
+
+        # Decode outside the lock. Cancellation and the validated action commit are mutually exclusive.
+        with self._commit:
+            if reason := stop_reason():
+                trace['interrupted'] = True
+                return reject(reason, close=False)
+            if result is None:
+                return reject('generation_prefix_mismatch')
+            line = result['line']
+            if line and line != WAIT:
+                self._prompt += _QUERY + line + '<|im_end|>\n' + _USER
+                self._closed = line == 'finish'
+            return dict(result, **trace, invalid=line is None)
