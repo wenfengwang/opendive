@@ -423,7 +423,13 @@ class Engine:
         timing.ready_ids.extend(u["command_id"] for u in updates if u["op"] == "ready")
         if direct is None:
             self._outbox.put_nowait((self.generation, updates, ref, image))
-        elif await self.emit(updates, ref) is True:
+            return
+        try:
+            sent = await self.emit(updates, ref)
+        except Exception:
+            timing.failed = True
+            raise
+        if sent is True:
             ready = updates[-1]
             direct.sent_id = ready["command_id"]
             self._described[direct.sent_id] = describe(ready["command"])

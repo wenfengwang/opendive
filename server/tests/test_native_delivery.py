@@ -1,6 +1,9 @@
 import asyncio
+import base64
+import io
 import json
 from dataclasses import replace
+from functools import partial
 from itertools import count
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
@@ -9,6 +12,8 @@ import numpy as np
 import pytest
 from PIL import Image
 
+from native_eval import osworld
+from native_eval.timing import Live
 from sd_server.engine import Engine
 from sd_server.native.backend import NativeBackend
 from sd_server.native.layout import WAIT, SegmentStream, Step, Stream
@@ -20,6 +25,7 @@ from test_native_backend import Encoder, setup
 class Playback:
     def __init__(self, policy):
         self.policy = policy
+        self.before_delivery = None
         self.decoder = policy.model.llm
         policy.model.llm = self.forward
         self.events = count()
@@ -211,6 +217,21 @@ async def test_repeated_action_credits_real_ids_in_result_order_even_if_recordin
                                  "Command results: cmd_1 press: skipped (stale_context)"]
     assert not live.peer._pending and not live.engine._described
     assert await live.step() == []
+    with pytest.raises(RuntimeError, match="refusing to grade"):
+        await Live(live.policy, 0.2).finish(live.peer, [])
+
+
+async def test_non_command_record_and_command_encoding_errors_surface(live, monkeypatch):
+    live.start()
+    live.peer.log.sink = MagicMock(side_effect=OSError())
+    with pytest.raises(OSError):
+        live.peer._send({"type": "input.accepted"})
+    live.peer.log.sink = None
+    monkeypatch.setattr("sd_server.session.protocol.encode_event", MagicMock(side_effect=ValueError("bad event")))
+    with pytest.raises(ValueError, match="bad event"):
+        await live.step("finish")
+    assert live.engine.timings[-1].failed and not live.peer._pending
+    assert len(live.wire) == 1
 
 
 async def test_canonical_tokens_and_screen_survive_rebuild_but_failed_proposals_do_not(live):
@@ -241,3 +262,128 @@ async def test_close_with_outstanding_decode_cannot_affect_reused_weights(live):
     await live.step("press tab")
     assert live.wire[0]["updates"][0]["command_id"] == "cmd_1"
     assert await live.step() == []
+
+
+@pytest.fixture(params=["turns", "segments"])
+async def world(request, setup, monkeypatch):
+    playback = Playback(NativeBackend(layout=request.param))
+    png = io.BytesIO()
+    playback.frame.save(png, "PNG")
+    screen = base64.b64encode(png.getvalue()).decode()
+    samples, completed, replies = asyncio.Queue(), asyncio.Queue(), asyncio.Queue()
+    started, reported = asyncio.Event(), asyncio.Event()
+    writes = []
+    stdin = SimpleNamespace(is_closing=lambda: False, write=lambda data: writes.append(json.loads(data)), drain=AsyncMock())
+    proc = SimpleNamespace(stdin=stdin, stdout=SimpleNamespace(readline=replies.get))
+    clock = SimpleNamespace(now=0.0)
+    clock.monotonic = clock.time = lambda: clock.now
+    original_unit, original_report = Engine._unit, Engine.report
+
+    async def sample(engine, pending):
+        engine._audio_next = 0
+        started.set()
+        while True:
+            line = await samples.get()
+            playback.decoder.tokens = ([0] if playback.policy._stream.readout else []) + [*map(ord, line), 1]
+            engine.media.audio._append(np.ones(8, np.int16))
+            engine._snapshot(pending, (len(engine.timings) + 1) * 0.2)
+
+    async def unit(engine, *args, **kwargs):
+        await original_unit(engine, *args, **kwargs)
+        completed.put_nowait(engine.timings[-1])
+
+    def report(engine, results):
+        original_report(engine, results)
+        reported.set()
+
+    async def step(line):
+        samples.put_nowait(line)
+        timing = await asyncio.wait_for(completed.get(), 2)
+        assert not timing.failed and timing.audio_samples == 8
+        assert playback.observed == playback.history
+        return "".join(map(chr, playback.observed))
+
+    def reply(done):
+        replies.put_nowait(json.dumps(dict(screen=screen, done=done)).encode())
+
+    monkeypatch.setattr(osworld, "time", clock)
+    monkeypatch.setattr(osworld, "MAX_COMMANDS", 2)
+    monkeypatch.setattr(osworld, "microphone", AsyncMock())
+    monkeypatch.setattr(Engine, "_sample_steps", sample)
+    monkeypatch.setattr(Engine, "_unit", unit)
+    monkeypatch.setattr(Engine, "report", report)
+    monkeypatch.setattr(asyncio.get_running_loop(), "run_in_executor", playback.submit)
+    live = Live(playback.policy, 0.2)
+    task = asyncio.create_task(osworld.play(live, partial(osworld.request, proc), screen, np.zeros(0)))
+    try:
+        await asyncio.wait_for(started.wait(), 2)
+        yield SimpleNamespace(step=step, writes=writes, reply=reply, reported=reported, task=task,
+                              samples=samples, clock=clock, stdin=stdin, replies=replies, playback=playback)
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+        playback.policy.close()
+
+
+async def test_osworld_writes_before_feedback_and_drops_busy_steps_without_blocking_media(world):
+    await world.step("click 250,500")
+    assert world.writes == [{"op": "step", "command": {"type": "computer.click", "at": [25, 25], "button": "left"}}]
+    assert (await world.step('type "busy')).count("click 250,500") == 1
+    assert "busy" not in await world.step("press enter")
+    assert len(world.writes) == 1
+    world.reply(False)
+    await asyncio.wait_for(world.reported.wait(), 2)
+    visible = await world.step("finish")
+    assert visible.count("click 250,500") == 1 and "busy" not in visible and "press enter" not in visible
+    assert world.writes[1] == {"op": "step", "command": {"type": "computer.finish"}}
+    world.reply(True)
+    reason, row = await asyncio.wait_for(world.task, 2)
+    assert reason == "done" and [c["id"] for c in row["commands"]] == ["cmd_1", "cmd_4"]
+    assert [s["fed"] for s in row["steps"]] == [[], [], [], ["Command results: cmd_1 click at 25,25: succeeded"]]
+    assert [s["action"] for s in row["steps"]] == [True, False, False, True]
+
+
+@pytest.mark.parametrize("done, reason", [(True, "done"), (False, "limit")])
+async def test_osworld_drains_last_step_beyond_deadline_without_issuing_a_third(world, done, reason):
+    await world.step("press tab")
+    world.reply(False)
+    await asyncio.wait_for(world.reported.wait(), 2)
+    await world.step("click 250,500")
+    world.clock.now = osworld.DISPATCH_WINDOW + 1
+    assert "click 250,500" in await world.step("finish")
+    world.reply(done)
+    end, row = await asyncio.wait_for(world.task, 2)
+    assert end == reason and len(world.writes) == len(row["commands"]) == 2
+    world.playback.policy.prefill(None, None, 0.8)
+    assert "finish" not in "".join(map(chr, world.playback.observed))
+
+
+async def test_osworld_refuses_a_decision_completed_at_the_deadline(world):
+    world.playback.before_delivery = lambda: setattr(world.clock, "now", osworld.DISPATCH_WINDOW)
+    world.samples.put_nowait("finish")
+    reason, row = await asyncio.wait_for(world.task, 2)
+    assert reason == "dispatch_deadline" and not world.writes and not row["commands"]
+    assert not row["steps"][0]["action"]
+    world.playback.policy.prefill(None, None, 0.4)
+    assert "finish" not in "".join(map(chr, world.playback.observed))
+
+
+@pytest.mark.parametrize("failure", ["write", "read", "timeout"])
+async def test_osworld_rpc_failure_invalidates_trial_without_retry(world, monkeypatch, failure):
+    if failure == "write":
+        world.stdin.write = MagicMock(side_effect=BrokenPipeError())
+        error = BrokenPipeError
+    elif failure == "read":
+        world.replies.put_nowait(b"")
+        error = json.JSONDecodeError
+    else:
+        monkeypatch.setattr(osworld, "RPC_TIMEOUT", 0)
+        error = TimeoutError
+    world.samples.put_nowait("finish")
+    with pytest.raises(ExceptionGroup) as failed:
+        await asyncio.wait_for(world.task, 2)
+    assert failed.value.subgroup(error) is not None
+    if failure == "write":
+        world.stdin.write.assert_called_once()
+    else:
+        assert len(world.writes) == 1

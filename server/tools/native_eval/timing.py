@@ -9,6 +9,7 @@ from dataclasses import asdict
 from closed_loop.report import wilson
 from sd_server.app import CONFIG
 from sd_server.native.layout import WAIT
+from sd_server.session import Session
 
 
 def measured(steps, trace, commands, **counts):
@@ -48,6 +49,8 @@ class Live:
 
     async def finish(self, session, logs):
         await session.close()
+        if isinstance(session, Session) and session.log.sent_record_failed:
+            raise RuntimeError("failed to record sent events; refusing to grade an incomplete session")
         engine = session.engine
         # Closing the peer cancels its coroutine, not the thread that is still draining generate().
         async with asyncio.timeout(120):

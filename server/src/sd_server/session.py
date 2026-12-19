@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from aiortc import RTCConfiguration, RTCPeerConnection, RTCSessionDescription, rtcsctptransport
+from aiortc.exceptions import InvalidStateError
 
 from . import protocol
 from .media import MediaConfig, MediaIngest
@@ -48,6 +49,7 @@ class SessionLog:
     command_frames: list[dict[str, Any]] = field(default_factory=list)
     context: str | None = None
     sink: Callable[[str, dict[str, Any]], None] | None = None
+    sent_record_failed: bool = False
 
     def record(self, kind: str, payload: dict[str, Any]) -> None:
         if self.sink:
@@ -175,10 +177,11 @@ class Session:
         if (self.closing and event["type"] != "closed") or self._channel.readyState != "open":
             return False
         event = {"event_id": f"event_{self._event_count + 1}", **event}
+        encoded = protocol.encode_event(event)
         try:
-            self._channel.send(protocol.encode_event(event))
-        except Exception:
-            if not self._direct:
+            self._channel.send(encoded)
+        except (InvalidStateError, ConnectionError):
+            if event["type"] != "computer.commands" or not self._direct:
                 raise
             log.exception("session %s: could not send %s", self.id, event["type"])
             return False
@@ -188,7 +191,8 @@ class Session:
         try:
             self.log.record("sent", event)
         except Exception:
-            if not self._direct:
+            self.log.sent_record_failed = True
+            if event["type"] != "computer.commands" or not self._direct:
                 raise
             log.exception("session %s: could not record sent %s", self.id, event["type"])
         return True

@@ -6,6 +6,7 @@ import io
 import json
 import statistics
 import time
+from functools import partial
 from types import SimpleNamespace
 
 import numpy as np
@@ -45,15 +46,26 @@ async def microphone(media, voice):
 
 
 async def play(live, ask, first, voice):
+    """ask writes synchronously and returns the coroutine reading the reply. A slot stays taken until that reply."""
     media = MediaIngest()
     screen(media, first, 0)
-    ready = asyncio.Queue()
     commands = []
 
     async def emit(updates, ref):
-        for u in updates:
-            if u["op"] == "ready":
-                ready.put_nowait(u)
+        if dispatched.done():
+            return False
+        ready = [u for u in updates if u["op"] == "ready"]
+        if not ready:
+            return False
+        u, = ready
+        command = u["command"]
+        if time.monotonic() >= deadline:
+            dispatched.set_result(None)
+            return False
+        row = {"id": u["command_id"], "type": command["type"], "command": command, "sent_wall": time.time()}
+        response = ask(op="step", command=command)
+        dispatched.set_result((row, group.create_task(response)))
+        return True
 
     engine = Engine(live.backend, media, emit, "", live.engine)
     reason = "dispatch_deadline"
@@ -65,18 +77,15 @@ async def play(live, ask, first, voice):
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 break
-            try:
-                u = await asyncio.wait_for(ready.get(), remaining)
-            except TimeoutError:
+            dispatched = asyncio.get_running_loop().create_future()
+            await asyncio.wait((dispatched,), timeout=remaining)
+            if not dispatched.done() or dispatched.result() is None:
                 break
-            if time.monotonic() >= deadline:
-                break
-            command = u["command"]
-            row = {"id": u["command_id"], "type": command["type"], "command": command, "sent_wall": time.time()}
-            reply = await ask(op="step", command=command)
+            row, response = dispatched.result()
+            reply = await response
             screen(media, reply.pop("screen"), i + 1)
             commands.append({**row, **reply})
-            engine.report([CommandResult(u["command_id"], "succeeded", None)])
+            engine.report([CommandResult(row["id"], "succeeded", None)])
             if reply["done"]:
                 reason = "done"
                 break
@@ -87,6 +96,21 @@ async def play(live, ask, first, voice):
     return reason, live.collect(engine, commands)
 
 
+def request(proc, **payload):
+    if proc.stdin.is_closing():
+        raise ConnectionError("OSWorld command channel is closing")
+    deadline = asyncio.get_running_loop().time() + RPC_TIMEOUT
+    proc.stdin.write((json.dumps(payload) + "\n").encode())
+
+    async def receive():
+        # Drain the matching response even after dispatch stops; a timeout invalidates the connection.
+        async with asyncio.timeout_at(deadline):
+            await proc.stdin.drain()
+            return json.loads(await proc.stdout.readline())
+
+    return receive()
+
+
 async def run(live, out, args):
     manifest = json.loads(args.osworld_manifest.read_text())
     tasks = [(app, uid) for app, ids in manifest.items() for uid in ids]
@@ -94,14 +118,7 @@ async def run(live, out, args):
         raise ValueError("empty or duplicate OSWorld tasks")
     speaker = local_voices(find=False).get("piper-lessac")
     proc = await asyncio.create_subprocess_exec(*args.osworld_command, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, limit=32 << 20)
-
-    async def ask(**payload):
-        # Drain the matching response even after dispatch stops; a timeout invalidates the connection.
-        async with asyncio.timeout(RPC_TIMEOUT):
-            proc.stdin.write((json.dumps(payload) + "\n").encode())
-            await proc.stdin.drain()
-            return json.loads(await proc.stdout.readline())
-
+    ask = partial(request, proc)
     scores = []
     try:
         for app, uid in tasks:
