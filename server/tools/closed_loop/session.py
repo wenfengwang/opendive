@@ -208,6 +208,7 @@ class Context:
         self.world = World()
         self.executor = Executor(desktop.env, desktop.size)
         self.backend = None
+        self.native = None
         self.server: TestServer | None = None
         self.prompt = SYSTEM_PROMPT
 
@@ -289,14 +290,17 @@ async def run_episode(ctx: Context, task: Task, cfg: Config, rep: int, workdir: 
     loop = asyncio.get_running_loop()
     observer = await loop.run_in_executor(None, setup_app, ctx, task, clock, workdir)
     observe = lambda: to_obs(ctx.world.latest(SID), task.app)
-    ctx.prompt = (prompt_text(cfg.prompt) if cfg.prompt else SYSTEM_PROMPT) + cfg.prompt_extra
     ctx.executor.click_delay_ms, ctx.executor.settle_seconds = cfg.click_delay_ms, cfg.settle_seconds
-    options = {"cascade": cfg.cascade} if cfg.backend == "cascade" else cfg.scripted
-    ctx.backend = make_backend(cfg.backend, silence_units=cfg.silence_units, temperature=cfg.temperature, pause=clock.pause, resume=clock.resume,
-                               freeze=cfg.freeze, reminder=cfg.reminder, turn=cfg.turn, stop=cfg.stop, turn_seconds=cfg.turn_seconds, turn_patience=cfg.turn_patience, task=task, observe=observe, seed=rep, **options)
-    ctx.server.app[CONFIG]["system_prompt"] = ctx.prompt
-    ctx.server.app[CONFIG]["engine"] = EngineConfig(unit_seconds=cfg.unit_seconds, result_frame_wait=cfg.result_frame_wait, result_batch_wait=cfg.result_batch_wait,
-                                                    track_lead=cfg.track_lead)
+    if cfg.backend == "native":
+        ctx.native.start(ctx)
+    else:
+        ctx.prompt = (prompt_text(cfg.prompt) if cfg.prompt else SYSTEM_PROMPT) + cfg.prompt_extra
+        options = {"cascade": cfg.cascade} if cfg.backend == "cascade" else cfg.scripted
+        ctx.backend = make_backend(cfg.backend, silence_units=cfg.silence_units, temperature=cfg.temperature, pause=clock.pause, resume=clock.resume,
+                                   freeze=cfg.freeze, reminder=cfg.reminder, turn=cfg.turn, stop=cfg.stop, turn_seconds=cfg.turn_seconds, turn_patience=cfg.turn_patience, task=task, observe=observe, seed=rep, **options)
+        ctx.server.app[CONFIG]["system_prompt"] = ctx.prompt
+        ctx.server.app[CONFIG]["engine"] = EngineConfig(unit_seconds=cfg.unit_seconds, result_frame_wait=cfg.result_frame_wait, result_batch_wait=cfg.result_batch_wait,
+                                                        track_lead=cfg.track_lead)
     ctx.server.app[CONFIG]["media"] = MediaConfig(first_frame_timeout=10, clock_sync_timeout=3, audio_prefetch=cfg.audio_prefetch)
 
     speech = clip_for(ctx, task)
@@ -314,6 +318,8 @@ async def run_episode(ctx: Context, task: Task, cfg: Config, rep: int, workdir: 
             now = time.time()
             for update in event["updates"]:
                 if update["op"] == "ready":
+                    if cfg.backend == "native":
+                        ctx.native.received[update["command_id"]] = now
                     queue.put_nowait((update, now))
 
     client.channel.on("message", on_message)
@@ -399,6 +405,8 @@ async def run_episode(ctx: Context, task: Task, cfg: Config, rep: int, workdir: 
     frames = video.count
     sent = list(video.captured)
     await client.close()
+    if cfg.backend == "native":
+        await ctx.native.finish(session, commands)
     if observer:
         observer.stop.set()
     ctx.desktop.kill_apps()

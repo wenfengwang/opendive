@@ -18,7 +18,9 @@ def make_engine(ring_seconds=30):
 
 
 def sample(engine, queue, seq, pcm):
-    frame = SimpleNamespace(seq=seq, width=10, height=5, capture=lambda: None, image=lambda: Image.new("RGB", (10, 5)))
+    if len(pcm):
+        engine.media.audio_received_wall = seq * 0.2 - 0.01
+    frame = SimpleNamespace(seq=seq, received_wall=seq * 0.2 - 0.02, width=10, height=5, capture=lambda: None, image=lambda: Image.new("RGB", (10, 5)))
     engine.media.video.push(frame)
     engine.media.audio._append(pcm)
     engine.add_text(f"result {seq}")
@@ -34,6 +36,8 @@ async def test_decode_lag_cannot_expose_later_audio_frame_or_result():
         step = pending.get_nowait()
         await engine._unit(i, step.end, 0.4, snapshot=step)
     assert [t.frame_seq for t in engine.timings] == [0, 1, 2]
+    assert [t.latest_audio_received_wall for t in engine.timings] == [-0.01, -0.01, 0.39]
+    assert [t.audio_samples for t in engine.timings] == [2900, 0, 6700]
     assert [c.texts for c in engine.backend.calls] == [["result 0"], ["result 1"], ["result 2"]]
     assert [c.audio_samples for c in engine.backend.calls] == [2900, None, 6700]
     assert [round(t.audio_rms * 32768) for t in engine.timings] == [1, 0, 3]
@@ -55,7 +59,7 @@ def test_many_variable_packets_and_queue_overflow_preserve_every_sample_and_resu
                 results.extend(step.texts)
                 heard.append(engine._audio_until(step.audio_end))
             assert engine._audio_next == offset
-    assert engine.skipped_units == 300 and engine.overwritten_samples == 0
+    assert engine.folded_units == engine.skipped_units == 300 and engine.overwritten_samples == 0
     np.testing.assert_array_equal(np.concatenate(heard), pcm.astype(np.float32) / 32768)
     assert results == [f"result {i}" for i in range(600)]
 

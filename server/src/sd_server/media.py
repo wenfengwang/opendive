@@ -438,6 +438,7 @@ class MediaIngest:
         self._first_report = asyncio.Event()
         self._started_at = time.monotonic()
         self._audio_at: float | None = None
+        self.audio_received_wall: float | None = None
 
     def attach(self, pc: RTCPeerConnection, track) -> None:
         """`audio_prefetch`, when set, holds audio until that many packets are in instead of `AUDIO_PREFETCH` (4, about 60 ms at 20 ms
@@ -523,7 +524,8 @@ class MediaIngest:
             while True:
                 frame = await track.recv()
                 clock.set_origin(self._rtp_origin(receiver))
-                clock.note_arrival(frame.pts, self._wall())
+                self.audio_received_wall = self._wall()
+                clock.note_arrival(frame.pts, self.audio_received_wall)
                 self.audio.push(frame, frame.pts)
                 self._audio_at = time.monotonic()
                 self.frames_decoded["audio"] += 1

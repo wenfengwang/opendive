@@ -61,6 +61,7 @@ class _Snapshot:
     frame: VideoFrame
     ref: FrameRef
     audio_end: int
+    audio_received_wall: float | None
     texts: list[str]
     generation: int
 
@@ -81,6 +82,13 @@ class UnitTiming:
     text: str = ""
     fed: list[str] = field(default_factory=list)
     emitted: int = 0
+    frame_received_wall: float | None = None
+    latest_audio_received_wall: float | None = None
+    audio_samples: int = 0
+    started_wall: float | None = None
+    finished_wall: float | None = None
+    failed: bool = False
+    ready_ids: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -98,6 +106,7 @@ class Engine:
     skipped_units: int = 0
     stalled_units: int = 0
     overwritten_samples: int = 0
+    folded_units: int = 0
     grounding: list[dict[str, Any]] = field(default_factory=list)
     tracked: list[dict[str, Any]] = field(default_factory=list)
     _texts: list[str] = field(default_factory=list)
@@ -209,6 +218,7 @@ class Engine:
         ref = FrameRef(capture, frame.width, frame.height, frame.seq, basis)
         texts = []
         if pending.full():
+            self.folded_units += pending.qsize()
             while not pending.empty():
                 skipped = pending.get_nowait()
                 if skipped.generation == self._generation:
@@ -216,7 +226,7 @@ class Engine:
                 self.skipped_units += 1
         texts.extend(self._texts)
         self._texts.clear()
-        pending.put_nowait(_Snapshot(now, frame, ref, self.media.audio.end_index, texts, self._generation))
+        pending.put_nowait(_Snapshot(now, frame, ref, self.media.audio.end_index, self.media.audio_received_wall, texts, self._generation))
 
     def _stalled(self) -> bool:
         """No audio has come in for `stall_seconds`: the link is down, and anything decided now would act on what the
@@ -276,6 +286,9 @@ class Engine:
         self._decided_on[end] = (ref, image)
         while len(self._decided_on) > DECIDED_ON_UNITS:
             del self._decided_on[next(iter(self._decided_on))]
+        timing.frame_received_wall = frame.received_wall
+        timing.latest_audio_received_wall = snapshot.audio_received_wall if snapshot is not None else self.media.audio_received_wall
+        timing.audio_samples = 0 if audio is None else len(audio)
         timing.audio_rms = 0.0 if audio is None else float(np.sqrt(np.mean(np.square(audio))))
         timing.fed = list(texts)
         loop = asyncio.get_running_loop()
@@ -283,6 +296,7 @@ class Engine:
         self._interrupted = False
 
         def work() -> None:
+            timing.started_wall = self.clock()
             started = time.perf_counter()
             try:
                 for text in texts:
@@ -294,7 +308,10 @@ class Engine:
                     loop.call_soon_threadsafe(events.put_nowait, (event, time.perf_counter()))
                 timing.generate_ms = (time.perf_counter() - prefilled) * 1000
             except Exception as error:
+                timing.failed = True
                 loop.call_soon_threadsafe(events.put_nowait, (error, 0.0))
+            finally:
+                timing.finished_wall = self.clock()
             loop.call_soon_threadsafe(events.put_nowait, (None, 0.0))
 
         decided = (ref, image)
@@ -328,6 +345,7 @@ class Engine:
         if not updates:
             return
         timing.emitted += len(updates)
+        timing.ready_ids.extend(u["command_id"] for u in updates if u["op"] == "ready")
         self._outbox.put_nowait((self._generation, updates, ref, image))
 
     async def _deliver(self) -> None:

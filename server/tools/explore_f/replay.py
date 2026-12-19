@@ -30,27 +30,43 @@ def inside(box, point) -> bool:
     return box[0] <= point[0] <= box[2] and box[1] <= point[1] <= box[3]
 
 
-def run_one(method: dict, case: dict, config: dict) -> dict:
+def native_chunks(audio, unit):
+    start, i = 0, 1
+    duration = len(audio) / 16000
+    while start < len(audio):
+        end = min(i * unit, duration)
+        stop = len(audio) if end == duration else int(end * 16000)
+        yield end, audio[start:stop]
+        start, i = stop, i + 1
+
+
+def run_one(method: dict, case: dict, config: dict, *, steps: list | None = None) -> dict:
     backend, prompt = method["build"](config)
     backend.reset(prompt)
     parser = CommandParser()
     ref = FrameRef(1, 1280, 720)
     unit = method.get("unit", 0.25)
     chunk = int(unit * 16000)
-    units = len(case["audio"]) // chunk
+    native = method["name"] == "native"
+    wave = case["audio"]
+    chunks = native_chunks(wave, unit) if native else (((i + 1) * unit, wave[i * chunk:(i + 1) * chunk]) for i in range(len(wave) // chunk))
     commands, results, texts_due = [], [], []
     started = time.perf_counter()
     last_command = None
-    for u in range(units):
-        wait = started + (u + 1) * unit - time.perf_counter()
+    for u, (end, audio) in enumerate(chunks):
+        wait = started + end - time.perf_counter()
         if wait > 0:
             time.sleep(wait)
         now = time.perf_counter() - started
+        if steps is not None:
+            step = {"t": end, "started_wall": time.time(), "behind": now - end, "audio_samples": len(audio), "ready_ids": []}
+        # A slow decode must not move a later reply into an earlier native snapshot.
+        cutoff = min(now, end) if native else now
         for due, text in list(texts_due):
-            if due <= now:
+            if due <= cutoff:
                 backend.add_text(text)
                 texts_due.remove((due, text))
-        backend.prefill(case["audio"][u * chunk:(u + 1) * chunk], case["image"], (u + 1) * unit)
+        backend.prefill(audio, case["image"], end)
         for event in backend.generate():
             at = time.perf_counter() - started
             updates = []
@@ -63,6 +79,9 @@ def run_one(method: dict, case: dict, config: dict) -> dict:
                     continue
                 command = update["command"]
                 row = {"t": at, "unit": u, "type": command["type"]}
+                if steps is not None:
+                    step["ready_ids"].append(update["command_id"])
+                    row.update(id=update["command_id"], parsed_wall=time.time())
                 if "at" in command:
                     row["at"] = command["at"]
                     row["hit"] = next((label for label, box in case["boxes"].items() if inside(box, command["at"])), None)
@@ -72,10 +91,13 @@ def run_one(method: dict, case: dict, config: dict) -> dict:
                 if command["type"] in ("computer.click", "computer.move"):
                     x, y = command["at"] if "at" in command else (command["x"]["absolute"], command["y"]["absolute"])
                     texts_due.append((at + RESULT_DELAY, f"Command results: {update['command_id']} {command['type'].removeprefix('computer.')} at {x},{y}: succeeded"))
-        if last_command is not None and time.perf_counter() - started - last_command > SETTLE and (u + 1) * unit > case["t_end"]:
+        if steps is not None:
+            step.update(finished_wall=time.time(), ms=(time.perf_counter() - started - now) * 1000)
+            steps.append(step)
+        if last_command is not None and time.perf_counter() - started - last_command > SETTLE and end > case["t_end"]:
             break
     time.sleep(0.05)
-    trace = backend.trace + getattr(backend.policy, "trace", [])
+    trace = backend.trace + getattr(getattr(backend, "policy", None), "trace", [])
     return {"method": method["name"], "id": case["id"], "scenario": case["scenario"], "lang": case["lang"], "target": case["target"], "detail": case["detail"],
             "t_end": case["t_end"], "commands": commands, "trace": [{k: v for k, v in t.items() if k != "text"} | {"text": t.get("text", "")[:80]} for t in trace], "duration": time.perf_counter() - started}
 
