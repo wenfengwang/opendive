@@ -157,7 +157,8 @@ def test_resume_recreates_order_across_partial_batches_and_epochs():
     assert learning_rate(1., 9, 9) == pytest.approx(.1)
 
 
-def test_checkpoint_commits_weights_optimizer_rng_together_and_exports(tmp_path, monkeypatch):
+@pytest.fixture
+def checkpoint_io(monkeypatch):
     torch = Mock()
     torch.no_grad = nullcontext
     torch.cuda.get_rng_state.return_value = 123
@@ -169,6 +170,36 @@ def test_checkpoint_commits_weights_optimizer_rng_together_and_exports(tmp_path,
     optimizer.state_dict.return_value = {'moment': 5}
     param = Mock()
     param.detach.return_value = 3
+    return torch, optimizer, param
+
+
+@pytest.mark.parametrize('media', ['audio', 'frame', 'relocate'])
+def test_resume_is_bound_to_recorded_media_not_absolute_location(tmp_path, checkpoint_io, media):
+    _, optimizer, param = checkpoint_io
+    params = {'a': param}
+    path = tmp_path / 'state.pt'
+    root = sample(tmp_path, 'zh')
+    save(path, dict(data=fingerprint([root])), 2, params, optimizer)
+    if media == 'relocate':
+        moved = root.rename(tmp_path / 'elsewhere')
+        assert resume(path, dict(data=fingerprint([moved])), params, optimizer) == 2
+        return
+    if media == 'audio':
+        with wave.open(str(root / 'audio.wav'), 'wb') as audio:
+            audio.setparams((1, 2, 16000, 0, 'NONE', 'not compressed'))
+            audio.writeframes(bytes(2 * 3200 * 6))
+        assert not next(read_steps(root))[0].audio.any()
+    else:
+        Image.new('RGB', (320, 180)).save(root / 'frames/0.png')
+        assert next(read_steps(root))[0].frame.getbbox() is None
+    with pytest.raises(ValueError, match='differ'):
+        resume(path, dict(data=fingerprint([root])), params, optimizer)
+    param.copy_.assert_not_called()
+    optimizer.load_state_dict.assert_not_called()
+
+
+def test_checkpoint_commits_weights_optimizer_rng_together_and_exports(tmp_path, checkpoint_io):
+    torch, optimizer, param = checkpoint_io
     path = tmp_path / 'state.pt'
     config = LayoutConfig()
     run = config.manifest()

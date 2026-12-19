@@ -1,6 +1,7 @@
 import hashlib
 import json
 import random
+import re
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -48,9 +49,18 @@ def recordings(root: Path, split: str, step_seconds: float, boundary) -> list[Pa
 def fingerprint(paths: list[Path]) -> str:
     digest = hashlib.sha256()
     for path in paths:
-        digest.update(path.name.encode())
-        for name in ('meta.json', 'episode.json', 'frames.jsonl', 'steps.jsonl'):
-            digest.update((path / name).read_bytes())
+        steps = (path / 'steps.jsonl').read_bytes()
+        episode = hashlib.sha256(hashlib.sha256(steps).digest())
+        frames = sorted({json.loads(line)['frame'] for line in steps.splitlines()})
+        directory = path.resolve() / 'frames'
+        for name in frames:
+            if not re.fullmatch(r'frames/[0-9]+\.png', name) or (path / name).resolve().parent != directory:
+                raise ValueError(f'unsafe frame path: {name}')
+        for name in ('meta.json', 'episode.json', 'frames.jsonl', 'audio.wav', *frames):
+            episode.update(name.encode() + b'\0')
+            with (path / name).open('rb') as source:
+                episode.update(hashlib.file_digest(source, 'sha256').digest())
+        digest.update(episode.digest())
     return digest.hexdigest()
 
 
