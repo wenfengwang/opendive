@@ -1,54 +1,54 @@
-# OpenDive 研发北极星
+# OpenDive's North Star
 
-**用纯开源方案和我们自己的测试、训练、推理框架，追平 OpenAI SkyDive 的实时语音电脑操作能力。**
+**Match OpenAI SkyDive at operating a computer by voice in real time, using only open-source technology and our own framework for testing, training and inference.**
 
-流水线：先识别语音，再判断说完没有，最后由执行器出命令，这个方向和路线直接放弃。
+We're dropping the cascade. We won't build a pipeline that first recognizes speech, then decides whether you've finished speaking and finally hands off to an executor to issue commands.
 
-**把听、看、动手合在一起做，all in 这个。**
+**We're all in on one model that listens, watches and acts at the same time.**
 
-所以，我们最终要做的是一个原生全双工、实时、端到端的电脑操作模型。
+Our goal is a single open-source model for real-time, end-to-end computer use with native full duplex.
 
-它应该能够：
+It should be able to:
 
-1. 持续听用户讲话，同时持续观察屏幕。
-2. 不必等用户说完整句话，就能开始执行已经明确的操作。
-3. 一边操作，一边理解用户新增的要求。
-4. 用户突然改口，立即改变操作计划。
-5. 用户说停，立即停止。
-6. 根据真实屏幕变化，自主完成复杂的多步任务。
-7. 能够与用户自然交流，必要时主动询问。
-8. 在反应速度、任务成功率、交互自然度上追平 SkyDive。
+1. Keep listening to you and watching the screen at the same time.
+2. Start acting on what's already clear before you finish your sentence.
+3. Understand new instructions while it works.
+4. Change its plan immediately when you change your mind.
+5. Stop immediately when you say “stop.”
+6. Complete complex, multi-step tasks on its own based on what actually changes on the screen.
+7. Talk with you naturally and ask questions when it needs to.
+8. Match SkyDive in response speed, task success rate and how natural it feels to work with.
 
-兼容 OpenDive 客户端不是目标，MiniCPM 不是目标，200ms 不是目标，甚至训练一个模型也不是目标。这些都是手段。
+Compatibility with the OpenDive client isn't the goal. MiniCPM isn't the goal. 200ms isn't the goal. Even training a model isn't the goal. These are all means to an end.
 
-## 不可妥协的技术路线
+## What we won't compromise on
 
-由同一个开源模型听懂用户、看懂屏幕，决定何时问、点哪里、何时停。它只能依据当时实际收到的声音、画面、操作反馈和自身历史做决定。不另接语义裁判或定位模型，也不让执行器替它做决定。
+The same open-source model must understand you, read the screen and decide when to ask, where to click and when to stop. At any given moment, it can base its decisions only on the audio, screen images and action results it has actually received so far, plus its own history. No separate model judges what you meant or locates targets on the screen. The executor doesn't make decisions for it either.
 
-用户随时可以接管。模型不能绕过用户授权和安全限制。
+You can take over at any time. The model must never bypass your permissions or safety restrictions.
 
-## 智能与实时性的关系
+## Intelligence and real-time interaction
 
-在有希望实现实时全双工的开源基模中，优先看智能上限。给足思考时间，模型能否理解用户的目标、读懂真实屏幕、独立完成复杂的多步任务，出错后能否自己发现并纠正？
+We start with open-source base models that have a real shot at full duplex in real time. The first thing we look at is the upper limit of each model's intelligence. Given all the time it needs to think, can it understand your goal, make sense of what's on a real screen and complete a complex, multi-step task on its own? Can it spot and correct its own mistakes?
 
-想清楚下一步该做什么、看准屏幕上该点哪里、听懂用户的意思、把握动手的时机，是不同的能力。点得又快又准，也可能做错了事。
+Figuring out what to do next, finding the right place to click, understanding what you mean and knowing when to act are different skills. A model can click quickly and precisely and still do the wrong thing.
 
-实时不是要求模型在 200ms 内想完一切。简单操作要及时做，复杂任务可以多想，但思考时也要能听、能看，用户随时能打断它，改口就调整，说停就立即停手。
+Real time doesn't mean the model has to figure everything out in 200ms. It should act promptly on simple requests and take more time to think through hard ones. Even while it thinks, it must keep listening and watching. You can interrupt at any time. If you change your mind, it adjusts. If you say “stop,” it stops immediately.
 
-## 怎么判断有没有追平 SkyDive
+## How we'll know we've matched SkyDive
 
-用户说“新建一封邮件，发给小林……”时，写信窗口就能打开。有两位小林，模型先问清楚是哪一位。挑附件时，用户把“这周的报价单”改成“上周的”，模型就换对文件。用户说“停”，邮件就不能发出去，用户不必抢鼠标去拦。
+You start saying, “Write an email to Alex…” and the compose window opens while you're still talking. There are two people named Alex, so the model asks which one you mean before going any further. As it picks an attachment, you change “this week's quote” to “last week's,” and it switches to the right file. If you say “stop,” the email must not go out. You shouldn't have to grab the mouse to prevent it.
 
-在同样的真实任务上，三个方面同等重要：
+We compare three things on the same real tasks. All three matter equally:
 
-- **反应速度**：要求已经明确就及时动手，用户改口就转向，喊停就立即停手。
-- **任务成功率**：按用户最新的要求把事情做对，不误发、不乱改。
-- **交互自然度**：用户可以随时插话，不必反复交代。信息不够时模型主动问，不让用户一路盯着纠错。
+- **Response speed:** The model acts as soon as your request is clear, changes course when you do and stops immediately when you tell it to.
+- **Task success rate:** It does what you most recently asked, without sending anything by mistake or making unintended changes.
+- **Natural interaction:** You can jump in at any time without having to repeat yourself. When the model needs more information, it asks. You don't have to watch its every move to catch mistakes.
 
-## 研发自由与探索原则
+## Freedom to explore
 
-**允许探索，允许失败，不预设技术答案。** 在目标和技术路线的边界内，鼓励探索不同的基模、模型架构、训练方法和推理方式。
+**We can explore. We can fail. We don't assume we know the technical answers up front.** Within the bounds of our goal and the approach we've committed to, we encourage trying different base models, architectures, training methods and ways to run inference.
 
-不要求每次实验都直接改善最终成绩。验证或推翻一个重要假设、排除一个错误方向、发现一个此前未知的问题，都是有价值的研发成果。
+Not every experiment has to improve the final results directly. Confirming or disproving an important hypothesis, ruling out a dead end or uncovering a problem we didn't know about all count as valuable research.
 
-当证据表明一条路走不通，就换方向。已经投入的时间和资源，不是继续坚持的理由。
+When the evidence shows an approach won't work, we change course. The time and resources we've already spent are no reason to keep going.

@@ -1,114 +1,114 @@
-# OpenDive 研发方法论
+# OpenDive Research Methodology
 
-**小模型验证方法，中模型验证方法能否保住智能，大模型验证最终能力。**
+**Small models tell us whether the method works. Midsize models tell us whether it preserves their intelligence. Large models tell us what we can ultimately achieve.**
 
-我们的[研发目标](PRINCIPLES.md)是用纯开源方案和自己的测试、训练、推理框架，追平 OpenAI SkyDive 的实时语音电脑操作能力。用户不必先想清楚、说完整，再等电脑执行。人可以一边看着电脑上的变化，一边补充要求、改变主意，随时叫停。
+[Our goal](PRINCIPLES.md) is to match OpenAI SkyDive at operating a computer by voice in real time, using only open-source technology and our own framework for testing, training and inference. You shouldn't have to plan the whole task, explain it in full and then wait for the computer to act. As you watch things change on the screen, you can add instructions, change your mind or call a halt at any time.
 
-## 为什么要分三个阶段？
+## Why three stages?
 
-假设用户正在整理发票，说了一句“对了，只要 PDF”，模型却继续移动图片。它是没听懂这句话，还是操作时根本没在听？是听懂了却忘了原来的任务，还是它本来就不会分辨文件类型？
+Suppose you're organizing invoices. You say, “Oh, just the PDFs,” but the model keeps moving images. Did it misunderstand you, or was it not listening at all while it worked? Did it understand you but forget the original task? Or did it never know how to tell file types apart?
 
-如果一开始就把最强的模型、最复杂的任务和实时交互放在一起，即使看到了失败，也很难知道该解决哪个问题。我们把三个问题分开：
+If we start with the strongest model, the hardest tasks and real-time interaction all at once, it's hard to tell what to fix when something goes wrong. So we separate three questions:
 
-1. 在简单任务上，**持续交互这件事本身能不能成立？**
-2. 任务变复杂以后，**持续交互和原有的智能能不能同时保住？**
-3. 换到最有能力的开源模型上，**真实使用体验能不能追平 SkyDive？**
+1. On simple tasks, **can we get continuous interaction to work at all?**
+2. As tasks get harder, **can the model keep interacting continuously without losing its original intelligence?**
+3. With the most capable open-source models, **can we match what it's like to use SkyDive in real life?**
 
-三个阶段从第一天起都研究原生全双工、端到端的电脑操作。由同一个模型持续听、看、思考、交流和动手，不走“先转写语音、再判断用户是否说完、最后交给另一个模型执行”的路线。
+All three stages focus on native full duplex and end-to-end computer use from day one. The same model keeps listening, watching, thinking, talking with you and acting. We won't transcribe speech, decide whether you've finished speaking and then hand the task to another model.
 
-## 第一阶段：让模型学会边听、边看、边操作
+## Stage 1: Teach the model to listen, watch and act at the same time
 
-**模型规模：2B～4B。首选 Qwen3.5-4B，用原生支持声音和图像输入的 Gemma 4 E4B 做对照。**
+**Model size: 2B–4B. Our first choice is Qwen3.5-4B. We'll compare it with Gemma 4 E4B, which natively accepts audio and images.**
 
-这一阶段先不追求模型有多聪明。选择小模型，是因为我们需要反复探索不同的想法，而打开设置这样的简单任务，就足以暴露持续交互最难的地方：**话还没说完，有的事已经可以做，有的事还不能做。**
+We're not trying to maximize intelligence yet. We use small models because we need to try different ideas repeatedly. A task as simple as opening Settings already exposes the hardest part of continuous interaction: **before you finish speaking, some actions are already clear enough to take and others aren't.**
 
-### 需要解决的问题
+### What do we need to solve?
 
-- 如何让模型直接理解连续的声音，不经过文字转写？
-- 如何持续接收并理解屏幕变化，知道自己的操作产生了什么结果？
-- 如何让新输入与模型的思考交错进行，既能用上新信息，又能继续推进任务？
-- 如何让模型自己决定什么时候等待、什么时候执行、什么时候询问？
-- 如何在操作或说话途中听见用户插话，分清补充、改口和叫停？
-- 如何训练这种连续时间上的决策能力，让模型既知道该做什么，也知道什么时候做？
+- How can the model understand a continuous stream of audio directly, without a transcript?
+- How can it keep watching and understanding changes on the screen so it knows what its actions did?
+- How can it take in new information as it thinks, use it and still make progress on the task?
+- How can the model decide for itself when to wait, when to act and when to ask?
+- How can it hear you interrupt while it's acting or speaking and tell whether you're adding a detail, changing your mind or telling it to stop?
+- How do we train the model to make decisions continuously, so it knows both what to do and when to do it?
 
-### 这一阶段要达到什么效果？
+### What should this feel like?
 
-> 用户：“帮我打开设置，把……”
+> You: “Open Settings and turn on…”
 >
-> 模型已经打开设置，等用户继续说。
+> The model has already opened Settings and is waiting for you to continue.
 >
-> 用户：“把蓝牙……不对，打开 Wi-Fi。”
+> You: “Bluetooth… actually, turn on Wi-Fi.”
 >
-> 模型转到 Wi-Fi 页面。
+> The model goes to the Wi-Fi page.
 >
-> 用户在开关切换前说：“等等，别动。”
+> Before it touches the switch, you say, “Wait, don't.”
 >
-> 模型立即停手，开关保持原样。
+> The model stops immediately. The switch stays as it was.
 
-如果用户接着说的是“对，打开它”，模型就应该继续。一直等到用户说完才动手，或者一听到新声音就停下来，都没有掌握这种能力。
+If the next thing you say is “Yes, turn it on,” the model should continue. A model that always waits for you to finish speaking before it acts hasn't learned this skill. Neither has one that stops every time it hears a new sound.
 
-## 第二阶段：让模型能够自主完成真实电脑任务
+## Stage 2: Let the model complete real computer tasks on its own
 
-**模型规模：8B～14B。首选 Qwen3.5-9B，用 Gemma 4 12B 做对照。**
+**Model size: 8B–14B. Our first choice is Qwen3.5-9B. We'll compare it with Gemma 4 12B.**
 
-即使模型能跟上用户的每一次改口，也未必能把整件工作做完。选择同系列的中等规模模型，是为了在更难的任务上回答一个关键问题：**一个原本能解决复杂任务的模型，获得全双工能力以后，还能不能像原来一样聪明？**
+A model can keep up every time you change your mind and still fail to finish the job. We use midsize models from the same families to answer a key question on harder tasks: **If a model can already solve complex tasks, will it still be as smart once we give it full-duplex capabilities?**
 
-### 需要解决的问题
+### What do we need to solve?
 
-- 如何保住模型原有的读屏、推理和多步规划能力？
-- 如何长时间记住用户的目标，分清新要求是补充条件、调整顺序，还是推翻原计划？
-- 如何跨应用完成任务，在窗口切换、列表重排后重新找到目标？
-- 如何发现操作没有生效或自己做错了，并自主恢复？
-- 如何在确实缺少信息时主动询问，听懂回答后接着做？
-- 交互持续很久以后，哪些信息仍然重要，哪些已经失效？
+- How do we preserve the model's ability to read the screen, reason and plan several steps ahead?
+- How can it remember your goal over a long stretch of time and tell whether a new instruction adds a constraint, changes the order of the work or replaces the original plan?
+- How can it work across apps and find the target again when windows switch or a list gets reordered?
+- How can it tell when an action had no effect or when it made a mistake, and recover on its own?
+- How can it ask when it genuinely needs more information, understand your answer and pick up where it left off?
+- After a long interaction, what information still matters and what's no longer valid?
 
-### 这一阶段要达到什么效果？
+### What should this feel like?
 
-> 用户：“帮我把下载目录里上周的发票整理一下，按公司分类。”
+> You: “Organize last week's invoices in my Downloads folder by company.”
 >
-> 模型打开下载目录，开始查找发票。
+> The model opens Downloads and starts looking for invoices.
 >
-> 用户：“对了，只要 PDF，图片不用管。”
+> You: “Oh, just the PDFs. Leave the images alone.”
 >
-> 用户：“先处理微软的。”
+> You: “Do Microsoft's first.”
 
-模型先处理微软的发票，再继续处理其他公司，始终只整理上周的 PDF 发票，图片留在原处。用户不必重新交代整件事。
+The model handles Microsoft's invoices first, then moves on to the other companies. Throughout, it organizes only last week's PDF invoices and leaves the images where they are. You don't have to explain the whole task again.
 
-这一阶段要分清两种失败：原模型给足时间也不会做，和原模型本来会做、加入持续交互后反而做不到。后者是改造过程中丢掉的能力，不能靠换一个更大的模型掩盖。
+Here we need to distinguish two kinds of failure. In one, the original model couldn't do the task even with all the time it needed. In the other, it could do the task until we added continuous interaction. That's a capability we lost in the process. We can't hide that loss by switching to a bigger model.
 
-## 第三阶段：在真实使用体验上追平 SkyDive
+## Stage 3: Match SkyDive in everyday use
 
-**模型规模：27B～35B 级别，或更大的稀疏模型。首选 Qwen3.8-27B，与 Qwen4-35B-A3B 同题比较，用 UI-Mate-27B 对照电脑操作专项能力。**
+**Model size: 27B–35B or larger sparse models. Our first choice is Qwen3.8-27B. We'll compare it with Qwen4-35B-A3B on the same tasks and use UI-Mate-27B as a point of comparison specifically for computer use.**
 
-这一阶段关注的是能力上限。真实工作中，用户自己也可能直到看见中间结果，才知道下一步想做什么。模型既要有能力解决难题，又要在思考和操作过程中一直跟得上人。
+At this stage, we want to know how far we can go. In real work, you may not know what you want to do next until you see an intermediate result. The model has to solve hard problems and keep up with you the whole time it's thinking and acting.
 
-### 需要解决的问题
+### What do we need to solve?
 
-- 如何保留强基模的通用智能，在目标逐渐明确的情况下完成长时间、跨应用的复杂工作？
-- 如何精确识别屏幕上的细节，理解用户说的“这个”“刚才那个”指什么？
-- 如何让复杂推理和即时反应共存，难题可以多想，用户喊停却不能等？
-- 如何自然地双向交流，知道何时该问、何时该解释、何时安静地继续？
-- 如何区分用户正在讨论的想法和已经授权的操作？
-- 在实际可用的算力下，能否长时间保持这样的交互体验？
+- How do we preserve a strong base model's general intelligence so it can handle long, complex tasks across apps as your goal gradually becomes clear?
+- How can it pick out fine details on the screen and understand what you mean by “this one” or “the one from a moment ago”?
+- How can it reason through hard problems and still react immediately? It can take more time to think, but how do we make sure you never have to wait for it to stop?
+- How can it hold a natural two-way conversation and know when to ask, when to explain and when to keep working quietly?
+- How can it distinguish an idea you're discussing from an action you've authorized?
+- Can we sustain this kind of interaction over long periods with the computing resources we'd have in practice?
 
-### 这一阶段要达到什么效果？
+### What should this feel like?
 
-> “帮我把这个……对，就是刚才那个表格。”
+> “Help me with this… yes, the spreadsheet we were just looking at.”
 >
-> “把去年同期的数据也放进去。”
+> “Add the figures for the same period last year, too.”
 >
-> “等一下，这个数字是不是不对？你查一下原因。”
+> “Wait, doesn't this number look off? Find out why.”
 >
-> “嗯，还是按之前的格式。”
+> “Hmm, let's stick with the original formatting.”
 >
-> “好了，发给他们吧。”
+> “Okay, send it to them.”
 
-用户不必事先写出一条完整的指令。模型能跟上这段对话，查清数字差异，保留原有格式，在收件人不明确时先问清楚，并遵守发送所需的授权和确认。
+You don't have to write out a complete instruction in advance. The model follows the conversation, finds out why the numbers differ and keeps the original formatting. If it's unclear who should receive the spreadsheet, it asks first. It must also obtain any authorization and confirmation required to send it.
 
-最终看三个同等重要的结果：**反应速度、任务成功率、交互自然度**。既要及时开工、改口转向、真正停手，也要把事情做对，不误发、不乱改，不让用户靠反复解释和纠错来维持进度。
+In the end, three things matter equally: **response speed, task success rate and how natural it feels to work with the model**. It must get started promptly, change course when you do and actually stop when you say “stop.” It must also get the job done right, without sending anything by mistake or making unintended changes. You shouldn't have to keep repeating yourself and correcting mistakes to keep the work moving.
 
-## 三个阶段之间积累什么？
+## What carries over from one stage to the next?
 
-我们希望积累的是一套能把优秀开源基模改造成原生全双工电脑操作模型的方法，以及真实交互数据、任务环境和测试、训练、推理框架。不是把一个小模型慢慢训练成大模型，也不能假定在一个模型上有效的做法，换个模型就一定成立。
+We want to develop a method for turning strong open-source base models into native full-duplex models for computer use. Along the way, we want to collect data from real interactions, build task environments and develop our own framework for testing, training and inference. We're not gradually training a small model into a large one. Nor can we assume that what works on one model will work on another.
 
-三个阶段是研究问题的递进，不要求所有工作排队进行。验证小模型交互能力的同时，就值得比较大模型在真实电脑任务上的智能，并积累各阶段共用的数据和环境。具体模型是当前的研究起点，可以随证据改变。要保留的是已经验证的能力，以及我们对哪些问题仍未解决的认识。
+The research questions build on one another, but the work doesn't have to happen in sequence. While we test how well small models handle continuous interaction, it's worth comparing the capabilities of large models on real computer tasks. We can also start collecting data and building environments that all three stages can use. The models we've named are starting points and can change as we learn more. What matters is that we preserve the capabilities we've verified and stay clear about which problems remain unsolved.

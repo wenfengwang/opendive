@@ -12,7 +12,7 @@ You shouldn't have to plan the whole task before you start talking. Here's how i
 
 That's what we mean by **native full duplex**. One model should keep listening and watching the screen while it thinks, acts or speaks. That same model decides when to wait, where to click and when to ask. No separate speech recognizer waits for you to finish and hands a transcript to another model.
 
-**[Principles](docs/plan/PRINCIPLES.md) · [Methodology](docs/plan/METHODOLOGY.md)** (both in Chinese)
+**[Principles](docs/plan/PRINCIPLES.md) · [Methodology](docs/plan/METHODOLOGY.md)**
 
 ## What's here today
 
