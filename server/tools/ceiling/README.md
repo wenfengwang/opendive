@@ -44,6 +44,17 @@ run=(timeout -s INT -k 30s "${LIMIT:?}" "${lab[@]}" "${guard[@]}" --display 292
 
 其他候选用独立模块 `--adapter 模块:函数`。加载函数接本地模型目录 `Path`，返回无跨题记忆的 `policy(*, image, request, history)`。输入仅当前 1280×720 PIL RGB、完整字符串或一维 16 kHz float32 波形、已执行规范行元组。只有明确设置 `factory.audio = True` 才接受音频，否则该栏不适用。可复用 `ceiling.commands.instruction(history)` 和 `decode(raw)`，或确定性映射模型原生动作。返回 `raw`（仅最终原文，保留首尾换行，不含思考及模板尾标）、`line`（无合法动作时为 null）、`new_tokens`、`max_new_tokens`、`truncated`、`generation_sha256`，另可标 `refusal`、`unsupported`、`failure`、`boundary_error`。预填思考起始标记时用 `decode(raw, prefilled=True)`；不要自行从思考中找命令，截断时必须清空 `raw` 与 `line`。仅允许 `click X,Y`（全屏 0..1000 整数，端点落到末像素）、`scroll DY`（非零整数，绝对值不超过 1000，正向下）和 `finish`。无正号、前导零或多行命令；拒绝越界，不吸附控件，不从候选目标代选。询问、输入、等待等在这组题的动作集外，不据此评价相应能力。
 
+### 独立开发条件：固定预设语音
+
+默认入口仍拒绝所有 Qwen3-TTS 预设。仅 `check`、`audio`、`live` 在 `--audio` 之外显式给出 `--preset-index-sha256 "$AUDITED_INDEX_SHA256"` 才选择 `qwen3tts-custom-v1`。三者使用同一份独立审计后从包外取得的摘要，不能临时从待验目录取值。全部 18 题先查隔离与录音，`live` 仍只跑完整任务。按 `summary` 各组的 `speech_condition` 和 `preset_index_sha256` 单列，不与默认条件合并。
+
+只用[固定版本](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice/tree/0c0e3051f131929182e2c023b9537f8b1c68adfe)的中文 `qwen3tts-serena-zh`（`serena`、3066、Chinese）和英文 `qwen3tts-aiden-en`（`aiden`、2861、English），不换声、不克隆、不设计。二者参与过[语音库朗读质检](../../../docs/plan/redteam-voices.md#七能否代表真人验证)，未在已核对的本地电脑任务、试录、冻结和采集规划索引中发现使用；不证明真人互异、个人授权或外部未使用。仍须提供全部历史根和预留身份。预录仅作麦克风输入，不交给策略合成或回灌训练。
+
+- `source.json` 含独立来源审计人 `auditor`、与 [inputs.py](inputs.py) 的 `PRESET_GENERATION` 完全一致的 `generation`（两份权重与原始 `generation_config.json` 摘要，逐题重置种子 0，空指示，不覆盖采样参数）及按题号的 `clips`。每条含 `voice_id, speaker, speaker_id, language, key, native_sha256, sha256`，按上述小写身份、原句及速度 1.0 绑定。原始 `.24k.wav` 为单声道 PCM16；用 `voices.audio.read_wav`、`resample`、`write_wav` 得到同名 `.wav`，按字节复核 16 kHz 结果。
+- 同名 `.json` 逐题质检，`checker` 与 `auditor` 不同，显式 `missing=[]`，其余沿用原检查。`index.json` 仅含 `suite`（原套题指纹）、`condition`（`qwen3tts-custom-v1`）、`source_sha256`（来源文件摘要）和 `checks`（题号到质检文件摘要）。摘要均为原文件字节的 SHA-256 小写十六进制。
+
+工具只验证记录、波形转换和摘要一致，不核实记录人身份。外层须独立审查实际模型与权重、生成过程、授权、逐句发音与自然度，封存只读材料后才可给出摘要；自报字段或自行重算的摘要不能代替审计。
+
 ## 怎么判读
 
 - 只看 `run.json` 中 `complete=true` 且进程成功退出的完整批次。先逐题按 ID、套题指纹、模型版本、语音摘要、初始状态和布局配对，核查截图差异；分别列双方都成、仅一方成、都不成。中文、英文及真人、合成分开读。完整任务 12 局（影像导出、货运预订、分区排班，各两个目标、两种语言），最多 24 次决策；同页单步 6 局限一次，不并入完整任务。语言和页面重复，Wilson 95% 区间仅作方向性参考。
