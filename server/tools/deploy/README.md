@@ -18,17 +18,21 @@ Mac 客户端 ──HTTPS 443──▶ Caddy（Let's Encrypt 的 IP 证书）─
 
 所有 gcloud 命令都带 `--project`（默认 `paddock-staging-261123`）。机器默认 `opendive-net-1`（`europe-west4-a`，e2-standard-4），可用 `OPENDIVE_VM`、`OPENDIVE_ZONE`、`OPENDIVE_MACHINE`、`OPENDIVE_UDP_PORTS` 改。
 
+**新机默认只测协议**（`sd_server --backend protocol`）：能协商连接、接收媒体和查看诊断，不加载模型，不向客户端发桌面操作。脚本不会覆盖已有的 `/etc/opendive/server.env`。部署新代码前检查 `./net.sh status`；旧的空参数、脚本回放、级联等配置会启动失败，不会自动改用别的模式。若只做网络测试，在更新代码时将该文件设为两行 `SD_MODULE=sd_server` 和 `SD_ARGS=--backend protocol`。
+
 | 命令 | 做什么 |
 | --- | --- |
 | `./net.sh create` | 建防火墙规则和机器（已有就跳过），装 Python、Caddy 和服务，生成并装令牌，部署当前提交，等到 HTTPS 可用 |
 | `./net.sh up` | 开机并等到可用（打印地址） |
 | `./net.sh down` | 停机（TERMINATED，磁盘和配置保留） |
 | `./net.sh push [提交]` | 把当前提交（或指定提交，`git archive`）部署上去并重启 |
-| `./net.sh mode MODULE [参数]` | 换服务：`mode sd_server --backend script`、`mode netprobe.serve`（测量用）、`mode macverify.serve`（真机复验用） |
+| `./net.sh mode MODULE [参数]` | 换服务：`mode sd_server --backend protocol`（仅协议）、`mode netprobe.serve`（测量用）、`mode macverify.serve`（真机复验用） |
 | `./net.sh status` / `url` / `logs [N]` | 状态、信令地址、服务和 Caddy 的日志 |
 | `./net.sh token` | 重新把本机令牌装到机器上 |
 
-可用的判断：不带令牌 POST 信令地址，证书校验通过且返回 401。
+`ready` 仅表示不带令牌 POST 信令地址时证书校验通过且返回 401，不说明模型已经部署或能正确操作电脑。
+
+要在 GPU 机运行[原生服务](../../README.md)，先为服务使用的 Python 环境准备模型依赖，确认 `opendive` 用户能读到可信的本机模型和配套训练导出，再执行 `./net.sh mode sd_server --backend native --model /models/base --native-checkpoint /models/export`（路径换成远端真实目录，布局和步长须与导出一致）。默认 CPU 机和部署脚本都不提供这些条件。每个进程同时只接一局；模型加载失败不会改用协议模式。
 
 客户端（真机）这样连：`open --env OPENDIVE_SIGNALING_URL=https://<IP>/realtime/sd --env OPENDIVE_DEV_TOKEN=<令牌> OpenDive.app`。
 

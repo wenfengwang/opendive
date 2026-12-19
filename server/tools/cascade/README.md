@@ -1,6 +1,6 @@
-# 级联后端（路线 B）：部署和运行清单
+# 级联历史基线：模型服务和闭环复测
 
-设计见 [docs/plan/route-b-cascade.md](../../../docs/plan/route-b-cascade.md)。本文只讲怎么在一台 96 GB 显卡上把三个模型服务和 `sd_server --backend cascade` 跑起来，以及怎么跑闭环冒烟。**以下命令都还没在显卡上跑过**；标"官方"的出自模型卡、SGLang 文档或 SGLive 示例，标"估算"的是我们的推断，上机后要以日志为准改。
+设计见 [docs/plan/route-b-cascade.md](../../../docs/plan/route-b-cascade.md)。历史基线由 `cascade.worker` 在闭环实验里运行，不接入[原生用户服务](../../README.md)。本文只讲怎么在一台 96 GB 显卡上把三个模型服务跑起来，以及怎么跑闭环冒烟。**以下命令都还没在显卡上跑过**；标"官方"的出自模型卡、SGLang 文档或 SGLive 示例，标"估算"的是我们的推断，上机后要以日志为准改。
 
 ## 一、三个服务和端口
 
@@ -9,7 +9,6 @@
 | 执行模型和文字裁判 | Qwen3.8-27B-FP8，关思考 | 30000 | `POST /v1/chat/completions`（流式） | SGLang |
 | 语音识别 | Qwen3-ASR-1.7B | 30001 | `POST /v1/audio/transcriptions`（multipart：`file`、`model`、可选 `language`、`prompt`） | SGLang-Omni（`sgl-omni serve`）；也可用 vLLM |
 | 定位（可选） | Holo-3.1-4B | 8091 | `POST /locate?target=…`（PNG） | 本仓库 `sd_server.grounding.serve`，Transformers 5 环境 |
-| sd 端点 | — | 8080 | `POST /realtime/sd` | `python -m sd_server --backend cascade` |
 
 ## 二、显存分配（估算）
 
@@ -42,12 +41,12 @@ curl -s http://127.0.0.1:30001/v1/audio/transcriptions -F model=Qwen/Qwen3-ASR-1
 
 - 命令形式出自 SGLang-Omni 的 Qwen3-ASR cookbook 和 SGLive 的 `serve_models.sh`（官方）；比例 0.10 是估算（SGLive 在一张 4090D 上用 0.25）。
 - 备选：`vllm serve Qwen/Qwen3-ASR-1.7B --port 30001 --gpu-memory-utilization 0.10`（模型卡说 vLLM 支持 OpenAI 转写接口，需要 nightly 和 `vllm[audio]`；官方）。
-- 不指定语言时自动识别；要锁定就给 sd_server 加 `--asr-language English` 或 `Chinese`。
+- 不指定语言时自动识别；要锁定就给 `cascade.worker` 加 `--asr-language English` 或 `Chinese`。
 
 ### 2. 定位（可选，第二个起）
 
 ```
-# Transformers 5 环境（见 server/README.md 的 Grounding 一节）
+# Transformers 5 环境，仅单独测试定位模型时需要
 python -m sd_server.grounding.serve holo /models/Holo-3.1-4B --port 8091
 ```
 
@@ -63,7 +62,7 @@ python -m sglang.launch_server --model-path Qwen/Qwen3.8-27B-FP8 --served-model-
 
 - `--attention-backend flashinfer`、`--kv-cache-dtype fp8_e4m3`、`--reasoning-parser qwen3`、`--chunked-prefill-size 2048`、`--mamba-ssm-dtype` 出自 SGLang 的 Qwen3.8-27B cookbook 对 RTX PRO 6000（sm_120）的说明（官方）；cookbook 页面的完整命令在交互面板里，这里是按它列出的参数拼的。
 - `--mem-fraction-static 0.75`、`--context-length 32768` 是估算。一步的输入约是系统提示、8 轮文字历史和一张约 1,000 令牌的图，远小于 3.2 万。
-- 关思考：每个请求带 `"chat_template_kwargs": {"enable_thinking": false}`（模型卡、SGLive 执行端都是这么写的；官方）。sd_server 默认就带，`--chat-extra` 可以换成别的 JSON。
+- 关思考：每个请求带 `"chat_template_kwargs": {"enable_thinking": false}`（模型卡、SGLive 执行端都是这么写的；官方）。级联基线默认就带，`cascade.worker` 的 `--chat-extra` 可以换成别的 JSON。
 - 多步预测投机解码（MTP）可选，cookbook 给的是 `--speculative-algorithm EAGLE --speculative-num-steps 3 --speculative-eagle-topk 1 --speculative-num-draft-tokens 4`；会多占显存，先不开，单独测它对首个令牌和每步延迟的影响。
 - 自检：
 
@@ -72,20 +71,6 @@ curl -sN http://127.0.0.1:30000/v1/chat/completions -H 'Content-Type: applicatio
 ```
 
 输出里不应出现 `<think>` 或 `reasoning_content` 里的长段文字；如果出现，说明关思考没生效，执行端会跳过 `<think>…</think>`，但延迟会大很多。
-
-### 4. sd_server
-
-```
-cd server
-.venv/bin/python -m sd_server --port 8080 --token local --backend cascade --unit-seconds 0.25 --turn-seconds 0.25 \
-  --chat-url http://127.0.0.1:30000/v1 --chat-model qwen3.8 \
-  --asr-url http://127.0.0.1:30001/v1 --asr-model Qwen/Qwen3-ASR-1.7B
-# 让执行模型写描述、由 Holo 定位：再加 --grounder-url http://127.0.0.1:8091
-# 其他开关：--judge text|audio|off  --reflex on|off  --reflex-rules FILE  --exec-lines 4  --turn-patience 2.5|off  --chat-extra JSON
-# 屏幕词（识别上下文加读音纠错）：--screen-words ocr，需要 pip install ".[screen-words]"
-```
-
-`--unit-seconds 0.25` 必须给（默认 1.0）。`--judge audio` 要一个能听音频的模型（`--judge-url`、`--judge-model`，比如 Qwen3-Omni），96 GB 方案里没有它。
 
 ## 四、闭环冒烟（S2）
 

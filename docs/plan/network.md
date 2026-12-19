@@ -191,16 +191,14 @@ Mac 客户端 ──HTTPS 443──▶ Caddy（Let's Encrypt 的 IP 证书）─
 
 **租约和费用：** 这次的沙箱（`m_agriuqyoznqqsiuxwdoyfdf65y`）17:46:20Z 建、18:53:15Z 删（UTC），挂在上午 macverify 那份还没到期的 Mac 租约上（租约编号 251，09:51:04Z 开始，按最低租期计费到 12-19 09:51:04Z，每小时 $0.5），**没有新开租约**。InstaBox 接口读到的本月 macOS 费用是 $4.07（8.15 个 Mac 小时，按小时累计，到租约结束会到 $12 的最低额）；这次额外扣费按接口看是 0，以账单为准（待确认）。原始结果在 `/home/user/workspace/gpu-lab/net/mac/run3/`（report.json、客户端日志、服务端日志和事件记录、截图、语音）。
 
-## 八、GPU 版本要改什么（opendive-gpu-4，没有开机）
+## 八、GPU 部署注意事项
 
-部署脚本本身对 GPU 机适用（同一个 Ubuntu 24.04、同一个 default 网络），要改的是：
-
-1. **网络标签和防火墙**：gpu-4 现在没有网络标签。加 `opendive-net` 标签就拿到 443 和 UDP 50000-50099。**但要先删掉 `opendive-net-deny-internal-udp`**（它只为测量，会挡掉 VPC 里其他机器（比如红蓝对抗的 gpu-5）到 gpu-4 的 WebRTC UDP），或者给 GPU 机另起一组规则和标签。
-2. **部署**：`OPENDIVE_VM=opendive-gpu-4 OPENDIVE_ZONE=europe-west4-a ./net.sh create` 会跳过建机器，装 Caddy 和服务、令牌、代码（`/opt/opendive/venv` 只需要 aiortc 这些，不碰 `/home/user/work/gpulab` 的模型环境）。GPU 机没有 `opendive-udp-ports` 元数据，开机脚本用默认 50000-50099。
-3. **后端参数**：`net.sh mode sd_server --backend cascade --chat-url http://127.0.0.1:28903/v1 --chat-model qwen38 --asr-url http://127.0.0.1:28902/v1 --unit-seconds 0.25 --turn-seconds 0.25 --max-sessions 2`（按成绩单当时的组合；模型服务仍用 `server/tools/gpulab/serve_*.sh` 起在本机端口，开机后要手动起，约 1 分钟热启动；sd_server 先起来也没关系，第一次调用时模型要已就绪）。MiniCPM 后端（进程内加载）要用 GPU 环境的 Python，不能用 `/opt/opendive/venv`，改 `opendive-server.service` 的解释器路径。
-4. **路数上限**：`--max-sessions` 按显卡能撑的路数设（S4 还没量）；到上限时，超过 5 秒没有音频的旧会话会让位（本轮修复），客户端换网络后能重连上。
-5. **模型端口不对外**：SGLang/vLLM 监听的 28902–28905 不加防火墙规则，只有本机和 VPC 内能访问（现在就是这样）。
-6. **地区**：gpu-4 在荷兰。美国东部用户到这里往返约 90 毫秒（本轮实测），美国西部约 140 毫秒；每一步动作多一个往返（画面上行半程加指令下行半程）。给美国用户应放 us-central1（gpu-3 同型号）或美国东部的 GPU。sd_server 和模型最好同机：级联后端每一步要调识别和执行模型好几次，跨机每次多一个内网往返。
+1. **网络与许可**：只使用管理员预先提供的隔离网络和已获许可的 GPU 资源。部署前确认 HTTPS 信令和 WebRTC 媒体所需的访问已获批准；条件不满足时请管理员处理，不自行变更防火墙规则。
+2. **部署**：按[部署说明](../../server/tools/deploy/README.md)核对管理员提供的主机、区域、媒体端口范围和服务权限，仅在授权范围内部署。
+3. **后端参数**：新机默认 `--backend protocol`，不发动作。运行原生模型需要服务的 Python 环境具备 GPU 依赖，并明确指定可信的本地模型和训练导出，见[部署说明](../../server/tools/deploy/README.md)。
+4. **路数上限**：原生服务每个进程同时只运行一局。到上限时，超过 5 秒没有音频的旧会话会让位，客户端换网络后能重连上。
+5. **模型端口**：模型在 `sd_server` 进程内运行，不需要额外开放模型端口。
+6. **地区**：示例 GPU 机位于荷兰。美国东部用户到这里往返约 90 毫秒（本轮实测），美国西部约 140 毫秒；每一步动作多一个往返（画面上行半程加指令下行半程）。给美国用户应放 us-central1 的同型号 GPU 或美国东部的 GPU。
 7. **停机**：GPU 机用完 `net.sh down`；外网 IP 下次开机会变，客户端要用 `net.sh url` 的新地址（固定地址要预留静态 IP 或用域名，需要另批）。
 
 ## 九、机器、费用和防火墙规则

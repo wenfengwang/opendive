@@ -8,6 +8,7 @@ import pytest
 from PIL import Image
 
 from sd_server import __main__ as cli
+from sd_server.app import CONFIG
 from sd_server.model.backend import Listening, Text, TurnEnd
 from sd_server.native import backend
 from sd_server.native.layout import WAIT
@@ -329,12 +330,12 @@ def test_export_loads_only_matching_layout_and_merges_once(setup, tmp_path, monk
 
 
 @pytest.mark.parametrize("options, layout", [([], "turns"), (["--native-layout", "segments"], "segments")])
-def test_cli_uses_the_same_fixed_clock_as_evaluation(setup, monkeypatch, options, layout):
+def test_cli_uses_the_same_fixed_clock_as_evaluation(setup, monkeypatch, tmp_path, options, layout):
     made = {}
-    monkeypatch.setattr(cli, "create_app", lambda **kwargs: made.update(kwargs))
-    monkeypatch.setattr(cli.web, "run_app", lambda *args, **kwargs: None)
-    monkeypatch.setattr(sys, "argv", ["sd_server", "--backend", "native", *options])
+    monkeypatch.setattr(cli.web, "run_app", lambda app, **kwargs: made.update(app[CONFIG]))
+    monkeypatch.setattr(sys, "argv", ["sd_server", "--backend", "native", "--model", str(tmp_path), "--untrained", *options])
     cli.main()
+    backend.load_base.assert_called_once_with(str(tmp_path))
     assert made["backend"]().config.layout == layout
     engine = made["engine"]
     assert engine == made["backend"]().engine_config()
@@ -342,9 +343,11 @@ def test_cli_uses_the_same_fixed_clock_as_evaluation(setup, monkeypatch, options
     assert made["max_sessions"] == 1 and not made["grounder"] and not made["system_prompt"]
 
 
-def test_cli_rejects_invalid_native_options(setup, monkeypatch):
+def test_cli_rejects_invalid_native_options(setup, monkeypatch, tmp_path):
+    monkeypatch.setattr(cli.web, "run_app", lambda *args, **kwargs: pytest.fail("unexpected server start"))
     for option in ("--max-sessions 2", "--track-lead 0", "--grounder-url test", "--result-frame-wait 0.1",
                    "--audio-rate 8000", "--native-layout auto"):
-        monkeypatch.setattr(sys, "argv", ["sd_server", "--backend", "native", *option.split()])
+        monkeypatch.setattr(sys, "argv", ["sd_server", "--backend", "native", "--model", str(tmp_path), "--untrained", *option.split()])
         with pytest.raises(SystemExit):
             cli.main()
+    backend.load_base.assert_not_called()
