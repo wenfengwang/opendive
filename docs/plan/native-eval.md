@@ -9,12 +9,13 @@
 ```bash
 PYTHONPATH=src:tools python -m native_eval "$NEW_OUT" \
   --backend native --model "$MODEL_DIR" --model-version "$BASE_REVISION" \
-  --native-checkpoint "$EXPORT_DIR" --native-max-output 48 --unit-seconds 0.2 \
+  --native-checkpoint "$EXPORT_DIR" --native-layout turns --native-max-output 48 --unit-seconds 0.2 \
   --gpu-use exclusive --display 281 --clips "$CLIPS" --clips-f "$CLIPS_F" \
   --cases-dir "$REGRESSION/cases" --find-episodes 500 --seed 1
 ```
 
 - 目录必须是新目录；共享显卡改用 `--gpu-use shared`。`--model` 只接受可信本地目录；底座提交号由 `--model-version` 明示。省去 `--native-checkpoint` 表示只测未微调底座，不能把两者结果混报。代码版本来自 Git；若评测机拷贝不带 Git，要给 `SD_VERSION` 传源码对应的提交号。
+- `--native-layout` 与服务端一致。默认 `turns` 每步保留一轮问答，包括等待；`segments` 在等待时只保留本步观察，不把等待回答写入历史。未微调底座也按此选择。使用检查点时，必须显式选择与导出一致的布局（`turns` 可省略）；准备素材前由共享的 `LayoutConfig.load` 校验 `layout.json`、步长和输出上限，不自动切换。加载后再核对后端实际布局，不符则不启动任何评测。`run.json` 的 `options.native_layout` 是请求值，顶层 `native_layout` 是后端实际值；红蓝对抗的运行记录和局卡也在 `blue.native_layout` 中保留实际值。不同布局分开报告。
 - 默认顺序是 `--parts s1 s2 s3 regress find`。可选其中任意几组，未选的组不用提供素材。仅跑 `--parts regress` 只需冻结目录、模型和运行条件，不需要任何合成器。输出目录不可复用；中断后 `run.json` 的 `complete` 仍为假，已落盘的原始记录保留，重新指定组和新目录再跑。不会自动修改成绩单。
 - S1 至 S3 用现有闭环桌面依赖、空闲的 X 显示号、`closed_loop.tts` 生成的 `index.json` 和 WAV；S3 另用 `tools/explore_f/make_clips.py` 生成的 `clips.json` 和 WAV。两套音色是 Lessac、Huayan。入口核对句子覆盖和文件摘要，拒绝测试台的替代音。桌面和网络服务都由原测试台在评测机上启动，不需要另起模型服务。
 - 初始候选是 MiniCPM-o 4.5，不是固定选型。原生后端依赖跟随实际加载器和检查点；初始组合为 torch、torchaudio 2.8.0，transformers 4.51.0，minicpmo-utils 1.0.6，适配器另需 peft。`run.json` 记录实际版本、导出目录中适配器权重与 JSON 的 SHA-256、显卡型号、单路并发、是否共用、各组进程的 PyTorch 峰值分配和保留字节以及整卡结束时剩余字节。进程峰值不等于整卡所有进程的峰值。
