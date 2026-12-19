@@ -121,6 +121,32 @@ def test_invalid_selections_fail_closed(scenes, selected):
         check.preflight(selected, Boundary([]))
 
 
+@pytest.mark.parametrize("mode,seed", [("focus_pairs", 399448), ("clarify_pairs", 402006)])
+def test_group_reservation_is_not_an_inferred_command(mode, seed, monkeypatch):
+    boundary = Boundary([])
+    group = check.scene_for(mode, seed, boundary)
+    assert group.output_text not in texts(group)
+    dev = form(20, "Renew the ferry pass", group.output_text)
+    by_mode = {(mode, seed): group, ("dev", 20): dev}
+    monkeypatch.setattr(check, "scene_for", lambda m, n, b: by_mode[m, n])
+    selected = {mode: [seed], "dev": [20]}
+    assert check.preflight(selected, boundary) == {"conflicts": [{"mode": mode, "seed": seed}], "unknown": {mode: 1}}
+    by_mode["dev", 20] = form(20, group.output_text, VALUE)
+    assert check.preflight(selected, boundary) == {"conflicts": [], "unknown": {mode: 1}}
+
+
+@pytest.mark.parametrize("data", ['{"train":[1],"train":[2],"dev":[20]}', '{"train":[1],"dev":[20],"dev":[40]}'])
+def test_command_rejects_duplicate_training_or_development_keys(data, scenes, monkeypatch, capsys):
+    scenes["dev", 40] = form(40, "Call the mechanic", "nightingale")
+    monkeypatch.setattr(sys, "argv", ["preflight", "--exclude", __file__])
+    monkeypatch.setattr(Boundary, "load", lambda path: Boundary([]))
+    monkeypatch.setattr(sys, "stdin", io.StringIO(data))
+    with pytest.raises(SystemExit) as error:
+        check.main()
+    assert error.value.code == 2
+    assert not capsys.readouterr().out
+
+
 def test_command_reports_only_training_identity_and_counts(scenes, monkeypatch, capsys):
     monkeypatch.setattr(sys, "argv", ["preflight", "--exclude", __file__])
     monkeypatch.setattr(Boundary, "load", lambda path: Boundary([]))

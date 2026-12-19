@@ -97,6 +97,13 @@ def outside(previous):
     return guard
 
 
+def planned_texts(mode, scene):
+    lines = texts(scene)
+    if mode in GROUPS:
+        lines.add(scene.output_text)
+    return lines
+
+
 def category(scene):
     return f"{scene.task.lang}/{scene.tactic}"
 
@@ -141,9 +148,7 @@ def partition(args, boundary, *, reuse_pilot_voices_for_training=False):
                     raise Excluded("pilot voice")
                 if (voices - dev if development else voices & dev) or voices & reserved:
                     raise Excluded("voice partition")
-                lines = set().union(*(texts(scene) for scene in scenes))
-                if group:
-                    lines.update(scene.output_text for scene in scenes)
+                lines = set().union(*(planned_texts(mode, scene) for scene in scenes))
                 for text in sorted(lines):
                     boundary.text(text)
             except Excluded as e:

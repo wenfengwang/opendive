@@ -15,8 +15,8 @@ from closed_loop.tasks import Obs, Type
 from native_data.batch import TRAIN_PAIRS
 from native_data.episode import dump, parse, require
 from native_data.isolation import Boundary, Excluded
-from native_data.partition import MODES, outside, scene_for
-from native_data.script import SCREEN, Scenario, texts
+from native_data.partition import MODES, outside, planned_texts, scene_for
+from native_data.script import SCREEN, Scenario
 from route_c import gen
 
 
@@ -69,7 +69,7 @@ def preflight(selected: dict[str, list[int]], boundary: Boundary) -> dict:
                 require(type(seed) is int and seed >= 0 and seed not in seen, "invalid or duplicate seed")
                 seen.add(seed)
                 scene = scene_for(mode, seed, boundary)
-                lines, typed = texts(scene), _mandatory(scene)
+                lines, typed = planned_texts(mode, scene), _mandatory(scene)
                 if typed is None:
                     unknown[mode] += 1
                     typed = set()
@@ -94,6 +94,12 @@ def preflight(selected: dict[str, list[int]], boundary: Boundary) -> dict:
     return dict(conflicts=conflicts, unknown=unknown)
 
 
+def _unique_modes(pairs):
+    selected = dict(pairs)
+    require(len(selected) == len(pairs), "duplicate candidate mode")
+    return selected
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     p.add_argument("--exclude", type=Path, required=True)
@@ -101,7 +107,7 @@ def main():
     if not args.exclude.is_file():
         p.error("use a frozen exclusion manifest")
     try:
-        result = preflight(json.load(sys.stdin), Boundary.load(args.exclude))
+        result = preflight(json.load(sys.stdin, object_pairs_hook=_unique_modes), Boundary.load(args.exclude))
     except (ValueError, KeyError, TypeError, OSError):
         p.error("invalid selection, excluded candidate or invalid manifest")
     print(dump(result), end="")
