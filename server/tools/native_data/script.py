@@ -41,6 +41,7 @@ class Scenario:
     pair_seed: int | None = None
     click_gap: float = 0
     same_distance: bool = False
+    frame_gap: int = 0
 
     @property
     def sound_seed(self):
@@ -307,7 +308,7 @@ class Script:
         if scene.grants and self.takeover:
             return WAIT
         actions = self.goal.next_actions(obs)
-        if not actions:
+        if not actions or (scene.frame_gap and self.actions and actions[0] == self.last_action):
             return WAIT
         target = command_line(actions[0], obs, self.rng, 0.0)
         if not target:
@@ -325,9 +326,11 @@ class Script:
         if cmd["type"] == "computer.label":
             self.said.append(cmd["text"])
         self.actions += 1
+        self.last_action = actions[0]
         self.until = now + self.n + 1
         if self.actions == 1 and scene.click_gap:
             self.until = now + round(scene.click_gap * RATE)
+        if self.actions == 1 and (scene.click_gap or "stop" in scene.lines):
             self.play(now + self.n)
         if scene.grants and self.single:
             self.goal = None

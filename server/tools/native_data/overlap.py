@@ -12,6 +12,7 @@ if __name__ == "__main__":
 from native_data.cues import CUE_TACTICS
 from native_data.duplex_dev import TACTICS as DEV_TACTICS
 from native_data.episode import RATE, WAIT, dump, require, rows
+from native_data.feedback_pairs import TACTICS as FEEDBACK_TACTICS
 from native_data.script import TACTICS
 
 
@@ -55,7 +56,7 @@ def coverage(split):
         meta = json.loads((root / "meta.json").read_text())
         episode = json.loads((root / "episode.json").read_text())
         tactic, = meta["tactics"]
-        allowed = (tactic in TACTICS or (split.name == "train" and tactic in CUE_TACTICS)
+        allowed = (tactic in TACTICS or (split.name == "train" and tactic in CUE_TACTICS + FEEDBACK_TACTICS)
                    or (split.name == "dev" and tactic in DEV_TACTICS))
         require(meta["split"] == split.name and allowed and episode["success"] is True, "unexpected episode")
         spans = list(intervals(episode["utterances"]))

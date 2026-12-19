@@ -18,6 +18,7 @@ from native_data.capture import Browser, audit, record
 from native_data.cues import cue_scene
 from native_data.duplex_dev import duplex_scene
 from native_data.episode import dump, require, samples
+from native_data.feedback_pairs import feedback_scene
 from native_data.isolation import Boundary, Excluded
 from native_data.script import scenario
 from native_data.sound import bank_for, clips_for, synthesize
@@ -27,23 +28,33 @@ def plan_digest(exclude, report):
     return hashlib.sha256(exclude.read_bytes() + dump(report).encode()).hexdigest()
 
 
-def duplex_seeds(args):
-    plan = json.loads(args.duplex_dev.read_text())
+def partition_seeds(args, mode):
+    plan = json.loads(getattr(args, mode).read_text())
     digest = plan.pop("plan_digest", None)
     require(digest == plan_digest(args.exclude, plan), "changed partition or exclusion manifest")
-    report = plan["duplex_dev"]
+    require(mode in plan, "missing dialogue partition")
+    report = plan[mode]
     if args.action in ("record", "audit"):
         require("speech_passed" in report, "recheck partition with speech cache first")
+    expected = sum(report.get("speech_passed", report["selected"]).values())
     seeds = []
     for start, count in report["start_count"]:
-        require(type(start) is int and start >= 0 and count == 1, "invalid development seed range")
-        seeds.append(start)
-    expected = sum(report.get("speech_passed", report["selected"]).values())
-    require(seeds and seeds == sorted(set(seeds)) and len(seeds) == expected, "incomplete development plan")
+        require(type(start) is int and start >= 0 and type(count) is int and 0 < count <= expected - len(seeds), "invalid seed range")
+        require(mode != "duplex_dev" or count == 1, "invalid development seed range")
+        seeds.extend(range(start, start + count))
+    require(seeds and seeds == sorted(set(seeds)) and len(seeds) == expected, "incomplete dialogue plan")
     return tuple(seeds)
 
 
+def duplex_seeds(args):
+    return partition_seeds(args, "duplex_dev")
+
+
 def planned(args, seed, boundary):
+    if getattr(args, "feedback_pairs", None) is not None:
+        require(not args.cues and not getattr(args, "duplex_dev", None), "choose one dialogue generator")
+        require(seed in args.feedback_pairs, "seed outside feedback partition")
+        return feedback_scene(seed, boundary, split=args.split)
     if getattr(args, "duplex_dev", False):
         require(not args.cues, "choose one dialogue generator")
         require(seed in args.duplex_dev, "seed outside development partition")
@@ -52,7 +63,7 @@ def planned(args, seed, boundary):
 
 
 def scenes(args, boundary, counts, lane=0, log=None):
-    seeds = getattr(args, "duplex_dev", None) or range(args.start, args.start + args.count)
+    seeds = getattr(args, "feedback_pairs", None) or getattr(args, "duplex_dev", None) or range(args.start, args.start + args.count)
     for seed in seeds[lane::args.workers]:
         SPECS.clear()
         try:
@@ -151,7 +162,14 @@ def main():
     parser.add_argument("--seconds", type=float, default=0.2)
     parser.add_argument("--cues", action="store_true", help="matched listening dialogues; use a separate train output root")
     parser.add_argument("--duplex-dev", type=Path, metavar="PLAN", help="private partition --ranges report; separate dev output root")
+    parser.add_argument("--feedback-pairs", type=Path, metavar="PLAN", help="private partition --ranges report; separate train output root")
     args = parser.parse_args()
+    if args.feedback_pairs:
+        if args.split != "train" or args.action == "exclude" or args.cues or args.duplex_dev or args.seconds != .2:
+            parser.error("--feedback-pairs requires train, 0.2 s steps and no other dialogue generator or exclude")
+        if args.start is not None or args.count is not None or not args.exclude.is_file():
+            parser.error("use the frozen manifest and partition ranges only, not --start or --count")
+        args.feedback_pairs = partition_seeds(args, "feedback_pairs")
     if args.duplex_dev:
         if args.split != "dev" or args.action == "exclude" or args.cues or args.seconds != .2:
             parser.error("--duplex-dev requires --split dev, 0.2 s steps and no --cues or exclude")
