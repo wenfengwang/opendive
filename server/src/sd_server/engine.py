@@ -29,7 +29,7 @@ from PIL import Image
 
 from .clocks import unix_to_ntp_ms
 from .grounding.base import Grounder
-from .media import MediaIngest
+from .media import MediaIngest, VideoFrame
 from .model.backend import Listening, StreamingBackend, Text, TurnEnd
 from .model.commandlang import CommandParser, FrameRef, place
 from .protocol import CommandResult
@@ -52,6 +52,17 @@ class EngineConfig:
     result_batch_wait: float = 0.0
     stall_seconds: float = 1.0
     track_lead: float | None = None
+    fixed_steps: bool = False
+
+
+@dataclass
+class _Snapshot:
+    end: float
+    frame: VideoFrame
+    ref: FrameRef
+    audio_end: int
+    texts: list[str]
+    generation: int
 
 
 @dataclass
@@ -86,6 +97,7 @@ class Engine:
     timings: list[UnitTiming] = field(default_factory=list)
     skipped_units: int = 0
     stalled_units: int = 0
+    overwritten_samples: int = 0
     grounding: list[dict[str, Any]] = field(default_factory=list)
     tracked: list[dict[str, Any]] = field(default_factory=list)
     _texts: list[str] = field(default_factory=list)
@@ -100,6 +112,7 @@ class Engine:
     _results_at: float | None = None
     _fresh_after: float | None = None
     _results_arrived: asyncio.Event = field(default_factory=asyncio.Event)
+    _worker: asyncio.Future | None = None
 
     def add_text(self, text: str) -> None:
         self._texts.append(text)
@@ -133,8 +146,23 @@ class Engine:
         finally:
             delivery.cancel()
             self._grounding.shutdown(wait=False, cancel_futures=True)
+            if self.config.fixed_steps and self._worker is not None and not self._worker.done():
+                self.backend.interrupt()
+                await self._worker
 
     async def _run_units(self) -> None:
+        if self.config.fixed_steps:
+            async with asyncio.TaskGroup() as group:
+                pending = asyncio.Queue(maxsize=max(1, self.config.max_lag_units))
+                group.create_task(self._sample_steps(pending))
+                index = 0
+                while True:
+                    step = await pending.get()
+                    if step.generation != self._generation:
+                        self.skipped_units += 1
+                        continue
+                    await self._unit(index, step.end, self.clock() - step.end, snapshot=step)
+                    index += 1
         unit = self.config.unit_seconds
         end = self.clock()
         index = 0
@@ -153,6 +181,42 @@ class Engine:
                 continue
             await self._unit(index, end, behind, early)
             index += 1
+
+    async def _sample_steps(self, pending: asyncio.Queue) -> None:
+        """Freeze all three input boundaries together, even when the previous decode is still running."""
+        unit = self.config.unit_seconds
+        due = self.clock() + unit
+        self._audio_next = self.media.audio.end_index
+        while True:
+            await asyncio.sleep(max(0.0, due - self.clock()))
+            now = self.clock()
+            missed = max(0, int((now - due) // unit))
+            self.skipped_units += missed
+            due += (missed + 1) * unit
+            if self._stalled():
+                while not pending.empty():
+                    pending.get_nowait()
+                    self.skipped_units += 1
+                self._audio_next = self.media.audio.end_index
+                continue
+            self._snapshot(pending, now)
+
+    def _snapshot(self, pending: asyncio.Queue, now: float) -> None:
+        frame = self.media.video.latest()
+        if frame is None:
+            return
+        capture, basis = self.media.stamp(frame)
+        ref = FrameRef(capture, frame.width, frame.height, frame.seq, basis)
+        texts = []
+        if pending.full():
+            while not pending.empty():
+                skipped = pending.get_nowait()
+                if skipped.generation == self._generation:
+                    texts.extend(skipped.texts)
+                self.skipped_units += 1
+        texts.extend(self._texts)
+        self._texts.clear()
+        pending.put_nowait(_Snapshot(now, frame, ref, self.media.audio.end_index, texts, self._generation))
 
     def _stalled(self) -> bool:
         """No audio has come in for `stall_seconds`: the link is down, and anything decided now would act on what the
@@ -192,23 +256,27 @@ class Engine:
         shown = self.media.still.shown_until(frame)
         return shown is not None and shown[0] < self._fresh_after
 
-    async def _unit(self, index: int, end: float, behind: float, early: bool = False) -> None:
-        frame = self.media.video.latest() if early else self.media.video.frame_at(end) or self.media.video.latest()
-        if frame is None:
-            return
-        capture, basis = self.media.stamp(frame)
-        ref = FrameRef(capture, frame.width, frame.height, frame.seq, basis)
+    async def _unit(self, index: int, end: float, behind: float, early: bool = False, snapshot: _Snapshot | None = None) -> None:
+        if snapshot is not None:
+            frame, ref, texts = snapshot.frame, snapshot.ref, snapshot.texts
+            audio = self._audio_until(snapshot.audio_end)
+        else:
+            frame = self.media.video.latest() if early else self.media.video.frame_at(end) or self.media.video.latest()
+            if frame is None:
+                return
+            capture, basis = self.media.stamp(frame)
+            ref = FrameRef(capture, frame.width, frame.height, frame.seq, basis)
+            audio = self._audio(end)
+            texts = []
+            if not self._holding(frame):
+                texts, self._texts, self._fresh_after = self._texts, [], None
         timing = UnitTiming(index, end, frame.seq, ref.capture_ntp_ms, behind=behind, early=early)
         self.timings.append(timing)
         image = frame.image()
         self._decided_on[end] = (ref, image)
         while len(self._decided_on) > DECIDED_ON_UNITS:
             del self._decided_on[next(iter(self._decided_on))]
-        audio = self._audio(end)
         timing.audio_rms = 0.0 if audio is None else float(np.sqrt(np.mean(np.square(audio))))
-        texts = []
-        if not self._holding(frame):
-            texts, self._texts, self._fresh_after = self._texts, [], None
         timing.fed = list(texts)
         loop = asyncio.get_running_loop()
         events: asyncio.Queue = asyncio.Queue()
@@ -231,7 +299,7 @@ class Engine:
 
         decided = (ref, image)
         started = time.perf_counter()
-        task = loop.run_in_executor(None, work)
+        self._worker = loop.run_in_executor(None, work)
         failed = False
         while True:
             event, at = await events.get()
@@ -252,7 +320,7 @@ class Engine:
                 await self._send(self.parser.feed(event.text, decided[0]), timing, *decided)
             elif isinstance(event, TurnEnd) and not self._interrupted:
                 await self._send(self.parser.finish_line(), timing, *decided)
-        await task
+        await self._worker
         if self.silent is not None and audio is not None and timing.listened and not timing.text and not failed:
             self.silent()
 
@@ -321,6 +389,14 @@ class Engine:
         moved = [min(max(round(point[0]), 0), width - 1), min(max(round(point[1]), 0), height - 1)]
         record["to"] = moved
         return {**update, "command": {**update["command"], "at": moved}}
+
+    def _audio_until(self, end_index: int) -> np.ndarray | None:
+        start = self._audio_next
+        assert start is not None and start <= end_index
+        chunk = self.media.audio.read(start, end_index)
+        self._audio_next = end_index
+        self.overwritten_samples += (chunk.start_index if chunk else end_index) - start
+        return chunk.float32() if chunk else None
 
     def _audio(self, end: float) -> np.ndarray | None:
         ring = self.media.audio

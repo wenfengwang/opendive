@@ -32,12 +32,14 @@ def main() -> None:
     parser.add_argument("--audio-prefetch", type=int, help="complete audio packets the jitter buffer waits for before it releases one (aiortc's default 4, about 60 ms); "
                                                            "fewer hear the end of speech sooner but leave less room for reordered packets")
     parser.add_argument("--media-log", type=float, default=0.0, help="log resolution, fps, bitrate and clock offset every N seconds")
-    parser.add_argument("--backend", choices=["script", "minicpm", "qwen", "cascade"], default="script")
+    parser.add_argument("--backend", choices=["script", "minicpm", "native", "qwen", "cascade"], default="script")
+    parser.add_argument("--native-checkpoint", type=Path, help="native export directory containing layout.json and adapter/")
+    parser.add_argument("--native-max-output", type=int, default=48, help="native token budget per step including the terminator")
     parser.add_argument("--model", default="openbmb/MiniCPM-o-4_5", help="MiniCPM-o weights directory or Hugging Face id")
     parser.add_argument("--grounder-url", help="grounding server (python -m sd_server.grounding.serve): the model describes targets and the grounder finds them")
     parser.add_argument("--window", choices=["off", "basic", "context"], default="basic", help="MiniCPM-o's sliding window over its context cache")
     parser.add_argument("--lora", help="PEFT adapter directory for the MiniCPM-o language model, merged at load")
-    parser.add_argument("--unit-seconds", type=float, default=1.0, help="media time per model step")
+    parser.add_argument("--unit-seconds", type=float, help="media time per model step (default 0.2 for native, 1 otherwise)")
     parser.add_argument("--result-frame-wait", type=float, help="seconds command results may wait for a frame captured after they arrived, which then starts a unit at once; "
                                                                "0 feeds them at the next unit boundary with whatever frame there is (default 0.3, 0 for minicpm)")
     parser.add_argument("--track-lead", type=float, help="move clicks with a target that moved between their frame and the newest frames, led by this many seconds "
@@ -84,6 +86,15 @@ def main() -> None:
     if args.token is None and not _loopback(args.host):
         parser.error("--host other than loopback needs --token or --token-file")
 
+    if args.backend == "native":
+        if args.max_sessions not in (None, 1) or args.audio_rate != 16000:
+            parser.error("native requires one session and 16000 Hz audio")
+        if args.track_lead is not None or args.grounder_url or args.result_batch_wait or args.result_frame_wait or args.lora:
+            parser.error("native uses direct actions, fixed steps and --native-checkpoint only")
+        args.max_sessions = 1
+    if args.unit_seconds is None:
+        args.unit_seconds = 0.2 if args.backend == "native" else 1.0
+
     logging.basicConfig(level=logging.INFO)
     sink = None
     if args.record:
@@ -102,6 +113,18 @@ def main() -> None:
         remote = RemoteGrounder(args.grounder_url)
         grounder = lambda: remote
     system_prompt = GROUNDED_PROMPT if grounder else SYSTEM_PROMPT
+    if args.backend == "native":
+        from .native.backend import NativeBackend
+
+        loaded = NativeBackend(args.model, checkpoint=args.native_checkpoint, step_seconds=args.unit_seconds,
+                               max_new_tokens=args.native_max_output)
+        backend = lambda: loaded
+        engine = loaded.engine_config()
+        system_prompt = ""
+    else:
+        wait = args.result_frame_wait if args.result_frame_wait is not None else 0.0 if args.backend == "minicpm" else 0.3
+        engine = EngineConfig(unit_seconds=args.unit_seconds, result_frame_wait=wait,
+                              result_batch_wait=args.result_batch_wait, track_lead=args.track_lead)
     if args.backend == "qwen":
         from .model.qwen_turn import SYSTEM_PROMPT as QWEN_PROMPT, qwen_backend
 
@@ -122,8 +145,7 @@ def main() -> None:
             image_longest=args.exec_image, **speed)
     app = create_app(token=args.token, script=partial(default_script, args.step_delay), record=sink,
         media=MediaConfig(audio_sample_rate=args.audio_rate, audio_prefetch=args.audio_prefetch), media_log_interval=args.media_log,
-        backend=backend, grounder=grounder, system_prompt=system_prompt, engine=EngineConfig(unit_seconds=args.unit_seconds, result_frame_wait=args.result_frame_wait if args.result_frame_wait is not None else 0.0 if args.backend == "minicpm" else 0.3,
-            result_batch_wait=args.result_batch_wait, track_lead=args.track_lead),
+        backend=backend, grounder=grounder, system_prompt=system_prompt, engine=engine,
         max_sessions=args.max_sessions if args.max_sessions is not None else 1 if args.backend == "minicpm" else None,
         public_address=args.public_address, udp_ports=args.udp_ports,
     )
