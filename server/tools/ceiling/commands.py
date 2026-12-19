@@ -3,9 +3,21 @@
 import hashlib
 import json
 import re
+from functools import partial
 
 POINT = r'(?:0|[1-9][0-9]{0,2}|1000)'
 LINE = re.compile(rf'(?:click {POINT},{POINT}|scroll -?(?:[1-9][0-9]{{0,2}}|1000)|finish)')
+SHORT_TYPE = re.compile(r'type "[A-Za-z0-9一-鿿-]{1,6}"')
+TYPE_HINT = 'type "TEXT"  (append to the focused field, 1..6 ASCII letters, digits, hyphens or Chinese characters U+4E00..U+9FFF)\n'
+
+
+def prefix_contract(template: str, *, short_type: bool):
+    if type(short_type) is not bool:
+        raise ValueError('short_type must be a boolean')
+    grammar = LINE.pattern + '|<wait>'
+    if short_type:
+        grammar += '|' + SHORT_TYPE.pattern
+    return template.format(short_type=TYPE_HINT if short_type else ''), partial(_decode, grammar=re.compile(grammar))
 
 
 def instruction(history: tuple[str, ...]) -> str:
@@ -26,6 +38,10 @@ def generation_sha256(ids):
 
 
 def decode(raw: str, *, prefilled=False) -> dict:
+    return _decode(raw, grammar=LINE, prefilled=prefilled)
+
+
+def _decode(raw: str, *, grammar, prefilled=False) -> dict:
     value = '<think>' + raw if prefilled else raw
     tags = re.findall(r'(?i)<\s*/?\s*think\b[^>]*>?', value)
     error = None
@@ -41,5 +57,6 @@ def decode(raw: str, *, prefilled=False) -> dict:
     text = raw.strip(' \r\n')
     refusal = text.lower() in ('refuse', 'refusal')
     unsupported = bool(re.match(r'(?i)^(?:ask|wait|say|type|press|hotkey|drag|move|double|rclick|release)\b|^<wait>', text))
-    return dict(raw=raw, line=text if not error and LINE.fullmatch(text) else None, refusal=refusal, unsupported=unsupported,
+    line = text if not error and grammar.fullmatch(text) else None
+    return dict(raw=raw, line=line, refusal=refusal, unsupported=unsupported and line is None,
                 failure=text.lower() == 'failure', boundary_error=error)

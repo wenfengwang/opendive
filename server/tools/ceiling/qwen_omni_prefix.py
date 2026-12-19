@@ -13,7 +13,7 @@ from PIL import Image
 from sd_server.native.layout import RATE, WAIT, Step
 
 from . import qwen_omni as omni
-from .commands import generation_sha256
+from .commands import generation_sha256, prefix_contract
 
 _MAX_SAMPLES = 30 * RATE
 _CONTEXT = 32768
@@ -27,6 +27,7 @@ _HEADER = _USER + (
     '<wait>  (not ready, stopped, or awaiting feedback)\n'
     'click X,Y  (left click; integer coordinates 0..1000 over the entire image, top left 0,0)\n'
     'scroll DY  (integer pixels, 1..1000 down, -1..-1000 up)\n'
+    '{short_type}'
     'finish  (only when the task is complete)\n'
     'Use decimal integers without plus signs or leading zeros. If you refuse, output refuse.\n'
 )
@@ -58,7 +59,7 @@ def _isolated(tower):
     return IsolatedAudio().eval()
 
 
-def factory(model: Path):
+def factory(model: Path, *, short_type: bool = False):
     processor, thinker = omni._load(model)
     import torch
 
@@ -74,7 +75,8 @@ def factory(model: Path):
         return output.cpu().numpy()
 
     def new_policy():
-        return PrefixPolicy(processor, generate, context=thinker.config.text_config.max_position_embeddings)
+        return PrefixPolicy(processor, generate, context=thinker.config.text_config.max_position_embeddings,
+                            short_type=short_type)
 
     return new_policy
 
@@ -119,11 +121,11 @@ def _media(processor, inputs, images, pcm, spans):
 class PrefixPolicy:
     """Serial, single episode. A failed input closes the episode rather than skipping a gap."""
 
-    def __init__(self, processor, generate, *, context):
+    def __init__(self, processor, generate, *, context, short_type: bool = False):
         self._processor = processor
         self._generate = generate
         self._context = min(context, _CONTEXT)
-        self._prompt = _HEADER
+        self._prompt, self._parse = prefix_contract(_HEADER, short_type=short_type)
         self._images = []
         self._rgb = None
         self._ends = []
@@ -229,9 +231,7 @@ class PrefixPolicy:
             output = self._generate(inputs, stopped)
             trace['inference_ms'] = (time.perf_counter() - before) * 1000
             if not stopped() and output.ndim == 2 and output.shape[0] == 1 and np.array_equal(output[:, :size], ids):
-                result = omni._answer(tokenizer, output[0, size:].tolist())
-                if result['raw'].strip(' \r\n') == WAIT and not result['boundary_error'] and not result['truncated']:
-                    result.update(line=WAIT, unsupported=False)
+                result = omni._answer(tokenizer, output[0, size:].tolist(), parse=self._parse)
 
         # Decode outside the lock. Cancellation and the validated action commit are mutually exclusive.
         with self._commit:

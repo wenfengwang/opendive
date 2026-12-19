@@ -28,6 +28,21 @@ def play(variant, *lines):
     return probe.episode(replace(BASE, variant=variant), policy)
 
 
+@pytest.mark.parametrize('raw', [
+    'type "Z"', 'type "梅a9-一鿿"', 'type ""', 'type "1234567"', 'type "Z', 'type Z', 'type "a b"',
+    'type "Z";finish', 'type "Z"\nclick 3,4', 'refuse\ntype "Z"', '<wait>type "Z"', 'type "z"type "z"',
+    'type "x\x00y"', 'type "x\ty"', 'type "x\ny"', 'type "x\ry"', 'type "x‮y"', 'type "x​y"',
+    'type "x\\ny"', 'type "<|a|>"', 'type "Ａ"', 'type "９"', 'type "x_y"', '<think></think>type "Z"',
+])
+def test_prefix_type_is_explicit_and_uses_the_focus_grammar(raw):
+    default, ordinary = commands.prefix_contract('{short_type}', short_type=False)
+    extra, typed = commands.prefix_contract('{short_type}', short_type=True)
+    assert not default and extra in probe.instruction(()) and extra not in commands.instruction(())
+    assert ordinary(raw)['line'] is commands.decode(raw)['line'] is None
+    expected = raw if raw in ('type "Z"', 'type "梅a9-一鿿"') else None
+    assert typed(raw)['line'] == probe.decode(raw)['line'] == expected
+
+
 def test_probe_does_not_change_the_full_request_protocol():
     assert commands.decode(TYPE)['unsupported'] and commands.decode(TYPE)['line'] is None
     assert commands.decode('scroll 10')['line'] == 'scroll 10'

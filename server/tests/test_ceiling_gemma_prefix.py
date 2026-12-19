@@ -9,6 +9,8 @@ import numpy as np
 import pytest
 from PIL import Image
 
+from ceiling.commands import TYPE_HINT
+from ceiling.gemma_av import _result
 from ceiling.gemma_prefix import Policy, factory
 from sd_server.native.layout import WAIT, Step
 
@@ -82,6 +84,48 @@ def policy_for(*answers, **kwargs):
 
     policy._generate = generate
     return policy
+
+
+def test_short_type_changes_only_opted_in_prompts_and_commits_once():
+    line = 'type "k-4杏"'
+    step = Step(WAVE[:3201], SCREEN)
+    normal = policy_for(line)
+    full = _result(normal.processor.tokenizer, encode(line) + [106], thinking=False)
+    assert full['unsupported'] and full['line'] is None
+    bad = normal.decide(step)
+    assert bad['unsupported'] and bad['line'] is None and bad['held_samples'] == 1
+    prompt = normal.processor.calls[0][0]
+    assert 'type "' not in prompt and '{short_type}' not in prompt
+    with pytest.raises(ValueError):
+        policy_for(line, short_type='false')
+    p = policy_for(line, WAIT, 'scroll -9', short_type=True)
+    accepted = p.decide(step)
+    assert accepted['line'] == line and not accepted['unsupported'] and accepted['action_padding'] == 639
+    first = p.processor.calls[0][0]
+    assert line not in first and first.count('type "TEXT"') == 1
+    assert first.replace(TYPE_HINT, '') == prompt
+    assert p.decide(Step(WAVE[3201:3840], results=('received',)))['line'] == WAIT
+    assert p.decide(Step(WAVE[-1:]))['line'] == 'scroll -9'
+    final = p.processor.calls[-1][0]
+    assert final.count(line) == 1 and final.index(line) < final.index('received')
+    assert 'model\n<wait>' not in final and final.count('<|turn>model') == 2
+
+
+@pytest.mark.parametrize('body', [encode('type "K"'), [100, *encode('type "K"'), 106],
+                                  'type "K"\nfinish', 'type "K"<|tool', '<think>x</think>type "K"', 'type "a\x00b"'])
+def test_type_never_salvaged_from_bad_boundaries(body):
+    p = policy_for(body, WAIT, short_type=True)
+    result = p.decide(Step(WAVE[:3201], SCREEN))
+    assert result['line'] is None and result['invalid'] and result['held_samples'] == 1
+    assert p.decide(Step(WAVE[3201:]))['audio_segments'] == [3841]
+    assert p.processor.calls[-1][0].count('<|turn>model') == 1
+
+
+def test_type_requires_terminator_inside_explicit_generation_budget():
+    line = 'type "Z"'
+    p = policy_for(line, short_type=True, max_new_tokens=len(encode(line)))
+    bad = p.decide(Step(WAVE, SCREEN))
+    assert bad['truncated'] and bad['stop_reason'] == 'length' and bad['line'] is None
 
 
 def test_no_end_signal_or_synthetic_empty_audio_and_no_duplicate_reads():
@@ -185,17 +229,18 @@ def test_finish_closes_the_recording_before_another_step_can_run():
     assert len(p.processor.calls) == 1
 
 
-def test_interrupt_during_final_decode_prevents_finish_and_leaves_tail_open(monkeypatch):
-    p = policy_for('finish', WAIT)
+@pytest.mark.parametrize(('short_type', 'line'), [(False, 'finish'), (True, 'type "杏"')])
+def test_interrupt_during_final_decode_prevents_commit_and_leaves_tail_open(monkeypatch, short_type, line):
+    p = policy_for(line, WAIT, short_type=short_type)
     decode = p.processor.tokenizer.decode
 
-    def interrupt_on_finish(ids, **kwargs):
+    def interrupt_on_answer(ids, **kwargs):
         answer = decode(ids, **kwargs)
-        if answer == 'finish':
+        if answer == line:
             p.interrupt()
         return answer
 
-    monkeypatch.setattr(p.processor.tokenizer, 'decode', interrupt_on_finish)
+    monkeypatch.setattr(p.processor.tokenizer, 'decode', interrupt_on_answer)
     stopped = p.decide(Step(WAVE[:3201], SCREEN))
     assert stopped['interrupted'] and stopped['line'] is None and not stopped['raw']
     assert stopped['held_samples'] == 1 and stopped['sealed_padding'] == 0

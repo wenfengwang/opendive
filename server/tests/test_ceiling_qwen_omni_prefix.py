@@ -7,6 +7,7 @@ import pytest
 from PIL import Image
 
 from ceiling import qwen_omni_prefix as prefix
+from ceiling.commands import TYPE_HINT
 from sd_server.native.layout import Step, WAIT
 
 EOS = 151645
@@ -38,9 +39,9 @@ class Tokenizer:
 
 
 class Lab:
-    def __init__(self, *answers, context=65536):
+    def __init__(self, *answers, context=65536, **kwargs):
         self.tokenizer = Tokenizer()
-        self.policy = prefix.PrefixPolicy(self, self.generate, context=context)
+        self.policy = prefix.PrefixPolicy(self, self.generate, context=context, **kwargs)
         self.answers = iter(answers)
         self.calls, self.clips, self.colors = [], [], []
         self.damage = None
@@ -80,6 +81,47 @@ class Lab:
             return np.array([[1, EOS]])
         generated = [*map(ord, answer), EOS] if isinstance(answer, str) else answer
         return np.array([[*ids, *generated]])
+
+
+def test_short_type_is_opt_in_before_generation_and_only_commits_the_final_line():
+    line = 'type "梨-a7"'
+    step = Step(audio(3201), screen())
+    normal = Lab(line)
+    full = prefix.omni._answer(normal.tokenizer, [*map(ord, line), EOS])
+    assert full['unsupported'] and full['line'] is None
+    bad = normal.policy.decide(step)
+    assert bad['unsupported'] and bad['line'] is None
+    prompt = normal.calls[0][0]
+    assert 'type "' not in prompt and '{short_type}' not in prompt
+    with pytest.raises(ValueError):
+        Lab(line, short_type=1)
+    body = [151667, *map(ord, 'private'), 151668, *map(ord, '\n' + line), EOS]
+    lab = Lab(body, WAIT, 'scroll -8', short_type=True)
+    first = lab.policy.decide(step)
+    assert first['line'] == line and not first['unsupported'] and 'private' not in str(first)
+    initial = lab.calls[0][0]
+    assert line not in initial and initial.count('type "TEXT"') == 1
+    assert initial.replace(TYPE_HINT, '') == prompt
+    assert lab.policy.decide(Step(audio(639), results=('received',)))['line'] == WAIT
+    more = lab.policy.decide(Step(audio(1)))
+    assert more['line'] == 'scroll -8' and more['audio_spans'][0] == first['audio_spans'][0]
+    final = lab.calls[-1][0]
+    assert final.count(line) == 1 and final.index(line) < final.index('received')
+    assert 'private' not in final and final.count('<|im_start|>assistant') == 2
+
+
+@pytest.mark.parametrize('body', [list(map(ord, 'type "A"')), [EOS, *map(ord, 'type "A"'), EOS],
+                                  [151667, 151668, *map(ord, 'type "A"'), EOS], 'type "A"\nfinish',
+                                  'type "A"<|im_end|>', 'type "a\x00b"', 'replace'])
+def test_type_is_not_recovered_from_bad_boundaries(body):
+    lab = Lab(body, WAIT, short_type=True)
+    result = lab.policy.decide(Step(audio(), screen()))
+    assert result['line'] is None and result['invalid']
+    if body == 'replace':
+        assert result['stop_reason'] == 'generation_prefix_mismatch'
+    else:
+        assert lab.policy.decide(Step(audio()))['line'] == WAIT
+        assert lab.calls[-1][1] == [40] and lab.calls[-1][0].count('<|im_start|>assistant') == 1
 
 
 def test_committed_boundary_survives_feedback_frame_and_639_more_samples():
@@ -136,10 +178,10 @@ def test_rejected_decision_only_keeps_observation(body):
     assert lab.calls[-1][1] == [40] and lab.calls[-1][0].count('<|im_start|>assistant') == 1
 
 
-@pytest.mark.parametrize('line', ['click 3,20', 'finish'])
+@pytest.mark.parametrize(('short_type', 'line'), [(False, 'click 3,20'), (False, 'finish'), (True, 'type "杏"')])
 @pytest.mark.parametrize('reason', ['interrupted', 'timeout'])
-def test_stop_during_final_decode_or_validation_does_not_commit(monkeypatch, line, reason):
-    lab = Lab(line, 'click 4,5')
+def test_stop_during_final_decode_or_validation_does_not_commit(monkeypatch, short_type, line, reason):
+    lab = Lab(line, 'click 4,5', short_type=short_type)
     now = 0
     monkeypatch.setattr(prefix, 'time', SimpleNamespace(perf_counter=lambda: now))
     obj, name = (lab.tokenizer, 'decode') if line != 'finish' else (prefix.omni, '_answer')

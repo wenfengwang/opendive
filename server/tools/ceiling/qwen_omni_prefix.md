@@ -22,8 +22,14 @@ for samples, new_frame, reports in arrivals:
 
 - `samples` 是本拍新增的 16 kHz 单声道 float32 一维数组，不是累计波形。无声音时传长度为零的数组，不用空包标记结束。`new_frame` 是本拍新收到的 1280×720 RGB 或 `None`。`reports` 只能是已到达的操作回报，不是判分结果。原始像素和波形会被复制，调用方后续修改不会改写过去。
 - `Step` 没有拍内时间戳。同拍按 `native.layout` 排成回报、新图、声音、决策。若一批声音在画面之前到达，先送声音，再送画面，不能把两者合成同拍。后续的真实新画面必须由观测方送入，不推断操作已完成，不把旧录屏当作新动作造成的结果。
-- `line` 只可能是 `<wait>`、`click X,Y`、`scroll DY`、`finish` 或 `None`。`raw` 只保留最终回答；使用整句的结束符、思考标记和命令检查。仅合法动作进入助手历史。等待、非法、多条、截断及 `policy.interrupt()` 取消的回答都不提交，已收观测仍在。没有新观测、尚无图或累计真实样本不超过 200 时，`evaluated=False`、`line=None`，这不算模型选择等待。另看 `invalid`、`truncated`、`interrupted`、`stop_reason` 和 `boundary_error`。
+- 默认合同不变：`line` 只可能是 `<wait>`、`click X,Y`、`scroll DY`、`finish` 或 `None`。`raw` 只保留最终回答；使用整句的结束符、思考标记和命令检查。仅合法动作进入助手历史。等待、非法、多条、截断及 `policy.interrupt()` 取消的回答都不提交，已收观测仍在。没有新观测、尚无图或累计真实样本不超过 200 时，`evaluated=False`、`line=None`，这不算模型选择等待。另看 `invalid`、`truncated`、`interrupted`、`stop_reason` 和 `boundary_error`。
 - 每局最多 480000 个真实样本（30 秒），上下文取 32768 和模型上限中的较小值，预留 4096 个输出位置；非法输入、输入不完整和超限关闭本局，不裁剪、跳拍或重置继续。生成截断只拒绝该次输出。每拍有 120 秒协作式时限，预处理结束、生成步间、生成返回后和最终解码校验结束后检查，不能强杀已在执行的算子。`interrupt()` 与动作提交共用一把锁。先取消或在提交时已超时，就不返回动作、不写助手历史，`finish` 也不会关闭本局；先提交则不追溯撤销。下一拍独立计时并清除中断。不是实时调度器。
+
+## 可选的短文本输入
+
+仅限离线研究，禁止真实执行。调用 `factory(Path(snapshot), short_type=True)` 或直接构造 `PrefixPolicy(processor, generate, context=limit, short_type=True)`，才会在原有动作之外接受单行 `type "TEXT"`。双引号内限 1～6 个 ASCII 字母、数字、连字符或 U+4E00～U+9FFF 汉字，表示向当前焦点追加文本。不改变整句合同。
+
+提示和合法语法在生成前一起选定，不能看到回答后再放行。只有通过结束符和边界检查的完整动作才写入历史一次，不能从拒绝、截断或中断的回答中提取动作。与 Gemma 的同题对照见[三局开发录制的覆盖范围](gemma_prefix.md#三局开发录制的覆盖范围)。
 
 ## 声音与动作的相对位置
 
