@@ -148,3 +148,5 @@
 - 2026-12-18 23:1x UTC: merged eval2 (pipeline final baseline archive; SCOREBOARD conflict resolved keeping both sides' rows) and x1b (archive). Owner asked what the pipeline route cost: at least about 36 GPU machine-hours today (single RTX PRO 6000; about 9 of them idle after agents died), about 60-65 USD at a third-party spot price (待确认), Gemini 8 USD for the red brain against the pipeline blue, about 20 sub-agents. Owner says he had forbidden this direction earlier; I found no such statement in this session's records or memory and told him so. Added an in-VM idle-shutdown watchdog rule to agent-rules.md (x1b found its watchdog never ran because pgrep -f matched itself).
 
 - 2026-12-19 01:18 UTC：原生单模型四路因服务端 503 中断，已核对 10 台 GPU 机和 3 台 CPU 机全部 TERMINATED。恢复底座选型、数据录制、训练与推理共用输入编码三路的轻量工作，评测等接口就绪；去掉重复调度，不重启级联路线。
+
+- 2026-12-19 01:18 UTC：上条的恢复是尝试，三路均在数秒内再次收到 HTTP 503（无可用账号），未恢复执行。未开机。下轮先用一路验证服务可用，再分批恢复。
