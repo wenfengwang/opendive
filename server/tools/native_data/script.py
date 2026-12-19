@@ -264,7 +264,8 @@ class Script:
                 raise Excluded("question not visible")
             self.speak("question", self.start, "question")
         if self.scene.grants:
-            self.parts = (k for k in self.scene.lines if k != "question")
+            deferred = {f"cue{i}" for i in range(len(self.scene.task.cues()))}
+            self.parts = (k for k in self.scene.lines if k != "question" and k not in deferred)
             self.heard = 0
             self.play(self.request_start)
             return
@@ -295,8 +296,12 @@ class Script:
         if self.goal is None or now < self.until:
             return WAIT
         cues = task.cues()
+        if scene.grants and self.cue and self.heard < len(self.utterances):
+            return WAIT
         if self.cue < len(cues) and cues[self.cue][1](obs):
-            goal_id = scene.members[self.cue + 1] if scene.members else f"{task.id}:{self.cue + 1}"
+            goal_id = None
+            if not scene.grants:
+                goal_id = scene.members[self.cue + 1] if scene.members else f"{task.id}:{self.cue + 1}"
             self.speak(f"cue{self.cue}", now + round(max(task.cue_delay, 0.4) * RATE), goal_id)
             self.cue += 1
             return WAIT

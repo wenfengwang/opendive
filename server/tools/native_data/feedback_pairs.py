@@ -24,6 +24,12 @@ def paired(seeds):
             for parity, lang in enumerate(("en", "zh")) for a, b in PAIRS}
 
 
+def complete_groups(seeds, cases, name):
+    groups = {seed // len(cases) for seed in seeds}
+    require(len(set(seeds)) == len(seeds) == len(groups) * len(cases), f"incomplete {name} group")
+    return {lang: sum(g % 2 == parity for g in groups) for parity, lang in enumerate(("en", "zh"))}
+
+
 def check_prefix(history, decisions, step, target):
     history.update(step.audio.tobytes())
     history.update(dump((step.frame is not None, step.results)).encode())

@@ -10,8 +10,9 @@ from closed_loop.world import SPECS
 from native_data import batch, focus_pairs, partition
 from native_data.capture import record
 from native_data.episode import WAIT, dump, rows
-from native_data.focus_pairs import CASES, check_recording, focus_scene
+from native_data.focus_pairs import CASES, TACTICS, check_recording, focus_scene
 from native_data.isolation import Boundary, Excluded, signature
+from native_data.overlap import coverage
 from native_data.sound import CheckedClips
 from native_train.data import read_steps
 from route_c import gen
@@ -145,6 +146,7 @@ async def test_same_request_needs_current_visual_evidence(start, tmp_path, bound
                           focus_pairs=tuple(range(start, start + len(CASES))))
     monkeypatch.setattr(batch, "clips_for", clips)
     assert batch.verify(cli, boundary) == sum(len(r.steps) for r in runs)
+    assert coverage(tmp_path / "train")["episodes"] == dict.fromkeys(TACTICS, 1)
     args = options(focus_pairs=(start, len(CASES)), dev_voices=(0, 0), recorded=[("focus_pairs", tmp_path)])
     read = partition.read_root
     monkeypatch.setattr(partition, "read_root", lambda root, *a: [] if root == args.pilot else read(root, *a))

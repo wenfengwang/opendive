@@ -2,7 +2,6 @@
 
 import hashlib
 import random
-from collections import Counter
 from dataclasses import dataclass
 
 import numpy as np
@@ -11,20 +10,19 @@ from route_c import gen
 from voices.bank import read_specs
 
 from .episode import WAIT, require
-from .feedback_pairs import check_prefix
+from .feedback_pairs import check_prefix, complete_groups
 from .isolation import VOICES, Excluded
 from .script import SCREEN, Line, Scenario, split_for_seed
 
 CASES = ("empty", "ready", "other", "filled", "reveal", "reverse", "complete")
+TACTICS = tuple("focus_" + case for case in CASES)
 FOLDED = ("reveal", "reverse", "complete")
 FIELDS = (("Terrain", "地形"), ("Vegetation", "植被"))
 WORDS = ((("canyon", "峡谷"), ("plateau", "高原")), (("bamboo", "竹林"), ("clover", "三叶草")))
 
 
 def complete(seeds):
-    sizes = Counter(seed // len(CASES) for seed in seeds)
-    require(all(n == len(CASES) for n in sizes.values()), "incomplete focus group")
-    return {lang: sum(g % 2 == parity for g in sizes) for parity, lang in enumerate(("en", "zh"))}
+    return complete_groups(seeds, CASES, "focus")
 
 
 def reserved_voices(reserved):
@@ -81,6 +79,10 @@ class FocusScene(Scenario):
     other: str
     word: str
     colors: dict
+
+    @property
+    def output_text(self):
+        return self.word
 
     @property
     def folded(self):
@@ -177,5 +179,5 @@ def focus_scene(seed, boundary, *, split="train"):
     boundary.text(word)
     line = Line(request, voice, rng.choice((.9, 1., 1.1)))
     colors = {k: ImageColor.getrgb(spec["theme"]["vars"][k]) for k in ("accent", "card", "input")}
-    return FocusScene(task, seed, "focus_" + case, {"request": line}, "clean", grants={"request": task},
+    return FocusScene(task, seed, TACTICS[index], {"request": line}, "clean", grants={"request": task},
                       pair_seed=base, frame_gap=1, case=case, field=field["id"], other=other["id"], word=word, colors=colors)

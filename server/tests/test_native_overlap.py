@@ -1,7 +1,7 @@
 import pytest
 
 from native_data.episode import RATE, WAIT, dump
-from native_data.overlap import activity, coverage, intervals
+from native_data.overlap import DEV_TACTICS, activity, coverage, intervals
 
 
 def turn(start, end, key="request", speaker="user"):
@@ -47,6 +47,18 @@ def test_overlap_grouping_and_privacy(tmp_path):
         dict(tactic="bystander", window="bystander+user.request", ongoing="bystander", wait=1),
         dict(tactic="bystander", window="none", ongoing="none", wait=1),
     ]
+
+
+@pytest.mark.parametrize("split,tactic", [("dev", "focus_ready"), ("dev", "clarify_explicit_april"),
+                                          ("train", "focus_unknown"), ("train", "clarify_unknown"), ("train", DEV_TACTICS[0])])
+def test_unknown_and_cross_split_tactics_rejected(tmp_path, split, tactic):
+    root = tmp_path / split / "native-private"
+    root.mkdir(parents=True)
+    (root / "meta.json").write_text(dump(dict(split=split, tactics=[tactic])))
+    (root / "episode.json").write_text(dump(dict(success=True, utterances=[turn(0, .2)], takeover=[])))
+    (root / "steps.jsonl").write_text(dump(dict(t0=0, t1=.2, target=WAIT)))
+    with pytest.raises(ValueError, match="unexpected episode"):
+        coverage(root.parent)
 
 
 def test_sustained_requires_a_whole_step_both_sides_of_decision(tmp_path):
