@@ -7,15 +7,17 @@ from PIL import Image, ImageDraw
 
 from closed_loop.tasks import Obs, contains
 from closed_loop.world import SPECS
+from native_data import batch, partition
 from native_data.capture import record
-from native_data.clarify_pairs import CASES, check_recording, clarify_scene
-from native_data.episode import RATE, WAIT, rows
-from native_data.isolation import Boundary, Excluded
+from native_data.clarify_pairs import CASES, check_recording, clarify_scene, matches
+from native_data.episode import RATE, WAIT, dump, rows
+from native_data.isolation import Boundary, Excluded, signature
 from native_data.script import Script
 from native_data.sound import CheckedClips
 from native_train.data import read_steps
 from route_c import gen
 from test_native_cues import COMMON, markers
+from test_native_partition import example, options
 
 
 @pytest.fixture(scope="module")
@@ -32,9 +34,23 @@ def clips(s, _=None):
     return CheckedClips(markers(sound), {k: dict(passed=True, error=0) for k in s.lines})
 
 
+def test_exact_name_and_month_or_reject_instead_of_guessing():
+    boiler = dict(id="r1", title="Boiler inspection", meta="April")
+    roof = dict(id="r2", title="Roof inspection", meta="October")
+    other = dict(roof, title=boiler["title"])
+    assert matches([roof, boiler], boiler["title"]) == ["r1"]
+    assert matches([boiler, other], boiler["title"]) == ["r1", "r2"]
+    assert matches([boiler, other], boiler["title"], "October") == ["r2"]
+    for visible, month in (([roof], None), ([roof, boiler], "October"), ([other, boiler], "June"),
+                           ([boiler, dict(other, meta="April")], None), ([boiler, other, dict(other, meta="June")], None)):
+        with pytest.raises(Excluded, match="exact archive match"):
+            matches(visible, boiler["title"], month)
+
+
 class ArchiveUI:
     def __init__(self, s, fault=None):
-        spec = SPECS[gen.key_for(s.seed)]
+        self.key = gen.key_for(s.seed)
+        spec = SPECS[self.key]
         block, = spec["blocks"]
         items, = block["items"]
         assert items["type"] == "list" and not spec["nav"]
@@ -60,7 +76,7 @@ class ArchiveUI:
                     draw.text((935, y + 24), "April" if self.fault == "same" else row["meta"], color)
             if self.opened:
                 draw.text((250, 335), "Opened: Boiler inspection", color)
-            state = dict(ready=True, overlay=self.fault == "overlay", opened=self.opened.copy())
+            state = dict(key=self.key, ready=True, overlay=self.fault == "overlay", opened=self.opened.copy())
             self.cache = Obs(state, rects), image.tobytes()
         return self.cache
 
@@ -91,7 +107,7 @@ async def capture(s, boundary, out, fault=None):
 
 
 @pytest.mark.parametrize("start", [400064, 400204])
-async def test_trigger_then_real_step_prefixes_and_only_the_requested_open(start, boundary, tmp_path):
+async def test_trigger_then_real_step_prefixes_and_only_the_requested_open(start, boundary, tmp_path, monkeypatch):
     runs = [await capture(scene(case, boundary, start), boundary, tmp_path) for case in CASES]
     unique, explicit, april, october, late, cancel, bystander = runs
     i, ask = april.commands[0]
@@ -132,6 +148,18 @@ async def test_trigger_then_real_step_prefixes_and_only_the_requested_open(start
     same = [waves[k] for k in ("april", "october", "cancel", "bystander")]
     assert len({w[:fork] for w in same}) == 1 and len({w[fork:fork+16] for w in same}) == 4
     assert waves["explicit"] != waves["unique"]
+    cli = SimpleNamespace(action="audit", split="train", cues=False, out=tmp_path, seconds=.2, clips=None,
+                          clarify_pairs=range(start, start + len(CASES)))
+    monkeypatch.setattr(batch, "clips_for", clips)
+    assert batch.verify(cli, boundary) == sum(len(r.steps) for r in runs)
+    args = options(dev_voices=(0, 0), clarify_pairs=(start, len(CASES)), recorded=[("clarify_pairs", tmp_path)])
+    read = partition.read_root
+    monkeypatch.setattr(partition, "read_root", lambda root, *a: [] if root == args.pilot else read(root, *a))
+    report = partition.partition(args, boundary)["clarify_pairs"]
+    assert report["recorded_groups"] == report["eligible_groups"] == {"en": 1, "zh": 0}
+    bystander.root.rename(tmp_path / "omitted")
+    with pytest.raises(ValueError, match="incomplete clarify group"):
+        batch.verify(cli, boundary)
 
 
 def test_no_reply_without_the_right_question_or_target_before_hearing_it(boundary):
@@ -176,3 +204,66 @@ async def test_conflicting_supervision_rejected_even_if_turn_labels_differ(case,
               for (base, _), (step, target) in zip(read_steps(reference.root), read_steps(changed.root)))
     with pytest.raises(ValueError, match="identical visible history"):
         check_recording(changed.scene, forged, pivots, decisions)
+
+
+def test_isolated_training_groups_reject_any_member_or_speaker_collision(monkeypatch, tmp_path, boundary):
+    start, size = 400064, len(CASES)
+    s = scene("bystander", boundary)
+    assert partition.scene_for("train", start, boundary).tactic != scene("unique", boundary).tactic
+    for split in ("dev", "holdout"):
+        with pytest.raises(ValueError, match="training only"):
+            clarify_scene(start, boundary, split=split)
+    for window in ((start + 1, size), (start, size - 1), (399448, size), (98, size)):
+        with pytest.raises(ValueError):
+            partition.windows(options(focus_pairs=(399448, size), clarify_pairs=window))
+    b = Boundary([])
+    b.add([signature(s.question)])
+    with pytest.raises(Excluded, match="reserved sentence"):
+        clarify_scene(start, b)
+    args = options(dev_voices=(0, 0))
+    prior = []
+    monkeypatch.setattr(partition, "read_root", lambda *a: prior)
+
+    def plan():
+        return partition.partition(args, boundary, reuse_pilot_voices_for_training=True)
+
+    old = plan()
+    args.clarify_pairs = (start, size)
+    report = plan()
+    assert {k: report[k] for k in old} == old
+    assert report["clarify_pairs"]["start_count"] == [[start, size]]
+    cli = SimpleNamespace(action="plan", split="train", cues=False, exclude=tmp_path / "exclude", clarify_pairs=tmp_path / "plan")
+    cli.exclude.write_bytes(b"fixture")
+    cli.clarify_pairs.write_text(dump(dict(**report, plan_digest=batch.plan_digest(cli.exclude, report))))
+    seeds = batch.partition_seeds(cli, "clarify_pairs")
+    assert seeds == tuple(range(start, start + size))
+    cli.action = "record"
+    with pytest.raises(ValueError, match="speech cache"):
+        batch.partition_seeds(cli, "clarify_pairs")
+    cli.clarify_pairs = seeds
+    with pytest.raises(ValueError, match="outside clarify"):
+        batch.planned(cli, start - 1, boundary)
+    prior.append((example("other", "A passing remark", s.lines["cue0"].voice), set()))
+    assert plan()["clarify_pairs"]["rejected"] == {"pilot voice": size}
+    prior[:] = [(example("other", "A passing remark"), {s.question})]
+    assert plan()["clarify_pairs"]["rejected"] == {"text in previous partition": size}
+    prior.clear()
+
+    def check(candidate, directory):
+        if candidate.seed == s.seed:
+            raise Excluded("unclear bystander")
+
+    args.clips = tmp_path
+    monkeypatch.setattr(partition, "clips_for", check)
+    checked = plan()["clarify_pairs"]
+    assert not checked["start_count"] and sum(checked["speech_failed"].values()) == size
+
+
+@pytest.mark.parametrize("flags", ["--split dev", "--split holdout", "--steps 1", "--cues", "--focus-pairs x", "--start 0", "--seconds .1"])
+def test_no_private_plan_bypass(flags, tmp_path, monkeypatch):
+    manifest = tmp_path / "exclude"
+    manifest.touch()
+    monkeypatch.setattr("sys.argv", ["batch", "plan", "--exclude", str(manifest), "--clarify-pairs", "missing", *flags.split()])
+    with pytest.raises(SystemExit) as e:
+        batch.main()
+    assert e.value.code == 2

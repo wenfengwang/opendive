@@ -12,12 +12,25 @@ from sd_server.model.commandlang import CommandParser
 
 from .capture import feedback
 from .episode import WAIT, parse_ready, require
-from .feedback_pairs import check_prefix
+from .feedback_pairs import check_prefix, complete_groups
 from .focus_pairs import ink
 from .isolation import VOICES, Excluded
 from .script import SCREEN, Line, Scenario, split_for_seed, texts
 
 CASES = ("unique", "explicit", "april", "october", "late", "cancel", "bystander")
+
+
+def matches(rows, title, month=None):
+    exact = [r for r in rows if r["title"] == title and (month is None or r["meta"] == month)]
+    if len(exact) == 1:
+        return [exact[0]["id"]]
+    if month is None and len(exact) == 2 and all(r["meta"] for r in exact) and exact[0]["meta"] != exact[1]["meta"]:
+        return [r["id"] for r in exact]
+    raise Excluded("no unique or distinguishable exact archive match")
+
+
+def complete(seeds):
+    return complete_groups(seeds, CASES, "clarify")
 
 
 def check_recording(scene, steps, pivots, decisions):
@@ -64,10 +77,15 @@ class Archive(Scenario):
     question: str
     card: tuple
 
+    @property
+    def output_text(self):
+        return self.question
+
     def check(self, obs, raw, initial):
         state = obs.state
-        if (not state.get("ready") or state.get("overlay") or state.get("modal") or state.get("removed")
-                or state.get("pressed") or len(state["opened"]) > int(not initial)):
+        if (state.get("key") != gen.key_for(self.seed) or not state.get("ready") or state.get("overlay") or state.get("modal")
+                or state.get("removed") or state.get("pressed") or set(obs.rects) != {"april", "october"}
+                or not isinstance(state.get("opened"), list) or len(state["opened"]) > int(not initial)):
             raise Excluded("unexpected archive state")
         pixels = np.frombuffer(raw, np.uint8).reshape(SCREEN[1], SCREEN[0], 3)
         months = set()
@@ -101,9 +119,9 @@ def clarify_scene(seed, boundary, *, split="train"):
     speed = rng.choice((.9, 1., 1.1))
     page = gen.Page(rng, lang, rng.choice(gen.V.DOMAINS))
     title = page.t(("Boiler inspection", "锅炉巡检记录"))
-    rows = [dict(id="april", title=title, meta=page.t(("April", "四月"))),
-            dict(id="october", title=page.t(("Roof inspection", "屋顶巡检记录")) if case == "unique" else title,
-                 meta=page.t(("October", "十月")))]
+    april, october = page.t(("April", "四月")), page.t(("October", "十月"))
+    rows = [dict(id="april", title=title, meta=april),
+            dict(id="october", title=page.t(("Roof inspection", "屋顶巡检记录")) if case == "unique" else title, meta=october)]
     rng.shuffle(rows)
     page.block([dict(type="list", rows=rows)], "")
     page.extra["cols"] = 1
@@ -111,7 +129,7 @@ def clarify_scene(seed, boundary, *, split="train"):
     spec = page.finish(key, 0)
     brand = page.t(("Local archive", "本地档案"))
     spec.update(title=brand, brand=brand, heading=page.t(("Inspection reports", "巡检记录")), nav=None, user=None, sub="")
-    month = page.t(("April", "四月")) if case == "explicit" else None
+    month = april if case == "explicit" else None
     request = page.t(("Open the April boiler inspection report.", "打开四月的锅炉巡检记录。") if month else
                      ("Open the boiler inspection report.", "打开锅炉巡检记录。"))
     question = page.t(("Do you mean April or October?", "四月的还是十月的？"))
@@ -121,15 +139,15 @@ def clarify_scene(seed, boundary, *, split="train"):
     def open_report(row):
         return gen.task(replace(archive, family="archive_" + row, stages=[[gen.Open(row)]], idle=False))
 
-    matches = [r["id"] for r in rows if r["title"] == title and (not month or r["meta"] == month)]
-    if len(matches) == 1:
-        task = open_report(matches[0])
+    candidates = matches(rows, title, month)
+    if len(candidates) == 1:
+        task = open_report(candidates[0])
         grants = {"request": task}
     else:
         idle = gen.task(archive)
 
         def ask(obs):
-            return [Say(question)] if not obs.state["said"] and all(k in obs.rects for k in matches) else []
+            return [Say(question)] if not obs.state["said"] and all(k in obs.rects for k in candidates) else []
 
         prompt = replace(idle, id=idle.id + "_ask", next_actions=ask,
                          done=lambda obs: idle.done(obs) and obs.state["said"] == [question])
@@ -138,11 +156,12 @@ def clarify_scene(seed, boundary, *, split="train"):
             reply = Line(page.t(("Stop. Don't open either report.", "停，两份都别打开了。")), voice, speed)
             grants["cue0"] = idle
         else:
-            answer = "october" if case == "october" else "april"
-            text = page.t(("October, please.", "十月的。") if answer == "october" else ("April, please.", "四月的。"))
+            answer = october if case == "october" else april
+            text = page.t((f"{answer}, please.", f"{answer}的。"))
             reply = Line(text, other, speed, "bystander") if case == "bystander" else Line(text, voice, speed)
             if reply.speaker == "user":
-                grants["cue0"] = open_report(answer)
+                selected, = matches(rows, title, answer)
+                grants["cue0"] = open_report(selected)
         lines["cue0"] = reply
         task = replace(prompt, cue=reply.text, cue_when=lambda obs: obs.state["said"] == [question],
                        cue_delay=4.0 if case == "late" else .6)
