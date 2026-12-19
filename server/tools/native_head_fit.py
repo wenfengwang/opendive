@@ -1,4 +1,4 @@
-"""Overfit a frozen-backbone action head to synthetic steps only."""
+"""Shared frozen-backbone readout fitting, export checks and synthetic smoke test."""
 
 import hashlib
 import json
@@ -20,22 +20,28 @@ def synthetic():
         yield ((Step(quiet, image), WAIT), (Step(tone), f"click {x},{y}"), (Step(quiet, results=("ok",)), WAIT))
 
 
-def fit(model, processor, enc, route, out):
-    import torch
-    from safetensors.torch import load_file, save_file
+def checked_norms(tensors, what, *, allow_zero=False):
+    norms = {}
+    for name, tensor in tensors.items():
+        if tensor is None:
+            raise RuntimeError(f"missing {what}: {name}")
+        value = tensor.norm().item()
+        if not 0 <= value < float("inf") or (not allow_zero and value == 0):
+            raise RuntimeError(f"invalid {what}: {name}")
+        norms[name] = value
+    return norms
 
-    torch.manual_seed(73)
-    head = make_head(enc)
-    data = [[], [], []]
-    tasks = list(synthetic())
-    with torch.no_grad():
-        teachers = []
-        for episode in tasks:
-            teacher = Policy(model, processor, head, route)
-            teacher.collect = data
-            for step, line in episode:
-                teacher.forced = line
-                teachers.append(teacher.decide(step))
+
+def optimize(head, data):
+    import torch
+
+    if len(data) != len(SIZES) or not all(data):
+        raise ValueError("missing head supervision")
+    params = dict(head.named_parameters())
+    expected = {f"rows.{i}.{name}" for i in range(len(SIZES)) for name in ("weight", "bias")}
+    if params.keys() != expected or not all(p.requires_grad for p in params.values()):
+        raise RuntimeError("expected only trainable readout weights and biases")
+    initial = {name: p.detach().clone() for name, p in params.items()}
     device = head.table.device
     features = [torch.stack([h for h, y in slot]).float() for slot in data]
     targets = [torch.tensor([y for h, y in slot], device=device) for slot in data]
@@ -49,13 +55,51 @@ def fit(model, processor, enc, route, out):
         optim.zero_grad(set_to_none=True)
         sum(losses).backward()
         if n in (0, 1, 10, 50, 100):
-            trace.append(dict(step=n, losses=[x.item() for x in losses],
-                              grad_norm=[row.weight.grad.norm().item() for row in head.rows],
+            norms = checked_norms({k: p.grad for k, p in params.items()}, "gradient", allow_zero=n > 0)
+            trace.append(dict(step=n, losses=[x.item() for x in losses], gradients=norms,
+                              grad_norm=[norms[f"rows.{i}.weight"] for i in range(len(SIZES))],
                               correct=[(s.argmax(1) == y).sum().item() for s, y in zip(scores, targets, strict=True)]))
         if n < 100:
             optim.step()
-    if not all(0 < g < float("inf") for g in trace[0]["grad_norm"]):
-        raise RuntimeError("missing or nonfinite gradient")
+    delta = checked_norms({k: p.detach() - initial[k] for k, p in params.items()}, "update")
+    return dict(trace=trace, counts=list(map(len, data)), update_norm=delta)
+
+
+def roundtrip(enc, head, route, file, **metadata):
+    import torch
+    from safetensors.torch import load_file, save_file
+
+    spec = dict(layout=CONFIG.manifest(), route=route, kind=list(KIND), sizes=list(SIZES), feedback="none", version=1,
+                **metadata)
+    manifest = file.with_suffix(".json")
+    manifest.write_text(json.dumps(spec, indent=2) + "\n")
+    save_file(head.state_dict(), str(file))
+    if json.loads(manifest.read_text()) != spec:
+        raise RuntimeError("layout mismatch")
+    restored = make_head(enc)
+    restored.load_state_dict(load_file(str(file), device=str(head.table.device)), strict=True)
+    actual = restored.state_dict()
+    if not all(torch.equal(t, actual[k]) for k, t in head.state_dict().items()):
+        raise RuntimeError("weight round trip failed")
+    return restored, hashlib.sha256(file.read_bytes()).hexdigest()
+
+
+def fit(model, processor, enc, route, out):
+    import torch
+
+    torch.manual_seed(73)
+    head = make_head(enc)
+    data = [[], [], []]
+    tasks = list(synthetic())
+    with torch.no_grad():
+        teachers = []
+        for episode in tasks:
+            teacher = Policy(model, processor, head, route)
+            teacher.collect = data
+            for step, line in episode:
+                teacher.forced = line
+                teachers.append(teacher.decide(step))
+    info = optimize(head, data)
 
     def greedy(current):
         rows = []
@@ -72,20 +116,10 @@ def fit(model, processor, enc, route, out):
         return rows
 
     before = greedy(head)
-    file = out / (route + ".safetensors")
-    spec = dict(layout=CONFIG.manifest(), route=route, kind=list(KIND), sizes=list(SIZES), feedback="none", version=1)
-    manifest = file.with_suffix(".json")
-    manifest.write_text(json.dumps(spec, indent=2) + "\n")
-    save_file(head.state_dict(), str(file))
-    if json.loads(manifest.read_text()) != spec:
-        raise RuntimeError("layout mismatch")
-    restored = make_head(enc)
-    restored.load_state_dict(load_file(str(file), device=str(device)), strict=True)
-    same = all(torch.equal(a, b) for a, b in zip(head.state_dict().values(), restored.state_dict().values(), strict=True))
+    restored, digest = roundtrip(enc, head, route, out / (route + ".safetensors"))
     after = greedy(restored)
     keys = ("ids", "invalid", "committed", "observed", "cached", "line")
     identical = all(a[k] == b[k] for a, b in zip(before, after, strict=True) for k in keys)
     matched_layout = all(a[k] == b[k] for a, b in zip(teachers, after, strict=True) for k in keys)
-    return restored, dict(trace=trace, counts=list(map(len, data)), same_weights=same, same_replay=identical,
-                          same_teacher=matched_layout, sha256=hashlib.sha256(file.read_bytes()).hexdigest(),
-                          before=before, after=after)
+    return restored, dict(**info, same_weights=True, same_replay=identical, same_teacher=matched_layout,
+                          sha256=digest, before=before, after=after)

@@ -71,9 +71,13 @@ def summary(records):
 
 
 def coverage(root: Path, boundary):
+    return summarize_splits({s: episodes(root, s, boundary) for s in ('train', 'dev')})
+
+
+def summarize_splits(splits):
     report, clicks = {}, {}
     for split in ('train', 'dev'):
-        records = [inspect_episode(ep) for ep in episodes(root, split, boundary)]
+        records = [inspect_episode(ep) for ep in splits[split]]
         eligible = [r for r in records if r['eligible']]
         report[split] = dict(recordings=records, raw=summary(records), eligible=summary(eligible))
         clicks[split] = click_fields(eligible)

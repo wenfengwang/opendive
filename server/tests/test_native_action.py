@@ -118,6 +118,46 @@ def test_shape_schedule_balanced_and_distinct_from_synthetic_fit():
         assert [s.results for s, line in episode] == [(), (), ("ok",)]
 
 
+def test_readout_rejects_absent_zero_or_nonfinite_norms():
+    from native_head_fit import checked_norms
+
+    def tensor(value):
+        return SimpleNamespace(norm=lambda: SimpleNamespace(item=lambda: value))
+
+    for name in ("gradient", "update"):
+        for bad in (None, tensor(0), tensor(float("nan")), tensor(float("inf"))):
+            with pytest.raises(RuntimeError, match=f"{name}: y"):
+                checked_norms({"x": tensor(1), "y": bad}, name)
+        assert checked_norms({"x": tensor(1)}, name) == {"x": 1}
+    assert checked_norms({"x": tensor(0)}, "gradient", allow_zero=True) == {"x": 0}
+
+
+def test_tiny_cpu_head_updates_and_roundtrip(tmp_path, monkeypatch):
+    torch = pytest.importorskip("torch")
+    pytest.importorskip("safetensors.torch")
+    from native_action import make_head
+    from native_head_fit import optimize, roundtrip
+
+    with torch.random.fork_rng(devices=[]):
+        torch.manual_seed(73)
+        enc = Encoder()
+        table = torch.nn.Embedding(256, 5)
+        enc.model = SimpleNamespace(llm=SimpleNamespace(get_input_embeddings=lambda: table))
+        head = make_head(enc)
+        data = [[(torch.randn(5), y) for y in ys] for ys in ((0, 1, 2, 0), (1, 2), (3, 4))]
+        info = optimize(head, data)
+        assert info["counts"] == [4, 2, 2] and table.weight.grad is None
+        assert len(info["update_norm"]) == 6 and min(info["update_norm"].values()) > 0
+        assert sum(info["trace"][0]["losses"]) > sum(info["trace"][-1]["losses"])
+        restored, digest = roundtrip(enc, head, "R2", tmp_path / "head.safetensors")
+        assert len(digest) == 64 and torch.equal(restored(0, data[0][0][0]), head(0, data[0][0][0]))
+        monkeypatch.setattr(torch.optim.AdamW, "step", lambda self: None)
+        with pytest.raises(RuntimeError, match="update"):
+            optimize(make_head(enc), data)
+        with pytest.raises(RuntimeError, match="gradient"):
+            optimize(make_head(enc), [data[0], data[1][:1], data[2][:1]])
+
+
 def test_clock_charges_commit_queue_and_final_write(monkeypatch):
     import native_head
 
