@@ -3,7 +3,6 @@ import base64
 import io
 import json
 from dataclasses import replace
-from functools import partial
 from itertools import count
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
@@ -12,7 +11,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from native_eval import osworld
+from native_eval import osworld, osworld_client
 from native_eval.timing import Live
 from sd_server.engine import Engine
 from sd_server.native.backend import NativeBackend
@@ -265,19 +264,35 @@ async def test_close_with_outstanding_decode_cannot_affect_reused_weights(live):
 
 
 @pytest.fixture(params=["turns", "segments"])
-async def world(request, setup, monkeypatch):
+async def world(request, setup, monkeypatch, tmp_path):
     playback = Playback(NativeBackend(layout=request.param))
-    png = io.BytesIO()
-    playback.frame.save(png, "PNG")
-    screen = base64.b64encode(png.getvalue()).decode()
+
+    def png(color):
+        buf = io.BytesIO()
+        Image.new("RGB", playback.frame.size, color).save(buf, "PNG")
+        return buf.getvalue()
+
+    first = png("black")
     samples, completed, replies = asyncio.Queue(), asyncio.Queue(), asyncio.Queue()
-    started, reported = asyncio.Event(), asyncio.Event()
-    writes = []
-    stdin = SimpleNamespace(is_closing=lambda: False, write=lambda data: writes.append(json.loads(data)), drain=AsyncMock())
-    proc = SimpleNamespace(stdin=stdin, stdout=SimpleNamespace(readline=replies.get))
-    clock = SimpleNamespace(now=0.0)
+    started, observed = asyncio.Event(), asyncio.Event()
+    writes, grades = [], []
+
+    def write(data):
+        payload = json.loads(data)
+        if payload["op"] == "reset":
+            initial = dict(revision=osworld.REVISION, instruction="", screen=base64.b64encode(first).decode(), proxy_requested=False)
+            replies.put_nowait(json.dumps(initial).encode())
+        elif payload["op"] == "grade":
+            grades.append(payload)
+            replies.put_nowait(b'{"score":0.375}')
+        else:
+            writes.append(payload)
+
+    stdin = SimpleNamespace(is_closing=lambda: False, write=write, drain=AsyncMock(), close=MagicMock())
+    proc = SimpleNamespace(stdin=stdin, stdout=SimpleNamespace(readline=replies.get), wait=AsyncMock(), returncode=0)
+    clock = SimpleNamespace(now=0.0, sleep=MagicMock())
     clock.monotonic = clock.time = lambda: clock.now
-    original_unit, original_report = Engine._unit, Engine.report
+    original_unit, original_screen = Engine._unit, osworld.screen
 
     async def sample(engine, pending):
         engine._audio_next = 0
@@ -292,9 +307,11 @@ async def world(request, setup, monkeypatch):
         await original_unit(engine, *args, **kwargs)
         completed.put_nowait(engine.timings[-1])
 
-    def report(engine, results):
-        original_report(engine, results)
-        reported.set()
+    def screen(media, data, seq):
+        original_screen(media, data, seq)
+        if seq:
+            assert media.video.latest().seq == seq
+            observed.set()
 
     async def step(line):
         samples.put_nowait(line)
@@ -303,21 +320,42 @@ async def world(request, setup, monkeypatch):
         assert playback.observed == playback.history
         return "".join(map(chr, playback.observed))
 
-    def reply(done):
-        replies.put_nowait(json.dumps(dict(screen=screen, done=done)).encode())
+    def reply(done, *, changed=True):
+        observed.clear()
+        obs = {"screenshot": png("red") if changed else first}
+        env = SimpleNamespace(step=MagicMock(return_value=(obs, 0, done, {})))
+        response = osworld_client.request(env, {}, writes[-1])
+        replies.put_nowait(json.dumps(response).encode())
+        return env.step.call_args.args[0]
 
+    async def run():
+        manifest = SimpleNamespace(read_text=lambda: '{"app":["fixture"]}')
+        args = SimpleNamespace(osworld_manifest=manifest, osworld_command=["in-memory"])
+        result = await osworld.run(Live(playback.policy, 0.2), tmp_path, args)
+        trial = json.loads((tmp_path / "tasks.jsonl").read_text())
+        timing = json.loads((tmp_path / "timing.jsonl").read_text())
+        assert grades == [{"op": "grade"}] and result["mean_score"] == trial["score"] == 0.375
+        assert all(c["status"] is None for c in timing["commands"])
+        assert not any(s["fed"] for s in timing["steps"])
+        assert not any(playback.policy._stream.encoder.results_seen)
+        return trial["end"], timing
+
+    speaker = SimpleNamespace(id="fixture", synthesize=lambda _: np.zeros(0))
+    monkeypatch.setattr(osworld, "local_voices", lambda **kw: {"piper-lessac": speaker})
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", AsyncMock(return_value=proc))
+    monkeypatch.setattr(osworld_client, "time", clock)
     monkeypatch.setattr(osworld, "time", clock)
+    monkeypatch.setattr(osworld, "screen", screen)
     monkeypatch.setattr(osworld, "MAX_COMMANDS", 2)
     monkeypatch.setattr(osworld, "microphone", AsyncMock())
     monkeypatch.setattr(Engine, "_sample_steps", sample)
     monkeypatch.setattr(Engine, "_unit", unit)
-    monkeypatch.setattr(Engine, "report", report)
+    monkeypatch.setattr(Engine, "report", MagicMock(side_effect=AssertionError("no OSWorld execution receipt")))
     monkeypatch.setattr(asyncio.get_running_loop(), "run_in_executor", playback.submit)
-    live = Live(playback.policy, 0.2)
-    task = asyncio.create_task(osworld.play(live, partial(osworld.request, proc), screen, np.zeros(0)))
+    task = asyncio.create_task(run())
     try:
         await asyncio.wait_for(started.wait(), 2)
-        yield SimpleNamespace(step=step, writes=writes, reply=reply, reported=reported, task=task,
+        yield SimpleNamespace(step=step, writes=writes, reply=reply, observed=observed, task=task, grades=grades,
                               samples=samples, clock=clock, stdin=stdin, replies=replies, playback=playback)
     finally:
         task.cancel()
@@ -325,29 +363,43 @@ async def world(request, setup, monkeypatch):
         playback.policy.close()
 
 
-async def test_osworld_writes_before_feedback_and_drops_busy_steps_without_blocking_media(world):
+async def test_osworld_keeps_sent_click_and_new_screen_without_inventing_feedback_or_replaying_busy_steps(world):
     await world.step("click 250,500")
     assert world.writes == [{"op": "step", "command": {"type": "computer.click", "at": [25, 25], "button": "left"}}]
     assert (await world.step('type "busy')).count("click 250,500") == 1
     assert "busy" not in await world.step("press enter")
     assert len(world.writes) == 1
     world.reply(False)
-    await asyncio.wait_for(world.reported.wait(), 2)
+    await asyncio.wait_for(world.observed.wait(), 2)
     visible = await world.step("finish")
     assert visible.count("click 250,500") == 1 and "busy" not in visible and "press enter" not in visible
     assert world.writes[1] == {"op": "step", "command": {"type": "computer.finish"}}
     world.reply(True)
     reason, row = await asyncio.wait_for(world.task, 2)
     assert reason == "done" and [c["id"] for c in row["commands"]] == ["cmd_1", "cmd_4"]
-    assert [s["fed"] for s in row["steps"]] == [[], [], [], ["Command results: cmd_1 click at 25,25: succeeded"]]
+    assert [s["frame_seq"] for s in row["steps"]] == [0, 0, 0, 1]
+    assert [s["native"]["vision_encoded"] for s in row["steps"]] == [True, False, False, True]
     assert [s["action"] for s in row["steps"]] == [True, False, False, True]
+
+
+@pytest.mark.parametrize("line", ["wait 25", 'say "hello"'])
+async def test_osworld_wait_and_label_get_no_receipt_even_on_normal_return(world, line):
+    await world.step(line)
+    assert world.reply(False, changed=False) == "WAIT"
+    await asyncio.wait_for(world.observed.wait(), 2)
+    assert (await world.step("finish")).count(line) == 1
+    assert world.reply(True) == "DONE"
+    end, row = await asyncio.wait_for(world.task, 2)
+    assert end == "done" and len(row["commands"]) == 2
+    assert row["steps"][1]["frame_seq"] == 1 and not row["steps"][1]["native"]["vision_encoded"]
+    assert [s["action"] for s in row["steps"]] == [False, True]
 
 
 @pytest.mark.parametrize("done, reason", [(True, "done"), (False, "limit")])
 async def test_osworld_drains_last_step_beyond_deadline_without_issuing_a_third(world, done, reason):
     await world.step("press tab")
     world.reply(False)
-    await asyncio.wait_for(world.reported.wait(), 2)
+    await asyncio.wait_for(world.observed.wait(), 2)
     await world.step("click 250,500")
     world.clock.now = osworld.DISPATCH_WINDOW + 1
     assert "click 250,500" in await world.step("finish")
@@ -383,6 +435,7 @@ async def test_osworld_rpc_failure_invalidates_trial_without_retry(world, monkey
     with pytest.raises(ExceptionGroup) as failed:
         await asyncio.wait_for(world.task, 2)
     assert failed.value.subgroup(error) is not None
+    assert not world.grades
     if failure == "write":
         world.stdin.write.assert_called_once()
     else:

@@ -14,7 +14,6 @@ from PIL import Image
 
 from sd_server.engine import Engine
 from sd_server.media import MediaIngest
-from sd_server.protocol import CommandResult
 
 from .osworld_client import REVISION
 from .suites import append, local_voices, save
@@ -84,8 +83,8 @@ async def play(live, ask, first, voice):
             row, response = dispatched.result()
             reply = await response
             screen(media, reply.pop("screen"), i + 1)
-            commands.append({**row, **reply})
-            engine.report([CommandResult(row["id"], "succeeded", None)])
+            # DesktopEnv.step supplies an observation and episode termination, not an execution receipt.
+            commands.append({**reply, **row, "status": None})
             if reply["done"]:
                 reason = "done"
                 break
