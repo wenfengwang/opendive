@@ -20,6 +20,7 @@ from sd_server.model.commandlang import CommandParser
 from sd_server.protocol import CommandResult
 
 from .episode import RATE, WAIT, dump, parse, parse_ready, replay, require, rows, write
+from .focus_pairs import FocusScene
 from .isolation import Excluded
 from .script import SCREEN, Script
 from .sound import microphone
@@ -167,6 +168,7 @@ def audit(root, trace, scene, clips, boundary, seconds, counts=None):
     arrivals = []
     audio = bytearray()
     success = False
+    previous_frame = None
     for i, (view, target) in enumerate(replay(root)):
         require(not success, "steps after terminal state")
         now = (i + 1) * script.n
@@ -174,6 +176,10 @@ def audit(root, trace, scene, clips, boundary, seconds, counts=None):
         visible = obs
         if scene.frame_gap:
             visible = delivery.receive(script, i + 1, obs, captured.get(i + 1))
+        if isinstance(scene, FocusScene) and (view.frame != previous_frame or i + 1 in changes):
+            with Image.open(view.frame) as frame:
+                scene.check(obs, frame.convert("RGB").tobytes(), initial=not script.actions)
+            previous_frame = view.frame
         require(script.step(i, visible) == target, "policy mismatch")
         if target != WAIT:
             update = model_command(parser, target, boundary)
@@ -203,11 +209,15 @@ async def record(driver, scene, clips, boundary, seconds, out: Path):
     images, targets, arrivals, states = [], [], [], []
     if scene.frame_gap:
         delivery = FrameDelivery(scene.frame_gap)
+    if isinstance(scene, FocusScene):
+        await scene.prepare(driver, script.end_request)
     previous = None
     last_obs = None
     for tick in range(180 * RATE // script.n + 1):
         now = tick * script.n
         obs, raw = await driver.observe(now, script.end_request)
+        if isinstance(scene, FocusScene):
+            scene.check(obs, raw, initial=not script.actions)
         fingerprint = None
         if raw != previous:
             image = png(raw)
