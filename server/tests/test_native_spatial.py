@@ -41,6 +41,23 @@ class Geometry(unittest.TestCase):
         with self.assertRaises(ValueError):
             point(15, (0, 0), (3, 5))
 
+    def test_bidirectional_ranking_uses_only_labelled_patches(self):
+        torch.manual_seed(73)
+        pointer = Pointer(8, 6, width=4)
+        h, patches = torch.randn(8), torch.randn(2, 3, 6)
+        a, b = (100, 100), (800, 900)
+        logits = torch.zeros(6, requires_grad=True)
+        with patch.object(pointer, 'forward', return_value=(logits, torch.zeros(6, 2))):
+            base = pointer.loss(h, patches, a)
+            left = pointer.loss(h, patches, a, b)
+            right = pointer.loss(h, patches, b, a)
+            torch.testing.assert_close(base, left[:2])
+            gradient = torch.autograd.grad(left[2], logits)[0]
+            torch.testing.assert_close(gradient, torch.tensor([-0.5, 0, 0, 0, 0, 0.5]))
+            torch.testing.assert_close(torch.autograd.grad(right[2], logits)[0], -gradient)
+            with self.assertRaisesRegex(ValueError, 'distinct patches'):
+                pointer.loss(h, patches, a, (101, 101))
+
     def test_paired_diagnostic_rejects_fixed_color_and_position(self):
         trials = [t for t in evaluation('choice') if t.positions == 'novel' and t.lead == 3]
         for select, expected in ((lambda t: t.target, (8, 4, 4)), (lambda t: t.points[0], (4, 0, 2)),
