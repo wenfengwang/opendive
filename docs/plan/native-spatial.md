@@ -37,4 +37,35 @@ export CUDA_VISIBLE_DEVICES='' HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 HF_HUB_DI
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 TOKENIZERS_PARALLELISM=false NUMBA_DISABLE_JIT=1
 NATIVE_SPATIAL_OBJECTS="$OBJECTS" "$PY" -I -B server/tests/test_native_spatial.py -v
 "$PY" -I -B server/tools/native_spatial_cpu.py --objects "$OBJECTS"
+NATIVE_SPATIAL_OBJECTS="$OBJECTS" "$PY" -I -B server/tests/test_native_spatial_pair.py -v
 ```
+
+## 配对监督：单卡验证入口（尚无实卡结果）
+
+问题是：同一张图换声音时，读出能否改选另一个位置，而不是总选同一种颜色？只考察原双目标变时序纯音任务，不代表真实语音或桌面成绩。`native_spatial_pair.py` 是独立实验，未接入服务。
+
+原 `native_spatial_cpu.observations` 全程等待，`native_contrast.fit` 在观察后写回训练动作。两者在点击之前和当拍一致，之后的等待步看到不同历史，可能改变动作类型判断。因此分别训练 `wait`（全等待）和 `teacher`（观察后按原并行策略写入训练动作）。**只在相同历史内比较**。每种历史只采一份特征，训练一个共享动作类型头和独立横纵坐标分类器 `R2`。两个空间头从相同初值开始，均沿用原选块交叉熵、偏移均方误差和优化参数。两种历史均校验点击及之前的特征逐字节一致。自由回放不复用训练缓存，不论训练方式如何，只提交各策略自己产生并通过校验的动作。
+
+种子 73，仍为 28 局、168 步、24 次点击。按同画面、同前导步数、同相位配成 12 对，逐步比对图片和声音摘要，要求仅提示当拍音频不同；4 局纯静音不配对。`spatial` 是原空间头；`paired` 仅在每个点击样本加一项等权损失 `log(1 + exp(另一局点击块分数 − 本局点击块分数))`。两分数都取自**本局**整图打分，另一个块只由配对局已有点击标签定位。交换声音就互换正负标签。推理没有两选一列表，只从所有图块选点，不给目标、时间、角色或执行结果，也不另做语音解码。
+
+每种历史有八组：三个读出分别正常回放和全程抹声；两个空间头再各做一次仅打乱读出侧块序的对照。每组原样回放 84 局，按局轮换组序。按训练历史、读出、对照、位置及前导步数分开统计，同图异声与同声换位都要求两局各自命中。`strict` 是原规则的自主首次动作命中，提前动作或先做错再纠正都不算；`point_at_cue_ignoring_kind` 仅诊断提示当拍的候选坐标，等待也有候选。纯静音局另计误点。抹声后仍按原始音轨索引诊断，不能解释成听到了提示。每格比率为 `[命中数, 分母, Wilson 95% 下界%, 上界%]`；重复输入相关，区间仅作描述。
+
+- `original_in_train` 标记原轨与训练重复；`input_in_train` 看实际送入的画面和声音。正常回放旧位前导 1 步的 8 局和旧位纯静音的 4 局重复。抹声后旧位全部 28 局的输入都与训练重复，整组 84 局仅剩 12 种输入，每种出现 7 次（`input_multiplicity`）。这些不是独立留出样本。
+- 使用原 `native_head.clock`，每局从零开始，以实际单调时钟每 200 毫秒放行一步，设备同步。`queue_ms` 为截止至开工，`send_ms` 为截止至动作就绪，`next_ms` 为截止至写回完成，后两者都包含排队；报告中位数、九十分位和超过 200 毫秒的比例。包含输入编码，不含模型加载、网络和桌面执行。时间与命中分开，超时不会被删去。
+
+### 复跑与独立复算
+
+`check` 和 `stats` 不加载模型。`run` 仅供另行安排的单卡实验：`MODEL` 指向本地可信的上述固定快照，`PY` 使用锁定环境（PyTorch 2.8.0、Transformers 4.51.0），`OUT` 指向仓外不存在的新目录，`REV` 为对应代码的完整提交号。单张可见 BF16 卡，`GPU_USE` 按实际填 `exclusive` 或 `shared`。先核验源码、处理器、配置、索引和四片权重摘要，再加载同一个冻结底座。以下命令在仓库根目录执行，重跑时换新输出目录。
+
+```sh
+export HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 HF_HUB_DISABLE_TELEMETRY=1
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 TOKENIZERS_PARALLELISM=false
+export CUDA_VISIBLE_DEVICES=0 CUBLAS_WORKSPACE_CONFIG=:4096:8
+TOOL=server/tools/native_spatial_pair.py
+"$PY" -I -B "$TOOL" check > "$OUT.schedule.json"
+"$PY" -I -B "$TOOL" run --model "$MODEL" --out "$OUT" --revision "$REV" --gpu-use "$GPU_USE" > "$OUT.summary.json"
+"$PY" -I -B "$TOOL" stats "$OUT" > "$OUT.rescored.json"
+cmp "$OUT.summary.json" "$OUT.rescored.json"
+```
+
+保留 `evidence.jsonl`、`wait.safetensors` 和 `teacher.safetensors` 三个文件。日志首行含环境、日程及训练配对索引；训练记录包含各步特征摘要、写回、损失、两块分数、读出文件摘要，及重载前后同图异声两局的自主输出摘要。实际回放一律使用重载后的读出。每局记录原试次和逐步输入摘要、候选、动作、缓存及时间戳。`stats` 从原日程重建每组顺序，核对输入、写回、排队计时、配对损失、文件摘要和结束标记，再按原规则复算；缺步、缺组、重复记录或中断不出成绩。跨次比较先核对日程与读出摘要，不要求墙钟读数相同。
