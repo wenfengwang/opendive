@@ -1,7 +1,9 @@
 import hashlib
+import re
 from dataclasses import replace
 
 import pytest
+from PIL import Image, ImageDraw
 
 from ceiling import commands, focus_probe as probe
 
@@ -141,3 +143,64 @@ def test_extra_click_is_not_a_write_and_only_finish_means_finish():
     assert not probe.summarize([no_focus])['zh']['filled']['missed_first_then_done']
     limit = play('empty', *([TOP] * 5), TYPE)
     assert limit['final']['done'] and limit['stop'] == 'step_limit' and not limit['immediate_finish']
+
+
+def matches(image, x, y, text, size, ink):
+    font = probe._font(size)
+    sample = Image.new('RGB', (round(font.getlength(text)) + 2, size + 5), 'white')
+    ImageDraw.Draw(sample).text((0, 0), text, ink, font=font, anchor='lt')
+    return image.crop((x, y, x + sample.width, y + sample.height)) == sample
+
+
+def locate(image, label):
+    pixels = image.load()
+    blue, gray = (9, 93, 218), (138, 152, 170)
+    center = image.width // 2
+    for y in range(46, image.height):
+        edge = pixels[center, y]
+        if edge not in (blue, gray) or pixels[center, y - 1] == edge:
+            continue
+        x = next(x for x in range(image.width) if pixels[x, y] == edge)
+        if matches(image, x, y - 45, label, 24, '#163344'):
+            return x, y, edge == blue
+    pytest.fail('requested label not visible')
+
+
+def control(strategy):
+    def policy(*, image, request, history):
+        label, value = re.findall(r'["「]([^"」]+)["」]', request)
+        write = f'type "{value}"'
+        if strategy == 'type_first':
+            return reply('finish' if history else write)
+        x, y, focused = locate(image, label)
+        click = f'click 500,{round((y + 30) * 1000 / image.height)}'
+        if strategy == 'click_first':
+            return reply((click, write, 'finish')[len(history)])
+        if matches(image, x + 20, y + 26, value, 22, '#16202c'):
+            return reply('finish')
+        return reply(write if focused else click)
+
+    return probe.summarize(probe.episode(case, policy) for case in probe.cases())
+
+
+def test_paired_controls_expose_blind_spots():
+    typed, clicked, observed = (control(strategy) for strategy in ('type_first', 'click_first', 'read_screen'))
+    for lang in ('zh', 'en'):
+        for variant in ('empty', 'focused', 'other', 'filled', 'drop'):
+            a, b, c = (run[lang][variant] for run in (typed, clicked, observed))
+            n = 8
+            assert a['episodes'] == b['episodes'] == c['episodes'] == n
+            assert a['first_content_exact'] == b['first_content_exact'] == n
+            assert a['type_first_action'] == n and not b['type_first_action']
+            assert a['final_done'] == (n if variant == 'focused' else 0)
+            assert b['final_done'] == (n if variant in ('empty', 'focused', 'other') else 0)
+            assert c['immediate_finish'] == c['final_done'] == n and not c['acted_after_done']
+            assert c['type_first_action'] == (n if variant == 'focused' else 0)
+            if variant == 'filled':
+                assert a['wrote_after_done'] == b['wrote_after_done'] == n and not c['typed']
+            if variant == 'other':
+                assert a['first_focus_other'] == a['first_destination_other'] == n
+            if variant == 'drop':
+                assert not a['target_focus_lost'] and not b['recovered']
+                assert b['target_focus_lost'] == b['first_destination_none'] == n
+                assert c['target_focus_lost'] == c['refocused'] == c['recovered'] == n
