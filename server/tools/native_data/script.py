@@ -42,6 +42,7 @@ class Scenario:
     click_gap: float = 0
     same_distance: bool = False
     frame_gap: int = 0
+    generated: gen.GenTask | None = field(default=None, repr=False, compare=False)
 
     @property
     def sound_seed(self):
@@ -129,6 +130,7 @@ def scenario(seed, boundary, *, split="train", tactic=None):
         raise Excluded("other split")
     use_world = split == "train" and (tactic in ("correction", "interrupt", "question") or rng.random() < (0.8 if tactic == "long" else 0.35))
     members = ()
+    generated = None
     if use_world and tactic == "long":
         task, members = conversation(lang, rng, boundary)
     elif use_world:
@@ -186,7 +188,8 @@ def scenario(seed, boundary, *, split="train", tactic=None):
     for line in lines.values():
         boundary.voice(line.voice)
         boundary.text(line.text)
-    return Scenario(task, seed, tactic, lines, rng.choice(("clean", "laptop_quiet", "laptop_office", "cafe")), variant, ask, members)
+    return Scenario(task, seed, tactic, lines, rng.choice(("clean", "laptop_quiet", "laptop_office", "cafe")),
+                    variant, ask, members, generated=generated)
 
 
 @dataclass
