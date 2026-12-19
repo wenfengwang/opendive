@@ -217,7 +217,7 @@ async def test_no_autostop_or_target_correction(tmp_path):
 
 async def test_realtime_reuses_same_task_and_scorer(monkeypatch, tmp_path):
     case = cases()[0]
-    ctx = SimpleNamespace(native=SimpleNamespace(config=lambda: 'native', last={'steps': []}))
+    ctx = SimpleNamespace(native=SimpleNamespace(config=lambda: 'native', last={'steps': [{'native': {'raw': 'private'}}]}))
 
     async def run(actual, task, cfg, rep, work):
         assert task is case.task and actual is ctx and cfg == 'native'
@@ -226,6 +226,7 @@ async def test_realtime_reuses_same_task_and_scorer(monkeypatch, tmp_path):
     monkeypatch.setattr('closed_loop.session.run_episode', run)
     row = await live(ctx, case, tmp_path, tmp_path)
     assert row['stop'] == 'no_response' and row['timing'] == ctx.native.last
+    assert 'private' not in (tmp_path / 'episode.json').read_text()
     assert summarize([row])['full']['success']['k'] == 0
 
 

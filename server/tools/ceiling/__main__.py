@@ -19,7 +19,7 @@ from .loop import Desk, episode
 
 def arguments(argv=None):
     p = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    p.add_argument('--arm', required=True, choices=('check', 'text', 'audio', 'live'))
+    p.add_argument('--arm', required=True, choices=('check', 'preflight', 'text', 'audio', 'live'))
     p.add_argument('--exclude', type=Path, required=True)
     p.add_argument('--pilot', type=Path, required=True)
     p.add_argument('--recorded', type=Path, action='append', default=[])
@@ -32,7 +32,7 @@ def arguments(argv=None):
     p.add_argument('--gpu-use', choices=('exclusive', 'shared'))
     p.add_argument('--display', type=int, default=292)
     args = p.parse_args(argv)
-    if args.arm != 'check' and not (args.out and args.model and args.model.is_dir() and args.model_version and args.gpu_use):
+    if args.arm not in ('check', 'preflight') and not (args.out and args.model and args.model.is_dir() and args.model_version and args.gpu_use):
         p.error('need --out, local --model, --model-version and --gpu-use')
     if args.arm in ('live', 'audio') and not args.audio:
         p.error('need --audio, not a transcript')
@@ -73,10 +73,15 @@ def summarize(rows):
 
 async def live(ctx, case, out, work):
     from closed_loop.session import run_episode
+    from native_data.capture import digest
 
     start = time.perf_counter()
     row = await run_episode(ctx, case.task, ctx.native.config(), 0, work)
     row.update(wall_s=time.perf_counter() - start, group='full', timing=ctx.native.last)
+
+    for record in [*row.get('model_calls', []), *(s['native'] for s in row['timing']['steps'])]:
+        if 'raw' in record:
+            record['raw_sha256'] = digest(record.pop('raw').encode())
     cfg = row['config']
     row['stop'] = ('deadline' if row['duration_after_speech_s'] >= cfg['max_after_speech'] else
                    'quiet' if row['commands'] else 'no_response')
@@ -87,41 +92,59 @@ async def live(ctx, case, out, work):
 async def run(args, suite, clips, proof):
     os.environ['HF_HUB_OFFLINE'] = '1'
     from bench.run_scorecard import version
-    from closed_loop.desktop import Desktop
     from closed_loop.session import Context
     from closed_loop.worker import ignore_double_close
-    from native_eval.__main__ import versions
-    from torch import cuda
+    from .isolation import Desktop, local_ice, verify_browser, worker
 
-    factory = adapter(args.adapter, args.arm) if args.adapter else None
-    args.out.mkdir(parents=True, exist_ok=False)
-    info = dict(complete=False, commit=version(), versions=versions(), inputs=proof, options=json.loads(json.dumps(vars(args), default=str)),
-                started=time.time(), gpu=cuda.get_device_name(), tasks={c.task.id: c.task.utterance for c in suite})
+    worker()
+    info = dict(complete=False, commit=version(), inputs=proof, options=json.loads(json.dumps(vars(args), default=str)),
+                started=time.time(), tasks={c.task.id: c.task.utterance for c in suite})
 
     def save():
         tmp = args.out / 'run.tmp'
         tmp.write_text(dump(info))
         tmp.replace(args.out / 'run.json')
 
-    save()
+    if args.arm == 'live':
+        info['local_ice_candidates'] = await local_ice()
+    if args.arm != 'preflight':
+        args.out.mkdir(parents=True, exist_ok=False)
+        save()
     asyncio.get_running_loop().set_exception_handler(ignore_double_close)
     desktop = Desktop(args.display)
     ctx = Context(desktop, clips)
     policy = None
     rows = []
     try:
-        if factory:
+        desktop.start()
+        await ctx.start()
+        with TemporaryDirectory() as tmp:
+            obs, _ = await Desk(ctx, suite[0].task, Path(tmp)).observe()
+            require(obs.state['key'] == suite[0].page.key and obs.rects, 'no development page')
+        info['renderer'] = verify_browser(desktop._procs['chrome'].pid)
+        require(info['renderer'], 'no protected renderer after page load')
+        desktop.kill_apps()
+        if args.arm == 'preflight':
+            print(dump(dict(renderer=info['renderer'])), end='')
+            return
+        from native_eval.__main__ import versions
+        from torch import cuda
+
+        info.update(versions=versions(), gpu=cuda.get_device_name())
+        start = time.perf_counter()
+        if args.adapter:
+            factory = adapter(args.adapter, args.arm)
             policy = factory(args.model.resolve())
             info['audio_supported'] = getattr(factory, 'audio', False) is True
         else:
             from native_eval.timing import Live
             from sd_server.native.backend import NativeBackend
 
-            policy = NativeBackend(str(args.model.resolve()), step_seconds=.2)
+            policy = NativeBackend(str(args.model.resolve()), step_seconds=.2, layout='segments')
+            require(policy.config.layout == 'segments', 'unexpected live layout')
+            info['native_layout'] = policy.config.layout
             ctx.native = Live(policy, .2)
-        info['load_s'] = time.time() - info['started']
-        desktop.start()
-        await ctx.start()
+        info['load_s'] = time.perf_counter() - start
         for case in suite:
             task = case.task
             info['active'] = task.id
