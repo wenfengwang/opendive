@@ -1,6 +1,7 @@
 """Shared R1/R2 supervision for audited 200 ms recordings, without fitting or running a model."""
 
 from dataclasses import dataclass
+from functools import cached_property
 from pathlib import Path
 
 from native_action import CONFIG, KIND, SIZES, Policy, labels
@@ -39,9 +40,9 @@ class Episode:
     observations: tuple[Step, ...]
     targets: tuple[Target, ...]
 
-    @property
+    @cached_property
     def eligible(self):
-        return all(t.codes for t in self.targets)
+        return bool(self.targets) and len(self.observations) == len(self.targets) and all(t.codes for t in self.targets)
 
     def samples(self):
         require(self.eligible, 'unsupported action: reject the entire episode')
@@ -71,7 +72,8 @@ class Episode:
     def predict(self, policy: Policy):
         """Open loop: generated history, recorded observations and results, no label feedback."""
         self._check_policy(policy)
-        return [policy.decide(step) for step, _ in self.samples()]
+        require(self.eligible, 'unsupported action: reject the entire episode')
+        return [policy.decide(step) for step in self.observations]
 
 
 def episodes(root: Path, split: str, boundary):

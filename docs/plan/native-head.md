@@ -120,3 +120,17 @@
 python -I server/tools/native_head.py --model "$MODEL" --clips "$CLIPS" --font "$FONT" --out "$OUT"
 python -I server/tools/native_head_stats.py "$OUT/evidence.jsonl"
 ```
+
+## 实录训练与自主回放
+
+`DATA` 指向有 `train/` 和 `dev/` 的录制根目录，`EXCLUDE` 是已审计的 `exclude.json.gz`。`check` 只读两区、验证排除清单与映射，输出局号、步数、原始及合格输入指纹、动作覆盖和全等待基线，不加载模型。`run` 另需已核验的上述本地模型、代码提交号、实际用卡方式（独占 `exclusive` 或共用 `shared`）和不存在的仓外输出目录。逐步文件含生成文本，不进仓库。
+
+```sh
+python -I server/tools/native_head_replay.py check --data "$DATA" --regression "$EXCLUDE"
+python -I server/tools/native_head_replay.py run --data "$DATA" --regression "$EXCLUDE" \
+  --model "$MODEL" --revision "$REVISION" --gpu-use "$GPU_USE" --out "$OUT"
+```
+
+两种读出按相同顺序使用同一份合格会话，从种子 73 的同一份初始参数分别拟合。含滚动等不支持动作的整局排除；文字不能原样往返或最坏情况下上下文不足，训练前停止。只以 `train` 计算中心和监督损失；每次回放每局重开缓存。对照保留同一中心但不更新权重。`report.json` 只在两种读出的梯度、实际更新、冻结主干、导出重载参数和逐步自主预测都通过检查后写出。
+
+这是**开环**：只提交自己的输出，但画面和历史回报仍是录制当时的事实，不会因预测改变。首动作指首条合法非等待行（含 `say`），必须和录制首动作同一步、整行相同；提前、迟发、同拍错误、整局漏发分列，无目标动作的局不进首动分母。另报等待步误发、动作步漏发和错发、非法输出。横纵绝对偏差分别看双方首动作均点击、同一步均点击，缺样本不计零。比例为 `[命中数, 总数, Wilson 95% 下限%, 上限%]`。`type` 和 `say` 只监督转文字，不训练正文；本批合格开发局没有文字目标，也没有主讲未结束时的动作标签。训练回放只查记忆，开发回放只查录制一致性，均非闭环能力或速度分。

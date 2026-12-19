@@ -15,7 +15,8 @@ from sd_server.native.layout import Step
 
 def recording(root, *, split='train', changes=None):
     path = sample(root / split, 'en')
-    seed = next(i for i in range(100) if split_for_seed(i) == split)
+    seed = next(i for i in range(100) if split_for_seed(i) == split
+                and not path.with_name(f'native-{i:09d}').exists())
     path = path.rename(path.with_name(f'native-{seed:09d}'))
     meta = json.loads((path / 'meta.json').read_text())
     meta.update(id=path.name, generator='gen', seed=seed, split=split)
