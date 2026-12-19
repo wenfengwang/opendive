@@ -14,17 +14,22 @@ if __name__ in ("__main__", "__mp_main__"):
 
 from closed_loop.world import SPECS
 from native_data.capture import Browser, audit, record
+from native_data.cues import cue_scene
 from native_data.episode import dump, require, samples
 from native_data.isolation import Boundary, Excluded
 from native_data.script import scenario
 from native_data.sound import bank_for, clips_for, synthesize
 
 
+def planned(args, seed, boundary):
+    return (cue_scene if args.cues else scenario)(seed, boundary, split=args.split)
+
+
 def scenes(args, boundary, counts, lane=0, log=None):
     for seed in range(args.start + lane, args.start + args.count, args.workers):
         SPECS.clear()
         try:
-            yield scenario(seed, boundary, split=args.split)
+            yield planned(args, seed, boundary)
         except Excluded as e:
             counts[str(e)] += 1
             if log is not None:
@@ -42,7 +47,8 @@ def verify(args, boundary):
         SPECS.clear()
         meta = json.loads((root / "meta.json").read_text())
         require(meta["id"] == root.name and meta["split"] == directory.name, "wrong directory")
-        scene = scenario(meta["seed"], boundary, split=args.split)
+        scene = planned(args, meta["seed"], boundary)
+        require(meta == scene.metadata(args.seconds), "metadata mismatch; check --cues and output directory")
         proof = args.out / "private" / (root.name + ".json.gz")
         steps = audit(root, proof, scene, clips_for(scene, args.clips), boundary, args.seconds, counts)
         counts["steps"] += steps
@@ -116,7 +122,10 @@ def main():
     parser.add_argument("--workers", type=int, default=1)
     parser.add_argument("--display-base", type=int, default=150)
     parser.add_argument("--seconds", type=float, default=0.2)
+    parser.add_argument("--cues", action="store_true", help="matched listening dialogues; use a separate train output root")
     args = parser.parse_args()
+    if args.cues and (args.split != "train" or args.action == "exclude"):
+        parser.error("--cues is for training plan/speech/record/audit only")
     require(args.start >= 0 and args.count > 0 and args.steps >= 0, "invalid range")
     require(args.workers == 1 or (args.action == "record" and 1 <= args.workers <= len(os.sched_getaffinity(0)) // 2), "invalid worker count")
     require(samples(args.seconds) % 16 == 0, "record at whole milliseconds")

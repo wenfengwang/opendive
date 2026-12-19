@@ -37,6 +37,12 @@ class Scenario:
     variant: GoalVariant | None = None
     ask: AskPoint | None = None
     members: tuple[str, ...] = ()
+    grants: dict[str, Task] = field(default_factory=dict)
+    pair_seed: int | None = None
+
+    @property
+    def sound_seed(self):
+        return self.seed if self.pair_seed is None else self.pair_seed
 
     def metadata(self, seconds):
         return dict(id=f"native-{self.seed:09}", task_ids=list(self.members) or [self.task.id], lang=self.task.lang,
@@ -180,9 +186,9 @@ class Script:
 
     def __post_init__(self):
         self.n = samples(self.step_seconds)
-        self.rng = random.Random(self.scene.seed)
+        self.rng = random.Random(self.scene.sound_seed)
         self.start = self.rng.randint(2, 4) * self.n
-        self.goal = self.scene.task
+        self.goal = None if self.scene.grants else self.scene.task
         self.request_start = self.start
         if self.scene.ask:
             self.request_start += self.lengths["question"] + 6 * RATE
@@ -196,10 +202,38 @@ class Script:
         self.utterances.append(dict(key=key, text=line.text, speaker=line.speaker, voice_id=line.voice, t0=at / RATE, t1=end / RATE))
         if goal:
             self.goals.append(dict(t=at / RATE, goal=goal))
-        if line.speaker == "user" and key != "hurry":
+        if not self.scene.grants and line.speaker == "user" and key != "hurry":
             self.until = end + int(0.42 * RATE)
 
+    def play(self, at):
+        for key in self.parts:
+            self.speak(key, at)
+            at += self.lengths[key]
+            if key == "stage":
+                break
+
+    def listen(self, now):
+        """Only a completed, explicitly authorizing clause can supply a goal. Tails never revoke it."""
+        while self.heard < len(self.utterances):
+            turn = self.utterances[self.heard]
+            end = round(turn["t1"] * RATE)
+            if now < end:
+                break
+            self.heard += 1
+            key = turn["key"]
+            if key in self.scene.grants:
+                self.goal = self.scene.grants[key]
+                self.goals.append(dict(t=end / RATE, goal=self.goal.id))
+                self.until = end + int(0.42 * RATE)
+                self.handoff = key == "takeover"
+                self.single = key == "stage"
+
     def begin(self, initial):
+        if self.scene.grants:
+            self.parts = iter(self.scene.lines)
+            self.heard = 0
+            self.play(self.start)
+            return
         if self.scene.ask:
             if not self.scene.ask.visible(initial):
                 raise Excluded("question not visible")
@@ -214,6 +248,10 @@ class Script:
         """Advance only through this tick. Speech triggered by a command starts after its decision."""
         now = (i + 1) * self.n
         scene = self.scene
+        if scene.grants:
+            self.listen(now)
+            if self.goal is None:
+                return WAIT
         task = scene.task
         obs = replace(snap, state={**snap.state, "cue": self.cue, "said": list(self.said)})
         if scene.ask and not self.asked:
@@ -239,6 +277,8 @@ class Script:
                 self.finished = now
             return WAIT
         self.finished = None
+        if scene.grants and self.takeover:
+            return WAIT
         actions = self.goal.next_actions(obs)
         if not actions:
             return WAIT
@@ -259,6 +299,9 @@ class Script:
             self.said.append(cmd["text"])
         self.actions += 1
         self.until = now + self.n + 1
+        if scene.grants and self.single:
+            self.goal = None
+            self.play(now + self.n)
         if self.actions == 1 and scene.tactic in ("interrupt", "hurry", "takeover"):
             if cmd["type"] != "computer.click":
                 raise Excluded("no interruption point")

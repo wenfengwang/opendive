@@ -49,6 +49,23 @@ def test_overlap_grouping_and_privacy(tmp_path):
     ]
 
 
+def test_sustained_requires_a_whole_step_both_sides_of_decision(tmp_path):
+    root = tmp_path / "train" / "native-private"
+    root.mkdir(parents=True)
+    (root / "meta.json").write_text(dump(dict(split="train", tactics=["listen_aside"])))
+    turns = [turn(0, .2 + 1 / RATE, "aside"), turn(.6 - 1 / RATE, .8, "aside"),
+             turn(.8, 1.2, "aside"), turn(0, 1.2, "background", "bystander")]
+    (root / "episode.json").write_text(dump(dict(success=True, utterances=turns, takeover=[])))
+    steps = [dict(t0=i / 5, t1=(i + 1) / 5, target="click 1,2" if i % 2 == 0 else WAIT) for i in range(6)]
+    (root / "steps.jsonl").write_text("".join(map(dump, steps)))
+    result = coverage(root.parent)
+    assert sum(g.get("command", 0) for g in result["groups"] if "user.aside" in g["ongoing"]) == 3
+    assert result["sustained"] == [
+        dict(tactic="listen_aside", marker="bystander", command=3, first_command=1, wait=2),
+        dict(tactic="listen_aside", marker="user.aside", command=1),
+    ]
+
+
 def test_manual_click_is_a_wait_not_a_model_command(tmp_path):
     root = tmp_path / "dev" / "native-private"
     root.mkdir(parents=True)
