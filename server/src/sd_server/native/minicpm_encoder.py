@@ -29,8 +29,11 @@ class LayoutConfig:
     context: int = 8192
     max_output: int = 48
     max_slice_nums: int = 1
+    layout: str = 'turns'
 
     def __post_init__(self):
+        if self.layout not in ('turns', 'segments'):
+            raise ValueError('unknown native layout')
         if not 0.1 <= self.step_seconds <= 0.25 or round(self.step_seconds * RATE) / RATE != self.step_seconds:
             raise ValueError("invalid step_seconds")
         if self.history_seconds not in (0.0, 1.0):
@@ -43,18 +46,18 @@ class LayoutConfig:
     def manifest(self) -> dict:
         from .base import MODEL_ID, REVISION
 
-        return dict(version=1, base=MODEL_ID, revision=REVISION, system=SYSTEM, end=END, **asdict(self))
+        return dict(version=2, base=MODEL_ID, revision=REVISION, system=SYSTEM, end=END, **asdict(self))
 
     def save(self, checkpoint: Path | str) -> None:
         (Path(checkpoint) / "layout.json").write_text(json.dumps(self.manifest(), indent=2) + "\n")
 
     @classmethod
-    def load(cls, checkpoint: Path | str, *, step_seconds: float, max_output: int) -> "LayoutConfig":
+    def load(cls, checkpoint: Path | str, *, step_seconds: float, max_output: int, layout: str = 'turns') -> "LayoutConfig":
         raw = json.loads((Path(checkpoint) / "layout.json").read_text())
         if not isinstance(raw, dict) or not cls.__dataclass_fields__.keys() <= raw.keys():
             raise ValueError("incomplete layout.json")
         config = cls(**{k: raw[k] for k in cls.__dataclass_fields__})
-        if config.manifest() != raw or (config.step_seconds, config.max_output) != (step_seconds, max_output):
+        if config.manifest() != raw or (config.layout, config.step_seconds, config.max_output) != (layout, step_seconds, max_output):
             raise ValueError("checkpoint layout does not match runtime")
         return config
 
@@ -105,7 +108,10 @@ class MiniCPMEncoder:
         self.header = self._ids(f"<|im_start|>system\n{SYSTEM}{END}")
         self._user = self._ids("\n<|im_start|>user\n")
         self._audio_start = self._ids(self.tokenizer.audio_start)
-        self._reply = self._ids(f"{self.tokenizer.audio_end}{END}\n<|im_start|>assistant\n")
+        audio_end = self._ids(self.tokenizer.audio_end)
+        reply = self._ids(f"{END}\n<|im_start|>assistant\n")
+        self.readout = reply if config.layout == 'segments' else ()
+        self._reply = audio_end if self.readout else audio_end + reply
         apm = model.apm
         hop = processor.audio_processor.hop_length
         pool = model.config.audio_pool_step

@@ -47,7 +47,7 @@ class Audit:
         from sd_server.native.backend import NativeBackend
 
         require(steps == 2 and len(dev) == 2, 'need two real train and two real dev recordings')
-        self.backend = NativeBackend(step_seconds=config.step_seconds, max_new_tokens=config.max_output)
+        self.backend = NativeBackend(layout=config.layout, step_seconds=config.step_seconds, max_new_tokens=config.max_output)
         self.backend.config = config
         return self.backend.model, self.backend.processor
 
@@ -63,6 +63,11 @@ class Audit:
     def before_export(self, adapters, dev):
         if self.phase != 'resume':
             return
+        if self.backend.config.layout == 'segments':
+            from native_train.branches import check_branches
+
+            check_branches(self.backend.model, self.backend.processor, self.backend.config, dev,
+                           self.out / 'branch-differences.json')
         # Merge in place for inference, retaining the actual trained adapters for the subsequent export.
         self.adapters = adapters
         adapters.merge_adapter()
@@ -84,14 +89,14 @@ def worker(args):
         from native_data.isolation import Boundary
         from sd_server.native.backend import NativeBackend
 
-        backend = NativeBackend(checkpoint=out / 'final', step_seconds=args.step_seconds,
+        backend = NativeBackend(checkpoint=out / 'final', layout=args.layout, step_seconds=args.step_seconds,
                                 max_new_tokens=args.max_output)
         dev = train.development_set(args.data, backend.config, Boundary.load(args.regression), 0, 2)
         result = replay(backend, dev)
         (out / 'after.json').write_text(json.dumps(result))
         return
     opts = train.options(['--out', str(out), '--data', str(args.data), '--regression', str(args.regression),
-                          '--step-seconds', str(args.step_seconds), '--max-output', str(args.max_output),
+                          '--layout', args.layout, '--step-seconds', str(args.step_seconds), '--max-output', str(args.max_output),
                           '--history-seconds', str(args.history_seconds), '--context', str(args.context),
                           '--limit', '2', '--accum', '1', '--epochs', '1', '--eval-episodes', '2', '--seed', '0'])
     if args.phase == 'pause':
@@ -208,6 +213,7 @@ def main():
     p.add_argument('--data', type=Path, required=True)
     p.add_argument('--regression', type=Path, required=True)
     p.add_argument('--out', type=Path, required=True)
+    p.add_argument('--layout', choices=['turns', 'segments'], default='turns')
     p.add_argument('--step-seconds', type=float, default=.2)
     p.add_argument('--max-output', type=int, default=48)
     p.add_argument('--context', type=int, default=8192)

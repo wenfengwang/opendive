@@ -41,6 +41,7 @@ def main():
     p.add_argument('--split', choices=['dev', 'holdout'], default='dev')
     p.add_argument('--model', default=MODEL_ID)
     p.add_argument('--checkpoint', type=Path)
+    p.add_argument('--layout', choices=['turns', 'segments'], default='turns')
     p.add_argument('--step-seconds', type=float, default=.2)
     p.add_argument('--max-output', type=int, default=48)
     args = p.parse_args()
@@ -48,7 +49,7 @@ def main():
     from sd_server.native.backend import NativeBackend
 
     paths = recordings(args.data, args.split, args.step_seconds, Boundary.load(args.regression))
-    backend = NativeBackend(args.model, checkpoint=args.checkpoint, step_seconds=args.step_seconds,
+    backend = NativeBackend(args.model, checkpoint=args.checkpoint, layout=args.layout, step_seconds=args.step_seconds,
                             max_new_tokens=args.max_output)
     try:
         result = evaluate(backend, paths)
