@@ -11,7 +11,7 @@ from .data import read_steps, recordings
 from .metrics import Accuracy
 
 
-def evaluate(backend, paths):
+def evaluate(backend, paths, *, on_step=None):
     scores = Accuracy()
     invalid = acted_on_wait = 0
     for path in paths:
@@ -24,6 +24,8 @@ def evaluate(backend, paths):
             observation = backend.trace[-1]
             if observation['interrupted']:
                 raise RuntimeError('interrupted replay')
+            if on_step is not None:
+                on_step(path.name, i, observation)
             valid = not observation['invalid']
             invalid += int(not valid)
             line = observation['line']
@@ -36,7 +38,7 @@ def main():
     p = argparse.ArgumentParser(allow_abbrev=False, description=__doc__)
     p.add_argument('--data', type=Path, required=True)
     p.add_argument('--regression', type=Path, required=True)
-    p.add_argument('--split', choices=['dev', 'holdout'], default='holdout')
+    p.add_argument('--split', choices=['dev', 'holdout'], default='dev')
     p.add_argument('--model', default=MODEL_ID)
     p.add_argument('--checkpoint', type=Path)
     p.add_argument('--step-seconds', type=float, default=.2)

@@ -16,7 +16,7 @@ from .data import batches, fingerprint, read_steps, recordings
 from .metrics import Accuracy, shifted
 
 
-def options():
+def options(argv=None):
     p = argparse.ArgumentParser(allow_abbrev=False, description=__doc__)
     p.add_argument('--model', default=MODEL_ID)
     p.add_argument('--data', type=Path, required=True)
@@ -36,7 +36,9 @@ def options():
     p.add_argument('--eval-episodes', type=int, default=64)
     p.add_argument('--limit', type=int, help='cap training recordings for a smoke run')
     p.add_argument('--seed', type=int, default=0)
-    args = p.parse_args()
+    p.add_argument('--stop-after', type=int, help='pause after this optimizer step without changing the schedule')
+    p.add_argument('--final-holdout', action='store_true', help='evaluate locked settings on holdout after training')
+    args = p.parse_args(argv)
     if not math.isfinite(args.lr) or min(args.lr, args.rank, args.accum, args.epochs, args.save_every,
                                          args.eval_every, args.eval_episodes, args.limit if args.limit is not None else 1) <= 0:
         p.error('training parameters must be positive')
@@ -138,20 +140,25 @@ def learning_rate(peak, step, steps):
     return peak * (.55 + .45 * math.cos(math.pi * (step - warm) / (steps - warm)))
 
 
-def main():
-    args = options()
+def development_set(data, config, boundary, seed, count):
+    dev = recordings(data, 'dev', config.step_seconds, boundary)
+    return random.Random(seed).sample(dev, min(len(dev), count))
+
+
+def fit(args, *, audit=None):
     from native_data.isolation import Boundary
     import torch
 
     config = LayoutConfig(step_seconds=args.step_seconds, history_seconds=args.history_seconds,
                           context=args.context, max_output=args.max_output, max_slice_nums=args.max_slice_nums)
     boundary = Boundary.load(args.regression)
-    train, dev, holdout = (recordings(args.data, split, config.step_seconds, boundary)
-                           for split in ('train', 'dev', 'holdout'))
+    train = recordings(args.data, 'train', config.step_seconds, boundary)
+    dev = development_set(args.data, config, boundary, args.seed, args.eval_episodes)
     if args.limit:
         train = random.Random(args.seed).sample(train, min(args.limit, len(train)))
-    dev = random.Random(args.seed).sample(dev, min(len(dev), args.eval_episodes))
     steps = args.epochs * math.ceil(len(train) / args.accum)
+    if args.stop_after is not None and not 0 < args.stop_after < steps:
+        raise ValueError('--stop-after must precede the final optimizer step')
     run = dict(layout=config.manifest(), model=args.model, data=fingerprint(train), seed=args.seed,
                epochs=args.epochs, accum=args.accum, rank=args.rank, lr=args.lr)
     if not torch.cuda.is_available() or not torch.cuda.is_bf16_supported():
@@ -162,11 +169,19 @@ def main():
         raise FileExistsError(f'{out}/final already exported')
     checkpoint = out / 'state.pt'
     torch.manual_seed(args.seed)
-    model, processor = load_base(args.model)
+    if audit is None:
+        model, processor = load_base(args.model)
+    else:
+        run['dev'] = fingerprint(dev)
+        model, processor = audit.load(config, steps, dev)
     adapters = prepare(model, args.rank)
     params = {n: p for n, p in adapters.named_parameters() if p.requires_grad}
     optim = torch.optim.AdamW(params.values(), lr=args.lr, betas=(.9, .99), weight_decay=0.)
     completed = resume(checkpoint, run, params, optim)
+    if args.stop_after is not None and args.stop_after <= completed:
+        raise ValueError('requested stop already reached')
+    if audit is not None:
+        save(out / f'entry-{completed}.pt', run, completed, params, optim)
 
     def log(split, step, **record):
         line = json.dumps(dict(split=split, step=step, steps=steps, **record), allow_nan=False)
@@ -175,7 +190,7 @@ def main():
             print(line, file=file)
 
     log('start', completed, run=run, trainable=sum(p.numel() for p in params.values()),
-        train_episodes=len(train), dev_episodes=len(dev), holdout_episodes=len(holdout))
+        train_episodes=len(train), dev_episodes=len(dev))
     if not completed:
         log('dev', 0, **run_batch(model, processor, config, dev, train=False))
     for step, paths in batches(train, args.epochs, args.accum, args.seed, completed):
@@ -188,16 +203,26 @@ def main():
         lr = learning_rate(args.lr, step, steps)
         optim.param_groups[0]['lr'] = lr
         optim.step()
-        log('train', step, **stats, lr=lr, grad_norm=float(norm), seconds=time.monotonic() - start,
+        log('train', step, **stats, batch=[p.name for p in paths], lr=lr, grad_norm=float(norm), seconds=time.monotonic() - start,
             peak_bytes=torch.cuda.max_memory_allocated())
-        if step % args.save_every == 0 or step == steps:
-            save(checkpoint, run, step, params, optim)
+        if audit is not None:
+            audit.check_gradients(params)
         if step % args.eval_every == 0 and step < steps:
             log('dev', step, **run_batch(model, processor, config, dev, train=False))
-    for split, paths in [('dev', dev), ('holdout', holdout)]:
-        log(split, steps, **run_batch(model, processor, config, paths, train=False))
+        if step % args.save_every == 0 or step in (steps, args.stop_after):
+            save(checkpoint, run, step, params, optim)
+        if step == args.stop_after:
+            return
+        if audit is not None and step == 1:
+            save(out / 'first.pt', run, step, params, optim)
+    log('dev', steps, **run_batch(model, processor, config, dev, train=False))
+    if args.final_holdout:
+        holdout = recordings(args.data, 'holdout', config.step_seconds, boundary)
+        log('holdout', steps, **run_batch(model, processor, config, holdout, train=False))
+    if audit is not None:
+        audit.before_export(adapters, dev)
     export(out, adapters, config)
 
 
 if __name__ == '__main__':
-    main()
+    fit(options())
