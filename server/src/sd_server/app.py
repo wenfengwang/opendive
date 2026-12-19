@@ -64,10 +64,17 @@ async def _signal(request: web.Request) -> web.Response:
     except ProtocolError as error:
         return _json_error(error)
 
+    sessions = request.app[SESSIONS]
     limit = config["max_sessions"]
-    if limit is not None and not await _room_for_one(request.app, limit):
-        return _json_error(ProtocolError(503, "server_busy", "The server is already running its maximum number of sessions.", type="server_error"))
+    if limit is not None and len(sessions) >= limit and not config["stopping"]:
+        stale = next((s for s in sessions.values() if not s.closing and s.negotiated and s.silent_for() >= STALE_SESSION_SECONDS), None)
+        if stale:
+            log.warning("session %s: no audio for %.1f s, closed to make room", stale.id, stale.silent_for())
+            await stale.close("stale")
 
+    # No await between checking live capacity and registering its owner, including after eviction.
+    if config["stopping"] or (limit is not None and len(sessions) >= limit):
+        return _busy()
     backend = config["backend"]
     session = Session(
         "rtc_" + uuid.uuid4().hex[:24],
@@ -79,36 +86,34 @@ async def _signal(request: web.Request) -> web.Response:
         clock=config["clock"],
         max_pending=config["max_pending"],
         media=config["media"],
-        on_close=lambda: request.app[SESSIONS].pop(session.id, None),
+        on_close=lambda: sessions.pop(session.id, None),
     )
-    session.log.context = parsed.context
-    if config["record"]:
-        session.log.sink = lambda kind, payload: config["record"](dumps_record(session.id, kind, payload, config["clock"]))
+    sessions[session.id] = session
+    accepted = False
     try:
-        answer = await session.negotiate(parsed.offer_sdp)
-    except Exception:
-        log.exception("rejected offer")
-        await session.close()
-        return _json_error(ProtocolError(400, "invalid_offer", "The WebRTC offer could not be applied."))
-    request.app[SESSIONS][session.id] = session
-    session.expect_open(config["connect_timeout"])
-    if config["public_address"]:
-        answer = announce(answer, config["public_address"])
-    return web.json_response(protocol.session_response(session.id, answer))
+        session.log.context = parsed.context
+        if config["record"]:
+            session.log.sink = lambda kind, payload: config["record"](dumps_record(session.id, kind, payload, config["clock"]))
+        try:
+            answer = await session.accept(parsed.offer_sdp)
+        except Exception:
+            log.exception("rejected offer")
+            return _json_error(ProtocolError(400, "invalid_offer", "The WebRTC offer could not be applied."))
+        if answer is None or session.closing or config["stopping"]:
+            return _busy()
+        if config["public_address"]:
+            answer = announce(answer, config["public_address"])
+        response = web.json_response(protocol.session_response(session.id, answer))
+        session.expect_open(config["connect_timeout"])
+        accepted = True
+        return response
+    finally:
+        if not accepted:
+            await session.close()
 
 
-async def _room_for_one(app: web.Application, limit: int) -> bool:
-    """At the limit, sessions that have had no audio for `STALE_SESSION_SECONDS` make room: the client sends audio all
-    the time, so their client is gone, usually to reconnect after a network change. Their own connection would only
-    notice after ICE consent expires, about 30 s, longer than the client's three reconnect attempts take."""
-    sessions = [s for s in app[SESSIONS].values() if not s.closed.is_set()]
-    if len(sessions) < limit:
-        return True
-    stale = [s for s in sessions if s.silent_for() >= STALE_SESSION_SECONDS]
-    for session in stale:
-        log.warning("session %s: no audio for %.1f s, closed to make room", session.id, session.silent_for())
-    await asyncio.gather(*(s.close("stale") for s in stale))
-    return len(sessions) - len(stale) < limit
+def _busy() -> web.Response:
+    return _json_error(ProtocolError(503, "server_busy", "The server is already running its maximum number of sessions.", type="server_error"))
 
 
 async def _diagnostics(request: web.Request) -> web.Response:
@@ -135,6 +140,7 @@ async def _log_media(app: web.Application):
 
 
 async def _close_sessions(app: web.Application) -> None:
+    app[CONFIG]["stopping"] = True
     await asyncio.gather(*(s.close("server_shutdown") for s in list(app[SESSIONS].values())))
 
 
@@ -166,7 +172,7 @@ def create_app(
 ) -> web.Application:
     app = web.Application(client_max_size=protocol.MAX_BODY_BYTES)
     config: dict[str, Any] = {
-        "token": token, "script": script, "clock": clock, "max_pending": max_pending, "record": record,
+        "token": token, "script": script, "clock": clock, "max_pending": max_pending, "record": record, "stopping": False,
         "media": media, "media_log_interval": media_log_interval,
         "backend": backend, "grounder": grounder, "max_sessions": max_sessions, "system_prompt": system_prompt, "engine": engine,
         "public_address": public_address, "udp_ports": udp_ports, "connect_timeout": connect_timeout,

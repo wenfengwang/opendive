@@ -72,7 +72,9 @@ class Session:
     ):
         self.id = session_id
         self.log = SessionLog()
+        self._closing: asyncio.Task | None = None
         self.closed = asyncio.Event()
+        self.negotiated = False
         self.opened = asyncio.Event()
         self.script_finished = asyncio.Event()
         self._script = script or []
@@ -112,34 +114,60 @@ class Session:
         gap = self.media.audio_gap()
         return time.monotonic() - self._created if gap is None else gap
 
+    async def accept(self, offer_sdp: str) -> str | None:
+        try:
+            answer = await asyncio.shield(self._spawn(self.negotiate(offer_sdp)))
+        except asyncio.CancelledError:
+            if self.closing and not asyncio.current_task().cancelling():
+                return None
+            raise
+        self.negotiated = True
+        return answer
+
     async def negotiate(self, offer_sdp: str) -> str:
         await self._pc.setRemoteDescription(RTCSessionDescription(sdp=offer_sdp, type="offer"))
         await self._pc.setLocalDescription(await self._pc.createAnswer())
         return self._pc.localDescription.sdp
 
-    async def close(self, reason: str | None = None) -> None:
-        if self.closed.is_set():
-            return
-        if reason and self._channel.readyState == "open":
-            self._send(protocol.closed_event(reason))
-        self.closed.set()
-        if self._on_close:
-            self._on_close()
-        self.media.stop()
-        current = asyncio.current_task()
-        for task in list(self._tasks):
-            if task is not current:
-                task.cancel()
-        # aiortc's concurrent close() calls share one future; cancelling a caller mid-close cancels that future.
-        await asyncio.shield(self._pc.close())
+    @property
+    def closing(self) -> bool:
+        return self._closing is not None
 
-    def _spawn(self, coroutine) -> None:
+    async def close(self, reason: str | None = None) -> None:
+        self._start_close(reason)
+        # A session task can request closure, but cannot join its own drain.
+        if asyncio.current_task() not in self._tasks:
+            await asyncio.shield(self._closing)
+
+    def _start_close(self, reason: str | None = None) -> None:
+        if self.closing:
+            return
+        tasks = list(self._tasks)
+        self._closing = asyncio.create_task(self._drain(tasks))
+        self._pending_changed.set()
+        self.media.stop()
+        for task in tasks:
+            task.cancel()
+        if reason:
+            self._send(protocol.closed_event(reason))
+
+    async def _drain(self, tasks: list[asyncio.Task]) -> None:
+        try:
+            await self._pc.close()
+        finally:
+            await asyncio.gather(*tasks, return_exceptions=True)
+            if self._on_close:
+                self._on_close()
+            self.closed.set()
+
+    def _spawn(self, coroutine) -> asyncio.Task:
         task = asyncio.ensure_future(coroutine)
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
+        return task
 
     def _send(self, event: dict[str, Any]) -> None:
-        if self._channel.readyState != "open":
+        if (self.closing and event["type"] != "closed") or self._channel.readyState != "open":
             return
         self._event_count += 1
         event = {"event_id": f"event_{self._event_count}", **event}
@@ -163,15 +191,18 @@ class Session:
         self._spawn(deadline())
 
     def _on_open(self) -> None:
+        if self.closing or self.opened.is_set():
+            return
         self.opened.set()
         self._spawn(self._run_engine() if self._backend else self._run_script())
 
     def _on_connection_state(self) -> None:
         if self._pc.connectionState in ("failed", "closed"):
-            self._spawn(self.close())
+            self._start_close()
 
     def _on_track(self, track) -> None:
-        self.media.attach(self._pc, track)
+        if not self.closing:
+            self.media.attach(self._pc, track)
 
     async def _run_script(self) -> None:
         self._send(protocol.session_created(self.id))
@@ -264,6 +295,8 @@ class Session:
         self._send({"type": "computer.commands", "batch_seq": self._batch_seq, "updates": updates})
 
     def _on_message(self, raw: str | bytes) -> None:
+        if self.closing:
+            return
         try:
             message = protocol.parse_client_message(raw, self._seen_event_ids)
         except ClientEventError as error:

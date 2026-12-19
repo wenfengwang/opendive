@@ -122,7 +122,8 @@ class Engine:
     _results_at: float | None = None
     _fresh_after: float | None = None
     _results_arrived: asyncio.Event = field(default_factory=asyncio.Event)
-    _worker: asyncio.Future | None = None
+    _inference: ThreadPoolExecutor = field(default_factory=lambda: ThreadPoolExecutor(1, "inference"))
+    _in_flight: set[asyncio.Future] = field(default_factory=set)
 
     def add_text(self, text: str) -> None:
         self._texts.append(text)
@@ -142,18 +143,26 @@ class Engine:
         if cancelled:
             await self.emit(cancelled, None)
 
+    def _submit(self, pool: ThreadPoolExecutor, fn: Callable, *args: Any) -> asyncio.Future:
+        # Only the waiter can be cancelled. The engine keeps the completion of the actual job until drain.
+        job = asyncio.get_running_loop().run_in_executor(pool, fn, *args)
+        self._in_flight.add(job)
+        job.add_done_callback(self._in_flight.discard)
+        return asyncio.shield(job)
+
     async def run(self) -> None:
-        loop = asyncio.get_running_loop()
-        await loop.run_in_executor(None, self.backend.reset, self.system_prompt)
         delivery = asyncio.create_task(self._deliver())
         try:
+            await self._submit(self._inference, self.backend.reset, self.system_prompt)
             await self._run_units()
         finally:
             delivery.cancel()
+            self._inference.shutdown(wait=False, cancel_futures=True)
             self._grounding.shutdown(wait=False, cancel_futures=True)
-            if self.config.fixed_steps and self._worker is not None and not self._worker.done():
+            try:
                 self.backend.interrupt()
-                await self._worker
+            finally:
+                await asyncio.gather(delivery, *self._in_flight, return_exceptions=True)
 
     async def _run_units(self) -> None:
         if self.config.fixed_steps:
@@ -312,7 +321,7 @@ class Engine:
 
         decided = (ref, image)
         started = time.perf_counter()
-        self._worker = loop.run_in_executor(None, work)
+        worker = self._submit(self._inference, work)
         failed = False
         while True:
             event, at = await events.get()
@@ -333,7 +342,7 @@ class Engine:
                 await self._send(self.parser.feed(event.text, decided[0]), timing, *decided)
             elif isinstance(event, TurnEnd) and not self._interrupted:
                 await self._send(self.parser.finish_line(), timing, *decided)
-        await self._worker
+        await worker
         if self.silent is not None and audio is not None and timing.listened and not timing.text and not failed:
             self.silent()
 
@@ -345,7 +354,6 @@ class Engine:
         self._outbox.put_nowait((self._generation, updates, ref, image))
 
     async def _deliver(self) -> None:
-        loop = asyncio.get_running_loop()
         while True:
             generation, updates, ref, image = await self._outbox.get()
             out = []
@@ -353,13 +361,13 @@ class Engine:
                 if generation != self._generation:
                     break
                 if update["op"] == "ground":
-                    update = await self._ground(update, image, loop)
+                    update = await self._ground(update, image)
                     if update is None:
                         continue
                     if generation != self._generation:
                         break
                 if update["op"] == "ready" and self.config.track_lead is not None and "at" in update["command"]:
-                    update = await loop.run_in_executor(self._grounding, self._track, update, image)
+                    update = await self._submit(self._grounding, self._track, update, image)
                 if update["op"] == "begin":
                     self._begun.add(update["command_id"])
                 elif update["op"] == "ready":
@@ -368,13 +376,13 @@ class Engine:
             if out and generation == self._generation:
                 await self.emit(out, ref)
 
-    async def _ground(self, update: dict[str, Any], image: Image.Image, loop: asyncio.AbstractEventLoop) -> dict[str, Any] | None:
+    async def _ground(self, update: dict[str, Any], image: Image.Image) -> dict[str, Any] | None:
         target = update["target"]
         started = time.perf_counter()
         located = None
         if self.grounder is not None:
             try:
-                located = await loop.run_in_executor(self._grounding, self.grounder.locate, image, target)
+                located = await self._submit(self._grounding, self.grounder.locate, image, target)
             except Exception as error:
                 log.error("grounding %r failed: %r", target, error)
         self.grounding.append({"command_id": update["command_id"], "target": target, "ms": (time.perf_counter() - started) * 1000, "found": located is not None})
