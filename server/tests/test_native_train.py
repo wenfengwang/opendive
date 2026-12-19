@@ -1,13 +1,20 @@
 import json
+import sys
 import wave
+from contextlib import nullcontext
+from types import SimpleNamespace
+from unittest.mock import Mock
 
 import numpy as np
 import pytest
 from PIL import Image
 
 from native_data.sample import sample
-from native_train.data import read_steps
+from native_train.data import batches, fingerprint, read_steps, recordings
+from native_train.metrics import Accuracy, shifted
+from native_train.train import export, learning_rate, resume, save
 from sd_server.native.layout import WAIT, Step, Stream, training_windows
+from sd_server.native.minicpm_encoder import LayoutConfig
 
 
 class Markers:
@@ -67,3 +74,99 @@ def test_future_media_does_not_change_past_and_invalid_timing_fails(tmp_path):
     path.write_text(''.join(json.dumps(row) + '\n' for row in rows))
     with pytest.raises(ValueError, match='alignment'):
         list(read_steps(root))
+
+
+def test_shifted_supervision_and_per_kind_exact_match(tmp_path):
+    root = sample(tmp_path, 'en')
+    enc = Markers()
+    enc.tokenizer = SimpleNamespace(decode=lambda ids, **kw: ''.join(map(chr, ids)))
+    accuracy = Accuracy()
+    for window in training_windows(read_steps(root), enc, 72, 16):
+        pos, targets = shifted(window)
+        assert targets == tuple(window.input_ids[i + 1] for i in pos)
+        preds = [0 if token == ord('L') else token for token in targets]
+        accuracy.teacher_forced(window, preds, enc)
+    stats = accuracy.report()
+    assert stats['wait']['correct'] == 4 and stats['command']['correct'] == 1
+    assert stats['say']['correct'] == 0 and stats['say']['total'] == 1
+    assert stats['all'] == {'correct': 5, 'total': 6, 'exact': 5 / 6}
+    assert stats['tokens']['total'] == sum(len(line) + 1 for _, line in read_steps(root))
+    assert stats['tokens']['correct'] == stats['tokens']['total'] - 1
+
+
+def test_real_entry_rejects_fixtures_split_drift_and_disallowed_labels(tmp_path):
+    from native_data.script import split_for_seed
+    boundary = Mock()
+    root = sample(tmp_path / 'train', 'zh')
+    with pytest.raises(ValueError, match='wrong split'):
+        recordings(tmp_path, 'train', .2, boundary)
+    seed = next(s for s in range(50) if split_for_seed(s) == 'train')
+    name = f'native-{seed:09d}'
+    path = root.rename(root.with_name(name))
+    meta = dict(id=name, seed=seed, generator='gen', task_ids=['generated'], step_seconds=.2,
+                split='train', voice_id='kokoro-a')
+    episode = dict(success=True, label_source='script+rules', utterances=[dict(voice_id='kokoro-b', text='hello')])
+    (path / 'episode.json').write_text(json.dumps(episode))
+    for changes in [dict(generator='fixture'), dict(split='dev'), dict(step_seconds=.1), dict(seed=seed+1)]:
+        (path / 'meta.json').write_text(json.dumps({**meta, **changes}))
+        with pytest.raises(ValueError):
+            recordings(tmp_path, 'train', .2, boundary)
+    (path / 'meta.json').write_text(json.dumps(meta))
+    assert recordings(tmp_path, 'train', .2, boundary) == [path]
+    boundary.voice.assert_any_call('kokoro-b')
+    boundary.text.assert_called_once_with('hello')
+    digest = fingerprint([path])
+    (path / 'episode.json').write_text(json.dumps({**episode, 'label_source': 'unsupported'}))
+    assert fingerprint([path]) != digest
+    with pytest.raises(ValueError, match='scripted'):
+        recordings(tmp_path, 'train', .2, boundary)
+    (tmp_path / 'dev').mkdir()
+    path = path.rename(tmp_path / 'dev' / name)
+    (path / 'meta.json').write_text(json.dumps({**meta, 'split': 'dev'}))
+    with pytest.raises(ValueError, match='wrong split'):
+        recordings(tmp_path, 'dev', .2, boundary)
+
+
+def test_resume_recreates_order_across_partial_batches_and_epochs():
+    paths = list(range(7))
+    whole = list(batches(paths, 3, 3, 42, 0))
+    assert len(whole) == 9
+    for i in range(0, 9, 3):
+        assert sorted(p for _, group in whole[i:i+3] for p in group) == paths
+    for i in range(10):
+        assert list(batches(paths, 3, 3, 42, i)) == whole[i:]
+    assert learning_rate(1., 1, 1) == 1.
+    assert learning_rate(1., 9, 9) == pytest.approx(.1)
+
+
+def test_checkpoint_commits_weights_optimizer_rng_together_and_exports(tmp_path, monkeypatch):
+    torch = Mock()
+    torch.no_grad = nullcontext
+    torch.cuda.get_rng_state.return_value = 123
+    torch.get_rng_state.return_value = 456
+    torch.save.side_effect = lambda obj, path: path.write_text(json.dumps(obj))
+    torch.load.side_effect = lambda path, **kw: json.loads(path.read_text())
+    monkeypatch.setitem(sys.modules, 'torch', torch)
+    optimizer = Mock()
+    optimizer.state_dict.return_value = {'moment': 5}
+    param = Mock()
+    param.detach.return_value = 3
+    path = tmp_path / 'state.pt'
+    config = LayoutConfig()
+    run = config.manifest()
+    save(path, run, 2, {'a': param}, optimizer)
+    torch.save.side_effect = OSError('interrupted')
+    with pytest.raises(OSError):
+        save(path, run, 3, {'a': param}, optimizer)
+    with pytest.raises(ValueError, match='differ'):
+        resume(path, {**run, 'data': 'changed'}, {'a': param}, optimizer)
+    assert resume(path, run, {'a': param}, optimizer) == 2
+    param.copy_.assert_called_once_with(3)
+    optimizer.load_state_dict.assert_called_once_with({'moment': 5})
+    torch.cuda.set_rng_state.assert_called_once_with(123)
+    torch.set_rng_state.assert_called_once_with(456)
+    adapter = Mock()
+    adapter.save_pretrained.side_effect = lambda path, **kw: path.mkdir()
+    export(tmp_path, adapter, config)
+    assert (tmp_path / 'final/adapter').is_dir()
+    assert LayoutConfig.load(tmp_path / 'final', step_seconds=.2, max_output=48) == config
