@@ -120,6 +120,29 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
+class FrameDelivery:
+    """During a screen stall retain the last delivered (pixels, controls) pair, then take the newest capture only."""
+
+    def __init__(self, gap):
+        self.gap = gap
+        self.first = None
+        self.captured = []
+        self.frames = []
+
+    def receive(self, script, tick, obs, fingerprint):
+        if fingerprint is not None:
+            self.captured.append([tick, fingerprint])
+            self.snapshot = obs
+        if script.actions and self.first is None:
+            self.first = tick - 1
+        if self.first is None or tick >= self.first + self.gap:
+            newest = self.captured[-1][1]
+            if not self.frames or self.frames[-1][1] != newest:
+                self.frames.append([tick * script.n / RATE, newest])
+                self.obs = self.snapshot
+        return self.obs
+
+
 def audit(root, trace, scene, clips, boundary, seconds, counts=None):
     meta = json.loads((root / "meta.json").read_text())
     require(meta == scene.metadata(seconds), "metadata mismatch")
@@ -135,6 +158,11 @@ def audit(root, trace, scene, clips, boundary, seconds, counts=None):
     script = Script(scene, {k: len(c) for k, c in clips.tracks.items()}, seconds)
     parser = CommandParser()
     obs = changes[0]
+    if scene.frame_gap:
+        captured = dict(record["captured"])
+        require(captured.get(0), "missing initial capture")
+        delivery = FrameDelivery(scene.frame_gap)
+        delivery.receive(script, 0, obs, captured[0])
     script.begin(obs)
     arrivals = []
     audio = bytearray()
@@ -143,7 +171,10 @@ def audit(root, trace, scene, clips, boundary, seconds, counts=None):
         require(not success, "steps after terminal state")
         now = (i + 1) * script.n
         obs = changes.get(i + 1, obs)
-        require(script.step(i, obs) == target, "policy mismatch")
+        visible = obs
+        if scene.frame_gap:
+            visible = delivery.receive(script, i + 1, obs, captured.get(i + 1))
+        require(script.step(i, visible) == target, "policy mismatch")
         if target != WAIT:
             update = model_command(parser, target, boundary)
             arrivals.append(feedback(update, now, script.n))
@@ -157,6 +188,8 @@ def audit(root, trace, scene, clips, boundary, seconds, counts=None):
             counts["speech_" + kind] += int(speaking)
         audio.extend(view.pcm16)
     require(success, "checker did not pass")
+    if scene.frame_gap:
+        require(delivery.captured == record["captured"] and delivery.frames == record["frames"], "frame delivery mismatch")
     require(json.loads((root / "episode.json").read_text()) == events(script, arrivals, clips.checks), "event mismatch")
     require(microphone(script, clips.tracks, now) == audio, "microphone mismatch")
     return i + 1
@@ -168,17 +201,28 @@ async def record(driver, scene, clips, boundary, seconds, out: Path):
     parser = CommandParser()
     require(script.n % 16 == 0, "record at whole milliseconds")
     images, targets, arrivals, states = [], [], [], []
+    if scene.frame_gap:
+        delivery = FrameDelivery(scene.frame_gap)
     previous = None
     last_obs = None
     for tick in range(180 * RATE // script.n + 1):
         now = tick * script.n
         obs, raw = await driver.observe(now, script.end_request)
+        fingerprint = None
         if raw != previous:
-            images.append((now // 16, png(raw)))
+            image = png(raw)
+            if scene.frame_gap:
+                fingerprint = digest(image)
+            else:
+                images.append((now // 16, image))
             previous = raw
         if not last_obs or obs.state != last_obs.state or obs.rects != last_obs.rects:
             states.append((tick, vars(obs)))
             last_obs = obs
+        if scene.frame_gap:
+            obs = delivery.receive(script, tick, obs, fingerprint)
+            if len(images) < len(delivery.frames):
+                images.append((now // 16, image))
         if not tick:
             script.begin(obs)
             continue
@@ -204,8 +248,11 @@ async def record(driver, scene, clips, boundary, seconds, out: Path):
     with TemporaryDirectory(dir=trace.parent) as tmp:
         stage = Path(tmp) / meta["id"]
         proof = Path(tmp) / trace.name
+        evidence = dict(states=states, frames=[[ms / 1000, digest(p)] for ms, p in images])
+        if scene.frame_gap:
+            evidence["captured"] = delivery.captured
         with gzip.open(proof, "wt", compresslevel=3) as f:
-            f.write(dump(dict(states=states, frames=[[ms / 1000, digest(p)] for ms, p in images])))
+            f.write(dump(evidence))
         write(stage, meta, events(script, arrivals, clips.checks), microphone(script, clips.tracks, now), images, targets)
         steps = audit(stage, proof, scene, clips, boundary, seconds)
         proof.replace(trace)
