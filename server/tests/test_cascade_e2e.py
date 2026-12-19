@@ -56,22 +56,28 @@ async def start(serve, clients, chat, *, said, windows, reflex=False, grounder=N
     return models, backend, session, client
 
 
+async def click_round_trip(models, backend, at):
+    await until(lambda: len(backend.trace) >= 2 and backend.trace[1]["outcome"] is not None)
+    speech, follow = backend.trace
+    assert speech["source"] == "speech" and speech["outcome"] == "committed"
+    assert follow["source"] == "follow" and follow["outcome"] == "committed" and follow["raw"] == "none"
+    first, result = [b for b in models.requests if b["messages"][0]["content"] != TEXT_JUDGE_PROMPT]
+    assert result["messages"][-1]["content"][-1]["text"] == f"Command results: cmd_1 click at {at}: succeeded"
+    return first, result
+
+
 async def test_speech_becomes_text_then_a_gated_executor_answer_then_a_command_update(serve, clients):
     replies = iter([["click 500,500\n"], ["none"]])
     models, backend, session, client = await start(serve, clients, lambda body: next(replies), said=lambda s: "click the send button", windows=[(2.0, 2.8)])
     try:
-        await until(lambda: updates(client))
+        first, _ = await click_round_trip(models, backend, "640,360")
         [click] = updates(client)
         assert click["op"] == "ready" and click["command"] == {"type": "computer.click", "button": "left", "at": [640, 360]}
         assert click["input_video_capture_ntp_ms"] in {t.frame_capture_ntp_ms for t in session.engine.timings}
         assert len(models.transcriptions) == 1 and 0.6 < models.transcriptions[0] < 1.0
-        executor = [b for b in models.requests if b["messages"][0]["content"] != TEXT_JUDGE_PROMPT]
-        assert executor[0]["messages"][-1]["content"][-1]["text"] == "The user said: click the send button"
-        await until(lambda: len(executor) < len([b for b in models.requests if b["messages"][0]["content"] != TEXT_JUDGE_PROMPT]))
-        follow = [b for b in models.requests if b["messages"][0]["content"] != TEXT_JUDGE_PROMPT][1]
-        assert follow["messages"][-1]["content"][-1]["text"] == "Command results: cmd_1 click at 640,360: succeeded"
+        assert first["messages"][-1]["content"][-1]["text"] == "The user said: click the send button"
         record = backend.trace[0]
-        assert record["outcome"] == "committed" and record["said"] == "click the send button"
+        assert record["said"] == "click the send button"
         times = record["times"]
         assert times["speech_end"] <= times["started"] <= times["transcribed"] <= times["first_line"] <= times["released"]
         assert times["released"] - times["speech_end"] < 1.5
@@ -93,13 +99,16 @@ async def test_a_reflex_phrase_reaches_the_client_as_a_scroll_without_any_model_
 
 async def test_a_described_target_is_placed_by_the_grounder(serve, clients):
     grounder = FakeGrounder({"the Send button": (900.0, 650.0)})
-    models, backend, session, client = await start(serve, clients, lambda body: ['click "the Send button"\n'], said=lambda s: "send it",
+    replies = iter([['click "the Send button"\n'], ["none"]])
+    models, backend, session, client = await start(serve, clients, lambda body: next(replies), said=lambda s: "send it",
                                                    windows=[(2.0, 2.6)], grounder=grounder)
     try:
-        await until(lambda: updates(client))
-        assert updates(client)[0]["command"] == {"type": "computer.click", "button": "left", "at": [900, 650]}
+        _, result = await click_round_trip(models, backend, "900,650")
+        [click] = updates(client)
+        assert click["command"] == {"type": "computer.click", "button": "left", "at": [900, 650]}
+        assert [e["updates"] for e in session.log.sent if e["type"] == "computer.commands"] == [[click]]
         assert grounder.calls == [((1280, 720), "the Send button")]
-        assert "never write coordinates" in models.requests[-1]["messages"][0]["content"]
+        assert "never write coordinates" in result["messages"][0]["content"]
     finally:
         models.close()
 
