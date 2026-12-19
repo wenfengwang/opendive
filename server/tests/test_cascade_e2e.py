@@ -93,11 +93,17 @@ async def test_a_reflex_phrase_reaches_the_client_as_a_scroll_without_any_model_
 
 async def test_a_described_target_is_placed_by_the_grounder(serve, clients):
     grounder = FakeGrounder({"the Send button": (900.0, 650.0)})
-    models, backend, session, client = await start(serve, clients, lambda body: ['click "the Send button"\n'], said=lambda s: "send it",
+    replies = iter([['click "the Send button"\n'], ["none"]])
+    models, backend, session, client = await start(serve, clients, lambda body: next(replies), said=lambda s: "send it",
                                                    windows=[(2.0, 2.6)], grounder=grounder)
     try:
-        await until(lambda: updates(client))
-        assert updates(client)[0]["command"] == {"type": "computer.click", "button": "left", "at": [900, 650]}
+        await until(lambda: len(backend.trace) >= 2 and backend.trace[1]["outcome"] is not None)
+        follow = backend.trace[1]
+        assert follow["source"] == "follow" and follow["outcome"] == "committed" and follow["raw"] == "none"
+        assert models.requests[-1]["messages"][-1]["content"][-1]["text"] == "Command results: cmd_1 click at 900,650: succeeded"
+        [click] = updates(client)
+        assert click["command"] == {"type": "computer.click", "button": "left", "at": [900, 650]}
+        assert [e["updates"] for e in session.log.sent if e["type"] == "computer.commands"] == [[click]]
         assert grounder.calls == [((1280, 720), "the Send button")]
         assert "never write coordinates" in models.requests[-1]["messages"][0]["content"]
     finally:
