@@ -18,9 +18,11 @@ with it (`track.aim`) on its way out, led by the newest frame's age plus `track_
 import asyncio
 import logging
 import time
+from collections import deque
 from collections.abc import Awaitable, Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
+from itertools import islice
 from typing import Any
 
 import numpy as np
@@ -56,6 +58,12 @@ class EngineConfig:
     fixed_steps: bool = False
 
 
+@dataclass(frozen=True)
+class _Feedback:
+    after_texts: int
+    text: str
+
+
 @dataclass
 class _Snapshot:
     end: float
@@ -64,6 +72,8 @@ class _Snapshot:
     audio_end: int
     audio_received_wall: float | None
     texts: list[str]
+    text_start: int
+    feedback_end: int
     generation: int
 
 
@@ -111,6 +121,9 @@ class Engine:
     grounding: list[dict[str, Any]] = field(default_factory=list)
     tracked: list[dict[str, Any]] = field(default_factory=list)
     _texts: list[str] = field(default_factory=list)
+    _sampled_texts: int = 0
+    _feedback: deque[_Feedback] = field(default_factory=deque)
+    _feedback_start: int = 0
     _described: dict[str, str] = field(default_factory=dict)
     generation: int = 0
     _outbox: asyncio.Queue = field(default_factory=asyncio.Queue)
@@ -128,7 +141,11 @@ class Engine:
         self._texts.append(text)
 
     def report(self, results: list[CommandResult]) -> None:
-        self.add_text(format_results((result, self._described.pop(result.command_id, "")) for result in results))
+        text = format_results((result, self._described.pop(result.command_id, "")) for result in results)
+        if self.config.fixed_steps:
+            self._feedback.append(_Feedback(self._sampled_texts + len(self._texts), text))
+        else:
+            self.add_text(text)
         if self.config.result_frame_wait > 0 or self.config.result_batch_wait > 0:
             self._results_at = self.clock()
             self._fresh_after = self._results_at + (self.media.video_clock.offset_estimate() or 0.0)
@@ -238,8 +255,25 @@ class Engine:
                     texts.extend(skipped.texts)
                 self.skipped_units += 1
         texts.extend(self._texts)
+        self._sampled_texts += len(self._texts)
         self._texts.clear()
-        pending.put_nowait(_Snapshot(now, frame, ref, self.media.audio.end_index, self.media.audio_received_wall, texts, self.generation))
+        pending.put_nowait(_Snapshot(
+            now, frame, ref, self.media.audio.end_index, self.media.audio_received_wall, texts,
+            self._sampled_texts - len(texts), self._feedback_start + len(self._feedback), self.generation,
+        ))
+
+    def _fixed_inputs(self, step: _Snapshot) -> tuple[list[str], list[int]]:
+        # Only context belongs to a discardable snapshot. Older undelivered reports precede its surviving context.
+        texts, feedback_positions = [], []
+        start = 0
+        for report in islice(self._feedback, step.feedback_end - self._feedback_start):
+            stop = max(0, report.after_texts - step.text_start)
+            texts.extend(step.texts[start:stop])
+            feedback_positions.append(len(texts))
+            texts.append(report.text)
+            start = stop
+        texts.extend(step.texts[start:])
+        return texts, feedback_positions
 
     def _stalled(self) -> bool:
         """No audio has come in for `stall_seconds`: the link is down, and anything decided now would act on what the
@@ -281,8 +315,9 @@ class Engine:
 
     async def _unit(self, index: int, end: float, behind: float, early: bool = False, snapshot: _Snapshot | None = None) -> None:
         if snapshot is not None:
-            frame, ref, texts = snapshot.frame, snapshot.ref, snapshot.texts
+            frame, ref = snapshot.frame, snapshot.ref
             audio = self._audio_until(snapshot.audio_end)
+            texts, feedback_positions = self._fixed_inputs(snapshot)
         else:
             frame = self.media.video.latest() if early else self.media.video.frame_at(end) or self.media.video.latest()
             if frame is None:
@@ -303,7 +338,8 @@ class Engine:
         timing.latest_audio_received_wall = snapshot.audio_received_wall if snapshot is not None else self.media.audio_received_wall
         timing.audio_samples = 0 if audio is None else len(audio)
         timing.audio_rms = 0.0 if audio is None else float(np.sqrt(np.mean(np.square(audio))))
-        timing.fed = list(texts)
+        if snapshot is None:
+            timing.fed = list(texts)
         loop = asyncio.get_running_loop()
         events: asyncio.Queue = asyncio.Queue()
         generation = self.generation
@@ -314,6 +350,8 @@ class Engine:
             try:
                 for text in texts:
                     self.backend.add_text(text)
+                    if snapshot is not None:
+                        timing.fed.append(text)
                 self.backend.prefill(audio, image, end)
                 prefilled = time.perf_counter()
                 timing.prefill_ms = (prefilled - started) * 1000
@@ -356,6 +394,13 @@ class Engine:
             elif isinstance(event, TurnEnd):
                 await self._send(self.parser.finish_line(), timing, *decided)
         await worker
+        if snapshot is not None:
+            # add_text returning transfers ownership, even if prefill or decode is later interrupted.
+            for position in feedback_positions:
+                if position >= len(timing.fed):
+                    break
+                self._feedback.popleft()
+                self._feedback_start += 1
         if generation == self.generation and self.silent is not None and audio is not None and timing.listened and not timing.text and not failed:
             self.silent()
 
