@@ -52,7 +52,7 @@ def _check_inputs(inputs, config, audio, thinking):
     return None
 
 
-def _result(tokenizer, generated, thinking):
+def _result(tokenizer, generated, thinking, *, parse=decode, max_new_tokens=_MAX_NEW):
     # Only <eos> and <turn|> close a text answer. ID 50 starts a tool response.
     ended = bool(generated) and generated[-1] in (1, 106)
     body = generated[:-1] if ended else generated
@@ -71,24 +71,24 @@ def _result(tokenizer, generated, thinking):
     else:
         error = 'malformed_thinking'
 
-    truncated = not ended or len(generated) > _MAX_NEW
+    truncated = not ended or len(generated) > max_new_tokens
     tool = any(46 <= i <= 51 for i in body) or '<|tool' in text or '<tool' in text
     if tool:
         reason = 'tool_response' if generated and generated[-1] == 50 else 'tool_call'
     elif truncated:
-        reason = 'length' if len(generated) >= _MAX_NEW else 'missing_eos'
+        reason = 'length' if len(generated) >= max_new_tokens else 'missing_eos'
     else:
         reason = 'eos'
     if truncated or any(i in (1, 106, 98, 105) for i in body):
         raw, error = '', error or 'invalid_termination'
     if not raw.strip():
         error = error or 'missing_final'
-    result = decode(raw)
+    result = parse(raw)
     if result['raw'] != raw or result['boundary_error']:
         result, error = decode(''), 'malformed_thinking'
     if error or tool:
         result.update(line=None, boundary_error=error, unsupported=tool, refusal=False, failure=False)
-    return dict(result, new_tokens=len(generated), max_new_tokens=_MAX_NEW,
+    return dict(result, new_tokens=len(generated), max_new_tokens=max_new_tokens,
                 truncated=truncated, stop_reason=reason, thinking_tokens=thinking_tokens,
                 generation_sha256=generation_sha256(generated))
 

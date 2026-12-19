@@ -11,7 +11,7 @@ from PIL import Image
 
 from sd_server.native.layout import RATE, WAIT, Step
 
-from .commands import decode
+from .commands import decode, prefix_contract
 from .gemma_av import _FRAME, _MAX_NEW, _MAX_SAMPLES, _TEMPLATE_SHA256, _result
 
 _PROMPT = (
@@ -21,6 +21,7 @@ _PROMPT = (
     '<wait>  (take no action now, including when more evidence is needed)\n'
     'click X,Y  (left click; integer coordinates 0..1000 over the entire image, top left 0,0)\n'
     'scroll DY  (integer pixels, 1..1000 down, -1..-1000 up)\n'
+    '{short_type}'
     'finish  (only when the task is complete)\n'
     'Use decimal integers without plus signs or leading zeros. If you refuse, output refuse.'
 )
@@ -41,8 +42,8 @@ def _append_audio(events: list[_Event], samples: np.ndarray):
     events.extend(samples[i:i + _MAX_SAMPLES] for i in range(0, samples.size, _MAX_SAMPLES))
 
 
-def _render(events):
-    parts = ['<bos><|turn>system\n' + _PROMPT + _USER]
+def _render(events, header):
+    parts = ['<bos><|turn>system\n' + header + _USER]
     images, waves = [], []
     for event in events:
         if isinstance(event, np.ndarray):
@@ -105,7 +106,8 @@ def _digest(batch):
 
 
 class Policy:
-    def __init__(self, processor, net, *, context=4096, max_new_tokens=32, image_tokens=1120):
+    def __init__(self, processor, net, *, context=4096, max_new_tokens=32, image_tokens=1120, short_type: bool = False):
+        self._header, self._parse = prefix_contract(_PROMPT, short_type=short_type)
         self.processor = processor
         self.net = net
         if not 2 <= max_new_tokens <= _MAX_NEW or not max_new_tokens < context <= net.config.text_config.max_position_embeddings:
@@ -196,7 +198,7 @@ class Policy:
         elif not step.audio.size:
             return dict(record, stop_reason='empty_step')
 
-        prompt, images, waves = _render(self._events)
+        prompt, images, waves = _render(self._events, self._header)
         batch = self.processor(text=prompt, images=[images] if images else None, audio=waves or None,
                                sampling_rate=RATE, add_special_tokens=False, return_tensors='pt', truncation=False,
                                images_kwargs={'max_soft_tokens': self.image_tokens})
@@ -216,11 +218,8 @@ class Policy:
             ids = self._generate(batch)
         except FloatingPointError:
             return dict(record, evaluated=True, invalid=True, stop_reason='nonfinite_scores')
-        result = _result(self.processor.tokenizer, ids, thinking=False)
-        if result['truncated'] and result['stop_reason'] == 'missing_eos' and len(ids) == self.max_new_tokens:
-            result['stop_reason'] = 'length'
-        if result['stop_reason'] == 'eos' and not result['boundary_error'] and result['raw'].strip(' \r\n') == WAIT:
-            result.update(line=WAIT, unsupported=False)
+        result = _result(self.processor.tokenizer, ids, thinking=False, parse=self._parse,
+                         max_new_tokens=self.max_new_tokens)
         line = result['line']
         # Interrupt and commit have one linearization point, after the final answer has been decoded.
         with self._gate:
@@ -235,7 +234,7 @@ class Policy:
             return record
 
 
-def factory(model: Path):
+def factory(model: Path, *, short_type: bool = False):
     if not model.is_dir():
         raise ValueError('expected a local Gemma 4 Unified snapshot')
     from transformers import AutoModelForMultimodalLM, AutoProcessor
@@ -253,4 +252,4 @@ def factory(model: Path):
     if (net.config.model_type != 'gemma4_unified' or net.config.text_config.use_bidirectional_attention != 'vision'
             or net.config.image_token_id != processor.image_token_id or net.config.audio_token_id != processor.audio_token_id):
         raise ValueError('unexpected Gemma 4 Unified model')
-    return lambda: Policy(processor, net)
+    return lambda: Policy(processor, net, short_type=short_type)
