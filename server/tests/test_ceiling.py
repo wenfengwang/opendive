@@ -10,7 +10,7 @@ from ceiling.cases import build, cases, fingerprint
 from ceiling.commands import decode, instruction
 from ceiling.inputs import LOCK, prepare, speech
 from ceiling.loop import classify, episode
-from ceiling.minicpm import chat
+from ceiling.minicpm import answer, chat
 from closed_loop.tasks import TASKS, Obs, contains
 from native_data.capture import digest
 from native_data.episode import dump
@@ -60,6 +60,17 @@ def test_adapter_limits(monkeypatch):
         arguments(['--arm', 'audio', '--exclude', 'a', '--pilot', 'b', '--model', '.', '--model-version', 'v', '--out', 'c', '--gpu-use', 'shared'])
 
 
+class Tokens:
+    ids = ['!', 'finish', '<|im_end|>', '<|endoftext|>', '<|tts_eos|>', '<|tts_', 'eos|>', '<think>', 'private', '</think>']
+
+    def convert_tokens_to_ids(self, item):
+        return self.ids.index(item)
+
+    def decode(self, ids, **opts):
+        assert opts == dict(skip_special_tokens=False, clean_up_tokenization_spaces=False)
+        return ''.join(self.ids[i] for i in ids)
+
+
 def test_standard_chat_and_decoder_count():
     img = Image.new('RGB', (4, 4))
     waveform = np.zeros(123, np.float32)
@@ -67,22 +78,53 @@ def test_standard_chat_and_decoder_count():
 
     def generate(**opts):
         assert not opts['do_sample'] and opts['num_beams'] == 1 and opts['max_new_tokens'] == 2
-        return [[1, 2]]
+        return SimpleNamespace(sequences=np.array([[1, 2]]))
 
     def respond(msgs, **opts):
-        assert not opts['sampling'] and not opts['generate_audio'] and not opts['use_tts_template']
+        assert not opts['do_sample'] and opts['num_beams'] == 1 and 'sampling' not in opts
+        assert opts['enable_thinking'] and opts['use_tts_template'] and not opts['generate_audio'] and opts['return_prompt']
         received.append(msgs[0]['content'])
-        llm.generate(inputs_embeds=np.zeros((1, 10, 3)), num_beams=3)
-        return 'finish'
+        _, prefix, request = received[-1]
+        payload = request if isinstance(request, str) else '<audio>./</audio>'
+        llm.generate(inputs_embeds=np.zeros((1, 10, 3)), num_beams=1, do_sample=False, eos_token_id=[2, 3])
+        return 'click 2,3', f'<image>./</image>\n{prefix}\n{payload}<|im_end|>\n<|im_start|>assistant\n<|tts_bos|>'
 
     llm = SimpleNamespace(config=SimpleNamespace(max_position_embeddings=12), generate=generate)
-    for request, eos in [('private request', 2), (waveform, 3)]:
-        result = chat(SimpleNamespace(chat=respond, llm=llm), SimpleNamespace(eos_token_id=eos), image=img, request=request, history=())
+    templates = set()
+    for request in ['private request', waveform]:
+        result = chat(SimpleNamespace(chat=respond, llm=llm, _decode_text=None), Tokens(), image=img, request=request, history=())
         assert result['new_tokens'] == result['max_new_tokens'] == 2
-        assert result['truncated'] == (eos == 3)
+        assert not result['truncated'] and result['line'] == result['raw'] == 'finish'
+        templates.add(result['template_sha256'])
         assert llm.generate is generate
-    assert received[0] == [img, instruction(()) + 'private request']
-    assert received[1] == [img, instruction(()), waveform]
+    assert len(templates) == 1
+    assert received == [[img, instruction(()), 'private request'], [img, instruction(()), waveform]]
+
+
+@pytest.mark.parametrize('ids', [[1], [1, 0], [1, 4], [], [7, 1, 9, 1]])
+def test_unterminated_never_dispatches(ids):
+    result = answer(Tokens(), ids, 4096)
+    assert classify(result) == 'truncated' and not result['raw'] and result['line'] is None
+
+
+def test_id_zero_and_special_token_boundaries():
+    assert answer(Tokens(), [1, 0, 2], 3)['raw'] == 'finish!'
+    assert classify(answer(Tokens(), [4, 2], 2)) == 'empty_template'
+    assert classify(answer(Tokens(), [2], 1)) == 'empty'
+    valid = answer(Tokens(), [7, 8, 9, 1, 4, 3], 6)
+    assert valid['raw'] == 'finish<|tts_eos|>' and valid['tts_separator'] and valid['line'] == 'finish'
+    assert 'private' not in dump(valid) and len(valid['generation_sha256']) == 64
+    for ids in ([1, 0, 2], [1, 4, 4, 2], [1, 4, 0, 2], [1, 5, 6, 2], [1, 2, 3], [7, 7, 1, 9, 1, 2]):
+        assert answer(Tokens(), ids, 4096)['line'] is None
+    assert decode('finish\x1c')['line'] is None
+    assert decode('private</think>\nfinish\n', prefilled=True)['raw'] == '\nfinish\n'
+    assert classify(reply('<think>private</think>')) == 'missing_final'
+    assert classify(reply('<think></think>finish')) == 'empty_thinking'
+    for raw in ('<think>private', '<think>private<think>x</think>finish', 'private</think>finish', '<think>x</think>finish</think>'):
+        result = reply(raw)
+        assert classify(result) == 'malformed_thinking' and 'private' not in dump(result)
+    for flag in ('truncated', 'refusal', 'failure', 'unsupported'):
+        assert classify(reply('finish', **{flag: True})) == flag
 
 
 class Desk:

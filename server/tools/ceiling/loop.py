@@ -41,9 +41,16 @@ class Desk:
 def classify(reply):
     require(isinstance(reply['raw'], str) and isinstance(reply['truncated'], bool)
             and 0 <= reply['new_tokens'] <= reply['max_new_tokens'] <= 4096, 'invalid adapter result')
-    for k in ('truncated', 'refusal', 'unsupported', 'failure'):
+    if reply['truncated']:
+        reply.update(raw='', line=None)
+        return 'truncated'
+    if '<think' in reply['raw'].lower() or '</think' in reply['raw'].lower():
+        reply.update(raw='', line=None, boundary_error='malformed_thinking')
+    for k in ('refusal', 'unsupported', 'failure'):
         if reply.get(k):
             return k
+    if reply.get('boundary_error'):
+        return reply['boundary_error']
     line = reply['line']
     if not reply['raw'].strip():
         return 'empty'
