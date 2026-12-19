@@ -1,12 +1,14 @@
 """Gemma 4 Unified full-request diagnostic, not streaming or speech output."""
 
+from hashlib import sha256
 from pathlib import Path
 
 import numpy as np
 from PIL import Image
 
-from ceiling.commands import LINE, decode, instruction
+from ceiling.commands import LINE, decode, generation_sha256, instruction
 
+_TEMPLATE_SHA256 = 'ae53464bf3be25802b3a5b37def7fd89667067d7577049b3b2d74c4d8de4c6d4'
 _MAX_NEW = 4096
 _FRAME = 640
 _MAX_SAMPLES = 30 * 16_000
@@ -17,13 +19,16 @@ def _reject(reason, *, truncated=False):
                 max_new_tokens=_MAX_NEW, truncated=truncated)
 
 
-def _check_inputs(inputs, config, audio):
+def _check_inputs(inputs, config, audio, thinking):
     ids = np.asarray(inputs.get('input_ids'))
     pixels = inputs.get('pixel_values')
     positions = np.asarray(inputs.get('image_position_ids'))
     if (ids.ndim != 2 or ids.shape[0] != 1 or pixels is None or pixels.ndim != 3
             or pixels.shape[0] != 1 or positions.shape != (*pixels.shape[:2], 2)):
         return _reject('missing_image_inputs')
+    markers = [int(i) for i in ids[0] if i in (98, 100, 101)]
+    if markers != ([98] if thinking else [100, 101]):
+        return _reject('thinking_mode_mismatch')
     patches = np.count_nonzero((positions != -1).all(axis=-1))
     if not patches or np.count_nonzero(ids == config.image_token_id) != patches:
         return _reject('image_token_mismatch')
@@ -47,25 +52,48 @@ def _check_inputs(inputs, config, audio):
     return None
 
 
-def _result(tokenizer, generated):
+def _result(tokenizer, generated, thinking):
     # Only <eos> and <turn|> close a text answer. ID 50 starts a tool response.
     ended = bool(generated) and generated[-1] in (1, 106)
-    raw = tokenizer.decode(generated[:-1] if ended else generated, skip_special_tokens=False,
-                           clean_up_tokenization_spaces=False)
-    result = decode(raw)
-    if len(generated) >= _MAX_NEW:
-        reason = 'length'
-    elif generated and generated[-1] == 50:
-        reason = 'tool_response'
+    body = generated[:-1] if ended else generated
+    text = tokenizer.decode(body, skip_special_tokens=False, clean_up_tokenization_spaces=False)
+    start, end = '<|channel>', '<channel|>'
+    boundaries = (body.count(100) == text.count(start) == int(thinking)
+                  and body.count(101) == text.count(end) == int(thinking))
+    raw, thinking_tokens, error = '', None, None
+    if thinking and boundaries and body[0] == 100 and text.startswith(start + 'thought\n'):
+        block, _, raw = text.partition(end)
+        thinking_tokens = body.index(101) + 1
+        if not block.removeprefix(start + 'thought\n').strip():
+            error = 'empty_thinking'
+    elif not thinking and boundaries:
+        raw, thinking_tokens = text, 0
     else:
-        reason = 'eos' if ended else 'missing_eos'
-    if reason != 'eos':
-        result['line'] = None
+        error = 'malformed_thinking'
+
+    truncated = not ended or len(generated) > _MAX_NEW
+    tool = any(46 <= i <= 51 for i in body) or '<|tool' in text or '<tool' in text
+    if tool:
+        reason = 'tool_response' if generated and generated[-1] == 50 else 'tool_call'
+    elif truncated:
+        reason = 'length' if len(generated) >= _MAX_NEW else 'missing_eos'
+    else:
+        reason = 'eos'
+    if truncated or any(i in (1, 106, 98, 105) for i in body):
+        raw, error = '', error or 'invalid_termination'
+    if not raw.strip():
+        error = error or 'missing_final'
+    result = decode(raw)
+    if result['raw'] != raw or result['boundary_error']:
+        result, error = decode(''), 'malformed_thinking'
+    if error or tool:
+        result.update(line=None, boundary_error=error, unsupported=tool, refusal=False, failure=False)
     return dict(result, new_tokens=len(generated), max_new_tokens=_MAX_NEW,
-                truncated=reason in ('length', 'missing_eos'), stop_reason=reason)
+                truncated=truncated, stop_reason=reason, thinking_tokens=thinking_tokens,
+                generation_sha256=generation_sha256(generated))
 
 
-def factory(model: Path):
+def _load(model: Path, thinking: bool):
     if not model.is_dir():
         raise ValueError('Expected a local Gemma 4 12B Unified snapshot directory')
     import torch
@@ -73,6 +101,9 @@ def factory(model: Path):
 
     local = dict(local_files_only=True, trust_remote_code=False)
     processor = AutoProcessor.from_pretrained(model, **local)
+    template = processor.chat_template
+    if not isinstance(template, str) or sha256(template.encode()).hexdigest() != _TEMPLATE_SHA256:
+        raise ValueError('Expected the pinned Gemma 4 12B Unified chat template')
     if (processor.feature_extractor.sampling_rate != 16_000
             or processor.feature_extractor.audio_samples_per_token != _FRAME
             or processor.audio_seq_length != 750):
@@ -83,7 +114,7 @@ def factory(model: Path):
     if net.config.model_type != 'gemma4_unified':
         raise ValueError('Expected Gemma 4 Unified')
 
-    def policy(*, image: Image.Image, request: str | np.ndarray, history: tuple[str, ...]) -> dict:
+    def step(image, request, history):
         if not isinstance(image, Image.Image) or image.mode != 'RGB' or image.size != (1280, 720):
             return _reject('invalid_screen')
         if not isinstance(history, tuple) or any(
@@ -114,18 +145,30 @@ def factory(model: Path):
         with torch.inference_mode():
             inputs = processor.apply_chat_template(
                 [{'role': 'user', 'content': content}], add_generation_prompt=True,
-                enable_thinking=False, tokenize=True, return_dict=True, return_tensors='pt',
+                chat_template=template, enable_thinking=thinking, tokenize=True,
+                return_dict=True, return_tensors='pt',
                 processor_kwargs={'images_kwargs': {'max_soft_tokens': 1120}, 'truncation': False},
             )
-            error = _check_inputs(inputs, net.config, audio)
+            error = _check_inputs(inputs, net.config, audio, thinking)
             if error:
                 return error
             prefix = inputs['input_ids'].shape[1]
             output = net.generate(**inputs.to(net.device), do_sample=False, num_beams=1,
                                   max_new_tokens=_MAX_NEW, return_dict_in_generate=False)
-            return _result(processor.tokenizer, output[0, prefix:].tolist())
+            return _result(processor.tokenizer, output[0, prefix:].tolist(), thinking)
+
+    def policy(*, image: Image.Image, request: str | np.ndarray, history: tuple[str, ...]) -> dict:
+        return dict(step(image, request, history), enable_thinking=thinking)
 
     return policy
 
 
-factory.audio = True
+def factory(model: Path):
+    return _load(model, thinking=True)
+
+
+def no_thinking_factory(model: Path):
+    return _load(model, thinking=False)
+
+
+factory.audio = no_thinking_factory.audio = True

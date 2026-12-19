@@ -1,5 +1,6 @@
 import sys
 from contextlib import nullcontext
+from hashlib import sha256
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -7,8 +8,8 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from ceiling.commands import instruction
-from ceiling.gemma_av import factory
+from ceiling.commands import generation_sha256, instruction
+from ceiling.gemma_av import _result, factory, no_thinking_factory
 
 
 class Batch(dict):
@@ -17,7 +18,7 @@ class Batch(dict):
         return self
 
 
-def batch_for(audio=None):
+def batch_for(audio=None, *, thinking=False):
     ids = [2, 258880, 258880, 42]
     batch = Batch(pixel_values=np.ones((1, 3, 4)),
                   image_position_ids=np.array([[[0, 0], [0, 1], [-1, -1]]]))
@@ -25,7 +26,7 @@ def batch_for(audio=None):
         frames = np.pad(audio, (0, -len(audio) % 640)).reshape(1, -1, 640)
         batch.update(input_features=frames, input_features_mask=np.ones(frames.shape[:2], bool))
         ids += [258881] * frames.shape[1]
-    batch['input_ids'] = np.array([ids + [106, 99]])
+    batch['input_ids'] = np.array([[98] + ids + [106, 99] if thinking else ids + [106, 99, 100, 9, 101]])
     return batch
 
 
@@ -35,7 +36,8 @@ def lab(monkeypatch, tmp_path):
     screen.info['answer'] = 'not an input'
     screen.filename = 'not an input'
     processor = Mock(feature_extractor=SimpleNamespace(sampling_rate=16000, audio_samples_per_token=640),
-                     audio_seq_length=750)
+                     audio_seq_length=750, chat_template='fixture')
+    monkeypatch.setattr('ceiling.gemma_av._TEMPLATE_SHA256', sha256(b'fixture').hexdigest())
     processor.apply_chat_template.return_value = batch_for()
     processor.tokenizer.decode.return_value = 'click 0,1000'
     net = Mock(device='model-device', config=SimpleNamespace(
@@ -48,12 +50,12 @@ def lab(monkeypatch, tmp_path):
     api.AutoModelForMultimodalLM.from_pretrained.return_value = net
     monkeypatch.setitem(sys.modules, 'torch', SimpleNamespace(inference_mode=nullcontext))
     monkeypatch.setitem(sys.modules, 'transformers', api)
-    policy = factory(tmp_path)
+    policy = no_thinking_factory(tmp_path)
     return SimpleNamespace(policy=policy, processor=processor, net=net, screen=screen, api=api)
 
 
 def test_local_snapshot_only(lab, tmp_path):
-    assert factory.audio is True
+    assert factory.audio is no_thinking_factory.audio is True
     for cls in (lab.api.AutoProcessor, lab.api.AutoModelForMultimodalLM):
         args, kwargs = cls.from_pretrained.call_args
         assert args == (tmp_path,)
@@ -153,7 +155,7 @@ def test_incomplete_input_stops_before_generation(lab, change):
 
 @pytest.mark.parametrize(('tokens', 'raw', 'truncated'), [
     ([10] * 4096, 'finish', True), ([10], 'click 0,0', True),
-    ([10, 50], 'finish<|tool_response>', False), ([10, 1], 'click 0,1\nfinish', False),
+    ([10, 50], 'finish<|tool_response>', True), ([10, 1], 'click 0,1\nfinish', False),
     ([10, 106], 'scroll 0', False), ([10, 106], 'click 1001,0', False),
     ([10, 106], 'refuse', False), ([10, 106], 'type text', False),
 ])
@@ -161,7 +163,66 @@ def test_bad_output_is_preserved_but_not_executed(lab, tokens, raw, truncated):
     lab.net.generate.side_effect = lambda **k: np.array([[*k['input_ids'][0], *tokens]])
     lab.processor.tokenizer.decode.return_value = raw
     result = lab.policy(image=lab.screen, request='click', history=())
-    assert result['line'] is None and result['raw'] == raw
+    assert result['line'] is None and result['raw'] == ('' if truncated else raw)
     assert result['new_tokens'] == len(tokens) and result['truncated'] is truncated
+    assert result['generation_sha256'] == generation_sha256(tokens)
     assert result['refusal'] == (raw == 'refuse')
-    assert result['unsupported'] == (raw == 'type text')
+    assert result['unsupported'] == (raw == 'type text' or tokens[-1] == 50)
+    if tokens[-1] == 50:
+        assert result['stop_reason'] == 'tool_response'
+
+
+def test_template_digest_and_thinking_mode_must_match(lab, tmp_path):
+    policy = factory(tmp_path)
+    assert policy(image=lab.screen, request='go', history=())['stop_reason'] == 'thinking_mode_mismatch'
+    lab.net.generate.assert_not_called()
+    lab.processor.chat_template = 'different'
+    with pytest.raises(ValueError, match='template'):
+        factory(tmp_path)
+    lab.processor.apply_chat_template.assert_called_once()
+
+
+@pytest.mark.parametrize('final', ['\nscroll -12\n', ''])
+def test_thinking_actions_are_never_executed_or_exposed(lab, tmp_path, final):
+    policy = factory(tmp_path)
+    wave = np.arange(641, dtype=np.float32) / 1000
+    lab.processor.apply_chat_template.return_value = batch_for(wave, thinking=True)
+    tokens = [100, 11, 12, 101] + ([13] if final else []) + [106]
+    lab.net.generate.side_effect = lambda **k: np.array([[*k['input_ids'][0], *tokens]])
+    lab.processor.tokenizer.decode.return_value = '<|channel>thought\nclick 8,9<channel|>' + final
+    result = policy(image=lab.screen, request=wave, history=('scroll 12',))
+    assert lab.processor.apply_chat_template.call_args.kwargs['enable_thinking'] is True
+    assert result['enable_thinking'] and result['thinking_tokens'] == 4
+    assert result['new_tokens'] == len(tokens) and result['max_new_tokens'] == 4096
+    assert result['generation_sha256'] == generation_sha256(tokens)
+    assert result['raw'] == final and 'click 8,9' not in str(result)
+    assert result['line'] == ('scroll -12' if final else None)
+    assert result['boundary_error'] == (None if final else 'missing_final')
+    assert not result['refusal'] and not result['unsupported']
+
+
+@pytest.mark.parametrize(('ids', 'text'), [
+    ([12, 1], 'click 1,2'),
+    ([100, 12, 1], '<|channel>thought\nclick 1,2'),
+    ([100, 11, 101, 101, 12, 1], '<|channel>thought\nx<channel|><channel|>click 1,2'),
+    ([100, 11, 101, 12, 1], '<|channel>other\nx<channel|>click 1,2'),
+    ([100, 11, 101, 12, 1], '<|channel>thought\nx<channel|><think>y</think>click 1,2'),
+    ([100, 11, 101, 12], '<|channel>thought\nx<channel|>click 1,2'),
+    ([11, 12, 1], '<|channel>thought\nx<channel|>click 1,2'),
+])
+def test_ambiguous_final_is_not_a_command_or_refusal(ids, text):
+    tok = Mock()
+    tok.decode.return_value = text
+    result = _result(tok, ids, True)
+    assert result['raw'] == '' and result['line'] is None and result['boundary_error']
+    assert not result['refusal'] and not result['unsupported']
+
+
+def test_tool_inside_channel_blocks_action_and_budget_includes_eos():
+    tok = Mock()
+    tok.decode.return_value = '<|channel>thought\n<|tool_call>x<tool_call|><channel|>finish'
+    result = _result(tok, [100, 48, 11, 49, 101, 12, 106], True)
+    assert result['line'] is None and result['unsupported'] and result['stop_reason'] == 'tool_call'
+    tok.decode.return_value = '<|channel>thought\nx<channel|>finish'
+    result = _result(tok, [100] + [11] * 4092 + [101, 12, 106], True)
+    assert result['line'] == 'finish' and result['new_tokens'] == 4096 and not result['truncated']
