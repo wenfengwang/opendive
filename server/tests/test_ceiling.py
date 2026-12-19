@@ -1,5 +1,9 @@
 import json
+import wave
 from copy import deepcopy
+from dataclasses import replace
+from io import BytesIO
+from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
@@ -9,7 +13,7 @@ from PIL import Image
 from ceiling.__main__ import adapter, arguments, live, summarize
 from ceiling.cases import build, cases, fingerprint
 from ceiling.commands import decode, instruction
-from ceiling.inputs import LOCK, prepare, speech
+from ceiling.inputs import LOCK, PRESET_CONDITION, PRESET_GENERATION, PRESETS, prepare, preset_speech, require_presets, speech
 from ceiling.loop import classify, episode
 from ceiling.minicpm import answer, chat
 from ceiling.outcomes import diagnose
@@ -19,7 +23,8 @@ from native_data.episode import dump
 from native_data.isolation import Boundary, Excluded
 from native_data.script import Line
 from native_data.sound import clip_path
-from voices.audio import write_wav
+from voices.audio import read_wav, resample, write_wav
+from voices.bank import read_specs
 
 
 def test_lock_and_terminal_state():
@@ -375,3 +380,180 @@ def test_audio_bound_to_exact_utterance_and_proof(tmp_path):
         path.with_suffix('.json').write_text(dump({**proof, **bad}))
         with pytest.raises(ValueError):
             speech([case], tmp_path, set(), set())
+
+
+def test_preset_explicit_selection(tmp_path):
+    common = ['--exclude', 'x', '--pilot', 'p']
+    flag = ['--preset-index-sha256', 'a' * 64]
+    audio = ['--audio', 'a']
+    assert arguments([*common, '--arm', 'check', *audio]).preset_index_sha256 is None
+    for arm in ('check', 'audio', 'live'):
+        opts = [] if arm == 'check' else ['--out', 'o', '--model', str(tmp_path), '--model-version', 'v', '--gpu-use', 'shared']
+        assert arguments([*common, '--arm', arm, *opts, *audio, *flag]).preset_index_sha256 == flag[1]
+    for invalid in [['check', *flag], ['check', *audio, flag[0], 'bad'], ['preflight', *audio, *flag]]:
+        with pytest.raises(SystemExit):
+            arguments([*common, '--arm', *invalid])
+    for case in cases()[:2]:
+        rec = {'voice_id': PRESETS[case.task.lang][0]}
+        (tmp_path / 'index.json').write_text(dump({case.task.id: rec}))
+        with pytest.raises(ValueError, match='unknown'):
+            speech([case], tmp_path, set(), set())
+
+
+def test_preset_bank_identity(monkeypatch):
+    bank = read_specs()
+    spec = next(v for v in bank if v.id == 'qwen3tts-serena-zh')
+    alias = replace(spec, id='another-language', lang='en', params=dict(mode='custom', speaker='SERENA'))
+    monkeypatch.setattr('ceiling.inputs.read_specs', lambda: bank + [alias])
+    require_presets({'piper-ryan'})
+    for name in ('ANOTHER-LANGUAGE', 'qwen3tts-serena-en', 'AIDEN', 'qwen3tts:custom:2861'):
+        with pytest.raises(ValueError, match='reserved preset'):
+            require_presets({name})
+    for changed in [dict(lang='en'), dict(engine='piper'), dict(weight=0), dict(params=dict(mode='custom', speaker='Vivian')),
+                    dict(params=dict(mode='design', speaker='Serena')), dict(params=dict(mode='clone', speaker='Serena')),
+                    dict(params=dict(mode='custom', speaker='Serena', ref='x'))]:
+        wrong = [replace(spec, **changed) if v is spec else v for v in bank]
+        monkeypatch.setattr('ceiling.inputs.read_specs', lambda: wrong)
+        with pytest.raises(ValueError, match='unexpected'):
+            require_presets(set())
+
+
+@pytest.fixture
+def preset_packet(tmp_path, monkeypatch):
+    root = tmp_path / 'in-memory'
+    suite = cases()
+    files, checks, paths = {}, {}, {}
+    source = dict(generation=PRESET_GENERATION.copy(), auditor='test-only-source', clips={})
+    index = dict(condition=PRESET_CONDITION, suite=LOCK, checks={})
+    for i, case in enumerate(suite):
+        task = case.task
+        voice, speaker, sid, language = PRESETS[task.lang]
+        line = Line(task.utterance, voice, 1.0)
+        path = paths[task.id] = clip_path(root, line)
+        native, converted = BytesIO(), BytesIO()
+        write_wav(native, np.full(3000, (i + 1) / 40, np.float32), 24000)
+        signal, rate = read_wav(BytesIO(native.getvalue()))
+        write_wav(converted, resample(signal, rate))
+        files[path.with_suffix('.24k.wav')] = native.getvalue()
+        files[path] = converted.getvalue()
+        checks[task.id] = dict(key=line.key, checker='test-only-check', passed=True, error=0, missing=[], sha256=digest(files[path]))
+        source['clips'][task.id] = dict(voice_id=voice, speaker=speaker, speaker_id=sid, language=language, key=line.key,
+                                        native_sha256=digest(native.getvalue()), sha256=digest(files[path]))
+
+    def seal():
+        files[root / 'source.json'] = dump(source).encode()
+        index['source_sha256'] = digest(files[root / 'source.json'])
+        for key, check in checks.items():
+            raw = dump(check).encode()
+            files[paths[key].with_suffix('.json')] = raw
+            index['checks'][key] = digest(raw)
+        files[root / 'index.json'] = dump(index).encode()
+        return digest(files[root / 'index.json'])
+
+    read_bytes, read_text, open_wave = Path.read_bytes, Path.read_text, wave.open
+    monkeypatch.setattr(Path, 'read_bytes', lambda p: files[p] if p in files else read_bytes(p))
+    monkeypatch.setattr(Path, 'read_text', lambda p, *a, **kw: files[p].decode() if p in files else read_text(p, *a, **kw))
+    monkeypatch.setattr(wave, 'open', lambda p, mode='rb': open_wave(BytesIO(files[Path(p)]) if isinstance(p, str) else p, mode))
+    return SimpleNamespace(root=root, suite=suite, source=source, index=index, paths=paths, files=files, checks=checks, seal=seal)
+
+
+def test_preset_locked_packet_and_history(preset_packet, tmp_path):
+    p = preset_packet
+    pin = p.seal()
+    boundary = Boundary([])
+    boundary.count = 116
+    exclude = tmp_path / 'exclude.gz'
+    boundary.export(exclude)
+    pilot, later = tmp_path / 'pilot', tmp_path / 'later'
+    for root, split in [(pilot, 'train'), (pilot, 'dev'), (later, 'train')]:
+        path = root / split / 'native-1'
+        path.mkdir(parents=True)
+        (path / 'meta.json').write_text(dump(dict(split=split, id=path.name, task_ids=[], screen=[1280, 720])))
+        turn = dict(text='unrelated', voice_id='qwen3tts-AIDEN-zh' if root == later else 'other', speaker='user')
+        (path / 'episode.json').write_text(dump(dict(success=True, utterances=[turn], speech_checks={'line': {'sha256': 'other'}})))
+        (path / 'steps.jsonl').write_text('')
+    clips, proof = prepare(p.suite, exclude, pilot, [], p.root, preset_index_sha256=pin)
+    assert len(clips) == len(proof['speech']['clips']) == 18
+    assert {v['speaker_id'] for v in proof['speech']['clips'].values()} == {3066, 2861}
+    assert proof['speech']['source'] == 'qwen3tts-custom-v1' and proof['speech']['index_sha256'] == pin
+    assert all(x.shape == (2000,) for x in clips.values())
+    rows = [dict(group='single', success=True, stop='finish', steps=[], no_legal_output=False, new_tokens=0, wall_s=0)]
+    assert summarize(rows, speech={'source': 'synthetic'}) == summarize(rows)
+    group = summarize(rows, speech=proof['speech'])['single']
+    assert group['speech_condition'] == PRESET_CONDITION and group['preset_index_sha256'] == pin
+    with pytest.raises(ValueError, match='one clip'):
+        prepare(p.suite, exclude, pilot, [], p.root)
+    with pytest.raises(ValueError, match='case drift'):
+        prepare(p.suite[:-1], exclude, pilot, [], p.root, preset_index_sha256=pin)
+    with pytest.raises(ValueError, match='reserved preset'):
+        prepare(p.suite, exclude, pilot, [later], p.root, preset_index_sha256=pin)
+    with pytest.raises(ValueError, match='reserved preset'):
+        prepare(p.suite, exclude, pilot, [], p.root, ['qwen3tts-serena-zh'], preset_index_sha256=pin)
+    hashes = {next(iter(p.checks.values()))['sha256']}
+    with pytest.raises(ValueError, match='duplicate'):
+        preset_speech(p.suite, p.root, set(), hashes, pin)
+    boundary.voices.add('qwen3tts-serena-en')
+    frozen = tmp_path / 'frozen.gz'
+    boundary.export(frozen)
+    with pytest.raises(ValueError, match='reserved preset'):
+        prepare(p.suite, frozen, pilot, [], p.root, preset_index_sha256=pin)
+
+
+def test_preset_packet_needs_complete_sealed_evidence(preset_packet):
+    p = preset_packet
+    pin = p.seal()
+    for path in (p.root / 'source.json', p.paths[p.suite[0].task.id].with_suffix('.json')):
+        p.files[path] += b' '
+        with pytest.raises(ValueError, match='digest'):
+            preset_speech(p.suite, p.root, set(), set(), pin)
+        p.seal()
+    p.source['clips'].pop(p.suite[-1].task.id)
+    with pytest.raises(ValueError, match='incomplete'):
+        preset_speech(p.suite, p.root, set(), set(), p.seal())
+
+
+@pytest.mark.parametrize('field', tuple(PRESET_GENERATION))
+def test_preset_generation_is_fixed(preset_packet, field):
+    p = preset_packet
+    p.source['generation'][field] = 'changed'
+    with pytest.raises(ValueError, match='generation'):
+        preset_speech(p.suite, p.root, set(), set(), p.seal())
+
+
+@pytest.mark.parametrize('bad', [dict(voice_id='human-other'), dict(voice_id='piper-lessac'), dict(speaker='ryan'),
+                                 dict(speaker_id=3061), dict(language='Auto'), dict(key='old'), dict(ref_audio='old')])
+def test_preset_rejects_relabelled_source(preset_packet, bad):
+    p = preset_packet
+    p.source['clips'][p.suite[0].task.id].update(bad)
+    with pytest.raises(ValueError, match='preset source'):
+        preset_speech(p.suite, p.root, set(), set(), p.seal())
+
+
+@pytest.mark.parametrize('bad', [dict(passed=False), dict(error=1), dict(error=False), dict(missing=['word']),
+                                 dict(checker='unchecked'), dict(checker='test-only-source'), dict(key='old')])
+def test_preset_requires_bound_checks(preset_packet, bad):
+    p = preset_packet
+    pin = p.seal()
+    p.checks[p.suite[0].task.id].update(bad)
+    next_pin = p.seal()
+    with pytest.raises(ValueError, match='digest'):
+        preset_speech(p.suite, p.root, set(), set(), pin)
+    with pytest.raises(ValueError):
+        preset_speech(p.suite, p.root, set(), set(), next_pin)
+
+
+def test_preset_verifies_both_waveforms(preset_packet):
+    p = preset_packet
+    first, other = (case.task.id for case in p.suite[:2])
+    path = p.paths[first]
+    pin = p.seal()
+    p.files[path] = p.files[p.paths[other]]
+    with pytest.raises(ValueError, match='clip changed'):
+        preset_speech(p.suite, p.root, set(), set(), pin)
+    p.source['clips'][first]['sha256'] = p.checks[first]['sha256'] = digest(p.files[path])
+    with pytest.raises(ValueError, match='resampling'):
+        preset_speech(p.suite, p.root, set(), set(), p.seal())
+    p.files[path.with_suffix('.24k.wav')] = p.files[path]
+    p.source['clips'][first]['native_sha256'] = digest(p.files[path])
+    with pytest.raises(ValueError, match='24k'):
+        preset_speech(p.suite, p.root, set(), set(), p.seal())
