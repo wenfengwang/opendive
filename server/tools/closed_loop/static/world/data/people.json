@@ -1,0 +1,36 @@
+{
+ "en": {
+  "me": {"id": "me", "name": "Alex Chen", "email": "alex.chen@northwind.io"},
+  "people": [
+   {"id": "lisa", "name": "Lisa Park", "email": "lisa.park@northwind.io", "title": "Design Lead"},
+   {"id": "tom", "name": "Tom Rivera", "email": "tom.rivera@northwind.io", "title": "Engineering Manager"},
+   {"id": "maya", "name": "Maya Patel", "email": "maya.patel@gmail.com", "title": "Friend"},
+   {"id": "david", "name": "David Kim", "email": "david.kim@northwind.io", "title": "Product Manager"},
+   {"id": "sarah", "name": "Sarah Lopez", "email": "sarah.lopez@northwind.io", "title": "Finance"},
+   {"id": "ken", "name": "Ken Ito", "email": "ken.ito@northwind.io", "title": "Marketing"},
+   {"id": "priya", "name": "Priya Shah", "email": "priya@vendorly.com", "title": "Account Manager, Vendorly"},
+   {"id": "omar", "name": "Omar Haddad", "email": "omar.haddad@northwind.io", "title": "CFO"},
+   {"id": "emma", "name": "Emma Wilson", "email": "emma.wilson@northwind.io", "title": "Office Manager"},
+   {"id": "jack", "name": "Jack Lee", "email": "jack.lee@gmail.com", "title": "Friend"},
+   {"id": "nina", "name": "Nina Brooks", "email": "nina.brooks@gmail.com", "title": "Friend"},
+   {"id": "ben", "name": "Ben Carter", "email": "ben@carterlegal.com", "title": "Lawyer"}
+  ]
+ },
+ "zh": {
+  "me": {"id": "me", "name": "陈晓", "email": "chenxiao@beifeng.cn"},
+  "people": [
+   {"id": "lisa", "name": "李娜", "email": "lina@beifeng.cn", "title": "设计负责人"},
+   {"id": "tom", "name": "王强", "email": "wangqiang@beifeng.cn", "title": "研发经理"},
+   {"id": "maya", "name": "张敏", "email": "zhangmin@qq.com", "title": "朋友"},
+   {"id": "david", "name": "刘洋", "email": "liuyang@beifeng.cn", "title": "产品经理"},
+   {"id": "sarah", "name": "陈静", "email": "chenjing@beifeng.cn", "title": "财务"},
+   {"id": "ken", "name": "赵磊", "email": "zhaolei@beifeng.cn", "title": "市场"},
+   {"id": "priya", "name": "孙悦", "email": "sunyue@gongying.cn", "title": "供应商客户经理"},
+   {"id": "omar", "name": "周杰", "email": "zhoujie@beifeng.cn", "title": "财务总监"},
+   {"id": "emma", "name": "吴婷", "email": "wuting@beifeng.cn", "title": "行政"},
+   {"id": "jack", "name": "郑浩", "email": "zhenghao@163.com", "title": "朋友"},
+   {"id": "nina", "name": "黄蕾", "email": "huanglei@163.com", "title": "朋友"},
+   {"id": "ben", "name": "马超", "email": "machao@falv.cn", "title": "律师"}
+  ]
+ }
+}

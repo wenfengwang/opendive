@@ -2,7 +2,7 @@
 
     python -m closed_loop.tts VOICES_DIR OUT_DIR
 
-Writes OUT_DIR/index.json mapping each sentence (requests and cues) to a wav file; sentences already in an existing index are kept.
+Writes OUT_DIR/index.json mapping each sentence (requests and follow-ups) to a wav file; sentences already in an existing index are kept.
 Run it in an environment that has `piper-tts`.
 """
 
@@ -23,8 +23,8 @@ def main() -> None:
     voices = {"en": PiperVoice.load(voices_dir / "en_US-lessac-medium.onnx"), "zh": PiperVoice.load(voices_dir / "zh_CN-huayan-medium.onnx")}
     index = json.loads((out / "index.json").read_text()) if (out / "index.json").exists() else {}
     for task in TASKS.values():
-        for text in (task.utterance, task.cue):
-            if not text or text in index:
+        for text in (task.utterance, *(text for text, _ in task.cues())):
+            if text in index:
                 continue
             name = hashlib.sha1(text.encode()).hexdigest()[:12] + ".wav"
             with wave.open(str(out / name), "wb") as w:

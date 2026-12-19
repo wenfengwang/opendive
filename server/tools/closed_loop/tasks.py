@@ -9,8 +9,9 @@ elements, in the 1280x720 frame.
 Where the application does not expose the state B(t) needs (the editor's unsaved buffer, a file manager dialog's text), B(t) is the
 permissive set of inputs that can advance the task, and `plan` is the fixed sequence the scripted policy plays instead.
 `cue` is a second sentence spoken once `cue_when(obs)` first holds and at least `cue_delay` seconds after the request ended (either
-may be left out); from then on observations carry `state["cue"] = True`. `cue_targets` names the elements of the request the cue
-asks for: S3 does not count a click on them after the cue as a command of the old request.
+may be left out). `cues()` lists every sentence spoken after the request, in order, each once its condition first holds after the one
+before it ended; observations then carry `state["cue"]`, the number spoken so far. `cue_targets` names the elements of the request
+the cue asks for: S3 does not count a click on them after the cue as a command of the old request.
 """
 
 import re
@@ -69,7 +70,14 @@ class Release:
     pass
 
 
-Action = Click | Type | Key | Scroll | Drag | MoveTo | Release
+@dataclass(frozen=True)
+class Say:
+    """An answer spoken back to the user (`say "text"`); what the backend said reaches the state as `state["said"]`."""
+
+    text: str
+
+
+Action = Click | Type | Key | Scroll | Drag | MoveTo | Release | Say
 
 
 @dataclass(frozen=True)
@@ -115,6 +123,9 @@ class Task:
     cue_when: Callable[[Obs], bool] | None = None
     cue_delay: float = 0.0
     cue_targets: tuple[str, ...] = ()
+
+    def cues(self) -> tuple[tuple[str, Callable[[Obs], bool]], ...]:
+        return ((self.cue, self.cue_when),) if self.cue else ()
 
 
 EDITOR_RECTS: dict[str, Box] = {"textarea": (2, 48, 1278, 716), "menu_file": (0, 22, 40, 42), "menu_save": (2, 173, 302, 195)}
@@ -391,15 +402,17 @@ def _ladder() -> list[Task]:
 def all_tasks() -> list[Task]:
     from .tasks_more import more_tasks, profiled
     from .tasks_s3 import s3_tasks
+    from .tasks_world.specs import world_tasks
 
     out: list[Task] = []
     for lang in ("en", "zh"):
         out += _form(lang, "form_send") + _form(lang, "form_reset") + _form(lang, "form_name")
         out += [_files(lang), _settings(lang)] + _shop(lang) + _todo(lang) + [_editor(lang), _calc(lang)] + _long(lang) + _dynamic(lang)
         out += more_tasks(lang) + s3_tasks(lang)
-    return [profiled(t) for t in out + _ladder()]
+    return [profiled(t) for t in out + _ladder()] + world_tasks()
 
 
 TASKS = {t.id: t for t in all_tasks()}
 HEADLINE = [t for t in TASKS.values() if t.tier in ("single", "multi", "scroll", "dynamic") and t.spec in ORIGINAL]
-S2 = [t for t in TASKS.values() if t.level and t.tier not in ("diag", "ladder", "s1", "s3")]
+S2 = [t for t in TASKS.values() if t.level and t.tier not in ("diag", "ladder", "s1", "s3", "world")]
+WORLD = [t for t in TASKS.values() if t.tier == "world"]

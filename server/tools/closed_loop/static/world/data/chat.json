@@ -1,0 +1,940 @@
+{
+"en": {
+"convs": [
+{
+"id": "ch_general",
+"kind": "channel",
+"name": "general",
+"members": 24,
+"unread": 1,
+"topic": "Company-wide announcements and work-based matters"
+},
+{
+"id": "ch_design",
+"kind": "channel",
+"name": "design",
+"members": 8,
+"unread": 2,
+"topic": "Design reviews, mockups and critiques"
+},
+{
+"id": "ch_launch",
+"kind": "channel",
+"name": "launch",
+"members": 11,
+"unread": 0,
+"topic": "January launch coordination"
+},
+{
+"id": "ch_random",
+"kind": "channel",
+"name": "random",
+"members": 24,
+"unread": 0,
+"topic": "Non-work banter"
+},
+{
+"id": "dm_lisa",
+"kind": "dm",
+"name": "lisa",
+"members": 2,
+"unread": 0,
+"topic": ""
+},
+{
+"id": "dm_tom",
+"kind": "dm",
+"name": "tom",
+"members": 2,
+"unread": 1,
+"topic": ""
+},
+{
+"id": "dm_david",
+"kind": "dm",
+"name": "david",
+"members": 2,
+"unread": 2,
+"topic": ""
+},
+{
+"id": "dm_sarah",
+"kind": "dm",
+"name": "sarah",
+"members": 2,
+"unread": 1,
+"topic": ""
+},
+{
+"id": "dm_ken",
+"kind": "dm",
+"name": "ken",
+"members": 2,
+"unread": 0,
+"topic": ""
+},
+{
+"id": "dm_omar",
+"kind": "dm",
+"name": "omar",
+"members": 2,
+"unread": 0,
+"topic": ""
+}
+],
+"messages": [
+{
+"id": "g1",
+"conv": "ch_general",
+"from": "emma",
+"time": "2026-12-14T09:02",
+"text": "Welcome to the three new folks joining this week! :wave:",
+"reactions": {
+"wave": [
+"tom",
+"lisa",
+"ken",
+"david",
+"sarah"
+]
+},
+"image": null,
+"thread": []
+},
+{
+"id": "g2",
+"conv": "ch_general",
+"from": "omar",
+"time": "2026-12-14T16:40",
+"text": "Q4 numbers look great, thanks everyone for the push.",
+"reactions": {
+"tada": [
+"emma",
+"tom",
+"lisa",
+"ken",
+"david",
+"sarah",
+"priya",
+"jack"
+]
+},
+"image": null,
+"thread": []
+},
+{
+"id": "g2b",
+"conv": "ch_general",
+"from": "tom",
+"time": "2026-12-15T10:12",
+"text": "Reminder: please update your Jira tickets before Friday's planning.",
+"reactions": {},
+"image": null,
+"thread": []
+},
+{
+"id": "g3",
+"conv": "ch_general",
+"from": "emma",
+"time": "2026-12-15T15:10",
+"text": "Guest wifi this week: network Northwind-Guest, password Maple-2026",
+"reactions": {
+"pray": [
+"ken",
+"david"
+]
+},
+"image": null,
+"thread": []
+},
+{
+"id": "g3b",
+"conv": "ch_general",
+"from": "sarah",
+"time": "2026-12-15T15:31",
+"text": "Expense reports for December are due on the 22nd.",
+"reactions": {},
+"image": null,
+"thread": []
+},
+{
+"id": "g3c",
+"conv": "ch_general",
+"from": "david",
+"time": "2026-12-15T17:02",
+"text": "Demo recording from today is in the shared drive.",
+"reactions": {},
+"image": null,
+"thread": []
+},
+{
+"id": "g4",
+"conv": "ch_general",
+"from": "ken",
+"time": "2026-12-16T08:30",
+"text": "Launch announcement draft is in #launch, feedback welcome!",
+"reactions": {},
+"image": null,
+"thread": []
+},
+{
+"id": "g5",
+"conv": "ch_general",
+"from": "david",
+"time": "2026-12-16T09:15",
+"text": "Lunch order for Friday: reply in the thread with your choice :pizza::salad:",
+"reactions": {},
+"image": null,
+"thread": [
+{
+"from": "tom",
+"text": "Pizza please!"
+},
+{
+"from": "lisa",
+"text": "Salad for me :salad:"
+},
+{
+"from": "ken",
+"text": "Pizza :pizza:"
+}
+]
+},
+{
+"id": "d1",
+"conv": "ch_design",
+"from": "lisa",
+"time": "2026-12-15T14:20",
+"text": "New onboarding mockups, thoughts?",
+"reactions": {
+"fire": [
+"ken",
+"david",
+"tom"
+]
+},
+"image": "onboarding-v3.png",
+"thread": [
+{
+"from": "david",
+"text": "Love the new progress bar."
+},
+{
+"from": "ken",
+"text": "Can we make step 2 shorter?"
+}
+]
+},
+{
+"id": "d2",
+"conv": "ch_design",
+"from": "ken",
+"time": "2026-12-16T08:40",
+"text": "Can we move the design review to Friday instead of Thursday?",
+"reactions": {},
+"image": null,
+"thread": []
+},
+{
+"id": "d3",
+"conv": "ch_design",
+"from": "lisa",
+"time": "2026-12-16T09:02",
+"text": "Meeting link for the review: meet.northwind.io/design-review",
+"reactions": {},
+"image": null,
+"thread": []
+},
+{
+"id": "l1",
+"conv": "ch_launch",
+"from": "ken",
+"time": "2026-12-15T16:00",
+"text": "Draft announcement: 'Northwind 3.0 is here: faster sync, offline mode and a new onboarding.'",
+"reactions": {},
+"image": null,
+"thread": []
+},
+{
+"id": "l2",
+"conv": "ch_launch",
+"from": "david",
+"time": "2026-12-16T08:05",
+"text": "Launch checklist updated, 14 of 18 items done.",
+"reactions": {
+"white_check_mark": [
+"ken"
+]
+},
+"image": null,
+"thread": []
+},
+{
+"id": "r1",
+"conv": "ch_random",
+"from": "tom",
+"time": "2026-12-15T17:10",
+"text": "Anyone up for ping pong at 5? :ping_pong:",
+"reactions": {},
+"image": null,
+"thread": []
+},
+{
+"id": "r2",
+"conv": "ch_random",
+"from": "sarah",
+"time": "2026-12-16T09:20",
+"text": "There's cake in the kitchen :birthday:",
+"reactions": {
+"heart": [
+"tom",
+"ken"
+]
+},
+"image": null,
+"thread": []
+},
+{
+"id": "dl1",
+"conv": "dm_lisa",
+"from": "me",
+"time": "2026-12-14T11:00",
+"text": "Hi Lisa, do you have the latest mockups?",
+"reactions": {},
+"image": null,
+"thread": []
+},
+{
+"id": "dl2",
+"conv": "dm_lisa",
+"from": "lisa",
+"time": "2026-12-14T11:05",
+"text": "Posting them in #design tomorrow.",
+"reactions": {},
+"image": null,
+"thread": []
+},
+{
+"id": "dl3",
+"conv": "dm_lisa",
+"from": "lisa",
+"time": "2026-12-15T18:12",
+"text": "Can you review them before Thursday?",
+"reactions": {},
+"image": null,
+"thread": []
+},
+{
+"id": "dt1",
+"conv": "dm_tom",
+"from": "tom",
+"time": "2026-12-16T09:05",
+"text": "Did you get a chance to look at the offsite agenda?",
+"reactions": {},
+"image": null,
+"thread": []
+},
+{
+"id": "dd1",
+"conv": "dm_david",
+"from": "david",
+"time": "2026-12-16T08:48",
+"text": "Morning!",
+"reactions": {},
+"image": null,
+"thread": []
+},
+{
+"id": "dd2",
+"conv": "dm_david",
+"from": "david",
+"time": "2026-12-16T08:50",
+"text": "Are we still doing the product sync at 3?",
+"reactions": {},
+"image": null,
+"thread": []
+},
+{
+"id": "ds1",
+"conv": "dm_sarah",
+"from": "sarah",
+"time": "2026-12-15T17:30",
+"text": "Can you send me the updated budget sheet?",
+"reactions": {},
+"image": null,
+"thread": []
+},
+{
+"id": "dk1",
+"conv": "dm_ken",
+"from": "ken",
+"time": "2026-12-14T10:20",
+"text": "What's the launch date again?",
+"reactions": {},
+"image": null,
+"thread": []
+},
+{
+"id": "dk2",
+"conv": "dm_ken",
+"from": "me",
+"time": "2026-12-14T10:22",
+"text": "The launch date is January 12.",
+"reactions": {},
+"image": null,
+"thread": []
+},
+{
+"id": "do1",
+"conv": "dm_omar",
+"from": "omar",
+"time": "2026-12-14T17:00",
+"text": "Great work on the Q4 report!",
+"reactions": {},
+"image": null,
+"thread": []
+},
+{
+"id": "do2",
+"conv": "dm_omar",
+"from": "me",
+"time": "2026-12-14T17:05",
+"text": "Thanks Omar!",
+"reactions": {},
+"image": null,
+"thread": []
+}
+],
+"incoming": [
+{
+"id": "in_lisa",
+"conv": "dm_lisa",
+"from": "lisa",
+"text": "Do you have a minute to look at the mockups?"
+},
+{
+"id": "in_general",
+"conv": "ch_general",
+"from": "ken",
+"text": "Reminder: all-hands at 4 PM today."
+},
+{
+"id": "in_tom",
+"conv": "dm_tom",
+"from": "tom",
+"text": "Also, can you send me the pitch deck?"
+}
+],
+"replies": {
+"david": [
+[
+"lunch|午饭|午餐|吃饭",
+"Yes! Count me in, see you at noon."
+],
+[
+"",
+":thumbsup:"
+]
+],
+"tom": [
+[
+"",
+"Thanks! Will take a look."
+]
+],
+"lisa": [
+[
+"",
+"No worries, thanks for the heads-up!"
+]
+],
+"sarah": [
+[
+"",
+"Thanks!"
+]
+],
+"ken": [
+[
+"",
+"Got it :thumbsup:"
+]
+],
+"omar": [
+[
+"",
+":thumbsup:"
+]
+]
+}
+},
+"zh": {
+"convs": [
+{
+"id": "ch_general",
+"kind": "channel",
+"name": "综合",
+"members": 24,
+"unread": 1,
+"topic": "全公司公告和工作事项"
+},
+{
+"id": "ch_design",
+"kind": "channel",
+"name": "设计",
+"members": 8,
+"unread": 2,
+"topic": "设计评审、设计稿和讨论"
+},
+{
+"id": "ch_launch",
+"kind": "channel",
+"name": "上线",
+"members": 11,
+"unread": 0,
+"topic": "一月上线协调"
+},
+{
+"id": "ch_random",
+"kind": "channel",
+"name": "闲聊",
+"members": 24,
+"unread": 0,
+"topic": "工作以外的闲聊"
+},
+{
+"id": "dm_lisa",
+"kind": "dm",
+"name": "lisa",
+"members": 2,
+"unread": 0,
+"topic": ""
+},
+{
+"id": "dm_tom",
+"kind": "dm",
+"name": "tom",
+"members": 2,
+"unread": 1,
+"topic": ""
+},
+{
+"id": "dm_david",
+"kind": "dm",
+"name": "david",
+"members": 2,
+"unread": 2,
+"topic": ""
+},
+{
+"id": "dm_sarah",
+"kind": "dm",
+"name": "sarah",
+"members": 2,
+"unread": 1,
+"topic": ""
+},
+{
+"id": "dm_ken",
+"kind": "dm",
+"name": "ken",
+"members": 2,
+"unread": 0,
+"topic": ""
+},
+{
+"id": "dm_omar",
+"kind": "dm",
+"name": "omar",
+"members": 2,
+"unread": 0,
+"topic": ""
+}
+],
+"messages": [
+{
+"id": "g1",
+"conv": "ch_general",
+"from": "emma",
+"time": "2026-12-14T09:02",
+"text": "欢迎本周加入的三位新同事！:wave:",
+"reactions": {
+"wave": [
+"tom",
+"lisa",
+"ken",
+"david",
+"sarah"
+]
+},
+"image": null,
+"thread": []
+},
+{
+"id": "g2",
+"conv": "ch_general",
+"from": "omar",
+"time": "2026-12-14T16:40",
+"text": "第四季度的数字很漂亮，感谢大家的努力。",
+"reactions": {
+"tada": [
+"emma",
+"tom",
+"lisa",
+"ken",
+"david",
+"sarah",
+"priya",
+"jack"
+]
+},
+"image": null,
+"thread": []
+},
+{
+"id": "g2b",
+"conv": "ch_general",
+"from": "tom",
+"time": "2026-12-15T10:12",
+"text": "提醒：周五计划会前请更新各自的任务单。",
+"reactions": {},
+"image": null,
+"thread": []
+},
+{
+"id": "g3",
+"conv": "ch_general",
+"from": "emma",
+"time": "2026-12-15T15:10",
+"text": "本周访客无线网络：网络名 Northwind-Guest，密码 Maple-2026",
+"reactions": {
+"pray": [
+"ken",
+"david"
+]
+},
+"image": null,
+"thread": []
+},
+{
+"id": "g3b",
+"conv": "ch_general",
+"from": "sarah",
+"time": "2026-12-15T15:31",
+"text": "12月的报销单22号截止。",
+"reactions": {},
+"image": null,
+"thread": []
+},
+{
+"id": "g3c",
+"conv": "ch_general",
+"from": "david",
+"time": "2026-12-15T17:02",
+"text": "今天的演示录像放在共享云盘了。",
+"reactions": {},
+"image": null,
+"thread": []
+},
+{
+"id": "g4",
+"conv": "ch_general",
+"from": "ken",
+"time": "2026-12-16T08:30",
+"text": "上线公告草稿在 #上线 频道，欢迎提意见！",
+"reactions": {},
+"image": null,
+"thread": []
+},
+{
+"id": "g5",
+"conv": "ch_general",
+"from": "david",
+"time": "2026-12-16T09:15",
+"text": "周五的午餐订餐：在话题里回复你的选择 :pizza::salad:",
+"reactions": {},
+"image": null,
+"thread": [
+{
+"from": "tom",
+"text": "我要披萨！"
+},
+{
+"from": "lisa",
+"text": "我要沙拉 :salad:"
+},
+{
+"from": "ken",
+"text": "披萨 :pizza:"
+}
+]
+},
+{
+"id": "d1",
+"conv": "ch_design",
+"from": "lisa",
+"time": "2026-12-15T14:20",
+"text": "新的新手引导设计稿，大家看看？",
+"reactions": {
+"fire": [
+"ken",
+"david",
+"tom"
+]
+},
+"image": "onboarding-v3.png",
+"thread": [
+{
+"from": "david",
+"text": "新的进度条很棒。"
+},
+{
+"from": "ken",
+"text": "第二步能再短一点吗？"
+}
+]
+},
+{
+"id": "d2",
+"conv": "ch_design",
+"from": "ken",
+"time": "2026-12-16T08:40",
+"text": "设计评审能不能从周四改到周五？",
+"reactions": {},
+"image": null,
+"thread": []
+},
+{
+"id": "d3",
+"conv": "ch_design",
+"from": "lisa",
+"time": "2026-12-16T09:02",
+"text": "评审会议链接：meet.northwind.io/design-review",
+"reactions": {},
+"image": null,
+"thread": []
+},
+{
+"id": "l1",
+"conv": "ch_launch",
+"from": "ken",
+"time": "2026-12-15T16:00",
+"text": "公告草稿：“北风 3.0 来了：同步更快、支持离线、全新新手引导。”",
+"reactions": {},
+"image": null,
+"thread": []
+},
+{
+"id": "l2",
+"conv": "ch_launch",
+"from": "david",
+"time": "2026-12-16T08:05",
+"text": "上线检查清单已更新，18项完成了14项。",
+"reactions": {
+"white_check_mark": [
+"ken"
+]
+},
+"image": null,
+"thread": []
+},
+{
+"id": "r1",
+"conv": "ch_random",
+"from": "tom",
+"time": "2026-12-15T17:10",
+"text": "五点有人打乒乓球吗？:ping_pong:",
+"reactions": {},
+"image": null,
+"thread": []
+},
+{
+"id": "r2",
+"conv": "ch_random",
+"from": "sarah",
+"time": "2026-12-16T09:20",
+"text": "厨房有蛋糕 :birthday:",
+"reactions": {
+"heart": [
+"tom",
+"ken"
+]
+},
+"image": null,
+"thread": []
+},
+{
+"id": "dl1",
+"conv": "dm_lisa",
+"from": "me",
+"time": "2026-12-14T11:00",
+"text": "李娜，最新的设计稿有吗？",
+"reactions": {},
+"image": null,
+"thread": []
+},
+{
+"id": "dl2",
+"conv": "dm_lisa",
+"from": "lisa",
+"time": "2026-12-14T11:05",
+"text": "明天发到 #设计 频道。",
+"reactions": {},
+"image": null,
+"thread": []
+},
+{
+"id": "dl3",
+"conv": "dm_lisa",
+"from": "lisa",
+"time": "2026-12-15T18:12",
+"text": "周四前能帮忙看一下吗？",
+"reactions": {},
+"image": null,
+"thread": []
+},
+{
+"id": "dt1",
+"conv": "dm_tom",
+"from": "tom",
+"time": "2026-12-16T09:05",
+"text": "团建议程你看了吗？",
+"reactions": {},
+"image": null,
+"thread": []
+},
+{
+"id": "dd1",
+"conv": "dm_david",
+"from": "david",
+"time": "2026-12-16T08:48",
+"text": "早！",
+"reactions": {},
+"image": null,
+"thread": []
+},
+{
+"id": "dd2",
+"conv": "dm_david",
+"from": "david",
+"time": "2026-12-16T08:50",
+"text": "下午3点的产品同步会还开吗？",
+"reactions": {},
+"image": null,
+"thread": []
+},
+{
+"id": "ds1",
+"conv": "dm_sarah",
+"from": "sarah",
+"time": "2026-12-15T17:30",
+"text": "能把更新后的预算表发我吗？",
+"reactions": {},
+"image": null,
+"thread": []
+},
+{
+"id": "dk1",
+"conv": "dm_ken",
+"from": "ken",
+"time": "2026-12-14T10:20",
+"text": "上线日期是哪天来着？",
+"reactions": {},
+"image": null,
+"thread": []
+},
+{
+"id": "dk2",
+"conv": "dm_ken",
+"from": "me",
+"time": "2026-12-14T10:22",
+"text": "上线日期是1月12日。",
+"reactions": {},
+"image": null,
+"thread": []
+},
+{
+"id": "do1",
+"conv": "dm_omar",
+"from": "omar",
+"time": "2026-12-14T17:00",
+"text": "第四季度报告做得很好！",
+"reactions": {},
+"image": null,
+"thread": []
+},
+{
+"id": "do2",
+"conv": "dm_omar",
+"from": "me",
+"time": "2026-12-14T17:05",
+"text": "谢谢周杰！",
+"reactions": {},
+"image": null,
+"thread": []
+}
+],
+"incoming": [
+{
+"id": "in_lisa",
+"conv": "dm_lisa",
+"from": "lisa",
+"text": "有空看一下设计稿吗？"
+},
+{
+"id": "in_general",
+"conv": "ch_general",
+"from": "ken",
+"text": "提醒：今天下午4点全员大会。"
+},
+{
+"id": "in_tom",
+"conv": "dm_tom",
+"from": "tom",
+"text": "另外，能把融资路演发我吗？"
+}
+],
+"replies": {
+"david": [
+[
+"lunch|午饭|午餐|吃饭",
+"去！中午见。"
+],
+[
+"",
+":thumbsup:"
+]
+],
+"tom": [
+[
+"",
+"谢谢，我看一下。"
+]
+],
+"lisa": [
+[
+"",
+"没事，谢谢告知！"
+]
+],
+"sarah": [
+[
+"",
+"谢谢！"
+]
+],
+"ken": [
+[
+"",
+"收到 :thumbsup:"
+]
+],
+"omar": [
+[
+"",
+":thumbsup:"
+]
+]
+}
+}
+}

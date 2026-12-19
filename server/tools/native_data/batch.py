@@ -1,0 +1,165 @@
+import argparse
+import asyncio
+import fcntl
+import json
+import multiprocessing
+import os
+import shutil
+import sys
+from collections import Counter
+from pathlib import Path
+
+if __name__ in ("__main__", "__mp_main__"):
+    sys.path[:0] = [str(Path(__file__).resolve().parents[i] / name) for i, name in ((1, ""), (2, "src"))]
+
+from closed_loop.world import SPECS
+from native_data.capture import Browser, audit, record
+from native_data.episode import dump, require, samples
+from native_data.isolation import Boundary, Excluded
+from native_data.script import scenario
+from native_data.sound import bank_for, clips_for, synthesize
+
+
+def scenes(args, boundary, counts, lane=0, log=None):
+    for seed in range(args.start + lane, args.start + args.count, args.workers):
+        SPECS.clear()
+        try:
+            yield scenario(seed, boundary, split=args.split)
+        except Excluded as e:
+            counts[str(e)] += 1
+            if log is not None:
+                log.write(dump(dict(seed=seed, rejected=str(e))))
+
+
+def summary(scene):
+    return f"{scene.task.tier}/{scene.task.lang}/{scene.tactic}"
+
+
+def verify(args, boundary):
+    directory = args.out / args.split
+    counts = Counter()
+    for root in sorted(directory.glob("native-*")):
+        SPECS.clear()
+        meta = json.loads((root / "meta.json").read_text())
+        require(meta["id"] == root.name and meta["split"] == directory.name, "wrong directory")
+        scene = scenario(meta["seed"], boundary, split=args.split)
+        proof = args.out / "private" / (root.name + ".json.gz")
+        steps = audit(root, proof, scene, clips_for(scene, args.clips), boundary, args.seconds, counts)
+        counts["steps"] += steps
+        counts["verified_clips"] += len(scene.lines)
+        counts[summary(scene)] += 1
+        counts["episodes"] += 1
+    print(dump({"audited": counts}), flush=True)
+    return counts["steps"]
+
+
+def run_lane(args, lane, progress):
+    boundary = Boundary.load(args.exclude)
+    counts = Counter()
+    display = args.display_base + lane
+    require(not Path(f"/tmp/.X11-unix/X{display}").exists(), "display already in use")
+    log = args.out / "private" / f"{args.split}-{display}.jsonl"
+    with Browser(display) as driver, asyncio.Runner() as loop, log.open("a") as f:
+        for scene in scenes(args, boundary, counts, lane, f):
+            if args.steps and progress.value >= args.steps:
+                break
+            meta = scene.metadata(args.seconds)
+            if (args.out / args.split / meta["id"]).exists():
+                continue
+            require(shutil.disk_usage(args.out).free > 5 * 1024**3, "less than 5 GiB free")
+            try:
+                clips = clips_for(scene, args.clips)
+                loop.run(driver.open(scene))
+                try:
+                    steps = loop.run(record(driver, scene, clips, boundary, args.seconds, args.out))
+                finally:
+                    driver.reset()
+            except Excluded as e:
+                counts[str(e)] += 1
+                f.write(dump(dict(seed=scene.seed, rejected=str(e))))
+            else:
+                with progress.get_lock():
+                    progress.value += steps
+                    total = progress.value
+                counts[summary(scene)] += 1
+                f.write(dump(dict(seed=scene.seed, steps=steps, total=total)))
+                print(f"{meta['id']} {steps} steps, total {total}", flush=True)
+            finally:
+                f.flush()
+    print(dump({f"lane-{lane}": counts}), flush=True)
+
+
+def collect(args, previous):
+    if args.steps and previous >= args.steps:
+        return
+    context = multiprocessing.get_context("spawn")
+    progress = context.Value("q", previous)
+    workers = [context.Process(target=run_lane, args=(args, lane, progress)) for lane in range(args.workers)]
+    for worker in workers:
+        worker.start()
+    for worker in workers:
+        worker.join()
+    require(all(p.exitcode == 0 for p in workers), "recording lane failed")
+    require(progress.value > 0 and progress.value >= args.steps, "not enough steps; extend seed range")
+
+
+def main():
+    parser = argparse.ArgumentParser(allow_abbrev=False)
+    parser.add_argument("action", choices=("exclude", "plan", "speech", "record", "audit"))
+    parser.add_argument("--exclude", type=Path, required=True)
+    parser.add_argument("--out", type=Path)
+    parser.add_argument("--clips", type=Path)
+    parser.add_argument("--split", choices=("train", "dev", "holdout"), default="train")
+    parser.add_argument("--start", type=int, default=0)
+    parser.add_argument("--count", type=int, default=100)
+    parser.add_argument("--steps", type=int, default=0)
+    parser.add_argument("--workers", type=int, default=1)
+    parser.add_argument("--display-base", type=int, default=150)
+    parser.add_argument("--seconds", type=float, default=0.2)
+    args = parser.parse_args()
+    require(args.start >= 0 and args.count > 0 and args.steps >= 0, "invalid range")
+    require(args.workers == 1 or (args.action == "record" and 1 <= args.workers <= len(os.sched_getaffinity(0)) // 2), "invalid worker count")
+    require(samples(args.seconds) % 16 == 0, "record at whole milliseconds")
+    if args.action in ("speech", "record", "audit") and args.clips is None:
+        parser.error("--clips required")
+    if args.action in ("exclude", "record", "audit") and args.out is None:
+        parser.error("--out required")
+    boundary = Boundary.load(args.exclude)
+    if args.action == "exclude":
+        boundary.export(args.out)
+        return
+    if args.action in ("record", "audit"):
+        if args.action == "record":
+            (args.out / "private").mkdir(parents=True, exist_ok=True)
+        with (args.out / "private" / f"{args.split}.lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            previous = verify(args, boundary)
+            if args.action == "record":
+                collect(args, previous)
+            else:
+                require(previous > 0 and previous >= args.steps, "step target not met")
+        return
+    if args.action == "speech":
+        from voices.check import WhisperChecker
+        from voices.engines.kokoro import Engine
+        bank = bank_for(args.clips, Engine())
+        checker = WhisperChecker()
+    counts = Counter()
+    unique = set()
+    for scene in scenes(args, boundary, counts):
+        counts[summary(scene)] += 1
+        counts["episodes"] += 1
+        unique.update(line.key for line in scene.lines.values())
+        if args.action == "speech":
+            synthesize(scene, args.clips, bank, checker)
+            try:
+                clips_for(scene, args.clips)
+            except Excluded as e:
+                counts[str(e)] += 1
+            else:
+                counts["speech_passed_episodes"] += 1
+    print(dump(dict(counts=counts, unique_clips=len(unique))))
+
+
+if __name__ == "__main__":
+    main()

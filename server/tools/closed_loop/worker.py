@@ -22,7 +22,7 @@ from .desktop import Desktop
 from .executor import CLICK_DELAY_MS, SETTLE_SECONDS
 from .policy import ScriptedPolicy, cascade_prompt
 from .session import SID, Config, Context, run_episode, to_obs
-from .tasks import HEADLINE, S2, TASKS
+from .tasks import HEADLINE, S2, TASKS, WORLD
 from .tts import load
 
 
@@ -40,6 +40,8 @@ def select(spec: str) -> list[str]:
         return [t.id for t in HEADLINE]
     if spec == "s2":
         return [t.id for t in S2]
+    if spec == "world":
+        return [t.id for t in WORLD]
     if spec == "all":
         return list(TASKS)
     return spec.split(",")

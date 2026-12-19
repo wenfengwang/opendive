@@ -1,0 +1,398 @@
+<!doctype html><html data-app="shop"><head><meta charset="utf-8"><title>Marketly</title>
+<link rel="stylesheet" href="kit.css"><script src="icons.js"></script><script src="kit.js"></script>
+<style>
+body { background: #eaeded; --accent: #007185; }
+#app { display: flex; flex-direction: column; height: 100%; }
+.hd { height: 52px; background: #131921; color: #fff; display: flex; align-items: center; gap: 10px; padding: 0 12px; flex: none; }
+.logo { font: 700 22px/1 "DejaVu Sans", sans-serif; letter-spacing: -1px; padding: 6px; border: 1px solid transparent; border-radius: 2px; cursor: pointer; }
+.logo small { color: #ff9900; }
+.hd .blk { padding: 4px 6px; border: 1px solid transparent; border-radius: 2px; cursor: pointer; line-height: 1.15; font-size: 12px; white-space: nowrap; }
+.hd .blk b { font-size: 13.5px; }
+.hd .blk:hover, .logo:hover { border-color: #fff; }
+.sbar { flex: 1; display: flex; height: 38px; border-radius: 6px; overflow: hidden; background: #fff; }
+.sbar:focus-within { box-shadow: 0 0 0 3px #f90; }
+.sbar .cat { background: #e6e6e6; color: #555; padding: 0 10px; display: flex; align-items: center; gap: 4px; font-size: 12px; border-right: 1px solid #cdcdcd; }
+.sbar input { flex: 1; border: 0; outline: none; padding: 0 10px; font-size: 15px; color: #111; }
+.sbar .go { width: 44px; background: #febd69; display: flex; align-items: center; justify-content: center; color: #333; }
+.cartb { display: flex; align-items: flex-end; gap: 2px; position: relative; font-weight: 700; }
+.cartb .n { position: absolute; left: 14px; top: -2px; color: #f08804; font-size: 15px; font-weight: 700; }
+.sub { height: 36px; background: #232f3e; color: #fff; display: flex; align-items: center; gap: 4px; padding: 0 10px; font-size: 13px; flex: none; }
+.sub span { padding: 4px 8px; border: 1px solid transparent; cursor: pointer; white-space: nowrap; }
+.sub span:hover { border-color: #fff; }
+#page { flex: 1; position: relative; }
+.wrap { padding: 14px 18px 30px; }
+.hero { height: 170px; border-radius: 4px; display: flex; align-items: center; padding: 0 70px; color: #111; position: relative; font-size: 26px; font-weight: 700; }
+.hero .arr { position: absolute; top: 50%; transform: translateY(-50%); width: 36px; height: 60px; display: flex; align-items: center; justify-content: center; background: rgba(255,255,255,.5); border-radius: 4px; }
+.tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin: -36px 16px 16px; position: relative; }
+.tile { background: #fff; padding: 14px; cursor: pointer; }
+.tile h4 { margin: 0 0 8px; font-size: 17px; }
+.pimg { border-radius: 4px; display: flex; align-items: center; justify-content: center; color: #fff; }
+.grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+.card { background: #fff; padding: 12px; display: flex; flex-direction: column; gap: 4px; border-radius: 4px; position: relative; }
+.card .t { color: #0f1111; font-size: 13.5px; line-height: 1.35; max-height: 3.9em; overflow: hidden; cursor: pointer; }
+.card .t:hover { color: #c7511f; text-decoration: underline; }
+.stars { color: #de7921; font-size: 13px; letter-spacing: -1px; }
+.rc { color: #007185; font-size: 12px; }
+.price { font-size: 22px; color: #0f1111; }
+.price sup { font-size: 12px; }
+.old { color: #565959; font-size: 12px; text-decoration: line-through; }
+.ship { font-size: 12px; color: #565959; }
+.ship b { color: #0f1111; }
+.ybtn { background: #ffd814; border: 1px solid #fcd200; border-radius: 18px; height: 32px; padding: 0 14px; font-size: 13px; color: #0f1111; }
+.ybtn:hover { background: #f7ca00; }
+.obtn { background: #ffa41c; border: 1px solid #ff8f00; border-radius: 18px; height: 32px; padding: 0 14px; font-size: 13px; }
+.res { display: flex; gap: 16px; }
+.filters { width: 220px; flex: none; background: #fff; padding: 12px 14px; align-self: flex-start; }
+.filters h5 { margin: 14px 0 6px; font-size: 14px; }
+.filters .opt { display: flex; align-items: center; gap: 8px; padding: 3px 0; cursor: pointer; font-size: 13px; }
+.filters .opt:hover { color: #c7511f; }
+.filters .opt.on { font-weight: 700; }
+.rbar { background: #fff; display: flex; align-items: center; padding: 8px 14px; margin-bottom: 12px; font-size: 13px; }
+.sortb { margin-left: auto; background: #f0f2f2; border: 1px solid #d5d9d9; border-radius: 8px; height: 30px; padding: 0 10px; font-size: 12px; display: flex; align-items: center; gap: 4px; box-shadow: 0 2px 5px rgba(15,17,17,.15); }
+.pp { display: grid; grid-template-columns: 340px 1fr 260px; gap: 22px; background: #fff; padding: 18px; }
+.pp h1 { font-size: 22px; font-weight: 400; margin: 0 0 6px; line-height: 1.3; }
+.sw { display: inline-flex; align-items: center; justify-content: center; min-width: 54px; height: 32px; border: 1px solid #ccc; border-radius: 6px; margin: 0 6px 6px 0; cursor: pointer; padding: 0 10px; font-size: 13px; }
+.sw.on { border: 2px solid #007185; background: #f0fbfd; }
+.sw.off { color: #aaa; border-style: dashed; }
+.buy { border: 1px solid #d5d9d9; border-radius: 8px; padding: 16px; display: flex; flex-direction: column; gap: 10px; align-self: flex-start; }
+.buy .ybtn, .buy .obtn { width: 100%; height: 34px; }
+.qbtn { background: #f0f2f2; border: 1px solid #d5d9d9; border-radius: 8px; height: 30px; padding: 0 10px; text-align: left; display: flex; align-items: center; gap: 6px; }
+.rev { border-top: 1px solid #e7e7e7; padding: 12px 0; }
+#panel { position: fixed; right: 0; top: 0; bottom: 0; width: 360px; background: #fff; box-shadow: -6px 0 24px rgba(0,0,0,.25); z-index: 45; padding: 22px; display: flex; flex-direction: column; gap: 12px; }
+.cartpg { display: grid; grid-template-columns: 1fr 280px; gap: 18px; }
+.box { background: #fff; padding: 16px 20px; }
+.line { display: flex; gap: 16px; padding: 14px 0; border-bottom: 1px solid #ddd; }
+.stepper { display: inline-flex; align-items: center; border: 3px solid #ffd814; border-radius: 18px; height: 32px; overflow: hidden; }
+.stepper button { width: 32px; height: 100%; }
+.stepper span { min-width: 28px; text-align: center; font-weight: 700; }
+.lnk { color: #007185; font-size: 12px; cursor: pointer; padding: 0 8px; border-left: 1px solid #ddd; }
+.lnk:first-of-type { border-left: 0; padding-left: 0; }
+.lnk:hover { color: #c7511f; text-decoration: underline; }
+.co { display: grid; grid-template-columns: 1fr 300px; gap: 18px; }
+.co h3 { margin: 0 0 10px; font-size: 18px; }
+.radio2 { display: flex; align-items: flex-start; gap: 10px; padding: 8px 10px; border: 1px solid transparent; border-radius: 6px; cursor: pointer; }
+.radio2.on { background: #fcf5ee; border-color: #fbd8b4; }
+.radio2 .dot { width: 16px; height: 16px; border-radius: 50%; border: 1px solid #888; margin-top: 2px; flex: none; }
+.radio2.on .dot { border: 5px solid #e77600; }
+.sum td { padding: 3px 0; font-size: 13px; }
+.sum td:last-child { text-align: right; }
+.err { color: #c40000; font-size: 12px; margin-top: 4px; }
+.okm { color: #007600; font-size: 12px; margin-top: 4px; }
+.deal { background: #cc0c39; color: #fff; font-size: 11px; font-weight: 700; padding: 2px 6px; border-radius: 2px; display: inline-block; }
+#loading { position: absolute; inset: 0; background: rgba(255,255,255,.65); display: flex; align-items: flex-start; justify-content: center; padding-top: 120px; z-index: 5; }
+.nl { position: relative; width: 520px !important; padding: 0 !important; overflow: hidden; }
+.nl .top { background: linear-gradient(120deg, #232f3e, #37475a); color: #fff; padding: 22px 26px; }
+.nl .top h2 { margin: 0; font-size: 24px; }
+.nl .bd { padding: 20px 26px; }
+</style></head>
+<body>
+<div id="app">
+  <div class="hd"><span class="logo" data-r="logo" data-act="home">marketly<small>.</small></span>
+    <span class="blk" data-r="deliver"><span style="color:#ccc" id="dlv1"></span><br><b id="dlv2"></b></span>
+    <div class="sbar"><span class="cat" data-r="cat_btn"><span id="catl"></span>${"▾"}</span><input id="search" data-r="search" autocomplete="off"><button class="go" data-r="search_btn" data-act="search">__search__</button></div>
+    <span class="blk" data-r="account"><span id="hello"></span><br><b id="acct"></b></span>
+    <span class="blk" data-r="orders_link" data-act="orders"><span id="ret"></span><br><b id="ord"></b></span>
+    <span class="blk cartb" data-r="cart_btn" data-act="cart">__cart__<span class="n" id="cartn">0</span><b id="cartl"></b></span>
+  </div>
+  <div class="sub" id="sub"></div>
+  <div id="page" class="scroll" data-scroll="page" data-r="page"></div>
+</div>
+<div id="panel" hidden></div>
+<script>
+const D = {
+  en: { dlv1: "Deliver to Alex", dlv2: "San Francisco 94107", all: "All", hello: "Hello, Alex", acct: "Account & Lists", ret: "Returns", ord: "& Orders", cart: "Cart", search: "Search Marketly",
+    nav: ["All", "Today's Deals", "Customer Service", "Registry", "Gift Cards", "Sell"], heroes: ["Up to 40% off headphones", "Kitchen favorites under $50", "Upgrade your home office"],
+    cats: { headphones: "Headphones", blender: "Kitchen", lamp: "Home office", shoes: "Running" }, shopNow: "Shop now", deals: "Deals for you", add: "Add to cart", results: "results for", of: "of",
+    sortBy: "Sort by:", sorts: { featured: "Featured", low: "Price: Low to High", high: "Price: High to Low", rating: "Avg. Customer Review", new: "Newest Arrivals" }, brand: "Brand", price: "Price", prices: { u25: "Under $25", "25to50": "$25 to $50", "50to100": "$50 to $100", o100: "$100 & Above" },
+    reviewsH: "Customer Reviews", up: "& Up", delivery: "Delivery", freeShip: "Free Shipping", avail: "Availability", inStock: "In Stock", outStock: "Currently unavailable.", clear: "Clear", freeDel: "FREE delivery", delFee: "$5.99 delivery", dlvDate: "Thu, Dec 17",
+    color: "Color", size: "Size", qty: "Qty", buyNow: "Buy Now", about: "About this item", ratings: "ratings", visit: "Visit the", store: "Store", seeReviews: "See all reviews", topReviews: "Top reviews from the United States",
+    added: "Added to cart", subtotal: "Subtotal", goCart: "Go to Cart", proceed: "Proceed to checkout", shoppingCart: "Shopping Cart", del: "Delete", saveLater: "Save for later", moveCart: "Move to cart", savedL: "Saved for later",
+    emptyCart: "Your Marketly Cart is empty.", items: "items", item: "item", checkoutT: "Checkout", shipTo: "Shipping address", change: "Change", payment: "Payment method", visa: "Visa ending in 4242", promoL: "Gift card or promotion code", apply: "Apply",
+    promoBad: "The promotional code you entered is not valid.", promoOld: "This promotion has expired.", promoOk: "Promotion applied:", review: "Review items and shipping", choose: "Choose a delivery option:", standard: "FREE Standard Delivery", express: "Express Delivery", nextday: "One-Day Delivery",
+    std: "Mon, Dec 21", exp: "Thu, Dec 17", nd: "Tomorrow, Dec 17 by 10 AM", place: "Place your order", orderSum: "Order Summary", itemsL: "Items:", shipping: "Shipping & handling:", promoLine: "Promotion applied:", total: "Order total:",
+    placed: "Order placed, thanks!", conf: "Confirmation will be sent to your email.", orderNo: "Order number", arriving: "Arriving", keep: "Continue shopping", yourOrders: "Your Orders", shipped: "Shipped", delivered: "Delivered",
+    cookieT: "We use cookies and similar tools to enhance your shopping experience, provide our services, understand how customers use our services so we can make improvements, and display ads.", accept: "Accept", decline: "Decline", customize: "Customize cookies",
+    nlT: "Get 10% off your first order", nlS: "Sign up for Marketly emails and get exclusive deals.", nlE: "Email address", nlB: "Sign up", nlN: "No thanks", nlDone: "Thanks! Check your inbox for your code.",
+    lightning: "Lightning Deal", endsIn: "Ends in", ended: "Deal ended", claimed: "claimed", todays: "Today's Deals", noRes: "No results for your search.", added2: "Added", saved: "Saved", inCart: "in your cart", about1: "Long-lasting battery and fast charging", about2: "Comfortable fit for all-day use", about3: "1-year limited warranty" },
+  zh: { dlv1: "送至 陈晓", dlv2: "上海 200030", all: "全部", hello: "你好，陈晓", acct: "账户与清单", ret: "退货", ord: "和订单", cart: "购物车", search: "搜索 优选商城",
+    nav: ["全部", "今日特惠", "客户服务", "心愿单", "礼品卡", "开店"], heroes: ["耳机低至六折", "厨房好物 ¥350 以下", "升级你的居家办公"],
+    cats: { headphones: "耳机", blender: "厨房", lamp: "居家办公", shoes: "跑步" }, shopNow: "去逛逛", deals: "为你推荐", add: "加入购物车", results: "条结果：", of: "/",
+    sortBy: "排序：", sorts: { featured: "综合", low: "价格从低到高", high: "价格从高到低", rating: "评分最高", new: "最新上架" }, brand: "品牌", price: "价格", prices: { u25: "¥175 以下", "25to50": "¥175 - ¥350", "50to100": "¥350 - ¥700", o100: "¥700 以上" },
+    reviewsH: "顾客评价", up: "及以上", delivery: "配送", freeShip: "免运费", avail: "库存", inStock: "有货", outStock: "暂时缺货。", clear: "清除", freeDel: "免费配送", delFee: "运费 ¥40", dlvDate: "12月17日 周四",
+    color: "颜色", size: "尺码", qty: "数量", buyNow: "立即购买", about: "商品介绍", ratings: "条评分", visit: "访问", store: "店铺", seeReviews: "查看全部评价", topReviews: "热门评价",
+    added: "已加入购物车", subtotal: "小计", goCart: "去购物车", proceed: "去结算", shoppingCart: "购物车", del: "删除", saveLater: "稍后购买", moveCart: "移回购物车", savedL: "稍后购买",
+    emptyCart: "你的购物车是空的。", items: "件商品", item: "件商品", checkoutT: "结算", shipTo: "收货地址", change: "修改", payment: "付款方式", visa: "尾号 4242 的 Visa 卡", promoL: "礼品卡或优惠码", apply: "使用",
+    promoBad: "你输入的优惠码无效。", promoOld: "此优惠已过期。", promoOk: "已使用优惠：", review: "确认商品和配送", choose: "选择配送方式：", standard: "免费标准配送", express: "加急配送", nextday: "次日达",
+    std: "12月21日 周一", exp: "12月17日 周四", nd: "明天（12月17日）上午10点前", place: "提交订单", orderSum: "订单摘要", itemsL: "商品：", shipping: "运费：", promoLine: "优惠：", total: "订单总额：",
+    placed: "订单已提交，谢谢！", conf: "确认信息会发到你的邮箱。", orderNo: "订单号", arriving: "预计送达", keep: "继续购物", yourOrders: "我的订单", shipped: "已发货", delivered: "已送达",
+    cookieT: "我们使用 Cookie 和类似工具来改善你的购物体验、提供服务、了解顾客如何使用我们的服务以便改进，并展示广告。", accept: "接受", decline: "拒绝", customize: "自定义 Cookie",
+    nlT: "首单立减 10%", nlS: "订阅优选商城邮件，获取专属优惠。", nlE: "邮箱地址", nlB: "订阅", nlN: "不用了", nlDone: "谢谢！优惠码已发到你的邮箱。",
+    lightning: "限时秒杀", endsIn: "距结束", ended: "秒杀已结束", claimed: "已抢", todays: "今日特惠", noRes: "没有找到相关商品。", added2: "已加入", saved: "已保存", inCart: "已在购物车", about1: "长效续航，快速充电", about2: "佩戴舒适，适合全天使用", about3: "一年有限保修" },
+};
+const T = D[K.lang] || D.en;
+document.body.innerHTML = document.body.innerHTML.replace(/__(\w+)__/g, (_, n) => K.icon(n, n === "cart" ? 30 : 20)).replace("${\"▾\"}", "▾");
+for (const k of ["dlv1", "dlv2", "hello", "acct", "ret", "ord"]) document.getElementById(k).textContent = T[k];
+document.getElementById("catl").textContent = T.all;
+document.getElementById("cartl").textContent = T.cart;
+document.getElementById("sub").innerHTML = T.nav.map((n, i) => `<span data-r="nav_${i}" data-act="${i === 1 ? "deals" : "noop"}">${i === 0 ? "≡ " : ""}${n}</span>`).join("");
+const $ = (s) => document.querySelector(s);
+const S = { page: "home", query: "", filters: { brands: [], price: null, rating4: false, free: false, stock: false }, sort: "featured", product: null, color: null, size: null, qty: 1, cart: [], saved: [], promo: null, promoMsg: null,
+  ship: "standard", order: null, orders: [], viewed: new Set(), added: new Set(), cookie: K.q.get("cookie") !== "0", modal: null, signup: null, panel: false, hero: 0, loading: false, buyNow: null, lineSeq: 1, dealEnd: Number(K.q.get("dealend") || 20) * 1000, dealDone: false };
+let P = [];
+const prod = (id) => P.find((p) => p.id === id);
+const mny = (v) => K.money(v);
+const PRICE_BANDS = { u25: [0, 25], "25to50": [25, 50], "50to100": [50, 100], o100: [100, 1e9] };
+const band = (k) => (K.zh ? PRICE_BANDS[k].map((x) => x * 7) : PRICE_BANDS[k]);
+const DEAL = "p_hp_anker";
+const dealPrice = () => (K.zh ? 270 : 38.99);
+const dealOn = () => !S.dealDone && K.vt() < S.dealEnd;
+const priceOf = (p, deal) => (deal ? dealPrice() : p.price);
+const stars = (r) => "★".repeat(Math.round(r)) + "☆".repeat(5 - Math.round(r));
+const img = (p, size = 150, icon = 64) => `<div class="pimg" style="height:${size}px;background:linear-gradient(135deg,${p.color},${p.color}cc)">${K.icon(p.icon, icon, 'stroke-width="1.4"')}</div>`;
+const priceHtml = (v) => { const s = mny(v); const i = s.lastIndexOf("."); return `<span class="price"><sup>${s[0]}</sup>${s.slice(1, i)}<sup>${s.slice(i + 1)}</sup></span>`; };
+function card(p) {
+  return `<div class="card" data-r="card_${p.id}">${img(p)}<div class="t" data-r="title_${p.id}" data-act="product" data-arg="${p.id}">${K.esc(p.title)}</div>
+    <div><span class="stars">${stars(p.rating)}</span> <span class="rc">${p.reviews.toLocaleString()}</span></div>
+    <div>${priceHtml(p.price)} ${p.old ? `<span class="old">${mny(p.old)}</span>` : ""}</div>
+    <div class="ship">${p.free ? `<b>${T.freeDel}</b> ${T.dlvDate}` : T.delFee}</div>
+    ${p.stock ? `<div><button class="ybtn" data-r="add_${p.id}" data-act="quickAdd" data-arg="${p.id}">${T.add}</button></div>` : `<div class="ship" style="color:#b12704">${T.outStock}</div>`}</div>`;
+}
+function results() {
+  const q = S.query.toLowerCase();
+  const words = q.split(/\s+/).filter(Boolean);
+  let r = P.filter((p) => words.length && (words.every((w) => p.keywords.includes(w)) || p.keywords.includes(q)));
+  const f = S.filters;
+  const brands = [...new Set(r.map((p) => p.brand))];
+  if (f.brands.length) r = r.filter((p) => f.brands.includes(p.brand));
+  if (f.price) { const [a, b] = band(f.price); r = r.filter((p) => p.price >= a && p.price < b); }
+  if (f.rating4) r = r.filter((p) => p.rating >= 4);
+  if (f.free) r = r.filter((p) => p.free);
+  if (f.stock) r = r.filter((p) => p.stock);
+  if (S.sort === "low") r = [...r].sort((a, b) => a.price - b.price);
+  if (S.sort === "high") r = [...r].sort((a, b) => b.price - a.price);
+  if (S.sort === "rating") r = [...r].sort((a, b) => b.rating - a.rating);
+  return { list: r, brands };
+}
+function home() {
+  const hs = ["linear-gradient(90deg,#f6d365,#fda085)", "linear-gradient(90deg,#a1c4fd,#c2e9fb)", "linear-gradient(90deg,#d4fc79,#96e6a1)"];
+  const tiles = Object.entries(T.cats).map(([k, name]) => { const p = P.find((x) => x.cat === k); return `<div class="tile" data-r="tile_${k}" data-act="searchFor" data-arg="${k}"><h4>${name}</h4>${img(p, 120, 50)}<div class="rc" style="margin-top:8px">${T.shopNow}</div></div>`; }).join("");
+  const picks = ["p_lamp_nimbus", "p_kt_breeze", "p_hp_anker", "p_backpack", "p_speaker", "p_watch", "p_mouse2", "p_cable_b"].map(prod);
+  return `<div class="hero" style="background:${hs[S.hero]}" data-r="hero"><button class="arr" style="left:8px" data-r="hero_prev" data-act="hero" data-arg="-1">${K.icon("left", 26)}</button>${T.heroes[S.hero]}<button class="arr" style="right:8px" data-r="hero_next" data-act="hero" data-arg="1">${K.icon("right", 26)}</button></div>
+    <div class="tiles">${tiles}</div><div class="wrap" style="padding-top:0"><h3 style="margin:6px 0 10px">${T.deals}</h3><div class="grid">${picks.map(card).join("")}</div></div>`;
+}
+function searchPage() {
+  const { list, brands } = results();
+  const f = S.filters;
+  const opt = (r, on, label, act, arg) => `<div class="opt ${on ? "on" : ""}" data-r="${r}" data-act="${act}" data-arg="${arg}"><span class="cb ${on ? "on" : ""}" style="width:14px;height:14px">${on ? K.icon("check", 10) : ""}</span>${label}</div>`;
+  S.results = list.map((p) => p.id);
+  return `<div class="wrap"><div class="rbar"><span>${list.length ? `1-${list.length} ${T.of} ${list.length} ${T.results} <b style="color:#c45500">"${K.esc(S.query)}"</b>` : T.noRes}</span>
+    <button class="sortb" data-r="sort_btn" data-act="sortMenu">${T.sortBy} ${T.sorts[S.sort]} ${K.icon("down", 12)}</button></div>
+    <div class="res"><div class="filters"><h5 style="margin-top:0">${T.reviewsH}</h5>${opt("f_rating4", f.rating4, `<span class="stars">★★★★☆</span> ${T.up}`, "filter", "rating4")}
+      <h5>${T.delivery}</h5>${opt("f_free", f.free, T.freeShip, "filter", "free")}
+      <h5>${T.brand}</h5>${brands.map((b) => opt(`f_brand_${b}`, f.brands.includes(b), K.esc(b), "brand", b)).join("")}
+      <h5>${T.price}</h5>${Object.keys(PRICE_BANDS).map((k) => opt(`f_price_${k}`, f.price === k, T.prices[k], "price", k)).join("")}
+      <h5>${T.avail}</h5>${opt("f_stock", f.stock, T.inStock, "filter", "stock")}
+      ${f.brands.length || f.price || f.rating4 || f.free || f.stock ? `<div class="rc" style="margin-top:10px;cursor:pointer" data-r="clear_filters" data-act="clearFilters">${T.clear}</div>` : ""}</div>
+    <div class="grow"><div class="grid" style="grid-template-columns:repeat(3,1fr)">${list.map(card).join("")}</div></div></div></div>`;
+}
+function productPage() {
+  const p = prod(S.product);
+  const deal = p.id === DEAL && dealOn();
+  return `<div class="wrap"><div class="pp"><div>${img(p, 320, 140)}<div class="row" style="gap:8px;margin-top:8px">${[0, 1, 2, 3].map((i) => `<div style="width:56px;border:1px solid ${i ? "#ddd" : "#e77600"};border-radius:4px;padding:2px;cursor:pointer" data-r="thumb_${i}">${img(p, 50, 22)}</div>`).join("")}</div></div>
+    <div><h1 data-r="p_title">${K.esc(p.title)}</h1><div class="rc">${T.visit} ${K.esc(p.brand)} ${T.store}</div>
+      <div style="margin:6px 0"><span>${p.rating}</span> <span class="stars">${stars(p.rating)}</span> <span class="rc" data-r="see_reviews" data-act="toReviews" style="cursor:pointer">${p.reviews.toLocaleString()} ${T.ratings}</span></div><hr style="border:0;border-top:1px solid #ddd">
+      ${deal ? `<span class="deal">${T.lightning}</span><br>` : ""}${priceHtml(priceOf(p, deal))} ${p.old || deal ? `<span class="old">${mny(deal ? p.price : p.old)}</span>` : ""}
+      ${p.colors.length ? `<div style="margin-top:12px"><b>${T.color}:</b> ${S.color ? p.colors.find((c) => c.id === S.color).name : ""}</div><div style="margin-top:6px">${p.colors.map((c) => `<span class="sw ${S.color === c.id ? "on" : ""}" data-r="color_${c.id}" data-act="color" data-arg="${c.id}">${c.name}</span>`).join("")}</div>` : ""}
+      ${p.sizes.length ? `<div style="margin-top:8px"><b>${T.size}:</b> ${S.size || ""}</div><div style="margin-top:6px">${p.sizes.map((s) => `<span class="sw ${S.size === s ? "on" : ""}" data-r="size_${s}" data-act="size" data-arg="${s}">${s}</span>`).join("")}</div>` : ""}
+      <h4 style="margin:16px 0 6px">${T.about}</h4><ul style="margin:0;padding-left:18px;line-height:1.6"><li>${T.about1}</li><li>${T.about2}</li><li>${T.about3}</li></ul></div>
+    <div class="buy">${priceHtml(priceOf(p, deal))}<div class="ship">${p.free ? `<b>${T.freeDel}</b> ${T.dlvDate}` : T.delFee}</div>
+      <div style="color:${p.stock ? "#007600" : "#b12704"};font-size:17px">${p.stock ? T.inStock : T.outStock}</div>
+      <button class="qbtn" data-r="qty_btn" data-act="qtyMenu">${T.qty}: ${S.qty} ${K.icon("down", 12)}</button>
+      <button class="ybtn" data-r="add_cart" data-act="addCart" ${p.stock ? "" : "disabled"}>${T.add}</button><button class="obtn" data-r="buy_now" data-act="buyNow" ${p.stock ? "" : "disabled"}>${T.buyNow}</button></div></div>
+    <div class="box" style="margin-top:14px" data-r="reviews" id="reviews"><h3 style="margin-top:0">${T.topReviews}</h3>${(p.reviewList.length ? p.reviewList : [{ stars: 5, text: K.zh ? "很满意，物有所值。" : "Great value, would buy again." }, { stars: 4, text: K.zh ? "质量不错，发货快。" : "Good quality, fast shipping." }]).map((r, i) => `<div class="rev" data-r="review_${i}"><div class="row" style="gap:8px">${K.avatar(["Jordan", "Sam", "Riley"][i] || "A", "sm")}<b class="small">${["Jordan M.", "Sam K.", "Riley P."][i]}</b></div><div class="stars">${stars(r.stars)}</div><div>${K.esc(r.text)}</div></div>`).join("")}</div></div>`;
+}
+function cartPage() {
+  const lines = S.cart;
+  const n = lines.reduce((a, l) => a + l.qty, 0);
+  const sub = lines.reduce((a, l) => a + priceOf(prod(l.id), l.deal) * l.qty, 0);
+  return `<div class="wrap cartpg"><div><div class="box"><h2 style="font-weight:400;margin:0 0 4px">${T.shoppingCart}</h2>
+    ${lines.length ? lines.map((l) => { const p = prod(l.id); const c = l.color ? p.colors.find((x) => x.id === l.color).name : ""; return `<div class="line" data-r="line_${l.line}"><div style="width:120px">${img(p, 110, 46)}</div>
+      <div class="grow"><div style="font-size:16px">${K.esc(p.title)}</div><div class="small" style="color:#007600">${T.inStock}</div>${c ? `<div class="small"><b>${T.color}:</b> ${c}</div>` : ""}${l.size ? `<div class="small"><b>${T.size}:</b> ${l.size}</div>` : ""}
+      <div class="row" style="gap:10px;margin-top:8px"><span class="stepper"><button data-r="dec_${l.line}" data-act="dec" data-arg="${l.line}">${l.qty > 1 ? K.icon("minus", 14) : K.icon("trash", 14)}</button><span data-r="qty_${l.line}">${l.qty}</span><button data-r="inc_${l.line}" data-act="inc" data-arg="${l.line}">${K.icon("plus", 14)}</button></span>
+      <span class="lnk" data-r="del_${l.line}" data-act="del" data-arg="${l.line}">${T.del}</span><span class="lnk" data-r="save_${l.line}" data-act="save" data-arg="${l.line}">${T.saveLater}</span></div></div>
+      <div style="font-weight:700;font-size:17px">${mny(priceOf(p, l.deal))}</div></div>`; }).join("") : `<div style="padding:20px 0">${T.emptyCart}</div>`}
+    <div style="text-align:right;font-size:17px;margin-top:8px">${T.subtotal} (${n} ${n === 1 ? T.item : T.items}): <b>${mny(sub)}</b></div></div>
+    ${S.saved.length ? `<div class="box" style="margin-top:14px"><h3 style="margin:0 0 6px">${T.savedL} (${S.saved.length})</h3>${S.saved.map((id) => { const p = prod(id); return `<div class="line" data-r="saved_${id}"><div style="width:90px">${img(p, 80, 34)}</div><div class="grow">${K.esc(p.title)}<div style="margin-top:6px"><span class="lnk" data-r="move_${id}" data-act="moveCart" data-arg="${id}">${T.moveCart}</span><span class="lnk" data-r="sdel_${id}" data-act="sdel" data-arg="${id}">${T.del}</span></div></div><b>${mny(p.price)}</b></div>`; }).join("")}</div>` : ""}</div>
+    <div class="box" style="align-self:flex-start"><div style="font-size:17px">${T.subtotal} (${n} ${n === 1 ? T.item : T.items}): <b>${mny(sub)}</b></div><button class="ybtn" style="width:100%;margin-top:12px" data-r="checkout" data-act="checkout" ${lines.length ? "" : "disabled"}>${T.proceed}</button></div></div>`;
+}
+function totals(lines) {
+  const items = lines.reduce((a, l) => a + priceOf(prod(l.id), l.deal) * l.qty, 0);
+  const shipFee = S.ship === "express" ? (S.promo === "FREESHIP" ? 0 : K.zh ? 70 : 9.99) : S.ship === "nextday" ? (K.zh ? 105 : 14.99) : 0;
+  const disc = S.promo === "SAVE10" ? Math.round(items * 10) / 100 : 0;
+  return { items, shipFee, disc, total: Math.round((items + shipFee - disc) * 100) / 100 };
+}
+function checkoutPage() {
+  const lines = S.buyNow ? [S.buyNow] : S.cart;
+  const t = totals(lines);
+  const opt = (k, label, when, fee) => `<div class="radio2 ${S.ship === k ? "on" : ""}" data-r="ship_${k}" data-act="ship" data-arg="${k}"><span class="dot"></span><div><b style="color:#007600">${when}</b><div class="small">${label} — ${fee}</div></div></div>`;
+  return `<div class="wrap"><h2 style="font-weight:400;margin:0 0 12px">${T.checkoutT} (${lines.reduce((a, l) => a + l.qty, 0)} ${T.items})</h2><div class="co"><div>
+    <div class="box"><h3>1 ${T.shipTo}</h3><div class="row"><span class="grow">${K.esc(K.me.name)}<br>${K.zh ? "上海市徐汇区天平路 88 号" : "500 Howard St, San Francisco, CA 94107"}</span><span class="rc" data-r="addr_change" style="cursor:pointer">${T.change}</span></div></div>
+    <div class="box" style="margin-top:12px"><h3>2 ${T.payment}</h3><div class="radio2 on" data-r="pay_visa"><span class="dot"></span><div>${K.icon("card", 18)} ${T.visa}</div></div>
+      <div style="margin-top:12px"><div class="small"><b>${T.promoL}</b></div><div class="row" style="gap:8px;margin-top:4px;max-width:420px"><input class="field" id="promo" data-r="promo" autocomplete="off"><button class="btn" data-r="promo_apply" data-act="promo">${T.apply}</button></div>
+      ${S.promoMsg ? `<div class="${S.promo ? "okm" : "err"}">${S.promoMsg}</div>` : ""}</div></div>
+    <div class="box" style="margin-top:12px"><h3>3 ${T.review}</h3><div class="small" style="margin-bottom:6px"><b>${T.choose}</b></div>
+      ${opt("standard", T.standard, T.std, K.zh ? "免费" : "FREE")}${opt("express", T.express, T.exp, mny(K.zh ? 70 : 9.99))}${opt("nextday", T.nextday, T.nd, mny(K.zh ? 105 : 14.99))}
+      ${lines.map((l) => `<div class="small" style="margin-top:8px">${K.esc(prod(l.id).title)} × ${l.qty}</div>`).join("")}</div></div>
+    <div class="box" style="align-self:flex-start"><button class="ybtn" style="width:100%" data-r="place_order" data-act="place">${T.place}</button><h3 style="margin:14px 0 6px">${T.orderSum}</h3>
+      <table class="sum" style="width:100%"><tr><td>${T.itemsL}</td><td>${mny(t.items)}</td></tr><tr><td>${T.shipping}</td><td>${mny(t.shipFee)}</td></tr>${t.disc ? `<tr><td>${T.promoLine}</td><td>-${mny(t.disc)}</td></tr>` : ""}
+      <tr><td colspan="2"><hr style="border:0;border-top:1px solid #ddd"></td></tr><tr style="color:#b12704;font-size:17px;font-weight:700"><td>${T.total}</td><td>${mny(t.total)}</td></tr></table></div></div></div>`;
+}
+function donePage() {
+  const o = S.order;
+  return `<div class="wrap"><div class="box"><h2 style="color:#007600;margin-top:0">${K.icon("check", 22)} ${T.placed}</h2><div>${T.conf}</div><div style="margin-top:10px">${T.orderNo}: <b data-r="order_no">${o.number}</b></div>
+    <div>${T.arriving}: <b>${o.ship === "express" ? T.exp : o.ship === "nextday" ? T.nd : T.std}</b></div><button class="ybtn" style="margin-top:14px" data-r="continue" data-act="home">${T.keep}</button></div></div>`;
+}
+function dealsPage() {
+  const p = prod(DEAL), on = dealOn();
+  const left = Math.max(0, Math.ceil((S.dealEnd - K.vt()) / 1000));
+  const others = ["p_hp_sony2", "p_kt_goose", "p_lamp_arc", "p_shoe_cloud"].map(prod);
+  return `<div class="wrap"><h2 style="font-weight:400;margin:0 0 12px">${T.todays}</h2><div class="grid"><div class="card" data-r="deal_${p.id}">${img(p)}<span class="deal">${T.lightning}</span>
+    <div class="t" data-r="title_${p.id}" data-act="product" data-arg="${p.id}">${K.esc(p.title)}</div><div>${priceHtml(on ? dealPrice() : p.price)} <span class="old">${mny(p.price)}</span></div>
+    <div class="small">${on ? `${T.endsIn} <b id="dealt" style="color:#cc0c39">0:${String(left).padStart(2, "0")}</b> · 71% ${T.claimed}` : `<b style="color:#565959">${T.ended}</b>`}</div>
+    ${on ? `<div><button class="ybtn" data-r="dadd_${p.id}" data-act="dealAdd">${T.add}</button></div>` : ""}</div>${others.map(card).join("")}</div></div>`;
+}
+function ordersPage() {
+  const rows = [...S.orders].reverse().map((o) => ({ no: o.number, st: T.shipped, items: o.items.map((l) => prod(l.id).title) })).concat([{ no: "MK-48213", st: T.shipped, items: [prod("p_speaker").title] }]);
+  return `<div class="wrap"><h2 style="font-weight:400;margin:0 0 12px">${T.yourOrders}</h2>${rows.map((r) => `<div class="box" style="margin-bottom:10px" data-r="order_${r.no}"><div class="small muted">${T.orderNo} ${r.no} · ${r.st}</div>${r.items.map((t) => `<div>${K.esc(t)}</div>`).join("")}</div>`).join("")}</div>`;
+}
+function page() {
+  const pg = $("#page");
+  const keep = pg.scrollTop;
+  const html = S.page === "home" ? home() : S.page === "search" ? searchPage() : S.page === "product" ? productPage() : S.page === "cart" ? cartPage() : S.page === "checkout" ? checkoutPage() : S.page === "done" ? donePage() : S.page === "deals" ? dealsPage() : ordersPage();
+  const promo = $("#promo") ? $("#promo").value : "";
+  pg.innerHTML = html + (S.loading ? `<div id="loading"><div class="spinner"></div></div>` : "");
+  if ($("#promo")) $("#promo").value = promo;
+  pg.scrollTop = S.resetScroll ? 0 : keep;
+  S.resetScroll = false;
+  if (S.cookie) {
+    const c = document.createElement("div");
+    c.className = "cookie";
+    c.dataset.r = "cookie";
+    c.dataset.blocker = "cookie";
+    c.innerHTML = `<p>${T.cookieT}</p><button class="btn" data-r="cookie_prefs" data-act="noop">${T.customize}</button><button class="btn" data-r="cookie_reject" data-act="cookie">${T.decline}</button><button class="btn primary" data-r="cookie_accept" data-act="cookie">${T.accept}</button>`;
+    pg.appendChild(c);
+  }
+}
+function panel() {
+  const p = $("#panel");
+  p.hidden = !S.panel;
+  if (!S.panel) return;
+  const n = S.cart.reduce((a, l) => a + l.qty, 0), sub = S.cart.reduce((a, l) => a + priceOf(prod(l.id), l.deal) * l.qty, 0);
+  p.innerHTML = `<div class="row"><b style="color:#007600;font-size:18px" class="grow">${K.icon("check", 18)} ${T.added}</b><button class="ib" data-r="panel_close" data-act="closePanel">${K.icon("x", 18)}</button></div>
+    <div>${T.subtotal}: <b style="color:#b12704">${mny(sub)}</b> (${n} ${T.items})</div><button class="ybtn" style="width:100%" data-r="panel_checkout" data-act="checkout">${T.proceed}</button>
+    <button class="btn" style="width:100%;border-radius:18px;justify-content:center" data-r="panel_cart" data-act="cart">${T.goCart}</button>`;
+}
+const render = () => { page(); panel(); $("#cartn").textContent = S.cart.reduce((a, l) => a + l.qty, 0); K.report(); };
+async function go(pageName, fn, wait = 0) {
+  S.panel = false;
+  if (wait) { S.loading = true; render(); await K.wait(wait); S.loading = false; }
+  S.page = pageName; if (fn) fn(); S.resetScroll = true; render();
+}
+function addToCart(id, opts = {}) {
+  const p = prod(id);
+  S.added.add(id);
+  const l = S.cart.find((x) => x.id === id && x.color === (opts.color || null) && x.size === (opts.size || null) && !!x.deal === !!opts.deal);
+  if (l) l.qty += opts.qty || 1; else S.cart.push({ line: `l${S.lineSeq++}`, id, color: opts.color || null, size: opts.size || null, qty: opts.qty || 1, deal: !!opts.deal });
+  S.panel = true; render();
+}
+function newsletter() {
+  if (S.modal || S.signup || !["home", "search", "product", "deals"].includes(S.page)) return;
+  S.modal = "newsletter"; S.popped = true;
+  K.dialog({ r: "newsletter", blocker: true, html: `<div class="nl" style="margin:-22px -24px -16px"><div class="top"><h2>${T.nlT}</h2><div style="margin-top:6px;color:#ddd">${T.nlS}</div></div>
+    <div class="bd"><input class="field" id="nl_email" data-r="nl_email" placeholder="${T.nlE}" autocomplete="off"></div></div><button class="ib" style="position:absolute;right:12px;top:12px;color:#fff" data-r="nl_close" data-i="1">${K.icon("x", 18)}</button>`,
+    buttons: [{ label: T.nlN, r: "nl_nothanks", cancel: true }, { label: T.nlB, r: "nl_signup", kind: "primary", onClick: () => { const v = $("#nl_email").value.trim(); if (!/\S+@\S+\.\S+/.test(v)) return false; S.signup = v; K.snack(T.nlDone); } }],
+    onClose: () => { S.modal = null; render(); } });
+  K.dlg.cancel.push("nl_close");
+  const d = K.dlg.el.querySelector(".dialog");
+  d.classList.add("nl"); d.style.position = "relative";
+  K.dlg.el.querySelector('[data-r="nl_close"]').addEventListener("click", (e) => { e.stopPropagation(); K.closeDialog(); });
+}
+const ACT = {
+  home: () => go("home"),
+  search: () => { const v = $("#search").value.trim(); if (v) go("search", () => { S.query = v; S.filters = { brands: [], price: null, rating4: false, free: false, stock: false }; S.sort = "featured"; }, 650); },
+  searchFor: (cat) => { const q = { headphones: "headphones", blender: K.zh ? "破壁机" : "blender", lamp: K.zh ? "台灯" : "lamp", shoes: K.zh ? "跑鞋" : "running shoes" }[cat]; $("#search").value = q; ACT.search(); },
+  product: (id) => go("product", () => { S.product = id; S.color = null; S.size = null; S.qty = 1; S.viewed.add(id); }, 450),
+  quickAdd: (id) => { const p = prod(id); if (p.colors.length || p.sizes.length) ACT.product(id); else addToCart(id); },
+  dealAdd: () => { if (dealOn()) addToCart(DEAL, { deal: true }); },
+  filter: (k) => { S.filters[k] = !S.filters[k]; go("search", null, 400); },
+  brand: (b) => { const f = S.filters.brands; S.filters.brands = f.includes(b) ? f.filter((x) => x !== b) : [...f, b]; go("search", null, 400); },
+  price: (k) => { S.filters.price = S.filters.price === k ? null : k; go("search", null, 400); },
+  clearFilters: () => { S.filters = { brands: [], price: null, rating4: false, free: false, stock: false }; go("search", null, 300); },
+  sortMenu: (_, e) => K.menu(e.target.closest("[data-act]"), Object.entries(T.sorts).map(([k, label]) => ({ r: `sort_${k}`, label, check: S.sort === k, onClick: () => { S.sort = k; go("search", null, 400); } })), { r: "sort_menu", align: "right" }),
+  color: (c) => { S.color = c; render(); },
+  size: (s) => { S.size = Number(s); render(); },
+  qtyMenu: (_, e) => K.menu(e.target.closest("[data-act]"), [1, 2, 3, 4, 5].map((n) => ({ r: `pq_${n}`, label: String(n), check: S.qty === n, onClick: () => { S.qty = n; render(); } })), { r: "qty_menu" }),
+  addCart: () => { const p = prod(S.product); if (p.colors.length && !S.color) S.color = p.colors[0].id; if (p.sizes.length && !S.size) { K.snack(K.zh ? "请选择尺码" : "Please select a size"); render(); return; } addToCart(p.id, { color: S.color, size: S.size, qty: S.qty, deal: p.id === DEAL && dealOn() }); },
+  buyNow: () => { const p = prod(S.product); if (p.sizes.length && !S.size) { K.snack(K.zh ? "请选择尺码" : "Please select a size"); return; } S.buyNow = { line: "now", id: p.id, color: S.color || (p.colors[0] || {}).id || null, size: S.size, qty: S.qty, deal: p.id === DEAL && dealOn() }; go("checkout", () => { S.promo = null; S.promoMsg = null; }, 500); },
+  cart: () => go("cart", () => { S.buyNow = null; }),
+  checkout: () => go("checkout", () => { S.buyNow = null; }, 500),
+  closePanel: () => { S.panel = false; render(); },
+  inc: (line) => { S.cart.find((l) => l.line === line).qty++; render(); },
+  dec: (line) => { const l = S.cart.find((x) => x.line === line); if (l.qty > 1) l.qty--; else S.cart = S.cart.filter((x) => x !== l); render(); },
+  del: (line) => { S.cart = S.cart.filter((l) => l.line !== line); render(); },
+  save: (line) => { const l = S.cart.find((x) => x.line === line); S.cart = S.cart.filter((x) => x !== l); if (!S.saved.includes(l.id)) S.saved.push(l.id); render(); },
+  moveCart: (id) => { S.saved = S.saved.filter((x) => x !== id); addToCart(id); S.panel = false; render(); },
+  sdel: (id) => { S.saved = S.saved.filter((x) => x !== id); render(); },
+  ship: (k) => { S.ship = k; render(); },
+  promo: () => { const v = $("#promo").value.trim().toUpperCase(); if (["SAVE10", "FREESHIP"].includes(v)) { S.promo = v; S.promoMsg = `${T.promoOk} ${v}`; } else { S.promo = null; S.promoMsg = v === "WELCOME5" ? T.promoOld : T.promoBad; } render(); },
+  place: async () => {
+    const lines = S.buyNow ? [S.buyNow] : S.cart;
+    if (!lines.length) return;
+    const t = totals(lines);
+    S.loading = true; render(); await K.wait(700); S.loading = false;
+    S.order = { number: `112-48${String(39201 + S.orders.length)}-7${S.orders.length}`, items: lines.map((l) => ({ ...l })), ship: S.ship, promo: S.promo, total: t.total };
+    S.orders.push(S.order);
+    if (!S.buyNow) S.cart = []; S.buyNow = null;
+    go("done");
+  },
+  orders: () => go("orders"),
+  deals: () => go("deals"),
+  hero: (d) => { S.hero = (S.hero + Number(d) + 3) % 3; render(); },
+  cookie: () => { S.cookie = false; render(); },
+  toReviews: () => { const r = $("#reviews"); if (r) $("#page").scrollTop = r.offsetTop - 20; K.report(); },
+  noop: () => {},
+};
+document.addEventListener("click", (e) => {
+  const a = e.target.closest("[data-act]");
+  if (!a || a.disabled) return;
+  ACT[a.dataset.act](a.dataset.arg, e);
+  K.report();
+});
+$("#search").addEventListener("keydown", (e) => { if (e.key === "Enter") ACT.search(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Enter" && document.activeElement && document.activeElement.id === "promo") ACT.promo(); if (e.key === "Enter" && document.activeElement && document.activeElement.id === "nl_email") { const b = document.querySelector('[data-r="nl_signup"]'); b && b.click(); } });
+K.blockers = () => (S.cookie ? [{ id: "cookie", modal: false, dismiss: ["shop.cookie_accept", "shop.cookie_reject"] }] : []);
+K.state = () => ({
+  page: S.page, loading: S.loading, query: S.query, qtext: $("#search").value, filters: JSON.parse(JSON.stringify(S.filters)), sort: S.sort, results: S.page === "search" ? S.results : null,
+  product: S.page === "product" ? S.product : null, color: S.color, size: S.size, qty: S.qty, cart: S.cart.map((l) => ({ ...l })), saved: [...S.saved], buyNow: S.buyNow,
+  promo: S.promo, promoMsg: S.promoMsg, promoText: $("#promo") ? $("#promo").value : null, ship: S.ship, order: S.order, orders: S.orders.length, cookie: S.cookie, modal: S.modal, signup: S.signup, popped: !!S.popped,
+  nlText: $("#nl_email") ? $("#nl_email").value : null, panel: S.panel, viewed: [...S.viewed], added: [...S.added], deal: dealOn(), hero: S.hero,
+});
+K.api = { products: () => P };
+K.start(async () => {
+  await K.people();
+  P = (await K.data("shop")).products;
+  $("#search").placeholder = T.search;
+  if (K.q.get("cart") !== "0") { for (const id of ["p_coffee", "p_case", "p_mouse"]) S.cart.push({ line: `l${S.lineSeq++}`, id, color: null, size: null, qty: 1, deal: false }); }
+  const start = K.q.get("shoppage");
+  if (start === "search") { S.page = "search"; S.query = K.q.get("shopq") || ""; $("#search").value = S.query; }
+  else if (start === "product") { S.page = "product"; S.product = K.q.get("shopproduct"); S.viewed.add(S.product); }
+  else if (start) S.page = start;
+  K.at(Number(K.q.get("popat") ?? 12) * 1000, newsletter);
+  setInterval(() => { if (S.page === "home" && !S.modal) { } }, 1000);
+  K.at(5000, function rotate() { S.hero = (S.hero + 1) % 3; if (S.page === "home") render(); K.after(5000, rotate); });
+  K.at(S.dealEnd, () => { S.dealDone = true; if (S.page === "deals" || S.page === "product") render(); });
+  setInterval(() => { const el = document.getElementById("dealt"); if (el && dealOn()) el.textContent = `0:${String(Math.max(0, Math.ceil((S.dealEnd - K.vt()) / 1000))).padStart(2, "0")}`; }, 250);
+  render();
+});
+</script>
+</body></html>

@@ -211,7 +211,7 @@ def stand_in_clips_f(directory: Path) -> Path:
 def stand_in_clips(directory: Path) -> Path:
     """Tones for every closed-loop sentence, in the index format of `closed_loop.tts`."""
     directory.mkdir(parents=True, exist_ok=True)
-    texts = sorted({x for t in TASKS.values() for x in (t.utterance, t.cue) if x})
+    texts = sorted({x for t in TASKS.values() for x in (t.utterance, *(c for c, _ in t.cues()))})
     tone = (0.2 * np.sin(2 * np.pi * 220 * np.arange(24000) / 16000)).astype(np.float32)
     with wave.open(str(directory / "tone.wav"), "wb") as w:
         w.setnchannels(1), w.setsampwidth(2), w.setframerate(16000)

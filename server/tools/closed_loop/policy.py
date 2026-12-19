@@ -17,7 +17,7 @@ from sd_server.model.prompt import TURN_PROMPT
 from sd_server.model.qwen_turn import PATIENCE, qwen_backend
 from sd_server.model.turn import TurnBackend
 
-from .tasks import Click, Drag, Key, MoveTo, Obs, Release, Scroll, Task, Type
+from .tasks import Click, Drag, Key, MoveTo, Obs, Release, Say, Scroll, Task, Type
 
 PROMPTS = [Path(__file__).parent, Path(__file__).parents[1] / "explore_d"]
 
@@ -62,6 +62,8 @@ def command_line(action: object, obs: Obs, rng: random.Random, aim_sigma: float)
         return "release"
     if isinstance(action, Type):
         return 'type "' + action.text.replace('"', '\\"') + '"'
+    if isinstance(action, Say):
+        return 'say "' + action.text.replace('"', '\\"') + '"'
     if isinstance(action, Key):
         key = action.keys[0]
         return f"hotkey {key}" if "+" in key else f"press {key}"

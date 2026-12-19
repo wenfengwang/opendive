@@ -1,0 +1,1630 @@
+{
+"en": {
+"messages": [
+{
+"id": "m01",
+"from": {
+"id": "lisa",
+"name": "Lisa Park",
+"email": "lisa.park@northwind.io",
+"title": "Design Lead"
+},
+"to": [
+"alex.chen@northwind.io"
+],
+"time": "2026-12-16T08:52",
+"folder": "inbox",
+"read": false,
+"starred": false,
+"labels": [
+"work"
+],
+"attachments": [],
+"subject": "Design review moved to Thursday",
+"body": "Hi Alex,\n\nQuick update: the design review is now on Thursday, December 17, from 3:30 to 4:30 PM in Room 4B.\n\nPlease bring the latest mockups for the onboarding flow.\n\nThanks,\nLisa"
+},
+{
+"id": "m02",
+"from": {
+"name": "Cloudly Weekly",
+"email": "digest@cloudly.dev"
+},
+"to": [
+"alex.chen@northwind.io"
+],
+"time": "2026-12-16T08:30",
+"folder": "inbox",
+"read": false,
+"starred": false,
+"labels": [],
+"attachments": [],
+"subject": "Your weekly digest: 5 ways to speed up your builds",
+"body": "This week: caching dependencies, splitting test suites, remote build execution, smaller images and profiling slow steps.\n\nRead more on our blog.\n\nYou are receiving this because you subscribed to Cloudly Weekly. Unsubscribe."
+},
+{
+"id": "m03",
+"from": {
+"id": "maya",
+"name": "Maya Patel",
+"email": "maya.patel@gmail.com",
+"title": "Friend"
+},
+"to": [
+"alex.chen@northwind.io"
+],
+"time": "2026-12-16T08:05",
+"folder": "inbox",
+"read": false,
+"starred": false,
+"labels": [
+"personal"
+],
+"attachments": [],
+"subject": "Dinner on Thursday?",
+"body": "Hey! Are we still on for dinner on Thursday at 7? I booked a table at Luigi's.\n\nMaya"
+},
+{
+"id": "m04",
+"from": {
+"name": "Contoso Cloud Billing",
+"email": "billing@contoso.com"
+},
+"to": [
+"alex.chen@northwind.io"
+],
+"time": "2026-12-16T07:40",
+"folder": "inbox",
+"read": true,
+"starred": false,
+"labels": [
+"receipts"
+],
+"attachments": [
+{
+"name": "INV-2291.pdf",
+"size": "182 KB",
+"kind": "pdf"
+}
+],
+"subject": "Invoice INV-2291 for December",
+"body": "Hello,\n\nYour invoice for December is attached.\n\nAmount due: $1,240.00\nDue date: December 30, 2026\n\nContoso Cloud Billing"
+},
+{
+"id": "m05",
+"from": {
+"id": "tom",
+"name": "Tom Rivera",
+"email": "tom.rivera@northwind.io",
+"title": "Engineering Manager"
+},
+"to": [
+"alex.chen@northwind.io"
+],
+"time": "2026-12-15T17:20",
+"folder": "inbox",
+"read": true,
+"starred": false,
+"labels": [
+"work"
+],
+"attachments": [
+{
+"name": "offsite-agenda.docx",
+"size": "48 KB",
+"kind": "doc"
+}
+],
+"subject": "Offsite agenda draft",
+"body": "Hi all,\n\nHere's the draft agenda for the January offsite at Lakeview Lodge. Let me know if I missed anything.\n\nTom"
+},
+{
+"id": "m06",
+"from": {
+"name": "SkyAir",
+"email": "noreply@skyair.com"
+},
+"to": [
+"alex.chen@northwind.io"
+],
+"time": "2026-12-15T14:02",
+"folder": "inbox",
+"read": true,
+"starred": false,
+"labels": [],
+"attachments": [],
+"subject": "Your flight confirmation: SFO to JFK",
+"body": "Thanks for flying with SkyAir.\n\nConfirmation code: QX7P2M\nFlight SA 418, Friday, December 18\nDeparts San Francisco (SFO) 7:05 AM, Gate 22\nArrives New York (JFK) 3:40 PM"
+},
+{
+"id": "m07",
+"from": {
+"id": "ken",
+"name": "Ken Ito",
+"email": "ken.ito@northwind.io",
+"title": "Marketing"
+},
+"to": [
+"alex.chen@northwind.io"
+],
+"time": "2026-12-15T11:15",
+"folder": "inbox",
+"read": true,
+"starred": false,
+"labels": [
+"work"
+],
+"attachments": [],
+"subject": "Launch checklist",
+"body": "Hi Alex,\n\nBefore I send the announcement, can you confirm the launch date from the launch plan doc?\n\nThanks,\nKen"
+},
+{
+"id": "m08",
+"from": {
+"id": "omar",
+"name": "Omar Haddad",
+"email": "omar.haddad@northwind.io",
+"title": "CFO"
+},
+"to": [
+"alex.chen@northwind.io"
+],
+"time": "2026-12-15T09:47",
+"folder": "inbox",
+"read": false,
+"starred": false,
+"labels": [
+"work"
+],
+"attachments": [],
+"subject": "Q4 report?",
+"body": "Hi Alex,\n\nCould you send me the Q4 report when you get a chance? I need it for the board deck.\n\nThanks!\nOmar"
+},
+{
+"id": "m09",
+"from": {
+"name": "Marketly",
+"email": "orders@marketly.com"
+},
+"to": [
+"alex.chen@northwind.io"
+],
+"time": "2026-12-14T19:30",
+"folder": "inbox",
+"read": true,
+"starred": false,
+"labels": [
+"receipts"
+],
+"attachments": [],
+"subject": "Your order has shipped",
+"body": "Good news! Order #MK-48213 is on its way.\n\nEstimated delivery: Thursday, December 17."
+},
+{
+"id": "m10",
+"from": {
+"id": "sarah",
+"name": "Sarah Lopez",
+"email": "sarah.lopez@northwind.io",
+"title": "Finance"
+},
+"to": [
+"alex.chen@northwind.io"
+],
+"time": "2026-12-14T16:05",
+"folder": "inbox",
+"read": true,
+"starred": false,
+"labels": [
+"work"
+],
+"attachments": [],
+"subject": "Re: Budget numbers",
+"body": "Thanks Alex! The marketing line for March looks high, can you double-check it?\n\nSarah"
+},
+{
+"id": "m12",
+"from": {
+"name": "CodeHub",
+"email": "notifications@codehub.io"
+},
+"to": [
+"alex.chen@northwind.io"
+],
+"time": "2026-12-14T12:44",
+"folder": "inbox",
+"read": true,
+"starred": false,
+"labels": [],
+"attachments": [],
+"subject": "[northwind/web] Pull request #482 merged",
+"body": "Merged #482 into main: Fix date picker overflow on small screens."
+},
+{
+"id": "m13",
+"from": {
+"name": "Account Security",
+"email": "security@northwind.io"
+},
+"to": [
+"alex.chen@northwind.io"
+],
+"time": "2026-12-13T22:10",
+"folder": "inbox",
+"read": true,
+"starred": false,
+"labels": [],
+"attachments": [],
+"subject": "New sign-in to your account",
+"body": "We noticed a new sign-in from Chrome on Linux. If this was you, no action is needed."
+},
+{
+"id": "m14",
+"from": {
+"name": "People Team",
+"email": "people@northwind.io"
+},
+"to": [
+"alex.chen@northwind.io"
+],
+"time": "2026-12-13T10:00",
+"folder": "inbox",
+"read": false,
+"starred": false,
+"labels": [],
+"attachments": [],
+"subject": "Reminder: open enrollment ends Friday",
+"body": "Please review your benefits elections before Friday, December 18."
+},
+{
+"id": "m15",
+"from": {
+"id": "jack",
+"name": "Jack Lee",
+"email": "jack.lee@gmail.com",
+"title": "Friend"
+},
+"to": [
+"alex.chen@northwind.io"
+],
+"time": "2026-12-12T20:15",
+"folder": "inbox",
+"read": true,
+"starred": false,
+"labels": [
+"personal"
+],
+"attachments": [
+{
+"name": "hike-1.jpg",
+"size": "2.1 MB",
+"kind": "image"
+},
+{
+"name": "hike-2.jpg",
+"size": "1.8 MB",
+"kind": "image"
+}
+],
+"subject": "Photos from the hike",
+"body": "Great hike on Saturday! Here are a couple of photos.\n\nJack"
+},
+{
+"id": "m16",
+"from": {
+"id": "nina",
+"name": "Nina Brooks",
+"email": "nina.brooks@gmail.com",
+"title": "Friend"
+},
+"to": [
+"alex.chen@northwind.io"
+],
+"time": "2026-12-12T09:30",
+"folder": "inbox",
+"read": true,
+"starred": false,
+"labels": [
+"personal"
+],
+"attachments": [],
+"subject": "Coffee next week?",
+"body": "Want to grab coffee next week? Tuesday or Wednesday works for me."
+},
+{
+"id": "m17",
+"from": {
+"name": "Harbor Bank",
+"email": "statements@harborbank.com"
+},
+"to": [
+"alex.chen@northwind.io"
+],
+"time": "2026-12-11T07:00",
+"folder": "inbox",
+"read": true,
+"starred": false,
+"labels": [],
+"attachments": [],
+"subject": "Your December statement is ready",
+"body": "Your statement for the period ending December 10 is now available."
+},
+{
+"id": "m18",
+"from": {
+"id": "ben",
+"name": "Ben Carter",
+"email": "ben@carterlegal.com",
+"title": "Lawyer"
+},
+"to": [
+"alex.chen@northwind.io"
+],
+"time": "2026-12-10T15:22",
+"folder": "inbox",
+"read": true,
+"starred": false,
+"labels": [],
+"attachments": [],
+"subject": "Re: Contract renewal",
+"body": "I reviewed the renewal terms. Two small changes are needed in section 4; details tomorrow."
+},
+{
+"id": "m19",
+"from": {
+"name": "Cloudly Weekly",
+"email": "digest@cloudly.dev"
+},
+"to": [
+"alex.chen@northwind.io"
+],
+"time": "2026-12-09T08:30",
+"folder": "inbox",
+"read": true,
+"starred": false,
+"labels": [],
+"attachments": [],
+"subject": "Your weekly digest: testing in production",
+"body": "This week: feature flags, canary releases and safe rollbacks."
+},
+{
+"id": "m20",
+"from": {
+"id": "ken",
+"name": "Ken Ito",
+"email": "ken.ito@northwind.io",
+"title": "Marketing"
+},
+"to": [
+"alex.chen@northwind.io"
+],
+"time": "2026-12-09T13:05",
+"folder": "inbox",
+"read": true,
+"starred": false,
+"labels": [
+"work"
+],
+"attachments": [],
+"subject": "Conference badge pickup",
+"body": "Hi Alex,\n\nBadges for DevSummit can be picked up at the front desk starting Monday. Your badge number is 1187.\n\nKen"
+},
+{
+"id": "m21",
+"from": {
+"id": "emma",
+"name": "Emma Wilson",
+"email": "emma.wilson@northwind.io",
+"title": "Office Manager"
+},
+"to": [
+"alex.chen@northwind.io"
+],
+"time": "2026-12-08T11:40",
+"folder": "inbox",
+"read": true,
+"starred": false,
+"labels": [],
+"attachments": [],
+"subject": "Holiday party RSVP",
+"body": "Please RSVP for the holiday party on December 19 by Friday."
+},
+{
+"id": "m22",
+"from": {
+"name": "TripNest",
+"email": "bookings@tripnest.com"
+},
+"to": [
+"alex.chen@northwind.io"
+],
+"time": "2026-12-08T09:12",
+"folder": "inbox",
+"read": true,
+"starred": false,
+"labels": [
+"travel"
+],
+"attachments": [],
+"subject": "Hotel booking confirmed: The Marlowe",
+"body": "Your stay at The Marlowe is confirmed. Check-in: Friday, December 18. Check-out: Sunday, December 20."
+},
+{
+"id": "m23",
+"from": {
+"id": "david",
+"name": "David Kim",
+"email": "david.kim@northwind.io",
+"title": "Product Manager"
+},
+"to": [
+"alex.chen@northwind.io"
+],
+"time": "2026-12-07T18:02",
+"folder": "inbox",
+"read": true,
+"starred": false,
+"labels": [
+"work"
+],
+"attachments": [],
+"subject": "Slides for Monday",
+"body": "I put the slides for Monday's review in the shared folder."
+},
+{
+"id": "m24",
+"from": {
+"name": "Marketly",
+"email": "orders@marketly.com"
+},
+"to": [
+"alex.chen@northwind.io"
+],
+"time": "2026-12-07T10:00",
+"folder": "inbox",
+"read": true,
+"starred": false,
+"labels": [],
+"attachments": [],
+"subject": "Deals picked for you",
+"body": "Desk lamps, blenders and more, up to 30% off."
+},
+{
+"id": "m25",
+"from": {
+"id": "lisa",
+"name": "Lisa Park",
+"email": "lisa.park@northwind.io",
+"title": "Design Lead"
+},
+"to": [
+"alex.chen@northwind.io"
+],
+"time": "2026-12-04T15:30",
+"folder": "inbox",
+"read": true,
+"starred": false,
+"labels": [
+"work"
+],
+"attachments": [],
+"subject": "Re: Onboarding flow feedback",
+"body": "Agreed on the first two points. Let's discuss the third one at the review."
+},
+{
+"id": "m26",
+"from": {
+"id": "tom",
+"name": "Tom Rivera",
+"email": "tom.rivera@northwind.io",
+"title": "Engineering Manager"
+},
+"to": [
+"alex.chen@northwind.io"
+],
+"time": "2026-12-03T12:00",
+"folder": "inbox",
+"read": true,
+"starred": false,
+"labels": [],
+"attachments": [
+{
+"name": "team-photo.jpg",
+"size": "3.4 MB",
+"kind": "image"
+}
+],
+"subject": "Team photo",
+"body": "Here's the team photo from Tuesday."
+},
+{
+"id": "m27",
+"from": {
+"id": "priya",
+"name": "Priya Shah",
+"email": "priya@vendorly.com",
+"title": "Account Manager, Vendorly"
+},
+"to": [
+"alex.chen@northwind.io"
+],
+"time": "2026-12-02T16:45",
+"folder": "inbox",
+"read": true,
+"starred": false,
+"labels": [],
+"attachments": [
+{
+"name": "vendor-contract-v1.pdf",
+"size": "310 KB",
+"kind": "pdf"
+}
+],
+"subject": "Vendor contract draft",
+"body": "Attached is the first draft of the vendor contract."
+},
+{
+"id": "m28",
+"from": {
+"name": "CodeHub",
+"email": "notifications@codehub.io"
+},
+"to": [
+"alex.chen@northwind.io"
+],
+"time": "2026-12-01T08:00",
+"folder": "inbox",
+"read": true,
+"starred": false,
+"labels": [],
+"attachments": [],
+"subject": "Your weekly summary",
+"body": "12 pull requests merged, 4 issues closed."
+},
+{
+"id": "a01",
+"from": {
+"name": "People Team",
+"email": "people@northwind.io"
+},
+"to": [
+"alex.chen@northwind.io"
+],
+"time": "2026-11-20T09:00",
+"folder": "archive",
+"read": true,
+"starred": false,
+"labels": [],
+"attachments": [],
+"subject": "Welcome to Northwind!",
+"body": "We're excited to have you on board."
+},
+{
+"id": "a02",
+"from": {
+"id": "lisa",
+"name": "Lisa Park",
+"email": "lisa.park@northwind.io",
+"title": "Design Lead"
+},
+"to": [
+"alex.chen@northwind.io"
+],
+"time": "2026-11-28T14:00",
+"folder": "archive",
+"read": true,
+"starred": false,
+"labels": [
+"work"
+],
+"attachments": [],
+"subject": "Mockups v1",
+"body": "First round of mockups is in the design folder."
+},
+{
+"id": "sp1",
+"from": {
+"name": "Rewards Center",
+"email": "win@prize-claim.biz"
+},
+"to": [
+"alex.chen@northwind.io"
+],
+"time": "2026-12-15T03:12",
+"folder": "spam",
+"read": false,
+"starred": false,
+"labels": [],
+"attachments": [],
+"subject": "You won a $500 gift card!!!",
+"body": "Click here to claim your prize now."
+},
+{
+"id": "sp2",
+"from": {
+"name": "Online Pharmacy",
+"email": "deals@meds4less.biz"
+},
+"to": [
+"alex.chen@northwind.io"
+],
+"time": "2026-12-14T02:40",
+"folder": "spam",
+"read": false,
+"starred": false,
+"labels": [],
+"attachments": [],
+"subject": "Cheap meds, fast delivery",
+"body": "Order now and save 80%."
+},
+{
+"id": "sp3",
+"from": {
+"name": "Account Team",
+"email": "verify@acc0unt-help.com"
+},
+"to": [
+"alex.chen@northwind.io"
+],
+"time": "2026-12-12T05:55",
+"folder": "spam",
+"read": false,
+"starred": false,
+"labels": [],
+"attachments": [],
+"subject": "Urgent: verify your account",
+"body": "Your account will be closed in 24 hours unless you verify."
+},
+{
+"id": "t01",
+"from": {
+"id": "tom",
+"name": "Tom Rivera",
+"email": "tom.rivera@northwind.io",
+"title": "Engineering Manager"
+},
+"to": [
+"alex.chen@northwind.io"
+],
+"time": "2026-12-01T10:00",
+"folder": "trash",
+"read": true,
+"starred": false,
+"labels": [],
+"attachments": [],
+"subject": "Old meeting notes",
+"body": "Notes from the November planning meeting."
+},
+{
+"id": "m11",
+"from": {
+"id": "priya",
+"name": "Priya Shah",
+"email": "priya@vendorly.com",
+"title": "Account Manager, Vendorly"
+},
+"to": [
+"alex.chen@northwind.io"
+],
+"time": null,
+"folder": "later",
+"read": false,
+"starred": false,
+"labels": [],
+"attachments": [],
+"subject": "Quick call tomorrow?",
+"body": "Hi Alex,\n\nCan we do a quick call tomorrow (Thursday) at 11:00 AM about the vendor contract? 30 minutes should be enough.\n\nPriya"
+},
+{
+"id": "m30",
+"from": {
+"name": "Marketly",
+"email": "orders@marketly.com"
+},
+"to": [
+"alex.chen@northwind.io"
+],
+"time": null,
+"folder": "later",
+"read": false,
+"starred": false,
+"labels": [],
+"attachments": [],
+"subject": "Flash sale: 40% off headphones today",
+"body": "Today only: noise-cancelling headphones from $89."
+},
+{
+"id": "s01",
+"from": {
+"id": "me",
+"name": "Alex Chen",
+"email": "alex.chen@northwind.io"
+},
+"to": [
+"lisa.park@northwind.io"
+],
+"time": "2026-12-04T11:02",
+"folder": "sent",
+"read": true,
+"starred": false,
+"labels": [],
+"attachments": [],
+"subject": "Onboarding flow feedback",
+"body": "Hi Lisa, three thoughts on the onboarding flow: shorter sign-up, skip the tour, clearer pricing."
+},
+{
+"id": "s02",
+"from": {
+"id": "me",
+"name": "Alex Chen",
+"email": "alex.chen@northwind.io"
+},
+"to": [
+"sarah.lopez@northwind.io"
+],
+"time": "2026-12-14T10:30",
+"folder": "sent",
+"read": true,
+"starred": false,
+"labels": [],
+"attachments": [],
+"subject": "Budget numbers",
+"body": "Hi Sarah, the budget sheet is updated with the Q1 numbers."
+},
+{
+"id": "d01",
+"from": {
+"id": "me",
+"name": "Alex Chen",
+"email": "alex.chen@northwind.io"
+},
+"to": [
+"emma.wilson@northwind.io"
+],
+"time": "2026-12-15T18:40",
+"folder": "drafts",
+"read": true,
+"starred": false,
+"labels": [],
+"attachments": [],
+"subject": "Holiday schedule",
+"body": "Hi Emma,\n\nHere's my plan for the holidays: I'm out from December 23 to January 2."
+}
+],
+"labels": [
+[
+"work",
+"Work",
+"#1a73e8"
+],
+[
+"personal",
+"Personal",
+"#188038"
+],
+[
+"travel",
+"Travel",
+"#e37400"
+],
+[
+"receipts",
+"Receipts",
+"#a142f4"
+]
+]
+},
+"zh": {
+"messages": [
+{
+"id": "m01",
+"from": {
+"id": "lisa",
+"name": "李娜",
+"email": "lina@beifeng.cn",
+"title": "设计负责人"
+},
+"to": [
+"chenxiao@beifeng.cn"
+],
+"time": "2026-12-16T08:52",
+"folder": "inbox",
+"read": false,
+"starred": false,
+"labels": [
+"work"
+],
+"attachments": [],
+"subject": "设计评审改到周四",
+"body": "陈晓你好：\n\n设计评审改到了12月17日周四下午3:30到4:30，地点在4B会议室。\n\n请带上新手引导流程的最新设计稿。\n\n谢谢，\n李娜"
+},
+{
+"id": "m02",
+"from": {
+"name": "云朵周刊",
+"email": "digest@cloudly.cn"
+},
+"to": [
+"chenxiao@beifeng.cn"
+],
+"time": "2026-12-16T08:30",
+"folder": "inbox",
+"read": false,
+"starred": false,
+"labels": [],
+"attachments": [],
+"subject": "本周精选：加快构建速度的5个方法",
+"body": "本周内容：缓存依赖、拆分测试、远程构建、更小的镜像、找出慢步骤。\n\n更多内容请看我们的博客。\n\n您收到这封邮件是因为订阅了云朵周刊。退订。"
+},
+{
+"id": "m03",
+"from": {
+"id": "maya",
+"name": "张敏",
+"email": "zhangmin@qq.com",
+"title": "朋友"
+},
+"to": [
+"chenxiao@beifeng.cn"
+],
+"time": "2026-12-16T08:05",
+"folder": "inbox",
+"read": false,
+"starred": false,
+"labels": [
+"personal"
+],
+"attachments": [],
+"subject": "周四一起吃晚饭？",
+"body": "嗨！周四晚上7点的晚饭还照常吗？我在路易吉餐厅订了位。\n\n张敏"
+},
+{
+"id": "m04",
+"from": {
+"name": "康拓云账单",
+"email": "billing@kangtuo.cn"
+},
+"to": [
+"chenxiao@beifeng.cn"
+],
+"time": "2026-12-16T07:40",
+"folder": "inbox",
+"read": true,
+"starred": false,
+"labels": [
+"receipts"
+],
+"attachments": [
+{
+"name": "INV-2291.pdf",
+"size": "182 KB",
+"kind": "pdf"
+}
+],
+"subject": "12月账单 INV-2291",
+"body": "您好：\n\n附件是您12月的账单。\n\n应付金额：¥8,680.00\n到期日：2026年12月30日\n\n康拓云账单"
+},
+{
+"id": "m05",
+"from": {
+"id": "tom",
+"name": "王强",
+"email": "wangqiang@beifeng.cn",
+"title": "研发经理"
+},
+"to": [
+"chenxiao@beifeng.cn"
+],
+"time": "2026-12-15T17:20",
+"folder": "inbox",
+"read": true,
+"starred": false,
+"labels": [
+"work"
+],
+"attachments": [
+{
+"name": "offsite-agenda.docx",
+"size": "48 KB",
+"kind": "doc"
+}
+],
+"subject": "团建议程草稿",
+"body": "大家好：\n\n这是一月份在湖景山庄团建的议程草稿，看看有没有遗漏。\n\n王强"
+},
+{
+"id": "m06",
+"from": {
+"name": "天航航空",
+"email": "noreply@tianhang.cn"
+},
+"to": [
+"chenxiao@beifeng.cn"
+],
+"time": "2026-12-15T14:02",
+"folder": "inbox",
+"read": true,
+"starred": false,
+"labels": [],
+"attachments": [],
+"subject": "您的航班确认：上海至北京",
+"body": "感谢您选择天航航空。\n\n确认码：QX7P2M\n航班 SA418，12月18日周五\n上海虹桥 7:05 起飞，22号登机口\n北京首都 9:20 到达"
+},
+{
+"id": "m07",
+"from": {
+"id": "ken",
+"name": "赵磊",
+"email": "zhaolei@beifeng.cn",
+"title": "市场"
+},
+"to": [
+"chenxiao@beifeng.cn"
+],
+"time": "2026-12-15T11:15",
+"folder": "inbox",
+"read": true,
+"starred": false,
+"labels": [
+"work"
+],
+"attachments": [],
+"subject": "上线检查清单",
+"body": "陈晓：\n\n发公告之前，能帮我确认一下上线计划文档里的上线日期吗？\n\n谢谢，\n赵磊"
+},
+{
+"id": "m08",
+"from": {
+"id": "omar",
+"name": "周杰",
+"email": "zhoujie@beifeng.cn",
+"title": "财务总监"
+},
+"to": [
+"chenxiao@beifeng.cn"
+],
+"time": "2026-12-15T09:47",
+"folder": "inbox",
+"read": false,
+"starred": false,
+"labels": [
+"work"
+],
+"attachments": [],
+"subject": "第四季度报告？",
+"body": "陈晓：\n\n方便的时候把第四季度报告发我一下好吗？做董事会材料要用。\n\n谢谢！\n周杰"
+},
+{
+"id": "m09",
+"from": {
+"name": "优选商城",
+"email": "orders@youxuan.cn"
+},
+"to": [
+"chenxiao@beifeng.cn"
+],
+"time": "2026-12-14T19:30",
+"folder": "inbox",
+"read": true,
+"starred": false,
+"labels": [
+"receipts"
+],
+"attachments": [],
+"subject": "您的订单已发货",
+"body": "好消息！订单 MK-48213 已发出。\n\n预计12月17日周四送达。"
+},
+{
+"id": "m10",
+"from": {
+"id": "sarah",
+"name": "陈静",
+"email": "chenjing@beifeng.cn",
+"title": "财务"
+},
+"to": [
+"chenxiao@beifeng.cn"
+],
+"time": "2026-12-14T16:05",
+"folder": "inbox",
+"read": true,
+"starred": false,
+"labels": [
+"work"
+],
+"attachments": [],
+"subject": "回复：预算数字",
+"body": "谢谢陈晓！三月份的市场费用看起来偏高，能再核对一下吗？\n\n陈静"
+},
+{
+"id": "m12",
+"from": {
+"name": "CodeHub",
+"email": "notifications@codehub.io"
+},
+"to": [
+"chenxiao@beifeng.cn"
+],
+"time": "2026-12-14T12:44",
+"folder": "inbox",
+"read": true,
+"starred": false,
+"labels": [],
+"attachments": [],
+"subject": "[northwind/web] 合并请求 #482 已合并",
+"body": "已将 #482 合并到 main：修复小屏幕上日期选择器溢出。"
+},
+{
+"id": "m13",
+"from": {
+"name": "账号安全中心",
+"email": "security@beifeng.cn"
+},
+"to": [
+"chenxiao@beifeng.cn"
+],
+"time": "2026-12-13T22:10",
+"folder": "inbox",
+"read": true,
+"starred": false,
+"labels": [],
+"attachments": [],
+"subject": "账号有新的登录",
+"body": "我们注意到您的账号在 Linux 上的 Chrome 中有新的登录。如果是您本人，无需任何操作。"
+},
+{
+"id": "m14",
+"from": {
+"name": "人事部",
+"email": "hr@beifeng.cn"
+},
+"to": [
+"chenxiao@beifeng.cn"
+],
+"time": "2026-12-13T10:00",
+"folder": "inbox",
+"read": false,
+"starred": false,
+"labels": [],
+"attachments": [],
+"subject": "提醒：福利选择本周五截止",
+"body": "请在12月18日周五之前确认您的福利选项。"
+},
+{
+"id": "m15",
+"from": {
+"id": "jack",
+"name": "郑浩",
+"email": "zhenghao@163.com",
+"title": "朋友"
+},
+"to": [
+"chenxiao@beifeng.cn"
+],
+"time": "2026-12-12T20:15",
+"folder": "inbox",
+"read": true,
+"starred": false,
+"labels": [
+"personal"
+],
+"attachments": [
+{
+"name": "hike-1.jpg",
+"size": "2.1 MB",
+"kind": "image"
+},
+{
+"name": "hike-2.jpg",
+"size": "1.8 MB",
+"kind": "image"
+}
+],
+"subject": "徒步的照片",
+"body": "周六的徒步太棒了！发你几张照片。\n\n郑浩"
+},
+{
+"id": "m16",
+"from": {
+"id": "nina",
+"name": "黄蕾",
+"email": "huanglei@163.com",
+"title": "朋友"
+},
+"to": [
+"chenxiao@beifeng.cn"
+],
+"time": "2026-12-12T09:30",
+"folder": "inbox",
+"read": true,
+"starred": false,
+"labels": [
+"personal"
+],
+"attachments": [],
+"subject": "下周喝咖啡？",
+"body": "下周一起喝杯咖啡？我周二或周三都可以。"
+},
+{
+"id": "m17",
+"from": {
+"name": "港湾银行",
+"email": "statements@ganwan.cn"
+},
+"to": [
+"chenxiao@beifeng.cn"
+],
+"time": "2026-12-11T07:00",
+"folder": "inbox",
+"read": true,
+"starred": false,
+"labels": [],
+"attachments": [],
+"subject": "您的12月账单已生成",
+"body": "截至12月10日的账单已可查看。"
+},
+{
+"id": "m18",
+"from": {
+"id": "ben",
+"name": "马超",
+"email": "machao@falv.cn",
+"title": "律师"
+},
+"to": [
+"chenxiao@beifeng.cn"
+],
+"time": "2026-12-10T15:22",
+"folder": "inbox",
+"read": true,
+"starred": false,
+"labels": [],
+"attachments": [],
+"subject": "回复：合同续签",
+"body": "续签条款我看过了，第4节需要两处小改动，明天细说。"
+},
+{
+"id": "m19",
+"from": {
+"name": "云朵周刊",
+"email": "digest@cloudly.cn"
+},
+"to": [
+"chenxiao@beifeng.cn"
+],
+"time": "2026-12-09T08:30",
+"folder": "inbox",
+"read": true,
+"starred": false,
+"labels": [],
+"attachments": [],
+"subject": "本周精选：在生产环境中测试",
+"body": "本周内容：功能开关、金丝雀发布和安全回滚。"
+},
+{
+"id": "m20",
+"from": {
+"id": "ken",
+"name": "赵磊",
+"email": "zhaolei@beifeng.cn",
+"title": "市场"
+},
+"to": [
+"chenxiao@beifeng.cn"
+],
+"time": "2026-12-09T13:05",
+"folder": "inbox",
+"read": true,
+"starred": false,
+"labels": [
+"work"
+],
+"attachments": [],
+"subject": "大会胸牌领取",
+"body": "陈晓：\n\n开发者大会的胸牌从周一起可以在前台领取，你的胸牌编号是1187。\n\n赵磊"
+},
+{
+"id": "m21",
+"from": {
+"id": "emma",
+"name": "吴婷",
+"email": "wuting@beifeng.cn",
+"title": "行政"
+},
+"to": [
+"chenxiao@beifeng.cn"
+],
+"time": "2026-12-08T11:40",
+"folder": "inbox",
+"read": true,
+"starred": false,
+"labels": [],
+"attachments": [],
+"subject": "年会报名",
+"body": "请在周五前报名参加12月19日的年会。"
+},
+{
+"id": "m22",
+"from": {
+"name": "途巢旅行",
+"email": "bookings@tuchao.cn"
+},
+"to": [
+"chenxiao@beifeng.cn"
+],
+"time": "2026-12-08T09:12",
+"folder": "inbox",
+"read": true,
+"starred": false,
+"labels": [
+"travel"
+],
+"attachments": [],
+"subject": "酒店预订成功：玛洛酒店",
+"body": "您在玛洛酒店的预订已确认。入住：12月18日周五。退房：12月20日周日。"
+},
+{
+"id": "m23",
+"from": {
+"id": "david",
+"name": "刘洋",
+"email": "liuyang@beifeng.cn",
+"title": "产品经理"
+},
+"to": [
+"chenxiao@beifeng.cn"
+],
+"time": "2026-12-07T18:02",
+"folder": "inbox",
+"read": true,
+"starred": false,
+"labels": [
+"work"
+],
+"attachments": [],
+"subject": "周一的幻灯片",
+"body": "周一评审的幻灯片我放到共享文件夹了。"
+},
+{
+"id": "m24",
+"from": {
+"name": "优选商城",
+"email": "orders@youxuan.cn"
+},
+"to": [
+"chenxiao@beifeng.cn"
+],
+"time": "2026-12-07T10:00",
+"folder": "inbox",
+"read": true,
+"starred": false,
+"labels": [],
+"attachments": [],
+"subject": "为你精选的优惠",
+"body": "台灯、破壁机等好物，低至七折。"
+},
+{
+"id": "m25",
+"from": {
+"id": "lisa",
+"name": "李娜",
+"email": "lina@beifeng.cn",
+"title": "设计负责人"
+},
+"to": [
+"chenxiao@beifeng.cn"
+],
+"time": "2026-12-04T15:30",
+"folder": "inbox",
+"read": true,
+"starred": false,
+"labels": [
+"work"
+],
+"attachments": [],
+"subject": "回复：新手引导流程的反馈",
+"body": "前两点同意，第三点我们评审时再讨论。"
+},
+{
+"id": "m26",
+"from": {
+"id": "tom",
+"name": "王强",
+"email": "wangqiang@beifeng.cn",
+"title": "研发经理"
+},
+"to": [
+"chenxiao@beifeng.cn"
+],
+"time": "2026-12-03T12:00",
+"folder": "inbox",
+"read": true,
+"starred": false,
+"labels": [],
+"attachments": [
+{
+"name": "team-photo.jpg",
+"size": "3.4 MB",
+"kind": "image"
+}
+],
+"subject": "团队合影",
+"body": "周二的团队合影。"
+},
+{
+"id": "m27",
+"from": {
+"id": "priya",
+"name": "孙悦",
+"email": "sunyue@gongying.cn",
+"title": "供应商客户经理"
+},
+"to": [
+"chenxiao@beifeng.cn"
+],
+"time": "2026-12-02T16:45",
+"folder": "inbox",
+"read": true,
+"starred": false,
+"labels": [],
+"attachments": [
+{
+"name": "vendor-contract-v1.pdf",
+"size": "310 KB",
+"kind": "pdf"
+}
+],
+"subject": "供应商合同草稿",
+"body": "附件是供应商合同的初稿。"
+},
+{
+"id": "m28",
+"from": {
+"name": "CodeHub",
+"email": "notifications@codehub.io"
+},
+"to": [
+"chenxiao@beifeng.cn"
+],
+"time": "2026-12-01T08:00",
+"folder": "inbox",
+"read": true,
+"starred": false,
+"labels": [],
+"attachments": [],
+"subject": "每周摘要",
+"body": "合并了12个合并请求，关闭了4个问题。"
+},
+{
+"id": "a01",
+"from": {
+"name": "人事部",
+"email": "hr@beifeng.cn"
+},
+"to": [
+"chenxiao@beifeng.cn"
+],
+"time": "2026-11-20T09:00",
+"folder": "archive",
+"read": true,
+"starred": false,
+"labels": [],
+"attachments": [],
+"subject": "欢迎加入北风科技！",
+"body": "很高兴你加入我们。"
+},
+{
+"id": "a02",
+"from": {
+"id": "lisa",
+"name": "李娜",
+"email": "lina@beifeng.cn",
+"title": "设计负责人"
+},
+"to": [
+"chenxiao@beifeng.cn"
+],
+"time": "2026-11-28T14:00",
+"folder": "archive",
+"read": true,
+"starred": false,
+"labels": [
+"work"
+],
+"attachments": [],
+"subject": "设计稿第一版",
+"body": "第一版设计稿放在设计文件夹里了。"
+},
+{
+"id": "sp1",
+"from": {
+"name": "幸运中心",
+"email": "win@prize-claim.biz"
+},
+"to": [
+"chenxiao@beifeng.cn"
+],
+"time": "2026-12-15T03:12",
+"folder": "spam",
+"read": false,
+"starred": false,
+"labels": [],
+"attachments": [],
+"subject": "恭喜您获得500元礼品卡！！！",
+"body": "立即点击领取奖品。"
+},
+{
+"id": "sp2",
+"from": {
+"name": "网上药房",
+"email": "deals@meds4less.biz"
+},
+"to": [
+"chenxiao@beifeng.cn"
+],
+"time": "2026-12-14T02:40",
+"folder": "spam",
+"read": false,
+"starred": false,
+"labels": [],
+"attachments": [],
+"subject": "特价药品，快速配送",
+"body": "立即下单，省80%。"
+},
+{
+"id": "sp3",
+"from": {
+"name": "账户团队",
+"email": "verify@acc0unt-help.com"
+},
+"to": [
+"chenxiao@beifeng.cn"
+],
+"time": "2026-12-12T05:55",
+"folder": "spam",
+"read": false,
+"starred": false,
+"labels": [],
+"attachments": [],
+"subject": "紧急：请验证您的账户",
+"body": "24小时内不验证，账户将被关闭。"
+},
+{
+"id": "t01",
+"from": {
+"id": "tom",
+"name": "王强",
+"email": "wangqiang@beifeng.cn",
+"title": "研发经理"
+},
+"to": [
+"chenxiao@beifeng.cn"
+],
+"time": "2026-12-01T10:00",
+"folder": "trash",
+"read": true,
+"starred": false,
+"labels": [],
+"attachments": [],
+"subject": "旧的会议记录",
+"body": "十一月计划会议的记录。"
+},
+{
+"id": "m11",
+"from": {
+"id": "priya",
+"name": "孙悦",
+"email": "sunyue@gongying.cn",
+"title": "供应商客户经理"
+},
+"to": [
+"chenxiao@beifeng.cn"
+],
+"time": null,
+"folder": "later",
+"read": false,
+"starred": false,
+"labels": [],
+"attachments": [],
+"subject": "明天通个电话？",
+"body": "陈晓你好：\n\n明天（周四）上午11点能不能就供应商合同通个电话？30分钟就够。\n\n孙悦"
+},
+{
+"id": "m30",
+"from": {
+"name": "优选商城",
+"email": "orders@youxuan.cn"
+},
+"to": [
+"chenxiao@beifeng.cn"
+],
+"time": null,
+"folder": "later",
+"read": false,
+"starred": false,
+"labels": [],
+"attachments": [],
+"subject": "限时抢购：耳机今日六折",
+"body": "仅限今天：降噪耳机低至 ¥599。"
+},
+{
+"id": "s01",
+"from": {
+"id": "me",
+"name": "陈晓",
+"email": "chenxiao@beifeng.cn"
+},
+"to": [
+"lina@beifeng.cn"
+],
+"time": "2026-12-04T11:02",
+"folder": "sent",
+"read": true,
+"starred": false,
+"labels": [],
+"attachments": [],
+"subject": "新手引导流程的反馈",
+"body": "李娜，关于新手引导流程有三点想法：注册更短、可跳过引导、价格更清楚。"
+},
+{
+"id": "s02",
+"from": {
+"id": "me",
+"name": "陈晓",
+"email": "chenxiao@beifeng.cn"
+},
+"to": [
+"chenjing@beifeng.cn"
+],
+"time": "2026-12-14T10:30",
+"folder": "sent",
+"read": true,
+"starred": false,
+"labels": [],
+"attachments": [],
+"subject": "预算数字",
+"body": "陈静，预算表已经更新了第一季度的数字。"
+},
+{
+"id": "d01",
+"from": {
+"id": "me",
+"name": "陈晓",
+"email": "chenxiao@beifeng.cn"
+},
+"to": [
+"wuting@beifeng.cn"
+],
+"time": "2026-12-15T18:40",
+"folder": "drafts",
+"read": true,
+"starred": false,
+"labels": [],
+"attachments": [],
+"subject": "假期安排",
+"body": "吴婷你好：\n\n我的假期安排：12月23日到1月2日休假。"
+}
+],
+"labels": [
+[
+"work",
+"工作",
+"#1a73e8"
+],
+[
+"personal",
+"个人",
+"#188038"
+],
+[
+"travel",
+"出行",
+"#e37400"
+],
+[
+"receipts",
+"收据",
+"#a142f4"
+]
+]
+}
+}

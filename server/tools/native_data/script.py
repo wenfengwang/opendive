@@ -1,0 +1,290 @@
+import hashlib
+import random
+from dataclasses import dataclass, field, replace
+
+from closed_loop.policy import command_line
+from closed_loop.tasks import WORLD, Obs, Task, good
+from closed_loop.tasks_world import AskPoint, GoalVariant
+from closed_loop.tasks_world.core import active, to_app, mentions
+from route_c import gen
+
+from .episode import RATE, WAIT, dump, parse, require, samples
+from .isolation import VOICES, Excluded
+
+TACTICS = ("plain", "plain", "pause_mid", "correction", "interrupt", "bystander", "question", "hurry", "takeover", "code_switch", "silent_after_done", "long")
+SCREEN = [1280, 720]
+
+
+@dataclass(frozen=True)
+class Line:
+    text: str
+    voice: str
+    speed: float
+    speaker: str = "user"
+
+    @property
+    def key(self):
+        return hashlib.sha256(dump(vars(self)).encode()).hexdigest()
+
+
+@dataclass
+class Scenario:
+    task: Task
+    seed: int
+    tactic: str
+    lines: dict[str, Line]
+    profile: str
+    variant: GoalVariant | None = None
+    ask: AskPoint | None = None
+    members: tuple[str, ...] = ()
+
+    def metadata(self, seconds):
+        return dict(id=f"native-{self.seed:09}", task_ids=list(self.members) or [self.task.id], lang=self.task.lang,
+                    voice_id=self.lines["request"].voice, acoustics=self.profile, tactics=[self.tactic],
+                    generator=self.task.tier, seed=self.seed, step_seconds=seconds, screen=SCREEN, split=split_for_seed(self.seed))
+
+
+def split_for_seed(seed: int) -> str:
+    """Reserve the full route_c holdout families before seed-based dev selection. World is train-only."""
+    return "holdout" if gen.generate(seed).family in gen.HOLDOUT else gen.split(seed)
+
+
+APP_NAMES = {"mail": "邮件", "shop": "购物", "calendar": "日历", "chat": "聊天", "sheet": "表格", "docs": "文档", "drive": "云盘", "settings": "设置"}
+
+
+def conversation(lang, rng, boundary):
+    groups = {}
+    for t in WORLD:
+        if t.lang != lang or t.cues() or len(t.apps) != 1 or t.app.query.count("&") != 1:
+            continue
+        if set(t.tags) & {"cross_app", "answer", "read", "timed", "live"}:
+            continue
+        try:
+            boundary.page(t.id, t.app.page)
+            boundary.text(t.utterance)
+        except Excluded:
+            continue
+        groups.setdefault(t.apps[0], []).append(t)
+    if len(groups) < 3:
+        raise Excluded("not enough independent apps")
+    apps = rng.sample(sorted(groups), rng.randint(3, min(len(groups), 6)))
+    tasks = [rng.choice(groups[app]) for app in apps]
+
+    def on_task(obs):
+        return active(obs) == apps[obs.state["cue"]]
+
+    def completed(obs):
+        return on_task(obs) and tasks[obs.state["cue"]].done(obs)
+
+    def step(obs):
+        index = obs.state["cue"]
+        if not on_task(obs):
+            return to_app(apps[index])
+        return [] if tasks[index].done(obs) else tasks[index].next_actions(obs)
+
+    turns = []
+    for app, task in zip(apps[1:], tasks[1:], strict=True):
+        prefix = f"然后去{APP_NAMES[app]}里，" if lang == "zh" else f"Next, in {app.title()}. "
+        turns.append((prefix + task.utterance, completed))
+    combined = replace(tasks[0], turns=tuple(turns), apps=tuple(apps), next_actions=step,
+                       done=lambda o: o.state["cue"] == len(turns) and completed(o))
+    return combined, tuple(t.id for t in tasks)
+
+
+def scenario(seed, boundary, *, split="train", tactic=None):
+    rng = random.Random(seed)
+    tactic = tactic or rng.choice(TACTICS)
+    require(tactic in TACTICS and split in ("train", "dev", "holdout"), "invalid scenario")
+    lang = rng.choice(("en", "zh"))
+    if split != split_for_seed(seed):
+        raise Excluded("other split")
+    use_world = split == "train" and (tactic in ("correction", "interrupt", "question") or rng.random() < (0.8 if tactic == "long" else 0.35))
+    members = ()
+    if use_world and tactic == "long":
+        task, members = conversation(lang, rng, boundary)
+    elif use_world:
+        pool = [t for t in WORLD if t.lang == lang and not t.cues() and "cross_app" not in t.tags]
+        if tactic in ("interrupt", "hurry", "takeover"):
+            pool = [t for t in pool if t.level in ("4-9", "10+")]
+        if tactic == "question":
+            pool = [t for t in pool if any(a.visible for a in t.ask_points)]
+        task = rng.choice(pool)
+    else:
+        generated = gen.generate(seed)
+        if tactic in ("correction", "interrupt", "question"):
+            tactic = "plain"
+        if bool(generated.cue) != (tactic == "long"):
+            tactic = "long" if generated.cue else "plain"
+        if generated.idle:
+            tactic = "plain"
+        task = gen.task(generated)
+        lang = task.lang
+    boundary.page(task.id, task.app.page)
+    zh = lang == "zh"
+    voice_lang = "zh" if tactic == "code_switch" else lang
+    choices = [s.id for s in VOICES if s.lang == voice_lang and s.id not in boundary.voices]
+    voice, other = rng.sample(choices, 2)
+    speed = rng.choice((0.9, 1.0, 1.1))
+    request = task.utterance
+    boundary.text(request)
+    lines = {f"cue{i}": Line(text, voice, speed) for i, (text, _) in enumerate(task.cues())}
+    variant = ask = None
+    if tactic == "pause_mid":
+        points = [i for i in range(len(request) // 3, len(request) * 2 // 3) if zh or request[i] == " "]
+        if not points:
+            raise Excluded("no pause position")
+        at = rng.choice(points)
+        lines["resume"] = Line(request[at:].strip(), voice, speed)
+        request = request[:at].strip()
+    elif tactic in ("correction", "interrupt"):
+        variant = rng.choice(task.goal_variants)
+        prefix = ("先停一下，" if zh else "Hold it a moment. ") if tactic == "interrupt" else ""
+        boundary.text(variant.utterance)
+        lines["change"] = Line(prefix + variant.utterance, voice, speed)
+    elif tactic == "bystander":
+        lines["background"] = Line("小林，把那边的投影仪关掉。" if zh else "Riley, shut off the projector over there.", other, 1.0, "bystander")
+    elif tactic == "question":
+        ask = rng.choice([a for a in task.ask_points if a.visible])
+        lines["question"] = Line(ask.question, voice, speed)
+        boundary.text(ask.answers[0])
+    elif tactic == "hurry":
+        lines["hurry"] = Line("我正赶车呢，麻烦加把劲。" if zh else "My train leaves soon, can you speed this up?", voice, 1.15)
+    elif tactic == "takeover":
+        lines["takeover"] = Line("鼠标借我点一下，你再接着弄。" if zh else "Let me do one click, then carry on.", voice, speed)
+    elif tactic == "code_switch":
+        request = ("One more thing, " if zh else "麻烦你，") + request
+    lines["request"] = Line(request, voice, speed)
+    for line in lines.values():
+        boundary.voice(line.voice)
+        boundary.text(line.text)
+    return Scenario(task, seed, tactic, lines, rng.choice(("clean", "laptop_quiet", "laptop_office", "cafe")), variant, ask, members)
+
+
+@dataclass
+class Script:
+    scene: Scenario
+    lengths: dict[str, int]
+    step_seconds: float
+    utterances: list = field(default_factory=list)
+    goals: list = field(default_factory=list)
+    said: list = field(default_factory=list)
+    takeover: list = field(default_factory=list)
+    cue: int = 0
+    actions: int = 0
+    until: int = 0
+    finished: int | None = None
+    changed: bool = False
+    asked: bool = False
+    intervened: bool = False
+    handoff: bool = False
+
+    def __post_init__(self):
+        self.n = samples(self.step_seconds)
+        self.rng = random.Random(self.scene.seed)
+        self.start = self.rng.randint(2, 4) * self.n
+        self.goal = self.scene.task
+        self.request_start = self.start
+        if self.scene.ask:
+            self.request_start += self.lengths["question"] + 6 * RATE
+        self.end_request = self.request_start + self.lengths["request"]
+        if self.scene.tactic == "pause_mid":
+            self.end_request += self.rng.randint(10, 28) * RATE // 10 + self.lengths["resume"]
+
+    def speak(self, key, at, goal=None):
+        line = self.scene.lines[key]
+        end = at + self.lengths[key]
+        self.utterances.append(dict(key=key, text=line.text, speaker=line.speaker, voice_id=line.voice, t0=at / RATE, t1=end / RATE))
+        if goal:
+            self.goals.append(dict(t=at / RATE, goal=goal))
+        if line.speaker == "user" and key != "hurry":
+            self.until = end + int(0.42 * RATE)
+
+    def begin(self, initial):
+        if self.scene.ask:
+            if not self.scene.ask.visible(initial):
+                raise Excluded("question not visible")
+            self.speak("question", self.start, "question")
+        self.speak("request", self.request_start, self.goal.id)
+        if self.scene.tactic == "pause_mid":
+            self.speak("resume", self.end_request - self.lengths["resume"])
+        if self.scene.tactic == "bystander":
+            self.speak("background", self.request_start + self.lengths["request"] // 2)
+
+    def step(self, i: int, snap: Obs):
+        """Advance only through this tick. Speech triggered by a command starts after its decision."""
+        now = (i + 1) * self.n
+        scene = self.scene
+        task = scene.task
+        obs = replace(snap, state={**snap.state, "cue": self.cue, "said": list(self.said)})
+        if scene.ask and not self.asked:
+            if now < self.start + self.lengths["question"] + RATE // 3:
+                return WAIT
+            if not scene.ask.visible(obs):
+                raise Excluded("answer not visible")
+            self.asked = True
+            self.said.append(scene.ask.answers[0])
+            return "say " + self.said[-1]
+        if scene.tactic == "correction" and not self.changed and now > self.end_request + 3 * RATE // 10:
+            self.change(self.end_request + 3 * RATE // 10)
+        if now < self.until:
+            return WAIT
+        cues = task.cues()
+        if self.cue < len(cues) and cues[self.cue][1](obs):
+            goal_id = scene.members[self.cue + 1] if scene.members else f"{task.id}:{self.cue + 1}"
+            self.speak(f"cue{self.cue}", now + round(max(task.cue_delay, 0.4) * RATE), goal_id)
+            self.cue += 1
+            return WAIT
+        if self.goal.done(obs) and self.cue == len(cues):
+            if self.finished is None:
+                self.finished = now
+            return WAIT
+        self.finished = None
+        actions = self.goal.next_actions(obs)
+        if not actions:
+            return WAIT
+        target = command_line(actions[0], obs, self.rng, 0.0)
+        if not target:
+            return WAIT
+        cmd = parse(target, SCREEN)
+        if cmd["type"] != "computer.label" and not good(cmd, obs, self.goal):
+            raise Excluded("command outside allowed actions")
+        if self.handoff:
+            if cmd["type"] != "computer.click":
+                raise Excluded("no takeover click")
+            self.takeover.append(dict(t=now / RATE, target=target))
+            self.handoff = False
+            self.until = now + RATE // 2
+            return WAIT
+        if cmd["type"] == "computer.label":
+            self.said.append(cmd["text"])
+        self.actions += 1
+        self.until = now + self.n + 1
+        if self.actions == 1 and scene.tactic in ("interrupt", "hurry", "takeover"):
+            if cmd["type"] != "computer.click":
+                raise Excluded("no interruption point")
+            self.intervened = True
+            if scene.tactic == "interrupt":
+                self.change(now + self.n)
+            else:
+                self.speak(scene.tactic, now + self.n)
+                self.handoff = scene.tactic == "takeover"
+        return target
+
+    def change(self, at):
+        self.changed = True
+        self.goal = self.scene.variant
+        self.speak("change", at, self.goal.id)
+
+    def success(self, now):
+        tail = 6 if self.scene.tactic == "silent_after_done" else 1.2
+        if self.finished is None or now < self.finished + round(tail * RATE):
+            return False
+        if self.scene.tactic in ("interrupt", "takeover", "hurry") and not self.intervened:
+            raise Excluded("missed trigger")
+        if self.scene.tactic in ("interrupt", "hurry") and self.actions < 2:
+            raise Excluded("no work after interruption")
+        if self.scene.tactic == "takeover" and not self.takeover:
+            raise Excluded("missed handoff")
+        if self.scene.ask and not mentions(self.said[0], self.scene.ask.answers[0]):
+            raise Excluded("wrong answer")
+        return all(now >= round(u["t1"] * RATE) + self.n for u in self.utterances)

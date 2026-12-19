@@ -1,0 +1,280 @@
+<!doctype html><html data-app="settings"><head><meta charset="utf-8"><title>Settings</title>
+<link rel="stylesheet" href="kit.css"><script src="icons.js"></script><script src="kit.js"></script>
+<style>
+body { background: #ececec; }
+body.dark { background: #232326; }
+#app { display: flex; height: 100%; }
+#side { width: 260px; flex: none; background: #e3e3e6; padding: 10px 10px; border-right: 1px solid #d0d0d4; }
+body.dark #side { background: #2b2b2f; border-color: #3a3a3e; }
+.sb { height: 28px; border-radius: 6px; background: rgba(0,0,0,.06); display: flex; align-items: center; gap: 6px; padding: 0 8px; color: var(--muted); margin-bottom: 10px; position: relative; }
+.sb input { border: 0; outline: none; background: transparent; flex: 1; color: inherit; }
+.acct { display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 8px; margin-bottom: 8px; }
+.nv { display: flex; align-items: center; gap: 10px; height: 28px; padding: 0 8px; border-radius: 6px; cursor: pointer; }
+.nv:hover { background: rgba(0,0,0,.05); }
+.nv.on { background: #1a73e8; color: #fff; }
+.nv .ico { width: 22px; height: 22px; border-radius: 6px; display: flex; align-items: center; justify-content: center; color: #fff; flex: none; }
+.gap { height: 12px; }
+#pane { flex: 1; min-width: 0; display: flex; flex-direction: column; background: #f5f5f7; }
+body.dark #pane { background: #1e1e21; }
+.ph { height: 52px; display: flex; align-items: center; gap: 6px; padding: 0 16px; font-size: 15px; font-weight: 600; flex: none; }
+#content { flex: 1; padding: 4px 28px 30px; }
+.grp { background: var(--panel); border-radius: 10px; margin: 0 0 16px; border: 1px solid #dedee2; }
+body.dark .grp { border-color: #3a3a3e; }
+.gh { font-weight: 600; margin: 14px 4px 6px; font-size: 13px; }
+.rowx { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 6px 14px; border-bottom: 1px solid #e7e7ea; }
+body.dark .rowx { border-color: #333336; }
+.rowx:last-child { border-bottom: 0; }
+.rowx.link { cursor: pointer; }
+.rowx.link:hover { background: rgba(0,0,0,.025); }
+.rowx .lbl { flex: 1; }
+.rowx .sub { font-size: 11px; color: var(--muted); }
+.selb { height: 26px; border-radius: 6px; background: rgba(0,0,0,.05); padding: 0 8px; display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; }
+.selb:hover { background: rgba(0,0,0,.09); }
+.slider { position: relative; width: 260px; height: 22px; cursor: pointer; }
+.slider .tr { position: absolute; left: 0; right: 0; top: 9px; height: 4px; border-radius: 2px; background: #d0d0d4; }
+.slider .fl { position: absolute; left: 0; top: 9px; height: 4px; border-radius: 2px; background: #1a73e8; }
+.slider .th { position: absolute; top: 2px; width: 18px; height: 18px; margin-left: -9px; border-radius: 9px; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.4); }
+.slider .tk { position: absolute; top: 15px; width: 10px; height: 7px; margin-left: -5px; display: flex; justify-content: center; }
+.slider .tk::after { content: ""; width: 1px; height: 5px; background: #a0a0a6; }
+.net { display: flex; align-items: center; gap: 10px; }
+.net .jb { opacity: 0; }
+.rowx:hover .net .jb, .rowx:hover .jb { opacity: 1; }
+.cards { display: flex; gap: 18px; padding: 14px; }
+.card2 { width: 110px; text-align: center; cursor: pointer; }
+.card2 .pv { height: 70px; border-radius: 8px; border: 3px solid transparent; margin-bottom: 6px; }
+.card2.on .pv { border-color: #1a73e8; }
+.bar2 { height: 18px; border-radius: 5px; overflow: hidden; display: flex; margin: 10px 0; }
+.res { position: absolute; left: 0; right: 0; top: 32px; background: var(--panel); border-radius: 8px; box-shadow: 0 4px 16px rgba(0,0,0,.25); z-index: 30; padding: 4px 0; color: var(--fg, #1f1f1f); }
+body.dark .res { color: #e3e3e3; }
+.res div { padding: 6px 12px; cursor: pointer; }
+.res div:hover { background: var(--hover); }
+.prog2 { height: 6px; border-radius: 3px; background: #d0d0d4; overflow: hidden; width: 260px; }
+.prog2 div { height: 100%; background: #1a73e8; }
+</style></head>
+<body>
+<div id="app"><nav id="side" class="scroll" data-scroll="side"></nav><section id="pane"><div class="ph" id="ph"></div><div id="content" class="scroll" data-scroll="content" data-r="content"></div></section></div>
+<script>
+const D = {
+  en: { search: "Search", acct: "Alex Chen", acctS: "Northwind Account", wifi: "Wi-Fi", bluetooth: "Bluetooth", network: "Network", notifications: "Notifications", sound: "Sound", focus: "Focus", general: "General", appearance: "Appearance",
+    displays: "Displays", battery: "Battery", privacy: "Privacy & Security", keyboard: "Keyboard", datetime: "Date & Time", about: "About", update: "Software Update", storage: "Storage", location: "Location Services", nightshift: "Night Shift",
+    connected: "Connected", notConnected: "Not Connected", known: "Known Networks", other: "Other Networks", connect: "Connect", forget: "Forget This Network…", autojoin: "Auto-Join", details: "Details…", searching: "Searching…",
+    pwT: "Enter the password for “{n}”", pw: "Password", show: "Show password", join: "Join", cancel: "Cancel", wrong: "The password is incorrect.", forgetT: "Forget Wi-Fi network “{n}”?", forgetD: "Your Mac will no longer join this network automatically.", forgetB: "Forget",
+    myDevices: "My Devices", nearby: "Nearby Devices", disconnect: "Disconnect", allowN: "Allow notifications", bannersL: "Banners", alertsL: "Alerts", style: "Alert style", previews: "Show previews", always: "Always", whenUnlocked: "When Unlocked", never: "Never",
+    appN: "Application Notifications", playSound: "Play sound for notifications", output: "Output volume", alert: "Alert volume", mute: "Mute", startup: "Play sound on startup", dnd: "Do Not Disturb", until: "Turn off", forHour: "In 1 hour", evening: "This evening", tomorrow: "Tomorrow morning", manually: "Manually",
+    light: "Light", dark: "Dark", auto: "Auto", accent: "Accent color", brightness: "Brightness", autoBright: "Automatically adjust brightness", nsSched: "Schedule", off: "Off", sunset: "Sunset to Sunrise", custom: "Custom", nsNow: "Turn on until tomorrow",
+    lowPower: "Low Power Mode", onBattery: "Only on Battery", alwaysOpt: "Always", neverOpt: "Never", optimized: "Optimized battery charging", health: "Battery Health", normal: "Normal", locServ: "Location Services", locNote: "Apps that have requested access to your location will appear here.",
+    inputs: "Input Sources", edit: "Edit…", add: "Add", remove: "Remove", done: "Done", keyRepeat: "Key repeat rate", clock24: "24-hour time", autoTime: "Set time and date automatically", tz: "Time zone",
+    autoUpd: "Automatic updates", check: "Check for Updates", checking: "Checking for updates…", upToDate: "Your Mac is up to date", avail: "Northwind OS 15.2 is available", updNow: "Update Now", downloading: "Downloading Northwind OS 15.2…", ready: "Restart required to finish installing.", restart: "Restart Now", later: "Later",
+    storageAvail: "212.4 GB available of 494.4 GB", apps: "Applications", docsL: "Documents", photos: "Photos", system: "System Data", name: "Name", model: "Model", chip: "Chip", memory: "Memory", osv: "Northwind OS", serial: "Serial number",
+    addInput: "Add an input source", noResults: "No Results", updNote: "A software update is available.", hourL: "1 hour", min: "minutes" },
+  zh: { search: "搜索", acct: "陈晓", acctS: "北风账户", wifi: "无线局域网", bluetooth: "蓝牙", network: "网络", notifications: "通知", sound: "声音", focus: "专注模式", general: "通用", appearance: "外观",
+    displays: "显示器", battery: "电池", privacy: "隐私与安全性", keyboard: "键盘", datetime: "日期与时间", about: "关于本机", update: "软件更新", storage: "储存空间", location: "定位服务", nightshift: "夜览",
+    connected: "已连接", notConnected: "未连接", known: "已知网络", other: "其他网络", connect: "连接", forget: "忽略此网络…", autojoin: "自动加入", details: "详细信息…", searching: "正在搜索…",
+    pwT: "输入“{n}”的密码", pw: "密码", show: "显示密码", join: "加入", cancel: "取消", wrong: "密码不正确。", forgetT: "要忽略无线局域网“{n}”吗？", forgetD: "你的电脑将不再自动加入此网络。", forgetB: "忽略",
+    myDevices: "我的设备", nearby: "附近的设备", disconnect: "断开连接", allowN: "允许通知", bannersL: "横幅", alertsL: "提醒", style: "提醒样式", previews: "显示预览", always: "始终", whenUnlocked: "解锁时", never: "永不",
+    appN: "应用程序通知", playSound: "通知时播放声音", output: "输出音量", alert: "提示音量", mute: "静音", startup: "启动时播放声音", dnd: "勿扰模式", until: "关闭时间", forHour: "1小时后", evening: "今晚", tomorrow: "明天早上", manually: "手动",
+    light: "浅色", dark: "深色", auto: "自动", accent: "强调色", brightness: "亮度", autoBright: "自动调节亮度", nsSched: "时间表", off: "关闭", sunset: "日落到日出", custom: "自定义", nsNow: "开启直到明天",
+    lowPower: "低电量模式", onBattery: "仅使用电池时", alwaysOpt: "始终", neverOpt: "永不", optimized: "优化电池充电", health: "电池健康", normal: "正常", locServ: "定位服务", locNote: "请求过访问你位置信息的应用会显示在这里。",
+    inputs: "输入法", edit: "编辑…", add: "添加", remove: "移除", done: "完成", keyRepeat: "按键重复速率", clock24: "24小时制", autoTime: "自动设置日期与时间", tz: "时区",
+    autoUpd: "自动更新", check: "检查更新", checking: "正在检查更新…", upToDate: "你的电脑已是最新版本", avail: "北风 OS 15.2 现已推出", updNow: "立即更新", downloading: "正在下载北风 OS 15.2…", ready: "需要重新启动以完成安装。", restart: "立即重新启动", later: "稍后",
+    storageAvail: "可用 212.4 GB，共 494.4 GB", apps: "应用程序", docsL: "文稿", photos: "照片", system: "系统数据", name: "名称", model: "型号", chip: "芯片", memory: "内存", osv: "北风 OS", serial: "序列号",
+    addInput: "添加输入法", noResults: "无结果", updNote: "有可用的软件更新。", hourL: "1小时", min: "分钟" },
+};
+const T = D[K.lang] || D.en;
+const $ = (s) => document.querySelector(s);
+const NAV = [["wifi", "wifi", "#1a73e8"], ["bluetooth", "bluetooth", "#1a73e8"], ["network", "globe", "#1a73e8"], null, ["notifications", "bell", "#e53935"], ["sound", "volume", "#e53935"], ["focus", "moon", "#5e35b1"], null,
+  ["general", "settings", "#757575"], ["appearance", "eye", "#212121"], ["displays", "sun", "#1a73e8"], ["battery", "battery", "#43a047"], ["privacy", "shield", "#1a73e8"], ["keyboard", "keyboard", "#757575"], ["datetime", "clock", "#757575"]];
+const APPS = [["mail", "Mail", "邮件"], ["calendar", "Calendar", "日历"], ["chat", "Chat", "聊天"], ["shop", "Marketly", "优选商城"], ["docs", "Docs", "文档"], ["drive", "Drive", "云盘"]];
+const NETS = [["home", "Home-5G", true, ""], ["office", "Office-Guest", true, ""], ["airport", "Airport_Free", false, ""]];
+const OTHER = [["coffee", "CoffeeHouse", true, "latte2026"], ["guest", "Northwind-Guest", true, "Maple-2026"], ["neighbor", "Neighbor_2G", true, "x"], ["xfinity", "xfinitywifi", false, ""]];
+const LANGS = [["ja", "Japanese", "日语"], ["ko", "Korean", "韩语"], ["fr", "French", "法语"], ["de", "German", "德语"], ["es", "Spanish", "西班牙语"], ["it", "Italian", "意大利语"], ["ru", "Russian", "俄语"]];
+const LOCAPPS = [["weather", "Weather", "天气"], ["maps", "Maps", "地图"], ["calendar", "Calendar", "日历"], ["camera", "Camera Pro", "专业相机"], ["ride", "Rideshare", "打车"]];
+const TZ = [["la", "Los Angeles – United States", "洛杉矶 - 美国"], ["ny", "New York – United States", "纽约 - 美国"], ["london", "London – United Kingdom", "伦敦 - 英国"], ["sh", "Shanghai – China", "上海 - 中国"], ["tokyo", "Tokyo – Japan", "东京 - 日本"]];
+const V = { wifi: true, network: "home", known: ["home", "office", "airport"], bluetooth: true, bt: { buds: true, keys: false }, dnd: false, dndUntil: "manual", volume: 60, mute: false, alertVolume: 70, startup: true,
+  brightness: 70, autoBright: true, nightShift: false, nsSchedule: "off", appearance: "light", lowPower: "never", optimized: true, location: true, locApps: { weather: true, maps: true, calendar: true, camera: false, ride: true },
+  notif: Object.fromEntries(APPS.map(([a]) => [a, { allow: true, style: "banners" }])), previews: "always", inputs: ["en", "pinyin"], clock24: false, autoTime: true, tz: K.zh ? "sh" : "la" };
+const S = { page: K.q.get("setpage") || "general", sub: null, scanning: true, pw: null, update: { state: "idle", progress: 0 }, search: "", results: null, inputsDlg: null, addPick: null };
+const sw = (key, on, r) => `<span class="switch ${on ? "on" : ""}" data-r="${r || "sw_" + key}" data-sw="${key}"></span>`;
+const selb = (r, label) => `<button class="selb" data-r="${r}" data-sel="${r}">${label} ${K.icon("down", 12)}</button>`;
+const rowx = (lbl, ctl, sub = "") => `<div class="rowx"><div class="lbl">${lbl}${sub ? `<div class="sub">${sub}</div>` : ""}</div>${ctl}</div>`;
+const link = (page, lbl, r, right = "") => `<div class="rowx link" data-r="${r || "go_" + page}" data-go="${page}"><div class="lbl">${lbl}</div>${right}<span class="muted">${K.icon("right", 16)}</span></div>`;
+const slider = (key, v, r) => `<div class="slider" data-r="${r}" data-slider="${key}"><div class="tr"></div><div class="fl" style="width:${v}%"></div>${[0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100].map((t) => `<span class="tk" style="left:${t}%" data-r="${r}_tick_${t}"></span>`).join("")}<div class="th" style="left:${v}%" data-r="${r}_thumb"></div></div>`;
+const nm = (arr, id) => { const x = arr.find((a) => a[0] === id); return x ? (K.zh && x[2] ? x[2] : x[1]) : id; };
+function side() {
+  $("#side").innerHTML = `<label class="sb" data-r="search_box">${K.icon("search", 14)}<input id="search" data-r="search" placeholder="${T.search}" autocomplete="off" value="${K.esc(S.search)}"><div class="res" id="res" hidden></div></label>
+    <div class="acct">${K.avatar(K.me.name, "lg")}<div><b>${T.acct}</b><div class="small muted">${T.acctS}</div></div></div>` +
+    NAV.map((n) => n ? `<div class="nv ${S.page === n[0] ? "on" : ""}" data-r="nav_${n[0]}" data-go="${n[0]}"><span class="ico" style="background:${n[2]}">${K.icon(n[1], 14)}</span>${T[n[0]]}</div>` : `<div class="gap"></div>`).join("");
+  const inp = $("#search");
+  inp.addEventListener("input", () => { S.search = inp.value; searchRes(); K.report(); });
+  inp.addEventListener("keydown", (e) => { if (e.key === "Enter" && S.results && S.results.length) { go(S.results[0][0], S.results[0][1]); } });
+  searchRes();
+}
+const INDEX = () => [["wifi", null, T.wifi], ["bluetooth", null, T.bluetooth], ["notifications", null, T.notifications], ["sound", null, `${T.sound} ${T.output}`], ["focus", null, `${T.focus} ${T.dnd}`],
+  ["appearance", null, `${T.appearance} ${T.dark} ${T.light}`], ["displays", null, `${T.displays} ${T.brightness}`], ["displays", "nightshift", T.nightshift], ["battery", null, `${T.battery} ${T.lowPower}`],
+  ["privacy", "location", T.location], ["keyboard", null, `${T.keyboard} ${T.inputs}`], ["datetime", null, `${T.datetime} ${T.clock24} ${T.tz}`], ["general", "update", T.update], ["general", "storage", T.storage], ["general", "about", T.about]];
+function searchRes() {
+  const box = $("#res");
+  const q = S.search.trim().toLowerCase();
+  S.results = q ? INDEX().filter(([, , text]) => text.toLowerCase().includes(q)) : null;
+  box.hidden = !S.results;
+  if (S.results) box.innerHTML = S.results.length ? S.results.map(([p, sub, text]) => `<div data-r="sr_${sub || p}" data-go="${p}" data-sub="${sub || ""}">${K.esc(sub ? T[sub] : T[p])}</div>`).join("") : `<div class="muted">${T.noResults}</div>`;
+}
+function pageHtml() {
+  const p = S.page, sub = S.sub;
+  if (p === "wifi") {
+    const known = V.known.map((id) => { const n = NETS.find((x) => x[0] === id) || OTHER.find((x) => x[0] === id); return rowx(`<span class="net">${K.icon("wifi", 16)}${K.esc(n[1])}${V.network === id && V.wifi ? `<span class="small" style="color:#188038">${T.connected}</span>` : ""}</span>`,
+      `${n[2] ? K.icon("lock", 13) : ""}<button class="ib sm" data-r="kn_more_${id}" data-knmore="${id}">${K.icon("moreh", 16)}</button>`); }).join("");
+    const others = S.scanning ? `<div class="rowx"><span class="muted">${T.searching}</span></div>` : OTHER.filter((n) => !V.known.includes(n[0])).map((n) => rowx(`<span class="net">${K.icon("wifi", 16)}${K.esc(n[1])}</span>`,
+      `${n[2] ? K.icon("lock", 13) : ""}<button class="btn jb" style="height:24px" data-r="join_${n[0]}" data-join="${n[0]}">${T.connect}</button>`)).join("");
+    return `<div class="grp">${rowx(`<b>${T.wifi}</b>`, sw("wifi", V.wifi))}${V.wifi ? rowx(`<span class="net">${K.icon("wifi", 16)}<b>${nm(NETS.concat(OTHER), V.network)}</b></span>`, `<span class="small" style="color:#188038">${T.connected}</span><button class="btn" style="height:24px" data-r="wifi_details">${T.details}</button>`) : ""}</div>
+      ${V.wifi ? `<div class="gh">${T.known}</div><div class="grp">${known}</div><div class="gh">${T.other}</div><div class="grp">${others}</div>` : ""}`;
+  }
+  if (p === "bluetooth") return `<div class="grp">${rowx(`<b>${T.bluetooth}</b>`, sw("bluetooth", V.bluetooth))}</div>${V.bluetooth ? `<div class="gh">${T.myDevices}</div><div class="grp">${[["buds", K.zh ? "陈晓的耳机" : "Alex's Buds"], ["keys", "MX Keys"]].map(([id, n]) =>
+    rowx(`${K.icon(id === "buds" ? "headphones" : "keyboard", 16)} ${n}`, `<span class="small muted">${V.bt[id] ? T.connected : T.notConnected}</span><button class="btn" style="height:24px" data-r="bt_${id}" data-bt="${id}">${V.bt[id] ? T.disconnect : T.connect}</button>`)).join("")}</div>
+    <div class="gh">${T.nearby}</div><div class="grp"><div class="rowx"><span class="muted">${T.searching}</span></div></div>` : ""}`;
+  if (p === "notifications" && sub) { const a = APPS.find((x) => x[0] === sub), n = V.notif[sub];
+    return `<div class="grp">${rowx(`<b>${T.allowN}</b>`, sw(`notif_${sub}`, n.allow, `sw_notif_${sub}`))}${n.allow ? rowx(T.style, `<span class="row" style="gap:6px">${["banners", "alerts"].map((s) => `<button class="btn ${n.style === s ? "primary" : ""}" style="height:26px" data-r="style_${sub}_${s}" data-style="${sub}|${s}">${T[s + "L"]}</button>`).join("")}</span>`) + rowx(T.playSound, sw(`nsound_${sub}`, true, `sw_nsound_${sub}`)) : ""}</div>`; }
+  if (p === "notifications") return `<div class="grp">${rowx(T.previews, selb("sel_previews", T[V.previews]))}</div><div class="gh">${T.appN}</div><div class="grp">${APPS.map(([id, en, zh]) => link(id, `${K.zh ? zh : en}<div class="sub">${V.notif[id].allow ? T[V.notif[id].style + "L"] : T.off}</div>`, `go_notif_${id}`)).join("")}</div>`;
+  if (p === "sound") return `<div class="grp">${rowx(T.output, `<span class="muted">${K.icon("volume", 14)}</span>${slider("volume", V.volume, "vol")}`)}${rowx(T.mute, sw("mute", V.mute))}${rowx(T.alert, slider("alertVolume", V.alertVolume, "alertvol"))}</div><div class="grp">${rowx(T.startup, sw("startup", V.startup))}</div>`;
+  if (p === "focus") return `<div class="grp">${rowx(`<b>${T.dnd}</b>`, sw("dnd", V.dnd))}${V.dnd ? rowx(T.until, selb("sel_dnd_until", T[{ hour: "forHour", evening: "evening", tomorrow: "tomorrow", manual: "manually" }[V.dndUntil]])) : ""}</div>`;
+  if (p === "appearance") return `<div class="grp"><div class="rowx"><div class="lbl">${T.appearance}</div></div><div class="cards">${[["light", "#fff"], ["dark", "#2b2b2f"], ["auto", "linear-gradient(90deg,#fff 50%,#2b2b2f 50%)"]].map(([k, bg]) =>
+    `<div class="card2 ${V.appearance === k ? "on" : ""}" data-r="ap_${k}" data-ap="${k}"><div class="pv" style="background:${bg};box-shadow:inset 0 0 0 1px #ccc"></div>${T[k]}</div>`).join("")}</div>${rowx(T.accent, `<span class="row" style="gap:6px">${["#1a73e8", "#9c27b0", "#e91e63", "#f44336", "#ff9800", "#4caf50", "#607d8b"].map((c, i) => `<span data-r="accent_${i}" style="width:16px;height:16px;border-radius:8px;background:${c}"></span>`).join("")}</span>`)}</div>`;
+  if (p === "displays" && sub === "nightshift") return `<div class="grp">${rowx(T.nsSched, selb("sel_ns_schedule", T[V.nsSchedule]))}${rowx(T.nsNow, sw("nightShift", V.nightShift, "sw_nightshift"))}</div>`;
+  if (p === "displays") return `<div class="grp">${rowx(T.brightness, slider("brightness", V.brightness, "bright"))}${rowx(T.autoBright, sw("autoBright", V.autoBright))}</div><div class="grp">${link("nightshift", T.nightshift, "go_nightshift", `<span class="small muted">${V.nightShift ? T.nsNow : T[V.nsSchedule]}</span>`)}</div>`;
+  if (p === "battery") return `<div class="grp">${rowx(T.lowPower, selb("sel_lowpower", T[{ never: "neverOpt", always: "alwaysOpt", battery: "onBattery" }[V.lowPower]]))}${rowx(T.health, `<span class="muted">${T.normal}</span>`)}${rowx(T.optimized, sw("optimized", V.optimized))}</div>`;
+  if (p === "privacy" && sub === "location") return `<div class="grp">${rowx(`<b>${T.locServ}</b>`, sw("location", V.location))}</div><div class="small muted" style="margin:0 4px 8px">${T.locNote}</div><div class="grp">${LOCAPPS.map(([id, en, zh]) => rowx(K.zh ? zh : en, sw(`loc_${id}`, V.locApps[id] && V.location, `sw_loc_${id}`))).join("")}</div>`;
+  if (p === "privacy") return `<div class="grp">${link("location", T.location, "go_location", `<span class="small muted">${V.location ? "On" : T.off}</span>`)}${link("camera", K.zh ? "摄像头" : "Camera", "go_camera")}${link("mic", K.zh ? "麦克风" : "Microphone", "go_mic")}</div>`;
+  if (p === "keyboard") return `<div class="grp">${rowx(T.keyRepeat, slider("keyRepeat", 70, "keyrep"))}</div><div class="grp">${rowx(`${T.inputs}<div class="sub">${V.inputs.map((x) => x === "en" ? (K.zh ? "英文" : "English – U.S.") : x === "pinyin" ? (K.zh ? "拼音 - 简体" : "Pinyin – Simplified") : nm(LANGS, x)).join(", ")}</div>`, `<button class="btn" style="height:26px" data-r="edit_inputs" data-act="inputs">${T.edit}</button>`)}</div>`;
+  if (p === "datetime") return `<div class="grp">${rowx(T.autoTime, sw("autoTime", V.autoTime))}${rowx(T.clock24, sw("clock24", V.clock24, "sw_24h"))}${rowx(T.tz, selb("sel_tz", nm(TZ, V.tz)))}</div>`;
+  if (p === "general" && sub === "about") return `<div class="grp">${[[T.name, K.zh ? "陈晓的笔记本" : "Alex's Laptop"], [T.chip, "N3 Pro"], [T.memory, "32 GB"], [T.osv, "15.1"], [T.serial, "NW7Q2K9X4M"]].map(([a, b]) => rowx(a, `<span class="muted">${b}</span>`)).join("")}</div>`;
+  if (p === "general" && sub === "storage") return `<div class="grp" style="padding:14px"><b>Macintosh HD</b><div class="small muted" data-r="storage_avail">${T.storageAvail}</div><div class="bar2"><div style="width:12%;background:#e53935"></div><div style="width:20%;background:#fb8c00"></div><div style="width:15%;background:#fdd835"></div><div style="width:10%;background:#9e9e9e"></div></div>
+    ${[[T.apps, "61.2 GB"], [T.docsL, "98.4 GB"], [T.photos, "71.9 GB"], [T.system, "50.5 GB"]].map(([a, b]) => `<div class="row" style="justify-content:space-between;padding:4px 0"><span>${a}</span><span class="muted">${b}</span></div>`).join("")}</div>`;
+  if (p === "general" && sub === "update") { const u = S.update;
+    const body = u.state === "idle" ? `<button class="btn" data-r="check_update" data-act="check">${T.check}</button>` : u.state === "checking" ? `<span class="row" style="gap:10px"><span class="spinner" style="width:18px;height:18px;border-width:2px"></span>${T.checking}</span>`
+      : u.state === "available" ? `<div><b>${T.avail}</b></div><button class="btn primary" style="margin-top:8px" data-r="update_now" data-act="updateNow">${T.updNow}</button>`
+      : u.state === "downloading" ? `<div>${T.downloading}</div><div class="prog2" style="margin-top:8px"><div style="width:${u.progress}%"></div></div>` : `<div>${T.ready}</div><div class="row" style="gap:8px;margin-top:8px"><button class="btn" data-r="restart_later" data-act="noop">${T.later}</button><button class="btn primary" data-r="restart_now" data-act="restart">${T.restart}</button></div>`;
+    return `<div class="grp" style="padding:16px">${body}</div><div class="grp">${rowx(T.autoUpd, `<span class="muted small">On</span>`)}</div>`; }
+  if (p === "general") return `<div class="grp">${link("about", T.about)}${link("update", T.update, "go_update", S.update.state === "available" ? `<span class="badge">1</span>` : "")}${link("storage", T.storage)}</div><div class="grp">${link("datetime_link", T.datetime, "go_datetime")}</div>`;
+  return `<div class="grp"><div class="rowx muted">—</div></div>`;
+}
+function render() {
+  side();
+  const title = S.sub ? T[S.sub] || nm(APPS, S.sub) : T[S.page];
+  $("#ph").innerHTML = `<button class="ib sm" data-r="back" data-act="back" ${S.sub ? "" : 'style="opacity:.3"'}>${K.icon("left", 16)}</button><button class="ib sm" data-r="fwd" style="opacity:.3">${K.icon("right", 16)}</button><span>${K.esc(title)}</span>`;
+  $("#content").innerHTML = pageHtml();
+  K.report();
+}
+function go(page, sub) {
+  if (page === "datetime_link") { page = "datetime"; sub = null; }
+  if (["about", "update", "storage"].includes(page)) { sub = page; page = "general"; }
+  if (page === "nightshift") { sub = "nightshift"; page = "displays"; }
+  if (page === "location") { sub = "location"; page = "privacy"; }
+  if (APPS.some((a) => a[0] === page)) { sub = page; page = "notifications"; }
+  S.page = page; S.sub = sub || null; S.search = ""; S.results = null;
+  if (page === "wifi") { S.scanning = true; K.after(K.lag(1200), () => { S.scanning = false; if (S.page === "wifi") render(); }); }
+  render();
+}
+function applyPrefs() {
+  if (!K.os) return;
+  K.os.setPref("dark", V.appearance === "dark");
+  K.os.setPref("clock24", V.clock24);
+  K.os.setPref("dnd", V.dnd);
+  K.os.setPref("wifi", V.wifi);
+  K.os.setPref("volume", V.mute ? 0 : V.volume);
+  K.os.setPref("muted", Object.fromEntries(APPS.map(([a]) => [a, !V.notif[a].allow])));
+}
+function toggle(key) {
+  if (key.startsWith("notif_")) { const a = key.slice(6); V.notif[a].allow = !V.notif[a].allow; }
+  else if (key.startsWith("loc_")) { const a = key.slice(4); V.locApps[a] = !V.locApps[a]; }
+  else if (key.startsWith("nsound_")) { }
+  else V[key] = !V[key];
+  if (key === "dnd" && V.dnd) V.dndUntil = "manual";
+  applyPrefs(); render();
+}
+function slide(key, el, x) {
+  const b = el.getBoundingClientRect();
+  V[key] = Math.round(Math.max(0, Math.min(100, ((x - b.left) / b.width) * 100)));
+  applyPrefs(); render();
+}
+function selMenu(r, anchor) {
+  const opts = { sel_dnd_until: ["dndUntil", [["hour", T.forHour], ["evening", T.evening], ["tomorrow", T.tomorrow], ["manual", T.manually]]],
+    sel_ns_schedule: ["nsSchedule", [["off", T.off], ["sunset", T.sunset], ["custom", T.custom]]], sel_lowpower: ["lowPower", [["never", T.neverOpt], ["always", T.alwaysOpt], ["battery", T.onBattery]]],
+    sel_tz: ["tz", TZ.map((t) => [t[0], K.zh ? t[2] : t[1]])], sel_previews: ["previews", [["always", T.always], ["whenUnlocked", T.whenUnlocked], ["never", T.never]]] }[r];
+  const [key, list] = opts;
+  K.menu(anchor, list.map(([v, label]) => ({ r: `opt_${key}_${v}`, label, check: V[key] === v, onClick: () => { V[key] = v; applyPrefs(); render(); } })), { r: `menu_${key}` });
+}
+function joinDialog(id) {
+  const n = OTHER.find((x) => x[0] === id);
+  if (!n[2]) { V.network = id; if (!V.known.includes(id)) V.known.push(id); render(); return; }
+  S.pw = { id, error: false };
+  const d = K.dialog({ title: T.pwT.replace("{n}", n[1]), r: "wifi_password", width: 420, html: `<div class="row" style="gap:10px"><label style="width:70px" class="muted">${T.pw}</label><input class="field" type="text" style="-webkit-text-security:disc" id="pw_input" data-r="pw_input" autocomplete="off"></div>
+    <label class="row small" style="gap:8px;margin:10px 0 0 80px;cursor:pointer" data-r="pw_show"><input type="checkbox" id="pw_show">${T.show}</label><div class="err small" id="pw_err" style="color:#d93025;margin:6px 0 0 80px"></div>`,
+    buttons: [{ label: T.cancel, r: "pw_cancel", cancel: true }, { label: T.join, r: "pw_join", kind: "primary", onClick: () => {
+      const v = $("#pw_input").value;
+      if (v !== n[3]) { S.pw.error = true; $("#pw_err").textContent = T.wrong; K.report(); return false; }
+      V.network = id; if (!V.known.includes(id)) V.known.push(id); render();
+    } }], onClose: () => { S.pw = null; } });
+  d.querySelector("#pw_show").addEventListener("change", (e) => { $("#pw_input").style.webkitTextSecurity = e.target.checked ? "none" : "disc"; });
+  $("#pw_input").addEventListener("keydown", (e) => { if (e.key === "Enter") d.querySelector('[data-r="pw_join"]').click(); });
+  setTimeout(() => { $("#pw_input").focus(); K.report(); }, 0);
+}
+function inputsDialog() {
+  S.inputsDlg = "list";
+  const draw = () => {
+    const box = K.dlg.el.querySelector(".dbody");
+    if (S.inputsDlg === "list") box.innerHTML = `<div class="grp" style="margin:0">${V.inputs.map((x) => `<div class="rowx" data-r="inp_${x}">${x === "en" ? (K.zh ? "英文" : "English – U.S.") : x === "pinyin" ? (K.zh ? "拼音 - 简体" : "Pinyin – Simplified") : nm(LANGS, x)}</div>`).join("")}</div>
+      <div class="row" style="gap:4px;margin-top:6px"><button class="ib sm" data-r="inp_add" data-inp="add">${K.icon("plus", 16)}</button><button class="ib sm" data-r="inp_remove">${K.icon("minus", 16)}</button></div>`;
+    else box.innerHTML = `<div class="small muted" style="margin-bottom:6px">${T.addInput}</div><div class="grp scroll" style="margin:0;max-height:220px" data-scroll="lang_list" data-r="lang_list">${LANGS.filter((l) => !V.inputs.includes(l[0])).map((l) =>
+      `<div class="rowx link" style="${S.addPick === l[0] ? "background:var(--accent-soft)" : ""}" data-r="lang_${l[0]}" data-lang="${l[0]}">${K.zh ? l[2] : l[1]}</div>`).join("")}</div>
+      <div class="row" style="justify-content:flex-end;gap:8px;margin-top:10px"><button class="btn" data-r="inp_add_cancel" data-inp="back">${T.cancel}</button><button class="btn primary" data-r="inp_add_ok" data-inp="ok">${T.add}</button></div>`;
+    K.report();
+  };
+  const d = K.dialog({ title: T.inputs, r: "inputs", width: 440, html: "", buttons: [{ label: T.done, r: "inp_done", kind: "primary", cancel: true }], onClose: () => { S.inputsDlg = null; S.addPick = null; render(); } });
+  d.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-inp]"), l = e.target.closest("[data-lang]");
+    if (l) { S.addPick = l.dataset.lang; draw(); return; }
+    if (!b) return;
+    const k = b.dataset.inp;
+    if (k === "add") { S.inputsDlg = "add"; S.addPick = null; }
+    else if (k === "back") S.inputsDlg = "list";
+    else if (k === "ok" && S.addPick) { V.inputs.push(S.addPick); S.inputsDlg = "list"; S.addPick = null; }
+    draw();
+  });
+  draw();
+}
+const ACT = {
+  back: () => { if (S.sub) { S.sub = null; render(); } },
+  check: () => { S.update.state = "checking"; render(); K.after(K.lag(1500), () => { S.update.state = "available"; if (S.page === "general") render(); else K.report(); }); },
+  updateNow: () => { S.update.state = "downloading"; S.update.progress = 0; render(); const tick = () => { S.update.progress = Math.min(100, S.update.progress + 10); if (S.update.progress >= 100) { S.update.state = "ready"; render(); return; } if (S.sub === "update") render(); K.after(K.lag(500), tick); }; K.after(K.lag(500), tick); },
+  restart: () => { S.update.state = "restarted"; render(); },
+  inputs: () => inputsDialog(),
+  noop: () => {},
+};
+document.addEventListener("click", (e) => {
+  const t = e.target;
+  const a = t.closest("[data-act]"); if (a) { ACT[a.dataset.act](a.dataset.arg, e); K.report(); return; }
+  const g = t.closest("[data-go]"); if (g) { go(g.dataset.go, g.dataset.sub || null); return; }
+  const s = t.closest("[data-sw]"); if (s) { toggle(s.dataset.sw); return; }
+  const sl = t.closest("[data-sel]"); if (sl) { selMenu(sl.dataset.sel, sl); return; }
+  const j = t.closest("[data-join]"); if (j) { joinDialog(j.dataset.join); return; }
+  const bt = t.closest("[data-bt]"); if (bt) { V.bt[bt.dataset.bt] = !V.bt[bt.dataset.bt]; render(); return; }
+  const ap = t.closest("[data-ap]"); if (ap) { V.appearance = ap.dataset.ap; applyPrefs(); render(); return; }
+  const st = t.closest("[data-style]"); if (st) { const [x, y] = st.dataset.style.split("|"); V.notif[x].style = y; render(); return; }
+  const km = t.closest("[data-knmore]"); if (km) { const id = km.dataset.knmore; const n = NETS.concat(OTHER).find((x) => x[0] === id);
+    K.menu(km, [{ r: "kn_forget", label: T.forget, onClick: () => K.dialog({ title: T.forgetT.replace("{n}", n[1]), html: T.forgetD, r: "forget", buttons: [{ label: T.cancel, r: "fg_cancel", cancel: true }, { label: T.forgetB, r: "fg_ok", kind: "primary",
+      onClick: () => { V.known = V.known.filter((x) => x !== id); if (V.network === id) V.network = V.known[0] || null; render(); } }] }) }, { r: "kn_autojoin", label: T.autojoin, check: true, onClick: () => {} }], { r: "known_menu", align: "right" }); S.menuFor = id; return; }
+});
+document.addEventListener("mousedown", (e) => { const s = e.target.closest("[data-slider]"); if (s) { e.preventDefault(); slide(s.dataset.slider, s, e.clientX); S.sliding = s.dataset.slider; } });
+document.addEventListener("mousemove", (e) => { if (S.sliding) { const s = document.querySelector(`[data-slider="${S.sliding}"]`); if (s) slide(S.sliding, s, e.clientX); } });
+document.addEventListener("mouseup", () => { S.sliding = null; });
+K.state = () => ({ page: S.page, sub: S.sub, search: S.search, results: S.results ? S.results.map((r) => r[1] || r[0]) : null, scanning: S.scanning, pw: S.pw && { id: S.pw.id, error: S.pw.error, text: $("#pw_input") ? $("#pw_input").value : "" },
+  update: { ...S.update }, inputsDlg: S.inputsDlg, addPick: S.addPick, menuFor: K.menuOpen ? S.menuFor : null, values: JSON.parse(JSON.stringify(V)) });
+K.on("activate", (d) => { if (d && (d.page || d.note)) go(d.page || d.note); });
+K.start(async () => {
+  await K.people();
+  if (K.os) { const p = K.os.prefs; V.appearance = p.dark ? "dark" : "light"; V.clock24 = !!p.clock24; V.dnd = !!p.dnd; }
+  go(S.page);
+  K.at(Number(K.q.get("updnote") ?? 40) * 1000, () => { K.notify({ title: T.update, body: T.updNote, open: "update" }); });
+});
+</script>
+</body></html>

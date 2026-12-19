@@ -327,6 +327,7 @@ async def run_episode(ctx: Context, task: Task, cfg: Config, rep: int, workdir: 
     gate = FreshnessGate(cfg.gate, cfg.render_margin)
     commands: list[Logged] = []
     state = {"last_activity": time.time(), "finish": None, "busy": False}
+    said: list[str] = []
     cancelled: set[str] = set()
 
     async def apply() -> None:
@@ -348,6 +349,9 @@ async def run_episode(ctx: Context, task: Task, cfg: Config, rep: int, workdir: 
                 gate.applied(command, done.finished, frame_key)
                 if command["type"] == "computer.finish":
                     state["finish"] = done.finished
+                if command["type"] == "computer.label":
+                    said.append(command.get("text", ""))
+                    ctx.world.annotate(SID, said=list(said))
                 result = {"command_id": log.command_id, "status": done.status}
                 if done.code:
                     result["code"] = done.code
@@ -356,18 +360,22 @@ async def run_episode(ctx: Context, task: Task, cfg: Config, rep: int, workdir: 
 
     worker = asyncio.create_task(apply())
     hard_end = speech_end + cfg.max_after_speech
-    cue: dict[str, float] | None = None
+    pending = list(task.cues())
+    spoken: list[dict[str, float]] = []
     while True:
         await asyncio.sleep(0.1)
         now = time.time()
-        if task.cue and cue is None and now > speech_end + task.cue_delay:
+        if pending and now > (spoken[-1]["end"] if spoken else speech_end + task.cue_delay):
             seen = observe()
-            if seen is not None and (task.cue_when is None or task.cue_when(seen)):
-                start, end = audio.say(ctx.clips[task.cue])
-                ctx.world.annotate(SID, cue=True)
-                cue = {"start": start, "end": end}
-                hard_end = max(hard_end, end + cfg.max_after_speech)
-                state["last_activity"] = end
+            text, when = pending[0]
+            if seen is not None and (when is None or when(seen)):
+                start, end = audio.say(ctx.clips[text])
+                pending.pop(0)
+                spoken.append({"start": start, "end": end})
+                ctx.world.annotate(SID, cue=len(spoken))
+                heard = max(end, now + end - start)
+                hard_end = max(hard_end, heard + cfg.max_after_speech)
+                state["last_activity"] = heard
         if now >= hard_end:
             break
         if commands and queue.empty() and not state["busy"] and now - state["last_activity"] >= cfg.quiet and now > speech_end + 2:
@@ -409,7 +417,7 @@ async def run_episode(ctx: Context, task: Task, cfg: Config, rep: int, workdir: 
                       "gate": c.gate, "status": c.status, "code": c.code, "grade": c.grade, "target": c.target,
                       "capture_error_ms": None if c.captured is None or not sent else min(abs(c.captured - t) for t in sent) * 1000, "reason": c.reason, "slow": c.slow, "repeat": c.repeat, "age_ms": c.age_ms}
                      for c in commands],
-        "speech_end": speech_end, "cue": cue, "grade": result, "tracked": tracked, "unit_timings": [{k: t[k] for k in ("index", "prefill_ms", "first_text_ms", "generate_ms", "behind", "text", "early")} for t in timings if t["text"] or t["generate_ms"] > 50],
+        "speech_end": speech_end, "cue": spoken[0] if spoken else None, "cues": spoken, "grade": result, "tracked": tracked, "unit_timings": [{k: t[k] for k in ("index", "prefill_ms", "first_text_ms", "generate_ms", "behind", "text", "early")} for t in timings if t["text"] or t["generate_ms"] > 50],
         "final_state": None if final is None else {k: v for k, v in final.state.items() if k != "clicks"},
         "history": [[t, o.vt, o.state, o.rects] for t, o in history if o is not None],
     }
