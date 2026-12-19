@@ -18,6 +18,7 @@ class Encoder:
     header = (2,)
 
     def __init__(self, model, processor, config):
+        self.readout = (1, 6) if config.layout == "segments" else ()
         self.audio_seen = []
         self.results_seen = []
 
@@ -80,6 +81,8 @@ def setup(monkeypatch):
 
 def run(policy, line, frame=None, audio=None, interrupt=False):
     policy.model.llm.tokens = [*map(ord, line), 1]
+    if policy._stream.readout:
+        policy.model.llm.tokens.insert(0, 0)
     policy.prefill(audio, frame, 1.25)
     if interrupt:
         policy.interrupt()
@@ -165,18 +168,162 @@ def test_rebuild_reuses_visual_projection_without_reencoding_the_image(setup):
     assert policy._cache == [2, 3, 4, 5, *map(ord, WAIT), 1]
 
 
-def test_export_loads_only_matching_layout_and_merges_once(setup, tmp_path, monkeypatch):
+def test_segmented_replay_keeps_only_observations_and_actions_across_late_results_and_resets(setup):
+    policy = backend.NativeBackend(layout="segments")
+    frame = Image.new("RGB", (20, 15))
+    for _ in range(2):
+        policy.reset("")
+        assert not policy.trace and policy._cache is policy._next is None
+        assert run(policy, WAIT, frame) == [Listening()]
+        assert policy._cache == [2, 3, 4, 5]
+        assert run(policy, "finish", frame, np.array([0.5], np.float32)) == [Text("finish"), TurnEnd()]
+        action = [2, 3, 4, 5, 5, 1, 6, *map(ord, "finish"), 1]
+        assert policy._cache == action
+        assert run(policy, WAIT, frame) == [Listening()]
+        assert policy._cache == [*action, 3, 5]
+        policy.add_text("late")
+        assert run(policy, WAIT, frame, np.empty(0, np.float32)) == [Listening()]
+        assert policy._cache == [*action, 3, 5, 1, 3, 5]
+        assert policy._stream.encoder.results_seen == [(), (), ("late",)]
+        assert policy._stream.encoder.audio_seen == [[], [0.5], [], []]
+        assert [r["input_tokens"] for r in policy.trace] == [4, 1, 2, 3]
+        assert [r["observed_tokens"] for r in policy.trace] == [4, 5, 16, 19]
+        assert [r["cache_tokens"] for r in policy.trace] == [4, 14, 16, 19]
+        assert [r["vision_encoded"] for r in policy.trace] == [True, False, False, False]
+        assert all(not r["invalid"] and not r["interrupted"] for r in policy.trace)
+        policy.interrupt()
+        policy.add_text("stale")
+    backend.load_base.assert_called_once()
+
+
+def test_segmented_mid_token_interrupt_preserves_late_result_for_next_observation(setup, monkeypatch):
+    policy = backend.NativeBackend(layout="segments")
+    policy.reset("")
+    audio = policy._stream.encoder.audio
+    forward = policy._forward
+
+    def observe(samples):
+        policy.add_text("late")
+        return audio(samples)
+
+    def stop_on_first_token(**inputs):
+        token = forward(**inputs)
+        if policy._cache[-1] == ord("f"):
+            policy.interrupt()
+        return token
+
+    with monkeypatch.context() as patch:
+        patch.setattr(policy._stream.encoder, "audio", observe)
+        patch.setattr(policy, "_forward", stop_on_first_token)
+        assert run(policy, "finish") == []
+    record = policy.trace[-1]
+    assert record["interrupted"] and not record["terminated"] and not record["invalid"]
+    assert record["raw"] == "f" and record["output_tokens"] == 1
+    assert policy._cache == [2, 3, 5]
+    assert run(policy, WAIT) == [Listening()]
+    assert policy._stream.encoder.results_seen == [(), ("late",)]
+    assert policy._cache == [2, 3, 5, 1, 3, 5]
+
+
+def test_segmented_rebuild_replays_observations_without_rerunning_vision(setup):
+    policy = backend.NativeBackend(layout="segments")
+    policy.config = backend.LayoutConfig(layout="segments", context=24, max_output=10)
+    policy.reset("")
+    frame = Image.new("RGB", (20, 15))
+    for line in ("finish", WAIT, WAIT):
+        run(policy, line, frame)
+    assert [r["reset"] for r in policy.trace] == [True, True, False]
+    assert [r["vision_encoded"] for r in policy.trace] == [True, False, False]
+    assert [r["vision_tokens"] for r in policy.trace] == [1, 1, 0]
+    assert policy._cache == [2, 3, 4, 5, 5]
+    assert len(policy._cache) == policy._stream.used == policy.trace[-1]["cache_tokens"]
+
+
+@pytest.mark.parametrize("line", ["", "click Submit", "click 5,6\nfinish", "say " + "a" * 44, "say ~", "<wait><|tts_eos|>"])
+def test_segmented_rejects_invalid_control_and_unterminated_outputs_without_committing_wait(setup, line):
+    policy = backend.NativeBackend(layout="segments")
+    policy.reset("")
+    policy._stream.encoder.control_ids = {1, ord("~")}
+    decode = MagicMock(side_effect=policy.processor.tokenizer.decode)
+    policy.processor.tokenizer.decode = decode
+    assert run(policy, line) == [Listening()]
+    record = policy.trace[-1]
+    assert record["invalid"] and not record["interrupted"] and record["line"] == WAIT
+    assert record["terminated"] == (len(line) < 48) and record["raw"] == line.replace("~", "a")
+    assert not decode.call_args.kwargs["skip_special_tokens"] and not decode.call_args.kwargs["clean_up_tokenization_spaces"]
+    assert policy._cache == [2, 3, 5]
+    assert run(policy, WAIT) == [Listening()]
+    assert policy._cache == [2, 3, 5, 5]
+
+
+def test_segmented_noncanonical_action_rewrites_only_answer_before_next_step(setup):
+    policy = backend.NativeBackend(layout="segments")
+    policy.reset("")
+    policy.processor.tokenizer.decode = lambda ids, **kw: "".join(map(chr, ids)).replace("#", "say")
+    assert run(policy, "# hi") == [Text("say hi"), TurnEnd()]
+    expected = [2, 3, 5, 1, 6, *map(ord, "say hi"), 1]
+    assert policy._cache == expected
+    record = policy.trace[-1]
+    assert record["raw"] == record["line"] == "say hi" and record["output_tokens"] == 5
+    assert record["cache_tokens"] == policy._stream.used == len(expected)
+    assert run(policy, WAIT) == [Listening()]
+    assert not policy.trace[-1]["reset"] and policy._cache == [*expected, 3, 5]
+
+
+@pytest.mark.parametrize("layout", ["turns", "segments"])
+@pytest.mark.parametrize("when", ["before", "during", "after"])
+def test_interrupt_at_commit_boundary_keeps_trace_cache_and_dispatch_consistent(setup, layout, when, monkeypatch):
+    policy = backend.NativeBackend(layout=layout)
+    policy.reset("")
+    decode = policy.processor.tokenizer.decode
+    finish = policy._stream.finish
+
+    def decoding(*args, **kwargs):
+        policy.interrupt()
+        return decode(*args, **kwargs)
+
+    def committing(*args, **kwargs):
+        result = finish(*args, **kwargs)
+        policy.interrupt()
+        return result
+
+    with monkeypatch.context() as patch:
+        if when == "during":
+            patch.setattr(policy.processor.tokenizer, "decode", decoding)
+        if when == "after":
+            patch.setattr(policy._stream, "finish", committing)
+        events = run(policy, "finish", interrupt=when == "before")
+    committed = when == "after"
+    record = policy.trace[-1]
+    assert events == ([Text("finish"), TurnEnd()] if committed else [])
+    assert record["interrupted"] != committed and not record["invalid"]
+    assert record["raw"] == ("" if when == "before" else "finish")
+    assert record["line"] == ("finish" if committed else WAIT)
+    suffix = [*policy._stream.readout, *map(ord, "finish"), 1] if committed else []
+    if not committed and layout == "turns":
+        suffix = [*map(ord, WAIT), 1]
+    assert policy._cache == [2, 3, 5, *suffix]
+    assert record["cache_tokens"] == policy._stream.used == len(policy._cache)
+    assert run(policy, "press tab") == [Text("press tab"), TurnEnd()]
+
+
+@pytest.mark.parametrize("layout, other", [("turns", "segments"), ("segments", "turns")])
+def test_export_loads_only_matching_layout_and_merges_once(setup, tmp_path, monkeypatch, layout, other):
     peft = MagicMock()
     monkeypatch.setitem(sys.modules, "peft", peft)
-    backend.LayoutConfig(history_seconds=1).save(tmp_path)
+    backend.LayoutConfig(history_seconds=1, layout=layout).save(tmp_path)
     (tmp_path / "adapter").mkdir()
     (tmp_path / "adapter" / "adapter_model.safetensors").touch()
     with pytest.raises(ValueError):
-        backend.NativeBackend(checkpoint=tmp_path, step_seconds=0.1)
+        backend.NativeBackend(checkpoint=tmp_path, layout=layout, step_seconds=0.1)
+    with pytest.raises(ValueError, match="checkpoint layout"):
+        backend.NativeBackend(checkpoint=tmp_path, layout=other)
+    with pytest.raises(ValueError, match="unknown native layout"):
+        backend.NativeBackend(layout="auto")
     backend.load_base.assert_not_called()
     llm = setup.llm
-    policy = backend.NativeBackend(checkpoint=tmp_path)
-    assert policy.config.history_seconds == 1
+    policy = backend.NativeBackend(checkpoint=tmp_path, layout=layout)
+    assert policy.config.history_seconds == 1 and policy.config.layout == layout
     peft.PeftModel.from_pretrained.assert_called_once_with(llm, str(tmp_path / "adapter"))
     assert policy.model.llm is peft.PeftModel.from_pretrained.return_value.merge_and_unload.return_value
 
