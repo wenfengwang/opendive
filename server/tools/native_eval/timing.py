@@ -8,6 +8,7 @@ from dataclasses import asdict
 
 from closed_loop.report import wilson
 from sd_server.app import CONFIG
+from sd_server.native.layout import WAIT
 
 
 def measured(steps, trace, commands, **counts):
@@ -77,16 +78,29 @@ def rate(k, n):
     return {"k": k, "n": n, "rate": k / n if n else None, "ci95": wilson(k, n) if n else None}
 
 
+def outcome(native):
+    if native["interrupted"]:
+        return "interrupted"
+    if native["invalid"]:
+        return "invalid"
+    if not native["terminated"] or native["raw"] != native["line"]:
+        raise RuntimeError("inconsistent native output trace")
+    return "wait" if native["line"] == WAIT else "non_wait"
+
+
 def summary(rows, seconds):
+    outputs = dict(wait=0, non_wait=0, invalid=0, interrupted=0)
     groups = {k: [] for k in ("all", "audio_only", "vision_encoded", "unknown_vision", "no_audio_or_vision", "action")}
     stages = {k: [] for k in ("encode_ms", "prefill_ms", "decode_ms")}
-    counts = {}
+    counts = {"episodes": 0}
     behind, vision_tokens = [], []
     for row in rows:
+        counts["episodes"] += 1
         for key in ("skipped_units", "folded_units", "stalled_units", "overwritten_samples"):
             if key in row:
                 counts[key] = counts.get(key, 0) + row[key]
         for step in row["steps"]:
+            outputs[outcome(step["native"])] += 1
             groups["all"].append(step["ms"])
             v = step["native"].get("vision_encoded")
             group = "audio_only" if step["audio_samples"] else "no_audio_or_vision"
@@ -100,5 +114,6 @@ def summary(rows, seconds):
                 vision_tokens.append(step["native"]["vision_tokens"])
             behind.append(step["behind"] * 1000)
     return {**counts, "behind_ms": distribution(behind), "vision_tokens": distribution(vision_tokens),
+            "outputs": {k: rate(v, len(groups["all"])) for k, v in outputs.items()},
             "native": {k: distribution(v) for k, v in stages.items()},
             "step_ms": {k: {**distribution(v), "over_budget": rate(sum(x > seconds * 1000 for x in v), len(v))} for k, v in groups.items()}}

@@ -122,9 +122,12 @@ def versions():
     return result
 
 
-def timings(path, unit):
+def timings(path, unit, episodes):
     with path.open() as f:
-        return summary((json.loads(line) for line in f), unit)
+        result = summary((json.loads(line) for line in f), unit)
+    if result["episodes"] != episodes:
+        raise RuntimeError(f"{path}: {result['episodes']} timed episodes but {episodes} scored")
+    return result
 
 
 async def run_part(ctx, part, args, blue):
@@ -132,21 +135,25 @@ async def run_part(ctx, part, args, blue):
     out.mkdir()
     if part == "s1":
         score = await suites.targets(ctx, out)
+        episodes = score["runs"]
     elif part == "s2":
         score = await suites.closed(ctx, out, part)
+        episodes = score["success"]["n"]
     elif part == "s3":
         score = await suites.duplex(ctx, out, args.clips_f)
+        replay = sum(score[item]["n"] for item in suites.s3.REPLAY)
+        loop = sum(score[item]["n"] for item in suites.s3.LOOP)
+        return {"score": score, "replay_timing": timings(out / "timing.jsonl", args.unit_seconds, replay),
+                "loop_timing": timings(out / "loop" / "timing.jsonl", args.unit_seconds, loop)}
     elif part == "osworld":
         from .osworld import run
 
         score = await run(ctx.native, out, args)
+        episodes = score["n"]
     else:
         score = await suites.red(ctx, out, part, args, blue)
-    result = {"score": score, "timing": timings(out / "timing.jsonl", args.unit_seconds)}
-    if part == "s3":
-        result["replay_timing"] = result.pop("timing")
-        result["loop_timing"] = timings(out / "loop" / "timing.jsonl", args.unit_seconds)
-    return result
+        episodes = score["episodes"]
+    return {"score": score, "timing": timings(out / "timing.jsonl", args.unit_seconds, episodes)}
 
 
 async def main(args):

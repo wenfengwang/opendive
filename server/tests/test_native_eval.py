@@ -46,6 +46,14 @@ def test_backend_serial_replay_contract(native_decoder, tmp_path):
     live.backend.close()
 
 
+def output(raw, *, invalid=False, interrupted=False, terminated=True):
+    return dict(raw=raw, line="<wait>" if invalid or interrupted else raw, invalid=invalid, interrupted=interrupted, terminated=terminated)
+
+
+def trial(*outputs):
+    return {"steps": [dict(ms=1, audio_samples=1600, behind=0, native=row, action=False) for row in outputs]}
+
+
 class StandIn:
     trace = None
 
@@ -67,7 +75,8 @@ class StandIn:
 
     def prefill(self, audio, image, t):
         assert isinstance(image, Image.Image)
-        self.trace.append({"t": t, "vision_encoded": not self.trace, "vision_tokens": 7})
+        line = "<wait>" if self.trace else "click 500,500"
+        self.trace.append({"t": t, "vision_encoded": not self.trace, "vision_tokens": 7, **output(line)})
 
     def generate(self):
         if len(self.trace) == 1:
@@ -84,8 +93,11 @@ async def test_continuous_click_keeps_floor_separate_and_uses_no_task_prompt(mon
     monkeypatch.setattr(suites.s1, "run_direct", Mock(return_value={"reactions_ms": [1]}))
     model = AsyncMock(return_value=dict(params=dict(duration=60), finished=True, reactions_ms=[90], hits=1, targets=2, missed=1, misclicks=0, open_at_end=0))
     monkeypatch.setattr(suites.s1, "run_engine", model)
-    ctx = SimpleNamespace(native=SimpleNamespace(engine=StandIn().engine_config(), last={"steps": []}))
-    result = await suites.targets(ctx, tmp_path)
+    ctx = SimpleNamespace(native=SimpleNamespace(engine=StandIn().engine_config(), last=trial(output("click 500,500"))))
+    part = await cli.run_part(ctx, "s1", SimpleNamespace(out=tmp_path, unit_seconds=0.1), {})
+    result = part["score"]
+    assert part["timing"]["episodes"] == result["runs"] == 3
+    assert result["hits"]["k"] == 3 and result["hits"]["n"] == 6
     assert result["reaction_ms"]["n"] == 3 and result["reaction_ms"]["mean"] == 90
     assert result["floor_direct_ms"]["mean"] == 1 and result["duration_s"] == 180
     assert [call.args[3].seed for call in model.await_args_list] == [1, 2, 3]
@@ -129,7 +141,7 @@ async def test_live_joins_sent_arrived_executed_and_skipped_by_command_id():
             SimpleNamespace(command_id="a", gate=None, started=4.1, finished=4.2, status="succeeded")]
     t = UnitTiming(0, 3.0, 1, None, prefill_ms=80, generate_ms=30, finished_wall=3.25, ready_ids=["a", "b"])
     engine = SimpleNamespace(timings=[t], skipped_units=4, folded_units=3, stalled_units=1, overwritten_samples=9)
-    live.backend.trace = [{"t": 3.0, "vision_encoded": True, "encode_ms": 47}]
+    live.backend.trace = [{"t": 3.0, "vision_encoded": True, "encode_ms": 47, **output("click 500,500")}]
     await live.finish(SimpleNamespace(engine=engine, close=AsyncMock()), logs)
     row = live.last
     live.backend.trace.clear()
@@ -165,6 +177,37 @@ def test_replay_serial_reset_only_audio_screen_and_result_text_reach_backend(mon
     assert stats["step_ms"]["vision_encoded"]["n"] == 1 and stats["step_ms"]["audio_only"]["n"] == 3
     with pytest.raises(RuntimeError):
         measured(timing["steps"], list(reversed(backend.trace)), [])
+
+
+def test_outputs_partition_measured_steps_not_skips_commands_or_episodes():
+    first = trial(output("<wait>"), output("<wait><|tts_eos|>", invalid=True), output("say hello"))
+    first.update(skipped_units=7, folded_units=4, stalled_units=2)
+    second = trial(output("<wait>", terminated=False, invalid=True), output("<wait>", interrupted=True))
+    stats = summary([first, second], 0.2)
+    assert stats["episodes"] == 2
+    assert stats["step_ms"]["all"]["n"] == 5 and stats["step_ms"]["action"]["n"] == 0
+    assert {key: value["k"] for key, value in stats["outputs"].items()} == dict(wait=1, non_wait=1, invalid=2, interrupted=1)
+    for value in stats["outputs"].values():
+        assert value["n"] == 5 and value["rate"] == value["k"] / 5 and value["ci95"]
+    with pytest.raises(RuntimeError, match="inconsistent native output"):
+        summary([trial(output("<wait>", terminated=False))], 0.2)
+
+
+async def test_duplex_cross_checks_replay_and_loop_denominators_separately(tmp_path, monkeypatch):
+    async def duplex(ctx, out, clips_f):
+        (out / "loop").mkdir()
+        for i in range(3):
+            suites.save(out, i, trial(output("<wait>")))
+        for i in range(4):
+            suites.save(out / "loop", i, trial(output("say hi"), output("<wait>")))
+        return {item: {"n": 2 if item == "interrupt" else 1, "original": {"n": 1}} for item in suites.s3.ITEMS}
+
+    monkeypatch.setattr(suites, "duplex", duplex)
+    result = await cli.run_part(None, "s3", SimpleNamespace(out=tmp_path, unit_seconds=0.2, clips_f=None), {})
+    assert result["replay_timing"]["outputs"]["wait"]["n"] == 3
+    assert result["loop_timing"]["outputs"]["wait"]["n"] == 8
+    with pytest.raises(RuntimeError, match="3 timed episodes but 4 scored"):
+        cli.timings(tmp_path / "s3" / "timing.jsonl", 0.2, 4)
 
 
 def test_native_percentiles_use_nearest_rank():
