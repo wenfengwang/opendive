@@ -225,6 +225,7 @@ class Policy:
             raise RuntimeError("uncommitted positions crossed the step boundary")
         done = now()
         return dict(raw=raw, line=line, invalid=invalid, terminated=ended, interrupted=False, ids=ids,
+                    ready_clock=ready, committed_clock=done,
                     committed=write.ids, bank=write.bank, observed=mark, cached=self.cache.get_seq_length(),
                     encode_ms=1000 * (encoded - start), prefill_ms=1000 * (prefilled - encoded),
                     read_ms=1000 * (ready - prefilled), ready_ms=1000 * (ready - start),

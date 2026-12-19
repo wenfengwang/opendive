@@ -98,3 +98,43 @@ def test_autoregressive_training_features_precede_their_own_labels():
     assert policy._compact(hidden(0), "click 20,40")[0] == "click 20,40"
     assert calls == [Write("action", (1,)), Write("action", (23,))]
     assert policy.collect == [[(0, 1)], [(1, 20)], [(2, 40)]]
+
+
+def test_shape_schedule_balanced_and_distinct_from_synthetic_fit():
+    from collections import Counter
+
+    from native_head import schedule
+    from native_head_fit import synthetic
+
+    stream = list(schedule(20))
+    counts = Counter((s.frame is not None, line == WAIT) for s, line in stream)
+    assert len(counts) == 4 and set(counts.values()) == {5}
+    assert all(len(s.audio) == 3200 for s, line in stream)
+    assert all(s.frame is None or s.frame.size == (1280, 720) for s, line in stream)
+    for episode in synthetic():
+        assert [labels(line)[0] for s, line in episode] == [0, 1, 0]
+        assert episode[0][0].frame.size == (1000, 1000)
+        assert episode[1][1] != "click 512,300"
+        assert [s.results for s, line in episode] == [(), (), ("ok",)]
+
+
+def test_clock_charges_commit_queue_and_final_write(monkeypatch):
+    import native_head
+
+    timer = SimpleNamespace(now=0.0)
+    timer.perf_counter = lambda: timer.now
+    timer.sleep = lambda dt: setattr(timer, "now", timer.now + dt)
+    monkeypatch.setattr(native_head, "time", timer)
+
+    def decide(step):
+        timer.now += 0.25
+        return dict(ready_clock=timer.now - 0.10, committed_clock=timer.now)
+
+    first, last = native_head.clock(SimpleNamespace(decide=decide), native_head.schedule(2))
+    assert first["queue_ms"] == pytest.approx(0)
+    assert first["send_ms"] == pytest.approx(150)
+    assert first["next_ms"] == pytest.approx(250)
+    assert last["queue_ms"] == pytest.approx(50)
+    assert last["send_ms"] == pytest.approx(200)
+    assert last["next_ms"] == pytest.approx(300)
+    assert last["done"] == pytest.approx(0.7)
