@@ -94,7 +94,7 @@ def _check_inputs(batch, tokenizer, prompt, samples):
     return None
 
 
-def factory(model: Path):
+def _load(model: Path):
     keys = _snapshot(model)
     import torch
     from transformers import Qwen3OmniMoeConfig, Qwen3OmniMoeForConditionalGeneration, Qwen3OmniMoeProcessor, __version__
@@ -116,6 +116,12 @@ def factory(model: Path):
     _check_weights(net, info, keys)
     thinker = net.thinker.eval()
     torch.cuda.synchronize(thinker.device)
+    return processor, thinker
+
+
+def factory(model: Path):
+    processor, thinker = _load(model)
+    import torch
 
     def policy(*, image: Image.Image, request: str | np.ndarray, history: tuple[str, ...]) -> dict:
         if not isinstance(image, Image.Image) or image.mode != 'RGB' or image.size != (1280, 720):
