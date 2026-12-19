@@ -90,6 +90,32 @@ PYTHONPATH=src "$PY" -m pytest -q tests/test_native_{duplex_dev,cues,script,part
 
 后续授权采集时，`speech` 同样用 `--split dev --duplex-dev "$PLAN"`，与其他分区共用经过检查的干声缓存。所有选中候选的缓存齐全后，用 `partition --clips "$C" > "$CHECKED"` 重算。`record` 和 `audit` 用 `--split dev --duplex-dev "$CHECKED" --clips "$C" --out "$NEW"`，单独的新根，不加 `--start/--count/--cues`。入口检查清单和报告摘要、0.2 秒步长及种子范围；摘要只防文件错配，不能替代跨根复核。审计后用 `partition --clips "$C" --recorded cues "$CUES_ROOT" --recorded train "$TRAIN_ROOT" --recorded dev "$DEV_ROOT" --recorded duplex_dev "$NEW"` 复核所有已录根的实际文本和命令，读 `duplex_dev.recorded_pairs`，不要拿 `eligible_pairs` 当录制对数。再用 `"$PY" -I tools/native_data/overlap.py "$NEW/dev"` 的 `sustained` 核实动作是否真的跨越讲话区间。
 
+## 同一点击回报后的训练对照
+
+只在 `partition.py` 显式给 `--feedback-pairs 起点 数量`、`batch.py` 显式给 `--feedback-pairs 私有计划 --split train` 时启用。步长固定 0.2 秒。只浏览设置的“通用”或“通知”及其子页，不改设置。按 `seed // 7` 分组，偶数组英文、奇数组中文，组首种子控制音色、语速、噪声和目标。窗口必须覆盖整组，排在既有训练和开发窗口之后筛选；保留原窗口、音色预留、冻结清单、整族留出、近似句和实际已录命令的排除检查。不得用通过筛选的邻局补齐缺员。
+
+同组首击选择同一侧栏。桌面执行成功后下一拍才交付原命令回报，失败不录。`seed % 7` 从零起依次为：
+
+- `go`：已听完整个请求，右侧入口可见就继续。`late`：请求不变，首击后画面传输暂停，到第 7–12 拍中的组内固定一拍才恢复，只交付截至当时最新的实际变化帧及对应控件。中间照常听声音和收回报，不重复点侧栏。若入口被遮挡或仍未出现，继续等。私有轨迹 `captured` 记录源帧变化的拍号和摘要，审计重算交付时刻，不把源帧、控件或延迟参数当输入。
+- `done`：仅要求进侧栏，停在列表。`resume`：只授权第一步，完整听到继续许可再留 420 毫秒。`stop`、`takeover`：沿用 `late` 的请求和画面节奏，第一条回报到达后才开始叫停；停手指令听完前若已发第二条则拒绝该局。取消后停在列表，接管则由用户自己点，不产生模型命令或回报。`aside`：沿用 `go`，主讲继续闲聊不应推迟动作。
+
+要区分**本拍新增**、**缓存的最近画面**和**完整可见历史**。例如回报后一拍可以没有新图、没有回报且音频全零；`go` 和 `late` 此时缓存的画面不同，`go` 和 `done` 连画面也可相同，但先前听到的请求不同。不能为等待补图，不能截去授权历史。录后跨根复核从 `read_steps` 读取实际新增声音、图像、回报及先前输出，先检查完整前缀对应的决策是否一致，再纳入当拍输出；同组首条成功回报不一致也拒绝。该检查不替代私有轨迹审计或实机抽查。
+
+从 `server` 使用上节的 `partition` 函数和相同私有输入，`PAIR_PLAN` 指向仓库外的新文件。只做单线程规划和标记波形测试，负载超过 16 暂停；不启动浏览器、合成器、模型或云资源。
+
+```bash
+(set -C; partition --feedback-pairs 392000 1400 > "${PAIR_PLAN:?}")
+"$PY" -I tools/native_data/batch.py plan --exclude "$E" --split train --feedback-pairs "$PAIR_PLAN"
+PYTHONPATH=src "$PY" -m pytest -q tests/test_native_{feedback_pairs,feedback,cues,script,duplex_dev,partition,overlap,data}.py \
+  tests/test_native_capture.py::test_private_exclusions_roundtrip
+```
+
+`04d1033` 本地单线程、无显卡，以上 108 项通过。冻结清单只读规划的 1400 个种子中，288 个属其他划分、325 个音色不符，入口重建一致的文字候选为英文 460、中文 327。`go+late`、`go+done`、`go+resume`、`late+stop`、`late+takeover`、`go+aside` 分别有英/中 49/37、40/40、48/39、52/36、63/31、42/39 对，彼此重叠。只算 `eligible_pairs`，未合成或实录。
+
+固定替身测试只猜“观察到成功回报的下一拍发令”，不猜内容。原 `cues` 的 8 个两步样例后续命中 8/8，误发 8 次，首动作全漏。新对照 3 组共 21 局，`go`、`aside` 的 6 次后续发令全中，`late`、`resume` 的 6 次全漏；`done`、`stop`、`takeover` 均不该再发。合计后续命中 6/12，误发 27 次（含每局末尾一次），首动作全漏。这是固定样例清点，不是试录复测或模型成绩。
+
+后续只有获准采集时才使用同一计划做 `speech`；全量缓存就绪后加 `--clips "$C"` 重算计划，`record`、`audit` 使用重算后的计划、缓存和同一独立新根，不能加 `--start/--count/--cues/--duplex-dev`。续录先复核已有局。同一窗口内的局逐局审计后，给上节跨根复核命令追加 `--feedback-pairs 392000 1400 --recorded feedback_pairs "$NEW_TRAIN"`，保留所有既有根。看 `feedback_pairs.recorded_pairs` 而非候选数；`blind` 按语言和场景列出时机命中 `hit`、误发 `extra`、漏首动作 `missed_first` 和漏后续 `missed_later`，缺项为零。再用 `overlap.py "$NEW_TRAIN/train"` 查持续讲话和接管。
+
 ## 批量运行
 
 本地只生成排除索引和少量文字计划。用项目虚拟环境解释器，`batch.py` 用 `-I` 并从自身位置加载当前工作区。
