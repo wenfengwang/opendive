@@ -34,6 +34,7 @@ def main() -> None:
     parser.add_argument("--media-log", type=float, default=0.0, help="log resolution, fps, bitrate and clock offset every N seconds")
     parser.add_argument("--backend", choices=["script", "minicpm", "native", "qwen", "cascade"], default="script")
     parser.add_argument("--native-checkpoint", type=Path, help="native export directory containing layout.json and adapter/")
+    parser.add_argument("--native-layout", choices=["turns", "segments"], default="turns", help="native history layout (default: turns; must match the checkpoint)")
     parser.add_argument("--native-max-output", type=int, default=48, help="native token budget per step including the terminator")
     parser.add_argument("--model", default="openbmb/MiniCPM-o-4_5", help="MiniCPM-o weights directory or Hugging Face id")
     parser.add_argument("--grounder-url", help="grounding server (python -m sd_server.grounding.serve): the model describes targets and the grounder finds them")
@@ -116,8 +117,8 @@ def main() -> None:
     if args.backend == "native":
         from .native.backend import NativeBackend
 
-        loaded = NativeBackend(args.model, checkpoint=args.native_checkpoint, step_seconds=args.unit_seconds,
-                               max_new_tokens=args.native_max_output)
+        loaded = NativeBackend(args.model, checkpoint=args.native_checkpoint, layout=args.native_layout,
+                               step_seconds=args.unit_seconds, max_new_tokens=args.native_max_output)
         backend = lambda: loaded
         engine = loaded.engine_config()
         system_prompt = ""

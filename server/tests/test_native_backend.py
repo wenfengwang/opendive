@@ -328,17 +328,23 @@ def test_export_loads_only_matching_layout_and_merges_once(setup, tmp_path, monk
     assert policy.model.llm is peft.PeftModel.from_pretrained.return_value.merge_and_unload.return_value
 
 
-def test_cli_uses_the_same_fixed_clock_as_evaluation(setup, monkeypatch):
+@pytest.mark.parametrize("options, layout", [([], "turns"), (["--native-layout", "segments"], "segments")])
+def test_cli_uses_the_same_fixed_clock_as_evaluation(setup, monkeypatch, options, layout):
     made = {}
     monkeypatch.setattr(cli, "create_app", lambda **kwargs: made.update(kwargs))
     monkeypatch.setattr(cli.web, "run_app", lambda *args, **kwargs: None)
-    monkeypatch.setattr(sys, "argv", ["sd_server", "--backend", "native"])
+    monkeypatch.setattr(sys, "argv", ["sd_server", "--backend", "native", *options])
     cli.main()
+    assert made["backend"]().config.layout == layout
     engine = made["engine"]
     assert engine == made["backend"]().engine_config()
     assert engine.fixed_steps and engine.unit_seconds == 0.2 and engine.result_frame_wait == engine.result_batch_wait == 0
     assert made["max_sessions"] == 1 and not made["grounder"] and not made["system_prompt"]
-    for option in ("--max-sessions 2", "--track-lead 0", "--grounder-url test", "--result-frame-wait 0.1", "--audio-rate 8000"):
+
+
+def test_cli_rejects_invalid_native_options(setup, monkeypatch):
+    for option in ("--max-sessions 2", "--track-lead 0", "--grounder-url test", "--result-frame-wait 0.1",
+                   "--audio-rate 8000", "--native-layout auto"):
         monkeypatch.setattr(sys, "argv", ["sd_server", "--backend", "native", *option.split()])
         with pytest.raises(SystemExit):
             cli.main()
