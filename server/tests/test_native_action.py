@@ -118,6 +118,20 @@ def test_shape_schedule_balanced_and_distinct_from_synthetic_fit():
         assert [s.results for s, line in episode] == [(), (), ("ok",)]
 
 
+def test_readout_rejects_absent_zero_or_nonfinite_norms():
+    from native_head_fit import checked_norms
+
+    def tensor(value):
+        return SimpleNamespace(norm=lambda: SimpleNamespace(item=lambda: value))
+
+    for name in ("gradient", "update"):
+        for bad in (None, tensor(0), tensor(float("nan")), tensor(float("inf"))):
+            with pytest.raises(RuntimeError, match=f"{name}: y"):
+                checked_norms({"x": tensor(1), "y": bad}, name)
+        assert checked_norms({"x": tensor(1)}, name) == {"x": 1}
+    assert checked_norms({"x": tensor(0)}, "gradient", allow_zero=True) == {"x": 0}
+
+
 def test_tiny_cpu_head_updates_and_roundtrip(tmp_path, monkeypatch):
     torch = pytest.importorskip("torch")
     pytest.importorskip("safetensors.torch")

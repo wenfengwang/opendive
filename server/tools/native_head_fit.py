@@ -20,6 +20,18 @@ def synthetic():
         yield ((Step(quiet, image), WAIT), (Step(tone), f"click {x},{y}"), (Step(quiet, results=("ok",)), WAIT))
 
 
+def checked_norms(tensors, what, *, allow_zero=False):
+    norms = {}
+    for name, tensor in tensors.items():
+        if tensor is None:
+            raise RuntimeError(f"missing {what}: {name}")
+        value = tensor.norm().item()
+        if not 0 <= value < float("inf") or (not allow_zero and value == 0):
+            raise RuntimeError(f"invalid {what}: {name}")
+        norms[name] = value
+    return norms
+
+
 def optimize(head, data):
     import torch
 
@@ -43,19 +55,13 @@ def optimize(head, data):
         optim.zero_grad(set_to_none=True)
         sum(losses).backward()
         if n in (0, 1, 10, 50, 100):
-            if any(p.grad is None for p in params.values()):
-                raise RuntimeError("missing readout gradient")
-            norms = {name: p.grad.norm().item() for name, p in params.items()}
-            if not all(0 <= g < float("inf") and (n > 0 or g > 0) for g in norms.values()):
-                raise RuntimeError("zero initial or nonfinite readout gradient")
+            norms = checked_norms({k: p.grad for k, p in params.items()}, "gradient", allow_zero=n > 0)
             trace.append(dict(step=n, losses=[x.item() for x in losses], gradients=norms,
                               grad_norm=[norms[f"rows.{i}.weight"] for i in range(len(SIZES))],
                               correct=[(s.argmax(1) == y).sum().item() for s, y in zip(scores, targets, strict=True)]))
         if n < 100:
             optim.step()
-    delta = {name: (p.detach() - initial[name]).norm().item() for name, p in params.items()}
-    if not all(0 < d < float("inf") for d in delta.values()):
-        raise RuntimeError("missing or nonfinite readout update")
+    delta = checked_norms({k: p.detach() - initial[k] for k, p in params.items()}, "update")
     return dict(trace=trace, counts=list(map(len, data)), update_norm=delta)
 
 
