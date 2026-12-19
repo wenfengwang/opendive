@@ -3,11 +3,12 @@ import time
 
 import numpy as np
 
-from sd_server.engine import EngineConfig
+from sd_server.engine import Engine, EngineConfig
 from sd_server.grounding.fake import FakeGrounder
 from sd_server.media import MediaConfig
 from sd_server.model.backend import Listening, Text, TurnEnd
 from sd_server.model.fake import FakeBackend
+from sd_server.protocol import CommandResult
 from sd_server.simclient import NumberedVideoTrack, ToneAudioTrack, read_frame_number
 from swift_port import LiveActionGate, capture_unix, ready_commands
 
@@ -92,6 +93,21 @@ async def test_a_silent_unit_finishes_the_line_the_model_left_open(serve, client
     await until(lambda: len(updates(client)) >= 1)
     assert [t.listened for t in session.engine.timings[:2]] == [False, True]
     assert updates(client)[0]["input_video_capture_ntp_ms"] == session.engine.timings[0].frame_capture_ntp_ms
+
+
+def test_report_preserves_batch_order_codes_and_pending_descriptions():
+    engine = Engine(None, None, None, "", EngineConfig(result_frame_wait=0))
+    engine._described.update(cmd_1="click at 640,360", cmd_2="type 3 characters", cmd_3="press")
+    engine.report([
+        CommandResult("cmd_2", "failed", "keyboard_disabled"),
+        CommandResult("cmd_1", "succeeded", None),
+        CommandResult("cmd_4", "interrupted", "user_took_control"),
+    ])
+    assert engine._texts == [
+        "Command results: cmd_2 type 3 characters: failed (keyboard_disabled); "
+        "cmd_1 click at 640,360: succeeded; cmd_4: interrupted (user_took_control)"
+    ]
+    assert engine._described == {"cmd_3": "press"}
 
 
 async def test_results_come_back_as_text_in_the_next_unit(serve, clients):

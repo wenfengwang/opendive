@@ -28,14 +28,17 @@ def samples(seconds):
 def parse(line, screen):
     if line == WAIT:
         return None
+    return parse_ready(line, screen, CommandParser())["command"]
+
+
+def parse_ready(line, screen, parser):
     require(line and line.splitlines() == [line], "one command per step")
     verb, _, rest = line.partition(" ")
     if verb.lower() in POINT_VERBS:
         match = POINT.fullmatch(rest)
         require(match and all(0 <= float(n) <= 1000 for n in match.groups()), "invalid grid point")
-    parser = CommandParser()
     updates = parser.feed(line + "\n", FrameRef(None, *screen))
-    ready = [u["command"] for u in updates if u["op"] == "ready"]
+    ready = [u for u in updates if u["op"] == "ready"]
     require(not parser.rejected and len(ready) == 1 and not any(u["op"] == "ground" for u in updates), "invalid command")
     return ready[0]
 

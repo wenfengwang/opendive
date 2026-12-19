@@ -65,7 +65,7 @@ async def test_replay_from_private_state_and_media(tmp_path):
     action, = [s for s in steps if s["target"] != WAIT]
     later = steps[action["i"] + 1]
     assert later["frame"] != action["frame"] and action["results"] == []
-    assert later["results"] == ["Command results: cmd_1: succeeded"]
+    assert later["results"] == ["Command results: cmd_1 click at 640,360: succeeded"]
     action["target"] = "click 10,10"
     (root / "steps.jsonl").write_text("".join(map(dump, steps)))
     with pytest.raises(ValueError, match="policy mismatch"):

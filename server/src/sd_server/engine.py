@@ -28,6 +28,7 @@ import numpy as np
 from PIL import Image
 
 from .clocks import unix_to_ntp_ms
+from .feedback import describe, format_results
 from .grounding.base import Grounder
 from .media import MediaIngest, VideoFrame
 from .model.backend import Listening, StreamingBackend, Text, TurnEnd
@@ -127,12 +128,7 @@ class Engine:
         self._texts.append(text)
 
     def report(self, results: list[CommandResult]) -> None:
-        lines = []
-        for result in results:
-            detail = self._described.pop(result.command_id, "")
-            tail = result.status if result.code is None else f"{result.status} ({result.code})"
-            lines.append(f"{result.command_id} {detail}: {tail}".replace(" :", ":"))
-        self.add_text("Command results: " + "; ".join(lines))
+        self.add_text(format_results((result, self._described.pop(result.command_id, "")) for result in results))
         if self.config.result_frame_wait > 0 or self.config.result_batch_wait > 0:
             self._results_at = self.clock()
             self._fresh_after = self._results_at + (self.media.video_clock.offset_estimate() or 0.0)
@@ -426,12 +422,3 @@ class Engine:
             return None
         self._audio_next = chunk.end_index
         return chunk.float32()
-
-
-def describe(command: dict[str, Any]) -> str:
-    kind = command["type"].removeprefix("computer.")
-    if "at" in command:
-        return f"{kind} at {command['at'][0]},{command['at'][1]}"
-    if kind == "text":
-        return f"type {len(command['text'])} characters"
-    return kind
