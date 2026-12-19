@@ -1,0 +1,163 @@
+import sys
+from contextlib import nullcontext
+from types import SimpleNamespace
+from unittest.mock import MagicMock
+
+import numpy as np
+import pytest
+from PIL import Image
+
+from sd_server import __main__ as cli
+from sd_server.model.backend import Listening, Text, TurnEnd
+from sd_server.native import backend
+from sd_server.native.layout import WAIT
+
+
+class Encoder:
+    end = (1,)
+    header = (2,)
+
+    def __init__(self, model, processor, config):
+        self.audio_seen = []
+        self.results_seen = []
+
+    def results(self, texts):
+        self.results_seen.append(texts)
+        return (3,)
+
+    def image(self, frame):
+        assert frame.mode == "RGB"
+        return (4,), None
+
+    def audio(self, samples):
+        self.audio_seen.append(samples.tolist())
+        return (5,), None
+
+    def target(self, line):
+        return tuple(map(ord, line))
+
+    def embeddings(self, blocks):
+        return np.array([[token for b in blocks for token in b.ids]])
+
+
+class Cache(list):
+    def crop(self, length):
+        del self[length:]
+
+    def get_seq_length(self):
+        return len(self)
+
+
+class Decoder:
+    def __init__(self):
+        self.tokens = []
+
+    def __call__(self, *, past_key_values, use_cache, logits_to_keep, return_dict, inputs_embeds=None, input_ids=None):
+        assert use_cache and logits_to_keep == 1 and return_dict
+        cache = Cache() if past_key_values is None else past_key_values
+        if inputs_embeds is not None:
+            cache.extend(inputs_embeds[0])
+        elif isinstance(input_ids, list):
+            cache.extend(input_ids[0])
+        else:
+            cache.append(input_ids.item())
+        value = self.tokens.pop(0) if self.tokens else 1
+        logits = MagicMock()
+        logits.__getitem__.return_value.argmax.return_value = SimpleNamespace(item=lambda: value, device="fake")
+        return SimpleNamespace(past_key_values=cache, logits=logits)
+
+
+@pytest.fixture
+def setup(monkeypatch):
+    model = SimpleNamespace(llm=Decoder(), eval=MagicMock())
+    tokenizer = SimpleNamespace(decode=lambda ids, **kwargs: "".join(map(chr, ids)).replace("~", "a"))
+    monkeypatch.setattr(backend, "load_base", MagicMock(return_value=(model, SimpleNamespace(tokenizer=tokenizer))))
+    monkeypatch.setattr(backend, "MiniCPMEncoder", Encoder)
+    monkeypatch.setitem(sys.modules, "torch", SimpleNamespace(inference_mode=nullcontext, tensor=lambda x, **kw: x,
+                                                             cuda=SimpleNamespace(synchronize=lambda: None)))
+    return model
+
+
+def run(policy, line, frame=None, audio=None, interrupt=False):
+    policy.model.llm.tokens = [*map(ord, line), 1]
+    policy.prefill(audio, frame, 1.25)
+    if interrupt:
+        policy.interrupt()
+    return list(policy.generate())
+
+
+def test_caches_only_new_observations_and_reuses_weights_across_sessions(setup):
+    policy = backend.NativeBackend()
+    policy.reset("")
+    frame = Image.new("RGB", (20, 15))
+    policy.add_text("first")
+    assert run(policy, WAIT, frame, np.array([0.5], np.float32)) == [Listening()]
+    assert run(policy, "click 25,10", frame.copy()) == [Text("click 25,10"), TurnEnd()]
+    assert run(policy, "say 你好", Image.new("RGB", frame.size, "red")) == [Text("say 你好"), TurnEnd()]
+    encoder = policy._stream.encoder
+    assert encoder.results_seen == [("first",), (), ()] and encoder.audio_seen == [[0.5], [], []]
+    assert [t["vision_encoded"] for t in policy.trace] == [True, False, True]
+    assert [t["input_tokens"] for t in policy.trace] == [4, 2, 3]
+    assert policy._cache == [2, 3, 4, 5, *map(ord, WAIT), 1, 3, 5, *map(ord, "click 25,10"), 1, 3, 4, 5, *map(ord, "say 你好"), 1]
+    policy.interrupt()
+    policy.add_text("stale")
+    policy.reset("")
+    assert policy._cache is policy._next is None and policy.trace == []
+    assert run(policy, WAIT, frame) == [Listening()]
+    assert policy._stream.encoder is not encoder and policy._stream.encoder.results_seen == [()]
+    assert policy.trace[0]["vision_encoded"] and not policy.trace[0]["interrupted"]
+    backend.load_base.assert_called_once()
+    policy.close()
+    assert policy.model is policy._stream is None
+
+
+@pytest.mark.parametrize("bad", ["click 20,40\nfinish", "click Submit", "", "type " + "1" * 45])
+def test_never_dispatches_invalid_or_unterminated_output(setup, bad):
+    policy = backend.NativeBackend()
+    policy.reset("")
+    assert run(policy, bad) == [Listening()]
+    assert policy.trace[-1]["invalid"] and policy._cache == [2, 3, 5, *map(ord, WAIT), 1]
+    assert run(policy, "finish", interrupt=True) == []
+    assert policy.trace[-1]["interrupted"]
+    assert run(policy, "finish") == [Text("finish"), TurnEnd()]
+
+
+def test_noncanonical_tokenization_rebuilds_canonical_history(setup):
+    policy = backend.NativeBackend()
+    policy.reset("")
+    assert run(policy, "s~y hello") == [Text("say hello"), TurnEnd()]
+    run(policy, WAIT)
+    assert policy.trace[-1]["reset"] and ord("~") not in policy._cache
+    assert policy._cache == [2, 3, 5, *map(ord, "say hello"), 1, 3, 5, *map(ord, WAIT), 1]
+
+
+def test_export_loads_only_matching_layout_and_merges_once(setup, tmp_path, monkeypatch):
+    peft = MagicMock()
+    monkeypatch.setitem(sys.modules, "peft", peft)
+    backend.LayoutConfig(history_seconds=1).save(tmp_path)
+    (tmp_path / "adapter").mkdir()
+    (tmp_path / "adapter" / "adapter_model.safetensors").touch()
+    with pytest.raises(ValueError):
+        backend.NativeBackend(checkpoint=tmp_path, step_seconds=0.1)
+    backend.load_base.assert_not_called()
+    llm = setup.llm
+    policy = backend.NativeBackend(checkpoint=tmp_path)
+    assert policy.config.history_seconds == 1
+    peft.PeftModel.from_pretrained.assert_called_once_with(llm, str(tmp_path / "adapter"))
+    assert policy.model.llm is peft.PeftModel.from_pretrained.return_value.merge_and_unload.return_value
+
+
+def test_cli_uses_the_same_fixed_clock_as_evaluation(setup, monkeypatch):
+    made = {}
+    monkeypatch.setattr(cli, "create_app", lambda **kwargs: made.update(kwargs))
+    monkeypatch.setattr(cli.web, "run_app", lambda *args, **kwargs: None)
+    monkeypatch.setattr(sys, "argv", ["sd_server", "--backend", "native"])
+    cli.main()
+    engine = made["engine"]
+    assert engine == made["backend"]().engine_config()
+    assert engine.fixed_steps and engine.unit_seconds == 0.2 and engine.result_frame_wait == engine.result_batch_wait == 0
+    assert made["max_sessions"] == 1 and not made["grounder"] and not made["system_prompt"]
+    for option in ("--max-sessions 2", "--track-lead 0", "--grounder-url test", "--result-frame-wait 0.1", "--audio-rate 8000"):
+        monkeypatch.setattr(sys, "argv", ["sd_server", "--backend", "native", *option.split()])
+        with pytest.raises(SystemExit):
+            cli.main()
