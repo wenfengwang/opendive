@@ -1,3 +1,4 @@
+import asyncio
 import sys
 from contextlib import nullcontext
 from types import SimpleNamespace
@@ -12,6 +13,8 @@ from sd_server.app import CONFIG
 from sd_server.model.backend import Listening, Text, TurnEnd
 from sd_server.native import backend
 from sd_server.native.layout import WAIT
+
+from test_fixed_steps import make_engine, sample
 
 
 class Encoder:
@@ -269,6 +272,32 @@ def test_segmented_noncanonical_action_rewrites_only_answer_before_next_step(set
     assert record["cache_tokens"] == policy._stream.used == len(expected)
     assert run(policy, WAIT) == [Listening()]
     assert not policy.trace[-1]["reset"] and policy._cache == [*expected, 3, 5]
+
+
+@pytest.mark.parametrize("layout", ["turns", "segments"])
+async def test_interrupt_before_worker_prefill_cannot_commit_an_unsent_action(setup, layout, monkeypatch):
+    policy = backend.NativeBackend(layout=layout)
+    policy.reset("")
+    engine = make_engine()
+    engine.backend = policy
+    steps = asyncio.Queue()
+    sample(engine, steps, 1, [])
+    step = steps.get_nowait()
+    policy.model.llm.tokens = ([0] if policy._stream.readout else []) + [*map(ord, "press enter"), 1]
+
+    async def after_interrupt(work):
+        await engine.interrupt()
+        work()
+
+    loop = asyncio.get_running_loop()
+    monkeypatch.setattr(loop, "run_in_executor", lambda pool, work: asyncio.create_task(after_interrupt(work)))
+    async with asyncio.timeout(2):
+        await engine._unit(0, step.end, 0, snapshot=step)
+    assert not engine.timings[0].ready_ids
+    assert run(policy, "press tab") == [Text("press tab"), TurnEnd()]
+    history = "".join(map(chr, policy._cache))
+    assert "press tab" in history
+    assert "press enter" not in history
 
 
 @pytest.mark.parametrize("layout", ["turns", "segments"])
