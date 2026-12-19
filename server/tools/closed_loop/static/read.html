@@ -1,0 +1,41 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Account</title><link rel="stylesheet" href="/static/base.css"><script src="/static/world.js"></script></head>
+<body><header><h1 id="h"></h1></header><main id="m"></main>
+<script>
+const D = { en: { verify: "Verify your sign-in", codeIs: "Your verification code is", enter: "Enter the code", go: "Verify", ok: "Verified.", bad: "Wrong code.",
+    orders: "Recent orders", details: "Details", st: { delivered: "Delivered", shipped: "Shipped", delayed: "Delayed", processing: "Processing" }, detail: "Order details for",
+    inbox: "Inbox", reply: "Reply", replying: "Replying to", senders: ["Tom", "Maria", "Ken", "Sara", "Lisa", "Omar"], subjects: ["Team lunch", "Budget review", "Server update", "Trip photos", "Contract draft", "Weekly report"] },
+  zh: { verify: "验证登录", codeIs: "你的验证码是", enter: "输入验证码", go: "验证", ok: "验证成功。", bad: "验证码错误。",
+    orders: "最近订单", details: "详情", st: { delivered: "已送达", shipped: "已发货", delayed: "已延误", processing: "处理中" }, detail: "订单详情:",
+    inbox: "收件箱", reply: "回复", replying: "正在回复", senders: ["小王", "玛丽", "老陈", "莎拉", "丽莎", "阿明"], subjects: ["团队午餐", "预算评审", "服务器升级", "旅行照片", "合同草稿", "周报"] } };
+const T = W.t(D), m = document.getElementById("m"), mode = W.q.get("mode"), h = document.getElementById("h");
+if (mode === "code") {
+  h.textContent = T.verify;
+  const code = W.q.get("code") ?? "7391";
+  let verified = null;
+  m.innerHTML = `<div class="row" style="gap:40px;align-items:flex-start"><div class="card" style="width:360px"><p>${T.codeIs}</p><div style="font-size:44px;letter-spacing:8px;font-weight:700">${code}</div></div>
+    <div style="flex:1"><label class="field">${T.enter}</label><input type="text" id="code" data-r="code" autocomplete="off" style="width:280px"><div class="row" style="margin-top:16px"><button id="go" data-r="verify">${T.go}</button><span id="msg"></span></div></div></div>`;
+  const input = document.getElementById("code");
+  const go = () => { verified = input.value; document.getElementById("msg").textContent = input.value.trim() === code ? T.ok : T.bad; W.report(); };
+  document.getElementById("go").onclick = go; input.addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
+  W.extra = () => ({ code, typed: input.value, verified, focus: document.activeElement.id || null });
+} else if (mode === "orders") {
+  h.textContent = T.orders;
+  const orders = [[5121, "delivered"], [5122, "shipped"], [5123, "processing"], [5124, "delayed"], [5125, "delivered"]];
+  let opened = null;
+  const c = document.createElement("div"); c.className = "card"; m.appendChild(c);
+  const pane = document.createElement("div"); pane.className = "card"; pane.style.marginTop = "16px"; pane.hidden = true; m.appendChild(pane);
+  for (const [n, s] of orders) { const row = document.createElement("div"); row.className = "row"; row.style.cssText = "padding:10px 4px;border-bottom:1px solid #eee";
+    row.innerHTML = `<b style="width:160px">#${n}</b><span style="flex:1">${T.st[s]}</span>`;
+    const b = document.createElement("button"); b.className = "secondary"; b.textContent = T.details; b.dataset.r = "ord_" + n; b.onclick = () => { opened = n; pane.hidden = false; pane.textContent = `${T.detail} #${n}`; W.report(); }; row.appendChild(b); c.appendChild(row); }
+  W.extra = () => ({ opened, delayed: 5124 });
+} else {
+  h.textContent = T.inbox;
+  let opened = null, replying = null;
+  m.innerHTML = `<div class="row" style="align-items:flex-start;gap:20px"><div class="card" id="list" style="width:420px;padding:0"></div><div class="card" id="pane" style="flex:1;min-height:300px"></div></div>`;
+  const list = document.getElementById("list"), pane = document.getElementById("pane");
+  T.senders.forEach((s, i) => { const d = document.createElement("div"); d.style.cssText = "padding:12px 16px;border-bottom:1px solid #eee;cursor:pointer"; d.dataset.r = "mail_" + i; d.innerHTML = `<b>${s}</b><br><span style="color:#5f6368">${T.subjects[i]}</span>`;
+    d.onclick = () => { opened = i; replying = null; pane.innerHTML = `<h2 style="margin-top:0">${T.subjects[i]}</h2><p>${s}</p>`; const r = document.createElement("button"); r.textContent = T.reply; r.dataset.r = "reply"; r.onclick = () => { replying = opened; pane.insertAdjacentHTML("beforeend", `<p><i>${T.replying} ${s}…</i></p><textarea rows="4"></textarea>`); W.report(); }; pane.appendChild(r); W.report(); };
+    list.appendChild(d); });
+  W.extra = () => ({ opened, replying, lisa: 4 });
+}
+</script></body></html>

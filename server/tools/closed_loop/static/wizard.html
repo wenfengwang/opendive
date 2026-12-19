@@ -1,0 +1,30 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Setup</title><link rel="stylesheet" href="/static/base.css"><script src="/static/world.js"></script></head>
+<body><header><h1 data-i="title"></h1><span id="steps"></span></header>
+<main style="position:relative;height:540px"><div id="pane" class="card" style="position:absolute;left:32px;right:32px;top:24px;bottom:24px"></div></main>
+<script>
+const D = { en: { title: "Setup wizard", step: "Step", welcome: "Welcome. This wizard sets up your workspace.", next: "Next", back: "Back", name: "Workspace name", empty: "Enter a name first.",
+    plan: "Choose a plan", free: "Free", team: "Team", finish: "Finish", done: "All set. Your workspace is ready." },
+  zh: { title: "设置向导", step: "步骤", welcome: "欢迎。这个向导会帮你设置工作区。", next: "下一步", back: "上一步", name: "工作区名称", empty: "请先输入名称。",
+    plan: "选择套餐", free: "免费版", team: "团队版", finish: "完成", done: "设置完成，你的工作区已就绪。" } };
+W.apply(D);
+const T = W.t(D), pane = document.getElementById("pane");
+let step = 1, workspace = "", finished = false, plan = "free", errors = 0;
+const btn = (text, r, css, fn, cls) => { const b = document.createElement("button"); b.textContent = text; b.dataset.r = r; b.style.cssText = "position:absolute;" + css; if (cls) b.className = cls; b.onclick = fn; pane.appendChild(b); return b; };
+const draw = () => {
+  document.getElementById("steps").textContent = `${T.step} ${Math.min(step, 3)} / 3`;
+  pane.innerHTML = "";
+  if (step === 1) { pane.insertAdjacentHTML("beforeend", `<h2>${T.welcome}</h2>`); btn(T.next, "next1", "right:24px;bottom:24px", () => { step = 2; draw(); W.report(); }); }
+  else if (step === 2) {
+    pane.insertAdjacentHTML("beforeend", `<label class="field">${T.name}</label><input type="text" id="ws" data-r="wsname" autocomplete="off" style="width:420px"><div id="err" style="color:#d93025;height:24px"></div>`);
+    const ws = document.getElementById("ws"); ws.value = workspace; ws.oninput = () => { workspace = ws.value; };
+    btn(T.back, "back2", "left:24px;bottom:24px", () => { step = 1; draw(); W.report(); }, "secondary");
+    btn(T.next, "next2", "left:50%;top:200px", () => { if (!workspace.trim()) { errors++; document.getElementById("err").textContent = T.empty; } else { step = 3; draw(); } W.report(); });
+  } else if (step === 3) {
+    pane.insertAdjacentHTML("beforeend", `<h2>${T.plan}</h2>`);
+    for (const [k, x] of [["free", 24], ["team", 220]]) { const d = document.createElement("div"); d.className = "radio" + (plan === k ? " on" : ""); d.dataset.r = "plan_" + k; d.style.cssText = `position:absolute;top:90px;left:${x}px`; d.textContent = (plan === k ? "◉ " : "○ ") + T[k]; d.onclick = () => { plan = k; draw(); W.report(); }; pane.appendChild(d); }
+    btn(T.finish, "finish", "left:24px;bottom:24px", () => { finished = true; step = 4; draw(); W.report(); });
+  } else { pane.insertAdjacentHTML("beforeend", `<h2>${T.done}</h2>`); }
+};
+draw();
+W.extra = () => ({ step, workspace, plan, finished, errors, focus: document.activeElement.id || null });
+</script></body></html>

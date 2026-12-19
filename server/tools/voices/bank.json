@@ -1,0 +1,1984 @@
+{
+ "voices": [
+  {
+   "id": "piper-lessac",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "us",
+   "gender": "female",
+   "age": "adult",
+   "weight": 0.444,
+   "params": {
+    "model": "en_US-lessac-medium"
+   },
+   "source": "Piper en_US-lessac-medium (Blizzard 2013 Lessac)"
+  },
+  {
+   "id": "piper-ryan",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "us",
+   "gender": "male",
+   "age": "adult",
+   "weight": 0.444,
+   "params": {
+    "model": "en_US-ryan-medium"
+   },
+   "source": "Piper en_US-ryan-medium"
+  },
+  {
+   "id": "piper-amy",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "us",
+   "gender": "female",
+   "age": "adult",
+   "weight": 0.444,
+   "params": {
+    "model": "en_US-amy-medium"
+   },
+   "source": "Piper en_US-amy-medium"
+  },
+  {
+   "id": "piper-joe",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "us",
+   "gender": "male",
+   "age": "adult",
+   "weight": 0.444,
+   "params": {
+    "model": "en_US-joe-medium"
+   },
+   "source": "Piper en_US-joe-medium"
+  },
+  {
+   "id": "piper-alan",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "gb",
+   "gender": "male",
+   "age": "adult",
+   "weight": 3.0,
+   "params": {
+    "model": "en_GB-alan-medium"
+   },
+   "source": "Piper en_GB-alan-medium"
+  },
+  {
+   "id": "piper-alba",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "gb_scottish",
+   "gender": "female",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "model": "en_GB-alba-medium"
+   },
+   "source": "Piper en_GB-alba-medium"
+  },
+  {
+   "id": "piper-northern-male",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "gb_northern",
+   "gender": "male",
+   "age": "adult",
+   "weight": 2.0,
+   "params": {
+    "model": "en_GB-northern_english_male-medium"
+   },
+   "source": "Piper en_GB-northern_english_male-medium"
+  },
+  {
+   "id": "piper-vctk-p248",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "in",
+   "gender": "female",
+   "age": "adult",
+   "weight": 0.938,
+   "params": {
+    "model": "en_GB-vctk-medium",
+    "speaker": "p248"
+   },
+   "source": "Piper en_GB-vctk-medium; VCTK 0.92, CC BY 4.0"
+  },
+  {
+   "id": "piper-vctk-p251",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "in",
+   "gender": "male",
+   "age": "adult",
+   "weight": 0.938,
+   "params": {
+    "model": "en_GB-vctk-medium",
+    "speaker": "p251"
+   },
+   "source": "Piper en_GB-vctk-medium; VCTK 0.92, CC BY 4.0"
+  },
+  {
+   "id": "piper-vctk-p376",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "in",
+   "gender": "male",
+   "age": "adult",
+   "weight": 0.938,
+   "params": {
+    "model": "en_GB-vctk-medium",
+    "speaker": "p376"
+   },
+   "source": "Piper en_GB-vctk-medium; VCTK 0.92, CC BY 4.0"
+  },
+  {
+   "id": "piper-vctk-p326",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "au",
+   "gender": "male",
+   "age": "adult",
+   "weight": 3.0,
+   "params": {
+    "model": "en_GB-vctk-medium",
+    "speaker": "p326"
+   },
+   "source": "Piper en_GB-vctk-medium; VCTK 0.92, CC BY 4.0"
+  },
+  {
+   "id": "piper-vctk-p374",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "au",
+   "gender": "male",
+   "age": "adult",
+   "weight": 3.0,
+   "params": {
+    "model": "en_GB-vctk-medium",
+    "speaker": "p374"
+   },
+   "source": "Piper en_GB-vctk-medium; VCTK 0.92, CC BY 4.0"
+  },
+  {
+   "id": "piper-vctk-p335",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "nz",
+   "gender": "female",
+   "age": "adult",
+   "weight": 2.0,
+   "params": {
+    "model": "en_GB-vctk-medium",
+    "speaker": "p335"
+   },
+   "source": "Piper en_GB-vctk-medium; VCTK 0.92, CC BY 4.0"
+  },
+  {
+   "id": "piper-vctk-p314",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "za",
+   "gender": "female",
+   "age": "adult",
+   "weight": 1.5,
+   "params": {
+    "model": "en_GB-vctk-medium",
+    "speaker": "p314"
+   },
+   "source": "Piper en_GB-vctk-medium; VCTK 0.92, CC BY 4.0"
+  },
+  {
+   "id": "piper-vctk-p347",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "za",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.5,
+   "params": {
+    "model": "en_GB-vctk-medium",
+    "speaker": "p347"
+   },
+   "source": "Piper en_GB-vctk-medium; VCTK 0.92, CC BY 4.0"
+  },
+  {
+   "id": "piper-vctk-p245",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "ie",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.5,
+   "params": {
+    "model": "en_GB-vctk-medium",
+    "speaker": "p245"
+   },
+   "source": "Piper en_GB-vctk-medium; VCTK 0.92, CC BY 4.0"
+  },
+  {
+   "id": "piper-vctk-p288",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "ie",
+   "gender": "female",
+   "age": "adult",
+   "weight": 1.5,
+   "params": {
+    "model": "en_GB-vctk-medium",
+    "speaker": "p288"
+   },
+   "source": "Piper en_GB-vctk-medium; VCTK 0.92, CC BY 4.0"
+  },
+  {
+   "id": "piper-vctk-p237",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "gb_scottish",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "model": "en_GB-vctk-medium",
+    "speaker": "p237"
+   },
+   "source": "Piper en_GB-vctk-medium; VCTK 0.92, CC BY 4.0"
+  },
+  {
+   "id": "piper-vctk-p294",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "us",
+   "gender": "female",
+   "age": "adult",
+   "weight": 0.444,
+   "params": {
+    "model": "en_GB-vctk-medium",
+    "speaker": "p294"
+   },
+   "source": "Piper en_GB-vctk-medium; VCTK 0.92, CC BY 4.0"
+  },
+  {
+   "id": "piper-vctk-p302",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "ca",
+   "gender": "male",
+   "age": "adult",
+   "weight": 2.0,
+   "params": {
+    "model": "en_GB-vctk-medium",
+    "speaker": "p302"
+   },
+   "source": "Piper en_GB-vctk-medium; VCTK 0.92, CC BY 4.0"
+  },
+  {
+   "id": "piper-arctic-ksp",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "in",
+   "gender": "male",
+   "age": "adult",
+   "weight": 0.938,
+   "params": {
+    "model": "en_US-arctic-medium",
+    "speaker": "ksp"
+   },
+   "source": "Piper en_US-arctic-medium; CMU ARCTIC original speakers, CMU licence (any use)"
+  },
+  {
+   "id": "piper-arctic-awb",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "gb_scottish",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "model": "en_US-arctic-medium",
+    "speaker": "awb"
+   },
+   "source": "Piper en_US-arctic-medium; CMU ARCTIC original speakers, CMU licence (any use)"
+  },
+  {
+   "id": "piper-arctic-jmk",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "ca",
+   "gender": "male",
+   "age": "adult",
+   "weight": 2.0,
+   "params": {
+    "model": "en_US-arctic-medium",
+    "speaker": "jmk"
+   },
+   "source": "Piper en_US-arctic-medium; CMU ARCTIC original speakers, CMU licence (any use)"
+  },
+  {
+   "id": "piper-arctic-bdl",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "us",
+   "gender": "male",
+   "age": "adult",
+   "weight": 0.444,
+   "params": {
+    "model": "en_US-arctic-medium",
+    "speaker": "bdl"
+   },
+   "source": "Piper en_US-arctic-medium; CMU ARCTIC original speakers, CMU licence (any use)"
+  },
+  {
+   "id": "piper-arctic-slt",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "us",
+   "gender": "female",
+   "age": "adult",
+   "weight": 0.444,
+   "params": {
+    "model": "en_US-arctic-medium",
+    "speaker": "slt"
+   },
+   "source": "Piper en_US-arctic-medium; CMU ARCTIC original speakers, CMU licence (any use)"
+  },
+  {
+   "id": "piper-arctic-clb",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "us",
+   "gender": "female",
+   "age": "adult",
+   "weight": 0.444,
+   "params": {
+    "model": "en_US-arctic-medium",
+    "speaker": "clb"
+   },
+   "source": "Piper en_US-arctic-medium; CMU ARCTIC original speakers, CMU licence (any use)"
+  },
+  {
+   "id": "piper-arctic-rms",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "us",
+   "gender": "male",
+   "age": "adult",
+   "weight": 0.444,
+   "params": {
+    "model": "en_US-arctic-medium",
+    "speaker": "rms"
+   },
+   "source": "Piper en_US-arctic-medium; CMU ARCTIC original speakers, CMU licence (any use)"
+  },
+  {
+   "id": "piper-l2arctic-bwc",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "l2_zh",
+   "gender": "male",
+   "age": "adult",
+   "weight": 0.0,
+   "params": {
+    "model": "en_US-l2arctic-medium",
+    "speaker": "BWC"
+   },
+   "source": "Piper en_US-l2arctic-medium; L2-ARCTIC, CC BY-NC 4.0 (weight 0 until the non-commercial terms are cleared)"
+  },
+  {
+   "id": "piper-l2arctic-lxc",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "l2_zh",
+   "gender": "female",
+   "age": "adult",
+   "weight": 0.0,
+   "params": {
+    "model": "en_US-l2arctic-medium",
+    "speaker": "LXC"
+   },
+   "source": "Piper en_US-l2arctic-medium; L2-ARCTIC, CC BY-NC 4.0 (weight 0 until the non-commercial terms are cleared)"
+  },
+  {
+   "id": "piper-l2arctic-ncc",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "l2_zh",
+   "gender": "female",
+   "age": "adult",
+   "weight": 0.0,
+   "params": {
+    "model": "en_US-l2arctic-medium",
+    "speaker": "NCC"
+   },
+   "source": "Piper en_US-l2arctic-medium; L2-ARCTIC, CC BY-NC 4.0 (weight 0 until the non-commercial terms are cleared)"
+  },
+  {
+   "id": "piper-l2arctic-txhc",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "l2_zh",
+   "gender": "male",
+   "age": "adult",
+   "weight": 0.0,
+   "params": {
+    "model": "en_US-l2arctic-medium",
+    "speaker": "TXHC"
+   },
+   "source": "Piper en_US-l2arctic-medium; L2-ARCTIC, CC BY-NC 4.0 (weight 0 until the non-commercial terms are cleared)"
+  },
+  {
+   "id": "piper-l2arctic-hjk",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "l2_ko",
+   "gender": "female",
+   "age": "adult",
+   "weight": 0.0,
+   "params": {
+    "model": "en_US-l2arctic-medium",
+    "speaker": "HJK"
+   },
+   "source": "Piper en_US-l2arctic-medium; L2-ARCTIC, CC BY-NC 4.0 (weight 0 until the non-commercial terms are cleared)"
+  },
+  {
+   "id": "piper-l2arctic-hkk",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "l2_ko",
+   "gender": "male",
+   "age": "adult",
+   "weight": 0.0,
+   "params": {
+    "model": "en_US-l2arctic-medium",
+    "speaker": "HKK"
+   },
+   "source": "Piper en_US-l2arctic-medium; L2-ARCTIC, CC BY-NC 4.0 (weight 0 until the non-commercial terms are cleared)"
+  },
+  {
+   "id": "piper-l2arctic-ydck",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "l2_ko",
+   "gender": "female",
+   "age": "adult",
+   "weight": 0.0,
+   "params": {
+    "model": "en_US-l2arctic-medium",
+    "speaker": "YDCK"
+   },
+   "source": "Piper en_US-l2arctic-medium; L2-ARCTIC, CC BY-NC 4.0 (weight 0 until the non-commercial terms are cleared)"
+  },
+  {
+   "id": "piper-l2arctic-ykwk",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "l2_ko",
+   "gender": "male",
+   "age": "adult",
+   "weight": 0.0,
+   "params": {
+    "model": "en_US-l2arctic-medium",
+    "speaker": "YKWK"
+   },
+   "source": "Piper en_US-l2arctic-medium; L2-ARCTIC, CC BY-NC 4.0 (weight 0 until the non-commercial terms are cleared)"
+  },
+  {
+   "id": "piper-l2arctic-hqtv",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "l2_vi",
+   "gender": "male",
+   "age": "adult",
+   "weight": 0.0,
+   "params": {
+    "model": "en_US-l2arctic-medium",
+    "speaker": "HQTV"
+   },
+   "source": "Piper en_US-l2arctic-medium; L2-ARCTIC, CC BY-NC 4.0 (weight 0 until the non-commercial terms are cleared)"
+  },
+  {
+   "id": "piper-l2arctic-pnv",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "l2_vi",
+   "gender": "female",
+   "age": "adult",
+   "weight": 0.0,
+   "params": {
+    "model": "en_US-l2arctic-medium",
+    "speaker": "PNV"
+   },
+   "source": "Piper en_US-l2arctic-medium; L2-ARCTIC, CC BY-NC 4.0 (weight 0 until the non-commercial terms are cleared)"
+  },
+  {
+   "id": "piper-l2arctic-thv",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "l2_vi",
+   "gender": "female",
+   "age": "adult",
+   "weight": 0.0,
+   "params": {
+    "model": "en_US-l2arctic-medium",
+    "speaker": "THV"
+   },
+   "source": "Piper en_US-l2arctic-medium; L2-ARCTIC, CC BY-NC 4.0 (weight 0 until the non-commercial terms are cleared)"
+  },
+  {
+   "id": "piper-l2arctic-tlv",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "l2_vi",
+   "gender": "male",
+   "age": "adult",
+   "weight": 0.0,
+   "params": {
+    "model": "en_US-l2arctic-medium",
+    "speaker": "TLV"
+   },
+   "source": "Piper en_US-l2arctic-medium; L2-ARCTIC, CC BY-NC 4.0 (weight 0 until the non-commercial terms are cleared)"
+  },
+  {
+   "id": "piper-l2arctic-aba",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "l2_ar",
+   "gender": "male",
+   "age": "adult",
+   "weight": 0.0,
+   "params": {
+    "model": "en_US-l2arctic-medium",
+    "speaker": "ABA"
+   },
+   "source": "Piper en_US-l2arctic-medium; L2-ARCTIC, CC BY-NC 4.0 (weight 0 until the non-commercial terms are cleared)"
+  },
+  {
+   "id": "piper-l2arctic-ska",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "l2_ar",
+   "gender": "female",
+   "age": "adult",
+   "weight": 0.0,
+   "params": {
+    "model": "en_US-l2arctic-medium",
+    "speaker": "SKA"
+   },
+   "source": "Piper en_US-l2arctic-medium; L2-ARCTIC, CC BY-NC 4.0 (weight 0 until the non-commercial terms are cleared)"
+  },
+  {
+   "id": "piper-l2arctic-ybaa",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "l2_ar",
+   "gender": "male",
+   "age": "adult",
+   "weight": 0.0,
+   "params": {
+    "model": "en_US-l2arctic-medium",
+    "speaker": "YBAA"
+   },
+   "source": "Piper en_US-l2arctic-medium; L2-ARCTIC, CC BY-NC 4.0 (weight 0 until the non-commercial terms are cleared)"
+  },
+  {
+   "id": "piper-l2arctic-zhaa",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "l2_ar",
+   "gender": "female",
+   "age": "adult",
+   "weight": 0.0,
+   "params": {
+    "model": "en_US-l2arctic-medium",
+    "speaker": "ZHAA"
+   },
+   "source": "Piper en_US-l2arctic-medium; L2-ARCTIC, CC BY-NC 4.0 (weight 0 until the non-commercial terms are cleared)"
+  },
+  {
+   "id": "piper-l2arctic-asi",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "l2_hi",
+   "gender": "male",
+   "age": "adult",
+   "weight": 0.0,
+   "params": {
+    "model": "en_US-l2arctic-medium",
+    "speaker": "ASI"
+   },
+   "source": "Piper en_US-l2arctic-medium; L2-ARCTIC, CC BY-NC 4.0 (weight 0 until the non-commercial terms are cleared)"
+  },
+  {
+   "id": "piper-l2arctic-rrbi",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "l2_hi",
+   "gender": "male",
+   "age": "adult",
+   "weight": 0.0,
+   "params": {
+    "model": "en_US-l2arctic-medium",
+    "speaker": "RRBI"
+   },
+   "source": "Piper en_US-l2arctic-medium; L2-ARCTIC, CC BY-NC 4.0 (weight 0 until the non-commercial terms are cleared)"
+  },
+  {
+   "id": "piper-l2arctic-svbi",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "l2_hi",
+   "gender": "female",
+   "age": "adult",
+   "weight": 0.0,
+   "params": {
+    "model": "en_US-l2arctic-medium",
+    "speaker": "SVBI"
+   },
+   "source": "Piper en_US-l2arctic-medium; L2-ARCTIC, CC BY-NC 4.0 (weight 0 until the non-commercial terms are cleared)"
+  },
+  {
+   "id": "piper-l2arctic-tni",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "l2_hi",
+   "gender": "female",
+   "age": "adult",
+   "weight": 0.0,
+   "params": {
+    "model": "en_US-l2arctic-medium",
+    "speaker": "TNI"
+   },
+   "source": "Piper en_US-l2arctic-medium; L2-ARCTIC, CC BY-NC 4.0 (weight 0 until the non-commercial terms are cleared)"
+  },
+  {
+   "id": "piper-l2arctic-ebvs",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "l2_es",
+   "gender": "male",
+   "age": "adult",
+   "weight": 0.0,
+   "params": {
+    "model": "en_US-l2arctic-medium",
+    "speaker": "EBVS"
+   },
+   "source": "Piper en_US-l2arctic-medium; L2-ARCTIC, CC BY-NC 4.0 (weight 0 until the non-commercial terms are cleared)"
+  },
+  {
+   "id": "piper-l2arctic-erms",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "l2_es",
+   "gender": "male",
+   "age": "adult",
+   "weight": 0.0,
+   "params": {
+    "model": "en_US-l2arctic-medium",
+    "speaker": "ERMS"
+   },
+   "source": "Piper en_US-l2arctic-medium; L2-ARCTIC, CC BY-NC 4.0 (weight 0 until the non-commercial terms are cleared)"
+  },
+  {
+   "id": "piper-l2arctic-mbmps",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "l2_es",
+   "gender": "female",
+   "age": "adult",
+   "weight": 0.0,
+   "params": {
+    "model": "en_US-l2arctic-medium",
+    "speaker": "MBMPS"
+   },
+   "source": "Piper en_US-l2arctic-medium; L2-ARCTIC, CC BY-NC 4.0 (weight 0 until the non-commercial terms are cleared)"
+  },
+  {
+   "id": "piper-l2arctic-njs",
+   "engine": "piper",
+   "lang": "en",
+   "accent": "l2_es",
+   "gender": "female",
+   "age": "adult",
+   "weight": 0.0,
+   "params": {
+    "model": "en_US-l2arctic-medium",
+    "speaker": "NJS"
+   },
+   "source": "Piper en_US-l2arctic-medium; L2-ARCTIC, CC BY-NC 4.0 (weight 0 until the non-commercial terms are cleared)"
+  },
+  {
+   "id": "piper-huayan",
+   "engine": "piper",
+   "lang": "zh",
+   "accent": "standard",
+   "gender": "female",
+   "age": "adult",
+   "weight": 5.0,
+   "params": {
+    "model": "zh_CN-huayan-medium",
+    "respell": true
+   },
+   "source": "Piper zh_CN-huayan-medium; HuaYan_TTS, licence unknown"
+  },
+  {
+   "id": "piper-chaowen",
+   "engine": "piper",
+   "lang": "zh",
+   "accent": "standard",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.5,
+   "params": {
+    "model": "zh_CN-chaowen-medium",
+    "respell": true
+   },
+   "source": "Piper zh_CN-chaowen-medium; OHF voice-datasets, CC0"
+  },
+  {
+   "id": "piper-xiaoya",
+   "engine": "piper",
+   "lang": "zh",
+   "accent": "standard",
+   "gender": "female",
+   "age": "adult",
+   "weight": 0.0,
+   "params": {
+    "model": "zh_CN-xiao_ya-medium",
+    "respell": true
+   },
+   "source": "Piper zh_CN-xiao_ya-medium; Data Baker BZNSYP, non-commercial (weight 0)"
+  },
+  {
+   "id": "elevenlabs-v3-roger",
+   "engine": "elevenlabs-v3",
+   "lang": "en",
+   "accent": "us",
+   "gender": "male",
+   "age": "middle_aged",
+   "weight": 0.0,
+   "params": {
+    "voice_id": "CwhRBWXzGAHq8TQ4Fs17",
+    "language_code": "en",
+    "settings": {
+     "stability": 0.5
+    }
+   },
+   "source": "ElevenLabs premade Roger; voice library, rate 1.0, no cloning"
+  },
+  {
+   "id": "elevenlabs-v3-jessica",
+   "engine": "elevenlabs-v3",
+   "lang": "en",
+   "accent": "us",
+   "gender": "female",
+   "age": "young",
+   "weight": 0.0,
+   "params": {
+    "voice_id": "cgSgspJ2msm6clMCkdW9",
+    "language_code": "en",
+    "settings": {
+     "stability": 0.5
+    }
+   },
+   "source": "ElevenLabs premade Jessica; voice library, rate 1.0, no cloning"
+  },
+  {
+   "id": "elevenlabs-v3-alice",
+   "engine": "elevenlabs-v3",
+   "lang": "en",
+   "accent": "gb",
+   "gender": "female",
+   "age": "middle_aged",
+   "weight": 0.0,
+   "params": {
+    "voice_id": "Xb7hH8MSUJpSbSDYk0k2",
+    "language_code": "en",
+    "settings": {
+     "stability": 0.5
+    }
+   },
+   "source": "ElevenLabs premade Alice; voice library, rate 1.0, no cloning"
+  },
+  {
+   "id": "elevenlabs-v3-charlie",
+   "engine": "elevenlabs-v3",
+   "lang": "en",
+   "accent": "au",
+   "gender": "male",
+   "age": "young",
+   "weight": 0.0,
+   "params": {
+    "voice_id": "IKne3meq5aSn9XLyUdCD",
+    "language_code": "en",
+    "settings": {
+     "stability": 0.5
+    }
+   },
+   "source": "ElevenLabs premade Charlie; voice library, rate 1.0, no cloning"
+  },
+  {
+   "id": "elevenlabs-v3-neha",
+   "engine": "elevenlabs-v3",
+   "lang": "en",
+   "accent": "in",
+   "gender": "female",
+   "age": "middle_aged",
+   "weight": 0.0,
+   "params": {
+    "voice_id": "8gocKTrjgo5gBVERzGBI",
+    "language_code": "en",
+    "settings": {
+     "stability": 0.5
+    }
+   },
+   "source": "ElevenLabs library Neha - Confident and Casual (en-IN); voice library, rate 1.0, no cloning"
+  },
+  {
+   "id": "elevenlabs-v3-adil",
+   "engine": "elevenlabs-v3",
+   "lang": "en",
+   "accent": "in",
+   "gender": "male",
+   "age": "young",
+   "weight": 0.0,
+   "params": {
+    "voice_id": "kh58MCoc2w21RHai8jr4",
+    "language_code": "en",
+    "settings": {
+     "stability": 0.5
+    }
+   },
+   "source": "ElevenLabs library Adil - Calm & Helpful (en-IN); voice library, rate 1.0, no cloning"
+  },
+  {
+   "id": "elevenlabs-v3-wayne",
+   "engine": "elevenlabs-v3",
+   "lang": "en",
+   "accent": "l2_zh",
+   "gender": "male",
+   "age": "young",
+   "weight": 0.0,
+   "params": {
+    "voice_id": "dbSS2g4pdZBBa47xDqsF",
+    "language_code": "en",
+    "settings": {
+     "stability": 0.5
+    }
+   },
+   "source": "ElevenLabs library Wayne - Chinese-Accented English; voice library, rate 1.0, no cloning"
+  },
+  {
+   "id": "elevenlabs-v3-nanshan",
+   "engine": "elevenlabs-v3",
+   "lang": "en",
+   "accent": "l2_zh",
+   "gender": "female",
+   "age": "middle_aged",
+   "weight": 0.0,
+   "params": {
+    "voice_id": "Matg04jUTsP0BubgVXev",
+    "language_code": "en",
+    "settings": {
+     "stability": 0.5
+    }
+   },
+   "source": "ElevenLabs library Nanshan - Middle-aged Chinese woman; voice library, rate 1.0, no cloning"
+  },
+  {
+   "id": "elevenlabs-v3-lia",
+   "engine": "elevenlabs-v3",
+   "lang": "en",
+   "accent": "l2_ja",
+   "gender": "female",
+   "age": "middle_aged",
+   "weight": 0.0,
+   "params": {
+    "voice_id": "u6a6bRv82Zfi9NzoIqvt",
+    "language_code": "en",
+    "settings": {
+     "stability": 0.5
+    }
+   },
+   "source": "ElevenLabs library Lia - Japanese Accented English; voice library, rate 1.0, no cloning"
+  },
+  {
+   "id": "elevenlabs-v3-minho",
+   "engine": "elevenlabs-v3",
+   "lang": "en",
+   "accent": "l2_ko",
+   "gender": "male",
+   "age": "young",
+   "weight": 0.0,
+   "params": {
+    "voice_id": "LoXeQQJXcdhPF6vk2Phy",
+    "language_code": "en",
+    "settings": {
+     "stability": 0.5
+    }
+   },
+   "source": "ElevenLabs library Minho - Korean Accent; voice library, rate 1.0, no cloning"
+  },
+  {
+   "id": "elevenlabs-v3-olivia",
+   "engine": "elevenlabs-v3",
+   "lang": "en",
+   "accent": "l2_es",
+   "gender": "female",
+   "age": "young",
+   "weight": 0.0,
+   "params": {
+    "voice_id": "DFsSziEcElk6CchtHxRP",
+    "language_code": "en",
+    "settings": {
+     "stability": 0.5
+    }
+   },
+   "source": "ElevenLabs library Olivia - English Latino; voice library, rate 1.0, no cloning"
+  },
+  {
+   "id": "elevenlabs-v3-domi",
+   "engine": "elevenlabs-v3",
+   "lang": "en",
+   "accent": "l2_de",
+   "gender": "male",
+   "age": "young",
+   "weight": 0.0,
+   "params": {
+    "voice_id": "lyTOgB1FqvGzaVGX1tuF",
+    "language_code": "en",
+    "settings": {
+     "stability": 0.5
+    }
+   },
+   "source": "ElevenLabs library Domi - German Accent; voice library, rate 1.0, no cloning"
+  },
+  {
+   "id": "elevenlabs-v3-patrix",
+   "engine": "elevenlabs-v3",
+   "lang": "zh",
+   "accent": "standard",
+   "gender": "male",
+   "age": "young",
+   "weight": 0.0,
+   "params": {
+    "voice_id": "vmAAVt7NTDwzJFY6UxAM",
+    "language_code": "zh",
+    "settings": {
+     "stability": 0.5
+    }
+   },
+   "source": "ElevenLabs library Patrix - Calm & Friendly (cmn-CN); voice library, rate 1.0, no cloning"
+  },
+  {
+   "id": "elevenlabs-v3-mona",
+   "engine": "elevenlabs-v3",
+   "lang": "zh",
+   "accent": "beijing",
+   "gender": "female",
+   "age": "middle_aged",
+   "weight": 0.0,
+   "params": {
+    "voice_id": "gxNo8imssaxOYWaG726C",
+    "language_code": "zh",
+    "settings": {
+     "stability": 0.5
+    }
+   },
+   "source": "ElevenLabs library Mona - Beijing accent; voice library, rate 1.0, no cloning"
+  },
+  {
+   "id": "elevenlabs-v3-lee",
+   "engine": "elevenlabs-v3",
+   "lang": "zh",
+   "accent": "sichuan",
+   "gender": "male",
+   "age": "middle_aged",
+   "weight": 0.0,
+   "params": {
+    "voice_id": "13OtjrtmzP2kZldDpqju",
+    "language_code": "zh",
+    "settings": {
+     "stability": 0.5
+    }
+   },
+   "source": "ElevenLabs library Lee - light Chengdu/Sichuan accent; voice library, rate 1.0, no cloning"
+  },
+  {
+   "id": "elevenlabs-v3-katie",
+   "engine": "elevenlabs-v3",
+   "lang": "zh",
+   "accent": "taiwan",
+   "gender": "female",
+   "age": "young",
+   "weight": 0.0,
+   "params": {
+    "voice_id": "2Ez8rB0zMaOCQPxh6sZj",
+    "language_code": "zh",
+    "settings": {
+     "stability": 0.5
+    }
+   },
+   "source": "ElevenLabs library Katie - Natural Taiwanese Mandarin; voice library, rate 1.0, no cloning"
+  },
+  {
+   "id": "elevenlabs-v3-mikekuo",
+   "engine": "elevenlabs-v3",
+   "lang": "zh",
+   "accent": "taiwan",
+   "gender": "male",
+   "age": "young",
+   "weight": 0.0,
+   "params": {
+    "voice_id": "1JgBQ81v8HeTbgVIUnAV",
+    "language_code": "zh",
+    "settings": {
+     "stability": 0.5
+    }
+   },
+   "source": "ElevenLabs library Mike Kuo - Taiwan Mandarin; voice library, rate 1.0, no cloning"
+  },
+  {
+   "id": "elevenlabs-v3-loh",
+   "engine": "elevenlabs-v3",
+   "lang": "zh",
+   "accent": "singapore",
+   "gender": "male",
+   "age": "middle_aged",
+   "weight": 0.0,
+   "params": {
+    "voice_id": "LtsCwaGioUKf3ipISxqZ",
+    "language_code": "zh",
+    "settings": {
+     "stability": 0.5
+    }
+   },
+   "source": "ElevenLabs library Loh - Singapore Mandarin; voice library, rate 1.0, no cloning"
+  },
+  {
+   "id": "elevenlabs-flash-roger",
+   "engine": "elevenlabs-flash",
+   "lang": "en",
+   "accent": "us",
+   "gender": "male",
+   "age": "middle_aged",
+   "weight": 0.0,
+   "params": {
+    "voice_id": "CwhRBWXzGAHq8TQ4Fs17",
+    "language_code": "en"
+   },
+   "source": "ElevenLabs premade Roger; voice library, rate 1.0, no cloning"
+  },
+  {
+   "id": "elevenlabs-flash-jessica",
+   "engine": "elevenlabs-flash",
+   "lang": "en",
+   "accent": "us",
+   "gender": "female",
+   "age": "young",
+   "weight": 0.0,
+   "params": {
+    "voice_id": "cgSgspJ2msm6clMCkdW9",
+    "language_code": "en"
+   },
+   "source": "ElevenLabs premade Jessica; voice library, rate 1.0, no cloning"
+  },
+  {
+   "id": "elevenlabs-flash-alice",
+   "engine": "elevenlabs-flash",
+   "lang": "en",
+   "accent": "gb",
+   "gender": "female",
+   "age": "middle_aged",
+   "weight": 0.0,
+   "params": {
+    "voice_id": "Xb7hH8MSUJpSbSDYk0k2",
+    "language_code": "en"
+   },
+   "source": "ElevenLabs premade Alice; voice library, rate 1.0, no cloning"
+  },
+  {
+   "id": "elevenlabs-flash-charlie",
+   "engine": "elevenlabs-flash",
+   "lang": "en",
+   "accent": "au",
+   "gender": "male",
+   "age": "young",
+   "weight": 0.0,
+   "params": {
+    "voice_id": "IKne3meq5aSn9XLyUdCD",
+    "language_code": "en"
+   },
+   "source": "ElevenLabs premade Charlie; voice library, rate 1.0, no cloning"
+  },
+  {
+   "id": "elevenlabs-flash-neha",
+   "engine": "elevenlabs-flash",
+   "lang": "en",
+   "accent": "in",
+   "gender": "female",
+   "age": "middle_aged",
+   "weight": 0.0,
+   "params": {
+    "voice_id": "8gocKTrjgo5gBVERzGBI",
+    "language_code": "en"
+   },
+   "source": "ElevenLabs library Neha - Confident and Casual (en-IN); voice library, rate 1.0, no cloning"
+  },
+  {
+   "id": "elevenlabs-flash-adil",
+   "engine": "elevenlabs-flash",
+   "lang": "en",
+   "accent": "in",
+   "gender": "male",
+   "age": "young",
+   "weight": 0.0,
+   "params": {
+    "voice_id": "kh58MCoc2w21RHai8jr4",
+    "language_code": "en"
+   },
+   "source": "ElevenLabs library Adil - Calm & Helpful (en-IN); voice library, rate 1.0, no cloning"
+  },
+  {
+   "id": "elevenlabs-flash-wayne",
+   "engine": "elevenlabs-flash",
+   "lang": "en",
+   "accent": "l2_zh",
+   "gender": "male",
+   "age": "young",
+   "weight": 0.0,
+   "params": {
+    "voice_id": "dbSS2g4pdZBBa47xDqsF",
+    "language_code": "en"
+   },
+   "source": "ElevenLabs library Wayne - Chinese-Accented English; voice library, rate 1.0, no cloning"
+  },
+  {
+   "id": "elevenlabs-flash-nanshan",
+   "engine": "elevenlabs-flash",
+   "lang": "en",
+   "accent": "l2_zh",
+   "gender": "female",
+   "age": "middle_aged",
+   "weight": 0.0,
+   "params": {
+    "voice_id": "Matg04jUTsP0BubgVXev",
+    "language_code": "en"
+   },
+   "source": "ElevenLabs library Nanshan - Middle-aged Chinese woman; voice library, rate 1.0, no cloning"
+  },
+  {
+   "id": "elevenlabs-flash-lia",
+   "engine": "elevenlabs-flash",
+   "lang": "en",
+   "accent": "l2_ja",
+   "gender": "female",
+   "age": "middle_aged",
+   "weight": 0.0,
+   "params": {
+    "voice_id": "u6a6bRv82Zfi9NzoIqvt",
+    "language_code": "en"
+   },
+   "source": "ElevenLabs library Lia - Japanese Accented English; voice library, rate 1.0, no cloning"
+  },
+  {
+   "id": "elevenlabs-flash-minho",
+   "engine": "elevenlabs-flash",
+   "lang": "en",
+   "accent": "l2_ko",
+   "gender": "male",
+   "age": "young",
+   "weight": 0.0,
+   "params": {
+    "voice_id": "LoXeQQJXcdhPF6vk2Phy",
+    "language_code": "en"
+   },
+   "source": "ElevenLabs library Minho - Korean Accent; voice library, rate 1.0, no cloning"
+  },
+  {
+   "id": "elevenlabs-flash-olivia",
+   "engine": "elevenlabs-flash",
+   "lang": "en",
+   "accent": "l2_es",
+   "gender": "female",
+   "age": "young",
+   "weight": 0.0,
+   "params": {
+    "voice_id": "DFsSziEcElk6CchtHxRP",
+    "language_code": "en"
+   },
+   "source": "ElevenLabs library Olivia - English Latino; voice library, rate 1.0, no cloning"
+  },
+  {
+   "id": "elevenlabs-flash-domi",
+   "engine": "elevenlabs-flash",
+   "lang": "en",
+   "accent": "l2_de",
+   "gender": "male",
+   "age": "young",
+   "weight": 0.0,
+   "params": {
+    "voice_id": "lyTOgB1FqvGzaVGX1tuF",
+    "language_code": "en"
+   },
+   "source": "ElevenLabs library Domi - German Accent; voice library, rate 1.0, no cloning"
+  },
+  {
+   "id": "elevenlabs-flash-patrix",
+   "engine": "elevenlabs-flash",
+   "lang": "zh",
+   "accent": "standard",
+   "gender": "male",
+   "age": "young",
+   "weight": 0.0,
+   "params": {
+    "voice_id": "vmAAVt7NTDwzJFY6UxAM",
+    "language_code": "zh"
+   },
+   "source": "ElevenLabs library Patrix - Calm & Friendly (cmn-CN); voice library, rate 1.0, no cloning"
+  },
+  {
+   "id": "elevenlabs-flash-mona",
+   "engine": "elevenlabs-flash",
+   "lang": "zh",
+   "accent": "beijing",
+   "gender": "female",
+   "age": "middle_aged",
+   "weight": 0.0,
+   "params": {
+    "voice_id": "gxNo8imssaxOYWaG726C",
+    "language_code": "zh"
+   },
+   "source": "ElevenLabs library Mona - Beijing accent; voice library, rate 1.0, no cloning"
+  },
+  {
+   "id": "elevenlabs-flash-lee",
+   "engine": "elevenlabs-flash",
+   "lang": "zh",
+   "accent": "sichuan",
+   "gender": "male",
+   "age": "middle_aged",
+   "weight": 0.0,
+   "params": {
+    "voice_id": "13OtjrtmzP2kZldDpqju",
+    "language_code": "zh"
+   },
+   "source": "ElevenLabs library Lee - light Chengdu/Sichuan accent; voice library, rate 1.0, no cloning"
+  },
+  {
+   "id": "elevenlabs-flash-katie",
+   "engine": "elevenlabs-flash",
+   "lang": "zh",
+   "accent": "taiwan",
+   "gender": "female",
+   "age": "young",
+   "weight": 0.0,
+   "params": {
+    "voice_id": "2Ez8rB0zMaOCQPxh6sZj",
+    "language_code": "zh"
+   },
+   "source": "ElevenLabs library Katie - Natural Taiwanese Mandarin; voice library, rate 1.0, no cloning"
+  },
+  {
+   "id": "elevenlabs-flash-mikekuo",
+   "engine": "elevenlabs-flash",
+   "lang": "zh",
+   "accent": "taiwan",
+   "gender": "male",
+   "age": "young",
+   "weight": 0.0,
+   "params": {
+    "voice_id": "1JgBQ81v8HeTbgVIUnAV",
+    "language_code": "zh"
+   },
+   "source": "ElevenLabs library Mike Kuo - Taiwan Mandarin; voice library, rate 1.0, no cloning"
+  },
+  {
+   "id": "elevenlabs-flash-loh",
+   "engine": "elevenlabs-flash",
+   "lang": "zh",
+   "accent": "singapore",
+   "gender": "male",
+   "age": "middle_aged",
+   "weight": 0.0,
+   "params": {
+    "voice_id": "LtsCwaGioUKf3ipISxqZ",
+    "language_code": "zh"
+   },
+   "source": "ElevenLabs library Loh - Singapore Mandarin; voice library, rate 1.0, no cloning"
+  },
+  {
+   "id": "qwen3tts-eric-zh",
+   "engine": "qwen3tts",
+   "lang": "zh",
+   "accent": "sichuan",
+   "gender": "male",
+   "age": "adult",
+   "weight": 2.4,
+   "params": {
+    "mode": "custom",
+    "speaker": "Eric"
+   },
+   "source": "Qwen3-TTS-12Hz-1.7B-CustomVoice (Apache-2.0) preset speaker Eric"
+  },
+  {
+   "id": "qwen3tts-dylan-zh",
+   "engine": "qwen3tts",
+   "lang": "zh",
+   "accent": "beijing",
+   "gender": "male",
+   "age": "adult",
+   "weight": 3.333,
+   "params": {
+    "mode": "custom",
+    "speaker": "Dylan"
+   },
+   "source": "Qwen3-TTS-12Hz-1.7B-CustomVoice (Apache-2.0) preset speaker Dylan"
+  },
+  {
+   "id": "qwen3tts-vivian-zh",
+   "engine": "qwen3tts",
+   "lang": "zh",
+   "accent": "standard",
+   "gender": "female",
+   "age": "adult",
+   "weight": 3.333,
+   "params": {
+    "mode": "custom",
+    "speaker": "Vivian"
+   },
+   "source": "Qwen3-TTS-12Hz-1.7B-CustomVoice (Apache-2.0) preset speaker Vivian"
+  },
+  {
+   "id": "qwen3tts-serena-zh",
+   "engine": "qwen3tts",
+   "lang": "zh",
+   "accent": "standard",
+   "gender": "female",
+   "age": "adult",
+   "weight": 3.333,
+   "params": {
+    "mode": "custom",
+    "speaker": "Serena"
+   },
+   "source": "Qwen3-TTS-12Hz-1.7B-CustomVoice (Apache-2.0) preset speaker Serena"
+  },
+  {
+   "id": "qwen3tts-uncle_fu-zh",
+   "engine": "qwen3tts",
+   "lang": "zh",
+   "accent": "standard",
+   "gender": "male",
+   "age": "adult",
+   "weight": 3.333,
+   "params": {
+    "mode": "custom",
+    "speaker": "Uncle_Fu"
+   },
+   "source": "Qwen3-TTS-12Hz-1.7B-CustomVoice (Apache-2.0) preset speaker Uncle_Fu"
+  },
+  {
+   "id": "qwen3tts-aiden-en",
+   "engine": "qwen3tts",
+   "lang": "en",
+   "accent": "us",
+   "gender": "male",
+   "age": "adult",
+   "weight": 2.0,
+   "params": {
+    "mode": "custom",
+    "speaker": "Aiden"
+   },
+   "source": "Qwen3-TTS-12Hz-1.7B-CustomVoice (Apache-2.0) preset speaker Aiden"
+  },
+  {
+   "id": "qwen3tts-ryan-en",
+   "engine": "qwen3tts",
+   "lang": "en",
+   "accent": "us",
+   "gender": "male",
+   "age": "adult",
+   "weight": 2.0,
+   "params": {
+    "mode": "custom",
+    "speaker": "Ryan"
+   },
+   "source": "Qwen3-TTS-12Hz-1.7B-CustomVoice (Apache-2.0) preset speaker Ryan"
+  },
+  {
+   "id": "qwen3tts-ono_anna-en",
+   "engine": "qwen3tts",
+   "lang": "en",
+   "accent": "l2_ja",
+   "gender": "female",
+   "age": "adult",
+   "weight": 1.25,
+   "params": {
+    "mode": "custom",
+    "speaker": "Ono_Anna"
+   },
+   "source": "Qwen3-TTS-12Hz-1.7B-CustomVoice (Apache-2.0) preset speaker Ono_Anna"
+  },
+  {
+   "id": "qwen3tts-sohee-en",
+   "engine": "qwen3tts",
+   "lang": "en",
+   "accent": "l2_ko",
+   "gender": "female",
+   "age": "adult",
+   "weight": 1.667,
+   "params": {
+    "mode": "custom",
+    "speaker": "Sohee"
+   },
+   "source": "Qwen3-TTS-12Hz-1.7B-CustomVoice (Apache-2.0) preset speaker Sohee"
+  },
+  {
+   "id": "qwen3tts-vivian-en",
+   "engine": "qwen3tts",
+   "lang": "en",
+   "accent": "l2_zh",
+   "gender": "female",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "mode": "custom",
+    "speaker": "Vivian"
+   },
+   "source": "Qwen3-TTS-12Hz-1.7B-CustomVoice (Apache-2.0) preset speaker Vivian"
+  },
+  {
+   "id": "qwen3tts-eric-en",
+   "engine": "qwen3tts",
+   "lang": "en",
+   "accent": "l2_zh",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "mode": "custom",
+    "speaker": "Eric"
+   },
+   "source": "Qwen3-TTS-12Hz-1.7B-CustomVoice (Apache-2.0) preset speaker Eric"
+  },
+  {
+   "id": "kokoro-af_heart-en",
+   "engine": "kokoro",
+   "lang": "en",
+   "accent": "us",
+   "gender": "female",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "voice": "af_heart",
+    "lang_code": "a"
+   },
+   "source": "Kokoro-82M v1.0 (Apache-2.0) voice af_heart"
+  },
+  {
+   "id": "kokoro-af_bella-en",
+   "engine": "kokoro",
+   "lang": "en",
+   "accent": "us",
+   "gender": "female",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "voice": "af_bella",
+    "lang_code": "a"
+   },
+   "source": "Kokoro-82M v1.0 (Apache-2.0) voice af_bella"
+  },
+  {
+   "id": "kokoro-am_michael-en",
+   "engine": "kokoro",
+   "lang": "en",
+   "accent": "us",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "voice": "am_michael",
+    "lang_code": "a"
+   },
+   "source": "Kokoro-82M v1.0 (Apache-2.0) voice am_michael"
+  },
+  {
+   "id": "kokoro-am_fenrir-en",
+   "engine": "kokoro",
+   "lang": "en",
+   "accent": "us",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "voice": "am_fenrir",
+    "lang_code": "a"
+   },
+   "source": "Kokoro-82M v1.0 (Apache-2.0) voice am_fenrir"
+  },
+  {
+   "id": "kokoro-bf_emma-en",
+   "engine": "kokoro",
+   "lang": "en",
+   "accent": "gb",
+   "gender": "female",
+   "age": "adult",
+   "weight": 1.5,
+   "params": {
+    "voice": "bf_emma",
+    "lang_code": "b"
+   },
+   "source": "Kokoro-82M v1.0 (Apache-2.0) voice bf_emma"
+  },
+  {
+   "id": "kokoro-bm_george-en",
+   "engine": "kokoro",
+   "lang": "en",
+   "accent": "gb",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.5,
+   "params": {
+    "voice": "bm_george",
+    "lang_code": "b"
+   },
+   "source": "Kokoro-82M v1.0 (Apache-2.0) voice bm_george"
+  },
+  {
+   "id": "kokoro-hf_alpha-en",
+   "engine": "kokoro",
+   "lang": "en",
+   "accent": "in",
+   "gender": "female",
+   "age": "adult",
+   "weight": 1.875,
+   "params": {
+    "voice": "hf_alpha",
+    "lang_code": "h"
+   },
+   "source": "Kokoro-82M v1.0 (Apache-2.0) voice hf_alpha, speaking English through the 'h' pipeline (accent by voice and phonemizer, not a real speaker)"
+  },
+  {
+   "id": "kokoro-hm_omega-en",
+   "engine": "kokoro",
+   "lang": "en",
+   "accent": "in",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.875,
+   "params": {
+    "voice": "hm_omega",
+    "lang_code": "h"
+   },
+   "source": "Kokoro-82M v1.0 (Apache-2.0) voice hm_omega, speaking English through the 'h' pipeline (accent by voice and phonemizer, not a real speaker)"
+  },
+  {
+   "id": "kokoro-zf_xiaobei-en",
+   "engine": "kokoro",
+   "lang": "en",
+   "accent": "l2_zh",
+   "gender": "female",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "voice": "zf_xiaobei",
+    "lang_code": "a"
+   },
+   "source": "Kokoro-82M v1.0 (Apache-2.0) voice zf_xiaobei"
+  },
+  {
+   "id": "kokoro-zm_yunjian-en",
+   "engine": "kokoro",
+   "lang": "en",
+   "accent": "l2_zh",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "voice": "zm_yunjian",
+    "lang_code": "a"
+   },
+   "source": "Kokoro-82M v1.0 (Apache-2.0) voice zm_yunjian"
+  },
+  {
+   "id": "kokoro-jf_alpha-en",
+   "engine": "kokoro",
+   "lang": "en",
+   "accent": "l2_ja",
+   "gender": "female",
+   "age": "adult",
+   "weight": 1.25,
+   "params": {
+    "voice": "jf_alpha",
+    "lang_code": "a"
+   },
+   "source": "Kokoro-82M v1.0 (Apache-2.0) voice jf_alpha"
+  },
+  {
+   "id": "kokoro-zf_xiaoxiao-zh",
+   "engine": "kokoro",
+   "lang": "zh",
+   "accent": "standard",
+   "gender": "female",
+   "age": "adult",
+   "weight": 2.0,
+   "params": {
+    "voice": "zf_xiaoxiao",
+    "lang_code": "z",
+    "respell": true
+   },
+   "source": "Kokoro-82M v1.0 (Apache-2.0) voice zf_xiaoxiao"
+  },
+  {
+   "id": "kokoro-zf_xiaoyi-zh",
+   "engine": "kokoro",
+   "lang": "zh",
+   "accent": "standard",
+   "gender": "female",
+   "age": "adult",
+   "weight": 2.0,
+   "params": {
+    "voice": "zf_xiaoyi",
+    "lang_code": "z",
+    "respell": true
+   },
+   "source": "Kokoro-82M v1.0 (Apache-2.0) voice zf_xiaoyi"
+  },
+  {
+   "id": "kokoro-zm_yunxi-zh",
+   "engine": "kokoro",
+   "lang": "zh",
+   "accent": "standard",
+   "gender": "male",
+   "age": "adult",
+   "weight": 2.0,
+   "params": {
+    "voice": "zm_yunxi",
+    "lang_code": "z",
+    "respell": true
+   },
+   "source": "Kokoro-82M v1.0 (Apache-2.0) voice zm_yunxi"
+  },
+  {
+   "id": "kokoro-zm_yunjian-zh",
+   "engine": "kokoro",
+   "lang": "zh",
+   "accent": "standard",
+   "gender": "male",
+   "age": "adult",
+   "weight": 2.0,
+   "params": {
+    "voice": "zm_yunjian",
+    "lang_code": "z",
+    "respell": true
+   },
+   "source": "Kokoro-82M v1.0 (Apache-2.0) voice zm_yunjian"
+  },
+  {
+   "id": "kokoro-zm_yunyang-zh",
+   "engine": "kokoro",
+   "lang": "zh",
+   "accent": "standard",
+   "gender": "male",
+   "age": "adult",
+   "weight": 2.0,
+   "params": {
+    "voice": "zm_yunyang",
+    "lang_code": "z",
+    "respell": true
+   },
+   "source": "Kokoro-82M v1.0 (Apache-2.0) voice zm_yunyang"
+  },
+  {
+   "id": "qwen3tts-design-sichuan-f",
+   "engine": "qwen3tts",
+   "lang": "zh",
+   "accent": "sichuan",
+   "gender": "female",
+   "age": "adult",
+   "weight": 2.4,
+   "params": {
+    "mode": "clone",
+    "ref": "design-sichuan-f.flac",
+    "ref_text": "我今天下午要去银行办点事，顺便把上个月的账单也交了。"
+   },
+   "source": "Qwen3-TTS-12Hz-1.7B-Base (Apache-2.0) clone of a Qwen3-TTS VoiceDesign reference (no real speaker): 一位三十多岁的成都女性，说普通话，带有明显的四川口音，语气自然随意，像平时跟人聊天。"
+  },
+  {
+   "id": "qwen3tts-design-cantonese-f",
+   "engine": "qwen3tts",
+   "lang": "zh",
+   "accent": "cantonese",
+   "gender": "female",
+   "age": "adult",
+   "weight": 3.0,
+   "params": {
+    "mode": "clone",
+    "ref": "design-cantonese-f.flac",
+    "ref_text": "我今天下午要去银行办点事，顺便把上个月的账单也交了。"
+   },
+   "source": "Qwen3-TTS-12Hz-1.7B-Base (Apache-2.0) clone of a Qwen3-TTS VoiceDesign reference (no real speaker): 一位四十岁左右的广州女性，母语是粤语，说普通话时带有明显的广东口音，平翘舌不分，语气平和。"
+  },
+  {
+   "id": "qwen3tts-design-northeast-f",
+   "engine": "qwen3tts",
+   "lang": "zh",
+   "accent": "northeast",
+   "gender": "female",
+   "age": "adult",
+   "weight": 3.0,
+   "params": {
+    "mode": "clone",
+    "ref": "design-northeast-f.flac",
+    "ref_text": "我今天下午要去银行办点事，顺便把上个月的账单也交了。"
+   },
+   "source": "Qwen3-TTS-12Hz-1.7B-Base (Apache-2.0) clone of a Qwen3-TTS VoiceDesign reference (no real speaker): 一位三十岁的哈尔滨女性，说普通话带浓重的东北口音，语调上扬，爽快直接。"
+  },
+  {
+   "id": "qwen3tts-design-shandong-f",
+   "engine": "qwen3tts",
+   "lang": "zh",
+   "accent": "shandong",
+   "gender": "female",
+   "age": "adult",
+   "weight": 2.0,
+   "params": {
+    "mode": "clone",
+    "ref": "design-shandong-f.flac",
+    "ref_text": "我今天下午要去银行办点事，顺便把上个月的账单也交了。"
+   },
+   "source": "Qwen3-TTS-12Hz-1.7B-Base (Apache-2.0) clone of a Qwen3-TTS VoiceDesign reference (no real speaker): 一位五十岁的山东女性，说普通话带明显的山东口音，声音朴实。"
+  },
+  {
+   "id": "qwen3tts-design-l2_zh-m",
+   "engine": "qwen3tts",
+   "lang": "en",
+   "accent": "l2_zh",
+   "gender": "male",
+   "age": "adult",
+   "weight": 2.0,
+   "params": {
+    "mode": "clone",
+    "ref": "design-l2_zh-m.flac",
+    "ref_text": "I need to stop by the bank this afternoon and pay last month's bills while I'm there."
+   },
+   "source": "Qwen3-TTS-12Hz-1.7B-Base (Apache-2.0) clone of a Qwen3-TTS VoiceDesign reference (no real speaker): A Chinese man in his thirties from Beijing speaking English as a second language, with a noticeable Mandarin accent, casual tone."
+  },
+  {
+   "id": "qwen3tts-design-l2_ja-m",
+   "engine": "qwen3tts",
+   "lang": "en",
+   "accent": "l2_ja",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.25,
+   "params": {
+    "mode": "clone",
+    "ref": "design-l2_ja-m.flac",
+    "ref_text": "I need to stop by the bank this afternoon and pay last month's bills while I'm there."
+   },
+   "source": "Qwen3-TTS-12Hz-1.7B-Base (Apache-2.0) clone of a Qwen3-TTS VoiceDesign reference (no real speaker): A Japanese man in his forties speaking English with a strong Japanese accent, polite and a little hesitant."
+  },
+  {
+   "id": "qwen3tts-design-l2_ko-m",
+   "engine": "qwen3tts",
+   "lang": "en",
+   "accent": "l2_ko",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.667,
+   "params": {
+    "mode": "clone",
+    "ref": "design-l2_ko-m.flac",
+    "ref_text": "I need to stop by the bank this afternoon and pay last month's bills while I'm there."
+   },
+   "source": "Qwen3-TTS-12Hz-1.7B-Base (Apache-2.0) clone of a Qwen3-TTS VoiceDesign reference (no real speaker): A Korean man in his twenties speaking English with a noticeable Korean accent, relaxed."
+  },
+  {
+   "id": "qwen3tts-design-l2_es-f",
+   "engine": "qwen3tts",
+   "lang": "en",
+   "accent": "l2_es",
+   "gender": "female",
+   "age": "adult",
+   "weight": 1.5,
+   "params": {
+    "mode": "clone",
+    "ref": "design-l2_es-f.flac",
+    "ref_text": "I need to stop by the bank this afternoon and pay last month's bills while I'm there."
+   },
+   "source": "Qwen3-TTS-12Hz-1.7B-Base (Apache-2.0) clone of a Qwen3-TTS VoiceDesign reference (no real speaker): A Mexican woman in her thirties speaking English with a clear Spanish accent, warm and quick."
+  },
+  {
+   "id": "qwen3tts-design-l2_de-m",
+   "engine": "qwen3tts",
+   "lang": "en",
+   "accent": "l2_de",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.5,
+   "params": {
+    "mode": "clone",
+    "ref": "design-l2_de-m.flac",
+    "ref_text": "I need to stop by the bank this afternoon and pay last month's bills while I'm there."
+   },
+   "source": "Qwen3-TTS-12Hz-1.7B-Base (Apache-2.0) clone of a Qwen3-TTS VoiceDesign reference (no real speaker): A German man in his fifties speaking English with a strong German accent, precise."
+  },
+  {
+   "id": "qwen3tts-design-l2_ru-f",
+   "engine": "qwen3tts",
+   "lang": "en",
+   "accent": "l2_ru",
+   "gender": "female",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "mode": "clone",
+    "ref": "design-l2_ru-f.flac",
+    "ref_text": "I need to stop by the bank this afternoon and pay last month's bills while I'm there."
+   },
+   "source": "Qwen3-TTS-12Hz-1.7B-Base (Apache-2.0) clone of a Qwen3-TTS VoiceDesign reference (no real speaker): A Russian woman in her thirties speaking English with a noticeable Russian accent, direct."
+  },
+  {
+   "id": "voxcpm2-design-sichuan-f",
+   "engine": "voxcpm2",
+   "lang": "zh",
+   "accent": "sichuan",
+   "gender": "female",
+   "age": "adult",
+   "weight": 2.4,
+   "params": {
+    "ref": "design-sichuan-f.flac",
+    "ref_text": "我今天下午要去银行办点事，顺便把上个月的账单也交了。"
+   },
+   "source": "VoxCPM2 (Apache-2.0) clone of a Qwen3-TTS VoiceDesign reference (no real speaker): 一位三十多岁的成都女性，说普通话，带有明显的四川口音，语气自然随意，像平时跟人聊天。"
+  },
+  {
+   "id": "voxcpm2-design-cantonese-f",
+   "engine": "voxcpm2",
+   "lang": "zh",
+   "accent": "cantonese",
+   "gender": "female",
+   "age": "adult",
+   "weight": 3.0,
+   "params": {
+    "ref": "design-cantonese-f.flac",
+    "ref_text": "我今天下午要去银行办点事，顺便把上个月的账单也交了。"
+   },
+   "source": "VoxCPM2 (Apache-2.0) clone of a Qwen3-TTS VoiceDesign reference (no real speaker): 一位四十岁左右的广州女性，母语是粤语，说普通话时带有明显的广东口音，平翘舌不分，语气平和。"
+  },
+  {
+   "id": "voxcpm2-design-northeast-f",
+   "engine": "voxcpm2",
+   "lang": "zh",
+   "accent": "northeast",
+   "gender": "female",
+   "age": "adult",
+   "weight": 3.0,
+   "params": {
+    "ref": "design-northeast-f.flac",
+    "ref_text": "我今天下午要去银行办点事，顺便把上个月的账单也交了。"
+   },
+   "source": "VoxCPM2 (Apache-2.0) clone of a Qwen3-TTS VoiceDesign reference (no real speaker): 一位三十岁的哈尔滨女性，说普通话带浓重的东北口音，语调上扬，爽快直接。"
+  },
+  {
+   "id": "voxcpm2-design-shandong-f",
+   "engine": "voxcpm2",
+   "lang": "zh",
+   "accent": "shandong",
+   "gender": "female",
+   "age": "adult",
+   "weight": 2.0,
+   "params": {
+    "ref": "design-shandong-f.flac",
+    "ref_text": "我今天下午要去银行办点事，顺便把上个月的账单也交了。"
+   },
+   "source": "VoxCPM2 (Apache-2.0) clone of a Qwen3-TTS VoiceDesign reference (no real speaker): 一位五十岁的山东女性，说普通话带明显的山东口音，声音朴实。"
+  },
+  {
+   "id": "voxcpm2-design-l2_zh-m",
+   "engine": "voxcpm2",
+   "lang": "en",
+   "accent": "l2_zh",
+   "gender": "male",
+   "age": "adult",
+   "weight": 2.0,
+   "params": {
+    "ref": "design-l2_zh-m.flac",
+    "ref_text": "I need to stop by the bank this afternoon and pay last month's bills while I'm there."
+   },
+   "source": "VoxCPM2 (Apache-2.0) clone of a Qwen3-TTS VoiceDesign reference (no real speaker): A Chinese man in his thirties from Beijing speaking English as a second language, with a noticeable Mandarin accent, casual tone."
+  },
+  {
+   "id": "voxcpm2-design-l2_ja-m",
+   "engine": "voxcpm2",
+   "lang": "en",
+   "accent": "l2_ja",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.25,
+   "params": {
+    "ref": "design-l2_ja-m.flac",
+    "ref_text": "I need to stop by the bank this afternoon and pay last month's bills while I'm there."
+   },
+   "source": "VoxCPM2 (Apache-2.0) clone of a Qwen3-TTS VoiceDesign reference (no real speaker): A Japanese man in his forties speaking English with a strong Japanese accent, polite and a little hesitant."
+  },
+  {
+   "id": "voxcpm2-design-l2_ko-m",
+   "engine": "voxcpm2",
+   "lang": "en",
+   "accent": "l2_ko",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.667,
+   "params": {
+    "ref": "design-l2_ko-m.flac",
+    "ref_text": "I need to stop by the bank this afternoon and pay last month's bills while I'm there."
+   },
+   "source": "VoxCPM2 (Apache-2.0) clone of a Qwen3-TTS VoiceDesign reference (no real speaker): A Korean man in his twenties speaking English with a noticeable Korean accent, relaxed."
+  },
+  {
+   "id": "voxcpm2-design-l2_es-f",
+   "engine": "voxcpm2",
+   "lang": "en",
+   "accent": "l2_es",
+   "gender": "female",
+   "age": "adult",
+   "weight": 1.5,
+   "params": {
+    "ref": "design-l2_es-f.flac",
+    "ref_text": "I need to stop by the bank this afternoon and pay last month's bills while I'm there."
+   },
+   "source": "VoxCPM2 (Apache-2.0) clone of a Qwen3-TTS VoiceDesign reference (no real speaker): A Mexican woman in her thirties speaking English with a clear Spanish accent, warm and quick."
+  },
+  {
+   "id": "voxcpm2-design-l2_de-m",
+   "engine": "voxcpm2",
+   "lang": "en",
+   "accent": "l2_de",
+   "gender": "male",
+   "age": "adult",
+   "weight": 1.5,
+   "params": {
+    "ref": "design-l2_de-m.flac",
+    "ref_text": "I need to stop by the bank this afternoon and pay last month's bills while I'm there."
+   },
+   "source": "VoxCPM2 (Apache-2.0) clone of a Qwen3-TTS VoiceDesign reference (no real speaker): A German man in his fifties speaking English with a strong German accent, precise."
+  },
+  {
+   "id": "voxcpm2-design-l2_ru-f",
+   "engine": "voxcpm2",
+   "lang": "en",
+   "accent": "l2_ru",
+   "gender": "female",
+   "age": "adult",
+   "weight": 1.0,
+   "params": {
+    "ref": "design-l2_ru-f.flac",
+    "ref_text": "I need to stop by the bank this afternoon and pay last month's bills while I'm there."
+   },
+   "source": "VoxCPM2 (Apache-2.0) clone of a Qwen3-TTS VoiceDesign reference (no real speaker): A Russian woman in her thirties speaking English with a noticeable Russian accent, direct."
+  }
+ ]
+}

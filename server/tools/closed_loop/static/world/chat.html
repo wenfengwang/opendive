@@ -1,0 +1,395 @@
+<!doctype html><html data-app="chat"><head><meta charset="utf-8"><title>Chat</title>
+<link rel="stylesheet" href="kit.css"><script src="icons.js"></script><script src="emoji.js"></script><script src="kit.js"></script>
+<style>
+body { --side: #3f0e40; --sidefg: #cfc3cf; }
+#app { display: flex; flex-direction: column; height: 100%; }
+.top { height: 40px; background: #350d36; display: flex; align-items: center; padding: 0 12px; gap: 8px; color: #e9dfe9; flex: none; }
+.top .ib { color: #d1c4d1; width: 28px; height: 28px; }
+.top .ib:hover { background: rgba(255,255,255,.12); }
+.top .sb { flex: 0 1 620px; margin: 0 auto; height: 28px; border-radius: 6px; background: #5b355c; display: flex; align-items: center; gap: 8px; padding: 0 10px; color: #e9dfe9; }
+.top .sb input { flex: 1; border: 0; outline: none; background: transparent; color: #fff; font-size: 13px; }
+.top .sb input::placeholder { color: #d1c4d1; }
+.top .sb:focus-within { background: #fff; color: #1d1c1d; }
+.top .sb:focus-within input { color: #1d1c1d; }
+.main { flex: 1; display: flex; min-height: 0; }
+#side { width: 260px; flex: none; background: var(--side); color: var(--sidefg); padding-bottom: 12px; }
+.ws { height: 50px; display: flex; align-items: center; padding: 0 12px 0 16px; border-bottom: 1px solid #522653; color: #fff; font-weight: 800; font-size: 17px; gap: 6px; }
+.ws .ib { margin-left: auto; color: #fff; background: rgba(255,255,255,.15); width: 34px; height: 34px; border-radius: 50%; }
+.nav { height: 28px; display: flex; align-items: center; gap: 10px; padding: 0 16px; cursor: pointer; font-size: 14px; border-radius: 6px; margin: 1px 8px; }
+.nav:hover { background: #350d36; }
+.nav.on { background: #1164a3; color: #fff; }
+.nav.unread { color: #fff; font-weight: 800; }
+.nav .badge { margin-left: auto; background: #e01e5a; }
+.nav .muteic { margin-left: auto; opacity: .6; }
+.sec { padding: 14px 16px 4px; font-size: 14px; display: flex; align-items: center; gap: 6px; }
+.pres { width: 9px; height: 9px; border-radius: 5px; border: 2px solid var(--sidefg); flex: none; }
+.pres.on { background: #2bac76; border-color: #2bac76; }
+.nav .av { width: 20px; height: 20px; border-radius: 4px; font-size: 9px; }
+#pane { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ch { height: 50px; border-bottom: 1px solid var(--line); display: flex; align-items: center; padding: 0 12px 0 18px; gap: 6px; flex: none; }
+.ch .nm { font-weight: 800; font-size: 17px; display: flex; align-items: center; gap: 4px; padding: 2px 6px; border-radius: 6px; cursor: pointer; }
+.ch .nm:hover { background: var(--hover); }
+.ch .topic { color: var(--muted); font-size: 13px; margin-left: 8px; }
+.mem { display: flex; align-items: center; gap: 4px; border: 1px solid var(--line); border-radius: 6px; padding: 2px 6px 2px 2px; margin-left: auto; cursor: pointer; }
+#msgs { flex: 1; padding: 8px 0 12px; }
+.day { display: flex; align-items: center; margin: 14px 0 6px; }
+.day::before, .day::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
+.day span { border: 1px solid var(--line); border-radius: 12px; padding: 2px 14px; font-size: 12px; font-weight: 700; }
+.m { display: flex; gap: 10px; padding: 6px 20px; position: relative; }
+.m:hover { background: #f8f8f8; }
+body.dark .m:hover { background: #222529; }
+.m.hl { background: #fef6d8; }
+.m .av { width: 36px; height: 36px; border-radius: 6px; font-size: 13px; }
+.m .nm { font-weight: 800; }
+.m .tm { color: var(--muted); font-size: 12px; margin-left: 6px; }
+.m .tx { white-space: pre-wrap; font-size: 14.5px; line-height: 1.45; }
+.m .ed { color: var(--muted); font-size: 11px; }
+.m .img { width: 340px; height: 190px; border-radius: 8px; margin-top: 6px; cursor: zoom-in; border: 1px solid var(--line); }
+.m .file { display: inline-flex; align-items: center; gap: 10px; border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; margin-top: 6px; }
+.rx { display: flex; gap: 4px; margin-top: 4px; flex-wrap: wrap; }
+.rx span { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border-radius: 12px; background: var(--soft); border: 1px solid transparent; font-size: 12px; cursor: pointer; }
+.rx span.mine { background: #e8f5fa; border-color: #1d9bd1; color: #1264a3; }
+.rx .add { width: 30px; justify-content: center; opacity: 0; }
+.m:hover .rx .add { opacity: 1; }
+.thr { color: #1264a3; font-weight: 700; font-size: 13px; margin-top: 4px; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.hv { position: absolute; right: 18px; top: -12px; display: flex; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 1px 3px rgba(0,0,0,.1); opacity: 0; z-index: 3; }
+.m:hover .hv { opacity: 1; }
+.hv .ib { border-radius: 4px; width: 32px; height: 30px; }
+.pinned { font-size: 11px; color: #8a6d00; display: flex; align-items: center; gap: 4px; }
+.comp { margin: 0 20px 6px; border: 1px solid #bbb; border-radius: 8px; flex: none; }
+.comp:focus-within { border-color: #868686; box-shadow: 0 0 0 1px #868686; }
+.comp .fmt { display: flex; gap: 2px; padding: 4px 6px; background: var(--soft); border-radius: 8px 8px 0 0; color: var(--muted); }
+.comp textarea { width: 100%; border: 0; outline: none; resize: none; padding: 8px 12px; font-size: 14.5px; height: 44px; background: transparent; }
+.comp .bt { display: flex; align-items: center; gap: 2px; padding: 0 6px 6px; }
+.send { width: 32px; height: 28px; border-radius: 4px; display: flex; align-items: center; justify-content: center; margin-left: auto; color: #fff; background: #007a5a; }
+.send[disabled] { background: transparent; color: #bbb; }
+.typing { height: 18px; font-size: 11px; color: var(--muted); padding: 0 22px; flex: none; }
+#right { width: 380px; flex: none; border-left: 1px solid var(--line); display: flex; flex-direction: column; }
+.rh { height: 50px; border-bottom: 1px solid var(--line); display: flex; align-items: center; padding: 0 10px 0 16px; font-weight: 800; font-size: 17px; gap: 6px; flex: none; }
+.emo { width: 340px; }
+.emo .eg { display: grid; grid-template-columns: repeat(8, 1fr); gap: 2px; padding: 8px; max-height: 210px; overflow: auto; }
+.emo .eg span { font-size: 22px; line-height: 0; padding: 5px 0 !important; text-align: center; cursor: pointer; border-radius: 6px; padding: 3px 0; }
+.emo .eg span:hover { background: var(--hover); }
+.res { display: flex; gap: 10px; padding: 10px 20px; border-bottom: 1px solid var(--line); cursor: pointer; }
+.res:hover { background: var(--hover); }
+#viewer { position: fixed; inset: 0; background: rgba(0,0,0,.85); z-index: 90; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+#viewer .img { width: 760px; height: 430px; border-radius: 8px; }
+</style></head>
+<body>
+<div id="app">
+  <div class="top"><button class="ib" data-r="hist_back">__back__</button><button class="ib" data-r="hist">__clock__</button>
+    <label class="sb" data-r="search_box">__search__<input id="search" data-r="search" autocomplete="off"></label>
+    <button class="ib" data-r="help">__help__</button><span id="me"></span></div>
+  <div class="main"><nav id="side" class="scroll" data-scroll="side"></nav><section id="pane"></section><aside id="right" hidden></aside></div>
+</div>
+<div id="viewer" hidden></div>
+<script>
+const D = {
+  en: { ws: "Northwind", threads: "Threads", mentions: "Mentions & reactions", drafts: "Drafts & sent", saved: "Saved items", channels: "Channels", dms: "Direct messages", addCh: "Add channels",
+    search: "Search Northwind", message: "Message", thread: "Thread", reply: "Reply…", also: "Also send to", replies: "replies", oneReply: "1 reply", lastReply: "Last reply", today: "Today", yesterday: "Yesterday",
+    react: "Add reaction", inThread: "Reply in thread", save: "Save for later", more: "More actions", pin: "Pin to channel", unpin: "Unpin from channel", copy: "Copy link", markUnread: "Mark unread", edit: "Edit message", del: "Delete message",
+    delTitle: "Delete message", delText: "Are you sure you want to delete this message? This cannot be undone.", cancel: "Cancel", delete: "Delete", saveB: "Save", edited: "(edited)", pinnedBy: "Pinned by you",
+    upload: "Upload from your computer", fromDrive: "Add from Drive", share: "Share", shareFile: "Share a file", addMsg: "Add a message, if you’d like.", noUpload: "Uploads from this computer are turned off by your admin.",
+    typing: "is typing…", mute: "Mute channel", unmute: "Unmute channel", leave: "Leave channel", details: "Details", members: "members", muted: "Channel muted", unmuted: "Channel unmuted", about: "About", topic: "Topic",
+    pinnedL: "Pinned", none: "None yet", copied: "Link copied", results: "Results for", noRes: "No results", emoji: "Emoji", searchEmoji: "Search all emoji", markedUnread: "Marked unread", deleted: "Message deleted", savedL: "Message saved", notifyOff: "Notifications off" },
+  zh: { ws: "北风科技", threads: "话题", mentions: "提及和表情回应", drafts: "草稿和已发送", saved: "稍后查看", channels: "频道", dms: "私信", addCh: "添加频道",
+    search: "搜索 北风科技", message: "发消息给", thread: "话题", reply: "回复…", also: "同时发送到", replies: "条回复", oneReply: "1 条回复", lastReply: "最后回复", today: "今天", yesterday: "昨天",
+    react: "添加表情回应", inThread: "在话题中回复", save: "稍后查看", more: "更多操作", pin: "固定到频道", unpin: "从频道取消固定", copy: "复制链接", markUnread: "标为未读", edit: "编辑消息", del: "删除消息",
+    delTitle: "删除消息", delText: "确定要删除这条消息吗？删除后无法恢复。", cancel: "取消", delete: "删除", saveB: "保存", edited: "（已编辑）", pinnedBy: "已由你固定",
+    upload: "从电脑上传", fromDrive: "从云盘添加", share: "分享", shareFile: "分享文件", addMsg: "添加一条消息（可选）。", noUpload: "管理员已关闭从本机上传。",
+    typing: "正在输入…", mute: "将频道设为免打扰", unmute: "取消频道免打扰", leave: "退出频道", details: "详情", members: "位成员", muted: "频道已设为免打扰", unmuted: "已取消免打扰", about: "关于", topic: "主题",
+    pinnedL: "已固定", none: "暂无", copied: "链接已复制", results: "搜索结果：", noRes: "没有结果", emoji: "表情", searchEmoji: "搜索表情", markedUnread: "已标为未读", deleted: "消息已删除", savedL: "已加入稍后查看", notifyOff: "通知已关闭" },
+};
+const T = D[K.lang] || D.en;
+document.body.innerHTML = document.body.innerHTML.replace(/__(\w+)__/g, (_, n) => K.icon(n, 16));
+const $ = (s) => document.querySelector(s);
+const EMOJI_ORDER = ["thumbsup", "tada", "heart", "joy", "pray", "eyes", "white_check_mark", "fire", "smile", "clap", "rocket", "100", "ok_hand", "thinking", "wave", "coffee", "pizza", "birthday", "sob", "sweat_smile", "star_struck", "raised_hands", "muscle", "sunglasses", "thumbsdown", "slightly_smiling_face", "wink", "grin", "sparkles", "bulb", "warning", "x", "question", "memo", "calendar", "coffee2", "salad", "ping_pong", "hugs", "party"];
+const S = { active: K.q.get("chatopen") || "ch_general", view: "conv", unread: {}, muted: new Set(), pinned: new Set(), deleted: new Set(), edited: {}, sent: [], received: [], thread: null, picker: null, details: false, search: null, jump: null, viewer: null, typing: null, editing: null, saved: new Set() };
+let CONVS = [], MSGS = [], REPLIES = {}, INCOMING = [], seq = 1;
+const conv = (id) => CONVS.find((c) => c.id === id);
+const msg = (id) => MSGS.find((m) => m.id === id);
+const pname = (id) => (id === "me" ? K.me.name : (K.person(id) || { name: id }).name);
+const convName = (c) => (c.kind === "dm" ? pname(c.name) : c.name);
+const listOf = (cid) => MSGS.filter((m) => m.conv === cid && !S.deleted.has(m.id)).sort((a, b) => (a.time < b.time ? -1 : 1));
+const fileOf = (id) => (K.peer("drive") && K.peer("drive").api ? K.peer("drive").api.files().find((f) => f.id === id) : null);
+const GRAD = { "onboarding-v3.png": "linear-gradient(135deg,#a1c4fd,#c2e9fb 40%,#fbc2eb)", whiteboard: "repeating-linear-gradient(0deg,#fff 0 22px,#e8eef5 22px 23px), #fff" };
+const imgStyle = (name) => `background:${GRAD[name] || (name && name.includes("white") ? GRAD.whiteboard : "linear-gradient(160deg,#7fb3d5,#2e86c1 45%,#1d8348 46%,#145a32)")}`;
+const dayName = (iso) => (iso === K.today ? T.today : iso === K.addDays(K.today, -1) ? T.yesterday : K.zh ? `${K.md(iso)} ${K.wd(iso, true)}` : `${K.wd(iso, true)}, ${K.md(iso)}`);
+const rxHtml = (m) => {
+  const mine = m.mine || [];
+  const all = { ...m.reactions };
+  for (const e of mine) all[e] = [...(all[e] || []), "me"];
+  const keys = Object.keys(all).filter((k) => all[k].length);
+  return `<div class="rx">${keys.map((k) => `<span class="${mine.includes(k) ? "mine" : ""}" data-r="chip_${m.id}_${k}" data-act="toggleRx" data-arg="${m.id}|${k}">${EMOJI(k, 16)} ${all[k].length}</span>`).join("")}
+    ${keys.length ? `<span class="add" data-r="chip_add_${m.id}" data-act="reactPicker" data-arg="${m.id}">${K.icon("smile", 14)}</span>` : ""}</div>`;
+};
+function msgHtml(m, inThread) {
+  const own = m.from === "me";
+  const text = S.edited[m.id] ?? m.text;
+  const file = m.file ? fileOf(m.file) || { name: m.fileName, kind: m.fileKind } : null;
+  return `<div class="m ${S.jump === m.id ? "hl" : ""}" data-r="${inThread ? "tm" : "msg"}_${m.id}" data-mid="${m.id}">
+    ${K.avatar(pname(m.from), "av")}<div class="grow">
+    ${S.pinned.has(m.id) ? `<div class="pinned">${K.icon("bookmark", 11)}${T.pinnedBy}</div>` : ""}
+    <div><span class="nm">${K.esc(pname(m.from))}</span><span class="tm">${K.hm(m.time.slice(11, 16))}</span></div>
+    ${S.editing === m.id ? `<div class="comp" style="margin:4px 0"><textarea id="edit_box" data-r="edit_box">${K.esc(text)}</textarea><div class="bt"><span class="grow"></span><button class="btn" data-r="edit_cancel" data-act="editCancel">${T.cancel}</button><button class="btn primary" style="margin-left:6px;background:#007a5a;border-color:#007a5a" data-r="edit_save" data-act="editSave">${T.saveB}</button></div></div>`
+      : `<div class="tx">${EMOJI_TEXT(K.esc(text))}${S.edited[m.id] !== undefined ? ` <span class="ed">${T.edited}</span>` : ""}</div>`}
+    ${m.image ? `<div class="img" style="${imgStyle(m.image)}" data-r="img_${m.id}" data-act="view" data-arg="${m.id}"></div>` : ""}
+    ${file ? (file.kind === "image" ? `<div class="img" style="${imgStyle(file.name)}" data-r="img_${m.id}" data-act="view" data-arg="${m.id}"></div>` : `<div class="file" data-r="file_${m.id}">${K.icon("file", 22)}<b>${K.esc(file.name)}</b></div>`) : ""}
+    ${rxHtml(m)}
+    ${!inThread && m.thread.length ? `<div class="thr" data-r="replies_${m.id}" data-act="openThread" data-arg="${m.id}">${m.thread.slice(-3).map((r) => K.avatar(pname(r.from), "sm")).join("")}${m.thread.length === 1 ? T.oneReply : `${m.thread.length} ${T.replies}`}</div>` : ""}
+    </div>
+    <div class="hv"><button class="ib tip" data-tip="${T.react}" data-r="react_${m.id}" data-act="reactPicker" data-arg="${m.id}">${K.icon("smile", 17)}</button>
+      ${inThread ? "" : `<button class="ib tip" data-tip="${T.inThread}" data-r="thread_${m.id}" data-act="openThread" data-arg="${m.id}">${K.icon("thread", 17)}</button>`}
+      <button class="ib tip" data-tip="${T.save}" data-r="save_${m.id}" data-act="saveMsg" data-arg="${m.id}">${K.icon("bookmark", 17)}</button>
+      <button class="ib tip" data-tip="${T.more}" data-r="more_${m.id}" data-act="moreMenu" data-arg="${m.id}">${K.icon("morev", 17)}</button></div></div>`;
+}
+function side() {
+  const item = (c) => {
+    const n = S.unread[c.id] || 0, on = S.view === "conv" && S.active === c.id;
+    const label = c.kind === "dm" ? `${K.avatar(pname(c.name), "av")}<span class="ellipsis">${K.esc(pname(c.name))}</span>` : `${K.icon("hash", 15)}<span>${K.esc(c.name)}</span>`;
+    const tail = S.muted.has(c.id) ? `<span class="muteic">${K.icon("belloff", 13)}</span>` : n && c.kind === "dm" ? `<span class="badge">${n}</span>` : "";
+    return `<div class="nav ${on ? "on" : ""} ${n && !S.muted.has(c.id) ? "unread" : ""}" data-r="conv_${c.id}" data-act="open" data-arg="${c.id}">${label}${tail}</div>`;
+  };
+  $("#side").innerHTML = `<div class="ws">${T.ws} ${K.icon("down", 14)}<button class="ib" data-r="new_msg" data-act="noop">${K.icon("pencil", 16)}</button></div><div style="height:8px"></div>
+    ${[["threads", "thread"], ["mentions", "at"], ["drafts", "send"], ["saved", "bookmark"]].map(([k, ic]) => `<div class="nav" data-r="nav_${k}" data-act="noop">${K.icon(ic, 15)}${T[k]}</div>`).join("")}
+    <div class="sec">${K.icon("down", 12)}${T.channels}</div>${CONVS.filter((c) => c.kind === "channel").map(item).join("")}
+    <div class="nav" data-r="add_channel" data-act="noop">${K.icon("plus", 15)}${T.addCh}</div>
+    <div class="sec">${K.icon("down", 12)}${T.dms}</div>${CONVS.filter((c) => c.kind === "dm").map(item).join("")}`;
+}
+function pane() {
+  const p = $("#pane");
+  if (S.view === "search") {
+    p.innerHTML = `<div class="ch"><span class="nm">${T.results} “${K.esc(S.search.query)}”</span></div><div class="scroll" style="flex:1" data-scroll="results" data-r="results">${S.search.results.length ? S.search.results.map((id) => { const m = msg(id); const c = conv(m.conv);
+      return `<div class="res" data-r="sr_${id}" data-act="jump" data-arg="${id}">${K.avatar(pname(m.from), "av")}<div><div class="small muted">${c.kind === "dm" ? K.esc(pname(c.name)) : "# " + K.esc(c.name)} · ${dayName(m.time.slice(0, 10))}</div><b>${K.esc(pname(m.from))}</b><div>${EMOJI_TEXT(K.esc(S.edited[id] ?? m.text))}</div></div></div>`; }).join("") : `<div class="muted" style="padding:30px">${T.noRes}</div>`}</div>`;
+    return;
+  }
+  const c = conv(S.active);
+  const keep = $("#msgs") ? { top: $("#msgs").scrollTop, bottom: $("#msgs").scrollHeight - $("#msgs").scrollTop - $("#msgs").clientHeight } : null;
+  const list = listOf(c.id);
+  let html = "", day = "";
+  for (const m of list) { const d = m.time.slice(0, 10); if (d !== day) { day = d; html += `<div class="day"><span>${dayName(d)}</span></div>`; } html += msgHtml(m); }
+  const draft = $("#composer") ? $("#composer").value : "";
+  const hadFocus = document.activeElement && document.activeElement.id === "composer";
+  p.innerHTML = `<div class="ch"><span class="nm" data-r="ch_name" data-act="chMenu">${c.kind === "dm" ? K.esc(pname(c.name)) : `${K.icon("hash", 16)}${K.esc(c.name)}`} ${K.icon("down", 14)}</span>
+      ${S.muted.has(c.id) ? `<span class="muted">${K.icon("belloff", 14)}</span>` : ""}<span class="topic ellipsis">${K.esc(c.topic)}</span>
+      <span class="mem" data-r="members" data-act="details">${K.icon("users", 14)}<b class="small">${c.members}</b></span><button class="ib" data-r="call" data-act="noop">${K.icon("phone", 17)}</button><button class="ib" data-r="ch_info" data-act="details">${K.icon("info", 17)}</button></div>
+    <div id="msgs" class="scroll" data-scroll="msgs" data-r="msgs">${html}</div>
+    <div class="comp"><div class="fmt">${["bold", "italic", "underline", "link", "list"].map((i) => `<button class="ib sm" data-r="fmt_${i}" data-act="noop">${K.icon(i, 14)}</button>`).join("")}</div>
+      <textarea id="composer" data-r="composer" placeholder="${T.message} ${c.kind === "dm" ? K.esc(pname(c.name)) : "#" + K.esc(c.name)}"></textarea>
+      <div class="bt"><button class="ib sm" data-r="attach" data-act="attachMenu">${K.icon("plus", 17)}</button><button class="ib sm" data-r="emoji_btn" data-act="emojiPicker">${K.icon("smile", 17)}</button><button class="ib sm" data-r="mention" data-act="noop">${K.icon("at", 17)}</button>
+      <button class="send" data-r="send" data-act="send" id="sendb">${K.icon("send", 15)}</button></div></div>
+    <div class="typing">${S.typing === c.id ? `<b>${K.esc(pname(c.name))}</b> ${T.typing}` : ""}</div>`;
+  const comp = $("#composer");
+  comp.value = draft;
+  comp.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } });
+  comp.addEventListener("input", syncSend);
+  syncSend();
+  if (hadFocus) comp.focus();
+  const box = $("#msgs");
+  if (S.jump && listOf(c.id).some((m) => m.id === S.jump) && !keep) { const el = box.querySelector(`[data-mid="${S.jump}"]`); if (el) box.scrollTop = el.offsetTop - box.clientHeight / 3; }
+  else if (keep && keep.bottom > 40) box.scrollTop = keep.top;
+  else box.scrollTop = box.scrollHeight;
+  if (S.editing) { const eb = $("#edit_box"); if (eb) { eb.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ACT.editSave(); } }); } }
+}
+function syncSend() { const b = $("#sendb"); if (b) b.disabled = !$("#composer").value.trim(); }
+function right() {
+  const r = $("#right");
+  r.hidden = !S.thread && !S.details;
+  if (S.thread) {
+    const m = msg(S.thread), c = conv(m.conv);
+    const draft = $("#th_composer") ? $("#th_composer").value : "";
+    r.innerHTML = `<div class="rh">${T.thread} <span class="small muted" style="font-weight:400">#${K.esc(c.name)}</span><button class="ib" style="margin-left:auto" data-r="th_close" data-act="closeRight">${K.icon("x", 18)}</button></div>
+      <div class="scroll" style="flex:1" data-scroll="thread" data-r="thread">${msgHtml(m, true)}<div class="day"><span>${m.thread.length} ${T.replies}</span></div>
+      ${m.thread.map((t, i) => `<div class="m" data-r="tr_${m.id}_${i}">${K.avatar(pname(t.from), "av")}<div><span class="nm">${K.esc(pname(t.from))}</span><div class="tx">${EMOJI_TEXT(K.esc(t.text))}</div></div></div>`).join("")}</div>
+      <div class="comp"><textarea id="th_composer" data-r="th_composer" placeholder="${T.reply}"></textarea><div class="bt"><label class="small row" style="gap:6px;cursor:pointer" data-r="th_also"><input type="checkbox" id="th_also">${T.also} #${K.esc(c.name)}</label>
+      <button class="send" data-r="th_send" data-act="threadSend">${K.icon("send", 15)}</button></div></div>`;
+    const t = $("#th_composer");
+    t.value = draft;
+    t.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); threadSend(); } });
+  } else if (S.details) {
+    const c = conv(S.active);
+    const pins = listOf(c.id).filter((m) => S.pinned.has(m.id));
+    r.innerHTML = `<div class="rh">${c.kind === "dm" ? K.esc(pname(c.name)) : "#" + K.esc(c.name)}<button class="ib" style="margin-left:auto" data-r="details_close" data-act="closeRight">${K.icon("x", 18)}</button></div>
+      <div style="padding:16px"><div class="small muted">${T.topic}</div><div style="margin-bottom:14px">${K.esc(c.topic || "—")}</div>
+      <div class="row" style="gap:10px;margin-bottom:14px"><span class="grow">${T.mute}</span><span class="switch ${S.muted.has(c.id) ? "on" : ""}" data-r="mute_toggle" data-act="mute"></span></div>
+      <div class="small muted">${c.members} ${T.members}</div><div class="small muted" style="margin-top:14px">${T.pinnedL}</div>${pins.length ? pins.map((m) => `<div class="small" style="margin-top:6px">${EMOJI_TEXT(K.esc(m.text), 14)}</div>`).join("") : `<div class="small">${T.none}</div>`}</div>`;
+  }
+}
+const render = () => { side(); pane(); right(); K.badge(Object.entries(S.unread).filter(([k, n]) => n && conv(k).kind === "dm").reduce((a, [, n]) => a + n, 0)); K.report(); };
+
+function open(cid) {
+  S.active = cid; S.view = "conv"; S.unread[cid] = 0; S.thread = null; S.editing = null;
+  if (S.jump && msg(S.jump) && msg(S.jump).conv !== cid) S.jump = null;
+  const old = $("#msgs"); if (old) old.remove();
+  render();
+  setTimeout(() => { $("#composer") && $("#composer").focus(); K.report(); }, 0);
+}
+function post(cid, text, extra = {}) {
+  const m = { id: `u${seq++}`, conv: cid, from: "me", time: K.now().toISOString().slice(0, 16), text, reactions: {}, image: null, thread: [], ...extra };
+  MSGS.push(m);
+  S.sent.push({ id: m.id, conv: cid, text, file: extra.file || null, thread: null });
+  const c = conv(cid);
+  if (c.kind === "dm") botReply(c.name, text);
+  render();
+  return m;
+}
+function send() {
+  const text = $("#composer").value.trim();
+  if (!text) return;
+  $("#composer").value = "";
+  post(S.active, text);
+  $("#composer").focus();
+}
+function botReply(who, text) {
+  const rules = REPLIES[who];
+  if (!rules) return;
+  const rule = rules.find(([p]) => !p || new RegExp(p, "i").test(text));
+  const cid = `dm_${who}`;
+  K.after(1200, () => { S.typing = cid; render(); });
+  K.after(3000, () => {
+    S.typing = null;
+    const m = { id: `b${seq++}`, conv: cid, from: who, time: K.now().toISOString().slice(0, 16), text: rule[1], reactions: {}, image: null, thread: [] };
+    MSGS.push(m);
+    S.received.push({ id: m.id, conv: cid, from: who, text: m.text });
+    arrive(m);
+  });
+}
+function arrive(m) {
+  const c = conv(m.conv);
+  const looking = K.os && K.os.active === "chat" && S.view === "conv" && S.active === m.conv;
+  if (!looking) S.unread[m.conv] = (S.unread[m.conv] || 0) + 1;
+  render();
+  if (!S.muted.has(m.conv) && !looking) K.notify({ title: c.kind === "dm" ? pname(m.from) : `${pname(m.from)} · #${c.name}`, body: m.text, open: m.conv });
+}
+function threadSend() {
+  const t = $("#th_composer"), text = t.value.trim();
+  if (!text) return;
+  const m = msg(S.thread);
+  m.thread.push({ from: "me", text });
+  S.sent.push({ id: `t${seq++}`, conv: m.conv, text, file: null, thread: m.id });
+  if ($("#th_also").checked) MSGS.push({ id: `u${seq++}`, conv: m.conv, from: "me", time: K.now().toISOString().slice(0, 16), text, reactions: {}, image: null, thread: [] });
+  t.value = "";
+  render();
+  $("#th_composer").focus();
+}
+function emojiPicker(anchor, onPick, r) {
+  const m = K.menu(anchor, [], { r, above: true });
+  m.classList.add("emo");
+  const draw = (f) => {
+    m.querySelector(".eg").innerHTML = EMOJI_ORDER.filter((n) => !f || n.includes(f)).map((n) => `<span data-r="em_${n}" data-em="${n}" title=":${n}:">${EMOJI(n, 24)}</span>`).join("");
+  };
+  m.innerHTML = `<div style="padding:8px 8px 0"><input class="field" id="em_search" data-r="em_search" placeholder="${T.searchEmoji}" autocomplete="off"></div><div class="eg" data-scroll="emoji_grid" data-r="emoji_grid"></div>`;
+  draw("");
+  const b = anchor.getBoundingClientRect();
+  m.style.top = Math.max(8, b.top - m.offsetHeight - 6) + "px";
+  m.style.left = Math.min(innerWidth - m.offsetWidth - 8, Math.max(8, b.left - 20)) + "px";
+  m.querySelector("#em_search").addEventListener("input", (e) => { draw(e.target.value.trim().toLowerCase()); K.report(); });
+  m.addEventListener("click", (e) => { const s = e.target.closest("[data-em]"); if (s) { K.closeMenu(); onPick(s.dataset.em); K.report(); } });
+}
+function toggleRx(mid, name) {
+  const m = msg(mid);
+  m.mine = m.mine || [];
+  m.mine = m.mine.includes(name) ? m.mine.filter((x) => x !== name) : [...m.mine, name];
+  render();
+}
+function insertComposer(text) {
+  const c = $("#composer");
+  c.focus();
+  document.execCommand("insertText", false, text);
+  syncSend();
+}
+async function drivePicker() {
+  const d = K.peer("drive");
+  const files = (d && d.api ? d.api.files() : (await K.data("drive")).files.filter((f) => !f.trashed)).filter((f) => f.kind !== "folder").sort((a, b) => (a.kind === "image" ? 0 : 1) - (b.kind === "image" ? 0 : 1) || (a.modified < b.modified ? 1 : -1));
+  S.picker = { kind: "drive", sel: null, list: files.map((f) => f.id) };
+  const draw = () => files.map((f) => `<div class="row" style="gap:10px;padding:7px 6px;border-radius:6px;cursor:pointer;${S.picker.sel === f.id ? "background:var(--accent-soft)" : ""}" data-r="pick_${f.id}" data-pick="${f.id}">
+    ${f.kind === "image" ? `<span style="width:34px;height:24px;border-radius:4px;${imgStyle(f.name)}"></span>` : K.icon("file", 18)}<span class="grow ellipsis">${K.esc(f.name)}</span><span class="small muted">${f.size}</span></div>`).join("");
+  const dlg = K.dialog({ title: T.shareFile, r: "drive_picker", width: 500, html: `<div class="scroll" style="max-height:250px" id="pkl" data-scroll="pick_list" data-r="pick_list">${draw()}</div>
+    <input class="field" style="margin-top:12px" id="pick_msg" data-r="pick_msg" placeholder="${T.addMsg}" autocomplete="off">`,
+    buttons: [{ label: T.cancel, r: "pick_cancel", cancel: true }, { label: T.share, r: "pick_ok", kind: "primary", onClick: () => {
+      if (!S.picker.sel) return false;
+      const f = files.find((x) => x.id === S.picker.sel);
+      post(S.active, $("#pick_msg").value.trim(), { file: f.id, fileName: f.name, fileKind: f.kind });
+    } }], onClose: () => { S.picker = null; } });
+  dlg.querySelector("#pkl").addEventListener("click", (e) => { const r = e.target.closest("[data-pick]"); if (r) { S.picker.sel = r.dataset.pick; dlg.querySelector("#pkl").innerHTML = draw(); K.report(); } });
+}
+function search(q) {
+  q = q.trim();
+  if (!q) return;
+  const words = q.toLowerCase().split(/\s+/);
+  const res = MSGS.filter((m) => !S.deleted.has(m.id) && words.every((w) => (S.edited[m.id] ?? m.text).toLowerCase().includes(w))).sort((a, b) => (a.time < b.time ? 1 : -1)).map((m) => m.id);
+  S.search = { query: q, results: res }; S.view = "search"; S.thread = null; render();
+}
+const ACT = {
+  open: (cid) => open(cid),
+  send: () => send(),
+  threadSend: () => threadSend(),
+  toggleRx: (a) => { const [mid, name] = a.split("|"); toggleRx(mid, name); },
+  reactPicker: (mid, e) => (S.menuFor = mid) && emojiPicker(e.target.closest("[data-act]"), (name) => { const m = msg(mid); if (!(m.mine || []).includes(name)) toggleRx(mid, name); }, "react_picker"),
+  emojiPicker: (_, e) => emojiPicker(e.target.closest("[data-act]"), (name) => insertComposer(`:${name}: `), "emoji_picker"),
+  openThread: (mid) => { S.thread = mid; S.details = false; render(); setTimeout(() => { $("#th_composer") && $("#th_composer").focus(); K.report(); }, 0); },
+  closeRight: () => { S.thread = null; S.details = false; render(); },
+  details: () => { S.details = !S.details; S.thread = null; render(); },
+  mute: () => { const id = S.active; S.muted.has(id) ? S.muted.delete(id) : S.muted.add(id); render(); K.snack(S.muted.has(id) ? T.muted : T.unmuted); },
+  chMenu: (_, e) => { const id = S.active; K.menu(e.target.closest("[data-act]"), [{ r: "cm_mute", icon: "belloff", label: S.muted.has(id) ? T.unmute : T.mute, onClick: () => ACT.mute() }, { r: "cm_copy", icon: "link", label: T.copy, onClick: () => { K.copy(`https://chat.northwind.io/${id}`); K.snack(T.copied); } }, "-", { r: "cm_leave", icon: "logout", label: T.leave, onClick: () => {} }], { r: "ch_menu" }); },
+  moreMenu: (mid, e) => {
+    const m = msg(mid), own = m.from === "me";
+    S.menuFor = mid;
+    const items = [{ r: "mm_pin", icon: "bookmark", label: S.pinned.has(mid) ? T.unpin : T.pin, onClick: () => { S.pinned.has(mid) ? S.pinned.delete(mid) : S.pinned.add(mid); render(); } },
+      { r: "mm_copy", icon: "link", label: T.copy, onClick: () => { K.copy(`https://chat.northwind.io/${m.conv}/${mid}`); K.snack(T.copied); } },
+      { r: "mm_unread", icon: "mail", label: T.markUnread, onClick: () => { S.unread[m.conv] = (S.unread[m.conv] || 0) + 1; render(); K.snack(T.markedUnread); } }];
+    if (own) items.push("-", { r: "mm_edit", icon: "pencil", label: T.edit, onClick: () => { S.editing = mid; render(); const eb = $("#edit_box"); if (eb) { eb.focus(); eb.setSelectionRange(eb.value.length, eb.value.length); } } },
+      { r: "mm_delete", icon: "trash", label: `<span style="color:#e01e5a">${T.del}</span>`, onClick: () => K.dialog({ title: T.delTitle, html: T.delText, r: "delete_msg",
+        buttons: [{ label: T.cancel, r: "del_cancel", cancel: true }, { label: T.delete, r: "del_ok", kind: "danger", onClick: () => { S.deleted.add(mid); render(); K.snack(T.deleted); } }] }) });
+    K.menu(e.target.closest("[data-act]"), items, { r: "msg_menu", align: "right" });
+  },
+  editSave: () => { const v = $("#edit_box").value.trim(); if (v) S.edited[S.editing] = v; S.editing = null; render(); },
+  editCancel: () => { S.editing = null; render(); },
+  saveMsg: (mid) => { S.saved.add(mid); K.snack(T.savedL); },
+  attachMenu: (_, e) => K.menu(e.target.closest("[data-act]"), [{ r: "att_drive", icon: "cloud", label: T.fromDrive, onClick: () => drivePicker() }, { r: "att_upload", icon: "upload", label: T.upload, onClick: () => K.snack(T.noUpload) }], { r: "attach_menu", above: true }),
+  view: (mid) => { S.viewer = mid; const m = msg(mid); const name = m.image || (fileOf(m.file) || { name: m.fileName }).name; $("#viewer").hidden = false;
+    $("#viewer").innerHTML = `<div class="row" style="width:760px;color:#fff;margin-bottom:10px"><b class="grow">${K.esc(name)}</b><button class="ib" style="color:#fff" data-r="iv_close" data-act="closeViewer">${K.icon("x", 20)}</button></div><div class="img" style="${imgStyle(name)}" data-r="iv_img"></div>`; K.report(); },
+  closeViewer: () => { S.viewer = null; $("#viewer").hidden = true; K.report(); },
+  jump: (mid) => { S.jump = mid; const m = msg(mid); S.view = "conv"; const old = $("#msgs"); if (old) old.remove(); S.active = m.conv; S.unread[m.conv] = 0; render(); },
+  noop: () => {},
+};
+document.addEventListener("click", (e) => {
+  const a = e.target.closest("[data-act]");
+  if (!a) return;
+  ACT[a.dataset.act](a.dataset.arg, e);
+  K.report();
+});
+$("#search").addEventListener("keydown", (e) => { if (e.key === "Enter") search(e.target.value); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && S.viewer) ACT.closeViewer(); });
+K.on("activate", (d) => { if (d && d.note) open(d.note); else if (S.view === "conv" && S.unread[S.active]) { S.unread[S.active] = 0; render(); } });
+K.state = () => ({
+  active: S.view === "conv" ? S.active : null, view: S.view, unread: { ...S.unread }, muted: [...S.muted], pinned: [...S.pinned], deleted: [...S.deleted], edited: { ...S.edited },
+  reactions: Object.fromEntries(MSGS.filter((m) => m.mine && m.mine.length).map((m) => [m.id, m.mine])), sent: S.sent, received: S.received,
+  draft: $("#composer") ? $("#composer").value : "", thread: S.thread, thdraft: $("#th_composer") ? $("#th_composer").value : null,
+  picker: S.picker && { kind: S.picker.kind, sel: S.picker.sel, list: S.picker.list }, details: S.details, search: S.search, qtext: $("#search").value, jump: S.jump, viewer: S.viewer, typing: S.typing,
+  menuFor: K.menuOpen && ["msg_menu", "react_picker"].includes(K.menuOpen.r) ? S.menuFor : null, editing: S.editing, editText: $("#edit_box") ? $("#edit_box").value : null, list: S.view === "conv" ? listOf(S.active).map((m) => m.id) : [],
+});
+K.api = { post: (cid, text) => post(cid, text) };
+K.start(async () => {
+  await K.people();
+  const j = await K.data("chat");
+  CONVS = j.convs; MSGS = j.messages; REPLIES = j.replies; INCOMING = j.incoming;
+  for (const c of CONVS) S.unread[c.id] = c.unread;
+  S.unread[S.active] = 0;
+  $("#me").innerHTML = K.avatar(K.me.name, "sm");
+  $("#search").placeholder = T.search;
+  for (const p of (K.q.get("chatin") ?? "in_lisa@25,in_general@45,in_tom@70").split(",").filter(Boolean)) {
+    const [id, sec] = p.split("@");
+    const src = INCOMING.find((x) => x.id === id);
+    if (!src) continue;
+    K.at(Number(sec) * 1000, () => {
+      const m = { id, conv: src.conv, from: src.from, time: K.now().toISOString().slice(0, 16), text: src.text, reactions: {}, image: null, thread: [] };
+      MSGS.push(m);
+      S.received.push({ id, conv: src.conv, from: src.from, text: src.text });
+      arrive(m);
+    });
+  }
+  render();
+});
+</script>
+</body></html>

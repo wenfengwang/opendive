@@ -1,0 +1,35 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Shop</title><link rel="stylesheet" href="/static/base.css"><script src="/static/world.js"></script>
+<style>.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}.price{color:#5f6368;margin:4px 0 12px}</style></head>
+<body><header><h1 data-i="title">Mini Shop</h1>
+<div style="position:relative"><button class="secondary" id="sortbtn" data-r="sort_btn"></button><div class="menu" id="sortmenu" hidden style="top:46px;left:0"></div></div>
+<span id="cart" data-r="cart"></span><button id="checkout" data-r="checkout" data-i="checkout">Checkout</button></header>
+<main><div class="grid" id="grid"></div><div id="done" class="card" hidden style="margin-top:20px"></div></main>
+<script>
+const D = { en: { title: "Mini Shop", checkout: "Checkout", add: "Add to cart", sort: "Sort", featured: "Featured", low: "Price: low to high", high: "Price: high to low", cart: "Cart", done: "Order placed.",
+    items: { headphones: "Headphones", keyboard: "Keyboard", mouse: "Mouse", webcam: "Webcam", speaker: "Speaker", charger: "Charger" } },
+  zh: { title: "小商店", checkout: "结算", add: "加入购物车", sort: "排序", featured: "默认", low: "价格从低到高", high: "价格从高到低", cart: "购物车", done: "订单已提交。",
+    items: { headphones: "耳机", keyboard: "键盘", mouse: "鼠标", webcam: "摄像头", speaker: "音箱", charger: "充电器" } } };
+W.apply(D);
+const T = W.t(D);
+const products = [["headphones", 59], ["keyboard", 79], ["mouse", 29], ["webcam", 49], ["speaker", 39], ["charger", 19]];
+const cart = {}; let sort = "featured", menuOpen = false, checkedOut = false;
+const draw = () => {
+  const order = sort === "low" ? [...products].sort((a, b) => a[1] - b[1]) : sort === "high" ? [...products].sort((a, b) => b[1] - a[1]) : products;
+  const grid = document.getElementById("grid"); grid.innerHTML = "";
+  for (const [k, p] of order) {
+    const c = document.createElement("div"); c.className = "card";
+    c.innerHTML = `<div style="font-weight:600">${T.items[k]}</div><div class="price">$${p}</div>`;
+    const b = document.createElement("button"); b.textContent = T.add; b.dataset.r = "add_" + k; b.onclick = () => { cart[k] = (cart[k] || 0) + 1; draw(); W.report(); };
+    c.appendChild(b); grid.appendChild(c);
+  }
+  document.getElementById("cart").textContent = `${T.cart}: ${Object.values(cart).reduce((a, b) => a + b, 0)}`;
+  document.getElementById("sortbtn").textContent = `${T.sort}: ${T[sort]} ▾`;
+  const m = document.getElementById("sortmenu"); m.hidden = !menuOpen; m.innerHTML = "";
+  for (const k of ["featured", "low", "high"]) { const d = document.createElement("div"); d.textContent = T[k]; d.dataset.r = "sort_" + k; d.onclick = () => { sort = k; menuOpen = false; draw(); W.report(); }; m.appendChild(d); }
+};
+document.getElementById("sortbtn").onclick = () => { menuOpen = !menuOpen; draw(); W.report(); };
+document.getElementById("checkout").onclick = () => { checkedOut = true; const d = document.getElementById("done"); d.hidden = false; d.textContent = T.done; W.report(); };
+const pre = W.q.get("cart"); if (pre) { cart.keyboard = 1; cart.mouse = 1; }
+draw();
+W.extra = () => ({ cart: { ...cart }, sort, menuOpen, checkedOut });
+</script></body></html>

@@ -1,0 +1,482 @@
+<!doctype html><html data-app="mail"><head><meta charset="utf-8"><title>Mail</title>
+<link rel="stylesheet" href="kit.css"><script src="icons.js"></script><script src="kit.js"></script>
+<style>
+body { background: #f6f8fc; }
+body.dark { background: #1b1c1f; }
+#app { display: flex; flex-direction: column; height: 100%; }
+.topbar { border: 0; background: transparent; }
+.brand .logo { color: #ea4335; }
+#search { width: 620px; background: #e9eef6; }
+body.dark #search { background: #2c2f35; }
+.main { flex: 1; display: flex; min-height: 0; }
+#side { width: 232px; flex: none; padding: 4px 8px 8px 8px; }
+.compose { height: 52px; border-radius: 16px; background: #c2e7ff; color: #001d35; display: inline-flex; align-items: center; gap: 12px; padding: 0 22px 0 18px; font-weight: 500; margin: 2px 0 12px 4px; }
+body.dark .compose { background: #004a77; color: #c2e7ff; }
+.compose:hover { box-shadow: 0 1px 3px rgba(0,0,0,.3); }
+.fold { height: 32px; border-radius: 16px; display: flex; align-items: center; gap: 16px; padding: 0 12px 0 18px; cursor: pointer; }
+.fold:hover { background: #e9eaed; }
+body.dark .fold:hover { background: #2c2d31; }
+.fold.on { background: #d3e3fd; font-weight: 600; }
+body.dark .fold.on { background: #2b3a55; }
+.fold .n { margin-left: auto; font-size: 12px; }
+.side-h { margin: 14px 0 4px 18px; font-size: 14px; font-weight: 500; }
+.dot { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+#pane { flex: 1; min-width: 0; background: var(--panel); border-radius: 16px; margin: 0 16px 12px 0; display: flex; flex-direction: column; overflow: hidden; }
+.tb { height: 44px; display: flex; align-items: center; gap: 2px; padding: 0 10px; border-bottom: 1px solid var(--line); flex: none; }
+.tb .pg { margin-left: auto; color: var(--muted); font-size: 12px; display: flex; align-items: center; gap: 4px; }
+#list { flex: 1; }
+.mr { height: 38px; display: flex; align-items: center; gap: 6px; padding: 0 12px 0 10px; border-bottom: 1px solid var(--line); cursor: pointer; position: relative; background: #f2f6fc; }
+body.dark .mr { background: #222327; }
+.mr.unread { background: var(--panel); font-weight: 700; }
+.mr:hover { box-shadow: inset 1px 0 0 #dadce0, inset -1px 0 0 #dadce0, 0 1px 2px 0 rgba(60,64,67,.3); z-index: 1; }
+.mr.sel { background: #c2dbff; }
+body.dark .mr.sel { background: #2b3a55; }
+.mr .st { color: #c4c7c5; }
+.mr .st.on { color: #f4b400; }
+.mr .st.on svg { fill: #f4b400; }
+.mr .who { width: 190px; flex: none; }
+.mr .subj { flex: 1; min-width: 0; }
+.mr .subj .sn { font-weight: 400; color: var(--muted); }
+.mr .when { width: 64px; text-align: right; font-size: 12px; flex: none; }
+.mr .hov { position: absolute; right: 8px; top: 3px; display: flex; gap: 0; opacity: 0; background: inherit; }
+.mr:hover .hov { opacity: 1; }
+.mr:hover .when { visibility: hidden; }
+.lab { display: inline-block; font-size: 11px; font-weight: 500; padding: 0 6px; border-radius: 4px; margin-right: 6px; color: #fff; line-height: 17px; }
+.msg { padding: 18px 28px 30px 70px; }
+.msg h2 { font-size: 21px; font-weight: 400; margin: 4px 0 16px; display: flex; align-items: center; gap: 10px; }
+.msg .from { display: flex; align-items: flex-start; gap: 12px; margin-left: -50px; }
+.msg .body { white-space: pre-wrap; margin: 18px 0; font-size: 14px; line-height: 1.55; }
+.att { width: 200px; height: 48px; border: 1px solid var(--line); border-radius: 8px; display: inline-flex; align-items: center; gap: 8px; padding: 0 10px; margin: 0 8px 8px 0; position: relative; cursor: pointer; }
+.att:hover { background: var(--hover); }
+.att .ah { position: absolute; right: 4px; top: 8px; display: flex; opacity: 0; background: var(--panel); }
+.att:hover .ah { opacity: 1; }
+.pill { height: 36px; border: 1px solid #747775; border-radius: 18px; padding: 0 18px; display: inline-flex; align-items: center; gap: 8px; margin-right: 10px; }
+.pill:hover { background: var(--hover); }
+#compose { position: fixed; right: 24px; bottom: 0; width: 540px; height: 470px; background: var(--panel); border-radius: 10px 10px 0 0; box-shadow: 0 8px 30px rgba(0,0,0,.35); display: flex; flex-direction: column; z-index: 30; }
+#compose .ch { height: 40px; background: #f2f6fc; border-radius: 10px 10px 0 0; display: flex; align-items: center; padding: 0 8px 0 16px; font-weight: 500; }
+body.dark #compose .ch { background: #303134; }
+#compose .cf { display: flex; align-items: center; min-height: 38px; border-bottom: 1px solid var(--line); margin: 0 16px; gap: 6px; flex-wrap: wrap; position: relative; }
+#compose input { border: 0; outline: none; background: transparent; flex: 1; min-width: 120px; height: 34px; }
+#compose textarea { flex: 1; border: 0; outline: none; resize: none; margin: 8px 16px; background: transparent; font-size: 14px; line-height: 1.5; }
+#compose .cb2 { display: flex; align-items: center; gap: 6px; padding: 10px 16px; }
+.send { height: 36px; border-radius: 18px; background: #0b57d0; color: #fff; padding: 0 22px; font-weight: 600; }
+.rc { display: inline-flex; align-items: center; gap: 4px; height: 24px; border: 1px solid var(--line); border-radius: 12px; padding: 0 4px 0 2px; font-size: 12px; }
+#preview { position: fixed; inset: 0; background: rgba(0,0,0,.82); z-index: 80; display: flex; flex-direction: column; color: #fff; }
+#preview .ph { height: 52px; display: flex; align-items: center; gap: 12px; padding: 0 12px; }
+#preview .ph .ib { color: #fff; }
+#preview .page { margin: 10px auto; width: 520px; flex: 1; background: #fff; color: #222; padding: 40px; overflow: auto; box-shadow: 0 4px 20px rgba(0,0,0,.5); }
+</style></head>
+<body>
+<div id="app">
+  <div class="topbar">
+    <button class="ib" data-r="menu">__menu__</button>
+    <div class="brand"><span class="logo">__mail__</span><b data-t="brand"></b></div>
+    <label class="searchbox" id="search" data-r="search_box"><span>__search__</span><input id="q" data-r="search" autocomplete="off"><button class="ib sm" data-r="search_clear" id="qclear" hidden>__x__</button><button class="ib sm" data-r="search_opts">__sliders__</button></label>
+    <div class="grow"></div>
+    <button class="ib tip" data-r="help" data-tipk="help">__help__</button>
+    <button class="ib tip" data-r="settings" data-tipk="settings">__settings__</button>
+    <span id="me"></span>
+  </div>
+  <div class="main"><nav id="side" class="scroll" data-scroll="side"></nav><section id="pane"></section></div>
+</div>
+<div id="compose" hidden></div>
+<div id="preview" hidden></div>
+<script>
+const D = {
+  en: { brand: "Mail", search: "Search mail", compose: "Compose", inbox: "Inbox", starred: "Starred", snoozed: "Snoozed", sent: "Sent", drafts: "Drafts", archive: "Archive", spam: "Spam", trash: "Trash",
+    labels: "Labels", more: "More", selectAll: "Select", refresh: "Refresh", archiveA: "Archive", del: "Delete", read: "Mark as read", unread: "Mark as unread", label: "Label as", spamA: "Report spam", snooze: "Snooze", star: "Star",
+    of: "of", back: "Back to list", reply: "Reply", replyAll: "Reply all", forward: "Forward", to: "To", me: "me", toMe: "to me", newMsg: "New Message", subject: "Subject", recipients: "Recipients", send: "Send",
+    attach: "Attach files", discard: "Discard draft", close: "Save & close", min: "Minimize", archived: "Conversation archived.", deleted: "Conversation moved to Trash.", spammed: "Conversation marked as spam.", undo: "Undo", sentMsg: "Message sent.", view: "View message", moveInbox: "Move to Inbox", movedInbox: "Conversation moved to Inbox.",
+    discarded: "Draft discarded.", savedDraft: "Draft saved.", noRcpt: "Please specify at least one recipient.", error: "Error", ok: "OK", cancel: "Cancel", results: "Search results", noResults: "No messages matched your search.",
+    empty: "Your folder is empty.", banner: "Mail works better with desktop notifications.", turnOn: "Turn on", noThanks: "No thanks", choose: "Attach files from Drive", attachB: "Attach", preview: "Preview", download: "Download", toDrive: "Save to Drive",
+    saveIn: "Save to Drive", saveB: "Save", saved: "Saved to Drive", help: "Support", settings: "Settings", labelsMenu: "Label as:", markedRead: "Marked as read.", markedUnread: "Marked as unread.", fwd: "Forwarded message", fromL: "From", date: "Date",
+    loading: "Loading…", attachments: "attachments", conv: "conversation", draftL: "Draft", page: "Page 1 of 1", cc: "Cc", bcc: "Bcc", emptyTrash: "Empty Trash now", emptySpam: "Delete all spam messages now", confirmDel: "Delete forever?", confirmMany: "This action will affect all conversations in this folder. Are you sure?", delForever: "Delete forever", spamNote: "Messages that have been in Spam more than 30 days will be automatically deleted." },
+  zh: { brand: "邮箱", search: "搜索邮件", compose: "写邮件", inbox: "收件箱", starred: "已加星标", snoozed: "已延后", sent: "已发送", drafts: "草稿", archive: "归档", spam: "垃圾邮件", trash: "已删除",
+    labels: "标签", more: "更多", selectAll: "选择", refresh: "刷新", archiveA: "归档", del: "删除", read: "标为已读", unread: "标为未读", label: "添加标签", spamA: "举报垃圾邮件", snooze: "延后", star: "加星标",
+    of: "/", back: "返回列表", reply: "回复", replyAll: "全部回复", forward: "转发", to: "收件人", me: "我", toMe: "发给我", newMsg: "新邮件", subject: "主题", recipients: "收件人", send: "发送",
+    attach: "添加附件", discard: "舍弃草稿", close: "保存并关闭", min: "最小化", archived: "会话已归档。", deleted: "会话已移至已删除。", spammed: "会话已标记为垃圾邮件。", undo: "撤销", sentMsg: "邮件已发送。", view: "查看邮件", moveInbox: "移至收件箱", movedInbox: "会话已移至收件箱。",
+    discarded: "草稿已舍弃。", savedDraft: "草稿已保存。", noRcpt: "请至少指定一位收件人。", error: "错误", ok: "确定", cancel: "取消", results: "搜索结果", noResults: "没有找到匹配的邮件。",
+    empty: "此文件夹为空。", banner: "开启桌面通知，及时收到新邮件提醒。", turnOn: "开启", noThanks: "不用了", choose: "从云盘添加附件", attachB: "添加", preview: "预览", download: "下载", toDrive: "保存到云盘",
+    saveIn: "保存到云盘", saveB: "保存", saved: "已保存到云盘", help: "帮助", settings: "设置", labelsMenu: "添加标签：", markedRead: "已标为已读。", markedUnread: "已标为未读。", fwd: "转发的邮件", fromL: "发件人", date: "日期",
+    loading: "正在加载…", attachments: "个附件", conv: "会话", draftL: "草稿", page: "第 1 页，共 1 页", cc: "抄送", bcc: "密送", emptyTrash: "立即清空已删除邮件", emptySpam: "立即删除所有垃圾邮件", confirmDel: "永久删除？", confirmMany: "此操作会影响此文件夹中的所有会话，确定吗？", delForever: "永久删除", spamNote: "在垃圾邮件中超过30天的邮件会被自动删除。" },
+};
+const T = D[K.lang] || D.en;
+document.querySelectorAll("[data-t]").forEach((el) => (el.textContent = T[el.dataset.t]));
+document.querySelectorAll("[data-tipk]").forEach((el) => (el.dataset.tip = T[el.dataset.tipk]));
+document.body.innerHTML = document.body.innerHTML.replace(/__(\w+)__/g, (_, n) => K.icon(n, n === "mail" ? 26 : 20));
+const $ = (s) => document.querySelector(s);
+const FOLDERS = [["inbox", "inbox"], ["starred", "star"], ["snoozed", "clock"], ["sent", "send"], ["drafts", "file"], ["archive", "archive"], ["spam", "spam"], ["trash", "trash"]];
+const S = { view: "list", folder: "inbox", query: "", open: null, sel: new Set(), loading: false, compose: null, sent: [], banner: K.q.get("mailbanner") === "1", preview: null, arrived: [], picker: null, labels: [] };
+let M = [], LABELS = [], nextId = 1;
+const msg = (id) => M.find((m) => m.id === id);
+const byTime = (a, b) => (a.time < b.time ? 1 : -1);
+const inFolder = (m, f) => (f === "starred" ? m.starred && !["trash", "spam", "later"].includes(m.folder) : f.startsWith("label:") ? m.labels.includes(f.slice(6)) && !["trash", "spam", "later"].includes(m.folder) : m.folder === f);
+const matches = (m, query) => {
+  const hay = `${m.from.name} ${m.from.email} ${m.subject} ${m.body} ${m.to.join(" ")} ${m.attachments.map((a) => a.name).join(" ")}`.toLowerCase();
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  return words.length > 0 && words.every((w) => hay.includes(w));
+};
+const current = () => (S.view === "search" || (S.view === "msg" && S.query) ? M.filter((m) => !["spam", "trash", "later"].includes(m.folder) && matches(m, S.query)) : M.filter((m) => inFolder(m, S.folder))).sort(byTime);
+const unread = () => M.filter((m) => m.folder === "inbox" && !m.read).length;
+const labelOf = (id) => LABELS.find((l) => l[0] === id);
+const fmtTime = (m) => (m.time ? K.ago(m.time) : "");
+
+function side() {
+  const n = { inbox: unread(), drafts: M.filter((m) => m.folder === "drafts").length, spam: M.filter((m) => m.folder === "spam").length };
+  $("#side").innerHTML = `<button class="compose" data-r="compose_btn" data-act="compose">${K.icon("pencil", 20)}${T.compose}</button>` +
+    FOLDERS.map(([f, ic]) => `<div class="fold ${S.view !== "search" && S.folder === f ? "on" : ""}" data-r="folder_${f}" data-act="folder" data-arg="${f}">${K.icon(ic, 18)}<span>${T[f]}</span>${n[f] ? `<span class="n">${n[f]}</span>` : ""}</div>`).join("") +
+    `<div class="side-h">${T.labels}</div>` + LABELS.map(([id, name, color]) => `<div class="fold ${S.folder === "label:" + id ? "on" : ""}" data-r="label_${id}" data-act="folder" data-arg="label:${id}"><span class="dot" style="background:${color}"></span><span>${name}</span></div>`).join("");
+}
+function rowHtml(m) {
+  const labs = m.labels.filter((l) => S.folder !== "label:" + l).map((l) => { const L = labelOf(l); return L ? `<span class="lab" style="background:${L[2]}">${L[1]}</span>` : ""; }).join("");
+  const who = m.folder === "sent" || m.folder === "drafts" ? `${T.to}: ${m.to.map((e) => (K.person(e) || { name: e }).name).join(", ")}` : m.from.name;
+  return `<div class="mr ${m.read ? "" : "unread"} ${S.sel.has(m.id) ? "sel" : ""}" data-r="row_${m.id}" data-act="open" data-arg="${m.id}">
+    <span class="cb ${S.sel.has(m.id) ? "on" : ""}" data-r="cb_${m.id}" data-act="check" data-arg="${m.id}">${S.sel.has(m.id) ? K.icon("check", 12) : ""}</span>
+    <button class="ib sm st ${m.starred ? "on" : ""}" data-r="star_${m.id}" data-act="star" data-arg="${m.id}">${K.icon("star", 16)}</button>
+    <span class="who ellipsis">${m.folder === "drafts" ? `<span style="color:#d93025">${T.draftL}</span> ` : ""}${K.esc(who)}</span>
+    <span class="subj ellipsis">${labs}${K.esc(m.subject)} <span class="sn">- ${K.esc(m.body.replace(/\s+/g, " ").slice(0, 120))}</span></span>
+    ${m.attachments.length ? `<span class="muted">${K.icon("clip", 14)}</span>` : ""}
+    <span class="when">${fmtTime(m)}</span>
+    <span class="hov">
+      <button class="ib sm tip" data-tip="${T.archiveA}" data-r="h_archive_${m.id}" data-act="archive" data-arg="${m.id}">${K.icon("archive", 16)}</button>
+      <button class="ib sm tip" data-tip="${T.del}" data-r="h_delete_${m.id}" data-act="delete" data-arg="${m.id}">${K.icon("trash", 16)}</button>
+      <button class="ib sm tip" data-tip="${m.read ? T.unread : T.read}" data-r="h_read_${m.id}" data-act="toggleRead" data-arg="${m.id}">${K.icon(m.read ? "mail" : "mailopen", 16)}</button>
+      <button class="ib sm tip" data-tip="${T.snooze}" data-r="h_snooze_${m.id}" data-act="noop">${K.icon("clock", 16)}</button>
+    </span></div>`;
+}
+function toolbar(list) {
+  const any = S.sel.size > 0;
+  const all = any && list.every((m) => S.sel.has(m.id));
+  const bulk = any ? `<button class="ib tip" data-tip="${T.archiveA}" data-r="tb_archive" data-act="bulk" data-arg="archive">${K.icon("archive", 18)}</button>
+    <button class="ib tip" data-tip="${T.spamA}" data-r="tb_spam" data-act="bulk" data-arg="spam">${K.icon("spam", 18)}</button>
+    <button class="ib tip" data-tip="${T.del}" data-r="tb_delete" data-act="bulk" data-arg="delete">${K.icon("trash", 18)}</button>
+    <span style="width:1px;height:20px;background:var(--line);margin:0 6px"></span>
+    <button class="ib tip" data-tip="${T.read}" data-r="tb_read" data-act="bulk" data-arg="read">${K.icon("mailopen", 18)}</button>
+    <button class="ib tip" data-tip="${T.unread}" data-r="tb_unread" data-act="bulk" data-arg="unread">${K.icon("mail", 18)}</button>
+    <button class="ib tip" data-tip="${T.label}" data-r="tb_label" data-act="labelMenu">${K.icon("tag", 18)}</button>`
+    : `<button class="ib tip" data-tip="${T.refresh}" data-r="refresh" data-act="refresh">${K.icon("refresh", 18)}</button>`;
+  const extra = S.folder === "spam" && S.view === "list" && list.length ? `<button class="btn link" data-r="empty_spam" data-act="emptyFolder" data-arg="spam">${T.emptySpam}</button>`
+    : S.folder === "trash" && S.view === "list" && list.length ? `<button class="btn link" data-r="empty_trash" data-act="emptyFolder" data-arg="trash">${T.emptyTrash}</button>` : "";
+  return `<div class="tb"><span class="cb ${all ? "on" : any ? "part" : ""}" style="margin:0 6px" data-r="selall" data-act="selall">${all ? K.icon("check", 12) : any ? K.icon("minus", 12) : ""}</span>
+    <button class="ib sm" data-r="selmenu" data-act="noop">${K.icon("down", 14)}</button>${bulk}
+    <button class="ib" data-r="more" data-act="noop">${K.icon("morev", 18)}</button>${extra}
+    <span class="pg">${list.length ? `1–${list.length} ${T.of} ${list.length}` : ""}<button class="ib sm" data-r="pg_prev" data-act="noop">${K.icon("left", 16)}</button><button class="ib sm" data-r="pg_next" data-act="noop">${K.icon("right", 16)}</button></span></div>`;
+}
+function pane() {
+  const p = $("#pane");
+  if (S.view === "msg" && S.open) return showMsg(p);
+  const list = current();
+  const head = S.view === "search" ? `<div style="padding:10px 18px 2px;font-size:13px" class="muted">${T.results}: <b style="color:inherit">${K.esc(S.query)}</b></div>` : "";
+  const banner = S.banner && S.folder === "inbox" && S.view === "list" ? `<div class="banner" data-r="banner">${K.icon("bell", 18)}<span class="grow">${T.banner}</span><button class="btn" data-r="banner_on" data-act="banner">${T.turnOn}</button><button class="btn link" data-r="banner_off" data-act="banner">${T.noThanks}</button></div>` : "";
+  const note = S.folder === "spam" && S.view === "list" ? `<div class="small muted" style="padding:8px 18px;border-bottom:1px solid var(--line)">${T.spamNote}</div>` : "";
+  const keep = $("#list") ? $("#list").scrollTop : 0;
+  p.innerHTML = toolbar(list) + banner + head + note + `<div id="list" class="scroll" data-scroll="list" data-r="list">${S.loading ? `<div class="loading"><div class="spinner"></div></div>` :
+    list.length ? list.map(rowHtml).join("") : `<div class="muted" style="padding:40px;text-align:center">${S.view === "search" ? T.noResults : T.empty}</div>`}</div>`;
+  if (S.keepScroll) $("#list").scrollTop = keep;
+  S.keepScroll = true;
+}
+function showMsg(p) {
+  const m = msg(S.open);
+  const list = current();
+  const i = list.findIndex((x) => x.id === m.id);
+  const atts = m.attachments.map((a, j) => `<div class="att" data-r="att_${j}" data-act="preview" data-arg="${j}"><span style="color:${a.kind === "pdf" ? "#d93025" : a.kind === "image" ? "#188038" : "#1a73e8"}">${K.icon(a.kind === "image" ? "image" : a.kind === "pdf" ? "file" : "doc", 22)}</span>
+    <span class="grow"><div class="ellipsis small" style="font-weight:600">${K.esc(a.name)}</div><div class="tiny muted">${a.size}</div></span>
+    <span class="ah"><button class="ib sm tip" data-tip="${T.download}" data-r="att_dl_${j}" data-act="noop">${K.icon("download", 15)}</button><button class="ib sm tip" data-tip="${T.toDrive}" data-r="att_save_${j}" data-act="saveDrive" data-arg="${j}">${K.icon("cloud", 15)}</button></span></div>`).join("");
+  const labs = m.labels.map((l) => { const L = labelOf(l); return L ? `<span class="lab" style="background:${L[2]}">${L[1]}</span>` : ""; }).join("");
+  p.innerHTML = `<div class="tb"><button class="ib tip" data-tip="${T.back}" data-r="back" data-act="back">${K.icon("back", 18)}</button>
+    ${m.folder === "inbox" ? `<button class="ib tip" data-tip="${T.archiveA}" data-r="m_archive" data-act="archive" data-arg="${m.id}">${K.icon("archive", 18)}</button>`
+      : `<button class="ib tip" data-tip="${T.moveInbox}" data-r="m_inbox" data-act="toInbox" data-arg="${m.id}">${K.icon("inbox", 18)}</button>`}
+    <button class="ib tip" data-tip="${T.spamA}" data-r="m_spam" data-act="spam" data-arg="${m.id}">${K.icon("spam", 18)}</button>
+    <button class="ib tip" data-tip="${T.del}" data-r="m_delete" data-act="delete" data-arg="${m.id}">${K.icon("trash", 18)}</button>
+    <span style="width:1px;height:20px;background:var(--line);margin:0 6px"></span>
+    <button class="ib tip" data-tip="${T.unread}" data-r="m_unread" data-act="markUnread" data-arg="${m.id}">${K.icon("mail", 18)}</button>
+    <button class="ib tip" data-tip="${T.snooze}" data-r="m_snooze" data-act="noop">${K.icon("clock", 18)}</button>
+    <button class="ib tip" data-tip="${T.label}" data-r="m_label" data-act="labelMenu">${K.icon("tag", 18)}</button>
+    <button class="ib" data-r="m_more" data-act="noop">${K.icon("morev", 18)}</button>
+    <span class="pg">${i + 1} ${T.of} ${list.length}<button class="ib sm" data-r="m_prev" data-act="nav" data-arg="-1">${K.icon("left", 16)}</button><button class="ib sm" data-r="m_next" data-act="nav" data-arg="1">${K.icon("right", 16)}</button></span></div>
+    <div class="scroll" style="flex:1" data-scroll="msg" data-r="msg_body">${S.loading ? `<div class="msg"><div class="skel" style="width:50%;height:22px"></div><div class="skel" style="width:30%"></div><div class="skel"></div><div class="skel" style="width:80%"></div></div>` : `<div class="msg">
+      <h2><span data-r="m_subject">${K.esc(m.subject)}</span>${labs}</h2>
+      <div class="from">${K.avatar(m.from.name, "lg")}<div class="grow"><div><b data-r="m_from">${K.esc(m.from.name)}</b> <span class="small muted">&lt;${K.esc(m.from.email)}&gt;</span></div>
+        <div class="small muted">${m.folder === "sent" ? `${T.to}: ${K.esc(m.to.join(", "))}` : T.toMe} ▾</div></div>
+        <span class="small muted" style="white-space:nowrap">${m.time ? `${K.md(m.time.slice(0, 10))}, ${K.hm(m.time.slice(11, 16))}` : ""}</span>
+        <button class="ib sm st ${m.starred ? "on" : ""}" style="color:${m.starred ? "#f4b400" : ""}" data-r="m_star" data-act="star" data-arg="${m.id}">${K.icon("star", 16, m.starred ? 'fill="#f4b400"' : "")}</button>
+        <button class="ib sm tip" data-tip="${T.reply}" data-r="m_reply_icon" data-act="reply" data-arg="${m.id}">${K.icon("reply", 16)}</button></div>
+      <div class="body" data-r="m_text">${K.esc(m.body)}</div>
+      ${atts ? `<div class="small muted" style="margin:10px 0 8px">${m.attachments.length} ${T.attachments}</div><div>${atts}</div>` : ""}
+      <div style="margin-top:20px"><button class="pill" data-r="reply" data-act="reply" data-arg="${m.id}">${K.icon("reply", 16)}${T.reply}</button><button class="pill" data-r="forward" data-act="forward" data-arg="${m.id}">${K.icon("forward", 16)}${T.forward}</button></div>
+    </div>`}</div>`;
+}
+const render = () => { side(); pane(); K.badge(unread()); K.report(); };
+
+async function loadFolder(f) {
+  S.view = "list"; S.folder = f; S.query = ""; S.open = null; S.sel.clear(); S.loading = true; S.keepScroll = false;
+  $("#q").value = ""; $("#qclear").hidden = true;
+  render();
+  await K.wait(220);
+  S.loading = false; S.keepScroll = false; render();
+}
+async function openMsg(id) {
+  S.view = "msg"; S.open = id; S.loading = true;
+  const m = msg(id);
+  if (m.folder === "drafts") { S.view = S.query ? "search" : "list"; S.open = null; S.loading = false; openCompose("draft", m); render(); return; }
+  m.read = true;
+  render();
+  await K.wait(200);
+  if (S.open === id) { S.loading = false; render(); }
+}
+const back = () => { S.view = S.query ? "search" : "list"; S.open = null; S.loading = false; S.keepScroll = true; render(); };
+function move(ids, folder, note) {
+  const before = ids.map((id) => [id, msg(id).folder]);
+  ids.forEach((id) => (msg(id).folder = folder));
+  S.sel.clear();
+  if (S.view === "msg" && ids.includes(S.open)) back(); else render();
+  K.snack(note, { action: T.undo, onAction: () => { before.forEach(([id, f]) => (msg(id).folder = f)); render(); } });
+}
+async function search(text) {
+  text = text.trim();
+  if (!text) return;
+  S.view = "search"; S.query = text; S.open = null; S.sel.clear(); S.loading = true; S.keepScroll = false;
+  $("#qclear").hidden = false;
+  render();
+  await K.wait(450);
+  S.loading = false; S.keepScroll = false; render();
+}
+function labelMenu(anchor) {
+  const ids = S.view === "msg" ? [S.open] : [...S.sel];
+  if (!ids.length) return;
+  K.menu(anchor, LABELS.map(([id, name]) => ({ r: `lab_${id}`, label: name, check: ids.every((x) => msg(x).labels.includes(id)), onClick: () => {
+    const on = ids.every((x) => msg(x).labels.includes(id));
+    ids.forEach((x) => { const m = msg(x); m.labels = on ? m.labels.filter((l) => l !== id) : [...new Set([...m.labels, id])]; });
+    render();
+  } })), { r: "label_menu" });
+}
+
+function chipHtml(e) { const p = K.person(e); return `<span class="rc" data-r="c_rcpt_${e}">${K.avatar(p ? p.name : e, "sm")}${K.esc(p ? p.name : e)}<button class="ib sm" style="width:18px;height:18px" data-r="c_rm_${e}" data-act="rmRcpt" data-arg="${e}">${K.icon("x", 12)}</button></span>`; }
+function openCompose(mode, ref) {
+  const me = K.me.email;
+  const re = (s) => (/^(re|回复)[:：]/i.test(s) ? s : (K.zh ? "回复：" : "Re: ") + s);
+  const fw = (s) => (K.zh ? "转发：" : "Fwd: ") + s;
+  const c = { mode, ref: ref ? ref.id : null, to: [], subject: "", body: "", att: [], typed: "", ac: [], acHot: 0 };
+  if (mode === "reply") { c.to = [ref.folder === "sent" ? ref.to[0] : ref.from.email]; c.subject = re(ref.subject); }
+  if (mode === "forward") { c.subject = fw(ref.subject); c.body = `\n\n---------- ${T.fwd} ---------\n${T.fromL}: ${ref.from.name} <${ref.from.email}>\n${T.subject}: ${ref.subject}\n\n${ref.body}`; c.att = ref.attachments.map((a) => a.name); }
+  if (mode === "draft") { c.to = [...ref.to]; c.subject = ref.subject; c.body = ref.body; c.att = ref.attachments.map((a) => a.name); }
+  S.compose = c;
+  drawCompose();
+  const focus = mode === "reply" || mode === "draft" ? "#c_body" : "#c_to";
+  setTimeout(() => { const el = $(focus); if (el) { el.focus(); if (el.tagName === "TEXTAREA") el.setSelectionRange(mode === "draft" ? el.value.length : 0, mode === "draft" ? el.value.length : 0); } K.report(); }, 0);
+  K.report();
+}
+function drawCompose() {
+  const c = S.compose, box = $("#compose");
+  box.hidden = !c;
+  if (!c) { box.innerHTML = ""; return; }
+  const title = c.subject || T.newMsg;
+  box.innerHTML = `<div class="ch"><span class="grow ellipsis" id="c_title">${K.esc(title)}</span><button class="ib sm" data-r="c_min" data-act="noop">${K.icon("minus", 16)}</button><button class="ib sm" data-r="c_close" data-act="closeCompose">${K.icon("x", 16)}</button></div>
+    <div class="cf" id="c_tofield"><span class="muted">${T.to}</span><span id="c_chips" class="row" style="gap:4px;flex-wrap:wrap">${c.to.map(chipHtml).join("")}</span><input id="c_to" data-r="c_to" autocomplete="off"><span class="small muted">${T.cc} ${T.bcc}</span><div class="ac" id="c_ac" hidden></div></div>
+    <div class="cf"><input id="c_subject" data-r="c_subject" placeholder="${T.subject}" value="${K.esc(c.subject)}"></div>
+    <textarea id="c_body" data-r="c_body">${K.esc(c.body)}</textarea>
+    <div id="c_atts" style="margin:0 16px">${c.att.map((a) => `<span class="chip" style="margin:0 6px 6px 0" data-r="c_att_${a}">${K.icon("clip", 12)}${K.esc(a)}</span>`).join("")}</div>
+    <div class="cb2"><button class="send" data-r="c_send" data-act="send">${T.send}</button><button class="ib tip" data-tip="${T.attach}" data-r="c_attach" data-act="attach">${K.icon("clip", 18)}</button>
+      <button class="ib" data-r="c_format" data-act="noop">${K.icon("font", 18)}</button><button class="ib" data-r="c_link" data-act="noop">${K.icon("link", 18)}</button><button class="ib" data-r="c_emoji" data-act="noop">${K.icon("smile", 18)}</button>
+      <span class="grow"></span><button class="ib tip" data-tip="${T.discard}" data-r="c_discard" data-act="discard">${K.icon("trash", 18)}</button></div>`;
+  $("#c_to").addEventListener("input", suggest);
+  $("#c_to").addEventListener("keydown", (e) => {
+    if ((e.key === "Enter" || e.key === "Tab" || e.key === ",") && S.compose.ac.length) { e.preventDefault(); addRcpt(S.compose.ac[S.compose.acHot]); }
+    else if (e.key === "Enter" && /\S+@\S+\.\S+/.test(e.target.value)) { e.preventDefault(); addRcpt(e.target.value.trim()); }
+    else if (e.key === "ArrowDown" && S.compose.ac.length) { e.preventDefault(); S.compose.acHot = (S.compose.acHot + 1) % S.compose.ac.length; drawAc(); }
+    else if (e.key === "Backspace" && !e.target.value && S.compose.to.length) { S.compose.to.pop(); $("#c_chips").innerHTML = S.compose.to.map(chipHtml).join(""); }
+  });
+  $("#c_to").addEventListener("blur", () => setTimeout(() => { if (S.compose && document.activeElement !== $("#c_to")) { const v = $("#c_to").value.trim(); if (/\S+@\S+\.\S+/.test(v)) addRcpt(v, true); S.compose.ac = []; drawAc(); } }, 150));
+  $("#c_subject").addEventListener("input", (e) => { S.compose.subject = e.target.value; $("#c_title").textContent = e.target.value || T.newMsg; });
+  $("#c_body").addEventListener("input", (e) => { S.compose.body = e.target.value; });
+}
+function suggest(e) {
+  const v = e.target.value.trim().toLowerCase();
+  S.compose.typed = e.target.value;
+  S.compose.ac = v ? K.ppl.filter((p) => !S.compose.to.includes(p.email) && (p.name.toLowerCase().includes(v) || p.email.toLowerCase().startsWith(v))).slice(0, 5).map((p) => p.email) : [];
+  S.compose.acHot = 0;
+  drawAc();
+}
+function drawAc() {
+  const box = $("#c_ac");
+  if (!box) return;
+  const c = S.compose;
+  box.hidden = !c.ac.length;
+  box.innerHTML = c.ac.map((e, i) => { const p = K.person(e); return `<div class="${i === c.acHot ? "hot" : ""}" data-r="c_ac_${e}" data-act="pick" data-arg="${e}">${K.avatar(p.name, "sm")}<span><b>${K.esc(p.name)}</b> <span class="small muted">${K.esc(p.email)}</span></span></div>`; }).join("");
+  K.report();
+}
+function addRcpt(email, quiet) {
+  const c = S.compose;
+  if (!c.to.includes(email)) c.to.push(email);
+  c.ac = []; c.typed = "";
+  $("#c_to").value = "";
+  $("#c_chips").innerHTML = c.to.map(chipHtml).join("");
+  drawAc();
+  if (!quiet) $("#c_to").focus();
+  K.report();
+}
+function send() {
+  const c = S.compose;
+  const v = $("#c_to").value.trim();
+  if (/\S+@\S+\.\S+/.test(v)) addRcpt(v, true);
+  if (!c.to.length) { K.dialog({ title: T.error, html: T.noRcpt, r: "err", buttons: [{ label: T.ok, r: "err_ok", kind: "primary", cancel: true }] }); return; }
+  const out = { to: [...c.to], subject: $("#c_subject").value, body: $("#c_body").value, att: [...c.att], ref: c.ref, mode: c.mode };
+  S.sent.push(out);
+  const id = `s${100 + nextId++}`;
+  if (c.mode === "draft") M = M.filter((m) => m.id !== c.ref);
+  M.push({ id, from: K.me, to: out.to, time: K.now().toISOString().slice(0, 16), folder: "sent", read: true, starred: false, labels: [], attachments: out.att.map((n) => ({ name: n, size: "", kind: "file" })), subject: out.subject, body: out.body });
+  S.compose = null; drawCompose(); render();
+  K.snack(T.sentMsg, { action: T.view, onAction: () => { S.folder = "sent"; openMsg(id); } });
+}
+function closeCompose(discard) {
+  const c = S.compose;
+  if (!c) return;
+  const subject = $("#c_subject").value, body = $("#c_body").value;
+  if (!discard && (subject || body.trim() || c.to.length) && c.mode !== "draft") {
+    M.push({ id: `d${100 + nextId++}`, from: K.me, to: [...c.to], time: K.now().toISOString().slice(0, 16), folder: "drafts", read: true, starred: false, labels: [], attachments: [], subject, body });
+  }
+  if (discard && c.mode === "draft") M = M.filter((m) => m.id !== c.ref);
+  S.compose = null; drawCompose(); render();
+  K.snack(discard ? T.discarded : T.savedDraft);
+}
+async function driveFiles() {
+  const d = K.peer("drive");
+  if (d && d.api) return d.api.files();
+  const j = await K.data("drive");
+  return j.files.filter((f) => f.kind !== "folder" && !f.trashed);
+}
+async function attach() {
+  const files = (await driveFiles()).filter((f) => f.kind !== "folder").sort((a, b) => (a.modified < b.modified ? 1 : -1));
+  S.pickerList = files.map((f) => f.id);
+  S.picker = new Set();
+  const draw = () => files.map((f) => `<div class="row" style="gap:10px;padding:7px 4px;border-bottom:1px solid var(--line);cursor:pointer" data-r="pick_${f.id}" data-pick="${f.id}">
+    <span class="cb ${S.picker.has(f.id) ? "on" : ""}">${S.picker.has(f.id) ? K.icon("check", 12) : ""}</span>${K.icon(f.kind === "image" ? "image" : f.kind === "sheet" ? "sheet" : "file", 16)}<span class="grow ellipsis">${K.esc(f.name)}</span><span class="small muted">${f.size || ""}</span></div>`).join("");
+  const dlg = K.dialog({ title: T.choose, r: "picker", width: 480, html: `<div class="scroll" style="max-height:300px" data-scroll="picker_list" data-r="picker_list" id="pk">${draw()}</div>`,
+    buttons: [{ label: T.cancel, r: "pick_cancel", cancel: true }, { label: T.attachB, r: "pick_ok", kind: "primary", onClick: () => {
+      for (const id of S.picker) { const f = files.find((x) => x.id === id); if (!S.compose.att.includes(f.name)) S.compose.att.push(f.name); }
+      $("#c_atts").innerHTML = S.compose.att.map((a) => `<span class="chip" style="margin:0 6px 6px 0" data-r="c_att_${a}">${K.icon("clip", 12)}${K.esc(a)}</span>`).join("");
+    } }], onClose: () => { S.picker = null; } });
+  dlg.querySelector("#pk").addEventListener("click", (e) => { const r = e.target.closest("[data-pick]"); if (!r) return; const id = r.dataset.pick; S.picker.has(id) ? S.picker.delete(id) : S.picker.add(id); dlg.querySelector("#pk").innerHTML = draw(); K.report(); });
+}
+function preview(j) {
+  const m = msg(S.open), a = m.attachments[j];
+  S.preview = a.name;
+  const pv = $("#preview");
+  pv.hidden = false;
+  const page = a.kind === "pdf" && m.id === "m04" ? `<h2 style="margin-top:0">Contoso Cloud</h2><p><b>${K.zh ? "账单" : "Invoice"} INV-2291</b></p><p>${K.esc(m.body).replace(/\n/g, "<br>")}</p><table style="width:100%;border-collapse:collapse;margin-top:20px"><tr><td>${K.zh ? "云服务器（12月）" : "Cloud compute (December)"}</td><td style="text-align:right">${K.zh ? "¥6,200.00" : "$890.00"}</td></tr><tr><td>${K.zh ? "存储" : "Storage"}</td><td style="text-align:right">${K.zh ? "¥2,480.00" : "$350.00"}</td></tr><tr><td><b>${K.zh ? "合计" : "Total"}</b></td><td style="text-align:right"><b>${K.zh ? "¥8,680.00" : "$1,240.00"}</b></td></tr></table>`
+    : a.kind === "image" ? `<div style="height:300px;border-radius:8px;background:linear-gradient(160deg,#7fb3d5,#2e86c1 45%,#1d8348 46%,#145a32)"></div>` : `<h3>${K.esc(a.name)}</h3><div class="skel"></div><div class="skel" style="width:70%"></div><div class="skel"></div>`;
+  pv.innerHTML = `<div class="ph"><button class="ib" data-r="pv_close" data-act="closePreview">${K.icon("x", 20)}</button>${K.icon("file", 18)}<b class="grow">${K.esc(a.name)}</b><button class="ib" data-r="pv_download" data-act="noop">${K.icon("download", 20)}</button><button class="ib" data-r="pv_print" data-act="noop">${K.icon("printer", 20)}</button></div><div class="page" data-r="pv_page">${page}</div>`;
+  K.report();
+}
+async function saveDrive(j) {
+  const m = msg(S.open), a = m.attachments[j];
+  const d = K.peer("drive");
+  const folders = d && d.api ? d.api.folders() : [];
+  let chosen = folders.length ? folders[0].id : null;
+  const draw = () => folders.map((f) => `<div class="row" style="gap:10px;padding:7px 6px;cursor:pointer;border-radius:6px;${f.id === chosen ? "background:var(--accent-soft)" : ""}" data-r="sd_${f.id}" data-f="${f.id}">${K.icon("folder", 16)}<span>${K.esc(f.path)}</span></div>`).join("");
+  const dlg = K.dialog({ title: T.saveIn, r: "savedrive", width: 420, html: `<div class="small muted" style="margin-bottom:8px">${K.esc(a.name)}</div><div class="scroll" style="max-height:260px" data-scroll="savedrive" id="sdl">${draw()}</div>`,
+    buttons: [{ label: T.cancel, r: "sd_cancel", cancel: true }, { label: T.saveB, r: "sd_ok", kind: "primary", onClick: () => { if (d && d.api && chosen) { d.api.add({ name: a.name, size: a.size, kind: a.kind, parent: chosen }); K.snack(T.saved); } } }] });
+  S.saveTo = chosen;
+  dlg.querySelector("#sdl").addEventListener("click", (e) => { const r = e.target.closest("[data-f]"); if (r) { chosen = S.saveTo = r.dataset.f; dlg.querySelector("#sdl").innerHTML = draw(); K.report(); } });
+}
+const ACT = {
+  compose: () => openCompose("new"),
+  folder: (f) => loadFolder(f),
+  open: (id, e) => { if (e.target.closest("[data-act]") && e.target.closest("[data-act]").dataset.act !== "open") return; openMsg(id); },
+  check: (id) => { S.sel.has(id) ? S.sel.delete(id) : S.sel.add(id); render(); },
+  selall: () => { const list = current(); if (list.every((m) => S.sel.has(m.id)) && S.sel.size) S.sel.clear(); else list.forEach((m) => S.sel.add(m.id)); render(); },
+  star: (id) => { const m = msg(id); m.starred = !m.starred; render(); },
+  archive: (id) => move([id], "archive", T.archived),
+  delete: (id) => move([id], "trash", T.deleted),
+  spam: (id) => move([id], "spam", T.spammed),
+  toggleRead: (id) => { const m = msg(id); m.read = !m.read; render(); },
+  markUnread: (id) => { msg(id).read = false; back(); },
+  toInbox: (id) => move([id], "inbox", T.movedInbox),
+  bulk: (op) => {
+    const ids = [...S.sel];
+    if (op === "archive") move(ids, "archive", T.archived);
+    else if (op === "delete") move(ids, S.folder === "trash" ? "gone" : "trash", T.deleted);
+    else if (op === "spam") move(ids, "spam", T.spammed);
+    else { ids.forEach((id) => (msg(id).read = op === "read")); S.sel.clear(); render(); K.snack(op === "read" ? T.markedRead : T.markedUnread); }
+  },
+  emptyFolder: (f) => K.dialog({ title: T.confirmDel, html: T.confirmMany, r: "confirm_empty", buttons: [{ label: T.cancel, r: "empty_cancel", cancel: true }, { label: T.delForever, r: "empty_ok", kind: "primary", onClick: () => { M.filter((m) => m.folder === f).forEach((m) => (m.folder = "gone")); render(); } }] }),
+  labelMenu: (_, e) => labelMenu(e.target.closest("[data-act]")),
+  refresh: async () => { S.loading = true; render(); await K.wait(400); S.loading = false; render(); },
+  back: () => back(),
+  nav: (d) => { const list = current(); const i = list.findIndex((x) => x.id === S.open); const n = list[i + Number(d)]; if (n) openMsg(n.id); },
+  reply: (id) => openCompose("reply", msg(id)),
+  forward: (id) => openCompose("forward", msg(id)),
+  send: () => send(),
+  discard: () => closeCompose(true),
+  closeCompose: () => closeCompose(false),
+  attach: () => attach(),
+  pick: (email) => addRcpt(email),
+  rmRcpt: (email) => { S.compose.to = S.compose.to.filter((e) => e !== email); $("#c_chips").innerHTML = S.compose.to.map(chipHtml).join(""); K.report(); },
+  preview: (j, e) => { if (e.target.closest(".ah")) return; preview(+j); },
+  closePreview: () => { S.preview = null; $("#preview").hidden = true; K.report(); },
+  saveDrive: (j) => saveDrive(+j),
+  banner: () => { S.banner = false; render(); },
+  noop: () => {},
+};
+document.addEventListener("click", (e) => {
+  const el = e.target.closest("[data-act]");
+  if (!el) return;
+  e.stopPropagation();
+  ACT[el.dataset.act](el.dataset.arg, e);
+  K.report();
+});
+$("#q").addEventListener("keydown", (e) => { if (e.key === "Enter") search(e.target.value); });
+$("#q").addEventListener("input", (e) => { $("#qclear").hidden = !e.target.value; });
+$("#qclear").addEventListener("click", (e) => { e.preventDefault(); $("#q").value = ""; $("#qclear").hidden = true; if (S.view === "search" || S.query) loadFolder("inbox"); });
+document.addEventListener("keydown", (e) => {
+  if (K.editable(document.activeElement) || K.dlg || e.ctrlKey || e.metaKey || e.altKey) return;
+  const id = S.view === "msg" ? S.open : null;
+  if (e.key === "c") { e.preventDefault(); openCompose("new"); }
+  else if (e.key === "/") { e.preventDefault(); $("#q").focus(); }
+  else if (e.key === "e" && id) move([id], "archive", T.archived);
+  else if (e.key === "e" && S.sel.size) move([...S.sel], "archive", T.archived);
+  else if (e.key === "r" && id) openCompose("reply", msg(id));
+  else if (e.key === "f" && id) openCompose("forward", msg(id));
+  else if (e.key === "#" && id) move([id], "trash", T.deleted);
+  else if (e.key === "u" && id) back();
+  else if (e.key === "s" && id) ACT.star(id);
+  else if (e.key === "Escape" && S.preview) ACT.closePreview();
+  K.report();
+});
+K.on("activate", (d) => { if (d && d.note) openMsg(d.note); });
+K.state = () => {
+  const c = S.compose;
+  return {
+    view: S.view, folder: S.folder, query: S.query, qtext: $("#q").value, open: S.open, sel: [...S.sel], loading: S.loading, banner: S.banner, preview: S.preview, unread: unread(),
+    list: S.view === "msg" ? [] : current().map((m) => m.id),
+    msgs: Object.fromEntries(M.filter((m) => m.folder !== "later").map((m) => [m.id, { f: m.folder, r: m.read, s: m.starred, l: m.labels }])),
+    compose: c && { mode: c.mode, ref: c.ref, to: [...c.to], typed: $("#c_to") ? $("#c_to").value : "", ac: [...c.ac], subject: $("#c_subject") ? $("#c_subject").value : c.subject, body: $("#c_body") ? $("#c_body").value : c.body, att: [...c.att] },
+    sent: S.sent, arrived: S.arrived, saveTo: K.dlg && K.dlg.r === "savedrive" ? S.saveTo : null, picker: S.picker ? [...S.picker] : null, pickerList: S.picker ? S.pickerList : null,
+  };
+};
+K.start(async () => {
+  await K.people();
+  const j = await K.data("mail");
+  M = j.messages; LABELS = j.labels;
+  $("#me").innerHTML = K.avatar(K.me.name);
+  $("#q").placeholder = T.search;
+  const plan = (K.q.get("newmail") ?? "m11@30,m30@55").split(",").filter(Boolean);
+  for (const p of plan) {
+    const [id, sec] = p.split("@");
+    K.at(Number(sec) * 1000, () => {
+      const m = msg(id);
+      if (!m || m.folder !== "later") return;
+      m.folder = "inbox"; m.time = K.now().toISOString().slice(0, 16); m.read = false;
+      S.arrived.push(id);
+      S.keepScroll = true;
+      render();
+      K.notify({ title: m.from.name, body: m.subject, open: id });
+    });
+  }
+  const setup = K.q.get("mailsetup");
+  if (setup && setup.startsWith("archive:")) K.at(-1500, () => move([setup.slice(8)], "archive", T.archived));
+  if (K.q.get("mailfolder")) S.folder = K.q.get("mailfolder");
+  render();
+});
+</script>
+</body></html>

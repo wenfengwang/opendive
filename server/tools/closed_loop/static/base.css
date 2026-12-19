@@ -1,0 +1,28 @@
+* { box-sizing: border-box; }
+body { margin: 0; font: 18px/1.4 "Noto Sans CJK SC", "DejaVu Sans", sans-serif; background: #f4f5f7; color: #202124; }
+body.dark { background: #1f2227; color: #e8eaed; }
+header { display: flex; align-items: center; gap: 16px; padding: 14px 32px; background: #fff; border-bottom: 1px solid #dadce0; }
+header h1 { margin: 0; font-size: 24px; flex: 1; }
+main { padding: 24px 32px; }
+button { font: inherit; padding: 10px 22px; border: 0; border-radius: 8px; background: #1f6feb; color: #fff; cursor: pointer; }
+button.secondary { background: #9aa0a6; }
+button.danger { background: #d93025; }
+button.icon { padding: 4px 10px; background: transparent; color: #d93025; font-size: 20px; }
+input[type=text], textarea { font: inherit; width: 100%; padding: 10px 12px; border: 2px solid #bdc1c6; border-radius: 8px; background: #fff; color: #202124; }
+input[type=text]:focus, textarea:focus { outline: none; border-color: #1f6feb; }
+label.field { display: block; margin: 14px 0 6px; color: #5f6368; }
+.row { display: flex; align-items: center; gap: 12px; }
+.card { background: #fff; border: 1px solid #dadce0; border-radius: 12px; padding: 16px; }
+.switch { width: 52px; height: 30px; border-radius: 15px; background: #bdc1c6; position: relative; cursor: pointer; flex: none; }
+.switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 12px; background: #fff; transition: left .12s; }
+.switch.on { background: #1f6feb; }
+.switch.on::after { left: 25px; }
+.menu { position: absolute; background: #fff; border: 1px solid #dadce0; border-radius: 8px; box-shadow: 0 4px 16px rgba(0,0,0,.2); min-width: 220px; z-index: 5; }
+.menu div { padding: 10px 16px; cursor: pointer; }
+.menu div:hover { background: #e8f0fe; }
+.box { width: 26px; height: 26px; border: 2px solid #5f6368; border-radius: 6px; flex: none; text-align: center; line-height: 22px; cursor: pointer; background: #fff; }
+.box.on { background: #1f6feb; color: #fff; border-color: #1f6feb; }
+.radio { display: flex; align-items: center; gap: 8px; padding: 8px 14px; border: 2px solid #bdc1c6; border-radius: 20px; cursor: pointer; background: #fff; }
+.radio.on { border-color: #1f6feb; background: #e8f0fe; }
+.modal { position: fixed; inset: 0; background: rgba(0,0,0,.35); display: flex; align-items: center; justify-content: center; z-index: 20; }
+.modal > div { background: #fff; color: #202124; border-radius: 12px; padding: 24px; width: 460px; box-shadow: 0 8px 32px rgba(0,0,0,.4); }

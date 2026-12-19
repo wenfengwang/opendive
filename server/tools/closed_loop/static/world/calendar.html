@@ -1,0 +1,514 @@
+<!doctype html><html data-app="calendar"><head><meta charset="utf-8"><title>Calendar</title>
+<link rel="stylesheet" href="kit.css"><script src="icons.js"></script><script src="kit.js"></script>
+<style>
+#app { display: flex; flex-direction: column; height: 100%; }
+.brand .logo { color: #1a73e8; }
+.title { font-size: 20px; margin-left: 10px; }
+.main { flex: 1; display: flex; min-height: 0; }
+#side { width: 248px; flex: none; padding: 6px 12px; }
+.create { height: 48px; border-radius: 24px; box-shadow: 0 1px 3px rgba(0,0,0,.3), 0 4px 8px rgba(0,0,0,.12); display: inline-flex; align-items: center; gap: 10px; padding: 0 22px 0 14px; font-weight: 500; background: var(--panel); margin: 4px 0 16px; }
+.create:hover { background: #f1f6fd; }
+.mini { width: 220px; font-size: 11px; }
+.mini .mh { display: flex; align-items: center; padding: 0 0 6px 6px; font-size: 13px; font-weight: 500; }
+.mini .g { display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; row-gap: 2px; }
+.mini .g span { width: 26px; height: 26px; line-height: 26px; border-radius: 13px; margin: 0 auto; cursor: pointer; }
+.mini .g span:hover { background: var(--hover); }
+.mini .g span.out { color: #9aa0a6; }
+.mini .g span.today { background: #1a73e8; color: #fff; }
+.mini .g span.inweek { background: var(--accent-soft); }
+.cals { margin-top: 18px; }
+.cals .h { font-weight: 500; padding: 6px 0; display: flex; align-items: center; }
+.cals .c { display: flex; align-items: center; gap: 10px; height: 30px; padding-left: 6px; cursor: pointer; border-radius: 4px; }
+.cals .c:hover { background: var(--hover); }
+#view { flex: 1; min-width: 0; display: flex; flex-direction: column; position: relative; }
+.wkhead { display: flex; padding-left: 56px; border-bottom: 1px solid var(--line); flex: none; padding-right: 10px; }
+.wkhead > div { flex: 1; text-align: center; padding: 6px 0 4px; border-left: 1px solid var(--line); }
+.wkhead .dn { font-size: 11px; color: var(--muted); font-weight: 500; }
+.wkhead .dd { font-size: 24px; width: 44px; height: 44px; line-height: 44px; border-radius: 22px; margin: 0 auto; cursor: pointer; }
+.wkhead .dd:hover { background: var(--hover); }
+.wkhead .today .dn { color: #1a73e8; }
+.wkhead .today .dd { background: #1a73e8; color: #fff; }
+.allday { display: flex; padding-left: 56px; border-bottom: 1px solid var(--line); min-height: 24px; flex: none; padding-right: 10px; }
+.allday > div { flex: 1; border-left: 1px solid var(--line); padding: 2px; }
+.allday .ev { position: static; height: 20px; line-height: 16px; }
+#grid { flex: 1; position: relative; }
+.gwrap { position: relative; display: flex; }
+.hours { width: 56px; flex: none; position: relative; }
+.hours span { position: absolute; right: 8px; font-size: 10px; color: var(--muted); transform: translateY(-50%); }
+.col { flex: 1; position: relative; border-left: 1px solid var(--line); }
+.hl { position: absolute; left: 0; right: 0; border-top: 1px solid var(--line); pointer-events: none; }
+.slot { position: absolute; left: 0; right: 0; }
+.slot:hover { background: rgba(26,115,232,.06); }
+.ev { position: absolute; left: 2px; right: 6px; border-radius: 5px; color: #fff; padding: 2px 6px; font-size: 11px; line-height: 1.3; overflow: hidden; cursor: pointer; box-shadow: 0 0 0 1px #fff; z-index: 2; }
+.ev b { font-weight: 600; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ev.pending { background: #fff !important; color: #1a73e8; border: 1px dashed #1a73e8; }
+.ev.drag { opacity: .5; pointer-events: none; }
+.ev.ghost { opacity: .85; pointer-events: none; box-shadow: 0 6px 16px rgba(0,0,0,.3); z-index: 5; }
+.now { position: absolute; left: 0; right: 0; border-top: 2px solid #ea4335; z-index: 3; pointer-events: none; }
+.now::before { content: ""; position: absolute; left: -6px; top: -7px; width: 12px; height: 12px; border-radius: 6px; background: #ea4335; }
+.pop { position: fixed; width: 400px; background: var(--panel); border-radius: 10px; box-shadow: 0 8px 30px rgba(0,0,0,.3); z-index: 40; padding: 8px 8px 16px; }
+.pop .tools { display: flex; justify-content: flex-end; gap: 2px; }
+.pop .ln { display: flex; gap: 16px; padding: 6px 16px 6px 20px; align-items: flex-start; }
+.pop .ln .ic { color: var(--muted); margin-top: 2px; }
+.sq { width: 14px; height: 14px; border-radius: 4px; flex: none; margin-top: 5px; }
+.rsvp { display: flex; align-items: center; gap: 8px; padding: 12px 20px 0; border-top: 1px solid var(--line); margin-top: 8px; }
+.rsvp .btn.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+#editor { position: absolute; inset: 0; background: var(--panel); z-index: 20; padding: 12px 20px; overflow: auto; }
+.ed-row { display: flex; align-items: center; gap: 8px; margin: 10px 0; flex-wrap: wrap; }
+.ed-title { font-size: 22px; border: 0; border-bottom: 1px solid var(--line); outline: none; padding: 6px 2px; width: 100%; background: transparent; }
+.ed-title:focus { border-bottom: 2px solid var(--accent); }
+.pick { height: 34px; padding: 0 10px; border-radius: 4px; background: var(--soft); display: inline-flex; align-items: center; }
+.pick:hover { background: var(--hover); }
+.ed-cols { display: flex; gap: 40px; margin-top: 14px; }
+.ed-cols > div { flex: 1; }
+.ed-line { display: flex; align-items: center; gap: 14px; margin: 12px 0; }
+.ed-line .ic { color: var(--muted); }
+.ed-line input, .ed-line textarea { flex: 1; background: var(--soft); border: 0; border-bottom: 1px solid transparent; padding: 9px 10px; border-radius: 4px; outline: none; }
+.ed-line input:focus, .ed-line textarea:focus { border-bottom-color: var(--accent); }
+.guest { display: flex; align-items: center; gap: 10px; height: 36px; }
+.tm { max-height: 240px; overflow-y: auto; }
+.month { flex: 1; display: grid; grid-template-columns: repeat(7, 1fr); grid-template-rows: 22px repeat(6, 1fr); border-top: 1px solid var(--line); }
+.month > div { border-left: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 2px 4px; overflow: hidden; min-height: 0; }
+.month .wd { font-size: 11px; color: var(--muted); text-align: center; border-bottom: 0; }
+.month .dn { text-align: center; font-size: 12px; margin-bottom: 2px; }
+.month .dn span { display: inline-block; width: 22px; height: 22px; line-height: 22px; border-radius: 11px; cursor: pointer; }
+.month .dn span.today { background: #1a73e8; color: #fff; }
+.month .out { color: #9aa0a6; }
+.mchip { font-size: 11px; border-radius: 4px; padding: 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; margin-bottom: 1px; }
+.mchip:hover { background: var(--hover); }
+.res { display: flex; gap: 20px; padding: 10px 24px; border-bottom: 1px solid var(--line); cursor: pointer; align-items: center; }
+.res:hover { background: var(--hover); }
+</style></head>
+<body>
+<div id="app">
+  <div class="topbar">
+    <button class="ib" data-r="menu">__menu__</button>
+    <div class="brand" style="min-width:130px"><span class="logo">__calendar__</span><b data-t="brand"></b></div>
+    <button class="btn" data-r="today" data-act="today" data-t="today"></button>
+    <button class="ib" data-r="prev" data-act="shift" data-arg="-1">__left__</button><button class="ib" data-r="next" data-act="shift" data-arg="1">__right__</button>
+    <span class="title" id="title"></span>
+    <div class="grow"></div>
+    <div id="sbox" class="searchbox" style="width:300px;height:36px" hidden><span>__search__</span><input id="search" data-r="search" autocomplete="off"></div>
+    <button class="ib tip" data-r="search_btn" data-act="openSearch" data-tipk="search">__search__</button>
+    <button class="ib" data-r="help">__help__</button><button class="ib" data-r="settings">__settings__</button>
+    <button class="btn" data-r="view_btn" data-act="viewMenu" id="viewbtn"></button>
+    <span id="me" style="margin-left:6px"></span>
+  </div>
+  <div class="main"><nav id="side" class="scroll" data-scroll="side"></nav><section id="view"></section></div>
+</div>
+<script>
+const D = {
+  en: { brand: "Calendar", today: "Today", create: "Create", week: "Week", day: "Day", month: "Month", myCals: "My calendars", search: "Search", addTitle: "Add title", save: "Save", more: "More options",
+    edit: "Edit event", del: "Delete event", close: "Close", going: "Going?", yes: "Yes", no: "No", maybe: "Maybe", guests: "guests", accepted: "accepted", awaiting: "awaiting", organizer: "Organizer",
+    allDay: "All day", noRepeat: "Does not repeat", weekdays: "Every weekday (Monday to Friday)", location: "Add location", desc: "Add description", addGuests: "Add guests", details: "Event details", findTime: "Find a time",
+    before: { 0: "At time of event", 5: "5 minutes before", 10: "10 minutes before", 30: "30 minutes before", 60: "1 hour before", 1440: "1 day before" }, editRec: "Edit recurring event", delRec: "Delete recurring event",
+    thisEv: "This event", following: "This and following events", all: "All events", ok: "OK", cancel: "Cancel", deleted: "Event deleted", undo: "Undo", saved: "Event saved", noTitle: "(No title)", results: "Search results", noResults: "No results",
+    to: "to", guestPerm: "Guest permissions", untitled: "(No title)", wk: ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"], mwk: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"], notifL: "Notification" },
+  zh: { brand: "日历", today: "今天", create: "创建", week: "周", day: "日", month: "月", myCals: "我的日历", search: "搜索", addTitle: "添加标题", save: "保存", more: "更多选项",
+    edit: "修改活动", del: "删除活动", close: "关闭", going: "是否参加？", yes: "是", no: "否", maybe: "可能", guests: "位邀请对象", accepted: "已接受", awaiting: "等待回复", organizer: "组织者",
+    allDay: "全天", noRepeat: "不重复", weekdays: "每个工作日（周一至周五）", location: "添加地点", desc: "添加说明", addGuests: "添加邀请对象", details: "活动详情", findTime: "找时间",
+    before: { 0: "活动开始时", 5: "提前5分钟", 10: "提前10分钟", 30: "提前30分钟", 60: "提前1小时", 1440: "提前1天" }, editRec: "修改重复活动", delRec: "删除重复活动",
+    thisEv: "此活动", following: "此活动及后续活动", all: "所有活动", ok: "确定", cancel: "取消", deleted: "活动已删除", undo: "撤销", saved: "活动已保存", noTitle: "（无标题）", results: "搜索结果", noResults: "没有结果",
+    to: "至", guestPerm: "邀请对象权限", untitled: "（无标题）", wk: ["周一", "周二", "周三", "周四", "周五", "周六", "周日"], mwk: ["一", "二", "三", "四", "五", "六", "日"], notifL: "通知" },
+};
+const T = D[K.lang] || D.en;
+document.querySelectorAll("[data-t]").forEach((el) => (el.textContent = T[el.dataset.t]));
+document.querySelectorAll("[data-tipk]").forEach((el) => (el.dataset.tip = T[el.dataset.tipk]));
+document.body.innerHTML = document.body.innerHTML.replace(/__(\w+)__/g, (_, n) => K.icon(n, n === "calendar" ? 26 : 20));
+const $ = (s) => document.querySelector(s);
+const HOUR = 44, FROM = "2026-12-07", TO = "2027-01-10";
+const S = { view: "week", anchor: "2026-12-14", pop: null, editor: null, hidden: new Set(), drag: null, over: null, search: null, menu: null, rec: null };
+let BASE = [], CALS = [], seq = 1;
+const EXC = {};
+const mins = (t) => { const [h, m] = t.split(":").map(Number); return h * 60 + m; };
+const hhmm = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+const monday = (iso) => { const d = K.date(iso).getUTCDay(); return K.addDays(iso, -((d + 6) % 7)); };
+const calOf = (id) => CALS.find((c) => c[0] === id) || ["", "", "#1a73e8"];
+const pname = (id) => (id === "me" ? K.me.name : (K.person(id) || { name: id }).name);
+function instances() {
+  const out = [];
+  for (const ev of BASE) {
+    if (ev.deleted) continue;
+    if (!ev.repeat) { out.push({ ...ev, iid: ev.id, series: null }); continue; }
+    for (let d = ev.date; d <= (ev.until || TO) && d <= TO; d = K.addDays(d, 1)) {
+      const wd = K.date(d).getUTCDay();
+      if (ev.repeat === "weekdays" && (wd === 0 || wd === 6)) continue;
+      const x = (EXC[ev.id] || {})[d] || {};
+      if (x.deleted) continue;
+      out.push({ ...ev, ...x, date: x.date || d, iid: `${ev.id}@${d}`, series: ev.id, origDate: d });
+    }
+  }
+  return out.filter((e) => e.date >= FROM && e.date <= TO);
+}
+const find = (iid) => instances().find((e) => e.iid === iid);
+const visibleEv = () => instances().filter((e) => !S.hidden.has(e.cal));
+const dayLabel = (iso) => (K.zh ? `${K.md(iso)} ${K.wd(iso, true)}` : `${K.wd(iso, true)}, ${K.md(iso)}`);
+const range = (e) => (e.allDay ? T.allDay : `${K.hm(e.start)} – ${K.hm(e.end)}`);
+
+function side() {
+  const anchor = S.view === "month" ? S.anchor : monday(S.anchor);
+  const first = K.date(anchor.slice(0, 8) + "01");
+  const start = monday(K.iso(first));
+  const wk = monday(S.anchor);
+  let cells = "";
+  for (let i = 0; i < 42; i++) {
+    const d = K.addDays(start, i);
+    const cls = [d.slice(0, 7) !== anchor.slice(0, 7) ? "out" : "", d === K.today ? "today" : "", S.view === "week" && d >= wk && d < K.addDays(wk, 7) && d !== K.today ? "inweek" : ""].join(" ");
+    cells += `<span class="${cls}" data-r="mini_${d}" data-act="goto" data-arg="${d}">${Number(d.slice(8))}</span>`;
+  }
+  $("#side").innerHTML = `<button class="create" data-r="create" data-act="create">${K.icon("plus", 24)}${T.create}</button>
+    <div class="mini"><div class="mh"><span class="grow">${K.month(anchor)}</span><button class="ib sm" data-r="mini_prev" data-act="miniShift" data-arg="-1">${K.icon("left", 14)}</button><button class="ib sm" data-r="mini_next" data-act="miniShift" data-arg="1">${K.icon("right", 14)}</button></div>
+    <div class="g">${T.mwk.map((w) => `<b class="muted" style="font-weight:500">${w.slice(0, K.zh ? 1 : 1)}</b>`).join("")}${cells}</div></div>
+    <div class="cals"><div class="h"><span class="grow">${T.myCals}</span>${K.icon("up", 16)}</div>${CALS.map(([id, name, color]) => `<div class="c" data-r="cal_${id}" data-act="toggleCal" data-arg="${id}">
+      <span class="cb ${S.hidden.has(id) ? "" : "on"}" style="${S.hidden.has(id) ? `border-color:${color}` : `background:${color};border-color:${color}`}">${S.hidden.has(id) ? "" : K.icon("check", 12)}</span>${name}</div>`).join("")}</div>`;
+}
+function topbar() {
+  const wk = monday(S.anchor);
+  $("#title").textContent = S.view === "month" ? K.month(S.anchor) : S.view === "day" ? (K.zh ? `${K.month(S.anchor)}${Number(S.anchor.slice(8))}日` : `${K.md(S.anchor)}, 2026`) : (K.zh ? K.month(wk) : wk.slice(0, 7) === K.addDays(wk, 6).slice(0, 7) ? K.month(wk) : `${K.md(wk).split(" ")[0]} – ${K.month(K.addDays(wk, 6), false)}`);
+  $("#viewbtn").innerHTML = `${T[S.view]} ${K.icon("down", 14)}`;
+}
+function days() { if (S.view === "day") return [S.anchor]; const wk = monday(S.anchor); return [0, 1, 2, 3, 4, 5, 6].map((i) => K.addDays(wk, i)); }
+function evHtml(e, extra = "") {
+  const c = calOf(e.cal)[2];
+  const top = mins(e.start) / 60 * HOUR, h = Math.max(18, (mins(e.end) - mins(e.start)) / 60 * HOUR - 2);
+  return `<div class="ev ${e.rsvp === "pending" ? "pending" : ""} ${extra}" style="top:${top}px;height:${h}px;background:${c}" data-r="ev_${e.iid}" data-ev="${e.iid}">
+    <b>${K.esc(e.title || T.noTitle)}</b>${h > 30 ? `<span>${range(e)}</span>` : ""}</div>`;
+}
+function grid() {
+  const v = $("#view");
+  const keep = $("#grid") && S.placed ? $("#grid").scrollTop : 7.5 * HOUR;
+  const ds = days();
+  const evs = visibleEv();
+  const head = ds.map((d, i) => `<div class="${d === K.today ? "today" : ""}"><div class="dn">${S.view === "day" ? K.wd(d).toUpperCase() : T.wk[i]}</div><div class="dd" data-r="day_${d}" data-act="dayView" data-arg="${d}">${Number(d.slice(8))}</div></div>`).join("");
+  const allday = ds.map((d) => `<div>${evs.filter((e) => e.allDay && e.date === d).map((e) => `<div class="ev" style="background:${calOf(e.cal)[2]}" data-r="ev_${e.iid}" data-ev="${e.iid}"><b>${K.esc(e.title)}</b></div>`).join("")}</div>`).join("");
+  let hours = "";
+  for (let h = 1; h < 24; h++) hours += `<span style="top:${h * HOUR}px">${K.zh || (K.os && K.os.prefs.clock24) ? `${h}:00` : `${((h + 11) % 12) + 1} ${h < 12 ? "AM" : "PM"}`}</span>`;
+  let lines = "";
+  for (let h = 1; h < 24; h++) lines += `<div class="hl" style="top:${h * HOUR}px"></div>`;
+  const nowMin = mins(K.now().toISOString().slice(11, 16));
+  const cols = ds.map((d) => {
+    let slots = "";
+    for (let m = 0; m < 1440; m += 30) slots += `<div class="slot" style="top:${m / 60 * HOUR}px;height:${HOUR / 2}px" data-r="slot_${d}_${hhmm(m)}" data-slot="${d}_${hhmm(m)}"></div>`;
+    const list = evs.filter((e) => !e.allDay && e.date === d).map((e) => evHtml(e, S.drag && S.drag.iid === e.iid && S.drag.moved ? "drag" : "")).join("");
+    const ghost = S.drag && S.drag.moved && S.over && S.over.date === d ? (() => { const e = find(S.drag.iid); const len = mins(e.end) - mins(e.start); return evHtml({ ...e, start: S.over.time, end: hhmm(mins(S.over.time) + len), iid: "ghost" }, "ghost"); })() : "";
+    return `<div class="col" data-r="col_${d}">${lines}${slots}${list}${ghost}${d === K.today ? `<div class="now" style="top:${nowMin / 60 * HOUR}px"></div>` : ""}</div>`;
+  }).join("");
+  v.innerHTML = `<div class="wkhead">${head}</div><div class="allday">${allday}</div>
+    <div id="grid" class="scroll" data-scroll="grid" data-r="grid"><div class="gwrap" style="height:${24 * HOUR}px"><div class="hours">${hours}</div>${cols}</div></div>`;
+  $("#grid").scrollTop = keep;
+  S.placed = $("#grid").clientHeight > 0;
+  $("#grid").addEventListener("scroll", () => K.report());
+}
+function month() {
+  const first = S.anchor.slice(0, 8) + "01";
+  const start = monday(first);
+  const evs = visibleEv();
+  let cells = T.mwk.map((w) => `<div class="wd">${w}</div>`).join("");
+  for (let i = 0; i < 42; i++) {
+    const d = K.addDays(start, i);
+    const list = evs.filter((e) => e.date === d).sort((a, b) => (a.allDay ? -1 : b.allDay ? 1 : a.start < b.start ? -1 : 1));
+    cells += `<div class="${d.slice(0, 7) !== first.slice(0, 7) ? "out" : ""}"><div class="dn"><span class="${d === K.today ? "today" : ""}" data-r="mday_${d}" data-act="dayView" data-arg="${d}">${Number(d.slice(8))}</span></div>
+      ${list.slice(0, 3).map((e) => `<div class="mchip" data-r="ev_${e.iid}" data-ev="${e.iid}" style="${e.allDay ? `background:${calOf(e.cal)[2]};color:#fff` : ""}">${e.allDay ? "" : `<span style="color:${calOf(e.cal)[2]}">●</span> ${K.hm(e.start)} `}${K.esc(e.title)}</div>`).join("")}
+      ${list.length > 3 ? `<div class="mchip muted" data-r="more_${d}" data-act="dayView" data-arg="${d}">+${list.length - 3}</div>` : ""}</div>`;
+  }
+  $("#view").innerHTML = `<div class="month">${cells}</div>`;
+}
+function results() {
+  const r = S.search.results.map((iid) => find(iid)).filter(Boolean);
+  $("#view").innerHTML = `<div style="padding:14px 24px;font-size:16px">${T.results}</div><div class="scroll" style="flex:1" data-scroll="results" data-r="results">${r.length ? r.map((e) => `<div class="res" data-r="res_${e.iid}" data-act="openResult" data-arg="${e.iid}">
+    <span style="width:120px">${dayLabel(e.date)}</span><span style="width:130px" class="muted">${range(e)}</span><span class="sq" style="background:${calOf(e.cal)[2]};margin:0"></span><b>${K.esc(e.title)}</b></div>`).join("") : `<div class="muted" style="padding:24px">${T.noResults}</div>`}</div>`;
+}
+function popover() {
+  document.querySelectorAll(".pop").forEach((p) => p.remove());
+  if (!S.pop) return;
+  const p = document.createElement("div");
+  p.className = "pop";
+  if (S.pop.kind === "details") {
+    const e = find(S.pop.iid);
+    if (!e) { S.pop = null; return; }
+    const mine = e.organizer === "me";
+    const guests = e.guests.length ? `<div class="ln">${K.icon("users", 18)}<div><div>${e.guests.length + (mine ? 0 : 1)} ${T.guests}</div>
+      ${!mine ? `<div class="row small" style="gap:8px;margin-top:6px">${K.avatar(pname(e.organizer), "sm")}${K.esc(pname(e.organizer))} <span class="muted">· ${T.organizer}</span></div>` : ""}
+      ${e.guests.map((g) => `<div class="row small" style="gap:8px;margin-top:6px">${K.avatar(pname(g), "sm")}${K.esc(pname(g))}</div>`).join("")}</div></div>` : "";
+    p.innerHTML = `<div class="tools"><button class="ib tip" data-tip="${T.edit}" data-r="pop_edit" data-act="edit">${K.icon("pencil", 18)}</button><button class="ib tip" data-tip="${T.del}" data-r="pop_delete" data-act="delete">${K.icon("trash", 18)}</button>
+      <button class="ib" data-r="pop_mail" data-act="noop">${K.icon("mail", 18)}</button><button class="ib" data-r="pop_more" data-act="noop">${K.icon("morev", 18)}</button><button class="ib" data-r="pop_close" data-act="closePop">${K.icon("x", 18)}</button></div>
+      <div class="ln"><span class="sq" style="background:${calOf(e.cal)[2]}"></span><div><div style="font-size:20px" data-r="pop_title">${K.esc(e.title || T.noTitle)}</div><div class="small" data-r="pop_when">${dayLabel(e.date)} · ${range(e)}</div>${e.series ? `<div class="small muted">${T.weekdays}</div>` : ""}</div></div>
+      ${e.location ? `<div class="ln">${K.icon("pin", 18)}<span data-r="pop_location">${K.esc(e.location)}</span></div>` : ""}${guests}
+      ${e.allDay ? "" : `<div class="ln">${K.icon("bell", 18)}<span>${T.before[e.notify] || T.before[10]}</span></div>`}
+      ${e.desc ? `<div class="ln">${K.icon("alignleft", 18)}<span>${K.esc(e.desc)}</span></div>` : ""}
+      <div class="ln">${K.icon("calendar", 18)}<span>${calOf(e.cal)[1]}</span></div>
+      ${!mine && e.guests.length ? `<div class="rsvp"><span class="grow">${T.going}</span>${["yes", "no", "maybe"].map((k) => `<button class="btn ${e.rsvp === k ? "on" : ""}" data-r="rsvp_${k}" data-act="rsvp" data-arg="${k}">${T[k]}</button>`).join("")}</div>` : ""}`;
+  } else {
+    p.innerHTML = `<div class="tools"><button class="ib" data-r="qc_close" data-act="closePop">${K.icon("x", 18)}</button></div>
+      <div style="padding:0 20px 0 52px"><input class="ed-title" id="qc_title" data-r="qc_title" placeholder="${T.addTitle}" autocomplete="off"></div>
+      <div class="ln" style="margin-top:8px">${K.icon("clock", 18)}<span>${dayLabel(S.pop.date)} · ${K.hm(S.pop.start)} – ${K.hm(hhmm(mins(S.pop.start) + 60))}</span></div>
+      <div class="row" style="justify-content:flex-end;gap:8px;padding:8px 16px 0"><button class="btn link" data-r="qc_more" data-act="more">${T.more}</button><button class="btn primary" data-r="qc_save" data-act="quickSave">${T.save}</button></div>`;
+  }
+  document.body.appendChild(p);
+  const a = S.pop.anchor || { x: 600, y: 200 };
+  const w = 400, h = p.offsetHeight;
+  let x = a.x + 12, y = Math.max(8, Math.min(a.y - 40, innerHeight - h - 8));
+  if (x + w > innerWidth - 8) x = Math.max(8, a.x - w - 12);
+  p.style.left = x + "px"; p.style.top = y + "px";
+  const t = p.querySelector("#qc_title");
+  if (t) { t.focus(); t.addEventListener("keydown", (e) => { if (e.key === "Enter") quickSave(); }); }
+}
+function editorHtml() {
+  const E = S.editor;
+  const guests = E.guests.map((g) => `<div class="guest" data-r="g_${g}">${K.avatar(pname(g), "sm")}<span class="grow">${K.esc(pname(g))}</span><button class="ib sm" data-r="g_rm_${g}" data-act="rmGuest" data-arg="${g}">${K.icon("x", 14)}</button></div>`).join("");
+  return `<div class="row" style="gap:12px"><button class="ib" data-r="ed_close" data-act="closeEditor">${K.icon("x", 22)}</button>
+      <div class="grow"><input class="ed-title" id="ed_title" data-r="ed_title" placeholder="${T.addTitle}" value="${K.esc(E.title)}" autocomplete="off"></div>
+      <button class="btn primary" style="padding:0 24px" data-r="ed_save" data-act="save">${T.save}</button></div>
+    <div class="ed-row" style="margin-left:52px"><button class="pick" data-r="ed_date" data-act="dateMenu">${dayLabel(E.date)}</button>
+      ${E.allDay ? "" : `<button class="pick" data-r="ed_start" data-act="timeMenu" data-arg="start">${K.hm(E.start)}</button><span>${T.to}</span><button class="pick" data-r="ed_end" data-act="timeMenu" data-arg="end">${K.hm(E.end)}</button>`}
+      <span class="row" style="gap:6px;margin-left:12px;cursor:pointer" data-r="ed_allday" data-act="allDay"><span class="cb ${E.allDay ? "on" : ""}">${E.allDay ? K.icon("check", 12) : ""}</span>${T.allDay}</span>
+      <button class="pick" data-r="ed_repeat" data-act="noop">${E.series ? T.weekdays : T.noRepeat} ${K.icon("down", 14)}</button></div>
+    <div class="ed-cols" style="margin-left:52px"><div><div class="tabs"><span class="on">${T.details}</span><span>${T.findTime}</span></div>
+      <div class="ed-line">${K.icon("pin", 20)}<input id="ed_location" data-r="ed_location" placeholder="${T.location}" value="${K.esc(E.location)}" autocomplete="off"></div>
+      <div class="ed-line">${K.icon("bell", 20)}<button class="pick" data-r="ed_notify" data-act="notifyMenu">${T.before[E.notify] || T.before[10]} ${K.icon("down", 14)}</button></div>
+      <div class="ed-line">${K.icon("calendar", 20)}<span class="pick"><span class="sq" style="background:${calOf(E.cal)[2]};margin:0 8px 0 0"></span>${calOf(E.cal)[1]}</span></div>
+      <div class="ed-line" style="align-items:flex-start">${K.icon("alignleft", 20)}<textarea id="ed_desc" data-r="ed_desc" rows="4" placeholder="${T.desc}">${K.esc(E.desc)}</textarea></div></div>
+      <div style="max-width:320px"><div class="tabs"><span class="on">${T.addGuests}</span></div>
+      <div style="position:relative;margin:12px 0"><input class="field" id="ed_guest" data-r="ed_guest" placeholder="${T.addGuests}" autocomplete="off"><div class="ac" id="ed_ac" hidden></div></div>
+      <div id="glist">${guests}</div></div></div>`;
+}
+function editor() {
+  let box = $("#editor");
+  if (!S.editor) { if (box) box.remove(); return; }
+  if (!box) { box = document.createElement("div"); box.id = "editor"; $("#view").appendChild(box); }
+  box.innerHTML = editorHtml();
+  $("#ed_title").addEventListener("input", (e) => (S.editor.title = e.target.value));
+  $("#ed_location").addEventListener("input", (e) => (S.editor.location = e.target.value));
+  $("#ed_desc").addEventListener("input", (e) => (S.editor.desc = e.target.value));
+  const g = $("#ed_guest");
+  g.addEventListener("input", () => guestAc());
+  g.addEventListener("keydown", (e) => { if (e.key === "Enter" && S.editor.ac.length) { e.preventDefault(); addGuest(S.editor.ac[0]); } });
+}
+function guestAc() {
+  const v = $("#ed_guest").value.trim().toLowerCase();
+  const E = S.editor;
+  E.typed = $("#ed_guest").value;
+  E.ac = v ? K.ppl.filter((p) => !E.guests.includes(p.id) && (p.name.toLowerCase().includes(v) || p.email.startsWith(v))).slice(0, 5).map((p) => p.id) : [];
+  const box = $("#ed_ac");
+  box.hidden = !E.ac.length;
+  box.innerHTML = E.ac.map((id) => { const p = K.person(id); return `<div data-r="ed_ac_${id}" data-act="addGuest" data-arg="${id}">${K.avatar(p.name, "sm")}<span><b>${K.esc(p.name)}</b> <span class="small muted">${p.email}</span></span></div>`; }).join("");
+  K.report();
+}
+function addGuest(id) { const E = S.editor; if (!E.guests.includes(id)) E.guests.push(id); E.ac = []; E.typed = ""; editor(); $("#ed_guest").focus(); K.report(); }
+const render = () => { side(); topbar(); if (S.search && S.view === "search") results(); else if (S.view === "month") month(); else grid(); editor(); popover(); K.report(); };
+
+function openEvent(iid, el) {
+  const b = el.getBoundingClientRect();
+  S.pop = { kind: "details", iid, anchor: { x: b.right, y: b.top } };
+  popover(); K.report();
+}
+function quickSave() {
+  const title = $("#qc_title").value.trim();
+  const p = S.pop;
+  BASE.push({ id: `n${seq++}`, date: p.date, start: p.start, end: hhmm(mins(p.start) + 60), cal: "work", title, allDay: false, repeat: "", location: "", guests: [], organizer: "me", rsvp: "yes", notify: 10, desc: "" });
+  S.pop = null; render(); K.snack(T.saved);
+}
+function openEditor(fromPop) {
+  if (fromPop && fromPop.kind === "quick") {
+    S.editor = { id: null, series: null, title: $("#qc_title").value, date: fromPop.date, start: fromPop.start, end: hhmm(mins(fromPop.start) + 60), allDay: false, location: "", guests: [], notify: 10, desc: "", cal: "work", ac: [], typed: "" };
+  } else if (fromPop) {
+    const e = find(fromPop.iid);
+    S.editor = { id: e.iid, series: e.series, origDate: e.origDate, title: e.title, date: e.date, start: e.start, end: e.end, allDay: e.allDay, location: e.location, guests: [...e.guests], notify: e.notify, desc: e.desc, cal: e.cal, ac: [], typed: "" };
+  } else {
+    S.editor = { id: null, series: null, title: "", date: K.today, start: "10:00", end: "11:00", allDay: false, location: "", guests: [], notify: 10, desc: "", cal: "work", ac: [], typed: "" };
+  }
+  S.pop = null; render(); setTimeout(() => { $("#ed_title") && $("#ed_title").focus(); K.report(); }, 0);
+}
+function applyEdit(scope) {
+  const E = S.editor;
+  const fields = { title: E.title, date: E.date, start: E.start, end: E.end, allDay: E.allDay, location: E.location, guests: [...E.guests], notify: E.notify, desc: E.desc };
+  if (!E.id) BASE.push({ id: `n${seq++}`, cal: E.cal, repeat: "", organizer: "me", rsvp: "yes", ...fields });
+  else if (!E.series) Object.assign(BASE.find((b) => b.id === E.id), fields);
+  else {
+    const base = BASE.find((b) => b.id === E.series);
+    if (scope === "this") { (EXC[base.id] = EXC[base.id] || {})[E.origDate] = { ...(EXC[base.id] || {})[E.origDate], ...fields }; }
+    else if (scope === "all") { const { date, ...rest } = fields; Object.assign(base, rest); EXC[base.id] = {}; }
+    else { const until = K.addDays(E.origDate, -1); BASE.push({ ...base, id: `n${seq++}`, ...fields, date: E.origDate, until: base.until }); base.until = until; }
+  }
+  S.editor = null; render(); K.snack(T.saved);
+}
+function recDialog(title, done) {
+  S.rec = "this";
+  const draw = () => ["this", "following", "all"].map((k) => `<div class="row" style="gap:10px;height:34px;cursor:pointer" data-r="rec_${k}" data-rec="${k}"><span class="cb" style="border-radius:50%;${S.rec === k ? "border:5px solid var(--accent)" : ""}"></span>${T[k === "this" ? "thisEv" : k]}</div>`).join("");
+  const d = K.dialog({ title, r: "recurring", width: 360, html: `<div id="recl">${draw()}</div>`,
+    buttons: [{ label: T.cancel, r: "rec_cancel", cancel: true }, { label: T.ok, r: "rec_ok", kind: "primary", onClick: () => done(S.rec) }], onClose: () => { S.rec = null; } });
+  d.querySelector("#recl").addEventListener("click", (e) => { const r = e.target.closest("[data-rec]"); if (r) { S.rec = r.dataset.rec; d.querySelector("#recl").innerHTML = draw(); K.report(); } });
+}
+function remove(iid) {
+  const e = find(iid);
+  S.pop = null;
+  const undoable = (fn, undo) => { fn(); render(); K.snack(T.deleted, { action: T.undo, onAction: () => { undo(); render(); } }); };
+  if (!e.series) { const b = BASE.find((x) => x.id === iid); undoable(() => (b.deleted = true), () => (b.deleted = false)); return; }
+  recDialog(T.delRec, (scope) => {
+    const base = BASE.find((b) => b.id === e.series);
+    if (scope === "this") undoable(() => ((EXC[base.id] = EXC[base.id] || {})[e.origDate] = { deleted: true }), () => delete EXC[base.id][e.origDate]);
+    else if (scope === "all") undoable(() => (base.deleted = true), () => (base.deleted = false));
+    else { const old = base.until; undoable(() => (base.until = K.addDays(e.origDate, -1)), () => (base.until = old)); }
+  });
+}
+function timeMenu(which, anchor) {
+  const E = S.editor;
+  const startM = mins(E.start);
+  const opts = [];
+  if (which === "start") for (let m = 0; m < 1440; m += 30) opts.push(hhmm(m));
+  else for (let m = startM + 30; m <= startM + 600 && m < 1440; m += 30) opts.push(hhmm(m));
+  K.menu(anchor, opts.map((t) => ({ r: `${which === "start" ? "st" : "et"}_${t}`, label: which === "end" ? `${K.hm(t)} <span class="muted small">(${(mins(t) - startM) % 60 ? (mins(t) - startM) + (K.zh ? " 分钟" : " mins") : (mins(t) - startM) / 60 + (K.zh ? " 小时" : " hr")})</span>` : K.hm(t),
+    onClick: () => { if (which === "start") { const len = mins(E.end) - mins(E.start); E.start = t; E.end = hhmm(Math.min(mins(t) + len, 1439)); } else E.end = t; editor(); } })), { r: "time_menu" });
+  const m = K.menuOpen.el;
+  m.classList.add("tm"); m.dataset.scroll = "time_menu";
+  const cur = m.querySelector(`[data-r="${which === "start" ? "st" : "et"}_${which === "start" ? E.start : E.end}"]`);
+  if (cur) { cur.classList.add("hot"); m.scrollTop = cur.offsetTop - 4; }
+}
+function dateMenu(anchor) {
+  const E = S.editor;
+  let base = E.date.slice(0, 8) + "01";
+  const draw = (m) => {
+    const start = monday(base);
+    let cells = T.mwk.map((w) => `<b class="muted" style="font-weight:500">${w.slice(0, 1)}</b>`).join("");
+    for (let i = 0; i < 42; i++) { const d = K.addDays(start, i); cells += `<span class="${d.slice(0, 7) !== base.slice(0, 7) ? "out" : ""} ${d === E.date ? "today" : ""}" data-r="dp_${d}" data-d="${d}">${Number(d.slice(8))}</span>`; }
+    m.innerHTML = `<div class="mini" style="padding:8px 12px"><div class="mh"><span class="grow">${K.month(base)}</span><button class="ib sm" data-r="dp_prev" data-dm="-1">${K.icon("left", 14)}</button><button class="ib sm" data-r="dp_next" data-dm="1">${K.icon("right", 14)}</button></div><div class="g">${cells}</div></div>`;
+  };
+  const m = K.menu(anchor, [], { r: "date_menu" });
+  draw(m);
+  m.addEventListener("click", (e) => {
+    const d = e.target.closest("[data-d]"), nav = e.target.closest("[data-dm]");
+    if (d) { E.date = d.dataset.d; K.closeMenu(); editor(); }
+    else if (nav) { const x = K.date(base); x.setUTCMonth(x.getUTCMonth() + Number(nav.dataset.dm)); base = K.iso(x); draw(m); }
+    K.report();
+  });
+}
+function search(q) {
+  q = q.trim().toLowerCase();
+  if (!q) return;
+  const seen = new Set();
+  const res = instances().filter((e) => (e.title.toLowerCase().includes(q) || e.location.toLowerCase().includes(q)) && e.date >= K.today && !seen.has(e.series || e.iid) && seen.add(e.series || e.iid));
+  S.search = { query: q, results: res.map((e) => e.iid) };
+  S.prevView = S.view === "search" ? S.prevView : S.view;
+  S.view = "search"; S.pop = null; render();
+}
+const ACT = {
+  today: () => { S.anchor = K.today; S.view = S.view === "search" ? "week" : S.view; render(); },
+  shift: (d) => { d = Number(d); if (S.view === "month") { const x = K.date(S.anchor.slice(0, 8) + "01"); x.setUTCMonth(x.getUTCMonth() + d); S.anchor = K.iso(x); } else S.anchor = K.addDays(S.anchor, d * (S.view === "day" ? 1 : 7)); S.pop = null; render(); },
+  miniShift: (d) => { const x = K.date(S.anchor.slice(0, 8) + "01"); x.setUTCMonth(x.getUTCMonth() + Number(d)); S.anchor = K.iso(x); render(); },
+  goto: (d) => { S.anchor = d; if (S.view === "search") S.view = "week"; render(); },
+  dayView: (d) => { S.anchor = d; S.view = "day"; S.pop = null; render(); },
+  toggleCal: (id) => { S.hidden.has(id) ? S.hidden.delete(id) : S.hidden.add(id); render(); },
+  viewMenu: (_, e) => K.menu(e.target.closest("[data-act]"), ["day", "week", "month"].map((v) => ({ r: `view_${v}`, label: T[v], key: v[0].toUpperCase(), onClick: () => { S.view = v; S.pop = null; render(); } })), { r: "view_menu", align: "right" }),
+  create: () => openEditor(null),
+  closePop: () => { S.pop = null; popover(); },
+  edit: () => openEditor(S.pop),
+  more: () => openEditor(S.pop),
+  quickSave: () => quickSave(),
+  delete: () => remove(S.pop.iid),
+  rsvp: (k) => { const e = find(S.pop.iid); const b = BASE.find((x) => x.id === (e.series || e.iid)); b.rsvp = k; render(); },
+  closeEditor: () => { S.editor = null; render(); },
+  save: () => { const E = S.editor; E.title = $("#ed_title").value; E.location = $("#ed_location").value; E.desc = $("#ed_desc").value; if (E.series) recDialog(T.editRec, applyEdit); else applyEdit(); },
+  timeMenu: (w, e) => timeMenu(w, e.target.closest("[data-act]")),
+  dateMenu: (_, e) => dateMenu(e.target.closest("[data-act]")),
+  notifyMenu: (_, e) => K.menu(e.target.closest("[data-act]"), [0, 5, 10, 30, 60, 1440].map((n) => ({ r: `nt_${n}`, label: T.before[n], onClick: () => { S.editor.notify = n; editor(); } })), { r: "notify_menu" }),
+  allDay: () => { S.editor.allDay = !S.editor.allDay; editor(); },
+  addGuest: (id) => addGuest(id),
+  rmGuest: (id) => { S.editor.guests = S.editor.guests.filter((g) => g !== id); editor(); },
+  openSearch: () => { $("#sbox").hidden = false; $("#search").focus(); },
+  openResult: (iid) => { const e = find(iid); S.view = S.prevView && S.prevView !== "search" ? S.prevView : "week"; S.anchor = e.date; render(); const el = document.querySelector(`[data-ev="${iid}"]`); if (el) { el.scrollIntoView({ block: "center" }); openEvent(iid, el); } },
+  noop: () => {},
+};
+document.addEventListener("click", (e) => {
+  if (S.dragJust) { S.dragJust = false; return; }
+  const a = e.target.closest("[data-act]");
+  if (a) { ACT[a.dataset.act](a.dataset.arg, e); K.report(); return; }
+  const ev = e.target.closest("[data-ev]");
+  if (ev && !S.editor) { openEvent(ev.dataset.ev, ev); return; }
+  const slot = e.target.closest("[data-slot]");
+  if (slot && !S.editor) {
+    if (S.pop) { S.pop = null; popover(); K.report(); return; }
+    const [date, start] = slot.dataset.slot.split("_");
+    const b = slot.getBoundingClientRect();
+    S.pop = { kind: "quick", date, start, anchor: { x: b.right, y: b.top } };
+    popover(); K.report(); return;
+  }
+  if (S.pop && !e.target.closest(".pop")) { S.pop = null; popover(); K.report(); }
+});
+document.addEventListener("mousedown", (e) => {
+  const ev = e.target.closest(".col [data-ev]");
+  if (!ev || e.button !== 0 || S.editor) return;
+  S.drag = { iid: ev.dataset.ev, x: e.clientX, y: e.clientY, moved: false };
+  K.report();
+});
+document.addEventListener("mousemove", (e) => {
+  if (!S.drag) return;
+  if (!S.drag.moved && Math.hypot(e.clientX - S.drag.x, e.clientY - S.drag.y) < 5) return;
+  if (!S.drag.moved) { S.drag.moved = true; S.pop = null; popover(); }
+  const hit = document.elementsFromPoint(e.clientX, e.clientY).find((el) => el.dataset && el.dataset.slot);
+  const over = hit ? { date: hit.dataset.slot.split("_")[0], time: hit.dataset.slot.split("_")[1] } : null;
+  if (JSON.stringify(over) !== JSON.stringify(S.over)) { S.over = over; grid(); K.report(); }
+});
+document.addEventListener("mouseup", () => {
+  if (!S.drag) return;
+  const d = S.drag;
+  S.drag = null;
+  if (d.moved && S.over) {
+    const e = find(d.iid);
+    const len = mins(e.end) - mins(e.start);
+    const fields = { date: S.over.date, start: S.over.time, end: hhmm(Math.min(mins(S.over.time) + len, 1439)) };
+    if (e.series) (EXC[e.series] = EXC[e.series] || {})[e.origDate] = { ...(EXC[e.series] || {})[e.origDate], ...fields };
+    else Object.assign(BASE.find((b) => b.id === e.iid), fields);
+    S.dragJust = true;
+    K.snack(T.saved);
+  }
+  if (d.moved) { S.over = null; render(); }
+});
+$("#search").addEventListener("keydown", (e) => { if (e.key === "Enter") search(e.target.value); });
+document.addEventListener("keydown", (e) => {
+  if (K.editable(document.activeElement) || K.dlg || e.ctrlKey || e.altKey || e.metaKey) return;
+  if (e.key === "Escape" && S.pop) { S.pop = null; popover(); }
+  else if (e.key === "Escape" && S.editor) { S.editor = null; render(); }
+  else if (e.key === "t") ACT.today();
+  else if (e.key === "w") { S.view = "week"; render(); }
+  else if (e.key === "m") { S.view = "month"; render(); }
+  else if (e.key === "d") { S.view = "day"; render(); }
+  else if (e.key === "j" || e.key === "n") ACT.shift(1);
+  else if (e.key === "k" || e.key === "p") ACT.shift(-1);
+  else if (e.key === "c") openEditor(null);
+  K.report();
+});
+K.state = () => {
+  const g = $("#grid");
+  const E = S.editor;
+  return {
+    view: S.view, anchor: S.anchor, week: monday(S.anchor), hidden: [...S.hidden],
+    shown: g ? [Math.floor(g.scrollTop / HOUR * 60), Math.floor((g.scrollTop + g.clientHeight) / HOUR * 60)] : null,
+    pop: S.pop && { kind: S.pop.kind, iid: S.pop.iid || null, date: S.pop.date || null, start: S.pop.start || null, title: $("#qc_title") ? $("#qc_title").value : null },
+    editor: E && { id: E.id, series: E.series, title: $("#ed_title") ? $("#ed_title").value : E.title, date: E.date, start: E.start, end: E.end, allDay: E.allDay, location: $("#ed_location") ? $("#ed_location").value : E.location,
+      guests: [...E.guests], notify: E.notify, desc: $("#ed_desc") ? $("#ed_desc").value : E.desc, typed: $("#ed_guest") ? $("#ed_guest").value : "", ac: [...E.ac] },
+    rec: S.rec, drag: S.drag ? S.drag.iid : null, over: S.over, search: S.search,
+    events: instances().map((e) => ({ id: e.iid, series: e.series, title: e.title, date: e.date, start: e.start, end: e.end, allDay: e.allDay, cal: e.cal, location: e.location, guests: e.guests, rsvp: e.rsvp, notify: e.notify })),
+  };
+};
+K.on("activate", (d) => {
+  if (!S.placed && S.view !== "month") grid();
+  const iid = d && (d.event || d.note);
+  const e = iid && find(iid);
+  if (!e) return;
+  S.anchor = e.date; S.view = "week"; S.editor = null; render();
+  const el = document.querySelector(`[data-ev="${iid}"]`);
+  if (el) { if (!e.allDay) $("#grid").scrollTop = Math.max(0, mins(e.start) / 60 * HOUR - 120); openEvent(iid, el); }
+});
+K.api = { events: () => instances() };
+K.start(async () => {
+  await K.people();
+  const j = await K.data("calendar");
+  BASE = j.events; CALS = j.calendars;
+  $("#me").innerHTML = K.avatar(K.me.name);
+  $("#search").placeholder = T.search;
+  if (K.q.get("calview")) S.view = K.q.get("calview");
+  if (K.q.get("calremind")) K.at(Number(K.q.get("calremind")) * 1000, () => { const e = find("e_sync"); K.notify({ title: e.title, body: `${K.hm(e.start)} · ${K.zh ? "5分钟后开始" : "in 5 minutes"}`, open: "e_sync", ms: 8000 }); });
+  render();
+});
+</script>
+</body></html>

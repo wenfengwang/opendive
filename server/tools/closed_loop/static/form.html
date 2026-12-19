@@ -1,0 +1,22 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Contact</title><link rel="stylesheet" href="/static/base.css"><script src="/static/world.js"></script></head>
+<body><header><h1 data-i="title">Contact us</h1></header>
+<main style="max-width:760px">
+<label class="field" data-i="name">Name</label><input type="text" id="name" data-r="name" autocomplete="off">
+<label class="field" data-i="email">Email</label><input type="text" id="email" data-r="email" autocomplete="off">
+<label class="field" data-i="message">Message</label><textarea id="message" data-r="message" rows="4"></textarea>
+<div class="row" style="margin-top:22px"><button id="send" data-r="send" data-i="send">Send</button><button id="reset" data-r="reset" class="secondary" data-i="reset">Reset</button></div>
+<div id="thanks" class="card" hidden style="margin-top:22px"></div>
+</main>
+<script>
+const D = { en: { title: "Contact us", name: "Name", email: "Email", message: "Message", send: "Send", reset: "Reset", thanks: "Thank you, we got your message." },
+  zh: { title: "联系我们", name: "姓名", email: "邮箱", message: "留言", send: "提交", reset: "重置", thanks: "谢谢,我们已收到你的留言。" } };
+W.apply(D);
+const ids = ["name", "email", "message"];
+const el = (i) => document.getElementById(i);
+const pre = W.q.get("prefill");
+if (pre) { el("name").value = W.lang === "zh" ? "李明" : "Anna"; el("email").value = "anna@example.com"; el("message").value = W.lang === "zh" ? "你好" : "Hello"; }
+let submitted = null, submits = 0, resets = 0;
+el("send").onclick = () => { submitted = Object.fromEntries(ids.map((i) => [i, el(i).value])); submits++; el("thanks").hidden = false; el("thanks").textContent = W.t(D).thanks; W.report(); };
+el("reset").onclick = () => { ids.forEach((i) => (el(i).value = "")); resets++; el("thanks").hidden = true; submitted = null; W.report(); };
+W.extra = () => ({ values: Object.fromEntries(ids.map((i) => [i, el(i).value])), submitted, submits, resets, focus: document.activeElement.id || null });
+</script></body></html>

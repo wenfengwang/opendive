@@ -1,0 +1,23 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Calculator</title><link rel="stylesheet" href="/static/base.css"><script src="/static/world.js"></script>
+<style>.pad{display:grid;grid-template-columns:repeat(4,96px);gap:10px;margin-top:16px}.pad button{height:64px;font-size:26px;padding:0}.pad .op{background:#5f6368}.pad .eq{background:#188038}
+#disp{width:414px;height:80px;border:2px solid #bdc1c6;border-radius:8px;background:#fff;font-size:40px;text-align:right;padding:14px 16px;overflow:hidden}</style></head>
+<body><header><h1 data-i="title">Calculator</h1></header>
+<main style="display:flex;justify-content:center"><div><div id="disp" data-r="display">0</div><div class="pad" id="pad"></div></div></main>
+<script>
+const D = { en: { title: "Calculator" }, zh: { title: "计算器" } };
+W.apply(D);
+const keys = [["7","7"],["8","8"],["9","9"],["÷","div"],["4","4"],["5","5"],["6","6"],["×","times"],["1","1"],["2","2"],["3","3"],["−","minus"],["C","clear"],["0","0"],[".","dot"],["+","plus"]];
+const sym = { "÷": "/", "×": "*", "−": "-" };
+let expr = "", display = "0", evaluated = false;
+const press = (ch) => {
+  if (ch === "C") { expr = ""; display = "0"; evaluated = false; }
+  else if (ch === "=") { if (expr && /[0-9]$/.test(expr)) { try { display = String(Function(`"use strict";return (${expr})`)()); } catch (e) { display = "Error"; } evaluated = true; } }
+  else { if (evaluated) { expr = ""; evaluated = false; } expr += ch; display = expr; }
+  document.getElementById("disp").textContent = display; W.report();
+};
+const pad = document.getElementById("pad");
+for (const [label, id] of keys) { const b = document.createElement("button"); b.textContent = label; b.dataset.r = "k_" + id; if (!/[0-9.]/.test(label) && label !== "C") b.className = "op"; b.onclick = () => press(sym[label] || label); pad.appendChild(b); }
+const eq = document.createElement("button"); eq.textContent = "="; eq.dataset.r = "k_eq"; eq.className = "eq"; eq.style.gridColumn = "1 / 5"; eq.onclick = () => press("="); pad.appendChild(eq);
+document.addEventListener("keydown", (e) => { if (/^[0-9.+\-*\/]$/.test(e.key)) press(e.key); else if (e.key === "Enter" || e.key === "=") press("="); else if (e.key === "Escape") press("C"); });
+W.extra = () => ({ expr, display, evaluated });
+</script></body></html>

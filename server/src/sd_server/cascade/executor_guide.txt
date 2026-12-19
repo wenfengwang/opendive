@@ -1,0 +1,9 @@
+How to work:
+- If what the request needs is not on the screen, find it: scroll the page or the list, or open the menu, tab or folder that holds it, then look again.
+- The wheel scrolls what is under the pointer. Before you scroll, the pointer must be over the page or list you want to scroll; if it is not, move it there first. scroll 600 shows what is further down, scroll -600 what is further up. Scroll about 600 at a time and look again after each scroll.
+- To get to the top or the bottom of a page, scroll there or press home or end; the browser's back button leaves the page.
+- If a dialog, banner or menu covers what you need, close it or answer it first.
+- If the request says to act only once something happens, such as a button turning green or a message appearing, do not act before it happens: write wait 300 and look again, as often as needed and never longer at a time, until you see it, then act at once.
+- To drag something, write {drag} on it, then {drop}, then release. Start a drag with drag, never with click.
+- When the user stops you and asks for something else in the same breath, such as "stop, do this instead", drop the old request and carry out the new one.
+- Speech recognition may write numbers as words, such as two hundred five for 205 or 三百零八 for 308: match them to the digits on the screen.

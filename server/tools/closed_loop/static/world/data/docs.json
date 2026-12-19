@@ -1,0 +1,148 @@
+{
+"en": {
+"title": "Launch plan",
+"blocks": [
+{
+"type": "title",
+"text": "Launch plan: Northwind 3.0"
+},
+{
+"type": "h2",
+"text": "Overview"
+},
+{
+"type": "p",
+"text": "Acme Corp is our first launch partner. The launch date is January 12, 2027, and the public beta starts on January 5."
+},
+{
+"type": "p",
+"text": "Draft note: confirm the budget with Sarah before Friday."
+},
+{
+"type": "h2",
+"text": "Goals"
+},
+{
+"type": "li",
+"text": "Reach 10,000 active teams in the first month"
+},
+{
+"type": "li",
+"text": "Keep onboarding under five minutes"
+},
+{
+"type": "li",
+"text": "Partner announcement with Acme on launch day"
+},
+{
+"type": "p",
+"text": "Next steps"
+},
+{
+"type": "p",
+"text": "Lisa owns the design review, Ken owns the announcement and Tom owns the release checklist."
+},
+{
+"type": "p",
+"text": "Budget: $48,000 for launch marketing, approved by Acme and Northwind finance."
+},
+{
+"type": "h2",
+"text": "Risks"
+},
+{
+"type": "p",
+"text": "The sync service may need extra capacity; Acme expects a status update every week."
+}
+],
+"comments": [
+{
+"id": "c1",
+"by": "lisa",
+"block": 2,
+"text": "Is January 12 final?",
+"time": "2026-12-15T16:20"
+},
+{
+"id": "c2",
+"by": "ken",
+"block": 10,
+"text": "Can we get this number confirmed?",
+"time": "2026-12-15T16:20"
+}
+]
+},
+"zh": {
+"title": "上线计划",
+"blocks": [
+{
+"type": "title",
+"text": "上线计划：北风 3.0"
+},
+{
+"type": "h2",
+"text": "概述"
+},
+{
+"type": "p",
+"text": "艾克美公司是我们的首个上线合作伙伴。上线日期是2027年1月12日，公测从1月5日开始。"
+},
+{
+"type": "p",
+"text": "草稿备注：周五前和陈静确认预算。"
+},
+{
+"type": "h2",
+"text": "目标"
+},
+{
+"type": "li",
+"text": "首月达到一万个活跃团队"
+},
+{
+"type": "li",
+"text": "新手引导控制在五分钟以内"
+},
+{
+"type": "li",
+"text": "上线当天与艾克美联合发布"
+},
+{
+"type": "p",
+"text": "后续步骤"
+},
+{
+"type": "p",
+"text": "李娜负责设计评审，赵磊负责发布公告，王强负责发布检查清单。"
+},
+{
+"type": "p",
+"text": "预算：上线营销48,000元，已由艾克美和北风财务批准。"
+},
+{
+"type": "h2",
+"text": "风险"
+},
+{
+"type": "p",
+"text": "同步服务可能需要扩容；艾克美希望每周收到进度更新。"
+}
+],
+"comments": [
+{
+"id": "c1",
+"by": "lisa",
+"block": 2,
+"text": "1月12日是最终日期吗？",
+"time": "2026-12-15T16:20"
+},
+{
+"id": "c2",
+"by": "ken",
+"block": 10,
+"text": "这个数字能确认一下吗？",
+"time": "2026-12-15T16:20"
+}
+]
+}
+}

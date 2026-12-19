@@ -1,0 +1,42 @@
+{
+  "follow_seconds": 15,
+  "prefixes": ["please", "can you", "could you", "would you", "hey", "okay", "ok", "now", "请你", "请", "帮我", "麻烦你", "麻烦", "给我", "你"],
+  "suffixes": ["please", "now", "for me", "thanks", "thank you", "一下", "吧", "呗", "谢谢", "好吗", "好不好"],
+  "apps": {
+    "Safari": ["safari"],
+    "Finder": ["finder", "访达"],
+    "Notes": ["notes", "备忘录"],
+    "Calendar": ["calendar", "日历"],
+    "Mail": ["mail", "邮件"],
+    "Messages": ["messages", "信息"],
+    "Music": ["music", "音乐"],
+    "Terminal": ["terminal", "终端"],
+    "Calculator": ["calculator", "计算器"],
+    "TextEdit": ["textedit", "text edit", "文本编辑"],
+    "System Settings": ["system settings", "系统设置"],
+    "Google Chrome": ["google chrome", "chrome", "谷歌浏览器"]
+  },
+  "rules": [
+    {"name": "scroll_down", "lines": ["scroll 400"],
+     "patterns": ["scroll down( a bit| a little)?", "(向|往)下(滚动?|滑动?|翻)(一点|一些)?"]},
+    {"name": "scroll_up", "lines": ["scroll -400"],
+     "patterns": ["scroll up( a bit| a little)?", "(向|往)上(滚动?|滑动?|翻)(一点|一些)?"]},
+    {"name": "more", "repeat": ["scroll_down", "scroll_up"],
+     "patterns": ["(a bit|a little|some) more", "keep scrolling", "scroll (some )?more", "再多(滚|翻|滑)?一点", "再(滚|翻|滑)一点", "继续(滚动?|翻|滑动?)"]},
+    {"name": "press_enter", "lines": ["press enter"],
+     "patterns": ["(press|hit) (the )?(enter|return)( key)?", "(按|敲)?回车键?", "按 ?enter( ?键)?"]},
+    {"name": "press_escape", "lines": ["press escape"],
+     "patterns": ["(press|hit) (the )?(escape|esc)( key)?", "按 ?(esc|escape)( ?键)?"]},
+    {"name": "press_tab", "lines": ["press tab"],
+     "patterns": ["(press|hit) (the )?tab( key)?", "按 ?tab( ?键)?"]},
+    {"name": "copy", "lines": ["hotkey cmd+c"], "patterns": ["copy( that| it| this)?", "复制"]},
+    {"name": "paste", "lines": ["hotkey cmd+v"], "patterns": ["paste( that| it| this)?", "粘贴"]},
+    {"name": "undo", "lines": ["hotkey cmd+z"], "patterns": ["undo( that| it| this)?", "撤销", "撤回"]},
+    {"name": "redo", "lines": ["hotkey cmd+shift+z"], "patterns": ["redo( that| it| this)?", "重做"]},
+    {"name": "select_all", "lines": ["hotkey cmd+a"], "patterns": ["select all", "全选"]},
+    {"name": "save", "lines": ["hotkey cmd+s"], "patterns": ["save( it| this| the file)?", "保存(文件)?"]},
+    {"name": "new_tab", "lines": ["hotkey cmd+t"], "patterns": ["(open )?(a )?new tab", "(新建|打开新的?)标签页?"]},
+    {"name": "open_app", "lines": ["hotkey cmd+space", "wait 300", "type \"{app}\"", "wait 200", "press enter"],
+     "patterns": ["(open|launch|start) (the )?{app}( app)?", "打开 ?{app}"]}
+  ]
+}
