@@ -5,6 +5,7 @@ import asyncio
 import importlib
 import json
 import os
+import re
 import time
 from collections import Counter
 from pathlib import Path
@@ -13,7 +14,7 @@ from tempfile import TemporaryDirectory
 from native_data.episode import dump, require
 
 from .cases import cases
-from .inputs import prepare
+from .inputs import PRESET_CONDITION, prepare
 from .loop import Desk, episode
 from .outcomes import full_summary, live_summary
 
@@ -26,6 +27,7 @@ def arguments(argv=None):
     p.add_argument('--recorded', type=Path, action='append', default=[])
     p.add_argument('--reserve-voice', action='append', default=[])
     p.add_argument('--audio', type=Path)
+    p.add_argument('--preset-index-sha256', help='select the separate CustomVoice condition with the independently audited index digest')
     p.add_argument('--out', type=Path)
     p.add_argument('--adapter')
     p.add_argument('--model', type=Path)
@@ -37,6 +39,9 @@ def arguments(argv=None):
         p.error('need --out, local --model, --model-version and --gpu-use')
     if args.arm in ('live', 'audio') and not args.audio:
         p.error('need --audio, not a transcript')
+    if args.preset_index_sha256 is not None and not (args.audio and args.arm in ('check', 'audio', 'live')
+                                                      and re.fullmatch('[0-9a-f]{64}', args.preset_index_sha256)):
+        p.error('need audited --preset-index-sha256 with --audio in check, audio or live')
     if args.arm == 'text' and args.audio:
         p.error('no --audio in text arm')
     if args.adapter and args.arm not in ('text', 'audio'):
@@ -54,7 +59,7 @@ def adapter(name, arm):
     return factory
 
 
-def summarize(rows):
+def summarize(rows, *, speech=None):
     from native_eval.timing import distribution, rate
 
     result = {}
@@ -64,6 +69,8 @@ def summarize(rows):
             continue
         result[group] = dict(success=rate(sum(r['success'] for r in subset), len(subset)),
                              stop=Counter(r['stop'] for r in subset), wall_s=distribution([r['wall_s'] for r in subset]))
+        if speech and speech['source'] == PRESET_CONDITION:
+            result[group].update(speech_condition=PRESET_CONDITION, preset_index_sha256=speech['index_sha256'])
         if 'steps' in subset[0]:
             steps = [s for r in subset for s in r['steps']]
             result[group].update(no_legal_output=rate(sum(r['no_legal_output'] for r in subset), len(subset)),
@@ -174,7 +181,7 @@ async def run(args, suite, clips, proof):
             desktop.stop()
             if hasattr(policy, 'close'):
                 policy.close()
-    info.update(ended=time.time(), active=None, complete=True, summary=summarize(rows))
+    info.update(ended=time.time(), active=None, complete=True, summary=summarize(rows, speech=proof.get('speech')))
     save()
     print(dump(info['summary']), end='')
 
@@ -182,7 +189,8 @@ async def run(args, suite, clips, proof):
 def main():
     args = arguments()
     suite = cases()
-    clips, proof = prepare(suite, args.exclude, args.pilot, args.recorded, args.audio, args.reserve_voice)
+    clips, proof = prepare(suite, args.exclude, args.pilot, args.recorded, args.audio, args.reserve_voice,
+                           preset_index_sha256=args.preset_index_sha256)
     if args.arm == 'check':
         print(dump(dict(inputs=proof, tasks={c.task.id: c.task.utterance for c in suite})), end='')
         return
