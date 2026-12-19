@@ -102,4 +102,4 @@ def test_observation_and_answer_are_atomic():
 @pytest.mark.parametrize('line', ['', 'click button', 'press a\nfinish', 'say "ok"finish', 'press a\n', 'unknown'])
 def test_only_one_direct_command(line):
     with pytest.raises(ValueError):
-        check_target(line)
+        check_target(line, Codec())

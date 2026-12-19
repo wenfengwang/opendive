@@ -16,6 +16,10 @@ SYSTEM = (
     "Use a 0..1000 grid, origin at top left. Listen for interruptions and corrections."
 )
 END = "<|im_end|>"
+PROTOCOL_MARKERS = {
+    "<think>", "</think>", "<tool_call>", "</tool_call>", "<tool_response>", "</tool_response>",
+    "<|fim_prefix|>", "<|fim_middle|>", "<|fim_suffix|>", "<|fim_pad|>", "<|repo_name|>", "<|file_sep|>",
+}
 
 
 @dataclass(frozen=True)
@@ -89,6 +93,13 @@ class MiniCPMEncoder:
         self.end = self._ids(END)
         if len(self.end) != 1 or self.end[0] != model.llm.config.eos_token_id:
             raise ValueError("unexpected MiniCPM end token")
+        # MiniCPM marks extra vision/turn controls as special outside the named special-token map.
+        self.control_ids = frozenset(self.end).union(
+            self.tokenizer.all_special_ids,
+            self.tokenizer.additional_special_tokens_ids,
+            (i for i, token in self.tokenizer.added_tokens_decoder.items()
+             if token.special or token.content in PROTOCOL_MARKERS),
+        )
         if config.context > model.llm.config.max_position_embeddings:
             raise ValueError("layout exceeds decoder context")
         self.header = self._ids(f"<|im_start|>system\n{SYSTEM}{END}")
@@ -106,8 +117,8 @@ class MiniCPMEncoder:
 
     def target(self, line: str) -> Ids:
         ids = self._ids(line)
-        if self.end[0] in ids:
-            raise ValueError("embedded end token in target")
+        if not self.control_ids.isdisjoint(ids):
+            raise ValueError("model control token in target body")
         return ids
 
     def results(self, texts: tuple[str, ...]) -> Ids:

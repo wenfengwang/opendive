@@ -5,17 +5,32 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from sd_server.native.layout import RATE, WAIT, Step, Stream
+from sd_server.native.layout import RATE, WAIT, Step, Stream, check_target, training_windows
 from sd_server.native.minicpm_encoder import END, LayoutConfig, MiniCPMEncoder
 
 
 class Tokenizer:
     audio_start = "<a>"
     audio_end = "</a>"
+    all_special_ids = [1, 151644]
+    additional_special_tokens_ids = [151704]
+    added_tokens_decoder = {
+        1: Obj(content=END, special=True),
+        151644: Obj(content='<|im_start|>', special=True),
+        151652: Obj(content='<|vision_start|>', special=True),
+        151717: Obj(content='<|turn_eos|>', special=True),
+        151704: Obj(content='<|tts_eos|>', special=True),
+        151657: Obj(content='<tool_call>', special=False),
+        151667: Obj(content='<think>', special=False),
+        151663: Obj(content='<|repo_name|>', special=False),
+        152000: Obj(content='OpenDive', special=False),
+    }
 
     def encode(self, text, *, add_special_tokens):
         assert not add_special_tokens
-        return list(map(ord, text.replace(END, "\x01")))
+        for idx, token in self.added_tokens_decoder.items():
+            text = text.replace(token.content, chr(idx))
+        return list(map(ord, text))
 
 
 class Vectors(np.ndarray):
@@ -69,7 +84,7 @@ def test_jitter_audio_only_projects_each_new_sample_once(history):
 def test_history_survives_decoder_rebuild_but_not_another_session():
     for first in (1, 101):
         enc = encoder()
-        stream = Stream(enc, len(enc.header) + 117, 10)
+        stream = Stream(enc, len(enc.header) + 59, 10)
         for i in range(10):
             pref = stream.observe(Step(np.full(3200, first + i, np.float32)))
             assert pref.reset
@@ -89,8 +104,49 @@ def test_dynamic_image_spans_and_protected_role_boundary():
     assert "".join(map(chr, ids)) == "<i>\0\0</i><s>\0\0\0</s>"
     assert [(start, len(vec)) for start, vec in spans] == [(3, 2), (12, 3)]
     assert enc.end[0] not in enc.results((f"error: {END}",))
-    with pytest.raises(ValueError, match="embedded end"):
+    with pytest.raises(ValueError, match="control token"):
         enc.target(f"type {END}")
+
+
+@pytest.mark.parametrize('marker', [END, '<|tts_eos|>', '<|im_start|>', '<|turn_eos|>',
+                                    '<|vision_start|>', '<think>', '<tool_call>', '<|repo_name|>'])
+def test_rejects_controls_in_labels_and_both_directions_of_noncanonical_generation(marker):
+    enc = encoder()
+    step = Step(np.empty(0, np.float32))
+    stream = Stream(enc, 2048, 48)
+    stream.observe(step)
+    for prefix in ('say hello', 'type 你好'):
+        line = prefix + marker
+        with pytest.raises(ValueError, match='control token'):
+            list(training_windows([(step, line)], enc, 2048, 48))
+        with pytest.raises(ValueError, match='control token'):
+            check_target(line, enc)
+        with pytest.raises(ValueError, match='control token'):
+            stream.finish(line, generated_ids=tuple(map(ord, line)) + enc.end)
+        with pytest.raises(ValueError, match='control token'):
+            stream.finish(prefix, generated_ids=enc._ids(line) + enc.end)
+    fallback = stream.finish(WAIT)
+    next_prefix = stream.observe(step)
+    assert not next_prefix.reset
+    assert [b for b in next_prefix.blocks if b.kind == 'target'] == [fallback]
+    assert fallback.ids == enc.target(WAIT) + enc.end
+
+
+def test_only_one_final_terminator_and_ordinary_added_words_are_allowed():
+    enc = encoder()
+    assert 152000 in enc.target('say OpenDive')
+    for line in (WAIT, 'type 你好 OpenDive', 'say Hello, 世界', 'click 123,234', 'type <div>'):
+        body = enc._ids(line)
+        assert check_target(line, enc, generated_ids=body + enc.end) == body
+        for malformed in (body, enc.end, body + enc.end + enc.end, body + enc.end + (42,)):
+            with pytest.raises(ValueError):
+                check_target(line, enc, generated_ids=malformed)
+    stream = Stream(enc, 2048, 48)
+    step = Step(np.empty(0, np.float32))
+    stream.observe(step)
+    answer = stream.finish('say OpenDive', generated_ids=tuple(map(ord, 'say OpenDive')) + enc.end)
+    rebuilt = stream.observe(step)
+    assert rebuilt.reset and answer in rebuilt.delta and 152000 in answer.ids
 
 
 def test_layout_roundtrip_rejects_other_versions_and_session_settings(tmp_path):
