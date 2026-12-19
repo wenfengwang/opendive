@@ -23,8 +23,13 @@ def result(final, *, ui=False, eos=248046, prefix='prior candidate: click 3,4\n<
     raw = prefix + final
     ids = list(map(ord, raw)) + ([] if eos is None else [eos])
     out = visual._result(Tokenizer(), ids, ui)
-    assert out['raw'] == raw and out['new_tokens'] == len(ids) and out['max_new_tokens'] == 4096
-    assert json.loads(json.dumps(out)) == out
+    assert out['new_tokens'] == len(ids) and out['max_new_tokens'] == 4096
+    assert out['generation_sha256'] == hashlib.sha256(json.dumps(ids, separators=(',', ':')).encode()).hexdigest()
+    assert 'prior candidate' not in json.dumps(out) and json.loads(json.dumps(out)) == out
+    if out['truncated'] or out['boundary_error']:
+        assert out['raw'] == '' and out['line'] is None
+    else:
+        assert out['raw'] == raw.partition('</think>')[2]
     return out
 
 
@@ -58,18 +63,6 @@ def test_no_action_flags(text, action):
     assert out['refusal'] == (action == 'refusal') and out['failure'] == (action == 'failure')
 
 
-def test_requires_unambiguous_template_boundary_and_real_eos():
-    for prefix in ('', '<think>test</think>', '</think></think>', chr(248044) + '</think>'):
-        assert result('finish', prefix=prefix)['line'] is None
-    short = result('finish', eos=None)
-    assert short['truncated'] and short['line'] is None and short['stop_reason'] == 'missing_eos'
-    prefix = 'x' * (4096 - len('</think>finish')) + '</think>'
-    cut = result('finish', prefix=prefix, eos=None)
-    assert cut['truncated'] and cut['stop_reason'] == 'length' and cut['line'] is None
-    exact = result('finish', prefix=prefix[1:])
-    assert not exact['truncated'] and exact['line'] == 'finish' and exact['new_tokens'] == 4096
-
-
 def tool(action, **kwargs):
     params = ''.join(f'<parameter={k}>\n{v}\n</parameter>\n' for k, v in dict(action=action, **kwargs).items())
     return ('<action>\nTake the next step.\n</action>\n<tool_call>\n<function=computer_use>\n'
@@ -91,6 +84,46 @@ def test_ui_mate_is_separate_and_uses_its_own_grid_and_sign(text, line):
 
 
 _DONE = tool('finished', status='success')
+
+
+@pytest.mark.parametrize('ui,final', [(False, 'finish'), (True, _DONE)])
+@pytest.mark.parametrize('prefix,error', [
+    ('', 'malformed_thinking'), ('secret', 'malformed_thinking'),
+    ('secret<think>other</think>', 'malformed_thinking'), ('secret</think></think>', 'malformed_thinking'),
+    ('secret</think><think>other</think>', 'malformed_thinking'), ('secret</THINK>', 'malformed_thinking'),
+    ('secret</think><think attr=x>', 'malformed_thinking'), ('\n</think>', 'empty_thinking'),
+    ('secret' + chr(248044) + '</think>', 'embedded_eos'), ('secret</think><|im_end|>', 'embedded_eos'),
+])
+def test_bad_thinking_boundary_never_exposes_text_or_action(ui, final, prefix, error):
+    out = result(final, prefix=prefix, ui=ui)
+    assert out['boundary_error'] == error and out['action'] == 'invalid'
+    assert 'secret' not in json.dumps(out) and not out['truncated']
+
+
+@pytest.mark.parametrize('ui,final', [(False, 'finish'), (True, _DONE)])
+def test_only_final_text_and_exact_budget_termination(ui, final):
+    assert result('   ', ui=ui)['boundary_error'] == 'missing_final'
+    out = result('  ' + final + '\n ', ui=ui)
+    assert out['raw'] == '\n\n  ' + final + '\n ' and out['line'] == 'finish'
+    short = result(final, ui=ui, eos=None)
+    assert short['truncated'] and short['stop_reason'] == 'missing_eos'
+    prefix = 'x' * (4096 - len('</think>' + final)) + '</think>'
+    cut = result(final, prefix=prefix, ui=ui, eos=None)
+    assert cut['truncated'] and cut['stop_reason'] == 'length' and cut['new_tokens'] == 4096
+    exact = result(final, prefix=prefix[1:], ui=ui)
+    assert not exact['truncated'] and exact['line'] == 'finish' and exact['new_tokens'] == 4096
+    assert exact['raw'] == final and exact['stop_reason'] == 'im_end'
+    assert exact['generation_sha256'] != cut['generation_sha256']
+
+
+@pytest.mark.parametrize('ui', [True, False])
+def test_unterminated_generation_is_not_decoded(ui):
+    tokenizer = Mock()
+    for ids in ([], list(map(ord, 'secret')), list(map(ord, 'secret</think>finish')), [1] * 4096):
+        out = visual._result(tokenizer, ids, ui)
+        assert out['truncated'] and out['raw'] == '' and out['line'] is None
+        assert out['new_tokens'] == len(ids)
+    tokenizer.decode.assert_not_called()
 
 
 @pytest.mark.parametrize('text,action', [
@@ -147,7 +180,7 @@ def local(monkeypatch, tmp_path):
     processor.apply_chat_template.side_effect = rendered
     net = Mock(device='cuda:0')
     net.eval.return_value = net
-    net.generate.return_value = np.array([[9, 8, *map(ord, '</think>\nfinish'), 248046]])
+    net.generate.return_value = np.array([[9, 8, *map(ord, 'secret</think>\nfinish'), 248046]])
     lib = SimpleNamespace(AutoProcessor=Mock(), Qwen3_5ForConditionalGeneration=Mock())
     lib.AutoProcessor.from_pretrained.return_value = processor
     lib.Qwen3_5ForConditionalGeneration.from_pretrained.return_value = net
@@ -187,17 +220,19 @@ def test_local_only_common_inputs_and_generation(local, name):
                                               pad_token_id=248044, forced_eos_token_id=None)
     assert local.torch.cuda.synchronize.call_args_list == [call('cuda:0')] * 2
     assert out['protocol'] == 'unified' and out['config_for'] == name and out['stop_reason'] == 'im_end'
-    assert out['raw'] == '</think>\nfinish' and out['line'] == 'finish' and out['input_tokens'] == 2
+    assert out['raw'] == '\nfinish' and out['line'] == 'finish' and out['input_tokens'] == 2
     assert out['inference_ms'] >= 0 and out['image_grid_thw'] == [1, 44, 80]
-    json.dumps(out)
+    assert 'secret' not in json.dumps(out)
+    assert out['generation_sha256'] == commands.generation_sha256(local.net.generate.return_value[0, 2:])
 
 
 def test_ui_mate_factory_has_distinct_prompt_and_no_memory(local):
     policy = visual.ui_mate_factory(local.path)
-    local.net.generate.return_value = np.array([[9, 8, *map(ord, '</think>' + _DONE), 248046]])
+    local.net.generate.return_value = np.array([[9, 8, *map(ord, 'secret</think>' + _DONE), 248046]])
     for history in [('scroll 400',), ()]:
         out = policy(image=local.image, request='完成', history=history)
         assert out['protocol'] == 'ui_mate_single' and out['line'] == 'finish'
+        assert out['raw'] == _DONE and 'secret' not in json.dumps(out)
         system, user = local.processor.apply_chat_template.call_args.args[0]
         assert 'computer_use' in system['content'] and 'positive UP' in system['content']
         text = user['content'][1]['text']

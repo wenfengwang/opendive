@@ -16,8 +16,9 @@ tencent/UI-Mate-27B@3ade2378fc84032d5017c1a9c93c4eaa77d65e57
 prompt_sha256 是图像占位符展开前的提示摘要。腾讯单列入口另带格式系统消息。
 每步仅当前原图、完整文字和已执行的规范动作。处理器按 32 对齐为 1280×704，坐标
 按整幅图归一化，不能再按高度缩放。贪心生成至多 4096 个新词元（含结束词元），
-相同上限或提示不代表相同推理量。inference_ms 只计同步生成，raw 是生成正文，
-不含模板预填的 <think> 和末尾单个结束词元。
+相同上限或提示不代表相同推理量。inference_ms 只计同步生成。raw 仅保留单层思考块
+之后的最终回答原文（含首尾空白），不含思考、模板预填或结束词元。截断或边界异常时
+raw 为空且不派发动作。完整生成只记词元序列摘要 generation_sha256、长度和生成状态。
 """
 
 import hashlib
@@ -117,25 +118,28 @@ def _ui_mate(text: str) -> tuple[str, str | None]:
 
 def _result(tokenizer, ids: list[int], ui_mate: bool) -> dict:
     stop = _EOS.get(ids[-1]) if ids else None
-    content = ids[:-1] if stop else ids
-    raw = tokenizer.decode(content, skip_special_tokens=False, clean_up_tokenization_spaces=False)
-    result = dict(line=None, unsupported=False, refusal=False, failure=False)
+    stats = dict(new_tokens=len(ids), max_new_tokens=_LIMIT, generation_sha256=commands.generation_sha256(ids),
+                 stop_reason=stop, truncated=False)
+    empty = dict(raw='', line=None, unsupported=False, refusal=False, failure=False, boundary_error=None)
     if not stop or len(ids) > _LIMIT:
-        stop = 'length' if len(ids) >= _LIMIT else 'missing_eos'
-        action = 'truncated'
-    elif any(i in _EOS for i in content) or '<think>' in raw or raw.count('</think>') != 1:
-        action = 'invalid'
+        stats.update(stop_reason='length' if len(ids) >= _LIMIT else 'missing_eos', truncated=True)
+        return dict(empty, action='truncated', **stats)
+    if any(i in _EOS for i in ids[:-1]):
+        return dict(empty, action='invalid', boundary_error='embedded_eos', **stats)
+    text = tokenizer.decode(ids[:-1], skip_special_tokens=False, clean_up_tokenization_spaces=False)
+    if '<|im_end|>' in text or '<|endoftext|>' in text:
+        return dict(empty, action='invalid', boundary_error='embedded_eos', **stats)
+    result = commands.decode(text, prefilled=True)
+    if result['boundary_error']:
+        return dict(empty, action='invalid', boundary_error=result['boundary_error'], **stats)
+    final = result['raw'].strip()
+    if ui_mate:
+        action, line = _ui_mate(final)
+        result.update(line=line, unsupported=action in ('ask', 'wait', 'unsupported'),
+                      refusal=action == 'refusal', failure=action == 'failure')
     else:
-        final = raw.partition('</think>')[2].strip()
-        if ui_mate:
-            action, line = _ui_mate(final)
-            result.update(line=line, unsupported=action in ('ask', 'wait', 'unsupported'),
-                          refusal=action == 'refusal', failure=action == 'failure')
-        else:
-            result = commands.decode('<think>' + raw)
-            action = _category(result, final)
-    return dict(result, raw=raw, action=action, stop_reason=stop, truncated=action == 'truncated',
-                new_tokens=len(ids), max_new_tokens=_LIMIT)
+        action = _category(result, final)
+    return dict(result, action=action, **stats)
 
 
 def _prompt(processor, request: str, history: tuple[str, ...], ui_mate: bool, options: dict) -> str:
