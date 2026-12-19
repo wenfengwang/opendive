@@ -15,6 +15,7 @@ from native_data.episode import dump, require
 from .cases import cases
 from .inputs import prepare
 from .loop import Desk, episode
+from .outcomes import full_summary, live_summary
 
 
 def arguments(argv=None):
@@ -68,6 +69,10 @@ def summarize(rows):
             result[group].update(no_legal_output=rate(sum(r['no_legal_output'] for r in subset), len(subset)),
                                  outputs=Counter(s['kind'] for s in steps), policy_s=distribution([s['policy_s'] for s in steps]),
                                  tokens=sum(r['new_tokens'] for r in subset))
+            if group == 'full':
+                result[group]['outcomes'] = full_summary(subset)
+        else:
+            result[group]['live_observations'] = live_summary(subset)
     return result
 
 

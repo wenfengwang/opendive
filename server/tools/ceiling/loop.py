@@ -10,6 +10,7 @@ from native_data.episode import dump, parse, require
 from native_data.script import SCREEN
 
 from .commands import LINE
+from .outcomes import diagnose
 
 
 class Desk:
@@ -116,5 +117,7 @@ async def episode(case, desk, policy, request, out):
                success=task.done(obs), stop=stop, no_legal_output=not history and steps[-1]['kind'] != 'finish',
                actions=len(history), new_tokens=sum(s['output']['new_tokens'] for s in steps),
                policy_s=sum(s['policy_s'] for s in steps), wall_s=time.perf_counter() - started)
+    if not single:
+        row['outcome'] = diagnose(case, row)
     (out / 'episode.json').write_text(dump(row))
     return row
