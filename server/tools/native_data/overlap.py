@@ -9,6 +9,7 @@ from pathlib import Path
 if __name__ == "__main__":
     sys.path[:0] = [str(Path(__file__).resolve().parents[i] / name) for i, name in ((1, ""), (2, "src"))]
 
+from native_data.cues import CUE_TACTICS
 from native_data.episode import RATE, WAIT, dump, require, rows
 from native_data.script import TACTICS
 
@@ -19,7 +20,8 @@ def marker(turn):
         key = "cue"
     if turn["speaker"] == "bystander":
         return "bystander"
-    require(turn["speaker"] == "user" and key in ("request", "resume", "change", "cue", "question", "hurry", "takeover"),
+    require(turn["speaker"] == "user" and key in ("request", "resume", "change", "cue", "question", "hurry", "takeover",
+                                                  "destination", "proposal", "consider", "confirm", "stage", "aside"),
             "unknown speech marker")
     return "user." + key
 
@@ -46,20 +48,31 @@ def activity(spans, step):
 
 def coverage(split):
     groups = defaultdict(Counter)
+    sustained = defaultdict(Counter)
     episodes = Counter()
     for root in split.glob("native-*"):
         meta = json.loads((root / "meta.json").read_text())
         episode = json.loads((root / "episode.json").read_text())
         tactic, = meta["tactics"]
-        require(meta["split"] == split.name and tactic in TACTICS and episode["success"] is True, "unexpected episode")
+        allowed = tactic in TACTICS or (split.name == "train" and tactic in CUE_TACTICS)
+        require(meta["split"] == split.name and allowed and episode["success"] is True, "unexpected episode")
         spans = list(intervals(episode["utterances"]))
         takeovers = {event["t"] for event in episode["takeover"]}
         steps = 0
+        first = True
         for step in rows(root / "steps.jsonl"):
             target = step["target"]
             kind = "wait" if target == WAIT else "say" if target.startswith("say ") else "command"
             counts = groups[tactic, *activity(spans, step)]
             counts[kind] += 1
+            left, right = (round(step[k] * RATE) for k in ("t0", "t1"))
+            for name in {name for a, b, name in spans if a <= left and b >= right + (right - left)}:
+                inside = sustained[tactic, name]
+                inside[kind] += 1
+                if kind == "command" and first:
+                    inside["first_command"] += 1
+            if kind == "command":
+                first = False
             if step["t1"] in takeovers:
                 require(target == WAIT, "command during manual takeover")
                 counts["manual_click_in_wait"] += 1
@@ -68,8 +81,11 @@ def coverage(split):
         require(steps and not takeovers, "missing steps or takeover")
         episodes[tactic] += 1
     require(episodes, "empty split")
-    return dict(episodes=episodes, groups=[dict(tactic=tactic, window=window, ongoing=ongoing, **counts)
-                                          for (tactic, window, ongoing), counts in sorted(groups.items())])
+    return dict(episodes=episodes,
+                groups=[dict(tactic=tactic, window=window, ongoing=ongoing, **counts)
+                        for (tactic, window, ongoing), counts in sorted(groups.items())],
+                sustained=[dict(tactic=tactic, marker=name, **counts)
+                           for (tactic, name), counts in sorted(sustained.items())])
 
 
 if __name__ == "__main__":
