@@ -140,6 +140,22 @@ PYTHONPATH=src "$PY" -m pytest -q tests/test_native_{focus_pairs,feedback_pairs,
 
 获准实录后才用同一私有计划做 `speech`。加 `--clips` 重算分区，`record` 和 `audit` 使用复核后的计划和独立训练根，不加 `--steps`、`--start` 或 `--count`，不混用其他生成器。最后保留全部旧根，追加 `--recorded focus_pairs "$FOCUS_ROOT"` 做跨根复核，以 `focus_pairs.recorded_groups` 为准，不把 `eligible_groups` 当实录组数。
 
+## 同名巡检记录：直接打开，还是先问月份？
+
+`--clarify-pairs` 仅供训练，不改默认批次。`gen/app.html` 只读列出两条本地档案。每组 11 局：唯一全名匹配、同图指明月份、问后回答、问后迟答各有四月和十月两个方向，配对必须点中不同行；另有旁人同词代答两局、主讲叫停一局，均不打开。只接受唯一精确匹配或两个可按月份区分的同名项，不能用局部相似项替代。采录按生成页的名称、月份和当时可见的控件框核对，像素检查不识字。
+
+有歧义先输出 `say "Do you mean April or October?"`，下一句只能由已发出的询问触发。听完主讲回答再留 420 毫秒，按最新画面操作。`say` 解析为 `computer.label`，模拟电脑执行器 `closed_loop/executor.py` 对它执行 `pass`；下一拍按原格式返回 `Command results: cmd_1 label at 26,29: succeeded`。这不保证屏幕实际显示了文字，不是模型发声或用户听到的证据，更不是操作授权。麦克风里不混入提问标签。
+
+从 `server` 沿用上文 `partition` 函数、冻结排除清单和已审计试录，`CLARIFY_PLAN` 指向仓外新文件。主讲与旁人一起查音色及其别名，文本含问题和回答；任一成员不合格整组不用。
+
+```bash
+(set -C; partition --feedback-pairs 392000 1400 --focus-pairs 399448 70 --clarify-pairs 402006 11000 > "${CLARIFY_PLAN:?}")
+"$PY" -I tools/native_data/batch.py plan --exclude "$E" --split train --clarify-pairs "$CLARIFY_PLAN"
+PYTHONPATH=src "$PY" -m pytest -q tests/test_native_{clarify_pairs,focus_pairs,overlap,partition}.py
+```
+
+`258ab51` 本地单线程、无显卡，原六个窗口逐字段不变。连续 11000 个种子得到 **6 个完整英文组、66 个文字候选**；排除试录、预留开发音色后中文无合规声音。对全部候选用标记波形和模拟页面回放，四月、十月各打开 24 次，不打开 18 次；同图明确指令的两种落点每组都不同，未发现相同输入与动作历史对应不同监督。这不是实录或模型成绩。获准实录后同上节用独立训练根，复核 `clarify_pairs.recorded_groups` 和 `overlap.py "$CLARIFY_ROOT/train"`。
+
 ## 批量运行
 
 本地只生成排除索引和少量文字计划。用项目虚拟环境解释器，`batch.py` 用 `-I` 并从自身位置加载当前工作区。
