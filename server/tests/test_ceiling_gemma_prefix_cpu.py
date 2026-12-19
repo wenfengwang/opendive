@@ -186,6 +186,33 @@ class UnifiedCPU(unittest.TestCase):
             torch.testing.assert_close(left[key][:end_action], right[key][:end_action], rtol=1e-5, atol=1e-5)
         self.assertFalse(torch.equal(left['scores'], right['scores']))
 
+    def test_observation_before_action_cannot_reorder_a_single_heard_sample(self):
+        import torch
+
+        for event in (Step(self.wave[:0], results=('arrived',)), Step(self.wave[:0], Image.new('RGB', self.photo.size, 'blue'))):
+            p = Policy(self.processor, self.net, max_new_tokens=4, image_tokens=70)
+            greedy = p._generate
+
+            def wait(batch):
+                greedy(batch)
+                return self.processor.tokenizer.encode(WAIT, add_special_tokens=False) + [106]
+
+            with patch.object(p, '_generate', wait), first_forward(self.net) as before:
+                first = p.decide(Step(self.wave[:1], self.photo))
+            self.assertEqual(first['line'], WAIT)
+            with first_forward(self.net) as after:
+                record = p.decide(event)
+            self.assertEqual(record['sealed_padding'], 639)
+            self.assertEqual(record['held_samples'], 0)
+            self.assertTrue(torch.equal(before['audio'], after['audio']))
+            cut = before['ids'].tolist().index(258883) + 1
+            for field in ('ids', 'embeddings', 'hidden'):
+                torch.testing.assert_close(after[field][:cut], before[field][:cut], rtol=1e-5, atol=1e-5)
+            self.check_vision(after)
+            resumed = p.decide(Step(self.wave[1:640]))
+            self.assertEqual(resumed['audio_segments'], [1, 639])
+            self.assertEqual(resumed['held_samples'], 639)
+
     def test_interruption_and_refusal_keep_samples_not_assistant_messages(self):
         import torch
 
@@ -197,13 +224,26 @@ class UnifiedCPU(unittest.TestCase):
             stopped = p.decide(Step(self.wave[:3201]))
         self.assertTrue(stopped['interrupted'] and stopped['line'] is None and stopped['new_tokens'] == 1)
         ids = self.processor.tokenizer.encode('refuse', add_special_tokens=False) + [106]
-        with patch.object(p, '_generate', return_value=ids):
+        greedy = p._generate
+
+        def refuse(batch):
+            greedy(batch)
+            return ids
+
+        with patch.object(p, '_generate', refuse), first_forward(self.net) as before:
             rejected = p.decide(Step(self.wave[3201:3300]))
         self.assertTrue(rejected['refusal'] and rejected['invalid'] and rejected['held_samples'] == 100)
         with first_forward(self.net) as last:
             result = p.decide(Step(self.wave[3300:3840], self.photo, ('no change',)))
-        self.assertEqual(result['audio_segments'], [3200, 640])
-        self.assertTrue(torch.equal(last['audio'].flatten(), torch.from_numpy(self.wave[:3840])))
+        self.assertEqual(result['audio_segments'], [3300, 540])
+        self.assertEqual(result['held_samples'], 540)
+        self.assertEqual(result['observation_padding'], 540)
+        self.assertTrue(torch.equal(last['audio'][:6], before['audio']))
+        self.assertTrue(torch.equal(last['audio'][-1, :540], torch.from_numpy(self.wave[3300:3840])))
+        self.assertFalse(last['audio'][-1, 540:].any())
+        cut = before['ids'].tolist().index(258883) + 1
+        for key in ('ids', 'embeddings', 'hidden'):
+            torch.testing.assert_close(last[key][:cut], before[key][:cut], rtol=1e-5, atol=1e-5)
         text = self.processor.tokenizer.decode(last['ids'].tolist(), skip_special_tokens=False)
         self.assertEqual(text.count('<|turn>model'), 1)
         self.check_vision(last)

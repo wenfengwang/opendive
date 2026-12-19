@@ -11,7 +11,7 @@ from PIL import Image
 
 from sd_server.native.layout import RATE, WAIT, Step
 
-from .commands import decode, generation_sha256
+from .commands import decode
 from .gemma_av import _FRAME, _MAX_NEW, _MAX_SAMPLES, _TEMPLATE_SHA256, _result
 
 _PROMPT = (
@@ -33,8 +33,11 @@ _Event = np.ndarray | Image.Image | tuple[str, ...] | str
 def _append_audio(events: list[_Event], samples: np.ndarray):
     if not samples.size:
         return
+    # Only a trailing audio segment can grow. A later result, screen or action seals its partial frame in place.
     if events and isinstance(events[-1], np.ndarray) and events[-1].size < _MAX_SAMPLES:
         samples = np.concatenate((events.pop(), samples))
+    else:
+        samples = samples.copy()
     events.extend(samples[i:i + _MAX_SAMPLES] for i in range(0, samples.size, _MAX_SAMPLES))
 
 
@@ -111,12 +114,19 @@ class Policy:
         self.max_new_tokens = max_new_tokens
         self.image_tokens = image_tokens
         self._events: list[_Event] = []
-        self._tail = np.empty(0, np.float32)
+        self._gate = threading.Lock()
         self._stop = threading.Event()
         self._failure = None
 
+    @property
+    def _held_samples(self):
+        if self._events and isinstance(self._events[-1], np.ndarray):
+            return self._events[-1].size % _FRAME
+        return 0
+
     def interrupt(self):
-        self._stop.set()
+        with self._gate:
+            self._stop.set()
 
     def _observe(self, step):
         audio, frame = step.audio, step.frame
@@ -134,11 +144,7 @@ class Policy:
             self._events.append(step.results)
         if frame is not None:
             self._events.append(Image.frombytes('RGB', frame.size, frame.tobytes()))
-        if audio.size:
-            samples = np.concatenate((self._tail, audio))
-            complete = samples.size // _FRAME * _FRAME
-            _append_audio(self._events, samples[:complete])
-            self._tail = samples[complete:].copy()
+        _append_audio(self._events, audio)
 
     def _generate(self, batch):
         import torch
@@ -173,19 +179,24 @@ class Policy:
         return tokens
 
     def decide(self, step: Step) -> dict:
-        self._stop.clear()
         record = dict(decode(''), evaluated=False, invalid=False, interrupted=False, truncated=False,
-                      max_new_tokens=self.max_new_tokens, new_tokens=0, sealed_padding=0)
+                      max_new_tokens=self.max_new_tokens, new_tokens=0, held_samples=0,
+                      observation_padding=0, action_padding=0, sealed_padding=0)
+        with self._gate:
+            if self._events and isinstance(self._events[-1], str) and self._events[-1] == 'finish':
+                return dict(record, stop_reason='finished')
+            self._stop.clear()
+        held = self._held_samples
         self._failure = self._failure or self._observe(step)
-        record['held_samples'] = self._tail.size
+        record['held_samples'] = self._held_samples
         if self._failure:
             return dict(record, invalid=True, truncated=self._failure == 'context_limit', stop_reason=self._failure)
-        if not step.audio.size and step.frame is None and not step.results:
+        if step.frame is not None or step.results:
+            record['sealed_padding'] = record['observation_padding'] = (-held) % _FRAME
+        elif not step.audio.size:
             return dict(record, stop_reason='empty_step')
 
-        query = self._events.copy()
-        _append_audio(query, self._tail)
-        prompt, images, waves = _render(query)
+        prompt, images, waves = _render(self._events)
         batch = self.processor(text=prompt, images=[images] if images else None, audio=waves or None,
                                sampling_rate=RATE, add_special_tokens=False, return_tensors='pt', truncation=False,
                                images_kwargs={'max_soft_tokens': self.image_tokens})
@@ -211,16 +222,17 @@ class Policy:
         if result['stop_reason'] == 'eos' and not result['boundary_error'] and result['raw'].strip(' \r\n') == WAIT:
             result.update(line=WAIT, unsupported=False)
         line = result['line']
-        if self._stop.is_set():
-            return dict(record, evaluated=bool(ids), interrupted=True, stop_reason='interrupted',
-                        new_tokens=len(ids), generation_sha256=generation_sha256(ids))
-        if line and line != WAIT:
-            # Seal exactly what this irreversible action saw; never fill its padded frame from a later step.
-            self._events = [*query, line]
-            record.update(held_samples=0, sealed_padding=(-self._tail.size) % _FRAME)
-            self._tail = np.empty(0, np.float32)
-        record.update(result, evaluated=True, invalid=line is None, max_new_tokens=self.max_new_tokens)
-        return record
+        # Interrupt and commit have one linearization point, after the final answer has been decoded.
+        with self._gate:
+            if self._stop.is_set():
+                return dict(record, evaluated=bool(ids), interrupted=True, stop_reason='interrupted',
+                            new_tokens=len(ids), generation_sha256=result['generation_sha256'])
+            if line and line != WAIT:
+                padding = (-self._held_samples) % _FRAME
+                self._events.append(line)
+                record.update(held_samples=0, action_padding=padding, sealed_padding=record['sealed_padding'] + padding)
+            record.update(result, evaluated=True, invalid=line is None, max_new_tokens=self.max_new_tokens)
+            return record
 
 
 def factory(model: Path):

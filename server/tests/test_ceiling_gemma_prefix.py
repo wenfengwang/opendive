@@ -94,9 +94,10 @@ def test_no_end_signal_or_synthetic_empty_audio_and_no_duplicate_reads():
     assert not skip['evaluated'] and skip['line'] is None and skip['held_samples'] == 1
     feedback = p.decide(Step(EMPTY, results=('actual result',)))
     assert feedback['line'] == WAIT and feedback['audio_segments'] == [1]
+    assert feedback['held_samples'] == 0 and feedback['sealed_padding'] == feedback['observation_padding'] == 639
     assert len(p.processor.calls) == 2
     text, _, _, batch = p.processor.calls[-1]
-    assert text.count('actual result') == 1
+    assert text.count('actual result') == 1 and text.index('<|audio|>') < text.index('actual result')
     assert batch['input_features'][0, 0, 0] == WAVE[0] and not batch['input_features'][0, 0, 1:].any()
 
 
@@ -132,27 +133,85 @@ def test_commit_seals_only_its_own_tail_and_replays_canonical_action_once():
 
 @pytest.mark.parametrize('reply', [WAIT, 'refuse', 'wait', 'click 1001,0', 'scroll 0', 'click 1,1\nfinish',
                                    [100, *encode('finish'), 106], encode('finish'), 'interrupt', FloatingPointError()])
-def test_only_real_actions_make_a_boundary(reply):
+def test_without_action_the_tail_can_grow_only_until_the_next_screen_or_result(reply):
     p = policy_for(reply, WAIT, WAIT)
     result = p.decide(Step(WAVE[:3201], SCREEN))
     assert result['held_samples'] == 1 and result['sealed_padding'] == 0
     assert result['line'] == (WAIT if reply == WAIT else None)
     assert result['invalid'] == (reply not in (WAIT, 'interrupt'))
     assert result['interrupted'] == (reply == 'interrupt') and result['refusal'] == (reply == 'refuse')
-    p.decide(Step(WAVE[3201:3300]))
+    more = p.decide(Step(WAVE[3201:3300]))
+    assert more['audio_segments'] == [3300] and more['held_samples'] == 100 and not more['sealed_padding']
     result = p.decide(Step(WAVE[3300:3840], SCREEN, ('changed',)))
-    assert result['audio_segments'] == [3200, 640] and result['held_samples'] == 0
+    assert result['audio_segments'] == [3300, 540] and result['held_samples'] == 540
+    assert result['observation_padding'] == result['sealed_padding'] == 540 and result['action_padding'] == 0
     text, _, waves, _ = p.processor.calls[-1]
     assert text.count('<|turn>model') == 1 and text.index('<|audio|>') < text.index('changed') < text.rindex('<|audio|>')
     np.testing.assert_array_equal(np.concatenate(waves), WAVE[:3840])
 
 
+def test_screen_and_action_in_one_step_seal_separate_audio_segments():
+    p = policy_for(WAIT, 'click 3,20', WAIT)
+    p.decide(Step(WAVE[:3201], SCREEN))
+    action = p.decide(Step(WAVE[3201:3840], Image.new('RGB', SCREEN.size, 'blue')))
+    assert action['audio_segments'] == [3201, 639] and action['held_samples'] == 0
+    assert action['observation_padding'] == 639 and action['action_padding'] == 1
+    assert action['sealed_padding'] == 640
+    after = p.decide(Step(WAVE[3840:]))
+    assert after['audio_segments'] == [3201, 639, 1] and after['held_samples'] == 1
+    text, _, waves, _ = p.processor.calls[-1]
+    assert text.index('<|audio|>') < text.rindex('<|image|>') < text.index('click 3,20') < text.rindex('<|audio|>')
+    np.testing.assert_array_equal(np.concatenate(waves), WAVE)
+
+
+def test_first_screen_cannot_move_previously_heard_audio_past_it():
+    p = policy_for(WAIT)
+    assert p.decide(Step(WAVE[:1]))['stop_reason'] == 'missing_screen'
+    first = p.decide(Step(WAVE[1:640], SCREEN))
+    assert first['audio_segments'] == [1, 639] and first['observation_padding'] == 639
+    text = p.processor.calls[-1][0]
+    assert text.index('<|audio|>') < text.index('<|image|>') < text.rindex('<|audio|>')
+
+
+def test_finish_closes_the_recording_before_another_step_can_run():
+    p = policy_for('finish', 'click 3,20')
+    finished = p.decide(Step(WAVE[:1], SCREEN))
+    assert finished['line'] == 'finish' and finished['action_padding'] == 639
+    p.interrupt()
+    for step in (Step(WAVE[1:], SCREEN, ('late',)), Step(EMPTY)):
+        result = p.decide(step)
+        assert result['line'] is None and result['stop_reason'] == 'finished'
+        assert not result['evaluated'] and not result['interrupted'] and not result['invalid']
+    assert len(p.processor.calls) == 1
+
+
+def test_interrupt_during_final_decode_prevents_finish_and_leaves_tail_open(monkeypatch):
+    p = policy_for('finish', WAIT)
+    decode = p.processor.tokenizer.decode
+
+    def interrupt_on_finish(ids, **kwargs):
+        answer = decode(ids, **kwargs)
+        if answer == 'finish':
+            p.interrupt()
+        return answer
+
+    monkeypatch.setattr(p.processor.tokenizer, 'decode', interrupt_on_finish)
+    stopped = p.decide(Step(WAVE[:3201], SCREEN))
+    assert stopped['interrupted'] and stopped['line'] is None and not stopped['raw']
+    assert stopped['held_samples'] == 1 and stopped['sealed_padding'] == 0
+    assert p.decide(Step(EMPTY))['stop_reason'] == 'empty_step'
+    resumed = p.decide(Step(WAVE[3201:3840]))
+    assert resumed['line'] == WAIT and resumed['audio_segments'] == [3840]
+    assert resumed['held_samples'] == resumed['sealed_padding'] == 0
+    assert p.processor.calls[-1][0].count('<|turn>model') == 1
+
+
 def test_segment_cap_is_lossless_and_packet_independent():
     wave = np.linspace(-1, 1, 480001, dtype=np.float32)
     direct = policy_for(WAIT).decide(Step(wave, SCREEN))
-    p = policy_for(WAIT, WAIT, WAIT)
-    assert p.decide(Step(wave[:1]))['stop_reason'] == 'missing_screen'
-    p.decide(Step(wave[1:3201], SCREEN))
+    p = policy_for(WAIT, WAIT, WAIT, WAIT)
+    p.decide(Step(wave[:1], SCREEN))
+    p.decide(Step(wave[1:3201]))
     p.decide(Step(wave[3201:479999]))
     last = p.decide(Step(wave[479999:]))
     assert last['audio_segments'] == [480000, 1] and last['input_sha256'] == direct['input_sha256']
