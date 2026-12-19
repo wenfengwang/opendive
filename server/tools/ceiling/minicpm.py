@@ -1,13 +1,15 @@
 import hashlib
 from unittest.mock import patch
 
-from .commands import decode, generation_sha256, instruction
+from PIL import Image
+
+from .commands import DESKTOP, FOCUS, decode, generation_sha256
 
 TTS_END = '<|tts_eos|>'
 END = ('<|im_end|>', '<|endoftext|>')
 
 
-def answer(tokenizer, ids, budget):
+def answer(tokenizer, ids, budget, *, parse=decode):
     eos = {tokenizer.convert_tokens_to_ids(x) for x in END}
     separator = tokenizer.convert_tokens_to_ids(TTS_END)
     if None in eos or len(eos) != 2 or separator is None or separator in eos:
@@ -24,7 +26,7 @@ def answer(tokenizer, ids, budget):
         (separator in body or TTS_END in text) and not (tail and text.endswith(TTS_END) and text.count(TTS_END) == 1)
     ):
         return {**decode(''), **stats, 'boundary_error': 'invalid_special_token'}
-    result = decode(text.removesuffix(TTS_END) if tail else text)
+    result = parse(text.removesuffix(TTS_END) if tail else text)
     if tail:
         stats['tts_separator'] = True
         if not result['raw'].strip() and not result['boundary_error']:
@@ -32,8 +34,16 @@ def answer(tokenizer, ids, budget):
     return {**result, **stats}
 
 
-def chat(model, tokenizer, *, image, request, history):
-    prefix = instruction(history)
+def chat(model, tokenizer, *, image, request, history, actions=DESKTOP):
+    if actions is FOCUS:
+        if not isinstance(request, str) or not request.strip():
+            raise ValueError('Expected a complete text request')
+        if not isinstance(image, Image.Image) or image.mode != 'RGB' or image.size != (1280, 720):
+            raise ValueError('Expected one 1280x720 RGB screenshot')
+        if not actions.valid_history(history):
+            raise ValueError('Expected only previously executed canonical click/type actions')
+        image = Image.frombytes('RGB', image.size, image.tobytes())
+    prefix = actions.instruction(history)
     generate = model.llm.generate
     stats = {}
 
@@ -46,7 +56,7 @@ def chat(model, tokenizer, *, image, request, history):
         kwargs['max_new_tokens'] = budget
         output = generate(**kwargs)
         ids = output.sequences[0].tolist()
-        stats.update(input_tokens=width, **answer(tokenizer, ids, budget))
+        stats.update(input_tokens=width, **answer(tokenizer, ids, budget, parse=actions.decode))
         return output
 
     # Official chat() strips all ID 0 and cuts at the first TTS delimiter. Only score the original generated IDs.
@@ -63,7 +73,7 @@ def chat(model, tokenizer, *, image, request, history):
                 template_sha256=hashlib.sha256(template.encode()).hexdigest())
 
 
-def factory(model):
+def _load(model, actions):
     import torch
     from transformers import AutoModel, AutoTokenizer
 
@@ -72,10 +82,18 @@ def factory(model):
                                     attn_implementation='sdpa', torch_dtype=torch.bfloat16, init_tts=False).eval().cuda()
 
     @torch.inference_mode()
-    def policy(**inputs):
-        return chat(base, tokenizer, **inputs)
+    def policy(*, image, request, history):
+        return chat(base, tokenizer, image=image, request=request, history=history, actions=actions)
 
     return policy
+
+
+def factory(model):
+    return _load(model, DESKTOP)
+
+
+def focus_factory(*, model):
+    return _load(model, FOCUS)
 
 
 factory.audio = True

@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from .commands import LINE, decode, generation_sha256, instruction
+from .commands import DESKTOP, FOCUS, decode, generation_sha256
 
 _REVISION = '26291f793822fb6be9555850f06dfe95f2d7e695'
 _FILES = {
@@ -119,17 +119,17 @@ def _load(model: Path):
     return processor, thinker
 
 
-def factory(model: Path):
+def _policy(model: Path, actions):
     processor, thinker = _load(model)
     import torch
 
     def policy(*, image: Image.Image, request: str | np.ndarray, history: tuple[str, ...]) -> dict:
         if not isinstance(image, Image.Image) or image.mode != 'RGB' or image.size != (1280, 720):
             return _reject('invalid_screen')
-        if not isinstance(history, tuple) or any(
-            not isinstance(line, str) or not LINE.fullmatch(line) or line == 'finish' for line in history
-        ):
+        if not actions.valid_history(history):
             return _reject('invalid_history')
+        if actions is FOCUS and not isinstance(request, str):
+            return _reject('invalid_request')
         audio = None
         if isinstance(request, str):
             if not request.strip() or '<|' in request:
@@ -146,7 +146,7 @@ def factory(model: Path):
         rgb = image.tobytes()
         screen = Image.frombytes('RGB', image.size, rgb)
         # Exact single-user branch of the pinned template, without executing snapshot Jinja.
-        prompt = f'<|im_start|>user\n{_IMAGE}{instruction(history)}{payload}<|im_end|>\n<|im_start|>assistant\n'
+        prompt = f'<|im_start|>user\n{_IMAGE}{actions.instruction(history)}{payload}<|im_end|>\n<|im_start|>assistant\n'
         with torch.inference_mode():
             inputs = processor(text=[prompt], images=[screen], audio=None if audio is None else [audio],
                                sampling_rate=16000, return_tensors='pt', truncation=False)
@@ -166,12 +166,20 @@ def factory(model: Path):
             elapsed = (time.perf_counter() - start) * 1000
             if output.ndim != 2 or output.shape[0] != 1 or output[0, :len(prefix)].tolist() != prefix:
                 raise RuntimeError('Unexpected Thinker generation prefix')
-            result = _answer(processor.tokenizer, output[0, len(prefix):].tolist())
+            result = _answer(processor.tokenizer, output[0, len(prefix):].tolist(), parse=actions.decode)
         return dict(result, revision=_REVISION, input_tokens=len(prefix), input_ids_sha256=generation_sha256(prefix),
                     rgb_sha256=sha256(rgb).hexdigest(), audio_samples=samples, inference_ms=elapsed,
                     audio_f32le_sha256=sha256(request.astype('<f4', copy=False).tobytes()).hexdigest() if samples else None)
 
     return policy
+
+
+def factory(model: Path):
+    return _policy(model, DESKTOP)
+
+
+def focus_factory(*, model: Path):
+    return _policy(model, FOCUS)
 
 
 factory.audio = True

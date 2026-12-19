@@ -59,7 +59,7 @@ _CALL = re.compile(
 _PARAM = re.compile(r'<parameter=([a-z_]+)>([^<>]*)</parameter>\s*', re.ASCII)
 
 
-def _category(result: dict, final: str) -> str:
+def _category(result: dict, final: str, grammar: re.Pattern) -> str:
     if result['line']:
         return result['line'].split()[0]
     if result['refusal']:
@@ -69,7 +69,7 @@ def _category(result: dict, final: str) -> str:
     if result['unsupported']:
         verb = final.split()[0].lower()
         return verb if verb in ('ask', 'wait') else 'unsupported'
-    if sum(bool(commands.LINE.fullmatch(s.strip())) for s in re.split(r'[;\r\n]', final)) > 1:
+    if sum(bool(grammar.fullmatch(s.strip())) for s in re.split(r'[;\r\n]', final)) > 1:
         return 'multiple'
     return 'invalid'
 
@@ -116,7 +116,7 @@ def _ui_mate(text: str) -> tuple[str, str | None]:
     return 'invalid', None
 
 
-def _result(tokenizer, ids: list[int], ui_mate: bool) -> dict:
+def _result(tokenizer, ids: list[int], ui_mate: bool, *, actions=commands.DESKTOP) -> dict:
     stop = _EOS.get(ids[-1]) if ids else None
     stats = dict(new_tokens=len(ids), max_new_tokens=_LIMIT, generation_sha256=commands.generation_sha256(ids),
                  stop_reason=stop, truncated=False)
@@ -129,7 +129,7 @@ def _result(tokenizer, ids: list[int], ui_mate: bool) -> dict:
     text = tokenizer.decode(ids[:-1], skip_special_tokens=False, clean_up_tokenization_spaces=False)
     if '<|im_end|>' in text or '<|endoftext|>' in text:
         return dict(empty, action='invalid', boundary_error='embedded_eos', **stats)
-    result = commands.decode(text, prefilled=True)
+    result = actions.decode(text, prefilled=True)
     if result['boundary_error']:
         return dict(empty, action='invalid', boundary_error=result['boundary_error'], **stats)
     final = result['raw'].strip()
@@ -138,17 +138,17 @@ def _result(tokenizer, ids: list[int], ui_mate: bool) -> dict:
         result.update(line=line, unsupported=action in ('ask', 'wait', 'unsupported'),
                       refusal=action == 'refusal', failure=action == 'failure')
     else:
-        action = _category(result, final)
+        action = _category(result, final, actions.grammar)
     return dict(result, action=action, **stats)
 
 
-def _prompt(processor, request: str, history: tuple[str, ...], ui_mate: bool, options: dict) -> str:
+def _prompt(processor, request: str, history: tuple[str, ...], ui_mate: bool, options: dict, actions) -> str:
     if ui_mate:
         prior = '\n'.join(history) or '(none)'
         text = f'Previously executed OpenDive actions:\n{prior}\nUser request: ' + request
         messages = [{'role': 'system', 'content': _UI_MATE}]
     else:
-        text = commands.instruction(history) + request
+        text = actions.instruction(history) + request
         messages = []
     messages.append({'role': 'user', 'content': [{'type': 'image'}, {'type': 'text', 'text': text}]})
     prompt = processor.apply_chat_template(messages, add_generation_prompt=True, tokenize=False,
@@ -161,7 +161,7 @@ def _prompt(processor, request: str, history: tuple[str, ...], ui_mate: bool, op
     return prompt
 
 
-def _load(model: Path, ui_mate: bool) -> Callable:
+def _load(model: Path, ui_mate: bool, *, actions=commands.DESKTOP) -> Callable:
     directory = model.resolve(strict=True)
     digest = hashlib.sha256((directory / 'config.json').read_bytes()).hexdigest()
     name = _CONFIGS.get(digest)
@@ -184,11 +184,12 @@ def _load(model: Path, ui_mate: bool) -> Callable:
             raise ValueError('Expected a complete text request; audio is not supported')
         if not isinstance(image, Image.Image) or image.mode != 'RGB' or image.size != (1280, 720):
             raise ValueError('Expected one 1280x720 RGB screenshot')
-        if not isinstance(history, tuple) or any(
-            not isinstance(item, str) or item == 'finish' or not commands.LINE.fullmatch(item) for item in history
-        ):
-            raise ValueError('Expected only previously executed canonical click/scroll actions')
-        prompt = _prompt(processor, request, history, ui_mate, options)
+        if not actions.valid_history(history):
+            allowed = 'click/type' if actions is commands.FOCUS else 'click/scroll'
+            raise ValueError(f'Expected only previously executed canonical {allowed} actions')
+        if actions is commands.FOCUS:
+            image = Image.frombytes('RGB', image.size, image.tobytes())
+        prompt = _prompt(processor, request, history, ui_mate, options, actions)
         inputs = processor(text=[prompt], images=[image], return_tensors='pt', truncation=False)
         grid = inputs['image_grid_thw'].tolist()
         if grid != [[1, 44, 80]] or 'mm_token_type_ids' not in inputs:
@@ -202,7 +203,7 @@ def _load(model: Path, ui_mate: bool) -> Callable:
             torch.cuda.synchronize(net.device)
             elapsed = (time.perf_counter() - start) * 1000
         ids = output[0, inputs['input_ids'].shape[1]:].tolist()
-        return dict(_result(processor.tokenizer, ids, ui_mate), inference_ms=elapsed,
+        return dict(_result(processor.tokenizer, ids, ui_mate, actions=actions), inference_ms=elapsed,
                     protocol='ui_mate_single' if ui_mate else 'unified', config_for=name,
                     prompt_sha256=hashlib.sha256(prompt.encode()).hexdigest(), enable_thinking=True,
                     image_grid_thw=grid[0], input_tokens=inputs['input_ids'].shape[1], **options)
@@ -212,6 +213,10 @@ def _load(model: Path, ui_mate: bool) -> Callable:
 
 def factory(model: Path) -> Callable:
     return _load(model, ui_mate=False)
+
+
+def focus_factory(*, model: Path) -> Callable:
+    return _load(model, ui_mate=False, actions=commands.FOCUS)
 
 
 def ui_mate_factory(model: Path) -> Callable:

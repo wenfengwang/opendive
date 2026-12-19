@@ -4,11 +4,12 @@
 
 ## 怎么跑对照
 
-在 `server` 目录用项目虚拟环境，`PY` 为其 Python 路径。只需本机现有的 Pillow、Noto Sans CJK 简体字形（`/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc`）和测试依赖。缺字库不要用方框代替。下列测试只跑进程内脚本，不加载模型或启动服务。
+在 `server` 目录用项目虚拟环境，`PY` 为其 Python 路径。需要 Pillow、Noto Sans CJK 简体字形（`/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc`）和项目测试依赖。缺字库不要用方框代替。下列测试只跑进程内脚本和加载替身，不加载权重或启动服务。
 
 ```bash
-OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 PYTHONPATH=src \
-  "$PY" -m pytest --noconftest -p no:cacheprovider -q tests/test_ceiling_focus_probe.py
+OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 PYTHONPATH=src:tools \
+  "$PY" -m pytest --noconftest -p no:cacheprovider -q \
+  tests/test_ceiling_focus_probe.py tests/test_ceiling_focus_adapters.py
 ```
 
 [定向测试](../../tests/test_ceiling_focus_probe.py)里的三个脚本和候选策略走同一接口。中英文各自交叉两种栏序、两个目标栏和两个短代号。每种组合有五个状态。下表是确定性脚本要满足的断言，不是基模成绩。脚本会从请求中抄出正确文字；需要定位时，用已知字体在像素中比对栏名，不接收本题坐标或状态。
@@ -25,16 +26,22 @@ OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 PYTHONPATH=src \
 
 ## 接口和边界
 
-`ceiling.focus_probe` 独立使用整句研究的 `policy(*, image, request, history)` 调用约定。传给策略的只有当前 1280×720 RGB 图的副本、完整文字请求、按时间排列的已执行规范行元组。没有题号、分支、控件框、命中结果或正确下一步。策略须为受信任的进程内函数，逐局无记忆。`server/tools` 和 `server/src` 在模块搜索路径上时：
+`ceiling.focus_probe` 使用 `policy(*, image, request, history)`。每步只传当前 1280×720 RGB 像素副本、非空完整文字请求、按时间排列的已执行 `click` 和 `type` 规范行元组。`finish` 不进历史。没有题号、分支、控件框、命中结果或正确下一步。策略须为受信任的进程内函数，逐局无记忆。
+
+**仅在获准的离线隔离环境中加载实权重。** 只挂载审计过的只读本地快照和运行依赖，禁网，不接宿主用户目录、凭据、显示或输入设备。MiniCPM 会执行快照代码，须一并审计。以下是独立 Python 调用示意，`server/tools` 和 `server/src` 在模块搜索路径上，`model_dir` 是快照目录：
 
 ```python
-from ceiling import focus_probe
+from pathlib import Path
+from ceiling import focus_probe, visual_models
 
+policy = visual_models.focus_factory(model=Path(model_dir))
 rows = [focus_probe.episode(case, policy) for case in focus_probe.cases()]
 counts = focus_probe.summarize(rows)
 ```
 
-这是函数调用示意，没有另一个模型入口。策略返回[整句研究](README.md)的结果字典；本实验只接受最终原文去掉外围空格和换行后与 `line` 相同的单条规范命令。`focus_probe.instruction(history)` 和 `focus_probe.decode(raw, prefilled=...)` 只供显式选择此动作集的策略使用。原整句适配器的提示、解码或历史检查不接受 `type`，**不能直接用它们测输入能力**。不修改它们，也不从它们拒绝、截断或判为不支持的回答中捞命令。
+`visual_models` 用于 Qwen3.8、Qwen3.6 和 UI-Mate 统一格式，不用腾讯 XML。换模型时分别改用 `ceiling.gemma_av`（开思考）、`ceiling.qwen_omni` 或 `ceiling.minicpm` 的 `focus_factory(model=...)`。**目前只验证了加载替身，未验证实权重。** 每个模型和版本单列，不与原 18 题、语音、逐拍、正式评测或脚本对照混算。
+
+`focus_factory` 在生成前一起选择表单提示、历史检查和最终回答语法，保留各模型的原生思考和终止检查。只接受最终原文去掉外围空格和换行后与 `line` 相同的单条命令。不接收音频，不走[普通整句入口](README.md)的 `--adapter`，不回退到 `factory`，也不从拒答、截断或不支持的输出里捞命令。
 
 - `click X,Y` 用整屏 0..1000 整数坐标，端点映射到最后一个像素。只按实际落点改变焦点，点空取消焦点，不吸附。焦点由蓝色边框和插入光标表示。
 - `type "TEXT"` 每次限 1 到 6 个英文字母、ASCII 数字、连字符或 U+4E00 至 U+9FFF 的汉字，必须有闭合双引号，不支持转义。复用 `native_data.episode.parse` 解析命令。仅向当前聚焦栏末尾追加；没有焦点就不改值，尝试仍进历史。不能替换、撤销或自动切栏。没有真实执行器、提交、剪贴板、浏览器、网络或轨迹文件。

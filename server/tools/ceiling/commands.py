@@ -3,11 +3,15 @@
 import hashlib
 import json
 import re
+from collections.abc import Callable
 from functools import partial
+from typing import NamedTuple
 
 POINT = r'(?:0|[1-9][0-9]{0,2}|1000)'
-LINE = re.compile(rf'(?:click {POINT},{POINT}|scroll -?(?:[1-9][0-9]{{0,2}}|1000)|finish)')
+_CLICK = rf'click {POINT},{POINT}'
+LINE = re.compile(rf'(?:{_CLICK}|scroll -?(?:[1-9][0-9]{{0,2}}|1000)|finish)')
 SHORT_TYPE = re.compile(r'type "[A-Za-z0-9一-鿿-]{1,6}"')
+_FOCUS_LINE = re.compile(rf'(?:{_CLICK}|{SHORT_TYPE.pattern}|finish)')
 TYPE_HINT = 'type "TEXT"  (append to the focused field, 1..6 ASCII letters, digits, hyphens or Chinese characters U+4E00..U+9FFF)\n'
 
 
@@ -33,12 +37,45 @@ def instruction(history: tuple[str, ...]) -> str:
     )
 
 
+def _focus_instruction(history: tuple[str, ...]) -> str:
+    prior = '\n'.join(history) or '(none)'
+    return (
+        'Complete the request using the current screen. Return just ONE line, no explanation:\n'
+        'click X,Y  (left click, decimal integers 0..1000 over the entire image from top left, no signs or leading zeros)\n'
+        f'{TYPE_HINT}'
+        'finish  (only when complete)\nIf you refuse, output refuse.\n'
+        f'Previously executed actions, oldest first:\n{prior}\nUser request: '
+    )
+
+
 def generation_sha256(ids):
     return hashlib.sha256(json.dumps(list(map(int, ids)), separators=(',', ':')).encode()).hexdigest()
 
 
 def decode(raw: str, *, prefilled=False) -> dict:
     return _decode(raw, grammar=LINE, prefilled=prefilled)
+
+
+def _focus_decode(raw: str, *, prefilled=False) -> dict:
+    result = _decode(raw, grammar=_FOCUS_LINE, prefilled=prefilled)
+    if result['raw'].strip(' \r\n').startswith('scroll '):
+        result['unsupported'] = True
+    return result
+
+
+class _Actions(NamedTuple):
+    instruction: Callable
+    decode: Callable
+    grammar: re.Pattern
+
+    def valid_history(self, history):
+        return isinstance(history, tuple) and all(
+            isinstance(line, str) and line != 'finish' and self.grammar.fullmatch(line) for line in history
+        )
+
+
+DESKTOP = _Actions(instruction, decode, LINE)
+FOCUS = _Actions(_focus_instruction, _focus_decode, _FOCUS_LINE)
 
 
 def _decode(raw: str, *, grammar, prefilled=False) -> dict:
