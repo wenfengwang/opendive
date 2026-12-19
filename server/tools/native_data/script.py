@@ -39,6 +39,8 @@ class Scenario:
     members: tuple[str, ...] = ()
     grants: dict[str, Task] = field(default_factory=dict)
     pair_seed: int | None = None
+    click_gap: float = 0
+    same_distance: bool = False
 
     @property
     def sound_seed(self):
@@ -48,6 +50,26 @@ class Scenario:
         return dict(id=f"native-{self.seed:09}", task_ids=list(self.members) or [self.task.id], lang=self.task.lang,
                     voice_id=self.lines["request"].voice, acoustics=self.profile, tactics=[self.tactic],
                     generator=self.task.tier, seed=self.seed, step_seconds=seconds, screen=SCREEN, split=split_for_seed(self.seed))
+
+
+def texts(scene):
+    result = {scene.task.utterance, *(line.text for line in scene.lines.values())}
+    if scene.variant:
+        result.add(scene.variant.utterance)
+    if scene.ask:
+        result.add(scene.ask.answers[0])
+    order = [k for k, line in scene.lines.items() if line.speaker == "user" and k not in ("request", "question")]
+    order.insert(0, "request")
+    if scene.ask:
+        order.insert(0, "question")
+    user = [scene.lines[k].text for k in order]
+    for i in range(len(user)):
+        for j in range(i + 2, len(user) + 1):
+            result.add(" ".join(user[i:j]))
+    others = [line.text for line in scene.lines.values() if line.speaker == "bystander"]
+    if len(others) > 1:
+        result.add(" ".join(others))
+    return result
 
 
 def split_for_seed(seed: int) -> str:
@@ -209,11 +231,11 @@ class Script:
         for key in self.parts:
             self.speak(key, at)
             at += self.lengths[key]
-            if key == "stage":
+            if key == "stage" or (key == "request" and "stop" in self.scene.lines):
                 break
 
     def listen(self, now):
-        """Only a completed, explicitly authorizing clause can supply a goal. Tails never revoke it."""
+        """Only completed instructions from the primary speaker can authorize or suspend work."""
         while self.heard < len(self.utterances):
             turn = self.utterances[self.heard]
             end = round(turn["t1"] * RATE)
@@ -221,23 +243,30 @@ class Script:
                 break
             self.heard += 1
             key = turn["key"]
+            if key == "stop" and self.actions != 1:
+                raise Excluded("missed stop before second click")
+            if turn["speaker"] != "user":
+                continue
+            if key == "stop":
+                self.goal = None
+                self.goals.append(dict(t=end / RATE, goal="stop"))
             if key in self.scene.grants:
                 self.goal = self.scene.grants[key]
                 self.goals.append(dict(t=end / RATE, goal=self.goal.id))
-                self.until = end + int(0.42 * RATE)
+                self.until = max(self.until, end + int(0.42 * RATE))
                 self.handoff = key == "takeover"
                 self.single = key == "stage"
 
     def begin(self, initial):
-        if self.scene.grants:
-            self.parts = iter(self.scene.lines)
-            self.heard = 0
-            self.play(self.start)
-            return
         if self.scene.ask:
             if not self.scene.ask.visible(initial):
                 raise Excluded("question not visible")
             self.speak("question", self.start, "question")
+        if self.scene.grants:
+            self.parts = (k for k in self.scene.lines if k != "question")
+            self.heard = 0
+            self.play(self.request_start)
+            return
         self.speak("request", self.request_start, self.goal.id)
         if self.scene.tactic == "pause_mid":
             self.speak("resume", self.end_request - self.lengths["resume"])
@@ -250,8 +279,6 @@ class Script:
         scene = self.scene
         if scene.grants:
             self.listen(now)
-            if self.goal is None:
-                return WAIT
         task = scene.task
         obs = replace(snap, state={**snap.state, "cue": self.cue, "said": list(self.said)})
         if scene.ask and not self.asked:
@@ -264,7 +291,7 @@ class Script:
             return "say " + self.said[-1]
         if scene.tactic == "correction" and not self.changed and now > self.end_request + 3 * RATE // 10:
             self.change(self.end_request + 3 * RATE // 10)
-        if now < self.until:
+        if self.goal is None or now < self.until:
             return WAIT
         cues = task.cues()
         if self.cue < len(cues) and cues[self.cue][1](obs):
@@ -299,6 +326,9 @@ class Script:
             self.said.append(cmd["text"])
         self.actions += 1
         self.until = now + self.n + 1
+        if self.actions == 1 and scene.click_gap:
+            self.until = now + round(scene.click_gap * RATE)
+            self.play(now + self.n)
         if scene.grants and self.single:
             self.goal = None
             self.play(now + self.n)

@@ -10,6 +10,7 @@ if __name__ == "__main__":
     sys.path[:0] = [str(Path(__file__).resolve().parents[i] / name) for i, name in ((1, ""), (2, "src"))]
 
 from native_data.cues import CUE_TACTICS
+from native_data.duplex_dev import TACTICS as DEV_TACTICS
 from native_data.episode import RATE, WAIT, dump, require, rows
 from native_data.script import TACTICS
 
@@ -21,7 +22,7 @@ def marker(turn):
     if turn["speaker"] == "bystander":
         return "bystander"
     require(turn["speaker"] == "user" and key in ("request", "resume", "change", "cue", "question", "hurry", "takeover",
-                                                  "destination", "proposal", "consider", "confirm", "stage", "aside"),
+                                                  "destination", "proposal", "consider", "confirm", "stage", "aside", "stop"),
             "unknown speech marker")
     return "user." + key
 
@@ -54,7 +55,8 @@ def coverage(split):
         meta = json.loads((root / "meta.json").read_text())
         episode = json.loads((root / "episode.json").read_text())
         tactic, = meta["tactics"]
-        allowed = tactic in TACTICS or (split.name == "train" and tactic in CUE_TACTICS)
+        allowed = (tactic in TACTICS or (split.name == "train" and tactic in CUE_TACTICS)
+                   or (split.name == "dev" and tactic in DEV_TACTICS))
         require(meta["split"] == split.name and allowed and episode["success"] is True, "unexpected episode")
         spans = list(intervals(episode["utterances"]))
         takeovers = {event["t"] for event in episode["takeover"]}

@@ -69,7 +69,7 @@ def clips_for(scene, directory):
         require(check["key"] == line.key and check["checker"], "invalid speech check")
         if check["passed"] is not True:
             raise Excluded(check["reason"] or "unchecked speech")
-        if scene.grants and line.speaker == "user" and key not in ("aside", "hurry") and check.get("error") != 0:
+        if scene.grants and (line.speaker == "user" or scene.same_distance) and key not in ("aside", "hurry") and check.get("error") != 0:
             raise Excluded("unclear instruction or permission")
         require(check["sha256"] == hashlib.sha256(path.read_bytes()).hexdigest(), "clip changed after speech check")
         x, rate = audio.read_wav(path)
@@ -102,7 +102,7 @@ def microphone(script, clips, length):
         start, end = round(u["t0"] * RATE), round(u["t1"] * RATE)
         clip = clips[u["key"]]
         require(0 <= start < end <= length and end - start == len(clip), "misaligned speech")
-        profile = "far_field" if u["speaker"] == "bystander" else scene.profile
+        profile = "far_field" if u["speaker"] == "bystander" and not scene.same_distance else scene.profile
         dry = np.pad(clip, (0, min(length - end, RATE // 10)))
         mix[start:start + len(dry)] += room(dry, profile, random.Random((scene.sound_seed << 16) + i))
     return (limit(mix) * 32767).astype("<i2").tobytes()

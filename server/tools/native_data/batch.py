@@ -1,6 +1,7 @@
 import argparse
 import asyncio
 import fcntl
+import hashlib
 import json
 import multiprocessing
 import os
@@ -15,18 +16,44 @@ if __name__ in ("__main__", "__mp_main__"):
 from closed_loop.world import SPECS
 from native_data.capture import Browser, audit, record
 from native_data.cues import cue_scene
+from native_data.duplex_dev import duplex_scene
 from native_data.episode import dump, require, samples
 from native_data.isolation import Boundary, Excluded
 from native_data.script import scenario
 from native_data.sound import bank_for, clips_for, synthesize
 
 
+def plan_digest(exclude, report):
+    return hashlib.sha256(exclude.read_bytes() + dump(report).encode()).hexdigest()
+
+
+def duplex_seeds(args):
+    plan = json.loads(args.duplex_dev.read_text())
+    digest = plan.pop("plan_digest", None)
+    require(digest == plan_digest(args.exclude, plan), "changed partition or exclusion manifest")
+    report = plan["duplex_dev"]
+    if args.action in ("record", "audit"):
+        require("speech_passed" in report, "recheck partition with speech cache first")
+    seeds = []
+    for start, count in report["start_count"]:
+        require(type(start) is int and start >= 0 and count == 1, "invalid development seed range")
+        seeds.append(start)
+    expected = sum(report.get("speech_passed", report["selected"]).values())
+    require(seeds and seeds == sorted(set(seeds)) and len(seeds) == expected, "incomplete development plan")
+    return tuple(seeds)
+
+
 def planned(args, seed, boundary):
+    if getattr(args, "duplex_dev", False):
+        require(not args.cues, "choose one dialogue generator")
+        require(seed in args.duplex_dev, "seed outside development partition")
+        return duplex_scene(seed, boundary, split=args.split)
     return (cue_scene if args.cues else scenario)(seed, boundary, split=args.split)
 
 
 def scenes(args, boundary, counts, lane=0, log=None):
-    for seed in range(args.start + lane, args.start + args.count, args.workers):
+    seeds = getattr(args, "duplex_dev", None) or range(args.start, args.start + args.count)
+    for seed in seeds[lane::args.workers]:
         SPECS.clear()
         try:
             yield planned(args, seed, boundary)
@@ -48,7 +75,7 @@ def verify(args, boundary):
         meta = json.loads((root / "meta.json").read_text())
         require(meta["id"] == root.name and meta["split"] == directory.name, "wrong directory")
         scene = planned(args, meta["seed"], boundary)
-        require(meta == scene.metadata(args.seconds), "metadata mismatch; check --cues and output directory")
+        require(meta == scene.metadata(args.seconds), "metadata mismatch; check dialogue generator and output directory")
         proof = args.out / "private" / (root.name + ".json.gz")
         steps = audit(root, proof, scene, clips_for(scene, args.clips), boundary, args.seconds, counts)
         counts["steps"] += steps
@@ -116,14 +143,23 @@ def main():
     parser.add_argument("--out", type=Path)
     parser.add_argument("--clips", type=Path)
     parser.add_argument("--split", choices=("train", "dev", "holdout"), default="train")
-    parser.add_argument("--start", type=int, default=0)
-    parser.add_argument("--count", type=int, default=100)
+    parser.add_argument("--start", type=int)
+    parser.add_argument("--count", type=int)
     parser.add_argument("--steps", type=int, default=0)
     parser.add_argument("--workers", type=int, default=1)
     parser.add_argument("--display-base", type=int, default=150)
     parser.add_argument("--seconds", type=float, default=0.2)
     parser.add_argument("--cues", action="store_true", help="matched listening dialogues; use a separate train output root")
+    parser.add_argument("--duplex-dev", type=Path, metavar="PLAN", help="private partition --ranges report; separate dev output root")
     args = parser.parse_args()
+    if args.duplex_dev:
+        if args.split != "dev" or args.action == "exclude" or args.cues or args.seconds != .2:
+            parser.error("--duplex-dev requires --split dev, 0.2 s steps and no --cues or exclude")
+        if args.start is not None or args.count is not None or not args.exclude.is_file():
+            parser.error("use the frozen manifest and partition ranges only, not --start or --count")
+        args.duplex_dev = duplex_seeds(args)
+    args.start = 0 if args.start is None else args.start
+    args.count = 100 if args.count is None else args.count
     if args.cues and (args.split != "train" or args.action == "exclude"):
         parser.error("--cues is for training plan/speech/record/audit only")
     require(args.start >= 0 and args.count > 0 and args.steps >= 0, "invalid range")
