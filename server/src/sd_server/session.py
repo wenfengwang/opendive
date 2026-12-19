@@ -7,13 +7,14 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from aiortc import RTCConfiguration, RTCPeerConnection, RTCSessionDescription, rtcsctptransport
+from aiortc.exceptions import InvalidStateError
 
 from . import protocol
 from .media import MediaConfig, MediaIngest
 from .protocol import ClientEventError, CommandResult
 from .engine import Engine, EngineConfig
 from .grounding.base import Grounder
-from .model.backend import StreamingBackend
+from .model.backend import DirectBackend, StreamingBackend
 from .model.commandlang import FrameRef
 from .script import Step
 
@@ -48,6 +49,7 @@ class SessionLog:
     command_frames: list[dict[str, Any]] = field(default_factory=list)
     context: str | None = None
     sink: Callable[[str, dict[str, Any]], None] | None = None
+    sent_record_failed: bool = False
 
     def record(self, kind: str, payload: dict[str, Any]) -> None:
         if self.sink:
@@ -167,15 +169,32 @@ class Session:
         task.add_done_callback(self._tasks.discard)
         return task
 
+    @property
+    def _direct(self) -> bool:
+        return self.engine is not None and isinstance(self.engine.backend, DirectBackend)
+
     def _send(self, event: dict[str, Any]) -> bool:
         if (self.closing and event["type"] != "closed") or self._channel.readyState != "open":
             return False
         event = {"event_id": f"event_{self._event_count + 1}", **event}
-        self._channel.send(protocol.encode_event(event))
+        encoded = protocol.encode_event(event)
+        try:
+            self._channel.send(encoded)
+        except (InvalidStateError, ConnectionError):
+            if event["type"] != "computer.commands" or not self._direct:
+                raise
+            log.exception("session %s: could not send %s", self.id, event["type"])
+            return False
         self._event_count += 1
         self._last_sent = time.monotonic()
         self.log.sent.append(event)
-        self.log.record("sent", event)
+        try:
+            self.log.record("sent", event)
+        except Exception:
+            self.log.sent_record_failed = True
+            if event["type"] != "computer.commands" or not self._direct:
+                raise
+            log.exception("session %s: could not record sent %s", self.id, event["type"])
         return True
 
     def expect_open(self, seconds: float) -> None:
@@ -303,6 +322,8 @@ class Session:
                     "Too many desktop commands are awaiting results.", code="limit_exceeded"
                 ))
                 warned = True
+            if self._direct:
+                return False
             self._pending_changed.clear()
             await self._pending_changed.wait()
         else:

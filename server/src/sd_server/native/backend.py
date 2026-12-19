@@ -9,13 +9,13 @@ import numpy as np
 from PIL import Image
 
 from ..engine import EngineConfig
-from ..model.backend import BackendEvent, Listening, Text, TurnEnd
+from ..model.backend import BackendEvent, DirectBackend, DirectCommand, Listening, Text, TurnEnd
 from .base import MODEL_ID, load_base
-from .layout import WAIT, SegmentStream, Step, Stream
+from .layout import WAIT, Block, SegmentStream, Step, Stream
 from .minicpm_encoder import LayoutConfig, MiniCPMEncoder
 
 
-class NativeBackend:
+class NativeBackend(DirectBackend):
     def __init__(self, model_path: str = MODEL_ID, *, checkpoint: str | Path | None = None,
                  layout: str = "turns", step_seconds: float = 0.2, max_new_tokens: int = 48):
         settings = dict(layout=layout, step_seconds=step_seconds, max_output=max_new_tokens)
@@ -46,6 +46,7 @@ class NativeBackend:
         self.trace.clear()
         self._frame = None
         self._stream = None
+        self._candidate: tuple[DirectCommand, Block] | None = None
         self._cache = None
         self._next = None
 
@@ -59,6 +60,7 @@ class NativeBackend:
             raise ValueError("native max_output cannot fit <wait> and its terminator")
         stream = SegmentStream if self.config.layout == "segments" else Stream
         self._stream = stream(encoder, self.config.context, self.config.max_output)
+        self._candidate = None
         self._cache = self._next = self._frame = None
 
     def add_text(self, text: str) -> None:
@@ -76,6 +78,18 @@ class NativeBackend:
         self._cache = out.past_key_values
         return out.logits[:, -1].argmax(dim=-1, keepdim=True)
 
+    def _resolve_delivery(self) -> tuple[Block, ...]:
+        if self._candidate is None:
+            return ()
+        command, answer = self._candidate
+        self._candidate = None
+        mark = self._stream.used
+        if command.sent_id is None:
+            self._cache.crop(mark)
+            return self._stream.commit(None)
+        suffix = self._stream.commit(answer)
+        return suffix if self._cache.get_seq_length() == mark else ()
+
     def prefill(self, audio: np.ndarray | None, frame: Image.Image | None, t: float) -> None:
         import torch
 
@@ -87,6 +101,7 @@ class NativeBackend:
         started = time.perf_counter()
         try:
             with torch.inference_mode():
+                suffix = self._resolve_delivery()
                 if frame is not None:
                     rgb = frame.convert("RGB") if frame.mode != "RGB" else frame
                     key = (rgb.size, rgb.tobytes())
@@ -97,7 +112,8 @@ class NativeBackend:
                 prefix = self._stream.observe(step)
                 if prefix.reset:
                     self._cache = None
-                embeddings = self._stream.encoder.embeddings(prefix.delta)
+                    suffix = ()
+                embeddings = self._stream.encoder.embeddings(suffix + prefix.delta)
                 torch.cuda.synchronize()
                 encoded = time.perf_counter()
                 self._next = self._forward(inputs_embeds=embeddings)
@@ -111,29 +127,35 @@ class NativeBackend:
             raise
 
     def generate(self) -> Iterator[BackendEvent]:
+        """Offline replay has no channel: a valid answer is its own commitment."""
+        decision = self._generate(live=False)
+        if isinstance(decision, DirectCommand):
+            yield Text(decision.line)
+            yield TurnEnd()
+        elif decision is not None:
+            yield decision
+
+    def propose(self) -> DirectCommand | Listening | None:
+        return self._generate(live=True)
+
+    def _generate(self, *, live: bool) -> DirectCommand | Listening | None:
         import torch
 
         started = time.perf_counter()
         record = self.trace[-1]
         try:
             with torch.inference_mode():
-                line = self._decode(record)
+                decision = self._decode(record, live)
                 torch.cuda.synchronize()
-                record.update(line=line, cache_tokens=self._cache.get_seq_length(),
-                              decode_ms=(time.perf_counter() - started) * 1000)
+                record.update(line=decision.line if isinstance(decision, DirectCommand) else WAIT,
+                              cache_tokens=self._cache.get_seq_length(), decode_ms=(time.perf_counter() - started) * 1000)
         except Exception:
             record["invalid"] = True
             self._new_stream()
             raise
-        if record["interrupted"]:
-            return
-        if line == WAIT:
-            yield Listening()
-        else:
-            yield Text(line)
-            yield TurnEnd()
+        return None if record["interrupted"] else decision
 
-    def _decode(self, record: dict) -> str:
+    def _decode(self, record: dict, live: bool) -> DirectCommand | Listening:
         import torch
 
         stream = self._stream
@@ -152,11 +174,22 @@ class NativeBackend:
                 break
         ended = bool(ids) and ids[-1] == end
         raw = self.processor.tokenizer.decode(ids[:-1] if ended else ids, skip_special_tokens=False, clean_up_tokenization_spaces=False)
-        # Commit, trace and dispatch share one interrupt boundary, even during a later KV rewrite.
         interrupted = self._stop.is_set()
         record.update(observed_tokens=mark, output_tokens=len(ids), raw=raw, terminated=ended, interrupted=interrupted)
         generated = tuple(ids)
-        if isinstance(stream, SegmentStream):
+        if live and not interrupted and raw != WAIT:
+            try:
+                answer = stream.prepare(raw, generated)
+            except ValueError:
+                pass
+            else:
+                # Only the worker touches KV. A canonical speculative tail can be reused if the channel accepts it.
+                if generated != answer.ids:
+                    self._cache.crop(mark)
+                command = DirectCommand(raw)
+                self._candidate = command, answer
+                return command
+        elif isinstance(stream, SegmentStream):
             canonical, record["invalid"] = stream.finish(raw, generated, interrupted)
             if canonical is None:
                 self._cache.crop(mark)
@@ -165,15 +198,15 @@ class NativeBackend:
                 self._forward(input_ids=torch.tensor([canonical], device=token.device))
             if self._cache.get_seq_length() != stream.used:
                 raise RuntimeError("native cache length differs from committed segments")
-            return raw if canonical is not None else WAIT
-        if not interrupted and ended:
+            return DirectCommand(raw) if canonical is not None else Listening()
+        elif not interrupted and ended:
             try:
                 stream.finish(raw, generated_ids=generated)
-                return raw
+                return Listening() if raw == WAIT else DirectCommand(raw)
             except ValueError:
                 pass
         record["invalid"] = not interrupted
-        answer = stream.finish(WAIT)
         self._cache.crop(mark)
-        self._forward(input_ids=torch.tensor([answer.ids], device=token.device))
-        return WAIT
+        if suffix := stream.commit(None):
+            self._forward(input_ids=torch.tensor([suffix[0].ids], device=token.device))
+        return Listening()

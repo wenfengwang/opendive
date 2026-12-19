@@ -7,7 +7,8 @@ commands ran; such a frame starts the next unit at once instead of at its bounda
 held while a command the client was sent has not reported, at most that long after the newest result, so the backend
 answers the end of a batch rather than its middle.
 
-Updates leave through one ordered outbox. A `ground` update waits there while the grounder finds its description on
+Direct backends try to publish one complete command within the unit. Streaming updates leave through one ordered
+outbox. A `ground` update waits there while the grounder finds its description on
 the full-resolution frame the command was decided from; everything behind it waits too, so commands keep the order
 the model wrote them in. An interrupt starts a new generation and whatever the old one still held is dropped.
 
@@ -33,7 +34,7 @@ from .clocks import unix_to_ntp_ms
 from .feedback import describe, format_results
 from .grounding.base import Grounder
 from .media import MediaIngest, VideoFrame
-from .model.backend import Listening, StreamingBackend, Text, TurnEnd
+from .model.backend import DirectBackend, DirectCommand, Listening, StreamingBackend, Text, TurnEnd
 from .model.commandlang import CommandParser, FrameRef, place
 from .protocol import CommandResult
 from .track import aim
@@ -358,7 +359,12 @@ class Engine:
                 # Prefill can clear the backend stop flag. Keep the observation but revoke its decode again.
                 if generation != self.generation:
                     self.backend.interrupt()
-                for event in self.backend.generate():
+                if isinstance(self.backend, DirectBackend):
+                    decision = self.backend.propose()
+                    output = () if decision is None else (decision,)
+                else:
+                    output = self.backend.generate()
+                for event in output:
                     loop.call_soon_threadsafe(events.put_nowait, (event, time.perf_counter()))
                 timing.generate_ms = (time.perf_counter() - prefilled) * 1000
             except Exception as error:
@@ -385,6 +391,10 @@ class Engine:
             if isinstance(event, Listening):
                 timing.listened = True
                 await self._send(self.parser.finish_line(), timing, *decided)
+            elif isinstance(event, DirectCommand):
+                timing.first_text_ms = (at - started) * 1000
+                timing.text = event.line
+                await self._send(self.parser.direct(event.line, ref), timing, *decided, direct=event)
             elif isinstance(event, Text):
                 if timing.first_text_ms is None:
                     timing.first_text_ms = (at - started) * 1000
@@ -404,13 +414,25 @@ class Engine:
         if generation == self.generation and self.silent is not None and audio is not None and timing.listened and not timing.text and not failed:
             self.silent()
 
-    async def _send(self, updates: list[dict[str, Any]], timing: UnitTiming, ref: FrameRef, image: Image.Image) -> None:
+    async def _send(self, updates: list[dict[str, Any]], timing: UnitTiming, ref: FrameRef, image: Image.Image,
+                    *, direct: DirectCommand | None = None) -> None:
         if not updates:
             return
-        # Unit timing counts parser output. Only the session records what reached the channel.
+        # Unit timing counts parser output, not channel writes.
         timing.emitted += len(updates)
         timing.ready_ids.extend(u["command_id"] for u in updates if u["op"] == "ready")
-        self._outbox.put_nowait((self.generation, updates, ref, image))
+        if direct is None:
+            self._outbox.put_nowait((self.generation, updates, ref, image))
+            return
+        try:
+            sent = await self.emit(updates, ref)
+        except Exception:
+            timing.failed = True
+            raise
+        if sent is True:
+            ready = updates[-1]
+            direct.sent_id = ready["command_id"]
+            self._described[direct.sent_id] = describe(ready["command"])
 
     async def _deliver(self) -> None:
         while True:

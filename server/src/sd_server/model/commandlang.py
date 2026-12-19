@@ -88,6 +88,13 @@ class CommandParser:
         self._end_line(out)
         return out
 
+    def direct(self, line: str, frame: FrameRef) -> list[dict[str, Any]]:
+        rejected = len(self.rejected)
+        updates = self.feed(line, frame) + self.finish_line()
+        if len(self.rejected) != rejected or [u["op"] for u in updates if u["op"] in ("ready", "ground")] != ["ready"]:
+            return []
+        return updates
+
     def cancel(self) -> list[dict[str, Any]]:
         out: list[dict[str, Any]] = []
         if self._open is not None:
