@@ -96,6 +96,15 @@ def _check(batch, processor, prompt, images, waves):
         return 'prompt_mismatch'
 
 
+def prefix_inputs(processor, events, header, image_tokens):
+    prompt, images, waves = _render(events, header)
+    batch = processor(text=prompt, images=[images] if images else None, audio=waves or None,
+                      sampling_rate=RATE, add_special_tokens=False, return_tensors='pt', truncation=False,
+                      images_kwargs={'max_soft_tokens': image_tokens})
+    error = _check(batch, processor, prompt, images, waves) if images and waves else None
+    return batch, images, waves, error
+
+
 def _digest(batch):
     digest = sha256()
     for key, value in sorted(batch.items()):
@@ -198,14 +207,9 @@ class Policy:
         elif not step.audio.size:
             return dict(record, stop_reason='empty_step')
 
-        prompt, images, waves = _render(self._events, self._header)
-        batch = self.processor(text=prompt, images=[images] if images else None, audio=waves or None,
-                               sampling_rate=RATE, add_special_tokens=False, return_tensors='pt', truncation=False,
-                               images_kwargs={'max_soft_tokens': self.image_tokens})
-        if images and waves:
-            self._failure = _check(batch, self.processor, prompt, images, waves)
-            if self._failure:
-                return dict(record, invalid=True, stop_reason=self._failure)
+        batch, images, waves, self._failure = prefix_inputs(self.processor, self._events, self._header, self.image_tokens)
+        if self._failure:
+            return dict(record, invalid=True, stop_reason=self._failure)
         record.update(input_tokens=batch['input_ids'].shape[1], input_sha256=_digest(batch),
                       image_count=len(images), audio_segments=[w.size for w in waves])
         if record['input_tokens'] + self.max_new_tokens > self.context:
