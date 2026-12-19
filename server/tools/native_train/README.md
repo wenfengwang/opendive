@@ -1,26 +1,48 @@
 # 原生单模型训练与单卡验收
 
-目标是让同一个模型边听麦克风、边看屏幕，自己决定何时等待、操作或说话。当前候选为 MiniCPM-o 4.5；训练代码使用 `sd_server.native.base.load_base` 和线上同一套编码，不加载语音转写器、话轮裁判或另一个执行模型。
+同一个模型边听麦克风、边看屏幕，自己决定何时等待、操作或说话。当前候选为 MiniCPM-o 4.5；训练与线上共用 `sd_server.native.base.load_base`、编码器和前缀布局，不加载语音转写器、话轮裁判或另一个执行模型。
 
 ## 数据和训练边界
 
-正式数据根目录必须包含 `train`、`dev`、`holdout` 三个非空目录，每局为 `native-{seed:09d}`。`dev` 留出种子，`holdout` 留出整个任务族。目录、`meta.split` 和 `native_data.script.split_for_seed` 必须一致。只收录脚本和规则标注、检查程序判定成功的 `world` 或 `gen` 录制，`world` 只进训练集。**`fixture-zh`、`fixture-en` 是标记波形，不是语音；只能验证接口，不能训练、选型或算成绩。**
+训练使用 `train` 和 `dev`；`dev` 留出种子。`holdout` 留出整个任务族，**仅在模型和参数锁定后显式指定才读取**。每局路径为 `<数据根目录>/<划分>/native-{seed:09d}`，目录、`meta.split` 和 `native_data.script.split_for_seed` 必须一致。只收录脚本和规则标注、检查程序判定成功的 `world` 或 `gen` 录制，`world` 只进训练集。`fixture-zh`、`fixture-en` 是标记波形，不是语音；只能验证接口，不能训练、选型或算成绩。
 
-在采集端用同一份排除清单、真实合成语音缓存和私有核验记录逐集审计，审计通过后冻结数据。训练端只需要三个录制目录和同一份排除清单，不把 `private/`、目标变化、用户原文或判分结果喂给模型。`EXCLUDE` 是 `native_data.batch exclude` 生成的压缩清单或冻结回归集根目录。
+采集端用同一份排除清单、真实合成语音缓存和私有核验记录审计，审计通过后冻结数据。训练端不把 `private/`、目标变化、用户原文或判分结果喂给模型。`EXCLUDE` 是 `native_data.batch exclude` 生成的压缩清单或冻结回归集根目录。以下路径都用绝对路径，`SERVER` 为已合入底座、录制和训练代码的 `server` 目录。
 
 ```bash
-# SERVER、DATA、CLIPS、EXCLUDE 都指向绝对路径，SERVER 为已合入底座、录制和训练代码的 server 目录。
-for split in train dev holdout; do
+for split in train dev; do
   python3 -I "$SERVER/tools/native_data/batch.py" audit --split "$split" \
     --out "$DATA" --clips "$CLIPS" --exclude "$EXCLUDE" --seconds 0.2 || exit 1
 done
 ```
 
-每步使用 `[t0,t1)` 的 16 kHz 单声道 PCM、截至 `t1` 已到达的命令结果和新画面。训练顺序为结果、可选图像、本步音频、目标行、结束符。只监督目标行和结束符，用前一位置预测后一词元。截断在看到当前答案前预留 `max_output`，按完整步重建到约半个窗口，保留首个剩余步骤当时的画面；重放历史不重复计损失。每局重建编码器。`--history-seconds 0` 只看本步，`1` 允许音频塔额外看最近一秒已收到的声音，只取本步投影。非整格在历史左端、本步右端分别补零，不借下一步数据；空包不补声音。
+每步使用 `[t0,t1)` 的 16 kHz 单声道 PCM、截至 `t1` 已到达的命令结果和新画面。训练顺序为结果、可选图像、本步音频、目标行、结束符。只监督目标行和结束符，用前一位置预测后一词元。训练文本和实际生成的正文都禁止模型控制词元；线上整行拒绝，不能剥除控制词元后继续执行。
 
-## 运行约定
+截断在看到当前答案前预留 `max_output`，按完整步重建到约半个窗口，保留首个剩余步骤当时的画面；重放历史不重复计损失。每局重建编码器。`--history-seconds 0` 只看本步，`1` 允许音频塔额外看最近一秒已收到的声音，只取本步投影。非整格在历史左端、本步右端分别补零，不借下一步数据；空包不补声音。
 
-以下训练和模型回放只在获准的单张 BF16 CUDA 卡上执行。使用固定底座 `openbmb/MiniCPM-o-4_5@fb09628e98b1f55d8d5b863e0eccfcdd11bff499`，与线上共用 PyTorch/torchaudio 2.8.0、Transformers 4.51.0、minicpmo-utils 1.0.6 和 Accelerate，训练与重载还需要 PEFT。记录实际安装版本、代码提交、显卡型号和是否独占。若传 `--model` 本地目录，必须先独立核对来源和版本；`layout.json` 校验预期版本，不校验本地权重文件本身。
+## 自动单卡验收
+
+以下训练和模型回放只在获准的单张 BF16 CUDA 卡上执行。使用固定底座 `openbmb/MiniCPM-o-4_5@fb09628e98b1f55d8d5b863e0eccfcdd11bff499`，与线上共用 PyTorch/torchaudio 2.8.0、Transformers 4.51.0、minicpmo-utils 1.0.6 和 Accelerate，训练与重载还需要 PEFT 和 safetensors。记录实际安装版本、代码提交、显卡型号和是否独占。自动验收只走固定底座；普通训练若传 `--model` 本地目录，须独立核对来源和版本，`layout.json` 不校验本地权重文件本身。
+
+至少准备两局真实训练录制和两局真实开发录制。`RUN` 下每个验收子目录必须不存在。以同一数据和不同目录分别检查两种音频历史。每次只同时占用一张卡，后续进程等前一进程退出才启动。
+
+```bash
+common=(--data "$DATA" --regression "$EXCLUDE" --step-seconds 0.2 --max-output 48)
+for history in 0 1; do
+  python3 -I "$SERVER/tools/native_train/verify.py" "${common[@]}" \
+    --history-seconds "$history" --out "$RUN/check-$history" || exit 1
+done
+```
+
+`verify.py` 复用 `train.fit` 和线上 `NativeBackend`，启用确定性算法，按顺序执行四个独立进程：
+
+1. `continuous/` 连续更新两步，保留初始、第 1 步和最终状态。每步一局，按完整两步计算学习率。
+2. `restart/` 从相同底座和种子开始，按相同顺序训练，在第 1 步保存 `state.pt` 并退出，不导出。对比两条路径的初始状态和第 1 步，逐张量检查所有可训练参数、优化器、CPU 和 CUDA 随机状态，容差为零。
+3. 在新进程中恢复 `restart/state.pt`。在下一次更新前保存 `entry-1.pt`，确认读入的是第 1 步状态；再做第 2 步。逐步核对局 ID、窗口数、有效目标数、学习率、损失和梯度范数，再对照最终状态。每步须有非零有限梯度范数、非零优化器一阶矩和实际改变的 LoRA 参数；只有语言模型 LoRA 可训练，冻结塔和投影层不得有梯度。**导出之前**原地合并刚训练的适配器，用线上后端在两局开发录制上自主生成；随后取消合并，导出并逐张量核对 `final/adapter/adapter_model.safetensors` 与内存中的适配器。
+4. 新进程用线上 `NativeBackend` 读取 `restart/final/`，重放相同开发录制。对照导出前后的每步摘要，包含原始行、实际返回行、结束符是否出现、非法输出、上下文重建、输入输出和缓存长度。不比较耗时。
+
+只有上述检查全部完成才写 `verified.json`。缺少真实数据、少步、空输出、全为非法输出、状态或生成不一致、子进程异常均不算通过。保留失败现场，换新目录重跑。`teacher_forced` 与 `generated.open_loop` 分开记录；`uncovered` 列出未覆盖动作，缺类不能视为该类通过。两局只验工程链路，不证明模型好用，不替代长序列、延迟、闭环和完整开发集评测。轻量单测使用替身，只验证检查逻辑，不能作为真实模型验收结果。
+
+## 常规训练和评测
 
 ```bash
 native() {
@@ -30,61 +52,19 @@ s = Path(sys.argv.pop(1)).resolve()
 sys.path[:0] = [str(s/"src"), str(s/"tools")]
 runpy.run_module("native_train." + sys.argv.pop(1), run_name="__main__")' "$SERVER" "$@"
 }
-common=(--data "$DATA" --regression "$EXCLUDE" --step-seconds 0.2 --max-output 48)
-smoke=(--limit 2 --accum 1 --epochs 1 --eval-episodes 2 --save-every 1 --eval-every 1 --seed 0)
-native train "${common[@]}" "${smoke[@]}" --history-seconds 0 --out "$RUN/a"
+native train "${common[@]}" --history-seconds 0 --out "$RUN/model"
+native evaluate "${common[@]}" --checkpoint "$RUN/model/final"
 ```
 
-`RUN` 为新的绝对路径。以上只限制训练局数及开发集抽样，**最终仍评测整个 `holdout`**，单卡验证应使用预先审计并保留原始划分的小批真实录制。正式训练去掉 `smoke`，按显存和任务选择 `--context`、`--max-slice-nums`、`--rank` 和 `--accum`。累积单位是完整录制，局内可分多个窗口；按本次更新的有效目标词元总数归一化梯度。相同参数重启未完成的目录会读 `state.pt`，已有 `final/` 的目录不会覆盖。不要将不同历史长度、底座或数据混用同一个输出目录。
+按显存和任务选择 `--context`、`--max-slice-nums`、`--rank` 和 `--accum`。累积单位是完整录制，局内可分多个窗口；按本次更新的有效目标词元总数归一化梯度。`--stop-after N` 的 N 是未到达的绝对更新步号，须小于计划总步数；暂停不缩短学习率计划，不提前导出。去掉此参数，以其余相同参数和未完成的输出目录重启，从 `state.pt` 继续。已存在的 `final/` 不覆盖；不要混用不同底座、布局和数据。
 
-## 真实单卡验证清单
+三种结果不可互换：
 
-以下均需真实权重与真实录制；接口单测不能勾选这些项目。
+1. 训练 `curve.jsonl` 的 `teacher_forced`：给定录制的正确历史和当前答案此前的正确词元，统计下一词元和整行（含结束符）命中。调参只看 `dev`。明确锁定配置的最终训练可指定 `--final-holdout`，仅在全部更新后另测一次完整 `holdout`。
+2. `native evaluate` 的 `open_loop`：模型保留自己生成的历史，后续声音、屏幕和命令结果仍来自原录制。非法输出即使回退为等待也算错。默认 `dev`，最终验收才显式指定 `--split holdout`，事先在采集端同样审计该划分。
+3. 真实闭环：模型实际操作桌面，画面和命令结果由实际操作改变，任务成败由测试台检查。须另跑线上后端的闭环套件。
 
-- [ ] **输入与截断。** 逐步比对同一录制的训练前缀和线上前缀，包括词元、图像与音频向量；修改后续声音和画面不能改变之前的前缀。选一段会触发截断的长录制，检查每个答案只计损失一次，换局无残留。分别以 `--history-seconds 0` 和 `1` 在不同输出目录跑同一批数据，记录有效目标数、峰值显存、步耗时和开发集指标。
-- [ ] **反传。** 检查 `curve.jsonl` 中 `trainable`、`target_tokens` 均大于零，训练 `loss` 和裁剪前 `grad_norm` 有限，梯度范数非零。保存第一、第二次更新的真实状态，确认至少一组 LoRA 参数实际改变、优化器一阶矩非零，训练参数仅在语言模型的 LoRA 层；检查音频塔、视觉塔和投影层没有梯度。不能只凭损失降低判为通过。
-- [ ] **恢复一致。** 在运行 A 第一次保存后、第二次保存前用另一个终端执行 `mkdir -p "$RUN/b"; ln "$RUN/a/state.pt" "$RUN/b/state.pt"`（同一文件系统）。保存使用原子替换，硬链接保留原快照。核对 B 的快照步号是 1，否则本次对照作废。A 连续完成；再用新进程执行同一命令，仅将 `--out` 换成 `"$RUN/b"`。B 必须从 1 恢复，下一批顺序、目标数、学习率、损失、梯度范数以及最终权重、优化器和随机状态都应一致。逐张量比较，不比较序列化文件字节或耗时。出现差异先定位非确定性，不报通过。另用副本分别只换录音和只换引用画面，均须拒绝恢复；只搬目录应可恢复。
-- [ ] **导出重载。** `final/layout.json` 应与训练记录中的布局一致，`final/adapter/` 应包含 PEFT 配置和 `adapter_model.safetensors`。不复用训练进程，在新进程用线上 `NativeBackend` 加载、合并到相同底座，回放同一批观测；与导出前对同一底座合并适配器后的贪心输出逐步核对，比较结束符、非法行、截断与换局。步长、输出预算或底座版本不符应拒绝加载。仅检查文件存在不算通过。
-- [ ] **按动作类型评估。** 记录 `<wait>`、直接命令、`say` 各自命中数、总数和整行准确率，另记录应等待却输出非等待的次数及非法行数。每类必须有实际样本，缺类标为未覆盖，不填零分或满分。给出评测集、局数和步数；同一局的连续步骤相关，不把它们当作独立任务样本。
-
-真实断点对照示例，在 A 完成、B 尚未开始时执行。仅加载本次可信运行产生的状态。
-
-```bash
-python3 -I - "$RUN" <<'PY'
-import sys, torch
-from pathlib import Path
-root = Path(sys.argv[1])
-def load(name):
-    return torch.load(root/name/'state.pt', map_location='cpu', weights_only=True)
-a, b = load('a'), load('b')
-assert (a['step'], b['step']) == (2, 1) and a['run'] == b['run']
-assert a['weights'] and all('lora_' in k for k in a['weights'])
-assert any(not torch.equal(v, b['weights'][k]) for k, v in a['weights'].items())
-assert any(v['exp_avg'].count_nonzero().item() for v in a['optimizer']['state'].values())
-PY
-native train "${common[@]}" "${smoke[@]}" --history-seconds 0 --out "$RUN/b"
-python3 -I - "$RUN" <<'PY'
-import sys, torch
-from pathlib import Path
-root = Path(sys.argv[1])
-a, b = [torch.load(root/name/'state.pt', map_location='cpu', weights_only=True) for name in ('a','b')]
-assert a['step'] == b['step'] == 2 and a['run'] == b['run']
-for key in ('weights', 'optimizer', 'cpu', 'cuda'):
-    torch.testing.assert_close(a[key], b[key], rtol=0, atol=0)
-PY
-```
-
-## 三种结果不能互换
-
-1. `curve.jsonl` 的 `teacher_forced`：给定录制的正确历史和当前答案此前的正确词元，统计下一词元和整行（含结束符）是否命中。训练期间用 `dev`，结束时另测 `holdout`。只用开发集选参数。
-2. `native evaluate` 的 `open_loop`：模型逐步生成并保留自己的历史，后续声音、屏幕和命令结果仍来自原录制。非法输出即使回退为等待也算错。下列两次命令分别测未训练候选和导出物，默认未训练候选只看本步音频；对比其他布局时须注明配置差别。
-
-   ```bash
-   native evaluate "${common[@]}" --split holdout
-   native evaluate "${common[@]}" --split holdout --checkpoint "$RUN/a/final"
-   ```
-
-3. **真实闭环**：模型实际操作桌面，画面和命令结果由实际操作改变，任务成败由测试台检查。须另跑线上后端的闭环套件；前两项都不能替代它。
+分别报告 `<wait>`、直接命令、`say` 各自命中数、总数和整行准确率，另记录应等待却输出非等待的次数及非法行数。缺类标为未覆盖，不填零分或满分。给出评测集、局数和步数；同一局的连续步骤相关，不把它们当作独立任务样本。长录制另查首个保留画面和历史截断是否正确、每个答案是否只计一次损失，并记录训练峰值显存与耗时。
 
 ## 已知的底座接口实测范围
 
