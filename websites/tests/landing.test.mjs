@@ -6,123 +6,203 @@ import test from "node:test";
 
 const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
 const directory = fileURLToPath(new URL("../out/", import.meta.url));
-const html = () => readFileSync(join(directory, "index.html"), "utf8");
+const repository = "https://github.com/wenfengwang/opendive";
+const file = repository + "/blob/main/";
+const source = repository + "/tree/main/";
+const html = readFileSync(join(directory, "index.html"), "utf8");
+const page = html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, "");
+const text = (markup) => markup.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
 
-test("the production page identifies the project and its release status", () => {
-  const page = html();
-  assert.match(page, /<title>OpenDive/);
-  assert.match(page, /rel="canonical" href="https:\/\/opendive\.ai\/?"/);
-  assert.match(page, /Open source/);
+function section(id) {
+  const match = page.match(new RegExp(`<section\\b[^>]* id="${id}"[^>]*>([\\s\\S]*?)</section>`));
+  assert.ok(match, "Missing section " + id);
+  return match[1];
+}
+
+function link(markup, href) {
+  assert.ok(markup.includes(`href="${href}"`), "Missing link to " + href);
+}
+
+function meta(key) {
+  const match = page.match(new RegExp(`<meta (?:name|property)="${key}" content="([^"]+)"`));
+  assert.ok(match, "Missing metadata: " + key);
+  return match[1];
+}
+
+function frameworkDescription(description) {
+  assert.match(description, /open-source framework/i);
+  assert.match(description, /native full-duplex computer use/i);
+  assert.match(description, /data collection.*training.*real-time inference.*end-to-end evaluation/i);
+}
+
+test("the first screen introduces the framework and points to code and issues, not a download", () => {
+  const hero = page.match(/<header\b[^>]*>([\s\S]*?)<\/header>/)?.[1] ?? "";
   assert.equal(page.match(/<h1[ >]/g)?.length, 1);
-  assert.doesNotMatch(page, /<dialog[ >]|Watch concept|Simulated concept|In development|Open Skydive/);
+  assert.equal(text(hero.match(/<h1[^>]*>([\s\S]*?)<\/h1>/)?.[1] ?? ""), "Full-duplex computer use.");
+  assert.match(text(hero), /open-source framework.*MIT/i);
+  const promise = hero.match(/<strong>([^<]+)<\/strong>/)?.[1] ?? "";
+  assert.match(promise, /(?:’ll|will).*open-source.*datasets.*training recipes/i);
+  const intro = text(hero.slice(0, hero.indexOf(promise)));
+  assert.match(intro, /OpenDive.*train.*run.*evaluat/i);
+  assert.match(intro, /listen.*watch.*screen.*(?:click|act)/i);
+  const actions = hero.match(/<div class="heroActions">([\s\S]*?)<\/div>/)?.[1] ?? "";
+  link(actions, repository);
+  link(actions, repository + "/issues/new");
+  assert.ok(hero.indexOf(promise) < hero.indexOf(actions), "Show the release plan before the actions");
+  assert.doesNotMatch(hero, /download|\.dmg|ChatGPT|SkyDive/i);
+  assert.doesNotMatch(page, /alternative|replacement for OpenAI|<dialog[ >]|Watch concept|Simulated concept|In development|Open Skydive/i);
 });
 
-test("the download link points to the latest macOS release", () => {
-  const page = html();
-  const dmg = "https://github.com/wenfengwang/opendive/releases/latest/download/OpenDive.dmg";
-  assert.ok(page.includes('href="' + dmg + '"'));
-  assert.match(page, /Download for macOS/);
-  assert.doesNotMatch(page, /no desktop app to install/);
-});
-
-test("navigation and research links have real destinations", () => {
-  const page = html();
-  for (const id of ["features", "how", "research", "faq"]) {
-    assert.ok(page.includes('href="#' + id + '"'));
+test("the framework explains direct speech input and links all four capabilities to code and guides", () => {
+  const framework = section("features");
+  assert.match(text(framework), /native full duplex.*same model.*speech directly.*transcript.*another model/i);
+  link(framework, repository + "#readme");
+  for (const [name, code, guide] of [
+    ["Data collection", "server/tools/native_data", "docs/plan/native-data.md"],
+    ["Model training", "server/tools/native_train", "server/tools/native_train/README.md"],
+    ["Real-time inference", "server/src/sd_server/native", "server/README.md"],
+    ["End-to-end evaluation", "server/tools/native_eval", "docs/plan/native-eval.md"],
+  ]) {
+    assert.ok(framework.includes(`href="${source + code}">${name}`), name);
+    link(framework, file + guide);
   }
+  assert.match(text(framework), /WebRTC.*commands and text/);
+  assert.match(text(framework), /virtual desktop.*final state/);
+});
+
+test("the correction and stop example describes a research goal, not demonstrated performance", () => {
+  const goal = text(section("vision"));
+  assert.match(goal, /goal.*match OpenAI SkyDive.*response speed.*task success rate.*natural/i);
+  assert.match(goal, /(?:isn’t|not) ready for everyday use/);
+  assert.match(goal, /spoken replies.*stopping by voice.*research goals/);
+  assert.match(goal, /Bluetooth.*actually.*Wi-Fi.*stop.*should stop/i);
+  assert.doesNotMatch(text(page), /\b\d+\s*(?:ms|milliseconds|%)/i);
+});
+
+test("research links lead to principles, methods, experiments and background notes", () => {
+  const research = section("research");
+  for (const doc of ["PRINCIPLES", "METHODOLOGY", "native-readout-results", "native-combination-results"]) {
+    link(research, file + "docs/plan/" + doc + ".md");
+  }
+  for (const note of ["skydive", "skydive-media-path", "safety", "performance"]) {
+    link(research, file + "docs/research/" + note + ".md");
+  }
+  assert.match(text(research), /background.*SkyDive.*OpenAI.*performance/i);
+  link(research, repository + "/issues/new");
+  assert.match(text(research), /fictional.*(?:leave out|avoid|don’t share).*screenshots.*recordings.*(?:personal|private) data/i);
+  for (const [, href] of page.matchAll(/href="([^"]+)"/g)) {
+    if (href.startsWith(file)) assert.ok(statSync(join(repositoryRoot, href.slice(file.length))).isFile(), href);
+    if (href.startsWith(source)) assert.ok(statSync(join(repositoryRoot, href.slice(source.length))).isDirectory(), href);
+  }
+});
+
+test("navigation, old bookmarks and the skip link have real destinations", () => {
+  const nav = page.match(/<nav aria-label="Main navigation">([\s\S]*?)<\/nav>/)?.[1] ?? "";
+  for (const id of ["features", "vision", "research", "macos", "faq"]) {
+    link(nav, "#" + id);
+    assert.match(section(id), /<h2\b/);
+  }
+  link(page, "#top");
+  link(page, "#how");
+  assert.match(section("features"), /<h2 id="how">[^<]+<\/h2>/);
+  assert.match(page, /href="#main">Skip to main content<\/a>/);
+  assert.match(page, /<main id="main">/);
+  const ids = [...page.matchAll(/\bid="([^"]+)"/g)].map(([, id]) => id);
+  assert.equal(ids.length, new Set(ids).size, "Duplicate id");
   for (const [, id] of page.matchAll(/href="#([^"]*)"/g)) {
-    assert.ok(id && page.includes('id="' + id + '"'), "Missing section " + id);
-  }
-  const repo = "https://github.com/wenfengwang/opendive";
-  assert.ok(page.includes('href="' + repo + '"'));
-  for (const note of ["skydive", "skydive-media-path", "safety", "chatgpt-sign-in"]) {
-    const file = "docs/research/" + note + ".md";
-    assert.ok(page.includes('href="' + repo + '/blob/main/' + file + '"'));
-    assert.ok(statSync(join(repositoryRoot, file)).isFile());
+    assert.ok(id && ids.includes(id), "Missing target " + id);
   }
 });
 
-test("Next.js exports a self-contained page and compact artwork", () => {
-  const page = html();
-  assert.match(page, /\/_next\/static\//);
-  assert.doesNotMatch(page, /<(?:script|img)[^>]+src="https?:/);
-  for (const [, url] of page.matchAll(/(?:src|href)="(\/[^"]+)"/g)) {
-    const file = join(directory, url.split("?")[0]);
-    assert.ok(statSync(file).isFile(), file);
-  }
-  const photo = statSync(join(directory, "freefall.webp"));
-  assert.ok(photo.size > 20_000 && photo.size < 550_000);
-});
-
-test("the feature table and FAQ are accessible without device permissions", () => {
-  const page = html();
-  assert.ok(page.match(/<summary[ >]/g)?.length >= 3);
-  assert.match(page, /<th scope="col">OpenDive<\/th>/);
-  assert.ok(page.match(/<tr>/g)?.length >= 10);
-  const headers = readFileSync(join(directory, "_headers"), "utf8");
-  assert.match(headers, /microphone=\(\)/);
-  assert.match(headers, /display-capture=\(\)/);
-});
-
-const jsonLd = (page) =>
-  [...page.matchAll(/<script type="application\/ld\+json">([^<]*)<\/script>/g)].flatMap(([, json]) => {
-    const data = JSON.parse(json);
-    return data["@graph"] ?? [data];
-  });
-
-test("search metadata positions the project as an open-source OpenAI Skydive alternative", () => {
-  const page = html();
-  const title = page.match(/<title>([^<]*)<\/title>/)?.[1] ?? "";
-  assert.match(title, /OpenDive/);
-  assert.match(title, /open-source OpenAI Skydive alternative/i);
-  const description = page.match(/<meta name="description" content="([^"]*)"/)?.[1] ?? "";
-  assert.match(description, /open-source/i);
-  assert.match(description, /OpenAI Skydive/);
-  assert.ok(description.length >= 70 && description.length <= 170, description.length);
-  assert.match(page, /<meta name="keywords" content="[^"]*OpenAI Skydive alternative/);
-  assert.match(page, /<html lang="en"/);
-  for (const property of ["og:title", "og:description", "og:url", "og:image", "og:type"]) {
-    assert.match(page, new RegExp('<meta property="' + property + '" content="[^"]+"'));
-  }
-  assert.match(page, /<meta property="og:image" content="https:\/\/opendive\.ai\/og\.jpg"/);
-  assert.match(page, /<meta name="twitter:card" content="summary_large_image"/);
-  assert.ok(statSync(join(directory, "og.jpg")).size < 300_000);
-});
-
-test("the single h1 states the open-source alternative positioning", () => {
-  const page = html();
-  const h1 = page.match(/<h1[^>]*>([\s\S]*?)<\/h1>/)?.[1].replace(/<[^>]+>/g, " ") ?? "";
-  assert.match(h1, /open-source/i);
-  assert.match(h1, /OpenAI Skydive alternative/);
+test("only the separate Mac client section offers the latest DMG and explains its default service", () => {
+  const mac = section("macos");
+  link(mac, repository + "/releases/latest/download/OpenDive.dmg");
+  assert.equal(page.match(/href="[^"]+\.dmg"/g)?.length, 1);
+  link(mac, source + "macos");
+  link(mac, file + "docs/research/chatgpt-sign-in.md");
+  assert.match(text(mac), /Download for macOS/);
+  assert.match(text(mac), /OpenAI’s hosted service by default.*doesn’t include a trained OpenDive model/);
+  assert.match(text(mac), /macOS 14 or later.*microphone.*default service.*ChatGPT subscription/);
+  assert.doesNotMatch(page, /local-first|no desktop app to install|ChatGPT subscription login only/i);
+  const faq = text(section("faq"));
+  assert.match(faq, /Native inference requires CUDA.*local model weights.*matching training export/);
+  assert.match(faq, /source build.*development server.*receives your audio and video.*control your Mac/);
+  assert.match(faq, /Sign in with ChatGPT.*Microphone, Screen Recording and Accessibility/);
+  assert.match(faq, /not affiliated with or endorsed by OpenAI/);
   assert.match(page, /not affiliated with OpenAI/i);
 });
 
-test("structured data describes the project, site and FAQ", () => {
-  const items = jsonLd(html());
-  const types = items.map((item) => item["@type"]);
-  for (const type of ["SoftwareSourceCode", "WebSite", "Organization", "FAQPage"]) {
-    assert.ok(types.includes(type), "Missing " + type);
-  }
-  const code = items.find((item) => item["@type"] === "SoftwareSourceCode");
-  assert.equal(code.codeRepository, "https://github.com/wenfengwang/opendive");
-  assert.match(code.license, /MIT/);
-  assert.ok(!JSON.stringify(items).includes("aggregateRating"));
-  const faq = items.find((item) => item["@type"] === "FAQPage");
-  assert.ok(faq.mainEntity.length >= 4);
-  const page = html();
-  for (const question of faq.mainEntity) {
-    assert.ok(page.includes(question.name.replace(/'/g, "&#x27;")) || page.includes(question.name), question.name);
-    assert.ok(question.acceptedAnswer.text.length > 20);
-  }
+test("Mac data flow, recording defaults, automatic approval and Stop are visible without opening the FAQ", () => {
+  const mac = text(section("macos"));
+  assert.match(mac, /chatgpt\.com\/realtime\/sd.*WebRTC.*data channel/);
+  assert.match(mac, /stream.*microphone audio.*video.*all displays.*OpenAI/i);
+  assert.match(mac, /by default.*voice recordings.*transcripts.*screen images.*up to 7 days/i);
+  assert.match(mac, /turn off.*Save session records.*before.*session.*only timings and states/i);
+  assert.match(mac, /doesn’t turn off streaming/);
+  assert.match(mac, /automatically approves confirmation requests.*without a prompt/);
+  assert.match(mac, /pauses control.*Stop button.*not a voice command.*can’t undo completed actions/);
 });
 
-test("the copy states the real-time approach and the ChatGPT-only limit", () => {
-  const page = html();
-  assert.match(page, /WebRTC/);
-  assert.match(page, /not screenshots/i);
-  assert.match(page, /ChatGPT subscription login only/);
-  assert.match(page, /chatgpt\.com\/realtime\/sd/);
-  assert.doesNotMatch(page, /local-first/i);
+test("search, Open Graph and Twitter describe the same open-source framework", () => {
+  assert.match(page, /<html lang="en"/);
+  assert.match(page, /rel="canonical" href="https:\/\/opendive\.ai\/?"/);
+  const title = page.match(/<title>([^<]*)<\/title>/)?.[1] ?? "";
+  assert.match(title, /^OpenDive.*open-source framework.*full-duplex computer use/i);
+  const description = meta("description");
+  assert.ok(description.length >= 70 && description.length <= 170, description.length);
+  frameworkDescription(description);
+  assert.match(meta("keywords"), /native full-duplex models.*computer use.*open-source framework/);
+  assert.doesNotMatch(title + description + meta("keywords"), /SkyDive|macOS|ChatGPT/i);
+  assert.equal(meta("og:type"), "website");
+  assert.match(meta("og:url"), /^https:\/\/opendive\.ai\/?$/);
+  assert.equal(meta("twitter:card"), "summary_large_image");
+  for (const key of ["og", "twitter"]) {
+    assert.equal(meta(key + ":title"), title);
+    assert.equal(meta(key + ":description"), description);
+    assert.equal(meta(key + ":image"), "https://opendive.ai/og.jpg");
+    assert.match(meta(key + ":image:alt"), /skydiver/i);
+  }
+  assert.ok(statSync(join(directory, "og.jpg")).size < 300_000);
+});
+
+test("structured data describes the code and exactly matches the visible FAQ", () => {
+  const items = [...html.matchAll(/<script type="application\/ld\+json">([^<]*)<\/script>/g)].flatMap(([, json]) => {
+    const data = JSON.parse(json);
+    return data["@graph"] ?? [data];
+  });
+  const item = (type) => items.find((entry) => entry["@type"] === type);
+  assert.equal(item("WebSite").name, "OpenDive");
+  assert.ok(item("Organization").sameAs.includes(repository));
+  const code = item("SoftwareSourceCode");
+  assert.equal(code.codeRepository, repository);
+  assert.match(code.license, /MIT/);
+  frameworkDescription(code.description);
+  assert.doesNotMatch(JSON.stringify(items), /aggregateRating|alternative/i);
+  const questions = [...section("faq").matchAll(/<details><summary>([^<]+)<\/summary><p>([^<]+)<\/p><\/details>/g)];
+  assert.ok(questions.length >= 4);
+  assert.deepEqual(item("FAQPage").mainEntity, questions.map(([, name, answer]) => ({
+    "@type": "Question",
+    name,
+    acceptedAnswer: { "@type": "Answer", text: answer },
+  })));
+  assert.match(text(section("faq")), /MIT License.*will also open-source the datasets and training recipes.*own licenses/);
+});
+
+test("Next.js exports self-contained artwork and assets without requesting device access", () => {
+  assert.match(html, /\/_next\/static\//);
+  assert.match(page, /<img\b[^>]*alt=""[^>]*src="\/freefall\.webp"/);
+  assert.doesNotMatch(html, /<(?:script|img|iframe)[^>]+src="(?:https?:)?\/\//);
+  assert.doesNotMatch(page, /<(?:table|pre|canvas)\b/);
+  for (const [, url] of html.matchAll(/(?:src|href)="(\/[^" ]+)"/g)) {
+    const asset = join(directory, url.split("?")[0]);
+    assert.ok(statSync(asset).isFile(), asset);
+  }
+  const photo = statSync(join(directory, "freefall.webp"));
+  assert.ok(photo.size > 20_000 && photo.size < 550_000);
+  const headers = readFileSync(join(directory, "_headers"), "utf8");
+  assert.match(headers, /microphone=\(\)/);
+  assert.match(headers, /camera=\(\)/);
+  assert.match(headers, /display-capture=\(\)/);
 });
 
 test("the export includes a sitemap and robots.txt for crawlers", () => {
