@@ -25,8 +25,8 @@ from .inputs import LOCK
 from .loop import classify
 from .outcomes import diagnose, full_summary
 from .qwen_omni import _REVISION as OMNI_REVISION
+from .visual_models import ADAPTER as _VISUAL, PINS
 
-_VISUAL = 'ceiling.visual_models:factory'
 _MINI = 'ceiling.minicpm:factory'
 _OMNI = 'ceiling.qwen_omni:factory'
 _GEMMA = 'ceiling.gemma_av:factory'
@@ -34,9 +34,7 @@ _MODELS = {
     base.REVISION: (base.MODEL_ID, _MINI),
     OMNI_REVISION: ('Qwen/Qwen3-Omni-30B-A3B-Instruct', _OMNI),
     '43c9d014b231474fa7212dbb48a762566c2b255d': ('google/gemma-4-12B-it', _GEMMA),
-    '37561816e66b5b9153b1b64c10968c18c1e6f4a0': ('Qwen/Qwen3.8-27B', _VISUAL),
-    '1cda14dd71a3f47115850eb790f416f165da1cb5': ('Qwen/Qwen3.6-27B', _VISUAL),
-    '3ade2378fc84032d5017c1a9c93c4eaa77d65e57': ('tencent/UI-Mate-27B', _VISUAL),
+    **{pin.revision: (name, _VISUAL) for name, pin in PINS.items()},
 }
 _KINDS = {'action', 'finish', 'truncated', 'refusal', 'unsupported', 'failure', 'empty', 'parse_error',
           'malformed_thinking', 'empty_thinking', 'missing_final', 'invalid_special_token', 'empty_template',
@@ -124,7 +122,7 @@ def _decision(output, model, adapter, before):
            'model, thinking mode, input or action protocol mismatch at this step')
     if adapter == _VISUAL:
         _check(output['image_grid_thw'] == [1, 44, 80] and _sha(output['prompt_sha256'])
-               and output.get('reasoning_effort') == ('medium' if model == 'Qwen/Qwen3.8-27B' else None), 'visual settings mismatch')
+               and output.get('reasoning_effort') == PINS[model].reasoning_effort, 'visual settings mismatch')
     elif adapter == _MINI:
         _check(output['use_tts_template'] is True and output['do_sample'] is False and output['num_beams'] == 1
                and _sha(output['template_sha256']), 'template or decoding settings mismatch')

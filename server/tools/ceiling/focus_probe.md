@@ -39,7 +39,7 @@ rows = [focus_probe.episode(case, policy) for case in focus_probe.cases()]
 counts = focus_probe.summarize(rows)
 ```
 
-`visual_models` uses the unified format for Qwen3.8, Qwen3.6 and UI-Mate, not Tencent XML. For other models, use `focus_factory(model=...)` from `ceiling.gemma_av` (thinking enabled), `ceiling.qwen_omni` or `ceiling.minicpm` as appropriate. **Only loader doubles have been verified so far, not real weights.** Report each model and version separately. Do not pool results with the original 18 cases, speech, per-tick experiments, formal evaluations or scripted controls.
+`visual_models` uses the unified format for all [five visual configurations](visual_models.py), including Qwen3.5-4B and Qwen3.5-9B. UI-Mate does not use Tencent XML here. For other models, use `focus_factory(model=...)` from `ceiling.gemma_av` (thinking enabled), `ceiling.qwen_omni` or `ceiling.minicpm` as appropriate. **The form tests use loader doubles, not real weights.** Report each model and version separately. Do not pool results with the original 18 cases, speech, per-tick experiments, formal evaluations or scripted controls.
 
 `focus_factory` selects the form prompt, history checks and final-answer grammar together before generation. It retains each model's native thinking and termination checks. It accepts only a single command whose original final text matches `line` after stripping surrounding spaces and newlines. It takes no audio, does not use `--adapter` from the [standard full-instruction entry point](README.md), does not fall back to `factory` and does not extract commands from refusals, truncated answers or unsupported outputs.
 

@@ -14,7 +14,7 @@ from test_ceiling_qwen_omni import lab as omni_lab
 from test_ceiling_visual_models import local
 
 
-VISUAL = ('Qwen/Qwen3.8-27B', 'Qwen/Qwen3.6-27B', 'tencent/UI-Mate-27B')
+VISUAL = tuple(visual_models.PINS)
 CLICK = 'click 500,370'
 TYPE = 'type "梅a9-一鿿"'
 
