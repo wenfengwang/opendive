@@ -99,7 +99,7 @@ def test_observation_and_answer_are_atomic():
         stream.observe(Step((2,), 'f' * 12))
 
 
-@pytest.mark.parametrize('line', ['', 'click button', 'press a\nfinish', 'say "ok"finish', 'press a\n', 'unknown'])
+@pytest.mark.parametrize('line', ['', 'click button', 'press a\nfinish', 'say "ok"finish', 'press a\n', 'unknown', '<cancel>'])
 def test_only_one_direct_command(line):
     with pytest.raises(ValueError):
         check_target(line, Codec())

@@ -45,9 +45,20 @@ class DirectCommand:
     sent_id: str | None = None
 
 
+@dataclass
+class WithdrawInputs:
+    """Withdraw pending inputs. The engine counts requests written, not actions stopped."""
+
+    line: str
+    sent_count: int = 0
+
+
+DirectDecision = DirectCommand | WithdrawInputs
+
+
 class DirectBackend(ABC):
     @abstractmethod
-    def propose(self) -> DirectCommand | Listening | None:
+    def propose(self) -> DirectDecision | Listening | None:
         """Make one live decision instead of streaming partial text. Unsent proposals expire this unit."""
 
 

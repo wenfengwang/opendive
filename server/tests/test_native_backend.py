@@ -131,6 +131,17 @@ def test_never_dispatches_invalid_or_unterminated_output(setup, bad):
     assert run(policy, "finish") == [Text("finish"), TurnEnd()]
 
 
+@pytest.mark.parametrize("layout", ["turns", "segments"])
+def test_offline_replay_cannot_withdraw_or_commit_a_live_control(setup, layout):
+    policy = backend.NativeBackend(layout=layout)
+    policy.reset("")
+    assert run(policy, "press tab") == [Text("press tab"), TurnEnd()]
+    assert run(policy, "<cancel>") == [Listening()]
+    assert policy.trace[-1]["invalid"] and policy.trace[-1]["line"] == WAIT
+    assert run(policy, "finish") == [Text("finish"), TurnEnd()]
+    assert "<cancel>" not in "".join(map(chr, policy._cache))
+
+
 @pytest.mark.parametrize("bad", ["say hello<|tts_eos|>", "type text<|turn_eos|>"])
 def test_rejected_text_never_emits_or_leaves_its_tokens_in_the_next_step(setup, bad):
     policy = backend.NativeBackend()

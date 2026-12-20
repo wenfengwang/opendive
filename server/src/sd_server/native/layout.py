@@ -11,6 +11,7 @@ if TYPE_CHECKING:
 
 RATE = 16_000
 WAIT = "<wait>"
+CANCEL = "<cancel>"
 IGNORE = -100
 Ids = tuple[int, ...]
 
@@ -80,7 +81,7 @@ class Window:
                      for i, b in enumerate(self.blocks) for token in b.ids)
 
 
-def check_target(line: str, encoder: Encoder, *, generated_ids: Ids | None = None) -> Ids:
+def _target_tokens(line: str, encoder: Encoder, generated_ids: Ids | None) -> Ids:
     if not isinstance(line, str) or len(line.splitlines()) != 1 or line != line.strip():
         raise ValueError(f"expected one command line: {line!r}")
     if generated_ids is not None:
@@ -91,7 +92,12 @@ def check_target(line: str, encoder: Encoder, *, generated_ids: Ids | None = Non
         controls = getattr(encoder, "control_ids", encoder.end)
         if any(token in controls for token in generated_ids[:-n]):
             raise ValueError("model control token in generated body")
-    body = encoder.target(line)
+    return encoder.target(line)
+
+
+def check_target(line: str, encoder: Encoder, *, generated_ids: Ids | None = None) -> Ids:
+    """Command-only experiments require every non-wait answer to produce one ready update."""
+    body = _target_tokens(line, encoder, generated_ids)
     if line != WAIT and not CommandParser().direct(line, FrameRef(None, 1000, 1000)):
         raise ValueError(f"expected one direct command: {line!r}")
     return body
@@ -167,7 +173,10 @@ class _History:
             raise RuntimeError("observe before finish")
         if generated_ids is not None and len(generated_ids) > self.max_output:
             raise ValueError("generated answer exceeds output budget")
-        body = check_target(line, self.encoder, generated_ids=generated_ids)
+        if line == CANCEL:
+            body = _target_tokens(line, self.encoder, generated_ids)
+        else:
+            body = check_target(line, self.encoder, generated_ids=generated_ids)
         ids = body + self.encoder.end
         if not body or len(ids) > self.max_output:
             raise ValueError(f"target needs {len(ids)} positions including end; budget {self.max_output}")

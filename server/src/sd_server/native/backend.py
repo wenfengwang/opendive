@@ -9,9 +9,9 @@ import numpy as np
 from PIL import Image
 
 from ..engine import EngineConfig
-from ..model.backend import BackendEvent, DirectBackend, DirectCommand, Listening, Text, TurnEnd
+from ..model.backend import BackendEvent, DirectBackend, DirectCommand, DirectDecision, Listening, Text, TurnEnd, WithdrawInputs
 from .base import MODEL_ID, load_base
-from .layout import WAIT, Block, SegmentStream, Step, Stream
+from .layout import CANCEL, WAIT, Block, SegmentStream, Step, Stream
 from .minicpm_encoder import LayoutConfig, MiniCPMEncoder
 
 
@@ -46,7 +46,7 @@ class NativeBackend(DirectBackend):
         self.trace.clear()
         self._frame = None
         self._stream = None
-        self._candidate: tuple[DirectCommand, Block] | None = None
+        self._candidate: tuple[DirectDecision, Block] | None = None
         self._cache = None
         self._next = None
 
@@ -81,10 +81,11 @@ class NativeBackend(DirectBackend):
     def _resolve_delivery(self) -> tuple[Block, ...]:
         if self._candidate is None:
             return ()
-        command, answer = self._candidate
+        decision, answer = self._candidate
         self._candidate = None
         mark = self._stream.used
-        if command.sent_id is None:
+        published = decision.sent_id is not None if isinstance(decision, DirectCommand) else decision.sent_count > 0
+        if not published:
             self._cache.crop(mark)
             return self._stream.commit(None)
         suffix = self._stream.commit(answer)
@@ -132,13 +133,13 @@ class NativeBackend(DirectBackend):
         if isinstance(decision, DirectCommand):
             yield Text(decision.line)
             yield TurnEnd()
-        elif decision is not None:
+        elif isinstance(decision, Listening):
             yield decision
 
-    def propose(self) -> DirectCommand | Listening | None:
+    def propose(self) -> DirectDecision | Listening | None:
         return self._generate(live=True)
 
-    def _generate(self, *, live: bool) -> DirectCommand | Listening | None:
+    def _generate(self, *, live: bool) -> DirectDecision | Listening | None:
         import torch
 
         started = time.perf_counter()
@@ -147,7 +148,7 @@ class NativeBackend(DirectBackend):
             with torch.inference_mode():
                 decision = self._decode(record, live)
                 torch.cuda.synchronize()
-                record.update(line=decision.line if isinstance(decision, DirectCommand) else WAIT,
+                record.update(line=decision.line if isinstance(decision, DirectDecision) else WAIT,
                               cache_tokens=self._cache.get_seq_length(), decode_ms=(time.perf_counter() - started) * 1000)
         except Exception:
             record["invalid"] = True
@@ -155,7 +156,7 @@ class NativeBackend(DirectBackend):
             raise
         return None if record["interrupted"] else decision
 
-    def _decode(self, record: dict, live: bool) -> DirectCommand | Listening:
+    def _decode(self, record: dict, live: bool) -> DirectDecision | Listening:
         import torch
 
         stream = self._stream
@@ -186,9 +187,12 @@ class NativeBackend(DirectBackend):
                 # Only the worker touches KV. A canonical speculative tail can be reused if the channel accepts it.
                 if generated != answer.ids:
                     self._cache.crop(mark)
-                command = DirectCommand(raw)
-                self._candidate = command, answer
-                return command
+                decision = WithdrawInputs(raw) if raw == CANCEL else DirectCommand(raw)
+                self._candidate = decision, answer
+                return decision
+        elif raw == CANCEL:
+            # Offline command replay has no pending inputs and cannot commit a withdrawal.
+            pass
         elif isinstance(stream, SegmentStream):
             canonical, record["invalid"] = stream.finish(raw, generated, interrupted)
             if canonical is None:

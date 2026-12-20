@@ -15,7 +15,7 @@ from native_eval import osworld, osworld_client
 from native_eval.timing import Live
 from sd_server.engine import Engine
 from sd_server.native.backend import NativeBackend
-from sd_server.native.layout import WAIT, SegmentStream, Step, Stream
+from sd_server.native.layout import CANCEL, IGNORE, WAIT, SegmentStream, Step, Stream, training_windows
 from sd_server.session import Session
 
 from test_native_backend import Encoder, setup
@@ -41,7 +41,8 @@ class Playback:
         self.peer._channel.send = lambda raw: self.wire.append(json.loads(raw))
         self.peer.media.video.push(SimpleNamespace(seq=1, width=100, height=50, received_wall=1,
                                                    capture=lambda: (1, "test"), image=lambda: self.frame))
-        self.engine = self.peer.engine = Engine(self.policy, self.peer.media, self.peer._emit_updates, "", self.policy.engine_config())
+        self.engine = self.peer.engine = Engine(self.policy, self.peer.media, self.peer._emit_updates, "",
+                                                self.policy.engine_config(), withdraw_inputs=self.peer._withdraw_inputs)
         self.engine._audio_next = 0
 
     def submit(self, pool, work, *args):
@@ -135,6 +136,139 @@ async def test_new_media_wait_and_invalid_text_are_not_interrupts(live):
     event, = live.wire
     assert event["updates"][0]["command"] == {"type": "computer.sleep", "ms": 25}
     assert event["updates"][0]["input_video_capture_ntp_ms"] == 2208988801000
+
+
+async def test_only_a_complete_native_withdrawal_targets_pending_inputs(live):
+    live.start()
+    await live.step(CANCEL, sent=False)
+    assert not live.wire and not live.policy.trace[-1]["invalid"]
+    await live.step("wait 25")
+    live.message("input.text.append", text=CANCEL)
+    assert await live.step() == [CANCEL]
+    live.policy._stream.encoder.control_ids = {1, ord("~")}
+    for bad in ("<cancel> cmd_1", "<cancel>\nfinish", " <cancel>", "<c~ncel>"):
+        await live.step(bad, sent=False)
+        assert live.policy.trace[-1]["invalid"]
+    for line in ('type "<cancel>"', 'say "<cancel>"', 'drag 1,2', 'release', 'finish'):
+        await live.step(line)
+    assert not any(u["op"] == "cancelled" for e in live.wire for u in e.get("updates", ()))
+    assert [e["updates"][-1]["command"]["text"] for e in live.wire[2:4]] == [CANCEL, CANCEL]
+    await live.step(CANCEL)
+    assert live.wire[-1]["updates"] == [{"op": "cancelled", "command_id": cid} for cid in ("cmd_1", "cmd_2", "cmd_4")]
+    assert live.peer._pending == set(live.engine._described) == {f"cmd_{i}" for i in range(1, 7)}
+    assert not live.peer.log.results and not live.peer.closing
+
+
+async def test_unterminated_withdrawal_does_not_publish(live):
+    live.policy.config = replace(live.policy.config, max_output=len(CANCEL))
+    live.start()
+    await live.step("press a")
+    await live.step(CANCEL, sent=False)
+    assert live.policy.trace[-1]["invalid"] and not live.policy.trace[-1]["terminated"]
+    await live.step()
+    assert len(live.wire) == 1
+
+
+async def test_withdrawal_at_capacity_includes_settle_and_retains_receipts(live):
+    live.start(capacity=3)
+    timing = Live(live.policy, 0.2)
+    timing.sent = {}
+    live.peer.log.sink = lambda kind, event: timing.record(json.dumps(dict(t=1, kind=kind, payload=event)))
+    await live.step("click 200,400")
+    await live.step('type "draft"')
+    described = live.engine._described.copy()
+    await live.step(CANCEL)
+    ids = ["cmd_1", "settle_1", "cmd_2"]
+    assert live.wire[-1] == dict(event_id="event_3", type="computer.commands", batch_seq=3,
+                                 updates=[{"op": "cancelled", "command_id": cid} for cid in ids])
+    assert not live.peer.log.sent_record_failed and list(timing.sent) == ids
+    decision = timing.collect(live.engine, list(timing.sent.values()))["steps"][-1]
+    assert not decision["action"] and not decision["ready_ids"] and decision["emitted"] == 3
+    await live.step(CANCEL, sent=False)
+    assert len(live.wire) == 3 and live.engine._described == described and live.peer._pending == set(ids)
+    await live.step("press tab", sent=False)
+    assert live.wire[-1]["error"]["code"] == "limit_exceeded"
+    live.report("settle_1", "skipped", code="cancelled")
+    assert await live.step("press tab") == []
+    assert live.wire[-1]["updates"][0]["command_id"] == "cmd_4"
+    live.report("cmd_2", "skipped", code="cancelled")
+    live.report("cmd_1", "interrupted", code="cancelled")
+    assert await live.step(CANCEL) == ["Command results: cmd_2 type 5 characters: skipped (cancelled)",
+                                       "Command results: cmd_1 click at 20,20: interrupted (cancelled)"]
+    assert live.wire[-1]["updates"] == [{"op": "cancelled", "command_id": "cmd_4"}]
+    live.report("cmd_4")
+    assert await live.step() == ["Command results: cmd_4 press: succeeded"]
+    assert not live.peer._pending and not live.engine._described and not live.peer.log.rejected
+    assert live.engine.generation == 0
+
+
+async def test_withdrawal_selects_unanswered_inputs_at_write_even_from_older_generations(live):
+    live.start()
+    await live.step("move 1,2")
+    await live.step("press tab")
+    await live.step(CANCEL, sent=False, before_delivery=lambda: live.report("cmd_2", "interrupted", code="user_input"))
+    assert live.engine.generation == 1 and len(live.wire) == 2
+    assert await live.step("scroll 10") == ["Command results: cmd_2 press: interrupted (user_input)"]
+    await live.step("hotkey cmd+a")
+    assert await live.step(CANCEL, before_delivery=lambda: live.report("cmd_3")) == []
+    assert live.wire[-1]["updates"] == [{"op": "cancelled", "command_id": cid} for cid in ("cmd_1", "cmd_4")]
+    live.engine._snapshot(asyncio.Queue(), 1.1)
+    live.message("audio_clear")
+    live.report("cmd_1", "interrupted", code="user_input")
+    live.report("cmd_4", "failed", code="secure_field")
+    assert await live.step() == ["Command results: cmd_3 scroll: succeeded", "Command results: cmd_1 move: interrupted (user_input)",
+                                 "Command results: cmd_4 hotkey: failed (secure_field)"]
+    assert await live.step() == [] and live.engine.generation == 2
+
+
+async def test_only_written_withdrawals_enter_history_and_do_not_cross_connections(live):
+    live.start()
+    await live.step("press tab")
+    channel = live.peer._channel
+    channel.readyState = "closed"
+    await live.step(CANCEL, sent=False)
+    channel.readyState = "open"
+    send, channel.send = channel.send, MagicMock(side_effect=ConnectionError())
+    await live.step(CANCEL, sent=False)
+    channel.send = send
+    assert len(live.wire) == 1
+
+    def clear_after_write(kind, event):
+        if kind == "sent":
+            live.message("audio_clear")
+            raise OSError()
+
+    live.peer.log.sink = clear_after_write
+    await live.step("<c~ncel>")
+    live.peer.log.sink = None
+    assert live.engine.generation == 1 and live.peer.log.sent_record_failed
+    await live.step(CANCEL, sent=False)
+    assert len(live.wire) == 2 and live.wire[-1]["batch_seq"] == 2
+    assert live.wire[-1]["updates"] == [{"op": "cancelled", "command_id": "cmd_1"}]
+    await live.step("press enter")
+    await live.step(CANCEL, sent=False, before_delivery=live.peer._start_close)
+    await live.peer.close()
+    assert len(live.wire) == 3
+    live.start()
+    await live.step(CANCEL, sent=False)
+    await live.step("press tab")
+    assert len(live.wire) == 1 and live.wire[0]["updates"][0]["command_id"] == "cmd_1"
+
+
+async def test_withdrawal_is_supervised_with_its_terminator_and_visible_to_the_next_decision(live):
+    live.start()
+    lines = ("press tab", CANCEL, "press enter")
+    data = []
+    for i, line in enumerate(lines):
+        await live.step(line)
+        data.append((Step(np.empty(0, np.float32), live.frame if i == 0 else None), line))
+    config = live.policy.config
+    encoder = Encoder(None, None, config)
+    window, = training_windows(data, encoder, config.context, config.max_output, layout=config.layout)
+    assert not window.wait_spans
+    assert [t for t in window.labels if t != IGNORE] == [t for line in lines for t in encoder.target(line) + encoder.end]
+    last = len(encoder.readout + encoder.target(lines[-1]) + encoder.end)
+    assert tuple(live.observed) == window.input_ids[:-last]
 
 
 async def test_clear_either_side_of_write_and_late_takeover(live):
@@ -361,6 +495,18 @@ async def world(request, setup, monkeypatch, tmp_path):
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
         playback.policy.close()
+
+
+async def test_osworld_has_no_session_to_publish_or_commit_withdrawals(world):
+    await world.step("press tab")
+    await world.step(CANCEL)
+    assert len(world.writes) == 1
+    world.reply(False)
+    await asyncio.wait_for(world.observed.wait(), 2)
+    assert CANCEL not in await world.step("finish")
+    world.reply(True)
+    reason, timing = await asyncio.wait_for(world.task, 2)
+    assert reason == "done" and [c["id"] for c in timing["commands"]] == ["cmd_1", "cmd_2"]
 
 
 async def test_osworld_keeps_sent_click_and_new_screen_without_inventing_feedback_or_replaying_busy_steps(world):
