@@ -282,7 +282,7 @@ def test_rejects_partial_inconsistent_or_mixed_batches(batches, field):
 
 @pytest.mark.parametrize('version', [pairs.base.REVISION, pairs.OMNI_REVISION, '43c9d014b231474fa7212dbb48a762566c2b255d',
                                      '37561816e66b5b9153b1b64c10968c18c1e6f4a0'])
-def test_other_four_pinned_candidates_and_rejected_calls(batches, version):
+def test_other_pinned_candidates_and_rejected_calls(batches, version):
     run, rows = batches[RIGHT]
     model, adapter = pairs._MODELS[version]
     run['options'].update(adapter=adapter, model_version=version)
@@ -319,6 +319,30 @@ def test_other_four_pinned_candidates_and_rejected_calls(batches, version):
     assert report['models']['right'] == model and report['software_differences'] == ['transformers']
     assert report['full']['right']['stop']['truncated'] == 1
     assert 'private' not in dump(report)
+
+
+def test_qwen35_pair_checks_each_step_against_its_declared_revision(batches):
+    candidates = {
+        LEFT: ('Qwen/Qwen3.5-4B', '851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a'),
+        RIGHT: ('Qwen/Qwen3.5-9B', 'c202236235762e1c871ad0ccb60c8ee5ba337b9a'),
+    }
+    for side, (name, revision) in candidates.items():
+        run, rows = batches[side]
+        run['options']['model_version'] = revision
+        for row in rows.values():
+            for step in row['steps']:
+                step['output']['config_for'] = name
+    report = pairs.compare(LEFT, RIGHT)
+    assert report['models'] == dict(left=candidates[LEFT][0], right=candidates[RIGHT][0])
+    assert report['full']['n'] == 12 and report['single']['n'] == 6
+    last = batches[RIGHT][1][SUITE[-1].task.id]['steps'][-1]['output']
+    last['reasoning_effort'] = 'medium'
+    with pytest.raises(pairs.InvalidBatch, match='visual settings mismatch'):
+        pairs.compare(LEFT, RIGHT)
+    del last['reasoning_effort']
+    last['config_for'] = candidates[LEFT][0]
+    with pytest.raises(pairs.InvalidBatch, match='protocol mismatch at this step'):
+        pairs.compare(LEFT, RIGHT)
 
 
 def test_only_shared_history_requires_identical_visual_prompt(batches):

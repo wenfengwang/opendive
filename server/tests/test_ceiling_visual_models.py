@@ -10,6 +10,7 @@ from PIL import Image
 import pytest
 
 from ceiling import commands, visual_models as visual
+from ceiling.__main__ import arguments
 
 
 class Tokenizer:
@@ -194,8 +195,9 @@ def local(monkeypatch, tmp_path):
                            processor=processor, image=Image.new('RGB', (1280, 720)))
 
 
-@pytest.mark.parametrize('name', ['Qwen/Qwen3.8-27B', 'Qwen/Qwen3.6-27B', 'tencent/UI-Mate-27B'])
+@pytest.mark.parametrize('name', visual.PINS)
 def test_local_only_common_inputs_and_generation(local, name):
+    assert visual._CONFIGS[visual.PINS[name].config_sha256] == name
     visual._CONFIGS[local.digest] = name
     policy = visual.factory(local.path)
     local.lib.AutoProcessor.from_pretrained.assert_called_once_with(local.path, local_files_only=True,
@@ -239,6 +241,56 @@ def test_ui_mate_factory_has_distinct_prompt_and_no_memory(local):
         assert text.endswith('User request: 完成') and ('scroll 400' in text) == bool(history)
 
 
+def test_text_runner_requires_the_revision_for_the_local_config(local):
+    args = ['--arm', 'text', '--exclude', 'index', '--pilot', 'pilot', '--out', 'results',
+            '--gpu-use', 'shared', '--model', str(local.path), '--model-version']
+    unified = ['--adapter', 'ceiling.visual_models:factory']
+    xml = ['--adapter', 'ceiling.visual_models:ui_mate_factory']
+    rev4 = visual.PINS['Qwen/Qwen3.5-4B'].revision
+    rev9 = visual.PINS['Qwen/Qwen3.5-9B'].revision
+    tencent = visual.PINS['tencent/UI-Mate-27B'].revision
+    assert arguments([*args, tencent, *xml]).model_version == tencent
+    visual._CONFIGS[local.digest] = 'Qwen/Qwen3.5-9B'
+    assert arguments([*args, rev9, *unified]).model_version == rev9
+    for invalid in ([rev4, *unified], [rev9[:8], *unified], [rev9, *xml], [tencent, *xml]):
+        with pytest.raises(SystemExit):
+            arguments([*args, *invalid])
+    (local.path / 'config.json').write_bytes(b'{}')
+    with pytest.raises(SystemExit):
+        arguments([*args, rev9, *unified])
+    local.lib.AutoProcessor.from_pretrained.assert_not_called()
+
+
+@pytest.mark.parametrize('options', [
+    ['--arm', 'text'],
+    ['--arm', 'text', '--adapter', 'ceiling.gemma_av:factory'],
+    ['--arm', 'audio', '--audio', 'clips'],
+    ['--arm', 'audio', '--audio', 'clips', '--adapter', 'ceiling.visual_models:factory'],
+    ['--arm', 'live', '--audio', 'clips'],
+])
+def test_matching_visual_revision_requires_an_explicit_visual_text_adapter(local, options):
+    name = 'Qwen/Qwen3.5-9B'
+    visual._CONFIGS[local.digest] = name
+    with pytest.raises(SystemExit):
+        arguments(['--exclude', 'index', '--pilot', 'pilot', '--out', 'results', '--gpu-use', 'shared',
+                   '--model', str(local.path), '--model-version', visual.PINS[name].revision, *options])
+
+
+def test_nonvisual_runs_and_preflight_skip_visual_config_checks(tmp_path, monkeypatch):
+    check = Mock()
+    monkeypatch.setattr(visual, 'config_for', check)
+    common = ['--exclude', 'index', '--pilot', 'pilot', '--model', str(tmp_path), '--model-version']
+    for arm in ('check', 'preflight'):
+        assert arguments([*common, visual.PINS['Qwen/Qwen3.5-9B'].revision, '--arm', arm]).arm == arm
+    run = [*common, 'custom-revision', '--out', 'results', '--gpu-use', 'shared']
+    assert arguments([*run, '--arm', 'text']).adapter == 'ceiling.minicpm:factory'
+    for arm in ('text', 'audio'):
+        audio = ['--audio', 'clips'] if arm == 'audio' else []
+        assert arguments([*run, '--arm', arm, *audio, '--adapter', 'custom:factory']).adapter == 'custom:factory'
+    assert arguments([*run, '--arm', 'live', '--audio', 'clips']).adapter is None
+    check.assert_not_called()
+
+
 def test_factory_fails_closed_before_model_load(local):
     visual._CONFIGS[local.digest] = 'Qwen/Qwen3.6-27B'
     with pytest.raises(ValueError):
@@ -265,8 +317,11 @@ def test_no_audio_history_injection_or_wrong_frame(local):
     local.net.generate.assert_not_called()
 
 
+@pytest.mark.parametrize('name', visual.PINS)
 @pytest.mark.parametrize('extra', [True, False])
-def test_template_drift_fails_before_generation(local, extra):
+def test_template_drift_fails_before_generation(local, extra, name):
+    visual._CONFIGS[local.digest] = name
+
     def changed(*args, **kwargs):
         prompt = rendered(*args, **kwargs)
         if extra:

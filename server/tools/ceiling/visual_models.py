@@ -1,22 +1,19 @@
 """Probe the visual performance ceiling with complete text requests in the lab only.
 Do not use with speech, production services or formal evaluations.
 
-Add server/tools to PYTHONPATH and pass the following to the research runner for all three
-models in the main comparison:
-    --adapter ceiling.visual_models:factory --model /path/to/trusted/local/snapshot
+Add server/tools to PYTHONPATH and use the same text adapter for all five visual snapshots:
+    --arm text --adapter ceiling.visual_models:factory --model "$MODEL" --model-version "$REV"
 For Tencent only, you can also run :ui_mate_factory. Report its results separately: it borrows
 only the single-call format from Tencent/UI-Mate@1cb9e1e44ce856e23b593992b02efbd489943fcb.
 It does not reproduce the official prompt, history, sampling, executor or scores. Never count
 finish as proof of task success.
 
 Offline runs require one BF16-capable CUDA GPU, torch, torchvision, accelerate and Transformers
-(API checked against 5.8.0). Use only original safetensors snapshots. The caller must verify the
-weights; the config digest identifies the configuration only:
-Qwen/Qwen3.8-27B@37561816e66b5b9153b1b64c10968c18c1e6f4a0
-Qwen/Qwen3.6-27B@1cda14dd71a3f47115850eb790f416f165da1cb5
-tencent/UI-Mate-27B@3ade2378fc84032d5017c1a9c93c4eaa77d65e57
+(API checked against 5.8.0). Use only original, read-only safetensors snapshots. Set REV to the
+full revision in PINS. The config digest identifies the configuration, not the weights. The
+caller must independently verify the snapshot.
 
-Static inspection confirmed that all three main runs prefill <think> without a system message.
+The unified prompt must prefill <think> without a system message.
 Only Qwen3.8 explicitly sets medium to omit the extra instruction added by the default xhigh.
 The adapter checks the rendered template character for character. prompt_sha256 hashes the
 prompt before image placeholder expansion. The separate Tencent adapter adds a system message
@@ -38,6 +35,7 @@ import re
 import time
 from collections.abc import Callable
 from pathlib import Path
+from typing import NamedTuple
 
 import numpy as np
 from PIL import Image
@@ -45,11 +43,28 @@ from PIL import Image
 from . import commands
 
 
-_CONFIGS = {
-    '191e0af232104ed8b65258cf3fb2b842e288008baca7633c11b82a1ac7203aab': 'Qwen/Qwen3.8-27B',
-    '69db4eb7196bc8190813231b3018ca05d8c2e3abc7b1af19d55c157af44a9d9c': 'Qwen/Qwen3.6-27B',
-    'f6e4547010fc79dd7815939657317abcbf09f71ae83bb0fdb7acaadad97e927f': 'tencent/UI-Mate-27B',
+class _Pin(NamedTuple):
+    revision: str
+    config_sha256: str
+    reasoning_effort: str | None = None
+
+
+ADAPTER = 'ceiling.visual_models:factory'
+UI_MATE_ADAPTER = 'ceiling.visual_models:ui_mate_factory'
+_UI_MATE_NAME = 'tencent/UI-Mate-27B'
+PINS = {
+    'Qwen/Qwen3.5-4B': _Pin('851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a',
+                            'ddc63e1c717afa86c865bb5e01313d89d72bb53b97ad4a8a03ba8510c0621670'),
+    'Qwen/Qwen3.5-9B': _Pin('c202236235762e1c871ad0ccb60c8ee5ba337b9a',
+                            'd0883072e01861ed0b2d47be3c16c36a8e81c224c7ffaa310c6558fb3f932b05'),
+    'Qwen/Qwen3.8-27B': _Pin('37561816e66b5b9153b1b64c10968c18c1e6f4a0',
+                             '191e0af232104ed8b65258cf3fb2b842e288008baca7633c11b82a1ac7203aab', 'medium'),
+    'Qwen/Qwen3.6-27B': _Pin('1cda14dd71a3f47115850eb790f416f165da1cb5',
+                             '69db4eb7196bc8190813231b3018ca05d8c2e3abc7b1af19d55c157af44a9d9c'),
+    _UI_MATE_NAME: _Pin('3ade2378fc84032d5017c1a9c93c4eaa77d65e57',
+                        'f6e4547010fc79dd7815939657317abcbf09f71ae83bb0fdb7acaadad97e927f'),
 }
+_CONFIGS = {pin.config_sha256: name for name, pin in PINS.items()}
 _LIMIT = 4096
 _EOS = {248046: 'im_end', 248044: 'endoftext'}
 _UI_MATE = """Act on the current screenshot for the complete request. History contains only executed
@@ -173,12 +188,17 @@ def _prompt(processor, request: str, history: tuple[str, ...], ui_mate: bool, op
     return prompt
 
 
-def _load(model: Path, ui_mate: bool, *, actions=commands.DESKTOP) -> Callable:
-    directory = model.resolve(strict=True)
+def config_for(directory: Path, *, ui_mate: bool) -> str:
     digest = hashlib.sha256((directory / 'config.json').read_bytes()).hexdigest()
     name = _CONFIGS.get(digest)
-    if not name or (ui_mate and name != 'tencent/UI-Mate-27B'):
-        raise ValueError('Expected a pinned local visual checkpoint for this protocol')
+    if not name or (ui_mate and name != _UI_MATE_NAME):
+        raise ValueError('Expected a pinned local visual configuration for this protocol')
+    return name
+
+
+def _load(model: Path, ui_mate: bool, *, actions=commands.DESKTOP) -> Callable:
+    directory = model.resolve(strict=True)
+    name = config_for(directory, ui_mate=ui_mate)
 
     import torch
     from transformers import AutoProcessor, Qwen3_5ForConditionalGeneration
@@ -188,8 +208,8 @@ def _load(model: Path, ui_mate: bool, *, actions=commands.DESKTOP) -> Callable:
     net = Qwen3_5ForConditionalGeneration.from_pretrained(
         directory, **local, dtype=torch.bfloat16, use_safetensors=True, device_map={'': 'cuda:0'},
     ).eval()
-    # Qwen3.8's default xhigh adds a model-specific instruction; medium adds none.
-    options = {'reasoning_effort': 'medium'} if name == 'Qwen/Qwen3.8-27B' else {}
+    effort = PINS[name].reasoning_effort
+    options = {'reasoning_effort': effort} if effort else {}
 
     def policy(*, image: Image.Image, request: str | np.ndarray, history: tuple[str, ...]) -> dict:
         if not isinstance(request, str) or not request.strip():

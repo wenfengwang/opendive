@@ -13,6 +13,7 @@ from tempfile import TemporaryDirectory
 
 from native_data.episode import dump, require
 
+from . import visual_models
 from .cases import cases
 from .inputs import PRESET_CONDITION, prepare
 from .loop import Desk, episode
@@ -46,6 +47,17 @@ def arguments(argv=None):
         p.error('no --audio in text arm')
     if args.adapter and args.arm not in ('text', 'audio'):
         p.error('--adapter is only for full inputs')
+    visual_adapter = args.adapter in (visual_models.ADAPTER, visual_models.UI_MATE_ADAPTER)
+    visual_revision = any(args.model_version == pin.revision for pin in visual_models.PINS.values())
+    if args.arm in ('text', 'audio', 'live') and (visual_adapter or visual_revision):
+        if args.arm != 'text' or not visual_adapter:
+            p.error('pinned visual models require --arm text and an explicit visual --adapter')
+        try:
+            name = visual_models.config_for(args.model, ui_mate=args.adapter == visual_models.UI_MATE_ADAPTER)
+        except (OSError, ValueError):
+            p.error('expected a pinned local visual configuration for this adapter')
+        if args.model_version != visual_models.PINS[name].revision:
+            p.error('--model-version does not match the local visual configuration')
     if args.arm in ('text', 'audio'):
         args.adapter = args.adapter or 'ceiling.minicpm:factory'
     return args
