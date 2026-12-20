@@ -2,9 +2,9 @@ import { Geist } from "next/font/google";
 import "./globals.css";
 
 const geist = Geist({ subsets: ["latin"], display: "swap" });
-const title = "OpenDive — The open-source OpenAI Skydive alternative for macOS";
+const title = "OpenDive — Open-source framework for full-duplex computer use";
 const description =
-  "OpenDive is an open-source alternative to OpenAI Skydive: a macOS voice and screen agent that streams live audio and video, not screenshots.";
+  "OpenDive is an open-source framework for native full-duplex computer use, from data collection and training to real-time inference and end-to-end evaluation.";
 const image = { url: "/og.jpg", width: 1200, height: 630, alt: "A skydiver in orange above a sea of clouds" };
 
 export const metadata = {
@@ -13,11 +13,13 @@ export const metadata = {
   description,
   keywords: [
     "OpenDive",
-    "open source OpenAI Skydive",
-    "OpenAI Skydive alternative",
-    "open-source Skydive",
-    "voice controlled computer use agent",
-    "computer use agent for Mac",
+    "native full-duplex models",
+    "computer use",
+    "open-source framework",
+    "data collection",
+    "model training",
+    "real-time inference",
+    "end-to-end evaluation",
   ],
   applicationName: "OpenDive",
   alternates: { canonical: "/" },
