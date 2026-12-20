@@ -187,6 +187,21 @@ async def blocked(native):
     return native
 
 
+async def test_session_delivers_one_withdrawal_at_capacity_and_only_real_receipts(native):
+    await native.send(MOVE)
+    await native.send(TYPE)
+    (await native.step("<cancel>")).check(MOVE, TYPE)
+    event = await asyncio.wait_for(native.wire.get(), 2)
+    assert event["updates"] == [{"op": "cancelled", "command_id": cid} for cid in ("cmd_1", "cmd_2")]
+    native.report(0, "interrupted", code="cancelled")
+    native.report(1, "skipped", code="cancelled")
+    observation = await native.send(TAB)
+    assert observation.sent == (MOVE, TYPE)
+    assert observation.model_input == observation.history == (MOVE, TYPE, "<cancel>")
+    assert observation.results == ("Command results: cmd_1 move: interrupted (cancelled)",
+                                   "Command results: cmd_2 type 5 characters: skipped (cancelled)")
+
+
 async def test_fresh_observation_reaches_model_without_waiting_for_capacity(blocked):
     (await blocked.step()).check(MOVE, TYPE)
 

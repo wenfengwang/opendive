@@ -24,6 +24,9 @@ POINTER_PRESS_COMMANDS = frozenset({"computer.click", "computer.drag"})
 # The client refuses keyboard input (`opendive_frontmost`) while OpenDive is the active app, checked when the command
 # starts. A press that brings another app forward takes effect only after the client's main run loop turns.
 KEYBOARD_COMMANDS = frozenset({"computer.text", "computer.press", "computer.hotkey", "computer.hold"})
+WITHDRAWABLE_INPUTS = KEYBOARD_COMMANDS | POINTER_PRESS_COMMANDS | {
+    "computer.move", "computer.scroll", "computer.type", "computer.sleep", "computer.wait",
+}
 FOCUS_SETTLE_MS = 200
 # The client reports "no reply" when no event at all arrives within 15 s of the end of the user's speech.
 SILENCE_RECEIPT_SECONDS = 5.0

@@ -7,8 +7,8 @@ commands ran; such a frame starts the next unit at once instead of at its bounda
 held while a command the client was sent has not reported, at most that long after the newest result, so the backend
 answers the end of a batch rather than its middle.
 
-Direct backends try to publish one complete command within the unit. Streaming updates leave through one ordered
-outbox. A `ground` update waits there while the grounder finds its description on
+Direct backends can publish one command or request withdrawal of pending inputs within the unit.
+Streaming updates leave through one ordered outbox. A `ground` update waits there while the grounder finds its description on
 the full-resolution frame the command was decided from; everything behind it waits too, so commands keep the order
 the model wrote them in. An interrupt starts a new generation and whatever the old one still held is dropped.
 
@@ -34,7 +34,7 @@ from .clocks import unix_to_ntp_ms
 from .feedback import describe, format_results
 from .grounding.base import Grounder
 from .media import MediaIngest, VideoFrame
-from .model.backend import DirectBackend, DirectCommand, Listening, StreamingBackend, Text, TurnEnd
+from .model.backend import DirectBackend, DirectCommand, Listening, StreamingBackend, Text, TurnEnd, WithdrawInputs
 from .model.commandlang import CommandParser, FrameRef, place
 from .protocol import CommandResult
 from .track import aim
@@ -113,6 +113,7 @@ class Engine:
     grounder: Grounder | None = None
     clock: Callable[[], float] = time.time
     silent: Callable[[], None] | None = None
+    withdraw_inputs: Callable[[FrameRef], Awaitable[int]] | None = field(default=None, kw_only=True)
     parser: CommandParser = field(default_factory=CommandParser)
     timings: list[UnitTiming] = field(default_factory=list)
     skipped_units: int = 0
@@ -391,10 +392,18 @@ class Engine:
             if isinstance(event, Listening):
                 timing.listened = True
                 await self._send(self.parser.finish_line(), timing, *decided)
-            elif isinstance(event, DirectCommand):
+            elif isinstance(event, (DirectCommand, WithdrawInputs)):
                 timing.first_text_ms = (at - started) * 1000
                 timing.text = event.line
-                await self._send(self.parser.direct(event.line, ref), timing, *decided, direct=event)
+                try:
+                    if isinstance(event, DirectCommand):
+                        await self._send(self.parser.direct(event.line, ref), timing, *decided, direct=event)
+                    elif self.withdraw_inputs is not None:
+                        event.sent_count = await self.withdraw_inputs(ref)
+                        timing.emitted = event.sent_count
+                except Exception:
+                    timing.failed = True
+                    raise
             elif isinstance(event, Text):
                 if timing.first_text_ms is None:
                     timing.first_text_ms = (at - started) * 1000
@@ -424,12 +433,7 @@ class Engine:
         if direct is None:
             self._outbox.put_nowait((self.generation, updates, ref, image))
             return
-        try:
-            sent = await self.emit(updates, ref)
-        except Exception:
-            timing.failed = True
-            raise
-        if sent is True:
+        if await self.emit(updates, ref) is True:
             ready = updates[-1]
             direct.sent_id = ready["command_id"]
             self._described[direct.sent_id] = describe(ready["command"])

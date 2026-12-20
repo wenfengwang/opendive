@@ -56,6 +56,13 @@ class SessionLog:
             self.sink(kind, payload)
 
 
+@dataclass
+class _Issued:
+    generation: int
+    kind: str
+    withdrawal_batch: int | None = None
+
+
 class Session:
     def __init__(
         self,
@@ -97,7 +104,7 @@ class Session:
             "", ordered=True, negotiated=True, id=protocol.DATA_CHANNEL_ID
         )
         self._tasks: set[asyncio.Task] = set()
-        self._issued: dict[str, int] = {}
+        self._issued: dict[str, _Issued] = {}
         self._script_generation = 0
         self._pending_changed = asyncio.Event()
         self._seen_event_ids: set[str] = set()
@@ -243,7 +250,7 @@ class Session:
         await self.media.wait_ready()
         self.engine = Engine(
             self._backend, self.media, self._emit_updates, self._system_prompt, self._engine_config, self._grounder, clock=self._clock,
-            silent=self._model_silent,
+            silent=self._model_silent, withdraw_inputs=self._withdraw_inputs,
         )
         if self.log.context:
             self.engine.add_text(f"User context: {self.log.context}")
@@ -309,6 +316,14 @@ class Session:
             out.append(update)
         return out
 
+    async def _withdraw_inputs(self, ref: FrameRef) -> int:
+        # Changing generations revokes proposals, not inputs already queued on the peer.
+        updates = [{"op": "cancelled", "command_id": cid} for cid, entry in self._issued.items()
+                   if entry.kind in protocol.WITHDRAWABLE_INPUTS and entry.withdrawal_batch is None]
+        if not updates or not await self._emit_updates(updates, ref):
+            return 0
+        return len(updates)
+
     async def _emit_updates(self, updates: list[dict[str, Any]], ref: FrameRef | None) -> bool:
         generation = self._generation
         warned = False
@@ -333,14 +348,19 @@ class Session:
         if not self._send({"type": "computer.commands", "batch_seq": self._batch_seq + 1, "updates": planned}):
             return False
         self._batch_seq += 1
-        self._issued.update(dict.fromkeys(issued, generation))
         self._settles.update(issued.difference(u["command_id"] for u in updates))
         for u in planned:
-            if u["op"] == "ready" and (kind := u["command"]["type"]) not in protocol.DRAWING_COMMANDS:
-                self._last_press = u["command_id"] if kind in protocol.POINTER_PRESS_COMMANDS else None
-                self._last_press_answered = None
+            cid = u["command_id"]
+            if u["op"] == "ready":
+                kind = u["command"]["type"]
+                self._issued[cid] = _Issued(generation, kind)
+                if kind not in protocol.DRAWING_COMMANDS:
+                    self._last_press = cid if kind in protocol.POINTER_PRESS_COMMANDS else None
+                    self._last_press_answered = None
+            elif u["op"] == "cancelled" and cid in self._issued:
+                self._issued[cid].withdrawal_batch = self._batch_seq
             self.log.command_frames.append({
-                "command_id": u["command_id"], "op": u["op"], "batch_seq": self._batch_seq,
+                "command_id": cid, "op": u["op"], "batch_seq": self._batch_seq,
                 "frame_seq": ref.seq if ref else None,
                 "capture_ntp_ms": u.get("input_video_capture_ntp_ms"),
                 "capture_basis": ref.basis if ref else None,
@@ -383,8 +403,8 @@ class Session:
             self.log.results.extend(results)
             interrupt = False
             for result in results:
-                generation = self._issued.pop(result.command_id)
-                if generation == self._generation and (
+                entry = self._issued.pop(result.command_id)
+                if entry.generation == self._generation and (
                     (result.status == "interrupted" and result.code != "cancelled")
                     or (result.status == "skipped" and result.code == "user_input")
                 ):
