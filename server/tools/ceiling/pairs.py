@@ -1,4 +1,4 @@
-"""只读配对两个完整的 ceiling --arm text 目录，输出去敏 JSON。"""
+"""Pair two complete ceiling --arm text runs without modifying their directories and emit sanitized JSON."""
 
 import argparse
 import json
@@ -72,7 +72,7 @@ def _read(root, name, task=None):
 
 def _unique(items):
     obj = dict(items)
-    _check(len(obj) == len(items), 'JSON 有重复字段')
+    _check(len(obj) == len(items), 'duplicate JSON field')
     return obj
 
 
@@ -93,27 +93,27 @@ def _image(root, task):
 def _header(run, suite):
     opts, proof = run['options'], run['inputs']
     _check(run['complete'] is True and run['active'] is None and run['ended'] >= run['started']
-           and run['renderer'] and run['peak_allocated_bytes'].keys() == run['tasks'].keys(), '批次未完成')
+           and run['renderer'] and run['peak_allocated_bytes'].keys() == run['tasks'].keys(), 'incomplete batch')
     _check(opts['arm'] == 'text' and opts['audio'] is None and opts['preset_index_sha256'] is None
-           and 'speech' not in proof and 'native_layout' not in run and 'local_ice_candidates' not in run, '不是纯文字臂')
-    _check(proof['suite'] == LOCK and run['tasks'] == {c.task.id: c.task.utterance for c in suite}, '套题或指令不符')
+           and 'speech' not in proof and 'native_layout' not in run and 'local_ice_candidates' not in run, 'expected a text-only arm')
+    _check(proof['suite'] == LOCK and run['tasks'] == {c.task.id: c.task.utterance for c in suite}, 'task suite or request mismatch')
     _check(_sha(proof['exclude']) and isinstance(opts['reserve_voice'], list) and len(proof['recorded']) == len(opts['recorded'])
-           and all(p['episodes'] > 0 and _sha(p['sha256']) for p in [proof['pilot'], *proof['recorded']]), '隔离证据不全')
+           and all(p['episodes'] > 0 and _sha(p['sha256']) for p in [proof['pilot'], *proof['recorded']]), 'incomplete evidence of data isolation')
     model, adapter = _MODELS.get(opts['model_version'], (None, None))
     _check(model and opts['model'].strip() and opts['adapter'] == adapter
-           and run['audio_supported'] is (adapter != _VISUAL), '模型版本或动作协议不符')
+           and run['audio_supported'] is (adapter != _VISUAL), 'model revision or action protocol mismatch')
     _check(run['gpu'].strip() and opts['gpu_use'] in ('shared', 'exclusive') and run['commit'].strip()
            and not run['commit'].endswith('+dirty') and all(run['versions'][k] for k in ('python', 'torch', 'transformers')),
-           '运行条件不全')
+           'incomplete run environment details')
     return model
 
 
 def _decision(output, model, adapter, before):
     kind = classify(output.copy())
     _check(kind in _KINDS and type(output['new_tokens']) is type(output['max_new_tokens']) is int
-           and (output['max_new_tokens'] == 4096 or adapter == _MINI), '决策或预算不符')
+           and (output['max_new_tokens'] == 4096 or adapter == _MINI), 'invalid decision or token budget')
     rejected = output['new_tokens'] == 0 and output.get('unsupported') is True
-    _check(_sha(output.get('generation_sha256')) or (adapter == _GEMMA and rejected), '生成记录缺失')
+    _check(_sha(output.get('generation_sha256')) or (adapter == _GEMMA and rejected), 'missing generation record')
     _check(output.get('protocol') == ('unified' if adapter == _VISUAL else None)
            and output.get('config_for') == (model if adapter == _VISUAL else None)
            and output.get('enable_thinking') is (None if adapter == _OMNI else True)
@@ -121,23 +121,23 @@ def _decision(output, model, adapter, before):
            and output.get('do_sample', False) is False and output.get('num_beams', 1) == 1
            and ('template_sha256' in output) == (adapter == _MINI)
            and ('revision' not in output or adapter == _OMNI and output['revision'] == OMNI_REVISION),
-           '逐步模型、思考、输入或动作协议不符')
+           'model, thinking mode, input or action protocol mismatch at this step')
     if adapter == _VISUAL:
         _check(output['image_grid_thw'] == [1, 44, 80] and _sha(output['prompt_sha256'])
-               and output.get('reasoning_effort') == ('medium' if model == 'Qwen/Qwen3.8-27B' else None), '视觉条件不符')
+               and output.get('reasoning_effort') == ('medium' if model == 'Qwen/Qwen3.8-27B' else None), 'visual settings mismatch')
     elif adapter == _MINI:
         _check(output['use_tts_template'] is True and output['do_sample'] is False and output['num_beams'] == 1
-               and _sha(output['template_sha256']), '模板或解码条件不符')
+               and _sha(output['template_sha256']), 'template or decoding settings mismatch')
     elif adapter == _OMNI and not rejected:
         _check(output['revision'] == OMNI_REVISION and output['audio_samples'] == 0
-               and output['rgb_sha256'] == before.get('rgb_sha256'), '输入或快照版本不符')
+               and output['rgb_sha256'] == before.get('rgb_sha256'), 'input or snapshot revision mismatch')
     elif adapter == _GEMMA:
-        _check('thinking_tokens' in output or rejected, '思考模式记录不符')
+        _check('thinking_tokens' in output or rejected, 'inconsistent thinking mode record')
     if kind in ('action', 'finish'):
         _check(output['raw'].strip(' \r\n') == output['line'] and (output['line'] == 'finish') == (kind == 'finish')
-               and not output.get('boundary_error'), '非统一动作原文')
+               and not output.get('boundary_error'), 'raw output does not match the unified action format')
     else:
-        _check(output['line'] is None, '非动作却记录了命令')
+        _check(output['line'] is None, 'command recorded for a non-action output')
     return kind
 
 
@@ -148,9 +148,9 @@ def _view(case, view):
            and state['modal'] in (None, 'confirm') and isinstance(state['removed'], list) and type(state['early']) is int
            and state['values']['mode'] in ('m0', 'm1', 'm2')
            and all(type(state['values'][k]) is type(v) for k, v in case.page.init.items() if k in state['values']),
-           '页面或状态不符')
+           'page or state mismatch')
     progress = case.progress(Obs(state, view['rects']))
-    _check(dump(progress) == dump(view['progress']), '进度与实际状态不符')
+    _check(dump(progress) == dump(view['progress']), 'recorded progress does not match the actual state')
     return progress['done']
 
 
@@ -171,65 +171,65 @@ def _episode(case, row, model, adapter):
     single = task.level == '1'
     limit = 1 if single else 24
     _check(row['task'] == task.id and row['lang'] == task.lang and row['group'] == ('single' if single else 'full')
-           and 1 <= len(steps) <= limit and 'commands' not in row and 'timing' not in row, '题目、组别或步数不符')
+           and 1 <= len(steps) <= limit and 'commands' not in row and 'timing' not in row, 'task, group or step count mismatch')
     done = _view(case, view)
-    _check(not done and _reset(case.page, view['state']), '页面起始状态未重置')
+    _check(not done and _reset(case.page, view['state']), 'initial page state was not reset')
     actions = 0
     for i, step in enumerate(steps, 1):
         out = step['output']
         kind = _decision(out, model, adapter, view)
-        _check(kind == step['kind'] and step['input'] == view['frame'] == f'{i-1:02}.png', '输入帧或输出类别不符')
+        _check(kind == step['kind'] and step['input'] == view['frame'] == f'{i-1:02}.png', 'input frame or output kind mismatch')
         if kind != 'action':
-            _check(i == len(steps) and not {'command', 'execution', 'after'}.intersection(step), '非动作后仍有操作')
+            _check(i == len(steps) and not {'command', 'execution', 'after'}.intersection(step), 'execution continued after a non-action output')
             stop = 'premature_finish' if kind == 'finish' and not done else kind
             break
         cmd = parse(out['line'], SCREEN)
         if 'at' in cmd:
             cmd['at'] = [clamp(x, n) for x, n in zip(cmd['at'], SCREEN, strict=True)]
-        _check(dump(cmd) == dump(step['command']) and step['execution']['status'] == 'succeeded', '动作或执行证据不符')
+        _check(dump(cmd) == dump(step['command']) and step['execution']['status'] == 'succeeded', 'action or execution record mismatch')
         previous, view = view['state'], step['after']
-        _check(view['frame'] == f'{i:02}.png' and (not view.get('rgb_sha256') or _sha(view['rgb_sha256'])), '动作后帧记录不符')
+        _check(view['frame'] == f'{i:02}.png' and (not view.get('rgb_sha256') or _sha(view['rgb_sha256'])), 'post-action frame record mismatch')
         done = _view(case, view)
         state = view['state']
-        _check(state['values'].keys() >= previous['values'].keys(), '已加载的字段从页面记录中消失')
+        _check(state['values'].keys() >= previous['values'].keys(), 'previously loaded fields disappeared from the page record')
         if state['pressed'] == previous['pressed']:
-            _check(dump(state['submits']) == dump(previous['submits']), '提交快照无故改变')
+            _check(dump(state['submits']) == dump(previous['submits']), 'submission snapshot changed without a new button press')
         else:
             snapshot = {k: state['values'][k] for k in case.page.init if k in state['values']}
             _check(previous['modal'] == 'confirm' and state['modal'] is None and 'at' in cmd
                    and state['pressed'] == [*previous['pressed'], 'save'] and dump(state['submits']) == dump({'save': snapshot}),
-                   '确认次数或提交快照不符')
+                   'confirmation count or submission snapshot mismatch')
         actions += 1
     else:
-        _check(actions == limit, '操作轨迹提前中断')
+        _check(actions == limit, 'action trace ended early')
         stop = 'single_step' if single else 'step_limit'
     _check(row['success'] is done and row['stop'] == stop and row['actions'] == actions
            and row['no_legal_output'] is (not actions and kind != 'finish')
-           and row['new_tokens'] == sum(s['output']['new_tokens'] for s in steps), '终态、停止原因或调用统计不符')
+           and row['new_tokens'] == sum(s['output']['new_tokens'] for s in steps), 'final state, stop reason or call statistics mismatch')
     if not single:
         verified = diagnose(case, row)
-        _check('unknown_step' not in verified and dump(row['outcome']) == dump(verified), '行为诊断与轨迹不符')
+        _check('unknown_step' not in verified and dump(row['outcome']) == dump(verified), 'behavior diagnosis does not match the trace')
 
 
 def _batch(root, suite, side):
-    where = '批次'
+    where = 'batch'
     try:
         run = json.loads(_read(root, 'run.json'), object_pairs_hook=_unique)
         model = _header(run, suite)
         rows, images = {}, {}
         for i, case in enumerate(suite, 1):
-            where = f'第 {i} 局'
+            where = f'episode {i}'
             task = case.task.id
             row = json.loads(_read(root, 'episode.json', task), object_pairs_hook=_unique)
             _episode(case, row, model, run['options']['adapter'])
             rows[task], images[task] = row, _image(root, task)
-        where = '汇总'
-        _check(dump(summarize(list(rows.values()))) == dump(run['summary']), '批次汇总与逐局不符')
+        where = 'summary'
+        _check(dump(summarize(list(rows.values()))) == dump(run['summary']), 'batch summary does not match individual episodes')
         return run, model, rows, images
     except InvalidBatch as exc:
-        raise InvalidBatch(f'{side}{where}：{exc}') from None
+        raise InvalidBatch(f'{side} {where}: {exc}') from None
     except (OSError, ValueError, TypeError, KeyError, AttributeError, IndexError, OverflowError, RecursionError):
-        raise InvalidBatch(f'{side}{where}：缺失或格式不符') from None
+        raise InvalidBatch(f'{side} {where}: missing or malformed data') from None
 
 
 def _mismatch(starts):
@@ -329,7 +329,7 @@ def _report(suite, batches):
 
     details, pairs = [], []
     for a, b in pages.values():
-        _check(a.page.spec == b.page.spec and a.submission != b.submission, '双目标定义不符')
+        _check(a.page.spec == b.page.spec and a.submission != b.submission, 'inconsistent dual-target definitions')
         sorts = set.intersection(*({g for stage in c.page.stages for g in stage if isinstance(g, gen.Sort)} for c in (a, b)))
         detail = dict(lang=a.task.lang, shared_sort_goal=bool(sorts))
         starts, solved = [], []
@@ -356,18 +356,18 @@ def _report(suite, batches):
 
 
 def compare(left: Path, right: Path) -> dict:
-    """按传入目录顺序比较两个候选；批次证据不全或协议不符时抛出 InvalidBatch。"""
+    """Compare candidates in directory order. Raise InvalidBatch for incomplete batch evidence or a protocol mismatch."""
     suite = cases()
-    _check(fingerprint(suite) == LOCK, '本地套题未锁定')
-    a, left_model, left_rows, left_images = _batch(left, suite, '左侧')
-    b, right_model, right_rows, right_images = _batch(right, suite, '右侧')
-    _check(left_model != right_model, '需要两个不同的候选基模')
+    _check(fingerprint(suite) == LOCK, 'local task suite does not match the locked fingerprint')
+    a, left_model, left_rows, left_images = _batch(left, suite, 'left')
+    b, right_model, right_rows, right_images = _batch(right, suite, 'right')
+    _check(left_model != right_model, 'expected two distinct candidate base models')
     _check(all(a[k] == b[k] for k in ('gpu', 'commit', 'inputs'))
-           and all(a['options'][k] == b['options'][k] for k in ('gpu_use', 'reserve_voice')), '实验条件或隔离证据不一致')
+           and all(a['options'][k] == b['options'][k] for k in ('gpu_use', 'reserve_voice')), 'experimental conditions or data isolation evidence differ')
     if a['options']['adapter'] == b['options']['adapter'] == _VISUAL:
         for task, row in left_rows.items():
             for x, y in zip(row['steps'], right_rows[task]['steps']):
-                _check(x['output']['prompt_sha256'] == y['output']['prompt_sha256'], '相同请求和历史的视觉提示摘要不符')
+                _check(x['output']['prompt_sha256'] == y['output']['prompt_sha256'], 'visual prompt digest mismatch for identical requests and histories')
                 if x['output']['line'] != y['output']['line']:
                     break
     differences = [k for k in ('python', 'torch', 'transformers', 'torchaudio', 'minicpmo-utils', 'peft', 'aiortc', 'piper-tts')
@@ -378,8 +378,8 @@ def compare(left: Path, right: Path) -> dict:
 
 def main(argv=None):
     parser = argparse.ArgumentParser(prog='ceiling.pairs', description=__doc__, allow_abbrev=False)
-    parser.add_argument('left', type=Path, help='左侧候选批次目录（含 run.json）')
-    parser.add_argument('right', type=Path, help='右侧候选批次目录（含 run.json）')
+    parser.add_argument('left', type=Path, help='batch directory for the left candidate (contains run.json)')
+    parser.add_argument('right', type=Path, help='batch directory for the right candidate (contains run.json)')
     args = parser.parse_args(argv)
     try:
         print(dump(compare(args.left, args.right)), end='')

@@ -1,120 +1,120 @@
-# X1 改动的移植和键盘任务回退的原因（x1b）
+# Porting the X1 changes and explaining the regression on keyboard tasks (x1b)
 
-**路线已放弃，以下为存档。** owner 决定放弃级联流水线路线（识别 → 判断说完 → 执行器），本记录的实验在第二轮中途停止，留出集没有跑。
+**This approach has been abandoned. The record below is archived.** The owner decided to drop the cascade pipeline (recognition → end-of-turn detection → executor). The experiments documented here stopped midway through the second round. The held-out set was never run.
 
-[X1 失败分析](x1-failures.md) · [X1 改进结果](x1-results.md) · [第一轮评测](eval1.md) · [成绩单](SCOREBOARD.md)
+The original X1 failure analysis and improvement results are not included here. See [First-round evaluation](eval1.md) · [Scorecard](SCOREBOARD.md)
 
-对象：级联加 Qwen3.8（MTP）这一组的执行器（看识别文字和截图、写命令的那个模型）。X1 给它加了工作指南、拖动命令、后续调用前等画面静止（settle）、后续调用重复用户请求（recall）、960 像素截图；整体没有提高，拖动、等待、遮挡这几类变好，靠键盘完成的任务（编辑器、文件管理器）变差。这份记录说明这些改动怎样以开关合入，以及键盘任务变差的原因。
+Scope: the executor in the cascade with Qwen3.8 (MTP), the model that reads the transcript and screenshot and writes commands. X1 added an operating guide, drag commands, a wait for the screen to stabilize before follow-up calls (settle), repetition of the user's request on follow-up calls (recall), and 960-pixel screenshots. Overall performance did not improve. Dragging, waiting, and handling obstructions improved, but tasks that relied on the keyboard (editor, file manager) got worse. This record explains how those changes were integrated behind switches and why keyboard tasks regressed.
 
-## 一、结论
+## 1. Conclusions
 
-- **移植完成，全部开关默认关。** 默认关时执行器提示词与原来逐字相同；工作指南打开时与 X1 最后一版逐字相同。已合入 sd-server（275192d）。
-- **键盘任务变差有三个原因，按影响大小：**
-  1. **960 像素截图让文件管理器顶部的细菜单栏点不准。** 同一指南下把截图换回 1280 像素，文件管理器任务明显回升。
-  2. **后续调用在一批命令还没做完时就开始，看到的是半截画面；加上重复请求后，模型常在半截画面上回答 none，之后不再看。** 这是测试台和后端之间的时序问题，不是指南本身；新加的引擎开关（结果等同一批命令都回报再交给模型）让这类结束从 18 局降到 0 局。
-  3. **指南让少数"说清楚的请求"第一步就回答 none 的概率升高。** 用模型的输出概率测，键盘任务第一次调用回答 none 的平均概率从无指南的 0.065 升到 X1 指南的 0.153（30 次调用）。集中在"写上'再见'"这一句（无指南 0.07–0.34，有指南 0.73–0.88）和"新建文件夹叫'报告'"（在临界附近，同样的请求现场回答 none、离线重放回答点击）。指南里明说"不要回答 none"反而让概率更高（0.19–0.22）；删到六条的短指南最低（0.133，960 像素截图上 0.062）。
-- **改了 1、2 两点之后（开发集）：** 指南、settle、recall、1280 像素、结果等整批，开发集 143/180 = 79% [73%, 85%]；同一服务栈的基线（所有开关关）120/180 = 67% [59%, 73%]，配对 31 局更好、8 局更差（精确 McNemar p < 0.001）；X1 原配置（960 像素、不等整批）132/180 = 73% [66%, 79%]。拖动 12/12、等待 6/6 保住，键盘任务 24/30（基线 26/30，X1 原配置 19/30）。**这是开发集上的数，留出集还没跑，不能算达标。**
-- **识别对的局：** 上面三组里识别对的局分别是基线 118/153 = 77% [70%, 83%]、X1 原配置 127/154 = 82% [76%, 88%]、改后 137/153 = 90% [84%, 93%]。执行器本身在识别对的局上已过 80%（开发集，方向性）；整体还差的主要是识别错词（改后开发集 27 局识别错，失败 21 局）。
-- **"没出任何指令"的局增多，这次没有复现：** 三组分别 23、21、21 局（每组 180 局），其中识别对的各 9 局。X1 看到的 28 → 37 用的是第一轮评测机器上的语音片段，这次的片段是另一次合成的（见第三节），两者不能直接比。
+- **The port is complete. All switches default to off.** With the switches off, the executor prompt is identical to the original, word for word. With the guide on, it is identical to the final X1 version. Merged into sd-server (275192d).
+- **Three factors caused the regression on keyboard tasks, in descending order of impact:**
+  1. **At 960 pixels, the thin menu bar at the top of the file manager was hard to click accurately.** Switching back to 1280-pixel screenshots with the same guide substantially improved file manager performance.
+  2. **Follow-up calls started before a batch of commands had finished, so the model saw an intermediate screen state. With the request repeated, the model often answered none in that state and never looked again.** This was a timing issue between the harness and the backend, not a problem with the guide itself. A new engine switch that holds results until all commands in a batch have reported back reduced such endings from 18 episodes to 0.
+  3. **The guide made the model more likely to answer none on the first step for a few clearly stated requests.** The mean probability of answering none on the first call in keyboard tasks, measured from the model's output probabilities, rose from 0.065 without a guide to 0.153 with the X1 guide (30 calls). The effect was concentrated in two Chinese requests: “write ‘zàijiàn’” (meaning “goodbye”; 0.07–0.34 without the guide, 0.73–0.88 with it) and “create a folder named ‘bàogào’” (meaning “report”; near the decision boundary, with the same request yielding none live but a click in offline replay). Explicitly telling the model “do not answer none” in the guide raised the probability further (0.19–0.22). A short guide cut down to six rules gave the lowest value among the guides (0.133, or 0.062 on 960-pixel screenshots).
+- **After addressing factors 1 and 2 (development set):** with the guide, settle, recall, 1280 pixels, and a wait for the whole batch of results, the score was 143/180 = 79% [73%, 85%]. The baseline on the same service stack (all switches off) scored 120/180 = 67% [59%, 73%], with 31 paired episodes improving and 8 regressing (exact McNemar p < 0.001). The original X1 configuration (960 pixels, no full-batch wait) scored 132/180 = 73% [66%, 79%]. Dragging held at 12/12 and waiting at 6/6. Keyboard tasks scored 24/30 (baseline 26/30, original X1 configuration 19/30). **These are development-set figures. The held-out set has not been run, so this does not establish that the target was met.**
+- **Episodes with correct recognition:** success rates in the three groups were 118/153 = 77% [70%, 83%] for the baseline, 127/154 = 82% [76%, 88%] for the original X1 configuration, and 137/153 = 90% [84%, 93%] after the changes. The executor itself has passed 80% on episodes with correct recognition (development set, directional only). Word recognition errors account for most of the remaining overall gap (after the changes, 27 development episodes had recognition errors and 21 of those failed).
+- **The increase in episodes with no commands did not reproduce:** there were 23, 21, and 21 such episodes respectively (180 episodes per group), including 9 with correct recognition in each group. The increase from 28 → 37 seen in X1 used speech clips from the first-round evaluation machine. The clips here came from a separate synthesis run (see Section 3), so the two results are not directly comparable.
 
-## 二、移植（已合入）
+## 2. Port (merged)
 
-| 改动 | 开关（服务端参数 / 闭环 `--cascade` 键） | 默认 | 说明 |
+| Change | Switch (server argument / closed-loop `--cascade` key) | Default | Notes |
 | --- | --- | --- | --- |
-| 工作指南和命令表里的 drag、release 两行 | `--exec-guide on` / `"guide": true`（提示词名 `cascade:4:guide`） | 关 | 两行命令改变默认提示词，所以跟指南一起开关 |
-| drag / release 的解析和执行 | 无 | 开 | sd-server 上原本就有，没有改；不影响提示词 |
-| 后续调用前等画面静止 | `--settle 0.01` / `"settle": 0.01` | 关 | 最多等 4 个单元 |
-| 后续调用重复用户请求 | `--recall on` / `"recall": true` | 关 | |
-| 执行器截图尺寸 | `--exec-image 960` / `"image_longest": 960` | 1280（原值） | |
-| 模型原文进 trace | 无 | 开 | 每步记录的 `raw`，只是记录 |
-| 测试台"指令执行中不因安静结束" | 无 | 开 | 保留 s3x 的实现（6d10257），没有带入 X1 的重复实现；补了桌面测试：脚本策略回 `wait 3000`，这局必须等完再点；在 6d10257 之前的测试台上这条失败 |
+| Operating guide and the drag and release rows in the command table | `--exec-guide on` / `"guide": true` (prompt name `cascade:4:guide`) | Off | The two command rows change the default prompt, so they are toggled with the guide |
+| Parsing and executing drag / release | None | On | Already present in sd-server, unchanged; does not affect the prompt |
+| Wait for the screen to stabilize before follow-up calls | `--settle 0.01` / `"settle": 0.01` | Off | Wait up to 4 units |
+| Repeat the user's request on follow-up calls | `--recall on` / `"recall": true` | Off | |
+| Executor screenshot size | `--exec-image 960` / `"image_longest": 960` | 1280 (original value) | |
+| Include raw model output in the trace | None | On | `raw` recorded at each step; logging only |
+| Harness: do not end an episode due to inactivity while a command is running | None | On | Kept the s3x implementation (6d10257) rather than bringing in X1's duplicate. Added a desktop test: the scripted policy returns `wait 3000`, and the episode must wait out the full interval before clicking. This test fails on the harness from before 6d10257. |
 
-新加（本次，未合入）：**引擎开关 `result_batch_wait`**（服务端 `--result-batch-wait`，闭环 `--result-batch-wait`，默认 0 即关）。命令结果在原有"等一帧新画面"之外，还要等同一批已发给客户端、尚未回报的命令，最多等到最后一条结果之后这么多秒。改在 `sd_server/engine.py`，因为何时把结果交给后端由引擎决定，对所有后端都成立。
+New in this experiment (not merged): **engine switch `result_batch_wait`** (server `--result-batch-wait`, closed-loop `--result-batch-wait`, default 0, i.e., off). In addition to the existing wait for a fresh frame, command results now wait for outstanding commands from the same batch that have already been sent to the client but have not yet reported back. The wait is capped at the configured number of seconds after the most recent result. This change is in `sd_server/engine.py` because the engine decides when to deliver results to the backend, and the rule applies to all backends.
 
-## 三、条件
+## 3. Conditions
 
-- **机器：** lab-gpu-b（新建，europe-west4-a，g4-standard-48，一张 96 GB RTX PRO 6000 Blackwell），抢占式（非抢占式在 europe-west4、asia-east1 的 GPU 配额是 0，us-central1 三个区缺货）。卡上只有本实验（独占）。
-- **服务栈：** Qwen3-ASR-1.7B（SGLang-Omni 0.3.0，显存比例 0.08），Qwen3.8-27B-FP8（SGLang 1.0.0，比例 0.6，MTP：EAGLE 3 步、top-k 1、4 个草稿令牌），关思考，温度 0；文字裁判同一个 Qwen3.8；反射层开；patience 2.5；3 个桌面并行。所有运行在同一次服务进程里。新机器装环境时 pip 解析到 `nvidia-cuda-crt 13.5.79`，和固定的编译器 13.0.88 不配，即时编译报 `__cudaLaunch` 宏参数错；把它也固定到 13.0.88 后正常（`gpu-lab/x1b/scripts/setup.sh` 已写入）。
-- **代码：** 基线 A 和 X1 原配置 B 用 6782d1a（任务一的提交），改后 D 用 33e622c（加了引擎开关；中间 sd-server 的改动只涉及 S3 被打断任务和红蓝对抗工具，不影响 S2）。三组的区别只在开关。
-- **语音片段：** 用的是本机 `gpu-lab/s3x/clips`（Piper 合成，覆盖 S2 全部 90 句）。Piper 每次合成的音频不逐字节相同（x2 和 s3x 两份本机合成的同名片段 98 个全不相同），所以这次的识别文字和第一轮评测、X1 的不同，这里的数字只在本次三组之间比。
-- **开发集和留出集：** 沿用 X1 的划分（`random.Random(20261218)` 按任务种类分，开发集 30 种 60 个任务、留出集 15 种 30 个任务）。本次只跑了开发集，每任务 3 遍，共 180 局；留出集一局没跑、也没看。
-- **记录：** 每次执行器调用都存了模型看到的那张图（和发给模型的 JPEG 逐字节相同）、识别文字、结果文字、历史和原文（`gpu-lab/x1b/scripts/capture_worker.py`，不进仓库）。
-- **配对比较：** 同任务同一遍两边各一局，数"这边成功那边失败"，精确 McNemar（二项双侧）。同一任务的 3 遍用同一段语音，样本不独立，p 值偏乐观。置信区间 Wilson 95%。
+- **Machine:** lab-gpu-b (new, europe-west4-a, g4-standard-48, one 96 GB RTX PRO 6000 Blackwell), preemptible (non-preemptible GPU quota was 0 in europe-west4 and asia-east1, and three zones in us-central1 were out of stock). This experiment had exclusive use of the GPU.
+- **Service stack:** Qwen3-ASR-1.7B (SGLang-Omni 0.3.0, GPU memory fraction 0.08), Qwen3.8-27B-FP8 (SGLang 1.0.0, fraction 0.6, MTP: EAGLE with 3 steps, top-k 1, 4 draft tokens), thinking off, temperature 0; the same Qwen3.8 as the text judge; reflex layer on; patience 2.5; 3 desktops in parallel. All runs used the same service processes. During setup on the new machine, pip resolved `nvidia-cuda-crt 13.5.79`, which was incompatible with the compiler pinned to 13.0.88. Just-in-time compilation failed with a `__cudaLaunch` macro argument error. Pinning that package to 13.0.88 as well fixed it (recorded in `gpu-lab/x1b/scripts/setup.sh`).
+- **Code:** baseline A and original X1 configuration B used 6782d1a (the commit for task one). Revised configuration D used 33e622c (added the engine switch; the intervening sd-server changes affected only S3 interrupted tasks and red/blue adversarial tools, not S2). The three groups differed only in switch settings.
+- **Speech clips:** local `gpu-lab/s3x/clips` (Piper synthesis covering all 90 S2 sentences). Piper does not produce byte-for-byte identical audio on each synthesis run (all 98 pairs of same-named clips in the two locally synthesized sets, x2 and s3x, differed). The transcripts here therefore differ from those in the first evaluation round and X1. Compare these figures only across the three groups in this experiment.
+- **Development and held-out sets:** same split as X1 (`random.Random(20261218)` split by task type, with 30 types and 60 tasks in the development set and 15 types and 30 tasks in the held-out set). Only the development set was run, with 3 repetitions per task for 180 episodes. We neither ran nor inspected any held-out episodes.
+- **Records:** for each executor call, we saved the image the model saw (byte-for-byte identical to the JPEG sent to it), transcript, result text, history, and raw output (`gpu-lab/x1b/scripts/capture_worker.py`, outside the repository).
+- **Paired comparisons:** pair episodes by task and repetition, count cases where one side succeeded and the other failed, and use the exact McNemar test (two-sided binomial). The 3 repetitions of a task use the same speech clip, so samples are not independent and p-values are optimistic. Confidence intervals are 95% Wilson intervals.
 
-## 四、开发集结果（180 局）
+## 4. Development-set results (180 episodes)
 
-| 组 | 配置 | 成功 | 识别对的局里成功 | 没有任何指令 | 平均每局指令数（20 条以上的局） |
+| Group | Configuration | Success | Success with correct recognition | No commands | Mean commands per episode (episodes with 20 or more) |
 | --- | --- | --- | --- | --- | --- |
-| A 基线 | 全部开关关 | 120/180 = 67% [59%, 73%] | 118/153 = 77% [70%, 83%] | 23 | 7.2（13） |
-| B X1 原配置 | 指南、settle 0.01、recall、960 像素 | 132/180 = 73% [66%, 79%] | 127/154 = 82% [76%, 88%] | 21 | 3.9（2） |
-| D 改后 | 指南、settle 0.01、recall、1280 像素、结果等整批 1.0 秒 | 143/180 = 79% [73%, 85%] | 137/153 = 90% [84%, 93%] | 21 | 2.8（0） |
+| A: baseline | All switches off | 120/180 = 67% [59%, 73%] | 118/153 = 77% [70%, 83%] | 23 | 7.2 (13) |
+| B: original X1 | Guide, settle 0.01, recall, 960 pixels | 132/180 = 73% [66%, 79%] | 127/154 = 82% [76%, 88%] | 21 | 3.9 (2) |
+| D: revised | Guide, settle 0.01, recall, 1280 pixels, 1.0-second full-batch wait for results | 143/180 = 79% [73%, 85%] | 137/153 = 90% [84%, 93%] | 21 | 2.8 (0) |
 
-配对：A → B 26 好 14 坏（p = 0.08）；B → D 16 好 5 坏（p = 0.03）；A → D 31 好 8 坏（p < 0.001）。
+Paired results: A → B, 26 improved and 14 regressed (p = 0.08); B → D, 16 improved and 5 regressed (p = 0.03); A → D, 31 improved and 8 regressed (p < 0.001).
 
-| 类别（开发集里的任务种类） | 局数 | A | B | D |
+| Category (task types in the development set) | Episodes | A | B | D |
 | --- | --- | --- | --- | --- |
-| 拖动（drag_card、settings_volume） | 12 | 0 | 12 | 12 |
-| 等状态变化（wait_enable） | 6 | 0 | 6 | 6 |
-| 目标不在屏幕上（scroll_find、scroll_up、table_delete） | 18 | 2 | 2 | 6 |
-| 靠键盘（editor_append、editor_clear、files_newfolder、files_nested、files_open） | 30 | 26 | 19 | 24 |
+| Dragging (drag_card, settings_volume) | 12 | 0 | 12 | 12 |
+| Waiting for a state change (wait_enable) | 6 | 0 | 6 | 6 |
+| Target off screen (scroll_find, scroll_up, table_delete) | 18 | 2 | 2 | 6 |
+| Keyboard-dependent (editor_append, editor_clear, files_newfolder, files_nested, files_open) | 30 | 26 | 19 | 24 |
 
-被条幅挡住（dialog_cookie）和编辑器单行（editor_line）在留出集里，本次没有数。
+Banner obstruction (dialog_cookie) and the single-line editor task (editor_line) were in the held-out set, so there are no figures for them here.
 
-- B → D 变好的：files_newfolder 英 0→2、中 0→2，files_open_en 2→3，files_nested_en 2→3，table_bulk_delete 英 1→3、中 2→3，table_delete_en 0→2，scroll_find_en、scroll_up_en 各 1→2。变差的：editor_append_zh 1→0，editor_clear_zh 3→2，read_reply_en 3→2。
-- D 里识别对但失败的 16 局：editor_append_zh 3（第一步回答 none）、scroll_find_zh 3、scroll_up_zh 3（第一步回答 none 或点错）、其余各 1。
+- Improvements from B → D: files_newfolder English 0→2 and Chinese 0→2, files_open_en 2→3, files_nested_en 2→3, table_bulk_delete English 1→3 and Chinese 2→3, table_delete_en 0→2, scroll_find_en and scroll_up_en each 1→2. Regressions: editor_append_zh 1→0, editor_clear_zh 3→2, read_reply_en 3→2.
+- The 16 failures in D despite correct recognition: editor_append_zh 3 (answered none on the first step), scroll_find_zh 3, scroll_up_zh 3 (answered none on the first step or clicked the wrong spot), and 1 each for the remaining tasks.
 
-## 五、键盘任务回退的证据
+## 5. Evidence for the regression on keyboard tasks
 
-**1. 960 像素截图点不准细菜单栏。** B 的 files_newfolder_en 三遍里一遍在 `click 160,62` 上连点 45 次：960×540 的图上这一点落在菜单栏下沿和地址栏之间的空白；A 用 1280 像素时同一句话第一步点"文件"菜单（`click 14,42` 一类），再点"新建""文件夹"，成功。D（1280 像素，同一指南）这一任务英中各回到 2/3。X1 的数据也指向这里：同为第三版指南，1280 像素键盘任务 24/36，960 像素 22/36。
+**1. Clicks missed the thin menu bar on 960-pixel screenshots.** In one of B's three repetitions of files_newfolder_en, the model issued `click 160,62` 45 times in a row. On a 960×540 image, that point falls in the gap between the lower edge of the menu bar and the address bar. With the same utterance at 1280 pixels, A clicked the File menu first (e.g., `click 14,42`), then New and Folder, and succeeded. D (1280 pixels, same guide as B) brought this task back to 2/3 in each of English and Chinese. The X1 data point the same way: with the third version of the guide in both cases, keyboard tasks scored 24/36 at 1280 pixels and 22/36 at 960 pixels.
 
-**2. 半截画面上的后续调用。** 级联在一批命令的第一条结果回来时就开始后续调用，其余命令还在执行。B 的 table_bulk_delete_en 第 0、1 遍：第一步写了"勾 Bob、勾 David、点删除"，后续调用只带着第一条结果、看到两人已勾选而确认框还没弹出，带着重复的请求回答 none；后来的结果不再触发调用（上一轮已经答 none），确认框一直开着。统计"最后一次调用在本批命令做完之前回答 none"的局：A 17 局（失败 6）、B 18 局（失败 3）、D 0 局。基线里这种早到的调用多半重复上一条命令，被客户端的新鲜度门挡掉（A 平均每局 7.2 条指令，20 条以上 13 局）。
+**2. Follow-up calls on intermediate screen states.** The cascade starts a follow-up call as soon as the first result from a batch arrives, while the rest of the commands are still running. In repetitions 0 and 1 of B's table_bulk_delete_en, the first step issued commands to check Bob, check David, and click Delete. The follow-up call had only the first result and saw both people checked but no confirmation dialog yet. With the request repeated, the model answered none. Later results did not trigger another call (the previous turn had already answered none), and the confirmation dialog stayed open. Counting episodes where the last call answered none before the current batch finished: A had 17 (6 failures), B had 18 (3 failures), and D had 0. In the baseline, these early calls mostly repeated the previous command, which the client's freshness gate blocked (A averaged 7.2 commands per episode, with 13 episodes at 20 or more).
 
-**3. 指南抬高"第一步回答 none"的概率。** 用存下的图离线重放第一次调用（同样的提示词、图、文字、历史），并取模型第一个词是 none 的概率（服务端 `logprobs`）。在 A 的图（1280 像素）上，只算识别对的局：
+**3. The guide raised the probability of answering none on the first step.** We replayed the first call offline using the saved images (same prompt, image, text, and history) and obtained the probability that the model's first word would be none (server `logprobs`). On A's images (1280 pixels), counting only episodes with correct recognition:
 
-| 指南版本（文件在 `gpu-lab/x1b/guides/`） | 全部第一次调用：平均 P(none) | 键盘 30 次：平均 P(none)，大于 0.5 的次数 | 拖动第一步写 drag | 等待第一步写 wait | 屏幕外目标第一步滚动或移指针 | 做完时的 none（116 次）：平均 P(none) |
+| Guide version (files in `gpu-lab/x1b/guides/`) | All first calls: mean P(none) | 30 keyboard calls: mean P(none), count above 0.5 | Dragging: drag on first step | Waiting: wait on first step | Off-screen target: scroll or move pointer on first step | none at completion (116 calls): mean P(none) |
 | --- | --- | --- | --- | --- | --- | --- |
-| 无指南 | 0.074 | 0.065，0 | 0/10 | 1/6 | 0/15 | 0.861 |
-| X1 指南（`g_x1`） | 0.074 | 0.153，3 | 7/10 | 6/6 | 4/15 | 0.881 |
-| X1 指南加"做事的请求不要答 none"（`g_act`） | 0.091 | 0.190，3 | 6/10 | 6/6 | 3/15 | 0.877 |
-| X1 指南加"只在不是对你说或已做完时答 none"（`g_act2`） | 0.091 | 0.215，5 | 5/10 | 6/6 | 4/15 | 0.863 |
-| 六条短指南（`g_min`：找不到就找、滚轮、遮挡、等待、拖动、叫停改做别的） | 0.070 | 0.133，2 | 9/10 | 6/6 | 6/15 | 0.889 |
-| 短指南，第一条改成"不要拿别的项顶替"（`g_find`） | 0.063 | 0.142，1 | 9/10 | 6/6 | 6/15 | 0.885 |
+| No guide | 0.074 | 0.065, 0 | 0/10 | 1/6 | 0/15 | 0.861 |
+| X1 guide (`g_x1`) | 0.074 | 0.153, 3 | 7/10 | 6/6 | 4/15 | 0.881 |
+| X1 guide plus “Do not answer none to requests to do something” (`g_act`) | 0.091 | 0.190, 3 | 6/10 | 6/6 | 3/15 | 0.877 |
+| X1 guide plus “Answer none only if you are not being addressed or the task is already done” (`g_act2`) | 0.091 | 0.215, 5 | 5/10 | 6/6 | 4/15 | 0.863 |
+| Short six-rule guide (`g_min`: look for missing targets, mouse wheel, obstructions, waiting, dragging, stopping and switching tasks on request) | 0.070 | 0.133, 2 | 9/10 | 6/6 | 6/15 | 0.889 |
+| Short guide with the first rule changed to “Do not substitute another item” (`g_find`) | 0.063 | 0.142, 1 | 9/10 | 6/6 | 6/15 | 0.885 |
 
-在 B 的图（960 像素，全部 30 次键盘调用）上：无指南 0.036，X1 指南 0.139，短指南 0.062，`g_act2` 0.181。
+On B's images (960 pixels, all 30 keyboard calls): no guide 0.036, X1 guide 0.139, short guide 0.062, `g_act2` 0.181.
 
-- 提高最多的是 editor_append_zh（"在文件末尾另起一行，写上'再见'，然后保存"）：无指南 0.34 / 0.19 / 0.07，X1 指南 0.73 / 0.88 / 0.84，短指南 0.67 / 0.58 / 0.41。英文同一句（"…that says 'Goodbye'…"）也从 0.01–0.05 升到约 0.2。推断：要写的内容"再见 / Goodbye"本身像一句告别，提示词里"不是对你的请求就答 none"在指南稀释下更容易被触发（待确认）。
-- files_newfolder_zh 在 A 的图上无指南和 X1 指南都在 0.2 左右，但 B 现场三遍都回答 none，用同一张图离线重放 X1 指南却回答点击：这句话在临界附近，现场的批处理组合就能让它翻过去。B 的第一次调用离线重放与现场不一致的有 13/180，A 是 5/180。
-- 在 A 的图上逐条去掉 X1 指南的一条（第一轮按首行判断），没有哪一条去掉后 none 明显下降；去掉"用快捷键""名字对不上按读音找"两条反而升高。所以不是某一条写错，而是指南整体让这类临界请求更偏向 none；明说"不要答 none"会再次提到 none，起反作用。
+- The largest increase was for editor_append_zh (Chinese request, translated: “Start a new line at the end of the file, write ‘zàijiàn’ [goodbye], then save”): no guide 0.34 / 0.19 / 0.07, X1 guide 0.73 / 0.88 / 0.84, short guide 0.67 / 0.58 / 0.41. The English counterpart (“…that says 'Goodbye'…”) also rose from 0.01–0.05 to about 0.2. Hypothesis: the text to be written (Chinese zàijiàn / English Goodbye) itself sounds like a farewell. The guide may dilute the prompt enough to make its “answer none if this is not a request directed at you” rule easier to trigger (unconfirmed).
+- On A's images, files_newfolder_zh was around 0.2 both without a guide and with the X1 guide. Yet B answered none in all three live repetitions, while offline replay of the same image with the X1 guide yielded a click. This utterance is close enough to the decision boundary that the composition of the live batch can tip it over. Offline replay of the first call differed from the live result in 13/180 episodes for B and 5/180 for A.
+- On A's images we removed one rule at a time from the X1 guide (judging by the first line in the first round). No single removal substantially reduced none. Removing “use keyboard shortcuts” or “if the name does not match, look for a phonetic match” actually raised it. The problem was not a single poorly worded rule. The guide as a whole biased these borderline requests toward none, and explicitly saying “do not answer none” mentioned none again and backfired.
 
-## 六、其他
+## 6. Other findings
 
-- **定位模型重试：** 在 A、B 的失败局里找"没点中任何该点的东西，但离当时该点的目标不超过 24 像素"的点击：A 4 局、B 3 局，全是 files_rename（这些局本来就因为要打的名字被听错而失败）。开发集上用定位模型重试几乎收不回失败局，所以没有实现。文件管理器的菜单栏不在测试台的目标矩形里，第五节第 1 点那种点偏这里统计不到。
-- **一步最多几行、历史截断：** 没有测（需要 GPU）。
-- **屏幕外目标仍是识别对的局里最大的失败类：** scroll_find_en 第一步点了第一个可见订单（把 "one thousand forty-seven" 当成普通的"打开订单"）；scroll_up_en 把 "go back to the top" 理解成浏览器的后退键（点左上角）。针对这两点写了两条通用条目（"识别可能把数字写成英文或中文数词，要和屏幕上的数字对应"，示例用的是任务里没有的数；"去页面顶部或底部用滚动或 home、end，浏览器后退键会离开页面"），已在机器上离线重放，结果没来得及拷回。
+- **Retrying with a grounding model:** in failed episodes from A and B, we looked for clicks that missed every valid target but landed within 24 pixels of the intended target at that moment. There were 4 such episodes in A and 3 in B, all files_rename (these episodes failed anyway because the name to type was misrecognized). Retrying with a grounding model could recover almost no development-set failures, so we did not implement it. The file manager menu bar is not among the harness's target rectangles, so this count misses errors like those in Section 5, point 1.
+- **Maximum lines per step and history truncation:** not tested (require a GPU).
+- **Off-screen targets were still the largest failure category among episodes with correct recognition:** on scroll_find_en the model clicked the first visible order on the first step (treating “one thousand forty-seven” as a generic request to open an order). On scroll_up_en it interpreted “go back to the top” as the browser's Back button (clicking the upper left). We wrote two general rules for these cases: “Recognition may render numbers as English or Chinese number words; match them to the digits on screen” (using a number absent from the tasks as the example), and “To go to the top or bottom of a page, scroll or use home or end. The browser's Back button leaves the page.” We replayed them offline on the machine but did not get to copy the results back.
 
-## 七、第二轮（停止前的部分结果，开发集，方向性）
+## 7. Second round (partial results before stopping, development set, directional only)
 
-同一台机器重开（22:29–23:03，抢占式，未被收回），代码 0e3ed50（指南改成八条、不提 none 的版本，即 `gpu-lab/x1b/guides/g_min2_nn.txt`；sd-server 的提速开关全部保持关闭）。
+We restarted the same machine (22:29–23:03, preemptible, not reclaimed) with code 0e3ed50 (guide changed to eight rules with no mention of none, i.e., `gpu-lab/x1b/guides/g_min2_nn.txt`; all sd-server speedup switches remained off).
 
-| 组 | 配置 | 成功 |
+| Group | Configuration | Success |
 | --- | --- | --- |
-| E | 新指南、settle、recall、1280 像素、结果等整批 | 139/180 = 77% [71%, 83%]；对 D 7 好 11 坏（p = 0.48） |
-| F | E 加一步最多 1 行（中途停止） | 跑完的 149 局里 124 = 83% [76%, 88%]；同样 149 局 E 116、D 120；对 E 12 好 4 坏（p = 0.08） |
+| E | New guide, settle, recall, 1280 pixels, full-batch wait for results | 139/180 = 77% [71%, 83%]; vs. D, 7 improved and 11 regressed (p = 0.48) |
+| F | E plus a limit of 1 line per step (stopped partway through) | 124 of 149 completed episodes = 83% [76%, 88%]; on the same 149 episodes, E scored 116 and D 120; vs. E, 12 improved and 4 regressed (p = 0.08) |
 
-- 新指南把 editor_append_zh 从 0/3 提到 1/3，但丢了 files_newfolder 英中（各 2/3 → 0/3，模型不再先开"文件"菜单，而是一次写多行盲打）和 settings_volume_en（3/3 → 0/3，用 click 代替 drag）。只按"第一步答 none 的概率"挑指南，看不到这类后续步骤的变化。
-- 一步最多 1 行方向为正（盲写多行的失败消失），样本没跑完。历史截断到 3 轮、留出集都没有跑。
+- The new guide improved editor_append_zh from 0/3 to 1/3 but lost ground on files_newfolder in English and Chinese (each 2/3 → 0/3; instead of opening the File menu first, the model blindly typed multiple lines at once) and settings_volume_en (3/3 → 0/3, using click instead of drag). Selecting a guide solely by the probability of answering none on the first step misses changes like these in later steps.
+- The limit of 1 line per step showed a positive trend (failures from blindly writing multiple lines disappeared), but the run was incomplete. Neither truncation to 3 turns of history nor the held-out set was run.
 
-## 八、原计划中没做完的（需要 GPU）
+## 8. Unfinished items from the original plan (require a GPU)
 
-1. 从 lab-gpu-b 拷回最后几批离线重放结果（逐条加入每条指南的单条效果、不提 none 的改写、指南放在命令表之后、上面两条新条目），选出指南文本。
-2. 用选定的指南跑开发集（约 15 分钟一次），和 D 比；再测一步最多 1 行、历史截断到 3 轮，各一次开发集。
-3. 定下配置后在留出集上确认一次（基线和最终配置各 90 局，约 8 分钟一次），之后才写成绩单的 270 局行。
-4. 如果第 3 步达标，再跑 S1 和 S3 看指南、整批等待对延迟和打断类的影响。
+1. Copy the last few batches of offline replay results back from lab-gpu-b (effect of adding each guide rule individually, rewrites that do not mention none, moving the guide after the command table, the two new rules above) and select the guide text.
+2. Run the development set with the selected guide (about 15 minutes per run) and compare with D. Then run the development set once each for the 1-line-per-step limit and history truncated to 3 turns.
+3. Once the configuration is fixed, confirm it once on the held-out set (90 episodes each for the baseline and final configuration, about 8 minutes per run). Only then write the 270-episode row in the scorecard.
+4. If step 3 meets the target, run S1 and S3 to assess the effects of the guide and full-batch wait on latency and interruption tasks.
 
-合计约 2 小时机时。
+Total: about 2 hours of machine time.
 
-## 九、机时和复现
+## 9. Machine time and reproduction
 
-- lab-gpu-b：17:39 开机（抢占式），17:41–17:44 装环境，17:45–17:51 起服务（第一次因上面的编译器问题失败），17:51 起跑；最后一次从本机看到队列在跑是 19:12（D 跑完，离线重放第三批开始）。队列 19:30 跑完，之后空闲到 21:42 由主 agent 在机器内关机（共 4 小时 3 分钟，其中约 2 小时 12 分钟空闲：空闲停机脚本没有启动，原因是守护脚本用 `pgrep -f` 查它时匹配到了自己的命令行）。第二轮 22:29–23:03（34 分钟）。两轮都没有被抢占。
-- 数据：`~/workspace/gpu-lab/x1b/`（`res/A_dev`、`B_dev`、`D_dev` 是三组运行，含每次调用的图；`lp/` 是离线重放；`guides/` 是指南版本；`scripts/` 有采集、重放和分析脚本：`capture_worker.py`、`replay.py`、`summ.py`、`lpana.py`、`early_follow.py`、`nearmiss.py`、`calls.py`；`remote/` 是机器上的运行脚本）。机器上的 `/home/user/work/x1b/lp/` 里还有没拷回的重放结果。
-- 复现：`remote/start_stack.sh` 起服务，`remote/s2.sh CODE OUT TASKS REPS CASCADE_JSON [闭环参数]` 跑 S2，`remote/replay.sh RUN first|stop 指南...` 离线重放。
+- lab-gpu-b: started at 17:39 (preemptible), environment setup 17:41–17:44, service startup 17:45–17:51 (first attempt failed due to the compiler issue above), runs started at 17:51. The last time the queue was observed running from the local machine was 19:12 (D finished, third batch of offline replays starting). The queue finished at 19:30. The machine then sat idle until the main agent shut it down from inside the machine at 21:42 (4 hours 3 minutes total, including about 2 hours 12 minutes idle: the idle shutdown script never started because the watchdog's `pgrep -f` check for it matched the watchdog's own command line). Second round: 22:29–23:03 (34 minutes). Neither round was preempted.
+- Data: `~/workspace/gpu-lab/x1b/` (`res/A_dev`, `B_dev`, `D_dev` are the three runs, including the image for every call; `lp/` contains offline replays; `guides/` contains guide versions; `scripts/` contains capture, replay, and analysis scripts: `capture_worker.py`, `replay.py`, `summ.py`, `lpana.py`, `early_follow.py`, `nearmiss.py`, `calls.py`; `remote/` contains the scripts run on the machine). Some replay results remain in `/home/user/work/x1b/lp/` on the machine and have not been copied back.
+- Reproduction: `remote/start_stack.sh` starts the services, `remote/s2.sh CODE OUT TASKS REPS CASCADE_JSON [closed-loop arguments]` runs S2, and `remote/replay.sh RUN first|stop GUIDE...` replays offline.

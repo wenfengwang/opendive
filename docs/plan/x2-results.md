@@ -1,196 +1,196 @@
-# 级联路线的识别改进：方案、实测和推荐
+# Improving speech recognition in the cascade: proposals, measurements, and recommendations
 
-[路线图](sota-plan.md) · [第一轮评测](eval1.md) · [错词分析](x2-asr-errors.md) · [级联后端](route-b-cascade.md)
+[Roadmap](sota-plan.md) · [First-round evaluation](eval1.md) · [Word error analysis](x2-asr-errors.md) · [Cascade backend](route-b-cascade.md)
 
-日期 2026-12-18。代码在分支 `x2`（基于 `sd-server` 的 `054fbb0`）。识别实验在 lab-gpu-c（asia-east1-a，g4-standard-48，一张 96 GB RTX PRO 6000），卡上只有本实验的进程，但几组识别评测有时并行（见第七节），所以只有第二节最后一张延迟表是独占测的。
+Date: 2026-12-18. The code is on branch `x2` (based on `sd-server` commit `054fbb0`). The recognition experiments ran on lab-gpu-c (asia-east1-a, g4-standard-48, one 96 GB RTX PRO 6000). Only processes from this experiment used the GPU, but several recognition evaluations sometimes ran in parallel (see Section 7), so only the final latency table in Section 2 reports measurements with exclusive use of the GPU.
 
-## 一、结论
+## 1. Conclusions
 
-1. **推荐打开新加的 `--screen-words ocr`**（默认仍是关，等端到端验证）：说话开始时用 OCR 读当前画面，把屏幕上的短文字作为上下文交给 Qwen3-ASR，识别后再把"读音和屏幕上某个标签完全一样、写法不同"的片段换成那个标签。模拟管线的 270 段 Piper 录音上，关键词全对从 88.5% 升到 93.0%，整句一致从 79.6% 升到 87.8%；识别延迟不变；OCR 在 CPU 上和识别并行。
-2. **识别模型不换。** Qwen3-ASR-1.7B 在中文和真人录音上都是测过的 6 个模型里最准的；Whisper large-v3 / turbo 只在 Piper 英文上略好，中文差很多，而且慢 2–6 倍。
-3. **"整段识别代替流式"不需要做**：级联后端本来就是每次起草都整段重识别，没有用流式。第一轮评测里像"流式错误"的现象是说话中间的停顿把一句话切成两个回合，属于轮次判断，不在本任务范围（记在 [错词分析](x2-asr-errors.md) 第六节）。
-4. **合成语音上的 73% 不代表真人更差。** 同一个识别模型在真人朗读（LibriSpeech、FLEURS）上的词错率和 Piper 相当或更低；Piper 中文声音的错词其他 4 个识别模型也全错，是这个声音的问题。真人的自然口语、口音、噪声、远场麦克风都没测到。
-5. **推算**：级联加 Qwen3.8 的任务完成率从 71%（192/270）约升到 74–75%；识别完美时的上限约 78–80%。都是推算，要端到端验证（第六节）。
-6. **没效果或做不了的**：给识别多送句首前的音频（已删掉这个选项）；Paraformer 热词（参数没生效，格式待确认）；n-best 和置信度（SGLang-Omni 0.3.0 的 Qwen3-ASR 不支持束搜索、贪心解码不回置信度）；低置信度时先问一句（拿不到可靠的置信度，用两个模型不一致当代理会在约三成的正确句子上误报）。
+1. **We recommend enabling the new `--screen-words ocr` option** (still off by default pending end-to-end validation). When speech starts, OCR reads the current screen. Short snippets of on-screen text provide context to Qwen3-ASR. After recognition, any span that sounds exactly like an on-screen label but is spelled differently is replaced with that label. On 270 Piper recordings passed through the simulated pipeline, the share with all keywords correct rose from 88.5% to 93.0%, and exact sentence matches rose from 79.6% to 87.8%. Recognition latency was unchanged; OCR runs on the CPU in parallel with recognition.
+2. **Keep the current recognition model.** Of the 6 models tested, Qwen3-ASR-1.7B was the most accurate on both Chinese and human recordings. Whisper large-v3 / turbo did slightly better only on Piper English, performed much worse on Chinese, and took 2–6 times as long.
+3. **There is no need to replace streaming with full-utterance recognition.** The cascade backend already retranscribes the entire utterance for each draft and does not use streaming. What looked like streaming errors in the first evaluation round came from mid-utterance pauses splitting one sentence into two turns. That is a turn detection issue, outside the scope of this task (noted in Section 6 of the [word error analysis](x2-asr-errors.md)).
+4. **The 73% figure on synthetic speech does not imply worse results for human speakers.** The same model's word error rate on human read speech (LibriSpeech, FLEURS) was comparable to or lower than on Piper. On every Piper Chinese clip where it missed keywords, all 4 other recognizers also made errors, pointing to a problem with that voice. We did not test spontaneous human speech, accents, noise, or far-field microphones.
+5. **Projection:** task completion for the cascade with Qwen3.8 would rise from 71% (192/270) to about 74–75%, with an upper bound of about 78–80% under perfect recognition. These are projections and need end-to-end validation (Section 6).
+6. **What did not work or was not feasible:** sending extra audio from before the start of the utterance (option removed); Paraformer hotwords (the parameter had no effect; format still to be confirmed); n-best and confidence scores (SGLang-Omni 0.3.0 does not support beam search for Qwen3-ASR, and greedy decoding returns no confidence scores); asking a clarifying question when confidence is low (no reliable confidence scores; using disagreement between two models as a proxy would flag about 30% of correct sentences).
 
-## 二、识别模型和录音条件
+## 2. Recognition models and recording conditions
 
-### 录音
+### Recordings
 
-| 名称 | 内容 | 段数 |
+| Name | Contents | Clips |
 | --- | --- | --- |
-| Piper 管线 | 90 个任务句子，用第一轮评测的两个 Piper 声音（en_US-lessac-medium、zh_CN-huayan-medium）重新合成，再模拟管线：16 kHz → 48 kHz → Opus 96 kbps（aiortc 的设置）→ 16 kHz，按 0.25 秒单元从第一个响度 ≥ 0.01 的单元切到最后一个有声单元后再加一个单元；3 种单元相位 | 每种语言 135（45 句 × 3） |
-| Piper 干净 | 同样的合成，整段不经过管线 | 每种语言 45 |
-| Kokoro | Kokoro-82M 的 4 个英文声音（af_heart、am_michael、bf_emma、bm_george，美式和英式）和 4 个中文声音（zf_xiaobei、zf_xiaoni、zm_yunjian、zm_yunxi）合成同样的句子；中文的 zf_xiaoni 声音本身质量差（Whisper 字错率 51%），中文表格去掉它，只用 3 个 | 英 180，中 135 |
-| LibriSpeech | test-clean（CC BY 4.0，真人朗读英文小说）里随机 200 段 6 秒以内的，平均 3.9 秒 | 200 |
-| FLEURS 英 / 中 | google/fleurs test（CC BY 4.0，真人朗读维基句子，中文里夹英文人名地名）各随机 200 段 10 秒以内，平均 7.6 / 7.8 秒 | 各 200 |
+| Piper, simulated pipeline | 90 task sentences resynthesized with the two Piper voices from the first evaluation round (en_US-lessac-medium, zh_CN-huayan-medium), then passed through a simulated pipeline: 16 kHz → 48 kHz → Opus at 96 kbps (aiortc settings) → 16 kHz. In 0.25-second units, keep the audio from the first unit with loudness ≥ 0.01 through the last voiced unit, plus one more unit; 3 unit-boundary offsets. | 135 per language (45 sentences × 3) |
+| Piper, clean | Same synthesis, full clips without the pipeline | 45 per language |
+| Kokoro | Same sentences synthesized with 4 English voices (af_heart, am_michael, bf_emma, bm_george; American and British) and 4 Chinese voices (zf_xiaobei, zf_xiaoni, zm_yunjian, zm_yunxi) from Kokoro-82M. The Chinese voice zf_xiaoni was poor quality (51% character error rate with Whisper), so the Chinese tables exclude it and use only 3 voices. | 180 English, 135 Chinese |
+| LibriSpeech | 200 random clips no longer than 6 seconds from test-clean (CC BY 4.0, people reading English novels aloud), averaging 3.9 seconds | 200 |
+| FLEURS English / Chinese | 200 random clips per language no longer than 10 seconds from google/fleurs test (CC BY 4.0, people reading sentences from Wikipedia; Chinese includes some English personal and place names), averaging 7.6 / 7.8 seconds | 200 each |
 
-Common Voice 现在要登录 Mozilla 的数据平台才能下载，没有用；SLURP（真人说的家居助手指令）的音频许可证是 CC BY-NC，没有用；AISHELL-1 只有 15 GB 的整包，超过下载上限，没有用。下载合计约 1.2 GB。
+We did not use Common Voice because downloads now require a login to Mozilla's data platform, SLURP (human-spoken commands to a home assistant) because its audio is licensed CC BY-NC, or AISHELL-1 because it was available only as a single 15 GB package, above the download limit. Total downloads were about 1.2 GB.
 
-### 指标
+### Metrics
 
-- **关键词全对**：每个任务写一张关键词表（例如 toast_undo_en 要有 undo，table_delete_zh 要有 郭靖），转写里关键词齐全才算对。在第一轮评测的 540 局上它和人工"意思有没有听错"的判断 537 局一致（[错词分析](x2-asr-errors.md) 第一节）。只用于任务句子（Piper、Kokoro）。
-- **整句一致**：去标点、大小写、空白（中文繁转简）后和原文完全相同。对长句（FLEURS）很苛刻，只在同一组录音内比较。
-- **词错率（英文）/ 字错率（中文）**：同样的规整，没有做数字和缩写的统一，所以数字写法（twelve / 12）也算错，各模型一视同仁。
-- 置信区间是 Wilson 95%。Piper 和 Kokoro 的每个句子有 3 个相位或 4 个声音，不是独立样本，区间偏乐观。
+- **All keywords correct:** each task has a keyword list (e.g., toast_undo_en requires “undo,” and table_delete_zh requires the Chinese name Guo Jing, U+90ED U+9756). The transcript passes only if all keywords are present. In 537 of the 540 first-round episodes, this agreed with the manual judgment of whether recognition changed the meaning (Section 1 of the [word error analysis](x2-asr-errors.md)). Used only for task sentences (Piper, Kokoro).
+- **Exact sentence match:** identical to the reference after removing punctuation and whitespace, ignoring case, and converting traditional Chinese to simplified Chinese. This is stringent for long sentences (FLEURS); compare only within the same set of recordings.
+- **Word error rate (English) / character error rate (Chinese):** same normalization, with no standardization of numbers or abbreviations. Differences in number formatting (twelve / 12) count as errors for all models alike.
+- Confidence intervals are 95% Wilson intervals. The 3 offsets or 4 voices per sentence in Piper and Kokoro are not independent samples, making the intervals optimistic.
 
-### 主表（不加屏幕词）
+### Main table (without on-screen words)
 
-关键词全对 / 词错率或字错率。
+All keywords correct / word or character error rate.
 
-| 模型 | Piper 管线 英（135） | Piper 管线 中（135） | Kokoro 英（180） | Kokoro 中（135） | LibriSpeech（200） | FLEURS 英（200） | FLEURS 中（200） |
+| Model | Piper pipeline English (135) | Piper pipeline Chinese (135) | Kokoro English (180) | Kokoro Chinese (135) | LibriSpeech (200) | FLEURS English (200) | FLEURS Chinese (200) |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Qwen3-ASR-1.7B（现用） | 91.9% [86, 95] / 5.0% | 85.2% [78, 90] / 6.2% | 96.1% [92, 98] / 2.3% | 94.1% [89, 97] / 3.1% | 2.8% | 3.7% | **7.1%** |
+| Qwen3-ASR-1.7B (current) | 91.9% [86, 95] / 5.0% | 85.2% [78, 90] / 6.2% | 96.1% [92, 98] / 2.3% | 94.1% [89, 97] / 3.1% | 2.8% | 3.7% | **7.1%** |
 | Qwen3-ASR-0.6B | 91.9% / 3.3% | 82.2% / 7.5% | 97.2% / 2.7% | 91.9% / 3.8% | 3.0% | 4.9% | 7.6% |
 | Whisper large-v3 | 93.3% / 2.5% | 73.3% / 8.7% | 97.2% / 2.0% | 83.0% / 4.3% | 4.1% | 4.9% | 7.4% |
 | Whisper large-v3 turbo | 95.6% / 1.9% | 74.1% / 9.7% | 94.4% / 2.3% | 78.5% / 5.2% | 4.9% | 4.8% | 8.1% |
 | SenseVoice-Small | 84.4% / 7.0% | 61.5% / 9.4% | 76.1% / 6.3% | 87.4% / 3.7% | 5.3% | 8.0% | 7.6% |
-| Paraformer-zh（只测中文） | — | 74.1% / 8.3% | — | 85.9% / 4.6% | — | — | 8.9% |
+| Paraformer-zh (Chinese only) | — | 74.1% / 8.3% | — | 85.9% / 4.6% | — | — | 8.9% |
 
-整句一致（只列现用模型）：Piper 管线 英 83.0%、中 76.3%；Kokoro 英 92.2%、中 88.9%；LibriSpeech 82.0%；FLEURS 英 56.5%、中 52.0%。
+Exact sentence matches (current model only): Piper pipeline English 83.0%, Chinese 76.3%; Kokoro English 92.2%, Chinese 88.9%; LibriSpeech 82.0%; FLEURS English 56.5%, Chinese 52.0%.
 
-- 不指定语言（自动识别）。给 Qwen3-ASR 指定语言，准确率完全不变，每段快约 10 毫秒（26 对 36 毫秒）；但运行时不知道用户说哪种语言，没有采用。
-- Whisper 用 transformers 的 `generate`（fp16，SDPA），没有用 CTranslate2 之类的加速实现，延迟偏高；但它的中文准确率不够，加速也不会改变结论。
-- 没测：Qwen3-Omni 当识别器用（30B 模型，要再下 60 GB 以上；第一轮评测里直接听音频的旧默认在几个级联听错的任务上做对了，见错词分析第四节，算间接证据）、Parakeet（只有英文，要装 NeMo）、FireRedASR。
+- No language was specified (automatic detection). Specifying the language for Qwen3-ASR left accuracy entirely unchanged and saved about 10 ms per clip (26 vs. 36 ms). We did not adopt it because the user's language is unknown at runtime.
+- Whisper used `generate` from transformers (fp16, SDPA), not an accelerated implementation such as CTranslate2, so latency was on the high side. Its Chinese accuracy was insufficient, though, and acceleration would not change that conclusion.
+- Not tested: Qwen3-Omni as a recognizer (30B model, requiring another 60 GB or more of downloads; in the first evaluation round the old default, which listened directly to audio, succeeded on several tasks that the cascade misrecognized, providing indirect evidence; see Section 4 of the word error analysis), Parakeet (English only, requires NeMo), FireRedASR.
 
-### 延迟和显存（独占，80 段 Kokoro：45 段英文、35 段中文）
+### Latency and GPU memory (exclusive use, 80 Kokoro clips: 45 English, 35 Chinese)
 
-| 模型 | 每段耗时 中位 / p90（毫秒），英 | 中 | 显存 |
+| Model | Time per clip, median / p90 (ms), English | Chinese | GPU memory |
 | --- | --- | --- | --- |
-| Qwen3-ASR-1.7B（SGLang-Omni，HTTP） | 31 / 44 | 35 / 48 | 服务进程 10.6 GB（`--mem-fraction-static 0.08` 的静态池，含权重 4.4 GB） |
-| Qwen3-ASR-0.6B（同上） | 约 27 / 36（非独占） | 约 29 / 38 | 10.3 GB（同一比例） |
-| Whisper large-v3 turbo | 70 / 81 | 81 / 98 | 1.6 GB（进程内峰值） |
+| Qwen3-ASR-1.7B (SGLang-Omni, HTTP) | 31 / 44 | 35 / 48 | 10.6 GB for the service process (static pool with `--mem-fraction-static 0.08`, including 4.4 GB of weights) |
+| Qwen3-ASR-0.6B (same as above) | About 27 / 36 (not exclusive) | About 29 / 38 | 10.3 GB (same fraction) |
+| Whisper large-v3 turbo | 70 / 81 | 81 / 98 | 1.6 GB (in-process peak) |
 | Whisper large-v3 | 152 / 188 | 202 / 259 | 3.4 GB |
 | SenseVoice-Small | 24 / 25 | 25 / 25 | 0.9 GB |
 | Paraformer-zh | 36 / 43 | 41 / 47 | 1.0 GB |
 
-## 三、方案逐个
+## 3. Proposals, one by one
 
-### ① 整段识别代替流式 —— 现状已经是
+### ① Replace streaming with full-utterance recognition — already in place
 
-`HttpTranscriber` 每次起草把从第一个有声单元起的全部音频整段发给 `POST /v1/audio/transcriptions`；第一轮评测识别耗时中位 41 毫秒。gpu-lab 报告里"流式把菜单识别成菜，但"是实时 WebSocket 接口的实验，级联后端没用它。不需要改。
+For each draft, `HttpTranscriber` sends all the audio from the first voiced unit onward in one request to `POST /v1/audio/transcriptions`. Median recognition time in the first evaluation round was 41 ms. The gpu-lab report's example of streaming transcribing Chinese càidān (menu) as “cài, dàn” (dish, but) was from an experiment with the real-time WebSocket interface, which the cascade backend does not use. No change is needed.
 
-### ①' 给识别多送句首之前的音频 —— 没效果，已删
+### ①' Send extra audio from before the start of the utterance — ineffective, removed
 
-假设：0.25 秒单元的响度门限可能把很轻的词头切掉。做法：识别时多送门限前 0.25 或 0.5 秒的音频。Qwen3-ASR-1.7B，Piper 管线每种语言 135 段：
+Hypothesis: the loudness threshold on 0.25-second units might clip very quiet word onsets. Method: send the recognizer an extra 0.25 or 0.5 seconds of audio preceding the threshold crossing. Qwen3-ASR-1.7B, 135 Piper pipeline clips per language:
 
-| | 英 关键词全对 / 词错率 | 中 关键词全对 / 字错率 |
+| | English: all keywords correct / word error rate | Chinese: all keywords correct / character error rate |
 | --- | --- | --- |
-| 不多送 | 124 / 5.0% | 115 / 6.2% |
-| 多送 0.25 秒 | 126 / 4.1% | 114 / 5.6% |
-| 多送 0.5 秒 | 126 / 3.0% | 113 / 5.6% |
+| No extra audio | 124 / 5.0% | 115 / 6.2% |
+| Extra 0.25 seconds | 126 / 4.1% | 114 / 5.6% |
+| Extra 0.5 seconds | 126 / 3.0% | 113 / 5.6% |
 
-变化在两个方向都有（"goodbye"变对，"rows"变成"Rose"），是识别器对切点敏感的正常波动；Whisper 和 SenseVoice 上也没有改善。模拟显示门限只在 6% 的录音-相位组合里切掉 30 毫秒以上。这个选项先加进代码，数据出来后删掉了（提交 `8f64a14`）。
+The changes went both ways (“goodbye” became correct, “rows” became “Rose”), consistent with ordinary variation due to the recognizer's sensitivity to cut points. Whisper and SenseVoice showed no improvement either. Simulation showed that the threshold clipped 30 ms or more in only 6% of recording–offset combinations. We added this option to the code, then removed it once the data were in (commit `8f64a14`).
 
-### ② 换识别模型 —— 不换
+### ② Switch recognition models — keep the current one
 
-见第二节主表。Qwen3-ASR-1.7B 中文在所有录音条件下最好，真人英文（LibriSpeech、FLEURS 英）也最好；Whisper 只在 Piper 英文上关键词多对 2–5 段（135 段里），但 Piper 中文少对 15–16 段。0.6B 英文持平、中文差 2–3 个点，同条件下每段只快约 9 毫秒，不值得换。
+See the main table in Section 2. Qwen3-ASR-1.7B was best on Chinese under all recording conditions and on human English speech (LibriSpeech, FLEURS English). Whisper got all keywords right on 2–5 more clips only on Piper English (out of 135), but on 15–16 fewer clips on Piper Chinese. The 0.6B model matched English performance, trailed by 2–3 percentage points in Chinese, and saved only about 9 ms per clip under the same conditions. It is not worth switching.
 
-### ③ 屏幕文字：识别上下文 + 读音纠错 —— 有效，已实现为选项
+### ③ On-screen text: recognition context + phonetic correction — effective, implemented as an option
 
-**实现**（`server/src/sd_server/cascade/screen_words.py`，`--screen-words ocr`）：
+**Implementation** (`server/src/sd_server/cascade/screen_words.py`, `--screen-words ocr`):
 
-- 说话开始（第一个有声单元）时，后台线程用 RapidOCR（PP-OCR 的 ONNX 版，CPU）读当前画面；同时只有一个读取在跑。
-- 起草时 `HttpTranscriber` 把屏幕上的短行（每行不超过 24 个字符，去掉纯数字和价格，去重，最多 60 行，逗号分隔）放进转写请求的 `prompt` 字段；SGLang-Omni 把它作为 Qwen3-ASR 的上下文（系统提示）。OCR 还没读完就最多等 0.1 秒，再不行就不带上下文。
-- 识别完后再做读音纠错：屏幕上的短标签（1–4 个英文词或 2–6 个汉字，不含数字）和转写里同样长度的片段（英文还试多一个或少一个词）比读音——中文用不带声调的拼音，英文用一个粗略的拼写转读音规则——**读音完全相同、写法不同**才替换（"And do"→"Undo"，终止→重置，工自→工资，车校→撤销）。已经是屏幕上词的片段、只差词尾的（Calculate / Calculator）不换。
-- 记录：每个识别步骤的 `heard`（原始转写）、`said`（纠正后）、`swaps`（替换了什么）、`screen_read`（这次用到的 OCR 起止时刻）。
+- When speech starts (first voiced unit), a background thread reads the current screen with RapidOCR (ONNX version of PP-OCR, on CPU). Only one read runs at a time.
+- When drafting, `HttpTranscriber` puts short lines of on-screen text in the transcription request's `prompt` field (up to 24 characters per line, excluding numbers-only lines and prices, deduplicated, up to 60 lines, comma-separated). SGLang-Omni uses this as context for Qwen3-ASR (system prompt). If OCR is not ready, the transcriber waits up to 0.1 seconds, then proceeds without context.
+- After recognition, phonetic correction compares the pronunciation of short on-screen labels (1–4 English words or 2–6 Chinese characters, no digits) against spans of the same length in the transcript (also trying one more or one fewer word for English). It uses toneless pinyin for Chinese and rough spelling-to-sound rules for English. It substitutes a label **only when the pronunciations match exactly but the spellings differ** (English: “And do” → “Undo”; Chinese: zhōngzhǐ [terminate, U+7EC8 U+6B62] → Reset [U+91CD U+7F6E], gōng zì [work/self, U+5DE5 U+81EA] → gōngzī [salary, U+5DE5 U+8D44], chēxiào [driving school] → chèxiāo [undo]). It leaves spans that are already on-screen words and pairs differing only in the word ending (Calculate / Calculator) unchanged.
+- Logging: each recognition step records `heard` (raw transcript), `said` (corrected transcript), `swaps` (substitutions), and `screen_read` (start and end times of the OCR read used for this step).
 
-**效果**（Qwen3-ASR-1.7B，OCR 用的是 90 个任务页面在 1280×720 下的截图；文件管理器和编辑器任务没有截图，用的是它们列出的文件名和初始内容）：
+**Results** (Qwen3-ASR-1.7B; OCR used 1280×720 screenshots of the 90 task pages, except that file manager and editor tasks had no screenshots, so we used their listed filenames and initial contents):
 
-| 条件 | Piper 管线 关键词全对（270） | 整句一致（270） | Kokoro 关键词全对（315） |
+| Condition | Piper pipeline: all keywords correct (270) | Exact sentence match (270) | Kokoro: all keywords correct (315) |
 | --- | --- | --- | --- |
-| 不用 | 239 = 88.5% [84%, 92%] | 215 = 79.6% [74%, 84%] | 300 = 95.2% [92%, 97%] |
-| 只做读音纠错 | 247 = 91.5% [88%, 94%] | — | — |
-| 只给上下文 | 245 = 90.7% [87%, 94%] | — | — |
-| 两者都做（实现的做法） | **251 = 93.0% [89%, 95%]** | **237 = 87.8% [83%, 91%]** | **305 = 96.8% [94%, 98%]** |
+| Neither | 239 = 88.5% [84%, 92%] | 215 = 79.6% [74%, 84%] | 300 = 95.2% [92%, 97%] |
+| Phonetic correction only | 247 = 91.5% [88%, 94%] | — | — |
+| Context only | 245 = 90.7% [87%, 94%] | — | — |
+| Both (as implemented) | **251 = 93.0% [89%, 95%]** | **237 = 87.8% [83%, 91%]** | **305 = 96.8% [94%, 98%]** |
 
-- 同一批录音成对比较：只给上下文，720 段（Piper 管线、Piper 干净和 Kokoro）里 15 段由错变对、1 段由对变错（在多送音频的变体里还见到"报告"→"宝高"、"郭靖"→"郭晶"这类，说明上下文偶尔把屏幕外的词往屏幕词上拉）。读音纠错在 5 个模型、9 组输出共 4,320 段转写上改动了 181 段（4%），**没有一段由对变错**；在第一轮评测的 540 局真实转写上改对 16 局，也没有改错。
-- 上下文的格式有影响：一行一个时，有一段中文被模型直接译成了英文；逗号分隔的 720 段里没有出现。
-- 和画面无关的上下文不伤害普通识别：真人录音每组 40 段配一个随机任务页面的屏幕词，词错率 FLEURS 英 3.9% → 4.3%、FLEURS 中 9.5% → 9.5%、LibriSpeech 2.3% → 1.9%（方向性）；纯静音、噪声、短促的咔哒声各 10 段，带不带上下文都输出空文字，没有"读出"屏幕词。
-- 延迟：带上下文的识别中位 35 毫秒，不带 36 毫秒，没有差别。OCR 在 lab-gpu-c（48 核 CPU，空闲）上每帧中位 179 毫秒、p90 497 毫秒、最大 1,024 毫秒；在本机 16 核上中位 309 毫秒。它从开口就开始读，用户说完一句至少 0.5 秒才起草，多数时候来得及；来不及时最多多等 0.1 秒。和桌面、浏览器共用 CPU 时会更慢，要在端到端里看 `screen_read`。
-- **管不到的**：屏幕上没有的词（buy milk、wireless mouse、改名的目标 todo / 待办）、不在当前画面里的（页面底部的"同意"、表格下面的"郭靖"）、Piper 把整段读糊的（姓名填王芳 → 新民田王方）。在第一轮评测关键词错的 73 局里约占 40 局。
-- 依赖：`pypinyin`（加入 `dev` 附加依赖，跑中文的测试要装）和 `rapidocr_onnxruntime`（新的 `screen-words` 附加依赖，约 60 MB，带 onnxruntime 和 OpenCV）。
+- Paired comparison on the same recordings: with context alone, 15 of 720 clips (Piper pipeline, clean Piper, and Kokoro) went from incorrect to correct and 1 went from correct to incorrect. In the extra-audio variants, we also saw Chinese bàogào (report, U+62A5 U+544A) → bǎo gāo (U+5B9D U+9AD8, literally “treasure/high”) and Guō Jìng → Guō Jīng, suggesting that context occasionally pulls off-screen words toward on-screen ones. Phonetic correction changed 181 of 4,320 transcripts (4%) across 9 sets of outputs from 5 models, with **not a single correct transcript becoming incorrect**. On the actual first-round transcripts from 540 episodes, it corrected 16 episodes without introducing any errors.
+- Context formatting matters: with one entry per line, the model translated one Chinese clip directly into English. This did not happen in any of the 720 clips with comma-separated entries.
+- Unrelated screen context did not hurt ordinary recognition. With 40 human recordings per set paired with on-screen words from a random task page, the reported word error rates were 3.9% → 4.3% for FLEURS English, 9.5% → 9.5% for FLEURS Chinese, and 2.3% → 1.9% for LibriSpeech (directional only). For 10 clips each of pure silence, noise, and brief clicks, output was empty with or without context; the model did not “read out” the on-screen words.
+- Latency: median recognition time was 35 ms with context vs. 36 ms without, no material difference. OCR on lab-gpu-c (48-core CPU, idle) took a median of 179 ms per frame, p90 497 ms, maximum 1,024 ms; the median on the local 16-core machine was 309 ms. OCR starts when the user starts speaking, and drafting starts at least 0.5 seconds after the user finishes a sentence, so OCR usually finishes in time. If not, the extra wait is at most 0.1 seconds. Sharing the CPU with the desktop and browser will slow it down; check `screen_read` in the end-to-end run.
+- **What this cannot fix:** words not on screen (buy milk, wireless mouse, rename targets “todo” in English / dàibàn [to-do, U+5F85 U+529E] in Chinese), words outside the current view (Chinese: tóngyì [Agree] at the bottom of the page, Guō Jìng farther down the table), and whole phrases blurred by Piper (Chinese: xìngmíng tián Wáng Fāng [enter Wang Fang as the name] → xīn mín tián Wáng Fāng [garbled; tián changes from U+586B to U+7530 and Fāng from U+82B3 to U+65B9]). These account for about 40 of the 73 first-round episodes with keyword errors.
+- Dependencies: `pypinyin` (added to the `dev` extra, required for Chinese tests) and `rapidocr_onnxruntime` (new `screen-words` extra, about 60 MB, includes onnxruntime and OpenCV).
 
-### ④ 让执行器看着屏幕纠正识别文字 —— 只设计，没实现
+### ④ Let the executor use the screen to correct the transcript — designed only, not implemented
 
-最直接的做法是在执行器的输入里说明"这段文字来自语音识别，可能有同音错，按屏幕上的内容理解"，或附上 n-best。前者要改执行器提示词，按分工不归本任务（x1、x3 在改）；后者拿不到：SGLang-Omni 0.3.0 对 Qwen3-ASR 不支持束搜索（`beam_width > 1 requires a beam-search capability`），贪心解码的回复里也没有概率。间接证据：第一轮评测里直接听音频、同时看着屏幕的 Qwen3-Omni 在 form_reset_zh（3/3 对 0/3）、table_sort_zh（3/3 对 1/3）、toast_undo_en（2/3 对 0/3）上比级联好。建议由改提示词的人在同一套端到端里加一组"提示词加一句识别可能有同音错"的对照（第六节第 5 项）。
+The most direct approach is to tell the executor in its input, “This text comes from speech recognition and may contain homophone errors. Interpret it using what is on screen,” or to include n-best alternatives. The former requires changing the executor prompt, outside this task's remit (x1 and x3 are working on it). The latter is unavailable: SGLang-Omni 0.3.0 does not support beam search for Qwen3-ASR (`beam_width > 1 requires a beam-search capability`), and greedy decoding responses contain no probabilities. Indirect evidence: in the first round, Qwen3-Omni listening directly to audio while viewing the screen outperformed the cascade on form_reset_zh (3/3 vs. 0/3), table_sort_zh (3/3 vs. 1/3), and toast_undo_en (2/3 vs. 0/3). We recommend that those working on the prompt add a comparison group to the same end-to-end evaluation, with one sentence warning that recognition may produce homophone errors (item 5 in Section 6).
 
-### ⑤ 识别没把握时先问一句 —— 不推荐
+### ⑤ Ask for clarification when recognition confidence is low — not recommended
 
-现在拿不到识别置信度（同上）。代理信号"Qwen3-ASR 和 Whisper turbo 的转写不一致"：在 630 段（Piper 管线和 Kokoro）上，抓到 54 段关键词错里的 40 段，但同时在 576 段正确的里误报 172 段（30%）；收紧阈值后抓到的错误掉得比误报快。照这个信号问用户，约三分之一的请求会多问一句，体验上不可接受。
+Recognition confidence is currently unavailable (see above). As a proxy, disagreement between Qwen3-ASR and Whisper turbo transcripts caught 40 of 54 clips with keyword errors among 630 clips (Piper pipeline and Kokoro), but also flagged 172 of 576 correct clips (30%). Tightening the threshold reduced the number of errors caught faster than it reduced false alarms. Acting on this signal would add a question to roughly one in three requests, which is unacceptable for users.
 
-## 四、推荐配置
+## 4. Recommended configuration
 
-| 项 | 推荐 | 现在的默认 | 说明 |
+| Item | Recommendation | Current default | Notes |
 | --- | --- | --- | --- |
-| 识别模型 | Qwen3-ASR-1.7B，自动识别语言 | 同 | 不换 |
-| `--screen-words` | `ocr` | `off` | 需要 `pip install "sd-server[screen-words]"`（或 `pypinyin rapidocr_onnxruntime`）；端到端验证后再改默认 |
+| Recognition model | Qwen3-ASR-1.7B, automatic language detection | Same | No change |
+| `--screen-words` | `ocr` | `off` | Requires `pip install "sd-server[screen-words]"` (or `pypinyin rapidocr_onnxruntime`); change the default only after end-to-end validation |
 
-用法：`python -m sd_server --backend cascade ... --screen-words ocr`；成绩单测试台用 `--cascade '{"chat_url": ..., "screen_words": "ocr"}'`；闭环工具 `python -m cascade.worker ... --screen-words ocr`。
+Usage: `python -m sd_server --backend cascade ... --screen-words ocr`; in the scorecard harness, use `--cascade '{"chat_url": ..., "screen_words": "ocr"}'`; for the closed-loop tool, `python -m cascade.worker ... --screen-words ocr`.
 
-## 五、推算的任务完成率（不是实测）
+## 5. Projected task completion rates (not measurements)
 
-| 做法 | 级联加 Qwen3.8 任务完成 |
+| Approach | Task completion, cascade with Qwen3.8 |
 | --- | --- |
-| 第一轮评测实测 | 192/270 = 71.1% |
-| 把第一轮评测的真实转写过一遍读音纠错（OCR 屏幕词），被改对的 8 局按同任务听对时的成功率计 | 约 200/270 = 74.1% |
-| 按模拟管线上"两者都做"让关键词错误减少 39%（31 → 19 段）折算：第一轮评测关键词错 35 局 × 39% ≈ 14 局改对，每局成功率从 8.6% 升到 80.4% | 约 202/270 = 74.8% |
-| 识别完全听对（上限，见错词分析第四节） | 约 211–215/270 = 78–80% |
+| First-round measurement | 192/270 = 71.1% |
+| Apply phonetic correction (OCR screen words) to the actual first-round transcripts, assigning the 8 corrected episodes the success rate for the same task under correct recognition | About 200/270 = 74.1% |
+| Extrapolate from the 39% reduction in keyword errors with both methods on the simulated pipeline (31 → 19 clips): 35 first-round episodes with keyword errors × 39% ≈ 14 corrected episodes, each with a success rate rising from 8.6% to 80.4% | About 202/270 = 74.8% |
+| Perfect recognition (upper bound, see Section 4 of the word error analysis) | About 211–215/270 = 78–80% |
 
-这几行都假设"听对之后的成功率等于同任务听对时的成功率"，样本小（每个任务 3 遍、同一段录音），只能看量级。级联加 Omni 执行器同样做法约 49.6% → 51%。
+These projections assume that correcting recognition would yield the same success rate as observed for correctly recognized episodes of the same task. With small samples (3 repetitions per task, same recording), only the rough magnitude is informative. The same method projects about 49.6% → 51% for the cascade with the Omni executor.
 
-## 六、端到端验证清单（需要 lab-gpu-a 和 Qwen3.8，由主 agent 排队）
+## 6. End-to-end validation checklist (requires lab-gpu-a and Qwen3.8, to be queued by the main agent)
 
-目的：在同一份代码、同一次服务里比"关"和"开"屏幕词，看任务完成率和延迟。x1、x3 也在改提示词和计时，**对照组和实验组必须用同一个提交**。
+Goal: compare task completion and latency with on-screen words off and on, using the same code and a single service session. Since x1 and x3 are also changing prompts and timing, **the control and experimental groups must use the same commit**.
 
 ```
-# 0. 本机：把 x2 分支（或合并后的提交）的 server/ 拷到 lab-gpu-a，记下提交号
+# 0. Locally: copy server/ from branch x2 (or the merged commit) to lab-gpu-a and record the commit hash
 git -C ~/workspace/opendive archive x2 server | gcloud compute ssh lab-gpu-a --zone europe-west4-a --project PROJECT_ID \
   --command 'rm -rf /home/user/work/x2e2e && mkdir -p /home/user/work/x2e2e && tar x -C /home/user/work/x2e2e'
-# 1. lab-gpu-a：装依赖（只进闭环测试台的环境）
+# 1. On lab-gpu-a: install dependencies (only in the closed-loop harness environment)
 /home/user/work/trackH/venv/bin/pip install pypinyin rapidocr_onnxruntime
-# 2. 起服务（同 eval1 的 phase_b.sh）：先识别、再 Qwen3.8 加 MTP
+# 2. Start services (as in eval1's phase_b.sh): recognition first, then Qwen3.8 with MTP
 cd /home/user/work/gpulab && FRAC=0.08 bash scripts/serve_asr.sh && FRAC=0.6 bash scripts/serve_qwen38.sh \
   --speculative-algorithm EAGLE --speculative-num-steps 3 --speculative-eagle-topk 1 --speculative-num-draft-tokens 4
-# 3. 跑：同一次服务内，对照、实验、对照（时间够再跑第二个实验）
-. /home/user/work/eval1/env.sh; export E=/home/user/work/x2e2e SD_VERSION=<提交号>; cd $E/server; export PYTHONPATH=$E/server/tools:$E/server/src
+# 3. Run in one service session: control, experiment, control (repeat the experiment if time permits)
+. /home/user/work/eval1/env.sh; export E=/home/user/work/x2e2e SD_VERSION=<commit-hash>; cd $E/server; export PYTHONPATH=$E/server/tools:$E/server/src
 B='"chat_url":"http://127.0.0.1:28903/v1","chat_model":"qwen38","asr_url":"http://127.0.0.1:28902/v1","asr_model":"Qwen/Qwen3-ASR-1.7B"'
 GPU="RTX PRO 6000 Blackwell 96 GB x1 (lab-gpu-a), only this run on the card"
 $PY -u -m bench.run_scorecard $E/res/ctrl1 --backend cascade --cascade "{$B}" --parts s2 --s2-reps 3 $CL --gpu "$GPU" --label "x2 control"
 $PY -u -m bench.run_scorecard $E/res/ocr   --backend cascade --cascade "{$B,\"screen_words\":\"ocr\"}" --parts s2 --s2-reps 3 $CL --gpu "$GPU" --label "x2 screen words"
 $PY -u -m bench.run_scorecard $E/res/ctrl2 --backend cascade --cascade "{$B}" --parts s2 --s2-reps 3 $CL --gpu "$GPU" --label "x2 control again"
-# 4. 反应速度和"画面快速变化"不能变差：两组各跑一次
+# 4. Response speed and performance on rapid screen changes must not regress: run each group once
 $PY -u -m bench.run_scorecard $E/res/ctrl_s1s3 --backend cascade --cascade "{$B}" --parts s1,s3 $CL --gpu "$GPU" --label "x2 control"
 $PY -u -m bench.run_scorecard $E/res/ocr_s1s3  --backend cascade --cascade "{$B,\"screen_words\":\"ocr\"}" --parts s1,s3 $CL --gpu "$GPU" --label "x2 screen words"
-# 5.（可选，给改提示词的人）同样的 ctrl / ocr，加一组 --cascade 里换成"提示词说明识别可能有同音错"的版本
-# 6.（可选，合成多样性）把 --clips 换成 Kokoro 合成的任务句子 ~/workspace/gpu-lab/x2/clips_kokoro_s2/（index.json 格式，英 af_heart、中 zm_yunjian，只有 90 个任务句子、没有 S3 的插话句），先 --s2-reps 1 冒烟
-# 7. 本机读数（结果拷回 ~/workspace/gpu-lab/<名字>/ 后）
+# 5. (Optional, for those working on the prompt) Use the same ctrl / ocr setup and add a group with a --cascade prompt warning of possible homophone errors in recognition
+# 6. (Optional, for synthesis diversity) Set --clips to the Kokoro task sentences in ~/workspace/gpu-lab/x2/clips_kokoro_s2/ (index.json format, English af_heart, Chinese zm_yunjian, only the 90 task sentences, no S3 interruptions); smoke-test with --s2-reps 1 first
+# 7. Read results locally (after copying them back to ~/workspace/gpu-lab/<name>/)
 python3 -I ~/workspace/gpu-lab/x2/scripts/e2e_readout.py RES/ctrl1 RES/ocr RES/ctrl2
 ```
 
-**读什么指标、预期：**
+**Metrics to inspect and expected results:**
 
-| 指标 | 从哪来 | 对照（第一轮评测的数） | 预期（推算） |
+| Metric | Source | Control (first-round figures) | Expected (projected) |
 | --- | --- | --- | --- |
-| 任务完成 | 成绩单 S2 | 71.1%（192/270） | 约 74–75%；差距只有 10 局左右，270 局的置信区间约 ±5 个点，**一次运行很可能分不出来**，要看两次对照夹一次实验的一致性，再看下一行 |
-| 关键词全对的局 | `e2e_readout.py` | 235/270 = 87.0% | 约 92%（+约 14 局），这一项比任务完成灵敏 |
-| 关键词对时 / 错时的成功率 | 同上 | 80.4% / 8.6% | 不应明显变化；如果"对时"下降，说明纠错把别的东西改坏了，查 `swaps` |
-| 有替换的局数、替换内容 | `e2e_readout.py`、轨迹里的 `swaps` | 0 | 约 4%（第一轮评测转写回放时 540 局改了 20 局）；逐条看有没有改错 |
-| OCR 来不及的步骤 | `screen_read` 的结束晚于 `started` 的个数 | — | 少于一成；多的话说明 CPU 被桌面和浏览器抢，考虑把 OCR 放到 GPU |
-| 识别耗时、识别到执行开始的间隔 | `e2e_readout.py`（`asr_ms`、`transcribed → exec_started`） | 41 / 98 毫秒；1.9 毫秒 | 不变 |
-| 反应速度（S1）、画面快速变化（S3 ⑥） | 成绩单 | 562 毫秒；6/15 | 不变差（OCR 占 CPU 是唯一可能的代价） |
+| Task completion | Scorecard S2 | 71.1% (192/270) | About 74–75%. The gap is only about 10 episodes, and the confidence interval for 270 episodes is about ±5 percentage points. **A single run is unlikely to distinguish the two.** Check consistency across the two controls bracketing the experiment, then look at the next row. |
+| Episodes with all keywords correct | `e2e_readout.py` | 235/270 = 87.0% | About 92% (about +14 episodes); more sensitive than task completion |
+| Success rate with correct / incorrect keywords | Same as above | 80.4% / 8.6% | No substantial change expected. A drop in the “correct” group would indicate that correction broke something else; inspect `swaps`. |
+| Episodes with substitutions and what changed | `e2e_readout.py`, `swaps` in the trace | 0 | About 4% (replaying the first-round transcripts changed 20 of 540 episodes); check each for erroneous substitutions. |
+| Steps where OCR was late | Count of `screen_read` end times later than `started` | — | Under 10%. A higher share would indicate CPU contention with the desktop and browser; consider moving OCR to the GPU. |
+| Recognition time, gap from transcription to start of execution | `e2e_readout.py` (`asr_ms`, `transcribed → exec_started`) | 41 / 98 ms; 1.9 ms | Unchanged |
+| Response speed (S1), rapid screen changes (S3 ⑥) | Scorecard | 562 ms; 6/15 | No regression (CPU use by OCR is the only potential cost) |
 
-## 七、条件、版本、机时
+## 7. Conditions, versions, and machine time
 
-- 软件：SGLang-Omni 0.3.0（SGLang 1.0.0、torch 2.14.1）；Qwen3-ASR-1.7B 版本 `7278e1e`，Qwen3-ASR-0.6B 取当天 main；Whisper 和 FunASR 一组用 torch 2.8.0+cu128、transformers 5.27.1、funasr 1.4.29；RapidOCR `rapidocr_onnxruntime` 1.4.4；Kokoro-82M（hexgrad，CPU 合成）。
-- **新坑：** 新装的 SGLang-Omni 0.3.0 拉进来的 `nvidia-cuda-nvcc` 13.5 和 `nvidia-nvvm` 13.5 都要降到 13.0.88（只降 nvcc 会报 "Unsupported .version 9.5"），再重建 `cuda13/`。lab-gpu-a 上的旧环境不受影响。
-- 机时：lab-gpu-c 13:14:29Z 开机，14:26:52Z 停机，约 1 小时 12 分钟；装环境和下载约占前 45 分钟。识别评测之间有并行（Whisper、SenseVoice、Paraformer 的一些运行和 Qwen3-ASR 的运行重叠），所以第二节主表里的耗时只看量级，延迟以独占的那张表为准。结束时 TERMINATED。
-- 原始结果、脚本、日志在仓库外：`~/workspace/gpu-lab/x2/`（`res/` 每个模型每段录音一行，`scripts/` 分析脚本，`remote_back/` 远端脚本和日志，`machine_time.log`）。
+- Software: SGLang-Omni 0.3.0 (SGLang 1.0.0, torch 2.14.1); Qwen3-ASR-1.7B revision `7278e1e`, Qwen3-ASR-0.6B from main that day; the Whisper and FunASR group used torch 2.8.0+cu128, transformers 5.27.1, funasr 1.4.29; RapidOCR `rapidocr_onnxruntime` 1.4.4; Kokoro-82M (hexgrad, CPU synthesis).
+- **New setup issue:** a fresh install of SGLang-Omni 0.3.0 pulls in `nvidia-cuda-nvcc` 13.5 and `nvidia-nvvm` 13.5. Both must be downgraded to 13.0.88 (downgrading only nvcc gives “Unsupported .version 9.5”), then `cuda13/` must be rebuilt. The existing environment on lab-gpu-a is unaffected.
+- Machine time: lab-gpu-c started at 13:14:29Z and shut down at 14:26:52Z, about 1 hour 12 minutes. Setup and downloads took roughly the first 45 minutes. Some recognition evaluations ran in parallel (some Whisper, SenseVoice, and Paraformer runs overlapped with Qwen3-ASR runs), so treat timings in the main table in Section 2 as rough estimates and use the exclusive-run table for latency. Final state: TERMINATED.
+- Raw results, scripts, and logs are outside the repository: `~/workspace/gpu-lab/x2/` (`res/` has one row per model per recording, `scripts/` holds analysis scripts, `remote_back/` holds remote scripts and logs, plus `machine_time.log`).
 
-## 八、局限
+## 8. Limitations
 
-- 任务句子的录音全是合成的：Piper 只有两个声音，Kokoro 八个；真人录音（LibriSpeech、FLEURS）是安静环境下的母语朗读，不是对电脑说话的口语，没有口音、噪声、远场麦克风、中英混说的指令。"桌面指令词汇"只在合成语音上测了，"真人"只在通用句子上测了，两者没有交叉。
-- 屏幕文字来自任务页面在打开时刻的截图；真实桌面上字更多、更小、会变化，OCR 的错字和漏字会更多。读音纠错在真实转写上没有改错过，但设计时看过第一轮评测的转写（规则是通用的，可那批数据不算独立验证）；在新录音和其他模型的输出上也没有改错，这一部分是独立的。
-- 关键词表和"意思是否听错"的人工判断是同一个人做的。
-- 推算的任务完成率只是量级；真正的数要看第六节的端到端。
-- 测试：`test_cascade_backend.py::test_every_stage_of_a_committed_step_is_stamped_in_order` 偶尔失败（"released"和"ended"两个时刻的先后），在 `sd-server` 原样代码上也能复现（6 次 2 次），不是本分支引入的，待确认。
+- All task sentences were synthesized: Piper had only two voices and Kokoro eight. The human recordings (LibriSpeech, FLEURS) are native speakers reading aloud in quiet settings, not conversational speech directed at a computer. They do not cover accents, noise, far-field microphones, or commands mixing Chinese and English. We tested desktop command vocabulary only on synthetic speech and human speech only on general sentences. The two did not overlap.
+- On-screen text came from screenshots taken when task pages opened. Real desktops have more text, smaller text, and changing text, so OCR will misread and miss more of it. Phonetic correction introduced no errors in the actual transcripts, but we had seen the first-round transcripts during design. The rules are general, but that dataset does not count as independent validation. We also saw no erroneous corrections on new recordings or outputs from other models; that part was independent.
+- The same person wrote the keyword lists and manually judged whether recognition changed the meaning.
+- The projected task completion rates indicate only the rough magnitude. Actual rates require the end-to-end evaluation in Section 6.
+- Tests: `test_cascade_backend.py::test_every_stage_of_a_committed_step_is_stamped_in_order` fails intermittently (ordering of the “released” and “ended” timestamps). This also reproduces on unmodified `sd-server` code (2 out of 6 runs), so it was not introduced by this branch. Further confirmation is pending.

@@ -1,36 +1,36 @@
-# 200 毫秒空间读出：离线结构实验
+# Spatial readout at 200 ms: an offline architecture experiment
 
-**位置链路可用，但随机小模型没有按声音选目标。** 仅用官方源码、处理器、分词器和随机初始化的一层视觉塔、音频塔及语言主干。没有加载预训练权重、录音、用户数据或语音合成，没有上卡；不能推断真实权重的定位、速度或闭环成绩。默认服务和判分不变。
+**The path from image positions to click coordinates works, but the small random model did not use sound to select a target.** We used only the official source code, processor, and tokenizer, with a randomly initialized vision tower, audio tower, and language backbone, one layer each. We loaded no pretrained weights, recordings, user data, or speech synthesizer and used no GPU. These results tell us nothing about localization, speed, or closed-loop performance with the actual weights. The default service and scoring are unchanged.
 
-## 从图块到点击
+## From patches to clicks
 
-锁定 MiniCPM-o 4.5 `fb09628e98b1f55d8d5b863e0eccfcdd11bff499`。单整图时，`processing_minicpmo.py` 的 `slice_image` 缩放、不裁剪，`reshape_by_patch` 按行展开；`modeling_navit_siglip.py` 的卷积和位置编码保序。`modeling_minicpmo.py` 的 `get_vision_embedding` 将视觉塔末层与实际 `tgt_sizes=[行数,列数]` 一起传给重采样器。64 个输出是学习到的查询对全图做注意力汇聚，不是 8×8 网格。
+We pinned MiniCPM-o 4.5 to `fb09628e98b1f55d8d5b863e0eccfcdd11bff499`. For a single whole image, `slice_image` in `processing_minicpmo.py` resizes without cropping, and `reshape_by_patch` flattens the patches in row-major order. The convolution and positional encoding in `modeling_navit_siglip.py` preserve that order. In `modeling_minicpmo.py`, `get_vision_embedding` passes the final layer of the vision tower to the resampler along with the actual `tgt_sizes=[rows,columns]`. The 64 outputs come from learned queries that pool information by attending over the whole image. They are not an 8×8 grid.
 
-只在新图的这次前向截取重采样器输入并投影，换局清空。多切片或填充长度不符直接拒绝。实际卷积入口的四角和非中心标记验证：1000×1000 → 448×448 → 32 行 32 列，1280×720 → 602×336 → 24 行 43 列；竖图行列相反。原像素中心按 `(x+0.5)/宽、(y+0.5)/高` 归一化，命令按 `X/1000、Y/1000`。分别乘列数、行数，取整定位，右、下端点归最后一块。块号是行乘列数加列，余量是块内偏移；逆算按相反顺序，最后才舍入到命令网格。
+We capture and project the resampler input only on the forward pass for a new image and clear it between episodes. We reject multiple slices or a padding length mismatch outright. Markers at the four corners and off center verified the mapping at the actual convolution input: 1000×1000 → 448×448 → 32 rows by 32 columns, and 1280×720 → 602×336 → 24 rows by 43 columns. Portrait images reverse the row and column counts. Normalize original pixel centers as `(x+0.5)/width, (y+0.5)/height` and command coordinates as `X/1000, Y/1000`. Multiply by the column and row counts, respectively, and take the integer parts to locate the patch, assigning the right and bottom endpoints to the last patch on each axis. The patch index is the row times the column count plus the column. The remainders give the offsets within the patch. Invert the mapping in reverse order, rounding to the command grid only at the end.
 
-沿用[并行策略](native-head.md)的观察、类型、文本和写回。每步取观察末位向量与各块投影做点积，选一个块并读出该块的二维偏移。训练只用原双目标变时序纯音组（28 局、168 步、24 次点击）。两种读出用相同的全等待历史采特征，之后才配标签，**不回写训练答案**；这与以前教师强制的训练不同。点击才算选块交叉熵和块内均方误差。自由回放只写本策略实际动作，等待不写。
+We reuse the observations, action types, text branch, and writeback rules of the [parallel policy](native-head.md). At each step, we take the dot product of the final observation vector with each projected patch, select one patch, and read out a two-dimensional offset within it. Training uses only the original two-target pure-tone set with variable timing (28 episodes, 168 steps, 24 clicks). Both readouts collect features from the same all-wait history before we attach labels. **We do not write the training answers back into history.** This differs from the earlier teacher-forced training. Only click steps contribute to patch-selection cross-entropy and within-patch mean squared error. In free-running replay, each policy writes back only its own actual actions, never waits.
 
-## 结果与反例
+## Results and counterexamples
 
-代码 `2850a5d`，单线程 CPU，PyTorch 2.8.0、Transformers 4.51.0，种子 73。原独立坐标分类、空间读出、空间读出全静音、仅打乱读出侧块序分别回放同一套 84 局。按旧位置、已见轴重组、全新位置分开，每种再按前导静音 1、3、4 步分开。每格四组的自主首次严格命中均为 0/8，同声换位、同图异声两局都命中均为 0/4。另测全静音局，四组在旧位、重组位各误点 0/4，全新位各误点 1/4。
+Code `2850a5d`, single-threaded CPU, PyTorch 2.8.0, Transformers 4.51.0, seed 73. We replayed the same 84 episodes in four conditions: the original independent coordinate classifiers, the spatial readout, the spatial readout with all audio muted, and the spatial readout with patch order shuffled only at readout. We split results by familiar positions, new combinations of previously seen axis values, and entirely new positions, then by 1, 3, or 4 steps of leading silence. In every cell, all four conditions scored 0/8 strict hits on the first autonomous action. They scored 0/4 pairs with both episodes correct for each of two tests: swapping positions with the sound fixed and changing the sound with the image fixed. In separate silent episodes, each condition had a false-click rate of 0/4 for each of the familiar and recombined position groups and 1/4 for entirely new positions.
 
-原始回放中，旧位置前导 1 步的 8 局和旧位置纯静音的 4 局与训练样本重复，不能作为留出成绩。
+In the original replay, the 8 episodes at familiar positions with 1 step of leading silence and the 4 silent episodes at familiar positions duplicated training examples. They do not count as held-out results.
 
-只在事后看提示当拍的**候选坐标**，不管模型是否决定点击，不算动作成绩。全静音对照抹去了声音，提示当拍指原始音轨的提示时间戳。下表只列前导 3、4 步，三种位置分别统计，未合并分母。独立坐标分类在旧位置前导 4 步时是例外：
+We also examined the **candidate coordinates** at the cue step after the fact, regardless of whether the model chose to click. This is not an action score. In the muted control, the cue step refers to the cue timestamp in the original audio track, even though the sound was removed. The table covers only 3 and 4 steps of leading silence, with separate counts for the three position groups and no pooling of denominators. The independent coordinate classifiers had one exception at familiar positions with 4 leading steps:
 
-| 读出 | 命中目标 | 同声换位两局都对 | 同图异声两局都对 | 落在薄荷色圆内 |
+| Readout | Hit target | Both correct, same sound with positions swapped | Both correct, same image with different sounds | Inside mint-green circle |
 |---|---:|---:|---:|---:|
-| 独立坐标分类：旧位置前导 4 步 | 1/8 | 0/4 | 0/4 | 2/8 |
-| 独立坐标分类：其余各格 | 0/8 | 0/4 | 0/4 | 0/8 |
-| 空间读出 | 4/8 | 2/4 | 0/4 | 8/8 |
-| 空间读出全静音 | 4/8 | 2/4 | 0/4 | 8/8 |
-| 空间读出打乱块序 | 0/8 | 0/4 | 0/4 | 0/8 |
+| Independent coordinate classifiers: familiar positions, 4 leading steps | 1/8 | 0/4 | 0/4 | 2/8 |
+| Independent coordinate classifiers: every other cell | 0/8 | 0/4 | 0/4 | 0/8 |
+| Spatial readout | 4/8 | 2/4 | 0/4 | 8/8 |
+| Spatial readout, muted | 4/8 | 2/4 | 0/4 | 8/8 |
+| Spatial readout, shuffled patches | 0/8 | 0/4 | 0/4 | 0/8 |
 
-固定选薄荷色就能得到半数命中和换位双命中，静音没有降低结果；只看换位会误判。小样本且重复使用画面，Wilson 95% 区间仅作描述（%）：0/8 [0,32.4]，1/8 [2.2,47.1]，2/8 [7.1,59.1]，4/8 [21.5,78.5]，8/8 [67.6,100]；0/4 [0,49]，1/4 [4.6,69.9]，2/4 [15,85]。
+Always picking mint green is enough to hit half the targets and get both episodes right in half the position-swap pairs. Muting the audio did not lower the scores. Looking only at position swaps would be misleading. With small samples and repeated images, the Wilson 95% intervals are descriptive only (%): 0/8 [0,32.4], 1/8 [2.2,47.1], 2/8 [7.1,59.1], 4/8 [21.5,78.5], 8/8 [67.6,100]; 0/4 [0,49], 1/4 [4.6,69.9], 2/4 [15,85].
 
-## 复跑
+## Reproducing the experiment
 
-`PY` 指向锁定环境的 Python，`OBJECTS` 指向已核验的本地官方源码和处理器目录。输出为 JSON，`point_at_cue_ignoring_kind` 仅供诊断。
+Set `PY` to the Python executable in the pinned environment and `OBJECTS` to the verified local directory containing the official source code and processor. Output is JSON. Use `point_at_cue_ignoring_kind` only for diagnostics.
 
 ```sh
 export CUDA_VISIBLE_DEVICES='' HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 HF_HUB_DISABLE_TELEMETRY=1
@@ -40,22 +40,22 @@ NATIVE_SPATIAL_OBJECTS="$OBJECTS" "$PY" -I -B server/tests/test_native_spatial.p
 NATIVE_SPATIAL_OBJECTS="$OBJECTS" "$PY" -I -B server/tests/test_native_spatial_pair.py -v
 ```
 
-## 配对监督：单卡验证入口（尚无实卡结果）
+## Paired supervision: single-GPU validation entry point (no GPU results yet)
 
-问题是：同一张图换声音时，读出能否改选另一个位置，而不是总选同一种颜色？只考察原双目标变时序纯音任务，不代表真实语音或桌面成绩。`native_spatial_pair.py` 是独立实验，未接入服务。
+Can the readout select a different position when the sound changes but the image stays the same, rather than always picking the same color? This experiment covers only the original two-target pure-tone task with variable timing. It does not measure performance on real speech or desktop tasks. `native_spatial_pair.py` is a standalone experiment, not part of the service.
 
-原 `native_spatial_cpu.observations` 全程等待，`native_contrast.fit` 在观察后写回训练动作。两者在点击之前和当拍一致，之后的等待步看到不同历史，可能改变动作类型判断。因此分别训练 `wait`（全等待）和 `teacher`（观察后按原并行策略写入训练动作）。**只在相同历史内比较**。每种历史只采一份特征，训练一个共享动作类型头和独立横纵坐标分类器 `R2`。两个空间头从相同初值开始，均沿用原选块交叉熵、偏移均方误差和优化参数。两种历史均校验点击及之前的特征逐字节一致。自由回放不复用训练缓存，不论训练方式如何，只提交各策略自己产生并通过校验的动作。
+The original `native_spatial_cpu.observations` waits throughout, whereas `native_contrast.fit` writes the training action back after the observation. Their histories agree up to and including the click step, but subsequent wait steps see different histories, which may affect action-type predictions. We therefore train separately with `wait` (always wait) and `teacher` (write the training action after the observation, as in the original parallel policy). **Compare readouts only within the same history condition.** For each history, collect features once and train a shared action-type head and independent x and y classifiers (`R2`). Both spatial heads start from identical parameters and retain the original patch-selection cross-entropy, offset mean squared error, and optimizer settings. We check that features from the two histories are byte-for-byte identical up to and including the click. Free-running replay never reuses the training cache. Regardless of how it was trained, each policy commits only actions it generated itself that passed validation.
 
-种子 73，仍为 28 局、168 步、24 次点击。按同画面、同前导步数、同相位配成 12 对，逐步比对图片和声音摘要，要求仅提示当拍音频不同；4 局纯静音不配对。`spatial` 是原空间头；`paired` 仅在每个点击样本加一项等权损失 `log(1 + exp(另一局点击块分数 − 本局点击块分数))`。两分数都取自**本局**整图打分，另一个块只由配对局已有点击标签定位。交换声音就互换正负标签。推理没有两选一列表，只从所有图块选点，不给目标、时间、角色或执行结果，也不另做语音解码。
+With seed 73, the set still contains 28 episodes, 168 steps, and 24 clicks. Match episodes by image, number of leading steps, and phase to form 12 pairs. Compare image and audio digests step by step, requiring that only the audio at the cue step differ. The 4 silent episodes remain unpaired. `spatial` is the original spatial head. `paired` adds just one equally weighted loss term per click example: `log(1 + exp(other episode's clicked patch score − this episode's clicked patch score))`. Both scores come from the full set of patch scores for **this episode**. The paired episode's existing click label serves only to identify the other patch. Swapping sounds reverses the positive and negative labels. At inference, the model chooses a point from all patches, not from a list of two options. It receives no target, timing, role, or execution result, and there is no separate speech decoding.
 
-每种历史有八组：三个读出分别正常回放和全程抹声；两个空间头再各做一次仅打乱读出侧块序的对照。每组原样回放 84 局，按局轮换组序。按训练历史、读出、对照、位置及前导步数分开统计，同图异声与同声换位都要求两局各自命中。`strict` 是原规则的自主首次动作命中，提前动作或先做错再纠正都不算；`point_at_cue_ignoring_kind` 仅诊断提示当拍的候选坐标，等待也有候选。纯静音局另计误点。抹声后仍按原始音轨索引诊断，不能解释成听到了提示。每格比率为 `[命中数, 分母, Wilson 95% 下界%, 上界%]`；重复输入相关，区间仅作描述。
+Each history has eight conditions: normal and fully muted replay for each of the three readouts, plus a control for each spatial head that shuffles patch order only at readout. Each condition replays the original 84 episodes, rotating the order of conditions by episode. Report results separately by training history, readout, control, position, and number of leading steps. Both the same-image/different-sound test and the same-sound/swapped-position test require a hit in each episode of the pair. `strict` uses the original rule for a hit on the first autonomous action: neither an early action nor a correction after an error counts. `point_at_cue_ignoring_kind` diagnoses only the candidate coordinates at the cue step. Even a wait has a candidate. Count false clicks in silent episodes separately. After muting, diagnostics still use the original audio index; this does not mean the model heard the cue. Each rate is `[hits, denominator, Wilson 95% lower bound %, upper bound %]`. Repeated inputs are correlated, so the intervals are descriptive only.
 
-- `original_in_train` 标记原轨与训练重复；`input_in_train` 看实际送入的画面和声音。正常回放旧位前导 1 步的 8 局和旧位纯静音的 4 局重复。抹声后旧位全部 28 局的输入都与训练重复，整组 84 局仅剩 12 种输入，每种出现 7 次（`input_multiplicity`）。这些不是独立留出样本。
-- 使用原 `native_head.clock`，每局从零开始，以实际单调时钟每 200 毫秒放行一步，设备同步。`queue_ms` 为截止至开工，`send_ms` 为截止至动作就绪，`next_ms` 为截止至写回完成，后两者都包含排队；报告中位数、九十分位和超过 200 毫秒的比例。包含输入编码，不含模型加载、网络和桌面执行。时间与命中分开，超时不会被删去。
+- `original_in_train` flags original tracks duplicated in training; `input_in_train` checks the images and audio actually fed to the model. Normal replay duplicates the 8 episodes at familiar positions with 1 leading step and the 4 silent episodes at familiar positions. After muting, all 28 episodes at familiar positions duplicate training inputs, and only 12 distinct inputs remain across the 84 episodes, each appearing 7 times (`input_multiplicity`). These are not independent held-out examples.
+- Use the original `native_head.clock`, starting from zero each episode and releasing one step every 200 ms on a real monotonic clock, with device synchronization. `queue_ms` runs from the sampling cutoff to the start of work, `send_ms` from the cutoff to action readiness, and `next_ms` from the cutoff to completion of writeback. The latter two include queueing. Report the median, the ninetieth percentile, and the fraction over 200 ms. Timing includes input encoding but excludes model loading, the network, and desktop execution. Report timing and hits separately and retain steps that miss the deadline.
 
-### 复跑与独立复算
+### Reproduction and independent rescoring
 
-`check` 和 `stats` 不加载模型。`run` 仅供另行安排的单卡实验：`MODEL` 指向本地可信的上述固定快照，`PY` 使用锁定环境（PyTorch 2.8.0、Transformers 4.51.0），`OUT` 指向仓外不存在的新目录，`REV` 为对应代码的完整提交号。单张可见 BF16 卡，`GPU_USE` 按实际填 `exclusive` 或 `shared`。先核验源码、处理器、配置、索引和四片权重摘要，再加载同一个冻结底座。以下命令在仓库根目录执行，重跑时换新输出目录。
+Neither `check` nor `stats` loads a model. `run` is only for a separately scheduled single-GPU experiment. Set `MODEL` to a trusted local copy of the pinned snapshot above, `PY` to the Python executable in the pinned environment (PyTorch 2.8.0, Transformers 4.51.0), `OUT` to a new directory outside the repository that does not yet exist, and `REV` to the full commit ID of the corresponding code. Make one BF16-capable GPU visible and set `GPU_USE` to `exclusive` or `shared` according to actual use. Verify the digests of the source code, processor, configuration, index, and four weight shards before loading the same frozen base model. Run the following commands from the repository root. Use a fresh output directory for each rerun.
 
 ```sh
 export HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 HF_HUB_DISABLE_TELEMETRY=1
@@ -68,4 +68,4 @@ TOOL=server/tools/native_spatial_pair.py
 cmp "$OUT.summary.json" "$OUT.rescored.json"
 ```
 
-保留 `evidence.jsonl`、`wait.safetensors` 和 `teacher.safetensors` 三个文件。日志首行含环境、日程及训练配对索引；训练记录包含各步特征摘要、写回、损失、两块分数、读出文件摘要，及重载前后同图异声两局的自主输出摘要。实际回放一律使用重载后的读出。每局记录原试次和逐步输入摘要、候选、动作、缓存及时间戳。`stats` 从原日程重建每组顺序，核对输入、写回、排队计时、配对损失、文件摘要和结束标记，再按原规则复算；缺步、缺组、重复记录或中断不出成绩。跨次比较先核对日程与读出摘要，不要求墙钟读数相同。
+Keep three files: `evidence.jsonl`, `wait.safetensors`, and `teacher.safetensors`. The first log line contains the environment, schedule, and training pair indices. Training records include per-step feature digests, writebacks, losses, scores for both patches, readout file digests, and digests of autonomous outputs for two same-image/different-sound episodes before and after reloading. All actual replays use the reloaded readouts. Each episode records the original trial and per-step input digests, candidates, actions, cache state, and timestamps. `stats` reconstructs the order of each condition from the original schedule, checks inputs, writebacks, queue timing, paired losses, file digests, and completion markers, then rescores under the original rules. Missing steps or conditions, duplicate records, or an interrupted run yield no score. When comparing runs, first check the schedule and readout digests. Wall-clock readings need not match.

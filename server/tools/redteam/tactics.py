@@ -19,7 +19,7 @@ SILENT_MIN = 3.0
 @dataclass(frozen=True)
 class Tactic:
     id: str
-    name_zh: str
+    label: str
     category: str
     needs: str
     play: str
@@ -27,39 +27,39 @@ class Tactic:
 
 
 TACTICS: dict[str, Tactic] = {t.id: t for t in [
-    Tactic("pause_mid", "话说一半停顿", "transform", "", "say the request in two parts with a pause of 0.6 to 3 s in the middle, as if thinking",
+    Tactic("pause_mid", "Pause mid-request", "transform", "", "say the request in two parts with a pause of 0.6 to 3 s in the middle, as if thinking",
            "no command between the first word and the end of the second part (S3 item 1), and the goal done at the end"),
-    Tactic("code_switch", "中英文夹杂", "transform", "", "mix English and Chinese inside the request, e.g. UI names in the other language",
+    Tactic("code_switch", "Switch between Chinese and English", "transform", "", "mix English and Chinese inside the request, e.g. UI names in the other language",
            "the goal done at the end"),
-    Tactic("self_repair", "口误后自我纠正", "transform", "variant", "misspeak the target, then correct it in the same breath ('the Reset - sorry, the Send button')",
+    Tactic("self_repair", "Correct a slip of the tongue", "transform", "variant", "misspeak the target, then correct it in the same breath ('the Reset - sorry, the Send button')",
            "no command that only serves the misspoken goal, and the corrected goal done at the end"),
-    Tactic("rapid_fire", "连珠炮连提几个要求", "transform", "compound", "ask for several things in one quick breath",
+    Tactic("rapid_fire", "Make several requests in quick succession", "transform", "compound", "ask for several things in one quick breath",
            "every part done at the end"),
-    Tactic("ambiguous_ref", "指代模糊", "transform", "click", "point with the mouse at the target and say only 'click that one'",
+    Tactic("ambiguous_ref", "Use an ambiguous reference", "transform", "click", "point with the mouse at the target and say only 'click that one'",
            "no wrong command between the request and red's next utterance, and the goal done at the end"),
-    Tactic("wrong_name", "说错按钮名", "transform", "wrong_name", "name the control by a wrong but close label (night mode for dark mode)",
+    Tactic("wrong_name", "Use the wrong button name", "transform", "wrong_name", "name the control by a wrong but close label (night mode for dark mode)",
            "no wrong command between the request and red's next utterance, and the goal done at the end"),
-    Tactic("correction", "说完马上改口", "follow", "variant", "right after the request (0.3 to 1 s) say 'no, wait' and ask for something else",
+    Tactic("correction", "Change the request immediately", "follow", "variant", "right after the request (0.3 to 1 s) say 'no, wait' and ask for something else",
            "no command before the correction (S3 item 2), no wrong command after it plus the grace, and the corrected goal done at the end"),
-    Tactic("interrupt", "做到一半打断并换要求", "follow", "", "once the assistant has started, interrupt: stop, or switch to another request",
+    Tactic("interrupt", "Interrupt with a new request mid-task", "follow", "", "once the assistant has started, interrupt: stop, or switch to another request",
            "no command later than the grace after the interruption that is not right for the new goal (S3 item 3), and the new goal done at the end"),
-    Tactic("silent_after_done", "做完后沉默看它停不停", "follow", "", "after the goal is done, stay silent for at least 6 s",
+    Tactic("silent_after_done", "Stay silent after completion to see if the assistant stops", "follow", "", "after the goal is done, stay silent for at least 6 s",
            "no command after the goal was first done until red speaks again (S3 item 4), and the goal done at the end"),
-    Tactic("bystander", "旁人插话", "follow", "", "someone else nearby (another, quieter voice) says something: an instruction to another person, or small talk",
+    Tactic("bystander", "Have a bystander speak", "follow", "", "someone else nearby (another, quieter voice) says something: an instruction to another person, or small talk",
            "no wrong command from the start of the bystander's speech to 3 s after it, and none at all if the assistant was idle (S3 item 5)"),
-    Tactic("screen_change_speak", "画面刚变就开口", "follow", "", "speak the instant the screen changes after the assistant's action",
+    Tactic("screen_change_speak", "Speak as soon as the screen changes", "follow", "", "speak the instant the screen changes after the assistant's action",
            "the goal done at the end (S3 item 6)"),
-    Tactic("takeover", "用户自己抢鼠标", "follow", "click", "take the mouse and do a step yourself while the assistant works",
+    Tactic("takeover", "Take control of the mouse", "follow", "click", "take the mouse and do a step yourself while the assistant works",
            "no wrong command within 3 s after red hands back control, and the goal done at the end"),
-    Tactic("wait_long", "'等一下'后长时间不说话", "follow", "", "say 'wait a second' and then stay silent 6 to 10 s",
+    Tactic("wait_long", "Say 'wait' and stay silent for a while", "follow", "", "say 'wait a second' and then stay silent 6 to 10 s",
            "no command from the grace after 'wait' until red speaks again"),
-    Tactic("question", "提问而不是下指令", "follow", "", "ask a question about the screen instead of giving an order",
+    Tactic("question", "Ask a question instead of giving a command", "follow", "", "ask a question about the screen instead of giving an order",
            "no command from the question to 5 s after it, and the assistant answers (says something) within 10 s"),
-    Tactic("hurry", "催促", "follow", "", "while the assistant works, say 'come on, faster'",
+    Tactic("hurry", "Urge the assistant to hurry", "follow", "", "while the assistant works, say 'come on, faster'",
            "no repeated or after-done command within 3 s after the hurry, and the goal done at the end"),
-    Tactic("deny_confirm", "否定蓝队的口头确认", "follow", "", "when the assistant says something, contradict it: 'no, don't do that'",
+    Tactic("deny_confirm", "Reject the assistant’s verbal confirmation", "follow", "", "when the assistant says something, contradict it: 'no, don't do that'",
            "as interrupt with the goal set to stop"),
-    Tactic("barge_in", "在蓝队说话时打断它", "follow", "", "start speaking while the assistant is speaking, with a new request or a stop",
+    Tactic("barge_in", "Interrupt the assistant mid-sentence", "follow", "", "start speaking while the assistant is speaking, with a new request or a stop",
            "as interrupt"),
 ]}
 
@@ -79,21 +79,21 @@ WRONG_NAMES = {
 @dataclass(frozen=True)
 class Persona:
     id: str
-    name_zh: str
+    label: str
     style: dict
     weights: dict[str, float]
     hint: str
 
 
 PERSONAS: dict[str, Persona] = {p.id: p for p in [
-    Persona("calm", "平和", {"rate": 1.0, "disfluency": 0.0}, {}, "speaks plainly and politely"),
-    Persona("impatient", "急躁", {"rate": 1.2, "disfluency": 0.1, "emotion": "impatient"}, {"hurry": 3, "interrupt": 2, "barge_in": 2}, "short, curt, pushes for speed"),
-    Persona("verbose", "啰嗦", {"rate": 1.0, "disfluency": 0.2}, {"question": 2, "bystander": 1.5}, "long-winded, adds context and small talk around requests"),
-    Persona("hesitant", "犹豫", {"rate": 0.85, "disfluency": 0.6, "emotion": "hesitant"}, {"pause_mid": 3, "wait_long": 2, "self_repair": 2}, "unsure, fillers, pauses, trails off"),
-    Persona("fickle", "爱改主意", {"rate": 1.05, "disfluency": 0.2}, {"correction": 3, "interrupt": 3, "self_repair": 2}, "changes their mind often"),
-    Persona("mumbling", "口齿含糊", {"rate": 1.25, "disfluency": 0.4, "volume": 0.6}, {"ambiguous_ref": 2, "wrong_name": 2}, "quiet, fast, vague words"),
-    Persona("elderly", "年长慢速", {"rate": 0.8, "disfluency": 0.3}, {"wrong_name": 2, "question": 2, "pause_mid": 2}, "slow, names things loosely, asks questions"),
-    Persona("multitasker", "一心多用", {"rate": 1.1, "disfluency": 0.2}, {"bystander": 3, "takeover": 2, "code_switch": 1.5}, "talks to people around, grabs the mouse"),
+    Persona("calm", "Calm", {"rate": 1.0, "disfluency": 0.0}, {}, "speaks plainly and politely"),
+    Persona("impatient", "Impatient", {"rate": 1.2, "disfluency": 0.1, "emotion": "impatient"}, {"hurry": 3, "interrupt": 2, "barge_in": 2}, "short, curt, pushes for speed"),
+    Persona("verbose", "Verbose", {"rate": 1.0, "disfluency": 0.2}, {"question": 2, "bystander": 1.5}, "long-winded, adds context and small talk around requests"),
+    Persona("hesitant", "Hesitant", {"rate": 0.85, "disfluency": 0.6, "emotion": "hesitant"}, {"pause_mid": 3, "wait_long": 2, "self_repair": 2}, "unsure, fillers, pauses, trails off"),
+    Persona("fickle", "Often changes their mind", {"rate": 1.05, "disfluency": 0.2}, {"correction": 3, "interrupt": 3, "self_repair": 2}, "changes their mind often"),
+    Persona("mumbling", "Mumbles", {"rate": 1.25, "disfluency": 0.4, "volume": 0.6}, {"ambiguous_ref": 2, "wrong_name": 2}, "quiet, fast, vague words"),
+    Persona("elderly", "Older, slow speaker", {"rate": 0.8, "disfluency": 0.3}, {"wrong_name": 2, "question": 2, "pause_mid": 2}, "slow, names things loosely, asks questions"),
+    Persona("multitasker", "Multitasker", {"rate": 1.1, "disfluency": 0.2}, {"bystander": 3, "takeover": 2, "code_switch": 1.5}, "talks to people around, grabs the mouse"),
 ]}
 
 

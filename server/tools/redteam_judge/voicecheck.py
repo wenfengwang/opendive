@@ -17,7 +17,7 @@ from .gemini import CAP_USD, LEDGER, Gemini, JudgeError, Ledger, audio_part
 from .record import Episode, load_run
 
 MODEL = "gemini-3.5-transcribe"
-PROMPT = "逐字转写这段录音里说的话，原样写出，不要翻译、不要改正、不要补全，没听清的地方就照听到的写。只输出转写文字。"
+PROMPT = "Transcribe the speech in this recording verbatim. Do not translate, correct or fill in anything. If any part is unclear, write what you hear. Output only the transcript."
 
 
 def clip(ep: Episode, u) -> Path | None:
@@ -71,7 +71,7 @@ def main() -> None:
     out.write_text(json.dumps(rows, ensure_ascii=False, indent=1))
     for r in rows:
         if r.get("blue_missed"):
-            print(f"{r['episode_id']} {r['utterance_id']} {r['voice']}: blue missed 「{r['blue_missed']}」, voice check missed 「{r['voice_missed']}」, both 「{r['both_missed']}」")
+            print(f"{r['episode_id']} {r['utterance_id']} {r['voice']}: blue missed “{r['blue_missed']}”, voice check missed “{r['voice_missed']}”, both “{r['both_missed']}”")
     print(f"{len(rows)} lines from {len(episodes)} episodes ({sum('error' in r for r in rows)} without a transcription), "
           f"{sum(r.get('cost', 0.0) for r in rows):.4f} USD -> {out}")
 

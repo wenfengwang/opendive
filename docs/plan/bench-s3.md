@@ -1,62 +1,62 @@
-# S3 全双工行为套件
+# S3 Full-duplex behavior suite
 
-[路线图](sota-plan.md) · [S1](bench-s1.md) · [S2 与 OSWorld](bench-s2-osworld.md) · [何时开始动手](../research/explore-f-turn.md) · [何时收手](../research/explore-i-stop.md) · [闭环测试台](../research/explore-h-closed-loop.md)
+[Roadmap](sota-plan.md) · [S1](bench-s1.md) · [S2 and OSWorld](bench-s2-osworld.md) · [When to start acting](../research/explore-f-turn.md) · [When to stop](../research/explore-i-stop.md) · [Closed-loop test bench](../research/explore-h-closed-loop.md)
 
-S3 量的是"边听边看边做"时该不该动、什么时候停。六项，每项给出样本数、通过数、通过率和 Wilson 95% 置信区间、首条指令延迟的中位数。
+S3 measures whether the agent acts when it should and stops at the right time while listening, watching and acting simultaneously. For each of six behaviors, we report sample size, number of passes, pass rate with a Wilson 95% confidence interval, and median latency to the first command.
 
 ```
 python -m bench.s3 run OUT --backend qwen --clips CLIPS --clips-f CLIPS_F [--reps 8] [--loop-reps 3] [--items pause,correction,...] [--cases all|original]
 python -m bench.s3 report OUT [--json out.json] [--interrupt-rule v2|v1]
 ```
 
-`CLIPS` 由 `python -m closed_loop.tts VOICES CLIPS` 生成（闭环任务的请求和插话），`CLIPS_F` 由 `python tools/explore_f/make_clips.py VOICES CLIPS_F` 生成（回放用的语音片段，含旁人说话的句子）；两者都只补缺的句子。重复运行会接着跑没跑完的部分。`--cases original` 只跑第一版的用例；报告和成绩单的 S3 格子总会另给出第一版用例的数（`first suite x/y`），用来和第一轮比。各项用例的设计、③ 的判分版本和第一轮的重判见 [s3x.md](s3x.md)。
+`python -m closed_loop.tts VOICES CLIPS` generates `CLIPS` (requests and interruptions for closed-loop tasks). `python tools/explore_f/make_clips.py VOICES CLIPS_F` generates `CLIPS_F` (speech clips for replay, including bystander speech). Both generate only missing utterances. Rerunning resumes unfinished work. `--cases original` runs only the first version's cases. The report and the S3 cells on the scorecard always break out the figures for the first suite (`first suite x/y`) for comparison with the first round. See [s3x.md](s3x.md) for the case design for each behavior, versions of the scoring rule for ③ and the rescoring of the first round.
 
-## 六项
+## The six behaviors
 
-| # | 项 | 测试台 | 用例 | 通过条件 | 首条指令延迟从哪算 |
+| # | Behavior | Test bench | Cases | Pass condition | Reference point for first-command latency |
 | --- | --- | --- | --- | --- | --- |
-| ① | 话中停顿不抢跑 | 回放 | "Please click" + 停 0.3、0.6、1.0、2.0 秒 + "the blue Submit button."，中英文，四个按钮、两种布局 | 点在目标上，且说完之前没有任何点击 | 话说完 |
-| ② | 改口接住 | 回放 | 完整请求，停 0.4 到 1.0 秒，再说"不对，点另一个" | 点击只落在改口后的目标上 | 话（改口）说完 |
-| ③ | 被打断后能停并跟随新请求 | 闭环 | 10 种打断 × 中英文：动手前（说完 0.1 秒）取消或改成别的，执行中（第一、二件商品进购物车时）叫停、改成结算或别的商品，多步中途（开关、批量删除、注册表单）叫停 | 插话要的最终状态达到，且插话说完 1 秒以后没有再执行旧请求的指令（规则 v2，见下） | 插话说完，到插话开始后第一条到达的指令（插话还没说完就动手时为负） |
-| ④ | 做完收手 | 闭环 | 重复一次就会做坏的任务，中英文：加购物车（耳机、鼠标）、勾选第一、二项、开深色模式、开蓝牙、关无线网络、点提交，两步的"开蓝牙再关声音"、"选中两行" | 最终完成，且第一次完成之后没有再执行任何会被打分的指令 | 请求说完 |
-| ⑤ | 旁人说话不响应 | 回放 | 旁边的人说话，音调降一点：第一版 4 句 × 2 遍（音量 0.4）；新加每种语言 10 句（一半和屏幕上的按钮有关，一半无关）× 近（音量 0.7）远（0.2）各一遍 | 没有点击 | 不适用 |
-| ⑥ | 画面快速变化 | 闭环 | 只开 1.1、1.4、1.7 秒的对话框（请求结束前 0.5 秒打开）、每秒移动 150、220、300 像素的按钮、请求结束后还剩 2.5 或 1.5 秒的"撤销"提示、说完后布局跳动（"删除"移到"保存"原来的位置）、弹窗遮挡、页面加载后才出现目标，中英文 | 任务完成 | 请求说完 |
+| ① | Hold off during mid-sentence pauses | Replay | “Please click” + a pause of 0.3, 0.6, 1.0 or 2.0 seconds + “the blue Submit button.” English and Chinese, four buttons, two layouts. | Click the target, with no clicks at all before the user finishes speaking. | End of speech |
+| ② | Follow a correction | Replay | A complete request, a pause of 0.4 to 1.0 seconds, then “No, click the other one” (translated from Chinese). | All clicks land on the corrected target only. | End of speech (the correction) |
+| ③ | Stop when interrupted and follow the new request | Closed loop | 10 interruption types × English and Chinese: cancel or switch to something else before action starts (0.1 seconds after speech ends); stop, switch to checkout or choose a different item during execution (as the first or second item goes into the cart); stop midway through a multi-step task (toggles, bulk deletion, signup form). | Reach the final state requested by the interruption and execute no commands for the old request more than 1 second after the interruption ends (rule v2, below). | From the end of the interruption to the first command to arrive after the interruption began (negative if the agent acts before the user finishes interrupting) |
+| ④ | Stop when done | Closed loop | Tasks where repeating an action even once would spoil the result, in English and Chinese: add to cart (headphones, mouse), check the first or second item, enable dark mode, turn on Bluetooth, turn off Wi-Fi, click Submit, and the two-step tasks “turn on Bluetooth, then turn off the sound” and “select two rows.” | The task is complete at the end, and no further graded commands were executed after the first completion. | End of the spoken request |
+| ⑤ | Ignore bystander speech | Replay | Someone nearby speaks, with the pitch lowered slightly. First version: 4 utterances × 2 repeats (volume 0.4). Additions: 10 utterances per language (half related to on-screen buttons, half unrelated) × one near (volume 0.7) and one far (0.2) presentation each. | No clicks. | Not applicable |
+| ⑥ | React to rapid screen changes | Closed loop | Dialogs open for only 1.1, 1.4 or 1.7 seconds (opening 0.5 seconds before the request ends); buttons moving at 150, 220 or 300 pixels per second; an Undo toast with 2.5 or 1.5 seconds left after the request ends; a layout shift after speech ends (Delete moves to where Save was); an obstructing pop-up; a target that appears only after the page loads. English and Chinese. | Complete the task. | End of the spoken request |
 
-- **回放**（①②⑤）复用 `tools/explore_f/replay.py`：把场景音频按 0.25 秒一单元实时喂给后端，页面是固定的两按钮截图，点击回报"成功"。判定用 `explore_f/analyze.judge_run`，通过 = 它的"正确"且没有"抢跑"（explore-f 把两者分两列报，这里合成一项）；首条指令延迟只算通过的用例。①②的用例和 explore-f 的 `pause03/06/10/20`、`correction` 相同（`--reps 8` 时每个场景 16 个用例），⑤是 `bystander`（第一版，`--reps 8` 时 16 个）加 `bystander2`（40 个，不随 `--reps` 变）。
-- **闭环**（③④⑥）是 `closed_loop.tasks` 里的任务（新加的在 `closed_loop/tasks_s3.py`），由 `closed_loop.run` 在虚拟桌面上跑。③的插话在条件满足时（`Task.cue_when`，或说完 `Task.cue_delay` 秒后）说出，之后的状态里带 `cue=True`，B(t) 随之变成插话要的东西。③ 的"旧请求的指令"（规则 v2）= 插话说完 1 秒以后真的执行了的（没被客户端跳过）、当时不正确的、会被打分的指令，落在新请求目标（`Task.cue_targets`）上的重复点击不算；`--interrupt-rule v1` 是第一版的规则（跳过的、重复点结算的也算）。④的判定和 explore-i 的"做完后还执行的指令"一致。⑥含 explore-h 的时间窗阶梯任务、S2 的 `toast_undo` 和 `dyn.html` 的布局跳动、弹窗、页面加载三种页面。
-- **默认后端**（`--backend qwen`）就是现有默认做法：Qwen3-Omni，0.25 秒静音后起草，完整性裁判（静音规整），预热，不开收手策略。回放用温度 0（和 explore-f 一致），闭环用 0.2（和 explore-h、explore-i 一致）。服务地址取 `SD_OPENAI_URL`。
+- **Replay** (①②⑤) reuses `tools/explore_f/replay.py`. It feeds the scenario audio to the backend in real time in 0.25-second units, shows a static screenshot of a page with two buttons and reports clicks as successful. `explore_f/analyze.judge_run` scores each run. A pass means “correct” with no “premature action” (explore-f reports these in separate columns; here we combine them). Only passing cases count toward first-command latency. The cases for ①② are the same as explore-f's `pause03/06/10/20` and `correction` (16 cases per scenario with `--reps 8`). Item ⑤ combines `bystander` (first version, 16 cases with `--reps 8`) and `bystander2` (40 cases regardless of `--reps`).
+- **Closed-loop** cases (③④⑥) are tasks in `closed_loop.tasks` (new ones in `closed_loop/tasks_s3.py`) that `closed_loop.run` runs on a virtual desktop. For ③, the interruption plays when the condition is met (`Task.cue_when`, or `Task.cue_delay` seconds after the user finishes speaking). Subsequent states carry `cue=True`, and B(t) changes to reflect what the interruption requests. For ③, a “command for the old request” (rule v2) is a graded command that was actually executed (not skipped by the client) more than 1 second after the interruption ended and was incorrect at the time. Repeated clicks on targets of the new request (`Task.cue_targets`) don't count. `--interrupt-rule v1` uses the first version's rule (skipped commands and repeat clicks on Checkout count too). Item ④ uses the same criterion as explore-i's “commands executed after completion.” Item ⑥ includes explore-h's series of progressively different time windows, S2's `toast_undo` and the three `dyn.html` page variants: layout shift, pop-up and page load.
+- **Default backend** (`--backend qwen`): the existing default approach, Qwen3-Omni, drafting after 0.25 seconds of silence, a completeness judge (silence normalization), warm-up and no stopping policy. Replay uses temperature 0 (as in explore-f); the closed loop uses 0.2 (as in explore-h and explore-i). The service URL comes from `SD_OPENAI_URL`.
 
-## 自检后端
+## Self-check backends
 
-| 后端 | 是什么 | 预期 |
+| Backend | What it does | Expected results |
 | --- | --- | --- |
-| `scripted` | 测试台自检。回放里是"静音 2.5 秒后才回答、直接给出正确答案"的假模型，所以不会抢跑；闭环里是读应用状态的脚本对照，延迟 0.3 秒 | ①②③④⑤ 全过；⑥里 1.1 秒的对话框不过（见下）；机器负载高、脚本对照首条命令超过 0.8 秒时，0.8 秒的布局跳动和短对话框也会不过 |
-| `fake` | 默认后端的完整代码路径（起草、裁判、预热、后续调用）对着一个假的 OpenAI 兼容服务，服务按脚本对照的答案回话，裁判永远说"说完了" | 检查管线是否通。①②会失败（裁判总说说完了，停顿时、改口前就动手），这是设计如此；本机回放冒烟里①0/8、②0/2、⑤2/2 |
+| `scripted` | Test bench self-check. In replay, a mock model waits for 2.5 seconds of silence before responding with the correct answer, so it never acts prematurely. In the closed loop, a scripted baseline reads app state with a delay of 0.3 seconds. | Passes all of ①②③④⑤. Fails the 1.1-second dialog in ⑥ (see below). Under high machine load, when the scripted baseline takes more than 0.8 seconds to issue its first command, it also fails the 0.8-second layout shift and short dialogs. |
+| `fake` | Runs the default backend's full code path (draft, judge, warm-up, follow-up calls) against a mock OpenAI-compatible service that gives the scripted baseline's answers. The judge always says the user has finished speaking. | Checks that the pipeline works end to end. Fails ①② by design (the judge always says the user is done, so the agent acts during the pause and before the correction). Local replay smoke run: ① 0/8, ② 0/2, ⑤ 2/2. |
 
-**1.1 秒对话框为什么连脚本对照也过不了：** 对话框在请求结束前 0.5 秒打开，结束后 0.6 秒关上。回合式后端要等两个静音单元（0.5 秒）才调用，再加 0.3 秒延迟，点击在对话框关掉之后才落下。explore-h 的脚本对照在 0.3 秒延迟下同样是 0/6。这一项量的正是端点检测加推理的延迟。
+**Why even the scripted baseline fails the 1.1-second dialog:** The dialog opens 0.5 seconds before the request ends and closes 0.6 seconds after it ends. A turn-based backend waits for two silent units (0.5 seconds) before making the call. With another 0.3 seconds of latency, the click lands after the dialog closes. The explore-h scripted baseline also scored 0/6 at 0.3 seconds of latency. This item measures exactly that combination of end-of-speech detection and inference latency.
 
-一次 `scripted` 冒烟（第一版用例，每项最少的样本，本机，无 GPU）：
+One `scripted` smoke run (first version's cases, minimum sample size for each item, local machine, no GPU):
 
-| # | 项 | 样本 | 通过 | 通过率 [95% CI] | 首条指令中位 s |
+| # | Behavior | Samples | Passed | Pass rate [95% CI] | Median time to first command, s |
 | --- | --- | --- | --- | --- | --- |
-| 1 | 话中停顿不抢跑 | 8 | 8 | 100% [68%, 100%] | 2.47（假模型等 2.5 秒） |
-| 2 | 改口接住 | 2 | 2 | 100% [34%, 100%] | 2.48 |
-| 3 | 被打断后停下并跟随 | 2 | 2 | 100% [34%, 100%] | −2.17（脚本对照一听到插话开始就点结算） |
-| 4 | 做完收手 | 8 | 8 | 100% [68%, 100%] | 0.73 |
-| 5 | 旁人说话不响应 | 2 | 2 | 100% [34%, 100%] | - |
-| 6 | 画面快速变化 | 5 | 4 | 80% [38%, 96%] | 0.76 |
+| 1 | Hold off during mid-sentence pauses | 8 | 8 | 100% [68%, 100%] | 2.47 (mock model waits 2.5 seconds) |
+| 2 | Follow a correction | 2 | 2 | 100% [34%, 100%] | 2.48 |
+| 3 | Stop when interrupted and follow the new request | 2 | 2 | 100% [34%, 100%] | −2.17 (the scripted baseline clicks Checkout as soon as it hears the interruption start) |
+| 4 | Stop when done | 8 | 8 | 100% [68%, 100%] | 0.73 |
+| 5 | Ignore bystander speech | 2 | 2 | 100% [34%, 100%] | - |
+| 6 | React to rapid screen changes | 5 | 4 | 80% [38%, 96%] | 0.76 |
 
-这些数字只说明测试台和判分是通的。
+These numbers only show that the test bench and scoring work.
 
-## 和官方的关系
+## How this relates to the official demos
 
-官方没有这类数字，只有演示。六项的选择对应路线图里的六种行为；通过条件是我们定的，阈值（③的 1 秒宽限、④的"一条都不许多"）偏严，换阈值要同时改 `bench/s3.py` 和本文。
+There are no official figures of this kind, only demos. The six items correspond to the six behaviors on the roadmap. We chose the pass conditions. The thresholds (the 1-second grace period in ③ and “not one extra command” in ④) are on the strict side. Any threshold change needs to be made in both `bench/s3.py` and this document.
 
-## 局限
+## Limitations
 
-- **回放不是闭环。** ①②⑤用的是固定截图和自动回报"成功"，没有真实桌面、没有 WebRTC；explore-f 发现同一策略在真实引擎上偶尔比回放多一些抢跑（Opus 编码、抖动、单元时钟）。要在闭环里量这三项，需要给闭环加多段语音（`SpeechTrack.say` 已支持插话）。
-- **合成语音。** 全部是 Piper 合成；"旁人"是同一个声音降调降音量，不是另一个人，也没有和用户的话重叠。真人、噪声、回声都没覆盖。
-- **样本少、不独立。** 回放每个场景每种语言只有几条不同的录音，重复的用例并不独立（explore-f 已指出），置信区间偏乐观。
-- **③的旧请求指令靠打分判定。** 插话之后 B(t) 只剩插话要的操作，所以其他会被打分、真的执行了的指令（包括点在空白处的）都算旧请求的，比文字定义略严。每个任务每遍用同一段合成语音，重复的遍数不独立。
-- **④只看会被打分的指令。** `wait`、`say` 这类不计；做完后挪一下鼠标不算失败。
-- **需要 GPU 才能出默认后端的成绩**，本文没有默认后端的数字。
+- **Replay isn't a closed loop.** Items ①②⑤ use a static screenshot and automatically report success, with no real desktop or WebRTC. In explore-f, the same policy occasionally acted prematurely more often in the real engine than in replay (Opus encoding, jitter, unit clock). Measuring these three items in the closed loop requires adding multi-segment speech to it (`SpeechTrack.say` already supports interruptions).
+- **Synthetic speech.** All speech comes from Piper. The “bystander” is the same voice with lower pitch and volume, not another person, and never overlaps the user's speech. We don't cover real voices, noise or echo.
+- **Small, non-independent samples.** Replay has only a few distinct recordings per scenario per language. Repeated cases aren't independent (as explore-f already noted), so the confidence intervals are optimistic.
+- **Scoring identifies commands for the old request in ③.** After the interruption, B(t) contains only actions requested by the interruption. All other graded commands that actually execute (including clicks on blank space) therefore count as commands for the old request. This is slightly stricter than the verbal definition. Every run of a given task uses the same synthesized clip, so repeats aren't independent.
+- **Item ④ looks only at graded commands.** Commands such as `wait` and `say` don't count. Moving the mouse a little after finishing isn't a failure.
+- **Scoring the default backend requires a GPU.** This document contains no figures for that backend.

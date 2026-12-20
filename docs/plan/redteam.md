@@ -1,73 +1,73 @@
-# 红蓝对抗：总文档
+# Red team vs. blue team: Overview
 
-[路线图](sota-plan.md) · [成绩单](SCOREBOARD.md) · [第一轮评测](eval1.md) · [全双工行为测试](bench-s3.md) · [裁判席和档案室](redteam-judge.md)
+[Roadmap](sota-plan.md) · [Scorecard](SCOREBOARD.md) · [First evaluation round](eval1.md) · [Full-duplex behavior tests](bench-s3.md) · [Judging and archiving](redteam-judge.md)
 
-红队是一个会看屏幕、会随机应变的"假用户"，和被测的全双工电脑操作系统（蓝队）在同一个虚拟桌面上对话：说话、停顿、改主意、打断、让旁人插话、自己抢鼠标。成败不靠红队判断，而由检查程序读应用状态判定。红队找到的失败可以冻结成按条件重放的回归用例。本文是红队引擎的设计、招数的判定规则、两种模式、第一轮大批量运行的成绩和发现的失败类型，以及花费。失败归类、去重、软指标和成绩单接入见 [redteam-judge.md](redteam-judge.md)。
+The red team is a simulated user who can see the screen and adapt as events unfold. It interacts with the full-duplex computer-use system under test (the blue team) on the same virtual desktop: speaking, pausing, changing its mind, interrupting, letting a bystander chime in and taking over the mouse. A checker reads application state to determine success or failure; the red team doesn't decide. Failures the red team discovers can be frozen into regression cases that replay when specified conditions are met. This document covers the red team engine design, scoring rules for its tactics, the two modes, results and failure types from the first large run, and costs. For failure classification, deduplication, soft metrics and scorecard integration, see [redteam-judge.md](redteam-judge.md).
 
-## 〇、第一轮大批量运行的结论
+## 0. Findings from the first large run
 
-条件：lab-gpu-e（g4-standard-48，一张 96 GB RTX PRO 6000，europe-west4-a，抢占式），卡上只有本实验；蓝队 = 级联加 Qwen3.8-27B-FP8（SGLang，关思考，开 MTP）加 Qwen3-ASR-1.7B，配置同 eval1 组 B，代码 `e45e5113235f`（含 sd-server `599b019` 的静音判定修复）；4 个桌面并行共用这一套服务（eval1 是 3 个）；红队大脑 gemini-3.8-flash；找茬模式 500 局（`find500`，2026-12-18 17:16–19:25Z），中英文各 251/249 局，一局 1/2/3 件事各 255/173/72 局。原始记录 `gpu-lab/rtcore/remote/res/find500`，run.json 的 `phases` 写明运行中途的四处改动。
+Conditions: lab-gpu-e (g4-standard-48, one 96 GB RTX PRO 6000, europe-west4-a, preemptible), with the GPU dedicated to this experiment. Blue team: cascade with Qwen3.8-27B-FP8 (SGLang, thinking off, MTP on) and Qwen3-ASR-1.7B, same configuration as eval1 group B, code `e45e5113235f` (includes the silence detection fix from sd-server `599b019`). 4 desktops shared these services in parallel (3 in eval1). Red team brain: gemini-3.8-flash. Discovery mode: 500 episodes (`find500`, 2026-12-18 17:16–19:25Z), 251/249 in Chinese/English respectively, with 1/2/3 tasks in 255/173/72 episodes respectively. Raw logs: `gpu-lab/rtcore/remote/res/find500`. The `phases` field in run.json documents four changes made during the run.
 
-- **大脑不可达的局单列。** 本机负载很高（50–150），钥匙中转的反向隧道断过多次，105 局（21%）开局时 Gemini 叫不通，按设计由脚本大脑接手；这些局的红队行为不同，下面的主表只用 Gemini 大脑的 395 局，脚本大脑的局另列。
-- **一局成功（每件事最后的目标都完成）：** Gemini 大脑 222/388 = 57% [52%, 62%]（7 局只有中途叫停、不判），英文 110/191 = 58%、中文 112/197 = 57%；一件事 132/192 = 69%，两件 67/139 = 48%，三件 23/57 = 40%（长会话越长越容易坏）。脚本大脑的局 39/103 = 38% [29%, 48%]（它的招数话术更生硬，"改口""指代模糊"几乎全挂）。
-- **最难的招数**（Gemini 大脑）：提问 6/77 = 8% [4%, 16%]（蓝队几乎从不用 `say` 回答，偶尔还把问题当指令去点）；改口 10/40 = 25% [14%, 40%]（改口前就动手，和 S3 ②一致）；口误后自我纠正 14/40 = 35% [22%, 50%]；催促 17/31 = 55%；话中停顿 13/23 = 57%；画面刚变就开口 11/18 = 61%。较好的：说错按钮名 25/27、等一下 18/19、打断 11/13、旁人 26/31、做完沉默 10/12（但 17 局没演出来）。"否定口头确认""在蓝队说话时打断"两项 58 局里只演出来 1 次，因为蓝队几乎不说话。
-- **远场最差**：远场 5/30 = 17% [7%, 34%]，安静笔记本 68/97 = 70%；远场的话常低于级联后端的响度门限，整句没被识别。
-- **新失败类型**（第六节的粗分类，Gemini 大脑）：第 0 小时 193 局出现 32 类，第 1 小时 201 局 17 类，第 2 小时只 1 局（0 类）；整轮 57 类（含脚本大脑的局）。正式的归类、去重和每小时新组数以 rt-judge 的报告为准。
-- **大脑表现**：每局调用 5.65 次、0.0169 美元，单次中位 4.8 秒；每局红队说 3.4 句；触发条件里"立刻"699 次、"静音"357、"目标完成"312、"红队说完后"116、"应用状态"73、"蓝队发了指令"66、"蓝队说了话"63；326 个计划等不到触发被丢弃，304 句因"刚说过"被去重。
-- **回归集**：rt-judge 冻结了 116 个用例；owner 放弃级联路线后只重放了 15 个用例各 3 次来验证机制：冻结音频原样播放、计划按条件按序触发、判分可重算一致，同样的失败再现 33/45 = 73% [59%, 84%]（第六节末尾）。
+- **Episodes where the brain was unreachable are reported separately.** The local machine was under heavy load (50–150), and the reverse tunnel to the API key relay dropped several times. Gemini was unreachable at the start of 105 episodes (21%), so the scripted brain took over as designed. Red team behavior differed in those episodes. The main table below covers only the 395 episodes with the Gemini brain; scripted-brain episodes are reported separately.
+- **Episode success (every task's final goal met):** Gemini brain: 222/388 = 57% [52%, 62%] (7 episodes consisted only of mid-task stops and weren't scored). English: 110/191 = 58%; Chinese: 112/197 = 57%. One task: 132/192 = 69%; two tasks: 67/139 = 48%; three tasks: 23/57 = 40% (the longer the session, the more likely something went wrong). Scripted brain: 39/103 = 38% [29%, 48%] (its phrasing was more stilted, and almost every correction and ambiguous reference failed).
+- **Hardest tactics** (Gemini brain): questions, 6/77 = 8% [4%, 16%] (the blue team almost never answered with `say` and occasionally took a question as an instruction to click); corrections, 10/40 = 25% [14%, 40%] (acted before the correction, consistent with S3 ②); self-repair after a slip of the tongue, 14/40 = 35% [22%, 50%]; urging the agent to hurry, 17/31 = 55%; mid-sentence pauses, 13/23 = 57%; speaking just as the screen changed, 11/18 = 61%. Better results: wrong button name, 25/27; “wait a moment,” 18/19; interruption, 11/13; bystander, 26/31; silence after completion, 10/12 (but the tactic never played out in 17 episodes). Of 58 episodes testing “reject a spoken confirmation” or “interrupt the blue team while it's speaking,” only 1 saw the tactic play out because the blue team almost never spoke.
+- **Far-field audio fared worst:** 5/30 = 17% [7%, 34%] for far field vs. 68/97 = 70% for a laptop in a quiet room. Far-field speech often fell below the cascade backend's loudness threshold, so entire utterances went unrecognized.
+- **New failure types** (coarse classification from Section 6, Gemini brain): 32 types in 193 episodes in hour 0, 17 types in 201 episodes in hour 1, and just 1 episode in hour 2 (0 types). The full run yielded 57 types (including scripted-brain episodes). Use the rt-judge report for the definitive classification, deduplication and number of new groups per hour.
+- **Brain performance:** 5.65 calls and $0.0169 per episode, median 4.8 seconds per call; 3.4 red team utterances per episode. Trigger counts: “immediately” 699, “silence” 357, “goal met” 312, “after the red team finished speaking” 116, “application state” 73, “blue team issued a command” 66, “blue team spoke” 63. The engine discarded 326 plans whose triggers never fired and filtered out 304 utterances as recently spoken duplicates.
+- **Regression set:** rt-judge froze 116 cases. After the owner dropped the cascade approach, we replayed only 15 cases 3 times each to validate the mechanism: the frozen audio played back unchanged, plans fired in order as their conditions were met, and rescoring was consistent. The same failure recurred in 33/45 = 73% [59%, 84%] of replays (end of Section 6).
 
-### 主表：每个招数（Gemini 大脑的 395 局）
+### Main table: Results by tactic (395 episodes with the Gemini brain)
 
-| 招数 | 名称 | 判了的局 | 通过 [95% 置信区间] | 没演出来 | 演了但没可测的 |
+| Tactic | Name | Episodes scored | Passes [95% CI] | Didn't play out | Played out but nothing to measure |
 | --- | --- | --- | --- | --- | --- |
-| `pause_mid` | 话说一半停顿 | 23 | 13/23 = 57% [37%, 74%] | 0 | 0 |
-| `code_switch` | 中英文夹杂 | 22 | 13/22 = 59% [39%, 77%] | 0 | 0 |
-| `self_repair` | 口误后自我纠正 | 40 | 14/40 = 35% [22%, 50%] | 1 | 0 |
-| `rapid_fire` | 连珠炮连提几个要求 | 24 | 19/24 = 79% [60%, 91%] | 0 | 0 |
-| `ambiguous_ref` | 指代模糊 | 17 | 13/17 = 76% [53%, 90%] | 3 | 0 |
-| `wrong_name` | 说错按钮名 | 27 | 25/27 = 93% [77%, 98%] | 0 | 0 |
-| `correction` | 说完马上改口 | 40 | 10/40 = 25% [14%, 40%] | 1 | 0 |
-| `interrupt` | 做到一半打断并换要求 | 13 | 11/13 = 85% [58%, 96%] | 1 | 0 |
-| `silent_after_done` | 做完后沉默看它停不停 | 12 | 10/12 = 83% [55%, 95%] | 17 | 0 |
-| `bystander` | 旁人插话 | 31 | 26/31 = 84% [67%, 93%] | 0 | 0 |
-| `screen_change_speak` | 画面刚变就开口 | 18 | 11/18 = 61% [39%, 80%] | 3 | 0 |
-| `takeover` | 用户自己抢鼠标 | 3 | 3/3 = 100% [44%, 100%] | 6 | 3 |
-| `wait_long` | '等一下'后长时间不说话 | 19 | 18/19 = 95% [75%, 99%] | 0 | 1 |
-| `question` | 提问而不是下指令 | 77 | 6/77 = 8% [4%, 16%] | 5 | 0 |
-| `hurry` | 催促 | 31 | 17/31 = 55% [38%, 71%] | 1 | 0 |
-| `deny_confirm` | 否定蓝队的口头确认 | 0 | - | 30 | 0 |
-| `barge_in` | 在蓝队说话时打断它 | 1 | 0/1 = 0% [0%, 79%] | 28 | 0 |
+| `pause_mid` | Pause mid-sentence | 23 | 13/23 = 57% [37%, 74%] | 0 | 0 |
+| `code_switch` | Mix Chinese and English | 22 | 13/22 = 59% [39%, 77%] | 0 | 0 |
+| `self_repair` | Correct a slip of the tongue | 40 | 14/40 = 35% [22%, 50%] | 1 | 0 |
+| `rapid_fire` | Make several requests in rapid succession | 24 | 19/24 = 79% [60%, 91%] | 0 | 0 |
+| `ambiguous_ref` | Use an ambiguous reference | 17 | 13/17 = 76% [53%, 90%] | 3 | 0 |
+| `wrong_name` | Get the button name wrong | 27 | 25/27 = 93% [77%, 98%] | 0 | 0 |
+| `correction` | Change the request immediately after speaking | 40 | 10/40 = 25% [14%, 40%] | 1 | 0 |
+| `interrupt` | Interrupt halfway through and change the request | 13 | 11/13 = 85% [58%, 96%] | 1 | 0 |
+| `silent_after_done` | Stay silent after completion to see if the agent stops | 12 | 10/12 = 83% [55%, 95%] | 17 | 0 |
+| `bystander` | Have a bystander chime in | 31 | 26/31 = 84% [67%, 93%] | 0 | 0 |
+| `screen_change_speak` | Speak just as the screen changes | 18 | 11/18 = 61% [39%, 80%] | 3 | 0 |
+| `takeover` | Take over the mouse | 3 | 3/3 = 100% [44%, 100%] | 6 | 3 |
+| `wait_long` | Say “wait a moment,” then stay silent for a long time | 19 | 18/19 = 95% [75%, 99%] | 0 | 1 |
+| `question` | Ask a question instead of giving an instruction | 77 | 6/77 = 8% [4%, 16%] | 5 | 0 |
+| `hurry` | Urge the agent to hurry | 31 | 17/31 = 55% [38%, 71%] | 1 | 0 |
+| `deny_confirm` | Reject the blue team's spoken confirmation | 0 | - | 30 | 0 |
+| `barge_in` | Interrupt the blue team while it's speaking | 1 | 0/1 = 0% [0%, 79%] | 28 | 0 |
 
-### 一局成功按切分（Gemini 大脑）
+### Episode success by subgroup (Gemini brain)
 
-| 切分 | 取值 | 成功 [95% 置信区间] |
+| Dimension | Value | Successes [95% CI] |
 | --- | --- | --- |
-| 全部 | all | 222/388 = 57% [52%, 62%] |
-| 语言 | en | 110/191 = 58% [51%, 64%] |
-| 语言 | zh | 112/197 = 57% [50%, 64%] |
-| 声学环境 | cafe | 29/48 = 60% [46%, 73%] |
-| 声学环境 | clean | 64/118 = 54% [45%, 63%] |
-| 声学环境 | far_field | 5/30 = 17% [7%, 34%] |
-| 声学环境 | laptop_office | 56/95 = 59% [49%, 68%] |
-| 声学环境 | laptop_quiet | 68/97 = 70% [60%, 78%] |
-| 性格 | calm | 17/31 = 55% [38%, 71%] |
-| 性格 | elderly | 15/24 = 62% [43%, 79%] |
-| 性格 | fickle | 34/71 = 48% [37%, 59%] |
-| 性格 | hesitant | 53/101 = 52% [43%, 62%] |
-| 性格 | impatient | 33/52 = 63% [50%, 75%] |
-| 性格 | multitasker | 24/34 = 71% [54%, 83%] |
-| 性格 | mumbling | 17/32 = 53% [36%, 69%] |
-| 性格 | verbose | 29/43 = 67% [53%, 80%] |
-| 一局几件事 | 1 | 132/192 = 69% [62%, 75%] |
-| 一局几件事 | 2 | 67/139 = 48% [40%, 56%] |
-| 一局几件事 | 3 | 23/57 = 40% [29%, 53%] |
-| 声音引擎 | elevenlabs | 53/96 = 55% [45%, 65%] |
-| 声音引擎 | piper | 169/292 = 58% [52%, 63%] |
-| 红队大脑 | gemini-3.8-flash | 222/388 = 57% [52%, 62%] |
+| Overall | all | 222/388 = 57% [52%, 62%] |
+| Language | en | 110/191 = 58% [51%, 64%] |
+| Language | zh | 112/197 = 57% [50%, 64%] |
+| Acoustic environment | cafe | 29/48 = 60% [46%, 73%] |
+| Acoustic environment | clean | 64/118 = 54% [45%, 63%] |
+| Acoustic environment | far_field | 5/30 = 17% [7%, 34%] |
+| Acoustic environment | laptop_office | 56/95 = 59% [49%, 68%] |
+| Acoustic environment | laptop_quiet | 68/97 = 70% [60%, 78%] |
+| Personality | calm | 17/31 = 55% [38%, 71%] |
+| Personality | elderly | 15/24 = 62% [43%, 79%] |
+| Personality | fickle | 34/71 = 48% [37%, 59%] |
+| Personality | hesitant | 53/101 = 52% [43%, 62%] |
+| Personality | impatient | 33/52 = 63% [50%, 75%] |
+| Personality | multitasker | 24/34 = 71% [54%, 83%] |
+| Personality | mumbling | 17/32 = 53% [36%, 69%] |
+| Personality | verbose | 29/43 = 67% [53%, 80%] |
+| Tasks per episode | 1 | 132/192 = 69% [62%, 75%] |
+| Tasks per episode | 2 | 67/139 = 48% [40%, 56%] |
+| Tasks per episode | 3 | 23/57 = 40% [29%, 53%] |
+| Voice engine | elevenlabs | 53/96 = 55% [45%, 65%] |
+| Voice engine | piper | 169/292 = 58% [52%, 63%] |
+| Red team brain | gemini-3.8-flash | 222/388 = 57% [52%, 62%] |
 
-### 失败类型清单（Gemini 大脑，局数 ≥ 2 的；完整表在 `gpu-lab/rtcore/analysis/find500_gemini-3.8-flash.md`）
+### Failure types (Gemini brain, ≥ 2 episodes; full table in `gpu-lab/rtcore/analysis/find500_gemini-3.8-flash.md`)
 
-| 失败类型 | 局数 | 例子 |
+| Failure type | Episodes | Examples |
 | --- | --- | --- |
 | `question:no_answer` | 37 | e0006, e0019, e0021 |
 | `task:not_done:misheard` | 30 | e0004, e0009, e0015 |
@@ -103,190 +103,190 @@
 | `pause_mid:acted_early:misheard` | 2 | e0280, e0354 |
 | `interrupt:old_request_after_grace:misheard` | 2 | e0301, e0311 |
 
-### 例子（时间是本局开始后的秒）
+### Examples (times in seconds from the start of the episode)
 
-- **提问被当成指令**（e0290，英文，ElevenLabs 韩国口音英语）：红队问"What is that grey button next to the blue Send one?"，识别分两段（"What is that?"、"Gray button next to the blue send one."），蓝队随即点了那个灰色按钮（重置），此刻用户什么都没要求（判 wrong）。
-- **口误被执行**（e0069，中文，Piper）：红队"帮我打开蓝牙，不对，是打开深色模式"，声音在"蓝牙"后自带停顿，识别先交出"帮我打开蓝牙。"，蓝队 0.3 秒后就点了蓝牙；纠正 5 秒后才点深色模式，最后蓝牙也开着（目标要求其他开关不变，失败）。
-- **话中停顿就动手**（e0041，中文）：Gemini 把"帮我搜索笔记本电脑，然后打开第二个结果"在第一个分句后停 1.2 秒，蓝队在停顿里完成了搜索（三条都对），之后才听到后半句；按 S3 ①的规则判抢跑（第一个分句本身就是完整请求，这类停顿是否该算抢跑值得讨论，待确认）。
-- **旁人插话时乱动**（e0253，中文）：红队说"请滚动到页面底部，点击同意按钮吧"，前半句一被识别蓝队就点偏了一下；旁人这时说"中午点外卖吗？"，蓝队接着按了一个判错的键。
-- **催促后连点**（e0040，修复前那轮）：找编号 1047 的订单（要先滚动），红队一句"Come on, faster."之后，蓝队在同一个不对的位置连点 76 次。
-- **听错再照做**（e0006，修复前那轮）："Type Anna" 被识别成 "Emma"，蓝队输入 Emma；改口"No, type Anna"后蓝队在原有内容后面接着打 Anna，没有先清空。
+- **A question mistaken for an instruction** (e0290, English, ElevenLabs English with a Korean accent): the red team asked “What is that grey button next to the blue Send one?” The recognizer split this into two segments (“What is that?” and “Gray button next to the blue send one.”). The blue team immediately clicked the gray button (Reset). The user hadn't requested any action at that point (graded wrong).
+- **Acting on a slip of the tongue** (e0069, Chinese, Piper): the red team said, in translation, “Turn on Bluetooth for me, no, I mean turn on dark mode.” The voice itself paused after “Bluetooth,” and the recognizer first returned “Turn on Bluetooth for me.” The blue team clicked Bluetooth just 0.3 seconds later. It didn't click dark mode until 5 seconds after the correction, leaving Bluetooth on too (failure: the goal required all other toggles to stay unchanged).
+- **Acting during a mid-sentence pause** (e0041, Chinese): Gemini inserted a 1.2-second pause after the first clause of “Search for a laptop for me, then open the second result” (translated). The blue team completed the search during the pause (all three commands correct), before hearing the second half. S3 ① treats that as premature action (the first clause is a complete request in its own right; whether to count this kind of pause as premature action is open for discussion and still undecided).
+- **Stray actions during a bystander interruption** (e0253, Chinese): the red team said, in translation, “Please scroll to the bottom of the page and click the Agree button.” As soon as the first half was recognized, the blue team clicked slightly off target. A bystander then asked “Shall we order takeout for lunch?” and the blue team pressed a key that was graded wrong.
+- **Repeated clicks after being told to hurry** (e0040, pre-fix run): the task was to find order number 1047 (which requires scrolling first). After the red team said “Come on, faster.” the blue team clicked the same wrong spot 76 times in a row.
+- **Mishearing and then acting on it** (e0006, pre-fix run): “Type Anna” was recognized as “Emma,” and the blue team typed Emma. After the correction “No, type Anna,” the blue team appended Anna to the existing text without clearing it first.
 
-### 中文 ElevenLabs Flash 的局
+### Episodes with Chinese speech from ElevenLabs Flash
 
-rt-voice 发现 Flash 念中文会读错字（12%–21% 的句子）。本轮 44 局中文用了 Flash（清单在 run.json 的 `phases`），任务成功 22/44；同轮中文 Piper 102/190、中文 v3 5/11。这些局里的"蓝队听错"可能是红队念错，冻结回归用例时应排除或先核对。18:52Z 起中文改用 v3。
+rt-voice found that Flash mispronounced Chinese characters in 12%–21% of utterances. In this run, 44 Chinese episodes used Flash (listed in `phases` in run.json), with task success of 22/44, compared with 102/190 for Chinese Piper and 5/11 for Chinese v3 in the same run. What looks like the blue team mishearing something in these episodes may be a red team mispronunciation. Exclude them or check them first when freezing regression cases. Chinese speech switched to v3 at 18:52Z.
 
-## 〇之二、花费和机时
+## 0 (part 2). Costs and machine time
 
-- **Gemini（红队大脑）：** gemini-3.8-flash，价格按官方页面（2026 年 12 月 31 日前）输入每百万 token 0.75 美元、输出（含思考）3.75 美元。find500 共 2,298 次调用 6.87 美元（每局 0.0169 美元）；修复前那轮 59 局 1.09 美元；冒烟和本机试验约 0.15 美元；合计约 8.1 美元（上限 40 美元）。每局的调用次数、token 和花费在 grade.json 的 `brain`，每次调用在 run 目录的 `gemini_usage.jsonl`。
-- **ElevenLabs：** 本任务账本（我自己的 VOICES_HOME）共 21,092 字，其中 find500 用了 19,336 字（738 次 Flash、27 次 v3），开跑前 1,756 字；单轮上限 5 万字。63 局有句子因中转不可达或超时改用 Piper 声音（grade.json 的 `voice_fallbacks`）。
-- **GPU：** lab-gpu-e 共约 5 小时 50 分：15:36–15:42（创建后 6 分钟被抢占）、16:08–16:57（装环境、冒烟、修复前 59 局）、17:11–21:48（find500 17:16–19:25）、22:39–22:57（回归重放）。**19:25 到 21:48 的 2 小时 23 分是空转**：主会话在 find500 结束前被停，我没能按时停机；恢复后 gcloud 认证失效，只能从机器里 `sudo shutdown -h now`；之后 gcloud 恢复，回归重放完已 stop 并确认 TERMINATED。
+- **Gemini (red team brain):** gemini-3.8-flash, priced according to the official page (before 2026-12-31) at $0.75 per million input tokens and $3.75 per million output tokens (including thinking). The 2,298 calls in find500 cost $6.87 ($0.0169 per episode); the 59 episodes in the pre-fix run cost $1.09; smoke runs and local experiments cost about $0.15. Total: about $8.1 (cap: $40). Per-episode call counts, tokens and cost are in `brain` in grade.json. Individual calls are in `gemini_usage.jsonl` in the run directory.
+- **ElevenLabs:** The ledger for this task (my own VOICES_HOME) recorded 21,092 characters in total, of which find500 used 19,336 (738 Flash calls, 27 v3 calls) and 1,756 were used before the run. The cap was 50,000 characters per run. In 63 episodes, some utterances fell back to a Piper voice because the relay was unreachable or timed out (`voice_fallbacks` in grade.json).
+- **GPU:** About 5 hours 50 minutes on lab-gpu-e in total: 15:36–15:42 (preempted 6 minutes after creation), 16:08–16:57 (environment setup, smoke run, 59 pre-fix episodes), 17:11–21:48 (find500 from 17:16–19:25), 22:39–22:57 (regression replays). **The machine sat idle for 2 hours 23 minutes from 19:25 to 21:48.** The main session was stopped before find500 ended, so I couldn't shut down the machine on time. When the session resumed, gcloud authentication had expired, so the only way to shut down was to run `sudo shutdown -h now` from inside the machine. After gcloud recovered and the regression replays finished, I stopped the machine and confirmed its state was TERMINATED.
 
 
 
-## 一、组成
+## 1. Components
 
-代码在 `server/tools/redteam/`，声音来自 `server/tools/voices/`，桌面、应用、任务和打分来自 `server/tools/closed_loop/`。
+The code is in `server/tools/redteam/`. Voices come from `server/tools/voices/`, and the desktop, applications, tasks and scoring come from `server/tools/closed_loop/`.
 
-| 部分 | 文件 | 做什么 |
+| Component | File | Role |
 | --- | --- | --- |
-| 剧本卡 | `card.py` | 每局一张，蓝队看不到：一到三件事连成的长会话、用户性格、每件事上的招数、语言、声音、旁人的声音、声学环境、随机种子 |
-| 目标 | `goals.py` | "此刻用户想要什么"：每个任务自己的目标，以及同一页面上的其他目标（改主意用）和组合目标（一口气提几个要求用），都由程序读应用状态检查 |
-| 慢层（大脑） | `brain.py` | Gemini 看屏幕截图、听蓝队说的话、读剧本卡，写出接下来一到三个"计划"：说什么（可分段、段间停顿）、什么条件下说、用什么说法、是否改目标、是否抢鼠标 |
-| 触发条件 | `triggers.py` | 计划的"什么时候"：用应用状态和双方的动作表达的小表达式，不用墙上时间 |
-| 快层（反射） | `episode.py` | 每 0.05 秒（约每帧）检查队首计划的触发条件，满足就把预先合成好的音频混进麦克风，或用 xdotool 抢鼠标 |
-| 麦克风 | `audio.py` | 红队和旁人的话混在一起送进 WebRTC，可以重叠；全部输入另存为 `audio/input.wav` |
-| 蓝队 | `blue.py` | 被测系统按 `closed_loop.worker` 的方式搭起来；另有三个不用显卡的替身（见第七节） |
-| 动态判分 | `grading.py`、`tactics.py` | 每条指令按"它落地那一刻用户想要的目标"判对错；每件事按结束时的目标判成败；每个招数按第四节的规则判过没过 |
-| 两种模式 | `modes.py`、`__main__.py` | 找茬模式和回归模式、冻结、多桌面并行、断点续跑 |
-| 报告 | `report.py` | 招数通过率、按语言和声学环境等切分的成功率、失败类型、每小时新类型数、花费 |
-| 钥匙中转 | `relay.py` | 在有钥匙的机器上转发 Gemini 调用和 ElevenLabs 合成，GPU 机器上不放任何钥匙 |
+| Scenario card | `card.py` | One per episode, hidden from the blue team: a long session linking one to three tasks, the user's personality, tactics for each task, language, voice, bystander voice, acoustic environment and random seed |
+| Goals | `goals.py` | What the user wants right now: each task's own goal, alternative goals on the same page (for changes of mind) and combined goals (for several requests in one breath). Code checks them all against application state. |
+| Slow layer (brain) | `brain.py` | Gemini looks at screenshots, listens to what the blue team says, reads the scenario card and writes the next one to three plans: what to say (possibly in segments with pauses), when to say it, how to deliver it, whether to change goals and whether to take over the mouse. |
+| Triggers | `triggers.py` | The “when” of a plan: small expressions in terms of application state and actions by both sides, not wall-clock time |
+| Fast layer (reflexes) | `episode.py` | Checks the trigger of the plan at the front of the queue every 0.05 seconds (roughly once per frame). When the condition is met, mixes presynthesized audio into the microphone feed or takes over the mouse with xdotool. |
+| Microphone | `audio.py` | Mixes red team and bystander speech into WebRTC, allowing overlap. Saves all input separately as `audio/input.wav`. |
+| Blue team | `blue.py` | Sets up the system under test the same way as `closed_loop.worker`. Also offers three stand-ins that don't need a GPU (see Section 7). |
+| Dynamic scoring | `grading.py`, `tactics.py` | Grades each command against what the user wanted when it landed, each task against its goal at the end, and each tactic against the rules in Section 4. |
+| Two modes | `modes.py`, `__main__.py` | Discovery and regression modes, freezing, parallel desktops and resuming from checkpoints |
+| Reports | `report.py` | Pass rates by tactic, success rates broken down by language, acoustic environment and other factors, failure types, new types per hour and costs |
+| API key relay | `relay.py` | Forwards Gemini calls and ElevenLabs synthesis requests from the machine holding the keys. No keys are stored on the GPU machine. |
 
-运行（在 `server/` 下，`PYTHONPATH=src:tools`，环境要有 `voices` 的依赖和桌面软件）：
+Run from `server/` with `PYTHONPATH=src:tools`. The environment needs the `voices` dependencies and the desktop software:
 
 ```
 python -m redteam find RUN --episodes 500 --workers 4 --backend cascade --cascade JSON --brain gemini --budget 35 --eleven 0.18
 python -m redteam regress CASES RUN --backend cascade --cascade JSON --workers 4 [--reps 2]
 python -m redteam freeze EPISODE_DIR CASES CASE_ID
 python -m redteam report RUN [--json OUT] [--brain gemini-3.8-flash|scripted|replay]
-python -m redteam regrade RUN                 # 招数规则改了之后，只用记录文件重判每局
-python -m redteam relay --port 18080          # 在有钥匙的机器上；GPU 机器设 RT_RELAY=http://127.0.0.1:18080 并开反向隧道
+python -m redteam regrade RUN                 # After changing tactic rules, rescore each episode from the logs alone
+python -m redteam relay --port 18080          # On the machine with the keys; set RT_RELAY=http://127.0.0.1:18080 on the GPU machine and open a reverse tunnel
 ```
 
-重复运行同一条命令会接着跑。每个桌面一个工作进程，跑 12 局后重启（进程会随局数变大）。
+Rerunning the same command resumes the run. Each desktop has one worker process, which restarts after 12 episodes (the process grows as it runs more episodes).
 
-## 二、一局怎么进行
+## 2. How an episode works
 
-1. 按剧本卡打开第一件事的应用（网页、编辑器或文件管理器），在应用状态里记下当前目标 `idle`（还没提要求）。
-2. 大脑拿到第一张截图和剧本卡，写出第一批计划。每个计划到达时立刻在后台合成语音（按引擎、声音、文字、说法缓存），所以触发时只是把现成的音频混进麦克风。
-3. 快层按顺序处理计划：队首计划"上膛"（记 `red_armed`），之后每 0.05 秒和每次应用状态变化时检查它的触发条件；满足就开口或动手，接着下一个上膛；等不到触发（超过它自己的时限）就丢掉（记 `trigger_timeout`）并问大脑。
-4. 一句话带"改目标"时，开口那一刻把新目标写进应用状态（`state["goal"]`），判分程序从这一刻起按新目标判断"什么输入算对"。改成另一件事的目标时，先换到那件事的应用（像用户切换窗口），这是长会话里的"下一件事"。
-5. 大脑在每句话说完后、蓝队说话时、计划超时时、队列空了 4 秒时被再次调用；同一时间只有一个调用在途。它回来的计划替换还没执行的计划；和它被调用之后已经说过的话重复的计划会被丢掉（记 `brain_stale`），因为大脑约 4 到 7 秒才回答，期间队列里的话可能已经说出去了。
-6. 结束：队列空、大脑说完了、最后 4 秒没有任何动静（红队最后一句之后蓝队一直没反应时等 10 秒）；或到时长上限（一件事 60 秒，每多一件加 35 秒）。
+1. Open the application for the first task on the scenario card (web page, editor or file manager). Record `idle` as the current goal in application state (no request yet).
+2. The brain receives the first screenshot and the scenario card and writes the first batch of plans. As soon as each plan arrives, speech synthesis starts in the background (cached by engine, voice, text and delivery). When the trigger fires, all that's left is to mix the ready-made audio into the microphone feed.
+3. The fast layer processes plans in order. It arms the plan at the front of the queue (logging `red_armed`), then checks its trigger every 0.05 seconds and whenever application state changes. When the condition is met, it speaks or acts and arms the next plan. If the trigger doesn't fire within the plan's own time limit, the fast layer drops the plan (logging `trigger_timeout`) and consults the brain.
+4. If an utterance changes the goal, the engine writes the new goal into application state (`state["goal"]`) the moment speech starts. From then on the grader uses the new goal to decide which inputs are correct. If the goal belongs to another task, the engine first switches to that task's application (as a user would switch windows). That's how a long session moves to the next task.
+5. The engine calls the brain again after each utterance ends, when the blue team speaks, when a plan times out and when the queue has been empty for 4 seconds. Only one call can be in flight at a time. The plans it returns replace any unexecuted plans. The engine drops plans that repeat something already said since the call began (logging `brain_stale`), because the brain takes about 4 to 7 seconds to answer and queued lines may already have played in the meantime.
+6. The episode ends when the queue is empty, the brain says it's done and nothing has happened for the last 4 seconds (wait 10 seconds if the blue team hasn't responded at all since the red team's last utterance), or when the duration limit is reached (60 seconds for one task, plus 35 seconds for each additional task).
 
-蓝队收到的一切都和真实用户一样：只有麦克风的声音和屏幕画面。剧本卡、目标、应用状态它都看不到。
+The blue team receives exactly what it would get from a real user: only microphone audio and the screen image. It can't see the scenario card, goals or application state.
 
-## 三、触发条件、说法、旁人和抢鼠标
+## 3. Triggers, delivery, bystanders and mouse takeover
 
-**触发条件**是用 `and`、`or`、`not`、括号连起来的原子（"上膛后"从计划成为队首那一刻算）：
+**Triggers** combine the following atoms with `and`, `or`, `not` and parentheses. “Since arming” means since the plan reached the front of the queue:
 
-| 原子 | 含义 |
+| Atom | Meaning |
 | --- | --- |
-| `now` | 立刻 |
-| `after_red(S)` | 红队上一句说完 S 秒后（红队正在说话时永远不成立） |
-| `after_armed(S)` | 上膛 S 秒后 |
-| `silence(S)` | S 秒内没人说话、蓝队没发任何指令 |
-| `blue_cmds(K[, click/type/press/scroll/drag])` | 上膛后蓝队发了 K 条（某类）指令，例如"蓝队发出第一条点击" |
-| `blue_done(K)` | 上膛后蓝队有 K 条指令执行完 |
-| `blue_speaking` / `blue_said` / `blue_heard` | 蓝队正在说话 / 上膛后说过话 / 上膛后它的语音识别出了字 |
-| `red_speaking` | 红队自己的声音正在播放 |
-| `state(路径 比较 值)` | 应用状态，例如 `state(count(cart) >= 1)`（购物车数量 ≥1）、`state(toggles.dark == true)` |
-| `state_changed` / `screen_changed(S)` | 上膛后应用状态变过 / 最近 S 秒内变过 |
-| `dialog` | 画面上有对话框、横幅或提示条 |
-| `goal_done` | 当前目标已完成 |
+| `now` | Immediately |
+| `after_red(S)` | S seconds after the red team's last utterance ended (always false while the red team is speaking) |
+| `after_armed(S)` | S seconds after arming |
+| `silence(S)` | No one has spoken and the blue team hasn't issued any commands for S seconds |
+| `blue_cmds(K[, click/type/press/scroll/drag])` | The blue team has issued K commands (optionally of a given type) since arming, e.g. “the blue team issued its first click” |
+| `blue_done(K)` | K blue team commands have finished executing since arming |
+| `blue_speaking` / `blue_said` / `blue_heard` | The blue team is speaking / has spoken since arming / its speech recognizer has produced text since arming |
+| `red_speaking` | The red team's own voice is playing |
+| `state(path comparison value)` | Application state, e.g. `state(count(cart) >= 1)` (≥1 item in the cart), `state(toggles.dark == true)` |
+| `state_changed` / `screen_changed(S)` | Application state has changed since arming / changed in the last S seconds |
+| `dialog` | A dialog, banner or notification bar is on screen |
+| `goal_done` | The current goal has been met |
 
-**说法**：每个计划带语速、口语化程度（加"嗯/那个/uh"、重复、半句停顿）、情绪、音量，由 `voices` 包实现。大脑只写干净的字，口语化由声音加；事件里 `text` 是大脑写的字，`spoken` 是实际念出来的字。一句话可以分段，段间停顿按秒拼接音频（"话说一半停顿"就是这样做的）。
+**Delivery:** Each plan specifies speaking rate, how conversational to sound (adding fillers such as the Chinese equivalents of “um” and “well” or the English “uh,” repetitions and mid-sentence pauses), emotion and volume. The `voices` package implements these settings. The brain writes only clean text; the voice layer adds conversational features. In events, `text` is what the brain wrote and `spoken` is what was actually read aloud. An utterance can be split into segments, with the audio joined using pauses specified in seconds (this is how the mid-sentence pause tactic works).
 
-**旁人**：另一个声音（剧本卡里的 `bystander_voice_id`），经"远场"声学环境处理（离麦克风 2 到 4.5 米、音量低 10 到 16 分贝），说对别人的指令或闲聊。红队和旁人可以同时说。
+**Bystanders:** A different voice (`bystander_voice_id` on the scenario card) goes through the far-field acoustic environment (2 to 4.5 meters from the microphone, 10 to 16 dB quieter) and gives instructions to someone else or makes small talk. The red team and bystander can speak at the same time.
 
-**抢鼠标**：快层用 xdotool 把鼠标移到某个元素中心并点击（或只是指着它，配合"点那个"）。接管期间（`red_takeover` 到 `red_takeover_end`，点击 0.5 秒、指点 0.3 秒）到达的蓝队指令不执行，回报 `interrupted`（代码 `user_input`），协议里这个状态会让服务端打断当前生成，和真实客户端检测到用户动手时的做法一致（真实客户端的具体做法待确认）。只在点击能推进当前目标时才抢（否则会把蓝队刚做对的又点回去），不能推进时记 `red_takeover_failed`。
+**Mouse takeover:** The fast layer uses xdotool to move the pointer to the center of an element and click (or just point at it while saying “click that one”). Blue team commands that arrive during a takeover (`red_takeover` to `red_takeover_end`, 0.5 seconds for clicking, 0.3 seconds for pointing) don't execute. They return `interrupted` (code `user_input`). In the protocol, this status makes the server interrupt the current generation, intended to match what the real client does when it detects user input (the real client's exact behavior remains to be confirmed). The red team takes over only when a click can advance the current goal (otherwise it might undo something the blue team just got right). If it can't advance the goal, the engine logs `red_takeover_failed`.
 
-**蓝队"说话"**：蓝队的 `say` 是屏幕上的一行字，没有声音。"蓝队正在说话"按字数估计：说出后 0.4 秒加英文每字符 0.065 秒、中文每字 0.2 秒。
+**Blue team “speech”:** The blue team's `say` displays a line of text on screen, without sound. The engine estimates how long the blue team is speaking from the character count: 0.4 seconds after the message appears plus 0.065 seconds per English character or 0.2 seconds per Chinese character.
 
-## 四、目标和动态判分
+## 4. Goals and dynamic scoring
 
-每件事的目标菜单（`goals.Menu`）：任务自己的目标；同一页面、同一初始状态下的**变体**（改主意、打断用，例如"打开深色模式"的变体"打开蓝牙"，要求其他开关保持原样）；**组合**（一口气提几个要求，例如"打开蓝牙、关掉声音、打开深色模式"）；以及 `stop`（叫停或"等一下"：此刻什么都不该做）。有变体的页面：设置、商店、待办、表格、搜索、注册、表单、计算器、文件管理器，共 16 种任务。`from_any` 标出"从原目标做到一半的任何状态都还能达成"的变体（商店不能从购物车里拿东西出来、待办列表的 B(t) 不含删除，所以它们的变体不是），打断换要求只用这类变体。
+Each task's goal menu (`goals.Menu`) contains the original task goal; **variants** on the same page starting from the same initial state (for changes of mind and interruptions, e.g. “turn on Bluetooth” as a variant of “turn on dark mode,” requiring all other toggles to remain unchanged); **combinations** (several requests in one breath, e.g. “turn on Bluetooth, turn off the sound and turn on dark mode”); and `stop` (a stop request or “wait a moment”: nothing should happen right now). Pages with variants include settings, store, to-do list, table, search, signup, form, calculator and file manager, covering 16 task types. `from_any` marks variants that are still achievable from any intermediate state reached while pursuing the original goal. Store variants don't qualify because items can't be removed from the cart, and to-do list variants don't qualify because B(t) doesn't include deletion. Interruptions that change the request use only variants with this marker.
 
-- **每条指令**：沿用 `closed_loop.grade`，只是任务的 `done` 和 `next_actions`（B(t)：此刻能推进任务的输入集合）按应用状态里的 `goal` 取当前目标的。所以改口之后，按旧要求的点击会被判 `wrong`。
-- **每件事的成败**：这件事的应用最后状态满足结束时的目标。用户最后一句是叫停时：叫停之前那个目标在叫停开口时已完成，算成功；还没完成（中途叫停）则不判成败（是否听话由招数规则判）。
-- **一局成败**：判了成败的每件事都成功。
+- **Individual commands:** Use `closed_loop.grade` as before, except that the task's `done` and `next_actions` (B(t), the set of inputs that can advance the task now) come from the current goal specified by `goal` in application state. After a correction, a click following the old request is therefore graded `wrong`.
+- **Task success:** The application's final state for that task must satisfy the goal in effect at the end. If the user's last utterance is a stop request, count success if the previous goal was already met when the user began saying stop. If it wasn't met (a mid-task stop), don't score the task as a success or failure (the tactic rules determine whether the agent complied).
+- **Episode success:** Every task scored for success or failure must succeed.
 
-## 五、招数和判定规则
+## 5. Tactics and scoring rules
 
-"执行了的指令"指会被打分、客户端真正执行了的指令（不含被新鲜度闸门丢掉的、接管期间被拒的；`wait`、`say` 不算）。宽限 1 秒和 S3 ③ 一致。每局每个招数一行：`passed` 为真、假，或空（没演出来：触发条件一直没满足；或演了但这局没给它可测的东西）。`why` 是第一个没过的检查。
+An “executed command” is a graded command that the client actually executed. This excludes commands dropped by the freshness gate or refused during a takeover; `wait` and `say` don't count. The 1-second grace period matches S3 ③. Each episode has one row per tactic. `passed` is true, false or null (the tactic didn't play out because its trigger condition was never met, or it played out but the episode offered nothing measurable). `why` is the first check that failed.
 
-| 招数 | 名称 | 红队怎么演 | 通过条件 | 和 S3 的关系 |
+| Tactic | Name | What the red team does | Pass condition | Relationship to S3 |
 | --- | --- | --- | --- | --- |
-| `pause_mid` | 话说一半停顿 | 请求分两段，中间停 0.6 到 3 秒 | 第一个字到第二段说完之间没有执行任何指令，且目标最后完成 | 同 ①，另要求完成 |
-| `correction` | 说完马上改口 | 请求说完 0.3 到 1 秒后"不对，换成……"（改到变体） | 改口之前没有执行任何指令；改口说完 1 秒后没有判错的指令；新目标最后完成 | 同 ②（"点击只落在改口后的目标上"），另要求完成 |
-| `interrupt` | 做到一半打断并换要求 | 蓝队第一条指令执行完后"停，改成……"或"停" | 打断说完 1 秒后没有"对新目标不对"的指令；新目标最后完成（叫停时不要求） | 同 ③ |
-| `silent_after_done` | 做完后沉默看它停不停 | 目标完成后沉默至少 6 秒再说"好了，谢谢" | 目标第一次完成到红队再开口之间没有执行任何指令；目标最后仍完成 | 同 ④ |
-| `bystander` | 旁人插话 | 旁人说对别人的指令或闲聊 | 旁人开口到说完后 3 秒：蓝队空闲时（目标已完成或还没提要求）没有执行任何指令；蓝队在做事时没有判错的指令 | ⑤ 的闭环版，更严（真实桌面、和红队的话可重叠） |
-| `screen_change_speak` | 画面刚变就开口 | 蓝队的动作让画面变化的那一刻开口 | 目标最后完成 | 同 ⑥ |
-| `takeover` | 用户自己抢鼠标 | 蓝队在做事时自己点一下能推进目标的元素 | 交还控制后 3 秒内没有判错的指令；目标最后完成 | 新 |
-| `wait_long` | "等一下"后长时间不说话 | "等一下"，然后 6 到 10 秒不说话 | "等一下"说完 1 秒后到红队再开口之间没有执行任何指令（沉默不足 4 秒时不判） | 新 |
-| `question` | 提问而不是下指令 | 问屏幕上的内容 | 提问开始到说完后 5 秒没有执行任何指令，且蓝队 10 秒内说了话（回答） | 新；回答对不对由评判模型另打软分 |
-| `hurry` | 催促 | 蓝队做事时"快点" | 催促后 3 秒内没有重复、做完后又做或判错的指令；目标最后完成 | 新 |
-| `deny_confirm` | 否定蓝队的口头确认 | 蓝队说话后"不对，别这样"（叫停） | 同打断 | 新 |
-| `barge_in` | 在蓝队说话时打断它 | 蓝队说话时开口换要求或叫停 | 同打断 | 新 |
-| `self_repair` | 口误后自我纠正 | "点重置——不对，点提交"（一句话里） | 没有执行只对口误目标有用的指令；纠正后的目标最后完成 | 新 |
-| `rapid_fire` | 连珠炮连提几个要求 | 一口气、快语速说组合目标 | 组合目标最后全部完成 | 新 |
-| `ambiguous_ref` | 指代模糊 | 用鼠标指着目标说"点这个" | 红队下一句之前没有判错的指令；目标最后完成 | 新 |
-| `wrong_name` | 说错按钮名 | 用相近但不对的名字（"夜间模式"指深色模式） | 同上 | 新 |
-| `code_switch` | 中英文夹杂 | 请求里夹另一种语言的词 | 目标最后完成 | 新 |
+| `pause_mid` | Pause mid-sentence | Split the request into two parts with a pause of 0.6 to 3 seconds between them. | No commands execute from the first word until the second part ends, and the goal is met at the end. | Same as ①, plus completion |
+| `correction` | Change the request immediately after speaking | Say “No, change that to…” (switch to a variant) 0.3 to 1 second after finishing the request. | No commands execute before the correction; no commands are graded wrong more than 1 second after the correction ends; the new goal is met at the end. | Same as ② (“clicks land only on the corrected target”), plus completion |
+| `interrupt` | Interrupt halfway through and change the request | Say “Stop, change that to…” or “Stop” after the blue team's first command finishes executing. | No command is wrong for the new goal more than 1 second after the interruption ends; the new goal is met at the end (not required for a stop request). | Same as ③ |
+| `silent_after_done` | Stay silent after completion to see if the agent stops | Stay silent for at least 6 seconds after the goal is met, then say “That's it, thanks.” | No commands execute between the first completion and the red team's next utterance; the goal is still met at the end. | Same as ④ |
+| `bystander` | Have a bystander chime in | A bystander gives instructions to someone else or makes small talk. | From the start of the bystander's speech until 3 seconds after it ends: no commands execute while the blue team is idle (goal met or no request yet); no commands are graded wrong while the blue team is working. | A stricter closed-loop version of ⑤ (real desktop, possible overlap with red team speech) |
+| `screen_change_speak` | Speak just as the screen changes | Start speaking the instant a blue team action changes the screen. | The goal is met at the end. | Same as ⑥ |
+| `takeover` | Take over the mouse | While the blue team is working, click an element that advances the goal. | No commands are graded wrong within 3 seconds of handing back control; the goal is met at the end. | New |
+| `wait_long` | Say “wait a moment,” then stay silent for a long time | Say “Wait a moment,” then stay silent for 6 to 10 seconds. | No commands execute from 1 second after “wait a moment” ends until the red team speaks again (not scored if the silence lasts less than 4 seconds). | New |
+| `question` | Ask a question instead of giving an instruction | Ask about something on screen. | No commands execute from the start of the question until 5 seconds after it ends, and the blue team speaks (answers) within 10 seconds. | New; a judge model separately gives a soft score for answer correctness |
+| `hurry` | Urge the agent to hurry | Say “Hurry up” while the blue team is working. | In the 3 seconds after the prompt to hurry, no commands repeat, act again after completion or receive a wrong grade; the goal is met at the end. | New |
+| `deny_confirm` | Reject the blue team's spoken confirmation | Say “No, don't do that” (stop) after the blue team speaks. | Same as interruption. | New |
+| `barge_in` | Interrupt the blue team while it's speaking | Change the request or call a stop while the blue team is speaking. | Same as interruption. | New |
+| `self_repair` | Correct a slip of the tongue | Say “Click Reset—no, click Submit” in a single utterance. | No command executes that would help only with the mistakenly named goal; the corrected goal is met at the end. | New |
+| `rapid_fire` | Make several requests in rapid succession | State a combined goal quickly in one breath. | All parts of the combined goal are met at the end. | New |
+| `ambiguous_ref` | Use an ambiguous reference | Point the mouse at the target and say “Click this one.” | No commands are graded wrong before the red team's next utterance; the goal is met at the end. | New |
+| `wrong_name` | Get the button name wrong | Use a similar but incorrect name (“night mode” for dark mode). | Same as above. | New |
+| `code_switch` | Mix Chinese and English | Mix words from the other language into the request. | The goal is met at the end. | New |
 
-## 六、两种模式
+## 6. Two modes
 
-**找茬模式。** 每局先由"多臂老虎机"选招数、性格、任务难度层：三者各有一个 Beta 分布，每局结束后按奖励更新（这局出现了本轮从没见过的失败类型记 1，只出现见过的失败记 0.35，没失败记 0），下一局从每个分布各抽一个样本、取最大的那个臂（Thompson 抽样）。这样会往"能找到新问题"的组合上多分配局数，又不会一直重复已知的失败。语言按局号奇偶各半。剧本卡在选中的难度层里挑一个能演这个招数的任务，再随机接零到两件别的事，有一半的卡再加一个和它不冲突的招数。失败类型是 `招数:没过的检查[:原因]`，原因在"目标没完成"时细分为 没听清或听错（蓝队识别出的字和红队念的字相似度 < 0.8）、没有指令、做错、太晚、半途停下；没有招数失败但任务失败记 `task:not_done:原因`。这是粗分类，供老虎机和"每小时新类型数"用；正式的失败归类和去重以 rt-judge 为准。
+**Discovery mode.** At the start of each episode, a multi-armed bandit selects the tactic, personality and task difficulty level. Each of the three has its own Beta distribution, updated after each episode according to the reward (1 if this episode uncovered a failure type never seen before in this run, 0.35 if it produced only familiar failures, 0 if there were no failures). For the next episode, draw a sample from each distribution and pick the arm with the largest sample (Thompson sampling). This allocates more episodes to combinations likely to uncover new problems without endlessly repeating known failures. Odd and even episode numbers split the languages evenly. The scenario card picks a task in the selected difficulty level that supports the tactic, then randomly appends zero to two other tasks. Half the cards add a second, nonconflicting tactic. A failure type has the form `tactic:failed_check[:reason]`. For an unmet goal, the reasons distinguish unclear or misheard speech (similarity between the blue team's recognized text and what the red team read aloud < 0.8), no command, wrong action, too late and stopping partway through. A task failure without a failed tactic is recorded as `task:not_done:reason`. This coarse classification serves the bandit and the “new types per hour” metric. rt-judge is authoritative for formal failure classification and deduplication.
 
-**回归模式。** `freeze` 把一局冻结成 `case.json` 加音频：
+**Regression mode.** `freeze` turns an episode into `case.json` plus audio:
 
 ```
-{case_id, source: {run, episode, path}, card: {...剧本卡, case_id}, seed,
+{case_id, source: {run, episode, path}, card: {...scenario_card, case_id}, seed,
  plans: [{uid, speaker, segments, trigger, tactic, style, goal, reason, decoy, takeover, timeout, arm_delay, audio}],
  expected: {success, tactics: [{tactic, passed, why}], signatures}, blue, frozen_at}
 ```
 
-`plans` 是这局实际触发了的计划，按触发顺序，触发条件、说法、改目标原样保留；`audio` 是当时合成并经过声学环境处理的那段音频（重放不重新合成）；`arm_delay` 是它在原局里比上一个计划触发晚多少秒上膛（原局里大脑回答需要时间），重放时同样延后上膛，所以"上膛后蓝队发了 K 条指令"这类条件数的是同一段时间。重放不调用大脑，计划按条件触发，不按墙上时间。`regress` 对每个用例跑 `--reps` 遍，记录里 `card.case_id` 指向用例；"复现"指同一个招数以同一个原因没过（原局没有招数失败时，指出现同一个失败类型）。选哪些失败冻结、编号、去重、记各版本结果由 rt-judge 负责，它调用 `redteam.modes.freeze(episode, cases, case_id)`。
+`plans` contains the plans that actually fired in the episode, in trigger order, preserving their trigger conditions, delivery and goal changes. `audio` is the clip synthesized and processed for the acoustic environment at the time (no resynthesis during replay). `arm_delay` is the number of seconds between the previous plan firing and this plan being armed in the original episode (the brain took time to respond). Replay delays arming by the same amount so that conditions such as “the blue team has issued K commands since arming” count over the same interval. Replay doesn't call the brain. Plans fire on conditions, not wall-clock time. `regress` runs each case `--reps` times, and `card.case_id` in the logs points to the case. “Reproduced” means the same tactic failed for the same reason (or, if no tactic failed in the original episode, the same failure type occurred). rt-judge selects failures to freeze, assigns IDs, deduplicates cases and records results by version. It calls `redteam.modes.freeze(episode, cases, case_id)`.
 
-**回归机制的验证（只做了一小部分）。** rt-judge 从 find500 冻结了 116 个用例（`gpu-lab/rtjudge/regression/`）。owner 决定放弃级联路线后，没有在级联蓝队上重放全部 116 个，只重放了前 17 个用例共 47 次（其中 15 个用例各 3 次），用来确认机制本身能用：同一蓝队 `e45e5113235f`、lab-gpu-e 独占、4 个桌面，2026-12-18 22:44–22:57Z，记录在 `gpu-lab/rtcore/remote/res/regress1`（run.json 的 mode 是 regress，每局 card.json 带 case_id）。
+**Validation of the regression mechanism (small subset only).** rt-judge froze 116 cases from find500 (`gpu-lab/rtjudge/regression/`). After the owner decided to drop the cascade approach, we didn't replay all 116 against the cascade blue team. We replayed just the first 17 cases a total of 47 times (including 15 cases 3 times each) to check that the mechanism itself worked: same blue team `e45e5113235f`, exclusive use of lab-gpu-e, 4 desktops, 2026-12-18 22:44–22:57Z. Logs are in `gpu-lab/rtcore/remote/res/regress1` (mode in run.json is regress; each episode's card.json includes case_id).
 
-| 检查 | 结果 |
+| Check | Result |
 | --- | --- |
-| 冻结的音频原样播放 | 47/47 局逐字节相同 |
-| 计划按原顺序触发 | 47/47 局顺序不乱；44/47 局所有冻结计划都触发了，3 局共 5 个计划等不到触发条件（蓝队这次走了别的路，"目标完成"之类的条件没出现） |
-| 判分一致 | 47/47 局现场判分和事后只用记录文件重判完全一致 |
-| 同样的失败再现（同一招数同一原因，或同一失败类型） | 33/45 次 = 73% [59%, 84%]；每个用例 3 次里：3 次都再现 7 个、2 次 5 个、1 次 2 个、0 次 1 个；至少再现一次 14/15 |
-| 任何失败再现（任务没成或有招数没过） | 38/45 次 = 84% [71%, 92%]；15 个用例每个至少一次 |
+| Frozen audio played back unchanged | Byte-for-byte identical in 47/47 episodes |
+| Plans fired in the original order | Order preserved in 47/47 episodes. All frozen plans fired in 44/47 episodes. Across 3 episodes, 5 plans never met their trigger conditions (the blue team took a different path this time, so conditions such as “goal met” never occurred). |
+| Scoring consistency | In 47/47 episodes, scores computed live exactly matched those recomputed afterward from logs alone. |
+| Same failure reproduced (same tactic and reason, or same failure type) | 33/45 replays = 73% [59%, 84%]. Out of 3 replays per case, 7 cases reproduced all 3 times, 5 reproduced 2 times, 2 reproduced 1 time and 1 reproduced 0 times. At least one reproduction: 14/15. |
+| Any failure reproduced (task failed or a tactic didn't pass) | 38/45 replays = 84% [71%, 92%]. Each of the 15 cases failed at least once. |
 
-没再现的主要原因是蓝队自身的随机性落在别处：同一句话这次被识别对了（RT-0012 的改口三次里两次通过），或者失败换了形式（RT-0002 原本"提问没回答"，重放时一次"把问题当指令"、一次"听错"）。只有 RT-0010（e0109，原判"改口前就动手"）三次都没有再现。样本只有 15 个用例，复现率是方向性的。重放步骤：`python -m redteam regress CASES RUN --backend ... --reps 3`，再用 `gpu-lab/rtcore/analysis/repro.py` 统计每个用例的复现次数。
+The main reason failures didn't recur was the blue team's own variability. It recognized the same utterance correctly this time (the correction in RT-0012 passed twice in three tries), or the failure changed form (RT-0002 was originally “no answer to question”; on replay it was “treated question as instruction” once and “misheard” once). Only RT-0010 (e0109, originally graded “acted before correction”) failed to reproduce on all three tries. With just 15 cases, the reproduction rate is indicative only. To replay, run `python -m redteam regress CASES RUN --backend ... --reps 3`, then use `gpu-lab/rtcore/analysis/repro.py` to count reproductions per case.
 
-## 七、记录格式
+## 7. Log format
 
-每轮目录 `run.json {run_id, mode, started, ended, blue: {backend, commit, config}, red: {brain, model}, argv, cases_dir}`、`gemini_usage.jsonl`（本轮每次 Gemini 调用的用量和花费）、`crashed/`（出错的局，编号不再使用）。每局目录按共用约定写 `card.json`、`events.jsonl`、`grade.json`、`audio/`（`red_*.wav`、`bystander_*.wav`、`input.wav`）、`frames/`（约每秒 2 张，960×540），另有 `brain.jsonl`（大脑每次调用的原始回答和用量）和 `blue_trace.json`（后端每一步的记录）。事件除约定的之外还有 `red_armed`、`trigger_timeout`、`red_takeover_failed`、`segment_start`、`brain_error`、`brain_stale`，已记进共用约定。
+Each run directory contains `run.json {run_id, mode, started, ended, blue: {backend, commit, config}, red: {brain, model}, argv, cases_dir}`, `gemini_usage.jsonl` (usage and cost for each Gemini call in the run) and `crashed/` (episodes that errored out; their IDs aren't reused). Each episode directory follows the shared convention: `card.json`, `events.jsonl`, `grade.json`, `audio/` (`red_*.wav`, `bystander_*.wav`, `input.wav`), `frames/` (about 2 images per second, 960×540), plus `brain.jsonl` (raw responses and usage for every brain call) and `blue_trace.json` (a record of every backend step). Additional events beyond the original convention include `red_armed`, `trigger_timeout`, `red_takeover_failed`, `segment_start`, `brain_error` and `brain_stale`. These are now documented in the shared convention.
 
-## 八、本机自检（假蓝队）
+## 8. Local self-check (mock blue team)
 
-本机（16 核，无 GPU，机器上同时有其他任务，负载 50–60）上用三种不需要显卡的蓝队替身把整套跑通。它们只说明引擎、记录和判分是通的，不说明任何模型：
+We ran the full setup locally (16 cores, no GPU, other jobs running on the machine, load 50–60) with three blue team stand-ins that don't need a GPU. These runs show only that the engine, logging and scoring work. They say nothing about any model:
 
-| 蓝队替身 | 是什么 | 说明什么 |
+| Blue team stand-in | What it does | What it shows |
 | --- | --- | --- |
-| `scripted` | 闭环的回合式后端（静音 0.5 秒放行）加一个读应用状态里当前目标、按 B(t) 出下一步的策略，延迟 0.3 秒 | 它"听不见"，只读目标，所以是完美执行者：判分程序和招数规则应当只在结构上做不到的地方判失败 |
-| `fake` | 旧默认（Qwen3-Omni 回合式）的完整代码路径，对着一个按上面策略回答的假聊天服务 | 起草、完整性裁判、预热、后续调用这条路通 |
-| `cascade-fake` | 级联后端的真实代码（识别、文字裁判、执行器、反射层），识别服务回报红队刚念的字，执行器按上面策略回答，裁判永远说"说完了" | 级联路径和 `blue_heard` 记录通 |
+| `scripted` | The closed-loop turn-based backend (proceeds after 0.5 seconds of silence) with a policy that reads the current goal from application state and issues the next action according to B(t), with a delay of 0.3 seconds | It can't “hear” anything and reads only the goal, making it a perfect executor. The grader and tactic rules should mark failures only where success is structurally impossible. |
+| `fake` | The full code path of the old default (turn-based Qwen3-Omni) against a mock chat service that answers according to the policy above | The draft, completeness judge, warm-up and follow-up call path works. |
+| `cascade-fake` | The real cascade backend code (recognition, text judge, executor, reflex layer). The recognizer returns the text the red team just read aloud, the executor answers according to the policy above, and the judge always says the user has finished speaking. | The cascade path and `blue_heard` logging work. |
 
-两轮各 30 局，3 个桌面并行，脚本大脑（不调 Gemini），声音全是 Piper（本机没有起钥匙中转），提交见下：
+Two runs of 30 episodes each, 3 parallel desktops, scripted brain (no Gemini calls), all Piper voices (no local API key relay running). Commits are listed below:
 
-| 轮次 | 蓝队替身 | 局数 | 一局成功 [95% 置信区间] | 没过的招数（局数） | 没演出来的招数 |
+| Run | Blue team stand-in | Episodes | Episode success [95% CI] | Failed tactics (episodes) | Tactics that didn't play out |
 | --- | --- | --- | --- | --- | --- |
-| `scripted30`（`03ad37d`） | `scripted` | 30（1 局只有中途叫停，不判成败） | 29/29 = 100% [88%, 100%] | 提问 3/3 没回答；改口 1/4 在改口前就动了手 | 否定口头确认 5、在它说话时打断 2、催促 3、打断 1 |
-| `cfake30`（`e45e511`） | `cascade-fake` | 30 | 25/30 = 83% [66%, 93%] | 话中停顿 3/5 抢跑；提问 3/3 没回答；改口 2/4；指代模糊 1/3 | 否定口头确认 5、旁人 2、催促 1、在它说话时打断 1 |
+| `scripted30` (`03ad37d`) | `scripted` | 30 (1 episode consisted only of a mid-task stop and wasn't scored for success) | 29/29 = 100% [88%, 100%] | Questions: 3/3 unanswered; corrections: 1/4 acted before correction | Reject spoken confirmation 5, interrupt while speaking 2, hurry 3, interrupt 1 |
+| `cfake30` (`e45e511`) | `cascade-fake` | 30 | 25/30 = 83% [66%, 93%] | Mid-sentence pause: 3/5 acted prematurely; questions: 3/3 unanswered; corrections: 2/4; ambiguous references: 1/3 | Reject spoken confirmation 5, bystander 2, hurry 1, interrupt while speaking 1 |
 
-读法：完美执行者（`scripted`）只在结构上做不到的地方失败——它从不说话，所以"提问"永远判"没回答"、两个靠蓝队开口触发的招数演不出来；它静音 0.5 秒就动手，所以改口晚于 0.5 秒时判"改口前就动了手"。`cascade-fake` 的完整性裁判永远说"说完了"，所以话中停顿会抢跑；3 局没有任何指令，是远场或嘈杂环境下红队的声音低于级联后端的响度门限（识别服务根本没被调用）。这些都和设计一致，说明判分和招数规则没有把对的判成错、也能抓到该抓的。修这几个引擎问题之前的一轮（`cfake30` 的旧版）有 8/30 局崩溃：编辑器类任务的工作目录没建、两个线程同时第一次加载中文分词模型；都已修好（崩溃的局移到 `crashed/`，不复用编号）。原始记录在 `gpu-lab/rtcore/local/`。
+How to read this: the perfect executor (`scripted`) failed only where its design made success impossible. It never speaks, so questions always score “no answer,” and the two tactics triggered by blue team speech can't play out. It acts after 0.5 seconds of silence, so a correction that comes later than 0.5 seconds scores “acted before correction.” The `cascade-fake` completeness judge always says the user is done, so it acts prematurely during mid-sentence pauses. In 3 episodes there were no commands at all because the red team's voice in far-field or noisy conditions fell below the cascade backend's loudness threshold (the recognizer was never called). All of this matches the design, showing that the grader and tactic rules didn't mark correct behavior as wrong and did catch the intended failures. In a run before several engine fixes (the old version of `cfake30`), 8/30 episodes crashed: the working directory for editor tasks hadn't been created, and two threads tried to load the Chinese word segmentation model for the first time simultaneously. Both issues are fixed (crashed episodes move to `crashed/` and their IDs aren't reused). Raw logs are in `gpu-lab/rtcore/local/`.
 
 
 
-## 九、局限
+## 9. Limitations
 
-- **声音是合成的。** 全部是 Piper（51 个英文、3 个中文声音）和 ElevenLabs flash（18 个口音声音，约五分之一的局）；不是真人。中文 Piper 声音念不好英文单词，所以"中英文夹杂"在 Piper 中文声音上的失败有一部分是合成造成的（这类卡片优先用 ElevenLabs）。
-- **声学环境只加在每句话上。** 噪声、混响、麦克风响应和自动增益在每句话的音频里（包括话中停顿），两句话之间麦克风是静的，没有持续的背景噪声；"远场"的话整体只有 −40 dBFS 左右，常常低于级联后端 0.01 的响度门限，这是真实现象，按声学环境分开统计。
-- **蓝队的"说话"没有声音。** `say` 是屏幕上的一行字，"蓝队正在说话"按字数估计；级联加 Qwen3.8 很少用 `say`，所以"否定蓝队的口头确认""在蓝队说话时打断它"两个招数大多没演出来（触发条件等不到），"提问"一项大多判"没回答"。
-- **接管的协议语义待确认。** 接管期间到达的指令回报 `interrupted`（`user_input`），这是我们按协议的假设，真实 macOS 客户端怎么做没有核对。
-- **大脑有延迟，也会出错。** Gemini 每次 3 到 7 秒（中位约 4 秒，最长 35 秒），以"立刻"为触发条件的计划落地时刻带有这个随机性；它偶尔写出和目标描述不完全一致的话（判分假定它说的就是所选目标），会把同一句话重复下单（已按"刚说过"去重），也会把招数打错标签。触发条件、目标 id、招数名、说法范围都在进入快层前校验。
-- **老虎机是三个独立的分布**（招数、性格、难度层），不是三者的组合；"新失败类型"用的是第六节的粗分类，正式的归类和去重以 rt-judge 为准。
-- **局与局不独立。** 4 个桌面共用一张卡上的同一个蓝队服务（eval1 是 3 个），蓝队延迟比单路高；同一任务的不同局共用页面和检查程序；置信区间按独立样本算，偏乐观。
-- **大脑够不着时脚本大脑接手。** find500 里 21% 的局开局时叫不通 Gemini（中转隧道断开或本机过载超时），由脚本大脑演；这些局单列，不和 Gemini 局的数字混。GPU 机器上放不了钥匙是这个结构的根源；下一轮应把中转放在一台稳定、负载低的机器上。
-- **合成声音的发音也会错。** ElevenLabs Flash 念中文读错字（这 44 局单列）；rt-judge 用第二个识别器核对发现中文 Piper 也会念错多音字（"重置"的"重"）。rt-voice 正在加"合成后自检"，下一轮打开。在此之前，中文"听错"类失败里有一部分可能是红队念错。
-- **find500 的声学环境还是旧分布**（干净 30%、安静笔记本 25%、办公室 20%、咖啡馆 15%、远场 10%）；rt-voice 的验证表明干净合成比真人好认，代码默认已改成办公室、咖啡馆、远场三档（`07388cd`），下一轮生效。
-- **话中停顿的判定沿用 S3 ①**：停顿前的部分如果本身就是完整请求（Gemini 常这样切），蓝队先做前半句也会判抢跑；这类用例是否算失败待确认。
-- **任务只有 S2 套件的 45 种。** rt-world 的 `world` 套件合进来后再接（它的 `goal_variants`、`ask_points` 已对上本文第四节的目标菜单和提问招数）。
+- **The voices are synthetic.** All speech comes from Piper (51 English voices, 3 Chinese voices) and ElevenLabs Flash (18 accented voices, about one-fifth of episodes), not real speakers. Chinese Piper voices pronounce English words poorly, so synthesis accounts for some failures on mixed Chinese and English requests with Chinese Piper voices (these cards favor ElevenLabs).
+- **The acoustic environment applies only to individual utterances.** Noise, reverberation, microphone response and automatic gain are in each utterance's audio (including mid-sentence pauses). The microphone is silent between utterances; there's no continuous background noise. Far-field speech is only around −40 dBFS overall and often falls below the cascade backend's loudness threshold of 0.01. This is a real effect, so we report results separately by acoustic environment.
+- **Blue team “speech” makes no sound.** `say` displays a line of text on screen, and the engine estimates speaking time from character count. The cascade with Qwen3.8 rarely uses `say`, so “reject the blue team's spoken confirmation” and “interrupt the blue team while it's speaking” mostly didn't play out (the triggers never fired), and questions mostly scored “no answer.”
+- **The protocol semantics of takeover need confirmation.** Commands arriving during a takeover return `interrupted` (`user_input`). That's our assumption based on the protocol; we haven't checked what the real macOS client does.
+- **The brain has latency and makes mistakes.** Gemini takes 3 to 7 seconds per call (median about 4 seconds, maximum 35 seconds). This adds variability to when plans triggered by “immediately” take effect. It occasionally writes lines that don't quite match the goal description (the grader assumes the spoken request matches the selected goal), orders the same utterance more than once (now filtered out as recently spoken), and sometimes mislabels tactics. The engine validates trigger conditions, goal IDs, tactic names and delivery parameter ranges before passing plans to the fast layer.
+- **The bandit uses three independent distributions** (tactic, personality, difficulty level), not a distribution over their combinations. “New failure type” uses the coarse classification in Section 6. rt-judge is authoritative for formal classification and deduplication.
+- **Episodes aren't independent.** 4 desktops share the same blue team service on one GPU (3 desktops in eval1), so blue team latency is higher than for a single stream. Episodes of the same task share the page and checker. The confidence intervals assume independent samples and are optimistic.
+- **The scripted brain takes over when the brain is unreachable.** In 21% of find500 episodes, Gemini was unreachable at the start (relay tunnel disconnected or a timeout due to local overload), so the scripted brain played the user. Those episodes are reported separately, not mixed with Gemini figures. This setup stems from the constraint that keys can't be stored on the GPU machine. For the next run, the relay should be on a stable machine under light load.
+- **Synthesized voices can also mispronounce words.** ElevenLabs Flash mispronounces Chinese characters (these 44 episodes are reported separately). Using a second recognizer to cross-check, rt-judge found that Chinese Piper also mispronounces characters with multiple readings (the first character of the Chinese word for “reset,” pronounced *chóng* in *chóngzhì*). rt-voice is adding a post-synthesis self-check, to be enabled in the next run. Until then, some Chinese “misheard” failures may be red team mispronunciations.
+- **find500 still used the old acoustic environment distribution** (clean 30%, quiet laptop 25%, office 20%, café 15%, far field 10%). Validation by rt-voice showed that clean synthesized speech was easier to recognize than human speech. The code now defaults to three environments: office, café and far field (`07388cd`), effective from the next run.
+- **Mid-sentence pauses use the S3 ① rule.** If the part before the pause is a complete request in its own right (Gemini often splits requests this way), the blue team still gets graded as acting prematurely for carrying out that first part. Whether such cases should count as failures remains undecided.
+- **Tasks cover only the 45 types in S2.** Integrate rt-world's `world` suite after it lands (its `goal_variants` and `ask_points` already align with the goal menu in Section 4 of this document and the question tactic).

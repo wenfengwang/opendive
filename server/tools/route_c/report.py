@@ -25,14 +25,14 @@ def collection(runs: list[Path]) -> None:
                 k[r["spec"]] += r["success"]
                 lang[r["lang"]] += 1
                 lang_k[r["lang"]] += r["success"]
-    print("| 任务族 | 局数 | 成功 | 成功率 [Wilson 95%] |")
+    print("| Task family | Episodes | Successes | Success rate [95% Wilson CI] |")
     print("| --- | --- | --- | --- |")
     for fam in sorted(n, key=lambda f: -k[f] / n[f]):
         lo, hi = wilson(k[fam], n[fam])
         print(f"| {fam} | {n[fam]} | {k[fam]} | {k[fam] / n[fam]:.0%} [{lo:.0%}, {hi:.0%}] |")
     total, ok = sum(n.values()), sum(k.values())
     lo, hi = wilson(ok, total)
-    print(f"| 合计 | {total} | {ok} | {ok / total:.0%} [{lo:.0%}, {hi:.0%}] |")
+    print(f"| Total | {total} | {ok} | {ok / total:.0%} [{lo:.0%}, {hi:.0%}] |")
     for lg in sorted(lang):
         lo, hi = wilson(lang_k[lg], lang[lg])
         print(f"| {lg} | {lang[lg]} | {lang_k[lg]} | {lang_k[lg] / lang[lg]:.0%} [{lo:.0%}, {hi:.0%}] |")

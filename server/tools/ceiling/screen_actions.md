@@ -1,27 +1,27 @@
-# 完整文字和当前截图：下一步能否表达？
+# Full text and the current screenshot: can the next action be expressed?
 
-**语法可表示 ≠ 允许执行。** 这里只比较模型对同一请求、截图和已执行历史的单条提议。没有执行器、真实键鼠、任务判定或自动续步。与原 18 题、表单焦点、逐拍、语音和正式评测分开，不能混算。仅在内存里用加载替身核过接口，未验证真实权重或实际任务覆盖率。
+**Expressible in the grammar does not mean authorized for execution.** This comparison asks each model for a single proposal given the same request, screenshot and history of executed actions. There is no executor, real keyboard or mouse, task grading or automatic next step. Keep these results separate from the original 18 cases, form focus, per-tick experiments, speech and formal evaluations. Only the interface has been checked, in memory with loader doubles. Neither real weights nor actual task coverage have been verified.
 
-先给出含具体参数的参考动作，用 `screen_actions.representable(line)` 检查它能否写成一条规范行，再判断模型提议是否合理。只有旧动作的种类、不知道文本、按键或坐标时，不能当作可表达。某条参考路径不能表示，也不能证明不存在其他路径。提议不符可能是读图、定位、规划或输出格式问题，不能只凭这一步给模型能力下结论。
+Start with a reference action and its concrete arguments. Check whether `screen_actions.representable(line)` accepts it as a single canonical line, then assess whether the model's proposal makes sense. Knowing only the action type from an earlier run, without the text, key or coordinates, is not enough to establish that the action is expressible. If one reference path cannot be expressed, other paths may still exist. A mismatch could reflect screen reading, grounding, planning or output formatting. A single step cannot establish the model's capabilities.
 
-## 能写什么
+## Supported syntax
 
-所有候选在生成前使用[同一提示、语法和历史检查](screen_actions.py)，保留各模型原生思考通道、终止和截断检查。下列规范行还要通过[真实解析器](../native_data/episode.py)，一次恰好得到一条完整命令，不接受待定位描述；仅核对解析，不传出命令对象。
+Before generation, all candidates use the [same prompt, grammar and history checks](screen_actions.py). Each model retains its native thinking channel and termination and truncation checks. Each canonical line below must also pass the [actual parser](../native_data/episode.py), yielding exactly one complete command in one pass. Descriptions that still need grounding are not accepted. This checks parsing only; no command object is passed on.
 
-| 提议 | 边界 |
+| Proposal | Constraints |
 | --- | --- |
-| `click X,Y`、`double X,Y`、`rclick X,Y`、`move X,Y` | 左击、双击、右击、移动。左上原点，整图 0..1000 十进制整数，无符号、无前导零。解析器可把 1000 映射为宽或高本身，不修正坐标，不证明命中。 |
-| `scroll DY` | 纵向像素，正下负上，绝对值 1..1000，不带横向分量。不能证明哪个区域会滚动。 |
-| `type "TEXT"` | 1..64 个字符，至少一个 ASCII 字母、ASCII 数字或 U+4E00..U+9FFF 汉字。另只许普通半角空格、`,，。-`；保留引号内首尾和连续空格，解析后逐字核对。无转义、控制字符、路径分隔符、英文句点或模板标记。不证明焦点、输入法或落字结果。 |
-| `press KEY` | `tab enter escape space left right up down home end pageup pagedown` 中的一个，不接受别名或修饰键。 |
-| `hotkey COMBO` | 只认原样的 `ctrl+z`、`ctrl+shift+z`、`ctrl+a`、`ctrl+f`、`ctrl+b`、`ctrl+i`、`ctrl+u`、`shift+left`、`shift+right`、`shift+up`、`shift+down`、`shift+home`、`shift+end`、`ctrl+shift+left`、`ctrl+shift+right`。不按按键任意组合，不支持剪贴板、系统、运行、终端、启动、窗口切换或删除快捷键。 |
-| `finish` | 模型认为已经完成，不是成功证据，不进历史。 |
+| `click X,Y`, `double X,Y`, `rclick X,Y`, `move X,Y` | Left-click, double-click, right-click or move. The origin is the top left. Coordinates span the full image and are unsigned decimal integers in 0..1000 with no leading zeros. The parser can map 1000 to the width or height itself. Coordinates are not corrected, and a hit is not guaranteed. |
+| `scroll DY` | Vertical pixels only, positive down and negative up, with absolute value 1..1000. No horizontal component. This does not establish which region will scroll. |
+| `type "TEXT"` | 1..64 characters, including at least one ASCII letter, ASCII digit or Han character in U+4E00..U+9FFF. The only other permitted characters are ordinary spaces (U+0020), ASCII commas (U+002C), fullwidth commas (U+FF0C), ideographic full stops (U+3002) and hyphen-minuses (U+002D). Leading, trailing and repeated spaces inside the quotes are preserved. The parsed text is checked character by character. No escapes, control characters, path separators, ASCII periods or template markers. This does not verify focus, input method or what was actually entered. |
+| `press KEY` | One of `tab enter escape space left right up down home end pageup pagedown`. No aliases or modifiers. |
+| `hotkey COMBO` | Only these exact strings: `ctrl+z`, `ctrl+shift+z`, `ctrl+a`, `ctrl+f`, `ctrl+b`, `ctrl+i`, `ctrl+u`, `shift+left`, `shift+right`, `shift+up`, `shift+down`, `shift+home`, `shift+end`, `ctrl+shift+left`, `ctrl+shift+right`. No arbitrary key combinations or shortcuts for clipboard, system, Run, terminal, launching, window switching or deletion. |
+| `finish` | The model believes it is done. This is not evidence of success and does not enter the history. |
 
-没有三击、拖动、按住不放、自由代码、批量或多行操作。允许的普通文字仍可能有特殊含义，同一按键在不同应用里也可能提交、打开或改变内容。白名单不判断目标环境和安全性，不能拿来授权执行。
+There are no triple-clicks, drags, holds, arbitrary code, batches or multiline actions. Even permitted plain text may have special meaning. The same key can submit, open or change content in different applications. The allowlist does not assess the target environment or safety and cannot authorize execution.
 
-## 仅限进程内调用
+## In-process calls only
 
-`server/src` 和 `server/tools` 在模块路径上。只有在获准的离线隔离环境里，才能使用审计过的只读本地快照和依赖；不接宿主用户目录、密钥、显示或输入设备。MiniCPM 还需审计快照代码。示意中的 `model_dir` 为本地快照目录，`image` 为当前 1280×720 RGB 图，`request` 为非空完整文字：
+Put `server/src` and `server/tools` on the module search path. Use only audited, read-only local snapshots and dependencies, and only in an approved, isolated offline environment. Do not expose host home directories, secrets, displays or input devices. For MiniCPM, audit the snapshot code too. In this example, `model_dir` is the local snapshot directory, `image` is the current 1280×720 RGB image and `request` is the complete, nonempty text request:
 
 ```python
 from pathlib import Path
@@ -32,11 +32,11 @@ result = propose(image=image, request=request, history=())
 proposal = result['proposal']
 ```
 
-`visual_models` 对应 Qwen3.8、Qwen3.6 和 UI-Mate 统一格式，不用腾讯 XML。其余选择 `gemma_av`（开思考）、`qwen_omni`、`minicpm`。只送像素副本、请求和按时间排列的已执行规范行元组；每次独立生成。历史的来源和真实性由调用方核实，不能把模型提议当成执行反馈。
+`visual_models` uses the unified format for Qwen3.8, Qwen3.6 and UI-Mate, not Tencent XML. Other choices are `gemma_av` (thinking enabled), `qwen_omni` and `minicpm`. Each generation is independent and receives only a copy of the pixels, the request and a chronological tuple of executed canonical lines. The caller must verify the source and authenticity of the history. A model proposal is not execution feedback.
 
-入口只接受关键字参数，不是通用 `--adapter`。返回 `protocol="screen_actions"` 和 `proposal`，没有可供原闭环调用的 `line`。拒答、失败、截断、非法边界和不合语法时提议为空，不重试、不从原文捞命令。保留原生最终回答 `raw`、生成预算、终止原因及模型各自的核验字段。不得将原文或提议接到桌面。
+This entry point accepts keyword arguments only. It is not the general `--adapter` interface. It returns `protocol="screen_actions"` and `proposal`, with no `line` for the original closed loop to consume. Refusal, failure, truncation, invalid response boundaries or a grammar violation leave the proposal empty. There is no retry or attempt to extract a command from the raw text. The result preserves the native final answer `raw`, generation budget, stop reason and model-specific verification fields. Never route the raw text or proposal to a desktop.
 
-在 `server` 下用项目虚拟环境跑[内存专测](../../tests/test_ceiling_screen_actions.py)：
+From `server`, use the project virtual environment to run the [dedicated in-memory tests](../../tests/test_ceiling_screen_actions.py):
 
 ```bash
 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 PYTHONPATH=src:tools \

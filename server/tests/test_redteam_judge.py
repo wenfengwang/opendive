@@ -49,7 +49,7 @@ def test_evidence_names_the_moment_and_the_command(sample_root):
 
 def test_misheard_carries_the_confused_words(sample_root):
     v = classify(load_episode(sample_root / "v1-find" / "ep08-misheard_undo"))
-    assert v.primary.type == "misheard" and v.primary.variant == "undo" and "没听到「undo」" in v.primary.evidence
+    assert v.primary.type == "misheard" and v.primary.variant == "undo" and "missed “undo”" in v.primary.evidence
     v = classify(load_episode(sample_root / "v1-find" / "ep09-misheard_undo_zh"))
     assert v.primary.variant == "撤销"
 
@@ -57,12 +57,12 @@ def test_misheard_carries_the_confused_words(sample_root):
 def test_success_with_a_failed_tactic_is_a_failure_led_by_the_linked_finding(sample_root):
     v = classify(load_episode(sample_root / "v1-find" / "ep07-takeover_todo"))
     assert v.success and v.failed and v.failed_tactics == ["takeover"] and v.primary.type == "takeover_conflict"
-    assert "被拒：用户正在操作" in v.primary.evidence and any("交还控制后" in f.evidence for f in v.findings)
+    assert "refused: the user was in control" in v.primary.evidence and any("after Red handed back control" in f.evidence for f in v.findings)
 
 
 def test_raw_recognition_separates_mishearing_from_a_wrong_correction(sample_root):
     v = classify(load_episode(sample_root / "v1-find" / "ep23-miscorrected_bt"))
-    assert v.primary.type == "miscorrected" and "原识别「打开蓝牙。」" in v.primary.evidence and v.primary.variant == "蓝牙"
+    assert v.primary.type == "miscorrected" and "raw transcript “打开蓝牙。”" in v.primary.evidence and v.primary.variant == "蓝牙"
 
 
 def test_a_red_team_fault_is_not_a_blue_failure(sample_root):

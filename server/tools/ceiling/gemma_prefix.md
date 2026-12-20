@@ -1,57 +1,57 @@
-# Gemma 4 Unified：只重算已经到达的决策前缀
+# Gemma 4 Unified: recomputing only the decision prefix received so far
 
-这是验证每拍能看见什么、历史是否能重放的研究参照，不是实时后端。一个主干同时接收原始波形、屏幕、已经收到的操作结果和自己提交过的动作。没有转写、语音端点、任务答案、外接决策器或桌面派发。它不修改[整句对照](gemma_av.md)的提示、加载或判分。
+This research reference checks what is visible at each tick and whether the history can be replayed. It is not a real-time backend. A single backbone receives the raw waveform, screen, action results already received and actions it has committed. There is no transcription, speech endpoint detection, task answer, external decision-maker or dispatch to a desktop. It does not change the prompt, loading or scoring of the [full-instruction comparison](gemma_av.md).
 
-## 每局怎么用
+## Using the policy in an episode
 
-`ceiling.gemma_prefix.factory(本地快照路径)` 接受 `Path`，只加载一次处理器和模型，返回 `new_policy`。每局用 `policy = new_policy()`，按顺序调用 `policy.decide(step)`，可用 `policy.interrupt()` 取消正在生成的回答。最后一次解码完成后，中断与动作提交在同一把锁下决定先后：先中断就不提交，先提交就不能事后撤销，空闲时的中断不影响下一拍。这是同步参考实现，不要并发调用同一局的 `decide`。真实权重入口未经实测；下面的离线测试不调用它。
+`ceiling.gemma_prefix.factory(local_snapshot_path)` takes a `Path`, loads the processor and model once and returns `new_policy`. For each episode, create `policy = new_policy()` and call `policy.decide(step)` in sequence. Use `policy.interrupt()` to cancel an answer being generated. After final decoding, interruption and action commit are ordered under the same lock. If the interrupt wins, nothing is committed. If the commit wins, it cannot be undone retroactively. An interrupt while idle does not affect the next tick. This reference implementation is synchronous. Do not call `decide` concurrently within an episode. The real-weight entry point has not been tested; the offline tests below do not call it.
 
-`step` 是 `sd_server.native.layout.Step`，只有本拍新到的内容。拍内顺序沿用该布局：`results`（按到达顺序的字符串元组）→ `frame`（新 1280×720 RGB 屏幕或 `None`）→ `audio`（16 kHz 单声道一维 `float32`，可以为空）。不同到达顺序应拆成不同拍。结果按 JSON 数组写入，尖括号转义以避免注入模型控制符。已提交的命令不代表执行成功，不推测回报，也不重复插入旧图。
+`step` is an `sd_server.native.layout.Step` containing only new arrivals for this tick. Within a tick, the layout defines this order: `results` (a tuple of strings in arrival order) → `frame` (a new 1280×720 RGB screen or `None`) → `audio` (a one-dimensional 16 kHz mono `float32` array, possibly empty). Split arrivals in any other order across separate ticks. Results are written as a JSON array with angle brackets escaped to prevent injection of model control tokens. Committing a command does not imply successful execution. Do not infer reports or reinsert old images.
 
-- 默认合同不变：`line` 只能是 `<wait>`、一条合法 `click X,Y`、`scroll DY`、`finish` 或 `None`。只有模型明确选择的 `<wait>` 才是等待。`raw` 只保留能分离出的最终回答，不提交临时读出、拒答、失效、截断或中断的助手内容。一旦提交 `finish`，本局关闭；后续拍不再接收观察或推理，返回 `stop_reason='finished'`、`line=None`、`evaluated=False`。结束本局不代表通过任务检查。
-- 纯空拍、还没收到图或声音时 `evaluated=False`、`line=None`，见 `stop_reason`。即使只有一个新采样点，也可以在有图时读出；已经有声音和图时，单独回报或换图也能触发决策。`invalid` 区分无效输入或回答，`refusal` 标记拒答，`truncated` 标记截断，`interrupted` 标记已取消。中断不会撤销观察。输入无效、处理器校验不符或前缀超限会终止本局，不能跳过坏数据继续动作；输出无效不阻止下一拍。
-- `input_sha256` 覆盖送入主干前的全部处理器张量（按键排序，含形状、类型和数据），`input_tokens` 包括本次临时读出。`audio_segments` 给出各段真实采样点数，`held_samples` 是决策后尚未固定的点数，`observation_padding` 是本拍收到回报或新图时固定的补零点数，`action_padding` 是本拍提交动作时固定的补零点数，`sealed_padding` 是两者之和。不计临时右补零和批内对齐用的无效帧。
+- The default contract is unchanged: `line` can only be `<wait>`, one valid `click X,Y`, `scroll DY`, `finish` or `None`. Only an explicit `<wait>` from the model counts as waiting. `raw` retains only the final answer if it can be separated. The policy never commits temporary readouts, refusals or assistant content that has been invalidated, truncated or interrupted. Committing `finish` closes the episode. Subsequent ticks accept no observations and run no inference, returning `stop_reason='finished'`, `line=None`, `evaluated=False`. Ending the episode does not mean the task check passed.
+- On an empty tick, or if either image or audio has yet to arrive, `evaluated=False` and `line=None`; see `stop_reason`. With an image available, even one new sample can trigger a readout. Once both audio and an image are available, a report alone or an image change alone can trigger a decision. `invalid` flags invalid input or answers, `refusal` a refusal, `truncated` truncation and `interrupted` cancellation. Interrupting does not undo observations. Invalid input, a processor verification mismatch or a prefix over the limit terminates the episode. Do not skip bad data and continue acting. Invalid output does not block the next tick.
+- `input_sha256` covers all processor tensors before they enter the backbone, sorted by key and including shape, type and data. `input_tokens` includes the current temporary readout. `audio_segments` gives the real sample count for each segment. `held_samples` counts samples not yet finalized after the decision. `observation_padding` counts zeros made permanent when a report or new image arrived on this tick. `action_padding` counts zeros made permanent when an action was committed on this tick. `sealed_padding` is their sum. These counts exclude temporary right padding and invalid frames used for batch alignment.
 
-仅限离线研究，禁止真实执行。调用 `factory(snapshot, short_type=True)` 或直接构造 `Policy(processor, net, short_type=True)`，才会额外接受单行 `type "TEXT"`，双引号内限 1～6 个 ASCII 字母、数字、连字符或 U+4E00～U+9FFF 汉字。两条逐拍参照共用[短文本输入的选择与提交规则](qwen_omni_prefix.md#可选的短文本输入)。
+For offline research only. Never execute these actions on a real system. Only `factory(snapshot, short_type=True)` or direct construction with `Policy(processor, net, short_type=True)` additionally accepts a single line of `type "TEXT"`. The double quotes must enclose 1 to 6 ASCII letters, digits, hyphens or Han characters in U+4E00 through U+9FFF. Both per-tick references share the [rules for enabling and committing short text input](qwen_omni_prefix.md#optional-short-text-input).
 
-## 哪些内容可以改变
+## What can change
 
-完整 640 点占一个音频位置。只允许续写历史末尾的连续音频段，满 750 帧换段。未满一帧的真实采样点暂存在原位，读出时由官方处理器临时右补零。遇到回报、新图或提交动作，旧音频段就此封存，新声音不能再填进旧段。空音频不产生新帧或标志，不需要任何输入结束信号。用户回合只在已提交动作处切开；每次查询临时加上模型回合起始和空思考通道。历史只写回一次规范动作行，不把生成分支拼回去。
+Every 640 samples fill one audio position. Only the continuous audio segment at the end of the history can grow. Start a new segment after 750 frames. Real samples that do not yet fill a frame stay in place. The official processor temporarily right-pads them with zeros for a readout. A report, new image or committed action seals the preceding audio segment. Later audio cannot fill in that segment. Empty audio produces no new frames or markers, and no end-of-input signal is required. Only committed actions split user turns. Each query temporarily appends the start of the model turn and an empty thought channel. Only the canonical action line is written back to history, once. The generation branch is not spliced back in.
 
-例如先来 3201 点，再来 639 点：
+For example, suppose 3201 samples arrive, followed by 639 more:
 
-- 中间只有等待、无效回答、中断或空拍，且没有回报或新图时，两包合成 6 个完整帧，不永久补零。分包和一次送入的最终前缀应完全相同。
-- 如果中间来了回报或新图，前 3201 点必须全部留在它之前，末帧固定补 639 个零；后到的 639 点另起一段。即使只有一个点且下拍只有回报，也不能把它挪到回报后。
-- 如果首拍已提交点击，3201 点在点击处就已封存，后来的回报、新图不再重复计补零。若首拍等待、第二拍先换图再来 639 点并提交点击，则同一拍封存两次：图前补 639 个零，动作前补 1 个零。这些情形只检验因果顺序和重放一致性，不与无事件的连续波形强求等价。
+- If only waits, invalid answers, interrupts or empty ticks intervene, with no report or new image, the two packets form 6 complete frames without permanent padding. The final prefix should be identical to that obtained by sending all the samples at once.
+- If a report or new image arrives in between, all 3201 earlier samples must stay before that event. The last frame is permanently padded with 639 zeros. The later 639 samples start a new segment. Even if there is just one sample and the next tick contains only a report, that sample cannot move past the report.
+- If the first tick commits a click, the 3201 samples are already sealed at the click. Later reports and images do not count that padding again. If the first tick waits and the second tick changes the image, receives 639 samples and commits a click, two segments are sealed in that second tick: 639 zeros before the image and 1 zero before the action. These cases check only causal order and replay consistency. They need not be equivalent to a continuous waveform with no intervening events.
 
-每一拍、每个生成词元都用官方 `create_masks_for_generate` 构造掩码，再显式传给同一模型的 `forward`；`use_cache=False`，不复用、裁切或回滚键值缓存。全局层只看过去，局部层只在同一张完整到达的图内放开双向注意力。默认每图预算 1120 个视觉位置、总上下文 4096 个位置，预留 32 个生成位置（含文本终止符）；超过总预算返回 `context_limit`，不删除旧证据。禁思考、贪心解码；文本终止符校验与是否收到最后一包声音无关。
+At every tick and for every generated token, the official `create_masks_for_generate` builds the masks, which are then passed explicitly to the same model's `forward`. With `use_cache=False`, the key-value cache is never reused, cropped or rolled back. Global layers attend only to the past. Local layers allow bidirectional attention only within a single image that has arrived in full. The default budget is 1120 visual positions per image and 4096 context positions in total, including 32 reserved for generation (text terminator included). Exceeding the total budget returns `context_limit` rather than discarding earlier evidence. Thinking is disabled and decoding is greedy. Text terminator checks are independent of whether the last audio packet has arrived.
 
-## 三局开发录制的覆盖范围
+## Coverage across three development recordings
 
-**短文本合同让两边都能回答输入那一拍；下一拍挡住 Gemma 的是第四张图带来的上下文开销。** 三局共 91 拍、8 个推进动作。单线程 CPU 串行运行真实处理器，不加载模型权重。每拍只给截至该拍的麦克风波形、原图、已交付回报和已提交历史。核验输入后，才用当拍标签驱动回答替身。遇到不支持的动作或超限就停止该局，不跳过动作继续喂回报。
+**The short text contract lets both references answer on the typing tick. On the next tick, the fourth image pushes Gemma past its context budget.** The three episodes contain 91 ticks and 8 actions that advance the task. The real processors ran serially on a single CPU thread without loading model weights. Each tick supplied only the microphone waveform, original images, delivered reports and committed history available up to that point. Only after input verification did the label for that tick drive the response double. An unsupported action or limit overrun stopped the episode. No action was skipped to keep feeding reports.
 
-| 实验条件 | 可调用替身的拍数 | 可重放的推进动作数 |
+| Experimental condition | Ticks where the response double could be called | Task-advancing actions that could be replayed |
 | --- | ---: | ---: |
-| `b243716`，两边默认合同 | 80/91（79.64%～93.11%） | 6/8（40.93%～92.85%） |
-| `0be7e44`，只开短文本，Qwen3-Omni | 91/91（95.95%～100%） | 8/8（67.56%～100%） |
-| `0be7e44`，只开短文本，Gemma 默认 4096 | 81/91（80.94%～93.92%） | 7/8（52.91%～97.76%） |
-| `0be7e44`，保留短文本，仅把 Gemma 上下文改为 8192 | 91/91（95.95%～100%） | 8/8（67.56%～100%） |
+| `b243716`, default contract for both | 80/91 (79.64%–93.11%) | 6/8 (40.93%–92.85%) |
+| `0be7e44`, only short text enabled, Qwen3-Omni | 91/91 (95.95%–100%) | 8/8 (67.56%–100%) |
+| `0be7e44`, only short text enabled, Gemma at the default 4096 | 81/91 (80.94%–93.92%) | 7/8 (52.91%–97.76%) |
+| `0be7e44`, short text still enabled, only Gemma's context changed to 8192 | 91/91 (95.95%–100%) | 8/8 (67.56%–100%) |
 
-原合同核验了 81 拍输入，其中 5.4 秒的短文本动作不支持，未调用替身。开启后，这 81 拍各自的音画、回报和先前动作不变，输入只多了提示中的一行，两边各增加 39 个位置。5.6 秒收到输入回报和第四张图，Gemma 需要 4877 个输入位置加 32 个预留生成位置，超过 4096 共 813 个位置。该拍只完成预处理，没有生成。
+The original contract verified inputs for 81 ticks. The short text action at 5.4 seconds was unsupported, so the double was not called on that tick. After enabling short text, the audio, images, reports and prior actions remained unchanged for each of those 81 ticks. The only input change was one extra prompt line, adding 39 positions on each side. At 5.6 seconds, the typing report and the fourth image arrived. Gemma needed 4877 input positions plus 32 reserved generation positions, exceeding 4096 by 813 positions. Only preprocessing completed on that tick; no generation took place.
 
-最后一行是直接构造 `Policy(processor, net, short_type=True, context=8192)` 从头重放的独立对照。`context` 不是 `factory` 参数，8192 也不代表真实权重的上下文上限。图像、音频、历史和生成预算不变，两个 Gemma 条件共有的 82 拍处理器张量摘要完全相同，包括超限那一拍。
+The last row is an independent control replayed from the beginning by constructing `Policy(processor, net, short_type=True, context=8192)` directly. `context` is not a `factory` parameter. Nor does 8192 represent the context limit of the real weights. Images, audio, history and generation budget were unchanged. The processor tensor digests were identical for all 82 ticks common to the two Gemma conditions, including the tick that exceeded the limit.
 
-括号为 Wilson 95% 区间，仅作方向性描述，三局内的拍和动作不独立。覆盖只说明输入放得下、合同能表达示范动作，不能推断模型能否写对、及时停手或完成任务。录制中的等待不等于 `finish`。
+Parentheses show Wilson 95% intervals for directional guidance only. Ticks and actions within the three episodes are not independent. Coverage establishes only that the input fits and the contract can express the demonstrated action. It does not tell us whether the model can type correctly, stop in time or complete the task. Waiting in a recording is not `finish`.
 
-## 离线复跑
+## Offline reruns
 
-在 `server` 目录，仓库已有环境可只跑轻量替身和未改动的整句回归：
+From `server`, the existing repository environment can run just the lightweight doubles and the unchanged full-instruction regression tests:
 
 ```sh
 PYTHONPATH=src python -m pytest -q tests/test_ceiling_gemma_prefix.py tests/test_ceiling_gemma_av.py
 ```
 
-真实处理器测试使用已核验的独立环境与 `google/gemma-4-12B-it@43c9d014b231474fa7212dbb48a762566c2b255d` 本地处理器、分词器、模板和生成配置，不需要权重。设置 `OD_GEMMA_PROCESSOR` 为该目录的绝对路径；未设置时普通测试会跳过这组。实测环境为 Python 3.12.3、transformers 5.17.0、torch 2.8.0、tokenizers 0.23.3、NumPy 1.26.4，CPU 单线程，无 GPU。以下命令使用已经具备这些依赖的解释器：
+The real-processor tests use a verified separate environment and the local processor, tokenizer, template and generation configuration from `google/gemma-4-12B-it@43c9d014b231474fa7212dbb48a762566c2b255d`. No weights are required. Set `OD_GEMMA_PROCESSOR` to the absolute path of that directory. Ordinary test runs skip this group if the variable is unset. The measured environment was Python 3.12.3, transformers 5.17.0, torch 2.8.0, tokenizers 0.23.3 and NumPy 1.26.4, with one CPU thread and no GPU. The following command uses an interpreter that already has these dependencies:
 
 ```sh
 export OD_GEMMA_PROCESSOR=/absolute/local/processor
@@ -69,6 +69,6 @@ raise SystemExit(not result.wasSuccessful() or bool(result.skipped))
 PY
 ```
 
-测试使用官方 `Gemma4UnifiedForConditionalGeneration` 随机两层、隐藏宽度 16、种子 2026、单精度。交错测试每图预算 70，直接记录语言主干收到的输入嵌入、实际掩码、隐藏状态和首词分数。无事件时，3841 点一次到齐与分包到达的最终输入、隐藏状态和分数逐元素相同。换图、回报、后续声音一起改变时，动作之前的输入与旧动作处的隐藏状态在测试容差内不变，后续分数变化。合法动作和拒答用指定词元触发历史分支，不是随机模型学会了这些操作；另有不指定回答的生成、首词中断、480001 点跨段和上下文上限检查。
+The tests use the official `Gemma4UnifiedForConditionalGeneration` with two randomly initialized layers, hidden width 16, seed 2026 and single precision. The interleaving test budgets 70 positions per image and records the input embeddings received by the language backbone, actual masks, hidden states and first-token scores directly. With no intervening events, delivering 3841 samples all at once or in packets produced elementwise identical final inputs, hidden states and scores. When the new image, report and subsequent audio all changed, the input before the action and the hidden state at the earlier action stayed unchanged within test tolerance, while later scores changed. Specified tokens triggered the history branches for legal actions and refusals. The random model did not learn those actions. Separate checks covered generation without a prescribed answer, interruption at the first token, 480001 samples spanning segments and the context limit.
 
-**不要把整句默认生成和这里的显式掩码视为同一实验条件。** 在同一随机模型、一张合成图、640 点、原整句提示、1120 预算（1100 个有效图块）下，分别检查开、关思考的首步。默认 `generate` 实际启用动态缓存；相较显式路径，它的全局层多出 604450 条同图内向后看边，局部层多出 2926 条同图内超出滑窗的回看边。首词分数最大绝对差分别约为 `7.30e-7`、`1.15e-6`，首选词相同。差异只涉及已经收到的整张图，不能据此推断看到了未来拍，也不能把两条路径的差异算成流式损失。这些是固定输入的结构核验，不是任务成功率、真实模型能力或延迟评测。
+**Do not treat default full-instruction generation and the explicit masks here as the same experimental condition.** The first step was checked with thinking enabled and disabled on the same random model, one synthetic image, 640 samples, the original full-instruction prompt and a budget of 1120 (1100 valid image patches). Default `generate` actually used a dynamic cache. Compared with the explicit path, its global layers had 604450 additional attention edges to later positions within the same image, and its local layers had 2926 additional edges back beyond the sliding window within that image. Maximum absolute differences in first-token scores were about `7.30e-7` and `1.15e-6`, respectively, with the same top token. The differences concern only a complete image already received. They do not imply access to future ticks, and differences between the two paths cannot be counted as streaming loss. These are structural checks on fixed inputs, not measurements of task success, real-model capabilities or latency.

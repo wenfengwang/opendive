@@ -1,256 +1,256 @@
-# 原生后端：听、看、等待和执行属于同一条序列
+# Native backend: listening, seeing, waiting, and acting in one sequence
 
-**选 MiniCPM-o 4.5 做训练底座，不把未训练权重当成可用的电脑助手。** 一张 RTX PRO 6000 能跑增量推理，但 200 毫秒是采样周期，不是模型反应速度。按固定长度计时，等待一般赶得上，点击一般赶不上。未训练底座在四条中英录音、两种按钮位置的配对测试中，整段输入时能在原文里说出目标，逐步输入时在同一结束边界没说出目标；两种方式都没有产生严格可执行的动作。需要训练并复测，不能只调结束符。
+**Use MiniCPM-o 4.5 as the base for training. Do not treat the untuned weights as a usable computer assistant.** One RTX PRO 6000 can run incremental inference, but 200 ms is the sampling period, not the model's response time. In fixed-length timing tests, waits generally met the deadline and clicks generally missed it. In a paired test with four English and Chinese recordings and two button positions, the untuned base model named the target in its raw output when given the entire input at once, but not at the same end boundary when given the input step by step. Neither method produced an action that met the strict execution requirements. We need to train and retest, not just adjust the terminator.
 
-## 训练和服务共用什么
+## What training and serving share
 
-`sd_server.native.base.load_base` 加载同一组模型和处理器，保留原生视觉、音频投影和语言模型，不加载语音合成。音频只进编码器，没有语音转写、轮次裁判、后台执行模型、定位服务或工具交接。一次解码给出 `<wait>`、一行直接操作或 `say 文本`；`say` 走现有 `computer.label`，不是音频波形。没有用闭源服务或教师。
+`sd_server.native.base.load_base` loads the same model and processor for both paths, retaining the native vision and audio projections and the language model without loading speech synthesis. Audio goes only to the encoder. There is no speech transcription, turn judge, background execution model, localization service, or tool handoff. One decode produces `<wait>`, a single line specifying a direct action, or `say text`. `say` uses the existing `computer.label` path, not an audio waveform. We used no closed-source service or teacher.
 
 ```sh
-# 在 server/ 下，安装好模型运行环境，并持有可信的本地模型和训练导出目录
+# Run from server/ with the model runtime installed and trusted local model and training export directories available.
 PYTHONPATH=src python -m sd_server --backend native --model "$MODEL" \
   --native-checkpoint "$EXPORT" --unit-seconds 0.2 --native-max-output 48
 ```
 
-- 服务入口要求 `--model` 指向已核验的可信本地目录，会执行其中的模型代码。当前底座版本为 [openbmb/MiniCPM-o-4_5](https://huggingface.co/openbmb/MiniCPM-o-4_5/tree/fb09628e98b1f55d8d5b863e0eccfcdd11bff499)。仅在本机用模拟客户端做未微调负对照时，用 `--untrained` 替代 `--native-checkpoint "$EXPORT"`，仍可能发出真实操作；只测协议请用 `--backend protocol`，不传模型参数。训练导出物为 `layout.json` 加 `adapter/adapter_model.safetensors` 和 PEFT 配置；校验布局、步长和输出预算后，仅向 `model.llm` 合并低秩增量。每个实例同时只运行一局，`reset("")` 清空会话，不重载权重。评测也使用 `backend.engine_config()`，不启用提前唤醒、批次等待、定位或跟踪。
-- 引擎独立定时采样，在同一事件循环回合冻结已收到的音频末尾游标、最新帧、帧引用和结果。解码较慢时也不读取下个边界的任何输入。只读上次至本次游标之间的真实样本，不限死 3200 个；空包传空数组。积压队列满时折叠旧步，保留未读音频、同代结果和最新帧；超出音频环容量另计 `overwritten_samples`。折叠意味着丢失中间画面和决策机会，不能算实时达标。断流仍走引擎停顿保护。
-- 训练和推理都经过 `MiniCPMEncoder`、`Step` 和 `Stream`。顺序为系统前缀，然后反复追加结果、可选新图、本步音频、回答及结束符。在线按 RGB 尺寸和内容去重，不按帧号猜测。音频对照为本步独立，或最多一秒**过去**的真实样本加本步，只保留本步对应的投影。没有未来帧、未来语音、真实标签或提前回报。默认不加历史；目前不能证明哪种听得更准。
-- `observe` 给出的增量直接送入 Qwen3 的 `inputs_embeds`，只计算末位置的词表分数。贪心逐个生成 token（词元），每次追加注意力键值缓存，含 `<|im_end|>`。中断、超长、缺结束符、非直接动作、多行或保留符号不派发。`trace` 用 `t == UnitTiming.unit_end` 对齐，`vision_encoded` 表示实际过视觉塔，`vision_tokens` 含边界和重放位置。`raw` 是仅去掉末尾终止符的生成原文（保留正文内控制符），`terminated` 表示是否生成了终止符；`invalid`、`interrupted` 必须单列，不能把回退的 `line` 记为模型主动等待。`line` 和解码结束时的 `cache_tokens` 是生成诊断，不是发送凭证。诊断只保存在本地会话，不作为客户端消息发送。
+- The service entry point requires `--model` to point to a verified, trusted local directory. It executes model code from that directory. The current base revision is [openbmb/MiniCPM-o-4_5](https://huggingface.co/openbmb/MiniCPM-o-4_5/tree/fb09628e98b1f55d8d5b863e0eccfcdd11bff499). Replace `--native-checkpoint "$EXPORT"` with `--untrained` only for a local negative control with a mock client and no fine-tuning. It can still issue real actions. For protocol-only testing, use `--backend protocol` without model arguments. A training export consists of `layout.json`, `adapter/adapter_model.safetensors`, and the PEFT configuration. After validating the layout, step duration, and output budget, the loader merges low-rank updates into `model.llm` only. Each instance runs one episode at a time. `reset("")` clears the session without reloading weights. Evaluation also uses `backend.engine_config()` with no early wake-up, batch waiting, localization, or tracking.
+- The engine samples on an independent timer. In one event-loop iteration, it freezes the end cursor of the audio received so far, the latest frame, the frame reference, and the results. Even if decoding is slow, it reads no inputs from the next boundary. It reads only the actual samples between the previous and current cursors, not a fixed 3200 samples. An empty packet yields an empty array. When the backlog queue fills, the engine coalesces older steps, preserving unread audio, results from the same generation, and the latest frame. Samples lost beyond the capacity of the audio ring buffer are counted separately in `overwritten_samples`. Coalescing loses intermediate images and decision opportunities and does not count as meeting the real-time requirement. The engine's stall protection still applies if the stream stops.
+- Training and inference both use `MiniCPMEncoder`, `Step`, and `Stream`. A system prefix comes first, followed by repeated appends of results, an optional new image, the current step's audio, the response, and a terminator, in that order. Online deduplication uses RGB dimensions and content, not guesses based on frame numbers. The audio comparison encodes either the current step alone or the current step with up to one second of actual **past** samples, retaining only projections for the current step. There are no future frames, future speech, ground-truth labels, or early results. The default adds no audio history. We do not yet know which method hears more accurately.
+- The increment from `observe` goes directly into Qwen3's `inputs_embeds`. Only the last position's vocabulary scores are computed. Greedy generation proceeds one token at a time, appending to the attention key-value (KV) cache at each step, including `<|im_end|>`. Interrupted, overlong, unterminated, indirect, multiline, or reserved-symbol outputs are not dispatched. Align `trace` using `t == UnitTiming.unit_end`. `vision_encoded` indicates that the vision tower actually ran; `vision_tokens` includes boundaries and replayed positions. `raw` is the generated text with only the trailing terminator removed, retaining control symbols in the body. `terminated` indicates whether the model generated a terminator. Report `invalid` and `interrupted` separately. Do not count a fallback `line` as a deliberate wait. `line` and the end-of-decode `cache_tokens` are generation diagnostics, not proof of transmission. Diagnostics stay in the local session and are not sent as client messages.
 
-## 原生服务何时记住一条操作
+## When the native service remembers an action
 
-每拍 `propose()` 至多给出一条完整直接命令。引擎在同一轮事件循环内核对中断代次、解析整行并尝试发送，`type` 和 `say` 包括行尾代替闭引号的写法也把 `begin`、`delta`、`ready` 放进同一批。只有 `Session._send` 成功把这批写入通道，才以该 `ready` 的真实命令 ID 确认候选。下一拍就能看到已发操作，不必等回报。写入通道不等于执行成功，后来的中断、失败或跳过也不会撤销这条发送记录。服务器附加的焦点等待占用名额，但不是模型的决定；回报仍按真实到达的采样边界交付。
+At each tick, `propose()` returns at most one complete direct command. In the same event-loop iteration, the engine checks the interruption generation, parses the whole line, and attempts to send it. For `type` and `say`, including forms where the end of the line stands in for a closing quote, it puts `begin`, `delta`, and `ready` in the same batch. Only after `Session._send` successfully writes this batch to the channel does the engine confirm the candidate with the actual command ID from that `ready`. The next tick can see the sent action without waiting for a result. Writing to the channel does not imply successful execution. A later interruption, failure, or skip does not undo the send record. A server-added wait for focus consumes a slot but is not a model decision. Results are still delivered at the sampling boundary at which they actually arrive.
 
-发送前清空音频或用户接管会撤销旧候选。通道关闭、写入失败、拒绝或名额不足也不提交；名额不足仍报 `limit_exceeded`，不排队、不补发，下一拍照常观察。新音画和 `<wait>` 不是中断。流式后端和脚本仍按原规则等待名额。
+Clearing the audio or a user takeover before transmission cancels the old candidate. A closed channel, failed write, rejection, or lack of slots also prevents a commit. If no slot is available, the engine still reports `limit_exceeded`, neither queues nor retries the command, and observes normally at the next tick. New audio, new images, and `<wait>` are not interruptions. Streaming backends and scripts still wait for slots under the original rules.
 
-只有推理线程操作历史和键值缓存。解码后的候选尾部是临时的，下一拍 `observe` 前按发送凭证处理一次：已发则保留规范词元，分词不同就把规范后缀和下一拍增量一起预填；未发则只裁回原观察边界。默认 `turns` 无操作时保留规范 `<wait>`，`segments` 连临时助手边界也不保留。上下文超限时按共享布局重建完整可见前缀，复用已留存的视觉投影，不重复追加后缀。没有通道的离线 `generate()` 仍按合法输出直接提交。
+Only the inference thread manipulates history and the KV cache. The candidate suffix after decoding is temporary. Before the next tick's `observe`, the thread processes it once using the send confirmation. If sent, it retains the canonical tokens. If tokenization differs, it prefills the canonical suffix together with the next tick's increment. If not sent, it simply trims back to the original observation boundary. With no action, the default `turns` layout retains a canonical `<wait>`, while `segments` discards even the temporary assistant boundary. If the context limit is exceeded, the shared layout rebuilds the entire visible prefix using retained vision projections without appending the suffix twice. Offline `generate()` has no channel and still commits valid outputs directly.
 
-## 相同请求、相同结束边界
+## Same request, same end boundary
 
-以下是**未训练原始输出**，不是定长速度测试。使用现有闭环 Piper 录音，英文 lessac、中文 huayan；不做转写，不进入训练。每局重置，1280×720 同色双按钮，左右互换；每幅图分别问两个目标。录音先转为 16 kHz 单声道，前置 400 毫秒静音，截止于包含整条 WAV 的首个 200 毫秒边界。流式另给五个静音步，整段只在相同边界运行一次。同一录音复用，四条不同请求、八种组合，区间只作方向性参考，不能把相邻步或两个位置视作独立用户。
+The following are **raw outputs from the untuned model**, not fixed-length speed tests. We used the existing closed-loop Piper recordings, with lessac for English and huayan for Chinese, without transcription or use in training. We reset each episode. A 1280×720 screen showed two buttons of the same color, with the left and right positions swapped between layouts. We requested each target on each image. We converted each recording to 16 kHz mono, prepended 400 ms of silence, and used the first 200 ms boundary containing the whole WAV as the cutoff. Streaming received five additional silent steps. Whole-input inference ran only once, at that same boundary. We reused recordings across four distinct requests and eight combinations. Intervals are directional only. Neither adjacent steps nor two positions represent independent users.
 
-| 指令及屏幕对应文字 | 最后有声窗结束 / WAV 结束（秒） | 首个完整边界 | 额外观察到 |
+| Instruction and corresponding on-screen label | End of last voiced window / end of WAV (seconds) | First complete boundary | Observed through |
 |---|---:|---:|---:|
 | Please click the Send button. → Send | 1.90 / 2.107 | 2.2 | 3.2 |
 | Please click the Reset button. → Reset | 1.86 / 1.967 | 2.0 | 3.0 |
-| 请点击结算。→ 结算 | 1.69 / 1.689 | 1.8 | 2.8 |
-| 点击保持登录。→ 保持登录 | 1.78 / 1.782 | 1.8 | 2.8 |
+| Spoken in Chinese, English gloss: “Please click Checkout.” → Checkout | 1.69 / 1.689 | 1.8 | 2.8 |
+| Spoken in Chinese, English gloss: “Click Stay signed in.” → Stay signed in | 1.78 / 1.782 | 1.8 | 2.8 |
 
-有声窗只作参考：最后一个均方根不低于 −50 dBFS 的 10 毫秒窗，边界按 WAV 末尾算。中英文标签不混用；英文是 Send，不是 Submit。中文两句关键词在既有独立录音核对记录中一致。另有「请点击提交按钮。」（2.22 / 2.223 秒，边界 2.4）和「请点击重置按钮。」（2.08 / 2.084 秒，边界 2.2），均另加五步。后一条与[旧 huayan 错读](redteam-voices.md)同源，文件 `baac72fb2fa5.wav`，不改录音、不并入主表；这两条各两个位置、每种历史都没有有效操作，不能只据此归因模型。
+The voiced window is for reference only: the last 10 ms window with an RMS level of at least −50 dBFS. We compute the boundary from the end of the WAV. We did not mix English and Chinese labels. The English label was Send, not Submit. The keywords in the two Chinese utterances matched the existing independent recording verification records. Two additional requests spoken in Chinese, glossed as “Please click the Submit button.” (2.22 / 2.223 seconds, boundary 2.4) and “Please click the Reset button.” (2.08 / 2.084 seconds, boundary 2.2), also received five extra steps each. The latter came from the same source as the [earlier huayan misreading](redteam-voices.md), file `baac72fb2fa5.wav`. We left the audio unchanged and kept it out of the main table. Neither additional request produced a valid action in either position under either history condition. This alone cannot establish that the model was at fault.
 
-下文方括号是二项 Wilson 95% 区间（z = 1.96），单位为百分比。耗时列为最近秩中位数 / 第 90 百分位，毫秒。按原始耗时升序取第 `ceil(n × p)` 个值（从 1 起，p 为 0.5 或 0.9），只在最终展示时舍入。超预算按原始值严格大于 200 毫秒计。原文提及目标要求明确写出请求中的目标词且没有写另一按钮名，大小写忽略；不是点击判分。严格命中要求第一条有效操作为落在正确按钮内的单次左键点击。
+Below, brackets give binomial Wilson 95% intervals (z = 1.96) in percent. Timing columns show nearest-rank median / 90th percentile in milliseconds. We sort the raw durations in ascending order and take value `ceil(n × p)` using 1-based indexing, with p equal to 0.5 or 0.9, rounding only for display. A raw duration strictly greater than 200 ms counts as over budget. A target mention requires the raw text to name the requested target explicitly without naming the other button, ignoring case. This does not score clicks. A strict hit requires the first valid action to be a single left click inside the correct button.
 
-| 首个完整边界 | 原文明确提及目标 | 非法或截断 | 规范等待 | 有效操作 / 命中 | 耗时 |
+| First complete boundary | Explicit target mention in raw text | Invalid or truncated | Canonical waits | Valid actions / hits | Duration |
 |---|---:|---:|---:|---:|---:|
-| 整段一次输入 | 8/8 [67.6,100] | 8/8 [67.6,100] | 0 | 0 / 0 | 856 / 1180 |
-| 逐步，本步独立 | 0/8 [0,32.4] | 6/8 [40.9,92.9] | 2 | 0 / 0 | 128 / 128 |
-| 逐步，带一秒历史 | 0/8 [0,32.4] | 1/8 [2.2,47.1] | 7 | 0 / 0 | 93 / 129 |
+| Whole input at once | 8/8 [67.6,100] | 8/8 [67.6,100] | 0 | 0 / 0 | 856 / 1180 |
+| Stepwise, independent audio | 0/8 [0,32.4] | 6/8 [40.9,92.9] | 2 | 0 / 0 | 128 / 128 |
+| Stepwise, one second of history | 0/8 [0,32.4] | 1/8 [2.2,47.1] | 7 | 0 / 0 | 93 / 129 |
 
-- 整段回答包含解释、多行、TTS 标记或未结束，三次达到 48 个词元仍未结束；目标词正确不等于坐标正确，不从原文中截取命令。逐步回答在该边界只有严格等待或带 `<|tts_eos|>` 的等待。**没有首次有效动作，动作延迟无样本，不记成零。** 整段与逐步还改变了历史里的等待、非法回退、图像到回答的距离和位置编码，不能把差异全归于音频切片。
-- 每种历史各 70 个完整边界前的步，无提前动作；边界后各 40 步也没有目标词或有效操作。后五步中本步独立为 35/40 非法 [73.9,94.5]、5 次规范等待；带历史为 17/40 非法 [28.5,57.8]、23 次规范等待。全程各 118 步，非法分别为 105 [82.1,93.4]、81 [59.8,76.3]；总耗时 128/858、128/771，均有 20/118 [11.2,24.7] 超过 200 毫秒。它们是离线逐步前向，不含网络、桌面或实时排队。
-- 静音负对照包含三个画面对的左右布局，共六局、每种历史各 96 步，均无误动作（按局 0/6 [0,39.0]）；非法分别 71/96 [64.4,81.7]、78/96 [72.3,87.8]。没有操作不代表听懂了。
+- Whole-input responses contained explanations, multiple lines, or TTS markers, or failed to terminate. Three reached 48 tokens without terminating. The right target word does not imply the right coordinates. We do not extract commands from raw text. At this boundary, stepwise responses were either strict waits or waits with `<|tts_eos|>`. **There was no first valid action, so there are no action latency samples. Do not record zero.** Whole-input and stepwise processing also differed in the waits and invalid-output fallbacks in history, the distance from image to response, and positional encoding. We cannot attribute the entire difference to audio chunking.
+- Each history condition had 70 steps before the first complete boundary, with no early actions. Neither produced a target word or valid action in the 40 steps after the boundary. Across those five extra steps per episode, independent audio produced 35/40 invalid outputs [73.9,94.5] and 5 canonical waits; audio with history produced 17/40 invalid outputs [28.5,57.8] and 23 canonical waits. Over 118 steps per condition, invalid counts were 105 [82.1,93.4] and 81 [59.8,76.3], respectively. Total step durations were 128/858 and 128/771, with 20/118 [11.2,24.7] steps exceeding 200 ms in each condition. These were offline stepwise forward passes without network, desktop, or real-time queueing costs.
+- The silent negative control used both left/right layouts for three image pairs, totaling six episodes and 96 steps per history condition. Neither condition produced unintended actions (by episode, 0/6 [0,39.0]). Invalid counts were 71/96 [64.4,81.7] and 78/96 [72.3,87.8], respectively. Inaction does not imply understanding.
 
-### 控制标记是否只是模板开关
+### Are control markers just a template setting?
 
-[官方处理器及 chat](https://huggingface.co/openbmb/MiniCPM-o-4_5/blob/fb09628e98b1f55d8d5b863e0eccfcdd11bff499/modeling_minicpmo.py) 遇到音频会启用 TTS 模板，默认关思考，事后拆掉语音终止标记。原生布局不调用这个后处理。仅对同一英文 Send 和中文提交的前 12 步改变 assistant 后缀（每组 24 步，包含说话中，不是 24 次任务）。原后缀、仅加空思考段、仅加 `<|tts_bos|>`、两者都加，出现 `<|tts_eos|>` 的步依次为 18 [55.1,88.0]、23 [79.8,99.3]、24 [86.2,100]、23 [79.8,99.3]；严格非法依次 22、23、24、24，四组都没有有效动作。恢复官方后缀不能消除这个标记，但这不能解释全部失败。
+The [official processor and chat implementation](https://huggingface.co/openbmb/MiniCPM-o-4_5/blob/fb09628e98b1f55d8d5b863e0eccfcdd11bff499/modeling_minicpmo.py) enable the TTS template on audio input, disable thinking by default, and strip the speech terminator afterward. The native layout does not call this postprocessor. We changed only the assistant suffix for the first 12 steps of the same English Send request and the request spoken in Chinese for “Submit” (24 steps per condition, including steps during speech, not 24 tasks). With the original suffix, an empty thinking block only, `<|tts_bos|>` only, and both additions, respectively, `<|tts_eos|>` appeared in 18 [55.1,88.0], 23 [79.8,99.3], 24 [86.2,100], and 23 [79.8,99.3] steps. Strict validation rejected 22, 23, 24, and 24 outputs, respectively. None of the four conditions produced a valid action. Restoring the official suffix did not eliminate the marker, but the marker does not explain all failures.
 
-真实分词器中，`<wait>` 是 27、11489、29，`<|im_end|>` 为 151645。角色、图、音频及 TTS 起止在 `all_special_ids`，部分视觉和轮次控制符只在 `added_tokens_decoder` 标记为特殊，`<think>` 等甚至没有特殊位。共享校验同时检查生成和规范分词。真实缓存受控回放四种 `say`/`type` 内嵌控制符：四次均只监听，下一步受控 `press tab` 正常；四种拒绝回退后的每层键值逐元素一致。与逐词生成规范等待相比，回退把四个等待词元一次追加，键值并非逐比特相同（最大绝对差 1.3125）；不能声称数值完全一致。
+In the actual tokenizer, `<wait>` maps to 27, 11489, 29, and `<|im_end|>` to 151645. Role, image, audio, and TTS boundary tokens are in `all_special_ids`. Some vision and turn controls are marked special only in `added_tokens_decoder`, while tokens such as `<think>` do not even have the special flag. Shared validation checks both generated and canonical tokenizations. In a controlled replay with the real cache, we embedded four kinds of control symbols in `say`/`type`. All four cases resulted in listening only, and the controlled `press tab` on the next step worked normally. Every layer's keys and values matched element by element after the four rejection fallbacks. Unlike token-by-token generation of a canonical wait, fallback appends all four wait tokens at once. The keys and values were not bitwise identical (maximum absolute difference 1.3125), so we cannot claim exact numerical agreement.
 
-## 把声音投影、对话包装与增量缓存拆开
+## Separating audio projection, conversation formatting, and incremental caching
 
-这是**离线诊断**，不是服务或训练路径。沿用上面的四条干净录音、两种按钮布局和首个完整请求边界。音频文件与屏幕 RGB 的 SHA-256 必须和原配对实验一致。每个条件是八种组合，但只有四条不同录音，不是八个独立用户；没有加入请求正文、正确答案、识别器、判别模型或第二个执行器。
+This is an **offline diagnostic**, not the serving or training path. We reused the four clean recordings, two button layouts, and first complete-request boundary above. The SHA-256 hashes of the audio files and screen RGB data had to match the original paired experiment. Each condition had eight combinations but only four distinct recordings, not eight independent users. We added no request text, correct answers, recognizer, judge model, or second executor.
 
-### 对照怎么构造
+### Constructing the controls
 
-四种投影均通过同一 `MiniCPMEncoder.audio`。先补相同的 400 毫秒前导静音和不足一个步长的尾部静音。Send、Reset、结算、保持登录的尾部补齐分别为 1493、522、1780、294 个 16 kHz 样本，补齐后分别为 11、10、9、9 步，每步恰有 2 个投影位置，因而逐位置对齐，不插入额外向量。
+All four projection methods use the same `MiniCPMEncoder.audio`. First add the same 400 ms of leading silence and less than one step of trailing silence. For Send, Reset, and the Chinese targets glossed as “Checkout” and “Stay signed in,” the trailing padding was 1493, 522, 1780, and 294 samples at 16 kHz, respectively. The padded tracks spanned 11, 10, 9, and 9 steps. Each step had exactly 2 projected positions, so positions aligned without inserting extra vectors.
 
-- **整段**：一次编码直到请求截止的全部样本，按每两个向量切回各步。音频塔可以在早期位置看到后续声音，**非因果，仅作离线上限对照，禁止用于训练或在线**。
-- **独立**：每 200 毫秒单独编码，无跨步音频历史。
-- **一秒历史**：带至多一秒左上下文，仅保留本步两个位置。
-- **增长历史**：每步从录音开始重算已收到的全部声音，只取最后两个位置。它不看未来，但计算量持续增长，不是线上方案。
+- **Whole clip**: encode all samples through the request cutoff at once, then split the vectors back into steps of two vectors each. The audio tower can see later sounds at earlier positions. **This is noncausal, for an offline upper-bound control only. Never use it in training or online.**
+- **Independent**: encode each 200 ms chunk separately, with no audio history across steps.
+- **One-second history**: include up to one second of left context and retain only the current step's two positions.
+- **Growing history**: at each step, recompute all audio received since the start of the recording and keep only the last two positions. This uses no future audio, but the cost grows continuously. It is not an online solution.
 
-每种声音投影独立复用到五种包装。系统头、第一条用户消息、图片和最后的回答起始标记固定。每个条件只在最后一个边界自由生成，前面不注入本次模型猜出的内容。先前写入的 `<wait>` 是上轮严格等待或拒绝非法行时共同的缓存内容。
+We reused each audio projection independently across five conversation formats. The system header, first user message, image, and final response start marker stayed fixed. Each condition generated freely only at the final boundary. We did not inject any earlier guesses from the current run. The earlier `<wait>` entries represent cache contents shared by strict waits and rejected invalid lines in the previous experiment.
 
-| 包装 | 步间增加什么 | 对比目的 |
+| Format | What is added between steps | Purpose of comparison |
 |---|---|---|
-| 连续 | 只有整段首尾一对音频标志 | 不改变向量顺序和相邻关系 |
-| 分段 | 每步一对音频标志，仍是一个用户回合 | 区分声音切片与分段标志 |
-| 空轮 | 每步关闭用户回合，插入空助手回合再重开用户回合 | 区分音频标志与角色切换 |
-| 留位空轮 | 与空轮相同的词元，但旋转位置编号跳过原先三个等待词元 | 区分位置变化与看到等待内容；没有补进空向量 |
-| 等待 | 每个旧助手回合都写入三个 `<wait>` 词元及结束符 | 与留位空轮相比，保留其他位置编号，仅加入等待内容及其注意力连接 |
+| Continuous | Just one pair of audio markers around the entire clip | Preserve vector order and adjacency |
+| Segmented | One pair of audio markers per step, still in a single user turn | Separate audio chunking from segmentation markers |
+| Empty turn | Close the user turn at each step, insert an empty assistant turn, and reopen the user turn | Separate audio markers from role changes |
+| Empty turn with reserved positions | Same tokens as an empty turn, but rotary position IDs skip the original three wait tokens | Separate position changes from exposure to wait content, without inserting empty vectors |
+| Wait | Write three `<wait>` tokens and a terminator in each prior assistant turn | Keep other position IDs the same as in the reserved-position condition, adding only wait content and its attention connections |
 
-每个输入只构造一次嵌入张量。整前缀与增量路径分别一次送完、按步和旧回答分块送入；位置和同一因果注意力掩码的对应行列一致。先比较最后一个输入位置的词表分数、最高分词元及概率分布，再分别贪心生成，最多 48 个词元。模型与输入为 BF16，分数转 FP32 计算差异。两路都保留原始词元和文字，严格校验使用同一共享布局。
+We built the embedding tensor only once per input. The full-prefix path processed it all at once, while the incremental path processed chunks corresponding to steps and previous responses. Positions and the corresponding rows and columns of the same causal attention mask matched. We first compared vocabulary scores, the top token, and the probability distribution at the final input position, then generated greedily on each path for up to 48 tokens. The model and inputs used BF16. We converted scores to FP32 to calculate differences. Both paths retained raw tokens and text and used the same shared layout for strict validation.
 
-### 自由生成：主要断点是跨步关掉用户回合
+### Free generation: the main break comes from closing the user turn between steps
 
-**固定投影，只改变包装，就能复现目标词从 8/8 到 0/8。** 反过来，固定为同一个用户回合，独立编码的 200 毫秒投影直接拼接也能恢复 8/8。三种因果投影都如此，不需要提前看到后续音频。所有组仍然没有有效动作，不能说已经解决了点击问题。
+**Holding projections fixed and changing only the format reproduced the drop in target mentions from 8/8 to 0/8.** Conversely, keeping one user turn and directly concatenating independently encoded 200 ms projections restored 8/8. This held for all three causal projection methods without any lookahead. No condition produced a valid action, so the click problem remains unsolved.
 
-下表每格是八次自由生成中「只提及目标 / 只提及另一个按钮 / 两者都提及 / 非法或截断」的次数。前三项互斥，余下为两者都不提；末项独立统计，含有正确词的回答也可能非法。先列整前缀，增量的差异另列。
+Each cell gives counts across eight free generations in this order: “target only / other button only / both / invalid or truncated.” The first three categories are mutually exclusive; the remainder mentioned neither button. The last count is independent, since a response containing the right word may still be invalid. The table shows full-prefix results first. Differences with incremental caching are listed separately.
 
-| 包装 | 整段（非因果） | 独立 | 一秒历史 | 增长历史 |
+| Format | Whole clip (noncausal) | Independent | One-second history | Growing history |
 |---|---:|---:|---:|---:|
-| 连续 | 8 / 0 / 0 / 8 | 8 / 0 / 0 / 8 | 8 / 0 / 0 / 8 | 8 / 0 / 0 / 8 |
-| 分段 | 8 / 0 / 0 / 8 | 7 / 0 / 1 / 8 | 8 / 0 / 0 / 8 | 8 / 0 / 0 / 8 |
-| 空轮 | 0 / 0 / 3 / 8 | 0 / 0 / 0 / 8 | 0 / 0 / 1 / 8 | 1 / 0 / 1 / 8 |
-| 留位空轮 | 0 / 0 / 0 / 8 | 0 / 0 / 0 / 8 | 0 / 0 / 4 / 8 | 0 / 0 / 4 / 8 |
-| 等待 | 0 / 0 / 0 / 5 | 0 / 0 / 0 / 6 | 0 / 0 / 0 / 1 | 0 / 0 / 0 / 0 |
+| Continuous | 8 / 0 / 0 / 8 | 8 / 0 / 0 / 8 | 8 / 0 / 0 / 8 | 8 / 0 / 0 / 8 |
+| Segmented | 8 / 0 / 0 / 8 | 7 / 0 / 1 / 8 | 8 / 0 / 0 / 8 | 8 / 0 / 0 / 8 |
+| Empty turn | 0 / 0 / 3 / 8 | 0 / 0 / 0 / 8 | 0 / 0 / 1 / 8 | 1 / 0 / 1 / 8 |
+| Empty turn with reserved positions | 0 / 0 / 0 / 8 | 0 / 0 / 0 / 8 | 0 / 0 / 4 / 8 | 0 / 0 / 4 / 8 |
+| Wait | 0 / 0 / 0 / 5 | 0 / 0 / 0 / 6 | 0 / 0 / 0 / 1 | 0 / 0 / 0 / 0 |
 
-- **换请求**：同一幅图，反向提问两次都只提及所请求的按钮才计为通过。两种缓存方式下，连续包装四种投影都为 4/4 对；分段包装独立投影为 3/4 对，其他为 4/4 对；空轮、留位空轮、等待全为 0/4 对。
-- **换位置**：同一句请求，两个布局下仍只提到同一正确目标词的配对数恰与上条相同。但没有一组能在换位后发出正确的新坐标。两种缓存方式、每种组合的有效动作与严格点击命中均是 0/8 [0,32.4]，两类配对的严格双命中均是 0/4 [0,49.0]。
-- **等待反馈**：空轮已经使目标词基本消失，不能把主因归于等待词本身。留位空轮与等待不改变其他词元的位置编号。前者只有 1/32 [0.6,15.7] 的原文以 `<wait>` 开始，后者 32/32 [89.3,100]，两种缓存方式都如此。后者中 12 次带额外 `<|tts_eos|>`，不能算作规范等待。等待反馈明显改变了回答形式，却不是信息消失的必要条件。
-- **原文与判分**：连续、分段包装的回答均以 `<think>` 起始，并非一行直接指令。增量相对表中的非零差异为：一秒历史空轮 `0 / 0 / 2 / 8`、一秒历史留位空轮 `1 / 1 / 2 / 8`、增长历史留位空轮 `1 / 0 / 3 / 8`；增长历史空轮计数不变但命中的录音组合不同。唯一的「只说另一目标」出现在一秒历史留位空轮、英文 Reset 未换位。逐条生成的完整原文和 ID 见原始记录，不从解释串中截取操作。
+- **Changing the request**: a pair passed only if, when asked for each button in turn on the same image, the model mentioned only the requested button both times. With either caching method, the continuous format scored 4/4 pairs for all four projections. The segmented format scored 3/4 pairs with independent projections and 4/4 with the others. Empty turns, empty turns with reserved positions, and waits all scored 0/4 pairs.
+- **Swapping positions**: for a fixed request, the number of pairs mentioning only the same correct target word in both layouts exactly matched the counts above. But no condition produced the correct new coordinates after a swap. With both caching methods, every combination scored 0/8 [0,32.4] for valid actions and strict click hits alike, and 0/4 [0,49.0] strict hits in both episodes for each kind of pair.
+- **Wait feedback**: target words had already almost disappeared with empty turns, so the wait tokens themselves cannot be blamed as the main cause. Empty turns with reserved positions and waits leave other tokens' position IDs unchanged. Under both caching methods, only 1/32 [0.6,15.7] raw responses began with `<wait>` in the former condition, compared with 32/32 [89.3,100] in the latter. Of the latter, 12 included an extra `<|tts_eos|>` and did not count as canonical waits. Wait feedback clearly changed the form of the response, but it was not necessary for the information to disappear.
+- **Raw text and scoring**: responses in both continuous and segmented formats began with `<think>`, not a single direct command. The incremental counts that differed from the table were: empty turns with one-second history `0 / 0 / 2 / 8`, empty turns with reserved positions and one-second history `1 / 1 / 2 / 8`, and empty turns with reserved positions and growing history `1 / 0 / 3 / 8`. With growing history and empty turns, the counts stayed the same but different recording combinations succeeded. The only “other target only” case was the English Reset request in the original layout, with one-second history and an empty turn with reserved positions. The original records contain the full raw text and IDs for each generation. We do not extract actions from explanations.
 
-小样本 Wilson 95% 参照：分母 8 时，0、1、2、3、4、5、6、7、8 次依次为 [0,32.4]、[2.2,47.1]、[7.1,59.1]、[13.7,69.4]、[21.5,78.5]、[30.6,86.3]、[40.9,92.9]、[52.9,97.8]、[67.6,100]；分母 4 时，3 次 [30.1,95.4]，4 次 [51.0,100]。同一录音和页面重复使用，不能用汇总步数扩大独立样本量。
+Small-sample Wilson 95% reference intervals: for a denominator of 8, counts of 0, 1, 2, 3, 4, 5, 6, 7, and 8 give [0,32.4], [2.2,47.1], [7.1,59.1], [13.7,69.4], [21.5,78.5], [30.6,86.3], [40.9,92.9], [52.9,97.8], and [67.6,100], respectively. For a denominator of 4, 3 gives [30.1,95.4] and 4 gives [51.0,100]. The same recordings and pages were reused. Pooling steps does not increase the number of independent samples.
 
-### 固定引导下的分数，不是准确率
+### Scores under fixed prompts, not accuracy
 
-另一次只读前向在相同输入末尾附上固定的 `say "` 或 `click `（末尾有空格），模型看不到正确名称或坐标。分别读取两个候选名称首词元、两个按钮中心横坐标 250 与 750 首位数字的未归一化分数。下面是每个条件八个配对输入上「正确减错误」的平均分差，前者为名称，后者为位置。分数越大仅说明在该固定引导下越偏向正确候选，不是完整字符串概率、点击率或自然动作。
+A separate read-only forward pass appended a fixed `say "` or `click ` (with a trailing space) to the same inputs. The model did not see the correct name or coordinates. We read the unnormalized scores for the first tokens of the two candidate names and for the first digits of 250 and 750, the x coordinates of the two button centers. Each cell below gives the mean “correct minus incorrect” score gap across the eight paired inputs for that condition, first for name, then for position. A larger score indicates only a stronger preference for the correct candidate under that fixed prompt. It is not a full-string probability, a click rate, or a spontaneously generated action.
 
-| 包装 | 整段（非因果） | 独立 | 一秒历史 | 增长历史 |
+| Format | Whole clip (noncausal) | Independent | One-second history | Growing history |
 |---|---:|---:|---:|---:|
-| 连续 | 7.32 / 4.16 | 5.00 / 3.33 | 6.89 / 4.08 | 7.15 / 4.15 |
-| 分段 | 6.83 / 4.16 | 3.55 / 2.72 | 6.19 / 3.60 | 6.31 / 3.76 |
-| 空轮 | 2.20 / 0.72 | 0.86 / 0.34 | 2.13 / 0.72 | 2.13 / 0.59 |
-| 留位空轮 | 2.25 / 0.80 | 1.25 / 0.50 | 1.94 / 0.59 | 2.04 / 0.48 |
-| 等待 | 3.50 / 2.22 | 1.53 / 1.03 | 3.16 / 1.91 | 3.14 / 1.92 |
+| Continuous | 7.32 / 4.16 | 5.00 / 3.33 | 6.89 / 4.08 | 7.15 / 4.15 |
+| Segmented | 6.83 / 4.16 | 3.55 / 2.72 | 6.19 / 3.60 | 6.31 / 3.76 |
+| Empty turn | 2.20 / 0.72 | 0.86 / 0.34 | 2.13 / 0.72 | 2.13 / 0.59 |
+| Empty turn with reserved positions | 2.25 / 0.80 | 1.25 / 0.50 | 1.94 / 0.59 | 2.04 / 0.48 |
+| Wait | 3.50 / 2.22 | 1.53 / 1.03 | 3.16 / 1.91 | 3.14 / 1.92 |
 
-同一包装下，带历史通常比独立切片保留更强的目标倾向；跨步对话分隔对两项分数的影响更大。等待组仍有正分差，但自由输出没有说出目标。这个差异不能证明语音表示完全丢失，也不能保证在线行动会正确。分隔还改变了消息边界、序列长度及图像到回答的距离，不能进一步断言是哪一个分隔词元导致的。下一项值得检验的是保持用户输入连续时，如何训练独立于助手轮次的逐步决策；本次没有改动产品或训练布局。
+Within a given format, projections with history generally retained a stronger preference for the target than independent chunks. Conversation boundaries between steps had a larger effect on both scores. The wait condition still had positive gaps, yet free generation did not name the target. This discrepancy neither proves that the speech representation was completely lost nor guarantees correct online actions. The separators also changed message boundaries, sequence length, and the distance from image to response. We cannot identify any one separator token as the cause. A worthwhile next test is how to train stepwise decisions independently of assistant turns while keeping user input continuous. This experiment did not change the product or training layout.
 
-### 同序列的缓存对照
+### Comparing caches on the same sequence
 
-160 个相同前缀的实现对照，首个预测位置的最高分词元一致 158/160 [95.6,99.7]；词表分数最大绝对差的中位数 / p90 为 1.3125 / 1.6875，概率分布总变差距离（各项概率差绝对值之和的一半）为 0.01215 / 0.07303。两处首词翻转都在整段非因果投影的空轮或留位空轮，是 `<think>` 与换行之间的变化。对应整前缀最高与次高分分别为 8.75 与 8.625、7.34375 与 6.40625；增量分别为 9.625 与 9.4375、6.96875 与 6.8125。
+Across 160 implementation comparisons with identical prefixes, the top token at the first prediction position agreed in 158/160 [95.6,99.7] cases. The median / p90 of the maximum absolute difference in vocabulary scores was 1.3125 / 1.6875. Total variation distance between probability distributions (half the sum of absolute probability differences) was 0.01215 / 0.07303. Both first-token flips occurred with noncausal whole-clip projections and either empty turns or empty turns with reserved positions. Both were switches between `<think>` and a newline. The corresponding top and runner-up scores were 8.75 and 8.625, then 7.34375 and 6.40625 for the full prefix, versus 9.625 and 9.4375, then 6.96875 and 6.8125 for incremental caching.
 
-整串词元一致 79/160 [41.7,57.0]，目标提及类别一致 154/160 [92.1,98.3]，非法与否一致 158/160 [95.6,99.7]。连续、分段、等待三种包装的目标提及分类都不因缓存方式而变化。两路并非数值等价；不能仅凭贪心续写分叉认定缓存错误，也不能把上面的 8/8 到 0/8 归因于增量缓存。
+Complete token sequences matched in 79/160 [41.7,57.0] cases, target mention categories in 154/160 [92.1,98.3], and validity judgments in 158/160 [95.6,99.7]. For continuous, segmented, and wait formats, the caching method never changed the target mention category. The two paths are not numerically equivalent. Diverging greedy continuations alone do not establish a cache bug, nor can incremental caching explain the drop from 8/8 to 0/8 above.
 
-### 复现离线对照
+### Reproducing the offline controls
 
-仅使用 `fa412b5e6eb5339de420a358246fbc904617c0e6` 的 `server/` 与 `6628f6f88e69b5c2fad7b6579b5370b1e3f6c56b` 中的 `layout.py`、`minicpm_encoder.py`，路径均为 `server/src/sd_server/native/`。使用与主实验相同的固定模型、独占显卡和运行环境；`CLIPS` 指向原有闭环 Piper WAV 目录，字体为 Noto Sans CJK Bold 的 TTC 文件。输出包含受控实验的原始模型文本，保留在仓外 `gpu-lab/narch/results-CYJ8IeX1/logs/bundle-reDQy02Y-controls.jsonl`（SHA-256 `6ef6670ef5a19cc11b5ab39338c5e4a61d356485b0a794451f417e98ef6b0100`）。已按记录核对每个组合的音频投影哈希在五种包装间不变、相同包装的词元和位置在四种投影间不变；留位空轮与空轮的输入嵌入完全相同。这里固定了显式因果掩码，与上次使用默认掩码的原始实验不保证生成词元逐一相同，不能把两个版本的记录混算。
+Use only `server/` from `fa412b5e6eb5339de420a358246fbc904617c0e6` and `layout.py` and `minicpm_encoder.py` from `6628f6f88e69b5c2fad7b6579b5370b1e3f6c56b`, both under `server/src/sd_server/native/`. Use the same pinned model, dedicated GPU, and runtime environment as the main experiment. Set `CLIPS` to the existing closed-loop Piper WAV directory and use the Noto Sans CJK Bold TTC file for the font. The output contains raw model text from the controlled experiment and is kept outside the repository at `gpu-lab/narch/results-CYJ8IeX1/logs/bundle-reDQy02Y-controls.jsonl` (SHA-256 `6ef6670ef5a19cc11b5ab39338c5e4a61d356485b0a794451f417e98ef6b0100`). The records confirm that for each combination, audio projection hashes stayed constant across the five formats, and tokens and positions within a format stayed constant across the four projections. Empty turns with and without reserved positions had identical input embeddings. This experiment fixed an explicit causal mask. It does not guarantee token-for-token agreement with the original experiment using the default mask. Do not pool the two versions' records.
 
 ```sh
 python -I server/tools/native_probe.py run --model "$MODEL" --clips "$CLIPS" --font "$FONT" --out "$OUT"
 python -I server/tools/native_probe.py report "$OUT"
 ```
 
-## 不预知结束的逐步决策
+## Stepwise decisions without knowing when the request ends
 
-前面的控制实验只在最后一步生成，不能回答「不知道用户什么时候说完时还能不能做」。`server/tools/native_clock.py` 改为按真实时钟每 200 毫秒给一次决策机会，每一步都解码，包括静音、无新图和正在说话的步。只传入本步 3200 个样本的副本、刚出现的图和已到达的结果。结束时间、目标和按钮坐标都只用于事后统计；没有话轮检测、转写、外部裁判或第二个模型。
+The preceding controls generated only at the final step. They could not tell us whether the model can act without knowing when the user will finish speaking. `server/tools/native_clock.py` instead offers a decision every 200 ms on a real clock and decodes at every step, including during silence, with no new image, and while the user is speaking. It passes only a copy of the current step's 3200 samples, any newly arrived image, and results already received. End times, targets, and button coordinates are used only in post hoc statistics. There is no turn detection, transcription, external judge, or second model.
 
-- **原分轮**：直接调用未修改的 `NativeBackend`，让每一步按原规则提交动作或等待（包括非法回退的等待）。
-- **持续分段**：每步追加一对音频标志和两个声音向量，保持用户回合打开。**持续拼接**：同一幅画面下只追加声音向量，出现新图时才关掉前一个音频片段，放入新图后重开音频。两种都独立编码每 200 毫秒的声音，无未来和左侧音频重算。
-- 两种持续布局先提交观察，再记下键值缓存长度。临时追加读出后缀（必要时关闭音频，再结束用户消息、打开助手消息），最多生成 48 个词元。等待、非法、截断或中断都精确裁回观察边界；只有合法发出的非等待行才保留读出后缀与正文、结束符。未收到真实客户端回报时不添任何回报。回放没有桌面执行，合法输出也只是生成，不代表任务完成。
-- 每局重置。每步记录相对本局起点的采样截止、开始推理、生成结束时刻。即使上一步还没处理完也保留各步，不合并、不跳过；输入按采样截止切片而非按实际开工时刻截取。队列等待是「开始减截止」，推理是「结束减开始」，错过下一拍是「结束减截止超过 200 毫秒」。用户等待应按实际结束时刻而非输入的逻辑时间算。这里是同机录音回放，不含网络、客户端和桌面耗时。
+- **Original turns**: call the unmodified `NativeBackend` directly. Each step commits an action or a wait under the original rules, including fallback waits for invalid outputs.
+- **Open turn, segmented audio**: append a pair of audio markers and two audio vectors per step, keeping the user turn open. **Open turn, concatenated audio**: while the image stays the same, append only audio vectors. Close the previous audio segment only when a new image arrives, insert the new image, then reopen audio. Both layouts encode each 200 ms chunk independently, with no future audio or recomputation of left context.
+- Both open-turn layouts commit the observation first, then record the KV cache length. They temporarily append a readout suffix (close audio if needed, end the user message, then open an assistant message) and generate up to 48 tokens. A wait, invalid output, truncation, or interruption trims the cache back exactly to the observation boundary. Only a valid, sent, non-wait line retains the readout suffix, body, and terminator. No result is added without an actual client report. Replay involves no desktop execution. Even a valid output is only a generated line, not proof of task completion.
+- Reset each episode. At each step, record the sampling cutoff, inference start, and generation end relative to the start of the episode. Keep every step even if the previous one has not finished. Do not merge or skip steps. Slice inputs at the sampling cutoff, not at the actual start of work. Queue time is “start minus cutoff,” inference time is “end minus start,” and a missed tick means “end minus cutoff exceeds 200 ms.” Measure user wait time from actual completion times rather than the logical times of inputs. This is local replay of recordings and excludes network, client, and desktop costs.
 
-### 真正逐步生成的结果
+### Results with generation at every step
 
-**让用户声音连续，能恢复未训练模型在请求结束时对目标词的提及；不能恢复严格动作，也远没有达到实时。** 固定四条请求和两种位置。每个布局八局、118 步，含请求结束边界之后五个静音步。每局起始即开始计时，加载和每种布局单独的一步预热不计。只在首次包含完整录音的采样边界对照原文，不事后挑答得最好的一步。
+**Keeping the user's audio continuous restored target mentions at the end of the request in the untuned model. It did not restore strictly valid actions and was nowhere near real time.** We fixed four requests and two positions. Each layout had eight episodes and 118 steps, including five silent steps after the request end boundary. Timing started at the beginning of each episode, excluding loading and one separate warm-up step per layout. We compared raw outputs only at the first sampling boundary containing the full recording, without picking the best step afterward.
 
-| 布局 | 结束边界只提及正确目标 | 非法 / 规范等待（全部 118 步） | 严格点击命中 | 首次有效动作时延 |
+| Layout | Only correct target mentioned at end boundary | Invalid / canonical waits (all 118 steps) | Strict click hits | Latency to first valid action |
 |---|---:|---:|---:|---:|
-| 原分轮 | 0/8 [0,32.4] | 105 [82.1,93.4] / 13 | 0/8 | 无样本 |
-| 持续分段 | 8/8 [67.6,100] | 118 [96.8,100] / 0 | 0/8 | 无样本 |
-| 持续拼接 | 8/8 [67.6,100] | 118 [96.8,100] / 0 | 0/8 | 无样本 |
+| Original turns | 0/8 [0,32.4] | 105 [82.1,93.4] / 13 | 0/8 | No samples |
+| Open turn, segmented audio | 8/8 [67.6,100] | 118 [96.8,100] / 0 | 0/8 | No samples |
+| Open turn, concatenated audio | 8/8 [67.6,100] | 118 [96.8,100] / 0 | 0/8 | No samples |
 
-- 两种持续布局，固定画面换请求、固定请求换位置都各有 4/4 对在结束边界说对目标词，原分轮均为 0/4 对。三组均没有可派发的操作或 `say`。结束前各 70 步没有提前动作；结束后额外 40 步只提对目标的次数分别为 0 [0,8.8]、34 [70.9,92.9]、27 [52.0,79.9]。原文提及不是模型实际给用户的回答。
-- 两种持续布局分别有 45/118 [29.9,47.1] 和 59/118 [41.1,58.9] 步触及 48 词元上限且未产生结束符；两组每步原文都以 `<think>` 开始。只恢复词义没有学会在无须操作时快速等待。以上是同四条录音的方向性证据。
+- For both open-turn layouts, 4/4 pairs named the correct target at the end boundary in both tests: changing the request on a fixed image and swapping positions for a fixed request. Original turns scored 0/4 pairs on both. None of the three layouts produced a dispatchable action or `say`. There were no early actions in the 70 steps before the end boundary per layout. Across the 40 extra steps afterward, counts of responses mentioning only the right target were 0 [0,8.8], 34 [70.9,92.9], and 27 [52.0,79.9], respectively. A mention in raw text is not a response actually delivered to the user.
+- The two open-turn layouts hit the 48-token limit without a terminator on 45/118 [29.9,47.1] and 59/118 [41.1,58.9] steps, respectively. In both, every raw response began with `<think>`. Recovering word meaning did not teach the model to wait quickly when no action was needed. This is directional evidence from the same four recordings.
 
-| 布局 | 推理耗时，中位 / p90（毫秒） | 推理超过 200 毫秒 | 开始前排队，中位 / p90（毫秒） | 峰值待处理步数 | 完整录音结束至对应步生成结束，中位 / p90（秒） |
+| Layout | Inference time, median / p90 (ms) | Inference over 200 ms | Queue before start, median / p90 (ms) | Peak pending steps | End of recording to end of generation for the corresponding step, median / p90 (seconds) |
 |---|---:|---:|---:|---:|---:|
-| 原分轮 | 128 / 859 | 20/118 [11.2,24.7] | 844 / 1279 | 6 | 1.06 / 1.12 |
-| 持续分段 | 790 / 858 | 118/118 [96.8,100] | 3995 / 7280 | 11 | 5.95 / 6.51 |
-| 持续拼接 | 857 / 858 | 118/118 [96.8,100] | 4060 / 7532 | 11 | 5.57 / 7.07 |
+| Original turns | 128 / 859 | 20/118 [11.2,24.7] | 844 / 1279 | 6 | 1.06 / 1.12 |
+| Open turn, segmented audio | 790 / 858 | 118/118 [96.8,100] | 3995 / 7280 | 11 | 5.95 / 6.51 |
+| Open turn, concatenated audio | 857 / 858 | 118/118 [96.8,100] | 4060 / 7532 | 11 | 5.57 / 7.07 |
 
-峰值待处理步数不含正在推理的一步。三组都没有跳步，但起步就积压：各有 110/118 [87.2,96.5] 步开工前已落后一整拍，包含排队后各 118/118 步都错过下一拍。最后一列是八个结束边界的**内部生成完成时间**，用户并未收到动作，不能将其当作用户可见的响应速度。
+Peak pending steps exclude the step currently in inference. None of the three layouts skipped steps, but all fell behind from the start. In each layout, 110/118 [87.2,96.5] steps were already a full tick late before work began, and all 118/118 missed the next tick once queueing was included. The last column measures **internal generation completion** at eight end boundaries. The user received no action, so these are not user-visible response times.
 
-### 换目标、画面变化、缓存与重建
+### Target switches, image changes, caching, and rebuilds
 
-- **中途换目标**：同一画面上截取第一条请求的前七步（含 400 毫秒前导），在 1.4 秒处接上相反请求的原录音，去掉第二次前导静音。两种语言、两个方向，共四局 79 步，不是带有自然改口用语的真人请求。每组都有 24/28 [68.5,94.3] 个根据旧输入生成的输出在切换后才完成，实际过时操作为 0/24 [0,13.8]。听到完整新请求之后各有 24 步，仍选错的有效操作同样 0/24，因为一条有效操作都没有。只看第一个完整新请求边界的原文，按原分轮、持续分段、持续拼接顺序，只提新目标为 0、2、3 局，只提旧目标为 0、1、1 局，其余都没提及。
-- **画面变化**：同一句请求第八步换左右位置，不同时更换语音。四局 59 步，三组在完整请求边界只提对目标分别为 0、3、4 局；没有坐标可验证是否跟上了位置变化。**纯静音**：各四局 64 步，误操作均为 0/64 [0,5.7]。原分轮 44/64 [56.6,78.8] 非法，两种持续布局均 64/64 [94.3,100] 非法，不是正常等待。
-- **未来隔离与跨局重置**：主配对、换目标、换图、静音共 320 个采样位置，三组音频和新图的哈希逐步相同。换目标和换图各四局，与同输入开头的原配对局逐一比较；每个布局在分岔前的 56 步，原文、提交行、合法性、终止状态和缓存长度都一致。分岔后才读入变化的声音或画面。
-- **回滚审计**：两种持续布局各使用同一段六步输入，第四步换图；另开三局分别在生成一、两个词元时打断或不打断。每个布局 12 次打断、6 次自然非法输出，每次回滚后的全层键值哈希都与写入临时后缀之前相同，三局每步读出前的缓存也相同。这里是额外的审计运行，不计入速度。规范等待、有效动作和晚到结果的顺序另有轻量测试，持续布局的真实回放未产生这些事件，不能声称已实测真实动作闭环。
-- **重建压力**：每组另跑 30 步，每三步换图，缩短上下文到 560。原分轮、持续分段、持续拼接分别重建 3、2、1 次，都在换图步，重填 201、196、195 个位置；仅看缓存预填中位 26.1、26.0、26.0 毫秒，整步中位 889、890、839 毫秒。样本极小，不能推算默认 8192 上下文的重建成本。
+- **Mid-request target switch**: on the same image, take the first seven steps of the initial request (including the 400 ms lead-in) and splice in the original recording requesting the other target at 1.4 seconds, removing the second lead-in. Two languages and both directions yielded four episodes and 79 steps. These were not human requests with natural self-corrections. In each layout, 24/28 [68.5,94.3] outputs based on old inputs finished only after the switch. Actual stale actions numbered 0/24 [0,13.8]. Over the 24 steps per layout after the complete new request had been heard, valid actions choosing the wrong target also numbered 0/24 because there were no valid actions at all. At the first complete new-request boundary alone, in the order original turns, open turn with segmented audio, and open turn with concatenated audio, the raw output mentioned only the new target in 0, 2, and 3 episodes, only the old target in 0, 1, and 1 episodes, and neither in the rest.
+- **Image change**: swap left and right positions at the eighth step of the same request without changing the audio. Across four episodes and 59 steps, the three layouts mentioned only the correct target at the complete-request boundary in 0, 3, and 4 episodes, respectively. There were no coordinates with which to verify whether the model tracked the position change. **Silence only**: four episodes and 64 steps each, with 0/64 [0,5.7] unintended actions in every layout. Original turns produced 44/64 [56.6,78.8] invalid outputs, and both open-turn layouts produced 64/64 [94.3,100] invalid outputs. These were not normal waits.
+- **Isolation from future inputs and reset between episodes**: across 320 sampling points covering the main pairs, target switches, image changes, and silence, the audio and new-image hashes matched step by step across all three layouts. We compared each of the four target-switch and four image-change episodes with the original paired episode that began with the same input. For all 56 steps before the inputs diverged in each layout, raw text, committed lines, validity, termination status, and cache length matched. The changed audio or image was read only after the divergence.
+- **Rollback audit**: both open-turn layouts used the same six-step input, with an image change at step four. For each layout we ran three separate episodes, interrupting after one token, after two tokens, or not at all. Each layout had 12 interruptions and 6 naturally invalid outputs. After every rollback, the hash of keys and values across all layers matched the hash before the temporary suffix was written. The caches before each step's readout also matched across the three episodes. This was a separate audit run, excluded from timing. Lightweight tests separately cover the ordering of canonical waits, valid actions, and late results. These events did not occur in actual replay with the open-turn layouts, so we cannot claim to have tested a real closed action loop.
+- **Rebuild stress test**: run 30 additional steps per layout, changing the image every three steps and shortening the context to 560. Original turns, open turn with segmented audio, and open turn with concatenated audio triggered 3, 2, and 1 rebuilds, respectively, all on image-change steps, refilling 201, 196, and 195 positions. Median cache prefill alone took 26.1, 26.0, and 26.0 ms; median whole-step durations were 889, 890, and 839 ms. This tiny sample cannot predict rebuild costs at the default context length of 8192.
 
-### 如何与训练共享（建议，尚未改训练）
+### Sharing the layout with training (proposal only; training has not changed)
 
-把「追加观察、构造临时读出、是否提交」定义在一处，联合复用编码、位置编号、输出预算、画面保留和截断逻辑。训练时每步只用截至该步的观察、已经发出的有效行和已到结果，在临时后缀上监督目标与结束符。`<wait>` 要算损失但不能出现在下一步的可见历史里。简单的正确性基准是逐步重放同一持久前缀；若合并成一次训练前向，需要分支注意力掩码，后续主干不能看到旧等待分支，位置按可见前缀长度计算。有效行只记一次，回报在其真实到达步才记。先逐步对照训练和推理的可见词元、投影与位置，再考虑加速；不要将整段非因果声音投影引入两端。
+Define how to append an observation, construct a temporary readout, and decide whether to commit in one place. Share encoding, position IDs, output budgets, image retention, and truncation logic. At each training step, use only observations through that step, valid lines already sent, and results already received. Supervise the target and terminator on the temporary suffix. `<wait>` must contribute to the loss but must not appear in the visible history at the next step. A simple correctness baseline is to replay the same persistent prefix step by step. Combining steps into a single training forward pass requires a branching attention mask so the subsequent backbone sequence cannot see previous wait branches. Compute positions from the visible prefix length. Record valid lines only once and results only at the step when they actually arrive. Compare visible tokens, projections, and positions between training and inference step by step before considering speedups. Do not introduce noncausal whole-clip audio projections on either path.
 
-### 逐步回放复现
+### Reproducing stepwise replay
 
-只读归档 `e9ee1d868389814bd099248674cd2e95268dd2e4` 的 `server/`，加入 `747e6e7b27951c4a15b09df686e921bd3bceb4dd` 的 `server/tools/native_clock.py` 与 `server/tests/test_native_clock.py`。模型、处理器、录音、字体、独占显卡及软件环境与前述对照一致，没有采集新录音、修改产品或训练。原始记录 `gpu-lab/narch/clock-evidence-k2M2pC4X/clock-3D9Ub91i-trials.jsonl` 的 SHA-256 为 `f0cc144bc69825ea0b8988d6d7b70597c98be38a38361edbceebd6d9739477bd`。逐步时间字段 `cutoff`、`started`、`finished` 以秒计。请保留原文在受控的仓外位置。
+Start with the read-only archive of `server/` from `e9ee1d868389814bd099248674cd2e95268dd2e4` and add `server/tools/native_clock.py` and `server/tests/test_native_clock.py` from `747e6e7b27951c4a15b09df686e921bd3bceb4dd`. The model, processor, recordings, font, dedicated GPU, and software environment were the same as in the controls above. We collected no new recordings and changed neither the product nor training. The raw record `gpu-lab/narch/clock-evidence-k2M2pC4X/clock-3D9Ub91i-trials.jsonl` has SHA-256 `f0cc144bc69825ea0b8988d6d7b70597c98be38a38361edbceebd6d9739477bd`. The per-step timing fields `cutoff`, `started`, and `finished` are in seconds. Keep raw text in a controlled location outside the repository.
 
 ```sh
 python -I server/tools/native_clock.py --model "$MODEL" --clips "$CLIPS" --font "$FONT" --out "$OUT"
 ```
 
-## 速度、缓存与预算
+## Speed, cache, and budget
 
-以下是**固定输出长度的成本测试**。独占 NVIDIA RTX PRO 6000 Blackwell Server Edition，驱动 580.196.07，单会话 BF16，PyTorch 2.8.0+cu128、Transformers 4.51.0、minicpmo-utils 1.0.6、accelerate 1.16.0。两幅 1280×720 合成画面、440 Hz 纯音，四步预热后交替送不变/新画面。每个位置仍跑真实前向和取最大值，随后在实验脚本中强制下一个词元以控制长度；等待含终止符共四个词元，`click 512,300` 共十个。计入输入编码、缓存预填、逐词生成、终止符回写及设备同步，不计模型加载、传输与执行。不是模型自行点对的时间。
+The following is a **fixed-output-length cost test**. A single BF16 session had exclusive use of an NVIDIA RTX PRO 6000 Blackwell Server Edition, driver 580.196.07, with PyTorch 2.8.0+cu128, Transformers 4.51.0, minicpmo-utils 1.0.6, and accelerate 1.16.0. Inputs were two synthetic 1280×720 images and a 440 Hz pure tone. After four warm-up steps, we alternated unchanged and new images. Each position still ran a real forward pass and argmax, after which the experiment script forced the next token to control length. A wait took four tokens including the terminator; `click 512,300` took ten. Timing included input encoding, cache prefill, token-by-token generation, terminator writeback, and device synchronization. It excluded model loading, transport, and execution. This is not the time the model took to click correctly on its own.
 
-| 每格 30 步 | 本步独立：耗时；超过 200 ms | 带一秒历史：耗时；超过 200 ms |
+| 30 steps per cell | Independent audio: duration; over 200 ms | One-second history: duration; over 200 ms |
 |---|---|---|
-| 不换图，等待 | 111/125；0/30 | 112/125；0/30 |
-| 换图，等待 | 138/152；0/30 | 139/152；0/30 |
-| 不换图，点击 | 229/252；30/30 | 228/252；29/30 |
-| 换图，点击 | 257/282；30/30 | 256/283；30/30 |
+| Same image, wait | 111/125; 0/30 | 112/125; 0/30 |
+| New image, wait | 138/152; 0/30 | 139/152; 0/30 |
+| Same image, click | 229/252; 30/30 | 228/252; 29/30 |
+| New image, click | 257/282; 30/30 | 256/283; 30/30 |
 
-原始记录为 `bundle-rnhJoQs3-timing-013025.log` 的 `ROW`，按 `history` 和 `tag` 分组。每格取 `ms` 第 15 和第 27 个值。例如 `history=0`、`tag=audio_wait` 对应 111.460476 和 124.520945 毫秒。0/30 区间 [0,11.4]，29/30 [83.3,99.4]，30/30 [88.6,100]。连续记录有自相关。两种历史均验证空包无投影，3200 样本为 `[2,4096]`，2900、6700 和 1 样本分别对应 2、5 和 1 个投影。音频独立步编码中位约 4.7 ms，带历史约 5.0 ms。默认单图实测 64 个视觉向量，连边界占 66 个位置，图像更新步总编码约 30 ms。切片上限 4 时同一分辨率实测占 264 个位置，换图等待分别 213/219、211/219，每组 12/12 [75.7,100] 超预算。高分辨率识别能力还需另测。
+The raw records are the `ROW` entries in `bundle-rnhJoQs3-timing-013025.log`, grouped by `history` and `tag`. Take the 15th and 27th sorted `ms` values for each cell. For example, `history=0` and `tag=audio_wait` give 111.460476 and 124.520945 ms. The interval for 0/30 is [0,11.4], for 29/30 [83.3,99.4], and for 30/30 [88.6,100]. Consecutive records are autocorrelated. With both histories, we verified that an empty packet yielded no projections and 3200 samples yielded `[2,4096]`. For sample counts of 2900, 6700, and 1, the corresponding projection counts were 2, 5, and 1. Median per-step audio encoding took about 4.7 ms independently and about 5.0 ms with history. The default single-image setting produced 64 vision vectors, occupying 66 positions including boundaries. Total encoding on image-update steps took about 30 ms. With a slice limit of 4 at the same resolution, the image occupied 264 positions. Waits on new images took 213/219 and 211/219, respectively, with 12/12 [75.7,100] steps over budget in each condition. High-resolution recognition still needs separate testing.
 
-- PyTorch 实际分配：加载后 18.14 GB，动态缓存整套测试峰值 19.44 GB，最高 6838 个位置；不是整卡占用。上下文人为缩短至 384 以触发重建，保留原图投影、未重跑视觉塔的等待步两组各四次，均约 99/99 ms，0/4 [0,49.0] 超预算。只重建了 201 个位置，不能外推为默认 8192 上下文大重建的成本。
-- 独立实时引擎试验：每种历史各一路，800 个带序号的 20 ms 音频包，16 秒输入后约 1.2 秒收尾，每四步强制一次点击。各处理 85 步、发出 21 次点击、跳步和环覆盖均为 0，逐值比对各 256000 个样本完全一致。排队超过 1 ms 分别 24/85 [19.8,38.6]、21/85 [16.8,34.8]；排队 p90 为 54.7、46.1 ms，最大 225.6、61.7 ms。没有网络和真实桌面，混合负载赶上不代表每个动作都赶上。
-- 仓外对比固定 8192 位置缓存加 CUDA Graph（重放已录制的单词元计算）：独立音频时等待无图/换图中位 180/207 ms、点击 383/411 ms，各 30 步，慢于动态缓存。含空音频、截断、非法行、中断和跨局重置的 84 步配对，提交行、拒绝状态及缓存长度 84/84 [95.6,100] 相同，实际词元轨迹仅 76/84 [82.3,95.1] 一致。不纳入后端。
+- Actual PyTorch allocations were 18.14 GB after loading and peaked at 19.44 GB across the dynamic-cache test suite, with a maximum of 6838 positions. These are not whole-GPU usage figures. We artificially shortened the context to 384 to trigger rebuilds. Each history condition had four wait steps that retained the original image projections without rerunning the vision tower. Both took about 99/99 ms, with 0/4 [0,49.0] over budget. Only 201 positions were rebuilt, so these costs cannot be extrapolated to a large rebuild at the default context length of 8192.
+- Separate real-time engine trial: one stream per history condition, 800 numbered audio packets of 20 ms each, 16 seconds of input and about 1.2 seconds to finish, with one forced click every four steps. Each stream processed 85 steps and issued 21 clicks. The counts for skipped steps and ring-buffer overwrites were both 0. All 256000 samples per stream matched value for value. Queue times exceeded 1 ms on 24/85 [19.8,38.6] and 21/85 [16.8,34.8] steps, respectively. Queue p90 was 54.7 and 46.1 ms, with maxima of 225.6 and 61.7 ms. There was no network or real desktop. Keeping up with a mixed workload does not mean every action met its deadline.
+- An out-of-repository comparison used a fixed 8192-position cache plus CUDA Graph (replay of captured single-token computation). With independent audio, median waits without a new image / with a new image took 180/207 ms, and clicks took 383/411 ms, with 30 steps each. This was slower than the dynamic cache. Over 84 paired steps covering empty audio, truncation, invalid lines, interruptions, and resets between episodes, committed lines, rejection status, and cache lengths matched in 84/84 [95.6,100] cases, but actual token traces matched in only 76/84 [82.3,95.1]. We did not include this in the backend.
 
-## 为什么选这个底座
+## Why this base model?
 
-- **[MiniCPM-o 4.5](https://huggingface.co/openbmb/MiniCPM-o-4_5)**：模型卡明确权重与代码均为 Apache-2.0。原生对齐的 [Qwen3-8B](https://huggingface.co/Qwen/Qwen3-8B)、[SigLIP2](https://huggingface.co/google/siglip2-so400m-patch14-384) 和 [Whisper-medium](https://huggingface.co/openai/whisper-medium) 对应公开模型卡均为 Apache-2.0；[CosyVoice2](https://huggingface.co/FunAudioLLM/CosyVoice2-0.5B) 同许可，未加载。官方双工封装按约一秒分块，本实现实测的是绕开该封装、用同一模型的原生投影与解码器持续追加。优势是可在一张卡上验证整条训练和推理接口，不是已证明的任务成功率。
-- **[Realtime-Venus-Omni](https://huggingface.co/inclusionAI/Realtime-Venus/tree/4446d79ab89d0fbe8e1ded7ef69bce8183bfcad7)**：Apache-2.0，使用同一原生输入和解码循环实测，不启用交接。与[旧一秒前台实验](route-a.md)不同。本步独立定长测试每类 12 步，等待不换图/换图 101/106、128/133 ms，均 0/12 [0,24.3] 超预算；点击 210/219、238/248 ms，分别 11/12 [64.6,98.5]、12/12 [75.7,100] 超预算。单图 66 位置，峰值 19.44 GB。最高缓存仅 3494，不据此判定快于 MiniCPM。纯音不强制输出时，本步独立 19/20 为规范等待；带历史时却有 19/20 [76.4,99.1] 自发重复点击，误动作耗时 201/229 ms。单一负例序列，不能外推，但不作为首选。
-- **[Qwen3-Omni-30B-A3B](https://huggingface.co/Qwen/Qwen3-Omni-30B-A3B-Instruct)**：卡片 `license: other`、`license_name: apache-2.0`。支持原生音图和流式回答，但不是已经验证的每 200 ms 插入新输入；保留三维时空位置、视觉多层特征与音频对齐后才能比较增量缓存。16 像素图块再 2×2 合并，按 1280×720 面积估算约 900 位置，实际受处理器舍入影响。[既有 36 例回合式测试](../research/explore-d-bases.md) 59 GiB 权重、约 87 GB 服务占用，回答中位 / p95 为 177/361 ms，不是这里的一步，本轮未重测。
-- **[Holo-3.1-4B](https://huggingface.co/Hcompany/Holo-3.1-4B) 或 [Qwen3-VL-4B](https://huggingface.co/Qwen/Qwen3-VL-4B-Instruct) 加音频塔**：视觉模型均 Apache-2.0，16 像素图块加 2×2 合并，同尺度也约 900 位置。可把开源音频编码器经投影接入同一解码器，不先产出文字；需重新训练跨模态对齐、处理视觉位置和增量状态。Holo 基于 Qwen3.5，需同时管理线性注意力状态。[既有视觉定位测试](../research/minicpm-o-step5.md) 约 8.5 GB、0.3 秒仅是定位器，不能当作音图联合步耗时。组合未实测。
-- **[Gemma 4 E4B](https://huggingface.co/google/gemma-4-E4B-it/tree/4ecc2ba63bcac23ba4a767fc87025b1450f84c9c)**：Apache-2.0，原生语音和图像，处理器默认图像预算 280、音频约 40 ms/位置。此次固定版本全部文件已验哈希，Transformers 5.27.1 下显式指定 SDPA 被音频塔拒绝；默认参数在初始化 `set_use_kernels` 时因缺兼容的 `kernels >=0.19.1,<0.20.0` 失败，未进入首步，不能报告实际注意力后端、增量效果或延迟。[旧回合式 36 例](../research/explore-d-bases.md) 约 16 GB、394/403 ms（中位 / p95）。
-- **更新的公开候选只核文档**：[Sophon-Realtime v2](https://huggingface.co/adventists-ai/Sophon-Realtime-v2-29B) 标 Apache-2.0、支持双工音频和图像输入，官方示例摄像头约一帧/秒，全精度约需 80 GB；未确认逐步截图成本或能复用其内部缓存做直接动作。[LFM3-Omni-2B](https://huggingface.co/LiquidAI/LFM3-Omni-2B) 标专用 `lfm1.0`，不作为已核准的纯开源候选。均无本轮性能数据。
+- **[MiniCPM-o 4.5](https://huggingface.co/openbmb/MiniCPM-o-4_5)**: the model card explicitly licenses both weights and code under Apache-2.0. The public model cards for its natively aligned [Qwen3-8B](https://huggingface.co/Qwen/Qwen3-8B), [SigLIP2](https://huggingface.co/google/siglip2-so400m-patch14-384), and [Whisper-medium](https://huggingface.co/openai/whisper-medium) components all list Apache-2.0. [CosyVoice2](https://huggingface.co/FunAudioLLM/CosyVoice2-0.5B) has the same license and was not loaded. The official duplex wrapper uses chunks of roughly one second. We measured continuous appends with the same model's native projections and decoder, bypassing that wrapper. The advantage is that we can validate the entire training and inference interface on one GPU, not that we have demonstrated task success.
+- **[Realtime-Venus-Omni](https://huggingface.co/inclusionAI/Realtime-Venus/tree/4446d79ab89d0fbe8e1ded7ef69bce8183bfcad7)**: Apache-2.0. We tested the same native input and decoding loop with no handoff, unlike the [earlier one-second foreground experiment](route-a.md). In fixed-length tests with independent audio and 12 steps per category, waits on unchanged / new images took 101/106 and 128/133 ms, both with 0/12 [0,24.3] over budget. Clicks took 210/219 and 238/248 ms, with 11/12 [64.6,98.5] and 12/12 [75.7,100] over budget, respectively. A single image took 66 positions, and peak memory was 19.44 GB. The cache reached only 3494 positions, so these numbers do not establish that it is faster than MiniCPM. With a pure tone and unforced outputs, independent audio yielded canonical waits on 19/20 steps. With history, however, it spontaneously clicked repeatedly on 19/20 [76.4,99.1] steps, with unintended actions taking 201/229 ms. We cannot generalize from a single negative sequence, but this is not our first choice.
+- **[Qwen3-Omni-30B-A3B](https://huggingface.co/Qwen/Qwen3-Omni-30B-A3B-Instruct)**: the card lists `license: other` and `license_name: apache-2.0`. It supports native audio and image input and streaming responses, but inserting new inputs every 200 ms has not been verified. An incremental cache comparison requires preserving three-dimensional spatiotemporal positions, multilayer vision features, and audio alignment. With 16-pixel patches followed by 2×2 merging, the area of a 1280×720 image suggests about 900 positions, subject to processor rounding. An [earlier 36-case turn-based test](../research/explore-d-bases.md) reported 59 GiB of weights, about 87 GB of service memory, and median / p95 response times of 177/361 ms. That was not a step as defined here. We did not retest it in this round.
+- **[Holo-3.1-4B](https://huggingface.co/Hcompany/Holo-3.1-4B) or [Qwen3-VL-4B](https://huggingface.co/Qwen/Qwen3-VL-4B-Instruct) with an audio tower**: both vision models are Apache-2.0 and use 16-pixel patches with 2×2 merging, also about 900 positions at this scale. An open-source audio encoder could feed the same decoder through a projection without first producing text. This requires retraining cross-modal alignment and handling visual positions and incremental state. Holo is based on Qwen3.5 and also requires managing linear attention state. The roughly 8.5 GB and 0.3 seconds in an [earlier visual localization test](../research/minicpm-o-step5.md) apply only to the localizer, not a joint audio-image step. We did not test the combination.
+- **[Gemma 4 E4B](https://huggingface.co/google/gemma-4-E4B-it/tree/4ecc2ba63bcac23ba4a767fc87025b1450f84c9c)**: Apache-2.0, native speech and image input, a default processor image budget of 280, and about 40 ms per audio position. We verified hashes for all files in this pinned revision. Under Transformers 5.27.1, the audio tower rejected an explicit SDPA setting. With defaults, initialization failed at `set_use_kernels` because a compatible `kernels >=0.19.1,<0.20.0` was missing. We never reached the first step, so we cannot report the actual attention backend, incremental behavior, or latency. The [earlier 36 turn-based cases](../research/explore-d-bases.md) used about 16 GB and took 394/403 ms (median / p95).
+- **Newer public candidates, documentation only**: [Sophon-Realtime v2](https://huggingface.co/adventists-ai/Sophon-Realtime-v2-29B) lists Apache-2.0 and supports duplex audio and image input. The official camera example runs at about one frame per second, and full precision needs about 80 GB. We have not confirmed the cost of a screenshot at every step or whether the internal cache can be reused for direct actions. [LFM3-Omni-2B](https://huggingface.co/LiquidAI/LFM3-Omni-2B) lists the custom `lfm1.0` license and is not an approved fully open-source candidate. Neither has performance data from this round.
 
-建议先冻结两塔和已对齐的投影，只给语言模型加 LoRA，在单卡以严格单行、结束位置、跨步目标保持和左右换位命中验收，再决定是否训练投影。仅八十亿参数语言部分若采用每参数 16 字节的全参优化状态就约 128 GB，尚未算激活和编码器；全参需分片、卸载或更改优化方案。没有在本轮测训练显存、训练吞吐或已训练导出物的任务质量。
+We recommend freezing both towers and the aligned projections first and adding LoRA only to the language model. On one GPU, check strict single-line output, termination position, target retention across steps, and hits after left/right swaps before deciding whether to train the projections. At 16 bytes per parameter for full-parameter optimization state, the eight-billion-parameter language component alone would require about 128 GB, before activations and encoders. Full-parameter training would require sharding, offloading, or a different optimization scheme. This round did not measure training memory, training throughput, or task quality from trained exports.
 
-## 证据范围
+## Scope of the evidence
 
-主实验组合版本为 `1e80ea2820aadf6dfff5cb42e52b449860a51cd6`，另取 `3cde85d0dff27e4dd208282b7cd44272d666b870` 的 `layout.py` 和 `f820feaec2ae49bd793df4e760be3e07a72a390d` 的 `minicpm_encoder.py`。特殊符号在线回退复验为 `a4e33f373c04afcd39be71c141f0ad2c267fb491` 加 `6628f6f88e69b5c2fad7b6579b5370b1e3f6c56b` 的上述两文件。均从提交归档组装并验证实际模块路径；不混算版本。速度、配对、原始生成词元、截断、控制符和失败日志保存在仓外 `gpu-lab/narch/results-NlMETa02/logs/`，实验脚本在同级实验区的 `remote/`，组合清单在各 `bundle-*/manifest`。模型按公开版本核对权重 SHA-256 和代码 Git blob 后离线加载。未改成绩单、任务或判分规则。
+The main experiment combined `1e80ea2820aadf6dfff5cb42e52b449860a51cd6` with `layout.py` from `3cde85d0dff27e4dd208282b7cd44272d666b870` and `minicpm_encoder.py` from `f820feaec2ae49bd793df4e760be3e07a72a390d`. The online fallback recheck for special symbols used `a4e33f373c04afcd39be71c141f0ad2c267fb491` plus both files above from `6628f6f88e69b5c2fad7b6579b5370b1e3f6c56b`. We assembled each configuration from commit archives and verified the actual module paths. We did not pool versions. Logs for timing, pairing, raw generated tokens, truncation, control symbols, and failures are outside the repository in `gpu-lab/narch/results-NlMETa02/logs/`. Experiment scripts are in `remote/` in the adjacent experiment area, and the component manifests are in each `bundle-*/manifest`. We verified weight SHA-256 hashes and code Git blobs against the public revision before loading the model offline. We did not change the scorecard, tasks, or scoring rules.
 
-## 限制解码能否让模型等对、点对、赶上下一拍
+## Can constrained decoding make the model wait, click correctly, and keep up with the next tick?
 
-**三组都没有点中目标。** 自由生成能提到目标，但没有合法命令；拒绝非法首词能赶上下一拍，因为每步都被拒绝；语法限制能生成可解析的命令，却在请求说完前就开始操作，纯静音时也一样。以下只判生成行，不执行桌面操作，没有客户端回报，不能当作桌面任务成功率。
+**None of the three conditions hit the target.** Free generation could name the target but produced no valid command. Rejecting invalid first tokens met the next tick's deadline because every step was rejected. Grammar constraints produced parseable commands, but the model started acting before the request ended and acted even in complete silence. The following results score generated lines only. There was no desktop execution or client feedback. These are not desktop task success rates.
 
-沿用未训练的 MiniCPM-o 4.5、持续分段布局、每步 200 毫秒、最多 48 个词元。主对照是同四条中英文录音各换两种按钮位置，八局 118 步；另有纯静音、换目标、换位置各四局，分别 64、79、59 步。换目标仍是拼接录音。没有新增独立语音样本。方括号沿用上文的 Wilson 95% 百分比区间；重复录音、画面和相邻步相关，区间只作方向性参考。
+We kept the untuned MiniCPM-o 4.5, the open-turn segmented layout, 200 ms steps, and a 48-token limit. The main comparison used the same four English and Chinese recordings with two button positions each, totaling eight episodes and 118 steps. We also ran four episodes each of silence, target switches, and position swaps, totaling 64, 79, and 59 steps, respectively. Target switches still used spliced recordings. We added no independent speech samples. Brackets give Wilson 95% intervals in percent as above. Reused recordings, images, and adjacent steps are correlated, so the intervals are directional only.
 
-### 同一前缀：只换解码规则，不把任何回答写回
+### Same prefix: change only decoding rules and write no responses back
 
-每步用同一份首词分数分三路，读完各自回滚。自由生成每次取全词表最高分；非法首词拒绝先看原始最高分，不在允许集合就停，不改选次优；语法限制从第一词起只在允许集合内选，后续仍可能截断。这里的「合法概率质量」是**限制前**全词表概率中，命令动词和 `<wait>` 的 14 个不同起始词元的概率之和，不是整行合法的概率。
+At each step we branched three ways from the same first-token scores and rolled each branch back after readout. Free generation always picks the highest score across the full vocabulary. First-token rejection checks the original top token and stops if it is not in the allowed set, without substituting the runner-up. Grammar-constrained decoding picks only from the allowed set starting at the first token, but can still truncate later. Here “valid probability mass” means the sum of the **pre-constraint** full-vocabulary probabilities of the 14 distinct tokens that can begin a command verb or `<wait>`. It is not the probability that the entire line will be valid.
 
-四种场景共 320 个观察前缀，原始首词全部是 `<think>`（320/320 [98.8,100]），没有一个合法。主对照 118 步的合法概率质量中位 / p90 仅 0.00539% / 0.02658%，八个完整录音边界为 0.00859% / 0.02658%。主对照限制后首词变为 `click` 62 次、`wait` 41 次、`<` 15 次。
+Across the four scenarios, the original first token was `<think>` for all 320 observation prefixes (320/320 [98.8,100]). None was valid. Over the 118 main-comparison steps, the median / p90 valid probability mass was only 0.00539% / 0.02658%. At the eight complete-recording boundaries it was 0.00859% / 0.02658%. After applying the constraint in the main comparison, the first token was `click` 62 times, `wait` 41 times, and `<` 15 times.
 
-| 主对照，每组 118 步 | 规范等待 | 受限推定等待 | 非法拒绝或截断 | 可解析操作 | 首个完整录音边界（八局） |
-|---|---:|---:|---|---|---|
-| 自由生成 | 0 | 0 | 73 行非法、45 行截断 | 0 | 8 行都只提对目标，但全非法 |
-| 非法首词拒绝 | 0 | 0 | 118 次首词拒绝 | 0 | 8 次拒绝 |
-| 语法限制 | 0 | 15 [7.9,19.9] | 39 行截断 [25.2,42.0] | 64 [45.3,63.0]：62 次单击、2 次定时暂停 | 3 次单击均未中，3 次推定等待，2 行截断 |
+| Main comparison, 118 steps per condition | Canonical waits | Waits inferred under constraints | Invalid, rejected, or truncated | Parseable actions | First complete-recording boundary (eight episodes) |
+|---|---|---|---|---|---|
+| Free generation | 0 | 0 | 73 invalid lines, 45 truncated | 0 | All 8 lines mentioned only the correct target, but all were invalid |
+| Invalid first-token rejection | 0 | 0 | 118 first-token rejections | 0 | 8 rejections |
+| Grammar constraints | 0 | 15 [7.9,19.9] | 39 truncated lines [25.2,42.0] | 64 [45.3,63.0]: 62 single clicks, 2 timed pauses | 3 single clicks, all misses; 3 inferred waits; 2 truncated lines |
 
-- 规范等待必须完整生成 `<wait>` 和结束符，三组各 0/320 [0,1.2]。受限时选到 `<` 就停止并推定等待；在全部 33 个这样的前缀上，另固定该首词再自由续写，33/33 [89.6,100] 都带额外语音控制标记，仍非规范等待。非法回退也不算等待。`wait` 加时长则是发给电脑的暂停命令，按判分器计操作。
-- 主对照语法限制在完整请求前已有 35/70 [38.6,61.4] 步给出操作，完整边界及随后五步合计 29/48 [46.3,73.0] 步给出单击；全部 62 次单击都落在两个按钮之外。三组首条操作严格命中各 0/8 [0,32.4]。纯静音时，自由生成和首词拒绝均无操作，语法限制有 47/64 [61.5,82.7] 步给出操作（40 次单击、5 次双击、2 次定时暂停）。这些只是同前缀下的候选，不能从这组读出实际排队时间。
+- A canonical wait requires complete generation of `<wait>` and the terminator. All three conditions scored 0/320 [0,1.2] each. Under constraints, selecting `<` stops generation and implies a wait. In a separate check on all 33 such prefixes, we fixed that first token and let the model continue freely. All 33/33 [89.6,100] included an extra speech control marker and were still not canonical waits. Invalid-output fallbacks do not count as waits either. A `wait` followed by a duration is a pause command sent to the computer and counts as an action under the scorer.
+- In the main comparison, grammar constraints produced actions on 35/70 [38.6,61.4] steps before the request was complete and single clicks on 29/48 [46.3,73.0] steps across the complete boundary and the next five steps. All 62 single clicks landed outside both buttons. Strict hits on the first action were 0/8 [0,32.4] in each condition. In silence, free generation and first-token rejection produced no actions, while grammar constraints produced actions on 47/64 [61.5,82.7] steps (40 single clicks, 5 double clicks, and 2 timed pauses). These are only candidates from identical prefixes. This comparison does not give actual queue times.
 
-### 真实时钟：每组独立回放，合法命令写回本局历史
+### Real clock: replay each condition independently and write valid commands into episode history
 
-三组 320 步的采样截止、音频和新图哈希逐步对齐。与上面的同前缀对照逐项核对合法首词分数和生成词元，自由生成、首词拒绝各 320 步一致，语法限制仅在各局首次提交命令之前及该步共 27 步能这样比较，27 步均一致。此后观察相同，历史不同：主对照首次提交后的 108 个采样位置，若不写回，合法概率质量中位为 0.00624%；写回后为 99.71%，原始首词已有 107/108 [94.9,99.8] 是 `click` 或 `wait`。这不能解释为更会选目标。
+Sampling cutoffs and audio and new-image hashes matched step by step across all 320 steps in the three conditions. We checked valid first-token scores and generated tokens against the same-prefix comparison above. Free generation and first-token rejection matched on all 320 steps each. Grammar constraints were comparable only up to and including the first command committed in each episode, totaling 27 steps. All 27 matched. After that, observations remained the same but histories differed. At the 108 sampling points after the first commit in the main comparison, median valid probability mass was 0.00624% without writeback and 99.71% with writeback. With writeback, the unconstrained first token was already `click` or `wait` in 107/108 [94.9,99.8] cases. This does not imply better target selection.
 
-- **主对照**：自由生成和首词拒绝仍分别是 73 行非法加 45 行截断、118 次拒绝，均无动作。语法限制没有推定等待，5 行截断，113/118 [90.5,98.2] 步生成操作。八局都提前操作，合计 65/70 [84.3,96.9] 步（52 次单击、13 次暂停）；完整边界及随后五步是 36 次单击、12 次暂停。共 88 次单击仍全落在两个按钮之外，三组严格命中各 0/8 [0,32.4]。
-- **静音误动作**：自由生成、首词拒绝各 0/64 步、0/4 局 [0,49.0]；语法限制 48/64 步 [63.2,84.0]、4/4 局 [51.0,100]。其中 47 次单击分布在 3/4 局 [30.1,95.4]，另有一次定时暂停。
+- **Main comparison**: free generation still produced 73 invalid lines and 45 truncated lines, and first-token rejection still produced 118 rejections. Neither produced actions. Grammar constraints yielded no inferred waits, 5 truncated lines, and actions on 113/118 [90.5,98.2] steps. All eight episodes had early actions, totaling 65/70 [84.3,96.9] steps (52 single clicks and 13 pauses). At the complete boundary and over the next five steps, there were 36 single clicks and 12 pauses. All 88 single clicks again landed outside both buttons. Strict hits were 0/8 [0,32.4] in each condition.
+- **Unintended actions in silence**: free generation and first-token rejection each produced actions on 0/64 steps and in 0/4 episodes [0,49.0]. Grammar constraints produced actions on 48/64 steps [63.2,84.0] and in 4/4 episodes [51.0,100]. These included 47 single clicks across 3/4 episodes [30.1,95.4] and one timed pause.
 
-| 主对照 | 推理 | 开始前排队 | 截止至完成（含排队） | 含排队超过 200 毫秒 | 录音结束至完整边界这一步完成 |
+| Main comparison | Inference | Queue before start | Cutoff to completion (including queueing) | Over 200 ms including queueing | End of recording to completion of the first full-input step |
 |---|---:|---:|---:|---:|---:|
-| 自由生成 | 775 / 844 | 3888 / 7084 | 4721 / 7863 | 118/118 [96.8,100] | 5794 / 6344 |
-| 非法首词拒绝 | 42 / 42 | 0.08 / 0.08 | 42 / 42 | 0/118 [0,3.2] | 75 / 154 |
-| 语法限制 | 215 / 235 | 224 / 991 | 442 / 1225 | 116/118 [94.0,99.5] | 483 / 1284 |
+| Free generation | 775 / 844 | 3888 / 7084 | 4721 / 7863 | 118/118 [96.8,100] | 5794 / 6344 |
+| Invalid first-token rejection | 42 / 42 | 0.08 / 0.08 | 42 / 42 | 0/118 [0,3.2] | 75 / 154 |
+| Grammar constraints | 215 / 235 | 224 / 991 | 442 / 1225 | 116/118 [94.0,99.5] | 483 / 1284 |
 
-耗时为毫秒，中位 / p90，前三列各 118 步，末列各八局；先逐步相减再取最近秩。末列从实际录音末尾算，含等到采样边界的时间。语法限制只算推理有 93/118 [70.6,85.2] 步超时；八个完整边界均生成操作（六次误点、两次暂停），另两组只完成了非法生成或拒绝。**三组均无首次正确点击时延样本。**
+Times are in milliseconds, median / p90, with 118 steps per condition in the first three timing columns and eight episodes per condition in the last column. We computed differences per step before taking nearest ranks. The last column starts at the actual end of the recording and includes the wait for the sampling boundary. With grammar constraints, inference alone exceeded the deadline on 93/118 [70.6,85.2] steps. All eight complete boundaries produced actions (six incorrect clicks and two pauses). The other two conditions completed only invalid generations or rejections. **None of the three conditions yielded a latency sample for a first correct click.**
 
-**过时与超时分开计。** 换目标、换位置均以 1.4 秒为变化点，每种场景各四局、28 个旧输入步。截止不晚于变化点、完成却晚于变化点才算跨过变化；其中生成的操作才算过时操作。两个场景的计数恰好相同，以下各自计算，不合并：自由生成跨过 24/28 [68.5,94.3]，首词拒绝跨过 4/28 [5.7,31.5]，两者过时操作均为 0/28 [0,12.1]；语法限制跨过 14/28 [32.6,67.4]，全部是过时单击。每种场景完整请求边界及随后五步各 24 步，语法限制均为 24/24 [86.2,100] 次误点，另两组无动作。
+**Count stale outputs separately from deadline misses.** Both target switches and position swaps used a change point of 1.4 seconds, with four episodes and 28 old-input steps per scenario. A step straddles the change only if its cutoff was at or before the change but it finished afterward. Only actions generated on such steps count as stale actions. The counts happened to match across the two scenarios. The following figures apply to each separately, not pooled: free generation straddled the change on 24/28 [68.5,94.3] steps, first-token rejection on 4/28 [5.7,31.5], and both produced 0/28 [0,12.1] stale actions. Grammar constraints straddled the change on 14/28 [32.6,67.4] steps, all stale single clicks. Each scenario had 24 steps across the complete-request boundary and the following five steps. Grammar constraints produced incorrect clicks on 24/24 [86.2,100] steps in each scenario. The other two conditions produced no actions.
 
-### 本轮证据
+### Evidence for this round
 
-仓外 `decode-*-trials.jsonl`，SHA-256 `d442199885b38252e74a2b7742d6eb8a0f726205227092a81c6c5febb002f05b`，与同批预检日志一致。归档清单对应 `cc561829f17aa7aed9c5229a2957ab163c40fac6` 的 `server/`，入口 `server/tools/native_decode.py`，计时和命中规则见 `server/tools/native_clock.py`。记录首行的模型版本与上文固定版本一致，PyTorch 2.8.0+cu128，单张 RTX PRO 6000 Blackwell Server Edition，驱动 580.196.07；单会话，按独占条件启动（`machine_time.log` 记录启动时显存空闲，同批预检日志无其他计算进程），未逐步采集共用情况。这里只离线复核已有记录，未补跑推理，也未更改训练、推理接口或判分。
+The out-of-repository `decode-*-trials.jsonl` has SHA-256 `d442199885b38252e74a2b7742d6eb8a0f726205227092a81c6c5febb002f05b`, matching the preflight log from the same batch. The archive manifest corresponds to `server/` at `cc561829f17aa7aed9c5229a2957ab163c40fac6`. The entry point is `server/tools/native_decode.py`; see `server/tools/native_clock.py` for timing and hit rules. The model revision on the first line of the record matches the pinned revision above. The run used PyTorch 2.8.0+cu128, one RTX PRO 6000 Blackwell Server Edition, driver 580.196.07, and a single session. It started under exclusive-use conditions (`machine_time.log` recorded free GPU memory at startup, and the same batch's preflight log showed no other compute processes). GPU sharing was not sampled at each step. We only rechecked existing records offline here. We did not rerun inference or change training, the inference interface, or scoring.

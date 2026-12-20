@@ -6,7 +6,7 @@ December 15, 2026 · [Session engine](../design/session-engine.md) · [Direct AP
 
 ## Matched screen and spoken requests
 
-We used a 1,280 × 800 generated email draft, the same [OpenDive instructions](../../macos/Sources/OpenDiveCore/Session/Persona.swift) and a blank transcript. The two macOS voices spoke “Point to the Send button on screen. Don't click anything.” (Samantha) and “请指一下屏幕上的发送按钮。不要点击。” (Tingting). The screen and voice were synthetic. No tools, mouse events or audio playback were enabled in the probes.
+We used a 1,280 × 800 generated email draft, the same [OpenDive instructions](../../macos/Sources/OpenDiveCore/Session/Persona.swift) and a blank transcript. The two macOS voices spoke “Point to the Send button on screen. Don't click anything.” (Samantha) and the Chinese equivalent of “Please point to the Send button on the screen. Don't click.” (Tingting). The screen and voice were synthetic. No tools, mouse events or audio playback were enabled in the probes.
 
 The first image had a 100 × 40 px blue Send button near the top right. The second placed a 64 × 32 px Send button near the lower left with a gray Save button 12 px to its right. On the 0–1000 command grid the first button was centered at about (898, 100). The second occupied **100 ≤ x < 150, 880 ≤ y < 920**. We counted a hit only for a single point on Send and no other commands.
 

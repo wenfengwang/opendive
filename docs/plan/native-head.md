@@ -1,129 +1,129 @@
-# 200 毫秒交错输入输出：一张卡、一个模型、三种动作读法
+# Interleaved input and output every 200 ms: one GPU, one model, three action readouts
 
-**并行分类头值得进入下一轮训练，不是可以上线的点击器。** 在换图且强制点击的对照里，从本步采样截止到动作可发、历史写完，中位数分别是 52、71 毫秒；紧凑词元是 85、102 毫秒，原文本是 250、267 毫秒。这只说明能否赶上下一拍。独立回放四条录音、各换两种位置，三种读法都是 0/8 严格命中。两个仅用合成步拟合的新头都在尚未听到请求时就生成了错误点击。
+**The parallel classification head merits another round of training. It is not ready to click on a user's behalf.** In the control with a new image and a forced click, the median times from the step's sampling cutoff to action readiness and to completion of history writeback were 52 and 71 ms, respectively. Compact tokens took 85 and 102 ms, and the original text readout took 250 and 267 ms. This tells us only whether the model can keep up with the next tick. In independent replay of four recordings with two target positions each, all three readouts scored 0/8 strict hits. Both new heads, fitted only on synthetic steps, generated incorrect clicks before hearing the request.
 
-只借鉴 [Thinking Machines 的 Interaction Models](https://thinkingmachines.ai/blog/interaction-models/) 按时间交替接收和生成的思路。音频、图像和动作都用同一份 MiniCPM-o 4.5，没有第二个后台模型、语音转写、轮次裁判或独立定位器。没有改默认服务、训练管线、评分器或成绩单。
+We borrow only the idea of alternating input and generation over time from [Thinking Machines' Interaction Models](https://thinkingmachines.ai/blog/interaction-models/). Audio, images, and actions all use the same instance of MiniCPM-o 4.5. There is no second model in the background, speech transcription, turn judge, or separate localizer. We did not change the default service, training pipeline, scorer, or scorecard.
 
-## 同一观察流如何读出动作
+## Reading actions from the same observation stream
 
-每局先放系统前缀，开启用户消息。每步只读本步收到的 3,200 个 16 kHz 样本、新画面和已经到达的结果。声音独立编码，每步一对音频标记、两个投影位置；画面只在更新时送入。用 `MiniCPMEncoder` 的持续分段布局，把新位置追加进语言模型的键值缓存。训练取特征和推理都走 `native_action.py` 的 `Policy.decide`；只有采集训练特征和强制定长时，才在算出预测后用指定值替代它。没有把本步答案提前放进观察。
+Each episode starts with a system prefix and an open user message. Each step reads only the 3,200 samples at 16 kHz received in that step, any new image, and results that have already arrived. Audio is encoded independently, with one pair of audio markers and two projected positions per step. Images are passed in only when they change. The open-turn segmented layout in `MiniCPMEncoder` appends new positions to the language model's key-value (KV) cache. Both training feature collection and inference use `Policy.decide` in `native_action.py`. Only when collecting training features or forcing a fixed output length do we substitute a specified value, and only after computing the prediction. The current step's answer is never included in its observation.
 
-- **原文本（R0）**：沿用持续分段的读出规则，临时结束用户消息、开启助手消息，逐词生成并严格校验一行。等待含结束符共四词元，`click 512,300` 共十词元。等待或非法退回观察边界，合法操作保留读出后缀、命令和结束符，下一步重开用户消息。这里是实验重放，不走在线引擎。等待已知要被丢弃，不再把最后一个结束符送进模型做一次无用的前向；不可与历史报告的定长测法混算。
-- **紧凑词元（R1）**：在最后一个观察位置上，用三行新输出权重选择等待、点击或转文本。等待一个词元，不回写。点击把类型作为下一输入，预测横坐标，再输入横坐标预测纵坐标。两轴各有独立的 1,001 行，取值 0 到 1000。类型、横、纵使用互不重叠的实验词元，单独查表，不修改原分词器。拿到纵坐标已可发，再把它送入模型，才算历史写完。
-- **并行分类（R2）**：在同一个观察末位置的隐藏向量上，同时算类型、横、纵三个分类分布。只有点击使用坐标；等待不回写。一次主干前向就能给出点击，但不是一次前向就能接下一步：点击仍把同一组紧凑词元一次批量写回，耗时单列。两轴互不依赖，多个候选目标时可能把一个目标的横坐标和另一个的纵坐标拼在一起。
-- 两个新读法都不因等待或点击切换角色。`type` 与 `say` 走文本分支，仍由原词表自回归生成整行和结束符，最多 48 词元。这里只验证两条强制行能正确往返，没训练主动转文本或长文本生成。不能把点击速度套在文本上。
+- **Original text (R0)** follows the open-turn segmented readout rules. Temporarily close the user message, open an assistant message, generate one line token by token, and validate it strictly. A wait takes four tokens including the terminator; `click 512,300` takes ten. A wait or an invalid output rolls back to the observation boundary. A valid action retains the readout suffix, command, and terminator, and the next step reopens the user message. This is experimental replay, not the online engine. Since we know a wait will be discarded, we skip the redundant forward pass that would feed its final terminator back to the model. Do not pool these measurements with fixed-length timings in earlier reports.
+- **Compact tokens (R1)** use three new rows of output weights at the final observation position to choose between waiting, clicking, and switching to text. A wait takes one token and is not written back. For a click, feed the type as the next input to predict x, then feed x to predict y. Each axis has its own 1,001 rows for values from 0 to 1000. Type, x, and y use disjoint experimental tokens with separate lookups, leaving the original tokenizer unchanged. The click is ready to send as soon as y is available. History writeback finishes only after y has been fed back to the model.
+- **Parallel classification (R2)** computes three distributions over type, x, and y simultaneously from the hidden vector at the same final observation position. Only clicks use coordinates. Waits are not written back. One backbone forward pass yields a click, but does not make the model ready for the next step: a click still writes the same compact tokens back in one batch, timed separately. Since the axes are independent, the head may combine the x coordinate of one candidate target with the y coordinate of another.
+- Neither new readout switches roles for a wait or a click. `type` and `say` use the text branch, which still generates the full line and terminator autoregressively from the original vocabulary, up to 48 tokens. We verified only that two forced lines round-tripped correctly. We did not train the model to switch to text on its own or generate long text. Click timings do not apply to text.
 
-## 固定输出成本：什么时候可发，什么时候能接下一拍
+## Fixed-output costs: when can we send, and when can we take the next step?
 
-单会话独占 RTX PRO 6000 Blackwell Server Edition，驱动 580.196.07，BF16 主干，PyTorch 2.8.0+cu128、Transformers 4.51.0。两幅 1280×720 合成画面、纯音。六个回放块，每块三种读法按轮换顺序运行。每种先同样预热四步，再重置缓存测 20 步，循环「换图等待、原图点击、换图点击、原图等待」。每种共 120 步，每格 30 步。逐步比对声音、画面哈希、截止时刻和指定输出。每次照常前向、取最大值、同步设备，强制输出不是事后按词元数估时。三个读法的实际观察相同，历史长度不同：文本最长 1,056 位置，另两种各 896。没有长窗口重建、客户端、网络或桌面执行。
+A single session had exclusive use of an RTX PRO 6000 Blackwell Server Edition, driver 580.196.07, with a BF16 backbone, PyTorch 2.8.0+cu128, and Transformers 4.51.0. Inputs were two synthetic 1280×720 images and a pure tone. We ran six replay blocks, rotating the order of the three readouts in each block. Each readout had the same four warm-up steps, followed by a cache reset and 20 measured steps cycling through “new image, wait; same image, click; new image, click; same image, wait.” That gives 120 steps per readout and 30 per cell. We checked audio and image hashes, cutoffs, and prescribed outputs step by step. Each step ran the normal forward pass, argmax, and device synchronization. We did not estimate forced-output timings from token counts after the fact. The three readouts saw identical observations but had different history lengths: up to 1,056 positions for text and 896 each for the other two. There was no long-window rebuild, client, network, or desktop execution.
 
-时钟每 200 毫秒给一次机会，积压不跳步。排队是开工减采样截止；可发是读出、同步及动作校验完成；写完是所有持久动作都已追加或临时分支已撤销、设备再次同步。最后一步也写完才停止。下表后两个耗时都从**采样截止**起算，含排队；等待的「可发」指已能确定不发。每格为中位数 / 第 90 百分位，单位毫秒，按未舍入样本的最近秩计算。超时按原值严格大于 200 毫秒。
+The clock offers a decision every 200 ms, without skipping steps when work backs up. Queue time is the start of work minus the sampling cutoff. An action is ready to send once readout, synchronization, and action validation finish. Writeback is complete when all persistent actions have been appended or the temporary branch has been rolled back, and the device has synchronized again. The run stops only after writeback for the last step. The last two durations below both start at the **sampling cutoff** and include queueing. For a wait, “ready” means we know there is nothing to send. Each cell gives the median / 90th percentile in milliseconds, using nearest ranks on unrounded samples. A deadline miss means the raw duration strictly exceeded 200 ms.
 
-| 读法 | 画面 | 指定输出 | 排队 | 可发 | 写完 | 超时次数（可发 / 写完） |
+| Readout | Image | Forced output | Queue | Ready | Writeback complete | Deadline misses (ready / writeback complete) |
 |---|---|---|---:|---:|---:|---:|
-| 原文本 | 原图 | 等待 | 68.28 / 79.61 | 165.8 / 180.6 | 165.9 / 180.8 | 0 / 0 |
-| 原文本 | 换图 | 等待 | 0.08 / 0.08 | 125.0 / 128.2 | 125.2 / 128.3 | 0 / 0 |
-| 原文本 | 原图 | 点击 | 0.07 / 0.08 | 202.1 / 207.4 | 218.9 / 224.5 | 24 / 30 |
-| 原文本 | 换图 | 点击 | 18.96 / 24.55 | 249.6 / 260.6 | 266.5 / 277.9 | 30 / 30 |
-| 紧凑词元 | 原图 | 等待 | 0.07 / 0.08 | 23.5 / 24.4 | 23.5 / 24.4 | 0 / 0 |
-| 紧凑词元 | 换图 | 等待 | 0.07 / 0.08 | 51.9 / 55.4 | 51.9 / 55.4 | 0 / 0 |
-| 紧凑词元 | 原图 | 点击 | 0.07 / 0.08 | 57.2 / 58.8 | 74.0 / 76.1 | 0 / 0 |
-| 紧凑词元 | 换图 | 点击 | 0.07 / 0.08 | 85.4 / 87.1 | 102.2 / 104.3 | 0 / 0 |
-| 并行分类 | 原图 | 等待 | 0.07 / 0.08 | 23.6 / 24.5 | 23.6 / 24.5 | 0 / 0 |
-| 并行分类 | 换图 | 等待 | 0.07 / 0.08 | 52.0 / 56.0 | 52.0 / 56.0 | 0 / 0 |
-| 并行分类 | 原图 | 点击 | 0.07 / 0.08 | 23.6 / 24.4 | 42.1 / 44.1 | 0 / 0 |
-| 并行分类 | 换图 | 点击 | 0.07 / 0.08 | 51.9 / 52.7 | 70.9 / 72.5 | 0 / 0 |
+| Original text | Same | Wait | 68.28 / 79.61 | 165.8 / 180.6 | 165.9 / 180.8 | 0 / 0 |
+| Original text | New | Wait | 0.08 / 0.08 | 125.0 / 128.2 | 125.2 / 128.3 | 0 / 0 |
+| Original text | Same | Click | 0.07 / 0.08 | 202.1 / 207.4 | 218.9 / 224.5 | 24 / 30 |
+| Original text | New | Click | 18.96 / 24.55 | 249.6 / 260.6 | 266.5 / 277.9 | 30 / 30 |
+| Compact tokens | Same | Wait | 0.07 / 0.08 | 23.5 / 24.4 | 23.5 / 24.4 | 0 / 0 |
+| Compact tokens | New | Wait | 0.07 / 0.08 | 51.9 / 55.4 | 51.9 / 55.4 | 0 / 0 |
+| Compact tokens | Same | Click | 0.07 / 0.08 | 57.2 / 58.8 | 74.0 / 76.1 | 0 / 0 |
+| Compact tokens | New | Click | 0.07 / 0.08 | 85.4 / 87.1 | 102.2 / 104.3 | 0 / 0 |
+| Parallel classification | Same | Wait | 0.07 / 0.08 | 23.6 / 24.5 | 23.6 / 24.5 | 0 / 0 |
+| Parallel classification | New | Wait | 0.07 / 0.08 | 52.0 / 56.0 | 52.0 / 56.0 | 0 / 0 |
+| Parallel classification | Same | Click | 0.07 / 0.08 | 23.6 / 24.4 | 42.1 / 44.1 | 0 / 0 |
+| Parallel classification | New | Click | 0.07 / 0.08 | 51.9 / 52.7 | 70.9 / 72.5 | 0 / 0 |
 
-超时率的 Wilson 95% 区间：0/30 为 0% [0, 11.4]，24/30 为 80% [62.7, 90.5]，30/30 为 100% [88.6, 100]。对换图点击，以六块为单位有放回抽样 1,000 次，以下是 95% 百分位区间（毫秒）。只有一张卡、六个重复短块，相邻步相关，区间只描述本次运行的波动。
+Wilson 95% intervals for the deadline miss rate: 0/30 is 0% [0, 11.4], 24/30 is 80% [62.7, 90.5], and 30/30 is 100% [88.6, 100]. For clicks with a new image, we resampled the six blocks with replacement 1,000 times. The table gives the resulting 95% percentile intervals in milliseconds. With just one GPU, six short repeated blocks, and correlated adjacent steps, these intervals describe only the variation in this run.
 
-| 读法 | 可发中位 | 可发第 90 百分位 | 写完中位 | 写完第 90 百分位 |
+| Readout | Ready, median | Ready, 90th percentile | Writeback complete, median | Writeback complete, 90th percentile |
 |---|---|---|---|---|
-| 原文本 | [247.82, 251.55] | [259.87, 261.45] | [264.73, 268.61] | [277.11, 278.71] |
-| 紧凑词元 | [85.06, 85.56] | [86.44, 87.24] | [101.93, 102.46] | [103.55, 104.49] |
-| 并行分类 | [51.71, 51.93] | [52.55, 52.83] | [70.70, 70.96] | [72.43, 72.59] |
+| Original text | [247.82, 251.55] | [259.87, 261.45] | [264.73, 268.61] | [277.11, 278.71] |
+| Compact tokens | [85.06, 85.56] | [86.44, 87.24] | [101.93, 102.46] | [103.55, 104.49] |
+| Parallel classification | [51.71, 51.93] | [52.55, 52.83] | [70.70, 70.96] | [72.43, 72.59] |
 
-### 把算力和队列拆开
+### Separating compute time from queue time
 
-下表每格仍是 30 步的中位 / 第 90 百分位，毫秒。编码含构造观察和两座输入塔，预填指主干处理新增观察，读出到动作可发，提交到缓存可复用。总计从开工算起，**不含排队**，直接对逐步总耗时取分位数，不是各列相加。
+Each cell again gives the median / 90th percentile in milliseconds over 30 steps. Encoding includes observation construction and both input towers. Prefill is the backbone processing the new observation. Readout ends when the action is ready to send, and commit ends when the cache is reusable. The total starts when work begins and **excludes queueing**. Its percentiles come directly from per-step totals, not from adding the columns.
 
-| 读法 | 画面与指定输出 | 编码 | 预填 | 读出 | 提交 | 总计 |
+| Readout | Image and forced output | Encoding | Prefill | Readout | Commit | Total |
 |---|---|---:|---:|---:|---:|---:|
-| 原文本 | 原图等待 | 4.3 / 4.3 | 19.8 / 20.9 | 73.6 / 75.8 | 0.13 / 0.13 | 97.9 / 101.1 |
-| 原文本 | 换图等待 | 29.8 / 31.1 | 21.5 / 25.9 | 73.1 / 75.1 | 0.13 / 0.13 | 125.1 / 128.2 |
-| 原文本 | 原图点击 | 4.3 / 4.4 | 19.0 / 20.1 | 178.7 / 182.9 | 16.9 / 17.2 | 218.9 / 224.4 |
-| 原文本 | 换图点击 | 29.8 / 29.8 | 21.3 / 22.6 | 179.6 / 183.7 | 16.9 / 17.3 | 247.6 / 253.1 |
-| 紧凑词元 | 原图等待 | 4.3 / 4.4 | 19.0 / 19.9 | 0.12 / 0.13 | 0.01 / 0.01 | 23.5 / 24.3 |
-| 紧凑词元 | 换图等待 | 29.8 / 29.9 | 21.8 / 25.5 | 0.13 / 0.14 | 0.01 / 0.01 | 51.8 / 55.3 |
-| 紧凑词元 | 原图点击 | 4.3 / 4.4 | 18.8 / 19.8 | 34.0 / 34.7 | 16.9 / 17.2 | 74.0 / 76.0 |
-| 紧凑词元 | 换图点击 | 29.8 / 30.0 | 21.3 / 22.4 | 34.0 / 34.7 | 16.9 / 17.2 | 102.2 / 104.3 |
-| 并行分类 | 原图等待 | 4.3 / 4.3 | 19.1 / 19.9 | 0.22 / 0.23 | 0.01 / 0.01 | 23.6 / 24.4 |
-| 并行分类 | 换图等待 | 29.8 / 30.0 | 21.8 / 25.9 | 0.23 / 0.24 | 0.01 / 0.01 | 51.9 / 55.9 |
-| 并行分类 | 原图点击 | 4.3 / 4.4 | 18.8 / 19.8 | 0.36 / 0.38 | 18.6 / 19.7 | 42.1 / 44.1 |
-| 并行分类 | 换图点击 | 29.8 / 30.1 | 21.5 / 22.4 | 0.35 / 0.37 | 19.0 / 19.9 | 70.8 / 72.5 |
+| Original text | Same, wait | 4.3 / 4.3 | 19.8 / 20.9 | 73.6 / 75.8 | 0.13 / 0.13 | 97.9 / 101.1 |
+| Original text | New, wait | 29.8 / 31.1 | 21.5 / 25.9 | 73.1 / 75.1 | 0.13 / 0.13 | 125.1 / 128.2 |
+| Original text | Same, click | 4.3 / 4.4 | 19.0 / 20.1 | 178.7 / 182.9 | 16.9 / 17.2 | 218.9 / 224.4 |
+| Original text | New, click | 29.8 / 29.8 | 21.3 / 22.6 | 179.6 / 183.7 | 16.9 / 17.3 | 247.6 / 253.1 |
+| Compact tokens | Same, wait | 4.3 / 4.4 | 19.0 / 19.9 | 0.12 / 0.13 | 0.01 / 0.01 | 23.5 / 24.3 |
+| Compact tokens | New, wait | 29.8 / 29.9 | 21.8 / 25.5 | 0.13 / 0.14 | 0.01 / 0.01 | 51.8 / 55.3 |
+| Compact tokens | Same, click | 4.3 / 4.4 | 18.8 / 19.8 | 34.0 / 34.7 | 16.9 / 17.2 | 74.0 / 76.0 |
+| Compact tokens | New, click | 29.8 / 30.0 | 21.3 / 22.4 | 34.0 / 34.7 | 16.9 / 17.2 | 102.2 / 104.3 |
+| Parallel classification | Same, wait | 4.3 / 4.3 | 19.1 / 19.9 | 0.22 / 0.23 | 0.01 / 0.01 | 23.6 / 24.4 |
+| Parallel classification | New, wait | 29.8 / 30.0 | 21.8 / 25.9 | 0.23 / 0.24 | 0.01 / 0.01 | 51.9 / 55.9 |
+| Parallel classification | Same, click | 4.3 / 4.4 | 18.8 / 19.8 | 0.36 / 0.38 | 18.6 / 19.7 | 42.1 / 44.1 |
+| Parallel classification | New, click | 29.8 / 30.1 | 21.5 / 22.4 | 0.35 / 0.37 | 19.0 / 19.9 | 70.8 / 72.5 |
 
-原文本的原图等待之所以比换图等待更晚完成，是因为它紧跟两次超时点击，不能据此说换图更快。去掉排队，换图仍需多做画面编码。并行头最明显的收益来自省掉两次串行主干解码，不是忽略了写回。
+With the original text readout, waits on an unchanged image finished later than waits on a new image because they immediately followed two clicks that missed their deadlines. This does not mean changing the image is faster. Excluding queue time, a new image still requires extra encoding. The clearest gain from the parallel head comes from eliminating two serial backbone decoding passes, not from ignoring writeback.
 
-## 合成步只验证能不能训、能不能重载
+## Synthetic steps test only whether the heads can be trained and reloaded
 
-四个深底黄圆页面，各自三个带标步：静音等待、纯音点击、收到结果后静音等待。坐标和音高各异。共 12 步、4 次点击。只用这些步计算特征中心和交叉熵，底座和输入词元表冻结，只训练三组线性输出权重和偏置。等待词元的输入向量初始化为原 `<wait>` 三个词元的嵌入均值；坐标输入表按底座嵌入尺度随机初始化。紧凑词元在真实点击类型、真实横坐标之后依次取下一项的训练特征；并行头都从同一观察末位取特征。坐标损失仅在点击步计算。独立评测的录音、任务文字、页面和标签都没进拟合或超参数选择。
+Four pages each showed a yellow circle on a dark background. Each had three labeled steps: wait in silence, click on a pure tone, then wait in silence after receiving the result. Coordinates and pitches varied across pages. There were 12 steps and 4 clicks in total. We used only these steps to compute the feature center and cross-entropy. We froze the base model and input token tables, training only three sets of linear output weights and biases. We initialized the wait token's input vector to the mean of the embeddings of the three original `<wait>` tokens and randomly initialized the coordinate input tables at the scale of the base embeddings. For compact tokens, we collected training features for each next prediction after the ground-truth click type and then the ground-truth x coordinate. All parallel heads took features from the same final observation position. Coordinate loss applied only to click steps. The independent evaluation recordings, task text, pages, and labels played no part in fitting or hyperparameter selection.
 
-| 读法 | 首步权重梯度范数（类型、横、纵） | 初始交叉熵 | 100 次更新后交叉熵 |
+| Readout | First-step weight gradient norms (type, x, y) | Initial cross-entropy | Cross-entropy after 100 updates |
 |---|---|---|---|
-| 紧凑词元 | 0.316、0.500、0.500 | 1.089、6.899、6.901 | 0.000508、0.000039、0.000079 |
-| 并行分类 | 0.316、0.500、0.500 | 1.089、6.910、6.891 | 0.000522、0.000103、0.000104 |
+| Compact tokens | 0.316, 0.500, 0.500 | 1.089, 6.899, 6.901 | 0.000508, 0.000039, 0.000079 |
+| Parallel classification | 0.316, 0.500, 0.500 | 1.089, 6.910, 6.891 | 0.000522, 0.000103, 0.000104 |
 
-两种读法在同一训练集上自由复跑都是 12/12 行一致，4/4 次点击横纵绝对误差均为零。描述性 Wilson 95% 区间分别 [75.7, 100]、[51.0, 100]%。换新输出头加载导出的布局与 `safetensors`，参数、缓冲逐值相等；重载前后和教师强制路径的标签词元、写回、缓存长度与命令一致。这个小样本只证明输出层可以记住它，不代表理解指令或能定位新页面。
+In free-running replay on that same training set, both readouts matched 12/12 lines and had zero absolute error on both axes for 4/4 clicks. The descriptive Wilson 95% intervals were [75.7, 100] and [51.0, 100]%, respectively. We loaded the exported layout and `safetensors` into fresh output heads. Parameters and buffers matched value for value. Label tokens, writebacks, cache lengths, and commands agreed before and after reload and on the teacher-forced path. This small sample shows only that the output layer can memorize it, not that the model understands instructions or can locate targets on new pages.
 
-## 独立录音：语义与可执行动作分开判
+## Independent recordings: scoring semantics separately from executable actions
 
-使用[持续分段实验](native-arch.md)的四条固定录音，英文目标为 Send、Reset，中文为结算、保持登录。每条换两种左右位置。先固定为同一份 16 kHz 音轨，前置 400 毫秒静音，尾部补齐到 200 毫秒，再观察五个静音步。每局清空历史。每一拍都决策，包括说话中和静音；排队时仍只切本拍的声音副本。模型不知道哪一步包含完整请求，任务信息只进事后判分。八局合计 118 步，只有四条独立录音，所有结论都只是方向性。
+We used the four fixed recordings from the [open-turn segmented experiment](native-arch.md). The English requests targeted Send and Reset. The other two requests were spoken in Chinese and targeted Chinese labels meaning “Checkout” and “Stay signed in.” Each recording was tested with the target on the left and on the right. We used the same fixed 16 kHz audio track for both layouts, prepended 400 ms of silence, padded the end to a 200 ms boundary, then observed five more silent steps. History was cleared for each episode. The model made a decision at every tick, including during speech and silence. Even when work queued up, the model received a copy of only that tick's audio. It did not know which step contained the complete request. Task information was used only for scoring afterward. The eight episodes totaled 118 steps but used only four independent recordings, so all findings are directional.
 
-**语义对照**固定同一底座、同一文本读出。每步临时开启助手读出，取自由生成原文，随后全部撤销，持久历史始终留在一个用户回合内。分别不加东西、加一个新等待词元、加三个原文本 `<wait>` 词元，不加角色或结束标记。这是人为控制的历史，不是声称模型主动选择等待。只在首个包含完整录音的边界，判原文是否明确提及所求按钮且没有提及另一按钮；非法解释也能在这一项得分。
+**Semantic control.** We held the base model and text readout fixed. At each step we temporarily opened an assistant readout, collected the raw free-running output, then rolled it all back, keeping the persistent history within one user turn. We appended either nothing, one new wait token, or the three original text tokens for `<wait>`, without role markers or terminators. This was a controlled history, not a claim that the model chose to wait. Only at the first boundary containing the complete recording did we score whether the raw output explicitly mentioned the requested button without mentioning the other one. Even an invalid explanation could earn credit on this metric.
 
-**动作对照**让三种策略各自自由决定，每步按自己的规则提交。严格命中只看全局第一条合法操作，必须是单次左键点击且落在目标按钮内；不能从解释中截命令，也不能挑后续较好的点击。横纵误差按 0 到 1000 网格相对正确按钮中心逐轴取绝对值，中心为 (250, 500) 或 (750, 500)。没有点击就没有坐标误差样本。两种短读法直接给坐标时不会输出按钮名，不能用词语提及率评价它们。
+**Action control.** Each of the three policies made its own decisions and committed each step according to its own rules. A strict hit required the first valid action in the entire episode to be a single left click inside the target button. We did not extract commands from explanations or pick a better click later on. We measured absolute x and y errors separately on a 0 to 1000 grid relative to the correct button center, either (250, 500) or (750, 500). No click means no coordinate error sample. Neither short readout outputs a button name when giving coordinates directly, so word mention rates cannot evaluate them.
 
-### 用户回合保持打开，等待写回是否影响语义
+### With the user turn open, does writing waits back affect semantics?
 
-| 每步回写 | 完整边界只提对目标（Wilson 95%，百分比） | 换位后两局都提对 | 同图换请求两局都提对 | 随后五步只提对目标 |
+| Writeback at each step | Only correct target mentioned at first complete boundary (Wilson 95%, percent) | Both correct after swapping positions | Both correct after changing request on same image | Only correct target mentioned in next five steps |
 |---|---|---:|---:|---:|
-| 无 | 8/8 [67.6, 100] | 4/4 | 4/4 | 34/40 [70.9, 92.9] |
-| 一个新等待词元 | 7/8 [52.9, 97.8] | 3/4 | 3/4 | 31/40 [62.5, 87.7] |
-| 三个 `<wait>` 文本词元 | 5/8 [30.6, 86.3] | 2/4 | 1/4 | 25/40 [47.0, 75.8] |
+| None | 8/8 [67.6, 100] | 4/4 | 4/4 | 34/40 [70.9, 92.9] |
+| One new wait token | 7/8 [52.9, 97.8] | 3/4 | 3/4 | 31/40 [62.5, 87.7] |
+| Three `<wait>` text tokens | 5/8 [30.6, 86.3] | 2/4 | 1/4 | 25/40 [47.0, 75.8] |
 
-配对数 1、2、3、4 对应的 Wilson 95% 区间为 [4.6, 69.9]、[15.0, 85.0]、[30.1, 95.4]、[51.0, 100]%。没提对的完整边界都是两词都没提。三组各 118/118 步非法或截断 [96.8, 100]%，没有合法动作，不能把提到目标解读成正确响应。额外写入等待内容同时改变了历史长度、位置和注意力连接；这里只能说不回写在这四条录音中保留目标词最好，不能证明是词元内容或长度单独导致差异。
+The Wilson 95% intervals for 1, 2, 3, and 4 successful pairs are [4.6, 69.9], [15.0, 85.0], [30.1, 95.4], and [51.0, 100]%, respectively. At every complete boundary where the model failed to mention the right target, it mentioned neither button. In all three conditions, 118/118 steps were invalid or truncated [96.8, 100]%, with no valid actions. Mentioning the target is not a correct response. Writing waits back changed history length, positions, and attention connections together. We can say only that no writeback preserved the target words best on these four recordings, not that token content or length alone caused the difference.
 
-### 自主预测：三种读法都没有严格命中
+### Autonomous predictions: no strict hits with any readout
 
-| 自主读法 | 全程生成点击 | 请求完整前的操作 | 首次操作严格命中 | 全部点击横误差，中位 / 第 90 百分位 | 纵误差 | 含排队到写完，毫秒中位 / 第 90 百分位 |
+| Autonomous readout | Clicks generated across all steps | Actions before request was complete | Strict hits on first action | Absolute x error across all clicks, median / 90th percentile | Absolute y error | Time through writeback including queueing, ms, median / 90th percentile |
 |---|---:|---:|---:|---:|---:|---:|
-| 原文本 | 0/118 | 0/70 | 0/8 | 无样本 | 无样本 | 4,769 / 8,003 |
-| 紧凑词元 | 16/118 | 14/70 | 0/8 | 118 / 618 | 273 / 305 | 22 / 71 |
-| 并行分类 | 16/118 | 14/70 | 0/8 | 144 / 618 | 273 / 352 | 22 / 40 |
+| Original text | 0/118 | 0/70 | 0/8 | No samples | No samples | 4,769 / 8,003 |
+| Compact tokens | 16/118 | 14/70 | 0/8 | 118 / 618 | 273 / 305 | 22 / 71 |
+| Parallel classification | 16/118 | 14/70 | 0/8 | 144 / 618 | 273 / 352 | 22 / 40 |
 
-- **两种新头都在前导静音就误点。** 各 8/8 局的第一条点击都基于采样截止为 0.4 秒的那一步；当时只看到了画面和两步静音。0.4 秒是输入边界，不是可发、发送或执行时刻。每组 16 次点击均为本地生成的命令，未下发、没有桌面执行。每组命中 0/16 [0, 19.4]%，同一请求左右换位后首个坐标都没有跟着变。只看每组八次首次点击，横误差都是 118 / 618，纵误差依次为 273 / 305、163 / 273。没有首次正确点击时延样本。
-- **两种新头都没用真实指令训练。** 四组合成步恰好都在第二步点击，所以依赖固定时间模式是一种可疑的捷径，但没有改变时序重训，不能断言这是原因。紧凑词元 15/16 次点击是原合成坐标 [71.7, 98.9]%，另一次重组了两个坐标分量；并行分类 16/16 次都是原合成坐标 [80.6, 100]%。网格本身能无损表示整数命令，这里的大误差不是网格舍入。不能据此判定哪个头在充分训练后会点得更准。
-- 原文本在完整请求边界提对目标 8/8，但 118 步全非法或截断，不是主动等待。三个自主组含排队写完超时分别为 118/118、0/118、0/118，混合了各自不同的输出分布，不能代替上面的固定成本对照。表内其他 Wilson 95% 区间（百分比）：0/118 [0, 3.2]，16/118 [8.5, 20.9]，0/70 [0, 5.2]，14/70 [12.3, 30.8]，0/8 [0, 32.4]，8/8 [67.6, 100]。
+- **Both new heads clicked incorrectly during the leading silence.** In 8/8 episodes for each head, the first click was based on the step with a sampling cutoff of 0.4 seconds. By then the model had seen only the image and two silent steps. The 0.4-second mark is an input boundary, not the time of readiness, transmission, or execution. All 16 clicks per condition were locally generated commands, never sent or executed on a desktop. Each condition scored 0/16 hits [0, 19.4]%. Swapping the left and right positions for the same request never changed the first coordinates. Looking only at the eight first clicks per condition, both had x errors of 118 / 618; y errors were 273 / 305 and 163 / 273, respectively. There were no latency samples for a first correct click.
+- **Neither new head was trained on real instructions.** All four synthetic sequences happened to place the click at the second step. A fixed timing pattern is a plausible shortcut, but we did not retrain with varied timing and cannot claim it was the cause. Compact tokens reproduced original synthetic coordinates on 15/16 clicks [71.7, 98.9]%; the other click recombined two coordinate components. Parallel classification reproduced original synthetic coordinates on 16/16 clicks [80.6, 100]%. The grid represents integer commands losslessly, so grid rounding does not explain the large errors here. These results cannot tell us which head would click more accurately after sufficient training.
+- Original text mentioned the right target at 8/8 complete-request boundaries, but all 118 steps were invalid or truncated, not deliberate waits. The three autonomous conditions missed the writeback deadline including queueing on 118/118, 0/118, and 0/118 steps, respectively. These figures reflect different output distributions and cannot replace the fixed-cost comparison above. Other Wilson 95% intervals in the table (percent): 0/118 [0, 3.2], 16/118 [8.5, 20.9], 0/70 [0, 5.2], 14/70 [12.3, 30.8], 0/8 [0, 32.4], 8/8 [67.6, 100].
 
-## 后续接入建议
+## Recommendations for integration
 
-下一轮优先训练并行头，保留紧凑词元作有条件依赖的对照。主干保持用户观察持续分段，等待算监督损失但不占下一拍历史，实际操作仅提交一次，结果到达才写入。并行头可以按观察末位同时监督类型和两个坐标，只有点击算坐标损失；文本仍需单独训练转文本与停止。等待不回写不等于不学习等待。
+Prioritize training the parallel head in the next round. Keep compact tokens as a control with conditional dependencies. The backbone should keep the user turn open with segmented observations. Include waits in the supervised loss but not in the history visible at the next tick. Commit actual actions only once and write results only when they arrive. The parallel head can supervise type and both coordinates simultaneously at the final observation position, with coordinate loss only for clicks. The text branch still needs separate training on switching to text and stopping. Not writing waits back does not mean skipping wait supervision.
 
-先让有指令与无指令、同图不同请求、同请求不同布局、不同指令到达时间交叉出现，打破固定第二步和少数坐标的相关性。独立验收必须同时看静音误点、首次严格命中、换位跟随、两轴误差、文本合法性，以及含排队写完时间；不能用目标词或定长速度代替。这里仅验证了短历史，没有完成长上下文重建、中断、客户端回报和桌面闭环，不要替换默认产品。
+First, mix examples with and without instructions, different requests on the same image, the same request on different layouts, and different instruction arrival times. Break the correlation with a fixed second step and a handful of coordinates. Independent acceptance tests must cover false clicks in silence, strict hits on the first action, tracking swapped positions, errors on both axes, text validity, and time through writeback including queueing. Target words and fixed-length speed are no substitutes. We verified only short histories. Long-context rebuilds, interruptions, client results, and a closed desktop loop remain untested here. Do not replace the default product behavior.
 
-## 复现范围
+## Reproduction scope
 
-运行代码 `1520f9a3506c33c8bd7d7d63f65b7fd562045caf`，统计工具 `54615b5`。使用已核验的 [MiniCPM-o 4.5 固定快照](https://huggingface.co/openbmb/MiniCPM-o-4_5/tree/fb09628e98b1f55d8d5b863e0eccfcdd11bff499)，不加载语音合成。`CLIPS` 是先前实验的原始 Piper 录音目录；`FONT` 为 Noto Sans CJK Bold 的 TTC 文件。录音文件及渲染后的图像须通过原实验的哈希校验。`OUT` 必须是尚不存在的仓外目录。输出包含原文，不应放入仓库。
+Run code `1520f9a3506c33c8bd7d7d63f65b7fd562045caf`, statistics tool `54615b5`. Use the verified [pinned MiniCPM-o 4.5 snapshot](https://huggingface.co/openbmb/MiniCPM-o-4_5/tree/fb09628e98b1f55d8d5b863e0eccfcdd11bff499) without loading speech synthesis. `CLIPS` is the directory of original Piper recordings from the earlier experiment. `FONT` is the Noto Sans CJK Bold TTC file. The recordings and rendered images must pass the original experiment's hash checks. `OUT` must be a directory outside the repository that does not yet exist. The output includes raw text and should stay out of the repository.
 
-仓外 `evidence.jsonl` 的 SHA-256 为 `64b9513340caae5d7caf24f28803cae38da51fbae5877da52901de4bb86912e8`，与远端记录一致。六种独立回放条件各 118 个采样点的声音、新图哈希和截止时间均与[既有配对回放](native-arch.md)相符。原文本逐步原文与不回写对照、既有持续分段回放分别 118/118 一致。
+The SHA-256 of `evidence.jsonl` outside the repository is `64b9513340caae5d7caf24f28803cae38da51fbae5877da52901de4bb86912e8`, matching the remote record. Audio and new-image hashes and sampling cutoffs at all 118 sampling points in each of six independent replay conditions matched the [existing paired replay](native-arch.md). The original text readout's raw output matched the no-writeback control and the earlier open-turn segmented replay on 118/118 steps each.
 
 ```sh
 python -I server/tools/native_head.py --model "$MODEL" --clips "$CLIPS" --font "$FONT" --out "$OUT"
 python -I server/tools/native_head_stats.py "$OUT/evidence.jsonl"
 ```
 
-## 实录训练与自主回放
+## Training on recorded sessions and autonomous replay
 
-`DATA` 指向有 `train/` 和 `dev/` 的录制根目录，`EXCLUDE` 是已审计的 `exclude.json.gz`。`check` 只读两区、验证排除清单与映射，输出局号、步数、原始及合格输入指纹、动作覆盖和全等待基线，不加载模型。`run` 另需已核验的上述本地模型、代码提交号、实际用卡方式（独占 `exclusive` 或共用 `shared`）和不存在的仓外输出目录。逐步文件含生成文本，不进仓库。
+Set `DATA` to the recording root containing `train/` and `dev/`, and `EXCLUDE` to the audited `exclude.json.gz`. `check` reads both splits without modifying them, validates the exclusion list and mapping, and reports episode IDs, step counts, fingerprints of raw and eligible inputs, action coverage, and the always-wait baseline. It loads no model. `run` also requires the verified local model above, the code commit ID, the actual GPU usage mode (`exclusive` or `shared`), and a nonexistent output directory outside the repository. Per-step files contain generated text and must stay out of the repository.
 
 ```sh
 python -I server/tools/native_head_replay.py check --data "$DATA" --regression "$EXCLUDE"
@@ -131,6 +131,6 @@ python -I server/tools/native_head_replay.py run --data "$DATA" --regression "$E
   --model "$MODEL" --revision "$REVISION" --gpu-use "$GPU_USE" --out "$OUT"
 ```
 
-两种读出按相同顺序使用同一份合格会话，从种子 73 的同一份初始参数分别拟合。含滚动等不支持动作的整局排除；文字不能原样往返或最坏情况下上下文不足，训练前停止。只以 `train` 计算中心和监督损失；每次回放每局重开缓存。对照保留同一中心但不更新权重。`report.json` 只在两种读出的梯度、实际更新、冻结主干、导出重载参数和逐步自主预测都通过检查后写出。
+Both readouts use the same eligible sessions in the same order and are fitted separately from the same initial parameters generated with seed 73. Exclude entire episodes containing unsupported actions such as scrolling. Stop before training if text cannot round-trip unchanged or the context is insufficient in the worst case. Compute the feature center and supervised loss from `train` only. Start a fresh cache for each episode on every replay. The control keeps the same center without updating the weights. Write `report.json` only after both readouts pass checks for gradients, actual updates, a frozen backbone, exported and reloaded parameters, and step-by-step autonomous predictions.
 
-这是**开环**：只提交自己的输出，但画面和历史回报仍是录制当时的事实，不会因预测改变。首动作指首条合法非等待行（含 `say`），必须和录制首动作同一步、整行相同；提前、迟发、同拍错误、整局漏发分列，无目标动作的局不进首动分母。另报等待步误发、动作步漏发和错发、非法输出。横纵绝对偏差分别看双方首动作均点击、同一步均点击，缺样本不计零。比例为 `[命中数, 总数, Wilson 95% 下限%, 上限%]`。`type` 和 `say` 只监督转文字，不训练正文；本批合格开发局没有文字目标，也没有主讲未结束时的动作标签。训练回放只查记忆，开发回放只查录制一致性，均非闭环能力或速度分。
+This is **open-loop** replay. Each policy commits only its own outputs, but the images and past results remain as recorded and do not change in response to predictions. The first action is the first valid non-wait line, including `say`. It must match the recording's first action on the same step and match the entire line. Report early, late, wrong-on-the-same-step, and missing-for-the-whole-episode predictions separately. Exclude episodes without a target action from the first-action denominator. Also report false actions on wait steps, missed and incorrect actions on action steps, and invalid outputs. Report absolute x and y deviations separately for cases where both first actions are clicks and cases where both sides click on the same step. Do not count missing samples as zero. Rates are `[hits, total, Wilson 95% lower bound %, upper bound %]`. For `type` and `say`, only the switch to text is supervised, not the body. The eligible development episodes in this batch have no text targets and no action labels while the primary speaker is still speaking. Training replay tests only memorization, and development replay tests only agreement with the recordings. Neither measures closed-loop ability or speed.

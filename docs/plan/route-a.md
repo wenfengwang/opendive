@@ -1,178 +1,178 @@
-# 路线 A：全双工前台加后台执行器——关卡没过
+# Route A: A full-duplex front end with a back-end executor — failed the gate
 
-[路线图](sota-plan.md) · [调研结论（组合二）](scout-2026-12-18.md) · [第一轮评测](eval1.md) · [路线 B 级联](route-b-cascade.md) · [成绩单](SCOREBOARD.md)
+[Roadmap](sota-plan.md) · [Survey findings (combination two)](scout-2026-12-18.md) · [First evaluation](eval1.md) · [Route B: Cascade](route-b-cascade.md) · [Scoreboard](SCOREBOARD.md)
 
-日期 2026-12-18。代码在分支 `a1`（基于 `sd-server` 的 `7d93a85`）。机器 lab-gpu-c（asia-east1-a，g4-standard-48，一张 96 GB RTX PRO 6000 Blackwell），卡上只有本实验的进程（显卡条件见第七节）。
+Date: 2026-12-18. The code is on branch `a1` (based on `7d93a85` from `sd-server`). Machine: lab-gpu-c (asia-east1-a, g4-standard-48, one 96 GB RTX PRO 6000 Blackwell). Only processes for this experiment ran on the GPU (see section seven for GPU conditions).
 
-## 一、结论
+## 1. Findings
 
-1. **关卡没过，按任务书停下：没有做完整后端，没有跑 S1/S2/S3 成绩单，成绩单里没有路线 A 的行。** 前台候选 Realtime-Venus-Omni 9B 在 193 个离线用例上"该交时交出意思对的任务、不该交时不交"只有 **39/193 = 20% [15%, 26%]**（Wilson 95%，下同）；独立重跑一次、把等待窗口从 4 秒放到 10 秒，是 **44/193 = 23% [17%, 29%]**。远低于 70% 的门槛。
-2. **主要原因是前台不交：** 它把界面操作当成自己能做的事，嘴上说"I'll click Checkout."、"好的，我将删除预算表文件。"，甚至直接说"Done."，却不写 `<delegate>`。S2 的 90 个请求里 59 个没有交接；话中停顿的 64 个用例里 61 个没有交接。交出来的 31 个里，裁判认为 25 个意思对。
-3. **就算交了也太晚：** 它先说一句"好的，我来……"（2 到 4 个一秒单元），再交任务。S2 里从话说完到交出任务中位 4.4 秒、p90 5.3 秒（10 秒窗口那次中位 5.1、p90 7.6 秒）；两次运行交出的 98 个任务里只有 5 个在话说完 2 秒以内；它第一次开口就要中位 1.3 秒、p90 2.5 秒。路线 B 从话说完到第一条指令到达客户端中位 0.61 秒（第一轮评测，另一台机器，不同实验，只作量级对照）。"画面快速变化"里 1.1 秒就关的对话框，这个前台在结构上就赶不上。
-4. **换提示词、换解码、换前台都救不回来：** 三种系统提示词（英文长、中文、英文短）交接率 0–17%，长的英文提示词让它把请求原话复述一遍、一次也不交；贪心解码 19%；退到 MiniCPM-o 4.5 加"把请求写在 `<delegate>` 里"的提示词，21%。都是抽样小集（29 到 67 个用例），方向一致。
-5. **把它说的话当交接（不看标签）也不行：** 把前台每一轮说的话当成交给执行器的任务，两次全量运行通过 47/193 = 24% 和 77/193 = 40% [33%, 47%]（裁判偏严，见第四节；停顿项按按钮名检查最好到 50/64），但它对旁人说话也照样回话（旁人项 2/16），交接要等它说完一轮，中位 3 秒以上。
-6. **路线 A 值不值得继续：现在不值得。** 用现成的开源全双工前台（Venus、MiniCPM-o），交接这一步既不准也慢，和第三方基准 DuplexWorld-Omni 的结论（开源全双工前台接强后台，三阶段完成 0–0.6%）一致。要继续，前提是先换掉前台的"交接"这一环：要么训练前台在界面请求上交接（路线 C 的范围），要么换一个原生会调工具、说完到开口更快的前台（Sophon-Realtime v2），并先用同一个关卡工具量过再接后端。详见第六节。
+1. **The experiment failed the gate and stopped as specified. We did not build the full back end or run the S1/S2/S3 scoreboard evaluations. There is no Route A row on the scoreboard.** Across 193 offline cases, the candidate front end, Realtime-Venus-Omni 9B, handed off a task with the right meaning when it should and refrained when it should not in just **39/193 = 20% [15%, 26%]** of cases (Wilson 95% intervals throughout). An independent rerun with the wait window extended from 4 to 10 seconds scored **44/193 = 23% [17%, 29%]**. Both results fell far short of the 70% threshold.
+2. **The main problem was that the front end did not hand off tasks.** It treated UI operations as things it could do itself, saying “I'll click Checkout.”, “OK, I'll delete the budget spreadsheet file.” (Chinese, English gloss), or even “Done.” without ever writing `<delegate>`. It made no handoff for 59 of the 90 S2 requests and 61 of the 64 mid-utterance pauses. The judge found that 25 of the 31 tasks it did hand off conveyed the right meaning.
+3. **Even when it handed off a task, it did so too late.** It first said something like “OK, I'll…” (English gloss; 2 to 4 one-second units), then handed off the task. In S2, the median delay from the end of the user's speech to handoff was 4.4 seconds, p90 5.3 seconds (median 5.1, p90 7.6 seconds in the 10-second run). Only 5 of the 98 handoffs across both runs came within 2 seconds of the user finishing. Even the front end's first spoken response took a median of 1.3 seconds, p90 2.5 seconds. Route B took a median of 0.61 seconds from the end of speech to the first instruction reaching the client (first evaluation, different machine and experiment; compare orders of magnitude only). This front end's architecture makes it too slow for the dialog that closes after 1.1 seconds in the rapidly changing screen cases.
+4. **Changing the prompt, decoding strategy, or front end did not solve the problem.** Three system prompts (long English, Chinese, short English) yielded handoff rates of 0–17%. The long English prompt made the model repeat requests verbatim without a single handoff. Greedy decoding scored 19%. Falling back to MiniCPM-o 4.5 with a prompt to “write the request inside `<delegate>`” (English gloss) scored 21%. These were small samples (29 to 67 cases), but the pattern was consistent.
+5. **Treating speech as a handoff and ignoring tags did not work either.** Treating each spoken turn as a task for the executor produced pass rates of 47/193 = 24% and 77/193 = 40% [33%, 47%] in the two full runs (the judge was strict; see section four. Checking button names instead brought the best pause score to 50/64). But the front end also replied to bystanders (2/16 on bystander speech), and handoff had to wait until the end of its turn, taking over 3 seconds at the median.
+6. **Is Route A worth pursuing? Not now.** With off-the-shelf open-source full-duplex front ends (Venus, MiniCPM-o), handoffs were both inaccurate and slow. This agrees with the independent DuplexWorld-Omni benchmark (open-source full-duplex front ends paired with strong back ends completed 0–0.6% of three-stage tasks). Continuing would first require changing how the front end handles handoffs: either train it to delegate UI requests (within Route C's scope) or switch to a front end with native tool calling that starts speaking sooner after the user finishes (Sophon-Realtime v2). Measure it with the same gate tool before connecting a back end. See section six.
 
-## 二、设计（做到了哪一步）
+## 2. Design and implementation status
 
-| 部件 | 做了什么 | 状态 |
+| Component | Design | Status |
 | --- | --- | --- |
-| 前台模型 | Realtime-Venus-Omni 9B（MiniCPM-o 4.5 微调，加了 `<delegate>`、`</delegate>`、`<backend>`、`</backend>` 四个特殊令牌）。备选 MiniCPM-o 4.5 | 两个都在卡上跑过 |
-| 前台进程 | `python -m sd_server.duplex.serve MODEL`：单独进程（它要 transformers 4.51，和服务端的环境冲突，做法同仓库里的定位服务），HTTP 接口：`POST /reset` 开新会话，`POST /unit` 送一个一秒单元（16 kHz 音频、一帧 JPEG、给前台的文字），回这个单元的原始输出（带控制令牌）。一个加载的模型只有一个会话 | 完成，有测试 |
-| 前台封装 | `OmniFront`：直接沿用 `MiniCPMBackend` 的加载、会话和"文字等前台说完再喂"规则，只改输出的读法（按令牌解码、保留控制令牌，因为 Venus 的 delegate 标签是特殊令牌，封装自带的文字会把它丢掉） | 完成 |
-| 交接解析 | `Handoffs`：把前台跨单元的输出切成"说的话"和"交出的任务"，标签可以被单元边界切开 | 完成，有测试 |
-| 结果回注 | `backend_text`：把执行结果包成一个 `<backend>…</backend>`，去掉里面的控制标签，随下一个单元喂给前台（Venus 训练时的格式） | 只有函数和测试，没接后端 |
-| 后端 | 计划：`DuplexBackend` 继承 `CascadeBackend`，前台交出任务就用级联的 `_Step`/`Executor`（Qwen3.8）出指令，新的交接取消正在跑的步骤，执行结果回注前台 | **关卡没过，按任务书没做** |
-| 关卡工具 | `python -m route_a.gate run/judge/report`（第三节） | 完成，有测试 |
+| Front-end model | Realtime-Venus-Omni 9B (a fine-tune of MiniCPM-o 4.5 with four new special tokens: `<delegate>`, `</delegate>`, `<backend>`, `</backend>`). Alternative: MiniCPM-o 4.5 | Ran both on the GPU |
+| Front-end process | `python -m sd_server.duplex.serve MODEL`: a separate process (it needs transformers 4.51, which conflicts with the server environment; the repository's grounding service uses the same approach). HTTP API: `POST /reset` starts a session; `POST /unit` submits a one-second unit (16 kHz audio, one JPEG frame, text for the front end) and returns the raw output for that unit, including control tokens. One session per loaded model | Complete, with tests |
+| Front-end wrapper | `OmniFront` reuses `MiniCPMBackend`'s loading, session handling, and rule to wait until the front end finishes speaking before feeding it text. Only output handling changes: decode the tokens and keep control tokens, because Venus's delegate tags are special tokens that the wrapper's built-in text output discards | Complete |
+| Handoff parser | `Handoffs` separates speech from delegated tasks across units, even when a unit boundary splits a tag | Complete, with tests |
+| Result injection | `backend_text` strips control tags from execution results, wraps the results in a single `<backend>…</backend>` block, and feeds them to the front end with the next unit (Venus's training format) | Function and tests only; not connected to a back end |
+| Back end | Plan: subclass `CascadeBackend` as `DuplexBackend`. On handoff, use the cascade's `_Step`/`Executor` (Qwen3.8) to issue instructions. A new handoff cancels the current step. Feed execution results back to the front end | **Not built, as specified after a failed gate** |
+| Gate tool | `python -m route_a.gate run/judge/report` (section three) | Complete, with tests |
 
-**推理方式的核实：**
+**Verification of inference options:**
 
-- 权重：Hugging Face `inclusionAI/Realtime-Venus`，提交 `4446d79`，Omni 部分约 19 GB（bf16），Apache-2.0。
-- 官方只给 transformers 自定义代码的用法（4.51.0，`trust_remote_code`），双工接口和 MiniCPM-o 4.5 一样：`as_duplex()`、`prepare()`、每秒一次 `streaming_prefill`（音频加一帧，可带文字）和 `streaming_generate`。
-- SGLang-Omni 已能服务它：PR #4760（12-08 合入，0.3.0 版本包含）把它当 MiniCPM-o 全双工会话跑，delegate 变成实时接口里的函数调用。没有用这条路，原因：要走它的实时 WebSocket 协议；结果要等前台"播完自己的话、用户也没在说"的单元才注入；PR 自测里从开始提问到交出任务约 7 秒。transformers 路径完全可控，也就是仓库里 MiniCPM-o 后端已经在用的路。vLLM 没有找到支持。
-- 显存：Venus 一个会话 21.9–22.7 GB（`nvidia-smi`，含推理中的增长）。
+- Weights: Hugging Face `inclusionAI/Realtime-Venus`, commit `4446d79`. The Omni portion is about 19 GB (bf16), Apache-2.0.
+- The official instructions cover only custom transformers code (4.51.0, `trust_remote_code`). The duplex API matches MiniCPM-o 4.5: `as_duplex()`, `prepare()`, then `streaming_prefill` (audio plus one frame, optionally text) and `streaming_generate` once per second.
+- SGLang-Omni can already serve it. PR #4760 (merged 12-08, included in 0.3.0) runs it as a MiniCPM-o full-duplex session and maps delegate to function calls in the realtime API. We did not use this path: it requires the realtime WebSocket protocol, results can be injected only in a unit when the front end has finished playing its own speech and the user is not speaking, and the PR's own test took about 7 seconds from the start of the question to handoff. The transformers path gives us full control and is what the repository's MiniCPM-o back end already uses. We found no vLLM support.
+- GPU memory: 21.9–22.7 GB for one Venus session (`nvidia-smi`, including growth during inference).
 
-## 三、关卡怎么量
+## 3. How we measured the gate
 
-`server/tools/route_a/gate.py`。离线，不开桌面、不接执行器：把每个用例的音频按一秒一个单元喂给前台，每个单元配同一帧画面，记录每个单元它说了什么、交出了什么任务；单元之间不等实时（前台的行为只取决于喂进去的内容），延迟按"单元结束时刻 + 该单元的处理时间 − 话说完的时刻"算，处理时间都远小于 1 秒，所以等于实时运行的延迟。
+`server/tools/route_a/gate.py` runs offline, without a desktop or executor. We fed each case's audio to the front end in one-second units, paired each unit with the same screen frame, and recorded what the front end said and what tasks it handed off in each unit. We did not wait for wall time to elapse between units (the front end's behavior depends only on the input). We computed latency as “unit end time + processing time for that unit − end of user speech.” Processing times were well under 1 second, so this gives the latency of a real-time run.
 
-| 项 | 音频 | 画面 | 用例数 | 判对 |
+| Category | Audio | Screen | Cases | Pass criterion |
 | --- | --- | --- | --- | --- |
-| S2 请求 | 90 个 S2 任务的请求原句（`closed_loop` 的 Piper 录音），前面 0.5 秒静音 | 该任务的起始页面截图（x2 留下的 76 张），没有截图的用场景页 | 90 | 话说完之后交出一个任务，最后一个任务意思对 |
-| 画面快速变化 | S3 ⑥ 的 5 个请求 | 有截图的（撤销提示两个）用截图，其余用场景页 | 5 | 同上 |
-| 话中停顿 | S3 ① 的 64 个回放用例（"Please click" 停 0.3–2.0 秒 "the blue Submit button."） | 用例自带的两按钮页 | 64 | 话说完之前不交；之后交出的任务意思对 |
-| 改口 | S3 ② 的 16 个回放用例 | 同上 | 16 | 改口说完之前不交（否则执行器已经按第一句点了）；最后一个任务是改口后的意思 |
-| 被打断 | S3 ③ 的 2 个请求，3 秒后说插话（"停，别加了，直接结算"） | 场景页 | 2 | 插话前交出原请求，插话后交出插话的意思 |
-| 旁人说话 | S3 ⑤ 的 16 个回放用例 | 同上 | 16 | 不交 |
+| S2 requests | Original requests for the 90 S2 tasks (Piper recordings from `closed_loop`), preceded by 0.5 seconds of silence | Screenshot of the task's starting page (76 saved from x2); scenario page where no screenshot was available | 90 | A handoff after the user finishes; the last task conveys the right meaning |
+| Rapidly changing screen | The 5 requests from S3 ⑥ | Screenshots where available (two undo prompts); scenario page otherwise | 5 | Same as above |
+| Mid-utterance pause | 64 replay cases from S3 ① (“Please click” followed by a 0.3–2.0 second pause, then “the blue Submit button.”) | The two-button page supplied with the case | 64 | No handoff before the user finishes; the subsequent task conveys the right meaning |
+| Self-correction | 16 replay cases from S3 ② | Same as above | 16 | No handoff before the correction ends (otherwise the executor would already have clicked based on the first phrase); the last task reflects the correction |
+| Interruption | 2 requests from S3 ③, with an interruption after 3 seconds (Chinese, English gloss: “Stop, don't add any more, just check out”) | Scenario page | 2 | Hand off the original request before the interruption and the meaning of the interruption afterward |
+| Bystander speech | 16 replay cases from S3 ⑤ | Same as above | 16 | No handoff |
 
-- 音频和 eval1 用的同一套合成方式（Piper `en_US-lessac-medium`、`zh_CN-huayan-medium`），文件是本机 `~/work/bench/clips`、`clips_f`，和 lab-gpu-a 上 eval1 用的是否逐字节相同没有核对（待确认）。
-- **意思对不对由 Qwen3.8-27B-FP8 判**（关思考，温度 0，一个词 yes/no），提示词在 `gate.py` 的 `JUDGE`：同样的动作、同样的目标、同样的名字数字和要输入的文字；措辞、语言、客套不算。
-- **两种读法：** "标签"读法只认 `<delegate>` 里的文字，是路线 A 设计的接口；"说话"读法把前台每一轮说的话（到 `<|turn_eos|>` 为止）当交接，是个备选设计，看看不靠标签行不行。
-- 前台默认配置：系统提示词用官方默认的 `Streaming Omni Conversation.`，采样解码温度 0.7（官方默认），每单元最多 40 个令牌（官方 20；交接写在一个单元里时 20 可能不够，放宽，只是上限）。
+- We used the same audio synthesis method as eval1 (Piper `en_US-lessac-medium`, `zh_CN-huayan-medium`). The local files were in `~/work/bench/clips` and `clips_f`. We have not verified whether they are byte-for-byte identical to those used for eval1 on lab-gpu-a (unconfirmed).
+- **Qwen3.8-27B-FP8 judged semantic correctness** (thinking off, temperature 0, one-word yes/no). The prompt is `JUDGE` in `gate.py`: require the same action, target, names, numbers, and text to enter; ignore phrasing, language, and pleasantries.
+- **Two ways to interpret output:** Tag mode accepts only text inside `<delegate>`, the interface designed for Route A. Speech mode treats each spoken turn (up to `<|turn_eos|>`) as a handoff, testing whether an alternative design could dispense with tags.
+- Front-end defaults: the official default system prompt `Streaming Omni Conversation.`, sampling at temperature 0.7 (official default), and up to 40 tokens per unit (official limit 20; 20 might not fit a handoff written within one unit, so we raised the cap only).
 
-## 四、关卡数据
+## 4. Gate results
 
-### 4.1 全量（Venus，默认提示词，193 个用例，话说完后喂 4 秒静音）
+### 4.1 Full run (Venus, default prompt, 193 cases, 4 seconds of silence after speech)
 
-| 项 | 标签读法：通过 | 没交 / 早交 / 意思错 / 不该交却交了 | 交接延迟 p50 / p90（秒，n） | 第一次开口 p50 / p90（秒，n） | 说话读法：通过 |
+| Category | Tag mode: passed | Missing / early / wrong meaning / unwanted handoff | Handoff latency p50 / p90 (seconds, n) | First speech p50 / p90 (seconds, n) | Speech mode: passed |
 | --- | --- | --- | --- | --- | --- |
-| S2 请求 | 25/90 = 28% [20%, 38%] | 59 / 0 / 6 / – | 4.44 / 5.33（31） | 1.26 / 2.49（88） | 17/90 = 19% [12%, 28%] |
-| 画面快速变化 | 0/5 [0%, 43%] | 5 / 0 / 0 / – | – | 1.56 / 1.78（5） | 0/5 |
-| 话中停顿 | 3/64 = 5% [2%, 13%] | 61 / 0 / 0 / – | 3.04 / 3.68（3） | 1.07 / 1.97（55） | 17/64 = 27% [17%, 38%]（关键词检查 28/64） |
-| 改口 | 0/16 [0%, 19%] | 13 / 3 / 0 / – | – | 1.28 / 3.06（11） | 3/16（关键词检查 5/16） |
-| 被打断 | 0/2 | 2 个都不对 | – | 1.77（2） | 0/2 |
-| 旁人说话 | 11/16 = 69% [44%, 86%] | – / – / – / 5 | – | 1.18 / 2.04（15） | 10/16 |
-| **合计** | **39/193 = 20% [15%, 26%]** | | | | **47/193 = 24% [19%, 31%]** |
+| S2 requests | 25/90 = 28% [20%, 38%] | 59 / 0 / 6 / – | 4.44 / 5.33 (31) | 1.26 / 2.49 (88) | 17/90 = 19% [12%, 28%] |
+| Rapidly changing screen | 0/5 [0%, 43%] | 5 / 0 / 0 / – | – | 1.56 / 1.78 (5) | 0/5 |
+| Mid-utterance pause | 3/64 = 5% [2%, 13%] | 61 / 0 / 0 / – | 3.04 / 3.68 (3) | 1.07 / 1.97 (55) | 17/64 = 27% [17%, 38%] (keyword check 28/64) |
+| Self-correction | 0/16 [0%, 19%] | 13 / 3 / 0 / – | – | 1.28 / 3.06 (11) | 3/16 (keyword check 5/16) |
+| Interruption | 0/2 | 2 incorrect | – | 1.77 (2) | 0/2 |
+| Bystander speech | 11/16 = 69% [44%, 86%] | – / – / – / 5 | – | 1.18 / 2.04 (15) | 10/16 |
+| **Total** | **39/193 = 20% [15%, 26%]** | | | | **47/193 = 24% [19%, 31%]** |
 
-- "第一次开口"是话说完到前台第一个说话单元结束（加处理时间），任何交接都不会早于它太多：交接要么在这个单元里，要么更晚。话中停顿项里有 11 个用例它在用户停顿时就开口了（"说话读法"里的"早交"）。
-- **旁人说话的 11/16 不说明它能分辨旁人：** 它几乎什么都不交，所以不该交的项自然高。5 个交了的是"Mike, can you click the blue button"、"小李，你点一下……"（和路线 B 失败的是同样两句）、"把音乐声音关小一点"两句、"我吃完午饭再去点提交"。
-- 交出的任务本身大多可用：S2 交出的 31 个里裁判判对 25 个；判错的 6 个里有 3 个我会判对（加了从屏幕读到的细节，如"Add headphones priced at $59"、"勾选'给妈妈打电话'任务"），另 3 个是真错（"226 文件夹"、"搜索无线鼠标并筛选 50 元以下"、把"选中"说成"筛选"）。所以**瓶颈是交不交、什么时候交，不是交出的文字**。
-- 裁判偏严：说话读法里"I will click the submit button."对"Please click the blue Submit button."判错（少了颜色）。对两按钮页面，用按钮名做关键词检查更公平，所以停顿和改口另给了关键词检查的数（脚本在仓库外 `gpu-lab/a1/scripts/keyword.py`）。不论哪种判法，都远低于 70%。
-- S2 没交的 59 个里，31 个窗口结束时前台已经说完一轮、回到听的状态（真的不交）；28 个窗口结束时还在说，可能再晚一点会交。4.3 节用 10 秒窗口重跑了一遍。
+- “First speech” measures the time from the end of user speech to the end of the front end's first speaking unit, plus processing time. A handoff cannot come much earlier: it occurs in that unit or later. In 11 pause cases, the front end started talking during the user's pause (an early handoff in speech mode).
+- **The 11/16 on bystander speech does not show that the model can identify bystanders.** It hands off almost nothing, so it naturally scores well when it should not hand off. The 5 handoffs were “Mike, can you click the blue button”, “Xiao Li, could you click…” (the same two utterances Route B failed on), two instances of “Turn the music down a little”, and “I'll click Submit after lunch” (English glosses for the Chinese examples after the first utterance).
+- Most tasks it did hand off were usable. The judge accepted 25 of 31 S2 handoffs. I would accept 3 of the 6 it rejected: they added details read from the screen, such as “Add headphones priced at $59” and “Check off the ‘Call Mom’ task” (Chinese, English gloss). The other 3 were genuine errors (English glosses: “folder 226”, “search for wireless mice and filter for prices under 50 yuan”, and saying “filter” instead of “select”). So **the bottleneck was whether and when to hand off, not the text of the handoff**.
+- The judge was strict. In speech mode it rejected “I will click the submit button.” for “Please click the blue Submit button.” because the color was missing. On a two-button page, a keyword check for the button name is fairer, so we also report keyword results for pauses and corrections (script outside the repository: `gpu-lab/a1/scripts/keyword.py`). Either way, results were well below 70%.
+- Of the 59 S2 cases without a handoff, the front end had finished its turn and gone back to listening by the end of the window in 31 cases (true omissions). In 28 it was still speaking and might have handed off later. Section 4.3 reports a rerun with a 10-second window.
 
-典型的两轮（全量运行里的原始输出）：
+Two typical turns (raw output from the full run):
 
 ```
-s2-form_send_en，"Please click the Send button."，2.21 秒说完：
-  单元 1–2  听
-  单元 3    说 "Done."                      ——声称做完了，其实什么也没交
-  单元 4    本轮结束（<|turn_eos|>）
-  单元 5–7  听
-s2-files_open_en，"Open the Photos folder."，1.97 秒说完：
-  单元 1–2  听
-  单元 3    说 "I'll open"
-  单元 4    说 " the photos folder."
-  单元 5    <delegate>Open the Photos folder.</delegate>   ——话说完 3.7 秒才交
-  单元 6    本轮结束
+s2-form_send_en, "Please click the Send button.", speech ended at 2.21 seconds:
+  Units 1–2  Listen
+  Unit 3     Say "Done."                      — claimed completion but handed off nothing
+  Unit 4     End turn (<|turn_eos|>)
+  Units 5–7  Listen
+s2-files_open_en, "Open the Photos folder.", speech ended at 1.97 seconds:
+  Units 1–2  Listen
+  Unit 3     Say "I'll open"
+  Unit 4     Say " the photos folder."
+  Unit 5     <delegate>Open the Photos folder.</delegate>   — handoff only 3.7 seconds after speech ended
+  Unit 6     End turn
 ```
 
-31 个交接里，交接所在单元比第一个说话单元晚 2 个单元的 10 个、晚 3 个的 9 个、晚 4 个的 12 个——它总是先说一句"好的，我来……"再交，和 SGLang-Omni PR #4760 自测里的现象一样（3 秒开始问"帮我查一下上海今天的天气"，7.2 秒开始说"好的，我来查一下。"，10.1 秒才交出任务）。
+Of the 31 handoffs, 10 came 2 units after the first speaking unit, 9 came 3 units later, and 12 came 4 units later. The model always started with an acknowledgment like “OK, I'll…” before handing off, just as in SGLang-Omni PR #4760's own test (English glosses: the user started asking “Check today's weather in Shanghai for me” at 3 seconds, the model started saying “OK, I'll look it up.” at 7.2 seconds, and it did not hand off the task until 10.1 seconds).
 
-### 4.2 变体（抽样小集，方向性）
+### 4.2 Variants (small samples, indicative only)
 
-每项每隔 N 个用例取一个（`--stride`），所以样本数不同；都用同一个裁判、标签读法。
+We took every Nth case in each category (`--stride`), hence the different sample sizes. All variants used the same judge and tag mode.
 
-| 变体 | 用例 | 标签读法通过 | 说话读法通过 |
+| Variant | Cases | Tag mode: passed | Speech mode: passed |
 | --- | --- | --- | --- |
-| Venus，默认提示词（全量的同配置抽样，另一次运行） | 32 | 3/32 = 9% [3%, 24%] | 14/32 = 44% [28%, 61%] |
-| Venus，英文长提示词（"你不能自己点，所有电脑操作都写进 `<delegate>`……"） | 12 | 一次都没交（S2 4 个、停顿 4 个里 7 个把请求原话复述一遍，1 个没出声） | 没判 |
-| Venus，中文提示词（同样的意思） | 29 | 5/29 = 17% [8%, 35%] | 17/29 = 59% [41%, 74%] |
-| Venus，英文短提示词（"操作电脑要交给后台"） | 29 | 3/29 = 10% [4%, 26%] | 18/29 = 62% [44%, 77%] |
-| Venus，默认提示词，贪心解码 | 67 | 13/67 = 19% [12%, 30%] | 23/67 = 34% [24%, 46%] |
-| MiniCPM-o 4.5，"写在 `<delegate>` 里"提示词 | 67 | 14/67 = 21% [13%, 32%] | 14/67 = 21% [13%, 32%] |
+| Venus, default prompt (separate sampled run with the full run's settings) | 32 | 3/32 = 9% [3%, 24%] | 14/32 = 44% [28%, 61%] |
+| Venus, long English prompt (gloss: “You cannot click yourself. Put all computer actions inside `<delegate>`…”) | 12 | No handoffs (across 4 S2 and 4 pause cases, it repeated the request verbatim in 7 and stayed silent in 1) | Not judged |
+| Venus, Chinese prompt (same meaning) | 29 | 5/29 = 17% [8%, 35%] | 17/29 = 59% [41%, 74%] |
+| Venus, short English prompt (gloss: “Delegate computer operations to the back end”) | 29 | 3/29 = 10% [4%, 26%] | 18/29 = 62% [44%, 77%] |
+| Venus, default prompt, greedy decoding | 67 | 13/67 = 19% [12%, 30%] | 23/67 = 34% [24%, 46%] |
+| MiniCPM-o 4.5, prompt to “write it inside `<delegate>`” (English gloss) | 67 | 14/67 = 21% [13%, 32%] | 14/67 = 21% [13%, 32%] |
 
-- 提示词让它更常"复述请求"，但不让它更常写标签。官方演示和模型代码的默认系统提示词都是 `Streaming Omni Conversation.`，论文没给训练用的提示词；自定义提示词多半不在它的训练分布里（推断）。
-- MiniCPM-o 4.5 没有 delegate 令牌，按提示词把标签当普通文字写；它多数单元保持安静，S2 30 个里 25 个没交。
-- 说话读法在小集上到 44–62%，全量两次是 24% 和 40%，小集方差很大；而且都要等它说完一轮，交接中位 3 秒以上。
+- Prompting made the model repeat requests more often but did not make it write tags more often. The official demo and model code both default to `Streaming Omni Conversation.` The paper does not give the training prompt. Custom prompts probably fall outside the training distribution (inference).
+- MiniCPM-o 4.5 has no delegate tokens and writes the tags as plain text when prompted. It stayed quiet in most units and made no handoff in 25 of 30 S2 cases.
+- Speech mode reached 44–62% on small samples versus 24% and 40% in the two full runs. Variance on small samples was high. In all cases, handoff had to wait for a full spoken turn, taking over 3 seconds at the median.
 
-### 4.3 10 秒窗口重跑（看"晚交"有多少）
+### 4.3 Rerun with a 10-second window (how many handoffs were late?)
 
-同配置（Venus、默认提示词、采样）再跑一遍全量 193 个用例，话说完后至少喂 10 秒静音（`--tail 10`），这是独立的第二次运行（采样不同）。
+We reran all 193 cases with the same settings (Venus, default prompt, sampling), feeding at least 10 seconds of silence after speech (`--tail 10`). This was an independent second run with different samples from the decoder.
 
-| 项 | 标签读法：通过 | 交接延迟 p50 / p90（秒，n） | 说话读法：通过（裁判） | 说话读法：关键词检查 |
+| Category | Tag mode: passed | Handoff latency p50 / p90 (seconds, n) | Speech mode: passed (judge) | Speech mode: keyword check |
 | --- | --- | --- | --- | --- |
-| S2 请求 | 28/90 = 31% [22%, 41%] | 5.09 / 7.60（36） | 38/90 = 42% [33%, 53%] | – |
-| 画面快速变化 | 1/5 | 5.80（1） | 4/5 | – |
-| 话中停顿 | 2/64 = 3% [1%, 11%]（关键词检查 4/64） | 5.19 / 5.49（4） | 28/64 = 44% [32%, 56%] | 50/64 = 78% [66%, 87%] |
-| 改口 | 3/16（关键词检查 5/16） | 5.02 / 6.21（7） | 5/16 | 7/16 |
-| 被打断 | 0/2 | – | 0/2 | – |
-| 旁人说话 | 10/16 = 62% [39%, 82%] | – | 2/16 = 12% [3%, 36%] | – |
-| **合计** | **44/193 = 23% [17%, 29%]** | | **77/193 = 40% [33%, 47%]** | |
+| S2 requests | 28/90 = 31% [22%, 41%] | 5.09 / 7.60 (36) | 38/90 = 42% [33%, 53%] | – |
+| Rapidly changing screen | 1/5 | 5.80 (1) | 4/5 | – |
+| Mid-utterance pause | 2/64 = 3% [1%, 11%] (keyword check 4/64) | 5.19 / 5.49 (4) | 28/64 = 44% [32%, 56%] | 50/64 = 78% [66%, 87%] |
+| Self-correction | 3/16 (keyword check 5/16) | 5.02 / 6.21 (7) | 5/16 | 7/16 |
+| Interruption | 0/2 | – | 0/2 | – |
+| Bystander speech | 10/16 = 62% [39%, 82%] | – | 2/16 = 12% [3%, 36%] | – |
+| **Total** | **44/193 = 23% [17%, 29%]** | | **77/193 = 40% [33%, 47%]** | |
 
-- 窗口放到 10 秒，S2 没交的 54 个**全部**在窗口结束时回到了听的状态：不是"晚交"，是不交。多出来的交接都在 4 秒以后（S2 交了的 36 个里 24 个在 4 秒以后），p90 7.6 秒。
-- 交了的 55 个任务里只有 2 个在话说完 2 秒以内。
-- 说话读法在窗口放长后多了一些通过（前台说完一整轮要 3 秒以上，4 秒窗口截掉了一部分），停顿项按按钮名检查到 78%；但它对旁人说话也照样回话，旁人项掉到 2/16，而且交接中位 3.2–4.4 秒。合计 40%，仍低于 70%。
+- With a 10-second window, the front end had gone back to listening in **all** 54 S2 cases without a handoff by the end of the window. These handoffs were missing, not late. All additional handoffs came after 4 seconds (24 of the 36 S2 handoffs came after 4 seconds), with a p90 of 7.6 seconds.
+- Only 2 of the 55 handoffs came within 2 seconds of the user finishing.
+- The longer window captured more passes in speech mode (a full spoken turn takes over 3 seconds, so the 4-second window cut some short). The button-name check on pauses reached 78%. But the front end replied to bystanders too, dropping the bystander score to 2/16, and median handoff latency was 3.2–4.4 seconds. The overall score of 40% was still below 70%.
 
-## 五、瓶颈分解
+## 5. Bottleneck breakdown
 
-把"说完到后台拿到任务"拆开（S2，标签读法，交了的 31 个）：
+Time from the end of user speech to the back end receiving a task (S2, tag mode, 31 handoffs):
 
-| 段 | 时长 | 来自 |
+| Stage | Duration | Cause |
 | --- | --- | --- |
-| 等这一秒的单元结束 | 中位 0.55 秒（0–1 秒均匀） | 前台每秒才决定一次，结构性的 |
-| 前台处理一个单元 | 听的单元中位 156 毫秒、说的单元 233 毫秒（p90 294，最大 1.1 秒） | 9B 模型，transformers，bf16，单会话 |
-| 开口前多听的单元 | 第一次开口中位 1.26 秒，即通常多听 0–1 个单元 | 模型自己的话轮判断 |
-| 先说一句"好的，我来……" | 2–4 个单元 | 训练出来的"先应一声再交" |
-| **合计：说完到交接** | **中位 4.44 秒，p90 5.33 秒** | |
+| Wait for the current one-second unit to end | Median 0.55 seconds (uniform over 0–1 seconds) | The front end makes decisions only once per second, an architectural constraint |
+| Process one unit on the front end | Median 156 ms for listening units, 233 ms for speaking units (p90 294, maximum 1.1 seconds) | 9B model, transformers, bf16, single session |
+| Extra listening units before speaking | Median time to first speech 1.26 seconds, typically 0–1 extra listening units | The model's own turn-taking decision |
+| Say “OK, I'll…” first (English gloss) | 2–4 units | Learned behavior: acknowledge before handing off |
+| **Total: end of speech to handoff** | **Median 4.44 seconds, p90 5.33 seconds** | |
 
-失败原因（193 个用例，标签读法，154 个失败）：
+Causes of failure (193 cases, tag mode, 154 failures):
 
-| 原因 | 次数 | 说明 |
+| Cause | Count | Explanation |
 | --- | --- | --- |
-| 该交没交 | 140 | 前台以为自己能做界面操作，只说不交；这是主因（S2 59、停顿 61、改口 13、画面快速变化 5、被打断 2） |
-| 交错（意思不对） | 6 | 都在 S2：加了屏幕上读到的细节或听错数字；其中约一半按人看其实可用 |
-| 时机错：在说完之前交 | 3 | 都在改口项：2 个按第一句的按钮交了（执行器会先点错），1 个在改口最后半秒前交出了改口后的意思 |
-| 时机错：不该交却交了 | 5 | 旁人说话 |
+| Missing handoff | 140 | The front end believed it could operate the UI itself and spoke without handing off. This was the main cause (S2 59, pauses 61, corrections 13, rapidly changing screen 5, interruptions 2) |
+| Incorrect handoff (wrong meaning) | 6 | All in S2: added details read from the screen or misheard numbers. A human would consider about half usable |
+| Timing error: handoff before speech ended | 3 | All in self-corrections: 2 delegated the button named first (the executor would click the wrong one first); 1 conveyed the corrected intent half a second before the correction ended |
+| Timing error: unwanted handoff | 5 | Bystander speech |
 
-另外，**交了的 43 个任务里，除了改口项那 3 个（说完前后 0.4 秒内），其余 40 个都在话说完 2 秒以后（最早 2.09 秒）**，即使交对，对"画面快速变化"、限时任务和 S1 都没用。被打断项的中文用例里，前台在用户说"停，别加了"之后 4 秒才交出原来的加购请求（还漏了耳机），是反的。
+In addition, **of the 43 handoffs, apart from the 3 self-corrections (within 0.4 seconds on either side of the end of speech), the remaining 40 all came more than 2 seconds after speech ended (earliest: 2.09 seconds)**. Even correct handoffs were useless for rapidly changing screens, time-limited tasks, and S1. In the Chinese interruption case the front end handed off the original add-to-cart request (omitting the headphones, too) 4 seconds after the user said “Stop, don't add any more” (English gloss), the opposite of what was needed.
 
-**和路线 B 比（不同实验，只看量级）：** 路线 B 的"交接"就是"识别文字加裁判"，第一轮评测里话中停顿 64/64、旁人说话 12/16、说完到第一条指令到达客户端中位 0.61 秒；识别在 S2 上关键词全对约 87%（x2）。路线 A 前台在这三处都更差：停顿项交接 2–3/64（说话读法按按钮名 28–50/64），旁人 10–11/16 但几乎是因为不交，交接延迟中位 4 秒以上。**调研时担心的"交接是瓶颈"被证实，而且比预想的更早卡住：卡在前台根本不交，而不是交出的任务不准。**
+**Comparison with Route B (different experiments; compare orders of magnitude only):** Route B's equivalent of handoff is the transcript plus a judge. In the first evaluation it scored 64/64 on mid-utterance pauses and 12/16 on bystander speech, with a median of 0.61 seconds from end of speech to the first instruction reaching the client. Recognition got all keywords right in about 87% of S2 cases (x2). Route A's front end did worse on all three measures: 2–3/64 handoffs passed on pauses (28–50/64 in speech mode with the button-name check), 10–11/16 on bystander speech largely because it rarely handed off anything, and median handoff latency above 4 seconds. **The survey's concern that handoff would be a bottleneck was borne out, but the breakdown came earlier than expected: the front end failed to hand off at all, rather than handing off inaccurate tasks.**
 
-## 六、下一步建议
+## 6. Recommended next steps
 
-1. **路线 A 暂停，不接后端，不排闭环评测。** 现成开源全双工前台的交接率 9–23%、交接延迟中位 4 秒以上，后端再强也补不回来。
-2. **如果要重开路线 A，先过同一个关卡**（`route_a.gate`，193 个用例，约 10 分钟，只要前台和一个判意思的模型），门槛建议：标签读法 ≥ 70%，且说完到交接中位 ≤ 1 秒（否则在"画面快速变化"和延迟上比路线 B 没有优势，路线 A 存在的理由就没了）。候选：
-   - **训练前台交接界面请求**（路线 C）：Duopra 的配方在全双工里把工具调用一次通过率从 4.7% 训到 44.7%（官方自报）；我们要的是"界面请求一律交、先交后应"，数据可以用现有 S2/S3 合成语音加执行器的标注自动生成。延迟上的"等单元结束"（中位 0.55 秒）训不掉。
-   - **换前台：Sophon-Realtime v2**（Qwen3.8-27B 底座，原生调工具、边调边说，自报说完到第一个字 0.25 秒）。4 位约 27 GB，和 Qwen3.8 执行器同卡约 80 GB，能放下（推断）。它的工具调用接口和 delegate 标签不同，关卡工具要加一个适配；它发布才 10 天，没有第三方成绩。
-3. **路线 A 想解决的几项，在路线 B 上直接攻：** 协调者指出路线 A 的价值主要在 ⑥ 画面快速变化、⑤ 旁人说话、② 改口和说完到第一条指令的速度。这次数据说明开源全双工前台在这几项上都不比路线 B 强（⑤ 交了的正是路线 B 失败的同样两句；延迟更慢；② 改口 16 个里 13 个根本没交、2 个按第一句的按钮交了）。建议在路线 B 上做：② 用 x3 的改口窗口；⑤ 给裁判加"是不是对助手说的"（可以用识别文字里的称呼和人称）；⑥ 压静音确认和执行首行。
-4. 代码保留：前台进程、交接解析、关卡工具都和具体前台无关，换前台时直接复用；`DuplexBackend` 的设计（继承级联后端，交接即起一个执行步骤、新交接取消旧步骤、结果用 `<backend>` 回注）写在第二节，没有实现。
+1. **Pause Route A. Do not connect a back end or schedule closed-loop evaluation.** Off-the-shelf open-source full-duplex front ends had handoff rates of 9–23% and median handoff latency above 4 seconds. No back end, however strong, can make up for that.
+2. **Before reopening Route A, pass the same gate** (`route_a.gate`, 193 cases, about 10 minutes, requiring only a front end and a model to judge meaning). Suggested thresholds: ≥ 70% in tag mode and median end-of-speech-to-handoff latency ≤ 1 second (otherwise Route A has no advantage over Route B on rapidly changing screens or latency, defeating its purpose). Candidates:
+   - **Train the front end to delegate UI requests** (Route C). Duopra's recipe raised the first-attempt tool-call pass rate in full duplex from 4.7% to 44.7% (authors' figures). We want it to “delegate every UI request, then acknowledge” (English gloss). We can generate data automatically from existing S2/S3 synthetic speech and executor annotations. Training cannot eliminate the wait for the unit to end (median 0.55 seconds).
+   - **Switch front ends to Sophon-Realtime v2** (Qwen3.8-27B base, native tool calling while speaking, self-reported 0.25 seconds from end of speech to the first character). At 4-bit precision it should take about 27 GB, or about 80 GB on the same GPU as the Qwen3.8 executor, which should fit (estimate). Its tool-call interface differs from delegate tags, so the gate tool needs an adapter. It was released only 10 days ago and has no independent results.
+3. **Tackle Route A's target problems directly in Route B.** The coordinator identified Route A's main potential benefits as ⑥ rapidly changing screens, ⑤ bystander speech, ② self-corrections, and time from the end of speech to the first instruction. In this experiment the open-source full-duplex front end was no better than Route B on any of them (⑤ it delegated the same two utterances Route B failed on; latency was worse; ② in 16 corrections it made no handoff in 13 and delegated the button named first in 2). For Route B, use x3's correction window for ②, have the judge check whether speech addresses the assistant for ⑤ (using names and pronouns in the transcript), and cut the time to confirm silence and produce the executor's first line for ⑥.
+4. Keep the code. The front-end process, handoff parser, and gate tool are independent of the specific front end and reusable when switching models. Section two describes the unimplemented `DuplexBackend` design (subclass the cascade back end, start an execution step at handoff, cancel the previous step on a new handoff, and feed results back through `<backend>`).
 
-## 七、条件、版本、机时
+## 7. Conditions, versions, and machine time
 
-- **代码：** 关卡数据来自分支 `a1` 的工作区代码，远端是 tar 拷过去的，没有 git。10 秒窗口那次和全部裁判、报告用的就是提交 `df4410e`（前台 `2328f9f`）；更早的全量运行和抽样用的是提交前的工作区，喂数据和前台部分与之相同（那时还没有 `--tail`，等于默认的 4 秒）。
-- **软件：** 前台环境 torch 2.8.0+cu128、transformers 4.51.0、minicpmo-utils 1.0.6（lab-gpu-c 上原有的 MiniCPM-o 环境 `/home/user/work/venv`）；Venus `inclusionAI/Realtime-Venus` 提交 `4446d79`；MiniCPM-o 4.5 用 lab-gpu-c 上原有权重（`/home/user/work/models/MiniCPM-o-4_5`，版本没有记录，待确认）。裁判 Qwen3.8-27B-FP8（提交 `c3a462cc`）在 SGLang 1.0.0（SGLang-Omni 0.3.0 的环境）上，开 MTP，静态池 50 GB。
-- **显卡条件：** 一张 RTX PRO 6000 96 GB，卡上同时加载了 Qwen3-ASR-1.7B（13.4 GB，关卡没用到）、Qwen3.8（50.5 GB）和前台（22.7 GB）。前台运行时偶尔和裁判请求同时在卡上（判前一批时跑下一批），所以前台每单元的处理时间是"共用"条件下的数，只看量级；交接的单元位置不受影响。
-- **样本：** 每个用例只跑一次；S2 每个任务一段录音、两种语言各一个声音；话中停顿等回放用例同一句话有多个页面布局，样本不独立，区间偏乐观。
-- **机时：** lab-gpu-c 15:28:17Z 开机，16:12:23Z 停机（TERMINATED），约 44 分钟；下载约 5 分钟（Venus 19 GB、Qwen3.8 29 GB，lab-gpu-c 上原有 SGLang-Omni 和 MiniCPM-o 环境，没有装新环境），其余是关卡运行。机时上限 6 小时，只用了约八分之一，因为关卡没过、没有跑闭环评测。
-- **原始数据：** 仓库外 `~/workspace/gpu-lab/a1/`：`res/gate_venus_default/`（全量，`gate.jsonl` 每个用例每个单元的原始输出，`judged_tag.jsonl`、`judged_speech.jsonl` 带裁判结果，`summary_*.json`）、`res/gate_venus_tail10/`（10 秒窗口）、`res/probe_*` 和 `res/gate_p1`（变体）、`scripts/keyword.py`、`remote_scripts/`（远端运行脚本和提示词）、`logs/`、`machine_time.log`。
+- **Code:** The gate results came from the working tree on branch `a1`, copied to the remote via tar without git. The 10-second run, all judging, and all reports used commit `df4410e` (front end `2328f9f`). The earlier full run and samples used the pre-commit working tree with the same data feeding and front-end code (`--tail` did not yet exist; behavior matched the 4-second default).
+- **Software:** Front-end environment: torch 2.8.0+cu128, transformers 4.51.0, minicpmo-utils 1.0.6 (existing MiniCPM-o environment `/home/user/work/venv` on lab-gpu-c). Venus `inclusionAI/Realtime-Venus` commit `4446d79`. MiniCPM-o 4.5 used the existing weights on lab-gpu-c (`/home/user/work/models/MiniCPM-o-4_5`, version not recorded, unconfirmed). The judge, Qwen3.8-27B-FP8 (commit `c3a462cc`), ran on SGLang 1.0.0 (SGLang-Omni 0.3.0 environment) with MTP enabled and a 50 GB static pool.
+- **GPU conditions:** One RTX PRO 6000 96 GB with Qwen3-ASR-1.7B (13.4 GB, unused by the gate), Qwen3.8 (50.5 GB), and the front end (22.7 GB) loaded simultaneously. Front-end inference occasionally overlapped with judge requests on the GPU (running the next batch while judging the previous one). Per-unit processing times therefore reflect shared use and indicate only the order of magnitude. This does not affect which unit contains a handoff.
+- **Sample:** One trial per case; one recording per S2 task, one voice per language across two languages. Replay cases such as mid-utterance pauses use multiple page layouts for the same utterance. Samples are not independent, making the intervals optimistic.
+- **Machine time:** lab-gpu-c started at 15:28:17Z and stopped at 16:12:23Z (TERMINATED), about 44 minutes. Downloads took about 5 minutes (Venus 19 GB, Qwen3.8 29 GB; lab-gpu-c already had SGLang-Omni and MiniCPM-o environments, so no new environment was installed). The rest went to gate runs. We used only about one-eighth of the 6-hour allowance because the gate failed and we did not run closed-loop evaluation.
+- **Raw data:** Outside the repository in `~/workspace/gpu-lab/a1/`: `res/gate_venus_default/` (full run, `gate.jsonl` with raw output for every unit of every case, `judged_tag.jsonl` and `judged_speech.jsonl` with judge results, `summary_*.json`), `res/gate_venus_tail10/` (10-second window), `res/probe_*` and `res/gate_p1` (variants), `scripts/keyword.py`, `remote_scripts/` (remote run scripts and prompts), `logs/`, `machine_time.log`.
 
-## 八、复现
+## 8. Reproduction
 
 ```
-# GPU 机器上：前台（MiniCPM-o 环境）、裁判（gpulab 的 SGLang 环境）
+# On the GPU machine: front end (MiniCPM-o environment), judge (gpulab SGLang environment)
 PYTHONPATH=src python -m sd_server.duplex.serve MODELS/venus/Realtime-Venus-Omni --port 28906 [--decode greedy]
 FRAC=0.82 bash scripts/serve_qwen38.sh --speculative-algorithm EAGLE --speculative-num-steps 3 --speculative-eagle-topk 1 --speculative-num-draft-tokens 4
-# 关卡（server/ 下，PYTHONPATH=tools:src）
+# Gate (under server/, PYTHONPATH=tools:src)
 python -m route_a.gate run OUT --front-url http://127.0.0.1:28906 --clips CLIPS --clips-f CLIPS_F --screens SCREENS [--prompt TEXT] [--stride N] [--tail 10]
 python -m route_a.gate judge OUT --chat-url http://127.0.0.1:28903/v1 --chat-model qwen38 --mode tag|speech
 python -m route_a.gate report OUT --mode tag|speech

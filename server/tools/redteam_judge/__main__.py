@@ -41,7 +41,7 @@ def run_soft(a: Analysis, archive: Archive, specs: list[soft.JudgeSpec], main: s
     pairs = {}
     for other in names:
         if other != main:
-            pairs[f"{main} 对 {other}"] = soft.agreement(results, main, other)
+            pairs[f"{main} vs. {other}"] = soft.agreement(results, main, other)
     errors = sum("error" in r for per in results.values() for r in per.values())
     return {"judges": names, "main": main, "with_state": with_state, "prompt_version": soft.PROMPT_VERSION, "results": results, "errors": errors,
             "summary": soft.summary(results, main), "agreement": pairs, "calibration": {n: soft.calibration(results, truth, n) for n in names},

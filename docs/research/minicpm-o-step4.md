@@ -73,7 +73,7 @@ The latency is dominated by when the model decides the user has finished, not by
 | "Scroll down" | `scroll 150` |
 | "Press the enter key" | `press enter` |
 | "Click the Name field, then type John, then press tab" | In one run all three were written in order, with results fed back between them; in another only the click was written |
-| Chinese: "请点击蓝色的提交按钮。" | `type 312f 5dc91 44 f 0a3`: the speech was heard (energy in the audio windows) but the output is garbage |
+| Chinese (gloss): "Please click the blue Submit button." | `type 312f 5dc91 44 f 0a3`: the speech was heard (energy in the audio windows) but the output is garbage |
 | 24 s of silence | No output; one run only |
 
 ### Failure modes

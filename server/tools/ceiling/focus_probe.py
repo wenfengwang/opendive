@@ -1,4 +1,4 @@
-"""整句文字诊断：所有点击、焦点和文本变化都只作用于本局内存。"""
+"""Probe complete text requests. Clicks, focus changes and edits affect only the current episode's in-memory state."""
 
 import hashlib
 from collections import Counter

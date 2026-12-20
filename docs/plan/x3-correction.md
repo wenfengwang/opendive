@@ -1,108 +1,108 @@
-# 改口和话轮：让"说完后又改口"接得住
+# Corrections and turn-taking: handling a change of mind after a complete request
 
-[第一轮评测](eval1.md) · [全双工行为测试](bench-s3.md) · [何时开始动手（explore-f）](../research/explore-f-turn.md) · [SkyDive 拆解](../research/skydive-teardown.md) · [低开销配置](x3-lowoverhead.md)
+[First evaluation](eval1.md) · [Full-duplex behavior tests](bench-s3.md) · [When to start acting (explore-f)](../research/explore-f-turn.md) · [SkyDive teardown](../research/skydive-teardown.md) · [Low-overhead configuration](x3-lowoverhead.md)
 
-## 一、问题的精确定义
+## 1. Precise problem definition
 
-S3 的 ② 改口接住：用户说完一个完整请求 R（"Please click the blue Submit button."），停 g 秒（0.4、0.6、0.8、1.0），再说改口 C（"No, not that one. Click the gray Cancel button instead."）。通过条件：所有点击都落在改口后的目标上，第一个目标一次也没点。
+S3 item ②, handling corrections: the user finishes a complete request R ("Please click the blue Submit button."), pauses for g seconds (0.4, 0.6, 0.8, 1.0), then makes a correction C ("No, not that one. Click the gray Cancel button instead."). To pass, every click must land on the corrected target. The original target must never be clicked.
 
-时间线（T = R 说完的时刻）：
+Timeline (T = the moment R ends):
 
-- 默认做法在静音满 0.25 秒时起草，裁判说"完整"后放行，第一次点击在 T + 0.45–0.7 秒到达客户端并立刻执行（第一轮 ① 的首条指令中位 0.44–0.70 秒）。
-- 改口在 T + g 开口，后端在 T + g + d 才知道有人又说话了。d 是检测延迟：一个单元的量化（≤ 0.25 或 0.1 秒），经过 WebRTC 时再加约 70 毫秒的音频到达延迟。
-- **原理上接得住的条件：第一个不可撤销的动作在 T + g + d 之后才执行。** 默认 0.45–0.7 秒的动作时刻小于最短的 g + d（0.4 + 0.1 以上），所以 0/16 是设计决定的，和模型无关（第一轮三组都是 0/16）。
-- **原理上接不住的：** 改口在动作执行之后才开口（g + d 大于等待时间）；多步任务里后续步骤已经执行后再改口（"刚才那步不对"）；点击本身没法撤销（发送、删除、提交）。这些只能靠撤销操作（模型再做一个反向动作），不是话轮能解决的。
-- **接住还需要听懂：** 动作扣住了还不够，改口要和原请求一起交给执行模型（"点 Submit……不对，点 Cancel"），否则单听"不对，不是这个"不知道指什么。
+- By default, drafting starts after 0.25 seconds of silence. Once the judge says "complete," the backend releases the output. The first click reaches the client at T + 0.45–0.7 seconds and executes immediately (in the first evaluation, median first-command latency on ① was 0.44–0.70 seconds).
+- The correction starts at T + g, but the backend only knows that speech has resumed at T + g + d. The detection delay d consists of quantization to one unit (≤ 0.25 or 0.1 seconds) plus, over WebRTC, about 70 ms of audio delivery latency.
+- **Necessary timing condition for handling a correction: the first irreversible action must execute after T + g + d.** The default action time of 0.45–0.7 seconds falls short of even the smallest g + d (0.4 + at least 0.1), so 0/16 is a consequence of the design, not the model (all three groups scored 0/16 in the first evaluation).
+- **Cases turn-taking cannot handle in principle:** the user starts correcting only after the action has executed (g + d exceeds the wait); later steps of a multi-step task have already executed by the time the user corrects an earlier one (originally in Chinese: "That last step was wrong"); or the click itself cannot be undone (send, delete, submit). The only recourse is an undo operation (the model taking a compensating action), not a turn-taking change.
+- **The model also has to understand the correction:** holding the action is not enough. The execution model needs the correction together with the original request (originally in Chinese: "Click Submit… no, click Cancel"). Hearing only "No, not that one" (originally in Chinese) gives it no referent.
 
-所以任何设计都绕不开一个权衡：**想接住 g 秒后开口的改口，不可撤销的动作就要至少晚到 g + d。** 设计之间的区别只在于晚的是什么、什么时候晚。
+Every design therefore faces the same trade-off: **to handle a correction that starts after g seconds, irreversible actions must wait at least g + d.** Designs differ only in what they delay and when.
 
-## 二、候选比较
+## 2. Comparing the candidates
 
-| 候选 | 做法 | 接住率由什么决定 | 代价 | 现在能不能用 |
+| Candidate | Mechanism | What determines the correction rate | Cost | Usable now? |
 | --- | --- | --- | --- | --- |
-| 固定多等（基线） | 放行等待从 0.25 秒拉长到 H | H 与 g + d | 每个口头请求的**所有**输出（包括 `say`、移动指针）都晚 H | 能；explore-f 量过 H = 1.25 秒 14/16 |
-| ① 可撤销的先做，不可撤销的等 | 提交照旧；点击、按键、打字、拖动扣到"说完 + W"；点击目标先用 `move` 指过去；扣着时用户又开口就撤回并把两段话合起来重判 | W 与 g + d | 只有口头请求的第一批不可撤销动作晚 W；指针、标签、后续步骤（执行结果之后的调用）不晚 | 能，任何客户端；本次实现 |
-| ② 倒计时点击（`confirm MS X,Y`） | 服务端发倒计时点击，客户端显示倒计时，到点自己点，期间服务端可用 `cancelConfirmation` 撤回，用户可按 Tab 提前 | 同 ① | 同 ①；用户可以提前确认，平均代价更小 | **不能**：Mac 客户端解析 `confirm`，但"自动批准"模式下立刻点、"询问"模式下什么也不做，没有倒计时（`LiveCommands.swift` 的 `resolvingConfirmation`）；闭环测试台的执行器不认 `confirm` |
-| ③ 按停顿特征和语义自适应 | "但是/不对/等等"前后多等，句尾语调像没完就多等 | 改口出现在一个**完整**请求之后，R 里没有任何特征预示用户会改口；"不对"出现在 C 里，那时已经晚了 | — | 对"说一半停顿"有用（那是 ①话中停顿项，裁判已经 64/64），对改口没用；能用的变体是"只对有风险的动作扣"，需要执行模型标出风险（提示词，属于 x1 的范围），没做 |
-| ④ 撤销已发出未执行的指令 | 用协议的 `cancelled` 阶段撤回 | 客户端收到 `ready` 立刻执行，没有"已发出未执行"的窗口；必须先有 ① 或 ② 制造窗口 | — | 本身不成立；① 等于在发出之前撤回 |
-| 投机执行加回滚 | 先点，改口时再做反向动作 | 点击一般不可逆 | 错误动作已经发生 | 否 |
-| 交错微轮的模型（Thinking Machines 的 interaction models，200 毫秒输入输出交错） | 模型边听边做 | 不可逆的动作照样不可逆，只是延迟更低 | 要换模型（路线 A） | 不在本任务范围 |
+| Longer fixed wait (baseline) | Increase the release delay from 0.25 seconds to H | H vs. g + d | **All** output for every spoken request (including `say` and pointer movement) waits until H | Yes; explore-f measured 14/16 at H = 1.25 seconds |
+| ① Act immediately where reversible, wait where irreversible | Commit as usual; hold clicks, keystrokes, typing and drags until end of speech + W. First point to the click target with `move`. If the user resumes speaking during the hold, retract the step and reassess both segments together | W vs. g + d | Only the first batch of irreversible actions for a spoken request waits until W. No delay for the pointer, labels or later steps (calls after execution results) | Yes, with any client; implemented here |
+| ② Countdown click (`confirm MS X,Y`) | The server sends a countdown click. The client displays the countdown and clicks automatically when it expires. In the meantime, the server can retract it with `cancelConfirmation`, or the user can press Tab to confirm early | Same as ① | Same as ①; early confirmation reduces the average cost | **No**: the Mac client parses `confirm`, but clicks immediately in auto-approve mode and does nothing in ask mode. There is no countdown (`resolvingConfirmation` in `LiveCommands.swift`). The closed-loop harness executor does not recognize `confirm` |
+| ③ Adapt to pause characteristics and meaning | Wait longer around words like "but/no/wait" (originally in Chinese) or when the final intonation suggests the user has more to say | The correction follows a **complete** request. Nothing in R predicts it. The "no" comes in C, too late | — | Useful for mid-utterance pauses (item ①, where the judge already scores 64/64), not corrections. A viable variant would hold only high-risk actions, but the execution model would have to flag them (prompt work in x1's scope). Not implemented |
+| ④ Retract commands sent but not yet executed | Retract via the protocol's `cancelled` phase | The client executes as soon as it receives `ready`. There is no interval between dispatch and execution unless ① or ② creates one | — | Not viable on its own; ① amounts to retracting before dispatch |
+| Speculative execution with rollback | Click first and take a compensating action if the user corrects the request | Clicks are generally irreversible | The wrong action has already happened | No |
+| Interleaved micro-turn model (Thinking Machines' interaction models, interleaving input and output every 200 ms) | The model acts as it listens | Irreversible actions remain irreversible; latency is just lower | Requires a different model (route A) | Outside the scope of this task |
 
-SGLive、Doppio 的取消策略是"新语音到来时取消还在生成的请求"，我们已经做了（未提交的草稿、提交后还在写的行都会被取消），但它们管不到已经执行的点击。
+SGLive and Doppio cancel requests still being generated when new speech arrives. We already do this (both uncommitted drafts and lines still being written after commit are canceled), but it cannot affect clicks that have already executed.
 
-**选择 ①，并把撤回后的话和原请求合成一段再识别。** 理由：它是唯一现在就能用、又不让所有输出一起变慢的做法；它和 ② 的效果相同，以后 Mac 客户端做了倒计时，只要把"扣在服务端"换成"发 `confirm` 让客户端数"，并加上 Tab 提前确认。
+**Choice: ①, with a second recognition pass over the original request and the speech that triggered retraction as one segment.** It is the only option available now that does not slow down all output. It has the same effect as ②. Once the Mac client implements the countdown, the server-side hold can be replaced with a `confirm` sent to the client for the countdown, with Tab for early confirmation.
 
-## 三、实现（级联后端，默认关）
+## 3. Implementation (cascade backend, off by default)
 
-`server/src/sd_server/cascade/backend.py`，开关 `--correction-window S`（`python -m sd_server`），或 `--cascade` JSON 里的 `"correction_window": S`（闭环工具和 S3 测试台都用这个 JSON）。
+`server/src/sd_server/cascade/backend.py`. Enable with `--correction-window S` (`python -m sd_server`) or `"correction_window": S` in the `--cascade` JSON (used by both the closed-loop tools and the S3 harness).
 
-- 只作用于**口头请求提交的那一步**。执行结果之后的后续调用、键入的文字不受影响，所以 S1 那种持续点击、多步任务的后面几步都不晚。
-- 那一步放出的行按顺序过一道窗口，直到"说完的时刻 + S"（说完的时刻 = 最后一个有声单元的结束，和静音确认用同一个时钟）：`say`、`move`、`wait`、`none` 照常立刻放出（`finish` 会结束会话，也算不可撤销）；遇到第一条点击、拖动、按键、热键、打字，它和它后面的所有行都扣住，保持原来的顺序；如果它是带坐标的点击或拖动，立刻放出一条 `move` 到同一坐标，让指针先过去。到时间后扣住的行一起放出。
-- 窗口内又听到有声单元：这一步以"corrected"撤回（扣住的行丢掉，历史里不留这一步），把这一步的那段话重新打开，新的语音接在后面；下一次起草识别的是"原请求 + 改口"整段，执行模型看到的是一句话，不需要从历史里猜"这个"指什么。新的这一步同样有窗口。
-- 窗口过后才开口：照旧当作新请求。客户端接管（`interrupt`）：丢掉扣住的行，不重开。
-- 旧默认（Qwen3-Omni 回合式，`gated_turn.py`）没有做。
+- The window applies only to **the step committed from a spoken request**. It does not affect follow-up calls after execution results or typed input, so it does not delay continuous clicking as in S1 or later steps of multi-step tasks.
+- Lines from that step pass through the window in order until end of speech + S (end of speech = the end of the last voiced unit, on the same clock as silence confirmation). `say`, `move`, `wait` and `none` go out immediately as usual (`finish` ends the session and is therefore irreversible). At the first click, drag, keystroke, hotkey or typing command, hold that line and all subsequent lines in their original order. For a click or drag with coordinates, immediately emit a `move` to the same coordinates so the pointer gets there first. Release all held lines together when the window expires.
+- If another voiced unit arrives within the window, retract the step as "corrected" (discard held lines and omit the step from history), reopen the utterance from that step and append the new speech. The next draft runs recognition on the entire original request + correction. The execution model sees one utterance and need not infer what "that" means from history. This new step gets its own window.
+- If speech resumes after the window, treat it as a new request as usual. If the client takes over (`interrupt`), discard held lines without reopening the utterance.
+- Not implemented for the old default (turn-based Qwen3-Omni, `gated_turn.py`).
 
-测试：`server/tests/test_cascade_correction.py`（8 项：点击等到窗口结束且先放出 `move`；窗口内开口则撤回、合并、只点改口后的目标；窗口结束的那个单元里开口、点击还扣着时也算改口；只扣着行的一步不占住单元；可撤销的行先走、扣住的行保持顺序；后续调用不扣；窗口外开口是新请求；接管后不重开）。`server/tests/test_correction_eval.py` 跑一遍下节的评测（中英文各 1 个改口用例）。
+Tests: `server/tests/test_cascade_correction.py` (8 cases: a click waits until the window expires and `move` goes out first; speech within the window retracts the step, joins the audio and leads to a click only on the corrected target; speech in the unit where the window expires still counts as a correction if the click is still held; a step with only held lines does not block the unit; reversible lines go first and held lines retain their order; follow-up calls are not held; speech outside the window starts a new request; takeover does not reopen the utterance). `server/tests/test_correction_eval.py` runs the evaluation below once (1 correction case in each of Chinese and English).
 
-## 四、假模型上的可重复评测
+## 4. Reproducible evaluation with mock models
 
-`server/tools/bench/correction_eval.py`：用 S3 的回放用例（① 话中停顿 64 例、② 改口 16 例，和 `bench.s3` 同一套 `explore_f` 场景和判分），加 explore-f 的"完整请求"16 例量代价。级联后端是真的（起草、文字裁判、提交、窗口、取消），三个模型换成按用例时间线回答的假服务：
+`server/tools/bench/correction_eval.py` uses the S3 replay cases (① mid-utterance pauses: 64 cases; ② corrections: 16 cases; the same `explore_f` scenarios and scoring as `bench.s3`), plus 16 complete-request cases from explore-f to measure the cost. The cascade backend is real (drafting, text judge stage, commit, window, cancellation). Mock services stand in for the three models, answering according to each case's timeline:
 
-- 识别（40 毫秒）：返回这段话里已经开口的各个片段的原文；
-- 文字裁判（230 毫秒）：停顿用例的前半句判"没说完"，其余判"完整"；
-- 执行（300 毫秒出第一行）：点转写里最后提到的那个按钮，改口听到了就点改口后的目标，半句不点。
+- Recognition (40 ms): returns the original text of each segment that has started in the utterance.
+- Text judge (230 ms): marks the first half of a pause case as "unfinished" and everything else as "complete."
+- Execution (300 ms to the first line): clicks the last button mentioned in the transcript, so it clicks the corrected target if it heard the correction. It does not click on a partial utterance.
 
-它量的是"每段话最早什么时候能被知道"，不量模型听不听得懂。在本地（无显卡、和其他会话共用）跑，0.25 秒单元：
+This measures the earliest point at which each speech segment can be known, not whether a model understands it. The run was local (no GPU, machine shared with other sessions), with 0.25-second units:
 
 ```
 cd server && PYTHONPATH=tools:src python -m bench.correction_eval run OUT --clips-f CLIPS_F --reps 8 \
     --methods base,hold0.75,hold1.0,hold1.25,window0.75,window1.0,window1.25 --workers 12
 ```
 
-结果（`gpu-lab/x3/res/correction_u25`，每个方法：完整请求 16 例、① 64 例、② 16 例，"首个可见输出"是第一条点击或 `move` 到达的时刻，时间都从话说完算）：
+Results (`gpu-lab/x3/res/correction_u25`; per method: 16 complete requests, 64 cases for ①, 16 for ②. "First visible output" is the arrival of the first click or `move`. All times are relative to the end of speech):
 
-| 方法 | 完整请求：通过 | 完整请求：第一次点击 p50 / p90（秒） | 完整请求：首个可见输出 p50（秒） | ① 话中停顿 | ② 改口接住 [Wilson 95%] | 改口说完到点击 p50（秒） |
+| Method | Complete requests: passed | Complete requests: first click p50 / p90 (s) | Complete requests: first visible output p50 (s) | ① Mid-utterance pauses | ② Corrections handled [Wilson 95%] | End of correction to click p50 (s) |
 | --- | --- | --- | --- | --- | --- | --- |
-| 默认（放行等 0.25 秒） | 16/16 | 0.61 / 0.77 | 0.61 | 64/64 | 0/16 [0%, 19%] | - |
-| 固定多等 0.75 秒 | 16/16 | 0.76 / 0.92 | 0.76 | 64/64 | 9/16 [33%, 77%] | 0.78 |
-| 固定多等 1.0 秒 | 16/16 | 1.01 / 1.17 | 1.01 | 64/64 | 13/16 [57%, 93%] | 0.96 |
-| 固定多等 1.25 秒 | 16/16 | 1.26 / 1.42 | 1.26 | 64/64 | 16/16 [81%, 100%] | 1.21 |
-| 窗口 0.75 秒 | 16/16 | 0.76 / 0.92 | **0.60** | 64/64 | 9/16 [33%, 77%] | 0.78 |
-| 窗口 1.0 秒 | 16/16 | 1.01 / 1.17 | **0.60** | 64/64 | 13/16 [57%, 93%] | 0.96 |
-| 窗口 1.25 秒 | 16/16 | 1.26 / 1.42 | **0.61** | 64/64 | 16/16 [81%, 100%] | 1.21 |
+| Default (0.25 s release delay) | 16/16 | 0.61 / 0.77 | 0.61 | 64/64 | 0/16 [0%, 19%] | - |
+| Fixed wait 0.75 s | 16/16 | 0.76 / 0.92 | 0.76 | 64/64 | 9/16 [33%, 77%] | 0.78 |
+| Fixed wait 1.0 s | 16/16 | 1.01 / 1.17 | 1.01 | 64/64 | 13/16 [57%, 93%] | 0.96 |
+| Fixed wait 1.25 s | 16/16 | 1.26 / 1.42 | 1.26 | 64/64 | 16/16 [81%, 100%] | 1.21 |
+| Window 0.75 s | 16/16 | 0.76 / 0.92 | **0.60** | 64/64 | 9/16 [33%, 77%] | 0.78 |
+| Window 1.0 s | 16/16 | 1.01 / 1.17 | **0.60** | 64/64 | 13/16 [57%, 93%] | 0.96 |
+| Window 1.25 s | 16/16 | 1.26 / 1.42 | **0.61** | 64/64 | 16/16 [81%, 100%] | 1.21 |
 
-- **默认做法（base）在假模型上重现了显卡上的成绩**：① 64/64、② 0/16（第一轮级联两组都是 64/64 和 0/16），说明假模型的时间线和真实的一致到这个粒度。
-- **窗口 W 和固定多等 H 在同样的时长下接住的改口数和点击时刻完全一样**（9、13、16 例），这是第一节的权衡：不可撤销的动作晚到同一时刻，就接住同样多的改口。区别只在代价落在哪里：固定多等让请求的**一切输出**晚到 H，窗口让指针在默认时刻（0.60 秒）就移到目标上，只有点击晚到 W；执行结果之后的后续调用两者都不晚。
-- 本地假模型和 explore-f 在 Qwen3-Omni 上量的固定多等基本一致（explore-f：1.0 秒 12/16、1.25 秒 14/16），这里略高，因为假识别不会听错拼起来的两段话。
-- 改口被接住之后，改口后的点击又要等一个窗口（"改口说完到点击"约等于 W），因为合并后的这一步也可能再被改口。
-- 用例的停顿 g 只有 0.4–1.0 秒四档，每档 4 例（中英文各 2），区间很宽，只看方向；用的是同一批 Piper 录音，样本不独立。
+- **With the default method (base), the mock models reproduced the GPU scores:** ① 64/64 and ② 0/16 (both cascade groups scored 64/64 and 0/16 in the first evaluation). The mock timeline matches the real one at this granularity.
+- **For equal durations, window W and fixed wait H handled exactly the same number of corrections (9, 13, 16 cases) at exactly the same click times.** This is the trade-off in Section 1: delaying irreversible actions until the same point handles the same number of corrections. The only difference is where the cost falls. A fixed wait delays **all output** for the request until H. With a window, the pointer reaches the target at the default time (0.60 seconds) and only the click waits until W. Neither delays follow-up calls after execution results.
+- The local mock results broadly match the fixed waits measured with Qwen3-Omni in explore-f (explore-f: 12/16 at 1.0 seconds, 14/16 at 1.25 seconds). They are slightly higher here because the mock recognizer never mishears the two joined segments.
+- After a correction is caught, the corrected click waits another window (end of correction to click ≈ W), since the user might correct the combined step again.
+- The cases cover only four values of g from 0.4–1.0 seconds, with 4 cases per value (2 in each of Chinese and English). The intervals are wide, so the results are directional only. The cases reuse the same Piper recordings and are not independent.
 
-## 五、风险
+## 5. Risks
 
-- **窗口内的任何声音都会撤回动作**：咳嗽、"嗯"、"对"、旁人说话（均方根过 0.01 就算）都会让这一步撤回、整段重判，再等一个窗口；最坏情况点击晚 2W 以上。旁人说话那一项（⑤）在开窗时可能更容易"什么都不点"（这一项本来就要求不点），但用户自己的"对，就是它"会让动作推迟。
-- **画面快速变化（⑥）会变差**：1.1 秒对话框在请求结束后 0.6 秒关，W ≥ 0.75 时第一下一定晚；滑动按钮按开始时的坐标扣着，放出时已经移走。所以默认关；适合"点错代价大"的场景（发送、删除）或用户自己打开。
-- **`move` 预览会移动用户的真实指针**（Mac 上）。如果不想动指针，可以改成只发标签；没做。
-- `move` 的执行结果会进入下一次调用的文字（"move ... succeeded"），可能让模型以为已经动过手；假模型量不到。
-- 合并后的音频里，原请求和改口之间提交后的静音没有喂进去（两段话贴在一起），Qwen3-ASR 对这种拼接的识别没有测。
-- 只在回放上测过；闭环（WebRTC、真实桌面）上还没有跑；只做了级联后端。
+- **Any sound within the window retracts the action:** a cough, "mm-hmm," "yes" (both originally in Chinese) or bystander speech (anything with root mean square above 0.01) will retract the step, trigger reassessment of the whole utterance and start another wait. In the worst case the click may be delayed by 2W or more. With the window on, it may be easier to click nothing on the bystander speech item (⑤), which calls for no clicks anyway, but the user's own "Yes, that's it" (originally in Chinese) will delay the action.
+- **Rapid screen changes (⑥) will suffer:** the 1.1-second dialog closes 0.6 seconds after the request ends, so the first click will always be late for W ≥ 0.75. For a sliding button, the click is held at its initial coordinates and the button has moved by release time. This is why the window is off by default. It suits situations where a wrong click is costly (send, delete) or users who opt in.
+- **The `move` preview moves the user's real pointer** (on Mac). Sending only a label could avoid that; not implemented.
+- The execution result for `move` appears in the next call's text ("move ... succeeded"). The model may think it has already acted. The mock models cannot measure this.
+- The combined audio omits the post-commit silence between the original request and the correction (the two segments are adjacent). Qwen3-ASR has not been tested on such joins.
+- Tested only in replay, not in closed loop (WebRTC, real desktop). Implemented only for the cascade backend.
 
-## 六、需要显卡的验证（命令清单）
+## 6. Verification requiring a GPU (command checklist)
 
-在 lab-gpu-a 上用本分支、级联加 Qwen3.8 的服务（`$CASC_B`）：
+On lab-gpu-a, use this branch and the cascade + Qwen3.8 service (`$CASC_B`):
 
 ```
 CB_W='{"chat_url":"http://127.0.0.1:28903/v1","chat_model":"qwen38","asr_url":"http://127.0.0.1:28902/v1","asr_model":"Qwen/Qwen3-ASR-1.7B","correction_window":1.0}'
-# 回放 ①②⑤：开窗对不开窗，各 8 遍
+# Replay ①②⑤: window on vs. off, 8 repetitions each
 python -m bench.s3 run res/x3/corr/off --backend cascade --cascade "$CASC_B" --items pause,correction,bystander --reps 8 $CL
 python -m bench.s3 run res/x3/corr/w10 --backend cascade --cascade "$CB_W"   --items pause,correction,bystander --reps 8 $CL
-# 闭环：代价（④ 做完收手、⑥ 画面快速变化、③ 被打断），开窗
+# Closed loop: cost (④ stopping on completion, ⑥ rapid screen changes, ③ interruption), window on
 python -m bench.s3 run res/x3/corr/w10 --backend cascade --cascade "$CB_W" --items interrupt,stop,fast --loop-reps 3 $CL
 python -m bench.s3 report res/x3/corr/off; python -m bench.s3 report res/x3/corr/w10
 ```
 
-读：② 改口接住的通过数（预期和假模型的同窗口长度相近，取决于识别能否把拼接的两段话听对）；① 应保持 64/64；⑤ 不应变差；⑥ 预期变差（量出来作为代价）；首条指令延迟列在开窗后会变成"点击"的时刻，指针移动的时刻要从原始记录的 `move` 指令读。约 40 分钟。
+Read the pass count for ② corrections (expected to be close to the mock results for the same window length, depending on whether recognition gets the two joined segments right). Expect ① to stay at 64/64, ⑤ not to get worse and ⑥ to get worse (measure this as the cost). With the window on, the first-command latency column will show the click time. Read the pointer movement time from the `move` command in the raw logs. About 40 minutes.
 
-## 七、拿不准的
+## 7. Open questions
 
-- 用户实际多常在说完后 0.4–1.0 秒改口、愿意为此让点击晚多少，没有数据；窗口长度是产品决定（explore-f 的结论相同）。
-- Mac 客户端什么时候实现 `confirm` 倒计时（任务书说"真客户端已支持"，代码里只解析、不倒计时），待确认。
+- There are no data on how often users actually correct themselves 0.4–1.0 seconds after finishing or how much click delay they would accept in exchange. Window length is a product decision (the same conclusion as explore-f).
+- When the Mac client will implement the `confirm` countdown remains to be confirmed. The task brief says the real client already supports it, but the code only parses the command and does not count down.

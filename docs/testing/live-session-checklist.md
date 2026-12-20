@@ -78,7 +78,7 @@ Each session is also saved as a record. `.build/debug/opendive-sessions stats la
 
 | ID | Behaviour | How to check | Expected | Status | Last checked | Notes |
 | --- | --- | --- | --- | --- | --- | --- |
-| D1 | Replies drawn on screen | Ask it to show its answer on screen, in red, larger, then clear it | Text appears, restyles and clears | Pass | 2026-12-15 | "你好，世界！" was moved, enlarged, turned blue and cleared as asked |
+| D1 | Replies drawn on screen | Ask it to show its answer on screen, in red, larger, then clear it | Text appears, restyles and clears | Pass | 2026-12-15 | The Chinese text meaning "Hello, world!" was moved, enlarged, turned blue and cleared as asked |
 | D2 | Shapes | Ask it to highlight an area | Rectangle or fill appears | Not run | | Built on 2026-12-15 |
 | D3 | The model sees what the user sees | Ask it what it drew, or where the session bar is | It describes its own drawings and the bar | Pass | 2026-12-15 | It described the session bar being dragged, and its own blue label at the bottom right |
 | D4 | Lines | Ask it to underline something or draw with lines | Lines appear | Pass | 2026-12-15 | It drew a triangle and a cat with lines, all succeeded and visible in the saved pictures |

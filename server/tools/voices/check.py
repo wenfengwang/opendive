@@ -1,11 +1,12 @@
 """Pronunciation self-check: transcribe synthetic speech with a recognizer unrelated to the blue team (Whisper via
 faster-whisper) and verify that the keywords were said.
 
-A Chinese keyword counts as said when the transcript contains it, or contains characters that can be read as its
-expected toneless pinyin (so a homophone spelling passes and 重置 read zhòng zhì, heard as 中指, fails). An English
-keyword counts as said when the transcript has the same word. Keywords are the caller's plus every interface word
-with a polyphonic character (pronounce.WORDS) in the text. Besides keywords, more than `max_error` of the text's
-words or characters missing or wrong (insertions such as fillers ignored) fails the check.
+A Chinese keyword counts as said if the transcript contains it or characters that match its expected toneless
+pinyin. A homophone passes, but Mandarin "reset" (chóng zhì) misread as zhòng zhì and transcribed as "middle
+finger" (zhōng zhǐ) fails. An English keyword counts as said when the transcript has the same word. Keywords
+include those supplied by the caller and every interface word with a polyphonic character (pronounce.WORDS)
+in the text. Besides keywords, more than `max_error` of the text's words or characters missing or wrong
+(insertions such as fillers ignored) fails the check.
 """
 
 import importlib.util

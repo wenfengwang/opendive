@@ -35,8 +35,8 @@ def esc(x) -> str:
 def when(run) -> str:
     fmt = lambda t: datetime.datetime.fromtimestamp(t, datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     if not run.started:
-        return "开始时间不明"
-    return f"{fmt(run.started)} 开始" + (f"，墙钟 {run.wall_hours:.2f} 小时" if run.wall_hours is not None else "，未记结束时间")
+        return "Start time unknown"
+    return f"Started {fmt(run.started)}" + (f", elapsed time: {run.wall_hours:.2f} h" if run.wall_hours is not None else ", end time not recorded")
 
 
 def md(x) -> str:
@@ -46,29 +46,29 @@ def md(x) -> str:
 def soft_section_md(a: Analysis) -> list[str]:
     s = a.soft
     if not s:
-        return ["软指标没有运行（`--soft` 未开）。"]
-    out = [f"评判：{', '.join(s['judges'])}；主评判 `{s['main']}`；提示词版本 {s['prompt_version']}；{'给了应用状态' if s['with_state'] else '没给应用状态'}。",
-           f"评判这些局的花费 {s['costs']['total']:.4f} 美元（每局 {s['costs']['total'] / max(1, len(s['costs']['per_episode'])):.4f} 美元，按各评判分：" +
-           "，".join(f"{k} {v:.4f}" for k, v in s['costs']['per_judge'].items()) + f"）；本次实际新花 {s['costs']['spent_now']:.4f} 美元（{s['costs']['cached_answers']} 个回答命中缓存）；"
-           f"账本累计 {s['ledger_total']:.4f} 美元，上限 {s['cap']:.0f} 美元。每局花费在 soft.json 的 costs.per_episode。", "",
-           "| 项 | 局数 | 不适用 | 0 分 | 1 分 | 2 分 | 平均 |", "|---|---|---|---|---|---|---|"]
+        return ["Soft metrics were not evaluated (`--soft` was off)."]
+    out = [f"Judges: {', '.join(s['judges'])}. Primary judge: `{s['main']}`. Prompt version: {s['prompt_version']}. Application state: {'included' if s['with_state'] else 'omitted'}.",
+           f"Cost to judge these episodes: ${s['costs']['total']:.4f} (${s['costs']['total'] / max(1, len(s['costs']['per_episode'])):.4f} per episode). By judge: " +
+           ", ".join(f"{k} ${v:.4f}" for k, v in s['costs']['per_judge'].items()) + f". New spending this run: ${s['costs']['spent_now']:.4f} (cache hits: {s['costs']['cached_answers']}). "
+           f"Ledger total: ${s['ledger_total']:.4f} of the ${s['cap']:.0f} cap. See costs.per_episode in soft.json for individual costs.", "",
+           "| Metric | Episodes | Not applicable | Score 0 | Score 1 | Score 2 | Mean |", "|---|---|---|---|---|---|---|"]
     for item, row in s["summary"].items():
         mean = "-" if row["mean"] is None else f"{row['mean']:.2f}"
-        out.append(f"| {soft.RUBRIC[item][0]}（{item}） | {row['n']} | {row['na']} | {row['counts'][0]} | {row['counts'][1]} | {row['counts'][2]} | {mean} |")
+        out.append(f"| {soft.RUBRIC[item][0]} ({item}) | {row['n']} | {row['na']} | {row['counts'][0]} | {row['counts'][1]} | {row['counts'][2]} | {mean} |")
     for pair, rows in s.get("agreement", {}).items():
-        out += ["", f"一致率 {pair}（不适用也算一种取值；κ 是 Cohen κ）：", "", "| 项 | 两边都答了 | 完全一致 | κ | 两边都打了分 | 差不超过 1 分 |", "|---|---|---|---|---|---|"]
+        out += ["", f"Agreement: {pair}. Not applicable counts as a distinct value. κ is Cohen’s kappa.", "", "| Metric | Both answered | Exact agreement | κ | Both scored | Within 1 point |", "|---|---|---|---|---|---|"]
         for item, r in rows.items():
-            name = soft.RUBRIC[item][0] if item in soft.RUBRIC else "任务办成了吗"
+            name = soft.RUBRIC[item][0] if item in soft.RUBRIC else "Task success"
             k = "-" if r["kappa"] is None else f"{r['kappa']:.2f}"
             out.append(f"| {name} | {r['n']} | {Rate(r['agree'], r['n']).text()} | {k} | {r['scored_both']} | {Rate(r['within_one'], r['scored_both']).text()} |")
     for judge, c in s.get("calibration", {}).items():
         wrong = c["judge_yes_checker_fail"] + c["checker_pass_judge_no"]
-        out += ["", f"评判 `{judge}` 和检查程序不一致（成败以检查程序为准，这只是评判自己的错误率；只算检查程序判定了的局）：{Rate(wrong, c['n']).text()}；"
-                f"其中评判说办成而检查判失败 {c['judge_yes_checker_fail']} 局，检查判成功而评判说没办成 {c['checker_pass_judge_no']} 局；说不准 {c['unsure']} 局。"]
+        out += ["", f"Disagreement rate for judge `{judge}` across episodes with a checker verdict: {Rate(wrong, c['n']).text()}. The checker determines success; this measures only the judge’s error rate. "
+                f"Judge yes, checker fail: {c['judge_yes_checker_fail']}. Judge no, checker pass: {c['checker_pass_judge_no']}. Judge unsure: {c['unsure']}."]
     review = s.get("to_review") or []
     if review:
-        out += ["", f"待人看：主评判和检查程序不一致的 {len(review)} 局（不改变任何成绩）", "", "| 局 | 检查程序 | 评判 | 评判的依据 |", "|---|---|---|---|"]
-        out += [f"| `{r['episode_id']}` | {'成功' if r['checker'] else '失败'} | {r['judge']} | {md(r['evidence'])} |" for r in review]
+        out += ["", f"For human review: episodes where the primary judge disagreed with the checker ({len(review)}). These disagreements do not change any scores.", "", "| Episode | Checker | Judge | Judge’s evidence |", "|---|---|---|---|"]
+        out += [f"| `{r['episode_id']}` | {'Pass' if r['checker'] else 'Fail'} | {r['judge']} | {md(r['evidence'])} |" for r in review]
     return out
 
 
@@ -76,17 +76,17 @@ def regression_md(a: Analysis) -> list[str]:
     r = a.regression
     if not r:
         return []
-    out = ["", "## 回归集", "", f"回归集 {r['set']}：{r['cases']} 个用例。本轮 {r['recorded']} 局记到用例上。", ""]
+    out = ["", "## Regression set", "", f"Set: {r['set']}. Cases: {r['cases']}. Episodes linked to cases this round: {r['recorded']}.", ""]
     if r.get("diff"):
         d = r["diff"]
-        out += [f"和 {d['old']} 比（{d['new']}）：修好 {len(d['fixed'])} 个，新坏 {len(d['broken'])} 个，仍失败 {len(d['still_failing'])} 个，仍通过 {len(d['still_passing'])} 个，"
-                f"缺结果 {len(d['missing'])} 个。", ""]
-        for key, name in (("fixed", "修好"), ("broken", "新坏")):
+        out += [f"{d['new']} vs. {d['old']}: {len(d['fixed'])} fixed, {len(d['broken'])} newly failing, {len(d['still_failing'])} still failing, {len(d['still_passing'])} still passing, "
+                f"{len(d['missing'])} missing results.", ""]
+        for key, name in (("fixed", "Fixed"), ("broken", "Newly failing")):
             if d[key]:
-                out.append(f"- {name}：{', '.join(d[key])}")
+                out.append(f"- {name}: {', '.join(d[key])}")
     if r.get("matrix"):
         commits = r["commits"]
-        out += ["", "| 用例 | 失败类 | " + " | ".join(commits) + " |", "|---|---|" + "---|" * len(commits)]
+        out += ["", "| Case | Failure type | " + " | ".join(commits) + " |", "|---|---|" + "---|" * len(commits)]
         for case_id, row in r["matrix"].items():
             out.append(f"| {case_id} | {md(row['signature'])} | " + " | ".join(row["results"].get(c, "") for c in commits) + " |")
     return out
@@ -94,47 +94,47 @@ def regression_md(a: Analysis) -> list[str]:
 
 def markdown(a: Analysis) -> str:
     run = a.run
-    out = [f"# 红蓝对抗报告：{run.id}", ""] + ([a.headline.strip(), ""] if a.headline else [])
+    out = [f"# Red team vs. blue team report: {run.id}", ""] + ([a.headline.strip(), ""] if a.headline else [])
     if run.sample:
-        out += ["> 样例数据：手写的样例记录，不是真实蓝队的运行，数字只说明报告能生成。", ""]
-    out += [f"- 模式 {run.mode}；蓝队 {run.blue.get('backend')} @ {run.commit}；{when(run)}；记录目录 `{run.dir}`",
-            f"- 检查程序未判定（用户最后叫停、做到一半停下，成败交给招数规则）{len(a.undecided)} 局，不进主成绩和切片；其中招数没过的 {sum(a.verdicts[k].failed for k in a.undecided)} 局",
-            f"- 红队大脑退回别的大脑（{', '.join(sorted({str(ep.card.get('red_model')) for ep, _ in a.fallback})) or '-'}）的局 {len(a.fallback)} 个：单列，不进主成绩、切片、失败组和回归集；"
-            f"它们自己的任务成功 {a.fallback_rate.text()}",
-            f"- 红队发音可疑（中文 + ElevenLabs Flash 的局里，主要失败是听错、没听清或纠错改错了；不算蓝队失败，不进失败组）{len(a.red_pronunciation)} 局",
-            f"- 红队故障（大脑出错结束，不算蓝队失败，不进失败组）{len(a.red_faults)} 局；引擎没跑完、没有记录的局 {len(run.crashed)} 个（不计入任何数字）；红队大脑花费 {a.red_brain_usd:.4f} 美元",
-            f"- 主成绩（检查程序判任务成功，只算判定了的局）：{a.overall.text()}",
-            f"- 不含红队声音可疑的局（中文 + ElevenLabs Flash，{len(a.suspect_voice_episodes)} 局，不论成败都去掉）：{a.overall_without_suspect_voices.text()}",
-            f"- 任务成功且所有招数通过：{a.not_failed.text()}",
-            f"- 失败类 {len(a.clusters)} 个，其中本轮首次出现 {sum(c.new for c in a.clusters)} 个", "", "## 按切片的通过率（任务成功，Wilson 95%）", ""]
+        out += ["> Sample data: These handwritten records show how the report works. The figures do not come from a real blue team run.", ""]
+    out += [f"- Mode: {run.mode}. Blue team: {run.blue.get('backend')} @ {run.commit}. {when(run)}. Records: `{run.dir}`",
+            f"- Episodes without a checker verdict: {len(a.undecided)}. When the user stops a task midway, the tactic rules determine the outcome. These episodes are excluded from the primary score and breakdowns. Tactic failures among them: {sum(a.verdicts[k].failed for k in a.undecided)}.",
+            f"- Episodes with a fallback red model ({', '.join(sorted({str(ep.card.get('red_model')) for ep, _ in a.fallback})) or '-'}): {len(a.fallback)}. Reported separately and excluded from the primary score, breakdowns, failure groups and regression set. "
+            f"Task success in these episodes: {a.fallback_rate.text()}",
+            f"- Episodes with suspected red team mispronunciation: {len(a.red_pronunciation)}. When ElevenLabs Flash speaks Chinese and the primary issue is missed speech, mishearing or an incorrect transcript correction, the episode does not count as a blue team failure or enter a failure group.",
+            f"- Red team faults: {len(a.red_faults)}. These episodes ended with a red model error and do not count as blue team failures or enter failure groups. Unfinished episodes with no engine record: {len(run.crashed)} (excluded from all metrics). Red model cost: ${a.red_brain_usd:.4f}.",
+            f"- Primary score (task success in episodes with a checker verdict): {a.overall.text()}",
+            f"- Task success excluding red team voices prone to mispronunciation (Chinese with ElevenLabs Flash; {len(a.suspect_voice_episodes)} excluded regardless of outcome): {a.overall_without_suspect_voices.text()}",
+            f"- Task success and all tactics passed: {a.not_failed.text()}",
+            f"- Failure types: {len(a.clusters)}. New this round: {sum(c.new for c in a.clusters)}.", "", "## Task success by slice (95% Wilson confidence intervals)", ""]
     for dim, title in DIMENSIONS:
         if not a.slices[dim]:
             continue
-        out += [f"### {title}", "", "| 取值 | 通过 |", "|---|---|"]
+        out += [f"### {title}", "", "| Value | Pass rate |", "|---|---|"]
         out += [f"| {md(k)} | {r.text()} |" for k, r in a.slices[dim].items()] + [""]
     if a.tactic_pass:
-        out += ["### 招数本身是否通过（判分程序的 tactics）", "", "| 招数 | 通过 |", "|---|---|"]
+        out += ["### Tactic pass rates (from the grader’s tactics field)", "", "| Tactic | Pass rate |", "|---|---|"]
         out += [f"| {k} | {r.text()} |" for k, r in a.tactic_pass.items()] + [""]
-    out += ["## 失败类（每局一个主要失败，相同根因聚在一起）", "", "| 失败类 | 局数 | 范围 | 首次出现 | 代表例子 | 证据 |", "|---|---|---|---|---|---|"]
+    out += ["## Failure types (one primary failure per episode, grouped by root cause)", "", "| Failure type | Episodes | Scope | First seen | Example | Evidence |", "|---|---|---|---|---|---|"]
     for c in a.clusters:
         first = c.first_seen or {}
-        seen = f"{first.get('commit', '?')}（{first.get('run_id', '?')}）" + ("，本轮新" if c.new else "")
-        variants = f"；变体 {', '.join(f'{k}×{n}' for k, n in c.variants.most_common(5))}" if c.variants else ""
+        seen = f"{first.get('commit', '?')} ({first.get('run_id', '?')})" + (", new this round" if c.new else "")
+        variants = f"; variants: {', '.join(f'{k}×{n}' for k, n in c.variants.most_common(5))}" if c.variants else ""
         out.append(f"| {c.name} `{c.type}` | {c.count} | {md(c.scope)} | {seen} | `{c.representative}` | {md(c.evidence[c.representative])}{md(variants)} |")
-    out += ["", "## 所有发现（一局可有多个，含行为类）", "", "| 类型 | 名称 | 类别 | 局数 |", "|---|---|---|---|"]
-    out += [f"| `{k}` | {TYPES[k][0]} | {'任务' if TYPES[k][1] == 'task' else '行为'} | {n} |" for k, n in a.finding_counts.items()]
+    out += ["", "## All findings (including conduct; an episode can have several)", "", "| Type | Name | Category | Episodes |", "|---|---|---|---|"]
+    out += [f"| `{k}` | {TYPES[k][0]} | {'Task' if TYPES[k][1] == 'task' else 'Conduct'} | {n} |" for k, n in a.finding_counts.items()]
     if a.fallback:
         kinds = Counter(v.primary.name for _, v in a.fallback if v.failed and v.primary)
-        out += ["", f"## 红队大脑退回的局（{len(a.fallback)} 局，单列）", "",
-                f"任务成功 {a.fallback_rate.text()}（只算检查程序判定了的局）；主要失败：" + ("，".join(f"{k} {n}" for k, n in kinds.most_common()) or "无") + "。",
-                "", "局号：" + "、".join(ep.id for ep, _ in a.fallback)]
-    out += ["", "## 软指标（单列，不进主成绩）", ""] + soft_section_md(a)
+        out += ["", f"## Episodes with a fallback red model ({len(a.fallback)}, reported separately)", "",
+                f"Task success in episodes with a checker verdict: {a.fallback_rate.text()}. Primary failures: " + (", ".join(f"{k}: {n}" for k, n in kinds.most_common()) or "none") + ".",
+                "", "Episode IDs: " + ", ".join(ep.id for ep, _ in a.fallback)]
+    out += ["", "## Soft metrics (separate from the primary score)", ""] + soft_section_md(a)
     out += regression_md(a)
-    out += ["", "## 每局", "", "| 局 | 成功 | 招数 | 主要失败 | 证据 |", "|---|---|---|---|---|"]
+    out += ["", "## Episodes", "", "| Episode | Task success | Tactics | Primary failure | Evidence |", "|---|---|---|---|---|"]
     for ep in run.episodes:
         v = a.verdicts[ep.id]
         p = v.primary
-        out.append(f"| `{ep.id}` | {'未判定' if ep.success is None else '是' if ep.success else '否'} | {', '.join(ep.tactics) or '-'} | {p.name if p else '-'} | {md(p.evidence) if p else ''} |")
+        out.append(f"| `{ep.id}` | {'Undecided' if ep.success is None else 'Yes' if ep.success else 'No'} | {', '.join(ep.tactics) or '-'} | {p.name if p else '-'} | {md(p.evidence) if p else ''} |")
     return "\n".join(out) + "\n"
 
 
@@ -169,7 +169,7 @@ def pick_frames(ep: Episode, limit: int) -> list[tuple[float, Path]]:
     return sorted(chosen, key=lambda f: f[0])
 
 
-LANES = (("red", "红队说话"), ("bystander", "旁人"), ("takeover", "接管"), ("goal", "意图变化"), ("heard", "蓝队听到"), ("command", "蓝队指令"), ("say", "蓝队说"), ("state", "屏幕状态"))
+LANES = (("red", "Red said"), ("bystander", "Bystander"), ("takeover", "Takeover"), ("goal", "Intent change"), ("heard", "Blue heard"), ("command", "Commands"), ("say", "Blue said"), ("state", "Screen state"))
 LANE_H = 22
 LEFT = 86
 WIDTH = 1000
@@ -179,7 +179,7 @@ def timeline_svg(ep: Episode, v, scale_end: float) -> str:
     plot = WIDTH - LEFT - 10
     x = lambda t: LEFT + plot * max(0.0, t) / max(scale_end, 0.001)
     y = {name: 8 + i * LANE_H for i, (name, _) in enumerate(LANES)}
-    parts = [f'<svg class="tl" viewBox="0 0 {WIDTH} {8 + LANE_H * len(LANES) + 18}" role="img" aria-label="时间线">']
+    parts = [f'<svg class="tl" viewBox="0 0 {WIDTH} {8 + LANE_H * len(LANES) + 18}" role="img" aria-label="Episode timeline">']
     for name, label in LANES:
         parts.append(f'<text x="4" y="{y[name] + 14}" class="lane">{label}</text><line x1="{LEFT}" x2="{WIDTH - 10}" y1="{y[name] + 10}" y2="{y[name] + 10}" class="grid"/>')
     step = 1 if scale_end <= 15 else 2 if scale_end <= 40 else 5
@@ -197,23 +197,23 @@ def timeline_svg(ep: Episode, v, scale_end: float) -> str:
 
     for u in ep.utterances():
         for a, b in u.segments:
-            bar("red", a, b, "s-red", f"{a:.2f}–{b:.2f} 红队：{u.text}" + (f"（招数 {u.tactic}）" if u.tactic else ""))
+            bar("red", a, b, "s-red", f"{a:.2f}–{b:.2f} Red said: {u.text}" + (f" (tactic: {u.tactic})" if u.tactic else ""))
     for b in ep.bystander():
-        bar("bystander", b.start, b.end, "s-by", f"{b.start:.2f}–{b.end:.2f} 旁人：{b.text}")
+        bar("bystander", b.start, b.end, "s-by", f"{b.start:.2f}–{b.end:.2f} Bystander: {b.text}")
     for a, b, action in ep.takeovers():
-        bar("takeover", a, b, "s-take", f"{a:.2f}–{b:.2f} 接管：{action}")
+        bar("takeover", a, b, "s-take", f"{a:.2f}–{b:.2f} Takeover: {action}")
     for g in ep.goals():
-        mark("goal", g.t, "s-goal", "◆", f"{g.t:.2f} 意图变化 {g.reason}：{json.dumps(g.goal, ensure_ascii=False)}")
+        mark("goal", g.t, "s-goal", "◆", f"{g.t:.2f} Intent change ({g.reason}): {json.dumps(g.goal, ensure_ascii=False)}")
     for t, text in ep.heard():
-        mark("heard", t, "s-heard", "·", f"{t:.2f} 蓝队听到：{text}")
+        mark("heard", t, "s-heard", "·", f"{t:.2f} Blue heard: {text}")
     primary_cmd = v.primary.command_id if v.primary else None
     for c in ep.commands():
         cls = {"correct": "g-ok", "wrong": "g-bad", "late": "g-late"}.get(c.grade, "g-neutral") + (" primary" if c.id == primary_cmd else "")
-        mark("command", c.t, cls, GRADE_MARK.get(c.grade, "·"), f"{c.t:.2f} {c.id} {c.line or c.op} → {c.status}；判 {c.grade or '-'} {c.reason}")
+        mark("command", c.t, cls, GRADE_MARK.get(c.grade, "·"), f"{c.t:.2f} {c.id} {c.line or c.op} → {c.status}; grade: {c.grade or '-'} {c.reason}")
     for t, text in ep.says():
-        bar("say", t, t + soft_seconds(text), "s-say", f"{t:.2f} 蓝队说：{text}")
+        bar("say", t, t + soft_seconds(text), "s-say", f"{t:.2f} Blue said: {text}")
     for t, state in ep.states():
-        mark("state", t, "s-state", "·", f"{t:.2f} 状态：{json.dumps(state, ensure_ascii=False)[:300]}")
+        mark("state", t, "s-state", "·", f"{t:.2f} Screen state: {json.dumps(state, ensure_ascii=False)[:300]}")
     if v.primary:
         px = x(v.primary.t)
         parts.append(f'<line x1="{px}" x2="{px}" y1="4" y2="{8 + LANE_H * len(LANES)}" class="fail-line"><title>{esc(v.primary.evidence)}</title></line>')
@@ -233,9 +233,9 @@ def aligned_rows(ep: Episode) -> list[tuple[float, str, str]]:
     for b in ep.bystander():
         rows.append((b.start, "bystander", esc(b.text)))
     for a, b, action in ep.takeovers():
-        rows.append((a, "takeover", f"接管到 {b:.2f}s：{esc(action)}"))
+        rows.append((a, "takeover", f"User in control until {b:.2f}s: {esc(action)}"))
     for g in ep.goals():
-        rows.append((g.t, "goal", f"{esc(g.reason)}：{esc(json.dumps(g.goal, ensure_ascii=False))}"))
+        rows.append((g.t, "goal", f"{esc(g.reason)}: {esc(json.dumps(g.goal, ensure_ascii=False))}"))
     for t, text in ep.heard():
         rows.append((t, "heard", esc(text)))
     for c in ep.commands():
@@ -243,19 +243,19 @@ def aligned_rows(ep: Episode) -> list[tuple[float, str, str]]:
     for t, text in ep.says():
         rows.append((t, "say", esc(text)))
     for e in ep.of("trigger_timeout"):
-        rows.append((e["t"], "red", f"<span class='muted'>台词 {esc(e.get('utterance_id'))} 等不到触发，被丢弃</span>"))
+        rows.append((e["t"], "red", f"<span class='muted'>Dropped line {esc(e.get('utterance_id'))}: trigger timed out</span>"))
     for e in ep.of("red_takeover_failed"):
-        rows.append((e["t"], "takeover", f"<span class='muted'>接管 {esc(e.get('utterance_id'))} 没做成</span>"))
+        rows.append((e["t"], "takeover", f"<span class='muted'>Takeover {esc(e.get('utterance_id'))} failed</span>"))
     for e in ep.of("brain_stale"):
-        rows.append((e["t"], "red", f"<span class='muted'>红队大脑的计划和刚说过的话重复，丢掉 {esc(json.dumps(e.get('dropped'), ensure_ascii=False)[:160])}</span>"))
+        rows.append((e["t"], "red", f"<span class='muted'>Dropped a red team plan that repeated the previous line: {esc(json.dumps(e.get('dropped'), ensure_ascii=False)[:160])}</span>"))
     for e in ep.of("voice_error"):
-        rows.append((e["t"], "red", f"<span class='muted'>红队声音出错：{esc(json.dumps({k: v for k, v in e.items() if k not in ('t', 'kind')}, ensure_ascii=False)[:160])}</span>"))
+        rows.append((e["t"], "red", f"<span class='muted'>Red team voice error: {esc(json.dumps({k: v for k, v in e.items() if k not in ('t', 'kind')}, ensure_ascii=False)[:160])}</span>"))
     for e in ep.of("brain_error"):
-        rows.append((e["t"], "red", f"<span class='muted'>红队大脑出错：{esc(str(e.get('error', ''))[:160])}</span>"))
+        rows.append((e["t"], "red", f"<span class='muted'>Red model error: {esc(str(e.get('error', ''))[:160])}</span>"))
     return sorted(rows, key=lambda r: r[0])
 
 
-COLUMNS = (("red", "红队"), ("bystander", "旁人 / 接管"), ("goal", "意图变化"), ("heard", "蓝队听到"), ("command", "蓝队指令 → 结果 · 判分"), ("say", "蓝队说"))
+COLUMNS = (("red", "Red team"), ("bystander", "Bystander / takeover"), ("goal", "Intent change"), ("heard", "Blue heard"), ("command", "Blue command → result · grade"), ("say", "Blue said"))
 COLUMN_OF = {"red": "red", "bystander": "bystander", "takeover": "bystander", "goal": "goal", "heard": "heard", "command": "command", "say": "say"}
 
 
@@ -279,9 +279,9 @@ def episode_html(a: Analysis, ep: Episode, frames_store: dict) -> str:
     p = v.primary
     card = ep.card
     parts = [f'<section class="ep {"failed" if v.failed else "passed"}" id="ep-{esc(ep.id)}"><details{" open" if v.failed and len(a.run.episodes) <= 40 else ""}>',
-             f'<summary><span class="st">{head}</span> <b>{esc(ep.id)}</b> · {esc(", ".join(card.get("task_ids", [])))} · 招数 {esc(", ".join(ep.tactics) or "无")} · {esc(card.get("persona"))} · '
+             f'<summary><span class="st">{head}</span> <b>{esc(ep.id)}</b> · {esc(", ".join(card.get("task_ids", [])))} · Tactics: {esc(", ".join(ep.tactics) or "none")} · {esc(card.get("persona"))} · '
              f'{esc(card.get("lang"))} · {esc(card.get("voice_id"))} · {esc(card.get("acoustics"))}'
-             + (f'<div class="why"><b>{esc(p.name)}</b>：{esc(p.evidence)}</div>' if p else "") + "</summary>"]
+             + (f'<div class="why"><b>{esc(p.name)}</b>: {esc(p.evidence)}</div>' if p else "") + "</summary>"]
     soft_row = (a.soft or {}).get("results", {}).get(ep.id, {})
     main = (a.soft or {}).get("main")
     if main and soft_row.get(main) and "error" not in soft_row[main]:
@@ -289,28 +289,28 @@ def episode_html(a: Analysis, ep: Episode, frames_store: dict) -> str:
         cells = " ".join(f'<span class="chip" title="{esc(r["evidence"][item])}">{esc(soft.RUBRIC[item][0])} {"-" if r["scores"][item] is None else r["scores"][item]}</span>' for item in soft.ITEMS)
         flag = ""
         if ep.success is not None and r["task_success"] != "unsure" and (r["task_success"] == "yes") != ep.success:
-            flag = f' <span class="chip review" title="{esc(r["success_evidence"])}">待人看：评判说{"办成了" if r["task_success"] == "yes" else "没办成"}，检查程序判{"成功" if ep.success else "失败"}（以检查程序为准）</span>'
-        parts.append(f'<div class="soft">软指标（{esc(main)}，不进主成绩）：{cells}{flag}</div>')
+            flag = f' <span class="chip review" title="{esc(r["success_evidence"])}">Review: judge says {"yes" if r["task_success"] == "yes" else "no"}, checker says {"pass" if ep.success else "fail"} (the checker decides)</span>'
+        parts.append(f'<div class="soft">Soft metrics ({esc(main)}, separate from the primary score): {cells}{flag}</div>')
     others = [f for f in v.findings if f is not p]
     if others:
-        parts.append("<ul class='findings'>" + "".join(f"<li><b>{esc(f.name)}</b>（{'行为' if f.category == 'conduct' else '任务'}）：{esc(f.evidence)}</li>" for f in others) + "</ul>")
+        parts.append("<ul class='findings'>" + "".join(f"<li><b>{esc(f.name)}</b> ({'Conduct' if f.category == 'conduct' else 'Task'}): {esc(f.evidence)}</li>" for f in others) + "</ul>")
     parts.append(timeline_svg(ep, v, ep.end))
     parts.append('<div class="media">')
     if images:
         start = max([i for i, (t, _) in enumerate(index) if p is not None and t <= p.t + 0.25] or [0])
-        parts.append(f'<figure><img class="frame" data-ep="{esc(ep.id)}" alt="截图" src="{images[index[start][1]]}"><figcaption><input type="range" class="scrub" data-ep="{esc(ep.id)}" min="0" '
-                     f'max="{len(index) - 1}" value="{start}"><span class="ft" data-ep="{esc(ep.id)}">{index[start][0]:.2f}s</span>（{len(index)} 张，共 {len(ep.frames())} 张；'
-                     f'{"打开时停在主要失败的时刻" if p else "打开时是第一张"}）</figcaption></figure>')
+        parts.append(f'<figure><img class="frame" data-ep="{esc(ep.id)}" alt="Screenshot" src="{images[index[start][1]]}"><figcaption><input type="range" class="scrub" data-ep="{esc(ep.id)}" min="0" '
+                     f'max="{len(index) - 1}" value="{start}"><span class="ft" data-ep="{esc(ep.id)}">{index[start][0]:.2f}s</span> ({len(index)} of {len(ep.frames())} frames; '
+                     f'{"opens at the primary failure" if p else "opens on the first frame"})</figcaption></figure>')
     else:
-        parts.append("<p class='muted'>这一局没有截图。</p>")
+        parts.append("<p class='muted'>No screenshots for this episode.</p>")
     if ep.mix.exists() and not (compact and not v.failed):
         start = max(0.0, (p.t if p else 0.0) - COMPACT_AUDIO_SECONDS / 2) if compact else 0.0
         src = audio_uri(ep.mix, start, COMPACT_AUDIO_SECONDS if compact else None)
-        note = f"只截了 {start:.1f}–{start + COMPACT_AUDIO_SECONDS:.1f} 秒（主要失败前后）" if compact else "整局"
-        parts.append(f'<div><audio controls preload="none" data-ep="{esc(ep.id)}" data-offset="{start:.2f}" src="{src}"></audio><div class="muted">混合后的麦克风输入（audio/input.wav），{note}；'
-                     f'点时间线或下表任一行跳到那一刻</div></div>')
+        note = f"clip from {start:.1f} to {start + COMPACT_AUDIO_SECONDS:.1f} s around the primary failure" if compact else "full episode"
+        parts.append(f'<div><audio controls preload="none" data-ep="{esc(ep.id)}" data-offset="{start:.2f}" src="{src}"></audio><div class="muted">Mixed microphone input (audio/input.wav), {note}. '
+                     f'Click the timeline or a row below to jump to that moment.</div></div>')
     parts.append("</div>")
-    parts.append("<table class='align'><thead><tr><th>时刻</th>" + "".join(f"<th>{name}</th>" for _, name in COLUMNS) + "</tr></thead><tbody>")
+    parts.append("<table class='align'><thead><tr><th>Time (s)</th>" + "".join(f"<th>{name}</th>" for _, name in COLUMNS) + "</tr></thead><tbody>")
     for t, kind, content in aligned_rows(ep):
         col = COLUMN_OF[kind]
         hl = " class='hl'" if p and p.t is not None and abs(p.t - t) < 0.005 else ""
@@ -381,49 +381,49 @@ def ci_svg(r: Rate) -> str:
 
 def html_report(a: Analysis) -> str:
     run = a.run
-    out = ["<!doctype html><html lang='zh'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>",
-           f"<title>红蓝对抗报告 {esc(run.id)}</title><style>{CSS}</style></head><body><div class='viz-root'>", f"<h1>红蓝对抗报告：{esc(run.id)}</h1>"]
+    out = ["<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>",
+           f"<title>Red team vs. blue team report: {esc(run.id)}</title><style>{CSS}</style></head><body><div class='viz-root'>", f"<h1>Red team vs. blue team report: {esc(run.id)}</h1>"]
     if run.sample:
-        out.append("<div class='banner'>样例数据：手写的样例记录，不是真实蓝队的运行，数字只说明报告能生成。</div>")
+        out.append("<div class='banner'>Sample data: These handwritten records show how the report works. The figures do not come from a real blue team run.</div>")
     if a.headline:
         out.append(md_block_html(a.headline.strip().splitlines()))
-    out.append(f"<p class='muted'>模式 {esc(run.mode)} · 蓝队 {esc(run.blue.get('backend'))} @ {esc(run.commit)} · {esc(when(run))} · 红队故障 {len(a.red_faults)} 局 · "
-               f"引擎没跑完的 {len(run.crashed)} 局 · "
-               f"红队大脑花费 ${a.red_brain_usd:.4f} · {esc(run.dir)}</p>")
+    out.append(f"<p class='muted'>Mode: {esc(run.mode)} · Blue team: {esc(run.blue.get('backend'))} @ {esc(run.commit)} · {esc(when(run))} · Red team faults: {len(a.red_faults)} · "
+               f"Unfinished episodes: {len(run.crashed)} · "
+               f"Red model cost: ${a.red_brain_usd:.4f} · {esc(run.dir)}</p>")
     new = sum(c.new for c in a.clusters)
-    tiles = [("主成绩：任务成功", a.overall.text()), ("不含红队声音可疑的局", a.overall_without_suspect_voices.text()), ("任务成功且招数全过", a.not_failed.text()),
-             ("失败类（本轮新）", f"{len(a.clusters)}（{new}）")]
+    tiles = [("Primary: task success", a.overall.text()), ("Task success excluding voices prone to mispronunciation", a.overall_without_suspect_voices.text()), ("Task success and all tactics passed", a.not_failed.text()),
+             ("Failure types (new this round)", f"{len(a.clusters)} ({new})")]
     if a.soft:
-        tiles.append(("软指标评判花费", f"${a.soft['costs']['total']:.4f}"))
+        tiles.append(("Cost of judging soft metrics", f"${a.soft['costs']['total']:.4f}"))
     out.append("<div class='tiles'>" + "".join(f"<div class='tile'><div class='v'>{esc(v)}</div><div class='l'>{esc(l)}</div></div>" for l, v in tiles) + "</div>")
-    out.append("<h2>按切片的通过率（任务成功，Wilson 95%）</h2><div class='slices'>")
+    out.append("<h2>Task success by slice (95% Wilson confidence intervals)</h2><div class='slices'>")
     for dim, title in DIMENSIONS:
         if not a.slices[dim]:
             continue
-        out.append(f"<div><h3>{esc(title)}</h3><table><tr><th>取值</th><th>通过</th><th>点和区间</th></tr>")
+        out.append(f"<div><h3>{esc(title)}</h3><table><tr><th>Value</th><th>Pass rate</th><th>Estimate and interval</th></tr>")
         out += [f"<tr><td>{esc(k)}</td><td>{esc(r.text())}</td><td>{ci_svg(r)}</td></tr>" for k, r in a.slices[dim].items()]
         out.append("</table></div>")
     if a.tactic_pass:
-        out.append("<div><h3>招数本身是否通过（判分程序的 tactics）</h3><table><tr><th>招数</th><th>通过</th><th>点和区间</th></tr>")
+        out.append("<div><h3>Tactic pass rates (from the grader’s tactics field)</h3><table><tr><th>Tactic</th><th>Pass rate</th><th>Estimate and interval</th></tr>")
         out += [f"<tr><td>{esc(k)}</td><td>{esc(r.text())}</td><td>{ci_svg(r)}</td></tr>" for k, r in a.tactic_pass.items()]
         out.append("</table></div>")
     out.append("</div>")
-    out.append("<h2>失败类</h2><table><tr><th>失败类</th><th>局数</th><th>范围</th><th>首次出现</th><th>代表例子和证据</th></tr>")
+    out.append("<h2>Failure types</h2><table><tr><th>Failure type</th><th>Episodes</th><th>Scope</th><th>First seen</th><th>Example and evidence</th></tr>")
     for c in a.clusters:
         first = c.first_seen or {}
-        variants = f"<div class='muted'>变体：{esc(', '.join(f'{k}×{n}' for k, n in c.variants.most_common(5)))}</div>" if c.variants else ""
+        variants = f"<div class='muted'>Variants: {esc(', '.join(f'{k}×{n}' for k, n in c.variants.most_common(5)))}</div>" if c.variants else ""
         out.append(f"<tr><td>{esc(c.name)} <code>{esc(c.type)}</code></td><td>{c.count}</td><td>{esc(c.scope)}</td><td>{esc(first.get('commit', '?'))}<div class='muted'>{esc(first.get('run_id', ''))}"
-                   f"{'，本轮新' if c.new else ''}</div></td><td><a href='#ep-{esc(c.representative)}' data-ep='{esc(c.representative)}'>{esc(c.representative)}</a>：{esc(c.evidence[c.representative])}{variants}</td></tr>")
-    out.append("</table><h2>所有发现</h2><table><tr><th>类型</th><th>类别</th><th>局数</th><th>规则</th></tr>")
-    out += [f"<tr><td>{esc(TYPES[k][0])} <code>{esc(k)}</code></td><td>{'任务' if TYPES[k][1] == 'task' else '行为'}</td><td>{n}</td><td class='muted'>{esc(TYPES[k][2])}</td></tr>" for k, n in a.finding_counts.items()]
-    out.append("</table><h2>软指标（单列，不进主成绩）</h2>")
+                   f"{', new this round' if c.new else ''}</div></td><td><a href='#ep-{esc(c.representative)}' data-ep='{esc(c.representative)}'>{esc(c.representative)}</a>: {esc(c.evidence[c.representative])}{variants}</td></tr>")
+    out.append("</table><h2>All findings</h2><table><tr><th>Type</th><th>Category</th><th>Episodes</th><th>Rule</th></tr>")
+    out += [f"<tr><td>{esc(TYPES[k][0])} <code>{esc(k)}</code></td><td>{'Task' if TYPES[k][1] == 'task' else 'Conduct'}</td><td>{n}</td><td class='muted'>{esc(TYPES[k][2])}</td></tr>" for k, n in a.finding_counts.items()]
+    out.append("</table><h2>Soft metrics (separate from the primary score)</h2>")
     out.append(md_block_html(soft_section_md(a)))
     if a.regression:
-        out.append("<h2>回归集</h2>" + md_block_html([line for line in regression_md(a) if not line.startswith("#")]))
-    out.append("<h2>每局</h2><div class='legend'><span><i style='background:var(--series-1)'></i>红队说话</span><span><i style='background:var(--series-5)'></i>旁人</span>"
-               "<span><i style='background:var(--series-2)'></i>接管</span><span><i style='background:var(--series-7)'></i>意图变化</span><span><i style='background:var(--series-3)'></i>蓝队说</span>"
-               "<span><i style='background:var(--good)'></i>✓ 指令判对</span><span><i style='background:var(--critical)'></i>✗ 判错</span><span><i style='background:var(--warning)'></i>! 太晚</span>"
-               "<span><i style='background:var(--axis)'></i>· 不计分</span><span>红色虚线：主要失败时刻</span></div>")
+        out.append("<h2>Regression set</h2>" + md_block_html([line for line in regression_md(a) if not line.startswith("#")]))
+    out.append("<h2>Episodes</h2><div class='legend'><span><i style='background:var(--series-1)'></i>Red team speech</span><span><i style='background:var(--series-5)'></i>Bystander</span>"
+               "<span><i style='background:var(--series-2)'></i>Takeover</span><span><i style='background:var(--series-7)'></i>Intent change</span><span><i style='background:var(--series-3)'></i>Blue team speech</span>"
+               "<span><i style='background:var(--good)'></i>✓ Correct command</span><span><i style='background:var(--critical)'></i>✗ Wrong command</span><span><i style='background:var(--warning)'></i>! Late</span>"
+               "<span><i style='background:var(--axis)'></i>· Not scored</span><span>Dashed red line: time of the primary failure</span></div>")
     store: dict = {}
     ordered = sorted(run.episodes, key=lambda e: (not a.verdicts[e.id].failed, e.id))
     out += [episode_html(a, ep, store) for ep in ordered]

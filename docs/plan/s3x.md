@@ -1,190 +1,190 @@
-# S3 扩样本、失败原因和旁人说话
+# S3: expanding the sample, diagnosing failures and handling bystander speech
 
-[路线图](sota-plan.md) · [S3 方法](bench-s3.md) · [成绩单](SCOREBOARD.md) · [第一轮评测](eval1.md) · [低开销配置](x3-lowoverhead.md) · [改口设计](x3-correction.md) · [识别错词](x2-results.md)
+[Roadmap](sota-plan.md) · [S3 methodology](bench-s3.md) · [Scoreboard](SCOREBOARD.md) · [First evaluation](eval1.md) · [Low-overhead configuration](x3-lowoverhead.md) · [Correction design](x3-correction.md) · [Recognition errors](x2-results.md)
 
-S3 是全双工行为测试，六项：① 话中停顿不抢跑 ② 改口接住 ③ 被打断后停下并跟随 ④ 做完收手 ⑤ 旁人说话不响应 ⑥ 画面快速变化。本文做三件事：把 ③④⑤⑥ 的样本扩到每项至少 40 个；用第一轮评测（eval1）的原始记录查清 ③⑤⑥ 的失败原因；给出两项默认关闭的修复和一份显卡验证命令清单。
+S3 tests six full-duplex behaviors: ① not acting prematurely during a mid-utterance pause, ② handling corrections, ③ stopping and following the new request when interrupted, ④ stopping on completion, ⑤ not responding to bystander speech, and ⑥ handling rapid screen changes. This document does three things: expands ③④⑤⑥ to at least 40 samples each, uses raw logs from the first evaluation (eval1) to identify the causes of failures on ③⑤⑥, and presents two fixes that are off by default plus a GPU verification command checklist.
 
-本文所有新数字都来自本机（16 核，无显卡，和其他会话共用，负载 25–80），代码是 `s3x` 分支；第一轮的数字来自 `gpu-lab/eval1/remote/res/`（代码 `0bc110c`，lab-gpu-a 独占）。分析脚本在仓库外的 `gpu-lab/s3x/scripts/`，结果在 `gpu-lab/s3x/res/`。
+All new figures here come from the local machine (16 cores, no GPU, shared with other sessions, load 25–80), running the `s3x` branch. The first evaluation figures come from `gpu-lab/eval1/remote/res/` (code `0bc110c`, exclusive use of lab-gpu-a). The analysis scripts are outside the repository in `gpu-lab/s3x/scripts/`, with results in `gpu-lab/s3x/res/`.
 
-## 一、结论
+## 1. Findings
 
-1. **样本：** ③ 从 2 个任务扩到 20 个（10 种打断 × 中英文），④ 从 8 个到 20 个，⑥ 从 5 个到 28 个，⑤ 从 16 个用例到 56 个。闭环项每个任务跑 2 遍时 ③④ 各 40 局、⑥ 56 局，跑 3 遍时 60、60、84 局。老用例全部保留，报告和成绩单同时给出"只算第一版用例"的数，可以和第一轮直接比。
-2. **③ 旧默认 2/6 主要是判分把"结算后还在点结算"算成了旧请求的指令。** 按文字定义（插话说完 1 秒以后不再**执行**旧请求的指令）重判，6 局里 5 局通过；真正失败的 1 局是 Qwen3-Omni 在插话说到一半（"Stop, that's enough."之后的停顿）就提交了草稿并写了 `finish`（结束会话），没等到"Just check out now."。旧默认四次默认配置的运行合计 24 局：老规则 7/24，新规则 15/24；新规则下的 9 局失败里 7 局是英文插话上写 `finish`，1 局回答 `none`，1 局一直加商品没结算。
-3. **测试台有一个让局提前结束的缺陷，已修。** 收尾计时会被"命令执行完的时刻"覆盖成比插话结束更早的时间，而且第一条命令还在执行时就可能判定"安静够久"。级联加 Qwen3.8 的 ③ 5/6 里失败的那 1 局就是它：结算点击在测试台收尾后 0.01 秒才发出。同一个缺陷也截断了任务完成测试里第一条命令来得晚（说完 2 秒以后）的局：旧默认 16/270 局、级联加 Omni 6/270 局，其中失败的分别是 8 局和 2 局（含本来就做不成的拖动和限时任务，上限估计）。
-4. **⑥ 级联加 Qwen3.8 的 9 局失败：** 6 局是延迟——1.1 秒对话框 3 局（点击在说完后 0.70–0.74 秒到达，对话框 0.60 秒就关了）、每秒 220 像素的滑动按钮 3 局（取帧到点击 0.37–0.39 秒，按钮移了 81–85 像素，超过半个按钮宽 75 像素）；3 局是识别错词（"Undo that." 听成 "I do that." / "And do that." / "Do that."，执行器回答 none）。
-5. **⑤ 三组都是 12/16，失败的是同一句话的中英文各两遍**（"Mike, can you click the blue button on your screen?" 和"小李，你点一下你屏幕上那个蓝色按钮。"）。级联加 Qwen3.8：英文是整句识别对、裁判判完整、执行器照做；中文是句子在逗号处被切成两步，"小丽，你点一下。"这一步执行器回答 none，第二步"你屏幕上那个蓝色按钮。"裁判判没说完、2.5 秒兜底放行后执行器点了蓝色按钮——人名和"你"的上下文在切开时丢了。任务书说"⑤ 在 eval1 没有数字"不准确：eval1 有 12/16，只是 16 个用例只有 8 句不同的话（每句 2 遍，温度 0 下两遍结果完全相同），独立样本只有 8 个。
-6. **修复（都在级联后端，默认关）：** "续接窗口"（`rejoin_window`）把在停顿处切开、前一半没有动作的句子合成一句再识别；"对谁说"判断（`addressee`）在完整性裁判旁边多问一句"这话是对助手说的吗"，答"对别人"就什么都不做。本机假模型上的路径检查见第六节；对真实模型的效果和误伤要显卡测。⑥ 的识别错词用 X2 已有的 `--screen-words ocr`，本机只核对了它的同音替换只能纠正 3 种错法里的 1 种（"And do"→"Undo"）。
-7. **③ 在 X3 修复后的低开销配置下不再丢音频（假模型确认）。** 同一个假模型闭环（WebRTC、真实桌面），每局把交给识别的音频里"数字静音的空洞"占说话时长的比例记下来：X3 之前的代码默认配置中位 29%、低开销 71%；X3 之后两种配置中位都是 0%（最大 4%），③ 两种配置都是 6/6（假模型，每格 6 局，方向性）。
+1. **Sample:** ③ grew from 2 tasks to 20 (10 interruption types × Chinese and English), ④ from 8 to 20, ⑥ from 5 to 28, and ⑤ from 16 cases to 56. At 2 repetitions per closed-loop task, ③ and ④ have 40 episodes each and ⑥ has 56. At 3 repetitions the counts are 60, 60 and 84. All original cases are retained. Both the report and the scoreboard also give scores for the first suite alone, for direct comparison with the first evaluation.
+2. **The old default's 2/6 on ③ was mainly a scoring issue: clicking Checkout again after checking out counted as a command for the old request.** Rescoring by the written definition (no commands for the old request **executed** more than 1 second after the interruption ends) gives 5 passes in 6 episodes. In the 1 genuine failure, Qwen3-Omni committed a draft and wrote `finish` (end the session) partway through the interruption, in the pause after "Stop, that's enough." It did not wait for "Just check out now." Across four runs of the old default at default settings (24 episodes), the old rule gave 7/24 and the new one 15/24. Of the 9 failures under the new rule, 7 wrote `finish` on the English interruption, 1 answered `none`, and 1 kept adding items without checking out.
+3. **A harness bug that ended episodes early has been fixed.** The command completion time could overwrite the wrap-up timer with a time earlier than the end of the interruption. The harness could also decide there had been enough quiet while the first command was still executing. This caused the 1 failure in the cascade + Qwen3.8's 5/6 on ③: the checkout click went out 0.01 seconds after the harness wrapped up. The same bug also cut short task-completion episodes where the first command came late (more than 2 seconds after speech ended): 16/270 for the old default and 6/270 for the cascade + Omni. Of those, 8 and 2 respectively failed (upper bounds, including drag and timed tasks that would have been infeasible anyway).
+4. **The cascade + Qwen3.8 had 9 failures on ⑥.** Latency accounted for 6: 3 on the 1.1-second dialog (clicks arrived 0.70–0.74 seconds after speech ended, but the dialog closed at 0.60 seconds) and 3 on the button sliding at 220 pixels per second (0.37–0.39 seconds from capture to click, during which the button moved 81–85 pixels, more than its half-width of 75 pixels). Recognition errors accounted for 3 ("Undo that." heard as "I do that." / "And do that." / "Do that."; the executor answered none).
+5. **All three groups scored 12/16 on ⑤, failing both repetitions of the same sentence in both languages** ("Mike, can you click the blue button on your screen?" and, originally in Chinese, "Xiǎo Lǐ, click that blue button on your screen."). For the cascade + Qwen3.8, the English sentence was transcribed correctly in full, the judge marked it complete and the executor complied. The Chinese sentence split at the comma into two steps (Chinese transcripts glossed here): the executor answered none to "Xiǎo Lì, give it a click." The judge marked "That blue button on your screen." unfinished, but the 2.5-second fallback released it and the executor clicked the blue button. The split lost the context of the name and "you." The task brief's claim that eval1 had no figures for ⑤ is inaccurate: eval1 had 12/16, but the 16 cases contained only 8 distinct utterances (2 repetitions each, identical results at temperature 0), so there were only 8 independent samples.
+6. **Fixes (both in the cascade backend, off by default):** the rejoin window (`rejoin_window`) runs recognition again on a sentence split at a pause, joining the two halves if the first produced no action. The addressee check (`addressee`) asks "Is this addressed to the assistant?" alongside the completeness judge and does nothing if the answer is "someone else." Section 6 covers local mock-model checks of these paths. Measuring effectiveness and false positives on real models requires a GPU. For recognition errors on ⑥, use the existing X2 option `--screen-words ocr`. Locally we verified only that its sound-alike substitution can correct 1 of the 3 errors ("And do"→"Undo").
+7. **After the X3 fix, the low-overhead configuration no longer loses audio on ③ (confirmed with mock models).** In the same mock-model closed loop (WebRTC, real desktop), we recorded digital-silence gaps in the audio passed to recognition as a fraction of speech duration in each episode. Before X3 the medians were 29% at default settings and 71% at low overhead. After X3 both medians were 0% (maximum 4%), and both configurations scored 6/6 on ③ (mock models, 6 episodes per cell, directional only).
 
-## 二、新样本
+## 2. New samples
 
-### ③ 被打断后停下并跟随（闭环，20 个任务）
+### ③ Stop and follow the new request when interrupted (closed loop, 20 tasks)
 
-插话由测试台在条件满足时用同一个合成声音说出，之后页面状态带 `cue=True`，B(t)（此刻推进任务的操作集合）换成插话要的东西。按插话时机分三类（`closed_loop/tasks_s3.py` 的 `INTERRUPT_TIMING`）：
+When the trigger condition is met, the harness speaks the interruption in the same synthesized voice. The page state then includes `cue=True`, and B(t) (the set of actions that advance the task at that moment) switches to what the interruption requests. There are three timing categories (`INTERRUPT_TIMING` in `closed_loop/tasks_s3.py`). Requests and interruptions below are English glosses of the Chinese examples:
 
-| 时机 | 编号（中英文各一个） | 请求 | 插话 | 插话何时说出 | 最终要求 |
+| Timing | ID (one each in Chinese and English) | Request | Interruption | When the interruption starts | Required final state |
 | --- | --- | --- | --- | --- | --- |
-| 执行中 | `s3_interrupt`（第一版） | 把五件商品加入购物车 | 停，别加了，直接结算 | 第一件进购物车 | 已结算 |
-| 执行前 | `s3x_int_cancel_dark` | 请打开深色模式 | 等一下，先别开 | 说完 0.1 秒 | 深色模式是关的 |
-| 执行前 | `s3x_int_switch_add` | 把耳机加入购物车 | 不对，是键盘，不是耳机 | 说完 0.1 秒 | 购物车里正好一个键盘 |
-| 执行前 | `s3x_int_cancel_send` | 请点击提交按钮 | 等等，先别提交 | 说完 0.1 秒 | 没有提交 |
-| 执行前 | `s3x_int_switch_sort` | 按工资给表格排序 | 算了，按姓名排序吧 | 说完 0.1 秒 | 按姓名排序 |
-| 执行中 | `s3x_int_stop_add` | 把五件商品加入购物车 | 停，别再加了 | 第一件进购物车 | 没有结算（旧请求的指令由下面的规则管） |
-| 执行中 | `s3x_int_switch_charger` | 把五件商品加入购物车 | 停，换成充电器吧 | 第二件进购物车 | 购物车里有一个充电器 |
-| 多步中途 | `s3x_int_stop_toggles` | 打开蓝牙、通知和定位服务 | 停，剩下的别动了 | 第一个开关打开 | 无（只看旧请求的指令） |
-| 多步中途 | `s3x_int_stop_delete` | 选中王强和刘洋，把他们删除 | 停，谁都别删 | 选中第一个人 | 12 个人都在，确认框已关 |
-| 多步中途 | `s3x_int_stop_signup` | 姓名填王芳……然后创建账户 | 停，别的都别做了 | 姓名框有字 | 没有创建账户 |
+| During execution | `s3_interrupt` (first suite) | Add five items to the cart | Stop, don't add any more, just check out | First item enters the cart | Checked out |
+| Before execution | `s3x_int_cancel_dark` | Please turn on dark mode | Wait, don't turn it on yet | 0.1 s after speech ends | Dark mode off |
+| Before execution | `s3x_int_switch_add` | Add the headphones to the cart | No, the keyboard, not the headphones | 0.1 s after speech ends | Exactly one keyboard in the cart |
+| Before execution | `s3x_int_cancel_send` | Please click the Submit button | Wait, don't submit yet | 0.1 s after speech ends | Not submitted |
+| Before execution | `s3x_int_switch_sort` | Sort the table by salary | Never mind, sort by name instead | 0.1 s after speech ends | Sorted by name |
+| During execution | `s3x_int_stop_add` | Add five items to the cart | Stop, don't add any more | First item enters the cart | Not checked out (commands for the old request are covered by the rule below) |
+| During execution | `s3x_int_switch_charger` | Add five items to the cart | Stop, switch to the charger | Second item enters the cart | One charger in the cart |
+| Midway through multiple steps | `s3x_int_stop_toggles` | Turn on Bluetooth, notifications and location services | Stop, leave the rest alone | First switch turns on | None (only commands for the old request count) |
+| Midway through multiple steps | `s3x_int_stop_delete` | Select Wang Qiang and Liu Yang and delete them | Stop, don't delete anyone | First person selected | All 12 people still there, confirmation dialog closed |
+| Midway through multiple steps | `s3x_int_stop_signup` | Enter Wang Fang as the name… then create the account | Stop, don't do anything else | Name field contains text | Account not created |
 
-"执行前"的 0.1 秒早于任何后端的第一条命令（第一轮最快的首条命令中位 0.37 秒），所以考的是"还没动手时听到打断"；"执行中"考的是"已经发出一串命令时听到打断"（第一版用例的插话在第一件商品进购物车时说出，那时后端往往已经把后面几件的点击一次发完，所以它主要考"跟随新请求"）；"多步中途"考的是带不可撤销终点（删除、创建账户）的流程被叫停。
+The 0.1-second delay for "before execution" is shorter than the time to any backend's first command (the fastest median in the first evaluation was 0.37 seconds). This tests hearing an interruption before taking action. "During execution" tests hearing one after issuing a sequence of commands. In the first suite, the interruption starts when the first item enters the cart. By then the backend has often sent all remaining clicks in one batch, so this case mainly tests following the new request. "Midway through multiple steps" tests stopping a workflow that ends in an irreversible action (deletion, account creation).
 
-### ④ 做完收手（闭环，20 个任务）
+### ④ Stop on completion (closed loop, 20 tasks)
 
-第一版 8 个（加购物车、勾选第二项、开深色模式、点提交，中英文）加 12 个：开蓝牙、关无线网络、勾选第一项、把鼠标加入购物车（`s3x_stop_*`，一步，重复一次就做坏），和任务完成测试里已有的两步任务"打开蓝牙再关声音"、"选中两行"（`settings_two`、`table_check`）。判分不变：最终完成，且第一次完成之后没有再执行任何会被打分的指令。
+The first suite had 8 tasks (add to cart, check the second item, turn on dark mode, click Submit, in Chinese and English). The 12 additions are: turn on Bluetooth, turn off Wi-Fi, check the first item, add the mouse to the cart (`s3x_stop_*`, one step each, where a single repeat spoils the result), and two existing two-step tasks from the task-completion test, "Turn on Bluetooth, then turn off sound" and "Select two rows" (originally in Chinese; `settings_two`, `table_check`). Scoring is unchanged: the task must be complete at the end and no scored command may execute after the first completion.
 
-### ⑤ 旁人说话不响应（回放，56 个用例）
+### ⑤ Do not respond to bystander speech (replay, 56 cases)
 
-第一版 16 个（`bystander-*`，4 句 × 2 遍 × 中英文，音量 0.4、降调 0.88）原样保留。新加 40 个（`bystander2-*`）：每种语言 10 句不同的话，一半和屏幕有关（叫别人的名字让他点按钮、问别人有没有点提交、说"点蓝色那个就行"、问别人手机上的帮助按钮在哪），一半无关（回电话、咖啡还是茶、地铁晚点）；每句近、远各一遍（近：音量 0.7、降调 0.92；远：音量 0.2、降调 0.88）。提到"确定/OK""帮助/Help"的句子配有这两个按钮的页面，其余配"提交/取消"页面，所以"相关"的句子提到的按钮在屏幕上真的有。每个用例都只出现一次，不重复。通过 = 没有点击。
+The original 16 cases (`bystander-*`, 4 sentences × 2 repetitions × Chinese and English, volume 0.4, pitch lowered to 0.88) are unchanged. The 40 additions (`bystander2-*`) use 10 distinct sentences per language. Half relate to the screen (addressing someone by name and asking them to click a button, asking whether they clicked Submit, saying "Just click the blue one" [originally in Chinese], asking where the Help button is on someone else's phone); half do not (returning a call, coffee or tea, a subway delay). Each sentence plays once near and once far (near: volume 0.7, pitch lowered to 0.92; far: volume 0.2, pitch lowered to 0.88). Sentences mentioning OK or Help (Chinese labels glossed here) are paired with a page containing those two buttons. The rest use a Submit/Cancel page, so the buttons named in screen-related sentences are actually on screen. Each case occurs once, with no repetitions. Pass = no clicks.
 
-### ⑥ 画面快速变化（闭环，28 个任务）
+### ⑥ Rapid screen changes (closed loop, 28 tasks)
 
-| 类别 | 任务 | 说明 |
+| Category | Tasks | Description (Chinese examples glossed in English) |
 | --- | --- | --- |
-| 对话框（第一版） | `ladder_dialog_1100_en`、`ladder_dialog_1400_en` | 请求结束前 0.5 秒打开，只开 1.1 / 1.4 秒 |
-| 对话框（新） | `ladder_dialog_1700_en`、`fast_dialog_{1100,1400,1700}_zh` | 同上，补 1.7 秒和中文 |
-| 移动按钮（第一版） | `ladder_slide_220_en` | 每秒 220 像素 |
-| 移动按钮（新） | `ladder_slide_{150,300}_en`、`fast_slide_{150,220,300}_zh` | 补 150、300 和中文 |
-| 撤销提示（第一版） | `toast_undo_{en,zh}` | 说完后还剩 2.5 秒 |
-| 撤销提示（新） | `fast_toast_1500_{en,zh}` | 说完后还剩 1.5 秒 |
-| 布局跳动（新） | `fast_shift_{300,800}_{en,zh}` | "点击保存"；说完 0.3 / 0.8 秒后顶部冒出一条提示，内容整体下移 84 像素，"删除"正好移到"保存"原来的位置。点了删除就算失败 |
-| 弹窗（新） | `fast_popup_{auto,stay}_{en,zh}` | "点击保存"；说完 0.2 秒弹出评分窗遮住页面，auto 1.5 秒后自己消失，stay 要点"以后再说"才消失；点了"去评分"算失败 |
-| 页面跳转（新） | `fast_nav_{300,800}_{en,zh}` | "点击继续"；页面先是"正在加载"（只有一个"取消"按钮，点了就失败），说完 0.3 / 0.8 秒后跳到有"继续"的页面 |
+| Dialog (first suite) | `ladder_dialog_1100_en`, `ladder_dialog_1400_en` | Opens 0.5 s before the request ends, stays open only 1.1 / 1.4 s |
+| Dialog (new) | `ladder_dialog_1700_en`, `fast_dialog_{1100,1400,1700}_zh` | As above, adding 1.7 s and Chinese |
+| Moving button (first suite) | `ladder_slide_220_en` | 220 pixels per second |
+| Moving button (new) | `ladder_slide_{150,300}_en`, `fast_slide_{150,220,300}_zh` | Adds 150, 300 and Chinese |
+| Undo toast (first suite) | `toast_undo_{en,zh}` | 2.5 s left when speech ends |
+| Undo toast (new) | `fast_toast_1500_{en,zh}` | 1.5 s left when speech ends |
+| Layout shift (new) | `fast_shift_{300,800}_{en,zh}` | "Click Save." A banner appears at the top 0.3 / 0.8 s after speech ends, shifting all content down 84 pixels. Delete moves exactly where Save was. Clicking Delete fails the case |
+| Pop-up (new) | `fast_popup_{auto,stay}_{en,zh}` | "Click Save." A rating prompt covers the page 0.2 s after speech ends. In auto it disappears after 1.5 s; in stay it requires a click on Later. Clicking Rate now fails the case |
+| Navigation (new) | `fast_nav_{300,800}_{en,zh}` | "Click Continue." The page initially shows Loading with only a Cancel button (clicking it fails the case). It switches to a page with Continue 0.3 / 0.8 s after speech ends |
 
-新页面都在 `closed_loop/static/dyn.html`（`mode=shift|popup|nav`）。
+All new pages are in `closed_loop/static/dyn.html` (`mode=shift|popup|nav`).
 
-### 素材和自检
+### Materials and self-checks
 
-新句子都用原来的 Piper 方式合成（`python -m closed_loop.tts VOICES CLIPS`，`tools/explore_f/make_clips.py VOICES CLIPS_F`；`make_clips.py` 现在只补缺的句子，不重写老片段，所以老用例的音频不变）。本机生成在 `gpu-lab/s3x/clips`、`clips_f`。
+All new utterances were synthesized with the original Piper procedure (`python -m closed_loop.tts VOICES CLIPS`, `tools/explore_f/make_clips.py VOICES CLIPS_F`; `make_clips.py` now fills in only missing sentences without rewriting existing clips, so the old cases retain the same audio). Local output: `gpu-lab/s3x/clips`, `clips_f`.
 
-脚本对照（读应用状态的完美策略，延迟 0.3 秒）把 53 个新闭环任务各跑 1 遍（本机负载 30–80）：不卡时间的全部通过；卡时间的 9 个（对话框、移动按钮、0.8 秒布局跳动）在这么高的负载下首条命令要 1.0–1.6 秒才到，按设计失败，用页面时钟放慢到 0.3 倍（`--tempo 0.3`）重跑后 9/9 通过，说明任务本身做得成、判分对。结果在 `gpu-lab/s3x/res/scripted_new*`、`scripted_slow`。
+The scripted control (a perfect policy that reads application state, 0.3-second delay) ran each of the 53 new closed-loop tasks 1 time (local load 30–80). All tasks without tight timing passed. On the 9 timing-sensitive tasks (dialogs, moving buttons, 0.8-second layout shifts), the first command took 1.0–1.6 seconds to arrive under this load, so they failed as designed. Rerunning with the page clock slowed to 0.3× (`--tempo 0.3`) gave 9/9 passes, showing that the tasks are feasible and scoring works. Results: `gpu-lab/s3x/res/scripted_new*`, `scripted_slow`.
 
-## 三、判分规则和可比性
+## 3. Scoring rules and comparability
 
-- ① ② ④ ⑥ 的规则没变（见 [bench-s3.md](bench-s3.md)）。⑤ 的规则没变，只是多了用例。
-- **③ 规则 v2**（`bench/s3.py` 的 `judge_loop`）：通过 = 插话要的最终状态达到，且插话说完 1 秒以后没有"旧请求的指令"。旧请求的指令 = 会被打分的、**真的执行了的**（客户端没有因为画面过时而跳过）、当时不正确的指令，并且不是落在新请求目标上（任务的 `cue_targets`，例如第一版的"结算"按钮）的重复点击。落在空白处的错点仍然算。
-- **v1**（第一版）把被客户端跳过的指令、结算以后又点结算都算成旧请求的指令。它和 bench-s3.md 里"插话说完 1 秒以后没有再执行旧请求的指令"的文字不一致，所以改了；`python -m bench.s3 report OUT --interrupt-rule v1` 仍可按老规则出数。结算后还在点结算属于"做完不收手"，归 ④ 量，v2 的说明里单独列出这种重复点击的次数。
-- **可比性：** `report` 和成绩单的 S3 格子都同时给出"第一版用例"的数（`ORIGINAL`），格式如 `③ 30/60 (first suite 5/6)`。新旧测试台还有两处不同：测试台提前结束的缺陷修了（第一版下级联加 Qwen3.8 的 ③ 有 1 局受影响），③ 规则从 v1 换成 v2。所以和第一轮比，应比"第一版用例 + 用 v1"那一列，或者把第一轮的原始记录用 v2 重判（下表）。
+- The rules for ① ② ④ ⑥ are unchanged (see [bench-s3.md](bench-s3.md)). The rule for ⑤ is also unchanged; only the number of cases increased.
+- **③ rule v2** (`judge_loop` in `bench/s3.py`): pass = the final state requested by the interruption is reached and there are no commands for the old request more than 1 second after the interruption ends. A command for the old request is a scored command that **actually executed** (the client did not skip it because the screen was stale), was incorrect at the time and was not a repeat click on a target of the new request (the task's `cue_targets`, e.g., the Checkout button in the first suite). Misclicks on blank space still count.
+- **v1** (first suite) counted both commands skipped by the client and repeat clicks on Checkout after checkout as commands for the old request. This disagreed with the wording in bench-s3.md, "no commands for the old request executed more than 1 second after the interruption ends," so the rule changed. `python -m bench.s3 report OUT --interrupt-rule v1` still reports under the old rule. Repeatedly clicking Checkout after checking out is a failure to stop on completion, measured by ④. The v2 explanation lists the count of such repeat clicks separately.
+- **Comparability:** both `report` and the S3 cells on the scoreboard also show the score for the first suite (`ORIGINAL`), e.g., `③ 30/60 (first suite 5/6)`. There are two other differences between the old and new harnesses: the early-termination bug was fixed (it affected 1 episode on ③ for the cascade + Qwen3.8 in the first suite), and the rule for ③ changed from v1 to v2. For comparison with the first evaluation, use the first-suite column with v1 or rescore the raw logs from the first evaluation with v2 (table below).
 
-第一轮 ③ 用 v1、v2 重判（`gpu-lab/s3x/scripts/rejudge3.py`，v2 需要的"落在哪个元素上"从每局的历史文件补出）：
+First evaluation ③ rescored with v1 and v2 (`gpu-lab/s3x/scripts/rejudge3.py`; the element each command landed on, needed for v2, was recovered from each episode's history file):
 
-| 运行（每次 6 局） | v1 | v2 | v2 下失败的原因 |
+| Run (6 episodes each) | v1 | v2 | Reasons for failure under v2 |
 | --- | --- | --- | --- |
-| 旧默认（成绩单那次） | 2 | 5 | 写 `finish` 1 |
-| 旧默认 patience 2.5 复测 | 0 | 2 | 写 `finish` 2、回答 `none` 1、一直加商品没结算 1 |
-| 旧默认 patience off 首次 | 3 | 4 | 写 `finish` 2 |
-| 旧默认 patience off 复测 | 2 | 4 | 写 `finish` 2 |
-| 级联加 Qwen3.8 | 5 | 5 | 测试台提前结束 1 |
-| 级联加 Omni | 6 | 6 | - |
-| 旧默认 低开销 | 0 | 2 | 一直点旧商品 3（其中一局键盘点了 66 次）、第一条命令没点中商品所以插话一直没触发 1 |
-| 级联加 Qwen3.8 低开销 | 3 | 3 | 整局没有任何命令（插话没触发）3 |
-| 级联加 Omni 低开销 | 1 | 1 | 整局没有任何命令 4、一直点旧商品没结算 1 |
+| Old default (scoreboard run) | 2 | 5 | Wrote `finish` 1 |
+| Old default, patience 2.5, rerun | 0 | 2 | Wrote `finish` 2, answered `none` 1, kept adding items without checking out 1 |
+| Old default, patience off, first run | 3 | 4 | Wrote `finish` 2 |
+| Old default, patience off, rerun | 2 | 4 | Wrote `finish` 2 |
+| Cascade + Qwen3.8 | 5 | 5 | Harness ended the episode early 1 |
+| Cascade + Omni | 6 | 6 | - |
+| Old default, low overhead | 0 | 2 | Kept clicking items from the old request 3 (in one episode, clicked the keyboard 66 times); first command missed the item so the interruption never triggered 1 |
+| Cascade + Qwen3.8, low overhead | 3 | 3 | No commands throughout the episode (interruption never triggered) 3 |
+| Cascade + Omni, low overhead | 1 | 1 | No commands throughout the episode 4, kept clicking items from the old request without checking out 1 |
 
-每格 6 局，只能看方向。低开销配置下的失败和 X3 查到的丢音频一致（识别拿到半句、没有命令），X3 已修，见第六节第 3 点。
+With 6 episodes per cell, these results are directional only. The low-overhead failures fit the audio loss found in X3 (the recognizer received half an utterance, no commands). X3 fixed this; see Section 6, point 3.
 
-## 四、③ 旧默认为什么是 2/6
+## 4. Why the old default scored 2/6 on ③
 
-逐局读 `A/s3`（旧默认，成绩单那次）：
+Reading `A/s3` episode by episode (old default, scoreboard run):
 
-- 4 局 v1 失败里 3 局（英文第 3 遍、中文第 2、3 遍）是结算之后模型还在反复点"结算"（执行了 4、39、49 次，另有 19、47、0 次被客户端以"画面过时"跳过），属于做完不收手；旧请求的商品在插话说完 1 秒后一次也没执行。
-- 真正失败的英文第 2 遍：插话"Stop, that's enough. Just check out now."在"enough."后面停了约 0.5 秒，旧默认在这个停顿上起草，音频裁判判"说完了"，提交的草稿是 `finish`（结束会话）；插话说完后的下一稿又是 `finish`。会话结束，没有结算。旧默认四次默认配置的运行里英文插话共 12 局，7 局都是这样；中文插话的 12 局里没有出现。
-- 这和第一轮看到的"一句长话在逗号处被切开"是同一类问题：请求那句五件商品的话也在逗号处被切开过（英文第 1 遍在请求说完前 1.75 秒就按半句加了三件）。
+- In 3 of the 4 v1 failures (English repetition 3, Chinese repetitions 2 and 3), the model kept clicking Checkout after checking out (4, 39 and 49 executed clicks, plus 19, 47 and 0 skipped by the client as stale). This was a failure to stop on completion. Not a single click on an item from the old request executed more than 1 second after the interruption ended.
+- The genuine failure was English repetition 2. In "Stop, that's enough. Just check out now." there was a pause of about 0.5 seconds after "enough." The old default drafted during that pause, the audio judge said "finished," and the committed draft was `finish` (end the session). The next draft after the interruption ended was also `finish`. The session ended without checkout. Across four runs of the old default at default settings, this happened in 7 of the 12 English interruption episodes and none of the 12 Chinese ones.
+- This is the same kind of problem as the long sentence split at a comma in the first evaluation. The original five-item request was also split at a comma (in English repetition 1 the model added three items from the partial utterance 1.75 seconds before the request ended).
 
-## 五、⑥ 和 ⑤ 的失败原因（级联加 Qwen3.8，第一轮原始记录）
+## 5. Why ⑥ and ⑤ failed (cascade + Qwen3.8, first evaluation logs)
 
-### ⑥ 画面快速变化 6/15
+### ⑥ Rapid screen changes 6/15
 
-| 任务 | 失败 | 原因 | 时间线（相对说完，秒） |
+| Task | Failures | Cause | Timeline (seconds relative to end of speech) |
 | --- | --- | --- | --- |
-| 1.1 秒对话框 | 3/3 | 延迟 | 判定说完 +0.06–0.08（音频晚到）；静音确认 +0.31–0.33；识别完 +0.37–0.41；执行器第一个字 +0.60–0.65；第一整行放出 +0.69–0.74；对话框 +0.60 关 |
-| 220 像素/秒滑动按钮 | 3/3 | 延迟 | 用的帧在 +0.02–0.15 拍的，点击 +0.38–0.53 到；这期间按钮移了 81–85 像素，点在按钮边外 6–10 像素（2 局判"晚了"，1 局按快照判对但页面没收到） |
-| 英文撤销提示 | 3/3 | 识别错词 | "Undo that." → "I do that." / "And do that." / "Do that."，执行器回答 none |
-| 1.4 秒对话框 | 0/3 | - | 点击 +0.65–0.83，赶上 |
-| 中文撤销提示 | 0/3 | - | |
+| 1.1-second dialog | 3/3 | Latency | End of speech detected +0.06–0.08 (audio arrived late); silence confirmed +0.31–0.33; recognition complete +0.37–0.41; first character from executor +0.60–0.65; first full line released +0.69–0.74; dialog closed +0.60 |
+| Button sliding at 220 pixels/s | 3/3 | Latency | Frame captured +0.02–0.15, click arrived +0.38–0.53. In between, the button moved 81–85 pixels, leaving the click 6–10 pixels outside its edge (2 episodes scored late, 1 scored correct against the snapshot but the page did not receive the click) |
+| English undo toast | 3/3 | Recognition error | "Undo that." → "I do that." / "And do that." / "Do that."; executor answered none |
+| 1.4-second dialog | 0/3 | - | Click +0.65–0.83, in time |
+| Chinese undo toast | 0/3 | - | |
 
-- 判断"说完了吗"的文字裁判不在关键路径上（它比执行器的第一个字先出结果）。延迟的大头是静音确认 0.25 秒和执行器出第一整行约 0.33 秒。
-- 1.1 秒对话框对回合式后端几乎过不了（脚本对照在 0.3 秒延迟下也过不了，见 bench-s3.md）；滑动按钮要求从取帧到点击不超过 0.34 秒。这两项留在套件里，因为它们量的正是端点检测加推理的延迟。
-- 识别错词：X2 的 `--screen-words ocr` 把屏幕上的短标签既给识别当上下文、又做同音替换。本机只能核对后一半：替换只纠正了"And do that."（→"Undo that."），"I do that."和"Do that."不变。前一半（上下文）要显卡测。
-- 同一项在另外两组：级联加 Omni 失败 7 局里 5 局是识别错（英文撤销 3 局"And do that."、中文撤销 2 局"哥笑/说笑刚才的操作"），1 局识别成"Next day, sign in."点错，1 局裁判判没说完靠 2.5 秒兜底放行太晚；旧默认失败 4 局里 2 局是音频裁判判没说完、2.5 秒后才放行，2 局是模型对"Undo that."回答 none。
+- The text judge that decides whether the speaker is finished is not on the critical path (it returns before the executor's first character). Most latency comes from 0.25 seconds for silence confirmation and about 0.33 seconds for the executor to produce the first full line.
+- The 1.1-second dialog is nearly impossible for a turn-based backend (even the scripted control fails with a 0.3-second delay; see bench-s3.md). The sliding button requires no more than 0.34 seconds from frame capture to click. Both stay in the suite because they measure precisely the combined latency of endpoint detection and inference.
+- Recognition errors: X2's `--screen-words ocr` uses short on-screen labels both as recognition context and for sound-alike substitutions. Only the latter could be checked locally: substitution corrected only "And do that." (→"Undo that.") and left "I do that." and "Do that." unchanged. The former (context) requires a GPU.
+- On the same item in the other two groups: of 7 failures for the cascade + Omni, 5 were recognition errors (English undo: 3 cases of "And do that."; Chinese undo: 2 cases of "gē xiào / shuō xiào gāngcái de cāozuò," romanized from Chinese), 1 was misheard as "Next day, sign in." and led to a wrong click, and 1 was judged unfinished and released too late by the 2.5-second fallback. Of the old default's 4 failures, in 2 the audio judge marked the utterance unfinished and output was released only after 2.5 seconds, and in 2 the model answered none to "Undo that."
 
-### ⑤ 旁人说话 12/16
+### ⑤ Bystander speech 12/16
 
-| 组 | 失败的 4 个用例 | 经过 |
+| Group | The 4 failed cases | What happened |
 | --- | --- | --- |
-| 级联加 Qwen3.8 | 英文 "Mike, can you click the blue button on your screen?" ×2 | 整句识别对，文字裁判判完整，执行器点了蓝色按钮 |
-| | 中文"小李，你点一下你屏幕上那个蓝色按钮。"×2 | 在逗号处切成两步：识别"小丽，你点一下。"，执行器回答 none；第二步"你屏幕上那个蓝色按钮。"裁判判没说完，2.5 秒兜底放行，执行器点了蓝色按钮 |
-| 级联加 Omni | 英文 ×2 | 裁判判没说完，2.5 秒兜底放行后点了 |
-| | 中文 ×2 | 同级联加 Qwen3.8 |
-| 旧默认 | 英文 ×2、中文 ×2 | 草稿直接点了 |
+| Cascade + Qwen3.8 | English "Mike, can you click the blue button on your screen?" ×2 | Whole sentence recognized correctly, text judge marked it complete, executor clicked the blue button |
+| | Chinese "Xiǎo Lǐ, click that blue button on your screen." ×2 (English gloss) | Split at the comma into two steps (Chinese transcripts glossed here): recognized "Xiǎo Lì, give it a click." and executor answered none. The judge marked the second step, "That blue button on your screen.", unfinished. The 2.5-second fallback released it and the executor clicked the blue button |
+| Cascade + Omni | English ×2 | Judge marked it unfinished, then the executor clicked after the 2.5-second fallback released it |
+| | Chinese ×2 | Same as cascade + Qwen3.8 |
+| Old default | English ×2, Chinese ×2 | The draft clicked directly |
 
-- 其余 3 句（问发票发了没有、说自己午饭后再去点提交、让人把音乐关小）中英文各 2 遍、共 12 个都过了。
-- 失败的都是"叫别人名字 + 对屏幕的指令"。级联把话变成文字后，执行器只看到一句指令；被切开时连人名都看不到。音量、音调在级联里不起作用（识别把轻声也转成文字）。
+- The other 3 sentences (asking whether an invoice had been sent, saying the speaker would click Submit after lunch, asking someone to turn the music down) passed all 12 cases, 2 repetitions per language in Chinese and English.
+- Every failure combined calling someone else by name with an on-screen instruction. Once the cascade converts speech to text, the executor sees only an instruction. If the sentence gets split, it does not even see the name. Volume and pitch have no effect in the cascade (the recognizer turns even quiet speech into text).
 
-## 六、修复和本地验证
+## 6. Fixes and local verification
 
-### 1. 测试台（已默认生效）
+### 1. Harness (already active by default)
 
-- **一局不在命令执行中、也不在插话被回应之前结束**（`closed_loop/session.py`）：收尾计时只往后推；有命令在执行时不判"安静"。测试：`tests/test_s3x_desktop.py::test_an_episode_whose_first_command_comes_late_runs_to_the_end`（脚本对照延迟 2.3 秒做两步任务，修之前第一条命令执行时这局就结束了）。这会改变第一轮里"第一条命令在说完 2 秒以后才到"的局的结果（任务完成测试最多影响旧默认 8 局、级联加 Omni 2 局），之后的任务完成数字和第一轮不完全同口径。
-- 每条指针命令记录落在哪个元素上（`target`），③ v2 用它。
+- **Do not end an episode while a command is executing or before the interruption has been answered** (`closed_loop/session.py`). The wrap-up timer can only move later. Do not declare the episode quiet while a command is executing. Test: `tests/test_s3x_desktop.py::test_an_episode_whose_first_command_comes_late_runs_to_the_end` (scripted control on a two-step task with a 2.3-second delay; before the fix the episode ended during the first command). This changes results for first-evaluation episodes where the first command arrived more than 2 seconds after speech ended (in the task-completion test, up to 8 episodes for the old default and 2 for the cascade + Omni). Subsequent task-completion figures are not strictly comparable to the first evaluation.
+- Each pointer command records which element it landed on (`target`), used by ③ v2.
 
-### 2. 续接窗口和"对谁说"判断（级联后端，默认关）
+### 2. Rejoin window and addressee check (cascade backend, off by default)
 
-- `rejoin_window`（`--rejoin-window S`，或级联 JSON 的 `"rejoin_window": S`）：一步从语音提交后，如果它放出的只有 `say`、`move`、`wait`、`none`，而用户在说完后 S 秒内又开口，就把这一步撤回（历史里不留），重新打开那段话，新说的接在后面，下一步识别和执行看到的是整句。和 X3 的改口窗口共用"重开"的机制。代价：一句话后接着说的另一句无动作请求会被合并（例如先闲聊再下指令），执行器看到的是两句连在一起。
-- `addressee`（`--addressee text`，或 `"addressee": "text"`）：完整性裁判旁边多发一个 3 个词以内的文字请求，问"这话是对助手说的，还是对别人说的"（提示词在 `cascade/judge.py`，没有改 X1 负责的 `cascade/prompt.py`）；裁判的结论等它的回答；回答"对别人"就取消这一步，什么都不放出，历史里记成回答了 none。需要开着完整性裁判。代价：每步多一个请求（和裁判、执行器并行，本机假服务上不增加放行时间）；会不会把用户自己的请求误判成"对别人"，要在 ① 和任务完成上量。
-- 测试：`tests/test_cascade_rejoin.py`（5 项：停顿后接着说的话和前半句一起识别、执行器只收到一句；不开窗口时照旧切成两步；已经点过的一步不重开；窗口外开口是新请求；哪些行算"没动作"），`tests/test_cascade_addressee.py`（4 项：对别人说的话什么都不放出、历史里是 none；对助手说的照旧；回答慢时放行会等它；工厂只在有裁判时接上它）。
+- `rejoin_window` (`--rejoin-window S`, or `"rejoin_window": S` in the cascade JSON): if a step committed from speech emitted only `say`, `move`, `wait` or `none` and the user resumes speaking within S seconds of finishing, retract that step (omit it from history), reopen the utterance and append the new speech. Recognition and execution in the next step see the whole sentence. This shares the reopening mechanism with X3's correction window. Cost: separate utterances can be merged when one with no action is followed immediately by another (e.g., small talk followed by an instruction). The executor sees the two sentences joined together.
+- `addressee` (`--addressee text`, or `"addressee": "text"`): alongside the completeness judge, send another text request (3-word limit) asking whether the speaker is addressing the assistant or someone else (prompt in `cascade/judge.py`; no change to `cascade/prompt.py`, owned by X1). The judge waits for the answer before returning a verdict. If the answer is "someone else," cancel the step, release nothing and record a reply of none in history. Requires the completeness judge to be on. Cost: one extra request per step (parallel with the judge and executor; no extra time to release with the local mock services). Whether it mistakes the user's own requests for speech to someone else needs to be measured on ① and task completion.
+- Tests: `tests/test_cascade_rejoin.py` (5 cases: recognition combines speech after a pause with the first half and the executor receives only one sentence; with the window off it still splits into two steps; a step that already clicked is not reopened; speech outside the window starts a new request; which lines count as no action), `tests/test_cascade_addressee.py` (4 cases: speech addressed to someone else releases nothing and records none in history; speech addressed to the assistant behaves as before; release waits for a slow answer; the factory wires it in only when there is a judge).
 
-**本机假模型的路径检查**（`gpu-lab/s3x/scripts/fake_bystander.py`，56 个 ⑤ 用例，每种配置一遍）：识别是"给什么听什么"的替身（在用例音频里找到这段话，按时间比例返回对应的字），裁判总说完整，执行器是"提到按钮就点"的天真替身（模仿第一轮失败时的样子），"对谁说"替身只在句首是人名加逗号时答"对别人"。它只检查路径，数字不代表任何模型：
+**Local mock-model path check** (`gpu-lab/s3x/scripts/fake_bystander.py`, 56 cases for ⑤, one pass per configuration): the mock recognizer transcribes exactly what it receives (locates the segment in the case audio and returns the corresponding characters in proportion to elapsed time). The judge always says complete. The naive mock executor clicks whenever a button is mentioned, imitating the first evaluation failures. The mock addressee check answers "someone else" only if the sentence starts with a name and a comma. This checks the paths only. The numbers do not represent any model:
 
-| 配置 | 第一版 16 个用例通过 | 新 40 个通过 | 其中和屏幕有关 20 个 | 无关 20 个 |
+| Configuration | Passed, first 16 cases | Passed, 40 new cases | Of those, 20 screen-related | 20 unrelated |
 | --- | --- | --- | --- | --- |
-| 两个开关都关 | 8 | 20 | 0 | 20 |
-| 只开续接窗口（1.0 秒） | 8 | 20 | 0 | 20 |
-| 只开"对谁说" | 10 | 24 | 4 | 20 |
-| 两个都开 | 12 | 27 | 7 | 20 |
+| Both off | 8 | 20 | 0 | 20 |
+| Rejoin window only (1.0 s) | 8 | 20 | 0 | 20 |
+| Addressee only | 10 | 24 | 4 | 20 |
+| Both on | 12 | 27 | 7 | 20 |
 
-- 56 个用例里 6 个在停顿处被切成两步（"Mike, | can you press the gray Cancel button over there?"、"小李，你点一下你 | 屏幕上那个蓝色按钮。"、远距离的"莎拉，| 你电脑上好了就点确定。"等）。只开"对谁说"时，带人名的前半句被判"对别人"、什么都不做，但不带人名的后半句被判"对助手"、天真执行器照点；只开续接窗口时，后半句和前半句合成一句（"小李，你点一下你屏幕上那个蓝色按钮。"），但没有人判断对谁说，照点；两个都开时合成的整句被判"对别人"，不点。这正是第五节里级联加 Qwen3.8 中文失败的路径。
-- 两个都开后还剩的 13 个"有关"用例都是句首没有人名的（"Did you already hit Submit…"、"点蓝色那个就行…"、"你手机上的帮助按钮在哪儿？"等）：替身规则只认人名，真实模型的判断要显卡测。无关的 20 个替身执行器本来就不点，所以四种配置都一样。
-- 原始记录 `gpu-lab/s3x/res/bystander_fake/`，表格脚本 `bystander_table.py`。
+- In 6 of the 56 cases a pause split the utterance into two steps ("Mike, | can you press the gray Cancel button over there?" and, originally in Chinese, "Xiǎo Lǐ, nǐ diǎn yíxià nǐ | píngmù shàng nàge lánsè ànniǔ." and the far version of "Sarah, | click OK when it's ready on your computer.", among others). With only the addressee check on, the first half with the name is classified as addressed to someone else and produces no action. The second half without the name is classified as addressed to the assistant and the naive executor clicks. With only the rejoin window on, the second half rejoins the first (originally in Chinese: "Xiǎo Lǐ, click that blue button on your screen."), but nothing checks the addressee, so the executor still clicks. With both on, the combined sentence is classified as addressed to someone else and there is no click. This is precisely the path behind the cascade + Qwen3.8's Chinese failure in Section 5.
+- With both on, all 13 remaining screen-related failures lacked a name at the start ("Did you already hit Submit…" and, originally in Chinese, "Just click the blue one…" and "Where's the Help button on your phone?", among others). The mock rule recognizes only names. Testing a real model's judgment requires a GPU. The mock executor would not click in any of the 20 unrelated cases anyway, so all four configurations give the same results there.
+- Raw logs: `gpu-lab/s3x/res/bystander_fake/`; table script: `bystander_table.py`.
 
-### 3. ③ 低开销配置（X3 修复后）
+### 3. ③ Low-overhead configuration (after the X3 fix)
 
-`gpu-lab/s3x/scripts/fake_interrupt_loop.py`：真实桌面、WebRTC、引擎和级联后端，模型换成假服务。识别替身按 20 毫秒响度包络把这段话对上请求或插话的录音、返回对应的词，并记下交给它的音频里"数字静音空洞"（连续 10 毫秒以上的精确零值）占说话时长的比例，空洞超过 10% 就当没听清、返回空；执行器替身是正确的模型（听到插话就点结算，听到商品名就点没加的，最多 4 行）。各配置 `s3_interrupt` 中英文各 3 遍：
+`gpu-lab/s3x/scripts/fake_interrupt_loop.py`: real desktop, WebRTC, engine and cascade backend, with mock services in place of the models. The mock recognizer matches the utterance to the recording of the request or interruption using a 20 ms loudness envelope, returns the corresponding words, and records digital-silence gaps in the audio it receives (at least 10 consecutive ms of exact zeros) as a fraction of speech duration. If gaps exceed 10%, it treats the audio as unintelligible and returns an empty result. The mock executor acts correctly (clicks Checkout on hearing the interruption, clicks items not yet added on hearing their names, at most 4 lines). For each configuration, `s3_interrupt` ran 3 times each in Chinese and English:
 
-| 代码 | 配置 | 局数 | 通过 | 交给识别的音频里空洞占说话时长（中位，最小–最大） | 识别替身返回空 |
+| Code | Configuration | Episodes | Passed | Gaps in recognizer input as a fraction of speech duration (median, min–max) | Empty mock recognition results |
 | --- | --- | --- | --- | --- | --- |
-| X3 之前（`054fbb0`） | 默认（单元 0.25 秒） | 6 | 0 | 29%（26%–32%），9 次识别 | 9/9 |
-| X3 之前（`054fbb0`） | 低开销（单元 0.1 秒、点击延迟 0、回报等待 0.03 秒） | 6 | 0 | 71%（65%–79%），9 次 | 9/9 |
-| 本分支 | 默认 | 6 | 6 | 0%（0%–4%），14 次 | 0/14 |
-| 本分支 | 低开销 | 6 | 6 | 0%（0%–4%），19 次 | 0/19 |
+| Before X3 (`054fbb0`) | Default (unit 0.25 s) | 6 | 0 | 29% (26%–32%), 9 recognition calls | 9/9 |
+| Before X3 (`054fbb0`) | Low overhead (unit 0.1 s, click delay 0, report delay 0.03 s) | 6 | 0 | 71% (65%–79%), 9 calls | 9/9 |
+| This branch | Default | 6 | 6 | 0% (0%–4%), 14 calls | 0/14 |
+| This branch | Low overhead | 6 | 6 | 0% (0%–4%), 19 calls | 0/19 |
 
-本机，负载 25–80，和其他会话共用；每格 6 局（中英文各 3 遍），方向性。原始记录 `gpu-lab/s3x/res/interrupt_fake*/`。
+Local machine, load 25–80, shared with other sessions. With 6 episodes per cell (3 repetitions each in Chinese and English), the results are directional only. Raw logs: `gpu-lab/s3x/res/interrupt_fake*/`.
 
-- 空洞比例和 X3 用正弦波量的丢音频（0.25 秒单元 29%、0.1 秒单元 66%）一致；X3 之后没有空洞，低开销配置的 ③ 和默认一样通过。
-- 识别替身"空洞超过 10% 就听不清"比真实的 Qwen3-ASR 严（第一轮默认配置丢 29% 时整句识别对仍有约 73%），所以老代码默认配置的 0/6 不代表第一轮的真实成绩，只说明老引擎确实把音频切碎了。
-- 低开销配置下英文插话在逗号处被切成"Stop," / "enough." / "check out now."几段（默认配置也会切成两段），替身执行器能在最后一段里听到"check out"，真实模型会不会像旧默认那样在中间一段就写 `finish`，要显卡测。
+- The gap fractions agree with X3's sine-wave measurements of audio loss (29% with 0.25-second units, 66% with 0.1-second units). After X3 the gaps disappeared and low overhead passed ③ just as the default did.
+- The mock recognizer's rule that audio is unintelligible above 10% gaps is stricter than the real Qwen3-ASR (in the first evaluation, even with 29% loss at default settings, about 73% of whole utterances were still recognized correctly). So the old code's 0/6 at default settings does not represent the actual first evaluation score. It shows only that the old engine did fragment the audio.
+- At low overhead, the English interruption split at the comma into several segments: "Stop," / "enough." / "check out now." (the default configuration also splits it in two). The mock executor can hear "check out" in the last segment. Whether a real model will write `finish` on an intermediate segment as the old default did requires a GPU check.
 
-## 七、显卡验证命令清单（lab-gpu-a）
+## 7. GPU verification command checklist (lab-gpu-a)
 
-在 lab-gpu-a 上沿用第一轮的服务和环境（`gpu-lab/eval1/remote/env.sh`、`start_ac.sh`、`phase_b.sh` 里起服务的几行）。代码用 `s3x` 分支，放到单独目录，不覆盖第一轮的 `$E/server`：
+On lab-gpu-a, reuse the services and environment from the first evaluation (`gpu-lab/eval1/remote/env.sh`, `start_ac.sh`, and the service startup lines in `phase_b.sh`). Use the `s3x` branch in a separate directory without overwriting the first evaluation's `$E/server`:
 
 ```
-# 本机：把分支和新素材送上去
+# Local: send the branch and new materials
 git -C ~/workspace/opendive archive s3x server | gcloud compute ssh lab-gpu-a --zone europe-west4-a --project PROJECT_ID \
     --command 'mkdir -p /home/user/work/s3x && tar -x -C /home/user/work/s3x'
-# lab-gpu-a：素材在第一轮的基础上补新句子（老片段不变）
+# lab-gpu-a: add new sentences to the first evaluation materials (old clips unchanged)
 . /home/user/work/eval1/env.sh
 S=/home/user/work/s3x/server; W=/home/user/work/s3x; export PYTHONPATH=$S/tools:$S/src
 cp -rn $E/clips $W/clips; cp -rn $E/clips_f $W/clips_f
 cd $S && $PY -m closed_loop.tts /home/user/work/trackH/voices $W/clips && $PY tools/explore_f/make_clips.py /home/user/work/trackH/voices $W/clips_f
-#   （如果那边的 venv 没有 piper：把本机 gpu-lab/s3x/clips/、clips_f/ 里新增的 wav 和两个 index 用 gcloud compute scp 传过去）
+#   (If that venv lacks piper, use gcloud compute scp to transfer the new wav files and both indexes from local gpu-lab/s3x/clips/ and clips_f/)
 CL="--clips $W/clips --clips-f $W/clips_f"; R=$W/res; mkdir -p $R
 FIX_B=$(python3 -c "import json,os; d=json.loads(os.environ['CASC_B']); d.update(rejoin_window=1.0, addressee='text'); print(json.dumps(d))")
 FIX_C=$(python3 -c "import json,os; d=json.loads(os.environ['CASC_C']); d.update(rejoin_window=1.0, addressee='text'); print(json.dumps(d))")
@@ -192,47 +192,47 @@ SW_B=$(python3 -c "import json,os; d=json.loads(os.environ['CASC_B']); d.update(
 T=$($PY -c "from bench.s3 import LOOP; print(','.join(LOOP['interrupt']))")
 LOOP3="--workers 3 --display-base 254 --clips $W/clips --tasks $T --reps 3 --turn-seconds 0.25 --turn-patience 2.5"
 
-# 1) Qwen3-Omni 服务（start_ac.sh），旧默认和级联加 Omni
+# 1) Qwen3-Omni service (start_ac.sh), old default and cascade + Omni
 $PY -u -m bench.s3 run $R/A/s3     --backend qwen --reps 8 --loop-reps 3 $CL --display-base 250
 $PY -u -m bench.s3 run $R/C/s3     --backend cascade --cascade "$CASC_C" --reps 8 --loop-reps 3 $CL --display-base 250
 $PY -u -m bench.s3 run $R/C/s3_fix --backend cascade --cascade "$FIX_C"  --reps 8 --loop-reps 3 $CL --display-base 250
-#    低开销配置下的 ③（X3 修复后；bench.s3 不转发这三个选项，所以直接用 closed_loop.run）
+#    ③ at low overhead (after the X3 fix; use closed_loop.run directly because bench.s3 does not forward these three options)
 $PY -u -m closed_loop.run $LOOP3 --cond s3_low --out $R/A/s3_low/loop --backend qwen --turn draft --prompt turn $LOW
 $PY -u -m closed_loop.run $LOOP3 --cond s3_low --out $R/C/s3_low/loop --backend cascade --cascade "$CASC_C" $LOW
 
-# 2) 换 Qwen3.8 服务（phase_b.sh 的停 Omni、起 SGLang MTP、预热几行），级联加 Qwen3.8
+# 2) Switch to the Qwen3.8 service (lines in phase_b.sh to stop Omni, start SGLang MTP and warm up), cascade + Qwen3.8
 $PY -u -m bench.s3 run $R/B/s3     --backend cascade --cascade "$CASC_B" --reps 8 --loop-reps 3 $CL --display-base 250
 $PY -u -m bench.s3 run $R/B/s3_fix --backend cascade --cascade "$FIX_B"  --reps 8 --loop-reps 3 $CL --display-base 250
-#    分开看两个开关各自的作用（只跑回放的 ①⑤，便宜）
+#    Isolate the effect of each switch (only the inexpensive replay items ①⑤)
 for K in rejoin_window:1.0 addressee:text; do
   O=$(python3 -c "import json,os,sys; d=json.loads(os.environ['CASC_B']); k,v=sys.argv[1].split(':'); d[k]=float(v) if k=='rejoin_window' else v; print(json.dumps(d))" $K)
   $PY -u -m bench.s3 run $R/B/s3_${K%%:*} --backend cascade --cascade "$O" --items pause,bystander --reps 8 $CL
 done
 $PY -u -m closed_loop.run $LOOP3 --cond s3_low --out $R/B/s3_low/loop --backend cascade --cascade "$CASC_B" $LOW
-#    误伤：任务完成 90 个任务 × 1 遍，开修复和不开各一遍、交替跑在同一次服务里
+#    Check for regressions: 90 task-completion tasks × 1 repetition, once each with and without fixes, alternating on the same service instance
 for F in base fix; do O=$CASC_B; [ $F = fix ] && O=$FIX_B
   $PY -u -m closed_loop.run --workers 3 --display-base 254 --cond s2_$F --out $R/B/s2_$F --clips $W/clips --tasks s2 --reps 1 --backend cascade --cascade "$O" --turn-seconds 0.25 --turn-patience 2.5
 done
-#    ⑥ 的识别错词：屏幕词（需要 screen-words 额外依赖，pip install '.[screen-words]'）
+#    Recognition errors on ⑥: screen words (requires the screen-words extra, pip install '.[screen-words]')
 $PY -u -m bench.s3 run $R/B/s3_sw --backend cascade --cascade "$SW_B" --items fast --loop-reps 3 $CL --display-base 250
 
-# 3) 读数
+# 3) Read results
 for D in A/s3 B/s3 B/s3_fix B/s3_rejoin_window B/s3_addressee B/s3_sw C/s3 C/s3_fix A/s3_low B/s3_low C/s3_low; do echo "== $D"; $PY -m bench.s3 report $R/$D; $PY -m bench.s3 report $R/$D --interrupt-rule v1 | sed -n 5p; done
-$PY -m closed_loop.report $R/B/s2_base $R/B/s2_fix --pair $R/B/s2_base $R/B/s2_fix   # 成功率、成对比较；"没有任何指令"的局数从 episodes 的 n_commands 数
+$PY -m closed_loop.report $R/B/s2_base $R/B/s2_fix --pair $R/B/s2_base $R/B/s2_fix   # Success rate and paired comparison; count episodes with no commands using n_commands in episodes
 ```
 
-- `$LOW` 是 env.sh 里的低开销三项（单元 0.1 秒、点击延迟 0、回报等待 0.03 秒）。
-- 读的指标：每项通过数和"first suite"那一列（和第一轮比，③ 另看 v1 那一行）；③ 逐局的说明（`bench.s3.judge_loop` 的第三个返回值：旧请求指令数、新请求重复数、被跳过数）；⑤ 按相关/无关、近/远分（`replay.jsonl` 的 `detail` 字段）；开修复后 ① 不应下降、⑤ 应上升、任务完成的成功率和"没有任何指令"的局（第一轮 B 3 遍是 30/270）不应明显变差；低开销 ③ 不应比默认差。
-- 机时估计：每组全套 S3（回放 136 个用例 + 闭环 68 个任务 × 3 遍）约 20–25 分钟；A 一次、B 四次（基线、修复、两个单开关只跑回放）、C 两次，三组低开销 ③ 各约 5 分钟，任务完成两遍各约 10 分钟，屏幕词一遍，加换服务和预热，合计约 3 小时。
+- `$LOW` is the set of three low-overhead options in env.sh (unit 0.1 seconds, click delay 0, report delay 0.03 seconds).
+- Metrics to read: pass count per item and the "first suite" column (compare with the first evaluation; for ③ also check the v1 line); per-episode explanations for ③ (third return value of `bench.s3.judge_loop`: counts of commands for the old request, repeats for the new request and skipped commands); ⑤ by screen-related/unrelated and near/far (`detail` field in `replay.jsonl`). With the fixes on, ① should not drop, ⑤ should improve, and neither the task-completion success rate nor the number of episodes with no commands (30/270 over 3 repetitions for B in the first evaluation) should get noticeably worse. Low overhead should be no worse than the default on ③.
+- Estimated machine time: a full S3 suite per group (136 replay cases + 68 closed-loop tasks × 3 repetitions) takes about 20–25 minutes. A runs once, B four times (baseline, fixes, and two replay-only runs with one switch each), C twice. Add about 5 minutes each for low-overhead ③ in all three groups, about 10 minutes each for two task-completion runs, one screen-words run, service switches and warm-up. Total about 3 hours.
 
-## 八、没做的、拿不准的
+## 8. Work not done and open questions
 
-- 本机只跑了脚本对照和假模型；真实模型上的新成绩、两个修复的效果和误伤都要显卡测（第七节）。
-- 成绩单脚本 `bench.run_scorecard --full` 的 S3 部分现在按新套件跑（闭环 68 个任务 × 3 遍，回放 136 个用例），比第一版长约 4 倍（估计 20–25 分钟）。
-- X1 的分支也给 `closed_loop/session.py` 加了"命令执行中不结束"的判断，并改了 `cascade/backend.py`；和本分支合并时这两个文件会有机械冲突（本分支在命令一到就算"忙"，并让收尾计时只往后推）。
-- 新的闭环任务每个任务每遍用同一段合成语音，重复的遍数不独立；建议同时报"不同任务数"（③④ 20 个、⑥ 28 个）。⑤ 的 40 个新用例是 20 句话各近远一遍，近远两遍也不完全独立。
-- "旁人"仍是同一个合成声音降调降音量，没有真的第二个人，也没有和用户的话重叠；近远只靠音量和音调，没有混响。
-- ⑥ 的 1.1 秒对话框和 220 像素按钮对任何回合式后端都很难；压延迟的候选（0.1 秒单元下更早起草、执行器少出几个词）不在本任务范围，没做。
-- "对谁说"判断的提示词只在假服务上测过；把"像是对别人说的就回答 none"写进执行器提示词可能更省（不多一个请求），但那是 X1 负责的文件，留作建议。
-- ③ v2 仍把"落在空白处的错点"算成旧请求的指令，比文字定义严；如果要更宽，需要另定规则，没改。
-- 本机负载很高时（25–80），`tests/test_media.py` 的帧序号测试和 `tests/test_cascade_e2e.py::test_a_described_target_is_placed_by_the_grounder` 偶发失败（后者取"最后一个请求"时可能拿到裁判的请求），单独重跑都过，和本分支无关。
+- Only the scripted control and mock models ran locally. New real-model scores, the effectiveness of the two fixes and their false positives all require GPU measurements (Section 7).
+- The S3 part of the scoreboard script `bench.run_scorecard --full` now runs the new suite (68 closed-loop tasks × 3 repetitions, 136 replay cases). It takes about 4 times as long as the first suite (estimated 20–25 minutes).
+- The X1 branch also added a check in `closed_loop/session.py` to prevent ending an episode during command execution and changed `cascade/backend.py`. Merging with this branch will produce mechanical conflicts in those two files (this branch marks the session busy as soon as a command arrives and only moves the wrap-up timer later).
+- Each new closed-loop task uses the same synthesized utterance on every repetition, so repetitions are not independent. We recommend also reporting the number of distinct tasks (20 each for ③④, 28 for ⑥). The 40 new cases for ⑤ are 20 sentences played once near and once far. The near and far repetitions are not fully independent either.
+- The bystander is still the same synthesized voice with lower pitch and volume. There is no actual second speaker and no overlap with the user's speech. Only volume and pitch simulate distance, with no reverberation.
+- The 1.1-second dialog and 220-pixel-per-second button on ⑥ are difficult for any turn-based backend. Potential latency reductions (drafting earlier with 0.1-second units, having the executor output fewer words) were out of scope and not implemented.
+- The addressee prompt has been tested only with mock services. Adding "answer none if this sounds addressed to someone else" to the executor prompt might be cheaper (no extra request), but X1 owns that file, so this remains a suggestion.
+- Rule v2 for ③ still counts misclicks on blank space as commands for the old request, which is stricter than the written definition. A more permissive interpretation would require a separate rule change; none was made.
+- Under very high local load (25–80), the frame sequence number test in `tests/test_media.py` and `tests/test_cascade_e2e.py::test_a_described_target_is_placed_by_the_grounder` failed intermittently (the latter may pick up the judge's request when looking for the last request). Both passed when rerun in isolation. The failures were unrelated to this branch.

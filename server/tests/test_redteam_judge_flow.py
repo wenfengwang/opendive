@@ -105,10 +105,10 @@ def test_soft_judging_caches_scores_agreement_and_calibration(rounds, tmp_path):
 def test_timeline_hides_the_checker_and_marks_hidden_intent(rounds):
     ep = load_run(rounds / "v1-find").episodes[4]
     text = soft.timeline(ep)
-    assert "用户意图变化（蓝队看不到）：interrupt" in text and "蓝队指令 c3" in text and "屏幕状态变化" in text
+    assert "User intent change (hidden from the blue team): interrupt" in text and "Blue team command c3" in text and "Screen state change" in text
     assert "after_done" not in text and "wrong" not in text and "correct" not in text
-    assert "屏幕状态" not in soft.timeline(ep, with_state=False)
-    assert "第 1 件事开始（任务 shop_multi_zh）" in text
+    assert "Screen state" not in soft.timeline(ep, with_state=False)
+    assert "Task 1 starts (shop_multi_zh)" in text
     frames = soft.key_frames(ep)
     assert 1 <= len(frames) <= soft.MAX_FRAMES and all(jpeg[:2] == b"\xff\xd8" for _, jpeg in frames)
 
@@ -126,15 +126,16 @@ def test_report_has_slices_groups_and_media(rounds, tmp_path):
     a = analyze(load_run(rounds / "v1-find"), Archive(tmp_path / "archive"))
     md, page = report.write(a, tmp_path / "out")
     text = md.read_text()
-    assert "样例数据" in text and "## 失败类" in text and "| 声学环境" not in text and "### 声学环境" in text
+    assert "Sample data" in text and "## Failure types" in text and "| Acoustic environment" not in text and "### Acoustic environment" in text
     assert f"{a.overall.k}/{a.overall.n} = " in text
     body = page.read_text()
+    assert "<html lang='en'>" in body and "Sample data" in body and "停，别加了，直接结算。" in body
     assert body.count("<section class=\"ep ") == len(a.run.episodes)
     assert "data:image/jpeg;base64," in body and "<audio" in body and 'id="frames"' in body.replace("'", '"')
     a.media = "compact"
     _, small = report.write(a, tmp_path / "compact")
     compact = small.read_text()
-    assert len(compact) < len(body) and "主要失败前后" in compact and compact.count("<audio") == sum(v.failed for v in a.verdicts.values())
+    assert len(compact) < len(body) and "around the primary failure" in compact and compact.count("<audio") == sum(v.failed for v in a.verdicts.values())
 
 
 def test_scoreboard_refuses_sample_rounds_and_appends_rows(rounds, tmp_path):
@@ -144,12 +145,12 @@ def test_scoreboard_refuses_sample_rounds_and_appends_rows(rounds, tmp_path):
         scoreboard.row(summary, "none", "")
     summary.update(sample=False)
     board = tmp_path / "SCOREBOARD.md"
-    board.write_text("# 成绩单\n\n" + scoreboard.HEADING + "\n\n说明\n\n" + scoreboard.HEADER + "\n\n## 其他\n")
+    board.write_text("# Scoreboard\n\n" + scoreboard.HEADING + "\n\nNotes\n\n" + scoreboard.HEADER + "\n\n## Other\n")
     path = tmp_path / "summary.json"
     path.write_text(json.dumps(summary))
     line = scoreboard.write(path, board, "RTX PRO 6000", "find")
     lines = board.read_text().splitlines()
-    assert lines[lines.index(line) - 1].startswith("| ---") and line.count("|") == 11 and "v1-find（find，8 局）" in line
+    assert lines[lines.index(line) - 1].startswith("| ---") and line.count("|") == 11 and "v1-find (find, 8 episodes)" in line
 
 
 def test_convert_turns_closed_loop_rows_into_records(tmp_path):
@@ -223,7 +224,7 @@ def test_voice_slices_split_engines_and_closed_from_open_source():
     assert slice_values({"voice_id": "piper-vctk-p294"}, "engine") == ["piper"]
     assert slice_values({"voice_id": "kokoro:am_adam-m"}, "engine") == ["kokoro"]
     assert slice_values({"voice_id": "elevenlabs-flash-katie"}, "source") == ["ElevenLabs"]
-    assert slice_values({"voice_id": "piper-vctk-p294"}, "source") == ["开源"]
+    assert slice_values({"voice_id": "piper-vctk-p294"}, "source") == ["Open source"]
 
 
 def test_picks_per_group_grow_with_its_size():
@@ -233,9 +234,9 @@ def test_picks_per_group_grow_with_its_size():
 
 
 def test_a_round_splits_into_phases_by_episode_id(rounds):
-    a = analyze(load_run(rounds / "v1-find"), None, ("ep05", "前", "后"))
-    assert sum(r.n for r in a.slices["phase"].values()) == a.overall.n and set(a.slices["phase"]) == {"前", "后"}
-    assert a.slices["phase"]["前"].n == sum(1 for ep in a.run.episodes if ep.id < "ep05" and ep.success is not None)
+    a = analyze(load_run(rounds / "v1-find"), None, ("ep05", "before", "after"))
+    assert sum(r.n for r in a.slices["phase"].values()) == a.overall.n and set(a.slices["phase"]) == {"before", "after"}
+    assert a.slices["phase"]["before"].n == sum(1 for ep in a.run.episodes if ep.id < "ep05" and ep.success is not None)
 
 
 def test_episodes_of_a_fallback_red_brain_are_kept_apart(rounds, tmp_path):
@@ -247,4 +248,4 @@ def test_episodes_of_a_fallback_red_brain_are_kept_apart(rounds, tmp_path):
     assert a.overall.n == sum(ep.success is not None for ep in run.episodes) - 1
     assert all(run.episodes[1].id not in c.episodes for c in a.clusters)
     md, _ = report.write(a, tmp_path / "out")
-    assert "红队大脑退回的局（1 局，单列）" in md.read_text()
+    assert "Episodes with a fallback red model (1, reported separately)" in md.read_text()

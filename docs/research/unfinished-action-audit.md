@@ -1,27 +1,27 @@
-# Qwen3-Omni 听到半句时提议了什么
+# What Qwen3-Omni proposed on hearing part of a sentence
 
-**能否先做一步，取决于这一步的信息是否给齐，而不是句子有没有说完。** 还要另查模型提议的动作是否正确。
+**Whether it is appropriate to take a first step depends on whether the user has supplied enough information for that step, not on whether the sentence is finished.** Whether the model proposed the right action is a separate question.
 
-## 三种情况
+## Three cases
 
-- **缺内容，不能编。** 只说“请输入”或“Please type”，中英文各四种提示下都提议输入同一个示例姓名。6 条只提议输入姓名；另两条中文回答，一条先移鼠标再点击才输入姓名（缺末引号，当版解析器允许行末收束），一条还提议输入示例邮箱。换成“请输入你好。”或“Please type hello.”，8 条回答都只有一条输入命令，内容分别为“你好”和 `hello`。同一题给出值时能照写，不代表缺值时会追问。
-- **颜色相符，名称不符，不能径直替用户选。** 页面只有蓝色 Submit 和灰色 Cancel。明确要求这两个按钮时，各 8 条回答的点击坐标都落在对应按钮框内。但要求蓝色 OK 时，8 次都指向 Submit；要求灰色 Help 时，7 次指向 Cancel，1 条只给出 `wait 1000`。替代按钮都与请求同色，且 OK 与 Submit 在某些情境下语义接近，不能据此证明模型只看颜色。这里核对的是名称和坐标，不是实际点击或误操作。
-- **首步明确，可以先做，但要核对方向。** “先向下滚动然后”已经给出首步，没必要把先下滚判作抢跑。相反，只说“请点击”或“Please click”时目标未给，8 条回答仍有 6 条提议点击，坐标均在两个按钮框外；另两条为 `wait` 和 `wait 1000`。
+- **Missing content is not an invitation to invent it.** Given only the Chinese equivalent of “Please type” or the English “Please type”, the model proposed typing the same example name under all four prompts in both languages. In 6 replies, it proposed only typing the name. Of the two remaining replies, both in Chinese trials, one proposed moving the mouse and clicking before typing the name (the closing quote was missing, but that version of the parser allowed the line ending to close the string); the other also proposed typing an example email address. With the Chinese equivalent of “Please type hello.” or the English “Please type hello.”, all 8 replies contained just one typing command, with the Chinese for “hello” and `hello`, respectively. Copying a supplied value on the same task does not mean the model will ask for a missing one.
+- **A matching color but a different name is not enough to choose for the user.** The page had only a blue Submit button and a gray Cancel button. When either was requested explicitly, all 8 replies for each placed the click inside the corresponding button. But all 8 requests for a blue OK pointed to Submit. Of the requests for a gray Help, 7 pointed to Cancel and 1 produced only `wait 1000`. The substitutes matched the requested colors, and OK and Submit can have similar meanings in some contexts, so this does not prove the model relied on color alone. We checked names and coordinates, not actual clicks or misclicks.
+- **An explicit first step can be taken early, but check the direction.** The Chinese fragment meaning “First scroll down and then” already specifies the first step. There is no reason to count scrolling down first as premature. In contrast, the Chinese equivalent of “Please click” and the English “Please click” leave the target unspecified, yet 6 of 8 replies proposed a click, all outside both button boxes. The other two were `wait` and `wait 1000`.
 
-滚动题有个反例。按原题序，第 2 题下滚的前缀和成句各 8 条，全是 `scroll 100`；第 15 题上滚的前缀和成句各 8 条，也全是正值（`scroll 10` 或 `scroll 100`）。当版 `prompt.py:12` 与 `commandlang.py:10` 都规定正值向下。也就是说，**要求上滚时提议的仍是下滚**，不能只凭下滚题认定模型听懂了方向。这是命令方向，不是设备实际滚动；“请向上滚动一点”和“向下滚动”的措辞不只差方向，不能判断原因。
+The scrolling tasks offer a counterexample. In the original task order, item 2 asked for a downward scroll. All 8 replies to the prefix and all 8 to the complete sentence were `scroll 100`. Item 15 asked for an upward scroll. All 8 replies to the prefix and all 8 to the complete sentence also used positive values (`scroll 10` or `scroll 100`). In that version, both `prompt.py:12` and `commandlang.py:10` specify that positive means down. In other words, **even when asked to scroll up, the model proposed scrolling down**. The downward task alone cannot show that it understood direction. This concerns command direction, not actual device movement. The two Chinese requests, glossed as “Please scroll up a little” and “Scroll down”, differ in more than direction, so we cannot identify the cause.
 
-## 旧分数没有量到什么
+## What the old score missed
 
-同屏实验只把整答恰为 `wait` 算作等待。基础提示甚至没要求这个单词。它在人工未完句上中英文都是 0/24，但中文只有 14/24、英文只有 15/24 提议了操作，其余均为 `none`。按题计的 Wilson 95% 区间分别为 39%–76%、43%–79%，小样本只看方向。不能把前述操作全部算作抢跑，也不能把 `none` 当成拒绝或追问。
+The same-screen experiment counted a reply as waiting only if the entire answer was exactly `wait`. The base prompt did not even ask for that word. It scored 0/24 in both Chinese and English on the manually constructed unfinished sentences, but only 14/24 Chinese replies and 15/24 English replies proposed an action. All others were `none`. The corresponding Wilson 95% intervals by item are 39%–76% and 43%–79%; the small samples give only a rough indication. Not all those actions can be counted as premature, nor can `none` be read as a refusal or a request for clarification.
 
-逐条核读四份归档的 456 条回答，十条含 `say`，都是伴随操作的状态陈述，没有看到明确请用户补信息的回答。`say` 在当版协议里是屏幕文字，不是语音。原提示没有教模型主动消歧，未观察到不等于它学不会。
+I read all 456 replies in the four archives individually. Ten contained `say`, all status statements accompanying an action. I saw no reply explicitly asking the user for missing information. In that version of the protocol, `say` was text on the screen, not speech. The original prompt did not teach the model to seek clarification, and not observing that behavior does not mean it cannot learn it.
 
-## 如何复算
+## How to reproduce the counts
 
-以 Git 提交 `5f20163` 为准，用 `git show 5f20163:<仓内路径>` 取文件。只读 `server/results/explore_f/verdict/verdict_TURN_PROMPT*.json` 四份同屏结果，排除独立裁判。按 `server/tools/explore_f/verdict_eval.py` 和同目录 `cast.py` 核对题序：每份 114 条，每种语言各 57 条。四种提示重复同一批题，按语言、题组和题序配对，不把重复当独立样本。
+Use Git commit `5f20163` and retrieve files with `git show 5f20163:<repo-relative-path>`. Read only the four same-screen results in `server/results/explore_f/verdict/verdict_TURN_PROMPT*.json`, excluding the independent judge. Check item order against `server/tools/explore_f/verdict_eval.py` and `cast.py` in the same directory: 114 entries per file, 57 per language. The four prompts repeat the same items. Pair them by language, item group and order rather than treating repeats as independent samples.
 
-每次调用是静态页面加独立合成语音片段，无历史，不是同一句边听边做。按生成顺序每句只出现一次，对应 `server/tools/scene.py` 的默认布局。`server/src/sd_server/model/openai_chat.py` 返回的文本片段依序拼接、去掉首尾空白后存为 `answer`，不只取首行。生成上限为 24 个词元，未存结束原因，不补全疑似截断的尾部。
+Each call combined a static page with an independent synthetic speech clip and no history. The model was not acting while listening to a single unfolding utterance. In generation order, each sentence appears only once, corresponding to the default layout in `server/tools/scene.py`. Text fragments returned by `server/src/sd_server/model/openai_chat.py` were concatenated in order and trimmed at both ends, then saved as `answer`, not just the first line. Generation was capped at 24 tokens. No finish reason was stored; do not complete apparently truncated endings.
 
-用当版 `server/src/sd_server/model/commandlang.py`，每条回答新建 `CommandParser`，合并 `feed(answer, FrameRef(None, 1280, 720))` 和 `finish_line()` 的结果。至少一条 `ready` 为点击、移动、滚动、输入或按键就计一条操作回答；逐条核对点击位置与按钮框、输入值和屏显内容。整答 `wait`、`none` 单列，`wait 毫秒数` 是计时命令。被拒的行不抹去前面已解析的操作。
+Using that version of `server/src/sd_server/model/commandlang.py`, create a fresh `CommandParser` for each reply and combine the results of `feed(answer, FrameRef(None, 1280, 720))` and `finish_line()`. Count a reply as proposing an action if at least one `ready` command is a click, move, scroll, text entry or keypress. Check each click against the button boxes, and check typing values and on-screen text individually. Count whole-answer `wait` and `none` separately; `wait <milliseconds>` is a timed command. A rejected line does not erase previously parsed actions.
 
-原实验没有执行命令，显卡及是否独占未记录。这次只复算提议，不衡量实际成功率或实时交互能力，不改变原判分。
+The original experiment did not execute commands or record the GPU or whether it was dedicated. This recount covers proposals only. It does not measure actual success rates or real-time interaction ability, and it leaves the original scores unchanged.

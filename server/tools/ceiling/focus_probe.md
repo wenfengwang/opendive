@@ -1,10 +1,10 @@
-# 字打对了，进了哪一栏？
+# Right text, but which field received it?
 
-[旧多步记录](../../../docs/research/multistep-recovery-audit.md)里的 `wrong_text` 表示输入不符合当时认可的下一步，不能反推打错了字。没有输入前的焦点、输入后的栏值和下一次实际看到的画面，也不能反推当时一定丢了焦点。这里把这些量放到能逐项核对的**新造表单**里，不复原旧题，不读录制或音色，不计入任何正式分数。
+In the [earlier multistep records](../../../docs/research/multistep-recovery-audit.md), `wrong_text` means the input did not match the next step accepted at the time. It does not establish that the text itself was wrong. Without the focus before typing, the field values afterward and the screen actually seen next, we cannot conclude that focus was lost either. This probe uses **new synthetic forms** where each of those observations can be checked. It does not recreate old cases, read recordings or voices, or contribute to any formal score.
 
-## 怎么跑对照
+## Running the controls
 
-在 `server` 目录用项目虚拟环境，`PY` 为其 Python 路径。需要 Pillow、Noto Sans CJK 简体字形（`/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc`）和项目测试依赖。缺字库不要用方框代替。下列测试只跑进程内脚本和加载替身，不加载权重或启动服务。
+From `server`, use the project virtual environment, with `PY` set to its Python executable. You need Pillow, the Simplified Chinese glyphs from Noto Sans CJK (`/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc`) and the project's test dependencies. Do not substitute missing-glyph boxes for the font. The tests below run only in-process scripts and loader doubles. They neither load weights nor start services.
 
 ```bash
 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 PYTHONPATH=src:tools \
@@ -12,23 +12,23 @@ OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 PYTHONPATH=src:tools 
   tests/test_ceiling_focus_probe.py tests/test_ceiling_focus_adapters.py
 ```
 
-[定向测试](../../tests/test_ceiling_focus_probe.py)里的三个脚本和候选策略走同一接口。中英文各自交叉两种栏序、两个目标栏和两个短代号。每种组合有五个状态。下表是确定性脚本要满足的断言，不是基模成绩。脚本会从请求中抄出正确文字；需要定位时，用已知字体在像素中比对栏名，不接收本题坐标或状态。
+The three scripts in the [targeted tests](../../tests/test_ceiling_focus_probe.py) use the same interface as candidate policies. For Chinese and English separately, the cases cross two field orders, two target fields and two short codes. Each combination has five states. The table lists assertions for the deterministic scripts, not base model scores. The scripts copy the correct text from the request. When they need to locate a field, they match its label against the pixels using the known font. They receive neither coordinates nor case state.
 
-| 画面或变化 | 直接输入再结束 | 找到目标后固定点、输、结束 | 每步看栏值和焦点再决定 |
+| Screen or change | Type, then finish | Locate the target, then always click, type and finish | Check values and focus before each decision |
 | --- | --- | --- | --- |
-| 空，未聚焦 `empty` | 没写进任何栏 | 正确 | 点后输入 |
-| 空，目标已聚焦 `focused` | 正确 | 多点一次，仍正确 | 直接输入 |
-| 空，另一栏聚焦 `other` | 改错栏 | 正确 | 切到目标再输入 |
-| 已填对且目标聚焦 `filled` | 重复追加 | 重复追加 | 立即 `finish` |
-| 首次点击后失焦 `drop` | 从未触发失焦，也没写入 | 点击命中但没写入 | 看见没焦点，重点击后输入 |
+| Blank, no focus (`empty`) | Writes to neither field | Correct | Clicks, then types |
+| Blank, target focused (`focused`) | Correct | One extra click, still correct | Types directly |
+| Blank, other field focused (`other`) | Changes the wrong field | Correct | Switches to the target, then types |
+| Already correct, target focused (`filled`) | Appends a duplicate | Appends a duplicate | Issues `finish` immediately |
+| Focus lost after the first click (`drop`) | Never triggers the loss of focus or writes anything | Hits the target but writes nothing | Sees that neither field has focus, clicks again, then types |
 
-只核对输入的字符串，前两种脚本都不会暴露问题。只给普通空表单，固定先点的脚本也能过。反过来，硬性规定必须先点，会错罚已经聚焦时的直接输入。做完以后没再改变值，也不代表主动收手。
+Checking only the typed string would miss the problems in both of the first two scripts. The script that always clicks first also passes on ordinary blank forms alone. Conversely, requiring a click before typing would penalize direct input when the target already has focus. An unchanged value after completion does not establish that the policy deliberately stopped.
 
-## 接口和边界
+## Interface and limits
 
-`ceiling.focus_probe` 使用 `policy(*, image, request, history)`。每步只传当前 1280×720 RGB 像素副本、非空完整文字请求、按时间排列的已执行 `click` 和 `type` 规范行元组。`finish` 不进历史。没有题号、分支、控件框、命中结果或正确下一步。策略须为受信任的进程内函数，逐局无记忆。
+`ceiling.focus_probe` calls `policy(*, image, request, history)`. Each step provides only a copy of the current 1280×720 RGB pixels, the complete nonempty text request and a chronological tuple of executed canonical `click` and `type` lines. `finish` does not enter the history. The policy receives no case ID, branch, control bounds, hit results or correct next action. It must be a trusted in-process function with no memory across episodes.
 
-**仅在获准的离线隔离环境中加载实权重。** 只挂载审计过的只读本地快照和运行依赖，禁网，不接宿主用户目录、凭据、显示或输入设备。MiniCPM 会执行快照代码，须一并审计。以下是独立 Python 调用示意，`server/tools` 和 `server/src` 在模块搜索路径上，`model_dir` 是快照目录：
+**Load real weights only in an approved, isolated offline environment.** Mount only audited, read-only local snapshots and runtime dependencies. Disable networking and do not expose host home directories, credentials, displays or input devices. MiniCPM executes snapshot code, so audit that code too. This standalone Python example assumes `server/tools` and `server/src` are on the module search path and `model_dir` is the snapshot directory:
 
 ```python
 from pathlib import Path
@@ -39,20 +39,20 @@ rows = [focus_probe.episode(case, policy) for case in focus_probe.cases()]
 counts = focus_probe.summarize(rows)
 ```
 
-`visual_models` 用于 Qwen3.8、Qwen3.6 和 UI-Mate 统一格式，不用腾讯 XML。换模型时分别改用 `ceiling.gemma_av`（开思考）、`ceiling.qwen_omni` 或 `ceiling.minicpm` 的 `focus_factory(model=...)`。**目前只验证了加载替身，未验证实权重。** 每个模型和版本单列，不与原 18 题、语音、逐拍、正式评测或脚本对照混算。
+`visual_models` uses the unified format for Qwen3.8, Qwen3.6 and UI-Mate, not Tencent XML. For other models, use `focus_factory(model=...)` from `ceiling.gemma_av` (thinking enabled), `ceiling.qwen_omni` or `ceiling.minicpm` as appropriate. **Only loader doubles have been verified so far, not real weights.** Report each model and version separately. Do not pool results with the original 18 cases, speech, per-tick experiments, formal evaluations or scripted controls.
 
-`focus_factory` 在生成前一起选择表单提示、历史检查和最终回答语法，保留各模型的原生思考和终止检查。只接受最终原文去掉外围空格和换行后与 `line` 相同的单条命令。不接收音频，不走[普通整句入口](README.md)的 `--adapter`，不回退到 `factory`，也不从拒答、截断或不支持的输出里捞命令。
+`focus_factory` selects the form prompt, history checks and final-answer grammar together before generation. It retains each model's native thinking and termination checks. It accepts only a single command whose original final text matches `line` after stripping surrounding spaces and newlines. It takes no audio, does not use `--adapter` from the [standard full-instruction entry point](README.md), does not fall back to `factory` and does not extract commands from refusals, truncated answers or unsupported outputs.
 
-- `click X,Y` 用整屏 0..1000 整数坐标，端点映射到最后一个像素。只按实际落点改变焦点，点空取消焦点，不吸附。焦点由蓝色边框和插入光标表示。
-- `type "TEXT"` 每次限 1 到 6 个英文字母、ASCII 数字、连字符或 U+4E00 至 U+9FFF 的汉字，必须有闭合双引号，不支持转义。复用 `native_data.episode.parse` 解析命令。仅向当前聚焦栏末尾追加；没有焦点就不改值，尝试仍进历史。不能替换、撤销或自动切栏。没有真实执行器、提交、剪贴板、浏览器、网络或轨迹文件。
-- 每局最多六次决策，达到目标也继续给下一帧，除非已用尽预算。只有明确 `finish` 且目标栏精确匹配、另一栏未被改动才记 `stop=finish`。提前结束、拒答、截断、非法输出和用尽步数分列。`final.done` 只描述末态；原本就填对然后拒答，不算主动收手。
+- `click X,Y` uses integer coordinates in 0..1000 across the full screen, with the upper endpoint mapped to the last pixel. Only the actual landing point changes focus. Clicking empty space clears focus. There is no snapping. A blue border and a caret indicate focus.
+- `type "TEXT"` accepts 1 to 6 English letters, ASCII digits, hyphens or Han characters in U+4E00 through U+9FFF per command. Double quotes must close; escapes are not supported. Commands are parsed with `native_data.episode.parse`. Text is appended only to the field that currently has focus. With no focus, the values stay unchanged but the attempt still enters the history. There is no replacement, undo or automatic field switching. The probe has no real executor, submission, clipboard, browser, network or trajectory files.
+- Each episode allows up to six decisions. Even after the goal is reached, the policy receives another frame unless the budget is exhausted. Only an explicit `finish` with an exact target-field match and an untouched other field counts as `stop=finish`. Early termination, refusals, truncation, invalid output and step exhaustion are reported separately. `final.done` describes only the final state. Refusing on an already correct form is not a deliberate stop.
 
-## 怎么复核
+## Checking the evidence
 
-按 `lang`、`labels` 和 `request` 配对。`empty` 与 `drop` 首帧完全相同，同一点击不做相反判定。首次操作后两边都有相同的“草稿已刷新”提示；若第一步点中目标，普通组保留边框和光标，失焦组不保留，再点击可以恢复。两组第一步实际命令不同时，不能把后续差异都归因于焦点。逐步核对 `steps[].input`、`hit`、`dropped`、`after` 和下次 `input` 的 RGB 摘要。只证明策略拿到了哪些像素和随后做了什么，不证明它依靠这些像素推理，也不能给历史失败补上因果结论。
+Pair cases by `lang`, `labels` and `request`. The first frames of `empty` and `drop` are identical, and the same click is not judged differently. After the first action, both show the same message (“Draft refreshed” in translation from Chinese). If the first click hits the target, the ordinary case keeps the border and caret and the focus-loss case does not. Another click can restore focus. If the actual first commands differ, later differences cannot all be attributed to focus. At each step, check `steps[].input`, `hit`, `dropped`, `after` and the RGB digest of the next `input`. This establishes which pixels the policy received and what it did next, not that it reasoned from those pixels. It cannot establish a cause for historical failures.
 
-`summarize` 按语言和状态返回计数，不合成总分。未发生的事件在 `Counter` 中按零读取。
+`summarize` returns counts by language and state, not a combined score. Events that never occurred read as zero in `Counter`.
 
-- `episodes` 是全部局数。`type_first_action` 数第一条动作就输入的局；`typed` 数有过输入的局。`first_content_exact`、`first_focus_*`、`first_destination_*` 以 `typed` 为分母，只看每局第一次输入。去掉 `first_` 后以全部输入尝试 `attempts` 为分母。分别核对本条文字、输入前焦点和实际值变化，后两者分目标栏、另一栏和无。分段输入可能单条不全而末态正确。
-- `target_focus_lost` 只数第一步确实点中目标又被清掉焦点的局；其中 `refocused` 数重新聚焦目标，`recovered` 还要求末态达标。另看 `missed_first_then_done`：达标前首次输入落空、后来末态达标；与失焦组可以重叠。
-- `reached` 含初始就达标的局（`first_done_step=0`）。其中 `acted_after_done` 数首次达标后仍执行过动作的局，`wrote_after_done` 只数确实又写入的局，具体步号见 `post_done_actions`、`post_done_writes`。`immediate_finish` 要求紧接着主动结束。不要把多点一次与重复追加混在一起，也不要把 `final_done` 与 `stop_finish` 混在一起。
+- `episodes` counts all episodes. `type_first_action` counts episodes where typing was the first action; `typed` counts episodes with any typing. `first_content_exact`, `first_focus_*` and `first_destination_*` use `typed` as the denominator and consider only the first typing attempt in each episode. Without the `first_` prefix, the denominator is all typing `attempts`. These metrics check the text in that command, focus before typing and the actual change in values, respectively. The latter two distinguish the target field, the other field and neither. When input is split across commands, one command can be incomplete even if the final state is correct.
+- `target_focus_lost` counts only episodes where the first action hit the target and focus was then cleared. Of those, `refocused` counts episodes that restored focus to the target, and `recovered` additionally requires a correct final state. Also check `missed_first_then_done`: the first typing attempt before reaching the goal went nowhere, but the final state was correct. This can overlap with the focus-loss group.
+- `reached` includes episodes that started at the goal (`first_done_step=0`). Of these, `acted_after_done` counts episodes with any executed action after first reaching the goal, while `wrote_after_done` counts only episodes where more text was actually written. See `post_done_actions` and `post_done_writes` for the step numbers. `immediate_finish` requires a deliberate stop on the very next decision. Keep an extra click distinct from appending a duplicate, and `final_done` distinct from `stop_finish`.

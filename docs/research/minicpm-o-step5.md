@@ -181,17 +181,17 @@ The test (`tools/scenario.py interrupt`): the user says "Please type the followi
 
 ### E3. Chinese
 
-Step 4's garbage (`type 312f 5dc91 44 f 0a3`) was the test audio, not the English prompt. The espeak Mandarin voice is hardly intelligible. Three more runs with it and the English prompt: no reaction twice and `type "3di3n1a2f f i3t"` once, which looks like the model transcribing syllables with tone digits. With clean speech from MiniCPM-o's own text-to-speech (`tools/tts_clips.py`, the model card's reference voice), "请点击蓝色的提交按钮。" works:
+Step 4's garbage (`type 312f 5dc91 44 f 0a3`) was the test audio, not the English prompt. The espeak Mandarin voice is hardly intelligible. Three more runs with it and the English prompt: no reaction twice and `type "3di3n1a2f f i3t"` once, which looks like the model transcribing syllables with tone digits. With clean speech from MiniCPM-o's own text-to-speech (`tools/tts_clips.py`, the model card's reference voice), the Chinese request meaning "Please click the blue Submit button." works:
 
 | Prompt | Speech | Result |
 | --- | --- | --- |
 | English (unchanged) | espeak Mandarin | 0 of 3 clicked; one `type` of syllable noise |
-| English, direct coordinates | MiniCPM TTS | 4 of 5 clicked inside Submit; the fifth answered in Chinese prose ("好的，我点击蓝色的提交按钮。"), which is not a command |
-| English, plan A | MiniCPM TTS | 4 of 5 clicked inside Submit; the fifth wrote `点击“提交”按钮。`, not a command |
-| Bilingual (`tools/prompts/zh_bilingual.txt`), plan A | MiniCPM TTS | click Submit 5 of 5, Cancel 4 of 4, OK 4 of 4 (110x44 px), all inside; `press enter` 4 of 4; scroll 3 of 4; `type "你好世界"` 1 of 4 (the other three stayed silent) |
+| English, direct coordinates | MiniCPM TTS | 4 of 5 clicked inside Submit; the fifth answered in Chinese prose (meaning "OK, I'll click the blue Submit button."), which is not a command |
+| English, plan A | MiniCPM TTS | 4 of 5 clicked inside Submit; the fifth wrote the Chinese equivalent of `Click the “Submit” button.`, not a command |
+| Bilingual (`tools/prompts/zh_bilingual.txt`), plan A | MiniCPM TTS | click Submit 5 of 5, Cancel 4 of 4, OK 4 of 4 (110x44 px), all inside; `press enter` 4 of 4; scroll 3 of 4; `type "hello world"` (Chinese argument, glossed here) 1 of 4 (the other three stayed silent) |
 | Chinese (`tools/prompts/zh_chinese.txt`), plan A | MiniCPM TTS | click Submit 5 of 5 inside |
 
-- The English prompt is enough for most Chinese requests; its failure is an occasional reply in Chinese prose. The bilingual prompt (English command words, Chinese examples, "the command words are always the English ones") removed that in 22 requests. Descriptions can come out in Chinese (`click "蓝色的提交按钮"`); Holo grounded that one correctly.
+- The English prompt is enough for most Chinese requests; its failure is an occasional reply in Chinese prose. The bilingual prompt (English command words, Chinese examples, "the command words are always the English ones") removed that in 22 requests. Descriptions can come out in Chinese (`click "the blue Submit button"`, with the argument glossed here); Holo grounded that one correctly.
 - The silent `type` requests are not about Chinese: the model also often does not answer English `type` requests (E4).
 - Caveats: 3 to 5 runs per cell; one voice, and it is the same model family's synthesizer, so it may be easier for the model than a human voice; no human Chinese speech was tested; typing Chinese characters depends on the client.
 

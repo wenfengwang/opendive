@@ -63,7 +63,7 @@ Software on `lab-gpu-a` is in `results/explore_h/environment.txt`. The vLLM serv
 | dynamic | `dyn_slide` | Click the red Start button. | a button sliding at 70 px/s next to a Quit button | Start was clicked and Quit was not |
 | dynamic | `dyn_dialog` | Click Stay signed in. | a dialog open for 2 s from 0.5 s before the request ends | the stay state set |
 
-The Chinese sentences are the same requests (`请点击提交按钮。`, `打开图片文件夹。`, and so on); the pages and the file manager are shown in Chinese for them, and the editor and calculator tasks type or compute the Chinese equivalent (`你好世界`, `十二加七`). Text is compared without case, punctuation or spacing.
+The Chinese sentences are the same requests (glossed as `Please click the Submit button.`, `Open the Pictures folder.`, and so on); the pages and the file manager are shown in Chinese for them, and the editor and calculator tasks type or compute the Chinese equivalent (glossed as `hello world`, `twelve plus seven`). Text is compared without case, punctuation or spacing.
 
 Diagnostic tasks (not in the headline numbers): `diag_slide_fast` (the sliding button at 220 px/s) and `diag_banner` ("when the new message banner shows up, dismiss it", the banner appears 3 s after the request), each in both languages. Latency-ladder tasks (English): the dialog open for 1,100, 1,400 or 1,700 ms and the sliding button at 150, 220 or 300 px/s.
 

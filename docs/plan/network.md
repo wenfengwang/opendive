@@ -1,209 +1,209 @@
-# 跨公网：服务端上云、网络测量和鲁棒性修复（net）
+# Across the public internet: cloud deployment, network measurements, and reliability fixes (net)
 
-[路线图](sota-plan.md) · [进度](STATUS.md) · [部署脚本](../../server/tools/deploy/README.md) · [测量工具](../../server/tools/netprobe/) · [真机复验](../../server/tools/macverify/)
+[Roadmap](sota-plan.md) · [Status](STATUS.md) · [Deployment scripts](../../server/tools/deploy/README.md) · [Measurement tools](../../server/tools/netprobe/) · [Hardware verification](../../server/tools/macverify/)
 
-日期 2026-12-18。修复前的代码版本 `21bde8d`；修复后 `87813e0`（5.2 节）和最终版本 `6660edb`（5.3 节，之后的提交只动工具和文档）。
+Date: 2026-12-18. Code before the fixes: `21bde8d`. After the fixes: `87813e0` (Section 5.2) and the final version `6660edb` (Section 5.3; subsequent commits changed only tools and documentation).
 
-## 一、结论
+## 1. Findings
 
-- **上次真机没走公网**：服务端和客户端在同一台 Mac 上，回环地址连接。此前所有成绩单也都是同机。
-- **公网部署做好了，一键起停**（`server/tools/deploy/net.sh`）：HTTPS 信令用 Let's Encrypt 给外网 IP 签的证书（不需要域名，不碰 DNS），令牌鉴权，服务端宣告外网地址、媒体固定在 UDP 50000-50099，只开 tcp:443 和这段 UDP。客户端在 NAT 后也直接连通，不需要 STUN；客户端网络完全禁 UDP 时要 TURN，那需要客户端先支持配置 ICE 服务器，本轮没做。
-- **干净的公网只多了路程**（美东到荷兰，往返 89 毫秒）：画面和声音晚到约 40 毫秒，指令往返多 89 毫秒，建连 0.85 秒（同机 0.15 秒）；没有卡顿、空洞或丢指令。
-- **丢包时修复前问题很大**：丢一帧后服务端交给模型的画面混着旧画面直到关键帧（10% 丢包 120 秒里 7 秒是错画面，1%～3% 时每分钟零到一次、每次约 20 帧），补不回来的包让画面卡 1 秒以上，指令最多晚到 1.5～2.3 秒，音频每丢一包多扣一包、后面的声音再晚 300 毫秒。**这些都修了**（服务端各项单独提交、带测试，见第六节）：修复后 1%～10% 丢包下错帧为 0、没有超过 1 秒的卡顿，指令和声音的尾部时延减半左右。
-- **断网**：30 秒内会话不断，但断网期间做出的决定在恢复后集中送到 Mac（最晚晚 10 秒）——引擎现在断音频 1 秒就停止决定；更长的断网要靠客户端重连，服务端现在会让掉没音频的旧会话、关掉永远连不上的会话。
-- **真机复验 12/12 通过**：真 OpenDive 客户端从 InstaBox Mac 经公网连到云上服务端，三个在 Mac 上核对结果的任务、接管、语音、断网 41 秒后自动重连（放开后 2.8 秒）都过了；指令往返中位 114 毫秒。没有新开 Mac 租约（沿用上午未到期的租约），额外费用待账单确认。
-- **没做的**：TURN；音频丢包纠错；引擎的断网保护没有在公网上接模型测（只有测试）；GPU 版本只写了要改什么（第八节），没有开 GPU 机。
+- **The previous hardware test never crossed the public internet.** The server and client ran on the same Mac and connected over loopback. All previous scorecards were also based on single-machine runs.
+- **The cloud deployment is ready, with one-command startup and shutdown** (`server/tools/deploy/net.sh`). HTTPS signaling uses a Let's Encrypt certificate for the public IP (no domain or DNS changes) and token authentication. The server advertises its public address and restricts media to UDP 50000-50099. Only tcp:443 and that UDP range are open. Clients behind NAT can connect directly without STUN. Networks that block all outbound UDP require TURN, which in turn requires configurable ICE servers in the client. We did not add that support in this round.
+- **On a clean internet path, only the travel time changed** (US East to the Netherlands, 89 ms round trip). Video and audio arrived about 40 ms later, command round trips took an extra 89 ms, and connection setup took 0.85 s (0.15 s on one machine). There were no stalls, audio gaps, or lost commands.
+- **Packet loss caused serious problems before the fixes.** After a frame was lost, the server fed the model a mix of old and new images until the next keyframe. At 10% loss, the image was wrong for 7 s out of 120 s; at 1%–3%, this happened zero to once per minute, for about 20 frames each time. Unrecoverable packets froze video for over 1 s. The longest command delays were 1.5–2.3 s. Each lost audio packet cost an extra packet and delayed subsequent audio by another 300 ms. **We fixed all of these** (separate server commits with tests, Section 6). At 1%–10% loss, we saw 0 incorrect frames, no stalls over 1 s, and roughly half the tail latency for commands and audio.
+- **Outages:** Sessions survived outages under 30 s, but decisions made during an outage reached the Mac in a burst on recovery, up to 10 s late. The engine now stops making decisions after 1 s without audio. Longer outages require the client to reconnect. The server now lets new sessions displace old ones that have stopped receiving audio and closes sessions that never connect.
+- **Hardware verification: 12/12 checks passed.** The real OpenDive client on an InstaBox Mac connected to the cloud server over the public internet. We verified three tasks by checking their results on the Mac, plus user takeover, speech, and automatic reconnection after a 41 s outage (2.8 s after we lifted the block). Median command round-trip time was 114 ms. We reused the morning's unexpired Mac lease rather than opening a new one. Any additional charges are pending invoice confirmation.
+- **Not covered:** TURN, error correction for lost audio packets, and a public-internet run with a model to check the engine's outage protection (automated tests only). We documented the changes needed for GPU deployment (Section 8) but did not start a GPU machine.
 
-## 二、上次真机是怎么连的
+## 2. How the previous hardware test connected
 
-12-18 的 InstaBox 真机验证（macverify）里，服务端和客户端跑在**同一台 Mac** 上：`run.sh` 起 `macverify.serve --port 8080`，客户端连 `http://127.0.0.1:8080/realtime/sd`；服务端日志里 ICE 选中的候选对是 `192.0.2.1 → 192.0.2.1`（Mac 自己的地址对自己）。**没有走公网，没有 NAT，没有 TLS**。此前所有成绩单（eval1 等）也都是客户端、桌面、模型同机。STATUS 里"Mac 在 NAT 后，出站 UDP 可用，服务端侧需要公网可达 UDP 或 TURN，延迟没量"是当时的推断，本轮第一次实测。
+In the 12-18 InstaBox hardware test (macverify), the server and client ran on **the same Mac**. `run.sh` started `macverify.serve --port 8080`, and the client connected to `http://127.0.0.1:8080/realtime/sd`. The server log showed that ICE selected the candidate pair `192.0.2.1 → 192.0.2.1` (the Mac's own address at both ends). **No public internet, no NAT, no TLS.** All previous scorecards (eval1 and others) also ran the client, desktop, and model on one machine. The statement in STATUS that “the Mac is behind NAT, outbound UDP works, the server needs publicly reachable UDP or TURN, and latency is unmeasured” was an inference at the time. This round was the first actual measurement.
 
-## 三、架构
+## 3. Architecture
 
 ```
-Mac 客户端 ──HTTPS 443──▶ Caddy（Let's Encrypt 的 IP 证书）──▶ sd_server 127.0.0.1:8080（令牌鉴权）
-          ◀════ UDP 50000-50099：WebRTC（媒体、RTCP、数据通道），直连 sd_server 的 ICE 端口 ════▶
+Mac client ──HTTPS 443──▶ Caddy (Let's Encrypt IP certificate) ──▶ sd_server 127.0.0.1:8080 (token auth)
+           ◀════ UDP 50000-50099: WebRTC (media, RTCP, data channel), direct to the sd_server ICE port ════▶
 ```
 
-| 部分 | 做法 | 为什么 |
+| Component | Implementation | Rationale |
 | --- | --- | --- |
-| 信令 | Caddy 2.11 反向代理到回环上的 sd_server；只开 443 | 证书由 Caddy 自动申请和续期；sd_server 不碰证书 |
-| 证书 | Let's Encrypt 的 IP 地址证书（`shortlived` 档，160 小时，Caddy 约每两天续），验证走 443 上的 TLS-ALPN，80 不开；`default_sni` 设成外网 IP，因为按 IP 访问时客户端不发 SNI | 不需要域名，不改任何 DNS；Let's Encrypt 2026-01 起正式签 IP 证书。外网 IP 每次开机可能变，开机服务会按新 IP 重写配置，Caddy 约 10 秒拿到新证书 |
-| 鉴权 | 一个随机 bearer 令牌（32 字节），常量时间比较；诊断接口和真机复验的测试接口也要它；非回环地址监听没有令牌时拒绝启动 | 原来诊断接口接受任何令牌，`--host 0.0.0.0` 不带令牌时谁都能开会话 |
-| NAT 穿透 | `--public-address`：应答里把主机候选的内网地址换成外网地址（GCP 外网 IP 是一对一 NAT，端口不变）；`--udp-ports 50000-50099`：ICE 套接字只绑这段端口 | 服务端在公网上，客户端只要能往外发 UDP 就能连：客户端（不管在什么 NAT 后）向服务端发连通性检查，服务端从检查里学到客户端的公网映射（对端反射候选）。所以**不需要 STUN**，也省掉每次建连时查 STUN 的往返 |
-| 防火墙 | 只开 tcp:443 和 udp:50000-50099，只对网络标签 `opendive-net` 的机器 | 每个会话占一个 UDP 端口，100 个端口够 100 路 |
-| 一键起停 | `server/tools/deploy/net.sh create / up / down / push / mode` | 见部署 README |
+| Signaling | Caddy 2.11 reverse-proxies to sd_server on loopback; only 443 is open for signaling | Caddy obtains and renews certificates automatically; sd_server never handles them |
+| Certificate | Let's Encrypt IP address certificate (`shortlived` profile, 160 hours, renewed by Caddy about every two days). Validation uses TLS-ALPN on 443; 80 stays closed. `default_sni` is set to the public IP because clients connecting by IP omit SNI | No domain or DNS changes. Let's Encrypt began issuing IP certificates for general use in 2026-01. The public IP can change on each boot, so a startup service rewrites the configuration with the new IP. Caddy gets a new certificate in about 10 s |
+| Authentication | One random bearer token (32 bytes), compared in constant time. Diagnostics and hardware verification endpoints also require it. The server refuses to start on a non-loopback address without a token | Previously, diagnostics accepted any token, and anyone could start a session with the server running on `--host 0.0.0.0` without a token |
+| NAT traversal | `--public-address` replaces the private address of the host candidate in the answer with the public address (GCP uses one-to-one NAT with unchanged ports). `--udp-ports 50000-50099` binds ICE sockets only in this range | With the server publicly reachable, a client behind any NAT need only be able to send outbound UDP. It sends connectivity checks to the server, which learns the client's public mapping from the checks (a peer-reflexive candidate). **No STUN server is needed**, saving the STUN lookup round trip on each connection |
+| Firewall | Only tcp:443 and udp:50000-50099, and only on machines with the `opendive-net` network tag | Each session uses one UDP port; 100 ports allow 100 concurrent sessions |
+| One-command startup and shutdown | `server/tools/deploy/net.sh create / up / down / push / mode` | See the deployment README |
 
-**TURN：没有自建，原因和条件。** 只有客户端所在网络完全不让 UDP 出去（部分公司网、酒店网）时才需要 TURN（走 TCP 或 TLS 443 中继）。但真客户端现在把 ICE 服务器写死成空（`LiveWebRTCSession.swift` 里 `config.iceServers = []`），给它 TURN 必须改客户端（例如让信令应答带上 ICE 服务器，或加环境变量），这超出服务端范围；服务端自己不需要 TURN（它有公网地址）。实测确认了 GCP 支持发往本机外网 IP 的回环（hairpin），所以将来 coturn 可以和 sd_server 放在同一台机器上：开 tcp:3478（或 5349 走 TLS）和 coturn 的中继端口段，客户端配置 `turn:<IP>:3478?transport=tcp`。这一项列为待做，需要客户端先支持 ICE 服务器。
+**TURN: why we did not run our own relay and when we would need one.** TURN (relaying over TCP or TLS on 443) is needed only when the client's network blocks all outbound UDP, as some corporate and hotel networks do. In `LiveWebRTCSession.swift`, the real client hard-codes an empty ICE server list (`config.iceServers = []`). Using TURN would require changing the client, for example to read ICE servers from the signaling answer or an environment variable. That falls outside the server work. The server itself has a public address and does not need TURN. We verified that GCP supports hairpinning to the machine's own public IP, so coturn could eventually run alongside sd_server on the same machine, with tcp:3478 (or 5349 for TLS) and the coturn relay port range open, and `turn:<IP>:3478?transport=tcp` configured on the client. This remains pending client support for ICE server configuration.
 
-## 四、测量方法
+## 4. Measurement method
 
-**机器（staging 项目，都是 e2-standard-4，4 vCPU）：**
+**Machines (staging project, all e2-standard-4 with 4 vCPUs):**
 
-| 角色 | 机器 | 地区 | 到服务端的往返（RTCP 测得） |
+| Role | Machine | Location | Round trip to server (measured by RTCP) |
 | --- | --- | --- | --- |
-| 服务端 | lab-net-a | europe-west4-a（荷兰，和 lab-gpu-a 同区） | — |
-| 客户端 1 | lab-net-b | us-east4-c（美国弗吉尼亚，owner 所在时区） | 约 89–91 毫秒 |
-| 客户端 2 | 本机（不是 staging 的机器） | us-west1-b（美国俄勒冈），只有内网地址，经 Cloud NAT 出网 | 约 139 毫秒 |
-| 同机直连 | lab-net-a 上再起一个探测服务端，客户端连 127.0.0.1，不经 TLS、不宣告外网地址 | — | 约 2 毫秒 |
+| Server | lab-net-a | europe-west4-a (Netherlands, same zone as lab-gpu-a) | — |
+| Client 1 | lab-net-b | us-east4-c (Virginia, US, the owner's time zone) | About 89–91 ms |
+| Client 2 | Local machine (not in staging) | us-west1-b (Oregon, US), private address only, outbound via Cloud NAT | About 139 ms |
+| Same-machine direct connection | A second probe server on lab-net-a; client connects to 127.0.0.1, no TLS, no public address advertised | — | About 2 ms |
 
-两台测量机之间加了一条拒绝规则（`opendive-net-deny-internal-udp`），保证它们的媒体走公网而不是 VPC 内网。本机在 Cloud NAT 后面、只有主机候选，正好是"客户端在 NAT 后"的情况，实测直接连通。
+A deny rule between the two measurement machines (`opendive-net-deny-internal-udp`) ensured that media crossed the public internet rather than the private VPC. The local machine, behind Cloud NAT with only host candidates, gave us a real client-behind-NAT case. It connected directly.
 
-**探测工具（`server/tools/netprobe/`）：**
+**Probes (`server/tools/netprobe/`):**
 
-- 服务端 `netprobe.serve`：sd_server 加脚本后端，每 0.2 秒发一条 `computer.sleep 0` 指令；对每个解码出的视频帧记下帧号（客户端画在左上角的 16 个方块）、到达时间和画面是否正确；记音频空洞（丢包后用静音补的长度）、晚到包、采集到可用的音频时延（每秒一个样本）；记每条指令的发出、回执时间和连接状态变化。
-- 客户端 `netprobe.client`：和 macOS 客户端一样的信令和 WebRTC 配置（H.264、Opus、协商的数据通道 0），送 1200×752、15 帧/秒的视频（渐变背景、帧号方块、一条每帧移动 7 像素的黑白方块带，让每帧有几个包，像滚动屏幕）和 48 kHz 正弦音，收到指令立刻回执；断线后按客户端的策略（1、2、4 秒后）重连。**编码器改成和 Mac 一样只在被要求时出关键帧**（aiortc 默认每 250 帧一个、码率变 10% 就重启编码器出关键帧，那会把丢包后的问题掩盖掉）。
-- 画面正确性：帧号重复（又显示了旧画面）、方块带和帧号对不上（画面里混了旧帧的块）、或静态背景偏差大，都算"错帧"。干净链路上方块带误差中位 0、最大 0.2（阈值 20）。
-- 损伤：`netem.sh` 在客户端机器上对去往和来自服务端的包**两个方向**同时加（出方向走 prio 队列，入方向经 ifb0）：随机丢包 1%、3%、10%；突发丢包（Gilbert-Elliott，进入坏状态 1%、离开 30%，平均约 3% 丢包、成串约 3 个）；抖动（每个方向延迟 20±15 毫秒正态，会乱序）；断网（100% 丢包 3、10、45 秒）。
-- 时钟：跨机器的时延用两边的墙上时间相减，两边都同步到 GCP 元数据服务器的 NTP（`chronyc` 显示偏差在微秒级）。
-- 局限：探测客户端是 aiortc，不是 Mac 上的 libwebrtc：拥塞控制、重传、关键帧响应都不同；Google 骨干网很干净，家用 Wi-Fi 的问题只能靠 netem 模拟；每个条件多数只跑 1 次 60 秒（帧和指令按个数算有几百上千个样本，但"一次无法恢复的丢包"这类事件每次只有零到几次，这类比较是方向性的）。
+- Server, `netprobe.serve`: sd_server with a scripted backend that sends a `computer.sleep 0` command every 0.2 s. For each decoded video frame, it logs the frame number (16 squares drawn by the client in the upper left), arrival time, and image correctness. It logs audio gaps (duration of silence inserted after packet loss), late packets, capture-to-availability audio latency (one sample per second), the send and acknowledgment times for each command, and connection state changes.
+- Client, `netprobe.client`: the same signaling and WebRTC configuration as the macOS client (H.264, Opus, negotiated data channel 0). It sends 1200×752 video at 15 frames/s and a 48 kHz sine wave. The video has a gradient background, frame-number squares, and a strip of black and white squares that moves 7 pixels per frame, producing several packets per frame like a scrolling screen. It acknowledges commands immediately and follows the client's reconnect schedule (after 1, 2, and 4 s). **We changed the encoder to emit keyframes only on request, like the Mac.** By default, aiortc emits one every 250 frames and restarts the encoder with a keyframe on a 10% bitrate change, masking problems after packet loss.
+- Image correctness: a repeated frame number (old image shown again), a mismatch between the moving strip and the frame number (blocks from old frames), or a large deviation in the static background all count as an “incorrect frame.” On a clean link, the median strip error was 0 and the maximum was 0.2 (threshold 20).
+- Impairments: `netem.sh` on the client machine impaired packets to and from the server **in both directions at once** (outbound via a prio queue, inbound via ifb0). Conditions were random loss at 1%, 3%, and 10%; burst loss (Gilbert-Elliott, 1% probability of entering the bad state and 30% of leaving it, about 3% average loss in bursts of about 3 packets); jitter (normally distributed delay of 20±15 ms each way, causing reordering); and outages (100% loss for 3, 10, and 45 s).
+- Clocks: for cross-machine latency we subtracted wall-clock timestamps. Both machines synchronized to the GCP metadata server's NTP service (`chronyc` showed microsecond-scale offsets).
+- Limitations: the probe client uses aiortc, not libwebrtc on the Mac. Congestion control, retransmission, and keyframe responses differ. Google's backbone is very clean, so we could only simulate home Wi-Fi problems with netem. Most conditions had just 1 run of 60 s. That yields hundreds or thousands of frame and command samples, but only zero to a few events such as an unrecoverable packet loss per run. Comparisons of those events are directional only.
 
-## 五、测量结果
+## 5. Results
 
-原始数据在 `/home/user/workspace/gpu-lab/net/results/`（每次运行一个 JSON，含逐帧、逐条指令的记录），表格由 `server/tools/netprobe/table.py` 生成。下面每行是一次 60 秒运行（约 860 帧、280 条指令、3000 个音频包），探测服务端是脚本后端、没有模型，**CPU 机，不涉及显卡**。
+Raw data is in `/home/user/workspace/gpu-lab/net/results/` (one JSON file per run, with per-frame and per-command records). `server/tools/netprobe/table.py` generated the tables. Each row below represents a 60 s run (about 860 frames, 280 commands, and 3000 audio packets). The probe server used a scripted backend with no model, **on a CPU machine with no GPU involved**.
 
-### 5.1 干净链路：公网加了多少（修复前 `726bafc`/`21bde8d`，修复不影响干净链路，修复后数字相同）
+### 5.1 Clean links: overhead of the public internet (before the fixes, `726bafc`/`21bde8d`; the fixes did not affect clean links and the numbers stayed the same)
 
-| 路径 | 往返（RTCP） | 信令：TLS 握手完 / 应答收到 / 数据通道打开（毫秒） | 视频：采集到服务端可用 中位/95%（毫秒） | 音频：采集到服务端可用 中位/95%（毫秒） | 指令往返 中位/95%（毫秒） |
+| Path | Round trip (RTCP, ms) | Signaling: TLS handshake complete / answer received / data channel open (ms) | Video: capture to server availability, median/p95 (ms) | Audio: capture to server availability, median/p95 (ms) | Command round trip, median/p95 (ms) |
 | --- | --- | --- | --- | --- | --- |
-| 同机直连（lab-net-a 回环，无 TLS） | 2 | — / 103 / 152 | 25 / 36 | 68 / 70 | 1 / 6 |
-| 美国东部 → 荷兰（lab-net-b → lab-net-a） | 89 | 184 / 378 / 845 | 59 / 66 | 110 / 111 | 89 / 94 |
-| 美国西部、Cloud NAT 后 → 荷兰（本机 → lab-net-a） | 139 | 282 / 519 / 1228 | 103 / 145 | 132 / 151 | 136 / 150 |
+| Same-machine direct (lab-net-a loopback, no TLS) | 2 | — / 103 / 152 | 25 / 36 | 68 / 70 | 1 / 6 |
+| US East → Netherlands (lab-net-b → lab-net-a) | 89 | 184 / 378 / 845 | 59 / 66 | 110 / 111 | 89 / 94 |
+| US West behind Cloud NAT → Netherlands (local machine → lab-net-a) | 139 | 282 / 519 / 1228 | 103 / 145 | 132 / 151 | 136 / 150 |
 
-建连时间的分布（干净链路，每次运行一个样本）：美东→荷兰 13 次，数据通道打开中位 845 毫秒（793～1231）；美西 NAT 后→荷兰 8 次，中位 1273 毫秒（1184～1505）；同机 1 次 152 毫秒。另有一次信令采样在 SSH 中断后挂住，丢弃。
+Connection setup times (clean links, one sample per run): in 13 runs from US East to the Netherlands, median time to data channel open was 845 ms (793–1231). In 8 runs from US West behind NAT to the Netherlands, the median was 1273 ms (1184–1505). The 1 same-machine run took 152 ms. We discarded one additional signaling sample that hung after an SSH disconnect.
 
-- **公网加的就是路程本身**：画面和声音晚到约半个往返（美东到荷兰 +35～42 毫秒），指令往返多一个往返（89 毫秒）；干净链路上没有卡顿、空洞、错帧或丢指令。所以"说完到动作"在跨大西洋链路上约多 0.1 秒，美西约多 0.15 秒。
-- **建连约 5 个往返**（TCP、TLS 1.3、信令请求、ICE 加 DTLS、SCTP），美东到荷兰 0.85 秒，美西 1.2 秒；其中服务端生成应答约 0.1 秒（同机也是 103 毫秒），是唯一不随距离变的部分。
-- 本机只有内网地址、经 Cloud NAT 出网，没有 STUN，照样一次连通：NAT 穿透方案成立。
+- **The public internet added only the travel time.** Video and audio arrived about half a round trip later (+35–42 ms from US East to the Netherlands), and commands took one extra round trip (89 ms). There were no stalls, gaps, incorrect frames, or lost commands on clean links. That adds about 0.1 s from end of speech to action on the transatlantic path and about 0.15 s from US West.
+- **Connection setup took about 5 round trips** (TCP, TLS 1.3, signaling request, ICE plus DTLS, SCTP): 0.85 s from US East to the Netherlands and 1.2 s from US West. Generating the answer on the server took about 0.1 s (103 ms even on the same machine), the only part independent of distance.
+- The local machine had only a private address and connected through Cloud NAT on the first try without STUN, confirming that NAT traversal worked.
 
-### 5.2 丢包和抖动：修复前后（美东 → 荷兰，两个方向同时加损伤）
+### 5.2 Loss and jitter: before and after the fixes (US East → Netherlands, simultaneous impairments in both directions)
 
-修复前 `21bde8d`，修复后 `87813e0`（这一组的数据通道重传下限还是 200 毫秒、音频还会多丢一包，见第六节；最终版本的数字在 5.3）。"错帧"是服务端交给模型的画面里内容不对的帧（显示了旧画面或混了旧帧的块）；"服务端→客户端"是指令从服务端发出到客户端收到，往返里还含探测客户端（aiortc，重传下限 1 秒）回执那一程，真 Mac 回执走 libwebrtc 自己的协议栈。
+Before: `21bde8d`. After: `87813e0` (in this set, the data channel still had a 200 ms retransmission floor and each lost audio packet still cost an extra packet; see Section 6. Section 5.3 has the final numbers). An “incorrect frame” is an image the server passes to the model with stale content, either a whole old image or blocks from an old frame. “Server → client” measures the time from the server sending a command to the client receiving it. The round trip also includes the acknowledgment from the probe client (aiortc, 1 s retransmission floor). The real Mac uses libwebrtc's own stack for acknowledgments.
 
-| 条件 | 版本 | 视频卡顿 >1 秒（次） | 错帧（个，显示秒数） | 视频时延 95%（毫秒） | 音频空洞（秒/60 秒） | 音频时延 95%（毫秒） | 指令 服务端→客户端 95%/最大（毫秒） | 指令往返 95%/最大（毫秒） |
+| Condition | Version | Video stalls >1 s (count) | Incorrect frames (count, seconds displayed) | Video latency p95 (ms) | Audio gaps (s/60 s) | Audio latency p95 (ms) | Commands, server → client p95/max (ms) | Command round trip p95/max (ms) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 无损伤 | 修复前 | 0 | 0（0.0） | 65 | 0.00 | 111 | 48/50 | 93/95 |
-| 无损伤 | 修复后 | 0 | 0（0.0） | 66 | 0.00 | 111 | 48/50 | 94/95 |
-| 丢包 1% | 修复前 | 1 | 19（0.2） | 69 | 1.24 | 240 | 48/737 | 96/783 |
-| 丢包 1% | 修复后 | 0 | 0（0.0） | 76 | 1.36 | 114 | 47/269 | 95/784 |
-| 丢包 3%（第 1 次） | 修复前 | 0 | 0（0.0） | 153 | 4.12 | 332 | 734/940 | 781/1474 |
-| 丢包 3%（第 1 次） | 修复后 | 0 | 0（0.0） | 153 | 2.86 | 165 | 48/246 | 643/984 |
-| 丢包 3%（第 2 次） | 修复前 | 1 | 18（0.13） | 154 | 3.30 | 306 | 535/936 | 780/1392 |
-| 丢包 3%（第 2 次） | 修复后 | 0 | 0（0.0） | 214 | 2.58 | 130 | 51/336 | 580/784 |
-| 丢包 10% | 修复前 | 7 | 316（15.69） | 613 | 11.64 | 346 | 938/1548 | 1090/1688 |
-| 丢包 10% | 修复后 | 0 | 0（0.0） | 287 | 12.06 | 190 | 246/446 | 1183/1987 |
-| 突发丢包（约 3%，成串约 3 个） | 修复前 | 1 | 28（1.33） | 153 | 2.58 | 236 | 546/1136 | 782/1181 |
-| 突发丢包（约 3%，成串约 3 个） | 修复后 | 0 | 0（0.0） | 154 | 2.66 | 150 | 245/736 | 581/1091 |
-| 抖动 20±15 毫秒 + 丢包 3% | 修复前 | 0 | 0（0.0） | 232 | 3.42 | 342 | 601/1012 | 854/1144 |
-| 抖动 20±15 毫秒 + 丢包 3% | 修复后 | 0 | 0（0.0） | 239 | 3.10 | 182 | 98/302 | 665/1047 |
+| No impairment | Before | 0 | 0 (0.0) | 65 | 0.00 | 111 | 48/50 | 93/95 |
+| No impairment | After | 0 | 0 (0.0) | 66 | 0.00 | 111 | 48/50 | 94/95 |
+| 1% loss | Before | 1 | 19 (0.2) | 69 | 1.24 | 240 | 48/737 | 96/783 |
+| 1% loss | After | 0 | 0 (0.0) | 76 | 1.36 | 114 | 47/269 | 95/784 |
+| 3% loss (run 1) | Before | 0 | 0 (0.0) | 153 | 4.12 | 332 | 734/940 | 781/1474 |
+| 3% loss (run 1) | After | 0 | 0 (0.0) | 153 | 2.86 | 165 | 48/246 | 643/984 |
+| 3% loss (run 2) | Before | 1 | 18 (0.13) | 154 | 3.30 | 306 | 535/936 | 780/1392 |
+| 3% loss (run 2) | After | 0 | 0 (0.0) | 214 | 2.58 | 130 | 51/336 | 580/784 |
+| 10% loss | Before | 7 | 316 (15.69) | 613 | 11.64 | 346 | 938/1548 | 1090/1688 |
+| 10% loss | After | 0 | 0 (0.0) | 287 | 12.06 | 190 | 246/446 | 1183/1987 |
+| Burst loss (about 3%, bursts of about 3) | Before | 1 | 28 (1.33) | 153 | 2.58 | 236 | 546/1136 | 782/1181 |
+| Burst loss (about 3%, bursts of about 3) | After | 0 | 0 (0.0) | 154 | 2.66 | 150 | 245/736 | 581/1091 |
+| 20±15 ms jitter + 3% loss | Before | 0 | 0 (0.0) | 232 | 3.42 | 342 | 601/1012 | 854/1144 |
+| 20±15 ms jitter + 3% loss | After | 0 | 0 (0.0) | 239 | 3.10 | 182 | 98/302 | 665/1047 |
 
-- **修复前最严重的是错帧**：丢了一帧以后，后面的帧对着丢失的参考帧解码，左上角帧号重复、移动的方块带里混着旧帧；Mac 的编码器只在被要求时才发关键帧，aiortc 只要一次，这次请求或回来的关键帧再丢，画面就一直错。10% 丢包时 60 秒里有 316 个错帧，模型有 15.7 秒看到的是错画面；1%～3% 时每分钟零到一次，每次约 20 帧。修复后所有条件都是 0。
-- **卡顿**：修复前一个包补不回来，就要等新画面攒够 1 秒才放弃，卡 1.1～1.2 秒；修复后重复补发请求，1%～3% 丢包下没有超过 1 秒的卡顿，10% 丢包时最长 0.6 秒（修复前 7 次超过 1 秒）。代价是错帧变成了短暂的停顿（等关键帧），10% 丢包时停顿总长 7.9 秒（修复前 29.6 秒）。
-- **指令**：服务端→客户端的最大延迟 1% 丢包 737→269 毫秒、3% 丢包 940→246/336 毫秒、10% 丢包 1548→446 毫秒。往返的尾巴仍长（3% 丢包最大 0.8～1 秒），主要是探测客户端回执那一程的 1 秒重传下限。
-- **音频**：空洞长度基本等于丢包率（丢的包没有重传，也没用 Opus 的前向纠错）；修复的是丢包后的时延：1% 丢包 95% 分位 240→114 毫秒，3% 丢包 306～332→130～165 毫秒，10% 丢包 346→190 毫秒。
-- **抖动**（每方向 20±15 毫秒、会乱序）：没有晚到被丢的音频包，视频时延 95% 分位约 230 毫秒；加 3% 丢包后同上。
+- **Incorrect frames were the worst problem before the fixes.** When a reference frame went missing, subsequent frames still depended on it for decoding. The number in the upper left repeated, and old blocks appeared in the moving strip. The Mac encoder sends keyframes only on request. aiortc asked just once, so if the request or the returning keyframe was lost, the image stayed wrong. At 10% loss, 316 frames were incorrect in 60 s, leaving the model with the wrong image for 15.7 s. At 1%–3%, this happened zero to once per minute, about 20 frames each time. After the fix, the count was 0 in every condition.
+- **Stalls:** Previously, if a packet could not be recovered, the receiver waited for 1 s of new video to accumulate before giving up, stalling for 1.1–1.2 s. With repeated retransmission requests, there were no stalls over 1 s at 1%–3% loss. At 10% loss the longest was 0.6 s (previously 7 exceeded 1 s). The trade-off is a short pause to wait for a keyframe instead of displaying incorrect frames. At 10% loss, pauses totaled 7.9 s (previously 29.6 s).
+- **Commands:** Maximum server → client delay fell from 737 to 269 ms at 1% loss, from 940 to 246/336 ms at 3%, and from 1548 to 446 ms at 10%. Round-trip times still had a long tail (maximum 0.8–1 s at 3% loss), largely because of the 1 s retransmission floor on the probe client's acknowledgment path.
+- **Audio:** The fraction of audio missing roughly tracked packet loss (no retransmission or Opus forward error correction). The fix reduced latency after a loss: p95 fell from 240 to 114 ms at 1% loss, from 306–332 to 130–165 ms at 3%, and from 346 to 190 ms at 10%.
+- **Jitter** (20±15 ms each way, with reordering): no audio packets were discarded for arriving late. Video latency was about 230 ms at p95. The results with an additional 3% loss are shown above.
 
-### 5.3 最终版本：更长的丢包运行和更大的抖动
+### 5.3 Final version: longer runs with packet loss and higher jitter
 
-修复前 `21bde8d`，修复后 `6660edb`（全部修复，数据通道下限 400 毫秒、音频不再多丢一包）。
+Before: `21bde8d`. After: `6660edb` (all fixes, 400 ms data channel retransmission floor, no extra audio packet discarded).
 
-| 条件 | 版本 | 视频卡顿 >1 秒（次） | 错帧（个，显示秒数） | 卡顿总时长（秒） | 视频时延 95%（毫秒） | 音频空洞（秒） | 音频时延 中位/95%（毫秒） | 指令 服务端→客户端 95%/最大（毫秒） | 指令往返 95%/最大（毫秒） |
+| Condition | Version | Video stalls >1 s (count) | Incorrect frames (count, seconds displayed) | Total stall time (s) | Video latency p95 (ms) | Audio gaps (s) | Audio latency median/p95 (ms) | Commands, server → client p95/max (ms) | Command round trip p95/max (ms) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 丢包 3%，180 秒 | 修复前 | 2 | 17（0.17） | 3.92 | 156 | 9.98 | 106/307 | 535/1340 | 781/1385 |
-| 丢包 3%，180 秒 | 修复后 | 0 | 0（0.0） | 3.06 | 154 | 6.46 | 86/167 | 245/847 | 582/1092 |
-| 丢包 10%，120 秒 | 修复前 | 12 | 209（7.02） | 38.12 | 562 | 21.12 | 266/345 | 937/2340 | 1404/2477 |
-| 丢包 10%，120 秒 | 修复后 | 0 | 0（0.0） | 14.98 | 286 | 13.58 | 106/189 | 446/848 | 1090/1842 |
-| 抖动 20±15 毫秒 | 修复前 | 0 | 0（0.0） | 0.0 | 111 | 0.00 | 130/156 | 92/114 | 167/212 |
-| 抖动 20±15 毫秒 | 修复后 | 0 | 0（0.0） | 0.0 | 112 | 0.00 | 107/128 | 90/105 | 166/182 |
-| 抖动 40±30 毫秒 | 修复前 | 0 | 0（0.0） | 0.0 | 160 | 0.00 | 152/194 | 130/155 | 244/287 |
-| 抖动 40±30 毫秒 | 修复后 | 0 | 0（0.0） | 0.0 | 163 | 0.02 | 136/185 | 139/176 | 247/297 |
+| 3% loss, 180 s | Before | 2 | 17 (0.17) | 3.92 | 156 | 9.98 | 106/307 | 535/1340 | 781/1385 |
+| 3% loss, 180 s | After | 0 | 0 (0.0) | 3.06 | 154 | 6.46 | 86/167 | 245/847 | 582/1092 |
+| 10% loss, 120 s | Before | 12 | 209 (7.02) | 38.12 | 562 | 21.12 | 266/345 | 937/2340 | 1404/2477 |
+| 10% loss, 120 s | After | 0 | 0 (0.0) | 14.98 | 286 | 13.58 | 106/189 | 446/848 | 1090/1842 |
+| 20±15 ms jitter | Before | 0 | 0 (0.0) | 0.0 | 111 | 0.00 | 130/156 | 92/114 | 167/212 |
+| 20±15 ms jitter | After | 0 | 0 (0.0) | 0.0 | 112 | 0.00 | 107/128 | 90/105 | 166/182 |
+| 40±30 ms jitter | Before | 0 | 0 (0.0) | 0.0 | 160 | 0.00 | 152/194 | 130/155 | 244/287 |
+| 40±30 ms jitter | After | 0 | 0 (0.0) | 0.0 | 163 | 0.02 | 136/185 | 139/176 | 247/297 |
 
-- 最终版本在 3%、10% 丢包下**没有一个错帧，没有超过 1 秒的卡顿**（修复前 180 秒里 2 次、120 秒里 12 次），10% 丢包时视频卡顿总时长 38.1→15.0 秒。
-- 音频不再多丢一包后，3% 丢包的空洞 9.98→6.46 秒（180 秒里），10% 丢包 21.1→13.6 秒（120 秒里），基本等于丢包率本身；顺带每个音频包早放行一个包的时间，**干净链路上的音频时延也少了约 20 毫秒**（抖动 20 毫秒的条件中位 130→107）。
-- 代价：抖动 40±30 毫秒时有 1 个 20 毫秒的音频空洞（一个包晚到超过 160 毫秒，被当成丢了；修复前缓冲 320 毫秒，是 0 个）。
-- 数据通道下限从 200 改成 400 毫秒后，3% 丢包时服务端→客户端的最大延迟是 847 毫秒（200 毫秒时 246～336），仍远好于修复前的 1340 毫秒；这是为了不和 Mac 那端 200 毫秒的延迟确认打架，取的保守值。
+- At 3% and 10% loss, the final version had **no incorrect frames and no stalls over 1 s** (previously 2 in 180 s and 12 in 120 s). At 10% loss, total video stall time fell from 38.1 to 15.0 s.
+- Once the receiver stopped discarding an extra audio packet, gaps fell from 9.98 to 6.46 s at 3% loss (in 180 s) and from 21.1 to 13.6 s at 10% loss (in 120 s), roughly matching the loss rates. Each audio packet was also released one packet interval earlier, **cutting clean-link audio latency by about 20 ms** (median 130→107 ms in the 20 ms jitter condition).
+- The trade-off: at 40±30 ms jitter, there was 1 audio gap of 20 ms. A packet arrived more than 160 ms late and was treated as lost. Previously, with 320 ms of buffering, there were 0 gaps.
+- Raising the data channel retransmission floor from 200 to 400 ms gave a maximum server → client delay of 847 ms at 3% loss (246–336 ms with the 200 ms floor), still well below the original 1340 ms. We chose the conservative value to avoid conflicts with the Mac's 200 ms delayed acknowledgments.
 
-### 5.4 断网和会话恢复
+### 5.4 Outages and session recovery
 
-| 断网 | 版本 | 会话是否保住 | 断网期间发出、恢复后才送到的指令 | 最晚送到（秒） | 恢复后的错帧 | 重连 |
+| Outage | Version | Did the session survive? | Commands sent during outage but delivered only after recovery | Longest delay (s) | Incorrect frames after recovery | Reconnection |
 | --- | --- | --- | --- | --- | --- | --- |
-| 3 秒 | 修复前 | 保住 | 17 条 | 4.0 | — | 不需要 |
-| 10 秒 | 修复前 | 保住 | 47～48 条 | 10.1 | 67 个 | 不需要 |
-| 10 秒 | 修复后 | 保住 | 47 条（脚本后端，见下） | 10.1 | 0 | 不需要 |
-| 45 秒 | 修复前 | 两端约 29 秒时因 ICE 存活检查（consent）失败而断开，服务端关会话，断网期间的 128 条指令随会话丢弃 | — | — | — | 客户端 28.9 秒开始重连，但网还断着，信令请求挂了 20 秒，断网结束后 4.5 秒新会话建好 |
+| 3 s | Before | Yes | 17 | 4.0 | — | Not needed |
+| 10 s | Before | Yes | 47–48 | 10.1 | 67 | Not needed |
+| 10 s | After | Yes | 47 (scripted backend, see below) | 10.1 | 0 | Not needed |
+| 45 s | Before | Both ends disconnected at about 29 s when ICE consent checks failed. The server closed the session, discarding the 128 commands sent during the outage | — | — | — | The client started reconnecting at 28.9 s, but the network was still down. The signaling request hung for 20 s. The new session was ready 4.5 s after the outage ended |
 
-- 30 秒以内的断网会话不断，**断网期间做出的决定在恢复后集中送到 Mac**，最晚的晚了 10 秒；Mac 的动作闸门只比"用户接管、画图、换屏"这些边界，不看指令有多旧，所以它们会被执行。修复：引擎 1 秒收不到音频（客户端一直在发音频）就不再做决定（单元跳过），恢复后的第一个单元只听自己那 0.25 秒。探测服务端用的是脚本后端，不经过引擎，所以表里修复后仍是 47 条；引擎这条修复由测试证明（断音频 2.5 秒期间没有一次推理，恢复后的那次只拿到一个单元的音频），没有在公网上用模型测。
-- 45 秒断网后旧会话要等 consent 超时（约 30 秒）才关。有会话上限时（MiniCPM 后端是 1），客户端在这之前重连会一直收到"服务器忙"，三次重试用完就放弃。修复：到上限时，超过 5 秒没有音频的会话让位。
+- Sessions survived outages under 30 s, but **decisions made during the outage reached the Mac in a burst on recovery**, up to 10 s late. The Mac's action gate checks only whether a user takeover, drawing operation, or screen switch has intervened, not how old a command is. It would therefore execute these commands. Fix: since the client continuously sends audio, the engine stops making decisions (skips units) after 1 s without audio. The first unit after recovery hears only its own 0.25 s of audio. The probe server uses a scripted backend that bypasses the engine, so the table still shows 47 commands after the fix. An automated test verified the engine fix: no inference during 2.5 s without audio, and only one unit of audio for the first inference after recovery. We did not test this with a model over the public internet.
+- In the 45 s outage, the old session stayed open until consent timed out (about 30 s). With a session limit (1 for the MiniCPM backend), a client reconnecting before then would keep getting “server busy” and give up after three retries. Fix: at capacity, a session with no audio for more than 5 s yields its slot.
 
-## 六、修了什么（分支 net，每项单独提交、带测试）
+## 6. Fixes (net branch, separate commits with tests)
 
-| 提交 | 问题（实测） | 改法 | 测试 |
+| Commit | Observed problem | Change | Test |
 | --- | --- | --- | --- |
-| `4e66a41` | 服务端只宣告内网地址、端口随机，云上客户端连不进来；诊断接口接受任何令牌；`--host 0.0.0.0` 不带令牌时谁都能开会话 | `--public-address`、`--udp-ports`、`--token-file`、`--max-sessions`；诊断接口查令牌；常量时间比较；非回环监听必须有令牌 | `test_public_access.py`（13 项） |
-| `02635cd` | 关掉的会话一直留在会话表里（每个带着帧环、音频环和引擎），公网服务端有重连就会一直涨 | 会话关闭时从表里删掉 | 同上 |
-| `4744581` | 丢包后错帧、1 秒以上卡顿；关键帧请求或补发请求丢了就不再要 | `VideoRecovery`：缺的包按测得的补发时间（1.2 倍中位数，40～500 毫秒）重复要，最多 5 次；aiortc 放弃一帧（发 PLI）以后，解码出的帧一律压住直到关键帧，期间每 0.6 秒再要一次关键帧；媒体统计里报压住的帧数、关键帧请求和补发次数 | `test_loss_recovery.py`：补发重复和停止、间隔随测得时间变、等关键帧和重复请求；**端到端：丢掉某一帧的全部包（含重传），服务端交出的帧号严格递增**（去掉修复时这项失败，出现帧号 20 重复） |
-| `7871eb6`、`6660edb` | 数据通道沿用 RFC 4960 的重传计时（最少 1 秒，初始 3 秒）：丢一条指令要等 1 秒以上；10% 丢包时数据通道 4.9 秒才打开 | 初始 500 毫秒、下限 400 毫秒，和 Mac 那端 libwebrtc 的 dcsctp 一致（下限要高于对端最长 200 毫秒的延迟确认；先试的 200 毫秒在 5.2 节的数据里） | 丢掉一条指令的首发，0.8 秒内重发到达（去掉修复时 1.01 秒） |
-| `237a6db` | 音频丢一个包，后面的音频要等 16 个包（320 毫秒）才放行 | 音频抖动缓冲 8 个包（最多等 160 毫秒），保留 aiortc 的 4 包预取以吸收乱序 | 丢包后最多等 8 个包；接收端用的就是这个缓冲 |
-| `c4f6b71` | aiortc 把每个丢包前面那个包也一起扔掉（一个 Opus 包要等下一个包来了才算完整），每丢一包损失 40 毫秒 | `AudioJitterBuffer`：每个 Opus 包自成一帧 | 丢 1 个、连丢 2 个、隔一个丢、连丢 15 个，其余包全部按序放出 |
-| `a1fbbcd` | 断网期间的决定在恢复后集中送达（5.4） | 引擎 1 秒没收到音频就跳过单元（`stalled_units`），恢复后只听当前单元 | 断音频 2.5 秒：期间没有推理，恢复后的那次不超过两个单元的音频（去掉修复时失败） |
-| `87813e0` | 有会话上限时，断线重连的客户端被旧会话挡住 30 秒（5.4） | 到上限时，5 秒没有音频的会话让位 | 有上限时：静默会话让位、活跃会话不让位 |
-| `c60cc2c` | 真机复验时发现：客户端发了请求却永远连不上的会话（UDP 被挡时的重连尝试）在服务端一直挂着，占着媒体端口（aiortc 应答端等客户端的连通性检查没有时限） | 30 秒内数据通道没打开就关会话 | 只发请求不连接的会话 0.5 秒时限内被关掉、连上的会话不受影响；真机上复现并确认关闭 |
-| `e8c6038`、`914c90a` | 会话关闭时会从表里删掉以后，诊断接口和一个旧测试在遍历中途改了表 | 遍历副本 | 原有测试 |
+| `4e66a41` | The server advertised only a private address and used random ports, preventing clients from reaching the cloud deployment. Diagnostics accepted any token. With `--host 0.0.0.0` and no token, anyone could open a session | `--public-address`, `--udp-ports`, `--token-file`, `--max-sessions`; token checks for diagnostics; constant-time comparison; token required on non-loopback listeners | `test_public_access.py` (13 tests) |
+| `02635cd` | Closed sessions stayed in the session table, each retaining frame and audio ring buffers and an engine. The table grew with every reconnect on a public server | Remove each session from the table when it closes | Same as above |
+| `4744581` | Packet loss caused incorrect frames and stalls over 1 s. Lost keyframe or retransmission requests were never retried | `VideoRecovery` requests missing packets again up to 5 times, at intervals based on measured retransmission time (1.2 times the median, 40–500 ms). After aiortc gives up on a frame (sends a PLI), it withholds all decoded frames until a keyframe arrives, requesting another keyframe every 0.6 s. Media stats report withheld frames, keyframe requests, and retransmission counts | `test_loss_recovery.py`: retry and stop conditions, intervals that adapt to measured time, waiting for a keyframe and repeating requests. **End to end: drop every packet of one frame, including retransmissions; frame numbers delivered by the server must increase strictly.** Without the fix, frame 20 repeated and the test failed |
+| `7871eb6`, `6660edb` | The data channel used RFC 4960 retransmission timers (minimum 1 s, initial 3 s). Losing a command meant waiting over 1 s. At 10% loss the data channel took 4.9 s to open | Initial 500 ms, floor 400 ms, matching libwebrtc's dcsctp on the Mac. The floor must exceed the peer's maximum delayed acknowledgment of 200 ms. Section 5.2 shows the initial trial with a 200 ms floor | Drop a command's first transmission; the retransmission arrives within 0.8 s (1.01 s without the fix) |
+| `237a6db` | After one lost audio packet, subsequent audio waited for 16 packets (320 ms) before release | Use an 8-packet audio jitter buffer (maximum wait 160 ms), keeping aiortc's 4-packet prefetch for reordering | Wait at most 8 packets after a loss; verify the receiver uses this buffer |
+| `c4f6b71` | aiortc also discarded the packet preceding each lost packet because it waited for the next packet to mark an Opus packet complete. Each loss cost 40 ms | `AudioJitterBuffer`: treat each Opus packet as a complete frame | Drop 1 packet, 2 consecutive packets, alternate packets, or 15 consecutive packets. All remaining packets are released in order |
+| `a1fbbcd` | Decisions made during outages arrived in a burst on recovery (5.4) | After 1 s without audio, the engine skips units (`stalled_units`). On recovery it listens only to the current unit | No inference during a 2.5 s audio outage; no more than two units of audio on the first inference after recovery (fails without the fix) |
+| `87813e0` | With a session limit, the old session blocked a reconnecting client for 30 s (5.4) | At capacity, a session with no audio for 5 s yields its slot | With a limit, silent sessions yield; active sessions do not |
+| `c60cc2c` | Hardware verification revealed that sessions requested by the client but never connected (retries with UDP blocked) stayed open indefinitely on the server, holding media ports. The aiortc answerer has no timeout for waiting for client connectivity checks | Close the session if the data channel has not opened within 30 s | A session that only sends a request and never connects closes within a 0.5 s test timeout. Connected sessions are unaffected. Reproduced on real hardware and confirmed closure |
+| `e8c6038`, `914c90a` | Once closed sessions were removed from the table, diagnostics and an older test modified the table during iteration | Iterate over a copy | Existing tests |
 
-**没有修、留给后面的：**
+**Unresolved items for later:**
 
-- 音频丢包没有纠错：libwebrtc 发的 Opus 可以带前向纠错，aiortc 的解码器不用它。丢包率多少，音频就缺多少（20 毫秒一块），给识别的是带洞的音频。
-- 断网后客户端的重连请求在网络恢复前会挂住（本轮 20 秒），这是客户端 HTTP 请求的超时，服务端管不了；服务端这边新会话随到随建。
-- 引擎停止决定之前（断网后的第 1 秒内）已经发出的指令，恢复后仍会晚到。真要防住，需要客户端按指令的采集时间丢弃太旧的指令（客户端改动）。
-- 服务端生成应答约 0.1 秒（每次建连都有），没有查原因。
-- 视频修复依赖 aiortc 1.17 的内部接口（和已有的发送端报告读取一样），升级 aiortc 要重新核对；`pyproject.toml` 已把 aiortc 限在 1.17.x。
+- No error correction for lost audio packets. Opus sent by libwebrtc can carry forward error correction, but aiortc's decoder does not use it. The missing fraction of audio matches the packet loss rate, in 20 ms chunks. Speech recognition receives audio with gaps.
+- A reconnect request during an outage can hang until the network recovers (20 s in this run). That is the client's HTTP request timeout, outside the server's control. The server creates new sessions as requests arrive.
+- Commands already sent before the engine stops making decisions (within the first 1 s of an outage) still arrive late on recovery. Preventing that would require a client change to discard stale commands based on their capture timestamps.
+- Generating the answer takes about 0.1 s on the server for every connection. We did not investigate why.
+- The video fix uses internal aiortc 1.17 interfaces, as does the existing sender report reader. Recheck them when upgrading aiortc. `pyproject.toml` already restricts aiortc to 1.17.x.
 
-## 七、真机复验流程（已写好，租机前全部离线检查过）
+## 7. Hardware verification procedure (implemented and checked entirely offline before renting a Mac)
 
-`server/tools/macverify/public.sh`（本机运行，一条命令；租 Mac 要花钱，约 $12 起，需批准）：
+`server/tools/macverify/public.sh` (one local command; renting a Mac requires approval and costs about $12 or more):
 
-1. 服务端：`net.sh up`（开机、等到 HTTPS 可用）→ `net.sh push`（部署当前提交）→ `net.sh mode macverify.serve --record ... --media-log 5`（macverify 的服务端：空脚本，加 `/macverify/*` 测试接口，接口也要令牌）。
-2. 租机：`remote.py create`（InstaBox `macos` 模板，接受 24 小时最低租期）→ `wait`。脚本退出时无论成败都 `delete`，再读租约和本月费用写进 `lease.json`。
-3. 上传 `macos/` 和 `server/tools/macverify/`（`git archive`）；令牌作为文件上传到 Mac 的 `~/.opendive-token`（0600），exec 命令里不出现令牌（InstaBox 会保存 exec 历史）。
-4. Mac 上：`mac-public.sh setup`（cliclick、sox、虚拟声卡 BlackHole、跳过引导、静音播报）→ `build-client.sh`（只有命令行工具时用 26.5 SDK）→ `mac-public.sh start <信令地址> ~/.opendive-token`（写 TCC 授权、带开发服务器变量启动客户端、点 Start、再点首次会话的"绕过系统窗口选择器"Allow）。
-5. 本机 `remote.py check`，逐项打 PASS/FAIL 并写 `report.json`：会话和 SDP（应答选 Constrained High H.264 `640c1f`）、媒体（视频分辨率、48 kHz 音频）、Mac 到服务端的 ping、基础指令（画标签、移动、清除、sleep）、**三个在 Mac 上核对结果的任务**（点桌面后建文件夹并命名，`test -d` 核对；用 Spotlight 打开 TextEdit 打"OpenDive 公网 ok 123"，AppleScript 读回核对；打开计算器算 12*34 再复制，`pbpaste` 应为 408），静止 30 秒后的指令采集时间、接管（指令执行中 cliclick 动鼠标，后一条应 skipped）、语音（`say` 经 BlackHole 进麦克风，服务端收到的音量）、**断网 40 秒后自动重连**（Mac 上 pf 挡住去服务端的 UDP，放开后等新会话，再发一条指令）。
-6. 收尾：停客户端，取客户端日志、启动截图、服务端日志（找 InvalidStateError）和事件记录，算指令往返。结果在 `/home/user/workspace/gpu-lab/net/mac/<时间>/`。
+1. Server: `net.sh up` (start the machine and wait for HTTPS) → `net.sh push` (deploy the current commit) → `net.sh mode macverify.serve --record ... --media-log 5` (the macverify server: an empty script plus `/macverify/*` test endpoints, which also require the token).
+2. Rental: `remote.py create` (InstaBox `macos` template, accepting the 24-hour minimum lease) → `wait`. On exit, the script calls `delete` regardless of success or failure, then reads the lease and charges for the month into `lease.json`.
+3. Upload `macos/` and `server/tools/macverify/` (`git archive`). Upload the token as a file to `~/.opendive-token` on the Mac (0600). The token never appears in exec commands because InstaBox saves exec history.
+4. On the Mac: `mac-public.sh setup` (cliclick, sox, BlackHole virtual audio device, skip onboarding, mute announcements) → `build-client.sh` (use the 26.5 SDK if only Command Line Tools are available) → `mac-public.sh start <SIGNALING_URL> ~/.opendive-token` (grant TCC permissions, launch the client with the development server variables, click Start, then click Allow on the first session's prompt to bypass the system window picker).
+5. Locally, `remote.py check` prints PASS/FAIL for each check and writes `report.json`. Checks cover the session and SDP (answer selects Constrained High H.264 `640c1f`), media (video resolution and 48 kHz audio), ping from the Mac to the server, basic commands (draw a label, move, clear, sleep), and **three tasks verified on the Mac**: click the desktop, create and name a folder, then verify with `test -d`; open TextEdit via Spotlight, type “OpenDive [public internet] ok 123” (brackets mark the English gloss of the two Chinese characters), and read it back with AppleScript; open Calculator, compute 12*34, copy the result, and check that `pbpaste` returns 408. Further checks cover command capture time after 30 s of a static screen, takeover (move the mouse with cliclick during command execution; the next command should be skipped), speech (`say` into the microphone via BlackHole, measuring the level received by the server), and **automatic reconnection after a 40 s outage** (use pf on the Mac to block UDP to the server, lift the block, wait for a new session, and send another command).
+6. Cleanup: stop the client, collect the client log, startup screenshot, server log (check for InvalidStateError), and event records, and calculate command round-trip times. Results go to `/home/user/workspace/gpu-lab/net/mac/<TIMESTAMP>/`.
 
-### 真机复验结果（2026-12-18，代码 `375d93e`，服务端脚本后端，没有接模型）
+### Hardware verification results (2026-12-18, code `375d93e`, scripted server backend, no model)
 
-**真 OpenDive 客户端第一次经公网连到云上的服务端：12 项全部通过。** InstaBox macOS 26.6.2 的 Mac（公网出口在美国，到荷兰 ping 往返 101 毫秒），连 `https://203.0.113.1/realtime/sd`：
+**The real OpenDive client connected to the cloud server over the public internet for the first time: all 12 checks passed.** The InstaBox Mac ran macOS 26.6.2 (public egress in the US, 101 ms ping round trip to the Netherlands) and connected to `https://203.0.113.1/realtime/sd`:
 
-| 检查 | 结果 |
+| Check | Result |
 | --- | --- |
-| HTTPS 和令牌 | macOS 接受 Let's Encrypt 的 IP 证书（URLSession 按 IP 访问不带 SNI，`default_sni` 生效），令牌鉴权通过 |
-| 会话和 SDP | 通过；应答选 Constrained High H.264（`640c1f`，compat 的修复在真机上确认） |
-| 媒体 | 1200×752 视频、48 kHz 音频到达，采集时间基于发送端报告 |
-| 基础指令 | 4 条全部成功；**指令往返中位 114 毫秒（8 条，106～212）**，比 ping 多约 5～13 毫秒的执行时间 |
-| 任务：建文件夹 | 点桌面 → ⌘⇧N → 打名字 → 回车，`test -d` 核对成功，没有 `opendive_frontmost` 拒绝（compat 的点击后等待在真机上确认）；指令 1.8 秒做完 |
-| 任务：TextEdit 打字 | Spotlight 打开 TextEdit，打"OpenDive 公网 ok 123"，AppleScript 读回一致；指令 5.4 秒做完（核对用的 AppleScript 第一次访问 TextEdit 慢，整项计时 143 秒，不是网络） |
-| 任务：计算器 | 12*34 复制出来是 408。**发现：一条 `computer.text` 带多个字符时，计算器只收到第一个字符**（屏幕显示 1；TextEdit 能收全），改成一个键一条命令后通过。这是客户端打字方式和计算器的配合问题，不是网络问题，记给客户端 |
-| 静止画面 | 静止 30 秒后的指令采集时间基准是 `still_since_capture`（compat 的修复在真机上确认） |
-| 接管 | 指令执行中 cliclick 动鼠标，下一条点击回 `skipped/user_input` |
-| 语音 | `say` 经 BlackHole 进麦克风，服务端收到的音量 RMS 2656 |
-| 断网重连 | Mac 上 pf 挡住去服务端的 UDP 41 秒：客户端判断连接失败后自动重连，放开后 **2.8 秒**新会话可用，指令成功。挡住期间那次重连尝试的会话由服务端在 30 秒后关闭（本轮修复，见第六节 `c60cc2c`），日志里没有 InvalidStateError |
+| HTTPS and token | macOS accepted the Let's Encrypt IP certificate (URLSession omits SNI when connecting by IP, so `default_sni` took effect). Token authentication passed |
+| Session and SDP | Passed. The answer selected Constrained High H.264 (`640c1f`, confirming the compat fix on real hardware) |
+| Media | 1200×752 video and 48 kHz audio arrived, with capture times based on sender reports |
+| Basic commands | All 4 succeeded. **Median command round trip: 114 ms (8 commands, 106–212)**, about 5–13 ms of execution time beyond ping |
+| Task: create a folder | Click desktop → ⌘⇧N → type name → Return. `test -d` confirmed success. No `opendive_frontmost` rejection (confirming the compat post-click wait on real hardware). Commands completed in 1.8 s |
+| Task: type in TextEdit | Open TextEdit via Spotlight, type “OpenDive [public internet] ok 123” (brackets mark the English gloss of the two Chinese characters), and read it back with AppleScript. Exact match. Commands completed in 5.4 s (143 s for the full check because the verification script's first AppleScript access to TextEdit was slow, not because of the network) |
+| Task: Calculator | Copying the result of 12*34 yielded 408. **Finding: when a single `computer.text` command contained multiple characters, Calculator received only the first** (the display showed 1; TextEdit received them all). The task passed with one command per key. This is an interaction between the client's typing method and Calculator, not a network problem. Logged for the client team |
+| Static screen | After 30 s with no screen changes, the command's capture time used `still_since_capture` (confirming the compat fix on real hardware) |
+| Takeover | Moving the mouse with cliclick during command execution made the next click return `skipped/user_input` |
+| Speech | `say` fed the microphone via BlackHole; the server received an RMS level of 2656 |
+| Reconnection after outage | pf on the Mac blocked UDP to the server for 41 s. The client detected connection failure and reconnected automatically. A new session was usable **2.8 s** after the block was lifted, and the command succeeded. The server closed the session from the reconnect attempt during the block after 30 s (fix from this round, Section 6, `c60cc2c`). No InvalidStateError in the logs |
 
-复验过程中发现并修了：服务端对**永远连不上的会话**没有时限（第一轮真机复验时挡 UDP 期间的那次重连尝试，会话在服务端挂了 4 分钟以上还在 ICE 检查中，占着一个媒体端口），见第六节。脚本本身修了四处（InstaBox 现在建机要 Idempotency-Key、exec 最长 600 秒要转后台轮询、删机要 `now=true` 才立即删、`mac-public.sh` 在编译前取应用路径出错），都已提交。
+Verification exposed a missing server timeout for **sessions that never connect**. During the first hardware run, a reconnect attempt while UDP was blocked left a session in ICE checks for over 4 minutes, holding a media port. We fixed this in Section 6. We also committed four script fixes: InstaBox now requires Idempotency-Key for creation, exec has a 600 s limit so long jobs need background execution and polling, immediate deletion requires `now=true`, and `mac-public.sh` looked up the application path before compilation and failed.
 
-**租约和费用：** 这次的沙箱（`m_agriuqyoznqqsiuxwdoyfdf65y`）17:46:20Z 建、18:53:15Z 删（UTC），挂在上午 macverify 那份还没到期的 Mac 租约上（租约编号 251，09:51:04Z 开始，按最低租期计费到 12-19 09:51:04Z，每小时 $0.5），**没有新开租约**。InstaBox 接口读到的本月 macOS 费用是 $4.07（8.15 个 Mac 小时，按小时累计，到租约结束会到 $12 的最低额）；这次额外扣费按接口看是 0，以账单为准（待确认）。原始结果在 `/home/user/workspace/gpu-lab/net/mac/run3/`（report.json、客户端日志、服务端日志和事件记录、截图、语音）。
+**Lease and charges:** This sandbox (`m_agriuqyoznqqsiuxwdoyfdf65y`) was created at 17:46:20Z and deleted at 18:53:15Z (UTC) under the morning macverify run's unexpired Mac lease (lease 251, started at 09:51:04Z, billed through 12-19 09:51:04Z at $0.5/hour under the minimum term). **No new lease was opened.** The InstaBox API reported $4.07 in macOS charges for the month (8.15 Mac-hours, accruing hourly to the $12 minimum at lease end). The API indicated 0 additional charges for this run, pending confirmation on the invoice. Raw results are in `/home/user/workspace/gpu-lab/net/mac/run3/` (report.json, client log, server log and event records, screenshots, and speech audio).
 
-## 八、GPU 部署注意事项
+## 8. GPU deployment considerations
 
-1. **网络与许可**：只使用管理员预先提供的隔离网络和已获许可的 GPU 资源。部署前确认 HTTPS 信令和 WebRTC 媒体所需的访问已获批准；条件不满足时请管理员处理，不自行变更防火墙规则。
-2. **部署**：按[部署说明](../../server/tools/deploy/README.md)核对管理员提供的主机、区域、媒体端口范围和服务权限，仅在授权范围内部署。
-3. **后端参数**：新机默认 `--backend protocol`，不发动作。运行原生模型需要服务的 Python 环境具备 GPU 依赖，并明确指定可信的本地模型和训练导出，见[部署说明](../../server/tools/deploy/README.md)。
-4. **路数上限**：原生服务每个进程同时只运行一局。到上限时，超过 5 秒没有音频的旧会话会让位，客户端换网络后能重连上。
-5. **模型端口**：模型在 `sd_server` 进程内运行，不需要额外开放模型端口。
-6. **地区**：示例 GPU 机位于荷兰。美国东部用户到这里往返约 90 毫秒（本轮实测），美国西部约 140 毫秒；每一步动作多一个往返（画面上行半程加指令下行半程）。给美国用户应放 us-central1 的同型号 GPU 或美国东部的 GPU。
-7. **停机**：GPU 机用完 `net.sh down`；外网 IP 下次开机会变，客户端要用 `net.sh url` 的新地址（固定地址要预留静态 IP 或用域名，需要另批）。
+1. **Network and authorization:** Use only the isolated network provided in advance by the administrator and GPU resources authorized for use. Before deployment, confirm approval for the access required by HTTPS signaling and WebRTC media. If the prerequisites are not met, ask the administrator to handle them rather than changing firewall rules yourself.
+2. **Deployment:** Follow the [deployment instructions](../../server/tools/deploy/README.md) to verify the administrator-provided host, region, media port range, and service permissions. Deploy only within the authorized scope.
+3. **Backend settings:** New machines default to `--backend protocol`, which sends no actions. Running the native model requires GPU dependencies in the service's Python environment and explicit selection of a trusted local model and training export. See the [deployment instructions](../../server/tools/deploy/README.md).
+4. **Concurrency limit:** The native service runs only one session at a time per process. At capacity, an old session that has received no audio for over 5 s yields its slot so the client can reconnect after changing networks.
+5. **Model ports:** The model runs inside the `sd_server` process. No additional model port needs to be opened.
+6. **Region:** The example GPU machine is in the Netherlands. The measured round trip was about 90 ms from US East and about 140 ms from US West. Each action step adds one round trip (half for the image upload and half for the command download). For US users, use the same GPU model in us-central1 or a GPU in the eastern US.
+7. **Shutdown:** After using the GPU machine, stop it with `net.sh down`. Its public IP will change on the next boot. The client needs the new address from `net.sh url` (a fixed address requires reserving a static IP or using a domain, subject to separate approval).
 
-## 九、机器、费用和防火墙规则
+## 9. Machines, costs, and firewall rules
 
-- lab-net-a（europe-west4-a，e2-standard-4）、lab-net-b（us-east4-c，e2-standard-4）：本轮新建，结束时都已停机（TERMINATED，磁盘保留）。
-- 防火墙规则（都保留，只对网络标签 `opendive-net`）：`opendive-net-signaling`（入，tcp:443，0.0.0.0/0）、`opendive-net-media`（入，udp:50000-50099，0.0.0.0/0）、`opendive-net-deny-internal-udp`（入，拒绝 udp，来源 10.128.0.0/9，优先级 1000，只为测量）。
-- 没有碰 GPU 机、别的机器、别的项目或 prod；没有改任何 DNS。
-- 测试：分支 `net` 上全套 563 项通过、1 项跳过（原 533 项，新增 30 项）。机器负载高时 `test_cascade_e2e` 的两项和 `test_media` 的时钟类测试会偶发失败，在 sd-server 上同样复现（同一项 4 次里失败 1 次、3 次全失败），与本分支无关。
+- lab-net-a (europe-west4-a, e2-standard-4) and lab-net-b (us-east4-c, e2-standard-4) were created for this round. Both were stopped at the end (TERMINATED, disks retained).
+- Firewall rules (all retained, only for the `opendive-net` network tag): `opendive-net-signaling` (ingress, tcp:443, 0.0.0.0/0), `opendive-net-media` (ingress, udp:50000-50099, 0.0.0.0/0), `opendive-net-deny-internal-udp` (ingress, deny udp, source 10.128.0.0/9, priority 1000, for measurement only).
+- No GPU machines, other machines, other projects, or production systems were touched. No DNS changes.
+- Tests: the full suite on branch `net` had 563 passes and 1 skip (533 existing tests, 30 new). Under high machine load, two `test_cascade_e2e` tests and clock-related tests in `test_media` fail intermittently. The failures also reproduced on sd-server (1 failure in 4 runs of the same test, and failures in all 3 runs), independent of this branch.

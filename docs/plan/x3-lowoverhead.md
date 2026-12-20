@@ -1,130 +1,130 @@
-# 低开销配置为什么让全双工行为变差，以及修复
+# Why the low-overhead configuration hurt full-duplex behavior and how it was fixed
 
-[第一轮评测](eval1.md) · [反应速度测试](bench-s1.md) · [全双工行为测试](bench-s3.md) · [级联后端](route-b-cascade.md) · [改口设计](x3-correction.md)
+[First evaluation](eval1.md) · [Reaction speed test](bench-s1.md) · [Full-duplex behavior tests](bench-s3.md) · [Cascade backend](route-b-cascade.md) · [Correction design](x3-correction.md)
 
-低开销配置 = 引擎单元 0.25→0.1 秒、点击后 xdotool 延迟 40→0 毫秒、执行后回报前等待（下称"回报等待"）0.1→0.03 秒。第一轮评测里它让 S1 对旧默认变快，但全双工行为的三个闭环项（被打断、做完收手、画面快速变化）三组都变差，级联两组"没有任何指令的局"从 3–5/45 涨到 18–19/45，级联加 Qwen3.8 的 S1 反而变慢（中位 745 毫秒）。
+The low-overhead configuration shortens the engine unit (0.25→0.1 seconds), the xdotool delay after a click (40→0 ms), and the wait between execution and reporting the result (the "report delay" below, 0.1→0.03 seconds). In the first evaluation it made the old default faster on S1, but all three groups got worse on the three closed-loop full-duplex items (interruption, stopping on completion, rapid screen changes). Episodes with no commands rose from 3–5/45 to 18–19/45 in the two cascade groups. The cascade + Qwen3.8 actually got slower on S1 (median 745 ms).
 
-本文的原始数据是第一轮评测的 `gpu-lab/eval1/remote/res/`（代码 `0bc110c`，低开销闭环项用 `54f01d3` 的选项，lab-gpu-a 独占）；本地复现在一台 16 核、没有显卡、和其他会话共用的机器上（负载 20–25），代码是本分支。分析脚本在仓库外的 `gpu-lab/x3/scripts/`。
+The raw data here come from `gpu-lab/eval1/remote/res/` in the first evaluation (code `0bc110c`, options from `54f01d3` for the low-overhead closed-loop items, exclusive use of lab-gpu-a). Local reproduction used this branch on a 16-core machine without a GPU, shared with other sessions (load 20–25). The analysis scripts are outside the repository in `gpu-lab/x3/scripts/`.
 
-## 一、结论
+## 1. Findings
 
-1. **主因是引擎丢音频，和单元长短成正比，默认配置也在丢。** 引擎每个单元按时间窗 `[单元结束 − 单元长, 单元结束]` 取音频，但音频比它的采集时刻晚约 70 毫秒才进到服务端（aiortc 的音频抖动缓冲要攒 4 个 20 毫秒的包才放出第一个），所以每个单元读的时候最后约 70 毫秒还没到；下一个单元从上一个的结束时刻开始读，这 70 毫秒就永远丢了，缺的部分在开头补零。本地实测：0.25 秒单元每单元开头补零中位 74 毫秒，**丢 29% 的语音**；0.1 秒单元补零 67 毫秒，**丢 66%**。
-   - 级联：识别拿到的是被切碎的语音。整句识别对（最后一次识别和原话一字不差）从默认的 31/45、32/45 掉到低开销的 11/45、12/44；没有指令的局全部是识别错（例："Undo that." → "Do that."，"Click Stay signed in." → "Excited."，"请打开深色模式。" → "请打开字母式。"）。
-   - 旧默认（Qwen3-Omni 直接听音频）：音频裁判听到切碎的话，判"没说完"的局从 6/45 涨到 34/45，只能靠 2.5 秒兜底放行，首条指令中位从 0.41 秒变成 2.33 秒，画面快速变化和被打断因此失败。
-   - **默认配置丢 29% 也是第一轮"识别整句准确率约 73%"的一个可能原因**（例如"Add"→"At"、"Undo"→"And do"在默认配置里也出现）。修好以后识别准确率可能明显上升，待显卡复测。explore-f 里"0.1 秒单元经过 WebRTC 不可靠，原因没查清"也符合这个机制（推断，没有重跑）。
-2. **回报等待 0.03 秒让下一步看旧画面，这是级联加 Qwen3.8 的 S1 变慢的原因。** 执行结果回来后，下一个单元用的那一帧常常是点击前或点击后页面还没重画时拍的，模型在旧画面上又点一次同一个圆点（已经消失，算误点或迟到），每个目标花两步。级联加 Qwen3.8 一步约 372 毫秒，两步约 745–785 毫秒，正好是它低开销的中位；单元 0.1 秒时识别慢一点的那一次运行（中位 424）这种情况少一半。
-3. **不是原因：** 静音确认把话从中间切开（"识别还没出文字就当说完"）——切分的局默认和低开销一样多（级联加 Qwen3.8 都是 3/45，级联加 Omni 都是 0/45）；点击后 xdotool 延迟 0 本身——它只缩短执行，作用和回报等待叠加在"下一帧是不是新画面"上，没有单独的证据。
-4. **修复（两处，都在引擎）：** 每个单元交给后端"上一个单元以来收到的全部音频"（不再按时间窗切）；执行结果回来后，等一帧在结果到达之后才拍的画面再喂给后端（最多等 `result_frame_wait`，默认 0.3 秒），这一帧一到就立刻开一个单元，不等单元边界。
-5. **本地假模型（看截图点红点、固定步长）上修复后低开销 S1 比默认快**：一步 0.215 秒时平均 382 / 中位 326 毫秒（默认 457 / 457，修复前低开销 550 / 586）；一步 0.372 秒时 458 / 454（默认 583 / 578，修复前 496 / 499）。闭环三项要显卡复测（命令见第五节），识别和裁判恢复后预期不比默认差。机器很忙时回报等待 0.03 秒不够页面重画，见第四节。
+1. **The main cause was audio loss in the engine. The loss rate scaled with unit length, and the default configuration also lost audio.** Each engine unit read audio from the time window `[unit end − unit length, unit end]`. But audio reached the server about 70 ms after capture (aiortc's audio jitter buffer collects 4 packets of 20 ms each before releasing the first). When the unit read the audio, the last ~70 ms had not arrived. The next unit started reading from the end of the previous one, so those 70 ms were lost for good. The engine padded the start with zeros to make up the missing length. Local measurements: with 0.25-second units, median leading zero padding was 74 ms per unit, **losing 29% of speech**; with 0.1-second units, padding was 67 ms, **losing 66%**.
+   - Cascade: the recognizer received fragmented speech. Exact whole-utterance matches (the final transcript matched the original word for word) fell from 31/45 and 32/45 at default settings to 11/45 and 12/44 at low overhead. Every episode with no commands had a recognition error (examples: "Undo that." → "Do that.", "Click Stay signed in." → "Excited.", and, originally in Chinese, "Please turn on dark mode." → "Please turn on letter mode.").
+   - Old default (Qwen3-Omni listening directly to audio): the audio judge heard fragmented speech. Episodes judged "unfinished" rose from 6/45 to 34/45, leaving only the 2.5-second fallback to release output. Median first-command latency went from 0.41 seconds to 2.33 seconds, causing failures on rapid screen changes and interruptions.
+   - **The 29% loss at default settings could also help explain the roughly 73% whole-utterance recognition accuracy in the first evaluation** (e.g., "Add"→"At" and "Undo"→"And do" occurred at default settings too). Accuracy could rise substantially after the fix, pending a GPU rerun. This mechanism also fits the explore-f observation that 0.1-second units were unreliable over WebRTC for unknown reasons (inference, not rerun).
+2. **A 0.03-second report delay let the next step see a stale screen. This is why the cascade + Qwen3.8 got slower on S1.** After the execution result came back, the next unit often used a frame captured before the click or before the page had repainted after the click. Working from the stale screen, the model clicked the same dot again (already gone, so scored as a miss or a late click), taking two steps per target. For the cascade + Qwen3.8, one step took about 372 ms and two took about 745–785 ms, matching its low-overhead median. This happened half as often in the run with 0.1-second units where recognition was a little slower (median 424).
+3. **Not the cause:** silence confirmation splitting speech mid-utterance ("treating the utterance as finished before recognition produced any text"). The number of split episodes was the same at default and low-overhead settings (3/45 for the cascade + Qwen3.8 in both, 0/45 for the cascade + Omni in both). Nor was the 0 post-click xdotool delay a cause on its own. It only shortens execution. Its effect on whether the next frame is fresh combines with that of the report delay; there is no separate evidence for it.
+4. **Fixes (both in the engine):** each unit gives the backend all audio received since the previous unit, instead of slicing by time window. After an execution result comes back, wait for a frame captured after the result arrived before feeding the backend (wait at most `result_frame_wait`, default 0.3 seconds). Start a unit as soon as that frame arrives, without waiting for a unit boundary.
+5. **With the fixes, low overhead was faster than the default on S1 with a local mock model** (clicking a red dot in a screenshot, fixed step duration). At 0.215 seconds per step, mean / median were 382 / 326 ms (default 457 / 457, low overhead before the fixes 550 / 586). At 0.372 seconds per step they were 458 / 454 (default 583 / 578, before the fixes 496 / 499). The three closed-loop items need a GPU rerun (commands in Section 5). Once recognition and judging recover, the expectation is that they will be no worse than the default. On a very busy machine, a 0.03-second report delay does not allow enough time for the page to repaint; see Section 4.
 
-## 二、证据
+## 2. Evidence
 
-### 2.1 丢音频（本地复现，不需要显卡）
+### 2.1 Audio loss (reproduced locally, no GPU needed)
 
-`gpu-lab/x3/scripts/audio_loss.py`：服务端加一个只记录音频的后端，客户端是仓库自带的 `SimClient`（同机 WebRTC，Opus），发连续 440 赫兹正弦波 6 秒，看每个单元的音频：
+`gpu-lab/x3/scripts/audio_loss.py`: add a backend that only records audio on the server. Use the repository's `SimClient` as the client (same-machine WebRTC, Opus), send a continuous 440 Hz sine wave for 6 seconds, and inspect the audio in each unit:
 
-| 单元 | 单元数 | 每单元开头补零（中位 / p10 / p90 毫秒） | 丢掉的语音 | 单元均方根中位（完整正弦 0.212） |
+| Unit | Units | Leading zero padding per unit (median / p10 / p90, ms) | Speech lost | Median unit RMS (intact sine wave 0.212) |
 | --- | --- | --- | --- | --- |
-| 0.25 秒（旧引擎） | 15 | 74 / 64 / 76 | 29% | 0.178 |
-| 0.1 秒（旧引擎） | 50 | 67 / 64 / 68 | 66% | 0.121 |
+| 0.25 s (old engine) | 15 | 74 / 64 / 76 | 29% | 0.178 |
+| 0.1 s (old engine) | 50 | 67 / 64 / 68 | 66% | 0.121 |
 
-单元均方根变低，"有没有在说话"的判断（均方根 ≥ 0.01）在轻声部分更容易判成静音。新引擎下同一测量没有补零（下面的测试锁住）。
+The lower root mean square (RMS) per unit makes the speech detector (RMS ≥ 0.01) more likely to classify quiet speech as silence. The same measurement on the new engine showed no zero padding (covered by the tests below).
 
-### 2.2 识别和裁判（第一轮原始记录，每组 45 局闭环，同一批任务）
+### 2.2 Recognition and judging (first evaluation logs, 45 closed-loop episodes per group, same tasks)
 
-`gpu-lab/x3/scripts/aggregate.py`：
+`gpu-lab/x3/scripts/aggregate.py`:
 
-| 组 | 成功 | 没有任何指令 | 说完前最后一次识别和原话一致 | 请求说完前已提交的识别步骤 | 静音确认（说完到开始起草）中位 | 有草稿被判"没说完"的局 | 首条指令中位 |
+| Group | Successes | No commands | Last transcript before end of speech matched the original | Recognition steps committed before the request ended | Median silence confirmation (end of speech to start of drafting) | Episodes with a draft judged "unfinished" | Median time to first command |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 级联加 Qwen3.8 默认 | 35 | 3 | 31/45 | 3/45 | 0.251 秒 | - | 0.55 秒 |
-| 级联加 Qwen3.8 低开销 | 23 | 19 | 11/45 | 3/45 | 0.302 秒 | - | 0.59 秒 |
-| 级联加 Omni 默认 | 30 | 5 | 32/45 | 0/45 | 0.252 秒 | - | 0.45 秒 |
-| 级联加 Omni 低开销 | 16 | 18 | 12/44 | 0/44 | 0.302 秒 | - | 0.45 秒 |
-| 旧默认 默认 | 33 | 2 | - | - | - | 6/45 | 0.41 秒 |
-| 旧默认 低开销 | 22 | 3 | - | - | - | 34/45 | 2.33 秒 |
+| Cascade + Qwen3.8, default | 35 | 3 | 31/45 | 3/45 | 0.251 s | - | 0.55 s |
+| Cascade + Qwen3.8, low overhead | 23 | 19 | 11/45 | 3/45 | 0.302 s | - | 0.59 s |
+| Cascade + Omni, default | 30 | 5 | 32/45 | 0/45 | 0.252 s | - | 0.45 s |
+| Cascade + Omni, low overhead | 16 | 18 | 12/44 | 0/44 | 0.302 s | - | 0.45 s |
+| Old default, default settings | 33 | 2 | - | - | - | 6/45 | 0.41 s |
+| Old default, low overhead | 22 | 3 | - | - | - | 34/45 | 2.33 s |
 
-- 级联两组没有指令的局 19 和 18 局，逐局看识别文字全部是错词或半句（`timeline.py` 的输出，例："Add the headphones, the keyboard, the mouse, the webcam and the speaker to the cart." → "At the headphones." 和 "They'll speak the card."；"Please click the Send button." → "Please click the search button."；"撤销刚才的操作。" → "可巧，刚才的逃走。"）。
-- "请求说完前已提交"两种配置一样多，说明不是单元缩短让静音确认更早触发。被打断任务那句长话在逗号处停顿约 0.3 秒，两种配置都会在那里切开（默认也是），这是另一个问题，和低开销无关。
-- 静音确认从 0.25 变成 0.30 秒：0.1 秒单元要 3 个静音单元才满 0.25 秒（0.2 不够），低开销反而晚 50 毫秒。没有改（见第四节）。
+- Inspecting the transcripts of all 19 and 18 episodes without commands in the two cascade groups showed wrong words or partial utterances in every case (`timeline.py` output, e.g., "Add the headphones, the keyboard, the mouse, the webcam and the speaker to the cart." → "At the headphones." and "They'll speak the card."; "Please click the Send button." → "Please click the search button."; originally in Chinese, "Undo the last action." → "As luck would have it, the escape just now.").
+- The two configurations had the same number of commits before the request ended, so shorter units did not trigger silence confirmation earlier. The long request in the interruption task pauses for about 0.3 seconds at a comma. Both configurations (including the default) split it there. That is a separate issue unrelated to low overhead.
+- Silence confirmation went from 0.25 to 0.30 seconds: with 0.1-second units it takes 3 silent units to reach 0.25 seconds (0.2 is not enough). Low overhead is actually 50 ms later. Left unchanged (see Section 4).
 
-### 2.3 旧画面（第一轮 S1 原始记录）
+### 2.3 Stale screens (first evaluation S1 logs)
 
-`gpu-lab/x3/scripts/s1_stats.py`，"下一次决定用的帧在上一次点击完成后多久拍的"：
+`gpu-lab/x3/scripts/s1_stats.py`: how long after the previous click completed was the frame used for the next decision captured?
 
-| 组，运行 | 中位反应 | 下一帧在点击后 50 毫秒内拍的 | 和上一次点同一点 |
+| Group, run | Median reaction time (ms) | Next frame captured within 50 ms of click | Clicked the same point as before |
 | --- | --- | --- | --- |
-| 级联加 Qwen3.8 低开销 第 1 次 | 744 | 62/88 | 62 |
-| 级联加 Qwen3.8 低开销 第 2 次 | 424 | 39/107 | 43 |
-| 级联加 Qwen3.8 低开销 第 3 次 | 764 | 64/87 | 69 |
-| 级联加 Qwen3.8 默认，三次 | 489–498 | 0/112、0/113、0/108 | 26、11、2 |
-| 旧默认 低开销，三次 | 289–296 | 71/154、12/190、13/189 | 83、29、29 |
+| Cascade + Qwen3.8, low overhead, run 1 | 744 | 62/88 | 62 |
+| Cascade + Qwen3.8, low overhead, run 2 | 424 | 39/107 | 43 |
+| Cascade + Qwen3.8, low overhead, run 3 | 764 | 64/87 | 69 |
+| Cascade + Qwen3.8, default, three runs | 489–498 | 0/112, 0/113, 0/108 | 26, 11, 2 |
+| Old default, low overhead, three runs | 289–296 | 71/154, 12/190, 13/189 | 83, 29, 29 |
 
-把六组九次运行的所有相邻两次点击按"帧在点击完成后多久拍的"分桶：20 毫秒以内拍的帧，40%–55% 的决定是再点同一点；20 毫秒以后拍的帧只有 5%–15%（基线：没点中的再点一次）。所以在这台显卡机上，页面重画加截屏约 20 毫秒，回报等待 0.03 秒之后拍的帧基本是新的；旧引擎的问题是它不等新帧，直接用单元边界上手里最新的那一帧（多半是点击前拍的）。
+Across nine runs in six groups, we bucketed all pairs of consecutive clicks by the time from click completion to frame capture. For frames captured within 20 ms, 40%–55% of decisions were to click the same point again. For frames captured after 20 ms, only 5%–15% were repeats (baseline: retrying misses). So on this GPU machine, page repaint plus screenshot took about 20 ms. Frames captured after a 0.03-second report delay were generally fresh. The old engine did not wait for a fresh frame. At the unit boundary it simply used the latest frame on hand, usually captured before the click.
 
-④ 做完收手：旧默认低开销多出来的指令，决定所用的帧在"做完"之后 27–107 毫秒拍的（默认配置是 231–289 毫秒）；级联加 Omni 低开销有 3/11 局的多余指令是在"做完"之前拍的帧上决定的。样本小，方向性。
+④ Stopping on completion: for the extra commands from the old default at low overhead, the decision frames were captured 27–107 ms after completion (231–289 ms at default settings). With the cascade + Omni at low overhead, extra commands in 3/11 episodes were based on frames captured before completion. Small sample, directional only.
 
-## 三、修复
+## 3. Fixes
 
-`server/src/sd_server/engine.py`：
+`server/src/sd_server/engine.py`:
 
-- **音频按序号续读。** 引擎记住上一个单元读到的音频序号，每个单元把从那里到当前收到的全部样本交给后端（第一个单元取最近一个单元长）。所有单元连起来正好覆盖每个样本一次，长度随到达情况在一个单元上下浮动（±20 毫秒的包），不再补零。代价：每个单元看到的音频比单元结束时刻晚约 70 毫秒，"说完"的判断相应晚一点（以前是把还没到的 70 毫秒当成了静音，那本身是错的）。
-- **执行结果等新画面。** 会话收到执行结果时，引擎记下到达时刻（换算到客户端时钟），之后先把结果文字扣住，直到有一帧在这之后拍的（"静止画面"规则照样认），最多等 `result_frame_wait` 秒（默认 0.3，0 为旧行为）；这样的帧一到就立刻开一个单元，下一个单元从这里重新计时。结果文字和这一帧一起交给后端。
+- **Resume audio reads by sequence number.** The engine remembers the last audio sequence number read by the previous unit. Each unit gives the backend all samples received since that point (the first unit takes the most recent unit's worth). Concatenating the units covers each sample exactly once. Length fluctuates around one unit with packet arrival times (±20 ms packets), with no more zero padding. Cost: the audio each unit sees lags the unit's end time by about 70 ms, so end-of-speech detection is correspondingly later. Previously the 70 ms that had not arrived yet were counted as silence, which was itself wrong.
+- **Wait for a fresh frame after an execution result.** When the session receives an execution result, the engine records its arrival time (converted to the client clock) and holds the result text until a frame captured after that time is available (the static-screen rule still applies). It waits at most `result_frame_wait` seconds (default 0.3, 0 for the old behavior). As soon as such a frame arrives, start a unit and time the next unit from there. Give the backend the result text and that frame together.
 
-开关：`python -m sd_server --result-frame-wait S`（MiniCPM 后端默认 0，它按整秒块喂音频）；闭环工具 `closed_loop.worker/run --result-frame-wait S`；S1 测试台 `bench.s1 --result-frame-wait S`。
+Options: `python -m sd_server --result-frame-wait S` (default 0 for the MiniCPM backend, which takes audio in whole-second chunks); closed-loop tools `closed_loop.worker/run --result-frame-wait S`; S1 harness `bench.s1 --result-frame-wait S`.
 
-测试（`server/tests/test_engine_timing.py`，全部无显卡）：0.25 和 0.1 秒单元下单元音频连起来没有空洞、总长等于经过的时间（旧引擎这两项失败：最长空洞 1311 和 1277 个样本）；0.1 秒单元下级联只识别一次、拿到完整的 1.2 秒语音、中间没有空洞（旧引擎失败：1319 个样本的空洞）；结果到达后用的帧是在结果之后拍的、并且立刻开单元；画面静止不再来新帧时最多等 0.3 秒；等待为 0 时照旧在下一个单元边界喂。`test_engine.py` 里原来断言"每个单元正好 4000 个样本"的测试改成"上下不超过一个包"，并关掉结果等待（它测的是单元节拍）。
+Tests (`server/tests/test_engine_timing.py`, all without a GPU): with 0.25- and 0.1-second units, concatenated audio has no gaps and its total length equals elapsed time (the old engine failed both cases, with maximum gaps of 1311 and 1277 samples); with 0.1-second units, the cascade runs recognition only once and receives the full 1.2 seconds of speech without gaps (old engine failed: a gap of 1319 samples); the frame used after a result arrives is captured after the result and a unit starts immediately; if the screen is static and no new frames arrive, the wait is at most 0.3 seconds; with a wait of 0, the engine feeds the backend at the next unit boundary as before. The test in `test_engine.py` that used to assert "exactly 4000 samples per unit" now allows one packet in either direction and disables the result wait (it tests unit cadence).
 
-## 四、本地假模型上的 S1（方向性）
+## 4. S1 with a local mock model (directional)
 
-没有显卡，用 `gpu-lab/x3/scripts/vision_fake.py` 代替模型：一个 OpenAI 兼容的假服务，**真的看请求里的截图**，找到红点就写 `click` 到它中心，没有就 `wait 100`，回答前睡固定时间模拟一步（0.372 秒对应 Qwen3.8，0.215 秒对应 Omni）。其他全是真的：Chromium 页面、Xvfb、15 帧每秒的 WebRTC 视频、引擎、级联后端（识别和裁判也是假服务）、xdotool。每次 30 秒、1 次，旧代码（`sd-server` 分支）和新代码轮流跑；机器负载 3–11（和其他会话共用），结果目录 `gpu-lab/x3/res/s1_quiet`，脚本 `s1_fake.sh`。
+With no GPU, `gpu-lab/x3/scripts/vision_fake.py` stood in for the model. This OpenAI-compatible mock service **actually inspects the screenshot in the request**. If it finds a red dot, it writes `click` at its center; otherwise it writes `wait 100`. Before answering, it sleeps for a fixed time to simulate one step (0.372 seconds for Qwen3.8, 0.215 seconds for Omni). Everything else was real: Chromium page, Xvfb, WebRTC video at 15 frames per second, engine, cascade backend (recognition and judging also used mock services) and xdotool. Each condition had 1 run of 30 seconds, alternating old code (`sd-server` branch) and new code. Machine load was 3–11 (shared with other sessions). Results: `gpu-lab/x3/res/s1_quiet`; script: `s1_fake.sh`.
 
-| 一步 | 配置 | 旧代码 平均 / 中位（毫秒） | 新代码 平均 / 中位 | 新代码，只修音频（`--result-frame-wait 0`） |
+| Time per step | Configuration | Old code, mean / median (ms) | New code, mean / median | New code, audio fix only (`--result-frame-wait 0`) |
 | --- | --- | --- | --- | --- |
-| 0.372 秒 | 默认（单元 0.25、点击延迟 40、回报等待 0.1） | 733 / 740（41 个目标） | 583 / 578（51） | - |
-| 0.372 秒 | 低开销（单元 0.1、0、0.03） | 496 / 499（60） | **458 / 454**（64），再点同一点 4 | 643 / 505（47），再点同一点 19 |
-| 0.215 秒 | 默认 | 505 / 492（59） | 457 / 457（65） | - |
-| 0.215 秒 | 低开销 | 550 / 586（54），再点同一点 24 | **382 / 326**（77），再点同一点 11 | 541 / 589（55），下一帧在点击后 25 毫秒内拍的 37/61，再点同一点 42 |
+| 0.372 s | Default (unit 0.25 s, click delay 40 ms, report delay 0.1 s) | 733 / 740 (41 targets) | 583 / 578 (51) | - |
+| 0.372 s | Low overhead (unit 0.1 s, 0, 0.03 s) | 496 / 499 (60) | **458 / 454** (64), 4 repeat clicks on the same point | 643 / 505 (47), 19 repeat clicks on the same point |
+| 0.215 s | Default | 505 / 492 (59) | 457 / 457 (65) | - |
+| 0.215 s | Low overhead | 550 / 586 (54), 24 repeat clicks on the same point | **382 / 326** (77), 11 repeat clicks on the same point | 541 / 589 (55), next frame captured within 25 ms of click in 37/61 cases, 42 repeat clicks on the same point |
 
-- **修复后低开销比默认快**（两种步长都是），而且比修复前的两种配置都快。默认配置也快了 50–150 毫秒，来自"结果一到、新帧一到就开单元"，不再等 0.25 秒的单元边界。
-- 只修音频、不等新帧时，低开销照样大量在旧画面上再点一次（37/61 的决定用的是点击后 25 毫秒内拍的帧），慢回去：**等新帧是 S1 的那一半修复。**
-- 机器负载高（20–25）时，页面重画加截屏超过 60 毫秒，回报等待 0.03 秒之后拍的帧仍有旧画面，低开销又比默认慢（`gpu-lab/x3/res/s1_matrix`，成对 2 次：一步 0.372 秒时新代码低开销 763 / 614，默认 608 / 594）；把回报等待提到 0.08 秒后消失（0.215 秒一步 376 / 375）。显卡机第一轮数据里这个阈值约 20 毫秒，0.03 秒可能就够，**待显卡确认**；不够时把测试台的回报等待提到 0.05–0.08 秒（这是测试台客户端的参数；Mac 客户端点击后重画要多久另测）。
-- 每个条件只有 1 次 30 秒运行（40–77 个目标），机器和别的会话共用，数字只看方向。
+- **After the fixes, low overhead was faster than the default** at both step durations and faster than either configuration before the fixes. The default also gained 50–150 ms because a unit starts as soon as the result and a fresh frame arrive, instead of waiting for the 0.25-second unit boundary.
+- With only the audio fix and no wait for a fresh frame, low overhead still produced many repeat clicks on stale screens (37/61 decisions used frames captured within 25 ms of the click) and slowed back down. **Waiting for a fresh frame is the part of the fix that addresses S1.**
+- Under high machine load (20–25), repaint plus screenshot took over 60 ms. Even frames captured after a report delay of 0.03 seconds could be stale, and low overhead was slower than the default again (`gpu-lab/x3/res/s1_matrix`, 2 paired runs: at 0.372 seconds per step, new code at low overhead 763 / 614, default 608 / 594). The problem disappeared when the report delay was raised to 0.08 seconds (376 / 375 at 0.215 seconds per step). In the first evaluation on the GPU machine, this threshold was about 20 ms, so 0.03 seconds may suffice, **pending GPU confirmation**. If not, raise the harness report delay to 0.05–0.08 seconds (a harness client parameter; post-click repaint time on the Mac client needs separate measurement).
+- Each condition had only 1 run of 30 seconds (40–77 targets), on a machine shared with other sessions. The numbers are directional only.
 
-**对显卡上的预期（推断，待复测）：** 低开销 S1 旧默认中位约 300 毫秒、平均 ≤ 400；级联加 Qwen3.8 每个目标只剩一步，中位约 450–500，平均约 460–520（"平均 ≤ 500"在边上，待确认）；级联加 Omni 约 330–400。低开销 S3 闭环三项：识别恢复后"没有任何指令"应回到默认水平（3–5/45），旧默认的裁判不再大量误判"没说完"，首条指令回到约 0.4 秒，所以预期不比默认差。默认配置本身的识别准确率和 S2 也可能上升（同一处丢音频）。
+**GPU expectations (inference, pending rerun):** on S1 at low overhead, the old default should have a median around 300 ms and a mean ≤ 400. The cascade + Qwen3.8 should take only one step per target, with a median around 450–500 and a mean around 460–520 (borderline for "mean ≤ 500," to be confirmed). The cascade + Omni should be around 330–400. On the three low-overhead S3 closed-loop items, once recognition recovers, episodes with no commands should return to the default level (3–5/45). The old default's judge should stop frequently misclassifying requests as unfinished and time to first command should return to about 0.4 seconds. Performance is therefore expected to be no worse than at default settings. Recognition accuracy and S2 at default settings may also improve (the same audio loss).
 
-## 五、需要显卡的验证（一键命令清单）
+## 5. Verification requiring a GPU (ready-to-run command checklist)
 
-在 lab-gpu-a 上用本分支代码（`x3`）、按第一轮的服务和环境（`remote/env.sh`）起服务后：
+On lab-gpu-a, use the code on this branch (`x3`) and start the services with the same setup and environment as the first evaluation (`remote/env.sh`), then run:
 
 ```
-# S1：三组 × {默认, 低开销}，每个 3 次；对照：低开销但 --result-frame-wait 0（只有音频修复）
-for G in A B C; do  # A: --driver qwen；B、C: --driver cascade --cascade "$CASC_B" / "$CASC_C"
+# S1: three groups × {default, low overhead}, 3 runs each; control: low overhead with --result-frame-wait 0 (audio fix only)
+for G in A B C; do  # A: --driver qwen; B, C: --driver cascade --cascade "$CASC_B" / "$CASC_C"
   python -m bench.s1 $DRIVER --reps 3 --out res/x3/$G/s1      --clips $E/clips
   python -m bench.s1 $DRIVER --reps 3 --out res/x3/$G/s1_low  --clips $E/clips $LOW
   python -m bench.s1 $DRIVER --reps 3 --out res/x3/$G/s1_low0 --clips $E/clips $LOW --result-frame-wait 0 --cond low_nowait
 done
-# 回报等待是否够：只对 B 加一组 --settle-seconds 0.06
+# Is the report delay long enough? Add one condition for B only with --settle-seconds 0.06
 python -m bench.s1 --driver cascade --cascade "$CASC_B" --reps 3 --out res/x3/B/s1_low_s60 --clips $E/clips --unit-seconds 0.1 --click-delay-ms 0 --settle-seconds 0.06
 
-# S3 闭环三项：三组 × {默认, 低开销}，每任务 3 遍
+# Three S3 closed-loop items: three groups × {default, low overhead}, 3 repetitions per task
 T=$(python -c "from bench.s3 import LOOP; print(','.join(t for i in ('interrupt','stop','fast') for t in LOOP[i]))")
-python -m closed_loop.run --workers 3 --display-base 250 --cond s3_low --out res/x3/$G/s3_low/loop --clips $E/clips --tasks $T --reps 3 <各组后端参数> --turn-seconds 0.25 --turn-patience 2.5 $LOW
-python -m closed_loop.run ... --out res/x3/$G/s3/loop ...（不带 $LOW）
+python -m closed_loop.run --workers 3 --display-base 250 --cond s3_low --out res/x3/$G/s3_low/loop --clips $E/clips --tasks $T --reps 3 <backend arguments for each group> --turn-seconds 0.25 --turn-patience 2.5 $LOW
+python -m closed_loop.run ... --out res/x3/$G/s3/loop ... (without $LOW)
 
-# 可选：级联加 Qwen3.8 的 S2 默认配置复跑一遍（看识别准确率是否因音频修复上升）
+# Optional: rerun S2 once for the cascade + Qwen3.8 at default settings (check if the audio fix improves recognition accuracy)
 python -m closed_loop.run --workers 3 --cond s2_x3 --out res/x3/B/s2 --clips $E/clips --tasks s2 --reps 1 --backend cascade --cascade "$CASC_B" --turn-seconds 0.25 --turn-patience 2.5
 ```
 
-`$LOW` = `--unit-seconds 0.1 --click-delay-ms 0 --settle-seconds 0.03`。读的指标：
+`$LOW` = `--unit-seconds 0.1 --click-delay-ms 0 --settle-seconds 0.03`. Metrics to read:
 
-- S1：`python -m bench.s1_report DIR` 的平均、中位、p90；`python3 -I gpu-lab/x3/scripts/s1_stats.py DIR/s1.jsonl` 的"下一帧在点击后 25 毫秒内拍的"和"再点同一点"（新代码应接近 0）。目标：低开销平均 ≤ 500 毫秒，旧默认中位接近 300。
-- S3：`python -m bench.s3 report res/x3/$G/s3_low` 的 ③④⑥；`python3 -I gpu-lab/x3/scripts/aggregate.py res/x3/$G/s3_low/loop res/x3/$G/s3/loop` 的"没有任何指令""最后一次识别和原话一致""有草稿被判没说完""首条指令中位"。目标：低开销不比默认差，没有指令的局回到 ≤ 5/45。
-- 机时估计：每组 S1 六次 × 1 分钟 + S3 两遍 × 约 8 分钟，三组加换服务约 1.5 小时。
+- S1: mean, median and p90 from `python -m bench.s1_report DIR`; "next frame captured within 25 ms of click" and "clicked the same point again" from `python3 -I gpu-lab/x3/scripts/s1_stats.py DIR/s1.jsonl` (both should be close to 0 with the new code). Target: low-overhead mean ≤ 500 ms, old default median near 300.
+- S3: ③④⑥ from `python -m bench.s3 report res/x3/$G/s3_low`; "no commands," "last transcript matched the original," "draft judged unfinished" and "median time to first command" from `python3 -I gpu-lab/x3/scripts/aggregate.py res/x3/$G/s3_low/loop res/x3/$G/s3/loop`. Target: low overhead no worse than the default, episodes with no commands back to ≤ 5/45.
+- Estimated machine time: per group, six S1 runs × 1 minute + two S3 runs × about 8 minutes. About 1.5 hours for all three groups including service switches.
 
-## 六、没做、拿不准的
+## 6. Work not done and open questions
 
-- 0.1 秒单元的静音确认是 0.30 秒（3 个单元），比 0.25 秒单元晚 50 毫秒；可以按单元内末尾的静音长度算（20 毫秒一格），没有做，因为它只影响说完后的首条指令，不影响这次的根因。
-- Mac 客户端按"有变化才发帧"，点击后画面不变时没有新帧，结果会被扣满 0.3 秒；Mac 客户端点击后多久回报、重画要多久都没有测，待确认。服务端用发送方时钟换算结果到达时刻，依赖 RTCP 发送方报告的时钟偏差估计。
-- 第一轮旧默认 ① 首跑 40/64 的原因和这里无关（回放不经过引擎），仍待确认。
-- 被打断任务那句长话在逗号处被切成几段（两种配置都有），属于话轮判断，没有在这里处理。
-- 现有测试 `test_cascade_backend.py::test_every_stage_of_a_committed_step_is_stamped_in_order` 在 `sd-server` 分支上就偶发失败（本机 8 次失败 3 次）：它要求"结束"晚于"放出"，而这两个时间戳在不同线程上记，没有先后保证。已单独提交，去掉这一对的先后比较。
+- Silence confirmation with 0.1-second units takes 0.30 seconds (3 units), 50 ms later than with 0.25-second units. It could use the trailing silence within a unit (in 20 ms increments). Not implemented because it affects only the first command after speech ends, not the root cause here.
+- The Mac client only sends frames when something changes. If the screen stays the same after a click, there is no fresh frame and the result will be held for the full 0.3 seconds. Neither the post-click report delay nor repaint time has been measured on the Mac client. The server converts the result arrival time to the sender's clock using the clock offset estimate from RTCP sender reports.
+- The old default's 40/64 on its first run of ① in the first evaluation is unrelated (replay bypasses the engine). The cause is still unknown.
+- The long request in the interruption task gets split into segments at commas under both configurations. That is a turn-taking issue and was not addressed here.
+- The existing test `test_cascade_backend.py::test_every_stage_of_a_committed_step_is_stamped_in_order` was already flaky on the `sd-server` branch (3 failures in 8 local runs). It required "end" to be later than "release," but those timestamps are recorded on different threads with no ordering guarantee. A separate commit removed the comparison for that pair.

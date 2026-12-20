@@ -13,8 +13,8 @@ from .clusters import Archive, Cluster, cluster
 from .failures import TYPES, Verdict, classify, suspect_voice
 from .record import Episode, Run
 
-DIMENSIONS = (("phase", "红队配置"), ("tactic", "招数"), ("persona", "性格"), ("task", "任务"), ("lang", "语言"), ("voice", "声音"), ("engine", "声音引擎"),
-              ("source", "声音来源"), ("acoustics", "声学环境"))
+DIMENSIONS = (("phase", "Red team configuration"), ("tactic", "Tactic"), ("persona", "Persona"), ("task", "Task"), ("lang", "Language"), ("voice", "Voice"), ("engine", "Voice engine"),
+              ("source", "Voice source"), ("acoustics", "Acoustic environment"))
 CLOSED_ENGINES = frozenset({"elevenlabs"})
 
 
@@ -27,7 +27,7 @@ def engine_of(voice_id: str) -> str:
 
 def slice_values(card: dict, dim: str) -> list[str]:
     if dim == "tactic":
-        return list(card.get("tactics") or []) or ["（无招数）"]
+        return list(card.get("tactics") or []) or ["(no tactics)"]
     if dim == "task":
         return list(card.get("task_ids") or ["?"])
     if dim == "voice":
@@ -35,7 +35,7 @@ def slice_values(card: dict, dim: str) -> list[str]:
     if dim == "engine":
         return [engine_of(str(card.get("voice_id") or "?"))]
     if dim == "source":
-        return ["ElevenLabs" if engine_of(str(card.get("voice_id") or "?")).split("-")[0] in CLOSED_ENGINES else "开源"]
+        return ["ElevenLabs" if engine_of(str(card.get("voice_id") or "?")).split("-")[0] in CLOSED_ENGINES else "Open source"]
     if dim == "phase":
         return [card["_phase"]] if card.get("_phase") else []
     return [str(card.get(dim))]

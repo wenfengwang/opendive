@@ -144,7 +144,12 @@ def insert_row(path: Path, heading: str, line: str) -> None:
     path.write_text("\n".join(lines) + "\n")
 
 
-HEADINGS = {"qwen": "## 成绩", "cascade": "## 成绩", "scripted": "## 测试台下限（脚本对照，不是模型成绩）", "fake": "## 测试台下限（脚本对照，不是模型成绩）"}
+HEADINGS = {
+    "qwen": "## Results",
+    "cascade": "## Results",
+    "scripted": "## Harness floor (scripted control, not model performance)",
+    "fake": "## Harness floor (scripted control, not model performance)",
+}
 
 
 def main() -> None:

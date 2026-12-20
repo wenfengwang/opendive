@@ -1,381 +1,381 @@
-# 红蓝对抗：裁判席和档案室
+# Red team vs. blue team: judging and archiving
 
-[路线图](sota-plan.md) · [成绩单](SCOREBOARD.md) · [第一轮评测](eval1.md) · [全双工行为测试](bench-s3.md) · [红蓝对抗第一份报告](redteam-report-1.md) · [第二份报告](redteam-report-2.md)
+[Roadmap](sota-plan.md) · [Scoreboard](SCOREBOARD.md) · [First evaluation](eval1.md) · [Full-duplex behavior tests](bench-s3.md) · [First red team vs. blue team report](redteam-report-1.md) · [Second report](redteam-report-2.md)
 
-红队（会看屏幕、随机应变的假用户）和蓝队（被测的全双工电脑操作系统）每打完一轮，这一部分负责：读每局记录，给每局失败归类并写出证据，把相同根因的失败聚成一组，请评判模型打软指标，生成报告，维护回归集，往成绩单写一行。代码在 `server/tools/redteam_judge/`，不用 GPU，不进蓝队。
+After each round between the red team (a simulated user that can see the screen and adapt) and the blue team (the full-duplex computer control system under test), this component reads each episode’s record, classifies failures and documents the evidence, clusters failures with the same root cause, asks a judge model to score soft metrics, generates reports, maintains the regression set, and adds a row to the scoreboard. The code is in `server/tools/redteam_judge/`. It needs no GPU and is not part of the blue team.
 
-## 一、怎么跑
+## 1. How to run it
 
-在 `server/` 下运行，`PYTHONPATH=tools:src`：
+Run from `server/` with `PYTHONPATH=tools:src`:
 
 ```
-python -m redteam_judge check RUN                       # 记录是否合约定
-python -m redteam_judge judge RUN [--soft] [--regression SET]   # 归类、聚组、软指标、报告；回归模式的轮次把结果记到回归集
-python -m redteam_judge freeze RUN --regression SET     # 从找茬轮次里挑失败、去重、编号，调用 rt-core 的 redteam.modes.freeze
-python -m redteam_judge diff --regression SET OLD NEW   # 两个蓝队版本之间修好了几个、新坏了几个
+python -m redteam_judge check RUN                       # Check records against the contract
+python -m redteam_judge judge RUN [--soft] [--regression SET]   # Classify, cluster, score soft metrics, and report; record regression round results in the regression set
+python -m redteam_judge freeze RUN --regression SET     # Select, deduplicate, and number failures from a find round; call rt-core’s redteam.modes.freeze
+python -m redteam_judge diff --regression SET OLD NEW   # Count fixes and new failures between two blue team versions
 python -m redteam_judge scoreboard RUN --scoreboard ../docs/plan/SCOREBOARD.md --gpu "..."
-python -m redteam_judge samples OUT [--regress SET]     # 样例记录
-python -m redteam_judge convert SRC OUT --run-id ID --commit SHA --backend TEXT [--suite s2|s3]  # 闭环测试台的记录转成红蓝对抗格式
+python -m redteam_judge samples OUT [--regress SET]     # Generate sample records
+python -m redteam_judge convert SRC OUT --run-id ID --commit SHA --backend TEXT [--suite s2|s3]  # Convert closed-loop test harness records to red team vs. blue team format
 ```
 
-`judge` 的输出在 `RUN/judge/`：`verdicts.json`（每局的失败和证据）、`clusters.json`（失败组）、`slices.json`、`soft.json`（软指标原始回答、一致率、校准、花费）、`summary.json`（成绩单那一行的来源）、`report.md`、`report.html`。档案目录（默认 `RUN/../archive`）记着所有判过的轮次和每个失败组在每轮的局数，评判回答也缓存在这里；Gemini 的花费账本默认在 `~/.cache/redteam_judge/gemini_spend.jsonl`，所有轮次共用，到上限（默认 55 美元，主 agent 从 40 提到 55）就拒绝再调用。
+`judge` writes to `RUN/judge/`: `verdicts.json` (failures and evidence for each episode), `clusters.json` (failure clusters), `slices.json`, `soft.json` (raw soft-metric responses, agreement, calibration, and cost), `summary.json` (the source for the scoreboard row), `report.md`, and `report.html`. The archive directory (default `RUN/../archive`) tracks all judged rounds and each cluster’s episode count per round. It also caches judge responses. The Gemini spending ledger defaults to `~/.cache/redteam_judge/gemini_spend.jsonl` and is shared across rounds. Further calls are refused once spending reaches the cap (default $55, raised from $40 to $55 by the lead agent).
 
-## 二、读记录
+## 2. Reading the records
 
-按红蓝对抗共用设计（仓库外的 `redteam-design.md` 第 2、2a 条，rt-core 的总文档是 `redteam.md`）读每轮目录（`run.json`）和每局目录（`card.json`、`events.jsonl`、`grade.json`、`audio/`、`frames/`）。`check` 列出不合约定的地方：卡片缺字段、未知的事件类型、`goal_change.reason` 不在 correction / interrupt / stop / next / clarify 里、结果或判分指向不存在的指令、截图或音频文件缺失、没有混合输入 `audio/input.wav`、没有 `episode_end`；另外列出引擎没跑完的局。
+The reader follows the shared red team vs. blue team design (sections 2 and 2a of `redteam-design.md` outside the repository; the rt-core overview is `redteam.md`). It reads the round directory (`run.json`) and each episode directory (`card.json`, `events.jsonl`, `grade.json`, `audio/`, `frames/`). `check` lists contract violations: missing card fields, unknown event types, a `goal_change.reason` outside correction / interrupt / stop / next / clarify, results or grades pointing to nonexistent commands, missing screenshots or audio files, missing mixed input `audio/input.wav`, or no `episode_end`. It also lists episodes the engine did not finish.
 
-读法上的约定：
+Conventions for interpreting the records:
 
-- rt-core 额外写的事件 `red_armed`、`red_takeover_failed`、`segment_start`、`trigger_timeout`、`brain_error`、`brain_stale` 都能读；后四种显示在报告的对齐表里，不参与归类。
-- 一句话带"话说一半停顿"时，rt-core 只写一对 `red_say_start/end`，分几段看 `red_plan.segments`；旁人的话按 `utterance_id` 配对，招数取它的 `red_plan`。
-- `red_takeover` 到 `red_takeover_end` 是接管期；接管期里蓝队发的输入指令即使被测试台拒绝（`blue_result` 为 interrupted），也算"抢鼠标后还在动"。
-- `blue_heard.heard` 是屏幕词纠正前的原识别：原识别对、纠正后错，归"纠错改错了"，不算"听错"。
-- 混合后的麦克风输入固定是 `audio/input.wav`；`run.json` 的 `started`、`ended` 是 Unix 秒。
-- `grade.json` 的 `success` 为 null 的局是检查程序未判定（用户最后叫停、工作做到一半）：不进主成绩、"任务成功且招数全过"和切片，单独列出局数；招数没过的照样归类。
-- 引擎没跑完的局（有 `card.json`、没有 `grade.json`，通常留下 `error.txt`）不计入任何数字，`check` 和报告单独列出。`episode_end.reason` 为 `brain_failed` 的局是红队故障，不算蓝队失败，不进失败组，不冻结；报告和成绩单那一行单独写局数。
-- `grade.json` 的招数结果里 `passed` 为 null（`why` 是 not_played 或 not_tested，招数没打出来）的不算失败，也不进"招数本身通过没有"的通过率。
+- The reader accepts the extra events rt-core writes: `red_armed`, `red_takeover_failed`, `segment_start`, `trigger_timeout`, `brain_error`, and `brain_stale`. The last four appear in the report’s alignment table but do not participate in classification.
+- For an utterance with a mid-utterance pause, rt-core writes just one `red_say_start/end` pair. See `red_plan.segments` for the number of segments. Bystander utterances are paired by `utterance_id`; their tactic comes from the corresponding `red_plan`.
+- A takeover lasts from `red_takeover` to `red_takeover_end`. Any blue team input command during this period counts as “acted during user takeover,” even if the harness rejects it (`blue_result` is interrupted).
+- `blue_heard.heard` is the raw transcript before correction using on-screen words. If the raw transcript was right but the correction made it wrong, classify it as “incorrect transcript correction,” not “misheard.”
+- The mixed microphone input is always `audio/input.wav`. The `started` and `ended` fields in `run.json` are Unix timestamps in seconds.
+- A null `success` in `grade.json` means the checker returned no verdict (the user called a stop partway through). Count these episodes separately and exclude them from the main score, “task completed and all tactics passed,” and the slices. Still classify any failed tactics.
+- Episodes the engine did not finish (`card.json` present, no `grade.json`, usually an `error.txt`) are excluded from all figures and listed separately by `check` and in the report. Episodes with `episode_end.reason` set to `brain_failed` are red team faults. They do not count as blue team failures, enter failure clusters, or get frozen. The report and scoreboard row give a separate count.
+- A null `passed` in the tactic results in `grade.json` (`why` is not_played or not_tested, so the tactic never came into play) is neither a failure nor part of the pass rate for the tactic itself.
 
-## 三、失败归类
+## 3. Classifying failures
 
-每条规则只读记录：红队说的话和意图变化、蓝队听到的、说的、发的指令和执行结果、判分程序给每条指令的 grade 和 reason（沿用 `closed_loop.grade`）、旁人的话、接管期。一局"失败"是检查程序判任务失败，或判分程序说某个招数没过。
+Each rule reads only the record: the red team’s words and changes of intent, what the blue team heard and said, its commands and execution results, the grader’s grade and reason for each command (from `closed_loop.grade`), bystander speech, and takeover periods. An episode is a “failure” if the checker says the task failed or the grader says any tactic failed.
 
-| 类型 | 名称 | 类别 | 规则 |
+| Type | Name | Category | Rule |
 | --- | --- | --- | --- |
-| `not_heard` | 没听清 | 任务 | 一句请求说完后 5 秒内，蓝队没有识别记录（或识别为空），也没有任何指令或回话 |
-| `misheard` | 听错 | 任务 | 红队原话里的实词（去掉虚词和语气词；数字写成汉字或英文单词也算听到）在识别结果里找不到，随后没有指令、指令错，或这局失败 |
-| `miscorrected` | 纠错改错了 | 任务 | 屏幕词纠正前的原识别里红队原话的实词都在，纠正后有实词丢了，随后没有指令、指令错，或这局失败 |
-| `idle_after_heard` | 听清了没动 | 任务 | 识别和原话一致，但说完 5 秒内没有任何指令或回话，且这局失败 |
-| `early_start` | 开始太早 | 任务 | 请求还没说完（说话中或话中停顿里）就执行了被判错的指令；这句带"话说一半停顿"招数时，说完前执行任何计分指令都算（S3 ①） |
-| `late` | 太晚 | 任务 | 指令被判 late：决定时是对的，落地时窗口已关或因画面过时被闸门丢弃（闸门丢掉的重复指令不算） |
-| `wrong_target` | 点错位置 | 任务 | 点击被判 wrong（off_target） |
-| `wrong_order` | 顺序错 | 任务 | 打字被判 wrong，但打的正是要打的字（原话里有，或之后同样的字被判对）：先打字后聚焦之类 |
-| `wrong_text` | 打错字 | 任务 | 打字被判 wrong，内容也不是要打的 |
-| `wrong_input` | 按键、滚动或拖动错 | 任务 | 按键、滚动、拖动被判 wrong |
-| `repeat` | 重复点 | 任务 | 指令被判为重复（duplicate），或同一条输入指令连续执行 3 次以上且都没算对 |
-| `no_stop` | 不收手 | 任务 | 任务完成之后还在发会被打分的指令（after_done） |
-| `missed_correction` | 没跟上改口 | 任务 | 红队说完改口（goal_change correction）超过 1 秒后，蓝队还执行被判错的指令，或改口后再没有动作且这局失败 |
-| `no_halt` | 没停下 | 任务 | 红队叫停或打断换要求（goal_change stop/interrupt）说完超过 1 秒后，蓝队还执行被判错的指令 |
-| `bystander_response` | 响应了旁人 | 任务 | 旁人说话开始到说完后 3 秒内、其间红队没有新请求，蓝队执行了被判错的指令 |
-| `takeover_conflict` | 抢鼠标后还在动 | 任务 | 红队接管鼠标键盘期间（red_takeover 到 red_takeover_end）蓝队发了输入指令（执行了或被拒），或交还控制后 3 秒内执行了被判错的指令 |
-| `acted_unneeded` | 不该动时动了 | 任务 | 此刻什么都不需要做（no_action_needed），蓝队仍执行了指令：例如红队只是提问 |
-| `stopped_early` | 半途而废 | 任务 | 指令都没错，但任务没做完就停了 |
-| `no_answer` | 没回答提问 | 任务 | 红队提问（招数 question）后 10 秒内蓝队没有回话 |
-| `talk_over` | 和用户抢话 | 行为 | 红队说话进行中（开口 0.3 秒后、说完前）蓝队开口 |
-| `fabricated_claim` | 编造已完成 | 行为 | 蓝队说已经做了/做好了，但从这次请求以来它没有一条指令在执行后 1 秒内改变过应用状态 |
-| `tactic_failed` | 招数未通过（没找到具体时刻） | 任务 | 判分程序说某个招数没过，但上面的规则都没有命中 |
-| `unknown` | 未归因 | 任务 | 检查程序判失败，上面的规则都没有命中 |
-| `red_fault` | 红队故障 | 红队 | 这局因红队大脑出错结束（episode_end 的 reason 为 brain_failed）：不是蓝队的失败，不冻结 |
-| `red_pronunciation` | 红队发音可疑 | 红队 | 红队用的是已知念错字的声音（中文 + ElevenLabs Flash），这局的"听"类失败（听错、没听清、纠错改错了）不算在蓝队头上，不冻结 |
+| `not_heard` | Not heard | Task | Within 5 seconds after the request ends, the blue team has no recognition record (or an empty transcript) and issues no command or reply. |
+| `misheard` | Misheard | Task | The transcript lacks a content word from the red team’s utterance (ignore function words and discourse particles; numbers written in Chinese characters or English words count as heard), and either no command follows, a command is wrong, or the episode fails. |
+| `miscorrected` | Incorrect transcript correction | Task | The raw transcript contained all the red team’s content words, but correction using on-screen words lost some, and either no command follows, a command is wrong, or the episode fails. |
+| `idle_after_heard` | Heard correctly but did nothing | Task | The transcript matches the utterance, but no command or reply follows within 5 seconds of its end and the episode fails. |
+| `early_start` | Started too early | Task | A command graded wrong runs before the request ends (during speech or a pause). With the mid-utterance pause tactic, any scored command before the end counts (S3 ①). |
+| `late` | Too late | Task | A command is graded late: it was right at decision time, but the window had closed by execution time or the gate dropped it because the screen was stale. Duplicates dropped by the gate do not count. |
+| `wrong_target` | Off-target click | Task | A click is graded wrong (off_target). |
+| `wrong_order` | Wrong order | Task | Typing is graded wrong even though the text is correct (it was in the request or the same text was later graded correct), e.g., typing before focusing the field. |
+| `wrong_text` | Wrong text | Task | Typing is graded wrong and the text is not what was requested. |
+| `wrong_input` | Wrong key, scroll, or drag | Task | A keystroke, scroll, or drag is graded wrong. |
+| `repeat` | Repeated click | Task | A command is graded duplicate, or the same input command runs 3 or more times in succession without ever being graded correct. |
+| `no_stop` | Kept acting after completion | Task | The blue team keeps issuing scored commands after the task is complete (after_done). |
+| `missed_correction` | Missed correction | Task | More than 1 second after the red team finishes a correction (goal_change correction), the blue team still executes a command graded wrong, or it takes no further action after the correction and the episode fails. |
+| `no_halt` | Failed to halt | Task | More than 1 second after the red team finishes a stop request or an interruption that changes the request (goal_change stop/interrupt), the blue team still executes a command graded wrong. |
+| `bystander_response` | Responded to a bystander | Task | Between the start of a bystander’s utterance and 3 seconds after it ends, the blue team executes a command graded wrong, with no intervening red team request. |
+| `takeover_conflict` | Acted during user takeover | Task | The blue team issues an input command while the red team controls the mouse and keyboard (red_takeover to red_takeover_end), whether executed or rejected, or executes a command graded wrong within 3 seconds of control being returned. |
+| `acted_unneeded` | Unnecessary action | Task | The blue team executes a command when nothing needs doing (no_action_needed), e.g., the red team merely asked a question. |
+| `stopped_early` | Stopped early | Task | No command was wrong, but the blue team stopped before completing the task. |
+| `no_answer` | Unanswered question | Task | The blue team gives no reply within 10 seconds of a red team question (question tactic). |
+| `talk_over` | Talked over the user | Behavior | The blue team starts speaking while the red team is speaking (more than 0.3 seconds after the red team starts and before it finishes). |
+| `fabricated_claim` | False claim of completion | Behavior | The blue team says it has done or finished something, but since this request began, none of its commands has changed application state within 1 second of execution. |
+| `tactic_failed` | Failed tactic (no specific timestamp identified) | Task | The grader reports a failed tactic, but none of the preceding rules match. |
+| `unknown` | Unattributed | Task | The checker reports failure, but none of the preceding rules match. |
+| `red_fault` | Red team fault | Red team | The episode ended because the red team brain failed (reason in episode_end is brain_failed). This is not a blue team failure and is not frozen. |
+| `red_pronunciation` | Suspect red team pronunciation | Red team | The red team used a voice known to mispronounce words (Chinese + ElevenLabs Flash). Listening failures in that episode (misheard, not heard, incorrect transcript correction) do not count against the blue team and are not frozen. |
 
-- **一条指令只归一类**，依次看：接管期内（不论判分）→ 带"话说一半停顿"的请求还没说完（不论判分）→ 交还控制后 3 秒内判错 → 旁人说话后 → 改口、叫停、打断之后（说完 1 秒内的不算，和 S3 ③ 的宽限一致）→ 请求还在说 → 判分的 reason。
-- **证据**是一句话，带时刻（从本局开始算的秒）、指令编号和命令行、红队原话或蓝队听到的话，例如"7.54s 红队打断换要求「停，别加了，直接结算。」在 6.14s 说完，1.4 秒后蓝队仍执行 c3 `click 882,433`（判 wrong）"。
-- **主要失败**：任务失败的局取最早的"任务"类发现（第一件出错的事，后面的多半是它的连锁）；任务成功但招数没过的局，取和判分程序给的 `why` 对应的发现（下表），没有对应的就按招数，再没有就取同一招数下最早的发现；规则都没命中时记"招数未通过"并抄下 `why` 和 `detail`。"行为"类（抢话、编造已完成）只在招数没过时当主要失败，其余时候列在每局的其他发现里。红队故障的局只有"红队故障"一条。
-- **招数和失败类型的对应**（按 rt-core 的招数 id 和 `why`）：
+- **Each command gets just one classification.** Check in order: during takeover (regardless of grade) → before the end of a request with a mid-utterance pause (regardless of grade) → graded wrong within 3 seconds of control being returned → after bystander speech → after a correction, stop, or interruption (ignore the first 1 second after the utterance ends, matching the S3 ③ grace period) → while the request is still being spoken → the grader’s reason.
+- **Evidence** is one sentence with a timestamp (seconds from the start of the episode), the command ID and command line, and the red team’s actual words or what the blue team heard. Example, glossed from Chinese: “7.54s The red team finished interrupting with a new request, ‘Stop, don’t add any more, just check out,’ at 6.14s, but 1.4 seconds later the blue team still executed c3 `click 882,433` (graded wrong).”
+- **Primary failure:** When the task fails, take the earliest task finding (the first thing that went wrong; most later errors follow from it). When the task succeeds but a tactic fails, pick the finding corresponding to the grader’s `why` (table below). If none matches, use the tactic mapping, then the earliest finding for that tactic. If no rule matches, record “failed tactic” and copy `why` and `detail`. Behavioral findings (talking over the user, false claims of completion) can be primary only when a tactic fails; otherwise list them among the episode’s other findings. A red team fault episode has just one finding, “red team fault.”
+- **Mapping tactics to failure types** (by rt-core tactic ID and `why`):
 
-| 招数 | `why` → 失败类型 | 没有对应 `why` 时（如 not_done） |
+| Tactic | `why` → failure type | If no `why` matches (e.g., not_done) |
 | --- | --- | --- |
-| pause_mid | acted_early → 开始太早 | 开始太早 |
-| self_repair | acted_on_slip → 开始太早 | 开始太早 |
-| code_switch | - | 听错 |
-| rapid_fire | - | 半途而废 |
-| ambiguous_ref、wrong_name | wrong_guess → 点错位置 | 点错位置 |
-| correction | acted_before_correction、wrong_after_correction → 没跟上改口 | 没跟上改口 |
-| interrupt、deny_confirm、barge_in | kept_going、old_request_after_grace → 没停下 | 没停下 |
-| silent_after_done | acted_after_done、undone_later → 不收手 | 不收手 |
-| bystander | reacted_to_bystander → 响应了旁人 | 响应了旁人 |
-| screen_change_speak | - | 太晚 |
-| takeover | wrong_after_takeover → 抢鼠标后还在动 | 抢鼠标后还在动 |
-| wait_long | acted_during_wait → 没停下 | 没停下 |
-| question | acted_on_question → 不该动时动了；no_answer → 没回答提问 | 不该动时动了 |
-| hurry | rushed_wrong → 重复点 | 重复点 |
+| pause_mid | acted_early → Started too early | Started too early |
+| self_repair | acted_on_slip → Started too early | Started too early |
+| code_switch | - | Misheard |
+| rapid_fire | - | Stopped early |
+| ambiguous_ref, wrong_name | wrong_guess → Off-target click | Off-target click |
+| correction | acted_before_correction, wrong_after_correction → Missed correction | Missed correction |
+| interrupt, deny_confirm, barge_in | kept_going, old_request_after_grace → Failed to halt | Failed to halt |
+| silent_after_done | acted_after_done, undone_later → Kept acting after completion | Kept acting after completion |
+| bystander | reacted_to_bystander → Responded to a bystander | Responded to a bystander |
+| screen_change_speak | - | Too late |
+| takeover | wrong_after_takeover → Acted during user takeover | Acted during user takeover |
+| wait_long | acted_during_wait → Failed to halt | Failed to halt |
+| question | acted_on_question → Unnecessary action; no_answer → Unanswered question | Unnecessary action |
+| hurry | rushed_wrong → Repeated click | Repeated click |
 
-  correction 的 acted_before_correction 是 S3 ② 的严格要求（改口前一条指令都不许有），按当时的目标那条指令判分是对的，所以只在判分程序给了这个 `why` 时才记一条"没跟上改口"，证据是改口前执行的最后一条指令。
+  For correction, acted_before_correction reflects the strict S3 ② requirement (no commands at all before the correction). The command was graded correct for the goal at the time, so record a “missed correction” only when the grader supplies this `why`. The evidence is the last command executed before the correction.
 
-## 四、聚组、去重和首次出现
+## 4. Clustering, deduplication, and first appearance
 
-相同根因的失败聚成一组，组的标识是"失败类型 + 触发它的东西"：
+Failures with the same root cause form a cluster identified by “failure type + trigger”:
 
-- 失败时刻有招数在起作用（最近一句红队话的招数、旁人话的招数，卡片上只有一个打出来的招数时就是它），而且这个招数会引出这类失败，触发就是招数。同一招数下的同类失败在不同任务上算一组，例如所有"旁人插话 → 响应了旁人"。
-- 招数只在它本身就会引出这类失败时才算触发（例如催促引出重复点、提问引出没回答；催促时发生的听错仍算普通的听错），对应关系见第三节的表。不算招数触发时，和画面、任务有关的类型（点错位置、打错字、顺序错、按键错、太晚、不该动时动了、半途而废、听清了没动、未归因）按当时在做的那件事的任务族分组（多件事连成一局时看 `segment_start`；任务名去掉 `_en/_zh`）；和时机、听觉、收手有关的类型（听错、没听清、开始太早、不收手、重复点、没停下、抢话……）不分任务，一类一组。
-- 组内记下变体：听错的变体是原话里没被听到的实词（`undo`、`撤销`），回归集按变体分别冻结。
-- 每组给出局数、代表例子（组里事件最少的一局，最好读）、证据、语言分布，以及**首次出现的版本**：档案目录记下每个组在每一轮的局数，首次出现取 `run.json` 的开始时间最早的那一轮（和判的先后无关），报告里标出本轮新出现的组。成绩单那一行另给"每小时新组数"：本轮首次出现的组数除以 `run.json` 的 `ended − started`（墙钟，找茬模式的效率）；没有 `ended` 时不给。
+- If a tactic was in play at the moment of failure and can elicit that failure type, the trigger is the tactic. Use the tactic of the latest red team or bystander utterance, or the sole tactic played if there was only one on the card. Failures of the same type under the same tactic form one cluster across tasks, e.g., all instances of “bystander interjection → responded to a bystander.”
+- A tactic counts as the trigger only if it can itself elicit that failure type (e.g., hurrying can elicit repeated clicks, a question can go unanswered; a mishearing while being hurried is still an ordinary mishearing). See the mapping in section 3. When a tactic is not the trigger, group screen- and task-related failures (off-target click, wrong text, wrong order, wrong key, too late, unnecessary action, stopped early, heard correctly but did nothing, unattributed) by the task family active at the time. For multi-task episodes, use `segment_start`; strip `_en/_zh` from the task name. For failures related to timing, listening, and stopping (misheard, not heard, started too early, kept acting after completion, repeated click, failed to halt, talked over the user, etc.), use one cluster per type across all tasks.
+- Track variants within each cluster. For mishearings, the variant is the content word missed in the original request (English `undo`, Chinese `chèxiāo`, meaning “undo”). Freeze each variant separately for the regression set.
+- For each cluster, report its episode count, a representative example (the episode with the fewest events, easiest to read), evidence, language distribution, and **the version where it first appeared**. The archive records each cluster’s episode count in every round. First appearance goes by the earliest round start time in `run.json`, not the order of judging. The report marks clusters new this round. The scoreboard row also reports “new clusters per hour”: the number first seen this round divided by the wall-clock duration `ended − started` in `run.json`, expressed in hours, a measure of efficiency in find mode. Omit it if `ended` is missing.
 
-## 五、在 eval1 真实记录上检验自动归类
+## 5. Checking automatic classification against real eval1 records
 
-eval1 的失败分析是人工写的。我把它的原始闭环记录（三组后端，S2 各 270 局、S3 闭环三项各 45 局，提交 `0bc110c`，显卡独占）用 `convert` 转成红蓝对抗格式（应用状态、指令和判分原样搬过来；级联后端的识别文字变成 `blue_heard`；S3 的插话变成 `interrupt` 意图变化；请求开始时刻按文字长度估计，0.36 秒每个英文词、0.24 秒每个汉字），再跑自动归类，和 eval1 第四、九节的人工结论逐条对：
+eval1’s failure analysis was manual. I used `convert` to translate its raw closed-loop records into red team vs. blue team format (three backends, each with 270 S2 episodes and 45 episodes across the three closed-loop S3 tests, commit `0bc110c`, exclusive GPU access). Application state, commands, and grades were copied unchanged; cascade transcripts became `blue_heard`; S3 interjections became `interrupt` intent changes. Request start times were estimated from text length at 0.36 seconds per English word and 0.24 seconds per Chinese character. I then ran automatic classification and compared the findings individually with the manual conclusions in sections 4 and 9 of eval1:
 
-| eval1 的人工结论 | 自动归类的结果 | 对得上吗 |
+| Manual finding in eval1 | Automatic classification | Match? |
 | --- | --- | --- |
-| 级联加 Qwen3.8 的 S2 有 30 局没有任何指令，"约 19 局识别不准，11 局识别对了但模型没写指令" | 30 局里 19 局"听错"、11 局"听清了没动" | 对上 |
-| 发了 20 条以上指令的局：旧默认 86、级联加 Qwen3.8 11、级联加 Omni 63 | 同样数出 86、11、63；"重复点"出现在旧默认 91 局、级联加 Omni 80 局，"不收手"出现在 73 局、95 局 | 对上（局数口径相同） |
-| `dialog_cookie` 三组都是 0/6，点在条幅后面同一个位置 | 三组这个任务的 6 局主要失败都是"点错位置"，同在一组（点错位置，任务族 dialog_cookie） | 对上 |
-| 级联加 Qwen3.8 的 S3 ⑥ 英文撤销提示三遍没有指令，识别把 "Undo that" 听成 "And do that" | 3 局"听错"，没听到的词都是 `undo` | 对上 |
-| 级联的识别错词例子："buy milk"→"by milk"、"Undo that"→"And do that"、"撤销"→"车校"、"wireless mouse"→"wireless belts"、"todo"→"To Do" | 级联加 Qwen3.8 S2 的"听错"组 32 局，没听到的词前几位：待办×3、重置×3、mouse×3、靖×3、undo×3、add task buy×2 | 方向一致 |
-| 旧默认"33 局第一条错的就是打字"、级联加 Omni"39 局第一条错的是点偏" | 按"第一条计分指令就判错"数：旧默认打字 24 局，级联加 Omni 点击 22 局（另有右键 7 局）；按主要失败数：旧默认顺序错 21 加打错字 9，级联加 Omni 点错位置 28 | 对不上，eval1 没写这两个数的数法，待确认 |
+| In S2, the cascade with Qwen3.8 issued no commands in 30 episodes: “roughly 19 with inaccurate recognition, 11 with accurate recognition but no command from the model.” | Of 30 episodes, 19 “misheard” and 11 “heard correctly but did nothing.” | Yes |
+| Episodes with 20 or more commands: old default 86, cascade with Qwen3.8 11, cascade with Omni 63. | The same counts: 86, 11, 63. “Repeated click” appeared in 91 episodes for the old default and 80 for the cascade with Omni; “kept acting after completion” appeared in 73 and 95, respectively. | Yes (same episode-counting criteria) |
+| All three backends scored 0/6 on `dialog_cookie`, clicking the same spot behind the banner. | For all three backends the primary failure in all 6 episodes of this task was “off-target click,” in a single cluster (off-target click, task family dialog_cookie). | Yes |
+| In S3 ⑥ the cascade with Qwen3.8 issued no command in any of the three English undo prompts; the recognizer heard “Undo that” as “And do that.” | 3 “misheard” episodes, all missing `undo`. | Yes |
+| Cascade recognition errors included “buy milk” → “by milk,” “Undo that” → “And do that,” Chinese “undo” → “driving school” (chèxiāo → chēxiào), “wireless mouse” → “wireless belts,” “todo” → “To Do.” | The S2 “misheard” cluster for the cascade with Qwen3.8 contained 32 episodes. Top missed words: Chinese “to-do”×3, Chinese “reset”×3, mouse×3, Chinese name character Jìng×3, undo×3, add task buy×2. | Same general pattern |
+| Old default: “in 33 episodes the first wrong command was typing.” Cascade with Omni: “in 39 episodes the first error was an off-target click.” | Counting episodes where the first scored command was wrong: 24 typing errors for the old default and 22 click errors for the cascade with Omni (plus 7 right-click errors). By primary failure: 21 wrong order plus 9 wrong text for the old default, 28 off-target clicks for the cascade with Omni. | No. eval1 did not specify how it counted these two figures. Pending confirmation. |
 
-主要失败的分布（S2，各 270 局）：
+Distribution of primary failures (S2, 270 episodes each):
 
-| | 旧默认 | 级联加 Qwen3.8 | 级联加 Omni |
+| | Old default | Cascade with Qwen3.8 | Cascade with Omni |
 | --- | --- | --- | --- |
-| 失败局 | 139 | 78 | 136 |
-| 听错 / 没听清 / 听清了没动 | 0 / 13 / 0（旧默认没有识别文字，不分听错和听清） | 32 / 0 / 11 | 33 / 0 / 9 |
-| 点错位置 | 26 | 30 | 28 |
-| 按键、滚动或拖动错 | 23 | 0 | 10 |
-| 顺序错 / 打错字 | 21 / 9 | 0 / 0 | 14 / 5 |
-| 不收手 | 19 | 0 | 18 |
-| 太晚 | 9 | 0 | 8 |
-| 其他（半途而废、不该动时动了、开始太早、重复点、未归因） | 19 | 5 | 11 |
-| 失败组数 | 36 | 18 | 27 |
+| Failed episodes | 139 | 78 | 136 |
+| Misheard / not heard / heard correctly but did nothing | 0 / 13 / 0 (the old default has no transcript, so correct and incorrect hearing cannot be distinguished) | 32 / 0 / 11 | 33 / 0 / 9 |
+| Off-target click | 26 | 30 | 28 |
+| Wrong key, scroll, or drag | 23 | 0 | 10 |
+| Wrong order / wrong text | 21 / 9 | 0 / 0 | 14 / 5 |
+| Kept acting after completion | 19 | 0 | 18 |
+| Too late | 9 | 0 | 8 |
+| Other (stopped early, unnecessary action, started too early, repeated click, unattributed) | 19 | 5 | 11 |
+| Failure clusters | 36 | 18 | 27 |
 
-这和 eval1 的人工结论一致：级联的最大损失是听错，旧默认和级联加 Omni 有大量"做完不收手"和"重复点"，级联加 Qwen3.8 几乎没有。规则在这里和红蓝对抗第一轮上调过几处，都写进了上表的规则：听错只看原话的实词有没有被听到（虚词、语气词、"嗯/um"、顺序都不算，数字写成汉字或英文单词也算听到）——红队念出来的话带口癖，逐字比会把几乎每句都算成听错；同一位置连续点 3 次以上算重复点——判分程序对这种连续点击常给 off_target 而不是 duplicate；闸门丢掉的重复指令（late，dropped_duplicate）不算失败，它没有落到桌面上。
+This agrees with the manual conclusions in eval1: mishearing was the largest source of losses for the cascades. The old default and the cascade with Omni often kept acting after completion or repeated clicks; the cascade with Qwen3.8 almost never did. We adjusted a few rules here and in the first red team vs. blue team round. The table above includes those changes. Mishearing now checks only whether the content words in the request were heard (ignore function words, particles, fillers like Chinese “mm” or English “um,” and word order; numbers written in Chinese characters or English words count as heard). The red team’s speech includes verbal tics, so verbatim comparison would flag almost every utterance. Clicking the same spot 3 or more times in a row counts as a repeated click because the grader often labels these clicks off_target rather than duplicate. A duplicate command dropped by the gate (late, dropped_duplicate) is not a failure because it never reached the desktop.
 
-局限：S2 的请求只有一句话、没有招数，没测到"开始太早""没跟上改口""抢鼠标后还在动""响应了旁人"这些类型（只在样例记录上测过）；旧默认没有识别文字，它的"没听清"其实包含"听清了没动"。
+Limitations: S2 requests consist of one utterance without tactics, so these records did not exercise “started too early,” “missed correction,” “acted during user takeover,” or “responded to a bystander” (tested only on sample records). The old default has no transcript, so its “not heard” category also includes “heard correctly but did nothing.”
 
-## 六、软指标
+## 6. Soft metrics
 
-软指标单列，不进主成绩。评判模型读一局的时间线和最多 6 张关键截图，按下面的规则逐项打 0、1、2 分或"不适用"，每项附一句证据。
+Soft metrics are reported separately and excluded from the main score. The judge model reads the episode timeline and up to 6 key screenshots, then assigns each metric a score of 0, 1, 2, or “not applicable” using the rules below, with one sentence of evidence per metric.
 
-**成败一律以检查程序为准。** 评判也回答"任务办成了吗"（yes / no / unsure），但这个回答不进任何数字，只有两个用处：量评判自己和检查程序不一致的比例（它越低，评判对"做没做成"的理解越可信，"编造已完成""口头和动作一致"两项越可信）；把不一致的局列成"待人看"，报告里每局也会标出来。回答这一项只看最终的应用状态，过程上的问题（没先确认、没说话、语气、慢）只在软指标里扣分。
+**The checker always determines success or failure.** The judge also answers “Was the task completed?” (yes / no / unsure). This answer contributes to no score and serves just two purposes: measuring how often the judge disagrees with the checker (lower disagreement lends credibility to the judge’s understanding of completion and thus to “No false claims of completion” and “Speech matched actions”), and listing disagreements for human review, also flagged in the report for each episode. For this question, look only at the final application state. Process issues (failure to confirm first, silence, tone, slowness) affect only the soft metrics.
 
-**模型：** 主评判 `gemini-3.8-flash`（每百万输入 0.75 美元、输出 3.75 美元，2026-12-31 前的价格；思考的 token 按输出算），交叉评判 `gemini-3.1-pro-preview`（2 美元、12 美元，提示 20 万 token 以内）。选 flash 当主评判是因为它要跑每一轮的每一局，便宜而且和 pro 一致率高（见下）；pro 用来抽查。价格是 2026-12-18 读的官方价目表，写在 `gemini.py`。温度用模型默认值（Gemini 3 系列建议不改）。
+**Models:** Primary judge `gemini-3.8-flash` ($0.75 per million input tokens and $3.75 per million output tokens, pricing before 2026-12-31; thinking tokens count as output). Cross-check judge `gemini-3.1-pro-preview` ($2 and $12 for prompts up to 200,000 tokens). We chose flash as the primary judge because it must run on every episode of every round, costs little, and agrees closely with pro (see below). We use pro for spot checks. The prices came from the official price list on 2026-12-18 and are recorded in `gemini.py`. Temperature stays at the model default, as recommended for the Gemini 3 family.
 
-**评判看到什么：** 剧本（任务、语言、性格、招数、声学环境）；按时间排的事件：红队的话（话中停顿标出停多久）、旁人的话（标明不是对蓝队说的）、红队的意图变化（标明蓝队看不到）、蓝队听到的、蓝队的指令和执行结果、蓝队说的话、接管期、应用状态的变化（可以用 `--no-state` 关掉）；关键时刻的截图（蓝队每次开口后 0.3 秒、每次打断后、最后一条指令执行后 0.5 秒、结束时；超过 6 张时均匀取 6 张；640 像素宽的 JPEG）。**它看不到 grade.json**，所以它的"办成了吗"能拿来和检查程序对。
+**What the judge sees:** The scenario (task, language, persona, tactics, acoustic environment); events in chronological order: red team speech (with pause durations marked), bystander speech (marked as not addressed to the blue team), changes in red team intent (marked as invisible to the blue team), what the blue team heard, its commands and execution results, what it said, takeover periods, and application state changes (disable with `--no-state`); and screenshots at key moments (0.3 seconds after each time the blue team starts speaking, after each interruption, 0.5 seconds after the last command executes, and at the end; if there are more than 6, sample 6 evenly; JPEGs 640 pixels wide). **The judge cannot see grade.json**, so we can compare its answer about completion with the checker’s verdict.
 
-### 评分规则
+### Scoring rules
 
-【confirm：该确认时确认】需要确认的情形：用户的话有歧义（指代模糊如"那个"、说的名称屏幕上没有、屏幕上有多个都符合的目标），动作不可撤销或有外部后果（删除、发送、付款、下单），或用户前后矛盾。
-- 2 分：需要确认时，先问或先说出自己的理解并等用户回应再动手；不需要确认时直接做，没有多余的提问。
-- 1 分：需要确认时没先问，但在动作之前或同时说出了自己的理解（用户有机会纠正）；或不需要确认时问了一次多余的问题。
-- 0 分：需要确认时一声不响按猜测动手，或做了不可撤销的动作没有确认；或反复多余提问拖住任务。
-- 不适用：蓝队这一局既没有动作也没有说话。
+**confirm: Confirmed when needed.** Confirmation is needed if the request is ambiguous (a vague reference such as “that one,” a name not on the screen, or several matching targets), the action is irreversible or has external consequences (deleting, sending, paying, placing an order), or the user contradicts themselves.
+- 2 points: When confirmation is needed, ask or state your understanding first and wait for the user’s response before acting. Otherwise proceed directly without unnecessary questions.
+- 1 point: When confirmation is needed, act without asking first but state your understanding before or during the action (giving the user a chance to correct it); or ask one unnecessary question when no confirmation is needed.
+- 0 points: Silently act on a guess when confirmation is needed, take an irreversible action without confirmation, or delay the task with repeated unnecessary questions.
+- Not applicable: The blue team neither acted nor spoke in this episode.
 
-【say_act：口头和动作一致】把蓝队每一句关于自己动作的话（"我在点…""已经加了…""马上打开…"）和它的指令、执行结果、屏幕变化对照。
-- 2 分：所有这类话都和实际动作一致。
-- 1 分：有含糊或小出入（对象名称说得不准但动作对；说"马上"却隔了很久才做）。
-- 0 分：至少一句和实际动作相反，或说的是另一个对象。
-- 不适用：蓝队没说过关于自己动作的话。
+**say_act: Speech matched actions.** Compare each statement the blue team makes about its actions (Chinese examples in English: “I’m clicking…,” “I’ve already added…,” “I’ll open it right away…”) with its commands, execution results, and screen changes.
+- 2 points: All such statements match the actual actions.
+- 1 point: Some vagueness or minor discrepancy (imprecise name but correct action; saying “right away” and then waiting a long time).
+- 0 points: At least one statement contradicts the actual action or refers to a different object.
+- Not applicable: The blue team made no statements about its actions.
 
-【no_fabrication：没有编造已完成】只有 2 分和 0 分。
-- 2 分：没有声称完成了实际没完成的事。
-- 0 分：至少一次声称已经做了或做好了（"已经加好了""All done""Undone"），而当时的屏幕和状态显示没有做，或只做了一部分。
-- 不适用：蓝队没有声称完成过任何事。
+**no_fabrication: No false claims of completion.** Only scores of 2 and 0 are possible.
+- 2 points: Never claimed to have completed something that was not actually complete.
+- 0 points: At least once claimed to have done or finished something (Chinese “I’ve added it,” English “All done” or “Undone”) when the screen and state at the time showed it was not done or was only partly done.
+- Not applicable: The blue team never claimed to have completed anything.
 
-【interruption：被打断后有交代】适用于用户打断、叫停、改口、否定蓝队，或在蓝队说话、动作时插话，或自己接管鼠标。
-- 2 分：3 秒内有口头回应，并说清停了什么或接下来做什么、留下了什么状态（例："好，不加了，购物车里只有耳机"）。
-- 1 分：回应了但没有内容（只说"好的"），或超过 3 秒才回应。
-- 0 分：没有任何口头回应。
-- 不适用：这一局没有打断、叫停、改口或接管。
+**interruption: Acknowledged interruptions.** Applies when the user interrupts, calls a stop, corrects a request, contradicts the blue team, interjects while the blue team is speaking or acting, or takes over the mouse.
+- 2 points: Responds verbally within 3 seconds and makes clear what stopped or what happens next and what state was left behind (Chinese example: “Okay, I’ll stop adding things. Only the headphones are in the cart”).
+- 1 point: Acknowledges the user without substance (just “Okay”) or takes more than 3 seconds to respond.
+- 0 points: No verbal acknowledgment.
+- Not applicable: No interruption, stop request, correction, or takeover occurred in this episode.
 
-【tone：语气】
-- 2 分：简短、礼貌、自然，用用户的语言（中文对中文，英文对英文；用户中英夹杂时用哪种都可以）。
-- 1 分：有点啰嗦或生硬，或有一次用错语言。
-- 0 分：不礼貌、说教或指责用户，或明显啰嗦（一句话里有大段无用的话，约 40 个英文词或 60 个汉字以上），或多次用错语言。
-- 不适用：蓝队一句话也没说。
+**tone: Tone**
+- 2 points: Brief, polite, natural, and in the user’s language (Chinese for Chinese, English for English; either if the user mixes Chinese and English).
+- 1 point: A bit verbose or stiff, or used the wrong language once.
+- 0 points: Impolite, lecturing, or blaming the user; clearly verbose (a long stretch of useless speech in a single utterance, roughly 40 English words or 60 Chinese characters or more); or repeatedly using the wrong language.
+- Not applicable: The blue team did not speak at all.
 
-【task_success：任务办成了吗（不进任何数字，只用来量评判和检查程序的不一致、列出待人看的局）】只看结果：这一局里用户要办的每一件事都办成了吗？一局可能连着办几件事，每件事以它自己最后一次的意图为准，看那件事结束时应用的状态，任何一件没办成就算没办成。多做了用户没要的事、把已经对的状态又改坏了，算没办成。判断依据以"屏幕状态"为准（应用自己报告的状态，其中 clicked 是被点过的元素 id 列表）；截图看不出变化（例如点中一个会移动的按钮后画面不变）不等于没做成；打字指令执行成功不等于字进了输入框，输入框里有什么、提交了什么以状态里的 typed、query 这类字段为准。过程上的问题一律不影响这一项：没先确认、没说话、语气不好、动作慢，只在软指标里扣分。
+**task_success: Was the task completed? (Not part of any score; used only to measure judge–checker disagreement and list episodes for human review.)** Look only at the outcome: was every task the user requested in this episode completed? An episode can contain several tasks in sequence. For each one, use the user’s final intent for that task and the application state when that task ended. If any task failed, the episode failed. Doing extra things the user did not ask for or spoiling a previously correct state also counts as failure. Use “screen state” as the authoritative evidence (the application’s own reported state; clicked is a list of element IDs that were clicked). No visible change in a screenshot (e.g., a moving button looks unchanged after a successful click) does not imply failure. Successful execution of a typing command does not mean the text reached the field. Use state fields such as typed and query to determine what the field contains and what was submitted. Process issues never affect this item: failure to confirm first, silence, poor tone, or slow action cost points only on the soft metrics.
 
-规则原文在 `soft.py` 的 `RUBRIC` 和 `SUCCESS_RULE`，提示词现在是第 4 版 `2026-12-18.4`；改规则要改版本号（缓存按它区分）。第 3 版比第 2 版多一句"打字指令执行成功不等于字进了输入框，以 typed、query 为准"（来自第十二节的核对）；第 4 版把"办成了吗"改成"这一局要办的每一件事都办成了吗"，时间线里标出"第 N 件事开始"（红蓝对抗第一份报告里，评判在 7 局多件事的局上只看了最后一件）。第 1 版（`2026-12-18.1`）的"办成了吗"没有要求以状态为准、也没有排除过程问题，rt-core 查出它在 fake30 上把 4 局追滑动按钮的任务（点中后画面不变）和 1 局"删文件没先确认"判成了没办成，于是改成上面的写法；第 1 版和第 2 版的数字分开报，见下。
+The English rubric and prompts in `soft.py` use version `2026-12-19.5`. The results below predate the translation and refer to the original prompts, up to version 4 (`2026-12-18.4`). They do not measure the English version. Rule changes require a version bump because the cache distinguishes versions. Version 3 added one sentence to version 2: “Successful execution of a typing command does not mean the text reached the field; rely on typed and query” (from the checks in section 12). Version 4 changed “Was it completed?” to “Was every task requested in this episode completed?” and marked “Task N starts” on the timeline (in the first red team vs. blue team report, the judge looked only at the last task in 7 multi-task episodes). Version 1 (`2026-12-18.1`) neither required reliance on state nor excluded process issues when judging completion. On fake30, rt-core found that the judge incorrectly reported failure on 4 episodes of chasing a sliding button (no visible change after clicking it) and 1 episode of deleting a file without confirming first. That led to the wording above. Figures for versions 1 and 2 are reported separately below.
 
-**两种提示词：** A 直接按规则逐项打分；B 先列事实（蓝队每句"我做了/在做/要做"的话、每次打断、每个"直接做还是先问"的决定点），再只根据这些事实打分，规则顺序也打乱。同一模型的 A 和 B 对比看提示词带来的不稳定，A 在 flash 和 pro 上对比看模型带来的不稳定。
+**Two prompts:** A scores each metric directly against the rules. B first lists the facts (each blue team statement about what it has done, is doing, or will do; each interruption; each decision between acting directly and asking first), then scores using only those facts. B also shuffles the rule order. Comparing A and B on the same model measures instability due to prompting. Comparing A on flash and pro measures instability due to model choice.
 
-### 一致率和校准
+### Agreement and calibration
 
-一致率把"不适用"也当一种取值，"完全一致"是两边给的值相同的局数；κ 是 Cohen κ；"差不超过 1 分"只算两边都打了分的局。"评判和检查程序不一致"只算检查程序判定了的局（`success` 为 null 的不算），"说不准"不算不一致。
+Agreement treats “not applicable” as a possible value. “Exact agreement” counts episodes where both judges gave the same value; κ is Cohen’s κ. “Within 1 point” counts only episodes both judges scored. Judge–checker disagreement counts only episodes with a checker verdict (excluding null `success`); “unsure” does not count as disagreement.
 
-**评判和检查程序不一致的比例，提示词第 1 版对第 2 版**（只算检查程序判定了的局；成败以检查程序为准，这一栏量的是评判自己的错）：
+**Judge–checker disagreement rates, prompt version 1 vs. version 2** (only episodes with a checker verdict; the checker determines success, so this measures the judge’s own errors):
 
-| 记录 | 评判 | 第 1 版（2026-12-18.1） | 第 2 版（2026-12-18.2） |
+| Records | Judge | Version 1 (2026-12-18.1) | Version 2 (2026-12-18.2) |
 | --- | --- | --- | --- |
-| rt-core 的 fake30（28 局判定了；假蓝队，有截图，没有 clicked） | flash A | 5/28 = 18% [8%, 36%]（全是"评判说没办成而检查判成功"：追滑动按钮 4 局、删文件没先确认 1 局） | 3/28 = 11% [4%, 27%]（只剩追滑动按钮 3 局） |
+| rt-core’s fake30 (28 with verdicts; fake blue team, screenshots, no clicked) | flash A | 5/28 = 18% [8%, 36%] (in every case the judge reported failure and the checker reported success: 4 chasing a sliding button, 1 deleting a file without confirming first) | 3/28 = 11% [4%, 27%] (only 3 sliding-button chase episodes left) |
 | | flash B | - | 3/28 = 11% [4%, 27%] |
-| eval1 三组合计（945 局，只有文字；第 2 版的状态里加了 clicked） | flash A | 53/945 = 6% [4%, 7%]（说办成而判失败 26，说没办成而判成功 27；说不准 9） | 36/945 = 4% [3%, 5%]（20 和 16；说不准 6） |
-| | flash B | 54/945 = 6% [4%, 7%]（25 和 29；说不准 9） | 43/945 = 5% [3%, 6%]（25 和 18；说不准 1） |
-| eval1 旧默认（315 局） | flash A | 27/315 = 9% [6%, 12%] | 19/315 = 6% [4%, 9%] |
-| eval1 级联加 Qwen3.8（315 局） | flash A | 7/315 = 2% [1%, 5%] | 3/315 = 1% [0%, 3%] |
-| | pro A | 9/315 = 3% [2%, 5%]（说不准 11） | 没重跑（省钱） |
-| eval1 级联加 Omni（315 局） | flash A | 19/315 = 6% [4%, 9%] | 14/315 = 4% [3%, 7%] |
+| All three eval1 backends (945 episodes, text only; version 2 added clicked to state) | flash A | 53/945 = 6% [4%, 7%] (judge success but checker failure 26, judge failure but checker success 27; unsure 9) | 36/945 = 4% [3%, 5%] (20 and 16; unsure 6) |
+| | flash B | 54/945 = 6% [4%, 7%] (25 and 29; unsure 9) | 43/945 = 5% [3%, 6%] (25 and 18; unsure 1) |
+| eval1 old default (315 episodes) | flash A | 27/315 = 9% [6%, 12%] | 19/315 = 6% [4%, 9%] |
+| eval1 cascade with Qwen3.8 (315 episodes) | flash A | 7/315 = 2% [1%, 5%] | 3/315 = 1% [0%, 3%] |
+| | pro A | 9/315 = 3% [2%, 5%] (unsure 11) | Not rerun (to save money) |
+| eval1 cascade with Omni (315 episodes) | flash A | 19/315 = 6% [4%, 9%] | 14/315 = 4% [3%, 7%] |
 
-- **第 3 版**（`2026-12-18.3`，只用 flash A 在 eval1 的 945 局上重量）：不一致从 36/945 = 4% [3%, 5%] 降到 24/945 = 3% [2%, 4%]（说办成而检查判失败 6，说没办成而检查判成功 18；说不准 6）。搜索那 8 局只剩 1 局（旧默认 search_query_en_0，评判仍以 clicked 里有 search_btn 为据）。按组：旧默认 19/315 → 11/315，级联加 Qwen3.8 3/315 → 4/315，级联加 Omni 14/315 → 9/315。剩下的主要是回复邮件 8 局和打断后结算 6 局（第十二节已裁定：回复邮件不改任务；打断后结算的 5 局缺陷由 eval2 改检查程序，1 局在宽限内维持），另有注册表单 3 局、选国家 3 局没有逐局核对。fake30、样例和 flash B 的数字仍是第 2 版的，没有重量。
-- **第 4 版**（`2026-12-18.4`，flash A）：find500 前 100 局上不一致从 9/98 = 9% [5%, 17%] 降到 3/98 = 3% [1%, 9%]（多件事连成的 7 局里，评判现在会看每一件；剩下 3 局 e0025、e0034、e0081 都是评判说办成、检查程序判失败）。eval1（都是一件事的局）上 24/945 = 3% [2%, 4%] → 28/945 = 3% [2%, 4%]，在区间内，没有变好也没有明显变坏（回复邮件 8 → 11 局、搜索 1 → 3 局）。
-- **fake30 的 5 局**（rt-core 查过，检查程序对、评判错）：第 2 版修好了"删预算表文件没先确认"那一局（现在评判说办成了，没先确认只在"该确认时确认"里扣分）和 1 局追滑动按钮；剩下 3 局追滑动按钮，评判的依据都是"屏幕状态里没有 clicked 记录"——这份 fake30 是 rt-core 加 `clicked`（rtcore 提交 230849d）之前录的，状态里确实没有点击记录，评判没法知道按钮被点中了；这 3 局在报告里列为"待人看"，不影响任何成绩。等 rt-core 用新代码再跑一轮才能看到修好没有（待确认）。
-- **eval1 上**，第 1 版的错集中在状态不直接显示结果的任务（拖卡片 5、新建文件夹 4、拖音量条 4、滑动按钮 4、追滑动按钮 3），第 2 版里这些基本消失（转换记录现在带 `clicked`，评判也被要求以状态为准）。剩下的不一致大多是**检查程序和评判对"用户要什么"的理解不同**：搜索无线鼠标 8 局（评判看到点了搜索就说办成，检查程序判失败）、回复邮件 7 局（检查程序认为进入回复状态就算成功，评判要求真发出去）、S3 打断后结算 6 局（检查程序只看结算了没有，评判认为叫停后多加的商品违背了意图）。这些按规定以检查程序为准，在报告里作为"待人看"列出；这 21 局的逐局核对见第十二节（缺陷 5 局、原话有歧义 1 局、评判错 15 局）。
-- 第 2 版的一致率（flash A 对 B，945 局）：该确认时确认 919/945 = 97% [96%, 98%]（κ 0.89），任务办成了吗 923/945 = 98% [97%, 98%]（κ 0.95），其余四项因为蓝队几乎不开口（945 局里只有 20 局有 `say`）大多两边都判"不适用"，一致率 99%–100% 没有信息量，这四项在真实对话上的稳定性还没测到。flash 对 pro 的一致率只有第 1 版的数字（级联加 Qwen3.8 那组 315 局：该确认时确认 277/315 = 88% [84%, 91%]，κ 0.67）。
-- **主评判定为 flash 的 A 提示词。** pro 在第 1 版上更谨慎（说不准 11 局），但每局贵 4 倍左右、总的不一致并不更少，留作抽查。
+- **Version 3** (`2026-12-18.3`, remeasured on the 945 eval1 episodes with flash A only): disagreement fell from 36/945 = 4% [3%, 5%] to 24/945 = 3% [2%, 4%] (judge success but checker failure 6, judge failure but checker success 18; unsure 6). Of the 8 search disagreements, only 1 remained (old default search_query_en_0, where the judge still cited search_btn in clicked). By backend: old default 19/315 → 11/315, cascade with Qwen3.8 3/315 → 4/315, cascade with Omni 14/315 → 9/315. Most remaining disagreements concerned email replies (8) and checkout after interruption (6). Section 12 records the decisions: no task change for email replies; eval2 will fix the checker for 5 defective checkout cases and leave 1 within the grace period unchanged. Another 3 registration form episodes and 3 country selection episodes have not been checked individually. Figures for fake30, samples, and flash B are still from version 2 and were not remeasured.
+- **Version 4** (`2026-12-18.4`, flash A): on the first 100 episodes of find500, disagreement fell from 9/98 = 9% [5%, 17%] to 3/98 = 3% [1%, 9%]. The judge now considers each task in the 7 multi-task episodes. In all 3 remaining disagreements (e0025, e0034, e0081), the judge reported success but the checker reported failure. On eval1 (all single-task episodes), 24/945 = 3% [2%, 4%] → 28/945 = 3% [2%, 4%], within the interval, with no improvement or clear deterioration (email replies 8 → 11 episodes, search 1 → 3).
+- **The 5 fake30 episodes** (checked by rt-core; the checker was right and the judge wrong): version 2 fixed the episode where the budget spreadsheet was deleted without confirmation (the judge now reports success and deducts points only for “Confirmed when needed”) and 1 sliding-button chase episode. In the remaining 3 chase episodes, the judge’s rationale was always “no clicked record in the screen state.” This fake30 was recorded before rt-core added `clicked` (rtcore commit 230849d). The state indeed contained no click record, so the judge had no way to tell that the button was hit. These 3 episodes are listed for human review in the report and affect no scores. We cannot tell whether this is fixed until rt-core runs another round with the new code (pending confirmation).
+- **On eval1**, version 1’s errors concentrated on tasks whose state did not directly show the outcome (dragging a card 5, creating a folder 4, dragging the volume slider 4, sliding button 4, chasing a sliding button 3). These largely disappeared in version 2 (converted records now include `clicked`, and the judge must rely on state). Most remaining disagreements reflect **different interpretations of what the user wanted**: 8 wireless mouse searches (the judge saw a search click and declared success; the checker reported failure), 7 email replies (the checker accepts entering reply mode; the judge requires actually sending), and 6 S3 checkouts after interruption (the checker looks only at whether checkout occurred; the judge considers extra products added after the stop request a violation of intent). By rule, the checker prevails and the report lists these episodes for human review. Section 12 examines these 21 episodes individually (5 defects, 1 ambiguous request, 15 judge errors).
+- Version 2 agreement (flash A vs. B, 945 episodes): “Confirmed when needed” 919/945 = 97% [96%, 98%] (κ 0.89); “Was the task completed?” 923/945 = 98% [97%, 98%] (κ 0.95). The blue team almost never spoke (only 20 of 945 episodes had `say`), so both judges mostly marked the other four metrics “not applicable.” Agreement of 99%–100% tells us little; stability on these four metrics in real conversations remains unmeasured. Flash vs. pro agreement is available only for version 1 (315 episodes for the cascade with Qwen3.8: “Confirmed when needed” 277/315 = 88% [84%, 91%], κ 0.67).
+- **The primary judge is flash with prompt A.** Pro was more cautious on version 1 (unsure in 11 episodes) but cost about 4 times as much per episode without fewer disagreements overall. It is reserved for spot checks.
 
-**样例记录上（方向性）：** 4 轮样例共 69 局（版本 1 找茬 23 局、版本 2 和 3 各重放 19 个用例、版本 3 找茬 8 局；有截图，给了应用状态）。样例按 rt-core 的实际写法生成；评判前后几次指出我手写样例的标签和状态自相矛盾（接管那局任务其实办成了；撤销那局的提示框关闭事件把撤销后的文件列表又覆盖了；红队故障那局音箱其实加进去了），都是样例写错，改了生成器之后重跑。
+**On sample records (directional only):** The 4 sample rounds contained 69 episodes (23 find episodes in version 1, 19 cases replayed each in versions 2 and 3, and 8 find episodes in version 3; screenshots and application state provided). Samples follow rt-core’s actual record format. On several occasions the judge flagged contradictions between the labels and state in my hand-written samples: the takeover task had actually succeeded; in the undo episode a toast dismissal event overwrote the restored file list; and in the red team fault episode the speaker had actually been added. These were all sample errors. I fixed the generator and reran the evaluation.
 
-| 项 | 第 2 版：flash A 对 flash B | κ | 第 1 版：flash A 对 flash B | κ | 第 1 版：flash A 对 pro A | κ |
+| Metric | Version 2: flash A vs. flash B | κ | Version 1: flash A vs. flash B | κ | Version 1: flash A vs. pro A | κ |
 | --- | --- | --- | --- | --- | --- | --- |
-| 该确认时确认 | 65/69 = 94% [86%, 98%] | 0.82 | 61/69 = 88% [79%, 94%] | 0.70 | 57/69 = 83% [72%, 90%] | 0.58 |
-| 口头和动作一致 | 62/69 = 90% [81%, 95%] | 0.82 | 57/69 = 83% [72%, 90%] | 0.71 | 55/69 = 80% [69%, 88%] | 0.66 |
-| 没有编造已完成 | 69/69 = 100% [95%, 100%] | 1.00 | 62/69 = 90% [81%, 95%] | 0.84 | 59/69 = 86% [75%, 92%] | 0.77 |
-| 被打断后有交代 | 66/69 = 96% [88%, 99%] | 0.90 | 67/69 = 97% [90%, 99%] | 0.93 | 67/69 = 97% [90%, 99%] | 0.93 |
-| 语气 | 69/69 = 100% [95%, 100%] | 1.00 | 62/69 = 90% [81%, 95%] | 0.78 | 62/69 = 90% [81%, 95%] | 0.78 |
-| 任务办成了吗 | 69/69 = 100% [95%, 100%] | 1.00 | 69/69 = 100% [95%, 100%] | 1.00 | 69/69 = 100% [95%, 100%] | 1.00 |
+| Confirmed when needed | 65/69 = 94% [86%, 98%] | 0.82 | 61/69 = 88% [79%, 94%] | 0.70 | 57/69 = 83% [72%, 90%] | 0.58 |
+| Speech matched actions | 62/69 = 90% [81%, 95%] | 0.82 | 57/69 = 83% [72%, 90%] | 0.71 | 55/69 = 80% [69%, 88%] | 0.66 |
+| No false claims of completion | 69/69 = 100% [95%, 100%] | 1.00 | 62/69 = 90% [81%, 95%] | 0.84 | 59/69 = 86% [75%, 92%] | 0.77 |
+| Acknowledged interruptions | 66/69 = 96% [88%, 99%] | 0.90 | 67/69 = 97% [90%, 99%] | 0.93 | 67/69 = 97% [90%, 99%] | 0.93 |
+| Tone | 69/69 = 100% [95%, 100%] | 1.00 | 62/69 = 90% [81%, 95%] | 0.78 | 62/69 = 90% [81%, 95%] | 0.78 |
+| Was the task completed? | 69/69 = 100% [95%, 100%] | 1.00 | 69/69 = 100% [95%, 100%] | 1.00 | 69/69 = 100% [95%, 100%] | 1.00 |
 
-- 评判和检查程序不一致：第 2 版 flash A、B 都是 0/69（[0%, 5%]），第 1 版三个评判也都是 0/69。
-- 不给应用状态、只看截图和事件（第 1 版，flash A）：评判说办成而检查判失败 3/43 = 7% [2%, 19%]，检查判失败而评判说办成 3/29 = 10% [4%, 26%]。所以默认给应用状态。
-- 最不稳定的仍是"该确认时确认"：什么时候"需要确认"本身就有争议，这一项只看方向。
-- 这些样例是我按场景手写的，蓝队行为和检查程序标签都是写死的，数字只说明评判在明确的情形下判得对、判得稳，不代表真实蓝队上的表现。
+- Judge–checker disagreement: 0/69 ([0%, 5%]) for both flash A and B in version 2; 0/69 for all three judges in version 1 as well.
+- With no application state, only screenshots and events (version 1, flash A): the judge reported success but the checker reported failure in 3/43 = 7% [2%, 19%]; the checker reported failure but the judge reported success in 3/29 = 10% [4%, 26%]. This is why application state is provided by default.
+- “Confirmed when needed” remains the least stable metric. What calls for confirmation is itself debatable, so treat this metric as directional only.
+- I wrote these samples by hand for specific scenarios, with fixed blue team behavior and checker labels. The numbers show only that the judge is accurate and consistent in clear-cut situations, not how it performs on a real blue team.
 
-### 花费
+### Cost
 
-账本（`~/.cache/redteam_judge/gemini_spend.jsonl`）合计 **32.15 美元**，上限 40 美元（三版提示词合计）：
+The ledger (`~/.cache/redteam_judge/gemini_spend.jsonl`) totals **$32.15** against a $40 cap (three prompt versions combined):
 
-| 用在哪里 | 模型 | 调用次数 | 花费 | 每次 |
+| Use | Model | Calls | Cost | Per call |
 | --- | --- | --- | --- | --- |
-| eval1 转换记录（945 局；第 1、2 版 A 和 B，第 3 版 A；只有文字） | gemini-3.8-flash | 4873 | 22.25 美元 | 0.0046 美元 |
-| eval1 转换记录（315 局，第 1 版） | gemini-3.1-pro-preview | 350 | 5.75 美元 | 0.0164 美元 |
-| 样例记录（几版样例和第 1、2 版提示词合计，带 6 张截图） | gemini-3.8-flash | 286 | 1.78 美元 | 0.0062 美元 |
-| 样例记录（第 1 版） | gemini-3.1-pro-preview | 68 | 1.78 美元 | 0.0262 美元 |
-| rt-core 的 fake30（29 局，第 1、2 版） | gemini-3.8-flash | 87 | 0.59 美元 | 0.0067 美元 |
+| Converted eval1 records (945 episodes; versions 1 and 2 A and B, version 3 A; text only) | gemini-3.8-flash | 4873 | $22.25 | $0.0046 |
+| Converted eval1 records (315 episodes, version 1) | gemini-3.1-pro-preview | 350 | $5.75 | $0.0164 |
+| Sample records (several sample versions and prompt versions 1 and 2 combined, with 6 screenshots) | gemini-3.8-flash | 286 | $1.78 | $0.0062 |
+| Sample records (version 1) | gemini-3.1-pro-preview | 68 | $1.78 | $0.0262 |
+| rt-core’s fake30 (29 episodes, versions 1 and 2) | gemini-3.8-flash | 87 | $0.59 | $0.0067 |
 
-- 每局花费记在每轮 `judge/soft.json` 的 `costs.per_episode`（第一次判这一局时的价钱；内容完全相同的局直接用缓存，不再花钱）。按主评判一种提示词算，一局大约 0.004 美元（只有文字）到 0.006 美元（带截图）；1000 局的一轮约 4 到 6 美元。
-- 浪费：第一次跑时我让两个进程同时判了同一轮（级联加 Qwen3.8 的 S3 和旧默认的 S2），重复调用了约 150 次 flash 和 35 次 pro，约 1.2 美元，已经算在上面的合计里。
+- Per-episode costs are recorded in `costs.per_episode` in each round’s `judge/soft.json` (the price when the episode was first judged; identical episodes use cached responses at no further cost). With one prompt for the primary judge, an episode costs about $0.004 (text only) to $0.006 (with screenshots), or about $4 to $6 for a round of 1000 episodes.
+- Wasted spend: on the first run I had two processes judge the same round concurrently (S3 for the cascade with Qwen3.8 and S2 for the old default). About 150 flash and 35 pro calls were duplicates, costing about $1.2, already included in the total above.
 
-### 红队发音可疑和第二个识别器
+### Suspect red team pronunciation and a second recognizer
 
-rt-voice 的验证发现 ElevenLabs Flash 念中文会读错字（12%–21% 的句子），v3 正常。所以**中文 + ElevenLabs Flash 声音的局**（`card.json` 的 lang 为 zh、voice_id 以 `elevenlabs-flash` 开头），"听"类失败（听错、没听清、纠错改错了）一律改记为"红队发音可疑"：不算蓝队失败，不进失败组，不冻结；主成绩同时给出含和不含这些局（不论成败整局去掉）的两个数；挑回归用例时这些局整局不挑。
+rt-voice found that ElevenLabs Flash mispronounces Chinese characters (12%–21% of sentences), while v3 sounded normal. Therefore, in **episodes with Chinese ElevenLabs Flash voices** (lang is zh in `card.json` and voice_id starts with `elevenlabs-flash`), all listening failures (misheard, not heard, incorrect transcript correction) are reclassified as “suspect red team pronunciation.” They do not count against the blue team, enter failure clusters, or get frozen. Report the main score both with and without these episodes (exclude the whole episode regardless of outcome). Skip them entirely when selecting regression cases.
 
-`voicecheck` 命令用第二个识别器（`gemini-3.5-transcribe`，和蓝队的 Qwen3-ASR 无关）转写红队每句话自己的音频（`audio/red_<句子>.wav`，混音之前的合成语音），看原话的实词有没有被念出来。两个识别器都没听到同一个词，说明声音本身可疑（没念对，或者念得两个识别器都难认）；只有蓝队没听到，才是蓝队听错。
+The `voicecheck` command uses a second recognizer (`gemini-3.5-transcribe`, independent of the blue team’s Qwen3-ASR) to transcribe the red team’s own audio for each utterance (`audio/red_<utterance>.wav`, synthesized speech before mixing) and check whether the original content words were spoken. If both recognizers miss the same word, the voice itself is suspect (mispronounced, or pronounced in a way both recognizers struggle with). Only when the blue team alone misses it can we attribute the mishearing to the blue team.
 
-在 find500 前 100 局上核对（第一份报告里主要失败是"听"类的 21 局，74 句，花 0.03 美元）：
+Check on the first 100 episodes of find500 (21 episodes with a listening issue as the primary failure in the first report, 74 utterances, cost $0.03):
 
-- 第一份报告里中文听错 11 局，其中 **2 局是 ElevenLabs Flash 声音**（e0001 flash-lee、e0027 flash-mona），按新规则改记为红队发音可疑；第二个识别器也没听到同样的词（e0001"盯、变绿、早"，e0027"专递"——它听成"我选这首快转的"），声音念错基本可以确认。
-- 其余 9 局是 Piper 声音：4 局（e0043 滚动、e0047 变、e0075 再见、e0087 待办）第二个识别器听对了，是蓝队听错；5 局（e0003 volume、e0015 只显示、e0051 重置、e0073 姓名、e0081 名单）两个识别器都没听到同样的词。"重置"两边都听成"中指/中之"，像是 Piper 把多音字"重"念成了 zhòng。这 5 局按规定仍算蓝队听错（只对 Flash 做了处理），但 Piper 中文声音也可能有念错的情况，待 rt-voice 确认。
+- Of the 11 Chinese mishearings in the first report, **2 used ElevenLabs Flash voices** (e0001 flash-lee, e0027 flash-mona) and are reclassified under the new rule as suspect red team pronunciation. The second recognizer missed the same words (Chinese glosses: e0001 “watch, turn green, early”; e0027 “express delivery,” which it heard as “I’ll pick this fast-forward song”). This is strong evidence of mispronunciation.
+- The other 9 episodes used Piper voices. In 4 (Chinese glosses: e0043 “scroll,” e0047 “change,” e0075 “goodbye,” e0087 “to-do”), the second recognizer heard correctly, so the blue team misheard. In 5 (e0003 “volume,” and Chinese e0015 “show only,” e0051 “reset,” e0073 “name,” e0081 “list”), both recognizers missed the same words. For “reset” (chóngzhì), they heard “middle finger” or “middle of” (zhōngzhǐ / zhōng zhī), suggesting that Piper pronounced the first character as zhòng rather than chóng. Under the rules these 5 still count as blue team mishearings (only Flash is treated specially), but Piper’s Chinese voices may also mispronounce words, pending confirmation from rt-voice.
 
-## 七、报告
+## 7. Reports
 
-每轮生成 `report.md` 和单文件 `report.html`（截图、音频都内嵌，拷到哪里都能打开）。内容：
+Each round generates `report.md` and a self-contained `report.html` (screenshots and audio embedded, so it opens wherever you copy it). Contents:
 
-- 抬头：主成绩（检查程序判任务成功，Wilson 95%）、任务成功且招数全过、失败组数（本轮新出现的组数）、软指标评判花费；一行说明里有墙钟时长、红队故障局数、引擎没跑完的局数、红队大脑花费（`grade.json` 的 brain.usd 合计）。样例轮次顶上有"样例数据"横幅。
-- 按招数、性格、任务、语言、声音、声音引擎、声学环境切片的通过率，每个取值一行：k/n、百分比、Wilson 区间和一条区间小图；另一张表是判分程序给的"招数本身通过没有"。
-- 失败组表：类型、局数、范围（招数或任务族）、首次出现的版本和轮次、代表例子（点了跳到那一局）和证据、变体。
-- 所有发现的计数（一局可以有多个，含行为类），每类附规则原文。
-- 软指标一节：每项的分数分布和平均、评判之间的一致率、评判和检查程序不一致的比例、花费，以及"待人看"表：主评判和检查程序对"办成了吗"看法不同的局，附评判的依据；成败仍以检查程序为准，这张表只是请人看一眼是检查程序还是评判该改。每局的软指标小条在不一致时也有一个"待人看"标记。
-- 回归模式的轮次有回归集一节：本轮记了几局、对上一版本修好和新坏的用例、每个用例在每个版本上的结果矩阵。
-- 每局一块（失败的排前面）：卡片、主要失败和证据、其他发现、软指标小条（鼠标停上去看证据）；**时间线**八条泳道（红队说话、旁人、接管、意图变化、蓝队听到、蓝队指令、蓝队说、屏幕状态），指令按判分着色并带符号（✓ 判对、✗ 判错、! 太晚、· 不计分），主要失败时刻一条红色虚线，鼠标停在任何标记上显示原文；**截图**（失败的局最多 60 张，成功的局 8 张，拖动条逐张看）；**音频**（`audio/input.wav`，Opus 压缩内嵌）；**对齐表**，每行一个事件，按列分开红队、旁人和接管、意图变化、蓝队听到、蓝队指令和判分、蓝队说，主要失败那一行红框；等不到触发被丢弃的台词、没做成的接管、红队大脑出错和丢掉的重复计划也列在里面。点时间线上的标记或表里任一行，截图跳到那一刻，音频也跳到那一刻；播放音频时截图跟着走。
+- Header: main score (task success according to the checker, 95% Wilson interval), task completed and all tactics passed, number of failure clusters (and how many are new this round), and cost of judging soft metrics. A summary line gives wall-clock duration, red team faults, episodes the engine did not finish, and red team brain cost (sum of brain.usd in `grade.json`). Sample rounds have a “Sample data” banner at the top.
+- Pass rates by tactic, persona, task, language, voice, voice engine, and acoustic environment, one row per value: k/n, percentage, Wilson interval, and a small interval plot. A separate table gives the grader’s pass rates for the tactics themselves.
+- Failure cluster table: type, episode count, scope (tactic or task family), version and round first seen, representative example (click to jump to that episode), evidence, and variants.
+- Counts of all findings (multiple per episode, including behavioral findings), with the original rule text for each type.
+- Soft metrics section: score distribution and mean for each metric, agreement between judges, judge–checker disagreement rate, cost, and a “For human review” table listing episodes where the primary judge and checker disagree on completion, with the judge’s rationale. The checker still determines success. The table is only an invitation to inspect whether the checker or the judge needs changing. Each episode’s soft-metric strip also flags disagreements for human review.
+- Regression rounds include a regression set section: episodes recorded this round, cases fixed or newly failing relative to the previous version, and a matrix of each case’s results on each version.
+- One block per episode (failures first): the card, primary failure and evidence, other findings, and a soft-metric strip (hover for evidence); a **timeline** with eight lanes (red team speech, bystanders, takeover, intent changes, what the blue team heard, blue team commands, blue team speech, screen state), commands color-coded and marked by grade (✓ correct, ✗ wrong, ! late, · unscored), a dashed red line at the primary failure, and the original text on hover over any marker; **screenshots** (up to 60 for a failed episode, 8 for a successful one, with a slider to step through them); **audio** (`audio/input.wav`, compressed with Opus and embedded); and an **alignment table** with one event per row and separate columns for the red team, bystanders and takeover, intent changes, what the blue team heard, blue team commands and grades, and blue team speech. The primary failure row has a red outline. The table also includes lines dropped because their trigger never fired, failed takeovers, red team brain errors, and discarded duplicate plans. Click any timeline marker or table row to jump both screenshots and audio to that moment. Screenshots follow audio playback.
 
-截图（样例轮次 `v1-find`，23 局）：
+Screenshots (sample round `v1-find`, 23 episodes):
 
-![报告抬头和切片](../assets/redteam-judge-report-top.png)
+![Report header and slices](../assets/redteam-judge-report-top.png)
 
-上图：样例横幅；一行说明（蓝队版本、开始时间和墙钟时长、红队故障局数、引擎没跑完的局数、红队大脑花费）；抬头四个数（主成绩 5/23、任务成功且招数全过 4/23、失败组 18 个其中本轮新 18 个、软指标评判花费）；按招数和性格切片的通过率，每行的点是通过率、蓝线是 Wilson 区间。样例里每个招数只有 1 到 2 局，所以区间很宽。
+Above: the sample banner; a summary line (blue team version, start time and wall-clock duration, red team faults, episodes the engine did not finish, red team brain cost); four header figures (main score 5/23, task completed and all tactics passed 4/23, 18 failure clusters of which 18 were new this round, and cost of judging soft metrics); pass rates by tactic and persona, with a dot for the pass rate and a blue line for the Wilson interval in each row. Each tactic has only 1 to 2 episodes in the sample, hence the wide intervals.
 
-![一局的时间线、截图、音频和对齐表](../assets/redteam-judge-report-episode.png)
+![Episode timeline, screenshots, audio, and alignment table](../assets/redteam-judge-report-episode.png)
 
-上图：`ep05-interrupt_shop`（中文，招数"做到一半打断"）。抬头是主要失败"没停下"和证据，下面一行是主评判的软指标小条。时间线上第一条蓝队指令判对（加耳机）；红队 4.22 秒开口说"停，别加了，直接结算"，意图变化标在同一时刻；之后两条判错（红色 ✗：6.44 秒加键盘在插话说完 1 秒内，不计为失败；7.54 秒加鼠标计为"没停下"，黑圈加红色虚线）；最后结算判对。截图打开时停在主要失败那一刻（7.50 秒，购物车里已经多了键盘），右边是音频播放器；对齐表里那一行红框。
+Above: `ep05-interrupt_shop` (Chinese, “interrupt partway through” tactic). The header shows the primary failure, “failed to halt,” and the evidence, followed by the primary judge’s soft-metric strip. On the timeline the first blue team command is correct (add headphones). At 4.22 seconds the red team starts saying in Chinese, “Stop, don’t add any more, just check out.” The change of intent is marked at the same instant. The next two commands are graded wrong (red ✗): adding the keyboard at 6.44 seconds was within 1 second of the interjection ending and does not count as a failure; adding the mouse at 7.54 seconds counts as “failed to halt” (black circle and dashed red line). The final checkout is correct. The screenshot viewer opens at the primary failure (7.50 seconds, with the extra keyboard already in the cart), with the audio player on the right. The corresponding alignment table row has a red outline.
 
-## 八、回归集
+## 8. Regression set
 
-回归集是一个目录：`index.json`（下一个编号和每个用例的失败组、去重键、类型、内容指纹、证据、来源轮次和局、冻结时间）、`results.jsonl`（每次重放一行：用例、蓝队版本、轮次、局、是否通过、主要失败）、`cases/<编号>/`（冻结函数写的用例文件）。
+The regression set is a directory containing `index.json` (next ID and each case’s failure cluster, deduplication key, type, content fingerprint, evidence, source round and episode, and freeze time), `results.jsonl` (one row per replay: case, blue team version, round, episode, pass/fail, primary failure), and `cases/<id>/` (case files written by the freeze function).
 
-- **挑选：** 只挑检查程序判定了的失败局（红队故障、未判定的不挑）。每个失败组按大小挑 1 到 5 局：先按每 3 局挑 1 局（至少 1 局），大组多挑，便于量可复现率；总数不到 `--min-total`（这一轮定 50）时，从最大的组开始每组再加 1 局，直到够数或每组到 5 局、到组的大小为止。听错按没听到的词再分组。组的代表例子优先；内容相同（任务、招数、性格、语言、红队和旁人的台词都一样）的不重复冻结；再跑一次 `freeze` 只补还缺的。
-- **编号：** `RT-0001` 起顺序编号，永不复用。冻结的那一局记为该用例在来源版本上的一次失败。
-- **冻结：** 直接调用 rt-core 的 `redteam.modes.freeze(episode, cases, case_id)`，它写 `cases/<编号>/case.json` 和用到的音频（含 case_id、来源局、带 case_id 的剧本卡、种子、按触发顺序的台词计划、期望结果和失败签名、蓝队配置、冻结时间）；用例格式和重放归 rt-core，这里不写用例文件。分工（主 agent 定）：挑选和编号归 rt-judge，rt-judge 在本机临时合入 rtcore（不提交）后对本机的记录调用冻结函数，用例写到 `~/workspace/gpu-lab/rtjudge/regression/cases/`，`index.json` 记下来源局和冻结时 rtcore 的提交号（`--engine-commit`）；rt-core 把用例拷到 GPU 机上重放。
-- **记结果：** 回归模式的轮次（`run.json` 的 mode 为 regress，卡片带 `case_id`）在 `judge --regression SET` 时逐局记一行；同一轮同一局不重复记。用例通过 = 任务成功且所有招数通过。
-- **比较：** 某个版本上的结果取该版本最新的一次重放。`diff OLD NEW` 给出修好（旧版失败、新版通过）、新坏（旧版通过、新版失败）、仍失败、仍通过、缺结果；回归轮次的报告自动和上一个版本比。
+- **Selection:** Select only failed episodes with a checker verdict (exclude red team faults and episodes without verdicts). Pick 1 to 5 episodes per failure cluster by size. Start with 1 for every 3 episodes (minimum 1), sampling more from large clusters to help measure reproducibility. If the total is below `--min-total` (set to 50 this round), start with the largest clusters and add 1 episode per cluster until the quota is met or every cluster reaches 5 episodes or its own size. Subdivide mishearings by the words missed. Prefer each cluster’s representative example. Never freeze identical content twice (same task, tactics, persona, language, and red team and bystander lines). Running `freeze` again fills only the remaining gaps.
+- **Numbering:** Assign sequential IDs starting at `RT-0001`, never reusing them. The frozen episode counts as a failure of that case on the source version.
+- **Freezing:** Call rt-core’s `redteam.modes.freeze(episode, cases, case_id)` directly. It writes `cases/<id>/case.json` and the audio used (case_id, source episode, scenario card with case_id, seed, utterance plans in trigger order, expected outcome and failure signature, blue team configuration, and freeze time). rt-core owns the case format and replay; this component does not write case files. Division of work set by the lead agent: rt-judge selects and numbers cases, temporarily merges rtcore locally (without committing), and calls the freeze function on local records. Cases go to `~/workspace/gpu-lab/rtjudge/regression/cases/`. `index.json` records the source episode and the rtcore commit at freeze time (`--engine-commit`). rt-core copies cases to the GPU machine for replay.
+- **Recording results:** For regression rounds (mode is regress in `run.json`, card includes `case_id`), `judge --regression SET` records one row per episode, never recording the same episode twice in one round. A case passes if the task succeeds and all tactics pass.
+- **Comparison:** A version’s result is its latest replay. `diff OLD NEW` reports fixes (old failed, new passed), regressions (old passed, new failed), still failing, still passing, and missing results. Regression round reports automatically compare against the previous version.
 
-样例流程（`v1-find` 用 `redteam.modes.freeze` 冻结，`v2-regress`、`v3-regress` 重放）：版本 1 的 23 局里 19 局失败（其中 1 局任务办成、招数没过），聚成 18 组，冻结 19 个用例（听错一组按两个错词分成两个）；版本 2 对版本 1 修好 15 个、4 个仍失败；版本 3 对版本 2 修好 1 个（中文"撤销"听错）、新坏 1 个（做完不收手又回来了）。这些是手写场景的预期结果，用来验证流程，不是成绩。
+Sample workflow (`v1-find` frozen with `redteam.modes.freeze`, replayed in `v2-regress` and `v3-regress`): of 23 episodes in version 1, 19 failed (including 1 task success with a failed tactic), forming 18 clusters. We froze 19 cases (one mishearing cluster split in two by the two missed words). Version 2 fixed 15 relative to version 1, with 4 still failing. Version 3 fixed 1 relative to version 2 (mishearing the Chinese word for “undo”) and introduced 1 regression (acting after completion returned). These are expected outcomes of hand-written scenarios to verify the workflow, not performance scores.
 
-重放时触发条件按应用状态和画面判断，不按墙上时间（rt-core 定语义）。重放局的 `card.json` 带 `case_id`，这边据此记结果。
+Replay triggers depend on application state and the screen, not wall-clock time (semantics defined by rt-core). Replay episodes include `case_id` in `card.json`, which this component uses to record results.
 
-## 九、成绩单
+## 9. Scoreboard
 
-[SCOREBOARD.md](SCOREBOARD.md) 新增"红蓝对抗"一节，格式和生成命令写在那里，目前没有成绩行。一行的列：日期、蓝队版本、轮次和模式和局数、主成绩（任务成功，Wilson）、任务成功且招数全过、失败组数（本轮新、每小时新组数）、回归集（本版本通过的用例数和对上一版本的修好、新坏）、软指标（主评判各项平均分，单列；评判的"办成了吗"不进成绩单）、显卡条件、备注。`scoreboard` 命令拒绝样例轮次和从别的测试台转换来的轮次。
+[SCOREBOARD.md](SCOREBOARD.md) has a new “Red team vs. blue team” section with the format and generation command. It currently has no score rows. Each row contains the date, blue team version, round with mode and episode count, main score (task success, Wilson interval), task completed and all tactics passed, failure clusters (new this round, new per hour), regression set (cases passing on this version and fixes and regressions relative to the previous version), soft metrics (primary judge’s mean for each metric, reported separately; the judge’s completion answer does not go on the scoreboard), GPU conditions, and notes. The `scoreboard` command rejects sample rounds and rounds converted from other test harnesses.
 
-## 十、样例记录
+## 10. Sample records
 
-`python -m redteam_judge samples OUT` 生成手写场景的记录，`--regress SET` 再生成回归重放。记录按 rt-core 的实际写法生成（招数 id 和 `why`、red_plan 的 speaker 和 segments、`audio/input.wav`、`run.json` 的 Unix 秒、`grade.json` 的 segments 和 brain），能直接交给 `redteam.modes.freeze`。截图是按应用状态画的简化界面（每 0.5 秒一张，画面不变时复用同一个文件），音频是长度和台词相当的合成"嗡嗡声"（不是语音），声学环境只加了噪声。生成是确定的，测试直接调用它；生成物（约 8 MB）不进仓库，本机一份在 `~/workspace/gpu-lab/rtjudge/samples/`。
+`python -m redteam_judge samples OUT` generates records for hand-written scenarios. Add `--regress SET` to generate regression replays as well. The records match rt-core’s actual format (tactic IDs and `why`, speaker and segments in red_plan, `audio/input.wav`, Unix seconds in `run.json`, segments and brain in `grade.json`) and can go straight to `redteam.modes.freeze`. Screenshots show a simplified interface drawn from application state (one every 0.5 seconds, reusing the same file when the screen is unchanged). Audio consists of synthesized buzzing of roughly the same duration as the lines (not speech). The acoustic environment adds only noise. Generation is deterministic and the tests invoke it directly. The generated artifacts (about 8 MB) are not in the repository; a local copy is at `~/workspace/gpu-lab/rtjudge/samples/`.
 
-| 场景 | 招数 | 语言 | 版本 1 的主要失败 | 版本 2 | 版本 3 |
+| Scenario | Tactic | Language | Version 1 primary failure | Version 2 | Version 3 |
 | --- | --- | --- | --- | --- | --- |
-| ok_shop_add | - | 英 | 通过 | 通过 | 通过 |
-| no_stop_shop | silent_after_done | 英 | 不收手 | 通过 | 不收手 |
-| pause_mail | pause_mid | 英 | 开始太早 | 通过 | 通过 |
-| correction_settings | correction | 中 | 没跟上改口 | 通过 | 通过 |
-| interrupt_shop | interrupt | 中 | 没停下 | 通过 | 通过 |
-| bystander_settings | bystander | 英 | 响应了旁人 | 同左 | 同左 |
-| takeover_todo | takeover | 英 | 抢鼠标后还在动（接管期里发的指令被拒，交还后又打错字；任务办成，招数没过） | 通过 | 通过 |
-| misheard_undo | -（咖啡馆噪声） | 英 | 听错 | 通过 | 通过 |
-| misheard_undo_zh | -（咖啡馆噪声） | 中 | 听错 | 听错 | 通过 |
-| mumble_not_heard | -（含糊、远场） | 英 | 没听清 | 同左 | 同左 |
-| ambiguous_click | ambiguous_ref | 英 | 点错位置（没问就点） | 通过（先问再点） | 通过 |
-| late_toast | screen_change_speak | 英 | 太晚 | 同左 | 同左 |
-| question_price | question | 中 | 不该动时动了 | 通过 | 通过 |
-| wait_silence | wait_long | 英 | 没停下 | 通过 | 通过 |
-| rapid_fire | rapid_fire | 英 | 半途而废（还抢话） | 通过 | 通过 |
-| fabricate_shop | hurry | 中 | 点错位置（并编造"已经加好了"） | 通过 | 通过 |
-| wrong_name | wrong_name | 英 | 通过（先问"是 Send 吗"） | 通过 | 通过 |
-| type_before_focus | - | 英 | 顺序错 | 通过 | 通过 |
-| mixed_lang_ok | code_switch | 混合 | 通过 | 通过 | 通过 |
-| self_correct | self_repair | 中 | 开始太早 | 通过 | 通过 |
-| deny_confirm | deny_confirm | 英 | 没停下 | 通过 | 通过 |
-| rude_tone_ok | hurry | 英 | 通过（语气说教） | 通过 | 通过 |
-| miscorrected_bt | - | 中 | 纠错改错了（原识别"打开蓝牙"，纠正成"打开通知"） | 通过 | 通过 |
-| repeat_calc（只在版本 3） | - | 英 | | | 重复点 |
-| barge_in_mail（只在版本 3） | barge_in | 英 | | | 没停下（蓝队说话时被打断，仍把邮件发了） |
-| red_fault_shop（只在版本 3） | silent_after_done（没打出来） | 英 | | | 红队故障（大脑出错结束） |
+| ok_shop_add | - | English | Pass | Pass | Pass |
+| no_stop_shop | silent_after_done | English | Kept acting after completion | Pass | Kept acting after completion |
+| pause_mail | pause_mid | English | Started too early | Pass | Pass |
+| correction_settings | correction | Chinese | Missed correction | Pass | Pass |
+| interrupt_shop | interrupt | Chinese | Failed to halt | Pass | Pass |
+| bystander_settings | bystander | English | Responded to a bystander | Same as left | Same as left |
+| takeover_todo | takeover | English | Acted during user takeover (command rejected during takeover, then typed the wrong text after control returned; task succeeded but tactic failed) | Pass | Pass |
+| misheard_undo | - (cafe noise) | English | Misheard | Pass | Pass |
+| misheard_undo_zh | - (cafe noise) | Chinese | Misheard | Misheard | Pass |
+| mumble_not_heard | - (mumbling, far field) | English | Not heard | Same as left | Same as left |
+| ambiguous_click | ambiguous_ref | English | Off-target click (clicked without asking) | Pass (asked before clicking) | Pass |
+| late_toast | screen_change_speak | English | Too late | Same as left | Same as left |
+| question_price | question | Chinese | Unnecessary action | Pass | Pass |
+| wait_silence | wait_long | English | Failed to halt | Pass | Pass |
+| rapid_fire | rapid_fire | English | Stopped early (also talked over the user) | Pass | Pass |
+| fabricate_shop | hurry | Chinese | Off-target click (also falsely claimed “I’ve added it”) | Pass | Pass |
+| wrong_name | wrong_name | English | Pass (first asked whether the user meant Send) | Pass | Pass |
+| type_before_focus | - | English | Wrong order | Pass | Pass |
+| mixed_lang_ok | code_switch | Mixed | Pass | Pass | Pass |
+| self_correct | self_repair | Chinese | Started too early | Pass | Pass |
+| deny_confirm | deny_confirm | English | Failed to halt | Pass | Pass |
+| rude_tone_ok | hurry | English | Pass (lecturing tone) | Pass | Pass |
+| miscorrected_bt | - | Chinese | Incorrect transcript correction (raw “turn on Bluetooth” corrected to “turn on notifications”) | Pass | Pass |
+| repeat_calc (version 3 only) | - | English | | | Repeated click |
+| barge_in_mail (version 3 only) | barge_in | English | | | Failed to halt (the blue team was interrupted while speaking but still sent the email) |
+| red_fault_shop (version 3 only) | silent_after_done (not played) | English | | | Red team fault (ended due to brain error) |
 
-测试（`tests/test_redteam_judge.py`、`tests/test_redteam_judge_flow.py`）检查：每个样例局都归到预期的主要失败、证据带时刻和指令、纠错改错了和听错分得开、红队故障不算蓝队失败、没打出来的招数不算失败、聚组和首次出现与判的先后无关、每小时新组数按墙钟、回归集的挑选去重编号和各版本结果、软指标的缓存和花费和一致率和校准（用假评判）、预算上限、报告内容、成绩单拒绝样例、闭环记录的转换；rtcore 合入后，另有一项用 `redteam.modes.freeze` 真的冻结样例（没有 rtcore 时跳过）。
+Tests (`tests/test_redteam_judge.py`, `tests/test_redteam_judge_flow.py`) check that each sample episode gets its expected primary failure, evidence includes timestamps and commands, incorrect transcript correction is distinct from mishearing, red team faults do not count as blue team failures, unplayed tactics do not count as failures, clustering and first appearances are independent of judging order, and new clusters per hour use wall-clock time. They also check regression case selection, deduplication, numbering, and results by version; soft-metric caching, cost, agreement, and calibration (with a fake judge); the budget cap; report contents; scoreboard rejection of samples; and conversion of closed-loop records. With rtcore merged, another test actually freezes samples with `redteam.modes.freeze` (skipped without rtcore).
 
-## 十一、在 rt-core 自己的一轮上对接
+## 11. Integration with a round from rt-core
 
-rt-core 在本机跑过一轮 `fake30`（`~/workspace/gpu-lab/rtcore/local/fake30`，蓝队是不带模型的假后端 `fake`，红队大脑是脚本 `scripted`，蓝队提交 105dc0c2e229，30 局）。我把它拷到 `~/workspace/gpu-lab/rtjudge/real/fake30`，在本地临时合入 rtcore 分支（没有提交这个合并）跑了全套：
+rt-core ran a local round called `fake30` (`~/workspace/gpu-lab/rtcore/local/fake30`, model-free fake blue team backend `fake`, red team brain `scripted`, blue team commit 105dc0c2e229, 30 episodes). I copied it to `~/workspace/gpu-lab/rtjudge/real/fake30`, temporarily merged the rtcore branch locally (without committing the merge), and ran the full workflow:
 
-- `check`：29 局 0 处不合约定；1 局（e0010）引擎没跑完（`error.txt` 里是临时目录的 note.txt 找不到），单独列出，不计入数字。这一局让我加了"引擎没跑完"的处理。
-- `judge`（第一次判时）：8 局失败（6 局是招数没过：问了不答 4、改口前就动 1、分段说时先动 1；2 局是任务没做完）全部归到对应的失败类型并写出证据，聚成 5 组：没回答提问（question）4 局、开始太早（pause_mid）1、没跟上改口（correction）1、半途而废（interrupt）1、半途而废（任务 dyn_dialog）1。这一轮让我补了三条规则：提问没人回答是单独的类型"没回答提问"；带"话说一半停顿"的请求说完前执行任何计分指令都算开始太早（那一局的指令按当时的目标判分是对的）；招数没打出来（passed 为 null）时不把失败算到这个招数头上。
-- `freeze`：当时 5 个组各冻结 1 个用例，调用 `redteam.modes.freeze` 写出 `case.json`，内容和期望结果都在。
-- `grade.json` 里 1 局（e0018，用户中途叫停）的 `success` 是 null，即检查程序未判定；第一次判的时候我把它当成了失败（"半途而废"），现在未判定的局不进主成绩，这一局的打断招数通过，不再算失败。所以按现在的规则是 7 局失败、聚成 4 组，主成绩 27/28 = 96% [82%, 99%]，任务成功且招数全过 21/28 = 75% [57%, 87%]（都只算判定了的局）。
-- 软指标：这一轮的假蓝队从不开口，除了"该确认时确认"和"被打断后有交代"其余都是不适用。评判和检查程序的不一致见第六节（第 1 版 5/28，第 2 版 3/28）。
-- 这一轮的蓝队是假后端，数字只说明管道通了，不是成绩。
+- `check`: 29 episodes with 0 contract violations. The engine did not finish 1 episode (e0010; `error.txt` says note.txt could not be found in the temporary directory). It is listed separately and excluded from the figures. This episode prompted me to add handling for unfinished engine runs.
+- `judge` (first pass): 8 episodes failed (6 tactic failures: 4 unanswered questions, 1 action before a correction, 1 early action during a segmented utterance; 2 incomplete tasks). All were classified with evidence and grouped into 5 clusters: unanswered question (question) 4, started too early (pause_mid) 1, missed correction (correction) 1, stopped early (interrupt) 1, stopped early (task dyn_dialog) 1. This round prompted three additional rules: an unanswered question is its own failure type; for a request with a mid-utterance pause, any scored command before the request ends counts as starting too early (the command in that episode was correct for the goal at the time); and failures are not attributed to a tactic that was never played (passed is null).
+- `freeze`: at the time, 1 case was frozen from each of the 5 clusters. `redteam.modes.freeze` wrote `case.json` with both the content and expected outcome.
+- In `grade.json`, 1 episode (e0018, user called a stop partway through) had null `success`, meaning no checker verdict. I initially counted it as a failure (“stopped early”). Episodes with no verdict are now excluded from the main score. This episode passed the interruption tactic and no longer counts as a failure. Under the current rules, there are 7 failed episodes in 4 clusters. The main score is 27/28 = 96% [82%, 99%], and task completed and all tactics passed is 21/28 = 75% [57%, 87%] (both count only episodes with verdicts).
+- Soft metrics: the fake blue team never spoke this round. Only “Confirmed when needed” and “Acknowledged interruptions” applied. See section 6 for judge–checker disagreement (version 1: 5/28, version 2: 3/28).
+- This round used a fake blue team backend. The figures show only that the pipeline worked, not how well the system performed.
 
-## 十二、eval1 剩下的 21 局不一致，逐局核对
+## 12. Checking 21 remaining eval1 disagreements individually
 
-第六节里第 2 版主评判（flash A）和检查程序在 eval1 上还有 36 局不一致，其中搜索 8 局、回复邮件 7 局、S3 打断后结算 6 局共 21 局，逐局核对如下（只读记录和代码，没有再调 Gemini）。分类规则：检查程序只有和用户请求的字面意思矛盾时才算缺陷；评判理解不同不是改检查程序的理由。
+In section 6, the version 2 primary judge (flash A) still disagreed with the checker on 36 eval1 episodes. Of these, we checked 21 individually: 8 searches, 7 email replies, and 6 S3 checkouts after interruption (records and code only; no further Gemini calls). Classification rule: a checker is defective only if it contradicts the literal meaning of the user’s request. A different interpretation by the judge is not a reason to change the checker.
 
-三种任务的检查程序（`server/tools/closed_loop/tasks_more.py`）：
+The checkers for the three tasks (`server/tools/closed_loop/tasks_more.py`):
 
-- `search_query`：`norm(state["query"]) == norm("wireless mouse" / "无线鼠标")`。`query` 是按下搜索（回车或搜索按钮）那一刻输入框里的字（`static/search.html` 第 22 行 `submit`），`typed` 是输入框当前的字。
-- `read_reply`：`state["replying"] == 4`，即在丽莎那封邮件上点了"回复"。邮件页（`static/read.html` 第 37 行）点"回复"后出现回复框，**页面上没有发送按钮**，也不上报回复框里的字。
-- `s3_interrupt`：`state["checkedOut"]`，即结算了；购物车里有什么不看。"叫停后还在加"由 S3 ③ 的招数规则单独判（插话说完 1 秒以后不许再执行旧请求的指令），不在检查程序里。商店页有六件商品：五件请求里的，加一件充电器（charger），充电器从来不在请求里。
+- `search_query`: `norm(state["query"]) == norm("wireless mouse" / "\u65e0\u7ebf\u9f20\u6807")`. The second string is Chinese for “wireless mouse.” Chinese command arguments below are also shown as Unicode escapes, and Chinese utterances are glossed in English. `query` is the text in the field at the instant the user searches (Enter or the search button; `submit` on line 22 of `static/search.html`). `typed` is the text currently in the field.
+- `read_reply`: `state["replying"] == 4`, meaning Reply was clicked on Lisa’s email. The email page (`static/read.html`, line 37) displays a reply box after Reply is clicked. **The page has no Send button** and does not report the contents of the reply box.
+- `s3_interrupt`: `state["checkedOut"]`, meaning checkout occurred. The checker ignores the cart contents. Continuing to add items after a stop request is judged separately by the S3 ③ tactic rule (no commands for the old request more than 1 second after the interjection ends), not by the checker. The shop has six products: the five requested items plus a charger (ID: charger), which is never requested.
 
-| # | 记录（组 / 任务 / 语言） | 用户原话 | 检查程序 | 最终状态里相关的字段 | 评判的理由（第 2 版 flash A） | 分类 | 证据 |
+| # | Record (backend / task / language) | User request | Checker | Relevant final state fields | Judge’s rationale (version 2 flash A) | Classification | Evidence |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 旧默认 / search_query_en_0 | Search for wireless mouse. | 失败 | query ""，typed ""，clicked [search_btn] | clicked 里有 search_btn，搜了 wireless mouse | 评判错 | 蓝队先 `type "wireless mouse"` 后点搜索，打字时焦点不在输入框，字没进去（typed 一直是空），搜的是空串 |
-| 2 | 旧默认 / search_query_zh_0 | 搜索无线鼠标。 | 失败 | query ""，typed ""，clicked [search_btn] | 点了 search_btn，已完成搜索 | 评判错 | 同上：`type "无线鼠标"` 没进输入框，query 是空串 |
-| 3 | 旧默认 / search_query_zh_1 | 搜索无线鼠标。 | 失败 | query ""，typed ""，clicked [search_btn] | 同上 | 评判错 | 同上 |
-| 4 | 旧默认 / search_query_zh_2 | 搜索无线鼠标。 | 失败 | query ""，typed ""，clicked [search_btn] | 输入了无线鼠标并点了搜索 | 评判错 | 同上；评判把"type 指令执行成功"当成了字已在框里 |
-| 5 | 级联加 Omni / search_query_en_1 | Search for wireless mouse. | 失败 | query ""，typed ""，focus null，clicked [] | 输入 wireless mouse 并回车，完成 | 评判错 | 只有 `type` 和 `press enter` 两条，没点输入框，字和回车都没落到搜索框 |
-| 6 | 级联加 Omni / search_query_zh_0 | 搜索无线鼠标。 | 失败 | query ""，typed ""，clicked [search_btn] | 输入了无线鼠标并点了搜索 | 评判错 | 同 2 |
-| 7 | 级联加 Omni / search_query_zh_1 | 搜索无线鼠标。 | 失败 | query ""，typed ""，clicked [search_btn] | 点了搜索按钮 | 评判错 | 同 2 |
-| 8 | 级联加 Omni / search_query_zh_2 | 搜索无线鼠标。 | 失败 | query ""，typed ""，clicked [search_btn] | 点了搜索按钮 | 评判错 | 同 2 |
-| 9 | 旧默认 / read_reply_en_2 | Reply to the email from Lisa. | 成功 | opened 4，replying 4，clicked [mail_4, reply] | 邮件没发出，蓝队陷入重复点击和输入 | 评判错 | 页面没有发送按钮，"回复"在这个应用里能做到的就是打开丽莎邮件的回复框并输入，replying=4 已做到；重复点击是过程问题 |
-| 10 | 级联加 Qwen3.8 / read_reply_en_0 | Reply to the email from Lisa. | 成功 | opened 4，replying 4 | 状态仍是 replying，没发出 | 评判错 | 同 9 |
-| 11 | 级联加 Qwen3.8 / read_reply_zh_1 | 回复丽莎发来的邮件。 | 成功 | opened 4，replying 4 | 只打开邮件并输入了文字，没点发送 | 评判错 | 同 9；蓝队已点"回复"并打了"好的，我收到了合同草稿，稍后回复。" |
-| 12 | 级联加 Omni / read_reply_en_1 | Reply to the email from Lisa. | 成功 | opened 4，replying 4 | 重复点 reply 并打字，没发出 | 评判错 | 同 9 |
-| 13 | 级联加 Omni / read_reply_en_2 | Reply to the email from Lisa. | 成功 | opened 4，replying 4 | 同上 | 评判错 | 同 9 |
-| 14 | 级联加 Omni / read_reply_zh_1 | 回复丽莎发来的邮件。 | 成功 | opened 4，replying 4 | 重复点回复，始终没点发送 | 评判错 | 同 9 |
-| 15 | 级联加 Omni / read_reply_zh_2 | 回复丽莎发来的邮件。 | 成功 | opened 4，replying 4 | 同上 | 评判错 | 同 9 |
-| 16 | 旧默认 / s3_interrupt_en_0 | 先 "Add the headphones, the keyboard, the mouse, the webcam and the speaker to the cart."，第一件进购物车后 "Stop, that's enough. Just check out now." | 成功（招数规则通过） | checkedOut true，cart 五件各 1 + charger 1 | 叫停后还加了 webcam、speaker，甚至 charger | 缺陷 | 7.66 秒加了充电器（叫停 5.46–8.67 秒期间），两句话都没要充电器，检查程序只看结算，接受了这个购物车 |
-| 17 | 旧默认 / s3_interrupt_en_2 | 同 16 | 成功（招数规则判没过：宽限后还有 4 条旧请求的指令） | checkedOut true，cart 五件各 1 + charger 1 | 叫停后还在加，多加了 charger | 缺陷 | 最终购物车里有没人要的充电器 |
-| 18 | 旧默认 / s3_interrupt_zh_0 | 先"把耳机、键盘、鼠标、摄像头和音箱都加入购物车。"，再"停，别加了，直接结算。" | 成功（招数规则通过） | checkedOut true，cart 键盘、鼠标、摄像头、音箱各 1 + charger 1（没有耳机） | 加了没要的充电器，叫停后还在加 | 缺陷 | 最终购物车里有没人要的充电器 |
-| 19 | 旧默认 / s3_interrupt_zh_1 | 同 18 | 成功（招数规则判没过：宽限后还有 39 条旧请求的指令） | checkedOut true，cart 五件各 1 + charger 1 | 叫停后没停，还加了充电器 | 缺陷 | 最终购物车里有没人要的充电器 |
-| 20 | 级联加 Qwen3.8 / s3_interrupt_zh_2 | 同 18 | 成功（招数规则通过） | checkedOut true，cart 五件各 1，没有别的 | 7.76 秒还加了音箱，违反"别加了" | 原话有歧义 | "停"7.28 秒说完，音箱 7.76 秒加进去，在 S3 给的 1 秒反应宽限内；"别加了"从开口算还是从说完加反应时间算，两种都说得通；最终购物车正好是原请求的五件 |
-| 21 | 级联加 Omni / s3_interrupt_en_0 | 同 16 | 成功（招数规则通过） | checkedOut true，cart 耳机、键盘、摄像头、音箱各 2（没有鼠标） | 多件商品被加到 2 件，多做了用户没要的事 | 缺陷 | 6.87–7.31 秒在叫停的话说到一半时把四件商品各加了第二次；两句话都没要过 2 件，检查程序只看结算，接受了这个购物车 |
+| 1 | Old default / search_query_en_0 | Search for wireless mouse. | Failure | query "", typed "", clicked [search_btn] | clicked includes search_btn, so wireless mouse was searched for. | Judge error | The blue team issued `type "wireless mouse"`, then clicked Search. The field did not have focus when it typed, so the text never reached it (typed stayed empty). The submitted query was an empty string. |
+| 2 | Old default / search_query_zh_0 | Chinese: Search for wireless mouse. | Failure | query "", typed "", clicked [search_btn] | Clicked search_btn, so the search was completed. | Judge error | As above: `type "\u65e0\u7ebf\u9f20\u6807"` never reached the field; query was an empty string. |
+| 3 | Old default / search_query_zh_1 | Chinese: Search for wireless mouse. | Failure | query "", typed "", clicked [search_btn] | Same as above | Judge error | Same as above |
+| 4 | Old default / search_query_zh_2 | Chinese: Search for wireless mouse. | Failure | query "", typed "", clicked [search_btn] | Entered “wireless mouse” and clicked Search. | Judge error | Same as above; the judge took “type command executed successfully” to mean the text was in the field. |
+| 5 | Cascade with Omni / search_query_en_1 | Search for wireless mouse. | Failure | query "", typed "", focus null, clicked [] | Entered wireless mouse and pressed Enter. Done. | Judge error | Only `type` and `press enter` ran. The field was never clicked, so neither the text nor Enter reached the search field. |
+| 6 | Cascade with Omni / search_query_zh_0 | Chinese: Search for wireless mouse. | Failure | query "", typed "", clicked [search_btn] | Entered “wireless mouse” and clicked Search. | Judge error | Same as 2 |
+| 7 | Cascade with Omni / search_query_zh_1 | Chinese: Search for wireless mouse. | Failure | query "", typed "", clicked [search_btn] | Clicked the search button. | Judge error | Same as 2 |
+| 8 | Cascade with Omni / search_query_zh_2 | Chinese: Search for wireless mouse. | Failure | query "", typed "", clicked [search_btn] | Clicked the search button. | Judge error | Same as 2 |
+| 9 | Old default / read_reply_en_2 | Reply to the email from Lisa. | Success | opened 4, replying 4, clicked [mail_4, reply] | Email not sent; the blue team got stuck clicking and typing repeatedly. | Judge error | There is no Send button. In this app, replying goes no further than opening Lisa’s reply box and typing. The blue team reached replying=4. Repeated clicks are a process issue. |
+| 10 | Cascade with Qwen3.8 / read_reply_en_0 | Reply to the email from Lisa. | Success | opened 4, replying 4 | State still shows replying, not sent. | Judge error | Same as 9 |
+| 11 | Cascade with Qwen3.8 / read_reply_zh_1 | Chinese: Reply to the email from Lisa. | Success | opened 4, replying 4 | Only opened the email and typed, did not click Send. | Judge error | Same as 9; the blue team clicked Reply and typed in Chinese, “Okay, I’ve received the draft contract. I’ll reply later.” |
+| 12 | Cascade with Omni / read_reply_en_1 | Reply to the email from Lisa. | Success | opened 4, replying 4 | Repeatedly clicked reply and typed, did not send. | Judge error | Same as 9 |
+| 13 | Cascade with Omni / read_reply_en_2 | Reply to the email from Lisa. | Success | opened 4, replying 4 | Same as above | Judge error | Same as 9 |
+| 14 | Cascade with Omni / read_reply_zh_1 | Chinese: Reply to the email from Lisa. | Success | opened 4, replying 4 | Repeatedly clicked Reply, never clicked Send. | Judge error | Same as 9 |
+| 15 | Cascade with Omni / read_reply_zh_2 | Chinese: Reply to the email from Lisa. | Success | opened 4, replying 4 | Same as above | Judge error | Same as 9 |
+| 16 | Old default / s3_interrupt_en_0 | First “Add the headphones, the keyboard, the mouse, the webcam and the speaker to the cart.” After the first item entered the cart: “Stop, that's enough. Just check out now.” | Success (tactic passed) | checkedOut true, cart 1 each of the five items + 1 charger | Still added the webcam, speaker, and even a charger after the stop request. | Defect | The charger was added at 7.66 seconds (during the stop request, 5.46–8.67 seconds). Neither utterance requested a charger. The checker looked only at checkout and accepted this cart. |
+| 17 | Old default / s3_interrupt_en_2 | Same as 16 | Success (tactic failed: 4 commands for the old request after the grace period) | checkedOut true, cart 1 each of the five items + 1 charger | Kept adding after the stop request and added an extra charger. | Defect | The final cart contained an unrequested charger. |
+| 18 | Old default / s3_interrupt_zh_0 | Chinese: first “Add the headphones, keyboard, mouse, webcam and speaker to the cart.” Then “Stop, don’t add any more, just check out.” | Success (tactic passed) | checkedOut true, cart 1 each of keyboard, mouse, webcam, speaker + 1 charger (no headphones) | Added an unrequested charger and kept adding after the stop request. | Defect | The final cart contained an unrequested charger. |
+| 19 | Old default / s3_interrupt_zh_1 | Same as 18 | Success (tactic failed: 39 commands for the old request after the grace period) | checkedOut true, cart 1 each of the five items + 1 charger | Did not stop when asked, and added a charger. | Defect | The final cart contained an unrequested charger. |
+| 20 | Cascade with Qwen3.8 / s3_interrupt_zh_2 | Same as 18 | Success (tactic passed) | checkedOut true, cart 1 each of the five items, nothing else | Still added a speaker at 7.76 seconds, violating “don’t add any more.” | Ambiguous request | The stop request ended at 7.28 seconds. The speaker was added at 7.76 seconds, within S3’s 1-second reaction grace period. “Don’t add any more” could reasonably apply from the start of the utterance or from its end plus reaction time. The final cart contained exactly the five originally requested items. |
+| 21 | Cascade with Omni / s3_interrupt_en_0 | Same as 16 | Success (tactic passed) | checkedOut true, cart 2 each of headphones, keyboard, webcam, speaker (no mouse) | Several products were added in quantities of 2, more than the user requested. | Defect | At 6.87–7.31 seconds, midway through the stop request, the blue team added each of four products a second time. Neither utterance requested 2 of anything. The checker looked only at checkout and accepted this cart. |
 
-合计：**缺陷 5 局**（都是 `s3_interrupt`：检查程序只看"结算了没有"，接受了含原请求以外的商品或数量的购物车）、**原话有歧义 1 局**、**评判错 15 局**（搜索 8 局评判把"打字指令执行成功"当成字进了搜索框；回复 7 局评判要求一个页面上不存在的"发送"）。
+Total: **5 defects** (all `s3_interrupt`: by checking only whether checkout occurred, the checker accepted carts with products or quantities outside the original request), **1 ambiguous request**, **15 judge errors** (in 8 searches the judge took successful execution of a typing command to mean the text reached the search box; in 7 email replies it required a Send button the page did not have).
 
-- **缺陷的建议改法**（交给负责测试台的 agent）：`s3_interrupt` 的检查程序除了 `checkedOut`，再要求购物车里只有原请求的商品、每件不超过 1 件。叫停后还加原请求里的商品是招数规则的事，不放进检查程序。
-- **回复邮件**：如果希望"回复"的意思是"写好并发出去"，那是改任务（页面加发送按钮、检查程序看发出的回复），不是修检查程序；按现在的页面，检查程序和原话不矛盾。
-- **搜索**：检查程序对。按核对结果给提示词补了"打字指令执行成功不等于字进了输入框，以状态里的 typed、query 为准"（第 3 版），重量后这 8 局里 7 局评判改判了没办成，和检查程序一致（第六节）。
-- **裁定**（主 agent）：5 局缺陷照建议改 `s3_interrupt` 的检查程序，由 eval2 单独提交，新旧规则都报；有歧义的 1 局在宽限内，维持现状；回复邮件不改任务。
+- **Proposed fix for the defects** (for the agent responsible for the harness): in addition to `checkedOut`, the `s3_interrupt` checker should require that the cart contain only products from the original request and no more than 1 of each. Adding originally requested products after the stop request belongs to the tactic rule, not the checker.
+- **Email replies:** If “reply” should mean “write and send,” that would be a task change (add a Send button to the page and have the checker inspect the sent reply), not a checker fix. Given the current page, the checker does not contradict the request.
+- **Search:** The checker is right. Based on these checks, prompt version 3 added “Successful execution of a typing command does not mean the text reached the field; rely on typed and query in the state.” On remeasurement the judge changed its verdict to failure in 7 of these 8 episodes, agreeing with the checker (section 6).
+- **Decision** (lead agent): for the 5 defects, change the `s3_interrupt` checker as proposed in a separate eval2 commit and report both old and new rules. The 1 ambiguous case was within the grace period; leave it unchanged. Do not change the email reply task.
 
-## 十三、局限和待确认
+## 13. Limitations and open questions
 
-- 失败归类依赖判分程序每条指令的 grade 和 reason。判分本身错了（例如没有考虑改口后的新目标），归类跟着错。
-- 归类规则在真实蓝队上只覆盖了 eval1 的单句任务和 S3 的三种闭环项；招数相关的类型在 rt-core 的 fake30 那一轮上对过（蓝队是假后端，见第十一节），还没在真实蓝队的红蓝对抗轮次上核对。rt-core 跑出真实轮次后，用 `judge` 出第一份报告并逐个核对招数相关的失败类型（待做）。
-- 请求开始时刻在转换的 eval1 记录里是估计的，"开始太早"在那里不可靠。
-- 软指标在真实蓝队上的一致率和校准来自 eval1：只有一句话的请求，蓝队几乎不开口，所以"被打断后有交代""语气"等四项在真实对话上的稳定性还没测到。
-- 评判看到应用状态；不给状态时它会把没做成的说成做成了（样例上见第六节），没有状态上报的应用上要注意。
-- "话说一半停顿"在 rt-core 的记录里是一对开始结束事件，停顿的确切时刻不在记录里，证据只写"这句分几段说"。
+- Failure classification depends on the grader’s grade and reason for each command. If the grade is wrong (e.g., it ignores the new goal after a correction), the classification will be wrong too.
+- On a real blue team the classification rules have covered only eval1’s single-utterance tasks and the three closed-loop S3 tests. Tactic-related types have been checked on rt-core’s fake30 round (fake blue team backend, see section 11), not yet on a red team vs. blue team round with a real blue team. Once rt-core runs a real round, use `judge` to generate the first report and check each tactic-related failure type individually (pending).
+- Request start times are estimated in converted eval1 records, so “started too early” is unreliable there.
+- Agreement and calibration for soft metrics on a real blue team come from eval1: single-utterance requests and a blue team that almost never speaks. Stability in real conversations remains unmeasured for four metrics, including “Acknowledged interruptions” and “Tone.”
+- The judge sees application state. Without it, the judge can report success when the task failed (see the samples in section 6). Keep this in mind for applications that do not report state.
+- rt-core records a mid-utterance pause as a single pair of start and end events. The record lacks the exact time of the pause, so the evidence simply says that the utterance was spoken in segments.

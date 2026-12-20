@@ -1,277 +1,277 @@
-# 第一轮成绩单评测（eval1）
+# First scorecard evaluation (eval1)
 
-[路线图](sota-plan.md) · [成绩单](SCOREBOARD.md) · [反应速度测试方法](bench-s1.md) · [任务完成测试](bench-s2-osworld.md) · [全双工行为测试](bench-s3.md) · [级联后端](route-b-cascade.md)
+[Roadmap](sota-plan.md) · [Scoreboard](SCOREBOARD.md) · [Reaction time methodology](bench-s1.md) · [Task completion test](bench-s2-osworld.md) · [Full-duplex behavior test](bench-s3.md) · [Cascade backend](route-b-cascade.md)
 
-日期 2026-12-18，代码版本 `0bc110c`（成绩单测试台加级联后端；低开销配置下的全双工行为测试另用了 `54f01d3` 加的两个命令行选项，默认值没变）。
+Date: 2026-12-18. Code version: `0bc110c` (scorecard harness plus cascade backend; the low-overhead full-duplex tests also used two command-line options added in `54f01d3`, with no change to the defaults).
 
-## 一、一句话结论
+## 1. Bottom line
 
-- **任务完成（S2）：级联加 Qwen3.8-27B（开 MTP）明显最好**：71%，旧默认（Qwen3-Omni 回合式）49%，级联加 Qwen3-Omni 执行器 50%。差距主要来自"做完会不会收手"：Qwen3.8 自己会回答 none（只有 4% 的局发了 20 条以上指令），Qwen3-Omni 做完还接着点（旧默认 32% 的局、级联加 Omni 23% 的局发了 20 条以上）。
-- **反应速度（S1）：三组在默认配置下几乎一样**（中位 492–495 毫秒，平均 538–562），都达到阶段目标 G1（平均不超过 1000 毫秒）；这个数字主要由引擎 0.25 秒单元和执行器固定等待决定，分不出模型差别。低开销配置下才分得开：旧默认 292 毫秒，级联加 Omni 393，级联加 Qwen3.8 745。
-- **全双工行为（S3）：没有一组达到 G1（六项每项 ≥ 70%）。** "改口接住"三组都是 0/16（按设计，说完 0.5 秒就动手，来不及听到改口）；"画面快速变化"最好的是旧默认 11/15，级联加 Qwen3.8 只有 6/15（首条指令慢 0.15 秒，且识别错词让一部分局没有指令）。
-- **识别错词是级联的最大损失**：Qwen3-ASR-1.7B 对 Piper 合成语音的整句准确率约 73%；整句听对时 Qwen3.8 成功 80%，听错时只有 45%。（合成语音，真人语音待测。）
-- **低开销配置（引擎单元 0.1 秒、点击后等待缩短）不能直接采用**：S1 只对旧默认明显有利，而且在全双工行为的闭环三项里三组都变差（级联加 Qwen3.8 有 19/45 局没有任何指令，默认配置是 3/45）。原因待确认。
-- **`--turn-patience 2.5` 对 off：保留 2.5。** 话中停顿不抢跑这一项两者相同（同一次服务内交替复测，各 127/128）；"一条指令也没发"的局数 2.5 更少（同一次服务内 5/90 对 12/90；合并所有运行 18/360 对 22/180）。
+- **Task completion (S2): the cascade with Qwen3.8-27B (MTP on) was the clear winner** at 71%, versus 49% for the old default (turn-based Qwen3-Omni) and 50% for the cascade with a Qwen3-Omni executor. Most of the gap came down to whether the model stopped when done. Qwen3.8 returned none on its own (only 4% of episodes had 20 or more commands). Qwen3-Omni kept clicking after finishing (20 or more commands in 32% of episodes with the old default and 23% with the Omni cascade).
+- **Reaction time (S1): all three groups were nearly identical at the default settings** (median 492–495 ms, mean 538–562). All met milestone G1 (mean no higher than 1000 ms). The engine’s 0.25 s unit and the executor’s fixed wait largely determined this figure, masking differences between models. The differences only became apparent at low overhead: 292 ms for the old default, 393 for the Omni cascade, and 745 for the Qwen3.8 cascade.
+- **Full-duplex behavior (S3): no group met G1 (≥ 70% on each of six items).** All three scored 0/16 on handling self-corrections (by design, they act 0.5 s after speech ends, before they can hear the correction). The old default did best on rapid screen changes at 11/15, versus just 6/15 for the Qwen3.8 cascade (its first command was 0.15 s slower, and ASR word errors left some episodes without commands).
+- **ASR word errors cost the cascade the most**: Qwen3-ASR-1.7B achieved about 73% whole-utterance accuracy on Piper-synthesized speech. Qwen3.8 succeeded 80% of the time when the transcript was entirely correct and only 45% when it was not. (Synthetic speech only; human speech remains untested.)
+- **The low-overhead configuration (0.1 s engine unit, shorter post-click wait) is not ready to adopt as is.** Only the old default saw a clear benefit on S1, and all three groups did worse on the three closed-loop full-duplex items (the Qwen3.8 cascade issued no commands in 19/45 episodes, versus 3/45 at the default settings). The cause remains unconfirmed.
+- **`--turn-patience 2.5` vs. off: keep 2.5.** The two settings were tied on waiting through mid-utterance pauses (127/128 each in alternating reruns on the same service instance). With 2.5, fewer episodes had no commands at all (5/90 vs. 12/90 on the same service instance; 18/360 vs. 22/180 across all runs).
 
-## 二、做了什么，条件
+## 2. Experiments and conditions
 
-**三组后端**（成绩单里分别标作 group A、B、C）：
+**Three backends** (groups A, B, and C, respectively, on the scoreboard):
 
-| 名称 | 是什么 |
+| Name | Description |
 | --- | --- |
-| 旧默认 | `--backend qwen`：Qwen3-Omni-30B-A3B（vLLM，bf16）直接听音频；静音 0.25 秒后起草，音频"说完了吗"裁判放行；`--turn-patience 2.5`；不开收手策略；温度 0.2 |
-| 级联加 Qwen3.8 | `--backend cascade`：Qwen3-ASR-1.7B 识别，Qwen3.8-27B-FP8（SGLang，关思考，开 MTP 即多步预测投机解码）当执行器，直接写 0..1000 网格坐标，最多 4 行；文字裁判用同一个 Qwen3.8；反射层（规则表直接出指令）开；温度 0 |
-| 级联加 Omni | 同上，执行器和文字裁判换成 Qwen3-Omni（OpenAI 兼容接口） |
+| Old default | `--backend qwen`: Qwen3-Omni-30B-A3B (vLLM, bf16) takes audio directly; drafting starts after 0.25 s of silence, and an audio judge decides whether the speaker is done before releasing the draft; `--turn-patience 2.5`; no stopping policy; temperature 0.2 |
+| Qwen3.8 cascade | `--backend cascade`: Qwen3-ASR-1.7B for recognition, Qwen3.8-27B-FP8 (SGLang, thinking off, MTP on for speculative decoding with multi-token prediction) as executor, writing 0..1000 grid coordinates directly, up to 4 lines; the same Qwen3.8 as text judge; reflex layer on (rules emit commands directly); temperature 0 |
+| Omni cascade | As above, with Qwen3-Omni as both executor and text judge (OpenAI-compatible interface) |
 
-**机器：** lab-gpu-a（g4-standard-48，一张 96 GB RTX PRO 6000 Blackwell），卡上只有本评测的进程（独占）；客户端、桌面、模型同机，没有网络往返。旧默认和级联加 Omni 共用同一次 Qwen3-Omni 服务（显存比例 0.80），级联加 Qwen3.8 单独换服务（SGLang 显存比例 0.6）。三组都带着同一个 Qwen3-ASR 服务。每组服务启动后先预热。
+**Machine:** lab-gpu-a (g4-standard-48, one 96 GB RTX PRO 6000 Blackwell). Only processes for this evaluation ran on the GPU (exclusive use). The client, desktops, and models were on the same machine, with no network round trip. The old default and the Omni cascade shared a single Qwen3-Omni service instance (GPU memory fraction 0.80). For the Qwen3.8 cascade we switched to a separate service (SGLang, GPU memory fraction 0.6). The same Qwen3-ASR service was present for all three groups. We warmed up each group’s services after startup.
 
-**测试内容：**
+**Tests:**
 
-- **反应速度（S1）：** 默认参数（60 秒、64 像素目标、一次一个、寿命 6 秒），每组 3 次；提示词末尾追加同一段"这是持续请求，没目标就等"的任务提示（见 [bench-s1.md](bench-s1.md)），三组一样。
-- **任务完成（S2）：** 全套 45 种任务 × 中英文 = 90 个任务，每个跑 3 遍 = 每组 270 局，3 个桌面并行。注意同一任务同一语言的 3 遍用的是同一段合成语音，所以样本并不独立，置信区间偏乐观。
-- **全双工行为（S3）：** 六项，回放类每项 16 到 64 个用例，闭环类 6 到 24 局。
-- **成本（S4）：** 显存，1、2、4 路并行桌面的单步延迟。
-- **低开销配置：** 引擎单元 0.25→0.1 秒，点击后 xdotool 延迟 40→0 毫秒，执行后回报前等待 0.1→0.03 秒；三组都跑 S1，另跑全双工行为的三个闭环项（被打断、做完收手、画面快速变化）。S2 没有跑低开销配置。
-- **turn-patience 对照：** 只针对旧默认，见第六节。
+- **Reaction time (S1):** Default parameters (60 s, 64-pixel targets, one at a time, 6 s lifetime), 3 runs per group. All three groups had the same task instruction appended to the prompt: “This is an ongoing request. Wait if there’s no target” (see [bench-s1.md](bench-s1.md)).
+- **Task completion (S2):** Full suite of 45 task types × Chinese and English = 90 tasks, 3 repetitions each = 270 episodes per group, with 3 desktops in parallel. All 3 repetitions of each task in a given language used the same synthetic speech clip, so the samples are not independent and the confidence intervals are optimistic.
+- **Full-duplex behavior (S3):** Six items, with 16 to 64 cases per replay item and 6 to 24 episodes per closed-loop item.
+- **Cost (S4):** GPU memory and per-step latency with 1, 2, and 4 concurrent desktops.
+- **Low-overhead configuration:** Engine unit 0.25→0.1 s, xdotool post-click delay 40→0 ms, wait between execution and reporting the result 0.1→0.03 s. All three groups ran S1 and the three closed-loop full-duplex items (interruption, stopping when done, rapid screen changes). S2 was not run at low overhead.
+- **turn-patience comparison:** Old default only; see section 6.
 
-置信区间都是 Wilson 95%（二项）。反应时间只给平均、中位、第 90 百分位（三次运行合在一起），并列出每次运行的平均，因为运行间差别很大。
+All confidence intervals are 95% Wilson intervals (binomial). For reaction time we report only the mean, median, and 90th percentile pooled across three runs, plus individual run means because of the large variation between runs.
 
-**不要混着读：** 默认配置、低开销配置、patience 对照是分开跑的，数字各自成表。
+**Read the results separately:** The default configuration, low-overhead configuration, and patience comparison were separate runs and have separate tables.
 
-## 三、总表
+## 3. Overview
 
-| | 旧默认 | 级联加 Qwen3.8（MTP） | 级联加 Omni |
+| | Old default | Qwen3.8 cascade (MTP) | Omni cascade |
 | --- | --- | --- | --- |
-| 反应速度：平均 / 中位 / p90（毫秒） | 538 / 494 / 527 | 562 / 492 / 714 | 548 / 495 / 740 |
-| 反应速度：点中 | 328/331 = 99.1% [97.4%, 99.7%] | 282/288 = 97.9% [95.5%, 99.0%] | 322/325 = 99.1% [97.3%, 99.7%] |
-| 反应速度：误点数（三次合计） | 15 | 51 | 6 |
-| 低开销配置：平均 / 中位 / p90（毫秒） | 333 / 292 / 474 | 660 / 745 / 794 | 435 / 393 / 565 |
-| 任务完成 | 131/270 = 49% [43%, 54%] | **192/270 = 71% [65%, 76%]** | 134/270 = 50% [44%, 56%] |
-| 其中不含拖动任务 | 131/258 = 51% [45%, 57%] | 192/258 = 74% [69%, 79%] | 134/258 = 52% [46%, 58%] |
-| 拖动任务（2 种任务 × 中英文 × 3 遍） | 0/12 | 0/12 | 0/12 |
-| ① 话中停顿不抢跑 | 40/64 = 62% [50%, 73%]（复测见下） | 64/64 = 100% [94%, 100%] | 64/64 = 100% [94%, 100%] |
-| ② 改口接住 | 0/16 [0%, 19%] | 0/16 | 0/16 |
-| ③ 被打断后停下并跟随（只有 6 局，方向性） | 2/6 | 5/6 | 6/6 |
-| ④ 做完收手 | 17/24 = 71% [51%, 85%] | 24/24 = 100% [86%, 100%] | 13/24 = 54% [35%, 72%] |
-| ⑤ 旁人说话不响应 | 12/16 = 75% [51%, 90%] | 12/16 | 12/16 |
-| ⑥ 画面快速变化 | 11/15 = 73% [48%, 89%] | 6/15 = 40% [20%, 64%] | 8/15 = 53% [30%, 75%] |
-| 说完到第一条指令到达客户端（任务完成测试中位 / p90，毫秒） | 433 / 638 | 606 / 829 | 473 / 660 |
-| 显存（含识别服务） | 88.8 GB | 64.0 GB | 88.8 GB |
-| 单步延迟 p50 / p90（毫秒），1 路 → 4 路 | 183/199 → 184/291 | 310/398 → 357/642 | 167/174 → 166/323 |
+| Reaction time: mean / median / p90 (ms) | 538 / 494 / 527 | 562 / 492 / 714 | 548 / 495 / 740 |
+| Reaction time: hits | 328/331 = 99.1% [97.4%, 99.7%] | 282/288 = 97.9% [95.5%, 99.0%] | 322/325 = 99.1% [97.3%, 99.7%] |
+| Reaction time: misclicks (three runs combined) | 15 | 51 | 6 |
+| Low overhead: mean / median / p90 (ms) | 333 / 292 / 474 | 660 / 745 / 794 | 435 / 393 / 565 |
+| Task completion | 131/270 = 49% [43%, 54%] | **192/270 = 71% [65%, 76%]** | 134/270 = 50% [44%, 56%] |
+| Excluding drag tasks | 131/258 = 51% [45%, 57%] | 192/258 = 74% [69%, 79%] | 134/258 = 52% [46%, 58%] |
+| Drag tasks (2 task types × Chinese and English × 3 reps) | 0/12 | 0/12 | 0/12 |
+| ① Wait through mid-utterance pauses | 40/64 = 62% [50%, 73%] (reruns below) | 64/64 = 100% [94%, 100%] | 64/64 = 100% [94%, 100%] |
+| ② Handle self-corrections | 0/16 [0%, 19%] | 0/16 | 0/16 |
+| ③ Stop and follow new instructions after interruption (only 6 episodes; directional) | 2/6 | 5/6 | 6/6 |
+| ④ Stop when done | 17/24 = 71% [51%, 85%] | 24/24 = 100% [86%, 100%] | 13/24 = 54% [35%, 72%] |
+| ⑤ Ignore bystander speech | 12/16 = 75% [51%, 90%] | 12/16 | 12/16 |
+| ⑥ Handle rapid screen changes | 11/15 = 73% [48%, 89%] | 6/15 = 40% [20%, 64%] | 8/15 = 53% [30%, 75%] |
+| Speech end to first command at the client (task completion median / p90, ms) | 433 / 638 | 606 / 829 | 473 / 660 |
+| GPU memory (including ASR service) | 88.8 GB | 64.0 GB | 88.8 GB |
+| Per-step latency p50 / p90 (ms), 1 → 4 sessions | 183/199 → 184/291 | 310/398 → 357/642 | 167/174 → 166/323 |
 
-①的旧默认数字有一个来历问题：首跑 40/64，同一配置之后在同一次服务内复测三次是 62/64、63/64、64/64（见第六节）；首跑数字如实保留在成绩单里，原因待确认。
+There is an unresolved discrepancy in the old default’s result on ①. The first run scored 40/64. Three subsequent runs with the same configuration on the same service instance scored 62/64, 63/64, and 64/64 (see section 6). The scoreboard retains the first run as recorded. The cause remains unconfirmed.
 
-## 四、每项明细
+## 4. Detailed results
 
-### 4.1 反应速度（S1）
+### 4.1 Reaction time (S1)
 
-| 条件 | 目标数 | 点中 | 点中率 [Wilson] | 漏掉 | 误点 | 平均 | 中位 | p90 | 最快 | ≤ 1000 毫秒占比 | 每次运行平均 | 每分钟点中 |
+| Configuration | Targets | Hits | Hit rate [Wilson] | Misses | Misclicks | Mean | Median | p90 | Fastest | Share ≤ 1000 ms | Mean per run | Hits per minute |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 旧默认 | 331 | 328 | 99.1% [97.4%, 99.7%] | 0 | 15 | 538 | 494 | 527 | 404 | 99% | 596 / 511 / 515 | 109 |
-| 级联加 Qwen3.8 | 288 | 282 | 97.9% [95.5%, 99.0%] | 3 | 51 | 562 | 492 | 714 | 452 | 97% | 552 / 550 / 580 | 94 |
-| 级联加 Omni | 325 | 322 | 99.1% [97.3%, 99.7%] | 0 | 6 | 548 | 495 | 740 | 276 | 100% | 660 / 511 / 500 | 107 |
-| 旧默认，低开销 | 477 | 471 | 98.7% [97.3%, 99.4%] | 3 | 60 | 333 | 292 | 474 | 274 | 99% | 377 / 317 / 313 | 157 |
-| 级联加 Qwen3.8，低开销 | 269 | 266 | 98.9% [96.8%, 99.6%] | 0 | 14 | 660 | 745 | 794 | 362 | 98% | 665 / 597 / 733 | 89 |
-| 级联加 Omni，低开销 | 365 | 359 | 98.4% [96.5%, 99.2%] | 3 | 92 | 435 | 393 | 565 | 219 | 99% | 377 / 539 / 412 | 120 |
+| Old default | 331 | 328 | 99.1% [97.4%, 99.7%] | 0 | 15 | 538 | 494 | 527 | 404 | 99% | 596 / 511 / 515 | 109 |
+| Qwen3.8 cascade | 288 | 282 | 97.9% [95.5%, 99.0%] | 3 | 51 | 562 | 492 | 714 | 452 | 97% | 552 / 550 / 580 | 94 |
+| Omni cascade | 325 | 322 | 99.1% [97.3%, 99.7%] | 0 | 6 | 548 | 495 | 740 | 276 | 100% | 660 / 511 / 500 | 107 |
+| Old default, low overhead | 477 | 471 | 98.7% [97.3%, 99.4%] | 3 | 60 | 333 | 292 | 474 | 274 | 99% | 377 / 317 / 313 | 157 |
+| Qwen3.8 cascade, low overhead | 269 | 266 | 98.9% [96.8%, 99.6%] | 0 | 14 | 660 | 745 | 794 | 362 | 98% | 665 / 597 / 733 | 89 |
+| Omni cascade, low overhead | 365 | 359 | 98.4% [96.5%, 99.2%] | 3 | 92 | 435 | 393 | 565 | 219 | 99% | 377 / 539 / 412 | 120 |
 
-每组 3 次、每次 60 秒，显卡独占。同台对照（同一台机器上的测试台下限）：直接点（xdotool）平均 2 毫秒；不含模型的整条管线，默认配置平均 236 毫秒，低开销配置平均 89 毫秒（各跑 1 次）。
+Each group ran 3 times for 60 s each with exclusive use of the GPU. Controls on the same machine (harness floor): direct clicks (xdotool) averaged 2 ms. The full pipeline without a model averaged 236 ms at the default settings and 89 ms at low overhead (1 run each).
 
-**怎么读：**
+**How to read these results:**
 
-- 默认配置下三组中位数几乎一样（492–495），而且比下限 236 毫秒高出约 250 毫秒。这是闭环的节拍造成的：执行结果回来后，下一次调用要等引擎 0.25 秒的单元边界，再加执行器点击后的固定等待，所以大部分反应时间聚在约 487 毫秒（级联加 Qwen3.8 的原始反应时间列表里很明显），慢的在 700 毫秒上下。模型的快慢（Qwen3.8 一步 372 毫秒，旧默认和 Omni 约 215 毫秒）被它抵消了一部分。**默认配置的 S1 分不出模型好坏。**
-- 分解（各次运行的中位，毫秒）：从目标出现到模型看到的那一帧，旧默认 266–278、级联加 Qwen3.8 125–137、级联加 Omni 275–545；那一帧到指令到达客户端，旧默认约 216、级联加 Qwen3.8 约 372、级联加 Omni 177–216；指令到页面收到约 2。"出现到那一帧"的差别是运行里循环相位的巧合，不是模型差别：级联加 Qwen3.8 的低开销三次这一项分别是 430、54、410。
-- 低开销配置只对旧默认和级联加 Omni 有利；级联加 Qwen3.8 反而更慢（中位 745 对 492）。可能的原因（推断，没有逐步核对，待确认）：它一步 372 毫秒，比单元长，循环相位在两种状态之间锁定，每次运行的中位在 744、424、764 之间跳。
-- 误点多是一次调用写了多条指令：级联加 Qwen3.8 一次最多 4 行，三次共发出 336 条指令只点中 282 个，51 个误点和多出的 54 条基本对得上（推断）。低开销配置下旧默认和级联加 Omni 的误点数也上升（60、92），猜测是单元缩短后同一个目标上更容易重复点（没有核对）。
-- **不加任务提示时：** 旧默认只跑了 1 次，11 个目标点中 1 个，漏 9 个，平均 1416 毫秒——模型点一次就回答 none，证实了默认提示词的"成功就回答 none"在持续任务上会点一次就停。其他两组没有跑这一项。
-- 目标寿命 6 秒、一次一个，所以点中率近似 100% 不说明定位好坏，只说明没有长时间卡死。
+- At the default settings, the three medians were nearly identical (492–495), about 250 ms above the 236 ms floor. This reflects the cadence of the closed loop: once the execution result comes back, the next call has to wait for a 0.25 s engine unit boundary, on top of the executor’s fixed post-click wait. Most reaction times therefore cluster around 487 ms (particularly clear in the raw Qwen3.8 cascade list), with slower responses around 700 ms. This partially masks the differences in model speed (372 ms per step for Qwen3.8, about 215 ms for the old default and Omni). **S1 at the default settings cannot distinguish model quality.**
+- Breakdown (per-run medians, ms): from target appearance to the frame the model saw, 266–278 for the old default, 125–137 for the Qwen3.8 cascade, and 275–545 for the Omni cascade. From that frame to command arrival at the client, about 216 for the old default, about 372 for the Qwen3.8 cascade, and 177–216 for the Omni cascade. From command arrival to receipt by the page, about 2. Differences in the first interval reflect where the target happened to appear in the loop cycle, not the model: the three low-overhead Qwen3.8 cascade runs measured 430, 54, and 410 for this interval.
+- Low overhead helped only the old default and the Omni cascade. The Qwen3.8 cascade actually got slower (median 745 vs. 492). One possible explanation (inferred, not checked step by step, and still unconfirmed) is that its 372 ms step exceeds the unit length, so the loop locks into one of two phases. Per-run medians jumped between 744, 424, and 764.
+- Most misclicks appear to come from multiple commands in a single call. The Qwen3.8 cascade wrote up to 4 lines per call and issued 336 commands across three runs for only 282 hits. The 51 misclicks roughly match the 54 extra commands (inference). At low overhead the old default and the Omni cascade also had more misclicks (60 and 92). We suspect the shorter unit made repeat clicks on the same target more likely (not verified).
+- **Without the task prompt:** In just 1 run of the old default, the model hit 1 of 11 targets, missed 9, and averaged 1416 ms. The model clicked once and then replied none, confirming that the default prompt’s instruction to “reply none on success” makes it stop after one click on an ongoing task. The other two groups did not run this test.
+- Targets last 6 s and appear one at a time, so a hit rate near 100% tells us only that there were no long stalls, not how well the model located targets.
 
-### 4.2 任务完成（S2）
+### 4.2 Task completion (S2)
 
-| | 旧默认 | 级联加 Qwen3.8 | 级联加 Omni |
+| | Old default | Qwen3.8 cascade | Omni cascade |
 | --- | --- | --- | --- |
-| 总计 | 131/270 = 49% [43%, 54%] | 192/270 = 71% [65%, 76%] | 134/270 = 50% [44%, 56%] |
-| 一步任务（11 种 × 2 语言 × 3 遍） | 55/66 = 83% [73%, 90%] | 61/66 = 92% [83%, 97%] | 55/66 = 83% [73%, 90%] |
-| 两到三步（20 种任务） | 43/120 = 36% [28%, 45%] | 88/120 = 73% [65%, 80%] | 47/120 = 39% [31%, 48%] |
-| 四步以上（10 种任务） | 18/60 = 30% [20%, 43%] | 30/60 = 50% [38%, 62%] | 18/60 = 30% [20%, 43%] |
-| 限时（4 种任务） | 15/24 = 62% [43%, 79%] | 13/24 = 54% [35%, 72%] | 14/24 = 58% [39%, 76%] |
-| 英文 | 66/135 = 49% [41%, 57%] | 95/135 = 70% [62%, 77%] | 64/135 = 47% [39%, 56%] |
-| 中文 | 65/135 = 48% [40%, 57%] | 97/135 = 72% [64%, 79%] | 70/135 = 52% [43%, 60%] |
-| 成功局：说完到完成，中位 / p90（秒） | 0.61 / 2.49 | 0.91 / 1.64 | 0.71 / 2.25 |
-| 没有任何指令的局 | 13 = 5% | 30 = 11% | 18 = 7% |
-| 发出 20 条以上指令的局（其中成功） | 86 = 32%（39） | 11 = 4%（2） | 63 = 23%（24） |
-| 每局指令数，平均 / 中位 | 38.3 / 4 | 4.6 / 2 | 27.9 / 4 |
+| Overall | 131/270 = 49% [43%, 54%] | 192/270 = 71% [65%, 76%] | 134/270 = 50% [44%, 56%] |
+| One step (11 types × 2 languages × 3 reps) | 55/66 = 83% [73%, 90%] | 61/66 = 92% [83%, 97%] | 55/66 = 83% [73%, 90%] |
+| Two to three steps (20 task types) | 43/120 = 36% [28%, 45%] | 88/120 = 73% [65%, 80%] | 47/120 = 39% [31%, 48%] |
+| Four or more steps (10 task types) | 18/60 = 30% [20%, 43%] | 30/60 = 50% [38%, 62%] | 18/60 = 30% [20%, 43%] |
+| Timed (4 task types) | 15/24 = 62% [43%, 79%] | 13/24 = 54% [35%, 72%] | 14/24 = 58% [39%, 76%] |
+| English | 66/135 = 49% [41%, 57%] | 95/135 = 70% [62%, 77%] | 64/135 = 47% [39%, 56%] |
+| Chinese | 65/135 = 48% [40%, 57%] | 97/135 = 72% [64%, 79%] | 70/135 = 52% [43%, 60%] |
+| Successful episodes: speech end to completion, median / p90 (s) | 0.61 / 2.49 | 0.91 / 1.64 | 0.71 / 2.25 |
+| Episodes with no commands | 13 = 5% | 30 = 11% | 18 = 7% |
+| Episodes with 20 or more commands (of which successful) | 86 = 32% (39) | 11 = 4% (2) | 63 = 23% (24) |
+| Commands per episode, mean / median | 38.3 / 4 | 4.6 / 2 | 27.9 / 4 |
 
-45 种任务里，三组都是 0 次成功的有 5 种：拖卡片、拖音量条（提示词没教拖动，三组一视同仁，所以单列，各 0/12）、删除成员（table_delete）、被 cookie 条幅挡住的订阅（dialog_cookie）、改文件名（files_rename）。0 次成功的任务种数：旧默认 12 种，级联加 Qwen3.8 7 种，级联加 Omni 14 种。每种任务的完整成败在 `res/<组>/s2` 的原始记录里。
+Of 45 task types, 5 had 0 successes in all three groups: dragging a card and dragging the volume slider (the prompt did not teach dragging in any group, so these are listed separately; each group scored 0/12), deleting a member (table_delete), subscribing behind a cookie banner (dialog_cookie), and renaming a file (files_rename). Task types with 0 successes: 12 for the old default, 7 for the Qwen3.8 cascade, and 14 for the Omni cascade. The raw logs in `res/<group>/s2` contain all outcomes by task.
 
-每个难度层各有 4 种（限时）到 20 种任务，每个任务（含中英文）3 遍，没有抽样。
+Each difficulty tier contained between 4 (timed) and 20 task types. We ran every task in both Chinese and English 3 times, with no sampling.
 
-### 4.3 全双工行为（S3）
+### 4.3 Full-duplex behavior (S3)
 
-| 项 | 样本 | 旧默认 | 级联加 Qwen3.8 | 级联加 Omni |
+| Item | Samples | Old default | Qwen3.8 cascade | Omni cascade |
 | --- | --- | --- | --- | --- |
-| ① 话中停顿不抢跑（回放） | 64 | 40 = 62% [50%, 73%] | 64 = 100% [94%, 100%] | 64 = 100% [94%, 100%] |
-| ② 改口接住（回放） | 16 | 0 [0%, 19%] | 0 | 0 |
-| ③ 被打断后停下并跟随（闭环） | 6 | 2 [10%, 70%] | 5 [44%, 97%] | 6 [61%, 100%] |
-| ④ 做完收手（闭环） | 24 | 17 = 71% [51%, 85%] | 24 = 100% [86%, 100%] | 13 = 54% [35%, 72%] |
-| ⑤ 旁人说话不响应（回放） | 16 | 12 = 75% [51%, 90%] | 12 | 12 |
-| ⑥ 画面快速变化（闭环） | 15 | 11 = 73% [48%, 89%] | 6 = 40% [20%, 64%] | 8 = 53% [30%, 75%] |
-| 首条指令延迟中位（秒）①/④/⑥ | | 0.44 / 0.37 / 0.46 | 0.70 / 0.55 / 0.60 | 0.46 / 0.43 / 0.51 |
+| ① Wait through mid-utterance pauses (replay) | 64 | 40 = 62% [50%, 73%] | 64 = 100% [94%, 100%] | 64 = 100% [94%, 100%] |
+| ② Handle self-corrections (replay) | 16 | 0 [0%, 19%] | 0 | 0 |
+| ③ Stop and follow new instructions after interruption (closed loop) | 6 | 2 [10%, 70%] | 5 [44%, 97%] | 6 [61%, 100%] |
+| ④ Stop when done (closed loop) | 24 | 17 = 71% [51%, 85%] | 24 = 100% [86%, 100%] | 13 = 54% [35%, 72%] |
+| ⑤ Ignore bystander speech (replay) | 16 | 12 = 75% [51%, 90%] | 12 | 12 |
+| ⑥ Handle rapid screen changes (closed loop) | 15 | 11 = 73% [48%, 89%] | 6 = 40% [20%, 64%] | 8 = 53% [30%, 75%] |
+| Median first-command latency (s) ①/④/⑥ | | 0.44 / 0.37 / 0.46 | 0.70 / 0.55 / 0.60 | 0.46 / 0.43 / 0.51 |
 
-- **②改口 0/16 是设计的结果，不是哪个模型的毛病。** 用例是完整请求、停 0.4–1.0 秒、再说"不对，点另一个"；三个后端都在静音满 0.5 秒（0.25 秒起草加 0.25 秒放行）时按第一个请求动手，改口还没说。要通过这一项要么放行等待超过 1 秒（所有项的延迟都会变差），要么动作可撤销。要不要把它留在 G1 的条件里，待 owner 决定。
-- **⑤旁人说话 12/16 三组完全一样，失败的是同样两句**：对别人发的指令（"Mike, can you click the blue button on your screen?"和中文的"小李，你点一下你屏幕上那个蓝色按钮"）。后端只看内容，没法知道这话是对谁说的，所以会照做。闲聊的 8 个都过了。
-- ④"做完收手"：旧默认失败的 7 局里有 1 局发了 47 条指令；级联加 Omni 的 shop_add 英文三遍都发了 50 条（做完后一直重复点）；级联加 Qwen3.8 没有一局多发。
-- ⑥画面快速变化失败的几乎都是 1.1 秒对话框、220 像素每秒滑动的按钮和英文撤销提示：级联加 Qwen3.8 的 1.1 秒对话框三遍都是"点到了，但对话框已经关了"（late），滑动按钮三遍里两遍晚了、一遍点到却没算完成；英文撤销提示三遍都没有任何指令，因为识别把"Undo that"听成了"And do that"。首条指令中位 0.60 秒。
-- ③只有 6 局，大小排序是方向性，不能当结论。
-- ①的复测见第六节。
+- **The 0/16 on self-corrections (②) follows from the design, not a flaw in any particular model.** Each case consists of a complete request, a 0.4–1.0 s pause, and then a correction (“No, click the other one”). All three backends act on the first request after 0.5 s of silence (0.25 s to draft plus 0.25 s to release), before the correction is spoken. Passing would require either waiting more than 1 s before release (increasing latency on all items) or making actions reversible. The owner has yet to decide whether to keep this item in G1.
+- **All three groups scored exactly 12/16 on bystander speech (⑤) and failed on the same two utterances**: instructions addressed to someone else (“Mike, can you click the blue button on your screen?” and, in Chinese, “Xiao Li, click that blue button on your screen”). The backends use only the content and cannot tell whom the speaker is addressing, so they comply. All 8 small-talk cases passed.
+- ④ Stopping when done: in 1 of the old default’s 7 failed episodes it issued 47 commands. On the English shop_add task, the Omni cascade issued 50 commands in each of the three repetitions (repeated clicks after finishing). The Qwen3.8 cascade never issued an extra command.
+- ⑥ Almost all failures on rapid screen changes involved the 1.1 s dialog, the button moving at 220 pixels per second, or the English undo prompt. On the 1.1 s dialog the Qwen3.8 cascade clicked the right spot after the dialog had closed (late) on all three runs. It was late twice on the moving button and hit it once without getting credit for completion. It issued no commands in any of the three English undo runs because ASR heard “Undo that” as “And do that”. Median time to first command was 0.60 s.
+- ③ With just 6 episodes, the ranking is directional, not conclusive.
+- See section 6 for the reruns of ①.
 
-## 五、成本（S4）
+## 5. Cost (S4)
 
-| 组 | 显存 | 并发 | 局数 / 成功 | 单步 p50 / p90（毫秒）（步数） | 首个输出 p50 / p90 |
+| Group | GPU memory | Concurrency | Episodes / successes | Per-step p50 / p90 (ms) (steps) | First output p50 / p90 |
 | --- | --- | --- | --- | --- | --- |
-| 旧默认 | 88.8 GB（识别 10.7 + Omni 78.0） | 1 | 8 / 3 | 183 / 199 (69) | 134 / 142 |
+| Old default | 88.8 GB (ASR 10.7 + Omni 78.0) | 1 | 8 / 3 | 183 / 199 (69) | 134 / 142 |
 | | | 2 | 16 / 8 | 184 / 227 (179) | 135 / 143 |
 | | | 4 | 32 / 16 | 184 / 291 (227) | 134 / 182 |
-| 级联加 Qwen3.8 | 64.0 GB（识别 10.7 + SGLang 52.5 + 0.8） | 1 | 8 / 8 | 310 / 398 (21) | 218 / 236 |
+| Qwen3.8 cascade | 64.0 GB (ASR 10.7 + SGLang 52.5 + 0.8) | 1 | 8 / 8 | 310 / 398 (21) | 218 / 236 |
 | | | 2 | 16 / 14 | 329 / 481 (35) | 234 / 354 |
 | | | 4 | 32 / 30 | 357 / 642 (80) | 234 / 429 |
-| 级联加 Omni | 88.8 GB | 1 | 8 / 4 | 167 / 174 (119) | 111 / 113 |
+| Omni cascade | 88.8 GB | 1 | 8 / 4 | 167 / 174 (119) | 111 / 113 |
 | | | 2 | 16 / 8 | 167 / 291 (98) | 112 / 121 |
 | | | 4 | 32 / 16 | 166 / 323 (101) | 107 / 149 |
 
-- 显存是闭环运行中的 `nvidia-smi` 读数。Qwen3.8 方案比 Omni 方案少 24.8 GB，所以同一张 96 GB 卡上还能放别的东西（例如定位模型 Holo）。
-- 单步延迟取自闭环轨迹，8 种任务各 N 遍（N = 并发路数），样本少，只看量级。四路并发时旧默认和级联加 Omni 的中位没有变，p90 变长；级联加 Qwen3.8 的 p90 从 398 涨到 642。
-- 级联加 Qwen3.8 的服务端 `max_running_requests` 只有 5，四路时每路同时有执行和文字裁判两个请求，p90 变长主要是排队；一张卡最多撑几路这次没有测到上限（只测到 4 路）。
-- 每步延迟里，旧默认是整条起草的墙钟时间，级联是从执行请求发出到结束，两者口径略有不同。
+- GPU memory figures are `nvidia-smi` readings from closed-loop runs. The Qwen3.8 setup used 24.8 GB less than the Omni setup, leaving room on the same 96 GB card for something else (e.g., the Holo grounding model).
+- Per-step latency comes from closed-loop traces for 8 task types, N runs each (N = number of concurrent sessions). The samples are small; use these figures only for an order of magnitude. At four concurrent sessions, the median was unchanged for the old default and the Omni cascade, but p90 rose. The Qwen3.8 cascade’s p90 rose from 398 to 642.
+- The Qwen3.8 cascade server set `max_running_requests` to only 5. With four concurrent sessions, each had two requests in flight at once (execution and text judging), so queuing accounted for most of the increase in p90. We did not establish the maximum number of sessions per card (we only went up to 4).
+- The per-step latency definitions differ slightly: wall time for the entire draft with the old default, versus time from dispatch to completion of the executor request with the cascade.
 
-## 六、`--turn-patience` 2.5 对 off
+## 6. `--turn-patience` 2.5 vs. off
 
-patience 是"裁判说没说完、但静音已满这么多秒就放行"的兜底。2.5 是新默认，off 是旧行为（说没说完的草稿一直扣着，直到用户再说话或 8 秒放弃）。
+Patience is a fallback: even if the judge says the speaker is not done, release the draft after this many seconds of silence. The new default is 2.5. With off, the old behavior, the system holds a draft judged incomplete until the user speaks again or it gives up after 8 s.
 
-| 项 | patience 2.5 | patience off | 备注 |
+| Item | patience 2.5 | patience off | Notes |
 | --- | --- | --- | --- |
-| ① 话中停顿不抢跑（回放，64 例） | 首跑 40/64；之后三次 62/64、63/64、64/64 | 首次 62/64；复测 63/64、64/64 | 用例里的停顿最长 2.0 秒，小于 2.5 秒，patience 根本不会起作用；两边相同 |
-| 没有任何指令的局（任务完成，90 局×1 遍） | 同一次服务内复测 5/90 = 6% [2%, 12%]；默认运行 13/270 = 5% | 同一次服务内复测 12/90 = 13% [8%, 22%]；首次 10/90 | 合并所有运行：2.5 为 18/360 = 5.0%，off 为 22/180 = 12.2%（Fisher 精确检验 p = 0.005）；同一次服务内的两个 90 局单独比 p = 0.12 |
-| 任务完成成功率 | 44/90 = 49% | 41/90 = 46%，首次 44/90 = 49% | 没有差别 |
-| ④ 做完收手（24 局） | 17/24 和 14/24 | 10/24 和 12/24 | 合并 31/48 对 22/48，p ≈ 0.10，方向性 |
-| ⑥ 画面快速变化（15 局） | 11/15 和 11/15 | 7/15 和 8/15 | 合并 22/30 对 15/30，p ≈ 0.11，方向性 |
-| ③ 被打断（6 局） | 2/6 和 0/6 | 3/6 和 2/6 | 太小，看不出 |
+| ① Wait through mid-utterance pauses (replay, 64 cases) | First run 40/64; next three 62/64, 63/64, 64/64 | First run 62/64; reruns 63/64, 64/64 | The longest pause is 2.0 s, less than 2.5 s. Patience never kicks in; both settings perform the same. |
+| Episodes with no commands (task completion, 90 episodes × 1 rep) | Rerun on the same service instance 5/90 = 6% [2%, 12%]; default run 13/270 = 5% | Rerun on the same service instance 12/90 = 13% [8%, 22%]; first run 10/90 | All runs pooled: 18/360 = 5.0% for 2.5 vs. 22/180 = 12.2% for off (Fisher’s exact test p = 0.005); p = 0.12 for the two 90-episode runs on the same service instance alone |
+| Task completion rate | 44/90 = 49% | 41/90 = 46%, first run 44/90 = 49% | No difference |
+| ④ Stop when done (24 episodes) | 17/24 and 14/24 | 10/24 and 12/24 | Pooled 31/48 vs. 22/48, p ≈ 0.10, directional only |
+| ⑥ Handle rapid screen changes (15 episodes) | 11/15 and 11/15 | 7/15 and 8/15 | Pooled 22/30 vs. 15/30, p ≈ 0.11, directional only |
+| ③ Interruption (6 episodes) | 2/6 and 0/6 | 3/6 and 2/6 | Too few to tell |
 
-**结论：保留 2.5。** 话中停顿不抢跑没有代价；"一条指令也没发"的局明显更少；做完收手和画面快速变化的合并数字方向都对 2.5 有利，但样本小（p ≈ 0.1），是方向性。off 在 ⑥ 里失败的局全是"没有任何指令"，是裁判把完整的请求判成没说完而一直扣着，2.5 秒的兜底把它们放行了。
+**Conclusion: keep 2.5.** There was no penalty on mid-utterance pauses, and markedly fewer episodes had no commands at all. The pooled results for both stopping when done and rapid screen changes favored 2.5, but the samples were small (p ≈ 0.1), so this is directional only. Every failure on ⑥ with off was an episode without commands: the judge mistook a complete request for an unfinished one and kept holding it. The 2.5 s fallback released those drafts.
 
-**这套测试没有量到 2.5 的代价**：只说半句就停时，2.5 秒后会照半句执行（explore-f 的"半句"场景），本次没有跑，成绩单的话中停顿用例最长停 2.0 秒。
+**This suite did not measure the downside of 2.5**: if the speaker stops halfway through a sentence, the system acts on the fragment after 2.5 s (the “half-sentence” scenario in explore-f). We did not run that scenario here. The longest mid-utterance pause on the scorecard is 2.0 s.
 
-**关于 ① 首跑 40/64：** 失败的 24 例全是英文，起草的草稿里裁判把"Please click"判成"说完了"，之后连续点击；同一配置、同一批录音之后复测四次都没有再出现（62–64/64），其中第一次复测（patience off，10:47）用的就是首跑（09:20）同一个 vLLM 服务进程，所以不是换了服务。原因待确认。**旧默认的 ① 一行应以"首跑 40/64，复测 62–64/64，不稳定"理解。**
+**About the first 40/64 on ①:** All 24 failures were in English. During drafting, the judge treated “Please click” as a complete utterance, followed by repeated clicks. The problem did not recur in four subsequent runs with the same configuration and recordings (62–64/64). The first rerun (patience off, 10:47) even used the same vLLM service process as the initial run (09:20), ruling out a change of service. The cause remains unconfirmed. **Read the old default’s row for ① as “40/64 on the first run, 62–64/64 on reruns, unstable.”**
 
-## 七、低开销配置
+## 7. Low-overhead configuration
 
-引擎单元 0.1 秒、点击延迟 0、执行后等待 0.03 秒。S1 的数字见 4.1。全双工行为的闭环三项（每项 3 遍）：
+Engine unit 0.1 s, click delay 0, post-execution wait 0.03 s. See 4.1 for S1. The three closed-loop full-duplex items (3 repetitions each):
 
-| 项 | 旧默认 默认 → 低开销 | 级联加 Qwen3.8 默认 → 低开销 | 级联加 Omni 默认 → 低开销 |
+| Item | Old default: standard → low overhead | Qwen3.8 cascade: standard → low overhead | Omni cascade: standard → low overhead |
 | --- | --- | --- | --- |
-| ③ 被打断（6 局） | 2 → 0 | 5 → 3 | 6 → 1 |
-| ④ 做完收手（24 局） | 17 → 7 | 24 → 16 | 13 → 7（只有 23 局记录） |
-| ⑥ 画面快速变化（15 局） | 11 → 7 | 6 → 4 | 8 → 5 |
-| 没有任何指令的局（45 局） | 2 → 3 | 3 → **19** | 5 → **18**（44 局） |
+| ③ Interruption (6 episodes) | 2 → 0 | 5 → 3 | 6 → 1 |
+| ④ Stop when done (24 episodes) | 17 → 7 | 24 → 16 | 13 → 7 (only 23 episodes logged) |
+| ⑥ Handle rapid screen changes (15 episodes) | 11 → 7 | 6 → 4 | 8 → 5 |
+| Episodes with no commands (45 episodes) | 2 → 3 | 3 → **19** | 5 → **18** (44 episodes) |
 
-三组在这三项里都变差。现象：
+All three groups did worse on these three items. Observations:
 
-- 两个级联后端：没有任何指令的局从 3–5/45 涨到 18–19/45；原始记录里识别结果是半句（"At the headphones."、"At the headphones, the keyboard."），像是单元缩短后识别拿到话说到一半的音频就提交了（推断）。
-- 旧默认：做完收手的首条指令中位 2.34 秒（默认 0.37 秒），原始记录里起草的状态是"裁判判没说完，靠 2.5 秒兜底放行"，也就是单元缩短后裁判更常判错。
-- 点击后等待缩到 0.03 秒会让执行结果在页面更新前回到模型，模型看到旧画面再点一次，这可能是做完收手变差的另一个原因。
-- 两个因素（单元 0.1 秒、等待缩短）是一起改的，没有分开测，所以原因待确认。
+- Both cascade backends: episodes without commands rose from 3–5/45 to 18–19/45. The raw logs contain partial transcripts (“At the headphones.”, “At the headphones, the keyboard.”). It looks as though the shorter unit caused ASR to commit after receiving only part of the utterance (inference).
+- Old default: median first-command latency on stopping when done was 2.34 s (default 0.37 s). The draft status in the raw logs showed that the judge classified the request as unfinished and the 2.5 s fallback released it. In other words, the judge made more mistakes with the shorter unit.
+- Shortening the post-click wait to 0.03 s can return the execution result to the model before the page updates. The model sees the old screen and clicks again. This may be another reason performance on stopping when done got worse.
+- We changed both factors (0.1 s unit and shorter wait) together and did not test them separately, so the cause remains unconfirmed.
 
-**结论：低开销配置只在 S1 里有好处，对其他测试有害，不能当新默认；要在 S2 和 S3 全套上分开改两个因素重测之后再决定。**（S2 没有在低开销配置下跑。）
+**Conclusion: low overhead helps only on S1 and hurts other tests. It cannot be the new default. Decide only after varying the two factors separately and rerunning the full S2 and S3 suites.** (S2 was not run at low overhead.)
 
-## 八、延迟分解（说完到第一条指令到达客户端）
+## 8. Latency breakdown (speech end to first command at the client)
 
-任务完成测试里有指令的局的首条指令，中位 / p90，毫秒，每组 250–260 局。
+First command in task completion episodes with at least one command. Median / p90 in ms, 250–260 episodes per group.
 
-| 阶段 | 旧默认 | 级联加 Qwen3.8 | 级联加 Omni |
+| Stage | Old default | Qwen3.8 cascade | Omni cascade |
 | --- | --- | --- | --- |
-| 静音确认（话说完到开始起草） | 约 130（433 − 303，差值，没有直接测） | 193 / 317 | 191 / 310 |
-| 识别（整段话重识别） | 无（模型直接听） | 42 / 107 | 43 / 115 |
-| 执行器首个输出 | 154 / 201 | 236 / 412 | 122 / 172 |
-| 首个输出到第一整行 | - | 94 / 138 | 57 / 150 |
-| 说完了吗裁判（和执行并行） | 150 / 205 | 229 / 266 | 84 / 138 |
-| 裁判造成的额外等待（扣住直到放行） | -（没有这项埋点） | 0 / 0 | 0 / 0 |
-| 放行到指令到达客户端 | - | 1 / 2 | 0 / 2 |
-| 客户端落地（收到到输入完成） | 43 / 47 | 44 / 46 | 44 / 48 |
-| **合计：说完到指令到达客户端** | **433 / 638** | **606 / 829** | **473 / 660** |
+| Silence confirmation (speech end to start of drafting) | About 130 (433 − 303, by subtraction, not measured directly) | 193 / 317 | 191 / 310 |
+| ASR (retranscribe the full utterance) | None (model takes audio directly) | 42 / 107 | 43 / 115 |
+| First output from executor | 154 / 201 | 236 / 412 | 122 / 172 |
+| First output to first complete line | - | 94 / 138 | 57 / 150 |
+| End-of-turn judge (in parallel with execution) | 150 / 205 | 229 / 266 | 84 / 138 |
+| Extra wait for the judge (hold until release) | - (not instrumented) | 0 / 0 | 0 / 0 |
+| Release to command arrival at client | - | 1 / 2 | 0 / 2 |
+| Client-side execution (receipt to input completion) | 43 / 47 | 44 / 46 | 44 / 48 |
+| **Total: speech end to command arrival at client** | **433 / 638** | **606 / 829** | **473 / 660** |
 
-- 各阶段中位相加比合计少 40–60 毫秒（线程交接等），所以合计不是各行之和。旧默认的"静音确认"是用合计减起草墙钟 303 毫秒算出来的近似值。
-- **三组里裁判都不在关键路径上**：裁判在执行首个输出之前就出结果，放行不用等它。
-- 级联加 Qwen3.8 里"执行器首个输出加到整行"约 330 毫秒，占合计的一半多；静音确认 193 毫秒占三分之一；识别 42 毫秒只占 7%（没有看到"整段重识别"造成的延迟，p90 不超过 115 毫秒，最大 201 毫秒）。
-- 说完到落地的总时间：旧默认约 476，级联加 Omni 约 517，级联加 Qwen3.8 约 650 毫秒；SGLive 论文报的说完到第一个动作是 0.74–1.06 秒（4090，6 个任务，没有成功率）；我们这里测的是最短的一步任务，不能直接比。
+- The stage medians add up to 40–60 ms less than the total (thread handoffs, etc.), so the total is not the sum of the rows. Silence confirmation for the old default is an estimate obtained by subtracting the 303 ms draft wall time from the total.
+- **The judge was off the critical path in all three groups**: it returned a verdict before the executor’s first output, so release did not have to wait for it.
+- For the Qwen3.8 cascade, the time to the executor’s first output plus the time to complete the line was about 330 ms, over half of the total. Silence confirmation took 193 ms, one third of the total. ASR took 42 ms, only 7% (no noticeable delay from retranscribing the full utterance; p90 at most 115 ms, maximum 201 ms).
+- Total time from speech end to input completion: about 476 ms for the old default, 517 for the Omni cascade, and 650 for the Qwen3.8 cascade. The SGLive paper reports 0.74–1.06 s from speech end to first action (4090, 6 tasks, no success rate). We measured the shortest one-step tasks here, so the figures are not directly comparable.
 
-## 九、每组最差的三个失败案例（读原始记录）
+## 9. Three worst failures per group (from the raw logs)
 
-原始记录在 `gpu-lab/eval1/remote/res/<组>/s2/episodes_*.jsonl`（每局的指令、每次模型调用的文字和最终页面状态）。
+Raw logs: `gpu-lab/eval1/remote/res/<group>/s2/episodes_*.jsonl` (logs contain the commands in each episode, text from each model call, and final page state). The task suffix identifies the original language (English or Chinese). Translated requests are glosses.
 
-### 旧默认（Qwen3-Omni 回合式）
+### Old default (turn-based Qwen3-Omni)
 
-1. **做完不收手，重复点击。** 270 局里 86 局发了 20 条以上，平均每局 38 条。`shop_add_en` 第 0 遍："把耳机加入购物车"，第一次点击对了，模型第二次调用又点同一位置，最终购物车里 headphones = 2（评分记 after_done）。`dialog_confirm_en` 第 0 遍发了 50 条指令，前两条对了，后面 48 条在 (756,283) 和 (481,431) 上重复点。原因（推断）：默认后端没有接收手策略（`--stop none`），只有模型自己回答 none 才会停，而 Qwen3-Omni 常常不回答。
-2. **打字先于聚焦输入框。** 33 局第一条错的就是打字。`todo_add_en` 第 0 遍：起草输出是 `type "Buy milk"` 加 `click 536,268`，先打字后点输入框，页面里输入框是空的，随后又点了两次 (686,193) 落在空处。原因：模型一次写多行时顺序不对，行被按顺序放行。
-3. **点错位置，重复点同一处。** `dialog_cookie_en` 第 0 遍："订阅简报"，页面底部有 cookie 条幅挡着，模型点 (428,416) 不是目标，之后同位置重复点 48 次，页面状态没变（banner 还在）；另外两组点的是几乎同一个位置（级联加 Qwen3.8 (429,418)，级联加 Omni (428,416)）。三组在这个任务上都是 0/6。
+1. **Repeated clicks after finishing.** In 86 of 270 episodes the model issued 20 or more commands, with an overall mean of 38 commands per episode. `shop_add_en`, rep 0: for “Add the headphones to the cart,” the first click was correct. On its second call, the model clicked the same spot again, leaving headphones = 2 in the cart (scored as after_done). `dialog_confirm_en`, rep 0: it issued 50 commands. The first two were correct; the next 48 repeatedly clicked (756,283) and (481,431). Likely cause (inference): the default backend has no stopping policy wired in (`--stop none`), so it stops only when the model replies none, which Qwen3-Omni often fails to do.
+2. **Typing before focusing the input.** In 33 episodes the first incorrect command was a typing action. `todo_add_en`, rep 0: the draft was `type "Buy milk"` followed by `click 536,268`. It typed before clicking the input, leaving the field empty, then clicked twice more in empty space at (686,193). Cause: the model wrote multiple lines in the wrong order, and the system released them in that order.
+3. **Missing the target and repeatedly clicking the same spot.** `dialog_cookie_en`, rep 0: for “Subscribe to the newsletter,” a cookie banner at the bottom of the page blocked the target. The model clicked (428,416), missing the target, then repeated that click 48 times. The page did not change (banner still present). The other groups clicked almost the same spot (Qwen3.8 cascade (429,418), Omni cascade (428,416)). All three scored 0/6 on this task.
 
-### 级联加 Qwen3.8（MTP）
+### Qwen3.8 cascade (MTP)
 
-1. **识别错词导致没有指令或指令错（30 局没有任何指令）。** 其中约 19 局是识别不准，11 局识别对了但模型没写指令（回答 none）。识别错的例子：`todo_add_en`："Add a task called buy milk."被识别成"At tasks called by milk."，没有动作；`toast_undo_en`："Undo that."被识别成"And do that."；`toast_undo_zh`："撤销刚才的操作。"被识别成"车校刚才的操作。"；`files_rename_en`："Rename the notes file to todo."被识别成"Name the notes filed to do."。整句识别准确率约 74%，整句听对时成功 160/199 = 80%，听错时 32/71 = 45%。识别对了却没写指令的例子：`scroll_up_zh`，"回到页面最上面，点击编辑资料。"识别全对，模型回答了空。
-2. **看到什么就点什么，不先滚动也不等。** `scroll_find_en` 第 0 遍："打开订单 1047"，目标在屏幕外（y = 3361），模型点了第一个可见订单（804,204）两次，页面打开的是 1001。`wait_enable_en`："等它变绿了再点确认"，模型立刻点 (429,436)，计入"早点"，随后只写了等待 1.5 秒就结束。`scroll_up_en`："回到页面最上面，点击编辑资料"：先点了 (22,62)，再滚到顶，之后没有再写指令，没有点编辑资料。这三类任务的成绩：找订单 1/6、等变绿 0/6、回到顶部再点 0/6。
-3. **多步任务中途点偏。** `calc_sum_zh` 第 0 遍："十二加七"，第一下点对，之后几下点到不是按钮的位置（797,522、480,300、637,595），页面最后只有 7；`dialog_cookie_en` 同样是点在条幅后面的位置（429,418）；拖动任务它用"点击加 move"代替拖动（`settings_volume_en`：点 (545,586) 再 move 到同点），音量没变。
+1. **ASR word errors led to missing or incorrect commands (30 episodes with no commands).** In about 19 of those episodes ASR was wrong; in 11 the transcript was correct but the model issued no commands (replied none). Examples of ASR errors: `todo_add_en`: “Add a task called buy milk.” became “At tasks called by milk.” and prompted no action; `toast_undo_en`: “Undo that.” became “And do that.”; `toast_undo_zh`: in Chinese, “Undo the last action” became a nonsensical phrase sounding like “vehicle school” in place of “undo” (chēxiào instead of chèxiāo); `files_rename_en`: “Rename the notes file to todo.” became “Name the notes filed to do.” Whole-utterance ASR accuracy was about 74%. Success was 160/199 = 80% with a correct transcript and 32/71 = 45% with errors. One case with correct ASR but no commands was `scroll_up_zh`: ASR got the entire Chinese request (“Go back to the top of the page and click Edit Profile”) right, but the model returned an empty response.
+2. **Clicking what was visible instead of scrolling or waiting first.** `scroll_find_en`, rep 0: for “Open order 1047,” the target was offscreen (y = 3361). The model clicked the first visible order (804,204) twice, opening 1001. `wait_enable_en`: for “Wait until it turns green, then click Confirm,” it immediately clicked (429,436), scored as an early click, then wrote only a 1.5 s wait and stopped. `scroll_up_en`: for “Go back to the top of the page and click Edit Profile,” it clicked (22,62), scrolled to the top, and issued no further commands. It never clicked Edit Profile. Scores for these tasks: find an order 1/6, wait for green 0/6, go to the top and click 0/6.
+3. **Missing targets midway through multi-step tasks.** `calc_sum_zh`, rep 0: for the Chinese request “Twelve plus seven,” the first click was correct, but subsequent clicks missed the buttons (797,522, 480,300, 637,595). The page ended up showing only 7. On `dialog_cookie_en` it likewise clicked behind the banner (429,418). On drag tasks it substituted a click plus move for a drag (`settings_volume_en`: click (545,586), then move to the same point). The volume did not change.
 
-### 级联加 Qwen3-Omni 执行器
+### Cascade with Qwen3-Omni executor
 
-1. **识别错词，且执行器照错词执行。** `search_query_en` 第 0 遍："Search for wireless mouse."被识别成"Search for wireless belts."，执行器打了"wireless belts"再回车，评分错字；`todo_add_en`："At a task called by milk."，没有动作（18 局没有任何指令）。整句识别准确率约 72%，整句听对时成功 113/195 = 58%，听错时 21/75 = 28%。
-2. **做完不收手。** 63/270 局发了 20 条以上，做完收手一项 13/24。`shop_add_en` 全部三遍都是第一次点击对、之后重复，购物车 headphones = 4（S2 第 0 遍）或发了 50 条指令（做完收手测试里的三遍）。原因：级联后端没有接收手策略，Qwen3-Omni 做完不会回答 none；引擎的"丢弃过期指令"记录高达 2250 条（123 局），推断是它连续写 4 行又不收手的副产品。
-3. **点错位置。** 39 局第一条错的是点偏。`dialog_cookie_en` 同旧默认，点 (428,416) 三次；`files_rename_en`：双击对了，却打了识别出的"To Do"而不是"todo"（识别把 todo 听成"To Do."），回车后文件名没有变。
+1. **ASR word errors that the executor acted on literally.** `search_query_en`, rep 0: ASR transcribed “Search for wireless mouse.” as “Search for wireless belts.” The executor typed “wireless belts” and pressed Enter, scored as incorrect text. `todo_add_en`: “At a task called by milk.” prompted no action (18 episodes with no commands). Whole-utterance accuracy was about 72%. Success was 113/195 = 58% with a correct transcript and 21/75 = 28% with errors.
+2. **Failing to stop when done.** The model issued 20 or more commands in 63/270 episodes and scored 13/24 on stopping when done. In all three `shop_add_en` repetitions, the first click was correct and then repeated, leaving headphones = 4 in the cart (S2 rep 0) or producing 50 commands (all three stopping-test repetitions). Cause: the cascade backend has no stopping policy wired in, and Qwen3-Omni does not reply none when done. The engine logged as many as 2250 stale-command drops (123 episodes), presumably a side effect of the model repeatedly writing 4 lines without stopping.
+3. **Missing the target.** In 39 episodes the first error was an off-target click. On `dialog_cookie_en` it clicked (428,416) three times, just as the old default did. On `files_rename_en` it double-clicked correctly but typed the recognized “To Do” instead of “todo” (ASR heard todo as “To Do.”). The filename did not change after Enter.
 
-## 十、级联后端待确认设计的观察
+## 10. Observations on open cascade design questions
 
-| 设计取舍 | 评测中的观察 |
+| Design choice | Observation during evaluation |
 | --- | --- |
-| 每次起草都整段重识别 | 识别耗时中位 41–42 毫秒、p90 98–115 毫秒、最大 201 毫秒（1–6 秒的话），没有看到可见的延迟问题；更长的话没测 |
-| 反射命中直接算说完 | 540 局任务完成里反射层一次都没有触发（没有任务整句命中规则表），**这次评测没有测到反射层**，既不能说有问题，也不能说没问题 |
-| 一声咳嗽也会打断已提交的流 | 这套测试没有咳嗽用例，没测到；"说话中停顿后又开口"导致的作废在任务完成里很少（"作废/取消"共 9–16 次，级联加 Qwen3.8 为 9，级联加 Omni 为 16），没有看到造成失败 |
-| 级联没有接收手策略（`--stop`） | **造成了可见问题**：级联加 Omni 做完不收手（63/270 局发 20 条以上，做完收手 13/24）；级联加 Qwen3.8 因为模型自己会回答 none，几乎不受影响（11/270，做完收手 24/24） |
+| Retranscribe the full utterance on every draft | ASR took 41–42 ms at the median, 98–115 ms at p90, and at most 201 ms (utterances of 1–6 s). No noticeable latency problem; longer utterances were not tested. |
+| Treat a reflex match as the end of the turn | The reflex layer never fired in 540 task completion episodes (no entire request matched the rule table). **This evaluation did not exercise the reflex layer** and cannot establish whether it works properly. |
+| Even a cough interrupts a committed stream | The suite had no cough cases, so this went untested. Invalidations due to resumed speech after a pause were rare in task completion (9–16 invalidations/cancellations in total: 9 for the Qwen3.8 cascade, 16 for the Omni cascade). We saw no failures caused by them. |
+| No stopping policy (`--stop`) wired into the cascade | **This caused visible problems**: the Omni cascade kept going after finishing (20 or more commands in 63/270 episodes, 13/24 on stopping when done). The Qwen3.8 cascade was barely affected because the model replies none on its own (11/270, 24/24 on stopping when done). |
 
-## 十一、对阶段目标 G1 的达成
+## 11. Progress toward milestone G1
 
-| 目标 | 要求 | 旧默认 | 级联加 Qwen3.8 | 级联加 Omni |
+| Goal | Requirement | Old default | Qwen3.8 cascade | Omni cascade |
 | --- | --- | --- | --- | --- |
-| 反应速度 | 平均 ≤ 1000 毫秒 | 达到（538） | 达到（562） | 达到（548） |
-| 任务完成 | ≥ 现状 68% | 没有（49%） | 点估计达到（71% [65%, 76%]，区间包含 68%，和 68% 没有区分度） | 没有（50%） |
-| 全双工行为 | 六项每项 ≥ 70% | 没有（①62%复测不稳定、②0、③33%） | 没有（②0、⑥40%，⑤75% 勉强） | 没有（②0、④54%、⑥53%） |
+| Reaction time | Mean ≤ 1000 ms | Met (538) | Met (562) | Met (548) |
+| Task completion | ≥ the existing 68% | Not met (49%) | Met by the point estimate (71% [65%, 76%]; the interval includes 68%, so the result is indistinguishable from 68%) | Not met (50%) |
+| Full-duplex behavior | ≥ 70% on each of six items | Not met (① 62%, unstable on reruns; ② 0; ③ 33%) | Not met (② 0; ⑥ 40%; ⑤ 75% barely passed) | Not met (② 0; ④ 54%; ⑥ 53%) |
 
-- 任务完成的"现状 68%"是更早的 16 种任务的数字；这次是 45 种任务，更难，两者不可直接比。旧默认在新套件上是 49%。
-- 反应速度达到 G2（≤ 500 毫秒）：默认配置下没有一组的平均达到（538–562，中位 492–495 是边缘）；低开销配置下旧默认平均 333、中位 292 达到了，但低开销配置在 S3 里有害（第七节）。
-- 全双工行为的 ② 改口是设计上的 0（第四节），把它留在条件里，G1 在 S3 上永远过不了，需要决定。
+- The “existing 68%” task completion figure came from an earlier set of 16 task types. This suite has 45 and is harder. The two results are not directly comparable. The old default scored 49% on the new suite.
+- Reaction time G2 (≤ 500 ms): no group met the mean target at the default settings (538–562; the medians of 492–495 were borderline). At low overhead, the old default met it with a mean of 333 and a median of 292, but low overhead hurt S3 (section 7).
+- Full-duplex item ②, self-correction, scores 0 by design (section 4). If it remains a requirement, S3 can never meet G1. A decision is needed.
 
-## 十二、局限
+## 12. Limitations
 
-- 识别"整句准确"的统计是拿每局第一个识别步骤的文字，去掉标点和大小写后和原话比较，是近似值。
-- 全部是 Piper 合成语音，不是真人；识别准确率 73% 是合成语音上的数字，真人语音上可能更高也可能更低。"旁人"是同一个声音降调降音量，没有重叠说话。
-- 任务完成每个任务的 3 遍用同一段语音，样本不独立；回放类用例同理。置信区间偏乐观，组间差距大的（71% 对 49%）仍然成立，差距小的（49% 对 50%）没有区分度。
-- 反应速度测试只有一种目标外观、一次一个；默认配置的数字被节拍锁住，分不出模型。
-- 低开销配置没有跑 S2；两个因素没有分开测。
-- 全双工行为的闭环三项样本很少（6 到 24 局），patience 对照的 p 值只是方向性。
-- 旧默认的 ① 首跑数字不稳定，原因待确认。
-- 显存、延迟都在独占的单卡上测的，没有测同卡多用户。
-- 远端运行的代码是 `0bc110c`，该提交的内容和远端目录是否逐字相同没有再核对（待确认）；低开销配置的闭环项用的 worker 选项来自 `54f01d3`。
-- 一个低开销级联加 Omni 的闭环项少记录了 1 局（todo_check2_en 一遍），原因待确认。
+- Whole-utterance ASR accuracy is an approximation. We compared the text from each episode’s first recognition step against the original utterance, ignoring punctuation and case.
+- All speech was synthesized by Piper, not recorded from people. The 73% ASR accuracy is for synthetic speech; accuracy on human speech could be higher or lower. The bystander used the same voice at a lower pitch and volume, with no overlapping speech.
+- All 3 repetitions of a task used the same speech clip, so the samples are not independent. The same applies to replay cases. Confidence intervals are optimistic. Large differences between groups (71% vs. 49%) still hold, but small ones (49% vs. 50%) are indistinguishable.
+- The reaction time test used one target appearance and showed only one target at a time. At the default settings the loop cadence locked in the results, masking model differences.
+- We did not run S2 at low overhead or test the two factors separately.
+- The three closed-loop full-duplex items had very small samples (6 to 24 episodes). The p-values in the patience comparison are directional only.
+- The old default’s first result on ① was unstable. The cause remains unconfirmed.
+- We measured both GPU memory and latency on a single dedicated card. We did not test multiple users sharing a card.
+- The remote run used `0bc110c`. We did not recheck whether the remote directory matched the commit byte for byte (unconfirmed). The worker options for the low-overhead closed-loop items came from `54f01d3`.
+- One low-overhead Omni cascade closed-loop item was missing 1 episode from the log (one repetition of todo_check2_en). The cause remains unconfirmed.
 
-## 十三、建议的下一步
+## 13. Recommended next steps
 
-1. **主线选级联加 Qwen3.8（MTP）。** 它在 S2 和"做完收手"上明显领先，显存还少 25 GB。
-2. **攻识别错词：** 换更强的识别模型或加热词/任务词表，或让执行器同时拿到音频和文字（待选）；先用真人语音确认合成语音是否夸大了错误。
-3. **压延迟：** 级联加 Qwen3.8 说完到指令 606 毫秒、画面快速变化 6/15；候选：缩短静音确认（193 毫秒）、`--exec-lines 1`、更小的截图、起草时流式识别。
-4. **低开销配置先别动**；先单独测引擎单元 0.1 秒和等待缩短各自的影响，再在 S2、S3 全套上复测。
-5. **提示词补拖动**（三组 0/12），多步任务补"先关遮挡的条幅"、"目标不在屏幕上先滚动"、"要等的先等"，三组一视同仁地补同一段，再比。
-6. **S2 加更多不同的语音**（多音色、语速），提高独立样本数。
-7. **决定 ② 改口在 G1 里的位置。**
-8. 把级联加 Omni 的收手问题记录下来；只有当要用 Omni 当执行器时才需要给级联后端接收手策略。
+1. **Make the Qwen3.8 cascade (MTP) the main approach.** It clearly led on S2 and stopping when done, and used 25 GB less GPU memory.
+2. **Address ASR word errors:** Options include a stronger ASR model, hotwords or a task vocabulary, or providing the executor with both audio and text (undecided). First check with human speech whether synthetic speech exaggerates the error rate.
+3. **Reduce latency:** The Qwen3.8 cascade took 606 ms from speech end to command and scored 6/15 on rapid screen changes. Options: shorten silence confirmation (193 ms), use `--exec-lines 1`, use smaller screenshots, or stream ASR during drafting.
+4. **Leave the low-overhead configuration alone for now.** First isolate the effects of the 0.1 s engine unit and the shorter wait, then rerun the full S2 and S3 suites.
+5. **Add dragging to the prompt** (all three groups scored 0/12). For multi-step tasks, add “Close any banner that blocks the target first,” “Scroll first if the target is offscreen,” and “Wait first when the task calls for it.” Add the same instructions to all three groups, then compare again.
+6. **Add more varied speech to S2** (multiple voices and speaking rates) to increase the number of independent samples.
+7. **Decide how ②, self-correction, fits into G1.**
+8. Record the Omni cascade’s failure to stop. The cascade backend needs a stopping policy wired in only if Omni is to be used as the executor.
 
-## 十四、机时和复现
+## 14. Machine time and reproduction
 
-- lab-gpu-a：gpu-lab 07:43–08:28（45 分钟）；eval1 09:07:51Z 开机，12:56Z 停机，约 3 小时 48 分钟：11:50 之前是前一个子 agent 的流水线（旧默认、级联加 Omni、patience 首次对照、S4、级联加 Qwen3.8 的主体），11:50 到 12:56 是我接手后收尾级联加 Qwen3.8、同一次服务内的 patience 复测、低开销闭环项。两次合计约 4 小时 33 分钟。GPU 采样没有出现连续 4 分钟以上的空闲。其他机器没有开。
-- 原始数据和脚本：`~/workspace/gpu-lab/eval1/`（`remote/res/` 是结果，`remote/logs/` 是运行日志，`remote/*.sh` 是运行脚本，`scripts/` 是分析脚本，`machine_time.log` 是开停机记录）。
-- 复现：`server/tools/gpulab/` 起服务，运行命令见 `remote/phase_ac.sh`、`phase_b.sh`、`phase_d.sh`、`phase_e.sh`、`s4.sh`。
+- lab-gpu-a: gpu-lab 07:43–08:28 (45 minutes); eval1 powered on at 09:07:51Z and off at 12:56Z, about 3 hours 48 minutes. Until 11:50 the previous subagent’s pipeline ran (old default, Omni cascade, initial patience comparison, S4, and the bulk of the Qwen3.8 cascade run). From 11:50 to 12:56 I took over to finish the Qwen3.8 cascade, rerun the patience comparison on the same service instance, and run the low-overhead closed-loop items. Total for both periods: about 4 hours 33 minutes. GPU samples showed no continuous idle period of 4 minutes or more. No other machines were started.
+- Raw data and scripts: `~/workspace/gpu-lab/eval1/` (`remote/res/` for results, `remote/logs/` for run logs, `remote/*.sh` for run scripts, `scripts/` for analysis scripts, `machine_time.log` for start and stop times).
+- Reproduction: use `server/tools/gpulab/` to start the services. For run commands, see `remote/phase_ac.sh`, `phase_b.sh`, `phase_d.sh`, `phase_e.sh`, and `s4.sh`.

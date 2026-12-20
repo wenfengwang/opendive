@@ -1,58 +1,58 @@
-# sd_server 公网部署（staging 云主机）
+# Deploying sd_server on a public IP (staging VM)
 
-把 `sd_server` 放到一台有外网 IP 的云主机上，让家里或办公室网络里的 OpenDive 客户端直接连。设计和实测数字在 `docs/plan/network.md`。
+Run `sd_server` on a cloud VM with an external IP address so OpenDive clients on home or office networks can connect directly. See `docs/plan/network.md` for the design and measurements.
 
-## 结构
+## Architecture
 
 ```
-Mac 客户端 ──HTTPS 443──▶ Caddy（Let's Encrypt 的 IP 证书）──▶ sd_server 127.0.0.1:8080（令牌鉴权）
-          ◀──UDP 50000-50099（WebRTC 媒体和数据通道，直连 sd_server）──▶
+Mac client ──HTTPS 443──▶ Caddy (Let's Encrypt IP certificate) ──▶ sd_server 127.0.0.1:8080 (token authentication)
+           ◀──UDP 50000-50099 (WebRTC media and data channels, directly to sd_server)──▶
 ```
 
-- **信令**：Caddy 用外网 IP 本身申请 Let's Encrypt 证书（`shortlived` 档，160 小时有效，Caddy 自动续），不需要域名，不改任何 DNS；验证走 443 上的 TLS-ALPN，所以 80 不开。客户端连 `https://<外网IP>/realtime/sd`，macOS 不带 SNI 访问 IP 时由 `default_sni` 选中这张证书。
-- **鉴权**：`sd_server --token-file /etc/opendive/token`，只接受这个 bearer 令牌（常量时间比较）；诊断接口同样要令牌。令牌在本机 `~/.config/opendive-net/<机器名>.token`（0600），机器上 `/etc/opendive/token`（0640，root:opendive），脚本不打印它。
-- **NAT 穿透**：服务端有外网 IP（GCP 的一对一 NAT），`--public-address` 把应答里的内网地址换成外网地址，`--udp-ports` 把媒体端口限定在防火墙开的范围里。客户端只要能往外发 UDP 就能连，不需要 STUN（服务端从客户端的连通性检查里学到它的公网映射）；客户端网络完全不让 UDP 出去时要 TURN，见 `docs/plan/network.md`。
-- **开机**：外网 IP 每次开机可能变。`opendive-boot.service` 开机时从元数据读外网 IP，写 `/etc/opendive/address.env` 和 `/etc/caddy/Caddyfile`，Caddy 再为新 IP 申请证书（约 10 秒）。所以停机再开机不用做任何事，`./net.sh url` 给出新地址。
+- **Signaling:** Caddy requests a Let's Encrypt certificate for the external IP itself (`shortlived` profile, valid for 160 hours, automatically renewed by Caddy). No domain name or DNS changes are needed. Validation uses TLS-ALPN on port 443, so port 80 stays closed. Clients connect to `https://<external IP>/realtime/sd`. When macOS connects by IP without sending SNI, `default_sni` selects this certificate.
+- **Authentication:** `sd_server --token-file /etc/opendive/token` accepts only this bearer token, using a constant-time comparison. The diagnostics endpoints also require it. The token lives at `~/.config/opendive-net/<vm>.token` locally (0600) and `/etc/opendive/token` on the VM (0640, root:opendive). The scripts never print it.
+- **NAT traversal:** The server has an external IP via GCP's one-to-one NAT. `--public-address` replaces the private address in the answer with the external address. `--udp-ports` limits media ports to the range open in the firewall. Clients only need outbound UDP. No STUN server is necessary because the server learns the client's public mapping from the client's connectivity checks. If the client network blocks all outbound UDP, TURN is required; see `docs/plan/network.md`.
+- **Boot:** The external IP can change on each boot. At startup, `opendive-boot.service` reads the external IP from instance metadata and writes `/etc/opendive/address.env` and `/etc/caddy/Caddyfile`. Caddy then requests a certificate for the new IP (about 10 seconds). No manual steps are needed after stopping and restarting the VM. `./net.sh url` gives the new address.
 
-## 用法
+## Usage
 
-运行 `net.sh`、`../netprobe/run.sh` 或 `../macverify/public.sh` 前，先指定 Google Cloud 项目和服务端实例。任一变量未设置或为空，脚本都会立即退出。
+Before running `net.sh`, `../netprobe/run.sh` or `../macverify/public.sh`, specify the Google Cloud project and server instance. The scripts exit immediately if either variable is unset or empty.
 
 ```bash
-export OPENDIVE_PROJECT='<项目 ID>'
-export OPENDIVE_VM='<服务端实例名>'
+export OPENDIVE_PROJECT='<project ID>'
+export OPENDIVE_VM='<server instance name>'
 ```
 
-所有 gcloud 命令都显式带 `--project`，不使用默认项目。`OPENDIVE_ZONE` 默认是 `europe-west4-a`，使用其他可用区时也要显式导出。建机时可用 `OPENDIVE_MACHINE`（默认 `e2-standard-4`）和 `OPENDIVE_UDP_PORTS`（默认 `50000-50099`）指定机型和媒体端口。
+All gcloud commands pass `--project` explicitly rather than using the default project. `OPENDIVE_ZONE` defaults to `europe-west4-a`; export it explicitly if using another zone. At creation time, set `OPENDIVE_MACHINE` (default `e2-standard-4`) and `OPENDIVE_UDP_PORTS` (default `50000-50099`) to choose the machine type and media ports.
 
-**新机默认只测协议**（`sd_server --backend protocol`）：能协商连接、接收媒体和查看诊断，不加载模型，不向客户端发桌面操作。脚本不会覆盖已有的 `/etc/opendive/server.env`。部署新代码前检查 `./net.sh status`；旧的空参数、脚本回放、级联等配置会启动失败，不会自动改用别的模式。若只做网络测试，在更新代码时将该文件设为两行 `SD_MODULE=sd_server` 和 `SD_ARGS=--backend protocol`。
+**New VMs default to protocol testing only** (`sd_server --backend protocol`). They can negotiate connections, receive media and expose diagnostics, but do not load a model or send desktop actions to the client. The script does not overwrite an existing `/etc/opendive/server.env`. Check `./net.sh status` before deploying new code. Legacy configurations such as empty arguments, script replay or cascade will fail at startup rather than switch modes automatically. For network testing only, set that file to two lines, `SD_MODULE=sd_server` and `SD_ARGS=--backend protocol`, when updating the code.
 
-| 命令 | 做什么 |
+| Command | What it does |
 | --- | --- |
-| `./net.sh create` | 建防火墙规则和机器（已有就跳过），装 Python、Caddy 和服务，生成并装令牌，部署当前提交，等到 HTTPS 可用 |
-| `./net.sh up` | 开机并等到可用（打印地址） |
-| `./net.sh down` | 停机（TERMINATED，磁盘和配置保留） |
-| `./net.sh push [提交]` | 把当前提交（或指定提交，`git archive`）部署上去并重启 |
-| `./net.sh mode MODULE [参数]` | 换服务：`mode sd_server --backend protocol`（仅协议）、`mode netprobe.serve`（测量用）、`mode macverify.serve`（真机复验用） |
-| `./net.sh status` / `url` / `logs [N]` | 状态、信令地址、服务和 Caddy 的日志 |
-| `./net.sh token` | 重新把本机令牌装到机器上 |
+| `./net.sh create` | Creates any missing firewall rules and VM, installs Python, Caddy and the services, generates and installs the token, deploys the current commit and waits for HTTPS to become available. |
+| `./net.sh up` | Starts the VM, waits until it is ready and prints the address. |
+| `./net.sh down` | Stops the VM (`TERMINATED`), retaining the disk and configuration. |
+| `./net.sh push [commit]` | Deploys the current or specified commit via `git archive` and restarts the service. |
+| `./net.sh mode MODULE [args]` | Switches services: `mode sd_server --backend protocol` (protocol only), `mode netprobe.serve` (measurements) or `mode macverify.serve` (verification on a real Mac). |
+| `./net.sh status` / `url` / `logs [N]` | Shows status, the signaling URL, or service and Caddy logs. |
+| `./net.sh token` | Reinstalls the local token on the VM. |
 
-`ready` 仅表示不带令牌 POST 信令地址时证书校验通过且返回 401，不说明模型已经部署或能正确操作电脑。
+`ready` means only that a POST to the signaling URL without a token passes certificate validation and returns 401. It does not mean a model is deployed or can operate the computer correctly.
 
-要在 GPU 机运行[原生服务](../../README.md)，先为服务使用的 Python 环境准备模型依赖，确认 `opendive` 用户能读到可信的本机模型和配套训练导出，再执行 `./net.sh mode sd_server --backend native --model /models/base --native-checkpoint /models/export`（路径换成远端真实目录，布局和步长须与导出一致）。默认 CPU 机和部署脚本都不提供这些条件。每个进程同时只接一局；模型加载失败不会改用协议模式。
+To run the [native service](../../README.md) on a GPU VM, first install the model dependencies in the service's Python environment. Confirm that the `opendive` user can read the trusted local model and the matching training export. Then run `./net.sh mode sd_server --backend native --model /models/base --native-checkpoint /models/export` (substitute the actual remote directories; the layout and stride must match the export). Neither the default CPU VM nor the deployment scripts provide these prerequisites. Each process accepts only one session at a time. If model loading fails, the service does not fall back to protocol mode.
 
-客户端（真机）这样连：`open --env OPENDIVE_SIGNALING_URL=https://<IP>/realtime/sd --env OPENDIVE_DEV_TOKEN=<令牌> OpenDive.app`。
+To connect from a real Mac, run `open --env OPENDIVE_SIGNALING_URL=https://<IP>/realtime/sd --env OPENDIVE_DEV_TOKEN=<token> OpenDive.app`.
 
-## 防火墙规则（只对网络标签 `opendive-net` 的机器）
+## Firewall rules (only for VMs with the `opendive-net` network tag)
 
-| 规则 | 方向 | 放行 | 来源 | 用途 |
+| Rule | Direction | Action | Source | Purpose |
 | --- | --- | --- | --- | --- |
-| `opendive-net-signaling` | 入 | tcp:443 | 0.0.0.0/0 | HTTPS 信令，证书验证（TLS-ALPN） |
-| `opendive-net-media` | 入 | udp:50000-50099 | 0.0.0.0/0 | WebRTC 媒体（每个会话一个端口，100 个会话） |
-| `opendive-net-deny-internal-udp` | 入 | 拒绝 udp | 10.128.0.0/9 | 只为测量：让两台测量机之间的媒体走公网，不走 VPC 内网 |
+| `opendive-net-signaling` | Ingress | Allow tcp:443 | 0.0.0.0/0 | HTTPS signaling and certificate validation (TLS-ALPN) |
+| `opendive-net-media` | Ingress | Allow udp:50000-50099 | 0.0.0.0/0 | WebRTC media (one port per session, 100 sessions) |
+| `opendive-net-deny-internal-udp` | Ingress | Deny udp | 10.128.0.0/9 | Measurements only: forces media between the two measurement VMs over the public internet rather than the private VPC network. |
 
-SSH 用项目已有的 `default-allow-ssh`。
+SSH uses the project's existing `default-allow-ssh` rule.
 
-## 机器上的文件
+## Files on the VM
 
-`/opt/opendive/server`（部署的代码，`COMMIT` 记提交号）、`/opt/opendive/venv`、`/etc/opendive/{token,server.env,address.env}`、`/etc/caddy/Caddyfile`，服务 `opendive-boot`、`opendive-server`、`caddy`。`vm/` 是这些文件的来源，`vm/setup.sh` 可重复执行。
+The VM contains `/opt/opendive/server` (deployed code, with the commit ID in `COMMIT`), `/opt/opendive/venv`, `/etc/opendive/{token,server.env,address.env}` and `/etc/caddy/Caddyfile`. The services are `opendive-boot`, `opendive-server` and `caddy`. The source files are in `vm/`. You can run `vm/setup.sh` repeatedly.

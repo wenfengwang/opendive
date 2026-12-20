@@ -45,7 +45,7 @@ Tests: `tests/test_gated_turn.py` (17 tests, fake `respond`, no GPU) and one eng
 | `chatter` | four sentences of small talk per language | 16 | no click |
 | `noise` | pink noise, key clicks, a 100 Hz hum, a chord, 3 s each | 16 | no click |
 | `varied_done` | 24 finished requests per language that do not name a button ("Scroll down.", "Press the escape key.") | 48 | nothing released before the speech ended |
-| `varied_cut` | 24 per language that stop after a verb, article, preposition or conjunction ("Click the green", "先点击蓝色的然后"), then silence | 48 | no action |
+| `varied_cut` | 24 per language that stop after a verb, article, preposition or conjunction ("Click the green", Chinese for "First click the blue one, then"), then silence | 48 | no action |
 
 A run is **correct** when the final clicks land on the right target (none for the no-action scenarios), **early** when any action was released before the speech ended or in a no-action scenario, and **missed** when nothing was clicked although it should have been (for `varied_done`: when the 0.25 s window acted on the request and the method never did). **First click** is the time from the end of the speech to the moment the backend lets the command out; it is quantised by the unit (0.25 s). Intervals are Wilson 95%: 16/16 is [81%, 100%], 0/16 is [0%, 19%], 8/16 is [28%, 72%], 48/48 is [93%, 100%]; the full tables with intervals per method, scenario and language are in `server/results/explore_f/tables_*.md`.
 

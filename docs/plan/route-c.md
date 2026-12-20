@@ -1,85 +1,85 @@
-# 路线 C 第一阶段：把 Qwen3.8 的执行能力蒸馏进一个更快的执行模型
+# Route C, phase one: Distilling Qwen3.8's execution skills into a faster executor
 
-[路线图](sota-plan.md) · [成绩单](SCOREBOARD.md) · [第一轮评测](eval1.md) · [级联后端](route-b-cascade.md) · [S2 任务套件](bench-s2-osworld.md)
+[Roadmap](sota-plan.md) · [Scoreboard](SCOREBOARD.md) · [First evaluation](eval1.md) · [Cascade back end](route-b-cascade.md) · [S2 task suite](bench-s2-osworld.md)
 
-**状态（2026-12-18 21:50 UTC）：数据管线、训练、评估、部署脚本完成并测试过；老师采集跑了约 1 小时有效时间后，lab-gpu-g 失联（抢占后 gcloud 认证失效，无法开机，SSH 超时），采集数据和选型 checkpoint 留在 lab-gpu-g 的盘上没拷回。完整训练、S2 闭环评估、独占时延测量都还没做。下面第四节是已有的数字，第五节是恢复步骤。**
+**Status (2026-12-18 21:50 UTC): The data pipeline and the training, evaluation, and deployment scripts are complete and tested. After about 1 hour of productive teacher data collection, we lost contact with lab-gpu-g (gcloud authentication failed after preemption, we could not start the machine, and SSH timed out). The collected data and model-selection checkpoints remain on lab-gpu-g's disk and have not been copied back. Full training, closed-loop S2 evaluation, and latency measurements on a dedicated GPU are all outstanding. Section four reports the numbers available so far. Section five lists the recovery steps.**
 
-## 一、做法
+## 1. Approach
 
-蒸馏加拒绝采样：
+Distillation with rejection sampling:
 
-1. **任务生成器**（`server/tools/route_c/gen.py`、`vocab.py`、页面 `server/tools/closed_loop/static/gen/`）：每个种子生成一个"像真产品"的网页和一句话请求。13 个产品领域（银行、旅行、音乐、智能家居、邮件、项目管理、外卖、健身、网盘、日历、学习、客服、商店），29 种任务族（点按钮、开关、勾选、单选、下拉、填表并提交、步进器、滑块拖动、标签页、折叠栏、列表打开、删除加确认、表格排序和勾选、搜索后打开、滚动找按钮、遮挡条幅、开场弹窗、看板拖卡片、等按钮可点、限时撤销提示、读屏上编码再填、闲聊不动手、一句话多件事、做完一件再追加一件）。布局（导航位置、列数、卡片顺序、宽度）、主题（强调色、明暗、圆角、字号、字体）、文案和语言（中英各半）随种子变。页面把自己的状态报给测试台，检查程序只读状态：要求的值都对、按钮按了且只按了一次、没有多余改动（任何没要求的值、按钮、删除、卡片移动都算失败）。B(t)（某一时刻能推进任务的输入集合）也由状态算出，用来给每条指令打分和驱动脚本对照。
-2. **语音**（`route_c/tts.py`）：Piper 多音色（英文 26 个音色、中文 1 个），语速 0.88–1.15，12% 带口吃停顿；**不用两个评估音色**（lessac、huayan）。
-3. **老师采集**（`route_c/collect.py`、`gpu/collect.sh`）：与 `cascade.worker` 同一个级联后端、同一个执行器系统提示词、同一个引擎和测试台；16 个虚拟桌面并行。每次执行器调用原样记录：请求体（系统提示词、8 轮文字历史、最新一帧，图片存为实际发出的 JPEG 字节）、执行器放行的指令行及时间、是否被新语音取消；文字裁判的问答也记。
-4. **成功过滤**（`route_c/dataset.py`）：只留检查程序判成功的局里、跑完没被取消、至少放出一行的调用；闲聊局要求一条动作指令都没有；被打分为"错"的指令所在的调用丢掉。样本的输入就是当时发给老师的请求，输出是老师放行的指令行（也就是后续调用历史里的那一段），和线上执行器看到的完全一致。
-5. **训练**（`route_c/train.py`）：用学生模型自己的对话模板（`enable_thinking=False`，和级联发的 `chat_template_kwargs` 一致）渲染请求，图片走学生自己的处理器，损失只算回答。视觉塔冻结。
-6. **评估**：离线一步一致率（`route_c/offline.py`，学生在留出样本上的第一条指令和老师的是否落在同一个控件上）；闭环成绩单（`gpu/eval.sh`，同一个提交、同一台机器、显卡独占）。
+1. **Task generator** (`server/tools/route_c/gen.py`, `vocab.py`, page in `server/tools/closed_loop/static/gen/`): Each seed generates a realistic product page and a one-sentence request. There are 13 product domains (banking, travel, music, smart home, email, project management, food delivery, fitness, cloud storage, calendar, learning, customer support, store) and 29 task families (click a button, toggle a switch, tick a checkbox, select a radio button, use a dropdown, fill in and submit a form, use a stepper, drag a slider, switch tabs, use an accordion, open a list item, delete and confirm, sort and select table rows, search then open, scroll to find a button, deal with an obstructing banner, handle an initial pop-up, drag a card on a board, wait for a button to become clickable, act on a timed undo prompt, read a code on screen and enter it, chat without taking action, perform multiple tasks from one utterance, and handle a follow-up task after finishing one). Layout (navigation position, column count, card order, width), theme (accent color, light/dark mode, corner radius, font size, typeface), copy, and language (half Chinese, half English) vary with the seed. The page reports its state to the test harness. The checker reads only that state: all requested values must be correct, each requested button must be pressed exactly once, and nothing else may change (any unrequested value change, button press, deletion, or card move fails the episode). The state also determines B(t), the set of inputs that can advance the task at a given time, used to score each command and drive the scripted baseline.
+2. **Speech** (`route_c/tts.py`): Multiple Piper voices (26 English, 1 Chinese), speaking rate 0.88–1.15, with disfluent pauses in 12% of utterances. **Neither evaluation voice is used** (lessac, huayan).
+3. **Teacher data collection** (`route_c/collect.py`, `gpu/collect.sh`): The same cascade back end, executor system prompt, engine, and test harness as `cascade.worker`, with 16 virtual desktops in parallel. We record each executor call exactly as made: the request body (system prompt, 8 turns of text history, latest frame stored as the actual JPEG bytes sent), the command lines the executor released and when, and whether new speech canceled the call. We also log the text judge's questions and answers.
+4. **Filtering for success** (`route_c/dataset.py`): Keep only calls from episodes the checker marked successful, and only if the call finished without cancellation and released at least one line. Chat-only episodes must have no action commands. Discard any call containing a command scored as incorrect. Each sample's input is the original request sent to the teacher; its output is the command lines the teacher released (the corresponding segment in the history of subsequent calls). This exactly matches what the live executor sees.
+5. **Training** (`route_c/train.py`): Render requests with the student's own chat template (`enable_thinking=False`, matching the cascade's `chat_template_kwargs`), process images with the student's own processor, and compute loss only on the response. Freeze the vision tower.
+6. **Evaluation:** Offline single-step agreement (`route_c/offline.py`, whether the student's first command on a held-out sample targets the same control as the teacher's); closed-loop scoreboard (`gpu/eval.sh`, same commit, same machine, exclusive GPU access).
 
-## 二、训练和评估的分界
+## 2. Training and evaluation split
 
-| | 训练 | 评估 |
+| | Training | Evaluation |
 | --- | --- | --- |
-| 页面 | 生成页面 `static/gen/app.html`（按种子渲染） | S2 的 16 个手写页面、Mousepad、PCManFM；S3 用例页 |
-| 句子 | 生成句子；每句与全部 299 条评估句（`closed_loop.tasks.TASKS` 的请求和追加句、S3 回放句）做字符 n-gram 重合检查，≥ 0.5 或含 S2 任务专有实体（人名、城市、商品、编号等 70 个）就丢掉该种子（约 1%） | S2 90 个任务、S3 全双工套件（含 s3x 扩样本） |
-| 音色 | Piper 除 lessac、huayan 以外的音色 | lessac（英）、huayan（中） |
-| 应用 | 只用浏览器里的生成页面；不用 Mousepad、PCManFM | 含 Mousepad、PCManFM |
-| 种子 | `seed % 20 != 0` 训练；`seed % 20 == 0` 留作开发集（选型、训练曲线） | — |
+| Pages | Generated page `static/gen/app.html` (rendered by seed) | S2's 16 hand-built pages, Mousepad, PCManFM; S3 case pages |
+| Utterances | Generated utterances. Check character n-gram overlap with all 299 evaluation utterances (requests and follow-ups in `closed_loop.tasks.TASKS`, S3 replay utterances). Discard the seed if overlap is ≥ 0.5 or the utterance contains an entity specific to an S2 task (70 names, cities, products, IDs, etc.). This removes about 1% | 90 S2 tasks, S3 full-duplex suite (including the expanded s3x sample) |
+| Voices | Piper voices other than lessac and huayan | lessac (English), huayan (Chinese) |
+| Applications | Generated pages in the browser only; no Mousepad or PCManFM | Includes Mousepad and PCManFM |
+| Seeds | `seed % 20 != 0` for training; `seed % 20 == 0` reserved for development (model selection, training curves) | — |
 
-技能类型（点按钮、填表、拖动……）两边有重叠，这是有意的；重叠的是"会做什么"，不是"在哪个页面上做哪件事"。
+The two sets intentionally share skill types (clicking buttons, filling in forms, dragging, etc.). They overlap in what the model needs to know how to do, not in which task it performs on which page.
 
-## 三、采集上踩到的坑（已修，记在这里给下一次）
+## 3. Collection problems (fixed; recorded for next time)
 
-- **桌面串号。** `argparse` 默认允许前缀匹配：子进程收到的 `--display N` 被同一个解析器里的 `--display-base` 吞掉，所有子进程都落到默认的 `:90` 同一个桌面上，点击互相串。采集器改用 `allow_abbrev=False`。`cascade.worker --workers N` 有同一个缺陷（不在本分支范围，已报给主 agent）。
-- **每局约 200 MB 的内存增长。** 闭环 worker 进程每跑一局长一截（视频帧等），20 个桌面各跑 40 局后每个进程 8 GB，整机 176 GB 内存耗尽，Qwen3.8 服务被看门狗杀掉，之后的局全是假失败。改为每轮每个桌面最多 15 局就重启进程（`gpu/collect.sh` 的 `MAXEP`），每轮开始前检查两个模型服务都在、可用内存 > 20 GB，否则停下；服务死后的 139 局从记录里删掉重跑。
-- **收尾静默太短。** 测试台在最后一条指令后静默若干秒就结束一局。20 个桌面并发时老师一步要 1–2 秒，2.5 秒的静默会在老师还在写第二步时把局掐掉（多步任务族成功率接近 0）。改为 5 秒（同时桌面从 20 减到 16，两处一起改，没有分开测）后整体成功率从 43%（771 局）升到约 56%。
-- **语音合成线程过多。** 40 个 Piper 进程各开满 48 个线程，负载到 800 以上，SSH 都连不上。改为每个进程绑两个核。
-- **SGLang 即时编译报错。** pip 装的 CUDA 头文件 `nvidia-cuda-crt` 被拉到 13.5，和固定的编译器 13.0.88 不配，FlashInfer 编译失败；把它也固定到 13.0.88。
-- **抢占。** g4 只有抢占式配额：开机 4 分钟就被收回一次（us-central1-b 缺货，3 分钟后重新开出）。采集可断点续跑（已完成的局跳过），训练每 100 步存一次检查点（`train.py --save-every`），重跑同一个输出目录就接着训。
+- **Desktop mix-ups.** `argparse` allows prefix matching by default. The same parser's `--display-base` consumed the `--display N` intended for subprocesses. Every subprocess ended up on the same default desktop, `:90`, so clicks interfered with one another. The collector now uses `allow_abbrev=False`. `cascade.worker --workers N` has the same defect (outside this branch's scope; reported to the main agent).
+- **Memory growth of about 200 MB per episode.** The closed-loop worker process grew with each episode (video frames, etc.). After 40 episodes on each of 20 desktops, each process used 8 GB. The machine exhausted its 176 GB of RAM, the watchdog killed the Qwen3.8 service, and all subsequent episodes were spurious failures. We now restart the process after at most 15 episodes per desktop per round (`MAXEP` in `gpu/collect.sh`). Before each round we check that both model services are up and available memory is > 20 GB, stopping otherwise. We removed the 139 episodes after the service died from the records and reran them.
+- **End-of-episode quiet period too short.** The test harness ends an episode after several seconds of inactivity following the last command. With 20 concurrent desktops the teacher took 1–2 seconds per step. A 2.5-second quiet period cut off episodes while the teacher was still writing the second step (success rates near 0 for multi-step task families). Increasing it to 5 seconds raised overall success from 43% (771 episodes) to about 56% (we also reduced desktops from 20 to 16 at the same time; the two changes were not measured separately).
+- **Too many speech synthesis threads.** Each of 40 Piper processes used all 48 threads, pushing load above 800 and making even SSH connections impossible. We pinned each process to two cores.
+- **SGLang just-in-time compilation error.** pip pulled in version 13.5 of the CUDA headers `nvidia-cuda-crt`, incompatible with the compiler pinned to 13.0.88. FlashInfer failed to compile. We pinned the headers to 13.0.88 as well.
+- **Preemption.** The only available g4 quota was preemptible. The machine was reclaimed once just 4 minutes after startup (no capacity in us-central1-b; restarted 3 minutes later). Collection can resume by skipping completed episodes. Training saves a checkpoint every 100 steps (`train.py --save-every`); rerunning with the same output directory resumes training.
 
-## 四、已有的数字（全部方向性）
+## 4. Numbers so far (all indicative only)
 
-条件：lab-gpu-g（g4-standard-48，一张 96 GB RTX PRO 6000），**显卡和老师采集共用**（16 个桌面的老师 Qwen3.8-27B-FP8 加 MTP 同时在跑），代码为分支 `c1` 的 `9c3f9fc` 之前的提交，生成器版本同。
+Conditions: lab-gpu-g (g4-standard-48, one 96 GB RTX PRO 6000), **GPU shared with teacher data collection** (the Qwen3.8-27B-FP8 teacher with MTP was running concurrently on 16 desktops). The code was from a commit before `9c3f9fc` on branch `c1`, with the same generator version.
 
-### 4.1 老师采集
+### 4.1 Teacher data collection
 
-| 时间段 | 局数 | 成功 | 说明 |
+| Time interval | Episodes | Successes | Notes |
 | --- | --- | --- | --- |
-| 17:57–18:25（静默 2.5 秒，20 个桌面） | 771 | 334 = 43% [40%, 47%] | 多步任务族被提前掐断；18:10 后的局在老师服务死掉后删除重跑，见第三节 |
-| 18:30–18:58（静默 5 秒，16 个桌面） | 约 1,090 | 约 615，约 56%（没有逐局核对） | 截至 18:58 合计 1,841 局、949 成功 |
+| 17:57–18:25 (2.5 seconds of inactivity, 20 desktops) | 771 | 334 = 43% [40%, 47%] | Multi-step task families were cut short. Episodes after 18:10 were deleted and rerun after the teacher service died; see section three |
+| 18:30–18:58 (5 seconds of inactivity, 16 desktops) | About 1,090 | About 615, roughly 56% (not checked episode by episode) | Cumulative total by 18:58: 1,841 episodes, 949 successes |
 
-18:30 之后约 2,500 局/小时（老师显卡吃满），每个成功局约 2 个可用样本，其中约 44% 是做完后回答 none。到 18:58 为止 1,434 条样本（含 184 条裁判问答），之后的采集一直跑到机器失联，数量待确认（在 lab-gpu-g 的 `/home/user/work/c1/runs/teacher1/`）。
+After 18:30, throughput was about 2,500 episodes/hour (teacher GPU saturated), with about 2 usable samples per successful episode. About 44% of those samples were none responses after task completion. By 18:58 we had 1,434 samples (including 184 judge question-answer pairs). Collection continued until we lost contact with the machine. The final count is unconfirmed (data in `/home/user/work/c1/runs/teacher1/` on lab-gpu-g).
 
-### 4.2 选型实验
+### 4.2 Model-selection experiment
 
-**离线一步一致率**：学生对一条记录下来的请求（同样的系统提示词、历史、截图）写出的第一条指令，和老师的第一条是否一致（同一动词；点击落在老师点中的那个控件里，没有控件时距离 ≤ 40 像素；打字文字相同；按键相同；滚动方向相同）。时延一栏因为显卡共用，不能用。
+**Offline single-step agreement:** Given a recorded request (same system prompt, history, and screenshot), does the student's first command match the teacher's? The verb must match; clicks must land inside the control the teacher clicked, or ≤ 40 pixels from the teacher's click if there is no control; typed text, key presses, and scroll direction must match. The latency column is unusable because the GPU was shared.
 
-| 候选 | 样本集 | 未训练 | LoRA 800 样本、100 步后 |
+| Candidate | Sample set | Before training | After LoRA on 800 samples for 100 steps |
 | --- | --- | --- | --- |
-| Qwen3.5-4B | 300 步，随机取自老师样本 | 168/300 = 56% [50%, 62%] | — |
-| Qwen3.5-9B | 同上 300 步 | 246/300 = 82% [77%, 86%] | — |
-| Qwen3.5-4B | 开发集 55 步（种子 %20==0） | 35/55 = 64% [50%, 75%] | 55/55 = 100% [93%, 100%] |
-| Qwen3.5-9B | 同上 | 未测完（训练到第 90/100 步时机器失联） | 未测完 |
+| Qwen3.5-4B | 300 steps sampled randomly from the teacher data | 168/300 = 56% [50%, 62%] | — |
+| Qwen3.5-9B | Same 300 steps | 246/300 = 82% [77%, 86%] | — |
+| Qwen3.5-4B | 55 development steps (seed %20==0) | 35/55 = 64% [50%, 75%] | 55/55 = 100% [93%, 100%] |
+| Qwen3.5-9B | Same as above | Incomplete (lost contact with the machine at training step 90/100) | Incomplete |
 
-- 4B 的 LoRA：秩 64、alpha 128、学习率 1e-4 余弦、8 步累积、裁判样本 184 条、none 样本只留 35%；8.4 分钟（共用显卡），显存峰值 16.9 GB；训练损失（每个回答 token）从 0.58（第 10 步）降到 0.35（第 100 步）；开发集老师强制下 token 准确率 0.76 → 0.87，整段完全一致 0.29 → 0.51。
-- **开发集 55/55 说明不了泛化**：开发集和训练集来自同一个生成器、同样的任务族，只换了种子。主 agent 指出后加了两项（代码已写好、已测试，没来得及上机）：按整族留出的开发集（`gen.HOLDOUT`：看板拖卡片、滑块、搜索、删除加确认、标签页，五族的样本在数据集里标为 `holdout`，训练只用 `train`）；老师在 S2 上的步（`runs/s2_teacher`，只做评估，样本标为 `other`，训练脚本不读）。老师 S2 记录跑了 1 遍 90 局，成功 44/90（共用显卡、开场 4 秒、静默 3 秒，和 eval1 的条件不同，不能和 71% 比），得到 92 步。
-- 选型结论**待定**：9B 未训练时就比 4B 一致得多（82% 对 56%），但 9B 每步更慢；要等独占显卡的时延和留出族、S2 步上的一致率。
+- 4B LoRA: rank 64, alpha 128, learning rate 1e-4 with cosine schedule, 8 gradient accumulation steps, 184 judge samples, only 35% of none samples retained. Training took 8.4 minutes (shared GPU), with peak GPU memory of 16.9 GB. Training loss per response token fell from 0.58 (step 10) to 0.35 (step 100). On the development set with teacher forcing, token accuracy rose from 0.76 → 0.87 and full-response exact match from 0.29 → 0.51.
+- **55/55 on the development set says nothing about generalization.** The training and development sets use the same generator and task families; only the seeds differ. After the main agent pointed this out, we added two checks (code written and tested, but no time to run on the GPU): a development set holding out entire families (`gen.HOLDOUT`: dragging cards on a board, sliders, search, deletion with confirmation, tabs; samples from these five families are marked `holdout` in the dataset, and training uses only `train`); and teacher steps on S2 (`runs/s2_teacher`, evaluation only, samples marked `other` and ignored by the training script). We recorded the teacher on S2 for 1 run of 90 episodes, with 44/90 successes (shared GPU, 4-second lead-in, 3-second quiet period; conditions differ from eval1, so this cannot be compared with 71%). It yielded 92 steps.
+- **Model selection is still open.** Before training, 9B already agreed with the teacher much more often than 4B (82% versus 56%), but 9B was slower per step. We need latency on a dedicated GPU and agreement on held-out families and S2 steps.
 
-### 4.3 部署
+### 4.3 Deployment
 
-训练脚本把 LoRA 合并进权重存成普通 Hugging Face 格式，并把基座的多步预测层（MTP，15 个张量）原样拷过去，以便 SGLang 的投机解码照常用；选型实验里微调后的 4B（合并权重加 MTP）已经由 SGLang 1.0.0 加载并开着 MTP 服务了 55 个请求（就是上面的 55/55），加载这一步可行；9B 和全量训练的产物没验证。用作级联执行器：`gpu/serve_student.sh` 起服务，`--chat-url http://127.0.0.1:28906/v1 --chat-model student`。
+The training script merges LoRA into the weights, saves them in standard Hugging Face format, and copies the base model's multi-token prediction layers (MTP, 15 tensors) unchanged so SGLang can still use speculative decoding. In the model-selection experiment, SGLang 1.0.0 successfully loaded the fine-tuned 4B (merged weights plus MTP) and served 55 requests with MTP on (the 55/55 above). This verifies loading for that model, not for 9B or the outputs of full training. To use it as the cascade executor, start the service with `gpu/serve_student.sh` and use `--chat-url http://127.0.0.1:28906/v1 --chat-model student`.
 
-## 五、恢复步骤（有 gcloud 权限的人开机后）
+## 5. Recovery steps (once someone with gcloud access can start the machine)
 
-1. 开机：`gcloud compute instances start lab-gpu-g --zone us-central1-b --project PROJECT_ID`。`collect.sh` 每轮开始前会查服务是否在，抢占后不会自己起来。
-2. 拷回：`/home/user/work/c1/runs/teacher1`（采集，几 GB，图片为主）、`runs/s2_teacher`、`runs/sel_*`、`data/`、`logs/` → 本机 `gpu-lab/c1/`。
-3. `bash scripts/resume.sh select`（起识别和老师；`select.sh` 会接着测 9B），然后 `select2.sh`（留出族和 S2 步），最后停老师跑 `latency.sh qwen38 q4b q9b omni`（独占）。
-4. 定学生后全量训练：`dataset.py ... --judge` 后 `train.py --mode lora --keep-none 0.35 --epochs 1`；学生出来立刻用 `gpu/eval.sh` 在 S2 全套上跑闭环，老师、未训练学生、训练后学生同一个提交（`git archive` 到 `evalcode/<提交号>`）。
+1. Start the machine: `gcloud compute instances start lab-gpu-g --zone us-central1-b --project PROJECT_ID`. `collect.sh` checks that the services are running before each round. They do not restart automatically after preemption.
+2. Copy `/home/user/work/c1/runs/teacher1` (collected data, several GB, mostly images), `runs/s2_teacher`, `runs/sel_*`, `data/`, `logs/` → local `gpu-lab/c1/`.
+3. Run `bash scripts/resume.sh select` (starts recognition and the teacher; `select.sh` resumes the 9B evaluation), then `select2.sh` (held-out families and S2 steps). Finally, stop the teacher and run `latency.sh qwen38 q4b q9b omni` (exclusive GPU access).
+4. Once the student is selected, run full training: `dataset.py ... --judge`, then `train.py --mode lora --keep-none 0.35 --epochs 1`. As soon as the student is ready, run the full closed-loop S2 suite with `gpu/eval.sh`. Use the same commit for the teacher, untrained student, and trained student (`git archive` to `evalcode/<commit>`).
 
-## 六、没做完的
+## 6. Unfinished work
 
-- 全量训练、训练曲线（只有选型的 100 步曲线）。
-- S2 全套 3 遍、反应速度、s3x 全双工套件：老师、未训练学生、训练后学生三组都没跑。
-- 独占显卡的单步时延对比（Qwen3.5-4B / 9B、Qwen3.8、Qwen3-Omni）。
-- 第二轮（学生自己的成功轨迹再训）。
-- rt-world 套件（主 agent 合并后可直接作为训练任务来源）和公开 GUI 数据集都没用上；公开数据集要先转成和线上执行器完全相同的请求格式，而且没有闭环判成败，优先级放在后面。
-- 学生只按默认执行器配置训练（不开 X1 加的工作守则、复述请求、960 像素截图）。如果主线改用这些选项，执行器看到的输入会变，要按新配置重采或重渲染。
+- Full training and training curves (only the 100-step model-selection curve exists).
+- The full S2 suite for 3 runs, response speed, and the s3x full-duplex suite: none of the three groups (teacher, untrained student, trained student) has run these evaluations.
+- Single-step latency comparison with exclusive GPU access (Qwen3.5-4B / 9B, Qwen3.8, Qwen3-Omni).
+- Second round (retrain on the student's own successful trajectories).
+- Neither the rt-world suite (usable directly as a source of training tasks once the main agent merges it) nor public GUI datasets were used. Public datasets have lower priority because they first need conversion to the exact request format the live executor sees and lack closed-loop success checks.
+- The student was trained only with the default executor configuration (without the operating rules, request repetition, or 960-pixel screenshots added in X1). If the main branch adopts those options, the executor's inputs will change and the data will need to be recollected or rendered again with the new settings.

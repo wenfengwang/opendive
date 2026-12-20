@@ -238,7 +238,7 @@ def test_scoreboard_rows_go_into_their_section(tmp_path):
     from bench import run_scorecard
 
     board = tmp_path / "SCOREBOARD.md"
-    board.write_text("# x\n\n## 成绩\n\n| a |\n| --- |\n\n## 测试台下限（脚本对照，不是模型成绩）\n\n| a |\n| --- |\n")
+    board.write_text("# x\n\n## Results\n\n| a |\n| --- |\n\n## Harness floor (scripted control, not model performance)\n\n| a |\n| --- |\n")
     run_scorecard.insert_row(board, run_scorecard.HEADINGS["qwen"], "| model |")
     run_scorecard.insert_row(board, run_scorecard.HEADINGS["scripted"], "| floor |")
     lines = board.read_text().splitlines()

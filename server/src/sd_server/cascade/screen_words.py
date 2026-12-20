@@ -1,10 +1,10 @@
 """Correcting a transcript against the text on the screen.
 
-Speech recognition often writes an on-screen label as a sound-alike: "And do that" for the Undo button, 终止 for the
-重置 button. `correct` replaces a span of the transcript with an on-screen phrase when the two sound the same: Chinese
-characters are compared by toneless pinyin, Latin words by a coarse spelling-to-sound key (`latin_key`). Spans are tried
-at the phrase's length, and one word shorter or longer for Latin text. A span that already is an on-screen phrase, or
-that only differs from the phrase by an ending (Calculate, Calculator), is kept.
+Speech recognition can mistake Undo for "And do that" or confuse the Mandarin words for "reset" and "terminate".
+`correct` replaces a span of the transcript with an on-screen phrase when the two sound the same. It compares Chinese
+characters by toneless pinyin and Latin words by a coarse spelling-to-sound key (`latin_key`). Spans are tried at the
+phrase's length, and one word shorter or longer for Latin text. A span that already is an on-screen phrase, or that
+only differs from the phrase by an ending (Calculate, Calculator), is kept.
 
 `ScreenText` reads the text of a frame with OCR on its own thread, so that the words are ready by the time the speech has
 been transcribed.

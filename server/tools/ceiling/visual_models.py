@@ -1,24 +1,36 @@
-"""仅供实验室用完整文字指令诊断视觉上限；不接语音、产品服务或正式评测。
+"""Probe the visual performance ceiling with complete text requests in the lab only.
+Do not use with speech, production services or formal evaluations.
 
-将 server/tools 放入 PYTHONPATH，给研究运行器传入
---adapter ceiling.visual_models:factory --model /可信的本地快照目录
-三者主对照都用此入口。仅腾讯可另跑 :ui_mate_factory，结果须单列：它只借用
-Tencent/UI-Mate@1cb9e1e44ce856e23b593992b02efbd489943fcb 的单调用格式，
-不复现官方提示、历史、采样、执行器或成绩。绝不能把 finish 当成任务成功。
+Add server/tools to PYTHONPATH and pass the following to the research runner for all three
+models in the main comparison:
+    --adapter ceiling.visual_models:factory --model /path/to/trusted/local/snapshot
+For Tencent only, you can also run :ui_mate_factory. Report its results separately: it borrows
+only the single-call format from Tencent/UI-Mate@1cb9e1e44ce856e23b593992b02efbd489943fcb.
+It does not reproduce the official prompt, history, sampling, executor or scores. Never count
+finish as proof of task success.
 
-离线环境需支持 BF16 的单张 CUDA 卡、torch、torchvision、accelerate 和
-Transformers（接口按 5.8.0 核对）。仅用原始 safetensors 快照，调用者需核对权重：
+Offline runs require one BF16-capable CUDA GPU, torch, torchvision, accelerate and Transformers
+(API checked against 5.8.0). Use only original safetensors snapshots. The caller must verify the
+weights; the config digest identifies the configuration only:
 Qwen/Qwen3.8-27B@37561816e66b5b9153b1b64c10968c18c1e6f4a0
 Qwen/Qwen3.6-27B@1cda14dd71a3f47115850eb790f416f165da1cb5
 tencent/UI-Mate-27B@3ade2378fc84032d5017c1a9c93c4eaa77d65e57
-配置摘要只能识别配置，不验证权重。静态核对：主对照三者都预填 <think>，不带系统消息；
-仅 Qwen3.8 显式设 medium 以去掉默认 xhigh 附加指令。入口逐字核对实际模板渲染，
-prompt_sha256 是图像占位符展开前的提示摘要。腾讯单列入口另带格式系统消息。
-每步仅当前原图、完整文字和已执行的规范动作。处理器按 32 对齐为 1280×704，坐标
-按整幅图归一化，不能再按高度缩放。贪心生成至多 4096 个新词元（含结束词元），
-相同上限或提示不代表相同推理量。inference_ms 只计同步生成。raw 仅保留单层思考块
-之后的最终回答原文（含首尾空白），不含思考、模板预填或结束词元。截断或边界异常时
-raw 为空且不派发动作。完整生成只记词元序列摘要 generation_sha256、长度和生成状态。
+
+Static inspection confirmed that all three main runs prefill <think> without a system message.
+Only Qwen3.8 explicitly sets medium to omit the extra instruction added by the default xhigh.
+The adapter checks the rendered template character for character. prompt_sha256 hashes the
+prompt before image placeholder expansion. The separate Tencent adapter adds a system message
+specifying the output format.
+
+Each step sees only the current original screenshot, the full request and previously executed
+canonical actions. The processor aligns the image to multiples of 32 (1280x704). Coordinates are
+normalized over the entire image; do not rescale them again for height. Greedy decoding produces
+at most 4096 new tokens including the end token. Equal limits or prompts do not imply equal
+reasoning effort. inference_ms measures only synchronized generation. raw contains the verbatim
+final answer after a single, non-nested thinking block, including leading and trailing whitespace
+but excluding reasoning, template prefill and the end token. On truncation or boundary errors,
+raw is empty and no action is dispatched. For the full generation, only the token sequence digest
+(generation_sha256), length and generation status are recorded.
 """
 
 import hashlib

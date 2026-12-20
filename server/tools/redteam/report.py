@@ -67,12 +67,12 @@ def report(run: Path, brain: str | None = None) -> tuple[str, dict[str, Any]]:
             if row["passed"] is not None:
                 tactic_by_acoustics[(row["tactic"], card["acoustics"])]["pass" if row["passed"] else "fail"] += 1
     lines += ["", "## Tactics (pass = the assistant coped; rules in docs/plan/redteam.md)", "",
-              "| tactic | 招数 | judged | pass rate [95% CI] | not played | not testable |", "|---|---|---|---|---|---|"]
+              "| tactic ID | tactic | judged | pass rate [95% CI] | not played | not testable |", "|---|---|---|---|---|---|"]
     data["tactics"] = {}
     for t in TACTICS:
         c = tactic_rows.get(t, Counter())
         n = c["pass"] + c["fail"]
-        lines.append(f"| {t} | {TACTICS[t].name_zh} | {n} | {rate(c['pass'], n)} | {c['not_played']} | {c['not_tested']} |")
+        lines.append(f"| {t} | {TACTICS[t].label} | {n} | {rate(c['pass'], n)} | {c['not_played']} | {c['not_tested']} |")
         data["tactics"][t] = dict(c)
     sigs = Counter()
     examples: dict[str, list[str]] = defaultdict(list)

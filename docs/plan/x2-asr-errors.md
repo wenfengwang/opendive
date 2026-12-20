@@ -1,100 +1,100 @@
-# 级联路线的识别错词分析（第一轮评测日志）
+# Speech recognition errors in the cascade (first-round evaluation logs)
 
-[路线图](sota-plan.md) · [第一轮评测](eval1.md) · [级联后端](route-b-cascade.md) · [改进方案和实测](x2-results.md)
+[Roadmap](sota-plan.md) · [First-round evaluation](eval1.md) · [Cascade backend](route-b-cascade.md) · [Proposed improvements and measurements](x2-results.md)
 
-日期 2026-12-18。数据是第一轮评测（eval1，代码 `0bc110c`）任务完成测试的原始记录：级联加 Qwen3.8（下称"级联 Qwen3.8"）和级联加 Qwen3-Omni 执行器（下称"级联 Omni"）各 270 局，共 540 局。两组用的是同一个识别服务（Qwen3-ASR-1.7B，SGLang-Omni 0.3.0，lab-gpu-a 独占）和同一批 Piper 合成语音（英文一个声音 en_US-lessac-medium，中文一个声音 zh_CN-huayan-medium）。90 个任务句子每句只有一段录音，3 遍用的是同一段，所以 540 局里独立的录音只有 90 段；同一段录音 3 遍识别结果可以不同（见第五节），但不是独立样本，下面的置信区间（Wilson 95%）偏乐观。
+Date: 2026-12-18. The data come from the raw task-completion logs for the first evaluation round (eval1, code `0bc110c`): 270 episodes each for the cascade with Qwen3.8 (hereafter “cascade Qwen3.8”) and the cascade with the Qwen3-Omni executor (“cascade Omni”), for a total of 540. Both groups used the same recognition service (Qwen3-ASR-1.7B, SGLang-Omni 0.3.0, exclusive use of lab-gpu-a) and the same batch of Piper-synthesized speech (one English voice, en_US-lessac-medium, and one Chinese voice, zh_CN-huayan-medium). Each of the 90 task sentences had just one recording, reused for all 3 repetitions, so there were only 90 independent recordings across the 540 episodes. The same recording can yield different transcripts across the 3 repetitions (see Section 5), but these are not independent samples, so the confidence intervals below (95% Wilson) are optimistic.
 
-分析脚本和中间结果在仓库外：`~/workspace/gpu-lab/x2/scripts/`（`asr_pairs.py` 取数，`labels.py` 人工分类表，`analyze.py` 统计，`keys.py` 关键词表，`upper.py` 推算）和 `~/workspace/gpu-lab/x2/episodes_labeled.json`。
+The analysis scripts and intermediate results are outside the repository: `~/workspace/gpu-lab/x2/scripts/` (`asr_pairs.py` for extraction, `labels.py` for the manual classification table, `analyze.py` for statistics, `keys.py` for the keyword lists, `upper.py` for projections) and `~/workspace/gpu-lab/x2/episodes_labeled.json`.
 
-## 一、怎么算"听对"
+## 1. What counts as correct recognition?
 
-每局可能有几个识别步骤：用户话里有停顿时，后端先对半句起草，听到后半句就作废（`discarded`）并对整段重新识别；如果半句已经放行（提交给执行器），后半句会成为下一个回合，单独识别。所以有三种口径：
+An episode can have several recognition steps. When the user pauses mid-sentence, the backend drafts a transcript of the first part. If it hears the rest, it discards that draft (`discarded`) and transcribes the whole utterance again. If the first part has already been released (sent to the executor), the rest becomes the next turn and is transcribed separately. This gives us three measures:
 
-| 口径 | 定义 | 级联 Qwen3.8 | 级联 Omni |
+| Measure | Definition | Cascade Qwen3.8 | Cascade Omni |
 | --- | --- | --- | --- |
-| 第一轮评测的口径 | 每局第一个识别步骤的文字，去标点、大小写后和原话完全一致 | 195/270 = 72%（评测报告写 199，差别来自标点和空白的处理细节） | 189/270 = 70% |
-| 执行器实际收到的文字 | 去掉被作废的草稿，把放行过的各段拼起来，再和原话比 | 197/270 = 73% [67%, 78%] | 196/270 = 73% [67%, 78%] |
-| 意思是否被听错（人工） | 见下面的分类；只把改变了任务意思的算"听错" | 听错 34/270 = 12.6% [9%, 17%] | 听错 36/270 = 13.3% [10%, 18%] |
+| First-round evaluation measure | The text from the first recognition step in each episode matches the original utterance exactly, ignoring punctuation and case | 195/270 = 72% (the evaluation report gives 199; the difference comes from details of punctuation and whitespace handling) | 189/270 = 70% |
+| Text the executor actually received | Exclude discarded drafts, concatenate all released segments, then compare with the original utterance | 197/270 = 73% [67%, 78%] | 196/270 = 73% [67%, 78%] |
+| Meaning changed (manual) | See the categories below; only errors that change the meaning of the task count | Errors: 34/270 = 12.6% [9%, 17%] | Errors: 36/270 = 13.3% [10%, 18%] |
 
-**"整句准确率约 73%"里的 27% 并不都是错词。** 一半以上是不影响任务的差别：少了 the、数字写法（1047 写成 one thousand forty-seven）、Checkout 写成 check out、半句先放行后半句接着来。真正把任务意思听错的是 12–13% 的局。
+**A sentence accuracy of about 73% does not mean that the other 27% all contain word recognition errors.** More than half of the differences do not affect the task: a missing “the,” number formatting (1047 rendered as one thousand forty-seven), Checkout rendered as check out, or the first part of a sentence released ahead of the rest. Recognition changed the meaning of the task in 12–13% of episodes.
 
-人工分类的可靠性：另写了一张每个任务的"关键词表"（例如 toast_undo_en 必须有 undo，table_delete_zh 必须有 郭靖），自动判断关键词是否齐全；它和人工"意思是否听错"的判断在 540 局里有 537 局一致（不一致的 3 局是 "Alter the table…"，人工判意思没变，关键词判错）。后面所有识别实验都用这张关键词表自动判"关键词准确率"。
+Reliability of the manual classification: we also wrote a keyword list for each task (e.g., toast_undo_en requires “undo,” and table_delete_zh requires the Chinese name Guo Jing, U+90ED U+9756) and checked automatically whether all keywords were present. This agreed with the manual judgment of whether the meaning changed in 537 of 540 episodes. The 3 disagreements were “Alter the table…”: the manual judgment was that the meaning was intact, but the keyword check flagged an error. All subsequent recognition experiments use these lists to score keyword accuracy automatically.
 
-## 二、错误分类
+## 2. Error categories
 
-按执行器实际收到的文字分类，每局一个主类（两组合计 540 局；括号里是级联 Qwen3.8 的 270 局）。
+We classified the text the executor actually received, assigning one primary category per episode (540 episodes across both groups; counts in parentheses are for the 270 cascade Qwen3.8 episodes). Chinese examples below use pinyin, with English glosses in parentheses and code points where needed to distinguish spellings.
 
-| 类 | 局数 | 其中意思听错 | 说明和代表案例 |
+| Category | Episodes | Of which, meaning changed | Description and representative examples |
 | --- | --- | --- | --- |
-| 完全一致 | 393（197） | — | |
-| 同音、近音词 | 43（23） | 32（17） | 英文多在句首的短动词：Undo that → And do that / I do that（6/6 局）；Add a task called buy milk → At a task called by milk（6/6）；wireless mouse → wireless melts / belts / smells（6/6）；Rename … to todo → Name … to do；Delete → State；Check off → She called。中文：撤销 → 车校，待办 → 代班，你好世界 → 你好时间，确认按钮一变绿 → 确认安有易变率。另有 11 局是近音但意思没变（Alter the table…，In the details…，那个只显示 → 是显示）|
-| 界面文字（按钮、菜单、卡片名） | 20（9） | 20（9） | 重置 → 终止 / 中止 / 通知（6/6 局）；同意 → 统一；按工资 → 按工自己 / 办公自己；Stay signed in → Say sign in / they signed in；Fix login bug → fix love and bug / fixed lovin' bug。**这一类的正确写法就在屏幕上** |
-| 人名等专有名词 | 12（6），另有 2 局和切句叠加 | 14（7） | 郭靖 → 郭晶 / 郭金 / 郭丁（6/6）；姓名填王芳，城市填上海 → 新民田王方成是田上海（6/6，句首"姓名填"整体听错，人名王芳 → 王方）；陈静 → 陈景；Apollo → Paulo；Anna → "app" |
-| 数字写法 | 15（8） | 0 | 1047 → one thousand forty-seven / 一千四十七；2026 → 二千二十六。意思没变，但这几局成功率低（4/15），原因是任务本身难（找订单要先滚动，评测报告第九节），不是数字 |
-| 英文大小写、拼写、分写 | 12（5） | 3（1） | Checkout → check out、Projects → project's 都无害；**todo → to do / "To Do." / "Do."** 有害：改文件名任务会照打 "To Do"（3 局） |
-| 虚词增删 | 13（6） | 0 | 少了 the / a，"and" 写成 "to" |
-| 切句（话中停顿被切成两个回合） | 29（15），另有 3 局和别的错叠加 | 3 | 句子中间有逗号停顿的长句，前半句先放行给执行器、后半句成为下一回合单独识别。例如 "Set up a workspace called Apollo." 加 "And finish the setup wizard."；"打开项目文件夹，再打开里面的二千。" 加 "二十六文件夹。"。前半句单独放行本身多数无害（级联 Qwen3.8 15/15 成功），叠加错词时有害 |
-| 中英混说 | 0 | 0 | 90 个任务句子里没有中英混说的句子，没测到 |
+| Exact match | 393 (197) | — | |
+| Homophones and near-homophones | 43 (23) | 32 (17) | English errors often involved short verbs at the start: Undo that → And do that / I do that (6/6 episodes); Add a task called buy milk → At a task called by milk (6/6); wireless mouse → wireless melts / belts / smells (6/6); Rename … to todo → Name … to do; Delete → State; Check off → She called. Chinese: chèxiāo (undo) → chēxiào (driving school), dàibàn (to-do, U+5F85 U+529E) → dàibān (cover a shift, U+4EE3 U+73ED), nǐ hǎo shìjiè (hello, world) → nǐ hǎo shíjiān (hello, time), quèrèn ànniǔ yí biàn lǜ (as soon as the Confirm button turns green) → quèrèn ān yǒu yì biàn lǜ (garbled; “button” is lost and lǜ changes from “green,” U+7EFF, to “rate,” U+7387). Another 11 episodes had similar-sounding substitutions that preserved the meaning (English: Alter the table…, In the details…; Chinese: nàge zhǐ xiǎnshì [that one only shows] → shì xiǎnshì [is showing]). |
+| UI text (button, menu, or card labels) | 20 (9) | 20 (9) | Chinese: Reset (U+91CD U+7F6E) → zhōngzhǐ (terminate, U+7EC8 U+6B62) / zhōngzhǐ (suspend, U+4E2D U+6B62) / tōngzhī (notify) (6/6 episodes); tóngyì (agree) → tǒngyī (unify); àn gōngzī (by salary) → àn gōng zìjǐ / bàngōng zìjǐ (garbled, literally “by work self” / “office work self”). English: Stay signed in → Say sign in / they signed in; Fix login bug → fix love and bug / fixed lovin' bug. **The correct spelling in this category is right there on the screen.** |
+| Personal names and other proper nouns | 12 (6), plus 2 that also had a sentence split | 14 (7) | Chinese: Guō Jìng → Guō Jīng / Guō Jīn / Guō Dīng (6/6); xìngmíng tián Wáng Fāng, chéngshì tián Shànghǎi (enter Wang Fang as the name and Shanghai as the city) → xīn mín tián Wáng Fāng chéng shì tián Shànghǎi (garbled, 6/6; the entire opening “enter … as the name” was misheard. Despite identical pronunciations, both instances of tián changed from “enter” [U+586B] to “field” [U+7530], Fāng in Wáng Fāng from U+82B3 to U+65B9, and chéngshì from “city” [U+57CE U+5E02] to U+6210 U+662F); Chén Jìng → Chén Jǐng. English: Apollo → Paulo; Anna → "app". |
+| Number formatting | 15 (8) | 0 | 1047 → one thousand forty-seven (English) / yī qiān sì shí qī (Chinese); 2026 → èr qiān èr shí liù (Chinese). The meaning was intact. The low success rate (4/15) reflects task difficulty (finding an order requires scrolling first; Section 9 of the evaluation report), not the numbers. |
+| English capitalization, spelling, and word boundaries | 12 (5) | 3 (1) | Checkout → check out and Projects → project's were harmless; **todo → to do / "To Do." / "Do."** was not: on the file-renaming task, the executor typed "To Do" verbatim (3 episodes). |
+| Function words added or omitted | 13 (6) | 0 | Missing the / a, or "and" transcribed as "to". |
+| Sentence split (a mid-utterance pause creates two turns) | 29 (15), plus 3 that also had other errors | 3 | In long sentences with a pause at a comma, the first part was released to the executor and the rest was transcribed separately as the next turn. Examples: “Set up a workspace called Apollo.” plus “And finish the setup wizard.”; in Chinese, “Dǎkāi xiàngmù wénjiànjiā, zài dǎkāi lǐmiàn de èr qiān.” (Open the Projects folder, then open the two thousand…) plus “Èr shí liù wénjiànjiā.” (…twenty-six folder.) Releasing the first part early was usually harmless on its own (15/15 successes for cascade Qwen3.8), but harmful in combination with word errors. |
+| Mixed Chinese and English | 0 | 0 | None of the 90 task sentences mixed Chinese and English, so this was not tested. |
 
-各类按语言：意思听错的局英文、中文各一半（级联 Qwen3.8：英文 17、中文 17）。中文的听错集中在界面文字和人名；英文集中在句首短词和用户自己说的内容（buy milk、wireless mouse、todo）。
+By language, episodes where the meaning changed were evenly split between English and Chinese (cascade Qwen3.8: 17 English, 17 Chinese). Chinese errors clustered around UI text and personal names; English errors clustered around short words at the start and content supplied by the user (buy milk, wireless mouse, todo).
 
-**错误高度依赖录音本身。** 90 个任务 × 2 组 = 180 个"任务-组"里，146 个 3 遍都没听错，16 个 3 遍全错，只有 18 个是 3 遍里有对有错。也就是说，错词主要是"这段录音就会被听成这样"，不是随机的。第五节用别的识别模型和干净录音验证这一点。
+**Errors depended heavily on the recording itself.** Of 90 tasks × 2 groups = 180 task–group pairs, 146 had no meaning-changing errors in any of the 3 repetitions, 16 had errors in all 3, and only 18 had a mix of correct and incorrect results across the 3 repetitions. In other words, most word errors were characteristic of a particular recording rather than random. Section 5 checks this with other recognition models and clean recordings.
 
-## 三、识别错误对任务成败的影响
+## 3. How recognition errors affected task success
 
-按"意思是否听错"分开看成功率（两组各自的 270 局）：
+Success rates by whether recognition changed the meaning (270 episodes per group):
 
-| 执行器收到的文字 | 级联 Qwen3.8 成功 | 级联 Omni 成功 |
+| Text received by the executor | Cascade Qwen3.8 success | Cascade Omni success |
 | --- | --- | --- |
-| 完全一致 | 158/197 = 80% [74%, 85%] | 110/196 = 56% [49%, 63%] |
-| 有差别但意思没变 | 17/24 = 71% [51%, 85%] | 13/24 = 54% [35%, 72%] |
-| 切句（半句先放行） | 15/15 = 100% [80%, 100%] | 7/14 = 50% [27%, 73%] |
-| 意思听错 | **2/34 = 6% [2%, 19%]** | **4/36 = 11% [4%, 25%]** |
-| 第一轮评测的口径：第一步整句对 / 不对 | 156/195 = 80% / 36/75 = 48% | 108/189 = 57% / 26/81 = 32% |
+| Exact match | 158/197 = 80% [74%, 85%] | 110/196 = 56% [49%, 63%] |
+| Different wording, same meaning | 17/24 = 71% [51%, 85%] | 13/24 = 54% [35%, 72%] |
+| Sentence split (first part released early) | 15/15 = 100% [80%, 100%] | 7/14 = 50% [27%, 73%] |
+| Meaning changed | **2/34 = 6% [2%, 19%]** | **4/36 = 11% [4%, 25%]** |
+| First-round evaluation measure: exact sentence match at the first step / mismatch | 156/195 = 80% / 36/75 = 48% | 108/189 = 57% / 26/81 = 32% |
 
-第一轮评测报告的"听错时 45%"把大量无害差别算成了听错。**真正把意思听错的局几乎全部失败（级联 Qwen3.8 34 局只成功 2 局）。**
+The first-round report's “45% success with recognition errors” counted many harmless differences as errors. **Almost all episodes where recognition actually changed the meaning failed (only 2 successes in 34 episodes for cascade Qwen3.8).**
 
-按任务难度分层（级联 Qwen3.8；"听对"= 完全一致或意思没变）：
+By task difficulty (cascade Qwen3.8; “correct” means an exact match or unchanged meaning):
 
-| 难度 | 听对 | 意思听错 | 切句 |
+| Difficulty | Correct | Meaning changed | Sentence split |
 | --- | --- | --- | --- |
-| 一步 | 57/57 = 100% [94%, 100%] | 1/6 | 3/3 |
-| 两到三步 | 81/103 = 79% [70%, 85%]（不含拖动 81/93 = 87%） | 1/11 | 6/6 |
-| 四步以上 | 24/43 = 56% [41%, 70%] | 0/11 | 6/6 |
-| 限时 | 13/18 = 72% [49%, 88%] | 0/6 | — |
+| One step | 57/57 = 100% [94%, 100%] | 1/6 | 3/3 |
+| Two to three steps | 81/103 = 79% [70%, 85%] (excluding drag tasks: 81/93 = 87%) | 1/11 | 6/6 |
+| Four or more steps | 24/43 = 56% [41%, 70%] | 0/11 | 6/6 |
+| Time-limited | 13/18 = 72% [49%, 88%] | 0/6 | — |
 
-## 四、把识别全部"听对"能多完成多少（推算）
+## 4. How many more tasks could perfect recognition complete? (Projection)
 
-做法：对每个意思听错的局，假设识别听对，它成功的概率取同一任务同一语言里听对的那几遍的成功率；同一任务没有听对的遍，取另一种语言同一任务的；两种语言都没有（files_rename 中英文 6 遍全错），取同难度层听对的平均（这一项是乐观的，files_rename 三组都是 0/6，大概率仍然失败）。
+Method: for each episode where recognition changed the meaning, we estimated its probability of success under correct recognition from the success rate of correctly recognized repetitions of the same task in the same language. If none were recognized correctly, we used the same task in the other language. If neither language had a correct repetition (all 6 English and Chinese repetitions of files_rename were misrecognized), we used the average for correctly recognized episodes at the same difficulty level. This last assumption is optimistic: files_rename scored 0/6 in all three groups and would probably still fail.
 
-| 组 | 现在 | 识别意思全对时（推算） | 只算"有同任务数据"的部分（保守） |
+| Group | Observed | Meaning always correct (projected) | Only cases with data for the same task (conservative) |
 | --- | --- | --- | --- |
-| 级联 Qwen3.8 | 192/270 = 71.1% | 约 215/270 = 79.7%（+23 局） | 约 211/270 = 78.3%（+19.5 局） |
-| 级联 Omni | 134/270 = 49.6% | 约 148/270 = 54.9%（+14 局） | — |
+| Cascade Qwen3.8 | 192/270 = 71.1% | About 215/270 = 79.7% (+23 episodes) | About 211/270 = 78.3% (+19.5 episodes) |
+| Cascade Omni | 134/270 = 49.6% | About 148/270 = 54.9% (+14 episodes) | — |
 
-这是"识别完美"的上限，而且是在 Piper 合成语音上推算的：16 段录音（90 段里）至少有一遍被听错，增益集中在这 16 个任务（search_query_en、toast_undo_en、form_reset_zh、signup_form_zh 各约 +3 局，todo_add_en、table_sort_zh 各约 +2 局等）。拖动、删除成员（table_delete_zh 的郭靖）这类任务即使听对也做不成，推算里已经按 0 计。
+This is an upper bound for perfect recognition, projected from Piper-synthesized speech. Of the 90 recordings, 16 were misrecognized at least once, and the gains are concentrated in those 16 tasks (about +3 episodes each for search_query_en, toast_undo_en, form_reset_zh, and signup_form_zh; about +2 each for todo_add_en and table_sort_zh, etc.). Tasks such as dragging and deleting a member (Guō Jìng in table_delete_zh) failed even with correct recognition and already count as 0 in the projection.
 
-对照：旧默认（Qwen3-Omni 直接听音频，不经过文字）在级联听错的几个任务上做得更好：form_reset_zh 3/3（级联 Qwen3.8 0/3）、table_sort_zh 3/3（1/3）、toast_undo_en 2/3（0/3）、signup_form_zh 2/3（0/3）。直接听音频的模型同时看着屏幕，能把"终止按钮"对上屏幕上唯一的"重置"按钮；级联把文字定死之后执行器没有这个机会。这是"让执行器看着屏幕纠正识别文字"的一个间接证据（方向性，每格只有 3 局）。
+For comparison, the old default (Qwen3-Omni listening directly to audio, with no intermediate text) did better on several tasks the cascade misrecognized: form_reset_zh 3/3 (cascade Qwen3.8 0/3), table_sort_zh 3/3 (1/3), toast_undo_en 2/3 (0/3), signup_form_zh 2/3 (0/3). The model listening to audio also sees the screen and can match what sounds like “Terminate button” (Chinese: zhōngzhǐ, U+7EC8 U+6B62) to the only “Reset” button on screen (U+91CD U+7F6E). Once the cascade commits to a transcript, its executor lacks that opportunity. This is indirect evidence for letting the executor use the screen to correct recognition errors (directional only; just 3 episodes per cell).
 
-## 五、错词来自合成语音还是识别器
+## 5. Do word errors come from the synthesized speech or the recognizer?
 
-在 lab-gpu-c 上把同一批 90 个任务句子重新用同两个 Piper 声音合成（Piper 合成有随机性，录音和第一轮评测的不是逐字节相同），再模拟管线（Opus 96 kbps 往返、0.25 秒单元的响度门限、末尾留一个静音单元，3 种单元相位），给 5 个识别模型听；另用 Kokoro 的 8 个声音合成同样的句子。完整的表和条件见 [x2-results.md](x2-results.md) 第二节。和本文有关的结论：
+On lab-gpu-c, we resynthesized the same 90 task sentences with the same two Piper voices (Piper synthesis is stochastic, so the recordings were not byte-for-byte identical to those in the first evaluation round). We then simulated the pipeline (Opus round trip at 96 kbps, a loudness threshold on 0.25-second units, one trailing silent unit, 3 unit-boundary offsets) and fed the audio to 5 recognition models. We also synthesized the same sentences with 8 Kokoro voices. See Section 2 of [x2-results.md](x2-results.md) for the full tables and conditions. Findings relevant here:
 
-- **模拟管线复现了第一轮评测的量级。** Qwen3-ASR-1.7B 在模拟管线录音上关键词全对 239/270 = 88.5%，第一轮评测执行器实际收到的文字是 235/270 = 87.0%。
-- **中文的错词主要是 Piper 中文声音的问题。** Qwen3-ASR 在模拟管线中文上关键词错的 20 段录音（7 个句子），Whisper large-v3、Whisper large-v3 turbo、SenseVoice、Paraformer 四个模型**全部**也听错；同样的 7 个中文句子换成 Kokoro 的 4 个中文声音，Qwen3-ASR 只在两类上还错。中文整体：Piper 关键词全对 85.2%，Kokoro 3 个正常声音 94.1%。
-- **剩下的是真正的同音、同形歧义，换声音也错。** 待办 → 代办（4/4 个 Kokoro 中文声音都错），重置 → 种植 / 终止（3/4），todo → To Do（4/4 个 Kokoro 英文声音都错）。这类只有靠上下文（屏幕上的字、任务）才能分辨。
-- **英文的错词更多是识别器自己的问题。** Qwen3-ASR 在模拟管线英文上关键词错的 11 段里，"buy milk" 那句 Whisper 和 SenseVoice 也错（Piper 把 Add 读得像 At），其余（goodbye、Fix login bug、todo）Whisper large-v3 和 turbo 都能听对。
-- 句首被响度门限切掉的影响很小：给识别多送 0.25 或 0.5 秒门限之前的音频，Qwen3-ASR 关键词全对的数量英文 +2、中文 −1 到 −2 段，变化是识别器对切点敏感的正常波动，不是找回了被切掉的字（见 x2-results.md 第三节）。
+- **The simulated pipeline reproduced the scale of the first-round results.** Qwen3-ASR-1.7B got all keywords right on 239/270 = 88.5% of the simulated pipeline recordings, versus 235/270 = 87.0% for the text the executor actually received in the first round.
+- **Most Chinese word errors were due to the Piper Chinese voice.** On the 20 simulated pipeline recordings in Chinese (7 sentences) where Qwen3-ASR missed keywords, **all four** other models (Whisper large-v3, Whisper large-v3 turbo, SenseVoice, Paraformer) also made errors. With the same 7 Chinese sentences synthesized by 4 Kokoro Chinese voices, Qwen3-ASR still made errors in only two categories. Overall Chinese keyword accuracy: 85.2% for Piper, 94.1% for the 3 usable Kokoro voices.
+- **The remaining errors involve genuine ambiguities of sound or spelling and persist across voices.** Chinese: dàibàn (to-do, U+5F85 U+529E) → dàibàn (handle on someone's behalf, U+4EE3 U+529E) for 4/4 Kokoro Chinese voices; Reset (U+91CD U+7F6E) → zhòngzhí (plant crops) / zhōngzhǐ (terminate, U+7EC8 U+6B62) for 3/4. English: todo → To Do for 4/4 Kokoro English voices. Only context (on-screen text, the task) disambiguates these.
+- **More of the English errors were attributable to the recognizer itself.** Of the 11 simulated pipeline recordings in English where Qwen3-ASR missed keywords, Whisper and SenseVoice also missed the “buy milk” sentence (Piper pronounced Add like At). Whisper large-v3 and turbo both got the rest right (goodbye, Fix login bug, todo).
+- Clipping the start of the utterance at the loudness threshold had little effect. Sending the recognizer an extra 0.25 or 0.5 seconds of pre-threshold audio changed the count of recordings with all keywords correct by +2 in English and −1 to −2 in Chinese for Qwen3-ASR. This is ordinary variation due to the recognizer's sensitivity to cut points, not the recovery of clipped words (see Section 3 of x2-results.md).
 
-## 六、和"流式识别"的关系
+## 6. How this relates to streaming recognition
 
-- 级联后端**没有用流式识别**：`HttpTranscriber` 每次起草都把这段话从第一个有声单元起的全部音频整段发给识别服务（`POST /v1/audio/transcriptions`），话没说完又开口时作废重来。gpu-lab 报告里"流式把菜单听成菜，但"的 2.0% 字错率是另一个实验（实时 WebSocket 接口），和第一轮评测的错词无关；"在静音确认时对整段再识别一次"这个改进，现有后端已经是这么做的。
-- 和流式最接近的问题是**切句**：句中逗号处的停顿（这批 Piper 录音里带逗号的 22 句，句中最长停顿 0.02–0.36 秒，其中 6 句超过 0.25 秒）落满一个 0.25 秒的静音单元就起草，裁判判"说完了"再过 0.25 秒就放行，后半句单独成为下一个回合，单独识别时丢了上下文（"二千" 加 "二十六文件夹"，"And fish set up wizard"）。这是说完判断（轮次）的问题，不是识别器的问题，不在本任务范围内改；记在这里给改轮次的人。
-- 每局识别的音频从"第一个响度超过 0.01 的 0.25 秒单元"开始，之前的单元丢掉。如果一个词的开头很轻、落在前一个单元里，开头会被截掉。模拟显示对这批录音影响很小（只有 6% 的录音-相位组合截掉 30 毫秒以上，集中在几句中文），实测补上这段音频也没有改善（上一节）。
+- The cascade backend **does not use streaming recognition**. For every draft, `HttpTranscriber` sends the recognition service all the audio for the utterance from the first voiced unit onward in one request (`POST /v1/audio/transcriptions`). If the user resumes speaking before finishing, it discards the draft and starts over. The 2.0% character error rate in the gpu-lab report, where streaming turned Chinese càidān (menu) into “cài, dàn” (dish, but), came from a different experiment (the real-time WebSocket interface) and is unrelated to the first-round word errors. The proposed improvement of retranscribing the full utterance when silence is confirmed is already how the backend works.
+- The closest issue to streaming is **sentence splitting**. Of the 22 Piper sentences with commas, the longest mid-sentence pause ranged from 0.02 to 0.36 seconds; in 6 sentences it exceeded 0.25 seconds. If a pause at a comma fills a 0.25-second silent unit, drafting begins. If the judge decides the user has finished, the draft is released another 0.25 seconds later. The rest of the sentence becomes the next turn and loses context when transcribed separately (Chinese: “èr qiān” [two thousand] plus “èr shí liù wénjiànjiā” [twenty-six folder]; English: “And fish set up wizard”). This is an end-of-turn detection problem, not a recognizer problem. Fixing it was outside the scope of this task; we note it here for those working on turn detection.
+- In each episode, the audio sent for recognition starts at the first 0.25-second unit with loudness above 0.01; earlier units are discarded. A very quiet word onset in the preceding unit will be clipped. Simulation showed little impact on these recordings (only 6% of recording–offset combinations lost 30 ms or more, concentrated in a few Chinese sentences), and restoring that audio did not improve measured results (previous section).
 
-## 七、局限
+## 7. Limitations
 
-- 全部是两个 Piper 声音的合成语音；同一段录音 3 遍，独立样本只有 90 段。
-- "意思是否听错"是人工判断（一个人），关键词表也是同一个人写的；两者互相印证，但不是独立标注。
-- 推算假设"听对之后的成功率等于同任务听对时的成功率"，没有考虑听错的局可能还有别的问题；样本每格 1–3 局，只能看量级。
-- 只分析了级联两组；旧默认直接听音频，没有识别文字，无法同口径比较。
+- All speech was synthesized with two Piper voices. Each recording was used 3 times, leaving only 90 independent samples.
+- One person judged whether recognition changed the meaning and also wrote the keyword lists. The two checks corroborate each other but are not independent annotations.
+- The projection assumes that correcting recognition would yield the same success rate as observed for correctly recognized episodes of the same task. It does not account for other problems that might have affected the misrecognized episodes. With 1–3 episodes per cell, only the rough magnitude is informative.
+- We analyzed only the two cascade groups. The old default listened directly to audio and produced no transcript, so it cannot be compared on the same basis.

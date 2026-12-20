@@ -166,7 +166,7 @@ def test_identical_unreset_starts_do_not_prove_comparability(batches, index, cha
         change(initial['state'])
         initial['progress'] = case.progress(Obs(initial['state'], initial['rects']))
         run['summary'] = summarize(list(rows.values()))
-    with pytest.raises(pairs.InvalidBatch, match='未重置'):
+    with pytest.raises(pairs.InvalidBatch, match='initial page state was not reset'):
         pairs.compare(LEFT, RIGHT)
 
 
@@ -326,7 +326,7 @@ def test_only_shared_history_requires_identical_visual_prompt(batches):
     row['steps'][2]['output']['prompt_sha256'] = 'b' * 64
     assert pairs.compare(LEFT, RIGHT)['full']['n'] == 12
     row['steps'][1]['output']['prompt_sha256'] = 'b' * 64
-    with pytest.raises(pairs.InvalidBatch, match='提示摘要'):
+    with pytest.raises(pairs.InvalidBatch, match='visual prompt digest mismatch'):
         pairs.compare(LEFT, RIGHT)
 
 
@@ -351,7 +351,7 @@ def test_cli_sanitized_success_and_duplicate_json_failure(batches, monkeypatch, 
     with pytest.raises(SystemExit):
         pairs.main([str(LEFT), str(RIGHT)])
     result = capsys.readouterr()
-    assert not result.out and 'private' not in result.err and '重复' in result.err
+    assert not result.out and 'private' not in result.err and 'duplicate JSON field' in result.err
 
 
 def test_initial_png_requires_rgb_size_and_raw_pixel_digest(monkeypatch):

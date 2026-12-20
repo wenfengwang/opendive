@@ -27,7 +27,7 @@ Install → First launch → main window ⇄ Session (bar)
 
 ### 1. Install
 
-The planned release uses a signed, notarized disk image and Sparkle updates. The current [Mac quickstart](../../README.md#mac-quickstart) builds a local app from source.
+The planned release uses a signed, notarized disk image and Sparkle updates. The current [Mac build instructions](../../README.md#build-from-source) builds a local app from source.
 
 ### 2. First launch
 

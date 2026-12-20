@@ -1,8 +1,9 @@
 """Readings of Chinese interface words with polyphonic characters, and same-tone respellings that leave no choice.
 
 WORDS maps a word to its toneless pinyin and, when one exists, a respelling made of characters with a single reading
-of the same syllable and tone (重置 -> 虫置). Respelling is applied only to the text sent to voices whose engine is
-known to misread these words (params "respell": true); what the voice is logged as saying is unchanged.
+of the same syllable and tone. For example, the first character of the Mandarin word for "reset" is replaced with
+one pronounced only as chóng. Respelling applies only to the text sent to voices whose engine is known to misread
+these words (params "respell": true); what the voice is logged as saying is unchanged.
 """
 
 import re

@@ -1,43 +1,43 @@
-# 路线图：纯开源方案追平 SkyDive
+# Roadmap: Matching SkyDive with an all-open-source approach
 
-> 选实验、评结果先看[研发原则](PRINCIPLES.md)。下文旧多模型路线和历史阶段仅作存档，不再指导执行；有冲突以研发原则为准。
+> Read the [research principles](PRINCIPLES.md) first when choosing experiments or evaluating results. The old multi-model approaches and historical phases below are here for the record only. They no longer guide the work. Where they conflict with the research principles, the principles take precedence.
 
-**目标：** 只用开源模型和我们自己的 harness，做出效果追平 OpenAI SkyDive 的实时语音加屏幕电脑操作代理。兼容 OpenDive 客户端是手段，不是目标。
-**授权：** owner 2026-12-18 授权所有技术决策、基准、实验和规划由我定，用循环长期推进。
+**Goal:** Build a real-time agent that listens to speech, watches the screen and operates a computer as well as OpenAI SkyDive, using only open-source models and our own harness. Compatibility with the OpenDive client is a means to an end, not the goal.
+**Authorization:** On 2026-12-18, the owner gave me responsibility for all technical decisions, benchmarks, experiments and planning, and authorized me to keep the work going in a long-running loop.
 
-## 一、成绩单（Scorecard）
+## 1. Scorecard
 
-所有数字在同一套测试台上量，写明样本数和显卡条件。每次实验后更新 `docs/plan/SCOREBOARD.md`。
+Measure everything on the same test bench. Report sample sizes and GPU conditions. Update `docs/plan/SCOREBOARD.md` after every experiment.
 
-| 编号 | 指标 | 怎么量 | 官方参照 | 阶段目标（工作假设，可调） |
+| ID | Metric | How we measure it | Official reference | Milestone targets (working hypotheses, subject to change) |
 | --- | --- | --- | --- | --- |
-| S1 | 反应速度 | 复刻 OpenAI 的点击测试：60 秒里屏幕不断冒出新目标，量点中数和平均反应时间 | 默认档平均 276 毫秒，最快档 178 毫秒（规则没公布，我们的版本不能直接比，会写明差异） | G1 ≤ 1,000 毫秒；G2 ≤ 500 毫秒；G3 ≤ 300 毫秒 |
-| S2 | 任务完成 | 桌面任务套件：从现有 16 种扩到 40 种以上，含多步和真实应用；成功率加总用时 | OSWorld 2.1 上每个任务约 2 分钟（旧版 11 分钟），准确率"相近"，没给成功率 | G1 ≥ 现状 68%；G2 ≥ 80%；G3 追平同一开源模型的回合式成绩，用时不到它的三分之一 |
-| S3 | 全双工行为 | 行为套件：话中停顿不抢跑、改口、打断、做完收手、旁人说话、画面快速变化 | 官方没有数字，只对照演示 | G1 每项 ≥ 70%；G2 ≥ 85%；G3 ≥ 95% |
-| S4 | 成本 | 每完成一个任务占用的显卡时间；一张卡能撑几路 | 官方没公布 | 只记录，不设目标 |
+| S1 | Reaction speed | Reproduce OpenAI's click test: new targets keep appearing on screen for 60 seconds. Count hits and measure mean reaction time. | Mean of 276 ms at the default setting and 178 ms at the fastest (the rules are unpublished, so our numbers aren't directly comparable; we'll document the differences) | G1 ≤ 1,000 ms; G2 ≤ 500 ms; G3 ≤ 300 ms |
+| S2 | Task completion | Desktop task suite: expand from 16 task types to 40 or more, including multi-step tasks and real apps. Measure success rate and total elapsed time. | About 2 minutes per task on OSWorld 2.1 (11 minutes for the old version), with “similar” accuracy; no success rate given | G1 ≥ the current 68%; G2 ≥ 80%; G3 match the same open-source model's turn-based score in less than a third of the time |
+| S3 | Full-duplex behavior | Behavioral suite: holding off during mid-sentence pauses, handling corrections and interruptions, stopping when done, ignoring bystanders and reacting to rapid screen changes | No official figures; compare against demos only | G1 ≥ 70% on each item; G2 ≥ 85%; G3 ≥ 95% |
+| S4 | Cost | GPU time per completed task; concurrent streams per GPU | Not disclosed | Record only; no target |
 
-## 二、路线（先并行，再收敛）
+## 2. Approaches (explore in parallel, then narrow down)
 
-- **A. 前台加后台：** 小的全双工模型管听、判断时机和对话；强的开源电脑操作模型加定位模型管动手。**（2026-12-18 暂停：前台 Realtime-Venus-Omni 9B 在交接关卡上只有 20%，见 [route-a.md](route-a.md)；有新前台时先用同一关卡工具测，交接率 ≥ 70% 且说完到交接中位 ≤ 1 秒才重开。）**
-- **B. 级联：** 流式语音识别、快速视觉模型，用"起草加裁判"压延迟（现有 Qwen3-Omni 默认做法就是它的雏形）。**（2026-12-18 owner 决定放弃：先识别、再判断说完没有、再由执行器出命令的流水线方向和路线不再推进；已有代码和成绩只作存档和对照。）**
-- **C. 训练：** 在开源全模态模型上用交错数据微调。数据、成本大，放在 A 和 B 摸清瓶颈之后。**（2026-12-18 起为主路线：一个开源模型原生全双工，同时听声音、看屏幕、出操作，不经过识别和判断的接力。）**
-- 不做：等开源全双工 CUA 模型。每个周期扫一次社区，出现了就纳入对比。
+- **A. Foreground and background:** A small full-duplex model handles listening, timing and dialogue. A strong open-source computer-use model and a grounding model handle actions. **(Paused 2026-12-18: the foreground model, Realtime-Venus-Omni 9B, scored only 20% on the handoff gate; see [route-a.md](route-a.md). Test any new foreground model with the same gate first. Reopen only if the handoff rate is ≥ 70% and the median time from end of speech to handoff is ≤ 1 second.)**
+- **B. Cascade:** Streaming speech recognition and a fast vision model, with a draft and a judge to cut latency (the existing Qwen3-Omni default is an early version of this approach). **(Abandoned by the owner's decision on 2026-12-18: no further work on the pipeline that first recognizes speech, then decides whether the user has finished speaking and finally has an executor issue commands. Existing code and scores are for the record and for comparison only.)**
+- **C. Training:** Fine-tune an open-source omni-modal model on interleaved data. Given the data requirements and cost, defer this until A and B have exposed their bottlenecks. **(The primary approach as of 2026-12-18: one open-source model with native full duplex listens to audio, watches the screen and emits actions simultaneously, with no handoff between speech recognition and a judge.)**
+- What we won't do: wait for an open-source full-duplex CUA model. Check the community once per cycle and include one in comparisons if it appears.
 
-## 三、阶段
+## 3. Phases
 
-| 阶段 | 内容 | 退出条件 |
+| Phase | Work | Exit criteria |
 | --- | --- | --- |
-| P0 基础设施 | 成绩单的测试台（S1 复刻、S2 扩任务、S3 行为套件）；开源模型调研；修已知缺陷（"说完了吗"裁判扣草稿） | 现有默认做法跑出 G0 成绩单，写入 SCOREBOARD |
-| P1 路线实验 | A、B 各做最小可行版，按成绩单比；每条路线的瓶颈分解 | 每条路线有完整成绩单和瓶颈分析 |
-| P2 收敛优化 | 选主路线，针对最差的指标迭代；速度、定位、收手逐项攻关 | S1、S2、S3 至少两项达到 G2 |
-| P3 真机 | 真实 OpenDive 客户端接入（连接地址需改一行代码）；长会话稳定性；噪声和真人语音 | 真机跑通成绩单的子集 |
-| P4 训练 | 视 P1、P2 的瓶颈决定要不要训；数据、训练、评测闭环 | 按瓶颈而定 |
+| P0 Infrastructure | Build the scorecard test bench (reproduce S1, expand S2 tasks, build the S3 behavioral suite); survey open-source models; fix known defects (the “finished speaking?” judge withholding drafts) | Run the existing default approach to establish the G0 scorecard and record it in SCOREBOARD |
+| P1 Experiments | Build a minimum viable version of each of A and B, compare them on the scorecard and break down the bottlenecks of each | A complete scorecard and bottleneck analysis for each approach |
+| P2 Focus and optimize | Choose the primary approach and iterate on the weakest metrics; tackle speed, grounding and stopping when done one at a time | Reach G2 on at least two of S1, S2 and S3 |
+| P3 Real hardware | Connect a real OpenDive client (one line of code to change the connection address); check long-session stability, noise and human speech | Run a subset of the scorecard end to end on real hardware |
+| P4 Training | Decide whether to train based on the P1 and P2 bottlenecks; close the loop between data, training and evaluation | Depends on the bottleneck |
 
-## 四、工作方式
+## 4. How we work
 
-- **我只协调和审阅，子 agent 做具体工作。** 每个子 agent 在自己的 git 工作区和分支里干活（`worktrees/<名字>`，从 `sd-server` 开，不用 `git stash`），做完我审、我合并进 `sd-server`。及时提交；owner 已授权向上游推送：里程碑合并进 `sd-server` 后推 `origin sd-server`，需要时对 `main` 开 PR（PR 要等 CI 绿、我自己审过再合）；推之前扫密钥和内部标识；不碰 prod。
-- **GPU：** 只用 staging 项目，gcloud 命令显式带 `--project`（默认项目是 prod，不要用）；用完立刻停机。批量实验前先开机，跑完立刻停。
-- **纯开源：** 闭源模型只当对照或评判，不进最终方案。云上闭源模型的调用要记在成本里。
-- **汇报：** 每个里程碑向 owner 汇报一次（中文，附验证结果）；循环每次醒来只在有实质进展或被阻塞时才汇报。
-- **每个实验：** 样本数、显卡条件、版本写全；不同实验的数字不混；失败如实记。
-- **停止条件：** 达到 G3；或 owner 叫停；或连续三个周期没有进展，这时我汇报并请 owner 定方向。
+- **I coordinate and review only; subagents do the hands-on work.** Each subagent works in its own git worktree and branch (`worktrees/<name>`, branched from `sd-server`, no `git stash`). When the work is ready, I review it and merge it into `sd-server`. Commit promptly. The owner has authorized upstream pushes: after merging a milestone into `sd-server`, push to `origin sd-server` and open a PR against `main` as needed (merge a PR only after CI passes and I have reviewed it myself). Scan for secrets and internal identifiers before pushing. Leave prod untouched.
+- **GPUs:** Use only the staging project. Pass `--project` explicitly to gcloud commands (the default project is prod; don't use it). Shut machines down immediately after use. Start them before a batch of experiments and shut them down as soon as the batch finishes.
+- **Open source only:** Use closed-source models only as baselines or judges, never in the final solution. Include calls to cloud-hosted closed-source models in the cost figures.
+- **Reporting:** Report to the owner at each milestone (in Chinese, with verification results). When the loop wakes up, report only if there's substantive progress or a blocker.
+- **Every experiment:** Document sample sizes, GPU conditions and versions in full. Keep figures from different experiments separate. Record failures as they happened.
+- **Stopping conditions:** We reach G3, the owner calls a halt, or we make no progress for three consecutive cycles. In the last case, I'll report back and ask the owner to set the direction.

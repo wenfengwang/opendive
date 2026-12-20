@@ -1,159 +1,161 @@
-# 红队的声音：声音库、口语化、声学环境和"能否代表真人"的验证
+# Red team voices: the voice bank, conversational speech, acoustics, and validation against human recordings
 
-[红蓝对抗总文档](redteam.md) · [评判](redteam-judge.md) · [识别错词分析](x2-asr-errors.md) · [识别改进和真人对合成](x2-results.md)
+[Red team / blue team overview](redteam.md) · [Judging](redteam-judge.md) · [Recognition error analysis](x2-asr-errors.md) · [Recognition improvements and human vs. synthetic speech](x2-results.md)
 
-日期 2026-12-18。代码在分支 `rtvoice`（基于 `sd-server` 的 `668a8a3`），目录 `server/tools/voices/`；验证脚本、原始结果和日志在仓库外 `~/workspace/gpu-lab/rtvoice/`。
+2026-12-18. The code is in `server/tools/voices/` on branch `rtvoice` (based on `sd-server` at `668a8a3`). The validation scripts, raw results, and logs are outside the repository in `~/workspace/gpu-lab/rtvoice/`.
 
-## 一、结论
+## 1. Findings
 
-1. **声音库做完了**：177 个声音（Piper 54、Kokoro 16、Qwen3-TTS 41、VoxCPM2 30、ElevenLabs 18 个声音各接 v3 和 Flash 两个模型），中英文，英文 19 个口音组（美、英格兰、北英格兰、苏格兰、爱尔兰、澳、新西兰、南非、加拿大、印度，中、日、韩、越、西、德、俄、阿拉伯、印地母语者），中文 8 个（标准、北京、四川、广东、东北、山东、台湾、新加坡）；男女都有。默认会被抽到的是 116 个（开源、许可证干净、验证没坏）。接口和约定一致，另加了 `spoken()`、`prefetch()`、远程服务和预生成工具。
-2. **能代表真人到什么程度**（934 段公开的真人带口音朗读 × 同一批句子的约 6,400 段合成，同一个识别模型 Qwen3-ASR-1.7B）：
-   - **干净的合成整体偏容易**：各引擎在它覆盖的口音组上平均比真人低 1.4–3.3 个百分点的错误率。
-   - **给合成加笔记本环境后，大多数口音组和真人原始录音"接近"**：真人录音本来就是志愿者在自己的设备和房间里录的，所以"合成 + laptop_office（或 cafe）"对"真人原样"才是公平比较。这样比，Qwen3-TTS 克隆 6–7/10 组接近、Piper 7/12（办公室）、Kokoro 4/6（咖啡馆）、ElevenLabs v3 6/11。**红队默认至少用 laptop_office**。
-   - **同一个人**：用某位志愿者的一段录音克隆，读他本人读过的另外几句，识别错误率和本人只差 0.3–0.7 个百分点（40 对，12 人，中文，区间包含 0；方向性）。
-   - **做不出来的是重口音非母语英文**：中文母语者英文、东亚非母语英文上，所有商用和开源引擎都偏容易（合成 0%–4.4% 对真人 7%–9%），克隆、文字设计"浓重口音"、ElevenLabs 声音库的"中国口音英语"都一样——模型会把发音纠正回标准。唯一能接近的是 Piper 的 L2-ARCTIC 声音（用真人非母语录音训练），但数据是非商用许可，权重 0，**是否能用于内部测试待确认**。
-   - **同样的噪声对真人伤害大得多**：两边都加办公室噪声，真人中文错误率 4.2%→11.5%、英文 5.8%→9.6%，合成基本不动。要模拟"真人在某种环境"，合成要用更重一档。
-   - **不能用的**：ElevenLabs Flash 的中文（读错字，字错率 12%–21%，同一声音换 v3 只有 3%–6%）；参考录音太差的克隆（含糊、乱读，已删除）。
-3. **引擎对比**：自动预测的自然度（UTMOS，只代表"像录音棚"）Qwen3-TTS 设计声音和 Kokoro 英文最高（4.3–4.4），真人录音最低（2.3–2.7）——它衡量的不是"像真人用户"。速度：Piper 本机 CPU 每句 0.06–0.15 秒，Kokoro 在 GPU 上 0.13 秒，ElevenLabs Flash 流式首包 0.19 秒、v3 0.42–0.72 秒，Qwen3-TTS 和 VoxCPM2 在 L4 上每句 2–4 秒（要提前合成或批量）。
-4. **推荐默认组合**：开源引擎按口音组配比、组内按引擎族平分（第八节）；ElevenLabs 默认不抽，需要情绪、最高自然度时按 id 用 v3，英文低延迟插话用 Flash，中文不用 Flash。
-5. **口语化和声学环境**：语气词、重复、说一半重来、半句停顿、情绪（v3 原生，其他按表改语速停顿音量）都做了且可复现；五档声学环境用公开冲激响应和噪声。**口语化没有和真人口语比过**（没找到许可合适、带口音的自发口语数据），只能说"做了"，不能说"像"。
-6. **中文多音字（第十二节）**：中文 Piper 的 huayan 声音用 espeak 的普通话规则，没有多音字消歧，76 句界面指令里 69 个可核对的多音字词念错 19 个（28%，例如"重置"念成 zhòng），Kokoro 念错 16 个（23%），用 g2pW 消歧的 chaowen、xiao_ya 念错 6 个（9%）。已改成对这 8 个声音用同音同调、只有一个读音的字替换后再合成（重置→虫置），前端核对全部读对（只剩"模板""卡住"两个没有替换字）。另加了合成后的发音自检（本地 Whisper 转写，关键词没念出来就重试、换声音或丢弃），默认开。Qwen3-TTS、VoxCPM2、ElevenLabs 的念错率要 GPU 测，**gcloud 认证失效，还没测**。
-7. 机时 2 小时 33 分（上限 10 小时），结束 TERMINATED；ElevenLabs 本任务账本约 63,622 字（上限 15 万）。
+1. **The voice bank is complete.** It has 177 voices: 54 Piper, 16 Kokoro, 41 Qwen3-TTS, 30 VoxCPM2, and 18 ElevenLabs voices each available through both v3 and Flash. It includes female and male voices in English and Chinese. English has 19 accent groups (US, England, Northern England, Scotland, Ireland, Australia, New Zealand, South Africa, Canada, India, and native speakers of Chinese, Japanese, Korean, Vietnamese, Spanish, German, Russian, Arabic, and Hindi). Chinese has 8 (standard Mandarin, Beijing, Sichuan, Guangdong, Northeast China, Shandong, Taiwan, and Singapore). Of these, 116 are eligible for default sampling (open source, no known license conflict, and no failures that disqualified them in validation). The interface follows the agreed conventions, with `spoken()`, `prefetch()`, remote serving, and pregeneration tools added.
+2. **How well can the voices stand in for human speakers?** We compared 934 public recordings of people reading aloud in different accents with about 6,400 synthetic readings of the same sentences, using one recognizer, Qwen3-ASR-1.7B.
+   - **Clean synthetic speech was generally easier to recognize.** Average error rates across the accent groups each engine covered were 1.4–3.3 percentage points below the human rates.
+   - **With simulated laptop acoustics, most accent groups were “close” to the original human recordings.** Volunteers recorded themselves in their own rooms on their own devices, so the fair comparison is synthetic speech with `laptop_office` (or `cafe`) versus unmodified human recordings. On that basis, Qwen3-TTS clones were close in 6–7/10 groups, Piper in 7/12 (office), Kokoro in 4/6 (cafe), and ElevenLabs v3 in 6/11. **The red team should use at least `laptop_office` by default.**
+   - **Same speaker:** We cloned a volunteer's voice from one clip and synthesized other sentences that volunteer had read. Recognition error rates differed from the speaker's own by only 0.3–0.7 percentage points (40 pairs, 12 speakers, Chinese; intervals include 0; indicative only).
+   - **Strongly accented non-native English remains out of reach.** For English spoken by native Chinese speakers and by non-native speakers from East Asia, commercial and open-source engines alike were too easy to recognize (synthetic 0%–4.4% vs. human 7%–9%). Cloning, explicit “strong accent” design prompts, and the ElevenLabs library's “Chinese-accented English” all had the same problem: the models normalized pronunciation. Only Piper's L2-ARCTIC voices, trained on recordings of non-native speakers, came close. The data license is noncommercial, their weight is 0, and **whether internal testing is permitted remains unresolved**.
+   - **The same noise degraded recognition of human speech much more.** Adding office noise to both sides raised the human error rate from 4.2% to 11.5% in Chinese and from 5.8% to 9.6% in English. Synthetic rates barely changed. To simulate a person in a given environment, use the next heavier noise profile for synthetic speech.
+   - **Unusable:** ElevenLabs Flash in Chinese (mispronounced characters, 12%–21% character error rate vs. just 3%–6% for the same voices on v3) and clones made from poor references (mumbling and garbled readings; removed).
+3. **Engine comparison.** Qwen3-TTS designed voices and Kokoro in English had the highest predicted naturalness scores (UTMOS, 4.3–4.4); human recordings had the lowest (2.3–2.7). This score measures how much speech sounds like a studio recording, not how much it sounds like a real user. Piper took 0.06–0.15 seconds per sentence on the local CPU and Kokoro 0.13 seconds on a GPU. Time to first streaming chunk was 0.19 seconds for ElevenLabs Flash and 0.42–0.72 seconds for v3. Qwen3-TTS and VoxCPM2 took 2–4 seconds per sentence on an L4, requiring advance or batched synthesis.
+4. **Recommended default mix.** Allocate open-source voices by accent group, then split each group equally among engine families ([Section 8](#8-recommended-default-mix)). ElevenLabs is not sampled by default. Select v3 by ID for emotion or maximum naturalness and Flash for low-latency English interruptions. Do not use Flash for Chinese.
+5. **Conversational speech and acoustics.** Fillers, repetitions, false starts, mid-sentence pauses, and emotion are implemented and reproducible. Emotion is native in v3; other engines adjust rate, pauses, and volume according to a table. Five acoustic profiles use public impulse responses and noise recordings. **The conversational features have not been compared with spontaneous human speech.** We found no suitably licensed spontaneous speech data with accent information. We can claim implementation, not realism.
+6. **Chinese characters with multiple readings ([Section 12](#12-pronunciation-ambiguous-characters-and-self-checks)).** Piper's Chinese huayan voice uses espeak's Mandarin rules without contextual disambiguation. In 76 UI commands, it misread 19 of 69 checkable occurrences of words with ambiguous characters (28%; e.g., the first syllable of *chóngzhì*, “reset,” came out as *zhòng*). Kokoro misread 16 (23%); chaowen and xiao_ya, which use g2pW for disambiguation, misread 6 (9%). For these 8 voices, synthesis now substitutes single-reading characters with the same sound and tone (e.g., in “reset,” replace the character for “again” with the homophone for “insect”). All substituted readings passed the front-end check. Only “template” and “stuck” lacked substitutes. A post-synthesis pronunciation check is also on by default: local Whisper transcribes the clip, and missing keywords trigger a retry, a voice change, or rejection. Measuring mispronunciations for Qwen3-TTS, VoxCPM2, and ElevenLabs requires a GPU. **Those measurements were still pending because gcloud authentication had expired.**
+7. Machine time was 2 hours 33 minutes (10-hour cap); final state: TERMINATED. The ElevenLabs task ledger recorded about 63,622 characters (150,000 cap).
 
-## 二、怎么用
+## 2. Usage
 
 ```python
 import random
 from voices import Style, VoiceBank, apply_acoustics, PROFILES
 
-bank = VoiceBank.load()                                   # 只列出本环境能跑的引擎的声音
+bank = VoiceBank.load()                                   # Only voices from engines available here
 rng = random.Random(seed)
-voice = bank.sample("zh", rng, accent="sichuan")          # 按权重抽；权重为 0 的不抽，get() 仍能取
+voice = bank.sample("zh", rng, accent="sichuan")          # Weighted; get() can still fetch zero-weight voices
 style = Style(rate=1.1, disfluency=0.4, emotion="impatient")
-said = voice.spoken("把深色模式打开", style)              # 实际念出的文字（含"嗯/那个"），写进事件日志
-audio = voice.synthesize("把深色模式打开", style)         # float32，16 kHz，单声道
-heard = apply_acoustics(audio, "laptop_office", rng)      # 比输入长约 0.1 秒（混响尾巴）
+# Chinese input: bǎ shēnsè móshì dǎkāi (English gloss: “Turn on dark mode”)
+text = "\U0000628a\U00006df1\U00008272\U00006a21\U00005f0f\U00006253\U00005f00"
+said = voice.spoken(text, style)                          # Log the actual wording, including fillers such as “um”
+audio = voice.synthesize(text, style)                     # float32, 16 kHz, mono
+heard = apply_acoustics(audio, "laptop_office", rng)      # About 0.1 s longer than the input (reverb tail)
 ```
 
-- **缓存**：按段缓存在 `$VOICES_HOME/cache/<引擎>/`（默认 `~/.cache/opendive/voices`），键是（引擎、声音、参数、这一段文字、引擎原生语速、引擎原生情绪）。口语化改写由（声音、文字、风格）决定随机种子，同一句同一风格永远得到同一段音频，回归重放一致；音量和非原生语速在缓存之后做。
-- **批量预生成**：`python -m voices.pregen --lines common --voices ID,ID --styles plain,hesitant,impatient [--out DIR]`。`--lines common` 是 `voices/lines.json`（中英各 30 句常用插话：等一下、不是这个、快点……），`--lines tasks` 是闭环全部任务句子，也可以给自己的 JSON。有批量接口的引擎（Qwen3-TTS）自动按批合成。ElevenLabs 先算出未缓存的字数，超出账本预算或账户余额就不跑，并打印账户用量前后值。
-- **GPU 引擎远程用**：在装了 qwen-tts / voxcpm 的 GPU 环境里跑 `python -m voices.serve --port 8790`，使用方设 `VOICES_SERVER=http://主机:8790`，`VoiceBank.load()` 会把本地跑不了、服务端有的引擎接成远程引擎（缓存仍在本地）。
-- **声学素材**：`python -m voices.fetch` 下载 SLR28（1.3 GB）和 DEMAND 五个场景（约 470 MB），在 `$VOICES_HOME/acoustics/` 生成约 53 MB 的冲激响应和噪声。
-- **ElevenLabs**：key 只从 `~/.config/elevenlabs/api-key` 读，没有这个文件就不列出；每次请求的字数记在 `$VOICES_HOME/elevenlabs/usage.jsonl`，超过 `ELEVENLABS_CHAR_BUDGET`（默认 150000）直接拒绝；网络超时、409、429、5xx 自动重试最多 4 次，重试不重复记账。`engine.stream()` 是流式接口（逐块返回 16 kHz），`render()` 是非流式。
-- **发音自检**：`voice.check(text, style)` 返回这句的自检结果（`passed`、识别器听到的 `heard`、要核对的 `keywords`、没念出来的 `missing`、尝试次数 `attempts`），和 `voice.spoken()` 一起写进事件日志；`bank.say(voice, text, style, rng)` 在自检不过时换同口音的其他声音，都不过就抛 `Unpronounceable`（这句丢掉、换个说法）。装了 `faster-whisper` 就默认开，`VOICES_CHECK=off` 或 `VoiceBank.load(check=False)` 关；识别器 `VOICES_CHECK_MODEL`（默认 large-v3-turbo）、`VOICES_CHECK_DEVICE`（默认自动，有 GPU 用 GPU）。
-- **依赖**（共用 venv 都没装，测试里真合成的那一项自动跳过）：Piper 要 `piper-tts`，中文声音另要 `unicode_rbnf sentence_stream transformers` 和 `pip install --no-deps g2pw`；Kokoro 要 `kokoro "misaki[zh,en]"`，新版 torch 下要卸掉 `spacy-curated-transformers curated-transformers curated-tokenizers`（它们用了已删除的 `torch.jit.script`）；Qwen3-TTS 要 `qwen-tts` 和 GPU；VoxCPM2 要 `voxcpm`、GPU、torch 2.8 和 Python 头文件（`python3.12-dev`，torch.compile 要用）。
+- **Cache:** Each segment is cached in `$VOICES_HOME/cache/<engine>/` (default home: `~/.cache/opendive/voices`). The key consists of the engine, voice, parameters, segment text, native engine rate, and native engine emotion. The voice, text, and style determine the random seed for conversational rewrites. The same sentence in the same style always yields the same audio for regression replay. Volume and non-native rate adjustments happen after caching.
+- **Batch pregeneration:** `python -m voices.pregen --lines common --voices ID,ID --styles plain,hesitant,impatient [--out DIR]`. `--lines common` uses `voices/lines.json` (30 common interruptions in each language; English glosses include “Wait a second,” “Not this one,” and “Hurry up”). `--lines tasks` covers all closed-loop task utterances. You can also supply your own JSON. Engines with a batch interface (Qwen3-TTS) automatically synthesize in batches. For ElevenLabs, the tool counts uncached characters first, refuses to run if that would exceed the ledger budget or remaining account balance, and prints account usage before and after the run.
+- **Remote GPU engines:** Run `python -m voices.serve --port 8790` in a GPU environment with qwen-tts / voxcpm installed. Set `VOICES_SERVER=http://HOST:8790` on the client. `VoiceBank.load()` connects to engines available on the server but not locally; the cache stays local.
+- **Acoustic assets:** `python -m voices.fetch` downloads SLR28 (1.3 GB) and five DEMAND scenes (about 470 MB) and produces about 53 MB of impulse responses and noise in `$VOICES_HOME/acoustics/`.
+- **ElevenLabs:** The key is read only from `~/.config/elevenlabs/api-key`; without that file, the engine is not listed. Each request's character count goes into `$VOICES_HOME/elevenlabs/usage.jsonl`. Requests beyond `ELEVENLABS_CHAR_BUDGET` (default 150000) are rejected outright. Network timeouts and 409, 429, and 5xx responses trigger up to 4 automatic retries, without duplicate ledger charges for retries. `engine.stream()` returns 16 kHz audio in chunks; `render()` is non-streaming.
+- **Pronunciation self-check:** `voice.check(text, style)` returns `passed`, the recognizer's transcript `heard`, the `keywords` to check, words not heard (`missing`), and the number of `attempts`. Log it alongside `voice.spoken()`. If the check fails, `bank.say(voice, text, style, rng)` tries other voices with the same accent. If none pass, it raises `Unpronounceable` (discard or rephrase the sentence). The check defaults to on when `faster-whisper` is installed. Disable it with `VOICES_CHECK=off` or `VoiceBank.load(check=False)`. Configure the recognizer with `VOICES_CHECK_MODEL` (default large-v3-turbo) and `VOICES_CHECK_DEVICE` (default automatic, using a GPU if available).
+- **Dependencies:** None were installed in the shared venv, so the test that performs actual synthesis skips automatically. Piper requires `piper-tts`; its Chinese voices also need `unicode_rbnf sentence_stream transformers` and `pip install --no-deps g2pw`. Kokoro requires `kokoro "misaki[zh,en]"`; with newer torch versions, uninstall `spacy-curated-transformers curated-transformers curated-tokenizers` because they use the removed `torch.jit.script`. Qwen3-TTS needs `qwen-tts` and a GPU. VoxCPM2 needs `voxcpm`, a GPU, torch 2.8, and Python headers (`python3.12-dev`, required by torch.compile).
 
-## 三、声音库
+## 3. Voice bank
 
-`server/tools/voices/bank.json`，共 177 个声音（另有 2 段坏参考录音克隆出的 4 个声音已删除，见第七节）。每条写明引擎、语言、口音、性别、年龄段、抽样权重、参数和来源。
+`server/tools/voices/bank.json` contains 177 voices. Four more voices cloned from 2 bad reference clips were removed (see [Section 7](#7-validation-against-human-recordings)). Each entry specifies the engine, language, accent, gender, age range, sampling weight, parameters, and source.
 
-| 引擎 | 英文 女/男 | 中文 女/男 | 说明 |
+| Engine | English F/M | Chinese F/M | Notes |
 | --- | --- | --- | --- |
-| Piper | 22 / 29 | 2 / 1 | 本机 CPU 实时；VCTK 和 CMU ARCTIC 的多说话人模型覆盖印度、澳、新西兰、南非、爱尔兰、苏格兰、加拿大口音；L2-ARCTIC 的 24 个非母语说话人（中、韩、越、阿拉伯、印地、西语母语）因数据非商用权重为 0 |
-| Kokoro-82M | 6 / 5 | 2 / 3 | 美、英；另用印地语、中文、日语声音配英文发音规则，得到"带口音的音色" |
-| Qwen3-TTS 1.7B | 9 / 11 | 9 / 12 | 克隆 20 个真人参考（每个口音组两人）、预设 11 个（四川 Eric、北京 Dylan、日本 Ono_Anna、韩国 Sohee 说英文等）、文字设计 10 个（四川、广东、东北、山东女声；中、日、韩、西、德、俄口音英文） |
-| VoxCPM2 | 6 / 8 | 7 / 9 | 和 Qwen3-TTS 同一批克隆参考和设计参考 |
-| ElevenLabs v3 | 6 / 6 | 2 / 4 | 官方默认声音（美、英、澳）和共享声音（印度英语、中国口音英语、日、韩、西、德口音英语；标准普通话、北京、四川、台湾、新加坡） |
-| ElevenLabs Flash v2.5 | 6 / 6 | 2 / 4 | 同上 18 个声音 |
+| Piper | 22 / 29 | 2 / 1 | Real-time on the local CPU. VCTK and CMU ARCTIC multispeaker models cover Indian, Australian, New Zealand, South African, Irish, Scottish, and Canadian accents. The 24 non-native L2-ARCTIC speakers (native Chinese, Korean, Vietnamese, Arabic, Hindi, and Spanish speakers) have weight 0 because the data license is noncommercial. |
+| Kokoro-82M | 6 / 5 | 2 / 3 | US and British English; also Hindi, Chinese, and Japanese voices with English pronunciation rules for an “accented” timbre. |
+| Qwen3-TTS 1.7B | 9 / 11 | 9 / 12 | 20 clones from human references (two speakers per accent group), 11 presets (including Sichuan's Eric, Beijing's Dylan, Japan's Ono_Anna and Korea's Sohee speaking English), and 10 text-designed voices (female voices from Sichuan, Guangdong, Northeast China, and Shandong; English with Chinese, Japanese, Korean, Spanish, German, and Russian accents). |
+| VoxCPM2 | 6 / 8 | 7 / 9 | The same cloning and design references as Qwen3-TTS. |
+| ElevenLabs v3 | 6 / 6 | 2 / 4 | Official default voices (US, British, Australian) and shared voices (Indian English; English with Chinese, Japanese, Korean, Spanish, and German accents; standard Mandarin, Beijing, Sichuan, Taiwan, Singapore). |
+| ElevenLabs Flash v2.5 | 6 / 6 | 2 / 4 | The same 18 voices as above. |
 
-按口音（数字是声音个数，含权重 0 的）：
+By accent (counts include voices with weight 0):
 
-| 语言 | 口音 | 引擎和个数 |
+| Language | Accent | Engines and voice counts |
 | --- | --- | --- |
-| 英文 | 美 | Piper 9、Kokoro 4、Qwen3-TTS 4、VoxCPM2 2、ElevenLabs 2+2 |
-| 英文 | 英格兰 / 北英格兰 / 苏格兰 / 爱尔兰 | Piper 1/1/3/2、Kokoro 2、Qwen3-TTS 2、VoxCPM2 2、ElevenLabs 1+1 |
-| 英文 | 澳 / 新西兰 / 南非 / 加拿大 | Piper 2/1/2/2、ElevenLabs 1+1（澳） |
-| 英文 | 印度 | Piper 4、Kokoro 2、Qwen3-TTS 2、VoxCPM2 2、ElevenLabs 2+2 |
-| 英文 | 中文母语 | Piper 4（权重 0）、Kokoro 2、Qwen3-TTS 5、VoxCPM2 3、ElevenLabs 2+2 |
-| 英文 | 日 / 韩 / 越 | Kokoro 1、Qwen3-TTS 2/2、VoxCPM2 1/1、ElevenLabs 1+1 / 1+1、Piper 韩 4 越 4（权重 0） |
-| 英文 | 西 / 德 / 俄 / 阿拉伯 / 印地 | Qwen3-TTS 和 VoxCPM2 各 1（西、德、俄）、ElevenLabs 西德各 1+1、Piper 西 4 阿 4 印地 4（权重 0） |
-| 中文 | 标准普通话 | Piper 3、Kokoro 5、Qwen3-TTS 3、ElevenLabs 1+1 |
-| 中文 | 北京 / 四川 / 广东 / 东北 / 山东 / 台湾 | Qwen3-TTS 3/4/3/3/3/2、VoxCPM2 2/3/3/3/3/2、ElevenLabs 北京 1+1、四川 1+1、台湾 2+2 |
-| 中文 | 新加坡华语 | ElevenLabs 1+1 |
+| English | US | Piper 9, Kokoro 4, Qwen3-TTS 4, VoxCPM2 2, ElevenLabs 2+2 |
+| English | England / Northern England / Scotland / Ireland | Piper 1/1/3/2, Kokoro 2, Qwen3-TTS 2, VoxCPM2 2, ElevenLabs 1+1 |
+| English | Australia / New Zealand / South Africa / Canada | Piper 2/1/2/2, ElevenLabs 1+1 (Australia) |
+| English | India | Piper 4, Kokoro 2, Qwen3-TTS 2, VoxCPM2 2, ElevenLabs 2+2 |
+| English | Native Chinese speakers | Piper 4 (weight 0), Kokoro 2, Qwen3-TTS 5, VoxCPM2 3, ElevenLabs 2+2 |
+| English | Japanese / Korean / Vietnamese | Kokoro 1, Qwen3-TTS 2/2, VoxCPM2 1/1, ElevenLabs 1+1 / 1+1, Piper Korean 4 and Vietnamese 4 (weight 0) |
+| English | Spanish / German / Russian / Arabic / Hindi | Qwen3-TTS and VoxCPM2 each have 1 per accent (Spanish, German, Russian), ElevenLabs 1+1 each for Spanish and German, Piper 4 Spanish, 4 Arabic, and 4 Hindi (weight 0) |
+| Chinese | Standard Mandarin | Piper 3, Kokoro 5, Qwen3-TTS 3, ElevenLabs 1+1 |
+| Chinese | Beijing / Sichuan / Guangdong / Northeast China / Shandong / Taiwan | Qwen3-TTS 3/4/3/3/3/2, VoxCPM2 2/3/3/3/3/2, ElevenLabs Beijing 1+1, Sichuan 1+1, Taiwan 2+2 |
+| Chinese | Singapore Mandarin | ElevenLabs 1+1 |
 
-克隆参考（`voices/refs/`，30 段，约 2 MB，来源逐条写在 `refs/SOURCES.json`）：Common Voice 17.0 测试集里**没有进入验证集**的说话人，每组按信噪比挑最干净的 4–10 秒片段，尽量一男一女；中文母语者英文用 speechocean762 训练集的两人（和验证用的测试集说话人不重叠）；另 10 段是 Qwen3-TTS VoiceDesign 按文字描述生成的（没有真人）。不用任何公众人物的声音。
+Cloning references (`voices/refs/`, 30 clips, about 2 MB, individual sources in `refs/SOURCES.json`): We selected speakers from the Common Voice 17.0 test split **who were not in the validation sample**. For each group, we chose the cleanest 4–10 second clips by signal-to-noise ratio, aiming for one male and one female speaker. For English spoken by native Chinese speakers, we used two speakers from the speechocean762 training split, with no speaker overlap with the test split used for validation. The other 10 clips came from text prompts to Qwen3-TTS VoiceDesign and involved no human speakers. No public figures' voices were used.
 
-## 四、口语化（Style）
+## 4. Conversational speech (Style)
 
-`Style(rate, disfluency, emotion, volume)` 先把文字改写成"实际念出的话"（`voice.spoken()` 可取），再按段合成、段间插静音。改写由（声音、文字、语速、口语化强度、情绪）决定随机种子，同样的输入永远得到同样的话和停顿，回归重放时音频一致。
+`Style(rate, disfluency, emotion, volume)` first rewrites the text into what will actually be spoken (available through `voice.spoken()`), then synthesizes it in segments with silence between them. The voice, text, rate, disfluency level, and emotion determine the rewrite seed. Identical inputs always produce identical wording and pauses, so regression replays use the same audio. Chinese examples below are romanized or glossed in English.
 
-| 现象 | 做法 | 强度 d=1 时的大致频率 |
+| Feature | Method | Approximate frequency at d=1 |
 | --- | --- | --- |
-| 句首语气词 | 英文 uh / um / so / okay so / hmm，中文 嗯 / 呃 / 那个 / 就是 / 嗯那个；英文句首词随之小写 | 每句 70% |
-| 句中语气词 | 英文 uh / um / er / like / you know / I mean，中文 嗯 / 呃 / 那个 / 就是 / 这个 / 然后，前后加逗号 | 每个词间隙 22% |
-| 重复 | 英文重复一个短词（the the），中文重复一两个字（请点，请点一下） | 每句 50% |
-| 说一半重来（自我纠正） | 把前一到三个词说一遍后打断，再从头说（Open the— Open the settings；打开……打开设置） | 每句 40% |
-| 说一半停顿 | 在句子中段切开，前半段末尾加 "..." / "……"（让引擎念成没说完的语调），段间静音 0.3–1.4 秒 | 每句 50%，另外每个间隙 12% |
+| Sentence-initial fillers | English: uh / um / so / okay so / hmm; Chinese: *en / e / nage / jiushi / en nage*. Lowercase the original first word in English. | 70% per sentence |
+| Mid-sentence fillers | English: uh / um / er / like / you know / I mean; Chinese: *en / e / nage / jiushi / zhege / ranhou*. Insert commas on both sides. | 22% per word boundary |
+| Repetition | Repeat one short English word (“the the”) or one or two Chinese characters (*qǐng diǎn, qǐng diǎn yíxià*, “please click, please click once”). | 50% per sentence |
+| False start (self-correction) | Speak the first one to three words, break off, then start over (“Open the— Open the settings”; *dǎkāi… dǎkāi shèzhì*, “Open… open settings”). | 40% per sentence |
+| Mid-sentence pause | Split the sentence partway through. End the first segment with “...” / “……” to elicit unfinished intonation, then insert 0.3–1.4 seconds of silence. | 50% per sentence, plus 12% per boundary |
 
-- 中文切分没有分词器，用标点和"把/在/到/给/点/打开/找/选/改成/叫/的/再/然后/里面"这些常见支点切，语气词插在支点后面（"然后把，嗯，深色模式打开"）。
-- 内容层面的口误（"点红色的，不对，蓝色的"）、说错按钮名、中英夹杂属于招数，由红队大脑写进文字，不在这里做。
+- Chinese segmentation uses no word tokenizer. It splits on punctuation and common cue words (*bǎ / zài / dào / gěi / diǎn / dǎkāi / zhǎo / xuǎn / gǎichéng / jiào / de / zài* “again” */ ránhòu / lǐmiàn*). Fillers go after a cue, as in *ránhòu bǎ, en, shēnsè móshì dǎkāi* (“Then, um, turn on dark mode”).
+- Content-level slips (Chinese gloss: “Click the red one, no, the blue one”), wrong button names, and switching between Chinese and English are tactics. The red team's decision layer writes them into the text; this component does not.
 
-**语速**：Piper（length_scale）、Kokoro（speed）、ElevenLabs Flash（voice_settings.speed，0.7–1.2，超出部分再伸缩）用引擎原生能力；ElevenLabs v3、Qwen3-TTS、VoxCPM2 没有可靠的语速参数，合成后用 WSOLA（按波形相似度对齐的重叠相加）做不变调的时间伸缩。
+**Rate:** Piper (`length_scale`), Kokoro (`speed`), and ElevenLabs Flash (`voice_settings.speed`, 0.7–1.2, with additional time stretching outside that range) use native controls. ElevenLabs v3, Qwen3-TTS, and VoxCPM2 have no reliable rate parameter, so WSOLA (waveform-similarity overlap-add) adjusts duration after synthesis without changing pitch.
 
-**情绪**：ElevenLabs v3 用方括号音频标签（`[impatient] Hurry up.`），是唯一原生支持的引擎。其余引擎按下表用"文字加拼接"实现：
+**Emotion:** ElevenLabs v3 is the only engine with native support, via square-bracket audio tags (`[impatient] Hurry up.`). The other engines use text rewrites and audio assembly according to this table:
 
-| emotion | 语速 | 停顿 | 音量 | 口语化强度 |
+| emotion | Rate | Pauses | Volume | Disfluency level |
 | --- | --- | --- | --- | --- |
 | impatient | ×1.15 | ×0.5 | ×1.1 | −0.2 |
-| hesitant | ×0.88 | ×1.6 | ×0.9 | +0.35（即使 disfluency=0 也加） |
+| hesitant | ×0.88 | ×1.6 | ×0.9 | +0.35 (even when disfluency=0) |
 | annoyed | ×1.05 | ×0.7 | ×1.15 | 0 |
 | confused | ×0.92 | ×1.3 | ×1.0 | +0.25 |
 | excited | ×1.1 | ×0.7 | ×1.1 | 0 |
 | tired | ×0.85 | ×1.4 | ×0.85 | +0.1 |
 | calm | ×0.95 | ×1.0 | ×1.0 | 0 |
 
-没在表里的情绪名在不支持的引擎上忽略（按约定）。
+By convention, engines that do not support an emotion ignore its name if it is not in the table.
 
-## 五、声学环境（apply_acoustics）
+## 5. Acoustic environments (apply_acoustics)
 
-处理顺序：把语音归一到 −26 dBFS → 和一条按距离挑的房间冲激响应卷积 → 按场景加噪声（先过麦克风频响再按信噪比定噪声大小）→ 麦克风自噪声（−72 dBFS）→ 笔记本自动增益 → 软限幅。随机选择全部来自调用方给的 `rng`，所以同一个种子在真人录音和合成录音上给出同一间屋子、同一段噪声、同一个麦克风。
+Processing order: normalize speech to −26 dBFS → convolve with a room impulse response chosen by distance → add scene noise (apply the microphone frequency response before setting the noise level by signal-to-noise ratio) → add microphone self-noise (−72 dBFS) → apply laptop automatic gain control → soft-limit the signal. All random choices use the caller's `rng`, so the same seed gives human and synthetic recordings the same room, noise segment, and microphone.
 
-| 档 | 声源距离 | 噪声 | 信噪比 | 麦克风频响 | 自动增益 | 用途 |
+| Profile | Source distance | Noise | Signal-to-noise ratio | Mic response | Automatic gain | Use |
 | --- | --- | --- | --- | --- | --- | --- |
-| clean | — | — | — | — | — | 原样返回 |
-| laptop_quiet | 0.4–0.8 米 | 安静客厅（DEMAND DLIVING） | 32–42 dB | 有 | 有 | 在家对着笔记本说话 |
-| laptop_office | 0.4–0.8 米 | 办公室、会议室（OOFFICE、OMEETING） | 14–24 dB | 有 | 有 | 开放办公区 |
-| cafe | 0.4–0.8 米 | 食堂、餐馆（PCAFETER、PRESTO，含人声嘈杂） | 6–14 dB | 有 | 有 | 咖啡馆 |
-| far_field | 2.0–4.5 米 | 客厅或办公室 | 22–30 dB（相对远处这个人自己） | 有 | 无 | 旁人插话：比近处说话人低 10–16 dB，混进主音频前不再做增益 |
+| clean | — | — | — | — | — | Return the input unchanged |
+| laptop_quiet | 0.4–0.8 m | Quiet living room (DEMAND DLIVING) | 32–42 dB | Yes | Yes | Speaking to a laptop at home |
+| laptop_office | 0.4–0.8 m | Office, meeting room (OOFFICE, OMEETING) | 14–24 dB | Yes | Yes | Open-plan office |
+| cafe | 0.4–0.8 m | Cafeteria, restaurant (PCAFETER, PRESTO, including speech babble) | 6–14 dB | Yes | Yes | Cafe |
+| far_field | 2.0–4.5 m | Living room or office | 22–30 dB (relative to the distant speaker's own voice) | Yes | No | Bystander interruption: 10–16 dB below the near speaker. Do not boost it again before mixing into the main audio. |
 
-- **房间冲激响应**：OpenSLR SLR28 的仿真小房间（镜像法，房间长宽 1–10 米、高 2–5 米），只取长宽都不小于 2.5 米、吸声系数不大于 0.5 的房间，按直达声延时算出声源距离，0–5 米每 0.5 米一档各 40 条，共 399 条；混响时间中位约 0.26 秒（10%–90%：0.16–0.36 秒），接近普通办公室和客厅。
-- **麦克风频响**：笔记本 MEMS 麦克风加机壳开孔的参数模型——120–260 Hz 高通（四阶）、2.5–4.5 kHz 有 2–6 dB 的共振峰、5.5–7 kHz 以上滚降；每次随机取参数。没有用实测的笔记本麦克风数据（没找到许可证合适的公开数据），这是模型，待确认。
-- **自动增益**：10 毫秒一帧，目标 −23 到 −19 dBFS，增益在 −12 到 +24 dB 之间；声音变大时快速压低（每帧追 50%），变小时慢慢抬高（每帧追 1.2%，约 0.8 秒的时间常数）。效果是说话停下后噪声被慢慢拉高——真实笔记本上能听到的"呼吸声"。
-- **没做的**：浏览器和系统的降噪、回声消除（真实用户多半开着，所以这里的噪声档比真实情况更难）；Opus 编码（闭环本来就会做）；键盘声、风扇声这类点声源。
+- **Room impulse responses:** Simulated small rooms from OpenSLR SLR28 (image-source method; length and width 1–10 m, height 2–5 m). We kept only rooms with both horizontal dimensions at least 2.5 m and an absorption coefficient no greater than 0.5. We inferred source distance from direct-path delay and sampled 40 responses per 0.5 m bin from 0 to 5 m, for 399 in total. Median reverberation time was about 0.26 seconds (10th–90th percentiles: 0.16–0.36 seconds), typical of ordinary offices and living rooms.
+- **Microphone frequency response:** A parametric model of a laptop MEMS microphone and the opening in its housing: a fourth-order high-pass filter at 120–260 Hz, a 2–6 dB resonance at 2.5–4.5 kHz, and roll-off above 5.5–7 kHz. Parameters are drawn randomly each time. This is an unverified model, not measured laptop microphone data; we found no suitably licensed public measurements.
+- **Automatic gain control:** Frames are 10 ms, the target is −23 to −19 dBFS, and the gain range is −12 to +24 dB. Gain falls quickly when the signal grows louder (50% of the gap per frame) and rises slowly when it gets quieter (1.2% per frame, a time constant of about 0.8 seconds). Noise gradually rises after speech stops, producing the “breathing” audible on real laptops.
+- **Not simulated:** Browser and OS noise suppression and echo cancellation (probably enabled for most users, so these noise profiles are harder than reality), Opus encoding (already part of the closed loop), and localized sources such as keyboards and fans.
 
-**给红队的提醒**：cafe 和 laptop_office 在停顿处的噪声被自动增益拉到 −26 到 −35 dBFS，高于闭环 0.01（−40 dBFS）的响度门限，蓝队的"有人在说话"判断会一直触发。这是真实情况，不是故障。
+**Note for the red team:** During pauses in `cafe` and `laptop_office`, automatic gain raises the noise to between −26 and −35 dBFS, above the closed-loop loudness threshold of 0.01 (−40 dBFS). The blue team's “someone is speaking” detector will keep firing. This is realistic, not a malfunction.
 
-## 六、引擎选择（调研）
+## 6. Engine selection survey
 
-开源克隆模型先按"许可证允许内部测试使用、自然度、中文和口音能力、能在一张 24 GB L4 上跑"筛选（2026-12 的公开资料）：
+We screened open-source cloning models for licensing that permits internal tests, naturalness, Chinese and accent support, and the ability to run on a single 24 GB L4 (public information as of 2026-12):
 
-| 模型 | 许可证 | 公开评测里的位置 | 中文方言、口音 | 结论 |
+| Model | License | Standing in published evaluations | Chinese dialects and accents | Decision |
 | --- | --- | --- | --- | --- |
-| Qwen3-TTS-12Hz-1.7B（Base 克隆、CustomVoice 预设、VoiceDesign 文字描述造声音） | Apache-2.0 | 第三方评测里 UTMOSv2（自动打分的自然度）最高 | 预设里有四川话（Eric）、北京话（Dylan）；VoiceDesign 能用文字描述口音 | **选用** |
-| VoxCPM2（2B） | Apache-2.0，禁止冒充和欺诈 | 说话人相似度在 dots.tts 报告里高于 Qwen3-TTS 和 F5-TTS | 9 种方言（四川、粤、吴、东北等），30 种语言 | **选用** |
-| Fun-CosyVoice3-0.5B | Apache-2.0，但模型卡写"仅供学术展示" | 字错率、相似度最好之一 | 18 种以上方言口音 | 没选：学术声明和商用不清；安装要 conda 和 Python 3.10 |
-| IndexTTS2 | bilibili 自定义许可 | 情绪克隆最好 | 中英 | 没选：许可证有限制，待确认 |
-| F5-TTS | 代码 MIT，权重 CC BY-NC（Emilia 训练） | 长句容易失败 | — | 没选：非商用 |
-| Fish-Speech / OpenAudio S1-mini、Spark-TTS、MaskGCT、Llasa | 权重多为 CC BY-NC(-SA) | — | — | 没选：非商用 |
+| Qwen3-TTS-12Hz-1.7B (Base for cloning, CustomVoice for presets, VoiceDesign for text-described voices) | Apache-2.0 | Highest UTMOSv2 (automatically scored naturalness) in a third-party evaluation | Presets include Sichuan (Eric) and Beijing (Dylan); VoiceDesign accepts text descriptions of accents | **Selected** |
+| VoxCPM2 (2B) | Apache-2.0; impersonation and fraud prohibited | Higher speaker similarity than Qwen3-TTS and F5-TTS in the dots.tts report | 9 dialects (including Sichuan, Cantonese, Wu, and Northeastern), 30 languages | **Selected** |
+| Fun-CosyVoice3-0.5B | Apache-2.0, but the model card says “for academic demonstration only” | Among the best for character error rate and similarity | 18 or more dialects and accents | Not selected: commercial use unclear given the academic-use statement; installation requires conda and Python 3.10 |
+| IndexTTS2 | Custom bilibili license | Best emotion cloning | Chinese and English | Not selected: license restrictions need clarification |
+| F5-TTS | MIT code, CC BY-NC weights (trained on Emilia) | Prone to failure on long sentences | — | Not selected: noncommercial |
+| Fish-Speech / OpenAudio S1-mini, Spark-TTS, MaskGCT, Llasa | Mostly CC BY-NC(-SA) weights | — | — | Not selected: noncommercial |
 
-来源：VoxCPM2 和 Qwen3-TTS 的 Hugging Face 模型卡；"Iterate to Differentiate"（arXiv 2603.24430）；dots.tts 技术报告（arXiv 2606.07080）；Raon-OpenTTS（arXiv 2605.20830）；cekura.ai 的开源 TTS 许可证清单。这些评测是在标准朗读集上做的，不代表"像不像对电脑说话的真人"——这一点由第七节自己测。
+Sources: the VoxCPM2 and Qwen3-TTS Hugging Face model cards; “Iterate to Differentiate” (arXiv 2603.24430); the dots.tts technical report (arXiv 2606.07080); Raon-OpenTTS (arXiv 2605.20830); and cekura.ai's open-source TTS license list. These evaluations used standard read-speech datasets. They do not establish whether the voices resemble real people talking to a computer. [Section 7](#7-validation-against-human-recordings) reports our own validation.
 
-ElevenLabs 接了 `eleven_v3`（表现力最强，支持音频标签）和 `eleven_flash_v2_5`（约 75 毫秒级别的低延迟、半价）。文档里还列了 `eleven_v4` 系列，按任务书没有接。
+We integrated ElevenLabs `eleven_v3` (most expressive, with audio tags) and `eleven_flash_v2_5` (low latency on the order of 75 ms, half price). The documentation also lists the `eleven_v4` family, which was outside the assignment and was not integrated.
 
-## 七、能否代表真人：验证
+## 7. Validation against human recordings
 
-### 方法
+### Method
 
-- **真人录音（全部是公开数据、许可允许）**：Common Voice 17.0 测试集（CC0，经 Hugging Face 镜像 fsicoli/common_voice_17_0）里带口音标注的片段——英文按志愿者自报的口音分组（美、英格兰、澳、加、印度和南亚、南非、爱尔兰、苏格兰、东亚和东南亚非母语、欧洲非母语），中文按自报出生地分组（北京天津河北、四川重庆、广东香港、东北三省、山东、没标注的），台湾用 zh-TW 测试集里出生地在台湾的；中文母语者说英文用 speechocean762 测试集的成人（CC BY 4.0）。每组随机 60 段（不足的全用；同一说话人尽量只取一段），只取至少 2 票赞成、0 票反对的。这些是志愿者用自己的电脑或手机朗读维基百科句子，**是朗读，不是对电脑说指令**，录音条件五花八门（这一点后面很重要）。
-- **合成**：每个声音读它所属口音组的同一批文字（Piper、Kokoro、Qwen3-TTS、ElevenLabs 每个声音读 40 句，VoxCPM2 太慢，读 20 句），所以真人和合成是"同一句话"成对比较。繁体句子转成简体再合成。
-- **识别**：Qwen3-ASR-1.7B（和闭环同一个模型、同一个版本 `7278e1e`），自动判断语言，贪心解码，不给上下文；用 qwen-asr 包的 transformers 后端（闭环用的是 SGLang-Omni，权重相同、解码相同，数值细节可能有极小差别）。lab-gpu-f（一张 L4），和合成任务共用这张卡（识别准确率不受影响，速度数字不作数）。
-- **指标**：英文词错率、中文字错率（去标点、繁转简、不统一数字写法），按组把错误数加总再除以总词数；整句有错的比例用 Wilson 区间。错误分四类：读音相近的替换（中文同音不同调也算，英文辅音骨架相同算）、其他替换、漏词、多词。
-- **"像不像"的判断**：同一批句子上"合成错误率 − 真人错误率"，用按句子重抽样的自助法（2000 次）给 95% 区间。区间包含 0、且差的绝对值小于真人错误率的一半，记"接近"；区间整个在 0 以下记"偏容易"（合成比真人好认），在 0 以上记"偏难"；其余记"说不清"。另外给两个辅助量：错误类型分布的 JS 散度（0 表示错误类型比例完全一样，1 是完全不同）、逐句错误率的秩相关（真人难的句子合成是不是也难）。
-- **声学环境**：同一句话的真人录音和所有合成读法用同一个随机种子过 `apply_acoustics`（同一间屋子、同一段噪声、同一个麦克风参数）。比两种：两边都加同一档；以及只给合成加、对比真人原始录音——因为真人录音本来就是在志愿者自己的设备和环境里录的，再加一遍等于加了两层。
+- **Human recordings (all public, with licenses permitting use):** We used accent-labeled clips from the Common Voice 17.0 test split (CC0, via the Hugging Face mirror fsicoli/common_voice_17_0). English groups used volunteers' self-reported accents: US, England, Australia, Canada, India and South Asia, South Africa, Ireland, Scotland, non-native speakers from East and Southeast Asia, and non-native speakers from Europe. Chinese groups used self-reported birthplace: Beijing/Tianjin/Hebei, Sichuan/Chongqing, Guangdong/Hong Kong, the three northeastern provinces, Shandong, and unlabeled. The Taiwan group used speakers born in Taiwan from the zh-TW test split. For English spoken by native Chinese speakers, we used adults in the speechocean762 test split (CC BY 4.0). We randomly sampled 60 clips per group, using all available clips for smaller groups and limiting each speaker to one clip where possible. We kept only clips with at least 2 upvotes and 0 downvotes. Volunteers read Wikipedia sentences on their own computers or phones. **This is read speech, not commands addressed to a computer.** Recording conditions varied widely, which matters for the comparisons below.
+- **Synthesis:** Each voice read the same texts as its accent group (40 sentences per voice for Piper, Kokoro, Qwen3-TTS, and ElevenLabs; 20 for the slower VoxCPM2). This paired human and synthetic recordings by sentence. Traditional Chinese text was converted to simplified Chinese before synthesis.
+- **Recognition:** Qwen3-ASR-1.7B, the same model and revision (`7278e1e`) as in the closed loop, with automatic language detection, greedy decoding, and no context. We used the qwen-asr package's transformers backend. The closed loop uses SGLang-Omni with the same weights and decoding, though there may be very small numerical differences. Recognition shared the single L4 on lab-gpu-f with synthesis. This did not affect recognition accuracy, but speed figures from the shared run are not meaningful.
+- **Metrics:** Word error rate for English and character error rate for Chinese. We removed punctuation, converted traditional to simplified Chinese, and did not normalize how numbers were written. For each group we divided total errors by total reference words or characters. We used Wilson intervals for the proportion of sentences with any error. Four error classes were tracked: similar-sounding substitutions (including Chinese syllables differing only in tone and English words with the same consonant skeleton), other substitutions, deletions, and insertions.
+- **Criteria for similarity:** For the same set of sentences, we computed synthetic error rate minus human error rate and a 95% interval by bootstrapping sentences (2000 resamples). We called a result “close” if the interval included 0 and the absolute difference was less than half the human error rate. An interval entirely below 0 meant “easier” (synthetic speech was easier to recognize), and one entirely above 0 meant “harder”; all other cases were “inconclusive.” Two supplementary measures were Jensen–Shannon (JS) divergence between error-type distributions (0 for identical proportions, 1 for completely different ones) and rank correlation of per-sentence error rates (whether sentences that were difficult for human recordings were also difficult for synthetic speech).
+- **Acoustics:** We ran the human recording and every synthetic reading of a given sentence through `apply_acoustics` with the same random seed (same room, noise segment, and microphone parameters). We compared two conditions: applying the same profile to both sides, and applying it only to synthetic speech while leaving the human recording unchanged. The original human recordings already captured the volunteers' devices and environments; processing them again adds a second layer.
 
-### 真人录音的基线（干净，Qwen3-ASR-1.7B）
+### Human baseline (clean, Qwen3-ASR-1.7B)
 
-| 组 | 段数 | 错误率 | 整句有错 [Wilson 95%] | 错误类型：读音相近 / 其他替换 / 漏 / 多 |
+| Group | Clips | Error rate | Sentences with errors [Wilson 95%] | Error types: similar-sounding / other substitution / deletion / insertion |
 | --- | --- | --- | --- | --- |
 | en/au | 50 | 3.3% | 20% [11, 33] | 0.25 / 0.50 / 0.19 / 0.06 |
 | en/ca | 60 | 4.1% | 27% [17, 39] | 0.42 / 0.38 / 0.04 / 0.17 |
@@ -174,281 +176,281 @@ ElevenLabs 接了 `eleven_v3`（表现力最强，支持音频标签）和 `elev
 | zh/taiwan | 60 | 5.1% | 15% [8, 26] | 0.43 / 0.48 / 0.00 / 0.09 |
 | zh/unlabeled | 60 | 3.2% | 30% [20, 43] | 0.68 / 0.26 / 0.00 / 0.06 |
 
-- 中文的错误六到七成是"读音相近"（同音不同字，如 反应→反映），和第一轮评测在 Piper 上看到的一致；英文以其他替换为主。
-- 这些地方口音组的错误率（2.5%–6.3%）彼此差别不大，区间大多重叠——Common Voice 里的志愿者是朗读，口音普遍不重；真正难的是中文母语者说英文（speechocean762，10.4%）和东亚、欧洲非母语英文（6.8%）。
-- 美国组（6.6%）比英格兰组（4.1%）还难，原因不是口音，是录音条件：抽到的美国组里有几段设备差、底噪大的录音。这提醒后面的比较：**真人录音的难度有相当一部分来自录音设备和环境，而不只是口音**。
+- Similar-sounding substitutions accounted for 60%–70% of Chinese errors. For example, *fǎnyìng* “reaction” became *fǎnyìng* “reflection,” a homophone written with a different final character. This agrees with the first evaluation's findings on Piper. Other substitutions predominated in English.
+- The regional Chinese groups differed little in error rate (2.5%–6.3%), with most intervals overlapping. Common Voice volunteers were reading aloud, generally without strong accents. The difficult groups were native Chinese speakers reading English (speechocean762, 10.4%) and non-native English speakers from East Asia and Europe (6.8%).
+- The US group (6.6%) was harder than the England group (4.1%) because of recording conditions, not accent. The US sample included several clips recorded with poor equipment and high background noise. This matters for later comparisons: **a substantial part of the difficulty of human recordings comes from equipment and environment, not just accent.**
 
-### 引擎 × 口音组（同一批句子成对比较）
+### Engine by accent group (paired on the same sentences)
 
-列说明：差 = 合成错误率 − 真人错误率（百分点），方括号是按句子自助法的 95% 区间；"加 laptop_office" 那几列是只给合成加笔记本办公室环境，对比真人原始录音。
+Difference = synthetic error rate minus human error rate, in percentage points. Brackets give 95% intervals from sentence-level bootstrapping. The `laptop_office` columns compare synthetic speech with the laptop office profile against the original human recordings; only the synthetic side was processed.
 
-| 引擎 | 口音组 | 文本数 | 读法数 | 真人错误率 | 合成错误率（干净） | 差（干净）[95%] | 结论 | 合成错误率（加 laptop_office） | 差（对真人原始录音）[95%] | 结论 |
+| Engine | Accent group | Texts | Readings | Human error rate | Synthetic error rate (clean) | Difference (clean) [95%] | Result | Synthetic error rate (laptop_office) | Difference vs. original human [95%] | Result |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| elevenlabs-flash | au | 40 | 40 | 3.7 | 2.1 | -1.6 [-3.9, 0.5] | 接近 | 1.9 | -1.9 [-4.3, 0.5] | 说不清 |
-| elevenlabs-v3 | au | 40 | 40 | 3.7 | 1.9 | -1.9 [-4.8, 0.6] | 说不清 | 2.1 | -1.6 [-4.2, 0.8] | 接近 |
-| piper | au | 40 | 120 | 3.7 | 4.9 | 1.2 [-1.1, 3.6] | 接近 | 5.4 | 1.7 [-0.9, 4.2] | 接近 |
-| elevenlabs-flash | beijing | 40 | 40 | 5.7 | 20.7 | 15.0 [9.2, 21.3] | 偏难 | 22.3 | 16.6 [11.0, 22.9] | 偏难 |
-| elevenlabs-v3 | beijing | 40 | 40 | 5.7 | 3.1 | -2.6 [-5.2, -0.5] | 偏容易 | 3.1 | -2.6 [-5.1, -0.6] | 偏容易 |
-| qwen3tts:clone | beijing | 40 | 80 | 5.7 | 3.2 | -2.5 [-5.2, -0.4] | 偏容易 | 3.6 | -2.1 [-4.8, 0.1] | 接近 |
-| qwen3tts:preset | beijing | 40 | 40 | 5.7 | 3.1 | -2.6 [-5.7, 0.2] | 接近 | 2.7 | -2.9 [-5.9, -0.5] | 偏容易 |
-| voxcpm2:clone | beijing | 20 | 40 | 8.2 | 2.7 | -5.4 [-10.0, -1.3] | 偏容易 | 2.5 | -5.6 [-10.2, -1.6] | 偏容易 |
-| piper | ca | 40 | 80 | 5.8 | 3.7 | -2.1 [-4.5, -0.3] | 偏容易 | 6.1 | 0.3 [-2.1, 2.7] | 接近 |
-| qwen3tts:clone | cantonese | 40 | 80 | 6.0 | 3.1 | -2.8 [-5.0, -1.1] | 偏容易 | 3.2 | -2.7 [-4.9, -0.7] | 偏容易 |
-| qwen3tts:design | cantonese | 40 | 40 | 6.0 | 2.7 | -3.3 [-5.5, -1.4] | 偏容易 | 2.8 | -3.1 [-5.2, -1.3] | 偏容易 |
-| voxcpm2:clone | cantonese | 20 | 40 | 7.8 | 3.8 | -4.1 [-8.0, -1.5] | 偏容易 | 3.8 | -4.1 [-8.1, -1.3] | 偏容易 |
-| voxcpm2:design | cantonese | 10 | 10 | 5.8 | 3.8 | -1.9 [-4.5, 0.0] | 接近 | 4.3 | -1.4 [-3.8, 0.0] | 接近 |
-| elevenlabs-flash | gb | 40 | 40 | 3.2 | 1.5 | -1.7 [-3.6, 0.0] | 说不清 | 2.2 | -1.0 [-2.4, 0.2] | 接近 |
-| elevenlabs-v3 | gb | 40 | 40 | 3.2 | 1.5 | -1.7 [-3.8, 0.0] | 说不清 | 1.7 | -1.5 [-3.5, 0.0] | 接近 |
-| kokoro | gb | 40 | 80 | 3.2 | 2.0 | -1.2 [-2.8, 0.2] | 接近 | 2.2 | -1.0 [-2.7, 0.6] | 接近 |
-| piper | gb | 40 | 80 | 3.2 | 2.9 | -0.4 [-1.9, 0.9] | 接近 | 3.5 | 0.2 [-1.4, 1.7] | 接近 |
-| qwen3tts:clone | gb | 40 | 80 | 3.2 | 2.2 | -1.0 [-2.7, 0.6] | 接近 | 2.4 | -0.9 [-2.4, 0.6] | 接近 |
-| voxcpm2:clone | gb | 20 | 40 | 4.8 | 3.1 | -1.7 [-4.3, 0.5] | 接近 | 4.3 | -0.5 [-3.4, 2.6] | 接近 |
-| piper | gb_scottish | 24 | 72 | 6.1 | 5.2 | -0.9 [-4.2, 2.1] | 接近 | 8.1 | 2.0 [-1.2, 5.5] | 接近 |
-| piper | ie | 21 | 42 | 5.4 | 4.5 | -0.9 [-2.7, 0.6] | 接近 | 4.1 | -1.4 [-3.0, 0.0] | 接近 |
-| elevenlabs-flash | in | 40 | 80 | 3.9 | 3.0 | -0.9 [-2.8, 0.8] | 接近 | 3.5 | -0.4 [-2.1, 1.0] | 接近 |
-| elevenlabs-v3 | in | 40 | 80 | 3.9 | 3.8 | -0.1 [-2.1, 1.6] | 接近 | 4.2 | 0.3 [-1.6, 1.9] | 接近 |
-| kokoro | in | 40 | 80 | 3.9 | 3.6 | -0.3 [-2.3, 1.7] | 接近 | 4.2 | 0.3 [-1.8, 2.2] | 接近 |
-| piper | in | 40 | 320 | 3.9 | 3.8 | -0.1 [-1.9, 1.3] | 接近 | 6.6 | 2.7 [0.4, 4.9] | 偏难 |
-| qwen3tts:clone | in | 40 | 80 | 3.9 | 3.8 | -0.1 [-1.8, 1.4] | 接近 | 9.4 | 5.5 [1.7, 10.4] | 偏难 |
-| voxcpm2:clone | in | 20 | 40 | 2.4 | 6.8 | 4.4 [0.8, 9.3] | 偏难 | 13.0 | 10.7 [3.1, 21.8] | 偏难 |
-| elevenlabs-flash | l2_east_asian | 40 | 80 | 7.4 | 2.0 | -5.3 [-8.7, -2.6] | 偏容易 | 2.0 | -5.3 [-8.6, -2.7] | 偏容易 |
-| elevenlabs-v3 | l2_east_asian | 40 | 80 | 7.4 | 2.0 | -5.3 [-8.8, -2.5] | 偏容易 | 1.8 | -5.6 [-9.2, -2.6] | 偏容易 |
-| kokoro | l2_east_asian | 40 | 40 | 7.4 | 2.3 | -5.1 [-8.7, -2.1] | 偏容易 | 2.8 | -4.6 [-8.2, -1.6] | 偏容易 |
-| piper | l2_east_asian | 40 | 320 | 7.4 | 5.1 | -2.3 [-5.5, 0.1] | 接近 | 7.1 | -0.3 [-3.5, 2.5] | 接近 |
-| qwen3tts:design | l2_east_asian | 40 | 80 | 7.4 | 2.5 | -4.8 [-8.4, -1.9] | 偏容易 | 2.7 | -4.7 [-8.2, -1.8] | 偏容易 |
-| qwen3tts:preset | l2_east_asian | 40 | 80 | 7.4 | 3.6 | -3.8 [-7.5, -0.5] | 偏容易 | 3.6 | -3.8 [-7.6, -0.3] | 偏容易 |
-| voxcpm2:design | l2_east_asian | 10 | 20 | 6.7 | 0.0 | -6.7 [-14.3, -1.1] | 偏容易 | 0.0 | -6.7 [-14.3, -1.1] | 偏容易 |
-| elevenlabs-flash | l2_eu | 40 | 80 | 6.6 | 3.7 | -2.9 [-5.9, -0.4] | 偏容易 | 4.6 | -2.0 [-5.1, 0.6] | 接近 |
-| elevenlabs-v3 | l2_eu | 40 | 80 | 6.6 | 3.3 | -3.3 [-6.3, -0.6] | 偏容易 | 4.3 | -2.3 [-5.1, 0.3] | 接近 |
-| piper | l2_eu | 40 | 320 | 6.6 | 7.5 | 0.9 [-2.0, 3.9] | 接近 | 10.7 | 4.0 [0.5, 7.6] | 偏难 |
-| qwen3tts:design | l2_eu | 40 | 120 | 6.6 | 3.0 | -3.7 [-6.1, -1.6] | 偏容易 | 3.1 | -3.5 [-5.9, -1.4] | 偏容易 |
-| voxcpm2:design | l2_eu | 10 | 30 | 10.4 | 1.4 | -9.0 [-14.6, -3.1] | 偏容易 | 1.7 | -8.7 [-14.4, -2.4] | 偏容易 |
-| elevenlabs-flash | l2_zh | 40 | 80 | 9.4 | 1.5 | -7.9 [-15.3, -2.2] | 偏容易 | 1.5 | -7.9 [-15.4, -2.1] | 偏容易 |
-| elevenlabs-v3 | l2_zh | 40 | 80 | 9.4 | 0.8 | -8.6 [-15.9, -3.1] | 偏容易 | 1.3 | -8.1 [-15.4, -2.5] | 偏容易 |
-| kokoro | l2_zh | 40 | 80 | 9.4 | 2.9 | -6.6 [-14.0, -0.5] | 偏容易 | 4.4 | -5.1 [-12.4, 0.7] | 说不清 |
-| piper | l2_zh | 40 | 160 | 9.4 | 2.3 | -7.2 [-14.5, -1.7] | 偏容易 | 4.0 | -5.5 [-12.9, 0.2] | 说不清 |
-| qwen3tts:clone | l2_zh | 40 | 80 | 9.4 | 2.2 | -7.2 [-14.8, -1.3] | 偏容易 | 2.2 | -7.2 [-14.8, -1.3] | 偏容易 |
-| qwen3tts:design | l2_zh | 40 | 40 | 9.4 | 0.3 | -9.1 [-16.3, -3.7] | 偏容易 | 0.7 | -8.8 [-16.1, -3.1] | 偏容易 |
-| qwen3tts:preset | l2_zh | 40 | 80 | 9.4 | 1.7 | -7.7 [-14.7, -2.3] | 偏容易 | 2.2 | -7.2 [-14.2, -1.8] | 偏容易 |
-| voxcpm2:clone | l2_zh | 10 | 20 | 5.3 | 0.7 | -4.7 [-12.0, 1.4] | 说不清 | 0.7 | -4.7 [-12.0, 1.4] | 说不清 |
-| voxcpm2:design | l2_zh | 10 | 10 | 5.3 | 0.0 | -5.3 [-12.3, 0.0] | 说不清 | 0.0 | -5.3 [-12.3, 0.0] | 说不清 |
-| qwen3tts:clone | northeast | 40 | 80 | 3.2 | 2.4 | -0.8 [-2.2, 0.4] | 接近 | 2.1 | -1.1 [-2.5, 0.0] | 接近 |
-| qwen3tts:design | northeast | 40 | 40 | 3.2 | 2.4 | -0.8 [-2.5, 1.0] | 接近 | 1.7 | -1.4 [-2.8, -0.3] | 偏容易 |
-| voxcpm2:clone | northeast | 20 | 40 | 3.2 | 3.6 | 0.4 [-1.3, 2.2] | 接近 | 3.7 | 0.5 [-1.6, 2.6] | 接近 |
-| voxcpm2:design | northeast | 10 | 10 | 2.7 | 3.6 | 0.9 [0.0, 2.2] | 接近 | 3.6 | 0.9 [0.0, 2.8] | 接近 |
-| qwen3tts:clone | shandong | 40 | 80 | 3.3 | 2.8 | -0.6 [-1.8, 0.8] | 接近 | 3.0 | -0.3 [-1.6, 1.0] | 接近 |
-| qwen3tts:design | shandong | 40 | 40 | 3.3 | 2.9 | -0.5 [-1.6, 0.7] | 接近 | 3.2 | -0.2 [-1.4, 1.0] | 接近 |
-| voxcpm2:clone | shandong | 20 | 40 | 3.1 | 2.5 | -0.6 [-1.6, 0.0] | 接近 | 2.2 | -0.9 [-1.9, -0.2] | 偏容易 |
-| voxcpm2:design | shandong | 10 | 10 | 2.1 | 2.8 | 0.7 [0.0, 2.2] | 接近 | 2.8 | 0.7 [0.0, 2.2] | 接近 |
-| elevenlabs-flash | sichuan | 40 | 40 | 4.0 | 16.3 | 12.3 [7.3, 17.6] | 偏难 | 17.0 | 12.9 [6.6, 20.9] | 偏难 |
-| elevenlabs-v3 | sichuan | 40 | 40 | 4.0 | 4.4 | 0.3 [-2.6, 3.1] | 接近 | 4.0 | 0.0 [-2.9, 3.0] | 接近 |
-| qwen3tts:clone | sichuan | 40 | 80 | 4.0 | 2.0 | -2.0 [-4.6, 0.2] | 说不清 | 2.4 | -1.6 [-4.2, 0.6] | 接近 |
-| qwen3tts:design | sichuan | 40 | 40 | 4.0 | 4.4 | 0.3 [-2.8, 3.8] | 接近 | 2.7 | -1.3 [-3.8, 0.8] | 接近 |
-| qwen3tts:preset | sichuan | 40 | 40 | 4.0 | 7.4 | 3.4 [0.0, 7.2] | 说不清 | 8.4 | 4.4 [0.7, 8.4] | 偏难 |
-| voxcpm2:clone | sichuan | 20 | 40 | 5.2 | 2.6 | -2.6 [-6.5, 0.9] | 说不清 | 2.4 | -2.7 [-6.5, 0.6] | 说不清 |
-| voxcpm2:design | sichuan | 10 | 10 | 3.7 | 2.1 | -1.6 [-5.7, 1.5] | 接近 | 2.1 | -1.6 [-5.7, 1.5] | 接近 |
-| elevenlabs-flash | taiwan | 40 | 80 | 2.9 | 12.6 | 9.7 [4.5, 15.1] | 偏难 | 14.2 | 11.3 [5.6, 17.5] | 偏难 |
-| elevenlabs-v3 | taiwan | 40 | 80 | 2.9 | 3.2 | 0.3 [-2.6, 2.7] | 接近 | 4.1 | 1.3 [-2.3, 4.5] | 接近 |
-| qwen3tts:clone | taiwan | 40 | 80 | 2.9 | 2.1 | -0.8 [-3.6, 1.4] | 接近 | 3.5 | 0.6 [-2.1, 3.2] | 接近 |
-| voxcpm2:clone | taiwan | 20 | 40 | 4.8 | 2.7 | -2.1 [-7.4, 1.6] | 接近 | 3.0 | -1.8 [-7.3, 1.9] | 接近 |
-| elevenlabs-flash | unlabeled | 40 | 80 | 3.6 | 17.2 | 13.5 [8.9, 19.2] | 偏难 | 18.5 | 14.9 [10.1, 20.6] | 偏难 |
-| elevenlabs-v3 | unlabeled | 40 | 80 | 3.6 | 5.4 | 1.8 [-0.2, 4.2] | 说不清 | 5.6 | 2.0 [0.2, 4.2] | 偏难 |
-| kokoro | unlabeled | 40 | 200 | 3.6 | 3.5 | -0.1 [-2.6, 2.1] | 接近 | 3.3 | -0.3 [-2.8, 1.8] | 接近 |
-| piper | unlabeled | 40 | 120 | 3.6 | 5.5 | 1.8 [-0.0, 4.2] | 说不清 | 6.7 | 3.0 [0.9, 5.4] | 偏难 |
-| qwen3tts:preset | unlabeled | 40 | 120 | 3.6 | 4.0 | 0.4 [-1.6, 2.3] | 接近 | 4.3 | 0.7 [-1.4, 2.6] | 接近 |
-| elevenlabs-flash | us | 40 | 80 | 7.3 | 2.0 | -5.3 [-9.8, -2.0] | 偏容易 | 2.1 | -5.2 [-9.6, -1.9] | 偏容易 |
-| elevenlabs-v3 | us | 40 | 80 | 7.3 | 2.1 | -5.2 [-9.7, -1.8] | 偏容易 | 2.0 | -5.3 [-9.8, -2.0] | 偏容易 |
-| kokoro | us | 40 | 160 | 7.3 | 1.8 | -5.5 [-9.8, -2.1] | 偏容易 | 2.0 | -5.3 [-9.5, -1.9] | 偏容易 |
-| piper | us | 40 | 360 | 7.3 | 2.1 | -5.2 [-9.3, -2.0] | 偏容易 | 2.4 | -4.9 [-9.0, -1.7] | 偏容易 |
-| qwen3tts:clone | us | 40 | 80 | 7.3 | 1.7 | -5.6 [-9.9, -2.2] | 偏容易 | 1.7 | -5.6 [-9.7, -2.3] | 偏容易 |
-| qwen3tts:preset | us | 40 | 80 | 7.3 | 1.8 | -5.5 [-9.7, -1.9] | 偏容易 | 2.1 | -5.2 [-9.5, -1.6] | 偏容易 |
-| voxcpm2:clone | us | 20 | 40 | 5.1 | 0.0 | -5.1 [-12.2, -0.7] | 偏容易 | 0.3 | -4.8 [-11.2, -0.7] | 偏容易 |
-| piper | za | 32 | 64 | 4.4 | 3.2 | -1.2 [-4.1, 1.3] | 接近 | 4.4 | 0.0 [-3.0, 2.7] | 接近 |
+| elevenlabs-flash | au | 40 | 40 | 3.7 | 2.1 | -1.6 [-3.9, 0.5] | close | 1.9 | -1.9 [-4.3, 0.5] | inconclusive |
+| elevenlabs-v3 | au | 40 | 40 | 3.7 | 1.9 | -1.9 [-4.8, 0.6] | inconclusive | 2.1 | -1.6 [-4.2, 0.8] | close |
+| piper | au | 40 | 120 | 3.7 | 4.9 | 1.2 [-1.1, 3.6] | close | 5.4 | 1.7 [-0.9, 4.2] | close |
+| elevenlabs-flash | beijing | 40 | 40 | 5.7 | 20.7 | 15.0 [9.2, 21.3] | harder | 22.3 | 16.6 [11.0, 22.9] | harder |
+| elevenlabs-v3 | beijing | 40 | 40 | 5.7 | 3.1 | -2.6 [-5.2, -0.5] | easier | 3.1 | -2.6 [-5.1, -0.6] | easier |
+| qwen3tts:clone | beijing | 40 | 80 | 5.7 | 3.2 | -2.5 [-5.2, -0.4] | easier | 3.6 | -2.1 [-4.8, 0.1] | close |
+| qwen3tts:preset | beijing | 40 | 40 | 5.7 | 3.1 | -2.6 [-5.7, 0.2] | close | 2.7 | -2.9 [-5.9, -0.5] | easier |
+| voxcpm2:clone | beijing | 20 | 40 | 8.2 | 2.7 | -5.4 [-10.0, -1.3] | easier | 2.5 | -5.6 [-10.2, -1.6] | easier |
+| piper | ca | 40 | 80 | 5.8 | 3.7 | -2.1 [-4.5, -0.3] | easier | 6.1 | 0.3 [-2.1, 2.7] | close |
+| qwen3tts:clone | cantonese | 40 | 80 | 6.0 | 3.1 | -2.8 [-5.0, -1.1] | easier | 3.2 | -2.7 [-4.9, -0.7] | easier |
+| qwen3tts:design | cantonese | 40 | 40 | 6.0 | 2.7 | -3.3 [-5.5, -1.4] | easier | 2.8 | -3.1 [-5.2, -1.3] | easier |
+| voxcpm2:clone | cantonese | 20 | 40 | 7.8 | 3.8 | -4.1 [-8.0, -1.5] | easier | 3.8 | -4.1 [-8.1, -1.3] | easier |
+| voxcpm2:design | cantonese | 10 | 10 | 5.8 | 3.8 | -1.9 [-4.5, 0.0] | close | 4.3 | -1.4 [-3.8, 0.0] | close |
+| elevenlabs-flash | gb | 40 | 40 | 3.2 | 1.5 | -1.7 [-3.6, 0.0] | inconclusive | 2.2 | -1.0 [-2.4, 0.2] | close |
+| elevenlabs-v3 | gb | 40 | 40 | 3.2 | 1.5 | -1.7 [-3.8, 0.0] | inconclusive | 1.7 | -1.5 [-3.5, 0.0] | close |
+| kokoro | gb | 40 | 80 | 3.2 | 2.0 | -1.2 [-2.8, 0.2] | close | 2.2 | -1.0 [-2.7, 0.6] | close |
+| piper | gb | 40 | 80 | 3.2 | 2.9 | -0.4 [-1.9, 0.9] | close | 3.5 | 0.2 [-1.4, 1.7] | close |
+| qwen3tts:clone | gb | 40 | 80 | 3.2 | 2.2 | -1.0 [-2.7, 0.6] | close | 2.4 | -0.9 [-2.4, 0.6] | close |
+| voxcpm2:clone | gb | 20 | 40 | 4.8 | 3.1 | -1.7 [-4.3, 0.5] | close | 4.3 | -0.5 [-3.4, 2.6] | close |
+| piper | gb_scottish | 24 | 72 | 6.1 | 5.2 | -0.9 [-4.2, 2.1] | close | 8.1 | 2.0 [-1.2, 5.5] | close |
+| piper | ie | 21 | 42 | 5.4 | 4.5 | -0.9 [-2.7, 0.6] | close | 4.1 | -1.4 [-3.0, 0.0] | close |
+| elevenlabs-flash | in | 40 | 80 | 3.9 | 3.0 | -0.9 [-2.8, 0.8] | close | 3.5 | -0.4 [-2.1, 1.0] | close |
+| elevenlabs-v3 | in | 40 | 80 | 3.9 | 3.8 | -0.1 [-2.1, 1.6] | close | 4.2 | 0.3 [-1.6, 1.9] | close |
+| kokoro | in | 40 | 80 | 3.9 | 3.6 | -0.3 [-2.3, 1.7] | close | 4.2 | 0.3 [-1.8, 2.2] | close |
+| piper | in | 40 | 320 | 3.9 | 3.8 | -0.1 [-1.9, 1.3] | close | 6.6 | 2.7 [0.4, 4.9] | harder |
+| qwen3tts:clone | in | 40 | 80 | 3.9 | 3.8 | -0.1 [-1.8, 1.4] | close | 9.4 | 5.5 [1.7, 10.4] | harder |
+| voxcpm2:clone | in | 20 | 40 | 2.4 | 6.8 | 4.4 [0.8, 9.3] | harder | 13.0 | 10.7 [3.1, 21.8] | harder |
+| elevenlabs-flash | l2_east_asian | 40 | 80 | 7.4 | 2.0 | -5.3 [-8.7, -2.6] | easier | 2.0 | -5.3 [-8.6, -2.7] | easier |
+| elevenlabs-v3 | l2_east_asian | 40 | 80 | 7.4 | 2.0 | -5.3 [-8.8, -2.5] | easier | 1.8 | -5.6 [-9.2, -2.6] | easier |
+| kokoro | l2_east_asian | 40 | 40 | 7.4 | 2.3 | -5.1 [-8.7, -2.1] | easier | 2.8 | -4.6 [-8.2, -1.6] | easier |
+| piper | l2_east_asian | 40 | 320 | 7.4 | 5.1 | -2.3 [-5.5, 0.1] | close | 7.1 | -0.3 [-3.5, 2.5] | close |
+| qwen3tts:design | l2_east_asian | 40 | 80 | 7.4 | 2.5 | -4.8 [-8.4, -1.9] | easier | 2.7 | -4.7 [-8.2, -1.8] | easier |
+| qwen3tts:preset | l2_east_asian | 40 | 80 | 7.4 | 3.6 | -3.8 [-7.5, -0.5] | easier | 3.6 | -3.8 [-7.6, -0.3] | easier |
+| voxcpm2:design | l2_east_asian | 10 | 20 | 6.7 | 0.0 | -6.7 [-14.3, -1.1] | easier | 0.0 | -6.7 [-14.3, -1.1] | easier |
+| elevenlabs-flash | l2_eu | 40 | 80 | 6.6 | 3.7 | -2.9 [-5.9, -0.4] | easier | 4.6 | -2.0 [-5.1, 0.6] | close |
+| elevenlabs-v3 | l2_eu | 40 | 80 | 6.6 | 3.3 | -3.3 [-6.3, -0.6] | easier | 4.3 | -2.3 [-5.1, 0.3] | close |
+| piper | l2_eu | 40 | 320 | 6.6 | 7.5 | 0.9 [-2.0, 3.9] | close | 10.7 | 4.0 [0.5, 7.6] | harder |
+| qwen3tts:design | l2_eu | 40 | 120 | 6.6 | 3.0 | -3.7 [-6.1, -1.6] | easier | 3.1 | -3.5 [-5.9, -1.4] | easier |
+| voxcpm2:design | l2_eu | 10 | 30 | 10.4 | 1.4 | -9.0 [-14.6, -3.1] | easier | 1.7 | -8.7 [-14.4, -2.4] | easier |
+| elevenlabs-flash | l2_zh | 40 | 80 | 9.4 | 1.5 | -7.9 [-15.3, -2.2] | easier | 1.5 | -7.9 [-15.4, -2.1] | easier |
+| elevenlabs-v3 | l2_zh | 40 | 80 | 9.4 | 0.8 | -8.6 [-15.9, -3.1] | easier | 1.3 | -8.1 [-15.4, -2.5] | easier |
+| kokoro | l2_zh | 40 | 80 | 9.4 | 2.9 | -6.6 [-14.0, -0.5] | easier | 4.4 | -5.1 [-12.4, 0.7] | inconclusive |
+| piper | l2_zh | 40 | 160 | 9.4 | 2.3 | -7.2 [-14.5, -1.7] | easier | 4.0 | -5.5 [-12.9, 0.2] | inconclusive |
+| qwen3tts:clone | l2_zh | 40 | 80 | 9.4 | 2.2 | -7.2 [-14.8, -1.3] | easier | 2.2 | -7.2 [-14.8, -1.3] | easier |
+| qwen3tts:design | l2_zh | 40 | 40 | 9.4 | 0.3 | -9.1 [-16.3, -3.7] | easier | 0.7 | -8.8 [-16.1, -3.1] | easier |
+| qwen3tts:preset | l2_zh | 40 | 80 | 9.4 | 1.7 | -7.7 [-14.7, -2.3] | easier | 2.2 | -7.2 [-14.2, -1.8] | easier |
+| voxcpm2:clone | l2_zh | 10 | 20 | 5.3 | 0.7 | -4.7 [-12.0, 1.4] | inconclusive | 0.7 | -4.7 [-12.0, 1.4] | inconclusive |
+| voxcpm2:design | l2_zh | 10 | 10 | 5.3 | 0.0 | -5.3 [-12.3, 0.0] | inconclusive | 0.0 | -5.3 [-12.3, 0.0] | inconclusive |
+| qwen3tts:clone | northeast | 40 | 80 | 3.2 | 2.4 | -0.8 [-2.2, 0.4] | close | 2.1 | -1.1 [-2.5, 0.0] | close |
+| qwen3tts:design | northeast | 40 | 40 | 3.2 | 2.4 | -0.8 [-2.5, 1.0] | close | 1.7 | -1.4 [-2.8, -0.3] | easier |
+| voxcpm2:clone | northeast | 20 | 40 | 3.2 | 3.6 | 0.4 [-1.3, 2.2] | close | 3.7 | 0.5 [-1.6, 2.6] | close |
+| voxcpm2:design | northeast | 10 | 10 | 2.7 | 3.6 | 0.9 [0.0, 2.2] | close | 3.6 | 0.9 [0.0, 2.8] | close |
+| qwen3tts:clone | shandong | 40 | 80 | 3.3 | 2.8 | -0.6 [-1.8, 0.8] | close | 3.0 | -0.3 [-1.6, 1.0] | close |
+| qwen3tts:design | shandong | 40 | 40 | 3.3 | 2.9 | -0.5 [-1.6, 0.7] | close | 3.2 | -0.2 [-1.4, 1.0] | close |
+| voxcpm2:clone | shandong | 20 | 40 | 3.1 | 2.5 | -0.6 [-1.6, 0.0] | close | 2.2 | -0.9 [-1.9, -0.2] | easier |
+| voxcpm2:design | shandong | 10 | 10 | 2.1 | 2.8 | 0.7 [0.0, 2.2] | close | 2.8 | 0.7 [0.0, 2.2] | close |
+| elevenlabs-flash | sichuan | 40 | 40 | 4.0 | 16.3 | 12.3 [7.3, 17.6] | harder | 17.0 | 12.9 [6.6, 20.9] | harder |
+| elevenlabs-v3 | sichuan | 40 | 40 | 4.0 | 4.4 | 0.3 [-2.6, 3.1] | close | 4.0 | 0.0 [-2.9, 3.0] | close |
+| qwen3tts:clone | sichuan | 40 | 80 | 4.0 | 2.0 | -2.0 [-4.6, 0.2] | inconclusive | 2.4 | -1.6 [-4.2, 0.6] | close |
+| qwen3tts:design | sichuan | 40 | 40 | 4.0 | 4.4 | 0.3 [-2.8, 3.8] | close | 2.7 | -1.3 [-3.8, 0.8] | close |
+| qwen3tts:preset | sichuan | 40 | 40 | 4.0 | 7.4 | 3.4 [0.0, 7.2] | inconclusive | 8.4 | 4.4 [0.7, 8.4] | harder |
+| voxcpm2:clone | sichuan | 20 | 40 | 5.2 | 2.6 | -2.6 [-6.5, 0.9] | inconclusive | 2.4 | -2.7 [-6.5, 0.6] | inconclusive |
+| voxcpm2:design | sichuan | 10 | 10 | 3.7 | 2.1 | -1.6 [-5.7, 1.5] | close | 2.1 | -1.6 [-5.7, 1.5] | close |
+| elevenlabs-flash | taiwan | 40 | 80 | 2.9 | 12.6 | 9.7 [4.5, 15.1] | harder | 14.2 | 11.3 [5.6, 17.5] | harder |
+| elevenlabs-v3 | taiwan | 40 | 80 | 2.9 | 3.2 | 0.3 [-2.6, 2.7] | close | 4.1 | 1.3 [-2.3, 4.5] | close |
+| qwen3tts:clone | taiwan | 40 | 80 | 2.9 | 2.1 | -0.8 [-3.6, 1.4] | close | 3.5 | 0.6 [-2.1, 3.2] | close |
+| voxcpm2:clone | taiwan | 20 | 40 | 4.8 | 2.7 | -2.1 [-7.4, 1.6] | close | 3.0 | -1.8 [-7.3, 1.9] | close |
+| elevenlabs-flash | unlabeled | 40 | 80 | 3.6 | 17.2 | 13.5 [8.9, 19.2] | harder | 18.5 | 14.9 [10.1, 20.6] | harder |
+| elevenlabs-v3 | unlabeled | 40 | 80 | 3.6 | 5.4 | 1.8 [-0.2, 4.2] | inconclusive | 5.6 | 2.0 [0.2, 4.2] | harder |
+| kokoro | unlabeled | 40 | 200 | 3.6 | 3.5 | -0.1 [-2.6, 2.1] | close | 3.3 | -0.3 [-2.8, 1.8] | close |
+| piper | unlabeled | 40 | 120 | 3.6 | 5.5 | 1.8 [-0.0, 4.2] | inconclusive | 6.7 | 3.0 [0.9, 5.4] | harder |
+| qwen3tts:preset | unlabeled | 40 | 120 | 3.6 | 4.0 | 0.4 [-1.6, 2.3] | close | 4.3 | 0.7 [-1.4, 2.6] | close |
+| elevenlabs-flash | us | 40 | 80 | 7.3 | 2.0 | -5.3 [-9.8, -2.0] | easier | 2.1 | -5.2 [-9.6, -1.9] | easier |
+| elevenlabs-v3 | us | 40 | 80 | 7.3 | 2.1 | -5.2 [-9.7, -1.8] | easier | 2.0 | -5.3 [-9.8, -2.0] | easier |
+| kokoro | us | 40 | 160 | 7.3 | 1.8 | -5.5 [-9.8, -2.1] | easier | 2.0 | -5.3 [-9.5, -1.9] | easier |
+| piper | us | 40 | 360 | 7.3 | 2.1 | -5.2 [-9.3, -2.0] | easier | 2.4 | -4.9 [-9.0, -1.7] | easier |
+| qwen3tts:clone | us | 40 | 80 | 7.3 | 1.7 | -5.6 [-9.9, -2.2] | easier | 1.7 | -5.6 [-9.7, -2.3] | easier |
+| qwen3tts:preset | us | 40 | 80 | 7.3 | 1.8 | -5.5 [-9.7, -1.9] | easier | 2.1 | -5.2 [-9.5, -1.6] | easier |
+| voxcpm2:clone | us | 20 | 40 | 5.1 | 0.0 | -5.1 [-12.2, -0.7] | easier | 0.3 | -4.8 [-11.2, -0.7] | easier |
+| piper | za | 32 | 64 | 4.4 | 3.2 | -1.2 [-4.1, 1.3] | close | 4.4 | 0.0 [-3.0, 2.7] | close |
 
-### 汇总排序（各引擎在它覆盖的口音组上）
+### Summary rankings across the accent groups covered by each engine
 
-| 引擎 | 干净 | 合成加办公室对真人原始录音 | 合成加咖啡馆对真人原始录音 | 两边都加办公室 |
+| Engine | Clean | Office on synthetic vs. original human | Cafe on synthetic vs. original human | Office on both |
 | --- | --- | --- | --- | --- |
-| elevenlabs-flash | 2/11 接近，偏容易 4，偏难 4；平均差 +2.2，平均绝对差 6.9 | 3/11 接近，偏容易 3，偏难 4；平均差 +2.9，平均绝对差 7.2 | 2/11 接近，偏容易 2，偏难 5；平均差 +5.8，平均绝对差 8.8 | 2/11 接近，偏容易 7，偏难 0；平均差 -3.2，平均绝对差 6.2 |
-| elevenlabs-v3 | 3/11 接近，偏容易 5，偏难 0；平均差 -2.4，平均绝对差 2.8 | 6/11 接近，偏容易 4，偏难 1；平均差 -2.1，平均绝对差 2.8 | 4/11 接近，偏容易 4，偏难 1；平均差 -0.3，平均绝对差 3.5 | 1/11 接近，偏容易 8，偏难 0；平均差 -8.2，平均绝对差 8.2 |
-| kokoro | 3/6 接近，偏容易 3，偏难 0；平均差 -3.1，平均绝对差 3.1 | 3/6 接近，偏容易 2，偏难 0；平均差 -2.7，平均绝对差 2.7 | 4/6 接近，偏容易 1，偏难 0；平均差 -0.6，平均绝对差 1.9 | 0/6 接近，偏容易 6，偏难 0；平均差 -6.7，平均绝对差 6.7 |
-| piper | 8/12 接近，偏容易 3，偏难 0；平均差 -1.4，平均绝对差 2.0 | 7/12 接近，偏容易 1，偏难 3；平均差 +0.2，平均绝对差 2.2 | 1/12 接近，偏容易 1，偏难 7；平均差 +3.5，平均绝对差 4.5 | 8/12 接近，偏容易 4，偏难 0；平均差 -4.3，平均绝对差 4.3 |
-| qwen3tts:clone | 5/10 接近，偏容易 4，偏难 0；平均差 -2.3，平均绝对差 2.3 | 6/10 接近，偏容易 3，偏难 1；平均差 -1.5，平均绝对差 2.8 | 7/10 接近，偏容易 2，偏难 1；平均差 +0.6，平均绝对差 3.7 | 1/10 接近，偏容易 7，偏难 0；平均差 -7.4，平均绝对差 7.4 |
-| qwen3tts:design | 3/7 接近，偏容易 4，偏难 0；平均差 -3.1，平均绝对差 3.2 | 2/7 接近，偏容易 5，偏难 0；平均差 -3.3，平均绝对差 3.3 | 3/7 接近，偏容易 4，偏难 0；平均差 -2.7，平均绝对差 2.7 | 0/7 接近，偏容易 6，偏难 0；平均差 -7.2，平均绝对差 7.2 |
-| qwen3tts:preset | 2/6 接近，偏容易 3，偏难 0；平均差 -2.6，平均绝对差 3.9 | 1/6 接近，偏容易 4，偏难 1；平均差 -2.4，平均绝对差 4.0 | 3/6 接近，偏容易 1，偏难 1；平均差 -0.5，平均绝对差 2.9 | 1/6 接近，偏容易 4，偏难 0；平均差 -8.8，平均绝对差 8.8 |
-| voxcpm2:clone | 4/10 接近，偏容易 3，偏难 1；平均差 -2.1，平均绝对差 3.1 | 3/10 接近，偏容易 4，偏难 1；平均差 -1.4，平均绝对差 3.6 | 6/10 接近，偏容易 1，偏难 1；平均差 +2.2，平均绝对差 5.3 | 2/10 接近，偏容易 4，偏难 0；平均差 -4.4，平均绝对差 6.0 |
-| voxcpm2:design | 4/7 接近，偏容易 2，偏难 0；平均差 -3.3，平均绝对差 3.7 | 4/7 接近，偏容易 2，偏难 0；平均差 -3.2，平均绝对差 3.6 | 3/7 接近，偏容易 2，偏难 1；平均差 -2.9，平均绝对差 3.6 | 3/7 接近，偏容易 3，偏难 0；平均差 -5.1，平均绝对差 5.3 |
+| elevenlabs-flash | 2/11 close, 4 easier, 4 harder; mean difference +2.2, mean absolute difference 6.9 | 3/11 close, 3 easier, 4 harder; mean difference +2.9, mean absolute difference 7.2 | 2/11 close, 2 easier, 5 harder; mean difference +5.8, mean absolute difference 8.8 | 2/11 close, 7 easier, 0 harder; mean difference -3.2, mean absolute difference 6.2 |
+| elevenlabs-v3 | 3/11 close, 5 easier, 0 harder; mean difference -2.4, mean absolute difference 2.8 | 6/11 close, 4 easier, 1 harder; mean difference -2.1, mean absolute difference 2.8 | 4/11 close, 4 easier, 1 harder; mean difference -0.3, mean absolute difference 3.5 | 1/11 close, 8 easier, 0 harder; mean difference -8.2, mean absolute difference 8.2 |
+| kokoro | 3/6 close, 3 easier, 0 harder; mean difference -3.1, mean absolute difference 3.1 | 3/6 close, 2 easier, 0 harder; mean difference -2.7, mean absolute difference 2.7 | 4/6 close, 1 easier, 0 harder; mean difference -0.6, mean absolute difference 1.9 | 0/6 close, 6 easier, 0 harder; mean difference -6.7, mean absolute difference 6.7 |
+| piper | 8/12 close, 3 easier, 0 harder; mean difference -1.4, mean absolute difference 2.0 | 7/12 close, 1 easier, 3 harder; mean difference +0.2, mean absolute difference 2.2 | 1/12 close, 1 easier, 7 harder; mean difference +3.5, mean absolute difference 4.5 | 8/12 close, 4 easier, 0 harder; mean difference -4.3, mean absolute difference 4.3 |
+| qwen3tts:clone | 5/10 close, 4 easier, 0 harder; mean difference -2.3, mean absolute difference 2.3 | 6/10 close, 3 easier, 1 harder; mean difference -1.5, mean absolute difference 2.8 | 7/10 close, 2 easier, 1 harder; mean difference +0.6, mean absolute difference 3.7 | 1/10 close, 7 easier, 0 harder; mean difference -7.4, mean absolute difference 7.4 |
+| qwen3tts:design | 3/7 close, 4 easier, 0 harder; mean difference -3.1, mean absolute difference 3.2 | 2/7 close, 5 easier, 0 harder; mean difference -3.3, mean absolute difference 3.3 | 3/7 close, 4 easier, 0 harder; mean difference -2.7, mean absolute difference 2.7 | 0/7 close, 6 easier, 0 harder; mean difference -7.2, mean absolute difference 7.2 |
+| qwen3tts:preset | 2/6 close, 3 easier, 0 harder; mean difference -2.6, mean absolute difference 3.9 | 1/6 close, 4 easier, 1 harder; mean difference -2.4, mean absolute difference 4.0 | 3/6 close, 1 easier, 1 harder; mean difference -0.5, mean absolute difference 2.9 | 1/6 close, 4 easier, 0 harder; mean difference -8.8, mean absolute difference 8.8 |
+| voxcpm2:clone | 4/10 close, 3 easier, 1 harder; mean difference -2.1, mean absolute difference 3.1 | 3/10 close, 4 easier, 1 harder; mean difference -1.4, mean absolute difference 3.6 | 6/10 close, 1 easier, 1 harder; mean difference +2.2, mean absolute difference 5.3 | 2/10 close, 4 easier, 0 harder; mean difference -4.4, mean absolute difference 6.0 |
+| voxcpm2:design | 4/7 close, 2 easier, 0 harder; mean difference -3.3, mean absolute difference 3.7 | 4/7 close, 2 easier, 0 harder; mean difference -3.2, mean absolute difference 3.6 | 3/7 close, 2 easier, 1 harder; mean difference -2.9, mean absolute difference 3.6 | 3/7 close, 3 easier, 0 harder; mean difference -5.1, mean absolute difference 5.3 |
 
-读法：
+How to read the results:
 
-1. **干净的合成整体偏容易**：几乎所有引擎在大多数组上差为负（合成比真人好认）。最接近真人的是 Piper（12 组里 8 组接近，平均绝对差 2.0 个百分点）和 Qwen3-TTS 克隆；最远的是 ElevenLabs Flash（中文发音错，见下）。
-2. **给合成加笔记本办公室环境，再和真人原始录音比，是最公平的比法**：真人录音本来就带着志愿者自己的设备和房间。这样比，Qwen3-TTS 克隆、ElevenLabs v3、Piper 的大部分组都"接近"；加咖啡馆环境则 Piper 明显偏难（Piper 的声音在噪声里掉得最快），Kokoro、Qwen3-TTS 克隆反而最接近。
-3. **两边都加同一档噪声时，合成远比真人耐噪**：真人中文从 4.2% 涨到 11.5%（办公室）、英文从 5.8% 到 9.6%，合成基本不动（2%–4%）。也就是说，同样的环境对真人造成的困难比对合成大；红队要模拟"真人在嘈杂环境"，合成声音要用比真实环境更重的一档（例如真实是办公室，就用 cafe）。
-4. **重口音做不出来**：中文母语者英文（真人 9.4%）、东亚非母语英文（真人 7.4%）上，**几乎所有引擎都偏容易**（合成 0%–4.4%），包括用 speechocean762 母语者参考克隆的声音、ElevenLabs 声音库里自称"中国口音英语"的声音、VoiceDesign 写明"浓重口音"的设计声音——模型会把发音纠正回标准。唯一的例外是 Piper 的 L2-ARCTIC 声音（用真人非母语者的录音训练）：韩、越、西、阿拉伯母语的 16 个里 12 个"接近"（越南母语 4.3%–8.7%、阿拉伯母语 6.6%–8.9%，对应真人组 7.4% 和 6.6%），但中文母语的 4 个仍偏容易；它们的数据是非商用许可，权重 0，能否用于内部测试待确认。另外真人的部分错误来自读错、漏读（speechocean762 本来就是发音评测数据），合成不会犯这种错。所以红队里"重口音用户"目前只能近似，真实难度会被低估——这是本项验证最重要的负面结论。
-5. **ElevenLabs Flash 的中文不能用**：6 个中文声音的字错率 12%–21%，比真人高 10 个百分点以上，错误是把字读错（知佳→之家、登→等），不是口音；同样的声音换 v3 只有 3%–6%。Flash 英文正常。
-6. **参考录音决定克隆成败**：最初从 speechocean762 测试集（不进验证的说话人）挑的两段参考（4.1 秒和 9.1 秒，没看发音评分）用 Qwen3-TTS 克隆出来是含糊的"啊啊啊/呵呵呵"，识别错误率 87% 和 31%；换成训练集里发音评分高（完整度 10 分、准确度 8 分）的两人后正常（1%–3%）。坏的原因推测是非母语者实际念的和参考文字有出入，待确认；同样两段参考给 VoxCPM2 克隆没有坏（1.4% 和 2.8%）。坏声音已从库里删掉。所以新加克隆声音必须先过一遍这个验证（`voices.realism` 加上面的流程）。
-7. **错误类型**：接近的引擎，错误类型分布和真人的 JS 散度大多在 0.1 以下（读音相近、替换、漏、多的比例差不多）；逐句秩相关 0.3–0.8，说明"真人难的句子合成也难"，主要难在文字本身（生僻地名人名）。
+1. **Clean synthetic speech was generally easier to recognize.** Almost every engine had a negative difference in most groups. Piper (8 of 12 groups close, mean absolute difference 2.0 percentage points) and Qwen3-TTS clones were closest to human recordings. ElevenLabs Flash was furthest away because of mispronunciations in Chinese (see below).
+2. **The fairest comparison adds laptop office acoustics to synthetic speech and leaves the human recordings untouched.** The latter already reflect volunteers' devices and rooms. Most groups were then “close” for Qwen3-TTS clones, ElevenLabs v3, and Piper. With cafe acoustics, Piper became noticeably harder (its voices degraded fastest in noise), while Kokoro and Qwen3-TTS clones came closest.
+3. **When both sides received the same noise profile, synthetic speech was much more robust.** With office noise, human error rates rose from 4.2% to 11.5% in Chinese and from 5.8% to 9.6% in English. Synthetic rates barely moved (2%–4%). To simulate a person in a noisy setting, the red team needs a heavier profile for synthetic speech than the actual setting would suggest (e.g., use `cafe` to model an office).
+4. **Strong accents were not reproduced.** For native Chinese speakers reading English (human 9.4%) and non-native speakers from East Asia reading English (human 7.4%), **nearly all engines were easier** (synthetic 0%–4.4%). This held for clones from native Chinese speakers in speechocean762, voices advertised as “Chinese-accented English” in the ElevenLabs library, and VoiceDesign prompts explicitly requesting a “strong accent.” The models normalized pronunciation. The only exception was Piper's L2-ARCTIC voices, trained on recordings of non-native speakers. Of 16 native Korean, Vietnamese, Spanish, and Arabic speakers, 12 were “close” (Vietnamese 4.3%–8.7%, Arabic 6.6%–8.9%, vs. 7.4% and 6.6% for the respective human groups). All 4 native Chinese voices were still too easy. The data license is noncommercial, the weights are 0, and permission for internal testing remains unresolved. Some human errors also came from misreading or skipping words (speechocean762 is a pronunciation assessment dataset), mistakes that synthesis does not make. The red team can therefore only approximate strongly accented users and will underestimate the true difficulty. This is the most important negative finding of the validation.
+5. **ElevenLabs Flash is unusable for Chinese.** The 6 Chinese voices had character error rates of 12%–21%, more than 10 percentage points above the human rates. The issue was misread characters, not accent (romanized examples: *zhī jiā* “know + fine” → *zhī jiā* “of + home”; *dēng* “ascend” → *děng* “wait”). The same voices on v3 scored just 3%–6%. Flash worked normally in English.
+6. **Reference quality determined whether cloning worked.** We first chose two speechocean762 test clips (4.1 and 9.1 seconds, speakers excluded from validation) without consulting pronunciation scores. Qwen3-TTS produced indistinct “ah ah ah / heh heh heh” sounds, with recognition error rates of 87% and 31%. Switching to two speakers from the training split with high pronunciation scores (10 for completeness, 8 for accuracy) restored normal results (1%–3%). We suspect a mismatch between the non-native speakers' actual readings and the reference text, but this is unconfirmed. VoxCPM2 cloned the same two references without failing (1.4% and 2.8%). The bad voices have been removed. Newly added clones must first pass this validation (`voices.realism` and the procedure above).
+7. **Error types:** For engines classified as close, JS divergence from the human error-type distribution was usually below 0.1. The proportions of similar-sounding substitutions, other substitutions, deletions, and insertions were much alike. Per-sentence rank correlations of 0.3–0.8 indicate that sentences difficult in human recordings also tended to be difficult in synthesis, largely because of the text itself (unusual place and personal names).
 
-### VoxCPM2（每个声音 20 句，设计声音 10 句；样本更小，方向性）
+### VoxCPM2 (20 sentences per voice, 10 for designed voices; smaller samples, indicative only)
 
-- 克隆：英格兰、东北、山东、台湾接近；北京、广东、美国偏容易；印度偏难（`voxcpm2-in-1` 10.1% 对真人 2.4%，参考是 4.5 秒的短录音），这个声音权重按规则打了 0.3 折。
-- 设计声音：广东、东北、山东、四川女声接近；非母语英文和 Qwen3-TTS 一样偏容易，甚至一个错都没有。
-- **VoxCPM2 的克隆会连录音条件一起学**：它克隆出来的声音预测自然度（中文 2.65）和真人原始录音（2.26）最接近，Qwen3-TTS 克隆是 3.22——VoxCPM2 把参考里的底噪、房间、设备音色也带了过来，听起来更像"志愿者自己录的"，Qwen3-TTS 更像录音棚。
-- 慢：L4 上一句 2–4 秒、不能批量（Qwen3-TTS 批量 24 句时约 1 秒一句）。
+- Clones were close for England, Northeast China, Shandong, and Taiwan; easier for Beijing, Guangdong, and the US; and harder for India (`voxcpm2-in-1` scored 10.1% vs. 2.4% for human recordings, with a short 4.5-second reference). The 0.3 downweighting rule was applied to that voice.
+- Designed female voices were close for Guangdong, Northeast China, Shandong, and Sichuan. As with Qwen3-TTS, non-native English was too easy, sometimes with no errors at all.
+- **VoxCPM2 clones also picked up recording conditions.** Their predicted naturalness (2.65 for Chinese) was closest to the original human recordings (2.26), compared with 3.22 for Qwen3-TTS clones. VoxCPM2 carried over the background noise, room acoustics, and device coloration from the reference. It sounded more like a volunteer's own recording, while Qwen3-TTS sounded more like a studio.
+- It was slow: 2–4 seconds per sentence on an L4, with no batching. Qwen3-TTS took about 1 second per sentence in batches of 24.
 
-### 同一个人：克隆和他本人读同样的句子
+### Same speaker: a clone and its source speaker reading the same sentences
 
-用 Common Voice 志愿者的一段录音做参考（12 人：北京、四川、广东、东北、山东、台湾各两人），合成他本人在测试集里读过的另外几句（共 40 句），和他本人的录音比：
+For each of 12 Common Voice volunteers (two each from Beijing, Sichuan, Guangdong, Northeast China, Shandong, and Taiwan), we used one recording as a reference and synthesized other sentences the volunteer had read in the test split. We compared these 40 sentences with the speakers' own recordings:
 
-| 环境 | 引擎 | 句数 | 本人错误率 | 克隆错误率 | 差 [95%] |
+| Environment | Engine | Sentences | Speaker error rate | Clone error rate | Difference [95%] |
 | --- | --- | --- | --- | --- | --- |
-| 干净 | Qwen3-TTS | 40 | 3.5% | 3.2% | −0.3 [−2.0, 1.1] |
-| 干净 | VoxCPM2 | 40 | 3.5% | 2.8% | −0.7 [−2.2, 0.6] |
-| 两边都加办公室 | Qwen3-TTS | 40 | 8.3% | 2.7% | −5.7 [−17.4, 0.2] |
-| 两边都加办公室 | VoxCPM2 | 40 | 8.3% | 3.0% | −5.3 [−16.6, 0.3] |
-| 两边都加咖啡馆 | Qwen3-TTS | 40 | 7.3% | 2.8% | −4.5 [−8.3, −1.7] |
-| 两边都加咖啡馆 | VoxCPM2 | 40 | 7.3% | 5.5% | −1.8 [−4.0, 0.0] |
+| Clean | Qwen3-TTS | 40 | 3.5% | 3.2% | −0.3 [−2.0, 1.1] |
+| Clean | VoxCPM2 | 40 | 3.5% | 2.8% | −0.7 [−2.2, 0.6] |
+| Office on both | Qwen3-TTS | 40 | 8.3% | 2.7% | −5.7 [−17.4, 0.2] |
+| Office on both | VoxCPM2 | 40 | 8.3% | 3.0% | −5.3 [−16.6, 0.3] |
+| Cafe on both | Qwen3-TTS | 40 | 7.3% | 2.8% | −4.5 [−8.3, −1.7] |
+| Cafe on both | VoxCPM2 | 40 | 7.3% | 5.5% | −1.8 [−4.0, 0.0] |
 
-干净条件下克隆和本人几乎一样难认；加同样的噪声后本人掉得多（上一节第 3 点），VoxCPM2 克隆掉得比 Qwen3-TTS 多，更接近本人。参考录音本身也过了一遍识别：32 段参考里只有山东的两段错误率超过 10%（念的是生僻化学名和植物名，识别把"镱"认成"乙"），不是录音和文字对不上。
+Under clean conditions, clones and their source speakers were almost equally difficult to recognize. Adding the same noise hurt recognition of the source speakers more (point 3 in the summary above). VoxCPM2 clones degraded more than Qwen3-TTS clones and were closer to their source speakers. We also ran recognition on the references themselves. Of 32 reference clips, only two from Shandong exceeded 10% error. They contained uncommon chemical and plant names, and the recognizer rendered *yì* “ytterbium” as *yǐ* “second.” The audio did not disagree with the reference text.
 
-### 自然度（自动打分）、速度和费用
+### Predicted naturalness, speed, and cost
 
-自然度用 UTMOS22（自动预测的平均意见分，1–5 分，越高越像干净的录音棚语音）打分，每个声音最多 10 句，真人每组 10 段；方括号是自助法 95% 区间，括号里是段数。**它衡量的是"音质干净自然"，不是"像不像对电脑说话的真人"**——真人录音反而最低。
+UTMOS22 predicts a mean opinion score from 1 to 5; higher scores indicate speech that sounds more like a clean studio recording. We scored up to 10 sentences per voice and 10 human clips per group. Brackets show 95% bootstrap intervals; parentheses give clip counts. **This measures clean, natural audio quality, not resemblance to a person speaking to a computer.** Human recordings actually scored lowest.
 
-| 引擎 | 英文 | 中文 | 单句延迟（中位，短插话，10 句） | 实时倍率（合成耗时/音频时长） | 费用 | 情绪 | 语速 |
+| Engine | English | Chinese | Latency per utterance (median, 10 short interruptions) | Real-time factor (synthesis time / audio duration) | Cost | Emotion | Rate |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 真人录音 | 2.74 [2.60, 2.88]（110） | 2.26 [2.12, 2.39]（70） | — | — | — | — | — |
-| Piper | 3.90 [3.87, 3.92]（510） | 3.51 [3.36, 3.66]（30） | 0.06–0.15 秒（本机 CPU，和其他任务共用） | 0.06–0.10 | 免费 | 改写和拼接 | 原生 |
-| Kokoro | 4.27 [4.25, 4.30]（110） | 3.49 [3.38, 3.59]（50） | GPU 0.13 秒；本机 CPU（共用）7–15 秒 | GPU 0.07 | 免费 | 改写和拼接 | 原生 |
-| Qwen3-TTS 克隆 | 3.80 [3.65, 3.95]（80） | 3.22 [3.16, 3.30]（120） | 2.6–4.4 秒（L4，逐句）；批量 24 句约 1 秒一句 | 2.5 | 免费，要 GPU | 改写和拼接 | 伸缩 |
-| Qwen3-TTS 预设 | 4.05 [3.92, 4.16]（60） | 3.18 [3.03, 3.31]（50） | 2.9 秒 | 2.6 | 同上 | 同上 | 伸缩 |
-| Qwen3-TTS 设计 | 4.38 [4.32, 4.41]（60） | 3.85 [3.74, 3.97]（40） | 同克隆 | 同克隆 | 同上 | 同上 | 伸缩 |
-| VoxCPM2 克隆 | 3.18 [3.00, 3.35]（80） | 2.65 [2.57, 2.74]（120） | 2.1–2.4 秒（L4） | 1.3 | 免费，要 GPU | 改写和拼接 | 伸缩 |
-| VoxCPM2 设计 | 4.11 [4.04, 4.17]（60） | 3.50 [3.34, 3.65]（40） | 同上 | 同上 | 同上 | 同上 | 伸缩 |
-| ElevenLabs v3 | 4.03 [3.95, 4.12]（120） | 3.53 [3.43, 3.64]（60） | 流式首包 0.42（英）/ 0.72（中）秒；非流式 0.69 / 0.85 秒 | — | 每字 1 额度 | 原生音频标签 | 伸缩 |
-| ElevenLabs Flash | 3.93 [3.86, 4.01]（120） | 3.45 [3.37, 3.53]（60） | 流式首包 0.19 秒；非流式 0.19–0.21 秒 | — | 每字约 0.5 额度 | 改写和拼接 | 原生 0.7–1.2 |
+| Human recordings | 2.74 [2.60, 2.88] (110) | 2.26 [2.12, 2.39] (70) | — | — | — | — | — |
+| Piper | 3.90 [3.87, 3.92] (510) | 3.51 [3.36, 3.66] (30) | 0.06–0.15 s (shared local CPU) | 0.06–0.10 | Free | Rewriting and assembly | Native |
+| Kokoro | 4.27 [4.25, 4.30] (110) | 3.49 [3.38, 3.59] (50) | GPU 0.13 s; shared local CPU 7–15 s | GPU 0.07 | Free | Rewriting and assembly | Native |
+| Qwen3-TTS clones | 3.80 [3.65, 3.95] (80) | 3.22 [3.16, 3.30] (120) | 2.6–4.4 s (L4, one at a time); about 1 s each in batches of 24 | 2.5 | Free, GPU required | Rewriting and assembly | Time stretching |
+| Qwen3-TTS presets | 4.05 [3.92, 4.16] (60) | 3.18 [3.03, 3.31] (50) | 2.9 s | 2.6 | As above | As above | Time stretching |
+| Qwen3-TTS designed | 4.38 [4.32, 4.41] (60) | 3.85 [3.74, 3.97] (40) | As for clones | As for clones | As above | As above | Time stretching |
+| VoxCPM2 clones | 3.18 [3.00, 3.35] (80) | 2.65 [2.57, 2.74] (120) | 2.1–2.4 s (L4) | 1.3 | Free, GPU required | Rewriting and assembly | Time stretching |
+| VoxCPM2 designed | 4.11 [4.04, 4.17] (60) | 3.50 [3.34, 3.65] (40) | As above | As above | As above | As above | Time stretching |
+| ElevenLabs v3 | 4.03 [3.95, 4.12] (120) | 3.53 [3.43, 3.64] (60) | First streaming chunk 0.42 s (English) / 0.72 s (Chinese); non-streaming 0.69 / 0.85 s | — | 1 credit per character | Native audio tags | Time stretching |
+| ElevenLabs Flash | 3.93 [3.86, 4.01] (120) | 3.45 [3.37, 3.53] (60) | First streaming chunk 0.19 s; non-streaming 0.19–0.21 s | — | About 0.5 credits per character | Rewriting and assembly | Native 0.7–1.2 |
 
-- 延迟条件：Piper 和 Kokoro（CPU）在本机，机器上同时有其他任务；Kokoro（GPU）、Qwen3-TTS、VoxCPM2 在 lab-gpu-f 的 L4 上，测延迟时卡上只有这一个进程（独占）；ElevenLabs 从本机网络调用，每格 10 句，v3 中文有一次 82 秒的异常（重试），中位数不受影响。
-- ElevenLabs v3 和 Flash 的对比：英文自然度 v3 略高（4.03 对 3.93，区间刚好不重叠），延迟 Flash 低一半以上、价格一半；中文 Flash 读错字，不能用。
-- 红队的用法是慢层写出下一句时就先合成（设计文档），所以 2–4 秒的开源克隆也能用；需要"马上插话"的情形用 Piper、GPU 上的 Kokoro 或 Flash（英文），或者用预生成的常用插话。
+- Latency conditions: Piper and Kokoro (CPU) ran locally alongside other jobs. Kokoro (GPU), Qwen3-TTS, and VoxCPM2 ran on the L4 on lab-gpu-f, with exclusive use of the GPU during latency measurements. ElevenLabs was accessed over the local machine's network, with 10 utterances per cell. One 82-second outlier in v3 Chinese (a retry) did not affect the median.
+- ElevenLabs v3 vs. Flash: v3 scored slightly higher for English naturalness (4.03 vs. 3.93, with intervals just short of overlap). Flash had less than half the latency and cost half as much. Flash misread Chinese characters and is unsuitable for Chinese.
+- In the red team design, synthesis starts as soon as the slow layer writes the next utterance, so even open-source clones taking 2–4 seconds are usable. For immediate interruptions, use Piper, Kokoro on a GPU, Flash (English), or pregenerated common interruptions.
 
-## 八、推荐的默认组合
+## 8. Recommended default mix
 
-`bank.json` 里的 `weight` 按下面的规则由验证结果算出（脚本 `~/workspace/gpu-lab/rtvoice/scripts/weights.py`）：
+The `weight` values in `bank.json` were computed from the validation results by `~/workspace/gpu-lab/rtvoice/scripts/weights.py` using these rules:
 
-1. 每种语言给每个口音组一个目标比例（英文：美 20%、印度 15%、英格兰 12%、中文母语 12%、澳 6%、日韩各 5%、加拿大 4%、西德各 3%、俄 2%、爱尔兰苏格兰南非各 3%、北英格兰新西兰各 2%；中文：标准 30%、四川广东东北台湾各 12%、北京 10%、山东 8%）。
-2. 组内先在引擎族（Piper、Kokoro、Qwen3-TTS 克隆、Qwen3-TTS 预设、Qwen3-TTS 设计、VoxCPM2 克隆、VoxCPM2 设计）之间平分，再在族内声音之间平分——避免 Piper 的 9 个美国声音把英文全占了。
-3. 权重为 0：ElevenLabs 全部（每句新话都花额度；需要时按 id 用，推荐见下）；非商用数据训练的 Piper 声音（L2-ARCTIC 24 个、xiao_ya）；干净条件下错误率比真人高一倍以上且高出 8 个百分点以上的声音（发音错或含糊）。干净条件下比真人明显更难认（差的区间整个在 0 以上）的声音打 0.3 折——宁可偏容易，也不要让合成自己的发音错误被记成蓝队的失败。
-4. `VoiceBank` 只列本环境能跑的引擎，所以只有 CPU 的机器上实际就是 Piper（加慢的 Kokoro）；接上 `VOICES_SERVER` 后才有 Qwen3-TTS 和 VoxCPM2。
+1. Set a target share for each accent group within each language. English: US 20%, India 15%, England 12%, native Chinese speakers 12%, Australia 6%, Japanese and Korean 5% each, Canada 4%, Spanish and German 3% each, Russian 2%, Ireland, Scotland, and South Africa 3% each, Northern England and New Zealand 2% each. Chinese: standard Mandarin 30%, Sichuan, Guangdong, Northeast China, and Taiwan 12% each, Beijing 10%, Shandong 8%.
+2. Within a group, split the weight equally among engine families (Piper, Kokoro, Qwen3-TTS clones, Qwen3-TTS presets, Qwen3-TTS designed voices, VoxCPM2 clones, VoxCPM2 designed voices), then equally among voices in each family. This prevents Piper's 9 US voices from dominating English.
+3. Assign weight 0 to all ElevenLabs voices (each new utterance costs credits; select by ID as needed, as recommended below), Piper voices trained on noncommercial data (24 L2-ARCTIC voices and xiao_ya), and voices whose clean error rate is at least twice the human rate and at least 8 percentage points higher (mispronunciation or mumbling). Apply the 0.3 downweighting rule to voices significantly harder than human recordings in clean conditions (the entire interval for the difference is above 0). It is preferable to err on the easy side rather than count synthesis errors as blue team failures.
+4. `VoiceBank` lists only engines available in the current environment. On CPU-only machines this effectively means Piper plus a slow Kokoro. Connecting to `VOICES_SERVER` makes Qwen3-TTS and VoxCPM2 available there.
 
-结果（权重是相对值，各语言内部比较）：
+Results (weights are relative and comparable within each language):
 
-| 语言 | Piper | Kokoro | Qwen3-TTS 克隆 | Qwen3-TTS 预设 | Qwen3-TTS 设计 | VoxCPM2 克隆 | VoxCPM2 设计 | ElevenLabs |
+| Language | Piper | Kokoro | Qwen3-TTS clones | Qwen3-TTS presets | Qwen3-TTS designed | VoxCPM2 clones | VoxCPM2 designed | ElevenLabs |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 英文：权重合计（个数） | 33.7（27） | 14.0（11） | 12.8（8） | 8.9（6） | 8.9（6） | 11.4（8） | 8.9（6） | 0（24） |
-| 中文：权重合计（个数） | 6.5（2） | 10.0（5） | 19.7（12） | 15.7（5） | 10.4（4） | 19.7（12） | 10.4（4） | 0（12） |
+| English: total weight (count) | 33.7 (27) | 14.0 (11) | 12.8 (8) | 8.9 (6) | 8.9 (6) | 11.4 (8) | 8.9 (6) | 0 (24) |
+| Chinese: total weight (count) | 6.5 (2) | 10.0 (5) | 19.7 (12) | 15.7 (5) | 10.4 (4) | 19.7 (12) | 10.4 (4) | 0 (12) |
 
-按规则打折或归零的开源声音：`piper-chaowen`（干净 7.4% 对真人 3.6%，发音错，0.3 折）、`voxcpm2-in-1`（0.3 折）、`piper-xiaoya` 和 L2-ARCTIC 24 个（非商用，0）。
+Open-source voices downweighted or zeroed by these rules: `piper-chaowen` (clean 7.4% vs. human 3.6%, mispronunciations, 0.3 downweighting), `voxcpm2-in-1` (0.3 downweighting), `piper-xiaoya` and 24 L2-ARCTIC voices (noncommercial, 0).
 
-**按 id 用 ElevenLabs 的建议**：要最自然、带情绪（`emotion` 走 v3 的音频标签）时用 v3：`elevenlabs-v3-neha`/`-adil`（印度英语，接近）、`-lee`（四川口音，接近）、`-katie`/`-mikekuo`（台湾腔，接近）、`-roger`/`-jessica`（美）、`-alice`（英）、`-charlie`（澳）。要低延迟的英文插话用 Flash（首包约 0.19 秒）；**中文不要用 Flash**。常用插话（`--lines common`，英文 30 句）已为 `elevenlabs-v3-roger`、`elevenlabs-v3-alice` 按 plain、impatient、hesitant 三种风格全部预生成（各 90 条），`elevenlabs-v3-neha` 做了 15 条，其余 6 个声音没做（收尾时停掉，省额度）；缓存在 `~/workspace/gpu-lab/rtvoice/home/cache/elevenlabs-v3/`，复制到使用方的 `$VOICES_HOME/cache/` 即可免费复用。
+**Selecting ElevenLabs by ID:** For the most natural and expressive speech (`emotion` uses v3 audio tags), use v3: `elevenlabs-v3-neha`/`-adil` (Indian English, close), `-lee` (Sichuan accent, close), `-katie`/`-mikekuo` (Taiwan accent, close), `-roger`/`-jessica` (US), `-alice` (British), `-charlie` (Australian). For low-latency English interruptions, use Flash (about 0.19 seconds to the first chunk). **Do not use Flash for Chinese.** We pregenerated all common interruptions (`--lines common`, 30 English utterances) in plain, impatient, and hesitant styles for `elevenlabs-v3-roger` and `elevenlabs-v3-alice` (90 clips each), plus 15 clips for `elevenlabs-v3-neha`. We skipped the other 6 voices, stopping at the end of the run to save credits. The clips are cached in `~/workspace/gpu-lab/rtvoice/home/cache/elevenlabs-v3/`. Copy the cache into the client's `$VOICES_HOME/cache/` to reuse them at no extra charge.
 
-### 给红队的使用建议
+### Guidance for the red team
 
-- **声学环境默认用 laptop_office**，想模拟"真人在嘈杂地方"就用 cafe：干净合成比真人好认，同样的噪声对合成的伤害又比对真人小。旁人插话用 far_field，混进主音频前不要再做增益。
-- **抽声音用 `bank.sample(lang, rng, accent=...)`**，权重已按口音组配好；同一局里红队本人和旁人用 `exclude` 避免抽到同一个声音。
-- **把 `voice.spoken(text, style)` 写进 `red_say_start` 事件**：它是实际念出的话（含语气词和重来），判分和"听错"归类要拿它和蓝队听到的比，而不是拿原始台词比。
-- **情绪**：要真的情绪语气（不耐烦、犹豫）用 `elevenlabs-v3-*`（音频标签）；开源引擎上 `emotion` 只改语速、停顿、音量和口语化强度。
-- **中文不要用 ElevenLabs Flash**（读错字）；中文要商用声音时用 v3。
-- **重口音用户会被低估**：非母语英文目前没有一个默认可用的声音能达到真人的难度，报告里涉及口音的失败率要按"下限"读。
-- **合成要提前做**：慢层写出下一句时就 `synthesize()`（结果进缓存，触发时直接播放）；Qwen3-TTS、VoxCPM2 每句 2–4 秒，要靠这一点或 `prefetch()` 批量；需要即时插话时用 Piper、GPU 上的 Kokoro 或 Flash（英文）。
-- **克隆声音要接 GPU 服务**：在有 GPU 的环境跑 `python -m voices.serve`，红队进程设 `VOICES_SERVER`；没有服务时这些声音自动不出现。
-- **把 `voice.check()` 和 `spoken` 一起记下来**：自检没过（`passed` 为 false）的句子，rt-judge 不应把蓝队"听错"算在蓝队头上；最好用 `bank.say()`，让不过的句子换声音或丢弃，不播给蓝队。
-- **新加声音先验证**：坏参考会克隆出含糊的乱音，按第七节的流程（同句真人对比，`voices.realism`）过一遍再给权重。
+- **Use `laptop_office` by default** and `cafe` to simulate a person in a noisy place. Clean synthetic speech is easier to recognize than human recordings, and noise hurts it less. Use `far_field` for bystander interruptions without adding gain before mixing into the main audio.
+- **Sample with `bank.sample(lang, rng, accent=...)`.** Weights already account for accent groups. Use `exclude` so the red team user and bystander do not get the same voice in a session.
+- **Log `voice.spoken(text, style)` in the `red_say_start` event.** It contains the actual wording, including fillers and false starts. Scoring and misrecognition analysis should compare what the blue team heard with this text, not the original script.
+- **Emotion:** For genuine expressive intonation (impatience, hesitation), use `elevenlabs-v3-*` with audio tags. On open-source engines, `emotion` only adjusts rate, pauses, volume, and disfluency level.
+- **Do not use ElevenLabs Flash for Chinese.** It mispronounces characters. Use v3 when a commercial Chinese voice is needed.
+- **The difficulty of strongly accented speech will be underestimated.** No default voice for non-native English currently matches the difficulty of the human recordings. Read reported accent-related failure rates as lower bounds.
+- **Synthesize in advance.** Call `synthesize()` as soon as the slow layer writes the next utterance. The result is cached and can play immediately when triggered. Qwen3-TTS and VoxCPM2 take 2–4 seconds per sentence and depend on this or batching via `prefetch()`. For immediate interruptions, use Piper, Kokoro on a GPU, or Flash (English).
+- **Connect to a GPU service for clones.** Run `python -m voices.serve` in a GPU environment and set `VOICES_SERVER` in the red team process. Without the service, these voices disappear from the list automatically.
+- **Log `voice.check()` alongside `spoken`.** For sentences that fail the check (`passed` is false), rt-judge should not blame the blue team for misrecognition. Prefer `bank.say()` so failed utterances are tried with another voice or discarded instead of played to the blue team.
+- **Validate new voices first.** Bad references can produce garbled, indistinct clones. Compare the same sentences against human recordings using `voices.realism` and the procedure in [Section 7](#7-validation-against-human-recordings) before assigning weights.
 
-## 九、许可证清单
+## 9. License inventory
 
-| 东西 | 许可证 | 用法和条款要点 |
+| Asset | License | Use and key terms |
 | --- | --- | --- |
-| Piper 程序（piper-tts 1.9.2） | GPL-3.0 | 只在测试端运行，不进蓝队、不分发 |
-| Piper 声音：VCTK 多说话人 | 数据 CC BY 4.0 | 可用 |
-| Piper 声音：CMU ARCTIC 原七人（awb、bdl、clb、jmk、ksp、rms、slt） | CMU 许可，任何用途 | 可用；另外 11 人"无许可声明"，没收进声音库 |
-| Piper 声音：lessac、ryan、amy、joe、alan、alba、northern_english_male | 各自模型卡（lessac 为 Blizzard 2013 研究数据） | 待确认逐个模型卡；只作测试设备 |
-| Piper 声音：L2-ARCTIC 24 人 | 数据 CC BY-NC 4.0（非商用） | 权重 0，不默认抽；非商用条款是否覆盖内部测试待确认 |
-| Piper 声音：huayan | 数据许可"未知" | 只作测试设备，待确认 |
-| Piper 声音：chaowen | 数据 CC0 | 可用 |
-| Piper 声音：xiao_ya | 标贝 BZNSYP，非商用 | 权重 0 |
-| Kokoro-82M v1.0 | Apache-2.0 | 可用 |
-| Qwen3-TTS-12Hz-1.7B（Base、CustomVoice、VoiceDesign） | Apache-2.0 | 可用 |
-| VoxCPM2 | Apache-2.0，模型卡禁止冒充、欺诈、虚假信息，并要求标注 AI 生成 | 只克隆数据集里的匿名说话人和设计出来的声音；合成音频只在测试台里用 |
-| ElevenLabs | 商业服务，Creator 套餐 | 只用声音库里的声音（官方默认和共享声音，计费倍率 1.0），不克隆；只在套餐额度内 |
-| 克隆参考：Common Voice 17.0（en、zh-CN、zh-TW 测试集，经 HF 镜像 fsicoli/common_voice_17_0） | CC0 | Mozilla 条款要求不尝试识别说话人；我们只用匿名片段、不做识别 |
-| 克隆参考和验证：speechocean762 | CC BY 4.0（HF 标 Apache-2.0） | 只用成人；署名见 refs/SOURCES.json |
-| 设计出来的参考（Qwen3-TTS VoiceDesign） | 模型 Apache-2.0，没有真人 | 可用 |
-| 房间冲激响应：OpenSLR SLR28 仿真部分 | Apache-2.0 | 可用；SLR28 里的真实冲激响应（RWCP 仅限研究、AIR 未声明）没用 |
-| 噪声：DEMAND | CC BY-SA 3.0 | 只在本地生成测试音频，不分发改编物 |
-| 验证用识别模型 Qwen3-ASR-1.7B | Apache-2.0 | 同闭环 |
-| 发音自检识别器：Whisper（faster-whisper 包装，large-v3-turbo 权重） | MIT | 只在测试端转写红队自己的合成 |
-| Piper 中文拼音前端的 g2pW（ONNX 版，经 piper-tts 下载） | Apache-2.0 | 同 Piper |
-| 预测自然度 UTMOS22（SpeechMOS 包装） | 包装代码 MIT，模型权重的许可待确认 | 只作参考，不进任何结论的判定 |
+| Piper software (piper-tts 1.9.2) | GPL-3.0 | Runs only on the test side; not included in the blue team or distributed |
+| Piper voices: VCTK multispeaker | Data: CC BY 4.0 | Usable |
+| Piper voices: original seven CMU ARCTIC speakers (awb, bdl, clb, jmk, ksp, rms, slt) | CMU license, any purpose | Usable; 11 other speakers had “no license statement” and were excluded from the bank |
+| Piper voices: lessac, ryan, amy, joe, alan, alba, northern_english_male | Individual model cards (lessac uses Blizzard 2013 research data) | Each card still needs checking; test equipment only |
+| Piper voices: 24 L2-ARCTIC speakers | Data: CC BY-NC 4.0 (noncommercial) | Weight 0, not sampled by default; whether the noncommercial terms permit internal testing remains unresolved |
+| Piper voice: huayan | Data license “unknown” | Test equipment only; pending clarification |
+| Piper voice: chaowen | Data: CC0 | Usable |
+| Piper voice: xiao_ya | DataBaker BZNSYP, noncommercial | Weight 0 |
+| Kokoro-82M v1.0 | Apache-2.0 | Usable |
+| Qwen3-TTS-12Hz-1.7B (Base, CustomVoice, VoiceDesign) | Apache-2.0 | Usable |
+| VoxCPM2 | Apache-2.0; the model card prohibits impersonation, fraud, and false information and requires labeling AI-generated content | Clone only anonymous dataset speakers and designed voices; synthetic audio stays in the test harness |
+| ElevenLabs | Commercial service, Creator plan | Only voices from the library (official defaults and shared voices, billing multiplier 1.0); no cloning; stay within plan credits |
+| Cloning references: Common Voice 17.0 (en, zh-CN, zh-TW test splits via the HF mirror fsicoli/common_voice_17_0) | CC0 | Mozilla's terms prohibit attempting to identify speakers. We use only anonymous clips and do not attempt identification. |
+| Cloning references and validation: speechocean762 | CC BY 4.0 (HF lists Apache-2.0) | Adults only; attribution in refs/SOURCES.json |
+| Designed references (Qwen3-TTS VoiceDesign) | Model: Apache-2.0; no human speakers | Usable |
+| Room impulse responses: simulated portion of OpenSLR SLR28 | Apache-2.0 | Usable; the real impulse responses in SLR28 (RWCP research only, AIR unspecified) were not used |
+| Noise: DEMAND | CC BY-SA 3.0 | Generate test audio locally only; no distribution of adaptations |
+| Validation recognizer: Qwen3-ASR-1.7B | Apache-2.0 | Same as the closed loop |
+| Pronunciation checker: Whisper (faster-whisper wrapper, large-v3-turbo weights) | MIT | Transcribes only the red team's own synthetic speech on the test side |
+| g2pW in Piper's Chinese pinyin front end (ONNX version, downloaded via piper-tts) | Apache-2.0 | Same use as Piper |
+| Naturalness prediction: UTMOS22 (SpeechMOS wrapper) | Wrapper code: MIT; weight license still to be confirmed | For reference only; not used as a decision criterion for any conclusion |
 
-## 十、版本、机时、额度
+## 10. Versions, machine time, and credits
 
-- 代码：分支 `rtvoice`，提交见文末回复；合成和识别在 lab-gpu-f（us-west1-b，g2-standard-8，一张 L4 24 GB，抢占式），卡上同时跑着本任务的合成和识别（共用，所以速度数字只看量级）。软件：piper-tts 1.9.2、kokoro 0.9.4、qwen-tts（torch 2.16）、voxcpm（torch 2.8）、qwen-asr（torch 2.16）、Qwen3-ASR-1.7B `7278e1e`。
-- 机时：lab-gpu-f 2026-12-18 16:08:51Z 开机（抢占式机器，前两次启动没有资源，重试后成功），18:41:51Z 停机，共 2 小时 33 分（上限 10 小时）；其中装环境和下载模型约 15 分钟。停机前结果已拷回本机，结束时 TERMINATED。
-- ElevenLabs：开始时账户已用 17,609 字（本月额度 300,000，Creator 套餐）。本任务账本记 63,622 字（含重试时的保守重复计数；Flash 按半价计费，所以账户实际扣的更少）；最后一次查询账户已用 73,931 字（这个数也包含 rt-core 同时期的用量，分不开）。没有超出套餐。
-- 原始数据和结果：`~/workspace/gpu-lab/rtvoice/`（`data/eval/` 验证用真人录音和清单，`synth/` 各引擎合成，`res/asr_stage*.jsonl` 每段每种环境一行识别结果，`res/an*_*.json` 分析结果，`scripts/` 和 `remote/` 脚本，`machine_time.log`）。
+- Code: branch `rtvoice`; the commit was referenced in the closing reply. Synthesis and recognition ran on lab-gpu-f (us-west1-b, g2-standard-8, one 24 GB L4, preemptible). They shared the GPU during the task, so shared-run speed figures indicate only the order of magnitude. Software: piper-tts 1.9.2, kokoro 0.9.4, qwen-tts (torch 2.16), voxcpm (torch 2.8), qwen-asr (torch 2.16), Qwen3-ASR-1.7B `7278e1e`.
+- Machine time: lab-gpu-f started at 2026-12-18 16:08:51Z (preemptible instance; the first two start attempts found no capacity, then a retry succeeded) and stopped at 18:41:51Z, totaling 2 hours 33 minutes against a 10-hour cap. Setup and model downloads took about 15 minutes. Results were copied back locally before shutdown. Final state: TERMINATED.
+- ElevenLabs: the account had used 17,609 characters at the start (300,000 monthly allowance, Creator plan). The task ledger recorded 63,622 characters, including conservative double counting during retries. Flash was billed at half price, so the actual account deduction was lower. The last account reading was 73,931 characters used, including concurrent rt-core use that could not be separated out. Usage stayed within the plan.
+- Raw data and results: `~/workspace/gpu-lab/rtvoice/` (`data/eval/` human validation clips and manifests, `synth/` synthesis by engine, `res/asr_stage*.jsonl` one recognition result per clip per environment, `res/an*_*.json` analyses, `scripts/` and `remote/` scripts, `machine_time.log`).
 
-## 十一、局限和待确认
+## 11. Limitations and open questions
 
-- 真人录音是**朗读维基百科句子**，不是对电脑说的口语指令；口语化（语气词、停顿、重来）这次**没有和真人比**——找不到许可合适、带口音、又是自发口语的公开数据（EdAcc 是 CC BY-SA 的对话录音，下次可以用它比口语化）。口语化的效果只能说"做了"，不能说"像"。
-- 每个引擎-口音组 20–40 句、每组真人最多 60 段，区间宽；美国组的真人难度受少数差录音影响大。英文小组（爱尔兰 21 段、苏格兰 24 段、南非 32 段）只是方向性。
-- 地方口音只是按"出生地"分组，口音轻重没有人工核对。
-- 识别用 transformers 后端，不是闭环的 SGLang-Omni；没有过 Opus 编码和闭环的响度门限。
-- 麦克风频响是参数模型，不是实测；没有模拟浏览器降噪和回声消除。
-- Kokoro 在共用的本机 CPU 上每句 7–15 秒，实时用要放 GPU 或经 `voices.serve`。
-- 多音字只核对了声母和韵母，声调念错（如"旋转"的"转"念成第三声）不计；端到端模型（Qwen3-TTS、VoxCPM2、ElevenLabs）的念错率和自检在真实合成上的误报率待 GPU 测。
-- 许可证待确认：huayan（数据许可未知）、lessac 等单人 Piper 模型逐个模型卡、L2-ARCTIC 非商用条款对内部测试是否适用、IndexTTS2（没用）。
+- The human recordings are **readings of Wikipedia sentences**, not conversational commands directed at a computer. This evaluation **did not compare conversational features** (fillers, pauses, false starts) against human speech. We found no suitably licensed public data combining spontaneous speech and accent information. EdAcc consists of CC BY-SA conversation recordings and could be used for a later comparison. We can claim that the features are implemented, not that they sound realistic.
+- There were 20–40 sentences per engine/accent group and at most 60 human clips per group, so intervals are wide. A few poor recordings strongly influenced the difficulty of the US group. Results for the small English groups (Ireland 21 clips, Scotland 24, South Africa 32) are indicative only.
+- Regional Chinese accents were grouped by birthplace alone. Accent strength was not checked by human listeners.
+- Recognition used the transformers backend rather than the closed loop's SGLang-Omni. Audio did not pass through Opus encoding or the closed-loop loudness gate.
+- The microphone response was modeled, not measured. Browser noise suppression and echo cancellation were not simulated.
+- Kokoro took 7–15 seconds per sentence on the shared local CPU. Real-time use requires a GPU or `voices.serve`.
+- For characters with multiple readings, the audit checked only syllable initials and finals. Tone errors did not count (e.g., a third-tone *zhuǎn* for the second syllable of the word for “rotate”). Mispronunciation rates for end-to-end models (Qwen3-TTS, VoxCPM2, ElevenLabs) and the self-check's false-positive rate on actual synthesized speech still require GPU measurements.
+- License questions remain for huayan (unknown data license), the individual model cards of single-speaker Piper voices such as lessac, the applicability of L2-ARCTIC's noncommercial terms to internal testing, and IndexTTS2 (not used).
 
-## 十二、发音：多音字和发音自检
+## 12. Pronunciation: ambiguous characters and self-checks
 
-### 问题和原因
+### Problem and cause
 
-rt-judge 用第二个识别器核对前 100 局时，"重置"两个识别器都听成"中指"。原因在中文 Piper 的文字前端（把汉字变成读音的那一步）：
+When rt-judge checked the first 100 sessions with a second recognizer, both recognizers heard *chóngzhì* (“reset”) as *zhōngzhǐ* (“middle finger”). The cause was Piper's Chinese text front end, which converts written characters to pronunciations:
 
-| 声音 | 前端 | 多音字消歧 |
+| Voice | Front end | Disambiguation of characters with multiple readings |
 | --- | --- | --- |
-| piper-huayan | espeak-ng 的普通话规则（`phoneme_type: espeak`） | 只有 espeak 自带的少量词条，g2pW 对它不起作用 |
-| piper-chaowen、piper-xiaoya | 拼音前端，g2pW（BERT 多音字模型，ONNX） | 生效，但不全对 |
-| Kokoro 中文 5 个 | misaki 的 pypinyin 加词典 | 部分 |
-| Qwen3-TTS、VoxCPM2、ElevenLabs | 端到端，没有可单独检查的前端 | 只能合成后识别来查 |
+| piper-huayan | espeak-ng Mandarin rules (`phoneme_type: espeak`) | Only a few built-in espeak dictionary entries; g2pW has no effect |
+| piper-chaowen, piper-xiaoya | Pinyin front end with g2pW (BERT-based disambiguation model, ONNX) | Active but imperfect |
+| 5 Chinese Kokoro voices | misaki's pypinyin plus dictionary | Partial |
+| Qwen3-TTS, VoxCPM2, ElevenLabs | End-to-end, with no separately inspectable front end | Can only be checked by recognizing the synthesized output |
 
-红队默认抽样里 huayan 的权重是中文 Piper 里最大的，所以红队念错的多半是它。闭环 S2 任务句子里 huayan 念错 2 句：form_reset_zh 的"重置"（第一轮评测里记成识别错的"重置→终止/中止"其实是 Piper 念成了 zhòng zhì）和 table_check_zh 的"两行"（念成 xíng）。
+In default red team sampling, huayan has the highest weight among Chinese Piper voices, so it likely accounts for most red team mispronunciations. It misread two closed-loop S2 task utterances. In `form_reset_zh`, “reset” (*chóngzhì*) was recorded in the first evaluation as a recognition error: “reset” → “terminate” / “suspend” (both *zhōngzhǐ*, written differently). In fact, Piper had said *zhòng zhì*. In `table_check_zh`, it read the second syllable of *liǎng háng* (“two rows”) as *xíng*.
 
-### 前端审计
+### Front-end audit
 
-`voices/pronounce.py` 列了 91 个界面常用的多音字词和正确读音（重置、重新、第三行、两行、长按、调整、调用、还原、上传、相册、旋转、右上角、角色、降序、空格、音乐、模板、设为、校准、应用、加载、只显示、选中、卡住、弹出、分辨率、对称、便宜、折叠……），76 句指令覆盖了其中 78 个。对每个有替换字的词（同音同调、只有一个读音的字，如"重"→"虫"、"行"→"航"），比较原句和替换后句子的音素（去掉声调和重音符号）：不同就说明前端把原词的声母或韵母念错了。这个方法不用合成也不用识别，结果是确定的；在 chaowen 上和直接比拼音的结果一致（6 个对 6 个）。
+`voices/pronounce.py` lists 91 common UI terms containing characters with multiple readings and gives their correct pronunciations. English glosses include reset, again, third row, two rows, press and hold, adjust, invoke, restore, upload, photo album, rotate, upper-right corner, role, descending order, space, music, template, set as, calibrate, application, load, show only, select, stuck, pop up, resolution, symmetry, inexpensive, and collapse. The 76 commands covered 78 of these terms. For each term with a substitute (a single-reading character with the same pronunciation and tone, such as *chóng* “again” → *chóng* “insect” or *háng* “row” → *háng* “navigate”), we compared the original and respelled sentence's phonemes after stripping tone and stress marks. A difference meant the front end had misread the original syllable's initial or final. This deterministic method needs neither synthesis nor recognition. For chaowen, it agreed with direct pinyin comparison (6 vs. 6).
 
-| 前端 | 核对的词次 | 念错 | Wilson 95% | 念错的词 |
+| Front end | Occurrences checked | Misread | Wilson 95% | Misread terms (English glosses; incorrect readings in parentheses) |
 | --- | --- | --- | --- | --- |
-| huayan（espeak） | 69 | 19 = 28% | [19%, 39%] | 重置、重启、重试、重命名、重做（念 zhòng），第一/二/三行、行高、换行、行号（念 xíng），调大、调小、调高、调亮（念 diào），角色（jiǎo），弹窗（dàn），便宜（biàn） |
-| Kokoro（misaki） | 69 | 16 = 23% | [15%, 34%] | 重置、重试、重命名、重做，第一/二/三行、行高、行号，长按（zhǎng），调大、调小、调高、调亮，弹出、弹窗（dàn） |
-| chaowen、xiao_ya（g2pW） | 69 | 6 = 9% | [4%, 18%] | 换行（xíng）、调小（diào）、调用（tiáo）、校准（xiào）、弹窗（dàn）、对称（chēng）；另有没有替换字的模板（mó）、卡住（kǎ） |
+| huayan (espeak) | 69 | 19 = 28% | [19%, 39%] | Reset, restart, retry, rename, redo (*zhòng*); first/second/third row, row height, line break, row number (*xíng*); turn up, turn down, raise, brighten (*diào*); role (*jiǎo*); pop-up window (*dàn*); inexpensive (*biàn*) |
+| Kokoro (misaki) | 69 | 16 = 23% | [15%, 34%] | Reset, retry, rename, redo; first/second/third row, row height, row number; press and hold (*zhǎng*); turn up, turn down, raise, brighten; pop up, pop-up window (*dàn*) |
+| chaowen, xiao_ya (g2pW) | 69 | 6 = 9% | [4%, 18%] | Line break (*xíng*), turn down (*diào*), invoke (*tiáo*), calibrate (*xiào*), pop-up window (*dàn*), symmetry (*chēng*); also template (*mó*) and stuck (*kǎ*), which had no substitutes |
 
-（同一个词出现在两句里算两次；声调错不计，例如 huayan 和 Kokoro 都把"设为"的"为"念成第四声。）
+A term occurring in two sentences counted twice. Tone errors did not count; for example, both huayan and Kokoro gave the second syllable of *shèwéi* (“set as”) the fourth tone.
 
-### 修法：同音替换
+### Fix: substitute homophones
 
-对 `params.respell` 为真的声音，合成前把表里的词换成替换写法（重置→虫置、第三行→第三航、长按→常按、弹出→谈出），只改送给引擎的文字，`spoken()` 和日志里的原话不变。`bank.json` 里给 Piper 和 Kokoro 的 8 个中文声音打开了它。替换后：chaowen 直接比拼音 81 个词次里 79 个读对（剩下"模板""卡住"没有合适的替换字）；huayan 和 Kokoro 的替换字都是单一读音，审计里的念错全部消失。端到端引擎没有打开替换：它们念错与否要先测，替换字可能反而影响它们的语调。
+For voices with `params.respell` set to true, the engine receives respelled forms of the listed terms before synthesis. The wording returned by `spoken()` and recorded in logs stays unchanged. Examples, with English glosses to distinguish identical sounds: *chóngzhì* “reset” (“again” → “insect”), *dì sān háng* “third row” (“row” → “navigate”), *cháng'àn* “press and hold” (“long” → “often”), and *tánchū* “pop up” (“spring” → “talk”). This is enabled in `bank.json` for all 8 Chinese Piper and Kokoro voices. After substitution, direct pinyin comparison for chaowen found 79 correct readings in 81 occurrences. Only “template” and “stuck” lacked suitable substitutes. For huayan and Kokoro, the replacement characters have only one reading, and all audited misreadings disappeared. Substitution is off for end-to-end engines: their error rates need measuring first, and the replacements could make their intonation worse.
 
-### 发音自检（`voices/check.py`）
+### Pronunciation self-check (`voices/check.py`)
 
-- **识别器**：Whisper（faster-whisper，MIT 许可），默认 large-v3-turbo，指定语言、贪心、不带前文。和蓝队的 Qwen3-ASR 无关，避免"红队念错、蓝队也听错"被同一个模型的偏差掩盖。SenseVoice 没用：模型许可证是自定义的，没写能否商用。
-- **核对什么**：调用方给的关键词，加上句子里出现的表内多音字词。中文关键词算"念出来了"：转写里有这个词，或者转写里有一串字能读成它的正确读音（不带声调）——所以识别写成同音别字也算对，"重置"念成 zhòng zhì、被写成"中指"就算错。英文要求同一个词出现。另外原句的词或字有超过三分之一没出现或不对（插入的语气词不算）也算失败，用来抓含糊乱念。
-- **不过怎么办**：有随机性的引擎（Qwen3-TTS、VoxCPM2、ElevenLabs）换随机种子重合成，最多再试 2 次；确定性的引擎（Piper、Kokoro）重试没用，直接记失败。`bank.say()` 再不过就换同语言同口音的其他声音，都不过抛 `Unpronounceable`。结果和选中的那次合成一起缓存，同一句同一风格不会重复识别。
-- **本地验证**（共用 CPU，负载 90 以上，方向性）：huayan 不替换时，"重置"被听成"钟之"、"第三行"被听成"第三形"、"弹出"被听成"盘处"，自检都判失败；chaowen 前 12 句（其中 1 句前端念错），large-v3-turbo 判过 10 句，small 判过 8 句，所以默认用 large-v3-turbo。CPU 上每句 19–31 秒（机器被其他任务占满，不能代表正常速度）；GPU 上的速度没测。
-- 端到端（同样的共用 CPU，4 句）：huayan 打开替换后，"请点一下重置按钮""选中李娜和陈静这两行""关掉弹出的窗口"自检都通过，转写里分别有"重置""两行""弹出"；chaowen 打开替换后的"在这里换行"被听成"在这里换好"判了失败——它的前端读音是对的（换航，hang），这是自检的误报。误报一定存在，比例待 GPU 上大批量测；在测出来之前，自检失败的句子建议按"可疑"处理（换声音或丢弃），不要据此给声音降权。
+- **Recognizer:** Whisper (faster-whisper, MIT), default large-v3-turbo, with the language specified, greedy decoding, and no preceding context. It is independent of the blue team's Qwen3-ASR so that shared model bias cannot hide a red team mispronunciation combined with a blue team recognition error. SenseVoice was not used because its custom model license did not specify whether commercial use was allowed.
+- **What it checks:** Caller-supplied keywords plus any listed terms with ambiguous characters that appear in the sentence. A Chinese keyword counts as spoken if the transcript contains the term itself or a sequence of characters that can be pronounced as the correct reading, ignoring tone. Homophonic spelling errors therefore pass. But “reset” (*chóngzhì*) pronounced *zhòng zhì* and transcribed as “middle finger” (*zhōngzhǐ*) fails. English requires the same word to appear. The check also fails if more than one third of the original words or characters are missing or wrong, excluding inserted fillers, to catch garbled speech.
+- **On failure:** Stochastic engines (Qwen3-TTS, VoxCPM2, ElevenLabs) resynthesize with a new seed up to 2 more times. For deterministic engines (Piper, Kokoro), retries are pointless, so failure is recorded immediately. If the check still fails, `bank.say()` tries other voices in the same language and accent, raising `Unpronounceable` if none pass. The result is cached with the chosen synthesis attempt, avoiding repeated recognition of the same sentence in the same style.
+- **Local validation** (shared CPU, load above 90, indicative only): Without substitution, huayan's *chóngzhì* “reset” was heard as *zhōng zhī* (“clock + of”), *dì sān háng* “third row” as *dì sān xíng* (“third shape”), and *tánchū* “pop up” as *pán chù* (“tray + place”). The check failed all three. Of chaowen's first 12 sentences (1 front-end misreading), large-v3-turbo passed 10 and small passed 8, hence the large-v3-turbo default. CPU time was 19–31 seconds per sentence on a machine saturated with other jobs, not representative of normal speed. GPU speed was not measured.
+- **End to end** (same shared CPU, 4 sentences): With substitution enabled, huayan passed all three commands glossed as “Please click the reset button,” “Select the two rows for Li Na and Chen Jing,” and “Close the window that popped up.” The transcripts contained “reset,” “two rows,” and “pop up,” respectively. With substitution enabled, chaowen's *zài zhèlǐ huànháng* (“Insert a line break here”) was heard as *zài zhèlǐ huànhǎo* (“Finish changing it here”) and failed. The front end had the correct reading (the substitute *háng* “navigate,” pronounced *hang* without tone), so this was a false positive. False positives do occur; estimating their rate requires a large GPU run. Until then, treat failed utterances as suspect (switch voices or discard them) rather than downweighting voices on this basis.
 
-### 还没做（等 GPU）
+### Work still pending at the time of the report (awaiting a GPU)
 
-- 各引擎×口音的念错率：用 76 句多音字指令和闭环任务句子，让所有中文声音（以及英文声音）合成，开自检，数"第一次合成就不过"和"重试后仍不过"的比例；同时用前端已核对正确的 chaowen（替换后）估计自检的误报率。脚本已就绪（`python -m voices.pregen` 的每行输出带自检结果，任务可带 `keywords`），gcloud 认证恢复后在 lab-gpu-f 上跑（预计 2 小时以内）。
-- 权重暂不调：Piper 和 Kokoro 中文已改成替换后合成；端到端引擎的念错率出来后再定。
+- Mispronunciation rates by engine and accent: the plan was to synthesize the 76 commands containing ambiguous characters and the closed-loop task utterances with all Chinese voices (and English voices), enable self-checks, and count the proportions failing on the first attempt and still failing after retries. The same run would estimate the checker's false-positive rate using chaowen after substitution, with readings verified at the front end. The script was ready (`python -m voices.pregen` includes the check result in each output line, and tasks can supply `keywords`). The run on lab-gpu-f was pending restoration of gcloud authentication, with an estimated duration of under 2 hours.
+- No weight changes yet: Chinese Piper and Kokoro voices already synthesize after substitution. Further decisions on weights were deferred until mispronunciation rates were available for the end-to-end engines.
