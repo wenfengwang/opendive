@@ -85,7 +85,7 @@ class FreshnessGate:
         self.frame_key: int | None = None
 
     def admit(self, command_id: str, captured: float | None, command: dict[str, Any], frame_key: int | None) -> str | None:
-        if self.mode == "off":
+        if self.mode == "off" and command_id not in self.inner.cancelled:
             return None
         verdict = self.inner.admit(command_id, captured, command["type"] == "computer.click")
         if verdict is None and self.mode == "boundary" and command["type"] in ACTING and captured is not None and self.changed_at is not None:
@@ -310,17 +310,22 @@ async def run_episode(ctx: Context, task: Task, cfg: Config, rep: int, workdir: 
         return "cl"
 
     client = SimClient(str(ctx.server.make_url(SIGNALING_PATH)), provider, video=video, audio=audio, auto_results=False)
-    queue: asyncio.Queue = asyncio.Queue()
+    gate = FreshnessGate(cfg.gate, cfg.render_margin)
+    queue: asyncio.Queue[str] = asyncio.Queue()
+    queued: dict[str, tuple[dict[str, Any], float]] = {}
 
     def on_message(raw: str | bytes) -> None:
         event = json.loads(raw)
         if event.get("type") == "computer.commands":
             now = time.time()
             for update in event["updates"]:
-                if update["op"] == "ready":
+                if update["op"] == "ready" and (cid := update["command_id"]) not in queued:
                     if cfg.backend == "native":
-                        ctx.native.received[update["command_id"]] = now
-                    queue.put_nowait((update, now))
+                        ctx.native.received[cid] = now
+                    queued[cid] = update, now
+                    queue.put_nowait(cid)
+            cancelled = {u["command_id"] for u in event["updates"] if u["op"] == "cancelled"}
+            gate.inner.cancelled.update(cancelled & queued.keys())
 
     client.channel.on("message", on_message)
     session_id = await client.connect()
@@ -330,25 +335,25 @@ async def run_episode(ctx: Context, task: Task, cfg: Config, rep: int, workdir: 
         await asyncio.sleep(0.01)
     speech_end = audio.speech_end
     clock.set_origin(speech_end)
-    gate = FreshnessGate(cfg.gate, cfg.render_margin)
     commands: list[Logged] = []
     state = {"last_activity": time.time(), "finish": None, "busy": False}
     said: list[str] = []
-    cancelled: set[str] = set()
 
     async def apply() -> None:
         while True:
-            update, received = await queue.get()
+            cid = await queue.get()
+            update, received = queued.pop(cid)
             state["busy"], state["last_activity"] = True, max(state["last_activity"], time.time())
             command = update["command"]
             captured = capture_unix(update)
             frame_key = update.get("input_video_capture_ntp_ms")
-            verdict = gate.admit(update["command_id"], captured, command, frame_key)
-            log = Logged(update["command_id"], command, captured, received, time.time(), None, verdict, "skipped" if verdict else "", None)
+            verdict = gate.admit(cid, captured, command, frame_key)
+            log = Logged(cid, command, captured, received, time.time(), None, verdict, "", None)
             commands.append(log)
-            if verdict:
+            if verdict == "cancelledByService":
+                log.started, log.status, log.code = None, "skipped", "cancelled"
+            elif verdict:
                 log.status, log.code = "skipped", "stale_context"
-                client.send_results({"command_id": log.command_id, "status": "skipped", "code": "stale_context"})
             else:
                 done = await ctx.executor.run(command)
                 log.started, log.finished, log.status, log.code = done.started, done.finished, done.status, done.code
@@ -358,10 +363,10 @@ async def run_episode(ctx: Context, task: Task, cfg: Config, rep: int, workdir: 
                 if command["type"] == "computer.label":
                     said.append(command.get("text", ""))
                     ctx.world.annotate(SID, said=list(said))
-                result = {"command_id": log.command_id, "status": done.status}
-                if done.code:
-                    result["code"] = done.code
-                client.send_results(result)
+            result = {"command_id": cid, "status": log.status}
+            if log.code:
+                result["code"] = log.code
+            client.send_results(result)
             state["busy"], state["last_activity"] = False, max(state["last_activity"], time.time())
 
     worker = asyncio.create_task(apply())

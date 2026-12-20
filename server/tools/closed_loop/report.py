@@ -72,7 +72,7 @@ def failure_mode(row: dict) -> str:
         if reasons.get(key):
             return name
     if counts["late"]:
-        return "late (window closed or dropped stale)"
+        return "late (window closed or command dropped)"
     if reasons.get("after_done") or reasons.get("no_action_needed"):
         return "acted when nothing was needed"
     return "stopped early (correct commands, task not done)"
@@ -95,7 +95,7 @@ def grade_shares(rows: list[dict]) -> dict[str, int]:
             if c["grade"] == "correct":
                 total["correct"] += 1
             elif c["grade"] == "late":
-                total["late_repeat" if c["reason"] in ("duplicate", "dropped_duplicate") else "late_dropped" if c["reason"] == "dropped_stale" else "late_world"] += 1
+                total["late_repeat" if c["reason"] in ("duplicate", "dropped_duplicate") else "late_dropped" if c["reason"] in ("dropped_stale", "dropped_cancelled") else "late_world"] += 1
             elif c["grade"] == "wrong":
                 total["after_done" if c["reason"] == "after_done" else "wrong"] += 1
         total["missed"] += r["grade"]["missed_windows"]
@@ -140,7 +140,7 @@ def grade_table(rows: list[dict], key, order=None) -> list[str]:
     groups: dict[str, list[dict]] = defaultdict(list)
     for r in rows:
         groups[key(r)].append(r)
-    out = ["| group | graded items | correct | wrong | late: world moved on | late: dropped as stale | late: repeat of an applied command | wrong: acted after the task was done | missed windows (count) |", "|---|---|---|---|---|---|---|---|---|"]
+    out = ["| group | graded items | correct | wrong | late: world moved on | late: dropped by gate | late: repeat of an applied command | wrong: acted after the task was done | missed windows (count) |", "|---|---|---|---|---|---|---|---|---|"]
     for name in order or sorted(groups):
         g = groups.get(name, [])
         if not g:
@@ -264,9 +264,10 @@ def ladder_table(sources: list[Path]) -> list[str]:
             if not g:
                 continue
             firsts = Counter(next((c["grade"] for c in r["commands"] if c["grade"] in ("correct", "wrong", "late")), "none") for r in g)
-            land = [r["commands"][0]["started"] - r["speech_end"] for r in g if r["commands"]]
+            land = [r["commands"][0]["started"] - r["speech_end"] for r in g if r["commands"] and r["commands"][0]["started"] is not None]
+            delay = f"{statistics.median(land):.2f}" if land else "-"
             out.append(f"| `{spec}` | {name} | {len(g)} | {rate(sum(r['success'] for r in g), len(g))} | " + " | ".join(rate(firsts[k], len(g)) for k in ("correct", "late", "wrong", "none"))
-                       + f" | {statistics.median(land):.2f} |" if land else f"| `{spec}` | {name} | {len(g)} | - | - | - | - | - | - |")
+                       + f" | {delay} |")
     return out
 
 

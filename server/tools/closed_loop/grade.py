@@ -31,7 +31,7 @@ class Logged:
     command: dict[str, Any]
     captured: float | None
     received: float
-    started: float
+    started: float | None
     finished: float | None
     gate: str | None
     status: str
@@ -123,7 +123,12 @@ def grade(task: Task, commands: list[Logged], history: History, speech_end: floa
             c.slow = c.age_ms is not None and c.age_ms > slow_ms
         elif obs_s is not None and good(c.command, obs_s, task) and not (c.gate is None and done):
             c.grade = "late"
-            c.reason = ("dropped_duplicate" if duplicate else "dropped_stale") if c.gate else ("duplicate" if duplicate else "window_closed")
+            if c.gate == "cancelledByService":
+                c.reason = "dropped_cancelled"
+            elif c.gate:
+                c.reason = "dropped_duplicate" if duplicate else "dropped_stale"
+            else:
+                c.reason = "duplicate" if duplicate else "window_closed"
         else:
             c.grade = "wrong"
             c.reason = _reason(c.command, obs_i, task, done)
