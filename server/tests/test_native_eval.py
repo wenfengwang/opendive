@@ -16,9 +16,10 @@ from native_eval import __main__ as cli
 from native_eval import osworld, osworld_client, suites
 from native_eval.timing import Live, distribution, measured, summary
 from sd_server.app import CONFIG
-from sd_server.engine import EngineConfig, UnitTiming
+from sd_server.engine import Engine, EngineConfig, UnitTiming
 from sd_server.model.backend import Listening, Text, TurnEnd
-from sd_server.session import dumps_record
+from sd_server.script import begin, cancelled, ready
+from sd_server.session import Session, dumps_record
 
 
 HAS_BACKEND = importlib.util.find_spec("sd_server.native.backend") is not None
@@ -156,6 +157,91 @@ async def test_live_joins_sent_arrived_executed_and_skipped_by_command_id():
     t.failed = True
     with pytest.raises(RuntimeError):
         live.collect(engine, [])
+
+
+@pytest.mark.parametrize("mode", ["boundary", "swift", "off"])
+async def test_closed_loop_only_withdraws_queued_ready_commands(monkeypatch, mode):
+    from closed_loop import report, session
+    from closed_loop.executor import Executed
+
+    live = Live(StandIn(), 0.1)
+    live.backend.trace = [{"t": 0.1}]
+    monkeypatch.setattr("sd_server.session.RTCPeerConnection", lambda _: Mock(close=AsyncMock()))
+    peer = Session("memory")
+    peer._channel.readyState = "open"
+    peer.engine = Engine(live.backend, peer.media, peer._emit_updates, "", live.engine)
+    peer.engine.timings.append(UnitTiming(0, 0.1, None, None, finished_wall=1))
+    clock = SimpleNamespace(now=100.0)
+    clock.time = lambda: clock.now
+    peer.log.sink = lambda kind, event: live.record(dumps_record(peer.id, kind, event, clock.time))
+    click = {"type": "computer.click", "button": "left", "at": [10, 10]}
+    wait = {"type": "computer.sleep", "ms": 1000}
+    key = {"type": "computer.press", "key": "enter"}
+    keep = {**click, "at": [60, 60]}
+
+    class Client(session.SimClient):
+        def __init__(self, *args, audio, **kwargs):
+            audio.started = 0.0
+            self.sent = []
+            self.channel = SimpleNamespace(on=self.listen, send=peer._on_message)
+
+        def listen(self, event, callback):
+            assert event == "message"
+            peer._channel.send = callback
+
+        async def connect(self):
+            await peer._emit_updates([ready("same", click), cancelled("same", click), ready("busy", wait),
+                                      ready("queued", key), ready("keep", keep, input_video_capture_ntp_ms=2208988801000)], None)
+            return peer.id
+
+        close = AsyncMock()
+
+    ran = []
+
+    async def run(command):
+        ran.append(command)
+        started = clock.now
+        if command == wait:
+            clock.now += 1
+            await peer._emit_updates([cancelled("busy", wait), cancelled("queued", key), begin("draft", "computer.press"),
+                                      cancelled("draft", key), cancelled("next", click)], None)
+            await peer._emit_updates([cancelled("queued", key), cancelled("reverse", click),
+                                      ready("reverse", click, input_video_capture_ntp_ms=2208988802000),
+                                      ready("old", click, input_video_capture_ntp_ms=2208988802000)], None)
+        elif command == keep:
+            await peer._emit_updates([cancelled("busy", wait), cancelled("queued", key), ready("next", click)], None)
+        return Executed("succeeded", None, started, clock.now, (0, 0))
+
+    task = suites.TASKS["form_send_en"]
+    snap = session.Snapshot(0, 0, {"submitted": None}, {"send": [0, 0, 20, 20]}, {})
+    world = SimpleNamespace(history={session.SID: [snap]}, latest=lambda _: snap)
+    server = Mock(app={CONFIG: {}, session.SESSIONS: {peer.id: peer}})
+    ctx = SimpleNamespace(server=server, native=live, desktop=Mock(), executor=SimpleNamespace(run=run),
+                          world=world, clips={task.utterance: np.zeros(0)})
+    monkeypatch.setattr(session, "SimClient", Client)
+    monkeypatch.setattr(session, "time", clock)
+    monkeypatch.setattr(asyncio.get_running_loop(), "run_in_executor", AsyncMock(return_value=None))
+    sleep = asyncio.sleep
+    monkeypatch.setattr(asyncio, "sleep", lambda _: sleep(0))
+    row = await session.run_episode(ctx, task, replace(live.config(), gate=mode), 0, None)
+
+    assert ran == [wait, keep, click] + ([] if mode == "boundary" else [click])
+    assert not peer._pending and not peer.log.rejected and peer.engine.generation == 0
+    old = ("skipped", "stale_context") if mode == "boundary" else ("succeeded", None)
+    assert [(r.command_id, r.status, r.code) for r in peer.log.results] == [
+        ("same", "skipped", "cancelled"), ("busy", "succeeded", None), ("queued", "skipped", "cancelled"),
+        ("keep", "succeeded", None), ("reverse", "skipped", "cancelled"), ("old", *old), ("next", "succeeded", None)]
+    logs = {c["id"]: c for c in row["commands"]}
+    assert list(logs) == [c["id"] for c in live.last["commands"]] == [r.command_id for r in peer.log.results]
+    for c in live.last["commands"]:
+        if c["id"] in ("same", "queued", "reverse"):
+            log = logs[c["id"]]
+            assert log["gate"] == "cancelledByService" and log["code"] == "cancelled"
+            assert c["status"] == log["status"] == "skipped" and c["received_wall"] == log["received"]
+            assert c["started_wall"] is c["finished_wall"] is log["started"] is log["finished"] is None
+    assert logs["queued"]["received"] == 100 and logs["reverse"]["received"] == 101
+    assert logs["same"]["reason"] == logs["reverse"]["reason"] == "dropped_cancelled"
+    assert report.grade_shares([row])["late_dropped"] == (3 if mode == "boundary" else 2)
 
 
 def test_replay_serial_reset_only_audio_screen_and_result_text_reach_backend(monkeypatch):
