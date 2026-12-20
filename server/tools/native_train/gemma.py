@@ -1,6 +1,5 @@
 """Offline, one-prefix-per-decision supervision for the Gemma Unified research policy."""
 
-import json
 from collections.abc import Iterable
 from hashlib import sha256
 from pathlib import Path
@@ -10,6 +9,7 @@ from ceiling.gemma_prefix import Policy, _READOUT, prefix_inputs
 from sd_server.native.layout import RATE, WAIT, Step
 
 from .data import read_steps
+from .update import train_recordings
 
 
 def _target(policy, line):
@@ -79,8 +79,6 @@ def _loss(model, batch, target):
 def train_batch(model, processor, paths: Iterable[Path], optimizer, *, short_type=False,
                 context=4096, max_output=32, image_tokens=1120):
     """One update over audited train recordings. A bad step discards the entire batch's gradients."""
-    import torch
-
     cfg = model.config
     if (cfg.model_type != 'gemma4_unified' or cfg.text_config.use_bidirectional_attention != 'vision'
             or cfg.text_config._attn_implementation != 'sdpa' or processor.audio_token_id != cfg.audio_token_id
@@ -89,41 +87,13 @@ def train_batch(model, processor, paths: Iterable[Path], optimizer, *, short_typ
             or processor.audio_seq_length * _FRAME != _MAX_SAMPLES
             or sha256(processor.chat_template.encode()).hexdigest() != _TEMPLATE_SHA256):
         raise ValueError('expected the pinned Gemma Unified processor and SDPA model')
+
+    def losses(path):
+        policy = Policy(processor, model, context=context, max_new_tokens=max_output,
+                        short_type=short_type, image_tokens=image_tokens)
+        for batch, target in _examples(policy, read_steps(path)):
+            yield _loss(model, batch, target), len(target)
+            del batch
+
     params = [p for p in model.parameters() if p.requires_grad]
-    selected = [p for group in optimizer.param_groups for p in group['params']]
-    if not params or len(selected) != len(params) or set(selected) != set(params):
-        raise ValueError('optimizer must select exactly the trainable model parameters')
-    total = 0.
-    episodes = steps = tokens = 0
-    optimizer.zero_grad(set_to_none=True)
-    try:
-        with torch.enable_grad():
-            for path in paths:
-                if path.parent.name != 'train' or json.loads((path / 'meta.json').read_text()).get('split') != 'train':
-                    raise ValueError('expected an audited train recording')
-                policy = Policy(processor, model, context=context, max_new_tokens=max_output,
-                                short_type=short_type, image_tokens=image_tokens)
-                before = steps
-                for batch, target in _examples(policy, read_steps(path)):
-                    loss = _loss(model, batch, target)
-                    if not torch.isfinite(loss):
-                        raise FloatingPointError('non-finite Gemma loss')
-                    loss.backward()
-                    total += loss.item()
-                    tokens += len(target)
-                    steps += 1
-                    del loss, batch
-                if steps == before:
-                    raise ValueError('empty recording')
-                episodes += 1
-        if not tokens:
-            raise ValueError('empty batch')
-        for p in params:
-            if p.grad is None or not torch.isfinite(p.grad).all():
-                raise FloatingPointError('missing or non-finite Gemma gradient')
-            p.grad.div_(tokens)
-        optimizer.step()
-    except BaseException:
-        optimizer.zero_grad(set_to_none=True)
-        raise
-    return dict(episodes=episodes, steps=steps, tokens=tokens, loss=total/tokens)
+    return train_recordings(params, paths, optimizer, losses, 'Gemma')
