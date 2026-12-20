@@ -1,12 +1,17 @@
+import hashlib
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
-from native_data import partition as plan
+from native_data import batch, isolation, partition as plan
 from native_data.episode import dump
 from native_data.isolation import Boundary, Excluded
 from native_data.script import Line
+
+YUNJIAN_EN = "kokoro-zm_yunjian-en"
+YUNJIAN_ZH = "kokoro-zm_yunjian-zh"
 
 
 def options(**kwargs):
@@ -90,24 +95,128 @@ def test_training_only_pilot_voice_reuse_checks_every_role_and_preserves_text_gu
 
 @pytest.mark.parametrize("pilot_split", ("train", "dev"))
 @pytest.mark.parametrize("reuse", (False, True))
-def test_feedback_pairs_exclude_pilot_voices_in_either_role_per_episode(monkeypatch, pilot_split, reuse):
-    old = example("pilot", "Sort the postcards by size")
+@pytest.mark.parametrize("pilot,candidate", [(YUNJIAN_EN, YUNJIAN_EN), (YUNJIAN_EN, YUNJIAN_ZH), (YUNJIAN_ZH, YUNJIAN_EN)])
+def test_feedback_pairs_exclude_pilot_voices_in_either_role_per_episode(monkeypatch, pilot_split, reuse, pilot, candidate):
+    old = example(pilot, "Sort the postcards by size")
     monkeypatch.setattr(plan, "read_root", lambda root, split, *args: [(old, plan.texts(old))] if split == pilot_split else [])
-    monkeypatch.setattr(plan, "VOICES", [SimpleNamespace(lang="en", id=v) for v in ("dev", "fresh", "other", "pilot")])
+    monkeypatch.setattr(plan, "VOICES", [SimpleNamespace(lang="en", id=v) for v in ("dev", "fresh", "other")])
     args = options(cues=(1100, 1), train=(20, 1), dev=(40, 1), feedback_pairs=(140, 7))
-    scenes = {1100: example("fresh", "Check the weather"), 20: example("fresh", "Fold the map"),
+    scenes = {1100: example(candidate, "Check the weather"), 20: example("fresh", "Fold the map"),
               40: example("dev", "Count the boats")}
+    scenes[20].lines["background"] = Line("Move the lantern", candidate, 1., "bystander")
     request = "Expand the list of trails"
     scenes.update(dict.fromkeys(range(140, 147), example("fresh", request, "other")))
-    scenes[140] = example("pilot", request, "other")
-    scenes[144] = example("fresh", request, "pilot")
+    scenes[140] = example(candidate, request, "other")
+    scenes[144] = example("fresh", request, candidate)
     monkeypatch.setattr(plan, "scene_for", lambda mode, seed, boundary: scenes[seed])
 
-    report = plan.partition(args, Boundary([]), reuse_pilot_voices_for_training=reuse)["feedback_pairs"]
+    result = plan.partition(args, Boundary([]), reuse_pilot_voices_for_training=reuse)
+    assert result["cues"]["start_count"] == ([[1100, 1]] if reuse else [])
+    assert result["train"]["start_count"] == ([[20, 1]] if reuse else [])
+    report = result["feedback_pairs"]
     assert report["rejected"] == {"pilot voice": 2}
     assert report["selected"] == {"en/plain": 5}
     assert report["start_count"] == [[141, 3], [145, 2]]
     assert {pair: n for pair, n in report["eligible_pairs"].items() if n} == {"en/late+takeover": 1}
+
+
+def test_dev_reserves_distinct_identities_and_skips_pilot_bystander_aliases(monkeypatch):
+    second = "kokoro-zm_yunxi-zh"
+    monkeypatch.setattr(plan, "VOICES", [isolation.KOKORO_BY_ID[v] for v in (second, YUNJIAN_ZH, YUNJIAN_EN)])
+    pilot = {}
+    monkeypatch.setattr(plan, "read_root", lambda root, split, *args: pilot.get(split, []))
+    args = options(cues=(1100, 1), train=(20, 1), dev_voices=(1, 1), duplex_dev=(240, 2))
+    scenes = {1100: example("fresh", "Raise the flag", YUNJIAN_ZH), 20: example(YUNJIAN_ZH, "Fold the map"),
+              40: example(YUNJIAN_ZH, "Sort the cards"), 41: example(second, "Measure the shelf"),
+              240: example(second, "Turn the dial", YUNJIAN_ZH), 241: example(second, "Clean the lens")}
+    monkeypatch.setattr(plan, "scene_for", lambda mode, seed, boundary: scenes[seed])
+    boundary = Boundary([])
+    report = plan.partition(args, boundary, reuse_pilot_voices_for_training=True)
+    assert report["cues"]["rejected"] == report["train"]["rejected"] == {"voice partition": 1}
+    assert report["dev"]["start_count"] == [[40, 2]]
+    assert report["duplex_dev"]["start_count"] == [[240, 2]]
+    with pytest.raises(ValueError, match="invalid dev voice reservation"):
+        plan.partition(options(dev_voices=(1, 2)), boundary)
+
+    args.dev_voices = (0, 1)
+    pilot["dev"] = [(example("other", "Take a seat", YUNJIAN_EN), set())]
+    report = plan.partition(args, boundary, reuse_pilot_voices_for_training=True)
+    assert report["dev"]["start_count"] == [[41, 1]]
+    assert report["duplex_dev"]["start_count"] == [[241, 1]]
+    assert report["dev"]["rejected"] == report["duplex_dev"]["rejected"] == {"pilot voice": 1}
+    pilot["train"] = [(example(YUNJIAN_ZH, "Close the book"), set())]
+    assert plan.partition(args, boundary)["pilot_shared_voices"] == 1
+
+
+@pytest.mark.parametrize("in_pilot", (False, True))
+def test_frozen_alias_blocks_pilot_reuse_and_dev_reservation(monkeypatch, in_pilot):
+    second = "kokoro-zm_yunxi-zh"
+    monkeypatch.setattr(plan, "VOICES", [isolation.KOKORO_BY_ID[v] for v in (YUNJIAN_ZH, second)])
+    scenes = {1100: example(YUNJIAN_ZH, "Open the parcel"), 20: example("fresh", "Gather the tools", YUNJIAN_ZH),
+              40: example(second, "Count the chairs")}
+    monkeypatch.setattr(plan, "scene_for", lambda mode, seed, boundary: scenes[seed])
+    pilot = [(example(YUNJIAN_ZH, "Rub the lamp"), set())] if in_pilot else []
+    monkeypatch.setattr(plan, "read_root", lambda *args: pilot)
+    boundary = Boundary([])
+    boundary.voices.add(YUNJIAN_EN)
+    args = options(cues=(1100, 1), train=(20, 1), dev=(40, 1), dev_voices=(0, 1))
+    report = plan.partition(args, boundary, reuse_pilot_voices_for_training=True)
+    assert report["cues"]["rejected"] == report["train"]["rejected"] == {"voice partition": 1}
+    assert report["dev"]["start_count"] == [[40, 1]]
+
+
+def test_feedback_plan_rejects_legacy_digest_and_policy_changes(tmp_path, monkeypatch):
+    cli = SimpleNamespace(action="plan", exclude=tmp_path / "manifest", feedback_pairs=tmp_path / "plan")
+    cli.exclude.write_bytes(b"fixture")
+    report = dict(feedback_pairs=dict(start_count=[[392028, 1]], selected={"en/feedback_go": 1}))
+    legacy = hashlib.sha256(cli.exclude.read_bytes() + dump(report).encode()).hexdigest()
+    cli.feedback_pairs.write_text(dump(dict(**report, plan_digest=legacy)))
+    with pytest.raises(ValueError, match="changed partition"):
+        batch.partition_seeds(cli, "feedback_pairs")
+    cli.feedback_pairs.write_text(dump(dict(**report, plan_digest=batch.plan_digest(cli.exclude, report))))
+    assert batch.partition_seeds(cli, "feedback_pairs") == (392028,)
+    monkeypatch.setattr(batch, "PARTITION_RULES", "different")
+    with pytest.raises(ValueError, match="changed partition"):
+        batch.partition_seeds(cli, "feedback_pairs")
+
+
+def test_plan_binds_ordered_pool_and_disabled_reservations_without_redrawing(tmp_path, monkeypatch):
+    pool = isolation.VOICES
+    disabled = replace(pool[0], id="reserved", weight=0, params={"voice": "unused"})
+
+    def install(specs):
+        voices, by_id = isolation.kokoro_voices(specs)
+        monkeypatch.setattr(isolation, "VOICES", voices)
+        monkeypatch.setattr(isolation, "KOKORO_BY_ID", by_id)
+
+    install([*pool, disabled])
+    assert isolation.VOICES == pool
+    boundary = Boundary([])
+    boundary.voices.add(disabled.id)
+    cli = SimpleNamespace(action="plan", split="train", cues=False, exclude=tmp_path / "manifest", feedback_pairs=tmp_path / "plan")
+    cli.exclude.write_text(dump(dict(voices=[disabled.id])))
+    seed = 392028
+    report = dict(feedback_pairs=dict(start_count=[[seed, 1]], selected={"en/feedback_go": 1}))
+    cli.feedback_pairs.write_text(dump(dict(**report, plan_digest=batch.plan_digest(cli.exclude, report))))
+    approved = SimpleNamespace(**vars(cli))
+    approved.feedback_pairs = batch.partition_seeds(cli, "feedback_pairs")
+    voice = batch.planned(approved, seed, boundary).lines["request"].voice
+    chosen = isolation.KOKORO_BY_ID[voice]
+    first, second, *rest = pool
+    install([replace(first, source="new attribution", weight=2), second, *rest, disabled])
+    assert batch.partition_seeds(cli, "feedback_pairs") == (seed,)
+    for active in ([second, first, *rest], [replace(first, lang="zh"), second, *rest],
+                   [replace(first, params={**first.params, "voice": "new"}), second, *rest]):
+        install([*active, disabled])
+        with pytest.raises(ValueError, match="changed partition"):
+            batch.partition_seeds(cli, "feedback_pairs")
+
+    install([*pool, replace(disabled, params={"voice": chosen.params["voice"]})])
+    assert isolation.VOICES == pool and voice not in boundary.voices
+    with pytest.raises(ValueError, match="changed partition"):
+        batch.partition_seeds(cli, "feedback_pairs")
+    with pytest.raises(Excluded, match="reserved or unsupported voice"):
+        batch.planned(approved, seed, boundary)
 
 
 def test_pilot_reuse_rechecks_eligible_recordings_and_actual_commands_across_roots(monkeypatch):

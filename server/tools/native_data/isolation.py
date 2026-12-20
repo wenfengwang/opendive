@@ -13,8 +13,19 @@ from voices.bank import read_specs
 
 from .episode import dump, require
 
-VOICES = tuple(s for s in read_specs() if s.engine == "kokoro" and s.weight > 0)
+
+def kokoro_voices(specs):
+    kokoro = [s for s in specs if s.engine == "kokoro"]
+    return tuple(s for s in kokoro if s.weight > 0), {s.id: s for s in kokoro}
+
+
+VOICES, KOKORO_BY_ID = kokoro_voices(read_specs())
 VOICE_IDS = {s.id for s in VOICES}
+
+
+def voice_identity(voice_id):
+    spec = KOKORO_BY_ID.get(voice_id)
+    return ("kokoro", spec.params["voice"]) if spec else ("id", voice_id)
 
 
 def signature(text):
@@ -96,7 +107,7 @@ class Boundary:
                 raise Excluded("reserved sentence")
 
     def voice(self, voice_id):
-        if voice_id in self.voices or voice_id not in VOICE_IDS:
+        if voice_id not in VOICE_IDS or voice_identity(voice_id) in map(voice_identity, self.voices):
             raise Excluded("reserved or unsupported voice")
 
     def page(self, task_id, page):
