@@ -396,3 +396,9 @@
 - 2026-12-20 06:03 UTC: The Mac pipeline now cancels a matching input task without ending the session. Swift tests used a suspended executor and held-key events to verify cancellation, release, continued execution and connection reset. They did not send real input to the desktop or test whether a model understood a spoken stop.
 
 - 2026-12-20 06:04 UTC: Checked [interleaved acoustic and visual state](native-acoustic-state.md) on synthetic speech and two unrelated public screen images. At a common next input, changing either modality changed the output scores beyond the observed recalculation differences. This was a numerical check on small random networks, not a task score.
+
+- 2026-12-20 06:51 UTC: The Mac action queue keeps withdrawals attached to pending inputs. The [native service](native-arch.md#when-the-native-service-remembers-an-action) can request withdrawal even with all 128 result slots occupied. Both layouts retained the original commands, accepted all 128 replies in reverse order and sent the next command in an in-memory check. This tested delivery, not spoken intent or physical input.
+
+- 2026-12-20 07:00 UTC: Rechecked [paired clicks](../research/paired-clicks.md) from the archived full-request runs. On ScreenSpot, 22 of the 68 Gemma 4 12B hits came with further input commands. No commands were executed in this analysis.
+
+- 2026-12-20 07:02 UTC: The [Qwen3.5 training reference](../../server/tools/native_train/qwen35.md) passed three opt-in CPU checks. With small random networks, action loss reached the acoustic projection through the decoder. One optimizer step changed the projection while all 80 observed frozen parameter tensors stayed unchanged. The tests used generated waveforms, simple images and a test vocabulary, not pretrained weights or a desktop task.
