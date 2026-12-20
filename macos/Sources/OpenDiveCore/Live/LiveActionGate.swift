@@ -21,8 +21,8 @@ public enum LiveCaptureTime {
 /// Switching the display in the large view is a boundary too: once a switch to a new display
 /// generation starts, only commands decided from a frame showing that generation may run.
 public struct LiveActionGate: Sendable {
-    private static let maximumCancelled = 256
-    private var cancelled: Set<String> = []
+    private enum Waiting: Sendable { case ready, cancelled }
+    private var waiting: [String: Waiting] = [:]
     private var running: String?
     private var inControl = false
     private var releasedAt: Date?
@@ -34,9 +34,16 @@ public struct LiveActionGate: Sendable {
 
     public var userIsInControl: Bool { inControl }
 
+    /// Register the command before queuing it asynchronously; returns false if it is already registered or running.
+    public mutating func enqueue(_ id: String) -> Bool {
+        guard waiting[id] == nil, running != id else { return false }
+        waiting[id] = .ready
+        return true
+    }
+
     /// Returns nil when the command may run, and marks it running.
     public mutating func admit(_ id: String?, capturedAt: Date?, pressesPointer: Bool = false) -> LiveSkipReason? {
-        if let id, cancelled.remove(id) != nil { return .cancelledByService }
+        if let id, waiting.removeValue(forKey: id) == .cancelled { return .cancelledByService }
         if inControl { return .userInControl }
         if let releasedAt, let capturedAt, capturedAt < releasedAt { return .staleFrame }
         if pressesPointer, let drawingsChangedAt, let capturedAt, capturedAt < drawingsChangedAt { return .staleFrame }
@@ -80,16 +87,15 @@ public struct LiveActionGate: Sendable {
         switchedAt = date
     }
 
-    /// Marks `id` withdrawn by the service. Returns true when it is the command running now.
+    /// Withdraws a waiting command or returns true to interrupt the running one.
     public mutating func cancel(_ id: String) -> Bool {
         if running == id { return true }
-        if cancelled.count >= Self.maximumCancelled { cancelled.removeAll() }
-        cancelled.insert(id)
+        if waiting[id] != nil { waiting[id] = .cancelled }
         return false
     }
 
     public mutating func reset() {
-        cancelled.removeAll()
+        waiting.removeAll()
         running = nil
         inControl = false
         releasedAt = nil

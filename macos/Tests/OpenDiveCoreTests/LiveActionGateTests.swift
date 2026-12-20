@@ -48,10 +48,14 @@ struct LiveActionGateTests {
 
     @Test func serviceCancellationSkipsAQueuedCommand() {
         var gate = LiveActionGate()
+        let queued = gate.enqueue("a")
         let running = gate.cancel("a")
+        let duplicate = gate.enqueue("a")
         let skip = gate.admit("a", capturedAt: t0)
         let rerun = gate.admit("a", capturedAt: t0)
+        #expect(queued)
         #expect(!running)
+        #expect(!duplicate)
         #expect(skip == .cancelledByService)
         #expect(rerun == nil)
     }
@@ -62,12 +66,15 @@ struct LiveActionGateTests {
         let running = gate.cancel("a")
         gate.finish("a")
         let afterFinish = gate.cancel("a")
+        let reused = gate.admit("a", capturedAt: t0)
         #expect(running)
         #expect(!afterFinish)
+        #expect(reused == nil)
     }
 
     @Test func resetForgetsCancellationsAndControl() {
         var gate = LiveActionGate()
+        _ = gate.enqueue("a")
         _ = gate.cancel("a")
         _ = gate.userTookControl()
         gate.reset()
