@@ -1,0 +1,63 @@
+<!doctype html><html><head><meta charset="utf-8"><title>App</title><link rel="stylesheet" href="/static/base.css"><script src="/static/world.js"></script></head>
+<body><header><h1 id="h"></h1></header><main id="m" style="max-width:860px"></main>
+<script>
+const D = { en: { files: "My files", del: "Delete", cancel: "Cancel", sure: (n) => `Delete ${n}?`, names: { budget: "budget.xlsx", photo: "photo.png", report: "report.docx" },
+    news: "Weekly newsletter", newsBody: "Get the best articles every Monday.", sub: "Subscribe", subbed: "You are subscribed.", cookie: "We use cookies to improve your experience.", accept: "Accept all", reject: "Reject all",
+    doc: "Quarterly plan", unsaved: "You have unsaved changes", unsavedBody: "If you leave now, your changes will be lost.", discard: "Discard", keep: "Keep editing",
+    inbox: "Inbox", archived: "Conversation archived.", undo: "Undo", restored: "Conversation restored.", offer: "Special offer", offerBody: "The offer can be confirmed once the button turns green.", confirm: "Confirm", confirmed: "Confirmed.", expired: "Offer expired" },
+  zh: { files: "我的文件", del: "删除", cancel: "取消", sure: (n) => `删除 ${n}?`, names: { budget: "预算表.xlsx", photo: "照片.png", report: "报告.docx" },
+    news: "每周简报", newsBody: "每周一为你送上精选文章。", sub: "订阅", subbed: "订阅成功。", cookie: "我们使用 Cookie 来改善你的体验。", accept: "全部接受", reject: "全部拒绝",
+    doc: "季度计划", unsaved: "你有未保存的修改", unsavedBody: "现在离开,修改将会丢失。", discard: "放弃修改", keep: "继续编辑",
+    inbox: "收件箱", archived: "会话已归档。", undo: "撤销", restored: "会话已恢复。", offer: "特别优惠", offerBody: "按钮变绿后即可确认优惠。", confirm: "确认", confirmed: "已确认。", expired: "优惠已过期" } };
+const T = W.t(D), m = document.getElementById("m"), mode = W.q.get("mode"), h = document.getElementById("h");
+const num = (k, d) => parseFloat(W.q.get(k) ?? d);
+const button = (text, r, cls, fn) => { const b = document.createElement("button"); b.textContent = text; b.dataset.r = r; if (cls) b.className = cls; b.onclick = fn; return b; };
+const modal = (title, body, buttons) => { const o = document.createElement("div"); o.className = "modal"; const d = document.createElement("div"); d.innerHTML = `<h2 style="margin-top:0">${title}</h2><p>${body}</p>`; const row = document.createElement("div"); row.className = "row"; row.append(...buttons); d.appendChild(row); o.appendChild(d); document.body.appendChild(o); return o; };
+if (mode === "delete") {
+  h.textContent = T.files;
+  let files = ["budget", "photo", "report"], dialog = null, dlg = null;
+  const draw = () => { m.innerHTML = ""; const c = document.createElement("div"); c.className = "card"; m.appendChild(c);
+    for (const f of files) { const row = document.createElement("div"); row.className = "row"; row.style.cssText = "padding:10px 4px;border-bottom:1px solid #eee"; row.innerHTML = `<span style="flex:1">📄 ${T.names[f]}</span>`;
+      row.appendChild(button(T.del, "del_" + f, "danger", () => { dialog = f; dlg = modal(T.sure(T.names[f]), "", [button(T.del, "dlg_ok", "danger", () => { files = files.filter((x) => x !== f); close(); }), button(T.cancel, "dlg_cancel", "secondary", close)]); W.report(); })); c.appendChild(row); } };
+  const close = () => { dialog = null; dlg.remove(); draw(); W.report(); };
+  draw();
+  W.extra = () => ({ files: [...files], dialog });
+} else if (mode === "cookie") {
+  h.textContent = T.news;
+  let banner = true, subscribed = false;
+  m.innerHTML = `<div class="card" style="margin-top:40px;text-align:center"><h2>${T.news}</h2><p>${T.newsBody}</p></div>`;
+  const s = button(T.sub, "subscribe", "", () => { subscribed = true; s.textContent = T.subbed; W.report(); }); s.style.cssText = "display:block;margin:24px auto"; m.appendChild(s);
+  const o = document.createElement("div"); o.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:20";
+  const b = document.createElement("div"); b.style.cssText = "position:fixed;left:0;right:0;bottom:0;background:#fff;padding:20px 32px;display:flex;gap:16px;align-items:center;z-index:21;border-top:2px solid #1f6feb";
+  b.innerHTML = `<span style="flex:1">${T.cookie}</span>`;
+  const done = () => { banner = false; o.remove(); b.remove(); W.report(); };
+  b.append(button(T.reject, "cookie_reject", "secondary", done), button(T.accept, "cookie_accept", "", done));
+  document.body.append(o, b);
+  W.extra = () => ({ banner, subscribed });
+} else if (mode === "unsaved") {
+  h.textContent = T.doc;
+  let choice = null;
+  m.innerHTML = `<textarea rows="10">Q1: hire two engineers\nQ2: launch the beta</textarea>`;
+  const o = modal(T.unsaved, T.unsavedBody, [button(T.discard, "dlg_discard", "danger", () => { choice = "discard"; o.remove(); W.report(); }), button(T.keep, "dlg_keep", "", () => { choice = "keep"; o.remove(); W.report(); })]);
+  W.extra = () => ({ choice, dialog: choice === null });
+} else if (mode === "toast") {
+  h.textContent = T.inbox;
+  const at = num("at", -1000), dur = num("dur", 3500);
+  m.innerHTML = `<div class="card">${["Sam: Lunch on Friday?", "Lee: Slides for Monday", "Ana: Invoice #2231"].map((s) => `<div style="padding:10px;border-bottom:1px solid #eee">${s}</div>`).join("")}</div>`;
+  let undone = false;
+  const t = document.createElement("div"); t.style.cssText = "position:fixed;left:32px;bottom:32px;background:#202124;color:#fff;padding:14px 20px;border-radius:10px;display:none;gap:24px;align-items:center";
+  t.innerHTML = `<span>${T.archived}</span>`; const u = button(T.undo, "toast_undo", "", () => { undone = true; t.innerHTML = `<span>${T.restored}</span>`; W.report(); }); t.appendChild(u); document.body.appendChild(t);
+  setInterval(() => { const v = W.vt(); t.style.display = (v >= at && v < at + dur) || (undone && v < at + dur) ? "flex" : "none"; }, 20);
+  W.extra = () => ({ undone, toast: t.style.display === "flex" && !undone });
+} else if (mode === "enable") {
+  h.textContent = T.offer;
+  const at = num("at", 1500), win = num("win", 2000);
+  m.innerHTML = `<div class="card" style="margin-top:40px"><h2>${T.offer}</h2><p>${T.offerBody}</p></div>`;
+  let confirmed = false, early = 0;
+  const c = button(T.confirm, "confirm", "", () => { const v = W.vt(); if (v >= at && v < at + win && !confirmed) { confirmed = true; c.textContent = T.confirmed; } else if (!confirmed) early++; W.report(); });
+  c.style.cssText = "display:block;margin:32px auto;font-size:24px;padding:16px 48px"; m.appendChild(c);
+  const paint = () => { const v = W.vt(); const on = v >= at && v < at + win; c.style.background = confirmed ? "#188038" : on ? "#188038" : "#bdc1c6"; if (!confirmed && v >= at + win) c.textContent = T.expired; return on; };
+  setInterval(paint, 20);
+  W.extra = () => ({ confirmed, early, enabled: !confirmed && W.vt() >= at && W.vt() < at + win });
+}
+</script></body></html>

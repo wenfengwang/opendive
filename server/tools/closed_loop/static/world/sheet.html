@@ -1,0 +1,367 @@
+<!doctype html><html data-app="sheet"><head><meta charset="utf-8"><title>Sheets</title>
+<link rel="stylesheet" href="kit.css"><script src="icons.js"></script><script src="kit.js"></script>
+<style>
+body { background: #f9fbfd; font-size: 13px; }
+#app { display: flex; flex-direction: column; height: 100%; }
+.th { display: flex; align-items: center; gap: 8px; padding: 6px 12px 0; flex: none; }
+.th .logo { color: #188038; }
+.th input.ttl { font-size: 18px; border: 1px solid transparent; border-radius: 4px; padding: 2px 6px; outline: none; background: transparent; min-width: 120px; width: 220px; }
+.th input.ttl:hover { border-color: var(--line); }
+.th input.ttl:focus { border-color: var(--accent); background: var(--panel); }
+.menus { display: flex; gap: 0; padding: 0 0 4px 46px; flex: none; }
+.menus span { padding: 3px 8px; border-radius: 4px; cursor: pointer; }
+.menus span:hover, .menus span.on { background: #e1e5ea; }
+.share { margin-left: auto; height: 36px; border-radius: 18px; background: #c2e7ff; padding: 0 18px; display: flex; align-items: center; gap: 8px; font-weight: 500; }
+.tb { height: 38px; margin: 0 8px; border-radius: 20px; background: #edf2fa; display: flex; align-items: center; gap: 1px; padding: 0 10px; flex: none; }
+.tb .ib { width: 28px; height: 28px; border-radius: 4px; }
+.tb .ib.on { background: #d3e3fd; color: #041e49; }
+.tb .sep { width: 1px; height: 20px; background: #c7c7c7; margin: 0 4px; }
+.tb .dd { padding: 0 6px; height: 28px; display: flex; align-items: center; gap: 2px; border-radius: 4px; color: #444; }
+.fx { display: flex; align-items: center; height: 30px; border-bottom: 1px solid #c7c7c7; flex: none; background: var(--panel); }
+.fx .nb { width: 90px; border-right: 1px solid #c7c7c7; height: 100%; display: flex; align-items: center; padding: 0 8px; }
+.fx .f { color: #888; font-style: italic; padding: 0 10px; border-right: 1px solid #c7c7c7; }
+.fx input { flex: 1; border: 0; outline: none; padding: 0 8px; height: 100%; background: transparent; }
+#grid { flex: 1; position: relative; background: #fff; }
+body.dark #grid { background: #1e1f22; }
+table { border-collapse: collapse; table-layout: fixed; }
+td, th.h { border: 1px solid #e2e3e3; height: 23px; padding: 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body.dark td, body.dark th.h { border-color: #3a3b3f; }
+th.h { background: #f8f9fa; font-weight: 400; color: #444; text-align: center; position: sticky; top: 0; z-index: 2; cursor: pointer; }
+th.rh { background: #f8f9fa; font-weight: 400; color: #444; text-align: center; width: 46px; position: sticky; left: 0; z-index: 1; border: 1px solid #e2e3e3; cursor: pointer; }
+body.dark th.h, body.dark th.rh { background: #26272b; color: #aaa; }
+th.corner { position: sticky; left: 0; top: 0; z-index: 3; background: #f8f9fa; border: 1px solid #e2e3e3; }
+th.h.sel, th.rh.sel { background: #d3e3fd; color: #041e49; font-weight: 600; }
+td.num { text-align: right; }
+td.b { font-weight: 700; }
+td.cur { }
+td.selc { outline: 2px solid #1a73e8; outline-offset: -2px; }
+td.inr { background: #e8f0fe; }
+td.hid { display: none; }
+#editor { position: absolute; border: 2px solid #1a73e8; outline: none; padding: 0 3px; font: inherit; background: #fff; z-index: 4; box-shadow: 0 2px 6px rgba(0,0,0,.25); opacity: 0; pointer-events: none; }
+#editor.on { opacity: 1; pointer-events: auto; }
+.fbtn { width: 16px; height: 16px; float: right; margin-top: 3px; border-radius: 3px; background: #e8f0fe; display: flex; align-items: center; justify-content: center; color: #188038; }
+.tabs2 { height: 38px; border-top: 1px solid #c7c7c7; display: flex; align-items: center; gap: 2px; padding: 0 8px; background: #f9fbfd; flex: none; }
+.tab2 { height: 30px; padding: 0 12px; display: flex; align-items: center; gap: 6px; border-radius: 4px 4px 0 0; cursor: pointer; color: #444; }
+.tab2.on { background: #e1e9f7; color: #0b57d0; font-weight: 600; border-bottom: 3px solid #0b57d0; }
+.tab2 input { width: 110px; font: inherit; border: 1px solid #1a73e8; outline: none; padding: 1px 4px; }
+.fpanel { width: 260px; }
+.fpanel .vals { max-height: 220px; overflow: auto; padding: 4px 12px; }
+.fpanel .v { display: flex; align-items: center; gap: 8px; height: 26px; cursor: pointer; }
+</style></head>
+<body>
+<div id="app">
+  <div class="th"><span class="logo">__sheet__</span><input class="ttl" id="title" data-r="title" autocomplete="off"><button class="ib sm" data-r="star">__star__</button><span class="small muted" id="saved"></span>
+    <button class="share" data-r="share">__lock__<span id="sharel"></span></button><span id="me"></span></div>
+  <div class="menus" id="menus"></div>
+  <div class="tb" id="tb"></div>
+  <div class="fx"><div class="nb" data-r="namebox" id="nb">A1</div><span class="f">fx</span><input id="fx" data-r="fx" autocomplete="off"></div>
+  <div id="grid" class="scroll" style="overflow:auto" data-scroll="grid" data-r="grid"><table id="tbl"></table><input id="editor" data-r="cell_input" autocomplete="off"></div>
+  <div class="tabs2" id="tabs"></div>
+</div>
+<script>
+const D = {
+  en: { menus: ["File", "Edit", "View", "Insert", "Format", "Data", "Tools", "Extensions", "Help"], share: "Share", saved: "All changes saved", saving: "Saving…",
+    undo: "Undo", redo: "Redo", delRow: "Delete row", delCol: "Delete column", insAbove: "Insert 1 row above", insBelow: "Insert 1 row below", sortAZ: "Sort sheet by column {c} (A to Z)", sortZA: "Sort sheet by column {c} (Z to A)",
+    createFilter: "Create a filter", removeFilter: "Remove filter", bold: "Bold", currency: "Format as currency", percent: "Format as percent", newSheet: "Sheet", rename: "Rename", del: "Delete", dup: "Duplicate",
+    filterBy: "Filter by values", selectAll: "Select all", clear: "Clear", ok: "OK", cancel: "Cancel", sortAsc: "Sort A → Z", sortDesc: "Sort Z → A", wordCount: "Word count", sum: "Sum", avg: "Average", count: "Count" },
+  zh: { menus: ["文件", "编辑", "查看", "插入", "格式", "数据", "工具", "扩展程序", "帮助"], share: "共享", saved: "所有更改都已保存", saving: "正在保存…",
+    undo: "撤消", redo: "重做", delRow: "删除行", delCol: "删除列", insAbove: "在上方插入 1 行", insBelow: "在下方插入 1 行", sortAZ: "按 {c} 列对工作表排序（A 到 Z）", sortZA: "按 {c} 列对工作表排序（Z 到 A）",
+    createFilter: "创建过滤器", removeFilter: "移除过滤器", bold: "粗体", currency: "设为货币格式", percent: "设为百分比格式", newSheet: "工作表", rename: "重命名", del: "删除", dup: "复制",
+    filterBy: "按值过滤", selectAll: "全选", clear: "清除", ok: "确定", cancel: "取消", sortAsc: "升序排列", sortDesc: "降序排列", wordCount: "字数统计", sum: "求和", avg: "平均值", count: "计数" },
+};
+const T = D[K.lang] || D.en;
+document.body.innerHTML = document.body.innerHTML.replace(/__(\w+)__/g, (_, n) => K.icon(n, n === "sheet" ? 30 : 18));
+const $ = (s) => document.querySelector(s);
+const COLS = "ABCDEFGHIJ".split(""), ROWS = 40, CW = { A: 150 };
+const S = { sheet: 0, sel: "A1", selRow: null, selCol: null, editing: false, fmt: {}, filter: null, saving: false, tabEdit: null, history: [] };
+let SH = [], TITLE = "";
+const cur = () => SH[S.sheet];
+const cellsOf = (i = S.sheet) => SH[i].cells;
+const split = (ref) => { const m = /^([A-J])(\d+)$/.exec(ref); return [m[1], Number(m[2])]; };
+const num = (v) => (typeof v === "number" ? v : v === "" || v == null || isNaN(Number(v)) ? null : Number(v));
+function evalCell(i, ref, seen = new Set()) {
+  const raw = cellsOf(i)[ref];
+  if (raw == null || raw === "") return "";
+  if (!String(raw).startsWith("=")) return num(raw) ?? raw;
+  if (seen.has(ref)) return "#REF!";
+  seen.add(ref);
+  try { return formula(i, String(raw).slice(1), seen); } catch (e) { return "#ERROR!"; }
+}
+function rangeVals(i, a, b, seen) {
+  const [ca, ra] = split(a), [cb, rb] = split(b);
+  const out = [];
+  for (let c = COLS.indexOf(ca); c <= COLS.indexOf(cb); c++) for (let r = ra; r <= rb; r++) { const v = evalCell(i, COLS[c] + r, new Set(seen)); if (typeof v === "number") out.push(v); }
+  return out;
+}
+function formula(i, src, seen) {
+  let p = 0;
+  const s = src.toUpperCase().replace(/\s+/g, "");
+  const peek = () => s[p];
+  const expr = () => { let v = term(); while (peek() === "+" || peek() === "-") { const op = s[p++]; const w = term(); v = op === "+" ? v + w : v - w; } return v; };
+  const term = () => { let v = factor(); while (peek() === "*" || peek() === "/") { const op = s[p++]; const w = factor(); v = op === "*" ? v * w : v / w; } return v; };
+  const factor = () => {
+    if (peek() === "-") { p++; return -factor(); }
+    if (peek() === "(") { p++; const v = expr(); p++; return v; }
+    const fn = /^(SUM|AVERAGE|MIN|MAX|COUNT)\(/.exec(s.slice(p));
+    if (fn) {
+      p += fn[0].length;
+      let vals = [];
+      while (peek() !== ")") {
+        const rg = /^([A-J]\d+):([A-J]\d+)/.exec(s.slice(p));
+        if (rg) { vals = vals.concat(rangeVals(i, rg[1], rg[2], seen)); p += rg[0].length; } else vals.push(expr());
+        if (peek() === "," || peek() === ";") p++;
+      }
+      p++;
+      const f = fn[1];
+      return f === "SUM" ? vals.reduce((a, b) => a + b, 0) : f === "AVERAGE" ? vals.reduce((a, b) => a + b, 0) / vals.length : f === "MIN" ? Math.min(...vals) : f === "MAX" ? Math.max(...vals) : vals.length;
+    }
+    const ref = /^[A-J]\d+/.exec(s.slice(p));
+    if (ref) { p += ref[0].length; const v = evalCell(i, ref[0], seen); return typeof v === "number" ? v : 0; }
+    const n = /^\d+(\.\d+)?/.exec(s.slice(p));
+    if (n) { p += n[0].length; return Number(n[0]); }
+    throw new Error("parse");
+  };
+  const v = expr();
+  if (p < s.length) throw new Error("parse");
+  return Math.round(v * 1e6) / 1e6;
+}
+const fmtOf = (ref) => { const f = S.fmt[cur().name] || {}; const [c] = split(ref); return { bold: (f.bold || []).includes(ref), currency: (f.currency || []).includes(c), percent: (f.percent || []).includes(c) }; };
+function display(ref) {
+  const v = evalCell(S.sheet, ref);
+  if (typeof v !== "number") return K.esc(v);
+  const f = fmtOf(ref);
+  if (f.currency) return (K.zh ? "¥" : "$") + v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  if (f.percent) return (v * 100).toFixed(2) + "%";
+  return v.toLocaleString("en-US", { maximumFractionDigits: 2 });
+}
+function hiddenRows() {
+  const f = S.filter;
+  if (!f || f.sheet !== cur().name) return new Set();
+  const out = new Set();
+  for (let r = 2; r <= ROWS; r++) { const v = String(evalCell(S.sheet, f.col + r)); if (v !== "" && f.hide.includes(v)) out.add(r); }
+  return out;
+}
+function grid() {
+  const hide = hiddenRows();
+  const [sc, sr] = split(S.sel);
+  const f = S.filter && S.filter.sheet === cur().name ? S.filter : null;
+  let h = `<colgroup><col style="width:46px">${COLS.map((c) => `<col style="width:${CW[c] || 100}px">`).join("")}</colgroup><tr><th class="corner"></th>${COLS.map((c) => `<th class="h ${S.selCol === c || (!S.selRow && !S.selCol && c === sc) ? "sel" : ""}" data-r="col_${c}" data-col="${c}">${c}</th>`).join("")}</tr>`;
+  for (let r = 1; r <= ROWS; r++) {
+    if (hide.has(r)) continue;
+    h += `<tr><th class="rh ${S.selRow === r || (!S.selRow && !S.selCol && r === sr) ? "sel" : ""}" data-r="row_${r}" data-row="${r}">${r}</th>`;
+    for (const c of COLS) {
+      const ref = c + r, v = evalCell(S.sheet, ref), fm = fmtOf(ref);
+      const inr = S.selRow === r || S.selCol === c;
+      h += `<td class="${typeof v === "number" ? "num" : ""} ${fm.bold ? "b" : ""} ${ref === S.sel ? "selc" : ""} ${inr ? "inr" : ""}" data-r="c_${ref}" data-cell="${ref}">${f && r === 1 && cellsOf()[ref] ? `<span class="fbtn" data-r="flt_${c}" data-flt="${c}">${K.icon("filter", 10)}</span>` : ""}${display(ref)}</td>`;
+    }
+    h += "</tr>";
+  }
+  $("#tbl").innerHTML = h;
+  placeEditor();
+}
+function placeEditor() {
+  const td = document.querySelector(`[data-cell="${S.sel}"]`), ed = $("#editor");
+  if (!td) return;
+  const g = $("#grid"), b = td.getBoundingClientRect(), gb = g.getBoundingClientRect();
+  ed.style.left = b.left - gb.left + g.scrollLeft + "px"; ed.style.top = b.top - gb.top + g.scrollTop + "px";
+  ed.style.width = Math.max(b.width, 120) + "px"; ed.style.height = b.height + "px";
+  ed.classList.toggle("on", S.editing);
+}
+function chrome() {
+  $("#menus").innerHTML = T.menus.map((m, i) => `<span data-r="menu_${["file", "edit", "view", "insert", "format", "data", "tools", "ext", "help"][i]}" data-menu="${i}">${m}</span>`).join("");
+  const f = S.selRow ? { bold: COLS.every((c) => fmtOf(c + S.selRow).bold || !cellsOf()[c + S.selRow]) } : fmtOf(S.sel);
+  $("#tb").innerHTML = [["undo", "undo"], ["redo", "redo"], ["printer", "print"]].map(([i, r]) => `<button class="ib" data-r="tb_${r}" data-act="${r}">${K.icon(i, 16)}</button>`).join("") +
+    `<span class="dd" data-r="tb_zoom">100% ${K.icon("down", 12)}</span><span class="sep"></span>
+    <button class="ib ${f.currency ? "on" : ""}" data-r="fmt_currency" data-act="currency">${K.icon("dollar", 16)}</button><button class="ib" data-r="fmt_percent" data-act="percent">${K.icon("percent", 16)}</button>
+    <button class="ib" data-r="fmt_dec" data-act="noop"><b style="font-size:11px">.0</b></button><button class="ib" data-r="fmt_inc" data-act="noop"><b style="font-size:11px">.00</b></button><span class="sep"></span>
+    <span class="dd" data-r="tb_font">Arial ${K.icon("down", 12)}</span><span class="sep"></span><span class="dd" data-r="tb_size">10</span><span class="sep"></span>
+    <button class="ib ${f.bold ? "on" : ""}" data-r="fmt_bold" data-act="bold">${K.icon("bold", 16)}</button><button class="ib" data-r="fmt_italic" data-act="noop">${K.icon("italic", 16)}</button>
+    <button class="ib" data-r="fmt_color" data-act="noop">${K.icon("font", 16)}</button><span class="sep"></span><button class="ib" data-r="fmt_align" data-act="noop">${K.icon("alignleft", 16)}</button>
+    <span class="sep"></span><button class="ib ${S.filter && S.filter.sheet === cur().name ? "on" : ""}" data-r="filter_btn" data-act="toggleFilter">${K.icon("filter", 16)}</button><button class="ib" data-r="fn_btn" data-act="noop">${K.icon("sigma", 16)}</button>`;
+  $("#nb").textContent = S.selRow ? `${S.selRow}:${S.selRow}` : S.selCol ? `${S.selCol}:${S.selCol}` : S.sel;
+  if (document.activeElement !== $("#fx")) $("#fx").value = cellsOf()[S.sel] ?? "";
+  $("#tabs").innerHTML = `<button class="ib sm" data-r="add_sheet" data-act="addSheet">${K.icon("plus", 16)}</button><button class="ib sm" data-r="all_sheets">${K.icon("menu", 16)}</button>` +
+    SH.map((s, i) => S.tabEdit === i ? `<span class="tab2 on"><input id="tab_input" data-r="tab_input" value="${K.esc(s.name)}"></span>` :
+      `<span class="tab2 ${i === S.sheet ? "on" : ""}" data-r="tab_${s.name}" data-tab="${i}">${K.esc(s.name)}${i === S.sheet ? `<span data-r="tab_menu_${s.name}" data-tabmenu="${i}">${K.icon("down", 12)}</span>` : ""}</span>`).join("");
+  const ti = $("#tab_input");
+  if (ti) { ti.focus(); ti.select(); ti.addEventListener("keydown", (e) => { if (e.key === "Enter") { commitTab(); e.preventDefault(); } else if (e.key === "Escape") { S.tabEdit = null; render(); } }); ti.addEventListener("blur", () => setTimeout(() => { if (S.tabEdit !== null) commitTab(); }, 100)); }
+  $("#saved").textContent = S.saving ? T.saving : T.saved;
+}
+function commitTab() { const v = $("#tab_input").value.trim(); if (v) SH[S.tabEdit].name = v; S.tabEdit = null; dirty(); render(); }
+const render = () => { grid(); chrome(); K.report(); };
+function dirty() { S.saving = true; K.after(K.lag(700), () => { S.saving = false; chrome(); K.report(); }); }
+function select(ref) {
+  if (S.editing) commit();
+  S.sel = ref; S.selRow = null; S.selCol = null;
+  render(); focusEd();
+}
+const focusEd = () => { const ed = $("#editor"); if (document.activeElement !== ed && document.activeElement !== $("#fx") && document.activeElement !== $("#title") && !$("#tab_input")) ed.focus(); };
+function setCell(ref, raw) {
+  S.history.push([S.sheet, ref, cellsOf()[ref] ?? ""]);
+  if (raw === "") delete cellsOf()[ref]; else cellsOf()[ref] = raw;
+  dirty();
+}
+function commit() {
+  const ed = $("#editor");
+  if (!S.editing) return;
+  setCell(S.sel, ed.value.trim());
+  S.editing = false; ed.value = "";
+}
+function move(dc, dr) {
+  const [c, r] = split(S.sel);
+  const ci = Math.max(0, Math.min(COLS.length - 1, COLS.indexOf(c) + dc));
+  let nr = Math.max(1, Math.min(ROWS, r + dr));
+  const hide = hiddenRows();
+  while (hide.has(nr) && nr < ROWS) nr += dr || 1;
+  S.sel = COLS[ci] + nr; S.selRow = null; S.selCol = null;
+  const td = document.querySelector(`[data-cell="${S.sel}"]`);
+  render();
+  const t2 = document.querySelector(`[data-cell="${S.sel}"]`); if (t2) t2.scrollIntoView({ block: "nearest", inline: "nearest" });
+  placeEditor();
+}
+const ed = $("#editor");
+ed.addEventListener("input", () => { if (!S.editing) { S.editing = true; placeEditor(); } $("#fx").value = ed.value; K.report(); });
+ed.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") { e.preventDefault(); if (S.editing) { commit(); move(0, 1); } else if (S.selRow) { } else { S.editing = true; ed.value = cellsOf()[S.sel] ?? ""; placeEditor(); K.report(); } }
+  else if (e.key === "Tab") { e.preventDefault(); commit(); move(e.shiftKey ? -1 : 1, 0); }
+  else if (e.key === "Escape") { S.editing = false; ed.value = ""; render(); }
+  else if (e.key === "F2") { e.preventDefault(); S.editing = true; ed.value = cellsOf()[S.sel] ?? ""; placeEditor(); K.report(); }
+  else if (!S.editing && e.key.startsWith("Arrow")) { e.preventDefault(); move(e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : 0, e.key === "ArrowUp" ? -1 : e.key === "ArrowDown" ? 1 : 0); }
+  else if (!S.editing && (e.key === "Delete" || e.key === "Backspace")) { e.preventDefault(); if (S.selRow) { for (const c of COLS) setCell(c + S.selRow, ""); } else setCell(S.sel, ""); render(); }
+  else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "b") { e.preventDefault(); ACT.bold(); }
+  else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") { e.preventDefault(); ACT.undo(); }
+});
+$("#fx").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); setCell(S.sel, $("#fx").value.trim()); S.editing = false; ed.value = ""; move(0, 1); ed.focus(); } });
+$("#title").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); $("#title").blur(); } });
+$("#title").addEventListener("blur", () => { const v = $("#title").value.trim(); if (v) TITLE = v; $("#title").value = TITLE; dirty(); K.report(); });
+$("#grid").addEventListener("scroll", () => placeEditor());
+function sortBy(col, dir) {
+  const c = cellsOf();
+  const rows = [];
+  let last = 1;
+  for (let r = 2; r <= ROWS; r++) if (COLS.some((x) => c[x + r] != null)) last = r;
+  for (let r = 2; r <= last; r++) rows.push(COLS.map((x) => c[x + r]));
+  const ci = COLS.indexOf(col);
+  rows.sort((a, b) => {
+    const x = a[ci] ?? "", y = b[ci] ?? "";
+    if (x === "" || y === "") return (x === "") - (y === "");
+    const nx = num(x), ny = num(y); const cmp = nx != null && ny != null ? nx - ny : String(x).localeCompare(String(y), K.zh ? "zh-Hans-CN" : "en"); return dir === "asc" ? cmp : -cmp;
+  });
+  rows.forEach((row, i) => COLS.forEach((x, j) => { if (row[j] == null) delete c[x + (i + 2)]; else c[x + (i + 2)] = row[j]; }));
+  dirty(); render();
+}
+function deleteRow(r) {
+  const c = cellsOf();
+  for (let i = r; i < ROWS; i++) for (const x of COLS) { const nx = c[x + (i + 1)]; if (nx == null) delete c[x + i]; else c[x + i] = String(nx).replace(/([A-J])(\d+)/g, (m, cc, rr) => cc + (Number(rr) > r ? Number(rr) - 1 : rr)); }
+  for (const x of COLS) delete c[x + ROWS];
+  for (const k of Object.keys(c)) if (String(c[k]).startsWith("=")) c[k] = String(c[k]).replace(/([A-J])(\d+)/g, (m, cc, rr) => cc + (Number(rr) > r ? Number(rr) - 1 : rr));
+  S.selRow = null; S.sel = "A" + r; dirty(); render();
+}
+function menu(i, anchor) {
+  const [c] = split(S.sel);
+  const row = S.selRow || split(S.sel)[1];
+  const items = {
+    1: [{ r: "m_undo", label: T.undo, key: "Ctrl+Z", icon: "undo", onClick: () => ACT.undo() }, "-", { r: "m_delete_row", label: `${T.delRow} ${row}`, icon: "trash", onClick: () => deleteRow(row) }],
+    3: [{ r: "m_row_above", label: T.insAbove, icon: "plus", onClick: () => {} }, { r: "m_row_below", label: T.insBelow, icon: "plus", onClick: () => {} }, "-", { r: "m_sheet", label: T.newSheet, icon: "sheet", onClick: () => ACT.addSheet() }],
+    4: [{ r: "m_bold", label: T.bold, key: "Ctrl+B", icon: "bold", onClick: () => ACT.bold() }, { r: "m_currency", label: T.currency, icon: "dollar", onClick: () => ACT.currency() }, { r: "m_percent", label: T.percent, icon: "percent", onClick: () => ACT.percent() }],
+    5: [{ r: "m_sort_az", label: T.sortAZ.replace("{c}", S.selCol || c), icon: "sort", onClick: () => sortBy(S.selCol || c, "asc") }, { r: "m_sort_za", label: T.sortZA.replace("{c}", S.selCol || c), icon: "sort", onClick: () => sortBy(S.selCol || c, "desc") }, "-",
+      { r: "m_filter", label: S.filter && S.filter.sheet === cur().name ? T.removeFilter : T.createFilter, icon: "filter", onClick: () => ACT.toggleFilter() }],
+  }[i] || [{ r: "m_none", label: "…", onClick: () => {} }];
+  anchor.classList.add("on");
+  K.menu(anchor, items, { r: `menu_${["file", "edit", "view", "insert", "format", "data", "tools", "ext", "help"][i]}_open`, onClose: () => anchor.classList.remove("on") });
+}
+function filterMenu(col, anchor) {
+  const vals = [...new Set(Array.from({ length: ROWS - 1 }, (_, k) => String(evalCell(S.sheet, col + (k + 2)))).filter((v) => v !== ""))].sort((a, b) => a.localeCompare(b));
+  const hide = new Set(S.filter.col === col ? S.filter.hide : []);
+  S.fpick = { col, vals, show: new Set(vals.filter((v) => !hide.has(v))) };
+  const m = K.menu(anchor, [], { r: "filter_menu" });
+  m.classList.add("fpanel");
+  const draw = () => {
+    m.innerHTML = `<div class="mi" data-r="fm_asc" data-fa="asc">${T.sortAsc}</div><div class="mi" data-r="fm_desc" data-fa="desc">${T.sortDesc}</div><div class="sep"></div>
+      <div style="padding:4px 14px;font-weight:600">${T.filterBy}</div><div class="row" style="gap:10px;padding:2px 14px"><span class="rc" style="color:var(--accent);cursor:pointer" data-r="fm_all" data-fa="all">${T.selectAll}</span><span style="color:var(--accent);cursor:pointer" data-r="fm_clear" data-fa="clear">${T.clear}</span></div>
+      <div class="vals" data-scroll="fm_vals" data-r="fm_vals">${S.fpick.vals.map((v) => `<div class="v" data-r="fv_${v}" data-fv="${K.esc(v)}"><span class="cb ${S.fpick.show.has(v) ? "on" : ""}">${S.fpick.show.has(v) ? K.icon("check", 11) : ""}</span>${K.esc(v)}</div>`).join("")}</div>
+      <div class="row" style="justify-content:flex-end;gap:8px;padding:8px 12px"><button class="btn" data-r="fm_cancel" data-fa="cancel">${T.cancel}</button><button class="btn primary" data-r="fm_ok" data-fa="ok">${T.ok}</button></div>`;
+  };
+  draw();
+  m.addEventListener("click", (e) => {
+    const v = e.target.closest("[data-fv]"), a = e.target.closest("[data-fa]");
+    if (v) { const x = v.dataset.fv; S.fpick.show.has(x) ? S.fpick.show.delete(x) : S.fpick.show.add(x); draw(); }
+    else if (a) {
+      const k = a.dataset.fa;
+      if (k === "all") { S.fpick.show = new Set(S.fpick.vals); draw(); }
+      else if (k === "clear") { S.fpick.show = new Set(); draw(); }
+      else if (k === "ok") { S.filter = { sheet: cur().name, col, hide: S.fpick.vals.filter((x) => !S.fpick.show.has(x)) }; S.fpick = null; K.closeMenu(); render(); }
+      else if (k === "cancel") { S.fpick = null; K.closeMenu(); }
+      else { S.fpick = null; K.closeMenu(); sortBy(col, k); }
+    }
+    K.report();
+  });
+}
+function rangeRefs() { if (S.selRow) return COLS.map((c) => c + S.selRow); if (S.selCol) return Array.from({ length: ROWS }, (_, i) => S.selCol + (i + 1)); return [S.sel]; }
+const ACT = {
+  bold: () => { const f = (S.fmt[cur().name] = S.fmt[cur().name] || { bold: [], currency: [], percent: [] }); const refs = rangeRefs(); const all = refs.every((r) => f.bold.includes(r)); f.bold = all ? f.bold.filter((r) => !refs.includes(r)) : [...new Set([...f.bold, ...refs])]; dirty(); render(); },
+  currency: () => { const f = (S.fmt[cur().name] = S.fmt[cur().name] || { bold: [], currency: [], percent: [] }); const col = S.selCol || split(S.sel)[0]; f.currency = f.currency.includes(col) ? f.currency.filter((c) => c !== col) : [...f.currency, col]; f.percent = f.percent.filter((c) => c !== col); dirty(); render(); },
+  percent: () => { const f = (S.fmt[cur().name] = S.fmt[cur().name] || { bold: [], currency: [], percent: [] }); const col = S.selCol || split(S.sel)[0]; f.percent = f.percent.includes(col) ? f.percent.filter((c) => c !== col) : [...f.percent, col]; dirty(); render(); },
+  undo: () => { const h = S.history.pop(); if (h) { const [i, ref, raw] = h; if (raw === "") delete cellsOf(i)[ref]; else cellsOf(i)[ref] = raw; render(); } },
+  redo: () => {}, print: () => {},
+  toggleFilter: () => { S.filter = S.filter && S.filter.sheet === cur().name ? null : { sheet: cur().name, col: "A", hide: [] }; dirty(); render(); },
+  addSheet: () => { let n = SH.length + 1; while (SH.some((s) => s.name === `${T.newSheet}${n}`)) n++; SH.push({ name: `${T.newSheet}${n}`, cells: {} }); S.sheet = SH.length - 1; S.sel = "A1"; S.selRow = S.selCol = null; dirty(); render(); focusEd(); },
+  noop: () => {},
+};
+document.addEventListener("mousedown", (e) => {
+  const td = e.target.closest("[data-cell]");
+  if (td && !e.target.closest("[data-flt]") && e.detail >= 2) { e.preventDefault(); S.sel = td.dataset.cell; S.editing = true; ed.value = cellsOf()[S.sel] ?? ""; render(); ed.focus(); ed.setSelectionRange(ed.value.length, ed.value.length); K.report(); return; }
+  if (td && !e.target.closest("[data-flt]")) { e.preventDefault(); if (td.dataset.cell !== S.sel || S.selRow || S.selCol || S.editing) select(td.dataset.cell); else focusEd(); return; }
+  const rh = e.target.closest("[data-row]");
+  if (rh) { e.preventDefault(); if (S.editing) commit(); S.selRow = Number(rh.dataset.row); S.selCol = null; S.sel = "A" + S.selRow; render(); focusEd(); return; }
+  const ch = e.target.closest("[data-col]");
+  if (ch) { e.preventDefault(); if (S.editing) commit(); S.selCol = ch.dataset.col; S.selRow = null; S.sel = S.selCol + "1"; render(); focusEd(); }
+});
+document.addEventListener("dblclick", (e) => {
+  const tab = e.target.closest("[data-tab]");
+  if (tab) { S.tabEdit = Number(tab.dataset.tab); S.sheet = S.tabEdit; render(); }
+});
+document.addEventListener("click", (e) => {
+  const a = e.target.closest("[data-act]");
+  if (a) { ACT[a.dataset.act](); focusEd(); K.report(); return; }
+  const m = e.target.closest("[data-menu]");
+  if (m) { menu(Number(m.dataset.menu), m); return; }
+  const tm = e.target.closest("[data-tabmenu]");
+  if (tm) { const i = Number(tm.dataset.tabmenu); K.menu(tm, [{ r: "tm_rename", label: T.rename, onClick: () => { S.tabEdit = i; render(); } }, { r: "tm_dup", label: T.dup, onClick: () => { SH.push({ name: SH[i].name + " 2", cells: { ...SH[i].cells } }); render(); } }, { r: "tm_delete", label: T.del, onClick: () => { if (SH.length > 1) { SH.splice(i, 1); S.sheet = 0; render(); } } }], { r: "tab_menu", above: true }); return; }
+  const tab = e.target.closest("[data-tab]");
+  if (tab && S.tabEdit === null && Number(tab.dataset.tab) !== S.sheet) { if (S.editing) commit(); S.sheet = Number(tab.dataset.tab); S.sel = "A1"; S.selRow = S.selCol = null; render(); focusEd(); return; }
+  const fl = e.target.closest("[data-flt]");
+  if (fl) { filterMenu(fl.dataset.flt, fl); return; }
+});
+function order(i) {
+  const c = cellsOf(i), out = {};
+  let last = 1;
+  for (let r = 2; r <= ROWS; r++) if (COLS.some((x) => c[x + r] != null)) last = r;
+  for (const col of COLS) {
+    const vals = Array.from({ length: last - 1 }, (_, k) => evalCell(i, col + (k + 2))).filter((v) => v !== "");
+    if (vals.every((v) => v === "")) continue;
+    const cmp = (x, y) => (typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y), K.zh ? "zh-Hans-CN" : "en"));
+    out[col] = vals.every((v, k) => !k || cmp(vals[k - 1], v) <= 0) ? "asc" : vals.every((v, k) => !k || cmp(vals[k - 1], v) >= 0) ? "desc" : null;
+  }
+  return out;
+}
+K.state = () => ({
+  title: TITLE, titleText: $("#title").value, sheet: cur().name, sheets: SH.map((s) => s.name), sel: S.sel, selRow: S.selRow, selCol: S.selCol, editing: S.editing, editText: S.editing ? ed.value : null,
+  tabEdit: S.tabEdit === null ? null : SH[S.tabEdit].name, tabText: $("#tab_input") ? $("#tab_input").value : null, filter: S.filter, fpick: S.fpick ? { col: S.fpick.col, show: [...S.fpick.show] } : null,
+  cells: Object.fromEntries(SH.map((s, i) => [s.name, Object.fromEntries(Object.keys(s.cells).map((ref) => [ref, { raw: s.cells[ref], v: evalCell(i, ref) }]))])),
+  fmt: JSON.parse(JSON.stringify(S.fmt)), order: Object.fromEntries(SH.map((s, i) => [s.name, order(i)])), shownRows: S.filter ? Array.from({ length: ROWS }, (_, k) => k + 1).filter((r) => !hiddenRows().has(r)).length : ROWS,
+});
+K.api = { cell: (sheet, ref) => { const i = SH.findIndex((s) => s.name === sheet); return i < 0 ? null : evalCell(i, ref); } };
+K.on("activate", () => setTimeout(focusEd, 0));
+K.start(async () => {
+  const j = await K.data("sheet");
+  SH = j.sheets; TITLE = j.title;
+  $("#title").value = TITLE;
+  $("#sharel").textContent = T.share;
+  $("#me").innerHTML = K.avatar((await K.people()).me.name);
+  if (K.q.get("sheettab")) S.sheet = Number(K.q.get("sheettab"));
+  render();
+  focusEd();
+});
+</script>
+</body></html>

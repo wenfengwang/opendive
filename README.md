@@ -1,22 +1,66 @@
 # OpenDive
 
-An open-source voice and screen agent for macOS, in the spirit of [OpenAI Skydive](https://openai.com/index/meet-skydive/). Talk to it about what is on your screen. It answers aloud, clicks, types, scrolls and draws on the screen to show you things.
+We're building a native full-duplex model for computer use and our own framework for testing, training and inference. Our goal is an entirely open-source system that completes real tasks as reliably as [OpenAI SkyDive](https://openai.com/index/meet-skydive/), reacts as quickly and feels as natural to work with.
 
-OpenDive streams real-time audio and video over WebRTC. It is not a screenshot agent: the model sees and hears continuously, including while it acts.
+You shouldn't have to plan the whole task before you start talking. Here's how it should feel:
 
-That channel is only open to ChatGPT accounts, so for now OpenDive supports ChatGPT subscription login only.
+> “Open Settings and turn on…” — Settings opens while you're still talking.
+>
+> “Bluetooth… actually, Wi-Fi.” — The model goes to Wi-Fi instead.
+>
+> “Wait, don't.” — It stops before touching the switch.
 
-## Installation
+That's what we mean by **native full duplex**. One model should keep listening and watching the screen while it thinks, acts or speaks. That same model decides when to wait, where to click and when to ask. No separate speech recognizer waits for you to finish and hands a transcript to another model.
+
+**[Principles](docs/plan/PRINCIPLES.md) · [Methodology](docs/plan/METHODOLOGY.md)**
+
+## What's here today
+
+**The open model isn't ready for everyday use.** We haven't shown that it matches SkyDive. Natural spoken replies and stopping reliably when you say “stop” remain research goals. Our earlier [cascade experiments](server/tools/cascade/README.md) are historical baselines, not our current design or final results.
+
+- [Evaluation](docs/plan/native-eval.md) runs spoken tasks on a virtual desktop and checks the application's state to see whether the task succeeded.
+- [Data collection](docs/plan/native-data.md) and [training](server/tools/native_train/README.md) use recordings of speech, screen changes, actions and their results.
+- The [inference server](server/README.md) receives live audio, screen video and action results over WebRTC. It returns commands and text, not speech. Native inference requires CUDA, local weights and a matching training export.
+- The [Mac download](#macos-client) uses OpenAI by default. It doesn't include a trained OpenDive model.
+
+### Run the protocol tests
+
+From the repository root, with Python 3.11 or later:
+
+```sh
+cd server
+python3 -m venv .venv
+.venv/bin/pip install -e '.[dev]'
+.venv/bin/python -m pytest -q tests/test_session_flow.py::test_scripted_sequence tests/test_golden.py
+```
+
+These tests use a simulated client and check the message format against the Mac client's test fixtures. No model, GPU or desktop is needed.
+
+**Does the model still move a file after “Actually, leave that one”?** Share a reproducible case in words: the starting screen, the timing of the correction, what happened and what you expected. Use fictional examples, not recordings, screenshots or personal data.
+
+## macOS client
+
+With OpenAI's hosted service, you can ask the [Mac app](macos/) about what's on screen. It can read replies aloud, click, type, scroll and draw on the screen to show you things.
+
+<img src="docs/assets/live-panel.png" alt="The OpenDive session bar with its live view open. The assistant answers: Yes, I can see your screen. The OpenDive GitHub repository is open in Chrome." width="560">
 
 ### Download
 
-Get **OpenDive.dmg** from the [latest release](https://github.com/wenfengwang/opendive/releases/latest/download/OpenDive.dmg) and drag it to Applications. It needs macOS 14 or later and a ChatGPT account. Releases are notarized and update themselves.
+Download [OpenDive.dmg](https://github.com/wenfengwang/opendive/releases/latest/download/OpenDive.dmg) and drag OpenDive to Applications. You need a Mac running macOS 14 or later, a microphone and, for the default service, a ChatGPT subscription. Releases are notarized and update automatically.
 
-On first launch, sign in with ChatGPT, then allow Screen Recording, Accessibility and the Microphone. Start a session and ask "What do you see on my screen?".
+Sign in with ChatGPT and allow Microphone, Screen Recording and Accessibility.
 
-### Source
+### Before you start a session
 
-You need macOS 14 or later and Swift 6.
+**The app automatically approves confirmation requests.** Sensitive actions can run without a prompt. It skips stale commands and pauses when you take over. Use the **Stop** button to end control, not a voice command. Stop can't undo actions that already ran.
+
+By default, the app connects through `chatgpt.com/realtime/sd`. It continuously streams microphone audio and video of **all displays** to OpenAI over WebRTC during a session. Commands come back over a data channel.
+
+The app saves voice recordings, transcripts from OpenAI and screen images on your Mac by default. Turn off **Save session records** before starting a session to keep only timings and states.
+
+### Build from source
+
+With Swift 6, from the repository root:
 
 ```sh
 cd macos &&
@@ -27,51 +71,27 @@ cd macos &&
 
 See [Releasing](docs/releasing.md) for signed builds.
 
-## Features
+When running a build from source, set both `OPENDIVE_SIGNALING_URL` and `OPENDIVE_DEV_TOKEN` to use a trusted [development server](server/README.md) for the live session instead of ChatGPT. That server receives your audio and video and can control your Mac. Spoken replies and transcription can still use OpenAI.
 
-<img src="docs/assets/live-panel.png" alt="The OpenDive session bar with its live view open. The assistant answers: Yes, I can see your screen. The OpenDive GitHub repository is open in Chrome." width="560">
+<details>
+<summary>Mac app comparison: SkyDive and OpenDive with OpenAI's hosted service</summary>
 
-| Feature | OpenAI Skydive | OpenDive |
+| Feature | OpenAI SkyDive | OpenDive client + hosted service |
 | --- | :---: | :---: |
-| Live WebRTC audio and video | ✅ | ✅ |
-| Voice input | ✅ | ✅ |
-| Typing input | ✅ | ❌ |
-| Spoken replies | ❌ | ✅ |
-| Multiple displays | ✅ | ✅ |
-| Mouse and keyboard control | ✅ | ✅ |
-| Labels and shapes on screen | ✅ | ✅ |
-| Freehand ink and canvas windows | ✅ | ❌ |
-| Pauses when you take over | ✅ | ✅ |
-| Stop button | ✅ | ✅ |
-| Esc twice to stop | ✅ | ❌ |
-| Global shortcut | ✅ | ❌ |
-| Custom instructions | ✅ | ❌ |
-| Action and model speed | ✅ | ❌ |
-| Safety review and click confirmation | ✅ | 🚧 |
-| Session history and recordings | ❌ | ✅ |
-| Automatic reconnect | ✅ | ✅ |
-| macOS 14 to 25 | ❌ | ✅ |
-| Open source | ❌ | ✅ |
+| Live WebRTC audio and video, voice input, multiple displays | Yes | Yes |
+| Mouse and keyboard control, on-screen labels and shapes | Yes | Yes |
+| Pause on takeover, Stop button, automatic reconnect | Yes | Yes |
+| Typed requests, freehand ink and canvas windows | Yes | No |
+| Double Esc to stop, global shortcut, custom instructions, speed controls | Yes | No |
+| Safety review and click confirmation | Yes | Partial; confirmations auto-approved |
+| Spoken replies, session history and recordings | No | Yes |
+| macOS 14 to 25 | No | Yes |
+| Open-source client | No | Yes |
 
-Skydive's column comes from OpenAI's [Mac guide](https://help.openai.com/en/articles/20001745-using-skydive-on-your-mac) and our [research notes](docs/research/skydive.md).
+SkyDive's column comes from OpenAI's [Mac guide](https://help.openai.com/en/articles/20001745-using-skydive-on-your-mac) and our [research notes](docs/research/skydive.md).
 
-## How it works
-
-```text
-microphone + screen video (all displays) ──WebRTC──▶ chatgpt.com/realtime/sd
-                                                          │
-                     spoken replies ◀─────────────────────┤
-                                                          ▼
-your Mac ◀── input executor ◀── action gate ◀── computer.* commands
-     └────── on-screen drawings ◀───────────────── (label, line, shape)
-```
-
-Audio (Opus) and screen video (H.264) are two continuous WebRTC tracks. The model streams `computer.*` commands back on a data channel.
-
-Each command passes a local action gate before it becomes mouse or keyboard input, and gets a result back. Commands based on an outdated picture are skipped, not replayed.
-
-Microphone audio and screen video go to OpenAI while a session runs, including anything visible on screen. Model confirmation requests are currently approved automatically, so there is no prompt before sensitive actions. Stop ends control at once but cannot undo what already ran.
+</details>
 
 ## License
 
-MIT
+OpenDive's code is licensed under the [MIT License](LICENSE). Third-party code, model weights, datasets and other assets retain their own licenses.

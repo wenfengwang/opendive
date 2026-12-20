@@ -1,0 +1,12 @@
+[Unit]
+Description=OpenDive: announced address and Caddyfile from the VM metadata
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/opt/opendive/boot.sh
+
+[Install]
+WantedBy=multi-user.target

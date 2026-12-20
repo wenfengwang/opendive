@@ -1,0 +1,30 @@
+{
+ "base": {
+  "n": 12,
+  "answered": "12/12 = 100.0% [75.7, 100.0]",
+  "first click inside the target": "3/12 = 25.0% [8.9, 53.2]",
+  "first click after speech end, median s": 1.9653573551177956,
+  "median prefill ms": 293.8264469994465,
+  "median generate ms": 96.97375550058496,
+  "per case": {
+   "cancel": "0/3 = 0.0% [0.0, 56.2]",
+   "help": "0/3 = 0.0% [0.0, 56.2]",
+   "ok": "0/3 = 0.0% [0.0, 56.2]",
+   "submit": "3/3 = 100.0% [43.8, 100.0]"
+  }
+ },
+ "v3b": {
+  "n": 12,
+  "answered": "12/12 = 100.0% [75.7, 100.0]",
+  "first click inside the target": "12/12 = 100.0% [75.7, 100.0]",
+  "first click after speech end, median s": 1.9884593982696543,
+  "median prefill ms": 257.628534000105,
+  "median generate ms": 87.101901499409,
+  "per case": {
+   "cancel": "3/3 = 100.0% [43.8, 100.0]",
+   "help": "3/3 = 100.0% [43.8, 100.0]",
+   "ok": "3/3 = 100.0% [43.8, 100.0]",
+   "submit": "3/3 = 100.0% [43.8, 100.0]"
+  }
+ }
+}

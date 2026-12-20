@@ -1,0 +1,30 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Documents</title><link rel="stylesheet" href="/static/base.css"><script src="/static/world.js"></script></head>
+<body><header><h1 data-i="title"></h1></header><main style="max-width:900px" id="main"></main>
+<script>
+const D = { en: { title: "Service agreement", sec: "Section", accept: "Accept", accepted: "Accepted.", users: "Team members", delete: "Delete", name: "Name", role: "Role",
+    body: "This section describes the terms that apply to the use of the service. The provider may update these terms from time to time. Continued use of the service means that you agree to the updated terms. Please read each section carefully before you continue.",
+    roles: ["Engineer", "Designer", "Manager", "Analyst"] },
+  zh: { title: "服务协议", sec: "第", accept: "同意", accepted: "已同意。", users: "团队成员", delete: "删除", name: "姓名", role: "职位",
+    body: "本节说明使用本服务时适用的条款。服务提供方可能不时更新这些条款。继续使用本服务即表示你同意更新后的条款。请在继续之前仔细阅读每一节。",
+    roles: ["工程师", "设计师", "经理", "分析师"] } };
+W.apply(D);
+const T = W.t(D), main = document.getElementById("main");
+let accepted = false; let users = [];
+if (W.q.get("view") === "table") {
+  const names = W.lang === "zh" ? ["张伟","王芳","李娜","刘洋","陈静","杨磊","赵敏","黄强","周婷","吴刚","徐丽","孙杰","马超","朱琳","胡斌","郭靖","何莉","高峰","林涛","罗玲","梁辉","宋佳","唐亮","韩雪"] : ["Alice","Bob","Carol","David","Emma","Frank","Grace","Henry","Irene","Jack","Karen","Leo","Maria","Nick","Olivia","Peter","Quinn","Rachel","Steve","Tina","Uma","Victor","Wendy","Xavier"];
+  users = names.map((n, i) => ({ name: n, role: T.roles[i % 4] }));
+  const draw = () => {
+    main.innerHTML = `<h2>${T.users}</h2><table style="width:100%;border-collapse:collapse"><thead><tr><th align=left>${T.name}</th><th align=left>${T.role}</th><th></th></tr></thead><tbody id="rows"></tbody></table>`;
+    const rows = document.getElementById("rows");
+    users.forEach((u, i) => { const tr = document.createElement("tr"); tr.style.borderTop = "1px solid #dadce0"; tr.innerHTML = `<td style="padding:8px 4px">${u.name}</td><td>${u.role}</td><td align=right></td>`;
+      const b = document.createElement("button"); b.className = "danger"; b.style.padding = "6px 16px"; b.textContent = T.delete; b.dataset.r = "del_" + u.name; b.onclick = () => { users.splice(i, 1); draw(); W.report(); }; tr.lastChild.appendChild(b); rows.appendChild(tr); });
+  };
+  draw();
+} else {
+  for (let i = 1; i <= 9; i++) { const s = document.createElement("section"); s.innerHTML = `<h2>${W.lang === "zh" ? T.sec + i + "条" : T.sec + " " + i}</h2><p>${T.body}</p><p>${T.body}</p>`; main.appendChild(s); }
+  const row = document.createElement("div"); row.className = "row"; row.style.cssText = "margin:24px 0 80px";
+  const b = document.createElement("button"); b.textContent = T.accept; b.dataset.r = "accept"; b.onclick = () => { accepted = true; row.appendChild(Object.assign(document.createElement("span"), { textContent: T.accepted })); W.report(); };
+  row.appendChild(b); main.appendChild(row);
+}
+W.extra = () => ({ accepted, users: users.map((u) => u.name) });
+</script></body></html>

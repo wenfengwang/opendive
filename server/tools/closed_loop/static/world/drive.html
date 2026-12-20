@@ -1,0 +1,297 @@
+<!doctype html><html data-app="drive"><head><meta charset="utf-8"><title>Drive</title>
+<link rel="stylesheet" href="kit.css"><script src="icons.js"></script><script src="kit.js"></script>
+<style>
+body { background: #f8fafd; }
+body.dark { background: #1b1c1f; }
+#app { display: flex; flex-direction: column; height: 100%; }
+.topbar { border: 0; }
+.brand .logo { color: #f29900; }
+#search { width: 640px; background: #e9eef6; }
+body.dark #search { background: #2c2f35; }
+.main { flex: 1; display: flex; min-height: 0; }
+#side { width: 240px; flex: none; padding: 4px 12px; }
+.newb { height: 52px; border-radius: 16px; background: var(--panel); box-shadow: 0 1px 3px rgba(0,0,0,.3); display: inline-flex; align-items: center; gap: 10px; padding: 0 20px 0 16px; font-weight: 500; margin: 6px 0 14px; }
+.newb:hover { background: #edf2fa; }
+.nv { height: 32px; border-radius: 16px; display: flex; align-items: center; gap: 14px; padding: 0 14px; cursor: pointer; }
+.nv:hover { background: #e9eaed; }
+body.dark .nv:hover { background: #2c2d31; }
+.nv.on { background: #c2e7ff; font-weight: 600; }
+body.dark .nv.on { background: #004a77; }
+.quota { margin: 14px 14px 0; font-size: 12px; color: var(--muted); }
+.quota .bar { height: 4px; border-radius: 2px; background: #dadce0; margin: 6px 0; overflow: hidden; }
+.quota .bar div { height: 100%; background: #f29900; width: 75%; }
+#pane { flex: 1; min-width: 0; background: var(--panel); border-radius: 16px; margin: 0 16px 12px 0; display: flex; flex-direction: column; overflow: hidden; }
+.ph { display: flex; align-items: center; gap: 6px; padding: 12px 16px 6px 20px; font-size: 20px; flex: none; }
+.crumb { padding: 2px 8px; border-radius: 16px; cursor: pointer; }
+.crumb:hover { background: var(--hover); }
+.chips { display: flex; gap: 8px; padding: 4px 20px 10px; flex: none; }
+.chips span { height: 30px; border: 1px solid #747775; border-radius: 8px; display: flex; align-items: center; gap: 6px; padding: 0 10px; font-size: 13px; }
+.selbar { height: 40px; margin: 4px 16px 10px; border-radius: 20px; background: #edf2fa; display: flex; align-items: center; gap: 2px; padding: 0 6px; flex: none; }
+body.dark .selbar { background: #2c2f35; }
+.thead { display: grid; grid-template-columns: 40px 1fr 180px 170px 110px 120px; align-items: center; height: 40px; border-bottom: 1px solid var(--line); padding: 0 12px; font-weight: 500; font-size: 13px; flex: none; }
+.thead span { cursor: pointer; display: flex; align-items: center; gap: 4px; }
+#list { flex: 1; }
+.rw { display: grid; grid-template-columns: 40px 1fr 180px 170px 110px 120px; align-items: center; height: 44px; border-bottom: 1px solid var(--line); padding: 0 12px; cursor: default; position: relative; }
+.rw:hover { background: #f0f4f9; }
+body.dark .rw:hover { background: #2c2d31; }
+.rw.sel { background: #c2e7ff; }
+body.dark .rw.sel { background: #004a77; }
+.rw .nm { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.rw .ck { opacity: 0; }
+.rw:hover .ck, .rw.sel .ck { opacity: 1; }
+.rw .acts { display: flex; justify-content: flex-end; opacity: 0; }
+.rw:hover .acts { opacity: 1; }
+.fic { width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; flex: none; }
+.upl { position: fixed; right: 24px; bottom: 0; width: 360px; background: var(--panel); border-radius: 12px 12px 0 0; box-shadow: 0 4px 20px rgba(0,0,0,.3); z-index: 30; }
+.upl .h { background: #f2f6fc; border-radius: 12px 12px 0 0; padding: 12px 16px; display: flex; align-items: center; font-weight: 500; }
+body.dark .upl .h { background: #303134; }
+.upl .it { display: flex; align-items: center; gap: 10px; padding: 10px 16px; }
+.prog { height: 4px; border-radius: 2px; background: #dadce0; overflow: hidden; flex: 1; }
+.prog div { height: 100%; background: #0b57d0; }
+#preview { position: fixed; inset: 0; background: rgba(0,0,0,.85); z-index: 80; display: flex; flex-direction: column; color: #fff; }
+#preview .ph2 { height: 56px; display: flex; align-items: center; gap: 12px; padding: 0 16px; }
+#preview .ph2 .ib { color: #fff; }
+#preview .bd { flex: 1; display: flex; align-items: center; justify-content: center; }
+.mvl { max-height: 260px; overflow: auto; border: 1px solid var(--line); border-radius: 6px; margin-top: 8px; }
+.mvl .fo { display: flex; align-items: center; gap: 10px; padding: 8px 12px; cursor: pointer; }
+.mvl .fo:hover { background: var(--hover); }
+</style></head>
+<body>
+<div id="app">
+  <div class="topbar">
+    <button class="ib" data-r="menu">__menu__</button>
+    <div class="brand"><span class="logo">__cloud__</span><b data-t="brand"></b></div>
+    <label class="searchbox" id="search" data-r="search_box"><span>__search__</span><input id="q" data-r="search" autocomplete="off"><button class="ib sm" data-r="search_opts">__sliders__</button></label>
+    <div class="grow"></div><button class="ib" data-r="help">__help__</button><button class="ib" data-r="settings">__settings__</button><button class="ib" data-r="apps">__grid__</button><span id="me"></span>
+  </div>
+  <div id="bannerbox"></div>
+  <div class="main"><nav id="side" class="scroll" data-scroll="side"></nav><section id="pane"></section></div>
+</div>
+<div id="upl"></div>
+<div id="preview" hidden></div>
+<script>
+const D = {
+  en: { brand: "Drive", search: "Search in Drive", new: "New", newFolder: "New folder", upload: "File upload", folderUpload: "Folder upload", gdoc: "Docs", gsheet: "Sheets", my: "My Drive", shared: "Shared with me", recent: "Recent", starred: "Starred", trash: "Trash",
+    storage: "11.2 GB of 15 GB used", getMore: "Get more storage", name: "Name", owner: "Owner", modified: "Last modified", size: "File size", me: "me", selected: "selected", type: "Type", people: "People", modifiedC: "Modified",
+    open: "Open", download: "Download", rename: "Rename", copy: "Make a copy", share: "Share", move: "Move", star: "Add to starred", unstar: "Remove from starred", info: "File information", remove: "Move to trash", restore: "Restore", forever: "Delete forever",
+    emptyTrash: "Empty trash", emptyQ: "Delete forever?", emptyD: "All items in the trash will be deleted forever and you won't be able to restore them.", cancel: "Cancel", ok: "OK", create: "Create", untitled: "Untitled folder",
+    moved: "moved to", trashed: "Moved to trash", restored: "Restored", undo: "Undo", deleted: "Deleted forever", copied: "Link copied", renamed: "Renamed", moveT: "Move", moveHere: "Move", results: "Search results", noResults: "No results",
+    trashNote: "Items in trash are deleted forever after 30 days", empty: "Drop files here", uploading: "Uploading {n} items", uploaded: "{n} uploads complete", bannerT: "You've used 75% of your storage. Get more space for photos, files and backups.", bannerB: "Get storage", noUpload: "Uploads from this computer are turned off by your admin.", copyOf: "Copy of" },
+  zh: { brand: "云盘", search: "在云盘中搜索", new: "新建", newFolder: "新建文件夹", upload: "上传文件", folderUpload: "上传文件夹", gdoc: "文档", gsheet: "表格", my: "我的云盘", shared: "与我共享", recent: "最近使用", starred: "已加星标", trash: "回收站",
+    storage: "已使用 11.2 GB，共 15 GB", getMore: "获取更多存储空间", name: "名称", owner: "所有者", modified: "上次修改时间", size: "文件大小", me: "我", selected: "项已选择", type: "类型", people: "人员", modifiedC: "修改时间",
+    open: "打开", download: "下载", rename: "重命名", copy: "创建副本", share: "共享", move: "移动", star: "添加到已加星标", unstar: "从已加星标中移除", info: "文件信息", remove: "移到回收站", restore: "恢复", forever: "永久删除",
+    emptyTrash: "清空回收站", emptyQ: "永久删除？", emptyD: "回收站中的所有内容都将被永久删除，且无法恢复。", cancel: "取消", ok: "确定", create: "创建", untitled: "无标题文件夹",
+    moved: "已移至", trashed: "已移到回收站", restored: "已恢复", undo: "撤消", deleted: "已永久删除", copied: "链接已复制", renamed: "已重命名", moveT: "移动", moveHere: "移动", results: "搜索结果", noResults: "无结果",
+    trashNote: "回收站中的内容会在 30 天后被永久删除", empty: "将文件拖放到此处", uploading: "正在上传 {n} 项", uploaded: "{n} 项上传完毕", bannerT: "你已使用 75% 的存储空间。获取更多空间来存放照片、文件和备份。", bannerB: "获取存储空间", noUpload: "管理员已关闭从本机上传。", copyOf: "副本" },
+};
+const T = D[K.lang] || D.en;
+document.querySelectorAll("[data-t]").forEach((el) => (el.textContent = T[el.dataset.t]));
+document.body.innerHTML = document.body.innerHTML.replace(/__(\w+)__/g, (_, n) => K.icon(n, n === "cloud" ? 28 : 20));
+const $ = (s) => document.querySelector(s);
+const S = { section: "my", folder: "root", sel: [], query: "", sort: { key: "name", dir: 1 }, preview: null, banner: K.q.get("drivebanner") !== "0", upload: null, rename: null, nf: null, move: null, menuFor: null };
+let F = [], seq = 1;
+const file = (id) => F.find((f) => f.id === id);
+const ICON = { folder: ["folder", "#5f6368"], doc: ["doc", "#4285f4"], sheet: ["sheet", "#188038"], pdf: ["file", "#d93025"], image: ["image", "#d93025"], video: ["film", "#d93025"], zip: ["zip", "#5f6368"], slides: ["present", "#f29900"] };
+const ficon = (f) => { const [i, c] = ICON[f.kind] || ["file", "#5f6368"]; return `<span class="fic" style="color:${c}">${K.icon(i, 20)}</span>`; };
+const pathTo = (id) => { const out = []; let f = file(id); while (f && f.parent !== "root" && f.parent !== "shared") { f = file(f.parent); if (f) out.unshift(f.id); } return out; };
+const fmtDate = (iso) => (iso.slice(0, 10) === K.today ? K.hm(iso.slice(11, 16)) : iso.slice(0, 4) === "2026" ? K.md(iso.slice(0, 10)) : (K.zh ? `${iso.slice(0, 4)}年${K.md(iso.slice(0, 10))}` : `${K.md(iso.slice(0, 10))}, ${iso.slice(0, 4)}`));
+const bytes = (s) => { if (!s) return 0; const [n, u] = s.split(" "); return Number(n) * { KB: 1e3, MB: 1e6, GB: 1e9 }[u]; };
+function items() {
+  let list;
+  if (S.section === "trash") list = F.filter((f) => f.trashed && !f.gone);
+  else if (S.section === "search") { const q = S.query.toLowerCase(); list = F.filter((f) => !f.trashed && !f.gone && f.name.toLowerCase().includes(q)); }
+  else if (S.section === "starred") list = F.filter((f) => f.starred && !f.trashed && !f.gone);
+  else if (S.section === "recent") list = F.filter((f) => !f.trashed && !f.gone && f.kind !== "folder").sort((a, b) => (a.modified < b.modified ? 1 : -1)).slice(0, 12);
+  else if (S.section === "shared") list = F.filter((f) => f.parent === "shared" && !f.trashed && !f.gone);
+  else list = F.filter((f) => f.parent === S.folder && !f.trashed && !f.gone);
+  if (S.section === "recent") return list;
+  const k = S.sort.key, d = S.sort.dir;
+  const cmp = (a, b) => (k === "modified" ? (a.modified < b.modified ? -1 : 1) : k === "size" ? bytes(a.size) - bytes(b.size) : a.name.localeCompare(b.name, K.zh ? "zh-Hans-CN" : "en", { numeric: true }));
+  return [...list.filter((f) => f.kind === "folder").sort((a, b) => cmp(a, b) * d), ...list.filter((f) => f.kind !== "folder").sort((a, b) => cmp(a, b) * d)];
+}
+function side() {
+  const nv = (k, ic) => `<div class="nv ${S.section === k ? "on" : ""}" data-r="nav_${k}" data-act="section" data-arg="${k}">${K.icon(ic, 18)}${T[k]}</div>`;
+  $("#side").innerHTML = `<button class="newb" data-r="new_btn" data-act="newMenu">${K.icon("plus", 22)}${T.new}</button>${nv("my", "drive")}${nv("shared", "users")}${nv("recent", "clock")}${nv("starred", "star")}${nv("trash", "trash")}
+    <div class="quota"><div class="bar"><div></div></div>${T.storage}<button class="btn" style="margin-top:10px;border-radius:18px;color:var(--accent)" data-r="storage_btn" data-act="noop">${T.getMore}</button></div>`;
+}
+function header() {
+  if (S.section === "my") {
+    const crumbs = ["root", ...pathTo(S.folder === "root" ? null : S.folder), ...(S.folder === "root" ? [] : [S.folder])];
+    return `<div class="ph">${crumbs.map((id, i) => `${i ? K.icon("right", 16) : ""}<span class="crumb" data-r="crumb_${id}" data-act="openFolder" data-arg="${id}">${K.esc(id === "root" ? T.my : file(id).name)}</span>`).join("")}<span class="grow"></span>
+      <button class="ib" data-r="view_toggle" data-act="noop">${K.icon("grid", 18)}</button><button class="ib" data-r="info_btn" data-act="noop">${K.icon("info", 18)}</button></div>`;
+  }
+  return `<div class="ph"><span style="padding:2px 8px">${S.section === "search" ? `${T.results}: ${K.esc(S.query)}` : T[S.section]}</span><span class="grow"></span>
+    ${S.section === "trash" && items().length ? `<button class="btn" style="border-radius:18px" data-r="empty_trash" data-act="emptyTrash">${T.emptyTrash}</button>` : ""}</div>`;
+}
+function rowHtml(f) {
+  const sel = S.sel.includes(f.id);
+  const owner = f.owner === "me" ? T.me : K.person(f.owner) ? K.person(f.owner).name : f.owner;
+  const acts = S.section === "trash" ? `<button class="ib sm tip" data-tip="${T.restore}" data-r="restore_${f.id}" data-act="restore" data-arg="${f.id}">${K.icon("undo", 16)}</button><button class="ib sm tip" data-tip="${T.forever}" data-r="forever_${f.id}" data-act="forever" data-arg="${f.id}">${K.icon("trash", 16)}</button>`
+    : `<button class="ib sm tip" data-tip="${T.share}" data-r="h_share_${f.id}" data-act="share" data-arg="${f.id}">${K.icon("userplus", 16)}</button><button class="ib sm tip" data-tip="${T.download}" data-r="h_dl_${f.id}" data-act="noop">${K.icon("download", 16)}</button>
+      <button class="ib sm tip" data-tip="${T.rename}" data-r="h_rename_${f.id}" data-act="rename" data-arg="${f.id}">${K.icon("pencil", 16)}</button><button class="ib sm tip" data-tip="${f.starred ? T.unstar : T.star}" data-r="h_star_${f.id}" data-act="star" data-arg="${f.id}">${K.icon("star", 16, f.starred ? 'fill="#f4b400" stroke="#f4b400"' : "")}</button>`;
+  return `<div class="rw ${sel ? "sel" : ""}" data-r="row_${f.id}" data-row="${f.id}"><span class="cb ck ${sel ? "on" : ""}" data-r="chk_${f.id}" data-act="check" data-arg="${f.id}">${sel ? K.icon("check", 12) : ""}</span>
+    <span class="nm">${ficon(f)}<span class="ellipsis">${K.esc(f.name)}</span>${f.shared.length || f.access === "link" ? `<span class="muted">${K.icon("users", 14)}</span>` : ""}${f.starred ? `<span style="color:#f4b400">${K.icon("star", 13, 'fill="#f4b400"')}</span>` : ""}</span>
+    <span class="row small" style="gap:8px">${K.avatar(owner === T.me ? K.me.name : owner, "sm")}${K.esc(owner)}</span><span class="small">${fmtDate(f.modified)}</span><span class="small">${f.kind === "folder" ? "—" : f.size}</span>
+    <span class="acts">${acts}<button class="ib sm" data-r="h_more_${f.id}" data-act="more" data-arg="${f.id}">${K.icon("morev", 16)}</button></span></div>`;
+}
+function pane() {
+  const list = items();
+  S.list = list.map((f) => f.id);
+  const keep = $("#list") ? $("#list").scrollTop : 0;
+  const sortI = (k) => (S.sort.key === k ? K.icon(S.sort.dir > 0 ? "up" : "down", 14) : "");
+  const bar = S.sel.length ? `<div class="selbar"><button class="ib sm" data-r="clear_sel" data-act="clearSel">${K.icon("x", 16)}</button><span style="margin:0 10px">${S.sel.length} ${T.selected}</span>
+    <button class="ib sm tip" data-tip="${T.share}" data-r="tb_share" data-act="share" data-arg="${S.sel[0]}">${K.icon("userplus", 16)}</button><button class="ib sm" data-r="tb_download" data-act="noop">${K.icon("download", 16)}</button>
+    <button class="ib sm tip" data-tip="${T.move}" data-r="tb_move" data-act="moveDlg" data-arg="${S.sel[0]}">${K.icon("folder", 16)}</button><button class="ib sm tip" data-tip="${T.remove}" data-r="tb_trash" data-act="trashSel">${K.icon("trash", 16)}</button>
+    <button class="ib sm" data-r="tb_link" data-act="copyLink" data-arg="${S.sel[0]}">${K.icon("link", 16)}</button><button class="ib sm" data-r="tb_more" data-act="more" data-arg="${S.sel[0]}">${K.icon("morev", 16)}</button></div>`
+    : `<div class="chips"><span data-r="chip_type">${T.type} ${K.icon("down", 12)}</span><span data-r="chip_people">${T.people} ${K.icon("down", 12)}</span><span data-r="chip_modified">${T.modifiedC} ${K.icon("down", 12)}</span></div>`;
+  $("#pane").innerHTML = header() + bar + (S.section === "trash" ? `<div class="small muted" style="padding:0 20px 8px">${T.trashNote}</div>` : "") +
+    `<div class="thead"><span></span><span data-r="sort_name" data-act="sort" data-arg="name">${T.name} ${sortI("name")}</span><span>${T.owner}</span><span data-r="sort_modified" data-act="sort" data-arg="modified">${T.modified} ${sortI("modified")}</span><span data-r="sort_size" data-act="sort" data-arg="size">${T.size} ${sortI("size")}</span><span></span></div>
+    <div id="list" class="scroll" data-scroll="list" data-r="list">${S.loading ? `<div class="loading"><div class="spinner"></div></div>` : list.length ? list.map(rowHtml).join("") : `<div class="muted" style="padding:40px;text-align:center">${S.section === "search" ? T.noResults : T.empty}</div>`}</div>`;
+  $("#list").scrollTop = keep;
+}
+function banner() {
+  $("#bannerbox").innerHTML = S.banner ? `<div class="banner" data-r="banner" style="margin:0 16px 8px;border-radius:8px;border:0">${K.icon("cloud", 18)}<span class="grow">${T.bannerT}</span><button class="btn" data-r="banner_get" data-act="noop">${T.bannerB}</button><button class="ib sm" data-r="banner_close" data-act="closeBanner">${K.icon("x", 16)}</button></div>` : "";
+}
+function uploads() {
+  const u = S.upload;
+  if (!u) { $("#upl").innerHTML = ""; return; }
+  const pct = Math.min(100, Math.round(((K.vt() - u.start) / (u.end - u.start)) * 100));
+  const done = K.vt() >= u.end;
+  $("#upl").innerHTML = `<div class="upl" data-r="uploads"><div class="h"><span class="grow">${(done ? T.uploaded : T.uploading).replace("{n}", u.names.length)}</span><button class="ib sm" data-r="upl_close" data-act="closeUploads">${K.icon("x", 16)}</button></div>
+    ${u.names.map((n) => `<div class="it">${K.icon("file", 18)}<span class="grow ellipsis">${K.esc(n)}</span>${done ? `<span style="color:#188038">${K.icon("check", 18)}</span>` : `<div class="prog" style="max-width:90px"><div style="width:${Math.max(0, pct)}%"></div></div>`}</div>`).join("")}</div>`;
+}
+const render = () => { side(); pane(); banner(); uploads(); K.report(); };
+async function go(fn, wait = 250) { S.sel = []; fn(); S.loading = true; render(); await K.wait(wait); S.loading = false; render(); }
+function openItem(id) {
+  const f = file(id);
+  if (f.kind === "folder") { go(() => { S.section = "my"; S.folder = id; }); return; }
+  S.preview = id;
+  const pv = $("#preview");
+  pv.hidden = false;
+  pv.innerHTML = `<div class="ph2"><button class="ib" data-r="pv_close" data-act="closePreview">${K.icon("back", 20)}</button>${ficon(f)}<b class="grow">${K.esc(f.name)}</b><button class="ib" data-r="pv_download" data-act="noop">${K.icon("download", 20)}</button><button class="ib" data-r="pv_more" data-act="noop">${K.icon("morev", 20)}</button></div>
+    <div class="bd" data-r="pv_body"><div style="width:560px;height:380px;border-radius:6px;background:${f.kind === "image" ? "linear-gradient(160deg,#7fb3d5,#2e86c1 45%,#1d8348 46%,#145a32)" : "#fff"};color:#333;padding:30px">${f.kind === "image" ? "" : `<h2>${K.esc(f.name)}</h2><div class="skel"></div><div class="skel" style="width:70%"></div><div class="skel"></div>`}</div></div>`;
+  K.report();
+}
+function moveDialog(id) {
+  const f = file(id);
+  S.move = { id, at: f.parent === "shared" ? "root" : f.parent };
+  const draw = () => {
+    const at = S.move.at;
+    const kids = F.filter((x) => x.kind === "folder" && x.parent === at && !x.trashed && !x.gone && x.id !== id);
+    K.dlg.el.querySelector(".dbody").innerHTML = `<div class="small muted">${T.moveT} “${K.esc(f.name)}”</div>
+      <div class="row" style="gap:6px;margin-top:12px">${at !== "root" ? `<button class="ib sm" data-r="mv_back" data-mv="${file(at).parent}">${K.icon("back", 16)}</button>` : ""}<b>${K.esc(at === "root" ? T.my : file(at).name)}</b></div>
+      <div class="mvl" data-scroll="mv_list" data-r="mv_list">${kids.map((k) => `<div class="fo" data-r="mv_${k.id}" data-mv="${k.id}">${K.icon("folder", 18)}<span class="grow">${K.esc(k.name)}</span>${K.icon("right", 16)}</div>`).join("") || `<div class="muted small" style="padding:12px">—</div>`}</div>`;
+    K.report();
+  };
+  const dlg = K.dialog({ title: `${T.moveT} “${K.esc(f.name)}”`, r: "move", width: 460, html: "", buttons: [{ label: T.cancel, r: "mv_cancel", cancel: true }, { label: T.moveHere, r: "mv_here", kind: "primary", onClick: () => {
+    const to = S.move.at;
+    if (to !== f.parent) { const from = f.parent; f.parent = to; f.modified = K.now().toISOString().slice(0, 16); S.sel = []; render(); K.snack(`${K.esc(f.name)} ${T.moved} ${K.esc(to === "root" ? T.my : file(to).name)}`, { action: T.undo, onAction: () => { f.parent = from; render(); } }); }
+  } }], onClose: () => { S.move = null; } });
+  dlg.addEventListener("click", (e) => { const m = e.target.closest("[data-mv]"); if (m) { S.move.at = m.dataset.mv; draw(); } });
+  draw();
+}
+function renameDialog(id) {
+  const f = file(id);
+  S.rename = { id };
+  K.dialog({ title: T.rename, r: "rename", width: 400, html: `<input class="field" id="rn_input" data-r="rn_input" autocomplete="off">`, buttons: [{ label: T.cancel, r: "rn_cancel", cancel: true }, { label: T.ok, r: "rn_ok", kind: "primary", onClick: () => {
+    const v = $("#rn_input").value.trim(); if (v && v !== f.name) { f.name = v; f.modified = K.now().toISOString().slice(0, 16); render(); K.snack(T.renamed); } } }], onClose: () => { S.rename = null; } });
+  const i = $("#rn_input");
+  i.value = f.name;
+  const dot = f.kind === "folder" || !f.name.includes(".") ? f.name.length : f.name.lastIndexOf(".");
+  setTimeout(() => { i.focus(); i.setSelectionRange(0, dot); K.report(); }, 0);
+  i.addEventListener("keydown", (e) => { if (e.key === "Enter") K.dlg.el.querySelector('[data-r="rn_ok"]').click(); });
+}
+function newFolder() {
+  S.nf = {};
+  K.dialog({ title: T.newFolder, r: "new_folder", width: 400, html: `<input class="field" id="nf_input" data-r="nf_input" autocomplete="off">`, buttons: [{ label: T.cancel, r: "nf_cancel", cancel: true }, { label: T.create, r: "nf_create", kind: "primary", onClick: () => {
+    const v = $("#nf_input").value.trim() || T.untitled; const parent = S.section === "my" ? S.folder : "root";
+    F.push({ id: `nf${seq++}`, parent, kind: "folder", name: v, owner: "me", modified: K.now().toISOString().slice(0, 16), size: "", starred: false, trashed: false, shared: [], access: "restricted" }); render(); } }], onClose: () => { S.nf = null; } });
+  const i = $("#nf_input");
+  i.value = T.untitled;
+  setTimeout(() => { i.focus(); i.select(); K.report(); }, 0);
+  i.addEventListener("keydown", (e) => { if (e.key === "Enter") K.dlg.el.querySelector('[data-r="nf_create"]').click(); });
+}
+function trash(ids) {
+  ids.forEach((id) => { const f = file(id); f.trashed = true; f.trashedAt = K.now().toISOString().slice(0, 16); });
+  S.sel = []; render();
+  K.snack(ids.length > 1 ? `${ids.length} ${T.trashed}` : `${T.trashed}`, { action: T.undo, onAction: () => { ids.forEach((id) => (file(id).trashed = false)); render(); } });
+}
+const ACT = {
+  section: (k) => go(() => { S.section = k; if (k === "my") S.folder = "root"; }),
+  openFolder: (id) => go(() => { S.section = "my"; S.folder = id; }),
+  newMenu: (_, e) => K.menu(e.target.closest("[data-act]"), [{ r: "new_folder", icon: "folderplus", label: T.newFolder, onClick: () => newFolder() }, "-", { r: "new_upload", icon: "upload", label: T.upload, onClick: () => K.snack(T.noUpload) },
+    { r: "new_folderup", icon: "upload", label: T.folderUpload, onClick: () => K.snack(T.noUpload) }, "-", { r: "new_doc", icon: "doc", label: T.gdoc, onClick: () => K.open("docs") }, { r: "new_sheet", icon: "sheet", label: T.gsheet, onClick: () => K.open("sheet") }], { r: "new_menu" }),
+  check: (id) => { S.sel = S.sel.includes(id) ? S.sel.filter((x) => x !== id) : [...S.sel, id]; render(); },
+  clearSel: () => { S.sel = []; render(); },
+  star: (id) => { const f = file(id); f.starred = !f.starred; render(); },
+  rename: (id) => renameDialog(id),
+  share: (id) => { const f = file(id); K.share({ name: f.name, people: f.shared, access: f.access, url: `https://drive.northwind.io/file/${f.id}`, onDone: (people, access) => { f.shared = people; f.access = access; render(); } }); },
+  copyLink: (id) => { K.copy(`https://drive.northwind.io/file/${id}`); K.snack(T.copied); },
+  moveDlg: (id) => moveDialog(id),
+  trashSel: () => trash([...S.sel]),
+  more: (id, e) => {
+    const f = file(id);
+    S.menuFor = id;
+    const a = e.target.closest("[data-act]");
+    K.menu(a, S.section === "trash" ? [{ r: "cm_restore", icon: "undo", label: T.restore, onClick: () => ACT.restore(id) }, { r: "cm_forever", icon: "trash", label: T.forever, onClick: () => ACT.forever(id) }] : [
+      { r: "cm_open", icon: "eye", label: T.open, onClick: () => openItem(id) }, { r: "cm_download", icon: "download", label: T.download, onClick: () => {} }, { r: "cm_rename", icon: "pencil", label: T.rename, onClick: () => renameDialog(id) },
+      { r: "cm_copy", icon: "copy", label: T.copy, onClick: () => { F.push({ ...f, id: `cp${seq++}`, name: `${T.copyOf} ${f.name}`, shared: [], starred: false, modified: K.now().toISOString().slice(0, 16) }); render(); } }, "-",
+      { r: "cm_share", icon: "userplus", label: T.share, onClick: () => ACT.share(id) }, { r: "cm_move", icon: "folder", label: T.move, onClick: () => moveDialog(id) },
+      { r: "cm_star", icon: "star", label: f.starred ? T.unstar : T.star, onClick: () => ACT.star(id) }, { r: "cm_info", icon: "info", label: T.info, onClick: () => {} }, "-",
+      { r: "cm_trash", icon: "trash", label: T.remove, onClick: () => trash([id]) }], { r: "item_menu", align: "right" });
+  },
+  restore: (id) => { const f = file(id); f.trashed = false; render(); K.snack(T.restored); },
+  forever: (id) => { file(id).gone = true; render(); K.snack(T.deleted); },
+  emptyTrash: () => K.dialog({ title: T.emptyQ, html: T.emptyD, r: "empty_trash", buttons: [{ label: T.cancel, r: "et_cancel", cancel: true }, { label: T.forever, r: "et_ok", kind: "primary", onClick: () => { F.filter((f) => f.trashed).forEach((f) => (f.gone = true)); render(); } }] }),
+  sort: (k) => { S.sort = { key: k, dir: S.sort.key === k ? -S.sort.dir : k === "name" ? 1 : -1 }; render(); },
+  closePreview: () => { S.preview = null; $("#preview").hidden = true; K.report(); },
+  closeBanner: () => { S.banner = false; render(); },
+  closeUploads: () => { if (S.upload && K.vt() >= S.upload.end) { S.upload = null; render(); } },
+  noop: () => {},
+};
+document.addEventListener("click", (e) => {
+  const a = e.target.closest("[data-act]");
+  if (a) { e.stopPropagation(); ACT[a.dataset.act](a.dataset.arg, e); K.report(); return; }
+  const r = e.target.closest("[data-row]");
+  if (r && e.detail >= 2) { openItem(r.dataset.row); return; }
+  if (r && !(S.sel.length === 1 && S.sel[0] === r.dataset.row)) { S.sel = [r.dataset.row]; render(); }
+});
+$("#q").addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.value.trim()) { const v = e.target.value.trim(); go(() => { S.section = "search"; S.query = v; }, 400); } });
+document.addEventListener("keydown", (e) => {
+  if (K.editable(document.activeElement) || K.dlg) return;
+  if (e.key === "Escape" && S.preview) ACT.closePreview();
+  else if (e.key === "Enter" && S.sel.length === 1) openItem(S.sel[0]);
+  else if ((e.key === "Delete" || e.key === "#") && S.sel.length) trash([...S.sel]);
+  else if (e.key === "F2" && S.sel.length === 1) { e.preventDefault(); renameDialog(S.sel[0]); }
+  K.report();
+});
+K.blockers = () => (S.banner ? [] : []);
+K.state = () => ({
+  section: S.section, folder: S.folder, sel: [...S.sel], list: S.list || [], query: S.query, qtext: $("#q").value, sort: { ...S.sort }, preview: S.preview, loading: !!S.loading, banner: S.banner, menuFor: K.menuOpen ? S.menuFor : null,
+  files: Object.fromEntries(F.filter((f) => !f.gone).map((f) => [f.id, { name: f.name, parent: f.parent, kind: f.kind, starred: f.starred, trashed: f.trashed, shared: f.shared.map((p) => ({ ...p })), access: f.access }])),
+  gone: F.filter((f) => f.gone).map((f) => f.id), rename: S.rename && { id: S.rename.id, text: $("#rn_input") ? $("#rn_input").value : "" }, nf: S.nf && { text: $("#nf_input") ? $("#nf_input").value : "" },
+  move: S.move, upload: S.upload && { names: S.upload.names, done: K.vt() >= S.upload.end },
+});
+K.api = {
+  files: () => F.filter((f) => !f.trashed && !f.gone).map((f) => ({ ...f })),
+  folders: () => [{ id: "root", path: T.my }, ...F.filter((f) => f.kind === "folder" && !f.trashed && !f.gone && f.parent !== "shared").map((f) => ({ id: f.id, path: [T.my, ...pathTo(f.id).map((x) => file(x).name), f.name].join(" / ") }))],
+  add: (x) => { F.push({ id: `sv${seq++}`, owner: "me", modified: K.now().toISOString().slice(0, 16), starred: false, trashed: false, shared: [], access: "restricted", ...x }); render(); },
+};
+K.start(async () => {
+  await K.people();
+  F = (await K.data("drive")).files;
+  $("#me").innerHTML = K.avatar(K.me.name);
+  $("#q").placeholder = T.search;
+  const up = K.q.get("upload");
+  if (up) {
+    S.upload = { start: -2000, end: Number(up) * 1000, names: ["scan-001.pdf", "scan-002.pdf"] };
+    K.at(S.upload.end, () => { for (const n of S.upload.names) F.push({ id: n.replace(/\W/g, "_"), parent: "root", kind: "pdf", name: n, owner: "me", modified: K.now().toISOString().slice(0, 16), size: "1.1 MB", starred: false, trashed: false, shared: [], access: "restricted" }); render(); });
+    setInterval(() => { if (S.upload && K.vt() < S.upload.end + 500) uploads(); }, 300);
+  }
+  if (K.q.get("drivefolder")) S.folder = K.q.get("drivefolder");
+  const setup = K.q.get("drivesetup");
+  if (setup && setup.startsWith("trash:")) K.at(-1500, () => trash([setup.slice(6)]));
+  render();
+});
+</script>
+</body></html>

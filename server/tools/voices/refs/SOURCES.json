@@ -1,0 +1,122 @@
+[
+ {
+  "file": "design-sichuan-f.flac",
+  "group": "sichuan",
+  "lang": "zh",
+  "text": "我今天下午要去银行办点事，顺便把上个月的账单也交了。",
+  "clip": null,
+  "speaker": null,
+  "gender": "female",
+  "seconds": 8.24,
+  "source": "Qwen3-TTS-12Hz-1.7B-VoiceDesign (Apache-2.0) output from a text description; no real speaker",
+  "instruct": "一位三十多岁的成都女性，说普通话，带有明显的四川口音，语气自然随意，像平时跟人聊天。"
+ },
+ {
+  "file": "design-cantonese-f.flac",
+  "group": "cantonese",
+  "lang": "zh",
+  "text": "我今天下午要去银行办点事，顺便把上个月的账单也交了。",
+  "clip": null,
+  "speaker": null,
+  "gender": "female",
+  "seconds": 4.64,
+  "source": "Qwen3-TTS-12Hz-1.7B-VoiceDesign (Apache-2.0) output from a text description; no real speaker",
+  "instruct": "一位四十岁左右的广州女性，母语是粤语，说普通话时带有明显的广东口音，平翘舌不分，语气平和。"
+ },
+ {
+  "file": "design-northeast-f.flac",
+  "group": "northeast",
+  "lang": "zh",
+  "text": "我今天下午要去银行办点事，顺便把上个月的账单也交了。",
+  "clip": null,
+  "speaker": null,
+  "gender": "female",
+  "seconds": 4.64,
+  "source": "Qwen3-TTS-12Hz-1.7B-VoiceDesign (Apache-2.0) output from a text description; no real speaker",
+  "instruct": "一位三十岁的哈尔滨女性，说普通话带浓重的东北口音，语调上扬，爽快直接。"
+ },
+ {
+  "file": "design-shandong-f.flac",
+  "group": "shandong",
+  "lang": "zh",
+  "text": "我今天下午要去银行办点事，顺便把上个月的账单也交了。",
+  "clip": null,
+  "speaker": null,
+  "gender": "female",
+  "seconds": 6.88,
+  "source": "Qwen3-TTS-12Hz-1.7B-VoiceDesign (Apache-2.0) output from a text description; no real speaker",
+  "instruct": "一位五十岁的山东女性，说普通话带明显的山东口音，声音朴实。"
+ },
+ {
+  "file": "design-l2_zh-m.flac",
+  "group": "l2_zh",
+  "lang": "en",
+  "text": "I need to stop by the bank this afternoon and pay last month's bills while I'm there.",
+  "clip": null,
+  "speaker": null,
+  "gender": "male",
+  "seconds": 3.76,
+  "source": "Qwen3-TTS-12Hz-1.7B-VoiceDesign (Apache-2.0) output from a text description; no real speaker",
+  "instruct": "A Chinese man in his thirties from Beijing speaking English as a second language, with a noticeable Mandarin accent, casual tone."
+ },
+ {
+  "file": "design-l2_ja-m.flac",
+  "group": "l2_ja",
+  "lang": "en",
+  "text": "I need to stop by the bank this afternoon and pay last month's bills while I'm there.",
+  "clip": null,
+  "speaker": null,
+  "gender": "male",
+  "seconds": 3.84,
+  "source": "Qwen3-TTS-12Hz-1.7B-VoiceDesign (Apache-2.0) output from a text description; no real speaker",
+  "instruct": "A Japanese man in his forties speaking English with a strong Japanese accent, polite and a little hesitant."
+ },
+ {
+  "file": "design-l2_ko-m.flac",
+  "group": "l2_ko",
+  "lang": "en",
+  "text": "I need to stop by the bank this afternoon and pay last month's bills while I'm there.",
+  "clip": null,
+  "speaker": null,
+  "gender": "male",
+  "seconds": 4.48,
+  "source": "Qwen3-TTS-12Hz-1.7B-VoiceDesign (Apache-2.0) output from a text description; no real speaker",
+  "instruct": "A Korean man in his twenties speaking English with a noticeable Korean accent, relaxed."
+ },
+ {
+  "file": "design-l2_es-f.flac",
+  "group": "l2_es",
+  "lang": "en",
+  "text": "I need to stop by the bank this afternoon and pay last month's bills while I'm there.",
+  "clip": null,
+  "speaker": null,
+  "gender": "female",
+  "seconds": 4.48,
+  "source": "Qwen3-TTS-12Hz-1.7B-VoiceDesign (Apache-2.0) output from a text description; no real speaker",
+  "instruct": "A Mexican woman in her thirties speaking English with a clear Spanish accent, warm and quick."
+ },
+ {
+  "file": "design-l2_de-m.flac",
+  "group": "l2_de",
+  "lang": "en",
+  "text": "I need to stop by the bank this afternoon and pay last month's bills while I'm there.",
+  "clip": null,
+  "speaker": null,
+  "gender": "male",
+  "seconds": 3.76,
+  "source": "Qwen3-TTS-12Hz-1.7B-VoiceDesign (Apache-2.0) output from a text description; no real speaker",
+  "instruct": "A German man in his fifties speaking English with a strong German accent, precise."
+ },
+ {
+  "file": "design-l2_ru-f.flac",
+  "group": "l2_ru",
+  "lang": "en",
+  "text": "I need to stop by the bank this afternoon and pay last month's bills while I'm there.",
+  "clip": null,
+  "speaker": null,
+  "gender": "female",
+  "seconds": 4.48,
+  "source": "Qwen3-TTS-12Hz-1.7B-VoiceDesign (Apache-2.0) output from a text description; no real speaker",
+  "instruct": "A Russian woman in her thirties speaking English with a noticeable Russian accent, direct."
+ }
+]

@@ -1,0 +1,26 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Board</title><link rel="stylesheet" href="/static/base.css"><script src="/static/world.js"></script>
+<style>.col{flex:1;background:#e8eaed;border-radius:12px;padding:12px;height:460px}.col h2{margin:0 0 10px;font-size:20px}.cardx{background:#fff;border:1px solid #dadce0;border-radius:10px;padding:14px;margin-bottom:10px;cursor:grab;user-select:none}.col.over{outline:3px solid #1f6feb}</style></head>
+<body><header><h1 data-i="title"></h1></header><main class="row" style="align-items:flex-start;gap:20px" id="board"></main>
+<script>
+const D = { en: { title: "Project board", todo: "To do", doing: "In progress", done: "Done", cards: { fix: "Fix login bug", docs: "Write docs", logo: "Update logo", plan: "Plan sprint" } },
+  zh: { title: "项目看板", todo: "待办", doing: "进行中", done: "已完成", cards: { fix: "修复登录问题", docs: "编写文档", logo: "更新标志", plan: "规划迭代" } } };
+W.apply(D);
+const T = W.t(D), board = document.getElementById("board");
+const columns = { todo: ["fix", "docs", "logo"], doing: ["plan"], done: [] };
+let dragging = null, over = null, ghost = null, drops = 0;
+const colAt = (x, y) => { for (const k of Object.keys(columns)) { const b = document.getElementById("col_" + k).getBoundingClientRect(); if (x >= b.left && x <= b.right && y >= b.top && y <= b.bottom) return k; } return null; };
+const draw = () => {
+  board.innerHTML = "";
+  for (const k of Object.keys(columns)) {
+    const c = document.createElement("div"); c.className = "col" + (over === k && dragging ? " over" : ""); c.id = "col_" + k; c.dataset.r = "col_" + k; c.innerHTML = `<h2>${T[k]}</h2>`;
+    for (const id of columns[k]) { const e = document.createElement("div"); e.className = "cardx"; e.dataset.r = "card_" + id; e.textContent = T.cards[id]; e.style.opacity = dragging === id ? "0.3" : "1";
+      e.addEventListener("mousedown", (ev) => { if (ev.button !== 0) return; dragging = id; ghost = e.cloneNode(true); delete ghost.dataset.r; ghost.style.cssText = `position:fixed;width:${e.offsetWidth}px;pointer-events:none;opacity:.9;box-shadow:0 6px 18px rgba(0,0,0,.3);left:${ev.clientX - 20}px;top:${ev.clientY - 20}px`; document.body.appendChild(ghost); over = colAt(ev.clientX, ev.clientY); draw(); W.report(); ev.preventDefault(); });
+      c.appendChild(e); }
+    board.appendChild(c);
+  }
+};
+document.addEventListener("mousemove", (ev) => { if (!dragging) return; ghost.style.left = ev.clientX - 20 + "px"; ghost.style.top = ev.clientY - 20 + "px"; const o = colAt(ev.clientX, ev.clientY); if (o !== over) { over = o; draw(); W.report(); } });
+document.addEventListener("mouseup", () => { if (!dragging) return; if (over) { for (const k of Object.keys(columns)) columns[k] = columns[k].filter((x) => x !== dragging); columns[over].push(dragging); drops++; } dragging = null; over = null; ghost.remove(); ghost = null; draw(); W.report(); });
+draw();
+W.extra = () => ({ columns: JSON.parse(JSON.stringify(columns)), dragging, over, drops });
+</script></body></html>

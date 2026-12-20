@@ -1,0 +1,31 @@
+[project]
+name = "sd-server"
+version = "0.1.0"
+description = "Protocol-compatible stand-in for the chatgpt.com/realtime/sd skydive endpoint"
+requires-python = ">=3.11"
+dependencies = ["aiortc>=1.17,<1.18", "aiohttp>=3.9", "numpy", "pillow"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pytest-asyncio>=0.24", "pypinyin>=0.50"]
+screen-words = ["pypinyin>=0.50", "rapidocr_onnxruntime>=1.3"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+"sd_server.cascade" = ["*.json", "*.txt"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+pythonpath = ["tools"]
+addopts = "-m 'not gpu and not desktop'"
+markers = [
+    "gpu: needs a CUDA GPU and the MiniCPM-o weights in $SD_MINICPM_MODEL; run with -m gpu",
+    "desktop: needs Xvfb, openbox, xdotool and a Chromium (CL_CHROME); run with -m desktop",
+]
