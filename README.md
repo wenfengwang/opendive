@@ -1,5 +1,7 @@
 # OpenDive
 
+**Compute Sponsor** · Thanks to [<img src="docs/assets/instabox.svg" width="20" height="20" align="middle" alt=""> InstaBox](https://instabox.sh) for sponsoring OpenDive with GPU and CPU resources.
+
 OpenDive combines data collection, training, real-time inference and end-to-end evaluation in one open-source framework for native full-duplex models that listen to you, watch your screen and operate your computer at the same time. Our goal is an entirely open-source system that completes real tasks as reliably as [OpenAI SkyDive](https://openai.com/index/meet-skydive/), reacts as quickly and feels as natural to work with.
 
 **We will also open-source the datasets and training recipes we develop for OpenDive.**
