@@ -24,7 +24,7 @@ We're not trying to maximize intelligence yet. We use small models because we ne
 
 ### What do we need to solve?
 
-- How can the model understand a continuous stream of audio directly, without a transcript?
+- How can the model understand [a continuous stream of audio](native-audio-alignment.md) directly, without a transcript?
 - How can it keep watching and understanding changes on the screen so it knows what its actions did?
 - How can it take in new information as it thinks, use it and still make progress on the task?
 - How can the model decide for itself when to wait, when to act and when to ask?
