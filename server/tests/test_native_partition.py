@@ -88,6 +88,28 @@ def test_training_only_pilot_voice_reuse_checks_every_role_and_preserves_text_gu
     assert boundary.voices == before
 
 
+@pytest.mark.parametrize("pilot_split", ("train", "dev"))
+@pytest.mark.parametrize("reuse", (False, True))
+def test_feedback_pairs_exclude_pilot_voices_in_either_role_per_episode(monkeypatch, pilot_split, reuse):
+    old = example("pilot", "Sort the postcards by size")
+    monkeypatch.setattr(plan, "read_root", lambda root, split, *args: [(old, plan.texts(old))] if split == pilot_split else [])
+    monkeypatch.setattr(plan, "VOICES", [SimpleNamespace(lang="en", id=v) for v in ("dev", "fresh", "other", "pilot")])
+    args = options(cues=(1100, 1), train=(20, 1), dev=(40, 1), feedback_pairs=(140, 7))
+    scenes = {1100: example("fresh", "Check the weather"), 20: example("fresh", "Fold the map"),
+              40: example("dev", "Count the boats")}
+    request = "Expand the list of trails"
+    scenes.update(dict.fromkeys(range(140, 147), example("fresh", request, "other")))
+    scenes[140] = example("pilot", request, "other")
+    scenes[144] = example("fresh", request, "pilot")
+    monkeypatch.setattr(plan, "scene_for", lambda mode, seed, boundary: scenes[seed])
+
+    report = plan.partition(args, Boundary([]), reuse_pilot_voices_for_training=reuse)["feedback_pairs"]
+    assert report["rejected"] == {"pilot voice": 2}
+    assert report["selected"] == {"en/plain": 5}
+    assert report["start_count"] == [[141, 3], [145, 2]]
+    assert {pair: n for pair, n in report["eligible_pairs"].items() if n} == {"en/late+takeover": 1}
+
+
 def test_pilot_reuse_rechecks_eligible_recordings_and_actual_commands_across_roots(monkeypatch):
     scenes = {1: example("a", "Lower the volume"), 2: example("b", "View the full schedule"),
               1100: example("a", "Start the outer ring"), 20: example("b", "Measure"),

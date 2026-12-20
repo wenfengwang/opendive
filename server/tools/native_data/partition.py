@@ -130,6 +130,7 @@ def partition(args, boundary, *, reuse_pilot_voices_for_training=False):
     recorded = previous.copy()
     recorded_voices = used.copy()
     for mode, seeds in spans.items():
+        allow_pilot_voices = reuse_pilot_voices_for_training and mode in ("cues", "train")
         development = mode in ("dev", "duplex_dev")
         group = GROUPS.get(mode)
         size = len(group.CASES) if group else 1
@@ -144,7 +145,7 @@ def partition(args, boundary, *, reuse_pilot_voices_for_training=False):
                 scenes = [scene_for(mode, seed, boundary) for seed in block]
                 raw.update(map(category, scenes))
                 voices = {line.voice for scene in scenes for line in scene.lines.values()}
-                if voices & used and (group or development or not reuse_pilot_voices_for_training):
+                if not allow_pilot_voices and voices & used:
                     raise Excluded("pilot voice")
                 if (voices - dev if development else voices & dev) or voices & reserved:
                     raise Excluded("voice partition")

@@ -54,7 +54,7 @@ The primary speaker and bystander use the same words to stop and correct the req
 
 ### Read-only reproduction
 
-Run from `server`. `E` is the exported exclusion list, `PILOT` is the audited pilot root directly containing `train/` and `dev/`, and `PLAN` is private output outside the repository. Leave the original training and standard development roots unchanged. Use the pilot only as an exclusion reference. Explicitly allow training to reuse non-frozen voices from the pilot. Every development speaker must use a reserved voice unused in the pilot. Entire windows, including rejected seeds, are mutually exclusive: the training contrast window `[111100,112420)` and its voice seeds `[10100,10220)` do not overlap the new `[120000,384000)` range. Substituting an overlapping window raises an error before generation. Each episode must still pass `split_for_seed`. Do not draw replacements for excluded group members.
+Run from `server`. `E` is the exported exclusion list, `PILOT` is the audited pilot root directly containing `train/` and `dev/`, and `PLAN` is private output outside the repository. Leave the original training and standard development roots unchanged. Use the pilot only as an exclusion reference. `--reuse-pilot-voices-for-training` allows only `cues` and `train` to reuse non-frozen pilot voices. Every development speaker must use a reserved voice unused in the pilot. Entire windows, including rejected seeds, are mutually exclusive: the training contrast window `[111100,112420)` and its voice seeds `[10100,10220)` do not overlap the new `[120000,384000)` range. Substituting an overlapping window raises an error before generation. Each episode must still pass `split_for_seed`. Do not draw replacements for excluded group members.
 
 ```bash
 umask 077
@@ -98,7 +98,7 @@ For subsequent authorized collection, also pass `--split dev --duplex-dev "$PLAN
 
 ## Training contrasts after identical click feedback
 
-Enable this mode only by explicitly passing `--feedback-pairs start count` to `partition.py` and `--feedback-pairs private_plan --split train` to `batch.py`. The step duration is fixed at 0.2 seconds. Browse only “General” or “Notifications” in Settings and their subpages. Do not change settings. Group by `seed // 7`, with English in even groups and Chinese in odd groups. The first seed in each group controls voice, speech rate, noise, and goal. Windows must cover whole groups. Filter this window after the existing training and development windows, retaining the original windows, voice reservations, frozen list, family holdout, and exclusion checks for similar sentences and actual recorded commands. Do not fill gaps with eligible neighboring episodes.
+Enable this mode only by explicitly passing `--feedback-pairs start count` to `partition.py` and `--feedback-pairs private_plan --split train` to `batch.py`. The step duration is fixed at 0.2 seconds. Browse only “General” or “Notifications” in Settings and their subpages. Do not change settings. Group by `seed // 7`, with English in even groups and Chinese in odd groups. The first seed in each group controls voice, speech rate, noise, and goal. Windows must cover whole groups, but eligibility is per episode. Reject a `feedback_pairs` episode if its primary speaker or a bystander uses a voice from either pilot split, even with `--reuse-pilot-voices-for-training`. Filter this window after the existing training and development windows, retaining the original windows, voice reservations, frozen list, family holdout, and exclusion checks for similar sentences and actual recorded commands. Do not fill gaps with eligible neighboring episodes.
 
 Every first click in a group selects the same sidebar item. Deliver the original command result only on the tick after successful desktop execution. Do not record failures. `seed % 7` maps from zero in the following order:
 
@@ -115,6 +115,8 @@ From `server`, use the `partition` function from the preceding section and the s
 PYTHONPATH=src "$PY" -m pytest -q tests/test_native_{feedback_pairs,feedback,cues,script,duplex_dev,partition,overlap,data}.py \
   tests/test_native_capture.py::test_private_exclusions_roundtrip
 ```
+
+The `feedback_pairs` candidate and pair counts reported for `04d1033` and carried forward in later sections are **historical only**. Recompute the plan before reporting counts under the stricter pilot voice rule.
 
 At `04d1033`, all 108 checks above passed locally on a single thread without a GPU. Read-only planning against the frozen list covered 1400 seeds. Of these, 288 belonged to other splits and 325 failed the voice criteria. The entry point reconstructed the same text candidates: 460 English and 327 Chinese. The English/Chinese pair counts for `go+late`, `go+done`, `go+resume`, `late+stop`, `late+takeover`, and `go+aside` were 49/37, 40/40, 48/39, 52/36, 63/31, and 42/39, respectively. These overlap. Only `eligible_pairs` were counted; nothing was synthesized or recorded.
 
