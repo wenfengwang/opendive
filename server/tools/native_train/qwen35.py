@@ -24,6 +24,18 @@ _HEADER = (f'<|im_start|>system\n{SYSTEM} Use the latest screen. Past actions ex
 _READOUT = f'{END}\n<|im_start|>assistant\n<think>\n\n</think>\n\n'
 
 
+def _check_step(step):
+    if not isinstance(step, Step) or not isinstance(step.audio, np.ndarray) or step.audio.ndim != 1:
+        raise ValueError('expected a Step with mono PCM')
+    if not step.audio.size and step.frame is None and not step.results:
+        raise ValueError('empty step')
+    if not isinstance(step.results, tuple) or any(not isinstance(r, str) or not r.strip() for r in step.results):
+        raise ValueError('invalid operation results')
+    image = step.frame
+    if image is not None and (not isinstance(image, Image.Image) or image.mode != 'RGB' or image.size != (1280, 720)):
+        raise ValueError('expected a 1280x720 RGB screen')
+
+
 class _Text:
     def __init__(self, tokenizer, config, eos, max_output):
         self.tokenizer = tokenizer
@@ -76,6 +88,12 @@ class _Text:
             raise ValueError('model control token in text')
         return ids
 
+    def ordinary(self, token):
+        return token not in self.control_ids and self.tokenizer.convert_ids_to_tokens(token) is not None
+
+    def past(self, line):
+        return Block('target', self.target(f'\nPast action: {line}\n'))
+
     def answer(self, line, generated_ids=None):
         if generated_ids is not None:
             if (not generated_ids or len(generated_ids) > self.limit or generated_ids[-1] not in self.stops
@@ -116,11 +134,14 @@ class Bridge:
     def session(self):
         return Session(self)
 
+    def interleave(self):
+        from .qwen35_interleave import Interleave
+
+        return Interleave(self)
+
     def _image(self, image, remaining):
         import torch
 
-        if not isinstance(image, Image.Image) or image.mode != 'RGB' or image.size != (1280, 720):
-            raise ValueError('expected a 1280x720 RGB screen')
         cfg = self.model.config
         v = cfg.vision_config
         batch = self.image_processor(images=[image], return_tensors='pt')
@@ -156,6 +177,21 @@ class Bridge:
 
         return self.lookup(torch.tensor(ids, device=self.lookup.weight.device))
 
+    def _extend(self, event, parts, ids, grids):
+        import torch
+
+        ids.extend(event.ids)
+        if event.kind == 'audio':
+            rows = torch.from_numpy(event.payload.states).to(self.projection.weight)
+            parts.append(self.projection(rows).to(self.lookup.weight))
+        elif event.kind == 'image':
+            grid, rows = event.payload
+            grids.append(grid)
+            bounds = self._embed((event.ids[0], event.ids[-1]))
+            parts.extend((bounds[:1], rows, bounds[1:]))
+        else:
+            parts.append(self._embed(event.ids))
+
     def _prefix(self, events):
         import torch
 
@@ -168,17 +204,7 @@ class Bridge:
                 parts.append(out.last_hidden_state[0, -1:].clone())
                 ids.append(0)
             else:
-                ids.extend(event.ids)
-                if event.kind == 'audio':
-                    rows = torch.from_numpy(event.payload.states).to(self.projection.weight)
-                    parts.append(self.projection(rows).to(self.lookup.weight))
-                elif event.kind == 'image':
-                    grid, rows = event.payload
-                    grids.append(grid)
-                    bounds = self._embed((event.ids[0], event.ids[-1]))
-                    parts.extend((bounds[:1], rows, bounds[1:]))
-                else:
-                    parts.append(self._embed(event.ids))
+                self._extend(event, parts, ids, grids)
         return torch.cat(parts)[None], self._positions(ids, grids)
 
     def _scores(self, prefix, body, keep):
@@ -228,12 +254,7 @@ class Session:
         self._open()
         self._pending = None
         self._failed = True
-        if not isinstance(step, Step) or not isinstance(step.audio, np.ndarray) or step.audio.ndim != 1:
-            raise ValueError('expected a Step with mono PCM')
-        if not step.audio.size and step.frame is None and not step.results:
-            raise ValueError('empty step')
-        if not isinstance(step.results, tuple) or any(not isinstance(r, str) or not r.strip() for r in step.results):
-            raise ValueError('invalid operation results')
+        _check_step(step)
         if step.results:
             data = json.dumps(step.results, ensure_ascii=False).replace('<', '\\u003c')
             self._append(Block('results', self.bridge.text.target(f'\nResults: {data}\n')))
@@ -295,14 +316,14 @@ class Session:
                     if line != WAIT:
                         self._pending = candidate
                     return candidate
-                if token in text.control_ids or text.tokenizer.convert_ids_to_tokens(token) is None:
+                if not text.ordinary(token):
                     raise ValueError('invalid generated token')
                 body.append(token)
         raise ValueError('missing answer terminator')
 
-    def _remember(self, line):
+    def _remember(self, line, prepared=None):
         if line != WAIT:
-            self._append(Block('target', self.bridge.text.target(f'\nPast action: {line}\n')))
+            self._append(self.bridge.text.past(line) if prepared is None else prepared)
             self._finished = line == 'finish'
 
     def commit(self, candidate: Candidate):

@@ -29,6 +29,29 @@ Pass only complete, audited `train` recordings selected by `native_train.data.re
 - `session.loss(line)` returns summed cross-entropy and token count without writing history. The last readout position predicts the first action token; each subsequent position sees only the preceding answer tokens. Training always ends with the tokenizer's verified `<|im_end|>`. Generation also accepts `<|endoftext|>` only when configured by the model. Both must round-trip as single tokens when enabled.
 - `propose()` is a greedy trial, not a write. Call `session.commit(candidate)` once **only after** the current non-wait action was actually written. Another proposal, observation or internal step invalidates it. Neither readouts nor `<wait>` enter history. During training, a recorded non-wait action enters history only after its loss, as demonstrated intent, not a live write or evidence of execution. Neither these recordings nor this experiment define `<cancel>` semantics.
 
+## Incremental inference on the same fixed Bridge
+
+```python
+live = bridge.interleave()
+live.observe(step)
+live.internal()  # Optional retained feedback, not an action.
+ticket = live.read()
+if ticket.status == 'candidate':
+    written = live.write(ticket, try_write)
+```
+
+Use one consumer. `observe(Step)` and `interrupt()` can also run during a forward. `observe` takes a copy. The next computation takes the backlog in order, preserving every result, image and finalized acoustic row without generating a decision per packet. Only new positions enter the running decoder. `internal()` returns whether it appended a feedback position. An interrupt revokes the offer and interrupts an active read, not completed computation, incoming observations or confirmed writes.
+
+Before copying, the inbox checks a lower bound against the context budget: finalized acoustic rows, merged screen positions including markers, and at least one position per report group. The consumer still checks actual layouts and token counts. This is not a byte limit. As in `Session.commit`, a last write does not reserve another decision. Its history is retained even if the next observation or computation would exceed context and fail before advancing the decoder.
+
+`read()` returns `missing_media`, `interrupted`, `stale`, `invalid`, `wait` or `candidate`. Its temporary branch copies the mutable convolution and recurrent states. Only old K/V tensors are shared: Transformers 5.17 replaces them on append. After a screen, result or newly complete acoustic row arrives, a fresh branch scores the entire draft in parallel against the updated prefix. At the first disagreement it replaces that token, drops the suffix **and** discards the branch. With an unchanged prefix it normally feeds only the last token. The read stops after at most `2 * max_output` rounds, each with at most one retained decoder forward and one trial forward. A stable draft can progress as sound arrives. If input keeps changing during every final check, or ingestion alone cannot keep up, the result can still be `stale`. There is no wait for silence or real-time guarantee.
+
+At return, `arrived_samples` counts accepted PCM, `streamed_samples` counts PCM passed to `VoxtralStream`, and `covered_samples` ends at its last finalized row. Only the last count represents decoder coverage. An incomplete tail may arrive during the final check without changing the model input. **After publication, any observation, even one sample, revokes the ticket.** Another read or internal step revokes it too.
+
+`write` checks ticket identity and calls `try_write(line)` at most once under the same gate as observation acceptance. The callback must be nonblocking and must not call back into the session. Return exactly `True` for a completed write or `False` for no write. Only `True` records intent, before later observations. A revoked ticket returns `False` without invoking the callback. An exception or unknown outcome is terminal; do not retry. This tool provides no executor.
+
+Compare the same causal steps and confirmed history with `bridge.session()` on independently approved inputs. Check positions exactly and raw scores before token selection. Count actual decoder input positions, `passes` (trial forwards), `rechecked_tokens`, `corrections`, stale reads, revoked writes and coverage gaps. Measure synchronized latency and peak memory separately on the target device. The tiny CPU checks below are numerical and scheduling checks, not evidence of speed or task quality.
+
 ## Why `context=8192` by default?
 
 Four pilot recordings had 41, 40, 45 and 25 steps of 200 ms each. After deduplication, `read_steps` kept 3, 6, 7 and 3 screens, respectively. With the standard Qwen3.5-4B image processor, the full Voxtral prefix and the `max_output=48` reserve, the final decisions need at least 3103, 5739, 6671 and 2943 positions before any text. Two already exceed 4096.
