@@ -165,7 +165,7 @@ async def test_live_joins_sent_arrived_executed_and_skipped_by_command_id():
     assert live.sent["a"]["sent_wall"] == 9 and not live.received and live.last is None
 
 
-async def closed_episode(monkeypatch, live, peer, clock, connect, run, mode="boundary"):
+async def closed_episode(monkeypatch, live, peer, clock, connect, run, mode="boundary", *, desktop=None, observer=None):
     from closed_loop import session
 
     class Client(session.SimClient):
@@ -188,13 +188,13 @@ async def closed_episode(monkeypatch, live, peer, clock, connect, run, mode="bou
     snap = session.Snapshot(0, 0, {"submitted": None}, {"send": [0, 0, 20, 20]}, {})
     world = SimpleNamespace(history={session.SID: [snap]}, latest=lambda _: snap)
     server = Mock(app={CONFIG: {}, session.SESSIONS: {peer.id: peer}})
-    ctx = SimpleNamespace(server=server, native=live, desktop=Mock(), executor=SimpleNamespace(run=run),
+    ctx = SimpleNamespace(server=server, native=live, desktop=desktop if desktop is not None else Mock(), executor=SimpleNamespace(run=run),
                           world=world, clips={task.utterance: np.zeros(0)})
     clock.time = lambda: clock.now
     peer.log.sink = lambda kind, event: server.app[CONFIG]["record"](dumps_record(peer.id, kind, event, clock.time))
     monkeypatch.setattr(session, "SimClient", Client)
     monkeypatch.setattr(session, "time", clock)
-    monkeypatch.setattr(session, "setup_app", lambda *_: None)
+    monkeypatch.setattr(session, "setup_app", lambda *_: observer)
     sleep = asyncio.sleep
     monkeypatch.setattr(asyncio, "sleep", lambda _: sleep(0))
     return await session.run_episode(ctx, task, replace(live.config(), gate=mode), 0, None)

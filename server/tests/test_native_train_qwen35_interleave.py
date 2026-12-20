@@ -55,7 +55,7 @@ class Script:
 
 
 @pytest.fixture
-def run(monkeypatch):
+def bridge(monkeypatch):
     cfg = SimpleNamespace(text_config=SimpleNamespace(vocab_size=272), **VISION_IDS)
     bridge = object.__new__(q.Bridge)
     bridge.text, bridge.budget = q._Text(Bytes(), cfg, 256, 16), 4096
@@ -67,6 +67,11 @@ def run(monkeypatch):
     bridge._image = lambda image, remaining: Block('image', (259, 258, 260))
     monkeypatch.setattr(q.VoxtralStream, '_encode', lambda self, wave, start, end: np.zeros((end - start, 1)))
     monkeypatch.setattr(qi, '_Cursor', Script)
+    return bridge
+
+
+@pytest.fixture
+def run(bridge):
     s = bridge.interleave()
     s.observe(packet(360, screen=True))
     return s, s._trunk

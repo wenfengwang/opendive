@@ -14,7 +14,7 @@ from .ice import announce, bind_udp_in
 from .media import MediaConfig
 from .engine import EngineConfig
 from .grounding.base import Grounder
-from .model.backend import StreamingBackend
+from .model.backend import InterleavedBackend, StreamingBackend
 from .protocol import ProtocolError
 from .script import Step, default_script
 from .session import Session, dumps_record
@@ -161,7 +161,7 @@ def create_app(
     record: Callable[[str], None] | None = None,
     media: MediaConfig = MediaConfig(),
     media_log_interval: float = 0.0,
-    backend: Callable[[], StreamingBackend] | None = None,
+    backend: Callable[[], StreamingBackend | InterleavedBackend] | None = None,
     grounder: Callable[[], Grounder] | None = None,
     system_prompt: str = "",
     engine: EngineConfig = EngineConfig(),

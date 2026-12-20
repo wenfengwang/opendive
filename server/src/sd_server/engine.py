@@ -34,7 +34,7 @@ from .clocks import unix_to_ntp_ms
 from .feedback import describe, format_results
 from .grounding.base import Grounder
 from .media import MediaIngest, VideoFrame
-from .model.backend import DirectBackend, DirectCommand, Listening, StreamingBackend, Text, TurnEnd, WithdrawInputs
+from .model.backend import DirectBackend, DirectCommand, InterleavedBackend, Listening, Offer, StreamingBackend, Text, TurnEnd, WithdrawInputs
 from .model.commandlang import CommandParser, FrameRef, place
 from .protocol import CommandResult
 from .track import aim
@@ -105,7 +105,7 @@ class UnitTiming:
 
 @dataclass
 class Engine:
-    backend: StreamingBackend
+    backend: StreamingBackend | InterleavedBackend
     media: MediaIngest
     emit: Emit
     system_prompt: str
@@ -114,8 +114,10 @@ class Engine:
     clock: Callable[[], float] = time.time
     silent: Callable[[], None] | None = None
     withdraw_inputs: Callable[[FrameRef], Awaitable[int]] | None = field(default=None, kw_only=True)
+    publish_offer: Callable[[Offer, FrameRef], str | None] | None = field(default=None, kw_only=True)
     parser: CommandParser = field(default_factory=CommandParser)
     timings: list[UnitTiming] = field(default_factory=list)
+    failed: bool = field(default=False, init=False)
     skipped_units: int = 0
     stalled_units: int = 0
     overwritten_samples: int = 0
@@ -140,7 +142,8 @@ class Engine:
     _in_flight: set[asyncio.Future] = field(default_factory=set)
 
     def add_text(self, text: str) -> None:
-        self._texts.append(text)
+        if not isinstance(self.backend, InterleavedBackend):
+            self._texts.append(text)
 
     def report(self, results: list[CommandResult]) -> None:
         text = format_results((result, self._described.pop(result.command_id, "")) for result in results)
@@ -170,14 +173,24 @@ class Engine:
         # Only the waiter can be cancelled. The engine keeps the completion of the actual job until drain.
         job = asyncio.get_running_loop().run_in_executor(pool, fn, *args)
         self._in_flight.add(job)
-        job.add_done_callback(self._in_flight.discard)
+        job.add_done_callback(self._job_done)
         return asyncio.shield(job)
+
+    def _job_done(self, job: asyncio.Future) -> None:
+        self._in_flight.discard(job)
+        # A cancelled waiter may never see the worker's exception, even before drain takes its snapshot.
+        if isinstance(self.backend, InterleavedBackend) and not job.cancelled() and job.exception() is not None:
+            self.failed = True
 
     async def run(self) -> None:
         delivery = asyncio.create_task(self._deliver())
         try:
             await self._submit(self._inference, self.backend.reset, self.system_prompt)
             await self._run_units()
+        except Exception:
+            # A close during drain can replace the original exception with cancellation.
+            self.failed = True
+            raise
         finally:
             self.generation += 1
             delivery.cancel()
@@ -192,10 +205,16 @@ class Engine:
                 await drained
 
     async def _run_units(self) -> None:
+        if isinstance(self.backend, InterleavedBackend) and (not self.config.fixed_steps or self.publish_offer is None):
+            raise ValueError("interleaving requires fixed sampling and a synchronous publisher")
         if self.config.fixed_steps:
             async with asyncio.TaskGroup() as group:
                 pending = asyncio.Queue(maxsize=max(1, self.config.max_lag_units))
-                group.create_task(self._sample_steps(pending))
+                sampler = group.create_task(self._sample_steps(pending))
+                if isinstance(self.backend, InterleavedBackend):
+                    await self._interleave(pending, group)
+                    sampler.cancel()
+                    return
                 index = 0
                 while True:
                     step = await pending.get()
@@ -223,6 +242,76 @@ class Engine:
             await self._unit(index, end, behind, early)
             index += 1
 
+    @staticmethod
+    def _new_screen(frame: VideoFrame, previous):
+        rgb = frame.image()
+        if rgb.mode != "RGB":
+            rgb = rgb.convert("RGB")
+        key = rgb.size, rgb.tobytes()
+        return (None, previous) if key == previous else (rgb, key)
+
+    async def _interleave(self, pending: asyncio.Queue, group: asyncio.TaskGroup) -> None:
+        changed, idle = asyncio.Event(), asyncio.Event()
+        source = None
+        accepted = 0
+
+        def epoch():
+            return self.generation, self.stalled_units
+
+        async def observe():
+            nonlocal source, accepted
+            previous = key = None
+            while True:
+                idle.set()
+                step = await pending.get()
+                idle.clear()
+                if step.generation != self.generation:
+                    self.skipped_units += 1
+                    continue
+                boundary = epoch()
+                screen = None
+                if step.frame is not previous:
+                    # The sampler and takeover handler must not wait for RGB conversion or comparison.
+                    screen, next_key = await self._submit(self._grounding, self._new_screen, step.frame, key)
+                    if boundary != epoch():
+                        self.skipped_units += 1
+                        continue
+                    previous, key = step.frame, next_key
+                audio = self._audio_until(step.audio_end)
+                reports = tuple(r.text for r in islice(self._feedback, step.feedback_end - self._feedback_start))
+                if audio is None and screen is None and not reports:
+                    continue
+                self.backend.observe(audio if audio is not None else np.empty(0, np.float32), screen, reports)
+                for _ in reports:
+                    self._feedback.popleft()
+                    self._feedback_start += 1
+                accepted += 1
+                source = step.ref, boundary
+                changed.set()
+
+        intake = group.create_task(observe())
+        while True:
+            await changed.wait()
+            changed.clear()
+            started = epoch()
+            if source[1] != started:
+                continue
+            consumed, offer = await self._submit(self._inference, self.backend.read)
+            # A frozen frame still being compared may be identical. Resolve it before trying a write.
+            while offer is not None and started == epoch() and consumed == accepted and (not idle.is_set() or not pending.empty()):
+                idle.clear()
+                await idle.wait()
+            if started != epoch() or consumed != accepted:
+                continue
+            # Only retire wakeups covered by this read, including for decisions with no offer.
+            changed.clear()
+            gap = self.media.audio_gap()
+            if gap is not None and gap >= self.config.stall_seconds:
+                self.backend.interrupt()
+            elif offer is not None and self.publish_offer(offer, source[0]) == "computer.finish":
+                intake.cancel()
+                return
+
     async def _sample_steps(self, pending: asyncio.Queue) -> None:
         """Freeze all three input boundaries together, even when the previous decode is still running."""
         unit = self.config.unit_seconds
@@ -235,6 +324,8 @@ class Engine:
             self.skipped_units += missed
             due += (missed + 1) * unit
             if self._stalled():
+                if isinstance(self.backend, InterleavedBackend):
+                    self.backend.interrupt()
                 while not pending.empty():
                     pending.get_nowait()
                     self.skipped_units += 1
@@ -436,7 +527,10 @@ class Engine:
         if await self.emit(updates, ref) is True:
             ready = updates[-1]
             direct.sent_id = ready["command_id"]
-            self._described[direct.sent_id] = describe(ready["command"])
+            self.remember_sent(ready)
+
+    def remember_sent(self, ready: dict[str, Any]) -> None:
+        self._described[ready["command_id"]] = describe(ready["command"])
 
     async def _deliver(self) -> None:
         while True:
@@ -465,7 +559,7 @@ class Engine:
                     self._begun[cid] = cancel
                 elif update["op"] == "ready":
                     self._begun.pop(cid, None)
-                    self._described[cid] = describe(update["command"])
+                    self.remember_sent(update)
 
     async def _ground(self, update: dict[str, Any], image: Image.Image) -> dict[str, Any] | None:
         generation = self.generation

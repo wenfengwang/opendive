@@ -69,6 +69,14 @@ At return, `arrived_samples` counts accepted PCM, `streamed_samples` counts PCM 
 
 Compare the same causal steps and confirmed history with `bridge.session()` on independently approved inputs. Check positions exactly and raw scores before token selection. Count actual decoder input positions, `passes` (trial forwards), `rechecked_tokens`, `corrections`, stale reads, revoked writes and coverage gaps. Measure synchronized latency and peak memory separately on the target device. The tiny CPU checks below are numerical and scheduling checks, not evidence of speed or task quality.
 
+## Controlled research dispatch
+
+For one isolated research client with an already prepared `closed_loop.session.Context` and a trusted fixed Bridge, set `ctx.native = native_train.qwen35_dispatch.Trial(bridge)` and pass `ctx.native.config()` to `closed_loop.session.run_episode`. Use a dedicated context, one episode at a time. Do not expose the service or connect a user's device. There is no loader or product switch. The projection created by `Bridge` alone is untrained.
+
+Fixed sampling can advance while the single inference worker reads. The model receives only new PCM, changed screens and verified, sampled command reports. An offer can write one direct batch, not a queued promise. Full capacity drops it; takeover, stalled input and closing fence out old work. `<wait>` does nothing and this bridge does **not** support `<cancel>` or automatically release inputs. A successful `finish` ends inference. An ambiguous write or inference failure invalidates the trial. A recording failure after a write does not undo that write but also invalidates the trial.
+
+Inspect `ctx.native.last['reads']` and `['commands']` separately. Several samples can feed one read. A written intent is not proof of receipt or execution; the command timeline uses the existing client's observations and server-accepted reports. These are not fixed-step benchmark timings or scores.
+
 ## Why `context=8192` by default?
 
 Four pilot recordings had 41, 40, 45 and 25 steps of 200 ms each. After deduplication, `read_steps` kept 3, 6, 7 and 3 screens, respectively. With the standard Qwen3.5-4B image processor, the full Voxtral prefix and the `max_output=48` reserve, the final decisions need at least 3103, 5739, 6671 and 2943 positions before any text. Two already exceed 4096.

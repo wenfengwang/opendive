@@ -21,6 +21,7 @@ class Readout:
     passes: int
     rechecked_tokens: int
     corrections: int
+    consumed_observations: int
 
 
 class _Cursor:
@@ -131,7 +132,7 @@ class Interleave:
         processor = bridge.image_processor
         patches = processor.get_number_of_image_patches(height=720, width=1280)
         self._screen_positions = patches // processor.merge_size**2 + 2
-        self._sent_events = self._arrived = self._queued = 0
+        self._sent_events = self._arrived = self._queued = self._consumed = 0
         self._inbox = []
         self._offer = None
         self._interrupted = self._failed = self._busy = False
@@ -142,6 +143,9 @@ class Interleave:
             raise RuntimeError('session failed, writing or already finished')
 
     def observe(self, step: Step):
+        self._accept(step, owned=False)
+
+    def _accept(self, step: Step, *, owned: bool):
         with self._gate:
             self._open()
             self._offer = None
@@ -157,13 +161,17 @@ class Interleave:
             if step.audio.dtype != np.float32 or not np.isfinite(step.audio).all():
                 raise ValueError('expected finite mono float32 PCM')
             self._queued += extra
-            frame = step.frame.copy() if step.frame is not None else None
-            self._inbox.append(Step(step.audio.copy(), frame, step.results))
+            if not owned:
+                frame = step.frame.copy() if step.frame is not None else None
+                step = Step(step.audio.copy(), frame, step.results)
+            self._inbox.append(step)
             self._arrived = arrived
             self._failed = False
 
-    def interrupt(self):
+    def interrupt(self, *, if_open=False):
         with self._gate:
+            if if_open and (self._failed or self._history._finished):
+                return
             self._open()
             self._offer = None
             self._interrupted = True
@@ -204,6 +212,7 @@ class Interleave:
         self._history._reserve()
         for step in incoming:
             self._history.observe(step)
+        self._consumed += len(incoming)
         return self._flush()
 
     def internal(self) -> bool:
@@ -223,7 +232,7 @@ class Interleave:
 
         def result(status):
             return Readout(status, self._arrived, h.covered_samples + h.held_samples, h.covered_samples,
-                           draft.passes, draft.rechecked, draft.corrections)
+                           draft.passes, draft.rechecked, draft.corrections, self._consumed)
 
         with self._turn():
             for _ in range(2 * h.bridge.text.limit):
