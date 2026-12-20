@@ -2,6 +2,8 @@
 
 OpenDive combines data collection, training, real-time inference and end-to-end evaluation in one open-source framework for native full-duplex models that listen to you, watch your screen and operate your computer at the same time. Our goal is an entirely open-source system that completes real tasks as reliably as [OpenAI SkyDive](https://openai.com/index/meet-skydive/), reacts as quickly and feels as natural to work with.
 
+**We will also open-source the training and evaluation datasets we build for OpenDive.**
+
 You shouldn't have to plan the whole task before you start talking. Here's how it should feel:
 
 > “Open Settings and turn on…” — Settings opens while you're still talking.
