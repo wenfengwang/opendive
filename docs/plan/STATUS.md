@@ -392,3 +392,7 @@
 - 2026-12-20 05:12 UTC: The closed-loop evaluation client now skips queued commands withdrawn before execution. It reports the cancellation without inventing execution timestamps. This does not stop an action already running or establish that a model understood a spoken interruption.
 
 - 2026-12-20 05:23 UTC: Verified [streaming acoustic input](../../server/tools/voxtral_stream.py) against an uncached pass through a random two-layer Voxtral encoder. Three packet schedules produced 832 rows each, with maximum absolute error below 0.0000015. Replacing future samples left the first 750 rows unchanged. This checks causal input handling on synthetic waveforms, not pretrained speech understanding or response time.
+
+- 2026-12-20 06:03 UTC: The Mac pipeline now cancels a matching input task without ending the session. Swift tests used a suspended executor and held-key events to verify cancellation, release, continued execution and connection reset. They did not send real input to the desktop or test whether a model understood a spoken stop.
+
+- 2026-12-20 06:04 UTC: Checked [interleaved acoustic and visual state](native-acoustic-state.md) on synthetic speech and two unrelated public screen images. At a common next input, changing either modality changed the output scores beyond the observed recalculation differences. This was a numerical check on small random networks, not a task score.
