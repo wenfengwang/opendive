@@ -14,7 +14,7 @@ from .capture import feedback
 from .episode import WAIT, parse_ready, require
 from .feedback_pairs import check_prefix, complete_groups
 from .focus_pairs import ink
-from .isolation import VOICES, Excluded
+from .isolation import VOICES, Excluded, voice_identity
 from .script import SCREEN, Line, Scenario, split_for_seed, texts
 
 MONTHS = ("april", "october")
@@ -115,7 +115,7 @@ def clarify_scene(seed, boundary, *, split="train"):
     kind, _, choice = case.partition("_")
     rng = random.Random(base)
     lang = "zh" if group % 2 else "en"
-    voices = {v.id: v.params["voice"] for v in VOICES if v.lang == lang and v.id not in boundary.voices}
+    voices = {v.id: voice_identity(v.id) for v in VOICES if v.lang == lang and v.id not in boundary.voices}
     if len(set(voices.values())) < 2:
         raise Excluded("not enough distinct training voices")
     voice = rng.choice(sorted(voices))

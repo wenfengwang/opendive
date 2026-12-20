@@ -11,12 +11,12 @@ if __name__ == "__main__":
     sys.path[:0] = [str(Path(__file__).resolve().parents[i] / name) for i, name in ((1, ""), (2, "src"))]
 
 from closed_loop.world import SPECS
-from native_data import feedback_pairs, focus_pairs
-from native_data.batch import GROUPS, TRAIN_PAIRS, plan_digest, planned
+from native_data import feedback_pairs
+from native_data.batch import GROUPS, PILOT_REUSE, TRAIN_PAIRS, plan_digest, planned
 from native_data.cues import CASES
 from native_data.duplex_dev import GROUP, duplex_scene, paired
 from native_data.episode import dump, parse, require, rows
-from native_data.isolation import VOICES, Boundary, Excluded, signature
+from native_data.isolation import VOICES, Boundary, Excluded, signature, voice_identity
 from native_data.script import texts
 from native_data.sound import clips_for
 from native_train.data import read_steps, recordings
@@ -108,6 +108,10 @@ def category(scene):
     return f"{scene.task.lang}/{scene.tactic}"
 
 
+def speakers(scene):
+    return {voice_identity(line.voice) for line in scene.lines.values()}
+
+
 def partition(args, boundary, *, reuse_pilot_voices_for_training=False):
     spans = windows(args)
     require(all(mode in spans for mode, _ in args.recorded), "unknown recording mode or missing window")
@@ -116,24 +120,28 @@ def partition(args, boundary, *, reuse_pilot_voices_for_training=False):
     for split in ("train", "dev"):
         pilot[split] = set()
         for scene, content in read_root(args.pilot, split, boundary, seen, range(args.pilot_end)):
-            pilot[split].update(line.voice for line in scene.lines.values())
+            pilot[split].update(speakers(scene))
             previous.update(content)
     used = pilot["train"] | pilot["dev"]
+    frozen = set(map(voice_identity, boundary.voices))
     dev = set()
     for lang, count in zip(("en", "zh"), args.dev_voices, strict=True):
-        available = sorted(v.id for v in VOICES if v.lang == lang and v.id not in boundary.voices | used)
+        ids = sorted(v.id for v in VOICES if v.lang == lang)
+        unavailable = frozen | used | dev
+        available = [v for v in dict.fromkeys(map(voice_identity, ids)) if v not in unavailable]
         require(0 <= count <= len(available), "invalid dev voice reservation")
         dev.update(available[:count])
     result = dict(pilot_episodes=len(seen), pilot_shared_voices=len(pilot["train"] & pilot["dev"]))
     if reuse_pilot_voices_for_training:
         result["reuse_pilot_voices_for_training"] = True
     recorded = previous.copy()
-    recorded_voices = used.copy()
+    recorded_voices = set()
     for mode, seeds in spans.items():
+        allow_pilot_voices = reuse_pilot_voices_for_training and mode in PILOT_REUSE
         development = mode in ("dev", "duplex_dev")
         group = GROUPS.get(mode)
         size = len(group.CASES) if group else 1
-        reserved = focus_pairs.reserved_voices(boundary.voices | recorded_voices | dev) if group else set()
+        reserved = frozen | recorded_voices if group else frozen
         pairs = {"duplex_dev": paired, "feedback_pairs": feedback_pairs.paired}.get(mode)
         guard = outside(previous | recorded if pairs or group else previous)
         content, eligible = set(), set()
@@ -143,8 +151,8 @@ def partition(args, boundary, *, reuse_pilot_voices_for_training=False):
             try:
                 scenes = [scene_for(mode, seed, boundary) for seed in block]
                 raw.update(map(category, scenes))
-                voices = {line.voice for scene in scenes for line in scene.lines.values()}
-                if voices & used and (group or development or not reuse_pilot_voices_for_training):
+                voices = set().union(*map(speakers, scenes))
+                if not allow_pilot_voices and voices & used:
                     raise Excluded("pilot voice")
                 if (voices - dev if development else voices & dev) or voices & reserved:
                     raise Excluded("voice partition")
@@ -200,7 +208,7 @@ def partition(args, boundary, *, reuse_pilot_voices_for_training=False):
                         boundary.text(text)
                         check.text(text)
                     recorded.update(lines)
-                    recorded_voices.update(line.voice for line in scene.lines.values())
+                    recorded_voices.update(speakers(scene))
                     report["recorded"][category(scene)] += 1
                     if mode in TRAIN_PAIRS:
                         steps = read_steps(root / "train" / scene.metadata(.2)["id"])
@@ -225,7 +233,7 @@ def main():
     p.add_argument("--reuse-pilot-voices-for-training", action="store_true",
                    help="allow non-frozen pilot voices in cues/train only; still exclude pilot recordings, seeds and texts")
     p.add_argument("--dev-voices", type=int, nargs=2, required=True, metavar=("EN", "ZH"),
-                   help="first N unused voices sorted by ID in each language; rest for training")
+                   help="first N distinct unused speakers by voice ID, English then Chinese; rest for training")
     for mode in MODES:
         p.add_argument("--" + mode, type=int, nargs=2, required=True, metavar=("START", "COUNT"))
     p.add_argument("--duplex-dev", type=int, nargs=2, metavar=("START", "COUNT"), help=f"optional separate dev window starting at a multiple of {GROUP}")

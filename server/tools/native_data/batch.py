@@ -14,7 +14,7 @@ if __name__ in ("__main__", "__mp_main__"):
     sys.path[:0] = [str(Path(__file__).resolve().parents[i] / name) for i, name in ((1, ""), (2, "src"))]
 
 from closed_loop.world import SPECS
-from native_data import clarify_pairs, focus_pairs
+from native_data import clarify_pairs, focus_pairs, isolation
 from native_data.capture import Browser, audit, record
 from native_data.cues import cue_scene
 from native_data.duplex_dev import duplex_scene
@@ -27,6 +27,8 @@ from native_train.data import read_steps
 
 TRAIN_PAIRS = {"feedback_pairs": feedback_scene, "focus_pairs": focus_pairs.focus_scene, "clarify_pairs": clarify_pairs.clarify_scene}
 GROUPS = {"focus_pairs": focus_pairs, "clarify_pairs": clarify_pairs}
+PILOT_REUSE = ("cues", "train")
+PARTITION_RULES = "kokoro-identity-v1"
 
 
 def train_mode(args):
@@ -36,13 +38,16 @@ def train_mode(args):
 
 
 def plan_digest(exclude, report):
-    return hashlib.sha256(exclude.read_bytes() + dump(report).encode()).hexdigest()
+    policy = dict(rules=PARTITION_RULES, pilot_reuse=PILOT_REUSE,
+                  identities={k: isolation.voice_identity(k) for k in isolation.KOKORO_BY_ID},
+                  pool=[(v.id, v.lang) for v in isolation.VOICES])
+    return hashlib.sha256(exclude.read_bytes() + dump([policy, report]).encode()).hexdigest()
 
 
 def partition_seeds(args, mode):
     plan = json.loads(getattr(args, mode).read_text())
     digest = plan.pop("plan_digest", None)
-    require(digest == plan_digest(args.exclude, plan), "changed partition or exclusion manifest")
+    require(digest == plan_digest(args.exclude, plan), "changed partition, voice policy or exclusion manifest; recompute the plan")
     require(mode in plan, "missing dialogue partition")
     report = plan[mode]
     if args.action in ("record", "audit"):

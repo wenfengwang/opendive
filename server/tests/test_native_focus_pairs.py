@@ -1,5 +1,6 @@
 import hashlib
 import json
+from dataclasses import replace
 from types import SimpleNamespace
 
 import pytest
@@ -11,7 +12,7 @@ from native_data import batch, focus_pairs, partition
 from native_data.capture import record
 from native_data.episode import WAIT, dump, rows
 from native_data.focus_pairs import CASES, TACTICS, check_recording, focus_scene
-from native_data.isolation import Boundary, Excluded, signature
+from native_data.isolation import KOKORO_BY_ID, Boundary, Excluded, signature
 from native_data.overlap import coverage
 from native_data.sound import CheckedClips
 from native_train.data import read_steps
@@ -265,9 +266,10 @@ def test_old_partitions_unchanged_but_no_pilot_or_recorded_voice_reuse(tmp_path,
     monkeypatch.setattr(partition, "read_root", lambda root, *a: [] if root == args.pilot else [(old, partition.texts(old))])
     plan = partition.partition(args, boundary, reuse_pilot_voices_for_training=True)
     assert plan["focus_pairs"]["rejected"] == {"voice partition": len(CASES)}
-    monkeypatch.setattr(focus_pairs, "read_specs", lambda: [SimpleNamespace(id=v, params={"voice": "shared"}, engine="kokoro")
-                                                            for v in (voice, "alias")])
-    assert voice in focus_pairs.reserved_voices({"alias"})
+    monkeypatch.setitem(KOKORO_BY_ID, "alias", replace(KOKORO_BY_ID[voice], id="alias"))
+    old = example("different", "A remark from the hallway", "alias")
+    plan = partition.partition(args, boundary, reuse_pilot_voices_for_training=True)
+    assert plan["focus_pairs"]["rejected"] == {"voice partition": len(CASES)}
 
 
 @pytest.mark.parametrize("flag", ["--split dev", "--cues", "--duplex-dev x", "--feedback-pairs x", "--steps 10", "--start 0", "--seconds .1"])

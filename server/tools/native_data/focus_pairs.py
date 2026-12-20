@@ -7,7 +7,6 @@ from dataclasses import dataclass
 import numpy as np
 from PIL import ImageColor
 from route_c import gen
-from voices.bank import read_specs
 
 from .episode import WAIT, require
 from .feedback_pairs import check_prefix, complete_groups
@@ -23,12 +22,6 @@ WORDS = ((("canyon", "峡谷"), ("plateau", "高原")), (("bamboo", "竹林"), (
 
 def complete(seeds):
     return complete_groups(seeds, CASES, "focus")
-
-
-def reserved_voices(reserved):
-    identities = {v.id: v.params["voice"] for v in read_specs() if v.engine == "kokoro"}
-    used = {identities[v] for v in reserved if v in identities}
-    return {v for v, identity in identities.items() if identity in used}
 
 
 def check_recording(scene, steps, pivots, decisions):
