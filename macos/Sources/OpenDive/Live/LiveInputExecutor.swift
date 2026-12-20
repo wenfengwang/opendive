@@ -12,7 +12,7 @@ import os
 /// and stops if that destination changes. Drags and held keys stay down across commands until a
 /// release, a stop, or `cancel()`.
 @MainActor
-final class LiveInputExecutor {
+final class LiveInputExecutor: LiveActionExecuting {
     private static let log = Logger(subsystem: "ai.opendive.mac", category: "live-input")
     private static let keyGap: Duration = .milliseconds(8)
     private static let typingGap: Duration = .milliseconds(6)
@@ -192,8 +192,10 @@ final class LiveInputExecutor {
             try? await Task.sleep(for: .milliseconds(12))
             post(mouseEvent(types.up, at: point, button: types.cgButton, flags: flags, clickState: state))
         }
-        clickChain = total > 1 ? min(total, 3) : chain
-        lastClick = (button, point, ProcessInfo.processInfo.systemUptime)
+        if !Task.isCancelled {
+            clickChain = total > 1 ? min(total, 3) : chain
+            lastClick = (button, point, ProcessInfo.processInfo.systemUptime)
+        }
         return .done("clicked \(button.rawValue) x\(total > 1 ? total : chain)")
     }
 

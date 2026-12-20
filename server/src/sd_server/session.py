@@ -385,7 +385,8 @@ class Session:
             for result in results:
                 generation = self._issued.pop(result.command_id)
                 if generation == self._generation and (
-                    result.status == "interrupted" or (result.status == "skipped" and result.code == "user_input")
+                    (result.status == "interrupted" and result.code != "cancelled")
+                    or (result.status == "skipped" and result.code == "user_input")
                 ):
                     interrupt = True
                 if result.command_id == self._last_press:
