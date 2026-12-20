@@ -402,3 +402,7 @@
 - 2026-12-20 07:00 UTC: Rechecked [paired clicks](../research/paired-clicks.md) from the archived full-request runs. On ScreenSpot, 22 of the 68 Gemma 4 12B hits came with further input commands. No commands were executed in this analysis.
 
 - 2026-12-20 07:02 UTC: The [Qwen3.5 training reference](../../server/tools/native_train/qwen35.md) passed three opt-in CPU checks. With small random networks, action loss reached the acoustic projection through the decoder. One optimizer step changed the projection while all 80 observed frozen parameter tensors stayed unchanged. The tests used generated waveforms, simple images and a test vocabulary, not pretrained weights or a desktop task.
+
+- 2026-12-20 07:22 UTC: [Native evaluation](native-eval.md) records withdrawal writes and arrivals separately from local execution and results accepted by the service. Controlled tests distinguished queued, running, completed and unreached commands without changing the score.
+
+- 2026-12-20 07:36 UTC: Checked the [official Qwen3.5-4B processor](../research/qwen35-processor.md) on ten example answers and a generated screen. The fixed header and readout occupied 150 positions, the screen another 882. This checks the input budget, not the behavior of pretrained weights.
