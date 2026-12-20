@@ -386,3 +386,9 @@
 - 2026-12-20 04:48 UTC: Added Qwen3.5 4B and 9B to the [shared screenshot comparison](../../server/tools/ceiling/README.md). The three selected Qwen frontends produced identical inputs on 26 observations from four public demonstrations. This checks input alignment, not model performance.
 
 - 2026-12-20 05:03 UTC: Checked pilot, frozen and development exclusions by underlying Kokoro voice rather than configuration ID. Older plans must be recomputed. In the [documented feedback window](native-data.md), eligible candidates changed from 460 to 285 in English and from 327 to zero in Chinese. The other four windows selected the same episodes. These are planning counts, not recordings. All 173 targeted tests passed.
+
+- 2026-12-20 05:06 UTC: Published [the held-out combination experiment](native-combination-results.md). The two tiny models chose the opposite direction in all 256 held-out cases despite fitting the seen combinations. The inputs were synthetic, not speech.
+
+- 2026-12-20 05:12 UTC: The closed-loop evaluation client now skips queued commands withdrawn before execution. It reports the cancellation without inventing execution timestamps. This does not stop an action already running or establish that a model understood a spoken interruption.
+
+- 2026-12-20 05:23 UTC: Verified [streaming acoustic input](../../server/tools/voxtral_stream.py) against an uncached pass through a random two-layer Voxtral encoder. Three packet schedules produced 832 rows each, with maximum absolute error below 0.0000015. Replacing future samples left the first 750 rows unchanged. This checks causal input handling on synthetic waveforms, not pretrained speech understanding or response time.
