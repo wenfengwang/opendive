@@ -72,6 +72,8 @@ Two stack findings worth keeping:
 
 First click inside the target box, with the number of cases and the 95% Wilson interval. "Read as pixels" is shown where taking the model's two numbers as pixel positions in the frame would score higher than reading them on the 0..1000 grid the prompt asks for. ROMA answers in pixels on every case, so its pixel reading is the fair score; for Gander's text mode (2/60) it is noise.
 
+A [paired analysis](paired-clicks.md) compares the same targets across Gemma and Qwen3-Omni and examines which other commands accompanied a hit.
+
 | Model | synthetic, English | synthetic, Chinese | desktop scenes | ScreenSpot-v2, 1280x720 | ScreenSpot-v2, native size |
 |---|---|---|---|---|---|
 | Qwen3-Omni-30B-A3B (bf16, vLLM) | 36/36 = 100% [90%, 100%] | 36/36 = 100% [90%, 100%] | 58/60 = 97% [89%, 99%] | 87/96 = 91% [83%, 95%] | 90/96 = 94% [87%, 97%] |
