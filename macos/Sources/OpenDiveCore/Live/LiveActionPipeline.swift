@@ -75,7 +75,25 @@ package final class LiveActionPipeline {
         if userInControl { _ = gate.userTookControl() }
     }
 
-    package func enqueue(_ command: LiveCommand, id: String?, capturedAt: Date?) {
+    /// Process the whole batch without yielding the main actor: withdrawals apply to ready
+    /// commands in either wire order, before the consumer can start any of them.
+    package func receive(
+        _ event: LiveServerEvent,
+        issued: (String) -> Void,
+        draw: (LiveCommand, String?, Date?, LiveJSON?) -> Void
+    ) {
+        for update in event.readyUpdates {
+            if let id = update.commandID { issued(id) }
+            if LiveDrawCommand.handles(update.command.type) {
+                draw(update.command, update.commandID, update.capturedAt, update.points)
+            } else {
+                enqueue(update.command, id: update.commandID, capturedAt: update.capturedAt)
+            }
+        }
+        for id in event.cancelledCommandIDs { serviceCancelled(id) }
+    }
+
+    private func enqueue(_ command: LiveCommand, id: String?, capturedAt: Date?) {
         guard let parsed = LiveComputerCommand.parse(command) else {
             if let id { finish(LiveCommandResult(commandID: id, notExecuted: command.type), action: command.type) }
             return
@@ -87,10 +105,12 @@ package final class LiveActionPipeline {
             if let id { finish(LiveCommandResult(commandID: id, notExecuted: command.type), action: command.type) }
             return
         }
-        continuation?.yield((id, action, capturedAt))
+        guard let continuation, consumer?.isCancelled == false else { return }
+        if let id, !action.endsSession, !gate.enqueue(id) { return }
+        continuation.yield((id, action, capturedAt))
     }
 
-    package func serviceCancelled(_ id: String) {
+    private func serviceCancelled(_ id: String) {
         if gate.cancel(id) {
             Self.log.info("Service cancelled the running action")
             action?.cancel()

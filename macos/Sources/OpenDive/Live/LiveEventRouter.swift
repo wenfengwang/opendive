@@ -56,17 +56,7 @@ final class LiveEventRouter {
                                  content: ["text": .string(reply.text)])
                 presenter.reply(reply.text)
             }
-            for id in event.cancelledCommandIDs {
-                pipeline.serviceCancelled(id)
-            }
-            for update in event.readyUpdates {
-                if let id = update.commandID { commands.issued(id) }
-                if LiveDrawCommand.handles(update.command.type) {
-                    draw(update.command, id: update.commandID, capturedAt: update.capturedAt, points: update.points)
-                } else {
-                    pipeline.enqueue(update.command, id: update.commandID, capturedAt: update.capturedAt)
-                }
-            }
+            pipeline.receive(event, issued: { commands.issued($0) }, draw: draw)
         case .serviceError(let error) where error.endsSession:
             recordError(error)
             onConnectionLost?(error.message)
