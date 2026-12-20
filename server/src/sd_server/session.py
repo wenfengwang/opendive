@@ -14,7 +14,7 @@ from .media import MediaConfig, MediaIngest
 from .protocol import ClientEventError, CommandResult
 from .engine import Engine, EngineConfig
 from .grounding.base import Grounder
-from .model.backend import DirectBackend, StreamingBackend
+from .model.backend import DirectBackend, InterleavedBackend, Offer, StreamingBackend
 from .model.commandlang import FrameRef
 from .script import Step
 
@@ -69,7 +69,7 @@ class Session:
         session_id: str,
         script: list[Step] | None = None,
         *,
-        backend: StreamingBackend | None = None,
+        backend: StreamingBackend | InterleavedBackend | None = None,
         grounder: Grounder | None = None,
         system_prompt: str = "",
         engine: EngineConfig = EngineConfig(),
@@ -178,16 +178,26 @@ class Session:
 
     @property
     def _direct(self) -> bool:
-        return self.engine is not None and isinstance(self.engine.backend, DirectBackend)
+        return self.engine is not None and isinstance(self.engine.backend, (DirectBackend, InterleavedBackend))
 
     def _send(self, event: dict[str, Any]) -> bool:
+        if not self._write(event):
+            return False
+        self._record_sent(self.log.sent[-1])
+        return True
+
+    def _write(self, event: dict[str, Any]) -> bool:
         if (self.closing and event["type"] != "closed") or self._channel.readyState != "open":
             return False
         event = {"event_id": f"event_{self._event_count + 1}", **event}
         encoded = protocol.encode_event(event)
         try:
             self._channel.send(encoded)
-        except (InvalidStateError, ConnectionError):
+        except (InvalidStateError, ConnectionError) as error:
+            if isinstance(self._backend, InterleavedBackend) and event["type"] == "computer.commands":
+                if isinstance(error, InvalidStateError):
+                    return False
+                raise
             if event["type"] != "computer.commands" or not self._direct:
                 raise
             log.exception("session %s: could not send %s", self.id, event["type"])
@@ -195,6 +205,9 @@ class Session:
         self._event_count += 1
         self._last_sent = time.monotonic()
         self.log.sent.append(event)
+        return True
+
+    def _record_sent(self, event: dict[str, Any]) -> None:
         try:
             self.log.record("sent", event)
         except Exception:
@@ -202,7 +215,6 @@ class Session:
             if event["type"] != "computer.commands" or not self._direct:
                 raise
             log.exception("session %s: could not record sent %s", self.id, event["type"])
-        return True
 
     def expect_open(self, seconds: float) -> None:
         """Closes the session unless its data channel opens within `seconds`. aiortc's ICE, on the answering side, waits
@@ -250,13 +262,18 @@ class Session:
         await self.media.wait_ready()
         self.engine = Engine(
             self._backend, self.media, self._emit_updates, self._system_prompt, self._engine_config, self._grounder, clock=self._clock,
-            silent=self._model_silent, withdraw_inputs=self._withdraw_inputs,
+            silent=self._model_silent, withdraw_inputs=self._withdraw_inputs, publish_offer=self._publish_offer,
         )
         if self.log.context:
             self.engine.add_text(f"User context: {self.log.context}")
         for text in self.log.text_appends:
             self.engine.add_text(text)
-        await self.engine.run()
+        try:
+            await self.engine.run()
+        except Exception:
+            if not isinstance(self._backend, InterleavedBackend):
+                raise
+            log.exception("session %s: interleaved inference stopped", self.id)
 
     def _model_silent(self) -> None:
         if time.monotonic() - self._last_sent >= protocol.SILENCE_RECEIPT_SECONDS:
@@ -324,28 +341,57 @@ class Session:
             return 0
         return len(updates)
 
+    def _limit_exceeded(self) -> None:
+        self._send(protocol.error_event("Too many desktop commands are awaiting results.", code="limit_exceeded"))
+
+    def _publish_offer(self, offer: Offer, ref: FrameRef) -> str | None:
+        generation = self._generation
+        outcome = None
+
+        def try_write(line: str) -> bool:
+            nonlocal outcome
+            updates = self.engine.parser.direct(line, ref)
+            if not updates:
+                return False
+            sent = self._try_emit_updates(updates, ref, generation, self._write)
+            if sent is None:
+                outcome = "limit_exceeded"
+                return False
+            if sent:
+                ready = updates[-1]
+                self.engine.remember_sent(ready)
+                outcome = ready["command"]["type"]
+            return sent
+
+        # A recording sink can re-enter the session. Invoke it only after the offer has recorded intent.
+        if offer(try_write):
+            self._record_sent(self.log.sent[-1])
+        elif outcome == "limit_exceeded":
+            self._limit_exceeded()
+        return outcome
+
     async def _emit_updates(self, updates: list[dict[str, Any]], ref: FrameRef | None) -> bool:
         generation = self._generation
         warned = False
-        while not self.closing and generation == self._generation:
-            planned = self._settle_focus(updates)
-            issued = {u["command_id"] for u in planned if u["op"] == "ready"}
-            if len(self._pending | issued) <= self._max_pending:
-                break
+        while (sent := self._try_emit_updates(updates, ref, generation, self._send)) is None:
             if not warned:
-                self._send(protocol.error_event(
-                    "Too many desktop commands are awaiting results.", code="limit_exceeded"
-                ))
+                self._limit_exceeded()
                 warned = True
             if self._direct:
                 return False
             self._pending_changed.clear()
             await self._pending_changed.wait()
-        else:
-            return False
+        return sent
 
-        # No suspension from the final generation check through send and publication of its receipt state.
-        if not self._send({"type": "computer.commands", "batch_seq": self._batch_seq + 1, "updates": planned}):
+    def _try_emit_updates(self, updates, ref, generation, send) -> bool | None:
+        """None means no capacity. Never suspend between generation check, write and receipt registration."""
+        if self.closing or generation != self._generation:
+            return False
+        planned = self._settle_focus(updates)
+        issued = {u["command_id"] for u in planned if u["op"] == "ready"}
+        if len(self._pending | issued) > self._max_pending:
+            return None
+        if not send({"type": "computer.commands", "batch_seq": self._batch_seq + 1, "updates": planned}):
             return False
         self._batch_seq += 1
         self._settles.update(issued.difference(u["command_id"] for u in updates))

@@ -413,12 +413,14 @@ async def run_episode(ctx: Context, task: Task, cfg: Config, rep: int, workdir: 
             entry["done_at_t"] = bool(seen) and bool(task.done(seen[-1]))
     frames = video.count
     sent = list(video.captured)
-    await client.close()
-    if cfg.backend == "native":
-        await ctx.native.finish(session, commands, cancel_receipts=cancel_receipts)
-    if observer:
-        observer.stop.set()
-    ctx.desktop.kill_apps()
+    try:
+        await client.close()
+        if cfg.backend == "native":
+            await ctx.native.finish(session, commands, cancel_receipts=cancel_receipts)
+    finally:
+        if observer:
+            observer.stop.set()
+        ctx.desktop.kill_apps()
 
     done_at = next((t for t, o in history if t >= speech_end and o is not None and task.done(o)), None)
     result = grade(task, commands, history, speech_end, ended)
