@@ -1,6 +1,8 @@
 # Native backend: listening, seeing, waiting, and acting in one sequence
 
-**Use MiniCPM-o 4.5 as the base for training. Do not treat the untuned weights as a usable computer assistant.** One RTX PRO 6000 can run incremental inference, but 200 ms is the sampling period, not the model's response time. In fixed-length timing tests, waits generally met the deadline and clicks generally missed it. In a paired test with four English and Chinese recordings and two button positions, the untuned base model named the target in its raw output when given the entire input at once, but not at the same end boundary when given the input step by step. Neither method produced an action that met the strict execution requirements. We need to train and retest, not just adjust the terminator.
+**These experiments used MiniCPM-o 4.5 as a training baseline. The untuned weights are not a usable computer assistant.** For current model choices, see the [research methodology](METHODOLOGY.md). One RTX PRO 6000 can run incremental inference, but 200 ms is the sampling period, not the model's response time. In fixed-length timing tests, waits generally met the deadline and clicks generally missed it. In a paired test with four English and Chinese recordings and two button positions, the untuned base model named the target in its raw output when given the entire input at once, but not at the same end boundary when given the input step by step. Neither method produced an action that met the strict execution requirements. We need to train and retest, not just adjust the terminator.
+
+**[Can one running model still register new sound and a changed screen?](native-acoustic-state.md)** Separate numerical checks with randomly initialized Voxtral and Qwen3.5 models.
 
 ## What training and serving share
 
