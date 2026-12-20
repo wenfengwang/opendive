@@ -21,6 +21,23 @@ candidate = session.propose()
 
 Pass only complete, audited `train` recordings selected by `native_train.data.recordings`, never evaluation data or reference voices. `train_batch` uses `read_steps`, backpropagates each decision separately and divides accumulated gradients by the total supervised token count before one update. It returns `episodes`, `steps`, `tokens` and mean token `loss`. A bad example aborts the batch; empty recordings and batches are errors.
 
+## Optional offline Voxtral input
+
+Use [load_voxtral](../voxtral_weights.py) only with an approved, trusted **read-only, immutable local snapshot** of [mistralai/Voxtral-Mini-4B-Realtime-2602 at 8160ae27f7475eb76809dc4ac296817a05fc60e8](https://huggingface.co/mistralai/Voxtral-Mini-4B-Realtime-2602/tree/8160ae27f7475eb76809dc4ac296817a05fc60e8). Keep the files and any link targets fixed during verification, reopening and use. The loader does not fetch files or execute snapshot code. With Transformers 5.17.0, an already loaded Qwen model and its processor:
+
+```python
+from native_train.qwen35 import Bridge
+from voxtral_weights import load_voxtral
+
+frontend, encoder = load_voxtral(snapshot)
+encoder.to(device=model.get_input_embeddings().weight.device)
+bridge = Bridge(model, processor, frontend, encoder)
+```
+
+The loader checks the exact bytes of `config.json` and `processor_config.json` and streams **all 8,859,446,848 bytes** of `model.safetensors` through SHA-256 against the [published LFS digest](https://huggingface.co/api/models/mistralai/Voxtral-Mini-4B-Realtime-2602/revision/8160ae27f7475eb76809dc4ac296817a05fc60e8?blobs=true). A matching header alone cannot detect different values with identical shapes. This reads the entire file but materializes only the encoder's named BF16 tensors on CPU. It does not use `consolidated.safetensors`, the ASR decoder, tokenizer or original four-row projector. Move the encoder by device only to keep its rotary buffers in FP32.
+
+The published header matches all 421 encoder entries by name and shape after removing `audio_tower.` once. There is no Q/K permutation. The official audio configuration uses rotary theta 1,000,000, not the 10,000 in the small streaming test. The optional `OD_VOXTRAL_WEIGHTS_CPU=1` test in `test_voxtral_weights.VoxtralWeightsCPU` uses a newly created two-layer fixture, not the checkpoint. Neither metadata checks nor a fixture roundtrip establish pretrained output quality or speech understanding.
+
 ## What a decision sees
 
 - Use one serial session per recording. Each `Step` carries only newly arrived mono float32 PCM at 16 kHz, an optional new 1280×720 RGB screen and results already received. The latest screen is current. Empty steps are invalid. A decision requires a screen and at least one complete acoustic row.
