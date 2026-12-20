@@ -266,6 +266,168 @@ class Qwen35CPU(unittest.TestCase):
             with self.assertRaises(ValueError):
                 s.commit(candidate)
 
+    @staticmethod
+    def _states(cache):
+        linear, full = cache.layers
+        return linear.conv_states[0], linear.recurrent_states[0], full.keys, full.values
+
+    def _controlled_read(self, stream, line):
+        import torch
+
+        target = self.bridge.text.answer(line)
+        scores = []
+
+        def follow(module, args, out):
+            self.assertFalse(torch.is_grad_enabled())
+            self.assertEqual(out.shape, (1, 1, self.bridge.text.vocab))
+            scores.append(out[0].clone())
+            forced = torch.zeros_like(out)
+            forced[..., target[len(scores) - 1]] = 1
+            return forced
+
+        with self.model.lm_head.register_forward_hook(follow):
+            ticket = stream.read()
+        return ticket, torch.cat(scores)
+
+    def test_interleave_prefix_and_branch_isolation(self):
+        import torch
+
+        self.assertTrue(torch.is_grad_enabled())
+        s, ref = self.bridge.interleave(), self.bridge.session()
+        captured = []
+
+        def record(module, args, kw, out):
+            self.assertFalse(torch.is_grad_enabled())
+            self.assertFalse(kw['inputs_embeds'].requires_grad)
+            if kw.get('use_cache') and kw.get('past_key_values') is s._trunk.cache:
+                captured.append((kw['inputs_embeds'].clone(), kw['position_ids'].clone(), out.last_hidden_state.clone()))
+
+        @torch.no_grad()
+        def checkpoint():
+            x, pos = ref._prefix()
+            n = x.shape[1] - len(self.bridge.text.readout)
+            self.assertEqual(n, s._trunk.length)
+            full = self.model.model(inputs_embeds=x[:, :n], position_ids=pos[:, :, :n], use_cache=True, return_dict=True)
+            inputs, axes, hidden = zip(*captured)
+            self.assertTrue(torch.equal(torch.cat(axes, 2), pos[:, :, :n]))
+            torch.testing.assert_close(torch.cat(inputs, 1), x[:, :n], atol=1e-4, rtol=0)
+            torch.testing.assert_close(torch.cat(hidden, 1), full.last_hidden_state, atol=1e-4, rtol=0)
+            torch.testing.assert_close(self._states(s._trunk.cache), self._states(full.past_key_values), atol=1e-4, rtol=0)
+
+        self.enterContext(self.model.model.register_forward_hook(record, with_kwargs=True))
+        self.enterContext(self.bridge.projection.register_forward_hook(
+            lambda module, args, out: self.assertFalse(torch.is_grad_enabled() or out.requires_grad)))
+        for step in (Step(self.wave[:360], self.screen), Step(self.wave[360:700], self.changed, ('ready',))):
+            s.observe(step)
+            ref.observe(step)
+            self.assertTrue(s.internal())
+            ref.internal()
+            checkpoint()
+        self.assertEqual([x.shape[1] for x, _, _ in captured][1::2], [1, 1])
+        saved = tuple(t.clone() for t in self._states(s._trunk.cache))
+        branch = s._trunk.fork()
+        for i, (a, b) in enumerate(zip(self._states(s._trunk.cache), self._states(branch.cache), strict=True)):
+            self.assertFalse(a.requires_grad or b.requires_grad)
+            self.assertEqual(a.data_ptr() == b.data_ptr(), i >= 2)
+        line = 'click 3,27'
+        for action, sent in [(WAIT, False), (line, False), (line, True)]:
+            ids = self.bridge.text.answer(action)
+            with torch.no_grad():
+                expected = self.bridge._scores(ref._prefix(), ids[:-1], len(ids))
+            ticket, scores = self._controlled_read(s, action)
+            torch.testing.assert_close(scores, expected, atol=1e-4, rtol=0)
+            self.assertEqual(ticket.status, 'wait' if action == WAIT else 'candidate')
+            self.assertEqual(s.write(ticket, lambda value: sent and value == line), sent)
+            torch.testing.assert_close(self._states(s._trunk.cache), saved, atol=0, rtol=0)
+        ref._remember(line)
+        step = Step(self.wave[700:], results=('applied',))
+        s.observe(step)
+        s.interrupt()
+        ref.observe(step)
+        self.assertTrue(s.internal())
+        ref.internal()
+        checkpoint()
+
+    def test_interleave_packet_boundaries(self):
+        import torch
+
+        self.assertTrue(torch.is_grad_enabled())
+        paths = []
+        for cuts in [(359, 360, 679, 1000), (1, 159, 358, 359, 360, 361, 520, 679, 680, 681, 999, 1000)]:
+            s = self.bridge.interleave()
+            start, states = 0, []
+            for stop in cuts:
+                screen = {0: self.screen, 679: self.changed}.get(start)
+                s.observe(Step(self.wave[start:stop], screen))
+                start = stop
+                if stop == 359:
+                    ticket = s.read()
+                    self.assertEqual((ticket.status, ticket.covered_samples), ('missing_media', 0))
+                elif stop in (360, 679, 1000):
+                    if stop != 679:
+                        self.assertTrue(s.internal())
+                    ticket, scores = self._controlled_read(s, WAIT)
+                    self.assertEqual(ticket.status, 'wait')
+                    self.assertEqual((ticket.arrived_samples, ticket.streamed_samples), (stop, stop))
+                    self.assertEqual(ticket.covered_samples, 360 if stop < 680 else 1000)
+                    states.append((scores, s._trunk.last, *(t.clone() for t in self._states(s._trunk.cache))))
+            torch.testing.assert_close(states[0], states[1], atol=0, rtol=0)
+            paths.append(states)
+        torch.testing.assert_close(*paths, atol=1e-4, rtol=0)
+
+    def test_interleave_refresh_and_correction(self):
+        import torch
+
+        self.assertTrue(torch.is_grad_enabled())
+        s, ref = self.bridge.interleave(), self.bridge.session()
+        first = Step(self.wave[:360], self.screen)
+        second = Step(self.wave[360:680], self.changed, ('changed',))
+        s.observe(first)
+        ref.observe(first)
+        self.assertTrue(s.internal())
+        ref.internal()
+        old, new = [self.bridge.text.answer(line) for line in ('press tab', 'press enter')]
+        with torch.no_grad():
+            original = self.bridge._scores(ref._prefix(), old[:-1], len(old))
+            ref.observe(second)
+            latest = ref._prefix()
+            recheck = self.bridge._scores(latest, old[:-1], len(old))
+            corrected = self.bridge._scores(latest, new[:-1], len(new))
+        n, rebuilt = len(old), len('press e') + 1
+        seen = []
+
+        def follow(module, args, out):
+            self.assertFalse(torch.is_grad_enabled())
+            i = len(seen)
+            seen.append(out[0].clone())
+            if i < n:
+                picks = old[i:i + 1]
+                if i == n - 1:
+                    s.observe(second)
+            elif i == n:
+                picks = new[:n]
+            elif i == n + 1:
+                picks = new[:rebuilt]
+            else:
+                j = rebuilt + i - n - 2
+                picks = new[j:j + 1]
+                if j == len(new) - 1:
+                    s.observe(Step(self.wave[680:681]))
+            self.assertEqual(out.shape[1], len(picks))
+            forced = torch.zeros_like(out)
+            for row, token in enumerate(picks):
+                forced[0, row, token] = 1
+            return forced
+
+        with self.model.lm_head.register_forward_hook(follow):
+            ticket = s.read()
+        self.assertEqual((ticket.status, ticket.corrections), ('candidate', 1))
+        self.assertEqual((ticket.arrived_samples, ticket.streamed_samples, ticket.covered_samples), (681, 680, 680))
+        torch.testing.assert_close(torch.cat(seen[:n]), original, atol=1e-4, rtol=0)
+        torch.testing.assert_close(seen[n], recheck, atol=1e-4, rtol=0)
+        torch.testing.assert_close(torch.cat(seen[n + 1:]), corrected, atol=1e-4, rtol=0)
+        self.assertTrue(s.write(ticket, lambda line: line == 'press enter'))
+
     def test_whole_recording_update_and_failure_discard(self):
         import torch
 
