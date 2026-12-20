@@ -42,12 +42,22 @@ class Live:
 
     def record(self, raw):
         event = json.loads(raw)
-        if event["kind"] == "sent" and event["payload"]["type"] == "computer.commands":
-            for u in event["payload"]["updates"]:
+        payload, at = event["payload"], event["t"]
+        if event["kind"] == "sent" and payload["type"] == "computer.commands":
+            for u in payload["updates"]:
                 if u["op"] == "ready":
-                    self.sent[u["command_id"]] = {"id": u["command_id"], "type": u["command"]["type"], "sent_wall": event["t"]}
+                    cid = u["command_id"]
+                    self.sent.setdefault(cid, {"id": cid, "type": u["command"]["type"], "sent_wall": at})
+            for u in payload["updates"]:
+                if u["op"] == "cancelled" and (row := self.sent.get(u["command_id"])) is not None:
+                    row.setdefault("cancel_sent_wall", at)
+        elif event["kind"] == "received" and payload["type"] == "computer.command.results":
+            for result in payload["results"]:
+                row = self.sent.get(result["command_id"])
+                if row is not None:
+                    row.setdefault("result", {"received_wall": at, "status": result["status"], "code": result.get("code")})
 
-    async def finish(self, session, logs):
+    async def finish(self, session, logs, *, cancel_receipts=None):
         await session.close()
         if isinstance(session, Session) and session.log.sent_record_failed:
             raise RuntimeError("failed to record sent events; refusing to grade an incomplete session")
@@ -56,11 +66,18 @@ class Live:
         async with asyncio.timeout(120):
             while engine.timings and engine.timings[-1].finished_wall is None:
                 await asyncio.sleep(0.01)
-        ran = {c.command_id: c for c in logs}
+        ran = {}
+        for c in logs:
+            ran.setdefault(c.command_id, c)
         for cid, row in self.sent.items():
             c = ran.get(cid)
-            row.update(received_wall=self.received.get(cid), status=c.status if c else None,
-                       started_wall=c.started if c and not c.gate else None, finished_wall=c.finished if c else None)
+            row.update(received_wall=self.received.get(cid), status=c.status if c and c.status else None,
+                       gate=c.gate if c else None, code=c.code if c else None,
+                       started_wall=c.started if c and not c.gate else None, finished_wall=c.finished if c and not c.gate else None)
+            row.setdefault("result", None)
+            row.setdefault("cancel_sent_wall", None)
+            if cancel_receipts is not None:
+                row["cancel_received_wall"], row["queued_at_cancel"] = cancel_receipts.get(cid, (None, None))
         self.last = self.collect(engine, list(self.sent.values()))
 
     def collect(self, engine, commands):

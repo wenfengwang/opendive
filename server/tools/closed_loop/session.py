@@ -313,6 +313,7 @@ async def run_episode(ctx: Context, task: Task, cfg: Config, rep: int, workdir: 
     gate = FreshnessGate(cfg.gate, cfg.render_margin)
     queue: asyncio.Queue[str] = asyncio.Queue()
     queued: dict[str, tuple[dict[str, Any], float]] = {}
+    cancel_receipts: dict[str, tuple[float, bool]] = {}
 
     def on_message(raw: str | bytes) -> None:
         event = json.loads(raw)
@@ -321,10 +322,13 @@ async def run_episode(ctx: Context, task: Task, cfg: Config, rep: int, workdir: 
             for update in event["updates"]:
                 if update["op"] == "ready" and (cid := update["command_id"]) not in queued:
                     if cfg.backend == "native":
-                        ctx.native.received[cid] = now
+                        ctx.native.received.setdefault(cid, now)
                     queued[cid] = update, now
                     queue.put_nowait(cid)
             cancelled = {u["command_id"] for u in event["updates"] if u["op"] == "cancelled"}
+            if cfg.backend == "native":
+                for cid in cancelled & ctx.native.received.keys():
+                    cancel_receipts.setdefault(cid, (now, cid in queued))
             gate.inner.cancelled.update(cancelled & queued.keys())
 
     client.channel.on("message", on_message)
@@ -411,7 +415,7 @@ async def run_episode(ctx: Context, task: Task, cfg: Config, rep: int, workdir: 
     sent = list(video.captured)
     await client.close()
     if cfg.backend == "native":
-        await ctx.native.finish(session, commands)
+        await ctx.native.finish(session, commands, cancel_receipts=cancel_receipts)
     if observer:
         observer.stop.set()
     ctx.desktop.kill_apps()

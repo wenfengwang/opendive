@@ -202,6 +202,69 @@ async def test_withdrawal_at_capacity_includes_settle_and_retains_receipts(live)
     assert live.engine.generation == 0
 
 
+async def test_closed_loop_times_native_withdrawal_through_validated_results(live, monkeypatch):
+    from functools import partial
+
+    from closed_loop.executor import Executed
+    from test_native_eval import closed_episode
+
+    live.start()
+    timing = Live(live.policy, 0.2)
+    clock = SimpleNamespace(now=100.0)
+    withdrawals = []
+
+    def report(raw):
+        event = json.loads(raw)
+        clock.now += 1
+        if event["results"][0]["command_id"] == "cmd_4":
+            event["results"].append({"command_id": "cmd_3", "status": "skipped", "code": "cancelled"})
+        live.peer._on_message(json.dumps(event))
+
+    async def connect(client):
+        client.channel.send = report
+        for line in ("click 100,100", 'type "draft"', CANCEL, "press tab", CANCEL, "press enter", CANCEL, "press esc"):
+            await live.step(line)
+            clock.now += 1
+            deliver = partial(client.receive, json.dumps(live.wire[-1]))
+            if line == CANCEL:
+                withdrawals.append(deliver)
+            elif line != "press esc":
+                deliver()
+
+    async def run(command):
+        start = clock.now
+        clock.now += 1
+        if command["type"] == "computer.click" or command.get("key") == "enter":
+            withdrawals.pop(0)()
+        clock.now += 1
+        return Executed("succeeded", None, start, clock.now, (0, 0))
+
+    episode = await closed_episode(monkeypatch, timing, live.peer, clock, connect, run)
+    commands = timing.last["commands"]
+    assert [c["id"] for c in commands] == ["cmd_1", "settle_1", "cmd_2", "cmd_3", "cmd_4", "cmd_5"]
+    assert "draft" not in json.dumps(commands)
+    busy, settle, queued, late, lost, unseen = commands
+    assert busy["sent_wall"] == 100 and busy["received_wall"] == episode["commands"][0]["received"] == 101
+    assert busy["cancel_sent_wall"] == 102 and busy["queued_at_cancel"] is False
+    assert busy["started_wall"] < busy["cancel_received_wall"] == 109 < busy["finished_wall"]
+    assert busy["status"] == "succeeded" and busy["result"] == dict(status="succeeded", code=None, received_wall=111)
+    for c in (settle, queued):
+        assert c["cancel_received_wall"] == 109 and c["queued_at_cancel"] is True
+        assert c["started_wall"] is c["finished_wall"] is None
+        assert (c["gate"], c["status"], c["code"]) == ("cancelledByService", "skipped", "cancelled")
+        assert c["result"]["status"] == "skipped" and c["result"]["code"] == "cancelled"
+    assert late["cancel_sent_wall"] == 104 and late["queued_at_cancel"] is False
+    assert late["finished_wall"] < late["result"]["received_wall"] < late["cancel_received_wall"]
+    assert late["status"] == late["result"]["status"] == "succeeded"
+    assert lost["cancel_sent_wall"] == 106 and lost["cancel_received_wall"] is lost["queued_at_cancel"] is None
+    assert lost["status"] == "succeeded" and lost["result"] is None and live.peer.log.rejected[0]["code"] == "unknown_command"
+    assert unseen["sent_wall"] == 107 and unseen["received_wall"] is unseen["status"] is unseen["result"] is None
+    assert live.peer._pending == {"cmd_4", "cmd_5"}
+    requests = [s for s in timing.last["steps"] if s["native"]["line"] == CANCEL]
+    assert [s["emitted"] for s in requests] == [3, 1, 1]
+    assert not any(s["action"] or s["ready_ids"] for s in requests)
+
+
 async def test_withdrawal_selects_unanswered_inputs_at_write_even_from_older_generations(live):
     live.start()
     await live.step("move 1,2")
