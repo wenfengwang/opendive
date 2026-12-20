@@ -90,7 +90,7 @@ class _Text:
 
 
 class Bridge:
-    def __init__(self, model, processor, feature_extractor, encoder, *, context=4096, max_output=48):
+    def __init__(self, model, processor, feature_extractor, encoder, *, context=8192, max_output=48):
         import torch
 
         cfg = model.config
