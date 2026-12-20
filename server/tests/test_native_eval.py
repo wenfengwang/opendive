@@ -137,9 +137,10 @@ async def test_live_joins_sent_arrived_executed_and_skipped_by_command_id():
     assert options["engine"] == live.backend.engine_config()
     event = {"type": "computer.commands", "updates": [{"op": "ready", "command_id": k, "command": {"type": "computer.click"}} for k in ("a", "b")]}
     options["record"](dumps_record("s", "sent", event, lambda: 4.0))
+    options["record"](dumps_record("s", "sent", event, lambda: 4.01))
     live.received.update(a=4.05, b=4.06)
-    logs = [SimpleNamespace(command_id="b", gate=True, started=4.4, finished=None, status="skipped"),
-            SimpleNamespace(command_id="a", gate=None, started=4.1, finished=4.2, status="succeeded")]
+    logs = [SimpleNamespace(command_id="b", gate="staleFrame", started=4.4, finished=None, status="skipped", code="stale_context"),
+            SimpleNamespace(command_id="a", gate=None, started=4.1, finished=4.2, status="succeeded", code=None)]
     t = UnitTiming(0, 3.0, 1, None, prefill_ms=80, generate_ms=30, finished_wall=3.25, ready_ids=["a", "b"])
     engine = SimpleNamespace(timings=[t], skipped_units=4, folded_units=3, stalled_units=1, overwritten_samples=9)
     live.backend.trace = [{"t": 3.0, "vision_encoded": True, "encode_ms": 47, **output("click 500,500")}]
@@ -150,6 +151,8 @@ async def test_live_joins_sent_arrived_executed_and_skipped_by_command_id():
     a, b = row["commands"]
     assert [a[k + "_wall"] for k in ("sent", "received", "started", "finished")] == [4, 4.05, 4.1, 4.2]
     assert b["received_wall"] == 4.06 and b["started_wall"] is None
+    assert b["gate"] == "staleFrame" and b["code"] == "stale_context"
+    assert a["result"] is b["result"] is None and "cancel_received_wall" not in a
     info = summary([row], 0.1)
     assert info["step_ms"]["action"]["p90"] == 110
     assert info["step_ms"]["all"]["over_budget"]["k"] == 1
@@ -157,27 +160,13 @@ async def test_live_joins_sent_arrived_executed_and_skipped_by_command_id():
     t.failed = True
     with pytest.raises(RuntimeError):
         live.collect(engine, [])
+    live.start(ctx)
+    options["record"](dumps_record("next", "sent", event, lambda: 9.0))
+    assert live.sent["a"]["sent_wall"] == 9 and not live.received and live.last is None
 
 
-@pytest.mark.parametrize("mode", ["boundary", "swift", "off"])
-async def test_closed_loop_only_withdraws_queued_ready_commands(monkeypatch, mode):
-    from closed_loop import report, session
-    from closed_loop.executor import Executed
-
-    live = Live(StandIn(), 0.1)
-    live.backend.trace = [{"t": 0.1}]
-    monkeypatch.setattr("sd_server.session.RTCPeerConnection", lambda _: Mock(close=AsyncMock()))
-    peer = Session("memory")
-    peer._channel.readyState = "open"
-    peer.engine = Engine(live.backend, peer.media, peer._emit_updates, "", live.engine)
-    peer.engine.timings.append(UnitTiming(0, 0.1, None, None, finished_wall=1))
-    clock = SimpleNamespace(now=100.0)
-    clock.time = lambda: clock.now
-    peer.log.sink = lambda kind, event: live.record(dumps_record(peer.id, kind, event, clock.time))
-    click = {"type": "computer.click", "button": "left", "at": [10, 10]}
-    wait = {"type": "computer.sleep", "ms": 1000}
-    key = {"type": "computer.press", "key": "enter"}
-    keep = {**click, "at": [60, 60]}
+async def closed_episode(monkeypatch, live, peer, clock, connect, run, mode="boundary"):
+    from closed_loop import session
 
     class Client(session.SimClient):
         def __init__(self, *args, audio, **kwargs):
@@ -187,14 +176,57 @@ async def test_closed_loop_only_withdraws_queued_ready_commands(monkeypatch, mod
 
         def listen(self, event, callback):
             assert event == "message"
-            peer._channel.send = callback
+            self.receive = callback
 
         async def connect(self):
-            await peer._emit_updates([ready("same", click), cancelled("same", click), ready("busy", wait),
-                                      ready("queued", key), ready("keep", keep, input_video_capture_ntp_ms=2208988801000)], None)
+            await connect(self)
             return peer.id
 
         close = AsyncMock()
+
+    task = suites.TASKS["form_send_en"]
+    snap = session.Snapshot(0, 0, {"submitted": None}, {"send": [0, 0, 20, 20]}, {})
+    world = SimpleNamespace(history={session.SID: [snap]}, latest=lambda _: snap)
+    server = Mock(app={CONFIG: {}, session.SESSIONS: {peer.id: peer}})
+    ctx = SimpleNamespace(server=server, native=live, desktop=Mock(), executor=SimpleNamespace(run=run),
+                          world=world, clips={task.utterance: np.zeros(0)})
+    clock.time = lambda: clock.now
+    peer.log.sink = lambda kind, event: server.app[CONFIG]["record"](dumps_record(peer.id, kind, event, clock.time))
+    monkeypatch.setattr(session, "SimClient", Client)
+    monkeypatch.setattr(session, "time", clock)
+    monkeypatch.setattr(session, "setup_app", lambda *_: None)
+    sleep = asyncio.sleep
+    monkeypatch.setattr(asyncio, "sleep", lambda _: sleep(0))
+    return await session.run_episode(ctx, task, replace(live.config(), gate=mode), 0, None)
+
+
+@pytest.mark.parametrize("mode", ["boundary", "swift", "off"])
+async def test_closed_loop_only_withdraws_queued_ready_commands(monkeypatch, mode):
+    from closed_loop import report
+    from closed_loop.executor import Executed
+
+    live = Live(StandIn(), 0.1)
+    live.backend.trace = [{"t": 0.1}]
+    monkeypatch.setattr("sd_server.session.RTCPeerConnection", lambda _: Mock(close=AsyncMock()))
+    monkeypatch.setattr(asyncio.get_running_loop(), "run_in_executor", AsyncMock(return_value=None))
+    peer = Session("memory")
+    peer._channel.readyState = "open"
+    peer.engine = Engine(live.backend, peer.media, peer._emit_updates, "", live.engine)
+    peer.engine.timings.append(UnitTiming(0, 0.1, None, None, finished_wall=1))
+    clock = SimpleNamespace(now=100.0)
+    click = {"type": "computer.click", "button": "left", "at": [10, 10]}
+    wait = {"type": "computer.sleep", "ms": 1000}
+    key = {"type": "computer.press", "key": "enter"}
+    keep = {**click, "at": [60, 60]}
+
+    async def connect(client):
+        def send(raw):
+            client.receive(raw)
+            clock.now += 0.125
+
+        peer._channel.send = send
+        await peer._emit_updates([ready("same", click), cancelled("same", click), ready("busy", wait),
+                                  ready("queued", key), ready("keep", keep, input_video_capture_ntp_ms=2208988801000)], None)
 
     ran = []
 
@@ -212,18 +244,7 @@ async def test_closed_loop_only_withdraws_queued_ready_commands(monkeypatch, mod
             await peer._emit_updates([cancelled("busy", wait), cancelled("queued", key), ready("next", click)], None)
         return Executed("succeeded", None, started, clock.now, (0, 0))
 
-    task = suites.TASKS["form_send_en"]
-    snap = session.Snapshot(0, 0, {"submitted": None}, {"send": [0, 0, 20, 20]}, {})
-    world = SimpleNamespace(history={session.SID: [snap]}, latest=lambda _: snap)
-    server = Mock(app={CONFIG: {}, session.SESSIONS: {peer.id: peer}})
-    ctx = SimpleNamespace(server=server, native=live, desktop=Mock(), executor=SimpleNamespace(run=run),
-                          world=world, clips={task.utterance: np.zeros(0)})
-    monkeypatch.setattr(session, "SimClient", Client)
-    monkeypatch.setattr(session, "time", clock)
-    monkeypatch.setattr(asyncio.get_running_loop(), "run_in_executor", AsyncMock(return_value=None))
-    sleep = asyncio.sleep
-    monkeypatch.setattr(asyncio, "sleep", lambda _: sleep(0))
-    row = await session.run_episode(ctx, task, replace(live.config(), gate=mode), 0, None)
+    row = await closed_episode(monkeypatch, live, peer, clock, connect, run, mode)
 
     assert ran == [wait, keep, click] + ([] if mode == "boundary" else [click])
     assert not peer._pending and not peer.log.rejected and peer.engine.generation == 0
@@ -239,7 +260,19 @@ async def test_closed_loop_only_withdraws_queued_ready_commands(monkeypatch, mod
             assert log["gate"] == "cancelledByService" and log["code"] == "cancelled"
             assert c["status"] == log["status"] == "skipped" and c["received_wall"] == log["received"]
             assert c["started_wall"] is c["finished_wall"] is log["started"] is log["finished"] is None
-    assert logs["queued"]["received"] == 100 and logs["reverse"]["received"] == 101
+    timed = {c["id"]: c for c in live.last["commands"]}
+    for cid, arrival in (("same", 100), ("reverse", 101.25)):
+        c = timed[cid]
+        assert c["received_wall"] == c["cancel_received_wall"] == arrival
+        assert c["sent_wall"] == c["cancel_sent_wall"] == arrival + 0.125
+        assert c["queued_at_cancel"] is True
+    for cid in ("busy", "queued"):
+        c = timed[cid]
+        assert c["received_wall"] == 100 and c["sent_wall"] == 100.125
+        assert c["cancel_received_wall"] == 101.125 and c["cancel_sent_wall"] == 101.25
+        assert c["queued_at_cancel"] == (cid == "queued")
+    assert timed["next"]["cancel_received_wall"] is timed["next"]["cancel_sent_wall"] is None
+    assert timed["old"]["code"] == old[1]
     assert logs["same"]["reason"] == logs["reverse"]["reason"] == "dropped_cancelled"
     assert report.grade_shares([row])["late_dropped"] == (3 if mode == "boundary" else 2)
 
