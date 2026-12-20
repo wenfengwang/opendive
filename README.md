@@ -1,6 +1,6 @@
 # OpenDive
 
-We're building a native full-duplex model for computer use and our own framework for testing, training and inference. Our goal is an entirely open-source system that completes real tasks as reliably as [OpenAI SkyDive](https://openai.com/index/meet-skydive/), reacts as quickly and feels as natural to work with.
+OpenDive combines data collection, training, real-time inference and end-to-end evaluation in one open-source framework for native full-duplex models that listen to you, watch your screen and operate your computer at the same time. Our goal is an entirely open-source system that completes real tasks as reliably as [OpenAI SkyDive](https://openai.com/index/meet-skydive/), reacts as quickly and feels as natural to work with.
 
 You shouldn't have to plan the whole task before you start talking. Here's how it should feel:
 
