@@ -1,6 +1,11 @@
 import Foundation
-import OpenDiveCore
 import os
+
+@MainActor
+package protocol LiveActionExecuting: AnyObject {
+    func perform(_ command: LiveComputerCommand) async -> LiveInputResult
+    func cancel()
+}
 
 /// Runs a live session's commands one at a time through the action gate and the input executor,
 /// and produces exactly one result for every command the service issued with an id.
@@ -10,58 +15,67 @@ import os
 /// skipped, so nothing from before the interruption is replayed. Likewise a click or drag decided
 /// from a frame older than the last change to the overlay's drawings is skipped as stale.
 @MainActor
-final class LiveActionPipeline {
+package final class LiveActionPipeline {
     private static let log = Logger(subsystem: "ai.opendive.mac", category: "live-actions")
 
-    var onResult: ((LiveCommandResult) -> Void)?
-    var onEndRequested: (() -> Void)?
-    var recorder: SessionRecorder?
-    var frames: SessionFrameRecorder?
+    package var onResult: ((LiveCommandResult) -> Void)?
+    package var onEndRequested: (() -> Void)?
+    package var recorder: SessionRecorder?
+    package var frames: SessionFrameRecorder?
 
-    private let executor: LiveInputExecutor
+    private let executor: any LiveActionExecuting
     private let confirmationMode: LiveConfirmationMode
     private var gate = LiveActionGate()
-    private var task: Task<Void, Never>?
+    private(set) var consumer: Task<Void, Never>?
+    private var action: Task<Void, Never>?
     private var continuation: AsyncStream<(commandID: String?, command: LiveComputerCommand, capturedAt: Date?)>.Continuation?
 
-    init(executor: LiveInputExecutor, confirmationMode: LiveConfirmationMode) {
+    package init(executor: any LiveActionExecuting, confirmationMode: LiveConfirmationMode) {
         self.executor = executor
         self.confirmationMode = confirmationMode
     }
 
-    func start() {
-        guard task == nil else { return }
+    package func start() {
+        guard consumer == nil else { return }
         gate.reset()
         let (stream, continuation) = AsyncStream.makeStream(
             of: (commandID: String?, command: LiveComputerCommand, capturedAt: Date?).self
         )
         self.continuation = continuation
-        task = Task { [weak self] in
+        consumer = Task { [weak self] in
             for await item in stream {
                 guard let self, !Task.isCancelled else { break }
-                await self.run(item.command, id: item.commandID, capturedAt: item.capturedAt)
+                let action = Task {
+                    await self.run(item.command, id: item.commandID, capturedAt: item.capturedAt)
+                }
+                self.action = action
+                await action.value
+                guard !Task.isCancelled else { break }
+                self.action = nil
             }
         }
     }
 
-    func stop() {
+    package func stop() {
         continuation?.finish()
         continuation = nil
-        task?.cancel()
-        task = nil
+        consumer?.cancel()
+        consumer = nil
+        action?.cancel()
+        action = nil
         executor.cancel()
         gate.reset()
     }
 
     /// Drops the commands of a lost connection and keeps the user's takeover state.
-    func connectionReset() {
+    package func connectionReset() {
         let userInControl = gate.userIsInControl
         stop()
         start()
         if userInControl { _ = gate.userTookControl() }
     }
 
-    func enqueue(_ command: LiveCommand, id: String?, capturedAt: Date?) {
+    package func enqueue(_ command: LiveCommand, id: String?, capturedAt: Date?) {
         guard let parsed = LiveComputerCommand.parse(command) else {
             if let id { finish(LiveCommandResult(commandID: id, notExecuted: command.type), action: command.type) }
             return
@@ -76,35 +90,37 @@ final class LiveActionPipeline {
         continuation?.yield((id, action, capturedAt))
     }
 
-    func serviceCancelled(_ id: String) {
+    package func serviceCancelled(_ id: String) {
         if gate.cancel(id) {
             Self.log.info("Service cancelled the running action")
+            action?.cancel()
             executor.cancel()
         }
     }
 
-    func userTookControl() {
+    package func userTookControl() {
         _ = gate.userTookControl()
         executor.cancel()
     }
 
-    func userReleasedControl(at date: Date) {
+    package func userReleasedControl(at date: Date) {
         gate.userReleasedControl(at: date)
     }
 
-    func drawingsChanged(decidedAt date: Date) {
+    package func drawingsChanged(decidedAt date: Date) {
         gate.drawingsChanged(decidedAt: date)
     }
 
-    func displaySwitching(to generation: Int) {
+    package func displaySwitching(to generation: Int) {
         gate.displaySwitching(to: generation)
     }
 
-    func displayShown(generation: Int, since date: Date) {
+    package func displayShown(generation: Int, since date: Date) {
         gate.displayShown(generation: generation, since: date)
     }
 
     private func run(_ command: LiveComputerCommand, id: String?, capturedAt: Date?) async {
+        guard let consumer, !Task.isCancelled else { return }
         let started = ContinuousClock.now
         let result: LiveInputResult
         if command.endsSession {
@@ -114,12 +130,13 @@ final class LiveActionPipeline {
             result = .skipped(skip)
         } else {
             result = await executor.perform(command)
+            guard !consumer.isCancelled else { return }
             gate.finish(id)
         }
         Self.log.info("Action \(Self.name(of: command), privacy: .public): \(String(describing: result), privacy: .public)")
         defer {
             if command.endsSession {
-                task?.cancel()
+                consumer.cancel()
                 onEndRequested?()
             }
         }
@@ -132,7 +149,10 @@ final class LiveActionPipeline {
             "captured_at": capturedAt.map { .string(Date.ISO8601FormatStyle(includingFractionalSeconds: true).format($0)) } ?? .null,
         ]) { $1 }
         if let frame = capturedAt.flatMap({ frames?.path(closestTo: $0) }) { extra["frame"] = .string(frame) }
-        finish(LiveCommandResult(commandID: id, result: result), action: Self.name(of: command), extra: extra, content: details.content)
+        let reply = result == .interrupted && Task.isCancelled
+            ? LiveCommandResult(commandID: id, status: .interrupted, code: "cancelled")
+            : LiveCommandResult(commandID: id, result: result)
+        finish(reply, action: Self.name(of: command), extra: extra, content: details.content)
     }
 
     private func finish(_ result: LiveCommandResult, action: String, extra: [String: LiveJSON] = [:], content: [String: LiveJSON] = [:]) {

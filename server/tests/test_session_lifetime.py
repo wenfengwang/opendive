@@ -154,9 +154,12 @@ async def commands(peer):
 
 
 @pytest.mark.parametrize("current, interrupted", [
-    (["stale_context", "stale_context"], False),
-    (["stale_context", "user_input"], True),
-    (["user_input", "user_input"], True),
+    ([("skipped", "stale_context"), ("skipped", "stale_context")], False),
+    ([("skipped", "stale_context"), ("skipped", "user_input")], True),
+    ([("skipped", "user_input"), ("skipped", "user_input")], True),
+    ([("interrupted", "cancelled"), ("skipped", "cancelled")], False),
+    ([("interrupted", "cancelled"), ("interrupted", "user_input")], True),
+    ([("interrupted", "other"), ("skipped", "cancelled")], True),
 ])
 async def test_only_current_takeover_results_invalidate_a_blocked_click(commands, current, interrupted):
     session, feed, sent = commands
@@ -167,7 +170,7 @@ async def test_only_current_takeover_results_invalidate_a_blocked_click(commands
     assert session._last_press is None
     assert set(session.engine._described) == {"cmd_1", "cmd_2", "cmd_3"}
     results = [{"command_id": "cmd_1", "status": "interrupted", "code": "user_input"}]
-    results.extend({"command_id": f"cmd_{n}", "status": "skipped", "code": code} for n, code in enumerate(current, 2))
+    results.extend({"command_id": f"cmd_{n}", "status": status, "code": code} for n, (status, code) in enumerate(current, 2))
     session._handle({"type": "computer.command.results", "event_id": "results", "results": results})
     assert session.engine.backend.interrupts == 1 + interrupted
     assert [r.command_id for r in session.log.results] == ["cmd_1", "cmd_2", "cmd_3"]
