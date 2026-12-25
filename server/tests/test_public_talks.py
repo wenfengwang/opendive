@@ -184,7 +184,7 @@ def test_parts_that_do_not_fit_are_left_out(folder):
     out, found, clip = folder
     rows, recording = [asked(0, 0, 1), asked(1, 1, 2), asked(2, 2, 3)], recorded("a.png", "b.png", "c.png", "d.png")
     whole = talks.build(recording, rows, found, {0: clip, 1: clip, 2: clip}, "train", out, Codec(ByteTokenizer(), Settings(max_output=400, max_speech=100)), 0)
-    small = Codec(ByteTokenizer(), Settings(max_output=400, max_speech=100, context=whole.info["positions"]))
+    small = Codec(ByteTokenizer(), Settings(max_output=400, max_speech=100, context=whole.info["positions"], drop_screens_before=0))
     short = talks.build(recording, rows, found, {0: clip, 1: clip, 2: clip}, "train", out, small, 0)
     assert len(whole.info["requests"]) == 3 and len(short.info["requests"]) == 2
     assert short.info["positions"] + talks.THOUGHT * 4 <= small.settings.context
