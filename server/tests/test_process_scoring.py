@@ -373,6 +373,24 @@ def test_changes_inside_nested_state_are_named_by_their_path():
     assert "toggles.sound is False" in small(scene, {"toggles": {"dark": True, "sound": False}})["unrequested"]["findings"][0]["why"]
 
 
+@pytest.mark.parametrize("later, blame", [
+    ([{}, {}, {"attic": True}], {}),
+    ([{"attic": True}], {"early": ["a2"]}),
+    ([{}, {}, {"attic": True, "stairs": True}], {"unrequested": ["a4"], "recovery": ["a4"]}),
+])
+def test_a_switch_that_comes_into_the_state_when_its_tab_is_opened_was_off_from_the_start(later, blame):
+    lines = {"1": [["Attic", 0.3, 0.6], ["lamp", 3.2, 3.5]]}
+    scene = {"start": {"tab": "hall", "lamps": {"hall": False}}, "lines": lines, "free": ["tab"], "steps": [{"set": "lamps.attic", "to": True, "among": "lamps.*", "clear": ["1", 1]}]}
+    items = small(scene, *({"tab": "attic", "lamps": {"hall": False, "attic": False, "stairs": False} | on} for on in ({}, *later)))
+    assert {item: blamed(items[item]) for item in ITEMS if items[item]["findings"]} == blame
+
+
+def test_something_empty_can_still_be_deleted_and_something_that_comes_in_filled_is_a_change():
+    scene = {"start": {"notes": {"old": ""}}, "steps": [{"set": "notes.old", "to": None, "clear": ["1", 1]}]}
+    assert seconds(small(scene, {"notes": {}})["first_action"]) == [["it", 0.5]]
+    assert blamed(small(scene, {"notes": {"new": "Call Sam"}})["unrequested"]) == ["a1"]
+
+
 def test_a_free_name_may_change_unless_a_step_sets_it():
     scene = {"start": {"mail.view.open": "m1", "mail.view.folder": "inbox"}, "free": ["*.view.*"], "steps": [{"set": "mail.view.folder", "to": "sent", "clear": ["1", 1]}]}
     assert results(small(scene, {"mail.view.open": "m2", "mail.view.folder": "sent"}))["recovery"] == "n/a"
