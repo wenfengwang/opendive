@@ -58,12 +58,12 @@ test("the framework explains direct speech input and links all four capabilities
   assert.match(text(framework), /native full duplex.*same model.*speech directly.*transcript.*another model/i);
   link(framework, repository + "#readme");
   for (const [name, code, guide] of [
-    ["Data collection", "server/tools/native_data", "docs/plan/native-data.md"],
-    ["Model training", "server/tools/native_train", "server/tools/native_train/README.md"],
-    ["Real-time inference", "server/src/sd_server/native", "server/README.md"],
-    ["End-to-end evaluation", "server/tools/native_eval", "docs/plan/native-eval.md"],
+    ["Data collection", source + "server/tools/native_data", "docs/plan/native-data.md"],
+    ["Model training", file + "server/src/sd_server/native/train.py", "docs/training.md"],
+    ["Real-time inference", source + "server/src/sd_server/native", "server/README.md"],
+    ["End-to-end evaluation", source + "server/tools/native_eval", "docs/plan/native-eval.md"],
   ]) {
-    assert.ok(framework.includes(`href="${source + code}">${name}`), name);
+    assert.ok(framework.includes(`href="${code}">${name}`), name);
     link(framework, file + guide);
   }
   assert.match(text(framework), /WebRTC.*commands and text/);
