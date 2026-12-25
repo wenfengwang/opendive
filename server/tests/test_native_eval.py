@@ -186,9 +186,9 @@ def test_one_service_works_for_several_runs_at_once(tmp_path, monkeypatch):
     both, addresses, engines, remotes = threading.Barrier(2, timeout=5), [str(tmp_path / "a"), str(tmp_path / "b")], [], {}
 
     class Session(Scripted):
-        def __init__(self, service):
+        def __init__(self, service, sampling):
             super().__init__(Reply(speech=f"{len(engines)}"))
-            assert service == (tmp_path, None, 2)
+            assert (service, sampling) == ((tmp_path, None, 2), realtime.Sampling(0.5))
             engines.append(self)
 
         def step(self, sound, screen=None, result=None, send=None):
@@ -198,7 +198,7 @@ def test_one_service_works_for_several_runs_at_once(tmp_path, monkeypatch):
 
     monkeypatch.setattr(realtime, "Service", lambda weights, checkpoint, sessions: (weights, checkpoint, sessions))
     monkeypatch.setattr(realtime, "Engine", Session)
-    working = threading.Thread(target=model, args=(SimpleNamespace(weights=tmp_path, checkpoint=None, realtime=True, sockets=addresses),))
+    working = threading.Thread(target=model, args=(SimpleNamespace(weights=tmp_path, checkpoint=None, realtime=True, temperature=0.5, sockets=addresses),))
     waiting = [threading.Thread(target=lambda address=address: remotes.update({address: Remote(address)})) for address in addresses]
     for thread in waiting:
         thread.start()
@@ -220,6 +220,7 @@ def test_one_service_works_for_several_runs_at_once(tmp_path, monkeypatch):
         thread.join()
     working.join(5)
     assert said == {addresses[0]: "0", addresses[1]: "1"} and not working.is_alive()
+    assert all(remote.name.endswith(", temperature 0.5") for remote in remotes.values())
 
 
 def test_the_summary_counts_by_tier_and_names_what_went_wrong():

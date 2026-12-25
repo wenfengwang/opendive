@@ -35,7 +35,9 @@ engine.stop()
 | `send` | A function that gets an action as soon as it is complete, while the model may still be speaking. If it returns `False`, the action didn't leave, and the model is told in the next second |
 | `step` | What the model wrote: `step.reply` has the thought, the action and the speech |
 
-`Service` holds the model, and each `Engine` on it is one session. For [several sessions at once](#several-sessions-at-once), make a `Service` with `sessions=2` or more and use each engine in a thread of its own. `Sampling` draws tokens at random instead of always taking the model's first choice.
+`Service` holds the model, and each `Engine` on it is one session. For [several sessions at once](#several-sessions-at-once), make a `Service` with `sessions=2` or more and use each engine in a thread of its own.
+
+The model always writes its first choice. For letting it practice, `Engine(service, Sampling(temperature=0.7))` draws at random what it does, when, and what it says or types. Each session goes differently then. Points on the screen are still the first choice, because a neighbouring digit can miss the target. Never use this for a score. `python -m native_eval model --realtime --temperature 0.7` does the same for [tasks on desktops](../server/README.md#tasks-for-a-trained-model).
 
 ## What it does
 
