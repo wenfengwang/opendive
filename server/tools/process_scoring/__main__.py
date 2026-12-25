@@ -3,9 +3,11 @@
 Run from server/ with PYTHONPATH=tools:src.
 
     python -m process_scoring cases [en] [zh/stop] [en/title/lucky-guess] ...
-    python -m process_scoring score LOG LABELS [--done yes|no] [--asks '["title", null]']
+    python -m process_scoring labels [ceiling1] [s3x_int_stop] ...
+    python -m process_scoring score LOG [LABELS] [--done yes|no] [--asks '["title", null]']
 
-`cases` prints the hand-made runs whose names start with one of these, or all of them. LABELS is a JSON file with the labels described in README.md.
+`cases` prints the hand-made runs whose names start with one of these, or all of them, and `labels` does the same with the tasks in labels.json.
+LABELS is a JSON file with the labels described in README.md. Without it, the task of the log has to be in labels.json.
 """
 
 import argparse
@@ -18,14 +20,19 @@ from sd_server.eventlog import load
 from . import cases
 from .score import CUES, ITEMS, flat, score
 
+LABELS = Path(__file__).with_name("labels.json")
 PAUSE = 0.15
 STAGES = ("sent", "started", "cancel.requested", "put_back", "finished")
 
 
 def labelled(task):
+    """The labels, with the words that lead up to each mark."""
+    def upto(ref):
+        return " ".join(task["lines"][ref[0]][max(ref[1] - 3, 0):ref[1] + 1])
+
     for kind, keys in CUES.items():
         for x in task.get(kind, ()):
-            yield f"{kind:8} " + ", ".join(f"{k} “{task['lines'][v[0]][v[1]]}”" if k in keys else f"{k} {v!r}" for k, v in x.items() if v is not None or k == "to")
+            yield f"{kind:8} " + ", ".join(f"{k} “{upto(v)}”" if k in keys else f"{k} {v!r}" for k, v in x.items() if v is not None or k == "to")
     if task.get("free"):
         yield f"free     {', '.join(task['free'])}"
 
@@ -78,18 +85,29 @@ def main(argv=None):
     sub = p.add_subparsers(dest="cmd", required=True)
     c = sub.add_parser("cases")
     c.add_argument("names", nargs="*", default=[""])
+    t = sub.add_parser("labels")
+    t.add_argument("names", nargs="*", default=[""])
     s = sub.add_parser("score")
     s.add_argument("log")
-    s.add_argument("labels")
+    s.add_argument("labels", nargs="?")
     s.add_argument("--done", choices=("yes", "no"), help="what the task's checker says about the end state")
     s.add_argument("--asks", type=json.loads, help="for each thing the model said, what it asks about, or null")
     args = p.parse_args(argv)
+    tasks = json.loads(LABELS.read_text(encoding="utf-8"))["tasks"]
     if args.cmd == "score":
-        show(load(args.log), json.loads(Path(args.labels).read_text(encoding="utf-8")), {"yes": True, "no": False}.get(args.done), args.asks)
+        episode = load(args.log)
+        labels = json.loads(Path(args.labels).read_text(encoding="utf-8")) if args.labels else tasks.get(episode.header["task"])
+        if labels is None:
+            p.error(f"there are no labels for {episode.header['task']}")
+        show(episode, labels, {"yes": True, "no": False}.get(args.done), args.asks)
         return
-    chosen = [(name, scene, run) for name, scene, run in cases.runs() if name.startswith(tuple(args.names))]
+    chosen = [run for run in (tasks.items() if args.cmd == "labels" else cases.runs()) if run[0].startswith(tuple(args.names))]
     if not chosen:
-        p.error("no hand-made run has a name that starts like that")
+        p.error("nothing has a name that starts like that")
+    if args.cmd == "labels":
+        for name, task in chosen:
+            print(f"## {name}", *(f"line {n}   {' '.join(words)}" for n, words in task["lines"].items()), *labelled(task), "", sep="\n")
+        return
     for title, runs in groupby(chosen, key=lambda r: r[0].rpartition("/")[0]):
         runs = list(runs)
         scene = runs[0][1]
