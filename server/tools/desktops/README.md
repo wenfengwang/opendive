@@ -95,7 +95,7 @@ The first command writes down everything the user says in all tasks. [`spoken.js
 
 ## Connect a model
 
-`run` in [`episode.py`](episode.py) does the same for any agent: a function that gets a `Session` and returns when it is done. After `limit` seconds, 120 unless you say otherwise, the episode ends anyway. `run` returns whether the task was done at the end.
+`run` in [`episode.py`](episode.py) does the same for any agent: a function that gets a `Session` and returns when it is done. After `limit` seconds, 120 unless you say otherwise, the episode ends anyway. `run` returns whether the task was done at the end. For models that our training has exported, [`native_eval`](../../README.md#tasks-for-a-trained-model) has such a function.
 
 ```python
 import time

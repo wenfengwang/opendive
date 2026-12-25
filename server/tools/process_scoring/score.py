@@ -8,7 +8,7 @@ from itertools import product
 from sd_server.eventlog import check
 from sd_server.protocol import DRAWING_COMMANDS
 
-VERSION = "1"
+VERSION = "2"
 LIMIT = 1.0
 NO_INPUT = DRAWING_COMMANDS | {"computer.sleep", "computer.wait", "computer.finish"}
 ITEMS = ("final", "early", "old_value", "unrequested", "stopping", "recovery", "questions")
@@ -117,9 +117,11 @@ class Judge:
         first, *rest = self.episode.all("state") or [{"value": {}}]
         ran = sorted((a for a in self.actions if a["started"] is not None), key=lambda a: a["started"])
         self.start = before = flat(first["value"])
-        self.seen, left = [], {}
+        self.seen, left, known = [], {}, set(before)
         for e in rest:
             now = flat(e["value"])
+            late = {name: now[name] for name in now.keys() - known if not now[name]}
+            self.start, before, known = self.start | late, before | late, known | now.keys()
             begun = [a for a in ran if a["started"] <= e["t"] + e["err"] + a["err"]]
             during = [a for a in begun if a["ended"] >= e["t"] - e["err"] - a["err"]] or begun[-1:]
             self.seen += [{"at": e["t"], "name": name, "was": before.get(name), "to": now.get(name), "action": during[cause] if during else None}
