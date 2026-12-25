@@ -221,6 +221,12 @@ def action_from_json(value: object) -> Action:
     raise ValueError(f"not a valid action: {name}")
 
 
+def _without_repeats(pairs: list[tuple[str, object]]) -> dict:
+    value = dict(pairs)
+    _require(len(value) == len(pairs), "a key is written twice")
+    return value
+
+
 @dataclass(frozen=True)
 class Result:
     """What the desktop reported about the open action, in the words of protocol.py."""
@@ -366,10 +372,10 @@ class Codec:
         return (*spans, Span("end", rest))
 
     def read_action(self, span: Span) -> Action:
-        """ValueError if the JSON is not a valid action."""
+        """ValueError if the JSON is not a valid action, or has a key twice."""
         text = self.text(span.ids[1:-1])
         _require("�" not in text, "action has a broken character")
-        return action_from_json(json.loads(text))
+        return action_from_json(json.loads(text, object_pairs_hook=_without_repeats))
 
     def read_reply(self, spans: Iterable[Span]) -> Reply:
         parts = {s.part: s for s in spans}

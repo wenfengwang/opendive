@@ -317,6 +317,19 @@ def test_invalid_actions_are_refused(value):
         action_from_json(value)
 
 
+@pytest.mark.parametrize("spelling", [
+    '{"CLICK":[1,2],"CLICK":[3,4],"CLICK":[5,6]}', '{"CLICK":[1,2],"CLICK":[1,2]}', '{"DRAG":{"from":[1,2],"from":[3,4],"to":[5,6]}}',
+    '{"CLICK":{"point":[1,2],"count":1,"count":2}}', '{"TYPE":"a","TYPE":"b"}',
+])
+def test_an_action_with_a_key_written_twice_is_never_sent(codec, spelling):
+    sent = []
+    output = f"<tool_call>{spelling}</tool_call><|chunk_eos|>"
+    assert pick(history(codec), output, sent.append) == ("<|listen|>", "a key is written twice")
+    assert sent == []
+    with pytest.raises(ValueError, match="written twice"):
+        codec.read_reply(codec.split(codec._ids(output)))
+
+
 @pytest.mark.parametrize("output", [
     "", "hello", "<|chunk_eos|>", "<|listen|><|chunk_eos|>", "<|listen|>hello", "<|speak|>hello", "<|speak|><|chunk_eos|>",
     "<|speak|>a<|turn_eos|>b<|chunk_eos|>", "<|speak|>a<|listen|><|chunk_eos|>", "<|speak|>a<|speak|>b<|chunk_eos|>",
