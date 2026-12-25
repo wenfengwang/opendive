@@ -16,9 +16,17 @@ def flat(value, prefix=""):
     return out
 
 
+def plain(value):
+    return " ".join(value.split()).casefold() if isinstance(value, str) else value
+
+
+def begins(part, whole):
+    return isinstance(part, str) and isinstance(whole, str) and part != "" and whole.startswith(part)
+
+
 def fits(value, step):
-    wanted = step.get("to", value)
-    return value == wanted or isinstance(value, str) and isinstance(wanted, str) and value != "" and wanted.startswith(value)
+    have, wanted = plain(value), plain(step.get("to", value))
+    return have == wanted or begins(have, wanted)
 
 
 def group(name):
@@ -115,8 +123,8 @@ class Judge:
         open_ = [s for s in known if heard < min(s["at"]["changed"], s["at"]["switched"])]
         on_time = [s for s in fit if s in open_ and not self.late(a["ended"], s.get("changed")) and not self.late(a["ended"], s.get("switched"))]
         if on_time:
-            self.right.append((a, on_time))
-        elif value == self.start.get(name) or value == "" and known:
+            self.right.append((a, on_time + [s for s in open_ if begins(plain(s.get("to")), plain(value))]))
+        elif value == self.start.get(name) or plain(value) == "" and known:
             return
         elif awaited or later and not fit and not open_:
             s = min(awaited or later, key=lambda s: s["at"]["clear"])
@@ -165,7 +173,7 @@ class Judge:
         for name in dict.fromkeys(c["name"] for c in self.changes):
             mine, wrong = [c for c in self.changes if c["name"] == name], False
             for c, until in zip(mine, [c["at"] for c in mine[1:]] + [NEVER]):
-                now = c["to"] != self.start.get(name) and not any(c["to"] == "" or fits(c["to"], s) for s in self.wanted(name, until))
+                now = c["to"] != self.start.get(name) and not any(plain(c["to"]) == "" or fits(c["to"], s) for s in self.wanted(name, until))
                 repaired += wrong and not now
                 wrong = now
             if wrong:
