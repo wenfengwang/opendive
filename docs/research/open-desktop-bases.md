@@ -1,5 +1,7 @@
 # Full-duplex desktop models: first compare who gets the job right
 
+This is research from December 19, 2026. [#43](https://github.com/wenfengwang/opendive/issues/43) later set MiniCPM-o 4.5 as the base model.
+
 **Test Qwen3.8-27B, UI-Mate-27B and Gemma 4 12B Unified in the first round.** My first bet is on UI-Mate's desktop skills: there is evidence across applications, without demonstrations, with verification of the final state. Two findings would be most likely to change my mind: given enough time, general-purpose Qwen handles ambiguity, recovery and knowing when to stop better; or Gemma keeps up on these tasks and still gets them right with real human speech. In those cases I would start from general-purpose vision or native audiovisual input, respectively. MiniCPM serves only as the existing baseline.
 
 As of 2026-12-19, this is a review of public sources only. I have not downloaded weights or run tests. Model links below pin the versions examined. External scores are reports by the original authors or third parties, not OpenDive results. Where undisclosed, the actual samples, repeat counts, exclusive GPU use, runtime versions and confidence intervals remain unconfirmed. I do not infer success counts from rounded averages.

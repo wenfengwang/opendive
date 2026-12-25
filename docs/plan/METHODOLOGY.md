@@ -1,6 +1,6 @@
 # OpenDive Research Methodology
 
-[#43](https://github.com/wenfengwang/opendive/issues/43) sets the current route, models and stages. This page covers only how we study the problem and judge the results.
+[#43](https://github.com/wenfengwang/opendive/issues/43) sets the current route, models and stages. This page covers only how we study the problem and judge the results. Older plans in `docs/plan` that differ from #43 are kept as a record, not as instructions.
 
 [Our goal](PRINCIPLES.md) is to match OpenAI SkyDive at operating a computer by voice in real time, using only open-source technology and our own framework for testing, training and inference. You shouldn't have to plan the whole task, explain it in full and then wait for the computer to act. As you watch things change on the screen, you can add instructions, change your mind or call a halt at any time.
 

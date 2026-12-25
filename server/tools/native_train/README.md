@@ -1,6 +1,6 @@
 # Native single-model training and single-GPU acceptance checks
 
-One model listens to the microphone and watches the screen while deciding when to wait, act, or speak. The current candidate is MiniCPM-o 4.5. Training and serving share `sd_server.native.base.load_base`, the encoders, and the prefix layout. Neither loads a speech transcriber, a turn-taking judge, or a separate model to execute actions.
+One model listens to the microphone and watches the screen while deciding when to wait, act, or speak. The base model is MiniCPM-o 4.5 ([#43](https://github.com/wenfengwang/opendive/issues/43)). Training and serving share `sd_server.native.base.load_base`, the encoders, and the prefix layout. Neither loads a speech transcriber, a turn-taking judge, or a separate model to execute actions.
 
 ## Data and training boundaries
 

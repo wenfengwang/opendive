@@ -8,12 +8,14 @@ The question: besides MiniCPM-o 4.5, is there an open model that fits the sd end
 
 ## Verdict
 
+These are test results, not the current choice of model. [#43](https://github.com/wenfengwang/opendive/issues/43) sets MiniCPM-o 4.5 as the base model, which overrides the [recommendation](#recommendation) below.
+
 | Candidate | Usable? | First click in the target, synthetic buttons | First click in the target, ScreenSpot-v2 | Verdict |
 | --- | --- | --- | --- | --- |
-| **Qwen3-Omni-30B-A3B-Instruct** (Apache-2.0) | Yes, vLLM 0.35 on sm_120 with three flags | 36/36 | 87/96 at 1280x720, 90/96 at native size | **Mainline base** |
+| **Qwen3-Omni-30B-A3B-Instruct** (Apache-2.0) | Yes, vLLM 0.35 on sm_120 with three flags | 36/36 | 87/96 at 1280x720, 90/96 at native size | Best first-click results in this test |
 | Nemotron 3 Nano Omni 30B-A3B, FP8 (NVIDIA Open Model Agreement) | Yes, same flags | 36/36 | 80/96 | Second choice; English only |
 | Gemma 4 E4B / 12B (Apache-2.0) | Yes, transformers 5.27 | 35/36 and 36/36 | 52/96 and 68/96 | Light fallback; 12B misses most spoken requests |
-| MiniCPM-o 4.5 (baseline) | Yes | 10/36 | 8/96 | Keep only as a duplex reference |
+| MiniCPM-o 4.5 (baseline) | Yes | 10/36 | 8/96 | Missed most targets, reading the screen at 448 px |
 | Gander (MiniCPM-o 4.5 fine-tune) | Yes: code, weights and licence open | 0/36 as tool calls, 5/36 as text | 12/96 as tool calls, 7/96 as text | Excluded: same 448 px vision, no click training |
 | ROMA (Qwen2.5-Omni-7B fine-tune) | Weights yes; the streaming loop needs a patched fork | 0/36 on the grid, 26/36 if its output is read as pixels | 5/96, 31/96 as pixels | Excluded: video question-answering model |
 | Qwen3.5-Omni, Qwen3.8-Omni | No open weights | not applicable | not applicable | Do not exist as open weights |
