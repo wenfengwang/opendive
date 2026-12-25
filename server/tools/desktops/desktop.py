@@ -116,11 +116,11 @@ class Desktop:
         self._ready: Future[float] = Future()
         self._broken: Exception | None = None
 
-        self.name = f"opendive-desktop-{secrets.token_hex(4)}"
+        self._name = f"opendive-desktop-{secrets.token_hex(4)}"
         self._stderr = tempfile.TemporaryFile()
         self._socket, theirs = socket.socketpair()
         mounts = [arg for name in VISIBLE for arg in ("-v", f"{TOOLS / name}:/tools/{name}:ro")]
-        run = ["run", "--rm", "--pull", "never", "--name", self.name, "--hostname", "desktop", *ISOLATION, *LIMITS,
+        run = ["run", "--rm", "--pull", "never", "--name", self._name, "--hostname", "desktop", *ISOLATION, *LIMITS,
                "--tmpfs", "/tmp:rw,size=1g,mode=1777", "--tmpfs", "/user:rw,size=1g,mode=1777", "--log-driver", "none", "--preserve-fds=1", *mounts,
                image(), "python3", "-I", "-c", "import sys; sys.path.insert(0, '/tools'); from desktops.inside import main; main()"]
         self._process = podman(*run, connection=theirs.fileno(), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=self._stderr)
@@ -152,7 +152,7 @@ class Desktop:
         try:
             self._process.wait(STOP_SECONDS)
         except subprocess.TimeoutExpired:
-            podman("kill", self.name, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).wait()
+            podman("kill", self._name, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).wait()
             self._process.wait()
         self._reader.join()
         self._socket.close()

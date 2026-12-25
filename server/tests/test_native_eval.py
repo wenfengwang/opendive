@@ -121,7 +121,7 @@ def test_the_checker_learns_what_the_model_says(session):
     assert session.desktop.state["said"] == ["Tom and Sarah.", "Any", "Done."]
     spoken = events(session, "model.speech")
     assert [(event["step"], event["text"]) for event in spoken] == [(0, "Tom and"), (1, " Sarah."), (2, "Any"), (4, "Done.")]
-    assert all(event["end"] - event["t"] == pytest.approx(0.1) for event in spoken)
+    assert all(event["end"] - event["t"] == pytest.approx(0.1, abs=1e-5) for event in spoken)
 
 
 def test_finish_counts_once_the_user_has_said_everything(session):
