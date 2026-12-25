@@ -66,7 +66,7 @@ class Pictures:
     def __len__(self) -> int:
         return len(self.paths)
 
-    def __getitem__(self, k: int) -> tuple[np.ndarray, ...]:
+    def __getitem__(self, k: int) -> tuple[tuple[np.ndarray, ...], ...]:
         return cut(self.paths[k], self.processor.image_processor, self.views)
 
 
@@ -77,14 +77,14 @@ class Rows:
     layout: str
     codec: Codec
     processor: Any
-    views: dict[Path, int]
+    rows: dict[Path, list[int]]
 
     def __len__(self) -> int:
         return len(self.sessions)
 
     def __getitem__(self, k: int) -> Row:
         session, screens, sound, arrived = self.sessions[k], [], [], []
-        for spans, _ in turns(self.layout, session, self.folder, self.codec, lambda path: (path,) * self.views[path], results=False):
+        for spans, _ in turns(self.layout, session, self.folder, self.codec, lambda path: tuple((path,) * n for n in self.rows[path]), results=False):
             screens += [span.payload[0] for span in spans if span.part == "screen"]
             sound += [np.ravel(span.payload) for span in spans if span.part == "audio"]
             arrived.append(tuple(token for span in spans for token in span.ids))
@@ -114,6 +114,7 @@ class Scorer:
         self.prefix = [token for span in self.codec.prefix() for token in span.ids]
         self.close = [*close(self.codec).ids]
         self.seen: dict[Path, Any] = {}
+        self.rows: dict[Path, list[int]] = {}
 
     def look(self, paths: Sequence[Path], workers: int) -> None:
         """Encodes every picture once."""
@@ -121,7 +122,10 @@ class Scorer:
 
         views = loaded(Pictures([*paths], self.processor, self.settings.max_views), workers)
         for k in range(0, len(paths), PICTURES):
-            part = [(path, cuts) for path, cuts in zip(paths[k:k + PICTURES], views)]
+            part = []
+            for path, rows in zip(paths[k:k + PICTURES], views):
+                self.rows[path] = [len(row) for row in rows]
+                part.append((path, [view for row in rows for view in row]))
             flat = [view for _, cuts in part for view in cuts]
             sizes = np.array([view.shape[:2] for view in flat])
             patches = np.zeros((len(flat), sizes.prod(1).max(), PATCH, PATCH, 3), np.uint8)
@@ -246,8 +250,7 @@ def main() -> None:
     paths = [*dict.fromkeys(folder / unit.screen for session in sessions for unit in session.units if unit.screen)]
     scorer.look(paths, args.workers)
     print(f"{len(paths)} screens after {time.monotonic() - began:.0f} s", flush=True)
-    views = {path: len(vectors) for path, vectors in scorer.seen.items()}
-    rows = [*loaded(Rows(sessions, folder, args.layout, scorer.codec, scorer.processor, views), args.workers)]
+    rows = [*loaded(Rows(sessions, folder, args.layout, scorer.codec, scorer.processor, scorer.rows), args.workers)]
     size = lambda row: len(scorer.prefix) + sum(map(len, row.arrived)) + 2 * len(row.arrived)
     waiting, done = sorted(rows, key=size), 0
     while waiting:

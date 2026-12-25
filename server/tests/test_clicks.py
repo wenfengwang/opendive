@@ -16,11 +16,11 @@ BOX = [100.0, 200.0, 140.0, 230.0]
 
 @pytest.fixture
 def codec():
-    return Codec(ByteTokenizer(), Settings(max_think=200, max_action=200, max_speech=100))
+    return Codec(ByteTokenizer(), Settings(max_output=400, max_speech=100))
 
 
 def look(path):
-    return path.name, "tile"
+    return (path.name,), ("tile",)
 
 
 def click_session(id="one-en", ends=2.4, units=11, kind="plain", language="en", action=Click((120, 215)), box=BOX, screen="screens/a.png", **info):
