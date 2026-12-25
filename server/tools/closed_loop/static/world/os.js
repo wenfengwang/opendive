@@ -84,6 +84,7 @@
   if (!OS.frames[OS.active]) OS.active = Object.keys(OS.frames)[0];
   OS.frames[OS.active].classList.add("on");
   document.body.classList.toggle("dark", OS.prefs.dark);
+  document.documentElement.classList.toggle("still", q.get("still") === "1");
 
   const clockText = () => {
     const d = new Date(NOW + OS.ran());
@@ -178,7 +179,7 @@
   };
   const collect = () => {
     const os = { active: OS.active, notes: OS.notes.map((n) => ({ id: n.id, app: n.app, title: n.title })), closed: OS.closed, center: OS.center, grid: OS.grid, prefs: { ...OS.prefs }, clip: OS.clip,
-      focus: null, pointer: null, blockers: [] };
+      focus: null, pointer: null, blockers: [], loading: !$("#opening").hidden };
     const state = { os };
     for (const id of Object.keys(OS.frames)) {
       const w = win(id);
@@ -194,6 +195,7 @@
       }
       os.pointer = w.K.pointer ? `${OS.active}.${w.K.pointer}` : null;
       os.blockers = w.K.allBlockers();
+      os.loading ||= !!w.document.querySelector(".spinner, .skel");
     }
     for (const n of OS.notes) os.blockers.push({ id: `note_${n.id}`, modal: false, dismiss: [`os.note_close_${n.id}`] });
     return state;
