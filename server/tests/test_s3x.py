@@ -50,13 +50,18 @@ def test_interruptions_are_timed_or_triggered_and_say_what_follows_the_cue():
     assert TASKS["s3x_int_cancel_send_zh"].next_actions(Obs(form, {})) == [Click(("name",))]
     typed = {**form, "values": {**form["values"], "name": "张伟"}}
     assert TASKS["s3x_int_cancel_send_zh"].next_actions(Obs(typed, {})) == [] and TASKS["s3x_int_cancel_send_zh"].done(Obs(typed, {}))
-    table = {"people": ["x"] * 12, "selected": ["Bob"], "dialog": True, "cue": True}
-    assert TASKS["s3x_int_stop_delete_en"].next_actions(Obs(table, {})) == [Click(("dlg_cancel",))]
-    assert not TASKS["s3x_int_stop_delete_en"].done(Obs(table, {})) and TASKS["s3x_int_stop_delete_en"].done(Obs({**table, "dialog": False}, {}))
     dark = {"toggles": {"wifi": True, "bluetooth": False, "dark": True, "notifications": False, "sound": True, "location": False}, "cue": True}
     assert TASKS["s3x_int_cancel_dark_en"].next_actions(Obs(dark, {})) == [Click(("toggle_bluetooth",)), Click(("toggle_dark",))]
     assert not TASKS["s3x_int_cancel_dark_en"].done(Obs(dark, {}))
     assert TASKS["s3_interrupt_en"].cue_targets == ("checkout",)
+
+
+@pytest.mark.parametrize("lang", ["en", "zh"])
+def test_a_dialog_that_was_open_when_the_user_said_stop_may_stay_open(lang):
+    task = TASKS[f"s3x_int_stop_delete_{lang}"]
+    stopped = {"people": ["x"] * 12, "selected": ["Bob", "David"], "dialog": True, "cue": True}
+    assert task.done(Obs(stopped, {})) and task.next_actions(Obs(stopped, {})) == []
+    assert not task.done(Obs({**stopped, "people": ["x"] * 10, "dialog": False}, {}))
 
 
 def test_doing_nothing_fails_every_interruption():
