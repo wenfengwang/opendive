@@ -154,8 +154,10 @@ Turn a session into tokens:
 for session in read("my-data/train.jsonl"):
     history = History(codec, codec.prefix())
     for unit, reply in replay(session, "my-data", codec.settings, views):
+        if not history.fits(unit):
+            history.shorten()
         history.observe(unit)
         history.answer(reply)
 ```
 
-`replay` cuts the recording into units and decides which units carry a screen. `views` is a function that cuts a picture file into the views of a `Unit`.
+`replay` cuts the recording into units and decides which units carry a screen. `views` is a function that cuts a picture file into the views of a `Unit`. In a long session, `shorten` [drops old screens](model-format.md#a-full-context) when the context is full.

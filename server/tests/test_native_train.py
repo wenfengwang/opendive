@@ -5,9 +5,9 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from sd_server.native.format import IGNORE, Codec, Settings
-from sd_server.native.session_file import read
-from sd_server.native.train import GROUPS, Example, batch, begin, groups, load, plan, rate, split, write_session
+from sd_server.native.format import IGNORE, Codec, History, Settings
+from sd_server.native.session_file import Session, Source, StoredUnit, read, replay
+from sd_server.native.train import GROUPS, Example, batch, begin, groups, length, load, plan, rate, share, split, write_session
 from test_native_format import ByteTokenizer
 
 EXAMPLES = Path(__file__).parents[2] / "docs" / "design" / "session-file"
@@ -21,6 +21,40 @@ def test_every_pass_takes_each_session_once_in_an_order_of_its_own():
     assert list(first) != list(second)
     assert np.array_equal(np.concatenate(plan(20, 2, 8, seed=1)), [*first, *second])
     assert not np.array_equal(np.concatenate(plan(20, 2, 8, seed=2)), [*first, *second])
+
+
+def test_the_cards_share_an_update_evenly():
+    lengths = [900, 400, 7000, 900, 400, 3000, 2500, 900]
+    shares = share(lengths, 2)
+    assert sorted(k for mine in shares for k in mine) == list(range(8))
+    assert [sum(lengths[k] for k in mine) for mine in shares] == [7900, 8100]
+    assert share(lengths[:1], 2) == [[0], []]
+    assert sorted(share(lengths, 1)[0]) == list(range(8))
+
+
+def test_a_length_counts_every_screen_that_is_sent():
+    picture, wait = StoredUnit(screen="screens/a.png"), StoredUnit()
+    session = Session("a", "train", (Source("a", "1", "MIT"),), "a.wav", (picture, *[wait] * 10, StoredUnit(screen="screens/b.png")))
+    assert length(session, Settings(max_views=9)) == 12 * 13 + 3 * 9 * 66
+    assert length(session, Settings(max_views=1)) == 12 * 13 + 3 * 66
+
+
+def test_a_long_session_learns_every_token_once_and_from_the_history_of_serving():
+    codec = Codec(ByteTokenizer(), Settings(max_output=170, max_speech=40, context=1350, drop_screens_before=1000))
+    session, views = next(read(EXAMPLES / "train.jsonl")), lambda path: ((path.name,), ("tile",))
+    stretches = list(write_session(session, EXAMPLES, codec, views))
+    learned = [(tuple(t for span in spans for t in span.ids)[:k], label) for spans, labels in stretches for k, label in enumerate(labels) if label != IGNORE]
+    history, served = History(codec, codec.prefix()), []
+    for unit, reply in replay(session, EXAMPLES, codec.settings, views):
+        if not history.fits(unit):
+            history.shorten()
+        history.observe(unit)
+        before = history.ids
+        for token in (t for span in codec.encode_reply(reply) for t in span.ids):
+            served.append((before, token))
+            before += (token,)
+        history.answer(reply)
+    assert len(stretches) == 3 and learned == served
 
 
 def test_sessions_that_go_together_fit_with_their_padding():
@@ -40,7 +74,7 @@ def test_the_learning_rate_rises_then_falls_to_the_floor():
 def test_the_log_counts_each_learned_token_in_its_group():
     codec = Codec(ByteTokenizer(), Settings(max_output=400, max_speech=100))
     session = next(read(EXAMPLES / "train.jsonl"))
-    spans, labels = write_session(session, EXAMPLES, codec, lambda path: ((path.name,), ("tile",)))
+    (spans, labels), = write_session(session, EXAMPLES, codec, lambda path: ((path.name,), ("tile",)))
     text = defaultdict(list)
     for label, group in zip(labels, groups(codec, spans), strict=True):
         if label != IGNORE:
@@ -60,9 +94,10 @@ def test_a_batch_has_each_picture_once_and_learns_from_the_position_before():
     wide, tall = np.full((2, 3, 14, 14, 3), 7, np.uint8), np.full((4, 2, 14, 14, 3), 9, np.uint8)
     sound = np.zeros((2, 80, 104), np.float32)
     made = batch([
-        Example([5, 6, 7, 8], [IGNORE, IGNORE, 7, 8], [0, 0, 1, 2], [wide, tall], sound),
-        Example([5, 6], [IGNORE, 6], [0, 5], [wide], sound[:1]),
+        Example(3, [5, 6, 7, 8], [IGNORE, IGNORE, 7, 8], [0, 0, 1, 2], [wide, tall], sound),
+        Example(1, [5, 6], [IGNORE, 6], [0, 5], [wide], sound[:1]),
     ])
+    assert made["sessions"] == [3, 1]
     assert made["ids"].tolist() == [[5, 6, 7, 8], [5, 6, 0, 0]]
     assert made["sizes"].tolist() == [[2, 3], [4, 2]] and made["views"].tolist() == [0, 1, 0]
     assert made["patches"].shape == (2, 8, 14, 14, 3)
