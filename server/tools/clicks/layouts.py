@@ -21,6 +21,7 @@ from sd_server.native.session_file import SAMPLE_RATE, Session, replay
 QUIET = 0.001
 Views = Callable[[Path], tuple]
 Turn = tuple[tuple[Span, ...], Reply, bool]
+Sequences = list[tuple[list[Span], list[int]]]
 
 
 def tokens(codec: Codec, text: str) -> tuple[int, ...]:
@@ -69,26 +70,26 @@ def close(codec: Codec) -> Span:
     return Span("unit", tokens(codec, UNIT_END))
 
 
-def _write(name: str, session: Session, folder: Path, codec: Codec, views: Views) -> tuple[list[Span], list[int]]:
+def _write(name: str, session: Session, folder: Path, codec: Codec, views: Views) -> Sequences:
     spans = [*codec.prefix()]
     for arrived, reply, learned in turns(name, session, folder, codec, views):
         spans += [*arrived, *(replace(span, learned=learned) for span in codec.encode_reply(reply)), close(codec)]
-    return spans, [token if span.part in WRITTEN and span.learned else IGNORE for span in spans for token in span.ids]
+    return [(spans, [token if span.part in WRITTEN and span.learned else IGNORE for span in spans for token in span.ids])]
 
 
-def live(session: Session, folder: Path, codec: Codec, views: Views) -> tuple[list[Span], list[int]]:
+def live(session: Session, folder: Path, codec: Codec, views: Views) -> Sequences:
     return _write("live", session, folder, codec, views)
 
 
-def typed(session: Session, folder: Path, codec: Codec, views: Views) -> tuple[list[Span], list[int]]:
+def typed(session: Session, folder: Path, codec: Codec, views: Views) -> Sequences:
     return _write("typed", session, folder, codec, views)
 
 
-def offline(session: Session, folder: Path, codec: Codec, views: Views) -> tuple[list[Span], list[int]]:
+def offline(session: Session, folder: Path, codec: Codec, views: Views) -> Sequences:
     return _write("offline", session, folder, codec, views)
 
 
-def typed_offline(session: Session, folder: Path, codec: Codec, views: Views) -> tuple[list[Span], list[int]]:
+def typed_offline(session: Session, folder: Path, codec: Codec, views: Views) -> Sequences:
     return _write("typed_offline", session, folder, codec, views)
 
 
