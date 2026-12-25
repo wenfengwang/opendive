@@ -132,23 +132,6 @@ def test_future_input_never_changes_earlier_tokens(codec):
         assert full[len(past):] != other[len(past):]
 
 
-@pytest.mark.parametrize("before, after", [
-    (Reply(action=Click((1, 2))), Reply()),
-    (Reply(action=Click((1, 2)), speech="On it."), Reply(speech="On it.")),
-    (Reply("Click it.", Click((1, 2))), Reply("Click it.")),
-])
-def test_an_unsent_action_leaves_no_trace(codec, before, after):
-    session, expected = history(codec), history(codec)
-    session.observe(Unit())
-    expected.observe(Unit())
-    ids = [token for span in codec.encode_reply(before) for token in span.ids]
-    session.generated(ids, sent=False)
-    expected.answer(after)
-    assert session.spans == expected.spans
-    session.observe(Unit())
-    session.answer(Reply(action=Click((3, 4))))
-
-
 def test_history_keeps_the_spelling_the_model_used(codec):
     long = '<tool_call>{"CLICK": {"point": [500, 400], "button": "left", "count": 1}}</tool_call><|chunk_eos|>'
     session = history(codec)
@@ -243,6 +226,13 @@ def test_a_thought_and_speech_end_at_their_limits():
     text, problem = pick(history(codec), "<think>" + "a" * 64 + "<|speak|>" + "b" * 30)
     assert text == "<think>" + "a" * 64 + "</think><|speak|>" + "b" * 18 + "<|chunk_eos|>"
     assert problem is None
+
+
+def test_the_model_can_go_on_listening_after_anything(codec):
+    session = history(codec)
+    for output in ("<think>Not for me.</think><|listen|>", '<tool_call>{"CLICK":[1,2]}</tool_call><|chunk_eos|>', "<|listen|>",
+                   "<|speak|>I will<|chunk_eos|>", "<|listen|>", "<think>Still talking.</think><|listen|>"):
+        assert pick(session, output) == (output, None)
 
 
 def test_an_action_that_cannot_leave_is_taken_out(codec):

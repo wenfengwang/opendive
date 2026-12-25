@@ -427,14 +427,9 @@ class History:
         """Add a reply in its standard spelling."""
         return self._add(self.codec.encode_reply(reply))
 
-    def generated(self, ids: Sequence[int], *, sent: bool = True) -> tuple[Span, ...]:
-        """Add the tokens the model wrote, unchanged. An action that was not sent is taken out."""
-        spans = self.codec.split(ids)
-        if not sent:
-            spans = tuple(s for s in spans if s.part != "action")
-            if not any(s.part in ("listen", "speech") for s in spans):
-                spans = (*(s for s in spans if s.part == "think"), *self.codec.encode_reply(Reply()))
-        return self._add(spans)
+    def generated(self, ids: Sequence[int]) -> tuple[Span, ...]:
+        """Add the tokens the model wrote, unchanged. A Writer has already taken out what can't stay."""
+        return self._add(self.codec.split(ids))
 
     def _add(self, spans: tuple[Span, ...]) -> tuple[Span, ...]:
         if self._answered:
