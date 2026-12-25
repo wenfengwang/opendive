@@ -139,4 +139,4 @@ Two earlier experiments used other programs and formats: [LoRA with one view per
 ## What is missing
 
 - **Sessions longer than the context.** The program refuses them. What to leave out when the context is full is [not decided yet](design/model-format.md#what-is-fixed-and-what-may-change).
-- **Use from the macOS app.** The [server](../server/README.md) doesn't run the result yet. For now it can do [tasks on isolated desktops](../server/README.md#tasks-for-a-trained-model).
+- **Use from the macOS app.** The [real-time service](serving.md) runs the result, but isn't connected to the app yet. For now it can do [tasks on isolated desktops](../server/README.md#tasks-for-a-trained-model).

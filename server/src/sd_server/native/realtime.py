@@ -70,7 +70,7 @@ class _Session:
 
 
 class Service:
-    """The running model. Making one takes about a minute.
+    """The running model. Making one takes 30 to 50 seconds.
 
     window is for the base model, which was trained with short histories: once a history is longer than the first number of tokens,
     its oldest units go until it is no longer than the second. Without a window a session ends when its context is full.
