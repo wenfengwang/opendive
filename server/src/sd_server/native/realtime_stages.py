@@ -17,7 +17,7 @@ from typing import Any
 
 import torch
 from safetensors.torch import load_file
-from sglang.srt.managers.schedule_batch import Req
+from sglang.srt.managers.schedule_batch import FINISH_MATCHED_TOKEN, Req
 from sglang.srt.model_executor.forward_batch_info import CaptureHiddenMode
 from sglang.srt.models.registry import ModelRegistry
 from sglang.srt.sampling.sampling_params import SamplingParams
@@ -38,7 +38,7 @@ from sglang_omni.scheduling.sglang_backend.output_processor import SGLangOutputP
 from sglang_omni.scheduling.sglang_backend.request_data import EmbeddingSpan
 
 from .format import AUDIO_SLOT, UNIT_END, VIEW_SLOT, Action, Codec, ContextFull, History, Result, Settings, Span, Unit, Writer, action_to_json
-from .realtime import STOPS, Feed, drop_oldest
+from .realtime import Feed, drop_oldest
 from .screens import Tiler
 
 ENGINE = "0.3.0"
@@ -68,7 +68,8 @@ class Perception(native_stages.PerceptionHooks):
     def append_batch(self, appends: list[Any]) -> list[Any]:
         done = super().append_batch(appends)
         for append in appends:
-            append.payload.request.metadata[SESSION_METADATA_KEY]["chunk"]["payload"]["images"] = []
+            unit, tiles = append.payload.request.metadata[SESSION_METADATA_KEY]["chunk"]["payload"], append.payload.request.params["tiles"]
+            unit["rows"] = [count for picture in unit.pop("images") for count in self.tiler.rows(tuple(picture["size"]), tiles)]
         return done
 
 
@@ -88,8 +89,7 @@ class Adapter(ThinkerAdapter):
     def __init__(self, *parts: Any, settings: Settings, **options: Any):
         super().__init__(*parts, **options)
         self.codec = Codec(self.tokenizer, settings)
-        self.unit_end, self.audio, self.view, *stops = self.tokenizer.convert_tokens_to_ids([UNIT_END, AUDIO_SLOT, VIEW_SLOT, *STOPS])
-        self.stops = set(stops)
+        self.unit_end, self.audio, self.view = self.tokenizer.convert_tokens_to_ids([UNIT_END, AUDIO_SLOT, VIEW_SLOT])
 
     def open(self, identity: Any, request: Any) -> None:
         sampling = request.params["sampling"]
@@ -101,11 +101,11 @@ class Adapter(ThinkerAdapter):
 
     def prepare_unit(self, identity: Any, chunk: Any, payload: Any) -> ARSessionPreparation:
         state, given = self.states[identity], chunk.payload
-        views = sum(span["modality"] == "image" for span in payload.data["embedding_spans"])
-        if given["screen"] != (views > 0):
+        if sum(given["rows"]) != sum(span["modality"] == "image" for span in payload.data["embedding_spans"]):
             raise ValueError("the screen could not be read")
+        views = tuple((None,) * count for count in given["rows"])
         try:
-            state.observed = state.history.observe(Unit(views=(None,) * views, result=given["result"] and Result(**given["result"])))
+            state.observed = state.history.observe(Unit(views=views, result=given["result"] and Result(**given["result"])))
         except ContextFull:
             payload.data = None
             return ARSessionPreparation(bypass_generation=True)
@@ -122,9 +122,9 @@ class Adapter(ThinkerAdapter):
         state.refill_token_ids = []
         state.feed = Feed(Writer(state.history, lambda action: state.actions.append(action) or True))
         ids, limit = before + new, self.codec.settings.max_output
-        stop = SamplingParams(max_new_tokens=limit, temperature=1.0, stop_token_ids=self.stops, no_stop_trim=True, skip_special_tokens=False)
-        stop.normalize(self.tokenizer)
-        request = Req(payload.request_id, "", array("q", ids), stop, vocab_size=self.vocab_size)
+        until_done = SamplingParams(max_new_tokens=limit, temperature=1.0, ignore_eos=True, skip_special_tokens=False)
+        until_done.normalize(self.tokenizer)
+        request = Req(payload.request_id, "", array("q", ids), until_done, vocab_size=self.vocab_size)
         request.tokenizer = self.tokenizer
         return DuplexUnitRequestData(
             req=request, input_ids=torch.tensor(ids), max_new_tokens=limit, stage_payload=payload, thinker_state=state,
@@ -187,8 +187,12 @@ def pick(scores: torch.Tensor, states: list[State]) -> list[int]:
 
 class Runner(MiniCPMOThinkerModelRunner):
     def sample_next_token_ids(self, logits_output: Any, forward_batch: Any, schedule_batch: Any, requests: list[Any]) -> torch.Tensor:
-        scores, states = logits_output.next_token_logits, [request.data.thinker_state for request in requests]
-        tokens = [state.feed.take(token) for state, token in zip(states, pick(scores, states), strict=True)]
+        scores, tokens = logits_output.next_token_logits, []
+        for request, token in zip(requests, pick(scores, [request.data.thinker_state for request in requests]), strict=True):
+            feed = request.data.thinker_state.feed
+            tokens.append(feed.take(token))
+            if feed.writer.done:
+                request.data.req.request_finish(FINISH_MATCHED_TOKEN(tokens[-1]))
         return torch.tensor(tokens, dtype=torch.long, device=scores.device)
 
     def requested_capture_hidden_mode_prefill(self, schedule_batch: Any, requests: list[Any]) -> CaptureHiddenMode:

@@ -11,22 +11,22 @@ from sd_server.native.format import (
     ACTION, ACTION_END, LISTEN, REPLY_END, SPEAK, SPEECH_END, THINK, THINK_END, UNIT, Click, Codec, ContextFull, History, Reply, Result, Settings, Unit,
     Writer, action_to_json,
 )
-from sd_server.native.realtime import SAMPLE_RATE, STOPS, Engine, Feed, _Session, drop_oldest
+from sd_server.native.realtime import SAMPLE_RATE, Engine, Feed, _Session, drop_oldest
 
 SOUND, SCREEN = np.zeros(SAMPLE_RATE, np.float32), Image.new("RGB", (4, 2))
-SMALL = Settings(max_think=5, max_action=30, max_speech=4)
+SMALL = Settings(max_output=24, max_speech=4)
 
 
 @pytest.fixture
 def codec():
-    return Codec(ByteTokenizer(), Settings(max_think=200, max_action=200, max_speech=100))
+    return Codec(ByteTokenizer(), Settings(max_output=400, max_speech=100))
 
 
 def run(history, picks):
-    """One unit in an engine that goes on from each token it is given until it meets one of STOPS."""
-    feed, stops = Feed(Writer(history, lambda action: True)), {history.codec._ids(token)[0] for token in STOPS}
-    while feed.take(picks[len(feed.picked)]) not in stops:
-        pass
+    """One unit in an engine that goes on from each token it is given."""
+    feed = Feed(Writer(history, lambda action: True))
+    while not feed.writer.done:
+        feed.take(picks[len(feed.picked)])
     return feed
 
 
@@ -67,12 +67,13 @@ def test_what_the_writer_takes_out_leaves_the_engine_too(codec, picks, kept, dro
     history.generated(feed.writer.ids)
 
 
-def test_a_thought_is_closed_at_its_limit_and_the_model_goes_on():
-    codec = Codec(ByteTokenizer(), SMALL)
+def test_the_engine_does_not_work_for_what_the_writer_adds_at_the_limit():
+    codec = Codec(ByteTokenizer(), Settings(max_output=8))
     history = History(codec, codec.prefix("Help the user."))
     history.observe(Unit())
-    feed = run(history, codec._ids("<think>12345<|speak|>Hi.<|chunk_eos|>"))
-    assert codec.text(written(feed)) == "<think>12345</think><|speak|>Hi.<|chunk_eos|>"
+    feed = run(history, codec._ids("<think>1234567"))
+    assert codec.text(feed.fed) == "<think>12345"
+    assert codec.text(written(feed)) == "<think>12345</think><|listen|>"
 
 
 def test_any_choices_end_within_the_limit_and_make_the_same_history_as_in_the_reference():
@@ -90,7 +91,7 @@ def test_any_choices_end_within_the_limit_and_make_the_same_history_as_in_the_re
             history.observe(Unit())
             feed = run(history, picks)
             history.generated(feed.writer.ids)
-            assert len(feed.fed) <= SMALL.max_output
+            assert len(feed.fed) < SMALL.max_output
             assert written(feed) == feed.writer.ids
             assert (codec.text(feed.picked), feed.writer.problem) == (done.wrote, done.problem)
         assert history.ids == reference.history.ids
@@ -101,7 +102,7 @@ def test_dropping_the_oldest_units_keeps_the_prompt(codec):
     long, short = History(codec, prefix), History(codec, prefix)
     for number in range(5):
         for history in (long, short)[:1 if number < 2 else 2]:
-            history.observe(Unit(views=("overview", "tile") if number % 2 else ()))
+            history.observe(Unit(views=(("overview",), ("left", "right")) if number % 2 else ()))
             history.answer(Reply(speech=f"{number}"))
     drop_oldest(long, 2)
     assert long.spans == short.spans
@@ -146,8 +147,7 @@ def test_a_step_has_the_reply_and_the_action_leaves_before_it_ends(codec):
     assert (first.reply, first.problem, sent) == (replies[0], None, [Click((1, 2))])
     assert first.wrote == '<think>Look.</think><tool_call>{"CLICK":[1,2]}</tool_call><|speak|>Sure.<|turn_eos|><|chunk_eos|>'
     assert engine.step(SOUND, result=SUCCEEDED).reply == Reply()
-    assert [unit["screen"] for unit in service.units] == [True, False]
-    assert service.units[0]["images"] == [{"size": (4, 2), "pixels": bytes(24)}]
+    assert [unit["images"] for unit in service.units] == [[{"size": (4, 2), "pixels": bytes(24)}], []]
     assert [unit["result"] for unit in service.units] == [None, {"status": "succeeded", "code": None}]
 
 

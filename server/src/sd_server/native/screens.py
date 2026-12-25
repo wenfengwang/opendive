@@ -49,6 +49,11 @@ class Tiler:
                 picture = (total + (1 << PRECISION - 1) >> PRECISION).clamp(0, 255).byte()
         return picture
 
+    def rows(self, size: tuple[int, int], tiles: int) -> list[int]:
+        """How many views each row of a Unit has."""
+        columns, lines = self.processor.get_sliced_grid(size, tiles) or (0, 0)
+        return [1] + [columns] * lines
+
     def __call__(self, size: tuple[int, int], pixels: bytes, tiles: int) -> tuple[list[torch.Tensor], torch.Tensor]:
         rules, patch = self.processor, self.processor.patch_size
         screen = torch.frombuffer(bytearray(pixels), dtype=torch.uint8).to(self.device).view(size[1], size[0], 3)

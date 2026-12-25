@@ -15,37 +15,28 @@ from typing import Any
 import numpy as np
 from PIL import Image
 
-from .format import (
-    LISTEN, PROMPT, REPLY_END, SPEECH_END, Action, Codec, ContextFull, History, Result, Settings, Status, Writer, action_from_json,
-)
+from .format import PROMPT, Action, Codec, ContextFull, History, Result, Settings, Status, Writer, action_from_json
 from .stream import Step
 
 SAMPLE_RATE = 16_000
-STOPS = (LISTEN, REPLY_END, SPEECH_END)
 
 
 class Feed:
     """Goes between a Writer and an engine that works one token at a time and can't take one back within a unit.
 
-    The engine goes on from what take returns, which is not always what the model picked, and stops at the first of STOPS.
+    The engine goes on from what take returns, and stops as soon as the Writer is done.
     """
 
     def __init__(self, writer: Writer):
         self.writer = writer
         self.picked: list[int] = []
         self.fed: list[int] = []
-        self._next: list[int] = []
 
     def take(self, token: int) -> int:
-        if not self._next:
-            self.picked.append(token)
-            kept = len(self.writer.ids)
-            self.writer.add(token)
-            new = self.writer.ids[kept:]
-            if self.writer.done and self.fed + new != self.writer.ids:
-                new = self.writer.ids[-1:]
-            self._next = new or [token]
-        self.fed.append(self._next.pop(0))
+        self.picked.append(token)
+        self.writer.add(token)
+        ids, count = self.writer.ids, len(self.fed)
+        self.fed.append(ids[count] if self.writer.done and ids[:count] == self.fed else token)
         return self.fed[-1]
 
     def left(self) -> tuple[bool, list[int]]:
@@ -192,7 +183,6 @@ class Engine:
         self.service.append(session, {
             "pcm": np.clip(np.rint(sound * 32768), -32768, 32767).astype("<i2").tobytes(),
             "images": [{"size": screen.size, "pixels": screen.convert("RGB").tobytes()}] if screen else [],
-            "screen": screen is not None,
             "result": result and asdict(result),
         })
         while True:
