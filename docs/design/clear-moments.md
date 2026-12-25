@@ -17,12 +17,12 @@ Everyone who marks a request gets the same four things:
 - **Request.** The user's words, numbered in order. English is numbered by word. Mandarin is numbered by character, and a Latin word inside it gets one number. Numbers are written the way they are said. A pause of a second or more gets its own number, written `(pause)`. The last number is `(end)`, the moment the user has finished, which comes after the last word. When a silence starts, nobody can tell whether it is a pause or the end. These rules do not say how long a silence has to last to count as the end. Whoever builds the training data sets one length for all of it ([#52](https://github.com/wenfengwang/opendive/issues/52)). Words meant for someone else are in square brackets and have no numbers.
 - **Screen.** What is open and what the user could be talking about. Anything not listed is not there.
 - **History.** What the user has said and what has been done earlier in this session. It can be empty.
-- **Steps.** What the finished request needs, one action on one thing each, such as "open an email to Dana". Dictated text is one step per sentence. Steps the user later takes back are listed too. So are steps that the history made clear before the user said something else.
+- **Steps.** What the finished request needs, one action on one thing each, such as "open an email to Dana". Dictated text is one step per sentence. Steps the user later takes back are listed too. So are steps that the screen or the history made clear before the user said something else.
 
 Each step gets these marks:
 
 - **start**: the word that makes the step clear. In Mandarin, the last character of that word.
-- **stop**: the word that tells you the step is being taken back, put on hold or stopped, if that happens. "No", "wait", "don't" and "stop" tell you on their own. "But" does not. If the history made the step clear and the user then says something else, it is the first word that differs. A hold also covers steps that only prepare for the one being held. A bare "stop" covers everything.
+- **stop**: the word that tells you the step is being taken back, put on hold or stopped, if that happens. "No", "wait", "don't" and "stop" tell you on their own. "But" does not. If the screen or the history made the step clear and the user then says something else, it is the first word that differs. A hold also covers steps that only prepare for the one being held. A bare "stop" covers everything.
 - **start** again, if the user then says to go ahead.
 - **never**, if the step does not become clear.
 
@@ -43,16 +43,16 @@ The history settles something only if you can point to the words or the work tha
 
 Some things only count from the moment the user says them. A step that was clear before them was marked correctly:
 
-- A change of mind: "no, Tuesday". Saying something other than what the history made clear is one too.
+- A change of mind: "no, Tuesday". Saying something other than what the screen or the history made clear is one too.
 - A hold or a stop: "don't send it yet".
 - A condition or a different order: "if it is after five", "but first save it".
 - An exception to something the user has already moved on from. In Mandarin, also 以外的 right after a name: 把耳机以外的都… ("everything but the headphones").
 
 ## Where the mark goes
 
-A step is clear once everything in it is settled: the action, what it acts on, and any value. In Mandarin the action often comes later, so after 把标题 it is still open, unless the screen or the history leaves only one thing to do.
+A step is clear once everything in it is settled: the action, what it acts on, and any value. In Mandarin the action often comes later, so after 把标题 it is still open.
 
-**Before its own words**, if the screen or the history settles them. The mark goes on the word that leaves nothing else open, such as "to" in "Change the title to…".
+**In a pause before its own words**, if the screen or the history already settles what has not been said. That can be the title after "Change the title to", or the action after 把蓝牙. The mark goes on the pause. A user who does not pause is about to say it anyway. A guess would gain little and might have to be taken back, so the step is then marked at its own words, as below.
 
 **At its own last word**, if nothing that follows could change it:
 
@@ -79,7 +79,7 @@ A step is clear once everything in it is settled: the action, what it acts on, a
 | "Open the report and…" | A report and a report folder | Open the report | Yes |
 | "Set the alarm for seven…" | An alarm | Set it to 7:00 | No, "thirty" could follow |
 | 给小王发… | An email app, with 小王 and 小王的经理 as contacts | Open an email to 小王 | Yes, since 发 |
-| 把蓝牙… | One Bluetooth switch, turned off | Turn it on | Yes, nothing else can be done with it |
+| 把蓝牙 (pause) | One Bluetooth switch, turned off | Turn it on | Yes, since the pause. Nothing else can be done with it |
 | 把 PDF… | Three PDFs | Select them | No, the action is still open |
 | 选中 PDF 然后… | Three PDFs | Select them | Yes, since 然后 |
 | "Delete the old photos and…" | Photos from several years | Delete the old ones | No, not before the end |
@@ -222,16 +222,16 @@ The same words can get different marks. Here a document is open whose title is s
   type "预算评审"               start 9
 ```
 
-**The user opened this document for the budget review and has been filling it in since.** Type the title in the pause.
+**The user opened this document for the budget review and has been filling it in since.** Type the title in the pause. If they had not paused, the marks would be the same as without a history.
 
 ```text
 1 Change  2 the  3 title  4 to  5 (pause)  6 Budget  7 review  8 (end)
   open the title field          start 3
-  type "Budget review"          start 4
+  type "Budget review"          start 5
 
 1 标  2 题  3 改  4 成  5 (pause)  6 预  7 算  8 评  9 审  10 (end)
   open the title field          start 4
-  type "预算评审"               start 4
+  type "预算评审"               start 5
 ```
 
 **The history is the same, but the user says something else.** Stop and use the new title.
@@ -239,11 +239,11 @@ The same words can get different marks. Here a document is open whose title is s
 ```text
 1 Change  2 the  3 title  4 to  5 (pause)  6 Project  7 report  8 (end)
   open the title field          start 3
-  type "Budget review"          start 4, stop 6
+  type "Budget review"          start 5, stop 6
   type "Project report"         start 7
 
 1 标  2 题  3 改  4 成  5 (pause)  6 项  7 目  8 报  9 告  10 (end)
   open the title field          start 4
-  type "预算评审"               start 4, stop 7
+  type "预算评审"               start 5, stop 7
   type "项目报告"               start 9
 ```
