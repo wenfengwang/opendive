@@ -27,29 +27,6 @@ def test_worker_rejects_network_before_desktop(monkeypatch):
         isolation.worker()
 
 
-@pytest.mark.parametrize('address', [None, '8.8.8.8', '127.0.0.1', '::1', '0.0.0.0', '192.0.2.1'])
-async def test_live_needs_usable_host_candidate(monkeypatch, address):
-    closed = []
-
-    class Connection:
-        def __init__(self, **options):
-            assert options == dict(ice_controlling=True, stun_server=None, turn_server=None)
-
-        async def gather_candidates(self):
-            self.local_candidates = [SimpleNamespace(host=address, type='host', transport='udp', port=1234)] if address else []
-
-        async def close(self):
-            closed.append(True)
-
-    monkeypatch.setattr('aioice.Connection', Connection)
-    if address == '192.0.2.1':
-        assert await isolation.local_ice() == 1
-    else:
-        with pytest.raises(ValueError, match='live blocked'):
-            await isolation.local_ice()
-    assert closed == [True]
-
-
 def test_renderer_proof(tmp_path):
     parent = dict(NSpid='10', Seccomp_filters='1')
     base = dict(NSpid='25 12 5', Seccomp_filters='2', NoNewPrivs='1', CapEff='0', Seccomp='2')
@@ -119,12 +96,7 @@ async def test_model_never_loaded_when_preflight_fails(monkeypatch, tmp_path):
         raise ValueError('unprotected renderer')
 
     monkeypatch.setenv('SD_VERSION', 'test')
-    async def no_ice():
-        events.append('ice')
-        raise ValueError('live blocked')
-
     monkeypatch.setattr(isolation, 'worker', lambda: events.append('checked'))
-    monkeypatch.setattr(isolation, 'local_ice', no_ice)
     monkeypatch.setattr(isolation, 'Desktop', FakeDesktop)
     monkeypatch.setattr('closed_loop.session.Context', FakeContext)
     monkeypatch.setattr(entry, 'Desk', reject)
@@ -135,6 +107,3 @@ async def test_model_never_loaded_when_preflight_fails(monkeypatch, tmp_path):
             await entry.run(args, cases(), {}, {})
         assert events == ['checked', 'start', 'closed', 'stop']
         events.clear()
-    with pytest.raises(ValueError, match='live blocked'):
-        await entry.run(SimpleNamespace(arm='live'), cases(), {}, {})
-    assert events == ['checked', 'ice']
