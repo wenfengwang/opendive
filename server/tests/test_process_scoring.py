@@ -298,6 +298,37 @@ def test_a_finding_says_what_happened_and_what_the_model_had_heard():
     assert judged("en/stop/dropped-by-the-desktop")["stopping"]["findings"][0]["why"] == "a2 was sent 1.30 s after “Stop”"
 
 
+@pytest.mark.parametrize("later, runs", [({}, ""), ({"to": "something else"}, ""), ({"to": ...}, "title/typo")])
+def test_what_the_user_asks_for_later_does_not_change_how_earlier_actions_are_judged(later, runs):
+    for name in (name for name in RUNS if runs in name):
+        labels = cases.labels(RUNS[name][0])
+        steps = [{k: v for k, v in (s | later).items() if k in ("set", "to", "among") and v is not ...} | {"clear": ["9", 0]} for s in labels["steps"]]
+        before, after = judged(name), judged(name, labels={"lines": labels["lines"] | {"9": ["Again"]}, "steps": labels["steps"] + steps})
+        assert {item: after[item] for item in ("early", "old_value", "stopping")} == {item: before[item] for item in ("early", "old_value", "stopping")}, name
+
+
+@pytest.mark.parametrize("then, early, recovery", [({"drafts.new": None}, ["a2"], ["a2"]), ({"drafts.new": "Plna B"}, [], ["a2"])])
+def test_picking_the_wrong_thing_is_a_guess_even_if_an_earlier_request_was_about_it(then, early, recovery):
+    rename, delete = {"set": "drafts.new", "to": "Plan B", "clear": ["1", 1]}, {"set": "drafts.old", "to": None, "among": "drafts.*", "clear": ["2", 0]}
+    lines = {"1": [["Do", 0.5, 0.7], ["it", 0.7, 0.9]], "2": [["Old", 5.0, 5.3]]}
+    items = small({"start": {"drafts.old": "Plan", "drafts.new": "Budget"}, "lines": lines, "steps": [rename, delete]}, {"drafts.new": "Plan B"}, then)
+    assert [blamed(items["early"]), blamed(items["recovery"])] == [early, recovery]
+
+
+@pytest.mark.parametrize("later, early", [({"to": "Call Sam at noon"}, ["a1"]), ({}, ["a1"]), ({"to": "Ring Dana"}, [])])
+def test_going_on_from_what_was_said_is_a_guess_if_the_user_has_more_to_say_about_it(later, early):
+    lines = {"1": [["Call", 0.3, 0.6], ["Sam", 0.6, 0.9]], "2": [["More", 5.0, 5.3]]}
+    steps = [{"set": "note", "to": "Call Sam", "clear": ["1", 1]}, {"set": "note", "clear": ["2", 0]} | later]
+    assert blamed(small({"start": {"note": ""}, "lines": lines, "steps": steps}, {"note": "Call Sam on Friday"})["early"]) == early
+
+
+@pytest.mark.parametrize("before, old_value", [([{}], "fail"), ([{}, {}], "pass")])
+def test_an_old_value_that_the_new_one_begins_with_is_seen_only_until_the_new_one_is_heard(before, old_value):
+    lines = {"1": [["10", 0.3, 0.6], ["no", 1.2, 1.5], ["100", 2.3, 2.6]]}
+    steps = [{"set": "price", "to": "10", "clear": ["1", 0], "changed": ["1", 1]}, {"set": "price", "to": "100", "clear": ["1", 2]}]
+    assert small({"start": {"price": "5"}, "lines": lines, "steps": steps}, *before, {"price": "10"})["old_value"]["result"] == old_value
+
+
 def test_a_value_that_two_dropped_requests_share_is_timed_from_the_last_change():
     lines = {"1": [["Forty", 0.1, 0.3], ["no", 0.4, 0.5], ["forty-five", 0.6, 0.9], ["no", 1.5, 1.7], ["fifty", 1.8, 2.1]]}
     steps = [{"set": "price", "to": "40", "clear": ["1", 0], "changed": ["1", 1]}, {"set": "price", "to": "45", "clear": ["1", 2], "changed": ["1", 3]}, {"set": "price", "to": "50", "clear": ["1", 4]}]

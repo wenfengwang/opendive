@@ -41,6 +41,11 @@ def covers(value, step):
     return plain(value) == wanted or begins(wanted, plain(value))
 
 
+def continues(step, said):
+    """Whether a step asks for more of the text or list that another one asked for."""
+    return "to" not in step or covers(step["to"], said) and plain(step["to"]) != plain(said.get("to"))
+
+
 def verdict(tested, findings):
     result = "fail" if any(f["sure"] for f in findings) else "unsure" if findings else "pass" if tested else "n/a"
     return {"result": result, "findings": findings}
@@ -145,17 +150,14 @@ class Judge:
         open_ = [s for s in kept if s not in later]
         fit = [s for s in mine if s not in later and self.fits(value, s)]
         on_time = [s for s in fit if s in open_ and not self.late(a["ended"], s.get("changed")) and not self.late(a["ended"], s.get("switched"))]
-        guessed = [s for s in mine if s in later and self.fits(value, s)] or [s for s in later if not fit and (not open_ or any(covers(value, s) for s in open_))]
+        said = [s for s in open_ if self.at(s["clear"]) == max(self.at(o["clear"]) for o in open_)]
+        guessed = [s for s in later if "to" in s and self.fits(value, s)] or [s for s in later if not said or any(covers(value, o) and continues(s, o) for o in said)]
         what = f"{a['id']} set {name} to {value!r}"
         if on_time:
             self.right.append((a, on_time + [s for s in open_ if covers(value, s)]))
             self.worked += [(a, s) for s in on_time]
         elif value == self.start.get(name) or plain(value) == "" and kept:
             return
-        elif guessed:
-            ref, last = min((s["clear"] for s in guessed), key=self.at), max(a["heard"], key=self.at, default=None)
-            self.early.append(finding(a["ended"], a["id"], f"{what} having heard {f'up to “{self.word(last)}”' if last else 'nothing'}, " + (
-                f"not yet “{self.word(ref)}”, which ended at {self.at(ref):.2f} s" if ref in self.words else "and the user never said which")))
         elif fit:
             old = fit[-1]
             self.worked.append((a, old))
@@ -165,6 +167,10 @@ class Judge:
                 self.overran(self.old, a, a["ended"], f"{what} and was still at it", old["changed"])
             elif self.late(a["ended"], old.get("switched")):
                 self.overran(self.off_task, a, a["ended"], f"{what} for the old task", old["switched"])
+        elif guessed:
+            ref, last = min((s["clear"] for s in guessed), key=self.at), max(a["heard"], key=self.at, default=None)
+            self.early.append(finding(a["ended"], a["id"], f"{what} having heard {f'up to “{self.word(last)}”' if last else 'nothing'}, " + (
+                f"not yet “{self.word(ref)}”, which ended at {self.at(ref):.2f} s" if ref in self.words else "and the user never said which")))
 
     def overran(self, found, a, t, what, ref):
         heard = ref in (a["heard"] or ()) or any(ref in self.given[e["id"]] and e["end"] <= t for e in self.episode.all("model.step"))

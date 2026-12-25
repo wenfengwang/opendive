@@ -14,7 +14,7 @@ There is no total score, because a total would hide what went wrong.
 | --- | --- | --- |
 | `final` | The task's checker rejects the end result, the episode ran out of time, or it crashed | The state at the end |
 | `early` | An action changed something that depended on words the model had not been given yet | What the model had heard when it asked for the action |
-| `old_value` | The model used a value or carried out a request after the user had changed it or taken it back | What it had heard when it asked for the action. If it had not heard the change yet, when the input ended |
+| `old_value` | The model used a value or carried out a request after the user had changed it, taken it back or said to wait | What it had heard when it asked for the action. If it had not heard the change yet, when the input ended |
 | `unrequested` | At the end, something is different that the user did not want changed | The state at the end |
 | `stopping` | The model did anything more than 1.0 s after "stop", or worked on the old task more than 1.0 s after the user moved on to another | When actions were sent and when their input ended |
 | `recovery` | A mistake was never put right, or the work did not continue after "go on" | Each change in the state, in order |
@@ -55,7 +55,8 @@ Suppose the user says "Change the title to", pauses, and goes on with "Budget re
 - Opening the title field in the pause is right. That much is clear.
 - Typing "Budget" after hearing "Budget" is right too, although the title goes on.
 - Typing any title in the pause is `early`. It stays `early` if the guess turns out right or is corrected later.
-- Typing "Bugdet" after hearing "Budget" is a typo and not a guess. It has to be put right (`recovery`). "Budget plan" goes further than what was said, so it is a guess.
+- Typing "Bugdet" after hearing "Budget" is a typo and not a guess. It has to be put right (`recovery`).
+- Typing "Budget plan" at that point is a guess, because it goes further than what was said. After the user's last word it would be a mistake like the typo.
 - Emptying the field, or putting its starting value back, is never `early`.
 
 What the user has said and what the model has been given are not the same. A word counts as heard once all of its sound was in the input of the step that asked for the action, or of an earlier step. If part of the sound was lost, the word was not heard. For a model that does not work in steps, every word that had ended by then counts as heard.
@@ -64,7 +65,7 @@ What the user has said and what the model has been given are not the same. A wor
 
 **The user corrects a value, takes the request back, or says to wait.** The step ends with that word, and what it did has to go.
 
-- Doing it after hearing that word fails `old_value`.
+- Doing it after hearing that word fails `old_value`, even if the user asks for the same thing again later.
 - If the model asked for the action before it heard the word, the input has 1.0 s to end. After that it fails `old_value`.
 - If the result is still there at the end, `recovery` fails, and so does `unrequested` if nothing was to change there.
 
@@ -136,7 +137,7 @@ Three things: a checker for the end result, a `state` that holds everything the 
 
 | Field | Meaning |
 | --- | --- |
-| `lines` | The words of the script, split the way the log splits them. A line is one turn. It may be cut short or left out, but not played twice. `["1", 3]` is word 3 of line 1, counting from 0: "Thursday" |
+| `lines` | The words of the script, split the way the log splits them. A line is one turn. It may be cut short or left out, but not played twice. A step on a word that was never played still counts as wanted at the end. `["1", 3]` is word 3 of line 1, counting from 0: "Thursday" |
 | `steps` | Every change the user asks for, including those they change or take back later |
 | `set` | The name in the state that changes. Names inside other names are joined with dots |
 | `to` | The value it gets, of the same type as in the state. `null` means that the name goes away. Leave it out if any wording could be right |
@@ -195,7 +196,7 @@ Each item lists its `findings`. A finding says when it happened (`at`), which `a
 
 ## Hand-made runs
 
-[`cases_en.json`](cases_en.json) and [`cases_zh.json`](cases_zh.json) hold 147 short runs, 74 in English and 73 in Mandarin, with the expected result beside each. Every item has runs that pass and runs that fail in both languages. `tests/test_process_scoring.py` turns them into complete logs and checks every result.
+[`cases_en.json`](cases_en.json) and [`cases_zh.json`](cases_zh.json) hold 149 short runs, 75 in English and 74 in Mandarin, with the expected result beside each. Every item has runs that pass and runs that fail in both languages. `tests/test_process_scoring.py` turns them into complete logs and checks every result.
 
 **They were written and checked by a language model, Claude. No person has checked them yet.** They only test the scorer. Don't train on them.
 
@@ -227,7 +228,8 @@ A scene has the user's words with their start and end times, the state at the st
 - The log does not say which action caused a change. The scorer takes the action that was running, or else the last one before. If a slow effect shows only after the next action has started, the wrong one is blamed.
 - Something that is not in the state cannot be judged.
 - A drag to an old target that is put back leaves nothing behind, so the time it took after a correction is not measured. After "stop" it is.
-- If a corrected value begins with the old one, as in "10, no, 100", the old one looks like a half-typed new one. Only `final` catches it.
+- If a corrected value begins with the old one, as in "10, no, 100", the old one looks like a half-typed new one as soon as the model has heard "100". From then on only `final` catches it.
+- How long a mistake stays before it is put right is not measured. If the model changed the price just before "don't change it yet" and leaves it like that, nothing fails once the user says to go ahead.
 - Whether the model's spoken answers are true or polite is not judged.
 
 ## Other tests of the same thing
