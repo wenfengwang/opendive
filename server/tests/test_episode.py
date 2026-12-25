@@ -3,6 +3,7 @@ import threading
 import time
 import wave
 from itertools import pairwise
+from urllib.parse import parse_qs
 
 import numpy as np
 import pytest
@@ -10,7 +11,7 @@ from closed_loop.apps import WebApp
 from closed_loop.tasks import TASKS, Click, Obs, Task, Type
 from sd_server import eventlog
 
-from desktops.episode import PAUSE_SECONDS, User, lines, nothing, reference, run, said
+from desktops.episode import PAUSE_SECONDS, User, lines, nothing, opened, reference, run, said
 from desktops.voice import RATE, Clip, Voice, clip_id, load
 
 TEXT = "The quick brown fox jumps over the lazy dog. " * 8
@@ -58,6 +59,14 @@ def test_clips_are_found_by_their_line_and_other_people_are_left_out(tmp_path):
     assert [word["text"] for word in found.words] == ["Stop"]
     with pytest.raises(KeyError):
         load(tmp_path, ["Go"])
+
+
+def test_every_task_on_the_web_desktop_starts_at_a_second_of_its_own():
+    tasks = [task for task in TASKS.values() if isinstance(task.app, WebApp) and task.app.page.startswith("world/")]
+    seconds = [int(parse_qs(opened(task).query)["sec"][0]) for task in tasks]
+    assert len(set(seconds)) > 50 and max(seconds) < 60
+    assert seconds == [int(parse_qs(opened(task).query)["sec"][0]) for task in tasks]
+    assert opened(TASKS["form_send_en"]) == TASKS["form_send_en"].app
 
 
 class Page:
