@@ -47,7 +47,7 @@ class Exam:
             *(arg for here, there in mounts.items() for arg in ("-v", f"{here}:{there}:ro")), image(IMAGE),
             "python3", "-I", "-c", "import sys; sys.path.insert(0, '/tools'); from examiner import main; main()",
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self._log, text=True)
-        print(json.dumps(task.spec), file=self._process.stdin, flush=True)
+        print(json.dumps([task.spec, desktop.app.size]), file=self._process.stdin, flush=True)
 
     def __enter__(self) -> "Exam":
         return self

@@ -33,7 +33,8 @@ with Desktop(task.app) as desktop:
     desktop.reset()
 ```
 
-- `screen()` takes a new picture of 720 x 1280 x 3 RGB bytes with the pointer in it. It works while an action runs.
+- `screen()` takes a new picture with the pointer in it, as rows x columns x 3 RGB bytes. It works while an action runs.
+- `desktop.app.size` is the width and the height of the screen in pixels: 1280 x 720 for our own applications, and 1920 x 1080 for the Ubuntu desktop.
 - `act(command)` waits for the result, which says that the input was delivered. `send(command)` returns at once with an action whose `wait()` gives the result.
 - `cancel()` stops every open action.
 - `reset()` throws the container away and starts a new one.
@@ -139,7 +140,7 @@ def agent(session):
         answered = time.monotonic()
         log.write("model.step", log.at(asked), id=step, end=log.at(answered), audio=[log.at(start), log.at(end)], screens=[screen.id])
         if action:
-            for command in to_commands(action, (1280, 720)):
+            for command in to_commands(action, desktop.app.size):
                 desktop.send(command, requested=answered, step=step)
 
 
