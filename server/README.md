@@ -84,6 +84,51 @@ python -m native_eval model "$MODEL_DIR" runs/a/link runs/b/link --checkpoint ru
 - A model that falls behind takes the missed seconds one after the other. `behind` in the result is the longest delay in seconds. On a GPU that also does other work it is higher, and the model may fail for that reason alone.
 - [`native/stream.py`](src/sd_server/native/stream.py) runs the model. It is the reference for what the model sees and writes, and it isn't built for speed. With `--realtime` the [real-time service](../docs/serving.md) runs it instead, for one run or for several at once. It needs an environment of its own, up to 34 GB for the first run and 6 GB for each further one.
 
+### What working in real time costs
+
+`tools/realtime_cost/` gives a model the same 305 tasks in several ways that differ in one thing at a time: `typed-think` (the request is typed and the model may think), `typed`, `spoken` and `live`. In the first three the screen stands still until the model has answered, and the model is asked again after every action. In `live` the user speaks and the clock runs. A model from [training](../docs/training.md) does the tasks as `live-trained`, in the form it has learned.
+
+```sh
+# The requests as speech, each in another person's voice.
+python -m realtime_cost lines > requests.jsonl
+python -m voices.speak requests.jsonl CLIPS
+# A trained model does all tasks. At the end comes a table with its scores and how its runs failed.
+python -m realtime_cost run runs/trained --clips CLIPS -- python -m native_eval model "$MODEL_DIR" {links} --checkpoint runs/first/final
+# The base model. For live it needs a process of its own.
+python -m realtime_cost run runs/base --clips CLIPS --condition typed-think --condition typed --condition spoken -- python -m realtime_cost model "$MODEL_DIR" {links}
+python -m realtime_cost run runs/base --clips CLIPS --condition live -- python -m realtime_cost model "$MODEL_DIR" {links} --live
+# Both next to each other, and what changes from one to the other.
+python -m realtime_cost score runs/base runs/trained
+```
+
+- [`first_batch.tsv`](tools/realtime_cost/first_batch.tsv) has the tasks in the order they run and the number of actions of the reference solution. A run is over when the model says it has finished, after three times as many actions (at least 6, at most 24), after three answers in a row without an action, or in live after ten seconds without one.
+- `run` starts the desktops first and then the command after `--`, with the socket files it has made in place of `{links}`. If the model dies, everything starts again, at most five times. What is finished stays, and the same command also goes on after a stop. To use several GPUs, start it once for each, all with the same folder.
+- `--sessions` is the number of desktops at once. The model gets one socket file for each, so more than one needs a model process that can serve several.
+- `tasks` and `model` are the two halves of `run`, to start them in two places.
+- `--task` runs other tasks than the first batch, among them those of [`process_scoring`](tools/process_scoring/README.md), in which the user goes on talking while the model works. The table leaves them out.
+- Compare live runs only if the model kept up. The table counts the runs in which an answer came more than a second late. To avoid that, the model needs a GPU and CPU cores that nothing else uses.
+- The last state in each log decides, also after a limit, and `score` judges it with the checks as they are now. So a run from before a check was changed can still be compared. A crash counts as not done.
+- The scores come with 95% intervals. Each failed run is in one of the rows that begin with `Fails`: the place where it first left the right way.
+- A run that ends at a limit can still count as done. `Done, and the model says so` leaves those out.
+- The difference between `Had done the task at some moment` and `Done` is what a model loses because it doesn't stop.
+
+### Sessions recorded on desktops
+
+`tools/desktop_sessions/` turns tasks on these desktops into [sessions](../docs/design/session-file.md), the format that training uses. Everything in them is at the time at which it really happened. The reference solution of the task takes the place of the model and works at its pace. It acts once the user has finished, then each time the screen shows the outcome, and it ends the task when the screen shows that it is done.
+
+```sh
+python -m desktop_sessions record tasks.txt RUNS --clips CLIPS --tokenizer "$MODEL_DIR/tokenizer.json" --at-once 20
+python -m desktop_sessions convert RUNS SESSIONS first --clips CLIPS --tokenizer "$MODEL_DIR/tokenizer.json" --at-once 20
+python -m sd_server.native.session_file SESSIONS/first.jsonl --tokenizer "$MODEL_DIR/tokenizer.json"
+```
+
+- `tasks.txt` names tasks on the web desktop. `convert` keeps a run only if the application's own state says that the task is done.
+- **Only the tasks in the list that `convert --training` gets become training sessions.** All others get `"split": "test"`. A closed model wrote the tasks of `closed_loop`, and they are there to measure ours.
+- The sessions also show when to do nothing: before the request, while a page loads, when a message or a pop-up comes, and for some seconds after the end. Some loads take one to nine seconds longer.
+- In up to one of ten sessions (`--slips`) a click misses its target or is ignored, and the next one puts it right. The click that misses has `"learn": false`.
+- `convert` also takes what `native_eval run` wrote. `agent` in a session's `info` says who did the task.
+- Make the clips without background noise (`voices.casual --rate noise=0`). It would stop with the clip and so give away that the user has finished.
+
 ### Closed-loop desktop evaluation
 
 `tools/closed_loop/` runs spoken tasks on a virtual 1280x720 Linux desktop (Chromium pages, Mousepad, PCManFM) through the real WebRTC path: the screen goes out as 15 fps video, Piper speech as audio, the engine and a `TurnBackend` decide commands, and a client applies them with xdotool, answers them and drops stale ones. Success comes from the application's own state; each command is graded correct, wrong, late or missed. `suite.sh` lists every run, `python -m closed_loop.report` prints the tables, `tests/test_closed_loop.py` covers the executor, gate, grading and tasks without a desktop (`-m desktop` for a real one). Method and results: `docs/research/explore-h-closed-loop.md`.

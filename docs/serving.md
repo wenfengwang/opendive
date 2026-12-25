@@ -76,7 +76,7 @@ All this is on one RTX PRO 6000 GPU with 96 GB that did nothing else.
 
 ### Several sessions at once
 
-**One GPU can work for six sessions in time.** We played recorded desktop tasks in real time, and no two sessions had the same task. A trained model decided what to do, and each action got its result a second later. The screens were scaled to 1920x1080, and about four in ten seconds brought a new one.
+**One GPU can work for six sessions in time.** We played 118 recorded desktop tasks in real time, each session in an order of its own. A trained model decided what to do, and each action got its result a second later. The screens were scaled to 1920x1080, and about four in ten seconds brought a new one.
 
 | Sessions | Minutes | Answers | Median | 99% | Longest | Late |
 |---|---|---|---|---|---|---|
@@ -108,6 +108,7 @@ We read back what the service had written through the reference, with the same s
 | 45 minutes | 2,700 | 1 | 6,224 | 1 |
 | 15 minutes, a new screen every second | 900 | 1 | 1,152 | 1 |
 | Six tasks on a desktop with a trained model | 211 | 0 | 600 | 0 |
+| 30 recorded tasks with a trained model, six sessions at once | 409 | 0 | 2,102 | 4 |
 
 In every second of the two long runs, both had read the same number of tokens before the answer.
 
