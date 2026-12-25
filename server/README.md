@@ -2,7 +2,7 @@
 
 This package has the connection to the OpenDive macOS client, the [input and output format](../docs/design/model-format.md) of our model, its [training](../docs/training.md), a reference engine that runs it, and the tools for evaluation.
 
-**There is no service yet that connects our model to the client.** `sd_server` only tests the connection. A trained model can do [tasks on isolated desktops](#tasks-for-a-trained-model).
+**There is no service yet that connects our model to the client.** `sd_server` only tests the connection. The model already runs [in real time](../docs/serving.md), but for now only for [tasks on isolated desktops](#tasks-for-a-trained-model).
 
 ## Test the connection
 
@@ -78,7 +78,7 @@ python -m native_eval model "$MODEL_DIR" runs/first/link --checkpoint runs/first
 - Without names, all tasks run. A task ends when the model says so or after `--limit` seconds, 120 by default. The same command goes on after a stop.
 - `tasks/` gets a folder for each task with its event log, the screens the model was given and `result.json`.
 - A model that falls behind takes the missed seconds one after the other. `behind` in the result is the longest delay in seconds. On a GPU that also does other work it is higher, and the model may fail for that reason alone.
-- [`native/stream.py`](src/sd_server/native/stream.py) runs the model. It is the reference for what the model sees and writes, and it isn't built for speed.
+- [`native/stream.py`](src/sd_server/native/stream.py) runs the model. It is the reference for what the model sees and writes, and it isn't built for speed. With `--realtime` the [real-time service](../docs/serving.md) runs it instead. That one needs an environment of its own and up to 34 GB.
 
 ### What working in real time costs
 

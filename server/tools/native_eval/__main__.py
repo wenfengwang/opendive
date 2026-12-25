@@ -1,4 +1,4 @@
-"""Lets a trained model do tasks on a desktop, in real time, with the reference engine.
+"""Lets a trained model do tasks on a desktop, in real time, with the reference engine or the real-time service.
 
 The desktops and the spoken lines come from tools/desktops, whose README says how to make both. Start `run` first. It makes the socket
 file and waits for `model`, which needs a GPU and can run without a network.
@@ -18,9 +18,13 @@ def model(args: argparse.Namespace) -> None:
     import numpy as np
     from PIL import Image
     from sd_server.native.base import MODEL_ID
-    from sd_server.native.stream import load
 
     from .link import serve
+
+    if args.realtime:
+        from sd_server.native.realtime import load
+    else:
+        from sd_server.native.stream import load
 
     name = MODEL_ID
     if args.checkpoint:
@@ -91,6 +95,7 @@ def main() -> None:
     p.add_argument("weights", type=Path, help="folder of the base model")
     p.add_argument("socket", help="the socket file that the run has made")
     p.add_argument("--checkpoint", type=Path, help="what training exported. Without it, the base model works untrained")
+    p.add_argument("--realtime", action="store_true", help="work with the real-time service instead of the reference engine. It needs SGLang-Omni 0.3.0")
     p.set_defaults(do=model)
 
     p = commands.add_parser("run", help="do tasks and check them. The same command goes on where it was stopped")
