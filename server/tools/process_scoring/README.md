@@ -4,9 +4,12 @@ Three runs end with the same correct result. In the first, the model made a typo
 
 The scorer reads the [event log](../../../docs/design/event-log.md) of an episode and the labels that come with its task. It uses no model.
 
-**This is version 2 of the rules.** A version is frozen before anyone looks at the results of a trained model. Any later change that could alter a result gets a new version number, and every run is scored again. Each result says which version it was made with.
+**This is version 3 of the rules.** A version is frozen before anyone looks at the results of a trained model. Any later change that could alter a result gets a new version number, and every run is scored again. Each result says which version it was made with.
 
-Version 1 blamed the model for opening a tab if the switches on that tab came into the state only then. No model had been scored with it when this was corrected.
+Earlier versions were replaced before any trained model was scored:
+
+- Version 1 blamed the model for opening a tab if the switches on that tab came into the state only then.
+- Version 2 let `early`, `old_value` and `unrequested` pass even if every click had missed. A model that clicks at random while the user speaks then looks as if it had waited.
 
 ## What is reported
 
@@ -27,7 +30,7 @@ Each item except `first_action` is one of these:
 
 - `pass` or `fail`.
 - `unsure`: the log cannot settle it.
-- `n/a`: it did not come up. Nobody said "stop", for example, or the model did nothing at all.
+- `n/a`: it did not come up. Nobody said "stop", for example, or the model changed nothing that counts.
 
 When you add up many runs, give all four counts for each item.
 
@@ -194,10 +197,24 @@ result["items"]["stopping"]["result"]
 
 - `done` is the checker's answer. Without it, `final` is `unsure`. What the model says about its own success is reported beside it as `claimed` and changes nothing.
 - `asks` has one entry for each `model.speech` in the log: the `about` name of what it asks, any other name if it asks about something else, and `null` if it is not a question.
+- `LABELS` can be left out for the tasks below.
 
 Each item lists its `findings`. A finding says when it happened (`at`), which `action` it was, `why` it counts, whether it is `sure`, and whether the model had `heard` the word. `stopping` and `old_value` also have `times`, and `recovery` counts what was `repaired` and `resumed`.
 
 `first_action` has one entry for each word that made a step clear, and for each "go on" that left something to do. A correct action is one that changes the state the way a clear step asks. Clicking into a field, or pressing the button to start a drag, counts only if the state shows it and a step asks for it. `seconds` is `null` if no correct action followed, even after a lucky guess. A step is left out if the user ended it, or said "stop", before anything correct was done for it.
+
+## Tasks that have labels
+
+[`labels.json`](labels.json) has the labels of 38 tasks: the 18 `ceiling1-*` tasks in [`ceiling.cases`](../ceiling/cases.py), and the 20 in [`tasks.py`](tasks.py), where the user goes on talking while the model works. They stop the model, correct a value, move on to something else, or say to wait and then to go on.
+
+**Claude, a language model, wrote them. No person has checked them yet.** They are for testing only. Don't train on them.
+
+This prints them with words instead of numbers. The mark is on the last word in the quotes.
+
+```bash
+python -m process_scoring labels                 # all of them
+python -m process_scoring labels s3x_int_stop    # some of them
+```
 
 ## Hand-made runs
 
