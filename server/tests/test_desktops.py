@@ -1,6 +1,9 @@
+import json
 import sys
 import time
+from hashlib import sha256
 from itertools import pairwise
+from subprocess import PIPE
 from types import SimpleNamespace
 
 import numpy as np
@@ -10,7 +13,7 @@ from closed_loop.tasks import TASKS
 from sd_server import eventlog
 
 from desktops import desktop as desktops
-from desktops import hands, isolation
+from desktops import hands, isolation, timing
 from desktops.voice import RATE, Clip, Voice
 
 container = pytest.mark.container
@@ -134,3 +137,96 @@ def test_sound_and_screens_keep_coming_while_an_action_runs():
     assert np.array_equal(np.concatenate(heard), spoken.sound)
     assert typing.started < screens[0].t
     assert all((a.pixels != b.pixels).any() for a, b in pairwise(screens))
+
+
+LEAVE_TRACES = """
+import os, socket, subprocess, time
+from pathlib import Path
+from Xlib import X, display
+
+for folder in ("/tmp", "/user", "/user/work"):
+    Path(folder, "left").write_text("left")
+subprocess.run(["xclip", "-selection", "clipboard"], input=b"left")
+subprocess.Popen(["mousepad", "/tmp/left"], start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+server = socket.create_server(("127.0.0.1", 9000))
+if os.fork():
+    x = display.Display()
+    x.xtest_fake_input(X.KeyPress, 50)
+    x.sync()
+    time.sleep(2)
+    os._exit(0)
+for descriptor in range(3):
+    os.close(descriptor)
+time.sleep(1000)
+"""
+LOOK = """
+import json, re, subprocess
+from pathlib import Path
+from Xlib import display
+
+x = display.Display()
+at = x.screen().root.query_pointer()
+run = lambda *command: subprocess.run(command, capture_output=True, text=True).stdout
+chromium = re.compile("org.chromium|/user/.desktop/profile/")
+print(json.dumps({
+    "files": sorted(f"{p} {p.stat().st_size}" for top in ("/tmp", "/user") for p in Path(top).rglob("*") if p.is_file() and not chromium.search(str(p))),
+    "windows": [line.split(None, 1)[1] for line in run("wmctrl", "-l", "-G").splitlines()],
+    "clipboard": run("xclip", "-o", "-selection", "clipboard"),
+    "programs": sorted({(p / "comm").read_text() for p in Path("/proc").glob("[0-9]*")}),
+    "network": [line.split()[0] for line in Path("/proc/net/dev").read_text().splitlines()[2:]] + sorted(line.split()[1] for line in Path("/proc/net/tcp").read_text().splitlines()[1:] if line.split()[3] == "0A"),
+    "keys": [[*row] for row in x.get_keyboard_mapping(8, 248)],
+    "held": [*x.query_keymap()],
+    "pointer": [at.root_x, at.root_y, at.mask],
+}))
+"""
+
+
+def inside(desktop, source):
+    return desktops.podman("exec", "--env", "DISPLAY=:1", desktop.name, "python3", "-I", "-c", source, stdout=PIPE, text=True).communicate()[0]
+
+
+def look(desktop):
+    return json.loads(inside(desktop, LOOK)) | {"state": desktop.observe().state, "picture": sha256(desktop.screen().pixels).hexdigest()}
+
+
+@container
+@pytest.mark.parametrize("app", [WebApp("form.html"), EditorApp("Hello"), FilesApp(("Documents",))], ids=["browser", "editor", "files"])
+def test_nothing_stays_after_a_reset(app):
+    with desktops.Desktop(app) as desktop:
+        first = look(desktop)
+        for command in ({"type": "computer.click", "at": [380, 470]}, {"type": "computer.text", "text": "你好"}, press("ctrl", "s"), {"type": "computer.drag", "at": [400, 300]}):
+            assert desktop.act(command).status == "succeeded"
+        desktop.annotate(cue=1)
+        inside(desktop, LEAVE_TRACES)
+        used = look(desktop)
+        desktop.reset()
+        again = look(desktop)
+    assert [what for what in first if used[what] == first[what]] == []
+    assert again == first
+
+
+@container
+def test_a_change_without_a_page_is_logged_when_it_happened(tmp_path):
+    changed = []
+    with desktops.Desktop(FilesApp(("Documents",)), lambda state: {"root": state["root"]}) as desktop:
+        log = desktop.record(tmp_path / "log.jsonl", episode="1", task="folders", agent="test")
+        for name in "abcde":
+            for command in (press("ctrl", "shift", "n"), {"type": "computer.text", "text": name}, press("enter")):
+                assert desktop.act(command).status == "succeeded"
+                time.sleep(0.5)
+            changed.append(log.at(float(inside(desktop, "import os; print(os.stat('/user/work/fm').st_mtime)")) - time.time() + time.monotonic()))
+        desktop.end("finished")
+    _, *logged = eventlog.load(tmp_path / "log.jsonl").all("state")
+    assert logged[-1]["value"] == {"root": ["Documents", "a", "b", "c", "d", "e", "notes.txt"]}
+    for state, happened in zip(logged, changed, strict=True):
+        assert state["t"] - state["err"] < happened + 0.002 and happened < state["t"]
+        assert state["err"] < 0.3
+
+
+@container
+def test_a_log_says_when_things_happened_and_a_stopped_action_stays_stopped(tmp_path):
+    rows = timing.measure(tmp_path / "log.jsonl", 2)
+    assert eventlog.check(eventlog.load(tmp_path / "log.jsonl")) == []
+    assert [row for row in rows if row.get("within") is False or row.get("inputs")] == []
+    assert {"action.started", "action.finished", "action.put_back", "action.visible", "screen", "state"} < {row["what"] for row in rows}
+    assert max(row["seconds"] for row in rows if row["what"].endswith(", finished")) < 0.5

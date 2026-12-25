@@ -19,7 +19,7 @@ install -m 644 Caddyfile.in /opt/opendive/Caddyfile.in
 install -m 644 opendive-boot.service opendive-server.service /etc/systemd/system/
 install -d /etc/systemd/system/caddy.service.d
 install -m 644 caddy-after-boot.conf /etc/systemd/system/caddy.service.d/opendive.conf
-[ -f /etc/opendive/server.env ] || printf 'SD_MODULE=sd_server\nSD_ARGS=--backend protocol\n' > /etc/opendive/server.env
+[ -f /etc/opendive/server.env ] || printf 'SD_MODULE=sd_server\nSD_ARGS=\n' > /etc/opendive/server.env
 [ -d /opt/opendive/venv ] || sudo -u opendive python3 -m venv /opt/opendive/venv
 systemctl daemon-reload
 systemctl enable opendive-boot.service opendive-server.service caddy.service

@@ -224,6 +224,11 @@ def test_a_deleted_row_is_gone_and_the_rows_below_move_up(lang):
     assert tabs(sheet["name"], team["name"], new) and not tabs(sheet["name"], new) and not tabs(sheet["name"], team["name"], "Sheet3", new)
 
 
+def test_opening_a_chat_is_not_done_when_a_message_was_sent():
+    done = lambda **over: TASKS["chat_open_zh"].done(obs({"chat": {"active": "dm_tom", "sent": [], **over}}))
+    assert done() and not done(active="dm_lisa") and not done(sent=[{"conv": "dm_tom", "text": "你好", "thread": None, "file": None}])
+
+
 def test_shortcuts_on_the_page_count_as_right_steps():
     general = {"page": "general", "sub": None, "values": {"tz": "sh"}}
     assert TASKS["set_timezone_en"].next_actions(obs({"settings": general}, ["settings.go_datetime"], os={"active": "settings"})) == [Click(("settings.nav_datetime", "settings.go_datetime"))]

@@ -40,25 +40,6 @@ def worker():
             'need read-only browser launcher')
 
 
-async def local_ice():
-    from ipaddress import ip_address
-    from aioice import Connection
-
-    connection = Connection(ice_controlling=True, stun_server=None, turn_server=None)
-    try:
-        await connection.gather_candidates()
-        candidates = connection.local_candidates
-        require(candidates, 'live blocked: no isolated host ICE candidate')
-        for candidate in candidates:
-            address = ip_address(candidate.host)
-            require(candidate.type == 'host' and candidate.transport.lower() == 'udp' and candidate.port > 0
-                    and address.is_private and not (address.is_unspecified or address.is_multicast or address.is_link_local or address.is_loopback),
-                    'live blocked: unexpected ICE candidate')
-        return len(candidates)
-    finally:
-        await connection.close()
-
-
 def renderer(process, parent):
     argv = (process / 'cmdline').read_bytes().split(b'\0')
     if b'--type=renderer' not in argv:

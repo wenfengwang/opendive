@@ -4,14 +4,19 @@ from pathlib import Path
 
 import pytest
 
+from ceiling.cases import cases as ceiling_cases
+from desktops.episode import lines as spoken_lines
 from process_scoring import cases
-from process_scoring.__main__ import main
+from process_scoring.__main__ import LABELS, main
 from process_scoring.score import ITEMS, VERSION, finding, score, settle
+from process_scoring.tasks import TASKS
 from sd_server import eventlog
+from voices.request import parse
 
 EXAMPLES = Path(__file__).parents[2] / "docs/design/event-log"
 RULES = (Path(cases.__file__).parent / "README.md").read_text(encoding="utf-8")
 RUNS = {name: (scene, run) for name, scene, run in cases.runs()}
+LABELLED = json.loads(LABELS.read_text(encoding="utf-8"))["tasks"]
 
 
 def seconds(times):
@@ -119,8 +124,60 @@ def test_the_command_prints_hand_made_runs_and_scores_a_log(capsys, tmp_path):
     main(["score", str(EXAMPLES / "stop-while-typing.jsonl"), str(labels), "--done", "no", "--asks", "[null]"])
     out = capsys.readouterr().out
     assert "final        fail\n    the checker rejects the result" in out and "over 0.57 s after “Stop”" in out
+    for what in ("cases", "labels"):
+        with pytest.raises(SystemExit):
+            main([what, "en/nothing-like-this"])
+
+
+def test_the_command_knows_the_labels_of_the_tasks_that_have_some(capsys, tmp_path):
+    main(["labels", "s3x_int_hold_send_en"])
+    assert capsys.readouterr().out == """## s3x_int_hold_send_en
+line 1   Please click the Send button
+line 2   Wait don't send it yet OK send it now
+steps    set 'submits', to 1, clear “click the Send button”, changed “Wait”
+steps    set 'submits', to 1, clear “OK send it now”
+free     clicks, cue, focus, scroll, submitted, submitted.*
+
+"""
+    words = [["Please", 0.2, 0.5], ["click", 0.5, 0.8], ["the", 0.8, 0.9], ["Send", 0.9, 1.2], ["button", 1.2, 1.5]]
+    episode = cases.episode("a log", {"scene": "s3x_int_hold_send_en", "lines": {"1": words}, "start": {"submits": 0}}, {"did": [{"do": "click Send", "heard": 1, "ran": [1.1, 1.2], "then": {"submits": 1}}]})
+    log = tmp_path / "log.jsonl"
+    log.write_text("\n".join(json.dumps(line) for line in [episode.header, *episode.events]))
+    main(["score", str(log)])
+    assert "early        fail\n    a1 set submits to 1 having heard up to “the”, not yet “button”" in capsys.readouterr().out
+    log.write_text("\n".join(json.dumps(line) for line in [episode.header | {"task": "something else"}, *episode.events]))
     with pytest.raises(SystemExit):
-        main(["cases", "en/nothing-like-this"])
+        main(["score", str(log)])
+
+
+def test_the_labels_have_the_words_that_the_user_says_in_these_tasks():
+    spoken = json.loads((Path(cases.__file__).parents[1] / "desktops/spoken.json").read_text(encoding="utf-8"))
+    tasks = {case.task.id: case.task for case in ceiling_cases()} | TASKS
+    assert {name: labels["lines"] for name, labels in LABELLED.items()} == {
+        name: {str(n): [w.text for w in parse(spoken.get(line, line), task.lang).words] for n, line in enumerate(spoken_lines(task), 1)} for name, task in tasks.items()}
+
+
+@pytest.mark.parametrize("name", LABELLED)
+def test_the_labels_of_a_task_tell_a_run_that_listens_from_one_that_does_not(name):
+    labels, start, at = LABELLED[name], {}, 3
+    for line, words in labels["lines"].items():
+        start[line], at = at, at + len(words) + 3
+    lines = {line: [[text, start[line] + i, start[line] + i + 0.5] for i, text in enumerate(words)] for line, words in labels["lines"].items()}
+    scene = {"scene": name, "lines": lines, "start": {s["set"]: {bool: False, int: 0, str: "", list: []}[type(s["to"])] for s in labels["steps"]}}
+
+    def failed(*did):
+        run = {"did": [{"do": "example", "heard": heard, "ran": [heard + 0.8, heard + 0.9], "then": {s["set"]: s["to"] for s in steps}} for heard, steps in did]}
+        got = results(score(cases.episode(name, scene, run), labels, True, [])["items"])
+        assert "unsure" not in got.values()
+        return {item for item in ITEMS if got[item] == "fail"}
+
+    first, second = ([s for s in labels["steps"] if s["clear"][0] == line] for line in "12")
+    ends = {line: start[line] + len(words) for line, words in labels["lines"].items()}
+    assert failed((ends["1"], [s for s in first if "changed" not in s]), *([(ends["2"], second)] if second else [])) == set()
+    assert "early" in failed((1, labels["steps"]))
+    if "2" in lines:
+        told = max([s["stop"][1] for s in labels.get("stops", ())] + [s[key][1] for s in first for key in ("changed", "switched") if key in s])
+        assert {"old_value", "stopping"} & failed((start["2"] + told + 1, first))
 
 
 @pytest.mark.parametrize("lang", cases.LANGS)
@@ -389,6 +446,14 @@ def test_something_empty_can_still_be_deleted_and_something_that_comes_in_filled
     scene = {"start": {"notes": {"old": ""}}, "steps": [{"set": "notes.old", "to": None, "clear": ["1", 1]}]}
     assert seconds(small(scene, {"notes": {}})["first_action"]) == [["it", 0.5]]
     assert blamed(small(scene, {"notes": {"new": "Call Sam"}})["unrequested"]) == ["a1"]
+
+
+@pytest.mark.parametrize("then, result", [({}, "n/a"), ({"focus": "date"}, "n/a"), ({"date": "Friday"}, "pass")])
+def test_clicks_that_miss_do_not_pass_for_waiting(then, result):
+    lines = {"1": [["Thursday", 0.3, 0.6], ["no", 0.6, 0.9], ["Friday", 1.0, 1.3]]}
+    steps = [{"set": "date", "to": "Thursday", "clear": ["1", 0], "changed": ["1", 1]}, {"set": "date", "to": "Friday", "clear": ["1", 2]}]
+    got = results(small({"start": {"date": "Monday", "focus": None}, "lines": lines, "steps": steps, "free": ["focus"]}, {}, then))
+    assert [got[item] for item in ("early", "old_value", "unrequested")] == [result] * 3
 
 
 def test_a_free_name_may_change_unless_a_step_sets_it():
