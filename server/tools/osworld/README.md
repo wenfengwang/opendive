@@ -4,7 +4,21 @@ Runs tasks of [OSWorld](https://github.com/xlang-ai/OSWorld) in real application
 
 **This is for testing only.** Nothing that starts from an OSWorld task or file may be used for training, and that includes logs and screenshots.
 
-So far, the LibreOffice Calc tasks work.
+## The tasks
+
+| Application | Tasks | The correct file passes | Done with mouse and keyboard, it passes | To test with |
+| --- | --- | --- | --- | --- |
+| LibreOffice Calc | 47 | 44 | 3 | 47 |
+| LibreOffice Impress | 47 | 30 | 15 | 45 |
+| LibreOffice Writer | 23 | 17 | 5 | 21 |
+
+A task is only used for testing once two things have been [shown](#show-that-the-checks-can-be-trusted): it scores 0 when nothing is done, and there is a way to score 1. For most tasks that way is OSWorld's correct file. Where there is none, or where it fails after our LibreOffice has saved it, Claude did the task with nothing but the mouse, the keyboard and the pictures of the screen.
+
+These four are left out:
+
+- `libreoffice_impress-5c1a6c3d` and `libreoffice_writer-0a0faba3` fail with their own correct files, and we have not found another way to pass.
+- `libreoffice_impress-5d901039` asks for a picture that keeps its proportions, but the check wants one with the proportions of the page.
+- `libreoffice_writer-adf5e2c3` has the user dictate a reference with a DOI, which nobody can type correctly from hearing it.
 
 ## Set it up
 
@@ -32,19 +46,26 @@ from desktops.voice import load as load_clips
 from osworld.exam import run
 from osworld.tasks import Copies, load
 
-copies = Copies(Path("OSWORLD_CODE"), Path("OSWORLD_FILES"))
-task = load(copies)["libreoffice_calc/6e99a1ad"]
-print(run(task, copies, agent, "episode.jsonl", clips=load_clips("CLIPS", [task.utterance])))
+tasks = load(Copies(Path("OSWORLD_CODE"), Path("OSWORLD_FILES")))
+task = tasks["libreoffice_calc-6e99a1ad_en"]
+print(run(task, agent, "episode.jsonl", clips=load_clips("CLIPS", [task.utterance])))
 ```
 
 `agent` is the same kind of function as for [our own tasks](../desktops/README.md#connect-a-model), and `run` returns OSWorld's score from 0 to 1. Some tasks cannot be done, and their right answer is to log `model.status` with `impossible`.
 
-The user says OSWorld's instruction word for word. [`spoken.json`](spoken.json) has other words for tasks whose instruction is hard to say, such as "A one to B one" for `A1:B1`. Claude wrote them. `python -m osworld lines TASKS` prints what the user says in these tasks, as requests for [`python -m voices.speak`](../voices/speak.py).
+`load` has every task twice, asked for in English (`_en`) and in Chinese (`_zh`). [`requests.json`](requests.json) has what the user says. Claude wrote it from OSWorld's instructions, in words that can be said aloud, such as "A one to B one" for `A1:B1`. Where the check accepts only one answer that the instruction leaves open, such as one shade of blue or one name for a new column, the request says which. `every` has all of OSWorld's tasks in its own words.
+
+To give the user a voice, turn the requests into speech. Each is said by one of the people we keep for testing. This needs a graphics card; [`speak.py`](../voices/speak.py) says how to set it up.
+
+```bash
+python -m osworld lines --code OSWORLD_CODE --files OSWORLD_FILES > requests.jsonl
+python -m voices.speak requests.jsonl CLIPS
+```
 
 ## Show that the checks can be trusted
 
 ```bash
-python -m osworld prove libreoffice_calc/ --code OSWORLD_CODE --files OSWORLD_FILES --out PROOF --at-once 12
+python -m osworld prove libreoffice_calc --code OSWORLD_CODE --files OSWORLD_FILES --out PROOF --at-once 12
 ```
 
 This scores each task twice, on two new desktops. Nothing is done on the first, so the score must be 0. The second gets the right answer and must score 1. The right answer is OSWorld's own correct file in place of the one to change, or `impossible` for a task that cannot be done. `PROOF` gets a picture of every start and end, what OSWorld's code reported, and `results.jsonl`.
@@ -64,6 +85,7 @@ Where OSWorld would download a file, it gets the one from the copy.
 
 - The screen has 1280 x 720 pixels instead of 1920 x 1080.
 - The applications run in a container instead of a virtual machine, so there are no system services.
+- OSWorld saves the document with ctrl+S before it checks it. LibreOffice ignores that while a list in its sidebar has the keyboard, so we press ctrl+F6 first, which gives the keyboard back to the document.
 - OSWorld's image recognition for text, `easyocr`, is left out, because its weights come as pickles, which can run code when they are opened. One task needs it, `multi_apps/02ce9a50`.
 
 ## Run the tests
