@@ -82,6 +82,23 @@ python -m native_eval model "$MODEL_DIR" runs/first/link --checkpoint runs/first
 - A model that falls behind takes the missed seconds one after the other. `behind` in the result is the longest delay in seconds. On a GPU that also does other work it is higher, and the model may fail for that reason alone.
 - [`native/stream.py`](src/sd_server/native/stream.py) runs the model. It is the reference for what the model sees and writes, and it isn't built for speed. With `--realtime` the [real-time service](../docs/serving.md) runs it instead. That one needs an environment of its own and up to 34 GB.
 
+### Sessions recorded on desktops
+
+`tools/desktop_sessions/` turns tasks on these desktops into [sessions](../docs/design/session-file.md), the format that training uses. Everything in them is at the time at which it really happened. The reference solution of the task takes the place of the model and works at its pace. It acts once the user has finished, then each time the screen shows the outcome, and it ends the task when the screen shows that it is done.
+
+```sh
+python -m desktop_sessions record tasks.txt RUNS --clips CLIPS --tokenizer "$MODEL_DIR/tokenizer.json" --at-once 20
+python -m desktop_sessions convert RUNS SESSIONS first --clips CLIPS --tokenizer "$MODEL_DIR/tokenizer.json" --at-once 20
+python -m sd_server.native.session_file SESSIONS/first.jsonl --tokenizer "$MODEL_DIR/tokenizer.json"
+```
+
+- `tasks.txt` names tasks on the web desktop. `convert` keeps a run only if the application's own state says that the task is done.
+- **Only the tasks in the list that `convert --training` gets become training sessions.** All others get `"split": "test"`. A closed model wrote the tasks of `closed_loop`, and they are there to measure ours.
+- The sessions also show when to do nothing: before the request, while a page loads, when a message or a pop-up comes, and for some seconds after the end. Some loads take one to nine seconds longer.
+- In up to one of ten sessions (`--slips`) a click misses its target or is ignored, and the next one puts it right. The click that misses has `"learn": false`.
+- `convert` also takes what `native_eval run` wrote. `agent` in a session's `info` says who did the task.
+- Make the clips without background noise (`voices.casual --rate noise=0`). It would stop with the clip and so give away that the user has finished.
+
 ### Closed-loop desktop evaluation
 
 `tools/closed_loop/` runs spoken tasks on a virtual 1280x720 Linux desktop (Chromium pages, Mousepad, PCManFM) through the real WebRTC path: the screen goes out as 15 fps video, Piper speech as audio, the engine and a `TurnBackend` decide commands, and a client applies them with xdotool, answers them and drops stale ones. Success comes from the application's own state; each command is graded correct, wrong, late or missed. `suite.sh` lists every run, `python -m closed_loop.report` prints the tables, `tests/test_closed_loop.py` covers the executor, gate, grading and tasks without a desktop (`-m desktop` for a real one). Method and results: `docs/research/explore-h-closed-loop.md`.

@@ -124,6 +124,24 @@ def test_nothing_on_the_web_desktop_shows_when_the_user_has_finished():
 
 
 @container
+def test_an_application_that_opens_late_says_so_and_stands_still():
+    with desktops.Desktop(WebApp("world/os.html", "lang=en&app=mail&late=1&still=1")) as desktop:
+        desktop.start_clock(time.monotonic())
+        time.sleep(0.5)
+        left, top, right, bottom = desktop.observe().rects["os.app_calendar"]
+        desktop.act({"type": "computer.click", "at": [(left + right) // 2, (top + bottom) // 2], "button": "left"})
+        clicked, screens = time.monotonic(), []
+        time.sleep(0.5)
+        while (obs := desktop.observe()).state["os"]["loading"]:
+            assert not any(name.startswith("calendar.") for name in obs.rects)
+            screens.append(desktop.screen().pixels)
+            time.sleep(0.2)
+        assert 1 <= time.monotonic() - clicked < 10
+        assert all((a == b).all() for a, b in pairwise(screens[:-1]))
+        assert obs.state["os"]["active"] == "calendar" and any(name.startswith("calendar.") for name in obs.rects)
+
+
+@container
 def test_a_log_ends_with_the_state_the_page_sent_last(tmp_path):
     with desktops.Desktop(WebApp("input.html")) as desktop:
         desktop.act({"type": "computer.click", "at": [640, 500]})
