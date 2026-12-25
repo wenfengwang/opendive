@@ -22,7 +22,7 @@ That's what we mean by **native full duplex**. One model should keep listening a
 
 **The open model isn't ready for everyday use.** We haven't shown that it matches SkyDive. Natural spoken replies and stopping reliably when you say “stop” remain research goals. Our earlier [cascade experiments](server/tools/cascade/README.md) are historical baselines, not our current design or final results.
 
-- [Evaluation](docs/plan/native-eval.md) runs spoken tasks on a virtual desktop and checks the application's state to see whether the task succeeded.
+- [Evaluation](server/README.md#tasks-for-a-trained-model) runs spoken tasks on a virtual desktop and checks the application's state to see whether the task succeeded.
 - [Data collection](docs/plan/native-data.md) and [training](docs/training.md) use recordings of speech, screen changes, actions and their results.
 - The [inference server](server/README.md) receives live audio, screen video and action results over WebRTC. It returns commands and text, not speech. Native inference requires CUDA, local weights and a matching training export.
 - The [Mac download](#macos-client) uses OpenAI by default. It doesn't include a trained OpenDive model.

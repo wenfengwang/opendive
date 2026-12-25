@@ -17,6 +17,7 @@ CHARACTER_GAP_SECONDS = 0.018
 DRAG_STEP_SECONDS = 0.01
 DRAG_STEP_PIXELS = 10
 REBIND_SECONDS = 0.2
+SETTLE_SECONDS = 0.05
 
 MODIFIERS = {"ctrl": "Control_L", "alt": "Alt_L", "shift": "Shift_L"}
 NAMED = set(KEYS.values()) | {f"F{i}" for i in range(1, 13)}
@@ -83,8 +84,9 @@ class Keyboard:
     """Knows which key makes a character, and binds unused keys to the characters the layout lacks.
 
     Only keys that have no meaning at all are used: Chromium runs a media key's command whatever is bound to it.
-    An application may look a key up some time after it was pressed, so a binding stays in place, and a key that was
-    just used is not bound to another character.
+    An application looks a key up some time after it was pressed, and learns of a binding some time after it was made.
+    So a key that was just used is not bound to another character, and the keys for the next `ahead` characters are
+    bound while the ones before them are typed.
     """
 
     def __init__(self, display):
@@ -97,6 +99,8 @@ class Keyboard:
                 if row[shifted]:
                     self.keys.setdefault(row[shifted], (code, shifted))
         self.spare = {code: (0.0, 0) for code, row in rows if not any(row)}
+        self.ahead = (len(self.spare) - 1) // 2
+        self.bound = 0.0
 
     def named(self, name: str) -> tuple[int, bool]:
         from Xlib import XK
@@ -122,6 +126,7 @@ class Keyboard:
         self.keys.pop(old, None)
         self.display.change_keyboard_mapping(code, [[keysym, keysym]])
         self.display.sync()
+        self.bound = time.monotonic()
         self.keys[keysym] = (code, False)
 
 
@@ -160,9 +165,9 @@ class Hands(threading.Thread):
             return "failed", error.code
         except (KeyError, TypeError, ValueError, AttributeError):
             return "failed", "invalid_command"
-        characters = dict.fromkeys(detail for kind, detail, _ in inputs if kind == "character")
-        for char in list(characters)[: len(self.keyboard.spare)]:
-            self.keyboard.character(char)
+        self.prepare(inputs)
+        if inputs and inputs[0][0] == "character":
+            job.cancelled.wait(max(0.0, self.keyboard.bound + SETTLE_SECONDS - time.monotonic()))
         stopped = job.cancelled.is_set()
         if stopped and not self.held:
             return "skipped", "cancelled"
@@ -170,6 +175,7 @@ class Hands(threading.Thread):
         while inputs and not stopped:
             kind, detail, self.rest = inputs.pop(0)
             self.deliver(kind, detail)
+            self.prepare(inputs)
             stopped = inputs and job.cancelled.wait(self.rest)
         if not inputs:
             return "succeeded", None
@@ -180,6 +186,11 @@ class Hands(threading.Thread):
             self.deliver("move", self.held_from)
             self.deliver("up", self.held)
         return "interrupted", "cancelled"
+
+    def prepare(self, inputs: list[Input]) -> None:
+        for kind, detail, _ in inputs[: self.keyboard.ahead]:
+            if kind == "character":
+                self.keyboard.character(detail)
 
     def deliver(self, kind: str, detail: Any) -> None:
         from Xlib import X
