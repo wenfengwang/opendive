@@ -89,6 +89,8 @@ All this is on one RTX PRO 6000 GPU with 96 GB that did nothing else.
 
 With eight, five of the six late answers came in the first seven seconds. All sessions had just started, and their first actions came at the same time. So start several runs a few seconds apart.
 
+With six real desktops of 1280x720 at once, 305 tasks took 25 minutes on one GPU. None of the 7,438 answers was late, and the longest took 825 ms.
+
 ## Memory
 
 | | GPU memory |
