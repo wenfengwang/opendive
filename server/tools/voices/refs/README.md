@@ -72,6 +72,8 @@ novel". None was unusable.
   natural ones. The five clips with the voice of a real person were natural.
 - Seven clips have a voice described as deep or with a regional accent, and six
   of them were odd. The other eight clips from descriptions were natural.
+- Five of the nine clips in men's voices were odd, and one of the eleven in
+  women's.
 - The pitch moves faster in the odd clips than in most natural ones.
 - Pauses, corrections, noise, distance, and the pace and playing speed of the
   reference clip do not tell odd clips from natural ones.
