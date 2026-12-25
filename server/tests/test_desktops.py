@@ -1,6 +1,7 @@
 import json
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
 from itertools import pairwise
 from subprocess import PIPE
@@ -101,6 +102,25 @@ def test_every_click_opens_a_menu_of_the_document_editor():
             assert desktop.observe().state["docs"]["menu"] == "menu_edit_open"
             desktop.act(press("escape"))
             time.sleep(1)
+
+
+@container
+def test_nothing_on_the_web_desktop_shows_when_the_user_has_finished():
+    def watch(length):
+        with desktops.Desktop(WebApp("world/os.html", "lang=en&app=shop&sec=30")) as desktop:
+            start = time.monotonic()
+            desktop.start_clock(start + length)
+            screens = []
+            for second in range(50):
+                time.sleep(max(0, start + second + 0.6 - time.monotonic()))
+                screens.append(desktop.screen().pixels)
+            return screens
+
+    with ThreadPoolExecutor(2) as pool:
+        short, long = pool.map(watch, (2, 60))
+    assert [second for second, (a, b) in enumerate(zip(short, long, strict=True)) if (a != b).any()] == []
+    changed = [second for second, (a, b) in enumerate(pairwise(short), 1) if (a != b).any()]
+    assert {5, 10, 15, 28, 30, 33, 43, 48} <= set(changed)
 
 
 @container
