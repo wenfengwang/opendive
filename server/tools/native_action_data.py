@@ -6,8 +6,7 @@ from pathlib import Path
 
 from native_action import CONFIG, KIND, SIZES, Policy, labels
 from native_data.episode import require
-from native_train.data import read_steps, recordings
-from sd_server.native.layout import Step
+from native_data.recordings import Step, read_steps, recordings
 
 
 @dataclass(frozen=True)
