@@ -199,7 +199,7 @@ const ACT = {
   share: () => K.share({ name: S.title, people: S.shared, access: S.access, url: "https://docs.northwind.io/d/launch-plan", onDone: (people, access) => { S.shared = people; S.access = access; render(); } }),
   noop: () => {},
 };
-document.addEventListener("mousedown", (e) => { if (e.target.closest("#tb") || e.target.closest(".menu")) e.preventDefault(); });
+document.addEventListener("mousedown", (e) => { if (e.target.closest("#menus, #tb, .menu")) e.preventDefault(); });
 document.addEventListener("click", (e) => {
   const a = e.target.closest("[data-act]");
   if (a) { ACT[a.dataset.act](a.dataset.arg, e); K.report(); return; }

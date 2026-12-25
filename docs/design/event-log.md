@@ -34,7 +34,7 @@ Every other line is an event, such as `{"event": "action.started", "t": 4.6737, 
 
 `t` is the number of seconds since the episode started, on the monotonic clock of the machine that runs the desktop. This clock never jumps, and all containers on one Linux machine read the same one.
 
-`err` is a bound. The event happened at most `err` seconds before or after `t`, and the same goes for the other times in that event, such as `end`. One event certainly came after another only if they are further apart than both errors added together. If they are closer, the log cannot tell which came first.
+`err` is a bound. The event happened at most `err` seconds before or after `t`, and the same goes for the other times in that event, such as `end`. The words of the user are the exception. Their times come from a program that finds words in speech, and up to 5% of them can be off by more than their `err`. One event certainly came after another only if they are further apart than both errors added together. If they are closer, the log cannot tell which came first.
 
 Times read from another clock, such as that of a model server on a different machine, are converted before they are written. To compare two clocks, ask the other machine for its time and note when you asked and when the answer came. The other clock was read somewhere in between, so:
 
@@ -56,7 +56,7 @@ This bound holds even when one direction takes longer than the other. `clock_off
 
 `user.word` covers every word that was played, including fillers, repeats and words the user then takes back. It covers only the person giving the task, not other voices.
 
-`state` is written at the start and after every change, always with the complete value. Each task defines what the value holds.
+`state` is written at the start and after every change, always with the complete value. Each task defines what the value holds. It only holds what is in the applications. What the test keeps track of for itself, such as how many lines have been said, stays out, so nobody mistakes it for a change that the model made.
 
 ### What the model is given and what it says
 
