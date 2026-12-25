@@ -4,12 +4,11 @@ import time
 from typing import Any
 
 import numpy as np
-
-from sd_server.native.format import ACTION, ACTION_END, LISTEN, REPLY_END, SPEAK, SPEECH_END, Codec, Reply, Result, Unit
+from PIL import Image
+from sd_server.native.format import ACTION, ACTION_END, LISTEN, REPLY_END, SPEAK, SPEECH_END, UNIT_END, Codec, Result, Unit
 
 from .ask import RULES, objects, plain, read
 
-ROWS, COLUMNS = 2, 3
 NEXT = {
     "start": {ACTION: "action", SPEAK: "speech", LISTEN: "closed"},
     "action": {ACTION_END: "acted"},
@@ -32,27 +31,31 @@ class Writer:
         self.id = {name: codec.tokenizer.encode(name, add_special_tokens=False)[0] for name in (ACTION, ACTION_END, SPEAK, SPEECH_END, LISTEN, REPLY_END)}
         self.name = {token: name for name, token in self.id.items()}
         self.parts = {"action": [], "speech": []}
-        self.limits = {"action": codec.settings.max_action, "speech": codec.settings.max_speech}
+        self.max_output, self.max_speech = codec.settings.max_output, codec.settings.max_speech
         self.wrote: list[int] = []
         self.stage = "start"
         self.speech_ends = self.misfit = False
 
     def take(self, token: int) -> bool:
-        """True if the model may write another token."""
+        """True if the model may write another token. The last one of the unit is always left for its end."""
         self.wrote.append(token)
         part = self.parts.get(self.stage)
         if token not in self.controls:
-            if part is None or len(part) == self.limits[self.stage]:
+            if part is None:
                 return self._stop()
             part.append(token)
-            return self.stage == "action" or len(part) < self.limits["speech"]
-        name = self.name.get(token)
-        stage = None if part == [] and not (self.turn_open and name == SPEECH_END) else NEXT[self.stage].get(name)
-        if stage is None:
-            return self._stop()
-        self.stage = stage
-        self.speech_ends |= stage == "ended"
-        return stage != "closed"
+            if self.stage == "speech" and len(part) == self.max_speech:
+                return False
+        else:
+            name = self.name.get(token)
+            stage = None if part == [] and not (self.turn_open and name == SPEECH_END) else NEXT[self.stage].get(name)
+            if stage is None:
+                return self._stop()
+            self.stage = stage
+            self.speech_ends |= stage == "ended"
+            if stage == "closed":
+                return False
+        return len(self.wrote) < self.max_output - 1 or self._stop()
 
     def _stop(self) -> bool:
         self.misfit = True
@@ -73,30 +76,29 @@ class Writer:
 class Live:
     """One session after another. What breaks the form of model-format.md never gets into the history."""
 
-    def __init__(self, stream: Any):
-        self.stream, self.codec = stream, stream.codec
+    def __init__(self, stream: Any, codec: Codec, draw: Any):
+        self.stream, self.codec, self.draw = stream, codec, draw
         self.said: list[int] = []
 
-    def unit(self, *, audio: np.ndarray, image: np.ndarray | None = None, result: dict[str, str] | None = None, seed: int | None = None,
-             given: Reply | None = None) -> dict[str, Any]:
+    def unit(self, *, audio: np.ndarray, image: np.ndarray | None = None, result: dict[str, str] | None = None, seed: int | None = None) -> dict[str, Any]:
         """One second of sound, and the screen and the result if there are any. A seed starts a new session.
 
         text is the model's answer once it is complete: an action from <tool_call> or from what it says, or else everything it
-        said in one turn. said is what it has said so far in a turn that goes on. given replays the reply of an earlier step.
+        said in one turn. said is what it has said so far in a turn that goes on.
         """
         started = time.monotonic()
         if seed is not None:
-            self.stream.start(self.codec.prefix(RULES), seed)
+            self.stream.start([token for span in self.codec.prefix(RULES) for token in span.ids])
+            self.draw.seed(seed)
             self.said = []
-        views = () if image is None else ((image,), *[(image,) * COLUMNS] * ROWS)
-        logits = self.stream.observe(self.codec.encode_unit(Unit(audio, views, result and Result(**result))))
-        if given is not None:
-            return {"width": self.stream.finish([token for span in self.codec.encode_reply(given) for token in span.ids])}
+        views = () if image is None else self.stream.views(Image.fromarray(image))
+        scores = self.stream.read(self.codec.encode_unit(Unit(audio, views, result and Result(**result))))
+        read_up_to = self.stream.length
 
         writer = Writer(self.codec, bool(self.said))
         speech = writer.parts["speech"]
-        while writer.take(self.stream.sample(logits)) and not (speech and objects(plain(self.codec.text(self.said + speech)))):
-            logits = self.stream.feed(writer.wrote[-1:])
+        while writer.take(self.draw(scores)) and not (speech and objects(plain(self.codec.text(self.said + speech)))):
+            scores = self.stream.feed(writer.wrote[-1:])
 
         text = where = None
         if writer.parts["action"]:
@@ -107,6 +109,7 @@ class Live:
             if self.said and (writer.speech_ends or not speech or objects(plain(said))):
                 text, where, self.said = said, "speech", []
         kept = writer.reply(action=where == "call" and read(text).kind in ("action", "finish"))
-        width = self.stream.finish(kept)
+        self.stream.rewind(read_up_to)
+        self.stream.feed([*kept, *self.codec.tokenizer.encode(UNIT_END, add_special_tokens=False)])
         return {"text": text, "where": where, "said": self.codec.text(self.said), "wrote": self.codec.text(writer.wrote), "kept": self.codec.text(kept),
-                "misfit": writer.misfit, "width": width, "seconds": round(time.monotonic() - started, 3)}
+                "misfit": writer.misfit, "width": self.stream.length, "seconds": round(time.monotonic() - started, 3)}

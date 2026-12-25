@@ -15,6 +15,7 @@ class Condition(NamedTuple):
     marker: bool = False
     sound: bool = False
     live: bool = False
+    trained: bool = False
 
 
 CONDITIONS = {
@@ -23,6 +24,7 @@ CONDITIONS = {
     "typed-marked": Condition(marker=True),
     "spoken": Condition(marker=True, sound=True),
     "live": Condition(sound=True, live=True),
+    "live-trained": Condition(sound=True, live=True, trained=True),
 }
 
 RULES = """Operate the desktop to complete the user request. The image shows the current screen. Use the visible result of previous actions. Return exactly ONE action, the next one, on one line, no explanation:

@@ -2,6 +2,7 @@ import json
 import random
 import threading
 from itertools import count, pairwise
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -9,13 +10,14 @@ from closed_loop.apps import WebApp
 from closed_loop.tasks import Click as Target
 from closed_loop.tasks import Obs, Task
 from sd_server import eventlog
-from sd_server.native.format import Click, Codec, Drag, Hover, Press, Scroll, Status, TypeText
+from sd_server.native.format import Click, Codec, Drag, Hover, Press, Reply, Scroll, Settings, Status, TypeText
+from sd_server.native.stream import Step
 from test_native_format import ByteTokenizer
 
 from desktops.voice import RATE, Clip
 from realtime_cost.__main__ import claimed, known_tasks, most_actions, reference
 from realtime_cost.ask import CONDITIONS, DONE, IMAGE, OPEN_THOUGHT, RULES, SOUND, messages, read, split_thought, written_actions
-from realtime_cost.episodes import LIVE_LIMIT_SECONDS, WAIT_SECONDS, in_real_time, off_by, one_at_a_time
+from realtime_cost.episodes import LIVE_LIMIT_SECONDS, WAIT_SECONDS, Ending, in_real_time, off_by, one_at_a_time, trained
 from realtime_cost.live import Live, Writer
 from realtime_cost.model import Model, ModelFailed, work
 from realtime_cost.score import gap, interval, load, report
@@ -123,43 +125,45 @@ def test_neighbouring_conditions_differ_in_one_thing():
 
 
 class Script:
-    """Stands in for the model in live. It writes one of these texts in each unit."""
+    """Stands in for the model in live, and for the choice of its tokens. It writes one of these texts in each unit. ids is what it has in its memory."""
 
     def __init__(self, *units):
         self.codec = Codec(ByteTokenizer())
-        self.units, self.history = iter(units), []
+        self.units, self.ids = iter(units), []
 
-    def start(self, prefix, seed):
-        self.history = [self.codec.show(prefix)]
+    def seed(self, seed):
+        self.seeded = seed
 
-    def observe(self, spans):
-        self.history.append(self.codec.show(spans))
+    def start(self, prefix):
+        self.ids = list(prefix)
+
+    def views(self, screen):
+        return ((screen,), (screen,) * 3, (screen,) * 3)
+
+    def read(self, spans):
+        self.feed([token for span in spans for token in span.ids])
         self.tokens = iter(self.codec.tokenizer.encode(next(self.units), add_special_tokens=False))
 
     def feed(self, ids):
-        pass
+        self.ids += ids
 
-    def sample(self, logits):
+    @property
+    def length(self):
+        return len(self.ids)
+
+    def rewind(self, length):
+        del self.ids[length:]
+
+    def __call__(self, scores):
         return next(self.tokens)
-
-    def finish(self, reply):
-        self.history[-1] += self.codec.text(reply) + "</unit>"
-        return len(self.history)
 
 
 def units(*texts):
     script = Script(*texts)
-    live = Live(script)
-    return [live.unit(audio=np.zeros(RATE), seed=None if n else 1) for n in range(len(texts))], script.history[1:]
-
-
-def test_the_rows_of_tiles_are_told_apart_in_live():
-    script = Script("<|listen|>")
-    seen = []
-    script.observe = lambda spans: (seen.extend(spans), Script.observe(script, spans))
-    Live(script).unit(audio=np.zeros(RATE), image=np.zeros((720, 1280, 3), np.uint8), seed=1)
-    screen = script.codec.text(next(span.ids for span in seen if span.part == "screen"))
-    assert [row.count("<slice>") for row in screen.split("</image>")[1].split("\n")] == [3, 3]
+    live = Live(script, script.codec, script)
+    replies = [live.unit(audio=np.zeros(RATE), seed=None if n else 1) for n in range(len(texts))]
+    history = script.codec.text(script.ids).replace("<|audio|>" * script.codec.settings.audio_positions, "[audio]")
+    return replies, [f"<unit>{unit}" for unit in history.split("<unit>")[1:]]
 
 
 def test_an_action_in_live_is_read_in_the_shared_form():
@@ -212,9 +216,9 @@ def test_what_breaks_the_grammar_is_dropped_and_ends_the_unit(text, kept):
 def test_no_output_can_break_the_history():
     codec, rng = Codec(ByteTokenizer()), random.Random(0)
     names = [codec.tokenizer.encode(name, add_special_tokens=False)[0] for name in ("<tool_call>", "</tool_call>", "<|speak|>", "<|turn_eos|>", "<|listen|>", "<|chunk_eos|>", "<think>", "<unit>")]
-    for _ in range(5000):
-        writer = Writer(codec)
-        while writer.take(rng.choice(names) if rng.random() < 0.4 else rng.randrange(32, 127)):
+    for n in range(5000):
+        writer, controls = Writer(codec), 0.4 if n % 2 else 0.05
+        while writer.take(rng.choice(names) if rng.random() < controls else rng.randrange(32, 127)):
             pass
         for action in (True, False):
             codec.split(writer.reply(action))
@@ -226,6 +230,20 @@ def test_the_first_batch_fits_every_condition():
     assert not any(task.cues() or task.window_ms or {"answer", "timed", "live"} & {*task.tags} for task in chosen.values())
     assert {name for name, actions in reference().items() if actions == 1} >= {"mail_star_en", "ceiling1-freight-single-zh"}
     assert [most_actions(name) for name in ("mail_star_en", "mail_reply_en", "x_order_mail_en", "table_bulk_delete_en")] == [6, 3 * reference()["mail_reply_en"], 24, 12]
+
+
+def test_a_live_run_is_over_after_ten_seconds_in_which_nothing_happened():
+    talking, over = iter([0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]), threading.Event()
+    session = SimpleNamespace(over=over, user=SimpleNamespace(quiet=lambda: None if next(talking, 0) else Obs({}, {})))
+    ending, reasons = Ending(session, 2, clip(2.5), Settings()), []
+    for unit in range(17):
+        ending.count(unit == 3)
+        reasons.append(ending.reason)
+    assert (reasons[-2:], ending.since) == ([None, "silent"], 7)
+    ending.count(True)
+    assert ending.reason == "action limit"
+    over.set()
+    assert ending.reason == "time limit"
 
 
 ROWS = {"c0": (10, 110, 32, 132), "c1": (10, 150, 32, 172), "save": (1000, 600, 1100, 640)}
@@ -374,15 +392,55 @@ def test_a_task_in_real_time(tmp_path):
         given.append((len(audio), image is not None, result))
         return {"text": next(replies) if n > 2 else None, "where": "call", "said": "", "wrote": "", "kept": "", "misfit": False, "width": n, "seconds": 0.0}
 
-    row = in_real_time(task, 9, ask, clip(2.5), tmp_path, "script")
+    row = in_real_time(task, 9, ask, {task.utterance: clip(2.5)}, tmp_path, "script")
     assert (row["success"], row["stop"], row["actions"]) == (True, "finish", len(DELETING))
     assert given == [(RATE, True, None), *[(RATE, False, None)] * 3, *[(RATE, True, {"status": "succeeded"})] * len(DELETING)]
     assert eventlog.check(eventlog.load(tmp_path / f"{tmp_path.name}.jsonl")) == []
 
 
+class Trained:
+    """Stands in for a trained model. It does one of these things in each unit."""
+
+    name, settings = "script", Settings()
+
+    def __init__(self, *actions):
+        self.actions, self.given = iter(actions), []
+
+    def start(self):
+        self.given.clear()
+
+    def step(self, sound, screen, result, send):
+        self.given.append((len(sound), screen is not None, result and result.status))
+        action = next(self.actions, None)
+        assert action is None or send(action)
+        return Step(Reply(action=action), "", None)
+
+
+@pytest.mark.container
+def test_a_trained_model_is_judged_like_the_others(tmp_path):
+    task = known_tasks()["table_bulk_delete_en"]
+    clicks = [Click(tuple(json.loads(text)["CLICK"])) for text in DELETING]
+    engine = Trained(None, None, None, Click((500, 990)), *(step for click in clicks for step in (click, None)), Status("finish"))
+    row = trained(task, 9, engine, {task.utterance: clip(2.5)}, tmp_path, "script")
+    assert row == {"success": True, "stop": "finish", "actions": 5, "answers": 13}
+    assert engine.given[:5] == [(RATE, True, None), *[(RATE, False, None)] * 3, (RATE, False, "succeeded")]
+    rows = [json.loads(line) for line in (tmp_path / "answers.jsonl").read_text().splitlines()]
+    assert [row["useful"] for row in rows if "useful" in row] == [False, *[True] * 5]
+    assert rows[3]["off_by"] > 20 and rows[4]["off_by"] == 0
+    assert eventlog.check(eventlog.load(tmp_path / f"{tmp_path.name}.jsonl")) == []
+
+
+@pytest.mark.container
+def test_a_trained_model_that_does_nothing_ends_like_the_others(tmp_path):
+    task = known_tasks()["table_bulk_delete_en"]
+    row = trained(task, 9, Trained(), {task.utterance: clip(1.5)}, tmp_path, "script")
+    assert row == {"success": False, "stop": "silent", "actions": 0, "answers": 2 + WAIT_SECONDS}
+
+
 @pytest.mark.container
 def test_live_ends_when_the_model_does_nothing(tmp_path):
     silent = {"text": None, "where": None, "said": "", "wrote": "", "kept": "", "misfit": False, "width": 0, "seconds": 0.0}
-    row = in_real_time(known_tasks()["table_bulk_delete_en"], 9, lambda **_: {**silent}, clip(1.5), tmp_path, "script")
+    task = known_tasks()["table_bulk_delete_en"]
+    row = in_real_time(task, 9, lambda **_: {**silent}, {task.utterance: clip(1.5)}, tmp_path, "script")
     assert row == {"success": False, "stop": "silent", "actions": 0, "answers": 2 + WAIT_SECONDS}
     assert WAIT_SECONDS < LIVE_LIMIT_SECONDS

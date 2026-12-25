@@ -40,28 +40,42 @@ def known_tasks() -> dict[str, Any]:
 
 
 def model(args: argparse.Namespace) -> None:
-    from .live import Live
-    from .model import Chat, Stream, work
+    import torch
 
-    engine = Stream(args.weights, args.adapter) if args.live else Chat(args.weights, args.adapter)
-    answer: Callable[..., dict[str, Any]] = Live(engine).unit if args.live else engine.answer
-    if args.live:
-        # The first steps on a card take over a second, so they come before a user speaks.
-        for seed in (0, None):
-            answer(audio=np.zeros(16_000, np.float32), image=np.zeros((720, 1280, 3), np.uint8), seed=seed)
+    from .model import Chat, load, work
+
+    base, tokenizer = load(args.weights, args.checkpoint)
+    answer = live(base, tokenizer) if args.live else Chat(base, tokenizer).answer
     print("loaded", flush=True)
     work(answer, args.socket)
-    print(f"peak memory {engine.torch.cuda.max_memory_allocated() / 2**30:.1f} GiB", flush=True)
+    print(f"peak memory {torch.cuda.max_memory_allocated() / 2**30:.1f} GiB", flush=True)
+
+
+def live(base: Any, tokenizer: Any) -> Callable[..., dict[str, Any]]:
+    from sd_server.native.format import THINK, Codec
+    from sd_server.native.stream import Stream
+
+    from .live import Live
+    from .model import Draw
+
+    codec = Codec(tokenizer)
+    stream = Stream(base, codec.settings)
+    answer = Live(stream, codec, Draw(stream, tokenizer.convert_tokens_to_ids(THINK))).unit
+    # The first steps on a card take over a second, so they come before a user speaks.
+    for seed in (0, None):
+        answer(audio=np.zeros(16_000, np.float32), image=np.zeros((720, 1280, 3), np.uint8), seed=seed)
+    return answer
 
 
 def lines(args: argparse.Namespace) -> None:
     import desktops
+    from desktops.episode import lines as said_in
     from desktops.voice import clip_id
 
     spoken = json.loads(Path(desktops.__file__).with_name("spoken.json").read_text(encoding="utf-8"))
-    said = {task.utterance: task for task in (known_tasks()[name] for name in args.task or reference())}
-    for line, task in said.items():
-        print(json.dumps({"id": clip_id(line), "lang": task.lang, "split": "test", "seed": seed_for(line), "text": spoken.get(line, line)}, ensure_ascii=False))
+    said = {line: task.lang for task in (known_tasks()[name] for name in args.task or reference()) for line in said_in(task)}
+    for line, lang in said.items():
+        print(json.dumps({"id": clip_id(line), "lang": lang, "split": "test", "seed": seed_for(line), "text": spoken.get(line, line)}, ensure_ascii=False))
 
 
 @contextmanager
@@ -81,12 +95,17 @@ def claimed(folder: Path) -> Iterator[bool]:
 
 
 def tasks(args: argparse.Namespace) -> None:
+    from desktops.episode import lines as said_in
     from desktops.voice import load as spoken
+    from native_eval.link import Remote
 
-    from .episodes import in_real_time, one_at_a_time
+    from .episodes import in_real_time, one_at_a_time, trained
     from .model import Model, ModelFailed
 
-    asked, end = Model(args.socket), time.monotonic() + 60 * args.minutes
+    if len({CONDITIONS[name].trained for name in args.condition}) > 1:
+        raise SystemExit("a trained model answers in its own form, so it needs a run of its own")
+    asked: Any = Remote(args.socket) if CONDITIONS[args.condition[0]].trained else Model(args.socket)
+    agent, end = args.agent or getattr(asked, "name", "MiniCPM-o 4.5"), time.monotonic() + 60 * args.minutes
     for name in args.task or reference():
         for condition in args.condition:
             if time.monotonic() > end:
@@ -96,21 +115,23 @@ def tasks(args: argparse.Namespace) -> None:
             with claimed(folder) as mine:
                 if not mine:
                     continue
-                clip = spoken(args.clips, [task.utterance])[task.utterance] if c.sound else None
+                clips = spoken(args.clips, said_in(task)) if c.sound else {}
                 try:
-                    if c.live:
-                        row = in_real_time(task, most_actions(name), asked.ask, clip, folder, args.agent)
+                    if c.trained:
+                        row = trained(task, most_actions(name), asked, clips, folder, agent)
+                    elif c.live:
+                        row = in_real_time(task, most_actions(name), asked.ask, clips, folder, agent)
                     else:
-                        row = one_at_a_time(task, most_actions(name), condition, asked.ask, clip.sound if clip else task.utterance, folder, args.agent)
+                        request = clips[task.utterance].sound if c.sound else task.utterance
+                        row = one_at_a_time(task, most_actions(name), condition, asked.ask, request, folder, agent)
                 except ModelFailed:
                     raise
                 except Exception:
                     (folder / "crash.txt").write_text(traceback.format_exc(), encoding="utf-8")
                     row = {"success": False, "stop": "crash", "actions": 0, "answers": 0}
-                row = {"task": name, "condition": condition, "agent": args.agent, **row}
+                row = {"task": name, "condition": condition, "agent": agent, **row}
                 (folder / "result.json").write_text(json.dumps(row, ensure_ascii=False) + "\n", encoding="utf-8")
                 print(json.dumps(row, ensure_ascii=False), flush=True)
-    asked.close()
 
 
 def score(args: argparse.Namespace) -> None:
@@ -128,19 +149,19 @@ def main() -> None:
     p.set_defaults(run=lines)
 
     p = parts.add_parser("model", help="load the model and answer the questions that come through a socket file")
-    p.add_argument("weights")
+    p.add_argument("weights", type=Path)
     p.add_argument("socket")
-    p.add_argument("--live", action="store_true")
-    p.add_argument("--adapter", help="a folder with a PEFT adapter for the language part")
+    p.add_argument("--live", action="store_true", help="for the condition live, which needs a process of its own")
+    p.add_argument("--checkpoint", type=Path, help="what training exported")
     p.set_defaults(run=model)
 
-    p = parts.add_parser("tasks", help="open the socket file, wait for the model and run whole tasks on a desktop")
+    p = parts.add_parser("tasks", help="open the socket file, wait for the model and run whole tasks on a desktop. live-trained waits for python -m native_eval model")
     p.add_argument("socket")
     p.add_argument("out", type=Path)
     p.add_argument("--condition", action="append", choices=CONDITIONS, required=True)
     p.add_argument("--clips", type=Path, help="what python -m voices.speak wrote")
     p.add_argument("--task", action="append", help="instead of the first batch")
-    p.add_argument("--agent", default="MiniCPM-o 4.5")
+    p.add_argument("--agent", help="the name of the model in the logs")
     p.add_argument("--minutes", type=float, default=1e9, help="start no new run after this time")
     p.set_defaults(run=tasks)
 

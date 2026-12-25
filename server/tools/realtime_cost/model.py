@@ -6,11 +6,10 @@ import traceback
 from base64 import b64decode, b64encode
 from collections.abc import Callable, Sequence
 from multiprocessing.connection import Client, Listener
+from pathlib import Path
 from typing import Any
 
 import numpy as np
-
-from sd_server.native.format import AUDIO_SLOT, THINK, UNIT_END, VIEW_SLOT, Codec, Span
 
 from .ask import CONDITIONS, OPEN_THOUGHT, messages
 
@@ -93,23 +92,15 @@ class AnswerLimit:
         return ids.new_full((1,), self.left == 0, dtype=bool)
 
 
-def load(weights: str, adapter: str | None) -> tuple[Any, Any, Any]:
-    import torch
-    from transformers import AutoModel, AutoTokenizer
+def load(weights: Path, checkpoint: Path | None) -> tuple[Any, Any]:
+    from sd_server.native.base import load_base
 
-    tokenizer = AutoTokenizer.from_pretrained(weights, trust_remote_code=True, local_files_only=True)
-    model = AutoModel.from_pretrained(
-        weights, trust_remote_code=True, local_files_only=True, use_safetensors=True, init_tts=False,
-        attn_implementation="sdpa", torch_dtype=torch.bfloat16,
-    ).eval().cuda()
-    if adapter:
+    model, processor = load_base(weights)
+    if checkpoint:
         from peft import PeftModel
 
-        PeftModel.from_pretrained(model.llm, adapter).eval()
-    model.prepare_processor(tokenizer=tokenizer)
-    # The scores of neighbouring numbers are so close that bf16 can swap them.
-    model.llm.lm_head.float().register_forward_pre_hook(lambda _, args: (args[0].float(),))
-    return torch, tokenizer, model
+        model.llm = PeftModel.from_pretrained(model.llm, str(checkpoint / "adapter")).merge_and_unload()
+    return model, processor.tokenizer
 
 
 class Chat:
@@ -118,8 +109,10 @@ class Chat:
     These are the steps of the model's own `chat`. That one also searches the text for speech markers afterwards, which takes seconds.
     """
 
-    def __init__(self, weights: str, adapter: str | None = None):
-        self.torch, self.tokenizer, self.model = load(weights, adapter)
+    def __init__(self, model: Any, tokenizer: Any):
+        self.model, self.tokenizer = model, tokenizer
+        # The scores of neighbouring numbers are so close that bf16 can swap them.
+        model.llm.lm_head.float().register_forward_pre_hook(lambda _, inputs: (inputs[0].float(),))
 
     def prompt(self, condition: str, request: str, done: Sequence[str]) -> str:
         c = CONDITIONS[condition]
@@ -128,6 +121,7 @@ class Chat:
         ) + OPEN_THOUGHT * c.thinking
 
     def answer(self, *, condition: str, image: np.ndarray, request: str | np.ndarray, done: Sequence[str], seed: int) -> dict[str, Any]:
+        import torch
         from PIL import Image
 
         c, typed, model = CONDITIONS[condition], isinstance(request, str), self.model
@@ -139,8 +133,8 @@ class Chat:
             [prompt], [[Image.fromarray(image)]], [[] if typed else [request.copy()]], [[] if typed else [1]],
             max_slice_nums=TILES, use_image_id=None, stream_input=False, return_tensors="pt", max_length=8192,
         ).to(model.device)
-        self.torch.manual_seed(seed)
-        with self.torch.inference_mode():
+        torch.manual_seed(seed)
+        with torch.inference_mode():
             embeds, _ = model.get_vllm_embedding(inputs)
             embeds = model.get_omni_embedding(inputs, input_embeddings=embeds, chunk_length=model.config.audio_chunk_length)
             output = model.llm.generate(
@@ -154,81 +148,20 @@ class Chat:
                 "seconds": round(time.monotonic() - started, 3), "prompt": prompt}
 
 
-class Stream:
-    """The model's own live encoders and decoder, one second at a time and without its voice. Live needs a process of its own:
-    it switches the processor, which chat would share, to streaming.
+class Draw:
+    """Draws the next live token with the model's own live rules, and never one that opens a thought."""
 
-    The model's own live step leaves out the line break between two rows of tiles, so it is not used.
-    """
-
-    def __init__(self, weights: str, adapter: str | None = None):
-        self.torch, self.tokenizer, self.model = load(weights, adapter)
-        # as_duplex always calls this, and it would read two pickle files.
-        self.model.init_tts = lambda *_, **__: None
-        self.model.requires_grad_(False)
-        self.duplex = self.model.as_duplex(generate_audio=False)
-        self.decoder = self.duplex.decoder
-        self.lead = np.zeros((self.duplex.FIRST_CHUNK_MS - self.duplex.CHUNK_MS) * self.duplex.SAMPLE_RATE // 1000, np.float32)
-        self.codec = Codec(self.tokenizer)
-        self.unit_end, thought, self.view, self.audio = self.tokenizer.convert_tokens_to_ids([UNIT_END, THINK, VIEW_SLOT, AUDIO_SLOT])
+    def __init__(self, stream: Any, thought: int):
+        self.decoder = stream.decoder
         self.decoder.forbidden_token_ids.append(thought)
 
-    def start(self, prefix: Sequence[Span], seed: int) -> None:
-        """What `prepare` does, but the prompt is read in one pass instead of one per token."""
-        self.model.reset_session(reset_token2wav_cache=False)
-        self.duplex.clear_break_event()
-        self.duplex.clear_session_stop()
-        self.duplex._reset_streaming_state()
-        self.decoder.reset()
-        self.model.init_streaming_processor()
-        self.feed([token for span in prefix for token in span.ids])
-        self.decoder.register_system_prompt()
-        self.torch.manual_seed(seed)
+    def seed(self, seed: int) -> None:
+        import torch
 
-    def observe(self, spans: Sequence[Span]) -> Any:
-        """Reads what one unit brings. The first output token comes from the last token read here."""
-        self.decoder.register_unit_start()
-        *before, last = map(self.embed, spans)
-        for vectors in before:
-            self.decoder.feed(vectors)
-        logits = self.decoder.feed(last, return_logits=True)[0]
-        self.reply_at = self.decoder.get_cache_length()
-        return logits
+        torch.manual_seed(seed)
 
-    def embed(self, span: Span) -> Any:
-        """One vector for each token. Those in the slots come from the picture or the sound."""
-        vectors = self.decoder.embed_tokens(list(span.ids))
-        if span.part == "screen":
-            vectors[[token == self.view for token in span.ids]] = self.see(span.payload[0])
-        elif span.part == "audio":
-            vectors[[token == self.audio for token in span.ids]] = self.hear(span.payload)
-        return vectors
-
-    def see(self, image: np.ndarray) -> Any:
-        from PIL import Image
-
-        tiles = self.duplex.processor.process_image([Image.fromarray(image)], max_slice_nums=TILES).to(self.duplex.device)
-        return self.model.get_vision_embedding(tiles)[0].flatten(0, 1)
-
-    def hear(self, sound: np.ndarray) -> Any:
-        first = self.model.audio_past_key_values is None
-        piece = self.duplex.processor.process_audio_streaming(np.concatenate([self.lead, sound]) if first else sound, reset=False, return_batch_feature=True)
-        ((vectors,),) = self.model.get_audio_embedding_streaming(
-            piece.to(self.duplex.device), use_extra_context=True, prefix_extra_frames=0 if first else 2, suffix_extra_frames=2)
-        return vectors
-
-    def feed(self, ids: Sequence[int]) -> Any:
-        return self.decoder.feed(self.decoder.embed_tokens(list(ids)), return_logits=True)[0]
-
-    def sample(self, logits: Any) -> int:
-        return self.decoder.decode(logits=logits, mode="sampling", text_repetition_penalty=1.0, **SAMPLING).item()
-
-    def finish(self, reply: Sequence[int]) -> int:
-        """Leaves exactly this reply in the history, whatever was written before, and returns how long the history is now."""
-        self.decoder.cache.crop(self.reply_at)
-        self.feed([*reply, self.unit_end])
-        self.decoder.register_unit_end(input_type="omni", generated_tokens=list(reply))
-        return self.decoder.get_cache_length()
+    def __call__(self, scores: Any) -> int:
+        return self.decoder.decode(logits=scores, mode="sampling", text_repetition_penalty=1.0, **SAMPLING).item()
 
 
 def body(tokenizer: Any, ids: list[int]) -> tuple[str, bool]:

@@ -9,7 +9,7 @@ from typing import Any
 
 import numpy as np
 
-GAPS = (("typed-think", "typed"), ("typed", "typed-marked"), ("typed", "spoken"), ("spoken", "live"), ("typed", "live"))
+GAPS = (("typed-think", "typed"), ("typed", "typed-marked"), ("typed", "spoken"), ("spoken", "live"), ("typed", "live"), ("live", "live-trained"))
 LENGTHS = ((1, "1 action"), (3, "2 or 3 actions"), (99, "4 or more actions"))
 LOCKED = "ceiling1-"
 NEAR_PIXELS = 20
