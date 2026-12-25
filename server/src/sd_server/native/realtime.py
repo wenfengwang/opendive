@@ -5,8 +5,8 @@ It runs on SGLang-Omni 0.3.0. realtime_stages.py has the parts that work inside 
 
 import asyncio
 import atexit
-from collections.abc import Callable, Coroutine
-from dataclasses import asdict, dataclass, field
+from collections.abc import Callable, Coroutine, Iterable, Iterator
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from queue import SimpleQueue
 from threading import Thread
@@ -15,7 +15,7 @@ from typing import Any
 import numpy as np
 from PIL import Image
 
-from .format import PROMPT, Action, Codec, ContextFull, History, Result, Settings, Status, Writer, action_from_json
+from .format import PROMPT, Action, Codec, ContextFull, History, Result, Settings, Span, Status, Writer, action_from_json
 from .stream import Step
 
 SAMPLE_RATE = 16_000
@@ -39,10 +39,18 @@ class Feed:
         self.fed.append(ids[count] if self.writer.done and ids[:count] == self.fed else token)
         return self.fed[-1]
 
-    def left(self) -> tuple[bool, list[int]]:
-        """After the unit: whether the engine has to drop all it was fed, and the tokens it needs then."""
-        ids, count = self.writer.ids, len(self.fed)
-        return (False, ids[count:]) if ids[:count] == self.fed else (True, ids)
+    @property
+    def stays(self) -> bool:
+        """Whether the engine can keep what it was fed. If not, it has to drop all of it."""
+        return self.writer.ids[:len(self.fed)] == self.fed
+
+
+def unread(spans: Iterable[Span], count: int) -> Iterator[Span]:
+    """What an engine still has to read if it has the first count tokens in its memory."""
+    for span in spans:
+        if count < len(span.ids):
+            yield replace(span, ids=span.ids[count:]) if count else span
+        count = max(0, count - len(span.ids))
 
 
 def drop_oldest(history: History, count: int) -> None:
@@ -73,7 +81,8 @@ class Service:
     """The running model. Making one takes about a minute.
 
     window is for the base model, which was trained with short histories: once a history is longer than the first number of tokens,
-    its oldest units go until it is no longer than the second. Without a window a session ends when its context is full.
+    its oldest units go until it is no longer than the second. Without a window a session goes on after its context is full, as
+    model-format.md says.
     """
 
     def __init__(self, weights: str | Path, checkpoint: Path | None = None, sessions: int = 1, window: tuple[int, int] | None = None):
@@ -148,6 +157,8 @@ class Service:
     def close(self) -> None:
         atexit.unregister(self.close)
         self._watching.cancel()
+        for session in [*self._sessions]:
+            self.end(session)
         self._run(self._runner.stop())
         self._loop.call_soon_threadsafe(self._loop.stop)
 
