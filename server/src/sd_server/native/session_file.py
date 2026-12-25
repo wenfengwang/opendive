@@ -177,7 +177,7 @@ def read_audio(session: Session, folder: str | Path) -> np.ndarray:
 
 
 def replay(session: Session, folder: str | Path, settings: Settings, views: Callable[[Path], tuple]) -> Iterator[tuple[Unit, Reply]]:
-    """The session as History takes it. views cuts a picture file into the pictures that are sent."""
+    """The session as History takes it. views cuts a picture file into the views of a Unit."""
     _require(session.unit_seconds == settings.unit_seconds, f"units of {session.unit_seconds} s, but the model uses {settings.unit_seconds} s")
     timer, screen = ScreenTimer(settings), None
     for k, (stored, audio) in enumerate(zip(session.units, read_audio(session, folder))):
@@ -198,7 +198,7 @@ def _fault(session: Session, folder: Path, codec: Codec, prefix: tuple[Span, ...
     k, shown = None, None
     try:
         history = History(codec, prefix)
-        for k, (unit, reply) in enumerate(replay(session, folder, codec.settings, lambda path: (path,))):
+        for k, (unit, reply) in enumerate(replay(session, folder, codec.settings, lambda path: ((path,),))):
             history.observe(unit)
             history.answer(reply)
             screen = session.units[k].screen
