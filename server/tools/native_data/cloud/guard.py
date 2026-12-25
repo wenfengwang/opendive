@@ -1,4 +1,4 @@
-"""Detached shutdown guard for an explicitly assigned, dedicated staging VM only."""
+"""Detached shutdown guard for an explicitly assigned, dedicated VM only."""
 
 import argparse
 import os
@@ -26,7 +26,7 @@ def check_machine(project, instance):
     if not all(value and value.strip() for value in (project, instance)):
         raise ValueError("expected project and instance are required")
     if metadata("project/project-id") != project or metadata("instance/name") != instance:
-        raise RuntimeError("not the assigned staging instance")
+        raise RuntimeError("not the assigned instance")
 
 
 def active(unit):

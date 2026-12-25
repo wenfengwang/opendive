@@ -11,12 +11,12 @@ Date: 2026-12-18. Code before the fixes: `21bde8d`. After the fixes: `87813e0` (
 - **On a clean internet path, only the travel time changed** (US East to the Netherlands, 89 ms round trip). Video and audio arrived about 40 ms later, command round trips took an extra 89 ms, and connection setup took 0.85 s (0.15 s on one machine). There were no stalls, audio gaps, or lost commands.
 - **Packet loss caused serious problems before the fixes.** After a frame was lost, the server fed the model a mix of old and new images until the next keyframe. At 10% loss, the image was wrong for 7 s out of 120 s; at 1%–3%, this happened zero to once per minute, for about 20 frames each time. Unrecoverable packets froze video for over 1 s. The longest command delays were 1.5–2.3 s. Each lost audio packet cost an extra packet and delayed subsequent audio by another 300 ms. **We fixed all of these** (separate server commits with tests, Section 6). At 1%–10% loss, we saw 0 incorrect frames, no stalls over 1 s, and roughly half the tail latency for commands and audio.
 - **Outages:** Sessions survived outages under 30 s, but decisions made during an outage reached the Mac in a burst on recovery, up to 10 s late. The engine now stops making decisions after 1 s without audio. Longer outages require the client to reconnect. The server now lets new sessions displace old ones that have stopped receiving audio and closes sessions that never connect.
-- **Hardware verification: 12/12 checks passed.** The real OpenDive client on an InstaBox Mac connected to the cloud server over the public internet. We verified three tasks by checking their results on the Mac, plus user takeover, speech, and automatic reconnection after a 41 s outage (2.8 s after we lifted the block). Median command round-trip time was 114 ms. We reused the morning's unexpired Mac lease rather than opening a new one. Any additional charges are pending invoice confirmation.
+- **Hardware verification: 12/12 checks passed.** The real OpenDive client on a rented Mac connected to the cloud server over the public internet. We verified three tasks by checking their results on the Mac, plus user takeover, speech, and automatic reconnection after a 41 s outage (2.8 s after we lifted the block). Median command round-trip time was 114 ms. We reused the morning's unexpired Mac lease rather than opening a new one. Any additional charges are pending invoice confirmation.
 - **Not covered:** TURN, error correction for lost audio packets, and a public-internet run with a model to check the engine's outage protection (automated tests only). We documented the changes needed for GPU deployment (Section 8) but did not start a GPU machine.
 
 ## 2. How the previous hardware test connected
 
-In the 12-18 InstaBox hardware test (macverify), the server and client ran on **the same Mac**. `run.sh` started `macverify.serve --port 8080`, and the client connected to `http://127.0.0.1:8080/realtime/sd`. The server log showed that ICE selected the candidate pair `192.0.2.1 → 192.0.2.1` (the Mac's own address at both ends). **No public internet, no NAT, no TLS.** All previous scorecards (eval1 and others) also ran the client, desktop, and model on one machine. The statement in STATUS that “the Mac is behind NAT, outbound UDP works, the server needs publicly reachable UDP or TURN, and latency is unmeasured” was an inference at the time. This round was the first actual measurement.
+In the 12-18 hardware test on a rented Mac (macverify), the server and client ran on **the same Mac**. `run.sh` started `macverify.serve --port 8080`, and the client connected to `http://127.0.0.1:8080/realtime/sd`. The server log showed that ICE selected the candidate pair `<Mac address> → <Mac address>` (the Mac's own address at both ends). **No public internet, no NAT, no TLS.** All previous scorecards (eval1 and others) also ran the client, desktop, and model on one machine. The statement in STATUS that “the Mac is behind NAT, outbound UDP works, the server needs publicly reachable UDP or TURN, and latency is unmeasured” was an inference at the time. This round was the first actual measurement.
 
 ## 3. Architecture
 
@@ -38,14 +38,14 @@ Mac client ──HTTPS 443──▶ Caddy (Let's Encrypt IP certificate) ──�
 
 ## 4. Measurement method
 
-**Machines (staging project, all e2-standard-4 with 4 vCPUs):**
+**Machines (server and client 1: e2-standard-4 with 4 vCPUs):**
 
 | Role | Machine | Location | Round trip to server (measured by RTCP) |
 | --- | --- | --- | --- |
-| Server | lab-net-a | europe-west4-a (Netherlands, same zone as lab-gpu-a) | — |
-| Client 1 | lab-net-b | us-east4-c (Virginia, US, the owner's time zone) | About 89–91 ms |
-| Client 2 | Local machine (not in staging) | us-west1-b (Oregon, US), private address only, outbound via Cloud NAT | About 139 ms |
-| Same-machine direct connection | A second probe server on lab-net-a; client connects to 127.0.0.1, no TLS, no public address advertised | — | About 2 ms |
+| Server | Server VM | Netherlands (same zone as the GPU machine) | — |
+| Client 1 | Client VM | Virginia, US | About 89–91 ms |
+| Client 2 | Local machine | Oregon, US; private address only, outbound via Cloud NAT | About 139 ms |
+| Same-machine direct connection | A second probe server on the server VM; client connects to 127.0.0.1, no TLS, no public address advertised | — | About 2 ms |
 
 A deny rule between the two measurement machines (`opendive-net-deny-internal-udp`) ensured that media crossed the public internet rather than the private VPC. The local machine, behind Cloud NAT with only host candidates, gave us a real client-behind-NAT case. It connected directly.
 
@@ -60,15 +60,15 @@ A deny rule between the two measurement machines (`opendive-net-deny-internal-ud
 
 ## 5. Results
 
-Raw data is in `/home/user/workspace/gpu-lab/net/results/` (one JSON file per run, with per-frame and per-command records). `server/tools/netprobe/table.py` generated the tables. Each row below represents a 60 s run (about 860 frames, 280 commands, and 3000 audio packets). The probe server used a scripted backend with no model, **on a CPU machine with no GPU involved**.
+Raw data is in `<workspace>/net/results/` (one JSON file per run, with per-frame and per-command records). `server/tools/netprobe/table.py` generated the tables. Each row below represents a 60 s run (about 860 frames, 280 commands, and 3000 audio packets). The probe server used a scripted backend with no model, **on a CPU machine with no GPU involved**.
 
 ### 5.1 Clean links: overhead of the public internet (before the fixes, `726bafc`/`21bde8d`; the fixes did not affect clean links and the numbers stayed the same)
 
 | Path | Round trip (RTCP, ms) | Signaling: TLS handshake complete / answer received / data channel open (ms) | Video: capture to server availability, median/p95 (ms) | Audio: capture to server availability, median/p95 (ms) | Command round trip, median/p95 (ms) |
 | --- | --- | --- | --- | --- | --- |
-| Same-machine direct (lab-net-a loopback, no TLS) | 2 | — / 103 / 152 | 25 / 36 | 68 / 70 | 1 / 6 |
-| US East → Netherlands (lab-net-b → lab-net-a) | 89 | 184 / 378 / 845 | 59 / 66 | 110 / 111 | 89 / 94 |
-| US West behind Cloud NAT → Netherlands (local machine → lab-net-a) | 139 | 282 / 519 / 1228 | 103 / 145 | 132 / 151 | 136 / 150 |
+| Same-machine direct (server VM loopback, no TLS) | 2 | — / 103 / 152 | 25 / 36 | 68 / 70 | 1 / 6 |
+| US East → Netherlands (client VM → server VM) | 89 | 184 / 378 / 845 | 59 / 66 | 110 / 111 | 89 / 94 |
+| US West behind Cloud NAT → Netherlands (local machine → server VM) | 139 | 282 / 519 / 1228 | 103 / 145 | 132 / 151 | 136 / 150 |
 
 Connection setup times (clean links, one sample per run): in 13 runs from US East to the Netherlands, median time to data channel open was 845 ms (793–1231). In 8 runs from US West behind NAT to the Netherlands, the median was 1273 ms (1184–1505). The 1 same-machine run took 152 ms. We discarded one additional signaling sample that hung after an SSH disconnect.
 
@@ -163,15 +163,15 @@ Before: `21bde8d`. After: `6660edb` (all fixes, 400 ms data channel retransmissi
 `server/tools/macverify/public.sh` (one local command; renting a Mac requires approval and costs about $12 or more):
 
 1. Server: `net.sh up` (start the machine and wait for HTTPS) → `net.sh push` (deploy the current commit) → `net.sh mode macverify.serve --record ... --media-log 5` (the macverify server: an empty script plus `/macverify/*` test endpoints, which also require the token).
-2. Rental: `remote.py create` (InstaBox `macos` template, accepting the 24-hour minimum lease) → `wait`. On exit, the script calls `delete` regardless of success or failure, then reads the lease and charges for the month into `lease.json`.
-3. Upload `macos/` and `server/tools/macverify/` (`git archive`). Upload the token as a file to `~/.opendive-token` on the Mac (0600). The token never appears in exec commands because InstaBox saves exec history.
+2. Rental: `remote.py create` (the provider's `macos` template, accepting the 24-hour minimum lease) → `wait`. On exit, the script calls `delete` regardless of success or failure, then reads the lease and charges for the month into `lease.json`.
+3. Upload `macos/` and `server/tools/macverify/` (`git archive`). Upload the token as a file to `~/.opendive-token` on the Mac (0600). The token never appears in exec commands because the provider saves exec history.
 4. On the Mac: `mac-public.sh setup` (cliclick, sox, BlackHole virtual audio device, skip onboarding, mute announcements) → `build-client.sh` (use the 26.5 SDK if only Command Line Tools are available) → `mac-public.sh start <SIGNALING_URL> ~/.opendive-token` (grant TCC permissions, launch the client with the development server variables, click Start, then click Allow on the first session's prompt to bypass the system window picker).
 5. Locally, `remote.py check` prints PASS/FAIL for each check and writes `report.json`. Checks cover the session and SDP (answer selects Constrained High H.264 `640c1f`), media (video resolution and 48 kHz audio), ping from the Mac to the server, basic commands (draw a label, move, clear, sleep), and **three tasks verified on the Mac**: click the desktop, create and name a folder, then verify with `test -d`; open TextEdit via Spotlight, type “OpenDive [public internet] ok 123” (brackets mark the English gloss of the two Chinese characters), and read it back with AppleScript; open Calculator, compute 12*34, copy the result, and check that `pbpaste` returns 408. Further checks cover command capture time after 30 s of a static screen, takeover (move the mouse with cliclick during command execution; the next command should be skipped), speech (`say` into the microphone via BlackHole, measuring the level received by the server), and **automatic reconnection after a 40 s outage** (use pf on the Mac to block UDP to the server, lift the block, wait for a new session, and send another command).
-6. Cleanup: stop the client, collect the client log, startup screenshot, server log (check for InvalidStateError), and event records, and calculate command round-trip times. Results go to `/home/user/workspace/gpu-lab/net/mac/<TIMESTAMP>/`.
+6. Cleanup: stop the client, collect the client log, startup screenshot, server log (check for InvalidStateError), and event records, and calculate command round-trip times. Results go to `<workspace>/net/mac/<TIMESTAMP>/`.
 
 ### Hardware verification results (2026-12-18, code `375d93e`, scripted server backend, no model)
 
-**The real OpenDive client connected to the cloud server over the public internet for the first time: all 12 checks passed.** The InstaBox Mac ran macOS 26.6.2 (public egress in the US, 101 ms ping round trip to the Netherlands) and connected to `https://203.0.113.1/realtime/sd`:
+**The real OpenDive client connected to the cloud server over the public internet for the first time: all 12 checks passed.** The rented Mac ran macOS 26.6.2 (public egress in the US, 101 ms ping round trip to the Netherlands) and connected to `https://<server address>/realtime/sd`:
 
 | Check | Result |
 | --- | --- |
@@ -187,9 +187,9 @@ Before: `21bde8d`. After: `6660edb` (all fixes, 400 ms data channel retransmissi
 | Speech | `say` fed the microphone via BlackHole; the server received an RMS level of 2656 |
 | Reconnection after outage | pf on the Mac blocked UDP to the server for 41 s. The client detected connection failure and reconnected automatically. A new session was usable **2.8 s** after the block was lifted, and the command succeeded. The server closed the session from the reconnect attempt during the block after 30 s (fix from this round, Section 6, `c60cc2c`). No InvalidStateError in the logs |
 
-Verification exposed a missing server timeout for **sessions that never connect**. During the first hardware run, a reconnect attempt while UDP was blocked left a session in ICE checks for over 4 minutes, holding a media port. We fixed this in Section 6. We also committed four script fixes: InstaBox now requires Idempotency-Key for creation, exec has a 600 s limit so long jobs need background execution and polling, immediate deletion requires `now=true`, and `mac-public.sh` looked up the application path before compilation and failed.
+Verification exposed a missing server timeout for **sessions that never connect**. During the first hardware run, a reconnect attempt while UDP was blocked left a session in ICE checks for over 4 minutes, holding a media port. We fixed this in Section 6. We also committed four script fixes: the provider now requires Idempotency-Key for creation, exec has a 600 s limit so long jobs need background execution and polling, immediate deletion requires `now=true`, and `mac-public.sh` looked up the application path before compilation and failed.
 
-**Lease and charges:** This sandbox (`m_agriuqyoznqqsiuxwdoyfdf65y`) was created at 17:46:20Z and deleted at 18:53:15Z (UTC) under the morning macverify run's unexpired Mac lease (lease 251, started at 09:51:04Z, billed through 12-19 09:51:04Z at $0.5/hour under the minimum term). **No new lease was opened.** The InstaBox API reported $4.07 in macOS charges for the month (8.15 Mac-hours, accruing hourly to the $12 minimum at lease end). The API indicated 0 additional charges for this run, pending confirmation on the invoice. Raw results are in `/home/user/workspace/gpu-lab/net/mac/run3/` (report.json, client log, server log and event records, screenshots, and speech audio).
+**Lease and charges:** This machine was created at 17:46:20Z and deleted at 18:53:15Z (UTC) under the morning macverify run's unexpired Mac lease (started at 09:51:04Z, billed through 12-19 09:51:04Z at $0.5/hour under the minimum term). **No new lease was opened.** The provider's API reported $4.07 in macOS charges for the month (8.15 Mac-hours, accruing hourly to the $12 minimum at lease end). The API indicated 0 additional charges for this run, pending confirmation on the invoice. Raw results are in `<workspace>/net/mac/run3/` (report.json, client log, server log and event records, screenshots, and speech audio).
 
 ## 8. GPU deployment considerations
 
@@ -198,12 +198,12 @@ Verification exposed a missing server timeout for **sessions that never connect*
 3. **Backend settings:** New machines default to `--backend protocol`, which sends no actions. Running the native model requires GPU dependencies in the service's Python environment and explicit selection of a trusted local model and training export. See the [deployment instructions](../../server/tools/deploy/README.md).
 4. **Concurrency limit:** The native service runs only one session at a time per process. At capacity, an old session that has received no audio for over 5 s yields its slot so the client can reconnect after changing networks.
 5. **Model ports:** The model runs inside the `sd_server` process. No additional model port needs to be opened.
-6. **Region:** The example GPU machine is in the Netherlands. The measured round trip was about 90 ms from US East and about 140 ms from US West. Each action step adds one round trip (half for the image upload and half for the command download). For US users, use the same GPU model in us-central1 or a GPU in the eastern US.
+6. **Region:** The example GPU machine is in the Netherlands. The measured round trip was about 90 ms from US East and about 140 ms from US West. Each action step adds one round trip (half for the image upload and half for the command download). For US users, use the same GPU model in the central US or a GPU in the eastern US.
 7. **Shutdown:** After using the GPU machine, stop it with `net.sh down`. Its public IP will change on the next boot. The client needs the new address from `net.sh url` (a fixed address requires reserving a static IP or using a domain, subject to separate approval).
 
 ## 9. Machines, costs, and firewall rules
 
-- lab-net-a (europe-west4-a, e2-standard-4) and lab-net-b (us-east4-c, e2-standard-4) were created for this round. Both were stopped at the end (TERMINATED, disks retained).
+- The server VM and the client VM (both e2-standard-4) were created for this round. Both were stopped at the end (TERMINATED, disks retained).
 - Firewall rules (all retained, only for the `opendive-net` network tag): `opendive-net-signaling` (ingress, tcp:443, 0.0.0.0/0), `opendive-net-media` (ingress, udp:50000-50099, 0.0.0.0/0), `opendive-net-deny-internal-udp` (ingress, deny udp, source 10.128.0.0/9, priority 1000, for measurement only).
 - No GPU machines, other machines, other projects, or production systems were touched. No DNS changes.
 - Tests: the full suite on branch `net` had 563 passes and 1 skip (533 existing tests, 30 new). Under high machine load, two `test_cascade_e2e` tests and clock-related tests in `test_media` fail intermittently. The failures also reproduced on sd-server (1 failure in 4 runs of the same test, and failures in all 3 runs), independent of this branch.

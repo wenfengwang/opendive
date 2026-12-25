@@ -50,7 +50,7 @@ def run_text(backend, page, speech: np.ndarray, silence_after: int = 3) -> dict:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("out")
-    parser.add_argument("--clips", default="/home/user/work/trackF/clips")
+    parser.add_argument("--clips", default=str(Path.home() / "work/trackF/clips"))
     parser.add_argument("--limit", type=int, default=24)
     args = parser.parse_args()
     clips = Path(args.clips)

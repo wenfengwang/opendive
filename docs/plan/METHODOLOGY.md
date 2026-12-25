@@ -1,5 +1,7 @@
 # OpenDive Research Methodology
 
+[#43](https://github.com/wenfengwang/opendive/issues/43) sets the current route, models and stages. Where this page differs, #43 applies.
+
 **Small models tell us whether the method works. Midsize models tell us whether it preserves their intelligence. Large models tell us what we can ultimately achieve.**
 
 [Our goal](PRINCIPLES.md) is to match OpenAI SkyDive at operating a computer by voice in real time, using only open-source technology and our own framework for testing, training and inference. You shouldn't have to plan the whole task, explain it in full and then wait for the computer to act. As you watch things change on the screen, you can add instructions, change your mind or call a halt at any time.
@@ -18,9 +20,7 @@ All three stages focus on native full duplex and end-to-end computer use from da
 
 ## Stage 1: Teach the model to listen, watch and act at the same time
 
-**Model size: 2B–4B. Our first choice is Qwen3.5-4B. We'll compare it with Gemma 4 E4B, which natively accepts audio and images.**
-
-We're not trying to maximize intelligence yet. We use small models because we need to try different ideas repeatedly. A task as simple as opening Settings already exposes the hardest part of continuous interaction: **before you finish speaking, some actions are already clear enough to take and others aren't.**
+We're not trying to maximize intelligence yet. We start with simple tasks because we need to try different ideas repeatedly. A task as simple as opening Settings already exposes the hardest part of continuous interaction: **before you finish speaking, some actions are already clear enough to take and others aren't.**
 
 ### What do we need to solve?
 
@@ -49,9 +49,7 @@ If the next thing you say is “Yes, turn it on,” the model should continue. A
 
 ## Stage 2: Let the model complete real computer tasks on its own
 
-**Model size: 8B–14B. Our first choice is Qwen3.5-9B. We'll compare it with Gemma 4 12B.**
-
-A model can keep up every time you change your mind and still fail to finish the job. We use midsize models from the same families to answer a key question on harder tasks: **If a model can already solve complex tasks, will it still be as smart once we give it full-duplex capabilities?**
+A model can keep up every time you change your mind and still fail to finish the job. This stage answers a key question on harder tasks: **If a model can already solve complex tasks, will it still be as smart once we give it full-duplex capabilities?**
 
 ### What do we need to solve?
 
@@ -77,8 +75,6 @@ The model handles Microsoft's invoices first, then moves on to the other compani
 Here we need to distinguish two kinds of failure. In one, the original model couldn't do the task even with all the time it needed. In the other, it could do the task until we added continuous interaction. That's a capability we lost in the process. We can't hide that loss by switching to a bigger model.
 
 ## Stage 3: Match SkyDive in everyday use
-
-**Model size: 27B–35B or larger sparse models. Our first choice is Qwen3.8-27B. We'll compare it with Qwen4-35B-A3B on the same tasks and use UI-Mate-27B as a point of comparison specifically for computer use.**
 
 At this stage, we want to know how far we can go. In real work, you may not know what you want to do next until you see an intermediate result. The model has to solve hard problems and keep up with you the whole time it's thinking and acting.
 
@@ -111,4 +107,4 @@ In the end, three things matter equally: **response speed, task success rate and
 
 We want to develop a method for turning strong open-source base models into native full-duplex models for computer use. Along the way, we want to collect data from real interactions, build task environments and develop our own framework for testing, training and inference. We're not gradually training a small model into a large one. Nor can we assume that what works on one model will work on another.
 
-The research questions build on one another, but the work doesn't have to happen in sequence. While we test how well small models handle continuous interaction, it's worth comparing the capabilities of large models on real computer tasks. We can also start collecting data and building environments that all three stages can use. The models we've named are starting points and can change as we learn more. What matters is that we preserve the capabilities we've verified and stay clear about which problems remain unsolved.
+The research questions build on one another, but the work doesn't have to happen in sequence. While we test how well small models handle continuous interaction, it's worth comparing the capabilities of large models on real computer tasks. We can also start collecting data and building environments that all three stages can use. What matters is that we preserve the capabilities we've verified and stay clear about which problems remain unsolved.

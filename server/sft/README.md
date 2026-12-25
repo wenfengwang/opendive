@@ -1,6 +1,6 @@
 # LoRA SFT of MiniCPM-o 4.5 for the command language
 
-Scripts for the experiment in `docs/research/explore-e-sft.md`. Data, caches and weights live on `lab-gpu-d` under `/home/user/work/trackE/` and are not in the repository.
+Scripts for the experiment in `docs/research/explore-e-sft.md`. Data, caches and weights live on the GPU machine under `<workdir>/trackE/` and are not in the repository.
 
 Order of use:
 

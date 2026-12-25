@@ -1,6 +1,6 @@
 #!/bin/sh
 # usage: serve_vllm.sh NAME MODEL_DIR [vllm serve args...]  -- starts the server in the background and waits until it answers
-T=/home/user/work/trackD
+T=${T:-$HOME/work/trackD}
 name=$1; model=$2; shift 2
 cd $T
 export PATH=$T/venv_v/bin:$PATH VLLM_LOGGING_LEVEL=INFO

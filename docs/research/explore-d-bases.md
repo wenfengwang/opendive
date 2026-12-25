@@ -207,4 +207,4 @@ Nemotron 3 Nano Omni is not excluded: it is the second choice. It is fine in Eng
 
 ## Reproducing
 
-`server/tools/explore_d/` holds the harness. `suite.sh` lists every run in order; `run.sh` sets the paths of the layout used (venvs for MiniCPM-o and Gander with torch 2.8.0+cu128 and transformers 4.51.0, for Gemma and ROMA with transformers 5.27.1, for vLLM 0.35.0, and for Piper). `report.py` prints the tables above from the JSONL rows in `server/results/explore_d/`. Unit tests for the adapters run without a GPU (`tests/test_turn_backend.py`). On `lab-gpu-a` the weights stay under `/home/user/work/trackD/models/`.
+`server/tools/explore_d/` holds the harness. `suite.sh` lists every run in order; `run.sh` sets the paths of the layout used (venvs for MiniCPM-o and Gander with torch 2.8.0+cu128 and transformers 4.51.0, for Gemma and ROMA with transformers 5.27.1, for vLLM 0.35.0, and for Piper). `report.py` prints the tables above from the JSONL rows in `server/results/explore_d/`. Unit tests for the adapters run without a GPU (`tests/test_turn_backend.py`). On the GPU machine the weights stay under `<workdir>/trackD/models/`.

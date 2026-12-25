@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
-# The real OpenDive client on a rented InstaBox Mac against sd_server on the public staging VM (tools/deploy), end to end.
+# The real OpenDive client on a rented Mac against sd_server on the public cloud VM (tools/deploy), end to end.
 # Costs money: a Mac lease is at least 24 hours (about $12), so run it only with approval. The Mac is deleted when this
 # script exits, whatever happened, unless MACVERIFY_KEEP_ON_FAILURE is set and a step failed (then it deletes itself 6 h
-# after creation). MACVERIFY_REUSE=1 runs everything on the Mac already recorded in ~/.config/opendive-net/mac.json. Results go to $MACVERIFY_OUT (default /home/user/workspace/gpu-lab/net/mac/<time>).
+# after creation). MACVERIFY_REUSE=1 runs everything on the Mac already recorded in ~/.config/opendive-net/mac.json. Results go to $MACVERIFY_OUT (default ~/macverify-results/<time>).
 set -euo pipefail
 project="${OPENDIVE_PROJECT:?set the Google Cloud project ID}"
 vm="${OPENDIVE_VM:?set the server VM name}"
 here="$(cd "$(dirname "$0")" && pwd)"
 repo="$(git -C "$here" rev-parse --show-toplevel)"
 deploy="$repo/server/tools/deploy/net.sh"
-zone="${OPENDIVE_ZONE:-europe-west4-a}"
+zone="${OPENDIVE_ZONE:?set the server VM zone}"
 token_file="${OPENDIVE_TOKEN_FILE:-$HOME/.config/opendive-net/$vm.token}"
-out="${MACVERIFY_OUT:-/home/user/workspace/gpu-lab/net/mac/$(date -u +%Y%m%dT%H%M%SZ)}"
+out="${MACVERIFY_OUT:-$HOME/macverify-results/$(date -u +%Y%m%dT%H%M%SZ)}"
 remote() { python3 -I "$here/remote.py" "$@"; }
 mkdir -p "$out"
 

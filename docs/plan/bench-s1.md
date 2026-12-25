@@ -71,7 +71,7 @@ The last two are fixed waits in the closed-loop test client (`closed_loop.execut
 
 ## Test bench self-check
 
-Local machine (16 cores, no GPU, shared with other sessions), Xvfb at 1280x720, Chromium 159 (Playwright build), default parameters (64 pixels, one dot at a time, next dot immediately after a hit, 6-second lifetime, 60 seconds), English, seeds 1 to 3. Results directory: `/home/user/work/bench/res/s1` (outside the repo).
+Local machine (16 cores, no GPU, shared with other sessions), Xvfb at 1280x720, Chromium 159 (Playwright build), default parameters (64 pixels, one dot at a time, next dot immediately after a hit, 6-second lifetime, 60 seconds), English, seeds 1 to 3. Results directory: `<workdir>/bench/res/s1` (outside the repo).
 
 | Driver | Runs × duration | Targets shown (sample) | Hits | Misses | Still visible at end | Stray clicks | Mean ms | Median ms | p90 ms | Fastest ms | Hits per minute |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |

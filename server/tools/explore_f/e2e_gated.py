@@ -29,7 +29,7 @@ def main() -> None:
     parser.add_argument("scenario")
     parser.add_argument("index", type=int)
     parser.add_argument("--url", default="http://127.0.0.1:8000/v1")
-    parser.add_argument("--clips", default="/home/user/work/trackF/clips")
+    parser.add_argument("--clips", default=str(Path.home() / "work/trackF/clips"))
     args = parser.parse_args()
     cases = [c for c in scenarios.build(args.clips) if c["scenario"] == args.scenario]
     case = cases[args.index]

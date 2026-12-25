@@ -13,12 +13,12 @@ Raw outputs of the experiment described in `docs/research/explore-e-sft.md`. Wei
 | `raw/` | Per-case single-step runs (`base_eval`, `v1_eval`, `v3_eval`), `open_loop/` runs, training logs (`train_*_log.jsonl`), forgetting checks |
 | `scn/` | Closed-loop scenario reports (one JSON per cell) |
 
-Machine paths (`lab-gpu-d`, project `PROJECT_ID`, zone `us-central1-f`):
+Paths on the GPU machine:
 
 | What | Path |
 | --- | --- |
-| LoRA adapters | `/home/user/work/trackE/adapters/` (`v1_step1000`: command syntax and clicks; `v3_final`: v1 plus pauses and interrupts, 300 steps; `v3b_final`: v3 plus one-command-per-turn multi-step) |
-| Training checkpoints with optimizer state | `/home/user/work/trackE/runs/{v1,v3,v3b}/step-*` |
-| Data lists, frames, speech, embedding caches | `/home/user/work/trackE/data/`, `/home/user/work/trackE/cache/` (45 GB) |
-| Code copy | `/home/user/work/trackE/code/server/` |
-| Python environments | `/home/user/work/trackE/venv` (training, evaluation), `/home/user/work/trackE/venv_tts` (Kokoro) |
+| LoRA adapters | `<workdir>/trackE/adapters/` (`v1_step1000`: command syntax and clicks; `v3_final`: v1 plus pauses and interrupts, 300 steps; `v3b_final`: v3 plus one-command-per-turn multi-step) |
+| Training checkpoints with optimizer state | `<workdir>/trackE/runs/{v1,v3,v3b}/step-*` |
+| Data lists, frames, speech, embedding caches | `<workdir>/trackE/data/`, `<workdir>/trackE/cache/` (45 GB) |
+| Code copy | `<workdir>/trackE/code/server/` |
+| Python environments | `<workdir>/trackE/venv` (training, evaluation), `<workdir>/trackE/venv_tts` (Kokoro) |

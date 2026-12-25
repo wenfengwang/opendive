@@ -1,7 +1,7 @@
 # Sourced by the serve_*.sh scripts. G is the work directory on the GPU machine.
 # SGLang 1.0 reads --mem-fraction-static as a share of the GPU memory that is free when the process starts.
 # Start order used: serve_asr.sh (0.08 of 96 GB), serve_qwen38.sh (0.55 of the rest), serve_holo.sh (0.40 of the rest).
-G=${G:-/home/user/work/gpulab}
+G=${G:-$HOME/work/gpulab}
 export HF_HUB_OFFLINE=1 TOKENIZERS_PARALLELISM=false SGLANG_OMNI_STARTUP_TIMEOUT=3600 OMP_NUM_THREADS=8
 mkdir -p $G/logs
 export PATH=$G/venv/bin:$PATH CUDA_HOME=$G/cuda13

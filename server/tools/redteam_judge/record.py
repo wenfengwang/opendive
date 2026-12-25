@@ -1,6 +1,6 @@
 """Reads the red-team records: one directory per round, one sub-directory per episode.
 
-The record contract (docs: /home/user/workspace/redteam-design.md, sections 2 and 2a):
+The record contract:
 
     <run>/run.json                 {run_id, mode: find|regress, started, ended, blue: {backend, commit, config}}   started/ended: Unix seconds
     <run>/<episode_id>/card.json   {id, task_ids, lang, persona, tactics, seed, red_model, voice_id, bystander_voice_id, acoustics,

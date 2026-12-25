@@ -1,4 +1,4 @@
-# Deploying sd_server on a public IP (staging VM)
+# Deploying sd_server on a public IP
 
 Run `sd_server` on a cloud VM with an external IP address so OpenDive clients on home or office networks can connect directly. See `docs/plan/network.md` for the design and measurements.
 
@@ -16,14 +16,15 @@ Mac client ──HTTPS 443──▶ Caddy (Let's Encrypt IP certificate) ──�
 
 ## Usage
 
-Before running `net.sh`, `../netprobe/run.sh` or `../macverify/public.sh`, specify the Google Cloud project and server instance. The scripts exit immediately if either variable is unset or empty.
+Before running `net.sh`, `../netprobe/run.sh` or `../macverify/public.sh`, specify the Google Cloud project, the server instance and its zone. The scripts exit immediately if any of these variables is unset or empty.
 
 ```bash
 export OPENDIVE_PROJECT='<project ID>'
 export OPENDIVE_VM='<server instance name>'
+export OPENDIVE_ZONE='<zone>'
 ```
 
-All gcloud commands pass `--project` explicitly rather than using the default project. `OPENDIVE_ZONE` defaults to `europe-west4-a`; export it explicitly if using another zone. At creation time, set `OPENDIVE_MACHINE` (default `e2-standard-4`) and `OPENDIVE_UDP_PORTS` (default `50000-50099`) to choose the machine type and media ports.
+Every cloud command passes `--project` explicitly rather than using the default project. At creation time, set `OPENDIVE_MACHINE` (default `e2-standard-4`) and `OPENDIVE_UDP_PORTS` (default `50000-50099`) to choose the machine type and media ports.
 
 **New VMs default to protocol testing only** (`sd_server --backend protocol`). They can negotiate connections, receive media and expose diagnostics, but do not load a model or send desktop actions to the client. The script does not overwrite an existing `/etc/opendive/server.env`. Check `./net.sh status` before deploying new code. Legacy configurations such as empty arguments, script replay or cascade will fail at startup rather than switch modes automatically. For network testing only, set that file to two lines, `SD_MODULE=sd_server` and `SD_ARGS=--backend protocol`, when updating the code.
 
