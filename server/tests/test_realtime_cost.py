@@ -1,5 +1,7 @@
 import json
+import os
 import random
+import sys
 import threading
 from itertools import count, pairwise
 from types import SimpleNamespace
@@ -16,12 +18,12 @@ from test_native_format import ByteTokenizer
 
 from desktops.voice import RATE, Clip
 from process_scoring.tasks import TASKS as TALKING
-from realtime_cost.__main__ import claimed, known_tasks, most_actions, reference
+from realtime_cost.__main__ import claimed, known_tasks, main, most_actions, reference
 from realtime_cost.ask import CONDITIONS, DONE, IMAGE, OPEN_THOUGHT, RULES, SOUND, messages, read, split_thought, written_actions
 from realtime_cost.episodes import LIVE_LIMIT_SECONDS, WAIT_SECONDS, Ending, in_real_time, off_by, one_at_a_time, trained
 from realtime_cost.live import Live, Writer
 from realtime_cost.model import Model, ModelFailed, work
-from realtime_cost.score import gap, interval, load, report
+from realtime_cost.score import AGAIN, CUT_SHORT, NO_EFFECT, NOTHING, TOO_EARLY, WRONG_LATER, WRONG_START, gap, interval, load, report, wrong_turn
 
 FIRST, SECOND = '{"CLICK":[54,426]}', '{"CLICK":[855,247]}'
 
@@ -272,40 +274,108 @@ def test_a_run_belongs_to_one_process_and_an_unfinished_one_starts_again(tmp_pat
         assert not mine and (folder / "result.json").exists()
 
 
-def finished(folder, task, condition, success, *answers, **more):
+HERE, CLOSE_BY, ELSEWHERE = '{"CLICK":[100,100]}', '{"CLICK":[108,95]}', '{"CLICK":[500,500]}'
+
+
+def act(action, useful=True, **more):
+    return {"kind": "action", "action": action, "useful": useful, "written": 1, "exact": True, **more}
+
+
+@pytest.mark.parametrize("acts, stop, turn", [
+    ([], "silent", NOTHING),
+    ([act(HERE, False), act(ELSEWHERE)], "finish", WRONG_START),
+    ([act(HERE), act(ELSEWHERE, False)], "finish", WRONG_LATER),
+    ([act(HERE), act(CLOSE_BY, False)], "action limit", AGAIN),
+    ([act(HERE), act(CLOSE_BY), act(HERE)], "action limit", NO_EFFECT),
+    ([act('{"TYPE":"a"}'), act('{"TYPE":"b"}'), act('{"PRESS":"enter"}')], "silent", CUT_SHORT),
+    ([act(HERE)], "finish", TOO_EARLY),
+])
+def test_a_failed_run_is_counted_where_it_first_went_wrong(acts, stop, turn):
+    assert wrong_turn(acts, stop) == turn
+
+
+def finished(folder, task, condition, states, *steps, stop="finish", spoken=()):
+    """A run in which each step takes a second. A step is a pair: the picture the model was given, if any, and how its answer was read."""
     run = folder / f"{task}-{condition}"
     run.mkdir(parents=True)
-    (run / "result.json").write_text(json.dumps({"task": task, "condition": condition, "success": success, "stop": "finish", "actions": 1, "answers": len(answers), **more}))
-    (run / "answers.jsonl").write_text("".join(json.dumps(answer) + "\n" for answer in answers))
+    (run / "result.json").write_text(json.dumps({"task": task, "condition": condition, "success": False, "stop": stop}))
+    (run / "answers.jsonl").write_text("".join(json.dumps({"step": n, **row}) + "\n" for n, (_, row) in enumerate(steps)))
+    log = eventlog.Recorder(run / f"{run.name}.jsonl", episode="1", task=task, agent="script", err=0.02)
+    for t, done in states:
+        log.write("state", t, value={"done": done})
+    for end in spoken:
+        log.write("user.word", end - 0.5, end=end, text="word", line="1")
+    for n, (picture, row) in enumerate(steps):
+        if picture:
+            (run / f"screen-{n}.png").write_text(picture)
+        log.write("model.step", n, id=n, end=n + 0.5, **({"screens": [n]} if picture else {}))
+        if row.get("kind") == "action":
+            log.write("action.requested", n + 0.5, action=f"cmd_{n}", command={}, step=n)
+    log.close()
 
 
-def test_the_report_keeps_unusable_answers_and_near_misses_apart(tmp_path):
-    right = {"kind": "action", "action": FIRST, "useful": True, "off_by": 0, "written": 1, "exact": True}
-    near, far = ({**right, "useful": False, "off_by": pixels} for pixels in (12.0, 300.0))
-    talk = {"kind": "talk", "action": None, "written": 0, "exact": False}
-    finished(tmp_path, "mail_star_en", "typed", True, right)
-    finished(tmp_path, "mail_star_zh", "typed", True, talk, right)
-    finished(tmp_path, "mail_reply_en", "typed", False, {**near, "written": 3})
-    finished(tmp_path, "mail_reply_zh", "typed", False, {**far, "exact": False}, right, {**right, "useful": False, "done": True}, right)
-    for name, acted in (("mail_star_en", 1.9), ("mail_star_zh", 2.1), ("mail_reply_en", None), ("mail_reply_zh", None)):
-        finished(tmp_path, name, "live", False, {"late": 0.2}, {**talk, "late": 0.6}, stop="talk", actions=0)
-        log = eventlog.Recorder(tmp_path / f"{name}-live" / f"{name}-live.jsonl", episode="1", task=name, agent="script", err=0.02)
-        for end in (1.0, 2.0):
-            log.write("user.word", end - 0.5, end=end, text="word", line="1")
-        if acted:
-            log.write("action.requested", acted, action="cmd_1", command={"type": "computer.release"})
-        log.close()
-    finished(tmp_path, "ceiling1-freight-a-en", "typed", True, right)
-    found = report(load(tmp_path, reference()))
-    typed, live = found["tasks"]["typed"], found["tasks"]["live"]
-    assert (typed["done"]["mean"], typed["language"], typed["length"]) == (0.5, {"en": "1 of 2", "zh": "1 of 2"}, {"1 action": "2 of 2", "4 or more actions": "0 of 2"})
-    assert (typed["first action right"]["mean"], typed["wrong first clicks"], typed["of them within 20 pixels"]) == (0.5, 2, 1)
-    assert (typed["done at some point"]["mean"], typed["the same action three times or more"]) == (0.75, 1)
-    assert (typed["answers"], typed["with several actions"], typed["in another form"]) == ({"action": 7, "talk": 1}, 1, 1)
-    assert (live["first action right"]["mean"], live["answers"], live["seconds late"]) == (0, {"talk": 4}, {"median": 0.4, "95%": 0.6, "most": 0.6})
-    assert live["acted before the user had finished"] == 1 and "acted before the user had finished" not in typed
-    assert found["gaps"]["typed to live"]["done"]["mean"] == -0.5
-    assert found["locked tasks"] == {"typed": "1 of 1"}
+CHECKED = dict.fromkeys(reference(), SimpleNamespace(done=lambda obs: obs.state["done"]))
+
+
+def figures(text):
+    """The rows of the first table by name, each with one cell for each setup."""
+    return {name: cells for name, *cells in ([cell.strip(" *") for cell in line.strip("|").split("|")] for line in text.split("\n\n")[0].splitlines())}
+
+
+def test_the_table_shows_how_runs_failed(tmp_path):
+    near, far = act(HERE, False, off_by=12.0), act(HERE, False, off_by=300.0)
+    talk = {"kind": "talk", "written": 0, "exact": False}
+    finished(tmp_path, "mail_star_en", "typed", [(0, False), (0.6, True)], ("a", act(HERE)), ("b", {"kind": "finish", "useful": True, "written": 1, "exact": True}))
+    finished(tmp_path, "mail_star_zh", "typed", [(0, False)], ("a", talk), ("a", {**far, "exact": False, "written": 3}), stop="talk")
+    finished(tmp_path, "mail_reply_en", "typed", [(0, False)], ("a", near), stop="crash")
+    finished(tmp_path, "mail_star_en", "live", [(0, False), (2.6, True), (4.6, False)], ("a", {"late": 0.1}), (None, {**act(HERE), "late": 0.1}), ("b", {**act(ELSEWHERE), "late": 0.1}),
+             ("c", {"late": 0.1}), ("d", {**act(CLOSE_BY, False), "late": 1.2}), ("d", {**act(HERE, False), "late": 0.1}), stop="action limit", spoken=(1.0, 2.0))
+    finished(tmp_path, "mail_reply_en", "live", [(0, False)], ("a", {**near, "late": 0.1}), spoken=(0.2,))
+    finished(tmp_path, "ceiling1-freight-a-en", "live", [(0, True)], ("a", {"late": 0.1}), stop="silent")
+    runs = load(tmp_path, reference(), CHECKED)
+    text = report({name: [run for run in runs if run["condition"] == name] for name in ("typed", "live")})
+    found = figures(text)
+    assert found["Tasks"] == ["3", "2"]
+    assert [cell[:9] for cell in found["Done"]] == ["1 = 33% (", "0 = 0% (0"]
+    assert (found["English"], found["Mandarin"], found["1 action"]) == (["1 of 2", "0 of 2"], ["0 of 1", "0 of 0"], ["1 of 2", "0 of 1"])
+    assert [cell[:7] for cell in found["First action right"]] == ["1 = 33%", "1 = 50%"]
+    assert found["Wrong first clicks within 20 pixels"] == ["1 of 2", "1 of 1"]
+    assert found["Acts before the user has finished"] == ["–", "1"]
+    assert found["Does the same thing 3 times or more"] == ["0", "1"]
+    assert found["Says it has finished when it hasn't"] == ["0", "1"]
+    assert [cell[:7] for cell in found["Had done the task at some moment"]] == ["1 = 33%", "1 = 50%"]
+    assert found["New screens after that which led to another action"] == ["0 of 1 = 0%", "1 of 2 = 50%"]
+    assert (found["Acts again after that"], found["Spoils it after that"]) == (["0", "1"], ["0", "1"])
+    assert (found[f"Fails: {WRONG_START}"], found[f"Fails: {WRONG_LATER}"], found["Crashes"]) == (["1", "1"], ["0", "1"], ["1", "0"])
+    assert (found["Answers with several actions"], found["Answers in another form than asked for"]) == (["1", "0"], ["1", "0"])
+    assert found["Runs with an answer more than 1 s late"] == ["–", "1"]
+    assert found["Locked tasks done"] == ["0 of 0", "1 of 1"]
+    assert text.splitlines()[-1].split(" | ")[2:4] == ["2", "-50.0 points (-100.0 to +0.0)"]
+    assert text.splitlines()[-1].endswith("| 0 | 1 | 0 |")
+
+
+MODEL = """import json, sys
+from multiprocessing.connection import Client
+from pathlib import Path
+started = Path(sys.argv[1])
+if started.exists():
+    for link in [Client(path, "AF_UNIX") for path in sys.argv[2:]]:
+        link.send_bytes(json.dumps({"name": "script", "settings": {}}).encode())
+started.write_text(" ".join(sys.argv[2:]))
+"""
+
+
+def test_one_command_starts_everything_again_after_a_failure_and_prints_the_table(tmp_path, monkeypatch, capsys):
+    out, started = tmp_path / "runs", tmp_path / "started"
+    finished(out, "mail_star_en", "live-trained", [(0, False), (0.6, True)], ("a", {**act(HERE), "late": 0.1}))
+    monkeypatch.setenv("PYTHONPATH", os.pathsep.join(sys.path))
+    monkeypatch.setattr("realtime_cost.__main__.LAST_RUN_SECONDS", 1)
+    monkeypatch.setattr("realtime_cost.__main__.known_tasks", lambda: CHECKED)
+    monkeypatch.setattr(sys, "argv", ["realtime_cost", "run", str(out), "--clips", str(tmp_path), "--task", "mail_star_en", "--sessions", "2",
+                                      "--", sys.executable, "-c", MODEL, str(started), "{links}"])
+    main()
+    assert len(started.read_text().split()) == 2
+    assert figures(capsys.readouterr().out)["Done"][0].startswith("1 = 100%")
 
 
 def test_the_interval_treats_both_languages_as_one_sample():

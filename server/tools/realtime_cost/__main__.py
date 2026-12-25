@@ -2,9 +2,12 @@
 
 import argparse
 import json
+import os
+import subprocess
+import sys
 import time
 import traceback
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from fcntl import LOCK_EX, LOCK_NB, flock
 from functools import cache
@@ -16,6 +19,9 @@ import numpy as np
 from .ask import CONDITIONS, seed_for
 
 FIRST_BATCH = Path(__file__).with_name("first_batch.tsv")
+LINKS = "{links}"
+STARTS = 5
+LAST_RUN_SECONDS = 60
 
 
 def reference() -> dict[str, int]:
@@ -135,10 +141,61 @@ def tasks(args: argparse.Namespace) -> None:
                 print(json.dumps(row, ensure_ascii=False), flush=True)
 
 
-def score(args: argparse.Namespace) -> None:
+def logged(command: Sequence[str], path: Path) -> subprocess.Popen[bytes]:
+    with open(path, "ab") as log:
+        return subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT)
+
+
+def attempt(args: argparse.Namespace) -> bool:
+    """Starts the desktops of every session and then the model. False if one of them broke down before all tasks were done."""
+    links, logs = (args.out / "links").resolve(), args.out / "logs"
+    for folder in (links, logs):
+        folder.mkdir(parents=True, exist_ok=True)
+    options = ["--clips", str(args.clips)] if args.clips else []
+    options += [word for name in args.condition or ("live-trained",) for word in ("--condition", name)]
+    options += [word for name in args.task or () for word in ("--task", name)]
+    sockets, sessions = [links / f"{os.getpid()}-{n}" for n in range(args.sessions)], []
+    try:
+        for socket in sockets:
+            socket.unlink(missing_ok=True)
+            sessions.append(logged([sys.executable, "-m", "realtime_cost", "tasks", str(socket), str(args.out), *options], logs / f"{socket.name}.log"))
+        for socket, session in zip(sockets, sessions):
+            while not socket.exists():
+                if session.poll() is not None:
+                    raise SystemExit(f"a session ended before the model started, see {logs / socket.name}.log")
+                time.sleep(0.1)
+        command = [word for part in args.model for word in (map(str, sockets) if part == LINKS else (part,))]
+        logged(command, logs / f"{os.getpid()}-model.log").wait()
+        return not any([session.wait(LAST_RUN_SECONDS) for session in sessions])
+    except subprocess.TimeoutExpired:
+        return False
+    finally:
+        for session in sessions:
+            session.terminate()
+            session.wait()
+
+
+def run(args: argparse.Namespace) -> None:
+    if LINKS not in args.model:
+        raise SystemExit(f"the command for the model has no {LINKS}, which stands for the socket files")
+    if not any(attempt(args) for _ in range(STARTS)):
+        raise SystemExit(f"stopped after {STARTS} starts, see {args.out / 'logs'}. The same command goes on from here")
+    show([args.out])
+
+
+def show(folders: Sequence[Path]) -> None:
     from .score import load, report
 
-    print(json.dumps(report(load(args.out, reference())), ensure_ascii=False, indent=1))
+    if len({folder.name for folder in folders}) < len(folders):
+        raise SystemExit("the folders need different names, because the names are the columns of the table")
+    setups = {}
+    for folder in folders:
+        runs = load(folder, reference(), known_tasks())
+        conditions = [name for name in CONDITIONS if any(run["condition"] == name for run in runs)]
+        for name in conditions:
+            title = [folder.name] * (len(folders) > 1 or len(conditions) == 1) + [name] * (len(conditions) > 1)
+            setups[", ".join(title)] = [run for run in runs if run["condition"] == name]
+    print(report(setups) if setups else "no finished runs")
 
 
 def main() -> None:
@@ -166,9 +223,18 @@ def main() -> None:
     p.add_argument("--minutes", type=float, default=1e9, help="start no new run after this time")
     p.set_defaults(run=tasks)
 
-    p = parts.add_parser("score", help="report on the finished runs in a folder")
+    p = parts.add_parser("run", help="do all of this with one model: its desktops, the model itself, and the table")
     p.add_argument("out", type=Path)
-    p.set_defaults(run=score)
+    p.add_argument("--clips", type=Path, help="what python -m voices.speak wrote")
+    p.add_argument("--condition", action="append", choices=CONDITIONS, help="live-trained if there is none")
+    p.add_argument("--task", action="append", help="instead of the first batch")
+    p.add_argument("--sessions", type=int, default=1, help="how many desktops the model works on at once")
+    p.add_argument("model", nargs="+", help=f"after --, the command that starts the model. {LINKS} stands for the socket files, one for each session")
+    p.set_defaults(run=run)
+
+    p = parts.add_parser("score", help="the table for finished runs, with a column for each folder and condition")
+    p.add_argument("out", type=Path, nargs="+")
+    p.set_defaults(run=lambda args: show(args.out))
 
     args = parser.parse_args()
     args.run(args)

@@ -88,23 +88,24 @@ python -m native_eval model "$MODEL_DIR" runs/first/link --checkpoint runs/first
 # The requests as speech, each in another person's voice.
 python -m realtime_cost lines > requests.jsonl
 python -m voices.speak requests.jsonl CLIPS
-# The desktops. This makes the socket file and waits for the model.
-python -m realtime_cost tasks runs/cost/link runs/cost/tasks --clips CLIPS --condition typed-think --condition typed --condition spoken
-# The model, in another terminal. For live, both commands run again: --condition live above and --live here.
-python -m realtime_cost model "$MODEL_DIR" runs/cost/link
-# A trained model.
-python -m realtime_cost tasks runs/trained/link runs/trained/tasks --clips CLIPS --condition live-trained
-python -m native_eval model "$MODEL_DIR" runs/trained/link --checkpoint runs/first/final
-# The scores.
-python -m realtime_cost score runs/cost/tasks
+# A trained model does all tasks. At the end comes a table with its scores and how its runs failed.
+python -m realtime_cost run runs/trained --clips CLIPS -- python -m native_eval model "$MODEL_DIR" {links} --checkpoint runs/first/final
+# The base model. For live it needs a process of its own.
+python -m realtime_cost run runs/base --clips CLIPS --condition typed-think --condition typed --condition spoken -- python -m realtime_cost model "$MODEL_DIR" {links}
+python -m realtime_cost run runs/base --clips CLIPS --condition live -- python -m realtime_cost model "$MODEL_DIR" {links} --live
+# Both next to each other, and what changes from one to the other.
+python -m realtime_cost score runs/base runs/trained
 ```
 
 - [`first_batch.tsv`](tools/realtime_cost/first_batch.tsv) has the tasks in the order they run and the number of actions of the reference solution. A run is over when the model says it has finished, after three times as many actions (at least 6, at most 24), after three answers in a row without an action, or in live after ten seconds without one.
-- `--task` runs other tasks than the first batch, among them those of [`process_scoring`](tools/process_scoring/README.md), in which the user goes on talking while the model works.
-- To use several GPUs, start one pair for each, all with the same folder for the tasks and a socket file of their own. Together they do every run once. A run that was interrupted starts again.
-- Compare live runs only if the model kept up: `seconds late` in the scores should stay under one second. That takes a GPU and CPU cores that nothing else uses, and for a trained model one session per GPU.
-- The scores come with 95% intervals. What the application's own state is at the end decides, also after a limit. A crash counts as not done.
-- `done at some point` also counts runs that had done the task and then went on and spoilt it. The difference to `done` is what a model loses because it doesn't stop.
+- `run` starts the desktops first and then the command after `--`, with the socket files it has made in place of `{links}`. If the model dies, everything starts again, at most five times. What is finished stays, and the same command also goes on after a stop. To use several GPUs, start it once for each, all with the same folder.
+- `--sessions` is the number of desktops at once. The model gets one socket file for each, so more than one needs a model process that can serve several.
+- `tasks` and `model` are the two halves of `run`, to start them in two places.
+- `--task` runs other tasks than the first batch, among them those of [`process_scoring`](tools/process_scoring/README.md), in which the user goes on talking while the model works. The table leaves them out.
+- Compare live runs only if the model kept up. The table counts the runs in which an answer came more than a second late. To avoid that, the model needs a GPU and CPU cores that nothing else uses.
+- The last state in each log decides, also after a limit, and `score` judges it with the checks as they are now. So a run from before a check was changed can still be compared. A crash counts as not done.
+- The scores come with 95% intervals. Each failed run is in one of the rows that begin with `Fails`: the place where it first left the right way.
+- The difference between `Had done the task at some moment` and `Done` is what a model loses because it doesn't stop.
 
 ### Closed-loop desktop evaluation
 
