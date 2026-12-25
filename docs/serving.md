@@ -44,6 +44,7 @@ The model always writes its first choice. For letting it practice, `Engine(servi
 - **Only what is new goes through the model.** Everything before stays in GPU memory for the whole session.
 - **Each token passes the [format's rules](design/model-format.md#what-the-program-around-the-model-does) before the model goes on from it.** So an action leaves as soon as it is complete, and what breaks the form never gets into the history. SGLang-Omni's own rules for the base model are not used.
 - **Screens are cut on the GPU.** The pixels are the same as from the base model's own code. A 1920x1080 screen takes 2 ms instead of 52.
+- **Only the pictures that changed are encoded again.** On our desktops, 54% of the pictures of a new 1920x1080 screen are the same as in the one before, pixel by pixel. All of them still go into the history.
 - **The LoRA is added to the weights while the model loads.** The service doesn't start if SGLang-Omni has loaded a decoder without it.
 - **The last layer runs in float32,** as in training.
 - **The base model can forget.** It was trained on short histories. `window=(8000, 6000)` drops the oldest seconds once a history is longer than 8,000 tokens, until 6,000 are left. A trained model doesn't need this.
