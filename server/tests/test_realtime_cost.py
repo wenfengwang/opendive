@@ -351,7 +351,7 @@ def test_the_table_shows_how_runs_failed(tmp_path):
     assert (found["Answers with several actions"], found["Answers in another form than asked for"]) == (["1", "0"], ["1", "0"])
     assert found["Runs with an answer more than 1 s late"] == ["–", "1"]
     assert found["Locked tasks done"] == ["0 of 0", "1 of 1"]
-    assert text.splitlines()[-1].split(" | ")[2:4] == ["2", "-50.0 points (-100.0 to +0.0)"]
+    assert text.splitlines()[-1].split(" | ")[2:5] == ["2", *["-50.0 points (-100.0 to +0.0)"] * 2]
     assert text.splitlines()[-1].endswith("| 0 | 1 | 0 |")
 
 

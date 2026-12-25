@@ -176,7 +176,7 @@ def against(before: Sequence[Run], after: Sequence[Run]) -> list[str]:
     """What changes from one setup to another, on the tasks that both ran."""
     tasks = {run["task"] for run in before} & {run["task"] for run in after}
     first, second = ({run["task"] for run in runs if run["done"]} & tasks for runs in (before, after))
-    changes = [change(before, after, key) for key in ("done", "first")] if tasks else ["–", "–"]
+    changes = [change(before, after, key) if tasks else "–" for key in ("done", "finished", "first")]
     return [str(len(tasks)), *changes, str(len(first & second)), str(len(first - second)), str(len(second - first))]
 
 
@@ -191,6 +191,6 @@ def report(setups: Mapping[str, Sequence[Run]]) -> str:
     columns = [column(runs, locked[name]) for name, runs in own.items()]
     parts = [table(["", *own], [[row, *(figures[row] for figures in columns)] for row in next(iter(columns), ())])]
     if len(own) > 1:
-        parts.append(table(["From", "To", "Tasks", "Done", "First action right", "Both did", "Only the first", "Only the second"],
+        parts.append(table(["From", "To", "Tasks", "Done", "Done, and the model says so", "First action right", "Both did", "Only the first", "Only the second"],
                            [[one, other, *against(own[one], own[other])] for one, other in combinations(own, 2)]))
     return "\n\n".join(parts)
