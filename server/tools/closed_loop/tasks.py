@@ -19,7 +19,9 @@ import unicodedata
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
+from .apps import App, EditorApp, FilesApp, WebApp
 from .executor import normalized_keys
+from .world import Snapshot
 
 Box = tuple[int, int, int, int]
 
@@ -81,38 +83,13 @@ Action = Click | Type | Key | Scroll | Drag | MoveTo | Release | Say
 
 
 @dataclass(frozen=True)
-class WebApp:
-    page: str
-    query: str = ""
-
-
-@dataclass(frozen=True)
-class EditorApp:
-    content: str = ""
-
-
-@dataclass(frozen=True)
-class FilesApp:
-    folders: tuple[str, ...]
-    path: tuple[str, ...] = ()
-    tree: tuple[tuple[str, tuple[str, ...]], ...] = ()
-    files: tuple[str, ...] = ("notes.txt",)
-
-    def listing(self, folder: str) -> tuple[str, ...]:
-        """What the file manager shows in `folder` (the root is `fm`), in its order: folders first, then files, by code point."""
-        if folder == "fm":
-            return tuple(sorted(self.folders)) + tuple(sorted(self.files))
-        return tuple(sorted(dict(self.tree).get(folder, ())))
-
-
-@dataclass(frozen=True)
 class Task:
     id: str
     spec: str
     lang: str
     tier: str
     utterance: str
-    app: WebApp | EditorApp | FilesApp
+    app: App
     done: Callable[[Obs], bool]
     next_actions: Callable[[Obs], list[Action]]
     window_ms: float | None = None
@@ -290,6 +267,21 @@ def _todo(lang: str) -> list[Task]:
 
 def icon_box(index: int) -> Box:
     return (160 + 94 * index, 92, 247 + 94 * index, 165)
+
+
+def to_obs(snap: Snapshot | None, app: App) -> Obs | None:
+    if snap is None:
+        return None
+    if isinstance(app, EditorApp):
+        rects = EDITOR_RECTS
+    elif isinstance(app, FilesApp):
+        shown = app.listing(snap.state["title"])
+        rects = {f"icon:{name}": icon_box(i) for i, name in enumerate(shown)}
+        if snap.state["target"] in shown:
+            rects["icon"] = icon_box(shown.index(snap.state["target"]))
+    else:
+        rects = screen_rects(snap.rects, snap.geom)
+    return Obs(snap.state, rects, snap.t, snap.vt)
 
 
 def _files(lang: str) -> Task:

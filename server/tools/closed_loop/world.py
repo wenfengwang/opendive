@@ -69,14 +69,17 @@ class WorldClock:
 
 
 class Snapshot:
-    __slots__ = ("t", "vt", "state", "rects", "geom")
+    """`t` is when the application was looked at, and `err` the time since the look before that."""
 
-    def __init__(self, t: float, vt: float, state: dict, rects: dict, geom: dict):
-        self.t, self.vt, self.state, self.rects, self.geom = t, vt, state, rects, geom
+    __slots__ = ("t", "vt", "state", "rects", "geom", "err")
+
+    def __init__(self, t: float, vt: float, state: dict, rects: dict, geom: dict, err: float = 0.0):
+        self.t, self.vt, self.state, self.rects, self.geom, self.err = t, vt, state, rects, geom, err
 
 
 class World:
-    def __init__(self, port: int = 0):
+    def __init__(self, port: int = 0, wall=time.time):
+        self.wall = wall
         self.clocks: dict[str, WorldClock] = {}
         self.history: dict[str, list[Snapshot]] = {}
         self.overlay: dict[str, dict] = {}
@@ -123,7 +126,8 @@ class World:
                     self._send(404, b"", "text/plain")
                     return
                 body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
-                world.record(sid, Snapshot(time.time(), body.get("vt", 0.0), body["state"], body.get("rects", {}), body.get("geom", {})))
+                age = time.time() - body.get("t", time.time())
+                world.record(sid, Snapshot(world.wall() - age, body.get("vt", 0.0), body["state"], body.get("rects", {}), body.get("geom", {})))
                 self._send(204, b"", "text/plain")
 
         self.server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
@@ -151,7 +155,7 @@ class World:
             history = self.history.setdefault(sid, [])
             if history:
                 last = history[-1]
-                history.append(Snapshot(time.time(), last.vt, {**last.state, **fields}, last.rects, last.geom))
+                history.append(Snapshot(self.wall(), last.vt, {**last.state, **fields}, last.rects, last.geom))
 
     def latest(self, sid: str) -> Snapshot | None:
         with self._lock:
