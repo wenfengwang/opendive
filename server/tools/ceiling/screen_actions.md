@@ -42,3 +42,12 @@ From `server`, use the project virtual environment to run the [dedicated in-memo
 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 PYTHONPATH=src:tools \
   "$PY" -m pytest --noconftest -p no:cacheprovider -q tests/test_ceiling_screen_actions.py
 ```
+
+## Inputs checked on public demonstrations
+
+On December 19, 2026, we checked inputs on 4 human demonstrations on Ubuntu from a [pinned AgentNet revision](https://huggingface.co/datasets/xlangai/AgentNet/tree/d76ee50a63fad81cfdbe576416757d7c2091ed50): 2 in GIMP and 2 in LibreOffice Impress, 56 images in all. The raw material is kept outside the repository, and no model weights ran.
+
+- **Which steps can show whether a model uses the new screen?** Of the 48 decisions that were neither first nor last, 32 came after a substantial change in the main area of the screen. In 22 of those, the area near the next click or drag start had changed too, the action wasn't an exact repeat, and the source hadn't flagged it as wrong or redundant. Only 11 of the 22 had ordinary left clicks for both the action and the whole history. Of the other 11, 3 need dragging and 8 have history outside the shared action set. We didn't drop history to raise the count.
+- **The 11 screen pairs.** Each pair keeps the instruction and the earlier clicks and replaces only the current screen with the one before the previous action. The changes survive scaling to 1280×720. A rule that ignores the screen and repeats the last click was closer to the demonstrated point than the fixed center in 9 pairs, with median distances of 192.65 and 560.30 pixels. For both rules, swapping the images changed nothing. So distance on one image can't show that a model used the screen, and demonstrated points aren't target boxes.
+- **The same input for every model.** The 11 pairs and 4 opening steps give 26 inputs. With the shared format, the real processors of Qwen3.8-27B, Qwen3.6-27B and UI-Mate-27B produced identical tokens, masks and pixel tensors, and swapping the images in a pair changed only the pixel tensors. Tencent's single-call format adds 95 tokens to each input; report it separately. Qwen3.5-4B and Qwen3.5-9B, added on December 20, also gave identical inputs.
+- **Nothing was admitted for training.** Going by metadata alone, and leaving out these 4 demonstrations and their applications, 4,996 Ubuntu records yielded 7 VS Code and 3 VLC candidates. The public files list no per-task location table and no separate action manifest, so we couldn't read only the candidates and stopped there.

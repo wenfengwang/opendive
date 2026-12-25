@@ -43,6 +43,10 @@ The last row is an independent control replayed from the beginning by constructi
 
 Parentheses show Wilson 95% intervals for directional guidance only. Ticks and actions within the three episodes are not independent. Coverage establishes only that the input fits and the contract can express the demonstrated action. It does not tell us whether the model can type correctly, stop in time or complete the task. Waiting in a recording is not `finish`.
 
+At 5.4 seconds, the tick of the unsupported typing action, the original contract left 370 positions for Gemma after reserving space for the answer, and 25,727 for Qwen3-Omni.
+
+At `43e92dd` (December 19, 2026) we checked the inputs of the 4 training pilot recordings in the same way, with 1,120 positions per image, 32 reserved for the answer and no pretrained weights loaded. A context of 4,096 fits 1 complete episode (41 ticks), and 8,192 fits 2 (81 ticks in all). The third is blocked only by length: it has 7 new images and peaks at 8,340 input positions, 8,372 with the reserve. In the fourth, the contract rejected `say` on tick 17 at only 3,647 positions, so a longer context doesn't help there. The raw records are kept outside the repository.
+
 ## Offline reruns
 
 From `server`, the existing repository environment can run just the lightweight doubles and the unchanged full-instruction regression tests:
