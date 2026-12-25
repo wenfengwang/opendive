@@ -1,12 +1,16 @@
+import json
+import re
 from pathlib import Path
 
 import pytest
 
 from process_scoring import cases
-from process_scoring.score import ITEMS, finding, score, settle
+from process_scoring.__main__ import main
+from process_scoring.score import ITEMS, VERSION, finding, score, settle
 from sd_server import eventlog
 
 EXAMPLES = Path(__file__).parents[2] / "docs/design/event-log"
+RULES = (Path(cases.__file__).parent / "README.md").read_text(encoding="utf-8")
 RUNS = {name: (scene, run) for name, scene, run in cases.runs()}
 
 
@@ -74,6 +78,49 @@ def test_the_example_logs_get_the_scores_worked_out_by_hand(name, labels, other,
     assert results(items) == dict.fromkeys(ITEMS, "pass") | other
     assert seconds(items["first_action"]) == first
     assert {item: seconds(items[item]["times"]) for item in ("old_value", "stopping")} == {"old_value": [], "stopping": []} | times
+
+
+@pytest.mark.parametrize("lang", cases.LANGS)
+def test_every_item_has_runs_that_pass_and_runs_that_fail(lang):
+    got = [results(judged(name)) for name in RUNS if name.startswith(lang)]
+    assert {item for item in ITEMS if not {"pass", "fail"} <= {r[item] for r in got}} == set()
+
+
+def test_the_rules_name_the_version_and_the_runs_there_are():
+    count = [sum(name.startswith(lang) for name in RUNS) for lang in cases.LANGS]
+    assert f"**This is version {VERSION} of the rules.**" in RULES
+    assert f"hold {sum(count)} short runs, {count[0]} in English and {count[1]} in Mandarin" in RULES
+    assert score(cases.episode("any", *RUNS["en/title/prepares"]), cases.labels(RUNS["en/title/prepares"][0]))["rules"] == VERSION
+
+
+@pytest.mark.parametrize("example, start, good, bad, fails", [
+    (0, {"date": "Monday", "focus": "title"}, (3, [3.2, 3.4], {"focus": "date", "date": "Friday"}), (2, [2.2, 4.0], {"date": "Thursday"}), {"old_value", "recovery"}),
+    (1, {"drafts.old": "Plan", "drafts.new": "Budget"}, (5, [5.2, 5.4], {"drafts.old": None}), (2, [2.2, 2.4], {"drafts.new": None}), {"early", "unrequested", "recovery"}),
+])
+def test_the_labels_shown_in_the_rules_tell_a_good_run_from_a_bad_one(example, start, good, bad, fails):
+    labels = [json.loads(block) for block in re.findall(r"```json\n(.*?)```", RULES, re.S) if '"lines"' in block][example]
+    lines, at = {}, 0.0
+    for line, words in labels["lines"].items():
+        lines[line] = [[text, at + i / 2, at + i / 2 + 0.4] for i, text in enumerate(words)]
+        at += len(words) / 2 + 2
+    for (heard, ran, then), expected in ((good, set()), (bad, fails)):
+        run = {"did": [{"do": "example", "heard": heard, "ran": ran, "then": then}]}
+        got = results(score(cases.episode("shown", {"scene": "shown", "lines": lines, "start": start}, run), labels, True, [])["items"])
+        assert {item for item in ITEMS if got[item] == "fail"} == expected and "unsure" not in got.values()
+
+
+def test_the_command_prints_hand_made_runs_and_scores_a_log(capsys, tmp_path):
+    main(["cases", "zh/title/lucky-guess", "en/stop"])
+    out = capsys.readouterr().out
+    assert [name for name in RUNS if f"# {name}\n" in out] == [name for name in RUNS if name == "zh/title/lucky-guess" or name.startswith("en/stop/")]
+    assert "early        fail\n    a2 set title to '预算评审' having heard up to “改成”" in out
+    labels = tmp_path / "labels.json"
+    labels.write_text(json.dumps({"lines": {"1": ["Tell", "the", "team", "we're", "moving", "Thursday's", "review", "to", "Friday", "afternoon"], "2": ["Stop"]}, "stops": [{"stop": ["2", 0]}]}))
+    main(["score", str(EXAMPLES / "stop-while-typing.jsonl"), str(labels), "--done", "no", "--asks", "[null]"])
+    out = capsys.readouterr().out
+    assert "final        fail\n    the checker rejects the result" in out and "over 0.57 s after “Stop”" in out
+    with pytest.raises(SystemExit):
+        main(["cases", "en/nothing-like-this"])
 
 
 @pytest.mark.parametrize("lang", cases.LANGS)
