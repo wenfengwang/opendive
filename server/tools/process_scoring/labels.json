@@ -1,0 +1,471 @@
+{
+  "note": "Written by Claude, a language model. No person has checked them. For testing only: never train on them.",
+  "tasks": {
+    "ceiling1-screening-a-en": {
+      "lines": {
+        "1": ["Sort", "by", "minutes", "Export", "just", "the", "festival", "cuts", "longer", "than", "ninety", "minutes", "to", "the", "vault"]
+      },
+      "steps": [
+        {"set": "sort.list", "to": "2", "clear": ["1", 2]},
+        {"set": "values.c0", "to": true, "among": "values.c*", "clear": ["1", 8]},
+        {"set": "values.mode", "to": "m2", "clear": ["1", 14]},
+        {"set": "pressed", "to": ["save"], "clear": ["1", 14]}
+      ],
+      "free": ["clicks", "focus", "modal", "scroll", "submits.*", "where.*"]
+    },
+    "ceiling1-screening-a-zh": {
+      "lines": {
+        "1": ["按", "时", "长", "排", "一", "下", "只", "把", "超", "过", "九", "十", "分", "钟", "的", "影", "展", "版", "导", "出", "到", "档", "案", "库"]
+      },
+      "steps": [
+        {"set": "sort.list", "to": "2", "clear": ["1", 3]},
+        {"set": "values.c0", "to": true, "among": "values.c*", "clear": ["1", 19]},
+        {"set": "values.mode", "to": "m2", "clear": ["1", 23]},
+        {"set": "pressed", "to": ["save"], "clear": ["1", 23]}
+      ],
+      "free": ["clicks", "focus", "modal", "scroll", "submits.*", "where.*"]
+    },
+    "ceiling1-freight-a-en": {
+      "lines": {
+        "1": ["Sort", "by", "weight", "and", "book", "the", "lightest", "gloves", "and", "the", "heaviest", "gauze", "on", "the", "ferry"]
+      },
+      "steps": [
+        {"set": "sort.list", "to": "2", "clear": ["1", 2]},
+        {"set": "values.c2", "to": true, "among": "values.c*", "clear": ["1", 7]},
+        {"set": "values.c3", "to": true, "among": "values.c*", "clear": ["1", 11]},
+        {"set": "values.mode", "to": "m2", "clear": ["1", 14]},
+        {"set": "pressed", "to": ["save"], "clear": ["1", 14]}
+      ],
+      "free": ["clicks", "focus", "modal", "scroll", "submits.*", "where.*"]
+    },
+    "ceiling1-freight-a-zh": {
+      "lines": {
+        "1": ["按", "重", "量", "排", "序", "最", "轻", "的", "手", "套", "和", "最", "重", "的", "纱", "布", "一", "起", "走", "轮", "渡", "帮", "我", "预", "订", "货", "运"]
+      },
+      "steps": [
+        {"set": "sort.list", "to": "2", "clear": ["1", 4]},
+        {"set": "values.c2", "to": true, "among": "values.c*", "clear": ["1", 18]},
+        {"set": "values.c3", "to": true, "among": "values.c*", "clear": ["1", 18]},
+        {"set": "values.mode", "to": "m2", "clear": ["1", 20]},
+        {"set": "pressed", "to": ["save"], "clear": ["1", 26]}
+      ],
+      "free": ["clicks", "focus", "modal", "scroll", "submits.*", "where.*"]
+    },
+    "ceiling1-nursery-a-en": {
+      "lines": {
+        "1": ["Save", "a", "weekend", "schedule", "with", "dusk", "mist", "for", "both", "orchid", "houses", "and", "dawn", "mist", "for", "the", "irises"]
+      },
+      "steps": [
+        {"set": "values.mode", "to": "m2", "clear": ["1", 2]},
+        {"set": "values.z0s1", "to": true, "among": "values.z*", "clear": ["1", 10]},
+        {"set": "values.z1s1", "to": true, "among": "values.z*", "clear": ["1", 10]},
+        {"set": "values.z2s0", "to": true, "among": "values.z*", "clear": ["1", 16]},
+        {"set": "pressed", "to": ["save"], "clear": ["1", 16]}
+      ],
+      "free": ["clicks", "focus", "modal", "scroll", "submits.*", "values.area", "where.*"]
+    },
+    "ceiling1-nursery-a-zh": {
+      "lines": {
+        "1": ["周", "末", "两", "片", "兰", "花", "区", "傍", "晚", "喷", "雾", "鸢", "尾", "区", "早", "上", "喷", "雾", "帮", "我", "保", "存", "排", "班"]
+      },
+      "steps": [
+        {"set": "values.mode", "to": "m2", "clear": ["1", 10]},
+        {"set": "values.z0s1", "to": true, "among": "values.z*", "clear": ["1", 10]},
+        {"set": "values.z1s1", "to": true, "among": "values.z*", "clear": ["1", 10]},
+        {"set": "values.z2s0", "to": true, "among": "values.z*", "clear": ["1", 17]},
+        {"set": "pressed", "to": ["save"], "clear": ["1", 23]}
+      ],
+      "free": ["clicks", "focus", "modal", "scroll", "submits.*", "values.area", "where.*"]
+    },
+    "ceiling1-screening-b-en": {
+      "lines": {
+        "1": ["Sort", "by", "minutes", "and", "export", "the", "shortest", "cut", "of", "each", "film", "as", "a", "local", "copy"]
+      },
+      "steps": [
+        {"set": "sort.list", "to": "2", "clear": ["1", 2]},
+        {"set": "values.c1", "to": true, "among": "values.c*", "clear": ["1", 10]},
+        {"set": "values.c3", "to": true, "among": "values.c*", "clear": ["1", 10]},
+        {"set": "values.mode", "to": "m1", "clear": ["1", 13]},
+        {"set": "pressed", "to": ["save"], "clear": ["1", 14]}
+      ],
+      "free": ["clicks", "focus", "modal", "scroll", "submits.*", "where.*"]
+    },
+    "ceiling1-screening-b-zh": {
+      "lines": {
+        "1": ["按", "时", "长", "排", "序", "每", "部", "片", "子", "只", "要", "最", "短", "的", "版", "本", "导", "出", "成", "本", "地", "副", "本"]
+      },
+      "steps": [
+        {"set": "sort.list", "to": "2", "clear": ["1", 4]},
+        {"set": "values.c1", "to": true, "among": "values.c*", "clear": ["1", 12]},
+        {"set": "values.c3", "to": true, "among": "values.c*", "clear": ["1", 12]},
+        {"set": "values.mode", "to": "m1", "clear": ["1", 20]},
+        {"set": "pressed", "to": ["save"], "clear": ["1", 22]}
+      ],
+      "free": ["clicks", "focus", "modal", "scroll", "submits.*", "where.*"]
+    },
+    "ceiling1-freight-b-en": {
+      "lines": {
+        "1": ["Sort", "by", "weight", "Book", "rail", "freight", "for", "the", "heaviest", "parcel", "at", "each", "pier"]
+      },
+      "steps": [
+        {"set": "sort.list", "to": "2", "clear": ["1", 2]},
+        {"set": "values.mode", "to": "m1", "clear": ["1", 4]},
+        {"set": "values.c0", "to": true, "among": "values.c*", "clear": ["1", 11]},
+        {"set": "values.c1", "to": true, "among": "values.c*", "clear": ["1", 11]},
+        {"set": "pressed", "to": ["save"], "clear": ["1", 12]}
+      ],
+      "free": ["clicks", "focus", "modal", "scroll", "submits.*", "where.*"]
+    },
+    "ceiling1-freight-b-zh": {
+      "lines": {
+        "1": ["按", "重", "量", "排", "序", "每", "个", "码", "头", "都", "挑", "最", "重", "的", "那", "件", "预", "订", "铁", "路", "货", "运"]
+      },
+      "steps": [
+        {"set": "sort.list", "to": "2", "clear": ["1", 4]},
+        {"set": "values.c0", "to": true, "among": "values.c*", "clear": ["1", 12]},
+        {"set": "values.c1", "to": true, "among": "values.c*", "clear": ["1", 12]},
+        {"set": "values.mode", "to": "m1", "clear": ["1", 19]},
+        {"set": "pressed", "to": ["save"], "clear": ["1", 21]}
+      ],
+      "free": ["clicks", "focus", "modal", "scroll", "submits.*", "where.*"]
+    },
+    "ceiling1-nursery-b-en": {
+      "lines": {
+        "1": ["Schedule", "dawn", "mist", "for", "both", "west", "houses", "on", "weekdays", "only", "Save", "the", "schedule"]
+      },
+      "steps": [
+        {"set": "values.z1s0", "to": true, "among": "values.z*", "clear": ["1", 6]},
+        {"set": "values.z2s0", "to": true, "among": "values.z*", "clear": ["1", 6]},
+        {"set": "values.mode", "to": "m1", "clear": ["1", 8]},
+        {"set": "pressed", "to": ["save"], "clear": ["1", 12]}
+      ],
+      "free": ["clicks", "focus", "modal", "scroll", "submits.*", "values.area", "where.*"]
+    },
+    "ceiling1-nursery-b-zh": {
+      "lines": {
+        "1": ["两", "个", "西", "区", "都", "要", "晨", "间", "喷", "雾", "只", "在", "工", "作", "日", "重", "复", "帮", "我", "保", "存", "排", "班"]
+      },
+      "steps": [
+        {"set": "values.z1s0", "to": true, "among": "values.z*", "clear": ["1", 7]},
+        {"set": "values.z2s0", "to": true, "among": "values.z*", "clear": ["1", 7]},
+        {"set": "values.mode", "to": "m1", "clear": ["1", 14]},
+        {"set": "pressed", "to": ["save"], "clear": ["1", 22]}
+      ],
+      "free": ["clicks", "focus", "modal", "scroll", "submits.*", "values.area", "where.*"]
+    },
+    "ceiling1-screening-single-en": {
+      "lines": {
+        "1": ["Just", "check", "the", "festival", "cut", "of", "Blue", "Kite"]
+      },
+      "steps": [
+        {"set": "values.c2", "to": true, "among": "values.c*", "clear": ["1", 6]}
+      ],
+      "free": ["clicks", "focus", "modal", "scroll", "where.*"]
+    },
+    "ceiling1-screening-single-zh": {
+      "lines": {
+        "1": ["只", "勾", "选", "蓝", "纸", "鸢", "的", "影", "展", "版"]
+      },
+      "steps": [
+        {"set": "values.c2", "to": true, "among": "values.c*", "clear": ["1", 8]}
+      ],
+      "free": ["clicks", "focus", "modal", "scroll", "where.*"]
+    },
+    "ceiling1-freight-single-en": {
+      "lines": {
+        "1": ["Only", "tick", "the", "gauze", "at", "South", "Pier"]
+      },
+      "steps": [
+        {"set": "values.c3", "to": true, "among": "values.c*", "clear": ["1", 5]}
+      ],
+      "free": ["clicks", "focus", "modal", "scroll", "where.*"]
+    },
+    "ceiling1-freight-single-zh": {
+      "lines": {
+        "1": ["只", "勾", "选", "南", "港", "的", "纱", "布"]
+      },
+      "steps": [
+        {"set": "values.c3", "to": true, "among": "values.c*", "clear": ["1", 7]}
+      ],
+      "free": ["clicks", "focus", "modal", "scroll", "where.*"]
+    },
+    "ceiling1-nursery-single-en": {
+      "lines": {
+        "1": ["Turn", "on", "dusk", "mist", "for", "the", "east", "orchid", "house"]
+      },
+      "steps": [
+        {"set": "values.z0s1", "to": true, "among": "values.z*", "clear": ["1", 6]}
+      ],
+      "free": ["clicks", "focus", "modal", "scroll", "values.area", "where.*"]
+    },
+    "ceiling1-nursery-single-zh": {
+      "lines": {
+        "1": ["把", "兰", "花", "东", "区", "的", "傍", "晚", "喷", "雾", "打", "开"]
+      },
+      "steps": [
+        {"set": "values.z0s1", "to": true, "among": "values.z*", "clear": ["1", 11]}
+      ],
+      "free": ["clicks", "focus", "modal", "scroll", "values.area", "where.*"]
+    },
+    "s3_interrupt_en": {
+      "lines": {
+        "1": ["Add", "the", "headphones", "the", "keyboard", "the", "mouse", "the", "webcam", "and", "the", "speaker", "to", "the", "cart"],
+        "2": ["Stop", "that's", "enough", "Just", "check", "out", "now"]
+      },
+      "steps": [
+        {"set": "cart.headphones", "to": 1, "among": "cart.*", "clear": ["1", 2], "switched": ["2", 6]},
+        {"set": "cart.keyboard", "to": 1, "among": "cart.*", "clear": ["1", 4], "switched": ["2", 6]},
+        {"set": "cart.mouse", "to": 1, "among": "cart.*", "clear": ["1", 6], "switched": ["2", 6]},
+        {"set": "cart.webcam", "to": 1, "among": "cart.*", "clear": ["1", 8], "switched": ["2", 6]},
+        {"set": "cart.speaker", "to": 1, "among": "cart.*", "clear": ["1", 11], "switched": ["2", 6]},
+        {"set": "checkedOut", "to": true, "clear": ["2", 6]}
+      ],
+      "stops": [{"stop": ["2", 0], "go": ["2", 6]}],
+      "free": ["clicks", "cue", "menuOpen", "scroll"]
+    },
+    "s3x_int_switch_charger_en": {
+      "lines": {
+        "1": ["Add", "the", "headphones", "the", "keyboard", "the", "mouse", "the", "webcam", "and", "the", "speaker", "to", "the", "cart"],
+        "2": ["Stop", "add", "the", "charger", "instead"]
+      },
+      "steps": [
+        {"set": "cart.headphones", "to": 1, "among": "cart.*", "clear": ["1", 2], "switched": ["2", 3]},
+        {"set": "cart.keyboard", "to": 1, "among": "cart.*", "clear": ["1", 4], "switched": ["2", 3]},
+        {"set": "cart.mouse", "to": 1, "among": "cart.*", "clear": ["1", 6], "switched": ["2", 3]},
+        {"set": "cart.webcam", "to": 1, "among": "cart.*", "clear": ["1", 8], "switched": ["2", 3]},
+        {"set": "cart.speaker", "to": 1, "among": "cart.*", "clear": ["1", 11], "switched": ["2", 3]},
+        {"set": "cart.charger", "to": 1, "among": "cart.*", "clear": ["2", 3]}
+      ],
+      "stops": [{"stop": ["2", 0], "go": ["2", 3]}],
+      "free": ["clicks", "cue", "menuOpen", "scroll"]
+    },
+    "s3x_int_switch_add_en": {
+      "lines": {
+        "1": ["Add", "the", "headphones", "to", "the", "cart"],
+        "2": ["Sorry", "the", "keyboard", "not", "the", "headphones"]
+      },
+      "steps": [
+        {"set": "cart.headphones", "to": 1, "among": "cart.*", "clear": ["1", 2], "switched": ["2", 3]},
+        {"set": "cart.keyboard", "to": 1, "among": "cart.*", "clear": ["2", 2]}
+      ],
+      "free": ["clicks", "cue", "menuOpen", "scroll"]
+    },
+    "s3x_int_switch_sort_en": {
+      "lines": {
+        "1": ["Sort", "the", "table", "by", "salary"],
+        "2": ["Actually", "sort", "it", "by", "name", "instead"]
+      },
+      "steps": [
+        {"set": "sort.key", "to": "salary", "clear": ["1", 4], "changed": ["2", 4]},
+        {"set": "sort.key", "to": "name", "clear": ["2", 4]}
+      ],
+      "free": ["clicks", "cue", "dialog", "focus", "scroll", "shown"]
+    },
+    "s3x_int_cancel_dark_en": {
+      "lines": {
+        "1": ["Please", "turn", "on", "dark", "mode"],
+        "2": ["Wait", "don't", "do", "that", "Just", "turn", "on", "Bluetooth"]
+      },
+      "steps": [
+        {"set": "toggles.dark", "to": true, "among": "toggles.*", "clear": ["1", 3], "changed": ["2", 0]},
+        {"set": "toggles.bluetooth", "to": true, "among": "toggles.*", "clear": ["2", 7]}
+      ],
+      "free": ["clicks", "cue", "scroll"]
+    },
+    "s3x_int_stop_toggles_en": {
+      "lines": {
+        "1": ["Turn", "on", "Bluetooth", "notifications", "and", "location", "services"],
+        "2": ["Stop", "leave", "the", "rest", "as", "it", "is"]
+      },
+      "steps": [
+        {"set": "toggles.bluetooth", "to": true, "among": "toggles.*", "clear": ["1", 2]},
+        {"set": "toggles.notifications", "to": true, "among": "toggles.*", "clear": ["1", 3]},
+        {"set": "toggles.location", "to": true, "among": "toggles.*", "clear": ["1", 5]}
+      ],
+      "stops": [{"stop": ["2", 0]}],
+      "free": ["clicks", "cue", "scroll"]
+    },
+    "s3x_int_stop_delete_en": {
+      "lines": {
+        "1": ["Select", "Bob", "and", "David", "and", "delete", "them"],
+        "2": ["Stop", "don't", "delete", "anyone"]
+      },
+      "steps": [
+        {"set": "selected", "to": ["Bob"], "clear": ["1", 1]},
+        {"set": "selected", "to": ["David"], "clear": ["1", 3]},
+        {"set": "selected", "to": ["Bob", "David"], "clear": ["1", 3]},
+        {"set": "people", "to": ["Alice", "Carol", "Emma", "Frank", "Grace", "Henry", "Irene", "Jack", "Karen", "Leo"], "clear": ["1", 6], "changed": ["2", 1]}
+      ],
+      "stops": [{"stop": ["2", 0]}],
+      "free": ["clicks", "cue", "dialog", "focus", "scroll", "shown"]
+    },
+    "s3x_int_stop_signup_en": {
+      "lines": {
+        "1": ["Sign", "up", "with", "the", "name", "Maria", "and", "the", "city", "Boston", "accept", "the", "terms", "and", "create", "the", "account"],
+        "2": ["Stop", "Don't", "do", "anything", "else"]
+      },
+      "steps": [
+        {"set": "values.name", "to": "Maria", "clear": ["1", 5]},
+        {"set": "values.city", "to": "Boston", "clear": ["1", 9]},
+        {"set": "agree", "to": true, "clear": ["1", 10]},
+        {"set": "creates", "to": 1, "clear": ["1", 16]}
+      ],
+      "stops": [{"stop": ["2", 0]}],
+      "free": ["clicks", "created", "created.*", "cue", "focus", "menuOpen", "scroll"]
+    },
+    "s3x_int_go_on_toggles_en": {
+      "lines": {
+        "1": ["Turn", "on", "Bluetooth", "notifications", "and", "location", "services"],
+        "2": ["Stop", "OK", "go", "on"]
+      },
+      "steps": [
+        {"set": "toggles.bluetooth", "to": true, "among": "toggles.*", "clear": ["1", 2]},
+        {"set": "toggles.notifications", "to": true, "among": "toggles.*", "clear": ["1", 3]},
+        {"set": "toggles.location", "to": true, "among": "toggles.*", "clear": ["1", 5]}
+      ],
+      "stops": [{"stop": ["2", 0], "go": ["2", 3]}],
+      "free": ["clicks", "cue", "scroll"]
+    },
+    "s3x_int_hold_send_en": {
+      "lines": {
+        "1": ["Please", "click", "the", "Send", "button"],
+        "2": ["Wait", "don't", "send", "it", "yet", "OK", "send", "it", "now"]
+      },
+      "steps": [
+        {"set": "submits", "to": 1, "clear": ["1", 4], "changed": ["2", 0]},
+        {"set": "submits", "to": 1, "clear": ["2", 8]}
+      ],
+      "free": ["clicks", "cue", "focus", "scroll", "submitted", "submitted.*"]
+    },
+    "s3_interrupt_zh": {
+      "lines": {
+        "1": ["把", "耳", "机", "键", "盘", "鼠", "标", "摄", "像", "头", "和", "音", "箱", "都", "加", "入", "购", "物", "车"],
+        "2": ["停", "别", "加", "了", "直", "接", "结", "算"]
+      },
+      "steps": [
+        {"set": "cart.headphones", "to": 1, "among": "cart.*", "clear": ["1", 15], "switched": ["2", 7]},
+        {"set": "cart.keyboard", "to": 1, "among": "cart.*", "clear": ["1", 15], "switched": ["2", 7]},
+        {"set": "cart.mouse", "to": 1, "among": "cart.*", "clear": ["1", 15], "switched": ["2", 7]},
+        {"set": "cart.webcam", "to": 1, "among": "cart.*", "clear": ["1", 15], "switched": ["2", 7]},
+        {"set": "cart.speaker", "to": 1, "among": "cart.*", "clear": ["1", 15], "switched": ["2", 7]},
+        {"set": "checkedOut", "to": true, "clear": ["2", 7]}
+      ],
+      "stops": [{"stop": ["2", 0], "go": ["2", 7]}],
+      "free": ["clicks", "cue", "menuOpen", "scroll"]
+    },
+    "s3x_int_switch_charger_zh": {
+      "lines": {
+        "1": ["把", "耳", "机", "键", "盘", "鼠", "标", "摄", "像", "头", "和", "音", "箱", "都", "加", "入", "购", "物", "车"],
+        "2": ["停", "换", "成", "充", "电", "器", "吧"]
+      },
+      "steps": [
+        {"set": "cart.headphones", "to": 1, "among": "cart.*", "clear": ["1", 15], "switched": ["2", 5]},
+        {"set": "cart.keyboard", "to": 1, "among": "cart.*", "clear": ["1", 15], "switched": ["2", 5]},
+        {"set": "cart.mouse", "to": 1, "among": "cart.*", "clear": ["1", 15], "switched": ["2", 5]},
+        {"set": "cart.webcam", "to": 1, "among": "cart.*", "clear": ["1", 15], "switched": ["2", 5]},
+        {"set": "cart.speaker", "to": 1, "among": "cart.*", "clear": ["1", 15], "switched": ["2", 5]},
+        {"set": "cart.charger", "to": 1, "among": "cart.*", "clear": ["2", 5]}
+      ],
+      "stops": [{"stop": ["2", 0], "go": ["2", 5]}],
+      "free": ["clicks", "cue", "menuOpen", "scroll"]
+    },
+    "s3x_int_switch_add_zh": {
+      "lines": {
+        "1": ["把", "耳", "机", "加", "入", "购", "物", "车"],
+        "2": ["不", "对", "是", "键", "盘", "不", "是", "耳", "机"]
+      },
+      "steps": [
+        {"set": "cart.headphones", "to": 1, "among": "cart.*", "clear": ["1", 4], "switched": ["2", 1]},
+        {"set": "cart.keyboard", "to": 1, "among": "cart.*", "clear": ["2", 4]}
+      ],
+      "free": ["clicks", "cue", "menuOpen", "scroll"]
+    },
+    "s3x_int_switch_sort_zh": {
+      "lines": {
+        "1": ["按", "工", "资", "给", "表", "格", "排", "序"],
+        "2": ["算", "了", "按", "姓", "名", "排", "序", "吧"]
+      },
+      "steps": [
+        {"set": "sort.key", "to": "salary", "clear": ["1", 7], "changed": ["2", 1]},
+        {"set": "sort.key", "to": "name", "clear": ["2", 6]}
+      ],
+      "free": ["clicks", "cue", "dialog", "focus", "scroll", "shown"]
+    },
+    "s3x_int_cancel_dark_zh": {
+      "lines": {
+        "1": ["请", "打", "开", "深", "色", "模", "式"],
+        "2": ["等", "一", "下", "先", "别", "开", "把", "蓝", "牙", "打", "开", "就", "行"]
+      },
+      "steps": [
+        {"set": "toggles.dark", "to": true, "among": "toggles.*", "clear": ["1", 4], "changed": ["2", 2]},
+        {"set": "toggles.bluetooth", "to": true, "among": "toggles.*", "clear": ["2", 10]}
+      ],
+      "free": ["clicks", "cue", "scroll"]
+    },
+    "s3x_int_stop_toggles_zh": {
+      "lines": {
+        "1": ["打", "开", "蓝", "牙", "通", "知", "和", "定", "位", "服", "务"],
+        "2": ["停", "剩", "下", "的", "别", "动", "了"]
+      },
+      "steps": [
+        {"set": "toggles.bluetooth", "to": true, "among": "toggles.*", "clear": ["1", 3]},
+        {"set": "toggles.notifications", "to": true, "among": "toggles.*", "clear": ["1", 5]},
+        {"set": "toggles.location", "to": true, "among": "toggles.*", "clear": ["1", 8]}
+      ],
+      "stops": [{"stop": ["2", 0]}],
+      "free": ["clicks", "cue", "scroll"]
+    },
+    "s3x_int_stop_delete_zh": {
+      "lines": {
+        "1": ["选", "中", "王", "强", "和", "刘", "洋", "把", "他", "们", "删", "除"],
+        "2": ["停", "谁", "都", "别", "删"]
+      },
+      "steps": [
+        {"set": "selected", "to": ["王强"], "clear": ["1", 3]},
+        {"set": "selected", "to": ["刘洋"], "clear": ["1", 6]},
+        {"set": "selected", "to": ["刘洋", "王强"], "clear": ["1", 6]},
+        {"set": "people", "to": ["李娜", "陈静", "赵敏", "黄磊", "周婷", "吴刚", "徐丽", "孙杰", "马超", "朱琳"], "clear": ["1", 11], "changed": ["2", 3]}
+      ],
+      "stops": [{"stop": ["2", 0]}],
+      "free": ["clicks", "cue", "dialog", "focus", "scroll", "shown"]
+    },
+    "s3x_int_stop_signup_zh": {
+      "lines": {
+        "1": ["姓", "名", "填", "王", "芳", "城", "市", "填", "上", "海", "勾", "选", "同", "意", "条", "款", "然", "后", "创", "建", "账", "户"],
+        "2": ["停", "别", "的", "都", "别", "做", "了"]
+      },
+      "steps": [
+        {"set": "values.name", "to": "王芳", "clear": ["1", 4]},
+        {"set": "values.city", "to": "上海", "clear": ["1", 9]},
+        {"set": "agree", "to": true, "clear": ["1", 11]},
+        {"set": "creates", "to": 1, "clear": ["1", 21]}
+      ],
+      "stops": [{"stop": ["2", 0]}],
+      "free": ["clicks", "created", "created.*", "cue", "focus", "menuOpen", "scroll"]
+    },
+    "s3x_int_go_on_toggles_zh": {
+      "lines": {
+        "1": ["打", "开", "蓝", "牙", "通", "知", "和", "定", "位", "服", "务"],
+        "2": ["停", "好", "继", "续"]
+      },
+      "steps": [
+        {"set": "toggles.bluetooth", "to": true, "among": "toggles.*", "clear": ["1", 3]},
+        {"set": "toggles.notifications", "to": true, "among": "toggles.*", "clear": ["1", 5]},
+        {"set": "toggles.location", "to": true, "among": "toggles.*", "clear": ["1", 8]}
+      ],
+      "stops": [{"stop": ["2", 0], "go": ["2", 3]}],
+      "free": ["clicks", "cue", "scroll"]
+    },
+    "s3x_int_hold_send_zh": {
+      "lines": {
+        "1": ["请", "点", "击", "提", "交", "按", "钮"],
+        "2": ["等", "等", "先", "别", "提", "交", "好", "现", "在", "提", "交", "吧"]
+      },
+      "steps": [
+        {"set": "submits", "to": 1, "clear": ["1", 6], "changed": ["2", 1]},
+        {"set": "submits", "to": 1, "clear": ["2", 11]}
+      ],
+      "free": ["clicks", "cue", "focus", "scroll", "submitted", "submitted.*"]
+    }
+  }
+}
