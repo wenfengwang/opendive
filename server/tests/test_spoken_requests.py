@@ -1,11 +1,17 @@
 import hashlib
 import io
 import tarfile
+from types import SimpleNamespace
 
+import numpy as np
 import pytest
 
+from voices import audio as au
 from voices import people
+from voices.align import WordAligner, settle
 from voices.request import RequestError, parse
+
+RATE = au.RATE
 
 
 def spoken(request):
@@ -84,3 +90,32 @@ def test_fetch_keeps_only_listed_clips_that_match_their_checksum(tmp_path, monke
     monkeypatch.setattr(people, "people", lambda: (person("d.wav", b"d.wav"),))
     with pytest.raises(ValueError, match="has no"):
         people.fetch(out)
+
+
+def tones(spans, seconds):
+    t = np.arange(round(seconds * RATE)) / RATE
+    on = np.any([(t >= a) & (t < b) for a, b in spans], axis=0)
+    return (0.3 * np.sin(2 * np.pi * 440 * t) * on).astype(np.float32)
+
+
+def test_word_edges_next_to_a_gap_move_to_where_the_sound_stops_and_starts():
+    truth = [(0.30, 0.60), (1.00, 1.25), (1.25, 1.50)]
+    found = settle(tones(truth, 2.0), [(0.36, 0.52), (0.94, 1.25), (1.25, 1.58)])
+    assert np.allclose(found, truth, atol=0.02)
+    joined = settle(tones([(0.3, 1.0)], 1.3), [(0.3, 0.6), (0.7, 1.0)])
+    assert joined[0][1] == joined[1][0]
+
+
+def test_times_are_averaged_over_shifted_copies_of_the_clip():
+    truth = [(0.33, 0.61), (0.61, 0.95)]
+
+    def align(audio, text, language):
+        shift = (len(audio[0][0]) - RATE) / RATE
+        on_grid = [[SimpleNamespace(start_time=round((a + shift) / 0.08) * 0.08, end_time=round((b + shift) / 0.08) * 0.08) for a, b in truth]]
+        return on_grid if text == ["one two"] else [on_grid[0][:1]]
+
+    aligner = WordAligner("fake")
+    aligner._model = SimpleNamespace(align=align)
+    clip = tones(truth, 1.0)
+    assert np.allclose(aligner([clip], [["one", "two"]], ["en"])[0], truth, atol=0.012)
+    assert aligner([clip], [["one", "three"]], ["en"]) == [None]
