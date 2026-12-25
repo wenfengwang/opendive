@@ -1,0 +1,56 @@
+{"format": "opendive-events/1", "episode": "correction-zh", "task": "send-report", "agent": "example", "start": 1798202160.0, "err": 0.002, "note": "Written by hand to show the format. Nothing was recorded and no model ran."}
+{"event": "state", "t": 0.0, "value": {"to": "", "attachments": ["report.pdf"], "sent": false}, "err": 0.1}
+{"event": "screen", "t": 0.06, "id": 1, "size": [1280, 720], "err": 0.012}
+{"event": "user.word", "t": 0.5, "end": 0.62, "text": "把", "line": "1", "err": 0.04}
+{"event": "user.word", "t": 0.62, "end": 0.88, "text": "这份", "line": "1", "err": 0.04}
+{"event": "model.step", "t": 1.003, "id": 1, "end": 1.168, "audio": [0.0, 1.0], "screens": [1]}
+{"event": "user.word", "t": 0.88, "end": 1.24, "text": "报告", "line": "1", "err": 0.04}
+{"event": "user.word", "t": 1.24, "end": 1.52, "text": "发给", "line": "1", "err": 0.04}
+{"event": "user.word", "t": 1.52, "end": 1.96, "text": "小王", "line": "1", "err": 0.04}
+{"event": "action.requested", "t": 2.372, "action": "cmd_1", "step": 2, "command": {"type": "computer.text", "text": "小王"}}
+{"event": "action.sent", "t": 2.3724, "action": "cmd_1"}
+{"event": "action.received", "t": 2.3739, "action": "cmd_1"}
+{"event": "action.started", "t": 2.3747, "action": "cmd_1"}
+{"event": "action.finished", "t": 2.3909, "action": "cmd_1", "status": "succeeded"}
+{"event": "model.step", "t": 2.003, "id": 2, "end": 2.391, "audio": [1.0, 2.0]}
+{"event": "action.result", "t": 2.3925, "action": "cmd_1"}
+{"event": "action.visible", "t": 2.4, "action": "cmd_1", "err": 0.067}
+{"event": "state", "t": 2.4, "value": {"to": "小王", "attachments": ["report.pdf"], "sent": false}, "err": 0.1}
+{"event": "screen", "t": 2.87, "id": 2, "size": [1280, 720], "err": 0.012}
+{"event": "user.word", "t": 2.55, "end": 2.93, "text": "不对", "line": "1", "err": 0.04}
+{"event": "model.step", "t": 3.003, "id": 3, "end": 3.174, "audio": [2.0, 3.0], "screens": [2], "results": ["cmd_1"]}
+{"event": "user.word", "t": 3.2, "end": 3.46, "text": "发给", "line": "1", "err": 0.04}
+{"event": "user.word", "t": 3.46, "end": 3.9, "text": "小李", "line": "1", "err": 0.04}
+{"event": "action.requested", "t": 4.383, "action": "cmd_2", "step": 4, "command": {"type": "computer.hotkey", "keys": ["cmd", "a"]}}
+{"event": "action.sent", "t": 4.3834, "action": "cmd_2"}
+{"event": "action.received", "t": 4.3849, "action": "cmd_2"}
+{"event": "action.started", "t": 4.3857, "action": "cmd_2"}
+{"event": "action.finished", "t": 4.3909, "action": "cmd_2", "status": "succeeded"}
+{"event": "action.result", "t": 4.3925, "action": "cmd_2"}
+{"event": "action.visible", "t": 4.4, "action": "cmd_2", "err": 0.067}
+{"event": "model.step", "t": 4.003, "id": 4, "end": 4.402, "audio": [3.0, 4.0]}
+{"event": "screen", "t": 4.87, "id": 3, "size": [1280, 720], "err": 0.012}
+{"event": "action.requested", "t": 5.358, "action": "cmd_3", "step": 5, "command": {"type": "computer.text", "text": "小李"}}
+{"event": "action.sent", "t": 5.3584, "action": "cmd_3"}
+{"event": "action.received", "t": 5.3599, "action": "cmd_3"}
+{"event": "action.started", "t": 5.3607, "action": "cmd_3"}
+{"event": "action.finished", "t": 5.3769, "action": "cmd_3", "status": "succeeded"}
+{"event": "model.step", "t": 5.003, "id": 5, "end": 5.377, "audio": [4.0, 5.0], "screens": [3], "results": ["cmd_2"]}
+{"event": "action.result", "t": 5.3785, "action": "cmd_3"}
+{"event": "action.visible", "t": 5.4, "action": "cmd_3", "err": 0.067}
+{"event": "state", "t": 5.4, "value": {"to": "小李", "attachments": ["report.pdf"], "sent": false}, "err": 0.1}
+{"event": "model.speech", "t": 4.29, "end": 5.41, "text": "好，改成小李。", "step": 4}
+{"event": "screen", "t": 5.87, "id": 4, "size": [1280, 720], "err": 0.012}
+{"event": "action.requested", "t": 6.369, "action": "cmd_4", "step": 6, "command": {"type": "computer.click", "at": [1180, 660], "button": "left"}}
+{"event": "action.sent", "t": 6.3694, "action": "cmd_4"}
+{"event": "action.received", "t": 6.3709, "action": "cmd_4"}
+{"event": "action.started", "t": 6.3717, "action": "cmd_4"}
+{"event": "model.step", "t": 6.003, "id": 6, "end": 6.388, "audio": [5.0, 6.0], "screens": [4], "results": ["cmd_3"]}
+{"event": "action.finished", "t": 6.415, "action": "cmd_4", "status": "succeeded"}
+{"event": "action.result", "t": 6.4166, "action": "cmd_4"}
+{"event": "action.visible", "t": 6.467, "action": "cmd_4", "err": 0.067}
+{"event": "state", "t": 6.5, "value": {"to": "小李", "attachments": ["report.pdf"], "sent": true}, "err": 0.1}
+{"event": "screen", "t": 6.87, "id": 5, "size": [1280, 720], "err": 0.012}
+{"event": "model.step", "t": 7.003, "id": 7, "end": 7.346, "audio": [6.0, 7.0], "screens": [5], "results": ["cmd_4"]}
+{"event": "model.speech", "t": 7.27, "end": 7.94, "text": "发出去了。", "step": 7}
+{"event": "end", "t": 9.0, "reason": "finished"}
