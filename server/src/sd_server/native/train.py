@@ -34,9 +34,9 @@ Write = Callable[[Session, Path, Codec, Views], tuple[Sequence[Span], Sequence[i
 def write_session(session: Session, folder: Path, codec: Codec, views: Views) -> tuple[Sequence[Span], Sequence[int]]:
     """The spans of a session, and for each token its id if it is learned or else IGNORE."""
     history = History(codec, codec.prefix())
-    for unit, reply in replay(session, folder, codec.settings, views):
+    for unit, reply, learn in replay(session, folder, codec.settings, views):
         history.observe(unit)
-        history.answer(reply)
+        history.answer(reply, learn)
     return history.spans, history.labels
 
 
