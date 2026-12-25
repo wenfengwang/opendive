@@ -127,6 +127,17 @@ def test_only_what_the_model_writes_is_trained(codec):
     assert all(label in (IGNORE, token) for token, label in zip(session.ids, session.labels, strict=True))
 
 
+def test_an_answer_that_is_not_learned_stays_in_the_history(codec):
+    units = EXAMPLES["A task in several steps"]
+    session = history(codec)
+    for k, (unit, reply) in enumerate(units):
+        session.observe(unit)
+        start = len(session.ids)
+        session.answer(reply, learn=k != 1)
+        assert (set(session.labels[start:]) == {IGNORE}) == (k == 1)
+    assert session.ids == write(codec, units).ids
+
+
 def test_future_input_never_changes_earlier_tokens(codec):
     units = [step for example in EXAMPLES.values() for step in example]
     full = write(codec, units).ids

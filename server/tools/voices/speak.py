@@ -25,7 +25,8 @@ OUT/clips/<id>.wav has 16,000 samples a second, one channel and 16 bits. OUT/cli
   sources    what the sound was made from, as a session file lists it: the speech model, the people, and the rooms and
              noise if there are any. Add where the text comes from
 
-How far the times are from the sound has not been measured yet.
+The times differ from the edges a model (Claude) marked in the sound by 10 ms in English and 18 ms in Mandarin (median).
+98.6% and 95.2% of them are within 100 ms, none is off by more than 0.22 s (issue #57).
 
 To put a clip into a session file or an event log (docs/design/event-log.md), leave out the words with the role other and add
 the moment at which the clip starts to t and end. In steps of one second, a word is finished in step int(that moment + end).
