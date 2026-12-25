@@ -65,12 +65,15 @@ This bound holds even when one direction takes longer than the other. `clock_off
 | `screen` | The screenshot was taken | `id`, and optionally `size` and `file` | Time the capture took |
 | `model.step` | The input of this step was fixed | `id`, and `end`, when the output was complete. `audio`, `screens` and `results` list the input | Clock comparison, if the model runs elsewhere |
 | `model.speech` | The user could start to hear it | `end`, `text`, `step` | Playback running late |
+| `model.status` | The model had written it | `status`: `finish` if the model says the task is done, `impossible` if it says the task can't be done. `step` | Clock comparison, if the model runs elsewhere |
 
 `audio` is `[from, to]`: the stretch of the timeline whose sound the model was given in this step. A gap between two steps is sound the model never got. `screens` lists screenshots by `id`. `results` lists the actions whose results the model was given. A field is left out when there was no such input.
 
 **The model is given only what `model.step` lists.** Everything else here, including the user's words as text, `state` and `action.visible`, is for scoring and must never reach it.
 
-A step that no action, cancel or speech refers to is one where the model chose to wait.
+`model.status` is only what the model says. Nothing is sent to the desktop, and the episode goes on. Whether the task was really done is for the checker to decide, from `state`.
+
+A step that no action, cancel, speech or status refers to is one where the model chose to wait.
 
 ### Actions
 
@@ -113,6 +116,7 @@ A cancelled action that still `succeeded` was cancelled too late. One with no `a
 - **What had the user said when an action happened?** The words whose `end` is before its `action.started`. This does not depend on what the model had been given.
 - **How long did stopping take?** From the `end` of "stop" to the `action.finished` of the running action. In `stop-while-typing` that is 6.61 to 7.183, or 0.57 seconds.
 - **Did the model speak and act at once?** The speech and the action have the same `step`.
+- **Was the task done when the model said so?** Give the checker the last `state` before `model.status`.
 
 ```python
 from sd_server import eventlog

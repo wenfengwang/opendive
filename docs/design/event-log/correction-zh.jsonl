@@ -51,6 +51,7 @@
 {"event": "action.visible", "t": 6.467, "action": "cmd_4", "err": 0.067}
 {"event": "state", "t": 6.5, "value": {"to": "小李", "attachments": ["report.pdf"], "sent": true}, "err": 0.1}
 {"event": "screen", "t": 6.87, "id": 5, "size": [1280, 720], "err": 0.012}
+{"event": "model.status", "t": 7.196, "status": "finish", "step": 7}
 {"event": "model.step", "t": 7.003, "id": 7, "end": 7.346, "audio": [6.0, 7.0], "screens": [5], "results": ["cmd_4"]}
 {"event": "model.speech", "t": 7.27, "end": 7.94, "text": "发出去了。", "step": 7}
 {"event": "end", "t": 9.0, "reason": "finished"}

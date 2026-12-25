@@ -14,6 +14,7 @@ from .protocol import RESULT_STATUSES
 
 FORMAT = "opendive-events/1"
 END_REASONS = ("finished", "limit", "error")
+MODEL_STATUSES = ("finish", "impossible")
 
 REQUIRED = {
     "clock": {"of", "offset", "err"},
@@ -21,6 +22,7 @@ REQUIRED = {
     "screen": {"id"},
     "model.step": {"id", "end"},
     "model.speech": {"end", "text"},
+    "model.status": {"status"},
     "action.requested": {"action", "command"},
     "action.sent": {"action"},
     "action.received": {"action"},
@@ -126,6 +128,10 @@ def check(episode: Episode) -> list[str]:
             out.append(f"{e['event']} at {e['t']} ends before it starts")
         if "step" in e and e["step"] not in steps:
             out.append(f"{e['event']} at {e['t']} names step {e['step']}, which is not logged")
+        elif "step" in e and late(steps[e["step"]], e):
+            out.append(f"{e['event']} at {e['t']} comes before step {e['step']} began")
+        if e["event"] == "model.status" and e["status"] not in MODEL_STATUSES:
+            out.append(f"model.status at {e['t']} has unknown status {e['status']}")
 
     for name, stages in actions.items():
         for stage, e in stages.items():
@@ -144,9 +150,6 @@ def check(episode: Episode) -> list[str]:
                 out.append(f"{name} has finished earlier than started")
             if not started and status in ("succeeded", "interrupted"):
                 out.append(f"{name} {status} without started")
-        step = steps.get(stages.get("requested", {}).get("step"))
-        if step and late(step, stages["requested"]):
-            out.append(f"{name} was requested before step {step['id']} began")
 
     for s in steps.values():
         given = [(f"screen {i}", screens.get(i)) for i in s.get("screens", ())]
