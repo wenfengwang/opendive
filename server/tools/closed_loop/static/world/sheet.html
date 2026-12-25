@@ -252,7 +252,7 @@ function sortBy(col, dir) {
 }
 function deleteRow(r) {
   const c = cellsOf();
-  for (let i = r; i < ROWS; i++) for (const x of COLS) { const nx = c[x + (i + 1)]; if (nx == null) delete c[x + i]; else c[x + i] = String(nx).replace(/([A-J])(\d+)/g, (m, cc, rr) => cc + (Number(rr) > r ? Number(rr) - 1 : rr)); }
+  for (let i = r; i < ROWS; i++) for (const x of COLS) { const nx = c[x + (i + 1)]; if (nx == null) delete c[x + i]; else c[x + i] = nx; }
   for (const x of COLS) delete c[x + ROWS];
   for (const k of Object.keys(c)) if (String(c[k]).startsWith("=")) c[k] = String(c[k]).replace(/([A-J])(\d+)/g, (m, cc, rr) => cc + (Number(rr) > r ? Number(rr) - 1 : rr));
   S.selRow = null; S.sel = "A" + r; dirty(); render();
