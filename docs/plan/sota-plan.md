@@ -36,7 +36,7 @@ Measure everything on the same test bench. Report sample sizes and GPU condition
 ## 4. How we work
 
 - **I coordinate and review only; subagents do the hands-on work.** Each subagent works in its own git worktree and branch (`worktrees/<name>`, branched from `sd-server`, no `git stash`). When the work is ready, I review it and merge it into `sd-server`. Commit promptly. The owner has authorized upstream pushes: after merging a milestone into `sd-server`, push to `origin sd-server` and open a PR against `main` as needed (merge a PR only after CI passes and I have reviewed it myself). Scan for secrets and internal identifiers before pushing. Leave prod untouched.
-- **GPUs:** Use only the staging project. Pass `--project` explicitly to gcloud commands (the default project is prod; don't use it). Shut machines down immediately after use. Start them before a batch of experiments and shut them down as soon as the batch finishes.
+- **GPUs:** Always name the cloud project explicitly instead of relying on the default. Shut machines down immediately after use. Start them before a batch of experiments and shut them down as soon as the batch finishes.
 - **Open source only:** Use closed-source models only as baselines or judges, never in the final solution. Include calls to cloud-hosted closed-source models in the cost figures.
 - **Reporting:** Report to the owner at each milestone (in Chinese, with verification results). When the loop wakes up, report only if there's substantive progress or a blocker.
 - **Every experiment:** Document sample sizes, GPU conditions and versions in full. Keep figures from different experiments separate. Record failures as they happened.

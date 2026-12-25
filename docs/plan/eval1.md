@@ -23,7 +23,7 @@ Date: 2026-12-18. Code version: `0bc110c` (scorecard harness plus cascade backen
 | Qwen3.8 cascade | `--backend cascade`: Qwen3-ASR-1.7B for recognition, Qwen3.8-27B-FP8 (SGLang, thinking off, MTP on for speculative decoding with multi-token prediction) as executor, writing 0..1000 grid coordinates directly, up to 4 lines; the same Qwen3.8 as text judge; reflex layer on (rules emit commands directly); temperature 0 |
 | Omni cascade | As above, with Qwen3-Omni as both executor and text judge (OpenAI-compatible interface) |
 
-**Machine:** lab-gpu-a (g4-standard-48, one 96 GB RTX PRO 6000 Blackwell). Only processes for this evaluation ran on the GPU (exclusive use). The client, desktops, and models were on the same machine, with no network round trip. The old default and the Omni cascade shared a single Qwen3-Omni service instance (GPU memory fraction 0.80). For the Qwen3.8 cascade we switched to a separate service (SGLang, GPU memory fraction 0.6). The same Qwen3-ASR service was present for all three groups. We warmed up each group’s services after startup.
+**Machine:** g4-standard-48 (one 96 GB RTX PRO 6000 Blackwell). Only processes for this evaluation ran on the GPU (exclusive use). The client, desktops, and models were on the same machine, with no network round trip. The old default and the Omni cascade shared a single Qwen3-Omni service instance (GPU memory fraction 0.80). For the Qwen3.8 cascade we switched to a separate service (SGLang, GPU memory fraction 0.6). The same Qwen3-ASR service was present for all three groups. We warmed up each group’s services after startup.
 
 **Tests:**
 
@@ -205,7 +205,7 @@ First command in task completion episodes with at least one command. Median / p9
 
 ## 9. Three worst failures per group (from the raw logs)
 
-Raw logs: `gpu-lab/eval1/remote/res/<group>/s2/episodes_*.jsonl` (logs contain the commands in each episode, text from each model call, and final page state). The task suffix identifies the original language (English or Chinese). Translated requests are glosses.
+Raw logs: `<workspace>/eval1/remote/res/<group>/s2/episodes_*.jsonl` (logs contain the commands in each episode, text from each model call, and final page state). The task suffix identifies the original language (English or Chinese). Translated requests are glosses.
 
 ### Old default (turn-based Qwen3-Omni)
 
@@ -272,6 +272,6 @@ Raw logs: `gpu-lab/eval1/remote/res/<group>/s2/episodes_*.jsonl` (logs contain t
 
 ## 14. Machine time and reproduction
 
-- lab-gpu-a: gpu-lab 07:43–08:28 (45 minutes); eval1 powered on at 09:07:51Z and off at 12:56Z, about 3 hours 48 minutes. Until 11:50 the previous subagent’s pipeline ran (old default, Omni cascade, initial patience comparison, S4, and the bulk of the Qwen3.8 cascade run). From 11:50 to 12:56 I took over to finish the Qwen3.8 cascade, rerun the patience comparison on the same service instance, and run the low-overhead closed-loop items. Total for both periods: about 4 hours 33 minutes. GPU samples showed no continuous idle period of 4 minutes or more. No other machines were started.
-- Raw data and scripts: `~/workspace/gpu-lab/eval1/` (`remote/res/` for results, `remote/logs/` for run logs, `remote/*.sh` for run scripts, `scripts/` for analysis scripts, `machine_time.log` for start and stop times).
+- GPU machine: previous round 07:43–08:28 (45 minutes); eval1 powered on at 09:07:51Z and off at 12:56Z, about 3 hours 48 minutes. Until 11:50 the previous subagent’s pipeline ran (old default, Omni cascade, initial patience comparison, S4, and the bulk of the Qwen3.8 cascade run). From 11:50 to 12:56 I took over to finish the Qwen3.8 cascade, rerun the patience comparison on the same service instance, and run the low-overhead closed-loop items. Total for both periods: about 4 hours 33 minutes. GPU samples showed no continuous idle period of 4 minutes or more. No other machines were started.
+- Raw data and scripts: `<workspace>/eval1/` (`remote/res/` for results, `remote/logs/` for run logs, `remote/*.sh` for run scripts, `scripts/` for analysis scripts, `machine_time.log` for start and stop times).
 - Reproduction: use `server/tools/gpulab/` to start the services. For run commands, see `remote/phase_ac.sh`, `phase_b.sh`, `phase_d.sh`, `phase_e.sh`, and `s4.sh`.

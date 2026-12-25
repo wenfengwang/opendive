@@ -4,7 +4,7 @@
 
 The low-overhead configuration shortens the engine unit (0.25→0.1 seconds), the xdotool delay after a click (40→0 ms), and the wait between execution and reporting the result (the "report delay" below, 0.1→0.03 seconds). In the first evaluation it made the old default faster on S1, but all three groups got worse on the three closed-loop full-duplex items (interruption, stopping on completion, rapid screen changes). Episodes with no commands rose from 3–5/45 to 18–19/45 in the two cascade groups. The cascade + Qwen3.8 actually got slower on S1 (median 745 ms).
 
-The raw data here come from `gpu-lab/eval1/remote/res/` in the first evaluation (code `0bc110c`, options from `54f01d3` for the low-overhead closed-loop items, exclusive use of lab-gpu-a). Local reproduction used this branch on a 16-core machine without a GPU, shared with other sessions (load 20–25). The analysis scripts are outside the repository in `gpu-lab/x3/scripts/`.
+The raw data here come from `<workspace>/eval1/remote/res/` in the first evaluation (code `0bc110c`, options from `54f01d3` for the low-overhead closed-loop items, exclusive use of the GPU). Local reproduction used this branch on a 16-core machine without a GPU, shared with other sessions (load 20–25). The analysis scripts are outside the repository in `<workspace>/x3/scripts/`.
 
 ## 1. Findings
 
@@ -21,7 +21,7 @@ The raw data here come from `gpu-lab/eval1/remote/res/` in the first evaluation 
 
 ### 2.1 Audio loss (reproduced locally, no GPU needed)
 
-`gpu-lab/x3/scripts/audio_loss.py`: add a backend that only records audio on the server. Use the repository's `SimClient` as the client (same-machine WebRTC, Opus), send a continuous 440 Hz sine wave for 6 seconds, and inspect the audio in each unit:
+`<workspace>/x3/scripts/audio_loss.py`: add a backend that only records audio on the server. Use the repository's `SimClient` as the client (same-machine WebRTC, Opus), send a continuous 440 Hz sine wave for 6 seconds, and inspect the audio in each unit:
 
 | Unit | Units | Leading zero padding per unit (median / p10 / p90, ms) | Speech lost | Median unit RMS (intact sine wave 0.212) |
 | --- | --- | --- | --- | --- |
@@ -32,7 +32,7 @@ The lower root mean square (RMS) per unit makes the speech detector (RMS ≥ 0.0
 
 ### 2.2 Recognition and judging (first evaluation logs, 45 closed-loop episodes per group, same tasks)
 
-`gpu-lab/x3/scripts/aggregate.py`:
+`<workspace>/x3/scripts/aggregate.py`:
 
 | Group | Successes | No commands | Last transcript before end of speech matched the original | Recognition steps committed before the request ended | Median silence confirmation (end of speech to start of drafting) | Episodes with a draft judged "unfinished" | Median time to first command |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -49,7 +49,7 @@ The lower root mean square (RMS) per unit makes the speech detector (RMS ≥ 0.0
 
 ### 2.3 Stale screens (first evaluation S1 logs)
 
-`gpu-lab/x3/scripts/s1_stats.py`: how long after the previous click completed was the frame used for the next decision captured?
+`<workspace>/x3/scripts/s1_stats.py`: how long after the previous click completed was the frame used for the next decision captured?
 
 | Group, run | Median reaction time (ms) | Next frame captured within 50 ms of click | Clicked the same point as before |
 | --- | --- | --- | --- |
@@ -76,7 +76,7 @@ Tests (`server/tests/test_engine_timing.py`, all without a GPU): with 0.25- and 
 
 ## 4. S1 with a local mock model (directional)
 
-With no GPU, `gpu-lab/x3/scripts/vision_fake.py` stood in for the model. This OpenAI-compatible mock service **actually inspects the screenshot in the request**. If it finds a red dot, it writes `click` at its center; otherwise it writes `wait 100`. Before answering, it sleeps for a fixed time to simulate one step (0.372 seconds for Qwen3.8, 0.215 seconds for Omni). Everything else was real: Chromium page, Xvfb, WebRTC video at 15 frames per second, engine, cascade backend (recognition and judging also used mock services) and xdotool. Each condition had 1 run of 30 seconds, alternating old code (`sd-server` branch) and new code. Machine load was 3–11 (shared with other sessions). Results: `gpu-lab/x3/res/s1_quiet`; script: `s1_fake.sh`.
+With no GPU, `<workspace>/x3/scripts/vision_fake.py` stood in for the model. This OpenAI-compatible mock service **actually inspects the screenshot in the request**. If it finds a red dot, it writes `click` at its center; otherwise it writes `wait 100`. Before answering, it sleeps for a fixed time to simulate one step (0.372 seconds for Qwen3.8, 0.215 seconds for Omni). Everything else was real: Chromium page, Xvfb, WebRTC video at 15 frames per second, engine, cascade backend (recognition and judging also used mock services) and xdotool. Each condition had 1 run of 30 seconds, alternating old code (`sd-server` branch) and new code. Machine load was 3–11 (shared with other sessions). Results: `<workspace>/x3/res/s1_quiet`; script: `s1_fake.sh`.
 
 | Time per step | Configuration | Old code, mean / median (ms) | New code, mean / median | New code, audio fix only (`--result-frame-wait 0`) |
 | --- | --- | --- | --- | --- |
@@ -87,14 +87,14 @@ With no GPU, `gpu-lab/x3/scripts/vision_fake.py` stood in for the model. This Op
 
 - **After the fixes, low overhead was faster than the default** at both step durations and faster than either configuration before the fixes. The default also gained 50–150 ms because a unit starts as soon as the result and a fresh frame arrive, instead of waiting for the 0.25-second unit boundary.
 - With only the audio fix and no wait for a fresh frame, low overhead still produced many repeat clicks on stale screens (37/61 decisions used frames captured within 25 ms of the click) and slowed back down. **Waiting for a fresh frame is the part of the fix that addresses S1.**
-- Under high machine load (20–25), repaint plus screenshot took over 60 ms. Even frames captured after a report delay of 0.03 seconds could be stale, and low overhead was slower than the default again (`gpu-lab/x3/res/s1_matrix`, 2 paired runs: at 0.372 seconds per step, new code at low overhead 763 / 614, default 608 / 594). The problem disappeared when the report delay was raised to 0.08 seconds (376 / 375 at 0.215 seconds per step). In the first evaluation on the GPU machine, this threshold was about 20 ms, so 0.03 seconds may suffice, **pending GPU confirmation**. If not, raise the harness report delay to 0.05–0.08 seconds (a harness client parameter; post-click repaint time on the Mac client needs separate measurement).
+- Under high machine load (20–25), repaint plus screenshot took over 60 ms. Even frames captured after a report delay of 0.03 seconds could be stale, and low overhead was slower than the default again (`<workspace>/x3/res/s1_matrix`, 2 paired runs: at 0.372 seconds per step, new code at low overhead 763 / 614, default 608 / 594). The problem disappeared when the report delay was raised to 0.08 seconds (376 / 375 at 0.215 seconds per step). In the first evaluation on the GPU machine, this threshold was about 20 ms, so 0.03 seconds may suffice, **pending GPU confirmation**. If not, raise the harness report delay to 0.05–0.08 seconds (a harness client parameter; post-click repaint time on the Mac client needs separate measurement).
 - Each condition had only 1 run of 30 seconds (40–77 targets), on a machine shared with other sessions. The numbers are directional only.
 
 **GPU expectations (inference, pending rerun):** on S1 at low overhead, the old default should have a median around 300 ms and a mean ≤ 400. The cascade + Qwen3.8 should take only one step per target, with a median around 450–500 and a mean around 460–520 (borderline for "mean ≤ 500," to be confirmed). The cascade + Omni should be around 330–400. On the three low-overhead S3 closed-loop items, once recognition recovers, episodes with no commands should return to the default level (3–5/45). The old default's judge should stop frequently misclassifying requests as unfinished and time to first command should return to about 0.4 seconds. Performance is therefore expected to be no worse than at default settings. Recognition accuracy and S2 at default settings may also improve (the same audio loss).
 
 ## 5. Verification requiring a GPU (ready-to-run command checklist)
 
-On lab-gpu-a, use the code on this branch (`x3`) and start the services with the same setup and environment as the first evaluation (`remote/env.sh`), then run:
+On the GPU machine, use the code on this branch (`x3`) and start the services with the same setup and environment as the first evaluation (`remote/env.sh`), then run:
 
 ```
 # S1: three groups × {default, low overhead}, 3 runs each; control: low overhead with --result-frame-wait 0 (audio fix only)
@@ -117,8 +117,8 @@ python -m closed_loop.run --workers 3 --cond s2_x3 --out res/x3/B/s2 --clips $E/
 
 `$LOW` = `--unit-seconds 0.1 --click-delay-ms 0 --settle-seconds 0.03`. Metrics to read:
 
-- S1: mean, median and p90 from `python -m bench.s1_report DIR`; "next frame captured within 25 ms of click" and "clicked the same point again" from `python3 -I gpu-lab/x3/scripts/s1_stats.py DIR/s1.jsonl` (both should be close to 0 with the new code). Target: low-overhead mean ≤ 500 ms, old default median near 300.
-- S3: ③④⑥ from `python -m bench.s3 report res/x3/$G/s3_low`; "no commands," "last transcript matched the original," "draft judged unfinished" and "median time to first command" from `python3 -I gpu-lab/x3/scripts/aggregate.py res/x3/$G/s3_low/loop res/x3/$G/s3/loop`. Target: low overhead no worse than the default, episodes with no commands back to ≤ 5/45.
+- S1: mean, median and p90 from `python -m bench.s1_report DIR`; "next frame captured within 25 ms of click" and "clicked the same point again" from `python3 -I <workspace>/x3/scripts/s1_stats.py DIR/s1.jsonl` (both should be close to 0 with the new code). Target: low-overhead mean ≤ 500 ms, old default median near 300.
+- S3: ③④⑥ from `python -m bench.s3 report res/x3/$G/s3_low`; "no commands," "last transcript matched the original," "draft judged unfinished" and "median time to first command" from `python3 -I <workspace>/x3/scripts/aggregate.py res/x3/$G/s3_low/loop res/x3/$G/s3/loop`. Target: low overhead no worse than the default, episodes with no commands back to ≤ 5/45.
 - Estimated machine time: per group, six S1 runs × 1 minute + two S3 runs × about 8 minutes. About 1.5 hours for all three groups including service switches.
 
 ## 6. Work not done and open questions

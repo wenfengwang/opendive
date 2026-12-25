@@ -10,7 +10,7 @@ The loop works end to end. A simulated OpenDive client sends a rendered page and
 
 | Item | Value |
 | --- | --- |
-| Machine | `lab-gpu-c`, g4-standard-48, Ubuntu 24.04, driver 580.196.07 |
+| Machine | g4-standard-48, Ubuntu 24.04, driver 580.196.07 |
 | Python stack | Python 3.12, torch 2.8.0+cu128, transformers 4.51.0, minicpmo-utils 1.0.6, sdpa attention (no flash-attn) |
 | Model | `openbmb/MiniCPM-o-4_5`, 19 GB on disk, loaded in bf16 |
 | sm_120 | torch 2.8.0+cu128 and 2.11.0+cu128 both ran a bf16 8192x8192 matmul on the card; the card pins `torch<=2.8.0`, so 2.8.0 is used |
@@ -89,4 +89,4 @@ The latency is dominated by when the model decides the user has finished, not by
 
 ## Where things are
 
-On `lab-gpu-c` under `/home/user/work/`: `venv/` (Python environment), `models/MiniCPM-o-4_5/` (19 GB weights), `server/` (copy of this repo's `server/src` and `server/tools`), `smoke/`, `smoke2/`, `smoke3/` (run reports and logs), `bench_audio.log`, `bench_text.log` and the matching `.jsonl` files. The disk has 244 GB free. The machine is left running.
+On the GPU machine, under `<workdir>/`: `venv/` (Python environment), `models/MiniCPM-o-4_5/` (19 GB weights), `server/` (copy of this repo's `server/src` and `server/tools`), `smoke/`, `smoke2/`, `smoke3/` (run reports and logs), `bench_audio.log`, `bench_text.log` and the matching `.jsonl` files. The disk has 244 GB free. The machine is left running.

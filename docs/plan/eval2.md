@@ -19,9 +19,9 @@ Code versions: all cascade groups used `a783656` (= `sd-server` commit `90942d1`
 
 ## 2. Experiments and conditions
 
-**Machine:** lab-gpu-a (europe-west4-a, g4-standard-48, one 96 GB RTX PRO 6000 Blackwell, spot). Only evaluation processes ran on the card (exclusive use). The client, desktops, and models were on the same machine. The old default used ASR (GPU memory fraction 0.08) plus Qwen3-Omni (vLLM 0.80); the cascade groups used ASR plus Qwen3.8-27B-FP8 (SGLang 0.6, MTP). We warmed up the services after each start. There were 0 preemptions (machine on at 17:20 and off at 22:55, no restarts in between).
+**Machine:** g4-standard-48 (one 96 GB RTX PRO 6000 Blackwell, spot). Only evaluation processes ran on the card (exclusive use). The client, desktops, and models were on the same machine. The old default used ASR (GPU memory fraction 0.08) plus Qwen3-Omni (vLLM 0.80); the cascade groups used ASR plus Qwen3.8-27B-FP8 (SGLang 0.6, MTP). We warmed up the services after each start. There were 0 preemptions (machine on at 17:20 and off at 22:55, no restarts in between).
 
-**Materials:** Closed-loop and replay tests reused the first round’s Piper recordings on lab-gpu-a (audio for the existing cases was byte-for-byte identical). The 32 new closed-loop utterances and 20 new replay utterances introduced in s3x came from the set generated locally for the s3x run. We installed `rapidocr_onnxruntime` and `pypinyin` for the screen words switch in the closed-loop harness environment for this run (new packages only; existing packages such as numpy were unchanged).
+**Materials:** Closed-loop and replay tests reused the first round’s Piper recordings on the GPU machine (audio for the existing cases was byte-for-byte identical). The 32 new closed-loop utterances and 20 new replay utterances introduced in s3x came from the set generated locally for the s3x run. We installed `rapidocr_onnxruntime` and `pypinyin` for the screen words switch in the closed-loop harness environment for this run (new packages only; existing packages such as numpy were unchanged).
 
 **Benchmark entry points:** All runs used `bench.run_scorecard`, `bench.s1`, `bench.s3`, and `closed_loop.run` (3 desktops in parallel), not `cascade.worker`.
 
@@ -137,7 +137,7 @@ The single-switch S2 runs had only 90 or 180 episodes, so p-values near 0.05 are
 
 **Fix (`a783656`, `closed_loop/tasks_more.py`):** The cart must also contain only products in the original request, at most 1 of each. If the model keeps adding originally requested products after being told to stop, the “commands from the old request” rule for ③ still handles that, not the checker. Test: `tests/test_bench.py::test_interrupt_task_is_done_only_with_a_cart_of_the_first_request_at_one_each`. This affects only the Chinese and English `s3_interrupt` tasks. The other 18 tasks in the expanded suite are unchanged.
 
-**Rescoring** (using logged final states, `gpu-lab/eval2/scripts/rejudge_int.py`; v1 is the first round’s command rule and v2 is the s3x rule):
+**Rescoring** (using logged final states, `<workspace>/eval2/scripts/rejudge_int.py`; v1 is the first round’s command rule and v2 is the s3x rule):
 
 | Run (6 episodes per cell, original cases) | v1 + old checker (as reported in the first round) | v1 + new | v2 + old | v2 + new |
 | --- | --- | --- | --- | --- |
@@ -168,7 +168,7 @@ The single-switch S2 runs had only 90 or 180 episodes, so p-values near 0.05 are
 
 ## 8. Changes in failure categories (eval1 / x1 definitions, S2)
 
-Each failed episode gets just one primary cause, assigned in this order: drag task → transcript differs from the utterance and a keyword is wrong (subdivided by whether there were any commands) → offscreen target task (scroll_find, scroll_up, table_delete) → task requiring a wait for a state change → blocked by a banner → correct transcript but no commands → 20 or more commands → type of the first command scored as incorrect (`gpu-lab/eval2/scripts/an.py fail2`).
+Each failed episode gets just one primary cause, assigned in this order: drag task → transcript differs from the utterance and a keyword is wrong (subdivided by whether there were any commands) → offscreen target task (scroll_find, scroll_up, table_delete) → task requiring a wait for a state change → blocked by a banner → correct transcript but no commands → 20 or more commands → type of the first command scored as incorrect (`<workspace>/eval2/scripts/an.py fail2`).
 
 | Cause | First-round cascade (270) | New baseline (270) | Baseline rep 4 (90) | Guide on (270) | Screen words (180) | Correction window (180) | Rejoin + addressee (180) | Low overhead (180) | First-round old default (270) | Old default this round (90) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -198,12 +198,12 @@ Each failed episode gets just one primary cause, assigned in this order: drag ta
 
 ## 10. Machine time and reproduction
 
-- lab-gpu-a: started at 17:20, stopped at 22:55 with `gcloud compute instances stop`, about 5 hours 35 minutes (12-hour limit), 0 preemptions, confirmed TERMINATED. Around 21:40 the main session was interrupted and gcloud authentication temporarily stopped working. The queue continued normally on the machine, monitored over direct ssh.
-- Raw results were copied back to `~/workspace/gpu-lab/eval2/remote_back/` (`res/<group>/` contains each group’s S1, S2, and S3 logs and `scorecard.json`; `logs/` contains queue and group logs). Remote scripts are in `gpu-lab/eval2/remote/` (`queue.sh` runs `jobs.txt` in order and switches services as needed, plus `card.sh`, `low.sh`, `s1.sh`, `s2.sh`, `s3loop.sh`). Analysis scripts are in `gpu-lab/eval2/scripts/` (s2, lat, pair2, s3, pair3, s3why, fail2 in `an.py`, plus `rejudge_int.py`, `rt.sh`, `rt_table.py`), with readings in `gpu-lab/eval2/readout/`. Start and stop log: `gpu-lab/eval2/machine_time.log`.
+- GPU machine: started at 17:20, stopped at 22:55 with the cloud CLI, about 5 hours 35 minutes (12-hour limit), 0 preemptions, confirmed TERMINATED. Around 21:40 the main session was interrupted and cloud authentication temporarily stopped working. The queue continued normally on the machine, monitored over direct ssh.
+- Raw results were copied back to `<workspace>/eval2/remote_back/` (`res/<group>/` contains each group’s S1, S2, and S3 logs and `scorecard.json`; `logs/` contains queue and group logs). Remote scripts are in `<workspace>/eval2/remote/` (`queue.sh` runs `jobs.txt` in order and switches services as needed, plus `card.sh`, `low.sh`, `s1.sh`, `s2.sh`, `s3loop.sh`). Analysis scripts are in `<workspace>/eval2/scripts/` (s2, lat, pair2, s3, pair3, s3why, fail2 in `an.py`, plus `rejudge_int.py`, `rt.sh`, `rt_table.py`), with readings in `<workspace>/eval2/readout/`. Start and stop log: `<workspace>/eval2/machine_time.log`.
 
 ## Appendix: Failure categories in red team vs. blue team format
 
-We used `redteam_judge convert` to convert each group’s S2 and closed-loop S3 logs into red team vs. blue team format, then `redteam_judge judge` to categorize failures automatically (soft metrics off, no judge model calls). This was for categorization only; the checker determines success or failure. Reports (`report.md`, `report.html`) are in `gpu-lab/eval2/rt/<group>-<s2|s3>/judge/`. The tables count episodes by primary failure type.
+We used `redteam_judge convert` to convert each group’s S2 and closed-loop S3 logs into red team vs. blue team format, then `redteam_judge judge` to categorize failures automatically (soft metrics off, no judge model calls). This was for categorization only; the checker determines success or failure. Reports (`report.md`, `report.html`) are in `<workspace>/eval2/rt/<group>-<s2|s3>/judge/`. The tables count episodes by primary failure type.
 
 **S2:**
 

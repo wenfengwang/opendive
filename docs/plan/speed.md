@@ -16,10 +16,10 @@ Our primary approach is a cascade: Qwen3-ASR speech recognition → an “Is the
 
 ## 2. Test conditions
 
-- **Machine:** lab-gpu-c (asia-east1-a, g4-standard-48, one 96 GB RTX PRO 6000 Blackwell). These experiments had exclusive use of the GPU. The client (the closed-loop harness's virtual desktop), server, and models ran on one machine, with no network round trip.
+- **Machine:** g4-standard-48 (one 96 GB RTX PRO 6000 Blackwell). These experiments had exclusive use of the GPU. The client (the closed-loop harness's virtual desktop), server, and models ran on one machine, with no network round trip.
 - **Model serving:** Qwen3-ASR-1.7B (SGLang-Omni 0.3.0, GPU memory fraction 0.08, about 10.5 GB); Qwen3.8-27B-FP8 (SGLang 1.0.0, GPU memory fraction 0.6, about 51 GB, MTP enabled: `EAGLE`, 3 steps, topk 1, 4 draft tokens, as in eval1 group B; the Mamba state cache limited `max_running_requests` to 5). Thinking off, temperature 0.
 - **Harness:** The closed-loop harness (`server/tools/closed_loop/`) ran task completion and closed-loop S3 on 3 desktops in parallel, as in eval1. We used the speech clips that s3x resynthesized locally with Piper (same sentences as eval1, not byte-identical audio). “End of speech” means the end of the speech clip. The clips still have an average of 160 ms of trailing silence (131 clips; trailing 20 ms frames with loudness < 0.01; median 160, minimum 20, maximum 260 ms). The speaker actually falls silent about 0.16 s before “end of speech.”
-- **Instrumentation:** Per-step `times` in the cascade backend (`speech_end` for the end of the last unit containing speech, `started` for the start of drafting, `transcribed`, `judged`, `exec_started`, `first_token`, `first_line`, `committed`, `released`); `received`/`started`/`finished` on the harness client; timestamps for page state changes; and the capture time of the frame used for the next command. Breakdown tool: `python -m bench.latency DIR` (`server/tools/bench/latency.py`). For single steps on the server, we used a forwarding proxy that logged requests (`gpu-lab/spd/scripts/logproxy.py`, outside the repository) and a replay tool (`stepbench.py`).
+- **Instrumentation:** Per-step `times` in the cascade backend (`speech_end` for the end of the last unit containing speech, `started` for the start of drafting, `transcribed`, `judged`, `exec_started`, `first_token`, `first_line`, `committed`, `released`); `received`/`started`/`finished` on the harness client; timestamps for page state changes; and the capture time of the frame used for the next command. Breakdown tool: `python -m bench.latency DIR` (`server/tools/bench/latency.py`). For single steps on the server, we used a forwarding proxy that logged requests (`<workspace>/spd/scripts/logproxy.py`, outside the repository) and a replay tool (`stepbench.py`).
 - **Confidence intervals:** Wilson 95% intervals for binomial proportions. Each pass over a task uses the same synthesized speech clip. Trials are not independent, so the intervals are too optimistic.
 
 ## 3. Drafting started one unit late after speech ended: the post-X3 regression and fix
@@ -30,7 +30,7 @@ The fix (commit `630ca55`, merged into sd-server as `9ee94f9`) puts the decision
 
 Cascade with Qwen3.8, 1 pass over 90 S2 tasks (3 parallel desktops), exclusive GPU:
 
-| | eval1 group B (before X3, `0bc110c`, lab-gpu-a) | Before the fix (sd-server `9d7c8ff`) | After the fix (code from `630ca55`) |
+| | eval1 group B (before X3, `0bc110c`, another GPU machine) | Before the fix (sd-server `9d7c8ff`) | After the fix (code from `630ca55`) |
 | --- | --- | --- | --- |
 | Drafting began in the 1st silent unit | 290/290 | 31/90 | 93/93 [96%, 100%] |
 | End of speech to first command reaching the client, median / p90 | 605 / 829 ms (n=240) | 911 / 1204 ms (n=82) | 708 / 985 ms (n=82) |
@@ -41,7 +41,7 @@ Cascade with Qwen3.8, 1 pass over 90 S2 tasks (3 parallel desktops), exclusive G
 
 - After the fix, the median was about 100 ms slower than eval1. About 68 ms of that is the cost of X3 correctly counting audio only once it arrives. The aiortc audio jitter buffer always holds back 3 packets of 20 ms each. The last unit containing speech therefore ended 68 ms later than in eval1, and drafting started 67 ms later. The eval1 engine treated the 70 ms that had not arrived yet as silence (and dropped 29% of speech). Subsequent stage medians matched eval1: recognition 42 ms, executor time to first token 236 ms, first line 95 ms. We studied those 68 ms separately as a possible speedup (Section 5, jitter-buffer depth).
 - ① is a replay test: audio is fed in exact unit lengths without WebRTC. Each unit contained exactly one unit of audio both before and after the fix, so the regression never affected it. We ran it to check that earlier drafting did not cause premature actions.
-- We verified the old default path (turn-based Qwen3-Omni) only with unit tests. Qwen3-Omni was not installed on lab-gpu-c.
+- We verified the old default path (turn-based Qwen3-Omni) only with unit tests. Qwen3-Omni was not installed on the GPU machine.
 
 ## 4. Where the time goes in one step (post-fix baseline)
 
@@ -114,7 +114,7 @@ c0: 28/84 = 33% [24%, 44%] (the original 15 trials are counted separately). The 
 
 ### 4.4 Single steps on the server (real requests replayed serially, exclusive GPU)
 
-Method: the forwarding proxy recorded executor requests from the p0 run, including the real system prompt, history, and screenshots. `stepbench.py` replayed them one at a time as recorded, changing one pixel per request to avoid exact-match cache hits. We measured time to first token, first line (first newline), and full response. Raw records: `gpu-lab/spd/res/sweep/`.
+Method: the forwarding proxy recorded executor requests from the p0 run, including the real system prompt, history, and screenshots. `stepbench.py` replayed them one at a time as recorded, changing one pixel per request to avoid exact-match cache hits. We measured time to first token, first line (first newline), and full response. Raw records: `<workspace>/spd/res/sweep/`.
 
 #### Image size (60 executor requests from S2, MTP 3/1/4)
 
@@ -210,7 +210,7 @@ These groups all used `609cb90`. Its tracker converted the whole frame to graysc
 ### 5.4 Routing simple requests to a faster model (not implemented, and why)
 
 - **Accuracy cost (raw eval1 records, same harness and speech clips, group B vs. group C):** On one-step tasks (11 types × Chinese and English × 3 passes), the Qwen3.8 cascade succeeded in 61/66 = 92% [83%, 97%] of trials, versus 55/66 = 83% [73%, 90%] for the cascade with the Qwen3-Omni executor. Omni's first command was 108 ms faster at the median (489 vs. 597 ms), but it issued 5 or more commands in 12/66 trials (Qwen3.8: 0), continuing after the task was done. Even a perfect router sending only one-step requests to Omni would lose about 9 percentage points of success on those tasks.
-- **Capacity:** lab-gpu-c had 55 GB of free disk space, while Qwen3-Omni bf16 weights need about 66 GB. Omni bf16 (vLLM 0.80, 78 GB) and Qwen3.8 (51 GB) do not fit in the same GPU's memory. That would require online FP8 quantization of Omni, effectively another model whose accuracy we have not measured.
+- **Capacity:** The GPU machine had 55 GB of free disk space, while Qwen3-Omni bf16 weights need about 66 GB. Omni bf16 (vLLM 0.80, 78 GB) and Qwen3.8 (51 GB) do not fit in the same GPU's memory. That would require online FP8 quantization of Omni, effectively another model whose accuracy we have not measured.
 - **Limited remaining benefit:** Median first-command latency for the final configuration was 452 ms (387 with the jitter-buffer override), already faster than the 473 ms for the cascade with the Omni executor in eval1. The engine versions differed, so this is only a rough comparison.
 
 ### 5.5 Reaction-time test (S1)
@@ -265,7 +265,7 @@ Subsequent S1 steps bypass the draft gate, so speculative drafting and the jitte
 | 0.1 s engine units | Recommend `--unit-seconds 0.1` for cascade deployments | Enables speculative drafting at 0.1 s; −43 ms on its own |
 | `early_lines` | Make this a cascade default | First line −20 to −30 ms; changes release timing, not content |
 | `track_lead` 0.02 | Recommend for cascade deployments | In ⑥, moving button 5/18 → 17/18 and 0.3 s layout shift 0/6 → 5/6. Adjusts the click only when the target has actually moved |
-| `audio_prefetch` 1 | Enable only on low-jitter networks | −45 ms; the cost of reordering on real networks is unmeasured (the session ended before the netem test could run on lab-gpu-c) |
+| `audio_prefetch` 1 | Enable only on low-jitter networks | −45 ms; the cost of reordering on real networks is unmeasured (the session ended before the netem test could run on the GPU machine) |
 | `image_longest` 960 / 640 | No change | Downward trend at 960 (p = 0.12), significant regression at 640 (p = 0.04) |
 | MTP 4/1/5 | No change (optional) | First line −25 ms in offline replay, no discernible gain in the closed loop |
 | Prefix cache settings | No change | 0 hits |
@@ -292,12 +292,12 @@ Principle: for switches internal to the cascade backend (early speculative draft
 - **We did not implement streaming sessions or forking by reference.** Qwen3.8 is a hybrid linear-attention model. SGLang does not support session sharing for it, and forks with images require recomputing the entire sequence.
 - **Prefix caching:** All three settings yielded 0 hits, so there was no speedup available. This needs SGLang support for partial hits on requests with images for hybrid models.
 - **Failures on pop-ups, late-loading pages, and undo notifications are not latency problems** (see the analysis of ⑥). We did not address them here. Skipping a click if the target becomes obscured before dispatch and asking the model to look again could prevent clicks on pop-ups. We did not implement this because it would change multi-line command behavior: if an earlier line changes the color of a button used by a later line, that could also count as “obscured.”
-- **Cost of the jitter buffer on real networks:** Local loopback has neither reordering nor loss, so it cannot show the cost of a smaller buffer. The session ended before the prepared netem test (`gpu-lab/spd/remote/netem.sh`) could run. Real public-internet measurements belong to the net workstream.
+- **Cost of the jitter buffer on real networks:** Local loopback has neither reordering nor loss, so it cannot show the cost of a smaller buffer. The session ended before the prepared netem test (`<workspace>/spd/remote/netem.sh`) could run. Real public-internet measurements belong to the net workstream.
 - **Work still requiring GPU machine time:** Rerun ④⑤ once with the final configuration and c0 (about 15 minutes) to check for noise, then change defaults if confirmed. Measure the cost of `audio_prefetch` under netem jitter (about 5 minutes, no model needed). Determine why the final configuration was no faster in low-overhead S1. Testing audio levels from packets still in transit (Section 5.3) requires changing the engine–backend interface first.
 - **Mac client:** When the screen is static, the client sends no frames, so command results wait the full `result_frame_wait` (0.3 s) before reaching the model. The harness sends 15 frames/s and cannot measure this. It needs a separate hardware test.
 
 ## 10. Machine time and reproduction
 
-- lab-gpu-c started at 16:33:10Z and the experiments finished at 19:58:07Z. A server 503 then interrupted this session and gcloud authentication expired. The machine sat idle until 21:45:50Z, when we copied the results back via direct ssh and ran `shutdown -h now` on the machine (startup and shutdown log: `gpu-lab/spd/machine_time.log`). The experiments took about 3 hours 25 minutes, followed by about 1 hour 48 minutes idle, exceeding the rule to shut down after 20 minutes of inactivity. ssh was unreachable after shutdown. We could not check the gcloud status (TERMINATED still needs confirmation). The machine already had a SGLang-Omni 0.3.0 environment and the Qwen3.8-27B-FP8 and Qwen3-ASR-1.7B weights. We added desktop software and the Python environment for the closed-loop harness (`gpu-lab/spd/remote/setup.sh`). We did not install Qwen3-Omni (only 55 GB of disk space left).
-- Remote scripts in `gpu-lab/spd/remote/`: `run.sh NAME TAG PATCH PARTS EXTRA` (one condition: S1, low-overhead S1, S2, full S3, or ⑥, with requests logged through the forwarding proxy), `sweep.sh` (serving parameters and screenshot sizes), `fixval.sh` (silence fix verification), `phase2.sh`, `phase3a.sh`, `phase3b.sh` (run order for the groups here). Local analysis scripts in `gpu-lab/spd/scripts/`: `s2stats.py`, `faststats.py`, `summary.py`, `stepstats.py`, `audio_lag.py`. Raw results were copied back to `gpu-lab/spd/res/`.
+- The GPU machine started at 16:33:10Z and the experiments finished at 19:58:07Z. A server 503 then interrupted this session and cloud authentication expired. The machine sat idle until 21:45:50Z, when we copied the results back via direct ssh and ran `shutdown -h now` on the machine (startup and shutdown log: `<workspace>/spd/machine_time.log`). The experiments took about 3 hours 25 minutes, followed by about 1 hour 48 minutes idle, exceeding the rule to shut down after 20 minutes of inactivity. ssh was unreachable after shutdown. We could not check the cloud status (TERMINATED still needs confirmation). The machine already had a SGLang-Omni 0.3.0 environment and the Qwen3.8-27B-FP8 and Qwen3-ASR-1.7B weights. We added desktop software and the Python environment for the closed-loop harness (`<workspace>/spd/remote/setup.sh`). We did not install Qwen3-Omni (only 55 GB of disk space left).
+- Remote scripts in `<workspace>/spd/remote/`: `run.sh NAME TAG PATCH PARTS EXTRA` (one condition: S1, low-overhead S1, S2, full S3, or ⑥, with requests logged through the forwarding proxy), `sweep.sh` (serving parameters and screenshot sizes), `fixval.sh` (silence fix verification), `phase2.sh`, `phase3a.sh`, `phase3b.sh` (run order for the groups here). Local analysis scripts in `<workspace>/spd/scripts/`: `s2stats.py`, `faststats.py`, `summary.py`, `stepstats.py`, `audio_lag.py`. Raw results were copied back to `<workspace>/spd/res/`.
 - Timing breakdown: `python -m bench.latency DIR [--tasks PREFIX]` (the tool is in the repository at `server/tools/bench/latency.py`).

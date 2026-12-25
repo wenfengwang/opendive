@@ -59,7 +59,7 @@ cd server && PYTHONPATH=tools:src python -m bench.correction_eval run OUT --clip
     --methods base,hold0.75,hold1.0,hold1.25,window0.75,window1.0,window1.25 --workers 12
 ```
 
-Results (`gpu-lab/x3/res/correction_u25`; per method: 16 complete requests, 64 cases for ①, 16 for ②. "First visible output" is the arrival of the first click or `move`. All times are relative to the end of speech):
+Results (`<workspace>/x3/res/correction_u25`; per method: 16 complete requests, 64 cases for ①, 16 for ②. "First visible output" is the arrival of the first click or `move`. All times are relative to the end of speech):
 
 | Method | Complete requests: passed | Complete requests: first click p50 / p90 (s) | Complete requests: first visible output p50 (s) | ① Mid-utterance pauses | ② Corrections handled [Wilson 95%] | End of correction to click p50 (s) |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -88,7 +88,7 @@ Results (`gpu-lab/x3/res/correction_u25`; per method: 16 complete requests, 64 c
 
 ## 6. Verification requiring a GPU (command checklist)
 
-On lab-gpu-a, use this branch and the cascade + Qwen3.8 service (`$CASC_B`):
+On the GPU machine, use this branch and the cascade + Qwen3.8 service (`$CASC_B`):
 
 ```
 CB_W='{"chat_url":"http://127.0.0.1:28903/v1","chat_model":"qwen38","asr_url":"http://127.0.0.1:28902/v1","asr_model":"Qwen/Qwen3-ASR-1.7B","correction_window":1.0}'

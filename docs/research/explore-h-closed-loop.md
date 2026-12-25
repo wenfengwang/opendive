@@ -30,7 +30,7 @@ Track D showed that Qwen3-Omni-30B-A3B puts the first click in the target 91% to
 | Client | applies each `ready` command in order, answers `computer.command.results` (`succeeded`, `failed`, `skipped` with `stale_context`), drops stale commands |
 | Truth | a local web server (`world.py`): pages report their state and the rectangles of named elements to `/state` and follow a world clock from `/vt`; Mousepad and PCManFM are polled for the file content and the window title |
 
-Software on `lab-gpu-a` is in `results/explore_h/environment.txt`. The vLLM service was started and owned by track F (bf16, `--max-model-len 16384`, `--gpu-memory-utilization 0.70`, shared with F's own experiments).
+Software on the GPU machine is in `results/explore_h/environment.txt`. The vLLM service was started and owned by track F (bf16, `--max-model-len 16384`, `--gpu-memory-utilization 0.70`, shared with F's own experiments).
 
 **How an episode runs.** The page or application is started, the world clock is set so that world time 0 is the end of the spoken request, and the client connects. After 4 s of lead the speech plays. The episode ends 3 s after the last command was applied (not before 2 s after the speech), 10 s after the speech if no command came, or 25 s after the speech. Success is the checker on the final state; "done at some point" is the checker on any recorded state after the speech.
 
