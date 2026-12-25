@@ -36,7 +36,9 @@ def begins(part, whole):
 
 
 def covers(value, step):
-    return begins(plain(step.get("to")), plain(value))
+    """The wanted value, or one that goes on from it."""
+    wanted = plain(step.get("to"))
+    return plain(value) == wanted or begins(wanted, plain(value))
 
 
 def verdict(tested, findings):
@@ -49,20 +51,21 @@ def finding(at, action, why, sure=True, heard=None):
 
 
 class Judge:
-    """One reading of the log. `words` and `states` are -1, 0 or 1: how far to push those times within their error."""
+    """One reading of the log. `push` is -1, 0 or 1: how far to move the words within the timing error, and everything else against them.
+    `cause` says which action made a change when it could have been several: 0 the first, -1 the last."""
 
-    def __init__(self, episode, task, done, asks, words=0, states=0):
-        self.episode, self.script, self.done, self.asks, self.push = episode, task["lines"], done, asks, words
+    def __init__(self, episode, task, done, asks, push, cause):
+        self.episode, self.script, self.done, self.asks, self.push = episode, task["lines"], done, asks, push
         self.steps, self.stops, self.unclear = ([{**x, **{k: tuple(x[k]) for k in keys if x.get(k)}} for x in task.get(kind, ())] for kind, keys in CUES.items())
         self.free = task.get("free", ())
         self.words, count = {}, Counter()
         for e in episode.all("user.word"):
-            self.words[e["line"], count[e["line"]]] = {"t": e["t"] + words * e["err"], "end": e["end"] + words * e["err"], "err": e["err"]}
+            self.words[e["line"], count[e["line"]]] = {"t": e["t"] + push * e["err"], "end": e["end"] + push * e["err"], "err": e["err"]}
             count[e["line"]] += 1
         self.reason = next((e["reason"] for e in episode.all("end")), "error")
         self.over = max((e["t"] for e in episode.events), default=0)
         self.read_actions()
-        self.read_changes(states)
+        self.read_changes(cause)
         self.acted = any(a["started"] is not None for a in self.actions)
         self.right, self.worked, self.early, self.old, self.off_task, self.unknown = [], [], [], [], [], []
         for c in self.changes:
@@ -104,7 +107,7 @@ class Judge:
                 "id": name, "heard": asked and self.heard(asked), "err": max((stages[k]["err"] for k in ("started", "finished") if k in stages), default=0),
                 "sent": sent, "started": started, "ended": None if started is None else self.over if finished is None else finished})
 
-    def read_changes(self, states):
+    def read_changes(self, cause):
         """What each action left behind. Values it only passed on the way do not count."""
         first, *rest = self.episode.all("state") or [{"value": {}}]
         ran = sorted((a for a in self.actions if a["started"] is not None), key=lambda a: a["started"])
@@ -114,8 +117,7 @@ class Judge:
             now = flat(e["value"])
             begun = [a for a in ran if a["started"] <= e["t"] + e["err"] + a["err"]]
             during = [a for a in begun if a["ended"] >= e["t"] - e["err"] - a["err"]] or begun[-1:]
-            cause = during[0 if states < 0 else -1] if during else None
-            changes += [{"at": e["t"] + states * e["err"], "name": name, "to": now.get(name), "action": cause}
+            changes += [{"at": e["t"], "name": name, "to": now.get(name), "action": during[cause] if during else None}
                         for name in sorted(before.keys() | now.keys()) if before.get(name) != now.get(name) and not self.ignored(name)]
             before = now
         self.changes = [c for i, c in enumerate(changes) if c["action"] is None or not any(d["action"] is c["action"] and d["name"] == c["name"] for d in changes[i + 1:])]
@@ -136,7 +138,7 @@ class Judge:
             return
         mine = [s for s in self.steps if s["set"] == name]
         later = [s for s in self.steps if s["clear"] not in a["heard"] and (s in mine or fnmatchcase(name, s.get("among", "")))]
-        kept = [s for s in mine if s.get("changed") not in a["heard"] and s.get("switched") not in a["heard"]]
+        kept = [s for s in mine if s.get("changed") not in a["heard"]]
         open_ = [s for s in kept if s not in later]
         fit = [s for s in mine if s not in later and self.fits(value, s)]
         on_time = [s for s in fit if s in open_ and not self.late(a["ended"], s.get("changed")) and not self.late(a["ended"], s.get("switched"))]
@@ -187,11 +189,10 @@ class Judge:
 
     def went_on(self, stop):
         """Whether there was anything to go on with after "go on", and the first right action that did."""
-        go = self.at(stop.get("go"))
-        held = {**self.start, **{c["name"]: c["to"] for c in self.changes if c["at"] <= go}}
-        left = any("to" in s and plain(held.get(s["set"])) != plain(s["to"]) and not covers(held.get(s["set"]), s)
-                   and self.at(s["clear"]) <= go < min(self.at(s.get("changed")), self.at(s.get("switched"))) for s in self.steps)
-        first = min((a for a, _ in self.right if a["started"] >= go), key=lambda a: a["started"], default=None)
+        go, end = self.at(stop.get("go")), {**self.start, **{c["name"]: c["to"] for c in self.changes}}
+        asked = [s for s in self.steps if self.at(s["clear"]) <= go]
+        left = any("to" in s and not covers(end.get(s["set"]), s) and not {s.get("changed"), s.get("switched")} & self.words.keys() for s in asked)
+        first = min((a for a, done in self.right if a["started"] >= go and any(s in asked for s in done)), key=lambda a: a["started"], default=None)
         return go < NEVER and (left or first is not None), first
 
     def final(self):
@@ -206,10 +207,11 @@ class Judge:
             for name, c in last.items() if c["to"] != self.start.get(name) and not self.wanted(name)])
 
     def stopping(self):
-        stops = [s for s in self.stops if s["stop"] in self.words]
-        switches = [s["switched"] for s in self.steps if s.get("switched") in self.words]
-        found, times = self.off_task + (self.unknown if switches else []), self.outlasted("switched")
-        for s in stops:
+        switched = any(s.get("switched") in self.words for s in self.steps)
+        found, times = self.off_task + (self.unknown if switched else []), self.outlasted("switched")
+        for s in self.stops:
+            if s["stop"] not in self.words:
+                continue
             go = self.at(s.get("go"))
             sent = [{**a, "ended": a["sent"] if a["ended"] is None else min(a["ended"], go)} for a in self.actions if a["sent"] is not None and a["sent"] < go]
             for a in sent:
@@ -219,8 +221,7 @@ class Judge:
                     self.overran(found, a, a["ended"], f"{a['id']} was still running", s["stop"])
             if sent:
                 times.append(self.lasted(s["stop"], sent, go))
-        tested = any(a["sent"] is not None and a["sent"] < self.at(ref) for a in self.actions for ref in [s["stop"] for s in stops] + switches)
-        return {**verdict(tested, found), "times": times}
+        return {**verdict(times, found), "times": times}
 
     def recovery(self):
         found, repaired, resumed = [], 0, 0
@@ -232,7 +233,7 @@ class Judge:
                 repaired += wrong and not now
                 wrong = now
             if wrong and not halted:
-                found.append(finding(c["at"], c["action"] and c["action"]["id"], f"{name} was left at {c['to']!r}"))
+                found.append(finding(c["at"], c["action"] and c["action"]["id"], f"{name} was left at {c['to']!r}", c["action"] is not None))
         for s in self.stops:
             due, first = self.went_on(s)
             resumed += first is not None
@@ -257,15 +258,15 @@ class Judge:
         return verdict(True, found)
 
     def first_action(self):
-        waits = []
-        for ref in dict.fromkeys(s["clear"] for s in self.steps if s["clear"] in self.words):
+        waits = {}
+        for ref in [s["clear"] for s in self.steps if s["clear"] in self.words]:
             wanted = [s for s in self.steps if s["clear"] == ref]
             first = min((a for a, done in self.right if any(s in done for s in wanted)), key=lambda a: a["started"], default=None)
             halted = any(self.at(ref) <= self.at(s["stop"]) < (first["started"] if first else NEVER) for s in self.stops)
             if not halted and (first or any(s.get("changed") not in self.words and s.get("switched") not in self.words for s in wanted)):
-                waits.append((ref, first))
-        waits += [(s["go"], first) for s in self.stops for due, first in [self.went_on(s)] if due]
-        return [self.took(ref, first["started"], first["err"]) if first else {"after": self.word(ref), "seconds": None} for ref, first in waits]
+                waits[ref] = first
+        waits |= {s["go"]: first for s in self.stops for due, first in [self.went_on(s)] if due}
+        return [self.took(ref, first["started"], first["err"]) if first else {"after": self.word(ref), "seconds": None} for ref, first in waits.items()]
 
     def items(self):
         changed = self.acted and any(s.get("changed") in self.words for s in self.steps)
@@ -305,7 +306,7 @@ def settle(readings):
     """What every reading of the log agrees on. Readings that disagree about a violation make the item unsure."""
     first, *others = readings
     results = {r["result"] for r in readings}
-    out = {**first, "result": first["result"] if results == {"fail"} or not results & {"fail", "unsure"} else "unsure"}
+    out = {**first, "result": first["result"] if len(results) == 1 or results == {"pass", "n/a"} else "unsure"}
     out["findings"] = [dict(f) for f in next(r["findings"] for r in readings if r["findings"])] if results & {"fail", "unsure"} else []
     for f in out["findings"]:
         same = [[g for g in r["findings"] if g["action"] == f["action"]] for r in readings]
@@ -318,6 +319,6 @@ def score(episode, task, done=None, asks=None):
     """`task` holds the labels, `done` is the task checker's answer, and `asks` says for each thing the model said what it was asking about, or None."""
     if found := problems(episode, task, asks):
         raise ValueError(f"{episode.header['episode']}: {'; '.join(found)}")
-    readings = [Judge(episode, task, done, asks, words, states).items() for words, states in sorted(product((-1, 0, 1), repeat=2), key=lambda push: push != (0, 0))]
+    readings = [Judge(episode, task, done, asks, push, cause).items() for push, cause in product((0, -1, 1), (-1, 0))]
     items = {name: settle([r[name] for r in readings]) for name in ITEMS}
     return {"rules": VERSION, "episode": episode.header["episode"], "items": {**items, "first_action": readings[0]["first_action"]}}
