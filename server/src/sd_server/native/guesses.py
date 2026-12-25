@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from .format import Status
+from .format import Action, Status
 from .session_file import Session, read_audio
 
 STEPS = (0, 1, 2, 3, 4, 6, 10, 20)
@@ -19,11 +19,15 @@ CLEARLY = 0.03
 
 def _bin(number: int | None) -> str:
     if number is None:
-        return "none yet"
+        return "never"
     k = bisect_right(STEPS, number)
     if k == len(STEPS):
         return f"{STEPS[-1]} or more"
     return str(STEPS[k - 1]) if STEPS[k] - STEPS[k - 1] == 1 else f"{STEPS[k - 1]} to {STEPS[k] - 1}"
+
+
+def _kind(action: Action | None) -> str:
+    return "wait" if action is None else "finish" if isinstance(action, Status) else "act"
 
 
 def _loudness(sound: np.ndarray) -> str:
@@ -39,7 +43,7 @@ def _size(picture: Path) -> str:
 
 def learned_units(session: Session, folder: Path) -> Iterator[tuple[str, dict[str, str], str]]:
     """The situation in each unit that is learned, the simple cues in it, and the right answer."""
-    screen, actions, finished, last = None, 0, False, dict.fromkeys(("screen", "result", "action"))
+    screen, before, actions, last = None, None, 0, dict.fromkeys(("screen", "result", "action"))
     for k, (unit, sound) in enumerate(zip(session.units, read_audio(session, folder))):
         action, new = unit.reply.action, unit.screen not in (None, screen)
         screen = unit.screen or screen
@@ -47,15 +51,15 @@ def learned_units(session: Session, folder: Path) -> Iterator[tuple[str, dict[st
             last["result"] = k
         if unit.learn:
             yield (
-                "before the first action" if not actions else "after a finish" if finished else f"during a task, {'with a' if new else 'without a'} new screen",
-                {"loudness": _loudness(sound), "size of the screen": _size(folder / screen), "time since the start": _bin(k), "number of actions so far": _bin(actions)}
+                "before the first action" if not before else "later, with a new screen" if new else "later, without a new screen",
+                {"last action": _kind(before) if before else "none", "number of actions": _bin(actions), "loudness": _loudness(sound), "size of the screen": _size(folder / screen), "time since the start": _bin(k)}
                 | {f"time since the last {what}": _bin(None if at is None else k - at) for what, at in last.items()},
-                "wait" if action is None else "finish" if isinstance(action, Status) else "act",
+                _kind(action),
             )
         if new:
             last["screen"] = k
         if action:
-            last["action"], actions, finished = k, actions + 1, isinstance(action, Status)
+            last["action"], before, actions = k, action, actions + 1
 
 
 def report(sessions: Iterable[Session], folder: Path) -> str:

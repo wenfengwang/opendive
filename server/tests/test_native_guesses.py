@@ -48,12 +48,13 @@ def test_only_what_is_learned_counts_and_each_situation_by_itself(folder):
     assert [(situation, answer) for situation, _, answer in units] == [
         ("before the first action", "wait"),
         ("before the first action", "act"),
-        ("during a task, with a new screen", "wait"),
-        ("during a task, without a new screen", "finish"),
-        ("after a finish", "wait"),
-        ("after a finish", "wait"),
+        ("later, with a new screen", "wait"),
+        ("later, without a new screen", "finish"),
+        ("later, without a new screen", "wait"),
+        ("later, with a new screen", "wait"),
     ]
+    assert [cues["last action"] for _, cues, _ in units] == ["none", "none", "act", "act", "finish", "finish"]
     assert units[2][1] == {
-        "loudness": "about -60 dB", "size of the screen": "64 x 36", "time since the start": "3", "number of actions so far": "2",
+        "last action": "act", "number of actions": "2", "loudness": "about -60 dB", "size of the screen": "64 x 36", "time since the start": "3",
         "time since the last screen": "1", "time since the last result": "0", "time since the last action": "1",
     }
