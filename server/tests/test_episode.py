@@ -3,6 +3,7 @@ import threading
 import time
 import wave
 from itertools import pairwise
+from urllib.parse import parse_qs
 
 import numpy as np
 import pytest
@@ -10,7 +11,7 @@ from closed_loop.apps import WebApp
 from closed_loop.tasks import TASKS, Click, Obs, Task, Type
 from sd_server import eventlog
 
-from desktops.episode import User, lines, nothing, reference, run, said
+from desktops.episode import PAUSE_SECONDS, User, lines, nothing, opened, reference, run, said
 from desktops.voice import RATE, Clip, Voice, clip_id, load
 
 TEXT = "The quick brown fox jumps over the lazy dog. " * 8
@@ -58,6 +59,14 @@ def test_clips_are_found_by_their_line_and_other_people_are_left_out(tmp_path):
     assert [word["text"] for word in found.words] == ["Stop"]
     with pytest.raises(KeyError):
         load(tmp_path, ["Go"])
+
+
+def test_every_task_on_the_web_desktop_starts_at_a_second_of_its_own():
+    tasks = [task for task in TASKS.values() if isinstance(task.app, WebApp) and task.app.page.startswith("world/")]
+    seconds = [int(parse_qs(opened(task).query)["sec"][0]) for task in tasks]
+    assert len(set(seconds)) > 50 and max(seconds) < 60
+    assert seconds == [int(parse_qs(opened(task).query)["sec"][0]) for task in tasks]
+    assert opened(TASKS["form_send_en"]) == TASKS["form_send_en"].app
 
 
 class Page:
@@ -123,6 +132,16 @@ def test_the_reference_does_a_task_and_doing_nothing_does_not(tmp_path, task, ag
     assert log.all("end")[0]["reason"] == ("finished" if done else "limit")
     assert [word["text"] for word in log.all("user.word") if word["line"] == "1"] == task.utterance.split()
     assert bool(log.actions()) == done
+    assert all(action["requested"]["t"] > log.all("user.word")[len(task.utterance.split()) - 1]["end"] + PAUSE_SECONDS for action in log.actions().values())
+    assert not any("cue" in state["value"] for state in log.all("state"))
+
+
+@pytest.mark.container
+def test_a_spoken_answer_is_in_the_log_but_not_in_the_state(tmp_path):
+    assert run(TASKS["cal_party_en"], reference, tmp_path / "log.jsonl")
+    log = eventlog.load(tmp_path / "log.jsonl")
+    assert [speech["text"] for speech in log.all("model.speech")] == ["On the rooftop."]
+    assert not any({"cue", "said"} & state["value"].keys() for state in log.all("state"))
 
 
 @pytest.mark.container

@@ -1,11 +1,11 @@
 <!doctype html><html><head><meta charset="utf-8"><title>Input</title><link rel="stylesheet" href="/static/base.css"><script src="/static/world.js"></script></head>
 <body><div style="width:6000px;height:6000px"></div>
 <script>
-const events = [];
-const keep = (e, what) => { events.push({ type: e.type, t: (performance.timeOrigin + e.timeStamp) / 1000, ...what }); W.report(); };
+const events = [], newest = +W.q.get("newest");
+const keep = (e, what) => { events.push({ type: e.type, t: (performance.timeOrigin + performance.now()) / 1000, ...what }); W.report(); };
 for (const type of ["keydown", "keyup"]) addEventListener(type, (e) => { e.preventDefault(); keep(e, { key: e.key }); });
 for (const type of ["mousemove", "mousedown", "mouseup"]) addEventListener(type, (e) => { e.preventDefault(); keep(e, { x: e.clientX, y: e.clientY, button: e.button, count: e.detail }); });
 addEventListener("contextmenu", (e) => e.preventDefault());
 addEventListener("wheel", (e) => keep(e, { dx: e.deltaX, dy: e.deltaY }), { passive: true });
-W.extra = () => ({ events, left: Math.round(scrollX) });
+W.extra = () => ({ events: events.slice(-newest), received: events.length, left: Math.round(scrollX) });
 </script></body></html>

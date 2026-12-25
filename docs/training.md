@@ -139,4 +139,4 @@ Two earlier experiments used other programs and formats: [LoRA with one view per
 
 ## What is missing
 
-- **Use from the macOS app.** The [server](../server/README.md) doesn't run the result yet. For now it can do [tasks on isolated desktops](../server/README.md#tasks-for-a-trained-model).
+- **Use from the macOS app.** The [real-time service](serving.md) runs the result, but isn't connected to the app yet. For now it can do [tasks on isolated desktops](../server/README.md#tasks-for-a-trained-model).

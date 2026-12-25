@@ -8,7 +8,8 @@ from typing import Any
 from closed_loop.tasks import TASKS
 from sd_server import eventlog
 
-from .desktop import build
+from . import timing
+from .desktop import IMAGES, build
 from .episode import LIMIT_SECONDS, lines, nothing, reference, run
 from .voice import clip_id, load
 
@@ -46,9 +47,18 @@ def write_lines(_: argparse.Namespace) -> None:
         print(json.dumps(request, ensure_ascii=False))
 
 
+def measure_times(args: argparse.Namespace) -> None:
+    args.out.mkdir(parents=True)
+    with ProcessPoolExecutor(args.at_once) as pool:
+        rows = [row for desktop in pool.map(timing.measure, [args.out / f"{n}.jsonl" for n in range(1, args.at_once + 1)], [args.tries] * args.at_once) for row in desktop]
+    print(timing.table(rows))
+
+
 parser = argparse.ArgumentParser(prog="python -m desktops")
 commands = parser.add_subparsers(required=True)
-commands.add_parser("build", help="build the image that every desktop starts from").set_defaults(do=lambda _: build())
+builds = commands.add_parser("build", help="build the image that the desktops start from")
+builds.add_argument("kind", nargs="?", choices=[folder.name for folder in IMAGES.iterdir()], default="desktop", help="ubuntu has real applications, desktop only our own")
+builds.set_defaults(do=lambda args: build(IMAGES / args.kind))
 commands.add_parser("lines", help="print everything the user says in all tasks, as requests for `python -m voices.speak`").set_defaults(do=write_lines)
 runs = commands.add_parser("run", help="run tasks and log every episode")
 runs.add_argument("tasks", nargs="*", help="all tasks if none is named")
@@ -58,6 +68,11 @@ runs.add_argument("--out", type=Path, required=True, help="a new folder for the 
 runs.add_argument("--at-once", type=int, default=1, help="how many desktops run at the same time")
 runs.add_argument("--limit", type=float, default=LIMIT_SECONDS, help="seconds after which an episode ends")
 runs.set_defaults(do=run_tasks)
+times = commands.add_parser("timing", help="compare the times in a log with what happened, and stop actions partway")
+times.add_argument("--out", type=Path, required=True, help="a new folder for the logs and what was really seen")
+times.add_argument("--tries", type=int, default=20, help="how often each desktop does each thing")
+times.add_argument("--at-once", type=int, default=1, help="how many desktops run at the same time")
+times.set_defaults(do=measure_times)
 
 if __name__ == "__main__":
     args = parser.parse_args()

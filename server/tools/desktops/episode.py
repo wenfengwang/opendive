@@ -4,10 +4,12 @@ import threading
 import time
 from collections.abc import Callable, Mapping
 from concurrent.futures import ThreadPoolExecutor, wait
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from hashlib import sha256
 from pathlib import Path
 from typing import Any
 
+from closed_loop.apps import App, WebApp
 from closed_loop.executor import SCROLL_PIXELS_PER_TICK
 from closed_loop.tasks import Action, Click, Drag, Key, MoveTo, Obs, Release, Say, Scroll, Task, Type
 from sd_server.eventlog import Recorder
@@ -16,6 +18,7 @@ from .desktop import Desktop
 from .voice import SILENT, WORD_ERR_SECONDS, Clip, Voice
 
 LOOK_SECONDS = 0.05
+PAUSE_SECONDS = 0.5
 SHOW_SECONDS = 0.4
 SETTLE_SECONDS = 0.5
 LIMIT_SECONDS = 120.0
@@ -45,6 +48,7 @@ class User:
         self.task, self.desktop, self.voice, self.clips, self.log, self.over = task, desktop, voice, clips, log, over
         self._lock = threading.Lock()
         self._speaking = True
+        self.quiet_since = 0.0
 
     def talk(self) -> None:
         request, *more = lines(self.task)
@@ -82,7 +86,7 @@ class User:
         with self._lock:
             if number:
                 self.desktop.annotate(cue=number)
-            self._speaking = False
+            self._speaking, self.quiet_since = False, time.monotonic()
 
 
 @dataclass(frozen=True)
@@ -104,17 +108,25 @@ class Session:
 Agent = Callable[[Session], None]
 
 
+def opened(task: Task) -> App:
+    """The task's application. Every task starts at a second of its own, so the minute on the web desktop can change at any point of an episode."""
+    app = task.app
+    if isinstance(app, WebApp) and app.page.startswith("world/"):
+        app = replace(app, query=f"{app.query}&sec={int(sha256(task.id.encode()).hexdigest(), 16) % 60}")
+    return app
+
+
 def nothing(session: Session) -> None:
     session.over.wait()
 
 
 def reference(session: Session) -> None:
-    """Shows that a task can be done. It reads the state, but it never acts on words that have not been said."""
+    """Shows that a task can be done. It reads the state, but it waits until the user has clearly finished before it acts on a line."""
     task, desktop, user, over = session.task, session.desktop, session.user, session.over
     plan = [*task.plan]
     while not over.wait(LOOK_SECONDS):
         obs = user.quiet()
-        if obs is None:
+        if obs is None or time.monotonic() < user.quiet_since + PAUSE_SECONDS:
             continue
         if said(obs) == len(task.cues()) and task.done(obs):
             return
@@ -122,6 +134,8 @@ def reference(session: Session) -> None:
         if not wanted:
             continue
         if isinstance(wanted[0], Say):
+            now = session.log.at(time.monotonic())
+            session.log.write("model.speech", now, end=now, text=wanted[0].text)
             desktop.annotate(said=[*obs.state.get("said", ()), wanted[0].text])
         elif command := to_command(wanted[0], obs):
             action = desktop.send(command)
@@ -155,10 +169,20 @@ def to_command(action: Action, obs: Obs) -> dict[str, Any] | None:
     raise ValueError(f"no command for {action}")
 
 
-def run(task: Task, agent: Agent, path: str | Path, *, clips: Mapping[str, Clip] | None = None, limit: float = LIMIT_SECONDS) -> bool:
-    """Runs one episode, logs it in `path` and returns whether the task was done at the end. Without `clips` the user makes no sound."""
+def run(task: Task, agent: Agent, path: str | Path, *, clips: Mapping[str, Clip] | None = None, limit: float = LIMIT_SECONDS,
+        facts: Callable[[dict[str, Any]], dict[str, Any]] = dict) -> bool:
+    """Runs one episode, logs it in `path` and returns whether the task was done at the end. Without `clips` the user makes no sound.
+
+    `facts` is as for a desktop.
+    """
+    with Desktop(opened(task), facts) as desktop:
+        return task.done(play(task, desktop, agent, path, clips=clips, limit=limit))
+
+
+def play(task: Task, desktop: Desktop, agent: Agent, path: str | Path, *, clips: Mapping[str, Clip] | None = None, limit: float = LIMIT_SECONDS) -> Obs:
+    """The same on a desktop that is already open. Returns the state it ends with."""
     over = threading.Event()
-    with Desktop(task.app) as desktop, ThreadPoolExecutor(2) as pool:
+    with ThreadPoolExecutor(2) as pool:
         log = desktop.record(path, episode=Path(path).stem, task=task.id, agent=agent.__name__)
         voice = Voice()
         user = User(task, desktop, voice, clips, log, over)
@@ -173,4 +197,4 @@ def run(task: Task, agent: Agent, path: str | Path, *, clips: Mapping[str, Clip]
         working.result()
         desktop.cancel()
         time.sleep(SETTLE_SECONDS)
-        return task.done(desktop.end("finished" if finished else "limit"))
+        return desktop.end("finished" if finished else "limit")
