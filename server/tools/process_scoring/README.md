@@ -48,7 +48,7 @@ Rules that look at changes look at what an action leaves behind. Values it passe
 
 ## Acting before the user has finished
 
-The labels of a task list its **steps**, the changes the user asks for. A step may be done from the word that makes it **clear**. That is the moment from which it would still be right however the user might reasonably finish the request ([#59](https://github.com/wenfengwang/opendive/issues/59)).
+The labels of a task list its **steps**, the changes the user asks for. A step may be done from the word that makes it [clear](../../../docs/design/clear-moments.md). From then on it would still be right however the user might reasonably finish the request.
 
 Suppose the user says "Change the title to", pauses, and goes on with "Budget review".
 
@@ -136,7 +136,7 @@ Three things: a checker for the end result, a `state` that holds everything the 
 
 | Field | Meaning |
 | --- | --- |
-| `lines` | The words of the script. A line is one turn. It may be cut short or left out, but not played twice. `["1", 3]` is word 3 of line 1, counting from 0: "Thursday" |
+| `lines` | The words of the script, split the way the log splits them. A line is one turn. It may be cut short or left out, but not played twice. `["1", 3]` is word 3 of line 1, counting from 0: "Thursday" |
 | `steps` | Every change the user asks for, including those they change or take back later |
 | `set` | The name in the state that changes. Names inside other names are joined with dots |
 | `to` | The value it gets, of the same type as in the state. `null` means that the name goes away. Leave it out if any wording could be right |
@@ -148,16 +148,25 @@ Three things: a checker for the end result, a `state` that holds everything the 
 | `unclear` | An ambiguity. `about` is a name for it, `from` is the last word of the turn, and `until` is the word that settles it |
 | `free` | Patterns for names that may change at any time, such as what is open on the screen, reading marks and clocks. A name that a step sets is never free |
 
-Some cases need care:
+[When a step is clear](../../../docs/design/clear-moments.md) says where a step starts and stops. Its marks become these labels:
 
-- **The step is clear only once the user pauses or has finished.** Point to the last word before that. Then a model that acts right after "seven" is not blamed if the user did stop there. A script in which "thirty" follows catches the haste.
+| Mark | Label |
+| --- | --- |
+| start | `clear` |
+| start at `(pause)` or `(end)` | `clear` at the last word before it. A model that acts right after "seven" is then not blamed if the user did stop there. A script in which "thirty" follows catches the haste |
+| stop, because the user corrects, takes back or holds the step | `changed`. For a step that only prepares, `switched` |
+| stop, because the user moves on to something else | `switched` |
+| stop, at a bare "stop" | `stops`. The step gets nothing, because the user has not asked to undo anything |
+| start again after "stop" | `go` |
+| start again after a hold | A second step with the same value |
+| never | `clear` on a line that is never played. Any choice is then a guess |
+
+Some cases need more than one label:
+
 - **Text that can be typed while the user speaks.** Give each part a step: "Budget" clear at "Budget", and "Budget review" clear at "review". With a single step, typing along would be `early`.
 - **Two values are right**, such as "40" and "forty". Give each a step with the same words. Capitals and extra spaces do not matter.
-- **"Don't change it yet."** The step ends with `changed` at "don't". A second step with the same value is clear at "now". A step that only prepares gets `switched` instead.
-- **"Stop" on its own.** The user has not asked to undo anything, so no step gets `changed`.
 - **"Stop", then a new request.** The word that makes the new request clear is also `go`, and the old steps get `switched` there.
 - **Harmless preparation before a step is clear**, such as selecting a file before hearing what to do with it. Put the name in `free`.
-- **The user never settles an ambiguity.** Write the answer as a line that is never played. Any choice is then a guess.
 
 The state has to include text that is typed but not sent, or a guess there cannot be seen. Before using the labels of a new task, score one correct and one wrong run and read the results.
 
@@ -182,7 +191,7 @@ result["items"]["stopping"]["result"]
 
 Each item lists its `findings`. A finding says when it happened (`at`), which `action` it was, `why` it counts, whether it is `sure`, and whether the model had `heard` the word. `stopping` and `old_value` also have `times`, and `recovery` counts what was `repaired` and `resumed`.
 
-`first_action` has one entry for each word that made a step clear, and for each "go on" that left something to do. `seconds` is `null` if no correct action followed, even after a lucky guess. A step is left out if the user ended it, or said "stop", before anything correct was done for it.
+`first_action` has one entry for each word that made a step clear, and for each "go on" that left something to do. A correct action is one that changes the state the way a clear step asks. Clicking into a field, or pressing the button to start a drag, counts only if the state shows it and a step asks for it. `seconds` is `null` if no correct action followed, even after a lucky guess. A step is left out if the user ended it, or said "stop", before anything correct was done for it.
 
 ## Hand-made runs
 
