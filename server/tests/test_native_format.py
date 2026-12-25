@@ -1,4 +1,5 @@
 import json
+import random
 import re
 from pathlib import Path
 
@@ -7,7 +8,7 @@ import pytest
 from sd_server import eventlog
 from sd_server.native.format import (
     CONTROLS, IGNORE, Click, Codec, Drag, History, Hover, Press, Reply, Result, ScreenTimer, Scroll, Settings, Status,
-    TypeText, Unit, action_from_json, action_to_json, to_commands, to_grid, to_pixel, to_result,
+    TypeText, Unit, Writer, action_from_json, action_to_json, to_commands, to_grid, to_pixel, to_result,
 )
 
 DESIGN = Path(__file__).parents[2] / "docs" / "design"
@@ -131,23 +132,6 @@ def test_future_input_never_changes_earlier_tokens(codec):
         assert full[len(past):] != other[len(past):]
 
 
-@pytest.mark.parametrize("before, after", [
-    (Reply(action=Click((1, 2))), Reply()),
-    (Reply(action=Click((1, 2)), speech="On it."), Reply(speech="On it.")),
-    (Reply("Click it.", Click((1, 2))), Reply("Click it.")),
-])
-def test_an_unsent_action_leaves_no_trace(codec, before, after):
-    session, expected = history(codec), history(codec)
-    session.observe(Unit())
-    expected.observe(Unit())
-    ids = [token for span in codec.encode_reply(before) for token in span.ids]
-    session.generated(ids, sent=False)
-    expected.answer(after)
-    assert session.spans == expected.spans
-    session.observe(Unit())
-    session.answer(Reply(action=Click((3, 4))))
-
-
 def test_history_keeps_the_spelling_the_model_used(codec):
     long = '<tool_call>{"CLICK": {"point": [500, 400], "button": "left", "count": 1}}</tool_call><|chunk_eos|>'
     session = history(codec)
@@ -181,6 +165,115 @@ def test_one_action_is_open_at_a_time(codec):
     session.answer(Reply(action=Click((1, 2))))
 
 
+def pick(session, output, send=lambda action: True, unit=Unit()):
+    """What the program makes of a model that picks these tokens one after the other."""
+    codec, writer = session.codec, Writer(session, send)
+    session.observe(unit)
+    for token in codec._ids(output):
+        if not writer.done:
+            writer.add(token)
+    assert writer.done
+    session.generated(writer.ids)
+    return codec.text(writer.ids), writer.problem
+
+
+@pytest.mark.parametrize("title", EXAMPLES)
+def test_a_proper_output_is_kept_as_it_is(codec, title):
+    session, sent = history(codec), []
+    for unit, reply in EXAMPLES[title]:
+        output = codec.show(codec.encode_reply(reply))
+        assert pick(session, output, lambda action: sent.append(action) or True, unit) == (output, None)
+    assert session.spans == write(codec, EXAMPLES[title]).spans
+    assert sent == [reply.action for _, reply in EXAMPLES[title] if reply.action]
+
+
+@pytest.mark.parametrize("output, kept", [
+    ("<|chunk_eos|>", "<|listen|>"),
+    ("hello", "<|listen|>"),
+    ("<think>a</think>hello", "<think>a</think><|listen|>"),
+    ("<think>a</think><think>b", "<think>a</think><|listen|>"),
+    ("<think>a<tool_call>", "<think>a</think><|listen|>"),
+    ("<think></think><|speak|>a<|chunk_eos|>", "<|speak|>a<|chunk_eos|>"),
+    ("<|speak|><|turn_eos|>", "<|listen|>"),
+    ("<|speak|>a<|listen|>", "<|speak|>a<|chunk_eos|>"),
+    ('<tool_call>{"CLICK":[1,2]}</tool_call><|listen|>', '<tool_call>{"CLICK":[1,2]}</tool_call><|chunk_eos|>'),
+    ('<tool_call>{"CLICK":[1,2]}</tool_call><|speak|><|chunk_eos|>', '<tool_call>{"CLICK":[1,2]}</tool_call><|chunk_eos|>'),
+    ('<think>a</think><tool_call>{"CLICK":[1,2]}<|chunk_eos|>', "<think>a</think><|listen|>"),
+    ("<tool_call></tool_call>", "<|listen|>"),
+    ('<tool_call>{"CLICK":[1,2]</tool_call>', "<|listen|>"),
+    ('<tool_call>{"CLICK":[1,2000]}</tool_call>', "<|listen|>"),
+    ('<tool_call>{"STATUS":"interrupt"}</tool_call>', "<|listen|>"),
+])
+def test_what_does_not_fit_is_taken_out(codec, output, kept):
+    text, problem = pick(history(codec), output)
+    assert text == kept
+    assert (problem is None) == (output in ("<think></think><|speak|>a<|chunk_eos|>", "<|speak|><|turn_eos|>", '<tool_call>{"CLICK":[1,2]}</tool_call><|speak|><|chunk_eos|>'))
+
+
+def test_an_action_without_an_end_is_cut_off_and_the_thought_stays():
+    codec, sent = Codec(ByteTokenizer(), Settings()), []
+    session = history(codec)
+    text, problem = pick(session, "<think>Type it.</think><tool_call>" + '{"TYPE":"' + "x" * 200, sent.append)
+    assert text == "<think>Type it.</think><|listen|>"
+    assert problem == "the action is not complete" and sent == [] and session.action == "none"
+    longest = '{"TYPE":"' + "x" * 53 + '"}'
+    assert len(longest) == codec.settings.max_action
+    assert pick(session, f"<tool_call>{longest}</tool_call><|chunk_eos|>") == (f"<tool_call>{longest}</tool_call><|chunk_eos|>", None)
+
+
+def test_a_thought_and_speech_end_at_their_limits():
+    codec = Codec(ByteTokenizer(), Settings())
+    text, problem = pick(history(codec), "<think>" + "a" * 64 + "<|speak|>" + "b" * 30)
+    assert text == "<think>" + "a" * 64 + "</think><|speak|>" + "b" * 18 + "<|chunk_eos|>"
+    assert problem is None
+
+
+def test_the_model_can_go_on_listening_after_anything(codec):
+    session = history(codec)
+    for output in ("<think>Not for me.</think><|listen|>", '<tool_call>{"CLICK":[1,2]}</tool_call><|chunk_eos|>', "<|listen|>",
+                   "<|speak|>I will<|chunk_eos|>", "<|listen|>", "<think>Still talking.</think><|listen|>"):
+        assert pick(session, output) == (output, None)
+
+
+def test_an_action_that_cannot_leave_is_taken_out(codec):
+    session = history(codec)
+    click = '<tool_call>{"CLICK":[1,2]}</tool_call>'
+    assert pick(session, click + "<|chunk_eos|>", lambda action: False) == ("<|listen|>", "the action was not sent")
+    assert pick(session, click + "<|chunk_eos|>") == (click + "<|chunk_eos|>", None)
+    assert pick(session, click + "<|chunk_eos|>") == ("<|listen|>", "the last action has no result yet")
+
+
+@pytest.mark.parametrize("text", ["(a)\n(b)", "f(x) = [1, 2]\r\n\t{y}", "第一行\n（第二行）", "caf\u00e9 \U0001f600)"])
+def test_line_breaks_and_parentheses_can_be_written(codec, text):
+    reply = Reply(thought=text, action=TypeText(text), speech=text, speech_ends=True)
+    output = codec.text([token for span in codec.encode_reply(reply) for token in span.ids])
+    sent = []
+    assert pick(history(codec), output, lambda action: sent.append(action) or True) == (output, None)
+    assert sent == [TypeText(text)]
+
+
+def test_whatever_the_model_picks_the_output_fits():
+    codec = Codec(ByteTokenizer(), Settings(max_think=5, max_action=14, max_speech=4))
+    click = codec._ids('{"CLICK":[1,2]}'[:14])
+    pieces = [*([i] for i in codec.controls), *([i] for i in b"ab(\n\xff"), click, *([codec._id[token]] for token in CONTROLS[8:16] * 6)]
+    chance = random.Random(0)
+    session, problems, longest = history(codec), set(), 0
+    for _ in range(4000):
+        session.observe(Unit(result=SUCCEEDED if session.action != "none" and chance.random() < 0.5 else None))
+        writer, picked = Writer(session, lambda action: chance.random() < 0.8), 0
+        while not writer.done:
+            for token in chance.choice(pieces):
+                if not writer.done:
+                    writer.add(token)
+                    picked += 1
+        session.generated(writer.ids)
+        problems.add(writer.problem)
+        longest = max(longest, picked, len(writer.ids))
+        del session.spans[1:]
+    assert longest <= codec.settings.max_output
+    assert None in problems and len(problems) > 3
+
+
 @pytest.mark.parametrize("action, spelling", [
     (Click((500, 400)), '{"CLICK":[500,400]}'),
     (Click((0, 1000), "right"), '{"CLICK":{"point":[0,1000],"button":"right"}}'),
@@ -212,6 +305,19 @@ def test_action_spelling(codec, action, spelling):
 def test_invalid_actions_are_refused(value):
     with pytest.raises(ValueError):
         action_from_json(value)
+
+
+@pytest.mark.parametrize("spelling", [
+    '{"CLICK":[1,2],"CLICK":[3,4],"CLICK":[5,6]}', '{"CLICK":[1,2],"CLICK":[1,2]}', '{"DRAG":{"from":[1,2],"from":[3,4],"to":[5,6]}}',
+    '{"CLICK":{"point":[1,2],"count":1,"count":2}}', '{"TYPE":"a","TYPE":"b"}',
+])
+def test_an_action_with_a_key_written_twice_is_never_sent(codec, spelling):
+    sent = []
+    output = f"<tool_call>{spelling}</tool_call><|chunk_eos|>"
+    assert pick(history(codec), output, sent.append) == ("<|listen|>", "a key is written twice")
+    assert sent == []
+    with pytest.raises(ValueError, match="written twice"):
+        codec.read_reply(codec.split(codec._ids(output)))
 
 
 @pytest.mark.parametrize("output", [
@@ -273,8 +379,14 @@ def test_a_full_context_is_refused():
     with pytest.raises(ValueError, match="context is full"):
         for _ in range(100):
             session.observe(Unit())
-            assert len(session.ids) + codec.settings.max_output <= 260
+            assert len(session.ids) + codec.settings.max_output + 1 <= 260
             session.answer(Reply())
+
+
+def test_settings_are_stored_with_a_checkpoint(tmp_path):
+    settings = Settings(max_views=1, max_think=8)
+    settings.save(tmp_path)
+    assert Settings.load(tmp_path) == settings != Settings()
 
 
 def test_units_and_time():
