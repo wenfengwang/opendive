@@ -77,21 +77,6 @@ async def check_every_sample_arrives(serve, clients, unit):
     assert abs(len(joined) / 16000 - (backend.ends[-1] - backend.ends[1])) < 0.08
 
 
-async def test_unit_records_media_arrivals_and_worker_times():
-    from types import SimpleNamespace
-    from sd_server.engine import Engine
-
-    frame = SimpleNamespace(seq=7, received_wall=9.8, width=128, height=72, image=lambda: None)
-    media = SimpleNamespace(video=SimpleNamespace(frame_at=lambda end: frame), audio_received_wall=9.9, stamp=lambda f: (None, None))
-    engine = Engine(Recording(["click 500,500\n"]), media, None, "", clock=iter([10.1, 10.2]).__next__)
-    engine._audio = lambda end: np.zeros(3200, np.float32)
-    await engine._unit(0, 10, 0)
-    unit, = engine.timings
-    assert unit.ready_ids == ["cmd_1"]
-    assert (unit.frame_received_wall, unit.latest_audio_received_wall, unit.audio_samples) == (9.8, 9.9, 3200)
-    assert (unit.unit_end, unit.started_wall, unit.finished_wall, unit.failed) == (10, 10.1, 10.2, False)
-
-
 async def test_quarter_second_units_carry_every_audio_sample_once(serve, clients):
     await check_every_sample_arrives(serve, clients, 0.25)
 

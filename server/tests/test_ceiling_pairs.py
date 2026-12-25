@@ -219,7 +219,7 @@ def test_pixels_state_layout_and_absent_image_do_not_change_denominators(batches
 
 
 @pytest.mark.parametrize('field', ['missing_single', 'duplicate', 'wrong_task', 'summary', 'complete', 'suite', 'same_model',
-                                   'gpu_use', 'gpu', 'commit', 'exclude', 'audio', 'live', 'speech', 'version', 'xml', 'protocol',
+                                   'gpu_use', 'gpu', 'commit', 'exclude', 'audio', 'speech', 'version', 'xml', 'protocol',
                                    'config', 'thinking', 'raw_xml', 'execution', 'progress', 'outcome', 'snapshot', 'success', 'input'])
 def test_rejects_partial_inconsistent_or_mixed_batches(batches, field):
     run, rows = batches[RIGHT]
@@ -246,7 +246,7 @@ def test_rejects_partial_inconsistent_or_mixed_batches(batches, field):
         run[field] = 'different'
     elif field == 'exclude':
         run['inputs']['exclude'] = 'b' * 64
-    elif field in ('audio', 'live'):
+    elif field == 'audio':
         opts['arm'] = field
     elif field == 'speech':
         run['inputs']['speech'] = {}

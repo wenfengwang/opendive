@@ -1,0 +1,125 @@
+{"n": 1, "part": "windows", "image": "20240822_162130_before_screenshot.png", "legible": false, "verdict": "right", "note": ""}
+{"n": 2, "part": "windows", "image": "20240828_204105_before_screenshot.png", "legible": false, "verdict": "right", "note": ""}
+{"n": 3, "part": "windows", "image": "20240823_002955_before_screenshot_sub2.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 4, "part": "windows", "image": "20240822_122639_before_screenshot_sub1.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 5, "part": "windows", "image": "20240824_041408_before_screenshot_sub1.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 6, "part": "windows", "image": "20240824_074035_before_screenshot.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 7, "part": "windows", "image": "20240828_205330_before_screenshot.png", "legible": false, "verdict": "vague", "note": "a colour swatch without any visible name"}
+{"n": 8, "part": "windows", "image": "20240823_114647_before_screenshot.png", "legible": false, "verdict": "vague", "note": "the same word stands in several places on the page"}
+{"n": 9, "part": "windows", "image": "20240823_131908_before_screenshot.png", "legible": false, "verdict": "vague", "note": "the box is the menu entry \"Android TV\"; the text fits the card next to it better"}
+{"n": 10, "part": "windows", "image": "20240823_040952_before_screenshot_sub0.png", "legible": false, "verdict": "vague", "note": "the box is the picture, the word itself stands below it"}
+{"n": 11, "part": "windows", "image": "20240822_162259_before_screenshot_sub0.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 12, "part": "windows", "image": "20240826_170337_before_screenshot_sub1.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 13, "part": "windows", "image": "20240822_161304_before_screenshot_sub1.png", "legible": false, "verdict": "right", "note": ""}
+{"n": 14, "part": "windows", "image": "20240827_025052_before_screenshot_sub1.png", "legible": false, "verdict": "right", "note": "the label says the name twice"}
+{"n": 15, "part": "windows", "image": "20240828_141045_before_screenshot_sub1.png", "legible": false, "verdict": "vague", "note": "the tab shows only an X icon, and the tab next to it shows the same one"}
+{"n": 16, "part": "windows", "image": "20240823_133627_before_screenshot.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 17, "part": "windows", "image": "20240822_002034_before_screenshot_sub1.png", "legible": false, "verdict": "right", "note": ""}
+{"n": 18, "part": "windows", "image": "20240822_185341_before_screenshot_sub0.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 19, "part": "windows", "image": "20240824_040648_before_screenshot.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 20, "part": "windows", "image": "20240823_123055_before_screenshot.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 21, "part": "windows", "image": "20240822_171248_before_screenshot.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 22, "part": "windows", "image": "20240824_072702_before_screenshot.png", "legible": false, "verdict": "vague", "note": "one of about fifty tabs; only the first letter of its title is visible"}
+{"n": 23, "part": "windows", "image": "20240822_143425_before_screenshot.png", "legible": false, "verdict": "wrong", "note": "the box lies across the edge of the dialog, half on the Insert button and half on the window behind it"}
+{"n": 24, "part": "windows", "image": "20240823_023339_before_screenshot_sub0.png", "legible": false, "verdict": "right", "note": "a tab named SEARCH stands below it"}
+{"n": 25, "part": "windows", "image": "20240824_074035_before_screenshot.png", "legible": false, "verdict": "vague", "note": "a tab whose title is cut to its first letter; the word Settings stands on the page itself"}
+{"n": 26, "part": "macos", "image": "20240904_171137_screenshot.png", "legible": false, "verdict": "right", "note": ""}
+{"n": 27, "part": "macos", "image": "20240905_145038_screenshot.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 28, "part": "macos", "image": "20240905_144534_screenshot_sub0.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 29, "part": "macos", "image": "20240904_183838_screenshot.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 30, "part": "macos", "image": "20240904_140214_screenshot_sub0.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 31, "part": "macos", "image": "20240904_140226_screenshot_sub2.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 32, "part": "macos", "image": "20240904_154258_screenshot.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 33, "part": "macos", "image": "20240905_145714_screenshot_sub0.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 34, "part": "macos", "image": "20240904_140055_screenshot.png", "legible": true, "verdict": "vague", "note": "the word also stands in the terminal line below"}
+{"n": 35, "part": "macos", "image": "20240904_140956_screenshot_sub2.png", "legible": true, "verdict": "right", "note": "the label carries a stray zero"}
+{"n": 36, "part": "macos", "image": "20240905_111802_screenshot_sub0.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 37, "part": "macos", "image": "20240904_140214_screenshot.png", "legible": true, "verdict": "right", "note": "the label carries a stray zero; the menu bar has an entry Terminal as well, told apart by its capitals"}
+{"n": 38, "part": "macos", "image": "20240905_144640_screenshot.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 39, "part": "macos", "image": "20240904_140834_screenshot.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 40, "part": "macos", "image": "20240905_140441_screenshot.png", "legible": false, "verdict": "vague", "note": "the heading of the page; the entry in the side list has the same name"}
+{"n": 41, "part": "macos", "image": "20240905_145754_screenshot.png", "legible": true, "verdict": "right", "note": "the box is the label, not the switch beside it"}
+{"n": 42, "part": "macos", "image": "20240904_140021_screenshot_sub0.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 43, "part": "macos", "image": "20240904_171137_screenshot.png", "legible": true, "verdict": "vague", "note": "two messages in the list show this time"}
+{"n": 44, "part": "macos", "image": "20240904_141026_screenshot_sub2.png", "legible": false, "verdict": "right", "note": ""}
+{"n": 45, "part": "macos", "image": "20240905_144617_screenshot_sub2.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 46, "part": "macos", "image": "20240904_170728_screenshot.png", "legible": false, "verdict": "wrong", "note": "the box lies across two messages in the list, not on an inbox entry"}
+{"n": 47, "part": "macos", "image": "20240905_144706_screenshot_sub2.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 48, "part": "macos", "image": "20240904_140147_screenshot.png", "legible": false, "verdict": "right", "note": ""}
+{"n": 49, "part": "macos", "image": "20240904_182704_screenshot_sub2.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 50, "part": "macos", "image": "20240905_113214_screenshot.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 51, "part": "linux", "image": "output_20240912_114242_original_screenshot_sub1.png", "legible": false, "verdict": "wrong", "note": "the box has no area and sits on the corner of the first picture"}
+{"n": 52, "part": "linux", "image": "output_20240912_143805_original_screenshot_sub0.png", "legible": false, "verdict": "vague", "note": "hidden label of a toolbar icon; the open menu has an entry Rows"}
+{"n": 53, "part": "linux", "image": "output_20240911_164440_original_screenshot_sub0.png", "legible": true, "verdict": "right", "note": "the screenshot itself carries red boxes and labels drawn by the recording tool"}
+{"n": 54, "part": "linux", "image": "output_20240912_113706_original_screenshot.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 55, "part": "linux", "image": "output_20240912_143923_original_screenshot_sub0.png", "legible": false, "verdict": "right", "note": ""}
+{"n": 56, "part": "linux", "image": "output_20240912_143901_original_screenshot_sub0.png", "legible": false, "verdict": "right", "note": ""}
+{"n": 57, "part": "linux", "image": "output_20240912_150300_original_screenshot.png", "legible": false, "verdict": "vague", "note": "hidden label; the picture icon does not suggest shapes"}
+{"n": 58, "part": "linux", "image": "output_20240912_145808_original_screenshot_sub1.png", "legible": false, "verdict": "right", "note": ""}
+{"n": 59, "part": "linux", "image": "output_20240912_145732_original_screenshot_sub0.png", "legible": false, "verdict": "right", "note": ""}
+{"n": 60, "part": "linux", "image": "output_20240912_160648_original_screenshot.png", "legible": false, "verdict": "right", "note": ""}
+{"n": 61, "part": "linux", "image": "output_20240911_213639_original_screenshot_sub0.png", "legible": false, "verdict": "vague", "note": "the icon raises the indent; the text does not say what is increased, and the next icon but one adds decimals"}
+{"n": 62, "part": "linux", "image": "output_20240912_160053_original_screenshot_sub0.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 63, "part": "linux", "image": "output_20240912_143815_original_screenshot_sub0.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 64, "part": "linux", "image": "output_20240912_150311_original_screenshot_sub0.png", "legible": false, "verdict": "right", "note": ""}
+{"n": 65, "part": "linux", "image": "output_20240912_113814_original_screenshot_sub0.png", "legible": false, "verdict": "right", "note": ""}
+{"n": 66, "part": "linux", "image": "output_20240912_150027_original_screenshot.png", "legible": true, "verdict": "right", "note": "the button is greyed out"}
+{"n": 67, "part": "linux", "image": "output_20240912_152334_original_screenshot_sub0.png", "legible": false, "verdict": "right", "note": ""}
+{"n": 68, "part": "linux", "image": "output_20240912_113734_original_screenshot.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 69, "part": "linux", "image": "output_20240911_171225_original_screenshot_sub1.png", "legible": true, "verdict": "right", "note": "the box is the list beside the label"}
+{"n": 70, "part": "linux", "image": "output_20240912_143539_original_screenshot_sub0.png", "legible": false, "verdict": "right", "note": ""}
+{"n": 71, "part": "linux", "image": "output_20240912_113842_original_screenshot_sub1.png", "legible": false, "verdict": "vague", "note": "an internal name that no user would know"}
+{"n": 72, "part": "linux", "image": "output_20240912_160053_original_screenshot_sub1.png", "legible": false, "verdict": "vague", "note": "hidden label of a plus sign"}
+{"n": 73, "part": "linux", "image": "output_20240912_143825_original_screenshot.png", "legible": false, "verdict": "right", "note": ""}
+{"n": 74, "part": "linux", "image": "output_20240912_155614_original_screenshot.png", "legible": false, "verdict": "right", "note": ""}
+{"n": 75, "part": "linux", "image": "output_20240912_145724_original_screenshot.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 76, "part": "fineweb", "image": "e4b1d742aa27ff5cfd28fca3015cbfcc_section_1_original.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 77, "part": "fineweb", "image": "54b6850a1b8c1b82ce7072de5cb18224_section_1_original.png", "legible": true, "verdict": "wrong", "note": "the box lies on the menu below the logo that carries the name"}
+{"n": 78, "part": "fineweb", "image": "c80653017184087e40a63784bcfc14ed_section_4_original.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 79, "part": "fineweb", "image": "dca19a2a9803fc526e13ab9526220a9b_section_1_original.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 80, "part": "fineweb", "image": "0e791d55d8cc3673243745f81d751426_section_1_original.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 81, "part": "fineweb", "image": "96899e1954771faebd1c22df84fd98f1_section_1_original.png", "legible": false, "verdict": "right", "note": ""}
+{"n": 82, "part": "fineweb", "image": "80ac357dc4462e8780bde34eafc36154_section_1_original.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 83, "part": "fineweb", "image": "64fc609d7cff1b463ac61fa26d983903_section_2_original.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 84, "part": "fineweb", "image": "de9efca6f232e72e0b837d0c2a7c565e_section_1_original.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 85, "part": "fineweb", "image": "e8720522180bec9e46dead8ac96c45d6_section_5_original.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 86, "part": "fineweb", "image": "f0df290ffb0d1a01932dc9b7aeb02f48_section_1_original.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 87, "part": "fineweb", "image": "b6e8e5364f08be78e8c8383452280d0b_section_1_original.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 88, "part": "fineweb", "image": "a436d883b352bfda83107220d83b1541_section_2_original.png", "legible": false, "verdict": "right", "note": ""}
+{"n": 89, "part": "fineweb", "image": "43afec1ab351ebc4b098fd58b105a377_section_1_original.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 90, "part": "fineweb", "image": "2440b5012ce28897893f691291bcc256_section_1_original.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 91, "part": "fineweb", "image": "6d41736de5a7db7ac58285defe306c3e_section_1_original.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 92, "part": "fineweb", "image": "dcccee2b07d4923af0ec0bc95c433567_section_2_original.png", "legible": false, "verdict": "vague", "note": "the word stands in several places on the page"}
+{"n": 93, "part": "fineweb", "image": "91691857be0b9add79f5e8f77a898699_section_1_original.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 94, "part": "fineweb", "image": "5c078d27b26da7627b8a46af00de6f5a_section_4_original.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 95, "part": "fineweb", "image": "88e0640c6f517d62e5e6e7f232f26663_section_1_original.png", "legible": true, "verdict": "right", "note": "the label above the field says the same; this one is the button"}
+{"n": 96, "part": "fineweb", "image": "4a155748d1e2d02cb2896de2f98bdc6b_section_1_original.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 97, "part": "fineweb", "image": "81f427ac98435ac4506f3383f9e0512e_section_1_original.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 98, "part": "fineweb", "image": "03e434069028f4e1dfdb78b2976e1170_section_2_original.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 99, "part": "fineweb", "image": "0865a7f77afbf8f0e52bb2ee57d0568d_section_1_original.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 100, "part": "fineweb", "image": "685f18944025455695d9a08d517bb25e_section_1_original.png", "legible": true, "verdict": "right", "note": "the box is a little too high but covers the icon"}
+{"n": 101, "part": "seeclick", "image": "116a9d25ffb531804232f8afabefa8ee.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 102, "part": "seeclick", "image": "01b898f0a36e5be7a30013e8f25a9c9e.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 103, "part": "seeclick", "image": "46756edb83a5718af5f70f0e8801a059.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 104, "part": "seeclick", "image": "9b9f391b1a6c2f155bb701885a20e0ed.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 105, "part": "seeclick", "image": "3423cd968d89d76e9890759f0ed0efe6.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 106, "part": "seeclick", "image": "3abb6c72efb55cd1ea2e22597c4d3038.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 107, "part": "seeclick", "image": "40d3a8d07427184c4ee9c7988079d949.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 108, "part": "seeclick", "image": "64db4762519ba86588ad3c7e57863cd7.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 109, "part": "seeclick", "image": "6783aeb288bdb4a89835056c9da93609.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 110, "part": "seeclick", "image": "d31a7d3473f150ce4a5f2faeff75af5b.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 111, "part": "seeclick", "image": "654c31b5965eb5fb0e0c41dcb13a97e0.png", "legible": false, "verdict": "wrong", "note": "the box hangs below the word, so its centre is on blank space; a click there may still open the link"}
+{"n": 112, "part": "seeclick", "image": "543a4359858aaaf84db8d13dd116be52.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 113, "part": "seeclick", "image": "936ff009e79d944d10644cf7b9fd6eec.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 114, "part": "seeclick", "image": "12d3774e4f95162609970cb46c7994a0.png", "legible": true, "verdict": "vague", "note": "the strip at the top says the same words, and the entry lies behind a pop-up"}
+{"n": 115, "part": "seeclick", "image": "985e718b597840ddf91dceaba5db54bf.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 116, "part": "seeclick", "image": "729280543bd4fc2ee99c5d83853bb271.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 117, "part": "seeclick", "image": "a83990f37f90f2c22e85117d4885f23a.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 118, "part": "seeclick", "image": "fd764a259ffaa6d6fa8475f204821496.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 119, "part": "seeclick", "image": "e06aa1bfcc18fd39d0db5dc50098d509.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 120, "part": "seeclick", "image": "83e2b274e7ff81dd1546f3a48b057c89.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 121, "part": "seeclick", "image": "39b2cb895e913455f7c796d0828d7ed1.png", "legible": false, "verdict": "right", "note": ""}
+{"n": 122, "part": "seeclick", "image": "a94bc49244fff532fdcecf9fd61b520c.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 123, "part": "seeclick", "image": "af0a785b15fe0ef2880587f2ae42e8c9.png", "legible": true, "verdict": "right", "note": "a pop-up covers the right end of the field, not its centre"}
+{"n": 124, "part": "seeclick", "image": "ac79ea776932e49b0a0a44a8db4a3624.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 125, "part": "seeclick", "image": "ce30bd594c900bd4322103a217da33a4.png", "legible": false, "verdict": "right", "note": "a pop-up dims the page, so a click there would not reach the link"}

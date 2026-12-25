@@ -1,0 +1,181 @@
+"""Says which recorded tasks and steps are not learned, and why. docs/research/public-data.md explains each rule.
+
+A task with a reason is not used at all. A step with a reason stays in the history of its task but is not a target. Only the
+first reason that fits is given.
+"""
+
+import json
+import re
+from collections import Counter
+from pathlib import Path
+
+from sd_server.native.format import KEYS
+
+from public_data.actions import key_name, points, press
+from public_data.tasks import load
+
+LISTS = Path(__file__).resolve().parents[2] / "results" / "public_data"
+SINGLE = {"click", "type", "keys", "scroll"}
+EDGE, EDGE_SHARE = 0.0005, 0.2
+REWORDED_FROM = "20241217"
+MEANING, WORDS = 0.7, 0.2
+JUDGED = "judged in a sample, kept for later checks"
+SHIFTED = 50
+HELD = {"ctrl", "alt", "cmd"}
+PINYIN = re.compile(
+    r"(?:(?:[zcs]h|[bpmfdtnlgkhjqxrzcsyw])(?:i(?:ang|ong|ao|an|ng|a|e|n|u)?|u(?:ang|ai|an|a|e|i|n|o)?|a(?:ng|i|n|o)?|e(?:ng|i|n|r)?|o(?:ng|u)?|ve?)"
+    r"|a(?:ng|i|n|o)?|e(?:ng|i|n|r)?|ou?)"
+)
+
+
+def kept(source: str, root: Path, judged: bool = False):
+    """Yields every task that is used, with the reason of each step that is not learned.
+
+    `judged` adds the AgentNet tasks that are only left out because they were in a sample.
+    """
+    if source == "procua":
+        for task in load(root):
+            if not procua_task(task):
+                yield task, procua_steps(task)
+        return
+    left_out = {name for name, reason in left_out_ids().items() if not (judged and reason == JUDGED)}
+    doubtful = shift_lost(load(root))
+    for task in load(root):
+        if not task["repeat"] and task["id"] not in left_out:
+            yield task, [agentnet_step(step, task, doubtful) for step in task["steps"]]
+
+
+def left_out_ids() -> dict[str, str]:
+    """The AgentNet tasks that are not used. `counts` writes this list with `agentnet_task`."""
+    with open(LISTS / "agentnet_left_out.tsv", encoding="utf-8") as lines:
+        return dict(line.split("\t")[:2] for line in list(lines)[1:])
+
+
+def judged_ids() -> set[str]:
+    """The AgentNet tasks in the published verdicts. None of them is used for training, so that they can be checked again."""
+    return {json.loads(line)["task"] for path in LISTS.glob("agentnet*_verdicts.jsonl") for line in open(path, encoding="utf-8")}
+
+
+def procua_task(task: dict) -> str | None:
+    if task["origin"] == "osworld":
+        return "built from an OSWorld task"
+    if task["origin"] is None:
+        return "no recorded start"
+    return None if task["steps"] else "no steps"
+
+
+def procua_steps(task: dict) -> list[str | None]:
+    reasons, unknown = [], False
+    for step in task["steps"]:
+        reasons.append(procua_step(step, unknown))
+        if step["actions"] != [{"kind": "wait"}]:
+            unknown = step["actions"] is None or not all(known(action, task["system"]) for action in step["actions"])
+    return reasons
+
+
+def procua_step(step: dict, after_unknown_key: bool) -> str | None:
+    actions = step["actions"]
+    if actions is None:
+        return "unreadable"
+    for action in actions:
+        if action["kind"] not in SINGLE:
+            return action["kind"]
+    if not all(known(action, "Ubuntu") for action in actions):
+        return "unknown key"
+    text = "".join(action["text"] for action in actions if action["kind"] == "type")
+    if text and after_unknown_key:
+        return "typed after an unknown key"
+    if step["still"] and actions[0].get("keys") != ["ctrl", "c"]:
+        return "nothing changed on the screen"
+    if re.search(r"[^ -~\n\t\r\b]", text):
+        return "text that pyautogui cannot type"
+    if any(action.get("hold") for action in actions):
+        return "key held during the action"
+    return "several actions" if several(actions) else None
+
+
+def agentnet_task(task: dict, meaning: float, words: float, judged: set[str] = frozenset()) -> str | None:
+    """`meaning` and `words` say how close the goal is to the closest OSWorld task (overlap.py)."""
+    if task["system"] != "Ubuntu" and task["id"] >= REWORDED_FROM:
+        return "recorded in the period of the reworded OSWorld tasks"
+    if meaning >= MEANING:
+        return "goal is close in meaning to an OSWorld task"
+    if words >= WORDS:
+        return "goal shares rare words with an OSWorld task"
+    if task["complaint"]:
+        return "a reviewer's note names a fault"
+    if clipped(task):
+        return "points pile up on one edge of the screen"
+    if task["id"] in judged:
+        return JUDGED
+    return None if task["steps"] else "no steps"
+
+
+def agentnet_step(step: dict, task: dict, doubtful: set) -> str | None:
+    """`doubtful` holds the shortcuts that `shift_lost` found in the whole dataset."""
+    actions, system = step["actions"], task["system"]
+    if actions is None:
+        return "unreadable"
+    if all(action["kind"] == "wait" for action in actions):
+        return "wait"
+    if any(near_edge(value) for point in points(step) for value in point):
+        return "point on the edge of the screen"
+    if any((system, shortcut(action, system)) in doubtful for action in actions if action["kind"] == "keys"):
+        return "shortcut that may lack Shift"
+    if not all(known(action, system) for action in actions):
+        return "unknown key"
+    if any(chinese_input(action["text"], task["goal"]) for action in actions if action["kind"] == "type"):
+        return "letters typed into a Chinese input method"
+    if system != "Ubuntu" and any(action["kind"] == "scroll" for action in actions):
+        return "scroll by an amount in an unknown unit"
+    return "several actions" if several(actions) else None
+
+
+def known(action: dict, system: str) -> bool:
+    return action["kind"] != "keys" or press(action["keys"], system) is not None
+
+
+def several(actions: list[dict]) -> bool:
+    return len(actions) > 1 or actions[0].get("times", 1) != 1
+
+
+def near_edge(value: float) -> bool:
+    return value <= EDGE or value >= 1 - EDGE
+
+
+def clipped(task: dict) -> bool:
+    found = [point for step in task["steps"] for point in points(step)]
+    edges = [sum(at(point) for point in found) for at in (
+        lambda point: point[0] <= EDGE, lambda point: point[0] >= 1 - EDGE, lambda point: point[1] <= EDGE, lambda point: point[1] >= 1 - EDGE,
+    )]
+    return max(edges) > 0 and max(edges) >= EDGE_SHARE * len(found)
+
+
+def shortcut(action: dict, system: str) -> frozenset[str]:
+    """A key that was held down is logged as a repeated letter."""
+    return frozenset(key_name(key[0] if len(set(key)) == 1 else key, system) or key for key in action["keys"])
+
+
+def shift_lost(tasks) -> set[tuple[str, frozenset[str]]]:
+    """The shortcuts that are in doubt when they are logged without Shift, by system.
+
+    The recorder for Windows and macOS often loses the Shift. A shortcut is in doubt as soon as its form with Shift was
+    logged more than once per 50 times that it was logged without.
+    """
+    plain, shifted = Counter(), Counter()
+    for task in tasks:
+        if task["system"] == "Ubuntu" or task["repeat"]:
+            continue
+        for action in (action for step in task["steps"] for action in step["actions"] or [] if action["kind"] == "keys"):
+            keys = shortcut(action, task["system"])
+            if keys & HELD and keys <= KEYS and keys - HELD - {"shift"}:
+                (shifted if "shift" in keys else plain)[task["system"], keys - {"shift"}] += 1
+    return {found for found, count in shifted.items() if count * SHIFTED > plain[found]}
+
+
+def chinese_input(text: str, goal: str) -> bool:
+    """The recorder logs the letters that were typed, not the Chinese text that an input method made of them."""
+    if re.search(r"[A-Z]", text):
+        return False
+    words = [word for word in re.findall(r"[a-z]+", text) if word not in goal.lower()]
+    return bool(words) and all(map(re.compile(f"(?:{PINYIN.pattern})+").fullmatch, words)) and sum(len(PINYIN.findall(word)) for word in words) >= 3

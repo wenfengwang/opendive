@@ -1,0 +1,61 @@
+{
+ "windows": {
+  "images": 50006,
+  "whole screens they were cut from": 11769,
+  "boxes": 1075344,
+  "usable boxes": 773602,
+  "legible boxes": 286518,
+  "boxes used": 0,
+  "usable text by writing system": {
+   "Latin letters": 773602
+  }
+ },
+ "macos": {
+  "images": 1313,
+  "whole screens they were cut from": 348,
+  "boxes": 18399,
+  "usable boxes": 13673,
+  "legible boxes": 12371,
+  "boxes used": 12371,
+  "usable text by writing system": {
+   "Latin letters": 12887,
+   "Chinese": 786
+  }
+ },
+ "linux": {
+  "images": 1186,
+  "whole screens they were cut from": 267,
+  "boxes": 43156,
+  "usable boxes": 38339,
+  "legible boxes": 17484,
+  "boxes used": 0,
+  "usable text by writing system": {
+   "Latin letters": 38201,
+   "Chinese": 134,
+   "Arabic": 2,
+   "no letters": 2
+  }
+ },
+ "fineweb": {
+  "images": 1431038,
+  "whole screens they were cut from": 1431038,
+  "boxes": 9926635,
+  "usable boxes": 7918201,
+  "legible boxes": 5833672,
+  "boxes used": 7918201,
+  "usable text by writing system": {
+   "Latin letters": 7918201
+  }
+ },
+ "seeclick": {
+  "images": 271121,
+  "whole screens they were cut from": 271121,
+  "boxes": 3036346,
+  "usable boxes": 2310469,
+  "legible boxes": 1739365,
+  "boxes used": 2310469,
+  "usable text by writing system": {
+   "Latin letters": 2310469
+  }
+ }
+}

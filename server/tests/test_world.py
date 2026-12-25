@@ -166,10 +166,6 @@ def test_checkers_of_the_other_apps():
     assert TASKS["sheet_edit_en"].done(obs({"sheet": {"cells": cells}}))
     assert not TASKS["sheet_edit_en"].done(obs({"sheet": {"cells": {"Budget": {"D2": {"raw": "5200", "v": 5200}}}}}))
 
-    blocks = [{"type": "p", "text": "Contoso Corp is our partner, Contoso again, Contoso, Contoso.", "bold": False, "boldText": ""}]
-    assert TASKS["docs_replace_en"].done(obs({"docs": {"blocks": blocks}}))
-    assert not TASKS["docs_replace_en"].done(obs({"docs": {"blocks": blocks + [{"type": "p", "text": "acme", "bold": False, "boldText": ""}]}}))
-
     files = {"f_logo": {"name": "logo.png", "parent": "fld_designs", "kind": "image", "starred": False, "trashed": False, "shared": [], "access": "restricted"}}
     assert TASKS["drive_move_en"].done(obs({"drive": {"files": files}}))
     assert not TASKS["drive_move_en"].done(obs({"drive": {"files": {"f_logo": {**files["f_logo"], "parent": "root"}}}}))
@@ -181,6 +177,65 @@ def test_checkers_of_the_other_apps():
     chat = {"sent": [{"conv": "dm_lisa", "text": "I'm running 5 minutes late!", "thread": None, "file": None}]}
     assert TASKS["chat_send_en"].done(obs({"chat": chat})) and not TASKS["chat_send_en"].done(obs({"chat": {"sent": [{**chat["sent"][0], "text": "running late"}]}}))
     assert TASKS["chat_send_zh"].done(obs({"chat": {"sent": [{**chat["sent"][0], "text": "我要晚到五分钟"}]}}))
+
+
+def doc(lang):
+    return [{**b, "bold": False, "boldText": ""} for b in json.loads((DATA / "docs.json").read_text())[lang]["blocks"]]
+
+
+def change(blocks, *at, **new):
+    return [{**b, **new} if i in at else b for i, b in enumerate(blocks)]
+
+
+@pytest.mark.parametrize("lang, sentence, gap", [("en", "Please send feedback by Friday.", " "), ("zh", "请在周五前反馈意见。", "")])
+def test_a_sentence_is_added_at_the_end_and_nothing_is_lost(lang, sentence, gap):
+    done = lambda blocks: TASKS[f"docs_append_{lang}"].done(obs({"docs": {"blocks": blocks}}))
+    old, own = doc(lang), {"type": "p", "text": sentence, "bold": False, "boldText": ""}
+    assert done(change(old, 12, text=old[12]["text"] + gap + sentence)) and done([*old, own]) and done([*old, {**own, "text": "\xa0"}, own])
+    assert not done(old) and not done([own]) and not done([*old, {**own, "text": sentence[:8]}])
+    assert not done([*old[:8], own, *old[8:]]) and not done(change(old, 9, text=old[9]["text"][:12] + sentence + old[9]["text"][12:]))
+    assert not done([*old[:8], own]) and not done([*old[:3], *old[4:], own])
+
+
+@pytest.mark.parametrize("lang", ["en", "zh"])
+def test_a_change_to_the_document_leaves_the_other_lines_alone(lang):
+    old = doc(lang)
+    done = lambda task, blocks: TASKS[f"{task}_{lang}"].done(obs({"docs": {"blocks": blocks}}))
+    bold = [{**b, "boldText": b["text"]} for b in old]
+    acme, contoso = ("Acme", "Contoso") if lang == "en" else ("艾克美", "康拓")
+    swapped = [{**b, "text": b["text"].replace(acme, contoso)} for b in old]
+    assert done("docs_delete_draft", [*old[:3], *old[4:]]) and done("docs_delete_draft", change(old, 3, text=""))
+    assert not any(done("docs_delete_draft", b) for b in (old, [], change(old, 3, text="x" + old[3]["text"]), [*old[:2], *old[4:]]))
+    assert done("docs_bold_title", [bold[0], *old[1:]]) and not any(done("docs_bold_title", b) for b in (old, bold, [bold[0], bold[1], *old[2:]]))
+    assert done("docs_heading", change(old, 8, type="h2")) and not any(done("docs_heading", b) for b in (old, change(old, 8, 9, type="h2")))
+    assert done("docs_replace", swapped) and not any(done("docs_replace", b) for b in (old, swapped[:-1], [*swapped[:-1], old[-1]]))
+
+
+@pytest.mark.parametrize("lang", ["en", "zh"])
+def test_a_deleted_row_is_gone_and_the_rows_below_move_up(lang):
+    sheet, team = json.loads((DATA / "sheet.json").read_text())[lang]["sheets"]
+    old = sheet["cells"]
+    done = lambda cells: TASKS[f"sheet_delete_row_{lang}"].done(obs({"sheet": {"cells": {sheet["name"]: {ref: {"raw": raw, "v": raw} for ref, raw in cells.items()}}}}))
+    without = lambda row, cells: {f"{ref[0]}{int(ref[1:]) - (int(ref[1:]) > row)}": raw for ref, raw in cells.items() if int(ref[1:]) != row}
+    assert done(without(7, old)) and done({**without(7, old), "G3": ""})
+    assert not any(done(cells) for cells in (old, {**old, "A7": ""}, {k: v for k, v in old.items() if k[1:] != "7"}, without(8, old), without(7, without(7, old)), {**without(7, old), "B3": ""}))
+    tabs = lambda *names: TASKS[f"sheet_new_tab_{lang}"].done(obs({"sheet": {"sheets": list(names)}}))
+    new = "Forecast" if lang == "en" else "预测"
+    assert tabs(sheet["name"], team["name"], new) and not tabs(sheet["name"], new) and not tabs(sheet["name"], team["name"], "Sheet3", new)
+
+
+def test_opening_a_chat_is_not_done_when_a_message_was_sent():
+    done = lambda **over: TASKS["chat_open_zh"].done(obs({"chat": {"active": "dm_tom", "sent": [], **over}}))
+    assert done() and not done(active="dm_lisa") and not done(sent=[{"conv": "dm_tom", "text": "你好", "thread": None, "file": None}])
+
+
+def test_shortcuts_on_the_page_count_as_right_steps():
+    general = {"page": "general", "sub": None, "values": {"tz": "sh"}}
+    assert TASKS["set_timezone_en"].next_actions(obs({"settings": general}, ["settings.go_datetime"], os={"active": "settings"})) == [Click(("settings.nav_datetime", "settings.go_datetime"))]
+    home = {"page": "home", "loading": False, "qtext": "", "query": ""}
+    for lang in ("en", "zh"):
+        steps = TASKS[f"shop_search_{lang}"].next_actions(obs({"shop": home}, ["shop.search", "shop.tile_shoes"], os={"active": "shop"}))
+        assert steps == [Click(("shop.search",)), Click(("shop.tile_shoes",))]
 
 
 def test_goal_variants_are_reachable_goals_of_their_own():
