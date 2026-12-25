@@ -149,6 +149,16 @@ def test_s1_params_reach_the_page_and_the_task():
     assert s1.episode_config("qwen", s1.Params(duration=60)).max_after_speech == pytest.approx(62.5)
 
 
+def test_s1_task_is_done_only_if_dots_were_hit_and_none_ran_out():
+    done = s1.task("en", s1.Params()).done
+    hit, lost, still_up = ({"id": i, "hit": hit, "expired": expired} for i, (hit, expired) in enumerate([(300.0, None), (None, 6300.0), (None, None)]))
+    state = {"started": True, "finished": True, "live": [], "hits": 1, "log": [hit, still_up]}
+    assert done(Obs(state, {}))
+    assert not done(Obs({**state, "finished": False, "log": []}, {}))
+    assert not done(Obs({**state, "log": [hit, lost, still_up]}, {}))
+    assert not done(Obs({**state, "hits": 0, "log": [still_up]}, {}))
+
+
 def test_fake_chat_serves_answers_the_judge_and_the_warm_up():
     fake = FakeChat(lambda body: "click 500,500")
     try:
