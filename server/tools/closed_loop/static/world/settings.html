@@ -266,7 +266,7 @@ document.addEventListener("click", (e) => {
 document.addEventListener("mousedown", (e) => { const s = e.target.closest("[data-slider]"); if (s) { e.preventDefault(); slide(s.dataset.slider, s, e.clientX); S.sliding = s.dataset.slider; } });
 document.addEventListener("mousemove", (e) => { if (S.sliding) { const s = document.querySelector(`[data-slider="${S.sliding}"]`); if (s) slide(S.sliding, s, e.clientX); } });
 document.addEventListener("mouseup", () => { S.sliding = null; });
-K.state = () => ({ page: S.page, sub: S.sub, search: S.search, results: S.results ? S.results.map((r) => r[1] || r[0]) : null, scanning: S.scanning, pw: S.pw && { id: S.pw.id, error: S.pw.error, text: $("#pw_input") ? $("#pw_input").value : "" },
+K.state = () => ({ page: S.page, sub: S.sub, search: S.search, results: S.results ? S.results.map((r) => r[1] || r[0]) : null, scanning: S.scanning, sliding: S.sliding || null, pw: S.pw && { id: S.pw.id, error: S.pw.error, text: $("#pw_input") ? $("#pw_input").value : "" },
   update: { ...S.update }, inputsDlg: S.inputsDlg, addPick: S.addPick, menuFor: K.menuOpen ? S.menuFor : null, values: JSON.parse(JSON.stringify(V)) });
 K.on("activate", (d) => { if (d && (d.page || d.note)) go(d.page || d.note); });
 K.start(async () => {

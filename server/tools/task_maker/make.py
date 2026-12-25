@@ -1,0 +1,248 @@
+"""Makes tasks for sets of contents: a program picks what has to change, one model says it, another has to understand it.
+
+    python -m task_maker tasks worlds tasks.jsonl --each 20 --writer writer.sock --reader reader.sock
+
+What is picked may share no kind of change with our own practice and test tasks. The model that reads sees only the request and the
+contents, and has to name exactly the changes that were picked; otherwise the request is written again, and after a few tries dropped.
+"""
+
+import json
+import random
+import re
+import tomllib
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from typing import Any
+
+from closed_loop.tasks_world.core import CJK, mentions, tok
+
+from .contents import HERE, Bad, day
+from .kinds import held_out, kinds
+from .model import Model, Unfinished, listed, record, text
+from .operations import OPERATIONS, Setting
+from .tasks import APPS, Row, merged
+from .world import World
+
+SAY = tomllib.loads((HERE / "requests.toml").read_text(encoding="utf-8"))
+TRIES = 4
+PAGES = ("wifi", "bluetooth", "notifications", "sound", "focus", "general", "appearance", "displays", "battery", "privacy", "datetime")
+# How many changes a task asks for, and whether it starts where the first of them is made.
+SIZES = [(1, True, 24), (1, False, 26), (2, False, 24), (3, False, 16), (4, False, 10)]
+OPS = {"mail_move": 5, "mail_label": 5, "mail_open": 1.5, "mail_file": 1, "event_new": 6, "event_title": 2, "event_notes": 2, "calendar_shown": 1.5, "calendar_view": 1, "event_open": 1.5,
+       "chat_answer": 4, "chat_open": 1, "cart": 7, "saved_for_later": 3, "shop_look": 4, "product_open": 1.5, "cell": 7, "setting": 13}
+
+
+class Picker:
+    def __init__(self, w: World, seed: int):
+        self.w, self.rng = w, random.Random(f"{w.name} {seed}")
+        self.held, self.dropped = held_out(), Counter[str]()
+        self.choices = {name: op.choices(w) for name, op in OPERATIONS.items()}
+        self.used: set[str] = set()
+
+    def change(self, apps: tuple[str, ...], look: bool) -> Row | None:
+        """One change that is not a kind of our practice or test tasks."""
+        names = [n for n in OPS if OPERATIONS[n].app in apps and (look or not OPERATIONS[n].look) and self.choices[n]]
+        name = self.rng.choices(names, [OPS[n] for n in names])[0]
+        op = OPERATIONS[name]
+        if name == "setting":
+            controls = sorted({c["name"] for c in self.choices[name]})
+            group = self.rng.choice(sorted({".".join([c.split(".")[0], *c.split(".")[2:]]) for c in controls}))
+            args = self.rng.choice([c for c in self.choices[name] if ".".join([c["name"].split(".")[0], *c["name"].split(".")[2:]]) == group])
+        else:
+            args = self.rng.choice(self.choices[name])
+        change = {"op": name, "args": args, "route": self.rng.choice(op.routes(self.w, **args))}
+        if shared := kinds(op.goal(self.w, **args)) & self.held.keys():
+            self.dropped.update(shared)
+            return None
+        return change
+
+    def told(self) -> Row:
+        """A change whose details stand in a mail or a chat."""
+        w = self.w
+        number, buy = w.about["number"], w.about["buy"]
+        options = [{"op": "event_new", "args": {k: e[k] for k in ("title", "date", "start", "end")}, "read": e["told"]} for e in w.about["new_events"]]
+        options.append({"op": "cell", "args": {"sheet": number["sheet"], "cell": number["cell"], "value": number["value"]}, "read": number["told"]})
+        options.append({"op": "cart", "args": {"product": buy["product"], "color": "", "size": 0, "count": buy["n"]}, "read": buy["told"]})
+        change = self.rng.choice(options)
+        return change | {"route": self.rng.choice(OPERATIONS[change["op"]].routes(w, **change["args"]))}
+
+    def together(self, size: int) -> list[Row] | None:
+        w, rng = self.w, self.rng
+        if size > 1 and rng.random() < 0.3:
+            changes = [self.told()]
+        else:
+            first = self.change(APPS, size == 1)
+            changes = [first] if first else []
+        if not changes:
+            return None
+        apps = [OPERATIONS[changes[0]["op"]].app]
+        if size > 1 and rng.random() < 0.45:
+            apps.append(rng.choice([a for a in APPS if a != apps[0]]))
+        while len(changes) < size:
+            last = len(changes) == size - 1
+            here = apps[0] if len(apps) == 1 or len(changes) < size // 2 else apps[1]
+            change = self.change((here,), last and rng.random() < 0.5)
+            if change is None or merged(w, [*changes, change]) is None or not self.agree(changes, change):
+                return None
+            changes.append(change)
+        # Night Shift, a menu or a thread that was just used is closed by the next step, so the order can stay as it was picked.
+        return changes
+
+    def agree(self, changes: list[Row], new: Row) -> bool:
+        """Some controls hide or reset others on the same page, and one mail is not moved and labelled in one breath."""
+        w = self.w
+        for old in changes:
+            if old["op"] == new["op"] and ({old["args"].get("title", 0)} & {new["args"].get("title", 1)} or {old["args"].get("message", 0)} & {new["args"].get("message", 1)}):
+                return False
+            if OPERATIONS[old["op"]].goal(w, **old["args"]).get("set", {}).keys() & OPERATIONS[new["op"]].goal(w, **new["args"]).get("set", {}).keys():
+                return False
+            if old["op"] == new["op"] == "setting":
+                a, b = (w.controls[c["args"]["name"]] for c in (old, new))
+                if a.page == b.page and a.page in ("bluetooth", "notifications", "focus", "privacy"):
+                    return False
+            if {*map(str, old["args"].get("mails", []))} & {*map(str, new["args"].get("mails", [new["args"].get("mail")]))}:
+                return False
+            if old["op"] in ("cart", "saved_for_later") and new["op"] in ("cart", "saved_for_later", "product_open") and old["args"]["product"] == new["args"]["product"]:
+                return False
+        return True
+
+    def start(self, changes: list[Row], near: bool) -> Row:
+        w, rng = self.w, self.rng
+        first = changes[0]
+        app, args = OPERATIONS[first["op"]].app, first["args"]
+        query: Row = {}
+        if not near or "read" in first:
+            app = rng.choice([a for a in APPS if a != app] if "read" in first or rng.random() < 0.6 else [app])
+        if near and app == "settings":
+            control = w.controls[args["name"]]
+            query["setpage"] = control.sub or control.page
+        elif near and first["op"] in ("cart", "saved_for_later") and (args["product"] in w.cart or args["product"] in w.saved):
+            query["shoppage"] = "cart"
+        elif near and first["op"] == "chat_answer":
+            query["chatopen"] = w.messages[args["message"]]["conv"]
+        elif near and first["op"] == "cell":
+            query["sheettab"] = [*w.sheets].index(args["sheet"])
+        elif near and first["op"] == "mail_move" and args["to"] == "inbox":
+            query["mailfolder"] = w.mails[args["mails"][0]]["folder"]
+        elif not near:
+            query |= {"settings": {"setpage": rng.choice(PAGES)}, "chat": {"chatopen": rng.choice([*w.convs])}, "sheet": {"sheettab": rng.randrange(2)}}.get(app, {})
+        return {"app": app, **query, "cookie": "0" if rng.random() < 0.8 else "1", "popat": "9999" if rng.random() < 0.9 else str(rng.randint(8, 20))}
+
+    def tasks(self, count: int, sizes: list[int]) -> list[Row]:
+        out: list[Row] = []
+        for size, near in sizes:
+            for _ in range(200):
+                changes = self.together(size)
+                if changes is None:
+                    continue
+                goal = merged(self.w, changes)
+                if goal is None or (key := json.dumps(goal, sort_keys=True)) in self.used:
+                    continue
+                self.used.add(key)
+                out.append({"contents": self.w.name, "lang": self.w.lang, "start": self.start(changes, near), "changes": changes, "goal": goal, "kinds": sorted(kinds(goal))})
+                break
+        return out[:count]
+
+
+def exact(w: World, c: Row) -> list[str]:
+    """Words that have to be in the request as they are, because they are typed."""
+    return [c["args"][k] for k in ("title", "notes", "text") if k in c["args"]]
+
+
+def label(w: World, c: Row) -> str | None:
+    """What the thing is called on the screen, if a person could easily call it something else."""
+    if c["op"] == "setting":
+        return w.controls[c["args"]["name"]].label[w.lang == "zh"]
+    return None
+
+
+def note(w: World, c: Row) -> str:
+    line = OPERATIONS[c["op"]].note(w, **c["args"])
+    if "read" not in c:
+        return line
+    where = c["read"]
+    who = w.mails[where["id"]]["from"]["name"] if where["app"] == "mail" else w.people[w.messages[where["id"]]["from"]]["name"]
+    known = {"event_new": SAY[w.lang]["told_event"], "cell": SAY[w.lang]["told_number"], "cart": SAY[w.lang]["told_buy"]}[c["op"]]
+    cells = w.sheets.get(c["args"].get("sheet"), {})
+    ref = c["args"].get("cell", "A1")
+    return known.format(who=who, app=SAY[w.lang]["in_" + where["app"]], title=c["args"].get("title"), row=cells.get(f"A{ref[1:]}"), head=cells.get(f"{ref[0]}1"), sheet=c["args"].get("sheet"))
+
+
+def written(w: World, row: Row, writer: Model, seed: int, tries: list[str]) -> str:
+    rng = random.Random(f"{row['id']} {seed}")
+    say, changes = SAY[w.lang], row["changes"]
+    names = [x for c in changes if (x := label(w, c))]
+    other = bool(names) and rng.random() < 0.5
+    words = [x for c in changes for x in exact(w, c)]
+    prompt = say["request"].format(
+        me=w.people["me"]["name"], job=w.about["life"]["job"], today=day(w.today.isoformat(), w.lang), app=say["apps"][row["start"]["app"]],
+        notes="\n".join(f"- {note(w, c)}" for c in changes), style=rng.choice(say["styles"]),
+        rules="".join(["\n" + say["exact"].format(words=" / ".join(words)) if words else "", "\n" + say["other"].format(names=" / ".join(names)) if other else "", "\n" + say["again"].format(why="; ".join(tries)) if tries else ""]))
+    said = writer.ask(say["write"], prompt, record(request=text(400, 4)), temperature=0.8, seed=rng.randrange(2**31), tokens=400)["request"].strip()
+    if (w.lang == "en") == bool(CJK.search(said)) or any(c in said for c in "[]{}<>*#_/\\") or "\n" in said:
+        raise Bad(f"{said!r}: " + ("only plain English, without marks" if w.lang == "en" else "只用中文，不要符号"))
+    if re.search(r"(?<![A-Za-z\d])[\d][\d.,:]*(?![A-Za-z\d])", said):
+        raise Bad(f"{said!r}: " + ("write numbers as words, not with digits" if w.lang == "en" else "数字要写成汉字，不能有阿拉伯数字"))
+    if said.startswith(w.people["me"]["name"]) or re.search(r"对(着)?电脑说|说话。|talking to|to the computer", said):
+        raise Bad(f"{said[:60]!r}: " + ("only the words that are spoken" if w.lang == "en" else "只写说出口的话"))
+    if lost := [x for x in words if not mentions(said, x)]:
+        raise Bad(f"{said!r}: lacks the words {lost}")
+    if other and (shown := [x for x in names if mentions(said, x)]):
+        raise Bad(f"{said!r}: uses the name on the screen: {shown}")
+    row["renamed"] = other
+    return said
+
+
+def understood(w: World, request: str, reader: Model) -> list[Row]:
+    options = [record(op={"const": name}, **op.fields(w)) for name, op in OPERATIONS.items()]
+    prompt = SAY["read"].format(contents=w.text, operations="\n".join(f"{n}: {SAY['operations'][n]}" for n in OPERATIONS), request=request)
+    got = reader.ask(SAY["reader"], prompt, record(changes=listed({"anyOf": options}, 1, 6)), temperature=0, seed=1, tokens=900)["changes"]
+    return [{"op": c["op"], "args": {k: v for k, v in c.items() if k != "op"}} for c in got]
+
+
+def alike(a: Any, b: Any, name: str = "") -> bool:
+    if isinstance(a, str) and isinstance(b, str):
+        # The exact title is in the request already, and the reader may leave out a part of it.
+        return tok(a) == tok(b) or name == "title" and min(len(a), len(b)) > 1 and (mentions(a, b) or mentions(b, a))
+    if isinstance(a, dict) and isinstance(b, dict):
+        return a.keys() == b.keys() and all(alike(a[k], b[k], k.split(".")[-1]) for k in a)
+    if isinstance(a, list) and isinstance(b, list):
+        return len(a) == len(b) and all(map(alike, sorted(a, key=str), sorted(b, key=str)))
+    return a == b
+
+
+def finish(w: World, row: Row, writer: Model, reader: Model) -> Row:
+    """Adds the request, or the reasons why there is none."""
+    tries: list[str] = []
+    for seed in range(TRIES):
+        try:
+            said = written(w, row, writer, seed, tries)
+            got = understood(w, said, reader)
+        except (Bad, Unfinished) as problem:
+            tries.append(str(problem) or "cut off")
+            continue
+        try:
+            goal = merged(w, got)
+        except (KeyError, ValueError, AttributeError, TypeError):
+            goal = None
+        if goal is not None and alike(goal, row["goal"]):
+            return row | {"request": said, "tries": tries}
+        tries.append(f'"{said}" was understood as {json.dumps(got, ensure_ascii=False)}')
+    return row | {"tries": tries}
+
+
+def make(worlds: Path, out: Path, each: int, writer: Model, reader: Model, at_once: int, seed: int) -> None:
+    rows, dropped = [], Counter[str]()
+    for folder in sorted(p.parent for p in worlds.glob("*/world.json")):
+        w = World(folder)
+        picker = Picker(w, seed)
+        kinds_of = random.Random(f"{folder.name} sizes {seed}").choices([(n, near) for n, near, _ in SIZES], [share for *_, share in SIZES], k=each)
+        rows += [(w, r | {"id": f"{folder.name}-{seed}-{i:03d}"}) for i, r in enumerate(picker.tasks(each, kinds_of))]
+        dropped += picker.dropped
+    done = 0
+    with ThreadPoolExecutor(at_once) as pool, out.open("w", encoding="utf-8") as f, out.with_suffix(".dropped.jsonl").open("w", encoding="utf-8") as g:
+        for row in pool.map(lambda x: finish(*x, writer, reader), rows):
+            done += "request" in row
+            (f if "request" in row else g).write(json.dumps(row, ensure_ascii=False) + "\n")
+    print(f"{done} of {len(rows)} requests were understood; {sum(dropped.values())} picks were of a kind held out for practice or test: {dict(dropped)}")

@@ -386,7 +386,7 @@ K.start(async () => {
   const first = K.zh ? K.me.name : K.me.name.split(" ")[0];
   $("#dlv1").textContent = T.dlv1.replace("{n}", first); $("#hello").textContent = T.hello.replace("{n}", first); $("#dlv2").textContent = F.city;
   $("#search").placeholder = T.search;
-  if (K.q.get("cart") !== "0") { for (const id of F.cart) S.cart.push({ line: `l${S.lineSeq++}`, id, color: null, size: null, qty: 1, deal: false }); }
+  if (K.q.get("cart") !== "0") { for (const [id, qty = 1] of F.cart.map((x) => [].concat(x))) S.cart.push({ line: `l${S.lineSeq++}`, id, color: null, size: null, qty, deal: false }); S.saved = [...(F.saved || [])]; }
   const start = K.q.get("shoppage");
   if (start === "search") { S.page = "search"; S.query = K.q.get("shopq") || ""; $("#search").value = S.query; }
   else if (start === "product") { S.page = "product"; S.product = K.q.get("shopproduct"); S.viewed.add(S.product); }

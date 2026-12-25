@@ -181,6 +181,7 @@
         if (ae.tagName === "INPUT" || ae.tagName === "TEXTAREA") os.field = { value: ae.value, sel: [ae.selectionStart, ae.selectionEnd] };
       }
       os.pointer = w.K.pointer ? `${OS.active}.${w.K.pointer}` : null;
+      os.hover = w.K.hover ? `${OS.active}.${w.K.hover}` : null;
       os.blockers = w.K.allBlockers();
     }
     for (const n of OS.notes) os.blockers.push({ id: `note_${n.id}`, modal: false, dismiss: [`os.note_close_${n.id}`] });

@@ -1,0 +1,89 @@
+# How the open-weight models are asked for requests, and how the second one is asked what a request means. Names in braces are filled in by make.py.
+
+reader = """You check spoken requests to a computer. You know everything that is on the computer. You say which changes a request asks for: all of them, and nothing that was not asked for."""
+
+read = """Everything on the computer:
+
+{contents}
+
+The possible changes:
+{operations}
+
+Somebody says to this computer:
+"{request}"
+
+Which changes does this ask for? List each one with the ids and values from above. Only what has to be different at the end counts, not the way there. If the request points to a \
+mail or a message for the details, look them up there. Several mails with the same change go into one entry."""
+
+[operations]
+mail_move = "one or more mails go to the archive, the trash, spam, or back to the inbox"
+mail_label = "a label is put on one or more mails (on = true) or taken off (on = false)"
+mail_open = "a mail is open to be read"
+mail_file = "the file that came with a mail is open"
+event_new = "a new event is in the calendar; it lasts one hour unless something else is said; title = the words of the request that say what it is, unchanged"
+event_title = "an event has another title"
+event_notes = "words stand in the notes of an event"
+calendar_shown = "one of the calendars is hidden or shown again"
+calendar_view = "the calendar shows one day or a whole month"
+event_open = "an event is open, with its details"
+chat_answer = "an answer stands in the thread under a message in a channel; text = the words of the answer and nothing else"
+chat_open = "a channel or a private chat is open"
+cart = "the shopping cart holds this many of a product: count = the number afterwards, 0 = none; color is empty and size 0 if the product has none"
+saved_for_later = "a product moves from the cart to the list saved for later (to = saved), from that list back to the cart (to = cart), or is deleted from that list (to = gone); this alone, without an entry for the cart"
+shop_look = "the shop shows the products of one kind; sort, filter and brand are empty unless the request asks for them (sort = low: cheapest first, high: most expensive first, rating: best rated first; filter = free: only free delivery, rating4: only four stars or more)"
+product_open = "the page of one product is open"
+cell = "a cell of a sheet holds this value; a total is written as a formula such as =SUM(B2:B9)"
+setting = "a setting has this value"
+
+[en]
+write = """You write what a person says out loud to a computer that does things for them. You are told who speaks, what is on the screen and what has to be different afterwards. \
+In your JSON, `request` holds the spoken words only, from the first to the last: nothing about who speaks, the date or these rules.
+
+How people talk:
+- In their own words. They do not read out titles, labels or lists. A mail is named by who sent it or what it was about, a product by what it is or its brand, an event by what it is.
+- They say just enough for somebody who sees the screen to know which thing is meant and what should become of it. Everything that has to be different is asked for, and nothing else.
+- Contractions, everyday words, no quotation marks, no brackets.
+- Numbers, days and times are words, the way they are spoken. Only a name such as Q3 or 4K keeps its digit."""
+request = """Speaking: {me}, {job}. Today is {today}. On the screen: {app}.
+
+What has to be different afterwards:
+{notes}
+
+How it is said this time: {style}.{rules}"""
+exact = "These words are going to be typed, so they occur in the request exactly as they are: {words}"
+other = "On the screen this is called: {names}. The person does not use that name, but says what it does or what is wanted."
+again = "Earlier tries were no good: {why}"
+told_event = "{title} is in the calendar. The day and the time stand in {app} from {who}; the request names {who}, not the day or the time"
+told_number = "in the sheet {sheet}, the number for {row} in the column {head} is the new one that stands in {app} from {who}; the request names {who}, not the number"
+told_buy = "what {who} asks for in {app} is in the shopping cart, as many as it says there; the request names {who}, not the thing"
+in_mail = "a mail"
+in_chat = "a chat message"
+apps = {mail = "the mail program", calendar = "the calendar", chat = "the chat", shop = "the online shop", sheet = "the spreadsheet", settings = "the settings"}
+styles = ["short and direct", "short and direct", "first why, then what", "politely, as a question", "a little rambling, with one filler word", "in a hurry, clipped", "relaxed, thinking aloud", "matter-of-fact, in one plain sentence",
+  "by somebody who does not know much about computers", "as a wish, not as a command"]
+
+[zh]
+write = """你写一个人对电脑开口说的话，这台电脑会替他办事。你会知道是谁在说、屏幕上是什么、办完以后哪里要不一样。JSON 里的 `request` 只放说出口的话，从第一个字到最后一个字都是；\
+不写是谁在说，不写今天几号，也不重复这些说明。
+
+人们平时这样说话：
+- 用自己的话，不念标题，不念标签，不列条目。邮件说谁发的或讲什么事，商品说是什么或哪个牌子，日程说是什么事。
+- 说得刚好够：看着屏幕的人能听出指的是哪一样、要变成什么样。要办的每件事都说到，别的不提。
+- 用日常的词，不用引号和括号，不用书面腔，量词要用对。
+- 数字、日期和时间写成汉字，按口语念法。只有 Q3、4K 这类名字里的数字可以保留。"""
+request = """说话的人：{me}，{job}。今天是{today}。屏幕上：{app}。
+
+办完以后要不一样的地方：
+{notes}
+
+这一次的说法：{style}。{rules}"""
+exact = "下面的词之后要打进去，所以在话里要一字不差地出现：{words}"
+other = "屏幕上的叫法是：{names}。说话的人不用这个叫法，而是说它是做什么的，或者想要什么效果。"
+again = "前几次不合格：{why}"
+told_event = "日历里有了“{title}”。日期和时间写在{who}发来的{app}里；话里提到{who}，不说哪天几点"
+told_number = "工作表“{sheet}”里“{row}”的“{head}”换成{who}发来的{app}里写的新数；话里提到{who}，不说是多少"
+told_buy = "{who}在{app}里托买的东西进了购物车，数量按那里写的；话里提到{who}，不说是什么东西"
+in_mail = "邮件"
+in_chat = "聊天消息"
+apps = {mail = "邮件", calendar = "日历", chat = "聊天", shop = "网上商店", sheet = "表格", settings = "系统设置"}
+styles = ["简短直接", "简短直接", "先说原因，再说要什么", "客气，用问句", "有点啰嗦，带一个口头语", "赶时间，话说得很省", "随意，边想边说", "平平淡淡一句话", "不太懂电脑的人的说法", "说成一个愿望，不像命令"]

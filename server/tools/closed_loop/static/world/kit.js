@@ -244,7 +244,8 @@
   document.addEventListener("copy", () => { const s = copySel(); if (s && OS) OS.clip = s; }, true);
   document.addEventListener("cut", () => { const s = copySel(); if (s && OS) OS.clip = s; }, true);
   const where = (e) => { const s = e.target.closest && e.target.closest("[data-scroll]"); return s ? s.dataset.scroll : null; };
-  document.addEventListener("mousemove", (e) => { const p = where(e); if (p !== K.pointer) { K.pointer = p; K.report(); } }, true);
+  const hovered = (e) => { const r = e.target.closest && e.target.closest(".mr, .m"); return r ? r.dataset.r : null; };
+  document.addEventListener("mousemove", (e) => { const p = where(e), h = hovered(e); if (p !== K.pointer || h !== K.hover) { K.pointer = p; K.hover = h; K.report(); } }, true);
   document.addEventListener("wheel", (e) => {
     K.pointer = where(e);
     let el = e.target.nodeType === 1 ? e.target : e.target.parentElement;
