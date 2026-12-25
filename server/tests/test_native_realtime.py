@@ -182,7 +182,7 @@ def test_a_full_context_and_a_failure_reach_the_caller(codec):
 @pytest.mark.gpu
 @pytest.mark.skipif(not MODEL, reason="SD_MINICPM_MODEL is not set")
 def test_the_model_runs_with_the_weights_of_the_checkpoint(tmp_path):
-    """With this LoRA the model thinks wherever the base model would only listen. The base model never starts with a thought.
+    """This LoRA swaps two tokens in the last layer, so the model starts a thought where the base model would only listen.
 
     SGLang-Omni can load a decoder of its own instead of ours. That gives no error, but then the LoRA is missing.
     """
@@ -196,8 +196,8 @@ def test_the_model_runs_with_the_weights_of_the_checkpoint(tmp_path):
     layer, files = "llm.lm_head.weight", json.loads((Path(MODEL) / "model.safetensors.index.json").read_text())["weight_map"]
     with safe_open(Path(MODEL) / files[layer], "pt") as file:
         weight = file.get_slice(layer)
-        down, up = 2 * weight[listen:listen + 1].float(), torch.zeros(weight.get_shape()[0], 1)
-    up[think] = 1
+        down, up = weight[listen:listen + 1].float() - weight[think:think + 1].float(), torch.zeros(weight.get_shape()[0], 1)
+    up[think], up[listen] = 1, -1
     adapter = tmp_path / "adapter"
     adapter.mkdir()
     save_file({f"base_model.model.lm_head.lora_{part}.weight": tensor for part, tensor in (("A", down), ("B", up))}, adapter / "adapter_model.safetensors")
