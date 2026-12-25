@@ -246,12 +246,14 @@ def test_the_ring_is_drawn_around_the_place():
     ("Play a song by Adele", {"known": ["Adele"]}, []),
     ("Write to Cindy", {"people": ["Cindy"]}, ["people"]),
     ("Write to Cindy", {"people": ["Bob"]}, []),
+    ("Write to Cindy", {"names": [{"name": "Cindy", "kind": "ordinary"}]}, ["people"]),
+    ("Play a song by Adele", {"names": [{"name": "Adele", "kind": "famous"}]}, []),
     ("Send it to a@b.org", {}, ["emails"]),
     ("Call 555-123-4567", {}, ["phones"]),
     ("Remind me on 2024-11-14", {}, []),
 ])
 def test_personal_details(text, answer, want, monkeypatch):
-    monkeypatch.setattr(open_model, "ask", lambda *_, **__: [dict.fromkeys(personal.KINDS, []) | answer])
+    monkeypatch.setattr(open_model, "ask", lambda *_, **__: [dict.fromkeys((*personal.KINDS, "names"), []) | answer])
     assert personal.details("", {"goal": text, "typed": []}) == want
 
 
