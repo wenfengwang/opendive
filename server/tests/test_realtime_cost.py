@@ -275,7 +275,16 @@ def test_the_interval_treats_both_languages_as_one_sample():
     error = np.std(shares, ddof=1) / 150 ** 0.5
     assert found["mean"] == pytest.approx(shares.mean(), abs=1e-3)
     assert (found["to"] - found["from"]) / 2 == pytest.approx(1.96 * error, rel=0.05)
-    assert gap(twice, [{**run, "done": run["done"] - 0.25} for run in twice[:200]], "done") == {"mean": -0.25, "from": -0.25, "to": -0.25, "tasks": 200}
+    worse = [{**run, "done": run["done"] * (n % 4 > 1)} for n, run in enumerate(twice[:200])]
+    change = gap(twice, worse, "done")
+    assert change["from"] < change["mean"] < change["to"] < 0
+    assert (change["mean"], change["tasks"]) == (pytest.approx(np.mean([b["done"] - a["done"] for a, b in zip(twice, worse)]), abs=1e-3), 200)
+
+
+def test_no_success_at_all_still_leaves_some_doubt():
+    never = [{"task": f"task{n}_{lang}", "done": False} for n in range(146) for lang in ("en", "zh")]
+    assert interval(never, lambda run: run["done"]) == {"mean": 0.0, "from": 0.0, "to": 0.025, "tasks": 292}
+    assert gap(never, never, "done") == {"mean": 0.0, "from": -0.025, "to": 0.025, "tasks": 292}
 
 
 def test_the_model_answers_through_a_socket_until_nobody_asks(tmp_path):

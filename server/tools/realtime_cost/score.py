@@ -37,7 +37,7 @@ def load(folder: Path, reference: dict[str, int]) -> list[Run]:
     return found
 
 
-def interval(runs: Sequence[Run], value: Callable[[Run], float]) -> dict[str, Any]:
+def interval(runs: Sequence[Run], value: Callable[[Run], float], least: float = 0) -> dict[str, Any]:
     """The mean with its 95% interval. The two languages of a task are alike, so whole kinds of tasks are drawn again."""
     kinds = defaultdict(list)
     for run in runs:
@@ -45,6 +45,10 @@ def interval(runs: Sequence[Run], value: Callable[[Run], float]) -> dict[str, An
     sums, sizes = np.array([(sum(values), len(values)) for values in kinds.values()], float).T
     drawn = np.random.default_rng(0).integers(len(kinds), size=(DRAWS, len(kinds)))
     low, high = np.quantile(sums[drawn].sum(1) / sizes[drawn].sum(1), (0.025, 0.975))
+    if len({*(sums / sizes)}) == 1:
+        # Drawing equal values again always gives the same. This many kinds can still differ without one having shown up.
+        unseen = 1 - 0.025 ** (1 / len(kinds))
+        low, high = max(low - unseen, least), min(high + unseen, 1)
     return {"mean": round(sums.sum() / sizes.sum(), 3), "from": round(low, 3), "to": round(high, 3), "tasks": len(runs)}
 
 
@@ -65,7 +69,7 @@ def summary(runs: Sequence[Run]) -> dict[str, Any]:
 def gap(before: Sequence[Run], after: Sequence[Run], key: str) -> dict[str, Any]:
     """The mean change over the tasks that both conditions ran."""
     second = {run["task"]: run[key] for run in after}
-    return interval([run for run in before if run["task"] in second], lambda run: second[run["task"]] - float(run[key]))
+    return interval([run for run in before if run["task"] in second], lambda run: second[run["task"]] - float(run[key]), least=-1)
 
 
 def report(runs: Sequence[Run]) -> dict[str, Any]:
