@@ -19,11 +19,10 @@ import torch
 from safetensors.torch import load_file
 from sglang.srt.managers.schedule_batch import FINISH_MATCHED_TOKEN, Req
 from sglang.srt.model_executor.forward_batch_info import CaptureHiddenMode
-from sglang.srt.models.registry import ModelRegistry
 from sglang.srt.sampling.sampling_params import SamplingParams
 from sglang_omni.config import EngineArgs
 from sglang_omni.models.minicpm_o import native_stages
-from sglang_omni.models.minicpm_o.components.sglang_thinker import MiniCPMOThinkerForCausalLM
+from sglang_omni.models.minicpm_o.components import sglang_thinker
 from sglang_omni.models.minicpm_o.components.streaming_perception import MiniCPMOPerceptionState, PreparedImageFeatures
 from sglang_omni.models.minicpm_o.duplex_sampler import filter_top_k_top_p
 from sglang_omni.models.minicpm_o.engine_builder import MiniCPMOThinkerEngineBuilder, check_window_kv_cache
@@ -218,7 +217,7 @@ def merged(weights: Iterable[tuple[str, torch.Tensor]], lora: Path) -> Iterator[
         raise ValueError(f"the LoRA changes {len(parts)} weights that the model doesn't have")
 
 
-class Decoder(MiniCPMOThinkerForCausalLM):
+class Decoder(sglang_thinker.MiniCPMOThinkerForCausalLM):
     lora: Path | None = None
 
     def load_weights(self, weights: Iterable[tuple[str, torch.Tensor]]) -> None:
@@ -236,10 +235,16 @@ class Builder(MiniCPMOThinkerEngineBuilder):
     def pre_infra_setup(self, checkpoint_dir: str) -> None:
         super().pre_infra_setup(checkpoint_dir)
         Decoder.lora = self.lora
-        ModelRegistry.models["MiniCPMO"] = Decoder
+        # SGLang-Omni looks its own class up under this name while it starts, whatever SGLang's registry says.
+        sglang_thinker.MiniCPMOThinkerForCausalLM = Decoder
 
     def make_model_runner(self, model_worker: Any, output_proc: Any) -> Runner:
         return Runner(model_worker, output_proc)
+
+    def validate_after_model_setup(self, model: Any, server_args: Any) -> None:
+        super().validate_after_model_setup(model, server_args)
+        if not isinstance(model, Decoder):
+            raise RuntimeError("SGLang-Omni has loaded its own decoder, without the LoRA")
 
     def make_adapters(self, model: Any) -> tuple[None, None]:
         self.adapter = Adapter(
