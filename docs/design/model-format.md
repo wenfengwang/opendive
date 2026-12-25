@@ -56,7 +56,7 @@ These may still change. Read them from `Settings` or call the code, and don't co
 
 ### Screen
 
-- **A screen is an overview and up to eight tiles cut from the full-size picture, row by row.** The overview shows the layout, and the tiles keep small text readable. Each view takes 64 positions. The base model's own image processor cuts the tiles with `max_slice_nums=8`: six for 1280×720, eight for 1920×1080. Its default of 9 can give ten views.
+- **A screen is an overview and up to eight tiles cut from the full-size picture, row by row.** The overview shows the layout, and the tiles keep small text readable. A line break between two rows of tiles tells the model where the next row begins. Each view takes 64 positions. The base model's own image processor cuts the tiles with `max_slice_nums=8`: six for 1280×720, eight for 1920×1080. Its default of 9 can give ten views.
 - **A screen is sent in the first unit, whenever it has changed, and at least every 10 seconds.** An unchanged screen costs nothing, and the refresh keeps a recent one close by. `ScreenTimer` applies this rule to the newest picture at the end of each unit.
 
 ### Sound
@@ -265,4 +265,4 @@ history.generated(token_ids)
 - **Training** calls `answer` and reads `history.ids` and `history.labels`. Each span names its part, so the loss can be split: `listen` is waiting, the first token of `action` is the start of an action, and `speech` is speech. `codec.read_action` tells a click from typing.
 - **Serving** feeds the spans that `observe` returns, lets the model write, and passes its tokens to `generated`, with `sent=False` if the action was not sent. `to_commands` and `to_result` translate for the desktop.
 - **Evaluation** gets a `Reply` back from `codec.read_reply`.
-- `audio` and `views` are passed through untouched as the payload of their spans, where the embeddings go.
+- `audio` and `views` are passed through untouched as the payload of their spans, where the embeddings go. `views` has a row with only the overview, then the rows of tiles.

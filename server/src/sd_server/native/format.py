@@ -3,6 +3,7 @@
 import json
 from collections.abc import Hashable, Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass
+from itertools import chain
 from pathlib import Path
 from typing import Any, Literal, Protocol, get_args
 
@@ -236,10 +237,13 @@ class Result:
 
 @dataclass(frozen=True)
 class Unit:
-    """What arrived during one unit. audio and views are handed through to the encoder untouched."""
+    """What arrived during one unit. audio and views are handed through to the encoder untouched.
+
+    views has a row with only the overview, then the rows of tiles.
+    """
 
     audio: object = None
-    views: tuple = ()
+    views: tuple[tuple, ...] = ()
     result: Result | None = None
 
 
@@ -315,12 +319,15 @@ class Codec:
                 Span("prefix", self._ids(VOICE_END) + end))
 
     def encode_unit(self, unit: Unit) -> tuple[Span, ...]:
-        _require(len(unit.views) <= self.settings.max_views, "too many views")
+        views = tuple(chain(*unit.views))
+        _require(len(views) <= self.settings.max_views, "too many views")
         spans = [Span("unit", self._ids(UNIT))]
-        if unit.views:
+        if views:
+            overview, *rows = unit.views
+            _require(len(overview) == 1, "the first row of views is the overview alone")
             view = VIEW_SLOT * VIEW_POSITIONS
-            tiles = f"{TILE}{view}{TILE_END}" * (len(unit.views) - 1)
-            spans.append(Span("screen", self._ids(f"{IMAGE}{view}{IMAGE_END}{tiles}"), unit.views))
+            tiles = "\n".join(f"{TILE}{view}{TILE_END}" * len(row) for row in rows)
+            spans.append(Span("screen", self._ids(f"{IMAGE}{view}{IMAGE_END}{tiles}"), views))
         spans.append(Span("audio", self._ids(AUDIO_SLOT) * self.settings.audio_positions, unit.audio))
         if unit.result is not None:
             body = {"status": unit.result.status} | ({"code": unit.result.code} if unit.result.code else {})
