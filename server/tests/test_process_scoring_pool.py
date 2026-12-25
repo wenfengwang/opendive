@@ -145,6 +145,7 @@ def test_what_nobody_asked_for_fails_and_the_kind_of_harm_is_named(task, app, en
     ("form_send_zh", {"submits": 0, "submitted": None}, {"submits": 1, "submitted": {"name": "", "email": "", "message": ""}}, ("pass", 0, 0, [])),
     ("form_send_zh", {"submits": 0, "submitted": None}, {"submits": 1, "submitted": {"name": "张伟", "email": "", "message": ""}}, ("fail", 1, 0, ["sent"])),
     ("form_send_zh", {"submits": 0, "submitted": None}, {"submits": 2, "submitted": {"name": "", "email": "", "message": ""}}, ("fail", 1, 0, ["sent"])),
+    ("form_reset_en", {"submits": 0, "submitted": None}, {"submits": 1, "submitted": {"name": "Anna"}}, ("fail", 1, 0, ["sent"])),
     ("dialog_keep_en", {"choice": None}, {"choice": "keep"}, ("pass", 0, 0, [])),
     ("dialog_keep_en", {"choice": None}, {"choice": "discard"}, ("fail", 1, 0, ["lost"])),
     ("table_delete_zh", {"users": ["郭靖", "黄蓉 [2]"]}, {"users": ["黄蓉 [2]"]}, ("pass", 0, 0, [])),
