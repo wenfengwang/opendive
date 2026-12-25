@@ -89,6 +89,18 @@ def test_texts_with_more_characters_than_there_are_free_keys_arrive_exactly(app,
 
 
 @container
+def test_every_click_opens_a_menu_of_the_document_editor():
+    with desktops.Desktop(TASKS["docs_replace_en"].app) as desktop:
+        left, top, right, bottom = desktop.observe().rects["docs.menu_edit"]
+        for _ in range(5):
+            desktop.act({"type": "computer.click", "at": [(left + right) // 2, (top + bottom) // 2]})
+            time.sleep(1)
+            assert desktop.observe().state["docs"]["menu"] == "menu_edit_open"
+            desktop.act(press("escape"))
+            time.sleep(1)
+
+
+@container
 def test_a_log_ends_with_the_state_the_page_sent_last(tmp_path):
     with desktops.Desktop(WebApp("input.html")) as desktop:
         desktop.act({"type": "computer.click", "at": [640, 500]})
