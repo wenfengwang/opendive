@@ -111,4 +111,4 @@ Two earlier experiments used other programs and formats: [LoRA with one view per
 
 - **Several GPUs.**
 - **Sessions of several minutes.** By the numbers above, a GPU with 96 GB has room for sessions of about 7,000 positions. With nine views and a new screen every five seconds, that is less than a minute. A session longer than the 40,960 positions of the context is refused.
-- **Serving.** The [server](../server/README.md) still reads an earlier layout and can't load the result yet.
+- **Serving.** The [server](../server/README.md) still reads an earlier layout and can't load the result yet. The [evaluation](../server/README.md#tasks-for-a-trained-model) can, and lets it do tasks on a desktop.
