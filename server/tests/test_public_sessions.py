@@ -38,6 +38,24 @@ def test_only_tasks_that_were_done_and_can_be_learned_become_sessions():
     assert not sessions.complete(task, [None, "the unit is not known"])
     assert not sessions.complete(whole(click(), {"kind": "finish", "status": "failure"}), [None] * 3)
     assert not sessions.complete(recorded("t", [step(click())]), [None])
+    assert not sessions.complete(whole(typing("")), [None] * 2)
+
+
+def test_a_recording_and_a_goal_become_one_session_only(tmp_path, monkeypatch):
+    goals = {
+        "20240101000000_a": "Open the mail", "20250101000000_a": "Read the mail", "b": "Close  it", "c": "close it", "used": "Save it", "d": "Save it",
+        "e": "Type 5", "a sentence as a name": "Zoom in",
+    }
+    tasks = [whole(typing("hello"), name=name) | {"goal": goal} for name, goal in goals.items()]
+    monkeypatch.setattr(rules, "kept", lambda source, root: iter([(task, [None] * 2) for task in tasks]))
+    sessions.save_rows(tmp_path / "used.jsonl", [{"id": "used"}])
+    sessions.goals(tmp_path, tmp_path / "goals.jsonl", 99, [tmp_path / "used.jsonl"], 1)
+    picked = {row["id"]: row for row in sessions.listed(tmp_path / "goals.jsonl")}
+    assert len(picked) == 3 and "e" in picked and len(picked.keys() & {"b", "c"}) == 1 and len(picked.keys() & {"20240101000000_a", "20250101000000_a"}) == 1
+    assert picked["e"].keys() == {"id", "lang", "system", "goal", "typed"} and picked["e"]["typed"] == ["hello"]
+    sessions.requests(tmp_path, tmp_path / "requests.jsonl", 99, "test", [], 1)
+    asked = {row["text"]: row for row in sessions.listed(tmp_path / "requests.jsonl")}
+    assert "Type 5" not in asked and "Save it" in asked and asked["Save it"]["split"] == "test"
 
 
 @pytest.mark.parametrize(("action", "want"), [

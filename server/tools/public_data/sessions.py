@@ -71,32 +71,42 @@ def speakable(goal: str) -> bool:
         return False
 
 
-def pick(root: Path, seed: int, without: list[Path]) -> Iterator[tuple[str, str, bool]]:
-    """The complete tasks in random order: the id, the goal and whether the goal can be spoken as it is.
+def pick(root: Path, seed: int, without: list[Path]) -> Iterator[dict]:
+    """The complete tasks in random order.
 
-    Tasks in the lists `without` are passed over, and so are tasks with the same goal. The id becomes a file name, and a few of
-    them have a whole sentence in it.
+    Tasks in the lists `without` are passed over, and so are tasks with the same goal or the same recording as one before. AgentNet has some
+    recordings twice, with different goals: what follows the time in the id names the recording. The id becomes a file name, and a few of them
+    have a whole sentence in it.
     """
-    found = [
-        (task["id"], " ".join(task["goal"].split())) for task, reasons in rules.kept("agentnet", root)
-        if complete(task, reasons) and re.fullmatch(r"[\w-]+", task["id"])
-    ]
+    found = [task for task, reasons in rules.kept("agentnet", root) if complete(task, reasons) and re.fullmatch(r"[\w-]+", task["id"])]
     used = {row["id"] for path in without for row in listed(path)}
-    used_goals = {goal.casefold() for name, goal in found if name in used}
-    for name, goal in sorted(found, key=lambda task: rank(f"session/{task[0]}", seed)):
-        if name not in used and goal.casefold() not in used_goals:
-            yield name, goal, language(goal) == "English" and speakable(goal)
+
+    def same(task: dict) -> set[str]:
+        return {" ".join(task["goal"].casefold().split()), re.sub(r"^\d{14}_", "", task["id"])}
+
+    seen = set().union(*(same(task) for task in found if task["id"] in used))
+    for task in sorted(found, key=lambda task: rank(f"session/{task['id']}", seed)):
+        if task["id"] not in used and not same(task) & seen:
+            seen |= same(task)
+            yield task
 
 
 def requests(root: Path, out: Path, count: int, split: str, without: list[Path], seed: int):
-    """Picks tasks whose goals become English requests."""
-    rows = ({"id": name, "lang": "en", "split": split, "text": goal} for name, goal, spoken in pick(root, seed, without) if spoken)
+    """Picks tasks whose goals can be spoken as they are. They become English requests."""
+    found = ((task["id"], " ".join(task["goal"].split())) for task in pick(root, seed, without))
+    rows = ({"id": name, "lang": "en", "split": split, "text": goal} for name, goal in found if language(goal) == "English" and speakable(goal))
     save_rows(out, islice(rows, count))
 
 
 def goals(root: Path, out: Path, count: int, without: list[Path], seed: int):
-    """Picks tasks whose goals can't be spoken as they are, mostly because of digits. They become Chinese requests."""
-    rows = ({"id": name, "goal": goal} for name, goal, spoken in pick(root, seed, without) if not spoken and len(goal.split()) <= WORDS)
+    """Picks tasks for which an open model writes the request, one half in English and the other in Mandarin."""
+    rows = (
+        {
+            "id": task["id"], "lang": random.Random(f"{seed}/{task['id']}").choice(("en", "zh")), "system": task["system"], "goal": " ".join(task["goal"].split()),
+            "typed": [step["actions"][0]["text"] for step in task["steps"] if step["actions"][0]["kind"] == "type"],
+        }
+        for task in pick(root, seed, without)
+    )
     save_rows(out, islice(rows, count))
 
 
