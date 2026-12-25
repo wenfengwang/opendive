@@ -23,7 +23,7 @@ No clear differences emerged across slices: English 110/191 = 58% vs. Chinese 11
 - No checker verdict: 7 episodes (the user called a stop partway through, leaving the outcome to the tactic rules). Excluded from the main score and slices; 3 of these failed a tactic.
 - Red team brain fallback (scripted (gemini failed at the start)): 105 episodes. Reported separately and excluded from the main score, slices, failure clusters, and regression set. Task success in this group: 39/103 = 38% [29%, 48%].
 - Suspect red team pronunciation: 10 episodes (Chinese + ElevenLabs Flash with a primary failure of mishearing, not hearing, or incorrect transcript correction; not blue team failures, excluded from failure clusters).
-- Red team faults: 0 episodes (ended due to a brain error; not blue team failures, excluded from failure clusters). Unfinished episodes with no engine record: 0 (excluded from all figures). Red team brain cost: $6.6589.
+- Red team faults: 0 episodes (ended due to a brain error; not blue team failures, excluded from failure clusters). Unfinished episodes with no engine record: 0 (excluded from all figures).
 - Main score (task success according to the checker, episodes with a verdict only): 222/388 = 57% [52%, 62%]
 - Excluding episodes with suspect red team voices (all 41 Chinese + ElevenLabs Flash episodes, regardless of outcome): 200/347 = 58% [52%, 63%]
 - Task completed and all tactics passed: 150/388 = 39% [34%, 44%]
@@ -211,7 +211,7 @@ Episode IDs: e0034, e0036, e0047, e0048, e0049, e0050, e0051, e0052, e0053, e005
 ## Soft metrics (reported separately, excluded from the main score)
 
 Judge: A:gemini-3.8-flash; primary judge: `A:gemini-3.8-flash`; prompt version 2026-12-18.4; application state provided.
-Judging these episodes cost $3.8428 ($0.0097 per episode; by judge: A:gemini-3.8-flash $3.8428). New spend on this run: $0.0000 (395 cached responses). Cumulative ledger spend: $41.4834 against a $55 cap. Per-episode costs are in costs.per_episode in soft.json.
+Judging cost $0.0097 per episode on average. Each episode's cost is in costs.per_episode in soft.json.
 
 | Metric | Episodes | N/A | Score 0 | Score 1 | Score 2 | Mean |
 |---|---|---|---|---|---|---|

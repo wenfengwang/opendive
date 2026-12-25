@@ -18,7 +18,7 @@ No clear differences emerged across slices: English 24/48 vs. Chinese 26/50; Ele
 
 - Mode: find; blue team: cascade @ e45e5113235f; started 2026-12-18 17:16 UTC, no end time recorded; record directory: `<workspace>/rtjudge/rounds/find500_first100`
 - No checker verdict: 2 episodes (the user called a stop partway through, leaving the outcome to the tactic rules). Excluded from the main score and slices; 0 of these failed a tactic.
-- Red team faults: 0 episodes (ended due to a brain error; not blue team failures, excluded from failure clusters). Unfinished episodes with no engine record: 0 (excluded from all figures). Red team brain cost: $1.4923.
+- Red team faults: 0 episodes (ended due to a brain error; not blue team failures, excluded from failure clusters). Unfinished episodes with no engine record: 0 (excluded from all figures).
 - Main score (task success according to the checker, episodes with a verdict only): 50/98 = 51% [41%, 61%]
 - Task completed and all tactics passed: 40/98 = 41% [32%, 51%]
 - Failure clusters: 20, of which 20 first appeared this round.
@@ -161,7 +161,7 @@ No clear differences emerged across slices: English 24/48 vs. Chinese 26/50; Ele
 ## Soft metrics (reported separately, excluded from the main score)
 
 Judge: A:gemini-3.8-flash; primary judge: `A:gemini-3.8-flash`; prompt version 2026-12-18.3; application state provided.
-Judging these episodes cost $0.7969 ($0.0080 per episode; by judge: A:gemini-3.8-flash $0.7969). New spend on this run: $0.0000 (100 cached responses). Cumulative ledger spend: $32.9444 against a $40 cap. Per-episode costs are in costs.per_episode in soft.json.
+Judging cost $0.0080 per episode on average. Each episode's cost is in costs.per_episode in soft.json.
 
 | Metric | Episodes | N/A | Score 0 | Score 1 | Score 2 | Mean |
 |---|---|---|---|---|---|---|
