@@ -39,11 +39,12 @@ def spectrogram(sound: np.ndarray, processor) -> np.ndarray:
 
 
 def encode_pictures(model, patches, sizes):
-    """(views, 64, width) for patches of (views, longest view, 14, 14, 3). sizes has the rows and columns of each view."""
+    """(views, 64, width) for patches of (views, longest view or more, 14, 14, 3). sizes has the rows and columns of each view."""
     import torch
     from torch.nn.functional import scaled_dot_product_attention
 
     vision = model.vpm
+    patches = patches[:, :sizes.prod(1).max()]
     pixels = patches.permute(0, 4, 2, 1, 3).flatten(3)
     pixels = ((pixels.float() / 255 - 0.5) / 0.5).to(vision.dtype)
     there = torch.arange(patches.shape[1], device=patches.device) < sizes.prod(1, keepdim=True)
