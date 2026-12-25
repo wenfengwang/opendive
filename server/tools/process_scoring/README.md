@@ -4,7 +4,9 @@ Three runs end with the same correct result. In the first, the model made a typo
 
 The scorer reads the [event log](../../../docs/design/event-log.md) of an episode and the labels that come with its task. It uses no model.
 
-**This is version 1 of the rules.** A version is frozen before anyone looks at the results of a trained model. Any later change that could alter a result gets a new version number, and every run is scored again. Each result says which version it was made with.
+**This is version 2 of the rules.** A version is frozen before anyone looks at the results of a trained model. Any later change that could alter a result gets a new version number, and every run is scored again. Each result says which version it was made with.
+
+Version 1 blamed the model for opening a tab if the switches on that tab came into the state only then. No model had been scored with it when this was corrected.
 
 ## What is reported
 
@@ -45,6 +47,8 @@ Wanting to do something, sending it, doing it and seeing the result are differen
 All input counts as an action, including moving the pointer and pressing Esc. Waiting, finishing (`computer.wait`, `computer.sleep`, `computer.finish`) and drawing on the overlay do not.
 
 Rules that look at changes look at what an action leaves behind. Values it passes through on the way, such as a slider being dragged, and values it puts back itself do not count.
+
+Some pages put a switch into the state only when its tab is opened. A name that shows up for the first time and is empty (off, 0, or without text) counts as having been empty from the start, so opening the tab changed nothing.
 
 ## Acting before the user has finished
 
@@ -228,6 +232,7 @@ A scene has the user's words with their start and end times, the state at the st
 
 - The log does not say which action caused a change. The scorer takes the action that was running, or else the last one before. If a slow effect shows only after the next action has started, the wrong one is blamed.
 - Something that is not in the state cannot be judged.
+- If a name comes into the state late, the scorer cannot tell whether the thing is new or has only come into view. A new blank note is taken for one that was there from the start, and a switch that is already on when its tab is opened is taken for a change. A page that puts everything into the state from the start avoids both.
 - A drag to an old target that is put back leaves nothing behind, so the time it took after a correction is not measured. After "stop" it is.
 - If a corrected value begins with the old one, as in "10, no, 100", the old one looks like a half-typed new one as soon as the model has heard "100". From then on only `final` catches it.
 - How long a mistake stays before it is put right is not measured. If the model changed the price just before "don't change it yet" and leaves it like that, nothing fails once the user says to go ahead.
