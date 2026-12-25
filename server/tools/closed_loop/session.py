@@ -174,7 +174,6 @@ class Context:
         self.world = World()
         self.executor = Executor(desktop.env, desktop.size)
         self.backend = None
-        self.native = None
         self.server: TestServer | None = None
         self.prompt = SYSTEM_PROMPT
 
@@ -209,16 +208,13 @@ async def run_episode(ctx: Context, task: Task, cfg: Config, rep: int, workdir: 
     observer = await loop.run_in_executor(None, setup_app, ctx, task, clock, workdir)
     observe = lambda: to_obs(ctx.world.latest(SID), task.app)
     ctx.executor.click_delay_ms, ctx.executor.settle_seconds = cfg.click_delay_ms, cfg.settle_seconds
-    if cfg.backend == "native":
-        ctx.native.start(ctx)
-    else:
-        ctx.prompt = (prompt_text(cfg.prompt) if cfg.prompt else SYSTEM_PROMPT) + cfg.prompt_extra
-        options = {"cascade": cfg.cascade} if cfg.backend == "cascade" else cfg.scripted
-        ctx.backend = make_backend(cfg.backend, silence_units=cfg.silence_units, temperature=cfg.temperature, pause=clock.pause, resume=clock.resume,
-                                   freeze=cfg.freeze, reminder=cfg.reminder, turn=cfg.turn, stop=cfg.stop, turn_seconds=cfg.turn_seconds, turn_patience=cfg.turn_patience, task=task, observe=observe, seed=rep, **options)
-        ctx.server.app[CONFIG]["system_prompt"] = ctx.prompt
-        ctx.server.app[CONFIG]["engine"] = EngineConfig(unit_seconds=cfg.unit_seconds, result_frame_wait=cfg.result_frame_wait, result_batch_wait=cfg.result_batch_wait,
-                                                        track_lead=cfg.track_lead)
+    ctx.prompt = (prompt_text(cfg.prompt) if cfg.prompt else SYSTEM_PROMPT) + cfg.prompt_extra
+    options = {"cascade": cfg.cascade} if cfg.backend == "cascade" else cfg.scripted
+    ctx.backend = make_backend(cfg.backend, silence_units=cfg.silence_units, temperature=cfg.temperature, pause=clock.pause, resume=clock.resume,
+                               freeze=cfg.freeze, reminder=cfg.reminder, turn=cfg.turn, stop=cfg.stop, turn_seconds=cfg.turn_seconds, turn_patience=cfg.turn_patience, task=task, observe=observe, seed=rep, **options)
+    ctx.server.app[CONFIG]["system_prompt"] = ctx.prompt
+    ctx.server.app[CONFIG]["engine"] = EngineConfig(unit_seconds=cfg.unit_seconds, result_frame_wait=cfg.result_frame_wait, result_batch_wait=cfg.result_batch_wait,
+                                                    track_lead=cfg.track_lead)
     ctx.server.app[CONFIG]["media"] = MediaConfig(first_frame_timeout=10, clock_sync_timeout=3, audio_prefetch=cfg.audio_prefetch)
 
     speech = clip_for(ctx, task)
@@ -231,7 +227,6 @@ async def run_episode(ctx: Context, task: Task, cfg: Config, rep: int, workdir: 
     gate = FreshnessGate(cfg.gate, cfg.render_margin)
     queue: asyncio.Queue[str] = asyncio.Queue()
     queued: dict[str, tuple[dict[str, Any], float]] = {}
-    cancel_receipts: dict[str, tuple[float, bool]] = {}
 
     def on_message(raw: str | bytes) -> None:
         event = json.loads(raw)
@@ -239,14 +234,9 @@ async def run_episode(ctx: Context, task: Task, cfg: Config, rep: int, workdir: 
             now = time.time()
             for update in event["updates"]:
                 if update["op"] == "ready" and (cid := update["command_id"]) not in queued:
-                    if cfg.backend == "native":
-                        ctx.native.received.setdefault(cid, now)
                     queued[cid] = update, now
                     queue.put_nowait(cid)
             cancelled = {u["command_id"] for u in event["updates"] if u["op"] == "cancelled"}
-            if cfg.backend == "native":
-                for cid in cancelled & ctx.native.received.keys():
-                    cancel_receipts.setdefault(cid, (now, cid in queued))
             gate.inner.cancelled.update(cancelled & queued.keys())
 
     client.channel.on("message", on_message)
@@ -333,8 +323,6 @@ async def run_episode(ctx: Context, task: Task, cfg: Config, rep: int, workdir: 
     sent = list(video.captured)
     try:
         await client.close()
-        if cfg.backend == "native":
-            await ctx.native.finish(session, commands, cancel_receipts=cancel_receipts)
     finally:
         if observer:
             observer.stop.set()

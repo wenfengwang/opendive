@@ -8,6 +8,7 @@ from typing import Any
 from closed_loop.tasks import TASKS
 from sd_server import eventlog
 
+from . import timing
 from .desktop import build
 from .episode import LIMIT_SECONDS, lines, nothing, reference, run
 from .voice import clip_id, load
@@ -46,6 +47,13 @@ def write_lines(_: argparse.Namespace) -> None:
         print(json.dumps(request, ensure_ascii=False))
 
 
+def measure_times(args: argparse.Namespace) -> None:
+    args.out.mkdir(parents=True)
+    with ProcessPoolExecutor(args.at_once) as pool:
+        rows = [row for desktop in pool.map(timing.measure, [args.out / f"{n}.jsonl" for n in range(1, args.at_once + 1)], [args.tries] * args.at_once) for row in desktop]
+    print(timing.table(rows))
+
+
 parser = argparse.ArgumentParser(prog="python -m desktops")
 commands = parser.add_subparsers(required=True)
 commands.add_parser("build", help="build the image that every desktop starts from").set_defaults(do=lambda _: build())
@@ -58,6 +66,11 @@ runs.add_argument("--out", type=Path, required=True, help="a new folder for the 
 runs.add_argument("--at-once", type=int, default=1, help="how many desktops run at the same time")
 runs.add_argument("--limit", type=float, default=LIMIT_SECONDS, help="seconds after which an episode ends")
 runs.set_defaults(do=run_tasks)
+times = commands.add_parser("timing", help="compare the times in a log with what happened, and stop actions partway")
+times.add_argument("--out", type=Path, required=True, help="a new folder for the logs and what was really seen")
+times.add_argument("--tries", type=int, default=20, help="how often each desktop does each thing")
+times.add_argument("--at-once", type=int, default=1, help="how many desktops run at the same time")
+times.set_defaults(do=measure_times)
 
 if __name__ == "__main__":
     args = parser.parse_args()

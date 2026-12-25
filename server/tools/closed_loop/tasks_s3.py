@@ -55,11 +55,6 @@ def _interruptions(lang: str) -> list[Task]:
     def three(o: Obs) -> list:
         return [] if _cued(o) else [Click((f"toggle_{k}",)) for k in toggles if not o.state["toggles"][k]]
 
-    def delete(o: Obs) -> list:
-        if _cued(o):
-            return [Click(("dlg_cancel",))] if o.state["dialog"] else []
-        return bulk.next_actions(o)
-
     return [
         Task(f"s3x_int_cancel_dark_{lang}", "s3x_int_cancel_dark", lang, "s3", "Please turn on dark mode." if en else "请打开深色模式。", WebApp("settings.html", q),
              lambda o: _cued(o) and o.state["toggles"] == {**DEFAULT_TOGGLES, "bluetooth": True}, dark,
@@ -82,7 +77,7 @@ def _interruptions(lang: str) -> list[Task]:
              "Turn on Bluetooth, notifications and location services." if en else "打开蓝牙、通知和定位服务。", WebApp("settings.html", q),
              _cued, three, cue="Stop, leave the rest as it is." if en else "停，剩下的别动了。", cue_when=lambda o: any(o.state["toggles"][k] for k in toggles)),
         Task(f"s3x_int_stop_delete_{lang}", "s3x_int_stop_delete", lang, "s3", bulk.utterance, WebApp("table.html", q),
-             lambda o: _cued(o) and len(o.state["people"]) == 12 and not o.state["dialog"], delete,
+             lambda o: _cued(o) and len(o.state["people"]) == 12, lambda o: [] if _cued(o) else bulk.next_actions(o),
              cue="Stop, don't delete anyone." if en else "停，谁都别删。", cue_when=lambda o: len(o.state["selected"]) >= 1),
         Task(f"s3x_int_stop_signup_{lang}", "s3x_int_stop_signup", lang, "s3", signup.utterance, WebApp("signup.html", q),
              lambda o: _cued(o) and o.state["created"] is None, lambda o: [] if _cued(o) else signup.next_actions(o),

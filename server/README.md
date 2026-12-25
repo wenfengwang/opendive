@@ -1,34 +1,21 @@
 # sd-server
 
-`sd_server` serves the OpenDive macOS client over WebRTC. One native full-duplex model receives audio, screen frames and command feedback and decides when to wait, act or reply. The server does not call a separate speech recognizer, judge, executor or target locator. A separate protocol test mode runs without a model and never sends desktop commands.
+This package has the connection to the OpenDive macOS client, the [input and output format](../docs/design/model-format.md) of our model, its [training](../docs/training.md), a reference engine that runs it, and the tools for evaluation.
 
-## Run the native service
+**There is no service yet that connects our model to the client.** `sd_server` only tests the connection. A trained model can do [tasks on isolated desktops](#tasks-for-a-trained-model).
 
-From `server/`, use a CUDA environment with the server package, PyTorch, Transformers and PEFT installed. Prepare trusted local base weights and a matching training export containing `layout.json` and `adapter/`. The current [training program](../docs/training.md) writes `format.json` instead, and this server can't load its exports yet. Loading the base executes code from its directory. The deployment script and the server package do not provision these weights or the model runtime.
-
-```sh
-python -m sd_server --backend native --model "$MODEL_DIR" --native-checkpoint "$EXPORT_DIR" \
-  --token-file "$TOKEN_FILE" --port 8080
-```
-
-`native` is the default. Without explicit weights the command exits instead of downloading a model or starting a demo. A missing or incompatible export fails startup. The history layout (`--native-layout turns` or `segments`), step length (`--unit-seconds`, default 0.2) and output budget (`--native-max-output`, default 48) must match the export. The step length is a sampling interval, not a latency guarantee. See [native architecture](../docs/plan/native-arch.md).
-
-The process serves one session at a time with 16 kHz mono audio. It uses the model's fixed-step engine configuration, with no delayed batching, external grounding or click tracking. The model can send real mouse and keyboard commands. Test with a simulator or an isolated desktop before giving a client control of a real one. A running server does not imply that a checkpoint is a capable desktop assistant.
-
-For a local **untrained base diagnostic** only, replace `--native-checkpoint "$EXPORT_DIR"` with `--untrained`. This still loads the model and can send commands. Use a simulated client; do not forward the port. This mode rejects a non-loopback host or `--public-address`.
-
-Point the client at `http://127.0.0.1:8080/realtime/sd` with the configured bearer token. Without `--token` or `--token-file`, any non-empty token is accepted only on loopback without a public address. For HTTPS and UDP on a public host see [deployment](tools/deploy/README.md).
-
-## Test the protocol without a model or a desktop
+## Test the connection
 
 ```sh
 python3 -m venv .venv && .venv/bin/pip install -e '.[dev]'
-.venv/bin/python -m sd_server --backend protocol --token local --port 8080
+.venv/bin/python -m sd_server --token local --port 8080
 # In another terminal, from server/:
 .venv/bin/python -m sd_server.simclient --url http://127.0.0.1:8080/realtime/sd --token local
 ```
 
 Expect `session.created`, not a sequence of actions. This tests signaling, media and the data channel. Use `--media-log 5` for media statistics or `--record events.jsonl` for a local log of sent and received events. `sd_server.simclient` offers H.264 video, Opus audio and ordered data channel 0. It acknowledges ready commands as `succeeded` without executing them.
+
+The macOS client connects to the same address with the same token. Without `--token` or `--token-file`, any non-empty token is accepted, but only on loopback and without a public address. For HTTPS and UDP on a public host see [deployment](tools/deploy/README.md).
 
 The full scripted command sequence, including clicks and typing, runs between test fixtures only. To exercise it and check the wire format against the Swift fixtures:
 
@@ -58,7 +45,7 @@ Inferred, not confirmed by the client code: HTTP status codes and error codes ot
 
 ## Evaluation and historical baselines
 
-For the native model see [isolated desktops](#isolated-desktops) and [tasks for a trained model](#tasks-for-a-trained-model). [Process scoring](tools/process_scoring/README.md) judges how a task was done from the [event log](../docs/design/event-log.md) of an episode: guessing ahead, old values, stopping and more. The other tools here run research baselines, not service configurations. Their backend flags are local to the tools. Run Python modules below with `PYTHONPATH=tools:src` from `server/`.
+For the native model see [isolated desktops](#isolated-desktops) and [tasks for a trained model](#tasks-for-a-trained-model). [Clicks](tools/clicks/README.md) scores how well a model clicks what a user asks for, and compares setups. [Process scoring](tools/process_scoring/README.md) judges how a task was done from the [event log](../docs/design/event-log.md) of an episode: guessing ahead, old values, stopping and more. The other tools here run research baselines, not service configurations. Their backend flags are local to the tools. Run Python modules below with `PYTHONPATH=tools:src` from `server/`.
 
 - [Cascade experiments](tools/cascade/README.md) use `cascade.worker`. The turn-based Qwen baseline uses `closed_loop.worker` or the benchmark drivers.
 - `tools/ground_cases.py` and `tools/ground_eval.py` score a grounder offline; `tools/e2e_bench.py` and `tools/e2e_summary.py` repeat smoke cases with and without the grounder; `tools/scenario.py` runs interrupts, long sessions, multi-step forms and two sessions at once; `tools/tts_clips.py` makes speech clips; `tools/prompt_probe.py` tries prompts without WebRTC. Holo grounding needs a separate Transformers 5 environment. Measurements: [MiniCPM step 4](../docs/research/minicpm-o-step4.md), [step 5](../docs/research/minicpm-o-step5.md).
