@@ -3,6 +3,7 @@ import time
 import pytest
 from closed_loop.apps import EditorApp, FilesApp, WebApp
 from closed_loop.tasks import TASKS
+from sd_server import eventlog
 
 from desktops import desktop as desktops
 from desktops import isolation
@@ -53,3 +54,20 @@ def test_texts_with_more_characters_than_there_are_free_keys_arrive_exactly(app,
                 assert desktop.act(command).status == "succeeded"
                 time.sleep(0.8)
             assert read(desktop.observe().state) == text
+
+
+@container
+def test_a_log_ends_with_the_state_the_page_sent_last(tmp_path):
+    with desktops.Desktop(WebApp("input.html")) as desktop:
+        desktop.act({"type": "computer.click", "at": [640, 500]})
+        time.sleep(0.5)
+        desktop.record(tmp_path / "log.jsonl", episode="1", task="keys", agent="test")
+        for _ in range(30):
+            desktop.act(press("shift", "/"))
+        time.sleep(0.5)
+        desktop.end("finished")
+    log = eventlog.load(tmp_path / "log.jsonl")
+    assert eventlog.check(log) == []
+    seen = [len(e["value"]["events"]) for e in log.all("state")]
+    assert seen == sorted(seen)
+    assert seen[-1] - seen[0] == 30 * 4
