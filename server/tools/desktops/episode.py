@@ -4,10 +4,12 @@ import threading
 import time
 from collections.abc import Callable, Mapping
 from concurrent.futures import ThreadPoolExecutor, wait
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from hashlib import sha256
 from pathlib import Path
 from typing import Any
 
+from closed_loop.apps import App, WebApp
 from closed_loop.executor import SCROLL_PIXELS_PER_TICK
 from closed_loop.tasks import Action, Click, Drag, Key, MoveTo, Obs, Release, Say, Scroll, Task, Type
 from sd_server.eventlog import Recorder
@@ -106,6 +108,14 @@ class Session:
 Agent = Callable[[Session], None]
 
 
+def opened(task: Task) -> App:
+    """The task's application. Every task starts at a second of its own, so the minute on the web desktop can change at any point of an episode."""
+    app = task.app
+    if isinstance(app, WebApp) and app.page.startswith("world/"):
+        app = replace(app, query=f"{app.query}&sec={int(sha256(task.id.encode()).hexdigest(), 16) % 60}")
+    return app
+
+
 def nothing(session: Session) -> None:
     session.over.wait()
 
@@ -166,7 +176,7 @@ def run(task: Task, agent: Agent, path: str | Path, *, clips: Mapping[str, Clip]
     `facts` is as for a desktop.
     """
     over = threading.Event()
-    with Desktop(task.app, facts) as desktop, ThreadPoolExecutor(2) as pool:
+    with Desktop(opened(task), facts) as desktop, ThreadPoolExecutor(2) as pool:
         log = desktop.record(path, episode=Path(path).stem, task=task.id, agent=agent.__name__)
         voice = Voice()
         user = User(task, desktop, voice, clips, log, over)
