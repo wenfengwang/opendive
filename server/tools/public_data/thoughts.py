@@ -186,7 +186,7 @@ def fault(thought: str, action: dict, limit: int, seen: str, codec: Codec) -> st
         return "it is too long"
 
 
-def think(url: str, folder: Path, task: dict, codec: Codec, after: bool, reason: int) -> list[dict]:
+def think(url: str, folder: Path, task: dict, codec: Codec, after: bool, reason: int, priority: int = 0) -> list[dict]:
     """The thoughts of one task, in order. The model sees its own earlier ones."""
     rows: list[dict] = []
     for index, step in enumerate(task["steps"]):
@@ -195,7 +195,7 @@ def think(url: str, folder: Path, task: dict, codec: Codec, after: bool, reason:
         wrong, note = None, ""
         for attempt in range(TRIES):
             text = question(task, index, said, max(4, round(limit * 0.65) - attempt), after) + note
-            found = open_model.ask(url, shown, text, SHAPE, 0.7 if attempt else 0.0, reason=reason)
+            found = open_model.ask(url, shown, text, SHAPE, 0.7 if attempt else 0.0, reason=reason, priority=priority)
             answer = found[0] if found else {"label": "", "aim": "", "thought": ""}
             thought = tidy(answer["thought"])
             wrong = fault(thought, action, limit, " ".join([task["goal"], action.get("text", ""), answer["label"]]), codec)
@@ -206,14 +206,14 @@ def think(url: str, folder: Path, task: dict, codec: Codec, after: bool, reason:
     return rows
 
 
-def write(root: Path, folder: Path, chosen: Iterable[Path], out: Path, url: str, codec: Codec, after: bool, reason: int, jobs: int):
+def write(root: Path, folder: Path, chosen: Iterable[Path], out: Path, url: str, codec: Codec, after: bool, reason: int, priority: int, jobs: int):
     """Adds the thoughts of all chosen tasks to `out`. Goes on where it stopped."""
     names = {row["id"] for path in chosen for row in listed(path)} - {row["id"] for row in (listed(out) if out.exists() else [])}
     tasks = [task for task, reasons in rules.kept("agentnet", root) if task["id"] in names and complete(task, reasons)]
     tasks.sort(key=lambda task: -len(task["steps"]))
     counts, started = Counter(), time.time()
     with ThreadPoolExecutor(jobs) as pool, open(out, "a", encoding="utf-8") as sink:
-        for done in as_completed([pool.submit(think, url, folder, task, codec, after, reason) for task in tasks]):
+        for done in as_completed([pool.submit(think, url, folder, task, codec, after, reason, priority) for task in tasks]):
             rows = done.result()
             sink.write("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows))
             sink.flush()

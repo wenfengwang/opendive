@@ -208,13 +208,14 @@ def test_a_faulty_thought_is_asked_for_again(monkeypatch, codec):
     monkeypatch.setattr(thoughts, "THOUGHT", 60)
     monkeypatch.setattr(thoughts, "pictures", lambda folder, step, other: [other])
 
-    def ask(url, images, text, shape, temperature, reason):
+    def ask(url, images, text, shape, temperature, reason, priority):
+        assert priority == 7
         asked.append((images, text))
         said = ["Click the red ring.", "Click the OK button.", "The page is open, so the task is done."][len(asked) - 1]
         return [{"label": "OK", "aim": "a button", "thought": said}]
 
     monkeypatch.setattr(open_model, "ask", ask)
-    rows = thoughts.think("", None, task, codec, after=True, reason=0)
+    rows = thoughts.think("", None, task, codec, after=True, reason=0, priority=7)
     assert [(row["thought"], row["tries"], row["fault"]) for row in rows] == [("Click the OK button.", 2, None), ("The page is open, so the task is done.", 1, None)]
     assert "Don't write \"Click the red ring.\"" in asked[1][1] and "1. Click the OK button. (click)" in asked[2][1]
     assert [images for images, _ in asked] == [["t-1.png"], ["t-1.png"], ["t-0.png"]]

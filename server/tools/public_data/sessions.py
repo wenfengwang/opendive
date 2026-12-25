@@ -57,10 +57,10 @@ WRITER = Source("Qwen/Qwen3.6-35B-A3B-FP8", "c653bba46dfa06e9658dcc0b0dc87fe4685
 def complete(task: dict, reasons: list[str | None]) -> bool:
     """Every step can be learned, and the task was done."""
     actions = [step["actions"][0] for step in task["steps"] if step["actions"]]
-    typed = "".join(action.get("text", "") for action in actions)
+    typed = [action["text"] for action in actions if action["kind"] == "type"]
     return (
         not any(reasons) and [action.get("status") for action in actions if action["kind"] == "finish"] == ["success"]
-        and actions[-1]["kind"] == "finish" and all(letter.isprintable() or letter in "\r\n\t" for letter in typed)
+        and actions[-1]["kind"] == "finish" and all(typed) and all(letter.isprintable() or letter in "\r\n\t" for letter in "".join(typed))
     )
 
 

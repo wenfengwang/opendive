@@ -87,6 +87,7 @@ def main() -> None:
     thought.add_argument("--url", required=True, help="the vLLM server that open_model.py describes")
     thought.add_argument("--after", action="store_true", help="also show the screen after the action")
     thought.add_argument("--reason", type=int, default=0, help="tokens the model may spend on reasoning before it names the target")
+    thought.add_argument("--priority", type=int, default=0, help="the server answers questions with a lower number first")
     thought.add_argument("--jobs", type=int, default=128, help="tasks at the same time")
     for part in (made, thought):
         part.add_argument("--tokenizer", type=Path, required=True, help="tokenizer.json of the base model")
@@ -131,7 +132,7 @@ def main() -> None:
             made = sessions.write(args.root, args.out, args.chosen, args.speech, args.name, codec, args.count, args.apart, args.thoughts, args.seed, args.alike, args.longest, args.jobs)
             print(json.dumps(made, indent=1))
         else:
-            thoughts.write(args.root, args.folder, args.chosen, args.out, args.url, codec, args.after, args.reason, args.jobs)
+            thoughts.write(args.root, args.folder, args.chosen, args.out, args.url, codec, args.after, args.reason, args.priority, args.jobs)
 
 
 if __name__ == "__main__":
