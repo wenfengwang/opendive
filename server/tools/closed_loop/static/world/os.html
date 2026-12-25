@@ -5,6 +5,8 @@ body { background: #dfe3ea; }
 #desk { position: fixed; left: 0; top: 0; right: 0; bottom: 44px; }
 #apps > iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: none; background: #fff; }
 #apps > iframe.on { display: block; }
+#opening { position: absolute; inset: 0; background: #fff; display: flex; align-items: center; justify-content: center; z-index: 20; }
+body.dark #opening { background: #1e1f22; }
 #bar { position: fixed; left: 0; right: 0; bottom: 0; height: 44px; background: #202124; color: #e8eaed; display: flex; align-items: center; padding: 0 8px; gap: 4px; z-index: 30; }
 #bar .launch { width: 36px; height: 36px; border-radius: 8px; display: flex; align-items: center; justify-content: center; color: #e8eaed; }
 #bar .launch:hover, #bar .tray:hover { background: rgba(255,255,255,.1); }
@@ -38,7 +40,7 @@ body.dark #grid { background: #303134; }
 #grid .sq { width: 40px; height: 40px; border-radius: 10px; color: #fff; display: flex; align-items: center; justify-content: center; }
 </style></head>
 <body>
-<div id="desk"><div id="apps"></div><div id="toasts"></div><div id="center" hidden></div><div id="grid" hidden></div></div>
+<div id="desk"><div id="apps"></div><div id="opening" hidden><div class="spinner"></div></div><div id="toasts"></div><div id="center" hidden></div><div id="grid" hidden></div></div>
 <div id="bar">
   <button class="launch" data-r="os.launcher"></button><div class="sep"></div>
   <div id="tbs" class="row" style="gap:2px"></div><div class="grow"></div>
