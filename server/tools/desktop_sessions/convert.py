@@ -1,0 +1,112 @@
+"""Turns the log of a run on a desktop into a session (docs/design/session-file.md) with everything at the time at which it really happened.
+
+It does not matter who acted. The run can be one of `record` or one that native_eval has made with a trained model.
+"""
+
+import hashlib
+import json
+import os
+import random
+import wave
+from collections.abc import Mapping
+from functools import cache
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+from desktops.voice import HISS_DBFS, clip_id
+from PIL import Image
+from sd_server import eventlog
+from sd_server.native.format import Codec, Result, to_result
+from sd_server.native.session_file import SAMPLE_RATE, Session, Source, StoredUnit
+
+PAGES = Path(__file__).parents[1] / "closed_loop" / "static" / "world"
+
+
+@cache
+def pages() -> str:
+    """A hash of the applications, because the pages have no version of their own."""
+    files = sorted(path for path in PAGES.rglob("*") if path.is_file())
+    return hashlib.sha256(b"".join(hashlib.sha256(path.read_bytes()).digest() for path in files)).hexdigest()[:12]
+
+
+def read_clip(folder: Path, line: str) -> tuple[dict[str, Any], np.ndarray]:
+    name = clip_id(line)
+    rows = map(json.loads, (folder / "clips.jsonl").read_text(encoding="utf-8").splitlines())
+    with wave.open(str(folder / "clips" / f"{name}.wav")) as file:
+        return next(row for row in rows if row["id"] == name), np.frombuffer(file.readframes(file.getnframes()), "<i2")
+
+
+def save_screen(picture: Image.Image, out: Path) -> str:
+    """The same picture gets the same name in all sessions, and another process may be saving it right now."""
+    name = f"screens/{hashlib.sha256(picture.tobytes()).hexdigest()[:20]}.webp"
+    if not (out / name).exists():
+        part = out / f"{name}.{os.getpid()}"
+        picture.save(part, "WEBP", lossless=True, quality=50, method=2)
+        part.replace(out / name)
+    return name
+
+
+def units(log: eventlog.Episode, folder: Path, out: Path, codec: Codec, notes: Mapping[str, dict[str, Any]]) -> list[StoredUnit]:
+    """`notes` can say more about a unit. A click that missed by accident belongs to the session, but nobody should learn it."""
+    actions, zero = log.actions(), log.all("model.step")[0]["audio"][0]
+    sent: dict[int, list[dict[str, dict[str, Any]]]] = {}
+    for stages in actions.values():
+        sent.setdefault(stages["requested"].get("step"), []).append(stages)
+    units, shown = [], None
+    for step in log.all("model.step"):
+        fields: dict[str, Any] = {}
+        for number in step.get("screens", ()):
+            with Image.open(folder / f"{number}.png") as picture:
+                name = save_screen(picture.convert("RGB"), out)
+            if name != shown:
+                fields["screen"] = shown = name
+        if "results" in step:
+            ended = [actions[name]["finished"] for name in step["results"]]
+            fields["result"] = to_result([Result(event["status"], event.get("code")) for event in ended])
+        reply = codec.read_reply(codec.split(codec.tokenizer.encode(step["wrote"], add_special_tokens=False)))
+        info = notes.get(str(step["id"]), {})
+        if commands := sent.get(step["id"]):
+            times = {"sent": commands[0]["sent"], "started": commands[0].get("started"), "visible": commands[0].get("visible"), "ended": commands[-1].get("finished")}
+            info = info | {name: round(event["t"] - zero, 3) for name, event in times.items() if event}
+        units.append(StoredUnit(**fields, reply=reply, info=info, learn=info.get("slip") != "missed"))
+    return units
+
+
+def convert(name: str, folder: Path, clips: Path, out: Path, codec: Codec, training: Mapping[str, dict[str, Any]]) -> Session:
+    """`folder` has the log, the pictures and the result of one run. The files of the session go into `out`.
+
+    `training` has the tasks that were made for training. A run of any other task becomes a test session, because the tasks of
+    closed_loop measure models and a closed model wrote them.
+    """
+    log, row = eventlog.load(folder / "log.jsonl"), json.loads((folder / "result.json").read_text(encoding="utf-8"))
+    made = training.get(row["task"])
+    if made and made["request"] != row["lines"][0]:
+        raise ValueError(f"the list has another request for {row['task']}")
+    zero = log.all("model.step")[0]["audio"][0]
+    stored = units(log, folder, out, codec, row.get("notes", {}))
+
+    said = log.all("user.word")
+    quiet = np.random.default_rng(random.Random(name).getrandbits(32)).normal(0, 32767 * 10 ** (HISS_DBFS / 20), len(stored) * SAMPLE_RATE)
+    sound, spoken = quiet.round().astype("<i2"), []
+    for number, line in enumerate(row["lines"], 1):
+        if words := [word for word in said if word["line"] == str(number)]:
+            clip, speech = read_clip(clips, line)
+            first = next(word["t"] for word in clip["words"] if word["role"] != "other")
+            start = round((words[0]["t"] - first - zero) * SAMPLE_RATE)
+            speech = speech[: len(sound) - start]
+            sound[start : start + len(speech)] = speech
+            spoken.append(clip)
+    with wave.open(str(out / "audio" / f"{name}.wav"), "wb") as file:
+        file.setparams((1, 2, SAMPLE_RATE, 0, "NONE", ""))
+        file.writeframes(sound.tobytes())
+    sources = [*(made["sources"] if made else ()), *(source for clip in spoken for source in clip["sources"])]
+    return Session(
+        id=name, split="train" if made else "test", audio=f"audio/{name}.wav", units=tuple(stored),
+        sources=(Source("OpenDive desktop applications", pages(), "MIT", row["task"]), *dict.fromkeys(Source(**source) for source in sources)),
+        info={
+            "language": spoken[0]["lang"], "request": " ".join(clip["intended"] for clip in spoken),
+            "words": [{"t": round(word["t"] - zero, 3), "end": round(word["end"] - zero, 3), "text": word["text"]} for word in said],
+            "timing": "recorded", "agent": log.header["agent"], "task": row["task"],
+        },
+    )

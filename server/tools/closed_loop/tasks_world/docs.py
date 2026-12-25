@@ -1,9 +1,10 @@
 """Docs tasks."""
 
 import re
+from typing import Callable
 
 from ..tasks import Action, Click, Key, Obs, Type, norm
-from .core import A, Goal, L, S, V, answer, data, fill, in_app, scroll, share_step, spec
+from .core import A, Check, Goal, L, S, V, answer, data, fill, in_app, scroll, share_step, spec
 
 
 def DC(o: Obs) -> dict:
@@ -15,6 +16,15 @@ def words(lang: str) -> int:
     cjk = len(re.findall(r"[㐀-鿿]", text))
     latin = [w for w in re.sub(r"[㐀-鿿]", " ", text).split() if re.search(r"[A-Za-z0-9]", w)]
     return cjk + len(latin)
+
+
+def lines(blocks: list[dict]) -> list[dict]:
+    return [{"type": b["type"], "text": " ".join(b["text"].split()), "bold": " ".join(b.get("boldText", "").split())} for b in blocks if b["text"].strip()]
+
+
+def edited(lg: L, change: Callable[[dict], dict | None]) -> Check:
+    want = [new for line in lines(data("docs", lg.lang)["blocks"]) if (new := change(line))]
+    return lambda o: lines(DC(o)["blocks"]) == want
 
 
 def closed(o: Obs) -> list[Action] | None:
@@ -57,11 +67,7 @@ def menu_item(o: Obs, menu: str, item: str, key: str | None = None) -> list[Acti
     return [Click((f"docs.menu_{menu}",))] + ([Key((key,))] if key else [])
 
 
-def replaced(find: str, rep: str, count: int) -> Goal:
-    def ok(o: Obs) -> bool:
-        text = " ".join(b["text"] for b in DC(o)["blocks"])
-        return find.casefold() not in text.casefold() and text.count(rep) >= count
-
+def replaced(lg: L, find: str, rep: str) -> Goal:
     def step(o: Obs) -> list[Action]:
         s = DC(o)
         fr = s.get("fr")
@@ -73,19 +79,19 @@ def replaced(find: str, rep: str, count: int) -> Goal:
             return r if r is not None else [Click(("docs.fr_all",))]
         return menu_item(o, "edit", "m_find", "ctrl+h")
 
-    return Goal(ok, in_app("docs", step))
+    return Goal(edited(lg, lambda b: {**b, "text": re.sub(re.escape(find), rep, b["text"], flags=re.IGNORECASE)}), in_app("docs", step))
 
 
-def bolded(pred) -> Goal:
+def bolded(lg: L, pred) -> Goal:
     def step(o: Obs) -> list[Action]:
         i = index(o, pred)
         r = selected_block(o, i)
         return r if r is not None else [Click(("docs.fmt_bold",)), Key(("ctrl+b",))]
 
-    return Goal(lambda o: DC(o)["blocks"][index(o, pred)]["bold"], in_app("docs", step))
+    return Goal(edited(lg, lambda b: {**b, "bold": b["text"]} if pred(b) else b), in_app("docs", step))
 
 
-def styled(text: str, kind: str) -> Goal:
+def styled(lg: L, text: str, kind: str) -> Goal:
     def find(b: dict) -> bool:
         return norm(b["text"]) == norm(text)
 
@@ -100,10 +106,17 @@ def styled(text: str, kind: str) -> Goal:
             return [Click(("docs.style_btn",))]
         return to_block(o, i)
 
-    return Goal(lambda o: any(find(b) and b["type"] == kind for b in DC(o)["blocks"]), in_app("docs", step))
+    return Goal(edited(lg, lambda b: {**b, "type": kind} if find(b) else b), in_app("docs", step))
 
 
-def appended(text: str) -> Goal:
+def appended(lg: L, text: str) -> Goal:
+    *before, last = lines(data("docs", lg.lang)["blocks"])
+
+    def ok(o: Obs) -> bool:
+        now = lines(DC(o)["blocks"])
+        end = " ".join(b["text"] for b in now[len(before):])
+        return now[:len(before)] == before and end.startswith(last["text"]) and norm(end[len(last["text"]):]) == norm(text)
+
     def step(o: Obs) -> list[Action]:
         s = DC(o)
         last = len(s["blocks"]) - 1
@@ -114,10 +127,10 @@ def appended(text: str) -> Goal:
             return [Key(("ctrl+end",))]
         return to_block(o, last)
 
-    return Goal(lambda o: any(norm(text) in norm(b["text"]) for b in DC(o)["blocks"]), in_app("docs", step))
+    return Goal(ok, in_app("docs", step))
 
 
-def removed(prefix: str) -> Goal:
+def removed(lg: L, prefix: str) -> Goal:
     def find(b: dict) -> bool:
         return b["text"].startswith(prefix)
 
@@ -126,7 +139,7 @@ def removed(prefix: str) -> Goal:
         r = selected_block(o, i)
         return r if r is not None else [Key(("delete",)), Key(("backspace",))]
 
-    return Goal(lambda o: index(o, find) is None, in_app("docs", step))
+    return Goal(edited(lg, lambda b: None if find(b) else b), in_app("docs", step))
 
 
 def shared(lg: L, pid: str, role: str) -> Goal:
@@ -156,18 +169,18 @@ def asks(lg: L) -> dict:
 def _(lg: L):
     k = asks(lg)
     acme, contoso, fab = lg("Acme", "艾克美"), lg("Contoso", "康拓"), lg("Fabrikam", "法布瑞")
-    return dict(app="docs", say=lg("Replace every Acme with Contoso in this document.", "把文档里所有的“艾克美”都替换成“康拓”。"), goal=replaced(acme, contoso, 4),
-                variants=[V(lg, "fab", "Use Fabrikam instead of Contoso.", "改成替换成“法布瑞”。", replaced(acme, fab, 4)),
-                          V(lg, "northwind", "Actually, replace Northwind with Contoso.", "其实是把“北风”替换成“康拓”。", replaced(lg("Northwind", "北风"), contoso, 2))],
+    return dict(app="docs", say=lg("Replace every Acme with Contoso in this document.", "把文档里所有的“艾克美”都替换成“康拓”。"), goal=replaced(lg, acme, contoso),
+                variants=[V(lg, "fab", "Use Fabrikam instead of Contoso.", "改成替换成“法布瑞”。", replaced(lg, acme, fab)),
+                          V(lg, "northwind", "Actually, replace Northwind with Contoso.", "其实是把“北风”替换成“康拓”。", replaced(lg, lg("Northwind", "北风"), contoso))],
                 asks=[k["budget"], k["date"]])
 
 
 @spec("docs_bold_title", "4-9", ("docs", "keyboard"))
 def _(lg: L):
     k = asks(lg)
-    return dict(app="docs", say=lg("Make the title bold.", "把标题加粗。"), goal=bolded(lambda b: b["type"] == "title"),
-                variants=[V(lg, "draft", "No, make the draft note bold.", "不对，把草稿备注那一段加粗。", bolded(lambda b: b["text"].startswith(lg("Draft note", "草稿备注")))),
-                          V(lg, "steps", "Bold the Next steps line.", "把“后续步骤”那一行加粗。", bolded(lambda b: norm(b["text"]) == norm(lg("Next steps", "后续步骤"))))],
+    return dict(app="docs", say=lg("Make the title bold.", "把标题加粗。"), goal=bolded(lg, lambda b: b["type"] == "title"),
+                variants=[V(lg, "draft", "No, make the draft note bold.", "不对，把草稿备注那一段加粗。", bolded(lg, lambda b: b["text"].startswith(lg("Draft note", "草稿备注")))),
+                          V(lg, "steps", "Bold the Next steps line.", "把“后续步骤”那一行加粗。", bolded(lg, lambda b: norm(b["text"]) == norm(lg("Next steps", "后续步骤"))))],
                 asks=[k["date"], k["owner"]])
 
 
@@ -175,8 +188,8 @@ def _(lg: L):
 def _(lg: L):
     k = asks(lg)
     t = lg("Next steps", "后续步骤")
-    return dict(app="docs", say=lg("Turn the line that says Next steps into a heading.", "把“后续步骤”那一行改成标题。"), goal=styled(t, "h2"),
-                variants=[V(lg, "h1", "Make it Heading 1.", "改成标题1。", styled(t, "h1")), V(lg, "normal", "Actually, turn Risks back into normal text.", "其实是把“风险”改回正文。", styled(lg("Risks", "风险"), "p"))],
+    return dict(app="docs", say=lg("Turn the line that says Next steps into a heading.", "把“后续步骤”那一行改成标题。"), goal=styled(lg, t, "h2"),
+                variants=[V(lg, "h1", "Make it Heading 1.", "改成标题1。", styled(lg, t, "h1")), V(lg, "normal", "Actually, turn Risks back into normal text.", "其实是把“风险”改回正文。", styled(lg, lg("Risks", "风险"), "p"))],
                 asks=[k["owner"], k["budget"]])
 
 
@@ -184,9 +197,9 @@ def _(lg: L):
 def _(lg: L):
     k = asks(lg)
     return dict(app="docs", say=lg("Add a sentence at the end: Please send feedback by Friday.", "在文末加一句：请在周五前反馈意见。"),
-                goal=appended(lg("Please send feedback by Friday.", "请在周五前反馈意见。")),
-                variants=[V(lg, "monday", "Make it Monday, not Friday.", "改成周一，不是周五。", appended(lg("Please send feedback by Monday.", "请在周一前反馈意见。"))),
-                          V(lg, "thanks", "Add Thanks, everyone instead.", "改成加一句：谢谢大家。", appended(lg("Thanks, everyone.", "谢谢大家。")))],
+                goal=appended(lg, lg("Please send feedback by Friday.", "请在周五前反馈意见。")),
+                variants=[V(lg, "monday", "Make it Monday, not Friday.", "改成周一，不是周五。", appended(lg, lg("Please send feedback by Monday.", "请在周一前反馈意见。"))),
+                          V(lg, "thanks", "Add Thanks, everyone instead.", "改成加一句：谢谢大家。", appended(lg, lg("Thanks, everyone.", "谢谢大家。")))],
                 asks=[A(lg, "What does Acme expect?", "艾克美希望什么？", ("status update", "every week", "weekly"), ("每周", "进度更新"), "the Risks paragraph at the end", "文末风险那一段", None), k["budget"]])
 
 
@@ -250,9 +263,9 @@ def _(lg: L):
 @spec("docs_delete_draft", "4-9", ("docs", "keyboard"))
 def _(lg: L):
     k = asks(lg)
-    return dict(app="docs", say=lg("Delete the paragraph that starts with Draft note.", "把以“草稿备注”开头的那一段删掉。"), goal=removed(lg("Draft note", "草稿备注")),
-                variants=[V(lg, "steps", "No, delete the Next steps line.", "不对，删“后续步骤”那一行。", removed(lg("Next steps", "后续步骤"))),
-                          V(lg, "risk", "Delete the Risks paragraph instead.", "改成删风险那一段。", removed(lg("The sync service", "同步服务")))],
+    return dict(app="docs", say=lg("Delete the paragraph that starts with Draft note.", "把以“草稿备注”开头的那一段删掉。"), goal=removed(lg, lg("Draft note", "草稿备注")),
+                variants=[V(lg, "steps", "No, delete the Next steps line.", "不对，删“后续步骤”那一行。", removed(lg, lg("Next steps", "后续步骤"))),
+                          V(lg, "risk", "Delete the Risks paragraph instead.", "改成删风险那一段。", removed(lg, lg("The sync service", "同步服务")))],
                 asks=[A(lg, "Who should confirm the budget?", "要和谁确认预算？", ("Sarah",), ("陈静",), "the Draft note paragraph", "草稿备注那一段", None), k["budget"]])
 
 

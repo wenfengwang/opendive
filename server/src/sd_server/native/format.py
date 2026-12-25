@@ -2,7 +2,7 @@
 
 import json
 from collections.abc import Callable, Hashable, Iterable, Mapping, Sequence
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from itertools import chain, pairwise
 from pathlib import Path
 from typing import Any, Literal, Protocol, get_args
@@ -72,6 +72,7 @@ class Settings:
     max_output: int = 48
     max_speech: int = 18
     context: int = 40_960
+    drop_screens_before: int = 32_768
 
     def __post_init__(self):
         _require(self.audio_positions >= 1 and self.audio_positions / AUDIO_POSITIONS_PER_SECOND == self.unit_seconds,
@@ -79,6 +80,7 @@ class Settings:
         _require(self.refresh_seconds >= self.unit_seconds, "refresh_seconds is shorter than a unit")
         _require(1 <= self.max_views <= 9, "max_views must be 1 to 9")
         _require(self.max_output >= 4 and self.max_speech >= 1, "no room to write anything")
+        _require(0 <= self.drop_screens_before <= self.context, "drop_screens_before lies outside the context")
 
     @property
     def audio_positions(self) -> int:
@@ -268,6 +270,7 @@ class Span:
     part: Part
     ids: Ids
     payload: object = None
+    learned: bool = True
 
 
 class Tokenizer(Protocol):
@@ -417,7 +420,8 @@ class ContextFull(ValueError):
 class History:
     """One session's tokens in order. Training and serving build it with the same calls.
 
-    Each unit is observe() and then answer() or generated(). Earlier spans never change.
+    Each unit is observe() and then answer() or generated(). If a unit no longer fits(), shorten() comes first.
+    Nothing else changes earlier spans.
     """
 
     def __init__(self, codec: Codec, prefix: tuple[Span, ...]):
@@ -432,7 +436,28 @@ class History:
 
     @property
     def labels(self) -> Ids:
-        return tuple(token if span.part in WRITTEN else IGNORE for span in self.spans for token in span.ids)
+        return tuple(token if span.part in WRITTEN and span.learned else IGNORE for span in self.spans for token in span.ids)
+
+    def fits(self, unit: Unit) -> bool:
+        """Is there room for this unit and the longest answer?"""
+        return self._fits(self.codec.encode_unit(unit))
+
+    def _fits(self, added: tuple[Span, ...]) -> bool:
+        settings = self.codec.settings
+        return sum(len(span.ids) for span in (*self.spans, *added)) + settings.max_output + 1 <= settings.context
+
+    def without_old_screens(self) -> list[Span]:
+        """The history without the screens in its first Settings.drop_screens_before positions."""
+        kept, position = [], 0
+        for span in self.spans:
+            if span.part != "screen" or position >= self.codec.settings.drop_screens_before:
+                kept.append(span)
+            position += len(span.ids)
+        return kept
+
+    def shorten(self) -> None:
+        """Drop the old screens. The whole history has to go through the model again, and training has learned what is in it."""
+        self.spans = [replace(span, learned=False) for span in self.without_old_screens()]
 
     def observe(self, unit: Unit) -> tuple[Span, ...]:
         """Add what arrived. The first output token is predicted from the last token added here."""
@@ -440,8 +465,7 @@ class History:
             raise RuntimeError("answer the previous unit first")
         _require(unit.result is None or self.action != "none", "a result needs an open action")
         added = self.codec.encode_unit(unit)
-        settings = self.codec.settings
-        if sum(len(s.ids) for s in (*self.spans, *added)) + settings.max_output + 1 > settings.context:
+        if not self._fits(added):
             raise ContextFull("the context is full")
         if unit.result is not None:
             self.action = "none"
@@ -449,9 +473,9 @@ class History:
         self.spans += added
         return added
 
-    def answer(self, reply: Reply) -> tuple[Span, ...]:
-        """Add a reply in its standard spelling."""
-        return self._add(self.codec.encode_reply(reply))
+    def answer(self, reply: Reply, learn: bool = True) -> tuple[Span, ...]:
+        """Add a reply in its standard spelling. Without learn it is in the history, but training ignores it."""
+        return self._add(tuple(replace(span, learned=learn) for span in self.codec.encode_reply(reply)))
 
     def generated(self, ids: Sequence[int]) -> tuple[Span, ...]:
         """Add the tokens the model wrote, unchanged. A Writer has already taken out what can't stay."""

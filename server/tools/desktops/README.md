@@ -1,17 +1,20 @@
 # Desktops
 
-Runs one task application on its own screen, in a container without a network and without privileges. The program that uses it sends mouse and keyboard commands and looks at screenshots. It needs no graphics card.
+Runs one task application or a whole Ubuntu desktop on its own screen, in a container without a network and without privileges. The program that uses it sends mouse and keyboard commands and looks at screenshots. It needs no graphics card.
 
-## Build the image
+## Build the images
 
-It takes rootless podman, Python 3.12 with numpy, and about 1.2 GB of disk. All commands here start in `server/`.
+It takes rootless podman and Python 3.12 with numpy. All commands here start in `server/`.
 
 ```bash
 export PYTHONPATH=tools:src
 python -m desktops build
+python -m desktops build ubuntu
 ```
 
-The image name contains a hash of the `Containerfile`, so a desktop never starts from an outdated image. If the start fails with `image not known`, build again.
+The first image is for our own task applications and takes about 1.2 GB of disk. The second is for the [Ubuntu desktop](#the-ubuntu-desktop) and takes 1.6 GB. Their recipes are in [`images/`](images).
+
+The image name contains a hash of the recipe, so a desktop never starts from an outdated image. If the start fails with `image not known`, build again.
 
 ## Start one and send actions
 
@@ -40,6 +43,21 @@ The application reacts a moment after the input, so wait or ask again before jud
 
 Mousepad, the editor, can claim that a file was "externally modified" when it is saved several times within a few seconds, although nothing else has touched it.
 
+## The Ubuntu desktop
+
+```python
+from closed_loop.apps import Ubuntu
+
+with Desktop(Ubuntu()) as desktop:
+    desktop.act({"type": "computer.click", "at": [35, 65]})
+```
+
+This is the desktop of Ubuntu 22.04 with its dock, file manager, text editor, terminal and LibreOffice Calc, Impress and Writer. Every program comes from Ubuntu's own archive as it was on 2026-12-20, and a few Python packages come from PyPI with fixed hashes. Commands, screenshots, logs and limits are the same as for the other applications.
+
+- `observe().state` holds only the titles of the open windows. What was done is in the files, and [`osworld`](../osworld/README.md) shows one way to check them.
+- There is no systemd in the container. What needs a system service, such as the menu for the network, does nothing.
+- One desktop with one application open holds 13 inotify instances, with which programs watch files. All desktops of an account share `fs.inotify.max_user_instances`, and Linux sets it to 128. With `sudo sysctl fs.inotify.max_user_instances=8192` hundreds fit. When none are left, a start fails and says so.
+
 ## Commands
 
 Coordinates are pixels.
@@ -51,7 +69,7 @@ Coordinates are pixels.
 | `{"type": "computer.drag", "button": "left", "x": {"absolute": x}, "y": {"absolute": y}}` | Presses the button there and holds it. |
 | `{"type": "computer.release"}` | Lets go. |
 | `{"type": "computer.scroll", "dx": 0, "dy": 100}` | Turns the mouse wheel: one tick for every 50 pixels, and at least one. Positive `dy` is down, positive `dx` is right. How far a tick moves the content is up to the application. In Chromium it is 120 pixels. |
-| `{"type": "computer.text", "text": "Hi\n"}` | Types about 30 characters a second. A newline is Enter. |
+| `{"type": "computer.text", "text": "Hi\n"}` | Types about 30 characters a second. A newline is Enter. With characters that the keyboard lacks, such as Chinese ones, typing can start 50 ms later. |
 | `{"type": "computer.press", "key": "enter"}` | Presses one key. |
 | `{"type": "computer.hotkey", "keys": ["ctrl", "s"]}` | `cmd` is the same as `ctrl`. |
 
@@ -61,7 +79,7 @@ A command ends as `succeeded`, `interrupted` (stopped partway), `skipped` (stopp
 
 After `cancel()` the running action stops before its next input, and what waits behind it is skipped. No input from an action arrives after its result.
 
-A drag is three commands: press, move, let go. Send them one after the other without waiting, so that `cancel()` reaches all of them. When a drag is stopped, the pointer goes back to where it began and lets go there, so nothing is dropped somewhere halfway. The log has `action.put_back` right before these two inputs. A slider goes back too, which amounts to undoing the drag. If the pointer had hardly moved yet, the application sees a click.
+A drag is three commands: press, move, let go. Send them one after the other without waiting, so that `cancel()` reaches all of them. When a drag is stopped, the pointer goes back to where it began and lets go there, so nothing is dropped somewhere halfway. The log has `action.put_back` right before these two inputs. A slider goes back too, which amounts to undoing the drag. Some applications still see a drop: on a board, the card can end up last in its own column. If the pointer had hardly moved yet, the application sees a click.
 
 The Mac app still lets go wherever the pointer is. When the two are brought together, it should do the same as here.
 
@@ -73,7 +91,7 @@ desktop.act({"type": "computer.click", "at": [76, 582], "button": "left"})
 desktop.end("finished")
 ```
 
-This writes the format of [event-log.md](../../../docs/design/event-log.md): screenshots, all stages of every action, cancels and every change of the state. The caller adds what the desktop cannot know with `log.write`, such as `model.step`, and passes `step=` to `send`, `act` or `cancel`.
+This writes the format of [event-log.md](../../../docs/design/event-log.md): screenshots, all stages of every action, cancels and every change of the state. The caller adds what the desktop cannot know with `log.write`, such as `model.step`, and passes `step=` to `send`, `act` or `cancel`. `Desktop(app, facts)` logs `facts(state)` instead of the whole state.
 
 ## Run a task with a user who speaks
 
@@ -88,10 +106,11 @@ The first command writes down everything the user says in all tasks. [`spoken.js
 - `LOGS` gets one log per task. Its `results.jsonl` says for each task whether it was done at the end, how long it took and what `eventlog.check` found.
 - Without names, all tasks run. `--at-once 16` runs 16 of them at a time.
 - The user never waits for the agent. The next line comes as soon as the state of the application calls for it, even in the middle of an action.
-- A word goes into the log once it has been said. Its `err` is 0.3 s, an estimate for how far the word times of a clip can be off.
+- Nothing on the screen shows when the user has finished. What the web desktop does by itself, such as its clock, a new mail or a pop-up, counts from the moment the user starts to speak, and every task starts at a second of its own. Only what a task is about, such as the reminder it asks to open, comes at a fixed time after the request.
+- A word goes into the log once it has been said. Its `err` is 0.1 s, and at least 95% of the word times in the clips are that exact.
 - Without `--clips` the user makes no sound, and a line counts as said the moment it is due.
 
-`--agent` knows two programs. `reference` reads the state and shows that a task can be done. `nothing` never acts.
+`--agent` knows two programs. `reference` reads the state and shows that a task can be done. It waits half a second after the user has finished, so the log leaves no doubt that it had heard everything. `nothing` never acts.
 
 ## Connect a model
 
@@ -128,7 +147,39 @@ task = TASKS["form_send_en"]
 print(run(task, agent, "episode.jsonl", clips=load("CLIPS", lines(task))))
 ```
 
-`hear` returns only when that second has passed, so nobody can listen ahead. A `Status` of the model sends no command: call `desktop.cancel(step=step)` for `interrupt`, and log `finish` and `impossible` as `model.status`.
+`hear` returns only when that second has passed, so nobody can listen ahead. A `Status` of the model sends no command: call `desktop.cancel(step=step)` for `interrupt`, and log `finish` and `impossible` as `model.status`. If the model speaks, log `model.speech`, and pass everything it has said so far to `desktop.annotate(said=[...])`, because some tasks ask for a spoken answer.
+
+## Check the times in a log
+
+```bash
+python -m desktops timing --tries 20 --out TIMES
+```
+
+A second program in the container asks the X server when each input arrived, and paints a small window, so it knows when the screen changed. The command then sends actions, stops some of them partway, and prints how far the log was from what this program and the page saw. One try takes about ten seconds.
+
+- A row such as `action.started` shows how far those times were off at most. That includes up to 2 ms by which the X server's own times are uncertain. `wrong` counts times that were off by more than their `err`.
+- A row such as `dragging, the last input` shows how long after the cancel the last input of the stopped action arrived. `dragging, finished` shows when the log says it ended.
+- The last line counts inputs that arrived outside any action.
+
+## How many run at once
+
+Our own applications, with each desktop doing one spoken task after another, on 192 CPU threads:
+
+| Desktops at once | 16 | 32 | 64 |
+| --- | --- | --- | --- |
+| Tasks done | 446 of 446 | 446 of 446 | 446 of 446 |
+| Episodes a minute | 115 | 227 | 438 |
+| CPU cores for one desktop | 0.40 | 0.44 | 0.50 |
+| Memory for one desktop, median and most | 300 and 371 MB | 298 and 367 MB | 297 and 366 MB |
+
+Ubuntu desktops with a spreadsheet open, on 40 CPU threads. "In use" means one action and two screenshots a second:
+
+| Desktops at once | 12 | 24 | 48 |
+| --- | --- | --- | --- |
+| Starts that worked | 120 of 120 | 96 of 96 | 96 of 96 |
+| Time to start, median and longest | 2.1 and 2.6 s | 2.4 and 4.4 s | 3.6 and 6.1 s |
+| CPU cores for one desktop, left alone and in use | 0.05 and 0.09 | 0.07 and 0.11 | 0.08 and 0.13 |
+| Memory for one desktop, median and most | 532 and 535 MB | 528 and 535 MB | 501 and 533 MB |
 
 ## Run the tests
 
@@ -136,10 +187,10 @@ print(run(task, agent, "episode.jsonl", clips=load("CLIPS", lines(task))))
 python -m pytest -m container
 ```
 
-These start real desktops and need the image. An ordinary `python -m pytest` leaves them out.
+These start real desktops and need both images. An ordinary `python -m pytest` leaves them out.
 
 ## What the container allows
 
-There is no network besides the container's own loopback, no capability, no way to gain privileges, a filter for system calls, a read-only file system with two directories in memory, and a limit on processes, memory and CPU. The program in the container checks the first five before it opens anything, and does not start if one is missing. Of all web addresses and files, the browser opens only the task's pages, and it has no developer tools.
+There is no network besides the container's own loopback, no capability, no way to gain privileges, a filter for system calls, a read-only file system with two or three directories in memory, and a limit on processes, memory and CPU. The program in the container checks the first five before it opens anything, and does not start if one is missing. Of all web addresses and files, the browser opens only the task's pages, and it has no developer tools.
 
 Chromium's own sandbox does not start under these limits, so it runs without it, and the container alone keeps a page away from the machine. That is good enough only for pages we wrote ourselves. **Ask the maintainers before you run web pages or software from anywhere else.**

@@ -5,17 +5,22 @@
     os: OS, q, app: document.documentElement.dataset.app, lang: q.get("lang") || "en",
     lagx: parseFloat(q.get("lag") || "1"), state: () => ({}), blockers: () => [], ready: false, handlers: {},
   };
-  const NOW = Date.UTC(2026, 11, 16, 9, 41, 0);
+  const NOW = Date.UTC(2026, 11, 16, 9, 41, Number(q.get("sec") || 0));
   K.vt = () => (OS ? OS.vt() : performance.now());
-  K.now = () => new Date(NOW + Math.max(K.vt(), -600000));
+  K.ran = () => (OS ? OS.ran() : performance.now());
+  K.now = () => new Date(NOW + K.ran());
   const timers = [];
-  K.at = (vt, fn) => { timers.push({ vt, fn }); };
+  // vt is 0 where the user's request ends, and a model must not be able to see that moment. So only what a task sets may count from it.
+  // What the desktop does by itself counts from the start of the episode.
+  K.at = (ms, fn) => { timers.push({ clock: K.vt, ms, fn }); };
+  K.since = (ms, fn) => { timers.push({ clock: K.ran, ms, fn }); };
+  K.event = (name, ms, fn) => (q.has(name) ? K.at(Number(q.get(name)) * 1000, fn) : K.since(ms, fn));
   K.after = (ms, fn) => K.at(K.vt() + ms, fn);
   K.lag = (ms) => ms * K.lagx;
-  K.wait = (ms) => new Promise((resolve) => K.after(K.lag(ms), resolve));
+  K.wait = (ms) => new Promise((resolve) => K.after(K.lag(ms) + (OS ? OS.late() : 0), resolve));
   setInterval(() => {
-    const now = K.vt();
-    const due = timers.filter((t) => t.vt <= now).sort((a, b) => a.vt - b.vt);
+    const over = (t) => t.clock() - t.ms;
+    const due = timers.filter((t) => over(t) >= 0).sort((a, b) => over(b) - over(a));
     if (!due.length) return;
     for (const t of due) timers.splice(timers.indexOf(t), 1);
     for (const t of due) { try { t.fn(); } catch (e) { console.error(e); } }
@@ -266,6 +271,7 @@
     if (e.key === "Escape") { if (K.menuOpen) K.closeMenu(); else if (K.dlg) { if (K.dlg.cancel.length) K.closeDialog(); } }
   });
   K.on("prefs", (p) => document.body.classList.toggle("dark", !!p.dark));
+  document.documentElement.classList.toggle("still", q.get("still") === "1");
   K.start = async (fn) => {
     if (OS) await OS.synced;
     if (OS) document.body.classList.toggle("dark", !!OS.prefs.dark);

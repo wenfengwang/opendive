@@ -73,7 +73,7 @@ Every field is optional. An empty unit, `{}`, means that only sound arrived and 
 | `speech` | The words for one second. A longer reply goes on in the next unit exactly where this one stops, including the space |
 | `speech_ends` | `true` if the reply is complete |
 
-A unit can also have `info`.
+A unit can also have `info`, and `"learn": false`. Training then ignores what the model writes in this unit, but the units after it still see it. This is for steps that belong to a task and are not good enough to learn from.
 
 The rules of the model format apply. There is one open action at a time, only an open action can get a result, and what the model writes in one unit has a length limit. A session may end while an action is still open.
 
@@ -110,7 +110,7 @@ Use these names where they fit:
 |---|---|---|
 | Session | `language` | Language of the user, such as `en` or `zh` |
 | Session | `request` | What the user says, as text |
-| Session | `words` | The words in the recording, with seconds from its start: `[{"t": 0.2, "end": 0.45, "text": "Click"}]` |
+| Session | `words` | The words of the user, without those of other people, with seconds from the start of the recording: `[{"t": 0.2, "end": 0.45, "text": "Click"}]` |
 | Unit | `box` | Target of the click: `[left, top, right, bottom]`, each from 0 to 1000 |
 
 ## Using the module
@@ -148,14 +148,18 @@ It names the file and line of every session that
 
 If nothing is wrong, it counts the sessions, languages, actions and sources in each list and adds up their length.
 
+It then tries to guess in each unit whether the model should wait, act or finish, from one simple cue at a time: the last action, how loud the sound is, how large the screen is, the number of actions so far, or the time since the start or the last screen, result or action. It names every cue that does clearly better than always giving the most common answer. Some of them are fair, because after a finish it is right to wait. Others point to a hole in the data. For example, if every second after a finish is completely silent, a model can learn that silence means waiting, and that doesn't help in a real room.
+
 Turn a session into tokens:
 
 ```python
 for session in read("my-data/train.jsonl"):
     history = History(codec, codec.prefix())
-    for unit, reply in replay(session, "my-data", codec.settings, views):
+    for unit, reply, learn in replay(session, "my-data", codec.settings, views):
+        if not history.fits(unit):
+            history.shorten()
         history.observe(unit)
-        history.answer(reply)
+        history.answer(reply, learn)
 ```
 
-`replay` cuts the recording into units and decides which units carry a screen. `views` is a function that cuts a picture file into the views of a `Unit`.
+`replay` cuts the recording into units and decides which units carry a screen. `views` is a function that cuts a picture file into the views of a `Unit`. In a long session, `shorten` [drops old screens](model-format.md#a-full-context) when the context is full.

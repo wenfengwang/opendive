@@ -42,7 +42,7 @@ These may still change. Read them from `Settings` or call the code, and don't co
 | When a screen counts as changed | Any difference in the picture | A blinking cursor or a clock would send a new screen every second |
 | Length of an answer | 48 tokens in a unit, marks included, and 18 of them for speech | Decoding speed, real speech timing and the first training run. A unit has to be done within its second. In our real-time service, with one session on a 96 GB GPU, a unit with nine views and all 48 tokens took 0.88 seconds in the median when the context was nearly full. The slowest of 30 took 0.94 seconds. |
 | System prompt | `PROMPT` in the module | The first training run |
-| A full context | Refused with an error | A rule for what to drop first. The 40,960 positions last about nine minutes if a nine-view screen is only refreshed, and about two if it changes every two seconds. |
+| A full context | [Old screens go](#a-full-context) | Whether the model still follows a request from half an hour ago |
 | The command for a scroll | 50 pixels for each wheel tick, positive `dy` is down. This number is only for the command. The model writes ticks, the desktop turns the wheel by as many, and the application decides how far the page moves. In Chromium it is 120 pixels per tick. | The Mac app reads `computer.scroll` as lines, and positive `dy` as up. The desktops have to agree first. |
 | More kinds of action | Not supported | Holding a key during a click or drag, or several open actions. Several would need an id in each result. |
 
@@ -87,6 +87,14 @@ These may still change. Read them from `Settings` or call the code, and don't co
 - **A result enters with the unit in which it arrives.** Putting it next to its action would show the model the future.
 - **A result says what the desktop did, not whether it helped.** Only a later screen can show that, so the model reports success after seeing it.
 - **History keeps the exact tokens the model wrote.** Decoding them and encoding them again can give different tokens.
+
+### A full context
+
+- **When the next unit no longer fits into the 40,960 positions, every screen in the first 32,768 is taken out.** Sound, results and everything the model wrote stay, so no request is lost. The last 8,192 positions are untouched. With nine views they hold at least the last 12 screens.
+- **The history alone decides what goes.** Training and serving therefore do the same without having to agree on anything else.
+- **No step has to wait for it.** A shortened history has to go through the model again from the start. But as soon as a history is longer than 32,768 positions, it is clear which screens will go. A server can read the rest in the background and has at least 12 units to do it.
+- **In training, a long session becomes several sequences.** Each token is learned once, from the history it would have when serving.
+- **A session can last 25 to 40 minutes.** After that, sound and text alone fill the context, and the next unit is refused. With nine views, the first screens go after about nine minutes if the screen is only refreshed, and after about two if it changes every two seconds.
 
 ### Coordinates
 
@@ -296,7 +304,8 @@ history.generated(token_ids)
 ```
 
 - **Data** is a list of `Unit` and `Reply` pairs, stored in [session files](session-file.md). Don't store tokens or write them by hand.
-- **Training** calls `answer` and reads `history.ids` and `history.labels`. Each span names its part, so the loss can be split: `listen` is waiting, the first token of `action` is the start of an action, and `speech` is speech. `codec.read_action` tells a click from typing.
+- **Training** calls `answer` and reads `history.ids` and `history.labels`. With `answer(reply, learn=False)` a reply is part of the history but not learned. Each span names its part, so the loss can be split: `listen` is waiting, the first token of `action` is the start of an action, and `speech` is speech. `codec.read_action` tells a click from typing.
 - **Serving** feeds the spans that `observe` returns and hands every token the model picks to a `Writer`. The `Writer` sends the action, keeps the output within the grammar, and says when the unit is complete. Its `ids` go to `generated`. `to_commands` and `to_result` translate for the desktop.
+- **Both of them** first ask `history.fits(unit)`. If the answer is no, `history.shorten()` takes the old screens out, and the whole history has to go through the model again. `history.without_old_screens()` tells a server ahead of time what will be left.
 - **[`stream.py`](../../server/src/sd_server/native/stream.py)** does this with the base model's own encoders and decoder. Other engines are compared with it. The [evaluation](../../server/README.md#tasks-for-a-trained-model) runs on it and gets each `Reply` from `codec.read_reply`.
 - `audio` and `views` are passed through untouched as the payload of their spans, where the embeddings go. `views` has a row with only the overview, then the rows of tiles.
