@@ -31,8 +31,13 @@ INITIALS = "AABBCCDDEEFFGGHHIIJJKKLLMMNNOOPPRRSSTTUVWYZ"
 KINDS = [("headphones", "headphones", "耳机"), ("blender", "blender", "搅拌机"), ("kettle", "kettle", "水壶"), ("lamp", "lamp", "台灯"), ("shoe", "shoes", "鞋"),
          ("cable", "cable", "充电线"), ("coffee", "coffee", "咖啡"), ("phonedev", "phone case", "手机壳"), ("mouse", "mouse", "鼠标"), ("bag", "backpack", "背包"), ("watch", "watch", "手表"),
          ("speaker", "speaker", "音箱"), ("keyboard", "keyboard", "键盘"), ("camera", "camera", "相机"), ("monitor", "monitor", "显示器"), ("battery", "power bank", "充电宝"), ("box", "storage box", "收纳盒")]
-SCENES = ("beach", "mountain", "forest", "lake", "city", "bridge", "house", "garden", "snow", "desert", "boat", "bike", "car", "train", "plane", "cat", "dog", "bird", "fish", "flower",
-          "cake", "pizza", "coffee", "fruit", "book", "guitar", "ball", "balloons", "umbrella", "tent", "fireworks", "tree")
+SCENES = {
+    "beach": ("a beach with a parasol", "撑着阳伞的沙滩"), "mountain": ("mountains with snow on top", "顶上有雪的山"), "forest": ("a forest", "树林"), "lake": ("a lake in front of hills", "山前的湖"), "city": ("tall buildings", "高楼"),
+    "bridge": ("a bridge", "大桥"), "house": ("a house", "房子"), "garden": ("flowers along a white fence", "白栅栏边的花"), "snow": ("a snowman", "雪人"), "desert": ("a cactus in the desert", "沙漠里的仙人掌"), "boat": ("a sailing boat", "帆船"),
+    "bike": ("a bicycle", "自行车"), "car": ("a car", "汽车"), "train": ("a train", "火车"), "plane": ("a plane", "飞机"), "cat": ("a cat", "猫"), "dog": ("a dog", "狗"), "bird": ("a bird on a branch", "树枝上的鸟"), "fish": ("a fish", "鱼"),
+    "flower": ("one big flower", "一朵大花"), "cake": ("a cake with candles", "插着蜡烛的蛋糕"), "pizza": ("a pizza", "披萨"), "coffee": ("a cup of coffee", "一杯咖啡"), "fruit": ("a bowl of fruit", "一碗水果"), "book": ("an open book", "翻开的书"),
+    "guitar": ("a guitar", "吉他"), "ball": ("a football", "足球"), "balloons": ("balloons", "气球"), "umbrella": ("an umbrella in the rain", "雨里的伞"), "tent": ("a tent at night", "夜里的帐篷"), "fireworks": ("fireworks", "烟花"), "tree": ("a single tree", "一棵树"),
+}
 PAINT = ["#1a73e8", "#0b8043", "#8e24aa", "#e37400", "#039be5", "#d50000", "#00897b", "#6d4c41", "#5e35b1", "#455a64", "#c62828", "#2e7d32", "#ad1457", "#37474f"]
 CALENDARS = {"en": {"work": "Work", "personal": "Personal", "birthdays": "Birthdays", "holidays": "Holidays"}, "zh": {"work": "工作", "personal": "个人", "birthdays": "生日", "holidays": "节假日"}}
 TIRED = {"en": ["Aura", "Lumina", "Volt", "Flux", "Nexus", "Zenith", "Vertex", "Apex", "Nova", "Pulse"], "zh": ["云迹", "星野", "极简", "晨光", "拾光", "悦享", "光年", "山野", "云端", "森系"]}

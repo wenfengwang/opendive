@@ -22,6 +22,7 @@ KINDS = [(re.compile(pattern), kind) for pattern, kind in (
     (r"sheet\.(title|tabs|filter)", "sheet: {}"), (r"sheet\.view\.tab", "sheet opened"), (r"sheet\..+\.(bold|currency|percent)", "cell: {}"), (r"sheet\..+", "cell: value"),
     (r"settings\.(network|known\..+)", "Wi-Fi: known networks"), (r"settings\.bt\..+", "setting: Bluetooth device"), (r"settings\.locApps\..+", "setting: location of one application"),
     (r"settings\.notif\.[^.]+\.(allow|style)", "setting: notifications of one application, {}"), (r"settings\.inputs\..+", "setting: input languages"), (r"settings\.([^.]+)", "setting: {}"),
+    (r"photos\.view\.open", "photo opened"), (r"photos\.[^.]+\.album\..+", "photo: album"),
     (r"docs\.title", "document: name"), (r"docs\.body", "document: text"), (r"docs\.(access|shared\..+)", "file: access"), (r"docs\..+\.resolved", "document: comment"),
     (r"drive\.view\.(folder|preview|sort)", "files: {}"), (r"drive\.[^.]+\.(name|in|trashed|starred)", "file: {}"), (r"drive\.[^.]+\.(access|shared\..+)", "file: access"),
 )]

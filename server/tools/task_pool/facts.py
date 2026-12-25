@@ -134,6 +134,13 @@ def sheet(s: dict[str, Any]) -> Facts:
     return out | share("sheet", s) | some(**{"sheet.filter": s["filter"]})
 
 
+def photos(s: dict[str, Any]) -> Facts:
+    out: Facts = {}
+    for i, p in s["photos"].items():
+        out |= each(f"photos.{i}.album", p["albums"])
+    return out | named("photos.view", some(album=s["album"], open=s["open"]))
+
+
 def docs(s: dict[str, Any]) -> Facts:
     out: Facts = {"docs.title": s["title"], "docs.body": [f"{b['type']}{' bold' if b['bold'] else ''}: {b['text']}" for b in s["blocks"] if b["text"].strip()], "docs.access": s["access"]}
     out |= {f"docs.{c['id']}.resolved": True for c in s["comments"] if c["resolved"]}
@@ -182,7 +189,7 @@ def settings(s: dict[str, Any]) -> Facts:
     return out | {"settings.update": s["update"]["state"], "settings.view.page": s["page"]}
 
 
-READERS: dict[str, Callable[[dict[str, Any]], Facts]] = {f.__name__: f for f in (mail, calendar, chat, shop, sheet, docs, drive, settings)}
+READERS: dict[str, Callable[[dict[str, Any]], Facts]] = {f.__name__: f for f in (mail, calendar, chat, shop, sheet, docs, drive, settings, photos)}
 
 
 def facts(page: dict[str, Any]) -> Facts:

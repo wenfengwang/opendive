@@ -22,7 +22,7 @@ from .operations import OPERATIONS, Goal
 from .world import World
 
 PAGE = "world/os.html"
-APPS = ("mail", "calendar", "chat", "shop", "sheet", "settings")
+APPS = ("mail", "calendar", "chat", "shop", "sheet", "settings", "photos")
 
 Row = dict[str, Any]
 
@@ -64,7 +64,7 @@ def after(goal: Goal, start: Facts) -> Facts:
     return {k: v for k, v in now.items() if v is not None}
 
 
-def idle(row: Row, w: World, start: Facts) -> list[str]:
+def done_already(row: Row, w: World, start: Facts) -> list[str]:
     """The changes that leave nothing to do, because everything is that way when the task starts."""
     return [c["op"] for c in row["changes"] if not missing(OPERATIONS[c["op"]].goal(w, **c["args"]), start, start)]
 
@@ -126,6 +126,6 @@ def world(folder: Path) -> tuple[World, Facts]:
 def build(row: Row, worlds: Path) -> Task:
     folder = worlds / row["contents"]
     w, start = world(folder)
-    app = WebApp(PAGE, urlencode({"lang": row["lang"], "apps": ",".join(APPS), "now": w.now.strftime("%Y-%m-%dT%H:%M"), **row["start"]}), str(folder))
+    app = WebApp(PAGE, urlencode({"lang": row["lang"], "now": w.now.strftime("%Y-%m-%dT%H:%M"), **row["start"]}), str(folder))
     return Task(row["id"], "+".join(c["op"] for c in row["changes"]), row["lang"], "made", row.get("request", ""), app,
                 lambda o: not held(o) and not wrong(row["goal"], start, facts(o.state)), guarded(lambda o: step(w, row, start, o)[:1]))

@@ -37,12 +37,12 @@ SIZES = [(1, True, 35), (1, False, 30), (2, True, 10), (2, False, 15), (3, False
 # The share of the tasks that take about so many inputs or fewer. Longer requests are thrown away more often, so more of them are picked.
 LENGTHS = [(1, 20), (3, 38), (10, 37), (99, 5)]
 OPS = {"mail_move": 5, "mail_label": 5, "mail_open": 1.5, "mail_file": 1, "event_new": 6, "event_title": 2, "event_notes": 2, "calendar_shown": 1.5, "calendar_view": 1, "event_open": 1.5,
-       "chat_answer": 4, "chat_open": 1, "cart": 7, "saved_for_later": 3, "shop_look": 4, "product_open": 1.5, "cell": 7, "setting": 10}
+       "chat_answer": 4, "chat_open": 1, "cart": 7, "saved_for_later": 3, "shop_look": 4, "product_open": 1.5, "cell": 7, "setting": 10, "photo_open": 4, "photo_album": 5}
 
 
 class Picker:
-    def __init__(self, w: World, seed: int):
-        self.w, self.rng = w, random.Random(f"{w.name} {seed}")
+    def __init__(self, w: World, seed: int, app: str | None = None):
+        self.w, self.rng, self.app = w, random.Random(f"{w.name} {seed}"), app
         self.held, self.dropped = held_out(), Counter[str]()
         self.choices = {name: op.choices(w) for name, op in OPERATIONS.items()}
         self.used: set[str] = set()
@@ -78,10 +78,10 @@ class Picker:
 
     def together(self, size: int) -> list[Row] | None:
         w, rng = self.w, self.rng
-        if size > 1 and rng.random() < 0.3:
+        if size > 1 and not self.app and rng.random() < 0.3:
             changes = [self.told()]
         else:
-            first = self.change(APPS, size == 1)
+            first = self.change((self.app,) if self.app else APPS, size == 1)
             changes = [first] if first else []
         if not changes:
             return None
@@ -144,7 +144,7 @@ class Picker:
             query["mailfolder"], saved = w.mails[args["mails"][0]]["folder"], 1
         elif not near:
             query |= {"settings": {"setpage": rng.choice(PAGES)}, "chat": {"chatopen": rng.choice([*w.convs])}, "sheet": {"sheettab": rng.randrange(2)}}.get(app, {})
-        return {"app": app, **query, "cookie": "0" if rng.random() < 0.8 else "1"}, saved
+        return {"apps": ",".join(APPS), "app": app, **query, "cookie": "0" if rng.random() < 0.8 else "1"}, saved
 
     def inputs(self, changes: list[Row], app: str) -> int:
         """About how many inputs the reference takes, starting in this application."""
@@ -322,12 +322,12 @@ def finish(w: World, row: Row, writer: Model, reader: Model) -> Row:
     return row | {"tries": tries}
 
 
-def make(worlds: Path, out: Path, each: int, writer: Model, reader: Model, at_once: int, seed: int) -> None:
+def make(worlds: Path, out: Path, each: int, writer: Model, reader: Model, at_once: int, seed: int, app: str | None) -> None:
     dropped, done, count = Counter[str](), 0, 0
 
     def one(folder: Path) -> list[Row]:
         w = World(folder)
-        picker = Picker(w, seed)
+        picker = Picker(w, seed, app)
         rows = [{"id": f"{folder.name}-{seed}-{i:03d}"} | r for i, r in enumerate(picker.tasks(each))]
         dropped.update(picker.dropped)
         # The server keeps the contents that it has read once, but only if the first question about them is asked alone.

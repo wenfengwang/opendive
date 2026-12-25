@@ -14,7 +14,7 @@ from desktops.desktop import Desktop
 from desktops.episode import opened, to_command
 from task_pool.facts import facts, lasting
 
-from .tasks import accepted, build, idle, world, wrong
+from .tasks import accepted, build, done_already, world, wrong
 
 MOST = 60
 QUIET = {"newmail": "", "chatin": "", "updnote": "99999", "popat": "9999"}
@@ -74,7 +74,7 @@ def play(row: dict[str, Any], worlds: Path, pictures: Path | None) -> dict[str, 
             picture(d, pictures / f"{row['id']}-end.png")
     problems = wrong(row["goal"], start, end) + [f"left open: {k} = {v!r}" for k, v in end.items() if ".draft." in k and not k.startswith("shop.") and start.get(k) != v]
     w, _ = world(worlds / row["contents"])
-    problems += [f"{op}: nothing to do" for op in idle(row, w, start)] + accepted(row, w, before)
+    problems += [f"{op}: nothing to do" for op in done_already(row, w, start)] + accepted(row, w, before)
     return {"id": row["id"], "problem": "; ".join(problems), "actions": actions, "changed": {k: [start.get(k), end.get(k)] for k in sorted(start.keys() | end.keys()) if start.get(k) != end.get(k)}}
 
 

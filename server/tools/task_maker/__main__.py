@@ -5,6 +5,7 @@ from pathlib import Path
 
 from . import contents, keep, make, play
 from .model import Model
+from .tasks import APPS
 
 parser = argparse.ArgumentParser(prog="python -m task_maker", description=__doc__)
 commands = parser.add_subparsers(required=True)
@@ -20,7 +21,8 @@ t.add_argument("worlds", type=Path)
 t.add_argument("out", type=Path)
 t.add_argument("--each", type=int, default=20, help="tasks per set of contents")
 t.add_argument("--seed", type=int, default=1)
-t.set_defaults(run=lambda a: make.make(a.worlds, a.out, a.each, Model(a.writer), Model(a.reader), a.at_once, a.seed))
+t.add_argument("--app", choices=APPS, help="every task changes something in this application")
+t.set_defaults(run=lambda a: make.make(a.worlds, a.out, a.each, Model(a.writer), Model(a.reader), a.at_once, a.seed, a.app))
 
 for p in (c, t):
     p.add_argument("--writer", required=True, help="unix socket of the server with the model that writes")

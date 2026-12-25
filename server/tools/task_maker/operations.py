@@ -760,10 +760,62 @@ class Setting(Operation):
 
 MAIL_OPENED, SHEET_TAB, SHEET_STATE, RAW_EQ = mail.opened, sheet.tab, sheet.SS, sheet.raw_eq
 
+def photo_shown(w: World, o: Obs, photo: str) -> list[Action]:
+    """What it takes until the photo can be seen among all others."""
+    s = o.state["photos"]
+    if s["open"]:
+        return [Click(("photos.close",))]
+    if s["album"]:
+        return [Click(("photos.all",))]
+    return [] if present(o, f"photos.{photo}") else reveal(o, "photos.grid", s["shown"], photo, lambda i: f"photos.{i}") or scroll(o, "photos.grid", 1)
+
+
+class PhotoOpen(Operation):
+    app, look = "photos", True
+
+    def fields(self, w):
+        return {"photo": {"enum": [*w.photos]}}
+
+    def choices(self, w):
+        return [{"photo": i} for i in w.photos]
+
+    def goal(self, w, photo):
+        return {"set": {"photos.view.open": photo}}
+
+    def step(self, w, o, route, photo):
+        return photo_shown(w, o, photo) or [Click((f"photos.{photo}",), 2)]
+
+    def note(self, w, photo):
+        return w.say(f"{w.photo(photo)} is open, large enough to look at", f"{w.photo(photo)}打开着，能看大图")
+
+
+class PhotoAlbum(Operation):
+    """A photo is dragged onto the name of an album. It stays among all photos."""
+
+    app = "photos"
+
+    def fields(self, w):
+        return {"photo": {"enum": [*w.photos]}, "album": {"enum": [*w.albums]}}
+
+    def choices(self, w):
+        return [{"photo": p, "album": a} for p, a in w.loose.items()]
+
+    def goal(self, w, photo, album):
+        return {"set": {f"photos.{photo}.album.{album}": True}}
+
+    def step(self, w, o, route, photo, album):
+        if drag := o.state["photos"]["drag"]:
+            return [Release()] if drag["over"] == album else [MoveTo((f"photos.{album}",))]
+        return photo_shown(w, o, photo) or [Drag((f"photos.{photo}",), (f"photos.{album}",))]
+
+    def note(self, w, photo, album):
+        return w.say(f"{w.photo(photo)} is in the album {w.albums[album]}", f"{w.photo(photo)}在相册“{w.albums[album]}”里")
+
+
 OPERATIONS: dict[str, Operation] = {
     "mail_move": MailMove(), "mail_label": MailLabel(), "mail_open": MailOpen(), "mail_file": MailFile(),
     "event_new": EventNew(), "event_title": EventText("title"), "event_notes": EventText("notes"), "calendar_shown": CalendarShown(), "calendar_view": CalendarView(), "event_open": EventOpen(),
     "chat_answer": ChatAnswer(), "chat_open": ChatOpen(),
     "cart": Cart(), "saved_for_later": SavedForLater(), "shop_look": ShopLook(), "product_open": ProductOpen(),
-    "cell": Cell(), "setting": Setting(),
+    "cell": Cell(), "setting": Setting(), "photo_open": PhotoOpen(), "photo_album": PhotoAlbum(),
 }

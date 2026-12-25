@@ -10,9 +10,9 @@ from pathlib import Path
 from typing import Any
 
 from . import spoken
-from .contents import day
+from .contents import SCENES, day
 
-PARTS = ("people", "mail", "chat", "calendar", "shop", "sheet", "settings", "world")
+PARTS = ("people", "mail", "chat", "calendar", "shop", "sheet", "settings", "photos", "world")
 ON = ("on", "off")
 NUMBER = re.compile(r"-?\d+(\.\d+)?")
 
@@ -101,7 +101,7 @@ def controls(devices: dict[str, str]) -> dict[str, Control]:
 class World:
     def __init__(self, folder: Path):
         self.folder, self.name = folder, folder.name
-        people, letters, talk, calendar, store, table, prefs, about = (json.loads((folder / f"{p}.json").read_text(encoding="utf-8")) for p in PARTS)
+        people, letters, talk, calendar, store, table, prefs, library, about = (json.loads((folder / f"{p}.json").read_text(encoding="utf-8")) for p in PARTS)
         self.lang, self.now, self.words, self.kinds, self.about = about["lang"], datetime.fromisoformat(about["now"]), about["words"], about["kinds"], about
         self.rng, self.brief = random.Random(folder.name), None
         self.today = self.now.date()
@@ -118,6 +118,7 @@ class World:
         self.table = table["title"]
         self.prefs, self.devices = prefs["values"], dict(prefs["devices"])
         self.controls = controls(self.devices)
+        self.photos, self.albums, self.loose = {p["id"]: p for p in library["photos"]}, {a["id"]: a["name"] for a in library["albums"]}, library["belongs"]
 
     def say(self, en: str, zh: str) -> str:
         return en if self.lang == "en" else zh
@@ -154,6 +155,12 @@ class World:
     def conv(self, i: str) -> str:
         c = self.convs[i]
         return self.say(f"the channel {c['name']}", f"频道“{c['name']}”") if c["kind"] == "channel" else self.say(f"the chat with {self.people[c['name']]['name']}", f"和{self.people[c['name']]['name']}的聊天")
+
+    def photo(self, i: str) -> str:
+        p = self.photos[i]
+        if self.briefly(sum(x["scene"] == p["scene"] for x in self.photos.values()) == 1):
+            return self.say(f"the photo that shows {SCENES[p['scene']][0]}", f"拍了{SCENES[p['scene']][1]}的那张照片")
+        return self.say(f'the photo "{p["title"]}"', f"照片“{p['title']}”")
 
     def product(self, i: str) -> str:
         p = self.products[i]
@@ -220,6 +227,8 @@ class World:
             for r in range(1, 12):
                 if row := [f"{c}{r}{f' ({cells[f'{c}1']})' if r > 1 and c != 'A' else ''} = {cells[f'{c}{r}']}" for c in "ABCDE" if cells.get(f"{c}{r}")]:
                     out.append(" | ".join(row))
+        out += ["", "ALBUMS: " + ", ".join(f"{i} = {n}" for i, n in self.albums.items()), "PHOTOS: id | title | what it shows | day | albums", *(
+            f"{p['id']} | {p['title']} | {SCENES[p['scene']][0]} | {p['date']} | {', '.join(self.albums[a] for a in p['albums'])}" for p in self.photos.values())]
         out += ["", "SETTINGS: name = value now; what each value means"]
         for n, c in self.controls.items():
             means = f"0 to 100: {c.said[0][0]}" if c.how == "slider" else "; ".join(f"{v}: {c.said[v][0]}" for v in c.values)

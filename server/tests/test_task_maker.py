@@ -9,12 +9,13 @@ from sd_server.native.session_file import Source
 TOOLS = Path(__file__).parents[1] / "tools"
 sys.path.insert(0, str(TOOLS))
 
-from closed_loop.tasks import Drag, MoveTo, Obs, Release  # noqa: E402
+from closed_loop.tasks import Click, Drag, MoveTo, Obs, Release  # noqa: E402
 from task_maker import contents, keep, make, spoken  # noqa: E402
 from task_maker.kinds import held_out, kinds  # noqa: E402
 from task_maker.operations import OPERATIONS  # noqa: E402
-from task_maker.tasks import after, build, idle, merged, step, wrong  # noqa: E402
+from task_maker.tasks import APPS, after, build, done_already, merged, step, wrong  # noqa: E402
 from task_maker.world import World  # noqa: E402
+from task_pool.facts import facts  # noqa: E402
 
 DATA = TOOLS / "closed_loop/static/world/data"
 VALUES = {
@@ -34,7 +35,7 @@ def world(request, tmp_path_factory):
     """The usual contents of the web desktop, written down the way contents.py writes a set."""
     folder, lang = tmp_path_factory.mktemp("worlds") / f"{request.param}000", request.param
     folder.mkdir()
-    parts = {p: json.loads((DATA / f"{p}.json").read_text(encoding="utf-8"))[lang] for p in ("people", "mail", "chat", "calendar", "shop", "sheet", "settings")}
+    parts = {p: json.loads((DATA / f"{p}.json").read_text(encoding="utf-8"))[lang] for p in ("people", "mail", "chat", "calendar", "shop", "sheet", "settings", "photos")}
     parts["settings"]["values"] = VALUES
     front, products = parts["shop"]["front"], parts["shop"]["products"]
     front["saved"], front["cart"] = [p["id"] for p in products if not p["colors"] and p["id"] not in front["cart"]][:2], [[p, 2] for p in front["cart"]]
@@ -80,14 +81,14 @@ def test_short_and_long_tasks_are_picked_as_often_as_wanted(world):
     assert min(guessed) == 1 and sum(n > 10 for n in guessed) < len(guessed) / 5
 
 
-def test_a_task_always_leaves_something_to_do(world):
+def test_no_task_opens_the_conversation_that_is_open_already(world):
     def start(query):
         return {"chat.view.open": query.get("chatopen", make.FIRST_CONVERSATION)}
 
     rows = [r for seed in range(30) for r in make.Picker(world, seed).tasks(30) if any(c["op"] == "chat_open" for c in r["changes"])]
-    assert rows and not any(idle(r, world, start(r["start"])) for r in rows)
+    assert rows and not any("chat_open" in done_already(r, world, start(r["start"])) for r in rows)
     shown = {"op": "chat_open", "args": {"conversation": make.FIRST_CONVERSATION}, "route": ""}
-    assert idle({"changes": [shown]}, world, start({})) == ["chat_open"]
+    assert done_already({"changes": [shown]}, world, start({})) == ["chat_open"]
 
 
 def test_two_changes_never_put_each_other_out_of_reach(world):
@@ -160,6 +161,37 @@ def test_a_drag_names_its_end_and_is_over_when_the_button_is_up(world):
     assert step(world, row, start, page(60, "volume")) == [MoveTo(("settings.vol_tick_20",))]
     assert step(world, row, start, page(20, "volume")) == [Release()]
     assert step(world, row, start, page(20, None)) == []
+
+
+def test_a_photo_is_dropped_on_the_name_of_the_album(world):
+    row = task(world, ("photo_album", {"photo": "ph05", "album": "al4"}))
+    where = {"photos.ph05": [10, 10, 80, 80], "photos.al4": [10, 200, 80, 20], "photos.grid": [0, 0, 500, 400]}
+
+    def page(drag=None, albums=(), album=None):
+        photos = {"album": album, "open": None, "drag": drag, "shown": [*world.photos], "photos": {"ph05": {"albums": [*albums]}}}
+        return Obs({"os": {"active": "photos"}, "photos": photos}, where)
+
+    held = {"id": "ph05", "over": None}
+    assert step(world, row, {}, page()) == [Drag(("photos.ph05",), ("photos.al4",))]
+    assert step(world, row, {}, page(held)) == [MoveTo(("photos.al4",))]
+    assert step(world, row, {}, page(held | {"over": "al4"})) == [Release()]
+    assert step(world, row, {}, page(albums=["al4"])) == [] and not wrong(row["goal"], {}, facts(page(albums=["al4"]).state))
+    assert wrong(row["goal"], {}, facts(page(albums=["al4", "al1"]).state)) and wrong(row["goal"], {}, facts(page(albums=["al1"]).state))
+
+
+def test_a_photo_opens_with_a_double_click(world):
+    row = task(world, ("photo_open", {"photo": "ph05"}))
+    state = {"album": "al1", "open": None, "drag": None, "shown": [], "photos": {}}
+    page = lambda **change: Obs({"os": {"active": "photos"}, "photos": state | change}, {"photos.ph05": [10, 10, 80, 80]})
+    assert step(world, row, {}, page()) == [Click(("photos.all",))]
+    assert step(world, row, {}, page(album=None)) == [Click(("photos.ph05",), 2)]
+    assert step(world, row, {}, page(open="ph01")) == [Click(("photos.close",))]
+
+
+def test_every_task_can_be_in_one_application(world):
+    rows = make.Picker(world, 5, "photos").tasks(30)
+    assert rows and all("photos" in r["apps"] and any(k.startswith("photo") for k in r["kinds"]) for r in rows)
+    assert all(r["start"]["apps"].split(",") == [*APPS] for r in rows)
 
 
 def test_what_arrives_by_itself_is_left_to_whoever_runs_the_task(world):

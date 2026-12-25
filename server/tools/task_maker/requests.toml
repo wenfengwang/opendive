@@ -49,6 +49,8 @@ shop_look = "the shop shows the products of one kind; sort, filter and brand are
 product_open = "the page of one product is open"
 cell = "a cell of a sheet holds this value; a total is written as a formula such as =SUM(B2:B9)"
 setting = "a setting has this value"
+photo_open = "one photo is open, large enough to look at; the request may only say what it shows"
+photo_album = "a photo is in this album as well"
 
 [en]
 write = """You write what a person says out loud to a computer that does things for them. You are told who speaks and how things are once the computer has done what was asked. Write how the person asks for all of that. \

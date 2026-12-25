@@ -11,9 +11,10 @@
     { id: "sheet", icon: "sheet", color: "#188038", name: { en: "Sheets", zh: "表格" } },
     { id: "docs", icon: "doc", color: "#4285f4", name: { en: "Docs", zh: "文档" } },
     { id: "drive", icon: "cloud", color: "#f29900", name: { en: "Drive", zh: "云盘" } },
+    { id: "photos", icon: "image", color: "#d81b60", name: { en: "Photos", zh: "照片" }, asked: true },
     { id: "settings", icon: "settings", color: "#5f6368", name: { en: "Settings", zh: "设置" } },
   ];
-  const only = q.get("apps") ? q.get("apps").split(",") : APPS.map((a) => a.id);
+  const only = q.get("apps") ? q.get("apps").split(",") : APPS.filter((a) => !a.asked).map((a) => a.id);
   const OS = window.OS = {
     lang, sid, apps: APPS, frames: {}, active: q.get("app") || "mail", notes: [], log: [], closed: [], center: false, grid: false, clicks: [], badges: {}, clip: "",
     prefs: { dark: q.get("dark") === "1", clock24: q.get("clock24") === "1", dnd: q.get("dnd") === "1", wifi: true, volume: 60 },

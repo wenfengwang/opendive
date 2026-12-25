@@ -63,6 +63,29 @@ python tools/duplex_bench.py MODEL_DIR VIDEO out.jsonl                          
 
 [`tools/osworld/`](tools/osworld/README.md) runs tasks of OSWorld in real applications on an Ubuntu desktop of the same kind. It is for testing only.
 
+### Making training tasks
+
+`tools/task_maker/` makes tasks for the web desktop to train on, because our own practice and test tasks must stay out of training. Each task has contents of its own, a spoken request, a check of the whole state and a reference that has been carried out. Programs choose what has to change, check it and do it. Two open-weight models write the texts, because no training data may come from a closed model.
+
+```sh
+# Sets of contents: a person with mail, chats, a calendar, a shop, a table and settings.
+python -m task_maker contents 48 worlds --lang en --writer WRITER.sock --reader READER.sock
+# Changes and their requests.
+python -m task_maker tasks worlds made.jsonl --each 25 --writer WRITER.sock --reader READER.sock
+# The reference of every task, each on an isolated desktop.
+python -m task_maker play made.jsonl worlds played.jsonl --at-once 24
+# One list of the tasks that worked. The sets after --exam are kept out of training.
+python -m task_maker keep made.jsonl tasks.jsonl --played played.jsonl --exam en003 zh007
+```
+
+- The sockets belong to OpenAI-compatible servers for the two models in [`model.py`](tools/task_maker/model.py), such as vLLM with `--uds writer.sock --served-model-name writer`. Each is served under the name of its socket file.
+- `--app photos` makes tasks that all change something in the photos, which are only for training: a photo opens with a double click, and it goes into an album by dragging.
+- A request is kept only if the second model names exactly the same changes when it sees nothing but the contents and the request. Otherwise the request is written again, and dropped after four tries.
+- No task asks for a kind of change that our practice or test tasks have. [`kinds.py`](tools/task_maker/kinds.py) compares them.
+- `task_maker.tasks.build(row, Path("worlds"))` turns a row of the list into a task like any other. It fails if anything else has changed as well.
+- A row also says how many steps the reference takes, which applications and kinds of changes it needs, whether it is for `training` or `exam`, and which models wrote it.
+- Nothing arrives by itself unless whoever runs the task adds it to the query: `newmail=a01@12` lets the mail `a01` come in 12 seconds after the request. The contents hold such mails and messages.
+
 ### Tasks for a trained model
 
 `tools/native_eval/` lets a model that [training](../docs/training.md) has exported do these tasks. The model hears the user and sees the screen second by second. What it writes goes to the desktop at once, and a task counts as done if the application's own state says so at the end.
