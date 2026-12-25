@@ -13,9 +13,12 @@ from voices import audio as au
 from voices import people
 from voices.acoustics import Assets, record
 from voices.align import WordAligner, settle
+from voices.check import Checker
 from voices.request import RequestError, parse
+from voices.speak import Speaker, read, speak
 
 RATE = au.RATE
+EXAMPLES = people.LIST.with_name("examples.jsonl")
 TRAIN_ROOM, TEST_ROOM = "Room001", "Room002"
 
 
@@ -170,3 +173,142 @@ def test_training_and_test_share_no_room_and_no_part_of_a_noise_recording(assets
             for seed in range(20):
                 heard = bank.noise(kind, 800, random.Random(seed), split)
                 assert any(np.array_equal(heard, part[i : i + 800]) for i in np.flatnonzero(part == heard[0]))
+
+
+class FakeEngine:
+    """Says every word as a 0.2 s tone, and stops for 0.4 s where the text has dots, a line break or a question mark."""
+
+    def __init__(self, runs_on=0):
+        self.runs_on, self.batches, self.made = runs_on, [], {}
+
+    def time_limit(self, text, lang):
+        return 1 + len(text)
+
+    def render_voices(self, specs, texts, seed):
+        self.batches.append([(s.id, t) for s, t in zip(specs, texts)])
+        out = []
+        for text in texts:
+            request = parse(text.replace("\n", ""), "zh" if any(c > "一" for c in text) else "en")
+            spans, now = [], 0.1
+            for word in request.words:
+                spans.append((now, now + 0.2))
+                stops = any(c in word.tail for c in (".", "…", "?")) or "\n" in text
+                now += 0.2 + (0.4 if stops and len(self.batches) > self.runs_on else 0.02)
+            audio = tones(spans, spans[-1][1] + 0.1) + np.float32(len(self.made) * 1e-9)
+            self.made[audio.tobytes()] = (text, spans)
+            out.append(audio)
+        return out
+
+
+class FakeAligner:
+    def __init__(self, engine):
+        self.engine = engine
+
+    def __call__(self, clips, words, langs):
+        return [self.engine.made[c.tobytes()][1] for c in clips]
+
+
+class FakeChecker(Checker):
+    name = "fake"
+
+    def __init__(self, engine, wrong=()):
+        self.engine, self.wrong = engine, wrong
+
+    def transcribe(self, audio, lang):
+        text = self.engine.made[audio.tobytes()][0]
+        return "something else entirely" if any(w in text for w in self.wrong) else text
+
+
+def speaker(assets, runs_on=0, wrong=(), batch=4):
+    engine = FakeEngine(runs_on)
+    return Speaker(engine, FakeAligner(engine), FakeChecker(engine, wrong), batch, assets)
+
+
+def requests(path, *rows):
+    path.write_text("".join(json.dumps({"lang": "en", "split": "test", **row}) + "\n" for row in rows), encoding="utf-8")
+    return read(path)
+
+
+def lines(path):
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+
+
+def test_the_clip_has_the_marked_pauses_and_the_sound_of_each_word_at_its_time(tmp_path, assets):
+    jobs = requests(tmp_path / "in.jsonl", {"id": "a", "text": "Open the [pause 0.9] settings [aside Yes.] [pause 0.5] and wait. [pause 1.5]"})
+    assert speak(jobs, tmp_path / "out", speaker(assets)) == (1, 0)
+    [row] = lines(tmp_path / "out/clips.jsonl")
+    words = row["words"]
+    assert [(w["text"], w["role"]) for w in words] == [("Open", "request"), ("the", "request"), ("settings", "request"), ("Yes", "aside"), ("and", "request"), ("wait", "request")]
+    assert words[0]["t"] == 0.2
+    assert round(words[2]["t"] - words[1]["end"], 3) == 0.9 and round(words[4]["t"] - words[3]["end"], 3) == 0.5
+    assert round(row["seconds"] - words[-1]["end"], 3) == 1.5
+    audio = au.load(tmp_path / "out/clips/a.wav")
+    for w in words:
+        assert level(audio, w["t"] + 0.02, w["end"] - 0.02) > -40
+        assert level(audio, w["end"] + 0.005, w["end"] + 0.015) < -55
+    assert level(audio, words[1]["end"] + 0.3, words[2]["t"] - 0.2) < -59
+    assert row["intended"] == "Open the settings and wait."
+
+
+def test_a_clip_lists_everything_its_sound_was_made_from(tmp_path, assets):
+    jobs = requests(tmp_path / "in.jsonl", {"id": "a", "text": "Open it."}, {"id": "b", "text": "[distance 2] [noise cafe 10] Open it. [other Now?]"})
+    speak(jobs, tmp_path / "out", speaker(assets))
+    a, b = lines(tmp_path / "out/clips.jsonl")
+    assert [(s["name"], s.get("item")) for s in a["sources"]] == [("Qwen/Qwen3-TTS-12Hz-1.7B-Base", None), ("LibriTTS-R", a["voice"])]
+    assert [(s["name"], s.get("item")) for s in b["sources"]] == [
+        ("Qwen/Qwen3-TTS-12Hz-1.7B-Base", None), ("LibriTTS-R", b["voice"]), ("LibriTTS-R", b["other"]), ("RIRS_NOISES", None), ("DEMAND", None),
+    ]
+    assert all(s.keys() - {"item"} == {"name", "version", "license"} for s in b["sources"])
+
+
+def test_a_turn_is_said_again_until_it_stops_at_the_pause_and_says_its_text(tmp_path, assets):
+    jobs = requests(tmp_path / "in.jsonl", {"id": "a", "text": "Open [pause 0.9] it."}, {"id": "b", "text": "Close it."}, {"id": "c", "text": "Delete it."})
+    talk = speaker(assets, runs_on=1, wrong=("Delete",))
+    assert speak(jobs, tmp_path / "out", talk) == (2, 1)
+    clips, [dropped] = lines(tmp_path / "out/clips.jsonl"), lines(tmp_path / "out/dropped.jsonl")
+    assert [c["id"] for c in clips] == ["a", "b"]
+    assert [f.split(":")[0] for f in clips[0]["faults"]] == ["pause"] and clips[1]["faults"] == []
+    assert dropped["id"] == "c" and [f.split(":")[0] for f in dropped["faults"]] == ["text"] * 3 and "words" not in dropped
+    assert sorted(p.name for p in (tmp_path / "out/clips").iterdir()) == ["a.wav", "b.wav"]
+    assert sum(len(b) for b in talk.engine.batches) == 3 + 2 + 1
+
+
+def test_a_second_run_only_speaks_what_is_new(tmp_path, assets):
+    first = {"id": "a", "text": "Open it."}
+    speak(requests(tmp_path / "in.jsonl", first), tmp_path / "out", speaker(assets))
+    talk = speaker(assets)
+    assert speak(requests(tmp_path / "in.jsonl", first, {"id": "b", "text": "Close it."}), tmp_path / "out", talk) == (2, 0)
+    assert [t for b in talk.engine.batches for _, t in b] == ["Close it."]
+
+
+def test_the_same_seed_keeps_the_people_and_the_split_is_respected(tmp_path):
+    text = "Send it. [other Now?] [aside Yes.]"
+    a, b, c = requests(tmp_path / "in.jsonl", {"id": "a", "seed": 7, "text": text}, {"id": "b", "seed": 7, "text": text}, {"id": "c", "split": "train", "seed": 7, "text": text})
+    assert (a.voice.id, a.other.id) == (b.voice.id, b.other.id) and a.voice.id != a.other.id
+    test = {v.id for v in people.voices("en", "test")}
+    assert {a.voice.id, a.other.id} <= test and not {c.voice.id, c.other.id} & test
+    someone = people.voices("en", "test")[3].id
+    [d] = requests(tmp_path / "in.jsonl", {"id": "d", "voice": someone, "text": text})
+    assert d.voice.id == someone
+
+
+def test_every_mistake_in_a_file_is_reported_before_anything_is_spoken(tmp_path):
+    someone = people.voices("en", "train")[0].id
+    with pytest.raises(RequestError) as error:
+        requests(
+            tmp_path / "in.jsonl", {"id": "a", "text": "Open it."}, {"id": "a", "text": "Open it."}, {"id": "b", "voice": someone, "text": "Open it."},
+            {"id": "../c", "text": "Open it."}, {"id": "d", "text": "Open 2 tabs."}, {"id": "e", "pause": 1, "text": "Open it."},
+        )
+    message = str(error.value)
+    assert [f"line {n}:" in message for n in range(1, 7)] == [False, True, True, True, True, True]
+
+
+def test_the_examples_use_every_mark_and_are_never_for_training():
+    rows = lines(EXAMPLES)
+    jobs = read(EXAMPLES)
+    assert {r["split"] for r in rows} == {"test"}
+    for lang in ("en", "zh"):
+        mine = [j.request for j in jobs if j.request.lang == lang]
+        assert len(mine) == 24
+        assert {w.role for r in mine for w in r.words} == {"request", "repeat", "retracted", "edit", "aside", "other"}
+        assert any(r.noise for r in mine) and any(r.distance for r in mine) and any(w.pause for r in mine for w in r.words)
