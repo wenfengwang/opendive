@@ -128,7 +128,7 @@ task = TASKS["form_send_en"]
 print(run(task, agent, "episode.jsonl", clips=load("CLIPS", lines(task))))
 ```
 
-`hear` returns only when that second has passed, so nobody can listen ahead. A `Status` of the model sends no command: call `desktop.cancel(step=step)` for `interrupt`, and log `finish` and `impossible` as `model.status`. If the model speaks, `session.say` logs it and lets the checker know, which some tasks need.
+`hear` returns only when that second has passed, so nobody can listen ahead. A `Status` of the model sends no command: call `desktop.cancel(step=step)` for `interrupt`, and log `finish` and `impossible` as `model.status`. If the model speaks, log `model.speech`, and pass everything it has said so far to `desktop.annotate(said=[...])`, because some tasks ask for a spoken answer.
 
 ## Check the times in a log
 

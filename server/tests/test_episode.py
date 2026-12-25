@@ -10,7 +10,7 @@ from closed_loop.apps import WebApp
 from closed_loop.tasks import TASKS, Click, Obs, Task, Type
 from sd_server import eventlog
 
-from desktops.episode import PAUSE_SECONDS, Session, User, lines, nothing, reference, run, said
+from desktops.episode import PAUSE_SECONDS, User, lines, nothing, reference, run, said
 from desktops.voice import RATE, Clip, Voice, clip_id, load
 
 TEXT = "The quick brown fox jumps over the lazy dog. " * 8
@@ -99,12 +99,10 @@ def test_a_line_is_said_once_its_condition_holds(user):
     assert words(user) == [("1", "Count"), ("1", "to"), ("1", "three")]
     last = eventlog.load(user.log._file.name).all("user.word")[-1]
     assert user.log.at(user.desktop.zero) == pytest.approx(last["end"], abs=1e-5)
-    assert user.quiet() is None
-    time.sleep(PAUSE_SECONDS)
     assert said(user.quiet()) == 0
     user.desktop.state["count"] = 2
     assert user.quiet() is None
-    time.sleep(0.6 + PAUSE_SECONDS)
+    time.sleep(1)
     assert words(user)[3:] == [("2", "No"), ("2", "stop")]
     assert said(user.quiet()) == 1
 
@@ -114,17 +112,6 @@ def test_words_the_end_cut_off_are_not_logged(user):
     user.over.set()
     time.sleep(0.5)
     assert words(user) == [("1", "Count")]
-
-
-def test_what_an_agent_says_reaches_the_log_and_the_checker(user):
-    session = Session(user.task, user.desktop, user.voice, user, user.log, user.over)
-    now = time.monotonic()
-    session.say("Seven", now, now + 0.5, step=3)
-    session.say("Eight", now + 1, now + 1.5)
-    assert user.desktop.observe().state["said"] == ["Seven", "Eight"]
-    first, second = eventlog.load(user.log._file.name).all("model.speech")
-    assert (first["t"], first["end"], first["text"], first["step"]) == (user.log.at(now), user.log.at(now + 0.5), "Seven", 3)
-    assert (second["t"], second["end"], second["text"], "step" in second) == (user.log.at(now + 1), user.log.at(now + 1.5), "Eight", False)
 
 
 @pytest.mark.container
@@ -138,6 +125,14 @@ def test_the_reference_does_a_task_and_doing_nothing_does_not(tmp_path, task, ag
     assert bool(log.actions()) == done
     assert all(action["requested"]["t"] > log.all("user.word")[len(task.utterance.split()) - 1]["end"] + PAUSE_SECONDS for action in log.actions().values())
     assert not any("cue" in state["value"] for state in log.all("state"))
+
+
+@pytest.mark.container
+def test_a_spoken_answer_is_in_the_log_but_not_in_the_state(tmp_path):
+    assert run(TASKS["cal_party_en"], reference, tmp_path / "log.jsonl")
+    log = eventlog.load(tmp_path / "log.jsonl")
+    assert [speech["text"] for speech in log.all("model.speech")] == ["On the rooftop."]
+    assert not any({"cue", "said"} & state["value"].keys() for state in log.all("state"))
 
 
 @pytest.mark.container

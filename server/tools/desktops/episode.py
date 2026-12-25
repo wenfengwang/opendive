@@ -46,7 +46,7 @@ class User:
         self.task, self.desktop, self.voice, self.clips, self.log, self.over = task, desktop, voice, clips, log, over
         self._lock = threading.Lock()
         self._speaking = True
-        self._finished = 0.0
+        self.quiet_since = 0.0
 
     def talk(self) -> None:
         request, *more = lines(self.task)
@@ -58,10 +58,10 @@ class User:
             self._say(number, line)
 
     def quiet(self) -> Obs | None:
-        """The state of the desktop, or None while the user speaks, is about to, or has finished less than PAUSE_SECONDS ago."""
+        """The state of the desktop, or None while the user speaks or is about to."""
         with self._lock:
             obs = self.desktop.observe()
-            return None if self._speaking or time.monotonic() < self._finished + PAUSE_SECONDS or due(self.task, obs) else obs
+            return None if self._speaking or due(self.task, obs) else obs
 
     def _begins(self) -> bool:
         with self._lock:
@@ -84,7 +84,7 @@ class User:
         with self._lock:
             if number:
                 self.desktop.annotate(cue=number)
-            self._speaking, self._finished = False, time.monotonic()
+            self._speaking, self.quiet_since = False, time.monotonic()
 
 
 @dataclass(frozen=True)
@@ -102,11 +102,6 @@ class Session:
     log: Recorder
     over: threading.Event
 
-    def say(self, text: str, t: float, end: float, *, step: int | None = None) -> None:
-        """Logs what the agent says aloud between two monotonic times, and lets the checker know."""
-        self.log.write("model.speech", self.log.at(t), end=self.log.at(end), text=text, **({} if step is None else {"step": step}))
-        self.desktop.annotate(said=[*self.desktop.observe().state.get("said", ()), text])
-
 
 Agent = Callable[[Session], None]
 
@@ -121,7 +116,7 @@ def reference(session: Session) -> None:
     plan = [*task.plan]
     while not over.wait(LOOK_SECONDS):
         obs = user.quiet()
-        if obs is None:
+        if obs is None or time.monotonic() < user.quiet_since + PAUSE_SECONDS:
             continue
         if said(obs) == len(task.cues()) and task.done(obs):
             return
@@ -129,7 +124,9 @@ def reference(session: Session) -> None:
         if not wanted:
             continue
         if isinstance(wanted[0], Say):
-            session.say(wanted[0].text, now := time.monotonic(), now)
+            now = session.log.at(time.monotonic())
+            session.log.write("model.speech", now, end=now, text=wanted[0].text)
+            desktop.annotate(said=[*obs.state.get("said", ()), wanted[0].text])
         elif command := to_command(wanted[0], obs):
             action = desktop.send(command)
             while action.open and not over.wait(LOOK_SECONDS):
