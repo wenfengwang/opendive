@@ -1,0 +1,48 @@
+{"id": "en-01", "lang": "en", "split": "test", "text": "Open the [pause 0.7] uh, the display settings and make the text a bit bigger."}
+{"id": "en-02", "lang": "en", "split": "test", "text": "Rename this file to [correct March budget | no wait, | April budget], then close it."}
+{"id": "en-03", "lang": "en", "split": "test", "text": "Okay so, [repeat I] want the blue one. [correct Not the second row | sorry, | the third row]."}
+{"id": "en-04", "lang": "en", "split": "test", "text": "Um, can you scroll down a bit? [pause 1.2] Yeah, right there. Click the little gear next to Wi-Fi."}
+{"id": "en-05", "lang": "en", "split": "test", "text": "[distance 2.5] Hey, turn the volume down. [pause 0.6] A bit more. Okay, that's good."}
+{"id": "en-06", "lang": "en", "split": "test", "text": "[noise cafe 12] Reply to Sam and say I'm running, like, [pause 0.5] ten minutes late."}
+{"id": "en-07", "lang": "en", "split": "test", "text": "Put the meeting on [correct Thursday | no, hang on, | Friday] at, um, [pause 0.9] three thirty."}
+{"id": "en-08", "lang": "en", "split": "test", "text": "Close all the tabs except [aside Yeah, I'll be there in two minutes.] the one with the map."}
+{"id": "en-09", "lang": "en", "split": "test", "text": "Find the invoice from last month. [other Do you still need the printer?] [aside No, go ahead.] Okay, the one from the, uh, plumber, and print it."}
+{"id": "en-10", "lang": "en", "split": "test", "text": "[repeat Can you] go back a page? I didn't get to read that."}
+{"id": "en-11", "lang": "en", "split": "test", "text": "Click the second link, [pause 0.5] the one that says, um, pricing."}
+{"id": "en-12", "lang": "en", "split": "test", "text": "Type hi Laura, thanks for the photos, [pause 1.5] and then put a smiley at the end."}
+{"id": "en-13", "lang": "en", "split": "test", "text": "Make a new folder, call it [pause 0.8] I don't know, summer trip, and move these three into it."}
+{"id": "en-14", "lang": "en", "split": "test", "text": "Stop. Stop, stop. That's the wrong window."}
+{"id": "en-15", "lang": "en", "split": "test", "text": "[distance 1.5] [noise office 15] Switch to the other monitor and, uh, [repeat mute the] call for a second."}
+{"id": "en-16", "lang": "en", "split": "test", "text": "Look up flights to Denver, [correct leaving Monday | actually, | leaving Tuesday morning], and just show me the nonstop ones."}
+{"id": "en-17", "lang": "en", "split": "test", "text": "Zoom in. [pause 0.7] More. [pause 0.7] More. [pause 0.4] Okay, stop there."}
+{"id": "en-18", "lang": "en", "split": "test", "text": "[repeat What's the] total in that column? The one on the far right."}
+{"id": "en-19", "lang": "en", "split": "test", "text": "Drag the photo of the dog, [pause 0.4] no, the brown dog, over to the left side."}
+{"id": "en-20", "lang": "en", "split": "test", "text": "Turn on dark mode, and if there's a setting for the, uh, keyboard light, dim that too."}
+{"id": "en-21", "lang": "en", "split": "test", "text": "[noise room 25] Play something quiet. [pause 0.8] Not that one. [pause 0.5] Yeah, that's fine."}
+{"id": "en-22", "lang": "en", "split": "test", "text": "Copy the address from the email and paste it into, [pause 0.6] what's it called, the maps app."}
+{"id": "en-23", "lang": "en", "split": "test", "text": "Send it to Priya. [other Is that the final version?] [aside I think so.] Yeah, send it, and copy me."}
+{"id": "en-24", "lang": "en", "split": "test", "text": "Set a timer for [correct fifteen | no, | twenty] minutes, and, um, remind me to check the oven."}
+{"id": "zh-01", "lang": "zh", "split": "test", "text": "帮我把那个，[pause 0.6]呃，屏幕亮度调低一点，有点刺眼。"}
+{"id": "zh-02", "lang": "zh", "split": "test", "text": "把这份文件发给[correct 小王 | 啊不对， | 小李]，让他今天看一下。"}
+{"id": "zh-03", "lang": "zh", "split": "test", "text": "[repeat 我想]把第三行那个，[pause 0.5]就是标红的那个，删掉。"}
+{"id": "zh-04", "lang": "zh", "split": "test", "text": "你先往下翻，再翻，再翻一点，[pause 0.4]好，停，就点这个。"}
+{"id": "zh-05", "lang": "zh", "split": "test", "text": "[distance 2.5]声音太大了，关小一点。[pause 0.7]再小一点。行，可以了。"}
+{"id": "zh-06", "lang": "zh", "split": "test", "text": "[noise cafe 12]给我妈回个微信，说我[pause 0.5]大概七点到家，让她别等我吃饭。"}
+{"id": "zh-07", "lang": "zh", "split": "test", "text": "会议改到[correct 周四下午 | 不是，等一下， | 周五上午]，十点，别的不用动。"}
+{"id": "zh-08", "lang": "zh", "split": "test", "text": "把这几张照片[aside 马上马上，两分钟。]呃，都放到那个旅行的文件夹里。"}
+{"id": "zh-09", "lang": "zh", "split": "test", "text": "帮我找一下上个月的发票。[other 会议室你还用吗？][aside 不用了，你用吧。]嗯，就是水电费那张，打印出来。"}
+{"id": "zh-10", "lang": "zh", "split": "test", "text": "哎，[repeat 你别]关那个窗口，我还没看完呢。"}
+{"id": "zh-11", "lang": "zh", "split": "test", "text": "点一下右上角那个，[pause 0.6]那个三个点的，对，然后选导出。"}
+{"id": "zh-12", "lang": "zh", "split": "test", "text": "在搜索框里输，[pause 0.8]嗯，周末去哪儿玩，然后回车。"}
+{"id": "zh-13", "lang": "zh", "split": "test", "text": "新建一个文件夹，名字就叫[pause 0.9]算了，就叫资料吧。"}
+{"id": "zh-14", "lang": "zh", "split": "test", "text": "停停停，不是这个，退回去。"}
+{"id": "zh-15", "lang": "zh", "split": "test", "text": "[distance 1.5][noise office 15]把麦克风关一下，[repeat 那个]会议里的，不是系统的。"}
+{"id": "zh-16", "lang": "zh", "split": "test", "text": "查一下明天去杭州的高铁，[correct 上午的 | 算了， | 下午的吧]，要二等座。"}
+{"id": "zh-17", "lang": "zh", "split": "test", "text": "放大。[pause 0.7]再大一点。[pause 0.6]哎，过了过了，回来一点。"}
+{"id": "zh-18", "lang": "zh", "split": "test", "text": "这一列加起来[repeat 一共是]多少？最右边那列。"}
+{"id": "zh-19", "lang": "zh", "split": "test", "text": "把左边那张图拖到，[pause 0.5]拖到第二页最下面去。"}
+{"id": "zh-20", "lang": "zh", "split": "test", "text": "字太小了看不清，[pause 0.4]你给我调大两号，标题不用动。"}
+{"id": "zh-21", "lang": "zh", "split": "test", "text": "[noise room 25]放点音乐吧，安静点的。[pause 0.8]不要这个，换一首。"}
+{"id": "zh-22", "lang": "zh", "split": "test", "text": "把Chrome打开，然后[pause 0.5]呃，上次看的那个网页还在吗？"}
+{"id": "zh-23", "lang": "zh", "split": "test", "text": "发给张老师。[other 这是最终版吗？][aside 应该是。]对，发吧，顺便抄送我一份。"}
+{"id": "zh-24", "lang": "zh", "split": "test", "text": "定个闹钟，[correct 六点半 | 不行不行，太早了， | 七点十分]的，工作日都响。"}

@@ -261,7 +261,7 @@ history.observe(Unit(audio=sound, result=Result("succeeded")))
 history.generated(token_ids)
 ```
 
-- **Data** is a list of `Unit` and `Reply` pairs. Don't store tokens or write them by hand.
+- **Data** is a list of `Unit` and `Reply` pairs, stored in [session files](session-file.md). Don't store tokens or write them by hand.
 - **Training** calls `answer` and reads `history.ids` and `history.labels`. Each span names its part, so the loss can be split: `listen` is waiting, the first token of `action` is the start of an action, and `speech` is speech. `codec.read_action` tells a click from typing.
 - **Serving** feeds the spans that `observe` returns, lets the model write, and passes its tokens to `generated`, with `sent=False` if the action was not sent. `to_commands` and `to_result` translate for the desktop.
 - **Evaluation** gets a `Reply` back from `codec.read_reply`.

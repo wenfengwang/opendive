@@ -1,4 +1,5 @@
 import importlib.util
+import math
 import os
 import threading
 from pathlib import Path
@@ -12,6 +13,7 @@ MODELS = {"clone": "Qwen/Qwen3-TTS-12Hz-1.7B-Base", "custom": "Qwen/Qwen3-TTS-12
 LANGUAGES = {"en": "English", "zh": "Chinese"}
 REFS = Path(__file__).parents[1] / "refs"
 TOKENS_PER_SECOND = 12.5
+REF_RATE = 24_000
 
 
 def available() -> bool:
@@ -33,6 +35,11 @@ class Engine:
         self._prompts: dict = {}
         self._lock = threading.Lock()
 
+    @staticmethod
+    def time_limit(text: str, lang: str) -> float:
+        """Seconds that are more than enough to say this text."""
+        return 3 + (0.35 if lang == "zh" else 0.1) * len(text)
+
     def _model(self, mode: str):
         if mode not in self._models:
             import torch
@@ -46,8 +53,8 @@ class Engine:
     def _prompt(self, spec: VoiceSpec):
         ref = spec.params["ref"]
         if ref not in self._prompts:
-            audio = au.load(REFS / ref)
-            self._prompts[ref] = self._model("clone").create_voice_clone_prompt(ref_audio=(audio, au.RATE), ref_text=spec.params["ref_text"])
+            audio = au.load(REFS / ref, REF_RATE)
+            self._prompts[ref] = self._model("clone").create_voice_clone_prompt(ref_audio=(audio, REF_RATE), ref_text=spec.params["ref_text"])
         return self._prompts[ref]
 
     def render(self, spec: VoiceSpec, text: str, rate: float, emotion: str | None) -> np.ndarray:
@@ -58,8 +65,7 @@ class Engine:
 
         mode = spec.params.get("mode", "clone")
         languages = [LANGUAGES[spec.lang]] * len(texts)
-        per_unit = 0.35 if spec.lang == "zh" else 0.1
-        limit = {"max_new_tokens": int(TOKENS_PER_SECOND * (3 + per_unit * max(map(len, texts))))}
+        limit = {"max_new_tokens": int(TOKENS_PER_SECOND * max(self.time_limit(t, spec.lang) for t in texts))}
         with self._lock:
             torch.manual_seed(spec.params.get("seed", 0))
             if mode == "clone":
@@ -69,4 +75,15 @@ class Engine:
                 wavs, sr = self._model("custom").generate_custom_voice(text=texts, language=languages, speaker=[spec.params["speaker"]] * n, instruct=[spec.params.get("instruct", "")] * n, **limit)
             else:
                 wavs, sr = self._model("design").generate_voice_design(text=texts, language=languages, instruct=[spec.params["instruct"]] * len(texts), **limit)
+        return [au.resample(np.asarray(w, dtype=np.float32), sr) for w in wavs]
+
+    def render_voices(self, specs: list[VoiceSpec], texts: list[str], seed: int) -> list[np.ndarray]:
+        """Clones each text in its own voice, all in one batch. Speech that is cut off is longer than its time_limit."""
+        import torch
+
+        tokens = math.ceil(TOKENS_PER_SECOND * max(self.time_limit(t, s.lang) for t, s in zip(texts, specs))) + 1
+        with self._lock:
+            torch.manual_seed(seed)
+            prompts = [self._prompt(s)[0] for s in specs]
+            wavs, sr = self._model("clone").generate_voice_clone(text=texts, language=[LANGUAGES[s.lang] for s in specs], voice_clone_prompt=prompts, max_new_tokens=tokens)
         return [au.resample(np.asarray(w, dtype=np.float32), sr) for w in wavs]
