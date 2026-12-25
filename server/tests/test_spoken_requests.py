@@ -1,17 +1,33 @@
 import hashlib
 import io
+import json
+import random
 import tarfile
 from types import SimpleNamespace
 
 import numpy as np
 import pytest
+from test_voices import assets as one_room  # noqa: F401
 
 from voices import audio as au
 from voices import people
+from voices.acoustics import Assets, record
 from voices.align import WordAligner, settle
 from voices.request import RequestError, parse
 
 RATE = au.RATE
+TRAIN_ROOM, TEST_ROOM = "Room001", "Room002"
+
+
+@pytest.fixture
+def assets(one_room):  # noqa: F811
+    index = json.loads((one_room / "index.json").read_text())
+    for r in index["rirs"][:]:
+        au.write_wav(one_room / f"test-{r['path']}", au.load(one_room / r["path"]) ** 3)
+        index["rirs"].append(r | {"path": f"test-{r['path']}", "room": TEST_ROOM})
+        r["room"] = TRAIN_ROOM
+    (one_room / "index.json").write_text(json.dumps(index))
+    return one_room
 
 
 def spoken(request):
@@ -119,3 +135,38 @@ def test_times_are_averaged_over_shifted_copies_of_the_clip():
     clip = tones(truth, 1.0)
     assert np.allclose(aligner([clip], [["one", "two"]], ["en"])[0], truth, atol=0.012)
     assert aligner([clip], [["one", "three"]], ["en"]) == [None]
+
+
+def level(x, a=0.0, b=None):
+    part = x[round(a * RATE) : None if b is None else round(b * RATE)]
+    return 20 * np.log10(np.sqrt(np.mean(np.square(part, dtype=np.float64))))
+
+
+def test_distance_noise_and_a_second_person_change_what_the_microphone_hears(assets):
+    voice, silence = tones([(0.5, 1.5)], 2.0), np.zeros(2 * RATE, np.float32)
+
+    def heard(user=voice, other=None, distance=None, noise=None, seed=1):
+        return record(user, other, distance, noise, "test", random.Random(seed), random.Random(seed), assets)
+
+    close = heard()
+    assert -27 < level(close, 0.6, 1.4) < -25 and -61 < level(close, 0, 0.4) < -59
+    assert np.array_equal(close, heard()) and np.max(np.abs(close)) <= 1
+    assert level(close, 0.6, 1.4) - level(heard(distance=2.0), 0.6, 1.4) > 8
+    noisy = heard(noise=("cafe", 10.0))
+    assert 8 < level(noisy, 0.6, 1.4) - level(noisy, 0, 0.4) < 12
+    both = heard(user=tones([(0.2, 0.8)], 2.0), other=tones([(1.2, 1.8)], 2.0))
+    assert 6 < level(both, 0.3, 0.7) - level(both, 1.3, 1.7) < 20
+    assert len(heard(user=silence + voice, distance=1.0)) == len(voice)
+
+
+def test_training_and_test_share_no_room_and_no_part_of_a_noise_recording(assets):
+    bank = Assets(assets)
+    train, test = ({bank.rir(d, random.Random(seed), split).tobytes() for d in (0.5, 1.0, 3.0) for seed in range(5)} for split in ("train", "test"))
+    assert len(train) == len(test) == 3 and not train & test
+    for kind in ("room", "office", "cafe"):
+        whole = au.load(assets / f"{kind}.wav")
+        edge = len(whole) * 4 // 5
+        for split, part in (("train", whole[:edge]), ("test", whole[edge:])):
+            for seed in range(20):
+                heard = bank.noise(kind, 800, random.Random(seed), split)
+                assert any(np.array_equal(heard, part[i : i + 800]) for i in np.flatnonzero(part == heard[0]))

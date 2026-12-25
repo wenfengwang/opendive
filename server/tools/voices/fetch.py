@@ -25,6 +25,8 @@ SLR28 = "https://www.openslr.org/resources/28/rirs_noises.zip"
 DEMAND = "https://zenodo.org/records/1227121/files/{name}_16k.zip?download=1"
 NOISES = {"DLIVING": "room", "OOFFICE": "office", "OMEETING": "office", "PCAFETER": "cafe", "PRESTO": "cafe"}
 SOUND_SPEED = 343.0
+ROOM_SOURCE = {"name": "RIRS_NOISES", "version": "OpenSLR 28", "license": "Apache-2.0"}
+NOISE_SOURCE = {"name": "DEMAND", "version": "Zenodo 1227121", "license": "CC-BY-SA-3.0"}
 
 
 def download(url: str, path: Path) -> Path:
