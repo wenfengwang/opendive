@@ -72,13 +72,15 @@ The desktops and the model are two processes that talk over a socket file. Loadi
 python -m native_eval run runs/first/link runs/first/tasks form_send_en shop_add_en --clips CLIPS
 # The model, in another terminal. It takes up to 28 GB of GPU memory.
 python -m native_eval model "$MODEL_DIR" runs/first/link --checkpoint runs/first/final
+# Or for two runs at once, each with a socket file of its own.
+python -m native_eval model "$MODEL_DIR" runs/a/link runs/b/link --checkpoint runs/first/final --realtime
 ```
 
 - `CLIPS` has the user's lines as speech. The [desktops' README](tools/desktops/README.md#run-a-task-with-a-user-who-speaks) shows how to make them.
 - Without names, all tasks run. A task ends when the model says so or after `--limit` seconds, 120 by default. The same command goes on after a stop.
 - `tasks/` gets a folder for each task with its event log, the screens the model was given and `result.json`.
 - A model that falls behind takes the missed seconds one after the other. `behind` in the result is the longest delay in seconds. On a GPU that also does other work it is higher, and the model may fail for that reason alone.
-- [`native/stream.py`](src/sd_server/native/stream.py) runs the model. It is the reference for what the model sees and writes, and it isn't built for speed. With `--realtime` the [real-time service](../docs/serving.md) runs it instead. That one needs an environment of its own and up to 34 GB.
+- [`native/stream.py`](src/sd_server/native/stream.py) runs the model. It is the reference for what the model sees and writes, and it isn't built for speed. With `--realtime` the [real-time service](../docs/serving.md) runs it instead, for one run or for several at once. It needs an environment of its own, up to 34 GB for the first run and 6 GB for each further one.
 
 ### Closed-loop desktop evaluation
 
