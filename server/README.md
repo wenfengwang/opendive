@@ -100,6 +100,7 @@ python -m realtime_cost score runs/cost/tasks
 ```
 
 - [`first_batch.tsv`](tools/realtime_cost/first_batch.tsv) has the tasks in the order they run and the number of actions of the reference solution. A run is over when the model says it has finished, after three times as many actions (at least 6, at most 24), after three answers in a row without an action, or in live after ten seconds without one.
+- `--task` runs other tasks than the first batch, among them those of [`process_scoring`](tools/process_scoring/README.md), in which the user goes on talking while the model works.
 - To use several GPUs, start one pair for each, all with the same folder for the tasks and a socket file of their own. Together they do every run once. A run that was interrupted starts again.
 - Compare live runs only if the model kept up: `seconds late` in the scores should stay under one second. That takes a GPU and CPU cores that nothing else uses, and for a trained model one session per GPU.
 - The scores come with 95% intervals. What the application's own state is at the end decides, also after a limit. A crash counts as not done.

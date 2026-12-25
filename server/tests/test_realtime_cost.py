@@ -15,6 +15,7 @@ from sd_server.native.stream import Step
 from test_native_format import ByteTokenizer
 
 from desktops.voice import RATE, Clip
+from process_scoring.tasks import TASKS as TALKING
 from realtime_cost.__main__ import claimed, known_tasks, most_actions, reference
 from realtime_cost.ask import CONDITIONS, DONE, IMAGE, OPEN_THOUGHT, RULES, SOUND, messages, read, split_thought, written_actions
 from realtime_cost.episodes import LIVE_LIMIT_SECONDS, WAIT_SECONDS, Ending, in_real_time, off_by, one_at_a_time, trained
@@ -230,6 +231,10 @@ def test_the_first_batch_fits_every_condition():
     assert not any(task.cues() or task.window_ms or {"answer", "timed", "live"} & {*task.tags} for task in chosen.values())
     assert {name for name, actions in reference().items() if actions == 1} >= {"mail_star_en", "ceiling1-freight-single-zh"}
     assert [most_actions(name) for name in ("mail_star_en", "mail_reply_en", "x_order_mail_en", "table_bulk_delete_en")] == [6, 3 * reference()["mail_reply_en"], 24, 12]
+
+
+def test_the_tasks_in_which_the_user_goes_on_talking_can_run_too():
+    assert known_tasks().keys() >= TALKING.keys()
 
 
 def test_a_live_run_is_over_after_ten_seconds_in_which_nothing_happened():

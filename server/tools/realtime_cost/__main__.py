@@ -32,11 +32,12 @@ def known_tasks() -> dict[str, Any]:
     from ceiling.cases import cases, fingerprint
     from ceiling.inputs import LOCK
     from closed_loop.tasks import TASKS
+    from process_scoring.tasks import TASKS as TALKING
 
     suite = cases()
     if fingerprint(suite) != LOCK:
         raise RuntimeError("the locked tasks have changed")
-    return {**TASKS, **{case.task.id: case.task for case in suite}}
+    return {**TASKS, **TALKING, **{case.task.id: case.task for case in suite}}
 
 
 def model(args: argparse.Namespace) -> None:
