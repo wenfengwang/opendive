@@ -1,8 +1,9 @@
 """What the model sees and what it writes, as tokens. The rules are in docs/design/model-format.md."""
 
 import json
-from collections.abc import Hashable, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from collections.abc import Callable, Hashable, Iterable, Mapping, Sequence
+from dataclasses import asdict, dataclass
+from pathlib import Path
 from typing import Any, Literal, Protocol, get_args
 
 from ..protocol import RESULT_CODE, RESULT_STATUSES
@@ -84,12 +85,19 @@ class Settings:
 
     @property
     def max_output(self) -> int:
-        """Think and action with their two marks, speech with one, then the two closing tokens."""
-        return self.max_think + 2 + self.max_action + 2 + self.max_speech + 1 + 2
+        """Think and action with their two marks, speech with one, then the closing token. The program adds </unit>."""
+        return self.max_think + 2 + self.max_action + 2 + self.max_speech + 1 + 1
 
     def unit_at(self, seconds: float) -> int:
         """The unit that contains this moment."""
         return round(seconds * 1_000_000) // round(self.unit_seconds * 1_000_000)
+
+    def save(self, checkpoint: Path) -> None:
+        (checkpoint / "format.json").write_text(json.dumps(asdict(self), indent=2) + "\n")
+
+    @classmethod
+    def load(cls, checkpoint: Path) -> "Settings":
+        return cls(**json.loads((checkpoint / "format.json").read_text()))
 
 
 @dataclass(frozen=True)
@@ -402,7 +410,7 @@ class History:
         _require(unit.result is None or self.action != "none", "a result needs an open action")
         added = self.codec.encode_unit(unit)
         settings = self.codec.settings
-        _require(sum(len(s.ids) for s in (*self.spans, *added)) + settings.max_output <= settings.context, "context is full")
+        _require(sum(len(s.ids) for s in (*self.spans, *added)) + settings.max_output + 1 <= settings.context, "context is full")
         if unit.result is not None:
             self.action = "none"
         self._answered = False
@@ -440,6 +448,79 @@ class History:
             return "interrupted"
         _require(self.action == "none", "the last action has no result yet")
         return "none" if isinstance(action, Status) else "open"
+
+
+class Writer:
+    """Takes the model's choices for one unit, token by token, and keeps them within the grammar.
+
+    ids is what belongs in the model's context. It can get shorter again: a part that can't be used is taken out.
+    send gets an action as soon as it is complete and says whether it left. If not, the action is taken out as well.
+    """
+
+    def __init__(self, history: History, send: Callable[[Action], bool]):
+        settings = history.codec.settings
+        self.ids: list[int] = []
+        self.done = False
+        self.problem: str | None = None
+        self._history, self._send = history, send
+        self._names = {i: name for name, i in history.codec._id.items()}
+        self._limits = {THINK: settings.max_think, ACTION: settings.max_action + 1, SPEAK: settings.max_speech}
+        self._next = (THINK, LISTEN, ACTION, SPEAK)
+        self._part: str | None = None
+        self._start = 0
+        self._ending = LISTEN
+
+    def add(self, token: int) -> None:
+        if self.done:
+            raise RuntimeError("the unit is complete")
+        name, text = self._names.get(token), token not in self._history.codec.controls
+        if self._part is None:
+            if name not in self._next or name in (LISTEN, REPLY_END):
+                self._close(name in self._next)
+                return
+            self._part, self._start = name, len(self.ids)
+            self.ids.append(token)
+            return
+        if text:
+            self.ids.append(token)
+        size = len(self.ids) - self._start - 1
+        if text and size < self._limits[self._part]:
+            return
+        part, self._part = self._part, None
+        if part == ACTION:
+            self.problem = self._offer(token) if name == ACTION_END else "the action is not complete"
+            if self.problem:
+                del self.ids[self._start:]
+                self._close()
+                return
+            self.ids.append(token)
+            self._next, self._ending = (SPEAK, REPLY_END), REPLY_END
+            return
+        if not size:
+            del self.ids[self._start:]
+        elif part == THINK:
+            self.ids.append(self._history.codec._id[THINK_END])
+        else:
+            self._ending = REPLY_END
+            if name == SPEECH_END:
+                self.ids.append(token)
+        self._next = (LISTEN, ACTION, SPEAK)
+        if part == SPEAK or not text and name != THINK_END:
+            self._close(text or name in (SPEECH_END, REPLY_END))
+
+    def _offer(self, closing: int) -> str | None:
+        try:
+            action = self._history.codec.read_action(Span("action", (*self.ids[self._start:], closing)))
+            self._history._after(action)
+        except ValueError as error:
+            return str(error)
+        return None if self._send(action) else "the action was not sent"
+
+    def _close(self, expected: bool = True) -> None:
+        if not expected:
+            self.problem = "a token that does not belong there"
+        self.ids.append(self._history.codec._id[self._ending])
+        self.done = True
 
 
 class ScreenTimer:
