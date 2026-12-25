@@ -66,16 +66,16 @@ def test_the_session_in_the_spec_is_one_of_the_examples():
 
 def test_replay_gives_what_history_takes():
     stored = next(read(EXAMPLES / "train.jsonl"))
-    pairs = list(replay(stored, EXAMPLES, Settings(), lambda path: (path.name, "tile")))
+    pairs = list(replay(stored, EXAMPLES, Settings(), lambda path: ((path.name,), ("tile",))))
     sound = [unit.audio for unit, *_ in pairs]
     assert all(learn for *_, learn in pairs)
     assert [(replace(unit, audio=None), reply) for unit, reply, _ in pairs] == [
-        (Unit(views=("search.png", "tile")), Reply()),
+        (Unit(views=(("search.png",), ("tile",))), Reply()),
         (Unit(), Reply("The search box is at the top.", Click((555, 118)), "Looking for trains.", True)),
         (Unit(result=DONE), Reply(action=TypeText("trains to Oslo"))),
-        (Unit(views=("search-typed.png", "tile"), result=DONE), Reply(action=Press("enter"))),
+        (Unit(views=(("search-typed.png",), ("tile",)), result=DONE), Reply(action=Press("enter"))),
         (Unit(result=DONE), Reply()),
-        (Unit(views=("page-1.png", "tile")), Reply(action=Status("finish"), speech="Here are the trains.", speech_ends=True)),
+        (Unit(views=(("page-1.png",), ("tile",))), Reply(action=Status("finish"), speech="Here are the trains.", speech_ends=True)),
     ]
     assert np.array_equal(sound, read_audio(stored, EXAMPLES))
 
@@ -99,8 +99,8 @@ def test_silence_follows_the_end_of_the_recording(tmp_path):
 def test_a_screen_is_sent_again_when_it_has_not_changed_for_a_while(tmp_path):
     record(tmp_path / "s.wav", [])
     units = (StoredUnit("a.png"), StoredUnit(), StoredUnit("b.png"), StoredUnit("b.png"), *[StoredUnit()] * 10)
-    sent = [unit.views for unit, *_ in replay(session("s", units=units), tmp_path, Settings(), lambda path: (path.name,))]
-    assert {k: views for k, views in enumerate(sent) if views} == {0: ("a.png",), 2: ("b.png",), 12: ("b.png",)}
+    sent = [unit.views for unit, *_ in replay(session("s", units=units), tmp_path, Settings(), lambda path: ((path.name,),))]
+    assert {k: views for k, views in enumerate(sent) if views} == {0: (("a.png",),), 2: (("b.png",),), 12: (("b.png",),)}
 
 
 def test_a_broken_line_is_named(tmp_path):
