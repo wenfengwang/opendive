@@ -1,0 +1,252 @@
+# What the open-weight model is asked for. Names in braces are filled in by contents.py and requests.py.
+
+[en]
+found_event = """A message:
+"{message}"
+
+When is this, according to the message: {title}? `day` as MM-DD, `start` and `end` in 24-hour time."""
+found_number = """A message:
+"{message}"
+
+According to this message, which number belongs in a table for {label} in {period}? If the message names an old and a new one, the new one."""
+found_buy = """A message:
+"{message}"
+
+How many of the {word} by {brand} does the sender want?"""
+write = """You invent everyday content for made-up people: their mail, calendar, chats, shopping and tables. It has to read like the real thing, \
+written by many different people: different lengths, moods and habits, concrete details, no filler. Every company, shop, brand, app, bank, airline, paper and \
+person is invented: not one name that exists. No placeholders in brackets, no emojis, no markdown. Answer only with the JSON that was asked for."""
+
+again = "\n\nEarlier tries were thrown away because of this: {why}. Do not repeat it."
+
+real = """Which of these are names of real, well-known companies, shops, brands or products? Copy those into `real`, exactly as written. Leave out ordinary words and names \
+you have never heard of.
+
+{names}"""
+
+lives = """List {n} different people who use a computer for part of their day. Mix ages, trades, small and large workplaces, and countries where people write \
+English. For each: `job`, `workplace` (an invented name and what it is), `city` (a real city or town) and `interests` (two private ones). No two alike."""
+
+cast = """Invent the people and things around one person.
+The person: {job}. Workplace: {workplace}. Lives in {city}. In private: {interests}.
+
+`people`: exactly 13. The first is the person. The first names have to start with these letters, in this order: {letters}. Use names that fit the place, all \
+different, no two first names or last names alike. `mailbox` is the part of the mail address before the @. `role` is what they do or how they know the person, \
+in 1 to 4 words. `side` is "work" for colleagues (numbers 2 to 8), "outside" for customers, suppliers or advisers (9 and 10), and "private" for friends and family (11 to 13).
+`company`: `name` of the workplace, short, and its mail `domain`.
+`street`: a street address in the city, with the postcode last.
+`senders`: 9 invented organizations that send the person automatic mail, such as shops, a bank, travel, newsletters, clubs or tools for work: `name`, `mailbox`, `domain`, and \
+`what` they write about in a few words.
+`spam`: 2 senders of obvious spam: `name`, `mailbox`, `domain`.
+`labels`: 5 labels the person sorts mail with, one or two words each.
+`calendars`: 2 more calendars the person keeps next to the ones for work and private things, one or two words each.
+`channels`: 4 chat channels at work: `name` (one lowercase word), `topic` (up to 8 words).
+`networks`: 7 names of Wi-Fi networks nearby, the first is the one at home.
+`banners`: 3 short lines from the front page of an online shop, up to 7 words each."""
+
+events = """The calendar of {me}, {about}. Today is {today}.
+
+Fill in these slots:
+{slots}
+
+People: {people}.
+
+`events`, one per slot and in this order: `title` as {first} would write it, 2 to 6 words. `place`, or "" where none is needed. `guests`, 0 to 3 names from the \
+list, only for work. `notes`, "" for most. The titles have to differ clearly, and a title says nothing about the day or the time.
+`new`: {new} more appointments that are not in the calendar yet, where {first} has to be somewhere or talk to somebody at a set time, such as a visit, a lesson, a repair, a \
+talk or a dinner. Somebody will tell {first} about them. `title` (2 to 5 words that say what it is), `place`, and `by`, a name from the list."""
+
+mail = """Write {n} mails to {me}, {about}. Today is {today}.
+
+{slots}
+
+`mails`, one per number and in this order: `subject`, up to 9 words. `body`, 1 to 6 sentences, with a greeting and a name where that writer would use them, and \
+a line break between paragraphs. Automatic mail looks automatic. `file`: the name of a file that comes with it, or "" for most. `label`: the one label {first} would give it, or "" if none fits: {labels}. What a mail has to say comes \
+up in the writer's own words and only once; numbers, days, times and names stay exactly as given. The program shows who sent a mail and when, so no mail says when it was \
+written. Only mails from {me} are signed {first}. No two mails about the same thing."""
+
+chat = """Write the messages in the chat program of {me}, {about}. Today is {today}.
+
+{slots}
+
+`texts`, one per number and in this order: `who` sends it, and the `text`, one message of 2 to 25 words, the way that person types at work or to a friend. Messages of one \
+conversation follow on from each other, or start something new. The program shows the name and the time next to each message, so the text never repeats them. What a \
+message has to say comes up in the writer's own words; numbers, days, times and names stay exactly as given."""
+
+notes = """{me}, {about}, keeps a calendar and answers in the chat at work. Today is {today}. Write what {first} would write.
+
+`plans`: 12 appointments of {first}'s own, for work and private life, as short titles of 2 to 5 words. They say what it is, never when: no day, no weekend, no time, no digit. \
+`start` and `minutes`: when on a day such a thing usually begins, and how long it takes.
+`titles`: a better title for each of these events, in this order, 2 to 5 words:
+{titled}
+`notes`: something to remember for each of these events, in this order, 3 to 9 words, without digits:
+{noted}
+`answers`: a short answer to each of these messages, in this order, 2 to 9 words, plain and concrete, without digits:
+{asked}"""
+
+arriving = """While {me}, {about}, works at the computer, new mail and new messages come in. Today is {today}.
+
+`mails`: 3 mails nobody was waiting for, from three invented organizations that have not written before, such as a newsletter, a club, a shop or a service: `name`, `mailbox`, `domain`, `subject` \
+(up to 8 words) and `body` (1 to 3 sentences). These have written already: {senders}.
+`texts`, one per number and in this order: `who` sends it, and the `text`, one message of 2 to 18 words that starts something new, the way that person types.
+{slots}"""
+photos = """The photo library of {me}, {about}. In private: {interests}. Today is {today}.
+
+`albums`: the names of 5 albums, 1 to 3 words each, such as a trip, a hobby, a pet, a person or an occasion.
+`photos`: 20 photos. `scene` is what the photo shows, one of: {scenes}. `title` is what {first} calls it: 2 to 5 words that fit the scene, all different, without digits. `album` is the \
+number (1 to 5) of the album where it belongs."""
+message_in = "{n}. {who}, to everybody in the channel {name} ({topic})"
+message_to = "{n}. {who}, only to the person at the computer"
+
+shop = """Invent products for an online shop. Kinds, with the word people search for:
+{kinds}
+
+`kinds`, one per number and in this order, each with {n} `products`: `brand` (an invented one-word name, all different), `title` (starts with the brand, contains the search word, \
+4 to 9 words, with a detail such as the size, the material or the number in the pack), `price` in dollars, `colors` (0, or 2 to 4 names), and `sizes` (only for shoes: 4 or 5 sizes; \
+otherwise empty). Products of one kind differ clearly from each other, and no brand appears under two numbers. These brands are taken: {before}."""
+
+sheet = """Invent a spreadsheet that {me}, {about}, keeps for work or at home. Not a department budget.
+
+`title`: the name of the file, 2 or 3 words.
+`first`: a table of numbers. `name` of the sheet (one word), `corner` (what the rows are, one word), `periods` (3 short column heads, such as months or places), `total` (head of a last column with \
+the sum), `rows` (exactly 8, each with a `label` of one to three words and 3 `numbers`), `sum` (the word in front of the bottom line).
+`second`: a list. `name` of the sheet (one word), `heads` (exactly 5 column heads), `rows` (exactly 9 rows of 5 cells). The first column holds names or titles, one column holds numbers without units, one \
+column holds a word that several rows share."""
+
+person = ["asks for a file or a document", "passes on a decision", "says thanks for something concrete", "is not happy about something", "asks a question that needs a short answer", "shares a small piece of news", "reminds of something that is due", "sends a draft and wants comments", "calls something off", "asks for help with something practical", "comes back to an earlier talk", "gives an estimate with a number"]
+machine = ["a receipt with an order number and an amount", "a booking that is confirmed, with a reference", "an issue of the newsletter with three topics", "a notice about the account", "a bill with the amount and the date it is due", "an offer that ends soon", "a parcel or a repair and where it is now", "a summary of the week"]
+from = "{n}. From {who}, sent {when}. {what}."
+to = "{n}. From {me} to {who}, sent {when}. {what}."
+says = "Has to say that {fact}"
+spam = "Obvious spam"
+sent = "Written by {first}: {what}"
+machine_mail = "Automatic mail: {what}"
+event = "{title} is on {day}, {span}{place}"
+at = ", at {place}"
+number = "the {period} number for {label} is {value}"
+buy = "{first} should buy {n} of the {brand} {word}"
+channel = "In the channel {name} ({topic}):"
+direct = "Between {first} and {who}:"
+message = "{n}. {who} (sent {when})"
+question = "one concrete question to the whole channel that a colleague could answer in three words"
+under = "{n}. {who}, as an answer under number {k}"
+
+[zh]
+found_event = """一条消息：
+“{message}”
+
+按这条消息，“{title}”是什么时候？`day` 写成 MM-DD，`start` 和 `end` 用二十四小时制。"""
+found_number = """一条消息：
+“{message}”
+
+按这条消息，表格里“{label}”在{period}那一格应该填几？如果同时提到旧的和新的，答新的。"""
+found_buy = """一条消息：
+“{message}”
+
+发消息的人要几个{brand}的{word}？"""
+write = """你为虚构的人编写日常内容：他们的邮件、日程、聊天、购物和表格。读起来要像真的，像很多不同的人写的：长短、语气和习惯都不一样，有具体细节，没有套话。\
+所有公司、商店、品牌、应用、银行、写字楼和人物都是编出来的，一个真实存在的名字都不能有。不要用括号里的占位文字，不要表情符号，不要 markdown。全部用简体中文写，除非要求用拼音。只回答要求的 JSON。"""
+
+again = "\n\n前几次因为这些问题作废：{why}。不要再犯。"
+
+real = """下面哪些是真实存在、有名的公司、商店、品牌或产品的名字？照原样抄进 `real`。普通的词和你没听说过的名字不要写。
+
+{names}"""
+
+lives = """列出 {n} 个不同的人，他们每天有一部分时间要用电脑。年龄、行业、单位大小、城市都要有变化。每个人写：`job`（职业）、`workplace`（虚构的单位名和它是做什么的）、\
+`city`（真实的城市）、`interests`（两个业余爱好）。不要有两个相似的。"""
+
+cast = """编出一个人身边的人和事物。
+这个人：{job}。单位：{workplace}。住在{city}。业余：{interests}。
+
+`people`：正好 13 个人，第一个是他本人。姓依次是：{letters}。`first` 写名（不带姓，一到两个字），`last` 写姓。名字要自然，互不相同，读音也不要相近。`mailbox` 是邮箱 @ 前面的部分，用拼音小写。\
+`role` 是他们的职务或和他的关系，2 到 8 个字。`side`：同事写 "work"（第 2 到 8 个），客户、供应商、顾问写 "outside"（第 9、10 个），朋友和家人写 "private"（第 11 到 13 个）。
+`company`：单位的简称 `name` 和邮箱域名 `domain`（小写字母）。
+`street`：这个城市里的一个地址，最后是邮政编码。
+`senders`：9 个虚构的机构，会给他发自动邮件，例如商店、银行、出行、订阅刊物、俱乐部、工作用的工具。每个名字都是你新编的一个词加上它是做什么的，像“青禾邮局”“砚山书店”那样；\
+顺丰、京东、招商银行、网易、飞书、钉钉、滴滴、星巴克这类大家都知道的名字一个都不能有。每个写`name`、`mailbox`（小写字母）、`domain`（小写字母）、`what`（几个字说明它们发什么）。
+`spam`：2 个一看就是垃圾邮件的发件人：`name`、`mailbox`、`domain`。
+`labels`：他用来整理邮件的 5 个标签，每个 2 到 4 个字。
+`calendars`：除了工作和个人，他还单独建的 2 个日历，每个 2 到 5 个字。
+`channels`：工作聊天里的 4 个频道：`name`（2 到 4 个字）、`topic`（不超过 15 个字）。
+`networks`：附近 7 个无线网络的名字，用字母和数字，第一个是家里的。
+`banners`：网上商店首页的 3 条短标语，每条不超过 12 个字。"""
+
+events = """这是{me}的日历，{about}。今天是{today}。
+
+给这些时段填上内容：
+{slots}
+
+认识的人：{people}。
+
+`events`：每个时段一条，顺序不变。`title` 按{first}自己会写的样子写，3 到 10 个字。`place` 写地点，不需要就写 ""。`guests` 写 0 到 3 个上面的名字，只用于工作。`notes` 大多写 ""。\
+各条标题要明显不同，标题里不写日期和时间。
+`new`：另外 {new} 个还没进日历的约定，{first}要在定好的时间到场或和人谈，例如看房、上课、维修、讲座、聚餐。之后会有人告诉{first}。`title`（3 到 8 个字，说清是什么事）、`place`、`by`（上面的一个名字）。"""
+
+mail = """写 {n} 封发给{me}的邮件，{about}。今天是{today}。
+
+{slots}
+
+`mails`：每个编号一封，顺序不变。`subject` 不超过 18 个字。`body` 写 1 到 6 句，该称呼、该署名的人就称呼和署名，段落之间换行。机构的自动邮件要像自动邮件。`file` 写随信文件的名字，大多写 ""。`label` 写{first}会给它的一个标签，都不合适就写 ""：{labels}。\
+要求说到的内容要用写信人自己的话说，只说一遍；其中的数字、日期、时间和名字保持原样。软件会显示谁在什么时候发的，所以邮件里不写发信时间。只有{me}自己写的邮件才署{first}的名字。没有两封写同一件事。"""
+
+chat = """写{me}的聊天软件里的消息，{about}。今天是{today}。
+
+{slots}
+
+`texts`：每个编号一条，顺序不变：`who` 是发的人，`text` 是一条 4 到 40 个字的消息，像他平时工作时或和朋友打字那样。同一个对话里的消息要接得上，或者另起一个话题。\
+软件会在消息旁边显示名字和时间，所以文字里不重复。要求说到的内容要用发消息的人自己的话说；其中的数字、日期、时间和名字保持原样。"""
+
+notes = """{me}，{about}，用日历记事，也在工作聊天里回消息。今天是{today}。写{first}自己会写的内容。
+
+`plans`：{first}自己的 12 个约定，工作和生活都有，写成 3 到 8 个字的标题。只写是什么事，不写什么时候：没有日期、周几、周末、时间和数字。`start` 和 `minutes` 写这种事一般几点开始、多长时间。
+`titles`：给下面每个日程换一个更好的标题，顺序不变，3 到 8 个字：
+{titled}
+`notes`：给下面每个日程写一句要记住的事，顺序不变，4 到 15 个字，不用数字：
+{noted}
+`answers`：给下面每条消息写一个简短的回答，顺序不变，2 到 15 个字，说具体的，不用数字：
+{asked}"""
+
+arriving = """{me}（{about}）正在用电脑，这时候来了新邮件和新消息。今天是{today}。
+
+`mails`：3 封没人在等的邮件，来自三个虚构的、以前没有来过信的机构，例如订阅刊物、俱乐部、商店、服务公司：`name`、`mailbox`（小写字母）、`domain`（小写字母）、`subject`（不超过 16 个字）、\
+`body`（1 到 3 句）。这些已经来过信：{senders}。
+`texts`：每个编号一条，顺序不变：`who` 是发的人，`text` 是一条 4 到 30 个字、另起话题的消息，像他平时打字那样。
+{slots}"""
+photos = """{me}（{about}）的照片库。业余：{interests}。今天是{today}。
+
+`albums`：5 个相册的名字，每个 2 到 6 个字，例如一次旅行、一个爱好、一只宠物、一个人、一次活动。
+`photos`：20 张照片。`scene` 是照片里拍的东西，只能从这些里选：{scenes}。`title` 是{first}给照片起的名字，3 到 10 个字，和拍的东西对得上，互不相同，不用数字。`album` 是它该放进第几个相册（1 到 5）。"""
+message_in = "{n}. {who}，发在频道“{name}”（{topic}）里，给所有人"
+message_to = "{n}. {who}，只发给用电脑的人"
+
+shop = """为一家网上商店编商品。种类和大家搜索时用的词：
+{kinds}
+
+`kinds`：每个编号一组，顺序不变，每组 {n} 个 `products`：`brand`（虚构的品牌，2 到 4 个字，互不相同）、`title`（以品牌开头，包含搜索词，一共 8 到 18 个字，带一个细节，例如大小、材质或几件装）、\
+`price`（人民币）、`colors`（没有，或 2 到 4 个颜色名）、`sizes`（只有鞋子才写 4 或 5 个尺码，其他留空）。同一种类的商品要明显不同。这些品牌名不能用：{before}。"""
+
+sheet = """编一份{me}在工作或家里用的表格，{about}。不要写部门预算。
+
+`title`：文件名，3 到 8 个字。
+`first`：一张数字表。`name` 是工作表的名字（2 到 4 个字），`corner` 是第一列的列名（2 到 3 个字），`periods` 是 3 个短列名，例如月份或地点，`total` 是最后一列合计的列名，`rows` 正好 8 行，\
+每行有 `label`（2 到 6 个字）和 3 个 `numbers`，`sum` 是最下面合计行的行名。
+`second`：一张清单。`name` 是工作表的名字（2 到 4 个字），`heads` 正好 5 个列名，`rows` 正好 9 行、每行 5 格。第一列是名字或名称，有一列是不带单位的数字，有一列是几行会重复的词。"""
+
+person = ["要一份文件或资料", "转告一个决定", "为一件具体的事道谢", "对某件事不满意", "问一个简短就能回答的问题", "说一个小消息", "提醒一件快到期的事", "发来一份草稿，想听意见", "取消一件事", "请人帮一个实际的忙", "接着上次谈的事说", "给出一个带数字的估计"]
+machine = ["一张收据，有订单号和金额", "一个已确认的预订，有编号", "一期订阅刊物，讲三个话题", "一条账户通知", "一张账单，有金额和到期日", "一个快结束的优惠", "一个包裹或一次维修现在到哪一步了", "一份本周小结"]
+from = "{n}. {who}发来，发送时间{when}。{what}。"
+to = "{n}. {me}发给{who}，发送时间{when}。{what}。"
+says = "必须说到：{fact}"
+spam = "一看就是垃圾邮件"
+sent = "由{first}写：{what}"
+machine_mail = "自动邮件：{what}"
+event = "{title}在{day}{span}{place}"
+at = "，地点是{place}"
+number = "{label}的{period}是{value}"
+buy = "请{first}买{n}个{brand}的{word}"
+channel = "频道“{name}”（{topic}）："
+direct = "{first}和{who}私聊："
+message = "{n}. {who}（{when}发）"
+question = "一个具体的问题，问频道里所有人，同事用几个字就能答上来"
+under = "{n}. {who}，在第 {k} 条下面回复"
