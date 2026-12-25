@@ -1,6 +1,6 @@
 # Qwen3-Omni Instruct: full-instruction audiovisual comparison
 
-Use `--adapter ceiling.qwen_omni:factory` only for the `text` and `audio` arms of the [same-task lab](README.md). Keep the shared isolation, speech quality checks, preflight and task grading. Point `--model` at a verified, complete, read-only local snapshot and set `--model-version` to the commit ID below. This adapter does not connect to `live`, the product or network services. It tests whether the model can get the task right given the complete instruction, not when to act or how to handle corrections or interruptions.
+Use `--adapter ceiling.qwen_omni:factory` only for the `text` and `audio` arms of the [same-task lab](README.md). Keep the shared isolation, speech quality checks, preflight and task grading. Point `--model` at a verified, complete, read-only local snapshot and set `--model-version` to the commit ID below. This adapter does not connect to the product or network services. It tests whether the model can get the task right given the complete instruction, not when to act or how to handle corrections or interruptions.
 
 ## Versions and resources
 
