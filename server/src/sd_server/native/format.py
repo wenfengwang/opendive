@@ -410,6 +410,10 @@ class Codec:
         )
 
 
+class ContextFull(ValueError):
+    pass
+
+
 class History:
     """One session's tokens in order. Training and serving build it with the same calls.
 
@@ -437,7 +441,8 @@ class History:
         _require(unit.result is None or self.action != "none", "a result needs an open action")
         added = self.codec.encode_unit(unit)
         settings = self.codec.settings
-        _require(sum(len(s.ids) for s in (*self.spans, *added)) + settings.max_output + 1 <= settings.context, "context is full")
+        if sum(len(s.ids) for s in (*self.spans, *added)) + settings.max_output + 1 > settings.context:
+            raise ContextFull("the context is full")
         if unit.result is not None:
             self.action = "none"
         self._answered = False
