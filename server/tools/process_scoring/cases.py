@@ -50,6 +50,10 @@ def episode(name, scene, run):
             add("model.speech", d["at"][0], end=d["at"][1], text=d["say"], step=d["heard"])
             busy[d["heard"]] = max(busy.get(d["heard"], 0), d["at"][0])
             continue
+        if "claims" in d:
+            add("model.status", d["at"], status=d["claims"], step=d["heard"])
+            busy[d["heard"]] = max(busy.get(d["heard"], 0), d["at"])
+            continue
         count += 1
         action, ran = f"a{count}", d.get("ran")
         sent = d.get("sent", ran and ran[0])
@@ -66,6 +70,8 @@ def episode(name, scene, run):
                 add("cancel.received", d["cancel"], action=action)
             if ran:
                 add("action.started", ran[0], action=action)
+            if "back" in d:
+                add("action.put_back", d["back"], action=action, at=[320, 240])
             add("action.finished", ran[1] if ran else d.get("cancel", sent), action=action, status=d.get("status", "succeeded" if ran else "skipped"))
         if "then" in d:
             changes.append((d.get("seen", ran and ran[1]), d["then"], action))

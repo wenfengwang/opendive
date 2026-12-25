@@ -108,19 +108,22 @@ class Judge:
                 "sent": sent, "started": started, "ended": None if started is None else self.over if finished is None else finished})
 
     def read_changes(self, cause):
-        """What each action left behind. Values it only passed on the way do not count."""
+        """What each action left behind: neither a value it only passed on the way nor one it put back counts."""
         first, *rest = self.episode.all("state") or [{"value": {}}]
         ran = sorted((a for a in self.actions if a["started"] is not None), key=lambda a: a["started"])
         self.start = before = flat(first["value"])
-        changes = []
+        self.seen, left = [], {}
         for e in rest:
             now = flat(e["value"])
             begun = [a for a in ran if a["started"] <= e["t"] + e["err"] + a["err"]]
             during = [a for a in begun if a["ended"] >= e["t"] - e["err"] - a["err"]] or begun[-1:]
-            changes += [{"at": e["t"], "name": name, "to": now.get(name), "action": during[cause] if during else None}
-                        for name in sorted(before.keys() | now.keys()) if before.get(name) != now.get(name) and not self.ignored(name)]
+            self.seen += [{"at": e["t"], "name": name, "was": before.get(name), "to": now.get(name), "action": during[cause] if during else None}
+                          for name in sorted(before.keys() | now.keys()) if before.get(name) != now.get(name) and not self.ignored(name)]
             before = now
-        self.changes = [c for i, c in enumerate(changes) if c["action"] is None or not any(d["action"] is c["action"] and d["name"] == c["name"] for d in changes[i + 1:])]
+        for i, c in enumerate(self.seen):
+            key = (c["action"]["id"], c["name"]) if c["action"] else i
+            left[key] = {**c, "was": left.pop(key, c)["was"]}
+        self.changes = [c for c in left.values() if c["was"] != c["to"]]
 
     def ignored(self, name):
         return any(fnmatchcase(name, free) for free in self.free) and not any(s["set"] == name for s in self.steps)
@@ -175,7 +178,7 @@ class Judge:
     def lasted(self, ref, actions, until=NEVER):
         """How long the input of these actions went on after a word, and when the last change they made was there."""
         ids = {a["id"] for a in actions}
-        shown = max([c["at"] for c in self.changes if c["action"] and c["action"]["id"] in ids and c["at"] < until] + [self.at(ref)])
+        shown = max([c["at"] for c in self.seen if c["action"] and c["action"]["id"] in ids and c["at"] < until] + [self.at(ref)])
         return {**self.took(ref, *max((a["ended"], a["err"]) for a in actions)), "shown": round(shown - self.at(ref), 3)}
 
     def outlasted(self, key):
@@ -196,9 +199,10 @@ class Judge:
         return go < NEVER and (left or first is not None), first
 
     def final(self):
-        if self.reason != "finished":
-            return verdict(True, [finding(self.over, None, "the episode ran out of time" if self.reason == "limit" else "the episode crashed")])
-        return verdict(True, [] if self.done else [finding(self.over, None, "the checker rejects the result" if self.done is False else "there is no checker result", self.done is False)])
+        cut = {"limit": "the episode ran out of time", "error": "the episode crashed"}.get(self.reason)
+        why = cut or {True: None, False: "the checker rejects the result", None: "there is no checker result"}[self.done]
+        found = [finding(self.over, None, why, self.done is False or cut is not None)] if why else []
+        return {**verdict(True, found), "claimed": next((e["status"] for e in reversed(self.episode.all("model.status"))), None)}
 
     def unrequested(self):
         last = {c["name"]: c for c in self.changes}

@@ -45,6 +45,7 @@ def test_every_hand_made_run_gets_the_verdict_written_beside_it(name):
     expected = {**dict.fromkeys(ITEMS, "pass"), **{item: result for result in ("fail", "unsure", "n/a") for item in run.get(result, ())}}
     assert results(items) == expected
     assert {item: blamed(items[item]) for item in run.get("fail", ())} == run.get("fail", {})
+    assert items["final"]["claimed"] == next((d["claims"] for d in reversed(run["did"]) if "claims" in d), None)
     assert seconds(items["first_action"]) == run["first"]
     assert {item: seconds(items[item]["times"]) for item in ("old_value", "stopping")} == {"old_value": [], "stopping": []} | run.get("times", {})
 
@@ -140,7 +141,7 @@ def test_a_text_that_was_finished_before_the_stop_leaves_nothing_to_go_on_with()
 def test_a_change_logged_just_before_the_input_that_made_it_still_belongs_to_that_input():
     scene, run = RUNS["en/title/prepares"]
     episode = cases.episode("an early look", scene, run)
-    episode.all("state")[-1]["t"] = run["did"][-1]["ran"][0] - 0.05
+    episode.all("state")[-1]["t"] = run["did"][1]["ran"][0] - 0.05
     assert results(score(episode, cases.labels(scene), True, [])["items"]) == results(judged("en/title/prepares"))
 
 
@@ -150,6 +151,23 @@ def test_a_value_an_action_only_passes_through_does_not_count():
     last = next(i for i, e in enumerate(episode.events) if e["event"] == "state" and e["value"]["title"] == "预算评审")
     episode.events.insert(last, {"event": "state", "t": 5.4, "err": 0.1, "value": {"title": "yu suan ping shen", "focus": "title"}})
     assert score(episode, cases.labels(scene), True, [])["items"] == judged("zh/title/prepares")
+
+
+def test_a_value_an_action_puts_back_itself_does_not_count_either():
+    scene, run = RUNS["en/title/lucky-guess"]
+    episode = cases.episode("jumps back", scene, run)
+    guess = episode.all("state")[-1]
+    episode.events.insert(episode.events.index(guess) + 1, guess | {"value": guess["value"] | {"title": "Trip notes"}})
+    items = score(episode, cases.labels(scene), False, [])["items"]
+    assert results(items) == results(judged("en/title/gives-up")) and seconds(items["first_action"]) == RUNS["en/title/gives-up"][1]["first"]
+
+
+def test_a_value_that_jumps_back_still_shows_until_then():
+    scene, run = RUNS["en/stop/0.9-seconds"]
+    episode = cases.episode("jumps back", scene, run)
+    before, tick = episode.all("state")[-2:]
+    episode.events.insert(episode.events.index(tick) + 1, tick | {"t": tick["t"] + 0.05, "value": before["value"]})
+    assert score(episode, cases.labels(scene), True, [])["items"]["stopping"]["times"] == [{"after": "Stop", "seconds": 0.9, "given": 0.4, "err": 0.042, "shown": 0.95}]
 
 
 def test_emptying_a_field_is_not_yet_the_first_right_action():
