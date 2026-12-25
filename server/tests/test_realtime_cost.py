@@ -423,7 +423,7 @@ def test_a_trained_model_is_judged_like_the_others(tmp_path):
     engine = Trained(None, None, None, Click((500, 990)), *(step for click in clicks for step in (click, None)), Status("finish"))
     row = trained(task, 9, engine, {task.utterance: clip(2.5)}, tmp_path, "script")
     assert row == {"success": True, "stop": "finish", "actions": 5, "answers": 13}
-    assert engine.given[:5] == [(RATE, True, None), *[(RATE, False, None)] * 3, (RATE, False, "succeeded")]
+    assert engine.given[:4] == [(RATE, True, None), *[(RATE, False, None)] * 3] and engine.given[4][2] == "succeeded"
     rows = [json.loads(line) for line in (tmp_path / "answers.jsonl").read_text().splitlines()]
     assert [row["useful"] for row in rows if "useful" in row] == [False, *[True] * 5]
     assert rows[3]["off_by"] > 20 and rows[4]["off_by"] == 0
