@@ -58,7 +58,7 @@ Inferred, not confirmed by the client code: HTTP status codes and error codes ot
 
 ## Evaluation and historical baselines
 
-For the native model see [isolated desktops](#isolated-desktops) and [tasks for a trained model](#tasks-for-a-trained-model). The other tools here run research baselines, not service configurations. Their backend flags are local to the tools. Run Python modules below with `PYTHONPATH=tools:src` from `server/`.
+For the native model see [isolated desktops](#isolated-desktops) and [tasks for a trained model](#tasks-for-a-trained-model). [Process scoring](tools/process_scoring/README.md) judges how a task was done from the [event log](../docs/design/event-log.md) of an episode: guessing ahead, old values, stopping and more. The other tools here run research baselines, not service configurations. Their backend flags are local to the tools. Run Python modules below with `PYTHONPATH=tools:src` from `server/`.
 
 - [Cascade experiments](tools/cascade/README.md) use `cascade.worker`. The turn-based Qwen baseline uses `closed_loop.worker` or the benchmark drivers.
 - `tools/ground_cases.py` and `tools/ground_eval.py` score a grounder offline; `tools/e2e_bench.py` and `tools/e2e_summary.py` repeat smoke cases with and without the grounder; `tools/scenario.py` runs interrupts, long sessions, multi-step forms and two sessions at once; `tools/tts_clips.py` makes speech clips; `tools/prompt_probe.py` tries prompts without WebRTC. Holo grounding needs a separate Transformers 5 environment. Measurements: [MiniCPM step 4](../docs/research/minicpm-o-step4.md), [step 5](../docs/research/minicpm-o-step5.md).
@@ -83,7 +83,7 @@ The desktops and the model are two processes that talk over a socket file. Loadi
 ```sh
 # The desktops. This makes the socket file and waits for the model.
 python -m native_eval run runs/first/link runs/first/tasks form_send_en shop_add_en --clips CLIPS
-# The model, in another terminal. It needs a GPU with 22 GB of free memory.
+# The model, in another terminal. It takes up to 28 GB of GPU memory.
 python -m native_eval model "$MODEL_DIR" runs/first/link --checkpoint runs/first/final
 ```
 
