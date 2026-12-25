@@ -2,7 +2,7 @@
 
 This package has the connection to the OpenDive macOS client, the [input and output format](../docs/design/model-format.md) of our model, its [training](../docs/training.md), a reference engine that runs it, and the tools for evaluation.
 
-**There is no service yet that connects our model to the client.** `sd_server` only tests the connection. A trained model can do [tasks on isolated desktops](#tasks-for-a-trained-model).
+**There is no service yet that connects our model to the client.** `sd_server` only tests the connection. The model already runs [in real time](../docs/serving.md), but for now only for [tasks on isolated desktops](#tasks-for-a-trained-model).
 
 ## Test the connection
 
@@ -61,6 +61,8 @@ python tools/duplex_bench.py MODEL_DIR VIDEO out.jsonl                          
 
 [`tools/desktops/`](tools/desktops/README.md) runs the tasks of `tools/closed_loop/` for the native model. Each task gets a container of its own, the user speaks in real time, and everything that happens goes into one [event log](../docs/design/event-log.md).
 
+[`tools/osworld/`](tools/osworld/README.md) runs tasks of OSWorld in real applications on an Ubuntu desktop of the same kind. It is for testing only.
+
 ### Tasks for a trained model
 
 `tools/native_eval/` lets a model that [training](../docs/training.md) has exported do these tasks. The model hears the user and sees the screen second by second. What it writes goes to the desktop at once, and a task counts as done if the application's own state says so at the end.
@@ -72,13 +74,60 @@ The desktops and the model are two processes that talk over a socket file. Loadi
 python -m native_eval run runs/first/link runs/first/tasks form_send_en shop_add_en --clips CLIPS
 # The model, in another terminal. It takes up to 28 GB of GPU memory.
 python -m native_eval model "$MODEL_DIR" runs/first/link --checkpoint runs/first/final
+# Or for two runs at once, each with a socket file of its own.
+python -m native_eval model "$MODEL_DIR" runs/a/link runs/b/link --checkpoint runs/first/final --realtime
 ```
 
 - `CLIPS` has the user's lines as speech. The [desktops' README](tools/desktops/README.md#run-a-task-with-a-user-who-speaks) shows how to make them.
 - Without names, all tasks run. A task ends when the model says so or after `--limit` seconds, 120 by default. The same command goes on after a stop.
 - `tasks/` gets a folder for each task with its event log, the screens the model was given and `result.json`.
 - A model that falls behind takes the missed seconds one after the other. `behind` in the result is the longest delay in seconds. On a GPU that also does other work it is higher, and the model may fail for that reason alone.
-- [`native/stream.py`](src/sd_server/native/stream.py) runs the model. It is the reference for what the model sees and writes, and it isn't built for speed.
+- [`native/stream.py`](src/sd_server/native/stream.py) runs the model. It is the reference for what the model sees and writes, and it isn't built for speed. With `--realtime` the [real-time service](../docs/serving.md) runs it instead, for one run or for several at once. It needs an environment of its own, up to 34 GB for the first run and 6 GB for each further one.
+
+### What working in real time costs
+
+`tools/realtime_cost/` gives a model the same 305 tasks in several ways that differ in one thing at a time: `typed-think` (the request is typed and the model may think), `typed`, `spoken` and `live`. In the first three the screen stands still until the model has answered, and the model is asked again after every action. In `live` the user speaks and the clock runs. A model from [training](../docs/training.md) does the tasks as `live-trained`, in the form it has learned.
+
+```sh
+# The requests as speech, each in another person's voice.
+python -m realtime_cost lines > requests.jsonl
+python -m voices.speak requests.jsonl CLIPS
+# A trained model does all tasks. At the end comes a table with its scores and how its runs failed.
+python -m realtime_cost run runs/trained --clips CLIPS -- python -m native_eval model "$MODEL_DIR" {links} --checkpoint runs/first/final
+# The base model. For live it needs a process of its own.
+python -m realtime_cost run runs/base --clips CLIPS --condition typed-think --condition typed --condition spoken -- python -m realtime_cost model "$MODEL_DIR" {links}
+python -m realtime_cost run runs/base --clips CLIPS --condition live -- python -m realtime_cost model "$MODEL_DIR" {links} --live
+# Both next to each other, and what changes from one to the other.
+python -m realtime_cost score runs/base runs/trained
+```
+
+- [`first_batch.tsv`](tools/realtime_cost/first_batch.tsv) has the tasks in the order they run and the number of actions of the reference solution. A run is over when the model says it has finished, after three times as many actions (at least 6, at most 24), after three answers in a row without an action, or in live after ten seconds without one.
+- `run` starts the desktops first and then the command after `--`, with the socket files it has made in place of `{links}`. If the model dies, everything starts again, at most five times. What is finished stays, and the same command also goes on after a stop. To use several GPUs, start it once for each, all with the same folder.
+- `--sessions` is the number of desktops at once. The model gets one socket file for each, so more than one needs a model process that can serve several.
+- `tasks` and `model` are the two halves of `run`, to start them in two places.
+- `--task` runs other tasks than the first batch, among them those of [`process_scoring`](tools/process_scoring/README.md), in which the user goes on talking while the model works. The table leaves them out.
+- Compare live runs only if the model kept up. The table counts the runs in which an answer came more than a second late. To avoid that, the model needs a GPU and CPU cores that nothing else uses.
+- The last state in each log decides, also after a limit, and `score` judges it with the checks as they are now. So a run from before a check was changed can still be compared. A crash counts as not done.
+- The scores come with 95% intervals. Each failed run is in one of the rows that begin with `Fails`: the place where it first left the right way.
+- A run that ends at a limit can still count as done. `Done, and the model says so` leaves those out.
+- The difference between `Had done the task at some moment` and `Done` is what a model loses because it doesn't stop.
+
+### Sessions recorded on desktops
+
+`tools/desktop_sessions/` turns tasks on these desktops into [sessions](../docs/design/session-file.md), the format that training uses. Everything in them is at the time at which it really happened. The reference solution of the task takes the place of the model and works at its pace. It acts once the user has finished, then each time the screen shows the outcome, and it ends the task when the screen shows that it is done.
+
+```sh
+python -m desktop_sessions record tasks.txt RUNS --clips CLIPS --tokenizer "$MODEL_DIR/tokenizer.json" --at-once 20
+python -m desktop_sessions convert RUNS SESSIONS first --clips CLIPS --tokenizer "$MODEL_DIR/tokenizer.json" --at-once 20
+python -m sd_server.native.session_file SESSIONS/first.jsonl --tokenizer "$MODEL_DIR/tokenizer.json"
+```
+
+- `tasks.txt` names tasks on the web desktop. `convert` keeps a run only if the application's own state says that the task is done.
+- **Only the tasks in the list that `convert --training` gets become training sessions.** All others get `"split": "test"`. A closed model wrote the tasks of `closed_loop`, and they are there to measure ours.
+- The sessions also show when to do nothing: before the request, while a page loads, when a message or a pop-up comes, and for some seconds after the end. Some loads take one to nine seconds longer.
+- In up to one of ten sessions (`--slips`) a click misses its target or is ignored, and the next one puts it right. The click that misses has `"learn": false`.
+- `convert` also takes what `native_eval run` wrote. `agent` in a session's `info` says who did the task.
+- Make the clips without background noise (`voices.casual --rate noise=0`). It would stop with the clip and so give away that the user has finished.
 
 ### Closed-loop desktop evaluation
 

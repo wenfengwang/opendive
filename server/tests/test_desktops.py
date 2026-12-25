@@ -9,7 +9,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
-from closed_loop.apps import EditorApp, FilesApp, WebApp
+from closed_loop.apps import EditorApp, FilesApp, Ubuntu, WebApp
 from closed_loop.tasks import TASKS
 from sd_server import eventlog
 
@@ -124,6 +124,24 @@ def test_nothing_on_the_web_desktop_shows_when_the_user_has_finished():
 
 
 @container
+def test_an_application_that_opens_late_says_so_and_stands_still():
+    with desktops.Desktop(WebApp("world/os.html", "lang=en&app=mail&late=1&still=1")) as desktop:
+        desktop.start_clock(time.monotonic())
+        time.sleep(0.5)
+        left, top, right, bottom = desktop.observe().rects["os.app_calendar"]
+        desktop.act({"type": "computer.click", "at": [(left + right) // 2, (top + bottom) // 2], "button": "left"})
+        clicked, screens = time.monotonic(), []
+        time.sleep(0.5)
+        while (obs := desktop.observe()).state["os"]["loading"]:
+            assert not any(name.startswith("calendar.") for name in obs.rects)
+            screens.append(desktop.screen().pixels)
+            time.sleep(0.2)
+        assert 1 <= time.monotonic() - clicked < 10
+        assert all((a == b).all() for a, b in pairwise(screens[:-1]))
+        assert obs.state["os"]["active"] == "calendar" and any(name.startswith("calendar.") for name in obs.rects)
+
+
+@container
 def test_a_log_ends_with_the_state_the_page_sent_last(tmp_path):
     with desktops.Desktop(WebApp("input.html")) as desktop:
         desktop.act({"type": "computer.click", "at": [640, 500]})
@@ -192,7 +210,7 @@ print(json.dumps({
     "files": sorted(f"{p} {p.stat().st_size}" for top in ("/tmp", "/user") for p in Path(top).rglob("*") if p.is_file() and not chromium.search(str(p))),
     "windows": [line.split(None, 1)[1] for line in run("wmctrl", "-l", "-G").splitlines()],
     "clipboard": run("xclip", "-o", "-selection", "clipboard"),
-    "programs": sorted({(p / "comm").read_text() for p in Path("/proc").glob("[0-9]*")}),
+    "programs": sorted({(p / "comm").read_text() for p in Path("/proc").glob("[0-9]*")} - {"wmctrl\\n"}),
     "network": [line.split()[0] for line in Path("/proc/net/dev").read_text().splitlines()[2:]] + sorted(line.split()[1] for line in Path("/proc/net/tcp").read_text().splitlines()[1:] if line.split()[3] == "0A"),
     "keys": [[*row] for row in x.get_keyboard_mapping(8, 248)],
     "held": [*x.query_keymap()],
@@ -223,6 +241,28 @@ def test_nothing_stays_after_a_reset(app):
         again = look(desktop)
     assert [what for what in first if used[what] == first[what]] == []
     assert again == first
+
+
+@container
+def test_an_ubuntu_desktop_starts_the_same_after_a_reset():
+    with desktops.Desktop(Ubuntu()) as desktop:
+        first = desktop.screen().pixels
+        assert desktop.observe().state == {"windows": []}
+        inside(desktop, "open('/home/user/Desktop/left', 'w')")
+        desktop.act({"type": "computer.click", "at": [35, 65]})
+        time.sleep(3)
+        assert desktop.observe().state == {"windows": ["Home"]}
+        desktop.reset()
+        assert desktop.observe().state == {"windows": []}
+        # The clock at the top may have moved on.
+        assert (desktop.screen().pixels == first)[30:].all()
+
+
+@container
+def test_an_ubuntu_desktop_says_when_it_may_not_watch_files():
+    source = "import resource, sys; sys.path.insert(0, '/tools'); from desktops import ubuntu; resource.setrlimit(resource.RLIMIT_NOFILE, (16, 16)); ubuntu.need_watchers()"
+    run = ("run", "--rm", "--network=none", "-v", f"{desktops.TOOLS}:/tools:ro", desktops.image(desktops.IMAGES / "ubuntu"), "python3", "-I", "-c", source)
+    assert "no file watchers left" in desktops.podman(*run, stderr=PIPE, text=True).communicate()[1]
 
 
 @container
