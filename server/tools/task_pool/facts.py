@@ -1,4 +1,4 @@
-"""What a checker can see on the web desktop, as a flat {name: value} dict. docs/design/task-pool.md lists every name.
+"""What a checker can see on the web desktop, as a flat {name: value} dict.
 
 A name with `.view.` in it says what is on screen, `.unread` is a reading mark, and `.draft.` is what stands in an open form but has
 not been sent, saved or searched for. These may change freely unless a goal names them; every other fact is lasting. Values that
