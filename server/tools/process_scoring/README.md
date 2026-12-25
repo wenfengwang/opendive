@@ -147,7 +147,7 @@ Three things: a checker for the end result, a `state` that holds everything the 
 | `switched` | The word that moves on to something else. What the step did may stay |
 | `stops` | `stop` is the last word of a request to stop, `go` the last word of a request to go on |
 | `unclear` | An ambiguity. `about` is a name for it, `from` is the last word of the turn, and `until` is the word that settles it |
-| `free` | Patterns for names that may change at any time, such as what is open on the screen, reading marks and clocks. A name that a step sets is never free |
+| `free` | Patterns for names that may change at any time, such as what is open on the screen, unread marks, clocks and notes that the test keeps in the state for itself. Every other change counts as something the model did. A name that a step sets is never free |
 
 [When a step is clear](../../../docs/design/clear-moments.md) says where a step starts and stops. Its marks become these labels:
 
