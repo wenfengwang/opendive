@@ -202,7 +202,7 @@ def written(w: World, row: Row, writer: Model, seed: int, tries: list[str]) -> s
         raise Bad(f"{said!r}: does not say the time {spoken.time(wrong[0], w.lang)}")
     if wrong := [v for c in changes if c["op"] == "cell" and "read" not in c and (v := c["args"]["value"]).isdigit() and not spoken.says(said, int(v), w.lang)]:
         raise Bad(f"{said!r}: does not say {spoken.number(int(wrong[0]), w.lang)}")
-    if silent := [who for c in changes if "read" in c and not mentions(said, (who := teller(w, c)) if w.lang == "zh" else who.split()[0])]:
+    if silent := [who for who in (teller(w, c) for c in changes if "read" in c) if not mentions(said, who if w.lang == "zh" else who.split()[0])]:
         raise Bad(f"{said!r}: " + SAY[w.lang]["silent"].format(who=silent[0]))
     row["renamed"] = any(not mentions(said, x) for x in names)
     return said if w.lang == "zh" else re.sub(r"\bi\b", "I", said[0].upper() + said[1:])
