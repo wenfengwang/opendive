@@ -33,7 +33,7 @@ LIMITS = ("--pids-limit", "1024", "--memory", "4g", "--cpus", "4", "--shm-size",
 START_SECONDS = 60.0
 ANSWER_SECONDS = 60.0
 STOP_SECONDS = 10.0
-ERR_SECONDS = 0.005
+ERR_SECONDS = 0.02
 
 
 def image() -> str:
