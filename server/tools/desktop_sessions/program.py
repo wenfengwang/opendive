@@ -175,14 +175,14 @@ class Program:
         task = self.session.task
         if said(obs) == len(task.cues()) and task.done(obs):
             return [Reply(action=FINISH)]
-        if len(self.tried) == MOST_TRIES:
-            return [Reply(action=STUCK)]
         ways = self.best(task.next_actions(obs), obs)
         if not ways:
             return []
         if self.tried:
             self.choice = -1 - self.choice
         wanted = ways[self.choice]
+        if aim(wanted, obs) in self.tried or len(self.tried) == MOST_TRIES:
+            return [Reply(action=STUCK)]
         self.tried.append(aim(wanted, obs))
         if isinstance(wanted, tasks.Say):
             *pieces, last = spoken(wanted.text)

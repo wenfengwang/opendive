@@ -127,11 +127,9 @@ def test_a_miss_lands_beside_the_target_and_on_nothing_else():
     assert beside("a", rects | {"above": (100, 160, 200, 200)}, random.Random(1)) is None
 
 
-def test_it_gives_up_when_nothing_has_an_effect(codec):
+def test_it_gives_up_when_no_way_has_an_effect(codec):
     page = Page([[click(name) for name in BUTTONS]], lambda page, action: None, last=1)
-    wrote = page.do(model(page, codec), 12)
-    assert [action for action in wrote if action] == [at("app.one"), at("app.three"), at("app.two"), wrote[6], STUCK]
-    assert wrote[8] == STUCK and wrote[1::2] == [WAIT] * 6
+    assert page.do(model(page, codec), 8) == [at("app.one"), WAIT, at("app.three"), WAIT, at("app.two"), WAIT, STUCK, WAIT]
 
 
 def test_the_pointer_goes_to_a_button_before_it_can_be_seen(codec):
