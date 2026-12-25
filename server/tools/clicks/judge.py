@@ -4,6 +4,8 @@
 
 A file of answers is named after its setup and seed, as in nine-24000-s0.jsonl. `reference.jsonl` is the untrained model offline.
 
+The reference and other offline runs may leave out sessions, but not the plain ones.
+
 A hit is a first action that points inside the target's box, after the request has ended and at most 8 seconds later. The score of a
 run is the average of its hit rates in English and Mandarin over the targets that were asked for without a pause.
 """
@@ -26,6 +28,7 @@ from .layouts import last_unit
 LANGUAGES = ("en", "zh")
 SECONDS = 8
 Z = 1.96
+ASSUMED = 0.025
 NAME = re.compile(r"(.+)-s(\d+)")
 
 
@@ -70,10 +73,16 @@ def from_screens(values: np.ndarray, screens: np.ndarray) -> float:
     return float(((np.bincount(screens, values) - values.mean() * size) ** 2).sum() / len(values) ** 2)
 
 
+def score(hits: np.ndarray, screens: np.ndarray) -> tuple[float, float]:
+    """The share of targets that were hit, and half the width of its 95% interval. The interval leaves out the spread between seeds."""
+    by_target = np.atleast_2d(hits).mean(0)
+    return float(by_target.mean()), Z * from_screens(by_target, screens)**0.5
+
+
 def spread(setups: Mapping[str, Sequence[np.ndarray]], languages: slice | int = slice(None)) -> float:
-    """The variance of the score between seeds, pooled over all setups with several seeds."""
+    """The variance of the score between seeds, pooled over all setups with several seeds. If there are none, the one that was assumed for the plan."""
     found = [np.var([run[languages].mean() for run in runs], ddof=1) for runs in setups.values() if len(runs) > 1]
-    return float(np.mean(found)) if found else float("nan")
+    return float(np.mean(found)) if found else ASSUMED**2
 
 
 def gap(a: Sequence[np.ndarray], b: Sequence[np.ndarray], screens: np.ndarray, seeds: float, languages: slice | int = slice(None), b_varies: bool = True) -> tuple[float, float]:
@@ -92,6 +101,13 @@ def views_rule(higher: float, by_language: Sequence[tuple[float, float]]) -> str
     return "small gain" if higher >= 0.05 else "no clear benefit"
 
 
+def first_seeds_rule(higher: float, by_language: Sequence[tuple[float, float]]) -> str:
+    """The same comparison with one seed each. Its interval of about 7.5 points moves the two limits apart."""
+    if higher >= 0.18 and all(difference - half > 0 for difference, half in by_language):
+        return "clear win"
+    return "no clear benefit" if higher <= -0.03 else "open, run the other seeds"
+
+
 def data_rule(below: float, step: float) -> str:
     """below is the distance to the reference, step what the last fourfold increase in data added."""
     if below <= 0.05 or step >= 0.05 and below - 2 * step <= 0:
@@ -105,6 +121,8 @@ def counted(test: Test, answers: Mapping[str, Mapping[str, Any]]) -> dict[str, A
     """How often each verdict was given, by language and kind of session."""
     out: dict[str, Any] = {language: defaultdict(Counter) for language in LANGUAGES}
     for id, session in test.sessions.items():
+        if id not in answers and session.info["kind"] != "plain":
+            continue
         info, found = session.info, verdict(session, answers[id])
         table = out[info["language"]]
         table[info["kind"]][found] += 1
@@ -112,6 +130,8 @@ def counted(test: Test, answers: Mapping[str, Mapping[str, Any]]) -> dict[str, A
             table[f"{info['kind']}, {info['platform']}"][found] += 1
         if info["kind"] == "plain" and "views" in info:
             table["plain, small screens" if info["views"] <= 5 else "plain, larger screens"][found] += 1
+        if info["kind"] == "plain" and "speaker" in info:
+            table[f"plain, speaker: {info['speaker']}"][found] += 1
     paused = {(s.info["language"], s.info["target"]) for s in test.sessions.values() if s.info["kind"] == "paused"}
     for language in LANGUAGES:
         for session in test.main[language]:
@@ -126,12 +146,12 @@ def report(test: Test, runs: Mapping[str, Mapping[str, Mapping[str, Any]]]) -> d
         found = NAME.fullmatch(name)
         setups[found[1] if found else name].append(test.hits(runs[name]))
     out: dict[str, Any] = {"runs": {name: {
-        "score": float(test.hits(answers).mean()), **{language: float(rate) for language, rate in zip(LANGUAGES, test.hits(answers).mean(1))},
-        "counts": counted(test, answers)} for name, answers in sorted(runs.items())}}
+        "score": score(hits, test.screens), **{language: score(hits[k], test.screens) for k, language in enumerate(LANGUAGES)},
+        "counts": counted(test, answers)} for name, answers in sorted(runs.items()) for hits in [test.hits(answers)]}}
     out["setups"] = {name: {"seeds": len(hits), "score": float(np.mean(hits)), **{language: float(np.mean([h[k] for h in hits])) for k, language in enumerate(LANGUAGES)}}
                      for name, hits in setups.items()}
     seeds = spread(setups)
-    out["spread between seeds"] = seeds**0.5
+    out["spread between seeds"] = {"points": 100 * seeds**0.5, "assumed": all(len(hits) == 1 for hits in setups.values())}
 
     def compare(a: str, b: str) -> dict[str, Any]:
         varies = b != "reference"
@@ -144,7 +164,8 @@ def report(test: Test, runs: Mapping[str, Mapping[str, Mapping[str, Any]]]) -> d
     pairs |= {f"{name}, nine-6000": (name, "nine-6000") for name in setups if name.startswith("nine-6000-")}
     out["gaps"] = {name: compare(*pair) for name, pair in pairs.items() if all(setup in setups for setup in pair)}
     if views := out["gaps"].get("nine-24000, one-24000"):
-        out["views"] = views_rule(views["higher"], [*views["by language"].values()])
+        rule = views_rule if min(len(setups[f"{name}-24000"]) for name in ("nine", "one")) > 1 else first_seeds_rule
+        out["views"] = rule(views["higher"], [*views["by language"].values()])
     if "nine-6000" in setups and (below := out["gaps"].get("nine-24000, reference")):
         out["data"] = data_rule(-below["higher"], float(np.mean(setups["nine-24000"]) - np.mean(setups["nine-6000"])))
     return out
@@ -153,12 +174,14 @@ def report(test: Test, runs: Mapping[str, Mapping[str, Mapping[str, Any]]]) -> d
 def show(found: Mapping[str, Any]) -> str:
     lines = []
     for name, run in found["runs"].items():
-        lines.append(f"{name}: score {100 * run['score']:.1f}, English {100 * run['en']:.1f}, Mandarin {100 * run['zh']:.1f}")
+        lines.append(f"{name}: " + ", ".join(f"{what} {100 * run[key][0]:.1f} ± {100 * run[key][1]:.1f}" for what, key in (("score", "score"), ("English", "en"), ("Mandarin", "zh"))))
         for language in LANGUAGES:
             for kind, counts in run["counts"][language].items():
                 lines.append(f"    {language} {kind}: {', '.join(f'{n} {what}' for what, n in counts.most_common())} of {sum(counts.values())}")
     lines += [f"{name}: {100 * gap['higher']:+.1f} ± {100 * gap['half']:.1f} points; "
               + ", ".join(f"{language} {100 * d:+.1f} ± {100 * half:.1f}" for language, (d, half) in gap["by language"].items()) for name, gap in found["gaps"].items()]
+    seeds = found["spread between seeds"]
+    lines.append(f"seeds differ by {seeds['points']:.1f} points{' (assumed)' if seeds['assumed'] else ''}")
     lines += [f"{what}: {found[what]}" for what in ("views", "data") if what in found]
     return "\n".join(lines)
 

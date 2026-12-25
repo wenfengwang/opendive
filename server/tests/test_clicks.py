@@ -4,7 +4,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from clicks import judge, layouts
+from clicks import judge, layouts, reference
 from sd_server.native.format import Click, Codec, Hover, Press, Reply, Result, Settings, action_to_json
 from sd_server.native.session_file import SAMPLE_RATE, Session, Source, StoredUnit, read
 from sd_server.native.train import write_session
@@ -109,6 +109,14 @@ def test_the_rule_for_nine_views_against_one():
     assert judge.views_rule(0.049, [(0.05, 0.01), (0.05, 0.01)]) == "no clear benefit"
 
 
+def test_the_rule_for_nine_views_against_one_with_one_seed_each():
+    assert judge.first_seeds_rule(0.18, [(0.20, 0.08), (0.16, 0.08)]) == "clear win"
+    assert judge.first_seeds_rule(0.18, [(0.29, 0.08), (0.07, 0.08)]) == "open, run the other seeds"
+    assert judge.first_seeds_rule(0.17, [(0.17, 0.08), (0.17, 0.08)]) == "open, run the other seeds"
+    assert judge.first_seeds_rule(-0.029, [(-0.03, 0.08), (-0.03, 0.08)]) == "open, run the other seeds"
+    assert judge.first_seeds_rule(-0.03, [(-0.03, 0.08), (-0.03, 0.08)]) == "no clear benefit"
+
+
 @pytest.mark.parametrize("below, step, expected", [
     (0.05, 0.0, "gap closes with more data"),
     (-0.10, 0.0, "gap closes with more data"),
@@ -130,7 +138,7 @@ def test_targets_on_one_screen_count_as_one_draw():
 def make_test_list(count=40):
     out = []
     for language in ("en", "zh"):
-        out += [click_session(f"t{k}-{language}", language=language, screen=f"screens/{k}.png", views=9 if k % 2 else 5) for k in range(count)]
+        out += [click_session(f"t{k}-{language}", language=language, screen=f"screens/{k}.png", views=9 if k % 2 else 5, speaker="generated" if k < 10 else "person") for k in range(count)]
         out += [click_session(f"t{k}-{language}-paused", language=language, kind="paused", screen=f"screens/{k}.png") for k in range(4)]
         out += [click_session(f"t{k}-{language}-unfinished", language=language, kind="unfinished", box=None, screen=f"screens/{k}.png") for k in range(4, 8)]
     return judge.Test(out)
@@ -157,10 +165,22 @@ def test_a_report_follows_the_published_rules():
     assert found["gaps"]["nine-24000, one-24000"]["higher"] == pytest.approx(0.50)
     assert found["gaps"]["nine-24000, reference"]["higher"] == pytest.approx(-0.10)
     assert found["views"] == "clear win" and found["data"] == "gap closes with more data"
+    mean, half = found["runs"]["nine-6000-s0"]["score"]
+    assert mean == pytest.approx(0.70) and half == pytest.approx(1.96 * (0.7 * 0.3 / 40) ** 0.5)
     counts = found["runs"]["nine-6000-s0"]["counts"]["en"]
     assert counts["plain"] == {"hit": 28, "nothing": 12} and counts["unfinished"] == {"waited": 4}
     assert counts["plain, the targets with a pause"] == {"hit": 4} and sum(counts["plain, small screens"].values()) == 20
+    assert counts["plain, speaker: generated"] == {"hit": 10} and counts["plain, speaker: person"] == {"hit": 18, "nothing": 12}
     assert "nine-24000, one-24000: +50.0" in judge.show(found)
+
+
+def test_one_seed_each_uses_the_assumed_spread_and_stricter_limits():
+    test = make_test_list()
+    found = judge.report(test, {"one-24000-s0": answers(test, 0.40), "nine-24000-s0": answers(test, 0.55)})
+    assert found["spread between seeds"] == {"points": pytest.approx(2.5), "assumed": True} and found["views"] == "open, run the other seeds"
+    assert found["gaps"]["nine-24000, one-24000"]["half"] > 1.96 * 0.025 * 2**0.5
+    found = judge.report(test, {f"{views}-24000-s{s}": answers(test, share) for views, share in (("one", 0.4), ("nine", 0.55)) for s in range(2)})
+    assert not found["spread between seeds"]["assumed"] and found["views"] == "clear win"
 
 
 def test_seeds_that_disagree_widen_the_interval():
@@ -169,3 +189,23 @@ def test_seeds_that_disagree_widen_the_interval():
     shaky = {**steady, "nine-24000-s1": answers(test, 0.8), "nine-24000-s2": answers(test, 0.4)}
     width = [judge.report(test, runs)["gaps"]["nine-24000, one-24000"]["half"] for runs in (steady, shaky)]
     assert width[1] > width[0] > 0
+
+
+@pytest.mark.parametrize("text, expected", [
+    ('{"CLICK":[564,903]}', (564, 903)),
+    ("<point>564 903</point>", (564, 903)),
+    ("<box>100 200 140 230</box>", (120, 215)),
+    ("<box>[100, 200, 140, 230]</box>", (120, 215)),
+    ("<think>\nMaybe [1, 2]?\n</think>\n\n[30, 40]", (30, 40)),
+    ("<think>\nMaybe [1, 2]? But then", None),
+    ("I would click the red button.", None),
+    ("[1200, 40]", None),
+    ("[1, 2, 3]", None),
+])
+def test_reading_the_place_from_an_answer(text, expected):
+    assert reference.place(text) == expected
+
+
+def test_the_question_has_the_written_request_or_points_to_the_recording():
+    assert '"Click the red one."' in reference.question(click_session(), "point", spoken=False)
+    assert "red one" not in reference.question(click_session(), "point", spoken=True)

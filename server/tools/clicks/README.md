@@ -5,11 +5,13 @@ Scores how well a model clicks what a user asks for. Each test session is one sc
 All commands start in `server/` with `PYTHONPATH=tools:src`. Scoring and training need a GPU, judging doesn't.
 
 ```bash
+python -m clicks.reference TEST.jsonl SCORES/reference.jsonl --model MINICPM_O
 python -m clicks.score TEST.jsonl SCORES/nine-6000-s0.jsonl --model MINICPM_O --checkpoint RUN/final
 python -m clicks.judge TEST.jsonl SCORES/*.jsonl
 ```
 
 - `score` writes down the first action of the model in each session. It sends many sessions through the model at once, so it says nothing about speed. Pictures, sound and tokens are made by the same code as in training.
+- `reference` asks the untrained model the usual way: one screenshot, one complete request, one answer. The request is typed, or spoken with `--spoken`. `--form` and `--think` change how the model is asked to answer.
 - `judge` counts hits and compares setups by the rules in the issue. A file of answers is named `<setup>-s<seed>.jsonl`, and the untrained model is `reference.jsonl`.
 - `train` trains on the same sessions in another layout, such as `typed` or `offline`: `python -m clicks.train typed TRAIN.jsonl OUT --model MINICPM_O`. Score such a model with the same `--layout`.
 
@@ -25,4 +27,5 @@ python -m clicks.judge TEST.jsonl SCORES/*.jsonl
 | `request`, `typed` | What is said, and how the same request is written |
 | `ends` | When the request ends, in seconds |
 | `views` | How many pictures the screen gives with up to nine. Optional |
+| `speaker` | `person` or `generated`: whose voice it is. Optional |
 | `box` | In the unit in which the request ends: left, top, right, bottom on the grid from 0 to 1000 |
