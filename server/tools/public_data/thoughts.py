@@ -7,15 +7,17 @@ before that action with a ring around the recorded point. Nothing that a closed 
 import json
 import re
 import sys
+import time
+from collections import Counter
 from collections.abc import Iterable
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 from PIL import Image, ImageDraw
 
 from sd_server.native.format import Codec, Reply
 
-from public_data import rules
+from public_data import open_model, rules
 from public_data.actions import press
 from public_data.sessions import THOUGHT, complete, listed, written
 
@@ -36,7 +38,9 @@ Write what this person thinks right before the action: one short sentence that s
 - Start with a verb, and call the thing by the name written on it. If it has no name, say plainly what it is.
 - If there are several things like it, say which one in words, for example "in the left sidebar" or "in the second row". Never give a position in numbers: no coordinates, no pixels, no percentages.
 - Only if the reason would not be clear, begin with half a sentence about the screen, for example "The file is saved, so close the window."
-- Say only what can be known before the action. Don't say what the later steps will be.
+- If there is nothing at that place, say which area it is, for example "Click an empty part of the page."
+- Say only what can be known before the action. Don't say what will appear or what the later steps will be.
+- Say it with a verb that fits the action. A drag is no click.
 - Never mention the ring, the arrow or the pictures.
 - At most {words} words.
 
@@ -49,6 +53,7 @@ DONE = """Someone works on {computer}. They were asked: {request}
 The task is done now. Picture 1 is the screen at this moment.{pictures}
 
 Write what this person thinks now: one short sentence that says what on the screen shows that the task is done, for example "The file is saved, so the task is done."
+- End it with "so the task is done."
 - Name the thing on the screen that shows it. If the screen shows nothing about it, say what was done instead, for example "The settings are changed, so the task is done."
 - Never mention the pictures.
 - At most {words} words.
@@ -146,16 +151,16 @@ def beside(task: dict, index: int, after: bool) -> str | None:
 def question(task: dict, index: int, thoughts: list[str], words: int, after: bool) -> str:
     action, other = task["steps"][index]["actions"][0], beside(task, index, after)
     done = [f"{number}. {thought} ({short(step['actions'][0], task['system'])})" for number, (thought, step) in enumerate(zip(thoughts, task["steps"]), 1)]
-    parts = {
-        "computer": COMPUTER[task["system"]], "request": json.dumps(" ".join(task["goal"].split()), ensure_ascii=False), "words": words,
-        "earlier": "\n".join(["Done so far:", *done[-40:]]) if done else "Nothing has been done yet.",
-    }
     if action["kind"] == "finish":
-        return DONE.format(**parts, pictures=" Picture 2 is the screen before the last action, so you can see what has changed." if other else "")
-    shown = " The red ring was drawn on it to show where. Picture 2 is a close-up of that place." if action.get("at") or action.get("from") else ""
-    if other:
-        shown += " The last picture is the screen right after the action. Use it only to understand what the action was aimed at."
-    return ASK.format(**parts, action=described(action, task["system"]), pictures=shown)
+        shown = " Picture 2 is the screen before the last action, so you can see what has changed." if other else ""
+    else:
+        shown = " The red ring was drawn on it to show where. Picture 2 is a close-up of that place." if action.get("at") or action.get("from") else ""
+        shown += " The last picture is the screen right after the action. Use it only to understand what the action was aimed at." if other else ""
+    return (DONE if action["kind"] == "finish" else ASK).format(
+        computer=COMPUTER[task["system"]], request=json.dumps(" ".join(task["goal"].split()), ensure_ascii=False), words=words, pictures=shown,
+        action="" if action["kind"] == "finish" else described(action, task["system"]),
+        earlier="\n".join(["Done so far:", *done[-40:]]) if done else "Nothing has been done yet.",
+    )
 
 
 def tidy(text: str) -> str:
@@ -163,73 +168,55 @@ def tidy(text: str) -> str:
     return text[:1].upper() + text[1:] + ("" if text.endswith((".", "!", "?")) else ".") if text else ""
 
 
-def fault(thought: str, limit: int, seen: str, codec: Codec) -> str | None:
+def fault(thought: str, action: dict, limit: int, seen: str, codec: Codec) -> str | None:
     """What is wrong with a thought. `seen` is the text it may take numbers from."""
     if not any(map(str.isalpha, thought)):
-        return "empty"
+        return "it is empty"
     if GIVES_AWAY.search(thought):
-        return "speaks of the marks"
+        return "it speaks of the marks in the pictures"
     if set(re.findall(r"\d+", thought)) - set(re.findall(r"\d+", seen)):
-        return "a number from nowhere"
+        return "it has a number that is not written on that thing"
+    if action["kind"] == "drag" and thought.startswith(("Click", "Select")):
+        return "the action is a drag"
+    if action["kind"] == "finish" and not thought.endswith("so the task is done."):
+        return 'it does not end with "so the task is done."'
     try:
-        return "too long" if len(codec.encode_reply(Reply(thought))[0].ids) - 2 > limit else None
-    except ValueError as error:
-        return str(error)
+        return "it is too long" if len(codec.encode_reply(Reply(thought))[0].ids) - 2 > limit else None
+    except ValueError:
+        return "it is too long"
 
 
-class Writer:
-    def __init__(self, model: Path, memory: float):
-        from vllm import LLM
-
-        self.llm = LLM(str(model), gpu_memory_utilization=memory, max_model_len=8192, limit_mm_per_prompt={"image": 3}, max_num_seqs=256, seed=56,
-                       attention_backend="FLASHINFER", mm_encoder_attn_backend="TORCH_SDPA")
-
-    def __call__(self, asked: list[tuple[list[Image.Image], str]], temperature: float) -> list[dict | None]:
-        from vllm import SamplingParams
-        from vllm.sampling_params import StructuredOutputsParams
-
-        chats = [[{"role": "user", "content": [*({"type": "image_pil", "image_pil": image} for image in images), {"type": "text", "text": text}]}] for images, text in asked]
-        params = SamplingParams(temperature=temperature, top_p=0.9, max_tokens=120, structured_outputs=StructuredOutputsParams(json=SHAPE))
-        answers = []
-        for result in self.llm.chat(chats, params, use_tqdm=False, chat_template_kwargs={"enable_thinking": False}):
-            try:
-                answers.append(json.loads(result.outputs[0].text))
-            except ValueError:
-                answers.append(None)
-        return answers
+def think(url: str, folder: Path, task: dict, codec: Codec, after: bool, reason: int) -> list[dict]:
+    """The thoughts of one task, in order. The model sees its own earlier ones."""
+    rows: list[dict] = []
+    for index, step in enumerate(task["steps"]):
+        action, said = step["actions"][0], [row["thought"] for row in rows]
+        shown, limit = pictures(folder, step, beside(task, index, after)), room(action, task["system"], codec)
+        wrong, note = None, ""
+        for attempt in range(TRIES):
+            text = question(task, index, said, max(4, round(limit * 0.65) - attempt), after) + note
+            found = open_model.ask(url, shown, text, SHAPE, 0.7 if attempt else 0.0, reason=reason)
+            answer = found[0] if found else {"label": "", "aim": "", "thought": ""}
+            thought = tidy(answer["thought"])
+            wrong = fault(thought, action, limit, " ".join([task["goal"], action.get("text", ""), answer["label"]]), codec)
+            if not wrong:
+                break
+            note = f"\n\nDon't write {json.dumps(thought, ensure_ascii=False)}, because {wrong}."
+        rows.append({"id": task["id"], "step": index, **answer, "thought": thought, "tries": attempt + 1, "fault": wrong})
+    return rows
 
 
-def write(root: Path, folder: Path, chosen: Iterable[Path], out: Path, writer: Writer, codec: Codec, after: bool, jobs: int):
-    """Adds the thoughts of all chosen tasks to `out`, one step of every task at a time. Goes on where it stopped."""
-    names = {row["id"] for path in chosen for row in listed(path)}
+def write(root: Path, folder: Path, chosen: Iterable[Path], out: Path, url: str, codec: Codec, after: bool, reason: int, jobs: int):
+    """Adds the thoughts of all chosen tasks to `out`. Goes on where it stopped."""
+    names = {row["id"] for path in chosen for row in listed(path)} - {row["id"] for row in (listed(out) if out.exists() else [])}
     tasks = [task for task, reasons in rules.kept("agentnet", root) if task["id"] in names and complete(task, reasons)]
-    known: dict[str, list[str]] = {task["id"]: [] for task in tasks}
-    for row in listed(out) if out.exists() else []:
-        if row["id"] in known:
-            known[row["id"]].append(row["thought"])
+    tasks.sort(key=lambda task: -len(task["steps"]))
+    counts, started = Counter(), time.time()
     with ThreadPoolExecutor(jobs) as pool, open(out, "a", encoding="utf-8") as sink:
-        while waiting := [task for task in tasks if len(known[task["id"]]) < len(task["steps"])]:
-            steps = [len(known[task["id"]]) for task in waiting]
-            shown = [pool.submit(pictures, folder, task["steps"][index], beside(task, index, after)) for task, index in zip(waiting, steps)]
-            actions = [task["steps"][index]["actions"][0] for task, index in zip(waiting, steps)]
-            limits = [room(action, task["system"], codec) for action, task in zip(actions, waiting)]
-            rows: list[dict | None] = [None] * len(waiting)
-            for attempt in range(TRIES):
-                left = [at for at, row in enumerate(rows) if row is None]
-                asked = [
-                    (shown[at].result(), question(waiting[at], steps[at], known[waiting[at]["id"]], max(4, round(limits[at] * 0.65) - attempt), after))
-                    for at in left
-                ]
-                for at, answer in zip(left, writer(asked, 0.0 if not attempt else 0.7)):
-                    answer = answer or {"label": "", "aim": "", "thought": ""}
-                    thought = tidy(answer["thought"])
-                    wrong = fault(thought, limits[at], " ".join([waiting[at]["goal"], actions[at].get("text", ""), answer["label"]]), codec)
-                    if not wrong or attempt + 1 == TRIES:
-                        rows[at] = {"id": waiting[at]["id"], "step": steps[at], **answer, "thought": thought, "tries": attempt + 1, "fault": wrong}
-                if None not in rows:
-                    break
-            for row in rows:
-                known[row["id"]].append(row["thought"])
-                sink.write(json.dumps(row, ensure_ascii=False) + "\n")
+        for done in as_completed([pool.submit(think, url, folder, task, codec, after, reason) for task in tasks]):
+            rows = done.result()
+            sink.write("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows))
             sink.flush()
-            print(f"{len(rows)} steps, asked again {sum(row['tries'] > 1 for row in rows)}, faults left {sum(bool(row['fault']) for row in rows)}", flush=True)
+            counts.update(tasks=1, steps=len(rows), again=sum(row["tries"] > 1 for row in rows), faults=sum(bool(row["fault"]) for row in rows))
+            if counts["tasks"] % 50 == 0 or counts["tasks"] == len(tasks):
+                print(f"{counts['tasks']} of {len(tasks)} tasks, {counts['steps']} steps in {time.time() - started:.0f} s, asked again {counts['again']}, faults left {counts['faults']}", flush=True)

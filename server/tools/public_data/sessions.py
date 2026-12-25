@@ -253,7 +253,9 @@ def build(task: dict, found: dict[str, dict], clip: dict, sound: Path, out: Path
     first = {row["pixels"]: f"screens/{Path(row['name']).stem}.webp" for row in reversed(looks)}
     wait = start_of_clip(clip["words"], rng)
     units = timeline(task, [first[row["pixels"]] for row in looks], int(wait + clip["words"][-1]["end"]), codec, thoughts)
-    (out / "audio" / f"{name}.wav").write_bytes(recording(sound, wait, len(units), rng.getrandbits(32)))
+    audio, data = out / "audio" / f"{name}.wav", recording(sound, wait, len(units), rng.getrandbits(32))
+    if not audio.exists() or audio.read_bytes() != data:
+        audio.write_bytes(data)
     session = Session(
         id=name, split=clip["split"],
         sources=(Source(AGENTNET.repo, AGENTNET.revision, "MIT", name), *(Source(**source) for source in clip["sources"]), *([WRITER] if thoughts else [])),
@@ -277,9 +279,7 @@ def write(root: Path, out: Path, chosen: Path, speech: list[Path], name: str, co
     found = {row["name"]: row for row in listed(out / "screens.jsonl")}
     seen = {unit["screen"] for path in apart for session in listed(path) for unit in session["units"] if "screen" in unit}
     taken = {row["pixels"] for row in found.values() if f"screens/{Path(row['name']).stem}.webp" in seen}
-    said = defaultdict(list)
-    for row in listed(thoughts) if thoughts else []:
-        said[row["id"]].append(row["thought"])
+    said = {(row["id"], row["step"]): row["thought"] for row in (listed(thoughts) if thoughts else [])}
     tasks = [task for task, reasons in rules.kept("agentnet", root) if task["id"] in names and complete(task, reasons)]
     counts, sessions = Counter({"chosen": len(names)}), []
     (out / "audio").mkdir(parents=True, exist_ok=True)
@@ -292,6 +292,6 @@ def write(root: Path, out: Path, chosen: Path, speech: list[Path], name: str, co
         elif taken & {row["pixels"] for row in looks}:
             counts["left out: a picture is in a list that has to stay apart"] += 1
         elif len(sessions) < count:
-            sessions.append(build(task, found, *clips[task["id"]], out, codec, seed, said[task["id"]] if thoughts else None))
+            sessions.append(build(task, found, *clips[task["id"]], out, codec, seed, [said[task["id"], index] for index in range(len(looks))] if thoughts else None))
     write_list(out / f"{name}.jsonl", sessions)
     return counts + Counter(sessions=len(sessions))

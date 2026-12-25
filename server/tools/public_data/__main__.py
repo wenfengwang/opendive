@@ -76,15 +76,15 @@ def main() -> None:
     made.add_argument("--apart", type=Path, nargs="*", default=[], help="lists of sessions in the same folder that must not share a picture with the new list")
     made.add_argument("--thoughts", type=Path, help="write the same sessions with these thoughts")
     made.add_argument("--seed", type=int, default=56)
-    thought = commands.add_parser("thoughts", help="let an open vision model write a thought before every action (needs vllm)")
+    thought = commands.add_parser("thoughts", help="let an open vision model write a thought before every action")
     thought.add_argument("root", type=Path)
     thought.add_argument("folder", type=Path, help="the folder with the pictures")
     thought.add_argument("out", type=Path, help="the file with the thoughts, which may already have some")
     thought.add_argument("chosen", type=Path, nargs="+", help="lists with the id of every task")
-    thought.add_argument("--model", type=Path, required=True)
-    thought.add_argument("--memory", type=float, default=0.88, help="share of the GPU memory")
+    thought.add_argument("--url", required=True, help="the vLLM server that open_model.py describes")
     thought.add_argument("--after", action="store_true", help="also show the screen after the action")
-    thought.add_argument("--jobs", type=int, default=32)
+    thought.add_argument("--reason", type=int, default=0, help="tokens the model may spend on reasoning before it names the target")
+    thought.add_argument("--jobs", type=int, default=128, help="tasks at the same time")
     for part in (made, thought):
         part.add_argument("--tokenizer", type=Path, required=True, help="tokenizer.json of the base model")
     args = parser.parse_args()
@@ -128,7 +128,7 @@ def main() -> None:
             made = sessions.write(args.root, args.out, args.chosen, args.speech, args.name, codec, args.count, args.apart, args.thoughts, args.seed)
             print(json.dumps(made, indent=1))
         else:
-            thoughts.write(args.root, args.folder, args.chosen, args.out, thoughts.Writer(args.model, args.memory), codec, args.after, args.jobs)
+            thoughts.write(args.root, args.folder, args.chosen, args.out, args.url, codec, args.after, args.reason, args.jobs)
 
 
 if __name__ == "__main__":
