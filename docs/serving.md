@@ -1,0 +1,111 @@
+# Serving
+
+[`realtime.py`](../server/src/sd_server/native/realtime.py) runs the model in real time. Every second it takes in what the user said and, if it has changed, the screen in full resolution. The model's answer has to be complete before the next second is over. It runs on [SGLang-Omni](https://github.com/sgl-project/sglang-omni) 0.3.0.
+
+The [model format](design/model-format.md) decides what the model sees and what it may write, as in training. [`stream.py`](../server/src/sd_server/native/stream.py) is the reference: it has the same calls and the same answers, but runs on the base model's own code and is slower.
+
+There is no connection to the macOS app yet. The service can do [tasks on isolated desktops](../server/README.md#tasks-for-a-trained-model).
+
+## Before you start
+
+- **Packages:** `sglang-omni[minicpm-o]==0.3.0` on Python 3.12. It brings SGLang 1.0.0, PyTorch 2.14.1 and Transformers 5.19.0. Training needs other versions, so give the service an environment of its own. The server package doesn't have to be installed there: `PYTHONPATH=tools:src` from `server/` is enough. The service checks the version of SGLang-Omni, because it replaces parts of it.
+- **Compilers:** GCC with the Python headers, ninja and nvcc 13.0. One package is built while it installs, and SGLang builds some of its GPU code the first time it runs.
+- **Base model:** the same folder as for [training](training.md#before-you-start). Loading it runs Python code from that folder, so check the code first and run without a network connection.
+- **A checkpoint** from training, with `format.json` and `adapter/`. Without one, the base model runs untrained.
+
+## Run it
+
+For tasks on a desktop, add `--realtime` to the [command for the model](../server/README.md#tasks-for-a-trained-model). In a program of your own:
+
+```python
+from pathlib import Path
+from sd_server.native.realtime import load
+
+engine = load(model_dir, Path("runs/first/final"))  # takes 30 to 50 seconds
+engine.start()
+step = engine.step(sound, screen, result, send)     # once a second
+engine.stop()
+```
+
+| | |
+|---|---|
+| `sound` | One second at 16 kHz, as float32 samples from -1 to 1 |
+| `screen` | A PIL image if the screen has changed, otherwise `None`. `ScreenTimer` in the format module decides when one is due |
+| `result` | What the desktop said about the last action, if it has answered |
+| `send` | A function that gets an action as soon as it is complete, while the model may still be speaking. If it returns `False`, the action didn't leave, and the model is told in the next second |
+| `step` | What the model wrote: `step.reply` has the thought, the action and the speech |
+
+`Service` holds the model, and each `Engine` on it is one session. For several sessions at once, make a `Service` with `sessions=2` or more and use each engine in a thread of its own. `Sampling` draws tokens at random instead of always taking the model's first choice.
+
+## What it does
+
+- **Only what is new goes through the model.** Everything before stays in GPU memory for the whole session.
+- **Each token passes the [format's rules](design/model-format.md#what-the-program-around-the-model-does) before the model goes on from it.** So an action leaves as soon as it is complete, and what breaks the form never gets into the history. SGLang-Omni's own rules for the base model are not used.
+- **Screens are cut on the GPU.** The pixels are the same as from the base model's own code. A 1920x1080 screen takes 2 ms instead of 52.
+- **The LoRA is added to the weights while the model loads.** The service doesn't start if SGLang-Omni has loaded a decoder without it.
+- **The last layer runs in float32,** as in training.
+- **The base model can forget.** It was trained on short histories. `window=(8000, 6000)` drops the oldest seconds once a history is longer than 8,000 tokens, until 6,000 are left. A trained model doesn't need this.
+
+## Speed
+
+An answer has to be complete one second after its input, or the next one starts late. **In 45 minutes with a new 1920x1080 screen in a random fifth of the seconds, and in 15 minutes with a new one every second, no answer took longer than 370 ms.**
+
+The times are in milliseconds, from the end of a second of sound to the complete answer. A 1920x1080 screen is nine pictures: an overview and eight tiles.
+
+| Run | Seconds | Median | 95% | 99% | Longest |
+|---|---|---|---|---|---|
+| 45 minutes, sound only | 2,155 | 28 | 250 | 256 | 310 |
+| 45 minutes, sound and a new screen | 545 | 119 | 341 | 351 | 370 |
+| 15 minutes, a new screen every second | 900 | 118 | 248 | 351 | 365 |
+
+These two runs used the untrained base model with a window of 8,000 tokens. It never acts, so most answers are short. The slowest case is a new screen and an answer that uses all 48 tokens the format allows:
+
+| Tokens in the history | Seconds | Median | Longest |
+|---|---|---|---|
+| 15,000 | 30 | 758 | 769 |
+| 24,000 | 30 | 806 | 811 |
+| 39,000, almost the whole context | 30 | 876 | 944 |
+
+**This is why the format allows 48 tokens.** An earlier version allowed 152, and such an answer took 2.2 seconds.
+
+With a trained model on 1280x720 desktops, an answer with an action took 270 ms at the median and never more than 347 ms.
+
+All this is on one RTX PRO 6000 GPU with 96 GB that did nothing else.
+
+## Memory
+
+| | GPU memory |
+|---|---|
+| One session with the whole context of 40,960 tokens | 34 GB |
+| One session with a window of 8,000 tokens | 24 GB |
+| Each further session with the whole context (calculated) | 6 GB |
+
+It doesn't grow. In the 45-minute run it was the same after 10 minutes and at the end.
+
+## Same answers as the reference
+
+We read back what the service had written through the reference, with the same sound and pictures. A token misses if the reference finds it less than 60% as likely as its own first choice. The [limit](design/model-format.md#the-same-choices-in-training-and-serving) is 1%.
+
+| Run | First tokens | Missed | Later tokens | Missed |
+|---|---|---|---|---|
+| 45 minutes | 2,700 | 1 | 6,224 | 1 |
+| 15 minutes, a new screen every second | 900 | 1 | 1,152 | 1 |
+| Six tasks on a desktop with a trained model | 211 | 0 | 600 | 0 |
+
+In every second, both had read the same number of tokens before the answer.
+
+After a change to `realtime_stages.py` or another version of SGLang-Omni, run the tests that need the model:
+
+```bash
+SD_MINICPM_MODEL="$MODEL_DIR" python -m pytest -m gpu tests/test_native_realtime.py tests/test_native_screens.py
+```
+
+One of them starts the service with a LoRA that changes the model's first choice, because a LoRA without any effect gives no error.
+
+## What is missing
+
+- **A connection to the macOS app.**
+- **Sessions longer than the context.** Without a window, a session ends when its context is full. How soon depends on the screens: after about six minutes with a new one every six seconds.
+- **How many sessions one GPU can serve in time.** Several work at once, but we haven't measured their speed.
+- **Units of another length.** SGLang-Omni only takes one second.
+- **A voice.** Speech comes out as text.
