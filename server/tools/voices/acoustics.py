@@ -1,5 +1,7 @@
 import json
+import math
 import random
+import zlib
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -29,6 +31,9 @@ SETTINGS = {
     "far_field": Profile((2.0, 4.5), ("room", "office"), (22.0, 30.0), (-16.0, -10.0), True, False),
 }
 SPEECH_DBFS = -26.0
+MIC_DBFS = -72.0
+CLOSE = 0.5
+QUIET_ROOM_DBFS = -60.0
 
 
 def apply_acoustics(audio: np.ndarray, profile: str, rng: random.Random, assets: Path | None = None) -> np.ndarray:
@@ -39,10 +44,10 @@ def apply_acoustics(audio: np.ndarray, profile: str, rng: random.Random, assets:
         return audio.copy()
     p = SETTINGS[profile]
     bank = _assets(str(assets or home() / "acoustics"))
-    speech = _level(audio, SPEECH_DBFS)
+    speech = to_level(audio, SPEECH_DBFS)
     rir = bank.rir(rng.uniform(*p.distance), rng)
     wet = _convolve(speech, rir)[: len(speech) + len(rir) // 4]
-    wet = _level(wet, SPEECH_DBFS + rng.uniform(*p.gain_db))
+    wet = to_level(wet, SPEECH_DBFS + rng.uniform(*p.gain_db))
     noise = bank.noise(rng.choice(p.noise), len(wet), rng)
     if p.mic:
         mic = MicResponse.sample(rng)
@@ -51,10 +56,36 @@ def apply_acoustics(audio: np.ndarray, profile: str, rng: random.Random, assets:
     noise *= _rms(_active(wet)) / max(_rms(noise), 1e-9) / 10 ** (snr / 20)
     mixed = wet + noise
     if p.mic:
-        mixed += np.asarray(np.random.default_rng(rng.getrandbits(32)).normal(0, 10 ** (-72 / 20), len(mixed)), np.float32)
+        mixed += _hiss(len(mixed), MIC_DBFS, rng)
     if p.agc:
         mixed = agc(mixed, target_dbfs=rng.uniform(-23.0, -19.0))
     return limit(mixed)
+
+
+def record(
+    user: np.ndarray, other: np.ndarray | None, distance: float | None, noise: tuple[str, float] | None, split: str, place: random.Random,
+    rng: random.Random, assets: Path | None = None,
+) -> np.ndarray:
+    """What one microphone picks up. Without `distance` the user is close to it and there is no room. `other` is someone
+    1 to 2.5 m farther away. `noise` is a kind and its level in dB below the user's voice. `split` is train or test; the two
+    share no room and no part of a noise recording. `place` chooses the room and the microphone, `rng` the rest."""
+    bank = _assets(str(assets or home() / "acoustics")) if distance or noise or other is not None else None
+    mic = MicResponse.sample(place)
+    near = distance or CLOSE
+    dbfs = SPEECH_DBFS - min(14.0, max(0.0, 20 * math.log10(near / CLOSE)))
+    if distance:
+        user = _convolve(user, bank.rir(near, place, split))[: len(user)]
+    voice = mixed = to_level(user, dbfs)
+    if other is not None:
+        far = near + place.uniform(1.0, 2.5)
+        mixed = voice + to_level(_convolve(other, bank.rir(far, place, split))[: len(other)], dbfs - 20 * math.log10(far / near))
+    if distance or noise:
+        voice, mixed = mic(voice), mic(mixed)
+    if noise:
+        kind, below = noise
+        background = mic(bank.noise(kind, len(mixed), rng, split))
+        mixed = mixed + background * (_rms(_active(voice)) / max(_rms(background), 1e-9) / 10 ** (below / 20))
+    return limit(mixed + _hiss(len(mixed), QUIET_ROOM_DBFS, rng))
 
 
 def limit(x: np.ndarray, knee: float = 0.7) -> np.ndarray:
@@ -78,7 +109,11 @@ def _active(x: np.ndarray) -> np.ndarray:
     return frames[energy > 0.1 * energy.max()].reshape(-1) if energy.max() > 0 else x
 
 
-def _level(x: np.ndarray, dbfs: float) -> np.ndarray:
+def _hiss(n: int, dbfs: float, rng: random.Random) -> np.ndarray:
+    return np.random.default_rng(rng.getrandbits(32)).normal(0, 10 ** (dbfs / 20), n).astype(np.float32)
+
+
+def to_level(x: np.ndarray, dbfs: float) -> np.ndarray:
     return x * (10 ** (dbfs / 20) / max(_rms(_active(x)), 1e-9))
 
 
@@ -145,17 +180,21 @@ class Assets:
         for entry in index["noises"]:
             self.noises.setdefault(entry["kind"], []).append(entry)
 
-    def rir(self, distance: float, rng: random.Random) -> np.ndarray:
-        ranked = sorted(self.rirs, key=lambda r: abs(r["distance"] - distance))
+    def rir(self, distance: float, rng: random.Random, split: str | None = None) -> np.ndarray:
+        rirs = [r for r in self.rirs if split is None or (split == "test") == (zlib.crc32(r["room"].encode()) % 5 == 0)]
+        ranked = sorted(rirs, key=lambda r: abs(r["distance"] - distance))
         close = [r for r in ranked if abs(r["distance"] - distance) <= max(0.25, 0.2 * distance)] or ranked[:5]
         h = _load(str(self.root / rng.choice(close)["path"]))
         onset = int(np.argmax(np.abs(h) > 0.2 * np.max(np.abs(h))))
         h = h[max(0, onset - 16) :]
         return (h / max(float(np.max(np.abs(h))), 1e-9)).astype(np.float32)
 
-    def noise(self, kind: str, length: int, rng: random.Random) -> np.ndarray:
+    def noise(self, kind: str, length: int, rng: random.Random, split: str | None = None) -> np.ndarray:
         entry = rng.choice(self.noises[kind])
         data = _load(str(self.root / entry["path"]))
+        if split:
+            edge = len(data) * 4 // 5
+            data = data[edge:] if split == "test" else data[:edge]
         if len(data) < length:
             data = np.tile(data, -(-length // len(data)))
         start = rng.randrange(0, len(data) - length + 1)
