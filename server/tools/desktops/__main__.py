@@ -1,7 +1,64 @@
-import sys
+import argparse
+import json
+import traceback
+from concurrent.futures import ProcessPoolExecutor, as_completed
+from pathlib import Path
+from typing import Any
+
+from closed_loop.tasks import TASKS
+from sd_server import eventlog
 
 from .desktop import build
+from .episode import LIMIT_SECONDS, lines, nothing, reference, run
+from .voice import clip_id, load
 
-if sys.argv[1:] != ["build"]:
-    raise SystemExit("usage: python -m desktops build")
-build()
+AGENTS = {"reference": reference, "nothing": nothing}
+
+
+def attempt(name: str, agent: str, clips: Path | None, out: Path, limit: float) -> dict[str, Any]:
+    task, path = TASKS[name], out / f"{name}.jsonl"
+    try:
+        done = run(task, AGENTS[agent], path, clips=load(clips, lines(task)) if clips else None, limit=limit)
+        log = eventlog.load(path)
+        return {"task": name, "done": done, "seconds": log.all("end")[0]["t"], "problems": eventlog.check(log)}
+    except Exception:
+        return {"task": name, "error": traceback.format_exc()}
+
+
+def run_tasks(args: argparse.Namespace) -> None:
+    names = args.tasks or [*TASKS]
+    if unknown := set(names) - TASKS.keys():
+        raise SystemExit(f"unknown tasks: {', '.join(sorted(unknown))}")
+    args.out.mkdir(parents=True)
+    results = []
+    with ProcessPoolExecutor(args.at_once) as pool, (args.out / "results.jsonl").open("x", encoding="utf-8") as file:
+        for ended in as_completed([pool.submit(attempt, name, args.agent, args.clips, args.out, args.limit) for name in names]):
+            results.append(ended.result())
+            print(json.dumps(results[-1], ensure_ascii=False), file=file, flush=True)
+    print(f"{sum(r.get('done', False) for r in results)} of {len(results)} done, {sum(bool(r.get('problems')) for r in results)} with a faulty log, "
+          f"{sum('error' in r for r in results)} broken")
+
+
+def write_lines(_: argparse.Namespace) -> None:
+    spoken = json.loads((Path(__file__).parent / "spoken.json").read_text(encoding="utf-8"))
+    requests = {line: {"id": clip_id(line), "lang": task.lang, "split": "test", "seed": 1, "text": spoken.get(line, line)} for task in TASKS.values() for line in lines(task)}
+    for request in requests.values():
+        print(json.dumps(request, ensure_ascii=False))
+
+
+parser = argparse.ArgumentParser(prog="python -m desktops")
+commands = parser.add_subparsers(required=True)
+commands.add_parser("build", help="build the image that every desktop starts from").set_defaults(do=lambda _: build())
+commands.add_parser("lines", help="print everything the user says in all tasks, as requests for `python -m voices.speak`").set_defaults(do=write_lines)
+runs = commands.add_parser("run", help="run tasks and log every episode")
+runs.add_argument("tasks", nargs="*", help="all tasks if none is named")
+runs.add_argument("--agent", choices=AGENTS, default="reference")
+runs.add_argument("--clips", type=Path, help="what `python -m voices.speak` wrote for the lines; without it the user makes no sound")
+runs.add_argument("--out", type=Path, required=True, help="a new folder for the logs and results.jsonl")
+runs.add_argument("--at-once", type=int, default=1, help="how many desktops run at the same time")
+runs.add_argument("--limit", type=float, default=LIMIT_SECONDS, help="seconds after which an episode ends")
+runs.set_defaults(do=run_tasks)
+
+if __name__ == "__main__":
+    args = parser.parse_args()
+    args.do(args)

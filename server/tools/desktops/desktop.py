@@ -181,13 +181,13 @@ class Desktop:
     def act(self, command: dict[str, Any], **options: Any) -> Result:
         return self.send(command, **options).wait()
 
-    def cancel(self, *, requested: float | None = None) -> list[Action]:
-        """Stops every open action. Each of them still gets a result, and no input arrives after it."""
+    def cancel(self, *, requested: float | None = None, step: int | None = None) -> list[Action]:
+        """Stops every open action. Each of them still gets a result, and no input arrives after it. The rest is as for `send`."""
         with self._lock:
             stopping = [a for a in self._actions.values() if a.open and not a.cancelled]
             for action in stopping:
                 action.cancelled = True
-                self._note("cancel.requested", requested or time.monotonic(), action=action.id)
+                self._note("cancel.requested", requested or time.monotonic(), action=action.id, **({} if step is None else {"step": step}))
             now = time.monotonic()
             for action in stopping:
                 self._note("cancel.sent", now, action=action.id)
@@ -198,8 +198,9 @@ class Desktop:
     def observe(self) -> Obs:
         """The application's state and where its elements are. For checkers and reference solutions, never for a model."""
         with self._lock:
-            snap = self._snap
-            return to_obs(world.Snapshot(snap.t, snap.vt, self._value(), snap.rects, snap.geom), self.app)
+            if self._broken:
+                raise self._broken
+            return self._observe()
 
     def annotate(self, **notes: Any) -> None:
         """Adds to the state what the application cannot know, such as which line of the user was spoken last."""
@@ -223,15 +224,22 @@ class Desktop:
             self._log_state(time.monotonic(), self._unseen)
             return self._log
 
-    def end(self, reason: str) -> None:
-        """Stops what still runs and closes the log."""
+    def end(self, reason: str) -> Obs:
+        """Stops what still runs, closes the log and returns the state it ends with."""
         self.cancel()
         for action in list(self._actions.values()):
             action.result.exception(ANSWER_SECONDS)
         with self._lock:
+            if self._broken and reason != "error":
+                raise self._broken
             self._note("end", time.monotonic(), reason=reason)
             self._log.close()
             self._log = None
+            return self._observe()
+
+    def _observe(self) -> Obs:
+        snap = self._snap
+        return to_obs(world.Snapshot(snap.t, snap.vt, self._value(), snap.rects, snap.geom), self.app)
 
     def _value(self) -> dict[str, Any]:
         return {**self._snap.state, **self._notes}

@@ -1,0 +1,176 @@
+"""Runs a task from the first spoken word to the final check. The user speaks in real time and never waits for the agent."""
+
+import threading
+import time
+from collections.abc import Callable, Mapping
+from concurrent.futures import ThreadPoolExecutor, wait
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from closed_loop.executor import SCROLL_PIXELS_PER_TICK
+from closed_loop.tasks import Action, Click, Drag, Key, MoveTo, Obs, Release, Say, Scroll, Task, Type
+from sd_server.eventlog import Recorder
+
+from .desktop import Desktop
+from .voice import SILENT, WORD_ERR_SECONDS, Clip, Voice
+
+LOOK_SECONDS = 0.05
+SHOW_SECONDS = 0.4
+SETTLE_SECONDS = 0.5
+LIMIT_SECONDS = 120.0
+SCROLL_TICKS = 6
+
+
+def lines(task: Task) -> list[str]:
+    """Everything the user says, the request first."""
+    return [task.utterance, *(line for line, _ in task.cues())]
+
+
+def said(obs: Obs) -> int:
+    """How many lines the user has said after the request."""
+    return obs.state.get("cue", 0)
+
+
+def due(task: Task, obs: Obs) -> bool:
+    """Whether the user says the next line now."""
+    condition = [when for _, when in task.cues()][said(obs):][:1]
+    return any(when is None or when(obs) for when in condition)
+
+
+class User:
+    """Says the request, and each further line as soon as the state calls for it, even in the middle of an action."""
+
+    def __init__(self, task: Task, desktop: Desktop, voice: Voice, clips: Mapping[str, Clip] | None, log: Recorder, over: threading.Event):
+        self.task, self.desktop, self.voice, self.clips, self.log, self.over = task, desktop, voice, clips, log, over
+        self._lock = threading.Lock()
+        self._speaking = True
+
+    def talk(self) -> None:
+        request, *more = lines(self.task)
+        self._say(0, request)
+        self.over.wait(self.task.cue_delay)
+        for number, line in enumerate(more, 1):
+            while not self._begins() and not self.over.wait(LOOK_SECONDS):
+                pass
+            self._say(number, line)
+
+    def quiet(self) -> Obs | None:
+        """The state of the desktop, or None while the user speaks or is about to."""
+        with self._lock:
+            obs = self.desktop.observe()
+            return None if self._speaking or due(self.task, obs) else obs
+
+    def _begins(self) -> bool:
+        with self._lock:
+            self._speaking = due(self.task, self.desktop.observe())
+            return self._speaking
+
+    def _say(self, number: int, line: str) -> None:
+        if self.over.is_set():
+            return
+        clip = SILENT if self.clips is None else self.clips[line]
+        start = self.voice.say(clip)
+        if number == 0:
+            self.desktop.start_clock(start + clip.end)
+        for word in clip.words:
+            t, end = start + word["t"], start + word["end"]
+            # A word goes into the log once it has been said, so the log has no words that the end of the episode cut off.
+            if self.over.wait(max(0.0, end - time.monotonic())):
+                return
+            self.log.write("user.word", self.log.at(t), end=self.log.at(end), text=word["text"], line=str(number + 1), err=WORD_ERR_SECONDS)
+        with self._lock:
+            if number:
+                self.desktop.annotate(cue=number)
+            self._speaking = False
+
+
+@dataclass(frozen=True)
+class Session:
+    """What an agent works with. It returns when it is done, and soon after `over` is set.
+
+    A model hears `voice`, looks at screenshots, sends commands, sees their results and logs its steps in `log`.
+    The task, the user and `desktop.observe` are for reference solutions only.
+    """
+
+    task: Task
+    desktop: Desktop
+    voice: Voice
+    user: User
+    log: Recorder
+    over: threading.Event
+
+
+Agent = Callable[[Session], None]
+
+
+def nothing(session: Session) -> None:
+    session.over.wait()
+
+
+def reference(session: Session) -> None:
+    """Shows that a task can be done. It reads the state, but it never acts on words that have not been said."""
+    task, desktop, user, over = session.task, session.desktop, session.user, session.over
+    plan = [*task.plan]
+    while not over.wait(LOOK_SECONDS):
+        obs = user.quiet()
+        if obs is None:
+            continue
+        if said(obs) == len(task.cues()) and task.done(obs):
+            return
+        wanted = (plan if task.plan else task.next_actions(obs))[:1]
+        if not wanted:
+            continue
+        if isinstance(wanted[0], Say):
+            desktop.annotate(said=[*obs.state.get("said", ()), wanted[0].text])
+        elif command := to_command(wanted[0], obs):
+            action = desktop.send(command)
+            while action.open and not over.wait(LOOK_SECONDS):
+                now = user.quiet()
+                if now and said(now) > said(obs) and wanted[0] not in task.next_actions(now):
+                    desktop.cancel()
+            plan = plan[1:]
+            over.wait(SHOW_SECONDS)
+
+
+def to_command(action: Action, obs: Obs) -> dict[str, Any] | None:
+    """None if the element the action is about is not on the screen."""
+    if isinstance(action, Click | Drag | MoveTo):
+        box = next((obs.rects[name] for name in action.names if name in obs.rects), None)
+        if box is None:
+            return None
+        x, y = round((box[0] + box[2]) / 2), round((box[1] + box[3]) / 2)
+        if isinstance(action, Click):
+            return {"type": "computer.click", "at": [x, y], "button": "left", "count": action.count}
+        axes = {"x": {"absolute": x}, "y": {"absolute": y}}
+        return {"type": "computer.drag", "button": "left", **axes} if isinstance(action, Drag) else {"type": "computer.move", **axes}
+    if isinstance(action, Type):
+        return {"type": "computer.text", "text": action.text}
+    if isinstance(action, Key):
+        return {"type": "computer.hotkey", "keys": action.keys[0].split("+")}
+    if isinstance(action, Scroll):
+        return {"type": "computer.scroll", "dx": 0, "dy": action.sign * SCROLL_TICKS * SCROLL_PIXELS_PER_TICK}
+    if isinstance(action, Release):
+        return {"type": "computer.release"}
+    raise ValueError(f"no command for {action}")
+
+
+def run(task: Task, agent: Agent, path: str | Path, *, clips: Mapping[str, Clip] | None = None, limit: float = LIMIT_SECONDS) -> bool:
+    """Runs one episode, logs it in `path` and returns whether the task was done at the end. Without `clips` the user makes no sound."""
+    over = threading.Event()
+    with Desktop(task.app) as desktop, ThreadPoolExecutor(2) as pool:
+        log = desktop.record(path, episode=Path(path).stem, task=task.id, agent=agent.__name__)
+        voice = Voice()
+        user = User(task, desktop, voice, clips, log, over)
+        talking = pool.submit(user.talk)
+        talking.add_done_callback(lambda ended: ended.exception() and over.set())
+        working = pool.submit(agent, Session(task, desktop, voice, user, log, over))
+        try:
+            finished = working in wait([working], limit).done
+        finally:
+            over.set()
+        talking.result()
+        working.result()
+        desktop.cancel()
+        time.sleep(SETTLE_SECONDS)
+        return task.done(desktop.end("finished" if finished else "limit"))
