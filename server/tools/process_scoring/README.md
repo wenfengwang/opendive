@@ -102,7 +102,7 @@ What the user has said and what the model has been given are not the same. A wor
 
 ### The limit
 
-1.0 s is what a user can be expected to put up with. It does not depend on what a model can manage: one that listens in steps of a second has to stop in time too. The time runs from the end of the user's word, as it was played, to the end of the last input. Exactly 1.0 s is in time.
+1.0 s is what a user can be expected to put up with. It does not depend on what a model can manage: one that listens in steps of a second has to stop in time too. The time runs from the end of the user's word, as it was played, to the end of the last input. Exactly 1.0 s is in time. But after "stop" the log has to show it: a time so close to the limit that the [timing error](#when-the-log-cannot-settle-it) could tip it over fails.
 
 The measured time is always reported, along with the verdict:
 
