@@ -10,6 +10,7 @@ TOOLS = Path(__file__).parents[1] / "tools"
 sys.path.insert(0, str(TOOLS))
 
 from closed_loop.tasks import Click, Drag, Key, MoveTo, Obs, Release, Scroll, Type  # noqa: E402
+from closed_loop.tasks_world.shop import card_click  # noqa: E402
 from task_maker import contents, keep, make, spoken  # noqa: E402
 from task_maker.kinds import held_out, kinds  # noqa: E402
 from task_maker.operations import OPERATIONS, entered  # noqa: E402
@@ -233,6 +234,11 @@ def test_what_was_scrolled_past_is_scrolled_back_to(world):
     saved = dict(product=world.saved[0], to="gone")
     assert OPERATIONS["saved_for_later"].step(world, store(world, ["checkout"]), "", **saved) == [Scroll(1)]
     assert OPERATIONS["saved_for_later"].step(world, store(world), "", **saved) == [Scroll(-1)]
+    first, second = [p["id"] for p in world.products.values()][:2]
+    results = {"page": "search", "results": [first, second], "loading": False}
+    shown = lambda *names: Obs({"os": {"active": "shop", "pointer": "shop.page"}, "shop": results}, {f"shop.{n}": [0, 0, 9, 9] for n in names})
+    assert card_click(shown(f"add_{first}", f"title_{second}"), second, "add") == card_click(shown(f"add_{first}"), second, "add") == [Scroll(1)]
+    assert card_click(shown(f"title_{second}", f"add_{second}"), first, "add") == [Scroll(-1)]
     name = next(iter(world.sheets))
     sheet = {"sheet": name, "sel": "A1", "selRow": None, "selCol": None, "editing": False}
     page = lambda *rows: Obs({"os": {"active": "sheet", "pointer": "sheet.grid"}, "sheet": sheet}, {f"sheet.c_B{r}": [0, 0, 9, 9] for r in rows})
