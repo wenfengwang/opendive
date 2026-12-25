@@ -2,7 +2,7 @@
 # Fresh GPU machine for route C: desktop packages, the closed-loop venv (with Piper), SGLang-Omni (SGLang 1.0.0), vLLM for
 # Qwen3-Omni, the training venv, and the weights. Everything under $C. Safe to run again after a preemption: finished parts are skipped.
 set -u
-C=/home/user/work/c1
+C=${C:-$HOME/work/c1}
 mkdir -p $C/models $C/logs $C/runs $C/data
 [ -f $C/logs/apt.done ] || {
 sudo DEBIAN_FRONTEND=noninteractive apt-get update -q

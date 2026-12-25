@@ -2,9 +2,9 @@
 # Teacher (or student) trajectories on generated tasks, resumable: each round runs every worker for at most MAXEP episodes
 # (a worker process grows by about 200 MB per episode) and the loop stops when a round adds nothing, a model server is down or
 # memory runs low.
-#   OUT=/home/user/work/c1/runs/teacher1 GEN=0:16000 WORKERS=20 URL=http://127.0.0.1:28903/v1 MODEL=qwen38 bash collect.sh
+#   OUT=$HOME/work/c1/runs/teacher1 GEN=0:16000 WORKERS=20 URL=http://127.0.0.1:28903/v1 MODEL=qwen38 bash collect.sh
 set -u
-C=/home/user/work/c1
+C=${C:-$HOME/work/c1}
 OUT=${OUT:?}; GEN=${GEN:-0:16000}; WORKERS=${WORKERS:-20}; URL=${URL:-http://127.0.0.1:28903/v1}; MODEL=${MODEL:-qwen38}; MAXEP=${MAXEP:-15}
 SPLIT=${SPLIT:-all}; BASE=${BASE:-100}
 CLIPS=$(ls -d $C/clips/shard* | head -1); EXTRA=$(ls -d $C/clips/shard* | tail -n +2 | paste -sd,)

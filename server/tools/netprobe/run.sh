@@ -10,9 +10,9 @@ project="${OPENDIVE_PROJECT:?set the Google Cloud project ID}"
 server_vm="${OPENDIVE_VM:?set the server VM name}"
 here="$(cd "$(dirname "$0")" && pwd)"
 repo="$(git -C "$here" rev-parse --show-toplevel)"
-server_zone="${OPENDIVE_ZONE:-europe-west4-a}"
+server_zone="${OPENDIVE_ZONE:?set the server VM zone}"
 token_file="${OPENDIVE_TOKEN_FILE:-$HOME/.config/opendive-net/$server_vm.token}"
-results="${NETPROBE_RESULTS:-/home/user/workspace/gpu-lab/net/results}"
+results="${NETPROBE_RESULTS:-$HOME/netprobe-results}"
 mkdir -p "$results"
 
 g() { gcloud "$@" --project "$project"; }

@@ -2,7 +2,7 @@
 # After a preemption: bring the ASR and teacher services back, then whatever jobs are named.
 #   bash resume.sh collect select
 set -u
-C=/home/user/work/c1
+C=${C:-$HOME/work/c1}
 export G=$C
 cd $C
 FRAC=0.08 bash scripts/serve_asr.sh

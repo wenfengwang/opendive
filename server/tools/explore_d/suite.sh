@@ -1,13 +1,13 @@
 #!/bin/sh
 # Every run behind docs/research/explore-d-bases.md, in the order it was made. Paths and environments are listed in the "Reproducing" section of the document.
-R=/home/user/work/trackD/server/tools/explore_d
-T=/home/user/work/trackD
+T=${T:-$HOME/work/trackD}
+R=$T/server/tools/explore_d
 C=$T/clips_piper2
 S=$T/ss2
 P=$R/prompt_none.txt
 H=$T/venv_h/bin/python
 
-PYTHONPATH=$T/server/src:$T/server/tools/explore_d:$T/server/tools $T/venv_tts/bin/python $R/make_clips.py $T/voices $C
+PYTHONPATH=$T/server/src:$T/server/tools/explore_d:$T/server/tools $T/venv_tts/bin/python $R/make_clips.py $T/voices $C $S
 
 duplex_suite() { # tag backend [flags]
   tag=$1; be=$2; shift 2
