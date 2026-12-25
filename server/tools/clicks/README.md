@@ -1,0 +1,28 @@
+# Clicks
+
+Scores how well a model clicks what a user asks for. Each test session is one screenshot, one request and about 8 seconds to act, stored as a [session file](../../../docs/design/session-file.md). [Issue #49](https://github.com/wenfengwang/opendive/issues/49) uses it to compare one picture of the screen with up to nine.
+
+All commands start in `server/` with `PYTHONPATH=tools:src`. Scoring and training need a GPU, judging doesn't.
+
+```bash
+python -m clicks.score TEST.jsonl SCORES/nine-6000-s0.jsonl --model MINICPM_O --checkpoint RUN/final
+python -m clicks.judge TEST.jsonl SCORES/*.jsonl
+```
+
+- `score` writes down the first action of the model in each session. It sends many sessions through the model at once, so it says nothing about speed. Pictures, sound and tokens are made by the same code as in training.
+- `judge` counts hits and compares setups by the rules in the issue. A file of answers is named `<setup>-s<seed>.jsonl`, and the untrained model is `reference.jsonl`.
+- `train` trains on the same sessions in another layout, such as `typed` or `offline`: `python -m clicks.train typed TRAIN.jsonl OUT --model MINICPM_O`. Score such a model with the same `--layout`.
+
+## What a session needs
+
+`judge` and the layouts read these fields in `info`:
+
+| Field | Meaning |
+| --- | --- |
+| `kind` | `plain`, `paused`, `unfinished`, `remark`, `quiet`, or `held` for extra targets that don't count in the score |
+| `language`, `platform` | Results are reported for each |
+| `target` | The same for all sessions that ask for the same thing |
+| `request`, `typed` | What is said, and how the same request is written |
+| `ends` | When the request ends, in seconds |
+| `views` | How many pictures the screen gives with up to nine. Optional |
+| `box` | In the unit in which the request ends: left, top, right, bottom on the grid from 0 to 1000 |
