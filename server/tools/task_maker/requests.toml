@@ -12,8 +12,23 @@ The possible changes:
 Somebody says to this computer:
 "{request}"
 
-Which changes does this ask for? List each one with the ids and values from above. Only what has to be different at the end counts, not the way there. If the request points to a \
+First say how it sounds:
+- clear = somebody could say this out loud, and it says what is to be done
+- odd = some words do not fit what they are used for, a time or a number is garbled, or it is a list of titles and notes and not speech
+- no request = it only tells something or answers somebody, and nothing is asked for
+
+Then, which changes does it ask for? List each one with the ids and values from above. Only what has to be different at the end counts, not the way there. If the request points to a \
 mail or a message for the details, look them up there. Several mails with the same change go into one entry."""
+
+confirm = """Today is {today}. Somebody said to a computer:
+"{request}"
+
+The computer then did something, and now:
+{done}
+
+Will the person be content? People shorten names and use their own words for things; that is fine as long as it is clear what they mean.
+- yes = this is what was asked for
+- no = the words ask for something different, one of the points was never asked for, or something that was asked for is missing"""
 
 [operations]
 mail_move = "one or more mails go to the archive, the trash, spam, or back to the inbox"
@@ -36,34 +51,39 @@ cell = "a cell of a sheet holds this value; a total is written as a formula such
 setting = "a setting has this value"
 
 [en]
-write = """You write what a person says out loud to a computer that does things for them. You are told who speaks, what is on the screen and what has to be different afterwards. \
+write = """You write what a person says out loud to a computer that does things for them. You are told who speaks and how things are once the computer has done what was asked. Write how the person asks for all of that. \
 In your JSON, `request` holds the spoken words only, from the first to the last: nothing about who speaks, the date or these rules.
 
 How people talk:
 - In their own words. They do not read out titles, labels or lists. A mail is named by who sent it or what it was about, a product by what it is or its brand, an event by what it is.
 - They say just enough for somebody who sees the screen to know which thing is meant and what should become of it. Everything that has to be different is asked for, and nothing else.
-- Contractions, everyday words, no quotation marks, no brackets.
+- Contractions, everyday words, no quotation marks, no brackets. Written down like a line in a novel, with capitals and punctuation.
 - Numbers, days and times are words, the way they are spoken. Only a name such as Q3 or 4K keeps its digit."""
-request = """Speaking: {me}, {job}. Today is {today}. On the screen: {app}.
+request = """Speaking: {me}, {job}. Today is {today}.
 
-What has to be different afterwards:
+How things are once it is done:
 {notes}
 
 How it is said this time: {style}.{rules}"""
 exact = "These words are going to be typed, so they occur in the request exactly as they are: {words}"
 other = "On the screen this is called: {names}. The person does not use that name, but says what it does or what is wanted."
 again = "Earlier tries were no good: {why}"
+odd = "words that do not fit, or a list instead of speech"
+no_request = "this does not ask the computer for anything"
+silent = "does not say that the details stand in what {who} wrote"
+search = "name the brand of a product or what kind of thing it is, in one plain word"
+other_meaning = "somebody who hears this does something else"
 told_event = "{title} is in the calendar. The day and the time stand in {app} from {who}; the request names {who}, not the day or the time"
 told_number = "in the sheet {sheet}, the number for {row} in the column {head} is the new one that stands in {app} from {who}; the request names {who}, not the number"
-told_buy = "what {who} asks for in {app} is in the shopping cart, as many as it says there; the request names {who}, not the thing"
+told_buy = "the thing that {who} wants to have bought, according to {app}, is in the shopping cart, as many as it says there; the request names {who} and does not say what the thing is"
 in_mail = "a mail"
 in_chat = "a chat message"
-apps = {mail = "the mail program", calendar = "the calendar", chat = "the chat", shop = "the online shop", sheet = "the spreadsheet", settings = "the settings"}
-styles = ["short and direct", "short and direct", "first why, then what", "politely, as a question", "a little rambling, with one filler word", "in a hurry, clipped", "relaxed, thinking aloud", "matter-of-fact, in one plain sentence",
+looked_up = " (the details were looked up in {app} from {who})"
+styles = ["short and direct", "short and direct", "with a short reason in front that asks for nothing by itself", "politely, as a question", "a little rambling, with one filler word", "in a hurry, clipped", "relaxed, thinking aloud", "matter-of-fact, in one plain sentence",
   "by somebody who does not know much about computers", "as a wish, not as a command"]
 
 [zh]
-write = """你写一个人对电脑开口说的话，这台电脑会替他办事。你会知道是谁在说、屏幕上是什么、办完以后哪里要不一样。JSON 里的 `request` 只放说出口的话，从第一个字到最后一个字都是；\
+write = """你写一个人对电脑开口说的话，这台电脑会替他办事。你会知道是谁在说、办完以后是什么样；说话的人就是请电脑办到这些。JSON 里的 `request` 只放说出口的话，从第一个字到最后一个字都是；\
 不写是谁在说，不写今天几号，也不重复这些说明。
 
 人们平时这样说话：
@@ -71,19 +91,24 @@ write = """你写一个人对电脑开口说的话，这台电脑会替他办事
 - 说得刚好够：看着屏幕的人能听出指的是哪一样、要变成什么样。要办的每件事都说到，别的不提。
 - 用日常的词，不用引号和括号，不用书面腔，量词要用对。
 - 数字、日期和时间写成汉字，按口语念法。只有 Q3、4K 这类名字里的数字可以保留。"""
-request = """说话的人：{me}，{job}。今天是{today}。屏幕上：{app}。
+request = """说话的人：{me}，{job}。今天是{today}。
 
-办完以后要不一样的地方：
+办完以后是这样：
 {notes}
 
 这一次的说法：{style}。{rules}"""
 exact = "下面的词之后要打进去，所以在话里要一字不差地出现：{words}"
 other = "屏幕上的叫法是：{names}。说话的人不用这个叫法，而是说它是做什么的，或者想要什么效果。"
 again = "前几次不合格：{why}"
+odd = "有用错的词，或者像清单，不像说话"
+no_request = "没有请电脑做什么"
+silent = "没有说细节要看{who}发来的内容"
+search = "商品要说出牌子，或者说出是哪种东西"
+other_meaning = "听的人会去做别的事"
 told_event = "日历里有了“{title}”。日期和时间写在{who}发来的{app}里；话里提到{who}，不说哪天几点"
 told_number = "工作表“{sheet}”里“{row}”的“{head}”换成{who}发来的{app}里写的新数；话里提到{who}，不说是多少"
 told_buy = "{who}在{app}里托买的东西进了购物车，数量按那里写的；话里提到{who}，不说是什么东西"
 in_mail = "邮件"
 in_chat = "聊天消息"
-apps = {mail = "邮件", calendar = "日历", chat = "聊天", shop = "网上商店", sheet = "表格", settings = "系统设置"}
-styles = ["简短直接", "简短直接", "先说原因，再说要什么", "客气，用问句", "有点啰嗦，带一个口头语", "赶时间，话说得很省", "随意，边想边说", "平平淡淡一句话", "不太懂电脑的人的说法", "说成一个愿望，不像命令"]
+looked_up = "（细节是照{who}发来的{app}里写的）"
+styles = ["简短直接", "简短直接", "先用半句话说原因，原因里不提别的事要办", "客气，用问句", "有点啰嗦，带一个口头语", "赶时间，话说得很省", "随意，边想边说", "平平淡淡一句话", "不太懂电脑的人的说法", "说成一个愿望，不像命令"]

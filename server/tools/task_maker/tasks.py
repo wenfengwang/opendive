@@ -5,6 +5,7 @@ A row holds {"id", "contents", "lang", "start": {query}, "changes": [{"op", "arg
 """
 
 import json
+import random
 from functools import cache
 from pathlib import Path
 from typing import Any
@@ -53,6 +54,36 @@ def wrong(goal: Goal, start: Facts, now: Facts) -> list[str]:
     return out
 
 
+def after(goal: Goal, start: Facts) -> Facts:
+    """The facts once exactly this has been done."""
+    now = dict(start)
+    for name, want in goal.get("set", {}).items():
+        now[name] = (want["min"] + want["max"]) / 2 if isinstance(want, dict) else want
+    for name, entries in goal.get("add", {}).items():
+        now[name] = [*now.get(name, []), *entries]
+    return {k: v for k, v in now.items() if v is not None}
+
+
+def accepted(row: Row, w: World, start: Facts) -> list[str]:
+    """What the check of a task accepts although it should not, or refuses although it is right."""
+    goal, rng, out = row["goal"], random.Random(row["id"]), []
+    if wrong(goal, start, after(goal, start)):
+        out.append("the check refuses the right outcome")
+    if not wrong(goal, start, start):
+        out.append("nothing has to be done")
+    for i, c in enumerate(row["changes"]):
+        op = OPERATIONS[c["op"]]
+        choices = op.choices(w)
+        for args in rng.sample(choices, min(6, len(choices))):
+            other = [*row["changes"][:i], {"op": c["op"], "args": args}, *row["changes"][i + 1 :]]
+            if (instead := merged(w, other)) and instead != goal and not wrong(goal, start, after(instead, start)):
+                out.append(f"the check accepts {args} instead of {c['args']}")
+            also = op.goal(w, **args)
+            if missing(also, start, after(goal, start)) and not wrong(goal, start, after(also, after(goal, start))):
+                out.append(f"the check does not see {args} on top")
+    return out
+
+
 def read_first(o: Obs, source: Row, app: str) -> list[Action] | None:
     """Looks up in a mail or a chat what the request leaves out, before `app` is opened for the first time."""
     if active(o) == app:
@@ -65,7 +96,15 @@ def read_first(o: Obs, source: Row, app: str) -> list[Action] | None:
     return to_app(app) if o.state["chat"]["active"] == source["conv"] else [Click((f"chat.conv_{source['conv']}",))]
 
 
+def held(o: Obs) -> str | None:
+    """The slider that is being dragged. Its value may be right already, but the button of the mouse is still down."""
+    return o.state["settings"].get("sliding") if active(o) == "settings" else None
+
+
 def step(w: World, row: Row, start: Facts, o: Obs) -> list[Action]:
+    if name := held(o):
+        c = next(c for c in row["changes"] if c["args"].get("name") == name)
+        return OPERATIONS[c["op"]].step(w, o, c["route"], **c["args"])
     now = facts(o.state)
     for c in row["changes"]:
         op = OPERATIONS[c["op"]]
@@ -86,4 +125,4 @@ def build(row: Row, worlds: Path) -> Task:
     w, start = world(folder)
     app = WebApp(PAGE, urlencode({"lang": row["lang"], "apps": ",".join(APPS), "now": w.now.strftime("%Y-%m-%dT%H:%M"), "newmail": "", "chatin": "", "updnote": "99999", "dealend": "0", **row["start"]}), str(folder))
     return Task(row["id"], "+".join(c["op"] for c in row["changes"]), row["lang"], "made", row.get("request", ""), app,
-                lambda o: not wrong(row["goal"], start, facts(o.state)), guarded(lambda o: step(w, row, start, o)))
+                lambda o: not held(o) and not wrong(row["goal"], start, facts(o.state)), guarded(lambda o: step(w, row, start, o)[:1]))

@@ -68,7 +68,7 @@ def command_line(action: object, obs: Obs, rng: random.Random, aim_sigma: float)
         key = action.keys[0]
         return f"hotkey {key}" if "+" in key else f"press {key}"
     if isinstance(action, Scroll):
-        return f"scroll {300 * action.sign}"
+        return f"scroll {action.pixels * action.sign}"
     return None
 
 

@@ -40,7 +40,7 @@ def kinds(goal: dict[str, Any]) -> set[str]:
         out.add("event: deleted" if gone else found[1].format(*found[0].groups()[-1:]))
     for name, entries in goal.get("add", {}).items():
         for entry in entries:
-            out.add("message: answer in a thread" if name == "chat.sent" and "under" in entry else ADDED[name])
+            out.add(ADDED[name])
             if name == "calendar.new":
                 out |= {f"event: {k}" for k in ("place", "guests", "remind", "notes") if k in entry}
     if "say" in goal:

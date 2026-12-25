@@ -1,6 +1,18 @@
 # What the open-weight model is asked for. Names in braces are filled in by contents.py and requests.py.
 
 [en]
+found_event = """A message:
+"{message}"
+
+When is this, according to the message: {title}? `day` as MM-DD, `start` and `end` in 24-hour time."""
+found_number = """A message:
+"{message}"
+
+According to this message, which number belongs in a table for {label} in {period}? If the message names an old and a new one, the new one."""
+found_buy = """A message:
+"{message}"
+
+How many of the {word} by {brand} does the sender want?"""
 write = """You invent everyday content for made-up people: their mail, calendar, chats, shopping and tables. It has to read like the real thing, \
 written by many different people: different lengths, moods and habits, concrete details, no filler. Every company, shop, brand, app, bank, airline, paper and \
 person is invented: not one name that exists. No placeholders in brackets, no emojis, no markdown. Answer only with the JSON that was asked for."""
@@ -106,6 +118,18 @@ question = "one concrete question to the whole channel that a colleague could an
 under = "{n}. {who}, as an answer under number {k}"
 
 [zh]
+found_event = """一条消息：
+“{message}”
+
+按这条消息，“{title}”是什么时候？`day` 写成 MM-DD，`start` 和 `end` 用二十四小时制。"""
+found_number = """一条消息：
+“{message}”
+
+按这条消息，表格里“{label}”在{period}那一格应该填几？如果同时提到旧的和新的，答新的。"""
+found_buy = """一条消息：
+“{message}”
+
+发消息的人要几个{brand}的{word}？"""
 write = """你为虚构的人编写日常内容：他们的邮件、日程、聊天、购物和表格。读起来要像真的，像很多不同的人写的：长短、语气和习惯都不一样，有具体细节，没有套话。\
 所有公司、商店、品牌、应用、银行、写字楼和人物都是编出来的，一个真实存在的名字都不能有。不要用括号里的占位文字，不要表情符号，不要 markdown。全部用简体中文写，除非要求用拼音。只回答要求的 JSON。"""
 

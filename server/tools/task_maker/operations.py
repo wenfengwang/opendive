@@ -8,11 +8,11 @@ import re
 from datetime import timedelta
 from typing import Any
 
-from closed_loop.tasks import Action, Click, Drag, Key, MoveTo, Obs, Release, Type, norm
+from closed_loop.tasks import Action, Click, Drag, Key, MoveTo, Obs, Release, Scroll, Type, norm
 from closed_loop.tasks_world import calendar as cal, chat, mail, settings, sheet, shop
-from closed_loop.tasks_world.core import fill, focus, present, scroll
+from closed_loop.tasks_world.core import fill, focus, present, reveal, scroll
 
-from .contents import CALENDARS, clock, day, span
+from . import spoken
 from .model import listed, text
 from .world import World
 
@@ -23,6 +23,30 @@ Goal = dict[str, Any]
 def hovered(o: Obs, row: str, button: str) -> list[Action]:
     """The buttons of a row can be seen only while the pointer is on it."""
     return [Click((button,))] if o.state["os"].get("hover") == row else [MoveTo((row,))]
+
+
+def ticked(o: Obs, mails: list[str]) -> list[Action] | None:
+    """The tick boxes: other mails may still be ticked from the step before. None once only these are."""
+    s = mail.M(o)
+    for m in [m for m in s["sel"] if m not in mails] + [m for m in mails if m not in s["sel"]]:
+        nav = mail.at_row(o, m)
+        return nav if nav is not None else [Click((f"mail.cb_{m}",))]
+    return None
+
+
+def found(o: Obs, product: str, words: str) -> list[Action]:
+    """The page of a product. The words of the last search stay in the box, but Enter works only while it has the focus."""
+    steps = shop.product(product, words).step(o)
+    if steps and isinstance(steps[0], Key) and focus(o) != "shop.search":
+        return [Click(("shop.search_btn",))] if "shop.search_btn" in o.rects else [Click(("shop.panel_close",))]
+    return steps
+
+
+def cart_button(o: Obs, button: str, product: str) -> list[Action]:
+    """A button on the page of the cart, where the list saved for later stands below what is in the cart."""
+    s = shop.SH(o)
+    rows = {**{x["id"]: f"shop.del_{x['line']}" for x in s["cart"]}, **{p: f"shop.sdel_{p}" for p in s["saved"]}}
+    return [Click((button,))] if present(o, button) else reveal(o, "shop.page", [*rows], product, rows.get) or scroll(o, "shop.page", 1)
 
 
 def keys_reach(o: Obs, app: str) -> bool:
@@ -52,8 +76,16 @@ class Operation:
         raise NotImplementedError
 
     def note(self, w: World, **a: Any) -> str:
-        """The change in plain words, for the model that writes the request."""
+        """How things are afterwards, for the model that writes the request."""
         raise NotImplementedError
+
+    def shown(self, w: World, **a: Any) -> str | None:
+        """What the button or the switch is called on the screen."""
+        return None
+
+    def typed(self, w: World, route: str, **a: Any) -> str | None:
+        """What this route types into a search box. It has to come from the request."""
+        return None
 
 
 class MailMove(Operation):
@@ -88,10 +120,7 @@ class MailMove(Operation):
         if s["view"] == "msg" and s["open"] == todo[0] and route != "tick":
             return [Key(("e",))] if route == "key" else [Click((f"mail.m_{button}",))]
         if route == "tick" and s["view"] != "msg":
-            if missing := [m for m in todo if m not in s["sel"]]:
-                nav = mail.at_row(o, missing[0])
-                return nav if nav is not None else [Click((f"mail.cb_{missing[0]}",))]
-            return [Click((f"mail.tb_{button}",))]
+            return ticked(o, todo) or [Click((f"mail.tb_{button}",))]
         nav = mail.at_row(o, todo[0])
         if nav is not None:
             return nav
@@ -99,8 +128,13 @@ class MailMove(Operation):
 
     def note(self, w, mails, to):
         what = w.join([w.mail(m) for m in mails])
-        return w.say({"archive": "put {} into the archive", "trash": "delete {}", "spam": "report {} as spam", "inbox": "move {} back to the inbox"}[to],
-                     {"archive": "把{}归档", "trash": "删掉{}", "spam": "把{}报告为垃圾邮件", "inbox": "把{}移回收件箱"}[to]).format(what)
+        be = "are" if len(mails) > 1 else "is"
+        return what + w.say({"archive": f" {be} in the archive", "trash": f" {be} deleted", "spam": f" {be} reported as spam", "inbox": f" {be} back in the inbox"}[to],
+                            {"archive": "归档了", "trash": "删掉了", "spam": "报告成了垃圾邮件", "inbox": "回到了收件箱"}[to])
+
+
+    def shown(self, w, mails, to):
+        return w.say({"archive": "Archive", "trash": "Delete", "spam": "spam", "inbox": "inbox"}[to], {"archive": "归档", "trash": "删除", "spam": "垃圾邮件", "inbox": "收件箱"}[to])
 
 
 class MailLabel(Operation):
@@ -133,15 +167,13 @@ class MailLabel(Operation):
             return [Click((f"mail.lab_{label}",))]
         if s["view"] == "msg" and s["open"] == todo[0] and route == "open":
             return [Click(("mail.m_label",))]
-        missing = todo if route == "open" or s["view"] == "msg" else [m for m in todo if m not in s["sel"]]
-        if not missing:
-            return [Click(("mail.tb_label",))]
-        nav = mail.at_row(o, missing[0])
-        return nav if nav is not None else [Click((mail.row(missing[0]) if route == "open" else f"mail.cb_{missing[0]}",))]
+        nav = mail.at_row(o, todo[0]) if route == "open" or s["view"] == "msg" else ticked(o, todo)
+        return nav if nav is not None else [Click((mail.row(todo[0]) if route == "open" else "mail.tb_label",))]
 
     def note(self, w, mails, label, on):
         what = w.join([w.mail(m) for m in mails])
-        return w.say(f"put the label {w.labels[label]} on {what}" if on else f"take the label {w.labels[label]} off {what}", f"给{what}加上标签“{w.labels[label]}”" if on else f"把{what}的标签“{w.labels[label]}”去掉")
+        have = "have" if len(mails) > 1 else "has"
+        return w.say(f"{what} {have} the label {w.labels[label]}" + ("" if on else " no more"), f"{what}{'带上了' if on else '不再带'}标签“{w.labels[label]}”")
 
 
 class MailOpen(Operation):
@@ -160,7 +192,7 @@ class MailOpen(Operation):
         return MAIL_OPENED(mail).step(o)
 
     def note(self, w, mail):
-        return w.say(f"open {w.mail(mail)}", f"打开{w.mail(mail)}")
+        return w.say(f"{w.mail(mail)} is open, to be read", f"{w.mail(mail)}打开着，能读到内容")
 
 
 class MailFile(Operation):
@@ -183,7 +215,7 @@ class MailFile(Operation):
 
     def note(self, w, mail):
         name = w.mails[mail]["attachments"][0]["name"]
-        return w.say(f"open the file {name} that came with {w.mail(mail)}", f"打开{w.mail(mail)}附带的文件 {name}")
+        return w.say(f"the file {name} that came with {w.mail(mail)} is open", f"{w.mail(mail)}附带的文件 {name} 打开着")
 
 
 class EventNew(Operation):
@@ -213,7 +245,10 @@ class EventNew(Operation):
         new, pop = c["editor"], c["pop"]
         if new is not None and new["id"] is None:
             r = cal.edit_fields(o, title=title, day=date, start=start, end=end)
-            return r if r is not None else [Click(("calendar.ed_save",))]
+            # The list of times is so low that a usual scroll can jump over the one that is wanted.
+            there = [cal.minutes(x.split("_")[-1]) for x in o.rects if x.startswith("calendar.st_")]
+            far = bool(there) and min(abs(cal.minutes(start) - t) for t in there) > 180
+            return [Scroll(a.sign, 300 if far else 100) if isinstance(a, Scroll) else a for a in r] if r is not None else [Click(("calendar.ed_save",))]
         if new is not None:
             return [Click(("calendar.ed_close",))]
         if pop and pop["kind"] == "quick" and pop["date"] == date and pop["start"] == start:
@@ -233,7 +268,7 @@ class EventNew(Operation):
         return nav if nav is not None else cal.grid_shows(o, start) or [Click(("calendar.create",))]
 
     def note(self, w, title, date, start, end):
-        return w.say(f"put {title} into the calendar on {day(date, 'en')}, {span(start, end, 'en')}", f"在日历里记上“{title}”，时间是{day(date, 'zh')}{span(start, end, 'zh')}")
+        return w.say(f"{title} is in the calendar on {spoken.date(date, 'en')}, {spoken.span(start, end, 'en')}", f"日历里有“{title}”，时间是{spoken.date(date, 'zh')}{spoken.span(start, end, 'zh')}")
 
 
 class EventText(Operation):
@@ -263,8 +298,8 @@ class EventText(Operation):
     def note(self, w, event, **new):
         words = new[self.what]
         if self.what == "title":
-            return w.say(f"rename {w.event(event)} to {words}", f"把{w.event(event)}改名为“{words}”")
-        return w.say(f"write into the notes of {w.event(event)}: {words}", f"在{w.event(event)}的备注里写上“{words}”")
+            return w.say(f"{w.event(event)} has another title: {words}", f"{w.event(event)}换了标题，叫“{words}”")
+        return w.say(f"in the notes of {w.event(event)} stands: {words}", f"{w.event(event)}的备注里写着“{words}”")
 
 
 class CalendarShown(Operation):
@@ -284,7 +319,7 @@ class CalendarShown(Operation):
 
     def note(self, w, calendar, shown):
         name = w.calendars[calendar]
-        return w.say(f"{'show' if shown else 'hide'} the calendar {name}", f"{'显示' if shown else '隐藏'}“{name}”这个日历")
+        return w.say(f"the calendar {name} is {'shown again' if shown else 'hidden, its events cannot be seen'}", f"“{name}”这个日历{'又显示出来了' if shown else '隐藏了，看不到里面的日程'}")
 
 
 class CalendarView(Operation):
@@ -303,12 +338,16 @@ class CalendarView(Operation):
         return ["menu", "menu", "key"]
 
     def step(self, w, o, route, view):
-        if route == "key" and keys_reach(o, "calendar"):
-            return cal.leave(o) or [Key((view[0],))]
-        return [Click((f"calendar.view_{view}",))] if cal.C(o).get("menu") == "view_menu" else [Click(("calendar.view_btn",))]
+        if cal.C(o).get("menu") == "view_menu":
+            return [Click((f"calendar.view_{view}",))]
+        return cal.leave(o) or ([Key((view[0],))] if route == "key" and keys_reach(o, "calendar") else [Click(("calendar.view_btn",))])
 
     def note(self, w, view):
-        return w.say(f"switch the calendar to the {view} view", f"把日历切换成{'日' if view == 'day' else '月'}视图")
+        return w.say(f"the calendar shows {'nothing but today' if view == 'day' else 'the whole month at once'}", f"日历{'只显示今天这一天' if view == 'day' else '一次显示整个月'}")
+
+
+    def shown(self, w, view):
+        return w.say(view, {"day": "日视图", "month": "月视图"}[view])
 
 
 class EventOpen(Operation):
@@ -327,7 +366,7 @@ class EventOpen(Operation):
         return cal.popped(event).step(o)
 
     def note(self, w, event):
-        return w.say(f"open {w.event(event)}", f"打开{w.event(event)}")
+        return w.say(f"{w.event(event)} is open, with its details", f"{w.event(event)}打开着，能看到详情")
 
 
 class ChatAnswer(Operation):
@@ -353,11 +392,16 @@ class ChatAnswer(Operation):
         nav = chat.shown(o, w.messages[message]["conv"], message)
         if nav is not None:
             return nav
-        return [Click((f"chat.replies_{message}",))] if f"chat.replies_{message}" in o.rects else hovered(o, f"chat.msg_{message}", f"chat.thread_{message}")
+        if f"chat.replies_{message}" in o.rects:
+            return [Click((f"chat.replies_{message}",))]
+        cut_off = o.state["os"].get("hover") == f"chat.msg_{message}" and f"chat.thread_{message}" not in o.rects
+        return [Scroll(-1, 100)] if cut_off else hovered(o, f"chat.msg_{message}", f"chat.thread_{message}")
 
     def note(self, w, message, text):
         m = w.messages[message]
         who, where = w.people[m["from"]]["name"], w.convs[m["conv"]]["name"]
+        if w.briefly(sum((x["conv"], x["from"]) == (m["conv"], m["from"]) for x in w.messages.values()) == 1):
+            return w.say(f"under what {who} wrote in the channel {where} stands this answer: {text}", f"频道“{where}”里{who}那条消息下面有一条回复：{text}")
         return w.say(f'under what {who} wrote in the channel {where} ("{m["text"]}"), this answer: {text}', f"频道“{where}”里{who}那条消息（“{m['text']}”）下面有一条回复：{text}")
 
 
@@ -378,7 +422,7 @@ class ChatOpen(Operation):
 
     def note(self, w, conversation):
         name = w.conv(conversation)
-        return w.say(f"open {name} in the chat", f"在聊天里打开{name}")
+        return w.say(f"{name} is open", f"{name}打开着")
 
 
 class Cart(Operation):
@@ -408,12 +452,15 @@ class Cart(Operation):
         ids = {c["name"]: c["id"] for c in p["colors"]}
         return ".".join(filter(None, [product, ids.get(color), str(size) if size in p["sizes"] else ""]))
 
+    def typed(self, w, route, product, color, size, count):
+        return None if product in w.cart else w.search(product, route)
+
     def goal(self, w, product, color, size, count):
         return {"set": {f"shop.cart.{self.key(w, product, color, size)}": count or None}}
 
     def routes(self, w, product, color, size, count):
         p = w.products[product]
-        return ["", "drop"] if product in w.cart and not count else [""] if product in w.cart else ["brand", "kind"] + ["card"] * (count == 1 and not p["colors"] and not p["sizes"])
+        return ["", "drop"] if product in w.cart and not count else [""] if product in w.cart else ["brand", "kind"] + ["brand card", "kind card"] * (count == 1 and not p["colors"] and not p["sizes"])
 
     def step(self, w, o, route, product, color, size, count):
         s = shop.SH(o)
@@ -424,15 +471,14 @@ class Cart(Operation):
             if nav is not None:
                 return nav
             line = shop.line(o, product)
-            button = f"shop.{'del' if not count and route != 'drop' else 'inc' if line['qty'] < count else 'dec'}_{line['line']}"
-            return [Click((button,))] if present(o, button) else scroll(o, "shop.page", 1)
+            return cart_button(o, f"shop.{'del' if not count and route != 'drop' else 'inc' if line['qty'] < count else 'dec'}_{line['line']}", product)
         if s["page"] != "product" or s["product"] != product:
-            card = f"shop.{'add' if route == 'card' else 'title'}_{product}"
+            card = f"shop.{'add' if route.endswith('card') else 'title'}_{product}"
             if s["page"] == "home" and card in o.rects:
                 return [Click((card,))]
-            if route == "card" and s["page"] == "search" and product in (s["results"] or []):
+            if route.endswith("card") and s["page"] == "search" and product in (s["results"] or []):
                 return shop.card_click(o, product, "add")
-            return shop.product(product, w.kind(product) if route == "kind" else w.products[product]["brand"].lower()).step(o)
+            return found(o, product, w.search(product, route))
         ids = {c["name"]: c["id"] for c in w.products[product]["colors"]}
         if s.get("menu") == "qty_menu":
             return [Click((f"shop.pq_{count}",))]
@@ -444,10 +490,11 @@ class Cart(Operation):
     def note(self, w, product, color, size, count):
         name, detail = w.product(product), w.join([x for x in (color, str(size or "")) if x])
         if product not in w.cart:
-            return w.say(f"put {count} of {name}{f' ({detail})' if detail else ''} into the shopping cart", f"把{name}{f'（{detail}）' if detail else ''}放进购物车，数量是 {count}")
+            return w.say(f"{spoken.number(count, 'en')} of {name}{f' ({detail})' if detail else ''} {'is' if count == 1 else 'are'} in the shopping cart", f"购物车里有了{name}{f'（{detail}）' if detail else ''}，数量是{spoken.number(count, 'zh')}")
         if not count:
-            return w.say(f"take {name} out of the shopping cart", f"把{name}从购物车里去掉")
-        return w.say(f"change the number of {name} in the shopping cart from {w.cart[product]} to {count}", f"把购物车里{name}的数量从 {w.cart[product]} 改成 {count}")
+            return w.say(f"{name} is no longer in the shopping cart", f"购物车里没有{name}了")
+        now, old = (spoken.number(n, w.lang) for n in (count, w.cart[product]))
+        return w.say(f"there are {now} of {name} in the shopping cart instead of {old}", f"购物车里{name}的数量是{now}，不再是{old}")
 
 
 class SavedForLater(Operation):
@@ -466,13 +513,16 @@ class SavedForLater(Operation):
         nav = shop.in_cart_page(o)
         if nav is not None:
             return nav
-        button = f"shop.save_{shop.line(o, product)['line']}" if to == "saved" else f"shop.{'move' if to == 'cart' else 'sdel'}_{product}"
-        return [Click((button,))] if present(o, button) else scroll(o, "shop.page", 1)
+        return cart_button(o, f"shop.save_{shop.line(o, product)['line']}" if to == "saved" else f"shop.{'move' if to == 'cart' else 'sdel'}_{product}", product)
 
     def note(self, w, product, to):
         name = w.product(product)
-        return w.say({"saved": f"move {name} from the shopping cart to the list saved for later", "cart": f"move {name} from the list saved for later back into the cart", "gone": f"delete {name} from the list saved for later"}[to],
-                     {"saved": f"把购物车里的{name}移到“稍后购买”", "cart": f"把“稍后购买”里的{name}移回购物车", "gone": f"把{name}从“稍后购买”里删掉"}[to])
+        return w.say({"saved": f"{name} is not in the shopping cart now but on the list saved for later", "cart": f"{name} is back in the shopping cart, from the list saved for later", "gone": f"{name} is gone from the list saved for later"}[to],
+                     {"saved": f"{name}不在购物车里了，留在“稍后购买”里", "cart": f"“稍后购买”里的{name}回到了购物车", "gone": f"“稍后购买”里没有{name}了"}[to])
+
+
+    def shown(self, w, product, to):
+        return w.say({"saved": "Save for later", "cart": "Move to cart", "gone": "Delete"}[to], {"saved": "稍后购买", "cart": "移至购物车", "gone": "删除"}[to])
 
 
 class ShopLook(Operation):
@@ -493,8 +543,12 @@ class ShopLook(Operation):
             out += [plain, plain | {"sort": w.rng.choice([*self.SORT])}, plain | {"filter": w.rng.choice([*self.FILTER])}, plain | {"brand": w.rng.choice(brands)}, plain | {"sort": "low", "filter": w.rng.choice([*self.FILTER])}]
         return out
 
+    def typed(self, w, route, kind, sort, filter, brand):
+        return w.kinds[kind]
+
     def goal(self, w, kind, sort, filter, brand):
-        return {"set": {"shop.view.query": w.kinds[kind], "shop.view.sort": sort or "featured"} | ({f"shop.view.filter.{filter}": True} if filter else {}) | ({"shop.view.filter.brands": [brand]} if brand else {})}
+        filters = {f"shop.view.filter.{f}": True if f == filter else None for f in self.FILTER}
+        return {"set": {"shop.view.query": w.kinds[kind], "shop.view.sort": sort or "featured", "shop.view.filter.brands": [brand] if brand else None, **filters}}
 
     def step(self, w, o, route, kind, sort, filter, brand):
         s, words = shop.SH(o), w.kinds[kind]
@@ -510,7 +564,7 @@ class ShopLook(Operation):
     def note(self, w, kind, sort, filter, brand):
         i = 0 if w.lang == "en" else 1
         extra = [x for x in (self.FILTER[filter][i] if filter else "", w.say(f"only by {brand}", f"只看{brand}这个品牌") if brand else "", self.SORT[sort][i] if sort else "") if x]
-        return w.say(f"search the shop for {w.kinds[kind]}", f"在商店里搜索{w.kinds[kind]}") + "".join(w.say(", ", "，") + x for x in extra)
+        return w.say(f"the online shop shows what it finds for the word {w.kinds[kind]}", f"网上商店里显示搜“{w.kinds[kind]}”找到的东西") + "".join(w.say(", ", "，") + x for x in extra)
 
 
 class ProductOpen(Operation):
@@ -528,13 +582,16 @@ class ProductOpen(Operation):
     def routes(self, w, product):
         return ["brand", "kind"]
 
+    def typed(self, w, route, product):
+        return w.search(product, route)
+
     def step(self, w, o, route, product):
         if shop.SH(o)["page"] == "home" and f"shop.title_{product}" in o.rects:
             return [Click((f"shop.title_{product}",))]
-        return shop.product(product, w.kind(product) if route == "kind" else w.products[product]["brand"].lower()).step(o)
+        return found(o, product, w.search(product, route))
 
     def note(self, w, product):
-        return w.say(f"open the page of {w.product(product)} in the shop", f"在商店里打开{w.product(product)}的商品页")
+        return w.say(f"the page of {w.product(product)} in the shop is open", f"商店里{w.product(product)}的商品页打开着")
 
 
 class Cell(Operation):
@@ -549,6 +606,8 @@ class Cell(Operation):
             heads = {ref[0]: v for ref, v in cells.items() if ref[1:] == "1"}
             for ref, old in cells.items():
                 if ref[1:] == "1" or ref[0] == "A" or old.startswith("="):
+                    continue
+                if re.fullmatch(r"0\d+", old):
                     continue
                 if re.fullmatch(r"\d+(\.\d+)?", old):
                     new = str(round(float(old) * w.rng.uniform(0.6, 1.5) + w.rng.randint(1, 9)))
@@ -576,7 +635,8 @@ class Cell(Operation):
     def step(self, w, o, route, sheet, cell, value):
         nav = SHEET_TAB(o, sheet)
         if nav is not None:
-            return nav
+            # The name of the icon in the dock can cover the tab while the pointer is still there.
+            return nav if not isinstance(nav[0], Click) or nav[0].names[0] in o.rects else [MoveTo(("sheet.grid",))]
         s, name = SHEET_STATE(o), f"sheet.c_{cell}"
         if s.get("menu"):
             return [Key(("escape",))]
@@ -596,8 +656,10 @@ class Cell(Operation):
         cells = w.sheets[sheet]
         row, head = cells.get(f"A{cell[1:]}", ""), cells.get(f"{cell[0]}1", "")
         if value.startswith("="):
-            return w.say(f"fill in the total of the column {head} in the bottom row of the sheet {sheet}, in cell {cell}", f"在工作表“{sheet}”最下面一行填上“{head}”这一列的合计，也就是单元格 {cell}")
-        return w.say(f"in the sheet {sheet}, change {head} of {row} from {cells[cell]} to {value}", f"在工作表“{sheet}”里，把“{row}”的“{head}”从 {cells[cell]} 改成 {value}")
+            return w.say(f"cell {cell} in the bottom row of the sheet {sheet} holds the total of the column {head}", f"工作表“{sheet}”最下面一行的 {cell} 里是“{head}”这一列的合计")
+        value, old = (spoken.number(int(v), w.lang) if v.isdigit() else v for v in (value, cells[cell]))
+        there = "" if w.briefly(sum(row in s.values() for s in w.sheets.values()) == 1) else w.say(f"in the sheet {sheet}, ", f"工作表“{sheet}”里")
+        return w.say(f"{there}{head} of {row} is {value} instead of {old}", f"{there}“{row}”的“{head}”是{value}，不再是{old}")
 
 
 class Setting(Operation):
@@ -623,6 +685,9 @@ class Setting(Operation):
         c = w.controls[name]
         return [side + how for side in ("side", "side", "search") for how in ([" click", " drag"] if c.how == "slider" else [""])]
 
+    def typed(self, w, route, name, value):
+        return w.controls[name].search[w.lang == "zh"] if route.startswith("search") else None
+
     def step(self, w, o, route, name, value):
         c, s = w.controls[name], settings.ST(o)
         want = c.parse(value)
@@ -642,6 +707,9 @@ class Setting(Operation):
 
     def note(self, w, name, value):
         return w.controls[name].note(w, value)
+
+    def shown(self, w, name, value):
+        return w.controls[name].label[w.lang == "zh"]
 
 
 MAIL_OPENED, SHEET_TAB, SHEET_STATE, RAW_EQ = mail.opened, sheet.tab, sheet.SS, sheet.raw_eq

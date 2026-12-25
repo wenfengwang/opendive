@@ -14,7 +14,7 @@ from desktops.desktop import Desktop
 from desktops.episode import to_command
 from task_pool.facts import facts, lasting
 
-from .tasks import build, wrong
+from .tasks import accepted, build, world, wrong
 
 MOST = 60
 
@@ -52,7 +52,6 @@ def play(row: dict[str, Any], worlds: Path, pictures: Path | None) -> dict[str, 
             return {"id": row["id"], "problem": "the applications did not start as the contents say"}
         task = build(row, worlds)
         d.start_clock(time.monotonic())
-        early = not wrong(row["goal"], start, start)
         idle = 0
         while not task.done(obs) and len(actions) < MOST and idle < 12:
             command = next((c for a in task.next_actions(obs)[:1] if (c := to_command(a, obs))), None)
@@ -72,8 +71,7 @@ def play(row: dict[str, Any], worlds: Path, pictures: Path | None) -> dict[str, 
         if pictures:
             picture(d, pictures / f"{row['id']}-end.png")
     problems = wrong(row["goal"], start, end) + [f"left open: {k} = {v!r}" for k, v in end.items() if ".draft." in k and not k.startswith("shop.") and start.get(k) != v]
-    if early:
-        problems.append("nothing had to be done")
+    problems += accepted(row, world(worlds / row["contents"])[0], before)
     return {"id": row["id"], "problem": "; ".join(problems), "actions": actions, "changed": {k: [start.get(k), end.get(k)] for k in sorted(start.keys() | end.keys()) if start.get(k) != end.get(k)}}
 
 

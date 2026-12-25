@@ -19,6 +19,7 @@ from typing import Any
 from closed_loop.tasks_world.core import CJK, mentions
 
 from .model import Model, Unfinished, listed, record, text
+from .spoken import DAYS, MONTHS
 
 HERE = Path(__file__).parent
 PROMPTS = tomllib.loads((HERE / "prompts.toml").read_text(encoding="utf-8"))
@@ -31,10 +32,9 @@ KINDS = [("headphones", "headphones", "耳机"), ("blender", "blender", "搅拌�
          ("cable", "cable", "充电线"), ("coffee", "coffee", "咖啡"), ("phonedev", "phone case", "手机壳"), ("mouse", "mouse", "鼠标"), ("bag", "backpack", "背包"), ("watch", "watch", "手表"),
          ("speaker", "speaker", "音箱"), ("keyboard", "keyboard", "键盘"), ("camera", "camera", "相机"), ("monitor", "monitor", "显示器"), ("battery", "power bank", "充电宝"), ("box", "storage box", "收纳盒")]
 PAINT = ["#1a73e8", "#0b8043", "#8e24aa", "#e37400", "#039be5", "#d50000", "#00897b", "#6d4c41", "#5e35b1", "#455a64", "#c62828", "#2e7d32", "#ad1457", "#37474f"]
-MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
-DAYS = {"en": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"], "zh": ["周一", "周二", "周三", "周四", "周五", "周六", "周日"]}
 CALENDARS = {"en": {"work": "Work", "personal": "Personal", "birthdays": "Birthdays", "holidays": "Holidays"}, "zh": {"work": "工作", "personal": "个人", "birthdays": "生日", "holidays": "节假日"}}
 TIRED = {"en": ["Aura", "Lumina", "Volt", "Flux", "Nexus", "Zenith", "Vertex", "Apex", "Nova", "Pulse"], "zh": ["云迹", "星野", "极简", "晨光", "拾光", "悦享", "光年", "山野", "云端", "森系"]}
+HOURS = ("one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve")
 NUMERALS = "零一二三四五六七八九十"
 
 World = dict[str, Any]
@@ -71,9 +71,11 @@ def says_time(words: str, hhmm: str, lang: str) -> bool:
     h, m = map(int, hhmm.split(":"))
     h12 = (h + 11) % 12 + 1
     if lang == "en":
-        return bool(re.search(rf"\b(0?{h}|{h12}){f':{m:02d}' if m else '(:00)?'}\s*([ap]\.?m\b|\b)", words, re.I)) or (hhmm == "12:00" and "noon" in words.casefold())
+        name = HOURS[h12 - 1]
+        spelled = rf"\b({name} thirty|{name}-thirty|half past {name})\b" if m == 30 else rf"\b{name}\b(?!.(thirty|fifteen|forty))"
+        return bool(re.search(rf"\b(0?{h}|{h12}){f':{m:02d}' if m else '(:00)?'}\s*([ap]\.?m\b|\b)", words, re.I) or re.search(spelled, words, re.I)) or (hhmm == "12:00" and "noon" in words.casefold())
     spoken = "两" if h12 == 2 else NUMERALS[h12] if h12 <= 10 else "十" + NUMERALS[h12 - 10]
-    minute = {0: "", 30: "半", 15: "一刻", 45: "三刻"}.get(m, f"{m}分?")
+    minute = {0: "", 30: "(半|三十)", 15: "一刻", 45: "三刻"}.get(m, f"{m}分?")
     return bool(re.search(rf"(?<![\d十])({h}|{h12}|{spoken})(:{m:02d}|点{minute}|点{m}分)", words)) if m else bool(re.search(rf"(?<![\d十])({h}|{h12}|{spoken})(:00|点(?!半|\d|[一二三四五]))", words))
 
 
@@ -213,13 +215,16 @@ class Maker:
             different([x["title"] for x in e["events"] + e["new"]], "event titles")
             for x in e["events"] + e["new"]:
                 x["title"], x["place"] = plain(x["title"], lang, 40, "event title"), plain(x["place"], lang, 40, "place", empty=True)
-                if re.search(r"\d\s*(am|pm)|\d:\d\d|\d点", x["title"], re.I) or RELATIVE.search(x["title"]):
-                    raise Bad(f"a time in the title {x['title']!r}")
+            timed = [x["title"] for x in e["events"] + e["new"] if re.search(r"\d\s*(am|pm)|\d:\d\d|\d点", x["title"], re.I) or RELATIVE.search(x["title"])]
+            if len(timed) > 4 or sum(x["title"] in timed for x in e["new"]) > 1:
+                raise Bad(f"a day or a time in the titles {timed}")
             out = []
             for i, (s, x) in enumerate(zip(slots, e["events"]), 1):
+                if x["title"] in timed:
+                    continue
                 out.append({"id": f"e_{i:02d}", **s, "title": x["title"], "allDay": False, "repeat": "", "until": "", "location": x["place"], "organizer": "me", "rsvp": "yes", "notify": 10,
                             "guests": list(dict.fromkeys(ids[g] for g in x["guests"])) if s["cal"] == "work" else [], "desc": plain(x["notes"], lang, 160, "notes", empty=True)})
-            return {"events": out, "new": [s | {"title": x["title"], "place": x["place"], "by": ids[x["by"]]} for s, x in zip(fresh, e["new"])]}
+            return {"events": out, "new": [s | {"title": x["title"], "place": x["place"], "by": ids[x["by"]]} for s, x in zip(fresh, e["new"]) if x["title"] not in timed]}
 
         made = self.ask("events", schema, accept, slots=shown, people=self.names(people), new=3, **self.about(cast))
         friend = self.rng.choice([p for p in people if p["side"] != "outside"])
@@ -239,10 +244,14 @@ class Maker:
             before = [p["brand"] for p in made]
 
             def accept(out: World) -> list[World]:
-                kept = []
+                kept, taken = [], {b.casefold() for b in before}
                 for kind, group in zip(some, out["kinds"]):
-                    for n, p in enumerate(group["products"], 1):
-                        title, brand = plain(p["title"], lang, 80 if lang == "en" else 34, "product title"), p["brand"].strip()
+                    fresh = [*{p["brand"].strip().casefold(): p for p in reversed(group["products"]) if p["brand"].strip().casefold() not in taken and len(p["title"]) <= (80 if lang == "en" else 34)}.values()][::-1][:4]
+                    if len(fresh) < 4:
+                        raise Bad(f"too few new brands or too long titles for {word(kind)}: {[p['brand'] for p in group['products']]}")
+                    taken |= {p["brand"].strip().casefold() for p in fresh}
+                    for n, p in enumerate(fresh, 1):
+                        title, brand = plain(p["title"], lang, 80, "product title"), p["brand"].strip()
                         if not title.casefold().startswith(brand.casefold()):
                             title = f"{brand} {title}"
                         price = float(p["price"]) if p["price"] % 1 or p["price"] > 200 else p["price"] - 0.01
@@ -252,14 +261,13 @@ class Maker:
                                      "reviews": rng.randint(40, 30000), "free": rng.random() < 0.7, "stock": n < 3 or rng.random() < 0.85, "icon": kind[0], "color": rng.choice(PAINT), "keywords": f"{word(kind)} {title}".lower(),
                                      "colors": colors if len(colors) > 1 else [], "sizes": sorted({*p["sizes"]}) if kind[0] == "shoe" else [], "reviewList": []})
                 different([p["title"] for p in kept], "products")
-                different([p["brand"] for p in kept] + before, "brands")
                 self.invented([p["brand"] for p in kept])
                 return kept
 
-            schema = record(kinds=listed(record(products=listed(product, 4)), len(some)))
-            letters = rng.sample(sorted({*INITIALS}), 16)
-            lines = [f"{i}. {word(k)}" + (f" (the four brands start with {', '.join(letters[4 * i - 4 : 4 * i])})" if lang == "en" else "") for i, k in enumerate(some, 1)]
-            return self.ask(f"shop {number}", schema, accept, prompt="shop", kinds="\n".join(lines), n=4, before=(", " if lang == "en" else "、").join([*before, *rng.sample(TIRED[lang], 5)]))
+            schema = record(kinds=listed(record(products=listed(product, 5)), len(some)))
+            letters = rng.sample(sorted({*INITIALS}), 20)
+            lines = [f"{i}. {word(k)}" + (f" (the five brands start with {', '.join(letters[5 * i - 5 : 5 * i])})" if lang == "en" else "") for i, k in enumerate(some, 1)]
+            return self.ask(f"shop {number}", schema, accept, prompt="shop", kinds="\n".join(lines), n=5, before=(", " if lang == "en" else "、").join([*before, *rng.sample(TIRED[lang], 5)]))
 
         for number in range(2):
             made += part(kinds[4 * number : 4 * number + 4], number + 1)
@@ -303,7 +311,7 @@ class Maker:
         if what == "event":
             place = self.say["at"].format(place=values["place"]) if values["place"] else ""
             words = self.say["event"].format(title=values["title"], day=day(values["date"], lang), span=span(values["start"], values["end"], lang), place=place)
-            there = lambda t: says_day(t, values["date"], lang) and says_time(t, values["start"], lang) and says_time(t, values["end"], lang) and (not values["place"] or mentions(t, values["place"]))
+            there = lambda t: says_day(t, values["date"], lang) and says_time(t, values["start"], lang) and says_time(t, values["end"], lang)
         elif what == "number":
             words, value = self.say["number"].format(**values), values["value"]
             there = lambda t: mentions(t.replace(values["period"], " ").replace(values["label"], " ").replace(",", ""), value) and mentions(t, values["label"]) and mentions(t, values["period"])
@@ -314,8 +322,18 @@ class Maker:
         return {"what": what, "words": words, "there": there, "values": values}
 
     def told(self, fact: World, words: str) -> None:
+        """The words hold what has to be mentioned, and another model finds the same in them."""
         if not fact["there"](words):
             raise Bad(f"does not say that {fact['words']}")
+        v = fact["values"]
+        asked = self.say["found_" + fact["what"]].format(message=words, **v)
+        if fact["what"] == "event":
+            clocks = {"type": "string", "pattern": r"^\d{2}:\d{2}$"}
+            schema, right = record(day={"type": "string", "pattern": r"^\d{2}-\d{2}$"}, start=clocks, end=clocks), {"day": v["date"][5:], "start": v["start"], "end": v["end"]}
+        else:
+            schema, right = record(number={"type": "integer"}), {"number": int(v["value"] if fact["what"] == "number" else v["n"])}
+        if (found := self.reader.ask(self.say["write"], asked, schema, temperature=0, seed=1, tokens=100)) != right:
+            raise Bad(f"not clear that {fact['words']}; a reader finds {found}")
 
     def sound(self, words: str, sent: datetime) -> None:
         """The program shows when something was sent, so the text does not."""
@@ -460,14 +478,14 @@ class Maker:
             timeless = lambda title: 1 < len(title) <= (40 if lang == "en" else 14) and not RELATIVE.search(title) and not re.search(r"\d|周末|weekend", title, re.I)
             there = {e["title"].casefold() for e in events["events"]}
             n["plans"] = [*{p["title"].strip().casefold(): p | {"title": p["title"].strip()} for p in n["plans"] if timeless(p["title"].strip()) and p["title"].strip().casefold() not in there}.values()]
-            if len(n["plans"]) < 6 or not all(map(timeless, n["titles"])):
-                raise Bad(f"a day, a time or a number in the titles {[p['title'] for p in n['plans']] + n['titles']}")
-            for words in n["notes"] + n["answers"]:
-                if re.search(r"\d", plain(words, lang, 70 if lang == "en" else 26, "note")):
-                    raise Bad(f"a number in {words!r}")
-            different(n["titles"] + [e["title"] for e in events["events"]], "titles")
-            different(n["notes"] + n["answers"], "notes")
-            return {"plans": n["plans"], "titles": {e["id"]: t for e, t in zip(mine, n["titles"])}, "notes": {e["id"]: t for e, t in zip(mine[4:], n["notes"])}, "answers": {m["id"]: t for m, t in zip(asked, n["answers"])}}
+            short = lambda words: not re.search(r"\d", plain(words, lang, 200, "note")) and len(words) <= (70 if lang == "en" else 26)
+            titles = {e["id"]: t.strip() for e, t in zip(mine, n["titles"]) if timeless(t.strip()) and t.strip().casefold() not in there}
+            notes = {e["id"]: t.strip() for e, t in zip(mine[4:], n["notes"]) if short(t)}
+            answers = {m["id"]: t.strip() for m, t in zip(asked, n["answers"]) if short(t)}
+            if len(n["plans"]) < 6 or len(titles) < 2 or len(notes) < 2 or len(answers) < 3:
+                raise Bad(f"days, times, numbers or titles that are there already: {[p['title'] for p in n['plans']]}, {n['titles']}, {n['notes']}, {n['answers']}")
+            different([*titles.values(), *notes.values(), *answers.values()], "titles and notes")
+            return {"plans": n["plans"], "titles": titles, "notes": notes, "answers": answers}
 
         return self.ask("notes", schema, accept, titled="\n".join(lines[:4]), noted="\n".join(f"{i}. {e['title']}" for i, e in enumerate(mine[4:], 1)), asked="\n".join(lines[8:]), **self.about(cast))
 

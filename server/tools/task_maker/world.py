@@ -9,7 +9,8 @@ from functools import cached_property
 from pathlib import Path
 from typing import Any
 
-from .contents import clock, day
+from . import spoken
+from .contents import day
 
 PARTS = ("people", "mail", "chat", "calendar", "shop", "sheet", "settings", "world")
 ON = ("on", "off")
@@ -18,7 +19,7 @@ NUMBER = re.compile(r"-?\d+(\.\d+)?")
 
 @dataclass(frozen=True)
 class Control:
-    """`rect` may hold {} for the value. `said` gives what to say for a value, in English and Chinese."""
+    """`rect` may hold {} for the value. `said` has how things are at a value, `label` is the name on the screen, both in English and Chinese."""
 
     page: str
     sub: str | None
@@ -36,54 +37,64 @@ class Control:
     def note(self, w: "World", value: str) -> str:
         want = self.parse(value)
         if self.how == "slider":
-            return w.say(f"set {self.label[0]} to about {want} percent", f"把{self.label[1]}调到百分之{want}左右")
+            return w.say(f"{self.said[0][0]} is at about {spoken.number(want, 'en')} percent", f"{self.said[0][1]}在百分之{spoken.number(want, 'zh')}左右")
         return self.said[want][w.lang == "zh"]
 
 
-def switch(page: str, rect: str, en: str, zh: str, search: tuple[str, str], sub: str | None = None, found: str | None = None) -> Control:
-    return Control(page, sub, "switch", rect, (True, False), {True: (f"turn on {en}", f"打开{zh}"), False: (f"turn off {en}", f"关闭{zh}")}, search, (en, zh), found)
+def switch(page: str, rect: str, label: tuple[str, str], on: tuple[str, str], off: tuple[str, str], search: tuple[str, str], sub: str | None = None, found: str | None = None) -> Control:
+    return Control(page, sub, "switch", rect, (True, False), {True: on, False: off}, search, label, found)
 
 
-def one_of(page: str, how: str, rect: str, en: str, zh: str, search: tuple[str, str], values: dict[str, tuple[str, str]], sub: str | None = None, found: str | None = None) -> Control:
-    said = {v: (f"set {en} to: {a}", f"把{zh}设为：{b}") for v, (a, b) in values.items()}
-    return Control(page, sub, how, rect, tuple(values), said, search, (en, zh), found)
+def one_of(page: str, how: str, rect: str, label: tuple[str, str], search: tuple[str, str], values: dict[str, tuple[str, str]], sub: str | None = None, found: str | None = None) -> Control:
+    return Control(page, sub, how, rect, tuple(values), values, search, label, found)
+
+
+def slider(page: str, rect: str, label: tuple[str, str], what: tuple[str, str], search: tuple[str, str]) -> Control:
+    return Control(page, None, "slider", rect, tuple(range(0, 101, 10)), {0: what}, search, label)
 
 
 def controls(devices: dict[str, str]) -> dict[str, Control]:
     sound, screen, power, clock_page = ("sound", "声音"), ("displays", "显示器"), ("battery", "电池"), ("date", "日期")
-    notes, night, place = ("notifications", "通知"), ("night shift", "夜览"), ("location", "定位")
-    percent = tuple(range(0, 101, 10))
+    notes, night, place, quiet = ("notifications", "通知"), ("night shift", "夜览"), ("location", "定位"), ("do not disturb", "勿扰")
     out = {
-        "wifi": switch("wifi", "sw_wifi", "Wi-Fi", "无线局域网", ("wi-fi", "无线局域网")),
-        "bluetooth": switch("bluetooth", "sw_bluetooth", "Bluetooth", "蓝牙", ("bluetooth", "蓝牙")),
-        "previews": one_of("notifications", "menu", "sel_previews", "message previews in notifications", "通知里的内容预览", notes, {"always": ("always", "始终显示"), "whenUnlocked": ("only when unlocked", "解锁时才显示"), "never": ("never", "永不显示")}),
-        "volume": Control("sound", None, "slider", "vol", percent, {}, sound, ("the volume", "音量")),
-        "mute": Control("sound", None, "switch", "sw_mute", (True, False), {True: ("mute the sound", "把声音静音"), False: ("unmute the sound", "取消静音")}, sound, ("mute", "静音")),
-        "alertVolume": Control("sound", None, "slider", "alertvol", percent, {}, sound, ("the volume of alerts", "提示音的音量")),
-        "startup": switch("sound", "sw_startup", "the sound the computer plays when it starts", "开机时播放的声音", sound),
-        "dnd": switch("focus", "sw_dnd", "Do Not Disturb", "勿扰模式", ("do not disturb", "勿扰")),
-        "dndUntil": one_of("focus", "menu", "sel_dnd_until", "when Do Not Disturb ends", "勿扰模式的结束时间", ("do not disturb", "勿扰"),
-                           {"hour": ("in an hour", "一小时后"), "evening": ("this evening", "今晚"), "tomorrow": ("tomorrow morning", "明天早上"), "manual": ("only when turned off by hand", "手动关闭为止")}),
-        "appearance": one_of("appearance", "card", "ap_{}", "the look of the system", "系统外观", ("appearance", "外观"), {"light": ("light", "浅色"), "dark": ("dark", "深色"), "auto": ("changes automatically with the time of day", "随时间自动切换")}),
-        "brightness": Control("displays", None, "slider", "bright", percent, {}, screen, ("the brightness of the screen", "屏幕亮度")),
-        "autoBright": switch("displays", "sw_autoBright", "automatic brightness", "自动调节亮度", screen),
-        "nightShift": switch("displays", "sw_nightshift", "Night Shift, the warmer colors in the evening, right now", "夜览（让屏幕颜色变暖），现在就开始", night, "nightshift", "nightshift"),
-        "nsSchedule": one_of("displays", "menu", "sel_ns_schedule", "the schedule of Night Shift (warmer colors at night)", "夜览（让屏幕颜色变暖）的时间表", night,
-                             {"off": ("no schedule", "不设时间表"), "sunset": ("from sunset to sunrise", "日落到日出"), "custom": ("custom hours", "自定义时间")}, "nightshift", "nightshift"),
-        "lowPower": one_of("battery", "menu", "sel_lowpower", "Low Power Mode", "低电量模式", power, {"never": ("never", "永不使用"), "always": ("always on", "始终使用"), "battery": ("only when running on battery", "只在使用电池时")}),
-        "optimized": switch("battery", "sw_optimized", "optimized battery charging, which protects the battery", "优化电池充电（保护电池）", power),
-        "location": switch("privacy", "sw_location", "location services for the whole computer", "整台电脑的定位服务", place, "location", "location"),
-        "autoTime": switch("datetime", "sw_autoTime", "setting the date and time automatically", "自动设置日期与时间", clock_page),
-        "clock24": Control("datetime", None, "switch", "sw_24h", (True, False), {True: ("show the time in 24-hour format", "时间改用24小时制显示"), False: ("show the time in 12-hour format", "时间改用12小时制显示")}, clock_page, ("24-hour time", "24小时制")),
-        "tz": one_of("datetime", "menu", "sel_tz", "the time zone", "时区", clock_page, {"la": ("Los Angeles", "洛杉矶"), "ny": ("New York", "纽约"), "london": ("London", "伦敦"), "sh": ("Shanghai", "上海"), "tokyo": ("Tokyo", "东京")}),
+        "wifi": switch("wifi", "sw_wifi", ("Wi-Fi", "无线局域网"), ("Wi-Fi is on", "无线局域网开着"), ("Wi-Fi is off", "无线局域网关着"), ("wi-fi", "无线局域网")),
+        "bluetooth": switch("bluetooth", "sw_bluetooth", ("Bluetooth", "蓝牙"), ("Bluetooth is on", "蓝牙开着"), ("Bluetooth is off", "蓝牙关着"), ("bluetooth", "蓝牙")),
+        "previews": one_of("notifications", "menu", "sel_previews", ("Show previews", "显示预览"), notes,
+                           {"always": ("notifications always show a preview of what is in them", "通知里总是能看到内容预览"), "whenUnlocked": ("notifications show a preview of what is in them only while the computer is unlocked", "只有电脑解锁时，通知里才能看到内容预览"),
+                            "never": ("the previews in notifications are gone, they never show what a message says", "通知里不再出现内容预览")}),
+        "volume": slider("sound", "vol", ("Output volume", "输出音量"), ("the volume of the computer", "电脑的音量"), sound),
+        "mute": switch("sound", "sw_mute", ("Mute", "静音"), ("the computer is muted, without touching the volume", "电脑静音了，音量本身没动"), ("the computer is no longer muted", "电脑不再静音"), sound),
+        "alertVolume": slider("sound", "alertvol", ("Alert volume", "提示音量"), ("the volume of the alert sounds", "提示音的音量"), sound),
+        "startup": switch("sound", "sw_startup", ("Play sound on startup", "启动时播放声音"), ("the computer plays its sound when it starts up", "电脑开机时会响一声"), ("the computer makes no sound any more when it starts up", "电脑开机时不再响那一声"), sound),
+        "dnd": switch("focus", "sw_dnd", ("Do Not Disturb", "勿扰模式"), ("Do Not Disturb is on", "勿扰模式开着"), ("Do Not Disturb is off", "勿扰模式关着"), quiet),
+        "dndUntil": one_of("focus", "menu", "sel_dnd_until", ("Turn off", "关闭时间"), quiet,
+                           {"hour": ("Do Not Disturb, which is on now, ends by itself in an hour", "正开着的勿扰模式一小时后自动结束"), "evening": ("Do Not Disturb, which is on now, ends by itself this evening", "正开着的勿扰模式到今晚自动结束"),
+                            "tomorrow": ("Do Not Disturb, which is on now, ends by itself tomorrow morning", "正开着的勿扰模式到明天早上自动结束"), "manual": ("Do Not Disturb stays on until it is turned off by hand", "勿扰模式一直开着，等手动关")}),
+        "appearance": one_of("appearance", "card", "ap_{}", ("Appearance", "外观"), ("appearance", "外观"),
+                             {"light": ("the whole system has its light look", "整个系统是浅色的"), "dark": ("the whole system has its dark look", "整个系统是深色的"), "auto": ("the system changes between its light and dark look by itself with the time of day", "系统按时间自己在浅色和深色之间换")}),
+        "brightness": slider("displays", "bright", ("Brightness", "亮度"), ("the brightness of the screen", "屏幕的亮度"), screen),
+        "autoBright": switch("displays", "sw_autoBright", ("Automatically adjust brightness", "自动调节亮度"), ("the screen adjusts its brightness to the light in the room by itself", "屏幕会随环境光自己调亮度"), ("the screen no longer adjusts its brightness by itself", "屏幕不再自己调亮度"), screen),
+        "nightShift": switch("displays", "sw_nightshift", ("Turn on until tomorrow", "开启直到明天"), ("Night Shift, the warmer colors for the eyes, is on right now, until tomorrow", "夜览（屏幕颜色变暖）现在就开着，到明天为止"), ("Night Shift, the warmer colors, is off right now", "夜览（屏幕颜色变暖）现在关着"), night, "nightshift", "nightshift"),
+        "nsSchedule": one_of("displays", "menu", "sel_ns_schedule", ("Schedule", "时间表"), night,
+                             {"off": ("Night Shift, the warmer colors, has no schedule any more", "夜览（屏幕颜色变暖）不再定时开启"), "sunset": ("Night Shift, the warmer colors, comes on by itself every day from sunset to sunrise", "夜览（屏幕颜色变暖）每天从日落到日出自动开启"),
+                              "custom": ("Night Shift, the warmer colors, has a custom schedule", "夜览（屏幕颜色变暖）的定时改成自定义")}, "nightshift", "nightshift"),
+        "lowPower": one_of("battery", "menu", "sel_lowpower", ("Low Power Mode", "低电量模式"), power,
+                           {"never": ("Low Power Mode never comes on", "低电量模式永远不启用"), "always": ("Low Power Mode is always on, plugged in or not", "低电量模式一直启用，不管有没有插电"), "battery": ("Low Power Mode is on only while the computer runs on its battery", "只有用电池的时候才启用低电量模式")}),
+        "optimized": switch("battery", "sw_optimized", ("Optimized battery charging", "优化电池充电"), ("the computer charges in the gentle way that makes the battery last longer (optimized charging)", "电脑用保护电池的方式充电（优化充电）"),
+                            ("the computer no longer uses the gentle way of charging (optimized charging)", "电脑不再用保护电池的方式充电（优化充电）"), power),
+        "location": switch("privacy", "sw_location", ("Location Services", "定位服务"), ("the location services of the whole computer are on", "整台电脑的定位服务开着"), ("the location services of the whole computer are off, for every application", "整台电脑的定位服务关着，所有应用都用不了"), place, "location", "location"),
+        "autoTime": switch("datetime", "sw_autoTime", ("Set time and date automatically", "自动设置日期与时间"), ("the computer sets its date and time by itself", "电脑自己校准日期和时间"), ("the computer no longer sets its date and time by itself", "电脑不再自己校准日期和时间"), clock_page),
+        "clock24": switch("datetime", "sw_24h", ("24-hour time", "24小时制"), ("the clock counts to 24 hours", "时钟用二十四小时制"), ("the clock shows AM and PM instead of 24 hours", "时钟用十二小时制，分上午下午"), clock_page),
+        "tz": one_of("datetime", "menu", "sel_tz", ("Time zone", "时区"), clock_page, {k: (f"the time zone of the computer is that of {en}", f"电脑的时区是{zh}") for k, en, zh in (("la", "Los Angeles", "洛杉矶"), ("ny", "New York", "纽约"), ("london", "London", "伦敦"), ("sh", "Shanghai", "上海"), ("tokyo", "Tokyo", "东京"))}),
     }
     for i, name in devices.items():
-        out[f"bt.{i}"] = Control("bluetooth", None, "button", f"bt_{i}", (True, False), {True: (f"connect {name} over Bluetooth", f"通过蓝牙连接{name}"), False: (f"disconnect {name}", f"断开{name}的连接")}, ("bluetooth", "蓝牙"), (name, name))
+        out[f"bt.{i}"] = Control("bluetooth", None, "button", f"bt_{i}", (True, False), {True: (f"{name} is connected over Bluetooth", f"{name}已通过蓝牙连上"), False: (f"{name} is disconnected, Bluetooth itself stays on", f"{name}断开了，蓝牙本身还开着")}, ("bluetooth", "蓝牙"), (name, name))
     for i, en, zh in (("mail", "Mail", "邮件"), ("calendar", "Calendar", "日历"), ("chat", "Chat", "聊天"), ("shop", "Marketly", "优选商城")):
-        out[f"notif.{i}.allow"] = switch("notifications", f"sw_notif_{i}", f"notifications from {en}", f"“{zh}”的通知", notes, i)
-        out[f"notif.{i}.style"] = one_of("notifications", "button", f"style_{i}_{{}}", f"the style of notifications from {en}", f"“{zh}”通知的样式", notes, {"banners": ("banners", "横幅"), "alerts": ("alerts", "提醒")}, i)
+        out[f"notif.{i}.allow"] = switch("notifications", f"sw_notif_{i}", (en, zh), (f"the application {en} may send notifications", f"“{zh}”这个应用可以发通知"), (f"the application {en} sends no notifications any more", f"“{zh}”这个应用不再发通知"), notes, i)
+        out[f"notif.{i}.style"] = one_of("notifications", "button", f"style_{i}_{{}}", ("Alert style", "提醒样式"), notes,
+                                         {"banners": (f"notifications of the application {en} appear as banners, which go away by themselves", f"“{zh}”这个应用的通知用横幅，过一会儿自己消失"), "alerts": (f"notifications of the application {en} appear as alerts, which stay until they are closed", f"“{zh}”这个应用的通知用提醒，不关就一直在")}, i)
     for i, en, zh in (("weather", "Weather", "天气"), ("maps", "Maps", "地图"), ("calendar", "Calendar", "日历"), ("camera", "Camera Pro", "专业相机"), ("ride", "Rideshare", "打车")):
-        out[f"locApps.{i}"] = Control("privacy", "location", "switch", f"sw_loc_{i}", (True, False), {True: (f"let {en} use the location", f"允许“{zh}”使用位置"), False: (f"do not let {en} use the location", f"不让“{zh}”使用位置")}, place, (en, zh), "location")
+        out[f"locApps.{i}"] = switch("privacy", f"sw_loc_{i}", (en, zh), (f"the application {en} may use the location", f"“{zh}”这个应用可以用位置信息"), (f"the application {en} may not use the location any more, others still can", f"“{zh}”这个应用不能再用位置信息，别的应用照旧"), place, "location", "location")
     return out
 
 
@@ -92,7 +103,7 @@ class World:
         self.folder, self.name = folder, folder.name
         people, letters, talk, calendar, store, table, prefs, about = (json.loads((folder / f"{p}.json").read_text(encoding="utf-8")) for p in PARTS)
         self.lang, self.now, self.words, self.kinds, self.about = about["lang"], datetime.fromisoformat(about["now"]), about["words"], about["kinds"], about
-        self.rng = random.Random(folder.name)
+        self.rng, self.brief = random.Random(folder.name), None
         self.today = self.now.date()
         self.people = {"me": people["me"]} | {p["id"]: p for p in people["people"]}
         self.mails = {m["id"]: m for m in letters["messages"]}
@@ -114,23 +125,38 @@ class World:
     def join(self, words: list[str]) -> str:
         return " and ".join(words) if self.lang == "en" else "和".join(words)
 
+    def briefly(self, alone: bool) -> bool:
+        """Whether a request names a thing by less than its full name, which only works if no other thing fits."""
+        return alone and self.brief is not None and self.brief.random() < 0.6
+
     def mail(self, i: str) -> str:
         m = self.mails[i]
+        if self.briefly(sum(x["from"]["name"] == m["from"]["name"] for x in self.mails.values()) == 1):
+            return self.say(f"the mail from {m['from']['name']}", f"{m['from']['name']}的邮件")
         return self.say(f'the mail "{m["subject"]}" from {m["from"]["name"]}', f"{m['from']['name']}的邮件“{m['subject']}”")
 
     def event(self, i: str) -> str:
         e = self.events[i]
-        return self.say(f'the event "{e["title"]}" on {day(e["date"], "en")}', f"{day(e['date'], 'zh')}的日程“{e['title']}”")
+        if self.briefly(sum(x["title"] == e["title"] for x in self.events.values()) == 1):
+            return self.say(f'the event "{e["title"]}"', f"日程“{e['title']}”")
+        return self.say(f'the event "{e["title"]}" on {spoken.date(e["date"], "en")}', f"{spoken.date(e['date'], 'zh')}的日程“{e['title']}”")
 
     def conv(self, i: str) -> str:
         c = self.convs[i]
         return self.say(f"the channel {c['name']}", f"频道“{c['name']}”") if c["kind"] == "channel" else self.say(f"the chat with {self.people[c['name']]['name']}", f"和{self.people[c['name']]['name']}的聊天")
 
     def product(self, i: str) -> str:
+        p = self.products[i]
+        if self.briefly(sum((x["brand"], x["cat"]) == (p["brand"], p["cat"]) for x in self.products.values()) == 1):
+            return self.say(f"the {self.kind(i)} by {p['brand']}", f"{p['brand']}的{self.kind(i)}")
         return self.say(f'the "{self.products[i]["title"]}"', f"“{self.products[i]['title']}”")
 
     def kind(self, i: str) -> str:
         return self.kinds[self.products[i]["cat"]]
+
+    def search(self, i: str, route: str) -> str:
+        """What is typed to find a product."""
+        return self.kind(i) if route.startswith("kind") else self.products[i]["brand"].lower()
 
     def values(self, cells: dict[str, str]) -> dict[str, Any]:
         """What the cells show, with the formulas worked out as the page does."""
@@ -176,13 +202,16 @@ class World:
                     out += [f"    {m['id']} | {who(m['from'])} | {m['text']}", *(f"        answer by {who(t['from'])}: {t['text']}" for t in m["thread"])]
         out += ["", "CALENDARS: " + ", ".join(f"{i} = {n}" for i, n in self.calendars.items()), "EVENTS: id | day | time | title | calendar | place | notes", *(
             f"{e['id']} | {e['date']} {day(e['date'], 'en').split(',')[0]} | {'all day' if e['allDay'] else e['start'] + '-' + e['end']} | {e['title']} | {self.calendars[e['cal']]} | {e['location']} | {e['desc']}" for e in sorted(self.events.values(), key=lambda e: (e["date"], e["start"])))]
-        out += ["", "SHOP: id | kind | title | price | stars | colors | sizes", *(
+        out += ["", "KINDS OF PRODUCTS: " + ", ".join(f"{i} = {n}" for i, n in self.kinds.items()), "SHOP: id | kind | title | price | stars | colors | sizes", *(
             f"{p['id']} | {self.kinds[p['cat']]} | {p['title']} | {p['price']} | {p['rating']} | {', '.join(c['name'] for c in p['colors'])} | {', '.join(map(str, p['sizes']))}{'' if p['stock'] else ' | sold out'}" for p in self.products.values()),
             "IN THE CART: " + ", ".join(f"{n} x {i}" for i, n in self.cart.items()), "SAVED FOR LATER: " + ", ".join(self.saved)]
         for name, cells in self.sheets.items():
             out += ["", f"SHEET {name}"]
             for r in range(1, 12):
-                if row := [f"{c}{r}={cells[f'{c}{r}']}" for c in "ABCDE" if cells.get(f"{c}{r}")]:
+                if row := [f"{c}{r}{f' ({cells[f'{c}1']})' if r > 1 and c != 'A' else ''} = {cells[f'{c}{r}']}" for c in "ABCDE" if cells.get(f"{c}{r}")]:
                     out.append(" | ".join(row))
-        out += ["", "SETTINGS: name = value now (possible values)", *(f"{n} = {self.setting(n)} ({c.label[0]}; {', '.join(map(str, c.values))})" for n, c in self.controls.items())]
+        out += ["", "SETTINGS: name = value now; what each value means"]
+        for n, c in self.controls.items():
+            means = f"0 to 100: {c.said[0][0]}" if c.how == "slider" else "; ".join(f"{v}: {c.said[v][0]}" for v in c.values)
+            out.append(f"{n} = {self.setting(n)}; {means}")
         return "\n".join(out)
