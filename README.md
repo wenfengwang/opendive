@@ -24,7 +24,7 @@ That's what we mean by **native full duplex**. One model should keep listening a
 
 - [Evaluation](server/README.md#tasks-for-a-trained-model) runs spoken tasks on a virtual desktop and checks the application's state to see whether the task succeeded.
 - [Data collection](docs/plan/native-data.md) and [training](docs/training.md) use recordings of speech, screen changes, actions and their results.
-- The [inference server](server/README.md) receives live audio, screen video and action results over WebRTC. It returns commands and text, not speech. Native inference requires CUDA, local weights and a matching training export.
+- The [server](server/README.md) receives live audio, screen video and action results from the macOS app over WebRTC. It doesn't run our model yet.
 - The [Mac download](#macos-client) uses OpenAI by default. It doesn't include a trained OpenDive model.
 
 ### Run the protocol tests

@@ -11,12 +11,11 @@ from sd_server import app
 from sd_server.engine import Engine, EngineConfig, UnitTiming
 from sd_server.model.commandlang import FrameRef
 from sd_server.model.fake import FakeBackend
-from sd_server.native.backend import NativeBackend
 from sd_server.session import Session
 
 from conftest import TOKEN, request_body
-from test_fixed_steps import make_engine, sample
-from test_native_backend import setup
+
+REF = FrameRef(123, 10, 5)
 
 
 @pytest.fixture
@@ -86,9 +85,16 @@ async def test_offer_closed_by_its_own_negotiation_cannot_be_published(peer, mon
         assert not service[app.SESSIONS]
 
 
+async def test_one_backend_accepts_only_one_of_two_offers_at_once(peer):
+    service = app.create_app(max_sessions=1, backend=lambda: FakeBackend([]))
+    async with asyncio.timeout(3):
+        replies = await asyncio.gather(offer(service), offer(service))
+        assert sorted(reply.status for reply in replies) == [200, 503]
+        await app._close_sessions(service)
+
+
 @pytest.mark.parametrize("stage", ["reset", "prefill", "generate"])
-@pytest.mark.parametrize("fixed", [False, True])
-async def test_cancelled_eviction_keeps_ownership_until_worker_exits(peer, monkeypatch, stage, fixed):
+async def test_cancelled_eviction_keeps_ownership_until_worker_exits(peer, monkeypatch, stage):
     loop = asyncio.get_running_loop()
     started, interrupted = asyncio.Event(), asyncio.Event()
     release, exited = threading.Event(), threading.Event()
@@ -103,7 +109,7 @@ async def test_cancelled_eviction_keeps_ownership_until_worker_exits(peer, monke
 
     monkeypatch.setattr(backend, stage, block)
     monkeypatch.setattr(backend, "interrupt", interrupted.set)
-    service = app.create_app(max_sessions=1, backend=lambda: backend, engine=EngineConfig(unit_seconds=0.01, fixed_steps=fixed))
+    service = app.create_app(max_sessions=1, backend=lambda: backend, engine=EngineConfig(unit_seconds=0.01))
     async with asyncio.timeout(4):
         assert (await offer(service)).status == 200
         old, = service[app.SESSIONS].values()
@@ -133,6 +139,11 @@ async def test_cancelled_eviction_keeps_ownership_until_worker_exits(peer, monke
         await app._close_sessions(service)
 
 
+def put(session, text):
+    engine = session.engine
+    engine._send(engine.parser.feed(text, REF), UnitTiming(0, 0, 0, 123), REF, Image.new("RGB", (10, 5)))
+
+
 @pytest.fixture
 async def commands(peer):
     session = Session("commands", max_pending=3)
@@ -140,10 +151,9 @@ async def commands(peer):
     sent = asyncio.Queue()
     session._channel.send = lambda raw: sent.put_nowait(json.loads(raw))
     engine = session.engine = Engine(FakeBackend([]), session.media, session._emit_updates, "")
-    ref = FrameRef(123, 10, 5)
 
     async def feed(text):
-        await engine._send(engine.parser.feed(text, ref), UnitTiming(0, 0, 0, 123), ref, Image.new("RGB", (10, 5)))
+        put(session, text)
         return await asyncio.wait_for(sent.get(), 2)
 
     session._spawn(engine._deliver())
@@ -151,6 +161,42 @@ async def commands(peer):
         yield session, feed, sent
     finally:
         await session.close()
+
+
+async def test_a_clear_drops_an_action_that_is_already_queued(commands):
+    session, feed, sent = commands
+    put(session, "press enter\n")
+    session._handle({"type": "audio_clear", "event_id": "clear"})
+    batch = await feed("press tab\n")
+    assert batch["batch_seq"] == 1 and [u["command"]["key"] for u in batch["updates"]] == ["tab"]
+
+
+@pytest.mark.parametrize("interrupt", ["audio_clear", "interrupted", None])
+async def test_a_result_that_makes_room_does_not_bring_back_a_cancelled_action(commands, interrupt):
+    session, feed, sent = commands
+    await feed("move 0,0\nmove 1,1\nmove 2,2\n")
+    assert (await feed("press enter\n"))["error"]["code"] == "limit_exceeded"
+    if interrupt == "audio_clear":
+        session._handle({"type": "audio_clear", "event_id": "clear"})
+        await asyncio.sleep(0)
+    result = {"command_id": "cmd_3", "status": "succeeded"} | ({"status": "interrupted", "code": "user_input"} if interrupt == "interrupted" else {})
+    session._handle({"type": "computer.command.results", "event_id": "results", "results": [result]})
+    if interrupt:
+        await asyncio.sleep(0)
+        put(session, "press tab\n")
+    batch = await asyncio.wait_for(sent.get(), 2)
+    assert batch["batch_seq"] == 2 and [u["command"]["key"] for u in batch["updates"]] == ["tab" if interrupt else "enter"]
+
+
+async def test_a_clear_lets_new_actions_through_without_the_result_of_a_click(commands):
+    session, feed, sent = commands
+    await feed("move 0,0\nclick 2,2\n")
+    assert (await feed("press enter\n"))["error"]["code"] == "limit_exceeded"
+    for event in ["clear", "again"]:
+        session._handle({"type": "audio_clear", "event_id": event})
+    await asyncio.sleep(0)
+    batch = await feed("move 3,3\n")
+    assert batch["batch_seq"] == 2 and [u["command"]["type"] for u in batch["updates"]] == ["computer.move"]
 
 
 @pytest.mark.parametrize("current, interrupted", [
@@ -202,44 +248,3 @@ async def test_only_a_published_begin_gets_cancelled_when_ready_is_blocked(comma
     assert [u["op"] for u in session.log.command_frames if u["command_id"] == "cmd_3"] == (["begin", "delta", "cancelled"] if published else [])
 
 
-@pytest.mark.parametrize("layout", ["segments", "turns"])
-@pytest.mark.parametrize("before", [False, True])
-async def test_interrupt_across_native_prefill_preserves_observation_but_not_action(setup, monkeypatch, layout, before):
-    engine = make_engine()
-    policy = engine.backend = NativeBackend(layout=layout)
-    policy.reset("")
-    prefill = policy.prefill
-    loop = asyncio.get_running_loop()
-    reached, resume = asyncio.Event(), threading.Event()
-    pending = asyncio.Queue()
-
-    def paused(*args):
-        if not before:
-            prefill(*args)
-        loop.call_soon_threadsafe(reached.set)
-        assert resume.wait(5)
-        if before:
-            prefill(*args)
-
-    async def unit(index, line):
-        policy.model.llm.tokens = ([0] if policy._stream.readout else []) + [*map(ord, line), 1]
-        sample(engine, pending, index, [])
-        step = pending.get_nowait()
-        await engine._unit(index, step.end, 0, snapshot=step)
-
-    async with asyncio.timeout(4):
-        with monkeypatch.context() as patch:
-            patch.setattr(policy, "prefill", paused)
-            old = asyncio.create_task(unit(0, "press enter"))
-            try:
-                await reached.wait()
-                await engine.interrupt()
-            finally:
-                resume.set()
-            await old
-        await unit(1, "press tab")
-    assert [entry["interrupted"] for entry in policy.trace] == [True, False]
-    assert [t.ready_ids for t in engine.timings] == [[], ["cmd_1"]]
-    assert policy._stream.encoder.results_seen == [("result 0",), ("result 1",)]
-    history = "".join(map(chr, policy._cache))
-    assert "press enter" not in history and "press tab" in history

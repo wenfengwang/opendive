@@ -1,5 +1,7 @@
 # Spatial readout at 200 ms: an offline architecture experiment
 
+The programs on this page are no longer in the repository, because they used an earlier model format. [A version from December 25, 2026](https://github.com/wenfengwang/opendive/tree/677356dc0f7d7ac32e288c9cd824b8958a0e57f1) still has them.
+
 **The path from image positions to click coordinates works, but the small random model did not use sound to select a target.** We used only the official source code, processor, and tokenizer, with a randomly initialized vision tower, audio tower, and language backbone, one layer each. We loaded no pretrained weights, recordings, user data, or speech synthesizer and used no GPU. These results tell us nothing about localization, speed, or closed-loop performance with the actual weights. The default service and scoring are unchanged.
 
 ## From patches to clicks

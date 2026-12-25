@@ -220,12 +220,6 @@ class Episode:
         """`fallback`: the plan's voice was too slow; a bank voice of the same language speaks it instead."""
         if not plan.segments:
             return np.zeros(0, np.float32)
-        if self.source is not None and self.blue_cfg.backend == "native":
-            if not plan.audio:
-                raise ValueError(f"missing frozen audio: {plan.uid}")
-            source = self.source / plan.audio
-            (self.out / "audio" / f"{plan.speaker}_{plan.uid}.wav").write_bytes(source.read_bytes())
-            return read_wav(source)
         if plan.audio and self.source is not None:
             audio = read_wav(self.source / plan.audio)
             write_wav(self.out / "audio" / f"{plan.speaker}_{plan.uid}.wav", audio)
@@ -237,8 +231,6 @@ class Episode:
                 raise TimeoutError(f"no audio after {SYNTH_WAIT} s")
             parts = render(voice, plan, style)
         except Exception as error:
-            if self.blue_cfg.backend == "native":
-                raise
             other = self.bank.sample(self.card.lang, random.Random(plan.uid))
             self.fallbacks.append({"utterance_id": plan.uid, "voice_id": voice.id, "fallback": other.id, "error": str(error)[:200]})
             voice = other
@@ -255,7 +247,7 @@ class Episode:
             try:
                 self.voices[voice_id] = self.bank.get(voice_id)
             except KeyError:
-                if self.blue_cfg.backend == "native" or not os.environ.get("RT_RELAY"):
+                if not os.environ.get("RT_RELAY"):
                     raise
                 self.voices[voice_id] = RelayVoice(voice_id, self.card.lang, os.environ["RT_RELAY"])
         return self.voices[voice_id]
@@ -422,8 +414,6 @@ class Episode:
         if future is None or not future.done():
             return
         if future.exception() is not None:
-            if self.blue_cfg.backend == "native":
-                raise RuntimeError(f"failed to prepare utterance {plan.uid}") from future.exception()
             self.armed = None
             self.rec.emit("voice_error", utterance_id=plan.uid, error=str(future.exception())[:300])
             return
@@ -507,16 +497,12 @@ class Episode:
         (self.out / "card.json").write_text(json.dumps(self.card.to_json(), ensure_ascii=False, indent=1))
         await self.launch(0)
         fakes = bluemod.Fakes()
-        if self.blue_cfg.backend == "native":
-            ctx.native.start(ctx)
-            loop_cfg = ctx.native.config()
-        else:
-            timed = {t.id for t in self.tasks if t.level == "timed" or t.window_ms}
-            backend, loop_cfg = bluemod.build(self.blue_cfg, self.goals, self.plans_of, timed, self.observe, self.heard, fakes, self.card.seed)
-            ctx.backend = backend
-            ctx.prompt = bluemod.system_prompt(loop_cfg)
-            ctx.server.app[CONFIG]["system_prompt"] = ctx.prompt
-            ctx.server.app[CONFIG]["engine"] = EngineConfig(unit_seconds=loop_cfg.unit_seconds, result_frame_wait=loop_cfg.result_frame_wait)
+        timed = {t.id for t in self.tasks if t.level == "timed" or t.window_ms}
+        backend, loop_cfg = bluemod.build(self.blue_cfg, self.goals, self.plans_of, timed, self.observe, self.heard, fakes, self.card.seed)
+        ctx.backend = backend
+        ctx.prompt = bluemod.system_prompt(loop_cfg)
+        ctx.server.app[CONFIG]["system_prompt"] = ctx.prompt
+        ctx.server.app[CONFIG]["engine"] = EngineConfig(unit_seconds=loop_cfg.unit_seconds, result_frame_wait=loop_cfg.result_frame_wait)
         ctx.executor.click_delay_ms, ctx.executor.settle_seconds = loop_cfg.click_delay_ms, loop_cfg.settle_seconds
         screen = RecordingScreen(ctx.desktop, ctx.executor, cursor=loop_cfg.cursor)
         self.track = MixTrack()
@@ -533,8 +519,6 @@ class Episode:
                 now = time.time()
                 for update in event["updates"]:
                     if update["op"] == "ready":
-                        if self.blue_cfg.backend == "native":
-                            ctx.native.received[update["command_id"]] = now
                         queue.put_nowait((update, now))
 
         client.channel.on("message", on_message)
@@ -589,8 +573,6 @@ class Episode:
         session = ctx.server.app[SESSIONS][session_id]
         trace = list(getattr(ctx.backend, "trace", None) or [])
         await client.close()
-        if self.blue_cfg.backend == "native":
-            await ctx.native.finish(session, self.logs)
         if self.observer:
             self.observer.stop.set()
         ctx.desktop.kill_apps()

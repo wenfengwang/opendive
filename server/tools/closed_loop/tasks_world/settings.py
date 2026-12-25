@@ -22,7 +22,7 @@ def on_page(o: Obs, page: str, sub: str | None = None) -> list[Action] | None:
         return [Click((f"settings.go_notif_{sub}" if page == "notifications" else f"settings.go_{sub}",))]
     if s["page"] == page and s["sub"] is not None:
         return [Click(("settings.back",))]
-    return [Click((f"settings.nav_{page}",))]
+    return [Click((f"settings.nav_{page}", f"settings.go_{page}"))]
 
 
 def toggled(page: str, sub: str | None, rect: str, ok) -> Goal:
