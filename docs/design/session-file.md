@@ -75,7 +75,7 @@ Every field is optional. An empty unit, `{}`, means that only sound arrived and 
 
 A unit can also have `info`.
 
-The rules of the model format apply. There is one open action at a time, only an open action can get a result, and thoughts, actions and speech have length limits. A session may end while an action is still open.
+The rules of the model format apply. There is one open action at a time, only an open action can get a result, and what the model writes in one unit has a length limit. A session may end while an action is still open.
 
 The file doesn't store tokens, the system prompt, the number of views or how often an unchanged screen is sent again. Training adds them, so the same data works with other settings.
 
@@ -158,4 +158,4 @@ for session in read("my-data/train.jsonl"):
         history.answer(reply)
 ```
 
-`replay` cuts the recording into units and decides which units carry a screen. `views` is a function that turns a picture file into the overview and its tiles.
+`replay` cuts the recording into units and decides which units carry a screen. `views` is a function that cuts a picture file into the views of a `Unit`.

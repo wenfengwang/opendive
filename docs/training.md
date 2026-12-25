@@ -2,7 +2,7 @@
 
 [`train.py`](../server/src/sd_server/native/train.py) teaches the model to answer as the [sessions](design/session-file.md) in a list do. The base model is MiniCPM-o 4.5. Training adds a small set of weights to its language part, a LoRA, and changes nothing else. The encoders for sound and pictures stay as they are.
 
-It runs on one GPU. Several GPUs and sessions of several minutes are [still missing](#what-is-missing).
+It runs on one GPU or on several in the same machine.
 
 ## Before you start
 
@@ -16,7 +16,13 @@ It runs on one GPU. Several GPUs and sessions of several minutes are [still miss
 python -m sd_server.native.train my-data/train.jsonl runs/first --model "$MODEL_DIR" --watch my-data/dev.jsonl
 ```
 
-This learns every session twice and puts the result in `runs/first/final`. These options matter most, and `--help` lists the rest:
+This learns every session twice and puts the result in `runs/first/final`. With two GPUs, start it like this:
+
+```bash
+python -m torch.distributed.run --standalone --nproc-per-node 2 -m sd_server.native.train my-data/train.jsonl runs/first ...
+```
+
+These options matter most, and `--help` lists the rest:
 
 | Option | Default | Meaning |
 |---|---|---|
@@ -24,7 +30,7 @@ This learns every session twice and puts the result in `runs/first/final`. These
 | `--passes` | 2 | How many times each session is learned |
 | `--first` | all | Use only this many sessions from the start of the list |
 | `--watch` | none | Sessions whose loss is logged but not learned |
-| `--positions` | 4000 | How much goes through the model at once. It decides the [memory](#speed-and-memory) and doesn't change what is learned |
+| `--positions` | 7000 | How much goes through a GPU at once. It decides the [speed and memory](#speed-and-memory) and doesn't change what is learned |
 | `--learning-rate` | 0.0001 | Highest learning rate |
 | `--rank` | 32 | Size of the LoRA |
 | `--seed` | 0 | Decides the first LoRA weights, the order of the sessions and the dropout |
@@ -32,7 +38,7 @@ This learns every session twice and puts the result in `runs/first/final`. These
 ## What it does
 
 - **It learns what the model writes:** waiting, thoughts, actions and speech. Sound, screens and results are only read. The [model format](design/model-format.md) says which tokens these are.
-- **An update takes eight sessions.** Its loss is the average over all their learned tokens, so each token counts the same.
+- **An update takes eight sessions.** Its loss is the average over all their learned tokens, so each token counts the same. Several GPUs share the eight sessions so that each has about the same work, and learn the same as one.
 - **A pass takes each session once, in an order of its own.** The order depends only on the seed and the number of sessions, so runs with one view and with nine see the same order. The last update of a pass can be smaller.
 - **Sound is encoded second by second, as in a live session.** Encoding a whole recording at once gives other vectors.
 - **The last layer runs in float32.** Serving has to do the same. In bf16 the scores for coordinates are so coarse that several digits tie, and the model picks other points.
@@ -68,16 +74,38 @@ Some GPU algorithms add numbers in a different order each time, so two runs with
 
 ## Speed and memory
 
-Measured on one RTX PRO 6000 with 96 GB, with eight sessions of 8 seconds in each update, one screen in each session, and the default settings:
+Measured with the default settings on RTX PRO 6000 GPUs with 96 GB. The longer sessions are short ones joined together, with a new screen about every six seconds.
 
-| | Positions in a session | Sessions per second | Highest memory use |
+| Session | Positions | Positions per second on one GPU | Highest memory use |
 |---|---|---|---|
-| One view | 381 | 13.9 | 51 GB |
-| Nine views | 909 | 4.8 | 57 GB |
+| 8 seconds, one view | 381 | 5,300 | 51 GB |
+| 8 seconds, nine views | 909 | 4,070 | 84 GB |
+| 44 seconds with 7 screens, nine views | 5,040 | 3,790 | 72 GB |
+| 88 seconds with 14 screens, nine views | 9,940 | 2,640 | 29 GB |
+| 3 minutes with 28 screens, nine views | 19,700 | 2,350 | 37 GB |
+| 6 minutes with 56 screens, nine views | 39,200 | 2,000 | 53 GB |
+| 6 minutes with 56 screens, one view | 9,500 | 2,960 | 29 GB |
 
 A position is one token or one vector of a picture or sound. A waiting second takes 13, a view about 66 and the system prompt 198.
 
-The model takes about 20 GB, and each 1,000 positions that go through it at once another 10 GB. On a smaller GPU, lower `--positions`. A session is never split, so the longest one has to fit.
+The model takes about 20 GB, and each 1,000 positions that go through it at once another 10 GB. `--positions` limits them. A longer session goes through alone. The program then computes part of the work twice to save memory, so it needs less than 1 GB for each 1,000 positions but is slower. On a smaller GPU, lower `--positions`.
+
+**One GPU has room for the longest session that the context holds, 40,960 positions.** With nine views that is about six and a half minutes if a new screen comes every six seconds, and nine minutes if the screen doesn't change.
+
+**Two GPUs were 1.83 times as fast as one.** That was a run with nine views and 2,287 sessions of up to 7,100 positions. One GPU did 4,080 positions per second, two did 7,480. The program shares out the sessions of an update by their length. With more GPUs, eight sessions are too few to share evenly, so raise `--sessions`.
+
+### What a large run costs
+
+DuplexOne was trained on 21.4 billion tokens in 4.57 million sessions, then on another 1.0 billion in 155,000 ([paper](https://arxiv.org/abs/2612.40869)). A session has 4,700 or 6,500 tokens on average. It counts like we do: a second of sound with a nine-view screen is 605.
+
+GPU hours = positions / (positions per second × 3,600)
+
+| | Positions | Positions per second | GPU hours |
+|---|---|---|---|
+| A LoRA, nine views, sessions of 5,000 positions | 22.4 billion | 3,790 | 1,640 |
+| The whole language part, as in DuplexOne | 22.4 billion | 2,990 | 2,080 |
+
+This leaves out experiments, failed runs, evaluation and reinforcement learning. The second row is only a reference, because this program doesn't train the whole language part. It was measured with weights, gradients and optimizer in bf16, which took 75 GB. Such a run would normally keep them in float32. That is 121 GB for them alone, so it needs at least two GPUs.
 
 ## Learning something else
 
@@ -97,11 +125,12 @@ main(["my-data/train.jsonl", "runs/typed", "--model", model_dir], write=write)
 
 ## What was checked
 
-All checks used real desktop screens, synthetic speech in English and Chinese, and one click in each session. The sessions were 4 to 9 seconds long.
+All checks used real desktop screens and synthetic speech in English and Chinese. In the first three, each session had one click and was 4 to 9 seconds long.
 
 - **It can learn sessions completely.** Every one of the 439 learned tokens in 24 sessions became the first choice, after 45 updates with one view and 60 with nine.
 - **The exported model gives the same answers.** In a new process, all 439 first choices were the same again. This held for the whole session at once and step by step as in serving, with the LoRA beside the weights and merged into them.
 - **Step by step stays close on new sessions too.** Another LoRA was trained on 160 sessions and read back on 69 that it hadn't seen. Step by step, 1 of 1,293 choices was clearly different from training with the last layer in float32, and 16 with bf16. Clearly different means that training finds the choice less than 60% as likely as its own.
+- **Two GPUs learn the same as one.** Over the first 60 updates of the same run, no line of the two logs differed by more than 0.8% in the loss. Dropout is drawn separately on each GPU, so they can't be equal.
 
 These checks show that the program works, not that the model can use a computer. After training on 160 sessions, only 17% of the digits in new clicks were right.
 
@@ -109,6 +138,5 @@ Two earlier experiments used other programs and formats: [LoRA with one view per
 
 ## What is missing
 
-- **Several GPUs.**
-- **Sessions of several minutes.** By the numbers above, a GPU with 96 GB has room for sessions of about 7,000 positions. With nine views and a new screen every five seconds, that is less than a minute. A session longer than the 40,960 positions of the context is refused.
-- **Serving.** The [server](../server/README.md) still reads an earlier layout and can't load the result yet.
+- **Sessions longer than the context.** The program refuses them. What to leave out when the context is full is [not decided yet](design/model-format.md#what-is-fixed-and-what-may-change).
+- **Serving.** The [server](../server/README.md) still reads an earlier layout and can't load the result yet. The [evaluation](../server/README.md#tasks-for-a-trained-model) can, and lets it do tasks on a desktop.

@@ -40,7 +40,7 @@ These may still change. Read them from `Settings` or call the code, and don't co
 | Length of a unit | 1 second | After "stop", all input has to end within a second. With one-second units, up to a full second can pass before the model even hears the word, so units may have to get shorter. |
 | Views per screen | Up to nine | How much the tiles help clicking, and whether nine views can be processed in time |
 | When a screen counts as changed | Any difference in the picture | A blinking cursor or a clock would send a new screen every second |
-| Length limits | 64 tokens for a thought, 64 for an action, 18 for speech | Real speech timing, the first training run and decoding speed. With its marks, a full unit is 152 tokens. That is the most the format allows, not what a model can write within a second. |
+| Length of an answer | 48 tokens in a unit, marks included, and 18 of them for speech | Decoding speed, real speech timing and the first training run. A unit has to be done within its second. In our real-time service, with one session on a 96 GB GPU, a unit with nine views and all 48 tokens took 0.88 seconds in the median when the context was nearly full. The slowest of 30 took 0.94 seconds. |
 | System prompt | `PROMPT` in the module | The first training run |
 | A full context | Refused with an error | A rule for what to drop first. The 40,960 positions last about nine minutes if a nine-view screen is only refreshed, and about two if it changes every two seconds. |
 | The command for a scroll | 50 pixels for each wheel tick, positive `dy` is down. This number is only for the command. The model writes ticks, the desktop turns the wheel by as many, and the application decides how far the page moves. In Chromium it is 120 pixels per tick. | The Mac app reads `computer.scroll` as lines, and positive `dy` as up. The desktops have to agree first. |
@@ -56,7 +56,7 @@ These may still change. Read them from `Settings` or call the code, and don't co
 
 ### Screen
 
-- **A screen is an overview and up to eight tiles cut from the full-size picture, row by row.** The overview shows the layout, and the tiles keep small text readable. Each view takes 64 positions. The base model's own image processor cuts the tiles with `max_slice_nums=8`: six for 1280×720, eight for 1920×1080. Its default of 9 can give ten views.
+- **A screen is an overview and up to eight tiles cut from the full-size picture, row by row.** The overview shows the layout, and the tiles keep small text readable. A line break between two rows of tiles tells the model where the next row begins. Each view takes 64 positions. The base model's own image processor cuts the tiles with `max_slice_nums=8`: six for 1280×720, eight for 1920×1080. Its default of 9 can give ten views.
 - **A screen is sent in the first unit, whenever it has changed, and at least every 10 seconds.** An unchanged screen costs nothing, and the refresh keeps a recent one close by. `ScreenTimer` applies this rule to the newest picture at the end of each unit.
 - **Pictures can be encoded one by one or in any batches.** This changes only rounding.
 
@@ -75,6 +75,7 @@ These may still change. Read them from `Settings` or call the code, and don't co
 - **`{"STATUS":"interrupt"}` cancels the open action.** The result of that action then says whether it was stopped in time, so the model never has to assume. A new action can follow in the unit that brings the result.
 - **`{"STATUS":"finish"}` says the task is done, and `{"STATUS":"impossible"}` says it can't be done.** Both go to the program, not to the desktop, and get no result. They tell a checker when to look. The session goes on, so the user can ask for more. When the user says "stop", the model interrupts instead of finishing.
 - **The model may think before anything it writes.** A thought is short, because it delays everything after it in the unit. It is trained and stays in history like any other output.
+- **What the model writes in one unit takes at most 48 tokens.** Thought, action, speech and all marks count. More would take longer than the unit and delay the ones after it. A longer thought goes on in the next unit, and longer text is typed with several actions.
 
 ### Waiting
 
@@ -101,7 +102,7 @@ An action is a JSON object with one key. Training data uses the shortest spellin
 | Move the pointer | `{"HOVER":[520,180]}` | `computer.move` |
 | Drag | `{"DRAG":{"from":[300,400],"to":[700,400]}}`, with an optional `button` | `computer.drag`, `computer.move` and `computer.release` |
 | Scroll at the pointer | `{"SCROLL":{"axis":"y","delta":-3}}` in wheel ticks. Positive is up or right | `computer.scroll` |
-| Type at the cursor | `{"TYPE":"hello"}`. A newline is the Enter key. Longer text takes several actions | `computer.text` |
+| Type at the cursor | `{"TYPE":"hello"}`. A newline is the Enter key. About 190 characters of plain English or 70 of Chinese fit into a unit. `Codec.cut_text` turns longer text into several actions and cuts it between words, or between characters where there are no spaces | `computer.text` |
 | Press keys | `{"PRESS":"enter"}`, `{"PRESS":"ctrl+shift+t"}`. The names are in `KEYS`, and held keys go in the order `ctrl`, `alt`, `shift`, `cmd` | `computer.press`, or `computer.hotkey` with held keys |
 | Cancel the open action | `{"STATUS":"interrupt"}` | A cancel for that action |
 | End the task | `{"STATUS":"finish"}`, `{"STATUS":"impossible"}` | Nothing |
@@ -212,8 +213,8 @@ If typed text spells a control token such as `</tool_call>`, every `<` in it is 
   - A unit always ends at its 20th token.
 - It sends an action as soon as `</tool_call>` is written, and only if the JSON is valid and no other action is open.
 - If a token doesn't fit the unit's form, it drops the token and closes the unit. The closing token is `<|chunk_eos|>` if the unit already has an action or speech, and `<|listen|>` if not.
-- At the limit of a thought it writes `</think>` and lets the model go on. At the limit of speech it writes `<|chunk_eos|>`.
-- An action that reaches its limit, isn't valid or can't be sent is taken out again from `<tool_call>` on, and the unit ends with `<|listen|>`. A thought before it stays.
+- It closes the unit when nothing more fits into the 48 tokens. A thought then ends with `</think>` and `<|listen|>`, and speech with `<|chunk_eos|>`. Speech also ends at its own limit.
+- An action that is too long, isn't valid or can't be sent is taken out again from `<tool_call>` on, and the unit ends with `<|listen|>`. A thought before it stays.
 - It makes sure that every sent action gets one result, and that no input from the action reaches the desktop after it. If the desktop doesn't answer in time, it cuts the action off and reports `{"status":"failed","code":"timeout"}`.
 - When a unit without speech cuts a reply short, it stops the voice.
 
@@ -276,7 +277,10 @@ With the whole base model in float32, both ways made the same choice at all 4,39
 | Calls to other tools | `<\|delegate\|>` | No | One model does the work. They can be added later |
 | Thinking | Trained in one phase, later an empty block written for the model | Optional in every unit, never written for the model | There is room to think when it helps and no cost when it doesn't |
 
-There is also one difference from the base model's own runtime, which never lets the model fall silent in the middle of a reply. Here it can, because that is what an interruption needs. [The program](#what-the-program-around-the-model-does) has to turn that rule off.
+There are also two differences from the base model's own live code:
+
+- **It never lets the model fall silent in the middle of a reply.** Here it can, because that is what an interruption needs. [The program](#what-the-program-around-the-model-does) has to turn that rule off.
+- **It writes no line break between two rows of tiles.** The base model's processor for complete requests does, and the model needs it: without training, it hit 72% of 1,000 targets in screenshots with the line break and 39% without.
 
 ## Using the module
 
@@ -294,5 +298,5 @@ history.generated(token_ids)
 - **Data** is a list of `Unit` and `Reply` pairs, stored in [session files](session-file.md). Don't store tokens or write them by hand.
 - **Training** calls `answer` and reads `history.ids` and `history.labels`. Each span names its part, so the loss can be split: `listen` is waiting, the first token of `action` is the start of an action, and `speech` is speech. `codec.read_action` tells a click from typing.
 - **Serving** feeds the spans that `observe` returns and hands every token the model picks to a `Writer`. The `Writer` sends the action, keeps the output within the grammar, and says when the unit is complete. Its `ids` go to `generated`. `to_commands` and `to_result` translate for the desktop.
-- **Evaluation** gets a `Reply` back from `codec.read_reply`.
-- `audio` and `views` are passed through untouched as the payload of their spans, where the embeddings go.
+- **[`stream.py`](../../server/src/sd_server/native/stream.py)** does this with the base model's own encoders and decoder. Other engines are compared with it. The [evaluation](../../server/README.md#tasks-for-a-trained-model) runs on it and gets each `Reply` from `codec.read_reply`.
+- `audio` and `views` are passed through untouched as the payload of their spans, where the embeddings go. `views` has a row with only the overview, then the rows of tiles.
