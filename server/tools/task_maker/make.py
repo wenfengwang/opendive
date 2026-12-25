@@ -31,6 +31,7 @@ SAY = tomllib.loads((HERE / "requests.toml").read_text(encoding="utf-8"))
 TRIES = 4
 ACTS = {"en": r" (that |who )?(bought|wants?|sent|ordered|asked|said|needs|has|had|gave)\b", "zh": "(买|发|说|订|寄|送|让)"}
 PAGES = ("wifi", "bluetooth", "notifications", "sound", "focus", "general", "appearance", "displays", "battery", "privacy", "datetime")
+FIRST_CONVERSATION = "ch_general"
 # How many changes a task asks for, and whether it starts where the first of them is made.
 SIZES = [(1, True, 35), (1, False, 30), (2, True, 10), (2, False, 15), (3, False, 7), (4, False, 3)]
 # The share of the tasks that take about so many inputs or fewer. Longer requests are thrown away more often, so more of them are picked.
@@ -169,6 +170,8 @@ class Picker:
             if goal is None or (key := json.dumps(goal, sort_keys=True)) in self.used:
                 continue
             start, saved = self.start(changes, near)
+            if any(c["op"] == "chat_open" and c["args"]["conversation"] == start.get("chatopen", FIRST_CONVERSATION) for c in changes):
+                continue
             inputs = self.inputs(changes, start["app"]) - saved
             length = next(i for i, (most, _) in enumerate(LENGTHS) if inputs <= most)
             if left[length] <= 0:

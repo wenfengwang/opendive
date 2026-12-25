@@ -64,13 +64,16 @@ def after(goal: Goal, start: Facts) -> Facts:
     return {k: v for k, v in now.items() if v is not None}
 
 
+def idle(row: Row, w: World, start: Facts) -> list[str]:
+    """The changes that leave nothing to do, because everything is that way when the task starts."""
+    return [c["op"] for c in row["changes"] if not missing(OPERATIONS[c["op"]].goal(w, **c["args"]), start, start)]
+
+
 def accepted(row: Row, w: World, start: Facts) -> list[str]:
     """What the check of a task accepts although it should not, or refuses although it is right."""
     goal, rng, out = row["goal"], random.Random(row["id"]), []
     if wrong(goal, start, after(goal, start)):
         out.append("the check refuses the right outcome")
-    if not wrong(goal, start, start):
-        out.append("nothing has to be done")
     for i, c in enumerate(row["changes"]):
         op = OPERATIONS[c["op"]]
         choices = op.choices(w)

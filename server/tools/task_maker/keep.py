@@ -2,8 +2,8 @@
 
     python -m task_maker keep tasks.jsonl out.jsonl --played played.jsonl --exam en003 zh007
 
-An exam task uses contents that no training task uses. Of every length as many tasks are kept as SHARES allows, and no request that
-sounds like one of our own practice or test tasks.
+An exam task uses contents that no training task uses, and its request is not in the training tasks either. Of every length as many tasks
+are kept as SHARES allows, and no request that sounds like one of our own practice or test tasks.
 """
 
 import json
@@ -72,10 +72,10 @@ def keep(tasks: list[Path], played: list[Path], out: Path, exam: set[str]) -> No
     read = lambda paths: [json.loads(line) for p in paths for line in p.read_text(encoding="utf-8").splitlines()]
     ran, held, lost = {r["id"]: r for r in read(played)}, own(), Counter[str]()
     rows: list[Row] = []
-    said: set[tuple[str, str]] = set()
-    for row in read(tasks):
+    said: set[str] = set()
+    for row in sorted(read(tasks), key=lambda r: r["contents"] in exam):
         run = ran.get(row["id"])
-        w, key = words(row["request"], row["lang"]), (row["contents"] if row["contents"] in exam else "", tok(row["request"]))
+        w, key = words(row["request"], row["lang"]), tok(row["request"])
         why = "not played" if run is None else "the reference failed" if run["problem"] else "like a practice or test task" if any(close(w, x) for x in held[row["lang"]]) else "said before" if key in said else ""
         if why:
             lost[why] += 1

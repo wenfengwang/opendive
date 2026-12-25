@@ -13,7 +13,7 @@ from closed_loop.tasks import Drag, MoveTo, Obs, Release  # noqa: E402
 from task_maker import contents, keep, make, spoken  # noqa: E402
 from task_maker.kinds import held_out, kinds  # noqa: E402
 from task_maker.operations import OPERATIONS  # noqa: E402
-from task_maker.tasks import after, build, merged, step, wrong  # noqa: E402
+from task_maker.tasks import after, build, idle, merged, step, wrong  # noqa: E402
 from task_maker.world import World  # noqa: E402
 
 DATA = TOOLS / "closed_loop/static/world/data"
@@ -78,6 +78,16 @@ def test_short_and_long_tasks_are_picked_as_often_as_wanted(world):
     first = {"setpage", "shoppage", "sheettab", "mailfolder"}
     guessed = [picker.inputs(r["changes"], r["start"]["app"]) for r in picker.tasks(60) if not first & r["start"].keys()]
     assert min(guessed) == 1 and sum(n > 10 for n in guessed) < len(guessed) / 5
+
+
+def test_a_task_always_leaves_something_to_do(world):
+    def start(query):
+        return {"chat.view.open": query.get("chatopen", make.FIRST_CONVERSATION)}
+
+    rows = [r for seed in range(30) for r in make.Picker(world, seed).tasks(30) if any(c["op"] == "chat_open" for c in r["changes"])]
+    assert rows and not any(idle(r, world, start(r["start"])) for r in rows)
+    shown = {"op": "chat_open", "args": {"conversation": make.FIRST_CONVERSATION}, "route": ""}
+    assert idle({"changes": [shown]}, world, start({})) == ["chat_open"]
 
 
 def test_two_changes_never_put_each_other_out_of_reach(world):
