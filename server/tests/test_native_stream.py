@@ -19,7 +19,7 @@ class Script:
         self.ids = list(prefix)
 
     def views(self, screen):
-        return 3
+        return ((screen,), (screen, screen))
 
     def read(self, spans):
         return self.feed([token for span in spans for token in span.ids])

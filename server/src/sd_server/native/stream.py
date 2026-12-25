@@ -1,6 +1,6 @@
 """The reference for running the model live: one session at a time, one unit after the other.
 
-It runs on the base model's own streaming code and shows what the model sees and writes. It is not built for speed.
+It runs on the base model's own encoders and decoder and shows what the model sees and writes. It is not built for speed.
 """
 
 from collections.abc import Callable, Sequence
@@ -12,9 +12,9 @@ import numpy as np
 from PIL import Image
 
 from .base import MODEL_ID, load_base
+from .encoder import LEAD
 from .format import AUDIO_SLOT, PROMPT, VIEW_SLOT, Action, Codec, History, Reply, Result, Settings, Span, Unit, Writer
-
-LEAD_MS = 35
+from .session_file import SAMPLE_RATE
 
 
 def first_choice(scores: Any) -> int:
@@ -43,7 +43,7 @@ class Engine:
     def step(self, sound: np.ndarray, screen: Image.Image | None = None, result: Result | None = None,
              send: Callable[[Action], bool] = lambda action: True) -> Step:
         """send gets an action as soon as it is complete and says whether it left for the desktop."""
-        views = () if screen is None else (screen,) * self.stream.views(screen)
+        views = () if screen is None else self.stream.views(screen)
         scores = self.stream.read(self.history.observe(Unit(sound, views, result)))
         start, writer, picked = self.stream.length, Writer(self.history, send), []
         while True:
@@ -60,46 +60,61 @@ class Engine:
 
 
 class Stream:
-    """The base model's streaming steps without its voice and without its rules for generating."""
+    """The base model's live encoders and decoder, without its voice and without its rules for generating.
+
+    The base model's own live step is not used, because it leaves out the line breaks between rows of tiles.
+    """
 
     def __init__(self, model: Any, settings: Settings):
         # as_duplex always calls this, and it would read two pickle files.
         model.init_tts = lambda *_, **__: None
+        model.requires_grad_(False)
         model.llm.lm_head.float().register_forward_pre_hook(lambda _, inputs: (inputs[0].float(),))
         unit_ms = round(settings.unit_seconds * 1000)
-        self.duplex = model.as_duplex(generate_audio=False, chunk_ms=unit_ms, first_chunk_ms=unit_ms + LEAD_MS)
-        self.model, self.decoder = model, self.duplex.decoder
+        self.duplex = model.as_duplex(generate_audio=False, chunk_ms=unit_ms, first_chunk_ms=unit_ms + LEAD * 1000 // SAMPLE_RATE)
+        self.model, self.processor, self.decoder = model, self.duplex.processor, self.duplex.decoder
         self.tiles = max(1, settings.max_views - 1)
-        self.slots = {name: self.duplex.tokenizer.convert_tokens_to_ids(slot) for name, slot in (("img", VIEW_SLOT), ("audio", AUDIO_SLOT))}
+        self.view_slot, self.audio_slot = self.duplex.tokenizer.convert_tokens_to_ids([VIEW_SLOT, AUDIO_SLOT])
 
     def start(self, prefix: Sequence[int]) -> None:
         self.model.reset_session(reset_token2wav_cache=False)
-        self.duplex._reset_streaming_state()
-        self.decoder.reset()
         self.model.init_streaming_processor()
+        self.decoder.reset()
         self.feed(prefix)
 
-    def views(self, screen: Image.Image) -> int:
-        grid = self.duplex.processor.image_processor.get_sliced_grid(screen.size, self.tiles, nerver_split=False)
-        return 1 + grid[0] * grid[1] if grid else 1
+    def views(self, screen: Image.Image) -> tuple[tuple[Image.Image, ...], ...]:
+        """The views of a Unit. Each one is the whole screen, because the base model's processor cuts it itself."""
+        columns, rows = self.processor.image_processor.get_sliced_grid(screen.size, self.tiles) or (0, 0)
+        return ((screen,), *[(screen,) * columns] * rows)
 
     def read(self, spans: Sequence[Span]) -> Any:
         """Takes in what one unit brings, and returns the scores for the first token of the answer."""
-        parts = {span.part: span for span in spans}
-        screen, result = parts.get("screen"), parts.get("result")
-        done = self.duplex.streaming_prefill(audio_waveform=parts["audio"].payload, frame_list=[screen.payload[0]] if screen else None,
-                                             max_slice_nums=self.tiles, batch_vision_feed=True)
-        if not done["success"]:
-            raise RuntimeError(f"the model did not take the unit: {done['reason']}")
-        scores = self.duplex.pending_logits
-        read = [token for part in self.duplex.prefill_schema_tokens.pop()
-                for token in ([part] if isinstance(part, int) else [self.slots[part[0]]] * part[1])]
-        if result:
-            scores = self.feed(result.ids)
-            read += result.ids
-        if read != [token for span in spans for token in span.ids]:
-            raise RuntimeError("the unit was not read in the form of model-format.md")
-        return scores
+        *before, last = map(self.embed, spans)
+        for vectors in before:
+            self.decoder.feed(vectors)
+        return self.decoder.feed(last, return_logits=True)[0]
+
+    def embed(self, span: Span) -> Any:
+        """One vector for each token of a span. In the slots they come from the picture or the sound."""
+        vectors = self.decoder.embed_tokens(list(span.ids))
+        if span.part == "screen":
+            vectors[[token == self.view_slot for token in span.ids]] = self._see(span.payload[0])
+        elif span.part == "audio":
+            vectors[[token == self.audio_slot for token in span.ids]] = self._hear(span.payload)
+        return vectors
+
+    def _see(self, screen: Image.Image) -> Any:
+        pixels = self.processor.process_image([screen], max_slice_nums=self.tiles).to(self.duplex.device)
+        return self.model.get_vision_embedding(pixels)[0].flatten(0, 1)
+
+    def _hear(self, sound: np.ndarray) -> Any:
+        first = self.model.audio_past_key_values is None
+        if first:
+            sound = np.concatenate([np.zeros(LEAD, np.float32), sound])
+        mel = self.processor.process_audio_streaming(sound, return_batch_feature=True).to(self.duplex.device)
+        ((vectors,),) = self.model.get_audio_embedding_streaming(
+            mel, use_extra_context=True, prefix_extra_frames=0 if first else 2, suffix_extra_frames=2)
+        return vectors
 
     def feed(self, ids: Sequence[int]) -> Any:
         return self.decoder.feed(self.decoder.embed_tokens(list(ids)), return_logits=True)[0]
@@ -121,5 +136,4 @@ def load(weights: str | Path = MODEL_ID, checkpoint: Path | None = None) -> Engi
 
         settings = Settings.load(checkpoint)
         model.llm = PeftModel.from_pretrained(model.llm, str(checkpoint / "adapter")).merge_and_unload()
-    model.requires_grad_(False)
     return Engine(Stream(model, settings), Codec(processor.tokenizer, settings))
