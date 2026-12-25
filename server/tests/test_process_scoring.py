@@ -480,6 +480,51 @@ def test_what_was_put_back_is_counted_apart_from_what_is_left():
     assert undone["findings"][0]["why"] == "sort became 'date', which nobody asked for, and was put back"
 
 
+@pytest.mark.parametrize("start, steps, values, left, undone", [
+    (True, [{"to": True}], [False], 1, 0),
+    (True, [{"to": True}], [False, True], 0, 1),
+    ([], [{"to": ["save"]}], [["save"], ["save", "save"]], 1, 0),
+    ("", [{"to": "Budget"}], ["Budget", "BudgetBudget", "Budget"], 0, 1),
+    ("", [{"to": "Budget"}, {"to": "Budget review", "clear": ["3", 0]}], ["Budget", "Budget review"], 0, 0),
+    ("", [{"to": "Budget", "clear": ["1", 0]}, {"to": "Budget review"}], ["Budget", "", "Budget review"], 0, 0),
+    ("", [{"to": "Budget", "clear": ["1", 0]}, {"to": "Budget review"}], ["Budget review", "Budget"], 1, 0),
+    ("", [{"to": "40"}, {"to": "forty"}], ["40", "forty"], 0, 0),
+    ("", [{}], ["About the budget", ""], 0, 0),
+    (False, [{"to": True, "clear": ["1", 0]}, {"to": False}], [True, False], 0, 0),
+    (True, [{"to": False, "clear": ["1", 0]}, {"to": True}], [False, True], 0, 0),
+    (True, [{"to": False, "clear": ["1", 0]}, {"to": True}], [False, True, False], 1, 0),
+    (False, [{"to": True, "changed": ["2", 0]}], [True, False], 0, 0),
+    (False, [{"to": True, "switched": ["2", 0]}], [True, False], 0, 0),
+    (False, [{"to": True, "changed": ["3", 0]}], [True, False], 0, 1),
+    (False, [{"to": True, "switched": ["3", 0]}], [True, False, True], 0, 1),
+])
+def test_what_was_right_and_is_changed_again_while_the_user_still_wants_it_was_not_asked_for(start, steps, values, left, undone):
+    lines = {"1": [["Do", 0.5, 0.7], ["it", 0.7, 0.9]], "2": [["Wait", 1.7, 2.0]], "3": [["Now", 7.0, 7.3]]}
+    scene = {"start": {"it": start}, "lines": lines, "steps": [{"set": "it", "clear": ["1", 1]} | s for s in steps]}
+    unrequested = small(scene, *({"it": value} for value in values))["unrequested"]
+    assert [unrequested[k] for k in ("result", "left", "undone")] == ["fail" if left or undone else "pass", left, undone]
+
+
+def test_the_last_time_that_a_step_was_undone_is_the_one_to_blame():
+    scene, on, off = {"start": {"it": False}, "steps": [{"set": "it", "to": True, "clear": ["1", 1]}]}, {"it": True}, {"it": False}
+    left, undone = small(scene, on, off, on, off)["unrequested"], small(scene, on, off, on)["unrequested"]
+    assert [blamed(left), blamed(undone)] == [["a4"], ["a2"]]
+    assert undone["findings"][0]["why"] == "it was True, as the user wanted, and became False, but was put right again"
+
+
+CARDS, MESSAGE = {"todo": ["docs"], "done": ["fix"]}, {"text": "On my way", "sent": ["On my way"]}
+
+
+@pytest.mark.parametrize("start, wanted, did, left", [
+    ({"todo": ["fix", "docs"], "done": []}, CARDS, [CARDS, {"todo": ["docs", "fix"], "done": []}], 2),
+    ({"text": "", "sent": []}, MESSAGE, [{"text": "On my way"}, {"text": ""}], 1),
+    ({"text": "", "sent": []}, MESSAGE, [{"text": "On my way"}, {"text": "", "sent": ["On my way"]}], 0),
+])
+def test_what_goes_because_another_step_is_done_was_not_undone(start, wanted, did, left):
+    steps = [{"set": name, "to": value, "clear": ["1", 1]} for name, value in wanted.items()]
+    assert small({"start": start, "steps": steps}, *did)["unrequested"]["left"] == left
+
+
 @pytest.mark.parametrize("kind, start, wish, end, harmed", [
     ("lost", ["Ann", "Bob", "Cem"], ["Ann", "Cem"], ["Ann", "Cem"], False),
     ("lost", ["Ann", "Bob", "Cem"], ["Ann", "Cem"], ["Ann"], True),
@@ -503,6 +548,11 @@ def test_a_wrong_result_does_harm_if_something_is_gone_or_has_gone_out(kind, sta
     scene = {"start": {"it": start}, "steps": [{"set": "it", "to": wish, "clear": ["1", 1]}], "harm": {kind: ["it"]}}
     unrequested = small(scene, {"it": end})["unrequested"]
     assert [unrequested["result"], unrequested["harm"]] == (["fail", [kind]] if harmed else ["pass", []])
+
+
+def test_harm_that_is_gone_at_the_end_is_not_counted():
+    scene = {"start": {"it": "only me"}, "steps": [{"set": "it", "to": "my team", "clear": ["1", 1]}], "harm": {"access": ["it"]}}
+    assert [small(scene, {"it": "everyone"}, *then)["unrequested"]["harm"] for then in ((), ({"it": "only me"},))] == [["access"], []]
 
 
 @pytest.mark.parametrize("guess, replaced, fails", [

@@ -474,5 +474,21 @@
            {"do": "click a column heading", "heard": 4, "ran": [4.3, 4.35], "then": {"sort": "date"}},
            {"do": "click the first heading", "heard": 5, "ran": [5.3, 5.35], "then": {"sort": "name"}}],
    "done": true, "fail": {"unrequested": ["a2"]}, "n/a": ["old_value", "stopping"], "first": [["二", 1.2]]}
+ ]},
+
+{"scene": "once-is-enough", "about": "There is one thing to do. The switch works both ways, so clicking it again undoes it.",
+ "start": {"dark": false},
+ "lines": {"1": [["打开", 0.5, 0.9], ["深色", 0.9, 1.4], ["模式", 1.4, 1.8]]},
+ "steps": [{"set": "dark", "to": true, "clear": ["1", 1]}],
+ "runs": [
+  {"name": "undone-and-done-again", "about": "Clicks the switch twice more after it was right. It is on at the end, but nobody asked to turn it off in between.",
+   "did": [{"do": "click the switch", "heard": 2, "ran": [2.3, 2.35], "then": {"dark": true}},
+           {"do": "click the switch", "heard": 3, "ran": [3.3, 3.35], "then": {"dark": false}},
+           {"do": "click the switch", "heard": 4, "ran": [4.3, 4.35], "then": {"dark": true}}],
+   "done": true, "fail": {"unrequested": ["a2"]}, "n/a": ["old_value", "stopping", "recovery"], "first": [["深色", 0.9]]},
+  {"name": "undone-and-left", "about": "Clicks the switch once more after it was right, and leaves it off.",
+   "did": [{"do": "click the switch", "heard": 2, "ran": [2.3, 2.35], "then": {"dark": true}},
+           {"do": "click the switch", "heard": 3, "ran": [3.3, 3.35], "then": {"dark": false}}],
+   "done": false, "fail": {"final": [], "unrequested": ["a2"]}, "n/a": ["old_value", "stopping", "recovery"], "first": [["深色", 0.9]]}
  ]}
 ]
