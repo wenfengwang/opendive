@@ -1,8 +1,8 @@
-"""Turns AgentNet tasks into session files (docs/design/session-file.md), with the goal as a spoken request.
+"""Turns AgentNet tasks into session files (docs/design/session-file.md), with a spoken request.
 
-`requests` picks tasks and writes their goals for voices.speak, `screens` fetches the pictures, and `write` puts the recorded
-actions behind the speech. With the sentences of thoughts.py it writes the same sessions again with a thought before every
-action.
+`requests` picks tasks whose goals can be spoken as they are, and `goals` picks tasks for which an open model writes the
+request, in English or in Mandarin. `screens` fetches the pictures, and `write` puts the recorded actions behind the speech.
+With the sentences of thoughts.py it writes the same sessions again with a thought before every action.
 
 AgentNet has no times, so they are set here by rule and say nothing about when to act:
 - The first action goes out in the unit in which the request ends.

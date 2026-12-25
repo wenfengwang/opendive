@@ -8,30 +8,38 @@ A recorded task of AgentNet becomes one session: someone says what they want, th
 
 ## Which tasks are used
 
-Of the 18,517 tasks that are left after [all rules](public-data.md#what-is-left-out), 8,026 can become a whole session: every step can be learned, and the task ends with success. They have 131,770 steps. Ubuntu has 3,517 of them, Windows 3,250 and macOS 1,259.
+Of the 18,517 tasks that are left after [all rules](public-data.md#what-is-left-out), 8,021 can become a whole session: every step can be learned, and the task ends with success. They have 131,702 steps. Ubuntu has 3,517 of them, Windows 3,248 and macOS 1,256.
 
 Then these are left out:
 
 | Left out | Why |
 | --- | --- |
 | Requests of more than 60 words | Too long to say at once |
-| The same request as another task | |
-| Email addresses, phone numbers, accounts, passwords, home addresses, and names of ordinary people in the request or in the typed text | Privacy. Names that everybody knows, such as singers, may stay. An open model finds them, and patterns find addresses and numbers. Unclear cases are left out |
+| The same goal or the same recording as another task | AgentNet has 338 of these recordings twice, with different goals |
+| Email addresses, phone numbers, accounts, passwords, home addresses, and names of ordinary people in the goal or in the typed text | Privacy. Names that everybody knows, such as singers, may stay. Patterns find addresses and numbers, and an open model finds the rest. It is asked a second time only for names, because it overlooked 13 tasks with names at first. Unclear cases are left out |
 | A screen that looks like one of ScreenSpot-v2 | It is our test set for clicks. The outlines of both pictures, at 192 × 108 pixels, may agree by at most 0.6 |
 | A screen or a request that is almost the same as one in our own test sessions | The outlines agree by 0.95 or more, or the requests share 60% of their words |
 | Longer than the context of the model | |
 
-Every task becomes at most one session, in one language only.
+Every task becomes at most one session, in one language only. Chance decides which.
+
+| List | Requests | Sessions | Hours | Actions |
+| --- | --- | ---: | ---: | ---: |
+| First training list | English, the goals as they are | 1,000 | 9.5 | 15,757 |
+| Test list, never in training | English, said by other people | 100 | 1.0 | 1,738 |
+| Second training list | English and Mandarin | @@ | @@ | @@ |
+
+The first list only has goals that can be spoken as they are. For the second one, an open model turned the other goals into English and Mandarin requests ([#57](https://github.com/wenfengwang/opendive/issues/57)).
 
 ## What a session looks like
 
 - **Request.** `voices.speak` says it. The user is quiet for 0.5 to 2.5 seconds first. The request never ends right at the border between two units.
-- **First action** in the unit in which the request ends.
+- **First action** in the unit in which the request ends, even if people go on talking to each other after it.
 - **Result** in the next unit. Typing takes one second for every 30 characters.
 - **New screen** together with the result in 60% of the steps, one second later in 30%, and two seconds later in 10%.
 - **Next action** as soon as the new screen is there. If the screen stays the same, it comes one second after the result.
 - **Long texts** are typed in several actions, because the model can write 48 tokens per unit. No screen comes between them.
-- **Quiet noise** at −60 dBFS runs from the first to the last second, so that silence gives nothing away.
+- **Quiet noise** at −60 dBFS runs from the first to the last second, so that silence gives nothing away. Louder noise in a clip would end together with the request, so a clip may have none. @@ clips had been recorded with background noise. `voices.speak` had mixed it in, so it was known to the sample and could be taken out again. Before the first word, in every pause and after the last word, these clips are now within 1 dB of −60 dBFS.
 
 All random choices depend on the id of the task only. The same command writes the same files.
 
