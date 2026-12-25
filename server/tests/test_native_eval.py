@@ -12,6 +12,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
+from closed_loop.world import Snapshot
 from native_eval import __main__ as cli
 from native_eval import osworld, osworld_client, suites
 from native_eval.timing import Live, distribution, measured, summary
@@ -185,7 +186,7 @@ async def closed_episode(monkeypatch, live, peer, clock, connect, run, mode="bou
         close = AsyncMock()
 
     task = suites.TASKS["form_send_en"]
-    snap = session.Snapshot(0, 0, {"submitted": None}, {"send": [0, 0, 20, 20]}, {})
+    snap = Snapshot(0, 0, {"submitted": None}, {"send": [0, 0, 20, 20]}, {})
     world = SimpleNamespace(history={session.SID: [snap]}, latest=lambda _: snap)
     server = Mock(app={CONFIG: {}, session.SESSIONS: {peer.id: peer}})
     ctx = SimpleNamespace(server=server, native=live, desktop=desktop if desktop is not None else Mock(), executor=SimpleNamespace(run=run),

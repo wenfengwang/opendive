@@ -4,7 +4,7 @@
 
 ## Run the native service
 
-From `server/`, use a CUDA environment with the server package, PyTorch, Transformers and PEFT installed. Prepare trusted local base weights and a matching [training export](tools/native_train/README.md) containing `layout.json` and `adapter/`. Loading the base executes code from its directory. The deployment script and the server package do not provision these weights or the model runtime.
+From `server/`, use a CUDA environment with the server package, PyTorch, Transformers and PEFT installed. Prepare trusted local base weights and a matching training export containing `layout.json` and `adapter/`. The current [training program](../docs/training.md) writes `format.json` instead, and this server can't load its exports yet. Loading the base executes code from its directory. The deployment script and the server package do not provision these weights or the model runtime.
 
 ```sh
 python -m sd_server --backend native --model "$MODEL_DIR" --native-checkpoint "$EXPORT_DIR" \
@@ -69,6 +69,10 @@ python tools/smoke.py MODEL_DIR report.json --utterance "Please click the blue S
 python tools/probe.py MODEL_DIR "Please click the blue Submit button."                            # GPU, no WebRTC
 python tools/duplex_bench.py MODEL_DIR VIDEO out.jsonl                                           # model card example, timings
 ```
+
+### Isolated desktops
+
+[`tools/desktops/`](tools/desktops/README.md) runs the tasks of `tools/closed_loop/` for the native model. Each task gets a container of its own, the user speaks in real time, and everything that happens goes into one [event log](../docs/design/event-log.md).
 
 ### Closed-loop desktop evaluation
 

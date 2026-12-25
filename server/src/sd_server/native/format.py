@@ -2,7 +2,8 @@
 
 import json
 from collections.abc import Hashable, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
+from pathlib import Path
 from typing import Any, Literal, Protocol, get_args
 
 from ..protocol import RESULT_CODE, RESULT_STATUSES
@@ -90,6 +91,13 @@ class Settings:
     def unit_at(self, seconds: float) -> int:
         """The unit that contains this moment."""
         return round(seconds * 1_000_000) // round(self.unit_seconds * 1_000_000)
+
+    def save(self, checkpoint: Path) -> None:
+        (checkpoint / "format.json").write_text(json.dumps(asdict(self), indent=2) + "\n")
+
+    @classmethod
+    def load(cls, checkpoint: Path) -> "Settings":
+        return cls(**json.loads((checkpoint / "format.json").read_text()))
 
 
 @dataclass(frozen=True)

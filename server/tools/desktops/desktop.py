@@ -1,0 +1,304 @@
+"""An isolated desktop to send actions to, look at and check. README.md shows how to use it."""
+
+import hashlib
+import json
+import os
+import secrets
+import socket
+import subprocess
+import tempfile
+import threading
+import time
+from concurrent.futures import Future
+from contextlib import suppress
+from dataclasses import asdict, dataclass
+from itertools import count
+from math import prod
+from pathlib import Path
+from typing import Any
+from urllib.parse import parse_qs
+
+import numpy as np
+from closed_loop import world
+from closed_loop.apps import App, WebApp
+from closed_loop.tasks import Obs, to_obs
+from sd_server.eventlog import Recorder
+
+TOOLS = Path(__file__).parents[1]
+CONTAINERFILE = Path(__file__).parent / "Containerfile"
+VISIBLE = ("desktops/__init__.py", "desktops/hands.py", "desktops/inside.py", "desktops/isolation.py", "closed_loop/__init__.py",
+           "closed_loop/apps.py", "closed_loop/desktop.py", "closed_loop/executor.py", "closed_loop/world.py", "closed_loop/static")
+ISOLATION = ("--network=none", "--cap-drop=all", "--security-opt=no-new-privileges", "--read-only", "--user=1000:1000")
+LIMITS = ("--pids-limit", "1024", "--memory", "4g", "--cpus", "4", "--shm-size", "1g")
+START_SECONDS = 60.0
+ANSWER_SECONDS = 60.0
+STOP_SECONDS = 10.0
+ERR_SECONDS = 0.02
+
+
+def image() -> str:
+    return f"localhost/opendive-desktop:{hashlib.sha256(CONTAINERFILE.read_bytes()).hexdigest()[:12]}"
+
+
+def podman(*args: str, connection: int | None = None, **options: Any) -> subprocess.Popen:
+    command = ["podman", *args]
+    if connection is not None:
+        # Podman passes on only the descriptors right after the standard ones, so the connection has to be number 3.
+        command = ["bash", "-c", f'exec "$@" 3<&{connection}', "bash", *command]
+        options["pass_fds"] = [connection]
+    return subprocess.Popen(command, env={"XDG_RUNTIME_DIR": f"/run/user/{os.getuid()}", **os.environ}, **options)
+
+
+def build() -> None:
+    with tempfile.TemporaryDirectory() as empty:
+        if podman("build", "-t", image(), "-f", str(CONTAINERFILE), empty).wait():
+            raise SystemExit("the image could not be built")
+
+
+@dataclass(frozen=True)
+class Screen:
+    """`pixels` is height x width x RGB. The picture was taken between `t` and `t + err`, in monotonic seconds."""
+
+    id: int
+    t: float
+    err: float
+    pixels: np.ndarray
+
+
+@dataclass(frozen=True)
+class Result:
+    """`started` and `finished` are monotonic seconds. No input from the action comes after `finished`."""
+
+    status: str
+    code: str | None
+    started: float | None
+    finished: float
+
+
+class Action:
+    def __init__(self, name: str, command: dict[str, Any]):
+        self.id, self.command = name, command
+        self.started: float | None = None
+        self.cancelled = False
+        self.result: Future[Result] = Future()
+
+    @property
+    def open(self) -> bool:
+        return not self.result.done()
+
+    def wait(self, timeout: float = ANSWER_SECONDS) -> Result:
+        return self.result.result(timeout)
+
+
+class Desktop:
+    """One application on its own screen, in a container without a network. Any thread may call any method."""
+
+    def __init__(self, app: App):
+        self.app = app
+        self._lock = threading.Lock()
+        self._start()
+
+    def __enter__(self) -> "Desktop":
+        return self
+
+    def __exit__(self, *_: Any) -> None:
+        self.close()
+
+    def _start(self) -> None:
+        self._log: Recorder | None = None
+        self._logged: dict[str, Any] | None = None
+        self._notes: dict[str, Any] = {}
+        self._snap: world.Snapshot | None = None
+        self._unseen = 0.0
+        self._numbers = count(1)
+        self._actions: dict[str, Action] = {}
+        self._screens: dict[int, Future[Screen]] = {}
+        self._ready: Future[float] = Future()
+        self._broken: Exception | None = None
+
+        self._name = f"opendive-desktop-{secrets.token_hex(4)}"
+        self._stderr = tempfile.TemporaryFile()
+        self._socket, theirs = socket.socketpair()
+        mounts = [arg for name in VISIBLE for arg in ("-v", f"{TOOLS / name}:/tools/{name}:ro")]
+        run = ["run", "--rm", "--pull", "never", "--name", self._name, "--hostname", "desktop", *ISOLATION, *LIMITS,
+               "--tmpfs", "/tmp:rw,size=1g,mode=1777", "--tmpfs", "/user:rw,size=1g,mode=1777", "--log-driver", "none", "--preserve-fds=1", *mounts,
+               image(), "python3", "-I", "-c", "import sys; sys.path.insert(0, '/tools'); from desktops.inside import main; main()"]
+        self._process = podman(*run, connection=theirs.fileno(), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=self._stderr)
+        theirs.close()
+        self._reader = threading.Thread(target=self._read, daemon=True)
+        self._reader.start()
+
+        specs = {}
+        if isinstance(self.app, WebApp):
+            specs = {key: world.SPECS[key] for key in parse_qs(self.app.query).get("s", []) if key in world.SPECS}
+        try:
+            with self._lock:
+                self._tell({"app": type(self.app).__name__, "fields": asdict(self.app), "specs": specs})
+            self._ready.result(START_SECONDS)
+        except BaseException:
+            self.close()
+            raise
+
+    def reset(self) -> None:
+        """Throws the desktop away and starts a new one, so nothing of what was done stays."""
+        self.close()
+        self._start()
+
+    def close(self) -> None:
+        if self._log:
+            self.end("error")
+        with suppress(OSError):
+            self._socket.shutdown(socket.SHUT_WR)
+        try:
+            self._process.wait(STOP_SECONDS)
+        except subprocess.TimeoutExpired:
+            podman("kill", self._name, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).wait()
+            self._process.wait()
+        self._reader.join()
+        self._socket.close()
+        self._stderr.close()
+
+    def screen(self) -> Screen:
+        """The screen as it is now, with the pointer."""
+        with self._lock:
+            number = next(self._numbers)
+            wanted = self._screens[number] = Future()
+            self._tell({"screen": number})
+        return wanted.result(ANSWER_SECONDS)
+
+    def send(self, command: dict[str, Any], *, requested: float | None = None, step: int | None = None) -> Action:
+        """Sends a command and returns at once. `requested` is when the agent had written it, and `step` in which of its steps."""
+        with self._lock:
+            action = Action(f"cmd_{next(self._numbers)}", command)
+            line = {"action": action.id, "command": command}
+            json.dumps(line)
+            self._actions[action.id] = action
+            self._note("action.requested", requested or time.monotonic(), action=action.id, command=command, **({} if step is None else {"step": step}))
+            self._note("action.sent", time.monotonic(), action=action.id)
+            self._tell(line)
+        return action
+
+    def act(self, command: dict[str, Any], **options: Any) -> Result:
+        return self.send(command, **options).wait()
+
+    def cancel(self, *, requested: float | None = None, step: int | None = None) -> list[Action]:
+        """Stops every open action. Each of them still gets a result, and no input arrives after it. The rest is as for `send`."""
+        with self._lock:
+            stopping = [a for a in self._actions.values() if a.open and not a.cancelled]
+            for action in stopping:
+                action.cancelled = True
+                self._note("cancel.requested", requested or time.monotonic(), action=action.id, **({} if step is None else {"step": step}))
+            now = time.monotonic()
+            for action in stopping:
+                self._note("cancel.sent", now, action=action.id)
+            if stopping:
+                self._tell({"cancel": [a.id for a in stopping]})
+        return stopping
+
+    def observe(self) -> Obs:
+        """The application's state and where its elements are. For checkers and reference solutions, never for a model."""
+        with self._lock:
+            if self._broken:
+                raise self._broken
+            return self._observe()
+
+    def annotate(self, **notes: Any) -> None:
+        """Adds to the state what the application cannot know, such as which line of the user was spoken last."""
+        with self._lock:
+            self._notes.update(notes)
+            self._log_state(time.monotonic(), self._unseen)
+
+    def start_clock(self, zero: float) -> None:
+        """Pages that change with time count from `zero`. Until then nothing in them is due."""
+        with self._lock:
+            self._tell({"clock": zero})
+
+    def record(self, path: str | Path, *, episode: str, task: str, agent: str, **extra: Any) -> Recorder:
+        """Logs everything that happens from now on, until `end`. The caller adds what the desktop cannot know."""
+        with self._lock:
+            if any(a.open for a in self._actions.values()):
+                raise RuntimeError("an action is still running")
+            self._actions.clear()
+            self._logged = None
+            self._log = Recorder(path, episode=episode, task=task, agent=agent, err=ERR_SECONDS, **extra)
+            self._log_state(time.monotonic(), self._unseen)
+            return self._log
+
+    def end(self, reason: str) -> Obs:
+        """Stops what still runs, closes the log and returns the state it ends with."""
+        self.cancel()
+        for action in list(self._actions.values()):
+            action.result.exception(ANSWER_SECONDS)
+        with self._lock:
+            if self._broken and reason != "error":
+                raise self._broken
+            self._note("end", time.monotonic(), reason=reason)
+            self._log.close()
+            self._log = None
+            return self._observe()
+
+    def _observe(self) -> Obs:
+        snap = self._snap
+        return to_obs(world.Snapshot(snap.t, snap.vt, self._value(), snap.rects, snap.geom), self.app)
+
+    def _value(self) -> dict[str, Any]:
+        return {**self._snap.state, **self._notes}
+
+    def _log_state(self, t: float, err: float) -> None:
+        value = self._value()
+        if value != self._logged:
+            self._note("state", t, value=value, err=err)
+            self._logged = value
+
+    def _note(self, event: str, t: float, err: float | None = None, **fields: Any) -> None:
+        if self._log:
+            self._log.write(event, self._log.at(t), **fields, **({} if err is None else {"err": round(err, 6)}))
+
+    def _tell(self, message: dict[str, Any]) -> None:
+        if self._broken:
+            raise self._broken
+        # When the container has just died, the reader finds out why and tells everyone who waits.
+        with suppress(OSError):
+            self._socket.sendall(json.dumps(message, ensure_ascii=False).encode() + b"\n")
+
+    def _read(self) -> None:
+        error = None
+        with self._socket.makefile("rb") as lines:
+            try:
+                while line := lines.readline():
+                    message = json.loads(line)
+                    pixels = lines.read(3 * prod(message["size"])) if "size" in message else b""
+                    with self._lock:
+                        self._handle(message, pixels)
+            except ConnectionError:
+                pass
+            except Exception as problem:
+                error = problem
+        self._process.wait()
+        self._stderr.seek(0)
+        with self._lock:
+            self._broken = error or RuntimeError(f"the desktop has stopped\n{self._stderr.read()[-2000:].decode(errors='replace')}")
+            for waiting in (self._ready, *self._screens.values(), *(a.result for a in self._actions.values())):
+                if not waiting.done():
+                    waiting.set_exception(self._broken)
+
+    def _handle(self, message: dict[str, Any], pixels: bytes) -> None:
+        now = time.monotonic()
+        if "state" in message:
+            self._snap = world.Snapshot(message["t"], message["vt"], message["state"], message["rects"], message["geom"])
+            self._unseen = message["unseen"]
+            self._log_state(message["t"], message["err"])
+        elif "ready" in message:
+            self._ready.set_result(message["ready"])
+        elif message["event"] == "screen":
+            width, height = message["size"]
+            picture = np.frombuffer(pixels, np.uint8).reshape(height, width, 3)
+            self._note(**message)
+            self._screens.pop(message["id"]).set_result(Screen(message["id"], message["t"], message["err"], picture))
+        elif action := self._actions.get(message["action"]):
+            self._note(**message)
+            if message["event"] == "action.started":
+                action.started = message["t"]
+            elif message["event"] == "action.finished":
+                self._note("action.result", now, action=action.id)
+                action.result.set_result(Result(message["status"], message.get("code"), action.started, message["t"]))

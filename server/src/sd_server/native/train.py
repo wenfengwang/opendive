@@ -1,0 +1,387 @@
+"""Train a LoRA on the language part of the base model with a list of sessions. docs/training.md explains the command and its output."""
+
+import argparse
+import hashlib
+import inspect
+import json
+import math
+import os
+import shutil
+import time
+from collections.abc import Callable, Iterator, Sequence
+from dataclasses import asdict, dataclass
+from functools import cache, partial
+from itertools import islice
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+
+from .base import MODEL_ID, REVISION, load_base
+from .encoder import PATCH, cut, encode_pictures, encode_sound, spectrogram
+from .format import AUDIO_SLOT, IGNORE, VIEW_SLOT, Click, Codec, Drag, History, Hover, Settings, Span, TypeText
+from .session_file import SAMPLE_RATE, Session, read, replay
+
+LAYERS = ("q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj")
+GROUPS = ("waiting", "action start", "coordinates", "typing", "speech", "other")
+NOT_TRAINING = {"train", "watch", "out", "model", "first", "max_views", "workers", "log_every", "watch_every", "checkpoint_minutes"}
+
+Views = Callable[[Path], tuple]
+Write = Callable[[Session, Path, Codec, Views], tuple[Sequence[Span], Sequence[int]]]
+
+
+def write_session(session: Session, folder: Path, codec: Codec, views: Views) -> tuple[Sequence[Span], Sequence[int]]:
+    """The spans of a session, and for each token its id if it is learned or else IGNORE."""
+    history = History(codec, codec.prefix())
+    for unit, reply in replay(session, folder, codec.settings, views):
+        history.observe(unit)
+        history.answer(reply)
+    return history.spans, history.labels
+
+
+def groups(codec: Codec, spans: Sequence[Span]) -> list[int]:
+    """The group in which each token is counted in the log."""
+    names = []
+    for span in spans:
+        if span.part != "action":
+            names += [{"listen": "waiting", "speech": "speech"}.get(span.part, "other")] * len(span.ids)
+            continue
+        action = codec.read_action(span)
+        names.append("action start")
+        for token in span.ids[1:]:
+            digit = isinstance(action, Click | Hover | Drag) and codec.text((token,)).isdigit()
+            names.append("coordinates" if digit else "typing" if isinstance(action, TypeText) else "other")
+    return [GROUPS.index(name) for name in names]
+
+
+@dataclass(frozen=True)
+class Example:
+    """One session as the model takes it. views and mel fill the slots in ids, in order."""
+
+    ids: list[int]
+    labels: list[int]
+    groups: list[int]
+    views: list[np.ndarray]
+    mel: np.ndarray
+
+
+def plan(count: int, passes: int, size: int, seed: int) -> list[np.ndarray]:
+    """The sessions of every update. A pass takes each session once, in an order of its own."""
+    orders = [np.random.default_rng([seed, k]).permutation(count) for k in range(passes)]
+    return [order[k:k + size] for order in orders for k in range(0, count, size)]
+
+
+def split(lengths: Sequence[int], positions: int) -> list[list[int]]:
+    """Which sessions go through the model together, so that they take up at most this many positions with their padding."""
+    parts: list[list[int]] = []
+    for k in sorted(range(len(lengths)), key=lambda k: -lengths[k]):
+        if parts and (len(parts[-1]) + 1) * lengths[parts[-1][0]] <= positions:
+            parts[-1].append(k)
+        else:
+            parts.append([k])
+    return parts
+
+
+def batch(examples: Sequence[Example]) -> dict[str, Any]:
+    pictures = {id(view): view for example in examples for view in example.views}
+    number = {key: k for k, key in enumerate(pictures)}
+    sizes = np.array([view.shape[:2] for view in pictures.values()])
+    patches = np.zeros((len(pictures), sizes.prod(1).max(), PATCH, PATCH, 3), np.uint8)
+    for row, view, size in zip(patches, pictures.values(), sizes.prod(1)):
+        row[:size] = view.reshape(-1, PATCH, PATCH, 3)
+    ids = np.zeros((len(examples), max(len(example.ids) for example in examples)), np.int64)
+    for row, example in zip(ids, examples):
+        row[:len(example.ids)] = example.ids
+    learned = [(row, column - 1, label, example.groups[column])
+               for row, example in enumerate(examples) for column, label in enumerate(example.labels) if label != IGNORE]
+    rows, columns, targets, kinds = np.array(learned).T
+    return {
+        "ids": ids, "patches": patches, "sizes": sizes, "views": np.array([number[id(view)] for example in examples for view in example.views]),
+        "mel": np.concatenate([example.mel for example in examples]), "seconds": [len(example.mel) for example in examples],
+        "rows": rows, "columns": columns, "targets": targets, "groups": kinds,
+    }
+
+
+@dataclass(frozen=True)
+class Updates:
+    """Item k holds the sessions of update k in one or more batches."""
+
+    sessions: list[Session]
+    folder: Path
+    plan: list[np.ndarray]
+    positions: int
+    codec: Codec
+    processor: Any
+    write: Write
+
+    def __len__(self) -> int:
+        return len(self.plan)
+
+    def __getitem__(self, step: int) -> list[dict[str, Any]]:
+        views = cache(partial(cut, image_processor=self.processor.image_processor, max_views=self.codec.settings.max_views))
+        examples = [self._example(self.sessions[k], views) for k in self.plan[step]]
+        return [batch([examples[k] for k in part]) for part in split([len(example.ids) for example in examples], self.positions)]
+
+    def _example(self, session: Session, views: Views) -> Example:
+        try:
+            spans, labels = self.write(session, self.folder, self.codec, views)
+            sound = np.concatenate([np.ravel(span.payload) for span in spans if span.part == "audio"])
+            return Example([token for span in spans for token in span.ids], list(labels), groups(self.codec, spans),
+                           [view for span in spans if span.part == "screen" for view in span.payload],
+                           spectrogram(sound.reshape(-1, SAMPLE_RATE), self.processor))
+        except ValueError as error:
+            raise ValueError(f"session {session.id}: {error}") from error
+
+
+def load(path: Path, splits: tuple[str, ...], first: int | None = None) -> tuple[list[Session], dict[str, Any]]:
+    sessions = list(islice(read(path), first))
+    if not sessions or any(session.split not in splits for session in sessions):
+        raise ValueError(f"{path} must have sessions, all of them with split {' or '.join(splits)}")
+    with open(path, "rb") as file:
+        return sessions, {"list": path.name, "sha256": hashlib.file_digest(file, "sha256").hexdigest(), "sessions": len(sessions)}
+
+
+def batches(updates: Updates, first: int, workers: int) -> Iterator[list[dict[str, Any]]]:
+    """The batches of each update, made ahead of time by other processes and moved to the GPU."""
+    import torch
+    from torch.utils.data import DataLoader
+
+    steps = range(first, len(updates))
+    for parts in DataLoader(updates, batch_size=None, sampler=steps, num_workers=min(workers, len(steps)), pin_memory=True):
+        yield [{name: value.cuda(non_blocking=True) if torch.is_tensor(value) else value for name, value in part.items()} for part in parts]
+
+
+class Model:
+    """The base model with a LoRA on its language part. Nothing else learns."""
+
+    def __init__(self, folder: str, settings: Settings, seed: int, rank: int, alpha: float, dropout: float, layers: Sequence[str]):
+        import torch
+        from peft import LoraConfig, get_peft_model
+
+        self.base, self.processor = load_base(folder)
+        self.base.requires_grad_(False)
+        self.llm = self.base.llm
+        self.llm.lm_head.float()
+        torch.manual_seed(seed)
+        self.lora = get_peft_model(self.llm, LoraConfig(task_type="CAUSAL_LM", r=rank, lora_alpha=alpha, lora_dropout=dropout, target_modules=layers))
+        self.lora.peft_config["default"].base_model_name_or_path = MODEL_ID
+        self.lora.peft_config["default"].revision = REVISION
+        self.weights = {name: weight for name, weight in self.llm.named_parameters() if weight.requires_grad}
+        self.codec = Codec(self.processor.tokenizer, settings)
+        self.view_slot, self.audio_slot = (self.codec.tokenizer.encode(slot, add_special_tokens=False)[0] for slot in (VIEW_SLOT, AUDIO_SLOT))
+
+    def scores(self, part: dict[str, Any]):
+        """The scores of all tokens where a learned token comes next."""
+        import torch
+        from peft.helpers import disable_input_dtype_casting
+
+        with torch.no_grad():
+            embeds = self.llm.model.embed_tokens(part["ids"])
+            embeds[part["ids"] == self.view_slot] = encode_pictures(self.base, part["patches"], part["sizes"])[part["views"]].flatten(0, 1)
+            embeds[part["ids"] == self.audio_slot] = encode_sound(self.base, part["mel"], part["seconds"]).flatten(0, 1)
+        with torch.autocast("cuda", torch.bfloat16), disable_input_dtype_casting(self.lora):
+            hidden = self.llm.model(inputs_embeds=embeds, use_cache=False).last_hidden_state
+        return self.llm.lm_head(hidden[part["rows"], part["columns"]].float())
+
+
+def judge(scores, part: dict[str, Any]):
+    """The loss of each learned token, whether it was the first choice, and the tokens, loss and right choices of each group."""
+    import torch
+
+    loss = torch.nn.functional.cross_entropy(scores, part["targets"], reduction="none")
+    right = scores.argmax(-1) == part["targets"]
+    counts = torch.zeros(len(GROUPS), 3, dtype=torch.double, device=loss.device)
+    return loss, right, counts.index_add_(0, part["groups"], torch.stack([torch.ones_like(loss), loss.detach(), right], 1).double())
+
+
+def table(counts) -> dict[str, Any]:
+    rows = zip(("all", *GROUPS), [counts.sum(0).tolist(), *counts.tolist()])
+    return {name: {"tokens": round(n), "loss": loss / n, "right": right / n} for name, (n, loss, right) in rows if n}
+
+
+def rate(step: int, steps: int, peak: float, warmup: float, floor: float) -> float:
+    """Rises in a straight line, then falls along half a cosine."""
+    rising = max(1, math.ceil(steps * warmup))
+    if step <= rising:
+        return peak * step / rising
+    return peak * (floor + (1 - floor) * (1 + math.cos(math.pi * (step - rising) / (steps - rising))) / 2)
+
+
+def code_version(write: Write) -> str:
+    """A hash of the code that decides what is learned, because a copy on a GPU machine has no commit."""
+    digest = hashlib.sha256()
+    for path in sorted({*Path(__file__).parent.glob("*.py"), Path(inspect.getfile(write))}):
+        digest.update(path.name.encode() + b"\0" + path.read_bytes())
+    return digest.hexdigest()
+
+
+def begin(out: Path, run: dict[str, Any]) -> None:
+    """Write down how this run is made, or refuse to go on with one that was made in another way."""
+    path = out / "run.json"
+    run = json.loads(json.dumps(run))
+    if path.exists():
+        before = json.loads(path.read_text())
+        if changed := [name for name in run.keys() | before.keys() if run.get(name) != before.get(name)]:
+            raise SystemExit(f"{out} has a run with other settings. Different: {', '.join(sorted(changed))}")
+    out.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(run, indent=2) + "\n")
+
+
+def save(out: Path, state: dict[str, Any]) -> None:
+    import torch
+
+    folder = out / "checkpoints"
+    folder.mkdir(exist_ok=True)
+    path = folder / f"{state['step']:08d}.pt"
+    with open(path.with_suffix(".part"), "wb") as file:
+        torch.save(state, file)
+        file.flush()
+        os.fsync(file.fileno())
+    path.with_suffix(".part").replace(path)
+    for old in sorted(folder.glob("*.pt"))[:-2]:
+        old.unlink()
+
+
+def export(out: Path, model: Model) -> None:
+    part = out / "final.part"
+    shutil.rmtree(part, ignore_errors=True)
+    model.lora.save_pretrained(part / "adapter", safe_serialization=True, save_embedding_layers=False)
+    model.codec.settings.save(part)
+    shutil.copy(out / "run.json", part)
+    part.rename(out / "final")
+    shutil.rmtree(out / "checkpoints", ignore_errors=True)
+
+
+def options(argv: Sequence[str] | None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(prog="python -m sd_server.native.train", description=__doc__, allow_abbrev=False,
+                                     formatter_class=argparse.ArgumentDefaultsHelpFormatter)
+    add = parser.add_argument
+    add("train", type=Path, help="list of training sessions")
+    add("out", type=Path, help="folder for the log, the checkpoints and the result")
+    add("--model", default=MODEL_ID, help="folder of the base model")
+    add("--watch", type=Path, help="list of sessions whose loss is logged but not learned")
+    add("--first", type=int, help="use only this many sessions from the start of the list")
+    add("--max-views", type=int, default=9, help="1 for the overview alone, 9 for up to eight tiles as well")
+    add("--passes", type=int, default=2, help="how many times each session is learned")
+    add("--seed", type=int, default=0, help="decides the first LoRA weights, the order and the dropout")
+    add("--sessions", type=int, default=8, help="sessions in an update")
+    add("--positions", type=int, default=4000, help="positions that go through the model at once. Lower it if memory runs out")
+    add("--rank", type=int, default=32)
+    add("--alpha", type=float, default=64)
+    add("--dropout", type=float, default=0.05)
+    add("--layers", nargs="+", default=list(LAYERS), help="layers that get a LoRA")
+    add("--learning-rate", type=float, default=1e-4, help="highest learning rate")
+    add("--warmup", type=float, default=0.03, help="share of the updates in which the learning rate rises")
+    add("--floor", type=float, default=0.1, help="share of the highest learning rate that is left at the end")
+    add("--betas", type=float, nargs=2, default=[0.9, 0.99])
+    add("--weight-decay", type=float, default=0.0)
+    add("--clip", type=float, default=1.0, help="largest norm of the gradient")
+    add("--workers", type=int, default=16, help="processes that read sessions")
+    add("--log-every", type=int, default=10, help="updates between two lines of the log")
+    add("--watch-every", type=int, default=200, help="updates between two looks at the watched sessions")
+    add("--checkpoint-minutes", type=float, default=30)
+    return parser.parse_args(argv)
+
+
+def main(argv: Sequence[str] | None = None, write: Write = write_session) -> None:
+    args = options(argv)
+    if (args.out / "final").exists():
+        print(f"{args.out} is finished")
+        return
+    os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
+    os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
+    import torch
+
+    settings = Settings(max_views=args.max_views)
+    train, train_list = load(args.train, ("train",), args.first)
+    watched, watch_list = load(args.watch, ("train", "dev")) if args.watch else ([], None)
+    begin(args.out, {
+        "model": {"id": MODEL_ID, "revision": REVISION}, "format": asdict(settings), "train": train_list, "watch": watch_list,
+        "training": {name: value for name, value in vars(args).items() if name not in NOT_TRAINING},
+        "write": f"{write.__module__}.{write.__qualname__}", "code": code_version(write),
+    })
+
+    model = Model(args.model, settings, args.seed, args.rank, args.alpha, args.dropout, args.layers)
+    optimizer = torch.optim.AdamW(model.weights.values(), betas=args.betas, weight_decay=args.weight_decay, fused=True)
+
+    def updates(sessions: list[Session], path: Path, plan: list[np.ndarray]) -> Updates:
+        return Updates(sessions, path.parent, plan, args.positions, model.codec, model.processor, write)
+
+    def log(line: dict[str, Any]) -> None:
+        text = json.dumps(line)
+        print(text, flush=True)
+        with open(args.out / "log.jsonl", "a") as file:
+            print(text, file=file)
+
+    @torch.no_grad()
+    def watch(step: int) -> None:
+        order = [np.arange(k, min(k + args.sessions, len(watched))) for k in range(0, len(watched), args.sessions)]
+        counts = all_right = 0
+        model.llm.eval()
+        for parts in batches(updates(watched, args.watch, order), 0, args.workers):
+            for part in parts:
+                _, right, added = judge(model.scores(part), part)
+                counts += added
+                all_right += len(part["ids"]) - len(part["rows"][~right].unique())
+        model.llm.train()
+        log({"step": step, "watched": table(counts), "sessions": len(watched), "sessions_all_right": all_right})
+
+    model.llm.train()
+    done, spent = 0, 0.0
+    if saved := sorted((args.out / "checkpoints").glob("*.pt")):
+        state = torch.load(saved[-1], map_location="cpu", weights_only=True)
+        with torch.no_grad():
+            for name, weight in model.weights.items():
+                weight.copy_(state["weights"][name])
+        optimizer.load_state_dict(state["optimizer"])
+        os.truncate(args.out / "log.jsonl", state["log"])
+        done, spent = state["step"], state["seconds"]
+    else:
+        (args.out / "log.jsonl").unlink(missing_ok=True)
+        if watched:
+            watch(0)
+
+    learning = updates(train, args.train, plan(len(train), args.passes, args.sessions, args.seed))
+    steps, incoming = len(learning), batches(learning, done, args.workers)
+    began = saved_at = since = time.monotonic()
+    counts = positions = sessions = waited = 0
+    for step in range(done + 1, steps + 1):
+        asked = time.monotonic()
+        parts = next(incoming)
+        waited += time.monotonic() - asked
+        torch.manual_seed(int(np.random.SeedSequence([args.seed, step]).generate_state(1)[0]))
+        tokens = sum(len(part["targets"]) for part in parts)
+        for part in parts:
+            loss, _, added = judge(model.scores(part), part)
+            (loss.sum() / tokens).backward()
+            counts += added
+            sessions += len(part["ids"])
+            positions += part["ids"].numel()
+        norm = torch.nn.utils.clip_grad_norm_(model.weights.values(), args.clip, error_if_nonfinite=True)
+        optimizer.param_groups[0]["lr"] = rate(step, steps, args.learning_rate, args.warmup, args.floor)
+        optimizer.step()
+        optimizer.zero_grad()
+
+        logged = step % args.log_every == 0 or step == steps
+        if logged:
+            learned, seconds = table(counts), time.monotonic() - since
+            log({"step": step, "of": steps, "learned": learned, "learning_rate": optimizer.param_groups[0]["lr"], "gradient_norm": norm.item(),
+                 "sessions_per_second": round(sessions / seconds, 3), "positions_per_second": round(positions / seconds),
+                 "waiting_for_data": round(waited / seconds, 3), "peak_memory_gb": round(torch.cuda.max_memory_reserved() / 1e9, 1),
+                 "hours": round((spent + time.monotonic() - began) / 3600, 3)})
+            counts = positions = sessions = waited = 0
+            since = time.monotonic()
+        if watched and (step % args.watch_every == 0 or step == steps):
+            paused = time.monotonic()
+            watch(step)
+            since += time.monotonic() - paused
+        if logged and step < steps and time.monotonic() - saved_at > args.checkpoint_minutes * 60:
+            save(args.out, {"step": step, "seconds": spent + time.monotonic() - began, "optimizer": optimizer.state_dict(),
+                            "weights": {name: weight.detach() for name, weight in model.weights.items()},
+                            "log": (args.out / "log.jsonl").stat().st_size})
+            saved_at = time.monotonic()
+    export(args.out, model)
+
+
+if __name__ == "__main__":
+    main()

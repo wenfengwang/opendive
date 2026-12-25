@@ -1,6 +1,6 @@
 # Qwen3.5-4B inputs for native action training
 
-The official processor preserved the [training adapter's](../../server/tools/native_train/qwen35.py) header and readout exactly. An answer can occupy at most 48 positions, including its terminator. One generated screen left **7,112 of 8,192 positions** for audio and other history after reserving the answer.
+The official processor preserved the [training adapter's](https://github.com/wenfengwang/opendive/blob/946e3c896dd3867cc42b6d70d6d2b77a7ecda54d/server/tools/native_train/qwen35.py) header and readout exactly. An answer can occupy at most 48 positions, including its terminator. One generated screen left **7,112 of 8,192 positions** for audio and other history after reserving the answer.
 
 ## Reproduce the input check
 
@@ -39,6 +39,6 @@ _HEADER + "<|vision_start|><|image_pad|><|vision_end|>" + _READOUT
 
 Both paths produced identical `pixel_values` (float32, 3520 × 1536) and `image_grid_thw` (1 × 44 × 80). The resized image was 1280 × 704. With 16-pixel patches and 2 × 2 spatial merging, `mm_token_type_ids` marked exactly 880 image positions. `input_ids` contained those 880 copies of 248056 between 248053 and 248054. All `141 + 882 + 9 = 1,032` positions were active in `attention_mask`, leaving `8192 - 1032 - 48 = 7112` before audio or history.
 
-For the [four pilot histories](../../server/tools/native_train/qwen35.md), the measured header and readout together cost 150 positions instead of the conservative 639-byte allowance. Keeping the same bounds for prior commands and results reduces the largest estimated requirement from 7,790 to 7,301 positions. This calculation excludes optional internal steps and does not replay the recordings.
+For the [four pilot histories](https://github.com/wenfengwang/opendive/blob/946e3c896dd3867cc42b6d70d6d2b77a7ecda54d/server/tools/native_train/qwen35.md), the measured header and readout together cost 150 positions instead of the conservative 639-byte allowance. Keeping the same bounds for prior commands and results reduces the largest estimated requirement from 7,790 to 7,301 positions. This calculation excludes optional internal steps and does not replay the recordings.
 
 This processor-only check used no weights, model inference, chat-template execution or speech. It did not verify the outstanding pilot reply's length, run training or measure task success.

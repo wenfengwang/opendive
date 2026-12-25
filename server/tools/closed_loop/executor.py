@@ -22,6 +22,8 @@ KEYS = {
     "backspace": "BackSpace", "delete": "Delete", "up": "Up", "down": "Down", "left": "Left", "right": "Right",
     "home": "Home", "end": "End", "pageup": "Prior", "pagedown": "Next",
     "cmd": "ctrl", "command": "ctrl", "ctrl": "ctrl", "control": "ctrl", "alt": "alt", "option": "alt", "shift": "shift",
+    "`": "grave", "-": "minus", "=": "equal", "[": "bracketleft", "]": "bracketright", "\\": "backslash", ";": "semicolon",
+    "'": "apostrophe", ",": "comma", ".": "period", "/": "slash",
 }
 BUTTONS = {"left": "1", "middle": "2", "right": "3"}
 
@@ -65,7 +67,7 @@ class Plan:
     held: str | None = None
 
 
-def _axis(value: Any, current: int, size: int) -> int:
+def axis(value: Any, current: int, size: int) -> int:
     if isinstance(value, (int, float)):
         return clamp(value, size)
     absolute = value.get("absolute") if isinstance(value, dict) else None
@@ -115,7 +117,7 @@ def plan(command: dict[str, Any], pointer: Pointer, size: tuple[int, int], held:
         if "at" in command:
             x, y = clamp(command["at"][0], width), clamp(command["at"][1], height)
         else:
-            x, y = _axis(command.get("x"), pointer.x, width), _axis(command.get("y"), pointer.y, height)
+            x, y = axis(command.get("x"), pointer.x, width), axis(command.get("y"), pointer.y, height)
         if kind == "computer.move" and held:
             for k in range(1, DRAG_STEPS):
                 out.steps.append(Step(["mousemove", str(round(pointer.x + (x - pointer.x) * k / DRAG_STEPS)), str(round(pointer.y + (y - pointer.y) * k / DRAG_STEPS))]))
