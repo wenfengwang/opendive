@@ -92,7 +92,7 @@ We read back what the service had written through the reference, with the same s
 | 15 minutes, a new screen every second | 900 | 1 | 1,152 | 1 |
 | Six tasks on a desktop with a trained model | 211 | 0 | 600 | 0 |
 
-In every second, both had read the same number of tokens before the answer.
+In every second of the two long runs, both had read the same number of tokens before the answer.
 
 After a change to `realtime_stages.py` or another version of SGLang-Omni, run the tests that need the model:
 
