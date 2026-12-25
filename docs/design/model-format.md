@@ -40,7 +40,7 @@ These may still change. Read them from `Settings` or call the code, and don't co
 | Length of a unit | 1 second | After "stop", all input has to end within a second. With one-second units, up to a full second can pass before the model even hears the word, so units may have to get shorter. |
 | Views per screen | Up to nine | How much the tiles help clicking, and whether nine views can be processed in time |
 | When a screen counts as changed | Any difference in the picture | A blinking cursor or a clock would send a new screen every second |
-| Length limits | 64 tokens for a thought, 64 for an action, 18 for speech | Real speech timing, the first training run and decoding speed. With its marks, a full unit is 152 tokens. That is the most the format allows, not what a model can write within a second. |
+| Length of an answer | 48 tokens in a unit, marks included, and 18 of them for speech | Decoding speed, real speech timing and the first training run. In our real-time service on one 96 GB GPU, the first token of a unit with nine views takes 173 ms and each further one 13.3 ms. We expect about 16 ms once the context is nearly full. 48 tokens then take 0.93 seconds, just less than a unit. |
 | System prompt | `PROMPT` in the module | The first training run |
 | A full context | Refused with an error | A rule for what to drop first. The 40,960 positions last about nine minutes if a nine-view screen is only refreshed, and about two if it changes every two seconds. |
 | The command for a scroll | 50 pixels for each wheel tick, positive `dy` is down. This number is only for the command. The model writes ticks, the desktop turns the wheel by as many, and the application decides how far the page moves. In Chromium it is 120 pixels per tick. | The Mac app reads `computer.scroll` as lines, and positive `dy` as up. The desktops have to agree first. |
@@ -75,6 +75,7 @@ These may still change. Read them from `Settings` or call the code, and don't co
 - **`{"STATUS":"interrupt"}` cancels the open action.** The result of that action then says whether it was stopped in time, so the model never has to assume. A new action can follow in the unit that brings the result.
 - **`{"STATUS":"finish"}` says the task is done, and `{"STATUS":"impossible"}` says it can't be done.** Both go to the program, not to the desktop, and get no result. They tell a checker when to look. The session goes on, so the user can ask for more. When the user says "stop", the model interrupts instead of finishing.
 - **The model may think before anything it writes.** A thought is short, because it delays everything after it in the unit. It is trained and stays in history like any other output.
+- **What the model writes in one unit takes at most 48 tokens.** Thought, action, speech and all marks count. More would take longer than the unit and delay the ones after it. A longer thought goes on in the next unit, and longer text is typed with several actions.
 
 ### Waiting
 
@@ -101,7 +102,7 @@ An action is a JSON object with one key. Training data uses the shortest spellin
 | Move the pointer | `{"HOVER":[520,180]}` | `computer.move` |
 | Drag | `{"DRAG":{"from":[300,400],"to":[700,400]}}`, with an optional `button` | `computer.drag`, `computer.move` and `computer.release` |
 | Scroll at the pointer | `{"SCROLL":{"axis":"y","delta":-3}}` in wheel ticks. Positive is up or right | `computer.scroll` |
-| Type at the cursor | `{"TYPE":"hello"}`. A newline is the Enter key. Longer text takes several actions | `computer.text` |
+| Type at the cursor | `{"TYPE":"hello"}`. A newline is the Enter key. About 190 characters of plain English or 70 of Chinese fit into a unit. `Codec.cut_text` turns longer text into several actions and cuts it between words, or between characters where there are no spaces | `computer.text` |
 | Press keys | `{"PRESS":"enter"}`, `{"PRESS":"ctrl+shift+t"}`. The names are in `KEYS`, and held keys go in the order `ctrl`, `alt`, `shift`, `cmd` | `computer.press`, or `computer.hotkey` with held keys |
 | Cancel the open action | `{"STATUS":"interrupt"}` | A cancel for that action |
 | End the task | `{"STATUS":"finish"}`, `{"STATUS":"impossible"}` | Nothing |
@@ -212,8 +213,8 @@ If typed text spells a control token such as `</tool_call>`, every `<` in it is 
   - A unit always ends at its 20th token.
 - It sends an action as soon as `</tool_call>` is written, and only if the JSON is valid and no other action is open.
 - If a token doesn't fit the unit's form, it drops the token and closes the unit. The closing token is `<|chunk_eos|>` if the unit already has an action or speech, and `<|listen|>` if not.
-- At the limit of a thought it writes `</think>` and lets the model go on. At the limit of speech it writes `<|chunk_eos|>`.
-- An action that reaches its limit, isn't valid or can't be sent is taken out again from `<tool_call>` on, and the unit ends with `<|listen|>`. A thought before it stays.
+- It closes the unit when nothing more fits into the 48 tokens. A thought then ends with `</think>` and `<|listen|>`, and speech with `<|chunk_eos|>`. Speech also ends at its own limit.
+- An action that is too long, isn't valid or can't be sent is taken out again from `<tool_call>` on, and the unit ends with `<|listen|>`. A thought before it stays.
 - It makes sure that every sent action gets one result, and that no input from the action reaches the desktop after it. If the desktop doesn't answer in time, it cuts the action off and reports `{"status":"failed","code":"timeout"}`.
 - When a unit without speech cuts a reply short, it stops the voice.
 
