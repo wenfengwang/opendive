@@ -23,10 +23,13 @@ def packed(image: Image.Image) -> dict:
     return {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{base64.b64encode(data.getvalue()).decode()}"}}
 
 
-def ask(url: str, images: list[Image.Image], text: str, shape: dict, temperature: float = 0.0, count: int = 1, tokens: int = 200, reason: int = 0) -> list[dict]:
-    """The answers of the model, each a JSON object of this shape, after at most `reason` tokens of reasoning. An answer that breaks off is left out."""
+def ask(url: str, images: list[Image.Image], text: str, shape: dict, temperature: float = 0.0, count: int = 1, tokens: int = 200, reason: int = 0, priority: int = 0) -> list[dict]:
+    """The answers of the model, each a JSON object of this shape, after at most `reason` tokens of reasoning. An answer that breaks off is left out.
+
+    A question with a lower priority number is answered first.
+    """
     body = {
-        "model": "qwen", "messages": [{"role": "user", "content": [*map(packed, images), {"type": "text", "text": text}]}],
+        "model": "qwen", "priority": priority, "messages": [{"role": "user", "content": [*map(packed, images), {"type": "text", "text": text}]}],
         "temperature": temperature, "top_p": 0.9, "n": count, "max_tokens": tokens + reason, "chat_template_kwargs": {"enable_thinking": reason > 0},
         "response_format": {"type": "json_schema", "json_schema": {"name": "answer", "schema": shape}},
     } | ({"thinking_token_budget": reason} if reason else {})
