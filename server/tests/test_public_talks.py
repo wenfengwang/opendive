@@ -31,7 +31,7 @@ def alone(part, first, end):
 
 
 def spoken(*words):
-    return [{"t": 0.1 + 0.4 * at, "end": 0.4 + 0.4 * at, "text": word} for at, word in enumerate(words)]
+    return [{"t": 0.1 + 0.4 * at, "end": 0.4 + 0.4 * at, "text": word, "role": "request"} for at, word in enumerate(words)]
 
 
 def recorded(*screens):

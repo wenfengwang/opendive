@@ -1,8 +1,8 @@
-"""Turns AgentNet tasks into session files (docs/design/session-file.md), with the goal as a spoken request.
+"""Turns AgentNet tasks into session files (docs/design/session-file.md), with a spoken request.
 
-`requests` picks tasks and writes their goals for voices.speak, `screens` fetches the pictures, and `write` puts the recorded
-actions behind the speech. With the sentences of thoughts.py it writes the same sessions again with a thought before every
-action.
+`requests` picks tasks whose goals can be spoken as they are, and `goals` picks tasks for which an open model writes the
+request, in English or in Mandarin. `screens` fetches the pictures, and `write` puts the recorded actions behind the speech.
+With the sentences of thoughts.py it writes the same sessions again with a thought before every action.
 
 AgentNet has no times, so they are set here by rule and say nothing about when to act:
 - The first action goes out in the unit in which the request ends.
@@ -48,7 +48,7 @@ WORDS = 60
 TYPED_PER_SECOND = 30
 SCREEN_DELAYS = (0, 0, 0, 0, 0, 0, 1, 1, 1, 2)
 LEAD, PHASE = (0.5, 2.5), (0.1, 0.85)
-SAME_SCREEN = 0.6
+SAME_SCREEN, SAME_GOAL = 0.6, 0.6
 VIEW, TILES = 448, 8
 THOUGHT, REST = 22, "Type the rest of the text."
 WRITER = Source("Qwen/Qwen3.6-35B-A3B-FP8", "c653bba46dfa06e9658dcc0b0dc87fe4685f14a2", "Apache-2.0")
@@ -57,10 +57,10 @@ WRITER = Source("Qwen/Qwen3.6-35B-A3B-FP8", "c653bba46dfa06e9658dcc0b0dc87fe4685
 def complete(task: dict, reasons: list[str | None]) -> bool:
     """Every step can be learned, and the task was done."""
     actions = [step["actions"][0] for step in task["steps"] if step["actions"]]
-    typed = "".join(action.get("text", "") for action in actions)
+    typed = [action["text"] for action in actions if action["kind"] == "type"]
     return (
         not any(reasons) and [action.get("status") for action in actions if action["kind"] == "finish"] == ["success"]
-        and actions[-1]["kind"] == "finish" and all(letter.isprintable() or letter in "\r\n\t" for letter in typed)
+        and actions[-1]["kind"] == "finish" and all(typed) and all(letter.isprintable() or letter in "\r\n\t" for letter in "".join(typed))
     )
 
 
@@ -71,32 +71,42 @@ def speakable(goal: str) -> bool:
         return False
 
 
-def pick(root: Path, seed: int, without: list[Path]) -> Iterator[tuple[str, str, bool]]:
-    """The complete tasks in random order: the id, the goal and whether the goal can be spoken as it is.
+def pick(root: Path, seed: int, without: list[Path]) -> Iterator[dict]:
+    """The complete tasks in random order.
 
-    Tasks in the lists `without` are passed over, and so are tasks with the same goal. The id becomes a file name, and a few of
-    them have a whole sentence in it.
+    Tasks in the lists `without` are passed over, and so are tasks with the same goal or the same recording as one before. AgentNet has some
+    recordings twice, with different goals: what follows the time in the id names the recording. The id becomes a file name, and a few of them
+    have a whole sentence in it.
     """
-    found = [
-        (task["id"], " ".join(task["goal"].split())) for task, reasons in rules.kept("agentnet", root)
-        if complete(task, reasons) and re.fullmatch(r"[\w-]+", task["id"])
-    ]
+    found = [task for task, reasons in rules.kept("agentnet", root) if complete(task, reasons) and re.fullmatch(r"[\w-]+", task["id"])]
     used = {row["id"] for path in without for row in listed(path)}
-    used_goals = {goal.casefold() for name, goal in found if name in used}
-    for name, goal in sorted(found, key=lambda task: rank(f"session/{task[0]}", seed)):
-        if name not in used and goal.casefold() not in used_goals:
-            yield name, goal, language(goal) == "English" and speakable(goal)
+
+    def same(task: dict) -> set[str]:
+        return {" ".join(task["goal"].casefold().split()), re.sub(r"^\d{14}_", "", task["id"])}
+
+    seen = set().union(*(same(task) for task in found if task["id"] in used))
+    for task in sorted(found, key=lambda task: rank(f"session/{task['id']}", seed)):
+        if task["id"] not in used and not same(task) & seen:
+            seen |= same(task)
+            yield task
 
 
 def requests(root: Path, out: Path, count: int, split: str, without: list[Path], seed: int):
-    """Picks tasks whose goals become English requests."""
-    rows = ({"id": name, "lang": "en", "split": split, "text": goal} for name, goal, spoken in pick(root, seed, without) if spoken)
+    """Picks tasks whose goals can be spoken as they are. They become English requests."""
+    found = ((task["id"], " ".join(task["goal"].split())) for task in pick(root, seed, without))
+    rows = ({"id": name, "lang": "en", "split": split, "text": goal} for name, goal in found if language(goal) == "English" and speakable(goal))
     save_rows(out, islice(rows, count))
 
 
 def goals(root: Path, out: Path, count: int, without: list[Path], seed: int):
-    """Picks tasks whose goals can't be spoken as they are, mostly because of digits. They become Chinese requests."""
-    rows = ({"id": name, "goal": goal} for name, goal, spoken in pick(root, seed, without) if not spoken and len(goal.split()) <= WORDS)
+    """Picks tasks for which an open model writes the request, one half in English and the other in Mandarin."""
+    rows = (
+        {
+            "id": task["id"], "lang": random.Random(f"{seed}/{task['id']}").choice(("en", "zh")), "system": task["system"], "goal": " ".join(task["goal"].split()),
+            "typed": [step["actions"][0]["text"] for step in task["steps"] if step["actions"][0]["kind"] == "type"],
+        }
+        for task in pick(root, seed, without)
+    )
     save_rows(out, islice(rows, count))
 
 
@@ -125,6 +135,28 @@ def load_test_screens(archive: Path):
     with zipfile.ZipFile(archive) as packed:
         names = [name for name in packed.namelist() if name.endswith((".png", ".jpg")) and "__MACOSX" not in name]
         forbidden = np.stack([look(packed.read(name))[2] for name in names])
+
+
+def outlines(path: Path) -> np.ndarray:
+    return look(path.read_bytes())[2]
+
+
+def closest(out: Path, pictures: list[str], others: list[str], jobs: int) -> dict[str, float]:
+    """For each picture how close it is to the most similar one of the others, from 0 to 1."""
+    if not others:
+        return dict.fromkeys(pictures, 0.0)
+    paths = [[out / "screens" / f"{Path(name).stem}.webp" for name in names] for names in (others, pictures)]
+    found: list[float] = []
+    with ProcessPoolExecutor(jobs) as pool:
+        there = np.stack(list(pool.map(outlines, paths[0], chunksize=16))).T
+        for start in range(0, len(pictures), 4096):
+            here = np.stack(list(pool.map(outlines, paths[1][start : start + 4096], chunksize=16)))
+            found += (here @ there).max(axis=1).tolist()
+    return dict(zip(pictures, found, strict=True))
+
+
+def words(goal: str) -> set[str]:
+    return set(re.findall(r"\w+", goal.casefold()))
 
 
 def store(name: str, data: bytes, out: Path) -> dict:
@@ -207,11 +239,16 @@ def timeline(task: dict, pictures: list[str], at: int, codec: Codec, thoughts: l
     return tuple(StoredUnit(**units.get(number, {})) for number in range(at + 1))
 
 
+def end_of_request(words: list[dict]) -> float:
+    """When the last word of the request ends. After it, people may talk to each other."""
+    return max(word["end"] for word in words if word["role"] == "request")
+
+
 def start_of_clip(words: list[dict], rng: random.Random, after: float = 0, pause: tuple[float, float] = LEAD) -> float:
     """When the clip starts, after a pause, so that the request ends neither at the very start nor at the very end of a unit."""
     while True:
         wait = after + rng.uniform(*pause) - words[0]["t"]
-        if PHASE[0] <= (wait + words[-1]["end"]) % 1 <= PHASE[1]:
+        if PHASE[0] <= (wait + end_of_request(words)) % 1 <= PHASE[1]:
             return round(wait, 3)
 
 
@@ -245,9 +282,9 @@ def views(path: Path, size: tuple[int, int]) -> tuple[tuple[Path, ...], ...]:
 def positions(session: Session, out: Path, sizes: dict[str, tuple[int, int]], codec: Codec) -> int:
     """How many positions the session takes up in the model, with all views of its screens."""
     history = History(Codec(codec.tokenizer, replace(codec.settings, context=sys.maxsize)), codec.prefix())
-    for unit, reply in replay(session, out, codec.settings, lambda path: views(path, sizes[path.stem])):
+    for unit, *answer in replay(session, out, codec.settings, lambda path: views(path, sizes[path.stem])):
         history.observe(unit)
-        history.answer(reply)
+        history.answer(*answer)
     return sum(len(span.ids) for span in history.spans)
 
 
@@ -256,46 +293,69 @@ def build(task: dict, found: dict[str, dict], clip: dict, sound: Path, out: Path
     looks = [found[step["image"]] for step in task["steps"]]
     first = {row["pixels"]: f"screens/{Path(row['name']).stem}.webp" for row in reversed(looks)}
     wait = start_of_clip(clip["words"], rng)
-    units = timeline(task, [first[row["pixels"]] for row in looks], int(wait + clip["words"][-1]["end"]), codec, thoughts)
-    (out / "audio" / f"{name}.wav").write_bytes(recording([(sound, wait)], len(units), rng.getrandbits(32)))
+    units = timeline(task, [first[row["pixels"]] for row in looks], int(wait + end_of_request(clip["words"])), codec, thoughts)
+    audio, data = out / "audio" / f"{name}.wav", recording([(sound, wait)], len(units), rng.getrandbits(32))
+    if not audio.exists() or audio.read_bytes() != data:
+        audio.write_bytes(data)
     session = Session(
         id=name, split=clip["split"],
         sources=(Source(AGENTNET.repo, AGENTNET.revision, "MIT", name), *(Source(**source) for source in clip["sources"]), *([WRITER] if thoughts else [])),
         audio=f"audio/{name}.wav", units=units,
         info={
             "language": clip["lang"], "request": clip["intended"], "timing": "set by rule, not recorded", "system": task["system"], "pixels": looks[0]["size"],
-            "words": [{"t": round(word["t"] + wait, 3), "end": round(word["end"] + wait, 3), "text": word["text"]} for word in clip["words"]],
+            "words": [{"t": round(word["t"] + wait, 3), "end": round(word["end"] + wait, 3), "text": word["text"]} for word in clip["words"] if word["role"] != "other"],
         },
     )
     sizes = {Path(row["name"]).stem: row["size"] for row in looks}
     return replace(session, info=session.info | {"positions": positions(session, out, sizes, codec)})
 
 
-def write(root: Path, out: Path, chosen: Path, speech: list[Path], name: str, codec: Codec, count: int, apart: list[Path], thoughts: Path | None, seed: int) -> Counter:
+def write(
+    root: Path, out: Path, chosen: Path, speech: list[Path], name: str, codec: Codec, count: int, apart: list[Path], thoughts: Path | None, seed: int,
+    alike: float = 1.0, longest: int = sys.maxsize, jobs: int = 16,
+) -> Counter:
     """Writes the first `count` sessions that can be made of the chosen tasks to NAME.jsonl.
 
-    A task that shares a picture with the lists `apart` is passed over, so that training and test sessions can be kept apart.
+    A task is passed over if one of its screens is in the sessions or tasks of the lists `apart`, so that training and test sessions
+    can be kept apart. With `alike` below 1 this also holds for screens that are at least this similar, and for goals that share
+    most of their words. Sessions with more than `longest` positions are left out, too.
     """
     clips = {clip["id"]: (clip, folder / "clips" / f"{clip['id']}.wav") for folder in speech for clip in listed(folder / "clips.jsonl")}
     names = clips.keys() & {row["id"] for row in listed(chosen)}
     found = {row["name"]: row for row in listed(out / "screens.jsonl")}
-    seen = {unit["screen"] for path in apart for session in listed(path) for unit in session["units"] if "screen" in unit}
-    taken = {row["pixels"] for row in found.values() if f"screens/{Path(row['name']).stem}.webp" in seen}
-    said = defaultdict(list)
-    for row in listed(thoughts) if thoughts else []:
-        said[row["id"]].append(row["thought"])
-    tasks = [task for task, reasons in rules.kept("agentnet", root) if task["id"] in names and complete(task, reasons)]
+    others = {row["sources"][0]["item"] if "sources" in row else row["id"] for path in apart for row in listed(path)}
+    said = {(row["id"], row["step"]): row["thought"] for row in (listed(thoughts) if thoughts else [])}
+    tasks, exams = [], []
+    for task, reasons in rules.kept("agentnet", root):
+        if task["id"] in others:
+            exams.append(task)
+        elif task["id"] in names and complete(task, reasons):
+            tasks.append(task)
+    shown = {found[step["image"]]["pixels"]: step["image"] for task in exams for step in task["steps"]}
+    goals, close = [words(task["goal"]) for task in exams], {}
+    if alike < 1:
+        close = closest(out, sorted({step["image"] for task in tasks for step in task["steps"] if found[step["image"]]["size"]}), sorted(shown.values()), jobs)
     counts, sessions = Counter({"chosen": len(names)}), []
     (out / "audio").mkdir(parents=True, exist_ok=True)
     for task in sorted(tasks, key=lambda task: rank(f"session/{task['id']}", seed)):
-        looks = [found[step["image"]] for step in task["steps"]]
+        looks, goal = [found[step["image"]] for step in task["steps"]], words(task["goal"])
+        if len(sessions) == count:
+            break
         if not all(row["size"] for row in looks):
             counts["left out: a picture can't be read"] += 1
+        elif clips[task["id"]][0]["noise"]:
+            counts["left out: noise that ends with the request"] += 1
         elif max(row["test screen"] for row in looks) > SAME_SCREEN:
             counts["left out: a screen looks like a test screen"] += 1
-        elif taken & {row["pixels"] for row in looks}:
-            counts["left out: a picture is in a list that has to stay apart"] += 1
-        elif len(sessions) < count:
-            sessions.append(build(task, found, *clips[task["id"]], out, codec, seed, said[task["id"]] if thoughts else None))
+        elif any(row["pixels"] in shown or close.get(row["name"], 0) >= alike for row in looks):
+            counts["left out: a screen is in a list that has to stay apart"] += 1
+        elif alike < 1 and any(len(goal & other) >= SAME_GOAL * len(goal | other) for other in goals):
+            counts["left out: the goal is in a list that has to stay apart"] += 1
+        else:
+            session = build(task, found, *clips[task["id"]], out, codec, seed, [said[task["id"], index] for index in range(len(looks))] if thoughts else None)
+            if session.info["positions"] > longest:
+                counts["left out: too long"] += 1
+            else:
+                sessions.append(session)
     write_list(out / f"{name}.jsonl", sessions)
     return counts + Counter(sessions=len(sessions))

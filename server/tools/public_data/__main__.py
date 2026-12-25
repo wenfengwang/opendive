@@ -7,7 +7,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from sd_server.native.format import Codec
 
-from public_data import boxes, cards, counts, follow, overlap, parts, procua, sample, score, sessions, talks, tasks, thoughts
+from public_data import boxes, cards, counts, follow, overlap, parts, personal, procua, sample, score, sessions, talks, tasks, thoughts
 from public_data.remote import pull, save
 from public_data.sources import ARCHIVES
 
@@ -51,7 +51,7 @@ def main() -> None:
     kept = commands.add_parser("counts", help="count what is used and list what is left out")
     kept.add_argument("source", choices=("procua", "agentnet", "osatlas"))
     kept.add_argument("root", type=Path)
-    for name, what in (("requests", "whose goals can be spoken as they are, for voices.speak"), ("goals", "whose goals have to be written anew")):
+    for name, what in (("requests", "whose goals can be spoken as they are, for voices.speak"), ("goals", "and a language, for requests that an open model writes")):
         asked = commands.add_parser(name, help=f"pick AgentNet tasks {what}")
         asked.add_argument("root", type=Path)
         asked.add_argument("out", type=Path)
@@ -60,6 +60,10 @@ def main() -> None:
         asked.add_argument("--seed", type=int, default=56)
         if name == "requests":
             asked.add_argument("--split", choices=("train", "test"), default="train", help="test requests are said by people who are not heard in training")
+    private = commands.add_parser("personal", help="leave out the tasks with personal details in the goal or the typed text")
+    private.add_argument("tasks", type=Path, help="what goals wrote")
+    private.add_argument("out", type=Path)
+    private.add_argument("--jobs", type=int, default=64, help="questions at the same time")
     shown = commands.add_parser("screens", help="fetch the pictures of the chosen AgentNet tasks")
     shown.add_argument("root", type=Path)
     shown.add_argument("out", type=Path)
@@ -73,18 +77,21 @@ def main() -> None:
     made.add_argument("--speech", type=Path, nargs="+", required=True, help="output folders of voices.speak")
     made.add_argument("--name", required=True, help="name of the new list")
     made.add_argument("--count", type=int, required=True)
-    made.add_argument("--apart", type=Path, nargs="*", default=[], help="lists of sessions in the same folder that must not share a picture with the new list")
+    made.add_argument("--apart", type=Path, nargs="*", default=[], help="lists of sessions or tasks that must not share a picture with the new list")
+    made.add_argument("--alike", type=float, default=1.0, help="how similar a screen of those lists may be, for example 0.95")
+    made.add_argument("--longest", type=int, default=sys.maxsize, help="how many positions a session may have")
+    made.add_argument("--jobs", type=int, default=16)
     made.add_argument("--thoughts", type=Path, help="write the same sessions with these thoughts")
     made.add_argument("--seed", type=int, default=56)
-    thought = commands.add_parser("thoughts", help="let an open vision model write a thought before every action (needs vllm)")
+    thought = commands.add_parser("thoughts", help="let an open vision model write a thought before every action")
     thought.add_argument("root", type=Path)
     thought.add_argument("folder", type=Path, help="the folder with the pictures")
     thought.add_argument("out", type=Path, help="the file with the thoughts, which may already have some")
     thought.add_argument("chosen", type=Path, nargs="+", help="lists with the id of every task")
-    thought.add_argument("--model", type=Path, required=True)
-    thought.add_argument("--memory", type=float, default=0.88, help="share of the GPU memory")
     thought.add_argument("--after", action="store_true", help="also show the screen after the action")
-    thought.add_argument("--jobs", type=int, default=32)
+    thought.add_argument("--reason", type=int, default=0, help="tokens the model may spend on reasoning before it names the target")
+    thought.add_argument("--priority", type=int, default=0, help="the server answers questions with a lower number first")
+    thought.add_argument("--jobs", type=int, default=128, help="tasks at the same time")
     asks = commands.add_parser("parts", help="cut AgentNet tasks into parts, and let an open vision model write what the user asks for before each")
     asks.add_argument("root", type=Path)
     asks.add_argument("folder", type=Path, help="the folder with the pictures")
@@ -116,6 +123,8 @@ def main() -> None:
     talk.add_argument("--count", type=int, required=True)
     talk.add_argument("--apart", type=Path, nargs="*", default=[], help="lists of sessions in the same folder that must not share a picture with the new list")
     talk.add_argument("--seed", type=int, default=48)
+    for part in (private, thought):
+        part.add_argument("--url", required=True, help="the vLLM server that open_model.py describes")
     for part in (made, thought, talk):
         part.add_argument("--tokenizer", type=Path, required=True, help="tokenizer.json of the base model")
     args = parser.parse_args()
@@ -149,6 +158,8 @@ def main() -> None:
         sessions.requests(args.root, args.out, args.count, args.split, args.without, args.seed)
     elif args.command == "goals":
         sessions.goals(args.root, args.out, args.count, args.without, args.seed)
+    elif args.command == "personal":
+        print(json.dumps(personal.write(args.tasks, args.out, args.url, args.jobs), indent=1))
     elif args.command == "screens":
         sessions.screens(args.root, args.out, args.chosen, args.test_screens, args.jobs)
     elif args.command in ("parts", "follow"):
@@ -165,13 +176,13 @@ def main() -> None:
 
         codec = Codec(PreTrainedTokenizerFast(tokenizer_file=str(args.tokenizer)))
         if args.command == "sessions":
-            made = sessions.write(args.root, args.out, args.chosen, args.speech, args.name, codec, args.count, args.apart, args.thoughts, args.seed)
+            made = sessions.write(args.root, args.out, args.chosen, args.speech, args.name, codec, args.count, args.apart, args.thoughts, args.seed, args.alike, args.longest, args.jobs)
             print(json.dumps(made, indent=1))
         elif args.command == "talks":
             made = talks.write(args.root, args.out, args.asked, args.speech, args.name, args.split, codec, args.count, args.apart, args.seed)
             print(json.dumps(made, indent=1))
         else:
-            thoughts.write(args.root, args.folder, args.chosen, args.out, thoughts.Writer(args.model, args.memory), codec, args.after, args.jobs)
+            thoughts.write(args.root, args.folder, args.chosen, args.out, args.url, codec, args.after, args.reason, args.priority, args.jobs)
 
 
 if __name__ == "__main__":

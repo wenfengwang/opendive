@@ -24,7 +24,7 @@ from sd_server.native.session_file import write as write_list
 from public_data import rules
 from public_data.parts import steps_of
 from public_data.sample import rank
-from public_data.sessions import LEAD, SAME_SCREEN, SCREEN_DELAYS, THOUGHT, WRITER, listed, positions, recording, save_rows, start_of_clip, timeline
+from public_data.sessions import LEAD, SAME_SCREEN, SCREEN_DELAYS, THOUGHT, WRITER, end_of_request, listed, positions, recording, save_rows, start_of_clip, timeline
 from public_data.sources import AGENTNET
 
 PAUSE, OWN, AROUND = (2, 6), (1, 5), 3
@@ -77,9 +77,9 @@ def laid_out(task: dict, rows: list[dict], spoken: dict[int, list[dict]], shown:
         mine = steps[row["first"] : row["end"]]
         after = [shown[step["after"]] for step in mine]
         if row.get("asked"):
-            heard, words = spoken[row["part"]], own(spoken[row["part"]])
-            wait = starts[row["part"]] = start_of_clip([heard[0], words[-1]], rng, *((max(last + 1, over), PAUSE) if last else (0, LEAD)))
-            begins, ends, over = wait + words[0]["t"], wait + words[-1]["end"], wait + heard[-1]["end"]
+            words = spoken[row["part"]]
+            wait = starts[row["part"]] = start_of_clip(words, rng, *((max(last + 1, over), PAUSE) if last else (0, LEAD)))
+            begins, ends, over = wait + own(words)[0]["t"], wait + end_of_request(words), wait + words[-1]["end"]
             delays = [rng.choice(SLOW if share >= LARGE else SCREEN_DELAYS) for share in row["changed"]]
             piece = timeline({"system": task["system"], "steps": [*mine, FINISH]}, [screen, *after], int(ends), codec, delays=delays)
             units |= {number: unit for number, unit in enumerate(piece) if number >= int(ends)}
