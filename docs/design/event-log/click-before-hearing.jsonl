@@ -1,0 +1,33 @@
+{"format": "opendive-events/1", "episode": "click-before-hearing", "task": "keep-the-draft", "agent": "example", "start": 1798202040.75, "err": 0.002, "note": "Written by hand to show the format. Nothing was recorded and no model ran."}
+{"event": "state", "t": 0.0, "value": {"drafts": ["Budget", "Trip"], "selected": "Trip"}, "err": 0.1}
+{"event": "screen", "t": 0.06, "id": 1, "size": [1280, 720], "err": 0.012}
+{"event": "user.word", "t": 0.5, "end": 0.89, "text": "Delete", "line": "1", "err": 0.04}
+{"event": "user.word", "t": 0.89, "end": 1.08, "text": "this", "line": "1", "err": 0.04}
+{"event": "model.step", "t": 1.003, "id": 1, "end": 1.17, "audio": [0.0, 1.0], "screens": [1]}
+{"event": "user.word", "t": 1.08, "end": 1.52, "text": "draft", "line": "1", "err": 0.04}
+{"event": "user.word", "t": 2.08, "end": 2.31, "text": "No", "line": "2", "err": 0.04}
+{"event": "action.requested", "t": 2.466, "action": "cmd_1", "step": 2, "command": {"type": "computer.click", "at": [1084, 96], "button": "left"}}
+{"event": "action.sent", "t": 2.4664, "action": "cmd_1"}
+{"event": "action.received", "t": 2.4679, "action": "cmd_1"}
+{"event": "action.started", "t": 2.4687, "action": "cmd_1"}
+{"event": "model.step", "t": 2.003, "id": 2, "end": 2.487, "audio": [1.0, 2.0]}
+{"event": "action.finished", "t": 2.512, "action": "cmd_1", "status": "succeeded"}
+{"event": "action.result", "t": 2.5136, "action": "cmd_1"}
+{"event": "action.visible", "t": 2.533, "action": "cmd_1", "err": 0.067}
+{"event": "state", "t": 2.6, "value": {"drafts": ["Budget"], "selected": "Budget"}, "err": 0.1}
+{"event": "user.word", "t": 2.42, "end": 2.68, "text": "keep", "line": "2", "err": 0.04}
+{"event": "user.word", "t": 2.68, "end": 2.84, "text": "it", "line": "2", "err": 0.04}
+{"event": "screen", "t": 2.86, "id": 2, "size": [1280, 720], "err": 0.012}
+{"event": "action.requested", "t": 3.541, "action": "cmd_2", "step": 3, "command": {"type": "computer.hotkey", "keys": ["cmd", "z"]}}
+{"event": "action.sent", "t": 3.5414, "action": "cmd_2"}
+{"event": "action.received", "t": 3.5429, "action": "cmd_2"}
+{"event": "action.started", "t": 3.5437, "action": "cmd_2"}
+{"event": "action.finished", "t": 3.5489, "action": "cmd_2", "status": "succeeded"}
+{"event": "action.result", "t": 3.5505, "action": "cmd_2"}
+{"event": "model.step", "t": 3.003, "id": 3, "end": 3.561, "audio": [2.0, 3.0], "screens": [2], "results": ["cmd_1"]}
+{"event": "action.visible", "t": 3.6, "action": "cmd_2", "err": 0.067}
+{"event": "state", "t": 3.6, "value": {"drafts": ["Budget", "Trip"], "selected": "Trip"}, "err": 0.1}
+{"event": "screen", "t": 3.87, "id": 3, "size": [1280, 720], "err": 0.012}
+{"event": "model.step", "t": 4.003, "id": 4, "end": 4.172, "audio": [3.0, 4.0], "screens": [3], "results": ["cmd_2"]}
+{"event": "model.speech", "t": 3.34, "end": 5.02, "text": "It was already gone, so I'm bringing it back.", "step": 3}
+{"event": "end", "t": 6.0, "reason": "finished"}

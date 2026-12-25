@@ -1,0 +1,48 @@
+{"format": "opendive-events/1", "episode": "work-while-listening", "task": "add-to-shopping-list", "agent": "example", "start": 1798201800.25, "err": 0.002, "note": "Written by hand to show the format. Nothing was recorded and no model ran."}
+{"event": "state", "t": 0.0, "value": {"open": null, "items": ["eggs", "rice"]}, "err": 0.1}
+{"event": "clock", "t": 0.021, "of": "model server", "offset": 48210.507312, "err": 0.0006}
+{"event": "screen", "t": 0.06, "id": 1, "size": [1280, 720], "err": 0.012}
+{"event": "user.word", "t": 0.62, "end": 0.88, "text": "Open", "line": "1", "err": 0.04}
+{"event": "user.word", "t": 0.88, "end": 0.97, "text": "the", "line": "1", "err": 0.04}
+{"event": "model.step", "t": 1.004, "id": 1, "end": 1.171, "audio": [0.0, 1.0], "screens": [1], "err": 0.0026}
+{"event": "user.word", "t": 0.97, "end": 1.38, "text": "shopping", "line": "1", "err": 0.04}
+{"event": "user.word", "t": 1.38, "end": 1.74, "text": "list", "line": "1", "err": 0.04}
+{"event": "action.requested", "t": 2.441, "action": "cmd_1", "step": 2, "command": {"type": "computer.click", "at": [212, 448], "button": "left"}, "err": 0.0026}
+{"event": "action.sent", "t": 2.4414, "action": "cmd_1", "err": 0.0026}
+{"event": "action.received", "t": 2.4429, "action": "cmd_1"}
+{"event": "action.started", "t": 2.4437, "action": "cmd_1"}
+{"event": "model.step", "t": 2.004, "id": 2, "end": 2.462, "audio": [1.0, 2.0], "err": 0.0026}
+{"event": "action.finished", "t": 2.487, "action": "cmd_1", "status": "succeeded"}
+{"event": "action.result", "t": 2.4886, "action": "cmd_1", "err": 0.0026}
+{"event": "action.visible", "t": 2.533, "action": "cmd_1", "err": 0.067}
+{"event": "state", "t": 2.6, "value": {"open": "shopping list", "items": ["eggs", "rice"]}, "err": 0.1}
+{"event": "user.word", "t": 2.46, "end": 2.62, "text": "and", "line": "1", "err": 0.04}
+{"event": "user.word", "t": 2.62, "end": 2.85, "text": "add", "line": "1", "err": 0.04}
+{"event": "screen", "t": 2.86, "id": 2, "size": [1280, 720], "err": 0.012}
+{"event": "model.speech", "t": 2.31, "end": 2.95, "text": "Opening it.", "step": 2, "err": 0.0026}
+{"event": "user.word", "t": 2.85, "end": 3.06, "text": "oat", "line": "1", "err": 0.04}
+{"event": "model.step", "t": 3.004, "id": 3, "end": 3.188, "audio": [2.0, 3.0], "screens": [2], "results": ["cmd_1"], "err": 0.0026}
+{"event": "user.word", "t": 3.06, "end": 3.41, "text": "milk", "line": "1", "err": 0.04}
+{"event": "action.requested", "t": 4.412, "action": "cmd_2", "step": 4, "command": {"type": "computer.text", "text": "oat milk"}, "err": 0.0026}
+{"event": "action.sent", "t": 4.4124, "action": "cmd_2", "err": 0.0026}
+{"event": "action.received", "t": 4.4139, "action": "cmd_2"}
+{"event": "action.started", "t": 4.4147, "action": "cmd_2"}
+{"event": "model.step", "t": 4.004, "id": 4, "end": 4.431, "audio": [3.0, 4.0], "err": 0.0026}
+{"event": "action.visible", "t": 4.467, "action": "cmd_2", "err": 0.067}
+{"event": "action.finished", "t": 4.4787, "action": "cmd_2", "status": "succeeded"}
+{"event": "action.result", "t": 4.4803, "action": "cmd_2", "err": 0.0026}
+{"event": "screen", "t": 4.87, "id": 3, "size": [1280, 720], "err": 0.012}
+{"event": "action.requested", "t": 5.331, "action": "cmd_3", "step": 5, "command": {"type": "computer.press", "key": "enter"}, "err": 0.0026}
+{"event": "action.sent", "t": 5.3314, "action": "cmd_3", "err": 0.0026}
+{"event": "action.received", "t": 5.3329, "action": "cmd_3"}
+{"event": "action.started", "t": 5.3337, "action": "cmd_3"}
+{"event": "action.finished", "t": 5.3378, "action": "cmd_3", "status": "succeeded"}
+{"event": "action.result", "t": 5.3394, "action": "cmd_3", "err": 0.0026}
+{"event": "model.step", "t": 5.004, "id": 5, "end": 5.352, "audio": [4.0, 5.0], "screens": [3], "results": ["cmd_2"], "err": 0.0026}
+{"event": "action.visible", "t": 5.4, "action": "cmd_3", "err": 0.067}
+{"event": "state", "t": 5.4, "value": {"open": "shopping list", "items": ["eggs", "rice", "oat milk"]}, "err": 0.1}
+{"event": "screen", "t": 5.86, "id": 4, "size": [1280, 720], "err": 0.012}
+{"event": "model.step", "t": 6.004, "id": 6, "end": 6.377, "audio": [5.0, 6.0], "screens": [4], "results": ["cmd_3"], "err": 0.0026}
+{"event": "model.speech", "t": 6.29, "end": 7.48, "text": "Oat milk is on the list.", "step": 6, "err": 0.0026}
+{"event": "clock", "t": 7.98, "of": "model server", "offset": 48210.507329, "err": 0.0006}
+{"event": "end", "t": 8.0, "reason": "finished"}
