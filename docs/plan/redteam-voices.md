@@ -18,7 +18,7 @@
 4. **Recommended default mix.** Allocate open-source voices by accent group, then split each group equally among engine families ([Section 8](#8-recommended-default-mix)). ElevenLabs is not sampled by default. Select v3 by ID for emotion or maximum naturalness and Flash for low-latency English interruptions. Do not use Flash for Chinese.
 5. **Conversational speech and acoustics.** Fillers, repetitions, false starts, mid-sentence pauses, and emotion are implemented and reproducible. Emotion is native in v3; other engines adjust rate, pauses, and volume according to a table. Five acoustic profiles use public impulse responses and noise recordings. **The conversational features have not been compared with spontaneous human speech.** We found no suitably licensed spontaneous speech data with accent information. We can claim implementation, not realism.
 6. **Chinese characters with multiple readings ([Section 12](#12-pronunciation-ambiguous-characters-and-self-checks)).** Piper's Chinese huayan voice uses espeak's Mandarin rules without contextual disambiguation. In 76 UI commands, it misread 19 of 69 checkable occurrences of words with ambiguous characters (28%; e.g., the first syllable of *chóngzhì*, “reset,” came out as *zhòng*). Kokoro misread 16 (23%); chaowen and xiao_ya, which use g2pW for disambiguation, misread 6 (9%). For these 8 voices, synthesis now substitutes single-reading characters with the same sound and tone (e.g., in “reset,” replace the character for “again” with the homophone for “insect”). All substituted readings passed the front-end check. Only “template” and “stuck” lacked substitutes. A post-synthesis pronunciation check is also on by default: local Whisper transcribes the clip, and missing keywords trigger a retry, a voice change, or rejection. Measuring mispronunciations for Qwen3-TTS, VoxCPM2, and ElevenLabs requires a GPU. **Those measurements were still pending because gcloud authentication had expired.**
-7. Machine time was 2 hours 33 minutes (10-hour cap); final state: TERMINATED. The ElevenLabs task ledger recorded about 63,622 characters (150,000 cap).
+7. Machine time was 2 hours 33 minutes (10-hour cap); final state: TERMINATED.
 
 ## 2. Usage
 
@@ -393,11 +393,10 @@ Open-source voices downweighted or zeroed by these rules: `piper-chaowen` (clean
 | g2pW in Piper's Chinese pinyin front end (ONNX version, downloaded via piper-tts) | Apache-2.0 | Same use as Piper |
 | Naturalness prediction: UTMOS22 (SpeechMOS wrapper) | Wrapper code: MIT; weight license still to be confirmed | For reference only; not used as a decision criterion for any conclusion |
 
-## 10. Versions, machine time, and credits
+## 10. Versions and machine time
 
 - Code: branch `rtvoice`; the commit was referenced in the closing reply. Synthesis and recognition ran on a g2-standard-8 (one 24 GB L4, preemptible). They shared the GPU during the task, so shared-run speed figures indicate only the order of magnitude. Software: piper-tts 1.9.2, kokoro 0.9.4, qwen-tts (torch 2.16), voxcpm (torch 2.8), qwen-asr (torch 2.16), Qwen3-ASR-1.7B `7278e1e`.
 - Machine time: the GPU machine started at 2026-12-18 16:08:51Z (preemptible instance; the first two start attempts found no capacity, then a retry succeeded) and stopped at 18:41:51Z, totaling 2 hours 33 minutes against a 10-hour cap. Setup and model downloads took about 15 minutes. Results were copied back locally before shutdown. Final state: TERMINATED.
-- ElevenLabs: the account had used 17,609 characters at the start (300,000 monthly allowance, Creator plan). The task ledger recorded 63,622 characters, including conservative double counting during retries. Flash was billed at half price, so the actual account deduction was lower. The last account reading was 73,931 characters used, including concurrent rt-core use that could not be separated out. Usage stayed within the plan.
 - Raw data and results: `<workspace>/rtvoice/` (`data/eval/` human validation clips and manifests, `synth/` synthesis by engine, `res/asr_stage*.jsonl` one recognition result per clip per environment, `res/an*_*.json` analyses, `scripts/` and `remote/` scripts, `machine_time.log`).
 
 ## 11. Limitations and open questions

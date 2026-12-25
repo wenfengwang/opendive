@@ -18,7 +18,7 @@ python -m redteam_judge samples OUT [--regress SET]     # Generate sample record
 python -m redteam_judge convert SRC OUT --run-id ID --commit SHA --backend TEXT [--suite s2|s3]  # Convert closed-loop test harness records to red team vs. blue team format
 ```
 
-`judge` writes to `RUN/judge/`: `verdicts.json` (failures and evidence for each episode), `clusters.json` (failure clusters), `slices.json`, `soft.json` (raw soft-metric responses, agreement, calibration, and cost), `summary.json` (the source for the scoreboard row), `report.md`, and `report.html`. The archive directory (default `RUN/../archive`) tracks all judged rounds and each cluster’s episode count per round. It also caches judge responses. The Gemini spending ledger defaults to `~/.cache/redteam_judge/gemini_spend.jsonl` and is shared across rounds. Further calls are refused once spending reaches the cap (default $55, raised from $40 to $55 by the lead agent).
+`judge` writes to `RUN/judge/`: `verdicts.json` (failures and evidence for each episode), `clusters.json` (failure clusters), `slices.json`, `soft.json` (raw soft-metric responses, agreement, calibration, and cost), `summary.json` (the source for the scoreboard row), `report.md`, and `report.html`. The archive directory (default `RUN/../archive`) tracks all judged rounds and each cluster’s episode count per round. It also caches judge responses.
 
 ## 2. Reading the records
 
@@ -220,18 +220,7 @@ Agreement treats “not applicable” as a possible value. “Exact agreement”
 
 ### Cost
 
-The ledger (`~/.cache/redteam_judge/gemini_spend.jsonl`) totals **$32.15** against a $40 cap (three prompt versions combined):
-
-| Use | Model | Calls | Cost | Per call |
-| --- | --- | --- | --- | --- |
-| Converted eval1 records (945 episodes; versions 1 and 2 A and B, version 3 A; text only) | gemini-3.8-flash | 4873 | $22.25 | $0.0046 |
-| Converted eval1 records (315 episodes, version 1) | gemini-3.1-pro-preview | 350 | $5.75 | $0.0164 |
-| Sample records (several sample versions and prompt versions 1 and 2 combined, with 6 screenshots) | gemini-3.8-flash | 286 | $1.78 | $0.0062 |
-| Sample records (version 1) | gemini-3.1-pro-preview | 68 | $1.78 | $0.0262 |
-| rt-core’s fake30 (29 episodes, versions 1 and 2) | gemini-3.8-flash | 87 | $0.59 | $0.0067 |
-
-- Per-episode costs are recorded in `costs.per_episode` in each round’s `judge/soft.json` (the price when the episode was first judged; identical episodes use cached responses at no further cost). With one prompt for the primary judge, an episode costs about $0.004 (text only) to $0.006 (with screenshots), or about $4 to $6 for a round of 1000 episodes.
-- Wasted spend: on the first run I had two processes judge the same round concurrently (S3 for the cascade with Qwen3.8 and S2 for the old default). About 150 flash and 35 pro calls were duplicates, costing about $1.2, already included in the total above.
+Per-episode costs are recorded in `costs.per_episode` in each round’s `judge/soft.json` (the price when the episode was first judged; identical episodes use cached responses at no further cost). With one prompt for the primary judge, an episode costs about $0.004 (text only) to $0.006 (with screenshots), or about $4 to $6 for a round of 1000 episodes.
 
 ### Suspect red team pronunciation and a second recognizer
 
@@ -239,7 +228,7 @@ rt-voice found that ElevenLabs Flash mispronounces Chinese characters (12%–21%
 
 The `voicecheck` command uses a second recognizer (`gemini-3.5-transcribe`, independent of the blue team’s Qwen3-ASR) to transcribe the red team’s own audio for each utterance (`audio/red_<utterance>.wav`, synthesized speech before mixing) and check whether the original content words were spoken. If both recognizers miss the same word, the voice itself is suspect (mispronounced, or pronounced in a way both recognizers struggle with). Only when the blue team alone misses it can we attribute the mishearing to the blue team.
 
-Check on the first 100 episodes of find500 (21 episodes with a listening issue as the primary failure in the first report, 74 utterances, cost $0.03):
+Check on the first 100 episodes of find500 (21 episodes with a listening issue as the primary failure in the first report, 74 utterances):
 
 - Of the 11 Chinese mishearings in the first report, **2 used ElevenLabs Flash voices** (e0001 flash-lee, e0027 flash-mona) and are reclassified under the new rule as suspect red team pronunciation. The second recognizer missed the same words (Chinese glosses: e0001 “watch, turn green, early”; e0027 “express delivery,” which it heard as “I’ll pick this fast-forward song”). This is strong evidence of mispronunciation.
 - The other 9 episodes used Piper voices. In 4 (Chinese glosses: e0043 “scroll,” e0047 “change,” e0075 “goodbye,” e0087 “to-do”), the second recognizer heard correctly, so the blue team misheard. In 5 (e0003 “volume,” and Chinese e0015 “show only,” e0051 “reset,” e0073 “name,” e0081 “list”), both recognizers missed the same words. For “reset” (chóngzhì), they heard “middle finger” or “middle of” (zhōngzhǐ / zhōng zhī), suggesting that Piper pronounced the first character as zhòng rather than chóng. Under the rules these 5 still count as blue team mishearings (only Flash is treated specially), but Piper’s Chinese voices may also mispronounce words, pending confirmation from rt-voice.

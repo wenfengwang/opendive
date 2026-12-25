@@ -33,6 +33,19 @@ Only the inference thread manipulates history and the KV cache. The candidate su
 
 Both layouts can supervise `<cancel>`, but the existing checkpoint prompt and recordings do not teach it. Tests with a stand-in device verify delivery, not the ability to stop on a spoken request. Withdrawal cannot undo completed actions or release a mouse button left down by an already successful drag.
 
+### Can an old action go out before the newest input is read?
+
+Yes. On December 19, 2026, we replayed controlled event sequences with the real engine and session ledger, a virtual clock, marker waveforms, stand-in decoding and an in-memory channel. They show which orders are possible, not how often they happen, and no real device was involved. The raw records for this section are kept outside the repository.
+
+- **An old click can go out first** (`a460dae`, 30 sequences), even after the next tick has been sampled and before the model reads the new waveform. With no free send slot, choosing to wait on the next tick doesn't cancel a queued click. Explicit cancellation blocks actions that haven't been sent, but a candidate the back end has already committed may stay in model history. Don't count it as sent or executed.
+- **One recheck isn't enough.** In 39 pairs of sequences, and then 25 groups with three implementations each, another observation could arrive during the recheck, and the old click could still go out before it was read.
+- **Follow-up clicks and results.** We ran 18 sequences each on mainline and on a prototype kept outside the repository. With 16 results releasing slots one at a time, mainline sent the follow-up click before reading any of them; the prototype read all 16 first.
+- **Keeping computation isn't delivering** (`584e6e4`). With a random backbone and a forced valid final line, the candidate was taken 8 of 8 times when a new waveform was registered before each readout. When it arrived between the end check and the return, or between the return and collection, the candidate was taken 0 of 8 times in each case.
+
+Recorded timings from the real model point the same way. MiniCPM-o 4.5 on a dedicated GPU gave no valid output in 118 steps of 8 episodes, and all 110 steps with a following packet returned after that packet had arrived. We then calculated with the recorded service times, keeping the observation cost of every packet, reading out only at the end of each group, and assuming that canceling and starting over on every update costs nothing. Even so, 0 of 110 windows at 200 ms and 0 of 50 at 400 ms would give a readout before the next update. This is a calculation, not a new speed measurement.
+
+Those timings cover whole segments, so they can't say how finely new input could be inserted. Keeping total computation time fixed, and assuming that input can be inserted every 4 tokens and pausing is free, we built two timings within the segments from the first 5 packets of each episode. Within one second, 8 of 8 episodes are ready in time under one and 0 of 8 under the other.
+
 ## Same request, same end boundary
 
 The following are **raw outputs from the untuned model**, not fixed-length speed tests. We used the existing closed-loop Piper recordings, with lessac for English and huayan for Chinese, without transcription or use in training. We reset each episode. A 1280×720 screen showed two buttons of the same color, with the left and right positions swapped between layouts. We requested each target on each image. We converted each recording to 16 kHz mono, prepended 400 ms of silence, and used the first 200 ms boundary containing the whole WAV as the cutoff. Streaming received five additional silent steps. Whole-input inference ran only once, at that same boundary. We reused recordings across four distinct requests and eight combinations. Intervals are directional only. Neither adjacent steps nor two positions represent independent users.

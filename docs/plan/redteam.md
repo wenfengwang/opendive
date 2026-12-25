@@ -116,13 +116,10 @@ Conditions: g4-standard-48 (one 96 GB RTX PRO 6000, preemptible), with the GPU d
 
 rt-voice found that Flash mispronounced Chinese characters in 12%–21% of utterances. In this run, 44 Chinese episodes used Flash (listed in `phases` in run.json), with task success of 22/44, compared with 102/190 for Chinese Piper and 5/11 for Chinese v3 in the same run. What looks like the blue team mishearing something in these episodes may be a red team mispronunciation. Exclude them or check them first when freezing regression cases. Chinese speech switched to v3 at 18:52Z.
 
-## 0 (part 2). Costs and machine time
+## 0 (part 2). Costs and voice fallback
 
-- **Gemini (red team brain):** gemini-3.8-flash, priced according to the official page (before 2026-12-31) at $0.75 per million input tokens and $3.75 per million output tokens (including thinking). The 2,298 calls in find500 cost $6.87 ($0.0169 per episode); the 59 episodes in the pre-fix run cost $1.09; smoke runs and local experiments cost about $0.15. Total: about $8.1 (cap: $40). Per-episode call counts, tokens and cost are in `brain` in grade.json. Individual calls are in `gemini_usage.jsonl` in the run directory.
-- **ElevenLabs:** The ledger for this task (my own VOICES_HOME) recorded 21,092 characters in total, of which find500 used 19,336 (738 Flash calls, 27 v3 calls) and 1,756 were used before the run. The cap was 50,000 characters per run. In 63 episodes, some utterances fell back to a Piper voice because the relay was unreachable or timed out (`voice_fallbacks` in grade.json).
-- **GPU:** About 5 hours 50 minutes in total: 15:36–15:42 (preempted 6 minutes after creation), 16:08–16:57 (environment setup, smoke run, 59 pre-fix episodes), 17:11–21:48 (find500 from 17:16–19:25), 22:39–22:57 (regression replays). **The machine sat idle for 2 hours 23 minutes from 19:25 to 21:48.** The main session was stopped before find500 ended, so I couldn't shut down the machine on time. When the session resumed, cloud authentication had expired, so the only way to shut down was to run `sudo shutdown -h now` from inside the machine. After cloud access recovered and the regression replays finished, I stopped the machine and confirmed its state was TERMINATED.
-
-
+- **Gemini (red team brain):** gemini-3.8-flash, priced according to the official page (before 2026-12-31) at $0.75 per million input tokens and $3.75 per million output tokens (including thinking). In find500 it cost $0.0169 per episode. Per-episode call counts, tokens and cost are in `brain` in grade.json. Individual calls are in `gemini_usage.jsonl` in the run directory.
+- **ElevenLabs:** In 63 episodes, some utterances fell back to a Piper voice because the relay was unreachable or timed out (`voice_fallbacks` in grade.json).
 
 ## 1. Components
 

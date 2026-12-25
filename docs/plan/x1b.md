@@ -2,7 +2,7 @@
 
 **This approach has been abandoned. The record below is archived.** The owner decided to drop the cascade pipeline (recognition → end-of-turn detection → executor). The experiments documented here stopped midway through the second round. The held-out set was never run.
 
-The original X1 failure analysis and improvement results are not included here. See [First-round evaluation](eval1.md) · [Scorecard](SCOREBOARD.md)
+X1's own results are in [Section 10](#10-the-x1-result-this-work-started-from). See also [First-round evaluation](eval1.md) · [Scorecard](SCOREBOARD.md)
 
 Scope: the executor in the cascade with Qwen3.8 (MTP), the model that reads the transcript and screenshot and writes commands. X1 added an operating guide, drag commands, a wait for the screen to stabilize before follow-up calls (settle), repetition of the user's request on follow-up calls (recall), and 960-pixel screenshots. Overall performance did not improve. Dragging, waiting, and handling obstructions improved, but tasks that relied on the keyboard (editor, file manager) got worse. This record explains how those changes were integrated behind switches and why keyboard tasks regressed.
 
@@ -118,3 +118,13 @@ Total: about 2 hours of machine time.
 - GPU machine: started at 17:39 (preemptible), environment setup 17:41–17:44, service startup 17:45–17:51 (first attempt failed due to the compiler issue above), runs started at 17:51. The last time the queue was observed running from the local machine was 19:12 (D finished, third batch of offline replays starting). The queue finished at 19:30. The machine then sat idle until the main agent shut it down from inside the machine at 21:42 (4 hours 3 minutes total, including about 2 hours 12 minutes idle: the idle shutdown script never started because the watchdog's `pgrep -f` check for it matched the watchdog's own command line). Second round: 22:29–23:03 (34 minutes). Neither round was preempted.
 - Data: `<workspace>/x1b/` (`res/A_dev`, `B_dev`, `D_dev` are the three runs, including the image for every call; `lp/` contains offline replays; `guides/` contains guide versions; `scripts/` contains capture, replay, and analysis scripts: `capture_worker.py`, `replay.py`, `summ.py`, `lpana.py`, `early_follow.py`, `nearmiss.py`, `calls.py`; `remote/` contains the scripts run on the machine). Some replay results remain in `<workdir>/x1b/lp/` on the machine and have not been copied back.
 - Reproduction: `remote/start_stack.sh` starts the services, `remote/s2.sh CODE OUT TASKS REPS CASCADE_JSON [closed-loop arguments]` runs S2, and `remote/replay.sh RUN first|stop GUIDE...` replays offline.
+
+## 10. The X1 result this work started from
+
+X1 ended on December 18, 2026 without reaching its 80% target. We recounted these figures from the raw runs, which are kept outside the repository. Each run is the full S2 suite, 270 episodes.
+
+- **No overall gain.** The final configuration (`57d019d`) scored 198/270 = 73% [68%, 78%]. The baseline rerun on the same service stack scored 197/270, with 27 episodes better and 26 worse (p = 1.0). On the held-out set the score went from 73/90 to 68/90.
+- **Runs differ by about 5 episodes.** The other two full runs scored 201/270 and, at 960 pixels, 192/270.
+- **Gains and losses by category.** Dragging rose from 0 to 11 of 12, waiting for a state change from 1 to 6 of 6, and tasks behind a banner from 0 to 2 of 6. Keyboard tasks (editor, file manager) fell from 31 to 21 of 36. Episodes with no commands rose from 28 to 37.
+- **Reaction time (S1).** The mean was 587 ms, and misclicks fell from 51 to 7.
+- **Why the first round failed.** X1's manual tally of the 78 episodes the cascade failed in the [first-round evaluation](eval1.md): recognition 26, off-screen targets 14, dragging 12, slips in multi-line output 7, banners 6, scrolling 5, and not waiting when it should have 5. These add up to 75. The record doesn't say what the other 3 were.
