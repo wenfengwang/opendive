@@ -8,7 +8,7 @@ model's three rules against free choice are in SGLang-Omni's own sampler, which 
 import json
 from array import array
 from collections.abc import Iterable, Iterator
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from functools import partial
 from importlib.metadata import version
 from itertools import groupby, islice
@@ -96,21 +96,21 @@ class Part(DuplexUnitRequestData):
 class Adapter(ThinkerAdapter):
     """Makes one request for the decoder out of each unit, and messages for Engine.step out of what the model writes.
 
-    A history that outgrows the context loses its old screens and has to be read again from the start. To have that done in time, each
-    session has a second one inside the decoder. While no unit is waiting, it reads what will be left. SGLang-Omni's drafts are made for
-    such moments: any unit that arrives goes first. But a draft is thrown away afterwards, and a Part stays.
+    A history that outgrows the context loses its old screens and has to be read again from the start. With read_ahead each session has
+    a second one inside the decoder to have that done in time. While no unit is waiting, it reads what will be left. SGLang-Omni's drafts
+    are made for such moments: any unit that arrives goes first. But a draft is thrown away afterwards, and a Part stays.
     """
 
     bridge: ARSessionBridge
 
-    def __init__(self, *parts: Any, settings: Settings, **options: Any):
+    def __init__(self, *parts: Any, settings: Settings, read_ahead: bool, **options: Any):
         super().__init__(*parts, **options)
-        self.codec = Codec(self.tokenizer, settings)
+        self.codec, self.read_ahead = Codec(self.tokenizer, settings), read_ahead
         self.unit, self.unit_end, self.audio, self.view = self.tokenizer.convert_tokens_to_ids([UNIT, UNIT_END, AUDIO_SLOT, VIEW_SLOT])
 
     def open(self, identity: SessionIdentity, request: Any) -> None:
         sampling = request.params["sampling"]
-        second = SessionIdentity(f"{identity.id}/second", identity.open_index) if self.window.sliding_window_mode == "off" else None
+        second = SessionIdentity(f"{identity.id}/second", identity.open_index) if self.read_ahead else None
         self.states[identity] = State(
             history=History(self.codec, self.codec.prefix(request.params["prompt"])), second=second, sampling=sampling, speech_detector=None,
             random=sampling and torch.Generator("cuda").manual_seed(sampling["seed"]),
@@ -137,15 +137,18 @@ class Adapter(ThinkerAdapter):
         view = iter(views)
         # Without a copy the sound would keep the whole screen in memory.
         unit = Unit(sound.clone(), tuple(tuple(islice(view, count)) for count in given["rows"]), given["result"] and Result(**given["result"]))
-        if state.second and not state.history.fits(unit):
+        if self.window.sliding_window_mode == "off" and not state.history.fits(unit):
             state.history.shorten()
-            self._go_on_from_second(identity, state)
+            if state.second:
+                self._go_on_from_second(identity, state)
+            else:
+                state.read, state.kept_token_count = 0, None
         try:
             state.history.observe(unit)
         except ContextFull:
             payload.data = None
             return ARSessionPreparation(bypass_generation=True)
-        return super().prepare_unit(identity, chunk, payload)
+        return replace(super().prepare_unit(identity, chunk, payload), reset_history=state.feed is not None and not state.read)
 
     def _go_on_from_second(self, identity: SessionIdentity, state: State) -> None:
         """What the second session has read becomes the memory of the first. The second starts over."""
@@ -302,9 +305,9 @@ class Decoder(sglang_thinker.MiniCPMOThinkerForCausalLM):
 
 
 class Builder(MiniCPMOThinkerEngineBuilder):
-    def __init__(self, *, window: MiniCPMODuplexWindow, settings: Settings, lora: Path | None):
+    def __init__(self, *, window: MiniCPMODuplexWindow, settings: Settings, lora: Path | None, read_ahead: bool):
         super().__init__(window=window)
-        self.settings, self.lora = settings, lora
+        self.settings, self.lora, self.read_ahead = settings, lora, read_ahead
 
     def generation_defaults(self, *, dtype: str) -> dict[str, Any]:
         return super().generation_defaults(dtype=dtype) | {"enable_return_hidden_states": False}
@@ -326,7 +329,7 @@ class Builder(MiniCPMOThinkerEngineBuilder):
     def make_adapters(self, model: Any) -> tuple[None, None]:
         self.adapter = Adapter(
             self.tokenizer, model.config.vocab_size, window=self.window, rotary_embedding=model.model.layers[0].self_attn.rotary_emb,
-            random_seed=0, is_draft_enabled=False, settings=self.settings,
+            random_seed=0, is_draft_enabled=False, settings=self.settings, read_ahead=self.read_ahead,
         )
         return None, None
 
@@ -342,26 +345,31 @@ def create_perception(model_path: str, *, gpu_id: int, **options: Any) -> Any:
     return native_stages.create_perception_scheduler(model_path, gpu_id=gpu_id, **options)
 
 
-def create_decoder(model_path: str, *, gpu_id: int, total_gpu_memory_fraction: float, settings: dict[str, Any], lora: str | None, **options: Any) -> Any:
-    native_stages.MiniCPMOThinkerEngineBuilder = partial(Builder, settings=Settings(**settings), lora=lora and Path(lora))
+def create_decoder(
+    model_path: str, *, gpu_id: int, total_gpu_memory_fraction: float, settings: dict[str, Any], lora: str | None, read_ahead: bool, **options: Any,
+) -> Any:
+    native_stages.MiniCPMOThinkerEngineBuilder = partial(Builder, settings=Settings(**settings), lora=lora and Path(lora), read_ahead=read_ahead)
     return native_stages.create_thinker_scheduler(model_path, gpu_id=gpu_id, total_gpu_memory_fraction=total_gpu_memory_fraction, **options)
 
 
 class Pipeline(MiniCPMODuplexPipelineConfig):
     settings: dict[str, Any]
     lora: str | None
+    read_ahead: bool
 
     def stage_factory_kwargs(self, stage_name: str) -> dict[str, Any]:
         kwargs = super().stage_factory_kwargs(stage_name)
         if stage_name == "thinker":
             context = self.stage_named(stage_name).engine.context_length
-            sessions = self.max_sessions * (2 if self.window.sliding_window_mode == "off" else 1)
-            kwargs |= {"settings": self.settings, "lora": self.lora, "kv_cache_tokens": (sessions + 1) * context}
+            sessions = self.max_sessions * (1 + self.read_ahead)
+            kwargs |= {"settings": self.settings, "lora": self.lora, "read_ahead": self.read_ahead, "kv_cache_tokens": (sessions + 1) * context}
             kwargs["server_args_overrides"] = {"max_running_requests": sessions + 1}
         return kwargs
 
 
-def pipeline(weights: str | Path, settings: Settings, lora: Path | None, sessions: int, window: tuple[int, int] | None) -> Pipeline:
+def pipeline(
+    weights: str | Path, settings: Settings, lora: Path | None, sessions: int, window: tuple[int, int] | None, read_ahead: bool,
+) -> Pipeline:
     if version("sglang-omni") != ENGINE:
         raise RuntimeError(f"this needs SGLang-Omni {ENGINE}, because it replaces parts of it")
     if settings.unit_seconds != 1:
@@ -374,5 +382,5 @@ def pipeline(weights: str | Path, settings: Settings, lora: Path | None, session
     marks = {"basic_window_high_tokens": window[0], "basic_window_low_tokens": window[1]} if window else {"sliding_window_mode": "off"}
     return Pipeline(
         model_path=str(weights), max_sessions=sessions, mps="off", window=MiniCPMODuplexWindow(**marks), stages=[perception, decoder],
-        settings=asdict(settings), lora=lora and str(lora),
+        settings=asdict(settings), lora=lora and str(lora), read_ahead=read_ahead and not window,
     )
