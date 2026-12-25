@@ -1,6 +1,6 @@
 # Across the public internet: cloud deployment, network measurements, and reliability fixes (net)
 
-[Roadmap](sota-plan.md) · [Status](STATUS.md) · [Deployment scripts](../../server/tools/deploy/README.md) · [Measurement tools](../../server/tools/netprobe/) · [Hardware verification](../../server/tools/macverify/)
+[Roadmap](sota-plan.md) · [Deployment scripts](../../server/tools/deploy/README.md) · [Measurement tools](../../server/tools/netprobe/) · [Hardware verification](../../server/tools/macverify/)
 
 Date: 2026-12-18. Code before the fixes: `21bde8d`. After the fixes: `87813e0` (Section 5.2) and the final version `6660edb` (Section 5.3; subsequent commits changed only tools and documentation).
 
@@ -11,12 +11,12 @@ Date: 2026-12-18. Code before the fixes: `21bde8d`. After the fixes: `87813e0` (
 - **On a clean internet path, only the travel time changed** (US East to the Netherlands, 89 ms round trip). Video and audio arrived about 40 ms later, command round trips took an extra 89 ms, and connection setup took 0.85 s (0.15 s on one machine). There were no stalls, audio gaps, or lost commands.
 - **Packet loss caused serious problems before the fixes.** After a frame was lost, the server fed the model a mix of old and new images until the next keyframe. At 10% loss, the image was wrong for 7 s out of 120 s; at 1%–3%, this happened zero to once per minute, for about 20 frames each time. Unrecoverable packets froze video for over 1 s. The longest command delays were 1.5–2.3 s. Each lost audio packet cost an extra packet and delayed subsequent audio by another 300 ms. **We fixed all of these** (separate server commits with tests, Section 6). At 1%–10% loss, we saw 0 incorrect frames, no stalls over 1 s, and roughly half the tail latency for commands and audio.
 - **Outages:** Sessions survived outages under 30 s, but decisions made during an outage reached the Mac in a burst on recovery, up to 10 s late. The engine now stops making decisions after 1 s without audio. Longer outages require the client to reconnect. The server now lets new sessions displace old ones that have stopped receiving audio and closes sessions that never connect.
-- **Hardware verification: 12/12 checks passed.** The real OpenDive client on a rented Mac connected to the cloud server over the public internet. We verified three tasks by checking their results on the Mac, plus user takeover, speech, and automatic reconnection after a 41 s outage (2.8 s after we lifted the block). Median command round-trip time was 114 ms. We reused the morning's unexpired Mac lease rather than opening a new one. Any additional charges are pending invoice confirmation.
+- **Hardware verification: 12/12 checks passed.** The real OpenDive client on a rented Mac connected to the cloud server over the public internet. We verified three tasks by checking their results on the Mac, plus user takeover, speech, and automatic reconnection after a 41 s outage (2.8 s after we lifted the block). Median command round-trip time was 114 ms.
 - **Not covered:** TURN, error correction for lost audio packets, and a public-internet run with a model to check the engine's outage protection (automated tests only). We documented the changes needed for GPU deployment (Section 8) but did not start a GPU machine.
 
 ## 2. How the previous hardware test connected
 
-In the 12-18 hardware test on a rented Mac (macverify), the server and client ran on **the same Mac**. `run.sh` started `macverify.serve --port 8080`, and the client connected to `http://127.0.0.1:8080/realtime/sd`. The server log showed that ICE selected the candidate pair `<Mac address> → <Mac address>` (the Mac's own address at both ends). **No public internet, no NAT, no TLS.** All previous scorecards (eval1 and others) also ran the client, desktop, and model on one machine. The statement in STATUS that “the Mac is behind NAT, outbound UDP works, the server needs publicly reachable UDP or TURN, and latency is unmeasured” was an inference at the time. This round was the first actual measurement.
+In the 12-18 hardware test on a rented Mac (macverify), the server and client ran on **the same Mac**. `run.sh` started `macverify.serve --port 8080`, and the client connected to `http://127.0.0.1:8080/realtime/sd`. The server log showed that ICE selected the candidate pair `<Mac address> → <Mac address>` (the Mac's own address at both ends). **No public internet, no NAT, no TLS.** All previous scorecards (eval1 and others) also ran the client, desktop, and model on one machine. The statement in an earlier status note that “the Mac is behind NAT, outbound UDP works, the server needs publicly reachable UDP or TURN, and latency is unmeasured” was an inference at the time. This round was the first actual measurement.
 
 ## 3. Architecture
 
@@ -189,7 +189,7 @@ Before: `21bde8d`. After: `6660edb` (all fixes, 400 ms data channel retransmissi
 
 Verification exposed a missing server timeout for **sessions that never connect**. During the first hardware run, a reconnect attempt while UDP was blocked left a session in ICE checks for over 4 minutes, holding a media port. We fixed this in Section 6. We also committed four script fixes: the provider now requires Idempotency-Key for creation, exec has a 600 s limit so long jobs need background execution and polling, immediate deletion requires `now=true`, and `mac-public.sh` looked up the application path before compilation and failed.
 
-**Lease and charges:** This machine was created at 17:46:20Z and deleted at 18:53:15Z (UTC) under the morning macverify run's unexpired Mac lease (started at 09:51:04Z, billed through 12-19 09:51:04Z at $0.5/hour under the minimum term). **No new lease was opened.** The provider's API reported $4.07 in macOS charges for the month (8.15 Mac-hours, accruing hourly to the $12 minimum at lease end). The API indicated 0 additional charges for this run, pending confirmation on the invoice. Raw results are in `<workspace>/net/mac/run3/` (report.json, client log, server log and event records, screenshots, and speech audio).
+Raw results are in `<workspace>/net/mac/run3/` (report.json, client log, server log and event records, screenshots, and speech audio).
 
 ## 8. GPU deployment considerations
 
@@ -201,7 +201,7 @@ Verification exposed a missing server timeout for **sessions that never connect*
 6. **Region:** The example GPU machine is in the Netherlands. The measured round trip was about 90 ms from US East and about 140 ms from US West. Each action step adds one round trip (half for the image upload and half for the command download). For US users, use the same GPU model in the central US or a GPU in the eastern US.
 7. **Shutdown:** After using the GPU machine, stop it with `net.sh down`. Its public IP will change on the next boot. The client needs the new address from `net.sh url` (a fixed address requires reserving a static IP or using a domain, subject to separate approval).
 
-## 9. Machines, costs, and firewall rules
+## 9. Machines and firewall rules
 
 - The server VM and the client VM (both e2-standard-4) were created for this round. Both were stopped at the end (TERMINATED, disks retained).
 - Firewall rules (all retained, only for the `opendive-net` network tag): `opendive-net-signaling` (ingress, tcp:443, 0.0.0.0/0), `opendive-net-media` (ingress, udp:50000-50099, 0.0.0.0/0), `opendive-net-deny-internal-udp` (ingress, deny udp, source 10.128.0.0/9, priority 1000, for measurement only).
