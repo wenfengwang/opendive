@@ -7,7 +7,7 @@ from contextlib import suppress
 from hashlib import sha256
 from typing import NamedTuple
 
-from sd_server.native.format import Action, Click, Press, Status, TypeText, action_from_json, action_to_json
+from sd_server.native.format import Action, Click, Drag, Press, Status, TypeText, action_from_json, action_to_json
 
 
 class Condition(NamedTuple):
@@ -52,9 +52,12 @@ def _one_action(pairs: list[tuple[str, object]]) -> object:
 DECODER = json.JSONDecoder(object_pairs_hook=_one_action)
 NUMBER = r"(-?\d+(?:\.\d+)?)"
 POINT = re.compile(r'"?<point>\s*(\d+)[\s,]+(\d+)\s*</point>"?')
+NO_COMMA = re.compile(r"(:\s*\[\s*\d+)\s+(\d+\s*\])")
+PLACE = r"\[\s*(\d+)[\s,]+(\d+)\s*\]"
+DRAG = re.compile(rf"\b(?:click|point|drag|from)\b\W{{0,12}}?{PLACE}\W{{0,6}}to\b\W{{0,6}}{PLACE}", re.I)
 CLICK = re.compile(
     r"(?<!double.)(?<!right.)\b(?:click|point)\b(?:\s+(?:at|on)\b)?\W{0,12}?(?:(?:point|x)\W{1,6}?)?"
-    rf"{NUMBER}\W{{1,6}}?(?:y\W{{1,4}}?)?{NUMBER}(?![\d.]*\d|[, ]+\d)", re.I)
+    rf"{NUMBER}\W{{1,6}}?(?:y\W{{1,4}}?)?{NUMBER}(?![\d.]*\d|[, ]+\d|\W{{0,6}}to\b\W{{0,6}}[\[<])", re.I)
 LOOSE = re.compile(r'[\s{"]*(TYPE|PRESS)"?\s*:\s*(.*?)[\s}]*')
 FINISH = re.compile(r"\W*(?:status\W{1,5})?finish(?:ed)?\W*", re.I)
 REFUSE = re.compile(r"\W*(?:refuse|refusal)\W*", re.I)
@@ -105,8 +108,8 @@ def _kind(action: Action) -> str:
 
 
 def plain(text: str) -> str:
-    """The model's own way to write a position, <point>x y</point>, becomes the one it was asked for."""
-    return POINT.sub(r"[\1,\2]", text)
+    """The model's own ways to write a position, <point>x y</point> and [x y], become the one it was asked for."""
+    return NO_COMMA.sub(r"\1,\2", POINT.sub(r"[\1,\2]", text))
 
 
 def objects(text: str) -> dict[int, tuple[int, Reading]]:
@@ -131,7 +134,7 @@ def objects(text: str) -> dict[int, tuple[int, Reading]]:
 
 
 def written_actions(text: str) -> list[Reading]:
-    """Every action in the text, in the order it is written. A click, or one text or key, counts even if it is not valid JSON."""
+    """Every action in the text, in the order it is written. A click, a drag, or one text or key counts even if it is not valid JSON."""
     rest = text = plain(text)
     found = objects(text)
     for start, (end, _) in found.items():
@@ -141,6 +144,11 @@ def written_actions(text: str) -> list[Reading]:
         with suppress(ValueError):
             return [Reading("action", TypeText(value) if name == "TYPE" else Press(value))]
     readings = {start: reading for start, (_, reading) in found.items()}
+    for drag in DRAG.finditer(rest):
+        x, y, to_x, to_y = map(int, drag.groups())
+        rest = rest[:drag.start()] + " " * len(drag[0]) + rest[drag.end():]
+        with suppress(ValueError):
+            readings[drag.start()] = Reading("action", Drag((x, y), (to_x, to_y)))
     for point in CLICK.finditer(rest):
         try:
             readings[point.start()] = Reading("action", Click(tuple(map(int, point.groups()))))

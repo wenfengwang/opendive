@@ -11,6 +11,8 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
+import numpy as np
+
 from .ask import CONDITIONS, seed_for
 
 FIRST_BATCH = Path(__file__).with_name("first_batch.tsv")
@@ -43,6 +45,10 @@ def model(args: argparse.Namespace) -> None:
 
     engine = Stream(args.weights, args.adapter) if args.live else Chat(args.weights, args.adapter)
     answer: Callable[..., dict[str, Any]] = Live(engine).unit if args.live else engine.answer
+    if args.live:
+        # The first steps on a card take over a second, so they come before a user speaks.
+        for seed in (0, None):
+            answer(audio=np.zeros(16_000, np.float32), image=np.zeros((720, 1280, 3), np.uint8), seed=seed)
     print("loaded", flush=True)
     work(answer, args.socket)
     print(f"peak memory {engine.torch.cuda.max_memory_allocated() / 2**30:.1f} GiB", flush=True)
