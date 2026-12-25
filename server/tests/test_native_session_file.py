@@ -19,6 +19,7 @@ DESIGN = Path(__file__).parents[2] / "docs" / "design"
 SPEC, EXAMPLES = DESIGN / "session-file.md", DESIGN / "session-file"
 DONE = Result("succeeded")
 DRAWN = Source("Drawings", "1", "MIT")
+CLICK = Reply(action=Click((1, 2)))
 
 
 @pytest.fixture
@@ -66,8 +67,9 @@ def test_the_session_in_the_spec_is_one_of_the_examples():
 def test_replay_gives_what_history_takes():
     stored = next(read(EXAMPLES / "train.jsonl"))
     pairs = list(replay(stored, EXAMPLES, Settings(), lambda path: ((path.name,), ("tile",))))
-    sound = [unit.audio for unit, _ in pairs]
-    assert [(replace(unit, audio=None), reply) for unit, reply in pairs] == [
+    sound = [unit.audio for unit, *_ in pairs]
+    assert all(learn for *_, learn in pairs)
+    assert [(replace(unit, audio=None), reply) for unit, reply, _ in pairs] == [
         (Unit(views=(("search.png",), ("tile",))), Reply()),
         (Unit(), Reply("The search box is at the top.", Click((555, 118)), "Looking for trains.", True)),
         (Unit(result=DONE), Reply(action=TypeText("trains to Oslo"))),
@@ -76,6 +78,14 @@ def test_replay_gives_what_history_takes():
         (Unit(views=(("page-1.png",), ("tile",))), Reply(action=Status("finish"), speech="Here are the trains.", speech_ends=True)),
     ]
     assert np.array_equal(sound, read_audio(stored, EXAMPLES))
+
+
+def test_a_unit_can_be_kept_from_training(tmp_path):
+    record(tmp_path / "s.wav", [])
+    stored = session("s", units=(StoredUnit("a.png"), StoredUnit(reply=CLICK, learn=False), StoredUnit(result=DONE)))
+    assert to_json(stored)["units"] == [{"screen": "a.png"}, {"action": {"CLICK": (1, 2)}, "learn": False}, {"result": {"status": "succeeded"}}]
+    assert from_json(json.loads(json.dumps(to_json(stored)))) == stored
+    assert [(reply, learn) for _, reply, learn in replay(stored, tmp_path, Settings(), lambda path: ())] == [(Reply(), True), (CLICK, False), (Reply(), True)]
 
 
 def test_silence_follows_the_end_of_the_recording(tmp_path):
@@ -89,7 +99,7 @@ def test_silence_follows_the_end_of_the_recording(tmp_path):
 def test_a_screen_is_sent_again_when_it_has_not_changed_for_a_while(tmp_path):
     record(tmp_path / "s.wav", [])
     units = (StoredUnit("a.png"), StoredUnit(), StoredUnit("b.png"), StoredUnit("b.png"), *[StoredUnit()] * 10)
-    sent = [unit.views for unit, _ in replay(session("s", units=units), tmp_path, Settings(), lambda path: ((path.name,),))]
+    sent = [unit.views for unit, *_ in replay(session("s", units=units), tmp_path, Settings(), lambda path: ((path.name,),))]
     assert {k: views for k, views in enumerate(sent) if views} == {0: (("a.png",),), 2: (("b.png",),), 12: (("b.png",),)}
 
 
@@ -122,13 +132,11 @@ def test_a_list_is_replaced_only_when_the_new_one_is_complete(tmp_path):
     ({"units": [{"screen": "a.png", "action": {"CLICK": [1, 1001]}}]}, "unit 0: a point is"),
     ({"units": [{"screen": "a.png", "result": {"status": "failed"}}]}, "unit 0: a result has a code"),
     ({"units": [{"screen": "a.png", "speech_ends": True}]}, "unit 0: no speech to end"),
+    ({"units": [{"screen": "a.png", "learn": 0}]}, "unit 0: learn is true or false"),
 ])
 def test_lines_that_are_refused(change, message):
     with pytest.raises(ValueError, match=re.escape(message)):
         from_json(to_json(session("a")) | change)
-
-
-CLICK = Reply(action=Click((1, 2)))
 
 
 @pytest.mark.parametrize("units, message", [
