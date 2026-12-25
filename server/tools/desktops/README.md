@@ -88,6 +88,7 @@ The first command writes down everything the user says in all tasks. [`spoken.js
 - `LOGS` gets one log per task. Its `results.jsonl` says for each task whether it was done at the end, how long it took and what `eventlog.check` found.
 - Without names, all tasks run. `--at-once 16` runs 16 of them at a time.
 - The user never waits for the agent. The next line comes as soon as the state of the application calls for it, even in the middle of an action.
+- Nothing on the screen shows when the user has finished. What the web desktop does by itself, such as its clock, a new mail or a pop-up, counts from the moment the user starts to speak, and every task starts at a second of its own. Only what a task is about, such as the reminder it asks to open, comes at a fixed time after the request.
 - A word goes into the log once it has been said. Its `err` is 0.1 s, and at least 95% of the word times in the clips are that exact.
 - Without `--clips` the user makes no sound, and a line counts as said the moment it is due.
 
