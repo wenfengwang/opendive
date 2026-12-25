@@ -55,11 +55,13 @@ class Key:
 @dataclass(frozen=True)
 class Scroll:
     sign: int
+    pixels: int = 300
 
 
 @dataclass(frozen=True)
 class Drag:
     names: tuple[str, ...]
+    to: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

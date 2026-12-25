@@ -11,15 +11,16 @@
     { id: "sheet", icon: "sheet", color: "#188038", name: { en: "Sheets", zh: "表格" } },
     { id: "docs", icon: "doc", color: "#4285f4", name: { en: "Docs", zh: "文档" } },
     { id: "drive", icon: "cloud", color: "#f29900", name: { en: "Drive", zh: "云盘" } },
+    { id: "photos", icon: "image", color: "#d81b60", name: { en: "Photos", zh: "照片" }, asked: true },
     { id: "settings", icon: "settings", color: "#5f6368", name: { en: "Settings", zh: "设置" } },
   ];
   history.replaceState(null, "", location.pathname);
-  const only = q.get("apps") ? q.get("apps").split(",") : APPS.map((a) => a.id);
+  const only = q.get("apps") ? q.get("apps").split(",") : APPS.filter((a) => !a.asked).map((a) => a.id);
   const OS = window.OS = {
     lang, sid, apps: APPS, frames: {}, active: q.get("app") || "mail", notes: [], log: [], closed: [], center: false, grid: false, clicks: [], badges: {}, clip: "",
     prefs: { dark: q.get("dark") === "1", clock24: q.get("clock24") === "1", dnd: q.get("dnd") === "1", wifi: true, volume: 60 },
   };
-  const NOW = Date.UTC(2026, 11, 16, 9, 41, Number(q.get("sec") || 0));
+  const NOW = Date.parse(`${q.get("now") || "2026-12-16T09:41"}:00Z`) + 1000 * Number(q.get("sec") || 0);
   let base = { vt: 0, at: performance.now(), rate: 1, paused: false }, local = false, began = null;
   OS.vt = () => (base.paused ? base.vt : base.vt + (performance.now() - base.at) * base.rate);
   OS.ran = () => (began === null ? 0 : OS.vt() - began);
@@ -46,7 +47,7 @@
   OS.emit = (type, data) => { for (const id of Object.keys(OS.frames)) { const w = win(id); if (w) w.K._emit(type, data); } OS.report(); };
   OS.setPref = (key, value) => { OS.prefs[key] = value; document.body.classList.toggle("dark", !!OS.prefs.dark); OS.emit("prefs", { ...OS.prefs }); drawBar(); };
   OS.late = () => (Math.random() < Number(q.get("late") || 0) ? 1000 + 8000 * Math.random() : 0);
-  const open = { [OS.active]: 0 };
+  const open = { [OS.active]: -Infinity };
   const cover = () => { $("#opening").hidden = open[OS.active] <= OS.vt(); };
   OS.activate = (id, data) => {
     if (!OS.frames[id]) return;
@@ -91,7 +92,7 @@
     const h = d.getUTCHours(), m = String(d.getUTCMinutes()).padStart(2, "0");
     const wd = (zh ? ["周日", "周一", "周二", "周三", "周四", "周五", "周六"] : ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"])[d.getUTCDay()];
     const time = zh || OS.prefs.clock24 ? `${h}:${m}` : `${((h + 11) % 12) + 1}:${m} ${h < 12 ? "AM" : "PM"}`;
-    const date = zh ? `${d.getUTCMonth() + 1}月${d.getUTCDate()}日 ${wd}` : `${wd}, Dec ${d.getUTCDate()}`;
+    const date = zh ? `${d.getUTCMonth() + 1}月${d.getUTCDate()}日 ${wd}` : `${wd}, ${d.toLocaleString("en-US", { month: "short", timeZone: "UTC" })} ${d.getUTCDate()}`;
     return `${time}<br><span style="color:#9aa0a6">${date}</span>`;
   };
   let lastClock = "";
@@ -137,6 +138,7 @@
     if (t.closest("#tray")) { OS.activate("settings", { page: "wifi" }); return; }
     if (!t.closest("#center") && !t.closest("#grid") && (OS.center || OS.grid)) { OS.center = OS.grid = false; drawPanels(); OS.report(); }
   });
+  document.addEventListener("mousemove", () => { const w = win(OS.active); if (w && (w.K.pointer || w.K.hover)) { w.K.pointer = w.K.hover = null; OS.report(); } }, true);
   drawBar(); drawToasts();
 
   const inside = (el, hit) => hit && (el === hit || el.contains(hit));
@@ -194,6 +196,7 @@
         if (ae.tagName === "INPUT" || ae.tagName === "TEXTAREA") os.field = { value: ae.value, sel: [ae.selectionStart, ae.selectionEnd] };
       }
       os.pointer = w.K.pointer ? `${OS.active}.${w.K.pointer}` : null;
+      os.hover = w.K.hover ? `${OS.active}.${w.K.hover}` : null;
       os.blockers = w.K.allBlockers();
       os.loading ||= !!w.document.querySelector(".spinner, .skel");
     }

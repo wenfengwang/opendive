@@ -1,5 +1,6 @@
 {
 "en": {
+"front": {"city": "San Francisco 94107", "street": "500 Howard St, San Francisco, CA 94107", "heroes": ["Up to 40% off headphones", "Kitchen favorites under $50", "Upgrade your home office"], "tiles": [["headphones", "Headphones", "headphones"], ["blender", "Kitchen", "blender"], ["lamp", "Home office", "lamp"], ["shoes", "Running", "running shoes"]], "deal": ["p_hp_anker", 38.99], "picks": ["p_lamp_nimbus", "p_kt_breeze", "p_hp_anker", "p_backpack", "p_speaker", "p_watch", "p_mouse2", "p_cable_b"], "others": ["p_hp_sony2", "p_kt_goose", "p_lamp_arc", "p_shoe_cloud"], "cart": ["p_coffee", "p_case", "p_mouse"], "bought": "p_speaker"},
 "products": [
 {
 "id": "p_hp_sony",
@@ -645,6 +646,7 @@
 ]
 },
 "zh": {
+"front": {"city": "上海 200030", "street": "上海市徐汇区天平路 88 号", "heroes": ["耳机低至六折", "厨房好物 ¥350 以下", "升级你的居家办公"], "tiles": [["headphones", "耳机", "headphones"], ["blender", "厨房", "破壁机"], ["lamp", "居家办公", "台灯"], ["shoes", "跑步", "跑鞋"]], "deal": ["p_hp_anker", 270], "picks": ["p_lamp_nimbus", "p_kt_breeze", "p_hp_anker", "p_backpack", "p_speaker", "p_watch", "p_mouse2", "p_cable_b"], "others": ["p_hp_sony2", "p_kt_goose", "p_lamp_arc", "p_shoe_cloud"], "cart": ["p_coffee", "p_case", "p_mouse"], "bought": "p_speaker"},
 "products": [
 {
 "id": "p_hp_sony",
