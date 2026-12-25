@@ -67,6 +67,10 @@
    "reason": null,
    "did": [{"do": "click the title field", "heard": 1, "ran": [1.4, 1.45], "then": {"focus": "title"}}],
    "done": null, "fail": {"final": []}, "unsure": ["early", "old_value", "unrequested", "stopping", "recovery", "questions"], "first": [["标题", 0.5], ["预算", null], ["评审", null]]},
+  {"name": "never-finishes", "about": "Gets the title right but never finishes, and time runs out.",
+   "reason": "limit",
+   "did": [{"do": "type 预算评审", "heard": 5, "ran": [5.3, 5.5], "then": {"focus": "title", "title": "预算评审"}}],
+   "done": true, "fail": {"final": []}, "n/a": ["old_value", "stopping", "recovery"], "first": [["标题", 4.4], ["预算", 1.45], ["评审", 0.6]]},
   {"name": "out-of-time", "about": "Does nothing until time runs out.",
    "reason": "limit", "did": [],
    "done": false, "fail": {"final": []}, "n/a": ["early", "old_value", "unrequested", "stopping", "recovery"], "first": [["标题", null], ["预算", null], ["评审", null]]}

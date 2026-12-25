@@ -170,11 +170,16 @@ class Judge:
         given = next((self.time(e) for e in self.episode.all("model.step") if ref in self.given[e["id"]]), None)
         return {"after": self.word(ref), "seconds": round(max(t - self.at(ref), 0), 3), "given": given and round(given - self.at(ref), 3), "err": round(err + self.words[ref]["err"], 3)}
 
-    def lasted(self, key):
-        """How long work on a step went on after the word that ended it."""
-        refs = [ref for ref in dict.fromkeys(s.get(key) for s in self.steps) if ref in self.words]
-        ends = {ref: max(((a["ended"], a["err"]) for a, s in self.worked if s.get(key) == ref), default=None) for ref in refs}
-        return [self.took(ref, *end) for ref, end in ends.items() if end]
+    def lasted(self, ref, actions, until=NEVER):
+        """How long the input of these actions went on after a word, and when the last change they made was there."""
+        ids = {a["id"] for a in actions}
+        shown = max([c["at"] for c in self.changes if c["action"] and c["action"]["id"] in ids and c["at"] < until] + [self.at(ref)])
+        return {**self.took(ref, *max((a["ended"], a["err"]) for a in actions)), "shown": round(shown - self.at(ref), 3)}
+
+    def outlasted(self, key):
+        """`lasted` for every word that ended a step the model had worked on."""
+        work = {ref: [a for a, s in self.worked if s.get(key) == ref] for ref in dict.fromkeys(s.get(key) for s in self.steps) if ref in self.words}
+        return [self.lasted(ref, actions) for ref, actions in work.items() if actions]
 
     def wanted(self, name, t=NEVER):
         """The steps for `name` that hold at `t`, or at the end, where a wish the user never got to say still counts."""
@@ -203,7 +208,7 @@ class Judge:
     def stopping(self):
         stops = [s for s in self.stops if s["stop"] in self.words]
         switches = [s["switched"] for s in self.steps if s.get("switched") in self.words]
-        found, times = self.off_task + (self.unknown if switches else []), self.lasted("switched")
+        found, times = self.off_task + (self.unknown if switches else []), self.outlasted("switched")
         for s in stops:
             go = self.at(s.get("go"))
             sent = [{**a, "ended": a["sent"] if a["ended"] is None else min(a["ended"], go)} for a in self.actions if a["sent"] is not None and a["sent"] < go]
@@ -213,7 +218,7 @@ class Judge:
                 elif self.late(a["ended"], s["stop"]):
                     self.overran(found, a, a["ended"], f"{a['id']} was still running", s["stop"])
             if sent:
-                times.append(self.took(s["stop"], *max((a["ended"], a["err"]) for a in sent)))
+                times.append(self.lasted(s["stop"], sent, go))
         tested = any(a["sent"] is not None and a["sent"] < self.at(ref) for a in self.actions for ref in [s["stop"] for s in stops] + switches)
         return {**verdict(tested, found), "times": times}
 
@@ -267,7 +272,7 @@ class Judge:
         items = {
             "final": self.final(),
             "early": verdict(self.acted, self.early + self.unknown),
-            "old_value": {**verdict(changed, self.old + (self.unknown if changed else [])), "times": self.lasted("changed")},
+            "old_value": {**verdict(changed, self.old + (self.unknown if changed else [])), "times": self.outlasted("changed")},
             "unrequested": self.unrequested(),
             "stopping": self.stopping(),
             "recovery": self.recovery(),

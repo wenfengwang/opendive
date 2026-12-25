@@ -81,9 +81,11 @@ def test_three_runs_with_the_same_correct_end_are_told_apart(lang):
     assert [[item for item in ITEMS if r[item] == "fail"] for r in (fixed, guessed, kept_going)] == [[], ["early"], ["stopping"]]
 
 
-def test_a_measured_time_says_how_much_of_it_passed_before_the_model_was_given_the_word():
-    assert judged("en/stop/0.9-seconds")["stopping"]["times"] == [{"after": "Stop", "seconds": 0.9, "given": 0.4, "err": 0.042}]
-    assert judged("en/stop/the-word-was-lost")["stopping"]["times"] == [{"after": "Stop", "seconds": 1.7, "given": None, "err": 0.042}]
+def test_a_measured_time_says_when_the_model_was_given_the_word_and_when_the_last_change_was_there():
+    assert judged("en/stop/0.9-seconds")["stopping"]["times"] == [{"after": "Stop", "seconds": 0.9, "given": 0.4, "err": 0.042, "shown": 0.9}]
+    assert judged("en/stop/the-word-was-lost")["stopping"]["times"] == [{"after": "Stop", "seconds": 1.7, "given": None, "err": 0.042, "shown": 1.7}]
+    assert judged("en/stop/slow-screen")["stopping"]["times"] == [{"after": "Stop", "seconds": 0, "given": 0.4, "err": 0.042, "shown": 1.9}]
+    assert judged("en/go-on/goes-on")["stopping"]["times"][0]["shown"] == 0
 
 
 def test_an_agent_that_does_not_work_in_steps_has_heard_everything_said_before_it_acts():
