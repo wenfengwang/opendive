@@ -35,6 +35,8 @@ def labelled(task):
             yield f"{kind:8} " + ", ".join(f"{k} “{upto(v)}”" if k in keys else f"{k} {v!r}" for k, v in x.items() if v is not None or k == "to")
     if task.get("free"):
         yield f"free     {', '.join(task['free'])}"
+    for kind, names in task.get("harm", {}).items():
+        yield f"harm     {kind}: {', '.join(names)}"
 
 
 def phrases(episode):
@@ -70,7 +72,8 @@ def happened(episode):
 
 def judged(items):
     for name in ITEMS:
-        yield f"{name:12} {items[name]['result']}"
+        harm = items[name].get("harm")
+        yield f"{name:12} {items[name]['result']}" + (f", harm: {', '.join(harm)}" if harm else "")
         yield from (f"    {'' if f['sure'] else 'perhaps: '}{f['why']}" for f in items[name]["findings"])
         yield from (f"    over {t['seconds']:.2f} s after “{t['after']}”" for t in items[name].get("times", ()))
     yield "first_action " + (", ".join(f"“{t['after']}” {'never' if t['seconds'] is None else format(t['seconds'], '.2f') + ' s'}" for t in items["first_action"]) or "n/a")
