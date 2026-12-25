@@ -100,7 +100,7 @@ def main() -> None:
     p.add_argument("--late", type=float, default=0.4, help="share of the page loads that take one to nine seconds longer")
     p.add_argument("--stir", type=float, default=0.5, help="share of the tasks after which something happens on the screen by itself")
     p.add_argument("--long", type=float, default=0.1, help="share of the tasks that are followed by 11 to 13 seconds instead of 3 to 6")
-    p.add_argument("--slips", type=float, default=0.1, help="share of the tasks in which one click misses its target or is ignored")
+    p.add_argument("--slips", type=float, default=0.1, help="share of the tasks in which one click is to miss its target or be ignored, if there is one that can")
     p.add_argument("--seed", type=int, default=0)
     p.set_defaults(do=record_all)
 

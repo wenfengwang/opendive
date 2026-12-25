@@ -93,7 +93,7 @@ python -m sd_server.native.session_file SESSIONS/first.jsonl --tokenizer "$MODEL
 - `tasks.txt` names tasks on the web desktop. `convert` keeps a run only if the application's own state says that the task is done.
 - **Only the tasks in the list that `convert --training` gets become training sessions.** All others get `"split": "test"`. A closed model wrote the tasks of `closed_loop`, and they are there to measure ours.
 - The sessions also show when to do nothing: before the request, while a page loads, when a message or a pop-up comes, and for some seconds after the end. Some loads take one to nine seconds longer.
-- In one of ten sessions a click misses its target or is ignored, and the next one puts it right. The click that misses has `"learn": false`.
+- In up to one of ten sessions (`--slips`) a click misses its target or is ignored, and the next one puts it right. The click that misses has `"learn": false`.
 - `convert` also takes what `native_eval run` wrote. `agent` in a session's `info` says who did the task.
 - Make the clips without background noise (`voices.casual --rate noise=0`). It would stop with the clip and so give away that the user has finished.
 
