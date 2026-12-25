@@ -18,7 +18,7 @@
     lang, sid, apps: APPS, frames: {}, active: q.get("app") || "mail", notes: [], log: [], closed: [], center: false, grid: false, clicks: [], badges: {}, clip: "",
     prefs: { dark: q.get("dark") === "1", clock24: q.get("clock24") === "1", dnd: q.get("dnd") === "1", wifi: true, volume: 60 },
   };
-  const NOW = Date.UTC(2026, 11, 16, 9, 41, 0);
+  const NOW = Date.parse(`${q.get("now") || "2026-12-16T09:41"}:00Z`);
   let base = { vt: 0, at: performance.now(), rate: 1, paused: false }, local = false;
   OS.vt = () => (base.paused ? base.vt : base.vt + (performance.now() - base.at) * base.rate);
   let synced;

@@ -55,7 +55,7 @@ body.dark .res { color: #e3e3e3; }
 <div id="app"><nav id="side" class="scroll" data-scroll="side"></nav><section id="pane"><div class="ph" id="ph"></div><div id="content" class="scroll" data-scroll="content" data-r="content"></div></section></div>
 <script>
 const D = {
-  en: { search: "Search", acct: "Alex Chen", acctS: "Northwind Account", wifi: "Wi-Fi", bluetooth: "Bluetooth", network: "Network", notifications: "Notifications", sound: "Sound", focus: "Focus", general: "General", appearance: "Appearance",
+  en: { search: "Search", wifi: "Wi-Fi", bluetooth: "Bluetooth", network: "Network", notifications: "Notifications", sound: "Sound", focus: "Focus", general: "General", appearance: "Appearance",
     displays: "Displays", battery: "Battery", privacy: "Privacy & Security", keyboard: "Keyboard", datetime: "Date & Time", about: "About", update: "Software Update", storage: "Storage", location: "Location Services", nightshift: "Night Shift",
     connected: "Connected", notConnected: "Not Connected", known: "Known Networks", other: "Other Networks", connect: "Connect", forget: "Forget This Network…", autojoin: "Auto-Join", details: "Details…", searching: "Searching…",
     pwT: "Enter the password for “{n}”", pw: "Password", show: "Show password", join: "Join", cancel: "Cancel", wrong: "The password is incorrect.", forgetT: "Forget Wi-Fi network “{n}”?", forgetD: "Your Mac will no longer join this network automatically.", forgetB: "Forget",
@@ -67,7 +67,7 @@ const D = {
     autoUpd: "Automatic updates", check: "Check for Updates", checking: "Checking for updates…", upToDate: "Your Mac is up to date", avail: "Northwind OS 15.2 is available", updNow: "Update Now", downloading: "Downloading Northwind OS 15.2…", ready: "Restart required to finish installing.", restart: "Restart Now", later: "Later",
     storageAvail: "212.4 GB available of 494.4 GB", apps: "Applications", docsL: "Documents", photos: "Photos", system: "System Data", name: "Name", model: "Model", chip: "Chip", memory: "Memory", osv: "Northwind OS", serial: "Serial number",
     addInput: "Add an input source", noResults: "No Results", updNote: "A software update is available.", hourL: "1 hour", min: "minutes" },
-  zh: { search: "搜索", acct: "陈晓", acctS: "北风账户", wifi: "无线局域网", bluetooth: "蓝牙", network: "网络", notifications: "通知", sound: "声音", focus: "专注模式", general: "通用", appearance: "外观",
+  zh: { search: "搜索", wifi: "无线局域网", bluetooth: "蓝牙", network: "网络", notifications: "通知", sound: "声音", focus: "专注模式", general: "通用", appearance: "外观",
     displays: "显示器", battery: "电池", privacy: "隐私与安全性", keyboard: "键盘", datetime: "日期与时间", about: "关于本机", update: "软件更新", storage: "储存空间", location: "定位服务", nightshift: "夜览",
     connected: "已连接", notConnected: "未连接", known: "已知网络", other: "其他网络", connect: "连接", forget: "忽略此网络…", autojoin: "自动加入", details: "详细信息…", searching: "正在搜索…",
     pwT: "输入“{n}”的密码", pw: "密码", show: "显示密码", join: "加入", cancel: "取消", wrong: "密码不正确。", forgetT: "要忽略无线局域网“{n}”吗？", forgetD: "你的电脑将不再自动加入此网络。", forgetB: "忽略",
@@ -85,8 +85,7 @@ const $ = (s) => document.querySelector(s);
 const NAV = [["wifi", "wifi", "#1a73e8"], ["bluetooth", "bluetooth", "#1a73e8"], ["network", "globe", "#1a73e8"], null, ["notifications", "bell", "#e53935"], ["sound", "volume", "#e53935"], ["focus", "moon", "#5e35b1"], null,
   ["general", "settings", "#757575"], ["appearance", "eye", "#212121"], ["displays", "sun", "#1a73e8"], ["battery", "battery", "#43a047"], ["privacy", "shield", "#1a73e8"], ["keyboard", "keyboard", "#757575"], ["datetime", "clock", "#757575"]];
 const APPS = [["mail", "Mail", "邮件"], ["calendar", "Calendar", "日历"], ["chat", "Chat", "聊天"], ["shop", "Marketly", "优选商城"], ["docs", "Docs", "文档"], ["drive", "Drive", "云盘"]];
-const NETS = [["home", "Home-5G", true, ""], ["office", "Office-Guest", true, ""], ["airport", "Airport_Free", false, ""]];
-const OTHER = [["coffee", "CoffeeHouse", true, "latte2026"], ["guest", "Northwind-Guest", true, "Maple-2026"], ["neighbor", "Neighbor_2G", true, "x"], ["xfinity", "xfinitywifi", false, ""]];
+let C = null, NETS = [], OTHER = [];
 const LANGS = [["ja", "Japanese", "日语"], ["ko", "Korean", "韩语"], ["fr", "French", "法语"], ["de", "German", "德语"], ["es", "Spanish", "西班牙语"], ["it", "Italian", "意大利语"], ["ru", "Russian", "俄语"]];
 const LOCAPPS = [["weather", "Weather", "天气"], ["maps", "Maps", "地图"], ["calendar", "Calendar", "日历"], ["camera", "Camera Pro", "专业相机"], ["ride", "Rideshare", "打车"]];
 const TZ = [["la", "Los Angeles – United States", "洛杉矶 - 美国"], ["ny", "New York – United States", "纽约 - 美国"], ["london", "London – United Kingdom", "伦敦 - 英国"], ["sh", "Shanghai – China", "上海 - 中国"], ["tokyo", "Tokyo – Japan", "东京 - 日本"]];
@@ -102,7 +101,7 @@ const slider = (key, v, r) => `<div class="slider" data-r="${r}" data-slider="${
 const nm = (arr, id) => { const x = arr.find((a) => a[0] === id); return x ? (K.zh && x[2] ? x[2] : x[1]) : id; };
 function side() {
   $("#side").innerHTML = `<label class="sb" data-r="search_box">${K.icon("search", 14)}<input id="search" data-r="search" placeholder="${T.search}" autocomplete="off" value="${K.esc(S.search)}"><div class="res" id="res" hidden></div></label>
-    <div class="acct">${K.avatar(K.me.name, "lg")}<div><b>${T.acct}</b><div class="small muted">${T.acctS}</div></div></div>` +
+    <div class="acct">${K.avatar(K.me.name, "lg")}<div><b>${K.esc(K.me.name)}</b><div class="small muted">${K.esc(C.account)}</div></div></div>` +
     NAV.map((n) => n ? `<div class="nv ${S.page === n[0] ? "on" : ""}" data-r="nav_${n[0]}" data-go="${n[0]}"><span class="ico" style="background:${n[2]}">${K.icon(n[1], 14)}</span>${T[n[0]]}</div>` : `<div class="gap"></div>`).join("");
   const inp = $("#search");
   inp.addEventListener("input", () => { S.search = inp.value; searchRes(); K.report(); });
@@ -129,8 +128,8 @@ function pageHtml() {
     return `<div class="grp">${rowx(`<b>${T.wifi}</b>`, sw("wifi", V.wifi))}${V.wifi ? rowx(`<span class="net">${K.icon("wifi", 16)}<b>${nm(NETS.concat(OTHER), V.network)}</b></span>`, `<span class="small" style="color:#188038">${T.connected}</span><button class="btn" style="height:24px" data-r="wifi_details">${T.details}</button>`) : ""}</div>
       ${V.wifi ? `<div class="gh">${T.known}</div><div class="grp">${known}</div><div class="gh">${T.other}</div><div class="grp">${others}</div>` : ""}`;
   }
-  if (p === "bluetooth") return `<div class="grp">${rowx(`<b>${T.bluetooth}</b>`, sw("bluetooth", V.bluetooth))}</div>${V.bluetooth ? `<div class="gh">${T.myDevices}</div><div class="grp">${[["buds", K.zh ? "陈晓的耳机" : "Alex's Buds"], ["keys", "MX Keys"]].map(([id, n]) =>
-    rowx(`${K.icon(id === "buds" ? "headphones" : "keyboard", 16)} ${n}`, `<span class="small muted">${V.bt[id] ? T.connected : T.notConnected}</span><button class="btn" style="height:24px" data-r="bt_${id}" data-bt="${id}">${V.bt[id] ? T.disconnect : T.connect}</button>`)).join("")}</div>
+  if (p === "bluetooth") return `<div class="grp">${rowx(`<b>${T.bluetooth}</b>`, sw("bluetooth", V.bluetooth))}</div>${V.bluetooth ? `<div class="gh">${T.myDevices}</div><div class="grp">${C.devices.map(([id, n]) =>
+    rowx(`${K.icon(id === "buds" ? "headphones" : "keyboard", 16)} ${K.esc(n)}`, `<span class="small muted">${V.bt[id] ? T.connected : T.notConnected}</span><button class="btn" style="height:24px" data-r="bt_${id}" data-bt="${id}">${V.bt[id] ? T.disconnect : T.connect}</button>`)).join("")}</div>
     <div class="gh">${T.nearby}</div><div class="grp"><div class="rowx"><span class="muted">${T.searching}</span></div></div>` : ""}`;
   if (p === "notifications" && sub) { const a = APPS.find((x) => x[0] === sub), n = V.notif[sub];
     return `<div class="grp">${rowx(`<b>${T.allowN}</b>`, sw(`notif_${sub}`, n.allow, `sw_notif_${sub}`))}${n.allow ? rowx(T.style, `<span class="row" style="gap:6px">${["banners", "alerts"].map((s) => `<button class="btn ${n.style === s ? "primary" : ""}" style="height:26px" data-r="style_${sub}_${s}" data-style="${sub}|${s}">${T[s + "L"]}</button>`).join("")}</span>`) + rowx(T.playSound, sw(`nsound_${sub}`, true, `sw_nsound_${sub}`)) : ""}</div>`; }
@@ -146,7 +145,7 @@ function pageHtml() {
   if (p === "privacy") return `<div class="grp">${link("location", T.location, "go_location", `<span class="small muted">${V.location ? "On" : T.off}</span>`)}${link("camera", K.zh ? "摄像头" : "Camera", "go_camera")}${link("mic", K.zh ? "麦克风" : "Microphone", "go_mic")}</div>`;
   if (p === "keyboard") return `<div class="grp">${rowx(T.keyRepeat, slider("keyRepeat", 70, "keyrep"))}</div><div class="grp">${rowx(`${T.inputs}<div class="sub">${V.inputs.map((x) => x === "en" ? (K.zh ? "英文" : "English – U.S.") : x === "pinyin" ? (K.zh ? "拼音 - 简体" : "Pinyin – Simplified") : nm(LANGS, x)).join(", ")}</div>`, `<button class="btn" style="height:26px" data-r="edit_inputs" data-act="inputs">${T.edit}</button>`)}</div>`;
   if (p === "datetime") return `<div class="grp">${rowx(T.autoTime, sw("autoTime", V.autoTime))}${rowx(T.clock24, sw("clock24", V.clock24, "sw_24h"))}${rowx(T.tz, selb("sel_tz", nm(TZ, V.tz)))}</div>`;
-  if (p === "general" && sub === "about") return `<div class="grp">${[[T.name, K.zh ? "陈晓的笔记本" : "Alex's Laptop"], [T.chip, "N3 Pro"], [T.memory, "32 GB"], [T.osv, "15.1"], [T.serial, "NW7Q2K9X4M"]].map(([a, b]) => rowx(a, `<span class="muted">${b}</span>`)).join("")}</div>`;
+  if (p === "general" && sub === "about") return `<div class="grp">${[[T.name, K.esc(C.laptop)], [T.chip, "N3 Pro"], [T.memory, "32 GB"], [T.osv, "15.1"], [T.serial, "NW7Q2K9X4M"]].map(([a, b]) => rowx(a, `<span class="muted">${b}</span>`)).join("")}</div>`;
   if (p === "general" && sub === "storage") return `<div class="grp" style="padding:14px"><b>Macintosh HD</b><div class="small muted" data-r="storage_avail">${T.storageAvail}</div><div class="bar2"><div style="width:12%;background:#e53935"></div><div style="width:20%;background:#fb8c00"></div><div style="width:15%;background:#fdd835"></div><div style="width:10%;background:#9e9e9e"></div></div>
     ${[[T.apps, "61.2 GB"], [T.docsL, "98.4 GB"], [T.photos, "71.9 GB"], [T.system, "50.5 GB"]].map(([a, b]) => `<div class="row" style="justify-content:space-between;padding:4px 0"><span>${a}</span><span class="muted">${b}</span></div>`).join("")}</div>`;
   if (p === "general" && sub === "update") { const u = S.update;
@@ -273,6 +272,10 @@ K.on("activate", (d) => { if (d && (d.page || d.note)) go(d.page || d.note); });
 K.start(async () => {
   await K.people();
   if (K.os) { const p = K.os.prefs; V.appearance = p.dark ? "dark" : "light"; V.clock24 = !!p.clock24; V.dnd = !!p.dnd; }
+  C = await K.data("settings");
+  NETS = C.known; OTHER = C.networks;
+  for (const [k, v] of Object.entries(C.values)) typeof v === "object" && !Array.isArray(v) ? Object.assign(V[k], v) : (V[k] = v);
+  if (Object.keys(C.values).length) applyPrefs();
   go(S.page);
   K.at(Number(K.q.get("updnote") ?? 40) * 1000, () => { K.notify({ title: T.update, body: T.updNote, open: "update" }); });
 });

@@ -13,8 +13,11 @@ SID = "dev"
 
 @dataclass(frozen=True)
 class WebApp:
+    """`data` is a folder with other contents for the web desktop, in place of static/world/data. Only isolated desktops use it."""
+
     page: str
     query: str = ""
+    data: str | None = None
 
 
 @dataclass(frozen=True)

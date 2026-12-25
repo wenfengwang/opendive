@@ -5,7 +5,7 @@
     os: OS, q, app: document.documentElement.dataset.app, lang: q.get("lang") || "en",
     lagx: parseFloat(q.get("lag") || "1"), state: () => ({}), blockers: () => [], ready: false, handlers: {},
   };
-  const NOW = Date.UTC(2026, 11, 16, 9, 41, 0);
+  const NOW = Date.parse(`${q.get("now") || "2026-12-16T09:41"}:00Z`);
   K.vt = () => (OS ? OS.vt() : performance.now());
   K.now = () => new Date(NOW + Math.max(K.vt(), -600000));
   const timers = [];
@@ -61,7 +61,7 @@
   K.wd = (iso, long) => (long ? WDL : WD)[K.zh ? "zh" : "en"][K.date(iso).getUTCDay()];
   K.md = (iso) => { const d = K.date(iso); return K.zh ? `${d.getUTCMonth() + 1}月${d.getUTCDate()}日` : `${MO[d.getUTCMonth()]} ${d.getUTCDate()}`; };
   K.month = (iso, long = true) => { const d = K.date(iso); return K.zh ? `${d.getUTCFullYear()}年${d.getUTCMonth() + 1}月` : `${(long ? MOL : MO)[d.getUTCMonth()]} ${d.getUTCFullYear()}`; };
-  K.today = "2026-12-16";
+  K.today = K.iso(new Date(NOW));
   K.ago = (iso) => {
     const d = iso.slice(0, 10);
     if (d === K.today) return K.hm(iso.slice(11, 16));

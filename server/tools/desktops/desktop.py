@@ -120,6 +120,8 @@ class Desktop:
         self._stderr = tempfile.TemporaryFile()
         self._socket, theirs = socket.socketpair()
         mounts = [arg for name in VISIBLE for arg in ("-v", f"{TOOLS / name}:/tools/{name}:ro")]
+        if isinstance(self.app, WebApp) and self.app.data:
+            mounts += ["-v", f"{self.app.data}:/tools/closed_loop/static/world/data:ro"]
         run = ["run", "--rm", "--pull", "never", "--name", self._name, "--hostname", "desktop", *ISOLATION, *LIMITS,
                "--tmpfs", "/tmp:rw,size=1g,mode=1777", "--tmpfs", "/user:rw,size=1g,mode=1777", "--log-driver", "none", "--preserve-fds=1", *mounts,
                image(), "python3", "-I", "-c", "import sys; sys.path.insert(0, '/tools'); from desktops.inside import main; main()"]

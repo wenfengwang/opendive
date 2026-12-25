@@ -100,51 +100,52 @@ body { background: #eaeded; --accent: #007185; }
 <div id="panel" hidden></div>
 <script>
 const D = {
-  en: { dlv1: "Deliver to Alex", dlv2: "San Francisco 94107", all: "All", hello: "Hello, Alex", acct: "Account & Lists", ret: "Returns", ord: "& Orders", cart: "Cart", search: "Search Marketly",
-    nav: ["All", "Today's Deals", "Customer Service", "Registry", "Gift Cards", "Sell"], heroes: ["Up to 40% off headphones", "Kitchen favorites under $50", "Upgrade your home office"],
-    cats: { headphones: "Headphones", blender: "Kitchen", lamp: "Home office", shoes: "Running" }, shopNow: "Shop now", deals: "Deals for you", add: "Add to cart", results: "results for", of: "of",
+  en: { dlv1: "Deliver to {n}", all: "All", hello: "Hello, {n}", acct: "Account & Lists", ret: "Returns", ord: "& Orders", cart: "Cart", search: "Search Marketly",
+    nav: ["All", "Today's Deals", "Customer Service", "Registry", "Gift Cards", "Sell"],
+    shopNow: "Shop now", deals: "Deals for you", add: "Add to cart", results: "results for", of: "of",
     sortBy: "Sort by:", sorts: { featured: "Featured", low: "Price: Low to High", high: "Price: High to Low", rating: "Avg. Customer Review", new: "Newest Arrivals" }, brand: "Brand", price: "Price", prices: { u25: "Under $25", "25to50": "$25 to $50", "50to100": "$50 to $100", o100: "$100 & Above" },
-    reviewsH: "Customer Reviews", up: "& Up", delivery: "Delivery", freeShip: "Free Shipping", avail: "Availability", inStock: "In Stock", outStock: "Currently unavailable.", clear: "Clear", freeDel: "FREE delivery", delFee: "$5.99 delivery", dlvDate: "Thu, Dec 17",
+    reviewsH: "Customer Reviews", up: "& Up", delivery: "Delivery", freeShip: "Free Shipping", avail: "Availability", inStock: "In Stock", outStock: "Currently unavailable.", clear: "Clear", freeDel: "FREE delivery", delFee: "$5.99 delivery",
     color: "Color", size: "Size", qty: "Qty", buyNow: "Buy Now", about: "About this item", ratings: "ratings", visit: "Visit the", store: "Store", seeReviews: "See all reviews", topReviews: "Top reviews from the United States",
     added: "Added to cart", subtotal: "Subtotal", goCart: "Go to Cart", proceed: "Proceed to checkout", shoppingCart: "Shopping Cart", del: "Delete", saveLater: "Save for later", moveCart: "Move to cart", savedL: "Saved for later",
     emptyCart: "Your Marketly Cart is empty.", items: "items", item: "item", checkoutT: "Checkout", shipTo: "Shipping address", change: "Change", payment: "Payment method", visa: "Visa ending in 4242", promoL: "Gift card or promotion code", apply: "Apply",
     promoBad: "The promotional code you entered is not valid.", promoOld: "This promotion has expired.", promoOk: "Promotion applied:", review: "Review items and shipping", choose: "Choose a delivery option:", standard: "FREE Standard Delivery", express: "Express Delivery", nextday: "One-Day Delivery",
-    std: "Mon, Dec 21", exp: "Thu, Dec 17", nd: "Tomorrow, Dec 17 by 10 AM", place: "Place your order", orderSum: "Order Summary", itemsL: "Items:", shipping: "Shipping & handling:", promoLine: "Promotion applied:", total: "Order total:",
+    place: "Place your order", orderSum: "Order Summary", itemsL: "Items:", shipping: "Shipping & handling:", promoLine: "Promotion applied:", total: "Order total:",
     placed: "Order placed, thanks!", conf: "Confirmation will be sent to your email.", orderNo: "Order number", arriving: "Arriving", keep: "Continue shopping", yourOrders: "Your Orders", shipped: "Shipped", delivered: "Delivered",
     cookieT: "We use cookies and similar tools to enhance your shopping experience, provide our services, understand how customers use our services so we can make improvements, and display ads.", accept: "Accept", decline: "Decline", customize: "Customize cookies",
     nlT: "Get 10% off your first order", nlS: "Sign up for Marketly emails and get exclusive deals.", nlE: "Email address", nlB: "Sign up", nlN: "No thanks", nlDone: "Thanks! Check your inbox for your code.",
     lightning: "Lightning Deal", endsIn: "Ends in", ended: "Deal ended", claimed: "claimed", todays: "Today's Deals", noRes: "No results for your search.", added2: "Added", saved: "Saved", inCart: "in your cart", about1: "Long-lasting battery and fast charging", about2: "Comfortable fit for all-day use", about3: "1-year limited warranty" },
-  zh: { dlv1: "送至 陈晓", dlv2: "上海 200030", all: "全部", hello: "你好，陈晓", acct: "账户与清单", ret: "退货", ord: "和订单", cart: "购物车", search: "搜索 优选商城",
-    nav: ["全部", "今日特惠", "客户服务", "心愿单", "礼品卡", "开店"], heroes: ["耳机低至六折", "厨房好物 ¥350 以下", "升级你的居家办公"],
-    cats: { headphones: "耳机", blender: "厨房", lamp: "居家办公", shoes: "跑步" }, shopNow: "去逛逛", deals: "为你推荐", add: "加入购物车", results: "条结果：", of: "/",
+  zh: { dlv1: "送至 {n}", all: "全部", hello: "你好，{n}", acct: "账户与清单", ret: "退货", ord: "和订单", cart: "购物车", search: "搜索 优选商城",
+    nav: ["全部", "今日特惠", "客户服务", "心愿单", "礼品卡", "开店"],
+    shopNow: "去逛逛", deals: "为你推荐", add: "加入购物车", results: "条结果：", of: "/",
     sortBy: "排序：", sorts: { featured: "综合", low: "价格从低到高", high: "价格从高到低", rating: "评分最高", new: "最新上架" }, brand: "品牌", price: "价格", prices: { u25: "¥175 以下", "25to50": "¥175 - ¥350", "50to100": "¥350 - ¥700", o100: "¥700 以上" },
-    reviewsH: "顾客评价", up: "及以上", delivery: "配送", freeShip: "免运费", avail: "库存", inStock: "有货", outStock: "暂时缺货。", clear: "清除", freeDel: "免费配送", delFee: "运费 ¥40", dlvDate: "12月17日 周四",
+    reviewsH: "顾客评价", up: "及以上", delivery: "配送", freeShip: "免运费", avail: "库存", inStock: "有货", outStock: "暂时缺货。", clear: "清除", freeDel: "免费配送", delFee: "运费 ¥40",
     color: "颜色", size: "尺码", qty: "数量", buyNow: "立即购买", about: "商品介绍", ratings: "条评分", visit: "访问", store: "店铺", seeReviews: "查看全部评价", topReviews: "热门评价",
     added: "已加入购物车", subtotal: "小计", goCart: "去购物车", proceed: "去结算", shoppingCart: "购物车", del: "删除", saveLater: "稍后购买", moveCart: "移回购物车", savedL: "稍后购买",
     emptyCart: "你的购物车是空的。", items: "件商品", item: "件商品", checkoutT: "结算", shipTo: "收货地址", change: "修改", payment: "付款方式", visa: "尾号 4242 的 Visa 卡", promoL: "礼品卡或优惠码", apply: "使用",
     promoBad: "你输入的优惠码无效。", promoOld: "此优惠已过期。", promoOk: "已使用优惠：", review: "确认商品和配送", choose: "选择配送方式：", standard: "免费标准配送", express: "加急配送", nextday: "次日达",
-    std: "12月21日 周一", exp: "12月17日 周四", nd: "明天（12月17日）上午10点前", place: "提交订单", orderSum: "订单摘要", itemsL: "商品：", shipping: "运费：", promoLine: "优惠：", total: "订单总额：",
+    place: "提交订单", orderSum: "订单摘要", itemsL: "商品：", shipping: "运费：", promoLine: "优惠：", total: "订单总额：",
     placed: "订单已提交，谢谢！", conf: "确认信息会发到你的邮箱。", orderNo: "订单号", arriving: "预计送达", keep: "继续购物", yourOrders: "我的订单", shipped: "已发货", delivered: "已送达",
     cookieT: "我们使用 Cookie 和类似工具来改善你的购物体验、提供服务、了解顾客如何使用我们的服务以便改进，并展示广告。", accept: "接受", decline: "拒绝", customize: "自定义 Cookie",
     nlT: "首单立减 10%", nlS: "订阅优选商城邮件，获取专属优惠。", nlE: "邮箱地址", nlB: "订阅", nlN: "不用了", nlDone: "谢谢！优惠码已发到你的邮箱。",
     lightning: "限时秒杀", endsIn: "距结束", ended: "秒杀已结束", claimed: "已抢", todays: "今日特惠", noRes: "没有找到相关商品。", added2: "已加入", saved: "已保存", inCart: "已在购物车", about1: "长效续航，快速充电", about2: "佩戴舒适，适合全天使用", about3: "一年有限保修" },
 };
 const T = D[K.lang] || D.en;
+const inDays = (n) => { const d = K.addDays(K.today, n); return K.zh ? `${K.md(d)} ${K.wd(d)}` : `${K.wd(d)}, ${K.md(d)}`; };
+Object.assign(T, { dlvDate: inDays(1), std: inDays(5), exp: inDays(1), nd: K.zh ? `明天（${K.md(K.addDays(K.today, 1))}）上午10点前` : `Tomorrow, ${K.md(K.addDays(K.today, 1))} by 10 AM` });
 document.body.innerHTML = document.body.innerHTML.replace(/__(\w+)__/g, (_, n) => K.icon(n, n === "cart" ? 30 : 20)).replace("${\"▾\"}", "▾");
-for (const k of ["dlv1", "dlv2", "hello", "acct", "ret", "ord"]) document.getElementById(k).textContent = T[k];
+for (const k of ["acct", "ret", "ord"]) document.getElementById(k).textContent = T[k];
 document.getElementById("catl").textContent = T.all;
 document.getElementById("cartl").textContent = T.cart;
 document.getElementById("sub").innerHTML = T.nav.map((n, i) => `<span data-r="nav_${i}" data-act="${i === 1 ? "deals" : "noop"}">${i === 0 ? "≡ " : ""}${n}</span>`).join("");
 const $ = (s) => document.querySelector(s);
 const S = { page: "home", query: "", filters: { brands: [], price: null, rating4: false, free: false, stock: false }, sort: "featured", product: null, color: null, size: null, qty: 1, cart: [], saved: [], promo: null, promoMsg: null,
   ship: "standard", order: null, orders: [], viewed: new Set(), added: new Set(), cookie: K.q.get("cookie") !== "0", modal: null, signup: null, panel: false, hero: 0, loading: false, buyNow: null, lineSeq: 1, dealEnd: Number(K.q.get("dealend") || 20) * 1000, dealDone: false };
-let P = [];
+let P = [], F = null;
 const prod = (id) => P.find((p) => p.id === id);
 const mny = (v) => K.money(v);
 const PRICE_BANDS = { u25: [0, 25], "25to50": [25, 50], "50to100": [50, 100], o100: [100, 1e9] };
 const band = (k) => (K.zh ? PRICE_BANDS[k].map((x) => x * 7) : PRICE_BANDS[k]);
-const DEAL = "p_hp_anker";
-const dealPrice = () => (K.zh ? 270 : 38.99);
+const dealPrice = () => F.deal[1];
 const dealOn = () => !S.dealDone && K.vt() < S.dealEnd;
 const priceOf = (p, deal) => (deal ? dealPrice() : p.price);
 const stars = (r) => "★".repeat(Math.round(r)) + "☆".repeat(5 - Math.round(r));
@@ -175,9 +176,9 @@ function results() {
 }
 function home() {
   const hs = ["linear-gradient(90deg,#f6d365,#fda085)", "linear-gradient(90deg,#a1c4fd,#c2e9fb)", "linear-gradient(90deg,#d4fc79,#96e6a1)"];
-  const tiles = Object.entries(T.cats).map(([k, name]) => { const p = P.find((x) => x.cat === k); return `<div class="tile" data-r="tile_${k}" data-act="searchFor" data-arg="${k}"><h4>${name}</h4>${img(p, 120, 50)}<div class="rc" style="margin-top:8px">${T.shopNow}</div></div>`; }).join("");
-  const picks = ["p_lamp_nimbus", "p_kt_breeze", "p_hp_anker", "p_backpack", "p_speaker", "p_watch", "p_mouse2", "p_cable_b"].map(prod);
-  return `<div class="hero" style="background:${hs[S.hero]}" data-r="hero"><button class="arr" style="left:8px" data-r="hero_prev" data-act="hero" data-arg="-1">${K.icon("left", 26)}</button>${T.heroes[S.hero]}<button class="arr" style="right:8px" data-r="hero_next" data-act="hero" data-arg="1">${K.icon("right", 26)}</button></div>
+  const tiles = F.tiles.map(([k, name]) => { const p = P.find((x) => x.cat === k); return `<div class="tile" data-r="tile_${k}" data-act="searchFor" data-arg="${k}"><h4>${name}</h4>${img(p, 120, 50)}<div class="rc" style="margin-top:8px">${T.shopNow}</div></div>`; }).join("");
+  const picks = F.picks.map(prod);
+  return `<div class="hero" style="background:${hs[S.hero]}" data-r="hero"><button class="arr" style="left:8px" data-r="hero_prev" data-act="hero" data-arg="-1">${K.icon("left", 26)}</button>${K.esc(F.heroes[S.hero])}<button class="arr" style="right:8px" data-r="hero_next" data-act="hero" data-arg="1">${K.icon("right", 26)}</button></div>
     <div class="tiles">${tiles}</div><div class="wrap" style="padding-top:0"><h3 style="margin:6px 0 10px">${T.deals}</h3><div class="grid">${picks.map(card).join("")}</div></div>`;
 }
 function searchPage() {
@@ -197,7 +198,7 @@ function searchPage() {
 }
 function productPage() {
   const p = prod(S.product);
-  const deal = p.id === DEAL && dealOn();
+  const deal = p.id === F.deal[0] && dealOn();
   return `<div class="wrap"><div class="pp"><div>${img(p, 320, 140)}<div class="row" style="gap:8px;margin-top:8px">${[0, 1, 2, 3].map((i) => `<div style="width:56px;border:1px solid ${i ? "#ddd" : "#e77600"};border-radius:4px;padding:2px;cursor:pointer" data-r="thumb_${i}">${img(p, 50, 22)}</div>`).join("")}</div></div>
     <div><h1 data-r="p_title">${K.esc(p.title)}</h1><div class="rc">${T.visit} ${K.esc(p.brand)} ${T.store}</div>
       <div style="margin:6px 0"><span>${p.rating}</span> <span class="stars">${stars(p.rating)}</span> <span class="rc" data-r="see_reviews" data-act="toReviews" style="cursor:pointer">${p.reviews.toLocaleString()} ${T.ratings}</span></div><hr style="border:0;border-top:1px solid #ddd">
@@ -236,7 +237,7 @@ function checkoutPage() {
   const t = totals(lines);
   const opt = (k, label, when, fee) => `<div class="radio2 ${S.ship === k ? "on" : ""}" data-r="ship_${k}" data-act="ship" data-arg="${k}"><span class="dot"></span><div><b style="color:#007600">${when}</b><div class="small">${label} — ${fee}</div></div></div>`;
   return `<div class="wrap"><h2 style="font-weight:400;margin:0 0 12px">${T.checkoutT} (${lines.reduce((a, l) => a + l.qty, 0)} ${T.items})</h2><div class="co"><div>
-    <div class="box"><h3>1 ${T.shipTo}</h3><div class="row"><span class="grow">${K.esc(K.me.name)}<br>${K.zh ? "上海市徐汇区天平路 88 号" : "500 Howard St, San Francisco, CA 94107"}</span><span class="rc" data-r="addr_change" style="cursor:pointer">${T.change}</span></div></div>
+    <div class="box"><h3>1 ${T.shipTo}</h3><div class="row"><span class="grow">${K.esc(K.me.name)}<br>${K.esc(F.street)}</span><span class="rc" data-r="addr_change" style="cursor:pointer">${T.change}</span></div></div>
     <div class="box" style="margin-top:12px"><h3>2 ${T.payment}</h3><div class="radio2 on" data-r="pay_visa"><span class="dot"></span><div>${K.icon("card", 18)} ${T.visa}</div></div>
       <div style="margin-top:12px"><div class="small"><b>${T.promoL}</b></div><div class="row" style="gap:8px;margin-top:4px;max-width:420px"><input class="field" id="promo" data-r="promo" autocomplete="off"><button class="btn" data-r="promo_apply" data-act="promo">${T.apply}</button></div>
       ${S.promoMsg ? `<div class="${S.promo ? "okm" : "err"}">${S.promoMsg}</div>` : ""}</div></div>
@@ -253,16 +254,16 @@ function donePage() {
     <div>${T.arriving}: <b>${o.ship === "express" ? T.exp : o.ship === "nextday" ? T.nd : T.std}</b></div><button class="ybtn" style="margin-top:14px" data-r="continue" data-act="home">${T.keep}</button></div></div>`;
 }
 function dealsPage() {
-  const p = prod(DEAL), on = dealOn();
+  const p = prod(F.deal[0]), on = dealOn();
   const left = Math.max(0, Math.ceil((S.dealEnd - K.vt()) / 1000));
-  const others = ["p_hp_sony2", "p_kt_goose", "p_lamp_arc", "p_shoe_cloud"].map(prod);
+  const others = F.others.map(prod);
   return `<div class="wrap"><h2 style="font-weight:400;margin:0 0 12px">${T.todays}</h2><div class="grid"><div class="card" data-r="deal_${p.id}">${img(p)}<span class="deal">${T.lightning}</span>
     <div class="t" data-r="title_${p.id}" data-act="product" data-arg="${p.id}">${K.esc(p.title)}</div><div>${priceHtml(on ? dealPrice() : p.price)} <span class="old">${mny(p.price)}</span></div>
     <div class="small">${on ? `${T.endsIn} <b id="dealt" style="color:#cc0c39">0:${String(left).padStart(2, "0")}</b> · 71% ${T.claimed}` : `<b style="color:#565959">${T.ended}</b>`}</div>
     ${on ? `<div><button class="ybtn" data-r="dadd_${p.id}" data-act="dealAdd">${T.add}</button></div>` : ""}</div>${others.map(card).join("")}</div></div>`;
 }
 function ordersPage() {
-  const rows = [...S.orders].reverse().map((o) => ({ no: o.number, st: T.shipped, items: o.items.map((l) => prod(l.id).title) })).concat([{ no: "MK-48213", st: T.shipped, items: [prod("p_speaker").title] }]);
+  const rows = [...S.orders].reverse().map((o) => ({ no: o.number, st: T.shipped, items: o.items.map((l) => prod(l.id).title) })).concat([{ no: "MK-48213", st: T.shipped, items: [prod(F.bought).title] }]);
   return `<div class="wrap"><h2 style="font-weight:400;margin:0 0 12px">${T.yourOrders}</h2>${rows.map((r) => `<div class="box" style="margin-bottom:10px" data-r="order_${r.no}"><div class="small muted">${T.orderNo} ${r.no} · ${r.st}</div>${r.items.map((t) => `<div>${K.esc(t)}</div>`).join("")}</div>`).join("")}</div>`;
 }
 function page() {
@@ -320,10 +321,10 @@ function newsletter() {
 const ACT = {
   home: () => go("home"),
   search: () => { const v = $("#search").value.trim(); if (v) go("search", () => { S.query = v; S.filters = { brands: [], price: null, rating4: false, free: false, stock: false }; S.sort = "featured"; }, 650); },
-  searchFor: (cat) => { const q = { headphones: "headphones", blender: K.zh ? "破壁机" : "blender", lamp: K.zh ? "台灯" : "lamp", shoes: K.zh ? "跑鞋" : "running shoes" }[cat]; $("#search").value = q; ACT.search(); },
+  searchFor: (cat) => { $("#search").value = F.tiles.find((t) => t[0] === cat)[2]; ACT.search(); },
   product: (id) => go("product", () => { S.product = id; S.color = null; S.size = null; S.qty = 1; S.viewed.add(id); }, 450),
   quickAdd: (id) => { const p = prod(id); if (p.colors.length || p.sizes.length) ACT.product(id); else addToCart(id); },
-  dealAdd: () => { if (dealOn()) addToCart(DEAL, { deal: true }); },
+  dealAdd: () => { if (dealOn()) addToCart(F.deal[0], { deal: true }); },
   filter: (k) => { S.filters[k] = !S.filters[k]; go("search", null, 400); },
   brand: (b) => { const f = S.filters.brands; S.filters.brands = f.includes(b) ? f.filter((x) => x !== b) : [...f, b]; go("search", null, 400); },
   price: (k) => { S.filters.price = S.filters.price === k ? null : k; go("search", null, 400); },
@@ -332,8 +333,8 @@ const ACT = {
   color: (c) => { S.color = c; render(); },
   size: (s) => { S.size = Number(s); render(); },
   qtyMenu: (_, e) => K.menu(e.target.closest("[data-act]"), [1, 2, 3, 4, 5].map((n) => ({ r: `pq_${n}`, label: String(n), check: S.qty === n, onClick: () => { S.qty = n; render(); } })), { r: "qty_menu" }),
-  addCart: () => { const p = prod(S.product); if (p.colors.length && !S.color) S.color = p.colors[0].id; if (p.sizes.length && !S.size) { K.snack(K.zh ? "请选择尺码" : "Please select a size"); render(); return; } addToCart(p.id, { color: S.color, size: S.size, qty: S.qty, deal: p.id === DEAL && dealOn() }); },
-  buyNow: () => { const p = prod(S.product); if (p.sizes.length && !S.size) { K.snack(K.zh ? "请选择尺码" : "Please select a size"); return; } S.buyNow = { line: "now", id: p.id, color: S.color || (p.colors[0] || {}).id || null, size: S.size, qty: S.qty, deal: p.id === DEAL && dealOn() }; go("checkout", () => { S.promo = null; S.promoMsg = null; }, 500); },
+  addCart: () => { const p = prod(S.product); if (p.colors.length && !S.color) S.color = p.colors[0].id; if (p.sizes.length && !S.size) { K.snack(K.zh ? "请选择尺码" : "Please select a size"); render(); return; } addToCart(p.id, { color: S.color, size: S.size, qty: S.qty, deal: p.id === F.deal[0] && dealOn() }); },
+  buyNow: () => { const p = prod(S.product); if (p.sizes.length && !S.size) { K.snack(K.zh ? "请选择尺码" : "Please select a size"); return; } S.buyNow = { line: "now", id: p.id, color: S.color || (p.colors[0] || {}).id || null, size: S.size, qty: S.qty, deal: p.id === F.deal[0] && dealOn() }; go("checkout", () => { S.promo = null; S.promoMsg = null; }, 500); },
   cart: () => go("cart", () => { S.buyNow = null; }),
   checkout: () => go("checkout", () => { S.buyNow = null; }, 500),
   closePanel: () => { S.panel = false; render(); },
@@ -380,9 +381,12 @@ K.state = () => ({
 K.api = { products: () => P };
 K.start(async () => {
   await K.people();
-  P = (await K.data("shop")).products;
+  const j = await K.data("shop");
+  P = j.products; F = j.front;
+  const first = K.zh ? K.me.name : K.me.name.split(" ")[0];
+  $("#dlv1").textContent = T.dlv1.replace("{n}", first); $("#hello").textContent = T.hello.replace("{n}", first); $("#dlv2").textContent = F.city;
   $("#search").placeholder = T.search;
-  if (K.q.get("cart") !== "0") { for (const id of ["p_coffee", "p_case", "p_mouse"]) S.cart.push({ line: `l${S.lineSeq++}`, id, color: null, size: null, qty: 1, deal: false }); }
+  if (K.q.get("cart") !== "0") { for (const id of F.cart) S.cart.push({ line: `l${S.lineSeq++}`, id, color: null, size: null, qty: 1, deal: false }); }
   const start = K.q.get("shoppage");
   if (start === "search") { S.page = "search"; S.query = K.q.get("shopq") || ""; $("#search").value = S.query; }
   else if (start === "product") { S.page = "product"; S.product = K.q.get("shopproduct"); S.viewed.add(S.product); }
