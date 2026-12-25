@@ -35,7 +35,7 @@ engine.stop()
 | `send` | A function that gets an action as soon as it is complete, while the model may still be speaking. If it returns `False`, the action didn't leave, and the model is told in the next second |
 | `step` | What the model wrote: `step.reply` has the thought, the action and the speech |
 
-`Service` holds the model, and each `Engine` on it is one session. For several sessions at once, make a `Service` with `sessions=2` or more and use each engine in a thread of its own. `Sampling` draws tokens at random instead of always taking the model's first choice.
+`Service` holds the model, and each `Engine` on it is one session. For [several sessions at once](#several-sessions-at-once), make a `Service` with `sessions=2` or more and use each engine in a thread of its own. `Sampling` draws tokens at random instead of always taking the model's first choice.
 
 ## What it does
 
@@ -72,15 +72,30 @@ With a trained model on 1280x720 desktops, an answer with an action took 270 ms 
 
 All this is on one RTX PRO 6000 GPU with 96 GB that did nothing else.
 
+### Several sessions at once
+
+**One GPU can work for six sessions in time.** We played recorded desktop tasks in real time, and no two sessions had the same task. A trained model decided what to do, and each action got its result a second later. The screens were scaled to 1920x1080, and about four in ten seconds brought a new one.
+
+| Sessions | Minutes | Answers | Median | 99% | Longest | Late |
+|---|---|---|---|---|---|---|
+| 2 | 2 | 229 | 31 | 422 | 479 | 0 |
+| 4 | 2 | 461 | 38 | 470 | 612 | 0 |
+| 6 | 2 | 678 | 118 | 635 | 746 | 0 |
+| 8 | 2 | 908 | 105 | 857 | 1,206 | 6 |
+| 6 | 10 | 3,451 | 76 | 638 | 833 | 0 |
+| 6 | 10 | 3,468 | 44 | 592 | 806 | 0 |
+
+With eight, five of the six late answers came in the first seven seconds. All sessions had just started, and their first actions came at the same time. So start several runs a few seconds apart.
+
 ## Memory
 
 | | GPU memory |
 |---|---|
 | One session with the whole context of 40,960 tokens | 34 GB |
+| Six sessions with the whole context | 64 GB |
 | One session with a window of 8,000 tokens | 24 GB |
-| Each further session with the whole context (calculated) | 6 GB |
 
-It doesn't grow. In the 45-minute run it was the same after 10 minutes and at the end.
+It doesn't grow with time. In the 45-minute run it was the same after 10 minutes and at the end. With six sessions, the part that reads the screens grew by 4 GB in the first ten minutes, whenever several screens came at the same moment, and by nothing in the ten minutes after. The 64 GB include that.
 
 ## Same answers as the reference
 
@@ -106,6 +121,5 @@ One of them starts the service with a LoRA that changes the model's first choice
 
 - **A connection to the macOS app.**
 - **Sessions longer than the context.** Without a window, a session ends when its context is full. How soon depends on the screens: after about six minutes with a new one every six seconds.
-- **How many sessions one GPU can serve in time.** Several work at once, but we haven't measured their speed.
 - **Units of another length.** SGLang-Omni only takes one second.
 - **A voice.** Speech comes out as text.
