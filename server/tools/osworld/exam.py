@@ -18,7 +18,7 @@ from desktops.episode import LIMIT_SECONDS, Agent, play
 from desktops.voice import Clip
 from sd_server import eventlog
 
-from .tasks import Copies, Task
+from .tasks import Task
 
 IMAGE = Path(__file__).parent / "checker"
 LOOK_SECONDS = 0.2
@@ -37,11 +37,11 @@ main.app.run(host='127.0.0.1', port=5000)
 class Exam:
     """What OSWorld's code reports while it works goes into the file `log`."""
 
-    def __init__(self, task: Task, desktop: Desktop, copies: Copies, log: str | Path):
+    def __init__(self, task: Task, desktop: Desktop, log: str | Path):
         self.desktop = desktop
         self._log = open(log, "x", encoding="utf-8")
         alone = [f for f in ISOLATION if not f.startswith("--network")]
-        mounts = {copies.code: "/osworld", copies.files: "/files", Path(__file__).parent / "examiner.py": "/tools/examiner.py"}
+        mounts = {task.copies.code: "/osworld", task.copies.files: "/files", Path(__file__).parent / "examiner.py": "/tools/examiner.py"}
         self._process = podman(
             "run", "--rm", "-i", "--pull", "never", "--log-driver", "none", f"--network=container:{desktop.name}", *alone, *LIMITS, "--tmpfs", "/tmp:rw,size=2g,mode=1777",
             *(arg for here, there in mounts.items() for arg in ("-v", f"{here}:{there}:ro")), image(IMAGE),
@@ -83,16 +83,17 @@ class Exam:
 
     @contextmanager
     def _server(self) -> Iterator[None]:
-        server = podman("exec", "-i", self.desktop.name, "python3", "-I", "-c", SERVER, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        server = podman("exec", "-i", "--workdir", "/home/user", self.desktop.name, "python3", "-I", "-c", SERVER,
+                        stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
             yield
         finally:
             server.communicate()
 
 
-def run(task: Task, copies: Copies, agent: Agent, path: str | Path, *, clips: Mapping[str, Clip] | None = None, limit: float = LIMIT_SECONDS) -> float:
+def run(task: Task, agent: Agent, path: str | Path, *, clips: Mapping[str, Clip] | None = None, limit: float = LIMIT_SECONDS) -> float:
     """Runs one episode, logs it in `path` and returns OSWorld's score. The rest is as for our own tasks."""
-    with Desktop(task.app) as desktop, Exam(task, desktop, copies, Path(path).with_suffix(".osworld.txt")) as exam:
+    with Desktop(task.app) as desktop, Exam(task, desktop, Path(path).with_suffix(".osworld.txt")) as exam:
         exam.set_up()
         play(task, desktop, agent, path, clips=clips, limit=limit)
         claims = eventlog.load(path).all("model.status")
