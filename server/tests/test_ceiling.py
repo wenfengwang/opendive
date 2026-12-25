@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from ceiling.__main__ import adapter, arguments, live, summarize
+from ceiling.__main__ import adapter, arguments, summarize
 from ceiling.cases import build, cases, fingerprint
 from ceiling.commands import decode, instruction
 from ceiling.inputs import LOCK, PRESET_CONDITION, PRESET_GENERATION, PRESETS, prepare, preset_speech, require_presets, speech
@@ -310,38 +310,6 @@ async def test_no_autostop_or_target_correction(tmp_path):
     assert row['steps'][0]['boxes_hit'] == []
 
 
-async def test_realtime_reuses_same_task_and_scorer(monkeypatch, tmp_path):
-    case = cases()[0]
-    ctx = SimpleNamespace(native=SimpleNamespace(config=lambda: 'native', last={'steps': [{'native': {'raw': 'private'}}]}))
-
-    async def run(actual, task, cfg, rep, work):
-        assert task is case.task and actual is ctx and cfg == 'native'
-        return dict(task=task.id, success=False, commands=[], duration_after_speech_s=12., config={'max_after_speech': 25})
-
-    monkeypatch.setattr('closed_loop.session.run_episode', run)
-    row = await live(ctx, case, tmp_path, tmp_path)
-    assert row['stop'] == 'no_response' and row['timing'] == ctx.native.last
-    assert 'private' not in (tmp_path / 'episode.json').read_text()
-    assert summarize([row])['full']['success']['k'] == 0
-
-
-@pytest.mark.parametrize('success,unflagged', [(55, 41), (49, 31)])
-def test_live_legacy_counts_are_not_recovery_evidence(success, unflagged):
-    command = dict(command={'type': 'computer.click'}, grade='wrong', reason='after_done', status='succeeded', gate=None,
-                   captured=1, started=1, finished=2)
-    dropped = dict(command, gate='stale', status='skipped')
-    rows = [dict(group='full', success=i < success, wall_s=3, stop='deadline', timing={'steps': [{'t': 2}, {'t': 3}]},
-                 commands=[command if unflagged <= i < success else dropped]) for i in range(100)]
-    result = summarize(rows)['full']
-    assert result['success']['k'] == success and result['success']['n'] == 100
-    observed = result['live_observations']
-    assert observed['success_without_recorded_wrong_after_done']['k'] == unflagged
-    assert observed['executed_wrong_after_done']['k'] == success - unflagged
-    assert observed['recovery_unknown'] == 100 and 'outcomes' not in result
-    rows[0]['commands'] = [dict(command, status='', finished=None)]
-    assert summarize(rows)['full']['live_observations']['unknown_execution'] == 1
-
-
 def test_private_roots_and_reservations(tmp_path):
     boundary = Boundary([])
     boundary.count = 116
@@ -387,7 +355,7 @@ def test_preset_explicit_selection(tmp_path):
     flag = ['--preset-index-sha256', 'a' * 64]
     audio = ['--audio', 'a']
     assert arguments([*common, '--arm', 'check', *audio]).preset_index_sha256 is None
-    for arm in ('check', 'audio', 'live'):
+    for arm in ('check', 'audio'):
         opts = [] if arm == 'check' else ['--out', 'o', '--model', str(tmp_path), '--model-version', 'v', '--gpu-use', 'shared']
         assert arguments([*common, '--arm', arm, *opts, *audio, *flag]).preset_index_sha256 == flag[1]
     for invalid in [['check', *flag], ['check', *audio, flag[0], 'bad'], ['preflight', *audio, *flag]]:

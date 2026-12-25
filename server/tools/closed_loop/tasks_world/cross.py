@@ -366,7 +366,7 @@ def _(lg: L):
 @spec("long_docs", "10+", ("long", "docs", "dialog", "click_type"))
 def _(lg: L):
     parts = [Goal(lambda o: norm(docs.DC(o)["title"]) == norm(lg("Launch plan v2", "上线计划第二版")), lambda o: (fill(o, "docs.title", docs.DC(o)["titleText"], lg("Launch plan v2", "上线计划第二版")) or [Key(("enter",))])),
-             docs.replaced(lg("Acme", "艾克美"), lg("Contoso", "康拓"), 4),
+             docs.replaced(lg, lg("Acme", "艾克美"), lg("Contoso", "康拓")),
              Goal(lambda o: any(c["id"] == "c1" and c["resolved"] for c in docs.DC(o)["comments"]), lambda o: docs.closed(o) or [Click(("docs.c_resolve_c1",))]),
              Goal(docs.shared(lg, "tom", "editor").done, lambda o: (docs.closed(o) if docs.DC(o).get("dialog") != "share" else None) or docs.shared(lg, "tom", "editor").step(o))]
     return dict(app="docs", params=dict(docpop="off"), **session(parts, [lg("Rename the doc to Launch plan v2.", "把文档改名为上线计划第二版。"), lg("Replace Acme with Contoso everywhere.", "把所有的艾克美替换成康拓。"),

@@ -195,11 +195,10 @@ Raw results are in `<workspace>/net/mac/run3/` (report.json, client log, server 
 
 1. **Network and authorization:** Use only the isolated network provided in advance by the administrator and GPU resources authorized for use. Before deployment, confirm approval for the access required by HTTPS signaling and WebRTC media. If the prerequisites are not met, ask the administrator to handle them rather than changing firewall rules yourself.
 2. **Deployment:** Follow the [deployment instructions](../../server/tools/deploy/README.md) to verify the administrator-provided host, region, media port range, and service permissions. Deploy only within the authorized scope.
-3. **Backend settings:** New machines default to `--backend protocol`, which sends no actions. Running the native model requires GPU dependencies in the service's Python environment and explicit selection of a trusted local model and training export. See the [deployment instructions](../../server/tools/deploy/README.md).
-4. **Concurrency limit:** The native service runs only one session at a time per process. At capacity, an old session that has received no audio for over 5 s yields its slot so the client can reconnect after changing networks.
-5. **Model ports:** The model runs inside the `sd_server` process. No additional model port needs to be opened.
-6. **Region:** The example GPU machine is in the Netherlands. The measured round trip was about 90 ms from US East and about 140 ms from US West. Each action step adds one round trip (half for the image upload and half for the command download). For US users, use the same GPU model in the central US or a GPU in the eastern US.
-7. **Shutdown:** After using the GPU machine, stop it with `net.sh down`. Its public IP will change on the next boot. The client needs the new address from `net.sh url` (a fixed address requires reserving a static IP or using a domain, subject to separate approval).
+3. **Backend settings:** `sd_server` has no model and sends no actions. That is enough to test the network.
+4. **Concurrency limit:** `--max-sessions` sets how many sessions a process runs at once. At capacity, an old session that has received no audio for over 5 s yields its slot so the client can reconnect after changing networks.
+5. **Region:** The example GPU machine is in the Netherlands. The measured round trip was about 90 ms from US East and about 140 ms from US West. Each action step adds one round trip (half for the image upload and half for the command download). For US users, use the same GPU model in the central US or a GPU in the eastern US.
+6. **Shutdown:** After using the GPU machine, stop it with `net.sh down`. Its public IP will change on the next boot. The client needs the new address from `net.sh url` (a fixed address requires reserving a static IP or using a domain, subject to separate approval).
 
 ## 9. Machines and firewall rules
 

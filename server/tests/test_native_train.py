@@ -6,8 +6,8 @@ import numpy as np
 import pytest
 
 from sd_server.native.format import IGNORE, Codec, Settings
-from sd_server.native.session_file import read
-from sd_server.native.train import GROUPS, Example, batch, begin, groups, load, plan, rate, split, write_session
+from sd_server.native.session_file import Session, Source, StoredUnit, read
+from sd_server.native.train import GROUPS, Example, batch, begin, groups, length, load, plan, rate, share, split, write_session
 from test_native_format import ByteTokenizer
 
 EXAMPLES = Path(__file__).parents[2] / "docs" / "design" / "session-file"
@@ -21,6 +21,22 @@ def test_every_pass_takes_each_session_once_in_an_order_of_its_own():
     assert list(first) != list(second)
     assert np.array_equal(np.concatenate(plan(20, 2, 8, seed=1)), [*first, *second])
     assert not np.array_equal(np.concatenate(plan(20, 2, 8, seed=2)), [*first, *second])
+
+
+def test_the_cards_share_an_update_evenly():
+    lengths = [900, 400, 7000, 900, 400, 3000, 2500, 900]
+    shares = share(lengths, 2)
+    assert sorted(k for mine in shares for k in mine) == list(range(8))
+    assert [sum(lengths[k] for k in mine) for mine in shares] == [7900, 8100]
+    assert share(lengths[:1], 2) == [[0], []]
+    assert sorted(share(lengths, 1)[0]) == list(range(8))
+
+
+def test_a_length_counts_every_screen_that_is_sent():
+    picture, wait = StoredUnit(screen="screens/a.png"), StoredUnit()
+    session = Session("a", "train", (Source("a", "1", "MIT"),), "a.wav", (picture, *[wait] * 10, StoredUnit(screen="screens/b.png")))
+    assert length(session, Settings(max_views=9)) == 12 * 13 + 3 * 9 * 66
+    assert length(session, Settings(max_views=1)) == 12 * 13 + 3 * 66
 
 
 def test_sessions_that_go_together_fit_with_their_padding():
@@ -40,7 +56,7 @@ def test_the_learning_rate_rises_then_falls_to_the_floor():
 def test_the_log_counts_each_learned_token_in_its_group():
     codec = Codec(ByteTokenizer(), Settings(max_output=400, max_speech=100))
     session = next(read(EXAMPLES / "train.jsonl"))
-    spans, labels = write_session(session, EXAMPLES, codec, lambda path: (path.name, "tile"))
+    spans, labels = write_session(session, EXAMPLES, codec, lambda path: ((path.name,), ("tile",)))
     text = defaultdict(list)
     for label, group in zip(labels, groups(codec, spans), strict=True):
         if label != IGNORE:

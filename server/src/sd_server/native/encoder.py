@@ -16,11 +16,12 @@ SECOND = 50  # positions of one second in the sound encoder, before pooling
 MEMORY = 29  # after this many seconds the sound encoder forgets everything and starts again
 
 
-def cut(picture: Path, image_processor, max_views: int) -> tuple[np.ndarray, ...]:
-    """The overview and its tiles as patches: (rows, columns, 14, 14, 3) for each view."""
+def cut(picture: Path, image_processor, max_views: int) -> tuple[tuple[np.ndarray, ...], ...]:
+    """The views of a Unit. Each view is an array of patches: (rows, columns, 14, 14, 3)."""
     with Image.open(picture) as image:
-        views = image_processor.get_sliced_images(image.convert("RGB"), max(1, max_views - 1))
-    return tuple(np.asarray(view).reshape(view.height // PATCH, PATCH, view.width // PATCH, PATCH, 3).swapaxes(1, 2) for view in views)
+        overview, tiles, _ = image_processor.slice_image(image.convert("RGB"), max(1, max_views - 1))
+    return tuple(tuple(np.asarray(view).reshape(view.height // PATCH, PATCH, view.width // PATCH, PATCH, 3).swapaxes(1, 2) for view in row)
+                 for row in ([overview], *tiles))
 
 
 def spectrogram(sound: np.ndarray, processor) -> np.ndarray:
@@ -39,11 +40,12 @@ def spectrogram(sound: np.ndarray, processor) -> np.ndarray:
 
 
 def encode_pictures(model, patches, sizes):
-    """(views, 64, width) for patches of (views, longest view, 14, 14, 3). sizes has the rows and columns of each view."""
+    """(views, 64, width) for patches of (views, longest view or more, 14, 14, 3). sizes has the rows and columns of each view."""
     import torch
     from torch.nn.functional import scaled_dot_product_attention
 
     vision = model.vpm
+    patches = patches[:, :sizes.prod(1).max()]
     pixels = patches.permute(0, 4, 2, 1, 3).flatten(3)
     pixels = ((pixels.float() / 255 - 0.5) / 0.5).to(vision.dtype)
     there = torch.arange(patches.shape[1], device=patches.device) < sizes.prod(1, keepdim=True)

@@ -1,0 +1,50 @@
+{"n": 1, "part": "windows", "image": "20240824_043356_before_screenshot_sub0.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 2, "part": "windows", "image": "20240822_174428_before_screenshot.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 3, "part": "windows", "image": "20240823_055541_before_screenshot.png", "legible": true, "verdict": "right", "note": "the box is the whole row, with a plus button at its end"}
+{"n": 4, "part": "windows", "image": "20240822_161913_before_screenshot_sub0.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 5, "part": "windows", "image": "20240823_072456_before_screenshot_sub1.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 6, "part": "windows", "image": "20240822_011732_before_screenshot.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 7, "part": "windows", "image": "20240822_020337_before_screenshot.png", "legible": true, "verdict": "right", "note": "the edge of the window cuts the link in half; the centre is just inside"}
+{"n": 8, "part": "windows", "image": "20240827_133623_before_screenshot.png", "legible": true, "verdict": "right", "note": "an icon that shows its meaning"}
+{"n": 9, "part": "windows", "image": "20240824_023307_before_screenshot.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 10, "part": "windows", "image": "20240827_040431_before_screenshot.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 11, "part": "windows", "image": "20240823_140124_before_screenshot.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 12, "part": "windows", "image": "20240822_172145_before_screenshot_sub2.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 13, "part": "windows", "image": "20240823_131112_before_screenshot_sub2.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 14, "part": "windows", "image": "20240823_033450_before_screenshot.png", "legible": true, "verdict": "wrong", "note": "the box is the whole line, so its centre is on blank space behind the words; a click there may still open the link"}
+{"n": 15, "part": "windows", "image": "20240828_140415_before_screenshot_sub0.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 16, "part": "windows", "image": "20240823_005142_before_screenshot.png", "legible": true, "verdict": "right", "note": "an icon that shows its meaning"}
+{"n": 17, "part": "windows", "image": "20240823_132012_before_screenshot.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 18, "part": "windows", "image": "20240823_141726_before_screenshot_sub3.png", "legible": true, "verdict": "wrong", "note": "an internal name on a strip of an empty table; there is nothing to click"}
+{"n": 19, "part": "windows", "image": "20240822_160822_before_screenshot_sub0.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 20, "part": "windows", "image": "20240822_190825_before_screenshot_sub1.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 21, "part": "windows", "image": "20240822_161104_before_screenshot.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 22, "part": "windows", "image": "20240827_160221_before_screenshot_sub1.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 23, "part": "windows", "image": "20240827_145450_before_screenshot.png", "legible": true, "verdict": "vague", "note": "the entry in the side list; the heading of the page has the same name"}
+{"n": 24, "part": "windows", "image": "20240822_160037_before_screenshot.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 25, "part": "windows", "image": "20240822_185125_before_screenshot.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 26, "part": "macos", "image": "20240905_155035_screenshot_sub1.png", "legible": true, "verdict": "right", "note": "a heading, not a control"}
+{"n": 27, "part": "macos", "image": "20240904_140131_screenshot_sub2.png", "legible": true, "verdict": "right", "note": "the label carries a stray zero"}
+{"n": 28, "part": "macos", "image": "20240904_182632_screenshot_sub2.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 29, "part": "macos", "image": "20240905_145007_screenshot_sub0.png", "legible": true, "verdict": "right", "note": "the box is the label, not the choice beside it"}
+{"n": 30, "part": "macos", "image": "20240904_171155_screenshot.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 31, "part": "macos", "image": "20240905_133312_screenshot.png", "legible": true, "verdict": "right", "note": "the value in the field"}
+{"n": 32, "part": "macos", "image": "20240905_151846_screenshot.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 33, "part": "macos", "image": "20240904_184338_screenshot.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 34, "part": "macos", "image": "20240905_150405_screenshot.png", "legible": true, "verdict": "right", "note": "a line of explanation, not a control"}
+{"n": 35, "part": "macos", "image": "20240904_182433_screenshot.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 36, "part": "macos", "image": "20240904_140803_screenshot_sub0.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 37, "part": "macos", "image": "20240905_110501_screenshot_sub1.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 38, "part": "macos", "image": "20240905_114705_screenshot_sub1.png", "legible": true, "verdict": "right", "note": "the label of the button"}
+{"n": 39, "part": "macos", "image": "20240905_143739_screenshot_sub0.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 40, "part": "macos", "image": "20240905_150025_screenshot_sub0.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 41, "part": "macos", "image": "20240905_151548_screenshot.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 42, "part": "macos", "image": "20240905_150300_screenshot_sub2.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 43, "part": "macos", "image": "20240905_110501_screenshot_sub1.png", "legible": true, "verdict": "vague", "note": "two entries in the form have this name"}
+{"n": 44, "part": "macos", "image": "20240904_170256_screenshot_sub0.png", "legible": true, "verdict": "vague", "note": "the entry in the side list has the same name as the field"}
+{"n": 45, "part": "macos", "image": "20240905_113459_screenshot_sub1.png", "legible": true, "verdict": "right", "note": "the label of the button"}
+{"n": 46, "part": "macos", "image": "20240904_171213_screenshot_sub0.png", "legible": true, "verdict": "right", "note": "a heading, not a control"}
+{"n": 47, "part": "macos", "image": "20240905_145016_screenshot.png", "legible": true, "verdict": "right", "note": ""}
+{"n": 48, "part": "macos", "image": "20240904_140202_screenshot_sub2.png", "legible": true, "verdict": "right", "note": "the label carries a stray zero; the same view of the same program as number 27"}
+{"n": 49, "part": "macos", "image": "20240905_140420_screenshot.png", "legible": true, "verdict": "right", "note": "a heading, not a control"}
+{"n": 50, "part": "macos", "image": "20240904_154245_screenshot_sub2.png", "legible": true, "verdict": "right", "note": ""}

@@ -146,10 +146,6 @@ def episode_config(driver: str, params: Params, temperature: float = 0.2, unit_s
                    cascade: dict | None = None) -> Config:
     span = params.duration + 2.5
     common = {"max_after_speech": span, "quiet": span + 10, "no_response": span, "unit_seconds": unit_seconds, **(waits or {})}
-    if driver == "native":
-        if task_prompt:
-            raise ValueError("native S1 takes only the spoken instruction")
-        return Config(backend=driver, prompt="", **common)
     if driver == "scripted":
         return Config(backend="scripted", scripted={"latency": 0.0, "jitter": 0.0, "idle": "wait 30"}, **common)
     extra = TASK_PROMPT if task_prompt else ""

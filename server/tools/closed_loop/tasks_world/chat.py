@@ -13,7 +13,7 @@ def conv_of(lg: L, mid: str) -> str:
 
 
 def opened(cid: str) -> Goal:
-    return Goal(lambda o: CH(o)["active"] == cid, in_app("chat", lambda o: [Click((f"chat.conv_{cid}",))]))
+    return Goal(lambda o: CH(o)["active"] == cid and not CH(o)["sent"], in_app("chat", lambda o: [Click((f"chat.conv_{cid}",))]))
 
 
 def shown(o: Obs, cid: str, mid: str) -> list[Action] | None:
