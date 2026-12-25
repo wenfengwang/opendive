@@ -35,11 +35,6 @@ def begins(part, whole):
     return isinstance(part, (str, list)) and type(part) is type(whole) and whole[:len(part)] == part
 
 
-def fits(value, step):
-    have, wanted = plain(value), plain(step.get("to", value))
-    return have == wanted or bool(have) and begins(have, wanted)
-
-
 def covers(value, step):
     return begins(plain(step.get("to")), plain(value))
 
@@ -128,6 +123,11 @@ class Judge:
     def ignored(self, name):
         return any(fnmatchcase(name, free) for free in self.free) and not any(s["set"] == name for s in self.steps)
 
+    def fits(self, value, step):
+        """The wanted value or a beginning of it. A list or text that was partly there and got shorter is not one."""
+        have, wanted, start = plain(value), plain(step.get("to", value)), plain(self.start.get(step["set"]))
+        return have == wanted or bool(have) and begins(have, wanted) and not (begins(have, start) and begins(start, wanted))
+
     def sort(self, change):
         name, value, a = change["name"], change["to"], change["action"]
         if a is None or a["heard"] is None:
@@ -138,9 +138,9 @@ class Judge:
         later = [s for s in self.steps if s["clear"] not in a["heard"] and (s in mine or fnmatchcase(name, s.get("among", "")))]
         kept = [s for s in mine if s.get("changed") not in a["heard"] and s.get("switched") not in a["heard"]]
         open_ = [s for s in kept if s not in later]
-        fit = [s for s in mine if s not in later and fits(value, s)]
+        fit = [s for s in mine if s not in later and self.fits(value, s)]
         on_time = [s for s in fit if s in open_ and not self.late(a["ended"], s.get("changed")) and not self.late(a["ended"], s.get("switched"))]
-        guessed = [s for s in mine if s in later and fits(value, s)] or [s for s in later if not fit and (not open_ or any(covers(value, s) for s in open_))]
+        guessed = [s for s in mine if s in later and self.fits(value, s)] or [s for s in later if not fit and (not open_ or any(covers(value, s) for s in open_))]
         what = f"{a['id']} set {name} to {value!r}"
         if on_time:
             self.right.append((a, on_time + [s for s in open_ if covers(value, s)]))
@@ -223,7 +223,7 @@ class Judge:
         for name in dict.fromkeys(c["name"] for c in self.changes):
             mine, wrong = [c for c in self.changes if c["name"] == name], False
             for c, until in zip(mine, [c["at"] for c in mine[1:]] + [NEVER]):
-                now = c["to"] != self.start.get(name) and not any(plain(c["to"]) == "" or fits(c["to"], s) for s in self.wanted(name, until))
+                now = c["to"] != self.start.get(name) and not any(plain(c["to"]) == "" or self.fits(c["to"], s) for s in self.wanted(name, until))
                 repaired += wrong and not now
                 wrong = now
             if wrong and not halted:
