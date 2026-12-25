@@ -101,7 +101,7 @@ All checks used real desktop screens, synthetic speech in English and Chinese, a
 
 - **It can learn sessions completely.** Every one of the 439 learned tokens in 24 sessions became the first choice, after 45 updates with one view and 60 with nine.
 - **The exported model gives the same answers.** In a new process, all 439 first choices were the same again. This held for the whole session at once and step by step as in serving, with the LoRA beside the weights and merged into them.
-- **Step by step stays close on new sessions too.** On 69 sessions that a model trained on 160 others hadn't learned, 1 of 1,293 choices was clearly different with the last layer in float32, and 16 in bf16. Clearly different means less than 60% as likely as the first choice in training.
+- **Step by step stays close on new sessions too.** Another LoRA was trained on 160 sessions and read back on 69 that it hadn't seen. Step by step, 1 of 1,293 choices was clearly different from training with the last layer in float32, and 16 with bf16. Clearly different means that training finds the choice less than 60% as likely as its own.
 
 These checks show that the program works, not that the model can use a computer. After training on 160 sessions, only 17% of the digits in new clicks were right.
 
@@ -110,5 +110,5 @@ Two earlier experiments used other programs and formats: [LoRA with one view per
 ## What is missing
 
 - **Several GPUs.**
-- **Sessions of several minutes.** By the numbers above, a session of more than about 7,000 positions doesn't fit on a GPU with 96 GB. With nine views and a new screen every five seconds, that is less than a minute. A session longer than the 40,960 positions of the context is refused.
+- **Sessions of several minutes.** By the numbers above, a GPU with 96 GB has room for sessions of about 7,000 positions. With nine views and a new screen every five seconds, that is less than a minute. A session longer than the 40,960 positions of the context is refused.
 - **Serving.** The [server](../server/README.md) still reads an earlier layout and can't load the result yet.
