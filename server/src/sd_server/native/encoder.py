@@ -1,0 +1,83 @@
+"""The frozen picture and sound encoders of the base model, run on many sessions at once.
+
+The vectors are the ones the base model's live session computes second by second, up to rounding.
+"""
+
+from collections.abc import Sequence
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+
+PATCH = 14
+LEAD = 560  # the live session puts this many zero samples before the recording
+MEL_FRAMES = 104  # one second and the overlap for its convolutions. The first second has 102
+SECOND = 50  # positions of one second in the sound encoder, before pooling
+MEMORY = 29  # after this many seconds the sound encoder forgets everything and starts again
+
+
+def cut(picture: Path, image_processor, max_views: int) -> tuple[np.ndarray, ...]:
+    """The overview and its tiles as patches: (rows, columns, 14, 14, 3) for each view."""
+    with Image.open(picture) as image:
+        views = image_processor.get_sliced_images(image.convert("RGB"), max(1, max_views - 1))
+    return tuple(np.asarray(view).reshape(view.height // PATCH, PATCH, view.width // PATCH, PATCH, 3).swapaxes(1, 2) for view in views)
+
+
+def spectrogram(sound: np.ndarray, processor) -> np.ndarray:
+    """(seconds, 80, 104) for (seconds, 16000) samples. Each second is scaled by what was heard up to then."""
+    processor.set_streaming_mode(mode="exact", chunk_ms=1000, first_chunk_ms=1035, cnn_redundancy_ms=20,
+                                 enable_sliding_window=True, slide_trigger_seconds=30.0, slide_stride_seconds=10.0)
+    processor.reset_streaming()
+    samples = np.concatenate([np.zeros(LEAD, np.float32), sound.reshape(-1)])
+    out, start = np.zeros((len(sound), 80, MEL_FRAMES), np.float32), 0
+    for k in range(len(sound)):
+        end = start + processor.get_streaming_chunk_size()
+        mel, _ = processor.process_audio_streaming(samples[start:end])
+        out[k, :, :mel.shape[-1]] = mel[0]
+        start = end
+    return out
+
+
+def encode_pictures(model, patches, sizes):
+    """(views, 64, width) for patches of (views, longest view, 14, 14, 3). sizes has the rows and columns of each view."""
+    import torch
+    from torch.nn.functional import scaled_dot_product_attention
+
+    vision = model.vpm
+    pixels = patches.permute(0, 4, 2, 1, 3).flatten(3)
+    pixels = ((pixels.float() / 255 - 0.5) / 0.5).to(vision.dtype)
+    there = torch.arange(patches.shape[1], device=patches.device) < sizes.prod(1, keepdim=True)
+    x = vision.embeddings(pixel_values=pixels, patch_attention_mask=there[:, None], tgt_sizes=sizes)
+    mask = None if there.all() else there[:, None, None]
+    for layer in vision.encoder.layers:
+        attention, y = layer.self_attn, layer.layer_norm1(x)
+        q, k, v = (project(y).unflatten(-1, (attention.num_heads, -1)).transpose(1, 2)
+                   for project in (attention.q_proj, attention.k_proj, attention.v_proj))
+        x = x + attention.out_proj(scaled_dot_product_attention(q, k, v, attn_mask=mask).transpose(1, 2).flatten(2))
+        x = x + layer.mlp(layer.layer_norm2(x))
+    return model.resampler(vision.post_layernorm(x), sizes)
+
+
+def encode_sound(model, mel, seconds: Sequence[int]):
+    """(all seconds, 10, width) for mel of (all seconds, 80, 104). seconds has the length of each session, in order."""
+    import torch
+    from torch.nn.functional import gelu
+
+    encoder, device = model.apm, mel.device
+    x = gelu(encoder.conv2(gelu(encoder.conv1(mel.to(encoder.dtype)))))
+    first = torch.tensor([k == 0 for n in seconds for k in range(n)], device=device)
+    x = torch.where(first[:, None, None], x[..., :SECOND], x[..., 1:SECOND + 1]).transpose(1, 2)
+
+    place = torch.tensor([k % MEMORY for n in seconds for k in range(n)], device=device)
+    row = (place == 0).cumsum(0) - 1
+    rows = x.new_zeros(int(row[-1]) + 1, int(place.max()) + 1, *x.shape[1:])
+    rows[row, place] = x
+    x = rows.flatten(1, 2)
+    x = x + encoder.embed_positions.weight[:x.shape[1]]
+    second = torch.arange(x.shape[1], device=device) // SECOND
+    mask = (second[:, None] >= second)[None, None]
+    for layer in encoder.layers:
+        x = layer(x, mask, layer_head_mask=None)[0]
+    x = model.audio_projection_layer(encoder.layer_norm(x))
+    x = model.audio_avg_pooler(x.transpose(1, 2)).transpose(1, 2)
+    return x.unflatten(1, (rows.shape[1], -1))[row, place]

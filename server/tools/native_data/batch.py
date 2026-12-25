@@ -21,9 +21,9 @@ from native_data.duplex_dev import duplex_scene
 from native_data.episode import dump, require, samples
 from native_data.feedback_pairs import feedback_scene
 from native_data.isolation import Boundary, Excluded
+from native_data.recordings import read_steps
 from native_data.script import scenario
 from native_data.sound import bank_for, clips_for, synthesize
-from native_train.data import read_steps
 
 TRAIN_PAIRS = {"feedback_pairs": feedback_scene, "focus_pairs": focus_pairs.focus_scene, "clarify_pairs": clarify_pairs.clarify_scene}
 GROUPS = {"focus_pairs": focus_pairs, "clarify_pairs": clarify_pairs}

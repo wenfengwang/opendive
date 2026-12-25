@@ -14,8 +14,8 @@ from native_data.episode import WAIT, dump, rows
 from native_data.focus_pairs import CASES, TACTICS, check_recording, focus_scene
 from native_data.isolation import KOKORO_BY_ID, Boundary, Excluded, signature
 from native_data.overlap import coverage
+from native_data.recordings import read_steps
 from native_data.sound import CheckedClips
-from native_train.data import read_steps
 from route_c import gen
 from test_native_cues import markers
 from test_native_partition import example, options
