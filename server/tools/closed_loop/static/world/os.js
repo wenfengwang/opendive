@@ -13,6 +13,7 @@
     { id: "drive", icon: "cloud", color: "#f29900", name: { en: "Drive", zh: "云盘" } },
     { id: "settings", icon: "settings", color: "#5f6368", name: { en: "Settings", zh: "设置" } },
   ];
+  history.replaceState(null, "", location.pathname);
   const only = q.get("apps") ? q.get("apps").split(",") : APPS.map((a) => a.id);
   const OS = window.OS = {
     lang, sid, apps: APPS, frames: {}, active: q.get("app") || "mail", notes: [], log: [], closed: [], center: false, grid: false, clicks: [], badges: {}, clip: "",
@@ -42,9 +43,14 @@
   const win = (id) => { const f = OS.frames[id]; return f && f.contentWindow && f.contentWindow.K ? f.contentWindow : null; };
   OS.emit = (type, data) => { for (const id of Object.keys(OS.frames)) { const w = win(id); if (w) w.K._emit(type, data); } OS.report(); };
   OS.setPref = (key, value) => { OS.prefs[key] = value; document.body.classList.toggle("dark", !!OS.prefs.dark); OS.emit("prefs", { ...OS.prefs }); drawBar(); };
+  OS.late = () => (Math.random() < Number(q.get("late") || 0) ? 1000 + 8000 * Math.random() : 0);
+  const open = { [OS.active]: 0 };
+  const cover = () => { $("#opening").hidden = open[OS.active] <= OS.vt(); };
   OS.activate = (id, data) => {
     if (!OS.frames[id]) return;
     OS.active = id;
+    if (!(id in open)) { open[id] = OS.vt() + OS.late(); setTimer(open[id], () => { cover(); OS.report(); }); }
+    cover();
     OS.grid = false;
     for (const [k, f] of Object.entries(OS.frames)) f.classList.toggle("on", k === id);
     const w = win(id);
@@ -140,10 +146,11 @@
     if (r - l < 2 || bt - t < 2) return null;
     return [l + fx, t + fy, r - l, bt - t, (l + r) / 2, (t + bt) / 2];
   };
-  let covered = [];
+  let covered = [], unseen = [];
   const rects = () => {
     const out = {};
     covered = [];
+    unseen = [];
     document.querySelectorAll("#bar [data-r], #desk > div:not(#apps) [data-r]").forEach((el) => {
       const b = box(el, 0, 0);
       if (b && inside(el, document.elementFromPoint(b[4], b[5]))) out[el.dataset.r] = b.slice(0, 4).map(Math.round);
@@ -158,7 +165,10 @@
         const top = document.elementFromPoint(b[4] + fb.left, b[5] + fb.top);
         if (top !== f) { if (top && top.closest("#toasts")) covered.push(name); return; }
         const hit = w.document.elementFromPoint(b[4], b[5]);
-        if (inside(el, hit)) out[name] = b.slice(0, 4).map(Math.round);
+        if (inside(el, hit)) {
+          out[name] = b.slice(0, 4).map(Math.round);
+          if (!el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) unseen.push(name);
+        }
         else if (hit && hit.closest("[data-blocker]") && !el.closest("[data-blocker]")) covered.push(name);
       });
     }
@@ -195,6 +205,7 @@
     try { state = collect(); } catch (e) { console.error(e); return; }
     const r = rects();
     state.os.covered = covered;
+    state.os.unseen = unseen;
     const body = JSON.stringify({ state: { ...state, clicks: OS.clicks }, rects: r, vt: OS.vt(), t: Date.now() / 1000,
       geom: { sx: screenX, sy: screenY, ow: outerWidth, oh: outerHeight, iw: innerWidth, ih: innerHeight } });
     const key = body.replace(/"vt":[^,]*,"t":[^,]*,/, "");

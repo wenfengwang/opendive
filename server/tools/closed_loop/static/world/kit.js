@@ -12,7 +12,7 @@
   K.at = (vt, fn) => { timers.push({ vt, fn }); };
   K.after = (ms, fn) => K.at(K.vt() + ms, fn);
   K.lag = (ms) => ms * K.lagx;
-  K.wait = (ms) => new Promise((resolve) => K.after(K.lag(ms), resolve));
+  K.wait = (ms) => new Promise((resolve) => K.after(K.lag(ms) + (OS ? OS.late() : 0), resolve));
   setInterval(() => {
     const now = K.vt();
     const due = timers.filter((t) => t.vt <= now).sort((a, b) => a.vt - b.vt);
