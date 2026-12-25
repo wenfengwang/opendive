@@ -487,8 +487,8 @@ K.state = () => {
     pop: S.pop && { kind: S.pop.kind, iid: S.pop.iid || null, date: S.pop.date || null, start: S.pop.start || null, title: $("#qc_title") ? $("#qc_title").value : null },
     editor: E && { id: E.id, series: E.series, title: $("#ed_title") ? $("#ed_title").value : E.title, date: E.date, start: E.start, end: E.end, allDay: E.allDay, location: $("#ed_location") ? $("#ed_location").value : E.location,
       guests: [...E.guests], notify: E.notify, desc: $("#ed_desc") ? $("#ed_desc").value : E.desc, typed: $("#ed_guest") ? $("#ed_guest").value : "", ac: [...E.ac] },
-    rec: S.rec, drag: S.drag ? S.drag.iid : null, over: S.over, search: S.search,
-    events: instances().map((e) => ({ id: e.iid, series: e.series, title: e.title, date: e.date, start: e.start, end: e.end, allDay: e.allDay, cal: e.cal, location: e.location, guests: e.guests, rsvp: e.rsvp, notify: e.notify })),
+    rec: S.rec, drag: S.drag ? S.drag.iid : null, over: S.over, search: S.search, qtext: $("#search").value,
+    events: instances().map((e) => ({ id: e.iid, series: e.series, title: e.title, date: e.date, start: e.start, end: e.end, allDay: e.allDay, cal: e.cal, location: e.location, guests: e.guests, rsvp: e.rsvp, notify: e.notify, desc: e.desc })),
   };
 };
 K.on("activate", (d) => {

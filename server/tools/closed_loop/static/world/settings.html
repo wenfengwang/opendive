@@ -84,7 +84,7 @@ const T = D[K.lang] || D.en;
 const $ = (s) => document.querySelector(s);
 const NAV = [["wifi", "wifi", "#1a73e8"], ["bluetooth", "bluetooth", "#1a73e8"], ["network", "globe", "#1a73e8"], null, ["notifications", "bell", "#e53935"], ["sound", "volume", "#e53935"], ["focus", "moon", "#5e35b1"], null,
   ["general", "settings", "#757575"], ["appearance", "eye", "#212121"], ["displays", "sun", "#1a73e8"], ["battery", "battery", "#43a047"], ["privacy", "shield", "#1a73e8"], ["keyboard", "keyboard", "#757575"], ["datetime", "clock", "#757575"]];
-const APPS = [["mail", "Mail", "邮件"], ["calendar", "Calendar", "日历"], ["chat", "Chat", "聊天"], ["shop", "Marketly", "优选商城"], ["docs", "Docs", "文档"], ["drive", "Drive", "云盘"]];
+const APPS = [["mail", "Mail", "邮件"], ["calendar", "Calendar", "日历"], ["chat", "Chat", "聊天"], ["shop", "Marketly", "优选商城"], ["docs", "Docs", "文档"], ["drive", "Drive", "云盘"]].filter(([id]) => K.has(id));
 let C = null, NETS = [], OTHER = [];
 const LANGS = [["ja", "Japanese", "日语"], ["ko", "Korean", "韩语"], ["fr", "French", "法语"], ["de", "German", "德语"], ["es", "Spanish", "西班牙语"], ["it", "Italian", "意大利语"], ["ru", "Russian", "俄语"]];
 const LOCAPPS = [["weather", "Weather", "天气"], ["maps", "Maps", "地图"], ["calendar", "Calendar", "日历"], ["camera", "Camera Pro", "专业相机"], ["ride", "Rideshare", "打车"]];

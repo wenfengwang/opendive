@@ -29,6 +29,7 @@
   K.badge = (n) => OS && OS.badge(K.app, n);
   K.copy = (text) => { if (OS) OS.clip = text; };
   K.open = (app, data) => OS && OS.activate(app, data);
+  K.has = (id) => !OS || id in OS.frames;
   K.peer = (id) => { const f = OS && OS.frames[id]; const k = f && f.contentWindow && f.contentWindow.K; return k && k.ready ? k : null; };
   K.people = async () => { const j = await K.data("people"); K.me = j.me; K.ppl = j.people; return j; };
   K.person = (id) => (K.ppl || []).find((p) => p.id === id || p.email === id || p.name === id);
