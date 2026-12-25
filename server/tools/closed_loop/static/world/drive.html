@@ -169,7 +169,7 @@ function openItem(id) {
   const pv = $("#preview");
   pv.hidden = false;
   pv.innerHTML = `<div class="ph2"><button class="ib" data-r="pv_close" data-act="closePreview">${K.icon("back", 20)}</button>${ficon(f)}<b class="grow">${K.esc(f.name)}</b><button class="ib" data-r="pv_download" data-act="noop">${K.icon("download", 20)}</button><button class="ib" data-r="pv_more" data-act="noop">${K.icon("morev", 20)}</button></div>
-    <div class="bd" data-r="pv_body"><div style="width:560px;height:380px;border-radius:6px;background:${f.kind === "image" ? "linear-gradient(160deg,#7fb3d5,#2e86c1 45%,#1d8348 46%,#145a32)" : "#fff"};color:#333;padding:30px">${f.kind === "image" ? "" : `<h2>${K.esc(f.name)}</h2><div class="skel"></div><div class="skel" style="width:70%"></div><div class="skel"></div>`}</div></div>`;
+    <div class="bd" data-r="pv_body"><div style="width:560px;height:380px;border-radius:6px;background:${f.kind === "image" ? "linear-gradient(160deg,#7fb3d5,#2e86c1 45%,#1d8348 46%,#145a32)" : "#fff"};color:#333;padding:30px">${f.kind === "image" ? "" : `<h2>${K.esc(f.name)}</h2><div class="greek"></div><div class="greek" style="width:70%"></div><div class="greek"></div>`}</div></div>`;
   K.report();
 }
 function moveDialog(id) {
