@@ -1,0 +1,857 @@
+{"lang": "en", "split": "train", "other": "Did you grab your umbrella before leaving?", "aside": "No, I left it on the hook."}
+{"lang": "en", "split": "train", "other": "Your jacket looks great today.", "aside": "Thanks, it keeps me warm."}
+{"lang": "en", "split": "train", "other": "It's pouring outside, right?", "aside": "Yep, total downpour."}
+{"lang": "en", "split": "train", "other": "Leave the jacket here if you want.", "aside": "I'll just wear it."}
+{"lang": "en", "split": "train", "other": "Why do you always forget your stuff?", "aside": "I don't, I just misplaced it."}
+{"lang": "en", "split": "train", "other": "Hey, watch your elbow.", "aside": "Sorry, my bad."}
+{"lang": "en", "split": "train", "other": "Someone left a package at the door.", "aside": "I'll get it right now."}
+{"lang": "en", "split": "train", "other": "Did you see the package?", "aside": "No, what is it?"}
+{"lang": "en", "split": "train", "other": "A package is waiting for you.", "aside": "Really? Thanks for telling me."}
+{"lang": "en", "split": "train", "other": "Why is there a package?", "aside": "I ordered some books."}
+{"lang": "en", "split": "train", "other": "The package is right there.", "aside": "I see it, thanks."}
+{"lang": "en", "split": "train", "other": "Hey, look at that package.", "aside": "Is it for me?"}
+{"lang": "en", "split": "train", "other": "When are we leaving?", "aside": "Soon, I promise."}
+{"lang": "en", "split": "train", "other": "I said, are you ready to go home?", "aside": "Give me two more minutes."}
+{"lang": "en", "split": "train", "other": "This better be good.", "aside": "Why?"}
+{"lang": "en", "split": "train", "other": "Come on, let's go.", "aside": "Okay."}
+{"lang": "en", "split": "train", "other": "You've been at this forever.", "aside": "Just finishing up."}
+{"lang": "en", "split": "train", "other": "Is the bus late today?", "aside": "Looks like it again."}
+{"lang": "en", "split": "train", "other": "Train's faster, you know.", "aside": "Yeah, but more expensive."}
+{"lang": "en", "split": "train", "other": "Ugh, the train is crowded.", "aside": "Same here every day."}
+{"lang": "en", "split": "train", "other": "Think I'll take the train.", "aside": "Good call, I guess."}
+{"lang": "en", "split": "train", "other": "Why does the bus always stop?", "aside": "It's just how it works."}
+{"lang": "en", "split": "train", "other": "Bus or train for you?", "aside": "Definitely the train."}
+{"lang": "en", "split": "train", "other": "Jacket or umbrella?", "aside": "Definitely an umbrella today."}
+{"lang": "en", "split": "train", "other": "You look like you need a jacket.", "aside": "I have one in my bag."}
+{"lang": "en", "split": "train", "other": "Is that rain gear?", "aside": "Yep, heavy rain expected later."}
+{"lang": "en", "split": "train", "other": "Please don't open your umbrella inside.", "aside": "Sorry, I won't."}
+{"lang": "en", "split": "train", "other": "My jacket is so cold.", "aside": "Try zipping it up fully."}
+{"lang": "en", "split": "train", "other": "Forgot my umbrella again, classic me.", "aside": "Hope it stops soon."}
+{"lang": "en", "split": "test", "other": "Is that meeting room booked yet?", "aside": "No, I haven't checked."}
+{"lang": "en", "split": "test", "other": "Stop hogging the meeting room!", "aside": "I am not."}
+{"lang": "en", "split": "test", "other": "Why is the meeting room empty?", "aside": "Maybe they canceled it."}
+{"lang": "en", "split": "test", "other": "You’re thinking about the meeting room?", "aside": "Yes, and coffee."}
+{"lang": "en", "split": "test", "other": "I hate that meeting room smell.", "aside": "Tell me about it."}
+{"lang": "en", "split": "test", "other": "Can I borrow the meeting room?", "aside": "It’s free now."}
+{"lang": "en", "split": "train", "other": "You look exhausted, kid.", "aside": "Just a long day."}
+{"lang": "en", "split": "train", "other": "Is something wrong with you?", "aside": "Nope, just tired."}
+{"lang": "en", "split": "train", "other": "Feeling sick or just lazy?", "aside": "Definitely just tired today."}
+{"lang": "en", "split": "train", "other": "Wow, you look terrible.", "aside": "Thanks for noticing."}
+{"lang": "en", "split": "train", "other": "Why so pale out there?", "aside": "Might be coming down."}
+{"lang": "en", "split": "train", "other": "Need help or just resting?", "aside": "Just resting now."}
+{"lang": "en", "split": "train", "other": "Is that chair comfy?", "aside": "Yeah, it’s great."}
+{"lang": "en", "split": "train", "other": "You’ve been sitting there for hours.", "aside": "Just one more bit."}
+{"lang": "en", "split": "train", "other": "Move over, let me sit.", "aside": "Almost done, promise."}
+{"lang": "en", "split": "train", "other": "Does this seat hurt your back?", "aside": "Nah, it’s fine."}
+{"lang": "en", "split": "train", "other": "Swap with me, I’m bored.", "aside": "Can’t right now."}
+{"lang": "en", "split": "train", "other": "Coffee break?", "aside": "Tea, thanks."}
+{"lang": "en", "split": "train", "other": "Do you need coffee or tea?", "aside": "Just water, please."}
+{"lang": "en", "split": "train", "other": "I brewed too much coffee.", "aside": "Can I have some?"}
+{"lang": "en", "split": "train", "other": "Tea is too weak for me.", "aside": "I prefer it mild."}
+{"lang": "en", "split": "train", "other": "Why are you drinking tea?", "aside": "It keeps me calm."}
+{"lang": "en", "split": "train", "other": "Stop complaining about the tea!", "aside": "It's actually quite nice."}
+{"lang": "en", "split": "train", "other": "Going home yet?", "aside": "Not yet."}
+{"lang": "en", "split": "train", "other": "I am so tired of this place.", "aside": "Me too."}
+{"lang": "en", "split": "train", "other": "Do we have to go home?", "aside": "Yes, we do."}
+{"lang": "en", "split": "train", "other": "Look at that clock!", "aside": "It’s barely moving."}
+{"lang": "en", "split": "train", "other": "Can we eat dinner soon?", "aside": "Soon."}
+{"lang": "en", "split": "train", "other": "This is taking forever, seriously.", "aside": "Five more minutes."}
+{"lang": "en", "split": "train", "other": "Is the heating on too high?", "aside": "Yes, it is quite warm."}
+{"lang": "en", "split": "train", "other": "Can you close that drafty window?", "aside": "Sure, give me a sec."}
+{"lang": "en", "split": "train", "other": "Why is the window open?", "aside": "I needed some fresh air."}
+{"lang": "en", "split": "train", "other": "The heater is making a noise.", "aside": "Yeah, it rattles a lot."}
+{"lang": "en", "split": "train", "other": "Mind if I shut the window?", "aside": "Go ahead, thanks."}
+{"lang": "en", "split": "test", "other": "What are you eating later?", "aside": "Leftovers. Simple."}
+{"lang": "en", "split": "test", "other": "I’m starving. Can we eat?", "aside": "Not yet, wait."}
+{"lang": "en", "split": "test", "other": "Pizza sounds amazing right now.", "aside": "Totally agree."}
+{"lang": "en", "split": "test", "other": "Why are you so quiet?", "aside": "Just thinking."}
+{"lang": "en", "split": "test", "other": "Is that tuna for lunch?", "aside": "Yes, it is."}
+{"lang": "en", "split": "train", "other": "Is that seat taken?", "aside": "No, go ahead."}
+{"lang": "en", "split": "train", "other": "Could I borrow this chair?", "aside": "Sure, just for a sec."}
+{"lang": "en", "split": "train", "other": "This seat is wobbly.", "aside": "Yeah, it’s broken."}
+{"lang": "en", "split": "train", "other": "Mind if I sit here?", "aside": "Not at all."}
+{"lang": "en", "split": "train", "other": "That chair looks comfy.", "aside": "It’s the best one."}
+{"lang": "en", "split": "train", "other": "Is anyone using that seat?", "aside": "No, it’s free."}
+{"lang": "en", "split": "train", "other": "Can we go home now?", "aside": "Just five more minutes."}
+{"lang": "en", "split": "train", "other": "I’m hungry, let’s eat.", "aside": "After this, I promise."}
+{"lang": "en", "split": "train", "other": "You’re ignoring me again.", "aside": "Shh, almost done here."}
+{"lang": "en", "split": "train", "other": "Why are you working?", "aside": "Gotta finish this, please."}
+{"lang": "en", "split": "train", "other": "Is it time yet?", "aside": "Not yet, sorry."}
+{"lang": "en", "split": "train", "other": "It’s my birthday, do you mind?", "aside": "Not at all. Happy birthday."}
+{"lang": "en", "split": "train", "other": "Happy birthday! Are you busy?", "aside": "Yes, work. Later?"}
+{"lang": "en", "split": "train", "other": "Can we talk about your birthday?", "aside": "Now isn't good."}
+{"lang": "en", "split": "train", "other": "I thought your birthday was today?", "aside": "No, next week."}
+{"lang": "en", "split": "train", "other": "Happy birthday! When’s the party?", "aside": "Saturday. You coming?"}
+{"lang": "en", "split": "train", "other": "Your birthday? I forgot completely.", "aside": "It’s okay."}
+{"lang": "en", "split": "train", "other": "Is it going to rain?", "aside": "Looks like it later."}
+{"lang": "en", "split": "train", "other": "Finally some sunshine out there!", "aside": "Tell me about it."}
+{"lang": "en", "split": "train", "other": "My knees are killing me.", "aside": "Rain coming in soon."}
+{"lang": "en", "split": "train", "other": "Remember that storm last week?", "aside": "Yeah, total nightmare."}
+{"lang": "en", "split": "train", "other": "Should we go for a walk?", "aside": "Only if it stops."}
+{"lang": "en", "split": "train", "other": "Why is it so cold?", "aside": "Winter isn't done yet."}
+{"lang": "en", "split": "train", "other": "Hungry yet?", "aside": "Starving. Let's eat."}
+{"lang": "en", "split": "train", "other": "I ordered pizza.", "aside": "Really? With pepperoni?"}
+{"lang": "en", "split": "train", "other": "That smell is awful.", "aside": "It’s garlic bread."}
+{"lang": "en", "split": "train", "other": "Are we eating out?", "aside": "No, leftovers again."}
+{"lang": "en", "split": "train", "other": "Stop drooling over that.", "aside": "Sorry, I'm just hungry."}
+{"lang": "en", "split": "train", "other": "I wish it was Friday.", "aside": "Me too. Dinner time soon."}
+{"lang": "en", "split": "test", "other": "Let's get pizza.", "aside": "Sounds great to me."}
+{"lang": "en", "split": "test", "other": "Do you want a salad instead?", "aside": "No way."}
+{"lang": "en", "split": "test", "other": "I hate waiting for food.", "aside": "Same here."}
+{"lang": "en", "split": "train", "other": "What are you having for dinner?", "aside": "Just some pasta."}
+{"lang": "en", "split": "train", "other": "Dinner plans yet?", "aside": "Nope, starving."}
+{"lang": "en", "split": "train", "other": "I hope you like pizza tonight.", "aside": "Why do you ask?"}
+{"lang": "en", "split": "train", "other": "Ugh, cooking dinner is so exhausting.", "aside": "Tell me about it."}
+{"lang": "en", "split": "train", "other": "Did you hear about the free dinner?", "aside": "Which one?"}
+{"lang": "en", "split": "train", "other": "Dinner sounds amazing right now.", "aside": "Me too."}
+{"lang": "en", "split": "train", "other": "Dinner's ready, stop staring at that thing.", "aside": "I am coming right now."}
+{"lang": "en", "split": "train", "other": "Are you even hungry?", "aside": "Starving, just one more minute."}
+{"lang": "en", "split": "train", "other": "I saved your plate.", "aside": "Thanks, be there soon."}
+{"lang": "en", "split": "train", "other": "What is for dinner?", "aside": "Leftovers. Are you mad?"}
+{"lang": "en", "split": "train", "other": "Did you wash your hands?", "aside": "Yes, I promise."}
+{"lang": "en", "split": "train", "other": "Five minutes then we eat.", "aside": "Okay, I hear you."}
+{"lang": "en", "split": "train", "other": "I need coffee badly.", "aside": "Me too. Let’s go."}
+{"lang": "en", "split": "train", "other": "Tea or coffee?", "aside": "Tea is fine."}
+{"lang": "en", "split": "train", "other": "You look tired. Coffee?", "aside": "Yes, please. Black."}
+{"lang": "en", "split": "train", "other": "Do you want coffee?", "aside": "No, I'm okay."}
+{"lang": "en", "split": "train", "other": "Strong coffee fixes everything.", "aside": "Tea is better for me."}
+{"lang": "en", "split": "train", "other": "Is it going to rain today?", "aside": "I hope not."}
+{"lang": "en", "split": "train", "other": "Wow, it’s freezing out there!", "aside": "I know, right?"}
+{"lang": "en", "split": "train", "other": "Why is the sky so gray?", "aside": "Clouds, obviously."}
+{"lang": "en", "split": "train", "other": "I wish it would stop raining!", "aside": "Me too."}
+{"lang": "en", "split": "train", "other": "Did you see that lightning bolt?", "aside": "Whoa, yes!"}
+{"lang": "en", "split": "train", "other": "It’s way too hot for spring.", "aside": "Tell me about it."}
+{"lang": "en", "split": "train", "other": "Bus or train?", "aside": "Definitely train."}
+{"lang": "en", "split": "train", "other": "The bus is way faster today.", "aside": "Really? I thought it was stuck."}
+{"lang": "en", "split": "train", "other": "I hate the bus schedule.", "aside": "Same. Trains are so more reliable."}
+{"lang": "en", "split": "train", "other": "Did you catch the last train?", "aside": "Nope, missed it by seconds."}
+{"lang": "en", "split": "train", "other": "Bus driver was in a rush.", "aside": "Scary. I’ll stick to the train."}
+{"lang": "en", "split": "train", "other": "Why pay for the bus?", "aside": "It’s cheaper than driving."}
+{"lang": "en", "split": "test", "other": "Weekend plans? Mine are just sleeping.", "aside": "Same. Total rest mode."}
+{"lang": "en", "split": "test", "other": "Doing anything fun this weekend?", "aside": "Honestly? Nothing at all."}
+{"lang": "en", "split": "test", "other": "I hope your weekend is better.", "aside": "Thanks, yours too!"}
+{"lang": "en", "split": "test", "other": "Weekends are too short, right?", "aside": "Way too short."}
+{"lang": "en", "split": "test", "other": "Please tell me you have plans.", "aside": "My plans involve couch."}
+{"lang": "en", "split": "test", "other": "Any big adventures this weekend?", "aside": "Yes, staring at ceiling."}
+{"lang": "en", "split": "train", "other": "Is that turkey or chicken?", "aside": "Chicken."}
+{"lang": "en", "split": "train", "other": "Smells like burnt toast.", "aside": "Sorry, dinner's ready soon."}
+{"lang": "en", "split": "train", "other": "Did you save me some pie?", "aside": "Just for you."}
+{"lang": "en", "split": "train", "other": "Hurry up, I'm starving.", "aside": "Five more minutes."}
+{"lang": "en", "split": "train", "other": "Looks delicious, can I taste?", "aside": "No, not yet."}
+{"lang": "en", "split": "train", "other": "Everything okay with your food?", "aside": "Perfect, thank you."}
+{"lang": "en", "split": "train", "other": "Bus is late again.", "aside": "I know, terrible."}
+{"lang": "en", "split": "train", "other": "Do you think the train will be faster today?", "aside": "Maybe, if it runs on time."}
+{"lang": "en", "split": "train", "other": "Ugh, missed the bus.", "aside": "Oh no."}
+{"lang": "en", "split": "train", "other": "Taking the train costs more though.", "aside": "True, but it is quicker."}
+{"lang": "en", "split": "train", "other": "Why take the bus when you can walk?", "aside": "I hate walking in rain."}
+{"lang": "en", "split": "train", "other": "That bus driver drives like a maniac.", "aside": "Tell me about it."}
+{"lang": "en", "split": "train", "other": "Is this seat taken?", "aside": "No, go ahead."}
+{"lang": "en", "split": "train", "other": "Could you move your bag?", "aside": "Sure, sorry."}
+{"lang": "en", "split": "train", "other": "Wow, that chair looks comfy.", "aside": "It is, really."}
+{"lang": "en", "split": "train", "other": "Do you mind if I sit?", "aside": "Not at all."}
+{"lang": "en", "split": "train", "other": "Ouch, this seat hurts my back.", "aside": "Mine too."}
+{"lang": "en", "split": "train", "other": "Is there an empty chair anywhere?", "aside": "There is one over there."}
+{"lang": "en", "split": "train", "other": "Is that chair comfortable?", "aside": "Actually, it’s quite nice."}
+{"lang": "en", "split": "train", "other": "My back hurts from this seat.", "aside": "Me too."}
+{"lang": "en", "split": "train", "other": "Why is the chair so loud?", "aside": "It squeaks every time I move."}
+{"lang": "en", "split": "train", "other": "Can you pass me that cushion?", "aside": "Sure, here you go."}
+{"lang": "en", "split": "train", "other": "I wish I had that seat.", "aside": "It’s free after five."}
+{"lang": "en", "split": "train", "other": "Does this chair swivel easily?", "aside": "Pretty much."}
+{"lang": "en", "split": "train", "other": "Is it that loud?", "aside": "Sorry, I'll turn it down."}
+{"lang": "en", "split": "train", "other": "Why is it making that noise?", "aside": "I forgot to mute it."}
+{"lang": "en", "split": "train", "other": "You're being really annoying right now.", "aside": "I can step outside if you want."}
+{"lang": "en", "split": "train", "other": "Can you be quieter?", "aside": "Shh, I'm concentrating."}
+{"lang": "en", "split": "test", "other": "I’m grabbing a salad.", "aside": "Save me a seat?"}
+{"lang": "en", "split": "test", "other": "Lunch is too expensive here.", "aside": "Tell me about it."}
+{"lang": "en", "split": "test", "other": "Do you want to grab lunch together?", "aside": "Sure, where are we going?"}
+{"lang": "en", "split": "test", "other": "Is lunch break over soon?", "aside": "Five more minutes."}
+{"lang": "en", "split": "test", "other": "I forgot to eat lunch.", "aside": "That was yesterday, right?"}
+{"lang": "en", "split": "train", "other": "Hail? Really? In July?", "aside": "Nope, just rain today."}
+{"lang": "en", "split": "train", "other": "I hate this humidity.", "aside": "Same here. Sticking."}
+{"lang": "en", "split": "train", "other": "Is it going to snow?", "aside": "Doubt it. Too warm."}
+{"lang": "en", "split": "train", "other": "Sun’s out, burn’s out.", "aside": "Tell me about it."}
+{"lang": "en", "split": "train", "other": "Wait, is that wind?", "aside": "Yeah. Breezy."}
+{"lang": "en", "split": "train", "other": "Forecast said clear skies.", "aside": "Yeah, right. Classic lie."}
+{"lang": "en", "split": "train", "other": "You look dead. Need coffee?", "aside": "Just need more time."}
+{"lang": "en", "split": "train", "other": "Is that the flu?", "aside": "No, just lack of sleep."}
+{"lang": "en", "split": "train", "other": "Why are you groaning?", "aside": "My back kills me."}
+{"lang": "en", "split": "train", "other": "Feeling rough today?", "aside": "Yeah, a bit."}
+{"lang": "en", "split": "train", "other": "Stop faking being sick.", "aside": "I am really sick."}
+{"lang": "en", "split": "train", "other": "You seem off your game.", "aside": "Headache, really bad."}
+{"lang": "en", "split": "train", "other": "Do you have an extra pen?", "aside": "No, sorry. I ran out."}
+{"lang": "en", "split": "train", "other": "Can I borrow your charger?", "aside": "Wait, let me check the bag."}
+{"lang": "en", "split": "train", "other": "My battery is dying fast.", "aside": "Here, take this cable."}
+{"lang": "en", "split": "train", "other": "You look like you need a pen.", "aside": "Why? Do you have one?"}
+{"lang": "en", "split": "train", "other": "Hey, lend me a pen please.", "aside": "Sure, right here."}
+{"lang": "en", "split": "train", "other": "I forgot my charger completely.", "aside": "Use mine for five mins."}
+{"lang": "en", "split": "train", "other": "Is it freezing out there?", "aside": "Window’s stuck shut."}
+{"lang": "en", "split": "train", "other": "Can we turn up the heat?", "aside": "No control over it."}
+{"lang": "en", "split": "train", "other": "Shut that window, it’s drafty!", "aside": "I can’t reach it."}
+{"lang": "en", "split": "train", "other": "Heating’s blowing cold air.", "aside": "Mine’s fine here."}
+{"lang": "en", "split": "train", "other": "Could you check the thermostat?", "aside": "Not mine to fix."}
+{"lang": "en", "split": "train", "other": "Need a refill? I can make some coffee.", "aside": "Just tea, thanks. Black is fine."}
+{"lang": "en", "split": "train", "other": "Does this place serve decent coffee?", "aside": "It’s terrible, really. Try the tea instead."}
+{"lang": "en", "split": "train", "other": "I’m running on my third coffee already.", "aside": "Same here. Can’t function without it."}
+{"lang": "en", "split": "train", "other": "Is it coffee or tea time yet?", "aside": "Now. I need caffeine immediately."}
+{"lang": "en", "split": "train", "other": "Why do people drink so much coffee?", "aside": "It’s an addiction. Tea is better."}
+{"lang": "en", "split": "train", "other": "Make me some tea. You’re already up.", "aside": "No, I’m busy. Do it yourself."}
+{"lang": "en", "split": "test", "other": "Is it too early for lunch yet?", "aside": "Soon. I am starving."}
+{"lang": "en", "split": "test", "other": "I made too much pasta.", "aside": "Save me some?"}
+{"lang": "en", "split": "test", "other": "Ugh, I forgot to buy milk.", "aside": "Darn. That sucks."}
+{"lang": "en", "split": "test", "other": "I’m thinking tacos for lunch.", "aside": "Sounds perfect to me."}
+{"lang": "en", "split": "test", "other": "Did you eat yet?", "aside": "Not yet. How about you?"}
+{"lang": "en", "split": "train", "other": "You got a delivery here.", "aside": "Thanks, I'll be there soon."}
+{"lang": "en", "split": "train", "other": "Sign here for the parcel.", "aside": "Can you wait just one?"}
+{"lang": "en", "split": "train", "other": "Is this yours? It's big.", "aside": "Yes, thank you very much."}
+{"lang": "en", "split": "train", "other": "I've got a heavy box.", "aside": "Put it down, no rush."}
+{"lang": "en", "split": "train", "other": "Hey, got a moment?", "aside": "Just one second, sorry."}
+{"lang": "en", "split": "train", "other": "Did you take the jacket?", "aside": "Nope, just the umbrella."}
+{"lang": "en", "split": "train", "other": "It’s pouring outside.", "aside": "I have the umbrella."}
+{"lang": "en", "split": "train", "other": "Why no jacket?", "aside": "It’s too warm."}
+{"lang": "en", "split": "train", "other": "Umbrella is better than a jacket.", "aside": "Agreed, no joke."}
+{"lang": "en", "split": "train", "other": "Is that your new jacket?", "aside": "Yeah, it's quite warm."}
+{"lang": "en", "split": "train", "other": "Don't forget the umbrella outside.", "aside": "It's fine, look."}
+{"lang": "en", "split": "train", "other": "Hey, where did you get that jacket?", "aside": "Oh, I found it."}
+{"lang": "en", "split": "train", "other": "Why are you holding the umbrella?", "aside": "It's sunny, just kidding."}
+{"lang": "en", "split": "train", "other": "You left your jacket again.", "aside": "Sorry, I'll grab it."}
+{"lang": "en", "split": "train", "other": "Nice jacket, is it waterproof?", "aside": "No, don't get wet."}
+{"lang": "en", "split": "train", "other": "Got an extra pen?", "aside": "Yes, here you go."}
+{"lang": "en", "split": "train", "other": "Please lend me a charger.", "aside": "Sorry, I use mine."}
+{"lang": "en", "split": "train", "other": "Can I borrow a pen?", "aside": "Sure, take this one."}
+{"lang": "en", "split": "train", "other": "Hey, do you have a charger?", "aside": "Nope, ask Sarah."}
+{"lang": "en", "split": "train", "other": "Your charger looks new.", "aside": "Thanks, it is."}
+{"lang": "en", "split": "train", "other": "Mind if I take your pen?", "aside": "Go ahead, no worries."}
+{"lang": "en", "split": "train", "other": "Heading home soon?", "aside": "Almost done."}
+{"lang": "en", "split": "train", "other": "I wish I was off too.", "aside": "Me too."}
+{"lang": "en", "split": "train", "other": "Traffic on the way out?", "aside": "Probably terrible."}
+{"lang": "en", "split": "train", "other": "Same old, same old.", "aside": "Yeah, exactly."}
+{"lang": "en", "split": "train", "other": "Can't wait to be home.", "aside": "Me either."}
+{"lang": "en", "split": "train", "other": "What time do you finish?", "aside": "In a bit."}
+{"lang": "en", "split": "test", "other": "Do you have any plans for the weekend?", "aside": "Just resting at home."}
+{"lang": "en", "split": "test", "other": "I hope you're not working this weekend.", "aside": "Definitely not. I'm off."}
+{"lang": "en", "split": "test", "other": "Any big adventures coming up for the weekend?", "aside": "Nope, just sleeping in."}
+{"lang": "en", "split": "test", "other": "Why are you still here this weekend?", "aside": "I have to finish this report."}
+{"lang": "en", "split": "test", "other": "Please tell me you’re doing something fun.", "aside": "Watching movies. Nothing exciting."}
+{"lang": "en", "split": "test", "other": "Did you buy tickets for the game?", "aside": "Yes. See you there."}
+{"lang": "en", "split": "train", "other": "Bus or train to downtown?", "aside": "Train. Always faster."}
+{"lang": "en", "split": "train", "other": "I hate waiting for the bus.", "aside": "Yeah, take the train instead."}
+{"lang": "en", "split": "train", "other": "Do you think we'll miss it?", "aside": "No, plenty of time."}
+{"lang": "en", "split": "train", "other": "Why are we still here?", "aside": "The bus is late."}
+{"lang": "en", "split": "train", "other": "Train seats are so uncomfortable.", "aside": "True, but it's quicker."}
+{"lang": "en", "split": "train", "other": "Bus fare went up again?", "aside": "Yup, terrible."}
+{"lang": "en", "split": "train", "other": "Is your phone ringing?", "aside": "No, it’s not mine."}
+{"lang": "en", "split": "train", "other": "Can you check whose that is?", "aside": "I can't. Not my ring."}
+{"lang": "en", "split": "train", "other": "Shh! Someone’s calling over here.", "aside": "That sounds like yours."}
+{"lang": "en", "split": "train", "other": "Oh, is that your mobile?", "aside": "Must be yours, really."}
+{"lang": "en", "split": "train", "other": "Why is it buzzing so much?", "aside": "Not me. Check your pocket."}
+{"lang": "en", "split": "train", "other": "Pick it up, please!", "aside": "Why me? It’s yours."}
+{"lang": "en", "split": "train", "other": "Is that your phone ringing?", "aside": "Yes, it’s mine."}
+{"lang": "en", "split": "train", "other": "Your phone is very loud.", "aside": "Sorry about that."}
+{"lang": "en", "split": "train", "other": "Who is calling you right now?", "aside": "My mom probably."}
+{"lang": "en", "split": "train", "other": "Did you hear that?", "aside": "Yeah, let me check."}
+{"lang": "en", "split": "train", "other": "I think your phone is vibrating.", "aside": "Oh, my bad."}
+{"lang": "en", "split": "train", "other": "Is that heating broken?", "aside": "No, just set too low."}
+{"lang": "en", "split": "train", "other": "Who left the window open?", "aside": "I did. Sorry."}
+{"lang": "en", "split": "train", "other": "This room is a sauna.", "aside": "Yeah, the heating is stuck."}
+{"lang": "en", "split": "train", "other": "Mind if I close this?", "aside": "Go ahead."}
+{"lang": "en", "split": "train", "other": "You look really run down today.", "aside": "I pulled an all-nighter."}
+{"lang": "en", "split": "train", "other": "Are you okay? You look pale.", "aside": "Yeah, just a headache."}
+{"lang": "en", "split": "train", "other": "That sounds exhausting, do you need help?", "aside": "Thanks, I’ll be fine."}
+{"lang": "en", "split": "train", "other": "Is it just me, or is the train shaking?", "aside": "It’s terrible today."}
+{"lang": "en", "split": "train", "other": "Did you catch that cold going around?", "aside": "Nah, just tired."}
+{"lang": "en", "split": "train", "other": "Want me to grab you some water?", "aside": "No, thanks, I'm good."}
+{"lang": "en", "split": "test", "other": "Got any fun plans for the weekend?", "aside": "Just catching up on sleep."}
+{"lang": "en", "split": "test", "other": "I’m heading to the beach, why?", "aside": "Same here. Weather looks great."}
+{"lang": "en", "split": "test", "other": "Ugh, I have to work Saturday.", "aside": "That sucks. Mine is clear though."}
+{"lang": "en", "split": "test", "other": "Are you going anywhere this weekend?", "aside": "Nope. Staying put this time."}
+{"lang": "en", "split": "test", "other": "Hoping for some good food this weekend.", "aside": "Me too. I found a new spot."}
+{"lang": "en", "split": "test", "other": "Why do you look so tired?", "aside": "Long week. Need a break badly."}
+{"lang": "en", "split": "train", "other": "Going home soon?", "aside": "In a bit."}
+{"lang": "en", "split": "train", "other": "You’ve been here hours.", "aside": "Just one more thing."}
+{"lang": "en", "split": "train", "other": "I’m heading out.", "aside": "See ya."}
+{"lang": "en", "split": "train", "other": "Want to grab food?", "aside": "Nah, I’m full."}
+{"lang": "en", "split": "train", "other": "This chair is killing me.", "aside": "Yeah, let’s switch."}
+{"lang": "en", "split": "train", "other": "Did you lock the door?", "aside": "Already did."}
+{"lang": "en", "split": "train", "other": "There is a package at the door.", "aside": "I will get it."}
+{"lang": "en", "split": "train", "other": "Did you order that parcel?", "aside": "No, not me."}
+{"lang": "en", "split": "train", "other": "Someone left a box outside.", "aside": "Really? Let me check."}
+{"lang": "en", "split": "train", "other": "Hey, your delivery is here.", "aside": "Oh no, really?"}
+{"lang": "en", "split": "train", "other": "Is that your mail at the door?", "aside": "Looks like it."}
+{"lang": "en", "split": "train", "other": "There’s a huge box at the entrance.", "aside": "I’ll go see."}
+{"lang": "en", "split": "train", "other": "Aren't you going home yet?", "aside": "In a bit."}
+{"lang": "en", "split": "train", "other": "The kids are driving me nuts.", "aside": "I know, right?"}
+{"lang": "en", "split": "train", "other": "Did you eat lunch yet?", "aside": "Not yet. I will."}
+{"lang": "en", "split": "train", "other": "I am so tired of this noise.", "aside": "Me too."}
+{"lang": "en", "split": "train", "other": "Is it almost dinner time?", "aside": "Give me ten minutes."}
+{"lang": "en", "split": "train", "other": "Why are you still working?", "aside": "Just finishing one thing."}
+{"lang": "en", "split": "train", "other": "Long day, huh? Heading home soon?", "aside": "Almost. Just finishing up."}
+{"lang": "en", "split": "train", "other": "I'm starving. Time for home food.", "aside": "Same here. Let's go."}
+{"lang": "en", "split": "train", "other": "Traffic is going to be a nightmare.", "aside": "Yeah, might as well stay."}
+{"lang": "en", "split": "train", "other": "Can you believe it's Friday already?", "aside": "I know. Can you?"}
+{"lang": "en", "split": "train", "other": "My bed sounds really good right now.", "aside": "Tell me about it."}
+{"lang": "en", "split": "train", "other": "Wait, don't leave without me.", "aside": "I will. See ya."}
+{"lang": "en", "split": "train", "other": "Do you have your jacket?", "aside": "I think so, yes."}
+{"lang": "en", "split": "train", "other": "That umbrella is broken.", "aside": "Really? That is sad."}
+{"lang": "en", "split": "train", "other": "Can you grab the umbrella?", "aside": "Sure, right now."}
+{"lang": "en", "split": "train", "other": "Is that your jacket?", "aside": "No, it is not."}
+{"lang": "en", "split": "train", "other": "You left your jacket.", "aside": "Oops, my bad."}
+{"lang": "en", "split": "test", "other": "Got any exciting plans for the weekend yet?", "aside": "Just relaxing. You?"}
+{"lang": "en", "split": "test", "other": "I was thinking about going hiking.", "aside": "That sounds lovely."}
+{"lang": "en", "split": "test", "other": "Why are you still here studying?", "aside": "Deadline tomorrow. Ugh."}
+{"lang": "en", "split": "test", "other": "Do you want to grab coffee later?", "aside": "Maybe. Let me finish this first."}
+{"lang": "en", "split": "test", "other": "I hate doing laundry on weekends.", "aside": "Tell me about it."}
+{"lang": "en", "split": "test", "other": "Hey, are you done with that project soon?", "aside": "Nope. Still going strong."}
+{"lang": "en", "split": "train", "other": "Dad, I'm late for practice.", "aside": "Just grab your gear."}
+{"lang": "en", "split": "train", "other": "Why are you always late?", "aside": "Traffic is terrible today."}
+{"lang": "en", "split": "train", "other": "Can we hurry up?", "aside": "Almost done here."}
+{"lang": "en", "split": "train", "other": "You missed the bus again.", "aside": "My bad, next time."}
+{"lang": "en", "split": "train", "other": "Late again? Really?", "aside": "Sorry, let's go now."}
+{"lang": "en", "split": "train", "other": "Dad, please stop procrastinating!", "aside": "I'm finishing this up."}
+{"lang": "en", "split": "train", "other": "Got a spare pen?", "aside": "Check the drawer."}
+{"lang": "en", "split": "train", "other": "My charger is dead.", "aside": "Use mine, please."}
+{"lang": "en", "split": "train", "other": "Can I borrow that?", "aside": "Sure, here it is."}
+{"lang": "en", "split": "train", "other": "Is this pen yours?", "aside": "No, go ahead."}
+{"lang": "en", "split": "train", "other": "Hey, do you have extra?", "aside": "One second, looking."}
+{"lang": "en", "split": "train", "other": "Mind if I grab a charger?", "aside": "Go for it."}
+{"lang": "en", "split": "train", "other": "Is that chair wobbly?", "aside": "Yes, it is."}
+{"lang": "en", "split": "train", "other": "I wish I had a seat like that.", "aside": "They are everywhere."}
+{"lang": "en", "split": "train", "other": "Can I sit there?", "aside": "Please do."}
+{"lang": "en", "split": "train", "other": "Why is the seat so hard?", "aside": "It is new."}
+{"lang": "en", "split": "train", "other": "That looks comfortable.", "aside": "Very comfy."}
+{"lang": "en", "split": "train", "other": "My back hurts from this chair.", "aside": "Mine too."}
+{"lang": "en", "split": "train", "other": "Is that seat comfortable for long hours?", "aside": "My back hates it."}
+{"lang": "en", "split": "train", "other": "Hey, you're hogging the good chair again.", "aside": "Sorry, just finishing this up."}
+{"lang": "en", "split": "train", "other": "Does it spin?", "aside": "Yep."}
+{"lang": "en", "split": "train", "other": "I envy your ergonomic setup.", "aside": "It's not that fancy."}
+{"lang": "en", "split": "train", "other": "Can I borrow that chair for a sec?", "aside": "Sure, go ahead."}
+{"lang": "en", "split": "train", "other": "Why is your seat so loud when you move?", "aside": "Needs some oil."}
+{"lang": "en", "split": "train", "other": "Why are you moving so slow?", "aside": "Just really exhausted today."}
+{"lang": "en", "split": "train", "other": "You look like you have a headache.", "aside": "My head is pounding."}
+{"lang": "en", "split": "train", "other": "Did you sleep well last night?", "aside": "Not at all, really."}
+{"lang": "en", "split": "train", "other": "Ugh, I feel sick again.", "aside": "Take some medicine."}
+{"lang": "en", "split": "train", "other": "Can you stop typing so loudly?", "aside": "Sorry, I have a cold."}
+{"lang": "en", "split": "test", "other": "I heard it’s sunny.", "aside": "Perfect for a hike?"}
+{"lang": "en", "split": "test", "other": "My back is killing me.", "aside": "You should relax."}
+{"lang": "en", "split": "test", "other": "Coffee?", "aside": "Please, yes."}
+{"lang": "en", "split": "test", "other": "Why are you still typing?", "aside": "Finishing one last thing."}
+{"lang": "en", "split": "test", "other": "Let’s go to that new place.", "aside": "Sounds like a plan."}
+{"lang": "en", "split": "train", "other": "Something arrived at the door.", "aside": "I'm in the middle of something."}
+{"lang": "en", "split": "train", "other": "Is that yours at the entrance?", "aside": "No, check who signed for it."}
+{"lang": "en", "split": "train", "other": "You’ve got a package at the door.", "aside": "Finally! I’ll grab it in a sec."}
+{"lang": "en", "split": "train", "other": "Hey, did you order that box?", "aside": "Which one? The one by the door?"}
+{"lang": "en", "split": "train", "other": "Stop typing and get that delivery.", "aside": "One second, seriously, just wait."}
+{"lang": "en", "split": "train", "other": "A parcel is sitting at the door.", "aside": "Oh, thanks! I thought it was delayed."}
+{"lang": "en", "split": "train", "other": "You’re late, aren't you?", "aside": "Traffic was terrible."}
+{"lang": "en", "split": "train", "other": "Better hurry up.", "aside": "Why?"}
+{"lang": "en", "split": "train", "other": "I heard the kid is sick.", "aside": "Yes, he has a fever."}
+{"lang": "en", "split": "train", "other": "Is your truck ready?", "aside": "Almost, just waiting for the package."}
+{"lang": "en", "split": "train", "other": "Don't blame the kids.", "aside": "I am not."}
+{"lang": "en", "split": "train", "other": "Look, I need this signed now.", "aside": "Give me one second."}
+{"lang": "en", "split": "train", "other": "Do you prefer the train?", "aside": "Yes, it’s reliable."}
+{"lang": "en", "split": "train", "other": "Why take the train when the bus is cheap?", "aside": "Time is money."}
+{"lang": "en", "split": "train", "other": "Did the bus just pass?", "aside": "No, not yet."}
+{"lang": "en", "split": "train", "other": "Let’s skip the bus and walk.", "aside": "Good idea."}
+{"lang": "en", "split": "train", "other": "Is the window open?", "aside": "It is shut."}
+{"lang": "en", "split": "train", "other": "Why is it so drafty?", "aside": "The window is cracked."}
+{"lang": "en", "split": "train", "other": "Is the heater broken again?", "aside": "No, it works fine."}
+{"lang": "en", "split": "train", "other": "Leave the window open.", "aside": "Why? It is cold."}
+{"lang": "en", "split": "train", "other": "Your phone’s buzzing over there.", "aside": "I’m in the middle of this."}
+{"lang": "en", "split": "train", "other": "Can you check who that is?", "aside": "No, please don't touch it."}
+{"lang": "en", "split": "train", "other": "Is it an emergency call?", "aside": "Probably not, leave it alone."}
+{"lang": "en", "split": "train", "other": "That ringtone is driving me nuts.", "aside": "Sorry, I can't get to it."}
+{"lang": "en", "split": "train", "other": "Let it ring, who cares?", "aside": "Maybe my mom."}
+{"lang": "en", "split": "train", "other": "Just silence it for a sec.", "aside": "Can't, focus on work."}
+{"lang": "en", "split": "test", "other": "That meeting room is booked solid.", "aside": "No space left at all?"}
+{"lang": "en", "split": "test", "other": "Do you know if the room is free?", "aside": "Yes, it is empty now."}
+{"lang": "en", "split": "test", "other": "I need that room for my call.", "aside": "You can use mine instead."}
+{"lang": "en", "split": "test", "other": "Why is nobody in the meeting room?", "aside": "Probably cancelled. It’s empty anyway."}
+{"lang": "en", "split": "test", "other": "That meeting room is so loud today.", "aside": "Yeah, the walls are thin."}
+{"lang": "en", "split": "train", "other": "Are you coming home soon?", "aside": "In ten minutes."}
+{"lang": "en", "split": "train", "other": "It’s freezing outside.", "aside": "I know, let's go."}
+{"lang": "en", "split": "train", "other": "Mom, give me a sec.", "aside": "Fine, hurry up."}
+{"lang": "en", "split": "train", "other": "This coffee tastes burnt.", "aside": "We can leave now."}
+{"lang": "en", "split": "train", "other": "Grandma is waiting for us.", "aside": "Really? I thought she left."}
+{"lang": "en", "split": "train", "other": "Why is the window wide open?", "aside": "I just closed it."}
+{"lang": "en", "split": "train", "other": "Can you shut that draft?", "aside": "Sure, give me a sec."}
+{"lang": "en", "split": "train", "other": "It’s freezing in here!", "aside": "Heating’s broken again."}
+{"lang": "en", "split": "train", "other": "Can you stop typing?", "aside": "No."}
+{"lang": "en", "split": "train", "other": "Is it loud in here?", "aside": "Not really."}
+{"lang": "en", "split": "train", "other": "You’re being too noisy.", "aside": "How so?"}
+{"lang": "en", "split": "train", "other": "Please keep it down a bit.", "aside": "Fine, I'll stop."}
+{"lang": "en", "split": "train", "other": "Rain is really ruining the picnic.", "aside": "I know, terrible luck."}
+{"lang": "en", "split": "train", "other": "Did you see those clouds?", "aside": "Yeah, looks like a storm."}
+{"lang": "en", "split": "train", "other": "Is it always this humid?", "aside": "Every summer day, unchanging."}
+{"lang": "en", "split": "train", "other": "I wish it would sunny up.", "aside": "Maybe later, fingers crossed."}
+{"lang": "en", "split": "train", "other": "Cold enough for winter coats?", "aside": "Barely, just a light breeze."}
+{"lang": "en", "split": "train", "other": "Weather forecast says snow soon.", "aside": "Really? That seems unlikely."}
+{"lang": "en", "split": "train", "other": "Are we leaving soon?", "aside": "Not yet."}
+{"lang": "en", "split": "train", "other": "I'm hungry.", "aside": "Dinner is in twenty minutes."}
+{"lang": "en", "split": "train", "other": "Why are you ignoring me?", "aside": "Just finishing up."}
+{"lang": "en", "split": "train", "other": "Can we go now?", "aside": "Wait till I pack."}
+{"lang": "en", "split": "train", "other": "You promised an hour ago!", "aside": "Almost done, sweetie."}
+{"lang": "en", "split": "test", "other": "Is that room booked?", "aside": "Nope, all clear."}
+{"lang": "en", "split": "test", "other": "They look super serious in there.", "aside": "Must be important."}
+{"lang": "en", "split": "test", "other": "Can we borrow it later?", "aside": "Ask them first."}
+{"lang": "en", "split": "test", "other": "That meeting is dragging on.", "aside": "Yeah, painfully."}
+{"lang": "en", "split": "test", "other": "Do you know when they finish?", "aside": "No idea."}
+{"lang": "en", "split": "test", "other": "I need to use that space soon.", "aside": "Good luck then."}
+{"lang": "en", "split": "train", "other": "Is the bus late again?", "aside": "Yes, twenty minutes behind."}
+{"lang": "en", "split": "train", "other": "The train is incredibly slow today.", "aside": "Tell me about it."}
+{"lang": "en", "split": "train", "other": "Do you take the bus or train?", "aside": "Always the train."}
+{"lang": "en", "split": "train", "other": "My train was canceled again.", "aside": "That is so frustrating."}
+{"lang": "en", "split": "train", "other": "Wait, did you hear about the bus strike?", "aside": "No, really? When?"}
+{"lang": "en", "split": "train", "other": "I think I missed the train.", "aside": "No worries, catch the next one."}
+{"lang": "en", "split": "train", "other": "Who keeps calling you?", "aside": "It is just my boss."}
+{"lang": "en", "split": "train", "other": "That ringtone is awful.", "aside": "I know, right?"}
+{"lang": "en", "split": "train", "other": "Is it urgent?", "aside": "Probably not."}
+{"lang": "en", "split": "train", "other": "My phone won’t stop ringing!", "aside": "Same here."}
+{"lang": "en", "split": "train", "other": "Pick up already!", "aside": "Shh!"}
+{"lang": "en", "split": "train", "other": "Is that chair broken?", "aside": "It wobbles a bit."}
+{"lang": "en", "split": "train", "other": "I want to sit.", "aside": "No, stay right there."}
+{"lang": "en", "split": "train", "other": "Hey, can I use yours?", "aside": "Not yet, please wait."}
+{"lang": "en", "split": "train", "other": "My butt hurts!", "aside": "Then go play."}
+{"lang": "en", "split": "train", "other": "You are sitting on mine.", "aside": "Really? Oops, sorry."}
+{"lang": "en", "split": "train", "other": "This seat is super comfy.", "aside": "Yeah, it is nice."}
+{"lang": "en", "split": "train", "other": "Hey, do you have a pen?", "aside": "Yep, here."}
+{"lang": "en", "split": "train", "other": "I really need to charge my phone.", "aside": "Use mine, please."}
+{"lang": "en", "split": "train", "other": "Sorry to bother you, but can I borrow a pen?", "aside": "No worries, take this one."}
+{"lang": "en", "split": "train", "other": "Do you think I could use your charger?", "aside": "Why not? Go ahead."}
+{"lang": "en", "split": "train", "other": "My phone is dying, need a charger.", "aside": "Which color do you want?"}
+{"lang": "en", "split": "train", "other": "Did you order something?", "aside": "Yes, some books arrived."}
+{"lang": "en", "split": "train", "other": "Who left that box?", "aside": "It’s not here yet."}
+{"lang": "en", "split": "train", "other": "Can we open it now?", "aside": "Wait till dinner time."}
+{"lang": "en", "split": "train", "other": "Hey, look outside!", "aside": "Is it big?"}
+{"lang": "en", "split": "train", "other": "Someone dropped off mail.", "aside": "I see it."}
+{"lang": "en", "split": "test", "other": "Did you feed the dog?", "aside": "Not yet. Doing it now."}
+{"lang": "en", "split": "test", "other": "The cat is hiding again.", "aside": "Probably just napping somewhere quiet."}
+{"lang": "en", "split": "test", "other": "Why does the dog bark?", "aside": "At the neighbor, I guess."}
+{"lang": "en", "split": "test", "other": "Stop petting the cat please", "aside": "One second, then I will."}
+{"lang": "en", "split": "test", "other": "Is the dog sick?", "aside": "No, just old and grumpy."}
+{"lang": "en", "split": "test", "other": "The cat knocked something over.", "aside": "Again? That poor vase."}
+{"lang": "en", "split": "train", "other": "Is there a mute button here?", "aside": "Yes, pressing space usually works."}
+{"lang": "en", "split": "train", "other": "Why is that noise so annoying?", "aside": "It's just a ringtone, sorry."}
+{"lang": "en", "split": "train", "other": "Can we keep it down please?", "aside": "No problem, I'll stop immediately."}
+{"lang": "en", "split": "train", "other": "That chair looks comfy. Can I borrow it?", "aside": "Sure, go ahead and take it."}
+{"lang": "en", "split": "train", "other": "Why are you hogging the only seat?", "aside": "Just resting my legs for a moment."}
+{"lang": "en", "split": "train", "other": "Is that spot taken?", "aside": "Nope, it is free."}
+{"lang": "en", "split": "train", "other": "Ouch, my back hurts from this stiff seat.", "aside": "Here, try this cushion instead."}
+{"lang": "en", "split": "train", "other": "Mind if I sit here next to you?", "aside": "Not at all, please do."}
+{"lang": "zh", "split": "train", "other": "去公司怎么方便？", "aside": "地铁吧，不堵车。"}
+{"lang": "zh", "split": "train", "other": "挤死人了，不想动。", "aside": "那就打车呗。"}
+{"lang": "zh", "split": "train", "other": "哎，今儿个雨真大。", "aside": "是啊，挺烦的。"}
+{"lang": "zh", "split": "train", "other": "你看那哥们儿咋想的。", "aside": "谁知道呢。"}
+{"lang": "zh", "split": "train", "other": "周末打算去哪嗨？", "aside": "在家躺平两天。"}
+{"lang": "zh", "split": "train", "other": "这活儿干得真够呛，累得半死。", "aside": "加油，快完了。"}
+{"lang": "zh", "split": "train", "other": "脸都绿了，累坏了吧？", "aside": "嗯，眼睛实在受不了。"}
+{"lang": "zh", "split": "train", "other": "歇会儿呗，别硬撑。", "aside": "行，我闭目养神五分钟。"}
+{"lang": "zh", "split": "train", "other": "脸色真差，没事吧？", "aside": "没事，就是有点低血糖。"}
+{"lang": "zh", "split": "train", "other": "看你皱眉半天了。", "aside": "嗯，头有点胀。"}
+{"lang": "zh", "split": "train", "other": "要不喝口水提提神？", "aside": "好主意，这就去接水。"}
+{"lang": "zh", "split": "train", "other": "这活儿真磨人。", "aside": "可不是，脑子转不动了。"}
+{"lang": "zh", "split": "train", "other": "这天儿真热啊。", "aside": "是啊，闷得慌。"}
+{"lang": "zh", "split": "train", "other": "你看窗外那云，像不像要下雨？", "aside": "感觉像吧。"}
+{"lang": "zh", "split": "train", "other": "哎，出门都没带伞。", "aside": "哈哈哈。"}
+{"lang": "zh", "split": "train", "other": "听说明天要降温？", "aside": "好像是挺冷的。"}
+{"lang": "zh", "split": "train", "other": "这风刮得脸疼。", "aside": "嗯。"}
+{"lang": "zh", "split": "train", "other": "这种天气最适合睡觉了。", "aside": "确实，想冬眠。"}
+{"lang": "zh", "split": "train", "other": "这天儿真闷。", "aside": "是啊，快下雨了。"}
+{"lang": "zh", "split": "train", "other": "外面太阳好大吧？", "aside": "没看窗外。"}
+{"lang": "zh", "split": "train", "other": "你说这车啥时候能到。", "aside": "听着像晚点了。"}
+{"lang": "zh", "split": "train", "other": "哎，这空调吹得我头疼。", "aside": "我也冷得不行。"}
+{"lang": "zh", "split": "train", "other": "听说下一站大暴雨。", "aside": "真的假的？"}
+{"lang": "zh", "split": "train", "other": "这天气变化太快了。", "aside": "真是折腾人。"}
+{"lang": "zh", "split": "train", "other": "这网速能行吗？", "aside": "还行，凑合用。"}
+{"lang": "zh", "split": "train", "other": "别弄太晚，早点睡。", "aside": "嗯，搞完就歇。"}
+{"lang": "zh", "split": "train", "other": "这破信号真够呛。", "aside": "忍忍吧。"}
+{"lang": "zh", "split": "train", "other": "我看你敲得挺欢。", "aside": "赶个死线，没办法。"}
+{"lang": "zh", "split": "test", "other": "喝咖啡吗？", "aside": "好，来杯美式。"}
+{"lang": "zh", "split": "test", "other": "给你倒杯茶？", "aside": "行，谢谢。"}
+{"lang": "zh", "split": "test", "other": "我想喝点热的。", "aside": "我去冲咖啡。"}
+{"lang": "zh", "split": "test", "other": "没咖啡了，尴尬。", "aside": "那只好喝茶。"}
+{"lang": "zh", "split": "test", "other": "要红茶还是绿茶？", "aside": "随便吧，都行。"}
+{"lang": "zh", "split": "test", "other": "你喝什么？", "aside": "啊，随便。"}
+{"lang": "zh", "split": "train", "other": "周末去哪儿？", "aside": "还没想好呢。"}
+{"lang": "zh", "split": "train", "other": "周末打算干嘛", "aside": "在家躺平。"}
+{"lang": "zh", "split": "train", "other": "周末有安排没", "aside": "带娃，累死。"}
+{"lang": "zh", "split": "train", "other": "周末去哪儿呀", "aside": "不去哪，就在这儿。"}
+{"lang": "zh", "split": "train", "other": "周末有啥计划吗", "aside": "陪孩子玩呗。"}
+{"lang": "zh", "split": "train", "other": "这天儿真够热的。", "aside": "是啊，快化了。"}
+{"lang": "zh", "split": "train", "other": "哎，你看外头那云。", "aside": "像是要下雨吗？"}
+{"lang": "zh", "split": "train", "other": "刚才那雷把我吓一跳。", "aside": "我也听到了。"}
+{"lang": "zh", "split": "train", "other": "你说今晚能凉快下来吗？", "aside": "悬，还得闷着。"}
+{"lang": "zh", "split": "train", "other": "这鬼天气，说变就变。", "aside": "真让人无奈。"}
+{"lang": "zh", "split": "train", "other": "记得带伞，好像要下。", "aside": "好嘞，多谢提醒。"}
+{"lang": "zh", "split": "train", "other": "带外套没？", "aside": "带了。"}
+{"lang": "zh", "split": "train", "other": "我看这天好像要下雨，带伞了吗？", "aside": "没带，应该没事。"}
+{"lang": "zh", "split": "train", "other": "哎，你外套放哪了？", "aside": "椅子上。"}
+{"lang": "zh", "split": "train", "other": "你要是有伞借我一把。", "aside": "没有啊。"}
+{"lang": "zh", "split": "train", "other": "这鬼天气，冻死我了，你暖和吗？", "aside": "我还行。"}
+{"lang": "zh", "split": "train", "other": "你要不要披个外套？别感冒了。", "aside": "不用，我不冷。"}
+{"lang": "zh", "split": "train", "other": "今天这天气真够烦的", "aside": "是啊，闷得慌"}
+{"lang": "zh", "split": "train", "other": "你瞅瞅外头这天色", "aside": "嗯，好像要下雨"}
+{"lang": "zh", "split": "train", "other": "这太阳晒得人头晕", "aside": "确实有点晃眼"}
+{"lang": "zh", "split": "train", "other": "听说晚上要降温呢", "aside": "记得多穿点啊"}
+{"lang": "zh", "split": "train", "other": "这天儿忽冷忽热的", "aside": "容易感冒，小心着"}
+{"lang": "zh", "split": "train", "other": "要是能一直下雨就好了", "aside": "哪能如愿啊"}
+{"lang": "zh", "split": "train", "other": "这周天气不错。", "aside": "嗯，挺好的。"}
+{"lang": "zh", "split": "train", "other": "周末别宅家里了。", "aside": "行，听你的。"}
+{"lang": "zh", "split": "train", "other": "你周末到底干啥？", "aside": "就在家待着呗。"}
+{"lang": "zh", "split": "train", "other": "带孩子去哪玩？", "aside": "还没想好。"}
+{"lang": "zh", "split": "train", "other": "周末要不要出去透透气？", "aside": "再说吧，先忙完这阵。"}
+{"lang": "zh", "split": "test", "other": "你看那个猫了没？", "aside": "没空，忙着呢。"}
+{"lang": "zh", "split": "test", "other": "哎，像不像咱家狗？", "aside": "挺像的。"}
+{"lang": "zh", "split": "test", "other": "我就想问问你，", "aside": "啥事快说。"}
+{"lang": "zh", "split": "test", "other": "这画面太搞笑了吧。", "aside": "哈哈，确实逗。"}
+{"lang": "zh", "split": "test", "other": "别理它，继续弄你的。", "aside": "行，谢啦。"}
+{"lang": "zh", "split": "test", "other": "你说这猫到底听不听得懂？", "aside": "估计听得懂吧。"}
+{"lang": "zh", "split": "train", "other": "会议室有人吗？", "aside": "没，空的。"}
+{"lang": "zh", "split": "train", "other": "隔壁会议室现在有人用着没呀？", "aside": "没人用。"}
+{"lang": "zh", "split": "train", "other": "哎，你看会议室那屋。", "aside": "没人。"}
+{"lang": "zh", "split": "train", "other": "我就想问会议室是不是没人。", "aside": "对，没人。"}
+{"lang": "zh", "split": "train", "other": "别占着会议室没人用呀。", "aside": "我没占。"}
+{"lang": "zh", "split": "train", "other": "那屋现在空着吗？", "aside": "空着呢。"}
+{"lang": "zh", "split": "train", "other": "要不开窗透透气？", "aside": "别，太冷了。"}
+{"lang": "zh", "split": "train", "other": "这空调开得跟冰窖似的。", "aside": "忍忍吧。"}
+{"lang": "zh", "split": "train", "other": "我看你手都冻僵了。", "aside": "真的吗？"}
+{"lang": "zh", "split": "train", "other": "要不要把窗户开条缝？", "aside": "不了，外面风大。"}
+{"lang": "zh", "split": "train", "other": "这也太冻人了，快加件衣服。", "aside": "嗯，待会穿。"}
+{"lang": "zh", "split": "train", "other": "电话响了。", "aside": "我没听见。"}
+{"lang": "zh", "split": "train", "other": "你手机好像震了，接一下？", "aside": "稍等哈。"}
+{"lang": "zh", "split": "train", "other": "哎呀，吵死人了，这高铁信号也差。", "aside": "别提了。"}
+{"lang": "zh", "split": "train", "other": "是不是老板找你？", "aside": "别瞎猜。"}
+{"lang": "zh", "split": "train", "other": "喂？", "aside": "啊？"}
+{"lang": "zh", "split": "train", "other": "你忙着呢？过生日啦？", "aside": "嗯，赶个报告。"}
+{"lang": "zh", "split": "train", "other": "哟，今天啥好日子？", "aside": "我生日，忙得晕。"}
+{"lang": "zh", "split": "train", "other": "别太累啊，吃点蛋糕。", "aside": "待会儿再吃吧。"}
+{"lang": "zh", "split": "train", "other": "这都几点还加班呢。", "aside": "没办法，过生日也得干活。"}
+{"lang": "zh", "split": "train", "other": "许愿了没？就在那坐着。", "aside": "心里许过了。"}
+{"lang": "zh", "split": "train", "other": "是不是生日忘了切蛋糕？", "aside": "没忘，等忙完。"}
+{"lang": "zh", "split": "train", "other": "哎，你那边挤不挤呀？", "aside": "挺空的。"}
+{"lang": "zh", "split": "train", "other": "我就随口一问，你别紧张。", "aside": "知道啦。"}
+{"lang": "zh", "split": "train", "other": "我要进去，要是没人我就直接进去了啊。", "aside": "进来吧。"}
+{"lang": "zh", "split": "train", "other": "这破网是不是卡死了？", "aside": "没卡，正常。"}
+{"lang": "zh", "split": "test", "other": "喝点咖啡还是茶？", "aside": "来杯冰美式。"}
+{"lang": "zh", "split": "test", "other": "别喝那个，伤胃。", "aside": "哎呀，就一杯。"}
+{"lang": "zh", "split": "test", "other": "你要续杯吗？", "aside": "嗯，加满。"}
+{"lang": "zh", "split": "test", "other": "我都困成狗了，你还有精神喝下午茶。", "aside": "苦一点才醒脑。"}
+{"lang": "zh", "split": "test", "other": "你看你，脸色这么差，还硬撑。", "aside": "赶作业，没得选。"}
+{"lang": "zh", "split": "train", "other": "带伞了吗？", "aside": "带了。"}
+{"lang": "zh", "split": "train", "other": "看着像要下雨，别忘带外套。", "aside": "没事，不冷。"}
+{"lang": "zh", "split": "train", "other": "你那是忘带外套还是忘带伞啊？", "aside": "都忘了。"}
+{"lang": "zh", "split": "train", "other": "咱家那把黑伞还在玄关呢。", "aside": "哎哟对。"}
+{"lang": "zh", "split": "train", "other": "出门记得披件外套，风大。", "aside": "晓得啦。"}
+{"lang": "zh", "split": "train", "other": "要是下雨你就把外套穿上挡挡。", "aside": "行，听你的。"}
+{"lang": "zh", "split": "train", "other": "要迟到了。", "aside": "马上就好，别急。"}
+{"lang": "zh", "split": "train", "other": "这都几点啦？", "aside": "嗯，再等一下。"}
+{"lang": "zh", "split": "train", "other": "孩子又闹呢。", "aside": "我去看看。"}
+{"lang": "zh", "split": "train", "other": "这破网怎么卡！", "aside": "哎，烦死了。"}
+{"lang": "zh", "split": "train", "other": "中午吃啥呀？", "aside": "随便弄点呗。"}
+{"lang": "zh", "split": "train", "other": "你咋还不走？", "aside": "催命啊你？"}
+{"lang": "zh", "split": "train", "other": "今天咋这么清闲？", "aside": "赶个工而已。"}
+{"lang": "zh", "split": "train", "other": "哎，是不是你生日啊？", "aside": "没呢，真巧。"}
+{"lang": "zh", "split": "train", "other": "别装了，我都闻到蛋糕味了。", "aside": "……你真神了。"}
+{"lang": "zh", "split": "train", "other": "我就随口一问，别当真。", "aside": "知道了知道了。"}
+{"lang": "zh", "split": "train", "other": "到底是不是？给我个准话。", "aside": "过个锤子生日。"}
+{"lang": "zh", "split": "train", "other": "带伞没？", "aside": "带了。"}
+{"lang": "zh", "split": "train", "other": "感觉要下雨，外套呢？", "aside": "放包里了，没事。"}
+{"lang": "zh", "split": "train", "other": "你也不看天。", "aside": "哎，忘了。"}
+{"lang": "zh", "split": "train", "other": "冷不冷？借你外套。", "aside": "不用，我还好。"}
+{"lang": "zh", "split": "train", "other": "要是没带外套可咋整。", "aside": "哈哈，我抗冻。"}
+{"lang": "zh", "split": "train", "other": "记得拿好你的东西。", "aside": "放心吧，都带着呢。"}
+{"lang": "zh", "split": "train", "other": "钥匙找不到了。", "aside": "在桌上呢，没动。"}
+{"lang": "zh", "split": "test", "other": "喝杯咖啡提提神？", "aside": "好嘞，来杯美式。"}
+{"lang": "zh", "split": "test", "other": "这活儿干得累吧", "aside": "还行，习惯了。"}
+{"lang": "zh", "split": "test", "other": "要不歇会儿喝口茶", "aside": "不了，马上搞定。"}
+{"lang": "zh", "split": "test", "other": "我看你眉头都皱起了", "aside": "别闹，正忙呢。"}
+{"lang": "zh", "split": "test", "other": "这网速太慢了", "aside": "急也没用啊。"}
+{"lang": "zh", "split": "test", "other": "要不要帮你拿瓶水", "aside": "谢谢，不用啦。"}
+{"lang": "zh", "split": "train", "other": "公交还是地铁？", "aside": "都行吧"}
+{"lang": "zh", "split": "train", "other": "你也坐那个挤？", "aside": "是啊，烦死了"}
+{"lang": "zh", "split": "train", "other": "嘿，猜你通勤方式。", "aside": "地铁"}
+{"lang": "zh", "split": "train", "other": "要是下雨咋办？", "aside": "那就打车呗"}
+{"lang": "zh", "split": "train", "other": "今天路况好点没？", "aside": "还是堵得一批"}
+{"lang": "zh", "split": "train", "other": "你一般几点出门？", "aside": "八点前"}
+{"lang": "zh", "split": "train", "other": "今天啥好日子？", "aside": "我生日呗。"}
+{"lang": "zh", "split": "train", "other": "咋了，谁惹你了？", "aside": "烦死了。"}
+{"lang": "zh", "split": "train", "other": "哎，祝你生日快乐呀。", "aside": "谢啦，同乐同乐。"}
+{"lang": "zh", "split": "train", "other": "这么晚还弄这。", "aside": "赶个工嘛。"}
+{"lang": "zh", "split": "train", "other": "是不是该请客了？", "aside": "看心情。"}
+{"lang": "zh", "split": "train", "other": "我都快忘了今天是几号了。", "aside": "我忙着呢。"}
+{"lang": "zh", "split": "train", "other": "累了吗？", "aside": "有点困。"}
+{"lang": "zh", "split": "train", "other": "看着好辛苦", "aside": "快搞定了。"}
+{"lang": "zh", "split": "train", "other": "肩膀酸不酸", "aside": "疼死了。"}
+{"lang": "zh", "split": "train", "other": "还要熬多久", "aside": "不知道呢。"}
+{"lang": "zh", "split": "train", "other": "歇会儿吧", "aside": "不行，赶进度。"}
+{"lang": "zh", "split": "train", "other": "我看你皱眉半天了", "aside": "真的吗？"}
+{"lang": "zh", "split": "train", "other": "几点了？", "aside": "快了。"}
+{"lang": "zh", "split": "train", "other": "你咋还在忙？", "aside": "赶个进度而已。"}
+{"lang": "zh", "split": "train", "other": "这高铁也太慢了。", "aside": "别提了，心累。"}
+{"lang": "zh", "split": "train", "other": "别弄了，走吧。", "aside": "等我收个尾。"}
+{"lang": "zh", "split": "train", "other": "你也太拼了。", "aside": "没办法，还得赶车。"}
+{"lang": "zh", "split": "train", "other": "外面下雨没？带伞没？", "aside": "没带，淋湿了算啦。"}
+{"lang": "zh", "split": "train", "other": "哎，你看那小孩，", "aside": "嗯？怎么了。"}
+{"lang": "zh", "split": "train", "other": "真是服了，忘带外套。", "aside": "冷死了都。"}
+{"lang": "zh", "split": "train", "other": "要是带件外套就好了。", "aside": "别念叨了，头大。"}
+{"lang": "zh", "split": "train", "other": "你猜我是带伞还是穿外套？", "aside": "看你像哪样咯。"}
+{"lang": "zh", "split": "train", "other": "这鬼天气，冷得我哆嗦。", "aside": "抱抱就暖和了。"}
+{"lang": "zh", "split": "test", "other": "门口的快递。", "aside": "哎，马上来。"}
+{"lang": "zh", "split": "test", "other": "门口那快递到了没？", "aside": "好像到了。"}
+{"lang": "zh", "split": "test", "other": "哎，你快递。", "aside": "嗯。"}
+{"lang": "zh", "split": "test", "other": "门口堆了个快递。", "aside": "我手正忙呢，稍等。"}
+{"lang": "zh", "split": "test", "other": "你的快递到了。", "aside": "谢啦，这就去。"}
+{"lang": "zh", "split": "test", "other": "门口有你的快递。", "aside": "好嘞。"}
+{"lang": "zh", "split": "train", "other": "有备用的充电器吗？", "aside": "抽屉里有。"}
+{"lang": "zh", "split": "train", "other": "哎，顺手递支笔。", "aside": "喏，拿去吧。"}
+{"lang": "zh", "split": "train", "other": "我笔没水了，愁死。", "aside": "自己找找看。"}
+{"lang": "zh", "split": "train", "other": "借个充电器呗，就一会儿。", "aside": "没电了，真没了。"}
+{"lang": "zh", "split": "train", "other": "能不能把那个充电器借我充会儿？", "aside": "稍等哈。"}
+{"lang": "zh", "split": "train", "other": "这位置有人没？", "aside": "没，你坐这。"}
+{"lang": "zh", "split": "train", "other": "我看你一直盯着这，忙啥呢这么投入。", "aside": "赶个急活儿。"}
+{"lang": "zh", "split": "train", "other": "哎，借过一下。", "aside": "稍等哈。"}
+{"lang": "zh", "split": "train", "other": "这椅子坐着真不舒服，腰都快断了。", "aside": "忍忍吧，凑合用。"}
+{"lang": "zh", "split": "train", "other": "新来的吧？这位置平时空着的。", "aside": "对，刚来。"}
+{"lang": "zh", "split": "train", "other": "你倒是挺会挑地儿，清静。", "aside": "哈哈，正好。"}
+{"lang": "zh", "split": "train", "other": "都几点了还不动？", "aside": "再等我五分钟。"}
+{"lang": "zh", "split": "train", "other": "你再磨蹭真赶不上了。", "aside": "知道啦，别催。"}
+{"lang": "zh", "split": "train", "other": "你还要忙多久才肯走？", "aside": "真的马上，就差最后一点了。"}
+{"lang": "zh", "split": "train", "other": "啥时候回去啊？", "aside": "还早呢。"}
+{"lang": "zh", "split": "train", "other": "咋还不走呢？", "aside": "赶着交个报告，急死人了。"}
+{"lang": "zh", "split": "train", "other": "今晚不回啦？", "aside": "嗯。"}
+{"lang": "zh", "split": "train", "other": "歇会儿不？", "aside": "等我把这点弄完。"}
+{"lang": "zh", "split": "train", "other": "几点收工？", "aside": "不知道，看命吧。"}
+{"lang": "zh", "split": "train", "other": "这座位有人吗？", "aside": "没人。"}
+{"lang": "zh", "split": "train", "other": "哎，这桌子晃得厉害，东西老滑。", "aside": "是啊，挺烦的。"}
+{"lang": "zh", "split": "train", "other": "你忙你的，别管我。", "aside": "嗯，好。"}
+{"lang": "zh", "split": "train", "other": "这地方连腿都伸不直。", "aside": "忍忍吧。"}
+{"lang": "zh", "split": "train", "other": "我就坐这儿歇会儿，不打扰你吧？", "aside": "随意坐。"}
+{"lang": "zh", "split": "train", "other": "你看这窗户，灰得啥也看不清。", "aside": "确实。"}
+{"lang": "zh", "split": "test", "other": "你想养猫还是狗？", "aside": "都要，没法选。"}
+{"lang": "zh", "split": "test", "other": "哎，刚才那声猫叫。", "aside": "幻听吧你。"}
+{"lang": "zh", "split": "test", "other": "这破网连视频都卡。", "aside": "别提了烦死了。"}
+{"lang": "zh", "split": "test", "other": "咱俩像不像宠物店？", "aside": "你是哈士奇？"}
+{"lang": "zh", "split": "test", "other": "我就想撸猫，不想上班。", "aside": "同感，想辞职。"}
+{"lang": "zh", "split": "test", "other": "你说狗是不是更忠诚？", "aside": "猫才高冷呢。"}
+{"lang": "zh", "split": "train", "other": "今天是你生日吧？", "aside": "对啊，刚想起来。"}
+{"lang": "zh", "split": "train", "other": "忘了给你挑礼物。", "aside": "没事，心意到了就行。"}
+{"lang": "zh", "split": "train", "other": "晚上去不去聚餐？", "aside": "去啊，肯定去。"}
+{"lang": "zh", "split": "train", "other": "哎哟，都多大岁数了还过生日。", "aside": "谁说不是呢，烦死了。"}
+{"lang": "zh", "split": "train", "other": "你要啥蛋糕？", "aside": "随便，别太甜就行。"}
+{"lang": "zh", "split": "train", "other": "祝你年年十八！", "aside": "哈哈，借你吉言。"}
+{"lang": "zh", "split": "train", "other": "哎，这周末有空没？", "aside": "嗯，看情况吧。"}
+{"lang": "zh", "split": "train", "other": "周末想去哪逛逛？", "aside": "累死了，在家躺。"}
+{"lang": "zh", "split": "train", "other": "周末去哪玩呀？", "aside": "别闹，正忙呢。"}
+{"lang": "zh", "split": "train", "other": "亲爱的，周末安排？", "aside": "我想静静，别理我。"}
+{"lang": "zh", "split": "train", "other": "周末打算干嘛去？", "aside": "哪儿也不去，歇着。"}
+{"lang": "zh", "split": "train", "other": "哎，这椅子太硬了。", "aside": "忍忍吧，习惯了就好。"}
+{"lang": "zh", "split": "train", "other": "你坐这儿干嘛呢？", "aside": "发呆。"}
+{"lang": "zh", "split": "train", "other": "这角落挺安静，适合睡觉。", "aside": "别真睡了，老师来了。"}
+{"lang": "zh", "split": "train", "other": "能不能挪挪？挤得慌。", "aside": "我不动，你退后。"}
+{"lang": "zh", "split": "train", "other": "这位置风水真好，看着就喜庆。", "aside": "你就贫嘴吧你。"}
+{"lang": "zh", "split": "train", "other": "借个充电器呗？", "aside": "没电了，抱歉啊。"}
+{"lang": "zh", "split": "train", "other": "你那有笔吗？", "aside": "抽屉里找找看。"}
+{"lang": "zh", "split": "train", "other": "哎呀，我忘带充电器了。", "aside": "我也没多余的。"}
+{"lang": "zh", "split": "train", "other": "能借支笔不？", "aside": "喏，给你。"}
+{"lang": "zh", "split": "train", "other": "你是想蹭网还是借电？", "aside": "都行，看你有啥。"}
+{"lang": "zh", "split": "train", "other": "快没电了，求拯救。", "aside": "自己看看桌角。"}
+{"lang": "zh", "split": "test", "other": "午饭吃点啥？", "aside": "随便，都行。"}
+{"lang": "zh", "split": "test", "other": "我想吃饺子。", "aside": "行，那就吃。"}
+{"lang": "zh", "split": "test", "other": "这活儿真烦人，", "aside": "咋啦？"}
+{"lang": "zh", "split": "test", "other": "孩子闹腾死了，", "aside": "别吼他。"}
+{"lang": "zh", "split": "test", "other": "中午外卖还是在家做？", "aside": "看心情吧。"}
+{"lang": "zh", "split": "test", "other": "哎，中午想吃点好的犒劳下自己。", "aside": "准奏，想吃啥？"}
+{"lang": "zh", "split": "train", "other": "哎，周末咋安排", "aside": "没安排。"}
+{"lang": "zh", "split": "train", "other": "周末想去哪玩", "aside": "家里蹲着最舒服。"}
+{"lang": "zh", "split": "train", "other": "周末有空没", "aside": "没空，忙着呢。"}
+{"lang": "zh", "split": "train", "other": "周末去哪嗨", "aside": "别吵，正忙着。"}
+{"lang": "zh", "split": "train", "other": "周末打算去哪", "aside": "就在这待着呗。"}
+{"lang": "zh", "split": "train", "other": "这椅子坐着挺舒服吧？", "aside": "嗯，腰不酸了。"}
+{"lang": "zh", "split": "train", "other": "哎，咱换个位置坐坐？", "aside": "行啊，正好换个风水。"}
+{"lang": "zh", "split": "train", "other": "这破板凳晃悠死人了，", "aside": "别动，我垫块纸呢。"}
+{"lang": "zh", "split": "train", "other": "你坐这儿像坐了十年了。", "aside": "哈哈，这是朕打下的江山。"}
+{"lang": "zh", "split": "train", "other": "累不累啊，起来走走？", "aside": "再歇会儿，这就起。"}
+{"lang": "zh", "split": "train", "other": "这儿光线好，适合发呆。", "aside": "确实，挺惬意的。"}
+{"lang": "zh", "split": "train", "other": "这风吹得人头疼。", "aside": "嗯，有点冷。"}
+{"lang": "zh", "split": "train", "other": "要不要开个窗透透气？", "aside": "外面太吵了。"}
+{"lang": "zh", "split": "train", "other": "我都快冻成冰棍了。", "aside": "再忍忍嘛。"}
+{"lang": "zh", "split": "train", "other": "哎，你能不能调高点温度？", "aside": "遥控器在那边。"}
+{"lang": "zh", "split": "train", "other": "哎，这周天咋安排", "aside": "随便走走"}
+{"lang": "zh", "split": "train", "other": "你说周末干嘛去", "aside": "在家歇着挺好"}
+{"lang": "zh", "split": "train", "other": "周末有啥打算没", "aside": "哪儿都不去"}
+{"lang": "zh", "split": "train", "other": "周末想不想出去", "aside": "太累了，算了"}
+{"lang": "zh", "split": "train", "other": "今天是你生日啊？", "aside": "对呀，刚忙完。"}
+{"lang": "zh", "split": "train", "other": "这都几点还守着呢。", "aside": "再熬会儿就睡。"}
+{"lang": "zh", "split": "train", "other": "是不是没人记得你生日？", "aside": "瞎说，正吃着呢。"}
+{"lang": "zh", "split": "train", "other": "哎，记得吃碗长寿面。", "aside": "放心，心里记着呢。"}
+{"lang": "zh", "split": "train", "other": "这么拼，老板得加鸡腿。", "aside": "别逗了，只想下班。"}
+{"lang": "zh", "split": "train", "other": "啥生日愿望？求个暴富？", "aside": "只想早点休息。"}
+{"lang": "zh", "split": "test", "other": "喝点啥？咖啡还是茶？", "aside": "来杯冰美式。"}
+{"lang": "zh", "split": "test", "other": "顺手帮我带杯茶回来啊，谢啦。", "aside": "行，放桌上。"}
+{"lang": "zh", "split": "test", "other": "这大热天的，真想喝口冰的。", "aside": "去给你倒？"}
+{"lang": "zh", "split": "test", "other": "你别光顾着忙，也不问问我渴不渴。", "aside": "茶。"}
+{"lang": "zh", "split": "test", "other": "看你眉头紧锁的，需不需要续命水？", "aside": "只要咖啡，要浓的。"}
+{"lang": "zh", "split": "test", "other": "家里只剩茶叶了，不介意吧？", "aside": "随便，都有。"}
+{"lang": "zh", "split": "train", "other": "这票难抢吧", "aside": "嗯，头疼。"}
+{"lang": "zh", "split": "train", "other": "你也去啊", "aside": "对，回家。"}
+{"lang": "zh", "split": "train", "other": "那边天气好像不错", "aside": "是吗，我看看预报。"}
+{"lang": "zh", "split": "train", "other": "累死我了", "aside": "我也一样。"}
+{"lang": "zh", "split": "train", "other": "听说新开了一家店", "aside": "真假的？"}
+{"lang": "zh", "split": "train", "other": "奇怪，钥匙呢？", "aside": "沙发上吧。"}
+{"lang": "zh", "split": "train", "other": "哎，我钥匙不见了。", "aside": "别急，想想放哪了。"}
+{"lang": "zh", "split": "train", "other": "我的钥匙找不着啦。", "aside": "是不是在包里？"}
+{"lang": "zh", "split": "train", "other": "钥匙咋没了，烦死了。", "aside": "可能掉地上了。"}
+{"lang": "zh", "split": "train", "other": "谁能帮我看下钥匙？", "aside": "我没注意耶。"}
+{"lang": "zh", "split": "train", "other": "坐这儿挺累的吧？", "aside": "是啊，屁股都麻了。"}
+{"lang": "zh", "split": "train", "other": "看你这表情，不舒服？", "aside": "嗯，有点偏头痛。"}
+{"lang": "zh", "split": "train", "other": "咋一直皱着眉呢？", "aside": "困得不行，想眯会儿。"}
+{"lang": "zh", "split": "train", "other": "别硬撑着了，歇歇？", "aside": "再等等，马上弄完。"}
+{"lang": "zh", "split": "train", "other": "这破椅子坐得人难受。", "aside": "可不是嘛，腰酸背痛。"}
+{"lang": "zh", "split": "train", "other": "你要是不舒服就喊我。", "aside": "好嘞，谢啦兄弟。"}
+{"lang": "zh", "split": "train", "other": "这周怎么安排？", "aside": "随便逛逛呗"}
+{"lang": "zh", "split": "train", "other": "哎，周末有啥局没？", "aside": "没局，累死了"}
+{"lang": "zh", "split": "train", "other": "别忙啦，周末出来聚聚？", "aside": "改天吧，真不想动"}
+{"lang": "zh", "split": "train", "other": "周末打算干点啥？", "aside": "哪也不去，就歇着"}
+{"lang": "zh", "split": "train", "other": "这周末天气不错，出去走走？", "aside": "算了吧"}
+{"lang": "zh", "split": "train", "other": "我就随便问问。", "aside": "嗯，空的。"}
+{"lang": "zh", "split": "train", "other": "吵死了，别嚷嚷。", "aside": "知道了。"}
+{"lang": "zh", "split": "train", "other": "嘿，那边有人没？", "aside": "没影儿。"}
+{"lang": "zh", "split": "train", "other": "这破地方真难找。", "aside": "空的，随便用。"}
+{"lang": "zh", "split": "train", "other": "要是没人我就去了。", "aside": "去吧，没占着。"}
+{"lang": "zh", "split": "test", "other": "午饭吃什么。", "aside": "随便，都行。"}
+{"lang": "zh", "split": "test", "other": "哎，中午吃点啥？", "aside": "你想吃啥？"}
+{"lang": "zh", "split": "test", "other": "饿死了，吃啥呀。", "aside": "我也饿扁了。"}
+{"lang": "zh", "split": "test", "other": "别愣着，想好没。", "aside": "不知道啊。"}
+{"lang": "zh", "split": "test", "other": "中午这顿你看着办。", "aside": "那点个外卖？"}
+{"lang": "zh", "split": "test", "other": "别忙活了，去吃饭。", "aside": "马上就好。"}
+{"lang": "zh", "split": "train", "other": "这天气真烂。", "aside": "是啊，烦死了。"}
+{"lang": "zh", "split": "train", "other": "你说会下雨吗？", "aside": "看云呗，急啥。"}
+{"lang": "zh", "split": "train", "other": "外面冷得要命。", "aside": "裹紧你的被子。"}
+{"lang": "zh", "split": "train", "other": "今天太阳挺大。", "aside": "嗯，晒得人头晕。"}
+{"lang": "zh", "split": "train", "other": "记得带伞没？", "aside": "带了，别担心。"}
+{"lang": "zh", "split": "train", "other": "啥时候撤啊？", "aside": "再磨蹭会儿"}
+{"lang": "zh", "split": "train", "other": "家里那小魔王可闹腾了。", "aside": "正头疼呢，完事就回。"}
+{"lang": "zh", "split": "train", "other": "你是想赖在这儿过夜？", "aside": "别闹，马上收工。"}
+{"lang": "zh", "split": "train", "other": "家里娃正哭呢，快回来哄哄。", "aside": "知道了，这就走。"}
+{"lang": "zh", "split": "train", "other": "哎，今天谁生日啊？", "aside": "是我，怎么了？"}
+{"lang": "zh", "split": "train", "other": "生日快乐呀，提前过。", "aside": "谢啦，借你吉言。"}
+{"lang": "zh", "split": "train", "other": "你这效率太高了。", "aside": "没办法，赶工期。"}
+{"lang": "zh", "split": "train", "other": "中午去不去吃面？", "aside": "等我会儿哈。"}
+{"lang": "zh", "split": "train", "other": "这活儿真够烦人的。", "aside": "是啊，头疼。"}
+{"lang": "zh", "split": "train", "other": "看你忙得脚不沾地。", "aside": "没办法，生日也得干活。"}
+{"lang": "zh", "split": "train", "other": "这天儿真热。", "aside": "是啊，汗流浃背。"}
+{"lang": "zh", "split": "train", "other": "你说会不会下雨？", "aside": "看着像要下。"}
+{"lang": "zh", "split": "train", "other": "这鬼天气烦死了。", "aside": "太憋屈了。"}
+{"lang": "zh", "split": "train", "other": "哎，要是能下雪就好了。", "aside": "想什么呢，三伏天。"}
+{"lang": "zh", "split": "train", "other": "听说明天降温。", "aside": "真的假的？"}
+{"lang": "zh", "split": "train", "other": "外面太阳毒得很。", "aside": "快别说了，晒脱皮。"}
+{"lang": "zh", "split": "train", "other": "周末去哪儿啊", "aside": "哪都不去，就待这儿。"}
+{"lang": "zh", "split": "train", "other": "周末打算去哪玩", "aside": "累惨了，只想躺平。"}
+{"lang": "zh", "split": "train", "other": "哎，周末去哪儿", "aside": "别吵，快写完了。"}
+{"lang": "zh", "split": "train", "other": "周末去不去爬山", "aside": "没力气，下次吧。"}
+{"lang": "zh", "split": "train", "other": "周末去哪儿潇洒", "aside": "省着点，穷。"}
+{"lang": "zh", "split": "test", "other": "你选猫还是狗？", "aside": "猫吧，省心点。"}
+{"lang": "zh", "split": "test", "other": "哎呀这猫毛真掉得多。", "aside": "是啊，扫不完。"}
+{"lang": "zh", "split": "test", "other": "要是养狗得多累啊。", "aside": "确实，没那精力。"}
+{"lang": "zh", "split": "test", "other": "哎，你看那边那只。", "aside": "嗯，挺可爱的。"}
+{"lang": "zh", "split": "test", "other": "你说咱们店缺个猫呢？", "aside": "那得看老板同不同意。"}
+{"lang": "zh", "split": "test", "other": "随便说个呗，猫或者狗。", "aside": "狗。"}
+{"lang": "zh", "split": "train", "other": "你在忙啥呢？", "aside": "赶个报告，累死了。"}
+{"lang": "zh", "split": "train", "other": "嘿，今天是啥日子？", "aside": "哎，过生日呗。"}
+{"lang": "zh", "split": "train", "other": "这票买得真折腾。", "aside": "是啊，还堵在高速。"}
+{"lang": "zh", "split": "train", "other": "哟，神神秘秘的。", "aside": "没啥，瞎忙活。"}
+{"lang": "zh", "split": "train", "other": "想吃什么好吃的？", "aside": "等下了地儿必须整顿大的。"}
+{"lang": "zh", "split": "train", "other": "祝你快乐呀！", "aside": "谢啦。"}
+{"lang": "zh", "split": "train", "other": "啥时候回家啊？", "aside": "还得一会儿呢。"}
+{"lang": "zh", "split": "train", "other": "不急不急，慢慢弄。", "aside": "嗯，差不多了。"}
+{"lang": "zh", "split": "train", "other": "这都几点了还在弄。", "aside": "老板没走我不敢走。"}
+{"lang": "zh", "split": "train", "other": "回吧，别熬太晚。", "aside": "知道啦，马上。"}
+{"lang": "zh", "split": "train", "other": "这鬼天气，记得加衣。", "aside": "知道啦，放心吧。"}
+{"lang": "zh", "split": "train", "other": "你外套放哪了？", "aside": "在包里呢。"}
+{"lang": "zh", "split": "train", "other": "要是下雨了咋办呀？", "aside": "那也没招。"}
+{"lang": "zh", "split": "train", "other": "看你这架势，像是要冻僵。", "aside": "哈哈，借你外套。"}
+{"lang": "zh", "split": "train", "other": "借个电源呗？", "aside": "没地儿插。"}
+{"lang": "zh", "split": "train", "other": "这地方打字也不嫌晃。", "aside": "习惯了就好。"}
+{"lang": "zh", "split": "train", "other": "弄完没？", "aside": "快了。"}
+{"lang": "zh", "split": "train", "other": "你就不能歇会儿眼睛？", "aside": "忙完这阵。"}
+{"lang": "zh", "split": "train", "other": "看把你忙的，天塌了？", "aside": "差不多吧。"}
+{"lang": "zh", "split": "train", "other": "是不是卡了？我看你皱眉半天。", "aside": "想事儿呢。"}
+{"lang": "zh", "split": "train", "other": "你手机好像响啦。", "aside": "啊？我看看。"}
+{"lang": "zh", "split": "train", "other": "这信号也太差了。", "aside": "确实，断断续续的。"}
+{"lang": "zh", "split": "train", "other": "那是不是外卖到了？", "aside": "别闹，我在忙。"}
+{"lang": "zh", "split": "train", "other": "你忙你的，不用管。", "aside": "嗯，没事。"}
+{"lang": "zh", "split": "test", "other": "午饭有着落没", "aside": "没呢，正愁这个"}
+{"lang": "zh", "split": "test", "other": "说真的，中午搞点啥", "aside": "随便扒拉一口"}
+{"lang": "zh", "split": "test", "other": "中午吃啥好嘞", "aside": "看心情吧"}
+{"lang": "zh", "split": "test", "other": "午饭吃啥？", "aside": "不知道啊"}
+{"lang": "zh", "split": "train", "other": "你手机在响。", "aside": "哦，我看看。"}
+{"lang": "zh", "split": "train", "other": "诶，铃声响了。", "aside": "嗯？在哪呢。"}
+{"lang": "zh", "split": "train", "other": "别闹了，烦死了。", "aside": "我没开声音啊。"}
+{"lang": "zh", "split": "train", "other": "你手机一直在震。", "aside": "可能是闹钟吧。"}
+{"lang": "zh", "split": "train", "other": "喂？你手机响了。", "aside": "哎呀，没听见。"}
+{"lang": "zh", "split": "train", "other": "是不是来电话了。", "aside": "不管它，先放着。"}
+{"lang": "zh", "split": "train", "other": "哎，会议室还有人吗", "aside": "没人，你随便去"}
+{"lang": "zh", "split": "train", "other": "会议室空着吗", "aside": "空的，快去吧"}
+{"lang": "zh", "split": "train", "other": "这破自习室吵死了，会议室还有人用没", "aside": "没人，赶紧走"}
+{"lang": "zh", "split": "train", "other": "我说会议室到底有没有人用啊", "aside": "没人，别磨叽了"}
+{"lang": "zh", "split": "train", "other": "嘿，会议室有人吗", "aside": "没"}
+{"lang": "zh", "split": "train", "other": "今天这天儿真够热的。", "aside": "是啊，出门就出汗。"}
+{"lang": "zh", "split": "train", "other": "你看窗外那云，像不像棉花糖？", "aside": "嗯，挺白的。"}
+{"lang": "zh", "split": "train", "other": "听说一会儿要下暴雨。", "aside": "希望别下太大。"}
+{"lang": "zh", "split": "train", "other": "这风刮得脸生疼啊。", "aside": "快把外套裹紧点。"}
+{"lang": "zh", "split": "train", "other": "哎，这鬼天气忽冷忽热的。", "aside": "真是让人捉摸不透。"}
+{"lang": "zh", "split": "train", "other": "手机响了呢。", "aside": "别管它，忙呢。"}
+{"lang": "zh", "split": "train", "other": "哎，铃声响了。", "aside": "知道了，晚点接。"}
+{"lang": "zh", "split": "train", "other": "是不是你的电话？", "aside": "嗯，估计是客户。"}
+{"lang": "zh", "split": "train", "other": "看来有人找。", "aside": "让电话自己待着吧。"}
+{"lang": "zh", "split": "train", "other": "你在家办公呀？", "aside": "嗯，陪孩子一起。"}
+{"lang": "zh", "split": "train", "other": "不用去公司？", "aside": "对，省得挤公交。"}
+{"lang": "zh", "split": "train", "other": "天天这样累吗？", "aside": "还行吧，习惯了。"}
+{"lang": "zh", "split": "train", "other": "老板看不见你？", "aside": "瞎说，正干活呢。"}
+{"lang": "zh", "split": "train", "other": "这环境太吵了。", "aside": "是啊，带娃不容易。"}
+{"lang": "zh", "split": "train", "other": "周末能休息下？", "aside": "看情况吧。"}
+{"lang": "zh", "split": "test", "other": "喝点什么？", "aside": "随便，你定。"}
+{"lang": "zh", "split": "test", "other": "我要续杯咖啡，你要吗？", "aside": "来杯茶就行。"}
+{"lang": "zh", "split": "test", "other": "这破网卡得要死。", "aside": "喝口茶降降火。"}
+{"lang": "zh", "split": "test", "other": "老板，来杯美式。", "aside": "我不饿，谢啦。"}
+{"lang": "zh", "split": "test", "other": "你说咱这算不算加班？", "aside": "瞎说，这是享受。"}
+{"lang": "zh", "split": "train", "other": "今天这天儿真热。", "aside": "是啊，热死了。"}
+{"lang": "zh", "split": "train", "other": "你看外面那乌云，", "aside": "像是要下大雨。"}
+{"lang": "zh", "split": "train", "other": "你看这天多蓝。", "aside": "嗯，挺好看的。"}
+{"lang": "zh", "split": "train", "other": "咋还开着呢？", "aside": "马上就好，别催。"}
+{"lang": "zh", "split": "train", "other": "今天啥好日子啊？", "aside": "忙工作呢，没空想别的。"}
+{"lang": "zh", "split": "train", "other": "别弄了，出来吃蛋糕。", "aside": "等会儿，这就完事。"}
+{"lang": "zh", "split": "train", "other": "我就随口一问嘛。", "aside": "嗯，知道。"}
+{"lang": "zh", "split": "train", "other": "搞得这么严肃，至于吗？", "aside": "这是工作，别打扰我。"}
+{"lang": "zh", "split": "train", "other": "再磨蹭就赶不上了！", "aside": "最后收个尾。"}
+{"lang": "zh", "split": "train", "other": "到底还要多久？", "aside": "两分钟，真的。"}
+{"lang": "zh", "split": "train", "other": "你倒是动一下啊。", "aside": "我在想人生。"}
+{"lang": "zh", "split": "train", "other": "我走了哦，自己来。", "aside": "哎等等我！"}
+{"lang": "zh", "split": "train", "other": "咱还是先走吧。", "aside": "再等我一下嘛。"}
+{"lang": "zh", "split": "train", "other": "外套或者雨伞。", "aside": "哦，放包里了。"}
+{"lang": "zh", "split": "train", "other": "记得拿好外套。", "aside": "嗯，在肩上呢。"}
+{"lang": "zh", "split": "train", "other": "这雨看着挺大，", "aside": "带伞就行吧？"}
+{"lang": "zh", "split": "train", "other": "你看我是不是忘带伞了？", "aside": "没见你拿啊。"}
+{"lang": "zh", "split": "train", "other": "哎哟，刚才是不是说了带外套？", "aside": "带了带了。"}
+{"lang": "zh", "split": "train", "other": "要是淋湿了可不好受，", "aside": "放心，我有数。"}
+{"lang": "zh", "split": "train", "other": "晚饭。", "aside": "哎，等会儿。"}
+{"lang": "zh", "split": "train", "other": "都几点啦，吃饭去。", "aside": "马上好，真的。"}
+{"lang": "zh", "split": "train", "other": "你还要忙多久啊？", "aside": "再敲两行字。"}
+{"lang": "zh", "split": "train", "other": "再不吃菜都凉了。", "aside": "晓得啦妈。"}
+{"lang": "zh", "split": "train", "other": "这破网怎么这么卡。", "aside": "我也觉得烦。"}
+{"lang": "zh", "split": "train", "other": "你是打算在自习室过夜吗？", "aside": "哪有，吃完就回。"}
+{"lang": "zh", "split": "test", "other": "来杯咖啡？", "aside": "好，谢谢。"}
+{"lang": "zh", "split": "test", "other": "你想喝茶还是咖啡？", "aside": "随便。"}
+{"lang": "zh", "split": "test", "other": "我要去倒杯水，你要吗？", "aside": "给我来杯茶吧。"}
+{"lang": "zh", "split": "test", "other": "困死了，搞杯咖啡续命。", "aside": "给我来杯美式。"}
+{"lang": "zh", "split": "test", "other": "这大下午的，喝点啥提神？", "aside": "茶就行。"}
+{"lang": "zh", "split": "test", "other": "你要不要喝点东西？", "aside": "咖啡，谢谢。"}
+{"lang": "zh", "split": "train", "other": "要不要开空调呀？", "aside": "别开，我热着呢"}
+{"lang": "zh", "split": "train", "other": "这天儿太闷了，", "aside": "嗯，透透气吧"}
+{"lang": "zh", "split": "train", "other": "你是想冻成冰棍吗？", "aside": "哈哈，才没有"}
+{"lang": "zh", "split": "train", "other": "我去把窗户关小点行不？", "aside": "随你，听你的"}
+{"lang": "zh", "split": "train", "other": "你也觉得冷是吧？", "aside": "有点，忍忍吧"}
+{"lang": "zh", "split": "train", "other": "这么晚才下班啊？", "aside": "嗯，快弄完了。"}
+{"lang": "zh", "split": "train", "other": "你看那个新闻没？", "aside": "没呢，咋了？"}
+{"lang": "zh", "split": "train", "other": "哎，这活儿真烦人。", "aside": "是啊，太拖了。"}
+{"lang": "zh", "split": "train", "other": "咱坐地铁回家吧，公交太挤。", "aside": "行，听你的。"}
+{"lang": "zh", "split": "train", "other": "你猜明天天气咋样？", "aside": "应该挺好的。"}
+{"lang": "zh", "split": "train", "other": "对了，周五聚餐去不去？", "aside": "去啊，必须去。"}
