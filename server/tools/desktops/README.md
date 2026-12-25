@@ -51,7 +51,7 @@ Coordinates are pixels.
 | `{"type": "computer.drag", "button": "left", "x": {"absolute": x}, "y": {"absolute": y}}` | Presses the button there and holds it. |
 | `{"type": "computer.release"}` | Lets go. |
 | `{"type": "computer.scroll", "dx": 0, "dy": 100}` | Turns the mouse wheel: one tick for every 50 pixels, and at least one. Positive `dy` is down, positive `dx` is right. How far a tick moves the content is up to the application. In Chromium it is 120 pixels. |
-| `{"type": "computer.text", "text": "Hi\n"}` | Types about 30 characters a second. A newline is Enter. |
+| `{"type": "computer.text", "text": "Hi\n"}` | Types about 30 characters a second. A newline is Enter. With characters that the keyboard lacks, such as Chinese ones, typing can start 50 ms later. |
 | `{"type": "computer.press", "key": "enter"}` | Presses one key. |
 | `{"type": "computer.hotkey", "keys": ["ctrl", "s"]}` | `cmd` is the same as `ctrl`. |
 
@@ -61,7 +61,7 @@ A command ends as `succeeded`, `interrupted` (stopped partway), `skipped` (stopp
 
 After `cancel()` the running action stops before its next input, and what waits behind it is skipped. No input from an action arrives after its result.
 
-A drag is three commands: press, move, let go. Send them one after the other without waiting, so that `cancel()` reaches all of them. When a drag is stopped, the pointer goes back to where it began and lets go there, so nothing is dropped somewhere halfway. The log has `action.put_back` right before these two inputs. A slider goes back too, which amounts to undoing the drag. If the pointer had hardly moved yet, the application sees a click.
+A drag is three commands: press, move, let go. Send them one after the other without waiting, so that `cancel()` reaches all of them. When a drag is stopped, the pointer goes back to where it began and lets go there, so nothing is dropped somewhere halfway. The log has `action.put_back` right before these two inputs. A slider goes back too, which amounts to undoing the drag. Some applications still see a drop: on a board, the card can end up last in its own column. If the pointer had hardly moved yet, the application sees a click.
 
 The Mac app still lets go wherever the pointer is. When the two are brought together, it should do the same as here.
 
