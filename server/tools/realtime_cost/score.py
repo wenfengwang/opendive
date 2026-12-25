@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+from sd_server import eventlog
 
 GAPS = (("typed-think", "typed"), ("typed", "typed-marked"), ("typed", "spoken"), ("spoken", "live"), ("typed", "live"), ("live", "live-trained"))
 LENGTHS = ((1, "1 action"), (3, "2 or 3 actions"), (99, "4 or more actions"))
@@ -16,6 +17,15 @@ NEAR_PIXELS = 20
 DRAWS = 10_000
 
 Run = dict[str, Any]
+
+
+def too_early(path: Path) -> bool:
+    """Whether the model acted before the user had said the whole request."""
+    if not path.exists():
+        return False
+    log = eventlog.load(path)
+    said, acts = [word["end"] for word in log.all("user.word") if word["line"] == "1"], log.all("action.requested")
+    return bool(said and acts) and acts[0]["t"] < said[-1]
 
 
 def load(folder: Path, reference: dict[str, int]) -> list[Run]:
@@ -35,6 +45,7 @@ def load(folder: Path, reference: dict[str, int]) -> list[Run]:
             "wrong click": bool(first) and not first["useful"] and (first.get("action") or "").startswith('{"CLICK"'),
             "kinds": Counter(row["kind"] for row in read), "several": sum(row["written"] > 1 for row in read),
             "repaired": sum(row["kind"] in ("action", "finish") and not row["exact"] for row in read), "late": [row["late"] for row in rows if "late" in row],
+            "early": too_early(path.with_name(f"{path.parent.name}.jsonl")),
         })
     return found
 
@@ -65,7 +76,7 @@ def summary(runs: Sequence[Run]) -> dict[str, Any]:
         "the same action three times or more": sum(run["stuck"] for run in runs),
         "stopped by": dict(Counter(run["stop"] for run in runs).most_common()), "actions": sum(run["actions"] for run in runs),
         "answers": dict(replies.most_common()), "with several actions": sum(run["several"] for run in runs), "in another form": sum(run["repaired"] for run in runs),
-        **({"seconds late": {name: round(float(np.quantile(late, q)), 2) for name, q in (("median", 0.5), ("95%", 0.95), ("most", 1))}} if late else {}),
+        **({"acted before the user had finished": sum(run["early"] for run in runs), "seconds late": {name: round(float(np.quantile(late, q)), 2) for name, q in (("median", 0.5), ("95%", 0.95), ("most", 1))}} if late else {}),
     }
 
 

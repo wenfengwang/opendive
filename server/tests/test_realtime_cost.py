@@ -282,8 +282,14 @@ def test_the_report_keeps_unusable_answers_and_near_misses_apart(tmp_path):
     finished(tmp_path, "mail_star_zh", "typed", True, talk, right)
     finished(tmp_path, "mail_reply_en", "typed", False, {**near, "written": 3})
     finished(tmp_path, "mail_reply_zh", "typed", False, {**far, "exact": False}, right, {**right, "useful": False, "done": True}, right)
-    for name in ("mail_star_en", "mail_star_zh", "mail_reply_en", "mail_reply_zh"):
+    for name, acted in (("mail_star_en", 1.9), ("mail_star_zh", 2.1), ("mail_reply_en", None), ("mail_reply_zh", None)):
         finished(tmp_path, name, "live", False, {"late": 0.2}, {**talk, "late": 0.6}, stop="talk", actions=0)
+        log = eventlog.Recorder(tmp_path / f"{name}-live" / f"{name}-live.jsonl", episode="1", task=name, agent="script", err=0.02)
+        for end in (1.0, 2.0):
+            log.write("user.word", end - 0.5, end=end, text="word", line="1")
+        if acted:
+            log.write("action.requested", acted, action="cmd_1", command={"type": "computer.release"})
+        log.close()
     finished(tmp_path, "ceiling1-freight-a-en", "typed", True, right)
     found = report(load(tmp_path, reference()))
     typed, live = found["tasks"]["typed"], found["tasks"]["live"]
@@ -292,6 +298,7 @@ def test_the_report_keeps_unusable_answers_and_near_misses_apart(tmp_path):
     assert (typed["done at some point"]["mean"], typed["the same action three times or more"]) == (0.75, 1)
     assert (typed["answers"], typed["with several actions"], typed["in another form"]) == ({"action": 7, "talk": 1}, 1, 1)
     assert (live["first action right"]["mean"], live["answers"], live["seconds late"]) == (0, {"talk": 4}, {"median": 0.4, "95%": 0.6, "most": 0.6})
+    assert live["acted before the user had finished"] == 1 and "acted before the user had finished" not in typed
     assert found["gaps"]["typed to live"]["done"]["mean"] == -0.5
     assert found["locked tasks"] == {"typed": "1 of 1"}
 
