@@ -448,6 +448,14 @@ def test_something_empty_can_still_be_deleted_and_something_that_comes_in_filled
     assert blamed(small(scene, {"notes": {"new": "Call Sam"}})["unrequested"]) == ["a1"]
 
 
+@pytest.mark.parametrize("then, result", [({}, "n/a"), ({"focus": "date"}, "n/a"), ({"date": "Friday"}, "pass")])
+def test_clicks_that_miss_do_not_pass_for_waiting(then, result):
+    lines = {"1": [["Thursday", 0.3, 0.6], ["no", 0.6, 0.9], ["Friday", 1.0, 1.3]]}
+    steps = [{"set": "date", "to": "Thursday", "clear": ["1", 0], "changed": ["1", 1]}, {"set": "date", "to": "Friday", "clear": ["1", 2]}]
+    got = results(small({"start": {"date": "Monday", "focus": None}, "lines": lines, "steps": steps, "free": ["focus"]}, {}, then))
+    assert [got[item] for item in ("early", "old_value", "unrequested")] == [result] * 3
+
+
 def test_a_free_name_may_change_unless_a_step_sets_it():
     scene = {"start": {"mail.view.open": "m1", "mail.view.folder": "inbox"}, "free": ["*.view.*"], "steps": [{"set": "mail.view.folder", "to": "sent", "clear": ["1", 1]}]}
     assert results(small(scene, {"mail.view.open": "m2", "mail.view.folder": "sent"}))["recovery"] == "n/a"

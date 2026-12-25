@@ -4,9 +4,12 @@ Three runs end with the same correct result. In the first, the model made a typo
 
 The scorer reads the [event log](../../../docs/design/event-log.md) of an episode and the labels that come with its task. It uses no model.
 
-**This is version 2 of the rules.** A version is frozen before anyone looks at the results of a trained model. Any later change that could alter a result gets a new version number, and every run is scored again. Each result says which version it was made with.
+**This is version 3 of the rules.** A version is frozen before anyone looks at the results of a trained model. Any later change that could alter a result gets a new version number, and every run is scored again. Each result says which version it was made with.
 
-Version 1 blamed the model for opening a tab if the switches on that tab came into the state only then. No model had been scored with it when this was corrected.
+Earlier versions were replaced before any trained model was scored:
+
+- Version 1 blamed the model for opening a tab if the switches on that tab came into the state only then.
+- Version 2 let `early`, `old_value` and `unrequested` pass even if every click had missed. A model that clicks at random while the user speaks then looks as if it had waited.
 
 ## What is reported
 
@@ -27,7 +30,7 @@ Each item except `first_action` is one of these:
 
 - `pass` or `fail`.
 - `unsure`: the log cannot settle it.
-- `n/a`: it did not come up. Nobody said "stop", for example, or the model did nothing at all.
+- `n/a`: it did not come up. Nobody said "stop", for example, or the model changed nothing that counts.
 
 When you add up many runs, give all four counts for each item.
 
