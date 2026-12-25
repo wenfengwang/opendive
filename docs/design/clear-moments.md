@@ -52,7 +52,7 @@ Some things only count from the moment the user says them. A step that was clear
 
 A step is clear once everything in it is settled: the action, what it acts on, and any value. In Mandarin the action often comes later, so after 把标题 it is still open, unless the screen or the history leaves only one thing to do.
 
-**Before its own words**, if the history settles them. The mark goes on the word that leaves nothing else open, such as "to" in "Change the title to…".
+**Before its own words**, if the screen or the history settles them. The mark goes on the word that leaves nothing else open, such as "to" in "Change the title to…".
 
 **At its own last word**, if nothing that follows could change it:
 
