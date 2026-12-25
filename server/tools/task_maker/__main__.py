@@ -26,6 +26,7 @@ for p in (c, t):
     p.add_argument("--writer", required=True, help="unix socket of the server with the model that writes")
     p.add_argument("--reader", required=True, help="unix socket of the server with the model that checks")
     p.add_argument("--at-once", type=int, default=8)
+t.set_defaults(at_once=64)
 
 r = commands.add_parser("play", help="carry out the reference of every task on isolated desktops")
 r.add_argument("tasks", type=Path)

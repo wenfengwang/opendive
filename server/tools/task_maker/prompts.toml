@@ -84,6 +84,15 @@ notes = """{me}, {about}, keeps a calendar and answers in the chat at work. Toda
 `answers`: a short answer to each of these messages, in this order, 2 to 9 words, plain and concrete, without digits:
 {asked}"""
 
+arriving = """While {me}, {about}, works at the computer, new mail and new messages come in. Today is {today}.
+
+`mails`: 3 mails nobody was waiting for, from three invented organizations that have not written before, such as a newsletter, a club, a shop or a service: `name`, `mailbox`, `domain`, `subject` \
+(up to 8 words) and `body` (1 to 3 sentences). These have written already: {senders}.
+`texts`, one per number and in this order: `who` sends it, and the `text`, one message of 2 to 18 words that starts something new, the way that person types.
+{slots}"""
+message_in = "{n}. {who}, to everybody in the channel {name} ({topic})"
+message_to = "{n}. {who}, only to the person at the computer"
+
 shop = """Invent products for an online shop. Kinds, with the word people search for:
 {kinds}
 
@@ -192,6 +201,15 @@ notes = """{me}，{about}，用日历记事，也在工作聊天里回消息。�
 {noted}
 `answers`：给下面每条消息写一个简短的回答，顺序不变，2 到 15 个字，说具体的，不用数字：
 {asked}"""
+
+arriving = """{me}（{about}）正在用电脑，这时候来了新邮件和新消息。今天是{today}。
+
+`mails`：3 封没人在等的邮件，来自三个虚构的、以前没有来过信的机构，例如订阅刊物、俱乐部、商店、服务公司：`name`、`mailbox`（小写字母）、`domain`（小写字母）、`subject`（不超过 16 个字）、\
+`body`（1 到 3 句）。这些已经来过信：{senders}。
+`texts`：每个编号一条，顺序不变：`who` 是发的人，`text` 是一条 4 到 30 个字、另起话题的消息，像他平时打字那样。
+{slots}"""
+message_in = "{n}. {who}，发在频道“{name}”（{topic}）里，给所有人"
+message_to = "{n}. {who}，只发给用电脑的人"
 
 shop = """为一家网上商店编商品。种类和大家搜索时用的词：
 {kinds}

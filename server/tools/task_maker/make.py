@@ -28,11 +28,14 @@ from .world import World
 
 SAY = tomllib.loads((HERE / "requests.toml").read_text(encoding="utf-8"))
 TRIES = 4
+ACTS = {"en": r" (that |who )?(bought|wants?|sent|ordered|asked|said|needs|has|had|gave)\b", "zh": "(买|发|说|订|寄|送|让)"}
 PAGES = ("wifi", "bluetooth", "notifications", "sound", "focus", "general", "appearance", "displays", "battery", "privacy", "datetime")
 # How many changes a task asks for, and whether it starts where the first of them is made.
-SIZES = [(1, True, 24), (1, False, 26), (2, False, 24), (3, False, 16), (4, False, 10)]
+SIZES = [(1, True, 35), (1, False, 30), (2, True, 10), (2, False, 15), (3, False, 7), (4, False, 3)]
+# The share of the tasks that take up to so many inputs.
+LENGTHS = [(1, 20), (3, 38), (10, 37), (99, 5)]
 OPS = {"mail_move": 5, "mail_label": 5, "mail_open": 1.5, "mail_file": 1, "event_new": 6, "event_title": 2, "event_notes": 2, "calendar_shown": 1.5, "calendar_view": 1, "event_open": 1.5,
-       "chat_answer": 4, "chat_open": 1, "cart": 7, "saved_for_later": 3, "shop_look": 4, "product_open": 1.5, "cell": 7, "setting": 13}
+       "chat_answer": 4, "chat_open": 1, "cart": 7, "saved_for_later": 3, "shop_look": 4, "product_open": 1.5, "cell": 7, "setting": 10}
 
 
 class Picker:
@@ -114,47 +117,75 @@ class Picker:
                 return False
         return True
 
-    def start(self, changes: list[Row], near: bool) -> Row:
-        w, rng = self.w, self.rng
+    def start(self, changes: list[Row], near: bool) -> tuple[Row, int]:
+        """The first screen, and how many inputs it saves to start there."""
+        w, rng, saved = self.w, self.rng, 0
         first = changes[0]
         app, args = OPERATIONS[first["op"]].app, first["args"]
+        near = near and "read" not in first
         query: Row = {}
-        if not near or "read" in first:
+        if not near:
             app = rng.choice([a for a in APPS if a != app] if "read" in first or rng.random() < 0.6 else [app])
         if near and app == "settings":
             control = w.controls[args["name"]]
             query["setpage"] = control.sub or control.page
+            saved = 3 if first["route"].startswith("search") else 1 + bool(control.sub)
         elif near and first["op"] in ("cart", "saved_for_later") and (args["product"] in w.cart or args["product"] in w.saved):
-            query["shoppage"] = "cart"
+            query["shoppage"], saved = "cart", 1
         elif near and first["op"] == "chat_answer":
             query["chatopen"] = w.messages[args["message"]]["conv"]
         elif near and first["op"] == "cell":
-            query["sheettab"] = [*w.sheets].index(args["sheet"])
+            query["sheettab"] = saved = [*w.sheets].index(args["sheet"])
         elif near and first["op"] == "mail_move" and args["to"] == "inbox":
-            query["mailfolder"] = w.mails[args["mails"][0]]["folder"]
+            query["mailfolder"], saved = w.mails[args["mails"][0]]["folder"], 1
         elif not near:
             query |= {"settings": {"setpage": rng.choice(PAGES)}, "chat": {"chatopen": rng.choice([*w.convs])}, "sheet": {"sheettab": rng.randrange(2)}}.get(app, {})
-        return {"app": app, **query, "cookie": "0" if rng.random() < 0.8 else "1", "popat": "9999" if rng.random() < 0.9 else str(rng.randint(8, 20))}
+        return {"app": app, **query, "cookie": "0" if rng.random() < 0.8 else "1"}, saved
 
-    def tasks(self, count: int, sizes: list[int]) -> list[Row]:
-        out: list[Row] = []
-        for size, near in sizes:
-            for _ in range(200):
-                changes = self.together(size)
-                if changes is None:
-                    continue
-                goal = merged(self.w, changes)
-                if goal is None or (key := json.dumps(goal, sort_keys=True)) in self.used:
-                    continue
-                self.used.add(key)
-                out.append({"contents": self.w.name, "lang": self.w.lang, "start": self.start(changes, near), "changes": changes, "goal": goal, "kinds": sorted(kinds(goal))})
+    def inputs(self, changes: list[Row], app: str) -> int:
+        """About how many inputs the reference takes, starting in this application."""
+        w, n = self.w, 0
+        for c in changes:
+            op = OPERATIONS[c["op"]]
+            if "read" in c:
+                n += (app != c["read"]["app"]) + 1 + 2 * (c["read"]["app"] == "mail" and w.far_down(c["read"]["id"]))
+                app = c["read"]["app"]
+            n += (app != op.app) + op.inputs(w, c["route"], **c["args"])
+            app = op.app
+        return n
+
+    def tasks(self, count: int) -> list[Row]:
+        rng, out = self.rng, []
+        left = Counter(rng.choices(range(len(LENGTHS)), [share for _, share in LENGTHS], k=count))
+        for _ in range(200 * count):
+            if not +left:
                 break
-        return out[:count]
+            [(size, near, _)] = rng.choices(SIZES, [share for *_, share in SIZES])
+            changes = self.together(size)
+            goal = merged(self.w, changes) if changes else None
+            if goal is None or (key := json.dumps(goal, sort_keys=True)) in self.used:
+                continue
+            start, saved = self.start(changes, near)
+            inputs = self.inputs(changes, start["app"]) - saved
+            length = next(i for i, (most, _) in enumerate(LENGTHS) if inputs <= most)
+            if left[length] <= 0:
+                continue
+            left[length] -= 1
+            self.used.add(key)
+            apps = {start["app"], *(OPERATIONS[c["op"]].app for c in changes), *(c["read"]["app"] for c in changes if "read" in c)}
+            out.append({"contents": self.w.name, "lang": self.w.lang, "apps": sorted(apps), "start": start, "changes": changes, "goal": goal, "kinds": sorted(kinds(goal))})
+        return out
 
 
 def exact(w: World, c: Row) -> list[str]:
     """Words that have to be in the request as they are, because they are typed."""
-    return [c["args"][k] for k in ("title", "notes", "text") if k in c["args"]]
+    return [c["args"][k] for k in ("title", "notes", "text", "value") if k in c["args"] and c["op"] != "setting" and not re.match(r"=|\d+(\.\d+)?$", c["args"][k])]
+
+
+def recalled(w: World, c: Row, said: str) -> bool:
+    """Whether the request says which event gets a new title, besides the new title."""
+    old, rest = tok(w.events[c["args"]["event"]]["title"]).split(), tok(said).replace(tok(c["args"]["title"]).strip(), " ").split()
+    return len({*old} & {*rest}) > 1 if w.lang == "zh" else any(len(x) > 3 for x in {*old} & {*rest})
 
 
 def teller(w: World, c: Row) -> str:
@@ -205,6 +236,10 @@ def written(w: World, row: Row, writer: Model, seed: int, tries: list[str]) -> s
         raise Bad(f"{said!r}: does not say the time {spoken.time(wrong[0], w.lang)}")
     if wrong := [v for c in changes if c["op"] == "cell" and "read" not in c and (v := c["args"]["value"]).isdigit() and not spoken.says(said, int(v), w.lang)]:
         raise Bad(f"{said!r}: does not say {spoken.number(int(wrong[0]), w.lang)}")
+    if lost := [w.events[c["args"]["event"]]["title"] for c in changes if c["op"] == "event_title" and not recalled(w, c, said)]:
+        raise Bad(f"{said!r}: " + SAY[w.lang]["which_event"].format(title=lost[0]))
+    if alive := [b for c in changes if "product" in c["args"] and re.search(rf"{re.escape(b := w.products[c['args']['product']]['brand'])}{ACTS[w.lang]}", said, re.I)]:
+        raise Bad(f"{said!r}: " + SAY[w.lang]["brand"].format(brand=alive[0]))
     if silent := [who for who in (teller(w, c) for c in changes if "read" in c) if not mentions(said, who if w.lang == "zh" else who.split()[0])]:
         raise Bad(f"{said!r}: " + SAY[w.lang]["silent"].format(who=silent[0]))
     row["renamed"] = any(not mentions(said, x) for x in names)
@@ -247,6 +282,13 @@ def by_the_words(w: World, changes: list[Row], request: str) -> list[Row] | None
     return out
 
 
+def in_order(w: World, changes: list[Row], got: list[Row]) -> list[Row]:
+    """The changes in the order in which the request asks for them. What has to stay on the screen comes last."""
+    goals = [merged(w, [c]) for c in got]
+    place = lambda c: next((i for i, g in enumerate(goals) if g and alike(g, merged(w, [c]))), len(goals))
+    return sorted(changes, key=lambda c: (OPERATIONS[c["op"]].look, place(c)))
+
+
 def finish(w: World, row: Row, writer: Model, reader: Model) -> Row:
     """Adds the request, or the reasons why there is none."""
     tries: list[str] = []
@@ -266,7 +308,7 @@ def finish(w: World, row: Row, writer: Model, reader: Model) -> Row:
         except (KeyError, ValueError, AttributeError, TypeError, RecursionError):
             goal = None
         if goal is not None and alike(goal, row["goal"]):
-            if (changes := by_the_words(w, row["changes"], said)) is not None:
+            if (changes := by_the_words(w, in_order(w, row["changes"], got), said)) is not None:
                 return row | {"changes": changes, "request": said, "tries": tries}
             tries.append(f"{said!r}: " + SAY[w.lang]["search"])
             continue
@@ -275,16 +317,22 @@ def finish(w: World, row: Row, writer: Model, reader: Model) -> Row:
 
 
 def make(worlds: Path, out: Path, each: int, writer: Model, reader: Model, at_once: int, seed: int) -> None:
-    rows, dropped = [], Counter[str]()
-    for folder in sorted(p.parent for p in worlds.glob("*/world.json")):
+    dropped, done, count = Counter[str](), 0, 0
+
+    def one(folder: Path) -> list[Row]:
         w = World(folder)
         picker = Picker(w, seed)
-        kinds_of = random.Random(f"{folder.name} sizes {seed}").choices([(n, near) for n, near, _ in SIZES], [share for *_, share in SIZES], k=each)
-        rows += [(w, r | {"id": f"{folder.name}-{seed}-{i:03d}"}) for i, r in enumerate(picker.tasks(each, kinds_of))]
-        dropped += picker.dropped
-    done = 0
-    with ThreadPoolExecutor(at_once) as pool, out.open("w", encoding="utf-8") as f, out.with_suffix(".dropped.jsonl").open("w", encoding="utf-8") as g:
-        for row in pool.map(lambda x: finish(*x, writer, reader), rows):
-            done += "request" in row
-            (f if "request" in row else g).write(json.dumps(row, ensure_ascii=False) + "\n")
-    print(f"{done} of {len(rows)} requests were understood; {sum(dropped.values())} picks were of a kind held out for practice or test: {dict(dropped)}")
+        rows = [{"id": f"{folder.name}-{seed}-{i:03d}"} | r for i, r in enumerate(picker.tasks(each))]
+        dropped.update(picker.dropped)
+        # The server keeps the contents that it has read once, but only if the first question about them is asked alone.
+        understood(w, "", reader)
+        with ThreadPoolExecutor(16) as pool:
+            return [*pool.map(lambda r: finish(w, r, writer, reader), rows)]
+
+    with ThreadPoolExecutor(max(1, at_once // 16)) as pool, out.open("w", encoding="utf-8") as f, out.with_suffix(".dropped.jsonl").open("w", encoding="utf-8") as g:
+        for rows in pool.map(one, sorted(p.parent for p in worlds.glob("*/world.json"))):
+            for row in rows:
+                (f if "request" in row else g).write(json.dumps(row, ensure_ascii=False) + "\n")
+            f.flush()
+            done, count = done + sum("request" in row for row in rows), count + len(rows)
+    print(f"{done} of {count} requests were understood; {sum(dropped.values())} picks were of a kind held out for practice or test: {dict(dropped)}")

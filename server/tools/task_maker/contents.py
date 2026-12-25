@@ -192,9 +192,11 @@ class Maker:
         return sorted(out, key=lambda s: (s["date"], s["start"]))
 
     def about(self, cast: World) -> dict[str, str]:
-        me = cast["people"][0]
-        who = f"{self.life['job']} at {cast['company']['name']} in {self.life['city']}" if self.lang == "en" else f"{self.life['city']}{cast['company']['name']}的{self.life['job']}"
-        return {"me": me["name"], "first": me["first"], "about": who, "today": self.today}
+        return self.who(cast["people"][0]["name"], cast["people"][0]["first"], cast["company"]["name"])
+
+    def who(self, me: str, first: str, company: str) -> dict[str, str]:
+        life = f"{self.life['job']} at {company} in {self.life['city']}" if self.lang == "en" else f"{self.life['city']}{company}的{self.life['job']}"
+        return {"me": me, "first": first, "about": life, "today": self.today}
 
     def names(self, people: list[World]) -> str:
         return (", " if self.lang == "en" else "，").join(f"{p['name']} ({p['title']})" if self.lang == "en" else f"{p['name']}（{p['title']}）" for p in people)
@@ -502,6 +504,37 @@ class Maker:
         words = {"en": (cast["company"]["name"], f"{name}'s Laptop", f"{name}'s Earbuds", "Desk Keyboard"), "zh": (cast["company"]["name"], f"{name}的笔记本", f"{name}的耳机", "桌面键盘")}[lang]
         return {"account": words[0], "laptop": words[1], "devices": [["buds", words[2]], ["keys", words[3]]], "known": nets[:3], "networks": nets[3:], "values": values}
 
+    def arriving(self, made: World) -> None:
+        """Adds mails and messages that come in while somebody works. Their senders and chats are not those a request points to."""
+        lang, rng = self.lang, random.Random(f"{self.name} arriving")
+        me, people = made["people"]["me"], {p["id"]: p for p in made["people"]["people"]}
+        letters, talk, told = made["mail"]["messages"], made["chat"], made["world"]
+        busy = {f["told"].get("conv") for f in (*told["new_events"], told["number"], told["buy"])}
+        senders = sorted({m["from"]["name"] for m in letters})
+        slots = []
+        for c in rng.sample([c for c in talk["convs"] if c["id"] not in busy], 4):
+            spoke = sorted({m["from"] for m in talk["messages"] if m["conv"] == c["id"]} - {"me"})
+            slots.append((c, people[c["name"] if c["kind"] == "dm" else rng.choice(spoke)]))
+        lines = [self.say["message_in" if c["kind"] == "channel" else "message_to"].format(n=n, who=f"{p['name']} ({p['title']})" if lang == "en" else f"{p['name']}（{p['title']}）", name=c["name"], topic=c["topic"]) for n, (c, p) in enumerate(slots, 1)]
+        letter = record(name=text(30, 2), mailbox=text(20, 2), domain=text(30, 4), subject=text(80, 2), body=text(400, 10))
+        schema = record(mails=listed(letter, 3), texts=listed(record(who={"enum": [*dict.fromkeys(p["name"] for _, p in slots)]}, text=text(160, 1)), 4))
+
+        def accept(out: World) -> World:
+            different([m["name"] for m in out["mails"]] + senders, "senders")
+            self.invented([m["name"] for m in out["mails"]])
+            for m in out["mails"]:
+                m["name"], m["subject"], m["body"] = plain(m["name"], lang, 30, "sender"), plain(m["subject"], lang, 80, "subject"), plain(m["body"], lang, 400, "body")
+            for t in out["texts"]:
+                t["text"] = plain(t["text"], lang, 160, "message")
+            different([t["text"] for t in out["texts"]], "messages")
+            return out
+
+        got = self.ask("arriving", schema, accept, senders=("、" if lang == "zh" else ", ").join(senders), slots="\n".join(lines), **self.who(me["name"], told["first_names"]["me"], made["settings"]["account"]))
+        clean = lambda s: re.sub(r"[^a-z0-9.-]", "", s.lower())
+        made["mail"]["messages"] += [{"id": f"a{i:02d}", "from": {"name": m["name"], "email": f"{clean(m['mailbox'])}@{clean(m['domain'])}"}, "to": [me["email"]], "time": None, "folder": "later", "read": False, "starred": False, "labels": [], "attachments": [],
+                                      "subject": m["subject"], "body": m["body"]} for i, m in enumerate(got["mails"], 1)]
+        talk["incoming"] = [{"id": f"in_{i}", "conv": c["id"], "from": p["id"], "text": t["text"]} for i, ((c, p), t) in enumerate(zip(slots, got["texts"]), 1)]
+
     def world(self) -> World:
         rng = self.rng
         cast = self.cast()
@@ -538,13 +571,15 @@ class Maker:
         names = {**CALENDARS[lang], "third": cast["calendars"][0], "fourth": cast["calendars"][1]}
         files = [{"id": f"f_{m['id']}", "parent": "root", "kind": a["kind"], "name": a["name"], "owner": "me", "modified": m["time"], "size": a["size"], "starred": False, "trashed": False, "shared": [], "access": "restricted"} for m in mail["messages"] for a in m["attachments"]]
         person = lambda p: {k: p[k] for k in ("id", "name", "email", "title")}
-        return {
+        made = {
             "people": {"me": {k: me[k] for k in ("id", "name", "email")}, "people": [person(p) for p in cast["people"][1:]]},
             "mail": mail, "chat": chat, "calendar": {"events": events["events"], "calendars": [[k, names[k], c] for k, c in colors.items()]}, "shop": {"front": front, "products": shop["products"]},
             "sheet": sheet, "settings": self.settings(cast), "drive": {"files": files, "quota": {"used": 2.1, "total": 15}},
             "world": {"name": self.name, "lang": lang, "now": self.now.strftime("%Y-%m-%dT%H:%M"), "life": self.life, "first_names": {p["id"]: p["first"] for p in cast["people"]}, "new_events": events["new"], "number": number, "buy": buy, "kinds": shop["kinds"], "words": words,
                       "writer": self.model.name, "reader": self.reader.name, "tries": self.tries},
         }
+        self.arriving(made)
+        return made
 
 
 def lives(model: Model, lang: str, folder: Path) -> list[dict[str, str]]:

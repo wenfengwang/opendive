@@ -4,7 +4,7 @@ import json
 import random
 import re
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from functools import cached_property
 from pathlib import Path
 from typing import Any
@@ -83,8 +83,8 @@ def controls(devices: dict[str, str]) -> dict[str, Control]:
         "optimized": switch("battery", "sw_optimized", ("Optimized battery charging", "优化电池充电"), ("the computer charges in the gentle way that makes the battery last longer (optimized charging)", "电脑用保护电池的方式充电（优化充电）"),
                             ("the computer no longer uses the gentle way of charging (optimized charging)", "电脑不再用保护电池的方式充电（优化充电）"), power),
         "location": switch("privacy", "sw_location", ("Location Services", "定位服务"), ("the location services of the whole computer are on", "整台电脑的定位服务开着"), ("the location services of the whole computer are off, for every application", "整台电脑的定位服务关着，所有应用都用不了"), place, "location", "location"),
-        "autoTime": switch("datetime", "sw_autoTime", ("Set time and date automatically", "自动设置日期与时间"), ("the computer sets its date and time by itself", "电脑自己校准日期和时间"), ("the computer no longer sets its date and time by itself", "电脑不再自己校准日期和时间"), clock_page),
-        "clock24": switch("datetime", "sw_24h", ("24-hour time", "24小时制"), ("the clock counts to 24 hours", "时钟用二十四小时制"), ("the clock shows AM and PM instead of 24 hours", "时钟用十二小时制，分上午下午"), clock_page),
+        "autoTime": switch("datetime", "sw_autoTime", ("Set time and date automatically", "自动设置日期与时间"), ("the computer sets its date and time by itself", "电脑自动对准日期和时间，不用手动调"), ("the computer no longer sets its date and time by itself", "电脑不再自动对准日期和时间"), clock_page),
+        "clock24": switch("datetime", "sw_24h", ("24-hour time", "24小时制"), ("the clock in the corner shows the time the twenty-four-hour way, without AM and PM", "时钟用二十四小时制"), ("the clock in the corner shows the time with AM and PM, not the twenty-four-hour way", "时钟用十二小时制，分上午下午"), clock_page),
         "tz": one_of("datetime", "menu", "sel_tz", ("Time zone", "时区"), clock_page, {k: (f"the time zone of the computer is that of {en}", f"电脑的时区是{zh}") for k, en, zh in (("la", "Los Angeles", "洛杉矶"), ("ny", "New York", "纽约"), ("london", "London", "伦敦"), ("sh", "Shanghai", "上海"), ("tokyo", "Tokyo", "东京"))}),
     }
     for i, name in devices.items():
@@ -106,7 +106,7 @@ class World:
         self.rng, self.brief = random.Random(folder.name), None
         self.today = self.now.date()
         self.people = {"me": people["me"]} | {p["id"]: p for p in people["people"]}
-        self.mails = {m["id"]: m for m in letters["messages"]}
+        self.mails = {m["id"]: m for m in letters["messages"] if m["folder"] != "later"}
         self.labels = {i: name for i, name, _ in letters["labels"]}
         self.convs, self.messages = {c["id"]: c for c in talk["convs"]}, {m["id"]: m for m in talk["messages"]}
         self.events = {e["id"]: e for e in calendar["events"]}
@@ -125,6 +125,16 @@ class World:
     def join(self, words: list[str]) -> str:
         return " and ".join(words) if self.lang == "en" else "和".join(words)
 
+    def far_down(self, mail: str) -> bool:
+        """Whether a mail can only be seen after scrolling."""
+        m = self.mails[mail]
+        return sum(x["folder"] == m["folder"] and x["time"] > m["time"] for x in self.mails.values()) > 11
+
+    def away(self, date: str, start: str) -> int:
+        """How many more inputs it takes to see this time in the calendar."""
+        monday = self.today - timedelta(days=self.today.weekday())
+        return abs((datetime.fromisoformat(date).date() - monday).days // 7) + 2 * (not "08" <= start < "17")
+
     def briefly(self, alone: bool) -> bool:
         """Whether a request names a thing by less than its full name, which only works if no other thing fits."""
         return alone and self.brief is not None and self.brief.random() < 0.6
@@ -132,8 +142,8 @@ class World:
     def mail(self, i: str) -> str:
         m = self.mails[i]
         if self.briefly(sum(x["from"]["name"] == m["from"]["name"] for x in self.mails.values()) == 1):
-            return self.say(f"the mail from {m['from']['name']}", f"{m['from']['name']}的邮件")
-        return self.say(f'the mail "{m["subject"]}" from {m["from"]["name"]}', f"{m['from']['name']}的邮件“{m['subject']}”")
+            return self.say(f"the mail from {m['from']['name']}", f"{m['from']['name']}发来的邮件")
+        return self.say(f'the mail "{m["subject"]}" from {m["from"]["name"]}', f"{m['from']['name']}发来的邮件“{m['subject']}”")
 
     def event(self, i: str) -> str:
         e = self.events[i]
@@ -148,7 +158,7 @@ class World:
     def product(self, i: str) -> str:
         p = self.products[i]
         if self.briefly(sum((x["brand"], x["cat"]) == (p["brand"], p["cat"]) for x in self.products.values()) == 1):
-            return self.say(f"the {self.kind(i)} by {p['brand']}", f"{p['brand']}的{self.kind(i)}")
+            return self.say(f"the {p['brand']} {self.kind(i)}", f"{p['brand']}的{self.kind(i)}")
         return self.say(f'the "{self.products[i]["title"]}"', f"“{self.products[i]['title']}”")
 
     def kind(self, i: str) -> str:

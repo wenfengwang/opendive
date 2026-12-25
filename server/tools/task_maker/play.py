@@ -17,6 +17,7 @@ from task_pool.facts import facts, lasting
 from .tasks import accepted, build, world, wrong
 
 MOST = 60
+QUIET = {"newmail": "", "chatin": "", "updnote": "99999", "popat": "9999"}
 
 
 def still(d: Desktop) -> Obs:
@@ -40,6 +41,7 @@ def picture(d: Desktop, path: Path) -> None:
 
 def play(row: dict[str, Any], worlds: Path, pictures: Path | None) -> dict[str, Any]:
     known = worlds / row["contents"] / "facts.json"
+    row = row | {"start": QUIET | row["start"]}
     actions: list[dict[str, Any]] = []
     with Desktop(build(row, worlds).app) as d:
         time.sleep(1.0)

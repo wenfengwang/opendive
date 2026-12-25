@@ -61,6 +61,7 @@ class Scroll:
 @dataclass(frozen=True)
 class Drag:
     names: tuple[str, ...]
+    to: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
