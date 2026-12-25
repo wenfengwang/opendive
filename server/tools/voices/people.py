@@ -2,15 +2,19 @@
 
     python -m voices.people
 
-people.jsonl has one line per person: id, language, split, gender, the reference clip the voice is cloned from, the
-words said in it, where it comes from and its license. The command reads the public archives (about 30 GB) without
-storing them, keeps the listed clips after checking their checksums, and writes clips and list to <VOICES_HOME>.
+people.jsonl has one line per person: id, language, split, gender, age if it is known, the reference clip the voice is
+cloned from, the words said in it, where it comes from and its license. The command reads the public archives (about
+30 GB) without storing them, keeps the listed clips after checking their checksums, and writes clips and list to
+<VOICES_HOME>.
 
-  English   LibriTTS-R (CC BY 4.0): train-clean-100 for training, dev-clean and test-clean for tests.
-  Mandarin  AISHELL-3 (Apache-2.0): people in its training part for training, all others for tests. Nobody under 14.
+  English   LibriTTS-R (CC BY 4.0): train-clean-100 for training, dev-clean and test-clean for tests. It gives no ages.
+  Mandarin  AISHELL-3 (Apache-2.0): people of 26 and older, from its training part for training, all others for tests.
+            The groups under 26 are never used: people from 14 to 25 may be under 18.
+            Voices made by design.py (Apache-2.0) with nobody behind them, until each split has as many men as women. No
+            archive has their clips: the command says which are missing.
 
-A person never changes split and is never taken off the list, so a voice heard in training cannot return in a test.
-New people go at the end. refs/README.md says what these voices may be used for.
+Nobody changes split, so a voice heard in training cannot return in a test. New people go at the end. Somebody leaves the
+list only if the voice must not be used for anything any more. refs/README.md says what the voices may be used for.
 """
 
 import hashlib
@@ -25,10 +29,14 @@ from .bank import VoiceSpec, home
 
 LIST = Path(__file__).with_name("people.jsonl")
 SPLITS = ("train", "test")
+CLIP_RATE = 24_000
+DESIGNED = "design"
 CORPORA = {
     "libritts": {"name": "LibriTTS-R", "version": "OpenSLR 141", "license": "CC-BY-4.0"},
     "aishell3": {"name": "AISHELL-3", "version": "13ba8ea6d75d7e8cc3565f5bb2f6345f26fb2b93", "license": "Apache-2.0"},
+    DESIGNED: {"name": "Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign", "version": "5ecdb67327fd37bb2e042aab12ff7391903235d3", "license": "Apache-2.0"},
 }
+DESIGN_URL = "https://huggingface.co/{name}/tree/{version}".format_map(CORPORA[DESIGNED])
 
 
 @lru_cache(maxsize=1)
@@ -49,11 +57,10 @@ def source(person: str) -> dict:
 
 
 def fetch(out: Path) -> int:
-    """Writes the reference clips that are missing under `out`; returns how many."""
+    """Writes the reference clips that are missing under `out` and are in an archive; returns how many."""
     missing: dict[str, dict[str, dict]] = {}
-    for person in people():
-        path = out / person["ref"]
-        if not path.exists() or _sha256(path.read_bytes()) != person["sha256"]:
+    for person in without_clip(out):
+        if person["member"]:
             missing.setdefault(person["source"], {})[person["member"]] = person
     count = sum(map(len, missing.values()))
     for source, members in missing.items():
@@ -75,6 +82,10 @@ def fetch(out: Path) -> int:
     return count
 
 
+def without_clip(out: Path) -> list[dict]:
+    return [p for p in people() if not (out / p["ref"]).exists() or _sha256((out / p["ref"]).read_bytes()) != p["sha256"]]
+
+
 def _sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
@@ -84,6 +95,8 @@ def main() -> None:
         sys.exit(__doc__)
     count = fetch(home())
     print(f"{len(people())} people, {count} clips fetched into {home() / 'people'}")
+    if left := without_clip(home()):
+        sys.exit(f"{len(left)} designed voices have no clip there, from {left[0]['id']} on: copy the clips from a machine that has them")
 
 
 if __name__ == "__main__":
