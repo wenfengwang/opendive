@@ -1,4 +1,7 @@
+import json
+import os
 import random
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -11,8 +14,9 @@ from sd_server.native.format import (
     ACTION, ACTION_END, LISTEN, REPLY_END, SPEAK, SPEECH_END, THINK, THINK_END, UNIT, Click, Codec, ContextFull, History, Reply, Result, Settings, Unit,
     Writer, action_to_json,
 )
-from sd_server.native.realtime import SAMPLE_RATE, Engine, Feed, _Session, drop_oldest, unread
+from sd_server.native.realtime import SAMPLE_RATE, Engine, Feed, _Session, drop_oldest, load, unread
 
+MODEL = os.environ.get("SD_MINICPM_MODEL")
 SOUND, SCREEN = np.zeros(SAMPLE_RATE, np.float32), Image.new("RGB", (4, 2))
 SMALL = Settings(max_output=24, max_speech=4)
 
@@ -200,3 +204,34 @@ def test_a_full_context_and_a_failure_reach_the_caller(codec):
         engine.step(SOUND)
     with pytest.raises(RuntimeError, match="the session has failed"):
         engine.step(SOUND)
+
+
+@pytest.mark.gpu
+@pytest.mark.skipif(not MODEL, reason="SD_MINICPM_MODEL is not set")
+def test_the_model_runs_with_the_weights_of_the_checkpoint(tmp_path):
+    """With this LoRA the model thinks wherever the base model would only listen. The base model never starts with a thought.
+
+    SGLang-Omni can load a decoder of its own instead of ours. That gives no error, but then the LoRA is missing.
+    """
+    pytest.importorskip("sglang_omni")
+    import torch
+    from safetensors import safe_open
+    from safetensors.torch import save_file
+    from transformers import AutoTokenizer
+
+    listen, think = AutoTokenizer.from_pretrained(MODEL, trust_remote_code=True).convert_tokens_to_ids([LISTEN, THINK])
+    layer, files = "llm.lm_head.weight", json.loads((Path(MODEL) / "model.safetensors.index.json").read_text())["weight_map"]
+    with safe_open(Path(MODEL) / files[layer], "pt") as file:
+        weight = file.get_slice(layer)
+        down, up = 2 * weight[listen:listen + 1].float(), torch.zeros(weight.get_shape()[0], 1)
+    up[think] = 1
+    adapter = tmp_path / "adapter"
+    adapter.mkdir()
+    save_file({f"base_model.model.lm_head.lora_{part}.weight": tensor for part, tensor in (("A", down), ("B", up))}, adapter / "adapter_model.safetensors")
+    (adapter / "adapter_config.json").write_text(json.dumps({"r": 1, "lora_alpha": 1}))
+    Settings().save(tmp_path)
+
+    engine = load(MODEL, tmp_path)
+    engine.start()
+    assert engine.step(SOUND).wrote.startswith(THINK)
+    engine.service.close()
