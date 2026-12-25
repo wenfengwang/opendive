@@ -1,6 +1,6 @@
 # Interleaved input and output every 200 ms: one GPU, one model, three action readouts
 
-The programs on this page are no longer in the repository, because they used an earlier model format. [The last version that has them](https://github.com/wenfengwang/opendive/tree/677356dc0f7d7ac32e288c9cd824b8958a0e57f1) is from December 25, 2026.
+The programs on this page are no longer in the repository, because they used an earlier model format. [A version from December 25, 2026](https://github.com/wenfengwang/opendive/tree/677356dc0f7d7ac32e288c9cd824b8958a0e57f1) still has them.
 
 **The parallel classification head merits another round of training. It is not ready to click on a user's behalf.** In the control with a new image and a forced click, the median times from the step's sampling cutoff to action readiness and to completion of history writeback were 52 and 71 ms, respectively. Compact tokens took 85 and 102 ms, and the original text readout took 250 and 267 ms. This tells us only whether the model can keep up with the next tick. In independent replay of four recordings with two target positions each, all three readouts scored 0/8 strict hits. Both new heads, fitted only on synthetic steps, generated incorrect clicks before hearing the request.
 

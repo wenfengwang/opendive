@@ -1,6 +1,6 @@
 # Native backend: listening, seeing, waiting, and acting in one sequence
 
-The programs on this page are no longer in the repository, because they used an earlier model format. [The last version that has them](https://github.com/wenfengwang/opendive/tree/677356dc0f7d7ac32e288c9cd824b8958a0e57f1) is from December 25, 2026.
+The programs on this page are no longer in the repository, because they used an earlier model format. [A version from December 25, 2026](https://github.com/wenfengwang/opendive/tree/677356dc0f7d7ac32e288c9cd824b8958a0e57f1) still has them.
 
 **These experiments used MiniCPM-o 4.5 as a training baseline. The untuned weights are not a usable computer assistant.** For current model choices, see [#43](https://github.com/wenfengwang/opendive/issues/43). One RTX PRO 6000 can run incremental inference, but 200 ms is the sampling period, not the model's response time. In fixed-length timing tests, waits generally met the deadline and clicks generally missed it. In a paired test with four English and Chinese recordings and two button positions, the untuned base model named the target in its raw output when given the entire input at once, but not at the same end boundary when given the input step by step. Neither method produced an action that met the strict execution requirements. We need to train and retest, not just adjust the terminator.
 
