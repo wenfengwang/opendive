@@ -50,7 +50,8 @@ class Senses(MiniCPMOPerceptionState):
     tiler: Tiler
 
     def prepare_image(self, picture: dict[str, Any]) -> PreparedImageFeatures:
-        return PreparedImageFeatures(*self.tiler(tuple(picture["size"]), picture["pixels"], self.max_slice_nums))
+        tiles, shapes = self.tiler(tuple(picture["size"]), picture["pixels"], self.max_slice_nums)
+        return PreparedImageFeatures(pixel_values=tiles, tgt_sizes=shapes)
 
 
 class Perception(native_stages.PerceptionHooks):
