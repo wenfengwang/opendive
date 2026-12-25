@@ -48,7 +48,7 @@ Coordinates are pixels.
 | `{"type": "computer.move", "x": {"absolute": x}, "y": {"absolute": y}}` | Moves the pointer. |
 | `{"type": "computer.drag", "button": "left", "x": {"absolute": x}, "y": {"absolute": y}}` | Presses the button there and holds it. |
 | `{"type": "computer.release"}` | Lets go. |
-| `{"type": "computer.scroll", "dx": 0, "dy": 100}` | Positive `dy` scrolls down. One wheel tick is 50 pixels. |
+| `{"type": "computer.scroll", "dx": 0, "dy": 100}` | Turns the mouse wheel: one tick for every 50 pixels, and at least one. Positive `dy` is down, positive `dx` is right. How far a tick moves the content is up to the application. In Chromium it is 120 pixels. |
 | `{"type": "computer.text", "text": "Hi\n"}` | Types about 30 characters a second. A newline is Enter. |
 | `{"type": "computer.press", "key": "enter"}` | Presses one key. |
 | `{"type": "computer.hotkey", "keys": ["ctrl", "s"]}` | `cmd` is the same as `ctrl`. |
@@ -59,7 +59,9 @@ A command ends as `succeeded`, `interrupted` (stopped partway), `skipped` (stopp
 
 After `cancel()` the running action stops before its next input, and what waits behind it is skipped. No input from an action arrives after its result.
 
-A drag is three commands: press, move, let go. Send them one after the other without waiting, so that `cancel()` reaches all of them. When a drag is stopped, the pointer goes back to where it began and lets go there, so nothing is dropped somewhere halfway.
+A drag is three commands: press, move, let go. Send them one after the other without waiting, so that `cancel()` reaches all of them. When a drag is stopped, the pointer goes back to where it began and lets go there, so nothing is dropped somewhere halfway. The log has `action.put_back` right before these two inputs. A slider goes back too, which amounts to undoing the drag.
+
+The Mac app still lets go wherever the pointer is. When the two are brought together, it should do the same as here.
 
 ## Logs
 
@@ -73,4 +75,6 @@ This writes the format of [event-log.md](../../../docs/design/event-log.md): scr
 
 ## What the container allows
 
-There is no network besides the container's own loopback, no capability, a read-only file system with two directories in memory, and a limit on processes, memory and CPU. Of all web addresses and files, the browser opens only the task's pages, and it has no developer tools. Chromium's own sandbox does not start under these limits, so it runs without it, and the container is what keeps a page away from the machine.
+There is no network besides the container's own loopback, no capability, no way to gain privileges, a filter for system calls, a read-only file system with two directories in memory, and a limit on processes, memory and CPU. The program in the container checks the first five before it opens anything, and does not start if one is missing. Of all web addresses and files, the browser opens only the task's pages, and it has no developer tools.
+
+Chromium's own sandbox does not start under these limits, so it runs without it, and the container alone keeps a page away from the machine. That is good enough only for pages we wrote ourselves. **Ask the maintainers before you run web pages or software from anywhere else.**
