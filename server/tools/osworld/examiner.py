@@ -1,0 +1,132 @@
+"""The program in the check container. It runs OSWorld's own code to set one task up and to check it, as `exam.py` tells it line by line."""
+
+import json
+import logging
+import signal
+import socket
+import sys
+import time
+import traceback
+from pathlib import Path
+from types import ModuleType
+from typing import Any
+from urllib.parse import unquote
+
+import requests
+
+CODE, CACHE = Path("/osworld"), "/tmp/cache"
+HUB = "https://huggingface.co/datasets/xlangai/ubuntu_osworld_file_cache/resolve/main/"
+INSIDE_CODE = f"{CODE.as_uri()}/"
+COPIES = {HUB: Path("/files"), INSIDE_CODE: CODE}
+SCREEN = (1280, 720)
+SERVER_SECONDS = 30.0
+LIMIT_SECONDS = 300
+
+
+class TooLong(BaseException):
+    """Not an `Exception`, because OSWorld catches those and tries again."""
+
+
+def get(url: str, *args: Any, online=requests.get, **options: Any) -> requests.Response:
+    """Answers from the copies where OSWorld would download a file."""
+    for start, folder in COPIES.items():
+        if url.startswith(start):
+            file = folder / unquote(url.removeprefix(start))
+            response = requests.Response()
+            response.url, response.status_code = url, 200 if file.is_file() else 404
+            if file.is_file():
+                response.raw = file.open("rb")
+            return response
+    return online(url, *args, **options)
+
+
+def correct_files(evaluator: dict[str, Any]) -> dict[str, str]:
+    """Where OSWorld has the correct version of each file that the user should have made or changed."""
+
+    def listed(value: Any) -> list[Any]:
+        return value if isinstance(value, list) else [value]
+
+    found, starts = {}, {"cloud_file": "", "local_file": INSIDE_CODE}
+    for result, correct in zip(listed(evaluator.get("result")), listed(evaluator.get("expected"))):
+        if result and correct and result["type"] == "vm_file" and correct["type"] in starts:
+            found |= {path: starts[correct["type"]] + other for path, other in zip(listed(result["path"]), listed(correct["path"]))}
+    return found
+
+
+def answered(config: list[dict[str, Any]], correct: dict[str, str]) -> list[dict[str, Any]]:
+    """The same setup, but with the correct files in place of the ones to change, and those that should be made there as well."""
+    steps, left = [], dict(correct)
+    for step in config:
+        if step["type"] == "download":
+            files = [{**file, "url": left.pop(file["path"], file["url"])} for file in step["parameters"]["files"]]
+            step = {**step, "parameters": {"files": files}}
+        steps.append(step)
+    return steps + [{"type": "download", "parameters": {"files": [{"url": url, "path": path} for path, url in left.items()]}}]
+
+
+class Examiner:
+    def __init__(self, spec: dict[str, Any]):
+        from desktop_env.controllers.python import PythonController
+        from desktop_env.controllers.setup import SetupController
+        from desktop_env.desktop_env import DesktopEnv
+
+        class Environment(DesktopEnv):
+            def __init__(self) -> None:
+                self.vm_ip, self.server_port, self.chromium_port, self.vlc_port = "127.0.0.1", 5000, 9222, 8080
+                self.enable_proxy = self.current_use_proxy = False
+                self.cache_dir_base, self.action_history = CACHE, []
+                self.controller = PythonController(self.vm_ip, self.server_port)
+                self.setup_controller = SetupController(self.vm_ip, self.server_port, self.chromium_port, self.vlc_port, CACHE, "password", *SCREEN)
+
+        self.environment = Environment()
+        self.environment._set_task_info(spec)
+        self.environment.setup_controller.reset_cache_dir(self.environment.cache_dir)
+
+    def set_up(self, with_answer: bool) -> bool:
+        config, correct = self.environment.config, correct_files(self.environment.evaluator)
+        if with_answer and not correct:
+            return False
+        if not self.environment.setup_controller.setup(answered(config, correct) if with_answer else config):
+            raise RuntimeError("the setup failed")
+        return True
+
+    def score(self, impossible: bool) -> float:
+        self.environment.action_history = ["FAIL" if impossible else "DONE"]
+        return float(self.environment.evaluate())
+
+
+def wait_for_server(port: int) -> None:
+    end = time.monotonic() + SERVER_SECONDS
+    while True:
+        try:
+            return socket.create_connection(("127.0.0.1", port), 1).close()
+        except OSError:
+            if time.monotonic() > end:
+                raise
+            time.sleep(0.05)
+
+
+def too_long(*_: Any) -> None:
+    raise TooLong(f"no end after {LIMIT_SECONDS} s")
+
+
+def main() -> None:
+    lines, answers = sys.stdin, sys.stdout
+    sys.stdout = sys.stderr
+    logging.basicConfig(level=logging.INFO)
+    # OSWorld loads it with every check, but its weights come as pickles, which we do not open. One task needs it.
+    sys.modules["easyocr"] = ModuleType("easyocr")
+    sys.path.insert(0, str(CODE))
+    requests.get = get
+    signal.signal(signal.SIGALRM, too_long)
+    examiner = Examiner(json.loads(lines.readline()))
+    for line in lines:
+        name, arguments = json.loads(line)
+        signal.alarm(LIMIT_SECONDS)
+        try:
+            wait_for_server(examiner.environment.server_port)
+            answer = {"value": getattr(examiner, name)(*arguments)}
+        except (Exception, TooLong):
+            answer = {"error": traceback.format_exc()}
+        signal.alarm(0)
+        print(json.dumps(answer), file=answers, flush=True)
