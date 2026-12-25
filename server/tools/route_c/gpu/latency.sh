@@ -3,7 +3,7 @@
 # one request at a time, on the same recorded requests.
 #   SAMPLES=$C/data/sel_zero.jsonl N=150 bash latency.sh qwen38 q4b q9b omni [student:DIR ...]
 set -u
-C=/home/user/work/c1
+C=${C:-$HOME/work/c1}
 SAMPLES=${SAMPLES:-$C/data/sel_zero.jsonl}; N=${N:-150}
 export G=$C
 cd $C/code

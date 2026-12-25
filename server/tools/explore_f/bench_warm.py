@@ -37,7 +37,7 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("out")
     parser.add_argument("--n", type=int, default=16)
-    parser.add_argument("--clips", default="/home/user/work/trackF/clips")
+    parser.add_argument("--clips", default=str(Path.home() / "work/trackF/clips"))
     parser.add_argument("--url", default="http://127.0.0.1:8000/v1")
     args = parser.parse_args()
     clips = Path(args.clips)

@@ -2,7 +2,7 @@
 
 [Roadmap](sota-plan.md) · [Scoreboard](SCOREBOARD.md) · [First evaluation](eval1.md) · [Cascade back end](route-b-cascade.md) · [S2 task suite](bench-s2-osworld.md)
 
-**Status (2026-12-18 21:50 UTC): The data pipeline and the training, evaluation, and deployment scripts are complete and tested. After about 1 hour of productive teacher data collection, we lost contact with lab-gpu-g (gcloud authentication failed after preemption, we could not start the machine, and SSH timed out). The collected data and model-selection checkpoints remain on lab-gpu-g's disk and have not been copied back. Full training, closed-loop S2 evaluation, and latency measurements on a dedicated GPU are all outstanding. Section four reports the numbers available so far. Section five lists the recovery steps.**
+**Status (2026-12-18 21:50 UTC): The data pipeline and the training, evaluation, and deployment scripts are complete and tested. After about 1 hour of productive teacher data collection, we lost contact with the GPU machine (cloud authentication failed after preemption, we could not start the machine, and SSH timed out). The collected data and model-selection checkpoints remain on that machine's disk and have not been copied back. Full training, closed-loop S2 evaluation, and latency measurements on a dedicated GPU are all outstanding. Section four reports the numbers available so far. Section five lists the recovery steps.**
 
 ## 1. Approach
 
@@ -34,11 +34,11 @@ The two sets intentionally share skill types (clicking buttons, filling in forms
 - **End-of-episode quiet period too short.** The test harness ends an episode after several seconds of inactivity following the last command. With 20 concurrent desktops the teacher took 1–2 seconds per step. A 2.5-second quiet period cut off episodes while the teacher was still writing the second step (success rates near 0 for multi-step task families). Increasing it to 5 seconds raised overall success from 43% (771 episodes) to about 56% (we also reduced desktops from 20 to 16 at the same time; the two changes were not measured separately).
 - **Too many speech synthesis threads.** Each of 40 Piper processes used all 48 threads, pushing load above 800 and making even SSH connections impossible. We pinned each process to two cores.
 - **SGLang just-in-time compilation error.** pip pulled in version 13.5 of the CUDA headers `nvidia-cuda-crt`, incompatible with the compiler pinned to 13.0.88. FlashInfer failed to compile. We pinned the headers to 13.0.88 as well.
-- **Preemption.** The only available g4 quota was preemptible. The machine was reclaimed once just 4 minutes after startup (no capacity in us-central1-b; restarted 3 minutes later). Collection can resume by skipping completed episodes. Training saves a checkpoint every 100 steps (`train.py --save-every`); rerunning with the same output directory resumes training.
+- **Preemption.** The only available g4 quota was preemptible. The machine was reclaimed once just 4 minutes after startup (no capacity in its zone; restarted 3 minutes later). Collection can resume by skipping completed episodes. Training saves a checkpoint every 100 steps (`train.py --save-every`); rerunning with the same output directory resumes training.
 
 ## 4. Numbers so far (all indicative only)
 
-Conditions: lab-gpu-g (g4-standard-48, one 96 GB RTX PRO 6000), **GPU shared with teacher data collection** (the Qwen3.8-27B-FP8 teacher with MTP was running concurrently on 16 desktops). The code was from a commit before `9c3f9fc` on branch `c1`, with the same generator version.
+Conditions: g4-standard-48 (one 96 GB RTX PRO 6000), **GPU shared with teacher data collection** (the Qwen3.8-27B-FP8 teacher with MTP was running concurrently on 16 desktops). The code was from a commit before `9c3f9fc` on branch `c1`, with the same generator version.
 
 ### 4.1 Teacher data collection
 
@@ -47,7 +47,7 @@ Conditions: lab-gpu-g (g4-standard-48, one 96 GB RTX PRO 6000), **GPU shared wit
 | 17:57–18:25 (2.5 seconds of inactivity, 20 desktops) | 771 | 334 = 43% [40%, 47%] | Multi-step task families were cut short. Episodes after 18:10 were deleted and rerun after the teacher service died; see section three |
 | 18:30–18:58 (5 seconds of inactivity, 16 desktops) | About 1,090 | About 615, roughly 56% (not checked episode by episode) | Cumulative total by 18:58: 1,841 episodes, 949 successes |
 
-After 18:30, throughput was about 2,500 episodes/hour (teacher GPU saturated), with about 2 usable samples per successful episode. About 44% of those samples were none responses after task completion. By 18:58 we had 1,434 samples (including 184 judge question-answer pairs). Collection continued until we lost contact with the machine. The final count is unconfirmed (data in `/home/user/work/c1/runs/teacher1/` on lab-gpu-g).
+After 18:30, throughput was about 2,500 episodes/hour (teacher GPU saturated), with about 2 usable samples per successful episode. About 44% of those samples were none responses after task completion. By 18:58 we had 1,434 samples (including 184 judge question-answer pairs). Collection continued until we lost contact with the machine. The final count is unconfirmed (data in `<workdir>/c1/runs/teacher1/` on the GPU machine).
 
 ### 4.2 Model-selection experiment
 
@@ -70,8 +70,8 @@ The training script merges LoRA into the weights, saves them in standard Hugging
 
 ## 5. Recovery steps (once someone with gcloud access can start the machine)
 
-1. Start the machine: `gcloud compute instances start lab-gpu-g --zone us-central1-b --project PROJECT_ID`. `collect.sh` checks that the services are running before each round. They do not restart automatically after preemption.
-2. Copy `/home/user/work/c1/runs/teacher1` (collected data, several GB, mostly images), `runs/s2_teacher`, `runs/sel_*`, `data/`, `logs/` → local `gpu-lab/c1/`.
+1. Start the GPU machine. `collect.sh` checks that the services are running before each round. They do not restart automatically after preemption.
+2. Copy `<workdir>/c1/runs/teacher1` (collected data, several GB, mostly images), `runs/s2_teacher`, `runs/sel_*`, `data/`, `logs/` → local `<workspace>/c1/`.
 3. Run `bash scripts/resume.sh select` (starts recognition and the teacher; `select.sh` resumes the 9B evaluation), then `select2.sh` (held-out families and S2 steps). Finally, stop the teacher and run `latency.sh qwen38 q4b q9b omni` (exclusive GPU access).
 4. Once the student is selected, run full training: `dataset.py ... --judge`, then `train.py --mode lora --keep-none 0.35 --epochs 1`. As soon as the student is ready, run the full closed-loop S2 suite with `gpu/eval.sh`. Use the same commit for the teacher, untrained student, and trained student (`git archive` to `evalcode/<commit>`).
 

@@ -2,7 +2,7 @@
 
 [Roadmap](sota-plan.md) · [First-round evaluation](eval1.md) · [Word error analysis](x2-asr-errors.md) · [Cascade backend](route-b-cascade.md)
 
-Date: 2026-12-18. The code is on branch `x2` (based on `sd-server` commit `054fbb0`). The recognition experiments ran on lab-gpu-c (asia-east1-a, g4-standard-48, one 96 GB RTX PRO 6000). Only processes from this experiment used the GPU, but several recognition evaluations sometimes ran in parallel (see Section 7), so only the final latency table in Section 2 reports measurements with exclusive use of the GPU.
+Date: 2026-12-18. The code is on branch `x2` (based on `sd-server` commit `054fbb0`). The recognition experiments ran on a g4-standard-48 (one 96 GB RTX PRO 6000). Only processes from this experiment used the GPU, but several recognition evaluations sometimes ran in parallel (see Section 7), so only the final latency table in Section 2 reports measurements with exclusive use of the GPU.
 
 ## 1. Conclusions
 
@@ -68,7 +68,7 @@ Exact sentence matches (current model only): Piper pipeline English 83.0%, Chine
 
 ### ① Replace streaming with full-utterance recognition — already in place
 
-For each draft, `HttpTranscriber` sends all the audio from the first voiced unit onward in one request to `POST /v1/audio/transcriptions`. Median recognition time in the first evaluation round was 41 ms. The gpu-lab report's example of streaming transcribing Chinese càidān (menu) as “cài, dàn” (dish, but) was from an experiment with the real-time WebSocket interface, which the cascade backend does not use. No change is needed.
+For each draft, `HttpTranscriber` sends all the audio from the first voiced unit onward in one request to `POST /v1/audio/transcriptions`. Median recognition time in the first evaluation round was 41 ms. The gpulab report's example of streaming transcribing Chinese càidān (menu) as “cài, dàn” (dish, but) was from an experiment with the real-time WebSocket interface, which the cascade backend does not use. No change is needed.
 
 ### ①' Send extra audio from before the start of the utterance — ineffective, removed
 
@@ -107,7 +107,7 @@ See the main table in Section 2. Qwen3-ASR-1.7B was best on Chinese under all re
 - Paired comparison on the same recordings: with context alone, 15 of 720 clips (Piper pipeline, clean Piper, and Kokoro) went from incorrect to correct and 1 went from correct to incorrect. In the extra-audio variants, we also saw Chinese bàogào (report, U+62A5 U+544A) → bǎo gāo (U+5B9D U+9AD8, literally “treasure/high”) and Guō Jìng → Guō Jīng, suggesting that context occasionally pulls off-screen words toward on-screen ones. Phonetic correction changed 181 of 4,320 transcripts (4%) across 9 sets of outputs from 5 models, with **not a single correct transcript becoming incorrect**. On the actual first-round transcripts from 540 episodes, it corrected 16 episodes without introducing any errors.
 - Context formatting matters: with one entry per line, the model translated one Chinese clip directly into English. This did not happen in any of the 720 clips with comma-separated entries.
 - Unrelated screen context did not hurt ordinary recognition. With 40 human recordings per set paired with on-screen words from a random task page, the reported word error rates were 3.9% → 4.3% for FLEURS English, 9.5% → 9.5% for FLEURS Chinese, and 2.3% → 1.9% for LibriSpeech (directional only). For 10 clips each of pure silence, noise, and brief clicks, output was empty with or without context; the model did not “read out” the on-screen words.
-- Latency: median recognition time was 35 ms with context vs. 36 ms without, no material difference. OCR on lab-gpu-c (48-core CPU, idle) took a median of 179 ms per frame, p90 497 ms, maximum 1,024 ms; the median on the local 16-core machine was 309 ms. OCR starts when the user starts speaking, and drafting starts at least 0.5 seconds after the user finishes a sentence, so OCR usually finishes in time. If not, the extra wait is at most 0.1 seconds. Sharing the CPU with the desktop and browser will slow it down; check `screen_read` in the end-to-end run.
+- Latency: median recognition time was 35 ms with context vs. 36 ms without, no material difference. OCR on the GPU machine (48-core CPU, idle) took a median of 179 ms per frame, p90 497 ms, maximum 1,024 ms; the median on the local 16-core machine was 309 ms. OCR starts when the user starts speaking, and drafting starts at least 0.5 seconds after the user finishes a sentence, so OCR usually finishes in time. If not, the extra wait is at most 0.1 seconds. Sharing the CPU with the desktop and browser will slow it down; check `screen_read` in the end-to-end run.
 - **What this cannot fix:** words not on screen (buy milk, wireless mouse, rename targets “todo” in English / dàibàn [to-do, U+5F85 U+529E] in Chinese), words outside the current view (Chinese: tóngyì [Agree] at the bottom of the page, Guō Jìng farther down the table), and whole phrases blurred by Piper (Chinese: xìngmíng tián Wáng Fāng [enter Wang Fang as the name] → xīn mín tián Wáng Fāng [garbled; tián changes from U+586B to U+7530 and Fāng from U+82B3 to U+65B9]). These account for about 40 of the 73 first-round episodes with keyword errors.
 - Dependencies: `pypinyin` (added to the `dev` extra, required for Chinese tests) and `rapidocr_onnxruntime` (new `screen-words` extra, about 60 MB, includes onnxruntime and OpenCV).
 
@@ -139,23 +139,23 @@ Usage: `python -m sd_server --backend cascade ... --screen-words ocr`; in the sc
 
 These projections assume that correcting recognition would yield the same success rate as observed for correctly recognized episodes of the same task. With small samples (3 repetitions per task, same recording), only the rough magnitude is informative. The same method projects about 49.6% → 51% for the cascade with the Omni executor.
 
-## 6. End-to-end validation checklist (requires lab-gpu-a and Qwen3.8, to be queued by the main agent)
+## 6. End-to-end validation checklist (requires the eval1 GPU machine and Qwen3.8, to be queued by the main agent)
 
 Goal: compare task completion and latency with on-screen words off and on, using the same code and a single service session. Since x1 and x3 are also changing prompts and timing, **the control and experimental groups must use the same commit**.
 
 ```
-# 0. Locally: copy server/ from branch x2 (or the merged commit) to lab-gpu-a and record the commit hash
-git -C ~/workspace/opendive archive x2 server | gcloud compute ssh lab-gpu-a --zone europe-west4-a --project PROJECT_ID \
-  --command 'rm -rf /home/user/work/x2e2e && mkdir -p /home/user/work/x2e2e && tar x -C /home/user/work/x2e2e'
-# 1. On lab-gpu-a: install dependencies (only in the closed-loop harness environment)
-/home/user/work/trackH/venv/bin/pip install pypinyin rapidocr_onnxruntime
+# 0. Locally: copy server/ from branch x2 (or the merged commit) to the GPU machine and record the commit hash
+git -C <workspace>/opendive archive x2 server | ssh <gpu-machine> \
+  'rm -rf <workdir>/x2e2e && mkdir -p <workdir>/x2e2e && tar x -C <workdir>/x2e2e'
+# 1. On the GPU machine: install dependencies (only in the closed-loop harness environment)
+<workdir>/trackH/venv/bin/pip install pypinyin rapidocr_onnxruntime
 # 2. Start services (as in eval1's phase_b.sh): recognition first, then Qwen3.8 with MTP
-cd /home/user/work/gpulab && FRAC=0.08 bash scripts/serve_asr.sh && FRAC=0.6 bash scripts/serve_qwen38.sh \
+cd <workdir>/gpulab && FRAC=0.08 bash scripts/serve_asr.sh && FRAC=0.6 bash scripts/serve_qwen38.sh \
   --speculative-algorithm EAGLE --speculative-num-steps 3 --speculative-eagle-topk 1 --speculative-num-draft-tokens 4
 # 3. Run in one service session: control, experiment, control (repeat the experiment if time permits)
-. /home/user/work/eval1/env.sh; export E=/home/user/work/x2e2e SD_VERSION=<commit-hash>; cd $E/server; export PYTHONPATH=$E/server/tools:$E/server/src
+. <workdir>/eval1/env.sh; export E=<workdir>/x2e2e SD_VERSION=<commit-hash>; cd $E/server; export PYTHONPATH=$E/server/tools:$E/server/src
 B='"chat_url":"http://127.0.0.1:28903/v1","chat_model":"qwen38","asr_url":"http://127.0.0.1:28902/v1","asr_model":"Qwen/Qwen3-ASR-1.7B"'
-GPU="RTX PRO 6000 Blackwell 96 GB x1 (lab-gpu-a), only this run on the card"
+GPU="RTX PRO 6000 Blackwell 96 GB x1, only this run on the card"
 $PY -u -m bench.run_scorecard $E/res/ctrl1 --backend cascade --cascade "{$B}" --parts s2 --s2-reps 3 $CL --gpu "$GPU" --label "x2 control"
 $PY -u -m bench.run_scorecard $E/res/ocr   --backend cascade --cascade "{$B,\"screen_words\":\"ocr\"}" --parts s2 --s2-reps 3 $CL --gpu "$GPU" --label "x2 screen words"
 $PY -u -m bench.run_scorecard $E/res/ctrl2 --backend cascade --cascade "{$B}" --parts s2 --s2-reps 3 $CL --gpu "$GPU" --label "x2 control again"
@@ -163,9 +163,9 @@ $PY -u -m bench.run_scorecard $E/res/ctrl2 --backend cascade --cascade "{$B}" --
 $PY -u -m bench.run_scorecard $E/res/ctrl_s1s3 --backend cascade --cascade "{$B}" --parts s1,s3 $CL --gpu "$GPU" --label "x2 control"
 $PY -u -m bench.run_scorecard $E/res/ocr_s1s3  --backend cascade --cascade "{$B,\"screen_words\":\"ocr\"}" --parts s1,s3 $CL --gpu "$GPU" --label "x2 screen words"
 # 5. (Optional, for those working on the prompt) Use the same ctrl / ocr setup and add a group with a --cascade prompt warning of possible homophone errors in recognition
-# 6. (Optional, for synthesis diversity) Set --clips to the Kokoro task sentences in ~/workspace/gpu-lab/x2/clips_kokoro_s2/ (index.json format, English af_heart, Chinese zm_yunjian, only the 90 task sentences, no S3 interruptions); smoke-test with --s2-reps 1 first
-# 7. Read results locally (after copying them back to ~/workspace/gpu-lab/<name>/)
-python3 -I ~/workspace/gpu-lab/x2/scripts/e2e_readout.py RES/ctrl1 RES/ocr RES/ctrl2
+# 6. (Optional, for synthesis diversity) Set --clips to the Kokoro task sentences in <workspace>/x2/clips_kokoro_s2/ (index.json format, English af_heart, Chinese zm_yunjian, only the 90 task sentences, no S3 interruptions); smoke-test with --s2-reps 1 first
+# 7. Read results locally (after copying them back to <workspace>/<name>/)
+python3 -I <workspace>/x2/scripts/e2e_readout.py RES/ctrl1 RES/ocr RES/ctrl2
 ```
 
 **Metrics to inspect and expected results:**
@@ -183,9 +183,9 @@ python3 -I ~/workspace/gpu-lab/x2/scripts/e2e_readout.py RES/ctrl1 RES/ocr RES/c
 ## 7. Conditions, versions, and machine time
 
 - Software: SGLang-Omni 0.3.0 (SGLang 1.0.0, torch 2.14.1); Qwen3-ASR-1.7B revision `7278e1e`, Qwen3-ASR-0.6B from main that day; the Whisper and FunASR group used torch 2.8.0+cu128, transformers 5.27.1, funasr 1.4.29; RapidOCR `rapidocr_onnxruntime` 1.4.4; Kokoro-82M (hexgrad, CPU synthesis).
-- **New setup issue:** a fresh install of SGLang-Omni 0.3.0 pulls in `nvidia-cuda-nvcc` 13.5 and `nvidia-nvvm` 13.5. Both must be downgraded to 13.0.88 (downgrading only nvcc gives “Unsupported .version 9.5”), then `cuda13/` must be rebuilt. The existing environment on lab-gpu-a is unaffected.
-- Machine time: lab-gpu-c started at 13:14:29Z and shut down at 14:26:52Z, about 1 hour 12 minutes. Setup and downloads took roughly the first 45 minutes. Some recognition evaluations ran in parallel (some Whisper, SenseVoice, and Paraformer runs overlapped with Qwen3-ASR runs), so treat timings in the main table in Section 2 as rough estimates and use the exclusive-run table for latency. Final state: TERMINATED.
-- Raw results, scripts, and logs are outside the repository: `~/workspace/gpu-lab/x2/` (`res/` has one row per model per recording, `scripts/` holds analysis scripts, `remote_back/` holds remote scripts and logs, plus `machine_time.log`).
+- **New setup issue:** a fresh install of SGLang-Omni 0.3.0 pulls in `nvidia-cuda-nvcc` 13.5 and `nvidia-nvvm` 13.5. Both must be downgraded to 13.0.88 (downgrading only nvcc gives “Unsupported .version 9.5”), then `cuda13/` must be rebuilt. The existing environment on the eval1 GPU machine is unaffected.
+- Machine time: the GPU machine started at 13:14:29Z and shut down at 14:26:52Z, about 1 hour 12 minutes. Setup and downloads took roughly the first 45 minutes. Some recognition evaluations ran in parallel (some Whisper, SenseVoice, and Paraformer runs overlapped with Qwen3-ASR runs), so treat timings in the main table in Section 2 as rough estimates and use the exclusive-run table for latency. Final state: TERMINATED.
+- Raw results, scripts, and logs are outside the repository: `<workspace>/x2/` (`res/` has one row per model per recording, `scripts/` holds analysis scripts, `remote_back/` holds remote scripts and logs, plus `machine_time.log`).
 
 ## 8. Limitations
 

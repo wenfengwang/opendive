@@ -2,7 +2,7 @@
 
 [Open Skydive](../../README.md) · [Architecture](skydive.md) · [Performance](performance.md) · [Safety and privacy](safety.md)
 
-**December 15, 2026 · [OpenAI launch broadcast](https://www.youtube.com/live/suIHOhNhgao) · Eight scenes in 13 screenshots**
+**December 15, 2026 · [OpenAI launch broadcast](https://www.youtube.com/live/suIHOhNhgao) · Eight scenes, 13 moments**
 
 **The most useful part of the demo is how little the user has to say to change what happens next.** “Make it bigger” works because both parties know what just appeared on screen. “You play” hands over the next few decisions. The user can watch the result and step back in whenever something looks off.
 
@@ -12,7 +12,7 @@ The clock design in Illustrator shows the whole exchange. The other seven scenes
 
 | [09:24](https://www.youtube.com/watch?v=suIHOhNhgao&t=564s) Original on the left, proposal on the right | [10:27](https://www.youtube.com/watch?v=suIHOhNhgao&t=627s) Revised artwork and three checked items |
 | --- | --- |
-| ![The Illustrator artboard still has numerals and thin hands. A Swiss railway clock sketch and three suggestions appear on the right.](assets/skydive-ux/0924-clock-preview.jpg) | ![The artboard now has bold hour marks, black hands and a red second hand. All three suggestions have check marks.](assets/skydive-ux/1027-clock-done.jpg) |
+| The clock on the artboard has the numerals 1 to 12 and two thin hands. To its right, under “Swiss railway direction”, a small picture shows a clock with bars instead of numerals, thick black hands and a red second hand that ends in a disc. Three lines below it read “Bold bars, not numerals”, “Broad black hands” and “Red seconds paddle”. Skydive’s label at the top reads “Swiss clock ideas”. | The clock on the artboard now has bars for the hours, thin marks for the minutes, thick black hands and a red second hand with a disc near its end. The small picture is the same as before. All three lines have green check marks. The label reads “Polish clock”. |
 
 The presenter [asks Skydive to draw a school clock](https://www.youtube.com/watch?v=suIHOhNhgao&t=510s), then [asks for ideas](https://www.youtube.com/watch?v=suIHOhNhgao&t=544s) to make it look more like a Swiss railway clock. A small preview appears on the right with three proposed changes. The clock on the left still has numerals and thin hands.
 
@@ -22,7 +22,7 @@ After seeing the preview, the presenter asks Skydive to apply the changes in Ill
 
 | [02:17](https://www.youtube.com/watch?v=suIHOhNhgao&t=137s) A short reply appears under Listening | [02:23](https://www.youtube.com/watch?v=suIHOhNhgao&t=143s) The same reply gets bigger and turns red |
 | --- | --- |
-| ![The desktop control reads Listening. A black bubble below it reads “Yes, I can hear you” in white.](assets/skydive-ux/0217-overlay-first.jpg) | ![The control reads Working. A dotted frame surrounds the same reply in large red letters.](assets/skydive-ux/0223-overlay-large.jpg) |
+| Skydive’s label at the top of the desktop reads “Listening”. A small black bubble below it says “Yes, I can hear you” in white. | The label reads “Working”. The same sentence is now red and about three times as large, still in a black bubble, with a dashed frame around it. |
 
 At [02:07](https://www.youtube.com/watch?v=suIHOhNhgao&t=127s) the presenter starts Skydive and asks whether it can hear him. He asks for the answer in red, asks to make it much bigger, then asks to clear it. A small control at the top shows the current state. The reply stays on the desktop where he can refer to it three times without naming it again.
 
@@ -30,7 +30,7 @@ At [02:07](https://www.youtube.com/watch?v=suIHOhNhgao&t=127s) the presenter sta
 
 | [02:48](https://www.youtube.com/watch?v=suIHOhNhgao&t=168s) The presenter calls each move. Score 8 | [03:04](https://www.youtube.com/watch?v=suIHOhNhgao&t=184s) Skydive chooses the moves. Score 188 |
 | --- | --- |
-| ![The task label above the board reads Play 2048. The score is 8.](assets/skydive-ux/0248-game-step.jpg) | ![The label now reads Play 2048 autonomously. The score has reached 188.](assets/skydive-ux/0304-game-auto.jpg) |
+| The label above the board reads “Play 2048”. The score is 8 and the best score is 2800. There are four tiles: 2 and 4 in the top row, 4 and 2 in the second. | The label reads “Play 2048 autonomously”. The score is 188 and the best score is still 2800. There are six tiles. The highest, 32, is in the bottom right corner. |
 
 At first the presenter calls out individual directions. At [02:56](https://www.youtube.com/watch?v=suIHOhNhgao&t=176s) he asks Skydive to play by itself, then to speed up. The game carries on while the label above the board changes. That small update tells him who is expected to make the next move.
 
@@ -38,7 +38,7 @@ At first the presenter calls out individual directions. At [02:56](https://www.y
 
 | [04:29](https://www.youtube.com/watch?v=suIHOhNhgao&t=269s) The draft includes a formatted haiku | [04:39](https://www.youtube.com/watch?v=suIHOhNhgao&t=279s) A Tab prompt appears beside Send |
 | --- | --- |
-| ![The Gmail draft shows a greeting, paragraphs in different sizes, a haiku and the word Skydive underlined.](assets/skydive-ux/0429-gmail-format.jpg) | ![A signature appears at the end of the draft. The pointer is over Send beside the prompt “Tab to send email now.”](assets/skydive-ux/0439-gmail-send.jpg) |
+| The draft has a greeting, two lines of bold text, a three-line haiku with “Skydive” underlined and the start of a question in larger type, each in a different typeface. The formatting toolbar covers part of the question. | The draft is scrolled down. It ends with “When are you free to see Skydive?” in large type, with “Skydive” underlined, and a signature in small type. The pointer is over Send. A black label just above the button says “Tab to send email now”, with a white ring beside the words. |
 
 Starting at [03:24](https://www.youtube.com/watch?v=suIHOhNhgao&t=204s), the presenter mixes dictation with requests to write a haiku, underline a word, change fonts and add a signature. Watching the draft in Gmail lets him check which words went into the email and which ones Skydive treated as instructions.
 
@@ -46,9 +46,7 @@ At [04:37](https://www.youtube.com/watch?v=suIHOhNhgao&t=277s) he asks to send t
 
 ## Excalidraw · Turn a conversation into a diagram
 
-![An Excalidraw diagram branches from Skydive into speed, audio understanding and video understanding. The model, network and client appear below.](assets/skydive-ux/0603-excalidraw.jpg)
-
-[06:03](https://www.youtube.com/watch?v=suIHOhNhgao&t=363s) The whiteboard already shows how the topics under discussion fit together.
+[06:03](https://www.youtube.com/watch?v=suIHOhNhgao&t=363s) The whiteboard already shows how the topics under discussion fit together. A “Skydive” box at the top has lines to “Speed”, “Audio understanding” and “Video understanding”. Lines run down from “Speed” to “Frontier reasoning model”, “Network” and “Client”. On the left, arrows lead from “Video stream from screen” and “Native audio from user” to “Frontier reasoning model”, with “Interleaved with thinking” written between the two boxes. Other notes read “Tightly tied together • at the same time”, “Acts • sees screen • takes input • reasons” and, in red, “Any one slow → entire system slows”. Skydive’s label reads “Collaborative Excalidraw sketch”.
 
 At [04:44](https://www.youtube.com/watch?v=suIHOhNhgao&t=284s) the presenter asks Skydive to open a whiteboard and draw what the speakers discuss. They spend most of the next minute explaining the technology to the audience, with little direction about individual boxes or lines. At [06:18](https://www.youtube.com/watch?v=suIHOhNhgao&t=378s) the speaker explicitly asks Skydive to stop drawing and find a video.
 
@@ -58,23 +56,19 @@ The same microphone picks up three kinds of speech. The explanation supplies mat
 
 | [06:50](https://www.youtube.com/watch?v=suIHOhNhgao&t=410s) The person on screen has no sunglasses | [07:03](https://www.youtube.com/watch?v=suIHOhNhgao&t=423s) A man in sunglasses appears on stage |
 | --- | --- |
-| ![QuickTime shows a speaker without sunglasses. The playback controls and search task are visible.](assets/skydive-ux/0650-video-search.jpg) | ![Under the same search task, the video shows a man wearing sunglasses as he walks on stage.](assets/skydive-ux/0703-video-found.jpg) |
+| Skydive’s label reads “Find the man in sunglasses”. The window title ends in “DevDay 2026 Keynote (Full).mp4”. The video shows a speaker in a gray-green sweater without sunglasses, and the playback controls are visible. | The label still reads “Find the man in sunglasses”. The video shows a man in sunglasses and a dark blue shirt standing beside a desk with an open laptop on it. |
 
-The presenter wants a particular shot from a DevDay video. He says Skydive missed it on the first pass. At [06:57](https://www.youtube.com/watch?v=suIHOhNhgao&t=417s) he clarifies that the man should already be on stage and asks Skydive to pause there. The most useful answer here is a frame he can judge for himself. Searching, playback and further instructions all fall between the two screenshots, so their time difference cannot measure voice latency.
+The presenter wants a particular shot from a DevDay video. He says Skydive missed it on the first pass. At [06:57](https://www.youtube.com/watch?v=suIHOhNhgao&t=417s) he clarifies that the man should already be on stage and asks Skydive to pause there. The most useful answer here is a frame he can judge for himself. Searching, playback and further instructions all fall between the two moments, so their time difference cannot measure voice latency.
 
 ## Photo Booth · Keep score where the players can see it
 
-![The Photo Booth window shows Ryan 0 and Luke 1 above the two players. A drawing of scissors appears to the right of the window.](assets/skydive-ux/0740-photo-score.jpg)
+[07:40](https://www.youtube.com/watch?v=suIHOhNhgao&t=460s) The Photo Booth window shows two people facing each other, each with one hand in a fist and the other open. “Ryan 0” is written above the person on the left and “Luke 1” above the person on the right. On the desktop to the right of the window are a line drawing of a pair of scissors and the word “Scissors”. Skydive’s label reads “Next round”.
 
-[07:40](https://www.youtube.com/watch?v=suIHOhNhgao&t=460s) Each score sits above a player. The winning hand appears beside the window.
-
-At [07:19](https://www.youtube.com/watch?v=suIHOhNhgao&t=439s) the presenter identifies the players, asks Skydive to keep score and tells it to take a photo without a countdown if Luke wins. After the first round, he asks it to draw the winning move too. The screenshot confirms the scores and drawing. Checking that each round counts once and that only a Luke win triggers a photo would take repeated trials.
+At [07:19](https://www.youtube.com/watch?v=suIHOhNhgao&t=439s) the presenter identifies the players, asks Skydive to keep score and tells it to take a photo without a countdown if Luke wins. After the first round, he asks it to draw the winning move too. The frame at 07:40 confirms the scores and drawing. Checking that each round counts once and that only a Luke win triggers a photo would take repeated trials.
 
 ## Premiere · Try an edit and change your mind
 
-![Premiere shows the effects controls, a vertical video preview and a multitrack timeline together.](assets/skydive-ux/1346-premiere-review.jpg)
-
-[13:46](https://www.youtube.com/watch?v=suIHOhNhgao&t=826s) After seeing the exposure adjustment, the editor asks to go back.
+[13:46](https://www.youtube.com/watch?v=suIHOhNhgao&t=826s) After seeing the exposure adjustment, the editor asks to go back. The Premiere window has the effect controls on the left, open at the color and light settings, a vertical video preview on the right and a timeline with several tracks below. A small on-screen keyboard overlaps the top of the preview. Skydive’s label reads “Working”.
 
 In this prerecorded segment, the editor [starts at 13:01](https://www.youtube.com/watch?v=suIHOhNhgao&t=781s) by directing Skydive to a timecode, cutting a clip and adjusting the picture. He later changes the audio level and asks for an export. At [15:13](https://www.youtube.com/watch?v=suIHOhNhgao&t=913s) he describes losing the ability to use a keyboard after an injury. Being able to try a setting, see the effect and reject it leaves the creative decision in his hands. The edited footage cannot establish total working time.
 
@@ -105,4 +99,4 @@ Measure three intervals separately. Time the first visible feedback from speech 
 
 ---
 
-Screenshots are cropped from [OpenAI’s December 14, 2026 broadcast](https://www.youtube.com/watch?v=suIHOhNhgao). Timestamps follow the player. Automatic captions helped locate scenes. The original footage, application interfaces and works shown belong to their respective rights holders. The project’s MIT license excludes these screenshots.
+On-screen descriptions come from cropped frames of [OpenAI’s December 14, 2026 broadcast](https://www.youtube.com/watch?v=suIHOhNhgao). Timestamps follow the player. Automatic captions helped locate scenes. The original footage, application interfaces and works shown belong to their respective rights holders.

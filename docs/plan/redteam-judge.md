@@ -18,7 +18,7 @@ python -m redteam_judge samples OUT [--regress SET]     # Generate sample record
 python -m redteam_judge convert SRC OUT --run-id ID --commit SHA --backend TEXT [--suite s2|s3]  # Convert closed-loop test harness records to red team vs. blue team format
 ```
 
-`judge` writes to `RUN/judge/`: `verdicts.json` (failures and evidence for each episode), `clusters.json` (failure clusters), `slices.json`, `soft.json` (raw soft-metric responses, agreement, calibration, and cost), `summary.json` (the source for the scoreboard row), `report.md`, and `report.html`. The archive directory (default `RUN/../archive`) tracks all judged rounds and each cluster’s episode count per round. It also caches judge responses. The Gemini spending ledger defaults to `~/.cache/redteam_judge/gemini_spend.jsonl` and is shared across rounds. Further calls are refused once spending reaches the cap (default $55, raised from $40 to $55 by the lead agent).
+`judge` writes to `RUN/judge/`: `verdicts.json` (failures and evidence for each episode), `clusters.json` (failure clusters), `slices.json`, `soft.json` (raw soft-metric responses, agreement, calibration, and cost), `summary.json` (the source for the scoreboard row), `report.md`, and `report.html`. The archive directory (default `RUN/../archive`) tracks all judged rounds and each cluster’s episode count per round. It also caches judge responses.
 
 ## 2. Reading the records
 
@@ -220,18 +220,7 @@ Agreement treats “not applicable” as a possible value. “Exact agreement”
 
 ### Cost
 
-The ledger (`~/.cache/redteam_judge/gemini_spend.jsonl`) totals **$32.15** against a $40 cap (three prompt versions combined):
-
-| Use | Model | Calls | Cost | Per call |
-| --- | --- | --- | --- | --- |
-| Converted eval1 records (945 episodes; versions 1 and 2 A and B, version 3 A; text only) | gemini-3.8-flash | 4873 | $22.25 | $0.0046 |
-| Converted eval1 records (315 episodes, version 1) | gemini-3.1-pro-preview | 350 | $5.75 | $0.0164 |
-| Sample records (several sample versions and prompt versions 1 and 2 combined, with 6 screenshots) | gemini-3.8-flash | 286 | $1.78 | $0.0062 |
-| Sample records (version 1) | gemini-3.1-pro-preview | 68 | $1.78 | $0.0262 |
-| rt-core’s fake30 (29 episodes, versions 1 and 2) | gemini-3.8-flash | 87 | $0.59 | $0.0067 |
-
-- Per-episode costs are recorded in `costs.per_episode` in each round’s `judge/soft.json` (the price when the episode was first judged; identical episodes use cached responses at no further cost). With one prompt for the primary judge, an episode costs about $0.004 (text only) to $0.006 (with screenshots), or about $4 to $6 for a round of 1000 episodes.
-- Wasted spend: on the first run I had two processes judge the same round concurrently (S3 for the cascade with Qwen3.8 and S2 for the old default). About 150 flash and 35 pro calls were duplicates, costing about $1.2, already included in the total above.
+Per-episode costs are recorded in `costs.per_episode` in each round’s `judge/soft.json` (the price when the episode was first judged; identical episodes use cached responses at no further cost). With one prompt for the primary judge, an episode costs about $0.004 (text only) to $0.006 (with screenshots), or about $4 to $6 for a round of 1000 episodes.
 
 ### Suspect red team pronunciation and a second recognizer
 
@@ -239,7 +228,7 @@ rt-voice found that ElevenLabs Flash mispronounces Chinese characters (12%–21%
 
 The `voicecheck` command uses a second recognizer (`gemini-3.5-transcribe`, independent of the blue team’s Qwen3-ASR) to transcribe the red team’s own audio for each utterance (`audio/red_<utterance>.wav`, synthesized speech before mixing) and check whether the original content words were spoken. If both recognizers miss the same word, the voice itself is suspect (mispronounced, or pronounced in a way both recognizers struggle with). Only when the blue team alone misses it can we attribute the mishearing to the blue team.
 
-Check on the first 100 episodes of find500 (21 episodes with a listening issue as the primary failure in the first report, 74 utterances, cost $0.03):
+Check on the first 100 episodes of find500 (21 episodes with a listening issue as the primary failure in the first report, 74 utterances):
 
 - Of the 11 Chinese mishearings in the first report, **2 used ElevenLabs Flash voices** (e0001 flash-lee, e0027 flash-mona) and are reclassified under the new rule as suspect red team pronunciation. The second recognizer missed the same words (Chinese glosses: e0001 “watch, turn green, early”; e0027 “express delivery,” which it heard as “I’ll pick this fast-forward song”). This is strong evidence of mispronunciation.
 - The other 9 episodes used Piper voices. In 4 (Chinese glosses: e0043 “scroll,” e0047 “change,” e0075 “goodbye,” e0087 “to-do”), the second recognizer heard correctly, so the blue team misheard. In 5 (e0003 “volume,” and Chinese e0015 “show only,” e0051 “reset,” e0073 “name,” e0081 “list”), both recognizers missed the same words. For “reset” (chóngzhì), they heard “middle finger” or “middle of” (zhōngzhǐ / zhōng zhī), suggesting that Piper pronounced the first character as zhòng rather than chóng. Under the rules these 5 still count as blue team mishearings (only Flash is treated specially), but Piper’s Chinese voices may also mispronounce words, pending confirmation from rt-voice.
@@ -272,7 +261,7 @@ The regression set is a directory containing `index.json` (next ID and each case
 
 - **Selection:** Select only failed episodes with a checker verdict (exclude red team faults and episodes without verdicts). Pick 1 to 5 episodes per failure cluster by size. Start with 1 for every 3 episodes (minimum 1), sampling more from large clusters to help measure reproducibility. If the total is below `--min-total` (set to 50 this round), start with the largest clusters and add 1 episode per cluster until the quota is met or every cluster reaches 5 episodes or its own size. Subdivide mishearings by the words missed. Prefer each cluster’s representative example. Never freeze identical content twice (same task, tactics, persona, language, and red team and bystander lines). Running `freeze` again fills only the remaining gaps.
 - **Numbering:** Assign sequential IDs starting at `RT-0001`, never reusing them. The frozen episode counts as a failure of that case on the source version.
-- **Freezing:** Call rt-core’s `redteam.modes.freeze(episode, cases, case_id)` directly. It writes `cases/<id>/case.json` and the audio used (case_id, source episode, scenario card with case_id, seed, utterance plans in trigger order, expected outcome and failure signature, blue team configuration, and freeze time). rt-core owns the case format and replay; this component does not write case files. Division of work set by the lead agent: rt-judge selects and numbers cases, temporarily merges rtcore locally (without committing), and calls the freeze function on local records. Cases go to `~/workspace/gpu-lab/rtjudge/regression/cases/`. `index.json` records the source episode and the rtcore commit at freeze time (`--engine-commit`). rt-core copies cases to the GPU machine for replay.
+- **Freezing:** Call rt-core’s `redteam.modes.freeze(episode, cases, case_id)` directly. It writes `cases/<id>/case.json` and the audio used (case_id, source episode, scenario card with case_id, seed, utterance plans in trigger order, expected outcome and failure signature, blue team configuration, and freeze time). rt-core owns the case format and replay; this component does not write case files. Division of work set by the lead agent: rt-judge selects and numbers cases, temporarily merges rtcore locally (without committing), and calls the freeze function on local records. Cases go to `<workspace>/rtjudge/regression/cases/`. `index.json` records the source episode and the rtcore commit at freeze time (`--engine-commit`). rt-core copies cases to the GPU machine for replay.
 - **Recording results:** For regression rounds (mode is regress in `run.json`, card includes `case_id`), `judge --regression SET` records one row per episode, never recording the same episode twice in one round. A case passes if the task succeeds and all tactics pass.
 - **Comparison:** A version’s result is its latest replay. `diff OLD NEW` reports fixes (old failed, new passed), regressions (old passed, new failed), still failing, still passing, and missing results. Regression round reports automatically compare against the previous version.
 
@@ -286,7 +275,7 @@ Replay triggers depend on application state and the screen, not wall-clock time 
 
 ## 10. Sample records
 
-`python -m redteam_judge samples OUT` generates records for hand-written scenarios. Add `--regress SET` to generate regression replays as well. The records match rt-core’s actual format (tactic IDs and `why`, speaker and segments in red_plan, `audio/input.wav`, Unix seconds in `run.json`, segments and brain in `grade.json`) and can go straight to `redteam.modes.freeze`. Screenshots show a simplified interface drawn from application state (one every 0.5 seconds, reusing the same file when the screen is unchanged). Audio consists of synthesized buzzing of roughly the same duration as the lines (not speech). The acoustic environment adds only noise. Generation is deterministic and the tests invoke it directly. The generated artifacts (about 8 MB) are not in the repository; a local copy is at `~/workspace/gpu-lab/rtjudge/samples/`.
+`python -m redteam_judge samples OUT` generates records for hand-written scenarios. Add `--regress SET` to generate regression replays as well. The records match rt-core’s actual format (tactic IDs and `why`, speaker and segments in red_plan, `audio/input.wav`, Unix seconds in `run.json`, segments and brain in `grade.json`) and can go straight to `redteam.modes.freeze`. Screenshots show a simplified interface drawn from application state (one every 0.5 seconds, reusing the same file when the screen is unchanged). Audio consists of synthesized buzzing of roughly the same duration as the lines (not speech). The acoustic environment adds only noise. Generation is deterministic and the tests invoke it directly. The generated artifacts (about 8 MB) are not in the repository; a local copy is at `<workspace>/rtjudge/samples/`.
 
 | Scenario | Tactic | Language | Version 1 primary failure | Version 2 | Version 3 |
 | --- | --- | --- | --- | --- | --- |
@@ -321,7 +310,7 @@ Tests (`tests/test_redteam_judge.py`, `tests/test_redteam_judge_flow.py`) check 
 
 ## 11. Integration with a round from rt-core
 
-rt-core ran a local round called `fake30` (`~/workspace/gpu-lab/rtcore/local/fake30`, model-free fake blue team backend `fake`, red team brain `scripted`, blue team commit 105dc0c2e229, 30 episodes). I copied it to `~/workspace/gpu-lab/rtjudge/real/fake30`, temporarily merged the rtcore branch locally (without committing the merge), and ran the full workflow:
+rt-core ran a local round called `fake30` (`<workspace>/rtcore/local/fake30`, model-free fake blue team backend `fake`, red team brain `scripted`, blue team commit 105dc0c2e229, 30 episodes). I copied it to `<workspace>/rtjudge/real/fake30`, temporarily merged the rtcore branch locally (without committing the merge), and ran the full workflow:
 
 - `check`: 29 episodes with 0 contract violations. The engine did not finish 1 episode (e0010; `error.txt` says note.txt could not be found in the temporary directory). It is listed separately and excluded from the figures. This episode prompted me to add handling for unfinished engine runs.
 - `judge` (first pass): 8 episodes failed (6 tactic failures: 4 unanswered questions, 1 action before a correction, 1 early action during a segmented utterance; 2 incomplete tasks). All were classified with evidence and grouped into 5 clusters: unanswered question (question) 4, started too early (pause_mid) 1, missed correction (correction) 1, stopped early (interrupt) 1, stopped early (task dyn_dialog) 1. This round prompted three additional rules: an unanswered question is its own failure type; for a request with a mid-utterance pause, any scored command before the request ends counts as starting too early (the command in that episode was correct for the goal at the time); and failures are not attributed to a tactic that was never played (passed is null).

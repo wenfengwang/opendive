@@ -2,7 +2,7 @@
 
 **This approach has been abandoned. The record below is archived.** The owner decided to drop the cascade pipeline (recognition → end-of-turn detection → executor). The experiments documented here stopped midway through the second round. The held-out set was never run.
 
-The original X1 failure analysis and improvement results are not included here. See [First-round evaluation](eval1.md) · [Scorecard](SCOREBOARD.md)
+X1's own results are in [Section 10](#10-the-x1-result-this-work-started-from). See also [First-round evaluation](eval1.md) · [Scorecard](SCOREBOARD.md)
 
 Scope: the executor in the cascade with Qwen3.8 (MTP), the model that reads the transcript and screenshot and writes commands. X1 added an operating guide, drag commands, a wait for the screen to stabilize before follow-up calls (settle), repetition of the user's request on follow-up calls (recall), and 960-pixel screenshots. Overall performance did not improve. Dragging, waiting, and handling obstructions improved, but tasks that relied on the keyboard (editor, file manager) got worse. This record explains how those changes were integrated behind switches and why keyboard tasks regressed.
 
@@ -33,12 +33,12 @@ New in this experiment (not merged): **engine switch `result_batch_wait`** (serv
 
 ## 3. Conditions
 
-- **Machine:** lab-gpu-b (new, europe-west4-a, g4-standard-48, one 96 GB RTX PRO 6000 Blackwell), preemptible (non-preemptible GPU quota was 0 in europe-west4 and asia-east1, and three zones in us-central1 were out of stock). This experiment had exclusive use of the GPU.
-- **Service stack:** Qwen3-ASR-1.7B (SGLang-Omni 0.3.0, GPU memory fraction 0.08), Qwen3.8-27B-FP8 (SGLang 1.0.0, fraction 0.6, MTP: EAGLE with 3 steps, top-k 1, 4 draft tokens), thinking off, temperature 0; the same Qwen3.8 as the text judge; reflex layer on; patience 2.5; 3 desktops in parallel. All runs used the same service processes. During setup on the new machine, pip resolved `nvidia-cuda-crt 13.5.79`, which was incompatible with the compiler pinned to 13.0.88. Just-in-time compilation failed with a `__cudaLaunch` macro argument error. Pinning that package to 13.0.88 as well fixed it (recorded in `gpu-lab/x1b/scripts/setup.sh`).
+- **Machine:** a new g4-standard-48 (one 96 GB RTX PRO 6000 Blackwell), preemptible (non-preemptible GPU quota was 0 in two regions, and three zones in another were out of stock). This experiment had exclusive use of the GPU.
+- **Service stack:** Qwen3-ASR-1.7B (SGLang-Omni 0.3.0, GPU memory fraction 0.08), Qwen3.8-27B-FP8 (SGLang 1.0.0, fraction 0.6, MTP: EAGLE with 3 steps, top-k 1, 4 draft tokens), thinking off, temperature 0; the same Qwen3.8 as the text judge; reflex layer on; patience 2.5; 3 desktops in parallel. All runs used the same service processes. During setup on the new machine, pip resolved `nvidia-cuda-crt 13.5.79`, which was incompatible with the compiler pinned to 13.0.88. Just-in-time compilation failed with a `__cudaLaunch` macro argument error. Pinning that package to 13.0.88 as well fixed it (recorded in `<workspace>/x1b/scripts/setup.sh`).
 - **Code:** baseline A and original X1 configuration B used 6782d1a (the commit for task one). Revised configuration D used 33e622c (added the engine switch; the intervening sd-server changes affected only S3 interrupted tasks and red/blue adversarial tools, not S2). The three groups differed only in switch settings.
-- **Speech clips:** local `gpu-lab/s3x/clips` (Piper synthesis covering all 90 S2 sentences). Piper does not produce byte-for-byte identical audio on each synthesis run (all 98 pairs of same-named clips in the two locally synthesized sets, x2 and s3x, differed). The transcripts here therefore differ from those in the first evaluation round and X1. Compare these figures only across the three groups in this experiment.
+- **Speech clips:** local `<workspace>/s3x/clips` (Piper synthesis covering all 90 S2 sentences). Piper does not produce byte-for-byte identical audio on each synthesis run (all 98 pairs of same-named clips in the two locally synthesized sets, x2 and s3x, differed). The transcripts here therefore differ from those in the first evaluation round and X1. Compare these figures only across the three groups in this experiment.
 - **Development and held-out sets:** same split as X1 (`random.Random(20261218)` split by task type, with 30 types and 60 tasks in the development set and 15 types and 30 tasks in the held-out set). Only the development set was run, with 3 repetitions per task for 180 episodes. We neither ran nor inspected any held-out episodes.
-- **Records:** for each executor call, we saved the image the model saw (byte-for-byte identical to the JPEG sent to it), transcript, result text, history, and raw output (`gpu-lab/x1b/scripts/capture_worker.py`, outside the repository).
+- **Records:** for each executor call, we saved the image the model saw (byte-for-byte identical to the JPEG sent to it), transcript, result text, history, and raw output (`<workspace>/x1b/scripts/capture_worker.py`, outside the repository).
 - **Paired comparisons:** pair episodes by task and repetition, count cases where one side succeeded and the other failed, and use the exact McNemar test (two-sided binomial). The 3 repetitions of a task use the same speech clip, so samples are not independent and p-values are optimistic. Confidence intervals are 95% Wilson intervals.
 
 ## 4. Development-set results (180 episodes)
@@ -71,7 +71,7 @@ Banner obstruction (dialog_cookie) and the single-line editor task (editor_line)
 
 **3. The guide raised the probability of answering none on the first step.** We replayed the first call offline using the saved images (same prompt, image, text, and history) and obtained the probability that the model's first word would be none (server `logprobs`). On A's images (1280 pixels), counting only episodes with correct recognition:
 
-| Guide version (files in `gpu-lab/x1b/guides/`) | All first calls: mean P(none) | 30 keyboard calls: mean P(none), count above 0.5 | Dragging: drag on first step | Waiting: wait on first step | Off-screen target: scroll or move pointer on first step | none at completion (116 calls): mean P(none) |
+| Guide version (files in `<workspace>/x1b/guides/`) | All first calls: mean P(none) | 30 keyboard calls: mean P(none), count above 0.5 | Dragging: drag on first step | Waiting: wait on first step | Off-screen target: scroll or move pointer on first step | none at completion (116 calls): mean P(none) |
 | --- | --- | --- | --- | --- | --- | --- |
 | No guide | 0.074 | 0.065, 0 | 0/10 | 1/6 | 0/15 | 0.861 |
 | X1 guide (`g_x1`) | 0.074 | 0.153, 3 | 7/10 | 6/6 | 4/15 | 0.881 |
@@ -94,7 +94,7 @@ On B's images (960 pixels, all 30 keyboard calls): no guide 0.036, X1 guide 0.13
 
 ## 7. Second round (partial results before stopping, development set, directional only)
 
-We restarted the same machine (22:29–23:03, preemptible, not reclaimed) with code 0e3ed50 (guide changed to eight rules with no mention of none, i.e., `gpu-lab/x1b/guides/g_min2_nn.txt`; all sd-server speedup switches remained off).
+We restarted the same machine (22:29–23:03, preemptible, not reclaimed) with code 0e3ed50 (guide changed to eight rules with no mention of none, i.e., `<workspace>/x1b/guides/g_min2_nn.txt`; all sd-server speedup switches remained off).
 
 | Group | Configuration | Success |
 | --- | --- | --- |
@@ -106,7 +106,7 @@ We restarted the same machine (22:29–23:03, preemptible, not reclaimed) with c
 
 ## 8. Unfinished items from the original plan (require a GPU)
 
-1. Copy the last few batches of offline replay results back from lab-gpu-b (effect of adding each guide rule individually, rewrites that do not mention none, moving the guide after the command table, the two new rules above) and select the guide text.
+1. Copy the last few batches of offline replay results back from the GPU machine (effect of adding each guide rule individually, rewrites that do not mention none, moving the guide after the command table, the two new rules above) and select the guide text.
 2. Run the development set with the selected guide (about 15 minutes per run) and compare with D. Then run the development set once each for the 1-line-per-step limit and history truncated to 3 turns.
 3. Once the configuration is fixed, confirm it once on the held-out set (90 episodes each for the baseline and final configuration, about 8 minutes per run). Only then write the 270-episode row in the scorecard.
 4. If step 3 meets the target, run S1 and S3 to assess the effects of the guide and full-batch wait on latency and interruption tasks.
@@ -115,6 +115,16 @@ Total: about 2 hours of machine time.
 
 ## 9. Machine time and reproduction
 
-- lab-gpu-b: started at 17:39 (preemptible), environment setup 17:41–17:44, service startup 17:45–17:51 (first attempt failed due to the compiler issue above), runs started at 17:51. The last time the queue was observed running from the local machine was 19:12 (D finished, third batch of offline replays starting). The queue finished at 19:30. The machine then sat idle until the main agent shut it down from inside the machine at 21:42 (4 hours 3 minutes total, including about 2 hours 12 minutes idle: the idle shutdown script never started because the watchdog's `pgrep -f` check for it matched the watchdog's own command line). Second round: 22:29–23:03 (34 minutes). Neither round was preempted.
-- Data: `~/workspace/gpu-lab/x1b/` (`res/A_dev`, `B_dev`, `D_dev` are the three runs, including the image for every call; `lp/` contains offline replays; `guides/` contains guide versions; `scripts/` contains capture, replay, and analysis scripts: `capture_worker.py`, `replay.py`, `summ.py`, `lpana.py`, `early_follow.py`, `nearmiss.py`, `calls.py`; `remote/` contains the scripts run on the machine). Some replay results remain in `/home/user/work/x1b/lp/` on the machine and have not been copied back.
+- GPU machine: started at 17:39 (preemptible), environment setup 17:41–17:44, service startup 17:45–17:51 (first attempt failed due to the compiler issue above), runs started at 17:51. The last time the queue was observed running from the local machine was 19:12 (D finished, third batch of offline replays starting). The queue finished at 19:30. The machine then sat idle until the main agent shut it down from inside the machine at 21:42 (4 hours 3 minutes total, including about 2 hours 12 minutes idle: the idle shutdown script never started because the watchdog's `pgrep -f` check for it matched the watchdog's own command line). Second round: 22:29–23:03 (34 minutes). Neither round was preempted.
+- Data: `<workspace>/x1b/` (`res/A_dev`, `B_dev`, `D_dev` are the three runs, including the image for every call; `lp/` contains offline replays; `guides/` contains guide versions; `scripts/` contains capture, replay, and analysis scripts: `capture_worker.py`, `replay.py`, `summ.py`, `lpana.py`, `early_follow.py`, `nearmiss.py`, `calls.py`; `remote/` contains the scripts run on the machine). Some replay results remain in `<workdir>/x1b/lp/` on the machine and have not been copied back.
 - Reproduction: `remote/start_stack.sh` starts the services, `remote/s2.sh CODE OUT TASKS REPS CASCADE_JSON [closed-loop arguments]` runs S2, and `remote/replay.sh RUN first|stop GUIDE...` replays offline.
+
+## 10. The X1 result this work started from
+
+X1 ended on December 18, 2026 without reaching its 80% target. We recounted these figures from the raw runs, which are kept outside the repository. Each run is the full S2 suite, 270 episodes.
+
+- **No overall gain.** The final configuration (`57d019d`) scored 198/270 = 73% [68%, 78%]. The baseline rerun on the same service stack scored 197/270, with 27 episodes better and 26 worse (p = 1.0). On the held-out set the score went from 73/90 to 68/90.
+- **Runs differ by about 5 episodes.** The other two full runs scored 201/270 and, at 960 pixels, 192/270.
+- **Gains and losses by category.** Dragging rose from 0 to 11 of 12, waiting for a state change from 1 to 6 of 6, and tasks behind a banner from 0 to 2 of 6. Keyboard tasks (editor, file manager) fell from 31 to 21 of 36. Episodes with no commands rose from 28 to 37.
+- **Reaction time (S1).** The mean was 587 ms, and misclicks fell from 51 to 7.
+- **Why the first round failed.** X1's manual tally of the 78 episodes the cascade failed in the [first-round evaluation](eval1.md): recognition 26, off-screen targets 14, dragging 12, slips in multi-line output 7, banners 6, scrolling 5, and not waiting when it should have 5. These add up to 75. The record doesn't say what the other 3 were.

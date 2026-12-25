@@ -3,7 +3,7 @@
 #   SHA=abc1234 GROUP=student URL=http://127.0.0.1:28906/v1 MODEL=student NOTE="..." bash eval.sh
 # The commit's server/ must be unpacked in $C/evalcode/$SHA (git archive). Results: $C/eval/res/$GROUP.
 set -u
-C=/home/user/work/c1
+C=${C:-$HOME/work/c1}
 SHA=${SHA:?}; GROUP=${GROUP:?}; URL=${URL:?}; MODEL=${MODEL:?}; NOTE=${NOTE:-}
 S=$C/evalcode/$SHA
 export PYTHONPATH=$S/tools:$S/src SD_VERSION=$SHA

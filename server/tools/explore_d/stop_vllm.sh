@@ -1,5 +1,5 @@
 #!/bin/sh
-T=/home/user/work/trackD
+T=${T:-$HOME/work/trackD}
 kill $(cat $T/logs/vllm.pid) 2>/dev/null
 sleep 8
 pkill -f "[v]env_v/bin/vllm" 2>/dev/null

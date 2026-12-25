@@ -1,19 +1,19 @@
 # Starting model servers on a GPU machine
 
-These scripts run on the GPU machine and start the model servers the scorecard needs on local ports. Both the previous round (gpu-lab) and the first scorecard evaluation (eval1; see `docs/plan/eval1.md`) used this setup.
+These scripts run on the GPU machine and start the model servers the scorecard needs on local ports. Both the previous round and the first scorecard evaluation (eval1; see `docs/plan/eval1.md`) used this setup.
 
 ## Machine and directories
 
 - Tested on `g4-standard-48` (48 cores, 176 GB RAM, one 96 GB RTX PRO 6000 Blackwell). When managing the machine on Google Cloud, first specify your own project with `export OPENDIVE_PROJECT='<project ID>'`. Explicitly pass `--project "$OPENDIVE_PROJECT"` to every gcloud command. Do not change the default gcloud configuration. Stop the machine as soon as you are done and confirm its status is `TERMINATED`.
 - Keep the following environments on persistent disk so they survive shutdown:
-  - `/home/user/work/gpulab/`: a virtual environment for SGLang-Omni 0.3.0 (with SGLang 1.0.0), `cuda13/` (see below), `models/` (Qwen3.8-27B-FP8, Qwen3-ASR-1.7B, Holo-3.1-4B) and `logs/`.
-  - `/home/user/work/trackD/`: the `venv_v` virtual environment for vLLM 0.35.0 and the Qwen3-Omni-30B-A3B-Instruct weights.
-  - `/home/user/work/trackH/`: the `venv` Python environment for the closed-loop test bench (aiortc, mss, etc.) and Chromium (`pw/chromium-1255/chrome-linux64/chrome`, for `CL_CHROME`). Install the desktop software (Xvfb, openbox, xdotool, mousepad, pcmanfm, wmctrl) with apt.
+  - `~/work/gpulab/`: a virtual environment for SGLang-Omni 0.3.0 (with SGLang 1.0.0), `cuda13/` (see below), `models/` (Qwen3.8-27B-FP8, Qwen3-ASR-1.7B, Holo-3.1-4B) and `logs/`.
+  - `~/work/trackD/`: the `venv_v` virtual environment for vLLM 0.35.0 and the Qwen3-Omni-30B-A3B-Instruct weights.
+  - `~/work/trackH/`: the `venv` Python environment for the closed-loop test bench (aiortc, mss, etc.) and Chromium (`pw/chromium-1255/chrome-linux64/chrome`, for `CL_CHROME`). Install the desktop software (Xvfb, openbox, xdotool, mousepad, pcmanfm, wmctrl) with apt.
 - Initial setup: run `setup_remote.sh` (creates virtual environments and downloads pinned weights), then `make_cuda_home.sh`.
 
 ## Starting the servers
 
-Copy this directory to `/home/user/work/gpulab/scripts/` on the machine, or to any other directory (`common.sh` sets `G=/home/user/work/gpulab`). Each `serve_*.sh` starts a server in the background, waits until `/v1/models` is reachable before returning, and prints GPU memory usage. Logs and process IDs are in `$G/logs/NAME.log` and `NAME.pid`.
+Copy this directory to `~/work/gpulab/scripts/` on the machine, or to any other directory (`common.sh` sets `G` to `~/work/gpulab` unless it is already set). Each `serve_*.sh` starts a server in the background, waits until `/v1/models` is reachable before returning, and prints GPU memory usage. Logs and process IDs are in `$G/logs/NAME.log` and `NAME.pid`.
 
 | Script | Model | Port | API | GPU memory fraction |
 | --- | --- | --- | --- | --- |

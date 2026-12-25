@@ -2,7 +2,7 @@
 
 [Red team vs. blue team judging](redteam-judge.md) · [Scoreboard](SCOREBOARD.md)
 
-This report covers the first 100 episodes of rt-core’s formal failure-finding round, find500 (`~/workspace/gpu-lab/rtcore/remote/res/find500_first100`), rescored under the final tactic rules. Blue team: cascade with Qwen3.8 (Qwen3-ASR-1.7B for ASR, Qwen3.8 as the executor, including the silence fix), commit e45e5113235f. Red team brain: gemini-3.8-flash. The full report will follow once all 500 episodes finish. The figures here are for the first 100 episodes only; do not pool them with the full round. The detailed report (timeline, screenshots, and audio for each episode) is at `~/workspace/gpu-lab/rtjudge/reports/find500_first100/report.html`, with the full Markdown in `report.md` in the same directory. Chinese examples and state values below are glossed in English; Chinese command arguments are shown as Unicode escapes.
+This report covers the first 100 episodes of rt-core’s formal failure-finding round, find500 (`<workspace>/rtcore/remote/res/find500_first100`), rescored under the final tactic rules. Blue team: cascade with Qwen3.8 (Qwen3-ASR-1.7B for ASR, Qwen3.8 as the executor, including the silence fix), commit e45e5113235f. Red team brain: gemini-3.8-flash. The full report will follow once all 500 episodes finish. The figures here are for the first 100 episodes only; do not pool them with the full round. The detailed report (timeline, screenshots, and audio for each episode) is at `<workspace>/rtjudge/reports/find500_first100/report.html`, with the full Markdown in `report.md` in the same directory. Chinese examples and state values below are glossed in English; Chinese command arguments are shown as Unicode escapes.
 
 **Summary:** The checker returned a verdict for 98 of the first 100 episodes. The blue team (cascade with Qwen3.8, commit e45e5113235f) completed the task in 50/98 = 51% [41%, 61%] and both completed the task and passed every tactic in 40/98 = 41% [32%, 51%]. There were 58 failures (48 failed the task; 10 completed it but failed a tactic).
 
@@ -16,9 +16,9 @@ This report covers the first 100 episodes of rt-core’s formal failure-finding 
 
 No clear differences emerged across slices: English 24/48 vs. Chinese 26/50; ElevenLabs voices 9/18 vs. open-source voices 41/80. Samples are small and the intervals are wide in every slice, so treat these as directional only.
 
-- Mode: find; blue team: cascade @ e45e5113235f; started 2026-12-18 17:16 UTC, no end time recorded; record directory: `/home/user/workspace/gpu-lab/rtjudge/rounds/find500_first100`
+- Mode: find; blue team: cascade @ e45e5113235f; started 2026-12-18 17:16 UTC, no end time recorded; record directory: `<workspace>/rtjudge/rounds/find500_first100`
 - No checker verdict: 2 episodes (the user called a stop partway through, leaving the outcome to the tactic rules). Excluded from the main score and slices; 0 of these failed a tactic.
-- Red team faults: 0 episodes (ended due to a brain error; not blue team failures, excluded from failure clusters). Unfinished episodes with no engine record: 0 (excluded from all figures). Red team brain cost: $1.4923.
+- Red team faults: 0 episodes (ended due to a brain error; not blue team failures, excluded from failure clusters). Unfinished episodes with no engine record: 0 (excluded from all figures).
 - Main score (task success according to the checker, episodes with a verdict only): 50/98 = 51% [41%, 61%]
 - Task completed and all tactics passed: 40/98 = 41% [32%, 51%]
 - Failure clusters: 20, of which 20 first appeared this round.
@@ -161,7 +161,7 @@ No clear differences emerged across slices: English 24/48 vs. Chinese 26/50; Ele
 ## Soft metrics (reported separately, excluded from the main score)
 
 Judge: A:gemini-3.8-flash; primary judge: `A:gemini-3.8-flash`; prompt version 2026-12-18.3; application state provided.
-Judging these episodes cost $0.7969 ($0.0080 per episode; by judge: A:gemini-3.8-flash $0.7969). New spend on this run: $0.0000 (100 cached responses). Cumulative ledger spend: $32.9444 against a $40 cap. Per-episode costs are in costs.per_episode in soft.json.
+Judging cost $0.0080 per episode on average. Each episode's cost is in costs.per_episode in soft.json.
 
 | Metric | Episodes | N/A | Score 0 | Score 1 | Score 2 | Mean |
 |---|---|---|---|---|---|---|

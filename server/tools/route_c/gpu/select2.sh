@@ -4,7 +4,7 @@
 # S2 (split "other": evaluation only, never trained on), for the base and the tuned model.
 #   N=800 CANDIDATES="Qwen3.5-4B Qwen3.5-9B" bash select2.sh
 set -u
-C=/home/user/work/c1
+C=${C:-$HOME/work/c1}
 N=${N:-800}; CANDIDATES=${CANDIDATES:-"Qwen3.5-4B Qwen3.5-9B"}
 export G=$C
 cd $C/code

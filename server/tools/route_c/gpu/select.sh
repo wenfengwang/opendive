@@ -3,7 +3,7 @@
 # base and the tuned model. Runs next to the teacher collection (shared GPU: the agreement numbers hold, the timings do not).
 #   N=1000 CANDIDATES="Qwen3.5-4B Qwen3.5-9B" bash select.sh
 set -u
-C=/home/user/work/c1
+C=${C:-$HOME/work/c1}
 N=${N:-1000}; CANDIDATES=${CANDIDATES:-"Qwen3.5-4B Qwen3.5-9B"}
 export G=$C
 cd $C/code

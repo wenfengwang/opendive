@@ -1,6 +1,6 @@
 #!/bin/sh
 # usage: run.sh LOGNAME python-args...   (venv python; sets paths for the track D layout)
-T=/home/user/work/trackD
+T=${T:-$HOME/work/trackD}
 name=$1; shift
 export PYTHONPATH=$T/server/src:$T/server/tools:$T/repo/minicpm_ft
 export SD_MINICPM_MODEL=$T/models/MiniCPM-o-4_5 SD_GANDER_THINKER=$T/models/Gander/thinker SD_GANDER_REPO=$T/repo

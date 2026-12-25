@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# sd_server on a staging VM, reachable from the internet over HTTPS signaling and UDP media. See README.md.
+# sd_server on a cloud VM, reachable from the internet over HTTPS signaling and UDP media. See README.md.
 set -euo pipefail
 project="${OPENDIVE_PROJECT:?set the Google Cloud project ID}"
 vm="${OPENDIVE_VM:?set the server VM name}"
 here="$(cd "$(dirname "$0")" && pwd)"
 repo="$(git -C "$here" rev-parse --show-toplevel)"
-zone="${OPENDIVE_ZONE:-europe-west4-a}"
+zone="${OPENDIVE_ZONE:?set the server VM zone}"
 machine="${OPENDIVE_MACHINE:-e2-standard-4}"
 ports="${OPENDIVE_UDP_PORTS:-50000-50099}"
 tag=opendive-net

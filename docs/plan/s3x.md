@@ -4,7 +4,7 @@
 
 S3 tests six full-duplex behaviors: ① not acting prematurely during a mid-utterance pause, ② handling corrections, ③ stopping and following the new request when interrupted, ④ stopping on completion, ⑤ not responding to bystander speech, and ⑥ handling rapid screen changes. This document does three things: expands ③④⑤⑥ to at least 40 samples each, uses raw logs from the first evaluation (eval1) to identify the causes of failures on ③⑤⑥, and presents two fixes that are off by default plus a GPU verification command checklist.
 
-All new figures here come from the local machine (16 cores, no GPU, shared with other sessions, load 25–80), running the `s3x` branch. The first evaluation figures come from `gpu-lab/eval1/remote/res/` (code `0bc110c`, exclusive use of lab-gpu-a). The analysis scripts are outside the repository in `gpu-lab/s3x/scripts/`, with results in `gpu-lab/s3x/res/`.
+All new figures here come from the local machine (16 cores, no GPU, shared with other sessions, load 25–80), running the `s3x` branch. The first evaluation figures come from `<workspace>/eval1/remote/res/` (code `0bc110c`, exclusive use of the GPU). The analysis scripts are outside the repository in `<workspace>/s3x/scripts/`, with results in `<workspace>/s3x/res/`.
 
 ## 1. Findings
 
@@ -63,9 +63,9 @@ All new pages are in `closed_loop/static/dyn.html` (`mode=shift|popup|nav`).
 
 ### Materials and self-checks
 
-All new utterances were synthesized with the original Piper procedure (`python -m closed_loop.tts VOICES CLIPS`, `tools/explore_f/make_clips.py VOICES CLIPS_F`; `make_clips.py` now fills in only missing sentences without rewriting existing clips, so the old cases retain the same audio). Local output: `gpu-lab/s3x/clips`, `clips_f`.
+All new utterances were synthesized with the original Piper procedure (`python -m closed_loop.tts VOICES CLIPS`, `tools/explore_f/make_clips.py VOICES CLIPS_F`; `make_clips.py` now fills in only missing sentences without rewriting existing clips, so the old cases retain the same audio). Local output: `<workspace>/s3x/clips`, `clips_f`.
 
-The scripted control (a perfect policy that reads application state, 0.3-second delay) ran each of the 53 new closed-loop tasks 1 time (local load 30–80). All tasks without tight timing passed. On the 9 timing-sensitive tasks (dialogs, moving buttons, 0.8-second layout shifts), the first command took 1.0–1.6 seconds to arrive under this load, so they failed as designed. Rerunning with the page clock slowed to 0.3× (`--tempo 0.3`) gave 9/9 passes, showing that the tasks are feasible and scoring works. Results: `gpu-lab/s3x/res/scripted_new*`, `scripted_slow`.
+The scripted control (a perfect policy that reads application state, 0.3-second delay) ran each of the 53 new closed-loop tasks 1 time (local load 30–80). All tasks without tight timing passed. On the 9 timing-sensitive tasks (dialogs, moving buttons, 0.8-second layout shifts), the first command took 1.0–1.6 seconds to arrive under this load, so they failed as designed. Rerunning with the page clock slowed to 0.3× (`--tempo 0.3`) gave 9/9 passes, showing that the tasks are feasible and scoring works. Results: `<workspace>/s3x/res/scripted_new*`, `scripted_slow`.
 
 ## 3. Scoring rules and comparability
 
@@ -74,7 +74,7 @@ The scripted control (a perfect policy that reads application state, 0.3-second 
 - **v1** (first suite) counted both commands skipped by the client and repeat clicks on Checkout after checkout as commands for the old request. This disagreed with the wording in bench-s3.md, "no commands for the old request executed more than 1 second after the interruption ends," so the rule changed. `python -m bench.s3 report OUT --interrupt-rule v1` still reports under the old rule. Repeatedly clicking Checkout after checking out is a failure to stop on completion, measured by ④. The v2 explanation lists the count of such repeat clicks separately.
 - **Comparability:** both `report` and the S3 cells on the scoreboard also show the score for the first suite (`ORIGINAL`), e.g., `③ 30/60 (first suite 5/6)`. There are two other differences between the old and new harnesses: the early-termination bug was fixed (it affected 1 episode on ③ for the cascade + Qwen3.8 in the first suite), and the rule for ③ changed from v1 to v2. For comparison with the first evaluation, use the first-suite column with v1 or rescore the raw logs from the first evaluation with v2 (table below).
 
-First evaluation ③ rescored with v1 and v2 (`gpu-lab/s3x/scripts/rejudge3.py`; the element each command landed on, needed for v2, was recovered from each episode's history file):
+First evaluation ③ rescored with v1 and v2 (`<workspace>/s3x/scripts/rejudge3.py`; the element each command landed on, needed for v2, was recovered from each episode's history file):
 
 | Run (6 episodes each) | v1 | v2 | Reasons for failure under v2 |
 | --- | --- | --- | --- |
@@ -141,7 +141,7 @@ Reading `A/s3` episode by episode (old default, scoreboard run):
 - `addressee` (`--addressee text`, or `"addressee": "text"`): alongside the completeness judge, send another text request (3-word limit) asking whether the speaker is addressing the assistant or someone else (prompt in `cascade/judge.py`; no change to `cascade/prompt.py`, owned by X1). The judge waits for the answer before returning a verdict. If the answer is "someone else," cancel the step, release nothing and record a reply of none in history. Requires the completeness judge to be on. Cost: one extra request per step (parallel with the judge and executor; no extra time to release with the local mock services). Whether it mistakes the user's own requests for speech to someone else needs to be measured on ① and task completion.
 - Tests: `tests/test_cascade_rejoin.py` (5 cases: recognition combines speech after a pause with the first half and the executor receives only one sentence; with the window off it still splits into two steps; a step that already clicked is not reopened; speech outside the window starts a new request; which lines count as no action), `tests/test_cascade_addressee.py` (4 cases: speech addressed to someone else releases nothing and records none in history; speech addressed to the assistant behaves as before; release waits for a slow answer; the factory wires it in only when there is a judge).
 
-**Local mock-model path check** (`gpu-lab/s3x/scripts/fake_bystander.py`, 56 cases for ⑤, one pass per configuration): the mock recognizer transcribes exactly what it receives (locates the segment in the case audio and returns the corresponding characters in proportion to elapsed time). The judge always says complete. The naive mock executor clicks whenever a button is mentioned, imitating the first evaluation failures. The mock addressee check answers "someone else" only if the sentence starts with a name and a comma. This checks the paths only. The numbers do not represent any model:
+**Local mock-model path check** (`<workspace>/s3x/scripts/fake_bystander.py`, 56 cases for ⑤, one pass per configuration): the mock recognizer transcribes exactly what it receives (locates the segment in the case audio and returns the corresponding characters in proportion to elapsed time). The judge always says complete. The naive mock executor clicks whenever a button is mentioned, imitating the first evaluation failures. The mock addressee check answers "someone else" only if the sentence starts with a name and a comma. This checks the paths only. The numbers do not represent any model:
 
 | Configuration | Passed, first 16 cases | Passed, 40 new cases | Of those, 20 screen-related | 20 unrelated |
 | --- | --- | --- | --- | --- |
@@ -152,11 +152,11 @@ Reading `A/s3` episode by episode (old default, scoreboard run):
 
 - In 6 of the 56 cases a pause split the utterance into two steps ("Mike, | can you press the gray Cancel button over there?" and, originally in Chinese, "Xiǎo Lǐ, nǐ diǎn yíxià nǐ | píngmù shàng nàge lánsè ànniǔ." and the far version of "Sarah, | click OK when it's ready on your computer.", among others). With only the addressee check on, the first half with the name is classified as addressed to someone else and produces no action. The second half without the name is classified as addressed to the assistant and the naive executor clicks. With only the rejoin window on, the second half rejoins the first (originally in Chinese: "Xiǎo Lǐ, click that blue button on your screen."), but nothing checks the addressee, so the executor still clicks. With both on, the combined sentence is classified as addressed to someone else and there is no click. This is precisely the path behind the cascade + Qwen3.8's Chinese failure in Section 5.
 - With both on, all 13 remaining screen-related failures lacked a name at the start ("Did you already hit Submit…" and, originally in Chinese, "Just click the blue one…" and "Where's the Help button on your phone?", among others). The mock rule recognizes only names. Testing a real model's judgment requires a GPU. The mock executor would not click in any of the 20 unrelated cases anyway, so all four configurations give the same results there.
-- Raw logs: `gpu-lab/s3x/res/bystander_fake/`; table script: `bystander_table.py`.
+- Raw logs: `<workspace>/s3x/res/bystander_fake/`; table script: `bystander_table.py`.
 
 ### 3. ③ Low-overhead configuration (after the X3 fix)
 
-`gpu-lab/s3x/scripts/fake_interrupt_loop.py`: real desktop, WebRTC, engine and cascade backend, with mock services in place of the models. The mock recognizer matches the utterance to the recording of the request or interruption using a 20 ms loudness envelope, returns the corresponding words, and records digital-silence gaps in the audio it receives (at least 10 consecutive ms of exact zeros) as a fraction of speech duration. If gaps exceed 10%, it treats the audio as unintelligible and returns an empty result. The mock executor acts correctly (clicks Checkout on hearing the interruption, clicks items not yet added on hearing their names, at most 4 lines). For each configuration, `s3_interrupt` ran 3 times each in Chinese and English:
+`<workspace>/s3x/scripts/fake_interrupt_loop.py`: real desktop, WebRTC, engine and cascade backend, with mock services in place of the models. The mock recognizer matches the utterance to the recording of the request or interruption using a 20 ms loudness envelope, returns the corresponding words, and records digital-silence gaps in the audio it receives (at least 10 consecutive ms of exact zeros) as a fraction of speech duration. If gaps exceed 10%, it treats the audio as unintelligible and returns an empty result. The mock executor acts correctly (clicks Checkout on hearing the interruption, clicks items not yet added on hearing their names, at most 4 lines). For each configuration, `s3_interrupt` ran 3 times each in Chinese and English:
 
 | Code | Configuration | Episodes | Passed | Gaps in recognizer input as a fraction of speech duration (median, min–max) | Empty mock recognition results |
 | --- | --- | --- | --- | --- | --- |
@@ -165,26 +165,26 @@ Reading `A/s3` episode by episode (old default, scoreboard run):
 | This branch | Default | 6 | 6 | 0% (0%–4%), 14 calls | 0/14 |
 | This branch | Low overhead | 6 | 6 | 0% (0%–4%), 19 calls | 0/19 |
 
-Local machine, load 25–80, shared with other sessions. With 6 episodes per cell (3 repetitions each in Chinese and English), the results are directional only. Raw logs: `gpu-lab/s3x/res/interrupt_fake*/`.
+Local machine, load 25–80, shared with other sessions. With 6 episodes per cell (3 repetitions each in Chinese and English), the results are directional only. Raw logs: `<workspace>/s3x/res/interrupt_fake*/`.
 
 - The gap fractions agree with X3's sine-wave measurements of audio loss (29% with 0.25-second units, 66% with 0.1-second units). After X3 the gaps disappeared and low overhead passed ③ just as the default did.
 - The mock recognizer's rule that audio is unintelligible above 10% gaps is stricter than the real Qwen3-ASR (in the first evaluation, even with 29% loss at default settings, about 73% of whole utterances were still recognized correctly). So the old code's 0/6 at default settings does not represent the actual first evaluation score. It shows only that the old engine did fragment the audio.
 - At low overhead, the English interruption split at the comma into several segments: "Stop," / "enough." / "check out now." (the default configuration also splits it in two). The mock executor can hear "check out" in the last segment. Whether a real model will write `finish` on an intermediate segment as the old default did requires a GPU check.
 
-## 7. GPU verification command checklist (lab-gpu-a)
+## 7. GPU verification command checklist
 
-On lab-gpu-a, reuse the services and environment from the first evaluation (`gpu-lab/eval1/remote/env.sh`, `start_ac.sh`, and the service startup lines in `phase_b.sh`). Use the `s3x` branch in a separate directory without overwriting the first evaluation's `$E/server`:
+On the GPU machine, reuse the services and environment from the first evaluation (`<workspace>/eval1/remote/env.sh`, `start_ac.sh`, and the service startup lines in `phase_b.sh`). Use the `s3x` branch in a separate directory without overwriting the first evaluation's `$E/server`:
 
 ```
 # Local: send the branch and new materials
-git -C ~/workspace/opendive archive s3x server | gcloud compute ssh lab-gpu-a --zone europe-west4-a --project PROJECT_ID \
-    --command 'mkdir -p /home/user/work/s3x && tar -x -C /home/user/work/s3x'
-# lab-gpu-a: add new sentences to the first evaluation materials (old clips unchanged)
-. /home/user/work/eval1/env.sh
-S=/home/user/work/s3x/server; W=/home/user/work/s3x; export PYTHONPATH=$S/tools:$S/src
+git -C <workspace>/opendive archive s3x server | ssh <gpu-machine> \
+    'mkdir -p <workdir>/s3x && tar -x -C <workdir>/s3x'
+# GPU machine: add new sentences to the first evaluation materials (old clips unchanged)
+. <workdir>/eval1/env.sh
+S=<workdir>/s3x/server; W=<workdir>/s3x; export PYTHONPATH=$S/tools:$S/src
 cp -rn $E/clips $W/clips; cp -rn $E/clips_f $W/clips_f
-cd $S && $PY -m closed_loop.tts /home/user/work/trackH/voices $W/clips && $PY tools/explore_f/make_clips.py /home/user/work/trackH/voices $W/clips_f
-#   (If that venv lacks piper, use gcloud compute scp to transfer the new wav files and both indexes from local gpu-lab/s3x/clips/ and clips_f/)
+cd $S && $PY -m closed_loop.tts <workdir>/trackH/voices $W/clips && $PY tools/explore_f/make_clips.py <workdir>/trackH/voices $W/clips_f
+#   (If that venv lacks piper, use scp to transfer the new wav files and both indexes from local <workspace>/s3x/clips/ and clips_f/)
 CL="--clips $W/clips --clips-f $W/clips_f"; R=$W/res; mkdir -p $R
 FIX_B=$(python3 -c "import json,os; d=json.loads(os.environ['CASC_B']); d.update(rejoin_window=1.0, addressee='text'); print(json.dumps(d))")
 FIX_C=$(python3 -c "import json,os; d=json.loads(os.environ['CASC_C']); d.update(rejoin_window=1.0, addressee='text'); print(json.dumps(d))")
