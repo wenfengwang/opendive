@@ -108,3 +108,13 @@ Not in practice. This machine is a cloud host without nested virtualization: no 
 - The official Qwen reference implementation's prompt and action format were written for the Qwen-VL family. Can Qwen3-Omni use them as is, and if not, how much needs to change?
 - Only a trial run will tell us the memory needed per environment (the official materials mention only AWS t3.medium and t3.large, about 4 to 8 GB) and the actual time per task.
 - OSWorld's web tasks require access to external sites, which conflicts with the “no network access except for official documentation” rule. The owner needs to decide.
+
+### First turn-based run, incomplete (December 18, 2026)
+
+Qwen3.8-27B-FP8 worked through a fixed set of 50 OSWorld-Verified tasks turn by turn, from text instructions and screenshots, with thinking off and at most 50 model calls per task. The raw records are kept outside the repository. We went through them again on December 19:
+
+- **Score.** 25 tasks got full marks, 9 got zero, 1 ended in an error without a score, and 15 (10 Writer, 5 Calc) have no end record. By application: os 7/10, chrome 6/10, vs_code 7/10, calc 5/5. The first count gave 25/35 = 71% [55%, 84%]. With 15 of the 50 tasks missing, that can't stand as a complete score across the five applications.
+- **Not comparable with one action per screen.** The 50-step limit counted model calls. In 21 tasks at least one reply held several actions. In 6 tasks the model used more than 50 actions, and 4 of those got full marks. The agent could also keep several screenshots, and the report recorded terminal use.
+- **Action types in the 25 full-mark runs.** Leaving out waits and end markers, clicks and scrolling cover 1 run and clicks and typing cover 2. Clicks, scrolling, typing, single keys and key combinations cover 14, or 7 if each model call may hold only one action. This describes the routes the model took and isn't an upper bound on success. We didn't check the specific keys and text.
+- **Speed.** The median step took 45.8 seconds with 8 to 11 environments sharing one GPU. The prefix cache hit rate was 4%.
+- **Which tasks could run offline.** Judging only by setup and scoring files, one Writer task and one VS Code settings task are the first to verify. Another 16 office tasks need their cloud file references and score postprocessing checked. The other 32 are outside that candidate set.
