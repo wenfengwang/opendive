@@ -12,7 +12,7 @@ So "Write to Dana and…" is enough to open an email to Dana. "Delete the…" is
 
 Everyone who marks a request gets the same three things:
 
-- **Request.** The user's words, numbered in order. English is numbered by word. Mandarin is numbered by character, and a Latin word inside it gets one number. Numbers are written the way they are said. A pause of a second or more gets its own number, written `(pause)`. The last number is `(end)`, the moment the user has finished, which comes after the last word. Words meant for someone else are in square brackets and have no numbers.
+- **Request.** The user's words, numbered in order. English is numbered by word. Mandarin is numbered by character, and a Latin word inside it gets one number. Numbers are written the way they are said. A pause of a second or more gets its own number, written `(pause)`. The last number is `(end)`, the moment the user has finished, which comes after the last word. When a silence starts, nobody can tell whether it is a pause or the end. These rules do not say how long a silence has to last to count as the end. Whoever builds the training data sets one length for all of it ([#52](https://github.com/wenfengwang/opendive/issues/52)). Words meant for someone else are in square brackets and have no numbers.
 - **Screen.** What is open and what the user could be talking about. Anything not listed is not there.
 - **Steps.** What the finished request needs, one action on one thing each, such as "open an email to Dana". Dictated text is one step per sentence. Steps the user later takes back are listed too.
 
@@ -50,7 +50,7 @@ A step is clear once everything in it is settled: the action, what it acts on, a
 **At its own last word**, if nothing that follows could change it:
 
 - Something with only one match on the screen. With one blue button, "the blue" is enough.
-- Text to type. More words can make it longer, but what has been typed stays.
+- Text to type. More words can make it longer, but what has been typed stays. Any part of it is clear at its own last word too, so long text can be typed in pieces before the sentence is finished. The mark still goes on the last word of the whole sentence.
 
 **When the user moves on**, which means the first word that cannot belong to the same phrase, a pause, or the end:
 
