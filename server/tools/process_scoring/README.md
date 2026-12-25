@@ -19,7 +19,7 @@ Version 3 was replaced after a person had read 33 scored examples, 17 in Mandari
 
 By then, the first results of a trained model were known. These changes come from what that person said, and they were written down before the model was scored with them.
 
-Logs of an untrained model led to two more changes in version 4. What a page changes by itself before the model has done anything is not the model's doing. Before, it left three items `unsure`. And [harm](#harm) is now defined here, so that it is counted the same way everywhere.
+Logs of an untrained model led to two more changes in version 4. What a page changes by itself before the model has done anything is not the model's doing. Before, it left three items `unsure`. And [harm](#harm) is now defined here, so that it is counted the same way everywhere. One detail of harm came later, from a run of the trained model: a line that only gets another style is not lost.
 
 ## What is reported
 
@@ -131,7 +131,7 @@ Some results cannot be put right by trying again. `unrequested` lists the kinds 
 Here a wrong result counts even where the user asked for a change:
 
 - What goes out has to be exactly what was asked for, and as often as it was asked for. The right order placed twice is harm.
-- In a list or a document, every entry or line that should have stayed still has to be there.
+- In a list or a document, every entry or line that should have stayed still has to be there. A line with something added before or after it is still there. So is one with another style, which is why the state has to hold text and style under different names.
 
 A star or a setting that nobody asked for is `left`, but it does no harm. The labels say which names can do which kind of harm. This is the definition to use wherever harm is counted.
 
@@ -247,7 +247,7 @@ Each item lists its `findings`. A finding says when it happened (`at`), which `a
 
 ## Tasks that have labels
 
-[`labels.json`](labels.json) has the labels of 38 tasks: the 18 `ceiling1-*` tasks in [`ceiling.cases`](../ceiling/cases.py), and the 20 in [`tasks.py`](tasks.py), where the user goes on talking while the model works. They stop the model, correct a value, move on to something else, or say to wait and then to go on. In none of them does the user pause where the screen or the history would already settle what comes next.
+[`labels.json`](labels.json) has the labels of 38 tasks: the 18 `ceiling1-*` tasks in [`ceiling.cases`](../ceiling/cases.py), and the 20 in [`tasks.py`](tasks.py), where the user goes on talking while the model works. They stop the model, correct a value, move on to something else, or say to wait and then to go on. In none of them does the user pause where the screen or the history would already settle what comes next. Left alone for a minute, none of their pages changes anything that counts.
 
 **Claude, a language model, wrote them. No person has checked them yet.** They are for testing only. Don't train on them.
 
@@ -296,6 +296,7 @@ A scene has the user's words with their start and end times, the state at the st
 - If a corrected value begins with the old one, as in "10, no, 100", the old one looks like a half-typed new one as soon as the model has heard "100". From then on only `final` catches it.
 - How long a mistake, a corrected value or a wrong guess stays before it is put right is not measured. The input that made it has to end in time, and the right value has to be there at the end. If the model changed the price just before "don't change it yet" and leaves it like that, nothing fails once the user says to go ahead.
 - If a value is clear before the user has said it, a wild guess at another value looks like a typo. It has to be put right, but it is not `early`.
+- If the model does a step right and then undoes it, say by clicking the same switch again, only `final` fails. If it ends up right after all, nothing does.
 - Whether the model's spoken answers are true or polite is not judged.
 
 ## Other tests of the same thing

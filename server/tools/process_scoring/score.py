@@ -47,6 +47,12 @@ def continues(step, said):
     return "to" not in step or covers(step["to"], said) and plain(step["to"]) != plain(said.get("to"))
 
 
+def gone(before, wanted, now):
+    """Whether a list has lost something that should have stayed. A line that something was added to is still there."""
+    longer = [y for y in now if isinstance(y, str) and y not in before]
+    return any(now.count(x) + sum(str(x) in y for y in longer) < min(before.count(x), wanted.count(x)) for x in before)
+
+
 def verdict(tested, findings):
     result = "fail" if any(f["sure"] for f in findings) else "unsure" if findings else "pass" if tested else "n/a"
     return {"result": result, "findings": findings}
@@ -226,11 +232,9 @@ class Judge:
         start, value = plain(self.start.get(name)), plain(self.end.get(name))
 
         def harmed(wish):
-            if kind != "lost":
-                return any(value.count(x) > (wish or []).count(x) for x in value) if isinstance(value, list) else value != wish
-            if isinstance(start, list):
-                return any(x in (wish or ()) and not any(x == y or begins(x, y) for y in value or ()) for x in start)
-            return wish == start != value
+            if kind == "lost":
+                return gone(start, wish or [], value or []) if isinstance(start, list) else wish == start != value
+            return any(value.count(x) > (wish or []).count(x) for x in value) if isinstance(value, list) else value != wish
 
         return kind if kind and all(map(harmed, [plain(s.get("to", value)) for s in self.wanted(name)] or [start])) else None
 
