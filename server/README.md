@@ -106,6 +106,7 @@ python -m realtime_cost score runs/base runs/trained
 - `--sessions` is the number of desktops at once. The model gets one socket file for each, so more than one needs a model process that can serve several.
 - `tasks` and `model` are the two halves of `run`, to start them in two places.
 - `--task` runs other tasks than the first batch, among them those of [`process_scoring`](tools/process_scoring/README.md), in which the user goes on talking while the model works. The table leaves them out.
+- `--osworld CODE FILES` gives a trained model the tasks of [OSWorld](tools/osworld/README.md) instead, from these two copies. A run may take 360 seconds and 100 actions, the budget of [DuplexOne](https://arxiv.org/abs/2612.40869), and it is over after 30 seconds without an action. OSWorld's own code gives each run a score from 0 to 1, and only 1 counts as done. These runs get a table of their own. **Nothing from them may be used for training.**
 - Compare live runs only if the model kept up. The table counts the runs in which an answer came more than a second late. To avoid that, the model needs a GPU and CPU cores that nothing else uses.
 - The last state in each log decides, also after a limit, and `score` judges it with the checks as they are now. So a run from before a check was changed can still be compared. A crash counts as not done.
 - The scores come with 95% intervals. Each failed run is in one of the rows that begin with `Fails`: the place where it first left the right way.
