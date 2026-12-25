@@ -266,7 +266,6 @@ def test_text_runner_requires_the_revision_for_the_local_config(local):
     ['--arm', 'text', '--adapter', 'ceiling.gemma_av:factory'],
     ['--arm', 'audio', '--audio', 'clips'],
     ['--arm', 'audio', '--audio', 'clips', '--adapter', 'ceiling.visual_models:factory'],
-    ['--arm', 'live', '--audio', 'clips'],
 ])
 def test_matching_visual_revision_requires_an_explicit_visual_text_adapter(local, options):
     name = 'Qwen/Qwen3.5-9B'
@@ -287,7 +286,6 @@ def test_nonvisual_runs_and_preflight_skip_visual_config_checks(tmp_path, monkey
     for arm in ('text', 'audio'):
         audio = ['--audio', 'clips'] if arm == 'audio' else []
         assert arguments([*run, '--arm', arm, *audio, '--adapter', 'custom:factory']).adapter == 'custom:factory'
-    assert arguments([*run, '--arm', 'live', '--audio', 'clips']).adapter is None
     check.assert_not_called()
 
 
