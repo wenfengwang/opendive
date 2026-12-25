@@ -148,7 +148,7 @@ function Framework() {
         </div>
         <div>
           <h3><a href={source + "server/tools/native_eval"}>End-to-end evaluation <Arrow /></a></h3>
-          <p>Run <a href={file + "docs/plan/native-eval.md"}>spoken tasks</a> on a virtual desktop. Check the app’s final state to see if the task succeeded.</p>
+          <p>Run <a href={file + "server/README.md#tasks-for-a-trained-model"}>spoken tasks</a> on a virtual desktop. Check the app’s final state to see if the task succeeded.</p>
         </div>
       </div>
     </section>

@@ -19,7 +19,7 @@ class Script:
         self.ids = list(prefix)
 
     def views(self, screen):
-        return 3
+        return ((screen,), (screen, screen))
 
     def read(self, spans):
         return self.feed([token for span in spans for token in span.ids])
@@ -40,7 +40,7 @@ class Script:
 
 @pytest.fixture
 def engine():
-    codec = Codec(ByteTokenizer(), Settings(max_think=200, max_action=200, max_speech=100))
+    codec = Codec(ByteTokenizer(), Settings(max_output=400, max_speech=100))
     engine = Engine(Script(codec), codec)
     engine.start("Help the user.")
     return engine
@@ -96,9 +96,10 @@ def test_what_is_taken_out_also_leaves_the_memory(engine, wants, kept, problem):
     assert engine.codec.text(engine.stream.ids).removeprefix(prefix).endswith("<|audio|>" + kept + "</unit>")
 
 
-def test_a_thought_goes_on_after_its_limit(engine):
-    engine.codec.settings = Settings(max_think=5)
-    assert step(engine, "<think>12345<|speak|>Hi.<|chunk_eos|>").reply == Reply("12345", speech="Hi.")
+def test_a_long_thought_goes_on_in_the_next_unit(engine):
+    engine.codec.settings = Settings(max_output=8)
+    assert step(engine, "<think>1234567").reply == Reply("12345")
+    assert step(engine, "<think>67</think><|speak|>Hi").reply == Reply("67", speech="Hi")
 
 
 def test_a_new_session_remembers_nothing(engine):

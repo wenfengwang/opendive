@@ -95,7 +95,7 @@ The first command writes down everything the user says in all tasks. [`spoken.js
 
 ## Connect a model
 
-`run` in [`episode.py`](episode.py) does the same for any agent: a function that gets a `Session` and returns when it is done. After `limit` seconds, 120 unless you say otherwise, the episode ends anyway. `run` returns whether the task was done at the end.
+`run` in [`episode.py`](episode.py) does the same for any agent: a function that gets a `Session` and returns when it is done. After `limit` seconds, 120 unless you say otherwise, the episode ends anyway. `run` returns whether the task was done at the end. For models that our training has exported, [`native_eval`](../../README.md#tasks-for-a-trained-model) has such a function.
 
 ```python
 import time
@@ -129,18 +129,6 @@ print(run(task, agent, "episode.jsonl", clips=load("CLIPS", lines(task))))
 ```
 
 `hear` returns only when that second has passed, so nobody can listen ahead. A `Status` of the model sends no command: call `desktop.cancel(step=step)` for `interrupt`, and log `finish` and `impossible` as `model.status`.
-
-## Check the times in a log
-
-```bash
-python -m desktops timing --tries 20 --out TIMES
-```
-
-A second program in the container asks the X server when each input arrived, and paints a small window, so it knows when the screen changed. The command then sends actions, stops some of them partway, and prints how far the log was from what this program and the page saw. One try takes about ten seconds.
-
-- A row such as `action.started` shows how far those times were off at most. That includes up to 2 ms by which the X server's own times are uncertain. `wrong` counts times that were off by more than their `err`.
-- A row such as `dragging, the last input` shows how long after the cancel the last input of the stopped action arrived. `dragging, finished` shows when the log says it ended.
-- The last line counts inputs that arrived outside any action.
 
 ## Run the tests
 

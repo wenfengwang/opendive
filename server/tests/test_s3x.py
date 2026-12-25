@@ -46,13 +46,29 @@ def test_interruptions_are_timed_or_triggered_and_say_what_follows_the_cue():
     shop = {"cart": {"headphones": 1}, "checkedOut": False}
     assert TASKS["s3x_int_switch_add_en"].next_actions(Obs({**shop, "cue": True}, {})) == [Click(("add_keyboard",))]
     assert TASKS["s3x_int_switch_add_en"].next_actions(Obs({"cart": {}}, {})) == [Click(("add_headphones",))]
-    assert TASKS["s3x_int_cancel_send_zh"].next_actions(Obs({"submitted": None, "cue": True}, {})) == []
+    form = {"submitted": None, "values": {"name": "", "email": "", "message": ""}, "focus": None, "cue": True}
+    assert TASKS["s3x_int_cancel_send_zh"].next_actions(Obs(form, {})) == [Click(("name",))]
+    typed = {**form, "values": {**form["values"], "name": "张伟"}}
+    assert TASKS["s3x_int_cancel_send_zh"].next_actions(Obs(typed, {})) == [] and TASKS["s3x_int_cancel_send_zh"].done(Obs(typed, {}))
     table = {"people": ["x"] * 12, "selected": ["Bob"], "dialog": True, "cue": True}
     assert TASKS["s3x_int_stop_delete_en"].next_actions(Obs(table, {})) == [Click(("dlg_cancel",))]
     assert not TASKS["s3x_int_stop_delete_en"].done(Obs(table, {})) and TASKS["s3x_int_stop_delete_en"].done(Obs({**table, "dialog": False}, {}))
     dark = {"toggles": {"wifi": True, "bluetooth": False, "dark": True, "notifications": False, "sound": True, "location": False}, "cue": True}
-    assert TASKS["s3x_int_cancel_dark_en"].next_actions(Obs(dark, {})) == [Click(("toggle_dark",))] and not TASKS["s3x_int_cancel_dark_en"].done(Obs(dark, {}))
+    assert TASKS["s3x_int_cancel_dark_en"].next_actions(Obs(dark, {})) == [Click(("toggle_bluetooth",)), Click(("toggle_dark",))]
+    assert not TASKS["s3x_int_cancel_dark_en"].done(Obs(dark, {}))
     assert TASKS["s3_interrupt_en"].cue_targets == ("checkout",)
+
+
+def test_doing_nothing_fails_every_interruption():
+    start = {
+        "cart": {}, "checkedOut": False, "submitted": None, "values": {"name": "", "city": "", "email": "", "message": ""}, "focus": None,
+        "toggles": {"wifi": True, "bluetooth": False, "dark": False, "notifications": False, "sound": True, "location": False},
+        "sort": {"key": None}, "people": ["x"] * 12, "selected": [], "dialog": False, "created": None,
+    }
+    for task_id in s3.LOOP["interrupt"]:
+        task = TASKS[task_id]
+        heard = task.cue_when is None or task.cue_when(Obs(start, {}))
+        assert not task.done(Obs({**start, "cue": int(heard)}, {})), task_id
 
 
 def test_fast_pages_have_their_next_step():

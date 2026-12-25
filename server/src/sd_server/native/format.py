@@ -3,8 +3,10 @@
 import json
 from collections.abc import Callable, Hashable, Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass
+from itertools import chain, pairwise
 from pathlib import Path
 from typing import Any, Literal, Protocol, get_args
+from unicodedata import east_asian_width
 
 from ..protocol import RESULT_CODE, RESULT_STATUSES
 
@@ -67,8 +69,7 @@ class Settings:
     unit_seconds: float = 1.0
     refresh_seconds: float = 10.0
     max_views: int = 9
-    max_think: int = 64
-    max_action: int = 64
+    max_output: int = 48
     max_speech: int = 18
     context: int = 40_960
 
@@ -77,16 +78,11 @@ class Settings:
                  "unit_seconds must be a multiple of 0.1")
         _require(self.refresh_seconds >= self.unit_seconds, "refresh_seconds is shorter than a unit")
         _require(1 <= self.max_views <= 9, "max_views must be 1 to 9")
-        _require(min(self.max_think, self.max_action, self.max_speech) >= 1, "limits must be positive")
+        _require(self.max_output >= 4 and self.max_speech >= 1, "no room to write anything")
 
     @property
     def audio_positions(self) -> int:
         return round(self.unit_seconds * AUDIO_POSITIONS_PER_SECOND)
-
-    @property
-    def max_output(self) -> int:
-        """Think and action with their two marks, speech with one, then the closing token. The program adds </unit>."""
-        return self.max_think + 2 + self.max_action + 2 + self.max_speech + 1 + 1
 
     def unit_at(self, seconds: float) -> int:
         """The unit that contains this moment."""
@@ -242,10 +238,13 @@ class Result:
 
 @dataclass(frozen=True)
 class Unit:
-    """What arrived during one unit. audio and views are handed through to the encoder untouched."""
+    """What arrived during one unit. audio and views are handed through to the encoder untouched.
+
+    views has a row with only the overview, then the rows of tiles.
+    """
 
     audio: object = None
-    views: tuple = ()
+    views: tuple[tuple, ...] = ()
     result: Result | None = None
 
 
@@ -305,6 +304,23 @@ class Codec:
             text = text.replace("<", "\\u003c")
         return self._plain(text)
 
+    def cut_text(self, text: str, spare: int = 0) -> list[TypeText]:
+        """The actions that type a text of any length, each short enough for one unit. Cuts fall between words if they can.
+
+        spare is how many tokens a thought or speech in the same unit needs.
+        """
+        def fits(piece: str) -> bool:
+            return len(self._json(action_to_json(TypeText(piece)))) + 3 + spare <= self.settings.max_output
+
+        cuts = [i for i in range(1, len(text)) if text[i - 1].isspace() or {"W", "F"} & {east_asian_width(c) for c in text[i - 1:i + 1]}]
+        words = [text[a:b] for a, b in pairwise((0, *cuts, len(text)))]
+        pieces = [""]
+        for part in (part for word in words for part in ([word] if fits(word) else word)):
+            if pieces[-1] and not fits(pieces[-1] + part):
+                pieces.append("")
+            pieces[-1] += part
+        return [TypeText(piece) for piece in pieces]
+
     def text(self, ids: Sequence[int]) -> str:
         return self.tokenizer.decode(ids, skip_special_tokens=False, clean_up_tokenization_spaces=False)
 
@@ -321,12 +337,15 @@ class Codec:
                 Span("prefix", self._ids(VOICE_END) + end))
 
     def encode_unit(self, unit: Unit) -> tuple[Span, ...]:
-        _require(len(unit.views) <= self.settings.max_views, "too many views")
+        views = tuple(chain(*unit.views))
+        _require(len(views) <= self.settings.max_views, "too many views")
         spans = [Span("unit", self._ids(UNIT))]
-        if unit.views:
+        if views:
+            overview, *rows = unit.views
+            _require(len(overview) == 1, "the first row of views is the overview alone")
             view = VIEW_SLOT * VIEW_POSITIONS
-            tiles = f"{TILE}{view}{TILE_END}" * (len(unit.views) - 1)
-            spans.append(Span("screen", self._ids(f"{IMAGE}{view}{IMAGE_END}{tiles}"), unit.views))
+            tiles = "\n".join(f"{TILE}{view}{TILE_END}" * len(row) for row in rows)
+            spans.append(Span("screen", self._ids(f"{IMAGE}{view}{IMAGE_END}{tiles}"), views))
         spans.append(Span("audio", self._ids(AUDIO_SLOT) * self.settings.audio_positions, unit.audio))
         if unit.result is not None:
             body = {"status": unit.result.status} | ({"code": unit.result.code} if unit.result.code else {})
@@ -349,8 +368,9 @@ class Codec:
         """Cut the tokens written in one unit into parts. ValueError if they break the grammar."""
         rest = tuple(ids)
         spans = []
+        _require(len(rest) <= self.settings.max_output, f"output is longer than {self.settings.max_output} tokens")
 
-        def take(part: Part, opening: str, closing: str, limit: int, closing_optional: bool = False) -> None:
+        def take(part: Part, opening: str, closing: str, closing_optional: bool = False) -> None:
             nonlocal rest
             if rest[:1] != (self._id[opening],):
                 return
@@ -358,17 +378,18 @@ class Codec:
             closed = rest[size + 1:size + 2] == (self._id[closing],)
             _require(size > 0, f"empty {part}")
             _require(closed or closing_optional, f"{part} does not end with {closing}")
-            _require(size + (closed and closing_optional) <= limit, f"{part} is longer than {limit} tokens")
             spans.append(Span(part, rest[:size + 1 + closed]))
             rest = rest[size + 1 + closed:]
 
-        take("think", THINK, THINK_END, self.settings.max_think)
+        take("think", THINK, THINK_END)
         if rest == (self._id[LISTEN],):
             return (*spans, Span("listen", rest))
         thinking = len(spans)
-        take("action", ACTION, ACTION_END, self.settings.max_action)
-        take("speech", SPEAK, SPEECH_END, self.settings.max_speech, closing_optional=True)
+        take("action", ACTION, ACTION_END)
+        take("speech", SPEAK, SPEECH_END, closing_optional=True)
         _require(len(spans) > thinking and rest == (self._id[REPLY_END],), "output breaks the unit grammar")
+        _require(spans[-1].part != "speech" or len(spans[-1].ids) - 1 <= self.settings.max_speech,
+                 f"speech is longer than {self.settings.max_speech} tokens")
         return (*spans, Span("end", rest))
 
     def read_action(self, span: Span) -> Action:
@@ -470,7 +491,7 @@ class Writer:
         self.problem: str | None = None
         self._history, self._send = history, send
         self._names = {i: name for name, i in history.codec._id.items()}
-        self._limits = {THINK: settings.max_think, ACTION: settings.max_action + 1, SPEAK: settings.max_speech}
+        self._left, self._max_speech = settings.max_output, settings.max_speech
         self._next = (THINK, LISTEN, ACTION, SPEAK)
         self._part: str | None = None
         self._start = 0
@@ -479,19 +500,17 @@ class Writer:
     def add(self, token: int) -> None:
         if self.done:
             raise RuntimeError("the unit is complete")
-        name, text = self._names.get(token), token not in self._history.codec.controls
+        self._left -= 1
+        name, inside = self._names.get(token), token not in self._history.codec.controls
         if self._part is None:
             if name not in self._next or name in (LISTEN, REPLY_END):
                 self._close(name in self._next)
                 return
-            self._part, self._start = name, len(self.ids)
+            self._part, self._start, inside = name, len(self.ids), True
+        if inside:
             self.ids.append(token)
-            return
-        if text:
-            self.ids.append(token)
-        size = len(self.ids) - self._start - 1
-        if text and size < self._limits[self._part]:
-            return
+            if self._has_room():
+                return
         part, self._part = self._part, None
         if part == ACTION:
             self.problem = self._offer(token) if name == ACTION_END else "the action is not complete"
@@ -501,8 +520,10 @@ class Writer:
                 return
             self.ids.append(token)
             self._next, self._ending = (SPEAK, REPLY_END), REPLY_END
+            if self._left == 1:
+                self._close()
             return
-        if not size:
+        if len(self.ids) == self._start + 1:
             del self.ids[self._start:]
         elif part == THINK:
             self.ids.append(self._history.codec._id[THINK_END])
@@ -511,8 +532,14 @@ class Writer:
             if name == SPEECH_END:
                 self.ids.append(token)
         self._next = (LISTEN, ACTION, SPEAK)
-        if part == SPEAK or not text and name != THINK_END:
-            self._close(text or name in (SPEECH_END, REPLY_END))
+        if part == SPEAK or name != THINK_END:
+            self._close(inside or part == SPEAK and name in (SPEECH_END, REPLY_END))
+
+    def _has_room(self) -> bool:
+        """Whether the open part can go on and still be closed. The model has to close an action itself."""
+        if self._part == SPEAK and len(self.ids) - self._start > self._max_speech:
+            return False
+        return self._left > (2 if self._part == THINK else 1)
 
     def _offer(self, closing: int) -> str | None:
         try:
