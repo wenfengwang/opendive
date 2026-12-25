@@ -3,7 +3,7 @@
 import argparse
 from pathlib import Path
 
-from . import contents, make, play
+from . import contents, keep, make, play
 from .model import Model
 
 parser = argparse.ArgumentParser(prog="python -m task_maker", description=__doc__)
@@ -35,6 +35,13 @@ r.add_argument("out", type=Path)
 r.add_argument("--at-once", type=int, default=8)
 r.add_argument("--pictures", type=Path)
 r.set_defaults(run=lambda a: play.run(a.tasks, a.worlds, a.out, a.at_once, a.pictures))
+
+k = commands.add_parser("keep", help="put the tasks whose reference worked into one list")
+k.add_argument("tasks", type=Path, nargs="+")
+k.add_argument("out", type=Path)
+k.add_argument("--played", type=Path, nargs="+", required=True)
+k.add_argument("--exam", nargs="*", default=[], help="sets of contents that no training task may use")
+k.set_defaults(run=lambda a: keep.keep(a.tasks, a.played, a.out, {*a.exam}))
 
 args = parser.parse_args()
 args.run(args)

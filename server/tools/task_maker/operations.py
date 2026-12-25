@@ -750,7 +750,7 @@ class Setting(Operation):
 
     def inputs(self, w, route, name, value):
         c = w.controls[name]
-        return (3 if route.startswith("search") else 1 + bool(c.sub)) + (3 if route.endswith("drag") else 2 if c.how == "menu" else 1)
+        return (3 if route.startswith("search") else 1 + bool(c.sub)) + (2 if c.how == "menu" else 1)
 
     def note(self, w, name, value):
         return w.controls[name].note(w, value)

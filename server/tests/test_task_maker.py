@@ -1,0 +1,210 @@
+import json
+import random
+import sys
+from pathlib import Path
+
+import pytest
+
+TOOLS = Path(__file__).parents[1] / "tools"
+sys.path.insert(0, str(TOOLS))
+
+from closed_loop.tasks import Drag, MoveTo, Obs, Release  # noqa: E402
+from task_maker import contents, keep, make, spoken  # noqa: E402
+from task_maker.kinds import held_out, kinds  # noqa: E402
+from task_maker.operations import OPERATIONS  # noqa: E402
+from task_maker.tasks import after, build, merged, step, wrong  # noqa: E402
+from task_maker.world import World  # noqa: E402
+
+DATA = TOOLS / "closed_loop/static/world/data"
+VALUES = {
+    "wifi": True, "bluetooth": True, "bt": {"buds": True, "keys": False}, "dnd": False, "volume": 60, "mute": False, "alertVolume": 50, "startup": True, "brightness": 70, "autoBright": True, "nightShift": False,
+    "nsSchedule": "off", "appearance": "light", "notif": {a: {"allow": True, "style": "banners"} for a in ("mail", "calendar", "chat", "shop")}, "lowPower": "never", "optimized": True, "location": True,
+    "locApps": {k: True for k in ("weather", "maps", "calendar", "camera", "ride")}, "previews": "always", "clock24": False, "autoTime": True, "tz": "la",
+}
+WORDS = {
+    "en": {"plans": [{"title": "Piano lesson", "start": "17:00", "minutes": 60}, {"title": "Water the plants", "start": "08:30", "minutes": 30}],
+           "titles": {"e_planning": "Plan the sprint"}, "notes": {"e_standup": "Bring the list"}, "answers": {}},
+    "zh": {"plans": [{"title": "钢琴课", "start": "17:00", "minutes": 60}, {"title": "给花浇水", "start": "08:30", "minutes": 30}], "titles": {"e_planning": "排冲刺计划"}, "notes": {"e_standup": "带上清单"}, "answers": {}},
+}
+
+
+@pytest.fixture(scope="module", params=["en", "zh"])
+def world(request, tmp_path_factory):
+    """The usual contents of the web desktop, written down the way contents.py writes a set."""
+    folder, lang = tmp_path_factory.mktemp("worlds") / f"{request.param}000", request.param
+    folder.mkdir()
+    parts = {p: json.loads((DATA / f"{p}.json").read_text(encoding="utf-8"))[lang] for p in ("people", "mail", "chat", "calendar", "shop", "sheet", "settings")}
+    parts["settings"]["values"] = VALUES
+    front, products = parts["shop"]["front"], parts["shop"]["products"]
+    front["saved"], front["cart"] = [p["id"] for p in products if not p["colors"] and p["id"] not in front["cart"]][:2], [[p, 2] for p in front["cart"]]
+    told = {"app": "mail", "id": parts["mail"]["messages"][0]["id"]}
+    event = {"title": WORDS[lang]["plans"][0]["title"], "date": "2026-12-18", "start": "14:00", "end": "15:00", "told": told}
+    number = {"sheet": parts["sheet"]["sheets"][0]["name"], "cell": "B2", "value": "4100", "told": told}
+    parts["world"] = {"name": folder.name, "lang": lang, "now": "2026-12-16T09:41", "words": WORDS[lang], "kinds": {p["cat"]: p["cat"] for p in products}, "new_events": [event], "number": number,
+                      "buy": {"product": next(p["id"] for p in products if not p["colors"] and not p["sizes"]), "n": 2, "told": told}, "life": {"job": "x"}}
+    for name, value in parts.items():
+        (folder / f"{name}.json").write_text(json.dumps(value, ensure_ascii=False), encoding="utf-8")
+    return World(folder)
+
+
+def untouched(w: World, goal: dict) -> dict:
+    """Facts of the untouched applications as far as this goal needs them: everything is something else than what it asks for."""
+    other = lambda v: -50 if isinstance(v, dict) else None if v is not None else "before"
+    return {k: other(v) for k, v in goal.get("set", {}).items() if other(v) is not None} | {k: [] for k in goal.get("add", {})}
+
+
+def test_the_check_wants_exactly_what_was_asked_for(world):
+    for name, op in OPERATIONS.items():
+        for args in random.Random(name).sample(choices := op.choices(world), min(8, len(choices))):
+            goal = op.goal(world, **args)
+            start = untouched(world, goal)
+            assert wrong(goal, start, after(goal, start)) == [], (name, args)
+            assert wrong(goal, start, start), (name, args)
+            assert wrong(goal, start, after(goal, start) | {"mail.n99.folder": "trash"}), (name, args)
+            assert wrong(goal, start, after(goal, start) | {"calendar.new": [*after(goal, start).get("calendar.new", []), {"title": "x", "when": "2026-12-20 10:00-11:00"}]}), (name, args)
+
+
+def test_no_task_has_a_kind_of_our_practice_and_test_tasks(world):
+    rows = make.Picker(world, 1).tasks(60)
+    assert len(rows) > 50
+    for row in rows:
+        assert row["kinds"] == sorted(kinds(row["goal"])) and not {*row["kinds"]} & held_out().keys()
+    assert kinds({"set": {"calendar.e_1.when": "2026-12-18 10:00-11:00"}}) & held_out().keys()
+
+
+def test_short_and_long_tasks_are_picked_as_often_as_wanted(world):
+    picker = make.Picker(world, 2)
+    first = {"setpage", "shoppage", "sheettab", "mailfolder"}
+    guessed = [picker.inputs(r["changes"], r["start"]["app"]) for r in picker.tasks(60) if not first & r["start"].keys()]
+    assert min(guessed) == 1 and sum(n > 10 for n in guessed) < len(guessed) / 5
+
+
+def test_two_changes_never_put_each_other_out_of_reach(world):
+    picker = make.Picker(world, 1)
+    event = world.events["e_planning"]
+    hide, rename = {"op": "calendar_shown", "args": {"calendar": event["cal"], "shown": False}}, {"op": "event_title", "args": {"event": "e_planning", "title": "x"}}
+    assert not picker.agree([hide], rename) and not picker.agree([rename], hide)
+    assert picker.agree([hide | {"args": {"calendar": "holidays", "shown": False}}], rename)
+
+
+class Fake:
+    """Answers with what the test puts into it, one answer for each question."""
+
+    def __init__(self, *answers):
+        self.answers, self.asked = [*answers], []
+
+    def ask(self, system, user, schema, **_):
+        self.asked.append(user)
+        return self.answers.pop(0)
+
+
+def task(w: World, *changes) -> dict:
+    changes = [{"op": op, "args": args, "route": OPERATIONS[op].routes(w, **args)[0]} for op, args in changes]
+    return {"id": "a", "changes": changes, "goal": merged(w, changes)}
+
+
+MUTE, LIGHT = ("setting", {"name": "mute", "value": "True"}), ("setting", {"name": "appearance", "value": "dark"})
+SAID = {"en": "Please keep the computer quiet for me and make everything dark", "zh": "帮我让电脑别出声，再把整个系统换成深色的"}
+
+
+def answer(*changes, sounds="clear"):
+    return {"sounds": sounds, "changes": [{"op": op, **args} for op, args in changes]}
+
+
+def test_a_request_is_kept_once_the_reader_names_the_same_changes(world):
+    writer, reader = Fake({"request": SAID[world.lang]}, {"request": SAID[world.lang]}), Fake(answer(MUTE), {"content": "yes"}, answer(LIGHT, MUTE), {"content": "yes"})
+    done = make.finish(world, task(world, MUTE, LIGHT), writer, reader)
+    assert done["request"] == SAID[world.lang] and len(done["tries"]) == 1 and "was understood as" in writer.asked[1]
+    assert [c["args"]["name"] for c in done["changes"]] == ["appearance", "mute"]
+    assert SAID[world.lang] in reader.asked[0]
+
+
+@pytest.mark.parametrize("answers", [(answer(MUTE, sounds="odd"), None), (answer(MUTE), {"content": "no"}), (answer(LIGHT), {"content": "yes"})])
+def test_a_request_that_is_not_clear_is_dropped(world, answers):
+    writer, reader = Fake(*[{"request": SAID[world.lang]}] * make.TRIES), Fake(*[a for _ in range(make.TRIES) for a in answers if a])
+    done = make.finish(world, task(world, MUTE), writer, reader)
+    assert "request" not in done and len(done["tries"]) == make.TRIES
+
+
+@pytest.mark.parametrize("change, bad", [
+    (("event_title", {"event": "e_planning", "title": "Plan the sprint"}), {"en": "Please rename that one to Plan the sprint for me", "zh": "麻烦帮我改个名字，叫排冲刺计划"}),
+    (("event_new", {"title": "Piano lesson", "date": "2026-12-18", "start": "14:00", "end": "15:00"}), {"en": "Put a Piano lesson on Friday from 2 to 3 PM", "zh": "周五下午2点到3点加个Piano lesson"}),
+    (MUTE, {"en": "把电脑静音，谢谢你", "zh": "Please mute the computer"}),
+])
+def test_a_program_finds_what_a_request_lacks(world, change, bad):
+    op, args = change
+    if op == "event_title":
+        args = args | {"title": WORDS[world.lang]["titles"]["e_planning"]}
+    with pytest.raises(contents.Bad):
+        make.written(world, task(world, (op, args)), Fake({"request": bad[world.lang]}), 0, [])
+
+
+def test_a_drag_names_its_end_and_is_over_when_the_button_is_up(world):
+    row = task(world, ("setting", {"name": "volume", "value": "20"}))
+    row["changes"][0]["route"] = "side drag"
+    start = {"settings.volume": 60}
+    page = lambda volume, sliding: Obs({"os": {"active": "settings"}, "settings": {"values": {"volume": volume}, "page": "sound", "sub": None, "menu": None, "search": "", "sliding": sliding, "pw": None, "update": {"state": "idle"}}},
+                                       {"settings.vol_thumb": (0, 0, 9, 9), "settings.vol_tick_20": (0, 0, 9, 9)}, 0.0, 0.0)
+    assert step(world, row, start, page(60, None)) == [Drag(("settings.vol_thumb",), ("settings.vol_tick_20",))]
+    assert step(world, row, start, page(60, "volume")) == [MoveTo(("settings.vol_tick_20",))]
+    assert step(world, row, start, page(20, "volume")) == [Release()]
+    assert step(world, row, start, page(20, None)) == []
+
+
+def test_what_arrives_by_itself_is_left_to_whoever_runs_the_task(world):
+    row = task(world, MUTE) | {"contents": world.name, "lang": world.lang, "start": {"app": "mail"}, "request": "x"}
+    query = build(row, world.folder.parent).app.query
+    assert not any(f"{name}=" in query for name in ("newmail", "chatin", "updnote", "popat")) and "now=2026-12-16T09%3A41" in query
+
+
+@pytest.mark.parametrize("n, en, zh", [(0, "zero", "零"), (12, "twelve", "十二"), (30, "thirty", "三十"), (105, "one hundred five", "一百零五"), (2450, "two thousand four hundred fifty", "两千四百五十")])
+def test_numbers_are_written_as_they_are_spoken(n, en, zh):
+    assert (spoken.number(n, "en"), spoken.number(n, "zh")) == (en, zh)
+    assert spoken.says(f"set it to {en} now", n, "en") and spoken.says(f"改成{zh}吧", n, "zh")
+
+
+@pytest.mark.parametrize("words, hhmm, lang, there", [
+    ("from two thirty to four", "14:30", "en", True), ("from two to four", "14:30", "en", False), ("half past eight", "20:30", "en", True), ("at noon", "12:00", "en", True),
+    ("下午两点半开始", "14:30", "zh", True), ("下午两点开始", "14:30", "zh", False), ("晚上八点到九点", "20:00", "zh", True), ("十二点", "02:00", "zh", False),
+])
+def test_times_are_found_in_words(words, hhmm, lang, there):
+    assert contents.says_time(words, hhmm, lang) == there
+
+
+def run(i: str, *kinds: str, problem: str = "") -> dict:
+    return {"id": i, "problem": problem, "actions": [{"command": {"type": f"computer.{k}"}} for k in kinds]}
+
+
+def test_the_list_has_the_wanted_lengths_and_keeps_the_exam_apart(tmp_path):
+    rng, tasks, played = random.Random(1), [], []
+    for i in range(400):
+        name = f"{'exam' if i % 4 == 0 else 'some'}-{i}"
+        said = " ".join("".join(rng.choices("abcdefghijklmnop", k=6)) for _ in range(8))
+        tasks.append({"id": name, "contents": name.split("-")[0], "lang": "en", "apps": ["mail"], "kinds": ["mail: folder"], "start": {}, "changes": [], "goal": {}, "renamed": False, "request": said, "tries": []})
+        played.append(run(name, *["click"] * [1, 2, 6, 14][i // 4 % 4], problem="stuck" if i % 50 == 0 else ""))
+    for name, rows in (("tasks", [*tasks, tasks[1] | {"id": "again"}]), ("played", [*played, run("again", "click")])):
+        (tmp_path / f"{name}.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    keep.keep([tmp_path / "tasks.jsonl"], [tmp_path / "played.jsonl"], tmp_path / "out.jsonl", {"exam"})
+    out = [json.loads(line) for line in (tmp_path / "out.jsonl").read_text().splitlines()]
+    assert {(r["use"], r["contents"]) for r in out} == {("training", "some"), ("exam", "exam")} and all(r.keys() == {*keep.FIELDS} for r in out)
+    assert not {r["id"] for r in out} & ({r["id"] for r in played if r["problem"]} | {"again"})
+    for use in ("training", "exam"):
+        lengths = [keep.length(r) for r in out if r["use"] == use]
+        assert [round(lengths.count(i) / len(lengths), 1) for i in range(3)] == [0.2, 0.4, 0.4] or lengths.count(3) <= 0.06 * len(lengths)
+
+
+def test_a_drag_counts_as_one_step():
+    assert keep.steps(run("a", "click", "drag", "move", "release", "click")["actions"]) == 3
+
+
+def test_requests_like_our_practice_and_test_tasks_are_left_out():
+    held = keep.own()
+    assert held["en"] and held["zh"]
+    said = next(t.utterance for t in keep.TASKS.values() if t.lang == "en" and t.spec in keep.pool.goals() and keep.pool.group(t.spec) == "test")
+    assert any(keep.close(keep.words(said, "en"), x) for x in held["en"])
+    assert not any(keep.close(keep.words("Move the coffee with my sister into the drawer", "en"), x) for x in held["en"])
+
+
+def test_no_request_is_about_a_mail_that_has_not_arrived(world):
+    letters = json.loads((world.folder / "mail.json").read_text(encoding="utf-8"))["messages"]
+    assert any(m["folder"] == "later" for m in letters) and not any(m["folder"] == "later" for m in world.mails.values())

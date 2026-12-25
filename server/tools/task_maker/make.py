@@ -11,8 +11,9 @@ import random
 import re
 import tomllib
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from contextlib import suppress
 from copy import copy
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -32,7 +33,7 @@ ACTS = {"en": r" (that |who )?(bought|wants?|sent|ordered|asked|said|needs|has|h
 PAGES = ("wifi", "bluetooth", "notifications", "sound", "focus", "general", "appearance", "displays", "battery", "privacy", "datetime")
 # How many changes a task asks for, and whether it starts where the first of them is made.
 SIZES = [(1, True, 35), (1, False, 30), (2, True, 10), (2, False, 15), (3, False, 7), (4, False, 3)]
-# The share of the tasks that take up to so many inputs.
+# The share of the tasks that take about so many inputs or fewer. Longer requests are thrown away more often, so more of them are picked.
 LENGTHS = [(1, 20), (3, 38), (10, 37), (99, 5)]
 OPS = {"mail_move": 5, "mail_label": 5, "mail_open": 1.5, "mail_file": 1, "event_new": 6, "event_title": 2, "event_notes": 2, "calendar_shown": 1.5, "calendar_view": 1, "event_open": 1.5,
        "chat_answer": 4, "chat_open": 1, "cart": 7, "saved_for_later": 3, "shop_look": 4, "product_open": 1.5, "cell": 7, "setting": 10}
@@ -48,6 +49,8 @@ class Picker:
     def change(self, apps: tuple[str, ...], look: bool) -> Row | None:
         """One change that is not a kind of our practice or test tasks."""
         names = [n for n in OPS if OPERATIONS[n].app in apps and (look or not OPERATIONS[n].look) and self.choices[n]]
+        if not names:
+            return None
         name = self.rng.choices(names, [OPS[n] for n in names])[0]
         op = OPERATIONS[name]
         if name == "setting":
@@ -325,12 +328,14 @@ def make(worlds: Path, out: Path, each: int, writer: Model, reader: Model, at_on
         rows = [{"id": f"{folder.name}-{seed}-{i:03d}"} | r for i, r in enumerate(picker.tasks(each))]
         dropped.update(picker.dropped)
         # The server keeps the contents that it has read once, but only if the first question about them is asked alone.
-        understood(w, "", reader)
+        with suppress(Unfinished):
+            understood(w, "", reader)
         with ThreadPoolExecutor(16) as pool:
             return [*pool.map(lambda r: finish(w, r, writer, reader), rows)]
 
     with ThreadPoolExecutor(max(1, at_once // 16)) as pool, out.open("w", encoding="utf-8") as f, out.with_suffix(".dropped.jsonl").open("w", encoding="utf-8") as g:
-        for rows in pool.map(one, sorted(p.parent for p in worlds.glob("*/world.json"))):
+        for ended in as_completed([pool.submit(one, p.parent) for p in sorted(worlds.glob("*/world.json"))]):
+            rows = ended.result()
             for row in rows:
                 (f if "request" in row else g).write(json.dumps(row, ensure_ascii=False) + "\n")
             f.flush()
