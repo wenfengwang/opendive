@@ -1,15 +1,23 @@
 import hashlib
 import json
-import random
 import re
 from collections.abc import Iterator
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
 from PIL import Image
 
 from native_data.episode import replay
-from sd_server.native.layout import Step
+
+
+@dataclass(frozen=True)
+class Step:
+    """What arrives in a step: mono float32 samples, a new RGB screen if it changed, and results."""
+
+    audio: np.ndarray
+    frame: Image.Image | None
+    results: tuple[str, ...]
 
 
 def recordings(root: Path, split: str, step_seconds: float, boundary) -> list[Path]:
@@ -62,17 +70,6 @@ def fingerprint(paths: list[Path]) -> str:
                 episode.update(hashlib.file_digest(source, 'sha256').digest())
         digest.update(episode.digest())
     return digest.hexdigest()
-
-
-def batches(paths: list[Path], epochs: int, accum: int, seed: int, completed: int):
-    per_epoch = (len(paths) + accum - 1) // accum
-    for epoch in range(completed // per_epoch, epochs):
-        order = paths.copy()
-        random.Random(seed + epoch).shuffle(order)
-        for i in range(0, len(paths), accum):
-            step = epoch * per_epoch + i // accum + 1
-            if step > completed:
-                yield step, order[i:i + accum]
 
 
 def read_steps(root: Path) -> Iterator[tuple[Step, str]]:

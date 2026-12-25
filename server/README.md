@@ -4,7 +4,7 @@
 
 ## Run the native service
 
-From `server/`, use a CUDA environment with the server package, PyTorch, Transformers and PEFT installed. Prepare trusted local base weights and a matching [training export](tools/native_train/README.md) containing `layout.json` and `adapter/`. Loading the base executes code from its directory. The deployment script and the server package do not provision these weights or the model runtime.
+From `server/`, use a CUDA environment with the server package, PyTorch, Transformers and PEFT installed. Prepare trusted local base weights and a matching training export containing `layout.json` and `adapter/`. The current [training program](../docs/training.md) writes `format.json` instead, and this server can't load its exports yet. Loading the base executes code from its directory. The deployment script and the server package do not provision these weights or the model runtime.
 
 ```sh
 python -m sd_server --backend native --model "$MODEL_DIR" --native-checkpoint "$EXPORT_DIR" \

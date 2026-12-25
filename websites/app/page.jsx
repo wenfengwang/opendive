@@ -139,8 +139,8 @@ function Framework() {
           <p>Record speech, screen changes, actions and their results on <a href={file + "docs/plan/native-data.md"}>one timeline</a>.</p>
         </div>
         <div>
-          <h3><a href={source + "server/tools/native_train"}>Model training <Arrow /></a></h3>
-          <p><a href={file + "server/tools/native_train/README.md"}>Train the model</a> to wait, act or reply using only what it has heard and seen so far.</p>
+          <h3><a href={file + "server/src/sd_server/native/train.py"}>Model training <Arrow /></a></h3>
+          <p><a href={file + "docs/training.md"}>Train the model</a> to wait, act or reply using only what it has heard and seen so far.</p>
         </div>
         <div>
           <h3><a href={source + "server/src/sd_server/native"}>Real-time inference <Arrow /></a></h3>

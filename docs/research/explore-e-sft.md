@@ -2,7 +2,7 @@
 
 [MiniCPM-o 4.5 behind the sd endpoint](minicpm-o-step4.md) · [Self-hosted omni models](self-hosted-omni-models.md) · [Server README](../../server/README.md)
 
-**December 16, 2026 · One RTX PRO 6000 Blackwell (96 GB, shared with another job) · bf16 · results in `server/results/explore_e/`, scripts in `server/sft/`**
+**December 16, 2026 · One RTX PRO 6000 Blackwell (96 GB, shared with another job) · bf16 · results in `server/results/explore_e/`, scripts in [`server/sft/` at revision 946e3c8](https://github.com/wenfengwang/opendive/tree/946e3c896dd3867cc42b6d70d6d2b77a7ecda54d/server/sft)**
 
 Question: can a small LoRA fine-tune of MiniCPM-o 4.5 teach it the command language, click positions on a 1280x720 frame, Chinese, and (added half way through, because the other tracks showed it was the real gap) the behaviours around turns: not acting on half a sentence, following a new request after an interrupt, finishing a multi-step request.
 
@@ -164,7 +164,7 @@ The first command comes as late as before: the delay is the model deciding that 
 
 | What | Where |
 | --- | --- |
-| Scripts | `server/sft/` (data, speech, embedding caches, training, evaluation; `README.md`), `server/tools/scenario.py` (`--lora`, `--oracle`, waits for the engine), `server/src/sd_server/model/minicpm.py` and `__main__.py` (`--lora DIR` merges a PEFT adapter at load) |
+| Scripts | [`server/sft/` at revision 946e3c8](https://github.com/wenfengwang/opendive/tree/946e3c896dd3867cc42b6d70d6d2b77a7ecda54d/server/sft) (data, speech, embedding caches, training, evaluation; `README.md`), `server/tools/scenario.py` (`--lora`, `--oracle`, waits for the engine), `server/src/sd_server/model/minicpm.py` and `__main__.py` (`--lora DIR` merges a PEFT adapter at load) |
 | Results | `server/results/explore_e/` (`README.md` lists the files) |
 | Adapters (not in the repository) | On the GPU machine: `<workdir>/trackE/adapters/v1_step1000`, `.../v3_final` (v3, 300 steps), `.../v3b_final` (v3b, the one to use); each holds `adapter_config.json` and `adapter_model.safetensors`, 349 MB, rank 32. Training state with optimizer: `<workdir>/trackE/runs/{v1,v3,v3b}/step-*` |
 | Data and caches | On the GPU machine: `<workdir>/trackE/data/` (18 GB) and `.../cache/` (27 GB) |
