@@ -1,5 +1,7 @@
 # Reading out an action every 200 ms: a frozen backbone can memorize clicks, but what happens in a new episode?
 
+The programs on this page are no longer in the repository, because they used an earlier model format. [A version from December 25, 2026](https://github.com/wenfengwang/opendive/tree/677356dc0f7d7ac32e288c9cd824b8958a0e57f1) still has them.
+
 **Both action heads memorized all 11 clicks in the training recordings. On the development recordings, neither got a single click right on the 4 steps that called for one.** Both missed the first action in both episodes, acting 10 ticks early in one and 2 ticks late in the other. Of the compact-token head's 7 development clicks, 6 reused training coordinates and the other combined an x and a y seen in training. All 4 clicks from the parallel head used training coordinates. Two episodes are not enough to rank the readouts.
 
 **In a synthetic two-choice task, varying the timing during training let both heads act on later tones, but neither followed the target when it moved.** With four silent ticks before the tone, each head went from 24/24 misses to 0/24. Yet even when the only change was swapping two familiar target positions, neither head got both episodes right in any pair.

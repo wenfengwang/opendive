@@ -26,7 +26,7 @@ export OPENDIVE_ZONE='<zone>'
 
 Every cloud command passes `--project` explicitly rather than using the default project. At creation time, set `OPENDIVE_MACHINE` (default `e2-standard-4`) and `OPENDIVE_UDP_PORTS` (default `50000-50099`) to choose the machine type and media ports.
 
-**New VMs default to protocol testing only** (`sd_server --backend protocol`). They can negotiate connections, receive media and expose diagnostics, but do not load a model or send desktop actions to the client. The script does not overwrite an existing `/etc/opendive/server.env`. Check `./net.sh status` before deploying new code. Legacy configurations such as empty arguments, script replay or cascade will fail at startup rather than switch modes automatically. For network testing only, set that file to two lines, `SD_MODULE=sd_server` and `SD_ARGS=--backend protocol`, when updating the code.
+**The service only tests the connection.** It can negotiate connections, receive media and expose diagnostics, but has no model and sends no desktop actions to the client. The script does not overwrite an existing `/etc/opendive/server.env`. Check `./net.sh status` before deploying new code. The service doesn't start with options that it no longer has, such as `--backend`. In that case, set the file to two lines, `SD_MODULE=sd_server` and `SD_ARGS=`.
 
 | Command | What it does |
 | --- | --- |
@@ -34,13 +34,11 @@ Every cloud command passes `--project` explicitly rather than using the default 
 | `./net.sh up` | Starts the VM, waits until it is ready and prints the address. |
 | `./net.sh down` | Stops the VM (`TERMINATED`), retaining the disk and configuration. |
 | `./net.sh push [commit]` | Deploys the current or specified commit via `git archive` and restarts the service. |
-| `./net.sh mode MODULE [args]` | Switches services: `mode sd_server --backend protocol` (protocol only), `mode netprobe.serve` (measurements) or `mode macverify.serve` (verification on a real Mac). |
+| `./net.sh mode MODULE [args]` | Switches services: `mode sd_server` (connection test), `mode netprobe.serve` (measurements) or `mode macverify.serve` (verification on a real Mac). |
 | `./net.sh status` / `url` / `logs [N]` | Shows status, the signaling URL, or service and Caddy logs. |
 | `./net.sh token` | Reinstalls the local token on the VM. |
 
 `ready` means only that a POST to the signaling URL without a token passes certificate validation and returns 401. It does not mean a model is deployed or can operate the computer correctly.
-
-To run the [native service](../../README.md) on a GPU VM, first install the model dependencies in the service's Python environment. Confirm that the `opendive` user can read the trusted local model and the matching training export. Then run `./net.sh mode sd_server --backend native --model /models/base --native-checkpoint /models/export` (substitute the actual remote directories; the layout and stride must match the export). Neither the default CPU VM nor the deployment scripts provide these prerequisites. Each process accepts only one session at a time. If model loading fails, the service does not fall back to protocol mode.
 
 To connect from a real Mac, run `open --env OPENDIVE_SIGNALING_URL=https://<IP>/realtime/sd --env OPENDIVE_DEV_TOKEN=<token> OpenDive.app`.
 
