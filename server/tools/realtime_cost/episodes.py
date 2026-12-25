@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any, TextIO
 
 import numpy as np
+import osworld.exam
 from closed_loop.tasks import Click as Target
 from closed_loop.tasks import Obs, Task, good
 from desktops.desktop import Desktop, Screen
@@ -57,7 +58,9 @@ def off_by(at: list[int], task: Task, obs: Obs) -> float | None:
 
 
 def judged(action: Action, task: Task, obs: Obs) -> dict[str, Any]:
-    """Whether the action moves the task on, and whether the task was already done before it."""
+    """Whether the action moves the task on, and whether the task was already done before it. OSWorld only judges how a run ends."""
+    if not isinstance(task, Task):
+        return {"action": spell(action)}
     command = to_commands(action, SCREEN)[0]
     return {"action": spell(action), "useful": good(command, obs, task), "done": task.done(obs)} | ({"off_by": off_by(command["at"], task, obs)} if isinstance(action, Click) else {})
 
@@ -225,7 +228,7 @@ class Watched:
         def watch(action: Action) -> bool:
             obs = desktop.observe()
             if isinstance(action, Status):
-                seen.update(kind=action.value, action=spell(action), **({"useful": task.done(obs)} if action.value == "finish" else {}))
+                seen.update(kind=action.value, action=spell(action), **({"useful": task.done(obs)} if action.value == "finish" and isinstance(task, Task) else {}))
             else:
                 seen.update(kind="action", **judged(action, task, obs))
             return send(action)
@@ -244,7 +247,7 @@ class Watched:
         return done
 
 
-def trained(task: Task, limit: int, engine: Remote, clips: Mapping[str, Clip], folder: Path, agent: str) -> dict[str, Any]:
+def trained(task: Task | osworld.tasks.Task, limit: int, engine: Remote, clips: Mapping[str, Clip], folder: Path, agent: str) -> dict[str, Any]:
     """A trained model in the format and the loop that all trained models use, under the same rules as in_real_time."""
     about = {}
 
@@ -260,5 +263,10 @@ def trained(task: Task, limit: int, engine: Remote, clips: Mapping[str, Clip], f
         about.update(stop=ending.reason if stop == "limit" else stop, actions=ending.actions, answers=ending.units)
 
     act.__name__ = agent
-    success = run(task, act, folder / f"{folder.name}.jsonl", clips=clips, limit=LIVE_LIMIT_SECONDS)
-    return {"success": success, **about}
+    path = folder / f"{folder.name}.jsonl"
+    if isinstance(task, Task):
+        result = {"success": run(task, act, path, clips=clips, limit=LIVE_LIMIT_SECONDS)}
+    else:
+        score = osworld.exam.run(task, act, path, clips=clips, limit=LIVE_LIMIT_SECONDS)
+        result = {"success": score == 1, "score": score}
+    return {**result, **about}
