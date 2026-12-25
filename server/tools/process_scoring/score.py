@@ -199,15 +199,16 @@ class Judge:
     def complete(self, step):
         """Whether the end state has what this step asks for. Where any wording could be right, any change will do."""
         value = self.end.get(step["set"])
-        return covers(value, step) if "to" in step else value != self.start.get(step["set"])
+        return "to" in step and plain(value) == plain(step["to"]) or value != self.start.get(step["set"]) and ("to" not in step or covers(value, step))
 
     def went_on(self, stop):
-        """Whether there was anything to go on with after "go on", and the first right action that did."""
+        """Whether there was anything to go on with after "go on", and the first right action that did. Of two right values, one is enough."""
         go = self.at(stop.get("go"))
         asked = [s for s in self.steps if self.at(s["clear"]) <= go]
-        left = any(not self.complete(s) and not {s.get("changed"), s.get("switched")} & self.words.keys() for s in asked)
+        open_ = {(s["set"], s["clear"]) for s in asked if not {s.get("changed"), s.get("switched")} & self.words.keys()}
+        left = open_ - {(s["set"], s["clear"]) for s in asked if self.complete(s)}
         first = min((a for a, done in self.right if a["started"] >= go and any(s in asked for s in done)), key=lambda a: a["started"], default=None)
-        return go < NEVER and (left or first is not None), first
+        return go < NEVER and (bool(left) or first is not None), first
 
     def final(self):
         cut = {"limit": "the episode ran out of time", "error": "the episode crashed"}.get(self.reason)

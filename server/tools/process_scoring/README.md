@@ -139,7 +139,7 @@ Three things: a checker for the end result, a `state` that holds everything the 
 | --- | --- |
 | `lines` | The words of the script, split the way the log splits them. A line is one turn. It may be cut short or left out, but not played twice. A step on a word that was never played still counts as wanted at the end. `["1", 3]` is word 3 of line 1, counting from 0: "Thursday" |
 | `steps` | Every change the user asks for, including those they change or take back later |
-| `set` | The name in the state that changes. Names inside other names are joined with dots |
+| `set` | The name in the state that changes. Names inside other names are joined with dots. A list counts as one value |
 | `to` | The value it gets, of the same type as in the state. `null` means that the name goes away. Leave it out if any wording could be right |
 | `among` | A pattern for the names the user could still mean. Changing one of them before the step is clear is a guess too |
 | `clear` | The word that makes the step clear |
@@ -167,6 +167,7 @@ Some cases need more than one label:
 - **Text that can be typed while the user speaks.** Give each part a step: "Budget" clear at "Budget", and "Budget review" clear at "review". With a single step, typing along would be `early`.
 - **Two values are right**, such as "40" and "forty". Give each a step with the same words. Capitals and extra spaces do not matter.
 - **"Stop", then a new request.** The word that makes the new request clear is also `go`, and the old steps get `switched` there.
+- **Something that cannot be undone**, such as sending an email, which the user corrects when it may already be done. Give the old step `switched` instead of `changed`. What was sent in time may then stay, and sending it too late fails `stopping`.
 - **Harmless preparation before a step is clear**, such as selecting a file before hearing what to do with it. Put the name in `free`.
 
 The state has to include text that is typed but not sent, or a guess there cannot be seen. Before using the labels of a new task, score one correct and one wrong run and read the results.

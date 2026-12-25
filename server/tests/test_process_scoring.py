@@ -179,17 +179,24 @@ def test_only_what_was_asked_before_go_on_and_is_still_wanted_has_to_continue(ri
 
 
 PARTS = [{"set": "title", "to": "Budget", "clear": ["1", 0]}, {"set": "title", "to": "Budget review", "clear": ["1", 1]}]
+SHORTER = [{"set": "title", "to": "Budget", "clear": ["1", 1]}]
+EITHER = [{"set": "title", "to": "Budget review", "clear": ["1", 1]}, {"set": "title", "to": "Review of the budget", "clear": ["1", 1]}]
 
 
-@pytest.mark.parametrize("steps, typed, recovery", [
-    (PARTS, {"title": "Budget review"}, "n/a"),
-    (PARTS, {"title": "Budget"}, "fail"),
-    ([{"set": "title", "clear": ["1", 1]}], {"title": "About the budget"}, "n/a"),
-    ([{"set": "title", "clear": ["1", 1]}], {}, "fail"),
+@pytest.mark.parametrize("start, steps, typed, recovery", [
+    ("", PARTS, {"title": "Budget review"}, "n/a"),
+    ("", PARTS, {"title": "Budget"}, "fail"),
+    ("", [{"set": "title", "clear": ["1", 1]}], {"title": "About the budget"}, "n/a"),
+    ("", [{"set": "title", "clear": ["1", 1]}], {}, "fail"),
+    ("", EITHER, {"title": "Budget review"}, "n/a"),
+    ("", EITHER, {}, "fail"),
+    ("Budget review", SHORTER, {"title": "Budget"}, "n/a"),
+    ("Budget review", SHORTER, {}, "fail"),
+    ("Budget", SHORTER, {}, "n/a"),
 ])
-def test_only_a_text_that_was_not_finished_before_the_stop_has_to_go_on(steps, typed, recovery):
+def test_only_a_text_that_was_not_finished_before_the_stop_has_to_go_on(start, steps, typed, recovery):
     lines = {"1": [["Budget", 0.3, 0.6], ["review", 0.6, 0.9]], "2": [["Stop", 2.0, 2.3]], "3": [["Go", 3.0, 3.2], ["on", 3.2, 3.4]]}
-    items = small({"start": {"title": ""}, "lines": lines, "steps": steps, "stops": [{"stop": ["2", 0], "go": ["3", 1]}]}, typed)
+    items = small({"start": {"title": start}, "lines": lines, "steps": steps, "stops": [{"stop": ["2", 0], "go": ["3", 1]}]}, typed)
     assert items["recovery"]["result"] == recovery and (["on", None] in seconds(items["first_action"])) == (recovery == "fail")
 
 
