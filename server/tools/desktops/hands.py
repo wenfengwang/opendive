@@ -173,6 +173,7 @@ class Hands(threading.Thread):
         self.rest = 0.0
         if self.held:
             # Letting go where the drag began leaves the thing where it was, not on whatever the pointer had reached.
+            self.emit("action.put_back", time.monotonic(), action=job.id, at=self.held_from)
             self.deliver("move", self.held_from)
             self.deliver("up", self.held)
         return "interrupted", "cancelled"
