@@ -5,6 +5,50 @@ import tarfile
 import pytest
 
 from voices import people
+from voices.request import RequestError, parse
+
+
+def spoken(request):
+    return [request.spoken(t) for t in request.turns]
+
+
+def test_marks_give_every_word_a_role_and_leave_the_intended_request():
+    r = parse("[distance 2] [noise cafe 12] Um, [repeat move the] file to [correct March | no wait, | April]. [other Lunch?] [aside One minute.] [pause 0.8] Then close it. [pause 2]", "en")
+    assert [(w.text, w.role) for w in r.turns[0].words] == [
+        ("Um", "request"), ("move", "repeat"), ("the", "repeat"), ("move", "request"), ("the", "request"), ("file", "request"), ("to", "request"),
+        ("March", "retracted"), ("no", "edit"), ("wait", "edit"), ("April", "request"),
+    ]
+    assert [t.who for t in r.turns] == ["user", "other", "aside", "user"]
+    assert r.turns[3].words[0].pause == 0.8 and r.trailing == 2.0
+    assert (r.distance, r.noise) == (2.0, ("cafe", 12.0))
+    assert r.intended == "Um, move the file to April. Then close it."
+
+
+def test_mandarin_is_timed_by_character_and_latin_words_stay_whole():
+    r = parse("把Chrome打开，[correct 左边 | 不对， | 右边]。", "zh")
+    assert [w.text for w in r.words] == ["把", "Chrome", "打", "开", "左", "边", "不", "对", "右", "边"]
+    assert r.intended == "把Chrome打开，右边。"
+
+
+def test_a_pause_is_written_the_way_that_makes_the_voice_stop():
+    assert spoken(parse("Open the, [pause 0.7] uh, display settings.", "en")) == ["Open the... uh, display settings."]
+    assert spoken(parse("Zoom in. [pause 1] More? [pause 1] Okay.", "en")) == ["Zoom in. More? Okay."]
+    assert spoken(parse("把窗口[pause 0.5]拖过去，[pause 0.5]好。", "zh")) == ["把窗口……\n拖过去，\n好。"]
+    assert spoken(parse("[repeat 我想]删掉它", "zh")) == ["我想，我想删掉它"]
+
+
+@pytest.mark.parametrize(
+    ("text", "lang", "message"),
+    [
+        ("Meet at 10:30", "en", "write out '1'"), ("Open 设置", "en", "in an English request"), ("Open [pause] it", "en", "must be a number"),
+        ("Open [pause 99] it", "en", "between"), ("[shout Open] it", "en", "unknown mark"), ("[repeat [aside a] b] c", "en", "inside another mark"),
+        ("[repeat ,] it", "en", "no words"), ("Open [repeat it", "en", "not closed"), ("Open] it", "en", "unmatched"), ("[correct a] b", "en", "A | B"),
+        ("[aside Hi there.]", "en", "nothing is said to the computer"), ("[noise rain 10] Open it", "en", "unknown noise"), ("ouvre", "fr", "unknown language"),
+    ],
+)
+def test_a_text_that_cannot_be_spoken_as_marked_is_refused(text, lang, message):
+    with pytest.raises(RequestError, match=message.replace("|", r"\|")):
+        parse(text, lang)
 
 
 def test_people_are_split_once_and_for_all():
