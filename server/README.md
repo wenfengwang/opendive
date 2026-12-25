@@ -105,6 +105,7 @@ python -m realtime_cost score runs/base runs/trained
 - Compare live runs only if the model kept up. The table counts the runs in which an answer came more than a second late. To avoid that, the model needs a GPU and CPU cores that nothing else uses.
 - The last state in each log decides, also after a limit, and `score` judges it with the checks as they are now. So a run from before a check was changed can still be compared. A crash counts as not done.
 - The scores come with 95% intervals. Each failed run is in one of the rows that begin with `Fails`: the place where it first left the right way.
+- A run that ends at a limit can still count as done. `Done, and the model says so` leaves those out.
 - The difference between `Had done the task at some moment` and `Done` is what a model loses because it doesn't stop.
 
 ### Closed-loop desktop evaluation

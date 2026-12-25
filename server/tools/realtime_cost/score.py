@@ -92,7 +92,7 @@ def load(folder: Path, reference: Mapping[str, int], known: Mapping[str, Task]) 
             "several": sum(row["written"] > 1 for row in read), "loose": sum(row["kind"] in ("action", "finish") and not row["exact"] for row in read),
             "first": first.get("useful", False), "off_by": first.get("off_by"),
             "wrong click": bool(first) and not first["useful"] and (first.get("action") or "").startswith('{"CLICK"'),
-            "done": done, "reached": since is not None, "spoilt": since is not None and not done, "after": Counter() if since is None else led_to(path.parent, log, rows, since),
+            "done": done, "finished": done and run["stop"] == "finish", "reached": since is not None, "spoilt": since is not None and not done, "after": Counter() if since is None else led_to(path.parent, log, rows, since),
             "went on": since is not None and any(action["t"] >= since for action in asked), "claimed": run["stop"] == "finish" and not done,
             "repeats": most_repeats(acts) >= OFTEN, "early": bool(words and asked) and asked[0]["t"] < words[-1]["end"],
             "turn": None if done or crashed else wrong_turn(acts, run["stop"]), "late": max(late, default=0) > LATE_SECONDS,
@@ -144,6 +144,7 @@ def column(runs: Sequence[Run], locked: Sequence[Run]) -> dict[str, str]:
     return {
         "Tasks": str(len(runs)),
         "**Done**": f"**{percent(runs, 'done')}**",
+        "Done, and the model says so": percent(runs, "finished"),
         **{name: done([run for run in runs if run["language"] == key]) for key, name in LANGUAGES.items()},
         **{name: done([run for run in runs if run["length"] == name]) for _, name in LENGTHS},
         "First action right": percent(runs, "first"),

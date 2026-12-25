@@ -337,6 +337,7 @@ def test_the_table_shows_how_runs_failed(tmp_path):
     found = figures(text)
     assert found["Tasks"] == ["3", "2"]
     assert [cell[:9] for cell in found["Done"]] == ["1 = 33% (", "0 = 0% (0"]
+    assert [cell[:7] for cell in found["Done, and the model says so"]] == ["1 = 33%", "0 = 0% "]
     assert (found["English"], found["Mandarin"], found["1 action"]) == (["1 of 2", "0 of 2"], ["0 of 1", "0 of 0"], ["1 of 2", "0 of 1"])
     assert [cell[:7] for cell in found["First action right"]] == ["1 = 33%", "1 = 50%"]
     assert found["Wrong first clicks within 20 pixels"] == ["1 of 2", "1 of 1"]
