@@ -95,7 +95,7 @@ All of these have `action`, the id of the action.
 
 A drag is three actions with the same `step`: press the button, move, let go. If it is stopped in between, the desktop moves the pointer back to where the button went down and lets go there. These two inputs come between `action.put_back` and `action.finished` of the action that was stopped. They are part of stopping, not a new action, and the model did not ask for them.
 
-A control that follows the pointer, such as a slider, goes back with it, which amounts to undoing the drag. Something can still be left behind: a card may drop to the end of its own column, and a slider that was not grabbed at its center ends up slightly off. `state` shows what was left.
+A control that follows the pointer, such as a slider, goes back with it, which amounts to undoing the drag. Something can still be left behind: a card may drop to the end of its own column, a slider that was not grabbed at its center ends up slightly off, and if the pointer had hardly moved, the application sees a click. `state` shows what was left.
 
 `step` is missing when a cancel came from the program running the episode, and for agents that do not work in steps, such as a reference solution.
 

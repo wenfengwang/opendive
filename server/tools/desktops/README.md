@@ -38,6 +38,8 @@ with Desktop(task.app) as desktop:
 
 The application reacts a moment after the input, so wait or ask again before judging an action by the screen or the state.
 
+Mousepad, the editor, can claim that a file was "externally modified" when it is saved several times within a few seconds, although nothing else has touched it.
+
 ## Commands
 
 Coordinates are pixels.
@@ -59,7 +61,7 @@ A command ends as `succeeded`, `interrupted` (stopped partway), `skipped` (stopp
 
 After `cancel()` the running action stops before its next input, and what waits behind it is skipped. No input from an action arrives after its result.
 
-A drag is three commands: press, move, let go. Send them one after the other without waiting, so that `cancel()` reaches all of them. When a drag is stopped, the pointer goes back to where it began and lets go there, so nothing is dropped somewhere halfway. The log has `action.put_back` right before these two inputs. A slider goes back too, which amounts to undoing the drag.
+A drag is three commands: press, move, let go. Send them one after the other without waiting, so that `cancel()` reaches all of them. When a drag is stopped, the pointer goes back to where it began and lets go there, so nothing is dropped somewhere halfway. The log has `action.put_back` right before these two inputs. A slider goes back too, which amounts to undoing the drag. If the pointer had hardly moved yet, the application sees a click.
 
 The Mac app still lets go wherever the pointer is. When the two are brought together, it should do the same as here.
 
@@ -71,7 +73,70 @@ desktop.act({"type": "computer.click", "at": [76, 582], "button": "left"})
 desktop.end("finished")
 ```
 
-This writes the format of [event-log.md](../../../docs/design/event-log.md): screenshots, all stages of every action, cancels and every change of the state. The caller adds what the desktop cannot know with `log.write`, such as `model.step`, and passes `step=` to `send` or `act`.
+This writes the format of [event-log.md](../../../docs/design/event-log.md): screenshots, all stages of every action, cancels and every change of the state. The caller adds what the desktop cannot know with `log.write`, such as `model.step`, and passes `step=` to `send`, `act` or `cancel`.
+
+## Run a task with a user who speaks
+
+```bash
+python -m desktops lines > requests.jsonl
+python -m voices.speak requests.jsonl CLIPS
+python -m desktops run form_send_en s3_interrupt_en --agent reference --clips CLIPS --out LOGS
+```
+
+The first command writes down everything the user says in all tasks. [`spoken.json`](spoken.json) has the lines with digits or symbols as they are said aloud. Claude wrote them, so they are for testing only. The second command turns the lines into speech and needs a graphics card; [`speak.py`](../voices/speak.py) says how to set it up. The third starts a new desktop for each task and plays the user's voice in real time.
+
+- `LOGS` gets one log per task. Its `results.jsonl` says for each task whether it was done at the end, how long it took and what `eventlog.check` found.
+- Without names, all tasks run. `--at-once 16` runs 16 of them at a time.
+- The user never waits for the agent. The next line comes as soon as the state of the application calls for it, even in the middle of an action.
+- A word goes into the log once it has been said. Its `err` is 0.3 s, an estimate for how far the word times of a clip can be off.
+- Without `--clips` the user makes no sound, and a line counts as said the moment it is due.
+
+`--agent` knows two programs. `reference` reads the state and shows that a task can be done. `nothing` never acts.
+
+## Connect a model
+
+`run` in [`episode.py`](episode.py) does the same for any agent: a function that gets a `Session` and returns when it is done.
+
+```python
+import time
+from itertools import count
+
+from closed_loop.tasks import TASKS
+from desktops.episode import lines, run
+from desktops.voice import load
+from sd_server.native.format import to_commands
+
+
+def agent(session):
+    desktop, voice, log = session.desktop, session.voice, session.log
+    for step in count():
+        start, end = voice.zero + step, voice.zero + step + 1
+        sound = voice.hear(start, end)
+        screen = desktop.screen()
+        if session.over.is_set():
+            return
+        asked = time.monotonic()
+        action = model(sound, screen.pixels)
+        answered = time.monotonic()
+        log.write("model.step", log.at(asked), id=step, end=log.at(answered), audio=[log.at(start), log.at(end)], screens=[screen.id])
+        if action:
+            for command in to_commands(action, (1280, 720)):
+                desktop.send(command, requested=answered, step=step)
+
+
+task = TASKS["form_send_en"]
+print(run(task, agent, "episode.jsonl", clips=load("CLIPS", lines(task))))
+```
+
+`hear` returns only when that second has passed, so nobody can listen ahead. A `Status` of the model sends no command: call `desktop.cancel(step=step)` for `interrupt`, and log `finish` and `impossible` as `model.status`.
+
+## Run the tests
+
+```bash
+python -m pytest -m container
+```
+
+These start real desktops and need the image. An ordinary `python -m pytest` leaves them out.
 
 ## What the container allows
 

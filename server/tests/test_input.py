@@ -5,6 +5,7 @@ import time
 import pytest
 from closed_loop.apps import WebApp
 from closed_loop.executor import SCROLL_PIXELS_PER_TICK
+from sd_server.native import format
 
 from desktops.desktop import Desktop
 
@@ -35,6 +36,7 @@ def send():
 
 
 def test_every_key_arrives_as_itself(send):
+    assert KEYS.keys() == format.KEYS
     events, _ = send(*({"type": "computer.press", "key": key} for key in KEYS))
     assert [(e["type"], e["key"]) for e in events] == [(kind, name) for name in KEYS.values() for kind in ("keydown", "keyup")]
 

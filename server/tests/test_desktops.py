@@ -1,5 +1,7 @@
 import time
+from itertools import pairwise
 
+import numpy as np
 import pytest
 from closed_loop.apps import EditorApp, FilesApp, WebApp
 from closed_loop.tasks import TASKS
@@ -7,6 +9,7 @@ from sd_server import eventlog
 
 from desktops import desktop as desktops
 from desktops import isolation
+from desktops.voice import RATE, Clip, Voice
 
 container = pytest.mark.container
 ISOLATED = {"status": "NoNewPrivs:\t1\nSeccomp:\t2\n" + "\n".join(f"{name}:\t0000000000000000" for name in isolation.CAPABILITIES), "interfaces": ["lo"], "read_only": True}
@@ -71,3 +74,22 @@ def test_a_log_ends_with_the_state_the_page_sent_last(tmp_path):
     seen = [len(e["value"]["events"]) for e in log.all("state")]
     assert seen == sorted(seen)
     assert seen[-1] - seen[0] == 30 * 4
+
+
+@container
+def test_sound_and_screens_keep_coming_while_an_action_runs():
+    spoken = Clip(np.random.default_rng(1).uniform(-0.1, 0.1, 3 * RATE).astype(np.float32), ())
+    with desktops.Desktop(WebApp("form.html")) as desktop:
+        desktop.act({"type": "computer.click", "at": [380, 470]})
+        typing = desktop.send({"type": "computer.text", "text": "The quick brown fox jumps over the lazy dog. " * 5})
+        voice = Voice()
+        start = voice.say(spoken)
+        heard, screens = [], []
+        for end in (start + 1, start + 2, start + 3):
+            heard.append(voice.hear(end - 1, end))
+            screens.append(desktop.screen())
+            assert time.monotonic() < end + 0.2
+        assert typing.open
+    assert np.array_equal(np.concatenate(heard), spoken.sound)
+    assert typing.started < screens[0].t
+    assert all((a.pixels != b.pixels).any() for a, b in pairwise(screens))
