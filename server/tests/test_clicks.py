@@ -51,8 +51,8 @@ def test_the_live_layout_is_the_training_sequence(codec, name):
     sessions = [*read(EXAMPLES / name)]
     partly_learned = [replace(session, units=tuple(replace(unit, learn=k % 2 == 1) for k, unit in enumerate(session.units))) for session in sessions]
     for session in sessions + partly_learned:
-        spans, labels = layouts.live(session, EXAMPLES, codec, look)
-        expected, learned = write_session(session, EXAMPLES, codec, look)
+        [(spans, labels)] = layouts.live(session, EXAMPLES, codec, look)
+        [(expected, learned)] = write_session(session, EXAMPLES, codec, look)
         assert [(span.part, span.ids) for span in spans] == [(span.part, span.ids) for span in expected]
         assert labels == [*learned]
 
@@ -61,7 +61,7 @@ def test_the_live_layout_is_the_training_sequence(codec, name):
 def test_an_answer_that_is_not_learned_is_still_shown(codec, folder, name):
     session = click_session()
     shown_only = replace(session, units=tuple(replace(unit, learn=unit.reply.action is None) for unit in session.units))
-    (spans, labels), (same, fewer) = (getattr(layouts, name)(some, folder, codec, look) for some in (session, shown_only))
+    [(spans, labels)], [(same, fewer)] = (getattr(layouts, name)(some, folder, codec, look) for some in (session, shown_only))
     assert [span.ids for span in spans] == [span.ids for span in same]
     assert '{"CLICK":[120,215]}' in codec.text([a for a, b in zip(labels, fewer) if a != b])
     assert '"CLICK"' not in codec.text([token for token in fewer if token != IGNORE])
