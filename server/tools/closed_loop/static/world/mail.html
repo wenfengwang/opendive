@@ -364,7 +364,7 @@ function preview(j) {
   const pv = $("#preview");
   pv.hidden = false;
   const page = a.kind === "pdf" && m.id === "m04" ? `<h2 style="margin-top:0">Contoso Cloud</h2><p><b>${K.zh ? "账单" : "Invoice"} INV-2291</b></p><p>${K.esc(m.body).replace(/\n/g, "<br>")}</p><table style="width:100%;border-collapse:collapse;margin-top:20px"><tr><td>${K.zh ? "云服务器（12月）" : "Cloud compute (December)"}</td><td style="text-align:right">${K.zh ? "¥6,200.00" : "$890.00"}</td></tr><tr><td>${K.zh ? "存储" : "Storage"}</td><td style="text-align:right">${K.zh ? "¥2,480.00" : "$350.00"}</td></tr><tr><td><b>${K.zh ? "合计" : "Total"}</b></td><td style="text-align:right"><b>${K.zh ? "¥8,680.00" : "$1,240.00"}</b></td></tr></table>`
-    : a.kind === "image" ? `<div style="height:300px;border-radius:8px;background:linear-gradient(160deg,#7fb3d5,#2e86c1 45%,#1d8348 46%,#145a32)"></div>` : `<h3>${K.esc(a.name)}</h3><div class="skel"></div><div class="skel" style="width:70%"></div><div class="skel"></div>`;
+    : a.kind === "image" ? `<div style="height:300px;border-radius:8px;background:linear-gradient(160deg,#7fb3d5,#2e86c1 45%,#1d8348 46%,#145a32)"></div>` : `<h3>${K.esc(a.name)}</h3><div class="greek"></div><div class="greek" style="width:70%"></div><div class="greek"></div>`;
   pv.innerHTML = `<div class="ph"><button class="ib" data-r="pv_close" data-act="closePreview">${K.icon("x", 20)}</button>${K.icon("file", 18)}<b class="grow">${K.esc(a.name)}</b><button class="ib" data-r="pv_download" data-act="noop">${K.icon("download", 20)}</button><button class="ib" data-r="pv_print" data-act="noop">${K.icon("printer", 20)}</button></div><div class="page" data-r="pv_page">${page}</div>`;
   K.report();
 }

@@ -17,7 +17,7 @@
   K.event = (name, ms, fn) => (q.has(name) ? K.at(Number(q.get(name)) * 1000, fn) : K.since(ms, fn));
   K.after = (ms, fn) => K.at(K.vt() + ms, fn);
   K.lag = (ms) => ms * K.lagx;
-  K.wait = (ms) => new Promise((resolve) => K.after(K.lag(ms), resolve));
+  K.wait = (ms) => new Promise((resolve) => K.after(K.lag(ms) + (OS ? OS.late() : 0), resolve));
   setInterval(() => {
     const over = (t) => t.clock() - t.ms;
     const due = timers.filter((t) => over(t) >= 0).sort((a, b) => over(b) - over(a));
@@ -273,6 +273,7 @@
     if (e.key === "Escape") { if (K.menuOpen) K.closeMenu(); else if (K.dlg) { if (K.dlg.cancel.length) K.closeDialog(); } }
   });
   K.on("prefs", (p) => document.body.classList.toggle("dark", !!p.dark));
+  document.documentElement.classList.toggle("still", q.get("still") === "1");
   K.start = async (fn) => {
     if (OS) await OS.synced;
     if (OS) document.body.classList.toggle("dark", !!OS.prefs.dark);
