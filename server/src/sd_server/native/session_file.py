@@ -48,12 +48,13 @@ class Source:
 
 @dataclass(frozen=True)
 class StoredUnit:
-    """screen is the path of a picture and is only given when the picture has changed."""
+    """screen is the path of a picture and is only given when the picture has changed. Without learn, training ignores the reply."""
 
     screen: str | None = None
     result: Result | None = None
     reply: Reply = Reply()
     info: dict[str, Any] = field(default_factory=dict)
+    learn: bool = True
 
     def __post_init__(self):
         if self.screen is not None:
@@ -61,6 +62,7 @@ class StoredUnit:
         _require(isinstance(self.reply.thought, str) and isinstance(self.reply.speech, str), "thought and speech are text")
         _require(isinstance(self.reply.speech_ends, bool), "speech_ends is true or false")
         _require(isinstance(self.info, dict), "info is an object")
+        _require(isinstance(self.learn, bool), "learn is true or false")
 
 
 @dataclass(frozen=True)
@@ -102,11 +104,11 @@ def _unit_to_json(unit: StoredUnit) -> dict[str, Any]:
         "speech_ends": reply.speech_ends,
         "info": unit.info,
     }
-    return {name: value for name, value in fields.items() if value}
+    return {name: value for name, value in fields.items() if value} | ({} if unit.learn else {"learn": False})
 
 
 def _unit_from_json(value: Any) -> StoredUnit:
-    _fields(value, "a unit", set(), {"screen", "result", "thought", "action", "speech", "speech_ends", "info"})
+    _fields(value, "a unit", set(), {"screen", "result", "thought", "action", "speech", "speech_ends", "learn", "info"})
     result, action = value.get("result"), value.get("action")
     return StoredUnit(
         screen=value.get("screen"),
@@ -114,6 +116,7 @@ def _unit_from_json(value: Any) -> StoredUnit:
         reply=Reply(value.get("thought", ""), None if action is None else action_from_json(action),
                     value.get("speech", ""), value.get("speech_ends", False)),
         info=value.get("info", {}),
+        learn=value.get("learn", True),
     )
 
 
@@ -176,13 +179,13 @@ def read_audio(session: Session, folder: str | Path) -> np.ndarray:
     return np.pad(samples, (0, shape[0] * shape[1] - len(samples))).reshape(shape).astype(np.float32) / 32768
 
 
-def replay(session: Session, folder: str | Path, settings: Settings, views: Callable[[Path], tuple]) -> Iterator[tuple[Unit, Reply]]:
+def replay(session: Session, folder: str | Path, settings: Settings, views: Callable[[Path], tuple]) -> Iterator[tuple[Unit, Reply, bool]]:
     """The session as History takes it. views cuts a picture file into the views of a Unit."""
     _require(session.unit_seconds == settings.unit_seconds, f"units of {session.unit_seconds} s, but the model uses {settings.unit_seconds} s")
     timer, screen = ScreenTimer(settings), None
     for k, (stored, audio) in enumerate(zip(session.units, read_audio(session, folder))):
         screen = stored.screen or screen
-        yield Unit(audio, views(Path(folder, screen)) if timer.due(k, screen) else (), stored.result), stored.reply
+        yield Unit(audio, views(Path(folder, screen)) if timer.due(k, screen) else (), stored.result), stored.reply, stored.learn
 
 
 def _pixels(path: Path) -> str | None:
@@ -198,9 +201,9 @@ def _fault(session: Session, folder: Path, codec: Codec, prefix: tuple[Span, ...
     k, shown = None, None
     try:
         history = History(codec, prefix)
-        for k, (unit, reply) in enumerate(replay(session, folder, codec.settings, lambda path: ((path,),))):
+        for k, (unit, *answer) in enumerate(replay(session, folder, codec.settings, lambda path: ((path,),))):
             history.observe(unit)
-            history.answer(reply)
+            history.answer(*answer)
             screen = session.units[k].screen
             if screen and folder / screen != shown:
                 _require(pixels[folder / screen], f"can't read {screen}")

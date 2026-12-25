@@ -10,29 +10,115 @@ default voice bank.
 
 ## Cloned voices for spoken requests
 
-`python -m voices.speak` clones the people in [`people.jsonl`](../people.jsonl),
+`python -m voices.speak` clones the voices in [`people.jsonl`](../people.jsonl),
 each from one clip of 4 to 10 seconds:
 
-| Language | Corpus | License of the recordings | Training | Test |
+| Language | Where the voices come from | License | Training | Test |
 |---|---|---|---|---|
-| English | LibriTTS-R | CC BY 4.0 | 203 people | 57 people |
-| Mandarin | AISHELL-3 | Apache-2.0 | 173 people | 34 people |
+| English | LibriTTS-R | CC BY 4.0 | 106 women, 97 men | 25 women, 32 men |
+| Mandarin | AISHELL-3, people of 26 and older | Apache-2.0 | 28 women, 9 men | 6 women |
+| Mandarin | made from descriptions, nobody behind them | Apache-2.0 | 45 women, 32 men | 12 women, 18 men |
 
 The licenses cover the recordings. They do not show that anyone agreed to have
 their voice cloned, and the people on the list have not been asked. Therefore:
 
-- The voices are for internal training and tests only.
-- The reference clips, speech made from them and voice embeddings are not
+- The voices of LibriTTS-R and AISHELL-3 are for internal training and tests
+  only.
+- Their reference clips, speech made from them and voice embeddings are not
   published. Neither is data or a model trained on them until that has been
   decided separately.
 - The list in this repository has corpus ids, gender, age group, accent, the
   words said in each clip, where the clip comes from and its checksum. It has
   no audio and no names.
 
-Nobody moves between training and test or leaves the list, and new people are
-added at the end. Two limits to know about:
+Nobody moves between training and test, and new voices are added at the end.
+Somebody leaves the list only if the voice must not be used for anything any
+more.
 
-- Only 6 of the 34 Mandarin test voices are men, so report results for women
-  and men separately.
-- AISHELL-3 gives age groups. Its group under 14 is left out, but some people in
-  its group from 14 to 25 may be under 18.
+**AISHELL-3's people under 26 are never used**, not for training, not for tests
+and not for trials. The corpus gives age groups, and some people in its group
+from 14 to 25 may be under 18. With this group, almost all Mandarin voices were
+also those of young women. LibriTTS-R gives no ages.
+
+### Voices made from descriptions
+
+`python -m voices.design` adds Mandarin voices, because few of the people of 26
+and older in AISHELL-3 are men. A program writes the descriptions: an age from
+26 to 70, gender, pitch, pace and timbre. Qwen3-TTS VoiceDesign says one
+sentence in that voice. The list has the description, the seed, the playing
+speed, the version of the model and the checksum of the clip. The clips
+themselves are not in this repository.
+
+- A clip is used only if a speech recognizer hears exactly its words, if it
+  sounds like the gender it was made for to a classifier fitted to the real
+  people on the list, and if no voice of the other split is more like it than
+  the two most similar real Mandarin speakers on the list are like each other:
+  0.675 on the scale of a speaker recognition model.
+- The voices differ less than real people do. The median likeness of two women
+  is 0.47, against 0.33 for two real Mandarin speakers, and that of two men
+  0.39, against 0.24. Without a change of playing speed it was about 0.6.
+- The voices for training and for tests come from the same model. A test with
+  them says less about new people than one with the six real test speakers, so
+  report those six separately.
+
+### What a listener found
+
+A native speaker of Mandarin listened to 40 requests in test voices. All 20
+English ones sounded natural. Of the 20 Mandarin ones 14 sounded natural and 6 a
+little odd, one of them "a bit like a broadcaster" and one "like reading a
+novel". None was unusable.
+
+- All six odd clips have a voice made from a description, and so do nine of the
+  natural ones. The five clips with the voice of a real person were natural.
+- Seven clips have a voice described as deep or with a regional accent, and six
+  of them were odd. The other eight clips from descriptions were natural.
+- Five of the nine clips in men's voices were odd, and one of the eleven in
+  women's.
+- The pitch moves faster in the odd clips than in most natural ones.
+- Pauses, corrections, noise, distance, and the pace and playing speed of the
+  reference clip do not tell odd clips from natural ones.
+
+This is little evidence. A random choice of five voices fits two words of the
+descriptions as well in one case out of ten. Training does without such voices
+all the same. Of 156 voices made for it, 58 were left out because they are
+described as deep or with an accent. Another 21 were left out because their
+pitch moves faster than in any voice that sounded natural, when every voice says
+the same four sentences. `design.py` no longer asks for deep voices or accents,
+but it does not measure how the pitch moves. Nobody has listened to the training
+voices yet.
+
+The test group stays as it is, because results have been measured with it. The
+odd clips are by design-009, design-015 (two), design-016, design-025 and
+design-030.
+
+### Models, rooms and noise
+
+| Used for | Source | License |
+|---|---|---|
+| Speech | Qwen3-TTS 1.7B Base | Apache-2.0 |
+| Voices from descriptions | Qwen3-TTS 1.7B VoiceDesign | Apache-2.0 |
+| Likeness of voices | WeSpeaker ResNet221-LM, trained on VoxCeleb | Apache-2.0 |
+| Time of every word | Qwen3-ForcedAligner 0.6B | Apache-2.0 |
+| Checking the words | Whisper large-v3-turbo | MIT |
+| Rooms | RIRS_NOISES, OpenSLR 28, simulated rooms only | Apache-2.0 |
+| Background noise | DEMAND | CC BY-SA 3.0 |
+
+`speak.py`, `design.py` and `fetch.py` pin the versions, and every clip lists its
+own sources.
+DEMAND is share-alike: before any recording with this noise is made public, that
+condition has to be dealt with first.
+
+### Text written by a model
+
+An open-weight model wrote what bystanders say and what the user answers them,
+in [`bystanders.jsonl`](../bystanders.jsonl), and the sentences of the voices made
+from descriptions: Qwen3.6-35B-A3B (Apache-2.0), as the GGUF file `UD-IQ4_NL` from
+`unsloth/Qwen3.6-35B-A3B-GGUF` at revision `a483e9e6cbd5`, run by llama.cpp
+b13709 without thinking at temperature 1.
+
+Of 960 exchanges with a bystander, 857 are in the file: 368 English and 345
+Mandarin ones for training, 70 and 74 for tests, on other topics. A program
+dropped 54 that were repeated and 10 that were too long, crude, about the
+computer or in the wrong script. The same model dropped 39 because a voice
+assistant could take a line for a command. Another model (Claude) looked at
+samples. No person has read them.
