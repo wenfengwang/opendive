@@ -2,7 +2,7 @@
 
 import json
 from collections.abc import Callable, Hashable, Iterable, Mapping, Sequence
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from itertools import pairwise
 from pathlib import Path
 from typing import Any, Literal, Protocol, get_args
@@ -265,6 +265,7 @@ class Span:
     part: Part
     ids: Ids
     payload: object = None
+    learned: bool = True
 
 
 class Tokenizer(Protocol):
@@ -426,7 +427,7 @@ class History:
 
     @property
     def labels(self) -> Ids:
-        return tuple(token if span.part in WRITTEN else IGNORE for span in self.spans for token in span.ids)
+        return tuple(token if span.part in WRITTEN and span.learned else IGNORE for span in self.spans for token in span.ids)
 
     def observe(self, unit: Unit) -> tuple[Span, ...]:
         """Add what arrived. The first output token is predicted from the last token added here."""
@@ -443,9 +444,9 @@ class History:
         self.spans += added
         return added
 
-    def answer(self, reply: Reply) -> tuple[Span, ...]:
-        """Add a reply in its standard spelling."""
-        return self._add(self.codec.encode_reply(reply))
+    def answer(self, reply: Reply, learn: bool = True) -> tuple[Span, ...]:
+        """Add a reply in its standard spelling. Without learn it is in the history, but training ignores it."""
+        return self._add(tuple(replace(span, learned=learn) for span in self.codec.encode_reply(reply)))
 
     def generated(self, ids: Sequence[int]) -> tuple[Span, ...]:
         """Add the tokens the model wrote, unchanged. A Writer has already taken out what can't stay."""

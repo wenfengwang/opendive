@@ -73,7 +73,7 @@ Every field is optional. An empty unit, `{}`, means that only sound arrived and 
 | `speech` | The words for one second. A longer reply goes on in the next unit exactly where this one stops, including the space |
 | `speech_ends` | `true` if the reply is complete |
 
-A unit can also have `info`.
+A unit can also have `info`, and `"learn": false`. Training then ignores what the model writes in this unit, but the units after it still see it. This is for steps that belong to a task and are not good enough to learn from.
 
 The rules of the model format apply. There is one open action at a time, only an open action can get a result, and what the model writes in one unit has a length limit. A session may end while an action is still open.
 
@@ -110,7 +110,7 @@ Use these names where they fit:
 |---|---|---|
 | Session | `language` | Language of the user, such as `en` or `zh` |
 | Session | `request` | What the user says, as text |
-| Session | `words` | The words in the recording, with seconds from its start: `[{"t": 0.2, "end": 0.45, "text": "Click"}]` |
+| Session | `words` | The words of the user, without those of other people, with seconds from the start of the recording: `[{"t": 0.2, "end": 0.45, "text": "Click"}]` |
 | Unit | `box` | Target of the click: `[left, top, right, bottom]`, each from 0 to 1000 |
 
 ## Using the module
@@ -153,9 +153,9 @@ Turn a session into tokens:
 ```python
 for session in read("my-data/train.jsonl"):
     history = History(codec, codec.prefix())
-    for unit, reply in replay(session, "my-data", codec.settings, views):
+    for unit, reply, learn in replay(session, "my-data", codec.settings, views):
         history.observe(unit)
-        history.answer(reply)
+        history.answer(reply, learn)
 ```
 
 `replay` cuts the recording into units and decides which units carry a screen. `views` is a function that turns a picture file into the overview and its tiles.
