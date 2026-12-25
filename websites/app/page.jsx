@@ -139,8 +139,8 @@ function Framework() {
           <p>Record speech, screen changes, actions and their results on <a href={file + "docs/plan/native-data.md"}>one timeline</a>.</p>
         </div>
         <div>
-          <h3><a href={source + "server/tools/native_train"}>Model training <Arrow /></a></h3>
-          <p><a href={file + "server/tools/native_train/README.md"}>Train the model</a> to wait, act or reply using only what it has heard and seen so far.</p>
+          <h3><a href={file + "server/src/sd_server/native/train.py"}>Model training <Arrow /></a></h3>
+          <p><a href={file + "docs/training.md"}>Train the model</a> to wait, act or reply using only what it has heard and seen so far.</p>
         </div>
         <div>
           <h3><a href={source + "server/src/sd_server/native"}>Real-time inference <Arrow /></a></h3>
@@ -148,7 +148,7 @@ function Framework() {
         </div>
         <div>
           <h3><a href={source + "server/tools/native_eval"}>End-to-end evaluation <Arrow /></a></h3>
-          <p>Run <a href={file + "docs/plan/native-eval.md"}>spoken tasks</a> on a virtual desktop. Check the app’s final state to see if the task succeeded.</p>
+          <p>Run <a href={file + "server/README.md#tasks-for-a-trained-model"}>spoken tasks</a> on a virtual desktop. Check the app’s final state to see if the task succeeded.</p>
         </div>
       </div>
     </section>

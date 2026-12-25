@@ -8,9 +8,9 @@ from native_action import labels
 from native_action_coverage import coverage
 from native_action_data import episodes
 from native_data.episode import WAIT, dump, rows
+from native_data.recordings import Step
 from native_data.sample import sample
 from native_data.script import split_for_seed
-from sd_server.native.layout import Step
 
 
 def recording(root, *, split='train', changes=None):

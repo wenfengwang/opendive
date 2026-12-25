@@ -14,9 +14,9 @@ from native_data.episode import RATE, WAIT, dump, replay, rows, timeline
 from native_data.feedback_pairs import CASES, PAIRS, check_recording, feedback_scene, paired
 from native_data.isolation import Boundary, Excluded, signature
 from native_data.overlap import coverage
+from native_data.recordings import read_steps
 from native_data.script import split_for_seed
 from native_data.sound import CheckedClips, clip_path
-from native_train.data import read_steps
 from test_native_cues import Settings, markers
 from test_native_partition import options
 from voices.audio import write_wav

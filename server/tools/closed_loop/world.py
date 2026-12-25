@@ -9,6 +9,7 @@ import json
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from itertools import count
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
@@ -69,19 +70,30 @@ class WorldClock:
 
 
 class Snapshot:
-    __slots__ = ("t", "vt", "state", "rects", "geom")
+    """`t` is when the application was looked at, and `err` the time since the look before that."""
 
-    def __init__(self, t: float, vt: float, state: dict, rects: dict, geom: dict):
-        self.t, self.vt, self.state, self.rects, self.geom = t, vt, state, rects, geom
+    __slots__ = ("t", "vt", "state", "rects", "geom", "err")
+
+    def __init__(self, t: float, vt: float, state: dict, rects: dict, geom: dict, err: float = 0.0):
+        self.t, self.vt, self.state, self.rects, self.geom, self.err = t, vt, state, rects, geom, err
 
 
 class World:
-    def __init__(self, port: int = 0):
+    def __init__(self, port: int = 0, wall=time.time):
+        self.wall = wall
         self.clocks: dict[str, WorldClock] = {}
         self.history: dict[str, list[Snapshot]] = {}
         self.overlay: dict[str, dict] = {}
-        self._lock = threading.Lock()
-        world = self
+        self._newest: dict[str, int] = {}
+        self._lock = threading.RLock()
+        world, numbers = self, count(1)
+
+        class Server(ThreadingHTTPServer):
+            daemon_threads = True
+
+            def get_request(self):
+                connection, address = super().get_request()
+                return connection, (*address, next(numbers))
 
         class Handler(BaseHTTPRequestHandler):
             def log_message(self, *args) -> None:
@@ -123,11 +135,11 @@ class World:
                     self._send(404, b"", "text/plain")
                     return
                 body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
-                world.record(sid, Snapshot(time.time(), body.get("vt", 0.0), body["state"], body.get("rects", {}), body.get("geom", {})))
+                age = time.time() - body.get("t", time.time())
+                world.report(sid, self.client_address[-1], Snapshot(world.wall() - age, body.get("vt", 0.0), body["state"], body.get("rects", {}), body.get("geom", {})))
                 self._send(204, b"", "text/plain")
 
-        self.server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
-        self.server.daemon_threads = True
+        self.server = Server(("127.0.0.1", port), Handler)
         self.port = self.server.server_address[1]
         self._thread = threading.Thread(target=self.server.serve_forever, daemon=True)
 
@@ -137,6 +149,13 @@ class World:
     def stop(self) -> None:
         self.server.shutdown()
         self.server.server_close()
+
+    def report(self, sid: str, number: int, snap: Snapshot) -> None:
+        """A page connects for its reports in order, but the threads that read them can overtake each other."""
+        with self._lock:
+            if number > self._newest.get(sid, 0):
+                self._newest[sid] = number
+                self.record(sid, snap)
 
     def record(self, sid: str, snap: Snapshot) -> None:
         with self._lock:
@@ -151,7 +170,7 @@ class World:
             history = self.history.setdefault(sid, [])
             if history:
                 last = history[-1]
-                history.append(Snapshot(time.time(), last.vt, {**last.state, **fields}, last.rects, last.geom))
+                history.append(Snapshot(self.wall(), last.vt, {**last.state, **fields}, last.rects, last.geom))
 
     def latest(self, sid: str) -> Snapshot | None:
         with self._lock:

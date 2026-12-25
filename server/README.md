@@ -4,7 +4,7 @@
 
 ## Run the native service
 
-From `server/`, use a CUDA environment with the server package, PyTorch, Transformers and PEFT installed. Prepare trusted local base weights and a matching [training export](tools/native_train/README.md) containing `layout.json` and `adapter/`. Loading the base executes code from its directory. The deployment script and the server package do not provision these weights or the model runtime.
+From `server/`, use a CUDA environment with the server package, PyTorch, Transformers and PEFT installed. Prepare trusted local base weights and a matching training export containing `layout.json` and `adapter/`. The current [training program](../docs/training.md) writes `format.json` instead, and this server can't load its exports yet. Loading the base executes code from its directory. The deployment script and the server package do not provision these weights or the model runtime.
 
 ```sh
 python -m sd_server --backend native --model "$MODEL_DIR" --native-checkpoint "$EXPORT_DIR" \
@@ -58,7 +58,7 @@ Inferred, not confirmed by the client code: HTTP status codes and error codes ot
 
 ## Evaluation and historical baselines
 
-For the native model see [native evaluation](../docs/plan/native-eval.md). The following tools run research baselines, not service configurations. Their backend flags are local to the tools. Run Python modules below with `PYTHONPATH=tools:src` from `server/`.
+For the native model see [isolated desktops](#isolated-desktops) and [tasks for a trained model](#tasks-for-a-trained-model). [Process scoring](tools/process_scoring/README.md) judges how a task was done from the [event log](../docs/design/event-log.md) of an episode: guessing ahead, old values, stopping and more. The other tools here run research baselines, not service configurations. Their backend flags are local to the tools. Run Python modules below with `PYTHONPATH=tools:src` from `server/`.
 
 - [Cascade experiments](tools/cascade/README.md) use `cascade.worker`. The turn-based Qwen baseline uses `closed_loop.worker` or the benchmark drivers.
 - `tools/ground_cases.py` and `tools/ground_eval.py` score a grounder offline; `tools/e2e_bench.py` and `tools/e2e_summary.py` repeat smoke cases with and without the grounder; `tools/scenario.py` runs interrupts, long sessions, multi-step forms and two sessions at once; `tools/tts_clips.py` makes speech clips; `tools/prompt_probe.py` tries prompts without WebRTC. Holo grounding needs a separate Transformers 5 environment. Measurements: [MiniCPM step 4](../docs/research/minicpm-o-step4.md), [step 5](../docs/research/minicpm-o-step5.md).
@@ -69,6 +69,29 @@ python tools/smoke.py MODEL_DIR report.json --utterance "Please click the blue S
 python tools/probe.py MODEL_DIR "Please click the blue Submit button."                            # GPU, no WebRTC
 python tools/duplex_bench.py MODEL_DIR VIDEO out.jsonl                                           # model card example, timings
 ```
+
+### Isolated desktops
+
+[`tools/desktops/`](tools/desktops/README.md) runs the tasks of `tools/closed_loop/` for the native model. Each task gets a container of its own, the user speaks in real time, and everything that happens goes into one [event log](../docs/design/event-log.md).
+
+### Tasks for a trained model
+
+`tools/native_eval/` lets a model that [training](../docs/training.md) has exported do these tasks. The model hears the user and sees the screen second by second. What it writes goes to the desktop at once, and a task counts as done if the application's own state says so at the end.
+
+The desktops and the model are two processes that talk over a socket file. Loading the base model runs code from its folder, so the model can run in a container without a network.
+
+```sh
+# The desktops. This makes the socket file and waits for the model.
+python -m native_eval run runs/first/link runs/first/tasks form_send_en shop_add_en --clips CLIPS
+# The model, in another terminal. It takes up to 28 GB of GPU memory.
+python -m native_eval model "$MODEL_DIR" runs/first/link --checkpoint runs/first/final
+```
+
+- `CLIPS` has the user's lines as speech. The [desktops' README](tools/desktops/README.md#run-a-task-with-a-user-who-speaks) shows how to make them.
+- Without names, all tasks run. A task ends when the model says so or after `--limit` seconds, 120 by default. The same command goes on after a stop.
+- `tasks/` gets a folder for each task with its event log, the screens the model was given and `result.json`.
+- A model that falls behind takes the missed seconds one after the other. `behind` in the result is the longest delay in seconds. On a GPU that also does other work it is higher, and the model may fail for that reason alone.
+- [`native/stream.py`](src/sd_server/native/stream.py) runs the model. It is the reference for what the model sees and writes, and it isn't built for speed.
 
 ### Closed-loop desktop evaluation
 

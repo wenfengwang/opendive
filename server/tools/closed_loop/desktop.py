@@ -20,13 +20,13 @@ APPS = ("chrome", "mousepad", "pcmanfm")
 
 
 class Desktop:
-    def __init__(self, number: int, size: tuple[int, int] = (1280, 720)):
+    def __init__(self, number: int, size: tuple[int, int] = (1280, 720), tmp: Path | None = None):
         self.number = number
         self.size = size
         self.display = f":{number}"
         self.env = {**os.environ, "DISPLAY": self.display, "GTK_THEME": "Adwaita", "NO_AT_BRIDGE": "1", "DBUS_SESSION_BUS_ADDRESS": "disabled:"}
         self._procs: dict[str, subprocess.Popen] = {}
-        self._tmp = Path(tempfile.mkdtemp(prefix=f"cl{number}_"))
+        self._tmp = tmp or Path(tempfile.mkdtemp(prefix=f"cl{number}_"))
         self._grabber = None
 
     def start(self) -> None:

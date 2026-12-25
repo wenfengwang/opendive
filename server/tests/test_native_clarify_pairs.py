@@ -13,9 +13,9 @@ from native_data.clarify_pairs import CASES, MONTHS, TACTICS, check_recording, c
 from native_data.episode import RATE, WAIT, dump, rows
 from native_data.isolation import Boundary, Excluded, signature
 from native_data.overlap import coverage
+from native_data.recordings import read_steps
 from native_data.script import Script
 from native_data.sound import CheckedClips
-from native_train.data import read_steps
 from route_c import gen
 from test_native_cues import COMMON, markers
 from test_native_partition import example, options

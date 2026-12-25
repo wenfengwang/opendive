@@ -37,13 +37,13 @@ These may still change. Read them from `Settings` or call the code, and don't co
 
 | Part | Now | What may change it |
 |---|---|---|
-| Length of a unit | 1 second | [#62](https://github.com/wenfengwang/opendive/issues/62) allows 1.0 s after "stop". With one-second units, up to a full second can pass before the model even hears the word, so units may have to get shorter. |
-| Views per screen | Up to nine | How much the tiles help clicking ([#49](https://github.com/wenfengwang/opendive/issues/49)) and what serving can afford ([#66](https://github.com/wenfengwang/opendive/issues/66)) |
+| Length of a unit | 1 second | After "stop", all input has to end within a second. With one-second units, up to a full second can pass before the model even hears the word, so units may have to get shorter. |
+| Views per screen | Up to nine | How much the tiles help clicking, and whether nine views can be processed in time |
 | When a screen counts as changed | Any difference in the picture | A blinking cursor or a clock would send a new screen every second |
-| Length limits | 64 tokens for a thought, 64 for an action, 18 for speech | Real speech timing ([#57](https://github.com/wenfengwang/opendive/issues/57)), the first training run ([#50](https://github.com/wenfengwang/opendive/issues/50)) and decoding speed ([#66](https://github.com/wenfengwang/opendive/issues/66)). With its marks, a full unit is 153 tokens, and all of them must be written within one second or the session falls behind. |
+| Length of an answer | 48 tokens in a unit, marks included, and 18 of them for speech | Decoding speed, real speech timing and the first training run. In our real-time service on one 96 GB GPU, a unit with nine views and all 48 tokens takes about 0.8 seconds while the context is short. Once the context is nearly full it takes 1.01 seconds, slightly longer than the unit itself. Either the service has to get faster or the limit lower. |
 | System prompt | `PROMPT` in the module | The first training run |
-| A full context | Refused with an error | #50 decides what to drop. The 40,960 positions last about nine minutes if a nine-view screen is only refreshed, and about two if it changes every two seconds. |
-| One tick of the scroll wheel | 50 pixels, positive `dy` is down | The Mac app reads `computer.scroll` as lines, and positive `dy` as up. The desktops have to agree first. |
+| A full context | Refused with an error | A rule for what to drop first. The 40,960 positions last about nine minutes if a nine-view screen is only refreshed, and about two if it changes every two seconds. |
+| The command for a scroll | 50 pixels for each wheel tick, positive `dy` is down. This number is only for the command. The model writes ticks, the desktop turns the wheel by as many, and the application decides how far the page moves. In Chromium it is 120 pixels per tick. | The Mac app reads `computer.scroll` as lines, and positive `dy` as up. The desktops have to agree first. |
 | More kinds of action | Not supported | Holding a key during a click or drag, or several open actions. Several would need an id in each result. |
 
 ## Decisions
@@ -58,11 +58,13 @@ These may still change. Read them from `Settings` or call the code, and don't co
 
 - **A screen is an overview and up to eight tiles cut from the full-size picture, row by row.** The overview shows the layout, and the tiles keep small text readable. Each view takes 64 positions. The base model's own image processor cuts the tiles with `max_slice_nums=8`: six for 1280×720, eight for 1920×1080. Its default of 9 can give ten views.
 - **A screen is sent in the first unit, whenever it has changed, and at least every 10 seconds.** An unchanged screen costs nothing, and the refresh keeps a recent one close by. `ScreenTimer` applies this rule to the newest picture at the end of each unit.
+- **Pictures can be encoded one by one or in any batches.** This changes only rounding.
 
 ### Sound
 
 - **Every unit has its second of microphone sound, even when it is silent.** Silence tells the model that time is passing and that the user has stopped talking.
 - **The model's own voice must not be in that sound.** Its words are already in the history, and it could mistake itself for the user.
+- **Sound is encoded second by second, in training too.** Every second goes through the base model's own streaming code, which remembers the seconds before it. Encoding a whole recording at once would let the features of one moment use sound that comes after it, which the live model has not heard yet.
 
 ### Listening, speaking and acting
 
@@ -73,6 +75,7 @@ These may still change. Read them from `Settings` or call the code, and don't co
 - **`{"STATUS":"interrupt"}` cancels the open action.** The result of that action then says whether it was stopped in time, so the model never has to assume. A new action can follow in the unit that brings the result.
 - **`{"STATUS":"finish"}` says the task is done, and `{"STATUS":"impossible"}` says it can't be done.** Both go to the program, not to the desktop, and get no result. They tell a checker when to look. The session goes on, so the user can ask for more. When the user says "stop", the model interrupts instead of finishing.
 - **The model may think before anything it writes.** A thought is short, because it delays everything after it in the unit. It is trained and stays in history like any other output.
+- **What the model writes in one unit takes at most 48 tokens.** Thought, action, speech and all marks count. More would take longer than the unit and delay the ones after it. A longer thought goes on in the next unit, and longer text is typed with several actions.
 
 ### Waiting
 
@@ -91,7 +94,7 @@ These may still change. Read them from `Settings` or call the code, and don't co
 
 ## Actions and results
 
-An action is a JSON object with one key. Training data uses the shortest spelling, shown here. The reader also accepts defaults that are written out. `to_commands` turns an action into the commands the desktop already takes.
+An action is a JSON object with one key. Training data uses the shortest spelling, shown here. The reader also accepts defaults that are written out, but no key may appear twice. `to_commands` turns an action into the commands the desktop already takes.
 
 | Action | Spelling | Sent to the desktop |
 |---|---|---|
@@ -99,7 +102,7 @@ An action is a JSON object with one key. Training data uses the shortest spellin
 | Move the pointer | `{"HOVER":[520,180]}` | `computer.move` |
 | Drag | `{"DRAG":{"from":[300,400],"to":[700,400]}}`, with an optional `button` | `computer.drag`, `computer.move` and `computer.release` |
 | Scroll at the pointer | `{"SCROLL":{"axis":"y","delta":-3}}` in wheel ticks. Positive is up or right | `computer.scroll` |
-| Type at the cursor | `{"TYPE":"hello"}`. A newline is the Enter key. Longer text takes several actions | `computer.text` |
+| Type at the cursor | `{"TYPE":"hello"}`. A newline is the Enter key. About 190 characters of plain English or 70 of Chinese fit into a unit. `Codec.cut_text` turns longer text into several actions and cuts it between words, or between characters where there are no spaces | `computer.text` |
 | Press keys | `{"PRESS":"enter"}`, `{"PRESS":"ctrl+shift+t"}`. The names are in `KEYS`, and held keys go in the order `ctrl`, `alt`, `shift`, `cmd` | `computer.press`, or `computer.hotkey` with held keys |
 | Cancel the open action | `{"STATUS":"interrupt"}` | A cancel for that action |
 | End the task | `{"STATUS":"finish"}`, `{"STATUS":"impossible"}` | Nothing |
@@ -117,7 +120,7 @@ Every action sent to the desktop gets exactly one result. The words are the ones
 
 Every status except `succeeded` has a `code` with the reason. `cancelled` follows an interrupt. The other codes come from the desktop, and new ones may appear. An action that `succeeded` after an interrupt was cancelled too late.
 
-A drag is three commands but still one action with one result. `to_result` gives it: the drag is `interrupted` if only part of it was carried out.
+A drag is three commands but still one action with one result. `to_result` gives it: the drag is `interrupted` if only part of it was carried out. When a drag is stopped, the desktop has to move the pointer back to where the drag began and let go there, so nothing is dropped halfway. That is part of stopping it, not a new action. The Mac app doesn't do this yet and lets go where the pointer is.
 
 If typed text spells a control token such as `</tool_call>`, every `<` in it is written as `\u003c`.
 
@@ -204,9 +207,14 @@ If typed text spells a control token such as `</tool_call>`, every `<` in it is 
 ## What the program around the model does
 
 - It reads the first output token from the last input token, whatever that is. The base model's own code reads it from the audio, which would skip a result that comes after.
+- It lets the model choose among all tokens and never replaces its choice. The base model's own generation code has three rules against that, and every engine that runs this format has to turn them off:
+  - Once the model has written anything but `<|listen|>` or `<|chunk_eos|>`, `<|listen|>` becomes `<|tts_bos|>` until `<|turn_eos|>` is written. With this rule the model could not go on listening after a thought, an action without speech or an unfinished reply.
+  - 6,965 tokens can never be written, among them line breaks and parentheses.
+  - A unit always ends at its 20th token.
 - It sends an action as soon as `</tool_call>` is written, and only if the JSON is valid and no other action is open.
 - If a token doesn't fit the unit's form, it drops the token and closes the unit. The closing token is `<|chunk_eos|>` if the unit already has an action or speech, and `<|listen|>` if not.
-- At the limit of a thought it writes `</think>` and lets the model go on. At the limit of speech it writes `<|chunk_eos|>`. An action that reaches its limit is not sent.
+- It closes the unit when nothing more fits into the 48 tokens. A thought then ends with `</think>` and `<|listen|>`, and speech with `<|chunk_eos|>`. Speech also ends at its own limit.
+- An action that is too long, isn't valid or can't be sent is taken out again from `<tool_call>` on, and the unit ends with `<|listen|>`. A thought before it stays.
 - It makes sure that every sent action gets one result, and that no input from the action reaches the desktop after it. If the desktop doesn't answer in time, it cuts the action off and reports `{"status":"failed","code":"timeout"}`.
 - When a unit without speech cuts a reply short, it stops the voice.
 
@@ -222,11 +230,34 @@ The [event log](event-log.md) calls a unit a step. Each unit is one `model.step`
 | `action.requested` | Its action. `command` is what `to_commands` returns. A drag is three actions in the log, all with the same `step` |
 | `cancel.requested` | `{"STATUS":"interrupt"}` |
 | `model.speech` | Its speech |
-| none of the last three | `<\|listen\|>`: the model chose to wait |
+| `model.status` | `{"STATUS":"finish"}` or `{"STATUS":"impossible"}` |
+| none of the last four | `<\|listen\|>`: the model chose to wait |
 
-Nothing else in the log may reach the model. The user's words as text, `state` and `action.visible` are only for scoring.
+Nothing else in the log may reach the model. The user's words as text, `state` and `action.visible` are only for scoring. A stopped drag also has an `action.put_back` in the log. The model sees only the drag's result.
 
-The log has no event for `finish` and `impossible`. A unit that writes only one of these looks like waiting there.
+## The same choices in training and serving
+
+Training computes a whole session in one pass. Serving computes it step by step with a cache. In bf16 the two round differently, so two choices that are almost equal can swap.
+
+**The last layer runs in float32, in training and in serving.** The rest stays in bf16. A trained model gives the digits of a point such high scores that bf16 rounds several of them to the same number. The first of them then wins, whichever was better. In float32 every token takes 0.8 ms longer.
+
+This is the check for every trained model:
+
+- Compute what the live session wrote again in one pass. Each token has to be the first choice there, or at least 60% as likely as the first choice.
+- At most 1% of the tokens may miss. The first token of every unit, which decides between waiting, thinking, acting and speaking, and all later tokens are counted separately, and each group has to pass.
+
+Tokens that missed so far:
+
+| Model | Tokens | Last layer in bf16 | Last layer in float32 |
+|---|---|---|---|
+| The base model, 24 sessions | 1,786 first | 0 | 0 |
+| | 14,577 later | 72 (0.49%) | 1 (0.01%) |
+| A first LoRA trained on 160 sessions, 69 other sessions | 419 first | 0 | 0 |
+| | 874 later | 16 (1.8%), all digits of points | 1 (0.1%) |
+
+For the LoRA, the one pass always had its last layer in float32. For the base model it had the same as the live session.
+
+With the whole base model in float32, both ways made the same choice at all 4,393 positions we compared, so the misses come from rounding. To look for a real difference, compare in float32 with TF32 turned off. There the scores of the two ways were never more than 0.015 apart.
 
 ## Differences from DuplexOne
 
@@ -246,7 +277,7 @@ The log has no event for `finish` and `impossible`. A unit that writes only one 
 | Calls to other tools | `<\|delegate\|>` | No | One model does the work. They can be added later |
 | Thinking | Trained in one phase, later an empty block written for the model | Optional in every unit, never written for the model | There is room to think when it helps and no cost when it doesn't |
 
-There is also one difference from the base model's own runtime, which never lets the model fall silent in the middle of a reply. Here it can, because that is what an interruption needs.
+There is also one difference from the base model's own runtime, which never lets the model fall silent in the middle of a reply. Here it can, because that is what an interruption needs. [The program](#what-the-program-around-the-model-does) has to turn that rule off.
 
 ## Using the module
 
@@ -263,6 +294,6 @@ history.generated(token_ids)
 
 - **Data** is a list of `Unit` and `Reply` pairs, stored in [session files](session-file.md). Don't store tokens or write them by hand.
 - **Training** calls `answer` and reads `history.ids` and `history.labels`. Each span names its part, so the loss can be split: `listen` is waiting, the first token of `action` is the start of an action, and `speech` is speech. `codec.read_action` tells a click from typing.
-- **Serving** feeds the spans that `observe` returns, lets the model write, and passes its tokens to `generated`, with `sent=False` if the action was not sent. `to_commands` and `to_result` translate for the desktop.
-- **Evaluation** gets a `Reply` back from `codec.read_reply`.
+- **Serving** feeds the spans that `observe` returns and hands every token the model picks to a `Writer`. The `Writer` sends the action, keeps the output within the grammar, and says when the unit is complete. Its `ids` go to `generated`. `to_commands` and `to_result` translate for the desktop.
+- **[`stream.py`](../../server/src/sd_server/native/stream.py)** does this with the base model's own streaming code. Other engines are compared with it. The [evaluation](../../server/README.md#tasks-for-a-trained-model) runs on it and gets each `Reply` from `codec.read_reply`.
 - `audio` and `views` are passed through untouched as the payload of their spans, where the embeddings go.
