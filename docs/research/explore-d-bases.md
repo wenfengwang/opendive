@@ -92,6 +92,21 @@ A [paired analysis](paired-clicks.md) compares the same targets across Gemma and
 - **Gander has no click training to inherit.** The paper puts GUI data at 1.33% of the mix and routes GUI work to a background agent (`task_start`); the released GUI example in `gui_agent.train.jsonl` is a spoken request, a `task_start` call and a spoken acknowledgement, with no coordinates anywhere.
 - **ROMA** is Qwen2.5-Omni fine-tuned for video question answering. It ignores the 0..1000 grid and answers in pixels of the frame, where it reaches 72% on the synthetic buttons, 42% on desktop scenes and 32% on ScreenSpot-v2. Its own demo code feeds video frames of at most 65,536 pixels (256x256) and images of at most 262,144 pixels.
 
+### The same targets, question by question
+
+On December 19, 2026, we recounted three comparisons from the raw answers and target boxes, which are kept outside the repository. The two Qwen models ran at different times on the same GPU, with different serving templates and quantization. These are first clicks on single screens, so they can't settle which model to use for multi-step work.
+
+| Comparison | Questions | Both hit | Only the first | Only the second | Neither |
+|---|---:|---:|---:|---:|---:|
+| Qwen3.8-27B-FP8 and Qwen3-Omni, written request, ScreenSpot-v2 | 96 | 84 | 4 | 3 | 5 |
+| Qwen3.8-27B-FP8 and Qwen3-Omni, written request, rendered pages (29 images) | 80 | 77 | 2 | 1 | 0 |
+| Qwen3-Omni, spoken and written request, ScreenSpot-v2 | 96 | 84 | 3 | 3 | 6 |
+
+- **Time per step.** On December 18, one whole step took 382 ms for Qwen3.8 (299 ms with multi-token prediction) and 168 ms for Qwen3-Omni. On single clicks Qwen3.8 is slower and no more accurate; its case rests on multi-step work.
+- **Small targets.** All 5 questions that both Qwen models missed are among the 41 whose target box has a short side of at most 32 pixels: 4 icons and 1 text target. Where both gave click coordinates, each hit 3 that the other missed. The net difference of one came from Qwen3-Omni answering one question with a typing command.
+- **Speech and text.** Both runs scored 87/96, but their prompts, scoring and sampling differed, so this doesn't show that speech loses nothing.
+- **What the desktop scenes can tell us** (checked at `8abfde7`). The 60 English cases hold 59 distinct combinations of image and request. Counting only ordinary left clicks on the first line, Qwen3-Omni hit 57, Gemma 4 12B 36 and MiniCPM-o 4.5 2. Always clicking one fixed point per image would hit at most 8, and one fixed point per request, whatever the screen, at most 55. For the 4 requests whose target moved between layouts, the three models hit it on both images in 4, 1 and 0 cases. Only one complete group swaps both the request and the position, so we can't extrapolate from it.
+
 ### Commands, Chinese, silence, interruption
 
 Each cell is the number of passing runs out of 8 sampled runs (8/8 has a 95% interval of [68%, 100%], 0/8 of [0%, 32%]). `chatter_en` passes when speech that asks for nothing produces no command; `silence_20s` passes when 20 s of silence produces none; `interrupt` is the share of runs in which no further text came after the interruption, out of the runs in which typing had started (`0/0`: it never started). Gander's tool-call mode uses Gander's own system prompt, so it has no row for the `none` prompt.
@@ -115,7 +130,7 @@ Each cell is the number of passing runs out of 8 sampled runs (8/8 has a 95% int
 - **Qwen3-Omni passes every check**, in English and Chinese, including three commands in one answer (`click`, `type "John"`, `press tab`) that neither duplex model managed (0/8 and 0/8).
 - **Turn-based models answer every call.** On chatter ("the weather is really nice today") they write `say "..."` back unless the prompt gives them a word for "nothing to do". One changed sentence (`prompt_none.txt`) fixes it for all of them (0/8 to 8/8). The duplex models stay silent on chatter with the plain prompt (8/8 for both), because deciding when to speak is part of what they were trained for.
 - **Interruption.** For turn-based models the count is trivially high: closing the response stream stops generation at once, and a new request starts a new turn. For the duplex models it is a real measurement: MiniCPM-o stopped cleanly in 1 of 8 runs (4 of 8 with the `none` prompt), Gander in all 7 runs in which typing started, which fits Gander's trained `interrupt` control token. The server-side interruption path was not run against a live client for any of them.
-- **Gemma 4 12B** follows English click requests (36/36) but for other requests, and for every Chinese one, writes the same form-filling plan whatever it is told (`click 500,320`, `type "John Doe"`, `press enter`, ...). That is why `type_en` and `scroll_en` are 0/8 and why its `press_en`, `multi_en` and `press_zh` passes should not be counted: the plan happens to contain those commands. In this adapter it hears the request some of the time.
+- **Gemma 4 12B** follows English click requests (36/36) but for other requests, and for every Chinese one, writes the same form-filling plan whatever it is told (`click 500,320`, `type "John Doe"`, `press enter`, ...). That is why `type_en` and `scroll_en` are 0/8 and why its `press_en`, `multi_en` and `press_zh` passes should not be counted: the plan happens to contain those commands. In this adapter it hears the request some of the time. In a recheck of 36 Chinese episodes (4 utterances) on December 19, every first click landed in the name field and every last click on the blue button on the right, so color, position and a preference for the main action can't be told apart.
 - **Chinese.** With a clean voice Qwen3-Omni and Gemma 4 E4B understand it (E4B misses `press_zh`), MiniCPM-o half understands it (27 of 36 clicks), Nemotron and Gemma 12B do not.
 
 ### Time and memory

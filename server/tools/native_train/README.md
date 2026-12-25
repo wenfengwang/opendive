@@ -111,6 +111,17 @@ Rebuild the full prefix separately on every tick, retaining the custom action pr
 
 `tests/test_native_train_gemma.py` uses a local `OD_GEMMA_PROCESSOR` and a two-layer random model to check token alignment, leakage from future samples, whole-batch updates, and rollback on failure. It checks only the training pipeline, not base model capability or formal acceptance.
 
+On December 19, 2026, we ran 5 ticks with 25 supervised tokens at `302fa9d`, using the real Gemma processor, a two-layer random model, and synthetic audio and video. Changing only audio, video or feedback that hadn't arrived yet left the losses of earlier ticks and the gradients of three parameter subsets unchanged. Wrongly filling the first tick's trailing frame with 639 later samples left token counts and masks unchanged but shifted first-token scores by up to 3.24e-5, so counts and masks alone don't catch that mistake.
+
 ## What has been measured on the base model interface
 
 According to the architecture team's integration records for `1e80ea2 + 3cde85d + f820fea`, with both 0 and 1 second of history, empty packets produced no audio projections, 3200 samples yielded `[2, 4096]`, and 2900, 6700, and 1 sample yielded 2, 5, and 1 projections, respectively. A single 1280×720 image yielded `[64, 4096]`, for 66 positions including image boundaries. `<wait>` took 3 tokens, and the end marker ID was 151645. PyTorch had allocated about 18.14 GB after loading; **this was not peak training memory**. These are shape and loading checks for the candidate version. Do not hard-code them as a universal layout. They do not establish that backpropagation, checkpoint resumption, export and reload, latency, or task quality passed verification.
+
+## First LoRA updates on real recordings
+
+On December 19, 2026, two updates ran at `50e34b7` on a dedicated RTX PRO 6000 (96 GB). The raw records are kept outside the repository.
+
+- **Training ran and resumed.** The uninterrupted and resumed curves are identical. On two development episodes with demonstrated history (54 steps, 240 supervised tokens), the loss went from 7.1248 to 2.7600 and correct tokens from 81/240 to 122/240. Exact lines were 0/54 both times.
+- **Acceptance failed.** The step-by-step reference and the packed pass chose a different top token at 6 of 240 positions, with 121 and 122 correct. The largest score difference was 23, and the largest per-token loss difference 0.89614. Same-shape changes at 232 earlier waits and 8 future media positions made no difference. Export and reload after resuming did not run.
+- **Where the two passes part.** A read-only trace of the step 2 checkpoint (tracing code at `cf1a37b`) found all positions already different after the first decoder layer, and the value projections before attention different in the retained prefixes of all 54 steps. Inputs, logical positions, rotary encoding, visibility, and the same-shape repeat and isolation controls showed no difference. Reordering rows, shortening the sequence and switching the form of the causal mask changed 3, 6 and 5 top choices; these counts can't be added.
+- **No single cause established.** In a synthetic control with a small random model (54 steps, 240 targets), scores differed by at most 0.00390625, and each of its 3 changed top choices had a tie on one side. That can't explain a difference of 23.
