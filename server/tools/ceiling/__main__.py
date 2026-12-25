@@ -3,8 +3,10 @@
 import argparse
 import asyncio
 import importlib
+import importlib.metadata
 import json
 import os
+import platform
 import re
 import time
 from collections import Counter
@@ -17,12 +19,12 @@ from . import visual_models
 from .cases import cases
 from .inputs import PRESET_CONDITION, prepare
 from .loop import Desk, episode
-from .outcomes import full_summary, live_summary
+from .outcomes import distribution, full_summary, rate
 
 
 def arguments(argv=None):
     p = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    p.add_argument('--arm', required=True, choices=('check', 'preflight', 'text', 'audio', 'live'))
+    p.add_argument('--arm', required=True, choices=('check', 'preflight', 'text', 'audio'))
     p.add_argument('--exclude', type=Path, required=True)
     p.add_argument('--pilot', type=Path, required=True)
     p.add_argument('--recorded', type=Path, action='append', default=[])
@@ -38,18 +40,18 @@ def arguments(argv=None):
     args = p.parse_args(argv)
     if args.arm not in ('check', 'preflight') and not (args.out and args.model and args.model.is_dir() and args.model_version and args.gpu_use):
         p.error('need --out, local --model, --model-version and --gpu-use')
-    if args.arm in ('live', 'audio') and not args.audio:
+    if args.arm == 'audio' and not args.audio:
         p.error('need --audio, not a transcript')
-    if args.preset_index_sha256 is not None and not (args.audio and args.arm in ('check', 'audio', 'live')
+    if args.preset_index_sha256 is not None and not (args.audio and args.arm in ('check', 'audio')
                                                       and re.fullmatch('[0-9a-f]{64}', args.preset_index_sha256)):
-        p.error('need audited --preset-index-sha256 with --audio in check, audio or live')
+        p.error('need audited --preset-index-sha256 with --audio in check or audio')
     if args.arm == 'text' and args.audio:
         p.error('no --audio in text arm')
     if args.adapter and args.arm not in ('text', 'audio'):
         p.error('--adapter is only for full inputs')
     visual_adapter = args.adapter in (visual_models.ADAPTER, visual_models.UI_MATE_ADAPTER)
     visual_revision = any(args.model_version == pin.revision for pin in visual_models.PINS.values())
-    if args.arm in ('text', 'audio', 'live') and (visual_adapter or visual_revision):
+    if args.arm in ('text', 'audio') and (visual_adapter or visual_revision):
         if args.arm != 'text' or not visual_adapter:
             p.error('pinned visual models require --arm text and an explicit visual --adapter')
         try:
@@ -71,9 +73,17 @@ def adapter(name, arm):
     return factory
 
 
-def summarize(rows, *, speech=None):
-    from native_eval.timing import distribution, rate
+def versions():
+    result = {'python': platform.python_version()}
+    for name in ('torch', 'torchaudio', 'transformers', 'minicpmo-utils', 'peft'):
+        try:
+            result[name] = importlib.metadata.version(name)
+        except importlib.metadata.PackageNotFoundError:
+            result[name] = None
+    return result
 
+
+def summarize(rows, *, speech=None):
     result = {}
     for group in ('full', 'single'):
         subset = [r for r in rows if r['group'] == group]
@@ -83,34 +93,13 @@ def summarize(rows, *, speech=None):
                              stop=Counter(r['stop'] for r in subset), wall_s=distribution([r['wall_s'] for r in subset]))
         if speech and speech['source'] == PRESET_CONDITION:
             result[group].update(speech_condition=PRESET_CONDITION, preset_index_sha256=speech['index_sha256'])
-        if 'steps' in subset[0]:
-            steps = [s for r in subset for s in r['steps']]
-            result[group].update(no_legal_output=rate(sum(r['no_legal_output'] for r in subset), len(subset)),
-                                 outputs=Counter(s['kind'] for s in steps), policy_s=distribution([s['policy_s'] for s in steps]),
-                                 tokens=sum(r['new_tokens'] for r in subset))
-            if group == 'full':
-                result[group]['outcomes'] = full_summary(subset)
-        else:
-            result[group]['live_observations'] = live_summary(subset)
+        steps = [s for r in subset for s in r['steps']]
+        result[group].update(no_legal_output=rate(sum(r['no_legal_output'] for r in subset), len(subset)),
+                             outputs=Counter(s['kind'] for s in steps), policy_s=distribution([s['policy_s'] for s in steps]),
+                             tokens=sum(r['new_tokens'] for r in subset))
+        if group == 'full':
+            result[group]['outcomes'] = full_summary(subset)
     return result
-
-
-async def live(ctx, case, out, work):
-    from closed_loop.session import run_episode
-    from native_data.capture import digest
-
-    start = time.perf_counter()
-    row = await run_episode(ctx, case.task, ctx.native.config(), 0, work)
-    row.update(wall_s=time.perf_counter() - start, group='full', timing=ctx.native.last)
-
-    for record in [*row.get('model_calls', []), *(s['native'] for s in row['timing']['steps'])]:
-        if 'raw' in record:
-            record['raw_sha256'] = digest(record.pop('raw').encode())
-    cfg = row['config']
-    row['stop'] = ('deadline' if row['duration_after_speech_s'] >= cfg['max_after_speech'] else
-                   'quiet' if row['commands'] else 'no_response')
-    (out / 'episode.json').write_text(dump(row))
-    return row
 
 
 async def run(args, suite, clips, proof):
@@ -118,7 +107,7 @@ async def run(args, suite, clips, proof):
     from bench.run_scorecard import version
     from closed_loop.session import Context
     from closed_loop.worker import ignore_double_close
-    from .isolation import Desktop, local_ice, verify_browser, worker
+    from .isolation import Desktop, verify_browser, worker
 
     worker()
     info = dict(complete=False, commit=version(), inputs=proof, options=json.loads(json.dumps(vars(args), default=str)),
@@ -129,8 +118,6 @@ async def run(args, suite, clips, proof):
         tmp.write_text(dump(info))
         tmp.replace(args.out / 'run.json')
 
-    if args.arm == 'live':
-        info['local_ice_candidates'] = await local_ice()
     if args.arm != 'preflight':
         args.out.mkdir(parents=True, exist_ok=False)
         save()
@@ -151,23 +138,13 @@ async def run(args, suite, clips, proof):
         if args.arm == 'preflight':
             print(dump(dict(renderer=info['renderer'])), end='')
             return
-        from native_eval.__main__ import versions
         from torch import cuda
 
         info.update(versions=versions(), gpu=cuda.get_device_name())
         start = time.perf_counter()
-        if args.adapter:
-            factory = adapter(args.adapter, args.arm)
-            policy = factory(args.model.resolve())
-            info['audio_supported'] = getattr(factory, 'audio', False) is True
-        else:
-            from native_eval.timing import Live
-            from sd_server.native.backend import NativeBackend
-
-            policy = NativeBackend(str(args.model.resolve()), step_seconds=.2, layout='segments')
-            require(policy.config.layout == 'segments', 'unexpected live layout')
-            info['native_layout'] = policy.config.layout
-            ctx.native = Live(policy, .2)
+        factory = adapter(args.adapter, args.arm)
+        policy = factory(args.model.resolve())
+        info['audio_supported'] = getattr(factory, 'audio', False) is True
         info['load_s'] = time.perf_counter() - start
         for case in suite:
             task = case.task
@@ -177,11 +154,8 @@ async def run(args, suite, clips, proof):
             out.mkdir()
             cuda.reset_peak_memory_stats()
             with TemporaryDirectory() as tmp:
-                if ctx.native:
-                    row = await live(ctx, case, out, Path(tmp))
-                else:
-                    request = task.utterance if args.arm == 'text' else clips[task.utterance]
-                    row = await episode(case, Desk(ctx, task, Path(tmp)), policy, request, out)
+                request = task.utterance if args.arm == 'text' else clips[task.utterance]
+                row = await episode(case, Desk(ctx, task, Path(tmp)), policy, request, out)
             rows.append(row)
             print(task.id, row['stop'], row['success'], flush=True)
             info.setdefault('peak_allocated_bytes', {})[task.id] = cuda.max_memory_allocated()
@@ -206,8 +180,6 @@ def main():
     if args.arm == 'check':
         print(dump(dict(inputs=proof, tasks={c.task.id: c.task.utterance for c in suite})), end='')
         return
-    if args.arm == 'live':
-        suite = [c for c in suite if c.task.level != '1']
     require(not Path(f'/tmp/.X11-unix/X{args.display}').exists(), 'need unused isolated display')
     asyncio.run(run(args, suite, clips, proof))
 

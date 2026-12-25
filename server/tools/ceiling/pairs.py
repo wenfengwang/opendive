@@ -15,7 +15,6 @@ from closed_loop.tasks import Obs
 from native_data.capture import digest
 from native_data.episode import dump, parse
 from native_data.script import SCREEN
-from native_eval.timing import rate
 from route_c import gen
 from sd_server.native import base
 
@@ -23,7 +22,7 @@ from .__main__ import summarize
 from .cases import cases, fingerprint
 from .inputs import LOCK
 from .loop import classify
-from .outcomes import diagnose, full_summary
+from .outcomes import diagnose, full_summary, rate
 from .qwen_omni import _REVISION as OMNI_REVISION
 from .visual_models import ADAPTER as _VISUAL, PINS
 
@@ -93,7 +92,7 @@ def _header(run, suite):
     _check(run['complete'] is True and run['active'] is None and run['ended'] >= run['started']
            and run['renderer'] and run['peak_allocated_bytes'].keys() == run['tasks'].keys(), 'incomplete batch')
     _check(opts['arm'] == 'text' and opts['audio'] is None and opts['preset_index_sha256'] is None
-           and 'speech' not in proof and 'native_layout' not in run and 'local_ice_candidates' not in run, 'expected a text-only arm')
+           and 'speech' not in proof, 'expected a text-only arm')
     _check(proof['suite'] == LOCK and run['tasks'] == {c.task.id: c.task.utterance for c in suite}, 'task suite or request mismatch')
     _check(_sha(proof['exclude']) and isinstance(opts['reserve_voice'], list) and len(proof['recorded']) == len(opts['recorded'])
            and all(p['episodes'] > 0 and _sha(p['sha256']) for p in [proof['pilot'], *proof['recorded']]), 'incomplete evidence of data isolation')
