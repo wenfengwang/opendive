@@ -1,3 +1,4 @@
+import os
 import threading
 import time
 from types import SimpleNamespace
@@ -9,7 +10,7 @@ from desktops.desktop import Result as Delivered
 from desktops.desktop import Screen
 from desktops.episode import lines
 from desktops.voice import Clip, Voice
-from native_eval.__main__ import summary
+from native_eval.__main__ import model, summary
 from native_eval.link import Remote, serve
 from native_eval.play import episode, play
 from PIL import Image
@@ -177,6 +178,49 @@ def test_the_link_passes_everything_on_unchanged(tmp_path):
     remote.link.close()
     working.join(5)
     assert not working.is_alive()
+
+
+def test_one_service_works_for_several_runs_at_once(tmp_path, monkeypatch):
+    from sd_server.native import realtime
+
+    both, addresses, engines, remotes = threading.Barrier(2, timeout=5), [str(tmp_path / "a"), str(tmp_path / "b")], [], {}
+
+    class Session(Scripted):
+        def __init__(self, service, sampling):
+            super().__init__(Reply(speech=f"{len(engines)}"))
+            assert (service, sampling) == ((tmp_path, None, 2), realtime.Sampling(0.5))
+            engines.append(self)
+
+        def step(self, sound, screen=None, result=None, send=None):
+            if sound.any():
+                both.wait()
+            return super().step(sound, screen, result, send)
+
+    monkeypatch.setattr(realtime, "Service", lambda weights, checkpoint, sessions: (weights, checkpoint, sessions))
+    monkeypatch.setattr(realtime, "Engine", Session)
+    working = threading.Thread(target=model, args=(SimpleNamespace(weights=tmp_path, checkpoint=None, realtime=True, temperature=0.5, sockets=addresses),))
+    waiting = [threading.Thread(target=lambda address=address: remotes.update({address: Remote(address)})) for address in addresses]
+    for thread in waiting:
+        thread.start()
+    while not all(map(os.path.exists, addresses)):
+        time.sleep(0.01)
+    working.start()
+    for thread in waiting:
+        thread.join()
+
+    def work(address):
+        remotes[address].start()
+        said[address] = remotes[address].step(np.ones(1600, np.float32), None, None, None).reply.speech
+        remotes[address].link.close()
+
+    said = {}
+    for thread in (runs := [threading.Thread(target=work, args=(address,)) for address in addresses]):
+        thread.start()
+    for thread in runs:
+        thread.join()
+    working.join(5)
+    assert said == {addresses[0]: "0", addresses[1]: "1"} and not working.is_alive()
+    assert all(remote.name.endswith(", temperature 0.5") for remote in remotes.values())
 
 
 def test_the_summary_counts_by_tier_and_names_what_went_wrong():

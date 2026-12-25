@@ -61,6 +61,8 @@ python tools/duplex_bench.py MODEL_DIR VIDEO out.jsonl                          
 
 [`tools/desktops/`](tools/desktops/README.md) runs the tasks of `tools/closed_loop/` for the native model. Each task gets a container of its own, the user speaks in real time, and everything that happens goes into one [event log](../docs/design/event-log.md).
 
+[`tools/osworld/`](tools/osworld/README.md) runs tasks of OSWorld in real applications on an Ubuntu desktop of the same kind. It is for testing only.
+
 ### Tasks for a trained model
 
 `tools/native_eval/` lets a model that [training](../docs/training.md) has exported do these tasks. The model hears the user and sees the screen second by second. What it writes goes to the desktop at once, and a task counts as done if the application's own state says so at the end.
@@ -72,13 +74,15 @@ The desktops and the model are two processes that talk over a socket file. Loadi
 python -m native_eval run runs/first/link runs/first/tasks form_send_en shop_add_en --clips CLIPS
 # The model, in another terminal. It takes up to 28 GB of GPU memory.
 python -m native_eval model "$MODEL_DIR" runs/first/link --checkpoint runs/first/final
+# Or for two runs at once, each with a socket file of its own.
+python -m native_eval model "$MODEL_DIR" runs/a/link runs/b/link --checkpoint runs/first/final --realtime
 ```
 
 - `CLIPS` has the user's lines as speech. The [desktops' README](tools/desktops/README.md#run-a-task-with-a-user-who-speaks) shows how to make them.
 - Without names, all tasks run. A task ends when the model says so or after `--limit` seconds, 120 by default. The same command goes on after a stop.
 - `tasks/` gets a folder for each task with its event log, the screens the model was given and `result.json`.
 - A model that falls behind takes the missed seconds one after the other. `behind` in the result is the longest delay in seconds. On a GPU that also does other work it is higher, and the model may fail for that reason alone.
-- [`native/stream.py`](src/sd_server/native/stream.py) runs the model. It is the reference for what the model sees and writes, and it isn't built for speed. With `--realtime` the [real-time service](../docs/serving.md) runs it instead. That one needs an environment of its own and up to 34 GB.
+- [`native/stream.py`](src/sd_server/native/stream.py) runs the model. It is the reference for what the model sees and writes, and it isn't built for speed. With `--realtime` the [real-time service](../docs/serving.md) runs it instead, for one run or for several at once. It needs an environment of its own, up to 34 GB for the first run and 6 GB for each further one.
 
 ### Closed-loop desktop evaluation
 

@@ -9,7 +9,7 @@ from closed_loop.tasks import TASKS
 from sd_server import eventlog
 
 from . import timing
-from .desktop import build
+from .desktop import IMAGES, build
 from .episode import LIMIT_SECONDS, lines, nothing, reference, run
 from .voice import clip_id, load
 
@@ -56,7 +56,9 @@ def measure_times(args: argparse.Namespace) -> None:
 
 parser = argparse.ArgumentParser(prog="python -m desktops")
 commands = parser.add_subparsers(required=True)
-commands.add_parser("build", help="build the image that every desktop starts from").set_defaults(do=lambda _: build())
+builds = commands.add_parser("build", help="build the image that the desktops start from")
+builds.add_argument("kind", nargs="?", choices=[folder.name for folder in IMAGES.iterdir()], default="desktop", help="ubuntu has real applications, desktop only our own")
+builds.set_defaults(do=lambda args: build(IMAGES / args.kind))
 commands.add_parser("lines", help="print everything the user says in all tasks, as requests for `python -m voices.speak`").set_defaults(do=write_lines)
 runs = commands.add_parser("run", help="run tasks and log every episode")
 runs.add_argument("tasks", nargs="*", help="all tasks if none is named")

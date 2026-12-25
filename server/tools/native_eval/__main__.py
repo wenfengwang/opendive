@@ -10,6 +10,8 @@ import json
 import shutil
 import traceback
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
+from itertools import repeat
 from pathlib import Path
 from typing import Any
 
@@ -21,22 +23,33 @@ def model(args: argparse.Namespace) -> None:
 
     from .link import serve
 
+    if args.temperature and not args.realtime:
+        raise SystemExit("only the real-time service can draw at random")
     if args.realtime:
-        from sd_server.native.realtime import load
-    else:
+        from sd_server.native.realtime import Engine, Sampling, Service
+
+        service = Service(args.weights, args.checkpoint, sessions=len(args.sockets))
+        engines = [Engine(service, args.temperature and Sampling(args.temperature)) for _ in args.sockets]
+    elif len(args.sockets) == 1:
         from sd_server.native.stream import load
 
+        engines = [load(args.weights, args.checkpoint)]
+    else:
+        raise SystemExit("the reference engine works for one run at a time")
     name = MODEL_ID
     if args.checkpoint:
         with open(args.checkpoint / "adapter" / "adapter_model.safetensors", "rb") as weights:
             name += f" + {hashlib.file_digest(weights, 'sha256').hexdigest()[:12]}"
-    engine = load(args.weights, args.checkpoint)
+    if args.temperature:
+        name += f", temperature {args.temperature}"
     # The first steps take longer than all others.
+    engine = engines[0]
     engine.start()
     for _ in range(3):
         engine.step(np.zeros(round(16_000 * engine.codec.settings.unit_seconds), np.float32), Image.new("RGB", (1280, 720)))
     print("ready", flush=True)
-    serve(engine, name, args.socket)
+    with ThreadPoolExecutor(len(engines)) as pool:
+        list(pool.map(serve, engines, repeat(name), args.sockets))
 
 
 def summary(rows: list[dict[str, Any]]) -> str:
@@ -91,11 +104,12 @@ def main() -> None:
     parser = argparse.ArgumentParser(prog="python -m native_eval", description=__doc__)
     commands = parser.add_subparsers(required=True)
 
-    p = commands.add_parser("model", help="load the model and work for a run")
+    p = commands.add_parser("model", help="load the model and work for one run, or with --realtime for several at once")
     p.add_argument("weights", type=Path, help="folder of the base model")
-    p.add_argument("socket", help="the socket file that the run has made")
+    p.add_argument("sockets", nargs="+", metavar="socket", help="the socket file that a run has made")
     p.add_argument("--checkpoint", type=Path, help="what training exported. Without it, the base model works untrained")
     p.add_argument("--realtime", action="store_true", help="work with the real-time service instead of the reference engine. It needs SGLang-Omni 0.3.0")
+    p.add_argument("--temperature", type=float, help="draw at random what to do and what to say, so that a task goes differently each time. For practice, never for a score")
     p.set_defaults(do=model)
 
     p = commands.add_parser("run", help="do tasks and check them. The same command goes on where it was stopped")
