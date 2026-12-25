@@ -18,9 +18,9 @@ from native_contrast import ROUTES
 from native_contrast_cases import fingerprint as step_signature
 from native_data.episode import dump, require
 from native_data.isolation import Boundary
+from native_data.recordings import fingerprint
 from native_head_fit import optimize, roundtrip
 from native_head_replay_stats import metrics, wait_control
-from native_train.data import fingerprint
 from sd_server.native.base import load_base
 from sd_server.native.layout import WAIT, check_target
 from sd_server.native.minicpm_encoder import MiniCPMEncoder

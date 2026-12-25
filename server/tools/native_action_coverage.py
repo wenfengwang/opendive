@@ -16,7 +16,6 @@ from native_data.episode import dump, require, rows
 from native_data.isolation import Boundary
 from native_data.overlap import activity, intervals
 from native_head_stats import fraction
-from native_train.metrics import category
 
 
 def inspect_episode(ep: Episode):
@@ -37,7 +36,7 @@ def inspect_episode(ep: Episode):
             loss[slot] += int(enabled)
         if target.kind == 'wait':
             continue
-        if first_command is None and category(target.line) == 'command':
+        if first_command is None and not target.line.startswith('say '):
             first_command = step['i']
         actions.append(dict(i=step['i'], cutoff_ms=round(step['t1'] * 1000), kind=target.kind,
                             verb=target.line.partition(' ')[0], xy=target.codes[1:] or None,
