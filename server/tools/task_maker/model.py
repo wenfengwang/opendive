@@ -6,6 +6,9 @@ import socket
 from pathlib import Path
 from typing import Any
 
+WRITER = {"name": "Qwen/Qwen3.6-35B-A3B-FP8", "version": "c653bba46dfa06e9658dcc0b0dc87fe4685f14a2", "license": "Apache-2.0"}
+READER = {"name": "google/gemma-4-12B-it-qat-w4a16-ct", "version": "1d2c2d7f2466070e69d6fb3fd5ce9a7d75f2f6ee", "license": "Apache-2.0"}
+
 
 class Unfinished(Exception):
     pass

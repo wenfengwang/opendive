@@ -31,6 +31,8 @@ INITIALS = "AABBCCDDEEFFGGHHIIJJKKLLMMNNOOPPRRSSTTUVWYZ"
 KINDS = [("headphones", "headphones", "耳机"), ("blender", "blender", "搅拌机"), ("kettle", "kettle", "水壶"), ("lamp", "lamp", "台灯"), ("shoe", "shoes", "鞋"),
          ("cable", "cable", "充电线"), ("coffee", "coffee", "咖啡"), ("phonedev", "phone case", "手机壳"), ("mouse", "mouse", "鼠标"), ("bag", "backpack", "背包"), ("watch", "watch", "手表"),
          ("speaker", "speaker", "音箱"), ("keyboard", "keyboard", "键盘"), ("camera", "camera", "相机"), ("monitor", "monitor", "显示器"), ("battery", "power bank", "充电宝"), ("box", "storage box", "收纳盒")]
+SCENES = ("beach", "mountain", "forest", "lake", "city", "bridge", "house", "garden", "snow", "desert", "boat", "bike", "car", "train", "plane", "cat", "dog", "bird", "fish", "flower",
+          "cake", "pizza", "coffee", "fruit", "book", "guitar", "ball", "balloons", "umbrella", "tent", "fireworks", "tree")
 PAINT = ["#1a73e8", "#0b8043", "#8e24aa", "#e37400", "#039be5", "#d50000", "#00897b", "#6d4c41", "#5e35b1", "#455a64", "#c62828", "#2e7d32", "#ad1457", "#37474f"]
 CALENDARS = {"en": {"work": "Work", "personal": "Personal", "birthdays": "Birthdays", "holidays": "Holidays"}, "zh": {"work": "工作", "personal": "个人", "birthdays": "生日", "holidays": "节假日"}}
 TIRED = {"en": ["Aura", "Lumina", "Volt", "Flux", "Nexus", "Zenith", "Vertex", "Apex", "Nova", "Pulse"], "zh": ["云迹", "星野", "极简", "晨光", "拾光", "悦享", "光年", "山野", "云端", "森系"]}
@@ -535,6 +537,27 @@ class Maker:
                                       "subject": m["subject"], "body": m["body"]} for i, m in enumerate(got["mails"], 1)]
         talk["incoming"] = [{"id": f"in_{i}", "conv": c["id"], "from": p["id"], "text": t["text"]} for i, ((c, p), t) in enumerate(zip(slots, got["texts"]), 1)]
 
+    def photos(self, who: dict[str, str]) -> World:
+        """A photo library. Some photos are not in the album yet that they belong to."""
+        lang, rng = self.lang, random.Random(f"{self.name} photos")
+        schema = record(albums=listed(text(24, 2), 5), photos=listed(record(scene={"enum": [*SCENES]}, title=text(40, 2), album={"type": "integer", "minimum": 1, "maximum": 5}), 20))
+
+        def accept(out: World) -> World:
+            different(out["albums"], "albums")
+            different([p["title"] for p in out["photos"]], "titles of photos")
+            for t in [*out["albums"], *(p["title"] for p in out["photos"])]:
+                if re.search(r"\d", plain(t, lang, 40, "title")):
+                    raise Bad(f"a number in {t}")
+            if len({p["album"] for p in out["photos"]}) < 4 or len({p["scene"] for p in out["photos"]}) < 10:
+                raise Bad("the same album or the same scene too often")
+            return out
+
+        got = self.ask("photos", schema, accept, scenes=", ".join(SCENES), interests=self.life["interests"], **who)
+        loose = rng.sample(range(20), 9)
+        days = sorted(rng.sample(range(2, 420), 20))
+        made = [{"id": f"ph{i:02d}", "scene": p["scene"], "title": p["title"].strip(), "date": self.date(-days[i]), "albums": [] if i in loose else [f"al{p['album']}"]} for i, p in enumerate(got["photos"])]
+        return {"albums": [{"id": f"al{i}", "name": n.strip()} for i, n in enumerate(got["albums"], 1)], "photos": made, "belongs": {f"ph{i:02d}": f"al{got['photos'][i]['album']}" for i in loose}}
+
     def world(self) -> World:
         rng = self.rng
         cast = self.cast()
@@ -579,6 +602,7 @@ class Maker:
                       "writer": self.model.name, "reader": self.reader.name, "tries": self.tries},
         }
         self.arriving(made)
+        made["photos"] = self.photos(self.about(cast))
         return made
 
 

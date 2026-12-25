@@ -4,6 +4,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from sd_server.native.session_file import Source
 
 TOOLS = Path(__file__).parents[1] / "tools"
 sys.path.insert(0, str(TOOLS))
@@ -154,7 +155,7 @@ def test_a_drag_names_its_end_and_is_over_when_the_button_is_up(world):
 def test_what_arrives_by_itself_is_left_to_whoever_runs_the_task(world):
     row = task(world, MUTE) | {"contents": world.name, "lang": world.lang, "start": {"app": "mail"}, "request": "x"}
     query = build(row, world.folder.parent).app.query
-    assert not any(f"{name}=" in query for name in ("newmail", "chatin", "updnote", "popat")) and "now=2026-12-16T09%3A41" in query
+    assert not any(f"{name}=" in query for name in ("newmail", "chatin", "updnote", "popat", "dealend")) and "now=2026-12-16T09%3A41" in query
 
 
 @pytest.mark.parametrize("n, en, zh", [(0, "zero", "零"), (12, "twelve", "十二"), (30, "thirty", "三十"), (105, "one hundred five", "一百零五"), (2450, "two thousand four hundred fifty", "两千四百五十")])
@@ -187,6 +188,7 @@ def test_the_list_has_the_wanted_lengths_and_keeps_the_exam_apart(tmp_path):
     keep.keep([tmp_path / "tasks.jsonl"], [tmp_path / "played.jsonl"], tmp_path / "out.jsonl", {"exam"})
     out = [json.loads(line) for line in (tmp_path / "out.jsonl").read_text().splitlines()]
     assert {(r["use"], r["contents"]) for r in out} == {("training", "some"), ("exam", "exam")} and all(r.keys() == {*keep.FIELDS} for r in out)
+    assert all({s["item"] for s in r["sources"]} == {r["id"], r["contents"]} and [Source(**s) for s in r["sources"]] for r in out)
     assert not {r["id"] for r in out} & ({r["id"] for r in played if r["problem"]} | {"again"})
     for use in ("training", "exam"):
         lengths = [keep.length(r) for r in out if r["use"] == use]

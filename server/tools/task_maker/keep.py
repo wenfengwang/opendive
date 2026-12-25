@@ -16,18 +16,24 @@ from closed_loop.tasks import TASKS
 from closed_loop.tasks_world.core import tok
 from task_pool import pool
 
+from .model import READER, WRITER
 from .tasks import Row
 
 # The share of the tasks with up to so many steps.
 SHARES = [(1, 0.2), (3, 0.4), (10, 0.35), (99, 0.05)]
 CLOSE = 0.5
-FIELDS = ("id", "use", "contents", "lang", "apps", "kinds", "steps", "start", "changes", "goal", "renamed", "request")
+FIELDS = ("id", "use", "contents", "lang", "apps", "kinds", "steps", "start", "changes", "goal", "renamed", "request", "sources")
 
 
 def steps(actions: list[Row]) -> int:
     """How many actions a model needs for the same. It writes a drag as one action, which is three commands here."""
     kinds = [a["command"]["type"].split(".")[1] for a in actions]
     return len(kinds) - 2 * kinds.count("drag")
+
+
+def sources(row: Row) -> list[Row]:
+    """The models that wrote and checked the contents and the request, listed as a session file lists them."""
+    return [model | {"item": item} for item in (row["contents"], row["id"]) for model in (WRITER, READER)]
 
 
 def length(row: Row) -> int:
@@ -75,7 +81,7 @@ def keep(tasks: list[Path], played: list[Path], out: Path, exam: set[str]) -> No
             lost[why] += 1
             continue
         said.add(key)
-        rows.append(row | {"steps": steps(run["actions"]), "use": "exam" if row["contents"] in exam else "training"})
+        rows.append(row | {"steps": steps(run["actions"]), "use": "exam" if row["contents"] in exam else "training", "sources": sources(row)})
     rng = random.Random(len(rows))
     kept = [r for use in ("training", "exam") for r in chosen([r for r in rows if r["use"] == use], rng)]
     out.write_text("".join(json.dumps({k: r[k] for k in FIELDS}, ensure_ascii=False) + "\n" for r in sorted(kept, key=lambda r: r["id"])), encoding="utf-8")

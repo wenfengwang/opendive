@@ -123,6 +123,6 @@ def world(folder: Path) -> tuple[World, Facts]:
 def build(row: Row, worlds: Path) -> Task:
     folder = worlds / row["contents"]
     w, start = world(folder)
-    app = WebApp(PAGE, urlencode({"lang": row["lang"], "apps": ",".join(APPS), "now": w.now.strftime("%Y-%m-%dT%H:%M"), "dealend": "0", **row["start"]}), str(folder))
+    app = WebApp(PAGE, urlencode({"lang": row["lang"], "apps": ",".join(APPS), "now": w.now.strftime("%Y-%m-%dT%H:%M"), **row["start"]}), str(folder))
     return Task(row["id"], "+".join(c["op"] for c in row["changes"]), row["lang"], "made", row.get("request", ""), app,
                 lambda o: not held(o) and not wrong(row["goal"], start, facts(o.state)), guarded(lambda o: step(w, row, start, o)[:1]))

@@ -90,6 +90,11 @@ arriving = """While {me}, {about}, works at the computer, new mail and new messa
 (up to 8 words) and `body` (1 to 3 sentences). These have written already: {senders}.
 `texts`, one per number and in this order: `who` sends it, and the `text`, one message of 2 to 18 words that starts something new, the way that person types.
 {slots}"""
+photos = """The photo library of {me}, {about}. In private: {interests}. Today is {today}.
+
+`albums`: the names of 5 albums, 1 to 3 words each, such as a trip, a hobby, a pet, a person or an occasion.
+`photos`: 20 photos. `scene` is what the photo shows, one of: {scenes}. `title` is what {first} calls it: 2 to 5 words that fit the scene, all different, without digits. `album` is the \
+number (1 to 5) of the album where it belongs."""
 message_in = "{n}. {who}, to everybody in the channel {name} ({topic})"
 message_to = "{n}. {who}, only to the person at the computer"
 
@@ -208,6 +213,10 @@ arriving = """{me}（{about}）正在用电脑，这时候来了新邮件和新�
 `body`（1 到 3 句）。这些已经来过信：{senders}。
 `texts`：每个编号一条，顺序不变：`who` 是发的人，`text` 是一条 4 到 30 个字、另起话题的消息，像他平时打字那样。
 {slots}"""
+photos = """{me}（{about}）的照片库。业余：{interests}。今天是{today}。
+
+`albums`：5 个相册的名字，每个 2 到 6 个字，例如一次旅行、一个爱好、一只宠物、一个人、一次活动。
+`photos`：20 张照片。`scene` 是照片里拍的东西，只能从这些里选：{scenes}。`title` 是{first}给照片起的名字，3 到 10 个字，和拍的东西对得上，互不相同，不用数字。`album` 是它该放进第几个相册（1 到 5）。"""
 message_in = "{n}. {who}，发在频道“{name}”（{topic}）里，给所有人"
 message_to = "{n}. {who}，只发给用电脑的人"
 

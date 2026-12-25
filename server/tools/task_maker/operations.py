@@ -229,8 +229,7 @@ class MailFile(Operation):
         return 2 + 2 * w.far_down(mail)
 
     def note(self, w, mail):
-        name = w.mails[mail]["attachments"][0]["name"]
-        return w.say(f"the file {name} that came with {w.mail(mail)} is open", f"{w.mail(mail)}附带的文件 {name} 打开着")
+        return w.say(f"the file that came with {w.mail(mail)} is open", f"{w.mail(mail)}附带的文件打开着")
 
 
 class EventNew(Operation):
