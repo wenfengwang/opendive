@@ -30,6 +30,13 @@ class Desktop:
         self._grabber = None
 
     def start(self) -> None:
+        self.start_screen()
+        self._procs["wm"] = subprocess.Popen(["openbox"], env=self.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        time.sleep(0.5)
+        if shutil.which("xsetroot"):
+            subprocess.run(["xsetroot", "-solid", "#3b4252"], env=self.env, capture_output=True)
+
+    def start_screen(self) -> None:
         self._procs["xvfb"] = subprocess.Popen(
             ["Xvfb", self.display, "-screen", "0", f"{self.size[0]}x{self.size[1]}x24", "-nolisten", "tcp"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         for _ in range(100):
@@ -38,10 +45,6 @@ class Desktop:
             time.sleep(0.1)
         else:
             raise RuntimeError("Xvfb did not start")
-        self._procs["wm"] = subprocess.Popen(["openbox"], env=self.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        time.sleep(0.5)
-        if shutil.which("xsetroot"):
-            subprocess.run(["xsetroot", "-solid", "#3b4252"], env=self.env, capture_output=True)
 
     def stop(self) -> None:
         self.kill_apps()

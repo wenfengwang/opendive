@@ -173,8 +173,14 @@ def run(task: Task, agent: Agent, path: str | Path, *, clips: Mapping[str, Clip]
 
     `facts` is as for a desktop.
     """
+    with Desktop(opened(task), facts) as desktop:
+        return task.done(play(task, desktop, agent, path, clips=clips, limit=limit))
+
+
+def play(task: Task, desktop: Desktop, agent: Agent, path: str | Path, *, clips: Mapping[str, Clip] | None = None, limit: float = LIMIT_SECONDS) -> Obs:
+    """The same on a desktop that is already open. Returns the state it ends with."""
     over = threading.Event()
-    with Desktop(opened(task), facts) as desktop, ThreadPoolExecutor(2) as pool:
+    with ThreadPoolExecutor(2) as pool:
         log = desktop.record(path, episode=Path(path).stem, task=task.id, agent=agent.__name__)
         voice = Voice()
         user = User(task, desktop, voice, clips, log, over)
@@ -189,4 +195,4 @@ def run(task: Task, agent: Agent, path: str | Path, *, clips: Mapping[str, Clip]
         working.result()
         desktop.cancel()
         time.sleep(SETTLE_SECONDS)
-        return task.done(desktop.end("finished" if finished else "limit"))
+        return desktop.end("finished" if finished else "limit")

@@ -1,0 +1,6 @@
+{
+  "libreoffice_calc/1e8df695": "Add a new column named Profit right next to the COGS column, and calculate the profit for each week by subtracting COGS from Sales in that column.",
+  "libreoffice_calc/3aaa4e37": "Could you help me to export the current sheet to a C S V file? Export the contents just as they are shown on the screen. Just keep the other options untouched. A default C S V format is OK. The C S V should share the file name with the original spreadsheet.",
+  "libreoffice_calc/4188d3a4": "Help me freeze the range A one to B one on this sheet, to keep the headers always visible.",
+  "libreoffice_calc/6e99a1ad": "Help me format the column spent by keeping two decimal points."
+}

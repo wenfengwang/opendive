@@ -1,0 +1,8 @@
+FROM docker.io/library/python@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2
+
+COPY requirements.txt /tmp/
+RUN grep ^setuptools= /tmp/requirements.txt > /tmp/first.txt \
+ && pip install --no-cache-dir --no-deps --require-hashes -r /tmp/first.txt \
+ && pip install --no-cache-dir --no-deps --require-hashes --no-build-isolation -r /tmp/requirements.txt
+
+ENV HOME=/tmp NUMBA_CACHE_DIR=/tmp/numba MPLCONFIGDIR=/tmp/matplotlib PYTHONDONTWRITEBYTECODE=1

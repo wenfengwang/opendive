@@ -21,13 +21,13 @@ from urllib.parse import parse_qs
 
 import numpy as np
 from closed_loop import world
-from closed_loop.apps import App, WebApp
+from closed_loop.apps import App, Ubuntu, WebApp
 from closed_loop.tasks import Obs, to_obs
 from sd_server.eventlog import Recorder
 
 TOOLS = Path(__file__).parents[1]
-CONTAINERFILE = Path(__file__).parent / "Containerfile"
-VISIBLE = ("desktops/__init__.py", "desktops/hands.py", "desktops/inside.py", "desktops/isolation.py", "closed_loop/__init__.py",
+IMAGES = Path(__file__).parent / "images"
+VISIBLE = ("desktops/__init__.py", "desktops/hands.py", "desktops/inside.py", "desktops/isolation.py", "desktops/ubuntu.py", "closed_loop/__init__.py",
            "closed_loop/apps.py", "closed_loop/desktop.py", "closed_loop/executor.py", "closed_loop/world.py", "closed_loop/static")
 ISOLATION = ("--network=none", "--cap-drop=all", "--security-opt=no-new-privileges", "--read-only", "--user=1000:1000")
 LIMITS = ("--pids-limit", "1024", "--memory", "4g", "--cpus", "4", "--shm-size", "1g")
@@ -37,8 +37,10 @@ STOP_SECONDS = 10.0
 ERR_SECONDS = 0.02
 
 
-def image() -> str:
-    return f"localhost/opendive-desktop:{hashlib.sha256(CONTAINERFILE.read_bytes()).hexdigest()[:12]}"
+def image(folder: Path) -> str:
+    """The name changes with every file the image is made from, so nothing starts from an outdated one."""
+    files = sorted(file for file in folder.rglob("*") if file.is_file())
+    return f"localhost/opendive-{folder.name}:{hashlib.sha256(b''.join(file.read_bytes() for file in files)).hexdigest()[:12]}"
 
 
 def podman(*args: str, connection: int | None = None, **options: Any) -> subprocess.Popen:
@@ -50,10 +52,9 @@ def podman(*args: str, connection: int | None = None, **options: Any) -> subproc
     return subprocess.Popen(command, env={"XDG_RUNTIME_DIR": f"/run/user/{os.getuid()}", **os.environ}, **options)
 
 
-def build() -> None:
-    with tempfile.TemporaryDirectory() as empty:
-        if podman("build", "-t", image(), "-f", str(CONTAINERFILE), empty).wait():
-            raise SystemExit("the image could not be built")
+def build(folder: Path) -> None:
+    if podman("build", "-t", image(folder), str(folder)).wait():
+        raise SystemExit("the image could not be built")
 
 
 @dataclass(frozen=True)
@@ -123,12 +124,17 @@ class Desktop:
         self.name = f"opendive-desktop-{secrets.token_hex(4)}"
         self._stderr = tempfile.TemporaryFile()
         self._socket, theirs = socket.socketpair()
-        mounts = [arg for name in VISIBLE for arg in ("-v", f"{TOOLS / name}:/tools/{name}:ro")]
+        folders = [(TOOLS / name, f"/tools/{name}") for name in VISIBLE]
         if isinstance(self.app, WebApp) and self.app.data:
-            mounts += ["-v", f"{self.app.data}:/tools/closed_loop/static/world/data:ro"]
+            folders += [(self.app.data, "/tools/closed_loop/static/world/data")]
+        kind, writable = "desktop", ("/tmp", "/user")
+        if isinstance(self.app, Ubuntu):
+            kind, writable = "ubuntu", ("/tmp", "/home", "/run/user")
+            folders += self.app.folders
+        mounts = [arg for here, there in folders for arg in ("-v", f"{here}:{there}:ro")]
+        mounts += [arg for place in writable for arg in ("--tmpfs", f"{place}:rw,size=1g,mode=1777")]
         run = ["run", "--rm", "--pull", "never", "--name", self.name, "--hostname", "desktop", *ISOLATION, *LIMITS,
-               "--tmpfs", "/tmp:rw,size=1g,mode=1777", "--tmpfs", "/user:rw,size=1g,mode=1777", "--log-driver", "none", "--preserve-fds=1", *mounts,
-               image(), "python3", "-I", "-c", "import sys; sys.path.insert(0, '/tools'); from desktops.inside import main; main()"]
+               "--log-driver", "none", "--preserve-fds=1", *mounts, image(IMAGES / kind), "python3", "-I", "-c", "import sys; sys.path.insert(0, '/tools'); from desktops.inside import main; main()"]
         self._process = podman(*run, connection=theirs.fileno(), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=self._stderr)
         theirs.close()
         self._reader = threading.Thread(target=self._read, daemon=True)
