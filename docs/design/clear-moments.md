@@ -46,11 +46,11 @@ Some things only count from the moment the user says them. A step that was clear
 - A change of mind: "no, Tuesday". Saying something other than what the history made clear is one too.
 - A hold or a stop: "don't send it yet".
 - A condition or a different order: "if it is after five", "but first save it".
-- An exception to something the user has already moved on from.
+- An exception to something the user has already moved on from. In Mandarin, also 以外的 right after a name: 把耳机以外的都… ("everything but the headphones").
 
 ## Where the mark goes
 
-A step is clear once everything in it is settled: the action, what it acts on, and any value. In Mandarin the action often comes later, so after 把标题 it is still open.
+A step is clear once everything in it is settled: the action, what it acts on, and any value. In Mandarin the action often comes later, so after 把标题 it is still open, unless the screen or the history leaves only one thing to do.
 
 **Before its own words**, if the history settles them. The mark goes on the word that leaves nothing else open, such as "to" in "Change the title to…".
 
@@ -79,6 +79,7 @@ A step is clear once everything in it is settled: the action, what it acts on, a
 | "Open the report and…" | A report and a report folder | Open the report | Yes |
 | "Set the alarm for seven…" | An alarm | Set it to 7:00 | No, "thirty" could follow |
 | 给小王发… | An email app, with 小王 and 小王的经理 as contacts | Open an email to 小王 | Yes, since 发 |
+| 把蓝牙… | One Bluetooth switch, turned off | Turn it on | Yes, nothing else can be done with it |
 | 把 PDF… | Three PDFs | Select them | No, the action is still open |
 | 选中 PDF 然后… | Three PDFs | Select them | Yes, since 然后 |
 | "Delete the old photos and…" | Photos from several years | Delete the old ones | No, not before the end |
