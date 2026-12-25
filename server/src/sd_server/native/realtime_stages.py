@@ -38,7 +38,7 @@ from sglang_omni.scheduling.sglang_backend.request_data import EmbeddingSpan
 
 from .format import AUDIO_SLOT, UNIT_END, VIEW_SLOT, Action, Codec, ContextFull, History, Result, Settings, Span, Unit, Writer, action_to_json
 from .realtime import Feed, drop_oldest, within_point
-from .screens import Tiler
+from .screens import Memory, Tiler
 
 ENGINE = "0.3.0"
 ROOM = 1024
@@ -47,10 +47,17 @@ ROOM = 1024
 @dataclass(kw_only=True)
 class Senses(MiniCPMOPerceptionState):
     tiler: Tiler
+    memory: Memory = field(default_factory=Memory)
 
     def prepare_image(self, picture: dict[str, Any]) -> PreparedImageFeatures:
-        tiles, shapes = self.tiler(tuple(picture["size"]), picture["pixels"], self.max_slice_nums)
-        return PreparedImageFeatures(pixel_values=tiles, tgt_sizes=shapes)
+        views, shapes = self.tiler(tuple(picture["size"]), picture["pixels"], self.max_slice_nums)
+        return PreparedImageFeatures(pixel_values=views, tgt_sizes=shapes)
+
+    def encode_images(self, screens: tuple[PreparedImageFeatures, ...]) -> tuple[torch.Tensor, ...]:
+        def encode(views: list[torch.Tensor], shapes: torch.Tensor) -> torch.Tensor:
+            return super(Senses, self).encode_images((PreparedImageFeatures(pixel_values=views, tgt_sizes=shapes),))[0]
+
+        return tuple(self.memory(screen.pixel_values, screen.tgt_sizes, encode) for screen in screens)
 
 
 class Perception(native_stages.PerceptionHooks):
