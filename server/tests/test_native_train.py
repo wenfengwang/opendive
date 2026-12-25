@@ -38,7 +38,7 @@ def test_the_learning_rate_rises_then_falls_to_the_floor():
 
 
 def test_the_log_counts_each_learned_token_in_its_group():
-    codec = Codec(ByteTokenizer(), Settings(max_think=200, max_action=200, max_speech=100))
+    codec = Codec(ByteTokenizer(), Settings(max_output=400, max_speech=100))
     session = next(read(EXAMPLES / "train.jsonl"))
     spans, labels = write_session(session, EXAMPLES, codec, lambda path: ((path.name,), ("tile",)))
     text = defaultdict(list)

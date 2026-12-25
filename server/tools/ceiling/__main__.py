@@ -3,8 +3,10 @@
 import argparse
 import asyncio
 import importlib
+import importlib.metadata
 import json
 import os
+import platform
 import re
 import time
 from collections import Counter
@@ -69,6 +71,16 @@ def adapter(name, arm):
     if arm == 'audio' and getattr(factory, 'audio', False) is not True:
         raise ValueError('audio not applicable to this adapter')
     return factory
+
+
+def versions():
+    result = {'python': platform.python_version()}
+    for name in ('torch', 'torchaudio', 'transformers', 'minicpmo-utils', 'peft'):
+        try:
+            result[name] = importlib.metadata.version(name)
+        except importlib.metadata.PackageNotFoundError:
+            result[name] = None
+    return result
 
 
 def summarize(rows, *, speech=None):
@@ -151,7 +163,6 @@ async def run(args, suite, clips, proof):
         if args.arm == 'preflight':
             print(dump(dict(renderer=info['renderer'])), end='')
             return
-        from native_eval.__main__ import versions
         from torch import cuda
 
         info.update(versions=versions(), gpu=cuda.get_device_name())

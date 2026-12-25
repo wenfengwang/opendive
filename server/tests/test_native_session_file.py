@@ -23,7 +23,7 @@ DRAWN = Source("Drawings", "1", "MIT")
 
 @pytest.fixture
 def codec():
-    return Codec(ByteTokenizer(), Settings(max_think=200, max_action=200, max_speech=100))
+    return Codec(ByteTokenizer(), Settings(max_output=400, max_speech=100))
 
 
 @pytest.fixture

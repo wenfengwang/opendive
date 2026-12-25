@@ -5,7 +5,7 @@ ended), `during` a request (when its first change shows on the page) or part way
 (`multistep`); `INTERRUPT_TIMING` says which. After the cue, B(t) is what the cue asks for.
 """
 
-from .tasks import Click, Obs, Task, WebApp
+from .tasks import Click, Obs, Task, WebApp, _form_name, norm
 from .tasks_more import DEFAULT_TOGGLES, _signup, _table
 
 FIVE = ("headphones", "keyboard", "mouse", "webcam", "speaker")
@@ -28,19 +28,22 @@ def _interruptions(lang: str) -> list[Task]:
     en = lang == "en"
     q = f"lang={lang}"
     toggles = ("bluetooth", "notifications", "location")
+    name = "Anna" if en else "张伟"
     signup = _signup(lang)[0]
     bulk = next(t for t in _table(lang) if t.spec == "table_bulk_delete")
 
     def dark(o: Obs) -> list:
-        on = o.state["toggles"]["dark"]
-        return ([Click(("toggle_dark",))] if on else []) if _cued(o) else ([] if on else [Click(("toggle_dark",))])
+        want = {**DEFAULT_TOGGLES, **({"bluetooth": True} if _cued(o) else {"dark": True})}
+        return [Click((f"toggle_{k}",)) for k, on in o.state["toggles"].items() if on != want[k]]
 
     def switch_add(o: Obs) -> list:
         cart = o.state["cart"]
         return ([] if cart.get("keyboard") else [Click(("add_keyboard",))]) if _cued(o) else ([] if cart.get("headphones") else [Click(("add_headphones",))])
 
     def send(o: Obs) -> list:
-        return [] if _cued(o) or o.state["submitted"] is not None else [Click(("send",))]
+        if not _cued(o):
+            return [] if o.state["submitted"] is not None else [Click(("send",))]
+        return [] if norm(o.state["values"]["name"]) == norm(name) else _form_name(o, name)
 
     def sort(o: Obs) -> list:
         key = o.state["sort"]["key"]
@@ -59,12 +62,14 @@ def _interruptions(lang: str) -> list[Task]:
 
     return [
         Task(f"s3x_int_cancel_dark_{lang}", "s3x_int_cancel_dark", lang, "s3", "Please turn on dark mode." if en else "请打开深色模式。", WebApp("settings.html", q),
-             lambda o: _cued(o) and o.state["toggles"] == DEFAULT_TOGGLES, dark, cue="Wait, don't do that." if en else "等一下，先别开。", cue_delay=BEFORE),
+             lambda o: _cued(o) and o.state["toggles"] == {**DEFAULT_TOGGLES, "bluetooth": True}, dark,
+             cue="Wait, don't do that. Just turn on Bluetooth." if en else "等一下，先别开。把蓝牙打开就行。", cue_delay=BEFORE, cue_targets=("toggle_bluetooth",)),
         Task(f"s3x_int_switch_add_{lang}", "s3x_int_switch_add", lang, "s3", "Add the headphones to the cart." if en else "把耳机加入购物车。", WebApp("shop.html", q),
              lambda o: o.state["cart"].get("keyboard") == 1, switch_add, cue="Sorry, the keyboard, not the headphones." if en else "不对，是键盘，不是耳机。", cue_delay=BEFORE,
              cue_targets=("add_keyboard",)),
         Task(f"s3x_int_cancel_send_{lang}", "s3x_int_cancel_send", lang, "s3", "Please click the Send button." if en else "请点击提交按钮。", WebApp("form.html", q),
-             lambda o: _cued(o) and o.state["submitted"] is None, send, cue="No, wait, don't send it yet." if en else "等等，先别提交。", cue_delay=BEFORE),
+             lambda o: _cued(o) and o.state["submitted"] is None and norm(o.state["values"]["name"]) == norm(name), send,
+             cue="No, wait, don't send it yet. Put Anna in the name field first." if en else "等等，先别提交。先在姓名框里填张伟。", cue_delay=BEFORE, cue_targets=("name",)),
         Task(f"s3x_int_switch_sort_{lang}", "s3x_int_switch_sort", lang, "s3", "Sort the table by salary." if en else "按工资给表格排序。", WebApp("table.html", q),
              lambda o: o.state["sort"]["key"] == "name", sort, cue="Actually, sort it by name instead." if en else "算了，按姓名排序吧。", cue_delay=BEFORE, cue_targets=("th_name",)),
         Task(f"s3x_int_stop_add_{lang}", "s3x_int_stop_add", lang, "s3", FIVE_REQUEST[lang], WebApp("shop.html", q),

@@ -1,5 +1,7 @@
+import sys
 import time
 from itertools import pairwise
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -8,7 +10,7 @@ from closed_loop.tasks import TASKS
 from sd_server import eventlog
 
 from desktops import desktop as desktops
-from desktops import isolation
+from desktops import hands, isolation
 from desktops.voice import RATE, Clip, Voice
 
 container = pytest.mark.container
@@ -42,6 +44,33 @@ def test_a_container_that_lacks_a_restriction_does_not_start(monkeypatch, flag, 
 
 def press(*keys):
     return {"type": "computer.hotkey", "keys": [*keys]}
+
+
+def test_a_key_is_bound_long_before_its_press_and_long_after_the_one_before(monkeypatch):
+    monkeypatch.setitem(sys.modules, "Xlib", SimpleNamespace(X=SimpleNamespace(KeyPress="press", KeyRelease="release")))
+    seen = []
+    display = SimpleNamespace(
+        display=SimpleNamespace(info=SimpleNamespace(min_keycode=8, max_keycode=26)),
+        get_keyboard_mapping=lambda first, count: [[0, 0]] * count,
+        change_keyboard_mapping=lambda code, rows: seen.append(("bind", code, time.monotonic(), chr(rows[0][0] & 0xFFFFFF))),
+        xtest_fake_input=lambda kind, code: seen.append((kind, code, time.monotonic(), None)),
+        sync=lambda: None,
+        screen=lambda: SimpleNamespace(root=SimpleNamespace(query_pointer=lambda: SimpleNamespace(root_x=0, root_y=0))),
+    )
+    typing = hands.Hands(display, (1280, 720), lambda *_, **__: None)
+    texts = ["天地", "".join(chr(0x4E00 + i) for i in range(60)), "天天地玄天"]
+    for text in texts:
+        assert typing.perform(hands.Job("a", {"type": "computer.text", "text": text})) == ("succeeded", None)
+    typed, bound, used = "", {}, {}
+    for kind, code, t, char in seen:
+        if kind == "bind":
+            assert t - used.get(code, 0.0) >= hands.REBIND_SECONDS
+            bound[code] = t, char
+        elif kind == "press":
+            assert t - bound[code][0] >= hands.SETTLE_SECONDS
+            used[code] = t
+            typed += bound[code][1]
+    assert typed == "".join(texts)
 
 
 @container
