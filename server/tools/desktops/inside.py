@@ -138,10 +138,11 @@ class World(world.World):
     def record(self, sid: str, snap: world.Snapshot) -> None:
         with self._lock:
             last = self.history[sid][-1] if self.history[sid] else None
-            if last and snap.t < last.t:
-                return
             unseen = self.look + (self.clock.longest_wait() + MILLISECOND if snap.geom else snap.err)
-            err = min(unseen, snap.t - last.t) if snap.geom and last else snap.err or unseen
+            if last:
+                # A page knows the time only to the millisecond, and a log is read in the order of its times.
+                snap.t = max(snap.t, last.t)
+            err = min(unseen, max(snap.t - last.t, MILLISECOND)) if snap.geom and last else snap.err or unseen
             self.history[sid] = [snap]
             self.channel.send({"state": snap.state, "t": snap.t, "err": err, "unseen": unseen, "rects": snap.rects, "geom": snap.geom, "vt": snap.vt})
 

@@ -156,6 +156,7 @@ class Desktop:
             self._process.wait()
         self._reader.join()
         self._socket.close()
+        self._stderr.close()
 
     def screen(self) -> Screen:
         """The screen as it is now, with the pointer."""
