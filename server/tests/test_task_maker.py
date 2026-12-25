@@ -167,11 +167,13 @@ def test_a_drag_names_its_end_and_is_over_when_the_button_is_up(world):
     ("cart", {"en": "Put two of the kettles I want to buy into the cart", "zh": "把想买的水壶放两个进购物车"}, {"en": "Buy two of the kettles", "zh": "帮我买两个水壶"}),
     ("mail_label", {"en": "Label the mail from the bank as Receipts", "zh": "给银行那封邮件打上收据的标签"}, {"en": "Move the mail from the bank to the Receipts folder", "zh": "把银行那封邮件归到收据"}),
     ("mail_label", {"en": "Mark the mail from the bank as Receipts", "zh": "把银行那封邮件标成收据"}, {"en": "Mark the mail from the bank for the Receipts folder", "zh": "把银行那封邮件标到收据文件夹"}),
+    ("mail_move", {"en": "Take care of the mail from the bank, put it away", "zh": "银行那封邮件处理一下，收起来"}, {"en": "Take care of the mail from the bank", "zh": "银行那封邮件也处理一下"}),
+    ("photo_album", {"en": "Sort out the plane photo, it belongs into Weekends", "zh": "拍飞机的照片弄一下，存到周末漫游里"}, {"en": "Handle the plane photo", "zh": "把周末漫游里拍飞机的照片存一下"}),
 ])
-def test_a_request_does_not_promise_more_than_what_is_done(world, op, good, bad):
+def test_a_request_says_what_is_done_and_no_more(world, op, good, bad):
     changes = [{"op": op}]
-    assert make.oversold(world, changes, bad[world.lang]) and not make.oversold(world, changes, good[world.lang])
-    assert not make.oversold(world, [{"op": "mail_move"}], bad[world.lang])
+    assert make.misleading(world, changes, bad[world.lang]) and not make.misleading(world, changes, good[world.lang])
+    assert not make.misleading(world, [{"op": "event_open"}], bad[world.lang])
 
 
 def test_a_photo_is_dropped_on_the_name_of_the_album(world):
