@@ -1,4 +1,7 @@
+import time
+
 import pytest
+from closed_loop.apps import EditorApp, FilesApp, WebApp
 from closed_loop.tasks import TASKS
 
 from desktops import desktop as desktops
@@ -31,3 +34,22 @@ def test_a_container_that_lacks_a_restriction_does_not_start(monkeypatch, flag, 
     monkeypatch.setattr(desktops, "ISOLATION", [f for f in desktops.ISOLATION if f != flag])
     with pytest.raises(RuntimeError, match=f"a desktop does not start with {found}\n$"):
         desktops.Desktop(TASKS["form_send_en"].app)
+
+
+def press(*keys):
+    return {"type": "computer.hotkey", "keys": [*keys]}
+
+
+@container
+@pytest.mark.parametrize("app, before, after, read", [
+    pytest.param(WebApp("form.html"), [{"type": "computer.click", "at": [380, 470]}], [], lambda state: state["values"]["message"], id="browser"),
+    pytest.param(EditorApp(), [{"type": "computer.click", "at": [640, 400]}], [press("ctrl", "s")], lambda state: state["content"].rstrip("\n"), id="editor"),
+    pytest.param(FilesApp(("Documents",), files=()), [press("home"), press("f2")], [press("enter")], lambda state: state["root"][0], id="files"),
+])
+def test_texts_with_more_characters_than_there_are_free_keys_arrive_exactly(app, before, after, read):
+    with desktops.Desktop(app) as desktop:
+        for text in ("天地玄黄宇宙洪荒日月盈昃辰宿列张寒来暑往秋收冬藏闰余成岁律吕调阳云腾致雨露结为霜金生丽水玉出昆冈", "Größe: 25 °C, «naïve» — 好的！😀 Привет, 안녕하세요, こんにちは; ¿qué tal? €5 ✓"):
+            for command in (*before, press("ctrl", "a"), {"type": "computer.text", "text": text}, *after):
+                assert desktop.act(command).status == "succeeded"
+                time.sleep(0.8)
+            assert read(desktop.observe().state) == text

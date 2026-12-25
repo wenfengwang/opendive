@@ -6,6 +6,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
+from unicodedata import category
 
 from closed_loop.executor import BUTTONS, KEYS, SCROLL_PIXELS_PER_TICK, axis, clamp, key_name
 
@@ -69,7 +70,7 @@ def plan(command: dict[str, Any], pointer: Point, held: int | None, size: Point)
                 inputs += [("tick", positive if amount > 0 else negative, SCROLL_GAP_SECONDS)] * ticks
         return inputs
     if kind in ("computer.text", "computer.type"):
-        if any(ord(c) < 32 and c not in CONTROLS for c in command["text"]):
+        if any(category(c) == "Cc" and c not in CONTROLS for c in command["text"]):
             raise Refused("invalid_command")
         return [("character", c, CHARACTER_GAP_SECONDS) for c in command["text"]]
     if kind in ("computer.press", "computer.hotkey"):
@@ -81,6 +82,7 @@ def plan(command: dict[str, Any], pointer: Point, held: int | None, size: Point)
 class Keyboard:
     """Knows which key makes a character, and binds unused keys to the characters the layout lacks.
 
+    Only keys that have no meaning at all are used: Chromium runs a media key's command whatever is bound to it.
     An application may look a key up some time after it was pressed, so a binding stays in place, and a key that was
     just used is not bound to another character.
     """
@@ -94,7 +96,7 @@ class Keyboard:
             for shifted in (False, True):
                 if row[shifted]:
                     self.keys.setdefault(row[shifted], (code, shifted))
-        self.spare = {code: (0.0, 0) for code, row in rows if not any(row) or row[0] >> 16 == 0x1008}
+        self.spare = {code: (0.0, 0) for code, row in rows if not any(row)}
 
     def named(self, name: str) -> tuple[int, bool]:
         from Xlib import XK
@@ -158,7 +160,8 @@ class Hands(threading.Thread):
             return "failed", error.code
         except (KeyError, TypeError, ValueError, AttributeError):
             return "failed", "invalid_command"
-        for char in dict.fromkeys(detail for kind, detail, _ in inputs if kind == "character"):
+        characters = dict.fromkeys(detail for kind, detail, _ in inputs if kind == "character")
+        for char in list(characters)[: len(self.keyboard.spare)]:
             self.keyboard.character(char)
         stopped = job.cancelled.is_set()
         if stopped and not self.held:
