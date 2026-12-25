@@ -57,8 +57,9 @@ def off_by(at: list[int], task: Task, obs: Obs) -> float | None:
 
 
 def judged(action: Action, task: Task, obs: Obs) -> dict[str, Any]:
+    """Whether the action moves the task on, and whether the task was already done before it."""
     command = to_commands(action, SCREEN)[0]
-    return {"action": spell(action), "useful": good(command, obs, task)} | ({"off_by": off_by(command["at"], task, obs)} if isinstance(action, Click) else {})
+    return {"action": spell(action), "useful": good(command, obs, task), "done": task.done(obs)} | ({"off_by": off_by(command["at"], task, obs)} if isinstance(action, Click) else {})
 
 
 class Trial:

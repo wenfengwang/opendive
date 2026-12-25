@@ -29,6 +29,8 @@ def load(folder: Path, reference: dict[str, int]) -> list[Run]:
         first = next((row for row in read if "useful" in row), {})
         found.append({
             **run, "language": run["task"][-2:], "length": next(name for most, name in LENGTHS if reference[run["task"]] <= most),
+            "reached": run["success"] or any(row.get("done", False) for row in read),
+            "stuck": max(Counter(row["action"] for row in read if row["kind"] == "action").values(), default=0) > 2,
             "first": first.get("useful", False), "off_by": None if first.get("useful", True) else first.get("off_by"),
             "wrong click": bool(first) and not first["useful"] and (first.get("action") or "").startswith('{"CLICK"'),
             "kinds": Counter(row["kind"] for row in read), "several": sum(row["written"] > 1 for row in read),
@@ -58,8 +60,9 @@ def summary(runs: Sequence[Run]) -> dict[str, Any]:
               for key in ("language", "length")}
     clicks = [run["off_by"] for run in runs if run["wrong click"]]
     return {
-        "done": interval(runs, lambda run: run["success"]), **groups, "first action right": interval(runs, lambda run: run["first"]),
+        "done": interval(runs, lambda run: run["success"]), "done at some point": interval(runs, lambda run: run["reached"]), **groups, "first action right": interval(runs, lambda run: run["first"]),
         "wrong first clicks": len(clicks), f"of them within {NEAR_PIXELS} pixels": sum(value is not None and value <= NEAR_PIXELS for value in clicks),
+        "the same action three times or more": sum(run["stuck"] for run in runs),
         "stopped by": dict(Counter(run["stop"] for run in runs).most_common()), "actions": sum(run["actions"] for run in runs),
         "answers": dict(replies.most_common()), "with several actions": sum(run["several"] for run in runs), "in another form": sum(run["repaired"] for run in runs),
         **({"seconds late": {name: round(float(np.quantile(late, q)), 2) for name, q in (("median", 0.5), ("95%", 0.95), ("most", 1))}} if late else {}),

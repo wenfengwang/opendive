@@ -281,7 +281,7 @@ def test_the_report_keeps_unusable_answers_and_near_misses_apart(tmp_path):
     finished(tmp_path, "mail_star_en", "typed", True, right)
     finished(tmp_path, "mail_star_zh", "typed", True, talk, right)
     finished(tmp_path, "mail_reply_en", "typed", False, {**near, "written": 3})
-    finished(tmp_path, "mail_reply_zh", "typed", False, {**far, "exact": False}, right)
+    finished(tmp_path, "mail_reply_zh", "typed", False, {**far, "exact": False}, right, {**right, "useful": False, "done": True}, right)
     for name in ("mail_star_en", "mail_star_zh", "mail_reply_en", "mail_reply_zh"):
         finished(tmp_path, name, "live", False, {"late": 0.2}, {**talk, "late": 0.6}, stop="talk", actions=0)
     finished(tmp_path, "ceiling1-freight-a-en", "typed", True, right)
@@ -289,7 +289,8 @@ def test_the_report_keeps_unusable_answers_and_near_misses_apart(tmp_path):
     typed, live = found["tasks"]["typed"], found["tasks"]["live"]
     assert (typed["done"]["mean"], typed["language"], typed["length"]) == (0.5, {"en": "1 of 2", "zh": "1 of 2"}, {"1 action": "2 of 2", "4 or more actions": "0 of 2"})
     assert (typed["first action right"]["mean"], typed["wrong first clicks"], typed["of them within 20 pixels"]) == (0.5, 2, 1)
-    assert (typed["answers"], typed["with several actions"], typed["in another form"]) == ({"action": 5, "talk": 1}, 1, 1)
+    assert (typed["done at some point"]["mean"], typed["the same action three times or more"]) == (0.75, 1)
+    assert (typed["answers"], typed["with several actions"], typed["in another form"]) == ({"action": 7, "talk": 1}, 1, 1)
     assert (live["first action right"]["mean"], live["answers"], live["seconds late"]) == (0, {"talk": 4}, {"median": 0.4, "95%": 0.6, "most": 0.6})
     assert found["gaps"]["typed to live"]["done"]["mean"] == -0.5
     assert found["locked tasks"] == {"typed": "1 of 1"}
@@ -426,6 +427,7 @@ def test_a_trained_model_is_judged_like_the_others(tmp_path):
     assert engine.given[:4] == [(RATE, True, None), *[(RATE, False, None)] * 3] and engine.given[4][2] == "succeeded"
     rows = [json.loads(line) for line in (tmp_path / "answers.jsonl").read_text().splitlines()]
     assert [row["useful"] for row in rows if "useful" in row] == [False, *[True] * 5]
+    assert not any(row.get("done") for row in rows)
     assert rows[3]["off_by"] > 20 and rows[4]["off_by"] == 0
     assert eventlog.check(eventlog.load(tmp_path / f"{tmp_path.name}.jsonl")) == []
 

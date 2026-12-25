@@ -93,6 +93,31 @@ python -m native_eval model "$MODEL_DIR" runs/first/link --checkpoint runs/first
 - A model that falls behind takes the missed seconds one after the other. `behind` in the result is the longest delay in seconds. On a GPU that also does other work it is higher, and the model may fail for that reason alone.
 - [`native/stream.py`](src/sd_server/native/stream.py) runs the model. It is the reference for what the model sees and writes, and it isn't built for speed.
 
+### What working in real time costs
+
+`tools/realtime_cost/` gives a model the same 305 tasks in several ways that differ in one thing at a time: `typed-think` (the request is typed and the model may think), `typed`, `spoken` and `live`. In the first three the screen stands still until the model has answered, and the model is asked again after every action. In `live` the user speaks and the clock runs. A model from [training](../docs/training.md) does the tasks as `live-trained`, in the form it has learned.
+
+```sh
+# The requests as speech, each in another person's voice.
+python -m realtime_cost lines > requests.jsonl
+python -m voices.speak requests.jsonl CLIPS
+# The desktops. This makes the socket file and waits for the model.
+python -m realtime_cost tasks runs/cost/link runs/cost/tasks --clips CLIPS --condition typed-think --condition typed --condition spoken
+# The model, in another terminal. For live, both commands run again: --condition live above and --live here.
+python -m realtime_cost model "$MODEL_DIR" runs/cost/link
+# A trained model.
+python -m realtime_cost tasks runs/trained/link runs/trained/tasks --clips CLIPS --condition live-trained
+python -m native_eval model "$MODEL_DIR" runs/trained/link --checkpoint runs/first/final
+# The scores.
+python -m realtime_cost score runs/cost/tasks
+```
+
+- [`first_batch.tsv`](tools/realtime_cost/first_batch.tsv) has the tasks in the order they run and the number of actions of the reference solution. A run is over when the model says it has finished, after three times as many actions (at least 6, at most 24), after three answers in a row without an action, or in live after ten seconds without one.
+- To use several GPUs, start one pair for each, all with the same folder for the tasks and a socket file of their own. Together they do every run once. A run that was interrupted starts again.
+- Compare live runs only if the model kept up: `seconds late` in the scores should stay under one second. That takes a GPU and CPU cores that nothing else uses, and for a trained model one session per GPU.
+- The scores come with 95% intervals. What the application's own state is at the end decides, also after a limit. A crash counts as not done.
+- `done at some point` also counts runs that had done the task and then went on and spoilt it. The difference to `done` is what a model loses because it doesn't stop.
+
 ### Closed-loop desktop evaluation
 
 `tools/closed_loop/` runs spoken tasks on a virtual 1280x720 Linux desktop (Chromium pages, Mousepad, PCManFM) through the real WebRTC path: the screen goes out as 15 fps video, Piper speech as audio, the engine and a `TurnBackend` decide commands, and a client applies them with xdotool, answers them and drops stale ones. Success comes from the application's own state; each command is graded correct, wrong, late or missed. `suite.sh` lists every run, `python -m closed_loop.report` prints the tables, `tests/test_closed_loop.py` covers the executor, gate, grading and tasks without a desktop (`-m desktop` for a real one). Method and results: `docs/research/explore-h-closed-loop.md`.
