@@ -61,7 +61,7 @@ test("the framework explains direct speech input and links all four capabilities
     ["Data collection", source + "server/tools/native_data", "docs/plan/native-data.md"],
     ["Model training", file + "server/src/sd_server/native/train.py", "docs/training.md"],
     ["Real-time inference", source + "server/src/sd_server/native", "server/README.md"],
-    ["End-to-end evaluation", source + "server/tools/native_eval", "docs/plan/native-eval.md"],
+    ["End-to-end evaluation", source + "server/tools/native_eval", "server/README.md#tasks-for-a-trained-model"],
   ]) {
     assert.ok(framework.includes(`href="${code}">${name}`), name);
     link(framework, file + guide);

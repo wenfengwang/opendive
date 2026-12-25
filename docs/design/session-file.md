@@ -158,4 +158,4 @@ for session in read("my-data/train.jsonl"):
         history.answer(reply)
 ```
 
-`replay` cuts the recording into units and decides which units carry a screen. `views` is a function that turns a picture file into the overview and its tiles.
+`replay` cuts the recording into units and decides which units carry a screen. `views` is a function that cuts a picture file into the views of a `Unit`.

@@ -56,7 +56,7 @@ These may still change. Read them from `Settings` or call the code, and don't co
 
 ### Screen
 
-- **A screen is an overview and up to eight tiles cut from the full-size picture, row by row.** The overview shows the layout, and the tiles keep small text readable. Each view takes 64 positions. The base model's own image processor cuts the tiles with `max_slice_nums=8`: six for 1280×720, eight for 1920×1080. Its default of 9 can give ten views.
+- **A screen is an overview and up to eight tiles cut from the full-size picture, row by row.** The overview shows the layout, and the tiles keep small text readable. A line break between two rows of tiles tells the model where the next row begins. Each view takes 64 positions. The base model's own image processor cuts the tiles with `max_slice_nums=8`: six for 1280×720, eight for 1920×1080. Its default of 9 can give ten views.
 - **A screen is sent in the first unit, whenever it has changed, and at least every 10 seconds.** An unchanged screen costs nothing, and the refresh keeps a recent one close by. `ScreenTimer` applies this rule to the newest picture at the end of each unit.
 - **Pictures can be encoded one by one or in any batches.** This changes only rounding.
 
@@ -277,7 +277,10 @@ With the whole base model in float32, both ways made the same choice at all 4,39
 | Calls to other tools | `<\|delegate\|>` | No | One model does the work. They can be added later |
 | Thinking | Trained in one phase, later an empty block written for the model | Optional in every unit, never written for the model | There is room to think when it helps and no cost when it doesn't |
 
-There is also one difference from the base model's own runtime, which never lets the model fall silent in the middle of a reply. Here it can, because that is what an interruption needs. [The program](#what-the-program-around-the-model-does) has to turn that rule off.
+There are also two differences from the base model's own live code:
+
+- **It never lets the model fall silent in the middle of a reply.** Here it can, because that is what an interruption needs. [The program](#what-the-program-around-the-model-does) has to turn that rule off.
+- **It writes no line break between two rows of tiles.** The base model's processor for complete requests does, and the model needs it: without training, it hit 72% of 1,000 targets in screenshots with the line break and 39% without.
 
 ## Using the module
 
@@ -296,4 +299,4 @@ history.generated(token_ids)
 - **Training** calls `answer` and reads `history.ids` and `history.labels`. Each span names its part, so the loss can be split: `listen` is waiting, the first token of `action` is the start of an action, and `speech` is speech. `codec.read_action` tells a click from typing.
 - **Serving** feeds the spans that `observe` returns and hands every token the model picks to a `Writer`. The `Writer` sends the action, keeps the output within the grammar, and says when the unit is complete. Its `ids` go to `generated`. `to_commands` and `to_result` translate for the desktop.
 - **[`stream.py`](../../server/src/sd_server/native/stream.py)** does this with the base model's own streaming code. Other engines are compared with it. The [evaluation](../../server/README.md#tasks-for-a-trained-model) runs on it and gets each `Reply` from `codec.read_reply`.
-- `audio` and `views` are passed through untouched as the payload of their spans, where the embeddings go.
+- `audio` and `views` are passed through untouched as the payload of their spans, where the embeddings go. `views` has a row with only the overview, then the rows of tiles.
