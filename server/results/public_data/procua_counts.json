@@ -1,0 +1,68 @@
+{
+ "tasks": 93566,
+ "tasks left out": {
+  "built from an OSWorld task": 75467,
+  "no recorded start": 187,
+  "no steps": 15
+ },
+ "tasks used": 17897,
+ "by system": {
+  "Ubuntu": 17897
+ },
+ "by application": {
+  "libreoffice_impress": 11994,
+  "libreoffice_calc": 5903
+ },
+ "by language of the goal": {
+  "English": 17882,
+  "Cyrillic": 9,
+  "Japanese": 3,
+  "Arabic": 1,
+  "Chinese": 1,
+  "Korean": 1
+ },
+ "steps per task, deciles": [
+  12,
+  18,
+  24,
+  30,
+  37,
+  45,
+  54,
+  68,
+  92
+ ],
+ "steps": 774070,
+ "steps not learned": {
+  "drag": 14990,
+  "finish": 14083,
+  "key held during the action": 9787,
+  "wait": 9290,
+  "nothing changed on the screen": 4616,
+  "unknown key": 3906,
+  "text that pyautogui cannot type": 3066,
+  "move": 2192,
+  "several actions": 1649,
+  "typed after an unknown key": 676,
+  "unreadable": 312
+ },
+ "steps learned": 709503,
+ "steps learned by action": {
+  "Ubuntu": {
+   "click": 344642,
+   "type": 130499,
+   "key": 125241,
+   "shortcut": 39895,
+   "scroll": 31999,
+   "triple click": 15758,
+   "right click": 10282,
+   "double click": 9714,
+   "sideways scroll": 1473
+  }
+ },
+ "learned text by writing system": {
+  "Latin letters": 111822,
+  "no letters": 18677
+ },
+ "learned finishes": {}
+}
