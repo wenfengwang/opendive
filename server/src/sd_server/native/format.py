@@ -72,6 +72,7 @@ class Settings:
     max_output: int = 48
     max_speech: int = 18
     context: int = 40_960
+    drop_screens_before: int = 32_768
 
     def __post_init__(self):
         _require(self.audio_positions >= 1 and self.audio_positions / AUDIO_POSITIONS_PER_SECOND == self.unit_seconds,
@@ -79,6 +80,7 @@ class Settings:
         _require(self.refresh_seconds >= self.unit_seconds, "refresh_seconds is shorter than a unit")
         _require(1 <= self.max_views <= 9, "max_views must be 1 to 9")
         _require(self.max_output >= 4 and self.max_speech >= 1, "no room to write anything")
+        _require(0 <= self.drop_screens_before <= self.context, "drop_screens_before lies outside the context")
 
     @property
     def audio_positions(self) -> int:
@@ -417,7 +419,8 @@ class ContextFull(ValueError):
 class History:
     """One session's tokens in order. Training and serving build it with the same calls.
 
-    Each unit is observe() and then answer() or generated(). Earlier spans never change.
+    Each unit is observe() and then answer() or generated(). If a unit no longer fits(), shorten() comes first.
+    Nothing else changes earlier spans.
     """
 
     def __init__(self, codec: Codec, prefix: tuple[Span, ...]):
@@ -425,6 +428,7 @@ class History:
         self.spans = list(prefix)
         self.action: Literal["none", "open", "interrupted"] = "none"
         self._answered = True
+        self._since = 0
 
     @property
     def ids(self) -> Ids:
@@ -432,7 +436,30 @@ class History:
 
     @property
     def labels(self) -> Ids:
-        return tuple(token if span.part in WRITTEN else IGNORE for span in self.spans for token in span.ids)
+        """What the model wrote since the history was last shortened."""
+        return tuple(token if span.part in WRITTEN and k >= self._since else IGNORE for k, span in enumerate(self.spans) for token in span.ids)
+
+    def fits(self, unit: Unit) -> bool:
+        """Is there room for this unit and the longest answer?"""
+        return self._fits(self.codec.encode_unit(unit))
+
+    def _fits(self, added: tuple[Span, ...]) -> bool:
+        settings = self.codec.settings
+        return sum(len(span.ids) for span in (*self.spans, *added)) + settings.max_output + 1 <= settings.context
+
+    def without_old_screens(self) -> list[Span]:
+        """The history without the screens in its first Settings.drop_screens_before positions."""
+        kept, position = [], 0
+        for span in self.spans:
+            if span.part != "screen" or position >= self.codec.settings.drop_screens_before:
+                kept.append(span)
+            position += len(span.ids)
+        return kept
+
+    def shorten(self) -> None:
+        """Drop the old screens. The whole history has to go through the model again."""
+        self.spans = self.without_old_screens()
+        self._since = len(self.spans)
 
     def observe(self, unit: Unit) -> tuple[Span, ...]:
         """Add what arrived. The first output token is predicted from the last token added here."""
@@ -440,8 +467,7 @@ class History:
             raise RuntimeError("answer the previous unit first")
         _require(unit.result is None or self.action != "none", "a result needs an open action")
         added = self.codec.encode_unit(unit)
-        settings = self.codec.settings
-        if sum(len(s.ids) for s in (*self.spans, *added)) + settings.max_output + 1 > settings.context:
+        if not self._fits(added):
             raise ContextFull("the context is full")
         if unit.result is not None:
             self.action = "none"
