@@ -1,5 +1,7 @@
 # Progress log (append only)
 
+[#43](https://github.com/wenfengwang/opendive/issues/43) sets the current route. Plans in this folder that it has replaced, such as [sota-plan.md](sota-plan.md), are kept as historical records.
+
 ## 2026-12-18
 - Plan in place (sota-plan.md). P0 started with three subagents working in parallel on the benchmark harness, an open-source model survey, and a fix for the end-of-turn judge (English gloss: “Has the speaker finished?”).
 
