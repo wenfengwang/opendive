@@ -68,7 +68,7 @@ def prove_tasks(args: argparse.Namespace) -> None:
 
 def write_lines(args: argparse.Namespace) -> None:
     for task in chosen(load(copies(args)), args):
-        print(json.dumps({"id": clip_id(task.utterance), "lang": task.lang, "split": "test", "seed": 1, "text": task.utterance}, ensure_ascii=False))
+        print(json.dumps({"id": clip_id(task.utterance), "lang": task.lang, "split": "test", "text": task.utterance}, ensure_ascii=False))
 
 
 parser = argparse.ArgumentParser(prog="python -m osworld")

@@ -55,7 +55,7 @@ print(run(task, agent, "episode.jsonl", clips=load_clips("CLIPS", [task.utteranc
 
 `load` has every task twice, asked for in English (`_en`) and in Chinese (`_zh`). [`requests.json`](requests.json) has what the user says. Claude wrote it from OSWorld's instructions, in words that can be said aloud, such as "A one to B one" for `A1:B1`. Where the check accepts only one answer that the instruction leaves open, such as one shade of blue or one name for a new column, the request says which. `every` has all of OSWorld's tasks in its own words.
 
-To give the user a voice, turn the requests into speech. This needs a graphics card; [`speak.py`](../voices/speak.py) says how to set it up.
+To give the user a voice, turn the requests into speech. Each is said by one of the people we keep for testing. This needs a graphics card; [`speak.py`](../voices/speak.py) says how to set it up.
 
 ```bash
 python -m osworld lines --code OSWORLD_CODE --files OSWORLD_FILES > requests.jsonl
