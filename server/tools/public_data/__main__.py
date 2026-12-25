@@ -5,8 +5,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from public_data import boxes, cards, counts, overlap, procua, sample, score, tasks
-from public_data.remote import pull
+from sd_server.native.format import Codec
+
+from public_data import boxes, cards, counts, overlap, procua, sample, score, sessions, tasks, thoughts
+from public_data.remote import pull, save
 from public_data.sources import ARCHIVES
 
 
@@ -49,6 +51,42 @@ def main() -> None:
     kept = commands.add_parser("counts", help="count what is used and list what is left out")
     kept.add_argument("source", choices=("procua", "agentnet", "osatlas"))
     kept.add_argument("root", type=Path)
+    for name, what in (("requests", "whose goals can be spoken as they are, for voices.speak"), ("goals", "whose goals have to be written anew")):
+        asked = commands.add_parser(name, help=f"pick AgentNet tasks {what}")
+        asked.add_argument("root", type=Path)
+        asked.add_argument("out", type=Path)
+        asked.add_argument("--count", type=int, required=True)
+        asked.add_argument("--without", type=Path, nargs="*", default=[], help="lists of tasks that are already used elsewhere")
+        asked.add_argument("--seed", type=int, default=56)
+        if name == "requests":
+            asked.add_argument("--split", choices=("train", "test"), default="train", help="test requests are said by people who are not heard in training")
+    shown = commands.add_parser("screens", help="fetch the pictures of the chosen AgentNet tasks")
+    shown.add_argument("root", type=Path)
+    shown.add_argument("out", type=Path)
+    shown.add_argument("chosen", type=Path, nargs="+", help="lists with the id of every task")
+    shown.add_argument("--test-screens", type=Path, required=True, help="zip of the ScreenSpot-v2 pictures, which must not enter training")
+    shown.add_argument("--jobs", type=int, default=16)
+    made = commands.add_parser("sessions", help="turn AgentNet tasks into sessions once their requests are spoken and their pictures are there")
+    made.add_argument("root", type=Path)
+    made.add_argument("out", type=Path, help="the folder with the pictures")
+    made.add_argument("chosen", type=Path, help="the list of requests")
+    made.add_argument("--speech", type=Path, nargs="+", required=True, help="output folders of voices.speak")
+    made.add_argument("--name", required=True, help="name of the new list")
+    made.add_argument("--count", type=int, required=True)
+    made.add_argument("--apart", type=Path, nargs="*", default=[], help="lists of sessions in the same folder that must not share a picture with the new list")
+    made.add_argument("--thoughts", type=Path, help="write the same sessions with these thoughts")
+    made.add_argument("--seed", type=int, default=56)
+    thought = commands.add_parser("thoughts", help="let an open vision model write a thought before every action (needs vllm)")
+    thought.add_argument("root", type=Path)
+    thought.add_argument("folder", type=Path, help="the folder with the pictures")
+    thought.add_argument("out", type=Path, help="the file with the thoughts, which may already have some")
+    thought.add_argument("chosen", type=Path, nargs="+", help="lists with the id of every task")
+    thought.add_argument("--model", type=Path, required=True)
+    thought.add_argument("--memory", type=float, default=0.88, help="share of the GPU memory")
+    thought.add_argument("--after", action="store_true", help="also show the screen after the action")
+    thought.add_argument("--jobs", type=int, default=32)
+    for part in (made, thought):
+        part.add_argument("--tokenizer", type=Path, required=True, help="tokenizer.json of the base model")
     args = parser.parse_args()
     if args.command == "scan":
         procua.scan(args.root, args.shards, args.jobs)
@@ -61,8 +99,10 @@ def main() -> None:
         if args.source == "procua":
             procua.collect(args.root, wanted, args.jobs)
         else:
+            folder = args.root / "images"
             for store, names in wanted.items():
-                pull(ARCHIVES[store], names, args.root / "images", args.jobs)
+                missing = {name for name in names if not (folder / name).exists()}
+                pull(ARCHIVES[store], missing, lambda files: [save(folder, *file) for file in files.items()], args.jobs)
     elif args.command == "cards":
         cards.write(args.images, args.out, args.jobs)
     elif args.command == "join":
@@ -74,6 +114,21 @@ def main() -> None:
         overlap.write(args.root)
     elif args.command == "counts":
         counts.write(args.source, args.root)
+    elif args.command == "requests":
+        sessions.requests(args.root, args.out, args.count, args.split, args.without, args.seed)
+    elif args.command == "goals":
+        sessions.goals(args.root, args.out, args.count, args.without, args.seed)
+    elif args.command == "screens":
+        sessions.screens(args.root, args.out, args.chosen, args.test_screens, args.jobs)
+    else:
+        from transformers import PreTrainedTokenizerFast
+
+        codec = Codec(PreTrainedTokenizerFast(tokenizer_file=str(args.tokenizer)))
+        if args.command == "sessions":
+            made = sessions.write(args.root, args.out, args.chosen, args.speech, args.name, codec, args.count, args.apart, args.thoughts, args.seed)
+            print(json.dumps(made, indent=1))
+        else:
+            thoughts.write(args.root, args.folder, args.chosen, args.out, thoughts.Writer(args.model, args.memory), codec, args.after, args.jobs)
 
 
 if __name__ == "__main__":

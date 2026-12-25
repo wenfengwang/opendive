@@ -1,0 +1,297 @@
+"""Turns AgentNet tasks into session files (docs/design/session-file.md), with the goal as a spoken request.
+
+`requests` picks tasks and writes their goals for voices.speak, `screens` fetches the pictures, and `write` puts the recorded
+actions behind the speech. With the sentences of thoughts.py it writes the same sessions again with a thought before every
+action.
+
+AgentNet has no times, so they are set here by rule and say nothing about when to act:
+- The first action goes out in the unit in which the request ends.
+- The result arrives in the next unit. Typing takes one second per 30 characters.
+- A changed screen arrives with the result in 6 of 10 steps, one unit later in 3 and two units later in 1.
+- The next action goes out when the new screen arrives, or one unit after the result if the screen stays the same.
+- Text that is too long for one unit is typed in several actions. No screen was recorded between them.
+"""
+
+import hashlib
+import io
+import json
+import math
+import random
+import re
+import sys
+import wave
+import zipfile
+from collections import Counter, defaultdict
+from collections.abc import Iterable, Iterator
+from concurrent.futures import ProcessPoolExecutor
+from dataclasses import replace
+from itertools import islice
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+
+from sd_server.native.format import Action, Click, Codec, Drag, History, Hover, Press, Reply, Result, Scroll, Status, to_grid
+from sd_server.native.session_file import SAMPLE_RATE, Session, Source, StoredUnit, replay
+from sd_server.native.session_file import write as write_list
+
+from public_data import rules
+from public_data.actions import press
+from public_data.counts import language
+from public_data.remote import pull
+from public_data.sample import rank
+from public_data.sources import AGENTNET, ARCHIVES
+from voices.acoustics import QUIET_ROOM_DBFS
+from voices.request import RequestError, parse
+
+WORDS = 60
+TYPED_PER_SECOND = 30
+SCREEN_DELAYS = (0, 0, 0, 0, 0, 0, 1, 1, 1, 2)
+LEAD, PHASE = (0.5, 2.5), (0.1, 0.85)
+SAME_SCREEN = 0.6
+VIEW, TILES = 448, 8
+THOUGHT, REST = 22, "Type the rest of the text."
+WRITER = Source("Qwen/Qwen3.6-35B-A3B-FP8", "c653bba46dfa06e9658dcc0b0dc87fe4685f14a2", "Apache-2.0")
+
+
+def complete(task: dict, reasons: list[str | None]) -> bool:
+    """Every step can be learned, and the task was done."""
+    actions = [step["actions"][0] for step in task["steps"] if step["actions"]]
+    typed = "".join(action.get("text", "") for action in actions)
+    return (
+        not any(reasons) and [action.get("status") for action in actions if action["kind"] == "finish"] == ["success"]
+        and actions[-1]["kind"] == "finish" and all(letter.isprintable() or letter in "\r\n\t" for letter in typed)
+    )
+
+
+def speakable(goal: str) -> bool:
+    try:
+        return len(parse(goal, "en").words) <= WORDS
+    except RequestError:
+        return False
+
+
+def pick(root: Path, seed: int, without: list[Path]) -> Iterator[tuple[str, str, bool]]:
+    """The complete tasks in random order: the id, the goal and whether the goal can be spoken as it is.
+
+    Tasks in the lists `without` are passed over, and so are tasks with the same goal. The id becomes a file name, and a few of
+    them have a whole sentence in it.
+    """
+    found = [
+        (task["id"], " ".join(task["goal"].split())) for task, reasons in rules.kept("agentnet", root)
+        if complete(task, reasons) and re.fullmatch(r"[\w-]+", task["id"])
+    ]
+    used = {row["id"] for path in without for row in listed(path)}
+    used_goals = {goal.casefold() for name, goal in found if name in used}
+    for name, goal in sorted(found, key=lambda task: rank(f"session/{task[0]}", seed)):
+        if name not in used and goal.casefold() not in used_goals:
+            yield name, goal, language(goal) == "English" and speakable(goal)
+
+
+def requests(root: Path, out: Path, count: int, split: str, without: list[Path], seed: int):
+    """Picks tasks whose goals become English requests."""
+    rows = ({"id": name, "lang": "en", "split": split, "text": goal} for name, goal, spoken in pick(root, seed, without) if spoken)
+    save_rows(out, islice(rows, count))
+
+
+def goals(root: Path, out: Path, count: int, without: list[Path], seed: int):
+    """Picks tasks whose goals can't be spoken as they are, mostly because of digits. They become Chinese requests."""
+    rows = ({"id": name, "goal": goal} for name, goal, spoken in pick(root, seed, without) if not spoken and len(goal.split()) <= WORDS)
+    save_rows(out, islice(rows, count))
+
+
+def save_rows(path: Path, rows: Iterable[dict]):
+    path.write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows), encoding="utf-8")
+
+
+def listed(path: Path) -> list[dict]:
+    with open(path, encoding="utf-8") as lines:
+        return [json.loads(line) for line in lines]
+
+
+def look(data: bytes) -> tuple[Image.Image, str, np.ndarray]:
+    """The picture, the hash of its pixels, and the outlines that make two screens comparable."""
+    with Image.open(io.BytesIO(data)) as opened:
+        image = opened.convert("RGB")
+    grey = np.asarray(image.convert("L").resize((192, 108), Image.BOX), dtype=np.float32)
+    edges = np.abs(np.diff(grey, axis=1, prepend=grey[:, :1])) + np.abs(np.diff(grey, axis=0, prepend=grey[:1]))
+    lines = np.minimum(edges, 40).ravel()
+    lines -= lines.mean()
+    return image, hashlib.sha256(repr(image.size).encode() + image.tobytes()).hexdigest(), lines / max(float(np.linalg.norm(lines)), 1e-9)
+
+
+def load_test_screens(archive: Path):
+    global forbidden
+    with zipfile.ZipFile(archive) as packed:
+        names = [name for name in packed.namelist() if name.endswith((".png", ".jpg")) and "__MACOSX" not in name]
+        forbidden = np.stack([look(packed.read(name))[2] for name in names])
+
+
+def store(name: str, data: bytes, out: Path) -> dict:
+    """Saves the picture without loss. A picture that can't be read gets no size."""
+    try:
+        image, pixels, lines = look(data)
+    except (OSError, SyntaxError, ValueError):
+        return {"name": name, "size": None}
+    image.save(out / "screens" / f"{Path(name).stem}.webp", lossless=True, quality=50, method=2)
+    return {"name": name, "size": image.size, "pixels": pixels, "test screen": round(float((forbidden @ lines).max()), 3)}
+
+
+def screens(root: Path, out: Path, chosen: list[Path], tests: Path, jobs: int):
+    """Fetches every picture of the chosen tasks that is not there yet, and compares it with the test screens."""
+    (out / "screens").mkdir(parents=True, exist_ok=True)
+    known = out / "screens.jsonl"
+    done = {row["name"] for row in listed(known)} if known.exists() else set()
+    names, wanted = {row["id"] for path in chosen for row in listed(path)}, {}
+    for task in rules.load(root):
+        if task["id"] in names and not task["repeat"]:
+            wanted.setdefault(task["store"], set()).update({step["image"] for step in task["steps"]} - done)
+    with ProcessPoolExecutor(jobs, initializer=load_test_screens, initargs=(tests,)) as pool, open(known, "a", encoding="utf-8") as sink:
+
+        def keep(files: dict[str, bytes]):
+            rows = [saved.result() for saved in [pool.submit(store, name, data, out) for name, data in files.items()]]
+            sink.write("".join(json.dumps(row) + "\n" for row in rows))
+            sink.flush()
+
+        for archive, images in wanted.items():
+            pull(ARCHIVES[archive], images, keep)
+
+
+def action_of(action: dict, system: str) -> Action:
+    def place(key: str) -> tuple[int, int]:
+        return tuple(to_grid(value, 1) for value in action[key])
+
+    match action["kind"]:
+        case "click":
+            return Click(place("at"), action["button"], action["count"])
+        case "drag":
+            return Drag(place("from"), place("to"), action["button"])
+        case "move":
+            return Hover(place("at"))
+        case "scroll":
+            return Scroll("x", action["dx"]) if action["dx"] else Scroll("y", -action["dy"])
+        case "keys":
+            return Press(press(action["keys"], system))
+        case "finish":
+            return Status("finish")
+    raise ValueError(f"not an action: {action['kind']}")
+
+
+def written(action: dict, system: str, codec: Codec) -> list[Action]:
+    """The action, or several for a text that doesn't fit into one unit together with a thought."""
+    if action["kind"] == "type":
+        return codec.cut_text(action["text"].replace("\r\n", "\n").replace("\r", "\n"), spare=THOUGHT)
+    return [action_of(action, system)]
+
+
+def timeline(task: dict, pictures: list[str], at: int, codec: Codec, thoughts: list[str] | None = None) -> tuple[StoredUnit, ...]:
+    """`pictures` has the screen seen before each step, `thoughts` the sentence for it, and `at` is the unit of the first action."""
+    units = {0: {"screen": pictures[0]}}
+    for index, step in enumerate(task["steps"]):
+        parts = written(step["actions"][0], task["system"], codec)
+        for number, action in enumerate(parts, 1):
+            thought = "" if thoughts is None else thoughts[index] if number == 1 else REST
+            units.setdefault(at, {})["reply"] = Reply(thought, action)
+            if index + 1 == len(pictures):
+                break
+            at += 1 + len(getattr(action, "text", "")) // TYPED_PER_SECOND
+            units.setdefault(at, {})["result"] = Result("succeeded")
+            if number < len(parts) or pictures[index + 1] == pictures[index]:
+                at += 1
+            else:
+                at += SCREEN_DELAYS[int(rank(f"{task['id']}/{index}", 0), 16) % 10]
+                units.setdefault(at, {})["screen"] = pictures[index + 1]
+    return tuple(StoredUnit(**units.get(number, {})) for number in range(at + 1))
+
+
+def start_of_clip(words: list[dict], rng: random.Random) -> float:
+    """How long the user stays silent first, so that the request ends neither at the very start nor at the very end of a unit."""
+    while True:
+        wait = rng.uniform(*LEAD) - words[0]["t"]
+        if PHASE[0] <= (wait + words[-1]["end"]) % 1 <= PHASE[1]:
+            return round(wait, 3)
+
+
+def recording(clip: Path, wait: float, seconds: int, seed: int) -> bytes:
+    """The clip in a quiet room that lasts from the first to the last unit."""
+    with wave.open(str(clip), "rb") as file:
+        speech = np.frombuffer(file.readframes(file.getnframes()), "<i2")
+    quiet = np.random.default_rng(seed).normal(0, 32767 * 10 ** (QUIET_ROOM_DBFS / 20), seconds * SAMPLE_RATE)
+    sound, start = quiet.round().astype("<i2"), round(wait * SAMPLE_RATE)
+    speech = speech[: len(sound) - start]
+    sound[start : start + len(speech)] = speech
+    packed = io.BytesIO()
+    with wave.open(packed, "wb") as file:
+        file.setparams((1, 2, SAMPLE_RATE, 0, "NONE", ""))
+        file.writeframes(sound.tobytes())
+    return packed.getvalue()
+
+
+def views(path: Path, size: tuple[int, int]) -> tuple[tuple[Path, ...], ...]:
+    """The views of a Unit as the base model cuts them: the whole screen, then up to eight tiles in the grid closest to its shape."""
+    width, height = size
+    most = min(math.ceil(width * height / VIEW**2), TILES)
+    if most <= 1:
+        return ((path,),)
+    grids = [(columns, count // columns) for count in (most - 1, most, most + 1) if 1 < count <= TILES for columns in range(1, count + 1) if count % columns == 0]
+    columns, rows = min(grids, key=lambda grid: abs(math.log(width / height) - math.log(grid[0] / grid[1])))
+    return ((path,), *[(path,) * columns] * rows)
+
+
+def positions(session: Session, out: Path, sizes: dict[str, tuple[int, int]], codec: Codec) -> int:
+    """How many positions the session takes up in the model, with all views of its screens."""
+    history = History(Codec(codec.tokenizer, replace(codec.settings, context=sys.maxsize)), codec.prefix())
+    for unit, reply in replay(session, out, codec.settings, lambda path: views(path, sizes[path.stem])):
+        history.observe(unit)
+        history.answer(reply)
+    return sum(len(span.ids) for span in history.spans)
+
+
+def build(task: dict, found: dict[str, dict], clip: dict, sound: Path, out: Path, codec: Codec, seed: int, thoughts: list[str] | None) -> Session:
+    name, rng = task["id"], random.Random(f"{seed}/{task['id']}")
+    looks = [found[step["image"]] for step in task["steps"]]
+    first = {row["pixels"]: f"screens/{Path(row['name']).stem}.webp" for row in reversed(looks)}
+    wait = start_of_clip(clip["words"], rng)
+    units = timeline(task, [first[row["pixels"]] for row in looks], int(wait + clip["words"][-1]["end"]), codec, thoughts)
+    (out / "audio" / f"{name}.wav").write_bytes(recording(sound, wait, len(units), rng.getrandbits(32)))
+    session = Session(
+        id=name, split=clip["split"],
+        sources=(Source(AGENTNET.repo, AGENTNET.revision, "MIT", name), *(Source(**source) for source in clip["sources"]), *([WRITER] if thoughts else [])),
+        audio=f"audio/{name}.wav", units=units,
+        info={
+            "language": clip["lang"], "request": clip["intended"], "timing": "set by rule, not recorded", "system": task["system"], "pixels": looks[0]["size"],
+            "words": [{"t": round(word["t"] + wait, 3), "end": round(word["end"] + wait, 3), "text": word["text"]} for word in clip["words"]],
+        },
+    )
+    sizes = {Path(row["name"]).stem: row["size"] for row in looks}
+    return replace(session, info=session.info | {"positions": positions(session, out, sizes, codec)})
+
+
+def write(root: Path, out: Path, chosen: Path, speech: list[Path], name: str, codec: Codec, count: int, apart: list[Path], thoughts: Path | None, seed: int) -> Counter:
+    """Writes the first `count` sessions that can be made of the chosen tasks to NAME.jsonl.
+
+    A task that shares a picture with the lists `apart` is passed over, so that training and test sessions can be kept apart.
+    """
+    clips = {clip["id"]: (clip, folder / "clips" / f"{clip['id']}.wav") for folder in speech for clip in listed(folder / "clips.jsonl")}
+    names = clips.keys() & {row["id"] for row in listed(chosen)}
+    found = {row["name"]: row for row in listed(out / "screens.jsonl")}
+    seen = {unit["screen"] for path in apart for session in listed(path) for unit in session["units"] if "screen" in unit}
+    taken = {row["pixels"] for row in found.values() if f"screens/{Path(row['name']).stem}.webp" in seen}
+    said = defaultdict(list)
+    for row in listed(thoughts) if thoughts else []:
+        said[row["id"]].append(row["thought"])
+    tasks = [task for task, reasons in rules.kept("agentnet", root) if task["id"] in names and complete(task, reasons)]
+    counts, sessions = Counter({"chosen": len(names)}), []
+    (out / "audio").mkdir(parents=True, exist_ok=True)
+    for task in sorted(tasks, key=lambda task: rank(f"session/{task['id']}", seed)):
+        looks = [found[step["image"]] for step in task["steps"]]
+        if not all(row["size"] for row in looks):
+            counts["left out: a picture can't be read"] += 1
+        elif max(row["test screen"] for row in looks) > SAME_SCREEN:
+            counts["left out: a screen looks like a test screen"] += 1
+        elif taken & {row["pixels"] for row in looks}:
+            counts["left out: a picture is in a list that has to stay apart"] += 1
+        elif len(sessions) < count:
+            sessions.append(build(task, found, *clips[task["id"]], out, codec, seed, said[task["id"]] if thoughts else None))
+    write_list(out / f"{name}.jsonl", sessions)
+    return counts + Counter(sessions=len(sessions))
