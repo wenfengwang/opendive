@@ -19,11 +19,12 @@ import numpy as np
 
 from .base import MODEL_ID, REVISION, load_base
 from .encoder import PATCH, cut, encode_pictures, encode_sound, spectrogram
-from .format import AUDIO_SLOT, IGNORE, VIEW_SLOT, Click, Codec, Drag, History, Hover, Settings, Span, TypeText
+from .format import AUDIO_SLOT, IGNORE, VIEW_SLOT, Click, Codec, Drag, History, Hover, ScreenTimer, Settings, Span, TypeText
 from .session_file import SAMPLE_RATE, Session, read, replay
 
 LAYERS = ("q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj")
 GROUPS = ("waiting", "action start", "coordinates", "typing", "speech", "other")
+VIEWS_AT_ONCE = 64
 NOT_TRAINING = {"train", "watch", "out", "model", "first", "max_views", "workers", "log_every", "watch_every", "checkpoint_minutes"}
 
 Views = Callable[[Path], tuple]
@@ -71,6 +72,26 @@ def plan(count: int, passes: int, size: int, seed: int) -> list[np.ndarray]:
     return [order[k:k + size] for order in orders for k in range(0, count, size)]
 
 
+def length(session: Session, settings: Settings) -> int:
+    """About how many positions a session takes up, without opening its pictures."""
+    timer, screen, sent = ScreenTimer(settings), None, 0
+    for k, unit in enumerate(session.units):
+        screen = unit.screen or screen
+        sent += timer.due(k, screen)
+    return 13 * len(session.units) + 66 * settings.max_views * sent
+
+
+def share(lengths: Sequence[int], cards: int) -> list[list[int]]:
+    """Which sessions of an update each card takes, so that all cards have about the same work."""
+    shares: list[list[int]] = [[] for _ in range(cards)]
+    work = [0] * cards
+    for k in sorted(range(len(lengths)), key=lambda k: -lengths[k]):
+        card = work.index(min(work))
+        shares[card].append(k)
+        work[card] += lengths[k]
+    return shares
+
+
 def split(lengths: Sequence[int], positions: int) -> list[list[int]]:
     """Which sessions go through the model together, so that they take up at most this many positions with their padding."""
     parts: list[list[int]] = []
@@ -104,7 +125,7 @@ def batch(examples: Sequence[Example]) -> dict[str, Any]:
 
 @dataclass(frozen=True)
 class Updates:
-    """Item k holds the sessions of update k in one or more batches."""
+    """Item k holds the sessions that this card takes in update k, in one or more batches."""
 
     sessions: list[Session]
     folder: Path
@@ -113,13 +134,17 @@ class Updates:
     codec: Codec
     processor: Any
     write: Write
+    card: int = 0
+    cards: int = 1
 
     def __len__(self) -> int:
         return len(self.plan)
 
     def __getitem__(self, step: int) -> list[dict[str, Any]]:
         views = cache(partial(cut, image_processor=self.processor.image_processor, max_views=self.codec.settings.max_views))
-        examples = [self._example(self.sessions[k], views) for k in self.plan[step]]
+        sessions = [self.sessions[k] for k in self.plan[step]]
+        mine = share([length(session, self.codec.settings) for session in sessions], self.cards)[self.card]
+        examples = [self._example(sessions[k], views) for k in mine]
         return [batch([examples[k] for k in part]) for part in split([len(example.ids) for example in examples], self.positions)]
 
     def _example(self, session: Session, views: Views) -> Example:
@@ -151,10 +176,22 @@ def batches(updates: Updates, first: int, workers: int) -> Iterator[list[dict[st
         yield [{name: value.cuda(non_blocking=True) if torch.is_tensor(value) else value for name, value in part.items()} for part in parts]
 
 
-class Model:
-    """The base model with a LoRA on its language part. Nothing else learns."""
+def over_cards(tensor, how: str = "SUM"):
+    """The sum of what all cards have, or with MAX the largest of it."""
+    import torch
 
-    def __init__(self, folder: str, settings: Settings, seed: int, rank: int, alpha: float, dropout: float, layers: Sequence[str]):
+    if torch.distributed.is_initialized():
+        torch.distributed.all_reduce(tensor, getattr(torch.distributed.ReduceOp, how))
+    return tensor
+
+
+class Model:
+    """The base model with a LoRA on its language part. Nothing else learns.
+
+    A batch with more than this many positions keeps no activations and computes them again for the gradient.
+    """
+
+    def __init__(self, folder: str, settings: Settings, positions: int, seed: int, rank: int, alpha: float, dropout: float, layers: Sequence[str]):
         import torch
         from peft import LoraConfig, get_peft_model
 
@@ -166,7 +203,12 @@ class Model:
         self.lora = get_peft_model(self.llm, LoraConfig(task_type="CAUSAL_LM", r=rank, lora_alpha=alpha, lora_dropout=dropout, target_modules=layers))
         self.lora.peft_config["default"].base_model_name_or_path = MODEL_ID
         self.lora.peft_config["default"].revision = REVISION
+        self.llm.gradient_checkpointing_enable({"use_reentrant": False})
+        self.positions = positions
         self.weights = {name: weight for name, weight in self.llm.named_parameters() if weight.requires_grad}
+        self.gradient = torch.zeros(sum(weight.numel() for weight in self.weights.values()), device="cuda")
+        for weight, gradient in zip(self.weights.values(), self.gradient.split([weight.numel() for weight in self.weights.values()])):
+            weight.grad = gradient.view_as(weight)
         self.codec = Codec(self.processor.tokenizer, settings)
         self.view_slot, self.audio_slot = (self.codec.tokenizer.encode(slot, add_special_tokens=False)[0] for slot in (VIEW_SLOT, AUDIO_SLOT))
 
@@ -177,8 +219,10 @@ class Model:
 
         with torch.no_grad():
             embeds = self.llm.model.embed_tokens(part["ids"])
-            embeds[part["ids"] == self.view_slot] = encode_pictures(self.base, part["patches"], part["sizes"])[part["views"]].flatten(0, 1)
+            views = [encode_pictures(self.base, *some) for some in zip(part["patches"].split(VIEWS_AT_ONCE), part["sizes"].split(VIEWS_AT_ONCE))]
+            embeds[part["ids"] == self.view_slot] = torch.cat(views)[part["views"]].flatten(0, 1)
             embeds[part["ids"] == self.audio_slot] = encode_sound(self.base, part["mel"], part["seconds"]).flatten(0, 1)
+        self.llm.model.gradient_checkpointing = part["ids"].numel() > self.positions
         with torch.autocast("cuda", torch.bfloat16), disable_input_dtype_casting(self.lora):
             hidden = self.llm.model(inputs_embeds=embeds, use_cache=False).last_hidden_state
         return self.llm.lm_head(hidden[part["rows"], part["columns"]].float())
@@ -192,6 +236,12 @@ def judge(scores, part: dict[str, Any]):
     right = scores.argmax(-1) == part["targets"]
     counts = torch.zeros(len(GROUPS), 3, dtype=torch.double, device=loss.device)
     return loss, right, counts.index_add_(0, part["groups"], torch.stack([torch.ones_like(loss), loss.detach(), right], 1).double())
+
+
+def no_counts():
+    import torch
+
+    return torch.zeros(len(GROUPS), 3, dtype=torch.double, device="cuda")
 
 
 def table(counts) -> dict[str, Any]:
@@ -265,7 +315,8 @@ def options(argv: Sequence[str] | None) -> argparse.Namespace:
     add("--passes", type=int, default=2, help="how many times each session is learned")
     add("--seed", type=int, default=0, help="decides the first LoRA weights, the order and the dropout")
     add("--sessions", type=int, default=8, help="sessions in an update")
-    add("--positions", type=int, default=4000, help="positions that go through the model at once. Lower it if memory runs out")
+    add("--positions", type=int, default=7000,
+        help="positions that go through the model at once. A longer session goes alone, slower but with less memory for each position")
     add("--rank", type=int, default=32)
     add("--alpha", type=float, default=64)
     add("--dropout", type=float, default=0.05)
@@ -285,8 +336,10 @@ def options(argv: Sequence[str] | None) -> argparse.Namespace:
 
 def main(argv: Sequence[str] | None = None, write: Write = write_session) -> None:
     args = options(argv)
+    card, cards = int(os.environ.get("LOCAL_RANK", 0)), int(os.environ.get("WORLD_SIZE", 1))
     if (args.out / "final").exists():
-        print(f"{args.out} is finished")
+        if card == 0:
+            print(f"{args.out} is finished")
         return
     os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
     os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
@@ -295,19 +348,25 @@ def main(argv: Sequence[str] | None = None, write: Write = write_session) -> Non
     settings = Settings(max_views=args.max_views)
     train, train_list = load(args.train, ("train",), args.first)
     watched, watch_list = load(args.watch, ("train", "dev")) if args.watch else ([], None)
-    begin(args.out, {
-        "model": {"id": MODEL_ID, "revision": REVISION}, "format": asdict(settings), "train": train_list, "watch": watch_list,
-        "training": {name: value for name, value in vars(args).items() if name not in NOT_TRAINING},
-        "write": f"{write.__module__}.{write.__qualname__}", "code": code_version(write),
-    })
+    if card == 0:
+        begin(args.out, {
+            "model": {"id": MODEL_ID, "revision": REVISION}, "format": asdict(settings), "train": train_list, "watch": watch_list,
+            "training": {name: value for name, value in vars(args).items() if name not in NOT_TRAINING},
+            "write": f"{write.__module__}.{write.__qualname__}", "code": code_version(write),
+        })
+    torch.cuda.set_device(card)
+    if cards > 1:
+        torch.distributed.init_process_group("nccl")
 
-    model = Model(args.model, settings, args.seed, args.rank, args.alpha, args.dropout, args.layers)
+    model = Model(args.model, settings, args.positions, args.seed, args.rank, args.alpha, args.dropout, args.layers)
     optimizer = torch.optim.AdamW(model.weights.values(), betas=args.betas, weight_decay=args.weight_decay, fused=True)
 
     def updates(sessions: list[Session], path: Path, plan: list[np.ndarray]) -> Updates:
-        return Updates(sessions, path.parent, plan, args.positions, model.codec, model.processor, write)
+        return Updates(sessions, path.parent, plan, args.positions, model.codec, model.processor, write, card, cards)
 
     def log(line: dict[str, Any]) -> None:
+        if card:
+            return
         text = json.dumps(line)
         print(text, flush=True)
         with open(args.out / "log.jsonl", "a") as file:
@@ -316,7 +375,7 @@ def main(argv: Sequence[str] | None = None, write: Write = write_session) -> Non
     @torch.no_grad()
     def watch(step: int) -> None:
         order = [np.arange(k, min(k + args.sessions, len(watched))) for k in range(0, len(watched), args.sessions)]
-        counts = all_right = 0
+        counts, all_right = no_counts(), torch.tensor(0, device="cuda")
         model.llm.eval()
         for parts in batches(updates(watched, args.watch, order), 0, args.workers):
             for part in parts:
@@ -324,7 +383,7 @@ def main(argv: Sequence[str] | None = None, write: Write = write_session) -> Non
                 counts += added
                 all_right += len(part["ids"]) - len(part["rows"][~right].unique())
         model.llm.train()
-        log({"step": step, "watched": table(counts), "sessions": len(watched), "sessions_all_right": all_right})
+        log({"step": step, "watched": table(over_cards(counts)), "sessions": len(watched), "sessions_all_right": over_cards(all_right).item()})
 
     model.llm.train()
     done, spent = 0, 0.0
@@ -334,53 +393,62 @@ def main(argv: Sequence[str] | None = None, write: Write = write_session) -> Non
             for name, weight in model.weights.items():
                 weight.copy_(state["weights"][name])
         optimizer.load_state_dict(state["optimizer"])
-        os.truncate(args.out / "log.jsonl", state["log"])
+        if card == 0:
+            os.truncate(args.out / "log.jsonl", state["log"])
         done, spent = state["step"], state["seconds"]
     else:
-        (args.out / "log.jsonl").unlink(missing_ok=True)
+        if card == 0:
+            (args.out / "log.jsonl").unlink(missing_ok=True)
         if watched:
             watch(0)
 
     learning = updates(train, args.train, plan(len(train), args.passes, args.sessions, args.seed))
     steps, incoming = len(learning), batches(learning, done, args.workers)
     began = saved_at = since = time.monotonic()
-    counts = positions = sessions = waited = 0
+    counts, sessions, positions, waited = no_counts(), 0, 0, 0.0
     for step in range(done + 1, steps + 1):
         asked = time.monotonic()
         parts = next(incoming)
         waited += time.monotonic() - asked
-        torch.manual_seed(int(np.random.SeedSequence([args.seed, step]).generate_state(1)[0]))
-        tokens = sum(len(part["targets"]) for part in parts)
+        torch.manual_seed(int(np.random.SeedSequence([args.seed, step, card]).generate_state(1)[0]))
+        tokens = over_cards(torch.tensor(sum(len(part["targets"]) for part in parts), device="cuda"))
         for part in parts:
             loss, _, added = judge(model.scores(part), part)
             (loss.sum() / tokens).backward()
             counts += added
             sessions += len(part["ids"])
             positions += part["ids"].numel()
+        over_cards(model.gradient)
         norm = torch.nn.utils.clip_grad_norm_(model.weights.values(), args.clip, error_if_nonfinite=True)
         optimizer.param_groups[0]["lr"] = rate(step, steps, args.learning_rate, args.warmup, args.floor)
         optimizer.step()
-        optimizer.zero_grad()
+        model.gradient.zero_()
 
         logged = step % args.log_every == 0 or step == steps
         if logged:
-            learned, seconds = table(counts), time.monotonic() - since
+            learned = table(over_cards(counts))
+            sessions, positions = over_cards(torch.tensor([sessions, positions], device="cuda")).tolist()
+            memory = over_cards(torch.tensor(torch.cuda.max_memory_reserved(), device="cuda"), "MAX").item()
+            seconds = time.monotonic() - since
             log({"step": step, "of": steps, "learned": learned, "learning_rate": optimizer.param_groups[0]["lr"], "gradient_norm": norm.item(),
-                 "sessions_per_second": round(sessions / seconds, 3), "positions_per_second": round(positions / seconds),
-                 "waiting_for_data": round(waited / seconds, 3), "peak_memory_gb": round(torch.cuda.max_memory_reserved() / 1e9, 1),
+                 "cards": cards, "sessions_per_second": round(sessions / seconds, 3), "positions_per_second": round(positions / seconds),
+                 "waiting_for_data": round(waited / seconds, 3), "peak_memory_gb": round(memory / 1e9, 1),
                  "hours": round((spent + time.monotonic() - began) / 3600, 3)})
-            counts = positions = sessions = waited = 0
+            counts, sessions, positions, waited = no_counts(), 0, 0, 0.0
             since = time.monotonic()
         if watched and (step % args.watch_every == 0 or step == steps):
             paused = time.monotonic()
             watch(step)
             since += time.monotonic() - paused
-        if logged and step < steps and time.monotonic() - saved_at > args.checkpoint_minutes * 60:
+        if card == 0 and logged and step < steps and time.monotonic() - saved_at > args.checkpoint_minutes * 60:
             save(args.out, {"step": step, "seconds": spent + time.monotonic() - began, "optimizer": optimizer.state_dict(),
                             "weights": {name: weight.detach() for name, weight in model.weights.items()},
                             "log": (args.out / "log.jsonl").stat().st_size})
             saved_at = time.monotonic()
-    export(args.out, model)
+    if card == 0:
+        export(args.out, model)
+    if cards > 1:
+        torch.distributed.destroy_process_group()
 
 
 if __name__ == "__main__":
