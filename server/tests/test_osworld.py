@@ -1,0 +1,97 @@
+import json
+import os
+import time
+from pathlib import Path
+from subprocess import PIPE
+
+import pytest
+from desktops.desktop import podman
+from osworld import examiner, tasks
+from osworld.__main__ import prove
+from osworld.exam import run
+from sd_server import eventlog
+
+container = pytest.mark.container
+COPIES = [os.environ.get(name) for name in ("OSWORLD_CODE", "OSWORLD_FILES")]
+needs_copies = pytest.mark.skipif(None in COPIES, reason="OSWORLD_CODE and OSWORLD_FILES say where the copies of OSWorld are")
+
+
+def spec(**changes):
+    return {"id": "0001-a", "instruction": 'Sum column "B".', "config": [], "evaluator": {"func": "exact_match"}, **changes}
+
+
+def copies(tmp_path, *names, **changes):
+    examples = tmp_path / "evaluation_examples"
+    (examples / "examples" / "libreoffice_calc").mkdir(parents=True)
+    (examples / "test_all.json").write_text(json.dumps({"libreoffice_calc": names}))
+    for name in names:
+        (examples / "examples" / "libreoffice_calc" / f"{name}.json").write_text(json.dumps(spec(id=name, **changes)))
+    return tasks.Copies(tmp_path, tmp_path / "files")
+
+
+def test_a_task_says_what_osworld_wrote_unless_it_is_said_differently(tmp_path, monkeypatch):
+    monkeypatch.setattr(tasks, "SPOKEN", tmp_path / "spoken.json")
+    tasks.SPOKEN.write_text(json.dumps({"libreoffice_calc/0002": "Sum column B."}))
+    found = tasks.load(copies(tmp_path, "0001-a", "0002-b"))
+    assert {name: task.utterance for name, task in found.items()} == {"libreoffice_calc/0001": 'Sum column "B".', "libreoffice_calc/0002": "Sum column B."}
+    assert found["libreoffice_calc/0002"].spec["id"] == "0002-b"
+
+
+def test_downloads_come_from_the_copy(tmp_path, monkeypatch):
+    monkeypatch.setitem(examiner.COPIES, examiner.HUB, tmp_path)
+    (tmp_path / "libreoffice_calc").mkdir()
+    (tmp_path / "libreoffice_calc" / "a b.xlsx").write_bytes(b"cells")
+    found = examiner.get(examiner.HUB + "libreoffice_calc/a%20b.xlsx", stream=True)
+    found.raise_for_status()
+    assert b"".join(found.iter_content(2)) == b"cells"
+    assert examiner.get(examiner.HUB + "libreoffice_calc/c.xlsx").status_code == 404
+    assert examiner.get("http://127.0.0.1:5000/platform", online=lambda url: url) == "http://127.0.0.1:5000/platform"
+
+
+def test_an_answered_task_starts_with_the_correct_files():
+    table = {"type": "vm_file", "path": ["a.xlsx", "a.csv"], "multi": True}
+    correct = {"type": "cloud_file", "path": ["hub/a_gold.xlsx", "hub/a_gold.csv"], "multi": True}
+    page = {"type": "vm_file", "path": "a.pdf"}
+    found = examiner.correct_files({"result": [page, table, page], "expected": [{"type": "rule"}, correct, None]})
+    assert found == {"a.xlsx": "hub/a_gold.xlsx", "a.csv": "hub/a_gold.csv"}
+    assert examiner.correct_files({"result": page, "expected": {"type": "cloud_file", "path": "hub/b.pdf"}}) == {"a.pdf": "hub/b.pdf"}
+    assert examiner.correct_files({"result": page, "expected": {"type": "local_file", "path": "patches/a.pdf"}}) == {"a.pdf": "file:///osworld/patches/a.pdf"}
+    assert examiner.correct_files({"func": "infeasible"}) == {}
+
+    def download(**files):
+        return {"type": "download", "parameters": {"files": [{"url": url, "path": path} for path, url in files.items()]}}
+
+    opened = {"type": "open", "parameters": {"path": "a.xlsx"}}
+    before = [download(**{"b.xlsx": "hub/b.xlsx", "a.xlsx": "hub/a.xlsx"}), opened]
+    after = [download(**{"b.xlsx": "hub/b.xlsx", "a.xlsx": "hub/a_gold.xlsx"}), opened, download(**{"a.csv": "hub/a_gold.csv"})]
+    assert examiner.answered(before, found) == after
+
+
+@container
+@needs_copies
+def test_an_untouched_task_fails_and_a_known_answer_passes(tmp_path):
+    copies = tasks.Copies(*map(Path, COPIES))
+    for name in ("libreoffice_calc/6e99a1ad", "libreoffice_calc/2bd59342"):
+        row = prove(tasks.load(copies)[name], copies, tmp_path)
+        assert (row["untouched"], row["answered"]) == (0, 1)
+
+
+@container
+@needs_copies
+def test_a_task_is_done_by_mouse_and_keyboard_alone(tmp_path):
+    copies = tasks.Copies(*map(Path, COPIES))
+    found = {}
+
+    def two_decimals(session):
+        look = "import os, socket; print(socket.socket().connect_ex(('127.0.0.1', 5000)), os.path.exists('/files'))"
+        found["other ways"] = podman("exec", session.desktop.name, "python3", "-I", "-c", look, stdout=PIPE, text=True).communicate()[0].split()
+        for x, y in ((336, 216), (1082, 147)):
+            assert session.desktop.act({"type": "computer.click", "at": [x, y]}).status == "succeeded"
+            time.sleep(1)
+        session.log.write("model.status", session.log.now(), status="finish")
+
+    assert run(tasks.load(copies)["libreoffice_calc/6e99a1ad"], copies, two_decimals, tmp_path / "log.jsonl") == 1
+    log = eventlog.load(tmp_path / "log.jsonl")
+    assert eventlog.check(log) == []
+    assert log.all("state")[-1]["value"] == {"windows": ["Keep_Two_decimal_points.xlsx - LibreOffice Calc"]}
+    assert found["other ways"] == ["111", "False"]
