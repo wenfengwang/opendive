@@ -1,6 +1,7 @@
 import json
 import random
 import re
+from itertools import product
 from pathlib import Path
 
 import pytest
@@ -74,7 +75,7 @@ EXAMPLES = {
 
 @pytest.fixture
 def codec():
-    return Codec(ByteTokenizer(), Settings(max_think=200, max_action=200, max_speech=100))
+    return Codec(ByteTokenizer(), Settings(max_output=400, max_speech=100))
 
 
 def history(codec):
@@ -193,6 +194,7 @@ def test_a_proper_output_is_kept_as_it_is(codec, title):
     ("<think>a</think>hello", "<think>a</think><|listen|>"),
     ("<think>a</think><think>b", "<think>a</think><|listen|>"),
     ("<think>a<tool_call>", "<think>a</think><|listen|>"),
+    ("<think>a<|chunk_eos|>", "<think>a</think><|listen|>"),
     ("<think></think><|speak|>a<|chunk_eos|>", "<|speak|>a<|chunk_eos|>"),
     ("<|speak|><|turn_eos|>", "<|listen|>"),
     ("<|speak|>a<|listen|>", "<|speak|>a<|chunk_eos|>"),
@@ -216,16 +218,37 @@ def test_an_action_without_an_end_is_cut_off_and_the_thought_stays():
     text, problem = pick(session, "<think>Type it.</think><tool_call>" + '{"TYPE":"' + "x" * 200, sent.append)
     assert text == "<think>Type it.</think><|listen|>"
     assert problem == "the action is not complete" and sent == [] and session.action == "none"
-    longest = '{"TYPE":"' + "x" * 53 + '"}'
-    assert len(longest) == codec.settings.max_action
-    assert pick(session, f"<tool_call>{longest}</tool_call><|chunk_eos|>") == (f"<tool_call>{longest}</tool_call><|chunk_eos|>", None)
 
 
-def test_a_thought_and_speech_end_at_their_limits():
+@pytest.mark.parametrize("output, kept", [
+    ("<think>" + "a" * 100, "<think>" + "a" * 45 + "</think><|listen|>"),
+    ("<|speak|>" + "b" * 100, "<|speak|>" + "b" * 18 + "<|chunk_eos|>"),
+    ("<think>" + "a" * 40 + "</think><|speak|>" + "b" * 100, "<think>" + "a" * 40 + "</think><|speak|>bbbb<|chunk_eos|>"),
+    ("<think>" + "a" * 44 + "</think><|speak|>", "<think>" + "a" * 44 + "</think><|listen|>"),
+    ('<tool_call>{"TYPE":"' + "x" * 34 + '"}</tool_call>', '<tool_call>{"TYPE":"' + "x" * 34 + '"}</tool_call><|chunk_eos|>'),
+    ('<tool_call>{"TYPE":"' + "x" * 20 + '"}</tool_call><|speak|>' + "b" * 100, '<tool_call>{"TYPE":"' + "x" * 20 + '"}</tool_call><|speak|>' + "b" * 13 + "<|chunk_eos|>"),
+])
+def test_a_thought_and_speech_end_where_the_unit_is_full(output, kept):
+    assert pick(history(Codec(ByteTokenizer(), Settings())), output) == (kept, None)
+
+
+def test_the_writer_keeps_exactly_what_the_grammar_allows():
     codec = Codec(ByteTokenizer(), Settings())
-    text, problem = pick(history(codec), "<think>" + "a" * 64 + "<|speak|>" + "b" * 30)
-    assert text == "<think>" + "a" * 64 + "</think><|speak|>" + "b" * 18 + "<|chunk_eos|>"
-    assert problem is None
+    kept = []
+    for thought, action, speech, ends in product(range(47), (None, Click((1, 2)), TypeText("x" * 30)), (0, 1, 2, 17, 18, 19), (False, True)):
+        if ends > speech:
+            continue
+        reply = Reply("a" * thought, action, "b" * speech, ends)
+        parts = [f"<think>{reply.thought}</think>" * bool(thought), f"<tool_call>{json.dumps(action_to_json(action), separators=(',', ':'))}</tool_call>" if action else "",
+                 f"<|speak|>{reply.speech}{'<|turn_eos|>' * ends}" * bool(speech), "<|chunk_eos|>" if action or speech else "<|listen|>"]
+        try:
+            codec.encode_reply(reply)
+        except ValueError:
+            assert pick(history(codec), "".join(parts))[0] != "".join(parts)
+        else:
+            kept.append(len(codec._ids("".join(parts))))
+            assert pick(history(codec), "".join(parts)) == ("".join(parts), None)
+    assert max(kept) == codec.settings.max_output == 48
 
 
 def test_the_model_can_go_on_listening_after_anything(codec):
@@ -253,11 +276,11 @@ def test_line_breaks_and_parentheses_can_be_written(codec, text):
 
 
 def test_whatever_the_model_picks_the_output_fits():
-    codec = Codec(ByteTokenizer(), Settings(max_think=5, max_action=14, max_speech=4))
-    click = codec._ids('{"CLICK":[1,2]}'[:14])
-    pieces = [*([i] for i in codec.controls), *([i] for i in b"ab(\n\xff"), click, *([codec._id[token]] for token in CONTROLS[8:16] * 6)]
+    codec = Codec(ByteTokenizer(), Settings(max_output=24, max_speech=4))
+    click = codec._ids('<tool_call>{"CLICK":[1,2]}</tool_call>')
+    pieces = [*([i] for i in codec.controls), *([i] for i in b"ab(\n\xff"), *[click, list(b"some words ")] * 6, *([codec._id[token]] for token in CONTROLS[8:16] * 6)]
     chance = random.Random(0)
-    session, problems, longest = history(codec), set(), 0
+    session, problems, longest, sent = history(codec), set(), 0, 0
     for _ in range(4000):
         session.observe(Unit(result=SUCCEEDED if session.action != "none" and chance.random() < 0.5 else None))
         writer, picked = Writer(session, lambda action: chance.random() < 0.8), 0
@@ -266,12 +289,13 @@ def test_whatever_the_model_picks_the_output_fits():
                 if not writer.done:
                     writer.add(token)
                     picked += 1
-        session.generated(writer.ids)
+        sent += any(span.part == "action" for span in session.generated(writer.ids))
         problems.add(writer.problem)
         longest = max(longest, picked, len(writer.ids))
         del session.spans[1:]
-    assert longest <= codec.settings.max_output
-    assert None in problems and len(problems) > 3
+    assert longest == codec.settings.max_output
+    assert {None, "the action is not complete", "the action was not sent", "a token that does not belong there"} < problems
+    assert sent > 100
 
 
 @pytest.mark.parametrize("action, spelling", [
@@ -326,11 +350,37 @@ def test_an_action_with_a_key_written_twice_is_never_sent(codec, spelling):
     "<think></think><|listen|>", "<think>a<|listen|>", "<think>a</think>", "<think>a</think><|chunk_eos|>",
     "<|speak|>a<tool_call>{}</tool_call><|chunk_eos|>", "<tool_call>{}</tool_call>", "<tool_call>{}<|chunk_eos|>",
     "<tool_call>{}</tool_call><tool_call>{}</tool_call><|chunk_eos|>", "<|listen|></unit>",
-    "<tool_call>" + "x" * 201 + "</tool_call><|chunk_eos|>", "<|speak|>" + "x" * 100 + "<|turn_eos|><|chunk_eos|>",
+    "<tool_call>" + "x" * 398 + "</tool_call><|chunk_eos|>", "<|speak|>" + "x" * 100 + "<|turn_eos|><|chunk_eos|>",
 ])
 def test_output_outside_the_grammar_is_refused(codec, output):
     with pytest.raises(ValueError):
         codec.split(codec._ids(output))
+
+
+@pytest.mark.parametrize("text, pieces", [
+    ("Hello", ["Hello"]),
+    ("Thank you for coming on Monday, it was good to see you.\n", ["Thank you for coming on Monday, ", "it was good to see you.\n"]),
+    ("a" * 80 + " b", ["a" * 34, "a" * 34, "a" * 12 + " b"]),
+    ("See " + "a" * 40 + " b", ["See " + "a" * 30, "a" * 10 + " b"]),
+    ("周五下午三点在二楼会议室开会，请带上三月的报告", ["周五下午三点在二楼会议", "室开会，请带上三月的报", "告"]),
+    ("打开设置里的外观，选择Appearance", ["打开设置里的外观，选择", "Appearance"]),
+])
+def test_long_text_takes_several_actions(text, pieces):
+    codec = Codec(ByteTokenizer(), Settings())
+    session = history(codec)
+    assert codec.cut_text(text) == [TypeText(piece) for piece in pieces]
+    for k, action in enumerate(codec.cut_text(text)):
+        session.observe(Unit(result=SUCCEEDED if k else None))
+        session.answer(Reply(action=action))
+
+
+def test_typing_can_leave_room_for_speech():
+    codec = Codec(ByteTokenizer(), Settings())
+    speech = "b" * 18
+    for action in codec.cut_text("Thank you for coming on Monday.", spare=1 + len(speech)):
+        codec.encode_reply(Reply(action=action, speech=speech))
+    with pytest.raises(ValueError, match="longer than 48 tokens"):
+        codec.encode_reply(Reply(action=TypeText("Thank you for coming on Monday."), speech=speech))
 
 
 def test_text_cannot_turn_into_a_control_token(codec):
@@ -384,7 +434,7 @@ def test_a_full_context_is_refused():
 
 
 def test_settings_are_stored_with_a_checkpoint(tmp_path):
-    settings = Settings(max_views=1, max_think=8)
+    settings = Settings(max_views=1, max_output=40)
     settings.save(tmp_path)
     assert Settings.load(tmp_path) == settings != Settings()
 
