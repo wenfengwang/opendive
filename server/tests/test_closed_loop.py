@@ -1,4 +1,5 @@
 import json
+import socket
 import urllib.request
 
 import pytest
@@ -131,6 +132,22 @@ def test_world_server_round_trip():
         urllib.request.urlopen(urllib.request.Request(f"{base}/state?sid=dev", body, method="POST"))
         assert world.latest("dev").state == {"a": 1}
         assert b"Contact" in urllib.request.urlopen(f"{base}/static/form.html").read()
+    finally:
+        world.stop()
+
+
+def test_a_report_that_was_overtaken_does_not_replace_the_newer_one():
+    world = World()
+    world.new_episode("dev", WorldClock(origin=0.0))
+    world.start()
+    try:
+        first, second = (socket.create_connection(("127.0.0.1", world.port)) for _ in range(2))
+        for connection, state in ((second, {"a": 2}), (first, {"a": 1})):
+            body = json.dumps({"state": state}).encode()
+            connection.sendall(b"POST /state?sid=dev HTTP/1.0\r\nContent-Length: %d\r\n\r\n%s" % (len(body), body))
+            assert connection.makefile("rb").read().startswith(b"HTTP/1.0 204")
+            connection.close()
+        assert world.latest("dev").state == {"a": 2}
     finally:
         world.stop()
 

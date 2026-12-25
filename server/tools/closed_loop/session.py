@@ -6,7 +6,6 @@ import fractions
 import json
 import subprocess
 import sys
-import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -29,14 +28,14 @@ from sd_server.model.qwen_turn import PATIENCE
 from sd_server.simclient import SimClient
 from swift_port import LiveActionGate, capture_unix
 
+from .apps import SID, AppObserver, open_app
 from .desktop import Desktop
 from .executor import CLICK_DELAY_MS, SETTLE_SECONDS, Executor
 from .grade import Logged, grade, obs_at
 from .policy import make_backend, prompt_text
-from .tasks import EDITOR_RECTS, EditorApp, FilesApp, Obs, Task, WebApp, icon_box, screen_rects
-from .world import Snapshot, World, WorldClock
+from .tasks import Task, to_obs
+from .world import World, WorldClock
 
-SID = "dev"
 ACTING = ("computer.click", "computer.text", "computer.type", "computer.press", "computer.hotkey", "computer.scroll", "computer.drag", "computer.release")
 
 
@@ -169,39 +168,6 @@ class SpeechTrack(MediaStreamTrack):
         return frame
 
 
-def to_obs(snap: Snapshot | None, app: WebApp | EditorApp | FilesApp) -> Obs | None:
-    if snap is None:
-        return None
-    if isinstance(app, EditorApp):
-        rects = EDITOR_RECTS
-    elif isinstance(app, FilesApp):
-        shown = app.listing(snap.state["title"])
-        rects = {f"icon:{name}": icon_box(i) for i, name in enumerate(shown)}
-        if snap.state["target"] in shown:
-            rects["icon"] = icon_box(shown.index(snap.state["target"]))
-    else:
-        rects = screen_rects(snap.rects, snap.geom)
-    return Obs(snap.state, rects, snap.t, snap.vt)
-
-
-class AppObserver(threading.Thread):
-    """Polls the state of a desktop application that has no page to report it, and records a snapshot whenever it changes."""
-
-    def __init__(self, world: World, read):
-        super().__init__(daemon=True)
-        self.world, self.read = world, read
-        self.stop = threading.Event()
-
-    def run(self) -> None:
-        last = None
-        while not self.stop.is_set():
-            state = self.read()
-            if state != last:
-                self.world.record(SID, Snapshot(time.time(), 0.0, state, {}, {}))
-                last = state
-            time.sleep(0.1)
-
-
 class Context:
     def __init__(self, desktop: Desktop, clips: dict[str, np.ndarray]):
         self.desktop, self.clips = desktop, clips
@@ -230,59 +196,11 @@ def clip_for(ctx: Context, task: Task) -> np.ndarray:
 
 
 def setup_app(ctx: Context, task: Task, clock: WorldClock, workdir: Path) -> AppObserver | None:
-    d = ctx.desktop
-    d.kill_apps()
+    ctx.desktop.kill_apps()
     ctx.world.new_episode(SID, clock)
-    subprocess.run(["xdotool", "mousemove", "640", "360"], env=d.env, check=False)
+    subprocess.run(["xdotool", "mousemove", "640", "360"], env=ctx.desktop.env, check=False)
     ctx.executor.pointer.x, ctx.executor.pointer.y = 640, 360
-    app = task.app
-    if isinstance(app, WebApp):
-        d.launch_chrome(f"http://127.0.0.1:{ctx.world.port}/static/{app.page}?{app.query}")
-        end = time.time() + 25
-        while time.time() < end:
-            snap = ctx.world.latest(SID)
-            if snap and snap.geom.get("iw", 0) >= 1200 and snap.geom.get("ih", 0) >= 600:
-                break
-            time.sleep(0.1)
-        else:
-            raise RuntimeError("page did not load")
-        time.sleep(0.8)
-        return None
-    if isinstance(app, FilesApp):
-        root = workdir / "fm"
-        for name in app.folders:
-            (root / name).mkdir(parents=True)
-        for name, children in app.tree:
-            for child in children:
-                (root / name / child).mkdir(parents=True)
-        for name in app.files:
-            (root / name).touch()
-        d.launch_files(root)
-        if not d.wait_window("fm", 20):
-            raise RuntimeError("file manager did not start")
-        d.maximize("fm")
-        known = {"fm", *app.folders, *(c for _, children in app.tree for c in children)}
-
-        def read_files() -> dict:
-            titles = d.windows()
-            title = next((t for t in titles if t in known), "")
-            steps = ("fm",) + app.path
-            target = steps[steps.index(title) + 1] if title in steps[:-1] else ""
-            return {"title": title, "target": target, "root": sorted(e.name for e in root.iterdir()), "dialogs": sorted(t for t in titles if t and t not in known)}
-
-        observer = AppObserver(ctx.world, read_files)
-    else:
-        path = workdir / "note.txt"
-        path.write_text(app.content)
-        d.launch_mousepad(path)
-        if not d.wait_window("Mousepad", 20):
-            raise RuntimeError("editor did not start")
-        d.maximize("Mousepad")
-        observer = AppObserver(ctx.world, lambda: {"content": path.read_text() if path.exists() else "", "modified": "*" in d.window_titles()})
-    time.sleep(1.0)
-    observer.start()
-    time.sleep(0.4)
-    return observer
+    return open_app(ctx.desktop, ctx.world, task.app, workdir)
 
 
 async def run_episode(ctx: Context, task: Task, cfg: Config, rep: int, workdir: Path) -> dict[str, Any]:
