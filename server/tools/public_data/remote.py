@@ -8,12 +8,15 @@ import time
 import urllib.error
 import urllib.request
 import zlib
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from itertools import accumulate
 from pathlib import Path
 from urllib.parse import quote
 
 TRIES = 8
+HEADER = 1024
+GAP, STRETCH = 1 << 23, 1 << 26
 
 
 def hub_url(repo: str, revision: str, path: str) -> str:
@@ -147,7 +150,7 @@ def zip_index(file) -> dict[str, tuple[int, int, int, int]]:
 
 def zip_read(file, entry: tuple[int, int, int, int]) -> bytes:
     offset, packed, method, crc = entry
-    span = file.read(offset, min(file.size, offset + packed + 1024))
+    span = file.read(offset, min(file.size, offset + packed + HEADER))
     start = 30 + sum(struct.unpack_from("<HH", span, 26))
     data = span[start : start + packed]
     if method == 8:
@@ -157,18 +160,49 @@ def zip_read(file, entry: tuple[int, int, int, int]) -> bytes:
     return data
 
 
-def pull(archives: list[list[str]], names: set[str], out: Path, jobs: int = 16):
-    """Saves the named images from remote zips under their bare file names. Each archive is the list of its parts."""
-    left = {name for name in names if not (out / name).exists()}
+class Window:
+    """A stretch of a remote file that is already here. Places count from the start of the file."""
+
+    def __init__(self, file: RemoteFile, start: int, end: int):
+        self.start, self.size = start, min(end, file.size)
+        self.data = file.read(start, self.size)
+
+    def read(self, start: int, end: int) -> bytes:
+        return self.data[start - self.start : end - self.start]
+
+
+def stretches(entries: dict[str, tuple[int, int, int, int]]) -> list[tuple[int, int, list[str]]]:
+    """Groups zip entries that lie close together, so that one request reads them all. Gives the start, the end and the names."""
+    found = []
+    for name, (offset, packed, *_) in sorted(entries.items(), key=lambda entry: entry[1]):
+        end = offset + packed + HEADER
+        if found and offset - found[-1][1] <= GAP and end - found[-1][0] <= STRETCH:
+            found[-1] = found[-1][0], end, [*found[-1][2], name]
+        else:
+            found.append((offset, end, [name]))
+    return found
+
+
+def pull(archives: list[list[str]], names: set[str], keep: Callable[[dict[str, bytes]], object], jobs: int = 16):
+    """Reads the named images from remote zips and hands them to `keep`, a few at a time, as {bare file name: bytes}.
+
+    Each archive is the list of its parts.
+    """
+    left = set(names)
     for urls in archives:
         if not left:
             return
         file = RemoteFile(urls)
-        index = {name.rpartition("/")[2]: entry for name, entry in zip_index(file).items()}
-        here = sorted(left & index.keys())
+        here = {bare: entry for name, entry in zip_index(file).items() if (bare := name.rpartition("/")[2]) in left}
+
+        def read(start: int, end: int, group: list[str]):
+            window = Window(file, start, end)
+            keep({name: zip_read(window, here[name]) for name in group})
+
         with ThreadPoolExecutor(jobs) as pool:
-            list(pool.map(lambda name: save(out, name, zip_read(file, index[name])), here))
-        left -= set(here)
+            for done in [pool.submit(read, *stretch) for stretch in stretches(here)]:
+                done.result()
+        left -= here.keys()
     if left:
         raise ValueError(f"not in the archives: {sorted(left)}")
 
