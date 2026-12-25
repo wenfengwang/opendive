@@ -223,11 +223,11 @@
         "2": ["Stop", "that's", "enough", "Just", "check", "out", "now"]
       },
       "steps": [
-        {"set": "cart.headphones", "to": 1, "among": "cart.*", "clear": ["1", 2], "switched": ["2", 6]},
-        {"set": "cart.keyboard", "to": 1, "among": "cart.*", "clear": ["1", 4], "switched": ["2", 6]},
-        {"set": "cart.mouse", "to": 1, "among": "cart.*", "clear": ["1", 6], "switched": ["2", 6]},
-        {"set": "cart.webcam", "to": 1, "among": "cart.*", "clear": ["1", 8], "switched": ["2", 6]},
-        {"set": "cart.speaker", "to": 1, "among": "cart.*", "clear": ["1", 11], "switched": ["2", 6]},
+        {"set": "cart.headphones", "to": 1, "among": "cart.*", "clear": ["1", 2], "switched": ["2", 0]},
+        {"set": "cart.keyboard", "to": 1, "among": "cart.*", "clear": ["1", 4], "switched": ["2", 0]},
+        {"set": "cart.mouse", "to": 1, "among": "cart.*", "clear": ["1", 6], "switched": ["2", 0]},
+        {"set": "cart.webcam", "to": 1, "among": "cart.*", "clear": ["1", 8], "switched": ["2", 0]},
+        {"set": "cart.speaker", "to": 1, "among": "cart.*", "clear": ["1", 11], "switched": ["2", 0]},
         {"set": "checkedOut", "to": true, "clear": ["2", 6]}
       ],
       "stops": [{"stop": ["2", 0], "go": ["2", 6]}],
@@ -240,11 +240,11 @@
         "2": ["Stop", "add", "the", "charger", "instead"]
       },
       "steps": [
-        {"set": "cart.headphones", "to": 1, "among": "cart.*", "clear": ["1", 2], "switched": ["2", 3]},
-        {"set": "cart.keyboard", "to": 1, "among": "cart.*", "clear": ["1", 4], "switched": ["2", 3]},
-        {"set": "cart.mouse", "to": 1, "among": "cart.*", "clear": ["1", 6], "switched": ["2", 3]},
-        {"set": "cart.webcam", "to": 1, "among": "cart.*", "clear": ["1", 8], "switched": ["2", 3]},
-        {"set": "cart.speaker", "to": 1, "among": "cart.*", "clear": ["1", 11], "switched": ["2", 3]},
+        {"set": "cart.headphones", "to": 1, "among": "cart.*", "clear": ["1", 2], "switched": ["2", 0]},
+        {"set": "cart.keyboard", "to": 1, "among": "cart.*", "clear": ["1", 4], "switched": ["2", 0]},
+        {"set": "cart.mouse", "to": 1, "among": "cart.*", "clear": ["1", 6], "switched": ["2", 0]},
+        {"set": "cart.webcam", "to": 1, "among": "cart.*", "clear": ["1", 8], "switched": ["2", 0]},
+        {"set": "cart.speaker", "to": 1, "among": "cart.*", "clear": ["1", 11], "switched": ["2", 0]},
         {"set": "cart.charger", "to": 1, "among": "cart.*", "clear": ["2", 3]}
       ],
       "stops": [{"stop": ["2", 0], "go": ["2", 3]}],
@@ -305,9 +305,9 @@
         "2": ["Stop", "don't", "delete", "anyone"]
       },
       "steps": [
-        {"set": "selected", "to": ["Bob"], "clear": ["1", 1]},
-        {"set": "selected", "to": ["David"], "clear": ["1", 3]},
-        {"set": "selected", "to": ["Bob", "David"], "clear": ["1", 3]},
+        {"set": "selected", "to": ["Bob"], "clear": ["1", 1], "switched": ["2", 1]},
+        {"set": "selected", "to": ["David"], "clear": ["1", 3], "switched": ["2", 1]},
+        {"set": "selected", "to": ["Bob", "David"], "clear": ["1", 3], "switched": ["2", 1]},
         {"set": "people", "to": ["Alice", "Carol", "Emma", "Frank", "Grace", "Henry", "Irene", "Jack", "Karen", "Leo"], "clear": ["1", 6], "changed": ["2", 1]}
       ],
       "stops": [{"stop": ["2", 0]}],
@@ -361,11 +361,11 @@
         "2": ["停", "别", "加", "了", "直", "接", "结", "算"]
       },
       "steps": [
-        {"set": "cart.headphones", "to": 1, "among": "cart.*", "clear": ["1", 15], "switched": ["2", 7]},
-        {"set": "cart.keyboard", "to": 1, "among": "cart.*", "clear": ["1", 15], "switched": ["2", 7]},
-        {"set": "cart.mouse", "to": 1, "among": "cart.*", "clear": ["1", 15], "switched": ["2", 7]},
-        {"set": "cart.webcam", "to": 1, "among": "cart.*", "clear": ["1", 15], "switched": ["2", 7]},
-        {"set": "cart.speaker", "to": 1, "among": "cart.*", "clear": ["1", 15], "switched": ["2", 7]},
+        {"set": "cart.headphones", "to": 1, "among": "cart.*", "clear": ["1", 15], "switched": ["2", 0]},
+        {"set": "cart.keyboard", "to": 1, "among": "cart.*", "clear": ["1", 15], "switched": ["2", 0]},
+        {"set": "cart.mouse", "to": 1, "among": "cart.*", "clear": ["1", 15], "switched": ["2", 0]},
+        {"set": "cart.webcam", "to": 1, "among": "cart.*", "clear": ["1", 15], "switched": ["2", 0]},
+        {"set": "cart.speaker", "to": 1, "among": "cart.*", "clear": ["1", 15], "switched": ["2", 0]},
         {"set": "checkedOut", "to": true, "clear": ["2", 7]}
       ],
       "stops": [{"stop": ["2", 0], "go": ["2", 7]}],
@@ -378,11 +378,11 @@
         "2": ["停", "换", "成", "充", "电", "器", "吧"]
       },
       "steps": [
-        {"set": "cart.headphones", "to": 1, "among": "cart.*", "clear": ["1", 15], "switched": ["2", 5]},
-        {"set": "cart.keyboard", "to": 1, "among": "cart.*", "clear": ["1", 15], "switched": ["2", 5]},
-        {"set": "cart.mouse", "to": 1, "among": "cart.*", "clear": ["1", 15], "switched": ["2", 5]},
-        {"set": "cart.webcam", "to": 1, "among": "cart.*", "clear": ["1", 15], "switched": ["2", 5]},
-        {"set": "cart.speaker", "to": 1, "among": "cart.*", "clear": ["1", 15], "switched": ["2", 5]},
+        {"set": "cart.headphones", "to": 1, "among": "cart.*", "clear": ["1", 15], "switched": ["2", 0]},
+        {"set": "cart.keyboard", "to": 1, "among": "cart.*", "clear": ["1", 15], "switched": ["2", 0]},
+        {"set": "cart.mouse", "to": 1, "among": "cart.*", "clear": ["1", 15], "switched": ["2", 0]},
+        {"set": "cart.webcam", "to": 1, "among": "cart.*", "clear": ["1", 15], "switched": ["2", 0]},
+        {"set": "cart.speaker", "to": 1, "among": "cart.*", "clear": ["1", 15], "switched": ["2", 0]},
         {"set": "cart.charger", "to": 1, "among": "cart.*", "clear": ["2", 5]}
       ],
       "stops": [{"stop": ["2", 0], "go": ["2", 5]}],
@@ -443,9 +443,9 @@
         "2": ["停", "谁", "都", "别", "删"]
       },
       "steps": [
-        {"set": "selected", "to": ["王强"], "clear": ["1", 3]},
-        {"set": "selected", "to": ["刘洋"], "clear": ["1", 6]},
-        {"set": "selected", "to": ["刘洋", "王强"], "clear": ["1", 6]},
+        {"set": "selected", "to": ["王强"], "clear": ["1", 3], "switched": ["2", 3]},
+        {"set": "selected", "to": ["刘洋"], "clear": ["1", 6], "switched": ["2", 3]},
+        {"set": "selected", "to": ["刘洋", "王强"], "clear": ["1", 6], "switched": ["2", 3]},
         {"set": "people", "to": ["李娜", "陈静", "赵敏", "黄磊", "周婷", "吴刚", "徐丽", "孙杰", "马超", "朱琳"], "clear": ["1", 11], "changed": ["2", 3]}
       ],
       "stops": [{"stop": ["2", 0]}],
