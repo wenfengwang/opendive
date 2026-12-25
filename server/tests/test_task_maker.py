@@ -270,10 +270,12 @@ def test_shortcuts_are_not_typed_into_a_field(world):
 
 def test_an_event_is_found_from_every_view(world):
     event = next(iter(world.timed))
-    view = {"editor": None, "pop": None, "view": "month", "week": "2026-12-14", "anchor": "2026-01-01"}
+    view = {"editor": None, "pop": None, "view": "month", "week": "2026-12-14", "anchor": "2026-01-01", "hidden": []}
     page = lambda **change: Obs({"os": {"active": "calendar"}, "calendar": view | change}, {})
     assert OPERATIONS["event_open"].step(world, page(), "", event=event) == [Click(("calendar.view_btn",))]
     assert OPERATIONS["event_open"].step(world, page(menu="view_menu"), "", event=event) == [Click(("calendar.view_week",))]
+    home = world.events[event]["cal"]
+    assert OPERATIONS["event_open"].step(world, page(hidden=[home], view="week"), "", event=event) == [Click((f"calendar.cal_{home}",))]
 
 
 def test_filters_nobody_asked_for_are_taken_off(world):

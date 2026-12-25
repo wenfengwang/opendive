@@ -61,10 +61,14 @@ def cart_button(o: Obs, button: str, product: str) -> list[Action]:
     return [Click((button,))] if present(o, button) else reveal(o, "shop.page", [*rows], product, rows.get) or scroll(o, "shop.page", 1 if present(o, "shop.checkout") else -1)
 
 
-def week_first(o: Obs, date: str) -> list[Action] | None:
-    """The steps to an event start from a week, or from its own day."""
-    c = cal.C(o)
-    if c["editor"] or c["pop"] or c["view"] == "week" or (c["view"], c["anchor"]) == ("day", date):
+def before_event(w: World, o: Obs, event: str) -> list[Action] | None:
+    """The steps to an event start from a week, or from its own day, and need its calendar to be shown."""
+    c, e = cal.C(o), w.events[event]
+    if c["editor"] or c["pop"]:
+        return None
+    if e["cal"] in c["hidden"]:
+        return cal.leave(o) or [Click((f"calendar.cal_{e['cal']}",))]
+    if c["view"] == "week" or (c["view"], c["anchor"]) == ("day", e["date"]):
         return None
     return [Click(("calendar.view_week" if c.get("menu") == "view_menu" else "calendar.view_btn",))]
 
@@ -326,7 +330,7 @@ class EventText(Operation):
         return {"set": {f"calendar.{event}.{self.what}": new[self.what]}}
 
     def step(self, w, o, route, event, **new):
-        nav = week_first(o, w.events[event]["date"]) or cal.editor_open(o, event)
+        nav = before_event(w, o, event) or cal.editor_open(o, event)
         if nav is not None:
             return nav
         r = fill(o, f"calendar.{self.box}", cal.C(o)["editor"][self.field], new[self.what])
@@ -407,7 +411,7 @@ class EventOpen(Operation):
         return {"set": {"calendar.view.open": event}}
 
     def step(self, w, o, route, event):
-        return week_first(o, w.events[event]["date"]) or cal.popped(event).step(o)
+        return before_event(w, o, event) or cal.popped(event).step(o)
 
     def inputs(self, w, route, event):
         return 1 + w.away(w.events[event]["date"], w.events[event]["start"])
