@@ -13,7 +13,7 @@ LABELS = ("steps", "stops", "unclear", "free")
 
 
 def load(lang):
-    return [{**{k: [] for k in LABELS}, **scene, "lang": lang} for scene in json.loads((HERE / f"cases_{lang}.json").read_text(encoding="utf-8"))]
+    return json.loads((HERE / f"cases_{lang}.json").read_text(encoding="utf-8"))
 
 
 def runs():
@@ -24,7 +24,7 @@ def runs():
 
 
 def labels(scene):
-    return {"lines": {line: [w[0] for w in words] for line, words in scene["lines"].items()}, **{k: scene[k] for k in LABELS}}
+    return {"lines": {line: [w[0] for w in words] for line, words in scene["lines"].items()}, **{k: scene[k] for k in LABELS if k in scene}}
 
 
 def asks(run):
@@ -55,7 +55,7 @@ def episode(name, scene, run):
         sent = d.get("sent", ran and ran[0])
         asked = sent or d["asked"]
         busy[d["heard"]] = max(busy.get(d["heard"], 0), asked)
-        add("action.requested", asked, action=action, step=d["heard"], command={"type": "example", "text": d["do"]})
+        add("action.requested", asked, action=action, step=d["heard"], command={"type": d.get("type", "example"), "text": d["do"]})
         if "cancel" in d:
             add("cancel.requested", d["cancel"], action=action)
         if sent:
@@ -78,7 +78,8 @@ def episode(name, scene, run):
 
     last = max(e.get("end", e["t"]) for e in events)
     for heard in range(1, math.ceil(last) + 1):
-        add("model.step", float(heard), id=heard, end=max(heard + run.get("lag", 0.2), busy.get(heard, 0)), audio=[heard - 1.0, float(heard)])
+        sound = {} if heard in run.get("lost", ()) else {"audio": [heard - 1.0, float(heard)]}
+        add("model.step", float(heard), id=heard, end=max(heard + run.get("lag", 0.2), busy.get(heard, 0)), **sound)
     if reason := run.get("reason", "finished"):
         add("end", math.ceil(last) + 1.0, reason=reason)
     header = {"format": FORMAT, "episode": name, "task": scene["scene"], "agent": "example", "start": 0.0, "err": errors["other"], "note": "Written by hand. Nothing was recorded and no model ran."}
