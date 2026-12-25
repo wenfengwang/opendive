@@ -73,7 +73,7 @@ desktop.act({"type": "computer.click", "at": [76, 582], "button": "left"})
 desktop.end("finished")
 ```
 
-This writes the format of [event-log.md](../../../docs/design/event-log.md): screenshots, all stages of every action, cancels and every change of the state. The caller adds what the desktop cannot know with `log.write`, such as `model.step`, and passes `step=` to `send`, `act` or `cancel`.
+This writes the format of [event-log.md](../../../docs/design/event-log.md): screenshots, all stages of every action, cancels and every change of the state. The caller adds what the desktop cannot know with `log.write`, such as `model.step`, and passes `step=` to `send`, `act` or `cancel`. `Desktop(app, facts)` logs `facts(state)` instead of the whole state.
 
 ## Run a task with a user who speaks
 

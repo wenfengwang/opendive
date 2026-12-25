@@ -196,7 +196,7 @@ def test_nothing_stays_after_a_reset(app):
 @container
 def test_a_change_without_a_page_is_logged_when_it_happened(tmp_path):
     changed = []
-    with desktops.Desktop(FilesApp(("Documents",))) as desktop:
+    with desktops.Desktop(FilesApp(("Documents",)), lambda state: {"root": state["root"]}) as desktop:
         log = desktop.record(tmp_path / "log.jsonl", episode="1", task="folders", agent="test")
         for name in "abcde":
             for command in (press("ctrl", "shift", "n"), {"type": "computer.text", "text": name}, press("enter")):
@@ -204,9 +204,8 @@ def test_a_change_without_a_page_is_logged_when_it_happened(tmp_path):
                 time.sleep(0.5)
             changed.append(log.at(float(inside(desktop, "import os; print(os.stat('/user/work/fm').st_mtime)")) - time.time() + time.monotonic()))
         desktop.end("finished")
-    states = eventlog.load(tmp_path / "log.jsonl").all("state")
-    logged = [b for a, b in pairwise(states) if a["value"]["root"] != b["value"]["root"]]
-    assert logged[-1]["value"]["root"] == ["Documents", "a", "b", "c", "d", "e", "notes.txt"]
+    _, *logged = eventlog.load(tmp_path / "log.jsonl").all("state")
+    assert logged[-1]["value"] == {"root": ["Documents", "a", "b", "c", "d", "e", "notes.txt"]}
     for state, happened in zip(logged, changed, strict=True):
         assert state["t"] - state["err"] < happened + 0.002 and happened < state["t"]
         assert state["err"] < 0.3

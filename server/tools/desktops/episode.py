@@ -155,10 +155,14 @@ def to_command(action: Action, obs: Obs) -> dict[str, Any] | None:
     raise ValueError(f"no command for {action}")
 
 
-def run(task: Task, agent: Agent, path: str | Path, *, clips: Mapping[str, Clip] | None = None, limit: float = LIMIT_SECONDS) -> bool:
-    """Runs one episode, logs it in `path` and returns whether the task was done at the end. Without `clips` the user makes no sound."""
+def run(task: Task, agent: Agent, path: str | Path, *, clips: Mapping[str, Clip] | None = None, limit: float = LIMIT_SECONDS,
+        facts: Callable[[dict[str, Any]], dict[str, Any]] = dict) -> bool:
+    """Runs one episode, logs it in `path` and returns whether the task was done at the end. Without `clips` the user makes no sound.
+
+    `facts` is as for a desktop.
+    """
     over = threading.Event()
-    with Desktop(task.app) as desktop, ThreadPoolExecutor(2) as pool:
+    with Desktop(task.app, facts) as desktop, ThreadPoolExecutor(2) as pool:
         log = desktop.record(path, episode=Path(path).stem, task=task.id, agent=agent.__name__)
         voice = Voice()
         user = User(task, desktop, voice, clips, log, over)

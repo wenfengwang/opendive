@@ -9,6 +9,7 @@ import subprocess
 import tempfile
 import threading
 import time
+from collections.abc import Callable
 from concurrent.futures import Future
 from contextlib import suppress
 from dataclasses import asdict, dataclass
@@ -91,10 +92,13 @@ class Action:
 
 
 class Desktop:
-    """One application on its own screen, in a container without a network. Any thread may call any method."""
+    """One application on its own screen, in a container without a network. Any thread may call any method.
 
-    def __init__(self, app: App):
-        self.app = app
+    `facts` turns the state of the application into what the log keeps of it.
+    """
+
+    def __init__(self, app: App, facts: Callable[[dict[str, Any]], dict[str, Any]] = dict):
+        self.app, self.facts = app, facts
         self._lock = threading.Lock()
         self._start()
 
@@ -245,7 +249,7 @@ class Desktop:
         return {**self._snap.state, **self._notes}
 
     def _log_state(self, t: float, err: float) -> None:
-        value = self._value()
+        value = self.facts(self._value())
         if value != self._logged:
             self._note("state", t, value=value, err=err)
             self._logged = value
