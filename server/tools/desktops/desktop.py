@@ -26,8 +26,9 @@ from sd_server.eventlog import Recorder
 
 TOOLS = Path(__file__).parents[1]
 CONTAINERFILE = Path(__file__).parent / "Containerfile"
-VISIBLE = ("desktops/__init__.py", "desktops/hands.py", "desktops/inside.py", "closed_loop/__init__.py", "closed_loop/apps.py",
-           "closed_loop/desktop.py", "closed_loop/executor.py", "closed_loop/world.py", "closed_loop/static")
+VISIBLE = ("desktops/__init__.py", "desktops/hands.py", "desktops/inside.py", "desktops/isolation.py", "closed_loop/__init__.py",
+           "closed_loop/apps.py", "closed_loop/desktop.py", "closed_loop/executor.py", "closed_loop/world.py", "closed_loop/static")
+ISOLATION = ("--network=none", "--cap-drop=all", "--security-opt=no-new-privileges", "--read-only", "--user=1000:1000")
 LIMITS = ("--pids-limit", "1024", "--memory", "4g", "--cpus", "4", "--shm-size", "1g")
 START_SECONDS = 60.0
 ANSWER_SECONDS = 60.0
@@ -119,8 +120,7 @@ class Desktop:
         self._stderr = tempfile.TemporaryFile()
         self._socket, theirs = socket.socketpair()
         mounts = [arg for name in VISIBLE for arg in ("-v", f"{TOOLS / name}:/tools/{name}:ro")]
-        run = ["run", "--rm", "--pull", "never", "--name", self._name, "--hostname", "desktop", "--network", "none", "--read-only",
-               "--cap-drop", "all", "--security-opt", "no-new-privileges", "--user", "1000:1000", *LIMITS,
+        run = ["run", "--rm", "--pull", "never", "--name", self._name, "--hostname", "desktop", *ISOLATION, *LIMITS,
                "--tmpfs", "/tmp:rw,size=1g,mode=1777", "--tmpfs", "/user:rw,size=1g,mode=1777", "--log-driver", "none", "--preserve-fds=1", *mounts,
                image(), "python3", "-I", "-c", "import sys; sys.path.insert(0, '/tools'); from desktops.inside import main; main()"]
         self._process = podman(*run, connection=theirs.fileno(), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=self._stderr)
@@ -248,9 +248,12 @@ class Desktop:
     def _tell(self, message: dict[str, Any]) -> None:
         if self._broken:
             raise self._broken
-        self._socket.sendall(json.dumps(message, ensure_ascii=False).encode() + b"\n")
+        # When the container has just died, the reader finds out why and tells everyone who waits.
+        with suppress(OSError):
+            self._socket.sendall(json.dumps(message, ensure_ascii=False).encode() + b"\n")
 
     def _read(self) -> None:
+        error = None
         with self._socket.makefile("rb") as lines:
             try:
                 while line := lines.readline():
@@ -258,7 +261,8 @@ class Desktop:
                     pixels = lines.read(3 * prod(message["size"])) if "size" in message else b""
                     with self._lock:
                         self._handle(message, pixels)
-                error = None
+            except ConnectionError:
+                pass
             except Exception as problem:
                 error = problem
         self._process.wait()

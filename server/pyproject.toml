@@ -24,8 +24,9 @@ asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
 pythonpath = ["tools"]
-addopts = "-m 'not gpu and not desktop'"
+addopts = "-m 'not gpu and not desktop and not container'"
 markers = [
     "gpu: needs a CUDA GPU and the MiniCPM-o weights in $SD_MINICPM_MODEL; run with -m gpu",
     "desktop: needs Xvfb, openbox, xdotool and a Chromium (CL_CHROME); run with -m desktop",
+    "container: needs rootless podman and the image that python -m desktops build makes; run with -m container",
 ]

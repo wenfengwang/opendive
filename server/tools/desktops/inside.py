@@ -21,6 +21,7 @@ from closed_loop import apps, world
 from closed_loop.desktop import Desktop
 from Xlib import display as xdisplay
 
+from . import isolation
 from .hands import Hands, Job
 
 SIZE = (1280, 720)
@@ -155,6 +156,7 @@ def die(args: Any) -> None:
 
 
 def main() -> None:
+    isolation.check()
     threading.excepthook = die
     # A thread that holds the interpreter would otherwise delay the time stamps of the others by up to 5 ms.
     sys.setswitchinterval(0.0005)
