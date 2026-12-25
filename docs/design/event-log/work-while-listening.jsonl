@@ -42,6 +42,7 @@
 {"event": "action.visible", "t": 5.4, "action": "cmd_3", "err": 0.067}
 {"event": "state", "t": 5.4, "value": {"open": "shopping list", "items": ["eggs", "rice", "oat milk"]}, "err": 0.1}
 {"event": "screen", "t": 5.86, "id": 4, "size": [1280, 720], "err": 0.012}
+{"event": "model.status", "t": 6.201, "status": "finish", "step": 6, "err": 0.0026}
 {"event": "model.step", "t": 6.004, "id": 6, "end": 6.377, "audio": [5.0, 6.0], "screens": [4], "results": ["cmd_3"], "err": 0.0026}
 {"event": "model.speech", "t": 6.29, "end": 7.48, "text": "Oat milk is on the list.", "step": 6, "err": 0.0026}
 {"event": "clock", "t": 7.98, "of": "model server", "offset": 48210.507329, "err": 0.0006}

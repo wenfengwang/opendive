@@ -100,7 +100,8 @@ def test_load_refuses_another_format(tmp_path):
     ("model.step", {"id": 5}, {"screens": [4]}, "step 5 was given screen 4 before it existed"),
     ("model.step", {"id": 8}, {"results": ["cmd_9"]}, "step 8 was given the result of cmd_9, which is not logged"),
     ("model.step", {"id": 7}, {"results": ["cmd_1"]}, "step 7 was given the result of cmd_1 before it existed"),
-    ("action.requested", {}, {"t": 3.9}, "cmd_1 was requested before step 4 began"),
+    ("model.speech", {}, {"t": 7.9}, "model.speech at 7.9 comes before step 8 began"),
+    ("action.requested", {}, {"t": 3.9}, "action.requested at 3.9 comes before step 4 began"),
     ("action.sent", {}, {"t": 4.6}, "cmd_1 has sent earlier than requested"),
     ("action.received", {}, {"event": "ignored"}, "cmd_1 has started without received"),
     ("action.started", {}, {"event": "ignored"}, "cmd_1 interrupted without started"),
@@ -113,6 +114,29 @@ def test_check_reports_what_is_wrong(event, match, change, problem):
     episode = example("stop-while-typing")
     find(episode, event, **match).update(change)
     assert problem in eventlog.check(episode)
+
+
+def test_the_model_can_say_only_that_it_is_done_or_that_it_cannot_be():
+    episode = example("work-while-listening")
+    said = find(episode, "model.status", status="finish")
+    said["status"] = "impossible"
+    assert eventlog.check(episode) == []
+    said["status"] = "succeeded"
+    assert eventlog.check(episode) == ["model.status at 6.201 has unknown status succeeded"]
+
+
+def test_a_stopped_drag_is_put_back_after_it_started_and_before_it_finished():
+    episode = example("stop-while-typing")
+    started, finished = find(episode, "action.started"), find(episode, "action.finished")
+    back = {**finished, "event": "action.put_back", "at": [412, 300]}
+    episode.events.append(back)
+    assert eventlog.check(episode) == []
+    back["t"] = started["t"] - 1
+    assert eventlog.check(episode) == ["cmd_1 has put_back earlier than started"]
+    back["t"] = finished["t"] + 1
+    assert eventlog.check(episode) == ["cmd_1 has finished earlier than put_back"]
+    back["t"], finished["status"] = finished["t"], "succeeded"
+    assert eventlog.check(episode) == ["cmd_1 succeeded although it was put back"]
 
 
 def test_check_names_missing_fields():

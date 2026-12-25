@@ -28,6 +28,7 @@
 {"event": "action.visible", "t": 3.6, "action": "cmd_2", "err": 0.067}
 {"event": "state", "t": 3.6, "value": {"drafts": ["Budget", "Trip"], "selected": "Trip"}, "err": 0.1}
 {"event": "screen", "t": 3.87, "id": 3, "size": [1280, 720], "err": 0.012}
+{"event": "model.status", "t": 4.151, "status": "finish", "step": 4}
 {"event": "model.step", "t": 4.003, "id": 4, "end": 4.172, "audio": [3.0, 4.0], "screens": [3], "results": ["cmd_2"]}
 {"event": "model.speech", "t": 3.34, "end": 5.02, "text": "It was already gone, so I'm bringing it back.", "step": 3}
 {"event": "end", "t": 6.0, "reason": "finished"}
