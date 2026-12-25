@@ -60,7 +60,7 @@ class Engine:
     def render(self, spec: VoiceSpec, text: str, rate: float, emotion: str | None) -> np.ndarray:
         return self.render_batch(spec, [text], rate, emotion)[0]
 
-    def render_batch(self, spec: VoiceSpec, texts: list[str], rate: float, emotion: str | None) -> list[np.ndarray]:
+    def render_batch(self, spec: VoiceSpec, texts: list[str], rate: float, emotion: str | None, sample_rate: int = au.RATE) -> list[np.ndarray]:
         import torch
 
         mode = spec.params.get("mode", "clone")
@@ -75,7 +75,7 @@ class Engine:
                 wavs, sr = self._model("custom").generate_custom_voice(text=texts, language=languages, speaker=[spec.params["speaker"]] * n, instruct=[spec.params.get("instruct", "")] * n, **limit)
             else:
                 wavs, sr = self._model("design").generate_voice_design(text=texts, language=languages, instruct=[spec.params["instruct"]] * len(texts), **limit)
-        return [au.resample(np.asarray(w, dtype=np.float32), sr) for w in wavs]
+        return [au.resample(np.asarray(w, dtype=np.float32), sr, sample_rate) for w in wavs]
 
     def render_voices(self, specs: list[VoiceSpec], texts: list[str], seed: int) -> list[np.ndarray]:
         """Clones each text in its own voice, all in one batch. Speech that is cut off is longer than its time_limit."""

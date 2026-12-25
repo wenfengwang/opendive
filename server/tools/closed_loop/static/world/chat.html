@@ -378,11 +378,11 @@ K.start(async () => {
   S.unread[S.active] = 0;
   $("#me").innerHTML = K.avatar(K.me.name, "sm");
   $("#search").placeholder = T.search;
-  for (const p of (K.q.get("chatin") ?? "in_lisa@25,in_general@45,in_tom@70").split(",").filter(Boolean)) {
+  for (const p of (K.q.get("chatin") ?? "in_lisa@28,in_general@48,in_tom@73").split(",").filter(Boolean)) {
     const [id, sec] = p.split("@");
     const src = INCOMING.find((x) => x.id === id);
     if (!src) continue;
-    K.at(Number(sec) * 1000, () => {
+    (K.q.has("chatin") ? K.at : K.since)(Number(sec) * 1000, () => {
       const m = { id, conv: src.conv, from: src.from, time: K.now().toISOString().slice(0, 16), text: src.text, reactions: {}, image: null, thread: [] };
       MSGS.push(m);
       S.received.push({ id, conv: src.conv, from: src.from, text: src.text });

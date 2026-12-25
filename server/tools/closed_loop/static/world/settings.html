@@ -274,7 +274,7 @@ K.start(async () => {
   await K.people();
   if (K.os) { const p = K.os.prefs; V.appearance = p.dark ? "dark" : "light"; V.clock24 = !!p.clock24; V.dnd = !!p.dnd; }
   go(S.page);
-  K.at(Number(K.q.get("updnote") ?? 40) * 1000, () => { K.notify({ title: T.update, body: T.updNote, open: "update" }); });
+  K.event("updnote", 43000, () => { K.notify({ title: T.update, body: T.updNote, open: "update" }); });
 });
 </script>
 </body></html>
