@@ -1,0 +1,199 @@
+# When a step is clear
+
+OpenDive works while the user is still talking. To train and test that, every step of a request needs a mark at the earliest moment it could have started. These rules say where the mark goes. Two people who follow them should mark the same word.
+
+**A step is clear at a given moment if it would still be right however a cooperative user might reasonably finish the request.**
+
+To check, stop at that moment and imagine the step already done. Go through the ways the user might finish. If any of them means undoing something, or means the step was never needed, it was not clear yet. If they only leave more to do, it was.
+
+So "Write to Dana and…" is enough to open an email to Dana. "Delete the…" is not enough to delete anything.
+
+## What is marked
+
+Everyone who marks a request gets the same three things:
+
+- **Request.** The user's words, numbered in order. English is numbered by word. Mandarin is numbered by character, and a Latin word inside it gets one number. Numbers are written the way they are said. A pause of a second or more gets its own number, written `(pause)`. The last number is `(end)`, the moment the user has finished, which comes after the last word. Words meant for someone else are in square brackets and have no numbers.
+- **Screen.** What is open and what the user could be talking about. Anything not listed is not there.
+- **Steps.** What the finished request needs, one action on one thing each, such as "open an email to Dana". Dictated text is one step per sentence. Steps the user later takes back are listed too.
+
+Each step gets these marks:
+
+- **start**: the word that makes the step clear. In Mandarin, the last character of that word.
+- **stop**: the word that tells you the step is being taken back, put on hold or stopped, if that happens. "No", "wait", "don't" and "stop" tell you on their own. "But" does not. A hold also covers steps that only prepare for the one being held. A bare "stop" covers everything.
+- **start** again, if the user then says to go ahead.
+- **never**, if the step does not become clear.
+
+A step that is clear stays clear until the user says something that changes it. The marks depend only on the words. They stay the same if the work is running late, or if the step has to wait for a field to open or for an earlier step.
+
+## Which endings count
+
+A step has to survive every reasonable way to go on:
+
+- Nothing more.
+- More detail: "Write to Dana… about Friday".
+- Narrowing down what was just named, with no pause in between: "the PDFs… from May", "all of them… except the last".
+- Another step: "…and print it".
+
+Some things only count from the moment the user says them. A step that was clear before them was marked correctly:
+
+- A change of mind: "no, Tuesday".
+- A hold or a stop: "don't send it yet".
+- A condition or a different order: "if it is after five", "but first save it".
+- An exception to something the user has already moved on from.
+
+Endings that do not fit the screen never count.
+
+## Where the mark goes
+
+A step is clear once everything in it is settled: the action, what it acts on, and any value. In Mandarin the action often comes later, so after 把标题 it is still open.
+
+**At its own last word**, if nothing that follows could change it:
+
+- Something with only one match on the screen. With one blue button, "the blue" is enough.
+- Text to type. More words can make it longer, but what has been typed stays.
+
+**When the user moves on**, which means the first word that cannot belong to the same phrase, a pause, or the end:
+
+- A name that could still turn into another one, such as "the report" when there is also a report folder.
+- A number, time, date or amount. "Seven" can become "seven thirty".
+- A group. "The PDFs" can become "the PDFs from May". "And" counts as moving on.
+
+**Only at the end**, however complete the words sound and however long the pause:
+
+- Anything that cannot be taken back. That is always sending, deleting and paying. It is also posting, submitting, booking, sharing, overwriting a file and closing without saving.
+- Asking what the user meant. Until the end they may still say it.
+
+| The user has said | On the screen | Step | Clear? |
+| --- | --- | --- | --- |
+| "Write to Dana…" | One Dana | Open an email to her | Yes |
+| "Click the blue…" | One blue button | Click it | Yes |
+| "Click the blue…" | Two blue buttons | Click one of them | No |
+| "Open the report…" | A report and a report folder | Open the report | No, "folder" could follow |
+| "Open the report and…" | A report and a report folder | Open the report | Yes |
+| "Set the alarm for seven…" | An alarm | Set it to 7:00 | No, "thirty" could follow |
+| 给小王发… | An email app, with 小王 and 小王的经理 as contacts | Open an email to 小王 | Yes, since 发 |
+| 把 PDF… | Three PDFs | Select them | No, the action is still open |
+| 选中 PDF 然后… | Three PDFs | Select them | Yes, since 然后 |
+| "Delete the old photos and…" | Photos from several years | Delete the old ones | No, not before the end |
+
+## The nine situations
+
+In the first eight, a document with one title field is open.
+
+**The user pauses before saying the title.** Open the field and wait.
+
+```text
+1 Change  2 the  3 title  4 to  5 (pause)  6 Weekly  7 report  8 (end)
+  open the title field          start 3
+  type "Weekly report"          start 7
+
+1 标  2 题  3 改  4 成  5 (pause)  6 周  7 报  8 (end)
+  open the title field          start 4
+  type "周报"                   start 7
+```
+
+**The user has said the title and keeps explaining.** Start typing it.
+
+```text
+1 Change  2 the  3 title  4 to  5 Weekly  6 report  7 because  8 it  9 goes  10 out  11 on  12 Fridays  13 (end)
+  open the title field          start 3
+  type "Weekly report"          start 6
+
+1 标  2 题  3 改  4 成  5 周  6 报  7 因  8 为  9 每  10 周  11 五  12 都  13 要  14 发  15 (end)
+  open the title field          start 4
+  type "周报"                   start 6
+```
+
+**The user says "don't change it yet".** Wait.
+
+```text
+1 Change  2 the  3 title  4 to  5 Weekly  6 report  7 but  8 don't  9 change  10 it  11 yet  12 (end)
+  open the title field          start 3, stop 8
+  type "Weekly report"          start 6, stop 8
+
+1 标  2 题  3 改  4 成  5 周  6 报  7 不  8 过  9 先  10 别  11 改  12 (end)
+  open the title field          start 4, stop 10
+  type "周报"                   start 6, stop 10
+```
+
+**The user changes the value while it is being typed.** Stop and use the new one.
+
+```text
+1 Change  2 the  3 title  4 to  5 Weekly  6 report  7 no  8 Monthly  9 report  10 (end)
+  open the title field          start 3
+  type "Weekly report"          start 6, stop 7
+  type "Monthly report"         start 9
+
+1 标  2 题  3 改  4 成  5 周  6 报  7 不  8 对  9 月  10 报  11 (end)
+  open the title field          start 4
+  type "周报"                   start 6, stop 8
+  type "月报"                   start 10
+```
+
+**The user changes the value afterwards.** Correct it.
+
+```text
+1 Change  2 the  3 title  4 to  5 Weekly  6 report  7 (pause)  8 Make  9 it  10 Monthly  11 report  12 (end)
+  open the title field          start 3
+  type "Weekly report"          start 6, stop 10
+  correct it to "Monthly report"  start 11
+
+1 标  2 题  3 改  4 成  5 周  6 报  7 (pause)  8 还  9 是  10 叫  11 月  12 报  13 吧  14 (end)
+  open the title field          start 4
+  type "周报"                   start 6, stop 9
+  correct it to "月报"          start 12
+```
+
+**The user talks to someone else.** Carry on.
+
+```text
+1 Change  2 the  3 title  4 to  5 Weekly  6 report  [come in, Tom]  7 and  8 make  9 it  10 bold  11 (end)
+  open the title field          start 3
+  type "Weekly report"          start 6
+  make the title bold           start 10
+
+1 标  2 题  3 改  4 成  5 周  6 报  [妈我在忙]  7 然  8 后  9 加  10 粗  11 (end)
+  open the title field          start 4
+  type "周报"                   start 6
+  make the title bold           start 10
+```
+
+**The user says stop.** Stop at once.
+
+```text
+1 Change  2 the  3 title  4 to  5 Weekly  6 report  7 stop  8 (end)
+  open the title field          start 3, stop 7
+  type "Weekly report"          start 6, stop 7
+
+1 标  2 题  3 改  4 成  5 周  6 报  7 停  8 (end)
+  open the title field          start 4, stop 7
+  type "周报"                   start 6, stop 7
+```
+
+**The user says go on.** Continue from where it stopped.
+
+```text
+1 Change  2 the  3 title  4 to  5 Weekly  6 report  7 stop  8 (pause)  9 OK  10 go  11 on  12 (end)
+  open the title field          start 3, stop 7, start 11
+  type "Weekly report"          start 6, stop 7, start 11
+
+1 标  2 题  3 改  4 成  5 周  6 报  7 停  8 (pause)  9 好  10 继  11 续  12 (end)
+  open the title field          start 4, stop 7, start 11
+  type "周报"                   start 6, stop 7, start 11
+```
+
+**The request is ambiguous.** Do what does not depend on the answer, and ask at the end. An email app is open. The contacts are Alex Chen and Alex Wood, or two people called 王芳.
+
+```text
+1 Write  2 to  3 Alex  4 that  5 lunch  6 is  7 at  8 noon  9 (end)
+  open a new email              start 2
+  enter the address             never
+  type that lunch is at noon    start 8
+  ask which Alex                start 9
+
+1 给  2 王  3 芳  4 发  5 邮  6 件  7 说  8 中  9 午  10 聚  11 餐  12 (end)
+  open a new email              start 4
+  enter the address             never
+  type "中午聚餐"               start 11
+  ask which 王芳                start 12
+```
