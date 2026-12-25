@@ -12,8 +12,8 @@ from typing import Any
 from urllib.parse import urlencode
 
 from closed_loop.apps import WebApp
-from closed_loop.tasks import Action, Click, Obs, Task
-from closed_loop.tasks_world.core import active, guarded, to_app
+from closed_loop.tasks import Action, Click, MoveTo, Obs, Scroll, Task
+from closed_loop.tasks_world.core import active, guarded, ready, to_app
 from closed_loop.tasks_world.mail import opened
 from task_pool.check import added, changed, fits, pair
 from task_pool.facts import GROWING, Facts, facts
@@ -99,6 +99,20 @@ def read_first(o: Obs, source: Row, app: str) -> list[Action] | None:
     return to_app(app) if o.state["chat"]["active"] == source["conv"] else [Click((f"chat.conv_{source['conv']}",))]
 
 
+def in_the_way(o: Obs) -> list[Action] | None:
+    """Closes what a stray click has opened over everything else and no task of these kinds needs."""
+    mail = o.state.get("mail", {}) if active(o) == "mail" else {}
+    for opened_by_accident, button in ((o.state["os"].get("grid"), "os.launcher"), (o.state["os"].get("center"), "os.bell"), (mail.get("preview"), "mail.pv_close"), (mail.get("compose"), "mail.c_discard")):
+        if opened_by_accident:
+            return [Click((button,))]
+    return None
+
+
+def behind_panel(o: Obs, steps: list[Action]) -> bool:
+    """Whether the panel that shows what was just put into the cart may cover what the next step needs."""
+    return active(o) == "shop" and bool(o.state["shop"]["panel"] and steps) and (isinstance(steps[0], Scroll | MoveTo) or not ready(steps[0], o))
+
+
 def held(o: Obs) -> str | None:
     """The slider that is being dragged. Its value may be right already, but the button of the mouse is still down."""
     return o.state["settings"].get("sliding") if active(o) == "settings" else None
@@ -112,8 +126,11 @@ def step(w: World, row: Row, start: Facts, o: Obs) -> list[Action]:
     for c in row["changes"]:
         op = OPERATIONS[c["op"]]
         if missing(op.goal(w, **c["args"]), start, now):
+            if (way := in_the_way(o)) is not None:
+                return way
             looked = read_first(o, c["read"], op.app) if "read" in c else None
-            return looked if looked is not None else op.step(w, o, c["route"], **c["args"]) if active(o) == op.app else to_app(op.app)
+            steps = looked if looked is not None else op.step(w, o, c["route"], **c["args"]) if active(o) == op.app else to_app(op.app)
+            return [Click(("shop.panel_close",))] if behind_panel(o, steps) else steps
     return []
 
 

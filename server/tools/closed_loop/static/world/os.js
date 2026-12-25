@@ -47,7 +47,7 @@
   OS.emit = (type, data) => { for (const id of Object.keys(OS.frames)) { const w = win(id); if (w) w.K._emit(type, data); } OS.report(); };
   OS.setPref = (key, value) => { OS.prefs[key] = value; document.body.classList.toggle("dark", !!OS.prefs.dark); OS.emit("prefs", { ...OS.prefs }); drawBar(); };
   OS.late = () => (Math.random() < Number(q.get("late") || 0) ? 1000 + 8000 * Math.random() : 0);
-  const open = { [OS.active]: 0 };
+  const open = { [OS.active]: -Infinity };
   const cover = () => { $("#opening").hidden = open[OS.active] <= OS.vt(); };
   OS.activate = (id, data) => {
     if (!OS.frames[id]) return;
@@ -138,6 +138,7 @@
     if (t.closest("#tray")) { OS.activate("settings", { page: "wifi" }); return; }
     if (!t.closest("#center") && !t.closest("#grid") && (OS.center || OS.grid)) { OS.center = OS.grid = false; drawPanels(); OS.report(); }
   });
+  document.addEventListener("mousemove", () => { const w = win(OS.active); if (w && (w.K.pointer || w.K.hover)) { w.K.pointer = w.K.hover = null; OS.report(); } }, true);
   drawBar(); drawToasts();
 
   const inside = (el, hit) => hit && (el === hit || el.contains(hit));

@@ -98,6 +98,12 @@ def controls(devices: dict[str, str]) -> dict[str, Control]:
     return out
 
 
+def setting(values: dict[str, Any], name: str) -> Any:
+    for part in name.split("."):
+        values = values[part]
+    return values
+
+
 class World:
     def __init__(self, folder: Path):
         self.folder, self.name = folder, folder.name
@@ -193,17 +199,15 @@ class World:
         return out
 
     def setting(self, name: str) -> Any:
-        value: Any = self.prefs | {"dndUntil": "manual"}
-        for part in name.split("."):
-            value = value[part]
-        return value
+        return setting(self.prefs | {"dndUntil": "manual"}, name)
+
+    def needed(self, name: str) -> str | None:
+        """Some controls are only there, or only show their value, while another one is on."""
+        return name.removesuffix("style") + "allow" if name.endswith(".style") else {"dndUntil": "dnd", "bt": "bluetooth", "locApps": "location"}.get(name.split(".")[0])
 
     def reachable(self, name: str) -> bool:
-        """Some controls are only there, or only show their value, while another one is on."""
-        needs = {"dndUntil": "dnd", "bt": "bluetooth", "locApps": "location"}.get(name.split(".")[0])
-        if name.endswith(".style"):
-            needs = name.removesuffix("style") + "allow"
-        return needs is None or self.setting(needs) is True
+        other = self.needed(name)
+        return other is None or self.setting(other) is True
 
     @cached_property
     def text(self) -> str:

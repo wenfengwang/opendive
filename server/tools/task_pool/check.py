@@ -30,7 +30,7 @@ def fits(want: Any, got: Any, before: Any = None) -> bool:
         case {"any": options}:
             return any(fits(o, got, before) for o in options)
         case {"min": low, "max": high}:
-            return got is not None and low <= got <= high
+            return isinstance(got, int | float) and low <= got <= high
         case {"has": groups}:
             longest = 2 * len(tok(want["like"]).split()) + 4 if "like" in want else inf
             return (

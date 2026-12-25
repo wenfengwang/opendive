@@ -9,11 +9,11 @@ from sd_server.native.session_file import Source
 TOOLS = Path(__file__).parents[1] / "tools"
 sys.path.insert(0, str(TOOLS))
 
-from closed_loop.tasks import Click, Drag, MoveTo, Obs, Release  # noqa: E402
+from closed_loop.tasks import Click, Drag, Key, MoveTo, Obs, Release, Scroll  # noqa: E402
 from task_maker import contents, keep, make, spoken  # noqa: E402
 from task_maker.kinds import held_out, kinds  # noqa: E402
-from task_maker.operations import OPERATIONS  # noqa: E402
-from task_maker.tasks import APPS, after, build, done_already, merged, step, wrong  # noqa: E402
+from task_maker.operations import OPERATIONS, entered  # noqa: E402
+from task_maker.tasks import APPS, after, behind_panel, build, done_already, in_the_way, merged, step, wrong  # noqa: E402
 from task_maker.world import World  # noqa: E402
 from task_pool.facts import facts  # noqa: E402
 
@@ -197,6 +197,103 @@ def test_a_photo_opens_with_a_double_click(world):
     assert step(world, row, {}, page()) == [Click(("photos.all",))]
     assert step(world, row, {}, page(album=None)) == [Click(("photos.ph05",), 2)]
     assert step(world, row, {}, page(open="ph01")) == [Click(("photos.close",))]
+
+
+def test_enter_is_pressed_only_in_the_field_it_belongs_to():
+    page = lambda focus: Obs({"os": {"focus": focus, "field": {"value": "tea", "sel": [3, 3]}}}, {"shop.search": [0, 0, 9, 9]})
+    assert entered(page("shop.search"), "shop.search", "tea", "tea") == [Key(("enter",))]
+    assert entered(page(None), "shop.search", "tea", "tea") == entered(page("shop.promo"), "shop.search", "te", "tea") == [Click(("shop.search",))]
+
+
+def store(w, buttons=(), page="cart", **change) -> Obs:
+    lines = [{"line": f"l{i}", "id": p, "color": None, "size": None, "qty": n} for i, (p, n) in enumerate(w.cart.items())]
+    state = {"page": page, "loading": False, "query": "", "qtext": "", "results": None, "product": None, "panel": False, "cart": lines, "saved": [*w.saved], **change}
+    return Obs({"os": {"active": "shop", "pointer": "shop.page"}, "shop": state}, {f"shop.{b}": [0, 0, 9, 9] for b in ("page", "search", *buttons)})
+
+
+def test_a_change_that_an_accident_undid_is_made_again(world):
+    cart, (held, n), saved, usual = OPERATIONS["cart"], next(iter(world.cart.items())), world.saved[0], dict(color="", size=0)
+    line = lambda qty: [{"line": "l9", "id": held, "color": None, "size": None, "qty": qty}]
+    more = dict(product=held, count=n + 1, **usual)
+    assert cart.step(world, store(world, ["inc_l0"]), "", **more) == [Click(("shop.inc_l0",))]
+    assert cart.step(world, store(world, cart=[]), "", **more) == [Click(("shop.search",))]
+    assert cart.step(world, store(world, [f"move_{held}"], cart=[], saved=[held]), "", **more) == [Click((f"shop.move_{held}",))]
+    assert cart.step(world, store(world, ["dec_l9"], cart=line(n + 2)), "", **more) == [Click(("shop.dec_l9",))]
+    new = next(p["id"] for p in world.products.values() if p["stock"] and not p["colors"] and not p["sizes"] and p["id"] not in {**world.cart, saved: 1})
+    twice = [{"line": "l9", "id": new, "color": None, "size": None, "qty": 2}]
+    assert cart.step(world, store(world, ["dec_l9"], cart=twice), "brand", product=new, count=1, **usual) == [Click(("shop.dec_l9",))]
+    later, there = OPERATIONS["saved_for_later"], [{"line": "l9", "id": saved, "color": None, "size": None, "qty": 1}]
+    assert later.step(world, store(world, ["del_l9"], cart=there, saved=[]), "", product=saved, to="gone") == [Click(("shop.del_l9",))]
+    assert later.step(world, store(world, cart=[], saved=[]), "", product=saved, to="cart") == [Click(("shop.search",))]
+
+
+def test_what_was_scrolled_past_is_scrolled_back_to(world):
+    saved = dict(product=world.saved[0], to="gone")
+    assert OPERATIONS["saved_for_later"].step(world, store(world, ["checkout"]), "", **saved) == [Scroll(1)]
+    assert OPERATIONS["saved_for_later"].step(world, store(world), "", **saved) == [Scroll(-1)]
+    name = next(iter(world.sheets))
+    sheet = {"sheet": name, "sel": "A1", "selRow": None, "selCol": None, "editing": False}
+    page = lambda *rows: Obs({"os": {"active": "sheet", "pointer": "sheet.grid"}, "sheet": sheet}, {f"sheet.c_B{r}": [0, 0, 9, 9] for r in rows})
+    cell = dict(sheet=name, cell="B9", value="7")
+    assert OPERATIONS["cell"].step(world, page(14, 15, 16), "type", **cell) == [Scroll(-1)]
+    assert OPERATIONS["cell"].step(world, page(1, 2, 3), "type", **cell) == [Scroll(1)]
+
+
+@pytest.mark.parametrize("focus, sel, seen, expected", [
+    ("sheet.cell_input", "B9", ["cell_input"], Key(("enter",))), (None, "B9", ["cell_input"], Click(("sheet.cell_input",))), ("sheet.title", "B9", ["c_B30"], Scroll(-1)),
+    ("sheet.cell_input", "D4", ["cell_input"], Key(("escape",))), (None, "D4", ["cell_input"], Click(("sheet.cell_input",))),
+])
+def test_a_cell_that_is_being_edited_gets_the_focus_back(world, focus, sel, seen, expected):
+    name = next(iter(world.sheets))
+    sheet = {"sheet": name, "sel": sel, "selRow": None, "selCol": None, "editing": True, "editText": "7"}
+    page = Obs({"os": {"active": "sheet", "pointer": "sheet.grid", "focus": focus}, "sheet": sheet}, {f"sheet.{n}": [0, 0, 9, 9] for n in seen})
+    assert OPERATIONS["cell"].step(world, page, "type", sheet=name, cell="B9", value="7") == [expected]
+
+
+def test_shortcuts_are_not_typed_into_a_field(world):
+    view = {"editor": None, "pop": None, "view": "week", "week": "2026-12-14", "anchor": "2026-12-16"}
+    page = lambda os={}, **change: Obs({"os": {"active": "calendar", **os}, "clicks": [{"id": "os.app_calendar"}], "calendar": view | change}, {})
+    look = OPERATIONS["calendar_view"]
+    assert look.step(world, page(), "key", view="day") == [Key(("d",))]
+    assert look.step(world, page({"field": {"value": "", "sel": [0, 0]}}), "key", view="day") == [Click(("calendar.view_btn",))]
+    assert look.step(world, page(pop={"kind": "quick"}), "key", view="day") == [Click(("calendar.pop_close", "calendar.qc_close"))]
+
+
+def test_an_event_is_found_from_every_view(world):
+    event = next(iter(world.timed))
+    view = {"editor": None, "pop": None, "view": "month", "week": "2026-12-14", "anchor": "2026-01-01"}
+    page = lambda **change: Obs({"os": {"active": "calendar"}, "calendar": view | change}, {})
+    assert OPERATIONS["event_open"].step(world, page(), "", event=event) == [Click(("calendar.view_btn",))]
+    assert OPERATIONS["event_open"].step(world, page(menu="view_menu"), "", event=event) == [Click(("calendar.view_week",))]
+
+
+def test_filters_nobody_asked_for_are_taken_off(world):
+    kind = next(iter(world.kinds))
+    seen = [f"f_{x}" for x in ("rating4", "free", "brand_A", "brand_B")]
+    page = lambda sort="featured", **on: store(world, [*seen, "sort_btn"], page="search", query=world.kinds[kind], qtext=world.kinds[kind], results=[], sort=sort, filters={"brands": [], "rating4": False, "free": False} | on)
+    look = lambda o, **wanted: OPERATIONS["shop_look"].step(world, o, "", **(dict(kind=kind, sort="", filter="", brand="") | wanted))
+    assert look(page(brands=["A", "B"]), brand="A") == [Click(("shop.f_brand_B",))] and look(page(brands=["A"]), brand="A") == look(page("low")) == [Click(("shop.sort_btn",))]
+    assert look(page(rating4=True)) == [Click(("shop.f_rating4",))] and look(page(), filter="free") == [Click(("shop.f_free",))]
+
+
+def test_the_panel_of_the_cart_is_closed_when_it_may_be_in_the_way(world):
+    page = lambda panel: store(world, ["title_x"], page="search", panel=panel)
+    assert behind_panel(page(True), [Scroll(1)]) and behind_panel(page(True), [Click(("shop.sort_btn",))])
+    assert not behind_panel(page(True), [Click(("shop.title_x",))]) and not behind_panel(page(False), [Scroll(1)]) and not behind_panel(page(True), [])
+
+
+def test_a_setting_that_is_out_of_reach_is_made_reachable_first(world):
+    page = lambda allow: Obs({"os": {"active": "settings"}, "settings": {"values": {"notif": {"shop": {"allow": allow, "style": "banners"}}}, "page": "notifications", "sub": "shop", "search": ""}}, {})
+    change = dict(name="notif.shop.style", value="alerts")
+    assert OPERATIONS["setting"].step(world, page(True), "side", **change) == [Click(("settings.style_shop_alerts",))]
+    assert OPERATIONS["setting"].step(world, page(False), "side", **change) == [Click(("settings.sw_notif_shop",))]
+
+
+def test_what_a_stray_click_opened_is_closed_first():
+    page = lambda app="mail", os={}, **mail: Obs({"os": {"active": app, **os}, "mail": {"compose": None, "preview": None} | mail}, {})
+    assert in_the_way(page()) is None and in_the_way(page("shop", compose={"to": []})) is None
+    assert in_the_way(page("shop", {"grid": True})) == [Click(("os.launcher",))] and in_the_way(page("shop", {"center": True})) == [Click(("os.bell",))]
+    assert in_the_way(page(compose={"to": []})) == [Click(("mail.c_discard",))] and in_the_way(page(compose={"to": []}, preview="a.pdf")) == [Click(("mail.pv_close",))]
 
 
 def test_every_task_can_be_in_one_application(world):

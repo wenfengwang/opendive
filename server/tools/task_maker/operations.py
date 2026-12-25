@@ -14,7 +14,7 @@ from closed_loop.tasks_world.core import fill, focus, present, reveal, scroll
 
 from . import spoken
 from .model import listed, text
-from .world import World
+from .world import World, setting
 
 Args = dict[str, Any]
 Goal = dict[str, Any]
@@ -34,25 +34,45 @@ def ticked(o: Obs, mails: list[str]) -> list[Action] | None:
     return None
 
 
-def found(o: Obs, product: str, words: str) -> list[Action]:
-    """The page of a product. The words of the last search stay in the box, but Enter works only while it has the focus."""
-    steps = shop.product(product, words).step(o)
-    if steps and isinstance(steps[0], Key) and focus(o) != "shop.search":
+def entered(o: Obs, field: str, value: str, want: str) -> list[Action]:
+    """Fills in a field and confirms with Enter, which works only while the field has the focus."""
+    r = fill(o, field, value, want)
+    return r if r is not None else [Key(("enter",))] if focus(o) == field else [Click((field,))]
+
+
+def searched(o: Obs, words: str) -> list[Action]:
+    """The words of the last search stay in the box of the shop, but Enter works only while it has the focus."""
+    steps = shop.searched(words).step(o)
+    if steps[:1] == [Key(("enter",))] and focus(o) != "shop.search":
         return [Click(("shop.search_btn",))] if "shop.search_btn" in o.rects else [Click(("shop.panel_close",))]
     return steps
+
+
+def found(o: Obs, product: str, words: str) -> list[Action]:
+    """The page of a product."""
+    s = shop.SH(o)
+    return shop.card_click(o, product, "title") if s["page"] == "search" and product in (s["results"] or []) else searched(o, words)
 
 
 def cart_button(o: Obs, button: str, product: str) -> list[Action]:
     """A button on the page of the cart, where the list saved for later stands below what is in the cart."""
     s = shop.SH(o)
     rows = {**{x["id"]: f"shop.del_{x['line']}" for x in s["cart"]}, **{p: f"shop.sdel_{p}" for p in s["saved"]}}
-    return [Click((button,))] if present(o, button) else reveal(o, "shop.page", [*rows], product, rows.get) or scroll(o, "shop.page", 1)
+    return [Click((button,))] if present(o, button) else reveal(o, "shop.page", [*rows], product, rows.get) or scroll(o, "shop.page", 1 if present(o, "shop.checkout") else -1)
+
+
+def week_first(o: Obs, date: str) -> list[Action] | None:
+    """The steps to an event start from a week, or from its own day."""
+    c = cal.C(o)
+    if c["editor"] or c["pop"] or c["view"] == "week" or (c["view"], c["anchor"]) == ("day", date):
+        return None
+    return [Click(("calendar.view_week" if c.get("menu") == "view_menu" else "calendar.view_btn",))]
 
 
 def keys_reach(o: Obs, app: str) -> bool:
-    """Shortcuts work once something in the application, or its icon, has been clicked."""
+    """Shortcuts work once something in the application, or its icon, has been clicked, and not while a text field has the focus."""
     last = (o.state.get("clicks") or [{}])[-1].get("id") or ""
-    return last.startswith(f"{app}.") or last in (f"os.app_{app}", f"os.grid_{app}")
+    return "field" not in o.state["os"] and (last.startswith(f"{app}.") or last in (f"os.app_{app}", f"os.grid_{app}"))
 
 
 class Operation:
@@ -122,7 +142,7 @@ class MailMove(Operation):
         if s["loading"] or not todo:
             return []
         if s["view"] == "msg" and s["open"] == todo[0] and route != "tick":
-            return [Key(("e",))] if route == "key" else [Click((f"mail.m_{button}",))]
+            return [Key(("e",))] if route == "key" and keys_reach(o, "mail") else [Click((f"mail.m_{button}",))]
         if route == "tick" and s["view"] != "msg":
             return ticked(o, todo) or [Click((f"mail.tb_{button}",))]
         nav = mail.at_row(o, todo[0])
@@ -268,8 +288,7 @@ class EventNew(Operation):
         if pop and pop["kind"] == "quick" and pop["date"] == date and pop["start"] == start:
             if cal.minutes(end) - cal.minutes(start) != 60:
                 return [Click(("calendar.qc_more",))]
-            r = fill(o, "calendar.qc_title", pop["title"], title)
-            return r if r is not None else [Key(("enter",))]
+            return entered(o, "calendar.qc_title", pop["title"], title)
         if pop:
             return [Click(("calendar.pop_close", "calendar.qc_close"))]
         if route == "key" and keys_reach(o, "calendar"):
@@ -307,7 +326,7 @@ class EventText(Operation):
         return {"set": {f"calendar.{event}.{self.what}": new[self.what]}}
 
     def step(self, w, o, route, event, **new):
-        nav = cal.editor_open(o, event)
+        nav = week_first(o, w.events[event]["date"]) or cal.editor_open(o, event)
         if nav is not None:
             return nav
         r = fill(o, f"calendar.{self.box}", cal.C(o)["editor"][self.field], new[self.what])
@@ -361,6 +380,8 @@ class CalendarView(Operation):
     def step(self, w, o, route, view):
         if cal.C(o).get("menu") == "view_menu":
             return [Click((f"calendar.view_{view}",))]
+        if cal.C(o)["pop"]:
+            return [Click(("calendar.pop_close", "calendar.qc_close"))]
         return cal.leave(o) or ([Key((view[0],))] if route == "key" and keys_reach(o, "calendar") else [Click(("calendar.view_btn",))])
 
     def inputs(self, w, route, view):
@@ -386,7 +407,7 @@ class EventOpen(Operation):
         return {"set": {"calendar.view.open": event}}
 
     def step(self, w, o, route, event):
-        return cal.popped(event).step(o)
+        return week_first(o, w.events[event]["date"]) or cal.popped(event).step(o)
 
     def inputs(self, w, route, event):
         return 1 + w.away(w.events[event]["date"], w.events[event]["start"])
@@ -413,8 +434,8 @@ class ChatAnswer(Operation):
     def step(self, w, o, route, message, text):
         c = chat.CH(o)
         if c["thread"] == message:
-            r = fill(o, "chat.th_composer", c["thdraft"] or "", text)
-            return r if r is not None else [Key(("enter",))] if route == "enter" else [Click(("chat.th_send",))]
+            draft = c["thdraft"] or ""
+            return entered(o, "chat.th_composer", draft, text) if route == "enter" else fill(o, "chat.th_composer", draft, text) or [Click(("chat.th_send",))]
         nav = chat.shown(o, w.messages[message]["conv"], message)
         if nav is not None:
             return nav
@@ -492,12 +513,11 @@ class Cart(Operation):
         s = shop.SH(o)
         if s["loading"]:
             return []
-        if product in w.cart:
-            nav = shop.in_cart_page(o)
-            if nav is not None:
-                return nav
-            line = shop.line(o, product)
-            return cart_button(o, f"shop.{'del' if not count and route != 'drop' else 'inc' if line['qty'] < count else 'dec'}_{line['line']}", product)
+        ids = {c["name"]: c["id"] for c in w.products[product]["colors"]}
+        line = next((x for x in s["cart"] if (x["id"], x["color"], x["size"]) == (product, ids.get(color), size or None)), None)
+        if line or product in s["saved"]:
+            button = f"{'del' if not count and route != 'drop' else 'inc' if line['qty'] < count else 'dec'}_{line['line']}" if line else f"move_{product}"
+            return shop.in_cart_page(o) or cart_button(o, f"shop.{button}", product)
         if s["page"] != "product" or s["product"] != product:
             card = f"shop.{'add' if route.endswith('card') else 'title'}_{product}"
             if s["page"] == "home" and card in o.rects:
@@ -505,12 +525,11 @@ class Cart(Operation):
             if route.endswith("card") and s["page"] == "search" and product in (s["results"] or []):
                 return shop.card_click(o, product, "add")
             return found(o, product, w.search(product, route))
-        ids = {c["name"]: c["id"] for c in w.products[product]["colors"]}
         if s.get("menu") == "qty_menu":
             return [Click((f"shop.pq_{count}",))]
         for want, have, button in ((ids.get(color), s["color"], f"color_{ids.get(color)}"), (size or None, s["size"], f"size_{size}"), (count, s["qty"], "qty_btn"), (True, False, "add_cart")):
             if want != have:
-                return [Click((f"shop.{button}",))] if present(o, f"shop.{button}") else scroll(o, "shop.page", 1)
+                return [Click((f"shop.{button}",))] if present(o, f"shop.{button}") else scroll(o, "shop.page", -1 if present(o, "shop.reviews") else 1)
         return []
 
     def inputs(self, w, route, product, color, size, count):
@@ -541,10 +560,13 @@ class SavedForLater(Operation):
         return {"set": {f"shop.cart.{product}": 1 if to == "cart" else None, f"shop.saved.{product}": True if to == "saved" else None}}
 
     def step(self, w, o, route, product, to):
-        nav = shop.in_cart_page(o)
-        if nav is not None:
-            return nav
-        return cart_button(o, f"shop.save_{shop.line(o, product)['line']}" if to == "saved" else f"shop.{'move' if to == 'cart' else 'sdel'}_{product}", product)
+        s, line = shop.SH(o), shop.line(o, product)
+        if s["loading"]:
+            return []
+        if line is None and product not in s["saved"]:
+            return OPERATIONS["cart"].step(w, o, "", product=product, color="", size=0, count=1)
+        button = f"{'save' if to == 'saved' else 'del'}_{line['line']}" if line else f"{'move' if to == 'cart' else 'sdel'}_{product}"
+        return shop.in_cart_page(o) or cart_button(o, f"shop.{button}", product)
 
     def inputs(self, w, route, product, to):
         return 2 if to == "saved" else 4
@@ -588,11 +610,12 @@ class ShopLook(Operation):
         if s["loading"]:
             return []
         if s["page"] != "search" or norm(s["query"]) != norm(words):
-            return shop.searched(words).step(o)
-        for want, have, name in ((filter, s["filters"].get(filter), f"f_{filter}"), (brand, brand in s["filters"]["brands"], f"f_brand_{brand}")):
-            if want and not have:
-                return [Click((f"shop.{name}",))] if present(o, f"shop.{name}") else scroll(o, "shop.page", 1)
-        return shop.sorted_by(words, sort).step(o)
+            return searched(o, words)
+        ticked = {f"brand_{b}" for b in s["filters"]["brands"]} | {f for f in self.FILTER if s["filters"].get(f)}
+        for name in sorted(ticked ^ {x for x in (filter, brand and f"brand_{brand}") if x}):
+            above = any(present(o, f"shop.{x}") for x in ("sort_btn", "f_rating4", "f_free"))
+            return [Click((f"shop.f_{name}",))] if present(o, f"shop.f_{name}") else scroll(o, "shop.page", 1 if above else -1)
+        return shop.sorted_by(words, sort or "featured").step(o)
 
     def inputs(self, w, route, kind, sort, filter, brand):
         return 3 + 2 * bool(sort) + bool(filter) + bool(brand)
@@ -672,24 +695,26 @@ class Cell(Operation):
         return ["type", "type", "double", "double", "bar"] if w.sheets[sheet].get(cell) else ["type"]
 
     def step(self, w, o, route, sheet, cell, value):
+        s, name = SHEET_STATE(o), f"sheet.c_{cell}"
+        to_row = lambda ref: reveal(o, "sheet.grid", [str(r) for r in range(1, 100)], ref[1:], lambda r: f"sheet.c_{ref[0]}{r}")
+        if s["editing"] and focus(o) != "sheet.cell_input":
+            return [Click(("sheet.cell_input",))] if "sheet.cell_input" in o.rects else to_row(s["sel"])
         nav = SHEET_TAB(o, sheet)
         if nav is not None:
             # The name of the icon in the dock can cover the tab while the pointer is still there.
             return nav if not isinstance(nav[0], Click) or nav[0].names[0] in o.rects else [MoveTo(("sheet.grid",))]
-        s, name = SHEET_STATE(o), f"sheet.c_{cell}"
         if s.get("menu"):
             return [Key(("escape",))]
         here = s["sel"] == cell and not s["selRow"] and not s["selCol"]
         if route == "bar" and here and not s["editing"]:
-            r = fill(o, "sheet.fx", s["barText"], value)
-            return r if r is not None else [Key(("enter",))]
+            return entered(o, "sheet.fx", s["barText"], value)
         if s["editing"]:
             if not here:
                 return [Key(("escape",))]
-            return [Key(("enter",))] if RAW_EQ(s["editText"] or "", value) else fill(o, "sheet.cell_input", s["editText"] or "", value) or []
+            return entered(o, "sheet.cell_input", s["editText"], value)
         if route == "type" and here and focus(o) == "sheet.cell_input":
             return [Type(value)]
-        return [Click((name,), 2 if route == "double" else 1)] if name in o.rects else scroll(o, "sheet.grid", 1)
+        return [Click((name,), 2 if route == "double" else 1)] if name in o.rects else to_row(cell)
 
     def inputs(self, w, route, sheet, cell, value):
         return {"type": 3, "double": 4, "bar": 5}[route] + [*w.sheets].index(sheet)
@@ -733,6 +758,8 @@ class Setting(Operation):
     def step(self, w, o, route, name, value):
         c, s = w.controls[name], settings.ST(o)
         want = c.parse(value)
+        if (other := w.needed(name)) and not setting(s["values"], other):
+            return self.step(w, o, "side", other, "True")
         if c.how == "slider" and s.get("sliding") == name:
             return [Release()] if abs(s["values"][name] - want) <= 2 else [MoveTo((f"settings.{c.rect}_tick_{want}",))]
         if c.how == "menu" and s.get("menu") == f"menu_{name}":
@@ -758,7 +785,8 @@ class Setting(Operation):
         return w.controls[name].label[w.lang == "zh"]
 
 
-MAIL_OPENED, SHEET_TAB, SHEET_STATE, RAW_EQ = mail.opened, sheet.tab, sheet.SS, sheet.raw_eq
+MAIL_OPENED, SHEET_TAB, SHEET_STATE = mail.opened, sheet.tab, sheet.SS
+
 
 def photo_shown(w: World, o: Obs, photo: str) -> list[Action]:
     """What it takes until the photo can be seen among all others."""
