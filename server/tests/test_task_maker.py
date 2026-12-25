@@ -163,6 +163,17 @@ def test_a_drag_names_its_end_and_is_over_when_the_button_is_up(world):
     assert step(world, row, start, page(20, None)) == []
 
 
+@pytest.mark.parametrize("op, good, bad", [
+    ("cart", {"en": "Put two of the kettles I want to buy into the cart", "zh": "把想买的水壶放两个进购物车"}, {"en": "Buy two of the kettles", "zh": "帮我买两个水壶"}),
+    ("mail_label", {"en": "Label the mail from the bank as Receipts", "zh": "给银行那封邮件打上收据的标签"}, {"en": "Move the mail from the bank to the Receipts folder", "zh": "把银行那封邮件归到收据"}),
+    ("mail_label", {"en": "Mark the mail from the bank as Receipts", "zh": "把银行那封邮件标成收据"}, {"en": "Mark the mail from the bank for the Receipts folder", "zh": "把银行那封邮件标到收据文件夹"}),
+])
+def test_a_request_does_not_promise_more_than_what_is_done(world, op, good, bad):
+    changes = [{"op": op}]
+    assert make.oversold(world, changes, bad[world.lang]) and not make.oversold(world, changes, good[world.lang])
+    assert not make.oversold(world, [{"op": "mail_move"}], bad[world.lang])
+
+
 def test_a_photo_is_dropped_on_the_name_of_the_album(world):
     row = task(world, ("photo_album", {"photo": "ph05", "album": "al4"}))
     where = {"photos.ph05": [10, 10, 80, 80], "photos.al4": [10, 200, 80, 20], "photos.grid": [0, 0, 500, 400]}

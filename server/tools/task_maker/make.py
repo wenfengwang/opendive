@@ -30,6 +30,8 @@ from .world import World
 SAY = tomllib.loads((HERE / "requests.toml").read_text(encoding="utf-8"))
 TRIES = 4
 ACTS = {"en": r" (that |who )?(bought|wants?|sent|ordered|asked|said|needs|has|had|gave)\b", "zh": "(买|发|说|订|寄|送|让)"}
+BUYS, CART = {"en": r"\b(buy|order|purchase)", "zh": "买|下单"}, {"en": r"\b(cart|basket|later)\b", "zh": "购物车|稍后|以后"}
+LABELS, FOLDER = {"en": r"label|\btag|\bmark|\bflag", "zh": "标|打上|贴"}, {"en": "folder", "zh": "文件夹"}
 PAGES = ("wifi", "bluetooth", "notifications", "sound", "focus", "general", "appearance", "displays", "battery", "privacy", "datetime")
 FIRST_CONVERSATION = "ch_general"
 # How many changes a task asks for, and whether it starts where the first of them is made.
@@ -214,6 +216,14 @@ def note(w: World, c: Row, looked_up: bool = False) -> str:
     return known.format(who=who, app=SAY[w.lang]["in_" + where["app"]], title=c["args"].get("title"), row=cells.get(f"A{ref[1:]}"), head=cells.get(f"{ref[0]}1"), sheet=c["args"].get("sheet"))
 
 
+def oversold(w: World, changes: list[Row], said: str) -> str | None:
+    """Words that promise more than the changes: buying where something only goes into the cart, a folder where a mail only gets a label."""
+    ops, says = {c["op"] for c in changes}, lambda words: bool(re.search(words[w.lang], said, re.I))
+    if ops & {"cart", "saved_for_later"} and says(BUYS) and not says(CART):
+        return "bought"
+    return "labelled" if "mail_label" in ops and (not says(LABELS) or says(FOLDER) and "mail_move" not in ops) else None
+
+
 def written(w: World, row: Row, writer: Model, seed: int, tries: list[str]) -> str:
     rng = random.Random(f"{row['id']} {seed}")
     say, changes, w = SAY[w.lang], row["changes"], copy(w)
@@ -246,6 +256,8 @@ def written(w: World, row: Row, writer: Model, seed: int, tries: list[str]) -> s
         raise Bad(f"{said!r}: " + SAY[w.lang]["which_event"].format(title=lost[0]))
     if alive := [b for c in changes if "product" in c["args"] and re.search(rf"{re.escape(b := w.products[c['args']['product']]['brand'])}{ACTS[w.lang]}", said, re.I)]:
         raise Bad(f"{said!r}: " + SAY[w.lang]["brand"].format(brand=alive[0]))
+    if more := oversold(w, changes, said):
+        raise Bad(f"{said!r}: " + SAY[w.lang][more])
     if silent := [who for who in (teller(w, c) for c in changes if "read" in c) if not mentions(said, who if w.lang == "zh" else who.split()[0])]:
         raise Bad(f"{said!r}: " + SAY[w.lang]["silent"].format(who=silent[0]))
     row["renamed"] = any(not mentions(said, x) for x in names)
