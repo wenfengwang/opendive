@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from closed_loop.tasks import Task
-from desktops.episode import Session, run, said
+from desktops.episode import Session, lines, run, said
 from desktops.voice import Clip
 from PIL import Image
 from sd_server import eventlog
@@ -94,7 +94,7 @@ def episode(engine: Remote, task: Task, folder: Path, clips: Mapping[str, Clip],
     log = eventlog.load(path)
     steps = log.all("model.step")
     return {
-        "task": task.id, "tier": task.tier, "done": done, "ended": ended[0], "seconds": log.all("end")[0]["t"],
+        "task": task.id, "lines": lines(task), "tier": task.tier, "done": done, "ended": ended[0], "seconds": log.all("end")[0]["t"],
         "actions": len({event["step"] for event in log.all("action.requested")}), "units": len(steps), "with a problem": sum("problem" in step for step in steps),
         "behind": round(max(step["t"] - step["audio"][1] for step in steps), 3), "log": eventlog.check(log),
     }

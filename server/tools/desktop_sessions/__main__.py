@@ -1,0 +1,124 @@
+"""Records tasks on desktops and turns the runs that a checker accepts into sessions."""
+
+import argparse
+import json
+import random
+import shutil
+import traceback
+from concurrent.futures import ProcessPoolExecutor, as_completed
+from functools import cache, partial
+from pathlib import Path
+from typing import Any
+
+from closed_loop.tasks import TASKS
+
+AFTER, LONG_AFTER = (3, 6), (11, 13)
+
+
+@cache
+def codec(tokenizer: Path):
+    from sd_server.native.format import Codec
+    from transformers import PreTrainedTokenizerFast
+
+    return Codec(PreTrainedTokenizerFast(tokenizer_file=str(tokenizer)))
+
+
+def attempt(name: str, clips: Path, tokenizer: Path, out: Path, seed: int, special: dict[str, Any]) -> dict[str, Any]:
+    from desktops.episode import lines
+    from desktops.voice import load
+
+    from .record import record
+
+    task, folder = TASKS[name], out / name
+    result = folder / "result.json"
+    if result.exists():
+        return json.loads(result.read_text(encoding="utf-8"))
+    shutil.rmtree(folder, ignore_errors=True)
+    try:
+        row = record(task, folder, load(clips, lines(task)), codec(tokenizer), seed, **special)
+    except Exception:
+        return {"task": name, "error": traceback.format_exc()}
+    result.write_text(json.dumps(row, ensure_ascii=False) + "\n", encoding="utf-8")
+    return row
+
+
+def special(name: str, args: argparse.Namespace) -> dict[str, Any]:
+    """What is special about this run."""
+    rng = random.Random(f"special/{args.seed}/{name}")
+    return {
+        "late": args.late, "still": rng.random() < 0.5, "stir": rng.random() < args.stir,
+        "after": rng.randint(*(LONG_AFTER if rng.random() < args.long else AFTER)),
+        "slip": rng.choice(("missed", "ignored")) if rng.random() < args.slips else None,
+    }
+
+
+def good(row: dict[str, Any]) -> bool:
+    return "error" not in row and row["done"] and row["ended"] == "finish" and not row["log"] and not row.get("with a problem")
+
+
+def record_all(args: argparse.Namespace) -> None:
+    from .record import can_record
+
+    names = args.tasks.read_text(encoding="utf-8").split()
+    if unknown := {name for name in names if name not in TASKS or not can_record(TASKS[name])}:
+        raise SystemExit(f"not tasks on the web desktop: {', '.join(sorted(unknown))}")
+    args.out.mkdir(parents=True, exist_ok=True)
+    rows = []
+    with ProcessPoolExecutor(args.at_once) as pool:
+        for ended in as_completed([pool.submit(attempt, name, args.clips, args.tokenizer, args.out, args.seed, special(name, args)) for name in names]):
+            rows.append(ended.result())
+            print(json.dumps({key: value for key, value in rows[-1].items() if key != "notes"}, ensure_ascii=False), flush=True)
+    print(f"{sum(map(good, rows))} of {len(rows)} ended well, {sum(bool(row.get('log')) for row in rows)} have a faulty log, {sum('error' in row for row in rows)} broke off")
+
+
+def turn(folder: Path, args: argparse.Namespace, training: dict[str, dict[str, Any]]):
+    from .convert import convert
+
+    return convert(f"{args.name}-{folder.name}", folder, args.clips, args.out, codec(args.tokenizer), training)
+
+
+def convert_all(args: argparse.Namespace) -> None:
+    from sd_server.native.session_file import write
+
+    rows = {path.parent: json.loads(path.read_text(encoding="utf-8")) for path in sorted(args.runs.glob("*/result.json"))}
+    kept = {folder: row for folder, row in rows.items() if good(row)}
+    training = {row["id"]: row for row in map(json.loads, args.training.read_text(encoding="utf-8").splitlines())} if args.training else {}
+    for name in ("audio", "screens"):
+        (args.out / name).mkdir(parents=True, exist_ok=True)
+    with ProcessPoolExecutor(args.at_once) as pool:
+        write(args.out / f"{args.name}.jsonl", pool.map(partial(turn, args=args, training=training), kept, chunksize=4))
+    print(f"{len(kept)} of {len(rows)} runs became sessions, {sum(row['task'] in training for row in kept.values())} of them for training")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(prog="python -m desktop_sessions", description=__doc__)
+    commands = parser.add_subparsers(required=True)
+
+    p = commands.add_parser("record", help="let the reference solutions do tasks at the pace of the model. The same command goes on where it was stopped")
+    p.add_argument("tasks", type=Path, help="file with the names of the tasks, all on the web desktop")
+    p.add_argument("out", type=Path, help="folder that gets one folder for each task")
+    p.add_argument("--late", type=float, default=0.4, help="share of the page loads that take one to nine seconds longer")
+    p.add_argument("--stir", type=float, default=0.5, help="share of the tasks after which something happens on the screen by itself")
+    p.add_argument("--long", type=float, default=0.1, help="share of the tasks that are followed by 11 to 13 seconds instead of 3 to 6")
+    p.add_argument("--slips", type=float, default=0.1, help="share of the tasks in which one click misses its target or is ignored")
+    p.add_argument("--seed", type=int, default=0)
+    p.set_defaults(do=record_all)
+
+    q = commands.add_parser("convert", help="turn the runs that ended well into a list of sessions")
+    q.add_argument("runs", type=Path, help="what `record` wrote, or `python -m native_eval run`")
+    q.add_argument("out", type=Path, help="folder for the list and its files")
+    q.add_argument("name", help="name of the list, and the beginning of the names of its sessions")
+    q.add_argument("--training", type=Path, help="the list of the tasks made for training. Runs of all other tasks become test sessions")
+    q.set_defaults(do=convert_all)
+
+    for each in (p, q):
+        each.add_argument("--clips", type=Path, required=True, help="what `python -m voices.speak` wrote for the requests")
+        each.add_argument("--tokenizer", type=Path, required=True, help="tokenizer.json of the base model")
+        each.add_argument("--at-once", type=int, default=1, help="how many desktops or processes work at the same time")
+
+    args = parser.parse_args()
+    args.do(args)
+
+
+if __name__ == "__main__":
+    main()
