@@ -263,9 +263,9 @@ def views(path: Path, size: tuple[int, int]) -> tuple[tuple[Path, ...], ...]:
 def positions(session: Session, out: Path, sizes: dict[str, tuple[int, int]], codec: Codec) -> int:
     """How many positions the session takes up in the model, with all views of its screens."""
     history = History(Codec(codec.tokenizer, replace(codec.settings, context=sys.maxsize)), codec.prefix())
-    for unit, reply in replay(session, out, codec.settings, lambda path: views(path, sizes[path.stem])):
+    for unit, *answer in replay(session, out, codec.settings, lambda path: views(path, sizes[path.stem])):
         history.observe(unit)
-        history.answer(reply)
+        history.answer(*answer)
     return sum(len(span.ids) for span in history.spans)
 
 
