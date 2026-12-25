@@ -23,7 +23,6 @@ FIRST_BATCH = Path(__file__).with_name("first_batch.tsv")
 LINKS = "{links}"
 STARTS = 5
 LAST_RUN_SECONDS = 60
-MOST_ACTIONS_OSWORLD = 40
 
 
 def reference() -> dict[str, int]:
@@ -35,14 +34,16 @@ def most_actions(name: str) -> int:
     return min(max(3 * reference().get(name, 4), 6), 24)
 
 
-def chosen(args: argparse.Namespace) -> dict[str, tuple[Any, int]]:
-    """The tasks to do, in this order, each with the most actions a run may have."""
+def chosen(args: argparse.Namespace) -> dict[str, tuple[Any, Any]]:
+    """The tasks to do, in this order, each with the limits of a run."""
+    from .episodes import OSWORLD_LIMITS, Limits
+
     if args.osworld:
         from osworld.tasks import Copies, load
 
         tasks = load(Copies(*(path.resolve() for path in args.osworld)))
-        return {name: (tasks[name], MOST_ACTIONS_OSWORLD) for name in args.task or tasks}
-    return {name: (known_tasks()[name], most_actions(name)) for name in args.task or reference()}
+        return {name: (tasks[name], OSWORLD_LIMITS) for name in args.task or tasks}
+    return {name: (known_tasks()[name], Limits(most_actions(name))) for name in args.task or reference()}
 
 
 @cache
@@ -127,7 +128,7 @@ def tasks(args: argparse.Namespace) -> None:
         raise SystemExit("only trained models can do OSWorld's tasks here")
     asked: Any = Remote(args.socket) if CONDITIONS[args.condition[0]].trained else Model(args.socket)
     agent, end = args.agent or getattr(asked, "name", "MiniCPM-o 4.5"), time.monotonic() + 60 * args.minutes
-    for name, (task, limit) in chosen(args).items():
+    for name, (task, limits) in chosen(args).items():
         for condition in args.condition:
             if time.monotonic() > end:
                 print("out of time", flush=True)
@@ -139,12 +140,12 @@ def tasks(args: argparse.Namespace) -> None:
                 clips = spoken(args.clips, said_in(task)) if c.sound else {}
                 try:
                     if c.trained:
-                        row = trained(task, limit, asked, clips, folder, agent)
+                        row = trained(task, limits, asked, clips, folder, agent)
                     elif c.live:
-                        row = in_real_time(task, limit, asked.ask, clips, folder, agent)
+                        row = in_real_time(task, limits, asked.ask, clips, folder, agent)
                     else:
                         request = clips[task.utterance].sound if c.sound else task.utterance
-                        row = one_at_a_time(task, limit, condition, asked.ask, request, folder, agent)
+                        row = one_at_a_time(task, limits.actions, condition, asked.ask, request, folder, agent)
                 except ModelFailed:
                     raise
                 except Exception:

@@ -20,7 +20,7 @@ from desktops.voice import RATE, Clip
 from process_scoring.tasks import TASKS as TALKING
 from realtime_cost.__main__ import chosen, claimed, known_tasks, main, most_actions, reference, show
 from realtime_cost.ask import CONDITIONS, DONE, IMAGE, OPEN_THOUGHT, OSWORLD, RULES, SOUND, messages, read, split_thought, written_actions
-from realtime_cost.episodes import LIVE_LIMIT_SECONDS, WAIT_SECONDS, Ending, in_real_time, judged, off_by, one_at_a_time, trained
+from realtime_cost.episodes import OSWORLD_LIMITS, Ending, Limits, in_real_time, judged, off_by, one_at_a_time, trained
 from realtime_cost.live import Live, Writer
 from realtime_cost.model import Model, ModelFailed, work
 from realtime_cost.score import AGAIN, CUT_SHORT, NO_EFFECT, NOTHING, TOO_EARLY, WRONG_LATER, WRONG_START, gap, interval, load, report, wrong_turn
@@ -239,11 +239,12 @@ def test_the_tasks_in_which_the_user_goes_on_talking_can_run_too():
     assert known_tasks().keys() >= TALKING.keys()
 
 
-def test_a_live_run_is_over_after_ten_seconds_in_which_nothing_happened():
-    talking, over = iter([0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]), threading.Event()
+@pytest.mark.parametrize("limits, seconds", [(Limits(2), 10), (Limits(2, seconds_without_action=30), 30)])
+def test_a_live_run_is_over_when_nothing_happens_for_too_long(limits, seconds):
+    talking, over = iter([0, 0, 0, 0, 1, 1]), threading.Event()
     session = SimpleNamespace(over=over, user=SimpleNamespace(quiet=lambda: None if next(talking, 0) else Obs({}, {})))
-    ending, reasons = Ending(session, 2, clip(2.5), Settings()), []
-    for unit in range(17):
+    ending, reasons = Ending(session, limits, clip(2.5), Settings()), []
+    for unit in range(7 + seconds):
         ending.count(unit == 3)
         reasons.append(ending.reason)
     assert (reasons[-2:], ending.since) == ([None, "silent"], 7)
@@ -382,7 +383,7 @@ def test_osworlds_tasks_get_a_table_of_their_own(tmp_path, capsys):
 def test_osworlds_tasks_come_from_the_copies(monkeypatch, tmp_path):
     monkeypatch.setattr("osworld.tasks.load", lambda copies: {"chrome-0002_en": (copies.code, copies.files)})
     args = SimpleNamespace(osworld=[tmp_path / "code", tmp_path / "files"], task=None)
-    assert chosen(args) == {"chrome-0002_en": ((tmp_path / "code", tmp_path / "files"), 40)}
+    assert chosen(args) == {"chrome-0002_en": ((tmp_path / "code", tmp_path / "files"), OSWORLD_LIMITS)}
 
 
 def test_an_action_in_an_osworld_task_is_written_down_but_not_judged():
@@ -510,7 +511,7 @@ def test_a_task_in_real_time(tmp_path):
         given.append((len(audio), image is not None, result))
         return {"text": next(replies) if n > 2 else None, "where": "call", "said": "", "wrote": "", "kept": "", "misfit": False, "width": n, "seconds": 0.0}
 
-    row = in_real_time(task, 9, ask, {task.utterance: clip(2.5)}, tmp_path, "script")
+    row = in_real_time(task, Limits(9), ask, {task.utterance: clip(2.5)}, tmp_path, "script")
     assert (row["success"], row["stop"], row["actions"]) == (True, "finish", len(DELETING))
     assert given == [(RATE, True, None), *[(RATE, False, None)] * 3, *[(RATE, True, {"status": "succeeded"})] * len(DELETING)]
     assert eventlog.check(eventlog.load(tmp_path / f"{tmp_path.name}.jsonl")) == []
@@ -539,7 +540,7 @@ def test_a_trained_model_is_judged_like_the_others(tmp_path):
     task = known_tasks()["table_bulk_delete_en"]
     clicks = [Click(tuple(json.loads(text)["CLICK"])) for text in DELETING]
     engine = Trained(None, None, None, Click((500, 990)), *(step for click in clicks for step in (click, None)), Status("finish"))
-    row = trained(task, 9, engine, {task.utterance: clip(2.5)}, tmp_path, "script")
+    row = trained(task, Limits(9), engine, {task.utterance: clip(2.5)}, tmp_path, "script")
     assert row == {"success": True, "stop": "finish", "actions": 5, "answers": 13}
     assert engine.given[:4] == [(RATE, True, None), *[(RATE, False, None)] * 3] and engine.given[4][2] == "succeeded"
     rows = [json.loads(line) for line in (tmp_path / "answers.jsonl").read_text().splitlines()]
@@ -552,14 +553,13 @@ def test_a_trained_model_is_judged_like_the_others(tmp_path):
 @pytest.mark.container
 def test_a_trained_model_that_does_nothing_ends_like_the_others(tmp_path):
     task = known_tasks()["table_bulk_delete_en"]
-    row = trained(task, 9, Trained(), {task.utterance: clip(1.5)}, tmp_path, "script")
-    assert row == {"success": False, "stop": "silent", "actions": 0, "answers": 2 + WAIT_SECONDS}
+    row = trained(task, Limits(9), Trained(), {task.utterance: clip(1.5)}, tmp_path, "script")
+    assert row == {"success": False, "stop": "silent", "actions": 0, "answers": 2 + 10}
 
 
 @pytest.mark.container
 def test_live_ends_when_the_model_does_nothing(tmp_path):
     silent = {"text": None, "where": None, "said": "", "wrote": "", "kept": "", "misfit": False, "width": 0, "seconds": 0.0}
     task = known_tasks()["table_bulk_delete_en"]
-    row = in_real_time(task, 9, lambda **_: {**silent}, {task.utterance: clip(1.5)}, tmp_path, "script")
-    assert row == {"success": False, "stop": "silent", "actions": 0, "answers": 2 + WAIT_SECONDS}
-    assert WAIT_SECONDS < LIVE_LIMIT_SECONDS
+    row = in_real_time(task, Limits(9), lambda **_: {**silent}, {task.utterance: clip(1.5)}, tmp_path, "script")
+    assert row == {"success": False, "stop": "silent", "actions": 0, "answers": 2 + 10}

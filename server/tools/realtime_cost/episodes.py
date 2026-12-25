@@ -8,7 +8,7 @@ from dataclasses import replace
 from hashlib import sha1
 from itertools import count
 from pathlib import Path
-from typing import Any, TextIO
+from typing import Any, NamedTuple, TextIO
 
 import numpy as np
 import osworld.exam
@@ -32,10 +32,19 @@ REACTION_SECONDS = 0.3
 STILL_SECONDS = 0.1
 SETTLE_LIMIT_SECONDS = 3.0
 TRIES = 3
-WAIT_SECONDS = 10
-LIVE_LIMIT_SECONDS = 600.0
 
 Ask = Callable[..., dict[str, Any]]
+
+
+class Limits(NamedTuple):
+    """What ends a live run. The seconds without an action are seconds of sound, counted from the user's last word or the last action."""
+
+    actions: int
+    seconds_without_action: float = 10
+    seconds: float = 600
+
+
+OSWORLD_LIMITS = Limits(actions=100, seconds_without_action=30, seconds=360)
 
 
 def settled(desktop: Desktop) -> tuple[Screen, Obs]:
@@ -132,10 +141,10 @@ def one_at_a_time(task: Task, limit: int, condition: str, ask: Ask, request: str
 
 
 class Ending:
-    """Why a live run is over, if it is. WAIT_SECONDS of sound without an action end it, counted from the user's last word or the last action."""
+    """Why a live run is over, if it is."""
 
-    def __init__(self, session: Session, limit: int, request: Clip, settings: Settings):
-        self.session, self.limit, self.wait = session, limit, WAIT_SECONDS / settings.unit_seconds
+    def __init__(self, session: Session, limits: Limits, request: Clip, settings: Settings):
+        self.session, self.limit, self.wait = session, limits.actions, limits.seconds_without_action / settings.unit_seconds
         self.since = settings.unit_at(request.end) + 1
         self.units = self.actions = 0
         self.talking = False
@@ -157,14 +166,14 @@ class Ending:
         return "silent" if self.units - self.since >= self.wait else None
 
 
-def in_real_time(task: Task, limit: int, ask: Ask, clips: Mapping[str, Clip], folder: Path, agent: str) -> dict[str, Any]:
+def in_real_time(task: Task, limits: Limits, ask: Ask, clips: Mapping[str, Clip], folder: Path, agent: str) -> dict[str, Any]:
     """The user speaks and the clock runs. If the model is slower than that, it hears the missed seconds one after the other."""
     about = {}
 
     def listen(session: Session) -> None:
         desktop, log, zero = session.desktop, session.log, session.voice.zero
         settings = Settings()
-        timer, ending, last, seen = ScreenTimer(settings), Ending(session, limit, clips[task.utterance], settings), "silent", []
+        timer, ending, last, seen = ScreenTimer(settings), Ending(session, limits, clips[task.utterance], settings), "silent", []
         with open(folder / "answers.jsonl", "x", encoding="utf-8") as answers:
             trial = Trial(task, desktop, log, folder, answers)
             for n in count():
@@ -202,7 +211,7 @@ def in_real_time(task: Task, limit: int, ask: Ask, clips: Mapping[str, Clip], fo
         about.update(stop=last, actions=len(trial.history), answers=n + 1)
 
     listen.__name__ = agent
-    success = run(task, listen, folder / f"{folder.name}.jsonl", clips=clips, limit=LIVE_LIMIT_SECONDS)
+    success = run(task, listen, folder / f"{folder.name}.jsonl", clips=clips, limit=limits.seconds)
     return {"success": success, **about}
 
 
@@ -247,13 +256,13 @@ class Watched:
         return done
 
 
-def trained(task: Task | osworld.tasks.Task, limit: int, engine: Remote, clips: Mapping[str, Clip], folder: Path, agent: str) -> dict[str, Any]:
+def trained(task: Task | osworld.tasks.Task, limits: Limits, engine: Remote, clips: Mapping[str, Clip], folder: Path, agent: str) -> dict[str, Any]:
     """A trained model in the format and the loop that all trained models use, under the same rules as in_real_time."""
     about = {}
 
     def act(session: Session) -> None:
         pictures: dict[int, Image.Image] = {}
-        ending = Ending(session, limit, clips[task.utterance], engine.settings)
+        ending = Ending(session, limits, clips[task.utterance], engine.settings)
         with open(folder / "answers.jsonl", "x", encoding="utf-8") as answers:
             watched = Watched(engine, session, ending, answers)
             stop = play(watched, replace(session, over=watched), pictures)
@@ -265,8 +274,8 @@ def trained(task: Task | osworld.tasks.Task, limit: int, engine: Remote, clips: 
     act.__name__ = agent
     path = folder / f"{folder.name}.jsonl"
     if isinstance(task, Task):
-        result = {"success": run(task, act, path, clips=clips, limit=LIVE_LIMIT_SECONDS)}
+        result = {"success": run(task, act, path, clips=clips, limit=limits.seconds)}
     else:
-        score = osworld.exam.run(task, act, path, clips=clips, limit=LIVE_LIMIT_SECONDS)
+        score = osworld.exam.run(task, act, path, clips=clips, limit=limits.seconds)
         result = {"success": score == 1, "score": score}
     return {**result, **about}
