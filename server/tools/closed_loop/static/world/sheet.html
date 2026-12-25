@@ -346,7 +346,7 @@ function order(i) {
   return out;
 }
 K.state = () => ({
-  title: TITLE, titleText: $("#title").value, sheet: cur().name, sheets: SH.map((s) => s.name), sel: S.sel, selRow: S.selRow, selCol: S.selCol, editing: S.editing, editText: S.editing ? ed.value : null,
+  title: TITLE, titleText: $("#title").value, sheet: cur().name, sheets: SH.map((s) => s.name), sel: S.sel, selRow: S.selRow, selCol: S.selCol, editing: S.editing, editText: S.editing ? ed.value : null, barText: $("#fx").value,
   tabEdit: S.tabEdit === null ? null : SH[S.tabEdit].name, tabText: $("#tab_input") ? $("#tab_input").value : null, filter: S.filter, fpick: S.fpick ? { col: S.fpick.col, show: [...S.fpick.show] } : null,
   cells: Object.fromEntries(SH.map((s, i) => [s.name, Object.fromEntries(Object.keys(s.cells).map((ref) => [ref, { raw: s.cells[ref], v: evalCell(i, ref) }]))])),
   fmt: JSON.parse(JSON.stringify(S.fmt)), order: Object.fromEntries(SH.map((s, i) => [s.name, order(i)])), shownRows: S.filter ? Array.from({ length: ROWS }, (_, k) => k + 1).filter((r) => !hiddenRows().has(r)).length : ROWS,

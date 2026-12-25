@@ -52,7 +52,7 @@ with Desktop(Ubuntu()) as desktop:
     desktop.act({"type": "computer.click", "at": [35, 65]})
 ```
 
-This is the desktop of Ubuntu 22.04 with its dock, file manager, text editor, terminal and LibreOffice Calc. Every program comes from Ubuntu's own archive as it was on 2026-12-20, and a few Python packages come from PyPI with fixed hashes. Commands, screenshots, logs and limits are the same as for the other applications.
+This is the desktop of Ubuntu 22.04 with its dock, file manager, text editor, terminal and LibreOffice Calc, Impress and Writer. Every program comes from Ubuntu's own archive as it was on 2026-12-20, and a few Python packages come from PyPI with fixed hashes. Commands, screenshots, logs and limits are the same as for the other applications.
 
 - `observe().state` holds only the titles of the open windows. What was done is in the files, and [`osworld`](../osworld/README.md) shows one way to check them.
 - There is no systemd in the container. What needs a system service, such as the menu for the network, does nothing.
