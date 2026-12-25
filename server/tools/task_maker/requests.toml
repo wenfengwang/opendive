@@ -64,7 +64,7 @@ request = """Speaking: {me}, {job}. Today is {today}.
 How things are once it is done:
 {notes}
 
-How it is said this time: {style}.{rules}"""
+The tone this time, which is not mentioned: {style}.{rules}"""
 exact = "These words are going to be typed, so they occur in the request exactly as they are: {words}"
 other = "On the screen this is called: {names}. The person does not use that name, but says what it does or what is wanted."
 again = "Earlier tries were no good: {why}"
@@ -96,7 +96,7 @@ request = """说话的人：{me}，{job}。今天是{today}。
 办完以后是这样：
 {notes}
 
-这一次的说法：{style}。{rules}"""
+这一次的语气（不要说出来）：{style}。{rules}"""
 exact = "下面的词之后要打进去，所以在话里要一字不差地出现：{words}"
 other = "屏幕上的叫法是：{names}。说话的人不用这个叫法，而是说它是做什么的，或者想要什么效果。"
 again = "前几次不合格：{why}"

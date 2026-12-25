@@ -92,9 +92,12 @@ class Picker:
         return changes
 
     def agree(self, changes: list[Row], new: Row) -> bool:
-        """Some controls hide or reset others on the same page, and one mail is not moved and labelled in one breath."""
+        """Some changes put another one out of reach, and one mail is not moved and labelled in one breath."""
         w = self.w
         for old in changes:
+            hidden = {c["args"]["calendar"] for c in (old, new) if c["op"] == "calendar_shown"}
+            if hidden & {w.events[c["args"]["event"]]["cal"] for c in (old, new) if "event" in c["args"]}:
+                return False
             if old["op"] == new["op"] and ({old["args"].get("title", 0)} & {new["args"].get("title", 1)} or {old["args"].get("message", 0)} & {new["args"].get("message", 1)}):
                 return False
             if old["op"] == new["op"] == "cell" and old["args"]["sheet"] == new["args"]["sheet"] and old["args"]["cell"][0] == new["args"]["cell"][0] and "=" in old["args"]["value"][:1] + new["args"]["value"][:1]:
@@ -260,7 +263,7 @@ def finish(w: World, row: Row, writer: Model, reader: Model) -> Row:
             continue
         try:
             goal = merged(w, got)
-        except (KeyError, ValueError, AttributeError, TypeError):
+        except (KeyError, ValueError, AttributeError, TypeError, RecursionError):
             goal = None
         if goal is not None and alike(goal, row["goal"]):
             if (changes := by_the_words(w, row["changes"], said)) is not None:

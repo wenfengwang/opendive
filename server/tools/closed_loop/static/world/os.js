@@ -82,7 +82,7 @@
     const h = d.getUTCHours(), m = String(d.getUTCMinutes()).padStart(2, "0");
     const wd = (zh ? ["周日", "周一", "周二", "周三", "周四", "周五", "周六"] : ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"])[d.getUTCDay()];
     const time = zh || OS.prefs.clock24 ? `${h}:${m}` : `${((h + 11) % 12) + 1}:${m} ${h < 12 ? "AM" : "PM"}`;
-    const date = zh ? `${d.getUTCMonth() + 1}月${d.getUTCDate()}日 ${wd}` : `${wd}, Dec ${d.getUTCDate()}`;
+    const date = zh ? `${d.getUTCMonth() + 1}月${d.getUTCDate()}日 ${wd}` : `${wd}, ${d.toLocaleString("en-US", { month: "short", timeZone: "UTC" })} ${d.getUTCDate()}`;
     return `${time}<br><span style="color:#9aa0a6">${date}</span>`;
   };
   let lastClock = "";
