@@ -1,8 +1,9 @@
-"""The words of a text for comparing it with what a recognizer wrote down.
+"""A text and what a recognizer wrote down for it, in a form in which only what was said makes a difference.
 
 Recognizers write numbers in their own way: "ten forty-seven" comes back as "1047" or "10:47". Numbers therefore
-become digits on both sides. Mandarin becomes toneless pinyin, because a recognizer chooses freely among characters
-that sound the same.
+become digits on both sides. Where one side writes as one word what the other writes as several ("Media Wiki",
+"P S four"), both become one word. Mandarin becomes toneless pinyin, because a recognizer chooses freely among
+characters that sound the same.
 """
 
 import re
@@ -23,6 +24,11 @@ _GROUPS = {"万": 10**4, "亿": 10**8}
 _HAN_NUMBER = re.compile(f"[0-9{''.join([*_HAN, *_PLACES, *_GROUPS])}]+")
 
 
+def pair(text: str, heard: str, lang: str) -> tuple[list[str], list[str]]:
+    a, b = units(text, lang), units(heard, lang)
+    return (_join(a, b), _join(b, a)) if lang == "en" else (a, b)
+
+
 def units(text: str, lang: str) -> list[str]:
     """Words in English and syllables in Mandarin, with every digit of a number on its own."""
     text = unicodedata.normalize("NFKC", text.replace("½", " 1/2")).lower()
@@ -35,8 +41,18 @@ def units(text: str, lang: str) -> list[str]:
     text = re.sub(r"\$\s*(\d[\d.,]*)", r"\1 dollars ", text).replace("%", " percent ")
     text = re.sub(r"\b1\s*[/⁄]\s*2\b", " and a half ", text)
     text = re.sub(r"(?<=\d)(?:st|nd|rd|th)\b", "", text)
+    text = re.sub(r"(?<=\w)\.(?=[a-z]{2})", " dot ", text)
     text = re.sub(r"(?<=[a-z])(?=\d)|(?<=\d)(?=[a-z])", " ", text)
     return _english(normalize(text, "en"))
+
+
+def _join(words: list[str], other: list[str]) -> list[str]:
+    known, out = set(other), []
+    while words:
+        n = next((n for n in range(min(6, len(words)), 1, -1) if "".join(words[:n]) in known), 1)
+        out.append("".join(words[:n]))
+        words = words[n:]
+    return out
 
 
 def _english(words: list[str]) -> list[str]:

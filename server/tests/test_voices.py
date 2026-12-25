@@ -492,6 +492,10 @@ def test_keyword_check_accepts_homophones_and_rejects_misreadings():
         ("en", "the twenty-first of March", "the 21st of March"),
         ("en", "nine and a half percent", "9½%"),
         ("en", "a hundred dollars", "$100"),
+        ("en", "View PS four.", "view P.S. 4"),
+        ("en", "Delete the Byte Blaze assignee.", "Delete the ByteBlaze assignee."),
+        ("en", "Open MediaWiki.", "Open Media Wiki."),
+        ("en", "Click on comparables dot A I.", "Click on Comparables.ai."),
         ("zh", "改成二十四小时制。", "改成24小时制。"),
         ("zh", "打开编号一零四七的订单。", "打开编号1047的订单。"),
         ("zh", "把音量调到百分之三十左右。", "把音量调到30%左右。"),
@@ -501,7 +505,7 @@ def test_keyword_check_accepts_homophones_and_rejects_misreadings():
         ("zh", "停，别再加了。", "停,别在家了。"),
     ],
 )
-def test_the_way_a_recognizer_writes_numbers_and_characters_is_no_fault(lang, text, heard):
+def test_the_way_a_recognizer_writes_what_was_said_is_no_fault(lang, text, heard):
     from voices.check import verify
 
     assert verify(text, heard, lang).error == 0
