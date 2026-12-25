@@ -8,6 +8,9 @@ def SH(o: Obs) -> dict:
     return S(o, "shop")
 
 
+TILES = {"headphones": "headphones", "blender": "blender", "破壁机": "blender", "台灯": "lamp", "running shoes": "shoes", "跑鞋": "shoes"}
+
+
 def searched(q: str) -> Goal:
     def step(o: Obs) -> list[Action]:
         s = SH(o)
@@ -16,7 +19,8 @@ def searched(q: str) -> Goal:
         if s.get("menu"):
             return [Key(("escape",))]
         r = fill(o, "shop.search", s["qtext"], q)
-        return r if r is not None else [Key(("enter",)), Click(("shop.search_btn",))]
+        tile = [Click((f"shop.tile_{TILES[q]}",))] if s["page"] == "home" and q in TILES else []
+        return (r if r is not None else [Key(("enter",)), Click(("shop.search_btn",))]) + tile
 
     return Goal(lambda o: SH(o)["page"] == "search" and norm(SH(o)["query"]) == norm(q) and not SH(o)["loading"], in_app("shop", step))
 
