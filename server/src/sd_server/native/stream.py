@@ -61,10 +61,9 @@ class Engine:
         return Step(self.codec.read_reply(written[:-1]), self.codec.text(picked), writer.problem)
 
     def shorten(self) -> None:
-        before = self.history.spans
+        kept = {id(span) for span in self.history.without_old_screens()}
+        self.stream.again([id(span) in kept for span in self.history.spans for _ in span.ids])
         self.history.shorten()
-        left = {id(span) for span in self.history.spans}
-        self.stream.again([id(span) in left for span in before for _ in span.ids])
 
 
 class Stream:

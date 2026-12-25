@@ -2,7 +2,7 @@
 
 import json
 from collections.abc import Callable, Hashable, Iterable, Mapping, Sequence
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from itertools import chain, pairwise
 from pathlib import Path
 from typing import Any, Literal, Protocol, get_args
@@ -270,6 +270,7 @@ class Span:
     part: Part
     ids: Ids
     payload: object = None
+    learned: bool = True
 
 
 class Tokenizer(Protocol):
@@ -428,7 +429,6 @@ class History:
         self.spans = list(prefix)
         self.action: Literal["none", "open", "interrupted"] = "none"
         self._answered = True
-        self._since = 0
 
     @property
     def ids(self) -> Ids:
@@ -436,8 +436,7 @@ class History:
 
     @property
     def labels(self) -> Ids:
-        """What the model wrote since the history was last shortened."""
-        return tuple(token if span.part in WRITTEN and k >= self._since else IGNORE for k, span in enumerate(self.spans) for token in span.ids)
+        return tuple(token if span.part in WRITTEN and span.learned else IGNORE for span in self.spans for token in span.ids)
 
     def fits(self, unit: Unit) -> bool:
         """Is there room for this unit and the longest answer?"""
@@ -457,9 +456,8 @@ class History:
         return kept
 
     def shorten(self) -> None:
-        """Drop the old screens. The whole history has to go through the model again."""
-        self.spans = self.without_old_screens()
-        self._since = len(self.spans)
+        """Drop the old screens. The whole history has to go through the model again, and training has learned what is in it."""
+        self.spans = [replace(span, learned=False) for span in self.without_old_screens()]
 
     def observe(self, unit: Unit) -> tuple[Span, ...]:
         """Add what arrived. The first output token is predicted from the last token added here."""
@@ -475,9 +473,9 @@ class History:
         self.spans += added
         return added
 
-    def answer(self, reply: Reply) -> tuple[Span, ...]:
-        """Add a reply in its standard spelling."""
-        return self._add(self.codec.encode_reply(reply))
+    def answer(self, reply: Reply, learn: bool = True) -> tuple[Span, ...]:
+        """Add a reply in its standard spelling. Without learn it is in the history, but training ignores it."""
+        return self._add(tuple(replace(span, learned=learn) for span in self.codec.encode_reply(reply)))
 
     def generated(self, ids: Sequence[int]) -> tuple[Span, ...]:
         """Add the tokens the model wrote, unchanged. A Writer has already taken out what can't stay."""

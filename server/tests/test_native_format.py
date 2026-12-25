@@ -127,6 +127,17 @@ def test_only_what_the_model_writes_is_trained(codec):
     assert all(label in (IGNORE, token) for token, label in zip(session.ids, session.labels, strict=True))
 
 
+def test_an_answer_that_is_not_learned_stays_in_the_history(codec):
+    units = EXAMPLES["A task in several steps"]
+    session = history(codec)
+    for k, (unit, reply) in enumerate(units):
+        session.observe(unit)
+        start = len(session.ids)
+        session.answer(reply, learn=k != 1)
+        assert (set(session.labels[start:]) == {IGNORE}) == (k == 1)
+    assert session.ids == write(codec, units).ids
+
+
 def test_future_input_never_changes_earlier_tokens(codec):
     units = [step for example in EXAMPLES.values() for step in example]
     full = write(codec, units).ids
@@ -465,6 +476,10 @@ def test_a_screen_has_the_tokens_of_the_official_program(tmp_path, size, rows):
     assert [len(row) for row in views] == rows
 
 
+def seen(spans):
+    return [(span.part, span.ids, span.payload) for span in spans]
+
+
 def test_a_full_context_loses_its_old_screens_and_nothing_else():
     codec = Codec(ByteTokenizer(), Settings(context=2400, drop_screens_before=1500))
     session = history(codec)
@@ -480,7 +495,7 @@ def test_a_full_context_loses_its_old_screens_and_nothing_else():
     before = session.spans
     starts = [sum(len(span.ids) for span in before[:k]) for k in range(len(before))]
     session.shorten()
-    assert session.spans == [span for span, start in zip(before, starts) if span.part != "screen" or start >= 1500]
+    assert seen(session.spans) == seen(span for span, start in zip(before, starts) if span.part != "screen" or start >= 1500)
     assert sum(span.part == "screen" for span in before) > sum(span.part == "screen" for span in session.spans) >= 3
     assert set(session.labels) == {IGNORE}
     added = (*session.observe(Unit("b", SCREEN)), *session.answer(Reply(speech="Yes.")))
@@ -497,7 +512,7 @@ def test_the_shortened_history_is_known_long_before_it_is_needed():
         session.observe(Unit(views=SCREEN))
         session.answer(Reply())
     session.shorten()
-    assert len(ahead) >= 5 and all(session.spans[:len(spans)] == spans for spans in ahead)
+    assert len(ahead) >= 5 and all(seen(session.spans[:len(spans)]) == seen(spans) for spans in ahead)
 
 
 def test_a_context_that_is_full_of_sound_is_refused():
