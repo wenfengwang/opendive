@@ -392,8 +392,10 @@ def target_task(lang: str, query: str = "") -> Task:
             return []
         return [Click(tuple(f"t{i}" for i in o.state["live"]))]
 
-    return Task(f"s1_targets_{lang}", "s1_targets", lang, "s1", S1_UTTERANCE[lang], WebApp("targets.html", f"lang={lang}" + (f"&{query}" if query else "")),
-                lambda o: o.state["finished"], nxt)
+    def done(o: Obs) -> bool:
+        return o.state["finished"] and o.state["hits"] > 0 and all(dot["expired"] is None for dot in o.state["log"])
+
+    return Task(f"s1_targets_{lang}", "s1_targets", lang, "s1", S1_UTTERANCE[lang], WebApp("targets.html", f"lang={lang}" + (f"&{query}" if query else "")), done, nxt)
 
 
 def _interrupt(lang: str) -> Task:
