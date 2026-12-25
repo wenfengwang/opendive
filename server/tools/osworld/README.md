@@ -62,6 +62,14 @@ python -m osworld lines --code OSWORLD_CODE --files OSWORLD_FILES > requests.jso
 python -m voices.speak requests.jsonl CLIPS
 ```
 
+## Test a model
+
+```bash
+python -m realtime_cost run RUNS --osworld OSWORLD_CODE OSWORLD_FILES --clips CLIPS -- python -m native_eval model "$MODEL_DIR" {links} --checkpoint CHECKPOINT
+```
+
+A trained model does all tasks, and a table shows its scores. The [server's README](../../README.md#what-working-in-real-time-costs) explains the command.
+
 ## Show that the checks can be trusted
 
 ```bash
