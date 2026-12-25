@@ -128,8 +128,8 @@ def folder(tmp_path, monkeypatch, codec):
         clip(speech / "clips" / f"{task['id']}.wav", 1)
     sessions.save_rows(tmp_path / "chosen.jsonl", [{"id": task["id"]} for task in tasks])
 
-    def write(name="list", count=9, apart=(), said=None):
-        counts = sessions.write(tmp_path, out, tmp_path / "chosen.jsonl", [speech], name, codec, count, list(apart), said, 56)
+    def write(name="list", count=9, apart=(), said=None, **limits):
+        counts = sessions.write(tmp_path, out, tmp_path / "chosen.jsonl", [speech], name, codec, count, list(apart), said, 56, jobs=1, **limits)
         return out / f"{name}.jsonl", counts
 
     return write
@@ -163,8 +163,29 @@ def test_thoughts_change_nothing_else(folder, tmp_path):
 def test_a_task_that_shares_a_picture_with_the_exam_is_passed_over(folder):
     exam, _ = folder("exam", count=1)
     path, counts = folder("train", apart=[exam])
-    assert {session.id for session in read(exam)} | {session.id for session in read(path)} == {"one", "two"}
-    assert counts["left out: a picture is in a list that has to stay apart"] == 1
+    assert len(list(read(path))) == 1 and counts["left out: a screen is in a list that has to stay apart"] == 0
+    assert folder("train", apart=[path, exam])[1]["sessions"] == 0
+
+
+def test_a_task_that_looks_like_the_exam_is_passed_over(folder):
+    exam, _ = folder("exam", count=1)
+    assert folder("train", apart=[exam], alike=0.9)[1]["left out: the goal is in a list that has to stay apart"] == 1
+
+
+def test_similar_screens_are_found(tmp_path):
+    (tmp_path / "screens").mkdir()
+    for name, corners in {"a": (100, 400, 700), "b": (100, 400, 705), "c": (250, 550, 850)}.items():
+        picture = np.zeros((540, 960), np.uint8)
+        for corner in corners:
+            picture[corner // 3 : corner // 3 + 60, corner : corner + 80] = 200
+        Image.fromarray(picture).save(tmp_path / "screens" / f"{name}.webp", lossless=True)
+    found = sessions.closest(tmp_path, ["b.png", "c.png"], ["a.png"], 1)
+    assert found["b.png"] > 0.8 > 0.3 > found["c.png"]
+
+
+def test_sessions_that_are_too_long_are_counted_but_not_written(folder):
+    path, counts = folder(longest=1)
+    assert counts["left out: too long"] == 2 and not list(read(path))
 
 
 @pytest.mark.parametrize(("thought", "action", "wrong"), [

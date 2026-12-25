@@ -73,7 +73,10 @@ def main() -> None:
     made.add_argument("--speech", type=Path, nargs="+", required=True, help="output folders of voices.speak")
     made.add_argument("--name", required=True, help="name of the new list")
     made.add_argument("--count", type=int, required=True)
-    made.add_argument("--apart", type=Path, nargs="*", default=[], help="lists of sessions in the same folder that must not share a picture with the new list")
+    made.add_argument("--apart", type=Path, nargs="*", default=[], help="lists of sessions or tasks that must not share a picture with the new list")
+    made.add_argument("--alike", type=float, default=1.0, help="how similar a screen of those lists may be, for example 0.95")
+    made.add_argument("--longest", type=int, default=sys.maxsize, help="how many positions a session may have")
+    made.add_argument("--jobs", type=int, default=16)
     made.add_argument("--thoughts", type=Path, help="write the same sessions with these thoughts")
     made.add_argument("--seed", type=int, default=56)
     thought = commands.add_parser("thoughts", help="let an open vision model write a thought before every action")
@@ -125,7 +128,7 @@ def main() -> None:
 
         codec = Codec(PreTrainedTokenizerFast(tokenizer_file=str(args.tokenizer)))
         if args.command == "sessions":
-            made = sessions.write(args.root, args.out, args.chosen, args.speech, args.name, codec, args.count, args.apart, args.thoughts, args.seed)
+            made = sessions.write(args.root, args.out, args.chosen, args.speech, args.name, codec, args.count, args.apart, args.thoughts, args.seed, args.alike, args.longest, args.jobs)
             print(json.dumps(made, indent=1))
         else:
             thoughts.write(args.root, args.folder, args.chosen, args.out, args.url, codec, args.after, args.reason, args.jobs)

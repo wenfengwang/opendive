@@ -48,7 +48,7 @@ WORDS = 60
 TYPED_PER_SECOND = 30
 SCREEN_DELAYS = (0, 0, 0, 0, 0, 0, 1, 1, 1, 2)
 LEAD, PHASE = (0.5, 2.5), (0.1, 0.85)
-SAME_SCREEN = 0.6
+SAME_SCREEN, SAME_GOAL = 0.6, 0.6
 VIEW, TILES = 448, 8
 THOUGHT, REST = 22, "Type the rest of the text."
 WRITER = Source("Qwen/Qwen3.6-35B-A3B-FP8", "c653bba46dfa06e9658dcc0b0dc87fe4685f14a2", "Apache-2.0")
@@ -125,6 +125,28 @@ def load_test_screens(archive: Path):
     with zipfile.ZipFile(archive) as packed:
         names = [name for name in packed.namelist() if name.endswith((".png", ".jpg")) and "__MACOSX" not in name]
         forbidden = np.stack([look(packed.read(name))[2] for name in names])
+
+
+def outlines(path: Path) -> np.ndarray:
+    return look(path.read_bytes())[2]
+
+
+def closest(out: Path, pictures: list[str], others: list[str], jobs: int) -> dict[str, float]:
+    """For each picture how close it is to the most similar one of the others, from 0 to 1."""
+    if not others:
+        return dict.fromkeys(pictures, 0.0)
+    paths = [[out / "screens" / f"{Path(name).stem}.webp" for name in names] for names in (others, pictures)]
+    found: list[float] = []
+    with ProcessPoolExecutor(jobs) as pool:
+        there = np.stack(list(pool.map(outlines, paths[0], chunksize=16))).T
+        for start in range(0, len(pictures), 4096):
+            here = np.stack(list(pool.map(outlines, paths[1][start : start + 4096], chunksize=16)))
+            found += (here @ there).max(axis=1).tolist()
+    return dict(zip(pictures, found, strict=True))
+
+
+def words(goal: str) -> set[str]:
+    return set(re.findall(r"\w+", goal.casefold()))
 
 
 def store(name: str, data: bytes, out: Path) -> dict:
@@ -269,29 +291,50 @@ def build(task: dict, found: dict[str, dict], clip: dict, sound: Path, out: Path
     return replace(session, info=session.info | {"positions": positions(session, out, sizes, codec)})
 
 
-def write(root: Path, out: Path, chosen: Path, speech: list[Path], name: str, codec: Codec, count: int, apart: list[Path], thoughts: Path | None, seed: int) -> Counter:
+def write(
+    root: Path, out: Path, chosen: Path, speech: list[Path], name: str, codec: Codec, count: int, apart: list[Path], thoughts: Path | None, seed: int,
+    alike: float = 1.0, longest: int = sys.maxsize, jobs: int = 16,
+) -> Counter:
     """Writes the first `count` sessions that can be made of the chosen tasks to NAME.jsonl.
 
-    A task that shares a picture with the lists `apart` is passed over, so that training and test sessions can be kept apart.
+    A task is passed over if one of its screens is in the sessions or tasks of the lists `apart`, so that training and test sessions
+    can be kept apart. With `alike` below 1 this also holds for screens that are at least this similar, and for goals that share
+    most of their words. Sessions with more than `longest` positions are left out, too.
     """
     clips = {clip["id"]: (clip, folder / "clips" / f"{clip['id']}.wav") for folder in speech for clip in listed(folder / "clips.jsonl")}
     names = clips.keys() & {row["id"] for row in listed(chosen)}
     found = {row["name"]: row for row in listed(out / "screens.jsonl")}
-    seen = {unit["screen"] for path in apart for session in listed(path) for unit in session["units"] if "screen" in unit}
-    taken = {row["pixels"] for row in found.values() if f"screens/{Path(row['name']).stem}.webp" in seen}
+    others = {row["sources"][0]["item"] if "sources" in row else row["id"] for path in apart for row in listed(path)}
     said = {(row["id"], row["step"]): row["thought"] for row in (listed(thoughts) if thoughts else [])}
-    tasks = [task for task, reasons in rules.kept("agentnet", root) if task["id"] in names and complete(task, reasons)]
+    tasks, exams = [], []
+    for task, reasons in rules.kept("agentnet", root):
+        if task["id"] in others:
+            exams.append(task)
+        elif task["id"] in names and complete(task, reasons):
+            tasks.append(task)
+    shown = {found[step["image"]]["pixels"]: step["image"] for task in exams for step in task["steps"]}
+    goals, close = [words(task["goal"]) for task in exams], {}
+    if alike < 1:
+        close = closest(out, sorted({step["image"] for task in tasks for step in task["steps"] if found[step["image"]]["size"]}), sorted(shown.values()), jobs)
     counts, sessions = Counter({"chosen": len(names)}), []
     (out / "audio").mkdir(parents=True, exist_ok=True)
     for task in sorted(tasks, key=lambda task: rank(f"session/{task['id']}", seed)):
-        looks = [found[step["image"]] for step in task["steps"]]
+        looks, goal = [found[step["image"]] for step in task["steps"]], words(task["goal"])
+        if len(sessions) == count:
+            break
         if not all(row["size"] for row in looks):
             counts["left out: a picture can't be read"] += 1
         elif max(row["test screen"] for row in looks) > SAME_SCREEN:
             counts["left out: a screen looks like a test screen"] += 1
-        elif taken & {row["pixels"] for row in looks}:
-            counts["left out: a picture is in a list that has to stay apart"] += 1
-        elif len(sessions) < count:
-            sessions.append(build(task, found, *clips[task["id"]], out, codec, seed, [said[task["id"], index] for index in range(len(looks))] if thoughts else None))
+        elif any(row["pixels"] in shown or close.get(row["name"], 0) >= alike for row in looks):
+            counts["left out: a screen is in a list that has to stay apart"] += 1
+        elif alike < 1 and any(len(goal & other) >= SAME_GOAL * len(goal | other) for other in goals):
+            counts["left out: the goal is in a list that has to stay apart"] += 1
+        else:
+            session = build(task, found, *clips[task["id"]], out, codec, seed, [said[task["id"], index] for index in range(len(looks))] if thoughts else None)
+            if session.info["positions"] > longest:
+                counts["left out: too long"] += 1
+            else:
+                sessions.append(session)
     write_list(out / f"{name}.jsonl", sessions)
     return counts + Counter(sessions=len(sessions))
