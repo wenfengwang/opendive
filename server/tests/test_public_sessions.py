@@ -14,7 +14,8 @@ from test_native_format import ByteTokenizer
 from test_public_data import click, keys, recorded, step, typing
 
 FINISH = {"kind": "finish", "status": "success"}
-WORDS = [{"t": 0.1, "end": 0.4, "text": "Open"}, {"t": 0.5, "end": 0.9, "text": "it"}]
+WORDS = [{"t": 0.1, "end": 0.4, "text": "Open", "role": "request"}, {"t": 0.5, "end": 0.9, "text": "it", "role": "request"}]
+TALK = [{"t": 1.2, "end": 1.6, "text": "Lunch?", "role": "other"}, {"t": 1.9, "end": 2.6, "text": "Later.", "role": "aside"}]
 
 
 @pytest.fixture
@@ -83,7 +84,7 @@ def test_long_text_is_typed_in_pieces_and_every_piece_has_a_thought():
 
 def test_a_request_ends_inside_a_unit():
     for seed in range(50):
-        end = (sessions.start_of_clip(WORDS, random.Random(seed)) + WORDS[-1]["end"]) % 1
+        end = (sessions.start_of_clip([*WORDS, *TALK], random.Random(seed)) + WORDS[-1]["end"]) % 1
         assert sessions.PHASE[0] - 0.001 <= end <= sessions.PHASE[1] + 0.001
 
 
@@ -120,15 +121,15 @@ def folder(tmp_path, monkeypatch, codec):
         image.save(out / "screens" / name.replace(".png", ".webp"), lossless=True)
         rows.append({"name": name, "size": image.size, "pixels": str(number), "test screen": 0.1})
     sessions.save_rows(out / "screens.jsonl", rows)
-    sessions.save_rows(speech / "clips.jsonl", [
-        {"id": task["id"], "lang": "en", "split": "train", "intended": "Open it", "words": WORDS, "sources": [{"name": "Voice", "version": "1", "license": "MIT", "item": "a"}]}
-        for task in tasks
-    ])
     for task in tasks:
         clip(speech / "clips" / f"{task['id']}.wav", 1)
     sessions.save_rows(tmp_path / "chosen.jsonl", [{"id": task["id"]} for task in tasks])
 
-    def write(name="list", count=9, apart=(), said=None, **limits):
+    def write(name="list", count=9, apart=(), said=None, words=WORDS, noise=None, **limits):
+        voice = [{"name": "Voice", "version": "1", "license": "MIT", "item": "a"}]
+        sessions.save_rows(speech / "clips.jsonl", [
+            {"id": task["id"], "lang": "en", "split": "train", "intended": "Open it", "words": words, "noise": noise, "sources": voice} for task in tasks
+        ])
         counts = sessions.write(tmp_path, out, tmp_path / "chosen.jsonl", [speech], name, codec, count, list(apart), said, 56, jobs=1, **limits)
         return out / f"{name}.jsonl", counts
 
@@ -145,6 +146,17 @@ def test_written_sessions_pass_the_check(folder, codec):
     first = next(k for k, unit in enumerate(one.units) if unit.reply.action)
     assert first == int(one.info["words"][-1]["end"])
     assert (read_audio(one, path.parent).std(axis=1) > 0).all()
+
+
+def test_talk_after_the_request_does_not_hold_up_the_first_action(folder):
+    made = {session.id: session for session in read(folder(words=[*WORDS, *TALK])[0])}
+    first = [next(k for k, unit in enumerate(session.units) if unit.reply.action) for session in made.values()]
+    assert first == [int(session.info["words"][1]["end"]) for session in made.values()]
+    assert [word["text"] for word in made["one"].info["words"]] == ["Open", "it", "Later."]
+
+
+def test_a_clip_with_noise_of_its_own_is_left_out(folder):
+    assert folder(noise=["cafe", 10.0])[1] == {"chosen": 2, "left out: noise that ends with the request": 2}
 
 
 def test_thoughts_change_nothing_else(folder, tmp_path):

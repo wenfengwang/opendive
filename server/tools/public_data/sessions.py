@@ -226,11 +226,16 @@ def timeline(task: dict, pictures: list[str], at: int, codec: Codec, thoughts: l
     return tuple(StoredUnit(**units.get(number, {})) for number in range(at + 1))
 
 
+def end_of_request(words: list[dict]) -> float:
+    """When the last word of the request ends. After it, people may talk to each other."""
+    return max(word["end"] for word in words if word["role"] == "request")
+
+
 def start_of_clip(words: list[dict], rng: random.Random) -> float:
     """How long the user stays silent first, so that the request ends neither at the very start nor at the very end of a unit."""
     while True:
         wait = rng.uniform(*LEAD) - words[0]["t"]
-        if PHASE[0] <= (wait + words[-1]["end"]) % 1 <= PHASE[1]:
+        if PHASE[0] <= (wait + end_of_request(words)) % 1 <= PHASE[1]:
             return round(wait, 3)
 
 
@@ -274,7 +279,7 @@ def build(task: dict, found: dict[str, dict], clip: dict, sound: Path, out: Path
     looks = [found[step["image"]] for step in task["steps"]]
     first = {row["pixels"]: f"screens/{Path(row['name']).stem}.webp" for row in reversed(looks)}
     wait = start_of_clip(clip["words"], rng)
-    units = timeline(task, [first[row["pixels"]] for row in looks], int(wait + clip["words"][-1]["end"]), codec, thoughts)
+    units = timeline(task, [first[row["pixels"]] for row in looks], int(wait + end_of_request(clip["words"])), codec, thoughts)
     audio, data = out / "audio" / f"{name}.wav", recording(sound, wait, len(units), rng.getrandbits(32))
     if not audio.exists() or audio.read_bytes() != data:
         audio.write_bytes(data)
@@ -284,7 +289,7 @@ def build(task: dict, found: dict[str, dict], clip: dict, sound: Path, out: Path
         audio=f"audio/{name}.wav", units=units,
         info={
             "language": clip["lang"], "request": clip["intended"], "timing": "set by rule, not recorded", "system": task["system"], "pixels": looks[0]["size"],
-            "words": [{"t": round(word["t"] + wait, 3), "end": round(word["end"] + wait, 3), "text": word["text"]} for word in clip["words"]],
+            "words": [{"t": round(word["t"] + wait, 3), "end": round(word["end"] + wait, 3), "text": word["text"]} for word in clip["words"] if word["role"] != "other"],
         },
     )
     sizes = {Path(row["name"]).stem: row["size"] for row in looks}
@@ -324,6 +329,8 @@ def write(
             break
         if not all(row["size"] for row in looks):
             counts["left out: a picture can't be read"] += 1
+        elif clips[task["id"]][0]["noise"]:
+            counts["left out: noise that ends with the request"] += 1
         elif max(row["test screen"] for row in looks) > SAME_SCREEN:
             counts["left out: a screen looks like a test screen"] += 1
         elif any(row["pixels"] in shown or close.get(row["name"], 0) >= alike for row in looks):
