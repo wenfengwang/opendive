@@ -132,6 +132,15 @@ def test_finish_counts_once_the_user_has_said_everything(session):
     assert len(model.sounds) == 3
 
 
+def test_the_model_can_go_on_listening_after_its_end(session):
+    model = Scripted(Reply(action=FINISH), Reply(), Reply(action=Click((500, 400))))
+    assert play(model, session, {}, after=2) == "finish"
+    assert len(model.sounds) == 3 and [c.step for c in session.desktop.commands] == [2]
+    model = Scripted(Reply(action=FINISH), Reply(action=FINISH), seconds=0.15)
+    threading.Timer(0.4, session.over.set).start()
+    assert play(model, session, {}, after=99) == "finish"
+
+
 def test_a_slow_model_hears_every_second_one_after_the_other(session):
     session.voice.say(Clip(np.random.default_rng(0).uniform(-0.1, 0.1, 8000).astype(np.float32), ()))
     model = Scripted(*[Reply()] * 4, Reply(action=FINISH), seconds=0.25)
