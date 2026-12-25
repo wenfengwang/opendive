@@ -18,9 +18,10 @@
     lang, sid, apps: APPS, frames: {}, active: q.get("app") || "mail", notes: [], log: [], closed: [], center: false, grid: false, clicks: [], badges: {}, clip: "",
     prefs: { dark: q.get("dark") === "1", clock24: q.get("clock24") === "1", dnd: q.get("dnd") === "1", wifi: true, volume: 60 },
   };
-  const NOW = Date.UTC(2026, 11, 16, 9, 41, 0);
-  let base = { vt: 0, at: performance.now(), rate: 1, paused: false }, local = false;
+  const NOW = Date.UTC(2026, 11, 16, 9, 41, Number(q.get("sec") || 0));
+  let base = { vt: 0, at: performance.now(), rate: 1, paused: false }, local = false, began = null;
   OS.vt = () => (base.paused ? base.vt : base.vt + (performance.now() - base.at) * base.rate);
+  OS.ran = () => (began === null ? 0 : OS.vt() - began);
   let synced;
   OS.synced = new Promise((resolve) => { synced = resolve; });
   const poll = async () => {
@@ -30,6 +31,7 @@
       const j = await (await fetch(`/vt?sid=${sid}`, { cache: "no-store", signal: ctrl.signal })).json();
       if (j.vt <= -1e8) { if (!local) { local = true; base = { vt: 0, at: performance.now(), rate: 1, paused: false }; } }
       else { local = false; base = { vt: j.vt, at: performance.now(), rate: j.rate, paused: j.paused }; }
+      if (began === null && OS.vt() > -600000) began = OS.vt();
       synced();
     } catch (e) {}
     clearTimeout(timer);
@@ -78,7 +80,7 @@
   document.body.classList.toggle("dark", OS.prefs.dark);
 
   const clockText = () => {
-    const d = new Date(NOW + Math.max(OS.vt(), -600000));
+    const d = new Date(NOW + OS.ran());
     const h = d.getUTCHours(), m = String(d.getUTCMinutes()).padStart(2, "0");
     const wd = (zh ? ["周日", "周一", "周二", "周三", "周四", "周五", "周六"] : ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"])[d.getUTCDay()];
     const time = zh || OS.prefs.clock24 ? `${h}:${m}` : `${((h + 11) % 12) + 1}:${m} ${h < 12 ? "AM" : "PM"}`;
