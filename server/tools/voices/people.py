@@ -10,7 +10,7 @@ cloned from, the words said in it, where it comes from and its license. The comm
   English   LibriTTS-R (CC BY 4.0): train-clean-100 for training, dev-clean and test-clean for tests. It gives no ages.
   Mandarin  AISHELL-3 (Apache-2.0): people of 26 and older, from its training part for training, all others for tests.
             The groups under 26 are never used: people from 14 to 25 may be under 18.
-            Voices made by design.py (Apache-2.0) with nobody behind them, until each split has as many men as women. No
+            Voices made by design.py (Apache-2.0) with nobody behind them, because few of these people are men. No
             archive has their clips: the command says which are missing.
 
 Nobody changes split, so a voice heard in training cannot return in a test. New people go at the end. Somebody leaves the

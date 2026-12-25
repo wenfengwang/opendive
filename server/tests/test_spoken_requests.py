@@ -96,7 +96,8 @@ def test_mandarin_voices_are_adults_and_designed_ones_make_up_for_missing_men():
     assert all(26 <= int(p["age"]) <= 70 and f"{p['age']}岁" in p["description"] for p in designed)
     for key in ("description", "seed", "text", "sha256"):
         assert len({p[key] for p in designed}) == len(designed)
-    assert Counter(p["gender"] for p in rows if p["split"] == "test") == {"female": 18, "male": 18}
+    assert not any(p["split"] == "train" and (p["accent"] or "低沉" in p["description"]) for p in designed)
+    assert Counter((p["split"], p["gender"]) for p in rows) == {("train", "female"): 73, ("train", "male"): 41, ("test", "female"): 18, ("test", "male"): 18}
 
 
 def test_fetch_keeps_only_listed_clips_that_match_their_checksum(tmp_path, monkeypatch):

@@ -17,7 +17,7 @@ each from one clip of 4 to 10 seconds:
 |---|---|---|---|---|
 | English | LibriTTS-R | CC BY 4.0 | 106 women, 97 men | 25 women, 32 men |
 | Mandarin | AISHELL-3, people of 26 and older | Apache-2.0 | 28 women, 9 men | 6 women |
-| Mandarin | made from descriptions, nobody behind them | Apache-2.0 | none yet | 12 women, 18 men |
+| Mandarin | made from descriptions, nobody behind them | Apache-2.0 | 45 women, 32 men | 12 women, 18 men |
 
 The licenses cover the recordings. They do not show that anyone agreed to have
 their voice cloned, and the people on the list have not been asked. Therefore:
@@ -42,23 +42,52 @@ also those of young women. LibriTTS-R gives no ages.
 
 ### Voices made from descriptions
 
-`python -m voices.design` fills the Mandarin groups up to as many men as women.
-A program writes the descriptions: an age from 26 to 70, gender, pitch, pace,
-timbre and, for every fifth voice, a slight regional accent. Qwen3-TTS
-VoiceDesign says one sentence in that voice. The list has the description, the
-seed, the playing speed, the version of the model and the checksum of the clip.
-The clips themselves are not in this repository.
+`python -m voices.design` adds Mandarin voices, because few of the people of 26
+and older in AISHELL-3 are men. A program writes the descriptions: an age from
+26 to 70, gender, pitch, pace and timbre. Qwen3-TTS VoiceDesign says one
+sentence in that voice. The list has the description, the seed, the playing
+speed, the version of the model and the checksum of the clip. The clips
+themselves are not in this repository.
 
-- A clip is used only if a speech recognizer hears exactly its words, and if no
-  voice of the other split is more like it than the two most similar real
-  Mandarin speakers on the list are like each other: 0.675 on the scale of a
-  speaker recognition model.
-- The voices differ less than real people do. For two test voices of the same
-  gender the median likeness is about 0.50, for two real Mandarin speakers
-  about 0.32. Without a change of playing speed it was about 0.6.
+- A clip is used only if a speech recognizer hears exactly its words, if it
+  sounds like the gender it was made for to a classifier fitted to the real
+  people on the list, and if no voice of the other split is more like it than
+  the two most similar real Mandarin speakers on the list are like each other:
+  0.675 on the scale of a speaker recognition model.
+- The voices differ less than real people do. The median likeness of two women
+  is 0.47, against 0.33 for two real Mandarin speakers, and that of two men
+  0.39, against 0.24. Without a change of playing speed it was about 0.6.
 - The voices for training and for tests come from the same model. A test with
   them says less about new people than one with the six real test speakers, so
   report those six separately.
+
+### What a listener found
+
+A native speaker of Mandarin listened to 40 requests in test voices. All 20
+English ones sounded natural. Of the 20 Mandarin ones 14 sounded natural and 6 a
+little odd, one of them "a bit like a broadcaster" and one "like reading a
+novel". None was unusable.
+
+- All six odd clips have a voice made from a description, and so do nine of the
+  natural ones. The five clips with the voice of a real person were natural.
+- Seven clips have a voice described as deep or with a regional accent, and six
+  of them were odd. The other eight clips from descriptions were natural.
+- The pitch moves faster in the odd clips than in most natural ones.
+- Pauses, corrections, noise, distance, and the pace and playing speed of the
+  reference clip do not tell odd clips from natural ones.
+
+This is little evidence. A random choice of five voices fits two words of the
+descriptions as well in one case out of ten. Training does without such voices
+all the same. Of 156 voices made for it, 58 were left out because they are
+described as deep or with an accent. Another 21 were left out because their
+pitch moves faster than in any voice that sounded natural, when every voice says
+the same four sentences. `design.py` no longer asks for deep voices or accents,
+but it does not measure how the pitch moves. Nobody has listened to the training
+voices yet.
+
+The test group stays as it is, because results have been measured with it. The
+odd clips are by design-009, design-015 (two), design-016, design-025 and
+design-030.
 
 ### Models, rooms and noise
 

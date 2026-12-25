@@ -6,16 +6,18 @@ adds voices until 36 people on the list speak Mandarin in the test split, half o
 for one split after the other. Stopped half way, it goes on where it was.
 
 Qwen3-TTS VoiceDesign says one sentence in a voice that fits a description, and speak.py clones the voice from that clip
-like the voice of a real person. A program puts the description together: an age from 26 to 70, gender, pitch, pace,
-timbre and, for every fifth voice, a slight regional accent. Whatever the description says, the model's voices for one
-gender sound much alike. So every clip is also played a little slower or faster, which makes the voice deeper or higher,
-like that of a bigger or a smaller person. No two voices share a description, a seed or a sentence. sentences.jsonl has
-lines like {"split": "test", "text": "..."} with sentences that take 4 to 10 seconds.
+like the voice of a real person. A program puts the description together: an age from 26 to 70, gender, pitch, pace and
+timbre. It asks for no regional accent and no deep voice, because a listener found speech in such voices odd.
+refs/README.md has the counts. Whatever the description says, the model's voices for one gender sound much alike. So
+every clip is also played a little slower or faster, which makes the voice deeper or higher, like that of a bigger or a
+smaller person. No two voices share a description, a seed or a sentence. sentences.jsonl has lines like
+{"split": "test", "text": "..."} with sentences that take 4 to 10 seconds.
 
 A clip is thrown away and made again with another description, seed, speed and sentence if
 
   length   it is shorter than 4 or longer than 10 seconds
   words    Whisper hears anything else than exactly the words of the sentence
+  gender   it sounds like the other gender to a classifier fitted to the real people on the list
   alike    the voice is more like a voice of the other split than the two most similar real Mandarin speakers on the list
            are like each other (WeSpeaker)
 
@@ -29,7 +31,6 @@ import json
 import os
 import random
 import sys
-import zlib
 from collections import Counter, deque
 from collections.abc import Callable
 from pathlib import Path
@@ -48,29 +49,23 @@ SECONDS = (4.0, 10.0)
 SPEEDS = {"female": (0.88, 1.04), "male": (0.92, 1.12)}
 ATTEMPTS = 40
 GENDERS = {"female": "女性", "male": "男性"}
-PITCHES = ("声音低沉", "声音偏低", "音高适中", "声音偏高")
+PITCHES = ("声音偏低", "音高适中", "声音偏高")
 PACES = ("说话偏慢", "语速适中", "说话偏快")
 TIMBRES = (
     "嗓音沙哑", "嗓音浑厚", "嗓音清亮", "嗓音温和", "嗓音厚实", "嗓音轻柔", "嗓音干脆", "嗓音圆润", "嗓音有些粗", "嗓音有些干涩", "略带鼻音", "气声比较多",
 )
-ACCENTS = {
-    "northeast": "东北", "shandong": "山东", "henan": "河南", "shaanxi": "陕西", "sichuan": "四川", "hubei": "湖北", "hunan": "湖南",
-    "jiangsu": "江苏", "guangdong": "广东", "fujian": "福建",
-}
-ONE_WITH_ACCENT_IN = 5
 MANNER = "像平时跟熟人聊天一样随意自然，不像在朗读"
 
 
-def describe(gender: str, accent: str | None, rng: random.Random) -> tuple[int, str]:
+def describe(gender: str, rng: random.Random) -> tuple[int, str]:
     age = rng.randint(*AGES)
-    speech = f"普通话里带一点{ACCENTS[accent]}口音" if accent else "说普通话"
-    return age, f"一位{age}岁的{GENDERS[gender]}，{rng.choice(PITCHES)}，{rng.choice(PACES)}，{rng.choice(TIMBRES)}，{speech}，{MANNER}。"
+    return age, f"一位{age}岁的{GENDERS[gender]}，{rng.choice(PITCHES)}，{rng.choice(PACES)}，{rng.choice(TIMBRES)}，说普通话，{MANNER}。"
 
 
 def places(split: str, count: int, listed: list[dict]) -> list[tuple[str, str]]:
     """Id and gender of the voices a split still needs until it has `count` of them."""
     have = Counter(p["gender"] for p in listed if p["lang"] == LANG and p["split"] == split)
-    first = 1 + sum("description" in p for p in listed)
+    first = 1 + max((int(p["id"][-3:]) for p in listed if "description" in p), default=0)
     return [(f"{people.DESIGNED}-{number:03d}", gender) for number, gender in enumerate((g for g in GENDERS for _ in range(count // 2 - have[g])), first)]
 
 
@@ -80,24 +75,21 @@ def design(
 ) -> Counter:
     """Makes the missing voices of a split and passes the line of each to `add`. Returns why clips were thrown away."""
     vectors = {p["id"]: likeness(au.load(clips / p["ref"])) for p in listed}
-    real = np.stack([vectors[p["id"]] for p in listed if p["lang"] == LANG and "description" not in p])
-    limit = np.max((real @ real.T)[np.triu_indices(len(real), 1)])
-    others = np.stack([vectors[p["id"]] for p in listed if p["split"] != split])
+    limits = Limits(split, listed, vectors)
     descriptions = {p.get("description") for p in listed}
     left = deque(s for s in sentences if s not in {p["text"] for p in listed})
     if len(left) < len(missing):
         sys.exit(f"{len(missing)} voices for {split} need as many new sentences, and there are {len(left)}")
     faults = Counter()
     for voice, gender in missing:
-        rng = random.Random(voice)
-        accent = rng.choice(sorted(ACCENTS)) if int(voice[-3:]) % ONE_WITH_ACCENT_IN == 0 else None
+        rng, ref = random.Random(voice), f"people/{voice}.wav"
         for _ in range(ATTEMPTS):
-            age, description = describe(gender, accent, rng)
+            age, description = describe(gender, rng)
             if description in descriptions:
                 continue
             text, seed, speed = left.popleft(), rng.getrandbits(31), round(rng.uniform(*SPEEDS[gender]), 2)
-            sound = au.resample(say(description, text, seed), round(people.CLIP_RATE * speed), people.CLIP_RATE)
-            fault = _fault(sound, text, hear, likeness, others, limit)
+            au.write_wav(clips / ref, au.resample(say(description, text, seed), round(people.CLIP_RATE * speed), people.CLIP_RATE), people.CLIP_RATE)
+            fault = limits.fault(au.load(clips / ref), text, gender, hear, likeness)
             if fault is None:
                 break
             left.append(text)
@@ -106,27 +98,38 @@ def design(
         else:
             sys.exit(f"{voice} failed {ATTEMPTS} times; {dict(faults)}")
         descriptions.add(description)
-        ref = f"people/{voice}.wav"
-        au.write_wav(clips / ref, sound, people.CLIP_RATE)
         add({
-            "id": voice, "lang": LANG, "split": split, "gender": gender, "age": str(age), "accent": accent, "ref": ref, "text": text,
+            "id": voice, "lang": LANG, "split": split, "gender": gender, "age": str(age), "accent": None, "ref": ref, "text": text,
             "source": people.DESIGN_URL, "member": None, "sha256": hashlib.sha256((clips / ref).read_bytes()).hexdigest(),
             "license": people.CORPORA[people.DESIGNED]["license"], "description": description, "seed": seed, "speed": speed,
         })
     return faults
 
 
-def _fault(sound: np.ndarray, text: str, hear: Callable, likeness: Callable, others: np.ndarray, limit: float) -> str | None:
-    seconds = len(sound) / people.CLIP_RATE
-    if not SECONDS[0] <= seconds <= SECONDS[1]:
-        return f"length: {seconds:.1f} s for {text!r}"
-    sound = au.resample(sound, people.CLIP_RATE)
-    heard = hear(sound)
-    wanted, got = pair(text, heard, LANG)
-    if wanted != got:
-        return f"words: heard {heard!r} for {text!r}"
-    alike = np.max(others @ likeness(sound))
-    return f"alike: {alike:.3f}, and real people reach {limit:.3f}" if alike > limit else None
+class Limits:
+    """What a new voice of a split has to keep to, from the voices on the list."""
+
+    def __init__(self, split: str, listed: list[dict], vectors: dict[str, np.ndarray]):
+        real = [p for p in listed if "description" not in p]
+        known, male = np.stack([vectors[p["id"]] for p in real]), [1.0 if p["gender"] == "male" else -1.0 for p in real]
+        self.male = np.linalg.solve(known.T @ known + 0.03 * np.eye(known.shape[1]), known.T @ male)
+        same_language = known[[p["lang"] == LANG for p in real]]
+        self.alike = np.max((same_language @ same_language.T)[np.triu_indices(len(same_language), 1)])
+        self.others = np.stack([vectors[p["id"]] for p in listed if p["split"] != split])
+
+    def fault(self, sound: np.ndarray, text: str, gender: str, hear: Callable, likeness: Callable) -> str | None:
+        seconds = len(sound) / au.RATE
+        if not SECONDS[0] <= seconds <= SECONDS[1]:
+            return f"length: {seconds:.1f} s for {text!r}"
+        heard = hear(sound)
+        wanted, got = pair(text, heard, LANG)
+        if wanted != got:
+            return f"words: heard {heard!r} for {text!r}"
+        vector = likeness(sound)
+        if (vector @ self.male > 0) != (gender == "male"):
+            return f"gender: does not sound {gender}"
+        alike = np.max(self.others @ vector)
+        return f"alike: {alike:.3f}, and real people reach {self.alike:.3f}" if alike > self.alike else None
 
 
 class Likeness:

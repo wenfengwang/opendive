@@ -7,7 +7,7 @@ import pytest
 
 from voices import audio as au
 from voices import people
-from voices.design import ACCENTS, AGES, SPEEDS, describe, design, places
+from voices.design import AGES, SPEEDS, describe, design, places
 
 SENTENCES = [f"{a}{b}今天又忘了带伞，回来路上全淋湿了" for a in "我你他她" for b in "们妈哥"]
 
@@ -25,7 +25,7 @@ def likeness(sound):
 @pytest.fixture
 def listed(tmp_path):
     rows = []
-    for name, split, gender, hertz in (("a", "train", "female", 400), ("b", "train", "male", 600), ("c", "test", "female", 1500)):
+    for name, split, gender, hertz in (("a", "train", "female", 200), ("b", "train", "male", 1600), ("c", "test", "female", 400)):
         ref = f"people/{name}.wav"
         (tmp_path / "people").mkdir(exist_ok=True)
         au.write_wav(tmp_path / ref, tone(hertz, 1, au.RATE))
@@ -34,7 +34,7 @@ def listed(tmp_path):
 
 
 def test_voices_are_made_again_until_they_are_right_and_both_genders_are_complete(tmp_path, listed):
-    takes = iter([(1500, 3), (1500, 6), (500, 6), (1600, 6), (1700, 6), (1800, 6)])
+    takes = iter([(600, 3), (600, 6), (1200, 6), (200, 6), (600, 6), (1200, 6), (1210, 6)])
     said = []
 
     def say(description, text, seed):
@@ -46,16 +46,16 @@ def test_voices_are_made_again_until_they_are_right_and_both_genders_are_complet
 
     added = []
     faults = design(places("test", 4, listed), "test", SENTENCES, listed, tmp_path, say, hear, likeness, added.append)
-    assert faults == Counter(length=1, words=1, alike=1)
+    assert faults == Counter(length=1, words=1, gender=1, alike=1)
     assert [(p["id"], p["gender"]) for p in added] == [("design-001", "female"), ("design-002", "male"), ("design-003", "male")]
-    assert [(p["description"], p["text"], p["seed"]) for p in added] == said[3:]
-    for p, hertz in zip(added, (1600, 1700, 1800)):
+    assert [(p["description"], p["text"], p["seed"]) for p in added] == said[4:]
+    for p, hertz in zip(added, (600, 1200, 1210)):
         clip, rate = au.read_wav(tmp_path / p["ref"])
         assert SPEEDS[p["gender"]][0] <= p["speed"] <= SPEEDS[p["gender"]][1] and rate == people.CLIP_RATE
         assert abs(len(clip) / rate - 6 / p["speed"]) < 0.01 and np.allclose(likeness(au.resample(clip, rate)), likeness(tone(hertz * p["speed"], 6, au.RATE)), atol=0.01)
     assert all(len({s[i] for s in said}) == len(said) for i in range(3))
     assert all(p["sha256"] == hashlib.sha256((tmp_path / p["ref"]).read_bytes()).hexdigest() for p in added)
-    assert places("test", 4, listed + added) == [] and places("train", 4, listed + added) == [("design-004", "female"), ("design-005", "male")]
+    assert places("test", 4, listed + added) == [] and places("train", 4, listed + added[1:]) == [("design-004", "female"), ("design-005", "male")]
 
 
 def test_it_stops_without_enough_sentences_and_when_a_voice_keeps_failing(tmp_path, listed):
@@ -68,8 +68,8 @@ def test_it_stops_without_enough_sentences_and_when_a_voice_keeps_failing(tmp_pa
         design(places("test", 4, listed), "test", SENTENCES, listed, tmp_path, short, str, likeness, [].append)
 
 
-def test_a_description_has_an_adult_age_the_gender_and_the_accent():
+def test_a_description_has_an_adult_age_and_the_gender():
     for seed in range(200):
-        age, text = describe("male", "sichuan", random.Random(seed))
-        assert AGES[0] <= age <= AGES[1] and f"{age}岁的男性" in text and f"{ACCENTS['sichuan']}口音" in text
-        assert "口音" not in describe("female", None, random.Random(seed))[1]
+        for gender, word in (("male", "男性"), ("female", "女性")):
+            age, text = describe(gender, random.Random(seed))
+            assert AGES[0] <= age <= AGES[1] and f"{age}岁的{word}" in text
