@@ -43,8 +43,10 @@ class Engine:
     def step(self, sound: np.ndarray, screen: Image.Image | None = None, result: Result | None = None,
              send: Callable[[Action], bool] = lambda action: True) -> Step:
         """send gets an action as soon as it is complete and says whether it left for the desktop."""
-        views = () if screen is None else self.stream.views(screen)
-        scores = self.stream.read(self.history.observe(Unit(sound, views, result)))
+        unit = Unit(sound, () if screen is None else self.stream.views(screen), result)
+        if not self.history.fits(unit):
+            self.shorten()
+        scores = self.stream.read(self.history.observe(unit))
         start, writer, picked = self.stream.length, Writer(self.history, send), []
         while True:
             picked.append(self.pick(scores))
@@ -57,6 +59,11 @@ class Engine:
         self.stream.rewind(start)
         self.stream.feed([token for span in written for token in span.ids])
         return Step(self.codec.read_reply(written[:-1]), self.codec.text(picked), writer.problem)
+
+    def shorten(self) -> None:
+        kept = {id(span) for span in self.history.without_old_screens()}
+        self.stream.again([id(span) in kept for span in self.history.spans for _ in span.ids])
+        self.history.shorten()
 
 
 class Stream:
@@ -75,11 +82,13 @@ class Stream:
         self.model, self.processor, self.decoder = model, self.duplex.processor, self.duplex.decoder
         self.tiles = max(1, settings.max_views - 1)
         self.view_slot, self.audio_slot = self.duplex.tokenizer.convert_tokens_to_ids([VIEW_SLOT, AUDIO_SLOT])
+        self.vectors: list[Any] = []
 
     def start(self, prefix: Sequence[int]) -> None:
         self.model.reset_session(reset_token2wav_cache=False)
         self.model.init_streaming_processor()
         self.decoder.reset()
+        self.vectors.clear()
         self.feed(prefix)
 
     def views(self, screen: Image.Image) -> tuple[tuple[Image.Image, ...], ...]:
@@ -91,8 +100,8 @@ class Stream:
         """Takes in what one unit brings, and returns the scores for the first token of the answer."""
         *before, last = map(self.embed, spans)
         for vectors in before:
-            self.decoder.feed(vectors)
-        return self.decoder.feed(last, return_logits=True)[0]
+            self._take(vectors)
+        return self._take(last, return_logits=True)[0]
 
     def embed(self, span: Span) -> Any:
         """One vector for each token of a span. In the slots they come from the picture or the sound."""
@@ -117,14 +126,31 @@ class Stream:
         return vectors
 
     def feed(self, ids: Sequence[int]) -> Any:
-        return self.decoder.feed(self.decoder.embed_tokens(list(ids)), return_logits=True)[0]
+        return self._take(self.decoder.embed_tokens(list(ids)), return_logits=True)[0]
+
+    def _take(self, vectors: Any, **options: Any) -> Any:
+        self.vectors.append(vectors)
+        return self.decoder.feed(vectors, **options)
 
     @property
     def length(self) -> int:
         return self.decoder.get_cache_length()
 
     def rewind(self, length: int) -> None:
+        import torch
+
         self.decoder.cache.crop(length)
+        self.vectors[:] = [torch.cat(self.vectors)[:length]]
+
+    def again(self, keep: Sequence[bool]) -> None:
+        """Reads the history once more, without the positions that are not kept."""
+        import torch
+
+        vectors = torch.cat(self.vectors)[torch.tensor(keep)]
+        self.decoder.reset()
+        self.vectors.clear()
+        for block in vectors.split(4096):
+            self._take(block)
 
 
 def load(weights: str | Path = MODEL_ID, checkpoint: Path | None = None) -> Engine:
