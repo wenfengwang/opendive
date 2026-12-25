@@ -155,15 +155,20 @@ class Chat:
 
 
 class Stream:
-    """The model's own streaming steps, one second at a time and without its voice. Live needs a process of its own:
-    it switches the processor, which chat would share, to streaming."""
+    """The model's own live encoders and decoder, one second at a time and without its voice. Live needs a process of its own:
+    it switches the processor, which chat would share, to streaming.
+
+    The model's own live step leaves out the line break between two rows of tiles, so it is not used.
+    """
 
     def __init__(self, weights: str, adapter: str | None = None):
         self.torch, self.tokenizer, self.model = load(weights, adapter)
         # as_duplex always calls this, and it would read two pickle files.
         self.model.init_tts = lambda *_, **__: None
+        self.model.requires_grad_(False)
         self.duplex = self.model.as_duplex(generate_audio=False)
         self.decoder = self.duplex.decoder
+        self.lead = np.zeros((self.duplex.FIRST_CHUNK_MS - self.duplex.CHUNK_MS) * self.duplex.SAMPLE_RATE // 1000, np.float32)
         self.codec = Codec(self.tokenizer)
         self.unit_end, thought, self.view, self.audio = self.tokenizer.convert_tokens_to_ids([UNIT_END, THINK, VIEW_SLOT, AUDIO_SLOT])
         self.decoder.forbidden_token_ids.append(thought)
@@ -182,24 +187,35 @@ class Stream:
 
     def observe(self, spans: Sequence[Span]) -> Any:
         """Reads what one unit brings. The first output token comes from the last token read here."""
-        from PIL import Image
-
-        screen, sound, result = (next((span for span in spans if span.part == part), None) for part in ("screen", "audio", "result"))
-        done = self.duplex.streaming_prefill(
-            audio_waveform=sound.payload, frame_list=[Image.fromarray(screen.payload[0])] if screen else None, max_slice_nums=TILES, batch_vision_feed=True)
-        if not done["success"]:
-            raise RuntimeError(f"the model did not take the unit: {done['reason']}")
-        slots = {"img": self.view, "audio": self.audio}
-        read = [token for part in self.duplex.prefill_schema_tokens[-1]
-                for token in ([part] if isinstance(part, int) else [slots[part[0]]] * part[1])]
-        logits = self.duplex.pending_logits
-        if result:
-            read += result.ids
-            logits = self.feed(result.ids)
-        if read != [token for span in spans for token in span.ids]:
-            raise RuntimeError("the unit was not read in the form of model-format.md")
+        self.decoder.register_unit_start()
+        *before, last = map(self.embed, spans)
+        for vectors in before:
+            self.decoder.feed(vectors)
+        logits = self.decoder.feed(last, return_logits=True)[0]
         self.reply_at = self.decoder.get_cache_length()
         return logits
+
+    def embed(self, span: Span) -> Any:
+        """One vector for each token. Those in the slots come from the picture or the sound."""
+        vectors = self.decoder.embed_tokens(list(span.ids))
+        if span.part == "screen":
+            vectors[[token == self.view for token in span.ids]] = self.see(span.payload[0])
+        elif span.part == "audio":
+            vectors[[token == self.audio for token in span.ids]] = self.hear(span.payload)
+        return vectors
+
+    def see(self, image: np.ndarray) -> Any:
+        from PIL import Image
+
+        tiles = self.duplex.processor.process_image([Image.fromarray(image)], max_slice_nums=TILES).to(self.duplex.device)
+        return self.model.get_vision_embedding(tiles)[0].flatten(0, 1)
+
+    def hear(self, sound: np.ndarray) -> Any:
+        first = self.model.audio_past_key_values is None
+        piece = self.duplex.processor.process_audio_streaming(np.concatenate([self.lead, sound]) if first else sound, reset=False, return_batch_feature=True)
+        ((vectors,),) = self.model.get_audio_embedding_streaming(
+            piece.to(self.duplex.device), use_extra_context=True, prefix_extra_frames=0 if first else 2, suffix_extra_frames=2)
+        return vectors
 
     def feed(self, ids: Sequence[int]) -> Any:
         return self.decoder.feed(self.decoder.embed_tokens(list(ids)), return_logits=True)[0]

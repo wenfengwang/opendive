@@ -9,7 +9,7 @@ from sd_server.native.format import ACTION, ACTION_END, LISTEN, REPLY_END, SPEAK
 
 from .ask import RULES, objects, plain, read
 
-VIEWS = 7
+ROWS, COLUMNS = 2, 3
 NEXT = {
     "start": {ACTION: "action", SPEAK: "speech", LISTEN: "closed"},
     "action": {ACTION_END: "acted"},
@@ -88,7 +88,7 @@ class Live:
         if seed is not None:
             self.stream.start(self.codec.prefix(RULES), seed)
             self.said = []
-        views = () if image is None else (image,) * VIEWS
+        views = () if image is None else ((image,), *[(image,) * COLUMNS] * ROWS)
         logits = self.stream.observe(self.codec.encode_unit(Unit(audio, views, result and Result(**result))))
         if given is not None:
             return {"width": self.stream.finish([token for span in self.codec.encode_reply(given) for token in span.ids])}

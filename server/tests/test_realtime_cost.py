@@ -153,6 +153,15 @@ def units(*texts):
     return [live.unit(audio=np.zeros(RATE), seed=None if n else 1) for n in range(len(texts))], script.history[1:]
 
 
+def test_the_rows_of_tiles_are_told_apart_in_live():
+    script = Script("<|listen|>")
+    seen = []
+    script.observe = lambda spans: (seen.extend(spans), Script.observe(script, spans))
+    Live(script).unit(audio=np.zeros(RATE), image=np.zeros((720, 1280, 3), np.uint8), seed=1)
+    screen = script.codec.text(next(span.ids for span in seen if span.part == "screen"))
+    assert [row.count("<slice>") for row in screen.split("</image>")[1].split("\n")] == [3, 3]
+
+
 def test_an_action_in_live_is_read_in_the_shared_form():
     replies, history = units("<|listen|>", f"<tool_call>{FIRST}</tool_call><|speak|>Deleting.<|turn_eos|><|chunk_eos|>")
     assert [(reply["text"], reply["where"]) for reply in replies] == [(None, None), (FIRST, "call")]
