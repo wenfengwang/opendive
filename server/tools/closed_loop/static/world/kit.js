@@ -5,17 +5,22 @@
     os: OS, q, app: document.documentElement.dataset.app, lang: q.get("lang") || "en",
     lagx: parseFloat(q.get("lag") || "1"), state: () => ({}), blockers: () => [], ready: false, handlers: {},
   };
-  const NOW = Date.parse(`${q.get("now") || "2026-12-16T09:41"}:00Z`);
+  const NOW = Date.parse(`${q.get("now") || "2026-12-16T09:41"}:00Z`) + 1000 * Number(q.get("sec") || 0);
   K.vt = () => (OS ? OS.vt() : performance.now());
-  K.now = () => new Date(NOW + Math.max(K.vt(), -600000));
+  K.ran = () => (OS ? OS.ran() : performance.now());
+  K.now = () => new Date(NOW + K.ran());
   const timers = [];
-  K.at = (vt, fn) => { timers.push({ vt, fn }); };
+  // vt is 0 where the user's request ends, and a model must not be able to see that moment. So only what a task sets may count from it.
+  // What the desktop does by itself counts from the start of the episode.
+  K.at = (ms, fn) => { timers.push({ clock: K.vt, ms, fn }); };
+  K.since = (ms, fn) => { timers.push({ clock: K.ran, ms, fn }); };
+  K.event = (name, ms, fn) => (q.has(name) ? K.at(Number(q.get(name)) * 1000, fn) : K.since(ms, fn));
   K.after = (ms, fn) => K.at(K.vt() + ms, fn);
   K.lag = (ms) => ms * K.lagx;
   K.wait = (ms) => new Promise((resolve) => K.after(K.lag(ms), resolve));
   setInterval(() => {
-    const now = K.vt();
-    const due = timers.filter((t) => t.vt <= now).sort((a, b) => a.vt - b.vt);
+    const over = (t) => t.clock() - t.ms;
+    const due = timers.filter((t) => over(t) >= 0).sort((a, b) => over(b) - over(a));
     if (!due.length) return;
     for (const t of due) timers.splice(timers.indexOf(t), 1);
     for (const t of due) { try { t.fn(); } catch (e) { console.error(e); } }

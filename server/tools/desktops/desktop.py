@@ -9,6 +9,7 @@ import subprocess
 import tempfile
 import threading
 import time
+from collections.abc import Callable
 from concurrent.futures import Future
 from contextlib import suppress
 from dataclasses import asdict, dataclass
@@ -91,10 +92,13 @@ class Action:
 
 
 class Desktop:
-    """One application on its own screen, in a container without a network. Any thread may call any method."""
+    """One application on its own screen, in a container without a network. Any thread may call any method.
 
-    def __init__(self, app: App):
-        self.app = app
+    `facts` turns the state of the application into what the log keeps of it.
+    """
+
+    def __init__(self, app: App, facts: Callable[[dict[str, Any]], dict[str, Any]] = dict):
+        self.app, self.facts = app, facts
         self._lock = threading.Lock()
         self._start()
 
@@ -116,13 +120,13 @@ class Desktop:
         self._ready: Future[float] = Future()
         self._broken: Exception | None = None
 
-        self._name = f"opendive-desktop-{secrets.token_hex(4)}"
+        self.name = f"opendive-desktop-{secrets.token_hex(4)}"
         self._stderr = tempfile.TemporaryFile()
         self._socket, theirs = socket.socketpair()
         mounts = [arg for name in VISIBLE for arg in ("-v", f"{TOOLS / name}:/tools/{name}:ro")]
         if isinstance(self.app, WebApp) and self.app.data:
             mounts += ["-v", f"{self.app.data}:/tools/closed_loop/static/world/data:ro"]
-        run = ["run", "--rm", "--pull", "never", "--name", self._name, "--hostname", "desktop", *ISOLATION, *LIMITS,
+        run = ["run", "--rm", "--pull", "never", "--name", self.name, "--hostname", "desktop", *ISOLATION, *LIMITS,
                "--tmpfs", "/tmp:rw,size=1g,mode=1777", "--tmpfs", "/user:rw,size=1g,mode=1777", "--log-driver", "none", "--preserve-fds=1", *mounts,
                image(), "python3", "-I", "-c", "import sys; sys.path.insert(0, '/tools'); from desktops.inside import main; main()"]
         self._process = podman(*run, connection=theirs.fileno(), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=self._stderr)
@@ -154,7 +158,7 @@ class Desktop:
         try:
             self._process.wait(STOP_SECONDS)
         except subprocess.TimeoutExpired:
-            podman("kill", self._name, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).wait()
+            podman("kill", self.name, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).wait()
             self._process.wait()
         self._reader.join()
         self._socket.close()
@@ -205,10 +209,9 @@ class Desktop:
             return self._observe()
 
     def annotate(self, **notes: Any) -> None:
-        """Adds to the state what the application cannot know, such as which line of the user was spoken last."""
+        """Adds to what `observe` returns something the application cannot know, such as how many lines the user has said. The log leaves it out."""
         with self._lock:
             self._notes.update(notes)
-            self._log_state(time.monotonic(), self._unseen)
 
     def start_clock(self, zero: float) -> None:
         """Pages that change with time count from `zero`. Until then nothing in them is due."""
@@ -241,13 +244,10 @@ class Desktop:
 
     def _observe(self) -> Obs:
         snap = self._snap
-        return to_obs(world.Snapshot(snap.t, snap.vt, self._value(), snap.rects, snap.geom), self.app)
-
-    def _value(self) -> dict[str, Any]:
-        return {**self._snap.state, **self._notes}
+        return to_obs(world.Snapshot(snap.t, snap.vt, snap.state | self._notes, snap.rects, snap.geom), self.app)
 
     def _log_state(self, t: float, err: float) -> None:
-        value = self._value()
+        value = self.facts(self._snap.state)
         if value != self._logged:
             self._note("state", t, value=value, err=err)
             self._logged = value

@@ -199,7 +199,7 @@ const ACT = {
   share: () => K.share({ name: S.title, people: S.shared, access: S.access, url: "https://docs.northwind.io/d/launch-plan", onDone: (people, access) => { S.shared = people; S.access = access; render(); } }),
   noop: () => {},
 };
-document.addEventListener("mousedown", (e) => { if (e.target.closest("#tb") || e.target.closest(".menu")) e.preventDefault(); });
+document.addEventListener("mousedown", (e) => { if (e.target.closest("#menus, #tb, .menu")) e.preventDefault(); });
 document.addEventListener("click", (e) => {
   const a = e.target.closest("[data-act]");
   if (a) { ACT[a.dataset.act](a.dataset.arg, e); K.report(); return; }
@@ -239,8 +239,7 @@ K.start(async () => {
   flush();
   doc.innerHTML = html;
   render();
-  const pop = K.q.get("docpop") ?? "12";
-  if (pop !== "off") K.at(Number(pop) * 1000, () => { if (!K.dlg) K.dialog({ title: T.aiT, r: "ai_promo", blocker: true, html: `<div class="pimg" style="height:120px;border-radius:8px;background:linear-gradient(120deg,#a1c4fd,#c2e9fb);margin-bottom:12px"></div>${T.aiS}`,
+  if (K.q.get("docpop") !== "off") K.event("docpop", 15000, () => { if (!K.dlg) K.dialog({ title: T.aiT, r: "ai_promo", blocker: true, html: `<div class="pimg" style="height:120px;border-radius:8px;background:linear-gradient(120deg,#a1c4fd,#c2e9fb);margin-bottom:12px"></div>${T.aiS}`,
     buttons: [{ label: T.notNow, r: "ai_later", cancel: true }, { label: T.tryIt, r: "ai_try", kind: "primary" }] }); });
 });
 </script>

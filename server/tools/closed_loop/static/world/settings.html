@@ -277,7 +277,7 @@ K.start(async () => {
   for (const [k, v] of Object.entries(C.values)) typeof v === "object" && !Array.isArray(v) ? Object.assign(V[k], v) : (V[k] = v);
   if (Object.keys(C.values).length) applyPrefs();
   go(S.page);
-  K.at(Number(K.q.get("updnote") ?? 40) * 1000, () => { K.notify({ title: T.update, body: T.updNote, open: "update" }); });
+  K.event("updnote", 43000, () => { K.notify({ title: T.update, body: T.updNote, open: "update" }); });
 });
 </script>
 </body></html>

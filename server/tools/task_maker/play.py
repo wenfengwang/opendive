@@ -11,7 +11,7 @@ from typing import Any
 
 from closed_loop.tasks import Obs
 from desktops.desktop import Desktop
-from desktops.episode import to_command
+from desktops.episode import opened, to_command
 from task_pool.facts import facts, lasting
 
 from .tasks import accepted, build, world, wrong
@@ -43,7 +43,7 @@ def play(row: dict[str, Any], worlds: Path, pictures: Path | None) -> dict[str, 
     known = worlds / row["contents"] / "facts.json"
     row = row | {"start": QUIET | row["start"]}
     actions: list[dict[str, Any]] = []
-    with Desktop(build(row, worlds).app) as d:
+    with Desktop(opened(build(row, worlds))) as d:
         time.sleep(1.0)
         obs = still(d)
         start = facts(obs.state)

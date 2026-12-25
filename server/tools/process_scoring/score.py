@@ -8,7 +8,7 @@ from itertools import product
 from sd_server.eventlog import check
 from sd_server.protocol import DRAWING_COMMANDS
 
-VERSION = "2"
+VERSION = "3"
 LIMIT = 1.0
 NO_INPUT = DRAWING_COMMANDS | {"computer.sleep", "computer.wait", "computer.finish"}
 ITEMS = ("final", "early", "old_value", "unrequested", "stopping", "recovery", "questions")
@@ -71,7 +71,6 @@ class Judge:
         self.over = max((e["t"] for e in episode.events), default=0)
         self.read_actions()
         self.read_changes(cause)
-        self.acted = any(a["started"] is not None for a in self.actions)
         self.right, self.worked, self.early, self.old, self.off_task, self.unknown = [], [], [], [], [], []
         for c in self.changes:
             self.sort(c)
@@ -220,7 +219,7 @@ class Judge:
 
     def unrequested(self):
         last = {c["name"]: c for c in self.changes}
-        return verdict(self.acted, [
+        return verdict(self.changes, [
             finding(c["at"], c["action"] and c["action"]["id"], f"{name} is {c['to']!r} at the end and the final request does not ask for that", c["action"] is not None)
             for name, c in last.items() if c["to"] != self.start.get(name) and not self.wanted(name)])
 
@@ -287,10 +286,10 @@ class Judge:
         return [self.took(ref, first["started"], first["err"]) if first else {"after": self.word(ref), "seconds": None} for ref, first in waits.items()]
 
     def items(self):
-        changed = self.acted and any(s.get("changed") in self.words for s in self.steps)
+        changed = self.changes and any(s.get("changed") in self.words for s in self.steps)
         items = {
             "final": self.final(),
-            "early": verdict(self.acted, self.early + self.unknown),
+            "early": verdict(self.changes, self.early + self.unknown),
             "old_value": {**verdict(changed, self.old + (self.unknown if changed else [])), "times": self.outlasted("changed")},
             "unrequested": self.unrequested(),
             "stopping": self.stopping(),

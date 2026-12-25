@@ -460,10 +460,10 @@ K.start(async () => {
   M = j.messages; LABELS = j.labels;
   $("#me").innerHTML = K.avatar(K.me.name);
   $("#q").placeholder = T.search;
-  const plan = (K.q.get("newmail") ?? "m11@30,m30@55").split(",").filter(Boolean);
+  const plan = (K.q.get("newmail") ?? "m11@33,m30@58").split(",").filter(Boolean);
   for (const p of plan) {
     const [id, sec] = p.split("@");
-    K.at(Number(sec) * 1000, () => {
+    (K.q.has("newmail") ? K.at : K.since)(Number(sec) * 1000, () => {
       const m = msg(id);
       if (!m || m.folder !== "later") return;
       m.folder = "inbox"; m.time = K.now().toISOString().slice(0, 16); m.read = false;
