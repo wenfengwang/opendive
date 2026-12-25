@@ -23,6 +23,7 @@ from Xlib import display as xdisplay
 
 from . import isolation
 from .hands import Hands, Job
+from .ubuntu import Session
 
 SIZE = (1280, 720)
 PORT = 8000
@@ -167,11 +168,14 @@ def main() -> None:
     world.SPECS.update(asked["specs"])
 
     work = Path.home() / "work"
-    work.mkdir()
-    desktop = Desktop(1, SIZE, Path.home() / ".desktop")
-    desktop.start()
     pages = World(channel, OS_LOOK_SECONDS if isinstance(app, apps.WebApp) and app.page.startswith("world/") else PAGE_LOOK_SECONDS)
-    pages.start()
+    if isinstance(app, apps.Ubuntu):
+        desktop = Session(1, SIZE)
+    else:
+        desktop = Desktop(1, SIZE, Path.home() / ".desktop")
+        work.mkdir()
+        pages.start()
+    desktop.start()
     eyes = Eyes(desktop.display, channel)
     eyes.start()
     apps.open_app(desktop, pages, app, work)

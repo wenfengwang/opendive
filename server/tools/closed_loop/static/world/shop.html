@@ -137,7 +137,7 @@ document.getElementById("cartl").textContent = T.cart;
 document.getElementById("sub").innerHTML = T.nav.map((n, i) => `<span data-r="nav_${i}" data-act="${i === 1 ? "deals" : "noop"}">${i === 0 ? "≡ " : ""}${n}</span>`).join("");
 const $ = (s) => document.querySelector(s);
 const S = { page: "home", query: "", filters: { brands: [], price: null, rating4: false, free: false, stock: false }, sort: "featured", product: null, color: null, size: null, qty: 1, cart: [], saved: [], promo: null, promoMsg: null,
-  ship: "standard", order: null, orders: [], viewed: new Set(), added: new Set(), cookie: K.q.get("cookie") !== "0", modal: null, signup: null, panel: false, hero: 0, loading: false, buyNow: null, lineSeq: 1, dealEnd: Number(K.q.get("dealend") || 20) * 1000, dealDone: false };
+  ship: "standard", order: null, orders: [], viewed: new Set(), added: new Set(), cookie: K.q.get("cookie") !== "0", modal: null, signup: null, panel: false, hero: 0, loading: false, buyNow: null, lineSeq: 1, dealEnd: Number(K.q.get("dealend") || 23) * 1000, dealDone: false };
 let P = [];
 const prod = (id) => P.find((p) => p.id === id);
 const mny = (v) => K.money(v);
@@ -145,7 +145,8 @@ const PRICE_BANDS = { u25: [0, 25], "25to50": [25, 50], "50to100": [50, 100], o1
 const band = (k) => (K.zh ? PRICE_BANDS[k].map((x) => x * 7) : PRICE_BANDS[k]);
 const DEAL = "p_hp_anker";
 const dealPrice = () => (K.zh ? 270 : 38.99);
-const dealOn = () => !S.dealDone && K.vt() < S.dealEnd;
+const dealLeft = () => S.dealEnd - (K.q.has("dealend") ? K.vt() : K.ran());
+const dealOn = () => !S.dealDone && dealLeft() > 0;
 const priceOf = (p, deal) => (deal ? dealPrice() : p.price);
 const stars = (r) => "★".repeat(Math.round(r)) + "☆".repeat(5 - Math.round(r));
 const img = (p, size = 150, icon = 64) => `<div class="pimg" style="height:${size}px;background:linear-gradient(135deg,${p.color},${p.color}cc)">${K.icon(p.icon, icon, 'stroke-width="1.4"')}</div>`;
@@ -254,7 +255,7 @@ function donePage() {
 }
 function dealsPage() {
   const p = prod(DEAL), on = dealOn();
-  const left = Math.max(0, Math.ceil((S.dealEnd - K.vt()) / 1000));
+  const left = Math.max(0, Math.ceil(dealLeft() / 1000));
   const others = ["p_hp_sony2", "p_kt_goose", "p_lamp_arc", "p_shoe_cloud"].map(prod);
   return `<div class="wrap"><h2 style="font-weight:400;margin:0 0 12px">${T.todays}</h2><div class="grid"><div class="card" data-r="deal_${p.id}">${img(p)}<span class="deal">${T.lightning}</span>
     <div class="t" data-r="title_${p.id}" data-act="product" data-arg="${p.id}">${K.esc(p.title)}</div><div>${priceHtml(on ? dealPrice() : p.price)} <span class="old">${mny(p.price)}</span></div>
@@ -387,11 +388,11 @@ K.start(async () => {
   if (start === "search") { S.page = "search"; S.query = K.q.get("shopq") || ""; $("#search").value = S.query; }
   else if (start === "product") { S.page = "product"; S.product = K.q.get("shopproduct"); S.viewed.add(S.product); }
   else if (start) S.page = start;
-  K.at(Number(K.q.get("popat") ?? 12) * 1000, newsletter);
+  K.event("popat", 15000, newsletter);
   setInterval(() => { if (S.page === "home" && !S.modal) { } }, 1000);
-  K.at(5000, function rotate() { S.hero = (S.hero + 1) % 3; if (S.page === "home") render(); K.after(5000, rotate); });
-  K.at(S.dealEnd, () => { S.dealDone = true; if (S.page === "deals" || S.page === "product") render(); });
-  setInterval(() => { const el = document.getElementById("dealt"); if (el && dealOn()) el.textContent = `0:${String(Math.max(0, Math.ceil((S.dealEnd - K.vt()) / 1000))).padStart(2, "0")}`; }, 250);
+  K.since(5000, function rotate() { S.hero = (S.hero + 1) % 3; if (S.page === "home") render(); K.after(5000, rotate); });
+  K.event("dealend", S.dealEnd, () => { S.dealDone = true; if (S.page === "deals" || S.page === "product") render(); });
+  setInterval(() => { const el = document.getElementById("dealt"); if (el && dealOn()) el.textContent = `0:${String(Math.max(0, Math.ceil(dealLeft() / 1000))).padStart(2, "0")}`; }, 250);
   render();
 });
 </script>

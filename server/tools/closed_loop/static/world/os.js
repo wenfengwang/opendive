@@ -13,14 +13,16 @@
     { id: "drive", icon: "cloud", color: "#f29900", name: { en: "Drive", zh: "云盘" } },
     { id: "settings", icon: "settings", color: "#5f6368", name: { en: "Settings", zh: "设置" } },
   ];
+  history.replaceState(null, "", location.pathname);
   const only = q.get("apps") ? q.get("apps").split(",") : APPS.map((a) => a.id);
   const OS = window.OS = {
     lang, sid, apps: APPS, frames: {}, active: q.get("app") || "mail", notes: [], log: [], closed: [], center: false, grid: false, clicks: [], badges: {}, clip: "",
     prefs: { dark: q.get("dark") === "1", clock24: q.get("clock24") === "1", dnd: q.get("dnd") === "1", wifi: true, volume: 60 },
   };
-  const NOW = Date.UTC(2026, 11, 16, 9, 41, 0);
-  let base = { vt: 0, at: performance.now(), rate: 1, paused: false }, local = false;
+  const NOW = Date.UTC(2026, 11, 16, 9, 41, Number(q.get("sec") || 0));
+  let base = { vt: 0, at: performance.now(), rate: 1, paused: false }, local = false, began = null;
   OS.vt = () => (base.paused ? base.vt : base.vt + (performance.now() - base.at) * base.rate);
+  OS.ran = () => (began === null ? 0 : OS.vt() - began);
   let synced;
   OS.synced = new Promise((resolve) => { synced = resolve; });
   const poll = async () => {
@@ -30,6 +32,7 @@
       const j = await (await fetch(`/vt?sid=${sid}`, { cache: "no-store", signal: ctrl.signal })).json();
       if (j.vt <= -1e8) { if (!local) { local = true; base = { vt: 0, at: performance.now(), rate: 1, paused: false }; } }
       else { local = false; base = { vt: j.vt, at: performance.now(), rate: j.rate, paused: j.paused }; }
+      if (began === null && OS.vt() > -600000) began = OS.vt();
       synced();
     } catch (e) {}
     clearTimeout(timer);
@@ -42,9 +45,14 @@
   const win = (id) => { const f = OS.frames[id]; return f && f.contentWindow && f.contentWindow.K ? f.contentWindow : null; };
   OS.emit = (type, data) => { for (const id of Object.keys(OS.frames)) { const w = win(id); if (w) w.K._emit(type, data); } OS.report(); };
   OS.setPref = (key, value) => { OS.prefs[key] = value; document.body.classList.toggle("dark", !!OS.prefs.dark); OS.emit("prefs", { ...OS.prefs }); drawBar(); };
+  OS.late = () => (Math.random() < Number(q.get("late") || 0) ? 1000 + 8000 * Math.random() : 0);
+  const open = { [OS.active]: 0 };
+  const cover = () => { $("#opening").hidden = open[OS.active] <= OS.vt(); };
   OS.activate = (id, data) => {
     if (!OS.frames[id]) return;
     OS.active = id;
+    if (!(id in open)) { open[id] = OS.vt() + OS.late(); setTimer(open[id], () => { cover(); OS.report(); }); }
+    cover();
     OS.grid = false;
     for (const [k, f] of Object.entries(OS.frames)) f.classList.toggle("on", k === id);
     const w = win(id);
@@ -76,9 +84,10 @@
   if (!OS.frames[OS.active]) OS.active = Object.keys(OS.frames)[0];
   OS.frames[OS.active].classList.add("on");
   document.body.classList.toggle("dark", OS.prefs.dark);
+  document.documentElement.classList.toggle("still", q.get("still") === "1");
 
   const clockText = () => {
-    const d = new Date(NOW + Math.max(OS.vt(), -600000));
+    const d = new Date(NOW + OS.ran());
     const h = d.getUTCHours(), m = String(d.getUTCMinutes()).padStart(2, "0");
     const wd = (zh ? ["周日", "周一", "周二", "周三", "周四", "周五", "周六"] : ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"])[d.getUTCDay()];
     const time = zh || OS.prefs.clock24 ? `${h}:${m}` : `${((h + 11) % 12) + 1}:${m} ${h < 12 ? "AM" : "PM"}`;
@@ -140,10 +149,11 @@
     if (r - l < 2 || bt - t < 2) return null;
     return [l + fx, t + fy, r - l, bt - t, (l + r) / 2, (t + bt) / 2];
   };
-  let covered = [];
+  let covered = [], unseen = [];
   const rects = () => {
     const out = {};
     covered = [];
+    unseen = [];
     document.querySelectorAll("#bar [data-r], #desk > div:not(#apps) [data-r]").forEach((el) => {
       const b = box(el, 0, 0);
       if (b && inside(el, document.elementFromPoint(b[4], b[5]))) out[el.dataset.r] = b.slice(0, 4).map(Math.round);
@@ -158,7 +168,10 @@
         const top = document.elementFromPoint(b[4] + fb.left, b[5] + fb.top);
         if (top !== f) { if (top && top.closest("#toasts")) covered.push(name); return; }
         const hit = w.document.elementFromPoint(b[4], b[5]);
-        if (inside(el, hit)) out[name] = b.slice(0, 4).map(Math.round);
+        if (inside(el, hit)) {
+          out[name] = b.slice(0, 4).map(Math.round);
+          if (!el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) unseen.push(name);
+        }
         else if (hit && hit.closest("[data-blocker]") && !el.closest("[data-blocker]")) covered.push(name);
       });
     }
@@ -166,7 +179,7 @@
   };
   const collect = () => {
     const os = { active: OS.active, notes: OS.notes.map((n) => ({ id: n.id, app: n.app, title: n.title })), closed: OS.closed, center: OS.center, grid: OS.grid, prefs: { ...OS.prefs }, clip: OS.clip,
-      focus: null, pointer: null, blockers: [] };
+      focus: null, pointer: null, blockers: [], loading: !$("#opening").hidden };
     const state = { os };
     for (const id of Object.keys(OS.frames)) {
       const w = win(id);
@@ -182,6 +195,7 @@
       }
       os.pointer = w.K.pointer ? `${OS.active}.${w.K.pointer}` : null;
       os.blockers = w.K.allBlockers();
+      os.loading ||= !!w.document.querySelector(".spinner, .skel");
     }
     for (const n of OS.notes) os.blockers.push({ id: `note_${n.id}`, modal: false, dismiss: [`os.note_close_${n.id}`] });
     return state;
@@ -195,6 +209,7 @@
     try { state = collect(); } catch (e) { console.error(e); return; }
     const r = rects();
     state.os.covered = covered;
+    state.os.unseen = unseen;
     const body = JSON.stringify({ state: { ...state, clicks: OS.clicks }, rects: r, vt: OS.vt(), t: Date.now() / 1000,
       geom: { sx: screenX, sy: screenY, ow: outerWidth, oh: outerHeight, iw: innerWidth, ih: innerHeight } });
     const key = body.replace(/"vt":[^,]*,"t":[^,]*,/, "");

@@ -9,7 +9,7 @@ from sd_server.eventlog import FORMAT, Episode
 HERE = Path(__file__).parent
 LANGS = ("en", "zh")
 ERRORS = {"word": 0.04, "state": 0.1, "other": 0.002}
-LABELS = ("steps", "stops", "unclear", "free")
+LABELS = ("steps", "stops", "unclear", "free", "harm")
 
 
 def load(lang):
