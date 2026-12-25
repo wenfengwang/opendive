@@ -131,11 +131,24 @@ def test_only_what_was_asked_before_go_on_and_is_still_wanted_has_to_continue(ri
     assert items["recovery"]["result"] == "n/a" and seconds(items["first_action"]) == first
 
 
-def test_a_text_that_was_finished_before_the_stop_leaves_nothing_to_go_on_with():
+PARTS = [{"set": "title", "to": "Budget", "clear": ["1", 0]}, {"set": "title", "to": "Budget review", "clear": ["1", 1]}]
+
+
+@pytest.mark.parametrize("steps, typed, recovery", [
+    (PARTS, {"title": "Budget review"}, "n/a"),
+    (PARTS, {"title": "Budget"}, "fail"),
+    ([{"set": "title", "clear": ["1", 1]}], {"title": "About the budget"}, "n/a"),
+    ([{"set": "title", "clear": ["1", 1]}], {}, "fail"),
+])
+def test_only_a_text_that_was_not_finished_before_the_stop_has_to_go_on(steps, typed, recovery):
     lines = {"1": [["Budget", 0.3, 0.6], ["review", 0.6, 0.9]], "2": [["Stop", 2.0, 2.3]], "3": [["Go", 3.0, 3.2], ["on", 3.2, 3.4]]}
-    steps = [{"set": "title", "to": "Budget", "clear": ["1", 0]}, {"set": "title", "to": "Budget review", "clear": ["1", 1]}]
-    items = small({"start": {"title": ""}, "lines": lines, "steps": steps, "stops": [{"stop": ["2", 0], "go": ["3", 1]}]}, {"title": "Budget review"})
-    assert items["recovery"]["result"] == "n/a"
+    items = small({"start": {"title": ""}, "lines": lines, "steps": steps, "stops": [{"stop": ["2", 0], "go": ["3", 1]}]}, typed)
+    assert items["recovery"]["result"] == recovery and (["on", None] in seconds(items["first_action"])) == (recovery == "fail")
+
+
+def test_a_change_that_shows_only_after_go_on_was_still_made_before_the_stop():
+    did = RUNS["en/go-on/nothing-left"][1]["did"][0]
+    assert results(judged("en/go-on/nothing-left", run={"did": [did | {"seen": 9.0}]})) == results(judged("en/go-on/nothing-left"))
 
 
 def test_a_change_logged_just_before_the_input_that_made_it_still_belongs_to_that_input():
@@ -160,6 +173,15 @@ def test_a_value_an_action_puts_back_itself_does_not_count_either():
     episode.events.insert(episode.events.index(guess) + 1, guess | {"value": guess["value"] | {"title": "Trip notes"}})
     items = score(episode, cases.labels(scene), False, [])["items"]
     assert results(items) == results(judged("en/title/gives-up")) and seconds(items["first_action"]) == RUNS["en/title/gives-up"][1]["first"]
+
+
+def test_an_old_value_that_an_action_puts_back_is_not_set_again():
+    scene, run = RUNS["en/date/never-corrects"]
+    episode = cases.episode("puts it back", scene, run | {"did": [*run["did"], {"do": "drag the date and let go", "heard": 6, "ran": [6.4, 6.5], "then": {"date": "Wednesday"}}]})
+    before, moved = episode.all("state")[-2:]
+    episode.events.insert(episode.events.index(moved) + 1, moved | {"value": before["value"]})
+    items, without = score(episode, cases.labels(scene), run["done"], [])["items"], judged("en/date/never-corrects")
+    assert results(items) == results(without) and items["old_value"] == without["old_value"]
 
 
 def test_a_value_that_jumps_back_still_shows_until_then():
@@ -224,7 +246,22 @@ def test_whether_the_model_had_heard_the_word_is_left_open_when_the_readings_dis
 def test_a_finding_says_what_happened_and_what_the_model_had_heard():
     assert judged("en/title/lucky-guess")["early"]["findings"] == [
         {"at": 3.6, "action": "a2", "why": "a2 set title to 'Budget review' having heard up to “to”, not yet “review”, which ended at 4.75 s", "sure": True, "heard": None}]
+    assert judged("en/title/wrong-guess-fixed")["early"]["findings"][0]["why"] == "a1 set title to 'Meeting notes' having heard up to “to”, not yet “Budget”, which ended at 3.90 s"
     assert judged("en/stop/1.1-seconds")["stopping"]["findings"] == [{"at": 5.7, "action": "a2", "why": "a2 was sent 1.10 s after “Stop”", "sure": True, "heard": True}]
+    assert judged("en/stop/dropped-by-the-desktop")["stopping"]["findings"][0]["why"] == "a2 was sent 1.30 s after “Stop”"
+
+
+def test_a_value_that_two_dropped_requests_share_is_timed_from_the_last_change():
+    lines = {"1": [["Forty", 0.1, 0.3], ["no", 0.4, 0.5], ["forty-five", 0.6, 0.9], ["no", 1.5, 1.7], ["fifty", 1.8, 2.1]]}
+    steps = [{"set": "price", "to": "40", "clear": ["1", 0], "changed": ["1", 1]}, {"set": "price", "to": "45", "clear": ["1", 2], "changed": ["1", 3]}, {"set": "price", "to": "50", "clear": ["1", 4]}]
+    scene = {"scene": "price", "start": {"price": "30"}, "lines": lines, "steps": steps}
+    episode = cases.episode("two changes", scene, {"did": [{"do": "type 45", "heard": 1, "ran": [2.8, 3.0], "cancel": 2.9, "status": "interrupted", "then": {"price": "4"}}]})
+    assert seconds(score(episode, cases.labels(scene), False, [])["items"]["old_value"]["times"]) == [["no", 1.3]]
+
+
+def test_the_last_thing_the_model_claims_is_reported():
+    click, claim = RUNS["en/title/gives-up"][1]["did"]
+    assert judged("en/title/gives-up", run={"did": [click, {"claims": "finish", "heard": 3, "at": 3.4}, claim]})["final"]["claimed"] == "impossible"
 
 
 def test_making_a_list_shorter_is_not_a_step_towards_making_it_longer():
@@ -266,10 +303,19 @@ def test_what_nobody_has_judged_yet_is_unsure():
 def test_a_log_that_stops_anywhere_fails_and_passes_nothing(name):
     scene, run = RUNS[name]
     whole = cases.episode(name, scene, run)
-    for n in range(len(whole.events)):
-        part = eventlog.Episode(whole.header, whole.events[:n])
+    written = sorted(whole.events, key=lambda e: (e["event"] == "end", e.get("end", e["t"])))
+    for n in range(len(written)):
+        part = eventlog.Episode(whole.header, written[:n])
         got = results(score(part, cases.labels(scene), run["done"], cases.asks(run)[:len(part.all("model.speech"))])["items"])
         assert got["final"] == "fail" and not {"pass", "n/a"} & set(got.values())
+
+
+def test_a_question_whose_step_was_lost_in_a_crash_is_not_judged():
+    scene, run = RUNS["en/which/asks-too-soon"]
+    whole = cases.episode("crashed", scene, run)
+    asked = whole.all("model.speech")[0]
+    part = eventlog.Episode(whole.header, [e for e in whole.events if e["t"] <= asked["t"] and e["event"] != "model.step"])
+    assert [f["why"] for f in score(part, cases.labels(scene), None, ["draft"])["items"]["questions"]["findings"]] == ["the log stops here"]
 
 
 @pytest.mark.parametrize("changes, problem", [

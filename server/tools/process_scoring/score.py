@@ -120,10 +120,10 @@ class Judge:
             self.seen += [{"at": e["t"], "name": name, "was": before.get(name), "to": now.get(name), "action": during[cause] if during else None}
                           for name in sorted(before.keys() | now.keys()) if before.get(name) != now.get(name) and not self.ignored(name)]
             before = now
-        for i, c in enumerate(self.seen):
-            key = (c["action"]["id"], c["name"]) if c["action"] else i
+        for c in self.seen:
+            key = c["action"] and c["action"]["id"], c["name"]
             left[key] = {**c, "was": left.pop(key, c)["was"]}
-        self.changes = [c for c in left.values() if c["was"] != c["to"]]
+        self.changes, self.end = [c for c in left.values() if c["was"] != c["to"]], before
 
     def ignored(self, name):
         return any(fnmatchcase(name, free) for free in self.free) and not any(s["set"] == name for s in self.steps)
@@ -190,11 +190,16 @@ class Judge:
         """The steps for `name` that hold at `t`, or at the end, where a wish the user never got to say still counts."""
         return [s for s in self.steps if s["set"] == name and self.at(s["clear"]) <= t and (t < self.at(s.get("changed")) or s.get("changed") not in self.words)]
 
+    def complete(self, step):
+        """Whether the end state has what this step asks for. Where any wording could be right, any change will do."""
+        value = self.end.get(step["set"])
+        return covers(value, step) if "to" in step else value != self.start.get(step["set"])
+
     def went_on(self, stop):
         """Whether there was anything to go on with after "go on", and the first right action that did."""
-        go, end = self.at(stop.get("go")), {**self.start, **{c["name"]: c["to"] for c in self.changes}}
+        go = self.at(stop.get("go"))
         asked = [s for s in self.steps if self.at(s["clear"]) <= go]
-        left = any("to" in s and not covers(end.get(s["set"]), s) and not {s.get("changed"), s.get("switched")} & self.words.keys() for s in asked)
+        left = any(not self.complete(s) and not {s.get("changed"), s.get("switched")} & self.words.keys() for s in asked)
         first = min((a for a, done in self.right if a["started"] >= go and any(s in asked for s in done)), key=lambda a: a["started"], default=None)
         return go < NEVER and (left or first is not None), first
 
