@@ -31,7 +31,7 @@ QUIET_SECONDS = 0.5
 READY_SECONDS = 10.0
 PAGE_LOOK_SECONDS = 0.05
 OS_LOOK_SECONDS = 0.4
-MILLISECOND = 0.001
+PAGE_CLOCK_SECONDS = 0.002
 
 
 class Channel:
@@ -138,11 +138,11 @@ class World(world.World):
     def record(self, sid: str, snap: world.Snapshot) -> None:
         with self._lock:
             last = self.history[sid][-1] if self.history[sid] else None
-            unseen = self.look + (self.clock.longest_wait() + MILLISECOND if snap.geom else snap.err)
+            unseen = self.look + (self.clock.longest_wait() + PAGE_CLOCK_SECONDS if snap.geom else snap.err)
             if last:
                 # A page knows the time only to the millisecond, and a log is read in the order of its times.
                 snap.t = max(snap.t, last.t)
-            err = min(unseen, max(snap.t - last.t, MILLISECOND)) if snap.geom and last else snap.err or unseen
+            err = min(unseen, max(snap.t - last.t, PAGE_CLOCK_SECONDS)) if snap.geom and last else snap.err or unseen
             self.history[sid] = [snap]
             self.channel.send({"state": snap.state, "t": snap.t, "err": err, "unseen": unseen, "rects": snap.rects, "geom": snap.geom, "vt": snap.vt})
 
