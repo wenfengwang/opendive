@@ -1,0 +1,297 @@
+"""The parts of realtime.py that work inside SGLang-Omni 0.3.0. One process takes in sound and pictures, and one runs the decoder.
+
+SGLang-Omni knows the base model and its streaming, but not the format of model-format.md. The classes here replace what it does
+right before and after the decoder: a unit's tokens come from History, and each choice of the model goes through a Writer. The base
+model's three rules against free choice are in SGLang-Omni's own sampler, which is never called.
+"""
+
+import json
+from array import array
+from collections.abc import Iterable, Iterator
+from dataclasses import asdict, dataclass, field
+from functools import partial
+from importlib.metadata import version
+from itertools import groupby
+from pathlib import Path
+from typing import Any
+
+import torch
+from safetensors.torch import load_file
+from sglang.srt.managers.schedule_batch import FINISH_MATCHED_TOKEN, Req
+from sglang.srt.model_executor.forward_batch_info import CaptureHiddenMode
+from sglang.srt.sampling.sampling_params import SamplingParams
+from sglang_omni.config import EngineArgs
+from sglang_omni.models.minicpm_o import native_stages
+from sglang_omni.models.minicpm_o.components import sglang_thinker
+from sglang_omni.models.minicpm_o.components.streaming_perception import MiniCPMOPerceptionState, PreparedImageFeatures
+from sglang_omni.models.minicpm_o.duplex_sampler import filter_top_k_top_p
+from sglang_omni.models.minicpm_o.engine_builder import MiniCPMOThinkerEngineBuilder, check_window_kv_cache
+from sglang_omni.models.minicpm_o.native_config import MiniCPMODuplexPipelineConfig, MiniCPMODuplexWindow, stages
+from sglang_omni.models.minicpm_o.native_thinker_model_runner import MiniCPMOThinkerModelRunner
+from sglang_omni.models.minicpm_o.session_adapters import ThinkerAdapter
+from sglang_omni.models.minicpm_o.thinker_state import DuplexUnitRequestData, MiniCPMOThinkerSessionState
+from sglang_omni.proto.session import SESSION_METADATA_KEY, TimedChunk
+from sglang_omni.scheduling.engine_factory import SGLangGenerationEngineBuilder
+from sglang_omni.scheduling.sglang_backend.ar_session import ARSessionPreparation
+from sglang_omni.scheduling.sglang_backend.output_processor import SGLangOutputProcessor
+from sglang_omni.scheduling.sglang_backend.request_data import EmbeddingSpan
+
+from .format import AUDIO_SLOT, UNIT_END, VIEW_SLOT, Action, Codec, ContextFull, History, Result, Settings, Span, Unit, Writer, action_to_json
+from .realtime import Feed, drop_oldest
+from .screens import Tiler
+
+ENGINE = "0.3.0"
+ROOM = 1024
+
+
+@dataclass(kw_only=True)
+class Senses(MiniCPMOPerceptionState):
+    tiler: Tiler
+
+    def prepare_image(self, picture: dict[str, Any]) -> PreparedImageFeatures:
+        tiles, shapes = self.tiler(tuple(picture["size"]), picture["pixels"], self.max_slice_nums)
+        return PreparedImageFeatures(pixel_values=tiles, tgt_sizes=shapes)
+
+
+class Perception(native_stages.PerceptionHooks):
+    def __init__(self, *parts: Any, **options: Any):
+        super().__init__(*parts, **options)
+        self.tiler = Tiler(self.processor.image_processor, "cuda")
+
+    def open(self, identity: Any, request: Any) -> None:
+        self.states[identity] = Senses(
+            tokenizer=self.tokenizer, processor=self.processor, audio_encoder=self.audio_encoder, image_encoder=self.image_encoder,
+            max_slice_nums=request.params["tiles"], mel_filter_bank=self.mel_filter_bank, tiler=self.tiler,
+        )
+
+    def append_batch(self, appends: list[Any]) -> list[Any]:
+        done = super().append_batch(appends)
+        for append in appends:
+            unit, tiles = append.payload.request.metadata[SESSION_METADATA_KEY]["chunk"]["payload"], append.payload.request.params["tiles"]
+            unit["rows"] = [count for picture in unit.pop("images") for count in self.tiler.rows(tuple(picture["size"]), tiles)]
+        return done
+
+
+@dataclass(kw_only=True)
+class State(MiniCPMOThinkerSessionState):
+    history: History
+    random: torch.Generator | None
+    feed: Feed | None = None
+    actions: list[Action] = field(default_factory=list)
+    observed: tuple[Span, ...] = ()
+    prompt_length: int = 0
+
+
+class Adapter(ThinkerAdapter):
+    """Makes one request for the decoder out of each unit, and messages for Engine.step out of what the model writes."""
+
+    def __init__(self, *parts: Any, settings: Settings, **options: Any):
+        super().__init__(*parts, **options)
+        self.codec = Codec(self.tokenizer, settings)
+        self.unit_end, self.audio, self.view = self.tokenizer.convert_tokens_to_ids([UNIT_END, AUDIO_SLOT, VIEW_SLOT])
+
+    def open(self, identity: Any, request: Any) -> None:
+        sampling = request.params["sampling"]
+        history = History(self.codec, self.codec.prefix(request.params["prompt"]))
+        self.states[identity] = State(
+            history=history, refill_token_ids=list(history.ids), sampling=sampling, speech_detector=None,
+            random=sampling and torch.Generator("cuda").manual_seed(sampling["seed"]),
+        )
+
+    def prepare_unit(self, identity: Any, chunk: Any, payload: Any) -> ARSessionPreparation:
+        state, given = self.states[identity], chunk.payload
+        if sum(given["rows"]) != sum(span["modality"] == "image" for span in payload.data["embedding_spans"]):
+            raise ValueError("the screen could not be read")
+        views = tuple((None,) * count for count in given["rows"])
+        try:
+            state.observed = state.history.observe(Unit(views=views, result=given["result"] and Result(**given["result"])))
+        except ContextFull:
+            payload.data = None
+            return ARSessionPreparation(bypass_generation=True)
+        if state.feed:
+            drop, state.refill_token_ids = state.feed.left()
+            if drop:
+                state.kept_token_count = state.prompt_length
+        return super().prepare_unit(identity, chunk, payload)
+
+    def build(self, identity: Any, chunk: Any, payload: Any) -> DuplexUnitRequestData:
+        state, vectors = self.states[identity], payload.data["input_embeds"]
+        new = [token for span in state.observed for token in span.ids]
+        before = state.refill_token_ids + ([self.unit_end] if state.feed else [])
+        state.refill_token_ids = []
+        state.feed = Feed(Writer(state.history, lambda action: state.actions.append(action) or True))
+        ids, limit = before + new, self.codec.settings.max_output
+        until_done = SamplingParams(max_new_tokens=limit, temperature=1.0, ignore_eos=True, skip_special_tokens=False)
+        until_done.normalize(self.tokenizer)
+        request = Req(payload.request_id, "", array("q", ids), until_done, vocab_size=self.vocab_size)
+        request.tokenizer = self.tokenizer
+        return DuplexUnitRequestData(
+            req=request, input_ids=torch.tensor(ids), max_new_tokens=limit, stage_payload=payload, thinker_state=state,
+            unit_token_index=len(before), unit_embedding_spans=self._places(new, vectors, len(before)), unit_index=chunk.seq,
+        )
+
+    def _places(self, new: list[int], vectors: torch.Tensor, before: int) -> list[EmbeddingSpan]:
+        """The pictures and the sound go where the format has their slots, in the same order."""
+        spans, position, used = [], before, 0
+        for is_slot, run in groupby(new, lambda token: token in (self.view, self.audio)):
+            length = len(list(run))
+            if is_slot:
+                spans.append(EmbeddingSpan(start=position, end=position + length, input_embeds=vectors[used:used + length]))
+                used += length
+            position += length
+        if used != len(vectors):
+            raise ValueError(f"the unit has {used} slots for pictures and sound, but {len(vectors)} vectors came")
+        return spans
+
+    def plan_history_cut(self, identity: Any, request_data: DuplexUnitRequestData, history_length: int, history_capacity: int) -> Any:
+        state = self.states[identity]
+        units = len(state.unit_starts)
+        cut = super().plan_history_cut(identity, request_data, history_length, history_capacity)
+        if cut:
+            drop_oldest(state.history, units - len(state.unit_starts))
+        return cut
+
+    def stream(self, identity: Any, request_data: DuplexUnitRequestData, output: Any) -> Iterator[TimedChunk]:
+        state = self.states[identity]
+        while state.actions:
+            yield self._message(request_data, action=action_to_json(state.actions.pop(0)))
+
+    def flush(self, identity: Any, request_data: DuplexUnitRequestData) -> Iterator[TimedChunk]:
+        state = self.states[identity]
+        feed = state.feed
+        if list(request_data.req.output_ids) != feed.fed:
+            raise RuntimeError("the decoder did not go on from the tokens it was given")
+        state.history.generated(feed.writer.ids)
+        yield self._message(request_data, ids=feed.writer.ids, picked=feed.picked, problem=feed.writer.problem)
+
+    def _message(self, request_data: DuplexUnitRequestData, **told: Any) -> TimedChunk:
+        return TimedChunk("text", 0, 0, request_data.unit_index, told)
+
+    def result(self, identity: Any, request_data: DuplexUnitRequestData) -> Any:
+        state = self.states[identity]
+        state.unit_starts.append(request_data.session_history_length + request_data.unit_token_index)
+        state.prompt_length = len(request_data.req.origin_input_ids)
+        request_data.stage_payload.data = None
+        return request_data.stage_payload
+
+
+def pick(scores: torch.Tensor, states: list[State]) -> list[int]:
+    tokens = scores.argmax(-1)
+    for row, state in enumerate(states):
+        if how := state.sampling:
+            kept = filter_top_k_top_p(scores[row:row + 1] / how["temperature"], top_k=how["top_k"], top_p=how["top_p"])
+            tokens[row] = torch.multinomial(kept.softmax(-1), 1, generator=state.random)
+    return tokens.tolist()
+
+
+class Runner(MiniCPMOThinkerModelRunner):
+    def sample_next_token_ids(self, logits_output: Any, forward_batch: Any, schedule_batch: Any, requests: list[Any]) -> torch.Tensor:
+        scores, tokens = logits_output.next_token_logits, []
+        for request, token in zip(requests, pick(scores, [request.data.thinker_state for request in requests]), strict=True):
+            feed = request.data.thinker_state.feed
+            tokens.append(feed.take(token))
+            if feed.writer.done:
+                request.data.req.request_finish(FINISH_MATCHED_TOKEN(tokens[-1]))
+        return torch.tensor(tokens, dtype=torch.long, device=scores.device)
+
+    def requested_capture_hidden_mode_prefill(self, schedule_batch: Any, requests: list[Any]) -> CaptureHiddenMode:
+        return CaptureHiddenMode.NULL
+
+    def requested_capture_hidden_mode_decode(self, schedule_batch: Any, requests: list[Any]) -> CaptureHiddenMode:
+        return CaptureHiddenMode.NULL
+
+    def post_process_outputs(self, result: Any, scheduler_output: Any, outputs: Any) -> None:
+        pass
+
+
+def merged(weights: Iterable[tuple[str, torch.Tensor]], lora: Path) -> Iterator[tuple[str, torch.Tensor]]:
+    """The weights with a LoRA added to them."""
+    config, parts = json.loads((lora / "adapter_config.json").read_text()), load_file(lora / "adapter_model.safetensors")
+    for name, weight in weights:
+        layer = f"base_model.model.{name.removeprefix('llm.').removesuffix('.weight')}"
+        if f"{layer}.lora_A.weight" in parts:
+            down, up = (parts.pop(f"{layer}.lora_{part}.weight").float() for part in "AB")
+            weight = (weight.float() + up @ down * (config["lora_alpha"] / config["r"])).to(weight.dtype)
+        yield name, weight
+    if parts:
+        raise ValueError(f"the LoRA changes {len(parts)} weights that the model doesn't have")
+
+
+class Decoder(sglang_thinker.MiniCPMOThinkerForCausalLM):
+    lora: Path | None = None
+
+    def load_weights(self, weights: Iterable[tuple[str, torch.Tensor]]) -> None:
+        super().load_weights(merged(weights, self.lora) if self.lora else weights)
+
+
+class Builder(MiniCPMOThinkerEngineBuilder):
+    def __init__(self, *, window: MiniCPMODuplexWindow, settings: Settings, lora: Path | None):
+        super().__init__(window=window)
+        self.settings, self.lora = settings, lora
+
+    def generation_defaults(self, *, dtype: str) -> dict[str, Any]:
+        return super().generation_defaults(dtype=dtype) | {"enable_return_hidden_states": False}
+
+    def pre_infra_setup(self, checkpoint_dir: str) -> None:
+        super().pre_infra_setup(checkpoint_dir)
+        Decoder.lora = self.lora
+        # SGLang-Omni looks its own class up under this name while it starts, whatever SGLang's registry says.
+        sglang_thinker.MiniCPMOThinkerForCausalLM = Decoder
+
+    def make_model_runner(self, model_worker: Any, output_proc: Any) -> Runner:
+        return Runner(model_worker, output_proc)
+
+    def validate_after_model_setup(self, model: Any, server_args: Any) -> None:
+        super().validate_after_model_setup(model, server_args)
+        if not isinstance(model, Decoder):
+            raise RuntimeError("SGLang-Omni has loaded its own decoder, without the LoRA")
+
+    def make_adapters(self, model: Any) -> tuple[None, None]:
+        self.adapter = Adapter(
+            self.tokenizer, model.config.vocab_size, window=self.window, rotary_embedding=model.model.layers[0].self_attn.rotary_emb,
+            random_seed=0, is_draft_enabled=False, settings=self.settings,
+        )
+        return None, None
+
+    def build_runtime(self, **parts: Any) -> Any:
+        check_window_kv_cache(self.window, parts["token_to_kv_pool_allocator"].get_kvcache())
+        return SGLangGenerationEngineBuilder.build_runtime(self, **parts | {"output_proc": SGLangOutputProcessor()})
+
+
+def create_perception(model_path: str, *, gpu_id: int, **options: Any) -> Any:
+    native_stages.PerceptionHooks = Perception
+    return native_stages.create_perception_scheduler(model_path, gpu_id=gpu_id, **options)
+
+
+def create_decoder(model_path: str, *, gpu_id: int, total_gpu_memory_fraction: float, settings: dict[str, Any], lora: str | None, **options: Any) -> Any:
+    native_stages.MiniCPMOThinkerEngineBuilder = partial(Builder, settings=Settings(**settings), lora=lora and Path(lora))
+    return native_stages.create_thinker_scheduler(model_path, gpu_id=gpu_id, total_gpu_memory_fraction=total_gpu_memory_fraction, **options)
+
+
+class Pipeline(MiniCPMODuplexPipelineConfig):
+    settings: dict[str, Any]
+    lora: str | None
+
+    def stage_factory_kwargs(self, stage_name: str) -> dict[str, Any]:
+        kwargs = super().stage_factory_kwargs(stage_name)
+        if stage_name == "thinker":
+            context = self.stage_named(stage_name).engine.context_length
+            kwargs |= {"settings": self.settings, "lora": self.lora, "kv_cache_tokens": (self.max_sessions + 1) * context}
+        return kwargs
+
+
+def pipeline(weights: str | Path, settings: Settings, lora: Path | None, sessions: int, window: tuple[int, int] | None) -> Pipeline:
+    if version("sglang-omni") != ENGINE:
+        raise RuntimeError(f"this needs SGLang-Omni {ENGINE}, because it replaces parts of it")
+    if settings.unit_seconds != 1:
+        raise ValueError("SGLang-Omni only takes units of one second")
+    perception, decoder, *_ = stages()
+    perception.factory_path, decoder.factory_path = f"{__name__}.create_perception", f"{__name__}.create_decoder"
+    decoder.next, decoder.terminal, decoder.gpu_memory_fraction = None, True, 0.85
+    context = min(settings.context, window[0] + ROOM) if window else settings.context
+    decoder.engine = EngineArgs(**decoder.engine.model_dump(exclude_unset=True), context_length=context, enable_fp32_lm_head=True)
+    marks = {"basic_window_high_tokens": window[0], "basic_window_low_tokens": window[1]} if window else {"sliding_window_mode": "off"}
+    return Pipeline(
+        model_path=str(weights), max_sessions=sessions, mps="off", window=MiniCPMODuplexWindow(**marks), stages=[perception, decoder],
+        settings=asdict(settings), lora=lora and str(lora),
+    )
