@@ -67,6 +67,16 @@ def test_an_answered_task_starts_with_the_correct_files():
     assert examiner.answered(before, found) == after
 
 
+def test_the_document_has_the_keyboard_when_it_is_saved():
+    def python(code):
+        return [{"type": "sleep", "parameters": {"seconds": 0.5}}, {"type": "execute", "parameters": {"command": ["python", "-c", f"import pyautogui; {code}"]}}]
+
+    for save in ("pyautogui.hotkey('ctrl', 's');", 'pyautogui.hotkey("ctrl", "s"); time.sleep(0.5);'):
+        assert examiner.focused(python(save)) == python(f"pyautogui.hotkey('ctrl', 'f6'); {save}")
+    other = python("pyautogui.hotkey('ctrl', 'alt', 't');")
+    assert examiner.focused(other) == other
+
+
 @container
 @needs_copies
 def test_an_untouched_task_fails_and_a_known_answer_passes(tmp_path):
