@@ -277,7 +277,10 @@ With the whole base model in float32, both ways made the same choice at all 4,39
 | Calls to other tools | `<\|delegate\|>` | No | One model does the work. They can be added later |
 | Thinking | Trained in one phase, later an empty block written for the model | Optional in every unit, never written for the model | There is room to think when it helps and no cost when it doesn't |
 
-There is also one difference from the base model's own runtime, which never lets the model fall silent in the middle of a reply. Here it can, because that is what an interruption needs. [The program](#what-the-program-around-the-model-does) has to turn that rule off.
+There are also two differences from the base model's own live code:
+
+- **It never lets the model fall silent in the middle of a reply.** Here it can, because that is what an interruption needs. [The program](#what-the-program-around-the-model-does) has to turn that rule off.
+- **It writes no line break between two rows of tiles.** The base model's processor for complete requests does, and the model needs it: without training, it hit 72% of 1,000 targets in screenshots with the line break and 39% without.
 
 ## Using the module
 
