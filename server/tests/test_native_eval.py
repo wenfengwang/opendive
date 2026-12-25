@@ -188,7 +188,7 @@ def test_one_service_works_for_several_runs_at_once(tmp_path, monkeypatch):
     class Session(Scripted):
         def __init__(self, service, sampling):
             super().__init__(Reply(speech=f"{len(engines)}"))
-            assert (service, sampling) == ((tmp_path, None, 2), realtime.Sampling(0.5))
+            assert (service, sampling) == ((tmp_path, None, 2, False), realtime.Sampling(0.5))
             engines.append(self)
 
         def step(self, sound, screen=None, result=None, send=None):
@@ -196,7 +196,7 @@ def test_one_service_works_for_several_runs_at_once(tmp_path, monkeypatch):
                 both.wait()
             return super().step(sound, screen, result, send)
 
-    monkeypatch.setattr(realtime, "Service", lambda weights, checkpoint, sessions: (weights, checkpoint, sessions))
+    monkeypatch.setattr(realtime, "Service", lambda weights, checkpoint, sessions, read_ahead: (weights, checkpoint, sessions, read_ahead))
     monkeypatch.setattr(realtime, "Engine", Session)
     working = threading.Thread(target=model, args=(SimpleNamespace(weights=tmp_path, checkpoint=None, realtime=True, temperature=0.5, sockets=addresses),))
     waiting = [threading.Thread(target=lambda address=address: remotes.update({address: Remote(address)})) for address in addresses]
