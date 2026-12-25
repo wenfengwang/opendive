@@ -23,10 +23,10 @@ def first_choice(scores: Any) -> int:
 
 @dataclass(frozen=True)
 class Step:
-    """What the model wrote in one unit. picked also has what the Writer took out again, and problem says why."""
+    """What the model wrote in one unit. wrote also has what the Writer took out again, and problem says why."""
 
     reply: Reply
-    picked: tuple[int, ...]
+    wrote: str
     problem: str | None
 
 
@@ -56,7 +56,7 @@ class Engine:
         written = self.history.generated(writer.ids)
         self.stream.rewind(start)
         self.stream.feed([token for span in written for token in span.ids])
-        return Step(self.codec.read_reply(written[:-1]), tuple(picked), writer.problem)
+        return Step(self.codec.read_reply(written[:-1]), self.codec.text(picked), writer.problem)
 
 
 class Stream:

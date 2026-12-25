@@ -59,7 +59,7 @@ def test_a_live_session_has_the_tokens_of_training(engine, title):
     for unit, reply in EXAMPLES[title]:
         wants = engine.codec.show(engine.codec.encode_reply(reply))
         done = step(engine, wants, screen=SCREEN if unit.views else None, result=unit.result, send=lambda action: sent.append(action) or True)
-        assert (done.reply, done.problem) == (reply, None) and wants.startswith(engine.codec.text(done.picked))
+        assert (done.reply, done.problem) == (reply, None) and wants.startswith(done.wrote)
     assert engine.history.ids == write(engine.codec, EXAMPLES[title]).ids
     assert sent == [reply.action for _, reply in EXAMPLES[title] if reply.action]
 
@@ -92,7 +92,7 @@ def test_an_action_leaves_before_the_model_goes_on(engine):
 def test_what_is_taken_out_also_leaves_the_memory(engine, wants, kept, problem):
     prefix = engine.codec.text(engine.history.ids)
     done = step(engine, wants, send=lambda action: False)
-    assert engine.codec.text(done.picked) == wants and done.problem == problem
+    assert (done.wrote, done.problem) == (wants, problem)
     assert engine.codec.text(engine.stream.ids).removeprefix(prefix).endswith("<|audio|>" + kept + "</unit>")
 
 
