@@ -5,8 +5,8 @@ A Chinese keyword counts as said if the transcript contains it or characters tha
 pinyin. A homophone passes, but Mandarin "reset" (chóng zhì) misread as zhòng zhì and transcribed as "middle
 finger" (zhōng zhǐ) fails. An English keyword counts as said when the transcript has the same word. Keywords
 include those supplied by the caller and every interface word with a polyphonic character (pronounce.WORDS)
-in the text. Besides keywords, more than `max_error` of the text's words or characters missing or wrong
-(insertions such as fillers ignored) fails the check.
+in the text. Besides keywords, more than `max_error` of the text's words or syllables missing or wrong
+(insertions such as fillers ignored) fails the check. Numbers compare as digits and Mandarin by sound (compare.units).
 """
 
 import importlib.util
@@ -17,6 +17,7 @@ from dataclasses import asdict, dataclass
 import numpy as np
 
 from . import pronounce
+from .compare import units
 from .realism import align, normalize
 
 
@@ -70,8 +71,8 @@ def keywords_for(text: str, lang: str, extra: tuple[str, ...] = ()) -> tuple[str
 def verify(text: str, heard: str, lang: str, extra: tuple[str, ...] = (), max_error: float = 0.34) -> Check:
     words = keywords_for(text, lang, extra)
     missing = tuple(k for k in words if not said(k, heard, lang))
-    ref = normalize(text, lang)
-    ops = align(ref, normalize(heard, lang))
+    ref = units(text, lang)
+    ops = align(ref, units(heard, lang))
     error = sum(op in ("sub", "del") for op, _, _ in ops) / max(1, len(ref))
     return Check(passed=not missing and error <= max_error, heard=heard, keywords=words, missing=missing, error=round(error, 3))
 

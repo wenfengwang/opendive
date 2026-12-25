@@ -477,6 +477,46 @@ def test_keyword_check_accepts_homophones_and_rejects_misreadings():
     assert not babble.passed and babble.error > 0.34
 
 
+@pytest.mark.parametrize(
+    "lang, text, heard",
+    [
+        ("en", "Open order number ten forty-seven.", "Open order number 1047."),
+        ("en", "one thousand forty-seven", "1,047"),
+        ("en", "Push it to ten thirty.", "Push it to 10.30."),
+        ("en", "ten oh five", "10:05"),
+        ("en", "Star the Q four report.", "Star the Q4 report."),
+        ("en", "latte twenty twenty-six", "latte2026"),
+        ("en", "Use twenty-four hour time.", "Use 24-hour time."),
+        ("en", "two thousand and twenty-six", "2026"),
+        ("en", "five million two hundred thousand", "5,200,000"),
+        ("en", "the twenty-first of March", "the 21st of March"),
+        ("en", "nine and a half percent", "9½%"),
+        ("en", "a hundred dollars", "$100"),
+        ("zh", "改成二十四小时制。", "改成24小时制。"),
+        ("zh", "打开编号一零四七的订单。", "打开编号1047的订单。"),
+        ("zh", "把音量调到百分之三十左右。", "把音量调到30%左右。"),
+        ("zh", "一万两千零五", "12005"),
+        ("zh", "二百五", "250"),
+        ("zh", "十点三十", "10:30"),
+        ("zh", "停，别再加了。", "停,别在家了。"),
+    ],
+)
+def test_the_way_a_recognizer_writes_numbers_and_characters_is_no_fault(lang, text, heard):
+    from voices.check import verify
+
+    assert verify(text, heard, lang).error == 0
+
+
+@pytest.mark.parametrize(
+    "lang, text, heard",
+    [("en", "thirteen", "30"), ("en", "ten forty-seven", "10 17"), ("en", "one hundred and five", "150"), ("zh", "十三", "30"), ("zh", "上海", "上面")],
+)
+def test_another_number_or_sound_is_still_a_fault(lang, text, heard):
+    from voices.check import verify
+
+    assert verify(text, heard, lang).error > 0
+
+
 class SeedEngine(FakeEngine):
     stochastic = True
 
