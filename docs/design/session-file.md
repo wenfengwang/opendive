@@ -148,6 +148,8 @@ It names the file and line of every session that
 
 If nothing is wrong, it counts the sessions, languages, actions and sources in each list and adds up their length.
 
+It then tries to guess in each unit whether the model should wait, act or finish, from one simple cue at a time: how loud the sound is, how large the screen is, the number of actions so far, or the time since the start or the last screen, result or action. It names every cue that does clearly better than always giving the most common answer. Such a cue often points to a hole in the data. For example, if every second in which to wait is completely silent, a model can learn to react to noise and not to words.
+
 Turn a session into tokens:
 
 ```python

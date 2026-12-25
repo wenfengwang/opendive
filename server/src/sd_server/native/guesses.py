@@ -1,0 +1,79 @@
+"""Finds simple cues that give the right answer away, such as silence in every unit in which to wait. A model may learn the cue and not the task."""
+
+from bisect import bisect_right
+from collections import Counter, defaultdict
+from collections.abc import Iterable, Iterator
+from functools import cache
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+
+from .format import Status
+from .session_file import Session, read_audio
+
+STEPS = (0, 1, 2, 3, 4, 6, 10, 20)
+ENOUGH = 20
+CLEARLY = 0.03
+
+
+def _bin(number: int | None) -> str:
+    if number is None:
+        return "none yet"
+    k = bisect_right(STEPS, number)
+    if k == len(STEPS):
+        return f"{STEPS[-1]} or more"
+    return str(STEPS[k - 1]) if STEPS[k] - STEPS[k - 1] == 1 else f"{STEPS[k - 1]} to {STEPS[k] - 1}"
+
+
+def _loudness(sound: np.ndarray) -> str:
+    power = float(np.square(sound).mean())
+    return f"about {6 * round(10 * np.log10(power) / 6)} dB" if power else "silent"
+
+
+@cache
+def _size(picture: Path) -> str:
+    with Image.open(picture) as image:
+        return "{} x {}".format(*image.size)
+
+
+def learned_units(session: Session, folder: Path) -> Iterator[tuple[str, dict[str, str], str]]:
+    """The situation in each unit that is learned, the simple cues in it, and the right answer."""
+    screen, actions, finished, last = None, 0, False, dict.fromkeys(("screen", "result", "action"))
+    for k, (unit, sound) in enumerate(zip(session.units, read_audio(session, folder))):
+        action, new = unit.reply.action, unit.screen not in (None, screen)
+        screen = unit.screen or screen
+        if unit.result:
+            last["result"] = k
+        if unit.learn:
+            yield (
+                "before the first action" if not actions else "after a finish" if finished else f"during a task, {'with a' if new else 'without a'} new screen",
+                {"loudness": _loudness(sound), "size of the screen": _size(folder / screen), "time since the start": _bin(k), "number of actions so far": _bin(actions)}
+                | {f"time since the last {what}": _bin(None if at is None else k - at) for what, at in last.items()},
+                "wait" if action is None else "finish" if isinstance(action, Status) else "act",
+            )
+        if new:
+            last["screen"] = k
+        if action:
+            last["action"], actions, finished = k, actions + 1, isinstance(action, Status)
+
+
+def report(sessions: Iterable[Session], folder: Path) -> str:
+    """The answers in each situation, and every cue that leads to a clearly better guess than always giving the most common one."""
+    tables: dict[str, dict[str, dict[str, Counter]]] = defaultdict(lambda: defaultdict(lambda: defaultdict(Counter)))
+    for session in sessions:
+        for situation, cues, answer in learned_units(session, folder):
+            for cue, value in {"": "", **cues}.items():
+                tables[situation][cue][value][answer] += 1
+    lines = []
+    for situation, cues in tables.items():
+        answers = cues.pop("")[""]
+        units, (usual, right) = answers.total(), answers.most_common(1)[0]
+        lines.append(f"{situation}: {units} units, " + ", ".join(f"{answer} {n / units:.0%}" for answer, n in answers.most_common()))
+        for cue, values in cues.items():
+            better = {value: counts for value, counts in values.items() if counts.total() >= ENOUGH and max(counts.values()) > counts[usual]}
+            gain = sum(max(counts.values()) - counts[usual] for counts in better.values())
+            if gain >= CLEARLY * units:
+                told = ", ".join(f"{value}: {counts.most_common(1)[0][0]} {max(counts.values()) / counts.total():.0%}" for value, counts in better.items())
+                lines.append(f"  the {cue} alone raises a guess from {right / units:.0%} to {(right + gain) / units:.0%} ({told})")
+    return "\n".join(lines)

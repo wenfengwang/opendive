@@ -286,11 +286,13 @@ def main() -> None:
 
     from transformers import PreTrainedTokenizerFast
 
+    from .guesses import report
+
     problems = check(args.lists, Codec(PreTrainedTokenizerFast(tokenizer_file=str(args.tokenizer))))
     if problems:
         sys.exit("\n".join([*problems[:50], f"{len(problems)} problems"]))
     for path in args.lists:
-        print(f"{path}\n{summary(read(path))}")
+        print(f"{path}\n{summary(read(path))}\n{report(read(path), path.parent)}")
 
 
 if __name__ == "__main__":
