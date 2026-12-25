@@ -58,6 +58,7 @@ This is the desktop of Ubuntu 22.04 with its dock, file manager, text editor, te
 - `observe().state` holds only the titles of the open windows. What was done is in the files, and [`osworld`](../osworld/README.md) shows one way to check them.
 - There is no systemd in the container. What needs a system service, such as the menu for the network, does nothing.
 - One desktop with one application open holds 13 inotify instances, with which programs watch files. All desktops of an account share `fs.inotify.max_user_instances`, and Linux sets it to 128. With `sudo sysctl fs.inotify.max_user_instances=8192` hundreds fit. When none are left, a start fails and says so.
+- About one start in 1,000 fails with `no icons on the desktop` or `GNOME Shell ended`. Start the desktop again.
 
 ## Commands
 
@@ -177,10 +178,13 @@ Ubuntu desktops with a spreadsheet open, on 40 CPU threads. "In use" means one a
 
 | Desktops at once | 12 | 24 | 48 |
 | --- | --- | --- | --- |
-| Starts that worked | 120 of 120 | 96 of 96 | 96 of 96 |
-| Time to start, median and longest | 2.1 and 2.6 s | 2.4 and 4.4 s | 3.6 and 6.1 s |
-| CPU cores for one desktop, left alone and in use | 0.05 and 0.09 | 0.07 and 0.11 | 0.08 and 0.13 |
-| Memory for one desktop, median and most | 532 and 535 MB | 528 and 535 MB | 501 and 533 MB |
+| Starts that worked | 999 of 1,000 | 2,000 of 2,000 | 96 of 96 |
+| Time to start, median and longest | 2.4 and 3.1 s | 3.0 and 4.2 s | 3.6 and 6.5 s |
+| Time for a screenshot, median and longest | 10 and 24 ms | 16 and 73 ms | 29 and 251 ms |
+| CPU cores for one desktop, left alone and in use | 0.23 and 0.28 | 0.26 and 0.40 | 0.41 and 0.51 |
+| Memory for one desktop, median and most | 567 and 568 MB | 567 and 569 MB | 565 and 572 MB |
+
+To notice every change, a desktop copies its whole screen up to 100 times a second, 8 MB each time. That takes most of its CPU time, and it is why screenshots take longer when many desktops run.
 
 ## Run the tests
 
