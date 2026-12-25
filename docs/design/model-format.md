@@ -304,7 +304,7 @@ history.generated(token_ids)
 ```
 
 - **Data** is a list of `Unit` and `Reply` pairs, stored in [session files](session-file.md). Don't store tokens or write them by hand.
-- **Training** calls `answer` and reads `history.ids` and `history.labels`. Each span names its part, so the loss can be split: `listen` is waiting, the first token of `action` is the start of an action, and `speech` is speech. `codec.read_action` tells a click from typing.
+- **Training** calls `answer` and reads `history.ids` and `history.labels`. With `answer(reply, learn=False)` a reply is part of the history but not learned. Each span names its part, so the loss can be split: `listen` is waiting, the first token of `action` is the start of an action, and `speech` is speech. `codec.read_action` tells a click from typing.
 - **Serving** feeds the spans that `observe` returns and hands every token the model picks to a `Writer`. The `Writer` sends the action, keeps the output within the grammar, and says when the unit is complete. Its `ids` go to `generated`. `to_commands` and `to_result` translate for the desktop.
 - **Both of them** first ask `history.fits(unit)`. If the answer is no, `history.shorten()` takes the old screens out, and the whole history has to go through the model again. `history.without_old_screens()` tells a server ahead of time what will be left.
 - **[`stream.py`](../../server/src/sd_server/native/stream.py)** does this with the base model's own encoders and decoder. Other engines are compared with it. The [evaluation](../../server/README.md#tasks-for-a-trained-model) runs on it and gets each `Reply` from `codec.read_reply`.

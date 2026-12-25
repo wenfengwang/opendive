@@ -1,7 +1,7 @@
 """Sheets tasks."""
 
 from ..tasks import Action, Click, Key, Obs, Type, norm
-from .core import A, Goal, L, S, V, answer, fill, focus, in_app, scroll, spec
+from .core import A, Goal, L, S, V, answer, data, fill, focus, in_app, scroll, spec
 
 
 def SS(o: Obs) -> dict:
@@ -181,7 +181,7 @@ def _(lg: L):
                 return [Click((f"sheet.tab_{fresh[-1]}",), 2), Click((f"sheet.tab_menu_{fresh[-1]}",))]
             return [Click((f"sheet.tab_{fresh[-1]}",))]
 
-        return Goal(lambda o: want in SS(o)["sheets"], in_app("sheet", step))
+        return Goal(lambda o: sorted(SS(o)["sheets"]) == sorted((lg("Budget", "预算"), lg("Team", "团队"), want)), in_app("sheet", step))
 
     return dict(app="sheet", say=lg("Add a new sheet called Forecast.", "新建一个工作表，名字叫预测。"), goal=named(lg("Forecast", "预测")),
                 variants=[V(lg, "plan", "Call it Plan instead.", "改叫计划。", named(lg("Plan", "计划"))), V(lg, "q2", "Name it Q2 Forecast.", "叫二季度预测。", named(lg("Q2 Forecast", "二季度预测")))],
@@ -320,9 +320,12 @@ def _(lg: L):
     k = asks(lg)
     b = lg("Budget", "预算")
 
-    def removed(label: str, row: int) -> Goal:
-        def ok(o: Obs) -> bool:
-            return not any(norm(str(c["v"])) == norm(label) for ref, c in SS(o)["cells"][b].items() if ref.startswith("A"))
+    def removed(row: int) -> Goal:
+        def held(cells: dict[str, str]) -> dict[str, str]:
+            return {ref: "a formula" if raw.startswith("=") else raw for ref, raw in cells.items() if raw}
+
+        cells = data("sheet", lg.lang)["sheets"][0]["cells"]
+        want = held({f"{ref[0]}{n - (n > row)}": raw for ref, raw in cells.items() if (n := int(ref[1:])) != row})
 
         def step(o: Obs) -> list[Action]:
             nav = tab(o, b)
@@ -333,11 +336,11 @@ def _(lg: L):
                 return [Key(("escape",))] if s.get("menu") else [Click((f"sheet.row_{row}",))]
             return menu_item(o, "edit", "m_delete_row")
 
-        return Goal(ok, in_app("sheet", step))
+        return Goal(lambda o: held({ref: c["raw"] for ref, c in SS(o)["cells"][b].items()}) == want, in_app("sheet", step))
 
-    return dict(app="sheet", say=lg("Delete the office supplies row.", "把办公用品那一行删掉。"), goal=removed(lg("Office supplies", "办公用品"), 7),
-                variants=[V(lg, "training", "No, delete the training row.", "不对，删培训那一行。", removed(lg("Training", "培训"), 8)),
-                          V(lg, "travel", "Delete travel instead.", "改成删差旅。", removed(lg("Travel", "差旅"), 6))],
+    return dict(app="sheet", say=lg("Delete the office supplies row.", "把办公用品那一行删掉。"), goal=removed(7),
+                variants=[V(lg, "training", "No, delete the training row.", "不对，删培训那一行。", removed(8)),
+                          V(lg, "travel", "Delete travel instead.", "改成删差旅。", removed(6))],
                 asks=[A(lg, "How much did office supplies cost in March?", "三月份办公用品花了多少？", ("410",), ("410",), "row 7 of the Budget sheet", "预算表第7行", lambda o: SS(o)["sheet"] == b), k["software"]])
 
 

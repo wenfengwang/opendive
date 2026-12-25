@@ -45,7 +45,7 @@ def test_a_long_session_learns_every_token_once_and_from_the_history_of_serving(
     stretches = list(write_session(session, EXAMPLES, codec, views))
     learned = [(tuple(t for span in spans for t in span.ids)[:k], label) for spans, labels in stretches for k, label in enumerate(labels) if label != IGNORE]
     history, served = History(codec, codec.prefix()), []
-    for unit, reply in replay(session, EXAMPLES, codec.settings, views):
+    for unit, reply, _ in replay(session, EXAMPLES, codec.settings, views):
         if not history.fits(unit):
             history.shorten()
         history.observe(unit)
@@ -105,6 +105,7 @@ def test_a_batch_has_each_picture_once_and_learns_from_the_position_before():
     assert made["mel"].shape == (3, 80, 104) and made["seconds"] == [2, 1]
     learned = zip(made["rows"], made["columns"], made["targets"], made["groups"], strict=True)
     assert [tuple(map(int, token)) for token in learned] == [(0, 1, 7, 1), (0, 2, 8, 2), (1, 0, 6, 5)]
+    assert batch([Example(0, [5], [IGNORE], [0], [wide], sound)])["rows"].tolist() == []
 
 
 def test_a_run_goes_on_only_with_the_same_settings(tmp_path):

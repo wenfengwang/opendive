@@ -37,12 +37,12 @@ def write_session(session: Session, folder: Path, codec: Codec, views: Views) ->
     A session that outgrows the context gives several of these, one for each stretch that serving would answer without reading its history again.
     """
     history = History(codec, codec.prefix())
-    for unit, reply in replay(session, folder, codec.settings, views):
+    for unit, reply, learn in replay(session, folder, codec.settings, views):
         if not history.fits(unit):
             yield history.spans, history.labels
             history.shorten()
         history.observe(unit)
-        history.answer(reply)
+        history.answer(reply, learn)
     yield history.spans, history.labels
 
 
@@ -122,7 +122,7 @@ def batch(examples: Sequence[Example]) -> dict[str, Any]:
         row[:len(example.ids)] = example.ids
     learned = [(row, column - 1, label, example.groups[column])
                for row, example in enumerate(examples) for column, label in enumerate(example.labels) if label != IGNORE]
-    rows, columns, targets, kinds = np.array(learned).T
+    rows, columns, targets, kinds = np.array(learned, np.int64).reshape(-1, 4).T
     return {
         "sessions": [example.session for example in examples], "ids": ids,
         "patches": patches, "sizes": sizes, "views": np.array([number[id(view)] for example in examples for view in example.views]),

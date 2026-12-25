@@ -1,0 +1,285 @@
+import io
+import json
+import struct
+import tarfile
+import zipfile
+
+import pytest
+
+from public_data import boxes, counts, overlap, remote, rules, sample, score, tasks
+from public_data.actions import Unreadable, key_name, label, read_actions
+
+
+def step(*actions, image="a.png", after="b.png", still=False):
+    return {"image": image, "after": after, "still": still, "actions": list(actions) or None}
+
+
+def click(x=0.5, y=0.5, **more):
+    return {"kind": "click", "at": [x, y], "button": "left", "count": 1, **more}
+
+
+def keys(*names, times=1):
+    return {"kind": "keys", "keys": list(names), "times": times}
+
+
+def typing(text):
+    return {"kind": "type", "text": text}
+
+
+def task(name="t", steps=(), **more):
+    return {"id": name, "origin": "zenodo10k", "system": "Ubuntu", "goal": "Do it", "apps": [], "size": [1, 1], "store": 0, "steps": list(steps)} | more
+
+
+def recorded(name="t", steps=(), **more):
+    return task(name, steps, origin="annotators", repeat=False, complaint=False, private=False) | more
+
+
+@pytest.mark.parametrize(("code", "want"), [
+    ("pyautogui.click(x=960, y=540)", [click()]),
+    ("import pyautogui\npyautogui.moveTo(480, 270)\npyautogui.dragTo(960, 540)", [{"kind": "drag", "from": [0.25, 0.25], "to": [0.5, 0.5], "button": "left"}]),
+    ("pyautogui.mouseDown(480, 270)\npyautogui.mouseUp(480, 270)", [click(0.25, 0.25)]),
+    ("pyautogui.keyDown('shift')\npyautogui.click(960, 540)\npyautogui.keyUp('shift')", [click(hold=["shift"])]),
+    ("pyautogui.scroll(-3)", [{"kind": "scroll", "at": None, "dx": 0, "dy": 3}]),
+    ("pyautogui.hotkey('Ctrl', 'C')", [keys("ctrl", "c")]),
+    ("pyautogui.write('a')\npyautogui.press('enter', presses=2)", [typing("a"), keys("enter", times=2)]),
+    (r"pyautogui.write('\ud83d\ude00')", [typing("\U0001f600")]),
+    ("pyautogui.write('')", [{"kind": "wait"}]),
+    ("computer.terminate(status='success')", [{"kind": "finish", "status": "success"}]),
+])
+def test_recorded_code_becomes_plain_actions(code, want):
+    assert read_actions(code, (1920, 1080)) == want
+
+
+@pytest.mark.parametrize("code", ["__import__('os').system('ls')", "pyautogui.click(x=f())", "os.remove('a')", "pyautogui.dragTo(1, 1)", "pyautogui.keyDown('ctrl')"])
+def test_code_that_is_not_a_plain_action_is_refused(code):
+    with pytest.raises(Unreadable):
+        read_actions(code)
+
+
+def test_key_names_follow_the_system():
+    assert [key_name("delete", system) for system in ("Darwin", "Windows")] == ["backspace", "delete"]
+    assert [key_name("cmd", system) for system in ("Darwin", "Windows")] == ["cmd", None]
+    assert key_name("return", "Ubuntu") == "enter" and key_name("unknown (190)", "Windows") == "." and key_name("grave", "Ubuntu") is None
+
+
+def test_procua_steps_get_the_screen_before_the_action():
+    def action(number, code):
+        return {"screenshot": f"screens/0-{number}.png", "action_generation": {"code": code, "action": "say"}}
+
+    record = {
+        "goal": "g", "metadata": {"screen_size": "100x100", "osworld_setup": {"source": "zenodo10k", "id": "s", "snapshot": "libreoffice_impress"}},
+        "steps": [{"actions": [action(1, "pyautogui.click(50, 50)"), action(2, "pyautogui.press('esc')")]}, {"actions": [action(2, "DONE")]}],
+    }
+    images = {"0-0.png": [1, "x"], "0-1.png": [1, "y"], "0-2.png": [1, "y"]}
+    steps = tasks.procua_task({"folder": "f", "record": record, "images": images}, 3)["steps"]
+    assert [(one["image"], one["after"], one["still"]) for one in steps] == [
+        ("f/0-0.png", "f/0-1.png", False), ("f/0-1.png", "f/0-2.png", True), ("f/0-2.png", None, False)]
+
+
+def test_procua_rules():
+    def reasons(*steps):
+        return rules.procua_steps(task(steps=steps))
+
+    assert reasons(step(click()), step(typing("a")), step(keys("return"))) == [None, None, None]
+    assert reasons(step(), step(typing("a"))) == ["unreadable", "typed after an unknown key"]
+    assert reasons(step(keys("ctrl", "grave")), step({"kind": "wait"}), step(typing("a")), step(typing("b"))) == [
+        "unknown key", "wait", "typed after an unknown key", None]
+    assert reasons(step(click(), still=True), step(keys("ctrl", "c"), still=True)) == ["nothing changed on the screen", None]
+    assert reasons(step(typing("caf\u00e9")), step(click(hold=["shift"])), step(typing("a"), keys("enter"))) == [
+        "text that pyautogui cannot type", "key held during the action", "several actions"]
+    assert reasons(step({"kind": "drag", "from": [0, 0], "to": [1, 1]}), step({"kind": "finish", "status": "success"})) == ["drag", "finish"]
+    assert rules.procua_task(task(origin="osworld", steps=[step(click())])) == "built from an OSWorld task"
+    assert rules.procua_task(task(origin=None)) == "no recorded start" and rules.procua_task(task()) == "no steps"
+
+
+def test_agentnet_tasks_that_are_left_out():
+    fine = [step(click())]
+    assert rules.agentnet_task(recorded("a", fine), 0.69, 0.19) is None
+    assert "meaning" in rules.agentnet_task(recorded("a", fine), 0.7, 0) and "rare words" in rules.agentnet_task(recorded("a", fine), 0, 0.2)
+    assert "period" in rules.agentnet_task(recorded("20241217000000_x", fine, system="Windows"), 0, 0)
+    assert rules.agentnet_task(recorded("20241216235959_x", fine, system="Windows"), 0, 0) is None
+    assert "note" in rules.agentnet_task(recorded("a", fine, complaint=True), 0, 0)
+    assert "edge" in rules.agentnet_task(recorded("a", [step(click(1.0, 0.3)), *fine * 4]), 0, 0)
+    assert rules.agentnet_task(recorded("a", [step(click(1.0, 0.3)), *fine * 5]), 0, 0) is None
+    assert rules.agentnet_task(recorded("a", fine), 0, 0, {"a"}) == rules.JUDGED and rules.agentnet_task(recorded("a", fine), 0, 0, {"b"}) is None
+
+
+def test_judged_tasks_are_not_used_for_training(tmp_path, monkeypatch):
+    monkeypatch.setattr(rules, "LISTS", tmp_path)
+    monkeypatch.setattr(rules, "load", lambda root: iter([recorded(name, [step(click())]) for name in "abc"]))
+    (tmp_path / "agentnet_verdicts.jsonl").write_text('{"n": 1, "task": "a"}\n')
+    (tmp_path / "procua_verdicts.jsonl").write_text('{"n": 1, "task": "c"}\n')
+    assert rules.judged_ids() == {"a"}
+    (tmp_path / "agentnet_left_out.tsv").write_text(f"id\treason\tscore\na\t{rules.JUDGED}\t0\nb\tanother reason\t0\n")
+    assert [task["id"] for task, _ in rules.kept("agentnet", tmp_path)] == ["c"]
+    assert [task["id"] for task, _ in rules.kept("agentnet", tmp_path, judged=True)] == ["a", "c"]
+
+
+def test_agentnet_steps_that_are_not_learned():
+    windows = recorded(system="Windows", goal="Search for zhang hongwei", steps=[
+        step(keys("ctrl", "s")), step(keys("ctrl", "shift", "s")), *[step(keys("ctrl", "v"))] * 60, step(keys("ctrl", "shift", "v"))])
+    doubtful = rules.shift_lost([windows, recorded(system="Ubuntu", steps=windows["steps"])])
+    assert doubtful == {("Windows", frozenset({"ctrl", "s"}))}
+
+    def reason(*actions):
+        return rules.agentnet_step(step(*actions), windows, doubtful)
+
+    assert reason(keys("ctrl", "s")) == "shortcut that may lack Shift" and reason(keys("ctrl", "v")) is None and reason(keys("ctrl", "shift", "s")) is None
+    assert reason(keys("cmd", "c")) == reason(keys("ctrl", "cv")) == "unknown key"
+    assert reason(click(0.5, 0)) == "point on the edge of the screen" and reason({"kind": "wait"}) == "wait" and reason() == "unreadable"
+    assert reason(keys("down", times=3)) == reason(click(), click()) == "several actions"
+    scroll = {"kind": "scroll", "at": [0.5, 0.5], "dx": 0, "dy": 3}
+    assert "unknown unit" in reason(scroll) and rules.agentnet_step(step(scroll), recorded(), doubtful) is None
+    assert reason(typing("jiqi xuexi1")) == "letters typed into a Chinese input method"
+    assert reason(typing("zhang hongwei")) is None and reason(typing("quarterly report")) is None and reason(typing("Jiqi xuexi")) is None
+
+
+def numbered(count):
+    steps = [step(click(0.1 * at, 0.5), image=f"{at}.png") for at in range(1, 9)]
+    steps += [step({"kind": "drag", "from": [0.1, 0.1], "to": [0.9, 0.9], "button": "left"}), step({"kind": "scroll", "at": None, "dx": 0, "dy": 3}), step(keys("ctrl", "c"))]
+    return [task(f"t{number}", steps) for number in range(count)]
+
+
+def test_the_same_seed_draws_the_same_sample():
+    many = numbered(400)
+    drawn, whole = sample.draw(many, 1)
+    assert (drawn, whole) == sample.draw(reversed(many), 1) != sample.draw(many, 2)
+    assert len({name for name, _, _ in drawn}) == len(drawn) and len(whole) == sample.WHOLE
+    assert [why for _, _, why in drawn].count("random") == sample.RANDOM
+    left_out = [task("o", numbered(1)[0]["steps"], origin="osworld"), recorded("p", numbered(1)[0]["steps"], private=True)]
+    assert sample.draw(left_out, 1) == ([], [])
+
+
+def test_planted_errors_come_from_the_same_task():
+    one = numbered(1)[0]
+    moved = sample.plant(one, 0, "planted point", 1)["actions"][0]
+    assert abs(moved["at"][0] - 0.1) > 0.05 or abs(moved["at"][1] - 0.5) > 0.05
+    assert sample.plant(one, 0, "planted step", 1)["actions"] != one["steps"][0]["actions"]
+
+
+def test_the_second_sample_takes_kept_shortcuts_from_new_tasks(tmp_path, monkeypatch):
+    many = [(recorded(f"t{number}", [step(keys("ctrl", "c")), step(keys("ctrl", "s")), step(click())]), [None, "doubt", None]) for number in range(40)]
+    monkeypatch.setattr(rules, "kept", lambda source, root, judged: iter(many))
+    (tmp_path / "items.jsonl").write_text('{"task": "t1"}\n')
+    (tmp_path / "whole.jsonl").write_text('{"id": "t2"}\n')
+    drawn = sample.draw_again(tmp_path, tmp_path, 1)
+    assert len(drawn) == sample.PER_TYPE == len({name for name, _, _ in drawn}) and {index for _, index, _ in drawn} == {0}
+    assert not {"t1", "t2"} & {name for name, _, _ in drawn}
+
+
+def element(text, box):
+    return {"instruction": text, "bbox": box}
+
+
+def test_boxes_must_fit_their_text_and_name_one_place():
+    screen = [
+        element("Save", [0.1, 0.1, 0.2, 0.13]), element("Save as", [0.1, 0.2, 0.2, 0.23]), element("Export everything", [0.3, 0.3, 0.31, 0.4]),
+        element("Close", [0.5, 0.5, 0.6, 0.53]), element("Print", [0.1, 0.5, 0.2, 0.53]), element("Print", [0.1, 0.7, 0.2, 0.73]), element("42", [0.8, 0.8, 0.9, 0.83]),
+    ]
+    assert {text for text, _ in boxes.usable(screen)} == {"Save", "Save as", "Export everything", "Close"}
+    assert {text for text, _ in boxes.legible(screen)} == {"Save as", "Close"}
+    assert boxes.whole("window_12_sub3.png") == boxes.whole("window_12_sub1.png") == "window_12.png"
+
+
+def test_word_scores_find_the_closest_task():
+    tests = ["Enable the dark mode in Chrome", "Insert a pivot table in the sheet", "Rename the file"]
+    found = overlap.by_words(["Please insert a pivot table", "Book a flight"], tests)
+    assert found[0][1] == 1 and found[0][0] > 0.4 > found[1][0]
+
+
+@pytest.mark.parametrize(("text", "want"), [
+    ("Open the settings", "English"), ("Chrome", "Latin letters"), ("\u6253\u5f00 Chrome", "Chinese"), ("\u3053\u3053\u3092\u958b\u304f", "Japanese"), ("42", "no letters"),
+])
+def test_language_is_told_by_the_writing_system(text, want):
+    assert counts.language(text) == want
+
+
+def test_intervals_and_rates():
+    assert score.wilson(9, 100) == pytest.approx((0.048, 0.162), abs=0.001) and score.wilson(0, 0) == (0.0, 1.0)
+    assert score.rate(["right", "wrong step", "can't tell", "needless"], score.ERRORS).startswith("1/3 = 33.3%")
+
+
+def test_the_report_leaves_out_what_was_not_drawn():
+    rows = [{"why": "shortcut", "kinds": ["shortcut"], "verdict": verdict, "note": "", "not learned": None} for verdict in ("right", "wrong step")]
+    assert score.steps(rows)[0].startswith("[verdict] errors, shortcut, with the extra steps: 1/2") and len(score.steps(rows)) == 2
+
+
+def test_joined_verdicts_say_why_a_step_is_not_learned_but_quote_nothing(tmp_path, monkeypatch):
+    one = task("t1", [step(click()), step({"kind": "wait"})], goal="secret goal")
+    monkeypatch.setattr(rules, "kept", lambda source, root, judged: iter([(one, [None, "wait"])]))
+    item = {"n": 1, "task": "t1", "step": 1, "image": "a.png", "goal": "secret goal", "actions": [{"kind": "wait"}]}
+    (tmp_path / "items.jsonl").write_text(json.dumps(item) + "\n" + json.dumps(item | {"n": 2, "task": "gone"}) + "\n")
+    (tmp_path / "key.jsonl").write_text('{"n": 1, "why": "random"}\n{"n": 2, "why": "random"}\n')
+    (tmp_path / "verdicts.jsonl").write_text('{"n": 1, "verdict": "right", "note": ""}\n{"n": 2, "verdict": "wrong step", "note": ""}\n')
+    joined = score.join("procua", tmp_path, tmp_path, tmp_path / "verdicts.jsonl")
+    assert [row["not learned"] for row in joined] == ["wait", "task left out"] and "secret" not in json.dumps(joined)
+
+
+class Memory(remote.RemoteFile):
+    def __init__(self, parts):
+        self.parts, self.sizes = parts, [len(part) for part in parts]
+        self.starts, self.size = [sum(self.sizes[:at]) for at in range(len(parts))], sum(self.sizes)
+
+    def read(self, start, end):
+        return b"".join(self.parts)[start:end]
+
+
+def test_single_images_come_out_of_a_split_zip():
+    packed = io.BytesIO()
+    with zipfile.ZipFile(packed, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("images/a.png", b"first" * 50)
+        archive.writestr("images/b.png", b"second" * 50)
+    data = packed.getvalue()
+    second = data.index(b"PK\x03\x04", 1)
+    whole = Memory([data])
+    index = remote.zip_index(whole)
+    assert remote.zip_read(whole, index["images/b.png"]) == b"second" * 50
+
+    entry, end = data.index(b"PK\x01\x02", data.index(b"PK\x01\x02") + 1), data.index(b"PK\x05\x06")
+    split = bytearray(data)
+    struct.pack_into("<H", split, entry + 34, 1)
+    struct.pack_into("<L", split, entry + 42, 0)
+    struct.pack_into("<H", split, end + 6, 1)
+    struct.pack_into("<L", split, end + 16, data.index(b"PK\x01\x02") - second)
+    parts = Memory([bytes(split[:second]), bytes(split[second:])])
+    assert remote.zip_read(parts, remote.zip_index(parts)["images/b.png"]) == b"second" * 50
+
+    damaged = data.replace(b"PK\x01\x02", b"PK\x01\x02", 1)
+    offset, length, method, crc = index["images/a.png"]
+    with pytest.raises(ValueError, match="damaged"):
+        remote.zip_read(Memory([damaged]), (offset, length, method, crc ^ 1))
+
+
+def test_a_dropped_connection_continues_at_the_same_byte(monkeypatch):
+    data, calls = bytes(range(200)), []
+
+    class Response(io.BytesIO):
+        def readinto(self, buffer):
+            if len(calls) == 1 and self.tell() >= 50:
+                raise OSError("dropped")
+            return super().readinto(memoryview(buffer)[:50])
+
+    def open_range(url, start, end=None):
+        calls.append(start)
+        return Response(data[start:end]), len(data)
+
+    monkeypatch.setattr(remote, "open_range", open_range)
+    monkeypatch.setattr(remote.time, "sleep", lambda seconds: None)
+    assert io.BufferedReader(remote.RemoteStream("url")).read() == data and calls == [0, 50]
+
+
+def test_folders_come_out_of_a_tar_one_by_one():
+    packed = io.BytesIO()
+    with tarfile.open(fileobj=packed, mode="w") as archive:
+        for name in ("p/1/a", "p/1/b", "p/2/a"):
+            member = tarfile.TarInfo(name)
+            member.size = 1
+            archive.addfile(member, io.BytesIO(b"x"))
+    packed.seek(0)
+    assert [(folder, sorted(files)) for folder, files in remote.tar_folders(packed)] == [("p/1", ["a", "b"]), ("p/2", ["a"])]
+
+
+def test_files_stay_inside_their_folder(tmp_path):
+    with pytest.raises(ValueError):
+        remote.save(tmp_path / "out", "../a", b"x")
+    assert label(click()) == "click"

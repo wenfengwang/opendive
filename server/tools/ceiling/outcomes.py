@@ -1,6 +1,10 @@
 """Retrospective evidence only; never used by the policy, stop rule or scorer."""
 
+import math
+import statistics
 from collections import Counter
+
+from closed_loop.report import wilson
 
 
 def _deficits(case, view):
@@ -82,9 +86,17 @@ def diagnose(case, row):
                 post_done_errors=[e['step'] for e in errors if e['step'] in post], errors=errors, unlinked=unlinked)
 
 
-def full_summary(rows):
-    from native_eval.timing import rate
+def distribution(values):
+    xs = sorted(values)
+    return dict(n=len(xs), mean=statistics.fmean(xs) if xs else None,
+                **{f'p{p}': xs[math.ceil(len(xs) * p / 100) - 1] if xs else None for p in (50, 90, 95, 99)})
 
+
+def rate(k, n):
+    return dict(k=k, n=n, rate=k / n if n else None, ci95=wilson(k, n) if n else None)
+
+
+def full_summary(rows):
     known = [(r, r['outcome']) for r in rows if 'first_done_step' in r.get('outcome', {})]
     done = [(r, o) for r, o in known if o['first_done_step'] is not None]
     errors = [(r, o['errors'][0]) for r, o in known if o['errors']]
@@ -105,22 +117,3 @@ def full_summary(rows):
             repair_unlinked=sum(e.get('repair_linked') is False for _, e in acted),
             repaired=rate(len(repaired), len(errors)),
             repaired_and_success=rate(sum(r['success'] for r in repaired), len(errors))))
-
-
-def live_summary(rows):
-    from native_eval.timing import rate
-
-    flagged = unflagged_success = unknown = 0
-    for row in rows:
-        commands = [c for c in row.get('commands', []) if c.get('gate') is None and c.get('status') != 'skipped'
-                    and c.get('command', {}).get('type') != 'computer.finish']
-        if any(c.get('status') == 'succeeded' and c.get('grade') == 'wrong' and c.get('reason') == 'after_done' for c in commands):
-            flagged += 1
-        elif 'commands' not in row or any(c.get('status') != 'succeeded' or not c.get('grade')
-                                         or (c['grade'] == 'wrong' and not c.get('reason')) for c in commands):
-            unknown += 1
-        elif row['success']:
-            unflagged_success += 1
-    return dict(executed_wrong_after_done=rate(flagged, len(rows)),
-                success_without_recorded_wrong_after_done=rate(unflagged_success, len(rows)),
-                unknown_execution=unknown, recovery_unknown=len(rows))

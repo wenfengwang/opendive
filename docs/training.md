@@ -139,4 +139,4 @@ Two earlier experiments used other programs and formats: [LoRA with one view per
 
 ## What is missing
 
-- **Serving.** The [server](../server/README.md) still reads an earlier layout and can't load the result yet. The [evaluation](../server/README.md#tasks-for-a-trained-model) can, and lets it do tasks on a desktop.
+- **Use from the macOS app.** The [server](../server/README.md) doesn't run the result yet. For now it can do [tasks on isolated desktops](../server/README.md#tasks-for-a-trained-model).
