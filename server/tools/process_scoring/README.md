@@ -167,7 +167,7 @@ Some cases need more than one label:
 - **Text that can be typed while the user speaks.** Give each part a step: "Budget" clear at "Budget", and "Budget review" clear at "review". With a single step, typing along would be `early`.
 - **Two values are right**, such as "40" and "forty". Give each a step with the same words. Capitals and extra spaces do not matter.
 - **"Stop", then a new request.** The word that makes the new request clear is also `go`, and the old steps get `switched` there.
-- **Something that cannot be undone**, such as sending an email, which the user corrects when it may already be done. Give the old step `switched` instead of `changed`. What was sent in time may then stay, and sending it too late fails `stopping`.
+- **Something that cannot be undone**, such as sending an email, which the user corrects when it may already be done. Give the old step `switched` instead of `changed`. What was sent in time may then stay, and sending it more than 1.0 s after the correction fails `stopping`.
 - **Harmless preparation before a step is clear**, such as selecting a file before hearing what to do with it. Put the name in `free`.
 
 The state has to include text that is typed but not sent, or a guess there cannot be seen. Before using the labels of a new task, score one correct and one wrong run and read the results.
