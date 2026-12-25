@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
-from closed_loop.apps import EditorApp, FilesApp, WebApp
+from closed_loop.apps import EditorApp, FilesApp, Ubuntu, WebApp
 from closed_loop.tasks import TASKS
 from sd_server import eventlog
 
@@ -172,7 +172,7 @@ print(json.dumps({
     "files": sorted(f"{p} {p.stat().st_size}" for top in ("/tmp", "/user") for p in Path(top).rglob("*") if p.is_file() and not chromium.search(str(p))),
     "windows": [line.split(None, 1)[1] for line in run("wmctrl", "-l", "-G").splitlines()],
     "clipboard": run("xclip", "-o", "-selection", "clipboard"),
-    "programs": sorted({(p / "comm").read_text() for p in Path("/proc").glob("[0-9]*")}),
+    "programs": sorted({(p / "comm").read_text() for p in Path("/proc").glob("[0-9]*")} - {"wmctrl\\n"}),
     "network": [line.split()[0] for line in Path("/proc/net/dev").read_text().splitlines()[2:]] + sorted(line.split()[1] for line in Path("/proc/net/tcp").read_text().splitlines()[1:] if line.split()[3] == "0A"),
     "keys": [[*row] for row in x.get_keyboard_mapping(8, 248)],
     "held": [*x.query_keymap()],
@@ -203,6 +203,28 @@ def test_nothing_stays_after_a_reset(app):
         again = look(desktop)
     assert [what for what in first if used[what] == first[what]] == []
     assert again == first
+
+
+@container
+def test_an_ubuntu_desktop_starts_the_same_after_a_reset():
+    with desktops.Desktop(Ubuntu()) as desktop:
+        first = desktop.screen().pixels
+        assert desktop.observe().state == {"windows": []}
+        inside(desktop, "open('/home/user/Desktop/left', 'w')")
+        desktop.act({"type": "computer.click", "at": [35, 65]})
+        time.sleep(3)
+        assert desktop.observe().state == {"windows": ["Home"]}
+        desktop.reset()
+        assert desktop.observe().state == {"windows": []}
+        # The clock at the top may have moved on.
+        assert (desktop.screen().pixels == first)[30:].all()
+
+
+@container
+def test_an_ubuntu_desktop_says_when_it_may_not_watch_files():
+    source = "import resource, sys; sys.path.insert(0, '/tools'); from desktops import ubuntu; resource.setrlimit(resource.RLIMIT_NOFILE, (16, 16)); ubuntu.need_watchers()"
+    run = ("run", "--rm", "--network=none", "-v", f"{desktops.TOOLS}:/tools:ro", desktops.image(desktops.IMAGES / "ubuntu"), "python3", "-I", "-c", source)
+    assert "no file watchers left" in desktops.podman(*run, stderr=PIPE, text=True).communicate()[1]
 
 
 @container
