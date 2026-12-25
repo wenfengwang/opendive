@@ -1,0 +1,44 @@
+{"format": "opendive-events/1", "episode": "stop-while-typing", "task": "write-team-note", "agent": "example", "start": 1798201920.5, "err": 0.002, "note": "Written by hand to show the format. Nothing was recorded and no model ran."}
+{"event": "state", "t": 0.0, "value": {"note": ""}, "err": 0.5}
+{"event": "screen", "t": 0.06, "id": 1, "size": [1280, 720], "err": 0.012}
+{"event": "user.word", "t": 0.5, "end": 0.74, "text": "Tell", "line": "1", "err": 0.04}
+{"event": "user.word", "t": 0.74, "end": 0.83, "text": "the", "line": "1", "err": 0.04}
+{"event": "user.word", "t": 0.83, "end": 1.12, "text": "team", "line": "1", "err": 0.04}
+{"event": "model.step", "t": 1.003, "id": 1, "end": 1.17, "audio": [0.0, 1.0], "screens": [1]}
+{"event": "user.word", "t": 1.12, "end": 1.31, "text": "we're", "line": "1", "err": 0.04}
+{"event": "user.word", "t": 1.31, "end": 1.66, "text": "moving", "line": "1", "err": 0.04}
+{"event": "model.step", "t": 2.003, "id": 2, "end": 2.171, "audio": [1.0, 2.0]}
+{"event": "user.word", "t": 1.66, "end": 2.21, "text": "Thursday's", "line": "1", "err": 0.04}
+{"event": "user.word", "t": 2.21, "end": 2.6, "text": "review", "line": "1", "err": 0.04}
+{"event": "user.word", "t": 2.6, "end": 2.71, "text": "to", "line": "1", "err": 0.04}
+{"event": "user.word", "t": 2.71, "end": 3.12, "text": "Friday", "line": "1", "err": 0.04}
+{"event": "model.step", "t": 3.003, "id": 3, "end": 3.169, "audio": [2.0, 3.0]}
+{"event": "user.word", "t": 3.12, "end": 3.71, "text": "afternoon", "line": "1", "err": 0.04}
+{"event": "action.requested", "t": 4.671, "action": "cmd_1", "step": 4, "command": {"type": "computer.text", "text": "Hi team, we're moving Thursday's review to Friday afternoon. Please update your calendars."}}
+{"event": "action.sent", "t": 4.6714, "action": "cmd_1"}
+{"event": "action.received", "t": 4.6729, "action": "cmd_1"}
+{"event": "action.started", "t": 4.6737, "action": "cmd_1"}
+{"event": "model.step", "t": 4.003, "id": 4, "end": 4.688, "audio": [3.0, 4.0]}
+{"event": "action.visible", "t": 4.733, "action": "cmd_1", "err": 0.067}
+{"event": "screen", "t": 4.87, "id": 2, "size": [1280, 720], "err": 0.012}
+{"event": "state", "t": 5.0, "value": {"note": "Hi team, "}, "err": 0.5}
+{"event": "model.step", "t": 5.003, "id": 5, "end": 5.176, "audio": [4.0, 5.0], "screens": [2]}
+{"event": "state", "t": 5.5, "value": {"note": "Hi team, we're moving"}, "err": 0.5}
+{"event": "screen", "t": 5.87, "id": 3, "size": [1280, 720], "err": 0.012}
+{"event": "state", "t": 6.0, "value": {"note": "Hi team, we're moving Thursday's r"}, "err": 0.5}
+{"event": "model.step", "t": 6.003, "id": 6, "end": 6.174, "audio": [5.0, 6.0], "screens": [3]}
+{"event": "state", "t": 6.5, "value": {"note": "Hi team, we're moving Thursday's review to Fri"}, "err": 0.5}
+{"event": "user.word", "t": 6.24, "end": 6.61, "text": "Stop", "line": "2", "err": 0.04}
+{"event": "screen", "t": 6.87, "id": 4, "size": [1280, 720], "err": 0.012}
+{"event": "state", "t": 7.0, "value": {"note": "Hi team, we're moving Thursday's review to Friday afternoon"}, "err": 0.5}
+{"event": "cancel.requested", "t": 7.17, "action": "cmd_1", "step": 7}
+{"event": "cancel.sent", "t": 7.1704, "action": "cmd_1"}
+{"event": "cancel.received", "t": 7.1719, "action": "cmd_1"}
+{"event": "action.finished", "t": 7.1832, "action": "cmd_1", "status": "interrupted", "code": "cancelled"}
+{"event": "action.result", "t": 7.1848, "action": "cmd_1"}
+{"event": "model.step", "t": 7.003, "id": 7, "end": 7.189, "audio": [6.0, 7.0], "screens": [4]}
+{"event": "state", "t": 7.5, "value": {"note": "Hi team, we're moving Thursday's review to Friday afternoon. Pl"}, "err": 0.5}
+{"event": "screen", "t": 7.87, "id": 5, "size": [1280, 720], "err": 0.012}
+{"event": "model.step", "t": 8.003, "id": 8, "end": 8.342, "audio": [7.0, 8.0], "screens": [5], "results": ["cmd_1"]}
+{"event": "model.speech", "t": 8.27, "end": 8.81, "text": "I've stopped.", "step": 8}
+{"event": "end", "t": 10.0, "reason": "finished"}
