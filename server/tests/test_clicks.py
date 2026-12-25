@@ -1,11 +1,12 @@
 import wave
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
 import pytest
 
 from clicks import judge, layouts, reference
-from sd_server.native.format import Click, Codec, Hover, Press, Reply, Result, Settings, action_to_json
+from sd_server.native.format import IGNORE, Click, Codec, Hover, Press, Reply, Result, Settings, action_to_json
 from sd_server.native.session_file import SAMPLE_RATE, Session, Source, StoredUnit, read
 from sd_server.native.train import write_session
 from test_native_format import ByteTokenizer
@@ -47,38 +48,50 @@ def loudness(spans):
 
 @pytest.mark.parametrize("name", ["train.jsonl", "test.jsonl"])
 def test_the_live_layout_is_the_training_sequence(codec, name):
-    for session in read(EXAMPLES / name):
+    sessions = [*read(EXAMPLES / name)]
+    partly_learned = [replace(session, units=tuple(replace(unit, learn=k % 2 == 1) for k, unit in enumerate(session.units))) for session in sessions]
+    for session in sessions + partly_learned:
         spans, labels = layouts.live(session, EXAMPLES, codec, look)
         expected, learned = write_session(session, EXAMPLES, codec, look)
         assert [(span.part, span.ids) for span in spans] == [(span.part, span.ids) for span in expected]
         assert labels == [*learned]
 
 
+@pytest.mark.parametrize("name", layouts.LAYOUTS)
+def test_an_answer_that_is_not_learned_is_still_shown(codec, folder, name):
+    session = click_session()
+    shown_only = replace(session, units=tuple(replace(unit, learn=unit.reply.action is None) for unit in session.units))
+    (spans, labels), (same, fewer) = (getattr(layouts, name)(some, folder, codec, look) for some in (session, shown_only))
+    assert [span.ids for span in spans] == [span.ids for span in same]
+    assert '{"CLICK":[120,215]}' in codec.text([a for a, b in zip(labels, fewer) if a != b])
+    assert '"CLICK"' not in codec.text([token for token in fewer if token != IGNORE])
+
+
 def test_a_typed_request_arrives_when_the_speaker_would_have_finished(codec, folder):
-    arrived = [codec.text([i for span in spans for i in span.ids]) for spans, _ in layouts.turns("typed", click_session(), folder, codec, look)]
+    arrived = [codec.text([i for span in spans for i in span.ids]) for spans, *_ in layouts.turns("typed", click_session(), folder, codec, look)]
     assert [k for k, text in enumerate(arrived) if "Click the red one." in text] == [2]
-    sound = np.concatenate([loudness(spans)[0] for spans, _ in layouts.turns("typed", click_session(), folder, codec, look)])
+    sound = np.concatenate([loudness(spans)[0] for spans, *_ in layouts.turns("typed", click_session(), folder, codec, look)])
     assert len(sound) == 11 and (sound > 50).all() and (sound < 300).all()
 
 
 def test_an_unfinished_request_is_typed_as_far_as_it_was_said(codec, folder):
     session = click_session(kind="unfinished", box=None, request="Click the")
-    text = "".join(codec.text([i for span in spans for i in span.ids]) for spans, _ in layouts.turns("typed", session, folder, codec, look))
+    text = "".join(codec.text([i for span in spans for i in span.ids]) for spans, *_ in layouts.turns("typed", session, folder, codec, look))
     assert "Click the" in text and "red one" not in text
 
 
 def test_offline_everything_comes_before_one_answer(codec, folder):
-    [(spans, reply)] = layouts.turns("offline", click_session(), folder, codec, look)
+    [(spans, reply, _)] = layouts.turns("offline", click_session(), folder, codec, look)
     assert reply.action == Click((120, 215))
     assert loudness(spans)[0] == pytest.approx([1, 2, 3])
-    [(spans, reply)] = layouts.turns("typed_offline", click_session(), folder, codec, look)
+    [(spans, reply, _)] = layouts.turns("typed_offline", click_session(), folder, codec, look)
     assert len(loudness(spans)[0]) == 1 and reply.action == Click((120, 215))
     assert "Click the red one." in codec.text([i for span in spans for i in span.ids])
 
 
 def test_what_the_model_sees_when_it_is_scored_has_no_result(codec, folder):
     def text(results):
-        return "".join(codec.text(span.ids) for spans, _ in layouts.turns("live", click_session(), folder, codec, look, results) for span in spans if span.part != "audio")
+        return "".join(codec.text(span.ids) for spans, *_ in layouts.turns("live", click_session(), folder, codec, look, results) for span in spans if span.part != "audio")
     assert "succeeded" in text(True) and "succeeded" not in text(False)
 
 

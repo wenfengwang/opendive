@@ -10,6 +10,7 @@ Each of the last three is also a function that train.main takes as `write`.
 
 import zlib
 from collections.abc import Callable, Iterator
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -19,7 +20,7 @@ from sd_server.native.session_file import SAMPLE_RATE, Session, replay
 
 QUIET = 0.001
 Views = Callable[[Path], tuple]
-Turn = tuple[tuple[Span, ...], Reply]
+Turn = tuple[tuple[Span, ...], Reply, bool]
 
 
 def tokens(codec: Codec, text: str) -> tuple[int, ...]:
@@ -48,20 +49,20 @@ def answered(name: str, session: Session) -> list[int]:
 
 
 def turns(name: str, session: Session, folder: Path, codec: Codec, views: Views, results: bool = True) -> Iterator[Turn]:
-    """What arrives before each answer, and the answer the session expects. Without results, the model hasn't acted yet."""
+    """What arrives before each answer, the answer the session expects, and whether it is learned. Without results, the model hasn't acted yet."""
     units, end = list(replay(session, folder, codec.settings, views)), last_unit(session)
     is_typed, is_offline = name in ("typed", "typed_offline"), name in ("offline", "typed_offline")
     samples = round(session.unit_seconds * SAMPLE_RATE)
     silence = quiet(session, len(units), samples) if is_typed else None
     text = (Span("unit", tokens(codec, typed_text(session))),) if is_typed and "ends" in session.info else ()
     if is_offline:
-        sound = silence[:1] if is_typed else np.stack([unit.audio for unit, _ in units[: end + 1]])
+        sound = silence[:1] if is_typed else np.stack([unit.audio for unit, *_ in units[: end + 1]])
         start, *screen, audio = codec.encode_unit(Unit(sound, units[0][0].views))
-        yield (start, *screen, Span("audio", audio.ids * len(sound), sound), *text), units[end][1]
+        yield (start, *screen, Span("audio", audio.ids * len(sound), sound), *text), *units[end][1:]
         return
-    for k, (unit, reply) in enumerate(units):
+    for k, (unit, *answer) in enumerate(units):
         arrived = codec.encode_unit(Unit(silence[k] if is_typed else unit.audio, unit.views, unit.result if results else None))
-        yield arrived + (text if k == end else ()), reply
+        yield arrived + (text if k == end else ()), *answer
 
 
 def close(codec: Codec) -> Span:
@@ -70,9 +71,9 @@ def close(codec: Codec) -> Span:
 
 def _write(name: str, session: Session, folder: Path, codec: Codec, views: Views) -> tuple[list[Span], list[int]]:
     spans = [*codec.prefix()]
-    for arrived, reply in turns(name, session, folder, codec, views):
-        spans += [*arrived, *codec.encode_reply(reply), close(codec)]
-    return spans, [token if span.part in WRITTEN else IGNORE for span in spans for token in span.ids]
+    for arrived, reply, learned in turns(name, session, folder, codec, views):
+        spans += [*arrived, *(replace(span, learned=learned) for span in codec.encode_reply(reply)), close(codec)]
+    return spans, [token if span.part in WRITTEN and span.learned else IGNORE for span in spans for token in span.ids]
 
 
 def live(session: Session, folder: Path, codec: Codec, views: Views) -> tuple[list[Span], list[int]]:

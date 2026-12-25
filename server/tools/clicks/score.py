@@ -84,7 +84,7 @@ class Rows:
 
     def __getitem__(self, k: int) -> Row:
         session, screens, sound, arrived = self.sessions[k], [], [], []
-        for spans, _ in turns(self.layout, session, self.folder, self.codec, lambda path: tuple((path,) * n for n in self.rows[path]), results=False):
+        for spans, *_ in turns(self.layout, session, self.folder, self.codec, lambda path: tuple((path,) * n for n in self.rows[path]), results=False):
             screens += [span.payload[0] for span in spans if span.part == "screen"]
             sound += [np.ravel(span.payload) for span in spans if span.part == "audio"]
             arrived.append(tuple(token for span in spans for token in span.ids))
