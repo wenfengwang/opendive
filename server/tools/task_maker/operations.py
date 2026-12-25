@@ -699,6 +699,8 @@ class Cell(Operation):
         to_row = lambda ref: reveal(o, "sheet.grid", [str(r) for r in range(1, 100)], ref[1:], lambda r: f"sheet.c_{ref[0]}{r}")
         if s["editing"] and focus(o) != "sheet.cell_input":
             return [Click(("sheet.cell_input",))] if "sheet.cell_input" in o.rects else to_row(s["sel"])
+        if focus(o) == "sheet.title":
+            return [Key(("enter",))]
         nav = SHEET_TAB(o, sheet)
         if nav is not None:
             # The name of the icon in the dock can cover the tab while the pointer is still there.
@@ -706,7 +708,7 @@ class Cell(Operation):
         if s.get("menu"):
             return [Key(("escape",))]
         here = s["sel"] == cell and not s["selRow"] and not s["selCol"]
-        if route == "bar" and here and not s["editing"]:
+        if here and not s["editing"] and (route == "bar" or focus(o) == "sheet.fx"):
             return entered(o, "sheet.fx", s["barText"], value)
         if s["editing"]:
             if not here:

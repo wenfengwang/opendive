@@ -9,7 +9,7 @@ from sd_server.native.session_file import Source
 TOOLS = Path(__file__).parents[1] / "tools"
 sys.path.insert(0, str(TOOLS))
 
-from closed_loop.tasks import Click, Drag, Key, MoveTo, Obs, Release, Scroll  # noqa: E402
+from closed_loop.tasks import Click, Drag, Key, MoveTo, Obs, Release, Scroll, Type  # noqa: E402
 from task_maker import contents, keep, make, spoken  # noqa: E402
 from task_maker.kinds import held_out, kinds  # noqa: E402
 from task_maker.operations import OPERATIONS, entered  # noqa: E402
@@ -248,6 +248,15 @@ def test_a_cell_that_is_being_edited_gets_the_focus_back(world, focus, sel, seen
     sheet = {"sheet": name, "sel": sel, "selRow": None, "selCol": None, "editing": True, "editText": "7"}
     page = Obs({"os": {"active": "sheet", "pointer": "sheet.grid", "focus": focus}, "sheet": sheet}, {f"sheet.{n}": [0, 0, 9, 9] for n in seen})
     assert OPERATIONS["cell"].step(world, page, "type", sheet=name, cell="B9", value="7") == [expected]
+
+
+def test_a_cell_is_filled_in_from_wherever_the_focus_is(world):
+    name = next(iter(world.sheets))
+    sheet = {"sheet": name, "sel": "B9", "selRow": None, "selCol": None, "editing": False, "barText": "7"}
+    page = lambda focus: Obs({"os": {"active": "sheet", "pointer": "sheet.grid", "focus": focus}, "sheet": sheet}, {"sheet.c_B9": [0, 0, 9, 9]})
+    after = lambda focus: OPERATIONS["cell"].step(world, page(focus), "type", sheet=name, cell="B9", value="7")
+    assert after("sheet.cell_input") == [Type("7")] and after(None) == [Click(("sheet.c_B9",))]
+    assert after("sheet.fx") == after("sheet.title") == [Key(("enter",))]
 
 
 def test_shortcuts_are_not_typed_into_a_field(world):
