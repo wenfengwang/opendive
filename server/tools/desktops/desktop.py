@@ -207,10 +207,9 @@ class Desktop:
             return self._observe()
 
     def annotate(self, **notes: Any) -> None:
-        """Adds to the state what the application cannot know, such as which line of the user was spoken last."""
+        """Adds to what `observe` returns something the application cannot know, such as how many lines the user has said. The log leaves it out."""
         with self._lock:
             self._notes.update(notes)
-            self._log_state(time.monotonic(), self._unseen)
 
     def start_clock(self, zero: float) -> None:
         """Pages that change with time count from `zero`. Until then nothing in them is due."""
@@ -243,13 +242,10 @@ class Desktop:
 
     def _observe(self) -> Obs:
         snap = self._snap
-        return to_obs(world.Snapshot(snap.t, snap.vt, self._value(), snap.rects, snap.geom), self.app)
-
-    def _value(self) -> dict[str, Any]:
-        return {**self._snap.state, **self._notes}
+        return to_obs(world.Snapshot(snap.t, snap.vt, snap.state | self._notes, snap.rects, snap.geom), self.app)
 
     def _log_state(self, t: float, err: float) -> None:
-        value = self.facts(self._value())
+        value = self.facts(self._snap.state)
         if value != self._logged:
             self._note("state", t, value=value, err=err)
             self._logged = value

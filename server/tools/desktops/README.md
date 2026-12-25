@@ -88,10 +88,10 @@ The first command writes down everything the user says in all tasks. [`spoken.js
 - `LOGS` gets one log per task. Its `results.jsonl` says for each task whether it was done at the end, how long it took and what `eventlog.check` found.
 - Without names, all tasks run. `--at-once 16` runs 16 of them at a time.
 - The user never waits for the agent. The next line comes as soon as the state of the application calls for it, even in the middle of an action.
-- A word goes into the log once it has been said. Its `err` is 0.3 s, an estimate for how far the word times of a clip can be off.
+- A word goes into the log once it has been said. Its `err` is 0.1 s, and at least 95% of the word times in the clips are that exact.
 - Without `--clips` the user makes no sound, and a line counts as said the moment it is due.
 
-`--agent` knows two programs. `reference` reads the state and shows that a task can be done. `nothing` never acts.
+`--agent` knows two programs. `reference` reads the state and shows that a task can be done. It waits half a second after the user has finished, so the log leaves no doubt that it had heard everything. `nothing` never acts.
 
 ## Connect a model
 
@@ -128,7 +128,7 @@ task = TASKS["form_send_en"]
 print(run(task, agent, "episode.jsonl", clips=load("CLIPS", lines(task))))
 ```
 
-`hear` returns only when that second has passed, so nobody can listen ahead. A `Status` of the model sends no command: call `desktop.cancel(step=step)` for `interrupt`, and log `finish` and `impossible` as `model.status`.
+`hear` returns only when that second has passed, so nobody can listen ahead. A `Status` of the model sends no command: call `desktop.cancel(step=step)` for `interrupt`, and log `finish` and `impossible` as `model.status`. If the model speaks, `session.say` logs it and lets the checker know, which some tasks need.
 
 ## Check the times in a log
 

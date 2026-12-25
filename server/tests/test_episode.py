@@ -10,7 +10,7 @@ from closed_loop.apps import WebApp
 from closed_loop.tasks import TASKS, Click, Obs, Task, Type
 from sd_server import eventlog
 
-from desktops.episode import User, lines, nothing, reference, run, said
+from desktops.episode import PAUSE_SECONDS, Session, User, lines, nothing, reference, run, said
 from desktops.voice import RATE, Clip, Voice, clip_id, load
 
 TEXT = "The quick brown fox jumps over the lazy dog. " * 8
@@ -99,10 +99,12 @@ def test_a_line_is_said_once_its_condition_holds(user):
     assert words(user) == [("1", "Count"), ("1", "to"), ("1", "three")]
     last = eventlog.load(user.log._file.name).all("user.word")[-1]
     assert user.log.at(user.desktop.zero) == pytest.approx(last["end"], abs=1e-5)
+    assert user.quiet() is None
+    time.sleep(PAUSE_SECONDS)
     assert said(user.quiet()) == 0
     user.desktop.state["count"] = 2
     assert user.quiet() is None
-    time.sleep(1)
+    time.sleep(0.6 + PAUSE_SECONDS)
     assert words(user)[3:] == [("2", "No"), ("2", "stop")]
     assert said(user.quiet()) == 1
 
@@ -114,6 +116,17 @@ def test_words_the_end_cut_off_are_not_logged(user):
     assert words(user) == [("1", "Count")]
 
 
+def test_what_an_agent_says_reaches_the_log_and_the_checker(user):
+    session = Session(user.task, user.desktop, user.voice, user, user.log, user.over)
+    now = time.monotonic()
+    session.say("Seven", now, now + 0.5, step=3)
+    session.say("Eight", now + 1, now + 1.5)
+    assert user.desktop.observe().state["said"] == ["Seven", "Eight"]
+    first, second = eventlog.load(user.log._file.name).all("model.speech")
+    assert (first["t"], first["end"], first["text"], first["step"]) == (user.log.at(now), user.log.at(now + 0.5), "Seven", 3)
+    assert (second["t"], second["end"], second["text"], "step" in second) == (user.log.at(now + 1), user.log.at(now + 1.5), "Eight", False)
+
+
 @pytest.mark.container
 @pytest.mark.parametrize("task, agent, limit, done", [(TASKS["form_send_en"], reference, 60, True), (TASKS["form_send_en"], nothing, 3, False), (STOPPED, reference, 60, True), (STOPPED, nothing, 3, False)])
 def test_the_reference_does_a_task_and_doing_nothing_does_not(tmp_path, task, agent, limit, done):
@@ -123,6 +136,8 @@ def test_the_reference_does_a_task_and_doing_nothing_does_not(tmp_path, task, ag
     assert log.all("end")[0]["reason"] == ("finished" if done else "limit")
     assert [word["text"] for word in log.all("user.word") if word["line"] == "1"] == task.utterance.split()
     assert bool(log.actions()) == done
+    assert all(action["requested"]["t"] > log.all("user.word")[len(task.utterance.split()) - 1]["end"] + PAUSE_SECONDS for action in log.actions().values())
+    assert not any("cue" in state["value"] for state in log.all("state"))
 
 
 @pytest.mark.container

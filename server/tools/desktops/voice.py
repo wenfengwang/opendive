@@ -15,7 +15,7 @@ import numpy as np
 
 RATE = 16_000
 HISS_DBFS = -60.0
-WORD_ERR_SECONDS = 0.3
+WORD_ERR_SECONDS = 0.1
 
 
 @dataclass(frozen=True)

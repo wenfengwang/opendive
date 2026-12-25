@@ -16,6 +16,7 @@ from .desktop import Desktop
 from .voice import SILENT, WORD_ERR_SECONDS, Clip, Voice
 
 LOOK_SECONDS = 0.05
+PAUSE_SECONDS = 0.5
 SHOW_SECONDS = 0.4
 SETTLE_SECONDS = 0.5
 LIMIT_SECONDS = 120.0
@@ -45,6 +46,7 @@ class User:
         self.task, self.desktop, self.voice, self.clips, self.log, self.over = task, desktop, voice, clips, log, over
         self._lock = threading.Lock()
         self._speaking = True
+        self._finished = 0.0
 
     def talk(self) -> None:
         request, *more = lines(self.task)
@@ -56,10 +58,10 @@ class User:
             self._say(number, line)
 
     def quiet(self) -> Obs | None:
-        """The state of the desktop, or None while the user speaks or is about to."""
+        """The state of the desktop, or None while the user speaks, is about to, or has finished less than PAUSE_SECONDS ago."""
         with self._lock:
             obs = self.desktop.observe()
-            return None if self._speaking or due(self.task, obs) else obs
+            return None if self._speaking or time.monotonic() < self._finished + PAUSE_SECONDS or due(self.task, obs) else obs
 
     def _begins(self) -> bool:
         with self._lock:
@@ -82,7 +84,7 @@ class User:
         with self._lock:
             if number:
                 self.desktop.annotate(cue=number)
-            self._speaking = False
+            self._speaking, self._finished = False, time.monotonic()
 
 
 @dataclass(frozen=True)
@@ -100,6 +102,11 @@ class Session:
     log: Recorder
     over: threading.Event
 
+    def say(self, text: str, t: float, end: float, *, step: int | None = None) -> None:
+        """Logs what the agent says aloud between two monotonic times, and lets the checker know."""
+        self.log.write("model.speech", self.log.at(t), end=self.log.at(end), text=text, **({} if step is None else {"step": step}))
+        self.desktop.annotate(said=[*self.desktop.observe().state.get("said", ()), text])
+
 
 Agent = Callable[[Session], None]
 
@@ -109,7 +116,7 @@ def nothing(session: Session) -> None:
 
 
 def reference(session: Session) -> None:
-    """Shows that a task can be done. It reads the state, but it never acts on words that have not been said."""
+    """Shows that a task can be done. It reads the state, but it waits until the user has clearly finished before it acts on a line."""
     task, desktop, user, over = session.task, session.desktop, session.user, session.over
     plan = [*task.plan]
     while not over.wait(LOOK_SECONDS):
@@ -122,7 +129,7 @@ def reference(session: Session) -> None:
         if not wanted:
             continue
         if isinstance(wanted[0], Say):
-            desktop.annotate(said=[*obs.state.get("said", ()), wanted[0].text])
+            session.say(wanted[0].text, now := time.monotonic(), now)
         elif command := to_command(wanted[0], obs):
             action = desktop.send(command)
             while action.open and not over.wait(LOOK_SECONDS):
