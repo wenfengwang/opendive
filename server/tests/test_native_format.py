@@ -1,12 +1,15 @@
 import json
+import os
 import random
 import re
 from itertools import product
 from pathlib import Path
 
 import pytest
+from PIL import Image
 
 from sd_server import eventlog
+from sd_server.native.encoder import cut
 from sd_server.native.format import (
     CONTROLS, IGNORE, Click, Codec, Drag, History, Hover, Press, Reply, Result, ScreenTimer, Scroll, Settings, Status,
     TypeText, Unit, Writer, action_from_json, action_to_json, to_commands, to_grid, to_pixel, to_result,
@@ -14,7 +17,8 @@ from sd_server.native.format import (
 
 DESIGN = Path(__file__).parents[2] / "docs" / "design"
 SPEC = DESIGN / "model-format.md"
-SCREEN = ("overview", "left", "right")
+MODEL = os.environ.get("SD_MINICPM_MODEL")
+SCREEN = (("overview",), ("left", "right"))
 SUCCEEDED, INTERRUPTED, SKIPPED = Result("succeeded"), Result("interrupted", "cancelled"), Result("skipped", "cancelled")
 STOP, FINISH = Status("interrupt"), Status("finish")
 
@@ -411,16 +415,54 @@ def test_invalid_results_are_refused(status, code):
         Result(status, code)
 
 
+def screen(columns, rows):
+    return (("overview",), *[("tile",) * columns] * rows)
+
+
 def test_unit_sizes(codec):
     size = lambda spans: sum(len(s.ids) for s in spans)
     assert size(codec.encode_unit(Unit())) == 11
-    assert size(codec.encode_unit(Unit(views=tuple(range(9))))) == 605
+    assert size(codec.encode_unit(Unit(views=screen(4, 2)))) == 606
     assert len(write(codec, [(Unit(), Reply())]).ids) - len(history(codec).ids) == 13
     voice = codec.prefix("Hi.", voice="recording", voice_positions=30)
     assert codec.show(voice) == "<|im_start|>system\nHi.\n<|audio_start|>[audio]<|audio_end|><|im_end|>"
     assert len(voice[1].ids) == 30 and voice[1].payload == "recording"
     with pytest.raises(ValueError, match="too many views"):
-        codec.encode_unit(Unit(views=tuple(range(10))))
+        codec.encode_unit(Unit(views=screen(3, 3)))
+
+
+@pytest.mark.parametrize("columns, rows, tiles", [(0, 0, ""), (3, 2, "TTT\nTTT"), (4, 2, "TTTT\nTTTT"), (2, 3, "TT\nTT\nTT")])
+def test_each_row_of_tiles_is_a_line(codec, columns, rows, tiles):
+    view = "<unk>" * 64
+    _, shown, _ = codec.encode_unit(Unit(views=screen(columns, rows)))
+    assert codec.text(shown.ids) == f"<image>{view}</image>" + tiles.replace("T", f"<slice>{view}</slice>")
+    assert shown.payload == ("overview", *["tile"] * columns * rows)
+
+
+def test_the_overview_has_a_row_of_its_own(codec):
+    with pytest.raises(ValueError, match="overview alone"):
+        codec.encode_unit(Unit(views=(("overview", "left", "right"),)))
+
+
+@pytest.mark.gpu
+@pytest.mark.skipif(not MODEL, reason="SD_MINICPM_MODEL is not set")
+@pytest.mark.parametrize("size, rows", [
+    ((1280, 720), [1, 3, 3]),
+    ((1920, 1080), [1, 4, 4]),
+    ((720, 1280), [1, 2, 2, 2]),
+    ((1080, 1920), [1, 2, 2, 2, 2]),
+    ((440, 440), [1]),
+])
+def test_a_screen_has_the_tokens_of_the_official_program(tmp_path, size, rows):
+    from transformers import AutoProcessor
+
+    processor = AutoProcessor.from_pretrained(MODEL, trust_remote_code=True)
+    Image.new("RGB", size).save(tmp_path / "screen.png")
+    views = cut(tmp_path / "screen.png", processor.image_processor, 9)
+    _, shown, _ = Codec(processor.tokenizer).encode_unit(Unit(views=views))
+    official = processor.image_processor.get_slice_image_placeholder(size, max_slice_nums=8, use_image_id=False)
+    assert shown.ids == tuple(processor.tokenizer.encode(official, add_special_tokens=False))
+    assert [len(row) for row in views] == rows
 
 
 def test_a_full_context_is_refused():
