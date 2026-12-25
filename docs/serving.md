@@ -122,6 +122,6 @@ One of them starts the service with a LoRA that changes the model's first choice
 ## What is missing
 
 - **A connection to the macOS app.**
-- **Sessions longer than the context.** Without a window, a session ends when its context is full. How soon depends on the screens: after about six minutes with a new one every six seconds.
+- **Sessions longer than the context.** Without a window, a session ends when its context is full. The reference engine goes on [without the old screens](design/model-format.md#a-full-context). How soon a context is full depends on the screens: after about six minutes with a new one every six seconds. Tasks on desktops have been far from that. The longest of 305 filled 35% of the context.
 - **Units of another length.** SGLang-Omni only takes one second.
 - **A voice.** Speech comes out as text.
