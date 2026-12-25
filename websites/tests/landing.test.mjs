@@ -91,7 +91,7 @@ test("research links lead to principles, methods, experiments and background not
   link(research, repository + "/issues/new");
   assert.match(text(research), /fictional.*(?:leave out|avoid|don’t share).*screenshots.*recordings.*(?:personal|private) data/i);
   for (const [, href] of page.matchAll(/href="([^"]+)"/g)) {
-    if (href.startsWith(file)) assert.ok(statSync(join(repositoryRoot, href.slice(file.length))).isFile(), href);
+    if (href.startsWith(file)) assert.ok(statSync(join(repositoryRoot, href.slice(file.length).split("#")[0])).isFile(), href);
     if (href.startsWith(source)) assert.ok(statSync(join(repositoryRoot, href.slice(source.length))).isDirectory(), href);
   }
 });
