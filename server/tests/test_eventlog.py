@@ -125,6 +125,20 @@ def test_the_model_can_say_only_that_it_is_done_or_that_it_cannot_be():
     assert eventlog.check(episode) == ["model.status at 6.201 has unknown status succeeded"]
 
 
+def test_a_stopped_drag_is_put_back_after_it_started_and_before_it_finished():
+    episode = example("stop-while-typing")
+    started, finished = find(episode, "action.started"), find(episode, "action.finished")
+    back = {**finished, "event": "action.put_back", "at": [412, 300]}
+    episode.events.append(back)
+    assert eventlog.check(episode) == []
+    back["t"] = started["t"] - 1
+    assert eventlog.check(episode) == ["cmd_1 has put_back earlier than started"]
+    back["t"] = finished["t"] + 1
+    assert eventlog.check(episode) == ["cmd_1 has finished earlier than put_back"]
+    back["t"], finished["status"] = finished["t"], "succeeded"
+    assert eventlog.check(episode) == ["cmd_1 succeeded although it was put back"]
+
+
 def test_check_names_missing_fields():
     episode = example("stop-while-typing")
     del find(episode, "action.requested")["command"]

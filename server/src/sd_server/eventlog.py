@@ -29,6 +29,7 @@ REQUIRED = {
     "action.started": {"action"},
     "action.finished": {"action", "status"},
     "action.visible": {"action"},
+    "action.put_back": {"action", "at"},
     "action.result": {"action"},
     "cancel.requested": {"action"},
     "cancel.sent": {"action"},
@@ -43,6 +44,7 @@ FOLLOWS = {
     "started": "received",
     "finished": "received",
     "visible": "started",
+    "put_back": "started",
     "result": "finished",
     "cancel.requested": "requested",
     "cancel.sent": "cancel.requested",
@@ -146,10 +148,13 @@ def check(episode: Episode) -> list[str]:
                 out.append(f"{name} finished with unknown status {status}")
             if started and status == "skipped":
                 out.append(f"{name} was skipped after it started")
-            if started and late(started, finished):
-                out.append(f"{name} has finished earlier than started")
+            for before in ("started", "put_back"):
+                if before in stages and late(stages[before], finished):
+                    out.append(f"{name} has finished earlier than {before}")
             if not started and status in ("succeeded", "interrupted"):
                 out.append(f"{name} {status} without started")
+            if "put_back" in stages and status != "interrupted":
+                out.append(f"{name} {status} although it was put back")
 
     for s in steps.values():
         given = [(f"screen {i}", screens.get(i)) for i in s.get("screens", ())]

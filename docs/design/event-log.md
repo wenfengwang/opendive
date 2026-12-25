@@ -86,11 +86,16 @@ All of these have `action`, the id of the action.
 | `action.received` | The desktop read it | | Reading the clock |
 | `action.started` | Just before its first input | | Reading the clock |
 | `action.visible` | The first capture that differs from the last one before the action started, ignoring the pointer | | Time since the previous capture |
+| `action.put_back` | A drag had been stopped, and the desktop was about to take the pointer back | `at`, the pixel `[x, y]` where the button had gone down | Reading the clock |
 | `action.finished` | The desktop was done with it. **No input from this action comes later** | `status`, and `code` with the reason if it did not succeed | Reading the clock |
 | `action.result` | The result reached the model's side | | Clock comparison, if the model runs elsewhere |
 | `cancel.requested`, `cancel.sent`, `cancel.received` | As for actions | `step` on the first one, if it was the model that asked | As for actions |
 
 `action.visible` says when the screen changed. It does not prove that the action caused the change or did the right thing; use `state` for that. It is missing when nothing changed.
+
+A drag is three actions with the same `step`: press the button, move, let go. If it is stopped in between, the desktop moves the pointer back to where the button went down and lets go there. These two inputs come between `action.put_back` and `action.finished` of the action that was stopped. They are part of stopping, not a new action, and the model did not ask for them.
+
+A control that follows the pointer, such as a slider, goes back with it, which amounts to undoing the drag. Something can still be left behind: a card may drop to the end of its own column, and a slider that was not grabbed at its center ends up slightly off. `state` shows what was left.
 
 `step` is missing when a cancel came from the program running the episode, and for agents that do not work in steps, such as a reference solution.
 
