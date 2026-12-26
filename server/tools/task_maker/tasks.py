@@ -279,7 +279,8 @@ def world(folder: Path) -> tuple[World, Facts]:
     return World(folder), json.loads(known.read_text(encoding="utf-8")) if known.exists() else {}
 
 
-def build(row: Row, worlds: Path) -> Task:
+def build(row: Row, worlds: Path, every: bool = False) -> Task:
+    """`next_actions` has one next step, or with `every` all that are equally good on this route."""
     folder = worlds / row["contents"]
     w, start = world(folder)
     app = WebApp(PAGE, urlencode({"lang": row["lang"], "now": w.now.strftime("%Y-%m-%dT%H:%M"), **row["start"]}), str(folder))
@@ -289,4 +290,4 @@ def build(row: Row, worlds: Path) -> Task:
         now = facts(o.state)
         return not held(o) and not wrong(row["goal"], start, now, spare) and not (row.get("said") and (unfinished(o) or left_open(start, now)))
 
-    return Task(row["id"], "+".join(c["op"] for c in row["changes"]), row["lang"], "made", row.get("request", ""), app, done, guarded(lambda o: step(w, row, start, o)[:1]))
+    return Task(row["id"], "+".join(c["op"] for c in row["changes"]), row["lang"], "made", row.get("request", ""), app, done, guarded(lambda o: step(w, row, start, o)[: None if every else 1]))
