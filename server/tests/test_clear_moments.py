@@ -162,6 +162,17 @@ def test_choosing_a_setting_can_be_undone():
     assert [step["undo"] for step in server.mark(request("Delete it and more", *steps), "The rules.")["steps"]] == [False, True, True]
 
 
+@pytest.mark.parametrize("step, waits", [
+    ("choose Data > Sort Descending in the menus", True), ("click OK to protect the sheet", True), ("click the button Apply to All", True), ("press ctrl+v", True),
+    ("drag the file “Plan” to the folder “Trips”", True), ("click the button Change Permissions", True), ("click the option Move to... in the menu", False),
+    ("open the window Sort", False), ("click the tab “Cut costs”", False), ("click the dropdown to delete files after a month", False),
+])
+def test_in_real_programs_whatever_is_hard_to_undo_waits_for_the_end(step, waits):
+    asked = request("Do it now please", step)
+    held = [marks.marked([{"text": step, "undo": True}], asked | {"listed": listed}, [{"number": 1}], [True], False)[0].get("hold", False) for listed in (False, True)]
+    assert held == [waits, False]
+
+
 def test_nothing_after_a_condition_is_clear_before_the_end():
     server = Answers('{"steps": []}', "Marks:\na: start 2\nb: start 9\nc: never", '{"steps": ["a", "b"]}')
     found = server.mark(request("Open Mail and if Dana wrote star her mail", "open Mail", "star the mail", "say which"), "The rules.")["steps"]

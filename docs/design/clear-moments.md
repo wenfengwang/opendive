@@ -278,6 +278,7 @@ What a step waits for:
 - **A command that adds something waits until the user has said what it is for.** After "Add a comment" they could go on with "to the second row", and then the row has to be selected first. The command does not wait if a step before it has already gone there.
 - **Everything after "if", "unless" or "whether" waits for the end.** Nobody can know yet what the user will ask for.
 - **Deleting, sending and paying wait for the end** even if the model did not see that they cannot be undone. The program goes by the words in the step, such as "click Delete".
+- **In real programs, everything else that is hard to undo waits for the end too.** Those are the requests that come without a list of everything in the apps. It is so for moving, sorting, pasting, merging cells, replacing everything, protecting a sheet and changing permissions. After "Sort the table by price" the user could still go on with "but leave the last row where it is". Opening the window for such a change does not wait.
 
 Steps that the user does not mention:
 

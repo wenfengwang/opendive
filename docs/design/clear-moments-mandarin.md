@@ -79,6 +79,7 @@ What a step waits for:
 - **A step that decides where something goes waits for that place.** Clicking "Add to cart" waits for 购物车, and for the end if the user never says it. Opening the shop and searching do not wait.
 - **If nobody knows what else is on the screen, a step that was marked at a verb also waits for what follows it.** In 把标题改成红色 even the click on the title waits for 色. The steps are in English, so the program cannot see which of them already contain the color.
 - **Deleting, sending and paying wait for the end** even if the model did not see that they cannot be undone.
+- **In real programs, everything else that is hard to undo waits for the end too**, such as moving, sorting, pasting, merging cells, replacing everything, protecting a sheet and changing permissions. After 把表格按价格排序 the user could still go on with 最后一行不要动. Opening the window for such a change does not wait.
 
 Steps that the user does not mention:
 

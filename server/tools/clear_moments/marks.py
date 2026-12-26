@@ -28,6 +28,12 @@ FINAL = re.compile(
     r".*\b(?:delete|send|submit|publish|pay|shut down|sign out|log out|discard|don't save)\b"
     "|^(?:点击|双击|选择|按回车).*(?:删除|发送|提交|付款|支付|发布|注销|关机|重启|清空)", re.I,
 )
+HARD = re.compile(
+    r"(?!(?:open|scroll|select)\b|right-click|.*\b(?:dropdown|radio|search|toggle)\b)(?:"
+    r".*\b(?:apply to all|backspace|ctrl\+[vx]|cut|delete|fill (?:down|left|right|series|up)|(?:merge|merge and center|protect|split) cells?"
+    r"|move (?:down|up)|paste|replace all|restore|slide (?:down|up|to (?:end|start))|sort (?:a|de)scending|(?:change|set)\b.*\bpermissions?)\b"
+    r"|.*\bok\b.*\b(?:protect\w*|sort)\b|drag\b.*\b(?:file|folder|slide)\b.* to\b)", re.I,
+)
 LETTERS = [*string.ascii_lowercase, *(a + b for a in "abc" for b in string.ascii_lowercase)]
 
 MARK = """Below are the rules for marking when each step of a spoken request becomes clear. Read them first, then mark one request.
@@ -281,9 +287,10 @@ def marked(steps: list[dict[str, Any]], request: dict[str, Any], found: list[dic
     said, late, out = numbered(words), conditional(words) if language == "en" else len(words), []
     for step, answer, known in zip(steps, found, mentioned, strict=True):
         mark = said[answer["number"] - 1][1] if answer["number"] else {}
+        hard = not request.get("listed", False) and HARD.match(re.sub("“[^”]*”", "", step["text"]))
         if language == "zh" and not known and mark.get("hold"):
             mark = {}
-        if waits or not step["undo"] or mark.get("word", -1) >= late:
+        if waits or hard or not step["undo"] or mark.get("word", -1) >= late:
             mark = said[-1][1]
         out.append({"text": step["text"], "mentioned": known} | mark)
     return out
