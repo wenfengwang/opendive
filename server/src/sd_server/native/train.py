@@ -490,7 +490,7 @@ def options(argv: Sequence[str] | None) -> argparse.Namespace:
     add("out", type=Path, help="folder for the log, the checkpoints and the result")
     add("--model", default=MODEL_ID, help="folder of the base model")
     add("--watch", type=Path, help="list of sessions whose loss is logged but not learned")
-    add("--adapter", type=Path, help="folder with the LoRA of an earlier run, which goes on learning. Rank, alpha and layers must be the same")
+    add("--adapter", type=Path, help="folder with the LoRA of an earlier run, which goes on learning and brings its own rank, alpha and layers")
     add("--first", type=int, help="use only this many sessions from the start of the list")
     add("--max-views", type=int, default=9, help="1 for the overview alone, 9 for up to eight tiles as well")
     add("--max-output", type=int, default=48, help="most tokens that the model writes in a unit. Thoughts need more than actions and speech")
@@ -523,6 +523,10 @@ def options(argv: Sequence[str] | None) -> argparse.Namespace:
     add("--watch-every", type=int, default=200, help="updates between two looks at the watched sessions")
     add("--checkpoint-minutes", type=float, default=30)
     args = parser.parse_args(argv)
+    if args.adapter:
+        lora = json.loads((args.adapter / "adapter_config.json").read_text())
+        parser.set_defaults(rank=lora["r"], alpha=lora["lora_alpha"], layers=sorted(lora["target_modules"]))
+        args = parser.parse_args(argv)
     if args.pairs and (args.together % 2 or args.sessions % args.together):
         parser.error("--together has to be even, and --sessions a multiple of it")
     if not args.pairs and (args.teach or args.beside):

@@ -276,6 +276,14 @@ def test_options_for_pairs_that_dont_fit_are_refused(wrong, capsys):
     assert "--together" in capsys.readouterr().err
 
 
+def test_a_lora_that_goes_on_learning_brings_its_rank_alpha_and_layers(tmp_path):
+    (tmp_path / "adapter_config.json").write_text(json.dumps({"r": 64, "lora_alpha": 128, "target_modules": ["v_proj", "q_proj"]}))
+    kind = lambda *more: (args := options(["list.jsonl", "out", *more])).rank, args.alpha, args.layers
+    assert kind() == (32, 64, list(train.LAYERS))
+    assert kind("--adapter", str(tmp_path)) == (64, 128, ["q_proj", "v_proj"])
+    assert kind("--adapter", str(tmp_path), "--rank", "32") == (32, 128, ["q_proj", "v_proj"])
+
+
 def test_a_run_goes_on_only_with_the_same_settings(tmp_path):
     begin(tmp_path / "run", {"seed": 1, "betas": (0.9, 0.99)})
     begin(tmp_path / "run", {"seed": 1, "betas": (0.9, 0.99)})
