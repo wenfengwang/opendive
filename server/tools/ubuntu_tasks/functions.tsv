@@ -1,0 +1,775 @@
+program	function	menu	name	why there are no tasks with it
+scalc	AddDirect	File	New	whole files are saved, printed or opened
+scalc	OpenFromCalc	File	Open...	whole files are saved, printed or opened
+scalc	RecentFileList	File	Recent Documents	whole files are saved, printed or opened
+scalc	CloseDoc	File	Close	whole files are saved, printed or opened
+scalc	Save	File	Save	whole files are saved, printed or opened
+scalc	SaveAs	File	Save As...	whole files are saved, printed or opened
+scalc	SaveACopy	File	Save a Copy...	whole files are saved, printed or opened
+scalc	ExportTo	File	Export...	whole files are saved, printed or opened
+scalc	ExportToPDF	File	Export as PDF	whole files are saved, printed or opened
+scalc	PrintPreview	File	Print Preview	only the view changes
+scalc	Print	File	Print...	whole files are saved, printed or opened
+scalc	Quit	File	Exit	whole files are saved, printed or opened
+scalc	Undo	Edit	Undo	half a step of something else
+scalc	Redo	Edit	Redo	half a step of something else
+scalc	Cut	Edit	Cut	half a step of something else
+scalc	Copy	Edit	Copy	half a step of something else
+scalc	Paste	Edit	Paste	half a step of something else
+scalc	PasteUnformatted	Edit > Paste Special	Paste Unformatted Text	half a step of something else
+scalc	PasteOnlyText	Edit > Paste Special	Paste Only Text	half a step of something else
+scalc	PasteOnlyValue	Edit > Paste Special	Paste Only Numbers	half a step of something else
+scalc	PasteOnlyFormula	Edit > Paste Special	Paste Only Formula	half a step of something else
+scalc	PasteTransposed	Edit > Paste Special	Paste Transposed	half a step of something else
+scalc	PasteSpecial	Edit > Paste Special	Paste Special...	half a step of something else
+scalc	SelectAll	Edit	Select All	it only goes or selects somewhere
+scalc	SelectRow	Edit > Select	Select Row	it only goes or selects somewhere
+scalc	SelectColumn	Edit > Select	Select Column	it only goes or selects somewhere
+scalc	SelectData	Edit > Select	Select Data Area	it only goes or selects somewhere
+scalc	vnd.sun.star.findbar:FocusToFindbar	Edit	Find...	it only goes or selects somewhere
+scalc	SearchDialog	Edit	Find and Replace...	
+scalc	SetInputMode	Edit	Cell Edit Mode	only the view changes
+scalc	NormalViewMode	View	Normal View	only the view changes
+scalc	AvailableToolbars	View	Toolbars	only the view changes
+scalc	InputLineVisible	View	Formula Bar	only the view changes
+scalc	StatusBarVisible	View	Status Bar	only the view changes
+scalc	ToggleSheetGrid	View	View Grid Lines	
+scalc	GridVisible	View > Grid and Helplines	Grid	only the view changes
+scalc	HelplinesMove	View > Grid and Helplines	Helplines While Moving	only the view changes
+scalc	ToggleFormula	View	Show Formula	only the view changes
+scalc	ShowAnnotations	View	Show Comments	only the view changes
+scalc	SplitWindow	View	Split Window	only the view changes
+scalc	FreezePanes	View	Freeze Rows and Columns	
+scalc	FreezePanesColumn	View > Freeze Cells	Freeze First Column	
+scalc	FreezePanesRow	View > Freeze Cells	Freeze First Row	
+scalc	Sidebar	View	Sidebar	only the view changes
+scalc	Navigator	View	Navigator	only the view changes
+scalc	FunctionBox	View	Function List	only the view changes
+scalc	FullScreen	View	Full Screen	only the view changes
+scalc	ZoomPage	View > Zoom	Entire Page	only the view changes
+scalc	ZoomPageWidth	View > Zoom	Page Width	only the view changes
+scalc	ZoomOptimal	View > Zoom	Optimal	only the view changes
+scalc	Zoom50Percent	View > Zoom	50%	only the view changes
+scalc	Zoom75Percent	View > Zoom	75%	only the view changes
+scalc	Zoom100Percent	View > Zoom	100%	only the view changes
+scalc	Zoom150Percent	View > Zoom	150%	only the view changes
+scalc	Zoom200Percent	View > Zoom	200%	only the view changes
+scalc	Zoom	View > Zoom	Zoom...	only the view changes
+scalc	InsertObjectChart	Insert	Chart...	
+scalc	DataDataPilotRun	Insert	Pivot Table	
+scalc	InsertAVMedia	Insert > Media	Media	it needs something outside this computer
+scalc	Line	Insert > Shape > Line	Line	place and size cannot be said
+scalc	DrawText	Insert	Text Box	place and size cannot be said
+scalc	InsertAnnotation	Insert	Comment	
+scalc	HyperlinkDialog	Insert	Hyperlink...	not made yet
+scalc	InsertCurrentDate	Insert	Insert Current Date	it depends on the clock
+scalc	InsertCurrentTime	Insert	Insert Current Time	it depends on the clock
+scalc	InsertFieldDateVariable	Insert > Field	Date	it depends on the clock
+scalc	EditHeaderAndFooter	Insert	Headers and Footers...	not made yet
+scalc	Bold	Format > Text	Bold	
+scalc	Italic	Format > Text	Italic	
+scalc	UnderlineSingle	Format > Text	Single Underline	
+scalc	UnderlineDouble	Format > Text	Double Underline	
+scalc	Strikeout	Format > Text	Strikethrough	
+scalc	WrapText	Format > Text	Wrap Text	
+scalc	ChangeCaseToUpper	Format > Text	UPPERCASE	
+scalc	ChangeCaseToLower	Format > Text	lowercase	
+scalc	ChangeCaseRotateCase	Format > Text	Cycle Case	how much is not said
+scalc	ChangeCaseToSentenceCase	Format > Text	Sentence case	
+scalc	ChangeCaseToTitleCase	Format > Text	Capitalize Every Word	
+scalc	ChangeCaseToToggleCase	Format > Text	tOGGLE cASE	how much is not said
+scalc	CommonAlignLeft	Format > Align Text	Left	
+scalc	CommonAlignHorizontalCenter	Format > Align Text	Centered	
+scalc	CommonAlignRight	Format > Align Text	Right	
+scalc	CommonAlignJustified	Format > Align Text	Justified	
+scalc	CommonAlignTop	Format > Align Text	Top	
+scalc	CommonAlignVerticalCenter	Format > Align Text	Center	
+scalc	NumberFormatStandard	Format > Number Format	General	the files have nothing of the kind at the start
+scalc	NumberFormatDecimal	Format > Number Format	Number	
+scalc	NumberFormatPercent	Format > Number Format	Percent	
+scalc	NumberFormatCurrency	Format > Number Format	Currency	
+scalc	NumberFormatDate	Format > Number Format	Date	the files have nothing of the kind at the start
+scalc	NumberFormatTime	Format > Number Format	Time	the files have nothing of the kind at the start
+scalc	NumberFormatThousands	Format > Number Format	Thousands Separator	
+scalc	FormatCellDialog	Format	Format Cells...	
+scalc	RowHeight	Format > Rows	Row Height...	
+scalc	SetOptimalRowHeight	Format > Rows	Optimal Row Height...	the files have nothing of the kind at the start
+scalc	ColumnWidth	Format > Columns	Column Width...	
+scalc	SetOptimalColumnWidth	Format > Columns	Optimal Column Width...	
+scalc	ToggleMergeCells	Format > Merge and Unmerge Cells	Merge and Center Cells	
+scalc	MergeCells	Format > Merge and Unmerge Cells	Merge Cells	
+scalc	SplitCell	Format > Merge and Unmerge Cells	Unmerge Cells	the files have nothing of the kind at the start
+scalc	DefinePrintArea	Format > Print Ranges	Print Area	
+scalc	ConditionalFormatMenu	Format	Conditional	it shows a tool that does more than one thing
+scalc	TransformDialog	Format > Object	Position and Size...	place and size cannot be said
+scalc	RenameObject	Format	Name...	the files have nothing of the kind at the start
+scalc	Accent2CellStyles	Styles	Accent 2	
+scalc	Accent3CellStyles	Styles	Accent 3	
+scalc	WarningCellStyles	Styles	Warning	
+scalc	InsertCell	Sheet	Insert Cells...	
+scalc	InsertRowsBefore	Sheet > Insert Rows	Insert Rows Above	
+scalc	InsertRowsAfter	Sheet > Insert Rows	Insert Rows Below	
+scalc	InsertColumnsBefore	Sheet > Insert Columns	Insert Columns Before	
+scalc	InsertColumnsAfter	Sheet > Insert Columns	Insert Columns After	
+scalc	InsertColumnBreak	Sheet > Insert Page Break	Insert Column Break	
+scalc	DeleteCell	Sheet	Delete Cells...	
+scalc	DeleteRows	Sheet	Delete Rows	
+scalc	DeleteColumns	Sheet	Delete Columns	
+scalc	Insert	Sheet	Insert Sheet...	the same as another one, or nothing changes
+scalc	Add	Sheet	Insert Sheet at End...	
+scalc	Remove	Sheet	Delete Sheet...	
+scalc	Delete	Sheet	Clear Cells...	
+scalc	FillDown	Sheet > Fill Cells	Fill Down	
+scalc	FillRight	Sheet > Fill Cells	Fill Right	the same as another one, or nothing changes
+scalc	FillUp	Sheet > Fill Cells	Fill Up	
+scalc	FillLeft	Sheet > Fill Cells	Fill Left	the same as another one, or nothing changes
+scalc	FillSeries	Sheet > Fill Cells	Fill Series...	not made yet
+scalc	EditAnnotation	Sheet > Cell Comments	Edit Comment	the files have nothing of the kind at the start
+scalc	ShowNote	Sheet > Cell Comments	Show Comment	only the view changes
+scalc	DeleteNote	Sheet > Cell Comments	Delete Comment	the files have nothing of the kind at the start
+scalc	RenameTable	Sheet	Rename Sheet...	
+scalc	Hide	Sheet	Hide Sheet	
+scalc	Show	Sheet	Show Sheet...	the files have nothing of the kind at the start
+scalc	Move	Sheet	Move or Copy Sheet...	
+scalc	JumpToPrevTable	Sheet > Navigate	To Previous Sheet	it only goes or selects somewhere
+scalc	JumpToNextTable	Sheet > Navigate	To Next Sheet	it only goes or selects somewhere
+scalc	DataSort	Data	Sort...	
+scalc	SortAscending	Data	Sort Ascending	
+scalc	SortDescending	Data	Sort Descending	
+scalc	DataFilterAutoFilter	Data	AutoFilter	
+scalc	DataFilterStandardFilter	Data > More Filters	Standard Filter...	not made yet
+scalc	Calculate	Data > Calculate	Recalculate	the same as another one, or nothing changes
+scalc	ConvertFormulaToValue	Data > Calculate	Formula to Value	the files have nothing of the kind at the start
+scalc	DataSubTotals	Data	Subtotals...	not made yet
+scalc	TextToColumns	Data	Text to Columns...	not made yet
+scalc	DataConsolidate	Data	Consolidate...	not made yet
+scalc	Group	Data > Group and Outline	Group...	not made yet
+scalc	Ungroup	Data > Group and Outline	Ungroup...	the files have nothing of the kind at the start
+scalc	AutoOutline	Data > Group and Outline	AutoOutline	the file format does not keep it
+scalc	HideDetail	Data > Group and Outline	Hide Details	the files have nothing of the kind at the start
+scalc	ShowDetail	Data > Group and Outline	Show Details	the files have nothing of the kind at the start
+scalc	MovingAverageDialog	Data > Statistics	Moving Average...	not made yet
+scalc	SpellDialog	Tools	Spelling...	the files have nothing of the kind at the start
+scalc	SpellOnline	Tools	Auto Spellcheck	only the view changes
+scalc	AutoCorrectDlg	Tools	AutoCorrect Options...	the same as another one, or nothing changes
+scalc	GoalSeekDialog	Tools	Goal Seek...	not made yet
+scalc	ShowPrecedents	Tools > Detective	Trace Precedents	only the view changes
+scalc	ShowDependents	Tools > Detective	Trace Dependents	only the view changes
+scalc	ScenarioManager	Tools	Scenarios...	not made yet
+scalc	ShareDocument	Tools	Share Spreadsheet...	it needs something outside this computer
+scalc	Protect	Tools	Protect Sheet...	
+scalc	ToolProtectionDocument	Tools	Protect Spreadsheet Structure...	the file format does not keep it
+scalc	OptionsTreeDialog	Tools	Options...	it shows a tool that does more than one thing
+scalc	NewWindow	Window	New Window	only the view changes
+scalc	CloseWin	Window	Close Window	only the view changes
+scalc	HelpIndex	Help	LibreOffice Help	help
+scalc	ExtendedHelp	Help	What's This?	help
+scalc	Documentation	Help	User Guides	help
+scalc	CommandPopup	Help	Search Commands	it only goes or selects somewhere
+scalc	QuestionAnswers	Help	Get Help Online	help
+scalc	ShowLicense	Help	License Information	help
+scalc	About	Help	About LibreOffice	help
+swriter	AddDirect	File	New	whole files are saved, printed or opened
+swriter	OpenFromWriter	File	Open...	whole files are saved, printed or opened
+swriter	RecentFileList	File	Recent Documents	whole files are saved, printed or opened
+swriter	CloseDoc	File	Close	whole files are saved, printed or opened
+swriter	Save	File	Save	whole files are saved, printed or opened
+swriter	SaveAs	File	Save As...	whole files are saved, printed or opened
+swriter	SaveACopy	File	Save a Copy...	whole files are saved, printed or opened
+swriter	SaveAll	File	Save All	whole files are saved, printed or opened
+swriter	ExportTo	File	Export...	whole files are saved, printed or opened
+swriter	ExportToPDF	File > Export As	Export as PDF	whole files are saved, printed or opened
+swriter	ExportDirectToPDF	File > Export As	Export Directly as PDF	whole files are saved, printed or opened
+swriter	SendMail	File > Send	Email	it needs something outside this computer
+swriter	SendMailDocAsOOo	File > Send	Email as OpenDocument Text...	it needs something outside this computer
+swriter	SendMailDocAsMS	File > Send	Email as Microsoft Word...	it needs something outside this computer
+swriter	SendMailDocAsPDF	File > Send	Email as PDF...	it needs something outside this computer
+swriter	WebHtml	File	Preview in Web Browser	only the view changes
+swriter	PrintPreview	File	Print Preview	only the view changes
+swriter	Print	File	Print...	whole files are saved, printed or opened
+swriter	Undo	Edit	Undo	half a step of something else
+swriter	Redo	Edit	Redo	half a step of something else
+swriter	Cut	Edit	Cut	half a step of something else
+swriter	Copy	Edit	Copy	half a step of something else
+swriter	Paste	Edit	Paste	half a step of something else
+swriter	PasteUnformatted	Edit > Paste Special	Paste Unformatted Text	half a step of something else
+swriter	SelectAll	Edit	Select All	it only goes or selects somewhere
+swriter	SelectTextMode	Edit	Select Text	only the view changes
+swriter	vnd.sun.star.findbar:FocusToFindbar	Edit	Find...	it only goes or selects somewhere
+swriter	SearchDialog	Edit	Find and Replace...	
+swriter	GotoPage	Edit	Go to Page...	it only goes or selects somewhere
+swriter	AcceptTrackedChange	Edit > Track Changes	Accept	the files have nothing of the kind at the start
+swriter	AcceptAllTrackedChanges	Edit > Track Changes	Accept All	the files have nothing of the kind at the start
+swriter	RejectTrackedChange	Edit > Track Changes	Reject	the files have nothing of the kind at the start
+swriter	RejectAllTrackedChanges	Edit > Track Changes	Reject All	the files have nothing of the kind at the start
+swriter	CommentChangeTracking	Edit > Track Changes	Comment...	the files have nothing of the kind at the start
+swriter	DeleteComment	Edit > Comment	Delete Comment	the files have nothing of the kind at the start
+swriter	EditHyperlink	Edit	Hyperlink	the files have nothing of the kind at the start
+swriter	EditFootnote	Edit > Reference	Footnote or Endnote...	the files have nothing of the kind at the start
+swriter	FieldDialog	Edit	Fields...	the files have nothing of the kind at the start
+swriter	ShadowCursor	Edit	Toggle Direct Cursor Mode	only the view changes
+swriter	EditDoc	Edit	Edit Mode	only the view changes
+swriter	PrintLayout	View	Normal View	only the view changes
+swriter	BrowseView	View	Web View	only the view changes
+swriter	ToolbarModeUI	View	User Interface...	only the view changes
+swriter	AvailableToolbars	View	Toolbars	only the view changes
+swriter	StatusBarVisible	View	Status Bar	only the view changes
+swriter	Ruler	View > Rulers	Rulers	only the view changes
+swriter	HScroll	View > Scrollbars	Horizontal Scroll Bar	only the view changes
+swriter	VScroll	View > Scrollbars	Vertical Scroll Bar	only the view changes
+swriter	ControlCodes	View	Formatting Marks	only the view changes
+swriter	ViewBounds	View	Text Boundaries	only the view changes
+swriter	TableBoundaries	View	Table Boundaries	only the view changes
+swriter	ViewTrackChanges	View	Show Tracked Changes	only the view changes
+swriter	ShowAnnotations	View	Show Comments	only the view changes
+swriter	Sidebar	View	Sidebar	only the view changes
+swriter	ViewSidebarStyles	View	Styles	only the view changes
+swriter	Navigator	View	Navigator	only the view changes
+swriter	ZoomPage	View > Zoom	Entire Page	only the view changes
+swriter	ZoomPageWidth	View > Zoom	Page Width	only the view changes
+swriter	ZoomOptimal	View > Zoom	Optimal	only the view changes
+swriter	Zoom50Percent	View > Zoom	50%	only the view changes
+swriter	Zoom75Percent	View > Zoom	75%	only the view changes
+swriter	Zoom100Percent	View > Zoom	100%	only the view changes
+swriter	Zoom150Percent	View > Zoom	150%	only the view changes
+swriter	Zoom200Percent	View > Zoom	200%	only the view changes
+swriter	Zoom	View > Zoom	Zoom...	only the view changes
+swriter	InsertPagebreak	Insert	Page Break	
+swriter	InsertGraphic	Insert	Image...	
+swriter	InsertAVMedia	Insert > Media	Media	it needs something outside this computer
+swriter	Line	Insert > Shape > Line	Line	place and size cannot be said
+swriter	BasicShapes	Insert > Shape	Basic Shapes	place and size cannot be said
+swriter	ArrowShapes	Insert > Shape	Arrow Shapes	place and size cannot be said
+swriter	CalloutShapes	Insert > Shape	Callout Shapes	place and size cannot be said
+swriter	InsertSection	Insert	Section...	not made yet
+swriter	InsertDoc	Insert	Text from File...	not made yet
+swriter	DrawText	Insert	Text Box	place and size cannot be said
+swriter	InsertAnnotation	Insert	Comment	
+swriter	HyperlinkDialog	Insert	Hyperlink...	not made yet
+swriter	InsertBookmark	Insert	Bookmark...	
+swriter	InsertFootnote	Insert > Footnote and Endnote	Footnote	
+swriter	InsertEndnote	Insert > Footnote and Endnote	Endnote	
+swriter	InsertFootnoteDialog	Insert > Footnote and Endnote	Footnote or Endnote...	the same as another one, or nothing changes
+swriter	InsertPageNumberField	Insert	Page Number	
+swriter	InsertPageHeader	Insert > Header and Footer	Header	
+swriter	InsertPageFooter	Insert > Header and Footer	Footer	
+swriter	Bold	Format > Text	Bold	
+swriter	Italic	Format > Text	Italic	
+swriter	UnderlineSingle	Format > Text	Single Underline	
+swriter	Strikeout	Format > Text	Strikethrough	
+swriter	SuperScript	Format > Text	Superscript	
+swriter	SubScript	Format > Text	Subscript	
+swriter	Grow	Format > Text	Increase	how much is not said
+swriter	Shrink	Format > Text	Decrease	how much is not said
+swriter	ChangeCaseToUpper	Format > Text	UPPERCASE	
+swriter	ChangeCaseToLower	Format > Text	lowercase	
+swriter	ChangeCaseRotateCase	Format > Text	Cycle Case	how much is not said
+swriter	ChangeCaseToSentenceCase	Format > Text	Sentence case	
+swriter	ChangeCaseToTitleCase	Format > Text	Capitalize Every Word	
+swriter	ChangeCaseToToggleCase	Format > Text	tOGGLE cASE	how much is not said
+swriter	SpacePara1	Format > Spacing	Line Spacing: 1	the same as another one, or nothing changes
+swriter	SpacePara115	Format > Spacing	Line Spacing: 1.15	
+swriter	SpacePara15	Format > Spacing	Line Spacing: 1.5	
+swriter	SpacePara2	Format > Spacing	Line Spacing: 2	
+swriter	ParaspaceIncrease	Format > Spacing	Increase	how much is not said
+swriter	ParaspaceDecrease	Format > Spacing	Decrease	how much is not said
+swriter	CommonAlignLeft	Format > Align Text	Left	the same as another one, or nothing changes
+swriter	CommonAlignHorizontalCenter	Format > Align Text	Centered	
+swriter	CommonAlignRight	Format > Align Text	Right	
+swriter	CommonAlignJustified	Format > Align Text	Justified	
+swriter	RemoveBullets	Format > Lists	No List	
+swriter	DefaultBullet	Format > Lists	Unordered List	
+swriter	DefaultNumbering	Format > Lists	Ordered List	
+swriter	DecrementLevel	Format > Lists	Demote One Level	
+swriter	IncrementLevel	Format > Lists	Promote One Level	the files have nothing of the kind at the start
+swriter	DecrementSubLevels	Format > Lists	Demote One Level With Subpoints	the files have nothing of the kind at the start
+swriter	IncrementSubLevels	Format > Lists	Promote One Level With Subpoints	the files have nothing of the kind at the start
+swriter	MoveDown	Format > Lists	Move Down	
+swriter	MoveUp	Format > Lists	Move Up	
+swriter	MoveDownSubItems	Format > Lists	Move Down with Subpoints	how much is not said
+swriter	MoveUpSubItems	Format > Lists	Move Up with Subpoints	how much is not said
+swriter	NumberingStart	Format > Lists	Restart Numbering	the files have nothing of the kind at the start
+swriter	ContinueNumbering	Format > Lists	Add to List	the files have nothing of the kind at the start
+swriter	OutlineBullet	Format	Bullets and Numbering...	not made yet
+swriter	PageDialog	Format	Page Style...	
+swriter	FormatAllNotes	Format	Comments...	only the view changes
+swriter	FormatColumns	Format	Columns...	
+swriter	Watermark	Format	Watermark...	not made yet
+swriter	Crop	Format > Image	Crop	how much is not said
+swriter	ChangePicture	Format > Image	Replace Image	the files have nothing of the kind at the start
+swriter	CompressGraphic	Format > Image	Compress Image	the files have nothing of the kind at the start
+swriter	GraphicFilterSharpen	Format > Image > Filter	Sharpen	the files have nothing of the kind at the start
+swriter	ColorSettings	Format > Image	Color	the files have nothing of the kind at the start
+swriter	GraphicDialog	Format > Image	Image Properties	the files have nothing of the kind at the start
+swriter	TransformDialog	Format > Text Box and Shape	Position and Size...	place and size cannot be said
+swriter	FormatLine	Format > Text Box and Shape	Line...	the files have nothing of the kind at the start
+swriter	FormatArea	Format > Text Box and Shape	Area...	the files have nothing of the kind at the start
+swriter	TextBodyParaStyle	Styles	Text Body	
+swriter	TitleParaStyle	Styles	Title	the same as another one, or nothing changes
+swriter	SubtitleParaStyle	Styles	Subtitle	
+swriter	Heading1ParaStyle	Styles	Heading 1	the same as another one, or nothing changes
+swriter	Heading2ParaStyle	Styles	Heading 2	
+swriter	Heading3ParaStyle	Styles	Heading 3	
+swriter	QuoteParaStyle	Styles	Quotations	
+swriter	PreformattedParaStyle	Styles	Preformatted Text	
+swriter	DefaultCharStyle	Styles	Default Character	the files have nothing of the kind at the start
+swriter	EmphasisCharStyle	Styles	Emphasis	
+swriter	StrongEmphasisCharStyle	Styles	Strong Emphasis	
+swriter	QuoteCharStyle	Styles	Quotation	not made yet
+swriter	SourceCharStyle	Styles	Source Text	
+swriter	BulletListStyle	Styles	Bullet • List Style	the same as another one, or nothing changes
+swriter	NumberListStyle	Styles	Numbering 123 List Style	
+swriter	AlphaListStyle	Styles	Numbering ABC List Style	not made yet
+swriter	InsertTable	Table	Table	
+swriter	InsertRowsBefore	Table > Insert	Insert Rows Above	
+swriter	InsertRowsAfter	Table > Insert	Insert Rows Below	
+swriter	InsertColumnsBefore	Table > Insert	Insert Columns Before	
+swriter	InsertColumnsAfter	Table > Insert	Insert Columns After	
+swriter	DeleteRows	Table > Delete	Delete Rows	
+swriter	DeleteColumns	Table > Delete	Delete Columns	
+swriter	DeleteTable	Table > Delete	Delete Table	
+swriter	SetRowHeight	Table > Size	Row Height...	
+swriter	SetMinimalRowHeight	Table > Size	Minimize Row Height	the files have nothing of the kind at the start
+swriter	SetOptimalRowHeight	Table > Size	Optimal Row Height	the files have nothing of the kind at the start
+swriter	DistributeRows	Table > Size	Distribute Rows Evenly	the files have nothing of the kind at the start
+swriter	SetColumnWidth	Table > Size	Column Width...	not made yet
+swriter	SetOptimalColumnWidth	Table > Size	Optimal Column Width	the files have nothing of the kind at the start
+swriter	DistributeColumns	Table > Size	Distribute Columns Evenly	the files have nothing of the kind at the start
+swriter	MergeCells	Table	Merge Cells	
+swriter	SplitCell	Table	Split Cells...	the files have nothing of the kind at the start
+swriter	MergeTable	Table	Merge Table	the files have nothing of the kind at the start
+swriter	SplitTable	Table	Split Table...	not made yet
+swriter	AutoFormat	Table	Table Styles	
+swriter	HeadingRowsRepeat	Table	Header Rows Repeat Across Pages	
+swriter	RowSplit	Table	Row to Break Across Pages	not made yet
+swriter	ConvertTextToTable	Table > Convert	Text to Table...	not made yet
+swriter	ConvertTableToText	Table > Convert	Table to Text...	not made yet
+swriter	TableSort	Table	Sort...	not made yet
+swriter	TableDialog	Table	Table Properties...	the files have nothing of the kind at the start
+swriter	Edit	Form	Text Box	the same as another one, or nothing changes
+swriter	SpellingAndGrammarDialog	Tools	Spelling	the files have nothing of the kind at the start
+swriter	SpellOnline	Tools	Auto Spellcheck	only the view changes
+swriter	ThesaurusDialog	Tools	Thesaurus...	the files have nothing of the kind at the start
+swriter	Hyphenate	Tools > Language	Hyphenation...	the file format does not keep it
+swriter	WordCountDialog	Tools	Word Count...	it shows a tool that does more than one thing
+swriter	OnlineAutoFormat	Tools > AutoCorrect	While Typing	the same as another one, or nothing changes
+swriter	AutoFormatApply	Tools > AutoCorrect	Apply	the same as another one, or nothing changes
+swriter	AutoFormatRedlineApply	Tools > AutoCorrect	Apply and Edit Changes	the same as another one, or nothing changes
+swriter	AutoCorrectDlg	Tools > AutoCorrect	AutoCorrect Options...	the same as another one, or nothing changes
+swriter	EditGlossary	Tools	AutoText...	the files have nothing of the kind at the start
+swriter	FootnoteDialog	Tools	Footnotes and Endnotes...	not made yet
+swriter	MailMergeWizard	Tools	Mail Merge Wizard...	it needs something outside this computer
+swriter	SortDialog	Tools	Sort...	not made yet
+swriter	MacroRecorder	Tools > Macros	Record Macro	half a step of something else
+swriter	OptionsTreeDialog	Tools	Options...	it shows a tool that does more than one thing
+swriter	NewWindow	Window	New Window	only the view changes
+swriter	CloseWin	Window	Close Window	only the view changes
+swriter	ExtendedHelp	Help	What's This?	help
+swriter	Documentation	Help	User Guides	help
+swriter	CommandPopup	Help	Search Commands	it only goes or selects somewhere
+swriter	About	Help	About LibreOffice	help
+simpress	AddDirect	File	New	whole files are saved, printed or opened
+simpress	Open	File	Open...	whole files are saved, printed or opened
+simpress	RecentFileList	File	Recent Documents	whole files are saved, printed or opened
+simpress	CloseDoc	File	Close	whole files are saved, printed or opened
+simpress	Save	File	Save	whole files are saved, printed or opened
+simpress	SaveAs	File	Save As...	whole files are saved, printed or opened
+simpress	SaveACopy	File	Save a Copy...	whole files are saved, printed or opened
+simpress	SaveAll	File	Save All	whole files are saved, printed or opened
+simpress	ExportTo	File	Export...	whole files are saved, printed or opened
+simpress	ExportToPDF	File > Export As	Export as PDF	whole files are saved, printed or opened
+simpress	Print	File	Print...	whole files are saved, printed or opened
+simpress	Quit	File	Exit	whole files are saved, printed or opened
+simpress	Undo	Edit	Undo	half a step of something else
+simpress	Redo	Edit	Redo	half a step of something else
+simpress	Cut	Edit	Cut	half a step of something else
+simpress	Copy	Edit	Copy	half a step of something else
+simpress	Paste	Edit	Paste	half a step of something else
+simpress	CopyObjects	Edit	Duplicate...	half a step of something else
+simpress	SelectAll	Edit	Select All	it only goes or selects somewhere
+simpress	vnd.sun.star.findbar:FocusToFindbar	Edit	Find...	it only goes or selects somewhere
+simpress	SearchDialog	Edit	Find and Replace...	
+simpress	EditHyperlink	Edit	Hyperlink	the files have nothing of the kind at the start
+simpress	NormalMultiPaneGUI	View	Normal	only the view changes
+simpress	OutlineMode	View	Outline	only the view changes
+simpress	NotesMode	View	Notes	only the view changes
+simpress	DiaMode	View	Slide Sorter	only the view changes
+simpress	SlideMasterPage	View	Master Slide	only the view changes
+simpress	AvailableToolbars	View	Toolbars	only the view changes
+simpress	StatusBarVisible	View	Status Bar	only the view changes
+simpress	LeftPaneImpress	View	Slide Pane	only the view changes
+simpress	ToggleTabBarVisibility	View	Views Tab Bar	only the view changes
+simpress	ShowRuler	View	Rulers	only the view changes
+simpress	ShowAnnotations	View	Show Comments	only the view changes
+simpress	Sidebar	View	Sidebar	only the view changes
+simpress	ModifyPage	View	Slide Layout	only the view changes
+simpress	SlideChangeWindow	View	Slide Transition	not made yet
+simpress	SlideChangeWindow	Slide	Slide Transition	not made yet
+simpress	CustomAnimation	View	Animation	only the view changes
+simpress	ViewSidebarStyles	View	Styles	only the view changes
+simpress	Gallery	Insert > Media	Gallery	it needs something outside this computer
+simpress	ZoomPage	View > Zoom	Entire Page	only the view changes
+simpress	ZoomPageWidth	View > Zoom	Page Width	only the view changes
+simpress	ZoomOptimal	View > Zoom	Optimal	only the view changes
+simpress	Zoom50Percent	View > Zoom	50%	only the view changes
+simpress	Zoom75Percent	View > Zoom	75%	only the view changes
+simpress	Zoom100Percent	View > Zoom	100%	only the view changes
+simpress	Zoom150Percent	View > Zoom	150%	only the view changes
+simpress	Zoom200Percent	View > Zoom	200%	only the view changes
+simpress	Zoom	View > Zoom	Zoom...	only the view changes
+simpress	InsertGraphic	Insert	Image...	
+simpress	InsertAVMedia	Insert	Media	it needs something outside this computer
+simpress	InsertObjectChart	Insert	Chart...	not made yet
+simpress	InsertTable	Insert	Table...	
+simpress	AnimationObjects	Insert > Media	Animated Image...	not made yet
+simpress	Line	Insert > Shape > Line	Line	place and size cannot be said
+simpress	Freeline_Unfilled	Insert > Shape > Line	Freeform Line	half a step of something else
+simpress	Bezier_Unfilled	Insert > Shape > Line	Curve	half a step of something else
+simpress	Polygon_Unfilled	Insert > Shape > Line	Polygon	half a step of something else
+simpress	BasicShapes	Insert > Shape	Basic Shapes	place and size cannot be said
+simpress	SymbolShapes	Insert > Shape	Symbol Shapes	place and size cannot be said
+simpress	ArrowShapes	Insert > Shape	Arrow Shapes	place and size cannot be said
+simpress	FlowChartShapes	Insert > Shape	Flowchart Shapes	place and size cannot be said
+simpress	CalloutShapes	Insert > Shape	Callout Shapes	place and size cannot be said
+simpress	StarShapes	Insert > Shape	Star Shapes	place and size cannot be said
+simpress	Text	Insert	Text Box	place and size cannot be said
+simpress	HyperlinkDialog	Insert	Hyperlink...	not made yet
+simpress	InsertSlideField	Insert	Slide Number	the same as another one, or nothing changes
+simpress	InsertSlideField	Insert > Field	Slide Number	the same as another one, or nothing changes
+simpress	InsertDateFieldFix	Insert > Field	Date (fixed)	it depends on the clock
+simpress	InsertDateFieldVar	Insert > Field	Date (variable)	it depends on the clock
+simpress	InsertTimeFieldFix	Insert > Field	Time (fixed)	it depends on the clock
+simpress	InsertTimeFieldVar	Insert > Field	Time (variable)	it depends on the clock
+simpress	InsertSlideTitleField	Insert > Field	Slide Title	not made yet
+simpress	InsertSlidesField	Insert > Field	Slide Count	the same as another one, or nothing changes
+simpress	HeaderAndFooter	Insert	Header and Footer...	
+simpress	Bold	Format > Text	Bold	
+simpress	Italic	Format > Text	Italic	
+simpress	UnderlineSingle	Format > Text	Single Underline	
+simpress	UnderlineDouble	Format > Text	Double Underline	
+simpress	Strikeout	Format > Text	Strikethrough	
+simpress	Overline	Format > Text	Overline	not made yet
+simpress	SuperScript	Format > Text	Superscript	not made yet
+simpress	SubScript	Format > Text	Subscript	not made yet
+simpress	Grow	Format > Text	Increase	how much is not said
+simpress	Shrink	Format > Text	Decrease	how much is not said
+simpress	ChangeCaseToUpper	Format > Text	UPPERCASE	
+simpress	ChangeCaseToLower	Format > Text	lowercase	
+simpress	ChangeCaseRotateCase	Format > Text	Cycle Case	how much is not said
+simpress	ChangeCaseToSentenceCase	Format > Text	Sentence case	
+simpress	ChangeCaseToTitleCase	Format > Text	Capitalize Every Word	
+simpress	ChangeCaseToToggleCase	Format > Text	tOGGLE cASE	how much is not said
+simpress	SmallCaps	Format > Text	Small capitals	not made yet
+simpress	SpacePara1	Format > Spacing	Line Spacing: 1	the same as another one, or nothing changes
+simpress	SpacePara15	Format > Spacing	Line Spacing: 1.5	
+simpress	SpacePara2	Format > Spacing	Line Spacing: 2	
+simpress	ParaspaceIncrease	Format > Spacing	Increase	how much is not said
+simpress	ParaspaceDecrease	Format > Spacing	Decrease	how much is not said
+simpress	IncrementIndent	Format > Spacing	Increase	how much is not said
+simpress	DecrementIndent	Format > Spacing	Decrease	how much is not said
+simpress	LeftPara	Format > Align Text	Left	
+simpress	CenterPara	Format > Align Text	Center	
+simpress	RightPara	Format > Align Text	Right	
+simpress	JustifyPara	Format > Align Text	Justified	
+simpress	DefaultBullet	Format > Lists	Unordered List	the same as another one, or nothing changes
+simpress	DefaultNumbering	Format > Lists	Ordered List	
+simpress	OutlineRight	Format > Lists	Demote	not made yet
+simpress	OutlineLeft	Format > Lists	Promote	the files have nothing of the kind at the start
+simpress	SetDefault	Format	Clear	the files have nothing of the kind at the start
+simpress	FontDialog	Format	Character...	
+simpress	ParagraphDialog	Format	Paragraph...	not made yet
+simpress	OutlineBullet	Format	Bullets and Numbering...	not made yet
+simpress	SetMinimalRowHeight	Format > Table	Minimal Row Height	the files have nothing of the kind at the start
+simpress	SetOptimalRowHeight	Format > Table	Optimal Row Height	the files have nothing of the kind at the start
+simpress	DistributeRows	Format > Table	Distribute Rows Equally	the files have nothing of the kind at the start
+simpress	InsertRowDialog	Format > Table	Insert Rows	the files have nothing of the kind at the start
+simpress	DeleteRows	Format > Table	Delete Row	the files have nothing of the kind at the start
+simpress	SetMinimalColumnWidth	Format > Table	Minimal Column Width	the files have nothing of the kind at the start
+simpress	SetOptimalColumnWidth	Format > Table	Optimal Column Width	the files have nothing of the kind at the start
+simpress	DistributeColumns	Format > Table	Distribute Columns Evenly	the files have nothing of the kind at the start
+simpress	InsertColumnDialog	Format > Table	Insert Columns	the files have nothing of the kind at the start
+simpress	DeleteColumns	Format > Table	Delete Column	the files have nothing of the kind at the start
+simpress	MergeCells	Format > Table	Merge Cells	the files have nothing of the kind at the start
+simpress	SplitCell	Format > Table	Split Cells	the files have nothing of the kind at the start
+simpress	DeleteTable	Format > Table	Delete Table	the files have nothing of the kind at the start
+simpress	SelectTable	Format > Table	Select Table	it only goes or selects somewhere
+simpress	TableDialog	Format > Table	Table Properties...	the files have nothing of the kind at the start
+simpress	Crop	Format > Image	Crop	how much is not said
+simpress	ChangePicture	Format > Image	Replace...	the files have nothing of the kind at the start
+simpress	CompressGraphic	Format > Image	Compress...	the files have nothing of the kind at the start
+simpress	SaveGraphic	Format > Image	Save...	whole files are saved, printed or opened
+simpress	ColorSettings	Format > Image	Color	the files have nothing of the kind at the start
+simpress	GrafAttrCrop	Format > Image	Crop Image Dialog...	how much is not said
+simpress	TransformDialog	Format > Object and Shape	Position and Size...	place and size cannot be said
+simpress	TextAttributes	Format > Object and Shape	Text Attributes...	not made yet
+simpress	FormatLine	Format > Object and Shape	Line...	the files have nothing of the kind at the start
+simpress	FormatArea	Format > Object and Shape	Area...	
+simpress	FillShadow	Format	Shadow	
+simpress	ToggleObjectRotateMode	Format	Rotate	half a step of something else
+simpress	MirrorVert	Format > Flip	Vertically	the files have nothing of the kind at the start
+simpress	MirrorHorz	Format > Flip	Horizontally	the files have nothing of the kind at the start
+simpress	ObjectAlignLeft	Format > Align Objects	Left	
+simpress	AlignCenter	Format > Align Objects	Centered	the same as another one, or nothing changes
+simpress	ObjectAlignRight	Format > Align Objects	Right	
+simpress	AlignUp	Format > Align Objects	Top	
+simpress	AlignMiddle	Format > Align Objects	Center	
+simpress	BringToFront	Format > Arrange	Bring to Front	the files have nothing of the kind at the start
+simpress	Forward	Format > Arrange	Bring Forward	the files have nothing of the kind at the start
+simpress	Backward	Format > Arrange	Send Backward	
+simpress	SendToBack	Format > Arrange	Send to Back	the files have nothing of the kind at the start
+simpress	FormatGroup	Format > Group	Group	the files have nothing of the kind at the start
+simpress	FormatUngroup	Format > Group	Ungroup	the files have nothing of the kind at the start
+simpress	InsertSlide	Slide	New Slide	
+simpress	DuplicateSlide	Slide	Duplicate Slide	
+simpress	AssignLayout	Slide > Layout	Slide Layout	
+simpress	DeleteSlide	Slide	Delete Slide	
+simpress	SelectBackground	Slide	Set Background Image...	not made yet
+simpress	SlideSetup	Slide	Format Slide	
+simpress	DisplayMasterBackground	Slide	Master Background	
+simpress	DisplayMasterObjects	Slide	Master Objects	
+simpress	ShowSlide	Slide	Show Slide	the files have nothing of the kind at the start
+simpress	HideSlide	Slide	Hide Slide	
+simpress	RenameSlide	Slide	Rename Slide...	the file format does not keep it
+simpress	MoveSlideFirst	Slide > Move	Move Slide to Start	
+simpress	MoveSlideUp	Slide > Move	Move Slide Up	
+simpress	MoveSlideDown	Slide > Move	Move Slide Down	
+simpress	MoveSlideLast	Slide > Move	Move Slide to End	
+simpress	FirstSlide	Slide > Navigate	Go to First Slide	it only goes or selects somewhere
+simpress	PreviousSlide	Slide > Navigate	Go to Previous Slide	it only goes or selects somewhere
+simpress	NextSlide	Slide > Navigate	Go to Next Slide	it only goes or selects somewhere
+simpress	LastSlide	Slide > Navigate	Go to Last Slide	it only goes or selects somewhere
+simpress	SummaryPage	Slide	Summary Slide	
+simpress	ExpandPage	Slide	Expand Slide	
+simpress	Presentation	Slide Show	Start from First Slide	only the view changes
+simpress	PresentationCurrentSlide	Slide Show	Start from Current Slide	only the view changes
+simpress	SpellDialog	Tools	Spelling...	the files have nothing of the kind at the start
+simpress	SpellOnline	Tools	Auto Spellcheck	only the view changes
+simpress	ThesaurusDialog	Tools	Thesaurus...	the files have nothing of the kind at the start
+simpress	AutoCorrectDlg	Tools	AutoCorrect Options...	the same as another one, or nothing changes
+simpress	ConfigureDialog	Tools	Customize...	only the view changes
+simpress	OptionsTreeDialog	Tools	Options...	it shows a tool that does more than one thing
+simpress	NewWindow	Window	New Window	only the view changes
+simpress	CloseWin	Window	Close Window	only the view changes
+simpress	HelpIndex	Help	LibreOffice Help	help
+simpress	ExtendedHelp	Help	What's This?	help
+simpress	Documentation	Help	User Guides	help
+simpress	CommandPopup	Help	Search Commands	it only goes or selects somewhere
+simpress	ShowLicense	Help	License Information	help
+simpress	About	Help	About LibreOffice	help
+nautilus	view.new-folder	nautilus-files-view-context-menus.ui	New Folder	
+nautilus	view.new-folder	nautilus-toolbar.ui	New Folder	
+nautilus	win.bookmark-current-location	nautilus-files-view-context-menus.ui	Add to Bookmarks	
+nautilus	view.paste	nautilus-files-view-context-menus.ui	Paste	half a step of something else
+nautilus	view.select-all	nautilus-files-view-context-menus.ui	Select All	it only goes or selects somewhere
+nautilus	view.open-with-other-application	nautilus-files-view-context-menus.ui	Open With Other Application	whole files are saved, printed or opened
+nautilus	view.open-item-location	nautilus-files-view-context-menus.ui	Open Item Location	it only goes or selects somewhere
+nautilus	view.open-item-new-tab	nautilus-files-view-context-menus.ui	Open In New Tab	only the view changes
+nautilus	view.open-item-new-window	nautilus-files-view-context-menus.ui	Open In New Window	only the view changes
+nautilus	view.mount-volume	nautilus-files-view-context-menus.ui	Mount	it needs something outside this computer
+nautilus	view.unmount-volume	nautilus-files-view-context-menus.ui	Unmount	it needs something outside this computer
+nautilus	view.eject-volume	nautilus-files-view-context-menus.ui	Eject	it needs something outside this computer
+nautilus	view.cut	nautilus-files-view-context-menus.ui	Cut	
+nautilus	view.copy	nautilus-files-view-context-menus.ui	Copy	
+nautilus	view.move-to	nautilus-files-view-context-menus.ui	Move to…	the same as another one, or nothing changes
+nautilus	view.copy-to	nautilus-files-view-context-menus.ui	Copy to…	the same as another one, or nothing changes
+nautilus	view.move-to-trash	nautilus-files-view-context-menus.ui	Move to Trash	
+nautilus	view.delete-from-trash	nautilus-files-view-context-menus.ui	Delete from Trash	
+nautilus	view.delete-permanently-menu-item	nautilus-files-view-context-menus.ui	Delete Permanently…	not made yet
+nautilus	view.restore-from-trash	nautilus-files-view-context-menus.ui	Restore From Trash	
+nautilus	view.rename	nautilus-files-view-context-menus.ui	Rename…	
+nautilus	view.extract-here	nautilus-files-view-context-menus.ui	Extract Here	the files have nothing of the kind at the start
+nautilus	view.extract-to	nautilus-files-view-context-menus.ui	Extract to…	the files have nothing of the kind at the start
+nautilus	view.compress	nautilus-files-view-context-menus.ui	Compress…	
+nautilus	view.properties	nautilus-files-view-context-menus.ui	Properties	it only goes or selects somewhere
+nautilus	pathbar.open-item-new-window	nautilus-pathbar-context-menu.ui	Open in New Window	only the view changes
+nautilus	pathbar.open-item-new-tab	nautilus-pathbar-context-menu.ui	Open in New Tab	only the view changes
+nautilus	view.zoom-out	nautilus-toolbar-view-menu.ui	Zoom out	only the view changes
+nautilus	view.zoom-standard	nautilus-toolbar-view-menu.ui	Reset zoom	only the view changes
+nautilus	view.zoom-in	nautilus-toolbar-view-menu.ui	Zoom in	only the view changes
+nautilus	view.sort::name	nautilus-toolbar-view-menu.ui	A-Z	only the view changes
+nautilus	view.sort::name-desc	nautilus-toolbar-view-menu.ui	Z-A	only the view changes
+nautilus	view.sort::modification-date-desc	nautilus-toolbar-view-menu.ui	Last Modified	only the view changes
+nautilus	view.sort::modification-date	nautilus-toolbar-view-menu.ui	First Modified	only the view changes
+nautilus	view.sort::size	nautilus-toolbar-view-menu.ui	Size	only the view changes
+nautilus	view.sort::type	nautilus-toolbar-view-menu.ui	Type	only the view changes
+nautilus	win.reload	nautilus-toolbar.ui	Reload	only the view changes
+nautilus	app.new-window	nautilus-toolbar.ui	New Window	only the view changes
+nautilus	win.new-tab	nautilus-toolbar.ui	New Tab	only the view changes
+nautilus	win.undo	nautilus-toolbar.ui	Undo	half a step of something else
+nautilus	view.show-hidden-files	nautilus-toolbar.ui	Show Hidden Files	only the view changes
+nautilus	app.show-hide-sidebar	nautilus-toolbar.ui	Show Sidebar	only the view changes
+nautilus	app.preferences	nautilus-toolbar.ui	Preferences	it shows a tool that does more than one thing
+scalc	IF	Insert > Function	Specifies a logical test to be performed.	
+scalc	IFERROR	Insert > Function	Returns value if not an error value, else alternative.	not made yet
+scalc	IFNA	Insert > Function	Returns value if not a #N/A error, else alternative.	not made yet
+scalc	CHOOSE	Insert > Function	Selects a value from a list of up to 30 value arguments.	not made yet
+scalc	AND	Insert > Function	Returns TRUE if all arguments are TRUE.	
+scalc	OR	Insert > Function	Returns TRUE if an argument is TRUE.	not made yet
+scalc	RAND	Insert > Function	Returns a random number between 0 and 1.	it depends on the clock or on chance
+scalc	TODAY	Insert > Function	Determines the current date of the computer.	it depends on the clock or on chance
+scalc	NOW	Insert > Function	Determines the current time of the computer.	it depends on the clock or on chance
+scalc	EXP	Insert > Function	Calculates the exponent for basis e.	not made yet
+scalc	LN	Insert > Function	Calculates the natural logarithm of a number.	not made yet
+scalc	SQRT	Insert > Function	Returns the square root of a number.	not made yet
+scalc	YEAR	Insert > Function	Returns the year of a date value as an integer.	
+scalc	MONTH	Insert > Function	Determines the sequential number of a month of the year (1-12) for the date value.	
+scalc	DAY	Insert > Function	Returns the sequential date of the month as an integer (1-31) in relation to the date value.	not made yet
+scalc	SIGN	Insert > Function	Returns the algebraic sign of a number.	not made yet
+scalc	ABS	Insert > Function	Absolute value of a number.	not made yet
+scalc	INT	Insert > Function	Rounds a number down to the nearest integer.	not made yet
+scalc	ISBLANK	Insert > Function	Returns TRUE if value refers to an empty cell.	not made yet
+scalc	ISTEXT	Insert > Function	Returns TRUE if value is text.	not made yet
+scalc	ISNONTEXT	Insert > Function	Returns TRUE if the value is not text.	not made yet
+scalc	ISLOGICAL	Insert > Function	Returns TRUE if the value carries a logical number format.	not made yet
+scalc	TYPE	Insert > Function	Returns the data type of a value (1 = number, 2 = text, 4 = Boolean value, 8 = formula, 16 = error value, 64 = array).	it is about the file and not about what is in it
+scalc	ISNUMBER	Insert > Function	Returns TRUE if value is a number.	not made yet
+scalc	ISFORMULA	Insert > Function	Returns TRUE if the cell is a formula cell.	it is about the file and not about what is in it
+scalc	ISNA	Insert > Function	Returns TRUE if value equals #N/A.	not made yet
+scalc	ISERR	Insert > Function	Returns TRUE if the value is an error value not equal to #N/A.	not made yet
+scalc	ISERROR	Insert > Function	Returns TRUE if the value is an error value.	not made yet
+scalc	ISEVEN	Insert > Function	Returns TRUE if value is an even integer.	not made yet
+scalc	ISODD	Insert > Function	Returns TRUE if value is an odd integer.	not made yet
+scalc	N	Insert > Function	Converts a value to a number.	not made yet
+scalc	DATEVALUE	Insert > Function	Returns an internal number for a text having a possible date format.	not made yet
+scalc	TIMEVALUE	Insert > Function	Returns a sequential number for a text shown in a possible time entry format.	not made yet
+scalc	CODE	Insert > Function	Returns a numeric code for the first character in a text string.	not made yet
+scalc	TRIM	Insert > Function	Removes extra spaces from text.	not made yet
+scalc	UPPER	Insert > Function	Converts text to uppercase.	not made yet
+scalc	PROPER	Insert > Function	Capitalizes the first letter in all words.	not made yet
+scalc	LOWER	Insert > Function	Converts text to lowercase.	not made yet
+scalc	LEN	Insert > Function	Calculates length of a text string.	not made yet
+scalc	VALUE	Insert > Function	Converts text to a number.	not made yet
+scalc	CLEAN	Insert > Function	Removes all nonprintable characters from text.	not made yet
+scalc	CHAR	Insert > Function	Converts a code number into a character or letter.	not made yet
+scalc	EVEN	Insert > Function	Rounds a positive number up and negative number down to the nearest even integer.	not made yet
+scalc	ISOWEEKNUM	Insert > Function	Calculates the ISO 8601 calendar week for the given date.	not made yet
+scalc	CEILING	Insert > Function	Rounds a number up to the nearest multiple of significance.	not made yet
+scalc	FLOOR	Insert > Function	Rounds number down to the nearest multiple of significance.	not made yet
+scalc	ROUND	Insert > Function	Rounds a number to a predefined accuracy.	
+scalc	ROUNDUP	Insert > Function	Rounds a number up to the predefined accuracy.	not made yet
+scalc	ROUNDDOWN	Insert > Function	Rounds a number down to a predefined accuracy.	not made yet
+scalc	TRUNC	Insert > Function	Truncates the decimal places of a number.	not made yet
+scalc	LOG	Insert > Function	Calculates the logarithm to any specified base.	not made yet
+scalc	POWER	Insert > Function	Returns a^b, base a raised to the power of exponent b.	not made yet
+scalc	MOD	Insert > Function	Calculates the remainder of a division.	not made yet
+scalc	SUMPRODUCT	Insert > Function	(Inner products) Returns the sum of the products of array arguments.	not made yet
+scalc	DATE	Insert > Function	Provides an internal number for the date given.	not made yet
+scalc	TIME	Insert > Function	Determines a time value from the details for hour, minute and second.	not made yet
+scalc	DAYS	Insert > Function	Calculates the number of days between two dates.	not made yet
+scalc	MIN	Insert > Function	Returns the minimum value in a list of arguments.	
+scalc	MAX	Insert > Function	Returns the maximum value in a list of arguments.	
+scalc	SUM	Insert > Function	Returns the sum of all arguments.	
+scalc	PRODUCT	Insert > Function	Multiplies the arguments.	not made yet
+scalc	AVERAGE	Insert > Function	Returns the average of a sample.	
+scalc	COUNT	Insert > Function	Counts how many numbers are in the list of arguments.	not made yet
+scalc	COUNTA	Insert > Function	Counts how many values are in the list of arguments.	
+scalc	COLUMNS	Insert > Function	Returns the number of columns in an array or reference.	it is about the file and not about what is in it
+scalc	ROWS	Insert > Function	Returns the number of rows in a reference or array.	it is about the file and not about what is in it
+scalc	COLUMN	Insert > Function	Returns the internal column number of a reference.	it is about the file and not about what is in it
+scalc	ROW	Insert > Function	Defines the internal row number of a reference.	it is about the file and not about what is in it
+scalc	FV	Insert > Function	Future value. Returns the future value of an investment based on regular payments and a constant interest rate.	not made yet
+scalc	SUBTOTAL	Insert > Function	Calculates subtotals in a spreadsheet.	not made yet
+scalc	INDIRECT	Insert > Function	Returns the contents of a cell that is referenced in text form.	it is about the file and not about what is in it
+scalc	COUNTBLANK	Insert > Function	Counts the blank cells in a specified range.	not made yet
+scalc	COUNTIF	Insert > Function	Counts the arguments which meet the set conditions.	
+scalc	SUMIF	Insert > Function	Totals the arguments that meet the condition.	
+scalc	VLOOKUP	Insert > Function	Vertical search and reference to indicated cells.	
+scalc	INDEX	Insert > Function	Returns a reference to a cell from a defined range.	not made yet
+scalc	DOLLAR	Insert > Function	Converts a number to text in currency format.	not made yet
+scalc	FIXED	Insert > Function	Formats a number with a fixed number of places after the decimal point and thousands separator.	not made yet
+scalc	FIND	Insert > Function	Looks for a string of text within another (case sensitive)	not made yet
+scalc	LEFT	Insert > Function	Returns the first character or characters of a text.	
+scalc	RIGHT	Insert > Function	Returns the last character or characters of a text.	not made yet
+scalc	SEARCH	Insert > Function	Looks for one text value within another (not case-sensitive).	not made yet
+scalc	MID	Insert > Function	Returns a partial text string of a text.	not made yet
+scalc	TEXT	Insert > Function	Converts a number to text according to a given format.	not made yet
+scalc	SUBSTITUTE	Insert > Function	Substitutes new text for old text in a string.	not made yet
+scalc	REPT	Insert > Function	Repeats text a given number of times.	not made yet
+scalc	CONCATENATE	Insert > Function	Combines several text items into one.	not made yet
+scalc	HARMEAN	Insert > Function	Returns the harmonic mean of a sample.	not made yet
+scalc	GEOMEAN	Insert > Function	Returns the geometric mean of a sample.	not made yet
+scalc	MEDIAN	Insert > Function	Returns the median of a given sample.	
+scalc	MODE	Insert > Function	Returns the most common value in a sample.	not made yet
+scalc	RANK	Insert > Function	Returns the ranking of a value in a sample.	
+scalc	LARGE	Insert > Function	Returns the k-th largest value of a sample.	
+scalc	SMALL	Insert > Function	Returns the k-th smallest value of a sample.	not made yet
+scalc	WEEKNUM	Insert > Function	Calculates the calendar week corresponding to the given date.	not made yet
+scalc	WEEKDAY	Insert > Function	Returns the day of the week for the date value as an integer.	not made yet
+scalc	SHEET	Insert > Function	Returns the internal sheet number of a reference or a string.	it is about the file and not about what is in it
+scalc	SHEETS	Insert > Function	Returns the number of sheets of a given reference. If no parameter has been entered, the total number of sheets in the document is returned.	it is about the file and not about what is in it
+scalc	MINA	Insert > Function	Returns the smallest value in a list of arguments. Text is evaluated as zero.	not made yet
+scalc	MAXA	Insert > Function	Returns the maximum value in a list of arguments. Text is evaluated as Zero.	not made yet
+scalc	AVERAGEA	Insert > Function	Returns the average value for a sample. Text is evaluated as zero.	not made yet
+scalc	STDEVA	Insert > Function	Returns the standard deviation based on a sample. Text is evaluated as zero.	not made yet
+scalc	STDEVPA	Insert > Function	Returns the standard deviation based on the entire population. Text is evaluated as zero.	not made yet
+scalc	VARA	Insert > Function	Returns the variance based on a sample. Text is evaluated as zero.	not made yet
+scalc	VARPA	Insert > Function	Returns the variance based on the entire population. Text is evaluated as zero.	not made yet
+scalc	CELL	Insert > Function	Determines information about address, formatting or contents of a cell.	it is about the file and not about what is in it
+scalc	HYPERLINK	Insert > Function	Construct a Hyperlink.	it needs something outside this computer
+scalc	NUMBERVALUE	Insert > Function	Converts text to a number, in a locale-independent way.	not made yet
+scalc	DATEDIF	Insert > Function	Returns the number of whole days, months or years between 'start date' and 'end date'.	not made yet
+scalc	AVERAGEIF	Insert > Function	Averages the arguments that meet the conditions.	
+scalc	SUMIFS	Insert > Function	Totals the values of cells in a range that meet multiple criteria in multiple ranges.	
+scalc	AVERAGEIFS	Insert > Function	Averages the value of the cells that meet multiple criteria in multiple ranges.	not made yet
+scalc	COUNTIFS	Insert > Function	Counts the cells that meet multiple criteria in multiple ranges.	
+scalc	LENB	Insert > Function	Calculates length of a text string, with DBCS	not made yet
+scalc	RIGHTB	Insert > Function	Returns the last character or characters of a text,with DBCS	not made yet
+scalc	LEFTB	Insert > Function	Returns the first character or characters of a text,with DBCS	not made yet
+scalc	MIDB	Insert > Function	Returns a partial text string of a text, with DBCS	not made yet
+scalc	WEBSERVICE	Insert > Function	Get some web-content from a URI.	it needs something outside this computer
+scalc	PERCENTILE.INC	Insert > Function	Returns the alpha percentile of a sample.	not made yet
+scalc	QUARTILE.INC	Insert > Function	Returns the quartile of a sample.	not made yet
+scalc	RANK.EQ	Insert > Function	Returns the ranking of a value in a sample; if more than one value has the same rank, the top rank of that set of values is returned.	not made yet
+scalc	RANK.AVG	Insert > Function	Returns the ranking of a value in a sample; if more than one value has the same rank, the average rank is returned.	not made yet
+scalc	MODE.SNGL	Insert > Function	Returns the most common value in a sample.	not made yet
+scalc	MODE.MULT	Insert > Function	Returns the most common value in a sample.	not made yet
+scalc	NETWORKDAYS.INTL	Insert > Function	Returns the number of workdays between two dates using arguments to indicate weekend days and holidays.	not made yet
+scalc	WORKDAY.INTL	Insert > Function	Returns the serial number of the date before or after a number of workdays using arguments to indicate weekend days and holidays.	not made yet
+scalc	AGGREGATE	Insert > Function	Calculates an aggregate in a spreadsheet.	not made yet
+scalc	NETWORKDAYS	Insert > Function	Returns the number of workdays between two dates using arguments to indicate weekenddays and holidays.	not made yet
+scalc	FORECAST.LINEAR	Insert > Function	Returns a value along a linear regression	not made yet
+scalc	CONCAT	Insert > Function	Combines several text items into one, accepts cell ranges as arguments.	not made yet
+scalc	TEXTJOIN	Insert > Function	Combines several text items into one, accepts cell ranges as arguments. Uses delimiter between items.	not made yet
+scalc	IFS	Insert > Function	Checks 1 or more conditions and returns a value corresponding to the first true condition.	not made yet
+scalc	SWITCH	Insert > Function	Compares expression against list of value/result pairs, and returns result for first value that matches the expression. If expression does not match any value, a default result is returned, if it is placed as final item in parameter list without a value.	not made yet
+scalc	MINIFS	Insert > Function	Returns the minimum value in a range that meet multiple criteria in multiple ranges.	not made yet
+scalc	MAXIFS	Insert > Function	Returns the maximum value in a range that meet multiple criteria in multiple ranges.	not made yet
+scalc	WORKDAY	Insert > Function	Returns the serial number of the date before or after a specified number of workdays	not made yet
+scalc	YEARFRAC	Insert > Function	Returns the number of years (including fractional part) between two dates	not made yet
+scalc	EDATE	Insert > Function	Returns the serial number of the date that is a specified number of months before or after the start date	not made yet
+scalc	EOMONTH	Insert > Function	Returns the serial number of the last day of the month that comes a certain number of months before or after the start date	not made yet
+scalc	NETWORKDAYS_EXCEL2003	Insert > Function	Returns the number of workdays between two dates. This function exists for interoperability with older Microsoft Excel documents, for new documents use NETWORKDAYS instead.	not made yet
+scalc	ISEVEN_ADD	Insert > Function	Returns the value 'true' if the number is even	not made yet
+scalc	ISODD_ADD	Insert > Function	Returns the value 'true' if the number is odd	not made yet
+scalc	QUOTIENT	Insert > Function	Returns the integer portion of a division	not made yet
+scalc	MROUND	Insert > Function	Returns a number rounded to a specified multiple	not made yet
+scalc	RANDBETWEEN	Insert > Function	Returns a random integer between the numbers you specify	it depends on the clock or on chance
+scalc	BIN2OCT	Insert > Function	Converts a binary number to an octal number	not made yet
+scalc	BIN2DEC	Insert > Function	Converts a binary number to a decimal number	not made yet
+scalc	BIN2HEX	Insert > Function	Converts a binary number to a hexadecimal number	not made yet
+scalc	OCT2BIN	Insert > Function	Converts an octal number to a binary number	not made yet
+scalc	OCT2DEC	Insert > Function	Converts an octal number to a decimal number	not made yet
+scalc	OCT2HEX	Insert > Function	Converts an octal number to a hexadecimal number	not made yet
+scalc	DEC2BIN	Insert > Function	Converts a decimal number to a binary number	not made yet
+scalc	DEC2OCT	Insert > Function	Converts a decimal number into an octal number	not made yet
+scalc	DEC2HEX	Insert > Function	Converts a decimal number to a hexadecimal number	not made yet
+scalc	HEX2BIN	Insert > Function	Converts a hexadecimal number to a binary number	not made yet
+scalc	HEX2DEC	Insert > Function	Converts a hexadecimal number to a decimal number	not made yet
+scalc	HEX2OCT	Insert > Function	Converts a hexadecimal number to an octal number	not made yet
+scalc	DELTA	Insert > Function	Tests whether two values are equal	not made yet
+scalc	IMABS	Insert > Function	Returns the absolute value (modulus) of a complex number	not made yet
+scalc	CONVERT	Insert > Function	Converts a number from one measurement system to another	not made yet
+scalc	AMORLINC	Insert > Function	Returns the prorated linear depreciation of an asset for each accounting period	not made yet
+scalc	ACCRINT	Insert > Function	Returns the accrued interest for a security that pays periodic interest	not made yet
+scalc	ACCRINTM	Insert > Function	Returns the accrued interest for a security that pays interest at maturity	not made yet
+scalc	DISC	Insert > Function	Returns the discount rate for a security	not made yet
+scalc	EFFECT_ADD	Insert > Function	Returns the effective annual interest rate	not made yet
+scalc	NOMINAL_ADD	Insert > Function	Returns the annual nominal interest rate	not made yet
+scalc	DOLLARFR	Insert > Function	Converts a price expressed as a decimal into a price expressed as a fraction	not made yet
+scalc	DOLLARDE	Insert > Function	Converts a price expressed as a fraction into a price expressed as a decimal	not made yet
+scalc	XIRR	Insert > Function	Returns the internal rate of return for a non-periodic schedule of payments	not made yet
+scalc	XNPV	Insert > Function	Returns the net present value for a non-periodic schedule of payments	not made yet
+scalc	FVSCHEDULE	Insert > Function	Returns the future value of the initial principal after a series of compound interest rates are applied	not made yet
+scalc	WEEKS	Insert > Function	Calculates the number of weeks in a specific period	not made yet
+scalc	MONTHS	Insert > Function	Determines the number of months in a specific period.	not made yet
+scalc	YEARS	Insert > Function	Calculates the number of years in a specific period.	not made yet

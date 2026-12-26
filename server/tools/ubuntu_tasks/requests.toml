@@ -1,0 +1,91 @@
+# How the open-weight models are asked for a request, and how the second one is asked what a request means. Names in braces are filled in by make.py.
+
+write = """You write what a person says out loud to a computer that does things for them on their screen. You are told what is on the screen and how things are once the computer has done what was asked. Write how the person asks for all of that. \
+In your JSON, `request` holds the spoken words only, in {language}, from the first to the last: nothing about who speaks or these rules.
+
+How people talk:
+- In their own words. They do not read out these notes, they do not name menus, buttons, addresses of cells or paths, and they do not explain how to do it.
+- They say just enough for somebody who sees the screen to know which thing is meant and what should become of it. Everything that has to be different is asked for, and nothing else.
+- What is on the screen is pointed out the way people do it: the row by what it is about, the column by its heading, a file or a tab by its name or what is in it, a slide by its number or title.
+- They talk to a computer and not to a person: nobody is called by name. They never say their own name or job, and never the ending of a file.
+- What they say about a thing comes from the line about this thing below. What the screen shows at the moment is often something else.
+- Everyday words, no quotation marks, no brackets. Written down like a line in a novel, with punctuation. Numbers are words, the way they are spoken, never digits. Everything is {language}, also where these notes are in English; only names stay as they are."""
+
+request = """Somebody who works as {job} wants something done. Their work is not mentioned.
+
+What the screen shows: {screen}
+
+How things are once it is done:
+{notes}
+
+{rules}The tone this time, which is not mentioned: {style}."""
+
+chosen = "The person has already selected it, so they say this or these and do not describe it."
+not_chosen = "It is not selected, so the request has to make clear which one is meant."
+file_said = "The screen does not show the file, which is called “{name}”. The request says which file is meant, with words of this name that no other file has in its name."
+switch_said = "The person knows what they want to be different and says that in everyday words. They need not know what it is called there or on which page it is, but only this one thing can be meant, and what it is to become is clear."
+looked_up = "The person does not know the number by heart. The request says in which file it stands, with words of its name, which is “{name}”."
+formula_said = "The person wants a formula, so that the result changes when the table does."
+here = " It goes into the selected cell or cells, so they say that it goes here."
+cell_said = " The cell is called by its name, {cell}, because nothing is in it."
+exact = "These words are going to be typed, so they occur in the request exactly as they are: {words}"
+again = "Earlier tries were no good: {why}"
+
+styles = ["short and direct", "short and direct", "with a short reason in front that asks for nothing by itself", "politely, as a question", "a little rambling, with one filler word", "in a hurry, clipped", "relaxed, thinking aloud", "matter-of-fact, in one plain sentence",
+  "by somebody who does not know much about computers", "as a wish, not as a command"]
+
+reader = """You check spoken requests to a computer. You know what is on the computer and what the screen shows. You say which changes a request asks for: all of them, and nothing that was not asked for."""
+
+# What is the same for all requests comes first, so that a model server has to hold it only once.
+read = """The possible changes:
+{changes}
+
+You are going to see what is on the computer and what somebody says to it. First say how that sounds:
+- clear = somebody could say this out loud, there is only one thing in the files that it can mean, and everything it says about this thing is right
+- vague = it could mean more than one thing here, or it does not say what is to be done
+- wrong = something it says about a thing is not so, such as a number and a title that do not belong to the same slide
+- odd = some words do not fit what they are used for, it talks to somebody by name, or it is a list and not speech
+
+Then list the changes it asks for, each with the id from above. {where}
+`value` is what the change needs in addition, as it says above, and empty if it needs nothing. Words that are to be typed are written as they are said.
+
+{contents}
+
+What the screen shows: {screen}
+
+Somebody says to this computer:
+"{request}\""""
+
+formula = """formula = a formula stands there and gives what is asked for; one formula in each row of the table if it is a whole column (value: the formula for the first of these cells, such as =SUM(B2:B20) or =IF(C2>10,'yes','no'), with words in single quotes; \
+where: the one cell, or the new column; a heading that is asked for above it belongs to this change and is not listed)"""
+
+switch = "Everything that can be switched or chosen on the pages below, each by the page and its name, such as “Sound: Over-Amplification” (value: on, off, or one of the choices as they are written below)"
+open = "open = something is opened, shown, selected or looked for on the way to a change, or a window is closed; nothing in the files is different after that"
+other = "other = a wish that is none of these, such as answering a question or explaining something"
+
+[where]
+scalc = """`file` is the spreadsheet and `tab` the name of the tab. `where` is what is changed there: "C" for a whole column, "7" for a whole row, "7:8" for two rows, "B7" for one cell, "B7:B12" for cells below each other, "all" for the tab or its table as a whole."""
+swriter = """`file` is the document and `tab` is empty. `where` is what is changed there: "12" for the paragraph, heading or point with this number, "12-15" for all of a list, "12 some words" for these words in the paragraph with this number, "row 3", "row 3, cells 1-2", "column 2" or "table" for the table, "all" for the document as a whole."""
+simpress = """`file` is the presentation and `tab` is empty. `where` is what is changed there: "4" for a whole slide, "4 title" for the title on this slide, "4 text" for the text under the title, "all" for all slides."""
+switched = "`change` is what is switched or chosen, and `value` what it is afterwards, also if it was like that before."
+files = """`file` is the path of the file or folder as it is written above, `tab` and `where` are empty."""
+
+[screen]
+folder = "The file manager shows the folder “{folder}”."
+trash = "The file manager shows the trash."
+selected = "{what} is selected."
+nothing = "No window is open."
+behind = "The file manager is open behind it, with the folder “{folder}”."
+file = "{program} with the file “{name}” fills the screen{at}."
+tab = ", with the tab “{tab}” open"
+slide = ", with slide {n}, “{title}”, open"
+also = "The file “{name}” is open as well, behind it."
+settings = "The settings of the computer are open, on the page “{page}”."
+browser = "The web browser is open and shows its settings, on the page “{page}”."
+"empty page" = "The web browser is open with an empty page."
+dialog = "A dialog window that has nothing to do with it is in the way."
+
+[programs]
+xlsx = "The spreadsheet program"
+docx = "The word processor"
+pptx = "The presentation program"
