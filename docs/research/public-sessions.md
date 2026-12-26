@@ -8,9 +8,21 @@ A recorded task of AgentNet becomes one session: someone says what they want, th
 
 ## Which tasks are used
 
-Of the 18,517 tasks that are left after [all rules](public-data.md#what-is-left-out), 8,021 can become a whole session: every step can be learned, and the task ends with success. They have 131,702 steps. Ubuntu has 3,517 of them, Windows 3,248 and macOS 1,256.
+Of the 18,517 tasks that are left after [all rules](public-data.md#what-is-left-out), 17,573 can become a session: our format can write every action, and the task ends with success. In 9,794 of them, the model learns every action.
 
-Then these are left out:
+**In the others, some actions are not learned.** They stay in the history. The model sees that they were done and goes on from there, but it isn't trained to do the same ([`"learn": false`](../design/session-file.md)). These are:
+
+- scrolls on Windows and macOS, points on the edge of the screen, shortcuts that may lack Shift, and letters typed into a Chinese input method ([why](public-data.md#agentnet))
+- all but the first of several actions in one step, because no screen was recorded before them
+- waiting, because it has no recorded length
+
+**At least 70% of the actions of a task have to be learned.** This leaves 16,411 tasks: Windows 8,720, Ubuntu 3,903 and macOS 3,788. They have 290,181 actions to learn and 18,103 that aren't learned.
+
+**Enter right behind a text is typed with it**, as a line break. In the recording, both are one step, without a screen between them. So nobody can check whether the screen changed in between, and we keep them as one step too.
+
+The lists below are older. They only have tasks in which every step could be learned, and Enter was not joined yet: 8,021 tasks with 131,702 steps.
+
+These are left out:
 
 | Left out | Why |
 | --- | --- |

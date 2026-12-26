@@ -10,6 +10,8 @@ AgentNet has no times, so they are set here by rule and say nothing about when t
 - A changed screen arrives with the result in 6 of 10 steps, one unit later in 3 and two units later in 1.
 - The next action goes out when the new screen arrives, or one unit after the result if the screen stays the same.
 - Text that is too long for one unit is typed in several actions. No screen was recorded between them.
+
+Steps that can't be learned (rules.py) stay in the history, and the model doesn't learn from their units.
 """
 
 import hashlib
@@ -57,8 +59,7 @@ WRITER = Source("Qwen/Qwen3.6-35B-A3B-FP8", "c653bba46dfa06e9658dcc0b0dc87fe4685
 def plan(task: dict, reasons: list[str | None]) -> list[list[tuple[dict, bool]]] | None:
     """The actions of every step, and whether each is learned. None if an action can't be written or the task wasn't done.
 
-    A step with a reason stays in the history and is not learned. If it only has several actions, the first is learned: it is the only
-    one of them whose screen was recorded.
+    A step with a reason is not learned. If it only has several actions, the first is learned: no screen was recorded before the others.
     """
     steps = []
     for step, reason in zip(task["steps"], reasons):
@@ -375,7 +376,7 @@ def write(
             counts["left out: the goal is in a list that has to stay apart"] += 1
         else:
             session = build(
-                task, plans[task["id"]], found, *clips[task["id"]], out, codec, seed, [said[task["id"], index] if step else "" for index, step in enumerate(plans[task["id"]])] if thoughts else None,
+                task, plans[task["id"]], found, *clips[task["id"]], out, codec, seed, [said[task["id"], index] for index in range(len(looks))] if thoughts else None,
             )
             if session.info["positions"] > longest:
                 counts["left out: too long"] += 1

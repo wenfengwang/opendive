@@ -61,7 +61,7 @@ def main() -> None:
         if name == "requests":
             asked.add_argument("--split", choices=("train", "test"), default="train", help="test requests are said by people who are not heard in training")
         else:
-            asked.add_argument("--learned", type=float, default=1.0, help="the smallest share of the actions of a task that has to be learned")
+            asked.add_argument("--learned", type=float, default=0.7, help="the smallest share of the actions of a task that has to be learned")
     private = commands.add_parser("personal", help="leave out the tasks with personal details in the goal or the typed text")
     private.add_argument("tasks", type=Path, help="what goals wrote")
     private.add_argument("out", type=Path)

@@ -162,6 +162,14 @@ OSWorld is for testing only (rule 6 in #43). It turned up in all four datasets.
 | Letters typed into a Chinese input method | 413 | Other text appeared on the screen |
 | Unreadable | 3 | |
 
+**We measured the scrolls and still don't know their unit.** In the published code, the amount is the sum of the wheel events. So we took 900 random steps on Windows with amounts from 3 to 9, and compared the screens before and after. In 149 of them the distance is clear:
+
+- The direction is right in 148.
+- The most frequent distance is 100 of 1,080 pixels for every unit. That is what one step of a mouse wheel does in a browser.
+- In browsers, 33 of 44 distances fit one wheel step, if we allow for the usual display scales. The bar was 80%, so the amounts are not used.
+
+On Windows, more than half of all scrolls have an amount of exactly 10, and the screen moves by any distance. On macOS we found no fixed distance at all.
+
 ### ProCUA-SFT
 
 Of the trajectories, 75,467 start from OSWorld, 187 don't say what they start from, and 15 have no steps.

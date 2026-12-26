@@ -127,7 +127,10 @@ def read_actions(code: str, size: tuple[float, float] = (1, 1)) -> list[dict]:
 
 
 def joined(actions: list[dict]) -> list[dict]:
-    """Enter right behind typed text becomes a part of it. A line break in a text is the Enter key (docs/design/model-format.md)."""
+    """Enter right behind typed text becomes a part of it. A line break in a text is the Enter key (docs/design/model-format.md).
+
+    The recording has both in one step, without a screen between them.
+    """
     found = []
     for action in actions:
         if action.get("keys") == ["enter"] and found and found[-1]["kind"] == "type":

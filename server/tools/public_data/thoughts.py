@@ -209,7 +209,7 @@ def think(url: str, folder: Path, task: dict, codec: Codec, after: bool, reason:
 def write(root: Path, folder: Path, chosen: Iterable[Path], out: Path, url: str, codec: Codec, after: bool, reason: int, priority: int, jobs: int):
     """Adds the thoughts of all chosen tasks to `out`. Goes on where it stopped."""
     names = {row["id"] for path in chosen for row in listed(path)} - {row["id"] for row in (listed(out) if out.exists() else [])}
-    tasks = [task for task, reasons in rules.kept("agentnet", root) if task["id"] in names and plan(task, reasons)]
+    tasks = [task for task, reasons in rules.kept("agentnet", root) if task["id"] in names and not any(reasons) and plan(task, reasons)]
     tasks.sort(key=lambda task: -len(task["steps"]))
     counts, started = Counter(), time.time()
     with ThreadPoolExecutor(jobs) as pool, open(out, "a", encoding="utf-8") as sink:
