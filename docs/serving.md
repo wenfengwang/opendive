@@ -37,7 +37,9 @@ engine.stop()
 
 `Service` holds the model, and each `Engine` on it is one session. For [several sessions at once](#several-sessions-at-once), make a `Service` with `sessions=2` or more and use each engine in a thread of its own.
 
-The model always writes its first choice. For letting it practice, `Engine(service, Sampling(temperature=0.7))` draws at random what it does, when, and what it says or types. Each session goes differently then. Points on the screen are still the first choice, because a neighbouring digit can miss the target. Never use this for a score. `python -m native_eval model --realtime --temperature 0.7` does the same for [tasks on desktops](../server/README.md#tasks-for-a-trained-model).
+The model always writes its first choice. For letting it practice, `Engine(service, Sampling())` draws at random what it does, when, and what it says or types. Points on the screen are still the first choice, because a neighbouring digit can miss the target. Never use this for a score. `python -m native_eval model --realtime --temperature 1` does the same for [tasks on desktops](../server/README.md#tasks-for-a-trained-model).
+
+A trained model is quite sure of what it does, so a low temperature changes little. In 40 recorded tasks, a temperature of 1 changes 9% of the seconds and 68% of the tasks. With 0.7, and only the most likely 80% instead of 95%, it is 4% and 42%.
 
 ## What it does
 
@@ -77,18 +79,22 @@ All this is on one RTX PRO 6000 GPU with 96 GB that did nothing else.
 
 ### Several sessions at once
 
-**One GPU can work for six sessions in time.** We played 118 recorded desktop tasks in real time, each session in an order of its own. A trained model decided what to do, and each action got its result a second later. The screens were scaled to 1920x1080, and about four in ten seconds brought a new one.
+**One GPU can work for six sessions in time, or for four if the model writes a sentence before each action.** We played 118 recorded desktop tasks in real time, each session in an order of its own. A trained model decided what to do, and each action got its result a second later. The screens were scaled to 1920x1080, and about four in ten seconds brought a new one.
 
-| Sessions | Minutes | Answers | Median | 99% | Longest | Late |
-|---|---|---|---|---|---|---|
-| 2 | 2 | 229 | 31 | 422 | 479 | 0 |
-| 4 | 2 | 461 | 38 | 470 | 612 | 0 |
-| 6 | 2 | 678 | 118 | 635 | 746 | 0 |
-| 8 | 2 | 908 | 105 | 857 | 1,206 | 6 |
-| 6 | 10 | 3,451 | 76 | 638 | 833 | 0 |
-| 6 | 10 | 3,468 | 44 | 592 | 806 | 0 |
+| Before an action | Sessions | Minutes | Answers | Median | 99% | Longest | Late |
+|---|---|---|---|---|---|---|---|
+| nothing | 2 | 2 | 229 | 31 | 422 | 479 | 0 |
+| | 4 | 2 | 461 | 38 | 470 | 612 | 0 |
+| | 6 | 2 | 678 | 118 | 635 | 746 | 0 |
+| | 8 | 2 | 908 | 105 | 857 | 1,206 | 6 |
+| | 6 | 10 | 3,451 | 76 | 638 | 833 | 0 |
+| | 6 | 10 | 3,468 | 44 | 592 | 806 | 0 |
+| a sentence | 4 | 10 | 2,300 | 37 | 693 | 909 | 0 |
+| | 4 | 10 | 2,310 | 33 | 658 | 860 | 0 |
 
-With eight, five of the six late answers came in the first seven seconds. All sessions had just started, and their first actions came at the same time. So start several runs a few seconds apart.
+Each of the 1,402 actions had a sentence, with 8 tokens at the median and 18 at most. In training they had up to 20. We didn't measure five sessions with them. In a simulation from the recorded times, 3 of 24 runs of ten minutes had a late answer.
+
+With eight sessions, five of the six late answers came in the first seven seconds. All sessions had just started, and their first actions came at the same time. So start several runs a few seconds apart.
 
 With six real desktops of 1280x720 at once, 305 tasks took 25 minutes on one GPU. None of the 7,438 answers was late, and the longest took 825 ms.
 

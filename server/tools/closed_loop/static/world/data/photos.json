@@ -1,0 +1,254 @@
+{
+ "en": {
+  "albums": [
+   {
+    "id": "al1",
+    "name": "Summer trip"
+   },
+   {
+    "id": "al2",
+    "name": "Pets"
+   },
+   {
+    "id": "al3",
+    "name": "Family"
+   },
+   {
+    "id": "al4",
+    "name": "At home"
+   }
+  ],
+  "photos": [
+   {
+    "id": "ph00",
+    "scene": "beach",
+    "title": "Our corner of the beach",
+    "date": "2026-08-02",
+    "albums": [
+     "al1"
+    ]
+   },
+   {
+    "id": "ph01",
+    "scene": "cat",
+    "title": "Miso looks up",
+    "date": "2026-11-20",
+    "albums": [
+     "al2"
+    ]
+   },
+   {
+    "id": "ph02",
+    "scene": "cake",
+    "title": "Grandma turns eighty",
+    "date": "2026-10-11",
+    "albums": [
+     "al3"
+    ]
+   },
+   {
+    "id": "ph03",
+    "scene": "mountain",
+    "title": "Above the clouds",
+    "date": "2026-08-05",
+    "albums": []
+   },
+   {
+    "id": "ph04",
+    "scene": "bike",
+    "title": "The new bike",
+    "date": "2026-04-18",
+    "albums": [
+     "al4"
+    ]
+   },
+   {
+    "id": "ph05",
+    "scene": "coffee",
+    "title": "First sip",
+    "date": "2026-12-06",
+    "albums": []
+   },
+   {
+    "id": "ph06",
+    "scene": "lake",
+    "title": "Early at the lake",
+    "date": "2026-08-07",
+    "albums": []
+   },
+   {
+    "id": "ph07",
+    "scene": "dog",
+    "title": "Biscuit after a bath",
+    "date": "2026-09-27",
+    "albums": []
+   },
+   {
+    "id": "ph08",
+    "scene": "train",
+    "title": "Night train north",
+    "date": "2026-08-09",
+    "albums": [
+     "al1"
+    ]
+   },
+   {
+    "id": "ph09",
+    "scene": "garden",
+    "title": "The fence is done",
+    "date": "2026-05-23",
+    "albums": [
+     "al4"
+    ]
+   },
+   {
+    "id": "ph10",
+    "scene": "fireworks",
+    "title": "New Year's Eve",
+    "date": "2025-12-31",
+    "albums": []
+   },
+   {
+    "id": "ph11",
+    "scene": "book",
+    "title": "Holiday reading",
+    "date": "2026-07-30",
+    "albums": []
+   }
+  ],
+  "belongs": {
+   "ph03": "al1",
+   "ph05": "al4",
+   "ph06": "al1",
+   "ph07": "al2",
+   "ph10": "al3",
+   "ph11": "al4"
+  }
+ },
+ "zh": {
+  "albums": [
+   {
+    "id": "al1",
+    "name": "夏天的旅行"
+   },
+   {
+    "id": "al2",
+    "name": "宠物"
+   },
+   {
+    "id": "al3",
+    "name": "家人"
+   },
+   {
+    "id": "al4",
+    "name": "家里"
+   }
+  ],
+  "photos": [
+   {
+    "id": "ph00",
+    "scene": "beach",
+    "title": "海边的老位置",
+    "date": "2026-08-02",
+    "albums": [
+     "al1"
+    ]
+   },
+   {
+    "id": "ph01",
+    "scene": "cat",
+    "title": "煤球抬头看",
+    "date": "2026-11-20",
+    "albums": [
+     "al2"
+    ]
+   },
+   {
+    "id": "ph02",
+    "scene": "cake",
+    "title": "外婆八十大寿",
+    "date": "2026-10-11",
+    "albums": [
+     "al3"
+    ]
+   },
+   {
+    "id": "ph03",
+    "scene": "mountain",
+    "title": "云上面",
+    "date": "2026-08-05",
+    "albums": []
+   },
+   {
+    "id": "ph04",
+    "scene": "bike",
+    "title": "新买的车",
+    "date": "2026-04-18",
+    "albums": [
+     "al4"
+    ]
+   },
+   {
+    "id": "ph05",
+    "scene": "coffee",
+    "title": "第一口",
+    "date": "2026-12-06",
+    "albums": []
+   },
+   {
+    "id": "ph06",
+    "scene": "lake",
+    "title": "清早的湖",
+    "date": "2026-08-07",
+    "albums": []
+   },
+   {
+    "id": "ph07",
+    "scene": "dog",
+    "title": "豆豆洗完澡",
+    "date": "2026-09-27",
+    "albums": []
+   },
+   {
+    "id": "ph08",
+    "scene": "train",
+    "title": "往北的夜车",
+    "date": "2026-08-09",
+    "albums": [
+     "al1"
+    ]
+   },
+   {
+    "id": "ph09",
+    "scene": "garden",
+    "title": "栅栏修好了",
+    "date": "2026-05-23",
+    "albums": [
+     "al4"
+    ]
+   },
+   {
+    "id": "ph10",
+    "scene": "fireworks",
+    "title": "跨年那晚",
+    "date": "2025-12-31",
+    "albums": []
+   },
+   {
+    "id": "ph11",
+    "scene": "book",
+    "title": "假期读物",
+    "date": "2026-07-30",
+    "albums": []
+   }
+  ],
+  "belongs": {
+   "ph03": "al1",
+   "ph05": "al4",
+   "ph06": "al1",
+   "ph07": "al2",
+   "ph10": "al3",
+   "ph11": "al4"
+  }
+ }
+}
