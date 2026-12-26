@@ -1,5 +1,6 @@
 """Lets an open-weight model write applications and makes tasks and sessions of them.
 
+    python -m made_apps purposes purposes.txt --model http://127.0.0.1:8000 qwen
     python -m made_apps start ROOT purposes.txt 1-40
     python -m made_apps write ROOT ICONS --model http://127.0.0.1:8000 qwen --reader http://127.0.0.1:8001 gemma     where the models are
     python -m made_apps try ROOT ICONS --judge http://127.0.0.1:8000 qwen --tokenizer tokenizer.json     where the browsers are
@@ -21,6 +22,12 @@ def codec(tokenizer: Path):
     from transformers import PreTrainedTokenizerFast
 
     return Codec(PreTrainedTokenizerFast(tokenizer_file=str(tokenizer)))
+
+
+def purposes(args: argparse.Namespace) -> None:
+    from .make import purposes
+
+    args.out.write_text("".join(f"{line}\n" for line in purposes(Model(*args.model), SEED)), encoding="utf-8")
 
 
 def begin(args: argparse.Namespace) -> None:
@@ -66,6 +73,11 @@ def sessions(args: argparse.Namespace) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(prog="python -m made_apps", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(required=True)
+
+    p = commands.add_parser("purposes", help="ask the model what applications there could be")
+    p.add_argument("out", type=Path)
+    p.add_argument("--model", nargs=2, required=True, metavar=("WHERE", "NAME"))
+    p.set_defaults(run=purposes)
 
     p = commands.add_parser("start", help="draw designs. Every tenth is for the exam")
     p.add_argument("root", type=Path)

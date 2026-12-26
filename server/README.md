@@ -195,8 +195,10 @@ python -m sd_server.native.session_file SESSIONS/first.jsonl --tokenizer "$MODEL
 
 ```sh
 podman build -t opendive-made-apps:1 tools/made_apps/image
-python -m made_apps.icons ICONS
-# Designs for the lines of a file with one purpose per line. Every tenth is for the exam.
+# ARCHIVES has the npm packages that icons.py names, and TANGO is the folder of Debian's tango-icon-theme.
+python -I tools/made_apps/icons.py ARCHIVES TANGO ICONS
+python -m made_apps purposes purposes.txt --model http://127.0.0.1:8000 qwen
+# Designs for 300 applications. Every tenth is for the exam.
 python -m made_apps start ROOT purposes.txt 1-300
 # Both go on until they are stopped, and carry applications from step to step. They can be on different computers that exchange the folders ROOT/*/steps.
 python -m made_apps write ROOT ICONS --model http://127.0.0.1:8000 qwen --reader READER.sock gemma --at-once 140
@@ -213,7 +215,7 @@ python -m made_apps sessions ROOT ICONS SESSIONS --speech CLIPS --name made
 - `play` puts one to three goals together, starts from the first screen or from another one, and carries the task out with real mouse and keyboard input. The check has to refuse the same thing done to something else, only a part of it, and something more.
 - A request is kept only if the second model, which sees the words on the screen, finds for each part of it one of the wanted changes among up to eighteen others.
 - In the sessions some clicks miss or are ignored, some pages load slowly, and a tenth to a sixth of the actions come a little late, as in the sessions recorded on desktops. The time between two screens is made up, because the applications have no clock.
-- [`icons.py`](tools/made_apps/icons.py) downloads seven icon sets with fixed versions. Their licenses are in the `sources` of every session.
+- [`icons.py`](tools/made_apps/icons.py) names the versions and licenses of ten open icon sets and brings them under one list of names. The set of an application is in the `sources` of its sessions.
 
 ### Closed-loop desktop evaluation
 

@@ -2,9 +2,10 @@
 
 import json
 import re
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from .design import ASK, design, fill, question, wanted
+from .design import ASK, AXES, design, fill, question, wanted
 from .model import Model, Unfinished
 from .page import Unusable, edits, parts
 from .steps import Row, leave
@@ -12,6 +13,14 @@ from .steps import Row, leave
 ENTRY = re.compile(r"\{\s*id\s*:\s*(['\"`])([\w -]+)\1\s*,\s*choices\b")
 LINES, TOKENS = 400, 20_000
 GOALS, MORE = 16, 6
+PURPOSES = 24
+
+
+def purposes(model: Model, seed: int) -> list[str]:
+    schema = {"type": "object", "properties": {"programs": {"type": "array", "items": {"type": "string", "maxLength": 120}, "minItems": PURPOSES, "maxItems": PURPOSES}}, "required": ["programs"], "additionalProperties": False}
+    with ThreadPoolExecutor(8) as pool:
+        lists = [*pool.map(lambda area: model.ask(fill(ASK["purposes"], count=PURPOSES, area=area), schema=schema, temperature=0.8, seed=seed, tokens=1500)["programs"], AXES["areas"])]
+    return [*{name.casefold(): name for names in lists for name in (" ".join(each.split()).rstrip(".") for each in names)}.values()]
 
 
 def start(number: int, purposes: list[str], seed: int, root: Path) -> None:

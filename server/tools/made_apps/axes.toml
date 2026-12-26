@@ -1,5 +1,29 @@
 # What a program draws for every application. The descriptions go into the prompt of the model that writes the application.
 
+# The model that writes lists what programs there are in each of these.
+areas = [
+    "office work and administration",
+    "accounting, invoices, payroll and taxes",
+    "health care: practices, wards, pharmacies, care at home",
+    "schools, universities, courses and learning",
+    "shops, restaurants, hotels and other services with customers",
+    "warehouses, factories, repair and maintenance",
+    "music, sound, film and photos: libraries, players, editing",
+    "drawing, layout, typesetting and design",
+    "programming, servers, networks and data analysis",
+    "files, backups, system settings and hardware of a computer",
+    "farming, gardens, animals, weather and the environment",
+    "travel, transport, vehicles and maps",
+    "science, laboratories, museums, archives and libraries",
+    "home and family: household, money, cooking, health, children",
+    "clubs, sports, games, hobbies and collections",
+    "public authorities, applications and forms, courts, elections",
+    "building, architecture, energy and real estate",
+    "communication: mail, chat, meetings, newsletters, telephone",
+    "planning: calendars, tasks, projects, shifts and events",
+    "publishing, news, writing, translation and research",
+]
+
 # Pixels of the screen, how much everything is enlarged on it, and how often it is drawn.
 screens = [[1280, 720, 1.0, 5], [1366, 768, 1.0, 4], [1440, 900, 1.0, 3], [1536, 864, 1.0, 2], [1600, 900, 1.0, 2], [1600, 900, 1.25, 2], [1680, 1050, 1.0, 2], [1920, 1080, 1.0, 5], [1920, 1080, 1.25, 4], [1920, 1080, 1.5, 4]]
 densities = ["roomy: large rows and clear spacing", "normal spacing", "normal spacing", "compact: small rows, a lot of information at once", "very dense: small text, tight rows, panels side by side, like a tool for experts"]
