@@ -272,6 +272,7 @@ A model marks requests by everything above. It sees all the steps at once, so so
 - **If nobody knows what else is on the screen, a step waits for the end of its phrase.** Some requests come with a list of everything in the apps, others only with a few sentences about the first screen. Then there could be a second thing that fits. In "Change the label angle of the Y axis to left diagonal", opening the angle waits for "axis".
 - **A text to type waits for its last word.** In "Replace all numbers in the file with NUM", the command is not complete before "NUM".
 - **A step with a time in it waits for "am" or "pm"**, if that comes later. "From ten" could still be in the morning.
+- **Everything after "if", "unless" or "whether" waits for the end.** Nobody can know yet what the user will ask for.
 - **Deleting, sending and paying wait for the end** even if the model did not see that they cannot be undone. The program goes by the words in the step, such as "click Delete".
 - **A step that the user does not mention waits for the next one that they do mention.** The two go out together, but the first one never before its own mark.
 
