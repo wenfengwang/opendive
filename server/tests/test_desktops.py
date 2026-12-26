@@ -290,6 +290,26 @@ def test_screenshots_leave_the_pointer_out_unless_asked_for(tmp_path):
     assert eventlog.load(tmp_path / "log.jsonl").header["pointer"] is False
 
 
+GRAB = """
+import hashlib, mss
+with mss.MSS(with_cursor=False) as screen:
+    print(hashlib.sha256(screen.grab(screen.monitors[0]).rgb).hexdigest(), end="")
+"""
+
+
+@container
+@pytest.mark.parametrize("app", [EditorApp("Hello"), Ubuntu()], ids=["our own", "ubuntu"])
+def test_a_screenshot_shows_what_is_on_the_screen(app):
+    with desktops.Desktop(app) as desktop:
+        seen = [desktop.screen().pixels]
+        for command in ({"type": "computer.click", "at": [640, 400], "button": "right"}, press("escape")):
+            assert desktop.act(command).status == "succeeded"
+            desktop.settle()
+            seen.append(desktop.screen().pixels)
+            assert sha256(seen[-1]).hexdigest() == inside(desktop, GRAB)
+        assert all((a != b).any() for a, b in pairwise(seen))
+
+
 @container
 def test_an_ubuntu_desktop_says_at_once_that_its_shell_has_ended(tmp_path):
     shell = tmp_path / "gnome-shell"
