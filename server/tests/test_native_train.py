@@ -15,7 +15,8 @@ import pytest
 from sd_server.native import train
 from sd_server.native.format import IGNORE, Codec, History, Settings
 from sd_server.native.session_file import read, replay
-from sd_server.native.train import GROUPS, Example, Updates, batch, begin, groups, load, objective, options, plan, rate, share, split, write_session
+from sd_server.native.train import (GROUPS, Example, Updates, batch, begin, groups, load, objective, options, pair_weights, plan, rate, require_pairs, share, split,
+                                    write_session)
 from test_native_format import ByteTokenizer
 
 ROOT = Path(__file__).parents[2]
@@ -30,6 +31,15 @@ def test_every_pass_takes_each_session_once_in_an_order_of_its_own():
     assert list(first) != list(second)
     assert np.array_equal(np.concatenate(plan(20, 2, 8, seed=1)), [*first, *second])
     assert not np.array_equal(np.concatenate(plan(20, 2, 8, seed=2)), [*first, *second])
+
+
+def test_the_two_sessions_of_a_pair_stay_together_in_every_pass():
+    updates = plan(14, 2, 6, seed=3, together=2)
+    assert [len(update) for update in updates] == [6, 6, 2] * 2
+    for one in (updates[:3], updates[3:]):
+        pairs = np.concatenate(one).reshape(-1, 2)
+        assert (pairs[:, 0] % 2 == 0).all() and (pairs[:, 1] == pairs[:, 0] + 1).all() and sorted(pairs[:, 0]) == list(range(0, 14, 2))
+    assert [update.tolist() for update in updates[:3]] != [update.tolist() for update in updates[3:]]
 
 
 def test_the_cards_share_an_update_evenly():
@@ -194,6 +204,33 @@ def test_opposite_weights_give_the_difference_of_two_gradients():
 
     assert torch.allclose(gradient(1.0, -1.0), gradient(1.0, 0.0) - gradient(0.0, 1.0))
     assert gradient(1.0, -1.0).abs().max() > 0.01
+
+
+@pytest.mark.parametrize("gained", [(2, 1, 5, -3, 0.5, 4), (4, -9, -2, 3, -30, -31)])
+def test_the_weights_of_pairs_give_the_gradient_of_their_loss(gained):
+    torch = pytest.importorskip("torch")
+    torch.manual_seed(0)
+    lengths, signs, beta, hold = torch.tensor([3, 3, 7, 7, 2, 2]), torch.tensor([1.0, -1.0] * 3), 0.1, 0.7
+    sessions = torch.arange(6).repeat_interleave(lengths)
+    layer, inputs = torch.nn.Linear(5, 11).double(), torch.randn(len(sessions), 5, dtype=torch.double)
+    loss = torch.nn.functional.cross_entropy(layer(inputs), torch.arange(len(sessions)) % 11, reduction="none")
+    now = torch.zeros(6, dtype=torch.double).index_add(0, sessions, -loss)
+    before = now.detach() - torch.tensor(gained)
+    gain = now - before
+    wanted = (hold * (-gain[::2] / lengths[::2]).clamp(min=0) - torch.nn.functional.logsigmoid(beta * (gain[::2] - gain[1::2]))).mean()
+    weights = signs * pair_weights(now.detach(), before, lengths, beta, hold)
+    got = objective(loss, weights[sessions], len(sessions))
+    assert torch.allclose(*(torch.autograd.grad(value, layer.weight, retain_graph=True)[0] for value in (wanted, got)), rtol=1e-9)
+
+
+def test_a_pair_learns_one_answer_twice_and_the_second_time_against_it():
+    session = next(read(EXAMPLES / "train.jsonl"))
+    first, second, other = (replace(session, units=tuple(replace(unit, learn=weight) for unit, weight in zip(session.units, weights, strict=True)))
+                            for weights in ([0, 1, 0, 0, 0, 0], [0, -1, 0, 0, 0, 0], [0, 0, 0, -1, 0, 0]))
+    require_pairs([first, second])
+    for wrong in ([first], [second, first], [first, first], [first, other], [first, second, second, second]):
+        with pytest.raises(ValueError, match="partner|aren't a pair"):
+            require_pairs(wrong)
 
 
 def test_a_run_goes_on_only_with_the_same_settings(tmp_path):

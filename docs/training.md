@@ -50,7 +50,7 @@ These options matter most, and `--help` lists the rest:
 
 ## Weights
 
-A list can say how much each unit counts, with a number as its [`learn`](design/session-file.md#a-unit). That is for sessions that the model has run itself: what led to a good result can count more, and what led to a bad one can count against it.
+A list can say how much each unit counts, with a number as its [`learn`](design/session-file.md#a-unit). That is for sessions that the model has run itself: what led to a good result can count more, and what led to a bad one can count against it. [Pairs](#learning-from-pairs) use weights, too.
 
 - **All tokens that the model wrote in a unit have the weight of the unit.**
 - **The loss of an update is the sum of weight times loss over its learned tokens, divided by their number.** Each of them counts as one there, whatever its weight, so the size of a weight matters. The number takes in all sessions and GPUs, so a token in a long session counts as much as one in a short session.
@@ -60,6 +60,23 @@ A list can say how much each unit counts, with a number as its [`learn`](design/
 With a weight of 1 everywhere, training does exactly the same as without weights.
 
 A program that runs sessions and learns from them in turn can keep the model on the GPUs and call `learn()` in [`train.py`](../server/src/sd_server/native/train.py) for each update.
+
+## Learning from pairs
+
+In recorded sessions, the screen nearly always shows what the last step was meant to do. So a model that only imitates them can guess the next step without looking. With `--pairs`, it learns from sessions that come twice: once as they were, and once with another picture at the end, which makes the answer wrong. The answer has to become likelier in the first one than in the second. This is the training of [Grounded Policy Learning](https://arxiv.org/abs/2612.04357), here with the settings of that paper:
+
+```bash
+python -m sd_server.native.train my-data/pairs.jsonl runs/second ... --adapter runs/first/final/adapter --pairs \
+    --passes 1 --sessions 64 --learning-rate 0.00001 --warmup 0.05 --floor 0 --betas 0.9 0.95 --dropout 0
+```
+
+- **Two sessions that follow each other in the list are a pair.** Both learn the same answers. The first has a positive `learn` there, the second the same number with a minus. Everything else has `learn: false`. An update has whole pairs, so 64 sessions are 32 pairs.
+- **What counts is how much likelier an answer has become since the start of the training.** The gain is the rise of its log-probability. The loss of a pair is −log σ(`--beta` × (gain in the first − gain in the second)). It gets close to zero once the first has gained far more than the second.
+- **The answer may not get less likely in the first session.** Whatever it loses there for each token is added to the loss, `--hold` times. Otherwise the model could make the answer less likely everywhere, only faster in the second.
+- **What to do instead isn't taught.** The second session only shows what's wrong there.
+- **It takes about 1.7 times as long as imitating the same list.** Before the first update, the whole list goes through the model once, to measure the start. And in each update, the sessions go through it once without a gradient before they are learned.
+
+The log has the mean `gains` of the first and the second sessions. The second sessions are its group `unwanted`, whose `loss` should rise.
 
 ## Training the resampler too
 
