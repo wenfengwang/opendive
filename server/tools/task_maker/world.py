@@ -110,16 +110,21 @@ class World:
         people, letters, talk, calendar, store, table, prefs, library, about = (json.loads((folder / f"{p}.json").read_text(encoding="utf-8")) for p in PARTS)
         self.lang, self.now, self.words, self.kinds, self.about = about["lang"], datetime.fromisoformat(about["now"]), about["words"], about["kinds"], about
         self.rng, self.brief = random.Random(folder.name), None
+        # {id: the clues a request names this thing by}, see clues.py. Without them a thing gets its full name.
+        self.by: dict[str, list[str]] = {}
         self.today = self.now.date()
         self.people = {"me": people["me"]} | {p["id"]: p for p in people["people"]}
         self.mails = {m["id"]: m for m in letters["messages"] if m["folder"] != "later"}
         self.labels = {i: name for i, name, _ in letters["labels"]}
+        # As the list shows them, the newest first.
+        self.inbox = sorted((m for m in self.mails if self.mails[m]["folder"] == "inbox"), key=lambda m: self.mails[m]["time"], reverse=True)
         self.convs, self.messages = {c["id"]: c for c in talk["convs"]}, {m["id"]: m for m in talk["messages"]}
         self.events = {e["id"]: e for e in calendar["events"]}
         self.timed = [i for i, e in self.events.items() if not e["allDay"]]
         self.calendars = {i: name for i, name, _ in calendar["calendars"]}
         self.products = {p["id"]: p for p in store["products"]}
         self.cart, self.saved, self.deal = dict(store["front"]["cart"]), store["front"]["saved"], store["front"]["deal"][0]
+        self.tiles = {k: word for k, _, word in store["front"]["tiles"]}
         self.sheets = {s["name"]: s["cells"] for s in table["sheets"]}
         self.table = table["title"]
         self.prefs, self.devices = prefs["values"], dict(prefs["devices"])
@@ -148,15 +153,26 @@ class World:
 
     def mail(self, i: str) -> str:
         m = self.mails[i]
-        if self.briefly(sum(x["from"]["name"] == m["from"]["name"] for x in self.mails.values()) == 1):
-            return self.say(f"the mail from {m['from']['name']}", f"{m['from']['name']}发来的邮件")
-        return self.say(f'the mail "{m["subject"]}" from {m["from"]["name"]}', f"{m['from']['name']}发来的邮件“{m['subject']}”")
+        who, about = m["from"]["name"], m["subject"]
+        by = self.by.get(i) or (["from"] if self.briefly(sum(x["from"]["name"] == who for x in self.mails.values()) == 1) else ["from", "about"])
+        if "about" not in by:
+            return self.say(f"the mail from {who}", f"{who}发来的邮件")
+        return self.say(f'the mail "{about}"' + (f" from {who}" if "from" in by else ""), (f"{who}发来的" if "from" in by else "") + f"邮件“{about}”")
 
     def event(self, i: str) -> str:
         e = self.events[i]
-        if self.briefly(sum(x["title"] == e["title"] for x in self.events.values()) == 1):
-            return self.say(f'the event "{e["title"]}"', f"日程“{e['title']}”")
-        return self.say(f'the event "{e["title"]}" on {spoken.date(e["date"], "en")}', f"{spoken.date(e['date'], 'zh')}的日程“{e['title']}”")
+        by = self.by.get(i) or (["title"] if self.briefly(sum(x["title"] == e["title"] for x in self.events.values()) == 1) else ["title", "day"])
+        en = [f'the event "{e["title"]}"' if "title" in by else "the event", f"on {spoken.date(e['date'], 'en')}" if "day" in by else "", f"at {spoken.time(e['start'], 'en')}" if "hour" in by else ""]
+        zh = [spoken.date(e["date"], "zh") if "day" in by else "", spoken.time(e["start"], "zh") if "hour" in by else ""]
+        return self.say(" ".join(filter(None, en)), "".join(zh) + ("的" if any(zh) else "") + (f"日程“{e['title']}”" if "title" in by else "那个日程"))
+
+    def message(self, i: str) -> str:
+        m = self.messages[i]
+        who, c = self.people[m["from"]]["name"], self.convs[m["conv"]]
+        text = "" if "about" not in self.by.get(i, ["about"]) else self.say(f' ("{m["text"]}")', f"（“{m['text']}”）")
+        if c["kind"] == "dm":
+            return self.say(f"what {who} wrote in the private chat{text}", f"{who}私聊发来的那条消息{text}")
+        return self.say(f"what {who} wrote in the channel {c['name']}{text}", f"频道“{c['name']}”里{who}那条消息{text}")
 
     def conv(self, i: str) -> str:
         c = self.convs[i]
@@ -213,8 +229,8 @@ class World:
     def text(self) -> str:
         """Everything a request can be about."""
         who = lambda i: "me" if i == "me" else self.people[i]["name"]
-        out = [f"NOW {day(self.today.isoformat(), 'en')}, {self.now.year}, {self.now:%H:%M}", "", "MAIL: id | folder | from | subject | labels | file", *(
-            f"{m['id']} | {m['folder']} | {m['from']['name']} | {m['subject']} | {', '.join(self.labels[x] for x in m['labels'])} | {', '.join(a['name'] for a in m['attachments'])}\n    {' '.join(m['body'].split())}" for m in self.mails.values())]
+        out = [f"NOW {day(self.today.isoformat(), 'en')}, {self.now.year}, {self.now:%H:%M}", "", "MAIL, the newest first, which is on top of the list: id | folder | from | subject | labels | file", *(
+            f"{m['id']} | {m['folder']} | {m['from']['name']} | {m['subject']} | {', '.join(self.labels[x] for x in m['labels'])} | {', '.join(a['name'] for a in m['attachments'])}\n    {' '.join(m['body'].split())}" for m in sorted(self.mails.values(), key=lambda m: m["time"], reverse=True))]
         out += ["LABELS: " + ", ".join(f"{i} = {n}" for i, n in self.labels.items()), "", "CHAT"]
         for c in self.convs.values():
             out.append(f"{c['id']} = " + (f"channel {c['name']}" if c["kind"] == "channel" else f"private chat with {self.people[c['name']]['name']}"))
@@ -229,7 +245,7 @@ class World:
         for name, cells in self.sheets.items():
             out += ["", f"SHEET {name}"]
             for r in range(1, 12):
-                if row := [f"{c}{r}{f' ({cells[f'{c}1']})' if r > 1 and c != 'A' else ''} = {cells[f'{c}{r}']}" for c in "ABCDE" if cells.get(f"{c}{r}")]:
+                if row := [f"{c}{r}{f' ({cells[f'{c}1']})' if r > 1 and c != 'A' else ''} = {cells[f'{c}{r}']}" for c in "ABCDEF" if cells.get(f"{c}{r}")]:
                     out.append(" | ".join(row))
         out += ["", "ALBUMS: " + ", ".join(f"{i} = {n}" for i, n in self.albums.items()), "PHOTOS: id | title | what it shows | day | albums", *(
             f"{p['id']} | {p['title']} | {SCENES[p['scene']][0]} | {p['date']} | {', '.join(self.albums[a] for a in p['albums'])}" for p in self.photos.values())]
