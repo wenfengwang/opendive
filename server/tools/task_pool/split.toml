@@ -1,0 +1,59 @@
+# Which requests may be used for what. None of them goes into training, because a closed model wrote the requests, the content on the
+# screen and the checkers. The pages themselves are software, and new training tasks may use them. A family is a set of requests that
+# need the same skill, and it belongs to one group.
+#
+#   familiar   uses the same functions as the training tasks, with other content and other words; reported on its own
+#   practice   for choosing settings and trying things out
+#   test       kept for final results; Docs and Drive appear nowhere else
+#
+# This is frozen: new families may be added, but none may move or lose a request.
+
+# Only for the test: their tasks, their start files and everything made from them. OSWorld is what we compare ourselves with.
+# Closed models wrote the requests, start files and checkers of CUA-Gym.
+test_only_sources = ["OSWorld", "CUA-Gym"]
+
+# Applications that only the test may open, whatever the source. gimp, thunderbird and vlc are the real programs,
+# and the two mocks are web pages of CUA-Gym.
+test_only_apps = ["docs", "drive", "gimp", "thunderbird", "vlc", "google_docs_mock", "google_drive_mock"]
+
+[familiar]
+mail-open = ["mail_open", "mail_search", "mail_find_hotel", "mail_wait_priya", "mail_attachment"]
+mail-file = ["mail_archive", "mail_delete", "mail_empty_spam", "mail_undo_archive", "mail_label"]
+mail-write = ["mail_reply", "mail_compose"]
+mail-ask = ["mail_unread_count", "mail_review_time", "mail_badge"]
+calendar-create = ["cal_gym", "cal_meeting", "x_mail_to_cal", "x_chat_to_cal", "x_priya_call"]
+calendar-view = ["cal_next_week", "cal_month", "cal_hide", "cal_concert", "cal_remind"]
+chat-open = ["chat_open", "chat_search"]
+chat-send = ["chat_send", "chat_post", "chat_emoji", "chat_thread", "chat_ask_david", "x_sheet_to_chat", "x_dnd_chat"]
+shop-find = ["shop_search", "shop_brand", "shop_sort_price", "shop_open", "shop_rating"]
+shop-cart = ["shop_variant", "shop_qty", "shop_remove", "shop_save_later", "shop_cookie_lamp", "shop_lightning"]
+sheet-enter = ["sheet_edit", "sheet_sum", "sheet_insurance", "sheet_average", "x_shop_to_sheet"]
+sheet-ask = ["sheet_salaries", "sheet_top_earner", "sheet_software"]
+settings-switch = ["set_bluetooth", "set_dark", "set_notif_chat", "set_volume", "set_24h", "set_location", "set_lowpower", "set_dnd", "set_timezone", "set_search"]
+
+[practice]
+mail-mark = ["mail_star", "mail_mark_unread", "mail_read_all"]
+mail-forward = ["mail_forward", "mail_send_draft"]
+calendar-change = ["cal_move_1on1", "cal_standup", "cal_drag_lunch", "cal_location", "cal_reminder", "cal_rsvp", "cal_delete_yoga"]
+chat-mark = ["chat_react", "chat_mute", "chat_pin"]
+chat-ask = ["chat_unread", "chat_wifi", "x_wifi_mail"]
+shop-ask = ["shop_cheapest", "shop_reviews", "shop_kettle_price"]
+sheet-format = ["sheet_bold", "sheet_currency"]
+settings-network = ["set_wifi_join", "set_forget", "x_wifi_from_chat"]
+
+[test]
+shop-checkout = ["shop_promo", "shop_express", "x_order_mail", "shop_buy_cable"]
+shop-popup = ["shop_newsletter"]
+chat-own = ["chat_delete", "chat_edit"]
+sheet-arrange = ["sheet_sort", "sheet_filter", "sheet_delete_row", "sheet_new_tab", "sheet_rename"]
+settings-system = ["set_input", "set_update", "set_storage"]
+calendar-ask = ["cal_dentist", "cal_thursday", "cal_party", "x_cal_to_chat"]
+docs-edit = ["docs_append", "docs_delete_draft", "docs_replace", "docs_rename"]
+docs-format = ["docs_bold_title", "docs_heading"]
+docs-share = ["docs_link", "docs_resolve", "docs_share"]
+docs-ask = ["docs_launch_date", "docs_word_count", "x_doc_to_mail"]
+drive-arrange = ["drive_move", "drive_nested", "drive_new_folder", "drive_rename", "drive_star", "drive_undo"]
+drive-delete = ["drive_delete", "drive_empty_trash", "drive_restore"]
+drive-find = ["drive_open", "drive_search", "drive_sort", "drive_size"]
+drive-share = ["drive_link", "drive_share"]
+drive-send = ["drive_upload", "mail_reply_attach", "chat_send_image", "x_link_to_chat", "x_save_attachment"]

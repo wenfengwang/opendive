@@ -116,13 +116,14 @@ document.querySelectorAll("[data-t]").forEach((el) => (el.textContent = T[el.dat
 document.querySelectorAll("[data-tipk]").forEach((el) => (el.dataset.tip = T[el.dataset.tipk]));
 document.body.innerHTML = document.body.innerHTML.replace(/__(\w+)__/g, (_, n) => K.icon(n, n === "calendar" ? 26 : 20));
 const $ = (s) => document.querySelector(s);
-const HOUR = 44, FROM = "2026-12-07", TO = "2027-01-10";
-const S = { view: "week", anchor: "2026-12-14", pop: null, editor: null, hidden: new Set(), drag: null, over: null, search: null, menu: null, rec: null };
+const HOUR = 44;
+const monday = (iso) => { const d = K.date(iso).getUTCDay(); return K.addDays(iso, -((d + 6) % 7)); };
+const FROM = K.addDays(monday(K.today), -7), TO = K.addDays(FROM, 34);
+const S = { view: "week", anchor: monday(K.today), pop: null, editor: null, hidden: new Set(), drag: null, over: null, search: null, menu: null, rec: null };
 let BASE = [], CALS = [], seq = 1;
 const EXC = {};
 const mins = (t) => { const [h, m] = t.split(":").map(Number); return h * 60 + m; };
 const hhmm = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
-const monday = (iso) => { const d = K.date(iso).getUTCDay(); return K.addDays(iso, -((d + 6) % 7)); };
 const calOf = (id) => CALS.find((c) => c[0] === id) || ["", "", "#1a73e8"];
 const pname = (id) => (id === "me" ? K.me.name : (K.person(id) || { name: id }).name);
 function instances() {
@@ -164,7 +165,7 @@ function side() {
 }
 function topbar() {
   const wk = monday(S.anchor);
-  $("#title").textContent = S.view === "month" ? K.month(S.anchor) : S.view === "day" ? (K.zh ? `${K.month(S.anchor)}${Number(S.anchor.slice(8))}日` : `${K.md(S.anchor)}, 2026`) : (K.zh ? K.month(wk) : wk.slice(0, 7) === K.addDays(wk, 6).slice(0, 7) ? K.month(wk) : `${K.md(wk).split(" ")[0]} – ${K.month(K.addDays(wk, 6), false)}`);
+  $("#title").textContent = S.view === "month" ? K.month(S.anchor) : S.view === "day" ? (K.zh ? `${K.month(S.anchor)}${Number(S.anchor.slice(8))}日` : `${K.md(S.anchor)}, ${S.anchor.slice(0, 4)}`) : (K.zh ? K.month(wk) : wk.slice(0, 7) === K.addDays(wk, 6).slice(0, 7) ? K.month(wk) : `${K.md(wk).split(" ")[0]} – ${K.month(K.addDays(wk, 6), false)}`);
   $("#viewbtn").innerHTML = `${T[S.view]} ${K.icon("down", 14)}`;
 }
 function days() { if (S.view === "day") return [S.anchor]; const wk = monday(S.anchor); return [0, 1, 2, 3, 4, 5, 6].map((i) => K.addDays(wk, i)); }
@@ -486,8 +487,8 @@ K.state = () => {
     pop: S.pop && { kind: S.pop.kind, iid: S.pop.iid || null, date: S.pop.date || null, start: S.pop.start || null, title: $("#qc_title") ? $("#qc_title").value : null },
     editor: E && { id: E.id, series: E.series, title: $("#ed_title") ? $("#ed_title").value : E.title, date: E.date, start: E.start, end: E.end, allDay: E.allDay, location: $("#ed_location") ? $("#ed_location").value : E.location,
       guests: [...E.guests], notify: E.notify, desc: $("#ed_desc") ? $("#ed_desc").value : E.desc, typed: $("#ed_guest") ? $("#ed_guest").value : "", ac: [...E.ac] },
-    rec: S.rec, drag: S.drag ? S.drag.iid : null, over: S.over, search: S.search,
-    events: instances().map((e) => ({ id: e.iid, series: e.series, title: e.title, date: e.date, start: e.start, end: e.end, allDay: e.allDay, cal: e.cal, location: e.location, guests: e.guests, rsvp: e.rsvp, notify: e.notify })),
+    rec: S.rec, drag: S.drag ? S.drag.iid : null, over: S.over, search: S.search, qtext: $("#search").value,
+    events: instances().map((e) => ({ id: e.iid, series: e.series, title: e.title, date: e.date, start: e.start, end: e.end, allDay: e.allDay, cal: e.cal, location: e.location, guests: e.guests, rsvp: e.rsvp, notify: e.notify, desc: e.desc })),
   };
 };
 K.on("activate", (d) => {

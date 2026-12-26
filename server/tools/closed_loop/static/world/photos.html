@@ -1,0 +1,102 @@
+<!doctype html><html data-app="photos"><head><meta charset="utf-8"><title>Photos</title>
+<link rel="stylesheet" href="kit.css"><script src="icons.js"></script><script src="scenes.js"></script><script src="kit.js"></script>
+<style>
+#app { display: flex; flex-direction: column; height: 100%; user-select: none; }
+.brand .logo { color: #d81b60; }
+.main { flex: 1; display: flex; min-height: 0; }
+#side { width: 236px; flex: none; padding: 10px 12px; border-right: 1px solid var(--line); }
+#side h4 { margin: 16px 14px 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.nv { height: 42px; border-radius: 10px; display: flex; align-items: center; gap: 12px; padding: 0 14px; cursor: pointer; }
+.nv:hover { background: var(--hover); }
+.nv.on { background: #fce4ec; font-weight: 600; }
+body.dark .nv.on { background: #4a1f30; }
+.nv.over { background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent); }
+#pane { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+#head { display: flex; align-items: baseline; gap: 12px; padding: 16px 24px 8px; font-size: 18px; flex: none; }
+#grid { flex: 1; display: grid; grid-template-columns: repeat(4, 1fr); align-content: start; gap: 18px 16px; padding: 8px 24px 28px; }
+.ph { min-width: 0; }
+.ph .im { height: 144px; border-radius: 8px; overflow: hidden; }
+.ph .t { margin-top: 6px; }
+.ph.sel .im { box-shadow: 0 0 0 3px var(--panel), 0 0 0 6px var(--accent); }
+.ph.held { opacity: .4; }
+#big { position: fixed; inset: 0; background: #121316; color: #e8eaed; z-index: 50; display: flex; flex-direction: column; }
+#big .hd { height: 56px; display: flex; align-items: center; gap: 12px; padding: 0 16px; flex: none; }
+#big .ib { color: #e8eaed; }
+#big .ib:hover { background: #33363c; }
+#big .im { width: 786px; height: 524px; margin: 0 auto; }
+#held { position: fixed; width: 108px; height: 72px; border-radius: 6px; overflow: hidden; pointer-events: none; opacity: .85; box-shadow: 0 4px 14px rgba(0,0,0,.35); transform: translate(-50%, -50%); z-index: 90; }
+</style></head>
+<body>
+<div id="app">
+  <div class="topbar"><div class="brand"><span class="logo">__image__</span><b id="name"></b></div><div class="grow"></div><span id="me"></span></div>
+  <div class="main"><nav id="side" class="scroll" data-scroll="side"></nav><section id="pane"><div id="head"></div><div id="grid" class="scroll" data-scroll="grid" data-r="grid"></div></section></div>
+</div>
+<div id="big" hidden></div>
+<div id="held" hidden></div>
+<script>
+const T = { en: { name: "Photos", all: "All photos", albums: "Albums", count: (n) => `${n} photo${n === 1 ? "" : "s"}`, added: "Added to" }, zh: { name: "照片", all: "全部照片", albums: "相册", count: (n) => `${n} 张`, added: "已加入相册" } }[K.lang];
+document.body.innerHTML = document.body.innerHTML.replace("__image__", K.icon("image", 26));
+const $ = (s) => document.querySelector(s);
+const S = { album: null, sel: null, open: null, press: null, drag: null };
+let A = [], P = [];
+const photo = (id) => P.find((p) => p.id === id);
+const picture = (id) => SCENE(photo(id).scene, [...id].reduce((h, c) => (h * 31 + c.codePointAt(0)) >>> 0, 7));
+const shown = () => P.filter((p) => !S.album || p.albums.includes(S.album));
+const day = (iso) => (K.zh ? `${iso.slice(0, 4)}年${K.md(iso)}` : `${K.md(iso)}, ${iso.slice(0, 4)}`);
+function side() {
+  const row = (id, name, icon, n) => `<div class="nv ${S.album === id ? "on" : ""} ${id && S.drag && S.drag.over === id ? "over" : ""}" data-r="${id || "all"}" data-album="${id || ""}">${K.icon(icon, 18)}<span class="grow ellipsis">${K.esc(name)}</span><span class="small muted">${n}</span></div>`;
+  $("#side").innerHTML = `${row(null, T.all, "image", P.length)}<h4>${T.albums}</h4>${A.map((a) => row(a.id, a.name, "folder", P.filter((p) => p.albums.includes(a.id)).length)).join("")}`;
+}
+function render() {
+  side();
+  $("#head").innerHTML = `<span>${K.esc(S.album ? A.find((a) => a.id === S.album).name : T.all)}</span><span class="small muted">${T.count(shown().length)}</span>`;
+  $("#grid").innerHTML = shown().map((p) => `<div class="ph ${S.sel === p.id ? "sel" : ""} ${S.drag && S.drag.id === p.id ? "held" : ""}" data-r="${p.id}" data-photo="${p.id}"><div class="im">${picture(p.id)}</div><div class="t ellipsis">${K.esc(p.title)}</div><div class="small muted">${day(p.date)}</div></div>`).join("");
+  const big = $("#big");
+  big.hidden = !S.open;
+  if (S.open) big.innerHTML = `<div class="hd"><button class="ib" data-r="close" data-close="1">${K.icon("back", 20)}</button><b>${K.esc(photo(S.open).title)}</b><span class="small">${day(photo(S.open).date)}</span></div><div class="im" data-r="big">${picture(S.open)}</div>`;
+  K.report();
+}
+const albumAt = (x, y) => { const el = document.elementFromPoint(x, y), row = el && el.closest("[data-album]"); return (row && row.dataset.album) || null; };
+document.addEventListener("mousedown", (e) => {
+  const p = e.target.closest("[data-photo]");
+  if (p && e.button === 0) { e.preventDefault(); S.press = { id: p.dataset.photo, x: e.clientX, y: e.clientY }; }
+});
+document.addEventListener("mousemove", (e) => {
+  if (!S.press) return;
+  if (!S.drag && Math.hypot(e.clientX - S.press.x, e.clientY - S.press.y) < 6) return;
+  const over = albumAt(e.clientX, e.clientY), held = $("#held");
+  if (!S.drag) { S.drag = { id: S.press.id, over }; held.innerHTML = picture(S.press.id); held.hidden = false; render(); }
+  if (S.drag.over !== over) { S.drag.over = over; side(); }
+  held.style.left = `${e.clientX}px`; held.style.top = `${e.clientY}px`;
+  K.report();
+});
+document.addEventListener("mouseup", (e) => {
+  const d = S.drag;
+  S.press = S.drag = null;
+  if (!d) return;
+  $("#held").hidden = true;
+  const album = albumAt(e.clientX, e.clientY), p = photo(d.id);
+  if (album && !p.albums.includes(album)) { p.albums.push(album); K.snack(`${T.added} ${K.zh ? "“" : ""}${K.esc(A.find((a) => a.id === album).name)}${K.zh ? "”" : ""}`); }
+  render();
+});
+document.addEventListener("click", (e) => {
+  if (e.target.closest("[data-close]")) S.open = null;
+  else if (e.target.closest("[data-album]")) { S.album = e.target.closest("[data-album]").dataset.album || null; S.sel = null; $("#grid").scrollTop = 0; }
+  else if (e.target.closest("[data-photo]")) { S.sel = e.target.closest("[data-photo]").dataset.photo; if (e.detail >= 2) S.open = S.sel; }
+  else if (e.target.closest("#grid")) S.sel = null;
+  else return;
+  render();
+});
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && S.open) { S.open = null; render(); } });
+K.state = () => ({ album: S.album, sel: S.sel, open: S.open, drag: S.press && { id: S.press.id, over: S.drag ? S.drag.over : null }, shown: shown().map((p) => p.id), photos: Object.fromEntries(P.map((p) => [p.id, { title: p.title, albums: [...p.albums] }])) });
+K.start(async () => {
+  await K.people();
+  const j = await K.data("photos");
+  A = j.albums;
+  P = [...j.photos].sort((a, b) => (a.date < b.date ? 1 : -1)).map((p) => ({ ...p, albums: [...p.albums] }));
+  $("#name").textContent = T.name;
+  $("#me").innerHTML = K.avatar(K.me.name);
+  render();
+});
+</script>
+</body></html>
