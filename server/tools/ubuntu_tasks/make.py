@@ -23,7 +23,7 @@ from .contents import LANGUAGES
 from .desk import Office
 from .files import letter
 from .formulas import FORMULAS, OVER
-from .functions import APPS, CALC, FAR_DOWN, FONTS, IMPRESS, LONG, PLACES, SMALL_WORDS, WRITER, chinese, cut, does, hundredths
+from .functions import APPS, CALC, FAR_DOWN, FONTS, IMPRESS, LONG, NOTHING, PLACES, SMALL_WORDS, WRITER, chinese, cut, does, hundredths
 
 SAY = tomllib.loads((Path(__file__).parent / "requests.toml").read_text(encoding="utf-8"))
 # The share of the tasks with up to so many steps.
@@ -1153,6 +1153,12 @@ def unspoken(known: Row, contents: str, typed: list[str], said: str) -> str:
 
 def slip(task: Row, known: Row, said: str) -> str:
     """What the reading model lets pass although it is not so, or nothing."""
+    if m := re.search(r"[A-Z]{9,}|\d(\.\d+)?E[-+]?\d+|\d+x\d+", said):
+        return f"nobody can say “{m[0]}” out loud"
+    if (m := re.search(r"\b(active|current|open|selected|visible) (tab|sheet)\b", said, re.IGNORECASE)) and any(norm(t["name"]) == m[1].casefold() for f in known.get("files", {}).values() for t in f.get("tabs", ())):
+        return f"“{m[0]}” sounds like the one that is open, and not like one with the name “{m[1]}”"
+    if any(len(name) >= (16 if chinese(name) else 59) and norm(name) in norm(said) for path in known.get("files", {}) if (name := Path(path).stem)):
+        return "the name of the file is cut off at its end, and too long to be said as a whole"
     if re.search(r"语气|口语|随口|\bcasual|\btone\b", said):
         return "it says how it is meant to sound"
     if re.search(r"(中文|汉字|大写)数字|数字.{0,6}(写成|用|以).{0,4}(大写|汉字|中文)|(用|写成|换成)汉字|阿拉伯数字|\bin words\b|\bspell(ed)?\b.{0,12}\bout\b", said, re.IGNORECASE):
@@ -1169,6 +1175,8 @@ def slip(task: Row, known: Row, said: str) -> str:
         return "it does not say the number of the row, which is far down in the table"
     for c in task["changes"]:
         place = c["place"]
+        if place["kind"] == "under a column" and not re.search(r"\b(under|below|beneath|bottom|end|foot|last|empty|blank|total\w*|row|cell|here|[A-Z]{1,2}\d+)\b|下|底|末|最后|空|[合总]计|行|格|这里|[A-Z]\d", said, re.IGNORECASE):
+            return "it does not say where the result is to stand"
         if place["kind"].startswith("slide body") and re.search(r"[这那]行字|\bth(is|at) line\b", said):
             return "the text under a title is more than one line"
         if c["function"] == "InsertObjectChart" and chinese(said) and re.search({"column": "条形", "bar": "柱"}.get(c["value"]["type"], "柱|条形"), said):
@@ -1306,8 +1314,27 @@ def say(task: Row, known: Row, writer: Model, reader: Model, rng: random.Random,
     raise Bad("nobody understands it:" + "".join(f"\n        {x}" for x in seen))
 
 
+def pointless(task: Row, known: Row, *models: Model) -> str:
+    """Why new words have nothing to do with their file, or why the result of a formula means nothing."""
+    for c in task["changes"]:
+        app, path = about(task, c)
+        f = FUNCTIONS.get((app, c["function"]))
+        formula = bool(f) and f.id.startswith("formula")
+        if not f or not (formula or f.typed or f.id == "SearchDialog") or f.id == "fill the empty cells" and c["value"]["value"] in (0, *NOTHING[known["lang"]]):
+            continue
+        alone = {"app": app, "changes": [c], "goal": {"file": path}, "start": {"open": []}}
+        prompt = SAY["sense"]["result" if formula else "words"].format(contents=computer(known, alone), name=Path(path).stem, note=notes(alone))
+        form = record(stand_for=text(200), called=text(80), judged={"enum": ["useful", "odd", "meaningless"]}) if formula else record(file=text(160), words=text(160), judged={"enum": ["fit", "loose", "unrelated"]})
+        judged = [ask(model, SAY["sense"]["judge"], prompt, form, 0.0, 1)["judged"] for model in models]
+        if {"meaningless", "unrelated"} & {*judged} or not {"useful", "fit"} & {*judged} and f.id != "fill the empty cells":
+            return f"{notes(alone).removeprefix('- ')[:200]} ({', '.join(judged)})"
+    return ""
+
+
 def senseless(task: Row, known: Row, *models: Model) -> str:
-    """Why nobody would want this with such files, if all of the models think so."""
+    """Why nobody would want this with such files, if all of the models think so, or that nothing is asked for."""
+    if any(ask(model, SAY["sense"]["judge"], SAY["sense"]["asks"].format(request=task["request"]), record(answer={"enum": ["ask", "tell"]}), 0.0, 1)["answer"] == "tell" for model in models):
+        return "it only says how something is"
     prompt = SAY["sense"]["ask"].format(contents=computer(known, task), request=task["request"], notes=notes(task))
     for model in models:
         answer = ask(model, SAY["sense"]["judge"], prompt, record(reason=text(200), sense={"enum": ["yes", "strange", "no"]}), 0.0, 1)
@@ -1353,6 +1380,8 @@ def tasks(folder: Path, office: Office, writer: Model, reader: Model, count: int
     def one(task: Row) -> Row | str:
         known = picker.known | {"trash": task["start"].get("trash", [])}
         try:
+            if why := pointless(task, known, reader, writer):
+                raise Bad(f"it is good for nothing: {why}")
             said = task | say(task, known, writer, reader, random.Random(task["id"]), lambda change, formula: picker.right_formula(task, change, formula))
             if why := senseless(said, known, reader, writer):
                 raise Bad(f"nobody would want it: {why}")

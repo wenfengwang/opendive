@@ -453,6 +453,12 @@ def test_slips_that_the_reading_model_lets_pass_are_refused():
     assert "two tables" in make.slip(table, known, "put a small table after the first paragraph and merge the first two cells of row four of that table")
     assert not make.slip(table, known, "put a small table after the first paragraph, and merge monday and tuesday in the schedule")
     assert make.slip(text, known, "make it bold, in a casual tone")
+    assert "out loud" in make.slip(text, known, "make GGTTACCTTGTTACGACTT bold") and "out loud" in make.slip(text, known, "在 1.08E-3 那一页把这一列加粗")
+    named = lambda name: {"lang": "en", "files": {f"Documents/{'a long name ' * 5}.xlsx": {"tabs": [{"name": name}]}, "Documents/short.docx": {}}}
+    assert "is open" in make.slip(text, named("Active"), "in the active tab, make it bold") and not make.slip(text, named("Fees"), "in the active tab, make it bold") and not make.slip(text, named("Active"), "in the tab called Active, make it bold")
+    assert "cut off" in make.slip(text, named("Fees"), f"open {'a long name ' * 5}and make it bold") and not make.slip(text, named("Fees"), "open a long name and make it bold")
+    under = {"changes": [{"function": "formula MAX", "place": {"kind": "under a column", "says": ""}}], "app": "scalc", "goal": {}}
+    assert "where" in make.slip(under, known, "put the biggest number of the fees in that column") and not make.slip(under, known, "put the biggest number under the fees") and not make.slip(under, known, "在合计那里写上最大的数")
     assert all("numbers" in make.slip(text, known, said) for said in ("把这些字加粗，数字要写成中文大写", "用中文数字算一下有几个", "make it bold and put the numbers in words"))
     assert not make.slip(text, known, "切换数字锁定或大写锁定的时候给个提示音") and not make.slip(text, known, "把数字那一列里的字加粗")
     picture = {"app": "simpress", "goal": {"file": "a.pptx"}, "changes": [{"function": "InsertGraphic", "place": {"kind": "slide", "at": [{"slide": 1}]}}]}
@@ -492,9 +498,21 @@ def test_a_request_is_written_again_until_the_reading_model_understands_just_wha
 def test_a_task_is_given_up_if_both_models_find_no_sense_in_it(person):
     p = picker(person)
     task = picked(p, 1)[0] | {"request": "show the years as money"}
-    no, strange = {"reason": "years are no money", "sense": "no"}, {"reason": "hm", "sense": "strange"}
-    assert make.senseless(task, p.known, Says(no), Says(no)) == "years are no money"
-    assert not make.senseless(task, p.known, Says(strange), Says(no)) and not make.senseless(task, p.known, Says(no), Says(strange))
+    asks, no, strange = {"answer": "ask"}, {"reason": "years are no money", "sense": "no"}, {"reason": "hm", "sense": "strange"}
+    assert make.senseless(task, p.known, Says(asks, no), Says(asks, no)) == "years are no money"
+    assert not make.senseless(task, p.known, Says(asks, strange), Says(asks, no)) and not make.senseless(task, p.known, Says(asks, no), Says(asks, strange))
+    assert "only says" in make.senseless(task, p.known, Says(asks), Says({"answer": "tell"}))
+
+
+def test_new_words_belong_to_the_file_and_a_result_means_something(person):
+    p = picker(person)
+    judged = lambda *answers: [Says(*[{"judged": a}] * 9) for a in answers]
+    find = lambda ok: next(t for t in picked(p, 300) if len(t["changes"]) == 1 and (f := make.FUNCTIONS.get((t["app"], t["functions"][0]))) and ok(f))
+    formula = find(lambda f: f.id.startswith("formula"))
+    assert not make.pointless(formula, p.known, *judged("useful", "odd")) and make.pointless(formula, p.known, *judged("odd", "odd")) and make.pointless(formula, p.known, *judged("useful", "meaningless"))
+    words = find(lambda f: f.typed and not f.id.startswith("formula") and f.id != "fill the empty cells")
+    assert not make.pointless(words, p.known, *judged("loose", "fit")) and make.pointless(words, p.known, *judged("loose", "loose")) and make.pointless(words, p.known, *judged("fit", "unrelated"))
+    assert not make.pointless(find(lambda f: f.id == "Bold"), p.known)
 
 
 def turned(p, count=60):

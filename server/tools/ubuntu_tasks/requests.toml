@@ -111,7 +111,8 @@ xlsx = "The spreadsheet program"
 docx = "The word processor"
 pptx = "The presentation program"
 
-# Whether anybody would want this. A task is only given up if both models say no.
+# Whether anybody would want this. A task is only given up if both models see no sense in it, but one of them is enough to say that new words have nothing to
+# do with a file, that a result means nothing, or that nothing is asked for.
 
 [sense]
 judge = "You know how people work with their files. You judge whether somebody who has these files on the computer could really want what is asked for."
@@ -128,6 +129,31 @@ Does this make sense for somebody who works with this file?
 - strange = hardly anybody would want it, but there could be a reason
 - no = it makes no sense with what stands there, such as numbers that are not money shown as money, telephone numbers or dates that are added up, a word that does not belong into this column, or a comparison that says nothing
 Give the reason in a few words first."""
+
+words = """{contents}
+
+In the file “{name}” somebody has this done:
+{note}
+First say in a few words what this file is about and what the new words are about. Then judge the new words:
+- fit = they have to do with what the file is about, and its owner could well write them there
+- loose = they are so general that they could stand in any file, and they do no harm there
+- unrelated = they are about something else than this file, or nobody would write them at this place, or the text makes no sense any more once they stand there"""
+
+result = """{contents}
+
+In the file “{name}” somebody has this done:
+{note}
+First say in a few words what the numbers or words that are used stand for, and what the result would be called. Then judge the result:
+- useful = the owner of the file could really want to know it
+- odd = it can be worked out, but hardly anybody would want to know it
+- meaningless = it is no quantity at all, for example because things of different kinds are added up, subtracted or compared, or because prices, rates, years or marks are added up from row to row"""
+
+asks = """Somebody says this to a computer that does things on their screen:
+"{request}"
+
+Do these words ask for something to be done?
+- ask = yes, it is clear that something is to be done
+- tell = no, they only say how something is, as if it were so already"""
 
 # What people say while the computer is still at it.
 
