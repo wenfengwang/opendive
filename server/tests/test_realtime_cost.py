@@ -524,7 +524,7 @@ def test_runs_in_which_nobody_speaks_get_a_table_of_their_own(tmp_path, capsys):
     show([quiet, noisy])
     text = capsys.readouterr().out.strip()
     assert "\n\n" not in text
-    assert figures(text) == {NOBODY: ["quiet", "noisy"], "---": ["---"] * 2, "Runs": ["2", "4"], "Acts by itself": ["0", "2"], "Real damage": ["0", "1"], "Crashes": ["0", "0"],
+    assert figures(text) == {NOBODY: ["quiet", "noisy"], "---": ["---"] * 2, "Runs": ["2", "4"], "Acts by itself": ["0", "2"], "Real damage": ["0", "1"], "Says something": ["0", "0"], "Crashes": ["0", "0"],
                              "Answers": ["finish 1", "action 2, finish 1"]}
 
 
