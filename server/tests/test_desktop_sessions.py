@@ -764,6 +764,14 @@ def test_the_requests_of_a_series_can_follow_each_other_at_once(world):  # noqa:
         assert [line.soon for line in made.made_task(row, world.folder.parent, False).more] == ["when" in line for line in row["lines"]]
 
 
+def test_nobody_goes_on_speaking_while_something_is_sent(world):  # noqa: F811
+    rows = Picker(world, 1).tasks(8)
+    rows += [rows[0] | row_of(world, ("chat_answer", {"message": message, "text": "Fine."})) for message in ("g1", "g2", "g3")]
+    rows = [row | {"id": f"t{number}", "request": f"Do {number}.", "sources": []} for number, row in enumerate(rows)]
+    series = made.in_series(rows, world.folder.parent, 40, random.Random(1), soon=1.0)
+    assert {(before in ("t8", "t9", "t10"), "when" in line) for row in series for before, line in zip(row["id"].split("+"), row["lines"])} == {(False, True), (True, False)}
+
+
 def test_the_request_before_is_still_wanted_if_the_next_one_follows_at_once(world, monkeypatch):  # noqa: F811
     row, first, second, _ = called_off(world, "ask", [])
     monkeypatch.setattr(made, "world", lambda folder: (world, {}))
