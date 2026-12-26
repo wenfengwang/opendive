@@ -11,8 +11,14 @@ from .world import Snapshot, World
 SID = "dev"
 
 
+class App:
+    """What a screen of its own is opened for. `size` is the width and the height of that screen in pixels."""
+
+    size = (1280, 720)
+
+
 @dataclass(frozen=True)
-class WebApp:
+class WebApp(App):
     """`data` is a folder with other contents for the web desktop, in place of static/world/data. Only isolated desktops use it."""
 
     page: str
@@ -21,12 +27,12 @@ class WebApp:
 
 
 @dataclass(frozen=True)
-class EditorApp:
+class EditorApp(App):
     content: str = ""
 
 
 @dataclass(frozen=True)
-class FilesApp:
+class FilesApp(App):
     folders: tuple[str, ...]
     path: tuple[str, ...] = ()
     tree: tuple[tuple[str, tuple[str, ...]], ...] = ()
@@ -40,13 +46,11 @@ class FilesApp:
 
 
 @dataclass(frozen=True)
-class Ubuntu:
+class Ubuntu(App):
     """A whole desktop with real applications, none of them open. `folders` of this machine can be read in it, each at its second path."""
 
+    size = (1920, 1080)
     folders: tuple[tuple[str, str], ...] = ()
-
-
-App = WebApp | EditorApp | FilesApp | Ubuntu
 
 
 class AppObserver(threading.Thread):
