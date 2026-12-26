@@ -19,6 +19,7 @@ from string import ascii_lowercase
 from typing import Any
 
 import numpy as np
+from task_maker import spoken
 
 from .desk import Office
 
@@ -32,6 +33,8 @@ MONTHS = {"en": "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(), "zh":
 TOTALS = {"en": ("Total", "Totals", "Sum"), "zh": ("合计", "总计")}
 # How many entries a diary has.
 DIARIES = (65, 90, 130, 180, 260, 400, 600, 800)
+# LibreOffice turns 1/2, 1/4 and 3/4 into one sign each.
+INCHES = [f"{a}/{b}" for b in (8, 16) for a in range(1, 12, 2) if a < b]
 LINES = {"en": ("{name}: {heading} is now {value}", "{name} - {heading}: {value}", "{heading} of {name}: {value}"), "zh": ("{name}：{heading}改为{value}", "{name}的{heading}：{value}", "{name}，{heading}更新为{value}")}
 
 
@@ -124,6 +127,33 @@ def diary(plan: Row, labels: Row, lang: str, today: date, rng: random.Random) ->
     if rng.random() < 0.3:
         with_totals(t, lang, rng)
     return {"kind": "xlsx", "tabs": [t]}
+
+
+def with_codes(plan: Row, today: date, rng: random.Random) -> Row:
+    """A list with what the program takes for a number or a date as soon as somebody types it, such as 0042 or 3/8, or goes on with by itself. In some of these cells nothing stands yet, and "codes" says what belongs there."""
+    names, many, digits, steps = plan["entries"], len(plan["entries"]), rng.choice((3, 4, 4, 5)), rng.randint(5, 12)
+    short, long = [*plan["places"]], [*plan["places"].values()]
+    meant = rng.sample(short, 2)
+    values = {
+        "zeros": [f"{n:0{digits}d}" for n in rng.sample(range(1, 10 ** (digits - 1)), many)],
+        "parts": [rng.choice(INCHES) if plan["sizes"] == "inches" else f"{rng.randrange(1, steps)}/{steps}" for _ in names],
+        "version": [f"{rng.randint(1, 5)}.{rng.choice(('0', '10', '20', '1', '2', '4', '12'))}" for _ in names],
+        "month": [f"{rng.choice(spoken.MONTHS)} {today.year - rng.randrange(3)}" for _ in names],
+        "count": [rng.randint(1, 40) for _ in names],
+        "place": [rng.choice([*long, *(s for s in short if s not in meant)]) for _ in names],
+    }
+    order = rng.sample(some := [k for k in values if k in plan], len(some))
+    rows, out = [[name, *(values[k][r] for k in order)] for r, name in enumerate(names)], {}
+    for kind in (k for k in order if k != "count"):
+        c = order.index(kind) + 1
+        for n, r in enumerate(rng.sample(range(4, many), 2)):
+            if kind == "version":
+                rows[r][c] = f"{rng.randint(1, 5)}.{rng.choice(('0', '10', '20', '30'))}"
+            if kind == "place":
+                rows[r][c], rows[n + rng.randrange(0, 4, 2)][c] = meant[n], plan["places"][meant[n]]
+            out[f"{letter(c)}{r + 2}"] = {"kind": kind, "value": rows[r][c]}
+            rows[r][c] = ""
+    return {"kind": "xlsx", "tabs": [tab(plan["tab"], [plan["heading"], *(plan[k] for k in order)], rows) | {"codes": out}]}
 
 
 def cells(t: Row) -> Row:
@@ -303,6 +333,8 @@ def person(plan: Row, world: Path, rng: random.Random) -> tuple[dict[str, Row], 
     for kind, title, source in zip(("docx", "xlsx"), titles, rng.sample(sheets, 2)):
         if table := overview(office[source], kind, title, source, rng):
             office[f"{place(home)}/{title}.{kind}"] = table
+    if "codes" in plan:
+        office[f"{place(rng.choice((work, home)))}/{plan['codes']['file']}.xlsx"] = with_codes(plan["codes"], today, rng)
     return office, {k: v for k, v in others.items() if k not in office}
 
 

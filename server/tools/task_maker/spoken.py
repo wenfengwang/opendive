@@ -37,6 +37,18 @@ def date(iso: str, lang: str) -> str:
     return f"{DAYS[lang][d.weekday()]}, {MONTHS[d.month - 1]} " + "-".join([*tens, ORDINAL.get(last, last + "th")])
 
 
+def days(words: str, lang: str) -> set[tuple[int, int]]:
+    """The days that are said, each as month and day."""
+    count = lambda n: next((d for d in range(1, 32) if n in (str(d), number(d, lang))), 0)
+    if lang == "zh":
+        return {(count(m), count(d)) for m, d in re.findall(r"([一二三四五六七八九十]+|\d+)月([一二三四五六七八九十]+|\d+)[日号]", words)}
+    nth = {" ".join([*(some := number(d, lang).split("-"))[:-1], ORDINAL.get(some[-1], some[-1] + "th")]): d for d in range(1, 32)}
+    a_month, a_day = "|".join(MONTHS), "|".join(sorted(nth, key=len, reverse=True))
+    words = re.sub(r"[-\s]+", " ", words)
+    found = [*re.findall(rf"\b({a_month}),? (?:the )?({a_day})\b", words, re.IGNORECASE), *((m, d) for d, m in re.findall(rf"\b({a_day}) (?:day )?of ({a_month})\b", words, re.IGNORECASE))]
+    return {(MONTHS.index(m.capitalize()) + 1, nth[d.casefold()]) for m, d in found}
+
+
 def time(hhmm: str, lang: str) -> str:
     h, m = map(int, hhmm.split(":"))
     h12 = (h + 11) % 12 + 1
@@ -50,6 +62,16 @@ def span(start: str, end: str, lang: str) -> str:
     if lang == "en":
         return f"from {a[:-3] if a[-2:] == b[-2:] else a} to {b}"
     return f"{a}到{b[2:] if a[:2] == b[:2] else b}"
+
+
+def signs(value: str, lang: str) -> str:
+    """How people read out 0042, 3/8, 1.10 and March 2026, so that nothing gets lost."""
+    point, slash, gap = ("point", " slash ", " ") if lang == "en" else ("点", "斜杠", "")
+    if parts := re.fullmatch(r"(\d+)/(\d+)", value):
+        return slash.join(number(int(n), lang) for n in parts.groups())
+    if re.fullmatch(r"\d+(\.\d+)?", value):
+        return gap.join(point if c == "." else SMALL[int(c)] if lang == "en" else DIGITS[int(c)] for c in value)
+    return re.sub(r"\b20(\d\d)\b", lambda y: f"twenty {number(int(y[1]), lang)}", value)
 
 
 def says(words: str, n: int, lang: str) -> bool:

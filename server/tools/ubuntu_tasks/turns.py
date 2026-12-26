@@ -22,7 +22,7 @@ from .contents import LANGUAGES
 from .desk import Office
 from .formulas import OVER
 from .functions import APPS, chinese, does, hundredths
-from .make import FUNCTIONS, NEW_COLUMN, RESULTS, SAY, SOUNDS, STAYS, TRIES, Bad, Picker, Row, about, answers, ask, computer, distance, made_clear, misread, notes, overlap, slip, together, unnamed, unspoken
+from .make import FUNCTIONS, NEW_COLUMN, RESULTS, SAY, SOUNDS, STAYS, TRIES, Bad, Picker, Row, about, answers, ask, computer, distance, is_kept, made_clear, misread, notes, overlap, slip, swapped, together, units, unnamed, unspoken
 
 TURN = SAY["turn"]
 KINDS = {"switch": 45, "drop": 45, "correct": 30, "cancel": 30, "add": 33, "nothing": 17}
@@ -35,7 +35,7 @@ ELSEWHERE = 0.25
 SAME_PLACE = 0.35
 UNDONE = 3
 # LibreOffice does not take these back with its other steps, or takes more than one step to do so. Rows that are deleted and brought back, and a table that is sorted another way, are in our own tests.
-LASTING = ("FreezePanes", "FreezePanesRow", "FreezePanesColumn", "ToggleSheetGrid", "HideSlide", "ShowSlide", "DisplayMasterBackground", "DisplayMasterObjects", "DataDataPilotRun", "DeleteRows", "SortAscending", "SortDescending", "DataSort")
+LASTING = ("FreezePanes", "FreezePanesRow", "FreezePanesColumn", "ToggleSheetGrid", "HideSlide", "ShowSlide", "DisplayMasterBackground", "DisplayMasterObjects", "DataDataPilotRun", "DeleteRows", "SortAscending", "SortDescending", "DataSort", "InsertPageHeader", "InsertPageFooter")
 SORTS = ("SortAscending", "SortDescending", "DataSort")
 # Half of the people who want something to end begin with the word stop, some with other words for it, and the others make it clear only later that something is different.
 STOP = 0.5
@@ -53,25 +53,6 @@ MEANS = {"nothing": "goes on", "more": "more", "detail": "other detail", "less":
 LISTS, ORDERS = 10, 4
 # Numbers that sound almost the same.
 TEENS = {(n + 10, 10 * n) for n in range(3, 10)}
-
-
-def units(task: Row) -> list[list[int]]:
-    """The changes one by one, and the two for two places as one."""
-    out: list[list[int]] = []
-    for n in range(len(task["changes"])):
-        if n in together(task)[1:]:
-            out[-1].append(n)
-        else:
-            out.append([n])
-    return out
-
-
-def swapped(task: Row) -> bool:
-    """Whether the request names its things in another order than the one in which they are done."""
-    said, called = norm(task["request"]), [{norm(x) for i in u for x in re.findall("“(.*?)”", task["changes"][i]["place"]["says"])} for u in units(task)]
-    alone = [{x for x in some if len(x) > 1 and not any(x in y or y in x for m, other in enumerate(called) if m != n for y in other)} for n, some in enumerate(called)]
-    at = [min(there) for some in alone if (there := [said.find(x) for x in some if x in said])]
-    return at != sorted(at)
 
 
 def far_from(a: Any, b: Any) -> bool:
@@ -446,11 +427,12 @@ def for_one(folder: Path, rows: list[Row], count: int, seed: int, kept_out: dict
     return [t for t in done if isinstance(t, dict)], [t for t in done if isinstance(t, str)] + [f"{n} times: {why}" for why, n in given_up.most_common()]
 
 
-def write(homes: Path, out: Path, tasks: list[Path], each: int, seed: int, writer: Model, reader: Model, kept_out: dict[str, set[str]], at_once: int) -> None:
+def write(homes: Path, out: Path, tasks: list[Path], each: int, seed: int, writer: Model, reader: Model, kept_out: dict[str, set[str]], kept_homes: set[str], at_once: int) -> None:
     """Lines for the tasks of everybody, written down as soon as one person has theirs."""
     by: dict[str, list[Row]] = {}
     for row in (json.loads(line) for path in tasks for line in path.read_text(encoding="utf-8").splitlines()):
-        by.setdefault(row["contents"], []).append(row)
+        if not is_kept(row["contents"], kept_homes):
+            by.setdefault(row["contents"], []).append(row)
     words = {lang: openings(writer, reader, lang) for lang in LANGUAGES}
     out.with_suffix(".openings.json").write_text(json.dumps(words, ensure_ascii=False, indent=1), encoding="utf-8")
     kinds: Counter = Counter()

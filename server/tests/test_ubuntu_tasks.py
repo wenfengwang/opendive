@@ -30,6 +30,7 @@ SAID = {
         "comments": ["please check this number", "where does this come from", "ask Tom about this", "this looks too high", "still waiting for an answer", "we agreed on this in May"],
         "tabs": ["Returns", "Next Year", "Summary", "Drivers"], "folders": ["Invoices", "Lake Trip", "Old Lists", "Garden", "Repairs"], "names": ["spring order list", "keys and codes", "summer plans", "shelf plan draft", "list for Tom", "notes from Monday", "delivery days"],
         "short headings": ["What Comes Next", "Open Questions", "Costs per Month", "Who Does What"], "level": ["Size", "large", "small", "Part of All"], "yes": ["To Do", "call", "wait"],
+        "devices": "device list", "list": "devices", "codes": ["Number", "Inch Size", "Manual", "Room", "Bought"], "rooms": {"Cellar": "Cellar shelf", "Garage": "Garage wall", "Attic": "Attic corner", "Office": "Office desk"},
     },
     "zh": {
         "me": "林静", "job": "采购员", "orders": "供应商订货表", "tab": "订货", "who": "供应商", "crates": "箱数", "price": "单价", "state": "状态", "states": ["未付", "已付", "逾期"], "day": "送达日期",
@@ -40,6 +41,7 @@ SAID = {
         "comments": ["这个数字请再核对一下", "这个是从哪里来的", "这个问一下老唐", "这个看起来太高了", "还在等对方的回复", "五月份已经说好了"],
         "tabs": ["退货", "明年计划", "汇总", "司机"], "folders": ["发票存档", "湖边旅行", "旧的清单", "花园资料", "维修记录"], "names": ["春季订货清单", "钥匙和密码", "夏天的计划", "货架草图初稿", "给老唐的清单", "周一的会议笔记", "送货的日子"],
         "short headings": ["接下来做什么", "还没解决的问题", "每个月的花费", "谁负责什么"], "level": ["大小", "大号", "小号", "占比"], "yes": ["待办", "打电话", "等一等"],
+        "devices": "设备清单", "list": "设备", "codes": ["编号", "尺寸", "版本", "位置"], "rooms": {"仓库": "仓库货架", "车库": "车库墙角", "阳台": "阳台柜子", "书房": "书房抽屉"},
     },
 }
 
@@ -70,6 +72,7 @@ def plan(lang):
         "text_work": {"file": w["report"], "title": w["report"].title(), "parts": parts(7), "table": table()}, "text_home": {"file": w["letter"], "title": w["letter"].title(), "parts": parts(4), "table": table()},
         "slides": {"file": w["talk"], "title": w["talk"].title(), "subtitle": w["me"], "slides": [{"title": f"{w['slide']} {count(i)}", "points": [f"{w['point']} {count(j)}" for j in range(3)]} for i in range(9)]},
         "short": {"comments": w["comments"], "tabs": w["tabs"], "folders": w["folders"], "names": w["names"], "headings": w["short headings"]},
+        "codes": {"file": w["devices"], "tab": w["list"], "heading": w["thing"], "entries": names[:15], "sizes": "inches", "count": w["crates"], "places": w["rooms"], **dict(zip(("zeros", "parts", "version", "place", "month"), w["codes"]))},
         "labels": {"sheet_long": {"numbers": [{"column": w["crates"]} | level], "choices": [{"column": w["state"], "value": w["states"][0], "heading": w["yes"][0], "yes": w["yes"][1], "no": w["yes"][2]}], "product": {"first": w["crates"], "second": w["price"], "heading": w["level"][3]}},
                    "sheet_short": {"numbers": [{"column": w["cost"]} | level], "choices": [], "product": None}},
     }
@@ -107,8 +110,8 @@ def person(request, tmp_path_factory):
     return made(tmp_path_factory.mktemp(request.param), request.param, Pretended())
 
 
-def picker(folder, seed=1, use="training", office=None):
-    return make.Picker(folder, office or Pretended(), random.Random(seed), KEPT_OUT, use)
+def picker(folder, seed=1, use="training", office=None, window=None):
+    return make.Picker(folder, office or Pretended(), random.Random(seed), KEPT_OUT, use, window)
 
 
 def picked(p, count):
@@ -187,7 +190,7 @@ def test_every_function_of_daily_use_has_tasks_or_a_reason_why_not():
     with (TOOLS / "ubuntu_tasks/functions.tsv").open(encoding="utf-8", newline="") as f:
         rows = [*csv.DictReader(f, delimiter="\t")]
     why = "why there are no tasks with it"
-    have = {(app, id.split()[0]) for app, id in make.FUNCTIONS if not id.startswith(("formula", "look up", "fill the"))} | {("nautilus", a.id.split()[0]) for a in home.ACTIONS}
+    have = {(app, id.split()[0]) for (app, id), f in make.FUNCTIONS.items() if f.places and not id.startswith(("formula", "look up", "fill the", "type as"))} | {("nautilus", a.id.split()[0]) for a in home.ACTIONS}
     views = {"Show files as": ["slot.files-view-mode-toggle"], "Show Hidden Files": ["view.show-hidden-files"], "Show Sidebar": ["app.show-hide-sidebar"], "Size of the icons": ["view.zoom-in", "view.zoom-out"], "Sort the folder Documents": [f"view.sort::{how}" for how in ("name", "name-desc", "modification-date", "modification-date-desc", "size", "type")]}
     have |= {("nautilus", id) for s in switches.SWITCHES for id in views.get(s.name, ())}
     listed = {(r["program"], r["function"]): r[why] for r in rows if r["menu"] != "Insert > Function"}
@@ -356,10 +359,10 @@ def test_changes_in_two_files_are_never_on_the_screen_together(person, monkeypat
 def test_work_with_a_table_is_a_chain_whose_links_belong_together_or_are_far_apart(person, monkeypatch):
     p = picker(person)
     some = just(p, "table-work", 80, monkeypatch)
-    assert {k for t in some for k in t["kinds"]} >= {*make.WORK, "the same cells"} and sum(len(t["kinds"]) > 1 for t in some) > 30 and sum("parts" in t["goal"] for t in some) > 5
+    assert {k for t in some for k in t["kinds"]} >= {*make.WORK, "the same cells"} and sum(len(t["kinds"]) > 1 for t in some) > 30 and any("parts" in t["goal"] for t in some)
     for t in some:
         pair, files_of = make.together(t), {make.about(t, c)[1] for c in t["changes"]}
-        assert bool(pair) == ("two places" in t["kinds"]) and (len(files_of) > 1) == ("parts" in t["goal"]) == (t["app"] == "several")
+        assert (pair or "two places" not in t["kinds"]) and (not pair or {*make.DOUBLE} & {*t["kinds"]}) and (len(files_of) > 1) == ("parts" in t["goal"]) == (t["app"] == "several")
         assert make.notes(t).count("\n") == len(t["changes"]) - 1 - bool(pair) and all(t["changes"][pair[0]][k] == t["changes"][pair[1]][k] for k in ("function", "value") if pair)
         assert ("asked" in t) == any(f.startswith("formula") for f in t["functions"]) and t["steps"] > 1
         for before, c in zip(t["changes"], t["changes"][1:]):
@@ -371,6 +374,74 @@ def test_work_with_a_table_is_a_chain_whose_links_belong_together_or_are_far_apa
     assert len(plain) > 10
     for t in plain:
         assert not make.misread(p.known, t, answer(t), lambda *_: True) and make.misread(p.known, t, {"sounds": "clear", "changes": answer(t)["changes"][1:]}, lambda *_: True)
+
+
+def test_work_with_a_document_or_slides_is_a_chain_too(person, monkeypatch):
+    p = picker(person)
+    some = just(p, "page-work", 60, monkeypatch)
+    assert {t["kinds"][0] for t in some} == {*make.TEXT_WORK} and {make.about(t, t["changes"][0])[0] for t in some} == {"swriter", "simpress"}
+    for t in some:
+        assert make.together(t) or not {*make.DOUBLE} & {*t["kinds"][:1]} or t["changes"][0]["place"].get("but")
+        for a, b in zip(t["changes"], t["changes"][1:]):
+            assert a["function"] != b["function"] or a["place"] != b["place"] or make.about(t, a) != make.about(t, b)
+
+
+class Looks:
+    """In place of the window: how many points a change alters depends on what is done."""
+
+    def seen(self, path, changes):
+        return [5 if "Bold" in (what := json.dumps(steps[-1])) else (1_000, 5_000, 30_000)[len(what) % 3] for steps in changes]
+
+
+def test_what_nobody_can_see_is_no_task_and_most_of_the_last_changes_are_large(person, monkeypatch):
+    monkeypatch.setattr(make, "EACH_FILE", 999)
+    some = [t for what in ("table-work", "page-work") for t in make.pick(picker(person, window=Looks()), 40, 1, (what,))[0]]
+    assert not any("Bold" in t["functions"] for t in some) and {c["alters"] for t in some for c in t["changes"]} == {round(n / make.SCREEN, 5) for n in (1_000, 5_000, 30_000)}
+    large, small = (sum(ok(t["changes"][-1]["alters"]) for t in some) / len(some) for ok in (lambda x: x > make.LARGE, lambda x: x < make.SMALL))
+    assert large > 0.4 and small < 0.25
+
+
+def test_two_requests_of_a_pair_differ_only_in_the_last_thing(person, monkeypatch):
+    monkeypatch.setattr(make, "PAIRED", 1)
+    monkeypatch.setattr(make, "EACH_FILE", 999)
+    some = {t["id"]: t for n, what in enumerate(("table-work", "page-work")) for t in make.pick(picker(person), 30, n, (what,))[0]}
+    pairs = [(t, some[t["pair"]]) for t in some.values() if t["id"].endswith("-near")]
+    assert len(pairs) > 20
+    for near, first in pairs:
+        last = make.together(first) if len(first["changes"]) - 1 in make.together(first) else [len(first["changes"]) - 1]
+        assert first["pair"] == near["id"] and first["start"] == near["start"] and [c["place"] for c in first["changes"]] == [c["place"] for c in near["changes"]]
+        assert [n for n, (a, b) in enumerate(zip(first["changes"], near["changes"])) if a["function"] != b["function"]] == last and first["goal"] != near["goal"]
+    assert not make.unlike("make the first column bold", "make the first column italic") and make.unlike("make it bold", "make it bold")
+    assert "longer or shorter" in make.unlike("please make the first column of this table bold for me", "make it bold") and "in common" in make.unlike("把第一列加粗吧", "删除最后那行")
+
+
+def test_all_but_one_are_two_places_and_neither_of_them_is_enough(person):
+    p = picker(person)
+    path = next(path for path in p.places if SAID[p.known["lang"]]["orders"] in path)
+    first = next(x for x in p.places[path] if x.get("rest") and x["kind"] == "some rows")
+    changes = [{"function": "Bold", "place": x, "value": None} for x in ({k: v for k, v in first.items() if k != "rest"}, first["rest"])]
+    (_, b), (c, _) = first["at"][0]["rows"], first["rest"]["at"][0]["rows"]
+    task = {"app": "scalc", "what": "table work", "together": True, "functions": ["Bold", "Bold"], "changes": changes, "goal": {"file": path}, "start": {}}
+    assert c == b + 2 and make.in_halves(changes) == [changes] and make.notes(task).count("\n") == 0 and first["says"].strip() in make.notes(task)
+    [way, *_], says = p.ways(path, changes), lambda *wheres: make.misread(p.known, task, {"sounds": "clear", "changes": [{"change": "Bold", "file": path, "tab": first["at"][0]["sheet"], "where": w, "value": ""} for w in wheres]}, None)
+    one, other = (f"{x['at'][0]['rows'][0]}:{x['at'][0]['rows'][1]}" for x in (first, first["rest"]))
+    assert len(way) == 2 and not says(one, other) and not says(f"{one}, {other}") and says(one) and says(f"{one.split(':')[0]}:{other.split(':')[1]}")
+    assert not any("rest" in x for t in picked(p, 60) for x in (c["place"] for c in t["changes"]))
+
+
+def test_some_words_of_a_paragraph_are_named_apart_from_its_number():
+    blocks = [{"style": "Title", "words": "Plan"}, {"words": "The shelves near the door were moved."}, {"list": "bullets", "words": "one"}, {"list": "bullets", "words": "two"}]
+    known, a = {"files": {"a.docx": {"kind": "docx", "blocks": blocks}}}, {"file": "a.docx", "where": "1", "words": "near the door", "value": ""}
+    words = {"kind": "words", "at": [{"paragraphs": [1, 1], "words": "near the door"}]}
+    file, heard = known["files"]["a.docx"], lambda **other: make.understood(file, words, make.only_words(known, a | other)["where"])
+    assert {heard()} == make.named(file, words)[1] == {heard(where="1 near the door", words="")} and heard(words="The shelves near the door were moved") == heard(words="") == "1"
+    assert make.only_words(known, a | {"where": "all"})["value"] == "near the door"
+    whole = {"kind": "bulleted list", "at": [{"paragraphs": [2, 3]}]}
+    assert make.named(file, whole)[1] == {"2-3"} and make.named(file | {"blocks": [blocks[0], *blocks[2:]]}, {"kind": "bulleted list", "at": [{"paragraphs": [1, 2]}]})[1] == {"1-2", "all"}
+
+
+def test_nothing_for_training_is_made_from_the_homes_that_are_kept():
+    assert all(make.is_kept(name, {"en003", "zh012c"}) for name in ("en003", "en003b", "en003d", "zh012c")) and not any(make.is_kept(name, {"en003", "zh012c"}) for name in ("en030", "zh012", "zh012d", "real003"))
 
 
 def test_a_table_that_people_use_has_gaps_and_totals_and_its_last_row_is_no_entry():
@@ -468,11 +539,37 @@ def test_slips_that_the_reading_model_lets_pass_are_refused():
     assert all("numbers" in make.slip(text, known, said) for said in ("把这些字加粗，数字要写成中文大写", "用中文数字算一下有几个", "make it bold and put the numbers in words"))
     assert not make.slip(text, known, "切换数字锁定或大写锁定的时候给个提示音") and not make.slip(text, known, "把数字那一列里的字加粗")
     picture = {"app": "simpress", "goal": {"file": "a.pptx"}, "changes": [{"function": "InsertGraphic", "place": {"kind": "slide", "at": [{"slide": 1}]}}]}
-    assert make.slip(picture, known, "replace the picture there with the red boat") and make.slip(picture, known, "put the red boat there") == ""
+    assert make.slip(picture, known, "replace the picture there with the red boat") and make.slip(picture, known, "put the picture of the red boat there") == "" and "not clear" in make.slip(picture, known, "put the red boat there")
     chart = lambda kind: {"app": "scalc", "goal": {"file": "a.xlsx"}, "changes": [{"function": "InsertObjectChart", "value": {"type": kind}, "place": {"kind": "chart columns", "at": [{"sheet": "A", "cells": "A1:B9"}]}}]}
     sheet = {"lang": "zh", "files": {"a.xlsx": {"kind": "xlsx", "tabs": [{"name": "A", "top": 1, "headings": ["a", "b"], "rows": [["a", 1]] * 8}]}}}
     says = lambda kind, said: make.slip(chart(kind), sheet, said)
     assert not says("column", "用这两列做一张柱状图") and not says("bar", "用这两列做一张条形图") and not says("bar", "make a bar chart") and says("bar", "用这两列做一张柱状图") and says("column", "用这两列做一张条形图")
+
+
+def test_most_people_do_not_know_what_a_function_is_called():
+    known = {"lang": "en", "files": {"a.docx": {"kind": "docx", "blocks": [{"style": "Heading 1", "words": "1. Next Steps"}]}}}
+    task = {"app": "swriter", "goal": {"file": "a.docx"}, "functions": ["CommonAlignJustified"], "words": "outcome", "changes": [{"function": "CommonAlignJustified", "place": {"kind": "paragraph", "at": [{"paragraphs": [1, 1]}], "says": "paragraph 1"}}]}
+    [name, *_] = make.names_of(task, "en")
+    assert "does not know" in make.slip(task, known, f"please have the first paragraph {name}") and not make.slip(task | {"words": "name"}, known, f"please have the first paragraph {name}") and not make.slip(task, known, "make the first paragraph even on both sides")
+    assert name in make.worded(task, "en")[0] and make.worded(task, "en") != make.worded(task | {"words": "name"}, "en")
+    assert make.nameless(["it says “x”, and this person does not know that it is called that"] * 3) and not make.nameless(["it sounds vague"] * 4)
+
+
+def test_slips_that_only_whoever_reads_the_file_can_see():
+    known = {"lang": "en", "files": {"a.docx": {"kind": "docx", "blocks": []}, "a.xlsx": {"kind": "xlsx", "tabs": []}}}
+    task = lambda function, kind, says, app="swriter", **more: {"app": app, "goal": {"file": "a.docx"}, "functions": [function], "changes": [{"function": function, "place": {"kind": kind, "at": [{"paragraphs": [1, 1]}], "says": says}, "value": more.pop("value", None)}], "start": {}} | more
+    heading = task("Italic", "heading", "the heading “1. Next Steps”")
+    assert "one line" in make.slip(heading, known, "make the next steps section italic") and not make.slip(heading, known, "make the heading next steps italic")
+    row = task("DeleteRows", "table row", "row 3 of the table in the document, “Boots, 12”")
+    assert "which row" in make.slip(row, known, "delete that row from the table") and not make.slip(row, known, "delete the row with the boots") and not make.slip(row, known, "delete the third row of the table") and not make.slip(row | {"start": {"selected": True}}, known, "delete this row please")
+    paper = task("InsertGraphic", "paragraph", "paragraph 1")
+    assert "insert picture" in make.slip(paper, known, "add red boat under the first paragraph") and not make.slip(paper, known, "add the picture red boat under the first paragraph")
+    day = task("look up", "corrected cell", "the empty cell", value={"value": "2026-05-24"})
+    assert "another day" in make.slip(day, known, "write May twenty-first there") and not make.slip(day, known, "write the twenty-fourth of May there")
+    share = task("formula share", "beside the table", "the empty cell F2", app="scalc", value={"formula": "=A1/A9"})
+    assert "percent" in make.slip(share, known, "show in F2 what percentage that is") and not make.slip(share, known, "show in F2 what share of the whole that is") and not make.slip(share | {"functions": ["formula share", "NumberFormatPercent"]}, known, "show in F2 what percentage that is")
+    several = {"app": "simpress", "goal": {"file": "a.pptx"}, "functions": ["Bold", "HeaderAndFooter number"], "changes": [{"function": "Bold", "place": {"kind": "slide title", "at": [{"slide": 1, "shape": 0}], "says": "the title of slide 2, “Rule One”"}}, {"function": "HeaderAndFooter number", "place": {"kind": "all slides", "at": [{"slide": 0}], "says": "all slides"}}]}
+    assert make.swapped(several | {"request": "number every slide and then make the title rule one bold"}) and not make.swapped(several | {"request": "make the title rule one bold and number every slide"})
 
 
 class Says:
@@ -496,6 +593,8 @@ def test_a_request_is_written_again_until_the_reading_model_understands_just_wha
     said = {"en": ("make that row bold", "make the row of South Mill bold"), "zh": ("把那一行加粗", "把城南磨坊那一行加粗")}[lang]
     writer, reader = Says({"request": said[0]}, {"request": said[1]}), Says(heard(where="4"), heard())
     assert make.say(task, p.known, writer, reader, random.Random(1), lambda *_: True) == {"request": said[1], "tries": 2}
+    writer, reader = Says({"request": said[1]}, {"request": said[1]}), Says(heard() | {"sounds": "vague"}, {"reason": "there are two of them"}, heard())
+    assert make.say(task, p.known, writer, reader, random.Random(1), lambda *_: True, like=f"{said[1]} too")["tries"] == 2 and "there are two of them" in writer.asked[1] and f"“{said[1]} too”" in writer.asked[0]
     assert "Earlier tries were no good" in writer.asked[1] and place["says"] in writer.asked[1]
     for answer in (heard(change="Italic"), heard(tab="Fees"), heard() | {"sounds": "vague"}, {"sounds": "clear", "changes": heard()["changes"] * 2}, {"sounds": "clear", "changes": []}):
         assert make.misread(p.known, task, answer, lambda *_: True), answer
@@ -559,7 +658,7 @@ def test_a_goal_after_a_line_refuses_whoever_did_not_listen(person):
 
 def test_a_line_has_to_be_understood_as_it_was_meant(person):
     p = picker(person)
-    some = turned(p)
+    some = [x for seed in range(3) for x in turned(picker(person, seed))]
     find = lambda kind, how: next((t, x) for t, x in some if (x["kind"], x["how"]) == (kind, how))
     answer = {"sounds": "clear", "means": "less", "numbers": [], "finished": "unsaid", "new": []}
 

@@ -39,7 +39,7 @@ FACTORIES = {"xlsx": "scalc", "docx": "swriter", "pptx": "simpress"}
 SECONDS = 60.0
 # Names that LibreOffice gives anew each time, and what follows from other facts.
 NOISE = re.compile(r"AutoStyleName|Rsid|ParaIdentifier|ListId|LinkTarget|^(TextTable|TextFrame|TextSection|Cell|TextField|Footnote|Endnote|TextUserDefinedAttributes|UserDefinedAttributes"
-                   r"|ParaInteropGrabBag|CharInteropGrabBag|CharShadingValue|InteropGrabBag|FormulaResultType2|FormatID|AbsoluteName|FormulaLocal|FrameRect|Size|Position|ZOrder|NavigationOrder|UINameSingular|UINamePlural|GridLines)$")
+                   r"|ParaInteropGrabBag|CharInteropGrabBag|CharShadingValue|InteropGrabBag|FormulaResultType2|FormatID|AbsoluteName|FormulaLocal|FrameRect|Size|Position|AnchorPosition|StreamName|ZOrder|NavigationOrder|UINameSingular|UINamePlural|GridLines)$")
 
 
 # Names that every saving counts anew.
@@ -51,13 +51,15 @@ def named(**values):
 
 
 class Office:
+    how = ("--headless", "--invisible")
+
     def __init__(self, folder):
         self.folder = Path(folder)
         self.process = None
 
     def start(self):
         pipe = f"office{os.getpid()}"
-        self.process = subprocess.Popen(["soffice", "--headless", "--invisible", "--norestore", f"--accept=pipe,name={pipe};urp", f"-env:UserInstallation=file://{self.folder}/profile"],
+        self.process = subprocess.Popen(["soffice", *self.how, "--norestore", f"--accept=pipe,name={pipe};urp", f"-env:UserInstallation=file://{self.folder}/profile"],
                                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
         local = uno.getComponentContext()
         resolver = local.ServiceManager.createInstanceWithContext("com.sun.star.bridge.UnoUrlResolver", local)
@@ -599,7 +601,7 @@ def looking(names, value):
 
 
 # What these functions do while somebody writes in a box on a slide. Asked from outside, they do nothing there, or nothing to Chinese letters.
-IN_BOXES = {"Bold": looking(("CharWeight", "CharWeightAsian"), lambda args: 150.0), "Italic": looking(("CharPosture", "CharPostureAsian"), lambda args: uno.Enum("com.sun.star.awt.FontSlant", "ITALIC")),
+IN_BOXES = {"Bold": looking(("CharWeight", "CharWeightAsian"), lambda args: 150.0 if args.get("Bold", True) else 100.0), "Italic": looking(("CharPosture", "CharPostureAsian"), lambda args: uno.Enum("com.sun.star.awt.FontSlant", "ITALIC" if args.get("Italic", True) else "NONE")),
             "FontHeight": looking(("CharHeight", "CharHeightAsian"), lambda args: args["FontHeight.Height"]), "CharFontName": looking(("CharFontName", "CharFontNameAsian"), lambda args: args["CharFontName.FamilyName"]),
             "ChangeCaseToUpper": rewritten(str.upper), "ChangeCaseToLower": rewritten(str.lower), "ChangeCaseToSentenceCase": rewritten(lambda t: t[:1].upper() + t[1:].lower()), "ChangeCaseToTitleCase": rewritten(lambda t: re.sub(r"[^\W\d_][^\W_]*(?:['’][^\W_]+)*", lambda m: m[0][0].upper() + m[0][1:].lower(), t)),
             "SpacePara15": looking(("ParaLineSpacing",), lambda args: LineSpacing(0, 150)), "SpacePara2": looking(("ParaLineSpacing",), lambda args: LineSpacing(0, 200))}
@@ -800,6 +802,8 @@ def insert_pivot(office, doc, place, rows, data, how):
 STEPS = {
     "value": lambda office, doc, place, value: write_cell(place.getCellByPosition(0, 0), value),
     "formula": write_formula,
+    # What comes out if somebody just types this, without the sign in front that keeps it as it is.
+    "typed": lambda office, doc, place, words: setattr(place.getCellByPosition(0, 0), "Formula", words),
     "words": lambda office, doc, place, words: setattr(place, "String", words),
     "rename sheet": lambda office, doc, place, to: setattr(place, "Name", to),
     "add sheet": lambda office, doc, place, to: doc.Sheets.insertNewByName(to, doc.Sheets.Count),
@@ -888,9 +892,9 @@ def make_slides(office, doc, spec):
 MAKERS = {"xlsx": make_sheets, "docx": make_text, "pptx": make_slides}
 
 
-def main():
+def main(kind=Office):
     with tempfile.TemporaryDirectory(prefix="office") as folder:
-        office = Office(folder)
+        office = kind(folder)
         office.start()
         for line in sys.stdin:
             # A dialog waits for an answer that never comes, so the office is ended and started again.

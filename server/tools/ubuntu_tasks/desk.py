@@ -74,13 +74,15 @@ def copy_home(desktop: Desktop, home: Path) -> None:
 class Office:
     """LibreOffice without a screen, in a container of its own. office.py says what it can be asked."""
 
+    program = "office.py"
+
     def __init__(self) -> None:
         self.busy = threading.Lock()
         self.folder = tempfile.TemporaryDirectory(prefix="ubuntu-tasks")
         Path(self.folder.name).chmod(0o777)
         name = desktops.image(desktops.IMAGES / "ubuntu", "training")
         self.process = podman("run", "--rm", "-i", "--pull", "never", "--network", "none", "--cap-drop=all", "--security-opt=no-new-privileges", "--log-driver", "none", "--entrypoint", "python3",
-                              "-v", f"{HERE}:/code:ro", "-v", f"{self.folder.name}:/files", name, "-I", "/code/office.py", stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+                              "-v", f"{HERE}:/code:ro", "-v", f"{self.folder.name}:/files", name, "-I", f"/code/{self.program}", stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
 
     def __enter__(self) -> "Office":
         return self
@@ -109,11 +111,31 @@ class Office:
         return (Path(self.folder.name) / name).read_bytes()
 
     def after(self, path: Path, steps: list[Row]) -> Row:
-        """What counts in a file after these steps. Pictures are named by their paths below the home folder."""
-        home = next((p for p in path.parents if p.name == "home"), path.parent)
-        known = lambda n, s: s | {"args": s["args"] | {"path": self.put(f"picture{n}{Path(s['args']['path']).suffix}", (home / s["args"]["path"]).read_bytes())}} if s.get("name") == "picture" else s
+        """What counts in a file after these steps."""
         with self.busy:
-            return settled(self.ask(open=self.put(f"start{path.suffix}", path.read_bytes()), steps=[known(n, s) for n, s in enumerate(steps)]))
+            return settled(self.ask(open=self.put(f"start{path.suffix}", path.read_bytes()), steps=self.with_pictures(path, steps)))
+
+    def with_pictures(self, path: Path, steps: list[Row]) -> list[Row]:
+        """Pictures are named by their paths below the home folder."""
+        home = next((p for p in path.parents if p.name == "home"), path.parent)
+        known = lambda s: s | {"args": s["args"] | {"path": self.put(f"picture {Path(s['args']['path']).name}", (home / s["args"]["path"]).read_bytes())}} if s.get("name") == "picture" else s
+        return [known(s) for s in steps]
+
+
+class Window(Office):
+    """LibreOffice in a window on a screen that nobody looks at."""
+
+    program = "window.py"
+
+    def seen(self, path: Path, changes: list[list[Row]]) -> list[int]:
+        """How many points of the picture are different after each of these changes, one after the other, where the change was made."""
+        with self.busy:
+            return self.ask(open=self.put(f"start{path.suffix}", path.read_bytes()), changes=[self.with_pictures(path, steps) for steps in changes])
+
+    def apart(self, one: Path, other: Path, at: Row) -> int:
+        """How many points of the picture are different between two files, with this place on the screen."""
+        with self.busy:
+            return self.ask(open=self.put(f"one{one.suffix}", one.read_bytes()), other=self.put(f"other{other.suffix}", other.read_bytes()), at=at)
 
 
 @lru_cache(1)

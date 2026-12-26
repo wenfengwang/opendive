@@ -14,6 +14,8 @@ OVER = {"SUM": "the sum", "AVERAGE": "the average", "MAX": "the largest number",
 ACROSS = {"row sum": ("SUM", "the sum"), "row average": ("AVERAGE", "the average"), "row largest": ("MAX", "the largest")}
 MIDDLE = {"en": ("Normal", "Moderate", "Average", "Standard", "Typical"), "zh": ("适中", "普通", "一般", "中等", "常规")}
 # Written by Qwen3.6 (task_maker.model.WRITER), for columns whose contents say nothing about the table.
+# The headings of numbers that count nothing.
+NAMES = re.compile(r"\b(date|year|extension|ext|phone|id|code|zip)\b|\b(number|no)\.?$|日期|年份|年度|编号|电话|分机|号码|工号|单号|页码|邮编", re.IGNORECASE)
 HEADINGS = {
     "en": {"RANK": ("Rank", "Position", "Place"), "ROUND": ("Round", "Whole"), "LEFT": ("Prefix",), "join": ("Full", "Text"), "MONTH": ("Month",), "YEAR": ("Year",),
            "difference": ("Difference", "Delta", "Gap"), "growth": ("Growth", "Increase", "Rise"), "running total": ("Cumulative", "Total"),
@@ -41,9 +43,9 @@ def filled(t: Row, c: int) -> list[Any]:
 
 
 def number_columns(t: Row, gaps: bool = True) -> list[int]:
-    """Without years and dates, such as 20270301, which nobody adds up. What is worked out row by row needs columns without `gaps`."""
+    """Without years, dates such as 20270301, and numbers that only name something, which nobody adds up. What is worked out row by row needs columns without `gaps`."""
     return [
-        c for c in columns(t) if numeric([row[c] for row in t["rows"]]) and (gaps or len(filled(t, c)) == len(t["rows"])) and not re.search(r"\b(date|year)\b|日期|年份|年度", str(t["headings"][c]), re.IGNORECASE)
+        c for c in columns(t) if numeric([row[c] for row in t["rows"]]) and (gaps or len(filled(t, c)) == len(t["rows"])) and not NAMES.search(str(t["headings"][c]))
         and not any(all(low <= v <= high and v == int(v) for v in filled(t, c)) for low, high in ((1900, 2100), (19000101, 21001231)))
     ]
 
@@ -380,6 +382,23 @@ def running(rng: random.Random, known: Row, file: Row, place: Place) -> Row | No
 def headed(rng: random.Random, known: Row, t: Row, name: str, formula: str, words: str) -> Row | None:
     heading = rng.choice(HEADINGS[known["lang"]][name])
     return None if heading in t["headings"] else {"formula": formula, "heading": heading, "words": words, "typed": [heading]}
+
+
+# Formulas that only differ in the name of the function, and how what they give is called.
+FAMILIES = (
+    {name: (name, words) for name, words in OVER.items()}, ACROSS, {"SUMIF": ("SUMIF", "the sum"), "AVERAGEIF": ("AVERAGEIF", "the average")},
+    {"LARGE": ("LARGE", "largest"), "SMALL": ("SMALL", "smallest")}, {"MONTH": ("MONTH", "the month"), "YEAR": ("YEAR", "the year")},
+)
+
+
+def relatives(rng: random.Random, lang: str, name: str, value: Row) -> dict[str, Row]:
+    """The same with another function of its family."""
+    family, out = next((f for f in FAMILIES if name in f), {}), {}
+    for other in family.keys() - {name}:
+        (was, said), (now, says) = family[name], family[other]
+        heading = {"heading": (h := rng.choice(HEADINGS[lang][other])), "typed": [h]} if "heading" in value else {}
+        out[other] = value | {"formula": value["formula"].replace(f"{was}(", f"{now}(", 1), "words": value["words"].replace(said, says, 1)} | heading
+    return out
 
 
 GIVEN = "the formula for the first of these cells, such as =SUM(B2:B20)"
