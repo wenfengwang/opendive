@@ -28,7 +28,7 @@ def model(args: argparse.Namespace) -> None:
     if args.realtime:
         from sd_server.native.realtime import Engine, Sampling, Service
 
-        service = Service(args.weights, args.checkpoint, sessions=len(args.sockets), read_ahead=len(args.sockets) == 1)
+        service = Service(args.weights, args.checkpoint, sessions=len(args.sockets))
         engines = [Engine(service, args.temperature and Sampling(args.temperature)) for _ in args.sockets]
     elif len(args.sockets) == 1:
         from sd_server.native.stream import load

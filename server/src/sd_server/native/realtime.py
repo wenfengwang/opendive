@@ -87,12 +87,9 @@ class Service:
 
     window is for the base model, which was trained with short histories: once a history is longer than the first number of tokens,
     its oldest units go until it is no longer than the second. Without a window a history loses its old screens once the context is full.
-    Then the model has to read the rest again. read_ahead has that done before, so that no answer is late, but takes twice the memory for
-    each session.
     """
 
-    def __init__(self, weights: str | Path, checkpoint: Path | None = None, sessions: int = 1, window: tuple[int, int] | None = None,
-                 read_ahead: bool = True):
+    def __init__(self, weights: str | Path, checkpoint: Path | None = None, sessions: int = 1, window: tuple[int, int] | None = None):
         from sglang_omni.client.client import Client
         from sglang_omni.pipeline.mp_runner import MultiProcessPipelineRunner
         from sglang_omni.utils.gpu_compat import apply_gpu_compat_env_defaults
@@ -107,7 +104,7 @@ class Service:
         self._loop = asyncio.new_event_loop()
         Thread(target=self._loop.run_forever, daemon=True).start()
         apply_gpu_compat_env_defaults()
-        self._runner = MultiProcessPipelineRunner(pipeline(weights, settings, checkpoint and checkpoint / "adapter", sessions, window, read_ahead))
+        self._runner = MultiProcessPipelineRunner(pipeline(weights, settings, checkpoint and checkpoint / "adapter", sessions, window))
         atexit.register(self.close)
         self._run(self._runner.start(timeout=600))
         self._client = Client(self._runner.coordinator)

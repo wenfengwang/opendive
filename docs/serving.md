@@ -44,7 +44,7 @@ A trained model is quite sure of what it does, so a low temperature changes litt
 ## What it does
 
 - **Only what is new goes through the model.** Everything before stays in GPU memory.
-- **A session goes on when its context is full.** Then the [old screens are taken out](design/model-format.md#a-full-context), and the model has to read the rest of the history again. The service does this in advance, while no unit is waiting, so no answer is late. That takes twice the memory for each session. For many short sessions at once, turn it off with `read_ahead=False`.
+- **A session goes on when its context is full.** Then the [old screens are taken out](design/model-format.md#a-full-context), and the model has to read the rest of the history again. The service does this in advance, while no unit is waiting, so no answer is late.
 - **Each token passes the [format's rules](design/model-format.md#what-the-program-around-the-model-does) before the model goes on from it.** So an action leaves as soon as it is complete, and what breaks the form never gets into the history. SGLang-Omni's own rules for the base model are not used.
 - **Screens are cut on the GPU.** The pixels are the same as from the base model's own code. A 1920x1080 screen takes 2 ms instead of 52.
 - **The LoRA is added to the weights while the model loads.** The service doesn't start if SGLang-Omni has loaded a decoder without it.
