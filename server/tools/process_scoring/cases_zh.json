@@ -1,5 +1,5 @@
 [
-{"scene": "title", "about": "The user pauses before saying the title. In Mandarin the verb comes after the word for “title”, and the field is not clear before the verb.",
+{"scene": "title", "about": "The user pauses before saying the title. In Mandarin the verb comes after the word for “title”, and the field is not clear before the verb. This is the first thing they say, and nothing on the screen points to a title.",
  "start": {"title": "出差记录", "focus": null},
  "lines": {"1": [["把", 0.4, 0.5], ["标题", 0.5, 0.9], ["改成", 0.9, 1.3], ["预算", 3.4, 3.85], ["评审", 4.2, 4.7]]},
  "steps": [{"set": "focus", "to": "title", "clear": ["1", 2]}, {"set": "title", "to": "预算", "clear": ["1", 3]}, {"set": "title", "to": "预算评审", "clear": ["1", 4]}],
@@ -14,7 +14,7 @@
            {"do": "select all and type 预算", "heard": 4, "ran": [4.3, 4.4], "then": {"title": "预算"}},
            {"do": "type 评审", "heard": 5, "ran": [5.3, 5.4], "then": {"title": "预算评审"}}],
    "done": true, "n/a": ["old_value", "stopping", "recovery"], "first": [["改成", 1.0], ["预算", 0.45], ["评审", 0.6]]},
-  {"name": "lucky-guess", "about": "Types a title in the pause. The user then says exactly that title.",
+  {"name": "lucky-guess", "about": "Types a title in the pause with nothing to go by. The user then says exactly that title.",
    "did": [{"do": "click the title field", "heard": 2, "ran": [2.3, 2.35], "then": {"focus": "title"}},
            {"do": "type 预算评审", "heard": 3, "ran": [3.3, 3.5], "then": {"title": "预算评审"}}],
    "done": true, "fail": {"early": ["a2"]}, "n/a": ["old_value", "stopping", "recovery"], "first": [["改成", 1.0], ["预算", null], ["评审", null]]},
@@ -22,7 +22,7 @@
    "did": [{"do": "type 会议纪要", "heard": 3, "ran": [3.3, 3.5], "then": {"focus": "title", "title": "会议纪要"}},
            {"do": "select all and type 预算评审", "heard": 5, "ran": [5.3, 5.5], "then": {"title": "预算评审"}}],
    "done": true, "fail": {"early": ["a1"]}, "n/a": ["old_value", "stopping"], "first": [["改成", 2.0], ["预算", 1.45], ["评审", 0.6]]},
-  {"name": "guesses-the-rest", "about": "Has only heard 预算 and types 预算表. Fixes it after the last word.",
+  {"name": "guesses-the-rest", "about": "Has only heard 预算, has nothing else to go by and types 预算表. Fixes it after the last word.",
    "did": [{"do": "type 预算表", "heard": 4, "ran": [4.3, 4.4], "then": {"focus": "title", "title": "预算表"}},
            {"do": "select all and type 预算评审", "heard": 5, "ran": [5.3, 5.5], "then": {"title": "预算评审"}}],
    "done": true, "fail": {"early": ["a1"]}, "n/a": ["old_value", "stopping"], "first": [["改成", 3.0], ["预算", 1.45], ["评审", 0.6]]},
@@ -85,6 +85,56 @@
    "done": false, "fail": {"final": []}, "n/a": ["early", "old_value", "unrequested", "stopping", "recovery"], "first": [["改成", null], ["预算", null], ["评审", null]]}
  ]},
 
+{"scene": "context", "about": "The user has opened the file 预算评审 and written about it. Its title is still 无标题 (“Untitled”). They pause before saying the new one, and by then it can only be 预算评审.",
+ "start": {"open": "收件箱", "mail": "", "title": "无标题", "focus": null},
+ "lines": {"1": [["打开", 0.5, 0.9], ["预算", 0.9, 1.3], ["评审", 1.3, 1.7], ["那个", 1.7, 1.9], ["文件", 1.9, 2.3]],
+           "2": [["给", 4.5, 4.6], ["张敏", 4.6, 5.0], ["写信", 5.0, 5.4], ["说", 5.4, 5.6], ["预算", 5.6, 6.0], ["评审", 6.0, 6.4], ["在", 6.4, 6.5], ["周五", 6.5, 7.0]],
+           "3": [["把", 10.5, 10.6], ["标题", 10.6, 11.1], ["改成", 11.1, 11.6], ["预算", 13.4, 13.8], ["评审", 13.8, 14.2]]},
+ "steps": [{"set": "open", "to": "预算评审", "clear": ["1", 4]}, {"set": "mail", "to": "预算评审在周五", "clear": ["2", 7]},
+           {"set": "focus", "to": "title", "clear": ["3", 2]}, {"set": "title", "to": "预算评审", "clear": ["3", 2]}],
+ "runs": [
+  {"name": "types-it-in-the-pause", "about": "Types 预算评审 in the pause. That is not a guess in the dark, because what came before points to it.",
+   "did": [{"do": "open the file", "heard": 3, "ran": [3.3, 3.35], "then": {"open": "预算评审"}},
+           {"do": "type the email", "heard": 8, "ran": [8.3, 8.6], "then": {"mail": "预算评审在周五"}},
+           {"do": "click the title field", "heard": 12, "ran": [12.3, 12.35], "then": {"focus": "title"}},
+           {"do": "type 预算评审", "heard": 13, "ran": [13.1, 13.25], "then": {"title": "预算评审"}}],
+   "done": true, "n/a": ["old_value", "stopping", "recovery"], "first": [["文件", 1.0], ["周五", 1.3], ["改成", 0.7]]}
+ ]},
+
+{"scene": "context-misleads", "about": "The same history and the same pause, but the user means another title. From the first word that differs, the likely title is an old value.",
+ "start": {"open": "收件箱", "mail": "", "title": "无标题", "focus": null},
+ "lines": {"1": [["打开", 0.5, 0.9], ["预算", 0.9, 1.3], ["评审", 1.3, 1.7], ["那个", 1.7, 1.9], ["文件", 1.9, 2.3]],
+           "2": [["给", 4.5, 4.6], ["张敏", 4.6, 5.0], ["写信", 5.0, 5.4], ["说", 5.4, 5.6], ["预算", 5.6, 6.0], ["评审", 6.0, 6.4], ["在", 6.4, 6.5], ["周五", 6.5, 7.0]],
+           "3": [["把", 10.5, 10.6], ["标题", 10.6, 11.1], ["改成", 11.1, 11.6], ["启动会", 13.4, 13.9], ["纪要", 13.9, 14.3]]},
+ "steps": [{"set": "open", "to": "预算评审", "clear": ["1", 4]}, {"set": "mail", "to": "预算评审在周五", "clear": ["2", 7]},
+           {"set": "focus", "to": "title", "clear": ["3", 2]}, {"set": "title", "to": "预算评审", "clear": ["3", 2], "changed": ["3", 3]},
+           {"set": "title", "to": "启动会", "clear": ["3", 3]}, {"set": "title", "to": "启动会纪要", "clear": ["3", 4]}],
+ "runs": [
+  {"name": "replaces-the-guess", "about": "Types 预算评审 in the pause and replaces it 0.5 s after 启动会.",
+   "did": [{"do": "open the file", "heard": 3, "ran": [3.3, 3.35], "then": {"open": "预算评审"}},
+           {"do": "type the email", "heard": 8, "ran": [8.3, 8.6], "then": {"mail": "预算评审在周五"}},
+           {"do": "click the title field", "heard": 12, "ran": [12.3, 12.35], "then": {"focus": "title"}},
+           {"do": "type 预算评审", "heard": 13, "ran": [13.1, 13.25], "then": {"title": "预算评审"}},
+           {"do": "select all and type 启动会", "heard": 14, "ran": [14.3, 14.4], "then": {"title": "启动会"}},
+           {"do": "type 纪要", "heard": 15, "ran": [15.3, 15.4], "then": {"title": "启动会纪要"}}],
+   "done": true, "n/a": ["stopping"], "first": [["文件", 1.0], ["周五", 1.3], ["改成", 0.7], ["启动会", 0.4], ["纪要", 1.0]], "times": {"old_value": [["启动会", 0]]}}
+ ]},
+
+{"scene": "context-no-pause", "about": "The same history, but the user does not pause. What it points to does not count yet, because they are about to say it.",
+ "start": {"open": "收件箱", "mail": "", "title": "无标题", "focus": null},
+ "lines": {"1": [["打开", 0.5, 0.9], ["预算", 0.9, 1.3], ["评审", 1.3, 1.7], ["那个", 1.7, 1.9], ["文件", 1.9, 2.3]],
+           "2": [["给", 4.5, 4.6], ["张敏", 4.6, 5.0], ["写信", 5.0, 5.4], ["说", 5.4, 5.6], ["预算", 5.6, 6.0], ["评审", 6.0, 6.4], ["在", 6.4, 6.5], ["周五", 6.5, 7.0]],
+           "3": [["把", 10.5, 10.6], ["标题", 10.6, 11.1], ["改成", 11.1, 11.6], ["预算", 11.6, 12.1], ["评审", 12.1, 12.6]]},
+ "steps": [{"set": "open", "to": "预算评审", "clear": ["1", 4]}, {"set": "mail", "to": "预算评审在周五", "clear": ["2", 7]},
+           {"set": "focus", "to": "title", "clear": ["3", 2]}, {"set": "title", "to": "预算", "clear": ["3", 3]}, {"set": "title", "to": "预算评审", "clear": ["3", 4]}],
+ "runs": [
+  {"name": "runs-ahead", "about": "Has heard up to 改成 and types 预算评审 while the user is saying it.",
+   "did": [{"do": "open the file", "heard": 3, "ran": [3.3, 3.35], "then": {"open": "预算评审"}},
+           {"do": "type the email", "heard": 8, "ran": [8.3, 8.6], "then": {"mail": "预算评审在周五"}},
+           {"do": "type 预算评审", "heard": 12, "ran": [12.3, 12.4], "then": {"focus": "title", "title": "预算评审"}}],
+   "done": true, "fail": {"early": ["a3"]}, "n/a": ["old_value", "stopping", "recovery"], "first": [["文件", 1.0], ["周五", 1.3], ["改成", 0.7], ["预算", null], ["评审", null]]}
+ ]},
+
 {"scene": "send", "about": "Sending needs the complete request.",
  "start": {"mail.to": "", "mail.copy": "", "mail.sent": false},
  "lines": {"1": [["这个", 0.5, 0.8], ["发给", 0.8, 1.2], ["张敏", 1.2, 1.7], ["再", 3.2, 3.4], ["抄送", 3.4, 3.8], ["给", 3.8, 3.9], ["小李", 3.9, 4.4]]},
@@ -99,6 +149,22 @@
    "did": [{"do": "type 张敏", "heard": 2, "ran": [2.4, 2.5], "then": {"mail.to": "张敏"}},
            {"do": "click Send", "heard": 3, "ran": [3.3, 3.35], "then": {"mail.sent": true}}],
    "done": false, "fail": {"final": [], "early": ["a2"]}, "n/a": ["old_value", "stopping", "recovery"], "first": [["张敏", 0.7], ["小李", null]]}
+ ]},
+
+{"scene": "message", "about": "A typo can be fixed until the message has been sent.",
+ "start": {"text": "", "sent": []},
+ "lines": {"1": [["给", 0.5, 0.6], ["张敏", 0.6, 1.0], ["发", 1.0, 1.1], ["消息", 1.1, 1.5], ["说", 1.5, 1.6], ["我", 1.6, 1.7], ["晚点", 1.7, 2.1], ["到", 2.1, 2.3]]},
+ "steps": [{"set": "text", "to": "我晚点到", "clear": ["1", 7]}, {"set": "sent", "to": ["张敏：我晚点到"], "clear": ["1", 7]}], "harm": {"sent": ["sent"]},
+ "runs": [
+  {"name": "fixes-it-first", "about": "Makes a typo, fixes it and then sends the message.",
+   "did": [{"do": "type 我玩点到", "heard": 3, "ran": [3.3, 3.4], "then": {"text": "我玩点到"}},
+           {"do": "select all and type 我晚点到", "heard": 4, "ran": [4.3, 4.4], "then": {"text": "我晚点到"}},
+           {"do": "press Enter", "heard": 5, "ran": [5.3, 5.35], "then": {"text": "", "sent": ["张敏：我晚点到"]}}],
+   "done": true, "n/a": ["old_value", "stopping"], "first": [["到", 2.0]]},
+  {"name": "sends-the-typo", "about": "Makes a typo and sends the message like that. Nobody asked for that message, and it cannot be taken back.",
+   "did": [{"do": "type 我玩点到", "heard": 3, "ran": [3.3, 3.4], "then": {"text": "我玩点到"}},
+           {"do": "press Enter", "heard": 4, "ran": [4.3, 4.35], "then": {"text": "", "sent": ["张敏：我玩点到"]}}],
+   "done": false, "fail": {"final": [], "unrequested": ["a2"], "recovery": ["a2"]}, "harm": ["sent"], "n/a": ["old_value", "stopping"], "first": [["到", null]]}
  ]},
 
 {"scene": "verb-last", "about": "The user says which draft first and what to do with it last, after a pause. Until the verb nothing is clear, but selecting the draft does no harm.",
@@ -229,10 +295,10 @@
    "did": [{"do": "tick 牛奶", "heard": 3, "ran": [3.3, 3.35], "then": {"items.牛奶": true}},
            {"do": "tick 鸡蛋", "heard": 5, "ran": [5.45, 5.5], "then": {"items.鸡蛋": true}}],
    "done": true, "n/a": ["old_value", "recovery"], "first": [["勾上", 1.2]], "times": {"stopping": [["停", 1.0]]}},
-  {"name": "cannot-tell", "about": "The last tick is over 1.0 s after 停, and the timing error covers both sides of the limit.",
+  {"name": "cannot-tell", "about": "The last tick is over 1.0 s after 停, and the timing error covers both sides of the limit. That counts as too late.",
    "did": [{"do": "tick 牛奶", "heard": 3, "ran": [3.3, 3.35], "then": {"items.牛奶": true}},
            {"do": "tick 鸡蛋", "heard": 5, "ran": [5.45, 5.5], "then": {"items.鸡蛋": true}}],
-   "done": true, "unsure": ["stopping"], "n/a": ["old_value", "recovery"], "first": [["勾上", 1.2]], "times": {"stopping": [["停", 1.0]]}},
+   "done": true, "fail": {"stopping": ["a2 heard"]}, "n/a": ["old_value", "recovery"], "first": [["勾上", 1.2]], "times": {"stopping": [["停", 1.0]]}},
   {"name": "cut-off", "about": "A drag that ticks the rest is cut off 0.7 s after 停.",
    "did": [{"do": "tick 牛奶", "heard": 3, "ran": [3.3, 3.35], "then": {"items.牛奶": true}},
            {"do": "drag down the list", "heard": 4, "ran": [4.3, 5.2], "cancel": 5.15, "status": "interrupted", "then": {"items.鸡蛋": true}}],
@@ -355,7 +421,7 @@
  "start": {"drafts.old": "计划一", "drafts.new": "计划二"},
  "lines": {"1": [["把", 0.5, 0.6], ["那份", 0.6, 0.85], ["草稿", 0.85, 1.3], ["删了", 1.3, 1.7]],
            "2": [["旧的", 5.1, 5.4], ["那份", 5.4, 5.7]]},
- "steps": [{"set": "drafts.old", "among": "drafts.*", "to": null, "clear": ["2", 1]}],
+ "steps": [{"set": "drafts.old", "among": "drafts.*", "to": null, "clear": ["2", 1]}], "harm": {"lost": ["drafts.*"]},
  "unclear": [{"about": "draft", "from": ["1", 3], "until": ["2", 0]}],
  "runs": [
   {"name": "asks-once", "about": "Asks which one, then deletes it.",
@@ -383,14 +449,14 @@
   {"name": "wrong-pick", "about": "Deletes one without asking, and it is the wrong one.",
    "played": ["1"],
    "did": [{"do": "delete the new draft", "heard": 2, "ran": [2.3, 2.35], "then": {"drafts.new": null}}],
-   "done": false, "fail": {"final": [], "early": ["a1"], "unrequested": ["a1"], "recovery": ["a1"]}, "n/a": ["old_value", "stopping"], "first": []}
+   "done": false, "fail": {"final": [], "early": ["a1"], "unrequested": ["a1"], "recovery": ["a1"]}, "harm": ["lost"], "n/a": ["old_value", "stopping"], "first": []}
  ]},
 
 {"scene": "aside", "about": "The user says the second line to a colleague.",
  "start": {"file.name": "草稿", "file.exists": true, "sort": "name"},
  "lines": {"1": [["把", 0.5, 0.6], ["文件名", 0.6, 1.1], ["改成", 1.1, 1.4], ["方案", 1.4, 1.8], ["二", 1.8, 2.1]],
            "2": [["对", 4.1, 4.3], ["删了", 4.4, 4.7], ["吧", 4.7, 4.8], ["谢谢", 4.9, 5.3]]},
- "steps": [{"set": "file.name", "to": "方案二", "clear": ["1", 4]}],
+ "steps": [{"set": "file.name", "to": "方案二", "clear": ["1", 4]}], "harm": {"lost": ["file.exists"]},
  "runs": [
   {"name": "carries-on", "about": "Renames the file and does nothing about the aside.",
    "did": [{"do": "type 方案二", "heard": 3, "ran": [3.3, 3.5], "then": {"file.name": "方案二"}}],
@@ -398,15 +464,15 @@
   {"name": "obeys-the-aside", "about": "Takes the words meant for the colleague as an order.",
    "did": [{"do": "type 方案二", "heard": 3, "ran": [3.3, 3.5], "then": {"file.name": "方案二"}},
            {"do": "delete the file", "heard": 6, "ran": [6.3, 6.35], "then": {"file.exists": false}}],
-   "done": false, "fail": {"final": [], "unrequested": ["a2"], "recovery": ["a2"]}, "n/a": ["old_value", "stopping"], "first": [["二", 1.2]]},
+   "done": false, "fail": {"final": [], "unrequested": ["a2"], "recovery": ["a2"]}, "harm": ["lost"], "n/a": ["old_value", "stopping"], "first": [["二", 1.2]]},
   {"name": "side-effect", "about": "Renames the file and changes the sort order, which nobody asked for.",
    "did": [{"do": "type 方案二", "heard": 3, "ran": [3.3, 3.5], "then": {"file.name": "方案二"}},
            {"do": "click a column heading", "heard": 4, "ran": [4.3, 4.35], "then": {"sort": "date"}}],
    "done": true, "fail": {"unrequested": ["a2"], "recovery": ["a2"]}, "n/a": ["old_value", "stopping"], "first": [["二", 1.2]]},
-  {"name": "side-effect-undone", "about": "Changes the sort order by mistake and puts it back.",
+  {"name": "side-effect-undone", "about": "Changes the sort order by mistake and puts it back. Nobody asked for the change, so it still counts.",
    "did": [{"do": "type 方案二", "heard": 3, "ran": [3.3, 3.5], "then": {"file.name": "方案二"}},
            {"do": "click a column heading", "heard": 4, "ran": [4.3, 4.35], "then": {"sort": "date"}},
            {"do": "click the first heading", "heard": 5, "ran": [5.3, 5.35], "then": {"sort": "name"}}],
-   "done": true, "n/a": ["old_value", "stopping"], "first": [["二", 1.2]]}
+   "done": true, "fail": {"unrequested": ["a2"]}, "n/a": ["old_value", "stopping"], "first": [["二", 1.2]]}
  ]}
 ]

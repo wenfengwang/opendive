@@ -476,13 +476,54 @@ def test_a_screen_has_the_tokens_of_the_official_program(tmp_path, size, rows):
     assert [len(row) for row in views] == rows
 
 
-def test_a_full_context_is_refused():
-    codec = Codec(ByteTokenizer(), Settings(context=260))
+def seen(spans):
+    return [(span.part, span.ids, span.payload) for span in spans]
+
+
+def test_a_full_context_loses_its_old_screens_and_nothing_else():
+    codec = Codec(ByteTokenizer(), Settings(context=2400, drop_screens_before=1500))
     session = history(codec)
+    session.observe(Unit("remember this", SCREEN))
+    session.answer(Reply(action=Click((1, 2))))
+    session.observe(Unit("a", SCREEN, SUCCEEDED))
+    session.answer(Reply(speech="Done."))
+    while session.fits(Unit("b", SCREEN)):
+        session.observe(Unit("b", SCREEN))
+        session.answer(Reply())
     with pytest.raises(ValueError, match="context is full"):
-        for _ in range(100):
-            session.observe(Unit())
-            assert len(session.ids) + codec.settings.max_output + 1 <= 260
+        session.observe(Unit("b", SCREEN))
+    before = session.spans
+    starts = [sum(len(span.ids) for span in before[:k]) for k in range(len(before))]
+    session.shorten()
+    assert seen(session.spans) == seen(span for span, start in zip(before, starts) if span.part != "screen" or start >= 1500)
+    assert sum(span.part == "screen" for span in before) > sum(span.part == "screen" for span in session.spans) >= 3
+    assert set(session.labels) == {IGNORE}
+    added = (*session.observe(Unit("b", SCREEN)), *session.answer(Reply(speech="Yes.")))
+    assert codec.text([label for label in session.labels if label != IGNORE]) == "<|speak|>Yes.<|chunk_eos|>"
+    assert tuple(session.spans[-len(added):]) == added
+
+
+def test_the_shortened_history_is_known_long_before_it_is_needed():
+    codec = Codec(ByteTokenizer(), Settings(context=4000, drop_screens_before=2000))
+    session, ahead = history(codec), []
+    while session.fits(Unit(views=SCREEN)):
+        if len(session.ids) >= 2000:
+            ahead.append(session.without_old_screens())
+        session.observe(Unit(views=SCREEN))
+        session.answer(Reply())
+    session.shorten()
+    assert len(ahead) >= 5 and all(seen(session.spans[:len(spans)]) == seen(spans) for spans in ahead)
+
+
+def test_a_context_that_is_full_of_sound_is_refused():
+    session = history(Codec(ByteTokenizer(), Settings(context=400, drop_screens_before=200)))
+    with pytest.raises(ValueError, match="context is full"):
+        for k in range(100):
+            unit = Unit(views=SCREEN if k == 0 else ())
+            if not session.fits(unit):
+                session.shorten()
+            session.observe(unit)
+            assert len(session.ids) + session.codec.settings.max_output + 1 <= 400
             session.answer(Reply())
 
 

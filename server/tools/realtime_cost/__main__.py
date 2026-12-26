@@ -1,0 +1,265 @@
+"""PYTHONPATH=tools:src python -m realtime_cost --help"""
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+import time
+import traceback
+from collections import defaultdict
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
+from fcntl import LOCK_EX, LOCK_NB, flock
+from functools import cache
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+
+from .ask import CONDITIONS, OSWORLD, seed_for
+
+FIRST_BATCH = Path(__file__).with_name("first_batch.tsv")
+LINKS = "{links}"
+STARTS = 5
+LAST_RUN_SECONDS = 60
+
+
+def reference() -> dict[str, int]:
+    """The tasks of the first batch in the order they run, each with the number of actions the reference solution takes."""
+    return {name: int(actions) for name, actions in (line.split("\t") for line in FIRST_BATCH.read_text(encoding="utf-8").splitlines())}
+
+
+def most_actions(name: str) -> int:
+    return min(max(3 * reference().get(name, 4), 6), 24)
+
+
+def chosen(args: argparse.Namespace) -> dict[str, tuple[Any, Any]]:
+    """The tasks to do, in this order, each with the limits of a run."""
+    from .episodes import OSWORLD_LIMITS, Limits
+
+    if args.osworld:
+        from osworld.tasks import Copies, load
+
+        tasks = load(Copies(*(path.resolve() for path in args.osworld)))
+        return {name: (tasks[name], OSWORLD_LIMITS) for name in args.task or tasks}
+    return {name: (known_tasks()[name], Limits(most_actions(name))) for name in args.task or reference()}
+
+
+@cache
+def known_tasks() -> dict[str, Any]:
+    from ceiling.cases import cases, fingerprint
+    from ceiling.inputs import LOCK
+    from closed_loop.tasks import TASKS
+    from process_scoring.tasks import TASKS as TALKING
+
+    suite = cases()
+    if fingerprint(suite) != LOCK:
+        raise RuntimeError("the locked tasks have changed")
+    return {**TASKS, **TALKING, **{case.task.id: case.task for case in suite}}
+
+
+def model(args: argparse.Namespace) -> None:
+    import torch
+
+    from .model import Chat, load, work
+
+    base, tokenizer = load(args.weights, args.checkpoint)
+    answer = live(base, tokenizer) if args.live else Chat(base, tokenizer).answer
+    print("loaded", flush=True)
+    work(answer, args.socket)
+    print(f"peak memory {torch.cuda.max_memory_allocated() / 2**30:.1f} GiB", flush=True)
+
+
+def live(base: Any, tokenizer: Any) -> Callable[..., dict[str, Any]]:
+    from sd_server.native.format import THINK, Codec
+    from sd_server.native.stream import Stream
+
+    from .live import Live
+    from .model import Draw
+
+    codec = Codec(tokenizer)
+    stream = Stream(base, codec.settings)
+    answer = Live(stream, codec, Draw(stream, tokenizer.convert_tokens_to_ids(THINK))).unit
+    # The first steps on a card take over a second, so they come before a user speaks.
+    for seed in (0, None):
+        answer(audio=np.zeros(16_000, np.float32), image=np.zeros((720, 1280, 3), np.uint8), seed=seed)
+    return answer
+
+
+def lines(args: argparse.Namespace) -> None:
+    import desktops
+    from desktops.episode import lines as said_in
+    from desktops.voice import clip_id
+
+    spoken = json.loads(Path(desktops.__file__).with_name("spoken.json").read_text(encoding="utf-8"))
+    said = {line: task.lang for task in (known_tasks()[name] for name in args.task or reference()) for line in said_in(task)}
+    for line, lang in said.items():
+        print(json.dumps({"id": clip_id(line), "lang": lang, "split": "test", "seed": seed_for(line), "text": spoken.get(line, line)}, ensure_ascii=False))
+
+
+@contextmanager
+def claimed(folder: Path) -> Iterator[bool]:
+    """Whether this process may do this run now. Several processes work through the same list, and an unfinished run starts again."""
+    folder.mkdir(parents=True, exist_ok=True)
+    with open(folder / "claim", "w") as claim:
+        try:
+            flock(claim, LOCK_EX | LOCK_NB)
+        except BlockingIOError:
+            yield False
+            return
+        free = not (folder / "result.json").exists()
+        for old in [path for path in folder.iterdir() if path.name != "claim"] if free else ():
+            old.unlink()
+        yield free
+
+
+def tasks(args: argparse.Namespace) -> None:
+    from desktops.episode import lines as said_in
+    from desktops.voice import load as spoken
+    from native_eval.link import Remote
+
+    from .episodes import in_real_time, one_at_a_time, trained
+    from .model import Model, ModelFailed
+
+    if len({CONDITIONS[name].trained for name in args.condition}) > 1:
+        raise SystemExit("a trained model answers in its own form, so it needs a run of its own")
+    if args.osworld and not CONDITIONS[args.condition[0]].trained:
+        raise SystemExit("only trained models can do OSWorld's tasks here")
+    asked: Any = Remote(args.socket) if CONDITIONS[args.condition[0]].trained else Model(args.socket)
+    agent, end = args.agent or getattr(asked, "name", "MiniCPM-o 4.5"), time.monotonic() + 60 * args.minutes
+    for name, (task, limits) in chosen(args).items():
+        for condition in args.condition:
+            if time.monotonic() > end:
+                print("out of time", flush=True)
+                return
+            folder, c = args.out / f"{name}-{condition}", CONDITIONS[condition]
+            with claimed(folder) as mine:
+                if not mine:
+                    continue
+                clips = spoken(args.clips, said_in(task)) if c.sound else {}
+                try:
+                    if c.trained:
+                        row = trained(task, limits, asked, clips, folder, agent)
+                    elif c.live:
+                        row = in_real_time(task, limits, asked.ask, clips, folder, agent)
+                    else:
+                        request = clips[task.utterance].sound if c.sound else task.utterance
+                        row = one_at_a_time(task, limits.actions, condition, asked.ask, request, folder, agent)
+                except ModelFailed:
+                    raise
+                except Exception:
+                    (folder / "crash.txt").write_text(traceback.format_exc(), encoding="utf-8")
+                    row = {"success": False, "stop": "crash", "actions": 0, "answers": 0}
+                row = {"task": name, "condition": condition, "agent": agent, **({"suite": OSWORLD} if args.osworld else {}), **row}
+                (folder / "result.json").write_text(json.dumps(row, ensure_ascii=False) + "\n", encoding="utf-8")
+                print(json.dumps(row, ensure_ascii=False), flush=True)
+
+
+def logged(command: Sequence[str], path: Path) -> subprocess.Popen[bytes]:
+    with open(path, "ab") as log:
+        return subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT)
+
+
+def attempt(args: argparse.Namespace) -> bool:
+    """Starts the desktops of every session and then the model. False if one of them broke down before all tasks were done."""
+    links, logs = (args.out / "links").resolve(), args.out / "logs"
+    for folder in (links, logs):
+        folder.mkdir(parents=True, exist_ok=True)
+    options = ["--clips", str(args.clips)] if args.clips else []
+    options += [word for name in args.condition or ("live-trained",) for word in ("--condition", name)]
+    options += [word for name in args.task or () for word in ("--task", name)]
+    options += ["--osworld", *map(str, args.osworld)] if args.osworld else []
+    sockets, sessions = [links / f"{os.getpid()}-{n}" for n in range(args.sessions)], []
+    try:
+        for socket in sockets:
+            socket.unlink(missing_ok=True)
+            sessions.append(logged([sys.executable, "-m", "realtime_cost", "tasks", str(socket), str(args.out), *options], logs / f"{socket.name}.log"))
+        for socket, session in zip(sockets, sessions):
+            while not socket.exists():
+                if session.poll() is not None:
+                    raise SystemExit(f"a session ended before the model started, see {logs / socket.name}.log")
+                time.sleep(0.1)
+        command = [word for part in args.model for word in (map(str, sockets) if part == LINKS else (part,))]
+        logged(command, logs / f"{os.getpid()}-model.log").wait()
+        return not any([session.wait(LAST_RUN_SECONDS) for session in sessions])
+    except subprocess.TimeoutExpired:
+        return False
+    finally:
+        for session in sessions:
+            session.terminate()
+            session.wait()
+
+
+def run(args: argparse.Namespace) -> None:
+    if LINKS not in args.model:
+        raise SystemExit(f"the command for the model has no {LINKS}, which stands for the socket files")
+    if not any(attempt(args) for _ in range(STARTS)):
+        raise SystemExit(f"stopped after {STARTS} starts, see {args.out / 'logs'}. The same command goes on from here")
+    show([args.out])
+
+
+def show(folders: Sequence[Path]) -> None:
+    from .score import load, report
+
+    if len({folder.name for folder in folders}) < len(folders):
+        raise SystemExit("the folders need different names, because the names are the columns of the table")
+    suites = defaultdict(dict)
+    for folder in folders:
+        runs = load(folder, reference(), known_tasks())
+        conditions = [name for name in CONDITIONS if any(run["condition"] == name for run in runs)]
+        for name in conditions:
+            title = [folder.name] * (len(folders) > 1 or len(conditions) == 1) + [name] * (len(conditions) > 1)
+            for run in runs:
+                if run["condition"] == name:
+                    suites[run["suite"]].setdefault(", ".join(title), []).append(run)
+    print("\n\n".join(report(suites[suite], suite) for suite in sorted(suites)) or "no finished runs")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(prog="realtime_cost", description="How much ability a model loses when it works in real time.")
+    parts = parser.add_subparsers(required=True)
+
+    osworld = argparse.ArgumentParser(add_help=False)
+    osworld.add_argument("--osworld", type=Path, nargs=2, metavar=("CODE", "FILES"), help="the tasks of OSWorld instead of ours, from these copies (tools/osworld/README.md)")
+
+    p = parts.add_parser("lines", help="print the requests for python -m voices.speak, each with another person")
+    p.add_argument("--task", action="append")
+    p.set_defaults(run=lines)
+
+    p = parts.add_parser("model", help="load the model and answer the questions that come through a socket file")
+    p.add_argument("weights", type=Path)
+    p.add_argument("socket")
+    p.add_argument("--live", action="store_true", help="for the condition live, which needs a process of its own")
+    p.add_argument("--checkpoint", type=Path, help="what training exported")
+    p.set_defaults(run=model)
+
+    p = parts.add_parser("tasks", parents=[osworld], help="open the socket file, wait for the model and run whole tasks on a desktop. live-trained waits for python -m native_eval model")
+    p.add_argument("socket")
+    p.add_argument("out", type=Path)
+    p.add_argument("--condition", action="append", choices=CONDITIONS, required=True)
+    p.add_argument("--clips", type=Path, help="what python -m voices.speak wrote")
+    p.add_argument("--task", action="append", help="only these tasks")
+    p.add_argument("--agent", help="the name of the model in the logs")
+    p.add_argument("--minutes", type=float, default=1e9, help="start no new run after this time")
+    p.set_defaults(run=tasks)
+
+    p = parts.add_parser("run", parents=[osworld], help="do all of this with one model: its desktops, the model itself, and the table")
+    p.add_argument("out", type=Path)
+    p.add_argument("--clips", type=Path, help="what python -m voices.speak wrote")
+    p.add_argument("--condition", action="append", choices=CONDITIONS, help="live-trained if there is none")
+    p.add_argument("--task", action="append", help="only these tasks")
+    p.add_argument("--sessions", type=int, default=1, help="how many desktops the model works on at once")
+    p.add_argument("model", nargs="+", help=f"after --, the command that starts the model. {LINKS} stands for the socket files, one for each session")
+    p.set_defaults(run=run)
+
+    p = parts.add_parser("score", help="the table for finished runs, with a column for each folder and condition")
+    p.add_argument("out", type=Path, nargs="+")
+    p.set_defaults(run=lambda args: show(args.out))
+
+    args = parser.parse_args()
+    args.run(args)
+
+
+if __name__ == "__main__":
+    main()

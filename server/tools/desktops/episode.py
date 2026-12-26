@@ -10,7 +10,6 @@ from pathlib import Path
 from typing import Any
 
 from closed_loop.apps import App, WebApp
-from closed_loop.executor import SCROLL_PIXELS_PER_TICK
 from closed_loop.tasks import Action, Click, Drag, Key, MoveTo, Obs, Release, Say, Scroll, Task, Type
 from sd_server.eventlog import Recorder
 
@@ -22,7 +21,6 @@ PAUSE_SECONDS = 0.5
 SHOW_SECONDS = 0.4
 SETTLE_SECONDS = 0.5
 LIMIT_SECONDS = 120.0
-SCROLL_TICKS = 6
 
 
 def lines(task: Task) -> list[str]:
@@ -163,7 +161,7 @@ def to_command(action: Action, obs: Obs) -> dict[str, Any] | None:
     if isinstance(action, Key):
         return {"type": "computer.hotkey", "keys": action.keys[0].split("+")}
     if isinstance(action, Scroll):
-        return {"type": "computer.scroll", "dx": 0, "dy": action.sign * SCROLL_TICKS * SCROLL_PIXELS_PER_TICK}
+        return {"type": "computer.scroll", "dx": 0, "dy": action.sign * action.pixels}
     if isinstance(action, Release):
         return {"type": "computer.release"}
     raise ValueError(f"no command for {action}")
@@ -175,8 +173,14 @@ def run(task: Task, agent: Agent, path: str | Path, *, clips: Mapping[str, Clip]
 
     `facts` is as for a desktop.
     """
+    with Desktop(opened(task), facts) as desktop:
+        return task.done(play(task, desktop, agent, path, clips=clips, limit=limit))
+
+
+def play(task: Task, desktop: Desktop, agent: Agent, path: str | Path, *, clips: Mapping[str, Clip] | None = None, limit: float = LIMIT_SECONDS) -> Obs:
+    """The same on a desktop that is already open. Returns the state it ends with."""
     over = threading.Event()
-    with Desktop(opened(task), facts) as desktop, ThreadPoolExecutor(2) as pool:
+    with ThreadPoolExecutor(2) as pool:
         log = desktop.record(path, episode=Path(path).stem, task=task.id, agent=agent.__name__)
         voice = Voice()
         user = User(task, desktop, voice, clips, log, over)
@@ -191,4 +195,4 @@ def run(task: Task, agent: Agent, path: str | Path, *, clips: Mapping[str, Clip]
         working.result()
         desktop.cancel()
         time.sleep(SETTLE_SECONDS)
-        return task.done(desktop.end("finished" if finished else "limit"))
+        return desktop.end("finished" if finished else "limit")

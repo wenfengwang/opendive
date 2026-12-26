@@ -5,7 +5,7 @@
     os: OS, q, app: document.documentElement.dataset.app, lang: q.get("lang") || "en",
     lagx: parseFloat(q.get("lag") || "1"), state: () => ({}), blockers: () => [], ready: false, handlers: {},
   };
-  const NOW = Date.UTC(2026, 11, 16, 9, 41, Number(q.get("sec") || 0));
+  const NOW = Date.parse(`${q.get("now") || "2026-12-16T09:41"}:00Z`) + 1000 * Number(q.get("sec") || 0);
   K.vt = () => (OS ? OS.vt() : performance.now());
   K.ran = () => (OS ? OS.ran() : performance.now());
   K.now = () => new Date(NOW + K.ran());
@@ -34,6 +34,7 @@
   K.badge = (n) => OS && OS.badge(K.app, n);
   K.copy = (text) => { if (OS) OS.clip = text; };
   K.open = (app, data) => OS && OS.activate(app, data);
+  K.has = (id) => !OS || id in OS.frames;
   K.peer = (id) => { const f = OS && OS.frames[id]; const k = f && f.contentWindow && f.contentWindow.K; return k && k.ready ? k : null; };
   K.people = async () => { const j = await K.data("people"); K.me = j.me; K.ppl = j.people; return j; };
   K.person = (id) => (K.ppl || []).find((p) => p.id === id || p.email === id || p.name === id);
@@ -66,7 +67,7 @@
   K.wd = (iso, long) => (long ? WDL : WD)[K.zh ? "zh" : "en"][K.date(iso).getUTCDay()];
   K.md = (iso) => { const d = K.date(iso); return K.zh ? `${d.getUTCMonth() + 1}月${d.getUTCDate()}日` : `${MO[d.getUTCMonth()]} ${d.getUTCDate()}`; };
   K.month = (iso, long = true) => { const d = K.date(iso); return K.zh ? `${d.getUTCFullYear()}年${d.getUTCMonth() + 1}月` : `${(long ? MOL : MO)[d.getUTCMonth()]} ${d.getUTCFullYear()}`; };
-  K.today = "2026-12-16";
+  K.today = K.iso(new Date(NOW));
   K.ago = (iso) => {
     const d = iso.slice(0, 10);
     if (d === K.today) return K.hm(iso.slice(11, 16));
@@ -248,7 +249,8 @@
   document.addEventListener("copy", () => { const s = copySel(); if (s && OS) OS.clip = s; }, true);
   document.addEventListener("cut", () => { const s = copySel(); if (s && OS) OS.clip = s; }, true);
   const where = (e) => { const s = e.target.closest && e.target.closest("[data-scroll]"); return s ? s.dataset.scroll : null; };
-  document.addEventListener("mousemove", (e) => { const p = where(e); if (p !== K.pointer) { K.pointer = p; K.report(); } }, true);
+  const hovered = (e) => { const r = e.target.closest && e.target.closest(".mr, .m"); return r ? r.dataset.r : null; };
+  document.addEventListener("mousemove", (e) => { const p = where(e), h = hovered(e); if (p !== K.pointer || h !== K.hover) { K.pointer = p; K.hover = h; K.report(); } }, true);
   document.addEventListener("wheel", (e) => {
     K.pointer = where(e);
     let el = e.target.nodeType === 1 ? e.target : e.target.parentElement;

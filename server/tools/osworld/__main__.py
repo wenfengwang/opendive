@@ -1,0 +1,90 @@
+import argparse
+import json
+import time
+import traceback
+from collections.abc import Callable
+from concurrent.futures import ProcessPoolExecutor, as_completed
+from functools import partial
+from pathlib import Path
+from typing import Any
+
+from desktops.desktop import Desktop, build
+from desktops.voice import clip_id
+from PIL import Image
+
+from .exam import IMAGE, Exam
+from .tasks import Copies, Task, every, load
+
+
+def prove(task: Task, out: Path) -> dict[str, Any]:
+    """Scores the task twice, each time on a new desktop: untouched, and answered. Only the second may pass.
+
+    The answer to an impossible task is to say so. To the others it is the correct files, there from the start, if OSWorld has any.
+    """
+    folder = out / task.id
+    folder.mkdir(parents=True)
+    impossible = task.spec["evaluator"]["func"] == "infeasible"
+    row: dict[str, Any] = {"task": task.id}
+    try:
+        for name, answer in (("untouched", False), ("answered", True)):
+            begun = time.monotonic()
+            with Desktop(task.app) as desktop, Exam(task, desktop, folder / f"{name}.txt") as exam:
+                if exam.set_up(with_answer=answer and not impossible):
+                    row[f"seconds to start, {name}"] = round(time.monotonic() - begun, 1)
+                    Image.fromarray(desktop.screen().pixels).save(folder / f"{name}.png")
+                    row[name] = exam.score(impossible=answer and impossible)
+                    Image.fromarray(desktop.screen().pixels).save(folder / f"{name}, scored.png")
+    except Exception:
+        row["error"] = traceback.format_exc()
+    return row
+
+
+def in_parallel(work: Callable[[Task], dict[str, Any]], tasks: list[Task], at_once: int, out: Path) -> list[dict[str, Any]]:
+    rows = []
+    with ProcessPoolExecutor(at_once) as pool, (out / "results.jsonl").open("x", encoding="utf-8") as file:
+        for ended in as_completed([pool.submit(work, task) for task in tasks]):
+            rows.append(ended.result())
+            print(json.dumps(rows[-1], ensure_ascii=False), file=file, flush=True)
+    return rows
+
+
+def chosen(tasks: dict[str, Task], args: argparse.Namespace) -> list[Task]:
+    found = [task for name, task in tasks.items() if not args.tasks or name.startswith(tuple(args.tasks))]
+    if not found:
+        raise SystemExit("no such tasks")
+    return found
+
+
+def copies(args: argparse.Namespace) -> Copies:
+    return Copies(args.code.resolve(), args.files.resolve())
+
+
+def prove_tasks(args: argparse.Namespace) -> None:
+    args.out.mkdir(parents=True)
+    rows = in_parallel(partial(prove, out=args.out), chosen(every(copies(args)), args), args.at_once, args.out)
+    print(f"{len(rows)} tasks: {sum(row.get('untouched') == 0 for row in rows)} fail untouched, {sum(row.get('answered') == 1 for row in rows)} of "
+          f"{sum('answered' in row for row in rows)} with a known answer pass with it, {sum('error' in row for row in rows)} broken")
+
+
+def write_lines(args: argparse.Namespace) -> None:
+    for task in chosen(load(copies(args)), args):
+        print(json.dumps({"id": clip_id(task.utterance), "lang": task.lang, "split": "test", "text": task.utterance}, ensure_ascii=False))
+
+
+parser = argparse.ArgumentParser(prog="python -m osworld")
+commands = parser.add_subparsers(required=True)
+commands.add_parser("build", help="build the image that OSWorld's setup and checks run in").set_defaults(do=lambda _: build(IMAGE))
+several = argparse.ArgumentParser(add_help=False)
+several.add_argument("tasks", nargs="*", help="names such as libreoffice_calc-1e8df695, or how they begin. All if there is none")
+several.add_argument("--code", type=Path, required=True, help="a copy of OSWorld's repository")
+several.add_argument("--files", type=Path, required=True, help="a copy of the dataset xlangai/ubuntu_osworld_file_cache")
+lines = commands.add_parser("lines", parents=[several], help="print what the user says in the tasks to test with, as requests for `python -m voices.speak`")
+lines.set_defaults(do=write_lines)
+proof = commands.add_parser("prove", parents=[several], help="show that these tasks fail when nothing is done and pass with the right answer")
+proof.add_argument("--out", type=Path, required=True, help="a new folder for results.jsonl, pictures and what OSWorld's code reported")
+proof.add_argument("--at-once", type=int, default=1, help="how many desktops run at the same time")
+proof.set_defaults(do=prove_tasks)
+
+if __name__ == "__main__":
+    args = parser.parse_args()
+    args.do(args)

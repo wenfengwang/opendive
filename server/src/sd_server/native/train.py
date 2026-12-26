@@ -8,7 +8,7 @@ import math
 import os
 import shutil
 import time
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import asdict, dataclass
 from functools import cache, partial
 from itertools import islice
@@ -28,16 +28,22 @@ VIEWS_AT_ONCE = 64
 NOT_TRAINING = {"train", "watch", "out", "model", "first", "max_views", "workers", "log_every", "watch_every", "checkpoint_minutes"}
 
 Views = Callable[[Path], tuple]
-Write = Callable[[Session, Path, Codec, Views], tuple[Sequence[Span], Sequence[int]]]
+Write = Callable[[Session, Path, Codec, Views], Iterable[tuple[Sequence[Span], Sequence[int]]]]
 
 
-def write_session(session: Session, folder: Path, codec: Codec, views: Views) -> tuple[Sequence[Span], Sequence[int]]:
-    """The spans of a session, and for each token its id if it is learned or else IGNORE."""
+def write_session(session: Session, folder: Path, codec: Codec, views: Views) -> Iterator[tuple[Sequence[Span], Sequence[int]]]:
+    """The spans of a session, and for each token its id if it is learned or else IGNORE.
+
+    A session that outgrows the context gives several of these, one for each stretch that serving would answer without reading its history again.
+    """
     history = History(codec, codec.prefix())
     for unit, reply, learn in replay(session, folder, codec.settings, views):
+        if not history.fits(unit):
+            yield history.spans, history.labels
+            history.shorten()
         history.observe(unit)
         history.answer(reply, learn)
-    return history.spans, history.labels
+    yield history.spans, history.labels
 
 
 def groups(codec: Codec, spans: Sequence[Span]) -> list[int]:
@@ -57,8 +63,9 @@ def groups(codec: Codec, spans: Sequence[Span]) -> list[int]:
 
 @dataclass(frozen=True)
 class Example:
-    """One session as the model takes it. views and mel fill the slots in ids, in order."""
+    """Session number k of an update, or a stretch of it, as the model takes it. views and mel fill the slots in ids, in order."""
 
+    session: int
     ids: list[int]
     labels: list[int]
     groups: list[int]
@@ -93,7 +100,7 @@ def share(lengths: Sequence[int], cards: int) -> list[list[int]]:
 
 
 def split(lengths: Sequence[int], positions: int) -> list[list[int]]:
-    """Which sessions go through the model together, so that they take up at most this many positions with their padding."""
+    """Which examples go through the model together, so that they take up at most this many positions with their padding."""
     parts: list[list[int]] = []
     for k in sorted(range(len(lengths)), key=lambda k: -lengths[k]):
         if parts and (len(parts[-1]) + 1) * lengths[parts[-1][0]] <= positions:
@@ -115,9 +122,10 @@ def batch(examples: Sequence[Example]) -> dict[str, Any]:
         row[:len(example.ids)] = example.ids
     learned = [(row, column - 1, label, example.groups[column])
                for row, example in enumerate(examples) for column, label in enumerate(example.labels) if label != IGNORE]
-    rows, columns, targets, kinds = np.array(learned).T
+    rows, columns, targets, kinds = np.array(learned, np.int64).reshape(-1, 4).T
     return {
-        "ids": ids, "patches": patches, "sizes": sizes, "views": np.array([number[id(view)] for example in examples for view in example.views]),
+        "sessions": [example.session for example in examples], "ids": ids,
+        "patches": patches, "sizes": sizes, "views": np.array([number[id(view)] for example in examples for view in example.views]),
         "mel": np.concatenate([example.mel for example in examples]), "seconds": [len(example.mel) for example in examples],
         "rows": rows, "columns": columns, "targets": targets, "groups": kinds,
     }
@@ -144,16 +152,16 @@ class Updates:
         views = cache(partial(cut, image_processor=self.processor.image_processor, max_views=self.codec.settings.max_views))
         sessions = [self.sessions[k] for k in self.plan[step]]
         mine = share([length(session, self.codec.settings) for session in sessions], self.cards)[self.card]
-        examples = [self._example(sessions[k], views) for k in mine]
+        examples = [example for k in mine for example in self._examples(k, sessions[k], views)]
         return [batch([examples[k] for k in part]) for part in split([len(example.ids) for example in examples], self.positions)]
 
-    def _example(self, session: Session, views: Views) -> Example:
+    def _examples(self, number: int, session: Session, views: Views) -> Iterator[Example]:
         try:
-            spans, labels = self.write(session, self.folder, self.codec, views)
-            sound = np.concatenate([np.ravel(span.payload) for span in spans if span.part == "audio"])
-            return Example([token for span in spans for token in span.ids], list(labels), groups(self.codec, spans),
-                           [view for span in spans if span.part == "screen" for view in span.payload],
-                           spectrogram(sound.reshape(-1, SAMPLE_RATE), self.processor))
+            for spans, labels in self.write(session, self.folder, self.codec, views):
+                sound = np.concatenate([np.ravel(span.payload) for span in spans if span.part == "audio"])
+                yield Example(number, [token for span in spans for token in span.ids], list(labels), groups(self.codec, spans),
+                              [view for span in spans if span.part == "screen" for view in span.payload],
+                              spectrogram(sound.reshape(-1, SAMPLE_RATE), self.processor))
         except ValueError as error:
             raise ValueError(f"session {session.id}: {error}") from error
 
@@ -174,6 +182,10 @@ def batches(updates: Updates, first: int, workers: int) -> Iterator[list[dict[st
     steps = range(first, len(updates))
     for parts in DataLoader(updates, batch_size=None, sampler=steps, num_workers=min(workers, len(steps)), pin_memory=True):
         yield [{name: value.cuda(non_blocking=True) if torch.is_tensor(value) else value for name, value in part.items()} for part in parts]
+
+
+def taken(parts: Sequence[dict[str, Any]]) -> set[int]:
+    return {session for part in parts for session in part["sessions"]}
 
 
 def over_cards(tensor, how: str = "SUM"):
@@ -378,10 +390,12 @@ def main(argv: Sequence[str] | None = None, write: Write = write_session) -> Non
         counts, all_right = no_counts(), torch.tensor(0, device="cuda")
         model.llm.eval()
         for parts in batches(updates(watched, args.watch, order), 0, args.workers):
+            missed = set()
             for part in parts:
                 _, right, added = judge(model.scores(part), part)
                 counts += added
-                all_right += len(part["ids"]) - len(part["rows"][~right].unique())
+                missed |= {part["sessions"][row] for row in part["rows"][~right].tolist()}
+            all_right += len(taken(parts) - missed)
         model.llm.train()
         log({"step": step, "watched": table(over_cards(counts)), "sessions": len(watched), "sessions_all_right": over_cards(all_right).item()})
 
@@ -416,8 +430,8 @@ def main(argv: Sequence[str] | None = None, write: Write = write_session) -> Non
             loss, _, added = judge(model.scores(part), part)
             (loss.sum() / tokens).backward()
             counts += added
-            sessions += len(part["ids"])
             positions += part["ids"].numel()
+        sessions += len(taken(parts))
         over_cards(model.gradient)
         norm = torch.nn.utils.clip_grad_norm_(model.weights.values(), args.clip, error_if_nonfinite=True)
         optimizer.param_groups[0]["lr"] = rate(step, steps, args.learning_rate, args.warmup, args.floor)

@@ -13,8 +13,11 @@ SID = "dev"
 
 @dataclass(frozen=True)
 class WebApp:
+    """`data` is a folder with other contents for the web desktop, in place of static/world/data. Only isolated desktops use it."""
+
     page: str
     query: str = ""
+    data: str | None = None
 
 
 @dataclass(frozen=True)
@@ -36,7 +39,14 @@ class FilesApp:
         return tuple(sorted(dict(self.tree).get(folder, ())))
 
 
-App = WebApp | EditorApp | FilesApp
+@dataclass(frozen=True)
+class Ubuntu:
+    """A whole desktop with real applications, none of them open. `folders` of this machine can be read in it, each at its second path."""
+
+    folders: tuple[tuple[str, str], ...] = ()
+
+
+App = WebApp | EditorApp | FilesApp | Ubuntu
 
 
 class AppObserver(threading.Thread):
@@ -72,6 +82,10 @@ def open_app(d: Desktop, world: World, app: App, workdir: Path) -> AppObserver |
             raise RuntimeError("page did not load")
         time.sleep(0.8)
         return None
+    if isinstance(app, Ubuntu):
+        observer = AppObserver(world, lambda: {"windows": d.windows()})
+        observer.start()
+        return observer
     if isinstance(app, FilesApp):
         root = workdir / "fm"
         for name in app.folders:
