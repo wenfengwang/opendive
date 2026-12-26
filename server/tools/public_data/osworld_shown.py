@@ -17,7 +17,7 @@ from public_data import open_model
 from public_data.tasks import load
 
 WIDTH = 1280
-NAMES = re.compile(r"os[\s_-]?world|desktop[\s_-]?env\b|desktopenv|evaluation[\s_-]?examples|mm[\s_-]?agents", re.I)
+NAMES = re.compile(r"os[\s_-]?world|desktop[\s_-]?env\b|desktopenv|evaluation[\s_-]?examples|mm[\s_-]?agents|\bevaluators?\b", re.I)
 ASK = """This is the screen of somebody who works at a computer. Look at every window, also those behind others: title bars, tabs, folder lists, addresses, terminals, pages and documents.
 
 OSWorld is a benchmark with tasks for computers. Is anything of it here? That is:

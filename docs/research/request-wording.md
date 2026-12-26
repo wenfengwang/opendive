@@ -82,7 +82,7 @@ We described the steps of 551 tasks in mail programs, media players, image edito
 
 The plain list could only be compared in 406 tasks, because in the others the number of texts didn't match the number of steps.
 
-So some of the goals in the table at the top were probably left out for something the recording doesn't do, and some objections were missed. `steps_said` now asks for the numbers. The training lists that were made before have not been checked again.
+So some of the goals in the table at the top were probably left out for something the recording doesn't do, and some objections were missed. `steps_said` now asks for the numbers. The requests of the older training lists were compared with new descriptions: 1,016 of 2,961 don't fit what was done. From the fourth training list on, nothing that was done for these is learned.
 
 ## What did not work
 

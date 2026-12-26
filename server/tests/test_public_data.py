@@ -244,7 +244,7 @@ def test_mistakes_that_are_corrected_next_are_not_learned(tmp_path, monkeypatch)
 
 
 def test_the_words_that_the_model_copies_say_whether_osworld_is_on_a_screen(tmp_path, monkeypatch):
-    answers = {"a0": ("", "no"), "a1": ("xlang-ai/Spider2", "yes"), "b0": ("", "no"), "b1": ("OS World - Files", "yes")}
+    answers = {"a0": ("", "no"), "a1": ("xlang-ai/Spider2", "yes"), "b0": ('"evaluator": {', "yes"), "b1": ("OS World - Files", "yes")}
     (tmp_path / "screens").mkdir()
     for number, name in enumerate(answers):
         Image.new("RGB", (1920, 1080), (number, 0, 0)).save(tmp_path / "screens" / f"{name}.webp", lossless=True)
@@ -255,7 +255,7 @@ def test_the_words_that_the_model_copies_say_whether_osworld_is_on_a_screen(tmp_
     for _ in range(2):
         osworld_shown.write(tmp_path, tmp_path, [tmp_path / "chosen.jsonl"], "", 0, 2)
     found = osworld_shown.read(tmp_path)
-    assert found == {"a0": "", "a1": "", "b0": "", "b1": "OS World - Files"} and len((tmp_path / "osworld_shown.jsonl").read_text().splitlines()) == 4
+    assert found == {"a0": "", "a1": "", "b0": '"evaluator": {', "b1": "OS World - Files"} and len((tmp_path / "osworld_shown.jsonl").read_text().splitlines()) == 4
     assert [osworld_shown.clear(task, found) for task in made] == [True, False, False]
 
 
