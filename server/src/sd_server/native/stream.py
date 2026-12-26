@@ -23,11 +23,15 @@ def first_choice(scores: Any) -> int:
 
 @dataclass(frozen=True)
 class Step:
-    """What the model wrote in one unit. wrote also has what the Writer took out again, and problem says why."""
+    """What the model wrote in one unit. wrote also has what the Writer took out again, and problem says why.
+
+    If tokens were drawn at random, odds has the logarithm of the chance of each token in wrote.
+    """
 
     reply: Reply
     wrote: str
     problem: str | None
+    odds: tuple[float, ...] = ()
 
 
 class Engine:
