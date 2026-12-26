@@ -415,6 +415,9 @@ def test_the_list_of_conversations_is_scrolled_until_the_right_one_can_be_seen(w
     assert way(page(None, "nav_threads")) == [MoveTo(("chat.side",)), Scroll(1)]
     assert way(page("chat.side")) == [Scroll(-1)]
     assert way(page("chat.side", f"conv_{conversation}")) == [Click((f"chat.conv_{conversation}",))]
+    hidden = page("chat.side", "snack_close")
+    hidden.state["chat"]["snack"] = {"text": "Marked unread", "action": None}
+    assert way(hidden) == [Click(("chat.snack_close",))]
 
 
 def test_a_drag_counts_as_one_step():

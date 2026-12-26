@@ -121,7 +121,7 @@ class Talker(Program):
     def until(self) -> float:
         return self.session.voice.zero + (self.unit + 1) * self.settings.unit_seconds
 
-    def quiet(self, seconds: float) -> bool:
+    def quiet(self, seconds: float = QUIET_SECONDS) -> bool:
         _, end = self.session.user.last()
         return self.until() - end - WORD_ERR_SECONDS >= seconds
 
