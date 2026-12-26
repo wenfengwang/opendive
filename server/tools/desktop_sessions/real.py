@@ -201,6 +201,19 @@ class Again(Program):
         self.moving = moving
         return False
 
+    def skipped(self) -> int | None:
+        """How many moves to leave out so that the next one goes with the screen. The other model may have done something twice because a program
+        was slow to open, and this time the program is there at once."""
+        for number, move in enumerate(self.todo):
+            if move.screen is None:
+                return None if number else 0
+            far, near = self.compared[self.unit] = shares(changes(self.screen, move.screen) & ~self.blinking, move.action)
+            if far <= MOST and near <= MOST_NEAR:
+                return number
+            if not self.done or move.action != self.done[-1].move.action:
+                return None
+        return None
+
     def next(self) -> Reply:
         if not self.still():
             return Reply()
@@ -208,14 +221,14 @@ class Again(Program):
             self.waits -= 1
             return Reply()
         if not self.left:
-            move = self.todo[0]
-            if move.screen is not None:
-                far, near = self.compared[self.unit] = shares(changes(self.screen, move.screen) & ~self.blinking, move.action)
-                if far > MOST or near > MOST_NEAR:
-                    self.missed += 1
-                    return Reply(action=STUCK) if self.missed == PATIENCE else Reply()
+            skipped = self.skipped()
+            if skipped is None:
+                self.missed += 1
+                return Reply(action=STUCK) if self.missed == PATIENCE else Reply()
             self.missed = 0
-            self.done.append(Step(self.todo.pop(0), self.screen, self.blinking, time.time()))
+            del self.todo[:skipped]
+            move = self.todo.pop(0)
+            self.done.append(Step(move, self.screen, self.blinking, time.time()))
             self.notes[self.unit] = {"about": move.about}
             self.left = [Reply(action=piece) for piece in (self.codec.cut_text(move.action.text, spare=SPARE) if isinstance(move.action, TypeText) else [move.action])]
         self.done[-1].units.append(self.unit)

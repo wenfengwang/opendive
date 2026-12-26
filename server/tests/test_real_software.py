@@ -86,6 +86,14 @@ def test_it_gives_up_if_the_screen_never_looks_like_that_again(codec, monkeypatc
     assert desk.play(again(desk, codec, (ONE, screen(1)), (TWO, screen(2)), (FINISH, screen(3))), 6) == [ONE, WAIT, WAIT, STUCK, WAIT, WAIT]
 
 
+def test_what_was_done_twice_because_a_program_was_slow_is_done_once_if_it_is_there_at_once(codec):
+    twice = Click((250, 500), count=2)
+    closed, opened, over = screen(1), screen(5), screen(9)
+    moves = (twice, closed), (twice, closed), (TWO, opened), (FINISH, over)
+    assert (desk := Desk(closed, opened, over)).play(again(desk, codec, *moves), 4) == [twice, TWO, FINISH, WAIT]
+    assert (desk := Desk(closed, closed, opened, over)).play(again(desk, codec, *moves), 6) == [twice, WAIT, twice, TWO, FINISH, WAIT]
+
+
 def test_a_frame_that_blinks_for_ever_does_not_keep_it_waiting(codec):
     class Blinking(Desk):
         def screen(self):
