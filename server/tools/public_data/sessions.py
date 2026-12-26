@@ -391,13 +391,16 @@ def build(
 
 def write(
     root: Path, out: Path, chosen: Path, speech: list[Path], name: str, codec: Codec, count: int, apart: list[Path], thoughts: Path | None, seed: int,
-    alike: float = 1.0, longest: int = sys.maxsize, jobs: int = 16,
+    alike: float = 1.0, longest: int = sys.maxsize, jobs: int = 16, empty: Path | None = None,
 ) -> Counter:
     """Writes the first `count` sessions that can be made of the chosen tasks to NAME.jsonl.
 
     A task is passed over if one of its screens is in the sessions or tasks of the lists `apart`, so that training and test sessions
     can be kept apart. With `alike` below 1 this also holds for screens that are at least this similar, and for goals that share
     most of their words. Sessions with more than `longest` positions are left out, too.
+
+    Many recordings begin with the same empty desktop. The tasks in the list `empty` may share their first screen, and nothing else,
+    with those lists. What they do on it is not learned then.
 
     A clip can name its task, so that a task can have another session with another request. The id of the clip names the session.
     A request with other words than the goal comes from `wording`, so the model that wrote it becomes a source.
@@ -408,6 +411,7 @@ def write(
     found = {row["name"]: row for row in listed(out / "screens.jsonl")}
     others = {row["sources"][0]["item"] if "sources" in row else row["id"] for path in apart for row in listed(path)}
     said = {(row["id"], row["step"]): row["thought"] for row in (listed(thoughts) if thoughts else [])}
+    bare = {row["id"] for row in (listed(empty) if empty else [])}
     tasks, plans, exams = [], {}, []
     for task, reasons in rules.kept("agentnet", root):
         if task["id"] in others:
@@ -423,6 +427,7 @@ def write(
     (out / "audio").mkdir(parents=True, exist_ok=True)
     for task in sorted(tasks, key=lambda task: rank(f"session/{task['id']}", seed)):
         looks, goal = [found[step["image"]] for step in task["steps"]], words(task["goal"])
+        same = [row["pixels"] in shown or close.get(row["name"], 0) >= alike for row in looks]
         if len(sessions) == count:
             break
         if not all(row["size"] for row in looks):
@@ -431,18 +436,20 @@ def write(
             counts["left out: noise that ends with the request"] += 1
         elif max(row["test screen"] for row in looks) > SAME_SCREEN:
             counts["left out: a screen looks like a test screen"] += 1
-        elif any(row["pixels"] in shown or close.get(row["name"], 0) >= alike for row in looks):
+        elif any(same[1:] if task["id"] in bare else same):
             counts["left out: a screen is in a list that has to stay apart"] += 1
         elif alike < 1 and any(len(goal & other) >= SAME_GOAL * len(goal | other) for other in goals):
             counts["left out: the goal is in a list that has to stay apart"] += 1
         else:
+            steps = plans[task["id"]]
             session = build(
-                task, plans[task["id"]], found, *clips[task["id"]], out, codec, seed, [said[task["id"], index] for index in range(len(looks))] if thoughts else None,
-                texts[task["id"]] != spaced(task["goal"]),
+                task, [[(action, False) for action, _ in steps[0]], *steps[1:]] if same[0] else steps, found, *clips[task["id"]], out, codec, seed,
+                [said[task["id"], index] for index in range(len(looks))] if thoughts else None, texts[task["id"]] != spaced(task["goal"]),
             )
             if session.info["positions"] > longest:
                 counts["left out: too long"] += 1
             else:
-                sessions.append(session)
+                sessions.append(replace(session, info=session.info | {"empty first screen": "also in an exam, not learned"}) if same[0] else session)
+                counts["first screen not learned"] += same[0]
     write_list(out / f"{name}.jsonl", sessions)
     return counts + Counter(sessions=len(sessions))
