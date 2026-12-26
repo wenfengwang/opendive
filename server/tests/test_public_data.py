@@ -221,6 +221,23 @@ def test_text_that_is_wiped_out_at_once_is_not_learned(tmp_path, monkeypatch):
     assert [reasons for _, reasons in rules.kept("agentnet", tmp_path)] == [[None, "text that is wiped out at once", None, None]]
 
 
+def test_mistakes_that_are_corrected_next_are_not_learned(tmp_path, monkeypatch):
+    def found(*actions, goal='Type "Statue of Liberty" into A1, then "10"'):
+        return rules.corrected([step(action) for action in actions], goal)
+
+    wrong, part, right = typing("statue  444 Liberty"), {"kind": "drag", "from": [0.1, 0.1], "to": [0.2, 0.1], "button": "left"}, typing("of\n")
+    assert found(click(), wrong, part, right) == {1} and found(typing("15"), click(count=2), typing("0")) == {0}
+    assert not found(wrong, click(), right) and not found(wrong, right) and not found(wrong, part, keys("backspace"), right)
+    assert not found(typing("Statue of"), part, typing("Liberty")) and not found(typing("Total"), part, typing("10"))
+    assert not found(wrong, part, right, goal="Type the name of the statue")
+    monkeypatch.setattr(rules, "LISTS", tmp_path)
+    monkeypatch.setattr(rules, "load", lambda root: iter([recorded(goal="Type of", steps=[step(action) for action in (typing("oz"), part, typing("f"))])]))
+    (tmp_path / "agentnet_left_out.tsv").write_text("id\treason\tscore\n")
+    for name in ("scrolled", "recorder"):
+        (tmp_path / f"{name}.jsonl").touch()
+    assert [reasons for _, reasons in rules.kept("agentnet", tmp_path)] == [["text with a mistake that is corrected next", None, None]]
+
+
 def test_steps_next_to_the_window_of_the_recorder_are_not_learned(tmp_path, monkeypatch):
     (tmp_path / "screens").mkdir()
     for name in ("a0", "a1", "a2", "a3", "a4", "b0", "b1"):

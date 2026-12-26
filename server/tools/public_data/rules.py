@@ -59,8 +59,8 @@ def kept(source: str, root: Path, judged: bool = False):
                 step | {"actions": step["actions"] and joined(step["actions"]), "scrolled": scrolls.get((task["id"], number)), "covered": any(covered[number : number + 2])}
                 for number, step in enumerate(task["steps"])
             ]
-            wrong = taken_back(steps, task["system"])
-            reasons = [agentnet_step(step, task, doubtful, vocabulary) or ("text that is wiped out at once" if number in wrong else None) for number, step in enumerate(steps)]
+            wrong = dict.fromkeys(taken_back(steps, task["system"]), "text that is wiped out at once") | dict.fromkeys(corrected(steps, task["goal"]), "text with a mistake that is corrected next")
+            reasons = [agentnet_step(step, task, doubtful, vocabulary) or wrong.get(number) for number, step in enumerate(steps)]
             yield task | {"steps": steps}, reasons
 
 
@@ -189,6 +189,29 @@ def taken_back(steps: list[dict], system: str) -> set[int]:
         elif actions != [{"kind": "wait"}]:
             typed, wiping = None, False
     return found
+
+
+def corrected(steps: list[dict], goal: str) -> set[int]:
+    """The steps with a text in which a part is then selected and typed anew, so that it becomes a text of the goal.
+
+    Many recordings on Ubuntu make such mistakes on purpose, too.
+    """
+    goal, found = flat(goal), set()
+    for number, three in enumerate(zip(steps, steps[1:], steps[2:])):
+        if any(len(step["actions"] or []) != 1 for step in three):
+            continue
+        first, then, last = (step["actions"][0] for step in three)
+        if first["kind"] != "type" or last["kind"] != "type" or not (then["kind"] == "drag" or then["kind"] == "click" and then["count"] > 1):
+            continue
+        typed, again = flat(first["text"]), flat(last["text"])
+        parts = ((start, end) for start in range(len(typed)) for end in range(start + 1, len(typed) + 1) if end - start < len(typed))
+        if typed not in goal and any(typed[:start] + again + typed[end:] in goal for start, end in parts):
+            found.add(number)
+    return found
+
+
+def flat(text: str) -> str:
+    return " ".join(text.split()).casefold()
 
 
 def known(action: dict, system: str) -> bool:
