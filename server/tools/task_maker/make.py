@@ -276,6 +276,10 @@ def mistaken(w: World, changes: list[Row], c: Row, said: str) -> str | None:
     return None
 
 
+# Somebody whom the event is with or for, and not who wrote about it.
+MEETS = {"en": r"\b(?:with|for) {name}\b(?!'s)(?!.{{0,40}}\b(?:said|says|wrote|sent|told|mentioned|messages?|mails?|emails?|chats?|gave|asked)\b)", "zh": r"(?:和|跟|与){name}(?!.{{0,5}}(?:聊天|消息|说|提|发|约|定|写))"}
+
+
 def teller(w: World, c: Row) -> str:
     """Whose mail or message holds the details."""
     where = c["read"]
@@ -384,7 +388,8 @@ def faithful(w: World, changes: list[Row], said: str, alone: bool = True) -> Non
         raise Bad(f"{said!r}: " + SAY[w.lang]["unsaid"].format(points=note(w, c)))
     if head := cut_short(w, changes, said):
         raise Bad(f"{said!r}: " + SAY[w.lang]["short"].format(short=head[0], full=head[1]))
-    if silent := [who for who in (teller(w, c) for c in changes if "read" in c) if not mentions(said, who if w.lang == "zh" else who.split()[0])]:
+    rest = re.sub("|".join(re.escape(x) for c in changes for x in exact(w, c)) or "^$", " ", said, flags=re.I)
+    if silent := [who for c in changes if "read" in c and (who := teller(w, c)) and (not mentions(said, name := who if w.lang == "zh" else who.split()[0]) or c["op"] == "event_new" and re.search(MEETS[w.lang].format(name=re.escape(name)), rest, re.I))]:
         raise Bad(f"{said!r}: " + SAY[w.lang]["silent"].format(who=silent[0]))
 
 

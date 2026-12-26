@@ -1,5 +1,6 @@
 import json
 import random
+import re
 import sys
 from collections import Counter
 from contextlib import suppress
@@ -233,6 +234,15 @@ def test_a_request_that_does_not_hold_together_is_written_again(world):
     writer, reader = Fake({"request": SAID[world.lang]}, FINE | {"joined": "so that"}, {"request": SAID[world.lang]}, FINE), Fake(heard("yes"), answer(MUTE), heard("yes"), answer(MUTE), FINE)
     done = make.finish(world, task(world, MUTE), writer, reader)
     assert done["request"] and len(done["tries"]) == 1 and "so that" in done["tries"][0]
+
+
+@pytest.mark.parametrize("lang, said, meets", [
+    ("en", "Put the studio visit with Kael Dubois in my calendar", True), ("en", "Add the party to my calendar for Kael", True),
+    ("en", "Add the party at the time from my chat with Kael", False), ("en", "Add the party with the day and time that Kael sent", False),
+    ("zh", "把去还书加到日程里，具体时间和黄辉聊", True), ("zh", "把去还书加到日程里，时间是和黄辉聊天里说好的那个", False), ("zh", "把去还书加到日程里，时间按黄辉说的", False),
+])
+def test_who_wrote_the_details_is_not_a_guest(lang, said, meets):
+    assert bool(re.search(make.MEETS[lang].format(name={"en": "Kael", "zh": "黄辉"}[lang]), said)) == meets
 
 
 def test_nobody_is_called_and_nothing_is_read_out(world):
