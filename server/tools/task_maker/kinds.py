@@ -11,9 +11,9 @@ from task_pool import pool
 
 # Order matters: the first pattern that fits a fact decides.
 KINDS = [(re.compile(pattern), kind) for pattern, kind in (
-    (r"mail\.view\.open", "mail opened"), (r"mail\.view\.preview", "file of a mail opened"), (r"mail\.view\.query", "mail searched"),
+    (r"mail\.view\.open", "mail opened"), (r"mail\.view\.preview", "file of a mail opened"), (r"mail\.view\.query", "mail searched"), (r"mail\.view\.folder", "mail folder opened"),
     (r"mail\.[^.]+\.folder", "mail: folder"), (r"mail\.[^.]+\.label\..+", "mail: label"), (r"mail\.[^.]+\.starred", "mail: star"), (r"mail\.[^.]+\.unread", "mail: read or unread"),
-    (r"calendar\.view\.as", "calendar: view"), (r"calendar\.view\.open", "event opened"), (r"calendar\.hidden\..+", "calendar: hidden or shown"),
+    (r"calendar\.view\.as", "calendar: view"), (r"calendar\.view\.from", "calendar: days shown"), (r"calendar\.view\.open", "event opened"), (r"calendar\.hidden\..+", "calendar: hidden or shown"),
     (r"calendar\.[^.]+(\.\d.*)?\.guest\..+", "event: guests"), (r"calendar\.[^.]+\.when", "event: date and time"), (r"calendar\.[^.]+\.(title|notes|place|remind|answer)", "event: {}"),
     (r"chat\.view\.open", "conversation opened"), (r"chat\.view\.at", "message found"), (r"chat\.[^.]+\.(deleted|text|pinned|muted)", "message or conversation: {}"),
     (r"chat\.[^.]+\.reaction\..+", "message: reaction"), (r"chat\.[^.]+\.unread", "conversation: read or unread"),
@@ -21,8 +21,8 @@ KINDS = [(re.compile(pattern), kind) for pattern, kind in (
     (r"shop\.cart\..+", "cart: products"), (r"shop\.saved\..+", "saved list: products"), (r"shop\.order(s|\..+)", "order: placed"), (r"shop\.promo", "order: promo code"), (r"shop\.signup", "newsletter: signed up"),
     (r"sheet\.(title|tabs|filter)", "sheet: {}"), (r"sheet\.view\.tab", "sheet opened"), (r"sheet\..+\.(bold|currency|percent)", "cell: {}"), (r"sheet\..+", "cell: value"),
     (r"settings\.(network|known\..+)", "Wi-Fi: known networks"), (r"settings\.bt\..+", "setting: Bluetooth device"), (r"settings\.locApps\..+", "setting: location of one application"),
-    (r"settings\.notif\.[^.]+\.(allow|style)", "setting: notifications of one application, {}"), (r"settings\.inputs\..+", "setting: input languages"), (r"settings\.([^.]+)", "setting: {}"),
-    (r"photos\.view\.open", "photo opened"), (r"photos\.[^.]+\.album\..+", "photo: album"),
+    (r"settings\.notif\.[^.]+\.(allow|style)", "setting: notifications of one application, {}"), (r"settings\.inputs\..+", "setting: input languages"), (r"settings\.view\.page", "page of the settings opened"), (r"settings\.([^.]+)", "setting: {}"),
+    (r"photos\.view\.open", "photo opened"), (r"photos\.view\.album", "album opened"), (r"photos\.[^.]+\.album\..+", "photo: album"),
     (r"docs\.title", "document: name"), (r"docs\.body", "document: text"), (r"docs\.(access|shared\..+)", "file: access"), (r"docs\..+\.resolved", "document: comment"),
     (r"drive\.view\.(folder|preview|sort)", "files: {}"), (r"drive\.[^.]+\.(name|in|trashed|starred)", "file: {}"), (r"drive\.[^.]+\.(access|shared\..+)", "file: access"),
 )]

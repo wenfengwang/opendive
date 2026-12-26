@@ -5,7 +5,7 @@ and the next input toward it from any state of the page. Where two ways are equa
 """
 
 import re
-from datetime import timedelta
+from datetime import date, timedelta
 from typing import Any
 
 from closed_loop.tasks import Action, Click, Drag, Key, MoveTo, Obs, Release, Scroll, Type, norm
@@ -18,6 +18,7 @@ from .world import World, setting
 
 Args = dict[str, Any]
 Goal = dict[str, Any]
+day = date.fromisoformat
 
 
 def hovered(o: Obs, row: str, button: str) -> list[Action]:
@@ -258,6 +259,37 @@ class MailFile(Operation):
         return w.say(f"the file that came with {w.mail(mail)} is open", f"{w.mail(mail)}附带的文件打开着")
 
 
+class MailFolder(Operation):
+    """One of the folders, or all mails with one label."""
+
+    app, look = "mail", True
+    FOLDERS = {"inbox": ("the inbox", "收件箱"), "starred": ("the starred mails", "加了星标的邮件"), "sent": ("the mails that were sent", "已经发出去的邮件"), "drafts": ("the drafts of mails", "邮件草稿"),
+               "archive": ("the archived mails", "归档的邮件"), "spam": ("the spam mails", "垃圾邮件"), "trash": ("the deleted mails", "删掉的邮件")}
+    SHOWN = {"inbox": ("Inbox", "收件箱"), "starred": ("Starred", "已加星标"), "sent": ("Sent", "已发送"), "drafts": ("Drafts", "草稿"), "archive": ("Archive", "归档"), "spam": ("Spam", "垃圾邮件"), "trash": ("Trash", "已删除")}
+
+    def fields(self, w):
+        return {"folder": {"enum": [*self.FOLDERS, *(f"label:{i}" for i in w.labels)]}}
+
+    def choices(self, w):
+        return [{"folder": f} for f in (*self.FOLDERS, *(f"label:{i}" for i in w.labels)) if f != "inbox"]
+
+    def goal(self, w, folder):
+        return {"set": {"mail.view.folder": folder}}
+
+    def step(self, w, o, route, folder):
+        kind, _, label = folder.partition(":")
+        return [] if mail.M(o)["loading"] else [Click((f"mail.label_{label}" if label else f"mail.folder_{kind}",))]
+
+    def note(self, w, folder):
+        label = folder.partition(":")[2]
+        if label:
+            return w.say(f"the mail program lists the mails with the label {w.labels[label]}", f"邮箱里列出带“{w.labels[label]}”标签的邮件")
+        return w.say(f"the mail program lists {self.FOLDERS[folder][0]}", f"邮箱里列出{self.FOLDERS[folder][1]}")
+
+    def shown(self, w, folder):
+        return self.SHOWN[folder][w.lang == "zh"] if folder in self.SHOWN else None
+
+
 class EventNew(Operation):
     app = "calendar"
 
@@ -398,6 +430,84 @@ class CalendarView(Operation):
 
     def shown(self, w, view):
         return w.say(view, {"day": "日视图", "month": "月视图"}[view])
+
+
+class CalendarTo(Operation):
+    """Which day, week or month the calendar shows."""
+
+    app, look = "calendar", True
+
+    def fields(self, w):
+        return {"view": {"enum": ["day", "week", "month"]}, "date": {"type": "string", "pattern": r"^\d{4}-\d{2}-\d{2}$"}}
+
+    def first(self, view, date):
+        """The first of the days that are shown together with this one."""
+        return cal.monday(date) if view == "week" else date[:8] + "01" if view == "month" else date
+
+    def choices(self, w):
+        today, monday = w.today, day(cal.monday(w.today.isoformat()))
+        months = [today, today, today.replace(day=1) + timedelta(days=32)]
+        out = [("day", today + timedelta(days=n)) for n in (0, 0, 0, 1, 1, 2, 3, 4, 5, 6, 7, 8, 9)] + [("week", monday + timedelta(days=n)) for n in (-7, 7, 7, 14, 21)] + [("month", d) for d in months]
+        return [{"view": view, "date": self.first(view, d.isoformat())} for view, d in out]
+
+    def goal(self, w, view, date):
+        one, more = day(self.first(view, date)), {"day": 1, "week": 7, "month": 31}[view]
+        days = [(one + timedelta(days=n)).isoformat() for n in range(more)]
+        return {"set": {"calendar.view.as": view, "calendar.view.from": {"any": [d for d in days if self.first(view, d) == self.first(view, date)]}}}
+
+    def pages(self, w, view, date):
+        """How many times the arrow has to be clicked, seen from the week in which everything starts."""
+        old, new = day(self.first(view, cal.monday(w.today.isoformat()))), day(self.first(view, date))
+        return abs((new - old).days) // {"day": 1, "week": 7, "month": 28}[view]
+
+    def routes(self, w, view, date):
+        near, now = self.pages(w, view, date) < 4, self.first(view, date) == self.first(view, w.today.isoformat())
+        return ["small month"] * (view != "month") + ["heading", "heading"] * (view == "day") + ["arrows", "arrows key"] * near + ["today"] * (now and view == "day")
+
+    def step(self, w, o, route, view, date):
+        c = cal.C(o)
+        if c.get("menu") == "view_menu":
+            return [Key(("escape",)) if c["view"] == view else Click((f"calendar.view_{view}",))]
+        if c["pop"]:
+            return [Click(("calendar.pop_close", "calendar.qc_close"))]
+        if away := cal.leave(o):
+            return away
+        seen, there = (self.first(c["view"], d) for d in (c["anchor"], date))
+        if route == "heading" and c["view"] != view and seen == there:
+            return [Click((f"calendar.day_{date}", f"calendar.mday_{date}"))]
+        if c["view"] != view and (route != "heading" or c["view"] == "search"):
+            return [Key((view[0],))] if route == "arrows key" and keys_reach(o, "calendar") else [Click(("calendar.view_btn",))]
+        if seen == there:
+            return []
+        if route == "today":
+            return [Click(("calendar.today",))]
+        if route != "arrows" and route != "arrows key" and f"calendar.mini_{date}" in o.rects:
+            return [Click((f"calendar.mini_{date}",))]
+        return [Click(("calendar.next" if there > seen else "calendar.prev",))]
+
+    def inputs(self, w, route, view, date):
+        moves = min(1, self.pages(w, view, date)) if route in ("small month", "today") else self.pages(w, view, date)
+        return 1 + (date > (day(cal.monday(w.today.isoformat())) + timedelta(days=6)).isoformat()) if route == "heading" else moves + 2 * (view != "week")
+
+    def note(self, w, view, date):
+        date = self.first(view, date)
+        monday, away = day(cal.monday(w.today.isoformat())), (day(date) - w.today).days
+        if view == "day":
+            name = spoken.date(date, w.lang)
+            close = {0: ("today", "今天"), 1: ("tomorrow", "明天")}.get(away, (spoken.DAYS["en"][day(date).weekday()], spoken.DAYS["zh"][day(date).weekday()]) if (day(date) - monday).days < 7 else None)
+            name = close[w.lang == "zh"] if close and w.briefly(True) else w.say(f"today ({name})", f"今天（{name}）") if away == 0 else name
+            return w.say(f"the calendar is turned to the page of a single day, {name}", f"日历翻到了{name}那一天，只看这一天")
+        if view == "month":
+            now = self.first(view, w.today.isoformat()) == date
+            month = w.say(spoken.MONTHS[int(date[5:7]) - 1], f"{spoken.number(int(date[5:7]), 'zh')}月")
+            if now and w.briefly(True):
+                return w.say("the calendar shows this whole month at once", "日历一次显示这一整个月")
+            return w.say(f"the calendar shows the whole month of {month}{', which is this month,' if now else ''} at once", f"日历一次显示{month}{'（这个月）' if now else ''}整个月")
+        end = (day(date) + timedelta(days=6)).isoformat()
+        name = {-1: ("last week", "上一周"), 0: ("this week", "这一周"), 1: ("next week", "下一周"), 2: ("the week after next", "下下周")}.get((day(date) - monday).days // 7)
+        if name and w.briefly(True):
+            return w.say(f"the calendar shows {name[0]}", f"日历显示{name[1]}")
+        return w.say(f"the calendar shows {name[0] if name else 'a week'}, from {spoken.date(date, 'en')} to {spoken.date(end, 'en')}", f"日历显示{name[1] if name else '一周'}，从{spoken.date(date, 'zh')}到{spoken.date(end, 'zh')}")
 
 
 class EventOpen(Operation):
@@ -737,6 +847,30 @@ class Cell(Operation):
         return w.say(f"{there}{head} of {row} is {value} instead of {old}", f"{there}“{row}”的“{head}”是{value}，不再是{old}")
 
 
+class SheetOpen(Operation):
+    app, look = "sheet", True
+
+    def fields(self, w):
+        return {"sheet": {"enum": [*w.sheets]}}
+
+    def choices(self, w):
+        return [{"sheet": s} for s in w.sheets]
+
+    def goal(self, w, sheet):
+        return {"set": {"sheet.view.tab": sheet}}
+
+    def step(self, w, o, route, sheet):
+        s = SHEET_STATE(o)
+        if s.get("menu"):
+            return [Key(("escape",))]
+        nav = SHEET_TAB(o, sheet) or []
+        # The name of the icon in the dock can cover the tab while the pointer is still there.
+        return [MoveTo(("sheet.grid",))] if nav and isinstance(nav[0], Click) and nav[0].names[0] not in o.rects else nav
+
+    def note(self, w, sheet):
+        return w.say(f"the workbook shows its sheet {sheet}", f"表格停在工作表“{sheet}”上")
+
+
 class Setting(Operation):
     app = "settings"
 
@@ -791,6 +925,28 @@ class Setting(Operation):
 
     def shown(self, w, name, value):
         return w.controls[name].label[w.lang == "zh"]
+
+
+class SettingsPage(Operation):
+    app, look = "settings", True
+    PAGES = {"wifi": ("Wi-Fi", "无线局域网"), "bluetooth": ("Bluetooth", "蓝牙"), "notifications": ("Notifications", "通知"), "sound": ("Sound", "声音"), "focus": ("Focus", "专注模式"), "appearance": ("Appearance", "外观"),
+             "displays": ("Displays", "显示器"), "battery": ("Battery", "电池"), "privacy": ("Privacy & Security", "隐私与安全性"), "datetime": ("Date & Time", "日期与时间")}
+
+    def fields(self, w):
+        return {"page": {"enum": [*self.PAGES]}}
+
+    def choices(self, w):
+        return [{"page": p} for p in self.PAGES]
+
+    def goal(self, w, page):
+        return {"set": {"settings.view.page": page}}
+
+    def step(self, w, o, route, page):
+        return settings.on_page(o, page) or []
+
+    def note(self, w, page):
+        en, zh = self.PAGES[page]
+        return w.say(f"the settings of the computer are open at the page {en.replace('&', 'and')}, nothing in them is changed", f"系统设置打开着，停在“{zh}”那一页，里面什么都没改")
 
 
 MAIL_OPENED, SHEET_TAB, SHEET_STATE = mail.opened, sheet.tab, sheet.SS
@@ -848,10 +1004,31 @@ class PhotoAlbum(Operation):
         return w.say(f"{w.photo(photo)} is in the album {w.albums[album]}", f"{w.photo(photo)}在相册“{w.albums[album]}”里")
 
 
+class AlbumOpen(Operation):
+    app, look = "photos", True
+
+    def fields(self, w):
+        return {"album": {"enum": [*w.albums]}}
+
+    def choices(self, w):
+        return [{"album": a} for a in w.albums]
+
+    def goal(self, w, album):
+        return {"set": {"photos.view.album": album}}
+
+    def step(self, w, o, route, album):
+        if drag := o.state["photos"]["drag"]:
+            return [Release()] if drag["over"] is None else [MoveTo(("photos.grid",))]
+        return [Click(("photos.close",))] if o.state["photos"]["open"] else [Click((f"photos.{album}",))]
+
+    def note(self, w, album):
+        return w.say(f"the photos program shows the photos of the album {w.albums[album]}", f"照片里打开着相册“{w.albums[album]}”")
+
+
 OPERATIONS: dict[str, Operation] = {
-    "mail_move": MailMove(), "mail_label": MailLabel(), "mail_open": MailOpen(), "mail_file": MailFile(),
-    "event_new": EventNew(), "event_title": EventText("title"), "event_notes": EventText("notes"), "calendar_shown": CalendarShown(), "calendar_view": CalendarView(), "event_open": EventOpen(),
+    "mail_move": MailMove(), "mail_label": MailLabel(), "mail_open": MailOpen(), "mail_file": MailFile(), "mail_folder": MailFolder(),
+    "event_new": EventNew(), "event_title": EventText("title"), "event_notes": EventText("notes"), "calendar_shown": CalendarShown(), "calendar_view": CalendarView(), "calendar_to": CalendarTo(), "event_open": EventOpen(),
     "chat_answer": ChatAnswer(), "chat_open": ChatOpen(),
     "cart": Cart(), "saved_for_later": SavedForLater(), "shop_look": ShopLook(), "product_open": ProductOpen(),
-    "cell": Cell(), "setting": Setting(), "photo_open": PhotoOpen(), "photo_album": PhotoAlbum(),
+    "cell": Cell(), "sheet_open": SheetOpen(), "setting": Setting(), "settings_page": SettingsPage(), "photo_open": PhotoOpen(), "photo_album": PhotoAlbum(), "album_open": AlbumOpen(),
 }

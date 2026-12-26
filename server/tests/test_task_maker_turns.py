@@ -337,4 +337,4 @@ def test_all_tasks_with_a_line_are_kept(tmp_path):
     keep.keep([tmp_path / "tasks.jsonl"], [tmp_path / "played.jsonl"], tmp_path / "out.jsonl", set())
     out = [json.loads(line) for line in (tmp_path / "out.jsonl").read_text().splitlines()]
     assert all(r["lines"][0]["when"] == {"acts": 1, "done": [0]} for r in out)
-    assert len(out) == 5 and all(r.keys() == {*keep.FIELDS} and {s["item"] for s in r["sources"]} == {"en1", r["id"][:-5], r["id"]} for r in out)
+    assert len(out) == 5 and all(r.keys() == {*keep.FIELDS} - {"way"} and {s["item"] for s in r["sources"]} == {"en1", r["id"][:-5], r["id"]} for r in out)

@@ -96,7 +96,7 @@ def after(goal: Goal, start: Facts) -> Facts:
     """The facts once exactly this has been done."""
     now = dict(start)
     for name, want in goal.get("set", {}).items():
-        now[name] = (want["min"] + want["max"]) / 2 if isinstance(want, dict) else want
+        now[name] = want["any"][0] if isinstance(want, dict) and "any" in want else (want["min"] + want["max"]) / 2 if isinstance(want, dict) else want
     for name, entries in goal.get("add", {}).items():
         now[name] = [*now.get(name, []), *entries]
     return {k: v for k, v in now.items() if v is not None}
@@ -141,7 +141,7 @@ def went_on(row: Row, number: int, start: Facts, seen: list[tuple[float, Facts]]
     """
     old, new = [row, *row["lines"]][number - 1 : number + 1]
     kept, here = new["goal"].get("set", {}), {OPERATIONS[c["op"]].app for c in new["changes"]}
-    passed = lambda v: isinstance(v, int) and not isinstance(v, bool) or isinstance(v, dict) and v["max"] - v["min"] > 1
+    passed = lambda v: isinstance(v, int) and not isinstance(v, bool) or isinstance(v, dict) and "max" in v and v["max"] - v["min"] > 1
     gone = {k: v for k, v in old["goal"].get("set", {}).items() if kept.get(k) != v and not (k in kept and passed(v)) and not (".view." in k and k.split(".")[0] in here)}
     entries = [(name, e) for name, some in old["goal"].get("add", {}).items() for e in some if e not in new["goal"].get("add", {}).get(name, [])]
     typed = lambda changes: {norm(c["args"][k]) for c in changes if c["op"] != "setting" for k in ("title", "notes", "text", "value") if k in c["args"]}

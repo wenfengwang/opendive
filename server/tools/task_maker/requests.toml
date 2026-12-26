@@ -72,11 +72,13 @@ mail_move = "one or more mails go to the archive, the trash, spam, or back to th
 mail_label = "a label is put on one or more mails (on = true) or taken off (on = false)"
 mail_open = "a mail is open to be read"
 mail_file = "the file that came with a mail is open"
+mail_folder = "the mail program lists what is in one folder, or all mails with one label"
 event_new = "a new event is in the calendar; it lasts one hour unless something else is said; title = the words of the request that say what it is, unchanged"
 event_title = "an event has another title"
 event_notes = "words stand in the notes of an event"
 calendar_shown = "one of the calendars is hidden or shown again"
 calendar_view = "the calendar shows one day or a whole month"
+calendar_to = "the calendar shows this day alone, the week with this day in it, or the whole month with this day in it; date = that day, or any day of that week or month"
 event_open = "an event is open, with its details"
 chat_answer = "an answer stands in the thread under a message in a channel; text = the words of the answer and nothing else"
 chat_open = "a channel or a private chat is open"
@@ -85,9 +87,12 @@ saved_for_later = "a product moves from the cart to the list saved for later (to
 shop_look = "the shop shows the products of one kind; sort, filter and brand are empty unless the request asks for them (sort = low: cheapest first, high: most expensive first, rating: best rated first; filter = free: only free delivery, rating4: only four stars or more)"
 product_open = "the page of one product is open"
 cell = "a cell of a sheet holds this value; a total is written as a formula such as =SUM(B2:B9)"
+sheet_open = "another sheet of the workbook is on the screen, and nothing in it is changed"
 setting = "a setting has this value"
+settings_page = "the settings are open at this page, and nothing in them is changed"
 photo_open = "one photo is open, large enough to look at; the request may only say what it shows"
 photo_album = "a photo is in this album as well"
+album_open = "the photos of one album are on the screen"
 
 [en]
 write = """You write what a person says out loud to a computer that does things for them. You are told who speaks and how things are once the computer has done what was asked. Write how the person asks for all of that. \
@@ -143,6 +148,13 @@ only_last = "it sounds as if only the last part were off"
 moved = "it sounds as if the event were in the calendar already, but it is new"
 styles_after = ["as few words as possible", "as few words as possible", "starting with a word that makes somebody stop", "in a hurry", "calm, in one plain sentence", "thinking aloud", "with a short reason", "relaxed"]
 styles_wrong = ["starting with no, wait or sorry", "apologetic, it was their own mistake"]
+
+[en.ways]
+whole = "This time everything is asked for in one go, in one or two sentences."
+later = "This time only the first point is asked for at first. While still talking, the person remembers the rest and adds it, the way people do: oh, and; one more thing; while you're at it."
+refers = "This time a thing that has been named once is not named again. After that the person says it, that one, them or there, the way people do."
+not_later = "it does not sound as if something were remembered and added while talking"
+not_refers = "it names the same thing twice instead of saying it or that one"
 
 [en.after]
 correct = "One detail was wrong. This was asked for: {old}. This is meant instead: {new}. {me} corrects just this detail and says the right one, in a way that makes clear that it replaces the wrong one and does not come on top of it."
@@ -209,6 +221,13 @@ only_last = "听起来像是只有最后一件不要了"
 moved = "听起来像是日历里已经有这个日程，其实是新加的"
 styles_after = ["能多短就多短", "能多短就多短", "先用一个词把对方叫住", "赶时间", "平平淡淡一句话", "边想边说", "带半句原因", "随意"]
 styles_wrong = ["先说“不对”“等等”或者“哎”", "是自己说错了，有点不好意思"]
+
+[zh.ways]
+whole = "这一次一口气说完，用一两句话。"
+later = "这一次先只说头一件，话没说完又想起别的，再补上，像平时那样：对了、还有、顺便。"
+refers = "这一次，前面说过的东西后面不再说名字，只用“它”“那封”“那个”这样的词来指。"
+not_later = "听不出是说着说着想起来再补的"
+not_refers = "同一样东西说了两遍名字，没有用“它”“那个”来指"
 
 [zh.after]
 correct = "有一处说错了。原来要的是：{old}。其实要的是：{new}。{me}只改这一处，说出对的那个，让人听得出是换掉错的，不是另外再加一件。"
