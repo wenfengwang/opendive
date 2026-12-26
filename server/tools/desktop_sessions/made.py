@@ -23,6 +23,8 @@ from task_maker.tasks import build, merged, missing, then, went_on, world, wrong
 from task_maker.world import World
 from task_pool.facts import facts
 
+from .alone import about
+
 Row = dict[str, Any]
 NEAR = 0.45
 SIZES = (2, 2, 3)
@@ -146,6 +148,8 @@ def wanted(row: Row, worlds: Path) -> list[Row]:
 def made_task(row: Row, worlds: Path, any_route: bool) -> Task:
     """With `any_route`, the next steps on all routes are given, the one of the task first."""
     first, *others = parts = tuple(one_part(each, worlds, any_route) for each in wanted(row, worlds))
+    if "about" in row:
+        return about(first, row)
     if not others:
         return first
     more = tuple(Line(line["kind"], line["text"], line.get("when", {}).get("acts")) for line in row["lines"])

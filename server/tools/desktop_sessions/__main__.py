@@ -48,9 +48,9 @@ def attempt(name: str, made: dict[str, Any] | None, args: argparse.Namespace) ->
             made = from_elsewhere(made, args.worlds, random.Random(f"start/{args.round}/{name}"))
         task = made_task(made, args.worlds, any_route="ignored" in slips) if made else TASKS[name]
         # Other people say the same words after other requests, so the clip of a line is named after everything the user has said until then.
-        said = ["\n".join(lines(task)[: number + 1]) for number in range(len(lines(task)))]
+        said = ["\n".join(lines(task)[: number + 1]) for number in range(len(lines(task)))] if task.utterance else []
         clips = dict(zip(lines(task), load(args.clips, said).values()))
-        row = record(task, folder, clips, codec(args.tokenizer), args.round, worker=partial(Program, slips=slips), **options)
+        row = record(task, folder, clips, codec(args.tokenizer), args.round, worker=partial(Program, slips=slips), alone=made and made.get("alone"), **options)
         row |= {"round": args.round, "clips": [clip_id(line) for line in said]}
         if made:
             log = eventlog.load(folder / "log.jsonl")
@@ -72,7 +72,7 @@ def special(name: str, args: argparse.Namespace) -> tuple[dict[str, Any], list[s
 
 
 def good(row: dict[str, Any]) -> bool:
-    return "error" not in row and row["done"] and row["ended"] == "finish" and not any(row.get(key) for key in ("log", "harm", "late steps", "misplaced", "with a problem"))
+    return "error" not in row and row["done"] and row["ended"] == ("finish" if row["lines"] else "limit") and not any(row.get(key) for key in ("log", "harm", "late steps", "misplaced", "with a problem"))
 
 
 def record_all(args: argparse.Namespace) -> None:
@@ -99,6 +99,23 @@ def series(args: argparse.Namespace) -> None:
     rows = [row for row in listed(args.tasks).values() if row["steps"] <= args.steps]
     with open(args.out, "w", encoding="utf-8") as out:
         out.writelines(json.dumps(row, ensure_ascii=False) + "\n" for row in in_series(rows, args.worlds, args.count, random.Random(str(args.out.name))))
+
+
+def quiet(args: argparse.Namespace) -> None:
+    from .alone import furnish, make
+
+    rows = [row for path in args.tasks for row in listed(path).values()]
+    if args.without:
+        left_out = {*args.without.read_text(encoding="utf-8").split()}
+        rows = [row for row in rows if row["id"] not in left_out]
+    pops = [pop for pop in listed(args.pops).values() if not pop["fault"]]
+    for name in {row["contents"] for row in rows}:
+        furnish(args.worlds, name, args.out / "worlds", pops)
+    phrases = json.loads(args.phrases.read_text(encoding="utf-8"))
+    counts = {name: getattr(args, name) for name in ("nobody", "later", "about", "pairs")}
+    made = make(rows, args.out / "worlds", pops, phrases, counts, random.Random(str(args.out.name)))
+    with open(args.out / "tasks.jsonl", "w", encoding="utf-8") as out:
+        out.writelines(json.dumps(row, ensure_ascii=False) + "\n" for row in made)
 
 
 def turn(folder: Path, args: argparse.Namespace, training: dict[str, dict[str, Any]]):
@@ -145,6 +162,19 @@ def main() -> None:
     s.add_argument("--count", type=int, required=True)
     s.add_argument("--steps", type=int, default=6, help="leave out tasks that take more steps")
     s.set_defaults(do=series)
+
+    a = commands.add_parser("alone", help="write a list of runs in which nobody asks for anything for a while, or never, and contents with everything that comes up by itself")
+    a.add_argument("tasks", type=Path, nargs="+", help="lists from task_maker")
+    a.add_argument("out", type=Path, help="folder for tasks.jsonl and worlds")
+    a.add_argument("--worlds", type=Path, required=True, help="folder with the contents that task_maker wrote for these tasks")
+    a.add_argument("--pops", type=Path, required=True, help="the texts of what comes up, and what somebody says about it")
+    a.add_argument("--phrases", type=Path, required=True, help="what somebody says who wants to read a message or a mail that has just come in, by language and application")
+    a.add_argument("--without", type=Path, help="a file with the names of tasks to leave out")
+    a.add_argument("--nobody", type=int, required=True, help="runs without a request")
+    a.add_argument("--later", type=int, required=True, help="runs in which one comes after 15 to 60 seconds")
+    a.add_argument("--about", type=int, required=True, help="runs in which it is about something that has just come up")
+    a.add_argument("--pairs", type=int, required=True, help="how many runs without a request are the same as one with a request until the user speaks")
+    a.set_defaults(do=quiet)
 
     q = commands.add_parser("convert", help="turn the runs that ended well into a list of sessions")
     q.add_argument("runs", type=Path, help="what `record` wrote, or `python -m native_eval run`")

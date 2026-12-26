@@ -24,9 +24,11 @@ from sd_server import eventlog
 from sd_server.native.format import Codec
 from task_maker.play import QUIET
 
+from .alone import address, never
 from .program import ARRIVALS, PAGE, PHASE, Program
 
 BEFORE_SECONDS = (1.0, 3.0)
+AFTER_ALONE = (4, 15)
 LATEST_ARRIVAL = 60.0
 LIMIT_SECONDS = 120.0
 
@@ -35,10 +37,10 @@ def can_record(task: Task) -> bool:
     return isinstance(task.app, WebApp) and task.app.page == WEB_DESKTOP
 
 
-def later(clip: Clip, rng: random.Random) -> Clip:
+def later(clip: Clip, rng: random.Random, before: tuple[float, float] = BEFORE_SECONDS) -> Clip:
     """The clip after a while of quiet. The request then ends neither at the very start nor at the very end of a unit."""
     while True:
-        wait = rng.uniform(*BEFORE_SECONDS) - clip.words[0]["t"]
+        wait = rng.uniform(*before) - clip.words[0]["t"]
         if PHASE[0] <= (wait + clip.asked) % 1 <= PHASE[1]:
             break
     hiss = np.random.default_rng(rng.getrandbits(32)).normal(0, 10 ** (HISS_DBFS / 20), round(wait * RATE)).astype(np.float32)
@@ -62,33 +64,44 @@ def arrivals(app: WebApp, first: float, rng: random.Random, quiet: bool = False)
 
 
 def record(task: Task, folder: Path, clips: Mapping[str, Clip], codec: Codec, seed: int, *,
-           late: float = 0.0, still: bool = False, stir: bool = False, quiet: bool = False, after: int = 4,
+           late: float = 0.0, still: bool = False, stir: bool = False, quiet: bool = False, after: int = 4, alone: Mapping[str, Any] | None = None,
            worker: Callable[..., Program] = Program, agent: str = "reference") -> dict[str, Any]:
     """The folder gets the log and the pictures the model would have been given.
 
     `late` is the share of the loads that take one to nine seconds longer, and with `still` nothing turns on the screen in that time.
     After the end the session goes on for `after` units, and with `stir` something happens in them. With `quiet` nothing ever happens
     by itself, unless the task needs it. `worker` does the task, and `agent` is the name of whoever that is.
+
+    `alone` is for runs in which nobody asks for anything for a while, or never (alone.py). It says what happens by itself, and the
+    session goes on for a while longer after the end.
     """
     folder.mkdir(parents=True)
     rng = random.Random(f"{seed}/{folder.name}")
-    request = later(clips[task.utterance], rng)
-    query = {"late": f"{late:g}", "still": int(still), **arrivals(task.app, -request.end, rng, quiet)}
+    begins = random.Random(alone["begins"]) if alone else rng
+    if alone:
+        stir, quiet, after = False, False, rng.randint(*AFTER_ALONE)
+    if alone and alone["asks"] is None:
+        request, limit = never(alone["ends"]), alone["ends"]
+    else:
+        request = later(clips[task.utterance], rng, (alone["asks"], alone["asks"] + 1) if alone else BEFORE_SECONDS)
+        limit = LIMIT_SECONDS * len(lines(task)) + (alone["asks"] if alone else 0)
+    comes = address(alone["comes"], begins.uniform(0, 60), request.end) if alone else arrivals(task.app, -request.end, rng, quiet)
+    query = {"late": f"{late:g}", "still": int(still), **comes}
     task = replace(task, app=replace(task.app, query=f"{task.app.query}&{urlencode(query)}"))
     pictures: dict[int, Image.Image] = {}
     programs, ended = [], []
 
     def work(session: Session) -> None:
-        x, y = rng.randrange(PAGE[0], PAGE[2]), rng.randrange(PAGE[1], PAGE[3])
+        x, y = begins.randrange(PAGE[0], PAGE[2]), begins.randrange(PAGE[1], PAGE[3])
         session.desktop.act({"type": "computer.move", "at": [x, y]})
         programs.append(worker(session, codec, rng, (x, y), stir=stir and not quiet))
         ended.append(play(programs[0], session, pictures, after=after))
 
     work.__name__ = agent
-    done = run(task, work, folder / "log.jsonl", clips={**clips, task.utterance: request}, limit=LIMIT_SECONDS * len(lines(task)))
+    done = run(task, work, folder / "log.jsonl", clips={**clips, task.utterance: request}, limit=limit)
     for number, picture in pictures.items():
         picture.save(folder / f"{number}.png", compress_level=1)
     log = eventlog.load(folder / "log.jsonl")
     given_up = any(event["status"] == "impossible" for event in log.all("model.status"))
-    return {"task": task.id, "lines": lines(task), "done": done, "ended": "impossible" if given_up else ended[0], "seconds": log.all("end")[0]["t"],
+    return {"task": task.id, "lines": [line for line in lines(task) if line], "done": done, "ended": "impossible" if given_up else ended[0], "seconds": log.all("end")[0]["t"],
             "late": late, "still": still, "stir": stir, "quiet": quiet, "pointer": log.header["pointer"], "notes": programs[0].notes, "log": eventlog.check(log), **programs[0].summary()}
