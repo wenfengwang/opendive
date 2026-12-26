@@ -145,7 +145,7 @@ def test_agentnet_steps_that_are_not_learned():
     assert doubtful == {("Windows", frozenset({"ctrl", "s"}))}
 
     def reason(*actions):
-        return rules.agentnet_step(step(*actions), windows, doubtful)
+        return rules.agentnet_step(step(*actions), windows, doubtful, {"quarterly", "report"})
 
     assert reason(keys("ctrl", "s")) == "shortcut that may lack Shift" and reason(keys("ctrl", "v")) is None and reason(keys("ctrl", "shift", "s")) is None
     assert reason(keys("cmd", "c")) == reason(keys("ctrl", "cv")) == "unknown key"
@@ -153,6 +153,31 @@ def test_agentnet_steps_that_are_not_learned():
     assert reason(keys("down", times=3)) == reason(click(), click()) == "several actions"
     assert reason(typing("jiqi xuexi1")) == "letters typed into a Chinese input method"
     assert reason(typing("zhang hongwei")) is None and reason(typing("quarterly report")) is None and reason(typing("Jiqi xuexi")) is None
+
+
+@pytest.mark.parametrize(("text", "windows", "mac"), [
+    ("leftleft", "names of keys in the text", "names of keys in the text"),
+    ("#include <cstdioright\n", "names of keys in the text", "names of keys in the text"),
+    ('width="720right', "names of keys in the text", "names of keys in the text"),
+    ("print_screen", "names of keys in the text", "names of keys in the text"),
+    ("copyright, turn right", None, None),
+    ("PITT", None, "text in the wrong case"),
+    ("NBA", None, None),
+    ("kOREA", "text in the wrong case", "text in the wrong case"),
+    ("V", "a letter that the goal does not have", "a letter that the goal does not have"),
+    ("x", None, None),
+    ("google.com\n\n", "Enter that may only confirm the letters", "Enter that may only confirm the letters"),
+    ("google.com\n", None, None),
+    ("jiage ", None, None),
+    ("ganjue", "letters typed into a Chinese input method", "letters typed into a Chinese input method"),
+])
+def test_texts_that_the_recorder_gets_wrong(text, windows, mac):
+    for system, want in (("Windows", windows), ("Darwin", mac), ("Ubuntu", windows if "Chinese" in str(windows) else None)):
+        found = recorded(system=system, goal="Buy an NBA ticket and write x behind the price")
+        assert rules.agentnet_step(step(typing(text)), found, set(), {"copyright", "right", "turn", "jiage"}) == want
+    found = recorded(system="Windows", goal="Open github.com")
+    assert "Enter" in rules.agentnet_step(step(typing("github\n"), typing(".com")), found, set(), set())
+    assert rules.agentnet_step(step(typing("github"), typing(".com")), found, set(), set()) == rules.SEVERAL
 
 
 @pytest.mark.parametrize(("action", "found", "windows", "ubuntu"), [
@@ -167,7 +192,7 @@ def test_agentnet_steps_that_are_not_learned():
 ])
 def test_scrolls_are_compared_with_the_screen(action, found, windows, ubuntu):
     for system, want in (("Windows", windows), ("Darwin", windows), ("Ubuntu", ubuntu)):
-        assert rules.agentnet_step(step(action) | {"scrolled": found}, recorded(system=system), set()) == want
+        assert rules.agentnet_step(step(action) | {"scrolled": found}, recorded(system=system), set(), set()) == want
 
 
 def numbered(count):

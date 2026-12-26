@@ -26,6 +26,13 @@ DOUBTFUL_SCROLL = -10
 SHIFTED = 50
 WIPES = {"ctrl+a", "ctrl+u", "ctrl+w", "ctrl+z", "ctrl+backspace", "cmd+a", "cmd+z", "backspace"}
 HELD = {"ctrl", "alt", "cmd"}
+KEY = "left|right|up|down|esc|delete"
+KEY_NAMES = re.compile(
+    rf"page_(?:up|down)|(?:caps|num|scroll)_lock|print_screen|media_(?:play|volume|next|prev)|(?:alt|cmd|ctrl|shift)_(?:l|r|gr)\b"
+    rf"|(?:{KEY}){{2,}}|(?<=[\d)\]}}>\"*=])(?:{KEY})(?![a-z])",
+    re.I,
+)
+CAPS_LOCK = re.compile(r"(?<![A-Za-z])[a-z][A-Z]{2,}")
 PINYIN = re.compile(
     r"(?:(?:[zcs]h|[bpmfdtnlgkhjqxrzcsyw])(?:i(?:ang|ong|ao|an|ng|a|e|n|u)?|u(?:ang|ai|an|a|e|i|n|o)?|a(?:ng|i|n|o)?|e(?:ng|i|n|r)?|o(?:ng|u)?|ve?)"
     r"|a(?:ng|i|n|o)?|e(?:ng|i|n|r)?|ou?)"
@@ -44,6 +51,7 @@ def kept(source: str, root: Path, judged: bool = False):
         return
     left_out = {name for name, reason in left_out_ids().items() if not (judged and reason == JUDGED)}
     doubtful, scrolls = shift_lost(load(root)), scrolled.read(root)
+    vocabulary = {word for task in load(root) for word in words(task["goal"])}
     for task in load(root):
         if not task["repeat"] and task["id"] not in left_out:
             steps = [
@@ -51,7 +59,7 @@ def kept(source: str, root: Path, judged: bool = False):
                 for number, step in enumerate(task["steps"])
             ]
             wrong = taken_back(steps, task["system"])
-            reasons = [agentnet_step(step, task, doubtful) or ("text that is wiped out at once" if number in wrong else None) for number, step in enumerate(steps)]
+            reasons = [agentnet_step(step, task, doubtful, vocabulary) or ("text that is wiped out at once" if number in wrong else None) for number, step in enumerate(steps)]
             yield task | {"steps": steps}, reasons
 
 
@@ -123,8 +131,8 @@ def agentnet_task(task: dict, meaning: float, words: float, judged: set[str] = f
     return None if task["steps"] else "no steps"
 
 
-def agentnet_step(step: dict, task: dict, doubtful: set) -> str | None:
-    """`doubtful` holds the shortcuts that `shift_lost` found in the whole dataset."""
+def agentnet_step(step: dict, task: dict, doubtful: set, vocabulary: set[str]) -> str | None:
+    """`doubtful` holds the shortcuts that `shift_lost` found in the whole dataset, and `vocabulary` the words of all goals."""
     actions, system = step["actions"], task["system"]
     if actions is None:
         return "unreadable"
@@ -136,8 +144,10 @@ def agentnet_step(step: dict, task: dict, doubtful: set) -> str | None:
         return "shortcut that may lack Shift"
     if not all(known(action, system) for action in actions):
         return "unknown key"
-    if any(chinese_input(action["text"], task["goal"]) for action in actions if action["kind"] == "type"):
+    if any(chinese_input(action["text"], task["goal"], vocabulary) for action in actions if action["kind"] == "type"):
         return "letters typed into a Chinese input method"
+    if system != "Ubuntu" and actions[0]["kind"] == "type" and (reason := mistyped(actions[0]["text"], len(actions) > 1, task, vocabulary)):
+        return reason
     if any(action["kind"] == "scroll" for action in actions) and (reason := scroll(step, system)):
         return reason
     return SEVERAL if several(actions) else None
@@ -216,9 +226,33 @@ def shift_lost(tasks) -> set[tuple[str, frozenset[str]]]:
     return {found for found, count in shifted.items() if count * SHIFTED > plain[found]}
 
 
-def chinese_input(text: str, goal: str) -> bool:
+def words(text: str) -> list[str]:
+    return re.findall(r"[a-z]+", text.lower())
+
+
+def chinese_input(text: str, goal: str, vocabulary: set[str]) -> bool:
     """The recorder logs the letters that were typed, not the Chinese text that an input method made of them."""
     if re.search(r"[A-Z]", text):
         return False
-    words = [word for word in re.findall(r"[a-z]+", text) if word not in goal.lower()]
-    return bool(words) and all(map(re.compile(f"(?:{PINYIN.pattern})+").fullmatch, words)) and sum(len(PINYIN.findall(word)) for word in words) >= 3
+    typed = [word for word in words(text) if word not in goal.lower()]
+    syllables = [len(PINYIN.findall(word)) if re.fullmatch(f"(?:{PINYIN.pattern})+", word) else 0 for word in typed]
+    return bool(typed) and all(syllables) and sum(syllables) >= 3 or any(
+        len(word) > 4 and word not in vocabulary and (start := re.match(f"(?:{PINYIN.pattern}){{2,}}", word)) and len(start.group()) >= len(word) - 2
+        for word in typed
+    )
+
+
+def mistyped(text: str, more: bool, task: dict, vocabulary: set[str]) -> str | None:
+    """What the recorder for Windows and macOS often gets wrong in a text. `more` says that the step goes on behind it.
+
+    It writes the names of some keys into the text, it can have capital and small letters the wrong way round while Caps Lock is on, and it
+    logs shortcuts as single letters. With an input method for Chinese, Enter often only confirms the letters.
+    """
+    entered, letters = text.strip(), re.sub(r"[^A-Za-z]", "", text)
+    if KEY_NAMES.search(text) or any(re.search(KEY, word) and word not in vocabulary for word in words(text)):
+        return "names of keys in the text"
+    if entered not in task["goal"] and (CAPS_LOCK.search(text) or task["system"] == "Darwin" and len(letters) > 1 and letters.isupper()):
+        return "text in the wrong case"
+    if (len(letters) == 1 or len(letters) == 2 and letters.isupper()) and entered == letters and not re.search(rf"\b{letters}\b", task["goal"]):
+        return "a letter that the goal does not have"
+    return "Enter that may only confirm the letters" if text.endswith("\n\n") or more and text.endswith("\n") else None
