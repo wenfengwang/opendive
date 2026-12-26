@@ -213,6 +213,7 @@ def folder(tmp_path, monkeypatch, codec):
         image.save(out / "screens" / name.replace(".png", ".webp"), lossless=True)
         rows.append({"name": name, "size": image.size, "pixels": str(number), "test screen": 0.1})
     sessions.save_rows(out / "screens.jsonl", rows)
+    sessions.save_rows(tmp_path / "osworld_shown.jsonl", [{"image": row["name"].removesuffix(".png"), "words": ""} for row in rows])
     for name in [task["id"] + suffix for task in tasks for suffix in ("", "-zh")]:
         clip(speech / "clips" / f"{name}.wav", 1)
 
@@ -282,6 +283,14 @@ def test_a_task_that_shares_a_picture_with_the_exam_is_passed_over(folder):
     path, counts = folder("train", apart=[exam])
     assert len(list(read(path))) == 1 and counts["left out: a screen is in a list that has to stay apart"] == 0
     assert folder("train", apart=[path, exam])[1]["sessions"] == 0
+
+
+def test_a_task_is_left_out_if_osworld_is_on_a_screen_or_nobody_has_looked_for_it(folder, tmp_path):
+    looked = {row["image"]: row for row in sessions.listed(tmp_path / "osworld_shown.jsonl")}
+    looked["one-1"]["words"] = "OSWorld"
+    del looked["two-0"]
+    sessions.save_rows(tmp_path / "osworld_shown.jsonl", looked.values())
+    assert folder()[1] == {"chosen": 2, "left out: OSWorld is on a screen, or nobody has looked for it": 2}
 
 
 def test_a_task_that_looks_like_the_exam_is_passed_over(folder):

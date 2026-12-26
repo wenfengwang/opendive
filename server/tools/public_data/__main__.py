@@ -8,7 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from sd_server.native.format import Codec
 
 from public_data import (
-    boxes, cards, counts, entered, follow, midway, overlap, parts, personal, procua, recorder, sample, scaled, score, scrolled, sessions, talks, tasks, thoughts, wording,
+    boxes, cards, counts, entered, follow, midway, osworld_shown, overlap, parts, personal, procua, recorder, sample, scaled, score, scrolled, sessions, talks, tasks, thoughts, wording,
 )
 from public_data.remote import pull, save
 from public_data.sources import ARCHIVES
@@ -64,6 +64,11 @@ def main() -> None:
     enter.add_argument("root", type=Path)
     enter.add_argument("folder", type=Path, help="the folder with the pictures")
     enter.add_argument("--jobs", type=int, default=64, help="questions at the same time")
+    shows = commands.add_parser("osworld", help="look for OSWorld on every screen of the chosen AgentNet tasks")
+    shows.add_argument("root", type=Path)
+    shows.add_argument("folder", type=Path, help="the folder with the pictures")
+    shows.add_argument("chosen", type=Path, nargs="+", help="lists with the id of every task")
+    shows.add_argument("--jobs", type=int, default=64, help="questions at the same time")
     kept = commands.add_parser("counts", help="count what is used and list what is left out")
     kept.add_argument("source", choices=("procua", "agentnet", "osatlas"))
     kept.add_argument("root", type=Path)
@@ -167,7 +172,7 @@ def main() -> None:
         part.add_argument("--sessions", type=Path, required=True, help="the old list")
         part.add_argument("--speech", type=Path, nargs="+", required=True, help="output folders of voices.speak for the old list")
         part.add_argument("--seed", type=int, default=48)
-    for part in (window, enter, private, thought, worded, remarks):
+    for part in (window, enter, shows, private, thought, worded, remarks):
         part.add_argument("--url", required=True, help="the vLLM server that open_model.py describes")
         part.add_argument("--priority", type=int, default=0, help="the server answers questions with a lower number first")
     for part in (made, thought, talk, between):
@@ -205,6 +210,8 @@ def main() -> None:
         recorder.write(args.root, args.folder, args.chosen, args.url, args.priority, args.jobs)
     elif args.command == "entered":
         entered.write(args.root, args.folder, args.url, args.priority, args.jobs)
+    elif args.command == "osworld":
+        osworld_shown.write(args.root, args.folder, args.chosen, args.url, args.priority, args.jobs)
     elif args.command == "counts":
         counts.write(args.source, args.root)
     elif args.command == "requests":

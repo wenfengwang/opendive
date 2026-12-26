@@ -157,7 +157,7 @@ OSWorld is for testing only (rule 6 in #43). It turned up in all four datasets.
 
 **Claude checked the limits by reading pairs just below them.** None of 40 pairs with a meaning score from 0.65 to 0.7 is the same task. Of 34 pairs with a word score from 0.15 to 0.2, one looks reworded. So a few reworded tasks may remain. Tasks of the same kind in the same program remain on purpose.
 
-**A goal doesn't say what else is on the screen.** So an open vision model, Qwen3.6-35B-A3B, copies the words from the screens, and a program searches them for OSWorld's name and folders. 35 recordings of AgentNet are left out because of this. That happens when sessions are made, so the counts on this page don't show it.
+**A goal doesn't say what else is on the screen.** So an open vision model copies the words that show something of OSWorld, and a program searches them for its name and folders ([`osworld_shown.py`](../../server/tools/public_data/osworld_shown.py)). 35 recordings of AgentNet are left out because of this. That happens when sessions are made, so the counts on this page don't show it.
 
 - **What was looked at:** the first, a middle and the last screen of all 4,404 recordings that have been in one of our lists or could come into the next one, and all 28,754 screens of the 1,833 that show code, a terminal, a file manager or a paper. Nobody has looked at what the other 2,571 show in between.
 - **How often it's right:** Claude looked at 160 of the pictures. In 8 of the 35 recordings, the model had misread something. Most of the others only show OSWorld's name, and in 2 the text of a task can be read. None works on a file from OSWorld, as far as the names on the screens tell. Of 15 recordings that the model had rightly found in the first look, it missed one when it looked at every screen.
@@ -165,7 +165,7 @@ OSWorld is for testing only (rule 6 in #43). It turned up in all four datasets.
 
 Which recordings these are isn't said here, because the people who make training data read this, too.
 
-**No public recording goes into a list before an open model has looked at its screens.** This also holds for the recordings of AgentNet that haven't been in any list yet.
+**No public recording goes into a list before an open model has looked at all of its screens.** This also holds for the recordings of AgentNet that haven't been in any list yet. The [commands that write sessions](public-sessions.md#how-to-redo-it) leave out every recording with a screen that nobody has looked at.
 
 ### AgentNet
 

@@ -32,7 +32,7 @@ These are left out:
 | The recording does something that the request doesn't say, or the goal is unclear | The model would learn to do things that nobody asked for. Two open models [compare every step with the request](request-wording.md) |
 | Random letters are typed | Nobody can tell from the request what to type |
 | Longer than the context of the model | |
-| OSWorld can be read on one of its screens | [It is for testing only](public-data.md#anything-close-to-osworld), and a goal doesn't say what else is on the screen |
+| Something of OSWorld is on one of its screens, or no model has looked at all of them | [It is for testing only](public-data.md#anything-close-to-osworld), and a goal doesn't say what else is on the screen |
 | The recording turned out to be wrong in a finished session | [`agentnet_faulty.tsv`](../../server/results/public_data/agentnet_faulty.tsv) lists 237 of them, see [below](#how-good-the-sessions-are) |
 
 The request is in English or in Mandarin, and chance decides which. If no Mandarin request passes the checks, the task may still be asked in English.
@@ -169,12 +169,15 @@ Run everything from `server/tools`, after the steps in [How to redo it](public-d
 ```sh
 python -m public_data requests $DATA/agentnet requests.jsonl --count 1000
 python -m public_data screens $DATA/agentnet $OUT requests.jsonl --test-screens $SCREENSPOT
+python -m public_data osworld $DATA/agentnet $OUT requests.jsonl --url $MODEL
 python -m voices.speak requests.jsonl speech
 python -m public_data sessions $DATA/agentnet $OUT requests.jsonl --speech speech --name plain --count 1000 --tokenizer $TOKENIZER
 
 python -m public_data thoughts $DATA/agentnet $OUT thoughts.jsonl requests.jsonl --url $MODEL --after --tokenizer $TOKENIZER
 python -m public_data sessions $DATA/agentnet $OUT requests.jsonl --speech speech --name with-thoughts --count 1000 --thoughts thoughts.jsonl --tokenizer $TOKENIZER
 ```
+
+`osworld` [looks for OSWorld](public-data.md#anything-close-to-osworld) on every screen of the tasks. `sessions` leaves out a task if something was found, or if one of its screens hasn't been looked at.
 
 `--apart` takes the lists of the test sessions, and `--alike 0.95` also keeps out screens and requests that are almost the same.
 

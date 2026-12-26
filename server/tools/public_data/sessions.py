@@ -42,7 +42,7 @@ from sd_server.native.format import Action, Click, Codec, Drag, History, Hover, 
 from sd_server.native.session_file import SAMPLE_RATE, Session, Source, StoredUnit, replay
 from sd_server.native.session_file import write as write_list
 
-from public_data import rules, scrolled
+from public_data import osworld_shown, rules, scrolled
 from public_data.actions import press
 from public_data.counts import language
 from public_data.remote import pull
@@ -409,6 +409,7 @@ def write(
     texts = {row["id"]: row["text"] for row in listed(chosen)}
     names = clips.keys() & texts.keys()
     found = {row["name"]: row for row in listed(out / "screens.jsonl")}
+    osworld = osworld_shown.read(root)
     others = {row["sources"][0]["item"] if "sources" in row else row["id"] for path in apart for row in listed(path)}
     said = {(row["id"], row["step"]): row["thought"] for row in (listed(thoughts) if thoughts else [])}
     bare = {row["id"] for row in (listed(empty) if empty else [])}
@@ -432,6 +433,8 @@ def write(
             break
         if not all(row["size"] for row in looks):
             counts["left out: a picture can't be read"] += 1
+        elif not osworld_shown.clear(task, osworld):
+            counts["left out: OSWorld is on a screen, or nobody has looked for it"] += 1
         elif clips[task["id"]][0]["noise"]:
             counts["left out: noise that ends with the request"] += 1
         elif max(row["test screen"] for row in looks) > SAME_SCREEN:

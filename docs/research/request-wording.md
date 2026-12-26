@@ -104,6 +104,7 @@ Run everything from `server/tools`, after the steps in [How to redo it](public-d
 python -m public_data goals $DATA/agentnet goals.jsonl --count 5000
 python -m public_data personal goals.jsonl chosen.jsonl --url $WRITER
 python -m public_data screens $DATA/agentnet $OUT chosen.jsonl --test-screens $SCREENSPOT
+python -m public_data osworld $DATA/agentnet $OUT chosen.jsonl --url $WRITER
 python -m public_data wording $DATA/agentnet $OUT chosen.jsonl requests.jsonl --url $WRITER --reader $READER
 python -m voices.casual requests.jsonl marked.jsonl
 python -m voices.speak marked.jsonl speech

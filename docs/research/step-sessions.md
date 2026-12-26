@@ -93,7 +93,7 @@ A program that reads only the finished sessions checked that no new action comes
 
 ## How to redo it
 
-Run everything from `server/tools`, after the steps in [How to redo it](public-data.md#how-to-redo-it) and the first two in [Training sessions made from AgentNet](public-sessions.md#how-to-redo-it). `$MODEL` is a server that [`open_model.py`](../../server/tools/public_data/open_model.py) describes.
+Run everything from `server/tools`, after the steps in [How to redo it](public-data.md#how-to-redo-it) and the first three in [Training sessions made from AgentNet](public-sessions.md#how-to-redo-it). `$MODEL` is a server that [`open_model.py`](../../server/tools/public_data/open_model.py) describes.
 
 ```sh
 python -m public_data parts $DATA/agentnet $OUT chosen.jsonl parts.jsonl --url $MODEL
