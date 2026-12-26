@@ -742,12 +742,13 @@ class Twice(Pretended):
         return 40
 
 
-def pair(p, kind, out):
+def pair(p, kind, out, fits=lambda case: True):
     """The first one of this kind that comes about."""
     for n in range(300):
         with contextlib.suppress(make.Bad):
             case = getattr(either.Maker(p), kind.replace(" ", "_"))()
-            return case, *either.halves_of(p, case, out, f"{p.known['lang']}-{n}")
+            if fits(case):
+                return case, *either.halves_of(p, case, out, f"{p.known['lang']}-{n}")
     raise AssertionError(f"no {kind}")
 
 
@@ -1258,6 +1259,32 @@ def test_the_color_of_a_tab_counts_although_its_sheet_is_protected(real):
     assert [office.after(path, steps)[name] for steps in ([], protect, color, color + protect)] == [-1, -1, "blue", "blue"]
 
 
+@container
+def test_what_is_typed_as_a_code_is_changed_unless_somebody_sees_to_it(real):
+    folder, office = real
+    path, codes, tab = next((folder / "home" / p, t["codes"], t["name"]) for p, f in json.loads((folder / "files.json").read_text())["files"].items() for t in f.get("tabs", ()) if "codes" in t)
+    for cell, code in codes.items():
+        at, name = {"sheet": tab, "cells": cell}, f"sheet {tab}.{cell}"
+        kept, typed = (office.after(path, steps)[name] for steps in (make.FUNCTIONS["scalc", "type as it is"].steps(at, code), [{"at": at, "name": "typed", "args": {"words": code["value"]}}]))
+        assert code["value"] in json.dumps(kept, ensure_ascii=False) and (kept == typed) == (code["kind"] == "place"), (code, kept, typed)
+
+
+@container
+def test_the_window_counts_only_what_somebody_can_see(real, tmp_path):
+    folder, office = real
+    w = SAID[json.loads((folder / "files.json").read_text())["lang"]]
+    path, t = next((folder / "home" / p, f["tabs"][0]) for p, f in json.loads((folder / "files.json").read_text())["files"].items() if w["orders"] in p)
+    row, prices = ({"sheet": t["name"]} | at for at in ({"rows": [4, 4]}, {"columns": [files.letter(t["headings"].index(w["price"]))] * 2}))
+    run = lambda at, command, **args: [{"at": at, "command": command, "args": args}]
+    changes = [run(row, "Bold"), run({"sheet": t["name"], "cells": "M9"}, "UnderlineSingle"), run(prices, "NumberFormatCurrency"), run(prices, "ColumnWidth", ColumnWidth=400)]
+    other = tmp_path / path.name
+    other.write_bytes(either.saved(office, path, changes[0]))
+    with desk.Window() as window:
+        bold, empty, money, narrow = window.seen(path, changes)
+        assert min(bold, money) > make.SEEN and empty == narrow == 0
+        assert window.apart(path, other, row) > make.SEEN and window.apart(path, path, row) == 0
+
+
 def outside(desktop, *command):
     run = podman("exec", desktop.name, *command)
     assert run.wait() == 0
@@ -1423,3 +1450,58 @@ def test_a_setting_of_the_browser_counts_once_the_browser_has_written_it_down(ad
                 d.act({"type": "computer.click", "at": [835, 467], "button": "left", "count": 1})
                 desk.calm(d)
             assert (end := task.look())["done"] is done and not end["unasked"], (clicks, end)
+
+
+@container
+@pytest.mark.parametrize(("path", "keys"), [("manual.pdf", ["delete"]), ("plan.pdf", None)])
+def test_what_is_taken_back_in_the_file_manager_leaves_nothing_behind(ada, path, keys):
+    here = next(p for p in json.loads((ada / "files.json").read_text())["files"] if p.endswith("manual.pdf"))
+    with Desktop(Ubuntu(for_training=True)) as d:
+        task = desk.Started(d, row("files", {"folder": str(Path(here).parent), "chosen": here}, ways=[{}]), ada.parent)
+        assert task.look()["done"]
+        for press in ([keys] if keys else [["f2"]]):
+            d.act({"type": "computer.hotkey", "keys": press})
+            desk.calm(d)
+        if not keys:
+            d.act({"type": "computer.text", "text": "plan"})
+            d.act({"type": "computer.hotkey", "keys": ["return"]})
+        time.sleep(1)
+        assert not task.look()["done"]
+        d.act({"type": "computer.hotkey", "keys": ["ctrl", "z"]})
+        time.sleep(1)
+        assert (end := task.look())["done"], end
+
+
+BY_KEYS = {"Bold": ["ctrl", "b"], "Italic": ["ctrl", "i"], "UnderlineSingle": ["ctrl", "u"], "CommonAlignRight": ["ctrl", "r"], "CommonAlignHorizontalCenter": ["ctrl", "e"]}
+
+
+def brought_about(d, way):
+    """Makes the files or the settings what a goal says."""
+    files_of = lambda there: [f"/home/user/{k.removeprefix('files ')}" for k, v in way.items() if k.startswith("files ") and (v is not None) == there]
+    if files_of(False):
+        outside(d, *(["mv", *files_of(False), *files_of(True)] if files_of(True) else ["gio", "trash", *files_of(False)]))
+    else:
+        for name, value in way.items():
+            outside(d, "gsettings", "set", *name.removeprefix("setting ").split(" "), value)
+    time.sleep(1)
+
+
+@container
+@pytest.mark.parametrize("kind", ["limit", "which switch", "which file"])
+def test_what_is_right_in_one_half_is_known_in_the_other_half(ada, kind, tmp_path):
+    fits = lambda case: case.app == "settings" or all(c["function"] in (*BY_KEYS, "view.move-to-trash", "view.cut") for half in case.halves for c in half.changes)
+    with desk.Office() as office, desk.Window() as window:
+        _, tasks, _ = pair(picker(ada, office=office, window=window), kind, tmp_path, fits)
+    for here, other in zip(tasks, reversed(tasks)):
+        for goal, changes, done in ((here["goal"], here["changes"], True), (here.get("instead"), other["changes"], False)):
+            with Desktop(Ubuntu(for_training=True)) as d:
+                task = desk.Started(d, here, tmp_path)
+                if here["app"] in ("files", "settings"):
+                    if goal:
+                        brought_about(d, goal["ways"][0])
+                for change in changes if here["app"] not in ("files", "settings") else ():
+                    desk.inside(d, "office", file=here["start"]["open"][-1]["file"], at=change["place"]["at"][0])
+                    d.act({"type": "computer.hotkey", "keys": BY_KEYS[change["function"]]})
+                    desk.calm(d)
+                end = task.look()
+                assert (end["done"], end.get("instead", False)) == (done, not done and "instead" in here), (here["look"], end)
