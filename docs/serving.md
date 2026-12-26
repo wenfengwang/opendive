@@ -130,7 +130,7 @@ For the playback we took 84 of these runs, with their screens, results and answe
 
 The history loses its old screens, and the model has to read the rest again from the start, 10,000 to 20,000 tokens. Reading 10,000 takes about 0.4 seconds, and no session gets an answer meanwhile. So the service reads them in advance:
 
-- **Each session has a second one in the decoder.** While no unit is waiting, it reads what will be left, about 500 to 1,000 tokens at a time. A unit that arrives meanwhile waits for one such part, 38 ms at the median and 98 ms at most.
+- **Each session has a second one in the decoder.** While no unit is waiting, it reads what will be left, about 500 to 1,000 tokens at a time. A unit that arrives meanwhile waits for one such part, 38 ms at the median and 98 ms at most. The session with the longest history goes first.
 - **When the context is full, the two change places.** With a new 1920x1080 screen every second, that was after 65 seconds. The answers right after it took 122 and 120 ms, instead of 544 and 553 ms without reading ahead.
 - **All sessions share the memory for this,** as much as two contexts take. If it is used up, a session reads the rest when it is due, and that answer may be late.
 
