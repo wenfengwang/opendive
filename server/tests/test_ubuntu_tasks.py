@@ -635,8 +635,8 @@ def test_what_only_the_window_knows_counts_while_another_window_is_in_front(ada)
     steps = [make.FUNCTIONS["scalc", "ToggleSheetGrid"].steps({"sheet": "Orders"}, None), make.FUNCTIONS["swriter", "CommonAlignHorizontalCenter"].steps({"paragraphs": [2, 2]}, None)]
     with Desktop(Ubuntu(for_training=True)) as d:
         task = desk.Started(d, row("several", start, parts=[{"file": sheet, "ways": [steps[0]]}, {"file": words, "ways": [steps[1]]}]), ada.parent)
-        for keys in (["alt", "v"], ["v"]):
-            d.act({"type": "computer.hotkey", "keys": keys})
+        for at in ([177, 77], [233, 279]):
+            d.act({"type": "computer.click", "at": at, "button": "left", "count": 1})
             desk.calm(d)
         desk.inside(d, "launch", command=["soffice", f"/home/user/{words}"])
         time.sleep(2)
