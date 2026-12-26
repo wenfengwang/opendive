@@ -39,7 +39,7 @@ def write(args: argparse.Namespace) -> None:
 
     writer = Model(*args.model, args.at_once, args.priority)
     does, says = Writing(writer, args.icons, args.thinking), Saying(writer, Model(*args.reader, args.readers), args.at_once)
-    kinds = {name: (getattr(does, name), args.at_once) for name in ("write", "repair", "grow", "goals", "goals_repair")} | {"say": (says.say, args.at_once // 4)}
+    kinds = {name: (getattr(does, name), args.at_once) for name in ("write", "repair", "grow", "goals", "goals_repair")} | {"say": (says.say, args.at_once), "say_rest": (says.say_rest, args.at_once)}
     work(args.root, {name: kind for name, kind in kinds.items() if name in (args.only or kinds)}, args.until_done)
 
 

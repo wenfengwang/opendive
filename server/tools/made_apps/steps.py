@@ -16,6 +16,8 @@ from typing import Any
 Row = dict[str, Any]
 Step = Callable[[Path, Row], Row]
 END = ("ready", "dropped")
+# An application with requests for some of its tasks can be used already.
+USABLE = ("ready", "say_rest")
 
 
 def last(folder: Path) -> Row | None:

@@ -19,6 +19,7 @@ from made_apps.model import Gate  # noqa: E402
 from made_apps.page import Unusable, improved, mark, mended, page, parts, still  # noqa: E402
 from made_apps.say import Saying, strange  # noqa: E402
 from made_apps.steps import last, leave, work  # noqa: E402
+from made_apps.trying import rare  # noqa: E402
 
 PURPOSES = [f"purpose {i}" for i in range(50)]
 
@@ -270,3 +271,20 @@ def test_a_request_is_written_again_until_the_reader_picks_the_right_changes(tmp
     [said] = Saying(writer, reader, 1).say(tmp_path, {"design": row, "tasks": [task]})["said"]
     assert said["request"] == "The milk is bought, tick it off."
     assert len(said["tries"]) == 2
+
+
+def test_tasks_that_need_something_rare_get_their_requests_first(tmp_path):
+    common = {"same": [], "others": [], "typed": [], "screen": "Milk"}
+    tasks = [common | {"id": f"a0001-00{n}", "asked": [f"{name} is done."], "rare": name == "Bread"} for n, name in enumerate(("Milk", "Bread"))]
+    writer, reader = Fake([{"request": "Tick off the bread."}, {"request": "Tick off the milk."}]), Fake([{"sounds": "clear", "parts": [{"asks": "it", "is": 1}]}] * 2)
+    row = {"design": design(1, PURPOSES, 7) | {"language": "en"}, "tasks": tasks}
+    row |= Saying(writer, reader, 1).say(tmp_path, row)
+    assert row["next"] == "say_rest" and [task["id"] for task in row["said"]] == ["a0001-001"]
+    row |= Saying(writer, reader, 1).say_rest(tmp_path, row)
+    assert row["next"] == "ready" and [task["request"] for task in row["said"]] == ["Tick off the bread.", "Tick off the milk."]
+
+
+def test_what_is_rare():
+    click = {"kind": "click", "box": [100, 100, 200, 120]}
+    assert not rare({"log": [click, {"kind": "type"}]}, [1280, 720])
+    assert all(rare({"log": [click, line]}, [1280, 720]) for line in ({"kind": "scroll"}, click | {"count": 2}, click | {"box": [100, 100, 130, 150]}))

@@ -272,5 +272,5 @@ Which of these are to be true once the computer has done what was asked? The per
 {{options}}
 
 `sounds`: clear = somebody could say this out loud and it says what is to be done; odd = some words do not fit, a number is garbled, or it is a list and not speech; no request = nothing is asked for, or the speaker is going to do some of it alone.
-`parts`: everything that the request asks for, one by one in the order in which it is said. `asks` repeats the words of the request, and `is` is the number of the statement that comes true by it, or 0 if there is none. \
-Several parts have the same number if one statement covers them. If the words fit several statements equally well although only one is meant, each of these gets an entry. Reasons and polite words are not parts."""
+`parts`: everything that the request asks for, one by one in the order in which it is said. `asks` names it in at most five words, and `is` is the number of the statement that comes true by it, or 0 if there is none. \
+Several parts have the same number if one statement covers them. If the words fit several statements equally well although only one is meant, each of these gets an entry. Reasons and words such as ok or please are not parts."""

@@ -46,14 +46,14 @@ def strange(said: str, row: Row, lang: str) -> list[str]:
     return [n for n in numbers(said, lang) if len(n) > 1 and n not in digits] + [word for word in re.findall(r"[a-z]{2,}", said.casefold()) if lang == "zh" and word not in names]
 
 
-def written(row: Row, design: Row, lang: str, writer: Model, seed: int, tries: list[str]) -> str:
+def written(row: Row, design: Row, lang: str, writer: Model, seed: int, tries: list[str], later: int) -> str:
     rng = random.Random(f"{row['id']}/{seed}")
     typed = [text for text in row["typed"] if text and not re.search(r"\d", text)]
     rules = [*([ASK["rules"][f"order_{lang}"]] if len(row["asked"]) > 1 else []), *([fill(ASK["rules"][f"exact_{lang}"], words=" / ".join(typed))] if typed else []), *([ASK["rules"][f"other_{lang}"]] if lang != design["language"] else []),
              *([fill(ASK["rules"][f"again_{lang}"], why="; ".join(tries[-2:]))] if tries else [])]
     ask = fill(ASK["ask"][lang], what=design["purpose"], screen=row["screen"][:SCREEN], asked="\n".join(f"- {line}" for line in row["asked"]), style=rng.choice(ASK["styles"][lang]), rules="".join("\n" + rule for rule in rules))
     schema = {"type": "object", "properties": {"request": {"type": "string", "minLength": 4, "maxLength": 400}}, "required": ["request"], "additionalProperties": False}
-    said = " ".join(writer.ask(ask, system=ASK["say"][lang], schema=schema, temperature=0.8, seed=rng.randrange(2**31), tokens=400)["request"].split())
+    said = " ".join(writer.ask(ask, system=ASK["say"][lang], schema=schema, temperature=0.8, seed=rng.randrange(2**31), tokens=400, later=later)["request"].split())
     if re.search(r"\d", said):
         raise Bad(f"{said!r}: " + ("write every number in words" if lang == "en" else "数字要写成汉字"))
     if (lang == "en") == bool(CJK.search(said)):
@@ -78,26 +78,26 @@ def written(row: Row, design: Row, lang: str, writer: Model, seed: int, tries: l
     return said
 
 
-def heard(row: Row, design: Row, said: str, reader: Model) -> tuple[str, list[tuple[str, int]], list[int]]:
+def heard(row: Row, design: Row, said: str, reader: Model, later: int = 0) -> tuple[str, list[tuple[str, int]], list[int]]:
     """How the request sounds to the second model, which statement it finds for each of its parts, and which are right."""
     rng = random.Random(f"options/{row['id']}")
     options = [*dict.fromkeys([*row["asked"], *row["same"], *row["others"]])]
     rng.shuffle(options)
-    part = {"type": "object", "properties": {"asks": {"type": "string", "maxLength": 160}, "is": {"type": "integer", "minimum": 0, "maximum": len(options)}}, "required": ["asks", "is"], "additionalProperties": False}
+    part = {"type": "object", "properties": {"asks": {"type": "string", "maxLength": 40}, "is": {"type": "integer", "minimum": 0, "maximum": len(options)}}, "required": ["asks", "is"], "additionalProperties": False}
     schema = {"type": "object", "properties": {"sounds": {"enum": ["clear", "odd", "no request"]}, "parts": {"type": "array", "items": part, "maxItems": 8}}, "required": ["sounds", "parts"], "additionalProperties": False}
     ask = fill(ASK["hear"]["ask"], what=design["purpose"], screen=row["screen"][:SCREEN], request=said, options="\n".join(f"{i}. {text}" for i, text in enumerate(options, 1)))
-    got = reader.ask(ask, system=ASK["hear"]["system"], schema=schema, temperature=0, tokens=600)
+    got = reader.ask(ask, system=ASK["hear"]["system"], schema=schema, temperature=0, tokens=600, later=later)
     return got["sounds"], [(part["asks"], part["is"]) for part in got["parts"]], [options.index(text) + 1 for text in row["asked"]]
 
 
-def say(row: Row, design: Row, writer: Model, reader: Model) -> Row:
+def say(row: Row, design: Row, writer: Model, reader: Model, later: int = 0) -> Row:
     """The task with its request, or with the reasons why it has none."""
     tries: list[str] = []
     lang = language(row, design["language"])
     for seed in range(TRIES):
         try:
-            said = written(row, design, lang, writer, seed, tries)
-            sounds, parts, right = heard(row, design, said, reader)
+            said = written(row, design, lang, writer, seed, tries, later)
+            sounds, parts, right = heard(row, design, said, reader, later)
             got, more = [*dict.fromkeys(number for _, number in parts if number)], [words for words, number in parts if not number]
             if sounds != "clear":
                 raise Bad(f"{said!r}: " + ("sounds odd" if lang == "en" else "听着不像人话"))
@@ -115,11 +115,19 @@ def say(row: Row, design: Row, writer: Model, reader: Model) -> Row:
 
 
 class Saying:
-    """The step that turns the played tasks of an application into requests."""
+    """The step that turns the played tasks of an application into requests. Tasks that need something rare come first, those of all applications before the other ones."""
 
     def __init__(self, writer: Model, reader: Model, at_once: int):
-        self.writer, self.reader, self.pool = writer, reader, ThreadPoolExecutor(at_once)
+        self.writer, self.reader, self.pools = writer, reader, [ThreadPoolExecutor(at_once), ThreadPoolExecutor(at_once)]
+
+    def asked(self, row: Row, tasks: list[Row], later: int) -> list[Row]:
+        said = [*self.pools[later].map(lambda task: say(task, row["design"], self.writer, self.reader, later), tasks)]
+        return [{key: task[key] for key in ("id", "lang", "request", "tries") if key in task} for task in said]
 
     def say(self, folder: Path, row: Row) -> Row:
-        said = [*self.pool.map(lambda task: say(task, row["design"], self.writer, self.reader), row["tasks"])]
-        return {"said": [{key: task[key] for key in ("id", "lang", "request", "tries") if key in task} for task in said], "next": "ready"}
+        rare = [task for task in row["tasks"] if task.get("rare", True)]
+        return {"said": self.asked(row, rare, 0), "next": "ready" if len(rare) == len(row["tasks"]) else "say_rest"}
+
+    def say_rest(self, folder: Path, row: Row) -> Row:
+        done = {task["id"] for task in row["said"]}
+        return {"said": [*row["said"], *self.asked(row, [task for task in row["tasks"] if task["id"] not in done], 1)], "next": "ready"}

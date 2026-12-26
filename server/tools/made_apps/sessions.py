@@ -27,7 +27,7 @@ from sd_server.native.format import Action, Click, Drag, Hover, Press, Reply, Re
 from sd_server.native.session_file import Session, Source, StoredUnit, write
 
 from .model import READER, WRITER
-from .steps import last
+from .steps import USABLE, last
 
 HERE = Path(__file__).parent
 Row = dict[str, Any]
@@ -151,7 +151,7 @@ def requests(root: Path, out: Path, size: int, without: set[str]) -> int:
     rows = []
     for app in sorted(path.parent for path in root.glob("*/steps")):
         row = last(app)
-        if row["next"] == "ready" and row["design"]["use"] == "training":
+        if row["next"] in USABLE and row["design"]["use"] == "training":
             rows += [{"id": spoken(task), "lang": task["lang"], "split": "train", "text": task["request"]} for task in row["said"] if "request" in task and spoken(task) not in without]
     random.Random(len(without)).shuffle(rows)
     out.mkdir(parents=True, exist_ok=True)
@@ -170,7 +170,7 @@ def jobs(root: Path, speech: list[Path]) -> Iterator[tuple[Path, Row, Row, Path]
     clips = {clip["id"]: (clip, folder / "clips" / f"{clip['id']}.wav") for folder in speech for fine in [good(folder)] for clip in listed(folder / "clips.jsonl") if not clip["noise"] and (fine is None or clip["id"] in fine)}
     for app in sorted(path.parent for path in root.glob("*/steps")):
         row = last(app)
-        if row["next"] == "ready":
+        if row["next"] in USABLE:
             said = {task["id"]: spoken(task) for task in row["said"] if "request" in task}
             yield from ((app, task, *clips[said[task["id"]]]) for task in listed(app / "play" / "tasks.jsonl") if said.get(task["id"]) in clips)
 

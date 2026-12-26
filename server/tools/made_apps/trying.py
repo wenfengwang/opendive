@@ -20,9 +20,18 @@ FATAL = {"start", "error", "state", "forbidden", "typing", "handler", "modal", "
 FEW, LEFT, ROUNDS = 1, 2, 3
 ENOUGH, FEWEST, ASKED = 8, 6, 2
 TASKS = 10
+SMALL = 48
 SPARE = 22
 SOUND = {"styled": "yes", "arranged": "yes", "sizes": "yes", "overlap": "no"}
 VERDICT = {"type": "object", "required": ["worst", *SOUND], "additionalProperties": False, "properties": {"worst": {"type": "string", "maxLength": 200}} | {name: {"enum": ["yes", "no"]} for name in SOUND}}
+
+
+def rare(task: Row, screen: list[float]) -> bool:
+    """Whether a task needs what sessions seldom have: scrolling, a double click, or a small control, which mostly has a picture and no words."""
+    def small(box: list[int]) -> bool:
+        return all((box[side + 2] - box[side]) * screen[side] / 1000 <= SMALL for side in (0, 1))
+
+    return any(line["kind"] == "scroll" or line.get("count") == 2 or line["kind"] == "click" and small(line["box"]) for line in task["log"])
 
 
 class Trying:
@@ -115,4 +124,4 @@ class Trying:
         tasks = [json.loads(line) for line in (out / "tasks.jsonl").read_text(encoding="utf-8").splitlines()] if (out / "tasks.jsonl").exists() else []
         if len(tasks) < TASKS:
             return {"played": played, "next": "dropped", "why": f"only {len(tasks)} tasks could be played: {played}"}
-        return {"played": played, "next": "say", "tasks": [{key: task[key] for key in ("id", "asked", "same", "others", "typed", "screen", "inputs")} for task in tasks]}
+        return {"played": played, "next": "say", "tasks": [{key: task[key] for key in ("id", "asked", "same", "others", "typed", "screen", "inputs")} | {"rare": rare(task, row["design"]["screen"])} for task in tasks]}
