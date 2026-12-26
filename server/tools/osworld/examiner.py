@@ -132,7 +132,8 @@ class Examiner:
 
     def score(self, impossible: bool) -> float:
         self.environment.action_history = ["FAIL" if impossible else "DONE"]
-        return float(self.environment.evaluate())
+        # OSWorld's comparison of two recordings gives 0.9999999999922895 for the right one.
+        return round(float(self.environment.evaluate()), 6)
 
 
 def wait_for_server(port: int) -> None:

@@ -41,6 +41,11 @@ def test_a_task_is_asked_for_in_every_language_that_has_a_request(tmp_path, monk
     assert found["libreoffice_calc-0002_zh"].spec["id"] == "0002-b"
 
 
+def test_a_task_says_whether_it_needs_an_application_that_no_training_desktop_has(tmp_path):
+    for app, unseen in (("chrome", False), ("vscode", True)):
+        assert tasks.every(copies(tmp_path / app, "0001-a", related_apps=["os", app]))["libreoffice_calc-0001"].unseen is unseen
+
+
 def test_downloads_come_from_the_copy(tmp_path, monkeypatch):
     here = f"{examiner.HUB}/main/"
     monkeypatch.setitem(examiner.COPIES, here, tmp_path)
@@ -101,7 +106,7 @@ def test_the_user_does_what_osworld_does_as_the_administrator():
 @needs_copies
 def test_an_untouched_task_fails_and_a_known_answer_passes(tmp_path):
     every = tasks.every(tasks.Copies(*map(Path, COPIES)))
-    for name in ("libreoffice_calc-6e99a1ad", "libreoffice_calc-2bd59342"):
+    for name in ("libreoffice_calc-6e99a1ad", "libreoffice_calc-2bd59342", "multi_apps-7f35355e"):
         row = prove(every[name], tmp_path)
         assert (row["untouched"], row["answered"]) == (0, 1)
 
