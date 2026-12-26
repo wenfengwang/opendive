@@ -93,7 +93,8 @@ With `turns` the user speaks again while the request is being carried out, or ri
 
 - The line comes after a random number of actions that had an effect, from none at all to the last one. A program works out what is still wanted then.
 - `then(row, 1)` in [`tasks.py`](tools/task_maker/tasks.py) is the task from the end of the line on, for `build` like any other. What nobody wants any more has to be put back, unless the user has said that it can stay.
-- `went_on` finds everything that was still done for the old wish later than one second after the line. `ignored` finds tasks that a model could pass without hearing the line; those are dropped.
+- `exam(row, worlds)` in [`exam.py`](tools/task_maker/exam.py) is such a task for a model that works in real time, and `judge` says from the log of its episode whether it followed. The second line comes once the model has done as much as the reference had by then, or when whoever runs it gives up waiting. In an exam a line has the field `clear`, its beginning up to the word that tells that the old wish changes. Going on with the old wish counts from one second after that word.
+- `went_on` finds everything that was still done for the old wish later than one second after that. `ignored` finds tasks that a model could pass without hearing the line; those are dropped.
 - The second model hears both sentences and has to end up with the same changes. If something is done already and the whole request is called off, the line has to say what becomes of it.
 - Left out are the combinations of a page, an interruption and a new wish that our own tests with interruptions have, and lines that would have to take back what our practice and test tasks are about, such as deleting a saved event.
 
