@@ -24,7 +24,6 @@ from sglang_omni.config import EngineArgs
 from sglang_omni.models.minicpm_o import native_stages
 from sglang_omni.models.minicpm_o.components import sglang_thinker
 from sglang_omni.models.minicpm_o.components.streaming_perception import MiniCPMOPerceptionState, PreparedImageFeatures
-from sglang_omni.models.minicpm_o.duplex_sampler import filter_top_k_top_p
 from sglang_omni.models.minicpm_o.engine_builder import MiniCPMOThinkerEngineBuilder, check_window_kv_cache
 from sglang_omni.models.minicpm_o.native_config import MiniCPMODuplexPipelineConfig, MiniCPMODuplexWindow, stages
 from sglang_omni.models.minicpm_o.native_thinker_model_runner import MiniCPMOThinkerModelRunner
@@ -40,7 +39,7 @@ from .base import use_resampler
 from .format import (
     AUDIO_SLOT, UNIT, UNIT_END, VIEW_POSITIONS, VIEW_SLOT, Action, Codec, ContextFull, History, Result, Settings, Span, Unit, Writer, action_to_json,
 )
-from .realtime import Feed, drop_oldest, unread, within_point
+from .realtime import Feed, drop_oldest, is_drawn, unread
 from .screens import Memory, Tiler
 
 ENGINE = "0.3.0"
@@ -267,7 +266,7 @@ class Adapter(ThinkerAdapter):
         if list(request_data.req.output_ids) != feed.fed:
             raise RuntimeError("the decoder did not go on from the tokens it was given")
         state.history.generated(feed.writer.ids)
-        yield self._message(request_data, ids=feed.writer.ids, picked=feed.picked, problem=feed.writer.problem)
+        yield self._message(request_data, ids=feed.writer.ids, picked=feed.picked, problem=feed.writer.problem, odds=[odd.item() for odd in feed.odds])
 
     def _message(self, request_data: DuplexUnitRequestData, **told: Any) -> TimedChunk:
         return TimedChunk("text", 0, 0, request_data.unit_index, told)
@@ -289,9 +288,11 @@ def pick(scores: torch.Tensor, requests: list[Any]) -> list[int]:
         how = state.sampling
         if isinstance(request.data, Part):
             tokens[row] = request.data.last
-        elif how and not within_point(state.history.codec.text(state.feed.fed)):
-            kept = filter_top_k_top_p(scores[row:row + 1] / how["temperature"], top_k=how["top_k"], top_p=how["top_p"])
-            tokens[row] = torch.multinomial(kept.softmax(-1), 1, generator=state.random)
+        elif how:
+            odds = (scores[row] / how["temperature"]).log_softmax(-1)
+            if is_drawn(state.history.codec.text(state.feed.fed), how["digits"]):
+                tokens[row] = torch.multinomial(odds.exp(), 1, generator=state.random)
+            state.feed.odds.append(odds[tokens[row]])
     return tokens.tolist()
 
 
