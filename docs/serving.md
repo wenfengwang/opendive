@@ -127,7 +127,7 @@ A model that works in LibreOffice acts more often. In 113 OSWorld tasks on real 
 
 For the playback we took 84 of these runs, with their screens, results and answers in the same seconds. Each session went on for six minutes, as long as a task may take, and filled its context up to five times.
 
-**Four sessions are too close to the limit.** The two late answers came from a fault that is gone: one session had not read ahead when its context was full, and the others had to wait. But the longest of the other answers still took 963 ms. A drag or a double click has 19 to 28 tokens, and it takes about a second when several sessions write one at once. In a simulation from the recorded times, 54 of 100 runs of ten minutes with four sessions had no late answer, and 98 of 100 with three. Its error is 4 to 8 ms at the median, and up to 48 ms for the longest answer of a run.
+**Four sessions are too close to the limit.** The two late answers came from a fault in reading ahead, which is gone. But the longest of the other answers still took 963 ms. A drag or a double click has 19 to 28 tokens, and it takes about a second when several sessions write one at once. In a simulation from the recorded times, 54 of 100 runs of ten minutes with four sessions had no late answer, and 98 of 100 with three. Its error is 4 to 8 ms at the median, and up to 48 ms for the longest answer of a run.
 
 ### When the context is full
 
