@@ -12,7 +12,7 @@ from voices.audio import RATE, read_wav, write_wav
 from voices.request import parse
 
 from realtime_cost.__main__ import main, reference
-from realtime_cost.nearby import join, requests, talks
+from realtime_cost.nearby import cut, join, requests, talks
 from realtime_cost.noise import alone, background, kind, listed, scenes
 
 LOW, HIGH = 500, 1500
@@ -51,6 +51,14 @@ def test_two_people_take_turns_without_long_breaks(clips):
     assert re.sub(r"(.)\1*", r"\1", re.sub(r"[.B]", "", said)) == "LH" * 4
     assert max(map(len, re.findall(r"\.+", said)), default=0) * 0.02 <= 1.2
     assert np.array_equal(join("Chat_zh_1", clips), join("Chat_zh_1", clips))
+
+
+def test_long_pauses_inside_a_sentence_get_shorter():
+    words, sound = [{"t": 1.0, "end": 1.4}, {"t": 1.5, "end": 2.0}, {"t": 3.0, "end": 3.5}], np.zeros(5 * RATE, np.float32)
+    for word in words:
+        sound[round(word["t"] * RATE) : round(word["end"] * RATE)] = 0.1
+    parts = re.findall(r"1+|0+", "".join("1" if loud else "0" for loud in abs(cut(sound, words)[::160]) > 0))
+    assert [len(part) / 100 for part in parts] == pytest.approx([0.05, 0.4, 0.1, 0.5, 0.3, 0.5, 0.1], abs=0.011)
 
 
 def test_on_the_phone_somebody_stops_to_listen(clips):

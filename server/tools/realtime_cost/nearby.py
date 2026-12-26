@@ -7,6 +7,7 @@ import json
 import random
 from collections.abc import Iterator, Mapping, Sequence
 from functools import cache
+from itertools import batched, pairwise
 from pathlib import Path
 from typing import Any
 
@@ -18,6 +19,7 @@ NEAREST_METRES = (1.5, 3.0)
 BETWEEN_TURNS, OVERLAP, LONGEST_BREAK = (0.2, 0.3), 0.3, 1.0
 LISTENS_SECONDS = (1.0, 3.0)
 BEFORE, AFTER, FADE = 0.05, 0.1, 0.01
+PAUSE, SHORTER = 0.2, 0.3
 
 
 @cache
@@ -34,12 +36,18 @@ def requests() -> Iterator[dict[str, Any]]:
 
 
 def cut(sound: np.ndarray, words: Sequence[Mapping[str, Any]]) -> np.ndarray:
-    """The sentence without the quiet before and after it."""
-    said = sound[max(0, round((words[0]["t"] - BEFORE) * RATE)) : round((words[-1]["end"] + AFTER) * RATE)].copy()
-    n = round(FADE * RATE)
-    said[:n] *= np.linspace(0, 1, n)
-    said[-n:] *= np.linspace(1, 0, n)
-    return to_level(said, SPEECH_DBFS)
+    """The sentence without the quiet before and after it, and with shorter pauses. These voices stop at every comma, and people who talk to each other rarely do."""
+    edges = [max(0.0, words[0]["t"] - BEFORE)]
+    for one, other in pairwise(words):
+        pause = other["t"] - one["end"]
+        if pause > PAUSE:
+            edges += [one["end"] + pause * SHORTER / 2, other["t"] - pause * SHORTER / 2]
+    edges.append(words[-1]["end"] + AFTER)
+    pieces, n = [sound[round(start * RATE) : round(end * RATE)].copy() for start, end in batched(edges, 2)], round(FADE * RATE)
+    for piece in pieces:
+        piece[:n] *= np.linspace(0, 1, n)
+        piece[-n:] *= np.linspace(1, 0, n)
+    return to_level(np.concatenate(pieces), SPEECH_DBFS)
 
 
 def join(name: str, clips: Path) -> np.ndarray:
