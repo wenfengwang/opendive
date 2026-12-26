@@ -31,6 +31,7 @@ WHERE = set(
 )
 NEXT = {"and", "before", "but", "so", "then", "until", "when", "while"}
 HALVES = {"am", "pm", "a.m", "p.m"}
+PARTS = re.compile(r"\d+(?:[.,:]\d+)+|[a-z0-9]+")
 CLOCK = re.compile(r"\b\d{1,2}:\d\d\b|\b\d{1,2} ?[ap]\.?m\b", re.I)
 TYPED = re.compile(r'(?:type|enter)\b.*?["“](.+)["”]', re.I | re.S)
 SELECTS = re.compile(r"(?:drag (?:to select|from|across|over)|(?:double-|triple-)?click .* to select|drag .* to select|select the)\b", re.I)
@@ -42,6 +43,11 @@ PLACES = {
 
 def plain(word: dict[str, Any]) -> str:
     return word["text"].lower().strip(".,;:!?\"'")
+
+
+def parts(text: str) -> set[str]:
+    """The words and numbers in a text, without an s at the end."""
+    return {part.rstrip("s") for part in PARTS.findall(text.lower())} - {""}
 
 
 def is_verb(words: list[dict[str, Any]], place: int) -> bool:
@@ -107,12 +113,34 @@ def typed(text: str, words: list[dict[str, Any]], place: int) -> int:
     return max([place, *(first[part] for part in own & first.keys())])
 
 
+def named(text: str, words: list[dict[str, Any]], place: int) -> int:
+    """The last word of the step's own name if the user is in the middle of it, such as "projects" after "go to recent" for "click Recent projects".
+
+    If they have said a word of it, a new phrase such as "from Dana" only counts for a number, such as "to 30" after "Set the volume"."""
+    own = parts(text) - {verb.rstrip("s") for verb in VERBS} | {part.lower() for part in re.findall(r"\s([A-Z][a-z]+)", text)}
+    own -= LEADING | AFTER | WHERE
+    found = [own & parts(word["text"]) for word in words]
+    at, others, said, over = place + 1, 0, bool(found[place]), False
+    while at < len(words) and others < 2 and words[at]["t"] - words[at - 1]["end"] < PAUSE and plain(words[at]) not in NEXT:
+        if found[at] and (not over or any(part[0].isdigit() for part in found[at])):
+            place, others, said, over = at, 0, True, False
+        elif plain(words[at]) in VERBS:
+            break
+        elif plain(words[at]) in AFTER | WHERE and plain(words[at]) != "of":
+            over = said
+        elif plain(words[at]) not in LEADING:
+            others += 1
+        at += 1
+    return place
+
+
 def settled(text: str, words: list[dict[str, Any]], place: int) -> tuple[int, int]:
     """The word at which the user has said what this step is about, and the one at which they have also said where something goes."""
     place = typed(text, words, place)
     known = first_name(words, place) if only_a_verb(words, place) else place
     if SELECTS.match(text) and not selected(text, words, known):
         known = place_said(words, known)
+    known = named(text, words, known)
     return known, decided(text, words, known)
 
 

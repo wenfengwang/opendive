@@ -184,6 +184,15 @@ def test_a_text_to_type_waits_for_its_last_word():
     assert when("Search for Rome and copy it", ('type "Rome"', 2)) == ["Rome"]
 
 
+def test_a_step_waits_for_the_rest_of_its_name():
+    assert when("Go to recent projects and open one", ("click Recent projects", 2)) == ["projects"]
+    assert when("Create a folder on the desktop then close it", ("click an empty part of the desktop", 2)) == ["desktop"]
+    assert when("Make sure it does not rotate with it", ("uncheck Rotate with shape", 4)) == ["rotate"]
+    assert when("Set the volume to 30 percent and play it", ("set the volume to 30 percent", 2)) == ["percent"]
+    assert when("Delete the mail from Dana about the rent", ("tick the mail about rent from Dana", 4)) == ["Dana"]
+    assert when("Open the green lamp add it to the lamp list", ("open the page of the lamp list", 3)) == ["lamp"]
+
+
 def test_a_time_waits_for_morning_or_evening():
     text = "Add a break from ten to ten thirty PM"
     assert when(text, ("open the start time?", 4), ("choose the time 22:00", 4), ("choose the time 22:30", 7)) == ["ten", "PM", "PM"]
