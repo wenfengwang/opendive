@@ -36,7 +36,7 @@ class Model:
         choice = json.loads(text)["choices"][0]
         if choice["finish_reason"] != "stop":
             raise Unfinished(choice["finish_reason"])
-        return json.loads(choice["message"]["content"])
+        return json.loads(choice["message"]["content"], strict=False)
 
 
 def text(longest: int = 0, shortest: int = 0) -> dict[str, Any]:
