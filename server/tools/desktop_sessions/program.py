@@ -34,6 +34,7 @@ from urllib.parse import parse_qs
 import numpy as np
 from closed_loop import tasks
 from closed_loop.tasks import Obs
+from closed_loop.tasks_world.calendar import monday
 from desktops.episode import Session, lines, said
 from PIL import Image
 from sd_server.native.format import MODIFIERS, SCROLL_PIXELS_PER_TICK, Action, Click, Codec, Drag, Hover, Press, Reply, Result, Scroll, Status, TypeText, to_commands, to_grid
@@ -59,16 +60,19 @@ MISS_PIXELS = (6, 10, 14)
 # wrong and changed only this share of the screen.
 WAITS, LITTLE = {1: 2, 2: 6, 3: 2}, 0.05
 # The chance that a slip happens at a click where it can, and the largest element that may light up under the pointer.
-SLIP_NOW, LARGEST = 0.7, 0.25
+SLIP_NOW, LARGEST = 0.4, 0.25
 LAST_WAY = 0.3
 MOST_TRIES = 4
 # Elements that a wrong click can hit without changing any data: it ticks or selects something, puts the cursor into a field, or opens a small menu.
 HARMLESS = re.compile(r"mail\.(cb_.+|search|selmenu|more|tb_label|m_more)|calendar\.(view_btn|ev_.+|search_btn)|chat\.(composer|search|emoji_btn)|"
                       r"shop\.(search|sort_btn|qty_btn)|sheet\.(c_.+|col_.+|row_.+|fx|namebox|menu_.+)|settings\.search")
 NEAREST = 6
-# Things of which there are many. A click on another one of them shows or selects it and changes nothing.
-ALIKE = re.compile(r"(calendar\.ev|calendar\.slot|chat\.conv_(?:ch|dm)|mail\.row|sheet\.c|sheet\.tab(?!_menu_)|os\.app)_.+")
+# Things of which there are many. A click on another one of them can be put right: it shows or selects it, or sets what the task is about to another value.
+ALIKE = re.compile(r"(calendar\.(?:ev|slot|dp|mini|st|et)|chat\.conv_(?:ch|dm)|mail\.(?:row|cb)|shop\.title|sheet\.c|sheet\.tab(?!_menu_)|settings\.\w+_tick|os\.app)_(?!next$|prev$).+")
+# What a trained model often clicks instead of these: "close" instead of "edit", and the buttons at the other end of the bar.
+MIXED_UP = {"calendar.pop_edit": ("calendar.pop_close",), "calendar.view_btn": ("calendar.today", "calendar.prev", "calendar.next")}
 CLOSEST = 3
+GRID = "calendar.grid"
 Slip = Literal["missed", "ignored", "wrong", "alike"]
 Point = tuple[float, float]
 HAN = "\u3400-\u9fff"
@@ -185,9 +189,11 @@ def stray(name: str, ways: Sequence[tasks.Action], obs: Obs, rng: random.Random)
 
 
 def lookalike(name: str, obs: Obs, rng: random.Random) -> str | None:
-    """What is easily taken for this: a meeting with the same name, at the same time on another day or next to it, or one of the closest things of the same kind. For the button that edits a meeting it is the one that closes it."""
-    if name == "calendar.pop_edit":
-        return "calendar.pop_close"
+    """What is easily taken for this: a meeting with the same name, at the same time on another day or next to it, or one of the closest things of the same kind. On a slider it is one of the two closest values.
+    Instead of scrolling the calendar to an hour, it is one that is on the screen."""
+    if name in MIXED_UP or name == GRID:
+        others = MIXED_UP.get(name) or [other for other in obs.rects if other.startswith("calendar.slot_") and under(middle(obs.rects[other]), obs) == other]
+        return rng.choice([other for other in others if other in obs.rects] or [None])
     kind, state = ALIKE.fullmatch(name), obs.state
     if not kind:
         return None
@@ -206,7 +212,9 @@ def lookalike(name: str, obs: Obs, rng: random.Random) -> str | None:
         cells = state["sheet"]["cells"][state["sheet"]["sheet"]]
         others = [other for ref in cells if (other := f"sheet.c_{ref}") in others and ref[0] == name[len("sheet.c_")] and ref[1:] != "1"]
         others.sort(key=lambda other: abs(middle(obs.rects[other])[1] - y))
-    return rng.choice(others[:CLOSEST]) if others else None
+    if kind[1] == "calendar.mini":
+        others = [other for other in others if monday(other[-10:]) != monday(name[-10:])]
+    return rng.choice(others[: 2 if kind[1].endswith("_tick") else CLOSEST]) if others else None
 
 
 def press(keys: str) -> Press:
@@ -221,8 +229,8 @@ class Program:
     Changing between them for no reason would lead back and forth.
     """
 
-    def __init__(self, session: Session, codec: Codec, rng: random.Random, pointer: Point, slips: Sequence[Slip] = (), stir: bool = False):
-        self.session, self.codec, self.settings, self.rng, self.pointer, self.slips, self.stir = session, codec, codec.settings, rng, pointer, [*slips], stir
+    def __init__(self, session: Session, codec: Codec, rng: random.Random, pointer: Point, slips: Sequence[Slip] = (), stir: bool = False, at: str = ".+"):
+        self.session, self.codec, self.settings, self.rng, self.pointer, self.slips, self.stir, self.at = session, codec, codec.settings, rng, pointer, [*slips], stir, at
         self.choice = -1 if rng.random() < LAST_WAY else 0
         self.notes: dict[int, dict[str, Any]] = {}
 
@@ -410,7 +418,8 @@ class Program:
                 name, click = around(name, obs), False
             at = middle(obs.rects[name])
             note = {"target": name, "box": [to_grid(value, side) for value, side in zip(obs.rects[name], SCREEN * 2)]}
-            slips = self.slips if click and not self.failed and self.rng.random() < SLIP_NOW else []
+            fitting = [slip for slip in self.slips if click or slip == "alike" and name == GRID] if re.fullmatch(self.at, name) else []
+            slips = fitting if fitting and not self.failed and self.rng.random() < SLIP_NOW else []
             for slip in self.rng.sample(slips, len(slips)):
                 if slip == "missed" and (miss := beside(name, obs.rects, self.rng)):
                     self.tried, at = [], miss
@@ -418,7 +427,7 @@ class Program:
                     self.tried, at, wanted = [], middle(obs.rects[other]), tasks.Click((other,))
                     note["hit"] = other
                 elif slip == "alike" and (other := lookalike(name, obs, self.rng)):
-                    self.tried, at, wanted = [], middle(obs.rects[other]), tasks.Click((other,), wanted.count)
+                    self.tried, at, wanted, click = [], middle(obs.rects[other]), tasks.Click((other,), wanted.count if click else 1), True
                     note["hit"] = other
                 elif slip != "ignored" or len({aim(way, obs) for way in ways if isinstance(way, tasks.Click)}) < 2:
                     continue
