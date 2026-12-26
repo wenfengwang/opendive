@@ -35,10 +35,13 @@ SORTS = {
 }
 TOLD = {"event_new": "event from a message", "cell": "number from a message", "cart": "product from a message"}
 # How many of a hundred tasks stay in one application, with one change and with several.
-PLACES = {"across": (0, 30), "calendar": (7, 13), "sheet": (4, 16), "chat": (6, 6), "mail": (2, 4), "settings": (4, 2), "shop": (2, 2), "photos": (1, 1)}
-SIZES = {False: {2: 45, 3: 32, 4: 23}, True: {2: 15, 3: 40, 4: 45}}
-# These came up least in the tasks before, and were done worst.
-WEAK = {"days shown", "slider", "list of a setting", "event added", "whole day added", "several mails moved", "several mails labelled", "all mails of a list moved", "mail folder opened", "sheet opened", "page of the settings opened", "page of the shop opened", "album opened"}
+PLACES = {"across": (0, 39), "calendar": (6, 11), "sheet": (4, 13), "chat": (4, 6), "mail": (1, 3), "settings": (3, 6), "shop": (1, 2), "photos": (0, 1)}
+SIZES = {False: {2: 45, 3: 32, 4: 23}, True: {2: 10, 3: 35, 4: 55}}
+# How much more often some sorts come up: they came up least in the tasks before, and were done worst.
+WEIGHTS = {"slider": 30, "days shown": 10, "event added": 6, "whole day added": 5, "calendar hidden": 7, "list of a setting": 3, "several mails moved": 3, "several mails labelled": 3, "all mails of a list moved": 3,
+           "mail folder opened": 3, "page of the settings opened": 3, "page of the shop opened": 3, "album opened": 3, "cell": 3}
+# The same for what is chosen among changes of one sort, and for the way to do them.
+CHOICES, WAYS = {"holidays": 10}, {("calendar_to", "small month"): 3, ("event_new", "button"): 2}
 LINKED, REFERS, NEAR, LEAST = 0.7, 0.6, 0.4, 8
 # How many changes are looked at to find one to a thing that is easily taken for another.
 ALIKE = 5
@@ -70,6 +73,10 @@ def sort(w: World, c: Row) -> str:
         case "setting":
             return {"slider": "slider", "menu": "list of a setting"}.get(w.controls[a["name"]].how, "switch")
     return SORTS[op]
+
+
+def weight(name: str) -> float:
+    return WEIGHTS.get(name, 1) * (2 if name in ABOUT else 1)
 
 
 def pair(a: str, b: str) -> Pair:
@@ -117,14 +124,14 @@ def things(w: World, c: Row) -> set[str]:
 
 
 class Even(Picker):
-    """Takes every way to do the same thing about equally often, over all sets of contents."""
+    """Takes every way to do the same thing about equally often, or by its weight, over all sets of contents."""
 
     def __init__(self, w: World, seed: int, taken: Counter[tuple[str, str]]):
         super().__init__(w, seed)
         self.taken = taken
 
     def way(self, op: str, routes: list[str]) -> str:
-        route = min(dict.fromkeys(routes), key=lambda r: (self.taken[op, r], self.rng.random()))
+        route = min(dict.fromkeys(routes), key=lambda r: (self.taken[op, r] / WAYS.get((op, r), 1), self.rng.random()))
         self.taken[op, route] += 1
         return route
 
@@ -138,12 +145,12 @@ class Stock:
 
     @cached_property
     def by(self) -> dict[str, dict[str, list[Row]]]:
-        """{sort: {group: changes}}. A setting is a group, so that one with many values is not picked more often."""
+        """{sort: {group: changes}}. A setting or a calendar is a group, so that one with many values is not picked more often."""
         out: dict[str, dict[str, list[Row]]] = {}
         changes = [{"op": name, "args": args} for name in OPS for args in self.picker.choices[name]] + self.picker.told()
         for c in changes:
             if not kinds(OPERATIONS[c["op"]].goal(self.w, **c["args"])) & self.picker.held.keys():
-                group = c["args"]["name"] if c["op"] == "setting" else json.dumps(c, sort_keys=True)
+                group = c["args"].get({"setting": "name", "calendar_shown": "calendar"}.get(c["op"], "")) or json.dumps(c, sort_keys=True)
                 out.setdefault(sort(self.w, c), {}).setdefault(group, []).append(c)
         return out
 
@@ -167,9 +174,9 @@ class Stock:
 
     def pick(self, name: str, others: list[Row], linked: bool = False) -> Row | None:
         """A change of this sort that goes together with the others, rather one to a thing that is easily taken for another one."""
-        near, simple = [c for other in others for c in self.related(name, other)] if linked else [], []
+        near, simple, groups = [c for other in others for c in self.related(name, other)] if linked else [], [], [*self.by[name]]
         for _ in range(8):
-            c = self.rng.choice(near or self.by[name][self.rng.choice([*self.by[name]])])
+            c = self.rng.choice(near or self.by[name][self.rng.choices(groups, [CHOICES.get(g, 1) for g in groups])[0]])
             if self.picker.agree(others, c) and merged(self.w, [*others, c]) is not None and (c := self.picker.routed(c)):
                 simple.append(c)
                 if "like" in c or len(simple) == ALIKE:
@@ -190,7 +197,7 @@ class Stock:
         while len(changes) < size:
             there = [sort(w, c) for c in changes]
             fits = [n for n in self.by if self.app(n) in apps and not (self.look(n) and any(map(self.look, there))) and n not in TOLD.values() and all(free(pair(n, t)) for t in there)]
-            fits.sort(key=lambda n: sum(have[pair(n, t)] for t in there) / len(there) + 4 * rng.random())
+            fits.sort(key=lambda n: (-sum(have[pair(n, t)] < LEAST for t in there), (sum(have[pair(n, t)] for t in there) + rng.random()) / weight(n)))
             more = next((c for n in fits[:4] if (c := self.pick(n, changes, rng.random() < LINKED))), None)
             if more is None:
                 return None
@@ -237,9 +244,9 @@ def plan(stocks: list[Stock], left: Counter[Order], wanted: dict[Pair, str], fre
     """The tasks that are left to make, always for the pair, or for the sort, that has come up least so far."""
     rng, rows, have, seen = random.Random(seed), [], have.copy(), Counter[str]()
     by = {s.w.name: s.w for s in stocks}
-    # Once every pair is in enough tasks, those with a thing that has to be found among others come more often.
-    rare = lambda p: (min(have[p], LEAST) + max(0, have[p] - LEAST) / (4 if ABOUT & {*p} else 1), rng.random())
-    seldom = lambda n: (seen[n] + rng.random()) / ((3 if n in WEAK else 1) * (2 if n in ABOUT else 1))
+    # The weights count once every pair is in enough tasks.
+    rare = lambda p: (min(have[p], LEAST) + max(0, have[p] - LEAST) / (weight(p[0]) + weight(p[1])), rng.random())
+    seldom = lambda n: (seen[n] + rng.random()) / weight(n)
     todo = [o for o, n in left.items() for _ in range(n)]
     rng.shuffle(todo)
     for where, many, lang in sorted(todo, key=lambda o: not o[1]):
@@ -292,18 +299,19 @@ def read_pairs(path: Path | None) -> set[Pair]:
 
 
 def make(folder: Path, out: Path, count: int, rounds: int, only: list[str], apart: set[Pair], exam: bool, used: list[Path], writer: Model, reader: Model, at_once: int, seed: int) -> None:
-    worlds = {p.parent.name: World(p.parent) for p in sorted(folder.glob("*/world.json")) if not only or p.parent.name in only}
-    taken = Counter[tuple[str, str]]()
-    stocks = [Stock(w, seed, taken) for w in worlds.values()]
+    worlds = {p.parent.name: World(p.parent) for p in sorted(folder.glob("*/world.json"))}
+    taken, have, got = Counter[tuple[str, str]](), Counter[Pair](), Counter[Order]()
+    stocks = [Stock(w, seed, taken) for w in worlds.values() if not only or w.name in only]
     by = {s.w.name: s for s in stocks}
     for row in (json.loads(line) for p in used for line in p.read_text(encoding="utf-8").splitlines()):
+        if row["contents"] in worlds:
+            have.update(pairs(worlds[row["contents"]], row["changes"]))
         if row["contents"] in by:
             by[row["contents"]].picker.used.add(json.dumps(row["goal"], sort_keys=True))
     random.Random(seed).shuffle(stocks)
     wanted = {p: here for p, here in possible(stocks).items() if (p in apart) == exam}
-    langs = sorted({w.lang for w in worlds.values()})
+    langs = sorted({s.w.lang for s in stocks})
     target = Counter({(here, True, lang): n for (here, lang), n in Counter((here, lang) for here in wanted.values() for lang in langs).items()}) if exam else orders(count, langs)
-    have, got = Counter[Pair](), Counter[Order]()
     for number in range(rounds):
         # What is not understood is made up for in the next round.
         left = Counter({o: round((n - got[o]) * (1 if number == 0 else 1.5)) for o, n in target.items()})

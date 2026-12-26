@@ -120,7 +120,7 @@ class Doubler(Maker):
             timeless = lambda t: not RELATIVE.search(plain(t, lang, 40, "title")) and not re.search(r"\d", t) and tok(t) not in {tok(x) for x in there}
             n["days"] = [*dict.fromkeys(t.strip() for t in n["days"] if timeless(t))][:4]
             if not near(n["one"], n["other"], lang) or tok(n["one"]) == tok(n["other"]):
-                raise Bad(f"{n['one']!r} and {n['other']!r} differ in more than one word")
+                raise Bad(f"{n['one']!r} and {n['other']!r} have to be the same but for one word: write the first one again as the other one, with another word in place of one of its words")
             if not timeless(n["one"]) or not timeless(n["other"]) or len(n["days"]) < 2:
                 raise Bad(f"a day, a digit or something that is in the calendar already: {n['one']}, {n['other']}, {n['days']}")
             plain(n["share"], lang, 16, "head")
@@ -179,7 +179,7 @@ class Doubler(Maker):
         pairs = [r for r, label in zip(tables[0][1], names["rows"]) if label] or [2]
         r, head = pairs[0], rng.choice("BCD")
         numbers = [{"label": first["cells"][f"A{i}"], "period": first["cells"][f"{head}1"], "value": str(round(float(first["cells"][f"{head}{i}"]) * rng.uniform(0.7, 1.4) + rng.randint(1, 9))), "cell": f"{head}{i}", "sheet": first["name"], "by": by["id"]} for i in (r, r + 1)]
-        by, mailer, *_ = teller("private", "outside")
+        by, mailer, *_ = teller("private", "outside") + [p for p in teller("work") if p["id"] != by["id"]]
         spots: list[World] = []
         for title in (more["one"].strip(), more["other"].strip()):
             date, start = next((d, s) for d, s in ((self.date(rng.randint(1, 9)), 30 * rng.randint(18, 38)) for _ in range(200)) if self.free(d, s, 60) and all(d != x["date"] for x in spots))
@@ -214,8 +214,10 @@ class Doubler(Maker):
         def alike(m: World) -> Any:
             def check(new: World) -> None:
                 a, b = words(new["subject"], lang), words(m["subject"], lang)
-                if a <= b or b <= a or not (near(new["subject"], m["subject"], lang) or 2 * len(a & b) > min(len(a), len(b))):
-                    raise Bad(f"the subject {new['subject']!r} is not nearly the same as {m['subject']!r}")
+                if a <= b or b <= a:
+                    raise Bad(f"the subject {new['subject']!r} says the same as {m['subject']!r}: put another word in place of one of its words")
+                if not near(new["subject"], m["subject"], lang) and 2 * len(a & b) <= min(len(a), len(b)):
+                    raise Bad(f"the subject {new['subject']!r} is not nearly the same as {m['subject']!r}: keep all of its words but one")
             return check
 
         slots = [{"from": m["from"], "what": self.say["twin"].format(subject=m["subject"], body=" ".join(m["body"].split())[:300], first=cast["people"][0]["first"]), "folder": "inbox", "check": alike(m), "labels": m["labels"],

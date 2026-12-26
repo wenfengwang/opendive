@@ -1319,7 +1319,7 @@ class Setting(Operation):
         for name, c in w.controls.items():
             if not w.reachable(name):
                 continue
-            values = [v for v in c.values if v != w.setting(name) and (c.how != "slider" or abs(v - w.setting(name)) >= 20)]
+            values = [v for v in c.values if v != w.setting(name) and (c.how != "slider" or v and abs(v - w.setting(name)) >= 20)]
             out += [{"name": name, "value": str(v)} for v in values]
         return out
 

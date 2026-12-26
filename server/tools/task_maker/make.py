@@ -90,7 +90,8 @@ class Picker:
         about = self.w.about
         options = [{"op": "event_new", "args": {k: e[k] for k in ("title", "date", "start", "end")}, "read": e["told"]} for e in about["new_events"]]
         options += [{"op": "cell", "args": {k: n[k] for k in ("sheet", "cell", "value")}, "read": n["told"]} for n in (about["number"], *about.get("numbers", []))]
-        return options + [{"op": "cart", "args": {"product": b["product"], "color": "", "size": 0, "count": b["n"]}, "read": b["told"]} for b in (about["buy"], *about.get("buys", []))]
+        there = {*self.w.cart, *self.w.saved, self.w.deal}
+        return options + [{"op": "cart", "args": {"product": b["product"], "color": "", "size": 0, "count": b["n"]}, "read": b["told"]} for b in (about["buy"], *about.get("buys", [])) if b["product"] not in there]
 
     def routed(self, change: Row) -> Row | None:
         """With one way to do it, and with what tells each thing from all others, or None if nothing does. `like` has the things it is easily taken for."""
@@ -192,6 +193,9 @@ class Picker:
             query["calview"] = rng.choice(CALENDARS)
         elif not near:
             query |= {"settings": {"setpage": rng.choice(PAGES)}, "chat": {"chatopen": rng.choice([*w.convs])}, "sheet": {"sheettab": rng.randrange(2)}, "calendar": {"calview": rng.choice(CALENDARS)}}.get(app, {})
+        if query.get("calview") == "month" and any(OPERATIONS[c["op"]].app == "calendar" and c["route"].startswith("search") for c in changes):
+            # What is found there scrolls the page so far that its bar cannot be reached any more.
+            query["calview"] = "week"
         if any(c["op"] == "shop_page" and c["args"]["page"] == "home" for c in changes):
             query["shoppage"] = rng.choice(["cart", "orders", "deals"])
         shopping = any(OPERATIONS[c["op"]].app == "shop" for c in changes)
