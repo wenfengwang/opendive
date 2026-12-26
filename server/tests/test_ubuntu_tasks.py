@@ -453,6 +453,8 @@ def test_slips_that_the_reading_model_lets_pass_are_refused():
     assert "two tables" in make.slip(table, known, "put a small table after the first paragraph and merge the first two cells of row four of that table")
     assert not make.slip(table, known, "put a small table after the first paragraph, and merge monday and tuesday in the schedule")
     assert make.slip(text, known, "make it bold, in a casual tone")
+    assert all("numbers" in make.slip(text, known, said) for said in ("把这些字加粗，数字要写成中文大写", "用中文数字算一下有几个", "make it bold and put the numbers in words"))
+    assert not make.slip(text, known, "切换数字锁定或大写锁定的时候给个提示音") and not make.slip(text, known, "把数字那一列里的字加粗")
     picture = {"app": "simpress", "goal": {"file": "a.pptx"}, "changes": [{"function": "InsertGraphic", "place": {"kind": "slide", "at": [{"slide": 1}]}}]}
     assert make.slip(picture, known, "replace the picture there with the red boat") and make.slip(picture, known, "put the red boat there") == ""
     chart = lambda kind: {"app": "scalc", "goal": {"file": "a.xlsx"}, "changes": [{"function": "InsertObjectChart", "value": {"type": kind}, "place": {"kind": "chart columns", "at": [{"sheet": "A", "cells": "A1:B9"}]}}]}

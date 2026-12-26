@@ -1155,6 +1155,8 @@ def slip(task: Row, known: Row, said: str) -> str:
     """What the reading model lets pass although it is not so, or nothing."""
     if re.search(r"语气|口语|随口|\bcasual|\btone\b", said):
         return "it says how it is meant to sound"
+    if re.search(r"(中文|汉字|大写)数字|数字.{0,6}(写成|用|以).{0,4}(大写|汉字|中文)|(用|写成|换成)汉字|阿拉伯数字|\bin words\b|\bspell(ed)?\b.{0,12}\bout\b", said, re.IGNORECASE):
+        return "it says how numbers are to be written, which nobody asked for"
     if len(re.findall(r"[\u4e00-\u9fff]|[^\W_\u4e00-\u9fff]+", said)) < (5 if chinese(said) else 3):
         return "it is too short to say what is to be done"
     if task.get("asked") in ("formula", "result") and bool(re.search("formula|function|公式|函数", said, re.IGNORECASE)) != (task["asked"] == "formula"):
