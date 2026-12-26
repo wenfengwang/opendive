@@ -244,6 +244,26 @@ def test_nothing_stays_after_a_reset(app):
 
 
 @container
+@pytest.mark.parametrize("app, size", [(EditorApp(), (1280, 720)), (Ubuntu(), (1920, 1080))], ids=["our own", "ubuntu"])
+def test_the_pointer_reaches_the_last_pixel_of_every_screen(app, size):
+    width, height = size
+    with desktops.Desktop(app) as desktop:
+        before = desktop.screen().pixels
+        assert before.shape == (height, width, 3)
+        assert desktop.act({"type": "computer.move", "x": {"absolute": width}, "y": {"absolute": height}}).status == "succeeded"
+        assert (desktop.screen().pixels != before)[-1, -1].any()
+
+
+@container
+def test_an_ubuntu_desktop_says_at_once_that_its_shell_has_ended(tmp_path):
+    shell = tmp_path / "gnome-shell"
+    shell.write_text("#!/bin/sh\nexit 3\n")
+    shell.chmod(0o755)
+    with pytest.raises(RuntimeError, match="GNOME Shell ended with status 3"):
+        desktops.Desktop(Ubuntu(((str(shell), "/usr/bin/gnome-shell"),)))
+
+
+@container
 def test_an_ubuntu_desktop_starts_the_same_after_a_reset():
     with desktops.Desktop(Ubuntu()) as desktop:
         first = desktop.screen().pixels

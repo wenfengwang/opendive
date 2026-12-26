@@ -27,7 +27,6 @@ from sd_server.native.stream import Step
 from .ask import read, seed_for, spell, split_thought, written_actions
 from .model import ModelFailed
 
-SCREEN = (1280, 720)
 REACTION_SECONDS = 0.3
 STILL_SECONDS = 0.1
 SETTLE_LIMIT_SECONDS = 3.0
@@ -70,7 +69,7 @@ def judged(action: Action, task: Task, obs: Obs) -> dict[str, Any]:
     """Whether the action moves the task on, and whether the task was already done before it. OSWorld only judges how a run ends."""
     if not isinstance(task, Task):
         return {"action": spell(action)}
-    command = to_commands(action, SCREEN)[0]
+    command = to_commands(action, task.app.size)[0]
     return {"action": spell(action), "useful": good(command, obs, task), "done": task.done(obs)} | ({"off_by": off_by(command["at"], task, obs)} if isinstance(action, Click) else {})
 
 
@@ -100,7 +99,7 @@ class Trial:
                "action": reading.action and spell(reading.action), **reply, "text": answer, "thought": thought}
         if reading.kind == "action":
             row |= judged(reading.action, self.task, self.obs)
-            actions = [self.desktop.send(command, requested=answered, step=step) for command in to_commands(reading.action, SCREEN)]
+            actions = [self.desktop.send(command, requested=answered, step=step) for command in to_commands(reading.action, self.task.app.size)]
             result = to_result([action.wait() for action in actions])
             self.result = {"status": result.status} | ({"code": result.code} if result.code else {})
             row["result"] = self.result
