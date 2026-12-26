@@ -504,7 +504,7 @@ def test_what_is_easily_taken_for_the_right_one():
     calendar = {"calendar": {"events": events}}
     assert found(*ev("a"), calendar, *ev("b", "c", "d", "e"), "calendar.create") == {*ev("b", "c", "d")}
     assert found(*ev("a"), calendar, *ev("e")) == {*ev("e")} and found(*ev("a"), calendar, *ev("d"), unseen=ev("d")) == {None}
-    assert found("calendar.pop_edit", calendar, "calendar.pop_delete") == {"calendar.pop_close"}
+    assert found("calendar.pop_edit", calendar, "calendar.pop_close", "calendar.pop_delete") == {"calendar.pop_close"}
 
     chat = {"chat": {"active": "ch_b"}}
     assert found("chat.conv_ch_a", chat, "chat.conv_ch_b", "chat.conv_ch_c", "chat.conv_dm_p01", "chat.search") == {"chat.conv_ch_c"}
@@ -515,6 +515,36 @@ def test_what_is_easily_taken_for_the_right_one():
     assert found("sheet.c_B3", sheet, *cells) == {"sheet.c_B2", "sheet.c_B4"}
     assert found("sheet.tab_Team", sheet, "sheet.tab_Tasks", "sheet.tab_menu_Tasks", "sheet.tab_Costs") == {"sheet.tab_Costs"}
     assert found("mail.m_archive", {}, "mail.m_delete") == {None}
+
+    # What a trained model often gets wrong in the calendar, in a list and on a slider
+    assert found("calendar.view_btn", {}, "calendar.today", "calendar.next", "calendar.create") == {"calendar.today", "calendar.next"}
+    assert found("calendar.dp_2027-07-08", {}, "calendar.dp_2027-07-07", "calendar.dp_next", "calendar.mini_2027-07-09") == {"calendar.dp_2027-07-07"}
+    assert found("calendar.mini_2027-07-08", {}, "calendar.mini_2027-07-05", "calendar.mini_2027-07-11", "calendar.mini_2027-07-12") == {"calendar.mini_2027-07-12"}
+    assert found("calendar.st_09:30", {}, "calendar.st_10:00", "calendar.et_10:00") == {"calendar.st_10:00"}
+    assert found("mail.cb_m1", {}, "mail.cb_m2", "mail.row_m1") == {"mail.cb_m2"} and found("shop.title_a", {}, "shop.title_b", "shop.add_b") == {"shop.title_b"}
+    volume = [f"settings.vol_tick_{value}" for value in (0, 10, 20, 90, 100)]
+    assert found("settings.vol_tick_80", {}, *volume, "settings.vol_thumb", "settings.alertvol_tick_70") == {*volume}
+
+
+def test_instead_of_scrolling_to_an_hour_it_clicks_one_that_is_on_the_screen(codec):
+    grid = {"calendar.grid": (300, 100, 1200, 700), "calendar.slot_2027-07-08_09:00": (500, 200, 600, 230), "calendar.slot_2027-07-08_09:30": (500, 230, 600, 260), "calendar.ev_a": (510, 202, 590, 228)}
+    free, closing, there = Click((430, 340)), Click((547, 153)), Hover((586, 556))
+    page = Page([[tasks.MoveTo(("calendar.grid",))], [click("calendar.qc_close")], [tasks.MoveTo(("calendar.grid",))], []],
+                lambda page, action: setattr(page, "number", {free: 1, closing: 2, there: 3}.get(action, page.number)), last=3, rects=grid | {"calendar.qc_close": (690, 100, 710, 120)})
+    ran = model(page, codec, slip="alike")
+    assert page.do(ran, 5) == [free, closing, there, FINISH, WAIT]
+    assert ran.notes[0]["hit"] == "calendar.slot_2027-07-08_09:30" and [note.get("learn", True) for note in ran.notes.values()] == [False, True, True]
+    # No other slip can take the place of a move.
+    page.number, other = 0, model(page, codec, slip="missed")
+    assert page.do(other, 1) == [there] and not any("slip" in note for note in other.notes.values())
+
+
+def test_a_slip_comes_only_where_it_may(codec):
+    page = Page([[click("app.one")], [click("app.two")], []], lambda page, action: setattr(page, "number", page.number + 1), last=2)
+    ran = model(page, codec, slip="missed")
+    ran.at = r"app\.two"
+    page.do(ran, 3)
+    assert [note.get("slip") for note in ran.notes.values()] == [None, "missed"]
 
 
 def test_it_leaves_what_it_opened_by_mistake_and_opens_the_right_one(codec):

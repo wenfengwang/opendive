@@ -83,7 +83,7 @@ def attempt(name: str, made: dict[str, Any] | None, earlier: Path | None, args: 
                                harmed=lambda obs: bool(harm(made, args.worlds, [obs.state])))
             options |= {"worker": practice, "agent": model.name}
         else:
-            options |= {"worker": partial(Program, slips=slips)}
+            options |= {"worker": partial(Program, slips=slips, at=args.at)}
         task = made_task(made, args.worlds, any_route=bool(earlier) or not model and "ignored" in slips) if made else TASKS[name]
         # Other people say the same words after other requests, so the clip of a line is named after everything the user has said until then.
         said = ["\n".join(lines(task)[: number + 1]) for number in range(len(lines(task)))] if task.utterance else []
@@ -210,6 +210,7 @@ def main() -> None:
     p.add_argument("--slips", type=float, default=0.1, help="share of the tasks in which a click is to go wrong, if there is one that can")
     p.add_argument("--most", type=int, default=1, help="how many clicks at most are to go wrong in such a task")
     p.add_argument("--kinds", nargs="+", default=["missed", "ignored"], choices=["missed", "ignored", "wrong", "alike"], help="what can go wrong: the click lands beside its target, never reaches the application, hits another element without doing any harm, or opens something that looks alike, such as the same meeting on another day")
+    p.add_argument("--at", default=".+", help="only a click on an element whose whole name matches this can go wrong, such as 'calendar\\..+'")
     p.add_argument("--round", type=int, default=1, help="how many times these tasks have been recorded, this time included. From the second time on, they start on another screen, and all that is left to chance is different")
     p.set_defaults(do=record_all)
 
