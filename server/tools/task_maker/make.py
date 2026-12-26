@@ -42,7 +42,8 @@ ONE_DAY = {"en": r"\b(only|just|alone|single|nothing (but|except)|by itself|day 
 # What makes a new event sound as if it were in the calendar already.
 THERE = {"en": r"\b(move|reschedule|push|shift|postpone)\b[^.,;!?]{{0,14}}{title}", "zh": "[把将][^，。；！？]{{0,6}}{title}[^，。；！？]{{0,4}}[挪改移调换推]"}
 EDITS = {"en": r"\b(add|update|change|set|pin|edit)\b[^,.]{0,40}\b(description|topic|member count|members|people|info|introduction)", "zh": "置顶|(加上|加个|加一?下|添加|更新|改成|改为|换成|设置?)[^，。]{0,12}(简介|介绍|说明|人数|公告|多少人)|(简介|介绍|说明|人数)[^，。]{0,8}(更新|加上|改)"}
-CALLS = {"en": r"(?!)", "zh": "(嘿|哎|喂|那个)?[，,]?[\u4e00-\u9fff]{1,3}(师傅|老师|经理|医生|哥|姐|总|工|叔|阿姨|老板)[，,]"}
+CALLS = {"en": r"(hey|hi|ok|okay)?,? ?({names}), ", "zh": "(嘿|哎|喂|那个)?[，,]?([\u4e00-\u9fff]{{1,3}}(师傅|老师|经理|医生|哥|姐|总|工|叔|阿姨|老板)|({names})[啊呀哎]?)[，,]"}
+ALOUD = {"en": r"\b(tell|let) me\b|\bread (it |them |that )?(out|to me)", "zh": "告诉我|跟我说|说给我|念给我|念一下"}
 VAGUE = {"en": r"\b(deal with|take care of|handle|sort out)\b", "zh": "(处理|弄|搞|存)一?下"}
 CLEAR = {
     "mail_move": {"en": r"archiv|delet|trash|spam|junk|inbox|put( \w+)? away|get rid|remove|\bback\b", "zh": "归档|存档|收起来|收好|删|扔|丢|清掉|垃圾|收件箱|[移放弄]回"},
@@ -311,6 +312,8 @@ def misleading(w: World, changes: list[Row], said: str) -> str | None:
         return "moved"
     if "chat_details" in ops and says(EDITS):
         return "edited"
+    if says(ALOUD):
+        return "aloud"
     return "labelled" if "mail_label" in ops and (not says(LABELS) or says(FOLDER) and "mail_move" not in ops) else None
 
 
@@ -322,7 +325,8 @@ def plain(w: World, said: str) -> str:
         raise Bad(f"{said!r}: " + ("write numbers as words, not with digits" if w.lang == "en" else "数字要写成汉字，不能有阿拉伯数字"))
     if said.startswith(w.people["me"]["name"]) or re.search(r"对(着)?电脑说|说话。|talking to|to the computer", said):
         raise Bad(f"{said[:60]!r}: " + ("only the words that are spoken" if w.lang == "en" else "只写说出口的话"))
-    if re.match(CALLS[w.lang], said) or w.lang == "en" and re.match(rf"(hey|hi|ok|okay)?,? ?({'|'.join(re.escape(p['name'].split()[0]) for p in w.people.values())}), ", said, re.I):
+    names = {n for p in w.people.values() for n in ([p["name"].split()[0]] if w.lang == "en" else [p["name"], p["name"][1:]]) if len(n) > 1}
+    if re.match(CALLS[w.lang].format(names="|".join(re.escape(n) for n in sorted(names))), said, re.I):
         raise Bad(f"{said[:60]!r}: " + ("calls somebody by name" if w.lang == "en" else "叫了人的名字，电脑不是人"))
     return said
 

@@ -66,7 +66,7 @@ def play(row: dict[str, Any], worlds: Path, pictures: Path | None) -> dict[str, 
             known.write_text(json.dumps(before, ensure_ascii=False, indent=1), encoding="utf-8")
             world.cache_clear()
         elif json.loads(known.read_text(encoding="utf-8")) != before:
-            return {"id": row["id"], "problem": "the applications did not start as the contents say"}
+            return {"id": row["id"], "problem": "the applications did not start as the contents say", "actions": []}
         w, _ = world(worlds / row["contents"])
         wish, task = row, build(row, worlds)
         d.start_clock(time.monotonic())

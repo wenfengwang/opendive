@@ -174,11 +174,20 @@ def test_a_drag_names_its_end_and_is_over_when_the_button_is_up(world):
     ("mail_label", {"en": "Mark the mail from the bank as Receipts", "zh": "把银行那封邮件标成收据"}, {"en": "Mark the mail from the bank for the Receipts folder", "zh": "把银行那封邮件标到收据文件夹"}),
     ("mail_move", {"en": "Take care of the mail from the bank, put it away", "zh": "银行那封邮件处理一下，收起来"}, {"en": "Take care of the mail from the bank", "zh": "银行那封邮件也处理一下"}),
     ("photo_album", {"en": "Sort out the plane photo, it belongs into Weekends", "zh": "拍飞机的照片弄一下，存到周末漫游里"}, {"en": "Handle the plane photo", "zh": "把周末漫游里拍飞机的照片存一下"}),
+    ("chat_details", {"en": "Show what the design channel is about", "zh": "看看设计频道是讲什么的"}, {"en": "Add the description to the design channel", "zh": "给设计频道加个简介"}),
 ])
 def test_a_request_says_what_is_done_and_no_more(world, op, good, bad):
     changes = [{"op": op}]
     assert make.misleading(world, changes, bad[world.lang]) and not make.misleading(world, changes, good[world.lang])
     assert not make.misleading(world, [{"op": "event_open"}], bad[world.lang])
+
+
+def test_nobody_is_called_and_nothing_is_read_out(world):
+    name = next(p["name"] for i, p in world.people.items() if i != "me")
+    called, asked = (f"{name.split()[0]}, open the mail from the bank", "Tell me what the bank wrote") if world.lang == "en" else (f"{name}啊，打开银行那封邮件", "告诉我银行写了什么")
+    with pytest.raises(contents.Bad):
+        make.plain(world, called)
+    assert make.misleading(world, [{"op": "mail_open"}], asked) == "aloud"
 
 
 def test_a_photo_is_dropped_on_the_name_of_the_album(world):
