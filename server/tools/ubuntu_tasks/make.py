@@ -525,7 +525,8 @@ class Picker:
         earlier = [s for c in task["changes"][: task["changes"].index(change)] if about(task, c)[1] == path for s in FUNCTIONS["scalc", c["function"]].steps(c["place"]["at"][0], c["value"])]
         steps = lambda v: [*earlier, *f.steps(change["place"]["at"][0], change["value"] | {"formula": v})]
         try:
-            return any(self.after(path, steps(formula)) == self.after(path, steps(v["formula"])) for v in alike(change["function"], change["value"]))
+            # Reading models often count words with the function that only counts numbers.
+            return any(self.after(path, steps(got)) == self.after(path, steps(v["formula"])) for got in {formula, re.sub(r"\bCOUNT\(", "COUNTA(", formula)} for v in alike(change["function"], change["value"]))
         except Bad:
             return False
 
@@ -1444,10 +1445,12 @@ def unspoken(known: Row, contents: str, typed: list[str], said: str) -> str:
         rest = rest.replace(words, " ")
     if (known["lang"] == "zh") != chinese(said) or re.search(r"[\[\]{}<>*#_/\\\n]", rest):
         return f"only plain {LANGUAGES[known['lang']]}: nobody says signs such as _ or /, and a name on the screen is said without them"
+    # Nobody says the signs in the name of a file.
+    here = contents + re.sub(r"[_-]", " ", contents)
     for m in re.finditer(r"(?<![A-Za-z\d])\d[\d.,:]*(?![A-Za-z\d])", rest):
         # The more digits, the less it takes to see that it is a name from the screen.
         more = 1 if len(m[0]) > 2 else 2
-        if not any(len(near) >= len(m[0]) + more and near in contents for near in (rest[max(0, m.start() - more) : m.end()], rest[m.start() : m.end() + more])):
+        if not any(len(near) >= len(m[0]) + more and near in here for near in (rest[max(0, m.start() - more) : m.end()], rest[m.start() : m.end() + more])):
             return "the numbers are written with digits and not as words"
     if re.search(r"\.(xlsx|docx|pptx|pdf|png|txt|zip|csv)(?![A-Za-z])", rest, re.IGNORECASE):
         return "nobody says the ending of a file"
@@ -1654,17 +1657,11 @@ def ask(model: Model, system: str, prompt: str, form: Row, temperature: float, s
 
 def listen(task: Row, known: Row, request: str, reader: Model, check: Callable[[Row, str], bool]) -> list[str]:
     """What keeps somebody who hears this request and sees the screen from doing what was meant. The reading model says what it takes the request for."""
-    app = task["app"]
     if why := unnamed(task, known, request):
         return [why]
-    if app in SWITCHED:
-        names = [s.id for s in switches.SWITCHES if s.app == app]
-        form = record(sounds=SOUNDS, changes=listed(record(change={"enum": [*names, "open", "other"]}, value=text(80)), 0, 5))
-        prompt = SAY["read"].format(contents=computer(known, task), screen=screen(known, task["start"], task["changes"]), changes="\n".join([SAY["switch"], SAY["open"], SAY["other"]]), request=request, where=SAY["where"]["switched"])
-    else:
-        listing, one, where = answers(task, known)
-        form = record(sounds=SOUNDS, changes=listed(one, 0, 6))
-        prompt = SAY["read"].format(contents=computer(known, task), screen=screen(known, task["start"], task["changes"]), changes=listing, request=request, where=where)
+    listing, one, where = answers(task, known)
+    form = record(sounds=SOUNDS, changes=listed(one, 0, 6))
+    prompt = SAY["read"].format(contents=computer(known, task), screen=screen(known, task["start"], task["changes"]), changes=listing, request=request, where=where)
     why = misread(known, task, ask(reader, SAY["reader"], prompt, form, 0.0, 0), check)
     if why and why[0].startswith("it sounds "):
         # Asked for right away, the reason makes the reading model find fault with more requests.
@@ -1678,6 +1675,9 @@ def unnamed(task: Row, known: Row, said: str) -> str:
 
 def answers(task: Row, known: Row) -> tuple[str, Row, str]:
     """What can be done in the programs that a task is about, the form in which the reading model names one change, and how it names the place."""
+    if task["app"] in SWITCHED:
+        names = [s.id for s in switches.SWITCHES if s.app == task["app"]]
+        return "\n".join([SAY["switch"], SAY["open"], SAY["other"]]), record(change={"enum": [*names, "open", "other"]}, value=text(80)), SAY["where"]["switched"]
     apps, either = [*dict.fromkeys(about(task, c)[0] for c in task["changes"])], task.get("what") == "either"
     options = {called(f.id): f for app in reversed(apps) for f in ([f for f in files.ACTIONS if f.what != "several files" and not f.id.endswith(" folder") or f.id == "view.rename folder"] if app == "files" else [f for (a, _), f in FUNCTIONS.items() if a == app and not f.id.startswith("formula") and (f.id not in ONE_CELL if either else f.places)])}
     listing = "\n".join([SAY["lookup"] if f.id == "look up" else f"{name} = {f.does}" + (f" (value: {f.given})" if f.given else "") for name, f in options.items()] + ([SAY["formula"]] if "scalc" in apps else []) + [SAY["open"], SAY["other"]])

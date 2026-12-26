@@ -237,7 +237,8 @@ Now the same person says something more. {what}
 none_done = "The computer is still at it, and nothing is finished yet."
 some_done = "This much is finished:\n{things}"
 all_done = "The computer has just finished all of it:\n{things}"
-to_come = "This is still to come:\n{things}"
+to_come = "This is still to come, and nothing of it is there yet:\n{things}"
+gone = "This was wanted at first and is off since then. Nothing of it is there any more, and nobody speaks of it again:\n{things}"
 into = "It has just begun with this: {thing}"
 first = "The first words are “{words}”, as natural speech, and what follows goes with them."
 late = "The very first words are the file, the column, the row or whatever else it is about, or a reason. Only what follows tells that something is different now. So it does not begin with a word that makes somebody stop, such as stop, no, wait, actually, sorry, forget, cancel or never mind."
@@ -283,7 +284,24 @@ What this asks for:
 Then the same person said:
 "{line}\""""
 
-which = "Which of the numbered things does this person mean, because they are off, have to be put back or are wanted in another way? There is at least one."
+each = """{contents}
+
+Somebody asked this computer:
+"{request}"
+
+What this asks for, one thing after the other, and how far the computer is with it:
+{things}
+
+Then the same person said:
+"{line}"
+
+Go by these words alone, as somebody would who has to go on with the work now. Say first in one short sentence what the person wants from now on. Then say for each of the things by its number what is to become of it:
+- stays = it is finished, and stays as the computer has made it
+- back = it is finished, and the computer has to take it back, so that everything there is as it was before
+- wanted = it is not finished yet, and is still to be done just as it was asked for
+- off = it is not finished yet, and is not to be done any more
+- other = it is wanted in another way or in another place, whether it is finished or not
+- unclear = these words leave open which of these is meant"""
 
 # With which first words the writing model thinks that people begin, and how the reading model takes them.
 [turn.openings]
@@ -312,13 +330,14 @@ drop_rest = "What is finished can stay. The rest is not wanted any more, namely 
 drop_one = "One part of the request is not wanted any more, namely this:\n{old}\nIt has not been done yet. The person says that this part is off, so that it is clear which one. Everything else still holds, and they do not mention it."
 drop_only = "Of the request, only the first thing is wanted. The others are off, namely these:\n{old}\nThe person says that the first thing is enough, or which ones are off."
 drop_back = "One part of the request is not wanted after all, namely this:\n{old}\nIt is done already, so the person says that this part has to be put back the way it was. Everything else still holds, and they do not mention it."
+drop_back_rest = "These parts of the request are not wanted after all:\n{old}\nThe first of them is done already and has to be put back the way it was. The others have not been done yet. What was finished before them stays. The person says both: that the last thing has to be put back, and that the rest is off."
 switch_all = "All of the request is off, which is this:\n{old}\nThe person wants something else instead of all that. How things are once that is done:\n{new}\nThe person says both: that nothing of the first request is wanted any more, and what to do instead."
 switch_all_back = "All of the request is off, which is this:\n{old}\nWhat is finished of it has to be put back the way it was. The person wants something else instead of all that. How things are once that is done:\n{new}\nThe person says all three: that nothing of the first request is wanted any more, that what is done has to be put back, and what to do instead."
-switch_stays = "What is finished can stay. The rest is not wanted any more, namely this:\n{old}\nThe person wants something else instead of the rest. How things are once that is done:\n{new}\nThe person says both: that the rest is off, and what to do instead."
+switch_stays = "What is finished can stay. The rest is not wanted any more, namely this:\n{old}\nThe person wants something else instead of the rest. How things are once that is done:\n{new}\nThe person says all three, if only in a few words: that what is there can stay, that the rest is off, and what to do instead."
 switch_one = "One part of the request is not wanted any more, namely this:\n{old}\nIt has not been done yet. Instead of this part the person wants something else. How things are once that is done:\n{new}\nThe person says both: which part is off, and what to do instead. Everything else still holds, and they do not mention it."
 switch_one_back = "One part of the request is not wanted after all, namely this:\n{old}\nIt is done already and has to be put back the way it was. Instead of this part the person wants something else. How things are once that is done:\n{new}\nThe person says all three: which part is off, that it has to be put back, and what to do instead. Everything else still holds, and they do not mention it."
-correct = "One detail was wrong. This was asked for:\n{old}\nThis is meant instead:\n{new}\nThe person corrects just this detail and says the right one, so that it is clear that it takes the place of the wrong one and does not come on top of it."
-correct_back = "One detail was wrong. This was asked for, and the computer has done it already:\n{old}\nThis is meant instead:\n{new}\nThe person corrects just this detail and says the right one, so that it is clear that it takes the place of the wrong one and does not come on top of it."
+correct = "One detail was wrong. This was asked for:\n{old}\nThis is meant instead:\n{new}\nThe person corrects just this detail. They say what is right, and also which one was wrong or that the first one was wrong, so that nobody takes it for one thing more."
+correct_back = "One detail was wrong. This was asked for, and the computer has done it already:\n{old}\nThis is meant instead:\n{new}\nThe person corrects just this detail. They say what is right, and also which one was wrong or that the first one was wrong, so that nobody takes it for one thing more."
 cancel = "All of the request is off, and nothing else is wanted. The person says so."
 cancel_back = "All of the request is off, and nothing else is wanted. What is finished of it has to be put back the way it was, and the person says that too."
 add = "The request still holds. On top of it the person wants one more thing. How things are once that is done:\n{new}"

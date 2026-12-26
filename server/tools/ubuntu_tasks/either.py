@@ -34,7 +34,7 @@ from .desk import Office, Window
 from .files import letter
 from .formulas import number_columns
 from .functions import APPS, chinese, does, sayable
-from .make import FUNCTIONS, SAY, SCREEN, SEEN, SOUNDS, SOURCES, SWITCHED, Bad, Picker, answers, ask, column, computer, misread, screen, senseless, slides_in, slip, unspoken
+from .make import FUNCTIONS, SAY, SCREEN, SEEN, SOUNDS, SOURCES, Bad, Picker, answers, ask, column, computer, misread, screen, senseless, slides_in, slip, unspoken
 
 Row = dict[str, Any]
 # How often a pair is of which kind. LibreOffice has about seven in ten of them.
@@ -842,14 +842,9 @@ def tried(picker: Picker, path: str, steps: list[Row]) -> list[Row]:
 
 def heard_as(task: Row, other: Row, known: Row, request: str, reader: Model) -> list[str]:
     """What keeps somebody who hears the request and sees this half from doing what is right in it."""
-    app = task["app"]
     # The reading model gets to see the surroundings of both places.
     both = task | {"changes": [*task["changes"], *other["changes"]], "functions": [*task["functions"], *other["functions"]]}
-    if app in SWITCHED:
-        one = record(change={"enum": [*(s.id for s in switches.SWITCHES if s.app == app), "open", "other"]}, value=text(80))
-        listing, where = "\n".join([SAY["switch"], SAY["open"], SAY["other"]]), SAY["where"]["switched"]
-    else:
-        listing, one, where = answers(both, known)
+    listing, one, where = answers(both, known)
     form = record(sounds=SOUNDS, now=text(240), changes=listed(one, 0, 6))
     prompt = SAY["read"].format(contents=computer(known, both), screen=screen(known, task["start"], both["changes"]), changes=listing, request=request, where=f"{where} {SAY['either']['depends']}")
     answer = ask(reader, SAY["reader"], prompt, form, 0.0, 0)
