@@ -111,6 +111,12 @@ def test_a_row_is_a_row_next_to_a_mark(text):
     assert rows and set(rows) == {"航"}
 
 
+def test_rename_and_bring_up_get_the_right_sound():
+    r = parse("把它重命名成预算，再把设置窗口调[pause 0.6]出来", "zh")
+    assert [(w.text, w.said) for w in r.words if w.said] == [("重", "虫"), ("调", "掉")] and r.intended == "把它重命名成预算，再把设置窗口调出来"
+    assert not any(w.said for w in parse("重新调整长度，别重复，重做一遍再了解一下", "zh").words)
+
+
 @pytest.mark.parametrize("text", ["那行，就这样", "嗯那行吧", "这样就行", "行，删掉", "删掉行吗", "调到五十行不行", "差不多行了", "单行道", "那个不行", "打开运行状态", "旅行计划", "那行程单呢", "正在进行", "执行 B 列的宏", "再不行，在 B 列试试", "流行的格式"])
 def test_all_right_is_not_said_like_a_row(text):
     assert not any(w.said for w in parse(text, "zh").words)
