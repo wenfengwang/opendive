@@ -234,11 +234,13 @@ def heard(task: Row, line: Row, old: list[Row], known: Row, front: str, said: st
     prompt = TURN["read"].format(changes=listing, where=where, contents=computer(known, whole), request=task["request"], things="\n".join(numbered), far=far(task, line, numbered), line=said)
     got = ask(reader, SAY["reader"], prompt, form, 0.0, 0)
     means = next(k for k, v in MEANS.items() if v == got["means"])
-    if got["sounds"] in ("odd", "wrong"):
+    if got["sounds"] in ("odd", "wrong") and line["how"] not in ("aside", "remark"):
         return f"it sounds {got['sounds']}"
     if kind in ("nothing", "add") and means != {"nothing": "nothing", "add": "more"}[kind]:
         return f"somebody who hears it takes it for something else ({got['means']})"
     if kind in STOPPING:
+        if means in ("less", "detail", "instead") and not got["numbers"] and len(some) > 1:
+            got |= ask(reader, SAY["reader"], f"{prompt}\n\n{TURN['which']}", record(numbers=listed({"enum": [*range(1, len(some) + 1)]}, 1, len(some))), 0.0, 0)
         done, everything = {n for n, u in enumerate(some, 1) if u[-1] < line["when"]["done"]}, {*range(1, len(some) + 1)}
         off = everything if means == "off" or not got["numbers"] and (means == "instead" or len(some) == 1) else {*got["numbers"]}
         off = off if means not in ("nothing", "more") else set()
@@ -310,7 +312,7 @@ def unsaid(said: str, lang: str, kind: str, first: str, early: bool, stop: bool 
     if first and not norm(said).startswith(norm(first)[:2] if lang == "zh" else norm(first.split()[0])):
         return f"the first words are not “{first}”"
     if not first and kind in STOPPING and bool(re.match(EARLY_WORDS[lang], said, re.IGNORECASE)) != early:
-        return "the first words do not tell that something is off" if early else "the first words tell already that something is off"
+        return "the first words do not tell that something is off" if early else f"it begins with “{' '.join(said.split()[:2]) if lang == 'en' else said[:3]}”, which tells at once that something is off, and not with the thing itself or with a reason"
     if stop is not None and bool(re.search(STOP_WORD[lang], said, re.IGNORECASE)) != stop:
         return f"the word {'stop' if lang == 'en' else '停'} {'is missing' if stop else 'occurs'}"
     missing = [str(t) for t in typed if norm(str(t)) not in norm(said)]

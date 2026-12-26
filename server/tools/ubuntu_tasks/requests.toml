@@ -157,7 +157,7 @@ all_done = "The computer has just finished all of it:\n{things}"
 to_come = "This is still to come:\n{things}"
 into = "It has just begun with this: {thing}"
 first = "The first words are “{words}”, as natural speech, and what follows goes with them."
-late = "The line does not begin with a word that makes somebody stop, such as stop, no, wait, sorry or never mind. It begins with what it is about or with a reason, and only what follows tells that something is different now."
+late = "The very first words are the file, the column, the row or whatever else it is about, or a reason. Only what follows tells that something is different now. So it does not begin with a word that makes somebody stop, such as stop, no, wait, actually, sorry, forget, cancel or never mind."
 with_stop = "The word {word} occurs."
 without_stop = "The word {word} does not occur."
 styles = ["as few words as possible", "as few words as possible", "in a hurry", "calm, in one plain sentence", "thinking aloud", "with a short reason", "relaxed", "a little annoyed with themselves"]
@@ -199,6 +199,8 @@ What this asks for:
 
 Then the same person said:
 "{line}\""""
+
+which = "Which of the numbered things does this person mean, because they are off, have to be put back or are wanted in another way? There is at least one."
 
 # With which first words the writing model thinks that people begin, and how the reading model takes them.
 [turn.openings]
