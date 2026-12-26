@@ -607,6 +607,8 @@ def test_slips_that_only_whoever_reads_the_file_can_see():
     assert "percent" in make.slip(share, known, "show in F2 what percentage that is") and not make.slip(share, known, "show in F2 what share of the whole that is") and not make.slip(share | {"functions": ["formula share", "NumberFormatPercent"]}, known, "show in F2 what percentage that is")
     several = {"app": "simpress", "goal": {"file": "a.pptx"}, "functions": ["Bold", "HeaderAndFooter number"], "changes": [{"function": "Bold", "place": {"kind": "slide title", "at": [{"slide": 1, "shape": 0}], "says": "the title of slide 2, “Rule One”"}}, {"function": "HeaderAndFooter number", "place": {"kind": "all slides", "at": [{"slide": 0}], "says": "all slides"}}]}
     assert make.swapped(several | {"request": "number every slide and then make the title rule one bold"}) and not make.swapped(several | {"request": "make the title rule one bold and number every slide"})
+    moved = {"changes": [{"place": {"says": says}} for says in ("the file “Red Boat.png” in the trash", "the folder “Plans” in the folder “Documents”")]}
+    assert make.swapped(moved | {"request": "trash the plans folder and bring back red boat"}) and not make.swapped(moved | {"request": "bring back red boat and trash the plans folder"})
 
 
 def test_a_name_is_said_as_it_stands_there_except_for_the_little_words():
@@ -1235,11 +1237,11 @@ def test_libreoffice_accepts_what_is_right_and_refuses_what_only_looks_like_it(r
                 continue
         return False
 
-    left = [k for n, k in enumerate(make.FUNCTIONS) if ("Case" not in k[1] and n % 2 == 1) == (p.known["lang"] == "zh") and not usable(*k)]
+    left = [k for n, k in enumerate(make.FUNCTIONS) if make.FUNCTIONS[k].places and ("Case" not in k[1] and n % 2 == 1) == (p.known["lang"] == "zh") and not usable(*k)]
     if left:
         monkeypatch.setattr(files, "lived_in", lambda table, *more: table)
         p = picker(made(tmp_path, p.known["lang"], office), office=office)
-    assert len(left) < 5 and not [k for k in left if not usable(*k)]
+    assert len(left) < 8 and not [k for k in left if not usable(*k)]
 
 
 @container

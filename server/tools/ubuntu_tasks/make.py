@@ -1106,7 +1106,8 @@ def swapped(task: Row) -> bool:
     """Whether the request names its things in another order than the one in which they are done."""
     def names(says: str) -> set[str]:
         slides = [n for x in re.findall(r"slide (\d+)", says) for n in (*(f"slide {spoken.number(int(x), 'en')}", f"第{spoken.number(int(x), 'zh')}页", f"第{spoken.number(int(x), 'zh')}张"),)]
-        return {norm(x) for x in (*re.findall("“(.*?)”", says), *slides, *(w for wide, words in WIDE.items() if wide in says for w in words))} - {""}
+        quoted = [x for name in re.findall("“(.*?)”", says) for x in (name, Path(name).stem)]
+        return {norm(x) for x in (*quoted, *slides, *(w for wide, words in WIDE.items() if wide in says for w in words))} - {""}
 
     said, at = norm(task["request"]), 0
     called = [{x for i in u for x in names(task["changes"][i]["place"]["says"])} for u in units(task)]
