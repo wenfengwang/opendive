@@ -66,6 +66,14 @@ def units(task: Row) -> list[list[int]]:
     return out
 
 
+def swapped(task: Row) -> bool:
+    """Whether the request names its things in another order than the one in which they are done."""
+    said, called = norm(task["request"]), [{norm(x) for i in u for x in re.findall("“(.*?)”", task["changes"][i]["place"]["says"])} for u in units(task)]
+    alone = [{x for x in some if len(x) > 1 and not any(x in y or y in x for m, other in enumerate(called) if m != n for y in other)} for n, some in enumerate(called)]
+    at = [min(there) for some in alone if (there := [said.find(x) for x in some if x in said])]
+    return at != sorted(at)
+
+
 def far_from(a: Any, b: Any) -> bool:
     """Whether nobody takes one for the other by hearing it."""
     if isinstance(a, dict):
@@ -139,6 +147,8 @@ class Turner:
         old = [c | dict(zip(("app", "file"), about(task, c))) for c in task["changes"]]
         if any(c["app"] not in APPS.values() for c in old):
             raise Bad("not only LibreOffice")
+        if swapped(task):
+            raise Bad("the request names things in another order than they are done")
         moments = {"begun": [0], "middle": [*range(1, len(some))], "done": [len(some)]}[moment]
         if not moments:
             raise Bad("too few changes")

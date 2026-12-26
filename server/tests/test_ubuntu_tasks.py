@@ -603,6 +603,13 @@ def test_the_words_people_begin_with_are_taken_for_the_same_by_both_models():
     assert turns.openings(Writer(), Reader(), "en") == {"stop": ["Stop it"], "off": ["Never mind"], "more": ["Also"]}
 
 
+def test_a_request_that_names_things_in_another_order_is_known():
+    task = {"changes": [{"place": {"says": f"paragraph 1 in the part “{part}”"}} for part in ("Risks", "Taxes", "Aims of the Report")]}
+    assert not turns.swapped(task | {"request": "make the first paragraph bold under risks, under taxes and under aims of the report"})
+    assert turns.swapped(task | {"request": "make the first paragraph bold under taxes, and also the one under risks"})
+    assert not turns.swapped(task | {"request": "make these paragraphs bold"})
+
+
 def test_the_first_words_of_a_line_and_the_word_stop_are_there_or_not():
     unsaid = lambda said, lang="en", kind="drop", first="", early=False, stop=None, how="", when=(1, False): turns.unsaid(said, lang, {"kind": kind, "how": how, "off": [0], "when": {"done": when[0], "into": when[1]}}, first, early, stop, [], "Make the postman row bold, 把邮递员那一行加粗")
     assert not unsaid("Never mind the last row", early=True) and unsaid("The last row can stay as it is", early=True) and not unsaid("不用改最后一行了", "zh", early=True)
