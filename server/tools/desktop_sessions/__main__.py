@@ -28,7 +28,8 @@ def listed(path: Path) -> dict[str, dict[str, Any]]:
     return {row["id"]: row for row in map(json.loads, path.read_text(encoding="utf-8").splitlines())}
 
 
-def attempt(name: str, made: dict[str, Any] | None, args: argparse.Namespace) -> dict[str, Any]:
+def attempt(name: str, made: dict[str, Any] | None, earlier: Path | None, args: argparse.Namespace) -> dict[str, Any]:
+    """`earlier` is what an open model has done in this task, if that is to be done again."""
     from desktops.episode import lines
     from desktops.voice import clip_id, load
     from sd_server import eventlog
@@ -36,6 +37,7 @@ def attempt(name: str, made: dict[str, Any] | None, args: argparse.Namespace) ->
     from .made import from_elsewhere, harm, late, made_task
     from .program import Program
     from .record import record
+    from .replay import Replay, moves
 
     folder = args.out / name
     result = folder / "result.json"
@@ -46,15 +48,22 @@ def attempt(name: str, made: dict[str, Any] | None, args: argparse.Namespace) ->
     try:
         if made and args.round > 1:
             made = from_elsewhere(made, args.worlds, random.Random(f"start/{args.round}/{name}"))
-        task = made_task(made, args.worlds, any_route="ignored" in slips) if made else TASKS[name]
+        if earlier:
+            source = json.loads((earlier / "result.json").read_text(encoding="utf-8"))["source"]
+            options |= {"worker": partial(Replay, moves=moves(earlier)), "agent": source["name"]}
+        else:
+            options |= {"worker": partial(Program, slips=slips)}
+        task = made_task(made, args.worlds, any_route=bool(earlier) or "ignored" in slips) if made else TASKS[name]
         # Other people say the same words after other requests, so the clip of a line is named after everything the user has said until then.
         said = ["\n".join(lines(task)[: number + 1]) for number in range(len(lines(task)))]
         clips = dict(zip(lines(task), load(args.clips, said).values()))
-        row = record(task, folder, clips, codec(args.tokenizer), args.round, worker=partial(Program, slips=slips), **options)
+        row = record(task, folder, clips, codec(args.tokenizer), args.round, **options)
         row |= {"round": args.round, "clips": [clip_id(line) for line in said]}
         if made:
             log = eventlog.load(folder / "log.jsonl")
             row |= {"harm": harm(made, args.worlds, (event["value"] for event in log.all("state"))), "late steps": late(made, args.worlds, log)}
+        if earlier:
+            row["sources"] = [source]
     except Exception:
         return {"task": name, "error": traceback.format_exc()}
     result.write_text(json.dumps(row, ensure_ascii=False) + "\n", encoding="utf-8")
@@ -84,10 +93,14 @@ def record_all(args: argparse.Namespace) -> None:
         names = dict.fromkeys(args.tasks.read_text(encoding="utf-8").split())
         if unknown := {name for name in names if name not in TASKS or not can_record(TASKS[name])}:
             raise SystemExit(f"not tasks on the web desktop: {', '.join(sorted(unknown))}")
+    again = {}
+    if args.again:
+        again = {path.parent.name: path.parent for path in args.again.glob("*/result.json") if good(json.loads(path.read_text(encoding="utf-8")))}
+        names = {name: row for name, row in names.items() if name in again}
     args.out.mkdir(parents=True, exist_ok=True)
     rows = []
     with ProcessPoolExecutor(args.at_once) as pool:
-        for ended in as_completed([pool.submit(attempt, name, made, args) for name, made in names.items()]):
+        for ended in as_completed([pool.submit(attempt, name, made, again.get(name), args) for name, made in names.items()]):
             rows.append(ended.result())
             print(json.dumps({key: value for key, value in rows[-1].items() if key != "notes"}, ensure_ascii=False), flush=True)
     print(f"{sum(map(good, rows))} of {len(rows)} ended well, {sum(bool(row.get('log')) for row in rows)} have a faulty log, {sum('error' in row for row in rows)} broke off")
@@ -128,6 +141,7 @@ def main() -> None:
     p.add_argument("tasks", type=Path, help="a list from task_maker, or a file with the names of evaluation tasks, all on the web desktop")
     p.add_argument("out", type=Path, help="folder that gets one folder for each task")
     p.add_argument("--worlds", type=Path, help="folder with the contents that task_maker wrote for its tasks")
+    p.add_argument("--again", type=Path, help="what `python -m teacher solve` wrote. Its good runs are done again instead of the reference solutions")
     p.add_argument("--late", type=float, default=0.4, help="share of the page loads that take one to nine seconds longer")
     p.add_argument("--stir", type=float, default=0.5, help="share of the tasks after which something happens on the screen by itself")
     p.add_argument("--long", type=float, default=0.1, help="share of the tasks that are followed by 11 to 13 seconds instead of 3 to 6")

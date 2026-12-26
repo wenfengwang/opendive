@@ -18,14 +18,14 @@ from desktops.episode import User
 from desktops.voice import RATE, SILENT, Clip, Voice, clip_id
 from PIL import Image
 from sd_server import eventlog
-from sd_server.native.format import Click, Codec, Hover, Press, Reply, Result, Settings, Status
+from sd_server.native.format import Click, Codec, Hover, Press, Reply, Result, Settings, Status, TypeText
 from sd_server.native.session_file import StoredUnit, check, read_audio, write
 from task_maker.make import FIRST_CONVERSATION, Picker
 from test_native_format import ByteTokenizer
 from test_task_maker import task as row_of
 from test_task_maker import world  # noqa: F401
 
-from desktop_sessions import made, program, record
+from desktop_sessions import made, program, record, replay
 from desktop_sessions.convert import convert, further, needless
 from desktop_sessions.made import Line, Talk, turning
 from desktop_sessions.program import Program, beside, coming, spoken
@@ -389,6 +389,56 @@ def test_things_happen_at_random_times_unless_the_task_sets_them():
     times = [t for seed in range(200) for t in coming(f"docpop={record.arrivals(app, -4, random.Random(seed))['docpop']}", "docs")]
     assert min(times) < 0 and max(times) > 55 and all(-4 <= t <= 60 for t in times)
     assert record.arrivals(app, -4, random.Random(0), quiet=True) == {"chatin": "", "updnote": "99999"}
+
+
+def again(page, codec, monkeypatch, *moves):
+    monkeypatch.setattr(replay, "facts", lambda state: {"number": state["app"], "mail.m1.unread": time.monotonic()})
+    known = [{"action": action, "aims": [{"target": target, "at": [0.25, 0.5]}] if target else [], "about": about} for action, target, about in moves]
+    return replay.Replay(page, codec, random.Random(1), (0, 0), moves=known)
+
+
+CLICK = {"CLICK": [1, 1]}
+
+
+def test_what_somebody_did_is_done_again_at_the_pace_of_the_model(codec, monkeypatch):
+    steps = [[click("app.one")], [tasks.Type("words")], [tasks.Key(("enter",))], []]
+    page = Page(steps, lambda page, action: setattr(page, "number", page.number + 1), last=3, heard=(None, 1), rects={"app.one": (400, 300, 800, 340)})
+    ran = again(page, codec, monkeypatch, (CLICK, "app.one", "Open it."), ({"TYPE": "a word"}, None, "Type it."), ({"PRESS": "enter"}, None, "Send it."), (CLICK, "app.one", "Again."))
+    assert page.do(ran, 6) == [WAIT, Click((391, 444)), TypeText("a word"), Press("enter"), FINISH, WAIT]
+    assert ran.notes == {1: {"about": "Open it.", "target": "app.one"}, 2: {"about": "Type it."}, 3: {"about": "Send it."}}
+
+
+def test_steps_that_brought_nothing_are_marked(codec, monkeypatch):
+    numbers = iter((2, 0, 0, 1))
+    page = Page([[click("app.one")], [], [click("app.three")]], lambda page, action: setattr(page, "number", next(numbers, 1)), last=1)
+    ran = again(page, codec, monkeypatch, *((CLICK, name, "") for name in ("app.two", "app.three", "app.two", "app.one")))
+    assert page.do(ran, 7)[-2:] == [FINISH, WAIT]
+    assert [note.get("detour", False) for note in ran.notes.values()] == [True, False, True, False]
+
+
+@pytest.mark.parametrize("places, wanted, useful, brought_nothing", [
+    ("abac", "xyx", "...", [0]),       # there and back
+    ("abac", "xyx", "g..", []),        # there to read something, and back
+    ("aabcdb", "xxyzv", ".....", [0, 2, 3]),
+    ("abcd", "xxx", "...", [0, 1]),    # somewhere else, but still the same to do
+])
+def test_what_brings_nothing(places, wanted, useful, brought_nothing):
+    assert replay.detours(places, [*wanted, None], [each == "g" for each in useful]) == brought_nothing
+
+
+def test_a_replay_gives_up_if_an_element_does_not_come_back(codec, monkeypatch):
+    page = Page([[]], go_on, last=1)
+    assert page.do(again(page, codec, monkeypatch, (CLICK, "app.nine", "")), 6) == [WAIT, WAIT, WAIT, STUCK, WAIT, WAIT]
+
+
+def test_a_replay_closes_what_covers_its_target(codec, monkeypatch):
+    def close(page, action):
+        page.blockers, page.rects = [], BUTTONS
+        page.number += action == Click((98, 306))
+
+    page = Page([[], []], close, last=1, rects={"app.two": BUTTONS["app.two"]})
+    page.blockers = [{"id": "note", "modal": False, "dismiss": ["app.two"]}]
+    assert page.do(again(page, codec, monkeypatch, (CLICK, "app.one", "")), 4) == [at("app.two"), Click((98, 306)), FINISH, WAIT]
 
 
 @pytest.fixture
