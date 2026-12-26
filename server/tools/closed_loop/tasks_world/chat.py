@@ -1,7 +1,7 @@
 """Chat tasks."""
 
 from ..tasks import Action, Click, Key, Obs, Say, Type, norm
-from .core import A, Goal, L, S, V, answer, data, fill, in_app, mentions, reveal, said, spec
+from .core import A, Goal, L, S, V, answer, data, fill, in_app, mentions, reveal, said, scroll, spec
 
 
 def CH(o: Obs) -> dict:
@@ -12,14 +12,19 @@ def conv_of(lg: L, mid: str) -> str:
     return next(m["conv"] for m in data("chat", lg.lang)["messages"] if m["id"] == mid)
 
 
+def to_conv(o: Obs, cid: str) -> list[Action]:
+    name = f"chat.conv_{cid}"
+    return [Click((name,))] if name in o.rects else scroll(o, "chat.side", 1 if "chat.nav_threads" in o.rects else -1)
+
+
 def opened(cid: str) -> Goal:
-    return Goal(lambda o: CH(o)["active"] == cid and not CH(o)["sent"], in_app("chat", lambda o: [Click((f"chat.conv_{cid}",))]))
+    return Goal(lambda o: CH(o)["active"] == cid and not CH(o)["sent"], in_app("chat", lambda o: to_conv(o, cid)))
 
 
 def shown(o: Obs, cid: str, mid: str) -> list[Action] | None:
     c = CH(o)
     if c["active"] != cid:
-        return [Click((f"chat.conv_{cid}",))]
+        return to_conv(o, cid)
     if f"chat.msg_{mid}" in o.rects:
         return None
     return reveal(o, "chat.msgs", c["list"], mid, lambda m: f"chat.msg_{m}")
@@ -39,7 +44,7 @@ def posted(cid: str, text: str, ok=None) -> Goal:
     def step(o: Obs) -> list[Action]:
         c = CH(o)
         if c["active"] != cid:
-            return [Click((f"chat.conv_{cid}",))]
+            return to_conv(o, cid)
         r = fill(o, "chat.composer", c["draft"], text)
         return r if r is not None else [Key(("enter",)), Click(("chat.send",))]
 
@@ -104,7 +109,7 @@ def shared(cid: str, fid: str) -> Goal:
             name = f"chat.pick_{fid}"
             return [Click((name,))] if name in o.rects else reveal(o, "chat.pick_list", p["list"], fid, lambda i: f"chat.pick_{i}")
         if c["active"] != cid:
-            return [Click((f"chat.conv_{cid}",))]
+            return to_conv(o, cid)
         if c.get("menu") == "attach_menu":
             return [Click(("chat.att_drive",))]
         return [Click(("chat.attach",))]
@@ -116,7 +121,7 @@ def muted(cid: str, on: bool = True) -> Goal:
     def step(o: Obs) -> list[Action]:
         c = CH(o)
         if c["active"] != cid:
-            return [Click((f"chat.conv_{cid}",))]
+            return to_conv(o, cid)
         if c.get("menu") == "ch_menu":
             return [Click(("chat.cm_mute",))]
         if c["details"]:
@@ -283,7 +288,7 @@ def _(lg: L):
         def step(o: Obs) -> list[Action]:
             c = CH(o)
             if c["active"] != cid:
-                return [Click((f"chat.conv_{cid}",))]
+                return to_conv(o, cid)
             if f":{name}:" in c["draft"]:
                 return [Key(("enter",)), Click(("chat.send",))]
             if c.get("menu") == "emoji_picker":

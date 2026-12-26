@@ -471,7 +471,7 @@ class ChatOpen(Operation):
         return {"set": {"chat.view.open": conversation}}
 
     def step(self, w, o, route, conversation):
-        return [Click((f"chat.conv_{conversation}",))]
+        return chat.to_conv(o, conversation)
 
     def note(self, w, conversation):
         name = w.conv(conversation)

@@ -174,7 +174,8 @@
     let [l, t, r, bt] = [b.left, b.top, b.right, b.bottom];
     const sc = el.parentElement && el.parentElement.closest("[data-scroll]");
     if (sc) { const c = sc.getBoundingClientRect(); l = Math.max(l, c.left); t = Math.max(t, c.top); r = Math.min(r, c.right); bt = Math.min(bt, c.bottom); }
-    if (r - l < 2 || bt - t < 2) return null;
+    // Enough to see what it is.
+    if (r - l < 2 || bt - t < Math.max(2, Math.min(24, b.height * 0.6))) return null;
     return [l + fx, t + fy, r - l, bt - t, (l + r) / 2, (t + bt) / 2];
   };
   let covered = [], unseen = [];
