@@ -21,6 +21,7 @@ container = pytest.mark.container
 # Impress is the last to open, because it asks for a template, and LibreOffice opens nothing else until it has an answer.
 DOCK = {"Chromium": 65, "Thunderbird": 133, "Home": 201, "VSCodium": 269, "VLC media player": 337, "GNU Image Manipulation Program": 405,
         "LibreOffice Calc": 473, "LibreOffice Writer": 609, "Settings": 677, "user@desktop: ~": 745, "LibreOffice Impress": 541}
+TRAINING_DOCK = {"Chromium": 65, "Home": 133, "LibreOffice Calc": 201, "LibreOffice Writer": 337, "Settings": 405, "user@desktop: ~": 473, "LibreOffice Impress": 269}
 ISOLATED = {"status": "NoNewPrivs:\t1\nSeccomp:\t2\n" + "\n".join(f"{name}:\t0000000000000000" for name in isolation.CAPABILITIES), "interfaces": ["lo"], "read_only": True}
 
 
@@ -306,9 +307,10 @@ def wait_for_window(desktop, title):
 
 
 @container
-def test_every_program_in_the_dock_of_an_ubuntu_desktop_opens():
-    with desktops.Desktop(Ubuntu()) as desktop:
-        for title, y in DOCK.items():
+@pytest.mark.parametrize("app, dock", [(Ubuntu(), DOCK), (Ubuntu(for_training=True), TRAINING_DOCK)], ids=["for testing", "for training"])
+def test_every_program_in_the_dock_of_an_ubuntu_desktop_opens(app, dock):
+    with desktops.Desktop(app) as desktop:
+        for title, y in dock.items():
             assert desktop.act({"type": "computer.click", "at": [35, y]}).status == "succeeded"
             wait_for_window(desktop, title)
             desktop.settle()

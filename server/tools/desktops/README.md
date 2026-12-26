@@ -10,9 +10,10 @@ It takes rootless podman and Python 3.12 with numpy. All commands here start in 
 export PYTHONPATH=tools:src
 python -m desktops build
 python -m desktops build ubuntu
+python -m desktops build ubuntu --for-training
 ```
 
-The first image is for our own task applications and takes about 1.2 GB of disk. The second is for the [Ubuntu desktop](#the-ubuntu-desktop) and takes 3.2 GB. Their recipes are in [`images/`](images).
+The first image is for our own task applications and takes about 1.2 GB of disk. The second is for the [Ubuntu desktop](#the-ubuntu-desktop) and takes 3.2 GB. The third is the same desktop without the programs that are only for testing. It is part of the second and takes no more disk. The recipes are in [`images/`](images).
 
 The image name contains a hash of the recipe, so a desktop never starts from an outdated image. If the start fails with `image not known`, build again.
 
@@ -61,11 +62,14 @@ This is the desktop of Ubuntu 22.04 with its dock. The click opens the file mana
 
 | Programs | Where they come from |
 | --- | --- |
-| Files, Settings, Terminal, LibreOffice Calc, Impress and Writer, Thunderbird, GIMP, VLC, a text editor, and viewers for documents, pictures, videos and archives | Ubuntu's archive as it was on 2026-12-20 |
+| Files, Settings, Terminal, LibreOffice Calc, Impress and Writer, a text editor, and viewers for documents, pictures, videos and archives | Ubuntu's archive as it was on 2026-12-20 |
 | Chromium 156 | Debian's archive as it was on 2026-12-24. Ubuntu has Chromium only as a snap, which does not run in a container. |
-| VSCodium 1.91.1, which is VS Code without Microsoft's additions | its own releases on GitHub |
+| Only for testing: Thunderbird, GIMP and VLC | Ubuntu's archive as it was on 2026-12-20 |
+| Only for testing: VSCodium 1.91.1, which is VS Code without Microsoft's additions | its own releases on GitHub |
 
 The recipe checks every package against a signature or a hash. It also installs command-line tools such as Git, and a few Python packages from PyPI.
+
+How a model does with the last four shows what it can do in programs that it has never seen. So record training data on `Ubuntu(for_training=True)`, which does not have them. Even their icons are missing, so most of the others are higher up in the dock.
 
 - `google-chrome` starts Chromium, which keeps its profile in `~/.config/google-chrome`. `code` starts VSCodium, with its settings in `~/.config/Code`.
 - Programs also describe what they show through the accessibility service. Like `observe()`, that is for checkers only.
