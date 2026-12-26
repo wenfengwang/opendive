@@ -87,6 +87,7 @@ RUN set -eu; \
     rm /tmp/codium.deb; \
     ln -s codium /usr/bin/code; \
     rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*
+COPY gimprc /etc/gimp/2.0/
 
 USER user
 ENV ELECTRON_DISABLE_SANDBOX=1

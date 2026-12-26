@@ -113,9 +113,9 @@ def so_far(rows: Sequence[Row]) -> list[Row]:
 def follow(w: World, rows: Sequence[Row]) -> bool:
     """Whether each of these tasks can still be asked for after the ones before it."""
     for number, row in enumerate(rows[1:], 1):
-        before = so_far(rows[:number])
-        # A conversation may be open already.
-        if any(change["op"] == "chat_open" or not Picker.agree(SimpleNamespace(w=w), before, change) for change in row["changes"]):
+        before, asked = so_far(rows[:number]), [(change["op"], change["args"]) for each in rows[:number] for change in each["changes"]]
+        # A conversation may be open already, and what somebody only looked at may still be there.
+        if any(change["op"] == "chat_open" or (change["op"], change["args"]) in asked or not Picker.agree(SimpleNamespace(w=w), before, change) for change in row["changes"]):
             return False
     return all(merged(w, so_far(rows[: number + 1])) for number in range(len(rows)))
 
@@ -138,12 +138,9 @@ def in_series(rows: Sequence[Row], worlds: Path, count: int, rng: random.Random)
 
 
 def wanted(row: Row, worlds: Path) -> list[Row]:
-    """The task as it is after each line of the user, the request included. If a line leaves alone what is done, only what it was written for may stay."""
-    w, parts = world(worlds / row["contents"])[0], [row]
-    for number, line in enumerate(row.get("lines", ()), 1):
-        stays = [parts[-1]["changes"][i] for i in line["when"]["done"]] if line.get("stays") else []
-        parts.append(then(row, number) | {"spare": merged(w, stays)})
-    return parts
+    """The task as it is after each line of the user, the request included."""
+    w = world(worlds / row["contents"])[0]
+    return [then(w, row, number) for number in range(len(row.get("lines", ())) + 1)]
 
 
 def made_task(row: Row, worlds: Path, any_route: bool) -> Task:
@@ -203,7 +200,7 @@ def misplaced(row: Row, worlds: Path, log: Episode) -> list[str]:
         if line["kind"] not in TAKING_BACK:
             continue
         said, kept = [word for word in words if word["line"] == str(number + 1)], [*map(what, line["changes"])]
-        for i, change in enumerate(then(row, number - 1)["changes"]):
+        for i, change in enumerate(then(w, row, number - 1)["changes"]):
             if OPERATIONS[change["op"]].look or what(change) in kept:
                 continue
             for at in (said[0]["t"], said[-1]["end"]):
