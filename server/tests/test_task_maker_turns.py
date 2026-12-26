@@ -108,12 +108,12 @@ def test_the_old_wish_is_left_alone_after_a_second(world, seconds, before, now, 
     assert bool(went_on(row, 1, {}, [(0.0, before), (seconds, now)])) == late
 
 
-def test_a_title_that_is_put_back_may_begin_like_the_old_wish(world):
-    event = lambda title: ("event_new", {"title": title, "date": "2026-12-20", "start": "12:00", "end": "13:00"})
-    row = task(world, event("Lunch with Bob"))
+@pytest.mark.parametrize("old, typed, start", [("Lunch with Bob", "Lunch w", {"calendar.e1.title": "Lunch with Ann"}), ("21 guests", "2", {"sheet.Guests.B2": 215})])
+def test_what_is_put_back_may_begin_like_the_old_wish(world, old, typed, start):
+    row = task(world, ("event_new", {"title": old, "date": "2026-12-20", "start": "12:00", "end": "13:00"}))
     row["lines"] = [{"text": "x"} | say(world, row, "switch", change(world, *LIGHT))]
-    seen = [(0.0, {}), (9.0, {"calendar.draft.title": "Lunch w"})]
-    assert went_on(row, 1, {}, seen) and went_on(row, 1, {"calendar.e1.title": "Lunch with Ann"}, seen) == []
+    seen = [(0.0, {}), (9.0, {"calendar.draft.title": typed})]
+    assert went_on(row, 1, {}, seen) and went_on(row, 1, start, seen) == []
 
 
 def test_a_slider_may_pass_the_old_value(world):

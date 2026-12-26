@@ -131,7 +131,7 @@ def went_on(row: Row, number: int, start: Facts, seen: list[tuple[float, Facts]]
     entries = [(name, e) for name, some in old["goal"].get("add", {}).items() for e in some if e not in new["goal"].get("add", {}).get(name, [])]
     typed = lambda changes: {norm(c["args"][k]) for c in changes if c["op"] != "setting" for k in ("title", "notes", "text", "value") if k in c["args"]}
     # What is put back can begin like what was called off.
-    wanted = typed(new["changes"]) | {norm(v) for v in start.values() if isinstance(v, str)}
+    wanted = typed(new["changes"]) | {norm(str(v)) for v in start.values() if isinstance(v, str | int | float)}
     words = typed(c for c in old["changes"] if c not in new["changes"])
     out = []
     for (_, before), (seconds, now) in zip(seen, seen[1:]):
