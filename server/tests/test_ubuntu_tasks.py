@@ -14,7 +14,7 @@ sys.path.insert(0, str(TOOLS))
 
 from closed_loop.apps import Ubuntu  # noqa: E402
 from desktops.desktop import Desktop, podman  # noqa: E402
-from ubuntu_tasks import compare, contents, desk, files, functions, home, keep, make, switches  # noqa: E402
+from ubuntu_tasks import compare, contents, desk, files, formulas, functions, home, keep, make, switches  # noqa: E402
 
 container = pytest.mark.container
 KEPT_OUT = {"scalc": {"Italic"}, "swriter": {"Italic"}, "simpress": {"Italic"}}
@@ -452,6 +452,10 @@ def test_slips_that_the_reading_model_lets_pass_are_refused():
     assert make.slip(text, known, "make it bold, in a casual tone")
     picture = {"app": "simpress", "goal": {"file": "a.pptx"}, "changes": [{"function": "InsertGraphic", "place": {"kind": "slide", "at": [{"slide": 1}]}}]}
     assert make.slip(picture, known, "replace the picture there with the red boat") and make.slip(picture, known, "put the red boat there") == ""
+    chart = lambda kind: {"app": "scalc", "goal": {"file": "a.xlsx"}, "changes": [{"function": "InsertObjectChart", "value": {"type": kind}, "place": {"kind": "chart columns", "at": [{"sheet": "A", "cells": "A1:B9"}]}}]}
+    sheet = {"lang": "zh", "files": {"a.xlsx": {"kind": "xlsx", "tabs": [{"name": "A", "top": 1, "headings": ["a", "b"], "rows": [["a", 1]] * 8}]}}}
+    says = lambda kind, said: make.slip(chart(kind), sheet, said)
+    assert not says("column", "用这两列做一张柱状图") and not says("bar", "用这两列做一张条形图") and not says("bar", "make a bar chart") and says("bar", "用这两列做一张柱状图") and says("column", "用这两列做一张条形图")
 
 
 class Says:
@@ -484,6 +488,17 @@ def test_a_formula_counts_by_what_it_gives():
     assert make.formula_in("the formula =IF(C2>10,'yes','no')") == '=IF(C2>10,"yes","no")' and make.formula_in("=SUM('My Tab'!B2:B9)") == "=SUM('My Tab'!B2:B9)"
     f = make.FUNCTIONS["scalc", "formula SUM"]
     assert make.same_value(f, {"formula": "=SUM(B2:B9)"}, "=B2+B3") and not make.same_value(f, {"formula": "=SUM(B2:B9)"}, "the sum")
+
+
+def test_a_new_formula_gives_something_in_every_cell():
+    was, some = {"formula": ["error 532"]}, {"sheet A.C2": (None, {"formula": [4.0, 5.0]}), "sheet A.C1": (None, "Total")}
+    assert not make.gives_nothing(some) and not make.gives_nothing(some | {"sheet A.D9": (was, {"formula": ["error 502"]})}) and not make.gives_nothing({"sheet A.C2": (None, {"formula": [0.0]})})
+    assert make.gives_nothing(some | {"sheet A.C3": (None, {"formula": ["error 532", 1.0]})}) and make.gives_nothing(some | {"sheet A.C3": ("old", {"formula": ["", 1.0]})})
+
+
+def test_a_date_is_no_number_to_add_up():
+    tab = lambda heading: {"top": 1, "headings": ["Who", heading], "rows": [["a", 45210], ["b", 45300]]}
+    assert formulas.number_columns(tab("Days")) == formulas.number_columns(tab("天数")) == [1] and not any(formulas.number_columns(tab(h)) for h in ("Date", "Start date", "年份", "送达日期"))
 
 
 def test_the_file_manager_does_what_the_goal_says(person):

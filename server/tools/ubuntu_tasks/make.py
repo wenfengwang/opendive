@@ -330,6 +330,8 @@ class Picker:
                     continue
                 if all(outcome != o for o, _ in found):
                     found.append((outcome, steps))
+            if c["function"].startswith("formula") and gives_nothing(found[0][0]):
+                raise Bad("a formula that gives nothing")
             options.append([steps for _, steps in found])
             last, before = found[0][0], [*before, *found[0][1]]
         return [[s for steps in way for s in steps] for way in product(*options)]
@@ -759,6 +761,11 @@ def alike(function: str, value: Any) -> list[Any]:
     return [value, value | {"below": True}] if function == "InsertGraphic" else [value]
 
 
+def gives_nothing(outcome: Row) -> bool:
+    """Whether a new formula gives an error or an empty cell with the numbers and words that stand there."""
+    return any(isinstance(now, dict) and "formula" in now and not isinstance(was, dict) and (now["formula"][0] == "" or str(now["formula"][0]).startswith("error ")) for was, now in outcome.values())
+
+
 def cells_of(file: Row, at: Row) -> set[tuple[int, int]] | None:
     """The cells of a sheet that a place covers, without anything beyond the table."""
     t = next(t for t in file["tabs"] if t["name"] == at["sheet"])
@@ -1159,6 +1166,8 @@ def slip(task: Row, known: Row, said: str) -> str:
         place = c["place"]
         if place["kind"].startswith("slide body") and re.search(r"[这那]行字|\bth(is|at) line\b", said):
             return "the text under a title is more than one line"
+        if c["function"] == "InsertObjectChart" and chinese(said) and re.search({"column": "条形", "bar": "柱"}.get(c["value"]["type"], "柱|条形"), said):
+            return "columns that stand are 柱状图, and bars that lie are 条形图"
         if c["function"] == "InsertGraphic" and re.search(r"换成|替换|\b(replace|swap)", said):
             return "there is no picture yet that a new one could replace"
         if c["function"] == "AlignMiddle" and not re.search(r"上下|垂直|竖直|往[上下]|向[上下]|\b(up|down|vertical\w*|height)\b", said, re.IGNORECASE):

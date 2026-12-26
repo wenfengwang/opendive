@@ -41,9 +41,9 @@ def filled(t: Row, c: int) -> list[Any]:
 
 
 def number_columns(t: Row, gaps: bool = True) -> list[int]:
-    """Without years and dates such as 20270301, which nobody adds up. What is worked out row by row needs columns without `gaps`."""
+    """Without years and dates, such as 20270301, which nobody adds up. What is worked out row by row needs columns without `gaps`."""
     return [
-        c for c in columns(t) if numeric([row[c] for row in t["rows"]]) and (gaps or len(filled(t, c)) == len(t["rows"]))
+        c for c in columns(t) if numeric([row[c] for row in t["rows"]]) and (gaps or len(filled(t, c)) == len(t["rows"])) and not re.search(r"\b(date|year)\b|日期|年份|年度", str(t["headings"][c]), re.IGNORECASE)
         and not any(all(low <= v <= high and v == int(v) for v in filled(t, c)) for low, high in ((1900, 2100), (19000101, 21001231)))
     ]
 
