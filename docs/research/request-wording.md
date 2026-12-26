@@ -118,7 +118,7 @@ Most checks read the same descriptions, so they agreed. For the 17 requests we a
 
 This found both wrong requests. It also objected to one of the 15 good ones, because a value had been set wrongly first and then corrected. We chose the limit of one vote after we had seen the votes, and only tried it on these 17.
 
-**8 of the 66 recordings are used.** One of the two wrong requests was replaced by a shorter one that Qwen had written earlier, and the other one was dropped. Of the rest, 2 had another wrong click, and 6 do the same as a task of OSWorld.
+**4 of the 66 recordings are used.** One of the two wrong requests was replaced by a shorter one that Qwen had written earlier, and the other one was dropped. Of the rest, 2 had another wrong click, and 7 do the same as a task of OSWorld. 3 failed later checks: one names something that isn't on the screen yet, one says something that isn't right, and one reads out a path with all its signs.
 
 ## Saying them
 
