@@ -37,8 +37,8 @@ class Task:
 
     @property
     def unseen(self) -> bool:
-        """Whether it needs one of the applications that no training desktop has."""
-        return not KEPT_FOR_TESTING.isdisjoint(self.spec["related_apps"])
+        """Whether it needs one of the applications that no training desktop has. OSWorld names Thunderbird for `multi_apps-e135df7c`, which does without."""
+        return not KEPT_FOR_TESTING.isdisjoint(self.spec["related_apps"]) and not self.spec["id"].startswith("e135df7c")
 
     def cues(self) -> tuple[()]:
         return ()
