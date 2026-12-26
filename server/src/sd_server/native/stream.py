@@ -41,13 +41,13 @@ class Engine:
         self.stream.start(self.history.ids)
 
     def step(self, sound: np.ndarray, screen: Image.Image | None = None, result: Result | None = None,
-             send: Callable[[Action], bool] = lambda action: True) -> Step:
-        """send gets an action as soon as it is complete and says whether it left for the desktop."""
+             send: Callable[[Action], bool] = lambda action: True, only_listen: bool = False) -> Step:
+        """send gets an action as soon as it is complete and says whether it left for the desktop. With only_listen the model can't do anything."""
         unit = Unit(sound, () if screen is None else self.stream.views(screen), result)
         if not self.history.fits(unit):
             self.shorten()
         scores = self.stream.read(self.history.observe(unit))
-        start, writer, picked = self.stream.length, Writer(self.history, send), []
+        start, writer, picked = self.stream.length, Writer(self.history, send, only_listen), []
         while True:
             picked.append(self.pick(scores))
             kept = len(writer.ids)

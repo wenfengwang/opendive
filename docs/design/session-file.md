@@ -112,6 +112,7 @@ Use these names where they fit:
 | Session | `request` | What the user says, as text |
 | Session | `words` | The words of the user, without those of other people, with seconds from the start of the recording: `[{"t": 0.2, "end": 0.45, "text": "Click"}]` |
 | Unit | `box` | Target of the click: `[left, top, right, bottom]`, each from 0 to 1000 |
+| Unit | `amount unknown` | `true` if the recording shows in which direction something was scrolled, but not how far. The number in the action is an estimate then, and shouldn't be learned |
 
 ## Using the module
 

@@ -21,7 +21,7 @@ from native_eval.link import Remote
 from native_eval.play import play
 from PIL import Image
 from sd_server.eventlog import Recorder
-from sd_server.native.format import ACTION, Action, Click, Result, ScreenTimer, Settings, Status, to_commands, to_result
+from sd_server.native.format import ACTION, Action, Click, Reply, Result, ScreenTimer, Settings, Status, to_commands, to_result
 from sd_server.native.stream import Step
 
 from . import office
@@ -227,11 +227,11 @@ def in_real_time(task: Task, limits: Limits, ask: Ask, clips: Mapping[str, Clip]
 class Watched:
     """A trained model's engine. Each action is judged at the moment it is sent, which the model never learns.
 
-    For the loop in native_eval it is also what says that the run is over.
+    For the loop in native_eval it is also what says that the run is over. With `waits` the model can only listen until the user has finished.
     """
 
-    def __init__(self, engine: Remote, session: Session, ending: Ending, answers: TextIO):
-        self.engine, self.settings = engine, engine.settings
+    def __init__(self, engine: Remote, session: Session, ending: Ending, answers: TextIO, waits: bool = False):
+        self.engine, self.settings, self.waits = engine, engine.settings, waits
         self.session, self.ending, self.answers = session, ending, answers
 
     def start(self) -> None:
@@ -251,15 +251,18 @@ class Watched:
                 seen.update(kind="action", **judged(action, task, obs))
             return send(action)
 
+        unit = self.ending.units
+        end = self.session.voice.zero + (unit + 1) * self.settings.unit_seconds
+        waits = self.waits and not self.session.user.heard(end)
         try:
-            done = self.engine.step(sound, screen, result, watch)
+            done = self.engine.step(sound, screen, result, watch, waits)
         except (EOFError, ConnectionError) as error:
             raise ModelFailed("the model process is gone") from error
-        unit = self.ending.units
-        if not seen and (done.reply.speech_ends or ACTION in done.wrote):
+        if waits and done.reply != Reply():
+            raise SystemExit("the model did something although it could only listen, so its side doesn't know --wait yet")
+        if not (seen or waits) and (done.reply.speech_ends or ACTION in done.wrote):
             seen["kind"] = "talk" if done.reply.speech_ends else "unreadable"
-        late = time.monotonic() - self.session.voice.zero - (unit + 1) * self.settings.unit_seconds
-        row = {"step": unit, **seen, "written": int("action" in seen), "exact": True, "wrote": done.wrote, "problem": done.problem, "late": round(late, 3)}
+        row = {"step": unit, **seen, "written": int("action" in seen), "exact": True, "wrote": done.wrote, "problem": done.problem, "late": round(time.monotonic() - end, 3)}
         self.answers.write(json.dumps(row, ensure_ascii=False) + "\n")
         self.ending.count(seen.get("kind"))
         if seen.get("kind") in ("finish", "impossible") or self.ending.half_over:
@@ -269,7 +272,7 @@ class Watched:
 
 
 def trained(task: Task | osworld.tasks.Task | office.Task, limits: Limits, engine: Remote, clips: Mapping[str, Clip], folder: Path, agent: str, pointer: bool = False,
-            background: np.ndarray | None = None, ends: Callable[..., Ending] = Ending) -> dict[str, Any]:
+            background: np.ndarray | None = None, waits: bool = False, ends: Callable[..., Ending] = Ending) -> dict[str, Any]:
     """A trained model in the format and the loop that all trained models use, under the same rules as in_real_time. `ends` says when the run is over."""
     about = {}
 
@@ -277,7 +280,7 @@ def trained(task: Task | osworld.tasks.Task | office.Task, limits: Limits, engin
         pictures: dict[int, Image.Image] = {}
         ending = ends(session, limits, clips[task.utterance], engine.settings)
         with open(folder / "answers.jsonl", "x", encoding="utf-8") as answers:
-            watched = Watched(engine, session, ending, answers)
+            watched = Watched(engine, session, ending, answers, waits)
             stop = play(watched, replace(session, over=watched), pictures, limits.after)
         last = session.desktop.screen()
         for screen, picture in {**pictures, last.id: Image.fromarray(last.pixels)}.items():

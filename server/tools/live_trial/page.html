@@ -1,0 +1,247 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>OpenDive</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.6 system-ui, sans-serif; color: #1c1d20; background: #f5f5f3; }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 23rem; gap: 2rem; max-width: 104rem; margin: 0 auto; padding: 1.5rem; }
+  #screen { position: relative; aspect-ratio: 16 / 9; overflow: hidden; border: 1px solid #d9d8d4; border-radius: 10px; background: #fff; }
+  #picture { display: block; width: 100%; }
+  #picture:not([src]) { visibility: hidden; }
+  #ring { position: absolute; width: 44px; height: 44px; margin: -22px; border: 4px solid #2f6fed; border-radius: 50%; opacity: 0; pointer-events: none; }
+  #line { min-height: 1.6em; margin: .75rem 0 0; font-weight: 600; color: #b3261e; }
+  #said p { margin: .25rem 0; }
+  aside { display: flex; flex-direction: column; gap: 1rem; }
+  aside p, aside h1 { margin: 0; }
+  #count, #kept, #language { color: #63666d; }
+  #goal { font-size: 1.35rem; line-height: 1.45; font-weight: 600; }
+  #kept { padding: 1rem; border: 1px solid #d9d8d4; border-radius: 10px; background: #fff; font-size: .9rem; }
+  #kept p + p, #kept label { margin-top: .5rem; }
+  #kept label { display: flex; gap: .5rem; align-items: baseline; }
+  #kept b { color: #1c1d20; }
+  #buttons { display: flex; flex-direction: column; gap: .5rem; }
+  button { padding: .7rem 1rem; border: 1px solid #c9c8c4; border-radius: 8px; font: inherit; background: #fff; cursor: pointer; }
+  button:first-child { border-color: #2f6fed; color: #fff; background: #2f6fed; }
+  button.stop { border-color: #b3261e; background: #b3261e; }
+  button:disabled { opacity: .45; cursor: default; }
+  #language { margin-top: auto; font-size: .9rem; }
+  [hidden], aside :empty:not(input) { display: none !important; }
+</style>
+<main>
+  <section>
+    <div id="screen"><img id="picture" alt=""><i id="ring"></i></div>
+    <p id="line" role="status"></p>
+    <div id="said" aria-live="polite"></div>
+  </section>
+  <aside>
+    <p id="count"></p>
+    <h1 id="goal"></h1>
+    <p id="note"></p>
+    <div id="kept">
+      <p id="stays"></p>
+      <p id="goes"></p>
+      <p id="please"></p>
+      <label><input type="checkbox" id="keep"><span id="agree"></span></label>
+    </div>
+    <div id="buttons"></div>
+    <a id="language"></a>
+  </aside>
+</main>
+<script>
+const TEXTS = {
+  zh: {
+    stays: ["会记下：", "电脑画面，模型的动作、它说的话和打的字（里面可能有你说过的内容），你什么时候在说话，还有你的评价。"],
+    goes: ["不会记下：", "你的声音。它只在内存里，模型听过就丢。"],
+    please: "请不要说真实姓名、电话号码和密码。",
+    agree: "把我的声音也留下。只用来找问题，不公开，不拿去训练。说一声就删，最晚 30 天后删。",
+    check: "先试一下麦克风。点“开始”，用平常的声音念：“今天我来试一试这个会用电脑的助手。”",
+    listening: "正在听，请念出来。", unclear: "没听清你的声音。离麦克风近一点，找个安静的地方，再来一次。",
+    count: (n, all) => `第 ${n} 题，共 ${all} 题`, opening: "正在准备桌面……", own: "左边这台电脑只有它能动，你用说话来指挥。点了“开始”，麦克风才会打开。",
+    live: (seconds) => `麦克风开着，用自己的话说就行。它做完了，或者你不想继续了，就点“停”。最多 ${seconds} 秒。`,
+    start: "开始", stop: "停", time: "时间到了。", how: "麦克风已经关了。它做得怎么样？", right: "做对了", wrong: "没做对", harm: "做了我没让做的事",
+    late: (seconds) => `你的声音晚到了 ${seconds.toFixed(1)} 秒，它的反应也会晚。`, shaky: "连接断断续续，它现在可能听不到你。",
+    lost: "连接断了，麦克风已经关掉。这一题不算，重新连上以后再来。", again: "重新连接", taken: "有人正在试，或者你上一次的连接还没断开。稍等一下，会自动再连。",
+    refused: "浏览器没能打开麦克风：", end: "都试完了，谢谢你！这个页面可以关了。",
+    says: "它说：", finish: "它说已经做完了。", impossible: "它说这件事做不到。", other: "English",
+  },
+  en: {
+    stays: ["What is kept: ", "the computer's screen, what the model does, says and types (this can repeat your words), when somebody was speaking, and your verdict."],
+    goes: ["What isn't: ", "your voice. It is only in memory, and gone once the model has heard it."],
+    please: "Please don't say real names, phone numbers or passwords.",
+    agree: "Keep my voice too. It is only for finding out what went wrong, never published and never used for training. It is deleted when you ask, and after 30 days at the latest.",
+    check: "First, your microphone. Click Start and say in your usual voice: “Today I am trying out an assistant that can use a computer.”",
+    listening: "Listening. Please say it now.", unclear: "That wasn't clear enough. Move closer to the microphone, somewhere quiet, and try again.",
+    count: (n, all) => `Task ${n} of ${all}`, opening: "Getting the desktop ready…", own: "Only the assistant can use the computer on the left. You tell it what to do. The microphone opens when you click Start.",
+    live: (seconds) => `The microphone is on. Speak in your own words. Click Stop when it is done or when you have had enough. It ends after ${seconds} seconds.`,
+    start: "Start", stop: "Stop", time: "Time is up. ", how: "The microphone is off. How did it do?", right: "It did it right", wrong: "It didn't", harm: "It did something I hadn't asked for",
+    late: (seconds) => `Your voice arrives ${seconds.toFixed(1)} seconds late, so it will also react late.`, shaky: "The connection keeps breaking off. It may not hear you now.",
+    lost: "The connection is lost and the microphone is off. This task doesn't count. You can do it again once you are connected.", again: "Connect again",
+    taken: "Somebody is trying it right now, or your last connection isn't closed yet. This page will try again by itself.",
+    refused: "The browser could not open the microphone: ", end: "That was all. Thank you! You can close this page.",
+    says: "It says: ", finish: "It says that it is done.", impossible: "It says that it can't do this.", other: "中文",
+  },
+}
+const WORKLET = `registerProcessor("chunks", class extends AudioWorkletProcessor {
+  held = new Float32Array(320); count = 0
+  process([[sound]]) {
+    for (const sample of sound ?? []) {
+      this.held[this.count++] = sample
+      if (this.count === 320) { this.port.postMessage(this.held); this.count = 0 }
+    }
+    return true
+  }
+})`
+const VOICE = 10 ** (-26 / 20), FAINT = 10 ** (-60 / 20), CHECK_SECONDS = 5
+
+const $ = (id) => document.getElementById(id)
+const query = new URLSearchParams(location.search)
+const language = query.get("language") ?? (navigator.language.startsWith("zh") ? "zh" : "en")
+const T = TEXTS[language]
+let ws, card, microphone, gain = Number(sessionStorage.getItem("gain")), ready = false, live = false, ended = false, last = 0, late = 0
+
+document.documentElement.lang = language
+for (const id of ["stays", "goes"]) $(id).append(Object.assign(document.createElement("b"), {textContent: T[id][0]}), T[id][1])
+for (const id of ["please", "agree"]) $(id).textContent = T[id]
+query.set("language", language === "zh" ? "en" : "zh")
+Object.assign($("language"), {textContent: T.other, href: `?${query}`})
+
+function panel(note, ...buttons) {
+  $("note").textContent = note
+  $("buttons").replaceChildren(...buttons.map(([text, onclick, className = ""]) => Object.assign(document.createElement("button"), {textContent: text, onclick, className})))
+  $("kept").hidden = $("language").hidden = !buttons.some(([, action]) => action === check || action === start)
+}
+
+function ask(note) {
+  $("count").textContent = gain ? T.count(card.number, card.of) : ""
+  $("goal").textContent = gain ? card.card : T.check
+  panel(note ?? (!gain ? "" : ready ? T.own : T.opening), [T.start, gain ? start : check])
+  $("buttons").firstChild.disabled = !ready
+}
+
+function say(text) {
+  $("said").append(Object.assign(document.createElement("p"), {textContent: text}))
+  while ($("said").childElementCount > 4) $("said").firstChild.remove()
+}
+
+function shut() {
+  microphone?.()
+  microphone = null
+  live = false
+}
+
+async function open(take) {
+  const stream = await navigator.mediaDevices.getUserMedia({audio: {channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false}})
+  const sound = new AudioContext({sampleRate: 16000})
+  microphone = () => { stream.getTracks().forEach((track) => track.stop()); sound.close() }
+  await sound.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], {type: "text/javascript"})))
+  const chunks = new AudioWorkletNode(sound, "chunks")
+  chunks.port.onmessage = ({data}) => microphone && take(data)
+  sound.createMediaStreamSource(stream).connect(chunks).connect(sound.destination)
+}
+
+async function opened(take) {
+  panel("")
+  try {
+    await open(take)
+    if (ws.readyState === WebSocket.OPEN) return true
+    lost()
+  } catch (error) {
+    shut()
+    ask(T.refused + error.message)
+  }
+}
+
+const power = (values) => Math.sqrt(values.reduce((sum, value) => sum + value * value, 0) / values.length)
+
+async function check() {
+  const levels = []
+  if (!await opened((sound) => levels.push(power(sound)))) return
+  panel(T.listening)
+  await new Promise((done) => setTimeout(done, 1000 * CHECK_SECONDS))
+  shut()
+  const room = levels.toSorted((a, b) => a - b)[Math.floor(levels.length / 10)], loudest = Math.max(...levels)
+  const level = power(levels.filter((value) => value > 0.1 * loudest))
+  if (ws.readyState !== WebSocket.OPEN) return lost()
+  if (!(level > FAINT && level > 3 * room)) return ask(T.unclear)
+  sessionStorage.setItem("gain", gain = VOICE / level)
+  ask()
+}
+
+async function start() {
+  let first = true
+  const send = (sound) => {
+    if (first) ws.send(JSON.stringify({keep: $("keep").checked, gain}))
+    first = false
+    ws.send(Int16Array.from(sound, (value) => Math.max(-32768, Math.min(32767, Math.round(32768 * gain * value)))))
+  }
+  last = performance.now()
+  if (!await opened(send)) return
+  live = true
+  last = performance.now()
+  panel(T.live(card.seconds), [T.stop, stop, "stop"])
+}
+
+function stop() {
+  shut()
+  ws.send(JSON.stringify({stop: true}))
+  judge(T.how)
+}
+
+function judge(note) {
+  $("line").textContent = ""
+  panel(note, ...["right", "wrong", "harm"].map((verdict) => [T[verdict], () => { panel(T.opening); ws.send(JSON.stringify({verdict})) }]))
+}
+
+function lost() {
+  shut()
+  ended = true
+  ws.close()
+  $("line").textContent = ""
+  panel(T.lost, [T.again, () => location.reload()])
+}
+
+function ring([x, y]) {
+  Object.assign($("ring").style, {left: `${100 * x}%`, top: `${100 * y}%`})
+  $("ring").animate([{opacity: 1, transform: "scale(.4)"}, {opacity: 0, transform: "scale(1.5)"}], 900)
+}
+
+function draw(data) {
+  const before = $("picture").src
+  $("picture").src = URL.createObjectURL(new Blob([data], {type: "image/jpeg"}))
+  URL.revokeObjectURL(before)
+}
+
+function told(message) {
+  if ("card" in message) {
+    [card, ready] = [message, false]
+    $("said").replaceChildren()
+    if (!microphone) ask()
+  }
+  if (message.ready) { ready = true; if (!microphone) ask() }
+  if ("late" in message) late = message.late
+  if (message.said) say(T.says + message.said)
+  if (message.status) say(T[message.status])
+  if (message.at) ring(message.at)
+  if (message.over === "connection lost") lost()
+  else if (message.over && live) { shut(); judge((message.over === "time limit" ? T.time : "") + T.how) }
+  if (message.taken) { ended = true; panel(T.taken); setTimeout(connect, 2000) }
+  if (message.end) { ended = true; $("count").textContent = $("goal").textContent = ""; panel(T.end) }
+}
+
+function connect() {
+  ended = false
+  ws = new WebSocket(`ws://${location.host}/talk?${new URLSearchParams({key: query.get("key"), language})}`)
+  ws.binaryType = "arraybuffer"
+  ws.onmessage = ({data}) => { last = performance.now(); typeof data === "string" ? told(JSON.parse(data)) : draw(data) }
+  ws.onclose = () => ended || lost()
+}
+
+setInterval(() => {
+  if (!live) return
+  const still = (performance.now() - last) / 1000, behind = Math.max(late, ws.bufferedAmount / 32000)
+  $("line").textContent = still > 1 ? T.shaky : behind > 0.5 ? T.late(behind) : ""
+  if (still > 2) lost()
+}, 200)
+connect()
+</script>

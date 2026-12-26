@@ -184,6 +184,8 @@ def tasks(args: argparse.Namespace) -> None:
     if len({CONDITIONS[name].trained for name in args.condition}) > 1:
         raise SystemExit("a trained model answers in its own form, so it needs a run of its own")
     alone = args.nobody or args.popups
+    if args.wait and not CONDITIONS[args.condition[0]].trained:
+        raise SystemExit("--wait is only for a trained model")
     others = args.osworld or args.office or args.made
     if (others or args.noise or alone) and not CONDITIONS[args.condition[0]].trained:
         raise SystemExit("--osworld, --office, --made, --noise, --nobody and --popups are only for a trained model")
@@ -215,7 +217,7 @@ def tasks(args: argparse.Namespace) -> None:
                 sound, about = background(args.noise, name, where[kind(name)], args.below, args.same_language) if args.noise else (None, {})
                 try:
                     if c.trained:
-                        row = trained(task, limits, asked, clips, folder, agent, args.pointer, sound, **ends)
+                        row = trained(task, limits, asked, clips, folder, agent, args.pointer, sound, args.wait, **ends)
                     elif c.live:
                         row = in_real_time(task, limits, asked.ask, clips, folder, agent, args.pointer)
                     else:
@@ -235,7 +237,7 @@ def tasks(args: argparse.Namespace) -> None:
                 if several:
                     row |= one_by_one(listed, folder, row["stop"] == "crash")
                 suite = OSWORLD if args.osworld else OFFICE if args.office else POPUPS if args.popups else NOBODY if args.nobody else TURNS if listed.get("lines") else IN_TURN if several else None
-                row = {"task": name, "condition": condition, "agent": agent, **({"suite": suite} if suite else {}), **({"noise": about} if about else {}), **row}
+                row = {"task": name, "condition": condition, "agent": agent, **({"suite": suite} if suite else {}), **({"noise": about} if about else {}), **({"wait": True} if args.wait else {}), **row}
                 (folder / "result.json").write_text(json.dumps(row, ensure_ascii=False) + "\n", encoding="utf-8")
                 print(json.dumps(row, ensure_ascii=False), flush=True)
 
@@ -276,7 +278,7 @@ def attempt(args: argparse.Namespace) -> bool:
     options += [word for name in ("office", "made") if getattr(args, name) for word in (f"--{name}", str(getattr(args, name)))]
     options += ["--noise", str(args.noise), "--below", str(args.below)] if args.noise else []
     options += ["--same-language"] if args.same_language else []
-    options += [f"--{name}" for name in ("pointer", "nobody", "popups") if getattr(args, name)]
+    options += [f"--{name}" for name in ("pointer", "nobody", "popups", "wait") if getattr(args, name)]
     sockets, sessions = [links / f"{os.getpid()}-{n}" for n in range(args.sessions)], []
     try:
         for socket in sockets:
@@ -328,6 +330,12 @@ def show(folders: Sequence[Path], path: Path | None = None) -> None:
     print("\n\n".join(report(suites[suite], suite) for suite in sorted(suites)) or "no finished runs")
 
 
+def early(args: argparse.Namespace) -> None:
+    from .early import load, report
+
+    print(report({folder.name: load(folder, known_tasks()) for folder in args.out}))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="realtime_cost", description="How much ability a model loses when it works in real time.")
     parts = parser.add_subparsers(required=True)
@@ -341,6 +349,7 @@ def main() -> None:
     desktops.add_argument("--same-language", action="store_true", help="with --noise, people nearby speak the language of the request. Without this, they always speak English")
     desktops.add_argument("--nobody", action="store_true", help="nobody speaks for a minute, so the model should do nothing")
     desktops.add_argument("--popups", action="store_true", help="the same with 12 things that come up by themselves and that training must never show")
+    desktops.add_argument("--wait", action="store_true", help="the model can only listen until the user has finished, whatever it wants to do")
     desktops.add_argument("--osworld", type=Path, nargs=2, metavar=("CODE", "FILES"), help="the tasks of OSWorld instead of ours, from these copies (tools/osworld/README.md)")
     desktops.add_argument("--office", type=Path, metavar="LIST", help="the tasks for the exam in this list from tools/ubuntu_tasks, which are done in LibreOffice, instead of ours")
 
@@ -383,6 +392,10 @@ def main() -> None:
     p = parts.add_parser("score", parents=[lists], help="the table for finished runs, with a column for each folder and condition")
     p.add_argument("out", type=Path, nargs="+")
     p.set_defaults(run=lambda args: show(args.out, args.made))
+
+    p = parts.add_parser("early", help="how soon the model began in finished runs of our own tasks, and what it did before that was clear. Two folders are also compared")
+    p.add_argument("out", type=Path, nargs="+")
+    p.set_defaults(run=early)
 
     args = parser.parse_args()
     args.run(args)

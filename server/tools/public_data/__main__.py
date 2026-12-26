@@ -7,7 +7,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from sd_server.native.format import Codec
 
-from public_data import boxes, cards, counts, follow, midway, overlap, parts, personal, procua, sample, score, sessions, talks, tasks, thoughts, wording
+from public_data import (
+    boxes, cards, counts, entered, follow, midway, overlap, parts, personal, procua, recorder, sample, scaled, score, scrolled, sessions, talks, tasks, thoughts, wording,
+)
 from public_data.remote import pull, save
 from public_data.sources import ARCHIVES
 
@@ -48,6 +50,20 @@ def main() -> None:
     rates.add_argument("verdicts", type=Path, nargs="+")
     near = commands.add_parser("overlap", help="compare the goals of AgentNet with the OSWorld tasks (needs torch and transformers)")
     near.add_argument("root", type=Path)
+    for name, what in (("scaled", "find the AgentNet recordings whose points are off by a factor"), ("scrolled", "measure how far the screen moved in every scroll of AgentNet")):
+        compared = commands.add_parser(name, help=what)
+        compared.add_argument("root", type=Path)
+        compared.add_argument("folder", type=Path, help="the folder with the pictures")
+        compared.add_argument("--jobs", type=int, default=16)
+    window = commands.add_parser("recorder", help="find the window of the program that AgentNet was recorded with")
+    window.add_argument("root", type=Path)
+    window.add_argument("folder", type=Path, help="the folder with the pictures")
+    window.add_argument("chosen", type=Path, nargs="*", help="lists of the tasks of which every screen is looked at, and not only the last one")
+    window.add_argument("--jobs", type=int, default=64, help="questions at the same time")
+    enter = commands.add_parser("entered", help="find out whether the Enter behind a typed text did anything")
+    enter.add_argument("root", type=Path)
+    enter.add_argument("folder", type=Path, help="the folder with the pictures")
+    enter.add_argument("--jobs", type=int, default=64, help="questions at the same time")
     kept = commands.add_parser("counts", help="count what is used and list what is left out")
     kept.add_argument("source", choices=("procua", "agentnet", "osatlas"))
     kept.add_argument("root", type=Path)
@@ -60,6 +76,8 @@ def main() -> None:
         asked.add_argument("--seed", type=int, default=56)
         if name == "requests":
             asked.add_argument("--split", choices=("train", "test"), default="train", help="test requests are said by people who are not heard in training")
+        else:
+            asked.add_argument("--learned", type=float, default=0.7, help="the smallest share of the actions of a task that has to be learned")
     private = commands.add_parser("personal", help="leave out the tasks with personal details in the goal or the typed text")
     private.add_argument("tasks", type=Path, help="what goals wrote")
     private.add_argument("out", type=Path)
@@ -90,7 +108,6 @@ def main() -> None:
     thought.add_argument("chosen", type=Path, nargs="+", help="lists with the id of every task")
     thought.add_argument("--after", action="store_true", help="also show the screen after the action")
     thought.add_argument("--reason", type=int, default=0, help="tokens the model may spend on reasoning before it names the target")
-    thought.add_argument("--priority", type=int, default=0, help="the server answers questions with a lower number first")
     thought.add_argument("--jobs", type=int, default=128, help="tasks at the same time")
     worded = commands.add_parser("wording", help="let an open vision model write the requests and a second open model check them")
     worded.add_argument("root", type=Path)
@@ -98,7 +115,6 @@ def main() -> None:
     worded.add_argument("chosen", type=Path, help="what goals wrote")
     worded.add_argument("out", type=Path, help="the requests, for voices.casual")
     worded.add_argument("--reader", required=True, help="the vLLM server with the second model")
-    worded.add_argument("--priority", type=int, default=0, help="the first server answers questions with a lower number first")
     worded.add_argument("--jobs", type=int, default=24, help="tasks at the same time")
     asks = commands.add_parser("parts", help="cut AgentNet tasks into parts, and let an open vision model write what the user asks for before each")
     asks.add_argument("root", type=Path)
@@ -133,7 +149,6 @@ def main() -> None:
     talk.add_argument("--seed", type=int, default=48)
     remarks = commands.add_parser("remarks", help="let the model write what users say while the assistant works, and sort it")
     remarks.add_argument("out", type=Path)
-    remarks.add_argument("--priority", type=int, default=0, help="the server answers questions with a lower number first")
     remarks.add_argument("--jobs", type=int, default=128, help="questions at the same time")
     remarks.add_argument("--seed", type=int, default=48)
     planned = commands.add_parser("plan", help="pick sessions with one request and what the user says in the middle of each, for voices.speak")
@@ -151,8 +166,9 @@ def main() -> None:
         part.add_argument("--sessions", type=Path, required=True, help="the old list")
         part.add_argument("--speech", type=Path, nargs="+", required=True, help="output folders of voices.speak for the old list")
         part.add_argument("--seed", type=int, default=48)
-    for part in (private, thought, worded, remarks):
+    for part in (window, enter, private, thought, worded, remarks):
         part.add_argument("--url", required=True, help="the vLLM server that open_model.py describes")
+        part.add_argument("--priority", type=int, default=0, help="the server answers questions with a lower number first")
     for part in (made, thought, talk, between):
         part.add_argument("--tokenizer", type=Path, required=True, help="tokenizer.json of the base model")
     args = parser.parse_args()
@@ -180,14 +196,22 @@ def main() -> None:
             print(path.name, *score.report(path), sep="\n  ")
     elif args.command == "overlap":
         overlap.write(args.root)
+    elif args.command == "scaled":
+        scaled.write(args.root, args.folder, args.jobs)
+    elif args.command == "scrolled":
+        scrolled.write(args.root, args.folder, args.jobs)
+    elif args.command == "recorder":
+        recorder.write(args.root, args.folder, args.chosen, args.url, args.priority, args.jobs)
+    elif args.command == "entered":
+        entered.write(args.root, args.folder, args.url, args.priority, args.jobs)
     elif args.command == "counts":
         counts.write(args.source, args.root)
     elif args.command == "requests":
         sessions.requests(args.root, args.out, args.count, args.split, args.without, args.seed)
     elif args.command == "goals":
-        sessions.goals(args.root, args.out, args.count, args.without, args.seed)
+        sessions.goals(args.root, args.out, args.count, args.without, args.learned, args.seed)
     elif args.command == "personal":
-        print(json.dumps(personal.write(args.tasks, args.out, args.url, args.jobs), indent=1))
+        print(json.dumps(personal.write(args.tasks, args.out, args.url, args.priority, args.jobs), indent=1))
     elif args.command == "wording":
         writer, reader = wording.asker(args.url, "qwen", args.priority), wording.asker(args.reader, "gemma")
         print(json.dumps(wording.write(args.root, args.folder, args.chosen, args.out, writer, reader, args.jobs), indent=1))

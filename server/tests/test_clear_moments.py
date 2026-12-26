@@ -1,9 +1,11 @@
 import json
+from dataclasses import replace
 
 import numpy as np
 import pytest
+from PIL import Image
 
-from sd_server.native.format import Click, Reply, Result, Status
+from sd_server.native.format import Click, Press, Reply, Result, Status
 from sd_server.native.session_file import SAMPLE_RATE, Session, Source, StoredUnit
 
 from clear_moments import mandarin, marks
@@ -25,8 +27,8 @@ def session(units, words, **info):
     return Session("one", "train", (Source("a", "1", "MIT"),), "audio/one.wav", tuple(units), {"words": words, **info})
 
 
-def moved(session, *found):
-    new, sound = early(session, np.zeros(len(session.units) * SAMPLE_RATE, "<i2"), [{"n": n, **mark} for n, mark in found])
+def moved(session, *found, folder=None):
+    new, sound = early(session, np.zeros(len(session.units) * SAMPLE_RATE, "<i2"), [{"n": n, **mark} for n, mark in found], folder)
     assert len(sound) == len(new.units) * SAMPLE_RATE
     assert (MARKER in new.sources) == bool(found)
     return new.units
@@ -77,6 +79,27 @@ def test_nothing_changes_without_marks():
 def test_the_first_action_waits_for_a_screen_that_changed_by_itself():
     units = [*TASK[:4], StoredUnit(screen="note.png"), *TASK[5:]]
     assert acts(moved(session(units, WORDS), (0, {"word": 0}), (1, {"word": 0}), (2, {"word": 0}))) == {4: 1, 6: 2, 7: 3, 8: "finish"}
+
+
+@pytest.mark.parametrize("between, first, after, begins", [
+    ([StoredUnit(screen="note.png")], {}, {}, 1),
+    ([StoredUnit(screen="cover.png")], {}, {}, 4),
+    ([StoredUnit(screen="cover.png"), StoredUnit(screen="note.png")], {}, {}, 1),
+    ([StoredUnit(screen="note.png")], {"screen": "cover.png"}, {}, 6),
+    ([StoredUnit(screen="note.png", result=DONE)], {}, {}, 4),
+    ([StoredUnit(screen="note.png")], {}, {"screen": None}, 4),
+    ([StoredUnit(screen="note.png")], {"reply": Reply(action=Press("enter"))}, {}, 4),
+])
+def test_with_the_screens_it_only_waits_for_a_change_where_it_goes(between, first, after, begins, tmp_path):
+    for name, spot in ("0.png", None), ("note.png", (150, 20)), ("cover.png", (1, 1)):
+        picture = Image.new("RGB", (200, 200), "gray")
+        if spot:
+            picture.putpixel(spot, (255, 255, 255))
+        picture.save(tmp_path / name)
+    units = [*TASK[:4], *between, *TASK[4 + len(between) : 6], replace(TASK[6], **first), TASK[7], replace(TASK[8], **after), *TASK[9:]]
+    new = moved(session(units, WORDS), (0, {"word": 0}), (1, {"word": 0}), (2, {"word": 0}), folder=tmp_path)
+    assert next(k for k, unit in enumerate(new) if unit.reply.action) == begins
+    assert [unit.screen for unit in new[1:begins] if unit.screen] == [unit.screen for unit in units[1:begins] if unit.screen]
 
 
 def test_every_request_moves_only_its_own_actions():
