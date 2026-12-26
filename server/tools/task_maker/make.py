@@ -41,6 +41,8 @@ LABELS, FOLDER = {"en": r"label|\btag|\bmark|\bflag", "zh": "标|打上|贴"}, {
 ONE_DAY = {"en": r"\b(only|just|alone|single|nothing (but|except)|by itself|day view|one day|(whole|full|entire) (day|screen|page))\b", "zh": "只|单独|单看|就看|光看|日视图|[那这]一天|当天|一整天|整天"}
 # What makes a new event sound as if it were in the calendar already.
 THERE = {"en": r"\b(move|reschedule|push|shift|postpone)\b[^.,;!?]{{0,14}}{title}", "zh": "[把将][^，。；！？]{{0,6}}{title}[^，。；！？]{{0,4}}[挪改移调换推]"}
+EDITS = {"en": r"\b(add|update|change|set|pin|edit)\b[^,.]{0,40}\b(description|topic|member count|members|people|info|introduction)", "zh": "(加上|加个|加一?下|添加|更新|改成|改为|置顶|换成|设置?)[^，。]{0,12}(简介|介绍|说明|人数|公告|多少人)|(简介|介绍|说明|人数)[^，。]{0,8}(更新|加上|改)"}
+CALLS = {"en": r"(?!)", "zh": "(嘿|哎|喂|那个)?[，,]?[\u4e00-\u9fff]{1,3}(师傅|老师|经理|医生|哥|姐|总|工|叔|阿姨|老板)[，,]"}
 VAGUE = {"en": r"\b(deal with|take care of|handle|sort out)\b", "zh": "(处理|弄|搞|存)一?下"}
 CLEAR = {
     "mail_move": {"en": r"archiv|delet|trash|spam|junk|inbox|put( \w+)? away|get rid|remove|\bback\b", "zh": "归档|存档|收起来|收好|删|扔|丢|清掉|垃圾|收件箱|[移放弄]回"},
@@ -307,6 +309,8 @@ def misleading(w: World, changes: list[Row], said: str) -> str | None:
         return "not_alone"
     if any(c["op"] == "event_new" and re.search(THERE[w.lang].format(title=re.escape(c["args"]["title"])), said, re.I) for c in changes):
         return "moved"
+    if "chat_details" in ops and says(EDITS):
+        return "edited"
     return "labelled" if "mail_label" in ops and (not says(LABELS) or says(FOLDER) and "mail_move" not in ops) else None
 
 
@@ -318,6 +322,8 @@ def plain(w: World, said: str) -> str:
         raise Bad(f"{said!r}: " + ("write numbers as words, not with digits" if w.lang == "en" else "数字要写成汉字，不能有阿拉伯数字"))
     if said.startswith(w.people["me"]["name"]) or re.search(r"对(着)?电脑说|说话。|talking to|to the computer", said):
         raise Bad(f"{said[:60]!r}: " + ("only the words that are spoken" if w.lang == "en" else "只写说出口的话"))
+    if re.match(CALLS[w.lang], said) or w.lang == "en" and re.match(rf"(hey|hi|ok|okay)?,? ?({'|'.join(re.escape(p['name'].split()[0]) for p in w.people.values())}), ", said, re.I):
+        raise Bad(f"{said[:60]!r}: " + ("calls somebody by name" if w.lang == "en" else "叫了人的名字，电脑不是人"))
     return said
 
 
@@ -351,7 +357,7 @@ def written(w: World, row: Row, writer: Model, seed: int, tries: list[str]) -> t
     rng, last = random.Random(f"{row['id']} {seed}"), seed >= TRIES // 2
     say, changes = SAY[w.lang], row["changes"]
     w = in_full(w, changes if last else [])
-    w.brief, w.by = rng, w.by or {i: names for c in changes for i, names in c.get("by", {}).items()}
+    w.brief, w.called, w.by = rng, {}, w.by or {i: names for c in changes for i, names in c.get("by", {}).items()}
     names, way = [x for c in changes if (x := OPERATIONS[c["op"]].shown(w, **c["args"]))], row.get("way")
     other = [rng.choice(names)] if names and not last and rng.random() < 0.6 else []
     words = [x for c in changes for x in exact(w, c)]

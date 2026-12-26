@@ -950,7 +950,7 @@ class ChatDetails(Operation):
         return 2
 
     def note(self, w, conversation):
-        return w.say(f"next to {w.conv(conversation)} stands what it is about and how many people are in it", f"{w.conv(conversation)}旁边显示它是讲什么的、有多少人")
+        return w.say(f"what {w.conv(conversation)} is about and how many people are in it can be read, and nothing in it is changed", f"能看到{w.conv(conversation)}是讲什么的、里面有多少人，里面什么都没有改")
 
 
 class Cart(Operation):

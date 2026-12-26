@@ -115,7 +115,7 @@ class World:
         self.folder, self.name = folder, folder.name
         people, letters, talk, calendar, store, table, prefs, library, about = (json.loads((folder / f"{p}.json").read_text(encoding="utf-8")) for p in PARTS)
         self.lang, self.now, self.words, self.kinds, self.about = about["lang"], datetime.fromisoformat(about["now"]), about["words"], about["kinds"], about
-        self.rng, self.brief = random.Random(folder.name), None
+        self.rng, self.brief, self.called = random.Random(folder.name), None, {}
         # {id: the clues a request names this thing by}, see clues.py. Without them a thing gets its full name.
         self.by: dict[str, list[str]] = {}
         self.today = self.now.date()
@@ -153,21 +153,26 @@ class World:
         monday = self.today - timedelta(days=self.today.weekday())
         return abs((datetime.fromisoformat(date).date() - monday).days // 7) + 2 * (not "08" <= start < "17")
 
-    def briefly(self, alone: bool) -> bool:
-        """Whether a request names a thing by less than its full name, which only works if no other thing fits."""
-        return alone and self.brief is not None and self.brief.random() < 0.6
+    def briefly(self, alone: bool, i: str = "") -> bool:
+        """Whether a request names a thing by less than its full name, which only works if no other thing fits. The same thing keeps its name."""
+        if not alone or self.brief is None:
+            return False
+        out = self.called.get(i, self.brief.random() < 0.6)
+        if i:
+            self.called[i] = out
+        return out
 
     def mail(self, i: str) -> str:
         m = self.mails[i]
         who, about = m["from"]["name"], without_numbers(m["subject"])
-        by = self.by.get(i) or (["from"] if self.briefly(sum(x["from"]["name"] == who for x in self.mails.values()) == 1) else ["from", "about"])
+        by = self.by.get(i) or (["from"] if self.briefly(sum(x["from"]["name"] == who for x in self.mails.values()) == 1, i) else ["from", "about"])
         if "about" not in by:
             return self.say(f"the mail from {who}", f"{who}发来的邮件")
         return self.say(f'the mail "{about}"' + (f" from {who}" if "from" in by else ""), (f"{who}发来的" if "from" in by else "") + f"邮件“{about}”")
 
     def event(self, i: str) -> str:
         e = self.events[i]
-        by = self.by.get(i) or (["title"] if self.briefly(sum(x["title"] == e["title"] for x in self.events.values()) == 1) else ["title", "day"])
+        by = self.by.get(i) or (["title"] if self.briefly(sum(x["title"] == e["title"] for x in self.events.values()) == 1, i) else ["title", "day"])
         en = [f'the event "{e["title"]}"' if "title" in by else "the event", f"on {spoken.date(e['date'], 'en')}" if "day" in by else "", f"at {spoken.time(e['start'], 'en')}" if "hour" in by else ""]
         zh = [spoken.date(e["date"], "zh") if "day" in by else "", spoken.time(e["start"], "zh") if "hour" in by else ""]
         return self.say(" ".join(filter(None, en)), "".join(zh) + ("的" if any(zh) else "") + (f"日程“{e['title']}”" if "title" in by else "那个日程"))
@@ -186,13 +191,13 @@ class World:
 
     def photo(self, i: str) -> str:
         p = self.photos[i]
-        if self.briefly(sum(x["scene"] == p["scene"] for x in self.photos.values()) == 1):
+        if self.briefly(sum(x["scene"] == p["scene"] for x in self.photos.values()) == 1, i):
             return self.say(f"the photo that shows {SCENES[p['scene']][0]}", f"拍了{SCENES[p['scene']][1]}的那张照片")
         return self.say(f'the photo "{p["title"]}"', f"照片“{p['title']}”")
 
     def product(self, i: str) -> str:
         p = self.products[i]
-        if self.briefly(sum((x["brand"], x["cat"]) == (p["brand"], p["cat"]) for x in self.products.values()) == 1):
+        if self.briefly(sum((x["brand"], x["cat"]) == (p["brand"], p["cat"]) for x in self.products.values()) == 1, i):
             return self.say(f"the {p['brand']} {self.kind(i)}", f"{p['brand']}的{self.kind(i)}")
         return self.say(f'the "{self.products[i]["title"]}"', f"“{self.products[i]['title']}”")
 

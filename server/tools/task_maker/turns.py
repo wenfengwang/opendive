@@ -206,7 +206,7 @@ def written(w: World, row: Row, line: Row, writer: Model, seed: int, tries: list
     gone, come = parts(row, line)
     known_numbers = [row["request"], far(w, row, line), *(note(w, c, True) for c in [*gone, *come]), str(len(row["changes"])), *(spoken.time(c["args"][k][:3] + "00", w.lang) for c in [*gone, *come] for k in ("start", "end") if k in c["args"])]
     say, w = SAY[w.lang], copy(w)
-    w.brief = rng
+    w.brief, w.called = rng, {}
     notes = lambda changes: w.say("; ", "；").join(note(w, c) for c in changes)
     known = [x for c in gone for x in exact(w, c)] if kind == "correct" else []
     words = [x for c in come for x in exact(w, c) if x not in known]
