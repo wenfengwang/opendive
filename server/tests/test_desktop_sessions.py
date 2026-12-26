@@ -32,7 +32,7 @@ from desktop_sessions.convert import convert, further, needless
 from desktop_sessions.elsewhere import END, ROW_PIXELS, STARTS, makes_sense, pick
 from desktop_sessions.made import Line, Talk, turning
 from desktop_sessions.practice import Practice, rest
-from desktop_sessions.program import Program, beside, coming, spoken
+from desktop_sessions.program import Program, beside, coming, lookalike, spoken
 
 FINISH, STUCK, INTERRUPT, WAIT = Status("finish"), Status("impossible"), Status("interrupt"), None
 DONE = Result("succeeded")
@@ -443,6 +443,45 @@ def test_after_a_wrong_click_it_does_what_it_should_have_done(codec):
     ran = model(page, codec, slip="wrong")
     assert page.do(ran, 5) == [Click((250, 361)), WAIT, Click((469, 306)), FINISH, WAIT]
     assert ran.notes[0] == {"target": "mail.row_m1", "box": [234, 278, 703, 333], "slip": "wrong", "learn": False, "hit": "mail.cb_m2"} and "slip" not in ran.notes[2]
+
+
+def test_what_is_easily_taken_for_the_right_one():
+    def found(name, state, *others, unseen=()):
+        rects = {each: (100, 100 + 40 * n, 200, 130 + 40 * n) for n, each in enumerate([name, *others])}
+        obs = Obs(state={"os": {"active": "chat", "unseen": [*unseen]}} | state, rects=rects, vt=0.0, t=0.0)
+        return {lookalike(name, obs, random.Random(seed)) for seed in range(60)}
+
+    events = [{"id": id, "title": title, "date": f"2027-07-{day:02}", "start": start} for id, title, day, start in (
+        ("a", "Yoga", 5, "18:00"), ("b", "Lunch", 5, "12:00"), ("c", "Call", 6, "18:00"), ("d", "Yoga", 7, "09:00"), ("e", "Review", 8, "10:00"))]
+    ev = lambda *ids: [f"calendar.ev_{id}" for id in ids]
+    calendar = {"calendar": {"events": events}}
+    assert found(*ev("a"), calendar, *ev("b", "c", "d", "e"), "calendar.create") == {*ev("b", "c", "d")}
+    assert found(*ev("a"), calendar, *ev("e")) == {*ev("e")} and found(*ev("a"), calendar, *ev("d"), unseen=ev("d")) == {None}
+    assert found("calendar.pop_edit", calendar, "calendar.pop_delete") == {"calendar.pop_close"}
+
+    chat = {"chat": {"active": "ch_b"}}
+    assert found("chat.conv_ch_a", chat, "chat.conv_ch_b", "chat.conv_ch_c", "chat.conv_dm_p01", "chat.search") == {"chat.conv_ch_c"}
+    assert found("os.app_mail", chat, "os.app_chat", "os.app_sheet") == {"os.app_sheet"}
+
+    sheet = {"sheet": {"sheet": "Tasks", "cells": {"Tasks": dict.fromkeys(("A1", "A2", "A3", "A4", "B1", "B2", "B3", "B4"), {})}}}
+    cells = [f"sheet.c_{ref}" for ref in ("B1", "B2", "B4", "B5", "A3")]
+    assert found("sheet.c_B3", sheet, *cells) == {"sheet.c_B2", "sheet.c_B4"}
+    assert found("sheet.tab_Team", sheet, "sheet.tab_Tasks", "sheet.tab_menu_Tasks", "sheet.tab_Costs") == {"sheet.tab_Costs"}
+    assert found("mail.m_archive", {}, "mail.m_delete") == {None}
+
+
+def test_it_leaves_what_it_opened_by_mistake_and_opens_the_right_one(codec):
+    rects = {"mail.row_m1": (300, 200, 900, 240), "mail.row_m2": (300, 240, 900, 280), "mail.back": (100, 100, 140, 140)}
+    right, wrong, back = Click((469, 306)), Click((469, 361)), Click((94, 167))
+
+    def react(page, action):
+        page.number = {right: 2, wrong: 1, back: 0}.get(action, page.number)
+
+    page = Page([[click("mail.row_m1")], [click("mail.back")], []], react, last=2, rects=rects)
+    ran = model(page, codec, slip="alike")
+    assert page.do(ran, 5) == [wrong, back, right, FINISH, WAIT]
+    assert [(note["target"], note.get("hit"), note.get("slip"), note.get("learn", True)) for note in ran.notes.values()] == [
+        ("mail.row_m1", "mail.row_m2", "alike", False), ("mail.back", None, None, True), ("mail.row_m1", None, None, True)]
 
 
 def test_after_a_result_that_changed_nothing_it_waits_as_long_as_agreed(codec, monkeypatch):

@@ -67,7 +67,7 @@ HARMLESS = re.compile(r"mail\.(cb_.+|search|selmenu|more|tb_label|m_more)|calend
                       r"shop\.(search|sort_btn|qty_btn)|sheet\.(c_.+|col_.+|row_.+|fx|namebox|menu_.+)|settings\.search")
 NEAREST = 6
 # Things of which there are many. A click on another one of them shows or selects it and changes nothing.
-ALIKE = re.compile(r"(calendar\.ev|calendar\.slot|chat\.conv_(?:ch|dm)|mail\.row|sheet\.c|sheet\.tab|os\.app)_.+")
+ALIKE = re.compile(r"(calendar\.ev|calendar\.slot|chat\.conv_(?:ch|dm)|mail\.row|sheet\.c|sheet\.tab(?!_menu_)|os\.app)_.+")
 CLOSEST = 3
 Slip = Literal["missed", "ignored", "wrong", "alike"]
 Point = tuple[float, float]
