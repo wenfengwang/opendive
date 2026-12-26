@@ -6,6 +6,7 @@ import time
 import wave
 from collections import Counter
 from dataclasses import replace
+from datetime import date
 from functools import partial
 from types import SimpleNamespace
 
@@ -18,7 +19,7 @@ from desktops.episode import User
 from desktops.voice import RATE, SILENT, Clip, Voice, clip_id
 from PIL import Image
 from sd_server import eventlog
-from sd_server.native.format import Click, Codec, Hover, Press, Reply, Result, Settings, Status, TypeText, action_to_json
+from sd_server.native.format import SCROLL_PIXELS_PER_TICK, Click, Codec, Hover, Press, Reply, Result, Settings, Status, TypeText, action_to_json
 from sd_server.native.session_file import StoredUnit, check, read_audio, write
 from sd_server.native.stream import Step
 from task_maker.make import FIRST_CONVERSATION, Picker
@@ -27,7 +28,9 @@ from test_task_maker import task as row_of
 from test_task_maker import world  # noqa: F401
 
 from desktop_sessions import made, program, record, replay
+from desktop_sessions.__main__ import listed
 from desktop_sessions.convert import convert, further, needless
+from desktop_sessions.elsewhere import END, ROW_PIXELS, STARTS, makes_sense, pick
 from desktop_sessions.made import Line, Talk, turning
 from desktop_sessions.practice import Practice, rest
 from desktop_sessions.program import Program, beside, coming, spoken
@@ -662,6 +665,71 @@ def test_a_task_starts_on_another_screen_the_second_time(world):  # noqa: F811
         assert again["start"].get("chatopen", FIRST_CONVERSATION) not in [change["args"].get("conversation") for change in row["changes"]]
 
 
+def starts(world, app, op, first, seed=1, **args):  # noqa: F811
+    return [start for start in STARTS[app](world, {"op": op, "args": args}, random.Random(seed)) if start.first == first]
+
+
+def test_a_mail_is_out_of_sight_from_every_end_of_the_list_at_which_a_task_starts(world):  # noqa: F811
+    inbox = sorted((mail for mail in world.mails.values() if mail["folder"] == "inbox"), key=lambda mail: mail["time"], reverse=True)
+    ways = [[start.before for start in starts(world, "mail", "mail_open", "scroll", mail=mail["id"])] for mail in inbox]
+    end, beginning = (("scroll", "mail.list", END),), ()
+    assert (ways[0], ways[13], ways[-1]) == ([end], [end, beginning], [beginning])
+
+
+def test_another_week_is_never_the_week_of_the_event(world):  # noqa: F811
+    turn = {"calendar.next": 1, "calendar.prev": -1}
+    for event, weeks in (("e_standup", -1), ("e_planning", 0), ("e_quarterly", 1)):
+        shown = {sum(turn[name] for _, name in start.before) for seed in range(30) for start in starts(world, "calendar", "event_open", "week", seed, event=event)}
+        assert len(shown) > 3 and weeks not in shown
+
+
+def test_a_cell_is_out_of_sight_until_the_names_of_the_columns_are_back(world):  # noqa: F811
+    ticks = lambda row: {start.before[0][2] for seed in range(30) for start in starts(world, "sheet", "cell", "scroll", seed, sheet=next(iter(world.sheets)), cell=f"B{row}", value="1")}
+    for row in (2, 9, 12):
+        assert min(ticks(row)) * SCROLL_PIXELS_PER_TICK > row * ROW_PIXELS and (END in ticks(row)) == (row < 12)
+    assert ticks(30) == set()
+
+
+@pytest.mark.parametrize("request_, event, same", [
+    ("Archive the mail from Ana about the trip.", None, True), ("Archive this email.", None, False), ("把这封归档", None, False), ("把当前页面上的单价改成五十", None, False), ("打开星期三的例会", "e_quarterly", True),
+    ("Open the planning meeting.", "e_planning", True), ("Open the quarterly review.", "e_quarterly", False), ("Open the quarterly review on Tuesday.", "e_quarterly", True), ("打开季度总结", "e_quarterly", False),
+])
+def test_a_request_has_to_mean_the_same_on_every_screen(world, request_, event, same):  # noqa: F811
+    assert makes_sense({"request": request_, "changes": [{"op": "event_open" if event else "mail_move", "args": {"event": event} if event else {}}]}, world) == same
+
+
+def test_a_list_of_starts_changes_nothing_but_the_screen_and_the_way(world, tmp_path):  # noqa: F811
+    old = {f"t{n}": row | {"id": f"t{n}", "request": "On Monday."} for n, row in enumerate(Picker(world, 1).tasks(60))}
+    rows = pick([*old.values()], world.folder.parent, {"scroll": 20, "page": 60}, 2, random.Random(1))
+    # These contents are in one language only, and half of each number is meant for the other one.
+    assert Counter(row["first"] for row in rows) == {"scroll": 10, "page": 30} and max(Counter(row["id"] for row in rows).values()) == 2
+    assert min(Counter(row["from"] for row in rows if row["first"] == "page").values()) >= 2
+    for row in rows:
+        same = old[row["id"]]
+        assert {name for name in same if row[name] != same[name]} <= {"start", "changes"} and row["start"]["apps"] == same["start"]["apps"]
+        assert [change | {"route": ""} for change in row["changes"]] == [change | {"route": ""} for change in same["changes"]]
+    (tmp_path / "list.jsonl").write_text("".join(json.dumps(row) + "\n" for row in rows))
+    assert [*listed(tmp_path / "list.jsonl")] == [row["as"] for row in rows]
+
+
+def test_the_way_to_the_first_screen_waits_for_each_page_and_stops_at_what_is_missing():
+    sent, looks = [], []
+
+    def act(command):
+        sent.append((command["type"], len(looks) and looks[-1]))
+        looks.clear()
+
+    def observe():
+        looks.append(len(looks) > 1)
+        return Obs({"os": {"active": "app", "loading": len(looks) < 3}, "app": min(len(looks), 4)}, BUTTONS, vt=0, t=0)
+
+    desktop = SimpleNamespace(observe=observe, act=act, settle=lambda: sent.append("still"))
+    record.prepare(desktop, [("click", "app.one"), ("scroll", "app.two", 60)])
+    assert sent == [("computer.click", True), ("computer.move", True), ("computer.scroll", 0), "still"]
+    with pytest.raises(ValueError, match="app.four is not on the screen"):
+        record.prepare(desktop, [("click", "app.four")])
+
+
 def test_after_an_ignored_click_only_ways_that_the_request_allows_are_left(world):  # noqa: F811
     row = row_of(world, ("mail_move", {"mails": [next(iter(world.mails))], "to": "trash"}), ("product_open", {"product": next(iter(world.products))}))
     ways = made.other_routes(row | {"contents": world.name}, world.folder.parent)
@@ -746,3 +814,15 @@ def test_a_slip_and_late_loads_on_a_real_desktop(tmp_path, codec, monkeypatch):
     assert (second - first, wrote[end], len(steps) - 1 - end) == (2, FINISH, 5)
     # The mail took at least one second longer to open, and something came in after the end.
     assert end - second >= 2 and any("screens" in step for step in steps[end + 1:])
+
+
+@pytest.mark.container
+def test_a_task_that_starts_in_another_week_on_a_real_desktop(world, tmp_path, codec, monkeypatch):  # noqa: F811
+    monkeypatch.undo()
+    row = row_of(world, ("event_open", {"event": "e_planning"})) | {"contents": world.name, "lang": world.lang, "request": "Open it.", "start": {"apps": "mail,calendar", "app": "calendar", "cookie": "0"}}
+    clip = Clip(np.zeros(RATE, np.float32), ({"t": 0.2, "end": 0.8, "text": "Open"},))
+    ran = record.record(made.made_task(row, world.folder.parent, False), tmp_path / "run", {"Open it.": clip}, codec, seed=1, quiet=True, before=[("click", "calendar.next")])
+    assert (ran["done"], ran["ended"], ran["log"]) == (True, "finish", [])
+    assert [note["target"] for _, note in sorted(ran["notes"].items())] == ["calendar.prev", "calendar.ev_e_planning"]
+    log = eventlog.load(tmp_path / "run" / "log.jsonl")
+    assert date.fromisoformat(log.all("state")[0]["value"]["calendar"]["week"]) == date(2026, 12, 21)

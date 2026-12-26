@@ -177,6 +177,13 @@ python -m sd_server.native.session_file SESSIONS/first.jsonl --tokenizer "$MODEL
   python -m desktop_sessions series tasks.jsonl series.jsonl --worlds worlds --count 300
   ```
 
+- `elsewhere` writes a list in which the tasks start where another step has to come first: the list is scrolled away, another week, folder, sheet or page is open, or the menu with the wanted value is still closed. The request and its clip stay the same, so next to the usual sessions these show that the first step depends on the screen and not only on the words:
+
+  ```sh
+  python -m desktop_sessions elsewhere tasks.jsonl elsewhere.jsonl --worlds worlds --times 3 --want list=250 scroll=600 week=400 page=500
+  ```
+
+  `record` takes the list like any other. It first goes to that screen with real mouse inputs, and the session begins only once nothing there has moved for a second. `info.from` says where that was. Requests that mean something else on another screen, such as "archive this email", are left out, and so are those for an event in another week that don't name its day.
 - Each further line needs a clip of its own in the same voice. Its id is `clip_id` of all lines so far, joined by line breaks.
 - What the user says to somebody else after the request is no reason to wait. If the program still did nothing for some seconds after a line, although nothing was loading, these seconds have `"learn": false`.
 - The reference solution always takes the shortest way. An open vision model takes others, goes wrong and puts it right:

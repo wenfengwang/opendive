@@ -11,10 +11,12 @@ from collections import Counter
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, timedelta
+from itertools import islice
 from pathlib import Path
 from typing import Any
 
 from closed_loop.tasks_world.calendar import minutes
+from sd_server.native.format import SCROLL_PIXELS_PER_TICK
 from task_maker.make import PAGES
 from task_maker.operations import OPERATIONS
 from task_maker.tasks import world
@@ -24,7 +26,7 @@ Row = dict[str, Any]
 Inputs = tuple[tuple[Any, ...], ...]
 FOLDERS = ("sent", "drafts", "archive", "spam", "trash")
 # How many mails and photos can be seen at once, how high a row of a table is, and the hours that the calendar shows at its two ends, all measured on the pages.
-MAILS, PHOTOS, IN_A_LINE, ROW_PIXELS, TICK_PIXELS, MORNING, EVENING = 13, 12, 4, 23, 50, 600, 840
+MAILS, PHOTOS, IN_A_LINE, ROW_PIXELS, MORNING, EVENING = 13, 12, 4, 23, 600, 840
 # One turn of the wheel by the reference solution, and more than any list is long.
 TURN, END = 6, 60
 # Words that mean something else on another screen, and words that say on which day an event is.
@@ -61,7 +63,7 @@ def mail(w: World, change: Row, rng: random.Random) -> Iterator[Start]:
         yield Start("menu", "the mail is open, the menu of its labels is not", before=(*([end] if place >= MAILS - 1 else []), ("click", f"mail.row_{mails[0]}")), route="open")
 
 
-def steps(name: str, count: int) -> Inputs:
+def turned(count: int) -> Inputs:
     return (("click", f"calendar.{'next' if count > 0 else 'prev'}"),) * abs(count)
 
 
@@ -72,16 +74,16 @@ def calendar(w: World, change: Row, rng: random.Random) -> Iterator[Start]:
     event = args if new else w.events[args["event"]]
     monday, start = w.today - timedelta(days=w.today.weekday()), minutes(event["start"])
     weeks, route = (date.fromisoformat(event["date"]) - monday).days // 7, "slot" if new else None
-    yield Start("week", "the calendar shows another week", before=steps("week", weeks + rng.choice((-3, -2, -2, -1, -1, 1, 1, 2, 2, 3))), route=route)
+    yield Start("week", "the calendar shows another week", before=turned(weeks + rng.choice((-3, -2, -2, -1, -1, 1, 1, 2, 2, 3))), route=route)
     if (start + 30 if new else minutes(event["end"])) <= EVENING:
-        yield Start("scroll", "the calendar shows the evening", before=(*steps("week", weeks), ("scroll", "calendar.grid", END)), route=route)
+        yield Start("scroll", "the calendar shows the evening", before=(*turned(weeks), ("scroll", "calendar.grid", END)), route=route)
     if start >= MORNING:
-        yield Start("scroll", "the calendar shows the early morning", before=(*steps("week", weeks), ("scroll", "calendar.grid", -END)), route=route)
+        yield Start("scroll", "the calendar shows the early morning", before=(*turned(weeks), ("scroll", "calendar.grid", -END)), route=route)
     if new:
-        yield Start("new", "no event is being written", before=steps("week", rng.choice((-1, 0, 1, 2))), route="button")
+        yield Start("new", "no event is being written", before=turned(rng.choice((-1, 0, 1, 2))), route="button")
     else:
         days = rng.choice([n for n in (-1, 0, 1, 2) if (w.today + timedelta(days=n)).isoformat() != event["date"]])
-        yield Start("menu", "the calendar shows one other day", before=(("click", "calendar.view_btn"), ("click", "calendar.view_day"), *steps("day", days)))
+        yield Start("menu", "the calendar shows one other day", before=(("click", "calendar.view_btn"), ("click", "calendar.view_day"), *turned(days)))
 
 
 def shop(w: World, change: Row, rng: random.Random) -> Iterator[Start]:
@@ -114,8 +116,8 @@ def sheet(w: World, change: Row, rng: random.Random) -> Iterator[Start]:
     here = names.index(change["args"]["sheet"])
     yield Start("page", "another sheet is open", {"sheettab": rng.choice([n for n in range(len(names)) if n != here])})
     # Whenever the cell comes into sight again, so does the first row, which has the names of the columns.
-    ticks = rng.choice([n for n in range(2, TURN + 1) if n * TICK_PIXELS > row * ROW_PIXELS] + [END] * (row < 11))
-    yield Start("scroll", "the rows of the table are scrolled out of sight", {"sheettab": here}, (("scroll", "sheet.grid", ticks),))
+    if ticks := [n for n in range(2, TURN + 1) if n * SCROLL_PIXELS_PER_TICK > row * ROW_PIXELS] + [END] * (row < 11):
+        yield Start("scroll", "the rows of the table are scrolled out of sight", {"sheettab": here}, (("scroll", "sheet.grid", rng.choice(ticks)),))
     others = [ref for ref in w.sheets[names[here]] if ref != change["args"]["cell"] and ref[1:] != "1"]
     yield Start("cell", "another cell of the table is chosen", {"sheettab": here}, (("click", f"sheet.c_{rng.choice(others)}"),))
 
@@ -168,14 +170,27 @@ def elsewhere(row: Row, w: World, rng: random.Random) -> list[Row]:
     return out
 
 
+def in_turns(screens: Sequence[Sequence[Row]]) -> Iterator[Row]:
+    """One task from each screen after the other, and none twice."""
+    waiting, taken = [iter(some) for some in screens], set()
+    while waiting:
+        for some in [*waiting]:
+            row = next((row for row in some if row["id"] not in taken), None)
+            if row:
+                taken.add(row["id"])
+                yield row
+            else:
+                waiting.remove(some)
+
+
 def pick(rows: Sequence[Row], worlds: Path, want: Mapping[str, int], times: int, rng: random.Random) -> list[Row]:
     """So many tasks for each kind of first step, half of them in each language and as evenly as possible from all screens. No task comes more than
-    `times` times, so the rarest kinds should come first."""
+    `times` times, so the rarest kinds should come first. `as` names each use of a task."""
     out: list[Row] = []
     used: Counter[str] = Counter()
     for first, count in want.items():
         for lang in ("en", "zh"):
-            left = count // 2
+            found: list[Row] = []
             for _ in range(times):
                 screens: dict[str, list[Row]] = {}
                 for row in rng.sample(rows, len(rows)):
@@ -183,15 +198,9 @@ def pick(rows: Sequence[Row], worlds: Path, want: Mapping[str, int], times: int,
                         for each in elsewhere(row, world(worlds / row["contents"])[0], rng):
                             if each["first"] == first:
                                 screens.setdefault(each["from"], []).append(each)
-                waiting, taken = [sorted(some, key=lambda row: -used[row["id"]]) for some in screens.values()], set()
-                while left and any(waiting):
-                    for some in waiting:
-                        while some and some[-1]["id"] in taken:
-                            some.pop()
-                        if some and left:
-                            row = some.pop()
-                            taken.add(row["id"])
-                            used[row["id"]] += 1
-                            left -= 1
-                            out.append(row | {"as": f"{row['id']}-{used[row['id']]}"})
+                seldom = [sorted(some, key=lambda row: used[row["id"]]) for some in screens.values()]
+                for row in islice(in_turns(seldom), count // 2 - len(found)):
+                    used[row["id"]] += 1
+                    found.append(row | {"as": f"{row['id']}-{used[row['id']]}"})
+            out += found
     return out

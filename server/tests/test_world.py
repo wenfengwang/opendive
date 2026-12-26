@@ -12,6 +12,7 @@ from closed_loop.tasks import S2, TASKS, WORLD, Click, Key, Obs, Say, Scroll, Ty
 from closed_loop.tasks_world import AskPoint, GoalVariant, WorldTask, mentions
 from closed_loop.tasks_world.core import APPS, DATA, LEVELS, Goal, fill, guarded, tok
 from closed_loop.tasks_world.cross import chain
+from closed_loop.tasks_world.shop import sorted_by
 from closed_loop.worker import select
 
 STATIC = Path(__file__).parents[1] / "tools" / "closed_loop" / "static" / "world"
@@ -85,6 +86,14 @@ def test_overlays_not_asked_for_are_dismissed_only_when_in_the_way():
     assert typing(obs({}, ["shop.nl_nothanks"], os={"blockers": [{**modal, "focus": True}]})) == [Type("a@b.co")]
     assert guarded(lambda o: [])(obs({}, ["shop.cookie_accept"], os={"blockers": [cookie]})) == []
     assert guarded(lambda o: o.state["missing"])(obs({})) == []
+
+
+def test_nobody_scrolls_to_a_button_that_a_notification_covers():
+    page = {"shop": {"page": "search", "query": "mouse", "loading": False, "sort": "featured"}}
+    where = {"active": "shop", "pointer": "shop.page"}
+    step = sorted_by("mouse", "low").step
+    assert step(obs(page, ["shop.page"], os={**where, "covered": ["shop.sort_btn"]})) == [Click(("shop.sort_btn",))]
+    assert step(obs(page, ["shop.page"], os=where)) == [Scroll(-1)]
 
 
 def test_a_session_asks_one_part_at_a_time():
