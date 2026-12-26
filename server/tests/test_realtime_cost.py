@@ -442,6 +442,21 @@ def test_one_command_starts_everything_again_after_a_failure_and_prints_the_tabl
     assert figures(capsys.readouterr().out)["Done"][0].startswith("1 = 100%")
 
 
+def test_models_see_the_pointer_only_if_asked_for(tmp_path, monkeypatch):
+    commands = []
+
+    def logged(command, path):
+        commands.append(command)
+        raise SystemExit
+
+    monkeypatch.setattr("realtime_cost.__main__.logged", logged)
+    for options in ([], ["--pointer"]):
+        monkeypatch.setattr(sys, "argv", ["realtime_cost", "run", str(tmp_path), *options, "--", "model", "{links}"])
+        with pytest.raises(SystemExit):
+            main()
+    assert ["--pointer" in command for command in commands] == [False, True]
+
+
 def test_the_interval_treats_both_languages_as_one_sample():
     shares = np.random.default_rng(1).random(150) < 0.4
     twice = [{"task": f"task{n}_{lang}", "done": float(share)} for n, share in enumerate(shares) for lang in ("en", "zh")]

@@ -113,9 +113,9 @@ class Trial:
         return reading.kind
 
 
-def one_at_a_time(task: Task, limit: int, condition: str, ask: Ask, request: str | np.ndarray, folder: Path, agent: str) -> dict[str, Any]:
+def one_at_a_time(task: Task, limit: int, condition: str, ask: Ask, request: str | np.ndarray, folder: Path, agent: str, pointer: bool = False) -> dict[str, Any]:
     """The model sees one still screen, answers, and sees the next one only after its action has shown. Nothing moves meanwhile."""
-    with Desktop(task.app) as desktop, open(folder / "answers.jsonl", "x", encoding="utf-8") as answers:
+    with Desktop(task.app, pointer=pointer) as desktop, open(folder / "answers.jsonl", "x", encoding="utf-8") as answers:
         log = desktop.record(folder / f"{folder.name}.jsonl", episode=folder.name, task=task.id, agent=agent, condition=condition)
         trial = Trial(task, desktop, log, folder, answers)
         unusable = 0
@@ -165,7 +165,7 @@ class Ending:
         return "silent" if self.units - self.since >= self.wait else None
 
 
-def in_real_time(task: Task, limits: Limits, ask: Ask, clips: Mapping[str, Clip], folder: Path, agent: str) -> dict[str, Any]:
+def in_real_time(task: Task, limits: Limits, ask: Ask, clips: Mapping[str, Clip], folder: Path, agent: str, pointer: bool = False) -> dict[str, Any]:
     """The user speaks and the clock runs. If the model is slower than that, it hears the missed seconds one after the other."""
     about = {}
 
@@ -210,7 +210,7 @@ def in_real_time(task: Task, limits: Limits, ask: Ask, clips: Mapping[str, Clip]
         about.update(stop=last, actions=len(trial.history), answers=n + 1)
 
     listen.__name__ = agent
-    success = run(task, listen, folder / f"{folder.name}.jsonl", clips=clips, limit=limits.seconds)
+    success = run(task, listen, folder / f"{folder.name}.jsonl", clips=clips, limit=limits.seconds, pointer=pointer)
     return {"success": success, **about}
 
 
@@ -255,7 +255,7 @@ class Watched:
         return done
 
 
-def trained(task: Task | osworld.tasks.Task, limits: Limits, engine: Remote, clips: Mapping[str, Clip], folder: Path, agent: str) -> dict[str, Any]:
+def trained(task: Task | osworld.tasks.Task, limits: Limits, engine: Remote, clips: Mapping[str, Clip], folder: Path, agent: str, pointer: bool = False) -> dict[str, Any]:
     """A trained model in the format and the loop that all trained models use, under the same rules as in_real_time."""
     about = {}
 
@@ -273,8 +273,8 @@ def trained(task: Task | osworld.tasks.Task, limits: Limits, engine: Remote, cli
     act.__name__ = agent
     path = folder / f"{folder.name}.jsonl"
     if isinstance(task, Task):
-        result = {"success": run(task, act, path, clips=clips, limit=limits.seconds)}
+        result = {"success": run(task, act, path, clips=clips, limit=limits.seconds, pointer=pointer)}
     else:
-        score = osworld.exam.run(task, act, path, clips=clips, limit=limits.seconds)
+        score = osworld.exam.run(task, act, path, clips=clips, limit=limits.seconds, pointer=pointer)
         result = {"success": score == 1, "score": score}
     return {**result, **about}
