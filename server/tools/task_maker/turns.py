@@ -55,6 +55,8 @@ FINE = {"en": r"\b(is|are|looks?) (just )?(fine|good|okay|ok|perfect|great)\b", 
 NONE = {"en": r"\b(stop|cancel|never ?mind|forget|scratch|skip|undo|revert|restore|back|remove|drop|nothing|leave|no need|no longer|\w+n't|not|off|out|delete|wrong|reversed?)\b", "zh": r"停|取消|算了|不用|不要|不必|不想|撤[回销掉了]|恢复|还原|删|去掉|作废|别[弄做搞动解管]|[改放变退移挪]回|错"}
 WISH = {"en": r"\b(meant|should have|instead|rather)\b", "zh": r"[改换变]成|改为|而是|往[上下]|然后|再把|接着"}
 RIGHT = {"en": r"(?<!not )\b(is|was) (right|correct)\b", "zh": r"(?<!不)是对的|(?<!不)没错"}
+# What sounds as if the old wish came after this one.
+FIRST = {"en": r"\bfirst,? (open|show|put|move|set|change|add|turn|make)\b", "zh": r"(^|[，。！,.! ])先(把|帮|给|去|打开|看|弄|做|处理|将|来|设|调|换|翻|切|加|改|存|归|回|删)"}
 # Words for something that is there already, which a new event is not.
 MOVES = {"en": r"\b(move|reschedule|rename|change|push)\b", "zh": "[改移挪推]到"}
 LAST = {"en": r"\blast\b", "zh": "最后"}
@@ -294,6 +296,8 @@ def written(w: World, row: Row, line: Row, writer: Model, seed: int, tries: list
         raise Bad(f"{said!r}: " + say["nothing_back"])
     if kind == "switch" and not re.search(OFF[w.lang], said, re.I):
         raise Bad(f"{said!r}: " + say["one_more"])
+    if kind == "switch" and re.search(FIRST[w.lang], said, re.I):
+        raise Bad(f"{said!r}: " + say["only_first"])
     if kind == "cancel" and re.search(FINE[w.lang], said, re.I):
         raise Bad(f"{said!r}: " + say["all_right"])
     if kind == "cancel" and not re.search(NONE[w.lang], said, re.I):

@@ -382,6 +382,7 @@ def test_half_of_the_lines_that_take_something_back_begin_with_the_word_stop(wor
     ("cancel", None, {"en": "Cancel that, I meant the lamp", "zh": "停一下，然后把灯加进去"}),
     ("cancel", None, {"en": "Cancel that. Everything I said was right", "zh": "停，刚才说的是对的"}),
     ("switch", ("setting", {"name": "wifi", "value": "False"}), {"en": "Turn off the Wi-Fi", "zh": "把无线网关掉"}),
+    ("switch", ("setting", {"name": "wifi", "value": "False"}), {"en": "Stop, first turn off the Wi-Fi", "zh": "停，先把无线网关掉"}),
     ("cancel", None, {"en": "Never mind, put it all back", "zh": "算了，都改回去吧"}),
 ])
 def test_a_program_finds_what_is_wrong_with_a_line(world, kind, new, bad):
