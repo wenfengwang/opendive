@@ -1,9 +1,10 @@
-"""Asks an open-weight model behind an OpenAI-compatible server on a unix socket."""
+"""Asks an open-weight model behind an OpenAI-compatible server on this machine, over a unix socket or a port."""
 
 import http.client
 import json
 import socket
 from pathlib import Path
+from threading import BoundedSemaphore
 from typing import Any
 
 WRITER = {"name": "Qwen/Qwen3.6-35B-A3B-FP8", "version": "c653bba46dfa06e9658dcc0b0dc87fe4685f14a2", "license": "Apache-2.0"}
@@ -15,22 +16,27 @@ class Unfinished(Exception):
 
 
 class Model:
-    def __init__(self, path: str | Path):
-        self.path, self.name = str(path), Path(path).stem
+    """`path` is a unix socket that has the name of the model, or `port/name`. A server that is asked by several people takes the requests with the lowest `priority` first."""
+
+    def __init__(self, path: str | Path, priority: int = 0, at_once: int = 256):
+        self.path, self.name, self.priority, self.free = str(path), Path(path).stem, priority, BoundedSemaphore(at_once)
 
     def ask(self, system: str, user: str, schema: dict[str, Any], *, temperature: float, seed: int, tokens: int = 4000) -> Any:
-        connection = http.client.HTTPConnection("model")
-        connection.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        connection.sock.settimeout(1800)
-        connection.sock.connect(self.path)
+        port = self.path.split("/")[0]
+        connection = http.client.HTTPConnection("127.0.0.1", int(port) if port.isdigit() else None, timeout=1800)
+        if not port.isdigit():
+            connection.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            connection.sock.settimeout(1800)
+            connection.sock.connect(self.path)
         body = {
             "model": self.name, "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
-            "temperature": temperature, "top_p": 0.95, "seed": seed, "max_tokens": tokens,
+            "temperature": temperature, "top_p": 0.95, "seed": seed, "max_tokens": tokens, "chat_template_kwargs": {"enable_thinking": False}, **({"priority": self.priority} if self.priority else {}),
             "response_format": {"type": "json_schema", "json_schema": {"name": "out", "schema": schema}},
         }
-        connection.request("POST", "/v1/chat/completions", json.dumps(body), {"Content-Type": "application/json"})
-        answer = connection.getresponse()
-        text = answer.read()
+        with self.free:
+            connection.request("POST", "/v1/chat/completions", json.dumps(body), {"Content-Type": "application/json"})
+            answer = connection.getresponse()
+            text = answer.read()
         if answer.status != 200:
             raise RuntimeError(f"the model server says {answer.status}: {text[:300]!r}")
         choice = json.loads(text)["choices"][0]

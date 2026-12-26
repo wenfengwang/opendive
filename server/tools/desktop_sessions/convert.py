@@ -23,9 +23,13 @@ from sd_server.native.session_file import SAMPLE_RATE, Session, Source, StoredUn
 
 from .made import ADDING, turning
 from .program import FINISH, LOOK_SECONDS
+from .program import spoken as by_second
 
 # Lines that are a request by themselves.
-WHOLE = ("switch", *ADDING)
+WHOLE = ("switch", "add", "ask")
+# The share of the sessions in which the computer hears itself, how long after it has begun to speak, how loud against the user, and how often it is just as loud.
+OWN, OWN_SECONDS, OWN_DB, OWN_LOUD = 1 / 3, (0.2, 0.5), (-35.0, -15.0), 0.1
+FADE = SAMPLE_RATE // 20
 PAGES = Path(__file__).parents[1] / "closed_loop" / "static" / "world"
 REAL = (Source("LibreOffice", "7.3.7.2", "MPL-2.0", "the program and its interface"), Source("Ubuntu", "22.04", "GPL-3.0 and others", "the desktop, its fonts and its pictures"))
 
@@ -119,6 +123,38 @@ def further(kinds: Sequence[str], texts: Sequence[str], lines: Sequence[Sequence
     }
 
 
+def loudness(sound: np.ndarray) -> float:
+    """Of the parts in which somebody speaks."""
+    parts = np.sqrt(np.mean(sound[: len(sound) // 320 * 320].reshape(-1, 320).astype(np.float64) ** 2, axis=1))
+    return float(np.sqrt(np.mean(parts[parts > parts.max() / 10] ** 2)))
+
+
+def hear_itself(sound: np.ndarray, says: Iterable[Mapping[str, Any]], user: float, clips: Path, rng: random.Random) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Adds what the computer says to what the microphone hears, up to where it stopped. Returns when that is, and where the voice comes from."""
+    out, sources, db = [], [], 0.0 if rng.random() < OWN_LOUD else rng.uniform(*OWN_DB)
+    for say in says:
+        clip, speech = read_clip(clips, clip_id(say["text"]))
+        if say["units"] < len(by_second(say["text"])):
+            speech = speech[: say["units"] * SAMPLE_RATE].copy()
+            speech[-FADE:] = speech[-FADE:] * np.linspace(1, 0, min(FADE, len(speech)))
+        start = round((say["unit"] + 1 + rng.uniform(*OWN_SECONDS)) * SAMPLE_RATE)
+        speech = speech[: max(0, len(sound) - start)]
+        mixed = sound[start : start + len(speech)] + speech * (user / loudness(speech) * 10 ** (db / 20)) if len(speech) else speech
+        sound[start : start + len(speech)] = np.clip(np.round(mixed), -32768, 32767).astype("<i2")
+        out.append({"starts": round(start / SAMPLE_RATE, 3), "ends": round((start + len(speech)) / SAMPLE_RATE, 3), "db": round(db, 1)})
+        sources += clip["sources"]
+    return out, sources
+
+
+def right_to_wait(stored: Sequence[StoredUnit], says: Iterable[Mapping[str, Any]], answered: float, broken_off: bool) -> range:
+    """The units in which waiting is all that can be done: until the answer if the question came before any action, and after a request that breaks off until the first sign of the computer."""
+    asked = next((say["unit"] for say in says if say["what"] == "question"), None)
+    first = next((number for number, unit in enumerate(stored) if unit.reply.action or unit.reply.speech), 0)
+    if asked is None:
+        return range(0)
+    return range(int(answered)) if first == asked and not stored[asked].reply.action else range(first if broken_off else 0)
+
+
 def made_by(task: str, made: Mapping[str, Any]) -> list[Source]:
     """The programs in the picture, and whoever made the task. The lists of ubuntu_tasks name the models in a way of their own."""
     known = made.get("sources", ())
@@ -128,8 +164,8 @@ def made_by(task: str, made: Mapping[str, Any]) -> list[Source]:
     return [*REAL, *(Source(name, version, known["license"], f"{part} of {task}") for part, name, _, version in models)]
 
 
-def convert(name: str, folder: Path, clips: Path, out: Path, codec: Codec, training: Mapping[str, dict[str, Any]]) -> Session:
-    """`folder` has the log, the pictures and the result of one run. The files of the session go into `out`.
+def convert(name: str, folder: Path, clips: Path, out: Path, codec: Codec, training: Mapping[str, dict[str, Any]], own: Path | None = None) -> Session:
+    """`folder` has the log, the pictures and the result of one run. The files of the session go into `out`. `own` has what the computer says as sound.
 
     `training` has the tasks that were made for training. A run of any other task becomes a test session, because the tasks of
     closed_loop measure models and a closed model wrote them.
@@ -155,12 +191,16 @@ def convert(name: str, folder: Path, clips: Path, out: Path, codec: Codec, train
             aside = [word["role"] == "aside" for word in clip["words"] if word["role"] != "other"]
             lines.append([word | ({"text": ""} if other else {}) for word, other in zip(words, aside)])
     ends = [max(word["end"] for word in line if word["text"]) for line in lines]
-    late = needless(log, stored, ends)
+    says, itself, voice = row.get("says", []), [], []
+    broken_off = bool(made and "asks" in made and made["asks"]["broken off"])
+    late = needless(log, stored, ends) - {*right_to_wait(stored, says, ends[1] - zero if len(ends) > 1 else 0.0, broken_off)}
+    if own and says and (rng := random.Random(f"own/{name}")).random() < OWN:
+        itself, voice = hear_itself(sound, says, loudness(read_clip(clips, (row.get("clips") or [*map(clip_id, row["lines"])])[0])[1]), own, rng)
     stored = [replace(unit, learn=False) if number in late else unit for number, unit in enumerate(stored)]
     with wave.open(str(out / "audio" / f"{name}.wav"), "wb") as file:
         file.setparams((1, 2, SAMPLE_RATE, 0, "NONE", ""))
         file.writeframes(sound.tobytes())
-    sources = [*made_by(row["task"], made or {}), *(Source(**source) for source in [*row.get("sources", ()), *(source for clip in spoken for source in clip["sources"])])]
+    sources = [*made_by(row["task"], made or {}), *(Source(**source) for source in [*row.get("sources", ()), *(source for clip in spoken for source in clip["sources"]), *voice])]
     return Session(
         id=name, split="train" if made else "test", audio=f"audio/{name}.wav", units=tuple(stored),
         sources=tuple(dict.fromkeys(sources)),
@@ -171,6 +211,7 @@ def convert(name: str, folder: Path, clips: Path, out: Path, codec: Codec, train
             "pointer": row.get("pointer", True), "slips": [unit.info["slip"] for unit in stored if "slip" in unit.info],
             **({"by itself": made["alone"]["comes"]} if made and "alone" in made else {}),
             **(further([line["kind"] for line in made["lines"]], [clip["intended"] for clip in spoken], lines, zero) if made and len(lines) > 1 else {}),
+            **({"says": says} if says else {}), **({"asks": made["asks"]["what"]} if made and "asks" in made else {}), **({"broken off": True} if broken_off else {}), **({"hears itself": itself} if itself else {}),
             **{name: row[name] for name in ("allowed", "useless", "handover", "from", "astray", "dead") if name in row},
             **({name: made[name] for name in ("app", "functions", "begins")} if made and "functions" in made else {}),
         },
