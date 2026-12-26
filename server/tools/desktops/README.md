@@ -64,12 +64,12 @@ This is the desktop of Ubuntu 22.04 with its dock. The click opens the file mana
 | --- | --- |
 | Files, Settings, Terminal, LibreOffice Calc, Impress and Writer, a text editor, and viewers for documents, pictures, videos and archives | Ubuntu's archive as it was on 2026-12-20 |
 | Chromium 156 | Debian's archive as it was on 2026-12-24. Ubuntu has Chromium only as a snap, which does not run in a container. |
-| Only for testing: Thunderbird, GIMP and VLC | Ubuntu's archive as it was on 2026-12-20 |
-| Only for testing: VSCodium 1.91.1, which is VS Code without Microsoft's additions | its own releases on GitHub |
+| Only on the desktop for testing: Thunderbird, GIMP and VLC | Ubuntu's archive as it was on 2026-12-20 |
+| Only on the desktop for testing: VSCodium 1.91.1, which is VS Code without Microsoft's additions | its own releases on GitHub |
 
 The recipe checks every package against a signature or a hash. It also installs command-line tools such as Git, and a few Python packages from PyPI.
 
-How a model does with the last four shows what it can do in programs that it has never seen. So record training data on `Ubuntu(for_training=True)`, which does not have them. Even their icons are missing, so most of the others are higher up in the dock.
+Record training data on `Ubuntu(for_training=True)`. It does not have the last four, which we only test with. Even their icons are missing, so most of the others are higher up in the dock.
 
 - `google-chrome` starts Chromium, which keeps its profile in `~/.config/google-chrome`. `code` starts VSCodium, with its settings in `~/.config/Code`.
 - Programs also describe what they show through the accessibility service. Like `observe()`, that is for checkers only.
