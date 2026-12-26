@@ -11,10 +11,10 @@ from test_native_stream import Script
 
 from sd_server.native import stream
 from sd_server.native.format import (
-    ACTION, ACTION_END, LISTEN, REPLY_END, SPEAK, SPEECH_END, THINK, THINK_END, UNIT, Click, Codec, ContextFull, History, Reply, Result, Settings, Unit,
-    Writer, action_to_json,
+    ACTION, ACTION_END, LISTEN, REPLY_END, SPEAK, SPEECH_END, THINK, THINK_END, UNIT, Click, Codec, ContextFull, Drag, History, Press, Reply, Result,
+    Scroll, Settings, TypeText, Unit, Writer, action_to_json,
 )
-from sd_server.native.realtime import SAMPLE_RATE, Engine, Feed, _Session, drop_oldest, load
+from sd_server.native.realtime import SAMPLE_RATE, Engine, Feed, _Session, drop_oldest, load, unread, within_point
 
 MODEL = os.environ.get("SD_MINICPM_MODEL")
 SOUND, SCREEN = np.zeros(SAMPLE_RATE, np.float32), Image.new("RGB", (4, 2))
@@ -35,9 +35,9 @@ def run(history, picks):
 
 
 def written(feed):
-    """What the engine has in its memory once the next unit starts."""
-    drop, more = feed.left()
-    return ([] if drop else feed.fed) + more
+    """What the engine has in its memory of a unit once the next one starts."""
+    kept = feed.fed if feed.stays else []
+    return kept + feed.writer.ids[len(kept):]
 
 
 @pytest.mark.parametrize("title", EXAMPLES)
@@ -48,26 +48,26 @@ def test_the_engine_goes_on_from_what_the_model_wrote(codec, title):
         picks = [token for span in codec.encode_reply(reply) for token in span.ids]
         feed = run(history, picks)
         assert written(feed) == picks == feed.picked + picks[len(feed.picked):]
-        assert not feed.left()[0]
+        assert feed.stays
         history.generated(feed.writer.ids)
     assert history.ids == write(codec, EXAMPLES[title]).ids
 
 
-@pytest.mark.parametrize("picks, kept, dropped", [
-    ("<think>Not for me.</think><|listen|>", "<think>Not for me.</think><|listen|>", False),
-    ("<think>a\n(b)</think><|listen|>", "<think>a\n(b)</think><|listen|>", False),
-    ("<think></think><|speak|>Hi.<|chunk_eos|>", "<|speak|>Hi.<|chunk_eos|>", True),
-    ("<tool_call>{]</tool_call>", "<|listen|>", True),
-    ("<think>Click.</think><tool_call>{]</tool_call>", "<think>Click.</think><|listen|>", True),
-    ("<|speak|>Hi.<|turn_eos|>", "<|speak|>Hi.<|turn_eos|><|chunk_eos|>", False),
-    ("<|speak|>Hi.<unit>", "<|speak|>Hi.<|chunk_eos|>", False),
-    ("Hi.", "<|listen|>", False),
+@pytest.mark.parametrize("picks, kept, stays", [
+    ("<think>Not for me.</think><|listen|>", "<think>Not for me.</think><|listen|>", True),
+    ("<think>a\n(b)</think><|listen|>", "<think>a\n(b)</think><|listen|>", True),
+    ("<think></think><|speak|>Hi.<|chunk_eos|>", "<|speak|>Hi.<|chunk_eos|>", False),
+    ("<tool_call>{]</tool_call>", "<|listen|>", False),
+    ("<think>Click.</think><tool_call>{]</tool_call>", "<think>Click.</think><|listen|>", False),
+    ("<|speak|>Hi.<|turn_eos|>", "<|speak|>Hi.<|turn_eos|><|chunk_eos|>", True),
+    ("<|speak|>Hi.<unit>", "<|speak|>Hi.<|chunk_eos|>", True),
+    ("Hi.", "<|listen|>", True),
 ])
-def test_what_the_writer_takes_out_leaves_the_engine_too(codec, picks, kept, dropped):
+def test_what_the_writer_takes_out_leaves_the_engine_too(codec, picks, kept, stays):
     history = History(codec, codec.prefix("Help the user."))
     history.observe(Unit())
     feed = run(history, codec._ids(picks))
-    assert (codec.text(written(feed)), feed.left()[0]) == (kept, dropped)
+    assert (codec.text(written(feed)), feed.stays) == (kept, stays)
     history.generated(feed.writer.ids)
 
 
@@ -101,6 +101,33 @@ def test_any_choices_end_within_the_limit_and_make_the_same_history_as_in_the_re
         assert history.ids == reference.history.ids
 
 
+def test_the_rest_of_a_history_starts_at_any_token(codec):
+    history = History(codec, codec.prefix("Help the user."))
+    history.observe(Unit("sound", (("overview",), ("left", "right"))))
+    history.answer(Reply("Look.", Click((1, 2))))
+    for count in range(len(history.ids) + 1):
+        rest = [*unread(history.spans, count)]
+        assert history.ids[:count] + tuple(token for span in rest for token in span.ids) == history.ids
+        assert all(span.payload is None or span.ids for span in rest)
+    assert [span.payload for span in unread(history.spans, 1) if span.payload] == [("overview", "left", "right"), "sound"]
+
+
+def test_what_was_read_ahead_is_the_start_of_the_shortened_history():
+    codec, dice = Codec(ByteTokenizer(), Settings(max_views=1, context=4000, drop_screens_before=3000)), random.Random(0)
+    history, ahead, shortened = History(codec, codec.prefix("Help the user.")), [], 0
+    for _ in range(150):
+        unit = Unit("sound", (("overview",),) if dice.random() < 0.5 else ())
+        if not history.fits(unit):
+            history.shorten()
+            assert history.ids[:len(ahead)] == tuple(ahead)
+            ahead, shortened = [], shortened + 1
+        history.observe(unit)
+        history.answer(Reply())
+        if dice.random() < 0.7:
+            ahead += [token for span in unread(history.without_old_screens(), len(ahead)) for token in span.ids]
+    assert shortened == 2
+
+
 def test_dropping_the_oldest_units_keeps_the_prompt(codec):
     prefix = codec.prefix("Help the user.")
     long, short = History(codec, prefix), History(codec, prefix)
@@ -110,6 +137,14 @@ def test_dropping_the_oldest_units_keeps_the_prompt(codec):
             history.answer(Reply(speech=f"{number}"))
     drop_oldest(long, 2)
     assert long.spans == short.spans
+
+
+@pytest.mark.parametrize("action", [
+    Click((512, 30)), Click((0, 1000), "right"), Click((7, 8), count=2), Drag((1, 2), (30, 400)), Scroll("y", -300), TypeText("9,5"), Press("ctrl+1"),
+])
+def test_only_points_count_as_points(action):
+    text = json.dumps(action_to_json(action), separators=(",", ":"))
+    assert [end for end in range(len(text)) if within_point(text[:end])] == [end for end in range(len(text)) if text[:end].count("[") > text[:end].count("]")]
 
 
 class FakeService:

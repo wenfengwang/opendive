@@ -37,6 +37,15 @@ def sources(row: Row) -> list[Row]:
     return [model | {"item": item} for item in (row["contents"], *first, row["id"]) for model in (WRITER, READER)]
 
 
+def lines(row: Row, actions: list[Row]) -> Row:
+    """The lines with the changes that the reference had done when each of them came."""
+    out = []
+    for n, line in enumerate(row.get("lines", [])):
+        held = next((a["done"] for a in reversed(actions) if a["heard"] == n and a["acts"] <= line["when"]["acts"]), [])
+        out.append(line | {"when": line["when"] | {"done": held}})
+    return {"lines": out} if out else {}
+
+
 def length(row: Row) -> int:
     return next(i for i, (most, _) in enumerate(SHARES) if row["steps"] <= most)
 
@@ -90,7 +99,7 @@ def keep(tasks: list[Path], played: list[Path], out: Path, exam: set[str]) -> No
             lost[why] += 1
             continue
         said.add(key)
-        rows.append(row | {"steps": steps(run["actions"]), "use": "exam" if row["contents"] in exam else "training", "sources": sources(row)})
+        rows.append(row | lines(row, run["actions"]) | {"steps": steps(run["actions"]), "use": "exam" if row["contents"] in exam else "training", "sources": sources(row)})
     rng = random.Random(len(rows))
     kept = [r for r in rows if "lines" in r] + [r for use in ("training", "exam") for r in chosen([r for r in rows if r["use"] == use and "lines" not in r], rng)]
     out.write_text("".join(json.dumps({k: r[k] for k in FIELDS if k in r}, ensure_ascii=False) + "\n" for r in sorted(kept, key=lambda r: r["id"])), encoding="utf-8")

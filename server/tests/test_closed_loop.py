@@ -6,6 +6,7 @@ import pytest
 
 from closed_loop import grade as grading
 from closed_loop import policy
+from closed_loop.apps import names
 from closed_loop.executor import Pointer, key_name, normalized_keys, plan
 from closed_loop.session import FreshnessGate
 from closed_loop.tasks import HEADLINE, TASKS, Click, Key, Obs, Scroll, Type, good, matches, screen_rects
@@ -265,6 +266,15 @@ def test_a_second_identical_click_that_lands_after_the_first_changed_the_screen_
     first, second = logged(click, 0.9, captured=0.5), logged(click, 1.2, captured=0.5)
     grading.grade(task, [first, second], history, 0.0, 3.0)
     assert (first.grade, second.grade, second.reason) == ("correct", "late", "duplicate")
+
+
+def test_a_folder_that_somebody_renamed_reads_as_empty(tmp_path):
+    folder = tmp_path / "fm"
+    (folder / "docs").mkdir(parents=True)
+    (folder / "a.txt").touch()
+    assert names(folder) == ["a.txt", "docs"]
+    folder.rename(tmp_path / "work")
+    assert names(folder) == []
 
 
 def test_file_manager_icons_follow_the_listing_order():
