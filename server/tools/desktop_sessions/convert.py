@@ -22,7 +22,7 @@ from sd_server.native.format import Codec, Result, to_result
 from sd_server.native.session_file import SAMPLE_RATE, Session, Source, StoredUnit
 
 from .made import ADDING, turning
-from .program import FINISH, LOOK_SECONDS
+from .program import FINISH, LOOK_SECONDS, STUCK
 from .program import spoken as by_second
 
 # Lines that are a request by themselves.
@@ -100,7 +100,7 @@ def needless(log: eventlog.Episode, stored: Sequence[StoredUnit], ends: Iterable
         over = over or any(end <= heard[number] and (not number or end > heard[number - 1]) for end in ends)
         is_open = is_open and not unit.result
         if unit.reply.action:
-            over, is_open = False, unit.reply.action != FINISH
+            over, is_open = False, unit.reply.action not in (FINISH, STUCK)
         elif over and not is_open and not loads(heard[number]) and not loads(heard[number] + LOOK_SECONDS):
             out.add(number)
     return out
@@ -213,7 +213,7 @@ def convert(name: str, folder: Path, clips: Path, out: Path, codec: Codec, train
             **({"by itself": made["alone"]["comes"]} if made and "alone" in made else {}),
             **(further([line["kind"] for line in made["lines"]], [clip["intended"] for clip in spoken], lines, zero) if made and len(lines) > 1 else {}),
             **({"says": says} if says else {}), **({"asks": made["asks"]["what"]} if made and "asks" in made else {}), **({"broken off": True} if broken_off else {}), **({"hears itself": itself} if itself else {}),
-            **{name: row[name] for name in ("allowed", "useless", "handover", "from", "astray", "dead") if name in row},
+            **{name: row[name] for name in ("allowed", "useless", "handover", "from", "astray", "dead", "early") if name in row},
             **({name: made[name] for name in ("app", "functions", "begins", "pair", "look", "nothing") if name in made} if made and "functions" in made else {}),
             **({"final": made["final"]} if made and "final" in made else {}),
         },

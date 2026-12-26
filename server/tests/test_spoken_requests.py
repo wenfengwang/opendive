@@ -99,6 +99,23 @@ def test_a_number_is_read_by_what_stands_next_to_it():
     assert (unit("px", "en", "to 20 "), unit("px", "zh", "改成 20 "), unit("px", "en", "the ")) == ("pixels", "像素", "")
 
 
+@pytest.mark.parametrize("text", ["删掉第 11 行", "把张伟那行标黄", "就用三月那行", "往下移一行", "表头行高度", "行距设为二", "15 到 17 的行", "待审核的行数", "拖住行号 5", "第三行不要动", "删掉多行", "那五行文字", "那行文字", "看 竹节棉 行在 C 列的格子", "挑出曹强行的B列", "看到 夏芳 这行了吗", "行头是豆瓣酱的话", "把轻羽行的备注格子选中", "9 和 11 之间选全行", "下面的行往上提"])
+def test_a_row_is_not_said_like_all_right(text):
+    r = parse(text, "zh")
+    assert [w.said for w in r.words if w.text == "行"] == ["航"] and r.intended.replace(" ", "") == text.replace(" ", "")
+
+
+@pytest.mark.parametrize("text", ["看着写着九月的[pause 1.7]行，在 C 列选一下", "包括 6 到 10 的[pause 1.4]行", "要选的是李杰行的[pause 0.8]B 列", "[repeat 往下移]一[pause 0.5]行", "HIIT 行的[pause 0.6]心率区间", "把第[correct 三行 | 不对， | 四行]删掉"])
+def test_a_row_is_a_row_next_to_a_mark(text):
+    rows = [w.said for w in parse(text, "zh").words if w.text == "行"]
+    assert rows and set(rows) == {"航"}
+
+
+@pytest.mark.parametrize("text", ["那行，就这样", "嗯那行吧", "这样就行", "行，删掉", "删掉行吗", "调到五十行不行", "差不多行了", "单行道", "那个不行", "打开运行状态", "旅行计划", "那行程单呢", "正在进行", "执行 B 列的宏", "再不行，在 B 列试试", "流行的格式"])
+def test_all_right_is_not_said_like_a_row(text):
+    assert not any(w.said for w in parse(text, "zh").words)
+
+
 def test_strings_of_letters_are_said_one_by_one_and_misread_names_are_respelled():
     r = parse("把 xlsx 和 PNG 拖到 pycharm 里，输入 qwer 和 aaa", "zh")
     assert r.intended == "把 xlsx 和 PNG 拖到 pycharm 里，输入 qwer 和 aaa"

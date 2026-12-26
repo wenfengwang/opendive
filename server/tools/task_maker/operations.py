@@ -68,6 +68,8 @@ def before_event(w: World, o: Obs, event: str) -> list[Action] | None:
         return None
     if e["cal"] in c["hidden"]:
         return cal.leave(o) or [Click((f"calendar.cal_{e['cal']}",))]
+    if c["view"] == "search" and f"calendar.res_{event}" in o.rects:
+        return [Click((f"calendar.res_{event}",))]
     if c["view"] == "week" or (c["view"], c["anchor"]) == ("day", e["date"]):
         return None
     return [Click(("calendar.view_week" if c.get("menu") == "view_menu" else "calendar.view_btn",))]

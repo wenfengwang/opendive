@@ -64,6 +64,7 @@ def play(row: dict[str, Any], worlds: Path, pictures: Path | None) -> dict[str, 
         before = {k: v for k, v in start.items() if lasting(k)}
         if not known.exists():
             known.write_text(json.dumps(before, ensure_ascii=False, indent=1), encoding="utf-8")
+            world.cache_clear()
         elif json.loads(known.read_text(encoding="utf-8")) != before:
             return {"id": row["id"], "problem": "the applications did not start as the contents say"}
         w, _ = world(worlds / row["contents"])

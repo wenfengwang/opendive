@@ -33,6 +33,15 @@ _COUNTED = "个张份条行列页次位名人倍天年周分秒小种块段句�
 _CELL = r"[A-Z]{1,3}\d{1,5}"
 _RATIO = re.compile(r"\bratio|aspect|widescreen|比例|宽高比|纵横比|横纵比|长宽比|宽屏", re.I)
 _NUMBER = r"\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?"
+_COUNTED_ROW = re.compile(r"(?:[\d一二两三四五六七八九十百千几每整首末尾次隔逐跨换断折空新某该哪各单月段全]|(?<!不)多|标题|[表开]头|数据|[合总小]计|汇总|空白|当前|选中|表格|[署签]名|命令|任务|所[在有]|整块|起始|多少|[这那]些)\s?$")
+_THIS_ROW = re.compile(r"[这那的]\s?$")
+_OKAY = re.compile(r"(?:^|[，。！？、；：,.!?;:]|嗯|啊|呃|哦|好)\s?[这那]\s?$"), re.compile(r"\s*(?:$|[，。！？、；,.!?;]|[吧吗啊呀啦了就我你咱])")
+_ROW_WORD = re.compile(r"\s?(?:[高号距首尾头]|数(?![学据])|标题|列|间距|与行)")
+_NAMED_ROW = re.compile(r"[^\s，。！？、；：,.!?;:]\s?$"), re.compile(r"\s?(?:[里上并]|对应|开头|交叉|，?在\s?[A-Z]|的?[^，。！？、,.!?]{0,8}[列格])")
+_AFTER_NAME = re.compile(r"[^\s，。！？、；：,.!?;:]\s$"), re.compile(r"[^，。！？、,.!?啊呀了]")
+_IN_COLUMN = re.compile(r"(?:的(?:[\s，,]|那个|这个|就是|嗯|呃)*|\s?)[A-Z]\s?列")
+_NO_ROW = re.compile(r"\s?(?:[程为动李人驶政星走事业情家使踪善装道吗吧]|得通|不行|不\s?(?:$|[，。！？,.!?]))")
+_OTHER_WORD = re.compile(r"[执运进不可自银旅流举发步先平另通例施骑飞并出同爬送推履绝暂盛风品言试放就还也都才能准强]\s?$")
 
 
 def read_out(token: str, lang: str, before: str = "", after: str = "") -> str:
@@ -46,6 +55,18 @@ def read_out(token: str, lang: str, before: str = "", after: str = "") -> str:
 def unit(word: str, lang: str, before: str) -> str:
     """The words for a unit that stands after a number and a space, or nothing for any other word."""
     return _UNITS[word.lower()][lang == "zh"] if len(word) > 1 and word.lower() in _UNITS and re.search(r"\d ?$", before) else ""
+
+
+def is_row(before: str, after: str) -> bool:
+    """Is 行 a row between these texts (háng)? Voices often say it as in "all right" (xíng), above all in 那行, "that row"."""
+    if _NO_ROW.match(after) or _OKAY[0].search(before) and _OKAY[1].match(after):
+        return False
+    if _COUNTED_ROW.search(before) or _THIS_ROW.search(before):
+        return True
+    if before.strip() and _IN_COLUMN.match(after) and not re.search(r"[执运进]\s?$", before):
+        return True
+    named = any(a.search(before) and b.match(after) for a, b in (_NAMED_ROW, _AFTER_NAME))
+    return not _OTHER_WORD.search(before) and (named or _ROW_WORD.match(after) is not None)
 
 
 def respelled(word: str, shortest: int = 3) -> str:

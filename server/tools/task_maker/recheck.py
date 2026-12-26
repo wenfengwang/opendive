@@ -4,7 +4,8 @@
 
 One model answers a few questions about each dialogue (recheck.toml). For each it first writes down the words or facts that count, and only then
 decides. If it finds something wrong, the other model gets the same question, without knowing that. If that one finds nothing, it is told the
-objection, and says whether it is right. A dialogue is dropped once both agree.
+objection, and says whether it is right. A dialogue is dropped once both agree. If nothing but the last sentence of the computer is wrong, only that
+is left out.
 """
 
 import json
@@ -17,8 +18,9 @@ from pathlib import Path
 from typing import Any
 
 from . import spoken
+from .absent import ABSENT, CANNOT, where
 from .asks import contents, whole
-from .contents import HERE
+from .contents import HERE, SCENES
 from .make import note
 from .model import Model, Unfinished, listed, record, text
 from .tasks import Row
@@ -87,6 +89,8 @@ def told(w: World, change: Row) -> str:
         name = f"{q(product['title'])} (kind: {w.kinds[product['cat']]}" + "".join(f", {x}: {a[x]}" for x in ("color", "size") if a.get(x)) + ")"
         if op == "saved_for_later":
             there, here = "the shopping cart", "the list of things saved for later"
+            if a["to"] == "gone":
+                return f"{name} was taken off {here}. It did not go into the cart. {cart(w)}"
             return f"{name} was moved from " + (f"{there} to {here}" if a["to"] == "saved" else f"{here} to {there}") + f". {cart(w)}"
         if not a["count"]:
             return f"{name} was taken out of the shopping cart. {cart(w)}"
@@ -102,6 +106,10 @@ def told(w: World, change: Row) -> str:
     if op == "cell":
         cells, letter, row = w.sheets[a["sheet"]], a["cell"][0], a["cell"][1:]
         return f"In the sheet {q(a['sheet'])}, in the row {q(cells.get(f'A{row}'))}, the column {q(whole(cells.get(f'{letter}1') or letter))} was changed from {q(cells.get(a['cell'], ''))} to {q(a['value'])}. The whole row before: {columns(w, a['sheet'], row)}."
+    if op in ("photo_open", "photo_album"):
+        photo = w.photos[a["photo"]]
+        what = f"The photo {q(photo['title'])}, which shows {SCENES[photo['scene']][0]} ({SCENES[photo['scene']][1]}),"
+        return f"{what} was opened and is large on the screen now." if op == "photo_open" else f"{what} was put into the album {q(w.albums[a['album']])}."
     if op == "setting":
         control = w.controls[a["name"]]
         before, now = (q(control.note(w, str(value))) for value in (w.setting(a["name"]), a["value"]))
@@ -160,13 +168,25 @@ def listing(w: World, ops: set[str]) -> str:
     return "\n".join(out)
 
 
+def kind(row: Row) -> str:
+    return "whole" if "asks" not in row else "missing" if row["asks"]["what"] in (ABSENT, CANNOT) else "asks"
+
+
+def last_changes(row: Row) -> list[Row]:
+    """What is done in the end."""
+    return row["lines"][-1]["changes"] if row.get("lines") else row["changes"]
+
+
 def facts(w: World, row: Row) -> dict[str, str]:
     """The dialogue and all that the questions tell about it."""
-    asks = row.get("asks")
-    changes = row["lines"][0]["changes"] if asks else row["changes"]
-    out = {"now": f"{w.today:%A}, {w.today:%B} {w.today.day}, {w.now:%H:%M}", "request": row["request"], "done": row["done"], "changes": "\n".join(f"- {told(w, c)}" for c in changes)}
-    out |= {"listing": listing(w, {c["op"] for c in changes}), "broken": "", "cut": "", "question": "", "answer": "", "talk": ""}
-    if asks:
+    asks, changes = row.get("asks"), last_changes(row)
+    out = {"now": f"{w.today:%A}, {w.today:%B} {w.today.day}, {w.now:%H:%M}", "request": row["request"], "done": row.get("done", ""), "changes": "\n".join(f"- {told(w, c)}" for c in changes) or "- nothing at all"}
+    out |= {"listing": listing(w, {c["op"] for c in changes}), "broken": "", "cut": "", "question": "", "answer": "", "talk": "", "after": "", "function": row.get("function", "")}
+    out["end"] = ASK["end"].format(**out) if out["done"] else ""
+    if kind(row) == "missing":
+        out |= {"question": asks["question"], "where": where(w, row["looks"]["places"]), "answer": row["lines"][0]["text"] if row["lines"] else "", "fits": out["listing"] or ASK["not_there"]}
+        out |= {"talk": ASK["says_missing"].format(**out) + (ASK["goes_on"].format(**out) if row["lines"] else ""), "after": ASK["after"].format(**out)}
+    elif asks:
         out |= {"question": asks["question"], "answer": row["lines"][0]["text"], "open": WHAT[asks["what"]], "fits": fitting(w, asks["what"], changes[-1]["args"])}
         out |= {"broken": ASK["broken"], "cut": ASK["cut"]} if asks["broken off"] else {}
         out["talk"] = ASK["talk"].format(**out)
@@ -197,10 +217,11 @@ def objections(fields: dict[str, Any], said: Row, known: dict[str, str]) -> list
 
 def wrong(w: World, row: Row, writer: Model, reader: Model) -> list[str]:
     """The objections on which both models agree."""
-    known, sort = facts(w, row), "asks" if "asks" in row else "whole"
-    ops = {c["op"] for line in (row, *row.get("lines", ())) for c in line["changes"]}
+    known, sort, changed = facts(w, row), kind(row), {c["op"] for line in (row, *row.get("lines", ())) for c in line["changes"]}
     # The program that picks what is open has made sure that a question names everything that fits. Only the choices of a setting are named freely.
-    all_named = "asks" in row and row["asks"]["what"] != "setting"
+    all_named = sort == "asks" and row["asks"]["what"] != "setting"
+    # What nobody has done or said cannot be judged.
+    judged = {"deed": bool(changed), "number": "cell" in changed, "closing": "done" in row, "function": "function" in row}
 
     def found(model: Model, question: dict[str, Any]) -> list[str]:
         try:
@@ -217,7 +238,7 @@ def wrong(w: World, row: Row, writer: Model, reader: Model) -> list[str]:
 
     out = []
     for name, question in QUESTIONS.items():
-        if sort in question["of"] and question.get("only", next(iter(ops))) in ops and (some := found(writer, question)):
+        if sort in question["of"] and judged.get(name, True) and (some := found(writer, question)):
             out += [f"{name}: {each}" for each in (some if found(reader, question) else filter(right, some))]
     return out
 
@@ -227,6 +248,10 @@ def recheck(tasks: Path, worlds: Path, out: Path, writer: Model, reader: Model, 
     count = Counter()
     with ThreadPoolExecutor(at_once) as pool, out.open("w", encoding="utf-8") as f, out.with_suffix(".dropped.jsonl").open("w", encoding="utf-8") as g:
         for row, found in zip(rows, pool.map(lambda row: wrong(contents(worlds / row["contents"]), row, writer, reader), rows)):
-            (g if found else f).write(json.dumps(row | ({"wrong": found} if found else {}), ensure_ascii=False) + "\n")
-            count.update({why.split(":")[0] for why in found} or ["kept"])
+            about = {why.split(":")[0] for why in found}
+            kept = about <= {"closing"}
+            if found:
+                row = {k: v for k, v in row.items() if k != "done" or not kept} | {"wrong": found}
+            (f if kept else g).write(json.dumps(row, ensure_ascii=False) + "\n")
+            count.update([*about, "kept" if kept else "dropped"])
     print(", ".join(f"{name} {n}" for name, n in count.most_common()))
