@@ -266,7 +266,7 @@ class Adapter(ThinkerAdapter):
         if list(request_data.req.output_ids) != feed.fed:
             raise RuntimeError("the decoder did not go on from the tokens it was given")
         state.history.generated(feed.writer.ids)
-        yield self._message(request_data, ids=feed.writer.ids, picked=feed.picked, problem=feed.writer.problem)
+        yield self._message(request_data, ids=feed.writer.ids, picked=feed.picked, problem=feed.writer.problem, odds=[odd.item() for odd in feed.odds])
 
     def _message(self, request_data: DuplexUnitRequestData, **told: Any) -> TimedChunk:
         return TimedChunk("text", 0, 0, request_data.unit_index, told)
@@ -288,8 +288,11 @@ def pick(scores: torch.Tensor, requests: list[Any]) -> list[int]:
         how = state.sampling
         if isinstance(request.data, Part):
             tokens[row] = request.data.last
-        elif how and is_drawn(state.history.codec.text(state.feed.fed), how["digits"]):
-            tokens[row] = torch.multinomial((scores[row] / how["temperature"]).softmax(-1), 1, generator=state.random)
+        elif how:
+            odds = (scores[row] / how["temperature"]).log_softmax(-1)
+            if is_drawn(state.history.codec.text(state.feed.fed), how["digits"]):
+                tokens[row] = torch.multinomial(odds.exp(), 1, generator=state.random)
+            state.feed.odds.append(odds[tokens[row]])
     return tokens.tolist()
 
 

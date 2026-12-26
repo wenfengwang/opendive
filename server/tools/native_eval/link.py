@@ -47,7 +47,7 @@ def serve(engine: Engine, name: str, address: str) -> None:
                 tell(link, full=str(error))
                 continue
             reply = asdict(done.reply) | {"action": done.reply.action and action_to_json(done.reply.action)}
-            tell(link, reply=reply, wrote=done.wrote, problem=done.problem)
+            tell(link, reply=reply, wrote=done.wrote, problem=done.problem, odds=done.odds)
 
 
 class Remote:
@@ -73,4 +73,4 @@ class Remote:
         if "full" in heard:
             raise ContextFull(heard["full"])
         reply = heard["reply"]
-        return Step(Reply(**reply | {"action": reply["action"] and action_from_json(reply["action"])}), heard["wrote"], heard["problem"])
+        return Step(Reply(**reply | {"action": reply["action"] and action_from_json(reply["action"])}), heard["wrote"], heard["problem"], tuple(heard["odds"]))

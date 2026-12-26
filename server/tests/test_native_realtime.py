@@ -178,7 +178,7 @@ class FakeService:
             if reply.action:
                 session.events.put((session.units, {"action": action_to_json(reply.action)}))
             ids = [token for span in self.codec.encode_reply(reply) for token in span.ids]
-            session.events.put((session.units, {"ids": ids, "picked": ids, "problem": None}))
+            session.events.put((session.units, {"ids": ids, "picked": ids, "problem": None, "odds": [-0.5] * len(ids)}))
             session.events.put((session.units, None))
         session.units += 1
 
@@ -195,6 +195,7 @@ def test_a_step_has_the_reply_and_the_action_leaves_before_it_ends(codec):
     service, engine = play(codec, *replies)
     first = engine.step(SOUND, SCREEN, send=lambda action: sent.append(action) or True)
     assert (first.reply, first.problem, sent) == (replies[0], None, [Click((1, 2))])
+    assert first.odds == (-0.5,) * len(codec._ids(first.wrote))
     assert first.wrote == '<think>Look.</think><tool_call>{"CLICK":[1,2]}</tool_call><|speak|>Sure.<|turn_eos|><|chunk_eos|>'
     assert engine.step(SOUND, result=SUCCEEDED).reply == Reply()
     assert [unit["images"] for unit in service.units] == [[{"size": (4, 2), "pixels": bytes(24)}], []]

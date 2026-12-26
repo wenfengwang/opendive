@@ -32,6 +32,7 @@ class Feed:
         self.writer = writer
         self.picked: list[int] = []
         self.fed: list[int] = []
+        self.odds: list[Any] = []
 
     def take(self, token: int) -> int:
         self.picked.append(token)
@@ -216,7 +217,7 @@ class Engine:
             if not send(action) and not isinstance(action, Status):
                 session.unsent = Result("skipped", "not_sent")
         self.picked = told["picked"]
-        return Step(self.codec.read_reply(self.codec.split(told["ids"])), self.codec.text(self.picked), told["problem"])
+        return Step(self.codec.read_reply(self.codec.split(told["ids"])), self.codec.text(self.picked), told["problem"], tuple(told["odds"]))
 
 
 def load(weights: str | Path, checkpoint: Path | None = None) -> Engine:
