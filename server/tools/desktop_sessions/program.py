@@ -6,7 +6,8 @@ public_data/sessions.py, except that here nobody makes up how long anything take
 - The next one goes out in the unit that brings the result and the changed screen, or one to three units after the result if nothing
   has changed, or only a little and not what was wanted.
 - As long as the screen moves or something is loading, no action goes out.
-- It uses only what the screen shows. If a button appears only under the pointer, the pointer goes there first.
+- It uses only what the screen shows. If a button appears only under the pointer, the pointer goes there first. The pointer itself is not
+  to be seen, so before the first scroll it goes to what is to be scrolled, unless an action has put it there.
 - Text that is too long for one unit is typed in several actions.
 
 The user can say more after the request, also while the program is at work. It learns of this no sooner than the model does. A line that
@@ -160,7 +161,7 @@ class Program:
 
     def start(self) -> None:
         self.unit, self.line, self.acts, self.asked, self.clear = -1, 0, 0, 0, 0
-        self.open, self.over, self.off, self.speaking, self.failed, self.counted, self.waits = False, False, False, False, False, True, 0
+        self.open, self.over, self.off, self.speaking, self.failed, self.counted, self.waits, self.placed = False, False, False, False, False, True, 0, False
         self.before: tuple[Any, ...] | None = None
         self.left: list[Reply] = []
         self.tried: list[tasks.Action | str] = []
@@ -212,6 +213,7 @@ class Program:
         self.open, self.over = action not in (FINISH, STUCK), action in (FINISH, STUCK)
         self.waits, self.failed, self.shown = self.rng.choices([*WAITS], [*WAITS.values()])[0], False, self.screen
         self.counted = isinstance(action, Hover | Status)
+        self.placed = self.placed or isinstance(action, Click | Drag | Hover)
         if self.over:
             self.let_speak()
             if self.stir:
@@ -343,8 +345,11 @@ class Program:
 
     def best(self, ways: list[tasks.Action], obs: Obs) -> list[tasks.Action]:
         """The ways that are equally good. Best is what the screen shows and what has not been tried in vain, and worst a shortcut that nobody can know."""
-        # The page learns where the pointer is only once it moves, so it may ask for a move to where the pointer has been all the time.
-        ways = [way for way in ways if not (isinstance(way, tasks.MoveTo) and tasks.contains(obs.rects[aim(way, obs)], self.pointer))] or ways
+        if self.placed:
+            # The page learns where the pointer is only once it moves, so it may ask for a move to where the pointer has been all the time.
+            ways = [way for way in ways if not (isinstance(way, tasks.MoveTo) and tasks.contains(obs.rects[aim(way, obs)], self.pointer))] or ways
+        elif any(isinstance(way, tasks.Scroll) for way in ways):
+            ways = [way for way in ways if not isinstance(way, tasks.Scroll)] or [tasks.MoveTo((obs.state["os"]["pointer"],))]
         elsewhere = any(isinstance(way, tasks.MoveTo) for way in ways)
 
         def drawback(way: tasks.Action) -> tuple[bool, bool, bool]:

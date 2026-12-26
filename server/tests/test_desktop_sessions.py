@@ -464,6 +464,22 @@ def test_the_pointer_goes_to_a_button_before_it_can_be_seen(codec):
     assert page.do(model(page, codec), 4) == [Hover((391, 306)), Click((664, 306)), FINISH, WAIT]
 
 
+@pytest.mark.parametrize("first, wrote", [([], []), ([click("app.two")], [Click((273, 306))])])
+def test_the_pointer_goes_to_a_list_before_the_first_scroll_unless_a_click_has_put_it_there(codec, first, wrote):
+    def react(page, action):
+        page.number += not isinstance(action, Hover)
+
+    def observe():
+        obs = look()
+        obs.state["os"]["pointer"] = "app.list"
+        return obs
+
+    steps = [*([first] if first else []), [tasks.Scroll(1)], [tasks.Scroll(1)], []]
+    page = Page(steps, react, last=len(steps) - 1, rects=BUTTONS | {"app.list": (300, 88, 1280, 720)})
+    look, page.observe = page.observe, observe
+    assert page.do(model(page, codec), 5) == [*(wrote or [Hover((617, 561))]), Scroll("y", -6), Scroll("y", -6), FINISH, WAIT]
+
+
 def test_what_nobody_can_know_comes_last(codec):
     page = Page([[tasks.Key(("e",)), tasks.Scroll(1), tasks.MoveTo(("app.two",))], [tasks.Key(("a+ctrl",))], []], lambda page, action: setattr(page, "number", page.number + 1), last=2)
     assert page.do(model(page, codec), 3) == [Hover((273, 306)), Press("ctrl+a"), FINISH]
