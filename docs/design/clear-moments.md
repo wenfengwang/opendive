@@ -65,6 +65,13 @@ A step is clear once everything in it is settled: the action, what it acts on, a
 - Something with only one match on the screen. With one blue button, "the blue" is enough.
 - Text to type. More words can make it longer, but what has been typed stays. Any part of it is clear at its own last word too, so long text can be typed in pieces before the sentence is finished. The mark still goes on the last word of the whole sentence.
 
+**When it is certain to be needed**, if the user does not mention it. To find out, finish the words so far in several reasonable ways. If one of them does not need the step, it is not clear yet.
+
+- The app, page or list with something in it is needed once the user has named that thing, if it is in no other place. A verb alone is not enough, whatever is already open. Take "Move the Key Precision Mouse to saved for later". After "Move" they could still mean an event or an email. After "Move the Key Precision Mouse" they can only mean the shop, because nothing else on the screen has that name. Now opening the shop is clear.
+- The menu or field for a value is needed once it is clear which value changes, even before the user says the new one.
+- Confirming with OK, Enter or Save is needed once everything that it confirms is clear.
+- Everything else is clear together with the later step that it is for, such as closing something that is in the way.
+
 **When the user moves on**, which means the first word that cannot belong to the same phrase, a pause, or the end:
 
 - A name that could still turn into another one, such as "the report" when there is also a report folder.
@@ -253,3 +260,20 @@ The same words can get different marks. Here a document is open whose title is s
   type "预算评审"               start 5, stop 7
   type "项目报告"               start 9
 ```
+
+## What the program adds
+
+A model marks requests by everything above. It sees all the steps at once, so some of its marks are too early. A program checks them afterwards and only ever moves a mark to a later word. The model does not see this section.
+
+- **A verb alone makes nothing clear.** If the user has said "insert" or "copy", but not a word yet of what, the step waits for the end of the next name. In "Insert all the symbol shapes from the sidebar" that is "shapes".
+- **A step that decides where something goes waits for that place.** After "Add the green phone case" the user could still want it on a list, so clicking "Add to cart" waits for "cart". If they never say it, the step waits for the end. Opening the shop and searching do not wait.
+- **A step that selects something waits until the user has said what or where.** After "Insert a comment", selecting a sentence is not clear yet. In "Insert a comment for the text in the last paragraph" it waits for "paragraph".
+- **A step waits for the rest of its name.** After "go to recent", clicking "Recent projects" waits for "projects". After "create a folder", a click on the desktop waits for "on the desktop". If the user has said a word of the name, a new phrase does not count. In "Delete the email from Dana about the rent", the only email from Dana is clear at "Dana".
+- **If nobody knows what else is on the screen, a step waits for the end of its phrase.** Some requests come with a list of everything in the apps, others only with a few sentences about the first screen. Then there could be a second thing that fits. In "Change the label angle of the Y axis to left diagonal", opening the angle waits for "axis".
+- **A text to type waits for its last word.** In "Replace all numbers in the file with NUM", the command is not complete before "NUM".
+- **A step with a time in it waits for "am" or "pm"**, if that comes later. "From ten" could still be in the morning.
+- **Everything after "if", "unless" or "whether" waits for the end.** Nobody can know yet what the user will ask for.
+- **Deleting, sending and paying wait for the end** even if the model did not see that they cannot be undone. The program goes by the words in the step, such as "click Delete".
+- **A step that the user does not mention waits for the next one that they do mention.** The two go out together, but the first one never before its own mark.
+
+Mandarin requests are marked by a [narrower rule](clear-moments-mandarin.md). With the rules above, other models overturned 10.7% of the Mandarin marks, and at most 10% was allowed ([#59](https://github.com/wenfengwang/opendive/issues/59)).
