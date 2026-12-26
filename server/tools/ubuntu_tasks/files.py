@@ -15,6 +15,7 @@ import zlib
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 from pathlib import Path, PurePath
+from string import ascii_lowercase
 from typing import Any
 
 import numpy as np
@@ -235,7 +236,7 @@ def build(plan: Path, world: Path, out: Path, office: Office) -> Row:
 def one(plan: Path, worlds: Path, out: Path) -> str:
     with Office() as office:
         try:
-            build(plan, worlds / plan.stem, out / plan.stem, office)
+            build(plan, worlds / plan.stem.rstrip(ascii_lowercase), out / plan.stem, office)
         except ValueError as problem:
             return f"{plan.stem}: {problem}"
     return ""
