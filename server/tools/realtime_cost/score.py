@@ -67,11 +67,15 @@ def in_a_row(acts: Sequence[Run]) -> int:
     return longest
 
 
-class Everywhere(dict[str, tuple[int, int, int, int]]):
-    """Says of every control that it is on the screen, so that a task names the one it wants."""
+class Shown(dict[str, tuple[int, int, int, int]]):
+    """A screen of which only these controls are known, or if there are none, one that has whatever a task looks for."""
+
+    def __init__(self, *names: str):
+        super().__init__()
+        self.names = names
 
     def __contains__(self, name: object) -> bool:
-        return True
+        return not self.names or name in self.names
 
     def __missing__(self, name: str) -> tuple[int, int, int, int]:
         return 0, 0, 0, 0
@@ -79,7 +83,8 @@ class Everywhere(dict[str, tuple[int, int, int, int]]):
 
 def went_elsewhere(task: Task, log: eventlog.Episode) -> set[int]:
     """The steps in which the page gave the click to a control that the task didn't want. Such a click can still be in the right place, like one on the star in the right row.
-    The pages don't write down every click, and the task doesn't always name a control. This is only about clicks for which both did."""
+    The pages don't write down every click, and the task doesn't always name a control. This is only about clicks for which both did.
+    The log doesn't say what was on the screen, and a task may only want a control if another one can't be seen. Such a control counts as wanted, too."""
     states, sent, found = log.all("state"), log.all("action.requested"), set()
     page = lambda end: [state["value"] for state in states if state["t"] < end][-1]
     for command, after in pairwise([*sent, {"t": math.inf}]):
@@ -87,7 +92,8 @@ def went_elsewhere(task: Task, log: eventlog.Episode) -> set[int]:
             continue
         before = page(command["t"])
         got = {click["id"] for click in page(after["t"]).get("clicks", ()) if click not in before.get("clicks", ())} - {None}
-        wanted = {name for way in task.next_actions(Obs(before, Everywhere())) if isinstance(way, Target) for name in way.names} if got else set()
+        ways = [way for screen in (Shown(), Shown(*got)) for way in task.next_actions(Obs(before, screen))] if got else []
+        wanted = {name for way in ways if isinstance(way, Target) for name in way.names}
         in_the_way = {name for blocker in before.get("os", {}).get("blockers", ()) for name in blocker["dismiss"]}
         if wanted and not got & (wanted | in_the_way):
             found.add(command["step"])

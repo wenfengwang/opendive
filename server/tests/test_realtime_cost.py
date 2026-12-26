@@ -383,18 +383,21 @@ def test_the_table_shows_how_runs_failed(tmp_path):
 
 @pytest.mark.parametrize("task", ["mail_star_en", "mail_star_zh"])
 @pytest.mark.parametrize("wanted, action, got, blockers, right", [
-    (["mail.row_m1", "mail.open_m1"], HERE, ["mail.star_m1"], [], False),
-    (["mail.row_m1", "mail.open_m1"], HERE, ["mail.open_m1"], [], True),
-    (["mail.row_m1"], HERE, ["mail.star_m1", "mail.row_m1"], [], True),
-    (["mail.row_m1"], HERE, [], [], True),
-    (["mail.row_m1"], HERE, [None], [], True),
-    (["mail.row_m1"], HERE, ["mail.tour_close"], [{"dismiss": ["mail.tour_close"]}], True),
-    (["mail.row_m1"], '{"DRAG":{"from":[100,100],"to":[500,500]}}', ["mail.star_m1"], [], True),
+    ([["mail.row_m1"], ["mail.open_m1"]], HERE, ["mail.star_m1"], [], False),
+    ([["mail.row_m1"], ["mail.open_m1"]], HERE, ["mail.open_m1"], [], True),
+    ([["mail.row_m1", "mail.search"]], HERE, ["mail.star_m1"], [], False),
+    ([["mail.row_m1", "mail.search"]], HERE, ["mail.search"], [], True),
+    ([["mail.row_m1"]], HERE, ["mail.star_m1", "mail.row_m1"], [], True),
+    ([["mail.row_m1"]], HERE, [], [], True),
+    ([["mail.row_m1"]], HERE, [None], [], True),
+    ([["mail.row_m1"]], HERE, ["mail.tour_close"], [{"dismiss": ["mail.tour_close"]}], True),
+    ([["mail.row_m1"]], '{"DRAG":{"from":[100,100],"to":[500,500]}}', ["mail.star_m1"], [], True),
     ([], HERE, ["mail.star_m1"], [], True),
 ])
 def test_a_click_in_the_right_place_is_wrong_if_the_page_gave_it_to_something_else(wanted, action, got, blockers, right, task, tmp_path):
+    """`wanted` has the ways, and each begins with the first of its controls that can be seen."""
     ways = [Key(("enter",)), Dragged(("mail.star_m1",))]
-    known = {task: replace(CHECKED[task], next_actions=lambda obs: [*ways, *(Target((name,)) for name in wanted if name in obs.rects)])}
+    known = {task: replace(CHECKED[task], next_actions=lambda obs: [*ways, *(Target((shown[0],)) for names in wanted if (shown := [name for name in names if name in obs.rects]))])}
     clicks = [{"vt": 0, "id": "mail.star_m1"}, *({"vt": 600, "id": name} for name in got)]
     pages = [{"done": False, "os": {"blockers": blockers}, "clicks": some} for some in (clicks[:1], clicks, [*clicks, {"vt": 1600, "id": "mail.star_m1"}])]
     finished(tmp_path, task, "live", list(zip((0, 0.6, 1.6), pages)), ("a", act(action)), ("b", act(ELSEWHERE)))
@@ -521,7 +524,7 @@ def test_a_list_of_tasks_is_beside_its_contents_and_allows_three_times_the_actio
 
 
 def test_the_goal_in_the_list_says_what_was_not_asked_for(monkeypatch, tmp_path, capsys):
-    monkeypatch.setattr("realtime_cost.__main__.made_task", lambda row: CHECKED["mail_star_en"])
+    monkeypatch.setattr("desktop_sessions.made.made_task", lambda row, worlds, any_route: CHECKED["mail_star_en"] if any_route and worlds == tmp_path / "worlds" else None)
     rows = [{"id": name, "use": "exam", "steps": steps, "goal": {"set": {"setting.dark": True}}} for name, steps in (("en008-21-001", 1), ("zh012-21-002", 5))]
     dark, sent = {"done": True, "toggles": {"dark": True}}, {"done": False, "submits": 1}
     for row, end in zip(rows, (dark, sent)):
