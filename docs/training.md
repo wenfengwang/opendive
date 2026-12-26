@@ -41,6 +41,7 @@ These options matter most, and `--help` lists the rest:
 ## What it does
 
 - **It learns what the model writes:** waiting, thoughts, actions and speech. Sound, screens and results are only read. The [model format](design/model-format.md) says which tokens these are.
+- **A session is read up to the last token that is learned.** What comes after it can't change what is learned, so leaving it out only saves time.
 - **An update takes eight sessions.** Its loss is the average over all their learned tokens, so each token counts the same, unless the list gives it another [weight](#weights). Several GPUs share these sessions so that each has about the same work, and learn the same as one.
 - **A pass takes each session once, in an order of its own.** The order depends only on the seed and the number of sessions, so runs with one view and with nine see the same order. The last update of a pass can be smaller.
 - **A session that outgrows the context becomes several sequences.** Each token is learned once, from the history that serving would have. The sequences can be learned on different GPUs. The [model format](design/model-format.md#a-full-context) says which screens are left out.

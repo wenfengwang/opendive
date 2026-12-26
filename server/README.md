@@ -141,6 +141,7 @@ python -m ubuntu_tasks keep made.jsonl tasks.jsonl --without drop.txt
 - A task is dropped as well if nobody would want it: if a new header, name or comment has nothing to do with its file, or if a formula adds up what cannot be added up. For that, one of the two models has to say so. If one of them sees no sense in the whole request, the other one has to agree.
 - What nobody could see or hear does not count: capitals of a word that was only spoken, how a blank looks, which red was meant, or a third of a millimetre.
 - A task starts with the place selected, in sight, out of sight, on another tab, behind another file or behind a dialog. In others the file is not open yet or no window is open at all. The request names a file only if it is not on the screen.
+- No task may repeat one that we only test with. [`osworld near`](tools/osworld/README.md#keep-training-tasks-away-from-the-tests) names those that come too close to OSWorld, and `keep --without` leaves them out.
 - A home folder can also hold files from elsewhere. In its `contents.json` such a file has its `source`, `version` and `license`, which are repeated in every task about it, and the `names` of people in it, which no request says.
 
 ```python
