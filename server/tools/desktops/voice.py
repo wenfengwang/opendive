@@ -5,7 +5,7 @@ import math
 import threading
 import time
 import wave
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from hashlib import sha1
 from pathlib import Path
@@ -42,11 +42,12 @@ def clip_id(line: str) -> str:
     return sha1(line.encode()).hexdigest()[:12]
 
 
-def load(folder: str | Path, lines: Iterable[str]) -> dict[str, Clip]:
-    """The clips of these lines, as `python -m voices.speak` wrote them into `folder`."""
+def load(folder: str | Path, lines: Iterable[str] | Mapping[str, str]) -> dict[str, Clip]:
+    """The clips of these lines, as `python -m voices.speak` wrote them into `folder`. A mapping gives the names of the clips if they are not those of `clip_id`."""
+    names = lines if isinstance(lines, Mapping) else {line: clip_id(line) for line in lines}
     rows = map(json.loads, Path(folder, "clips.jsonl").read_text(encoding="utf-8").splitlines())
     words = {row["id"]: tuple(word for word in row["words"] if word["role"] != "other") for row in rows}
-    return {line: Clip(words=words[clip_id(line)], sound=_sound(Path(folder, "clips", f"{clip_id(line)}.wav"))) for line in lines}
+    return {line: Clip(words=words[name], sound=_sound(Path(folder, "clips", f"{name}.wav"))) for line, name in names.items()}
 
 
 def _sound(path: Path) -> np.ndarray:
