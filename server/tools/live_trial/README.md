@@ -4,11 +4,11 @@ One person tries a trained model from their own computer. They see an isolated d
 
 ## Start it
 
-It takes the image of our own applications (`python -m desktops build`) and a trained model on a card of its own. In `server/`:
+It takes the image of our own applications (`python -m desktops build`), a trained model and the [real-time service](../../../docs/serving.md) on a card of its own. In `server/`:
 
 ```bash
 export PYTHONPATH=tools:src
-python -m live_trial run runs/trial -- python -m native_eval model "$MODEL_DIR" {links} --checkpoint runs/first/final
+python -m live_trial run runs/trial -- python -m native_eval model "$MODEL_DIR" {links} --checkpoint runs/first/final --realtime
 ```
 
 Once the model has loaded, this prints an address with a key that is new each time. It ends when the last card is done, or with Ctrl+C.
