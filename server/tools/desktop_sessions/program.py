@@ -13,8 +13,8 @@ public_data/sessions.py, except that here nobody makes up how long anything take
 The user can say more after the request, also while the program is at work. It learns of this no sooner than the model does. A line that
 only adds something does not disturb it. Any other line calls off what it does as soon as a word tells so. From then on no new action goes
 out, and one that is still going on is interrupted, unless what is wanted now needs it too. Once the user has finished, the program goes on
-from what it finds. As long as somebody speaks, it does not say that the task is over. If the next request follows at once, the work on the
-one before begins in the pause between them and goes on while the user speaks.
+from what it finds. Until the user has been quiet for a second, it does not say that the task is over. If the next request follows at once, the
+work on the one before begins in the pause between them and goes on while the user speaks.
 
 A reference solution never goes wrong, so a slip can be put into its work: a click that lands beside its target, one that does not even
 reach the application, one on another element that does no harm, or one on something that looks alike, such as the same meeting on another
@@ -369,7 +369,7 @@ class Program:
         return obs
 
     def quiet(self) -> bool:
-        """Whether the user has said nothing for long enough to do what can't be taken back."""
+        """Whether the user has said nothing for long enough to do what can't be taken back, or to say that everything is done."""
         until = self.session.voice.zero + (self.unit + 1) * self.settings.unit_seconds
         return not self.speaking and until - self.session.user.last()[1] >= QUIET_SECONDS
 
@@ -394,7 +394,11 @@ class Program:
                 self.part += 1
             task, more = whole.parts[self.part], any(line.soon for line in whole.more[self.line - 1 : self.line])
         if task.done(obs) and (task is not whole or said(obs) == len(whole.cues())):
-            return [] if self.speaking or more else [Reply(action=FINISH)]
+            if self.quiet() and not more:
+                return [Reply(action=FINISH)]
+            if not (self.speaking or more):
+                self.notes[self.unit] = {"held": True}
+            return []
         ways = self.best(self.steps(task, obs), obs)
         if not ways:
             return []
