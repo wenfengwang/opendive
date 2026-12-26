@@ -1,4 +1,4 @@
-# Ubuntu 22.04 has Chromium only as a snap, which does not run in a container. This is Debian's, with the libraries that Ubuntu has in other versions.
+# Ubuntu 22.04 has Chromium only as a snap, which does not run in a container. This is Debian's, with the libraries that Ubuntu has in other versions. It also needs libdouble-conversion3, which nothing else on the desktop brings.
 FROM docker.io/library/debian@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c AS chromium
 RUN set -eu; \
     rm -f /etc/apt/sources.list.d/*; \
@@ -33,7 +33,7 @@ RUN set -eu; \
     apt-get install -y \
       gnome-shell gnome-shell-extension-appindicator gnome-shell-extension-desktop-icons-ng gnome-shell-extension-ubuntu-dock \
       gnome-settings-daemon ubuntu-settings ubuntu-wallpapers yaru-theme-gnome-shell yaru-theme-gtk yaru-theme-icon adwaita-icon-theme-full \
-      gir1.2-dbusmenu-glib-0.4 librsvg2-common dbus dconf-cli dconf-gsettings-backend gnome-menus gvfs xdg-utils xdg-user-dirs at-spi2-core \
+      gir1.2-dbusmenu-glib-0.4 libdouble-conversion3 librsvg2-common dbus dconf-cli dconf-gsettings-backend gnome-menus gvfs xdg-utils xdg-user-dirs at-spi2-core \
       fonts-dejavu-core fonts-liberation fonts-noto-cjk fonts-noto-color-emoji fonts-ubuntu \
       nautilus gedit gnome-terminal gnome-control-center evince eog file-roller totem \
       libreoffice-calc libreoffice-impress libreoffice-writer libreoffice-gtk3 libreoffice-style-yaru \
