@@ -112,7 +112,7 @@ With `asks` a request leaves one thing open, so the computer has to ask before i
 - Nothing is asked for that has a good value of its own and is easily changed later, such as the day of something that is to be at nine.
 - Up to three things are named in the question, in the order in which the screen shows them. If more fit, it only asks which one.
 - With every task comes a second one, `ID-whole`, with the same change from the same start. Its request leaves nothing open.
-- `recheck` asks the writer some [short questions](tools/task_maker/recheck.toml) about each finished dialogue, for example whether the sentence at the end tells what was really done. The other model says whether an objection is right, and then the dialogue is dropped. `kept.dropped.jsonl` has the reasons.
+- `recheck` asks the writer some [short questions](tools/task_maker/recheck.toml) about each finished dialogue, for example whether the sentence at the end tells what was really done. If it finds something wrong, the other model is asked as well, and the dialogue is dropped once both agree. `kept.dropped.jsonl` has the reasons.
 
 ### Training tasks for real programs
 

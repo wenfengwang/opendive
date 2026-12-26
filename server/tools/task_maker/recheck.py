@@ -3,8 +3,8 @@
     python -m task_maker recheck asks.jsonl worlds kept.jsonl --writer writer.sock --reader reader.sock
 
 One model answers a few questions about each dialogue (recheck.toml). For each it first writes down the words or facts that count, and only then
-decides. What it finds wrong is put to the other model as an objection, together with what there is and what was done. A dialogue is dropped once
-an objection turns out to be right.
+decides. If it finds something wrong, the other model gets the same question, without knowing that. If that one finds nothing, it is told the
+objection, and says whether it is right. A dialogue is dropped once both agree.
 """
 
 import json
@@ -191,30 +191,34 @@ def objections(fields: dict[str, Any], said: Row, known: dict[str, str]) -> list
         if isinstance(what, list):
             out += [what[2].format(**known | thing) for thing in said[name] if thing["called"] == "wrong"]
         elif isinstance(what, dict) and what[said[name]]:
-            out.append(what[said[name]].format(**known | said))
+            out.append(what[said[name]].format(**known | said | {"words": said.get("words") or known["request"]}))
     return out
 
 
 def wrong(w: World, row: Row, writer: Model, reader: Model) -> list[str]:
-    """The objections of one model that the other one finds right."""
+    """The objections on which both models agree."""
     known, sort = facts(w, row), "asks" if "asks" in row else "whole"
     ops = {c["op"] for line in (row, *row.get("lines", ())) for c in line["changes"]}
+    # The program that picks what is open has made sure that a question names everything that fits. Only the choices of a setting are named freely.
+    all_named = "asks" in row and row["asks"]["what"] != "setting"
+
+    def found(model: Model, question: dict[str, Any]) -> list[str]:
+        try:
+            said = model.ask(ASK["system"], question["ask"].format(**known), schema(question["fields"]), temperature=0, seed=1, tokens=420)
+        except Unfinished:
+            return []
+        return [] if all_named and said.get("verdict") == "incomplete" else objections(question["fields"], said, known)
+
+    def right(objection: str) -> bool:
+        prompt = known["start"] + known["talk"] + ASK["confirm"].format(**known, objection=objection)
+        with suppress(Unfinished):
+            return reader.ask(ASK["system"], prompt, record(verdict={"enum": ["right", "fussy"]}), temperature=0, seed=1, tokens=30)["verdict"] == "right"
+        return False
+
     out = []
     for name, question in QUESTIONS.items():
-        if sort not in question["of"] or question.get("only", next(iter(ops))) not in ops:
-            continue
-        try:
-            said = writer.ask(ASK["system"], question["ask"].format(**known), schema(question["fields"]), temperature=0, seed=1, tokens=420)
-        except Unfinished:
-            continue
-        # The program that picks what is open has made sure that a question names everything that fits. Only the choices of a setting are named freely.
-        if name == "question" and said["verdict"] == "incomplete" and row["asks"]["what"] != "setting":
-            continue
-        for objection in objections(question["fields"], said, known):
-            prompt = known["start"] + known["talk"] + ASK["confirm"].format(**known, objection=objection)
-            with suppress(Unfinished):
-                if reader.ask(ASK["system"], prompt, record(verdict={"enum": ["right", "fussy"]}), temperature=0, seed=1, tokens=30)["verdict"] == "right":
-                    out.append(f"{name}: {objection}")
+        if sort in question["of"] and question.get("only", next(iter(ops))) in ops and (some := found(writer, question)):
+            out += [f"{name}: {each}" for each in (some if found(reader, question) else filter(right, some))]
     return out
 
 

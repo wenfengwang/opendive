@@ -55,7 +55,7 @@ def test_everything_that_can_be_wrong_has_an_objection(world):
     assert ["the plan" in x and "a mail" in x for x in objections({"things": QUESTIONS["closing"]["fields"]["things"]}, {"things": [thing, thing | {"called": "right"}]}, known)] == [True]
 
 
-def test_a_dialogue_is_dropped_once_an_objection_is_right(world, tmp_path, monkeypatch, capsys):
+def test_a_dialogue_is_dropped_once_both_models_agree(world, tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(recheck, "contents", lambda folder: world)
     tasks, out = tmp_path / "tasks.jsonl", tmp_path / "kept.jsonl"
     made = dialogues(world)[:6]
@@ -67,11 +67,16 @@ def test_a_dialogue_is_dropped_once_an_objection_is_right(world, tmp_path, monke
     dropped = read(out.with_suffix(".dropped.jsonl"))
     assert not read(out) and [row["id"] for row in dropped] == [row["id"] for row in made]
     assert all(why.startswith("deed: ") and "more" in why for row in dropped for why in row["wrong"])
-    assert reader.asked == ["confirm"] * len(made)
+    assert sorted(reader.asked) == ["confirm"] * len(made) + ["deed"] * len(made)
     assert "deed 6" in capsys.readouterr().out
 
     recheck.recheck(tasks, tmp_path, out, writer, Answers("confirm", verdict="fussy"), 4)
     assert read(out) == made and not read(out.with_suffix(".dropped.jsonl"))
+
+    # Nobody has to tell the other model what is wrong if it finds something itself.
+    reader = Answers("deed", verdict="other thing")
+    recheck.recheck(tasks, tmp_path, out, writer, reader, 4)
+    assert not read(out) and reader.asked == ["deed"] * len(made)
 
 
 @pytest.mark.parametrize("sort", ["asks", "whole"])
