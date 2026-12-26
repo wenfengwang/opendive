@@ -86,6 +86,28 @@ const Probe = (() => {
   // Rules for the CSS that could put right what is wrong, and controls that turned out not to work.
   const better = new Set(), faulty = new Set();
   const selector = el => { const names = [...el.classList].filter(name => !/^(rt-|icon$|hover$|drop$|active$|selected$|open$)/.test(name)); return names.length ? `${names.map(name => `.${CSS.escape(name)}`).join('')}` : ''; };
+  // An element for a rule in the CSS: by its classes, or by its place in the next one that has some.
+  const named = el => { if (el === root || !el.parentElement) return ''; const name = selector(el); if (name) return name; const above = named(el.parentElement); return above && `${above} > :nth-child(${[...el.parentElement.children].indexOf(el) + 1})`; };
+  // A rule for what grows over its neighbour or over the edge of the screen: it gets a scroll bar, or its text ends in dots. `limit` is where the neighbour begins.
+  function confined(el, down, limit) {
+    const end = each => (down ? each.getBoundingClientRect().bottom : each.getBoundingClientRect().right), way = [];
+    for (let p = el; p && p !== root; p = p.parentElement) way.push(p);
+    const inside = way.findIndex(p => end(p) <= limit + 2), at = inside > 0 || inside === 0 && !down ? way[inside] : way.at(-1), name = named(at);
+    if (!name) return '';
+    if (!down) return `${name} { min-width: 0 !important; overflow-x: hidden !important; text-overflow: ellipsis; }${inside === 0 ? ` ${name} { white-space: nowrap; }` : ''}`;
+    return `${name} { min-height: 0 !important; overflow-y: auto !important; }${inside < 0 ? ` ${name} { max-height: 100vh; }` : ''}`;
+  }
+  // The same for something that is covered by `hit`.
+  function parted(el, hit) {
+    let common = el;
+    while (common && !common.contains(hit)) common = common.parentElement;
+    if (!common || common === hit) return '';
+    const child = node => { while (node.parentElement !== common) node = node.parentElement; return node; }, mine = child(el), other = child(hit), a = mine.getBoundingClientRect(), b = other.getBoundingClientRect(), down = b.top > a.top + 4;
+    if (!down && b.left <= a.left + 4) return '';
+    const limit = down ? b.top : b.left, over = (down ? a.bottom : a.right) > limit + 2, name = named(mine), rest = named(other);
+    if (!over) return confined(el, down, limit);
+    return name && (down ? `${name} { flex: 1 1 0 !important; min-height: 0 !important; overflow-y: auto !important; }` : `${name} { min-width: 0 !important; overflow-x: hidden !important; text-overflow: ellipsis; }`) + (rest ? ` ${rest} { flex-shrink: 0; }` : '');
+  }
   // Everything wrong with the picture as it is now.
   function audit() {
     const found = [], add = (kind, text) => { if (found.filter(f => f[0] === kind).length < 4) found.push([kind, text]); };
@@ -201,7 +223,7 @@ const Probe = (() => {
       }
       if (own && b.height > 16 && el.matches('button, input, select, a') && !covered(el) && !el.closest('.rt-list') && !scroller(el)) for (const y of [b.top + 0.22 * b.height, b.bottom - 0.22 * b.height]) {
         const hit = document.elementFromPoint((b.left + b.right) / 2, y);
-        if (hit && !el.contains(hit) && !hit.contains(el) && layer(hit) === layer(el)) add('overlap', `a part of ${shown(el).slice(0, 90)} lies under ${shown(hit).slice(0, 90)}`);
+        if (hit && !el.contains(hit) && !hit.contains(el) && layer(hit) === layer(el) && better.add(parted(el, hit))) add('overlap', `a part of ${shown(el).slice(0, 90)} lies under ${shown(hit).slice(0, 90)}`);
       }
       for (const { name } of el.attributes) if (/^on/.test(name)) add('handler', `the event ${name} is not supported: ${shown(el)}`);
       if (el.matches('canvas, video, audio, iframe, details, object, embed, input[type=color], input[type=file]')) add('forbidden', `is not allowed: ${shown(el)}`);
@@ -225,11 +247,13 @@ const Probe = (() => {
       count++;
       if (parseFloat(style.fontSize) < 10) small++;
       let hidden = false, cut = null, dots = false;
+      const clip = { left: 0, top: 0, right: W, bottom: H };
       for (let p = el; p && p !== root; p = p.parentElement) {
         const s = getComputedStyle(p), b = box(p);
         if (s.textOverflow === 'ellipsis' && s.overflowX !== 'visible') dots = true;
         if (s.display === 'inline' || s.overflowX === 'visible' && s.overflowY === 'visible') { if (s.position === 'fixed') break; continue; }
         const scrolls = /auto|scroll/.test(s.overflowY + s.overflowX);
+        Object.assign(clip, { left: Math.max(clip.left, b.left), top: Math.max(clip.top, b.top), right: Math.min(clip.right, b.right), bottom: Math.min(clip.bottom, b.bottom) });
         for (const r of rects) {
           if (r.bottom <= b.top + 1 || r.top >= b.bottom - 1 || r.right <= b.left + 1 || r.left >= b.right - 1) hidden = true;
           else if (!scrolls && !dots && (r.right > b.right + 2 || r.left < b.left - 2 || r.bottom > b.bottom + 4 || r.top < b.top - 4)) cut = p;
@@ -239,7 +263,7 @@ const Probe = (() => {
       if (hidden) continue;
       if (covered(el)) continue;
       const lines = new Set(rects.map(r => Math.round(r.top))).size;
-      if (lines > 1 && text.length < 16 && lines >= text.length * 0.6) add('wrap', `the text "${text}" is squeezed to one or two characters in a line, its place is too narrow: ${shown(el).slice(0, 90)}`);
+      if (lines > 1 && text.length < 16 && lines >= text.length * 0.6 && better.add(named(el) && `${named(el)} { white-space: nowrap; }`)) add('wrap', `the text "${text}" is squeezed to one or two characters in a line, its place is too narrow: ${shown(el).slice(0, 90)}`);
       if (lines >= 4 && text.length <= lines * (/[\u3400-\u9fff]/.test(text) ? 3 : 8) && !/vertical/.test(style.writingMode)) add('wrap', `the text "${text.slice(0, 60)}" is squeezed to a word in a line, its place is too narrow: ${shown(el).slice(0, 90)}`);
       const r = rects[0], label = el.closest('button, th, [data-menubar] *, .tab, [role=tab]');
       if (cut) {
@@ -248,10 +272,18 @@ const Probe = (() => {
         add('cut', `the text "${text.slice(0, 50)}" is cut off by ${shown(cut).slice(0, 90)}`);
       }
       if (dots && label && el.scrollWidth > el.clientWidth + 1) add('cut', `the label "${text.slice(0, 50)}" does not fit into ${shown(label).slice(0, 90)}`);
-      if (r.right > W + 2 || r.left < -2 || r.bottom > H + 2 || r.top < -2) { if (!scroller(el)) add('outside', `the text "${text.slice(0, 50)}" lies outside the visible area`); continue; }
+      if (r.right > W + 2 || r.left < -2 || r.bottom > H + 2 || r.top < -2) {
+        if (scroller(el)) continue;
+        if (r.bottom > H + 2 || r.right > W + 2) better.add(confined(el, r.bottom > H + 2, r.bottom > H + 2 ? H : W));
+        add('outside', `the text "${text.slice(0, 50)}" lies outside the visible area`);
+        continue;
+      }
       if (label && el.closest('button') && rects.length > 1 && text.length < 30 && rects[1].top > rects[0].top + 4 && [...el.closest('button').children].length === 0) add('wrap', `the label "${text.slice(0, 50)}" breaks into two lines: ${shown(label).slice(0, 90)}`);
-      const middle = (r.top + r.bottom) / 2, steps = Math.min(10, Math.ceil(r.width / 14)), points = [...Array(steps + 1).keys()].map(i => [r.left + 3 + (r.width - 6) * i / steps, middle]);
-      for (const [px, py] of [...points, [(r.left + r.right) / 2, r.top + 0.3 * r.height], [(r.left + r.right) / 2, r.bottom - 0.3 * r.height]]) {
+      // At the edge of a list that scrolls only a part of a text can be seen.
+      const v = { left: Math.max(r.left, clip.left), right: Math.min(r.right, clip.right), top: Math.max(r.top, clip.top), bottom: Math.min(r.bottom, clip.bottom) }, high = v.bottom - v.top;
+      if (high < 0.5 * r.height || v.right - v.left < 7) continue;
+      const middle = (v.top + v.bottom) / 2, steps = Math.min(10, Math.ceil((v.right - v.left) / 14)), points = [...Array(steps + 1).keys()].map(i => [v.left + 3 + (v.right - v.left - 6) * i / steps, middle]);
+      for (const [px, py] of [...points, [(v.left + v.right) / 2, v.top + 0.3 * high], [(v.left + v.right) / 2, v.bottom - 0.3 * high]]) {
         const hit = document.elementFromPoint(px, py);
         if (!hit || hit === el || el.contains(hit) || hit.contains(el) || layer(hit) !== layer(el) || hit.closest('.rt-list')) continue;
         if (/sticky/.test(getComputedStyle(hit).position)) continue;
@@ -261,7 +293,10 @@ const Probe = (() => {
         if (window && box(window).width > 0.3 * W) continue;
         if (over !== root && !over.contains(el) && over.className) unmarked.set(over.getAttribute('class'), box(over).width * box(over).height > 0.85 * W * H ? 'modal' : 'popup');
         if (over !== root && !over.contains(el)) add('layer', `covers the text "${text.slice(0, 30)}". If it is a menu or popover that has just opened, it needs data-popup, and the covering element of an open dialog needs data-modal. If not, it is in the wrong place: ${shown(over).slice(0, 110)}`);
-        else add('overlap', `the text "${text.slice(0, 50)}" is covered by ${shown(hit).slice(0, 110)}`);
+        else {
+          better.add(parted(el, hit));
+          add('overlap', `the text "${text.slice(0, 50)}" is covered by ${shown(hit).slice(0, 110)}`);
+        }
         break;
       }
       texts.push([el, style, text]);
@@ -387,7 +422,7 @@ const Probe = (() => {
     for (const [name, tally] of Object.entries(tried)) if (!tally.works && !tally.drawn && !late(app, tally)) { faulty.add(name); note('idle', `never does anything, whatever else is done before: ${tally.example}`); }
     for (const name of RT.missing) note('icon', `icon('${name}') does not exist`);
     RT.set(first);
-    return { problems, screens, unmarked: [...unmarked], better: [...better], faulty: [...faulty].filter(Boolean), seconds: (performance.now() - begun) / 1000, controls: Object.fromEntries(Object.entries(tried).map(([name, t]) => [name, [t.tries, t.works]])) };
+    return { problems, screens, unmarked: [...unmarked], better: [...better].filter(Boolean), faulty: [...faulty].filter(Boolean), seconds: (performance.now() - begun) / 1000, controls: Object.fromEntries(Object.entries(tried).map(([name, t]) => [name, [t.tries, t.works]])) };
   }
   // What can be read on the screen, line by line, with the contents of fields in brackets.
   function words() {
