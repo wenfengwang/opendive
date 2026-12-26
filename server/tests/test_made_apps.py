@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).parents[1] / "tools"))
 from made_apps import sessions  # noqa: E402
 from made_apps.design import AXES, design, question  # noqa: E402
 from made_apps.model import Gate  # noqa: E402
-from made_apps.page import Unusable, improved, mark, mended, page, parts, still  # noqa: E402
+from made_apps.page import Unusable, improved, mark, mended, page, parts, renamed, still  # noqa: E402
 from made_apps.say import Saying, strange  # noqa: E402
 from made_apps.steps import last, leave, work  # noqa: E402
 from made_apps.trying import Trying, rare  # noqa: E402
@@ -84,6 +84,14 @@ def test_only_little_is_put_right_by_the_program():
     assert both == ("\n.name { overflow-x: auto; }", 'const OFF = ["click undo"]; // greyed out\n<div class="menu" data-popup>') and marked == ("", both[1])
     many = found | {"unmarked": [], "better": [], "faulty": [f"click {n}" for n in range(9)]}
     assert improved("", "<div>", many) == []
+
+
+def test_a_rule_for_a_frame_that_is_a_class_is_renamed():
+    css = '[data-frame="row"] { display: flex; }\n[data-frame="dialog"] { width: 300px; }\n[data-frame] { margin: 0; }'
+    js = '<div class="row ${chosen}"></div><div class="dialog" data-frame="dialog"></div><div class="data-frame"></div>'
+    assert renamed(css, js) == '.row { display: flex; }\n[data-frame="dialog"] { width: 300px; }\n[data-frame] { margin: 0; }'
+    assert renamed(css, '<div class="data-frame"><div class="row"></div></div>').endswith(".data-frame { margin: 0; }")
+    assert renamed(css, "<div data-frame></div>") == css
 
 
 def test_the_most_urgent_question_goes_first():
@@ -291,14 +299,18 @@ def test_what_is_rare():
 
 
 GOAL = """{{ id: '{id}', choices: s => {choices}, goal: (s, p) => {{ {goal} }}, steps: (s, p) => [{steps}], result: (s, p) => {result} }}"""
+DONE = "s.ui.chosen = p.id; s.data.notes.find(n => n.id === p.id).done = true;"
 NOTES, GONE, MENU = "s.data.notes", "s.data.notes = s.data.notes.filter(n => n.id !== p.id);", "['rightclick', `openMenu('${p.id}')`], ['click', `remove('${p.id}')`]"
 GOALS = [
     ("right", NOTES, GONE, MENU, '`The note "${p.title}" is gone.`'),
     ("another", NOTES, GONE, MENU, '`The note "Milk" is gone.`'),
     ("nameless", NOTES, GONE, MENU, "`The note is gone.`"),
+    ("same", NOTES, GONE, MENU, "`The last note is gone.`"),
     ("number", NOTES, GONE, MENU, "`The note ${p.id} is gone.`"),
     ("copy", "[s.data.notes[0]]", "s.data.notes.push({ ...s.data.notes[0], id: 'new', title: 'Milk (copy)' });", "['rightclick', `openMenu('${p.id}')`], ['click', `copy('${p.id}')`]", '`There is a copy of "Milk".`'),
     ("copy of another", "[s.data.notes[0]]", "s.data.notes.push({ ...s.data.notes[0], id: 'new', title: 'Milk (copy)' });", "['rightclick', `openMenu('${p.id}')`], ['click', `copy('${p.id}')`]", '`There is a copy of "Bread".`'),
+    ("unsaid", "[s.data.notes[4]]", DONE, "['click', `choose('${p.id}')`], ['click', `finish('${p.id}')`]", "`The note is marked as done.`"),
+    ("by place", "[s.data.notes[0]]", DONE, "['click', `choose('${p.id}')`], ['click', `finish('${p.id}')`]", "`The first note is marked as done.`"),
     ("closed", "[{}]", "s.ui.branches = ['Shop', 'Attic'];", "['click', `branch('Shed')`]", '`The branch "Shed" is closed.`'),
     ("open", "[{}]", "s.ui.branches = ['Shop', 'Attic'];", "['click', `branch('Shed')`]", '`The branch "Shed" is open.`'),
 ]
@@ -318,7 +330,8 @@ def test_the_sentence_of_a_goal_has_to_name_what_changes(tmp_path):
     assert held["right"] == ["Milk", "Bread", "Candles", "Ladder", "Batteries", "Blankets", "Garden hose", "Tea"]
     assert "there are others like that" in proof["right"]["problems"][0]
     assert held["another"] == ["Milk"]
-    assert held["nameless"] == held["number"] == held["copy of another"] == held["open"] == []
-    assert "is the same for several choices" in proof["nameless"]["problems"][0]
+    assert held["nameless"] == held["same"] == held["unsaid"] == held["number"] == held["copy of another"] == held["open"] == []
+    assert "is the same for several choices" in proof["same"]["problems"][0]
     assert "is on no screen" in proof["number"]["problems"][0]
-    assert len(held["copy"]) == len(held["closed"]) == 1
+    assert "not that it is about \"Milk\"" in proof["nameless"]["problems"][0] and "not that it is about \"Candles\"" in proof["unsaid"]["problems"][0]
+    assert len(held["by place"]) == len(held["copy"]) == len(held["closed"]) == 1

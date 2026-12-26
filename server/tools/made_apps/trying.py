@@ -16,7 +16,8 @@ from .page import brands, improved, page
 from .steps import Row
 
 REPAIRS, JUDGED = 3, 2
-FATAL = {"start", "error", "state", "forbidden", "typing", "handler", "modal", "few", "brand", "overlap", "layer", "empty", "place", "style", "twice", "wrap", "blank"}
+FATAL = {"start", "error", "state", "forbidden", "typing", "handler", "modal", "few", "brand", "overlap", "layer", "empty", "place", "style", "twice", "wrap", "blank", "lost"}
+WEIGHT = {"start": 100, "style": 30}
 FEW, LEFT, ROUNDS = 1, 2, 3
 ENOUGH, FEWEST, ASKED = 8, 6, 2
 TASKS = 10
@@ -59,7 +60,7 @@ class Trying:
         found = self.inspect(folder, out)
         named = brands(row["js"])
         problems = found["problems"] + ([["brand", f"real brands or products are named: {', '.join(named[:12])}. Put invented names in their place"]] if named else [])
-        score = sum(100 if kind == "start" else 10 if kind in FATAL else 1 for kind, _ in problems)
+        score = sum(WEIGHT.get(kind, 10 if kind in FATAL else 1) for kind, _ in problems)
         return {"score": score, "css": row["css"], "js": row["js"], "problems": problems, "screens": len(found["screens"]), "controls": len(found.get("controls", {})), "map": found.get("map", ""), "longest": found.get("longest", 0)} | {key: found.get(key, []) for key in ("unmarked", "better", "faulty")}
 
     def look(self, folder: Path, row: Row) -> Row:

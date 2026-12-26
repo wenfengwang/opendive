@@ -327,7 +327,8 @@ const Plan = (() => {
     for (const value of [...all].sort((a, b) => b.length - a.length)) if (word(value).test(rest)) { claims.add(value); rest = rest.replace(word(value), ' '); }
     const claimed = one => values(one).filter(([, value]) => claims.has(low(value))), title = one => values(one).find(([key, value]) => key !== 'id' && /\p{L}/u.test(value))?.[1] ?? null;
     const readable = one => claimed(one).filter(([key, value]) => key !== 'id' || !/\p{L}.*\d/u.test(value) || shown(views.map(each => text(app, each)), value));
-    let named = false, other, several, unseen;
+    const open = new Set(Object.values(state.ui).filter(value => typeof value === 'string').map(low)), told = plainly(result), placed = /\b(first|last|oldest|newest|latest|earliest|top|bottom|next|only|all|every|each)\b|第一|最后|最早|最新|最近|最旧|全部|所有|唯一/i.test(result);
+    let named = false, other, several, unseen, silent;
     for (const [, before, after] of found) {
       const changed = ([key, one]) => !after.has(key) || Object.keys(differences(one, after.get(key))).some(name => !ASIDE.test(name));
       const added = [...after].filter(([key]) => !before.has(key)).map(([, one]) => one), touched = [...before].filter(each => (look ? picked.has(each[0]) : changed(each))).map(([, one]) => one), others = [...before.values()].filter(one => !touched.includes(one));
@@ -346,10 +347,11 @@ const Plan = (() => {
         if (clear.length && !fits(clear)) named = true;
         else if (clear.length) several ??= clear.map(([, value]) => value);
         else if (said.length) unseen ??= said[0][1];
+        else if (!placed && touched.length === 1 && before.size > 2 && typeof one.id === 'string' && !open.has(low(one.id)) && !values(one).some(([, value]) => plainly(value).length > 3 && told.includes(plainly(value)))) silent ??= title(one) ?? one.id;
       }
       if (touched.length && stranger !== undefined) other ??= [stranger, title(touched[0])];
     }
-    return { named, other, several, unseen };
+    return { named, other, several, unseen, silent };
   }
 
   function finish(app, done, right) {
@@ -428,6 +430,7 @@ const Plan = (() => {
     if (!about.named && about.unseen) return { problem: `result says ${copy(about.unseen)}, which is on no screen, so that the user cannot know it. Name the thing as the screen does` };
     if (!about.named && about.several) return { problem: `result names ${about.several.map(copy).join(' and ')}, but there are others like that. Say something that only this one has, or leave it out of choices` };
     if (!about.named && about.other) return { problem: `result says ${copy(about.other[0])}, but for ${copy(p).slice(0, 120)} it is ${copy(about.other[1] ?? null)} that changes. Take the name from the choice p` };
+    if (!about.named && about.silent) return { problem: `result says ${copy(result.slice(0, 120))}, but not that it is about ${copy(about.silent)}. Name what the steps choose, or leave it out of the goal` };
     steps = done.way.map(again);
     return { named: about.named, steps, typed: steps.map(read).filter(step => step.op === 'type' && step.value !== '').map(step => String(step.value)), result, data: clone(done.state.data), seen: look ? seen : {}, look, inputs: done.way.reduce((sum, c) => sum + inputs(c), 0) };
   }

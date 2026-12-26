@@ -136,6 +136,11 @@ const Probe = (() => {
       const names = [...el.children].filter(each => MENUS.test(each.textContent.trim())).map(box);
       if (names.length >= 3 && !el.closest('[data-popup]') && names.every((b, i) => !i || b.top >= names[i - 1].bottom - 2)) add('place', `the menus of the menu bar stand under each other, they belong side by side in one row: ${shown(el).slice(0, 90)}`);
     }
+    for (const el of all) {
+      const parts = [...el.children].filter(each => !/[\p{L}\p{N}]{2}/u.test(each.textContent)), named = [el, ...parts].map(each => each.getAttribute('class') || '').join(' ');
+      const knobs = parts.map(box).filter(b => b.width > 5 && b.width < 34 && b.height > 5 && b.height < 34 && b.top < 120);
+      if (knobs.length === 3 && /(^|[\s_-])(window|traffic|close|min|max|minimi[sz]e|maximi[sz]e)([\s_-]|$)/i.test(named) && knobs.every((b, i) => !i || b.top >= knobs[i - 1].bottom - 2)) add('place', `the buttons of the window stand under each other, they belong side by side in one row: ${shown(el).slice(0, 90)}`);
+    }
     for (const table of root.querySelectorAll('table')) {
       const cells = row => [...row.cells].reduce((sum, cell) => sum + cell.colSpan, 0), head = table.tHead?.rows[0], rows = [...(table.tBodies[0]?.rows || [])].map(cells);
       if (head && rows.length > 2 && rows.every(n => n !== cells(head)) && rows[1] === rows[2]) add('place', `the head of the table has ${cells(head)} cells, but its rows have ${rows[1]}, so the headings stand over the wrong columns`);
@@ -193,6 +198,9 @@ const Probe = (() => {
       if (share < 0.16) add('empty', `only ${Math.round(share * 100)} % of the window have any content, the main content cannot be seen`);
       const known = new Set([...document.styleSheets].flatMap(sheet => [...sheet.cssRules]).flatMap(rule => [...(rule.cssText.match(/\.-?[A-Za-z_][\w-]*/g) || [])].map(name => name.slice(1))));
       const classes = [...new Set(all.filter(el => !el.closest('svg') && typeof el.className === 'string').flatMap(el => [...el.classList]))].filter(name => !/^(icon|rt-.*|hover|drop)$/.test(name)), bare = classes.filter(name => !known.has(name));
+      const loose = all.find(el => el.children.length > 2 && el.classList.length && !el.closest('svg') && [...el.classList].every(name => bare.includes(name)) && !el.getAttribute('style') && [...el.parentElement.children].filter(each => each.classList[0] === el.classList[0]).length > 3
+        && [...el.children].map(box).every((b, i, parts) => b.height > 3 && (!i || b.top >= parts[i - 1].bottom - 2)));
+      if (loose) add('style', `the entries of the list have no layout, so their parts stand under each other. No rule in the CSS is for the class "${loose.classList[0]}": ${shown(loose).slice(0, 90)}`);
       if (classes.length > 5 && bare.length > 0.4 * classes.length) add('style', `${bare.length} of ${classes.length} classes have no rule in the CSS, so the page is mostly bare text. Write rules for: ${bare.slice(0, 30).join(', ')}`);
     }
     for (const el of all) {
@@ -286,6 +294,7 @@ const Probe = (() => {
         }
         break;
       }
+      if (/(^|[^\w'"])(undefined|NaN|\[object \w+\])($|[^\w'"])/.test(text) && !el.closest('pre, code, textarea, [class*=code], [class*=editor], [class*=console], [class*=terminal]')) add('lost', `the screen shows "${text.slice(0, 60)}", because view uses something that is not in the state: ${shown(el).slice(0, 90)}`);
       texts.push([el, style, text]);
     }
     const light = color => { const [r, g, b, a = 1] = color.match(/[\d.]+/g).map(Number); return [[r, g, b].map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }), a]; };

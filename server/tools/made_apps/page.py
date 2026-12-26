@@ -107,10 +107,20 @@ def still(js: str, names: list[str]) -> str:
     return f"const OFF = {json.dumps(names)}; // greyed out\n{js[found.end():] if found else js}"
 
 
+def renamed(css: str, js: str) -> str:
+    """Rules that ask for a frame, although the code gives that name as a class."""
+    def meant(found: re.Match[str]) -> str:
+        name = found[1] or "data-frame"
+        there = re.search(rf'\sdata-frame="{re.escape(name)}"' if found[1] else r'\sdata-frame[\s=>]', js)
+        return f".{name}" if not there and re.search(rf'class="(?:[^"]*[\s}}])?{re.escape(name)}[\s"$]', js) else found[0]
+    return re.sub(r"""\[data-frame(?:=["']?([\w-]+)["']?)?\]""", meant, css)
+
+
 def improved(css: str, js: str, found: dict[str, Any]) -> list[tuple[str, str]]:
-    """What a program can put right after a look: menus and dialogs without a mark, a few controls that do not work, and texts that are cut off or can hardly be read."""
+    """What a program can put right after a look: menus and dialogs without a mark, a few controls that do not work, rules under a wrong name, and texts that are cut off or can hardly be read."""
     marked = mark(js, found["unmarked"])
     if 0 < len(found["faulty"]) <= STILL:
         marked = still(marked, found["faulty"])
     rules = "".join(f"\n{rule}" for rule in found["better"] if rule not in css)
-    return [each for each in dict.fromkeys([(css + rules, marked), (css, marked)]) if each != (css, js)]
+    right = renamed(css, js)
+    return [each for each in dict.fromkeys([(right + rules, marked), (right, marked), (css + rules, marked), (css, marked)]) if each != (css, js)]
