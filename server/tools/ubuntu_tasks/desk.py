@@ -257,5 +257,7 @@ class Started:
             if copy["open"] or now["files"].get(file) != self.begun["files"].get(file):
                 changed |= self._changed(file, copy)
         changed |= self._moved(now)
-        best = min(({"missing": [k for k, v in way.items() if k not in changed or not same(k, changed[k][1], v)], "unasked": [k for k in changed if k not in way]} for way in self.ways), key=lambda r: (len(r["unasked"]), len(r["missing"])))
+        # Of the settings that belong to one choice, some may have been right from the start.
+        there = {f"setting {k}": UNTOUCHED.get(k) if v is None else v for k, v in now.get("settings", {}).items()} | {k: then for k, (_, then) in changed.items()}
+        best = min(({"missing": [k for k, v in way.items() if k not in there or not same(k, there[k], v)], "unasked": [k for k in changed if k not in way]} for way in self.ways), key=lambda r: (len(r["unasked"]), len(r["missing"])))
         return {"done": not best["missing"] and not best["unasked"], "changed": changed} | best

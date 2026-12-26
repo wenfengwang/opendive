@@ -481,6 +481,10 @@ def shape_facts(shape, at, out, add):
 
 def lines(text, at, out, add):
     for n, paragraph in enumerate(text):
+        out[f"{at}.lines"] = n + 1
+        if hasattr(paragraph, "CellNames"):
+            out[f"{at}.line {n}.cells"] = [[name, paragraph.getCellByName(name).String] for name in paragraph.CellNames]
+            continue
         look = properties(paragraph, "NumberingRules")
         level, rules = getattr(paragraph, "NumberingLevel", None), getattr(paragraph, "NumberingRules", None)
         points = dict(plain(rules.getByIndex(level))) if rules and level is not None and level >= 0 else {}
@@ -488,7 +492,6 @@ def lines(text, at, out, add):
         out[f"{at}.line {n}.list"] = [points.get(k) for k in ("NumberingType", "Prefix", "Suffix", "BulletChar")]
         add(f"{at}.line {n}", {k: v for k, v in look.items() if k.startswith(("Para", "Numbering", "Writing"))})
         out[f"{at}.line {n}.portions"] = portions(paragraph)
-        out[f"{at}.lines"] = n + 1
 
 
 def slide_facts(doc, out, add):

@@ -36,6 +36,7 @@ class Switch:
     behind: str = ""
     default: str = ""
     also: Row = field(default_factory=dict)
+    more: int = 0
     daily: tuple[str, ...] = ()
     left_out: str = ""
 
@@ -58,8 +59,8 @@ class Switch:
 
     @property
     def clicks(self) -> int:
-        """From the page on: to what lies behind a button, and a click on a switch or two on a choice."""
-        return bool(self.behind) + (1 if "on" in self.options else 2)
+        """From the page on: to what lies behind a button, a click on a switch or two on a choice, and `more` for what takes several of them."""
+        return bool(self.behind) + (1 if "on" in self.options else 2) + self.more
 
     def does(self, value: str) -> str:
         return ON.get(value) or f"is set to “{value}”"

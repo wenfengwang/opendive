@@ -256,8 +256,16 @@ class Picker:
             if file["kind"] == "zip":
                 with zipfile.ZipFile(folder / "home" / path) as z:
                     file["inside"] = z.namelist()
-        self.places = {p: PLACES[f["kind"]](f) for p, f in self.known["files"].items() if f["kind"] in PLACES}
-        self.before = {p: office.after(folder / "home" / p, []) for p in self.places}
+        self.places: dict[str, list[Row]] = {}
+        self.before: dict[str, Row] = {}
+        for path, file in self.known["files"].items():
+            if file["kind"] in PLACES:
+                try:
+                    self.before[path] = office.after(folder / "home" / path, [])
+                except ValueError:
+                    # LibreOffice takes too long for some files from elsewhere.
+                    continue
+                self.places[path] = PLACES[file["kind"]](file)
 
     def after(self, path: str, steps: list[Row]) -> Row:
         try:
@@ -535,7 +543,7 @@ class Picker:
         picked, start = switches.pick(self.rng, app, self.rng.choice(((1,), (1,), (1, 2, 2), (3, 4))[wanted]))
         changes = [{"function": s.id, "place": s.place, "value": value} for s, value in picked]
         kept = {"settings": switches.LIGHT | start} if app == "settings" else {"preferences": start} if start else {}
-        return self.started({"app": app, "functions": [s.id for s, _ in picked], "changes": changes, "goal": {"ways": [switches.goal(picked)]}, "refused": 1, "start": kept}, wanted)
+        return self.started({"app": app, "asked": self.rng.choice(("name", "state")), "functions": [s.id for s, _ in picked], "changes": changes, "goal": {"ways": [switches.goal(picked)]}, "refused": 1, "start": kept}, wanted)
 
     def started(self, task: Row, wanted: int, but: tuple[str, ...] = ()) -> Row:
         """The task with a beginning from which it takes as many steps as wanted."""
@@ -930,8 +938,10 @@ def slip(task: Row, known: Row, said: str) -> str:
     """What the reading model lets pass although it is not so, or nothing."""
     if re.search(r"语气|口语|随口|\bcasual|\btone\b", said):
         return "it says how it is meant to sound"
-    if "asked" in task and bool(re.search("formula|function|公式|函数", said, re.IGNORECASE)) != (task["asked"] == "formula"):
+    if task.get("asked") in ("formula", "result") and bool(re.search("formula|function|公式|函数", said, re.IGNORECASE)) != (task["asked"] == "formula"):
         return "it does not ask for a formula" if task["asked"] == "formula" else "it speaks of a formula, which this person does not know about"
+    if task.get("asked") == "state" and (names := [s.name for c in task["changes"] if " " in (s := switches.BY_ID[task["app"], c["function"]]).name and norm(s.name) in norm(said)]):
+        return f"it says “{names[0]}”, and this person does not know that it is called that"
     if any(not spoken.says(said, r, known["lang"]) and not re.search(rf"(?<!\d){r}(?!\d)", said) for r in far_down(task, known)):
         return "it does not say the number of the row, which is far down in the table"
     for c in task["changes"]:
@@ -1026,7 +1036,7 @@ def say(task: Row, known: Row, writer: Model, reader: Model, rng: random.Random,
     """Has the request written, and written again until the reading model understands exactly what was meant."""
     app, changes = task["app"], task["changes"]
     where, contents = screen(known, task["start"], changes), computer(known, task)
-    rules = [SAY["switch_said"] if app in SWITCHED else SAY["chosen"] if task["start"].get("selected") else SAY["not_chosen"]]
+    rules = [SAY["switch_said"][task["asked"]] if app in SWITCHED else SAY["chosen"] if task["start"].get("selected") else SAY["not_chosen"]]
     looked_up = [c["value"]["path"] for c in changes if c["function"] == "look up"]
     rules += [SAY["looked_up" if p in looked_up else "file_said"].format(name=Path(p).stem) for p in hidden(task)]
     for place in (c["place"] for c in changes if c["function"].startswith("formula")):

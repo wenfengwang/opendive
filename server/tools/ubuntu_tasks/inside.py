@@ -45,6 +45,7 @@ COPIES = {"xlsx": ("xlsx", "Calc MS Excel 2007 XML"), "docx": ("docx", "MS Word 
 # What LibreOffice puts next to a file while it is open or being saved.
 PASSING = re.compile(r"\.~lock\.|lu\w+\.tmp$")
 PLAIN = (".txt", ".csv", ".log")
+ALERTS = HOME / ".local/share/sounds/__custom"
 WAIT_SECONDS = 40.0
 BROWSER = HOME / ".config/google-chrome"
 ANSWERS = "http://127.0.0.1:1337/json"
@@ -62,6 +63,10 @@ def prepare(ask):
     for name, value in ask.get("settings", {}).items():
         if name.startswith("sort "):
             sort(name.removeprefix("sort "), value)
+        elif name == "sound volume":
+            subprocess.run(["pactl", "set-sink-volume", "@DEFAULT_SINK@", value], check=True)
+        elif name == "alert sound":
+            ring(value)
         else:
             subprocess.run(["gsettings", "set", *name.split(" "), value], check=True)
     for name, value in ask.get("preferences", {}).items():
@@ -246,8 +251,30 @@ def sort(folder, value):
             Gio.File.new_for_path(str(HOME / folder)).set_attribute_string(name, text, Gio.FileQueryInfoFlags.NONE, None)
 
 
+def volume():
+    """To ten percent, which is as exactly as anybody sets a slider without numbers."""
+    told = lambda what: subprocess.run(["pactl", f"get-sink-{what}", "@DEFAULT_SINK@"], check=True, capture_output=True, text=True).stdout
+    return "0%" if "yes" in told("mute") else f"{round(int(re.search(r'(\d+)%', told('volume'))[1]) / 10) * 10}%"
+
+
+def alert():
+    """The settings write this down as a folder with two links to the sound."""
+    link = ALERTS / "bell-terminal.ogg"
+    return link.readlink().stem if link.is_symlink() and "__custom" in Gio.Settings.new("org.gnome.desktop.sound").get_string("theme-name") else "default"
+
+
+def ring(name):
+    if name == "default":
+        return
+    ALERTS.mkdir(parents=True, exist_ok=True)
+    (ALERTS / "index.theme").write_text("[Sound Theme]\nName=Custom\nInherits=Yaru\nDirectories=.\n", encoding="utf-8")
+    for link in ("bell-terminal.ogg", "bell-window-system.ogg"):
+        (ALERTS / link).symlink_to(f"/usr/share/sounds/gnome/default/alerts/{name}.ogg")
+    subprocess.run(["gsettings", "set", "org.gnome.desktop.sound", "theme-name", "__custom"], check=True)
+
+
 def settings():
-    """All settings of the computer but the ones in which its settings program remembers what it showed last, and how the folders are sorted."""
+    """All settings of the computer but the ones in which its settings program remembers what it showed last, how loud it is, and how the folders are sorted."""
     out, source = {}, Gio.SettingsSchemaSource.get_default()
     for name in source.list_schemas(True)[0]:
         if name.startswith("org.gnome.") and name != "org.gnome.ControlCenter":
@@ -255,7 +282,8 @@ def settings():
             out |= {f"{name} {key}": some.get_value(key).print_(False) for key in some.props.settings_schema.list_keys()}
     chooser = Gio.Settings.new("org.gtk.Settings.FileChooser")
     out |= {f"org.gtk.Settings.FileChooser {key}": chooser.get_value(key).print_(False) for key in ("clock-format", "show-hidden", "sort-directories-first")}
-    return out | {f"sort {folder}": sorting(folder) for folder in FOLDERS if (HOME / folder).is_dir()}
+    del out["org.gnome.desktop.sound theme-name"]
+    return out | {"sound volume": volume(), "alert sound": alert()} | {f"sort {folder}": sorting(folder) for folder in FOLDERS if (HOME / folder).is_dir()}
 
 
 def preferences_of(name):

@@ -23,7 +23,6 @@ How things are once it is done:
 chosen = "The person has already selected it, so they say this or these and do not describe it."
 not_chosen = "It is not selected, so the request has to make clear which one is meant."
 file_said = "The screen does not show the file, which is called “{name}”. The request says which file is meant, with words of this name that no other file has in its name."
-switch_said = "The person knows what they want to be different and says that in everyday words. They need not know what it is called there or on which page it is, but only this one thing can be meant, and what it is to become is clear."
 looked_up = "The person does not know the number by heart. The request says in which file it stands, with words of its name, which is “{name}”."
 in_file = "in the file “{name}”, "
 no_people = "Nobody whose name stands in the file is named."
@@ -73,6 +72,11 @@ other = "other = a wish that is none of these, such as answering a question or e
 [asked]
 formula = "The person wants a formula, so that the result changes when the table does, and says the word formula."
 result = "The person only knows what should stand there. The words formula and function do not occur."
+
+# So do half of the people who want to have something switched or chosen.
+[switch_said]
+name = "The person knows what this is called there and uses this name, or one that is close to it. They do not say how to get there. Only this one thing can be meant, and what it is to become is clear."
+state = "The person does not know what this is called there and does not guess at it. They say what they want to see, or what is to happen from now on, in everyday words. Only this one thing can be meant, and what it is to become is clear."
 
 [result]
 cell = "there stands {words}"
