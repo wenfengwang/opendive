@@ -234,6 +234,7 @@ def differ(one: Step, other: Step) -> np.ndarray:
 
 def in_vain(steps: Sequence[Step]) -> list[int]:
     """The steps that nobody would miss, by their number. The last step ends the run, or it is the first one after the user has said something else.
+    What it does then says nothing about the steps before it.
 
     - Nothing was different after them.
     - They led away from a screen to which a later step came back. The step that came back is not one of them.
@@ -257,7 +258,7 @@ def in_vain(steps: Sequence[Step]) -> list[int]:
     lasts = [step.state != following.state and step.state not in {later.state for later in steps[number + 1:]} for number, (step, following) in enumerate(pairwise(steps))]
     useful = [step.move.unseen or last or isinstance(action, Hover) and isinstance(following, Scroll) for step, last, action, following in zip(steps, lasts, actions, actions[1:])]
     out = {*detours(places, range(len(places)), useful)}
-    for number, (action, following, third) in enumerate(zip(actions, actions[1:], [*actions[2:], None])):
+    for number, (action, following, third) in enumerate(zip(actions, actions[1:-1], actions[2:])):
         if useful[number]:
             continue
         if isinstance(action, TypeText):
@@ -267,14 +268,14 @@ def in_vain(steps: Sequence[Step]) -> list[int]:
         elif isinstance(action, Click) and action.button == "right" and following == Press("escape"):
             over = True
         else:
-            over = third is not None and passing(*steps[number:number + 3])
+            over = passing(*steps[number:number + 3])
         if over:
             out.add(number)
     kept = [number for number in range(len(steps)) if number not in out]
     for number, following, third in zip(kept, kept[1:], kept[2:]):
         if all(isinstance(actions[one], Click) and moved_the_cursor(steps[one], steps[after]) for one, after in ((number, following), (following, third))):
             out.add(number)
-    out |= {number for number, following in zip(kept, kept[1:]) if steps[number].move.menu and steps[following].move.menu not in ("", steps[number].move.menu)}
+    out |= {number for number, following in zip(kept, kept[1:-1]) if steps[number].move.menu and steps[following].move.menu not in ("", steps[number].move.menu)}
     if actions[-1] == FINISH:
         out |= {*takewhile(lambda number: isinstance(actions[number], Hover | Scroll), reversed(range(len(steps) - 1)))}
     return sorted(number for number in out if not lasts[number])

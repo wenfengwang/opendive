@@ -187,6 +187,8 @@ def test_steps_that_nobody_would_miss():
         # The menu has gone, but the file that it was about is still selected.
         ([(right, page), (Press("escape"), menu), (TWO, screen(2)), (FINISH, screen(3))], [0]),
         ([(ONE, page), (Hover((500, 500)), screen(2)), (Scroll("y", -5), screen(2)), (FINISH, screen(3))], [1, 2]),
+        # The user has said something else, so the menu is closed again.
+        ([(ONE, page), (right, screen(2)), (Press("escape"), screen(3))], []),
     ):
         assert real.in_vain(steps(*rows)) == wanted
 
