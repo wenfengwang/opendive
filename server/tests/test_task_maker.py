@@ -207,7 +207,7 @@ def test_nobody_reads_out_a_head_that_is_cut_short(world, monkeypatch):
 
 def test_wishes_are_tied_together_only_with_the_word_that_was_picked(world):
     row = task(world, MUTE, LIGHT)
-    said, bare = {"en": ("Mute the computer. Oh, and also make everything dark, then.", "Mute the computer. And make everything dark."), "zh": ("把电脑静音。对了，另外把界面换成深色", "把电脑静音。把界面换成深色")}[world.lang]
+    said, bare = {"en": ("Mute the computer. Oh, and also make everything dark, then.", "Mute the computer. Make everything dark."), "zh": ("把电脑静音。对了，另外把界面换成深色", "把电脑静音。把界面换成深色")}[world.lang]
     heard = Counter()
     for n in range(200):
         heard[make.written(world, row | {"id": f"{world.name}-{n}"}, Fake({"request": said}), make.TRIES - 1, [])[0]] += 1
@@ -216,10 +216,12 @@ def test_wishes_are_tied_together_only_with_the_word_that_was_picked(world):
 
 @pytest.mark.parametrize("lang, said, kept, left", [
     ("en", "Open the mail from Ann, and then archive it. While you're at it, hide the Holidays calendar as well.", "", "Open the mail from Ann, and archive it. Hide the Holidays calendar."),
+    ("en", "Mute the computer. Oh, and make everything dark. And hide the Holidays calendar", "and", "Mute the computer. And make everything dark. And hide the Holidays calendar"),
     ("en", "Add two plates plus one cup to the cart. Once that's done, can you also open the settings, too?", "also", "Add two plates and one cup to the cart. Can you also open the settings?"),
     ("en", "Take the one that is too dark and put it away", "", "Take the one that is too dark and put it away"),
     ("zh", "把豆单、日常还有豆谱标成未读，然后翻到下一周。对了，还有，顺便打开设置", "", "把豆单、日常和豆谱标成未读，翻到下一周。打开设置"),
     ("zh", "先把音量调到三成，弄完以后再打开最后那封邮件，另外那封删掉", "", "先把音量调到三成，再打开最后那封邮件，另外那封删掉"),
+    ("zh", "打开购物车，看看里面还有啥", "", "打开购物车，看看里面还有啥"),
 ])
 def test_the_words_that_tie_wishes_together_are_struck_out(lang, said, kept, left):
     assert make.untied(said, lang, kept) == left

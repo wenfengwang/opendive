@@ -212,6 +212,7 @@ not_refers = "it names the same thing twice instead of saying it or that one"
 "last thing" = [1, 'last thing']
 "what else" = [0.7, 'what else']
 "besides that" = [0.8, 'besides (that|this)']
+"and" = [2, '(?<=[.?!] )and\b']
 "oh" = [1.5, '\boh\b']
 "one more thing" = [1, 'one more thing']
 "while you're at it" = [0.6, "while you('re| are) (at it|there)"]
@@ -350,7 +351,7 @@ not_refers = "同一样东西说了两遍名字，没有用“它”“那个”
 "哦" = [1.5, '哦|噢']
 "顺手" = [1.5, '顺手|顺带']
 "顺便" = [0.5, '顺便']
-"还有" = [0, '还有(?!多少|几|没)']
+"还有" = [0, '还有(?!多少|几|没|什么|啥|谁|哪|人)']
 "对了" = [0, '对了']
 "此外" = [0, '此外']
 

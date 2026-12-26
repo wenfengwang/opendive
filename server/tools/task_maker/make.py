@@ -350,7 +350,7 @@ def plain(w: World, said: str) -> str:
 
 def untied(said: str, lang: str, kept: str) -> str:
     """The request without the words that tie one wish to the next, except the one that was picked. Models use the same few of them all the time."""
-    for word, (_, looks) in SAY[lang]["ties"].items():
+    for word, (_, looks) in sorted(SAY[lang]["ties"].items(), key=lambda tie: tie[0] == "and"):
         if looks and word != kept:
             # Within a clause these two join things and not wishes.
             joins = {"plus": "and ", "还有": "和"}.get(word, "")
@@ -407,7 +407,8 @@ def written(w: World, row: Row, writer: Model, seed: int, tries: list[str]) -> t
         rules="".join(["\n" + say["exact"].format(words=" / ".join(words)) if words else "", "\n" + say["other"].format(names=other[0]) if other else "", "\n" + say["ways"][way] if way else "", "\n" + (say["tie"].format(word=tie) if tie else say["loose"]) if len(changes) > 1 else "", "\n" + say["again"].format(why="; ".join(tries)) if tries else ""]))
     said = plain(w, writer.ask(say["write"], prompt, record(request=text(400, 4)), temperature=0.8, seed=rng.randrange(2**31), tokens=400)["request"].strip())
     if len(changes) > 1 and not any(re.search(looks, x, re.I) for _, looks in ties.values() if looks for x in words):
-        said = untied(said, w.lang, tie)
+        first, rest = re.match(r"([^.?!。？！]*[.?!。？！]\s*)?(.*)", said).groups() if way == "later" else ("", said)
+        said = (" " if w.lang == "en" else "").join([untied(first or "", w.lang, ""), untied(rest, w.lang, tie)]).strip()
     faithful(w, changes, said)
     if other and mentions(said, other[0]):
         raise Bad(f"{said!r}: uses the name on the screen: {other[0]}")
