@@ -733,6 +733,8 @@ def test_nobody_asks_for_the_same_thing_twice_in_a_series(world):  # noqa: F811
 @pytest.mark.container
 def test_a_slip_and_late_loads_on_a_real_desktop(tmp_path, codec, monkeypatch):
     monkeypatch.undo()
+    monkeypatch.setattr(program, "WAITS", {1: 1})
+    monkeypatch.setattr(program, "SLIP_NOW", 1)
     task = TASKS["mail_open_en"]
     clip = Clip(np.zeros(RATE, np.float32), ({"t": 0.2, "end": 0.8, "text": "Open"},))
     row = record.record(task, tmp_path / "run", {line: clip for line in [task.utterance]}, codec, seed=1, late=1.0, stir=True, after=5, worker=partial(Program, slips=["missed"]))
