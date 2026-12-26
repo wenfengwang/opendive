@@ -1,0 +1,224 @@
+import json
+import random
+import time
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+from PIL import Image
+from sd_server.native.format import Click, Codec, Hover, Press, Result, Scroll, Settings, Status, TypeText, action_to_json
+from sd_server.native.session_file import Source
+from test_native_format import ByteTokenizer
+
+from desktop_sessions import program, real
+from desktop_sessions.convert import REAL, made_by
+
+SIZE = (400, 240)
+FINISH, STUCK, WAIT = Status("finish"), Status("impossible"), None
+ONE, TWO, SAVE = Click((250, 500)), Click((750, 500)), Press("ctrl+s")
+
+
+@pytest.fixture
+def codec():
+    return Codec(ByteTokenizer(), Settings(max_output=400, max_speech=100))
+
+
+@pytest.fixture(autouse=True)
+def at_once(monkeypatch):
+    monkeypatch.setattr(real, "LOOK_SECONDS", 0)
+    monkeypatch.setattr(program, "DELAY", (0, 0))
+    monkeypatch.setattr(program, "WAITS", {1: 1})
+
+
+def screen(number, cursor=0, frame=0):
+    """A window with a big number of stripes in it, the clock above, and perhaps a cursor or a frame."""
+    pixels = np.full((SIZE[1], SIZE[0], 3), 255, np.uint8)
+    pixels[:real.TOP] = random.randrange(256)
+    pixels[real.TOP:, : 20 * number] = 40
+    pixels[100:180, 200:203] = 255 - 200 * cursor
+    if frame:
+        pixels[60:220, 100:300] = 100 * frame
+        pixels[66:214, 106:294] = 255
+    return pixels
+
+
+class Desk:
+    """Shows the screens one after the other. An action brings the next one, and `slow` has the screens that then come first, one for each unit."""
+
+    def __init__(self, *screens, slow=()):
+        self.screens, self.slow, self.at, self.coming, self.looks = screens, slow, 0, [], 0
+        self.task, self.voice, self.desktop = SimpleNamespace(), SimpleNamespace(zero=0), self
+        self.user = SimpleNamespace(heard=lambda until: 1, complete=lambda until: 1, last=lambda: (1, 0.0), words=lambda until: 0, clips=None)
+
+    def screen(self):
+        self.looks += 1
+        now = self.coming[0] if self.coming else self.screens[self.at]
+        return SimpleNamespace(pixels=now() if callable(now) else now)
+
+    def play(self, model, units):
+        model.start()
+        wrote, is_open = [], False
+        for _ in range(units):
+            result = Result("succeeded") if is_open else None
+            action = model.step(np.zeros(0), Image.fromarray(self.screen().pixels), result, lambda action: None).reply.action
+            self.coming = self.coming[1:]
+            is_open = action not in (None, FINISH, STUCK)
+            if is_open:
+                self.at, self.coming = min(self.at + 1, len(self.screens) - 1), [*self.slow]
+            wrote.append(action)
+        return wrote
+
+
+def again(desk, codec, *moves):
+    return real.Again(desk, codec, random.Random(1), (0, 0), moves=[real.Move(action, then, "", action == SAVE) for action, then in moves])
+
+
+def test_an_action_waits_until_the_screen_looks_as_it_did_for_the_other_model(codec):
+    desk = Desk(screen(1), screen(2), screen(3), slow=[screen(9), screen(8)])
+    model = again(desk, codec, (ONE, screen(1)), (TWO, screen(2)), (FINISH, screen(3)))
+    assert desk.play(model, 8) == [ONE, WAIT, WAIT, TWO, WAIT, WAIT, FINISH, WAIT]
+    assert model.summary()["compared"][3] == (0, 0) and not any("detour" in note for note in model.notes.values())
+
+
+def test_it_gives_up_if_the_screen_never_looks_like_that_again(codec, monkeypatch):
+    monkeypatch.setattr(real, "PATIENCE", 3)
+    desk = Desk(screen(1), screen(9))
+    assert desk.play(again(desk, codec, (ONE, screen(1)), (TWO, screen(2)), (FINISH, screen(3))), 6) == [ONE, WAIT, WAIT, STUCK, WAIT, WAIT]
+
+
+def test_what_is_not_needed_when_a_program_opens_at_once_is_left_out(codec):
+    twice, enter = Click((250, 500), count=2), Press("enter")
+    closed, opened, over = screen(1), screen(5), screen(9)
+    moves = (twice, closed), (twice, closed), (enter, closed), (TWO, opened), (FINISH, over)
+    assert (desk := Desk(closed, opened, over)).play(again(desk, codec, *moves), 4) == [twice, TWO, FINISH, WAIT]
+    assert (desk := Desk(closed, closed, closed, opened, over)).play(again(desk, codec, *moves), 8) == [twice, WAIT, twice, WAIT, enter, TWO, FINISH, WAIT]
+
+
+def test_nothing_is_left_out_while_the_screen_has_not_changed_or_if_its_effect_does_not_show(codec, monkeypatch):
+    monkeypatch.setattr(real, "PATIENCE", 3)
+    menu = Click((250, 500)), screen(1)
+    for entry in (TWO, screen(5)), (SAVE, screen(5)):
+        desk = Desk(screen(1), screen(1) if entry[0] == TWO else screen(9))
+        wrote = desk.play(again(desk, codec, menu, entry, (ONE, screen(1) if entry[0] == TWO else screen(9)), (FINISH, screen(1))), 6)
+        assert wrote[0] == menu[0] and wrote.count(STUCK) == 1 and entry[0] not in wrote
+
+
+def test_a_frame_that_blinks_for_ever_does_not_keep_it_waiting(codec):
+    class Blinking(Desk):
+        def screen(self):
+            self.looks += 1
+            return SimpleNamespace(pixels=screen(self.at, frame=1 + self.looks % 2) if self.at else screen(0))
+
+    desk = Blinking(*range(4))
+    model = again(desk, codec, (ONE, screen(0)), (TWO, screen(1, frame=1)), (SAVE, screen(2, frame=2)), (FINISH, screen(3, frame=1)))
+    assert desk.play(model, 6) == [ONE, WAIT, TWO, SAVE, FINISH, WAIT]
+
+
+def test_a_blinking_cursor_is_no_change(codec):
+    class Typing(Desk):
+        def screen(self):
+            self.looks += 1
+            return SimpleNamespace(pixels=screen(1, cursor=self.looks % 2))
+
+    desk = Typing(0, 0)
+    model = again(desk, codec, (SAVE, screen(1)), (ONE, screen(1)), (FINISH, screen(1)))
+    assert desk.play(model, 6) == [SAVE, WAIT, ONE, WAIT, FINISH, WAIT]
+    model.summary()
+    # That a file has been saved is not to be seen. The click has brought nothing.
+    assert [note.get("detour", False) for note in model.notes.values()] == [False, True, False]
+    assert not real.wide(real.changes(screen(1), screen(1, cursor=1))) and real.wide(real.changes(screen(1), screen(2)))
+
+
+def test_the_units_of_a_step_in_vain_are_marked_and_a_move_of_the_pointer_brings_no_wait(codec):
+    text = "word " * 100
+    desk = Desk(*(screen(number) for number in range(1, 9)))
+    model = again(desk, codec, (TypeText(text), screen(1)), (Press("ctrl+a"), None), (TypeText("a"), None), (FINISH, None))
+    wrote = desk.play(model, 9)
+    model.summary()
+    pieces = wrote.index(Press("ctrl+a"))
+    assert pieces > 1 and [unit for unit, note in model.notes.items() if note.get("detour")] == [*range(pieces)]
+    desk = Desk(screen(1), screen(1), screen(2), screen(3))
+    model = again(desk, codec, (Hover((500, 500)), screen(1)), (Scroll("y", -5), screen(1)), (ONE, screen(2)), (FINISH, screen(3)))
+    assert desk.play(model, 5) == [Hover((500, 500)), Scroll("y", -5), ONE, FINISH, WAIT]
+    assert model.summary() and not any("detour" in note for note in model.notes.values())
+
+
+def steps(*rows):
+    """Each row has an action, the screen before it and perhaps whether its effect does not show."""
+    return [real.Step(real.Move(action, None, "", *unseen), pixels, np.False_) for action, pixels, *unseen in rows]
+
+
+def with_box(pixels, left, top, right, bottom):
+    pixels = pixels.copy()
+    pixels[top:bottom, left:right] = 0
+    return pixels
+
+
+def test_steps_that_nobody_would_miss():
+    page, menu, tip = screen(1), with_box(screen(1), 200, 100, 300, 200), with_box(screen(1), 10, 60, 60, 80)
+    in_menu, elsewhere, twice, right = Click((625, 600)), Click((900, 900)), Click((252, 500), count=2), Click((500, 500), "right")
+    for rows, wanted in (
+        # Away and back again. The way back is worth learning.
+        ([(TWO, page), (TWO, screen(5)), (TWO, page), (ONE, page), (FINISH, screen(2))], [0, 2]),
+        # A menu is opened to copy something. That can't be seen afterwards.
+        ([(TWO, page), (in_menu, menu, True), (ONE, page), (FINISH, screen(2))], []),
+        ([(TWO, page), (in_menu, menu), (ONE, page), (FINISH, screen(2))], [0]),
+        # The name of a button shows until the pointer goes on.
+        ([(TWO, page), (elsewhere, tip), (FINISH, with_box(page, 300, 180, 400, 240))], [0]),
+        ([(TWO, page), (elsewhere, tip), (FINISH, with_box(tip, 300, 180, 400, 240))], []),
+        ([(TWO, page), (in_menu, menu), (FINISH, with_box(page, 10, 60, 60, 80))], []),
+        ([(TypeText("24"), page), (Press("ctrl+a"), screen(2)), (TypeText("24"), screen(3)), (FINISH, screen(4))], [0]),
+        ([(TypeText("24"), page), (Press("ctrl+a"), screen(2)), (Press("ctrl+b"), screen(3)), (FINISH, screen(4))], []),
+        ([(ONE, page), (twice, screen(2)), (FINISH, screen(4))], [0]),
+        ([(ONE, page), (elsewhere, screen(2)), (FINISH, screen(4))], []),
+        # The menu has gone, but the file that it was about is still selected.
+        ([(right, page), (Press("escape"), menu), (TWO, screen(2)), (FINISH, screen(3))], [0]),
+        ([(ONE, page), (Hover((500, 500)), screen(2)), (Scroll("y", -5), screen(2)), (FINISH, screen(3))], [1, 2]),
+    ):
+        assert real.in_vain(steps(*rows)) == wanted
+
+
+def test_a_look_at_the_finished_work_is_marked(codec):
+    desk = Desk(*(screen(number) for number in range(1, 4)))
+    model = again(desk, codec, (ONE, screen(1)), (TWO, screen(2)), (FINISH, screen(3)))
+    desk.play(model, 4)
+    model.changed = (model.done[0].at + model.done[1].at) / 2
+    model.summary()
+    assert [note.get("detour", False) for note in model.notes.values()] == [False, True, False]
+
+
+def test_a_long_text_goes_out_in_pieces(codec):
+    text = "word " * 100
+    desk = Desk(*(screen(number) for number in range(1, 9)))
+    typed = [action.text for action in desk.play(again(desk, codec, (TypeText(text), screen(1)), (FINISH, None)), 9) if isinstance(action, TypeText)]
+    assert len(typed) > 1 and "".join(typed) == text
+
+
+def test_the_moves_come_from_the_folder_of_a_teacher(tmp_path):
+    rows = [([ONE, TWO], "Open the file.", ""), ([], "", ""), ([SAVE], "", ""), ([ONE], "", "the entry Copy"), ([FINISH], "", "the end")]
+    (tmp_path / "steps.jsonl").write_text("".join(json.dumps({"step": number, "actions": [*map(action_to_json, actions)], "sentence": sentence, "element": element}) + "\n"
+                                                  for number, (actions, sentence, element) in enumerate(rows, 1)))
+    for number in range(1, 6):
+        Image.fromarray(screen(number)).save(tmp_path / f"{number}.png")
+    saved, *others = [[(move.action, move.about, move.screen is None, move.unseen) for move in real.moves(tmp_path, request)] for request in ("Copy it and save it.", "Copy it.", "It is safe.")]
+    assert saved == [
+        (ONE, "Open the file.", False, False), (TWO, "Open the file.", True, False), (SAVE, "", False, True), (ONE, "the entry Copy", False, True), (FINISH, "the end", False, False)]
+    # Nobody has asked for the file to be saved.
+    assert others == [[move for move in saved if move[0] != SAVE]] * 2
+
+
+def test_nobody_uses_a_run_if_it_is_unknown_what_was_changed_on_the_way(monkeypatch):
+    monkeypatch.setattr(real, "UNDO_LIMIT_SECONDS", 0.05)
+
+    def broken():
+        raise RuntimeError("undo failed")
+
+    assert real.past(SimpleNamespace(past=lambda: ["bookmarks"])) == ["bookmarks"]
+    assert real.past(SimpleNamespace(past=broken)) == ["unknown: RuntimeError undo failed"]
+    assert real.past(SimpleNamespace(past=lambda: time.sleep(0.3)))[0].startswith("unknown: TimeoutError")
+
+
+def test_a_session_names_the_programs_and_the_models_behind_the_task():
+    made = {"functions": ["Bold"], "sources": {"contents": "maker/model 1a", "task": "a program", "request": "maker/model 1a", "understood": "other/model 2b", "license": "Apache-2.0"}}
+    assert made_by("en000-1-000", made) == [*REAL, Source("maker/model", "1a", "Apache-2.0", "contents of en000-1-000"), Source("maker/model", "1a", "Apache-2.0", "request of en000-1-000"),
+                                            Source("other/model", "2b", "Apache-2.0", "understood of en000-1-000")]

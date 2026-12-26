@@ -49,6 +49,7 @@ def attempt(name: str, made: dict[str, Any] | None, earlier: Path | None, args: 
     from desktops.voice import clip_id, load
     from sd_server import eventlog
 
+    from . import real
     from .made import from_elsewhere, harm, late, made_task, misplaced, routes
     from .practice import Practice
     from .program import Program
@@ -62,6 +63,13 @@ def attempt(name: str, made: dict[str, Any] | None, earlier: Path | None, args: 
     shutil.rmtree(folder, ignore_errors=True)
     options, slips = special(name, args)
     try:
+        if made and "functions" in made:
+            source = json.loads((earlier / "result.json").read_text(encoding="utf-8"))["source"]
+            row = real.record(made, args.worlds, folder, load(args.clips, [made["request"]])[made["request"]], codec(args.tokenizer), args.round,
+                              worker=partial(real.Again, moves=real.moves(earlier, made["request"])), agent=source["name"], after=options["after"])
+            row |= {"round": args.round, "clips": [clip_id(made["request"])], "sources": [source]}
+            result.write_text(json.dumps(row, ensure_ascii=False) + "\n", encoding="utf-8")
+            return row
         if made and args.round > 1:
             made = from_elsewhere(made, args.worlds, random.Random(f"start/{args.round}/{name}"))
         if earlier:
@@ -101,7 +109,7 @@ def special(name: str, args: argparse.Namespace) -> tuple[dict[str, Any], list[s
 
 
 def good(row: dict[str, Any]) -> bool:
-    return "error" not in row and row["done"] and row["ended"] == ("finish" if row["lines"] else "limit") and not any(row.get(key) for key in ("log", "harm", "late steps", "misplaced", "with a problem"))
+    return "error" not in row and row["done"] and row["ended"] == ("limit" if row.get("lines") == [] else "finish") and not any(row.get(key) for key in ("log", "harm", "late steps", "misplaced", "with a problem"))
 
 
 def record_all(args: argparse.Namespace) -> None:

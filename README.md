@@ -29,7 +29,7 @@ That's what we mean by **native full duplex**. One model should keep listening a
 
 ### Run the protocol tests
 
-From the repository root, with Python 3.11 or later:
+From the repository root, with Python 3.12 or later:
 
 ```sh
 cd server

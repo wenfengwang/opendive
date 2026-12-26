@@ -371,6 +371,15 @@ def test_the_list_has_the_wanted_lengths_and_keeps_the_exam_apart(tmp_path):
         assert [round(lengths.count(i) / len(lengths), 1) for i in range(3)] == [0.2, 0.4, 0.4] or lengths.count(3) <= 0.06 * len(lengths)
 
 
+def test_the_list_of_conversations_is_scrolled_until_the_right_one_can_be_seen(world):
+    conversation = [*world.convs][-1]
+    page = lambda pointer, *rows: Obs({"os": {"active": "chat", "pointer": pointer}, "chat": {}}, {f"chat.{n}": [0, 0, 9, 9] for n in ("side", *rows)})
+    way = lambda o: OPERATIONS["chat_open"].step(world, o, None, conversation)
+    assert way(page(None, "nav_threads")) == [MoveTo(("chat.side",)), Scroll(1)]
+    assert way(page("chat.side")) == [Scroll(-1)]
+    assert way(page("chat.side", f"conv_{conversation}")) == [Click((f"chat.conv_{conversation}",))]
+
+
 def test_a_drag_counts_as_one_step():
     assert keep.steps(run("a", "click", "drag", "move", "release", "click")["actions"]) == 3
 
