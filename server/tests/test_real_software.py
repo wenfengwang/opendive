@@ -188,6 +188,16 @@ def test_a_menu_that_is_left_for_another_one_is_in_vain():
         assert real.in_vain([real.Step(move, pixels, np.False_) for move, pixels in (*rows, *end)]) == wanted
 
 
+def test_a_step_that_changed_a_setting_is_not_in_vain():
+    page, menu, tick = screen(1), with_box(screen(1), 10, 60, 100, 200), Click((500, 500))
+    rows = (ONE, page), (TWO, menu), (tick, screen(5)), (Press("escape"), screen(6)), (FINISH, page)
+    for states, wanted in (((0, 0, 0, 0, 0), [0, 1, 2]), ((0, 0, 0, 1, 1), []), ((0, 0, 0, 1, 0), [0, 1, 2])):
+        out = steps(*rows)
+        for step, state in zip(out, states):
+            step.state = state
+        assert real.in_vain(out) == wanted
+
+
 def chart(*names):
     """What a teacher does who opens these menus of the spreadsheet, the last of them to insert a chart."""
     opens = [Click((real.MENUS_OF["scalc"][name], real.MENU_ROW + 1)) for name in names]
@@ -283,9 +293,12 @@ def test_a_look_at_the_finished_work_is_marked(codec):
     desk = Desk(*(screen(number) for number in range(1, 4)))
     model = again(desk, codec, (ONE, screen(1)), (TWO, screen(2)), (FINISH, screen(3)))
     desk.play(model, 4)
-    model.changed = (model.done[0].at + model.done[1].at) / 2
+    model.seen = [{"at": model.done[0].at - 1, "files": {}}, {"at": (model.done[0].at + model.done[1].at) / 2, "files": {"notes": "new"}}]
     model.summary()
-    assert [note.get("detour", False) for note in model.notes.values()] == [False, True, False]
+    assert [note.get("detour", False) for note in model.notes.values()] == [False, True, False] and [step.state for step in model.done] == [0, 1, 1]
+    model.seen = [*model.seen, {"at": (model.done[1].at + model.done[2].at) / 2, "files": {}}]
+    model.summary()
+    assert [step.state for step in model.done] == [0, 1, 0]
 
 
 def test_a_long_text_goes_out_in_pieces(codec):
