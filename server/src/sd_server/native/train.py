@@ -23,10 +23,10 @@ from .format import AUDIO_SLOT, IGNORE, VIEW_SLOT, Click, Codec, Drag, History, 
 from .session_file import SAMPLE_RATE, Session, read, replay
 
 LAYERS = ("q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj")
-GROUPS = ("waiting", "action start", "coordinates", "typing", "speech", "other", "unwanted")
+GROUPS = ("waiting", "thoughts", "action start", "coordinates", "typing", "speech", "other", "unwanted")
 ADAPTER = "adapter_model.safetensors"
 OTHER_MEMORY = 3  # what a batch needs besides the activations it keeps, counted in layers of it
-NOT_TRAINING = {"train", "watch", "adapter", "out", "model", "first", "max_views", "workers", "log_every", "watch_every", "checkpoint_minutes"}
+NOT_TRAINING = {"train", "watch", "adapter", "out", "model", "first", "max_views", "max_output", "workers", "log_every", "watch_every", "checkpoint_minutes"}
 
 Views = Callable[[Path], tuple]
 Write = Callable[[Session, Path, Codec, Views], Iterable[tuple[Sequence[Span], Sequence[int]]]]
@@ -55,7 +55,7 @@ def groups(codec: Codec, spans: Sequence[Span]) -> list[int]:
             names += ["unwanted"] * len(span.ids)
             continue
         if span.part != "action":
-            names += [{"listen": "waiting", "speech": "speech"}.get(span.part, "other")] * len(span.ids)
+            names += [{"listen": "waiting", "think": "thoughts", "speech": "speech"}.get(span.part, "other")] * len(span.ids)
             continue
         action = codec.read_action(span)
         names.append("action start")
@@ -303,7 +303,8 @@ class Model:
             setattr(self.base.resampler.get_submodule(module), last, weight.bfloat16())
         embeds = self.llm.model.embed_tokens(part["ids"])
         embeds[part["ids"] == self.view_slot] = encode_pictures(self.base, part["patches"], part["sizes"])[part["views"]].flatten(0, 1)
-        embeds[part["ids"] == self.audio_slot] = encode_sound(self.base, part["mel"], part["seconds"]).flatten(0, 1)
+        if len(part["mel"]):
+            embeds[part["ids"] == self.audio_slot] = encode_sound(self.base, part["mel"], part["seconds"]).flatten(0, 1)
         layers, positions = len(self.llm.model.layers), part["ids"].numel()
         kept = layers * self.positions // positions - OTHER_MEMORY
         self.again = 0 if positions <= self.positions else layers - max(0, kept)
@@ -429,6 +430,7 @@ def options(argv: Sequence[str] | None) -> argparse.Namespace:
     add("--adapter", type=Path, help="folder with the LoRA of an earlier run, which goes on learning. Rank, alpha and layers must be the same")
     add("--first", type=int, help="use only this many sessions from the start of the list")
     add("--max-views", type=int, default=9, help="1 for the overview alone, 9 for up to eight tiles as well")
+    add("--max-output", type=int, default=48, help="most tokens that the model writes in a unit. Thoughts need more than actions and speech")
     add("--passes", type=int, default=2, help="how many times each session is learned")
     add("--seed", type=int, default=0, help="decides the first LoRA weights, the order and the dropout")
     add("--sessions", type=int, default=8, help="sessions in an update")
@@ -463,7 +465,7 @@ def main(argv: Sequence[str] | None = None, write: Write = write_session) -> Non
     os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
     import torch
 
-    settings = Settings(max_views=args.max_views)
+    settings = Settings(max_views=args.max_views, max_output=args.max_output)
     train, train_list = load(args.train, ("train",), args.first)
     watched, watch_list = load(args.watch, ("train", "dev")) if args.watch else ([], None)
     if card == 0:

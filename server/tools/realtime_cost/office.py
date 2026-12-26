@@ -5,7 +5,7 @@ import re
 import subprocess
 from collections import Counter
 from collections.abc import Iterable, Iterator, Mapping
-from contextlib import contextmanager
+from contextlib import AbstractContextManager, contextmanager, nullcontext
 from dataclasses import dataclass
 from pathlib import Path
 from threading import Timer
@@ -97,11 +97,12 @@ def lost(changed: Mapping[str, tuple[Any, Any]], ways: Iterable[Mapping[str, Any
     return min((gone(changed, way) for way in ways), key=len)
 
 
-def run(task: Task, agent: Agent, path: Path, *, clips: Mapping[str, Clip] | None = None, limit: float, pointer: bool = False) -> dict[str, Any]:
-    """Runs one episode, logs it in `path`, and writes beside it what is different in the user's files at the end, with the values before and after."""
+def run(task: Task, agent: Agent, path: Path, *, clips: Mapping[str, Clip] | None = None, limit: float, pointer: bool = False, turn: AbstractContextManager = nullcontext()) -> dict[str, Any]:
+    """Runs one episode, logs it in `path`, and writes beside it what is different in the user's files at the end, with the values before and after. Desktops that share an agent hold `turn` while they need it."""
     with Desktop(task.app, pointer=pointer) as desktop:
         started = Started(desktop, task.row, task.contents)
-        play(task, desktop, agent, path, clips=clips, limit=limit)
+        with turn:
+            play(task, desktop, agent, path, clips=clips, limit=limit)
         calm(desktop)
         with at_most(LOOK_SECONDS, desktop):
             found = started.look()
