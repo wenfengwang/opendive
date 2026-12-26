@@ -15,6 +15,7 @@ from test_native_format import ByteTokenizer
 from test_public_data import click, keys, step, task, typing
 
 FINISH = Status("finish")
+LEANS = {"back": "the menu", "full": "Open the settings in the menu.", "kind": "count", "needed": False}
 
 
 @pytest.fixture
@@ -199,19 +200,42 @@ def test_what_others_in_the_room_say_is_not_a_request(folder, codec):
     assert acts[0] == int(first["ends"]) and second["starts"] >= max(acts[1] + 1, first["ends"] + 0.4) + 2
 
 
-def test_a_clip_with_a_noise_is_not_used(folder, codec, monkeypatch):
+@pytest.fixture
+def written(folder, codec, monkeypatch):
+    """Writes the session of these requests, with a clip for each part in `noises`, and returns it and the counts."""
     out, found, (clip, sound) = folder
-    task = {**recorded("a.png", "b.png", "c.png"), "id": "t"}
-    monkeypatch.setattr(talks.rules, "kept", lambda name, root: [(task, [None, None])])
-    talks.save_rows(out / "screens.jsonl", found.values())
-    talks.save_rows(out / "asked.jsonl", [asked(0, 0, 1), asked(1, 1, 2)])
-    (out / "speech/clips").mkdir(parents=True)
-    talks.save_rows(out / "speech/clips.jsonl", [{**clip, "id": "t-0", "noise": "a fan"}, {**clip, "id": "t-1", "noise": None}])
-    (out / "speech/clips/t-1.wav").write_bytes(sound.read_bytes())
-    counts = talks.write(out, out, out / "asked.jsonl", [out / "speech"], "list", "train", codec, 1, [], 0)
-    session, = read(out / "list.jsonl")
+
+    def make(rows, noises):
+        task = {**recorded("a.png", "b.png", "c.png", "d.png"), "id": "t"}
+        monkeypatch.setattr(talks.rules, "kept", lambda name, root: [(task, [None] * 3)])
+        talks.save_rows(out / "screens.jsonl", found.values())
+        talks.save_rows(out / "asked.jsonl", rows)
+        (out / "speech/clips").mkdir(parents=True)
+        talks.save_rows(out / "speech/clips.jsonl", [{**clip, "id": f"t-{part}", "noise": noise} for part, noise in noises.items()])
+        for part in noises:
+            (out / f"speech/clips/t-{part}.wav").write_bytes(sound.read_bytes())
+        counts = talks.write(out, out, out / "asked.jsonl", [out / "speech"], "list", "train", codec, 1, [], 0)
+        session, = read(out / "list.jsonl")
+        return session, counts
+
+    return make
+
+
+def test_a_clip_with_a_noise_is_not_used(written):
+    session, counts = written([asked(0, 0, 1), asked(1, 1, 2)], {0: "a fan", 1: None})
     assert counts["clips left out: a noise that stops with the clip"] == 1 and counts["sessions"] == 1
     assert len(session.info["requests"]) == 1 and [unit.screen for unit in session.units if unit.info.get("by hand")] == ["screens/b.webp"]
+
+
+def test_nobody_begins_with_a_request_that_leans_on_an_earlier_one(written):
+    rows = [asked(0, 0, 1, "Open the menu."), asked(1, 1, 2, "The third one.", **LEANS), asked(2, 2, 3, "Close it.", **LEANS)]
+    assert [request["text"] for request in written(rows, {0: None, 1: None, 2: None})[0].info["requests"]] == ["Open the menu.", "The third one.", "Close it."]
+
+
+def test_without_the_first_clip_the_user_goes_on_alone_up_to_a_request_that_stands_alone(written):
+    rows = [asked(0, 0, 1, "Open the menu."), asked(1, 1, 2, "The third one.", **LEANS), asked(2, 2, 3, "Close the settings.")]
+    session, _ = written(rows, {1: None, 2: None})
+    assert [request["text"] for request in session.info["requests"]] == ["Close the settings."]
 
 
 def test_parts_that_do_not_fit_are_left_out(folder):

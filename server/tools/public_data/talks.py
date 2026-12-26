@@ -130,7 +130,8 @@ def build(task: dict, rows: list[dict], found: dict[str, dict], clips: dict[int,
 def write(root: Path, out: Path, asked: Path, speech: list[Path], name: str, split: str, codec: Codec, count: int, apart: list[Path], seed: int) -> Counter:
     """Writes the first `count` sessions that can be made to NAME.jsonl.
 
-    A task that shares a picture with the lists `apart` is passed over. Where a clip is missing, the user does that part alone.
+    A task that shares a picture with the lists `apart` is passed over. The user does a part alone if its clip is missing, or if
+    its request leans on an earlier one and there is none.
     A noise that is only in the clips would tell the model when a sentence is over, so clips with one are not used.
     """
     clips, rows, counts, sessions = defaultdict(dict), defaultdict(list), Counter(), []
@@ -142,7 +143,9 @@ def write(root: Path, out: Path, asked: Path, speech: list[Path], name: str, spl
             else:
                 clips[task][int(part)] = clip, folder / "clips" / f"{clip['id']}.wav"
     for row in listed(asked):
-        rows[row["id"]].append(row if row["part"] in clips[row["id"]] else row | {"asked": False})
+        before = rows[row["id"]]
+        said = row["part"] in clips[row["id"]] and ("back" not in row or any(earlier.get("asked") for earlier in before))
+        before.append(row if said else row | {"asked": False})
     found = {row["name"]: row for row in listed(out / "screens.jsonl")}
     seen = {unit["screen"] for path in apart for session in listed(path) for unit in session["units"] if "screen" in unit}
     taken = {row["pixels"] for row in found.values() if f"screens/{Path(row['name']).stem}.webp" in seen}
