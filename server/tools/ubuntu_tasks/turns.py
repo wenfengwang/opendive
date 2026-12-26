@@ -31,7 +31,7 @@ from .contents import LANGUAGES
 from .desk import Office, Window
 from .formulas import OVER
 from .functions import APPS, chinese, does, hundredths
-from .make import FUNCTIONS, NEW_COLUMN, RESULTS, SAY, SOUNDS, STAYS, SWITCHED, TRIES, Bad, Picker, Row, about, answers, ask, called, computer, distance, is_kept, made_clear, misread, notes, overlap, pointless, slip, swapped, together, units, unnamed, unspoken
+from .make import FUNCTIONS, NEW_COLUMN, RESULTS, SAY, SOUNDS, STAYS, SWITCHED, TRIES, Bad, Picker, Row, about, answers, ask, called, computer, distance, garbled, is_kept, made_clear, misread, notes, overlap, pointless, slip, swapped, together, units, unnamed, unspoken
 
 TURN = SAY["turn"]
 KINDS = {"switch": 0.3, "correct": 0.3, "drop": 0.2, "cancel": 0.1, "add": 0.1}
@@ -526,7 +526,7 @@ def say(task: Row, line: Row, picker: Picker, writer: Model, reader: Model, word
         # A model that has something to mend often forgets with which words it had to begin.
         clear = lambda model: becomes(task, line, old, known, front, said, model) if kind != "nothing" else ""
         # The model that is quicker to ask comes first.
-        if why := unsaid(said, lang, line, first if n < 2 else "", bool(first) if first or n < 3 else None, stop, typed, task["request"]) or repeated(said, task["request"]) or (elsewhere and not re.search(WRONG[lang], said, re.IGNORECASE) and "nothing tells that the first one was wrong and has to be taken back") or next((w for c in new if (w := misplaced(c["place"], said, kind))), "") or once_more(task, part, said) or (read_out(said, [*old, *new]) and "it reads out the notes, and nobody speaks like that") or unspoken(known, contents, [w for w in (first, *map(str, typed)) if w], said) or (part and (unnamed(part, known, said) or slip(part | {"what": "a line"}, known, said) if kind != "correct" else "")) or clear(writer) or heard(task, line, old, known, front, said, reader, picker) or clear(reader):
+        if why := unsaid(said, lang, line, first if n < 2 else "", bool(first) if first or n < 3 else None, stop, typed, task["request"]) or repeated(said, task["request"]) or (elsewhere and not re.search(WRONG[lang], said, re.IGNORECASE) and "nothing tells that the first one was wrong and has to be taken back") or next((w for c in new if (w := misplaced(c["place"], said, kind))), "") or once_more(task, part, said) or (read_out(said, [*old, *new]) and "it reads out the notes, and nobody speaks like that") or unspoken(known, contents, [w for w in (first, *map(str, typed)) if w], said) or garbled([*old, *new], known, said) or (part and (unnamed(part, known, said) or slip(part | {"what": "a line"}, known, said) if kind != "correct" else "")) or clear(writer) or heard(task, line, old, known, front, said, reader, picker) or clear(reader):
             problems.append(why)
             seen.append(f"{said} -> {why}")
             continue

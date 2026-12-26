@@ -609,6 +609,28 @@ def test_slips_that_only_whoever_reads_the_file_can_see():
     assert make.swapped(several | {"request": "number every slide and then make the title rule one bold"}) and not make.swapped(several | {"request": "make the title rule one bold and number every slide"})
 
 
+def test_a_name_is_said_as_it_stands_there_except_for_the_little_words():
+    known = {"lang": "zh", "files": {"202609_water_bill.pdf": {}}}
+    task = lambda name, function="view.move-to-trash": {"app": "files", "goal": {}, "functions": [function], "changes": [{"function": function, "place": {"kind": "file", "at": [{}], "says": f"the file “{name}” in the folder “Downloads”"}}]}
+    assert all("not quite the name" in make.slip(task(name), known, f"把{said}扔进回收站") for name, said in (("秋天银杏叶.png", "秋天天银杏叶"), ("枝头跳跃的麻雀.png", "枝跳跃的麻雀"), ("项目归档", "项目存档")))
+    assert not any(make.slip(task(name), known, f"把{said}扔进回收站") for name, said in (("住院天数.xlsx", "住院的天数"), ("配件与耗材.txt", "配件耗材"), ("项目归档", "项目归档"), ("202609_water_bill.pdf", "二零二六零九水费单")))
+    assert "nowhere" in make.slip(task("202609_water_bill.pdf"), known, "把二二六零九水费单扔进回收站")
+    assert "emptying" in make.slip(task("项目归档"), known, "把项目归档清空到回收站") and not make.slip(task("", "win.empty-trash"), known, "把回收站清空一下")
+
+
+def test_a_row_is_told_by_its_name_or_its_number():
+    task = lambda name, **start: {"start": start, "changes": [{"place": {"at": [{"sheet": "Costs", "cells": "C4"}], "says": f"cell C4, column “Fee” of the row “{name}”, in the tab “Costs”"}}]}
+    missing = lambda name, said, lang="en", **start: make.rowless(task(name, **start), {"lang": lang}, said)
+    assert missing("Harbour Garage", "make that fee bold") and not missing("Harbour Garage", "make this fee bold", selected={"cells": "C4"})
+    assert not any(missing("Harbour Garage", f"make the fee {where} bold") for where in ("of the garage", "in row four", "in the last row"))
+    assert missing("2027-11-10", "make the fee of the ninth of November bold") and not missing("2027-11-10", "make the fee of the tenth of November bold") and not missing("2028年5月", "把二零二八年五月的费用加粗", "zh")
+
+
+def test_only_columns_with_amounts_are_shown_as_money():
+    file = {"tabs": [{"name": "Sales 2027", "top": 1, "headings": ["Who", "Price", "Number of Sales", "Paid"], "rows": [["Ada", 1, 2, 3]]}]}
+    assert [make.money(file, {"at": [{"sheet": "Sales 2027", "columns": some}]}) for some in (["B", "B"], ["C", "C"], ["B", "D"], ["D", "D"], ["F", "F"])] == [True, False, False, True, False]
+
+
 class Says:
     """A model that gives these answers, one after the other."""
 
@@ -627,7 +649,7 @@ def test_a_request_is_written_again_until_the_reading_model_understands_just_wha
     place = next(x for x in p.places[path] if x["kind"] == "row" and x["at"][0]["sheet"] == tab and x["at"][0]["rows"] == [3, 3])
     task = {"app": "scalc", "functions": ["Bold"], "changes": [{"function": "Bold", "place": place, "value": None}], "goal": {"file": path, "ways": []}, "start": {"open": [{"file": path, "at": {"sheet": tab, "cells": "A1"}}]}}
     heard = lambda **other: {"sounds": "clear", "changes": [{"change": "Bold", "file": path, "tab": tab, "where": "3", "value": ""} | other]}
-    said = {"en": ("make that row bold", "make the row of South Mill bold"), "zh": ("把那一行加粗", "把城南磨坊那一行加粗")}[lang]
+    said = {"en": ("make the row of the mill bold", "make the row of South Mill bold"), "zh": ("把磨坊那一行加粗", "把城南磨坊那一行加粗")}[lang]
     writer, reader = Says({"request": said[0]}, {"request": said[1]}), Says(heard(where="4"), heard())
     assert make.say(task, p.known, writer, reader, random.Random(1), lambda *_: True) == {"request": said[1], "tries": 2}
     writer, reader = Says({"request": said[1]}, {"request": said[1]}), Says(heard() | {"sounds": "vague"}, {"reason": "there are two of them"}, heard())
@@ -854,7 +876,7 @@ def test_a_line_has_to_be_understood_as_it_was_meant(person):
 
     task, line = find(is_how("drop", "rest"))
     assert not says(task, line) and not says(task, line, means="all off") and says(task, line, sounds="odd") and says(task, line, sounds="wrong")
-    assert says(task, line, new=[{"change": "Bold"}]) == "it asks for something new" and not says(task, line, new=[{"change": "open"}])
+    assert says(task, line, new=[{"change": "Bold", "file": ""}]) == "it asks for something new" and not says(task, line, new=[{"change": "open", "file": ""}])
     task, line = find(lambda x: x["kind"] == "nothing")
     assert not says(task, line, means="goes on") and says(task, line, means="all off")
     assert not says(task, line | {"how": "aside"}, means="goes on", sounds="odd") and says(task, line | {"how": "yes"}, means="goes on", sounds="odd")
@@ -1172,6 +1194,15 @@ def test_a_day_in_a_table_is_shown_as_a_day(real):
     known = json.loads((folder / "files.json").read_text())
     path, name = next((p, f"sheet {t['name']}.{files.letter(c)}{t['top'] + 1 + r}") for p, f in known["files"].items() for t in f.get("tabs", ()) for r, cells in enumerate(t["rows"]) for c, x in enumerate(cells) if re.fullmatch(r"\d{4}-\d\d-\d\d", str(x)))
     assert office.ask(open=office.put("days.xlsx", (folder / "home" / path).read_bytes()))[f"{name}.NumberFormat"] == "YYYY-MM-DD"
+
+
+@container
+def test_the_color_of_a_tab_counts_although_its_sheet_is_protected(real):
+    folder, office = real
+    path, tab = next((folder / "home" / p, f["tabs"][0]["name"]) for p, f in json.loads((folder / "files.json").read_text())["files"].items() if f["kind"] == "xlsx")
+    at, name = {"sheet": tab}, f"sheet {tab}.TabColor"
+    protect, color = make.FUNCTIONS["scalc", "Protect"].steps(at, None), [{"at": at, "set": {"TabColor": 0x2A6099}}]
+    assert [office.after(path, steps)[name] for steps in ([], protect, color, color + protect)] == [-1, -1, "blue", "blue"]
 
 
 def outside(desktop, *command):

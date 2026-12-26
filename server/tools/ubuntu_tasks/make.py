@@ -25,7 +25,7 @@ from .contents import FORM_WORDS, LANGUAGES, LOST
 from .desk import Office, Window
 from .files import letter
 from .formulas import FORMULAS, OVER, relatives
-from .functions import APPS, AWAY, CALC, FAR_DOWN, FONTS, IMPRESS, LONG, MONEY, NOTHING, PLACES, SMALL_WORDS, WRITER, chinese, cut, does, hundredths, without_number
+from .functions import APPS, AWAY, CALC, FAR_DOWN, FONTS, IMPRESS, LONG, MONEY, NO_MONEY, NOTHING, PLACES, SMALL_WORDS, WRITER, chinese, cut, does, hundredths, without_number
 
 SAY = tomllib.loads((Path(__file__).parent / "requests.toml").read_text(encoding="utf-8"))
 NAMES = json.loads((Path(__file__).parent / "names.json").read_text(encoding="utf-8"))
@@ -409,7 +409,7 @@ class Picker:
         value = f.value(rng, self.known, file, place) if f.value else None
         if f.value and value is None:
             raise Bad("no value")
-        if f.id == "NumberFormatCurrency" and not MONEY.search(place["says"]):
+        if f.id == "NumberFormatCurrency" and not money(file, place):
             raise Bad("these numbers are no money")
         return {"function": f.id, "place": place, "value": value}
 
@@ -718,7 +718,7 @@ class Picker:
         if not paths:
             raise Bad("no file left")
         path = rng.choice(paths)
-        count = rng.choice({1: (1,), 2: (1, 2) if first in ("formula for a column", "type as it is") else (2, 2, 3), 3: (2, 3)}[wanted])
+        count = rng.choice({1: (1,), 2: (1, 2) if first in ("formula for a column", "type as it is", "from another file") else (2, 2, 3), 3: (2, 3)}[wanted])
         if first in TINY and size != "small":
             wanted, count = max(2, wanted), max(2, count)
         changes, kinds, together, clicks = [], [], [], 0
@@ -1002,6 +1002,13 @@ def cells_of(file: Row, at: Row) -> set[tuple[int, int]] | None:
     a, _, b = at["cells"].partition(":")
     (ca, ra), (cb, rb) = (re.fullmatch(r"([A-Z]+)(\d+)", x).groups() for x in (a, b or a))
     return {(r, c) for r in range(int(ra), min(int(rb), last) + 1) for c in range(column(ca), min(column(cb), wide - 1) + 1)}
+
+
+def money(file: Row, place: Row) -> bool:
+    """Whether the headings say that all these numbers are amounts of money."""
+    heads = next(t for t in file["tabs"] if t["name"] == place["at"][0]["sheet"])["headings"]
+    names = [heads[c] for c in {c for _, c in cells_of(file, place["at"][0]) or ()} if c < len(heads)]
+    return bool(names) and all(MONEY.search(name) and not NO_MONEY.search(name) for name in names)
 
 
 def spills(file: Row, at: Row) -> bool:
@@ -1443,7 +1450,7 @@ def unspoken(known: Row, contents: str, typed: list[str], said: str) -> str:
     rest = said
     for words in typed:
         rest = rest.replace(words, " ")
-    if (known["lang"] == "zh") != chinese(said) or re.search(r"[\[\]{}<>*#_/\\\n]", rest):
+    if (known["lang"] == "zh") != chinese(said) or re.search(r"[\[\]{}<>*#_/\\\n@]|\d{4}-\d\d", rest):
         return f"only plain {LANGUAGES[known['lang']]}: nobody says signs such as _ or /, and a name on the screen is said without them"
     # Nobody says the signs in the name of a file.
     here = contents + re.sub(r"[_-]", " ", contents)
@@ -1454,6 +1461,8 @@ def unspoken(known: Row, contents: str, typed: list[str], said: str) -> str:
             return "the numbers are written with digits and not as words"
     if re.search(r"\.(xlsx|docx|pptx|pdf|png|txt|zip|csv)(?![A-Za-z])", rest, re.IGNORECASE):
         return "nobody says the ending of a file"
+    if (sign := re.search(r"\b(dash|hyphen|slash|underscore)\b|[横斜]杠", rest, re.IGNORECASE)) and sign[0].casefold() not in contents.casefold():
+        return f"nobody says the signs in a name, such as “{sign[0]}”"
     if hit := next((n for f in known.get("files", {}).values() for n in f.get("names", ()) if (n in said if chinese(n) else re.search(rf"\b{re.escape(n)}\b", said, re.IGNORECASE))), None):
         return f"it says the name of a person, {hit}"
     me = known["me"]["name"]
@@ -1478,6 +1487,10 @@ def slip(task: Row, known: Row, said: str) -> str:
         return "it says how it is meant to sound"
     if re.search(r"标题栏|\btitle bar\b", said, re.IGNORECASE):
         return "the bar at the top of the window is called that, and not a title in the document or on a slide"
+    if any(c["function"].startswith("view.move-to-trash") for c in task["changes"]) and "win.empty-trash" not in task["functions"] and re.search(r"清空|倒空|\bempt(y|ied|ying) (out )?(the |my |your )?(trash|bin|rubbish|recycle)", said, re.IGNORECASE):
+        return "it speaks of emptying, and this only goes to the trash"
+    if why := garbled(task["changes"], known, said):
+        return why
     codes = [c["value"] for c in task["changes"] if c["function"] == "type as it is"]
     if any(norm(v["said"]) not in norm(said) for v in codes):
         return f"these words are missing: {', '.join(v['said'] for v in codes)}"
@@ -1537,6 +1550,8 @@ def slip(task: Row, known: Row, said: str) -> str:
             return "columns that stand are 柱状图, and bars that lie are 条形图"
         if c["function"] == "InsertGraphic" and re.search(r"换成|替换|\b(replace|swap)", said):
             return "there is no picture yet that a new one could replace"
+        if c["function"] == "UnderlineSingle" and re.search(r"波浪|双[下划]*线|虚线|\b(wavy|dotted|dashed)\b|\bdouble under", said, re.IGNORECASE):
+            return "it asks for another kind of line than a plain one"
         if c["function"] == "AlignMiddle" and not re.search(r"上下|垂直|竖直|往[上下]|向[上下]|\b(up|down|vertical\w*|height)\b", said, re.IGNORECASE):
             return "it does not say that the box only goes up or down"
         if c["function"] == "InsertTable" and re.search(r"[这那该新]个?表|\b(this|that|the new) table\b", said, re.IGNORECASE) and any("table" in o["place"]["says"] for o in task["changes"] if o is not c):
@@ -1549,6 +1564,37 @@ def slip(task: Row, known: Row, said: str) -> str:
                 return "it names another slide than the one that moves"
             if slides_in(said, known["lang"], len(titles)) - {here, here + (-1 if c["function"] == "MoveSlideUp" else 1)} or re.search(r"\b(before|after|above|below) (the current|this) slide|当前[这那]?一?[张页]幻?灯?片?的?[前后上下]", said, re.IGNORECASE):
                 return "the slide only moves by one place, and not to where this says"
+    return ""
+
+
+def garbled(changes: list[Row], known: Row, said: str) -> str:
+    """Why a Chinese name of what is meant is not quite said, or which long number stands nowhere, or nothing."""
+    about, little = json.dumps(changes, ensure_ascii=False), "的与和及"
+    here = json.dumps(known, ensure_ascii=False) + about
+    for digits in re.findall(f"[{spoken.DIGITS}〇幺]{{4,}}", said):
+        if "".join(str(spoken.DIGITS.index(c)) for c in digits.replace("〇", "零").replace("幺", "一")) not in re.sub(r"(?<=\d)\D(?=\d)", "", here):
+            return f"the number {digits} is nowhere on the computer"
+    for name in dict.fromkeys(re.findall(r"“([\u4e00-\u9fff]{4,})(?:\.\w+)?”", about)):
+        # One character too many, too few or wrong. People do leave out or put in the little ones.
+        near = "|".join(f"{name[:k]}(?:[^\\W{little}]{name[k]}?{'|' * (name[k] not in little)}){name[k + 1 :]}" for k in range(1, len(name) - 1))
+        if name not in said and (m := re.search(near, said)) and m[0] not in here:
+            return f"“{m[0]}” is not quite the name “{name}”"
+    return ""
+
+
+def rowless(task: Row, known: Row, said: str) -> str:
+    """The row of a table that is meant and that a request does not name, or nothing."""
+    for c in task["changes"][any(task.get("start", {}).get(k) for k in THIS) :]:
+        at, row = c["place"].get("at", [{}])[0], re.search(r"(?:of the row|^row \d+,) “(.*?)”", c["place"].get("says", ""))
+        if not row or "sheet" not in at:
+            continue
+        name, number, day = row[1], int(re.search(r"\d+", at.get("cells") or str(at.get("rows")))[0]), re.fullmatch(r"\d{4}-(\d\d)-(\d\d).*", row[1])
+        whole, here = norm(name), norm(said)
+        # Two Chinese characters of it are enough, or any other word.
+        parts = [whole[n : n + 2] for n in range(len(whole) - 1)] if chinese(name) else [norm(w) for w in re.findall(r"[^\W\d_]{3,}", name)]
+        there = (int(day[1]), int(day[2])) in spoken.days(said, known["lang"]) if day else any(x in here for x in (whole, *parts)) or loosely(name).strip() in loosely(said) or re.search(ONE_OF_SEVERAL, said, re.IGNORECASE)
+        if not there and not spoken.says(said, number, known["lang"]) and not re.search(rf"(?<!\d){number}(?!\d)", said):
+            return name
     return ""
 
 
@@ -1749,7 +1795,7 @@ def say(task: Row, known: Row, writer: Model, reader: Model, rng: random.Random,
         request = ask(writer, SAY["write"].format(language=LANGUAGES[known["lang"]]), prompt, record(request=text(400, 4)), 0.8, rng.randrange(1 << 30))["request"]
         request = re.sub("[“”\"]", "", request).strip()
         missing = [w for w in typed if norm(w) not in norm(request)]
-        problem = f"these words are missing: {', '.join(missing)}" if missing else unspoken(known, contents, typed, request) or slip(task, known, request) or like and unlike(like, request)
+        problem = f"these words are missing: {', '.join(missing)}" if missing else unspoken(known, contents, typed, request) or slip(task, known, request) or (f"it does not say which row is meant: {row}" if (row := rowless(task, known, request)) else "") or like and unlike(like, request)
         why = [problem] if problem else listen(task, known, request, reader, check)
         if not why:
             return {"request": request, "tries": n + 1} | ({"words": task["words"]} if "words" in task else {})

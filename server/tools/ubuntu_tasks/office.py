@@ -122,13 +122,19 @@ class Office:
         if "sheets" in found:
             found |= results(doc)
         doc.close(True)
-        return found | (filters(self.folder / "in.xlsx", found["sheets"]) if "sheets" in found else {})
+        return found | (untold(self.folder / "in.xlsx", found) if "sheets" in found else {})
 
 
-def filters(path, sheets):
-    """The little arrows of the headings, which LibreOffice tells nobody about."""
+def untold(path, found):
+    """What only the file tells: the little arrows of the headings, and the color of a protected tab. LibreOffice protects the sheet before it colors the tab, and then leaves it as it is."""
+    out = {}
     with zipfile.ZipFile(path) as z:
-        return {f"sheet {name}.filter": re.findall(r"<autoFilter.*?(?:/>|</autoFilter>)", z.read(f"xl/worksheets/sheet{n}.xml").decode(), re.DOTALL) for n, name in enumerate(sheets, 1)}
+        for n, name in enumerate(found["sheets"], 1):
+            sheet = z.read(f"xl/worksheets/sheet{n}.xml").decode()
+            out[f"sheet {name}.filter"] = re.findall(r"<autoFilter.*?(?:/>|</autoFilter>)", sheet, re.DOTALL)
+            if found[f"sheet {name}.protected"] and (color := re.search(r'<tabColor [^>]*rgb="..([0-9A-Fa-f]{6})"', sheet)):
+                out[f"sheet {name}.TabColor"] = int(color[1], 16)
+    return out
 
 
 def plain(value, depth=0):
