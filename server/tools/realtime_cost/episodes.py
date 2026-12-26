@@ -270,7 +270,7 @@ class Watched:
 
 
 def trained(task: Task | osworld.tasks.Task | office.Task, limits: Limits, engine: Remote, clips: Mapping[str, Clip], folder: Path, agent: str, pointer: bool = False,
-            background: np.ndarray | None = None, ends: Callable[..., Ending] = Ending, waits: bool = False) -> dict[str, Any]:
+            background: np.ndarray | None = None, waits: bool = False, ends: Callable[..., Ending] = Ending) -> dict[str, Any]:
     """A trained model in the format and the loop that all trained models use, under the same rules as in_real_time. `ends` says when the run is over."""
     about = {}
 

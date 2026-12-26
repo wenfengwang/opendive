@@ -217,7 +217,7 @@ def tasks(args: argparse.Namespace) -> None:
                 sound, about = background(args.noise, name, where[kind(name)], args.below, args.same_language) if args.noise else (None, {})
                 try:
                     if c.trained:
-                        row = trained(task, limits, asked, clips, folder, agent, args.pointer, sound, waits=args.wait, **ends)
+                        row = trained(task, limits, asked, clips, folder, agent, args.pointer, sound, args.wait, **ends)
                     elif c.live:
                         row = in_real_time(task, limits, asked.ask, clips, folder, agent, args.pointer)
                     else:
