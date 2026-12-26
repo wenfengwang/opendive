@@ -276,7 +276,7 @@ def in_vain(steps: Sequence[Step]) -> list[int]:
         if all(isinstance(actions[one], Click) and moved_the_cursor(steps[one], steps[after]) for one, after in ((number, following), (following, third))):
             out.add(number)
     out |= {number for number, following in zip(kept, kept[1:-1]) if steps[number].move.menu and steps[following].move.menu not in ("", steps[number].move.menu)}
-    if actions[-1] == FINISH:
+    if actions[-1:] == [FINISH]:
         out |= {*takewhile(lambda number: isinstance(actions[number], Hover | Scroll), reversed(range(len(steps) - 1)))}
     return sorted(number for number in out if not lasts[number])
 

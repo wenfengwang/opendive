@@ -454,6 +454,15 @@ def test_what_is_taken_back_later_was_not_in_vain(codec, monkeypatch):
     assert [step.move.action for step in model.done] == [ONE, TWO, FINISH] and not any(note.get("detour") for note in model.notes.values())
 
 
+def test_the_user_may_want_something_else_before_anything_is_done(codec, monkeypatch):
+    desk = Talking(screen(1), screen(2), lines=[("correct", "No the other one")])
+    model = in_two(desk, codec, ONE, FINISH, begins=0, ends=0)
+    wrote = desk.play(model, 12, monkeypatch)
+    model.summary()
+    assert [action for action in wrote if action] == [ONE, FINISH] and wrote.index(ONE) == math.ceil(desk.user._times[-1][1]) - 1
+    assert not any(note.get("detour") for note in model.notes.values())
+
+
 @pytest.mark.parametrize("done, when, kind, count, wanted", [
     # Two more steps are made while the user begins to speak, but never one that finishes the next change.
     ([0, 0, 1, 1, 1, 1], (1, False), "drop", 3, (2, 4)),
