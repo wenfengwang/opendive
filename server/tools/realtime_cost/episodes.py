@@ -23,6 +23,7 @@ from PIL import Image
 from sd_server.eventlog import Recorder
 from sd_server.native.format import ACTION, Action, Click, Reply, Result, ScreenTimer, Settings, Status, to_commands, to_result
 from sd_server.native.stream import Step
+from unseen_programs import tasks as unseen
 
 from . import office
 from .ask import read, seed_for, spell, split_thought, written_actions
@@ -271,7 +272,7 @@ class Watched:
         return done
 
 
-def trained(task: Task | osworld.tasks.Task | office.Task, limits: Limits, engine: Remote, clips: Mapping[str, Clip], folder: Path, agent: str, pointer: bool = False,
+def trained(task: Task | osworld.tasks.Task | office.Task | unseen.Task, limits: Limits, engine: Remote, clips: Mapping[str, Clip], folder: Path, agent: str, pointer: bool = False,
             background: np.ndarray | None = None, waits: bool = False, ends: Callable[..., Ending] = Ending) -> dict[str, Any]:
     """A trained model in the format and the loop that all trained models use, under the same rules as in_real_time. `ends` says when the run is over."""
     about = {}
@@ -293,6 +294,8 @@ def trained(task: Task | osworld.tasks.Task | office.Task, limits: Limits, engin
         result = {"success": run(task, act, path, clips=clips, limit=limits.seconds, pointer=pointer, background=background)}
     elif isinstance(task, office.Task):
         result = office.run(task, act, path, clips=clips, limit=limits.seconds, pointer=pointer)
+    elif isinstance(task, unseen.Task):
+        result = unseen.run(task, act, path, clips=clips, limit=limits.seconds, pointer=pointer)
     else:
         score = osworld.exam.run(task, act, path, clips=clips, limit=limits.seconds, pointer=pointer)
         result = {"success": score == 1, "score": score}
