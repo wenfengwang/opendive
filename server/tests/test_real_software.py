@@ -48,7 +48,7 @@ class Desk:
     def __init__(self, *screens, slow=()):
         self.screens, self.slow, self.at, self.coming, self.looks = screens, slow, 0, [], 0
         self.task, self.voice, self.desktop = SimpleNamespace(), SimpleNamespace(zero=0), self
-        self.user = SimpleNamespace(heard=lambda until: 1, words=lambda until: 0, clips=None)
+        self.user = SimpleNamespace(heard=lambda until: 1, complete=lambda until: 1, last=lambda: (1, 0.0), words=lambda until: 0, clips=None)
 
     def screen(self):
         self.looks += 1

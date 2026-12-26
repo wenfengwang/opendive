@@ -267,7 +267,7 @@ def record(row: dict[str, Any], worlds: Path, folder: Path, clip: Clip, codec: C
         started = desk.Started(desktop, row, worlds)
         task = Task(row["id"], "", row["lang"], "", row["request"], desktop.app, lambda obs: True, lambda obs: [])
         episode.play(task, desktop, work, folder / "log.jsonl", clips={row["request"]: later(clip, rng)}, limit=LIMIT_SECONDS)
-        if row["app"] == "files":
+        if row["app"] in ("files", "settings"):
             programs[0].changed = desk.inside(desktop, "seen")["seen"][-1]["at"]
         verdict = judge(started, folder)
     for number, picture in pictures.items():
