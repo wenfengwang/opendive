@@ -828,4 +828,5 @@ def test_a_session_begins_where_the_inputs_before_it_lead_on_a_real_desktop(tmp_
     clip = Clip(np.zeros(RATE, np.float32), ({"t": 0.2, "end": 0.8, "text": "Open"},))
     row = record.record(task, tmp_path / "run", {task.utterance: clip}, codec, seed=1, quiet=True, before=[("scroll", "mail.list", END)])
     assert (row["done"], row["ended"], row["log"]) == (True, "finish", [])
-    assert [type(action) for _, action in written(tmp_path / "run", codec)] == [Scroll, Click, Status]
+    # The pointer has to be on the list before the wheel can turn it.
+    assert [*dict.fromkeys(type(action) for _, action in written(tmp_path / "run", codec))] == [Hover, Scroll, Click, Status]
