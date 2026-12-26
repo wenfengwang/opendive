@@ -132,6 +132,6 @@ def record(task: Task, folder: Path, clips: Mapping[str, Clip], codec: Codec, se
     for number, picture in pictures.items():
         picture.save(folder / f"{number}.png", compress_level=1)
     log = eventlog.load(folder / "log.jsonl")
-    given_up = any(event["status"] == "impossible" for event in log.all("model.status"))
-    return {"task": task.id, "lines": [line for line in lines(task) if line], "done": done, "ended": "impossible" if given_up else ended[0], "seconds": log.all("end")[0]["t"],
+    given_up = sum(event["status"] == "impossible" for event in log.all("model.status"))
+    return {"task": task.id, "lines": [line for line in lines(task) if line], "done": done, "ended": ended[0], "given up": given_up, "seconds": log.all("end")[0]["t"],
             "late": late, "still": still, "stir": stir, "quiet": quiet, "pointer": log.header["pointer"], "notes": programs[0].notes, "log": eventlog.check(log), **programs[0].summary()}

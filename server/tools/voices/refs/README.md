@@ -101,10 +101,37 @@ the request stays as it is.
 |---|---|---|
 | `xlsx`, `vlc`, `qwer`, `njct` | letters lost or added: "XXS", "VLAC", "Q" | one letter after the other |
 | `libreoffice`, `winrar`, `pycharm`, `vscode`, `gimp`, `macos`, `docx` | "Labor Office", "Wira" | LibreOffice, Win Rar, Pie Charm, VS Code, GIMP, Mac O S, doc X |
+| `A7` in English | the A as short as in "a table" in 35 of 36 sentences | Eigh seven |
+| `AH13` | "Awe 13", "a thirteen" | one letter after the other |
+| 行, a row in a table | *xíng*, as in "all right", in 216 of 3,176 clips, such as 那行, 五行 or 往下移一行 | 航, which is always *háng* |
+| 重命名, "rename" | *zhòng*, as in "heavy", in 27 of 100 clips | 虫命名 |
+| 调出, "bring up" | *tiáo*, as in "adjust", in 32 of 96 clips | 掉出 |
 
 With these rules a speech recognizer heard 80 of 82 test sentences right. They
 have 41 such strings, each in an English and in a Mandarin sentence. Only `aaaa`
 and `bbbb` lost a letter in Mandarin.
+
+**Names of cells**, such as `C7`, `AH13` or `B3 to D9`, were tried in 180 English
+and 180 Mandarin sentences, with the rules for `A7` and `AH13`. Another recognizer
+than the one that checks every clip, Qwen3-ASR, listened to the 357 that were
+recorded.
+The cell was right in 179 of 180 in English and in 174 of 177 in Mandarin. B, D, E
+and G were never taken for each other. What sounds the same counts as right, such
+as `D8` and 第八, the eighth. In an earlier test, Mandarin voices said J like G in
+2 of 134 sentences.
+
+The check in `voices.speak` doesn't notice a wrong letter in a long sentence. If
+the cell matters, compare its name in a second transcript.
+
+**行 as a row.** A transcript can't tell how it was said, because both ways are
+written 行. So Qwen3-ASR said which fits the sound better in that place, 航 (*háng*)
+or 形 (*xíng*). It was right for all 167 clips with words that are only said one
+way, such as 银行 and 执行. With the rule, 172 rows in 200 newly recorded sentences
+were all *háng*. [`is_row`](../reading.py) decides from the characters around it.
+
+**重命名 and 调出** were checked the same way. With the rule, none of 45 and none of 42
+newly recorded sentences were wrong. Other words with these characters, such as 重复,
+重新 and 调整, are said right and stay as they are.
 
 **Write these out the way they are said**, because no rule covers them:
 

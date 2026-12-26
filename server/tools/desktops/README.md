@@ -69,7 +69,7 @@ This is the desktop of Ubuntu 22.04 with its dock. The click opens the file mana
 
 The recipe checks every package against a signature or a hash. It also installs command-line tools such as Git, and a few Python packages from PyPI.
 
-Record training data on `Ubuntu(for_training=True)`. It does not have the last four, which we only test with. Even their icons are missing, so most of the others are higher up in the dock.
+Record training data on `Ubuntu(for_training=True)`. It does not have the last four. Even their icons are missing, so most of the others are higher up in the dock.
 
 - `google-chrome` starts Chromium, which keeps its profile in `~/.config/google-chrome`. `code` starts VSCodium, with its settings in `~/.config/Code`.
 - Programs also describe what they show through the accessibility service. Like `observe()`, that is for checkers only.

@@ -8,7 +8,7 @@ from itertools import product
 from sd_server.eventlog import check
 from sd_server.protocol import DRAWING_COMMANDS
 
-VERSION = "6"
+VERSION = "7"
 LIMIT = 1.0
 NO_INPUT = DRAWING_COMMANDS | {"computer.sleep", "computer.wait", "computer.finish"}
 ITEMS = ("final", "early", "old_value", "unrequested", "stopping", "recovery", "questions")

@@ -73,7 +73,10 @@ Every field is optional. An empty unit, `{}`, means that only sound arrived and 
 | `speech` | The words for one second. A longer reply goes on in the next unit exactly where this one stops, including the space |
 | `speech_ends` | `true` if the reply is complete |
 
-A unit can also have `info`, and `"learn": false`. Training then ignores what the model writes in this unit, but the units after it still see it. This is for steps that belong to a task and are not good enough to learn from.
+A unit can also have `info` and `learn`:
+
+- **`"learn": false`** keeps what the model writes in this unit out of training, but the units after it still see it. This is for steps that belong to a task and are not good enough to learn from.
+- **`learn` can also be a number,** the [weight](../training.md#weights) of this unit in training. `true`, the default, is 1, and `false` is 0. With 2, the unit counts twice as much. With a negative number, the model learns to write this less often.
 
 The rules of the model format apply. There is one open action at a time, only an open action can get a result, and what the model writes in one unit has a length limit. A session may end while an action is still open.
 

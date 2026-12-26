@@ -15,7 +15,7 @@ import tomllib
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
-from itertools import takewhile
+from itertools import pairwise, takewhile
 from pathlib import Path
 from typing import Any
 
@@ -97,12 +97,15 @@ class Move:
 
 
 def moves(folder: Path, request: str, app: str) -> list[Move]:
-    """The actions of one run, the last of them the one that ended it. No file is saved if the request does not ask for that."""
+    """The actions of one run, the last of them the one that ended it. No file is saved if the request does not ask for that. A step without a picture goes with any screen."""
     out = []
     for row in map(json.loads, (folder / "steps.jsonl").read_text(encoding="utf-8").splitlines()):
+        at = folder / f"{row['step']}.png"
         for number, action in enumerate(map(action_from_json, row["actions"])):
-            with Image.open(folder / f"{row['step']}.png") as picture:
-                screen = None if number else np.asarray(picture.convert("RGB"))
+            screen = None
+            if not number and at.exists():
+                with Image.open(at) as picture:
+                    screen = np.asarray(picture.convert("RGB"))
             unseen = action.keys in UNSEEN if isinstance(action, Press) else isinstance(action, Click) and bool(UNSEEN_ENTRY.search(f"{row['sentence']} {row['element']}"))
             out.append(Move(action, screen, row["sentence"] or row["element"], unseen, menu(action, app)))
     return [move for move in out if move.action != SAVE or SAVING.search(request)]
@@ -192,12 +195,14 @@ def points(action: Action) -> list[tuple[int, int]]:
 
 @dataclass
 class Step:
-    """`screen` is what this program saw before the move, `blinking` is where that never stands still, and `at` is the time by the clock."""
+    """`screen` is what this program saw before the move, `blinking` is where that never stands still, and `at` is the time by the clock.
+    `state` is the same number whenever the files and the settings are the same."""
 
     move: Move
     screen: np.ndarray
     blinking: np.ndarray
     at: float = 0.0
+    state: int = 0
     units: list[int] = field(default_factory=list)
 
 
@@ -215,17 +220,20 @@ def in_vain(steps: Sequence[Step]) -> list[int]:
     - They put the cursor into a text, and the next step put it elsewhere.
     - They opened a menu that the next step closed again, or left for another menu.
     - They only looked around before the end.
+
+    A step that changed a file or a setting is none of them, unless that was put back, even if the screen looks as before.
     """
     places: list[int] = []
     since = 0
     for number, step in enumerate(steps):
-        back = next((earlier for earlier in reversed(range(since, number)) if not wide(differ(steps[earlier], step))), None)
+        back = next((earlier for earlier in reversed(range(since, number)) if steps[earlier].state == step.state and not wide(differ(steps[earlier], step))), None)
         # A click may have moved nothing but the cursor in a text.
         places.append(number if back is None or back == number - 1 and differ(steps[back], step).any() else places[back])
         if step.move.unseen:
             since = number + 1
     actions = [step.move.action for step in steps]
-    useful = [step.move.unseen or isinstance(action, Hover) and isinstance(following, Scroll) for step, action, following in zip(steps, actions, actions[1:])]
+    lasts = [step.state != following.state and step.state not in {later.state for later in steps[number + 1:]} for number, (step, following) in enumerate(pairwise(steps))]
+    useful = [step.move.unseen or last or isinstance(action, Hover) and isinstance(following, Scroll) for step, last, action, following in zip(steps, lasts, actions, actions[1:])]
     out = {*detours(places, range(len(places)), useful)}
     for number, (action, following, third) in enumerate(zip(actions, actions[1:], [*actions[2:], None])):
         if useful[number]:
@@ -246,7 +254,7 @@ def in_vain(steps: Sequence[Step]) -> list[int]:
             out.add(number)
     out |= {number for number, following in zip(kept, kept[1:]) if steps[number].move.menu and steps[following].move.menu not in ("", steps[number].move.menu)}
     out |= {*takewhile(lambda number: isinstance(actions[number], Hover | Scroll), reversed(range(len(steps) - 1)))}
-    return sorted(out)
+    return sorted(number for number in out if not lasts[number])
 
 
 def moved_the_cursor(before: Step, after: Step) -> bool:
@@ -274,8 +282,8 @@ def shares(other: np.ndarray, action: Action) -> tuple[float, float]:
 
 
 class Again(Program):
-    """`moves` is what to do. The units of a step that was in vain get a mark in `notes`, and so do those of the steps after `changed`,
-    which is when anything has changed for the last time, if that is known."""
+    """`moves` is what to do. `seen` has the files and the settings each time that they changed, if that is known. The units of a step
+    that was in vain get a mark in `notes`, and so do those of the steps after the last change."""
 
     def __init__(self, *args: Any, moves: Sequence[Move], **options: Any):
         super().__init__(*args, **options)
@@ -286,12 +294,15 @@ class Again(Program):
         self.todo, self.missed, self.compared = [*self.moves], 0, {}
         self.done: list[Step] = []
         self.moving = self.blinking = np.False_
-        self.changed = math.inf
+        self.seen: list[dict[str, Any]] = []
 
     def summary(self) -> dict[str, Any]:
         dead = [number for number, step in enumerate(self.done) if step.move.dead]
         if self.done and self.done[-1].move.action == FINISH:
-            late = [number for number, step in enumerate(self.done[:-1]) if step.at > self.changed]
+            late = [number for number, step in enumerate(self.done[:-1]) if self.seen and step.at > self.seen[-1]["at"]]
+            states = [{name: value for name, value in now.items() if name != "at"} for now in self.seen]
+            for step in self.done:
+                step.state = states.index(states[max(sum(now["at"] <= step.at for now in self.seen) - 1, 0)]) if states else 0
             wrong = {number for number, step in enumerate(self.done) if step.move.wrong}
             for unit in (unit for number in {*in_vain(self.done), *late} - {number + 1 for number in wrong} | wrong | {*dead} for unit in self.done[number].units):
                 self.notes[unit] = self.notes.get(unit, {}) | {"detour": True}
@@ -363,6 +374,9 @@ class Again(Program):
                 return Reply(action=STUCK) if self.missed == PATIENCE else Reply()
             self.missed = 0
             del self.todo[:left_out]
+            if self.todo[0].action == FINISH and not self.quiet():
+                self.notes[self.unit] = {"held": True}
+                return Reply()
             move = self.todo.pop(0)
             self.done.append(Step(move, self.screen, self.blinking, time.time()))
             self.notes[self.unit] = {"about": move.about}
@@ -417,7 +431,7 @@ def record(row: dict[str, Any], worlds: Path, folder: Path, clip: Clip, codec: C
         task = Task(row["id"], "", row["lang"], "", row["request"], desktop.app, lambda obs: True, lambda obs: [])
         episode.play(task, desktop, work, folder / "log.jsonl", clips={row["request"]: later(clip, rng)}, limit=LIMIT_SECONDS)
         if row["app"] in ("files", "settings"):
-            programs[0].changed = desk.inside(desktop, "seen")["seen"][-1]["at"]
+            programs[0].seen = desk.inside(desktop, "seen")["seen"]
         verdict = judge(started, folder)
     for number, picture in pictures.items():
         picture.save(folder / f"{number}.png", compress_level=1)

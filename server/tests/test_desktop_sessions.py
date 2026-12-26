@@ -1,6 +1,7 @@
 import json
 import random
 import re
+import shutil
 import threading
 import time
 import wave
@@ -14,7 +15,8 @@ import pytest
 from closed_loop import tasks
 from closed_loop.apps import WebApp
 from closed_loop.tasks import TASKS, Obs, Task
-from desktops.episode import User
+from desktops.desktop import Desktop
+from desktops.episode import User, opened
 from desktops.voice import RATE, SILENT, Clip, Voice, clip_id
 from PIL import Image
 from sd_server import eventlog
@@ -22,11 +24,13 @@ from sd_server.native.format import SCROLL_PIXELS_PER_TICK, Click, Codec, Hover,
 from sd_server.native.session_file import StoredUnit, check, read_audio, write
 from sd_server.native.stream import Step
 from task_maker.make import FIRST_CONVERSATION, Picker
+from task_maker.tasks import merged
+from task_pool.facts import facts
 from test_native_format import ByteTokenizer
 from test_task_maker import task as row_of
 from test_task_maker import world  # noqa: F401
 
-from desktop_sessions import made, program, record, replay
+from desktop_sessions import final, made, program, record, replay
 from desktop_sessions.__main__ import listed
 from desktop_sessions.convert import convert, further, needless
 from desktop_sessions.elsewhere import END, ROW_PIXELS, STARTS, makes_sense, pick
@@ -435,6 +439,13 @@ def test_the_user_goes_on_after_so_many_actions_or_when_the_task_is_over(codec, 
     assert made.due(1, page.observe())
 
 
+def test_the_user_waits_until_what_the_line_takes_for_done_is_done(codec):
+    for units, comes in ((2, False), (3, True)):
+        page = Page([[click("app.one")], [click("app.two")], []], go_on, last=9).then(Line("switch", "Two.", 1, holds=lambda obs: obs.state["app"] == 2), 2, [])
+        page.do(model(page, codec), units)
+        assert (page.number, "next_line" in page.notes) == (2, comes)
+
+
 def test_the_next_request_can_follow_after_less_than_a_second(codec):
     page = Page([[click("app.one")], []], go_on, last=1, heard=(0,)).then(Line("ask", "Two.", None, soon=True), 2, [click("app.two")])
     page.user.clips = {"Go": SILENT, "Two.": Clip(np.zeros(0), ({"t": 0.25, "end": 0.75, "text": "Two"},))}
@@ -446,6 +457,29 @@ def test_the_next_request_can_follow_after_less_than_a_second(codec):
         begins.add(begins_at + 0.25)
         assert number == 1 and program.PHASE[0] <= (begins_at + 0.75) % 1 <= program.PHASE[1]
     assert len(begins) == 40 and 3.7 <= min(begins) < max(begins) <= 4.4
+
+
+@pytest.mark.parametrize("button, wrote", [("app.two", [WAIT, TWO, FINISH, WAIT]), ("mail.c_send", [WAIT, WAIT, TWO, FINISH])])
+def test_only_what_cannot_be_taken_back_waits_for_a_second_of_silence(codec, button, wrote):
+    page = Page([[click(button)], []], go_on, last=1, rects=BUTTONS | {"mail.c_send": BUTTONS["app.two"]}, heard=(None, 1))
+    page.user.last = lambda: (1, 1.4)
+    ran = model(page, codec)
+    assert page.do(ran, 4) == wrote
+    assert [unit for unit, note in ran.notes.items() if note.get("held")] == [n for n in (1,) if button == "mail.c_send"]
+    assert [note["mark"] for note in ran.notes.values() if "mark" in note] == [{"undo": False}] * (button == "mail.c_send")
+
+
+def test_to_save_an_event_and_to_delete_a_mail_can_be_taken_back_or_not():
+    event = lambda *guests: Obs({"calendar": {"editor": {"id": "e1", "guests": [*guests]}, "events": [{"id": "e1", "guests": ["p1"]}]}}, {})
+    folder = lambda name: Obs({"mail": {"folder": name}}, {})
+    assert [final.is_final("calendar.ed_save", event(*guests)) for guests in (("p1",), (), ("p1", "p2"))] == [False, False, True]
+    assert [final.is_final("mail.tb_delete", folder(name)) for name in ("inbox", "trash")] == [False, True]
+
+
+def test_a_correction_that_follows_at_once_changes_what_is_wanted_at_once(codec):
+    page = Page([[click("app.one")]] * 9, go_on, last=9, heard=(1, None, 2), whole=(1, 1, 2)).then(Line("correct", "No three", None, soon=True), 3, [click("app.three")])
+    page.user.clips = spoken_by_the_user("Go", "No three")
+    assert page.do(model(page, codec), 5)[2] == THREE
 
 
 def test_a_line_has_been_heard_once_its_last_word_is_over():
@@ -846,6 +880,12 @@ def test_only_tasks_from_the_training_list_become_training_data(ran, tmp_path, c
         convert("a-1", *ran, tmp_path, codec, {"made-1": {"request": "Click twice.", "sources": [model]}})
 
 
+def test_a_session_in_real_software_says_which_other_one_it_is_a_pair_with(ran, tmp_path, codec):
+    says = {"app": "files", "functions": ["view.star"], "begins": "there", "pair": "made-1b", "look": {"decides": "what"}, "nothing": False}
+    info = convert("a-1", *ran, tmp_path, codec, {"made-1": says | {"request": "Click.", "sources": {}}}).info
+    assert {name: info[name] for name in says} == says
+
+
 def test_a_task_starts_on_another_screen_the_second_time(world):  # noqa: F811
     for row in Picker(world, 1).tasks(40):
         again = made.from_elsewhere(row, world.folder.parent, random.Random(1))
@@ -992,6 +1032,16 @@ def test_what_was_called_off_has_to_be_gone_in_the_end_even_if_the_rest_may_stay
     assert problems(one | two | three) and problems(two | three) and problems(one)
 
 
+def test_a_line_waits_only_for_what_it_takes_for_done_and_what_lasts(world, monkeypatch):  # noqa: F811
+    row, one, two, _ = called_off(world, "switch", [0])
+    monkeypatch.setattr(made, "world", lambda folder: (world, {}))
+    monkeypatch.setattr(made, "facts", lambda state: state)
+    waits = lambda row: [not made.holds(row, world.folder.parent, 1)(SimpleNamespace(state=now)) for now in ({}, two, one, one | two)]
+    assert waits(row) == [True, True, False, False]
+    seen = row_of(world, ("mail_open", {"mail": next(iter(world.mails))}))["changes"]
+    assert waits(row | {"changes": seen}) == waits(row | {"lines": [{"kind": "ask"}]}) == [False] * 4
+
+
 @pytest.mark.parametrize("kind, done, before, after, found", [
     ("switch", [0], (0,), (0,), []), ("switch", [0], (0,), (0, 1), ["done"]), ("cancel", [0], (0, 1), (0, 1), ["done"]), ("cancel", [0], (), (0,), ["not done"]), ("correct", [0], (), (0, 1), []),
 ])
@@ -1104,3 +1154,24 @@ def test_cookies_that_are_in_the_way_are_declined_on_a_real_desktop(tmp_path, co
     row = record.record(task, tmp_path / "run", {task.utterance: clip}, codec, seed=1, quiet=True, before=[("scroll", "shop.page", 4)])
     assert (row["done"], row["ended"], row["log"]) == (True, "finish", [])
     assert [note["target"] for note in row["notes"].values()] == ["shop.cookie_reject", "shop.add_p_lamp_nimbus"]
+
+
+@pytest.mark.container
+def test_a_message_is_sent_once_the_user_agrees_and_has_been_quiet_for_a_second_on_a_real_desktop(world, tmp_path, codec, monkeypatch):  # noqa: F811
+    monkeypatch.undo()
+    args = {"conversation": next(name for name in world.convs if name.startswith("dm_")), "text": "On my way"}
+    prepare, last = ([{"op": name, "args": args}] for name in ("chat_write", "chat_send"))
+    row = {
+        "id": "a", "final": "chat", "contents": "a", "lang": world.lang, "start": {"apps": "mail,chat", "app": "mail", "cookie": "0"}, "changes": prepare, "goal": merged(world, prepare), "request": "Write it.",
+        "lines": [{"kind": "ask", "text": "Send it.", "when": {"done": []}, "changes": last, "goal": merged(world, last)}],
+    }
+    with Desktop(opened(made.made_task(row | {"contents": world.name}, world.folder.parent, any_route=False))) as desktop:
+        shutil.copytree(world.folder, tmp_path / "a")
+        (tmp_path / "a" / "facts.json").write_text(json.dumps(facts(record.at_rest(desktop).state)), encoding="utf-8")
+    clip = Clip(np.zeros(RATE, np.float32), ({"t": 0.2, "end": 0.8, "text": "Go"},))
+    out = record.record(made.made_task(row, tmp_path, any_route=False), tmp_path / "run", {"Write it.": clip, "Send it.": clip}, codec, seed=1, quiet=True)
+    assert (out["done"], out["ended"], out["log"]) == (True, "finish", [])
+    (sent, note), = ((int(unit), note) for unit, note in out["notes"].items() if note.get("target") == "chat.send")
+    log = eventlog.load(tmp_path / "run" / "log.jsonl")
+    agreed = max(word["end"] for word in log.all("user.word") if word["line"] == "2")
+    assert note["mark"] == {"undo": False} and log.all("model.step")[sent]["audio"][1] - agreed >= final.QUIET_SECONDS

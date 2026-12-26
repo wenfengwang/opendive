@@ -86,6 +86,13 @@ def test_it_gives_up_if_the_screen_never_looks_like_that_again(codec, monkeypatc
     assert desk.play(again(desk, codec, (ONE, screen(1)), (TWO, screen(2)), (FINISH, screen(3))), 6) == [ONE, WAIT, WAIT, STUCK, WAIT, WAIT]
 
 
+def test_if_nothing_is_to_be_done_it_says_so_after_a_second_of_silence(codec):
+    desk = Desk(screen(1))
+    desk.user.last = lambda: (1, 0.6)
+    model = again(desk, codec, (FINISH, screen(1)))
+    assert desk.play(model, 3) == [WAIT, FINISH, WAIT] and model.notes == {0: {"held": True}, 1: {"about": ""}}
+
+
 def test_what_is_not_needed_when_a_program_opens_at_once_is_left_out(codec):
     twice, enter = Click((250, 500), count=2), Press("enter")
     closed, opened, over = screen(1), screen(5), screen(9)
@@ -188,6 +195,16 @@ def test_a_menu_that_is_left_for_another_one_is_in_vain():
         assert real.in_vain([real.Step(move, pixels, np.False_) for move, pixels in (*rows, *end)]) == wanted
 
 
+def test_a_step_that_changed_a_setting_is_not_in_vain():
+    page, menu, tick = screen(1), with_box(screen(1), 10, 60, 100, 200), Click((500, 500))
+    rows = (ONE, page), (TWO, menu), (tick, screen(5)), (Press("escape"), screen(6)), (FINISH, page)
+    for states, wanted in (((0, 0, 0, 0, 0), [0, 1, 2]), ((0, 0, 0, 1, 1), []), ((0, 0, 0, 1, 0), [0, 1, 2])):
+        out = steps(*rows)
+        for step, state in zip(out, states):
+            step.state = state
+        assert real.in_vain(out) == wanted
+
+
 def chart(*names):
     """What a teacher does who opens these menus of the spreadsheet, the last of them to insert a chart."""
     opens = [Click((real.MENUS_OF["scalc"][name], real.MENU_ROW + 1)) for name in names]
@@ -283,9 +300,12 @@ def test_a_look_at_the_finished_work_is_marked(codec):
     desk = Desk(*(screen(number) for number in range(1, 4)))
     model = again(desk, codec, (ONE, screen(1)), (TWO, screen(2)), (FINISH, screen(3)))
     desk.play(model, 4)
-    model.changed = (model.done[0].at + model.done[1].at) / 2
+    model.seen = [{"at": model.done[0].at - 1, "files": {}}, {"at": (model.done[0].at + model.done[1].at) / 2, "files": {"notes": "new"}}]
     model.summary()
-    assert [note.get("detour", False) for note in model.notes.values()] == [False, True, False]
+    assert [note.get("detour", False) for note in model.notes.values()] == [False, True, False] and [step.state for step in model.done] == [0, 1, 1]
+    model.seen = [*model.seen, {"at": (model.done[1].at + model.done[2].at) / 2, "files": {}}]
+    model.summary()
+    assert [step.state for step in model.done] == [0, 1, 0]
 
 
 def test_a_long_text_goes_out_in_pieces(codec):
@@ -299,11 +319,11 @@ def test_the_moves_come_from_the_folder_of_a_teacher(tmp_path):
     rows = [([ONE, TWO], "Open the file.", ""), ([], "", ""), ([SAVE], "", ""), ([ONE], "", "the entry Copy"), ([FINISH], "", "the end")]
     (tmp_path / "steps.jsonl").write_text("".join(json.dumps({"step": number, "actions": [*map(action_to_json, actions)], "sentence": sentence, "element": element}) + "\n"
                                                   for number, (actions, sentence, element) in enumerate(rows, 1)))
-    for number in range(1, 6):
+    for number in range(1, 5):
         Image.fromarray(screen(number)).save(tmp_path / f"{number}.png")
     saved, *others = [[(move.action, move.about, move.screen is None, move.unseen) for move in real.moves(tmp_path, request, "swriter")] for request in ("Copy it and save it.", "Copy it.", "It is safe.")]
     assert saved == [
-        (ONE, "Open the file.", False, False), (TWO, "Open the file.", True, False), (SAVE, "", False, True), (ONE, "the entry Copy", False, True), (FINISH, "the end", False, False)]
+        (ONE, "Open the file.", False, False), (TWO, "Open the file.", True, False), (SAVE, "", False, True), (ONE, "the entry Copy", False, True), (FINISH, "the end", True, False)]
     # Nobody has asked for the file to be saved.
     assert others == [[move for move in saved if move[0] != SAVE]] * 2
 

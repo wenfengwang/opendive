@@ -103,6 +103,7 @@ def main() -> None:
     made.add_argument("--apart", type=Path, nargs="*", default=[], help="lists of sessions or tasks that must not share a picture with the new list")
     made.add_argument("--alike", type=float, default=1.0, help="how similar a screen of those lists may be, for example 0.95")
     made.add_argument("--empty", type=Path, help="list of tasks whose first screen shows an empty desktop or program, so that it may be in those lists")
+    made.add_argument("--turns", type=Path, help="table of the steps that went to a wrong place, like agentnet_wrong_turns.tsv")
     made.add_argument("--longest", type=int, default=sys.maxsize, help="how many positions a session may have")
     made.add_argument("--jobs", type=int, default=16)
     made.add_argument("--thoughts", type=Path, help="write the same sessions with these thoughts")
@@ -128,6 +129,7 @@ def main() -> None:
     asks.add_argument("chosen", type=Path, help="list with the id of every task")
     asks.add_argument("out", type=Path, help="the file with the parts, which may already have some")
     asks.add_argument("--steps", type=int, default=60, help="use only the first steps of a task")
+    asks.add_argument("--turns", type=Path, help="table of the steps that went to a wrong place: ask only for what was done right after leaving it")
     asks.add_argument("--seed", type=int, default=48)
     goes_on = commands.add_parser("follow", help="let the model say some of these requests again so that they depend on what happened before")
     goes_on.add_argument("root", type=Path)
@@ -228,7 +230,7 @@ def main() -> None:
     elif args.command in ("parts", "follow"):
         service = parts.Service(args.url, args.model, args.priority, args.jobs)
         if args.command == "parts":
-            made = parts.write(args.root, args.folder, args.chosen, args.out, service, args.steps, args.seed)
+            made = parts.write(args.root, args.folder, args.chosen, args.out, service, args.steps, args.seed, args.turns)
         else:
             made = follow.write(args.root, args.folder, args.asked, args.out, service)
         print(json.dumps(made, indent=1))
@@ -243,7 +245,7 @@ def main() -> None:
 
         codec = Codec(PreTrainedTokenizerFast(tokenizer_file=str(args.tokenizer)))
         if args.command == "sessions":
-            made = sessions.write(args.root, args.out, args.chosen, args.speech, args.name, codec, args.count, args.apart, args.thoughts, args.seed, args.alike, args.longest, args.jobs, args.empty)
+            made = sessions.write(args.root, args.out, args.chosen, args.speech, args.name, codec, args.count, args.apart, args.thoughts, args.seed, args.alike, args.longest, args.jobs, args.empty, args.turns)
             print(json.dumps(made, indent=1))
         elif args.command == "midway":
             made = midway.write(args.sessions, args.speech, args.plan, args.said, args.out, args.name, codec, args.seed, args.jobs)
