@@ -6,6 +6,7 @@ import threading
 import wave
 from collections import Counter
 from dataclasses import replace
+from fnmatch import fnmatchcase
 from itertools import count, pairwise
 from types import SimpleNamespace
 from urllib.parse import parse_qsl
@@ -26,15 +27,18 @@ from voices.audio import write_wav
 
 from desktops.voice import RATE, SILENT, Clip
 from desktops.voice import load as spoken
+from process_scoring.pool import CLEAR, END, FREE, SMALL, apart
 from process_scoring.tasks import TASKS as TALKING
+from realtime_cost import early
 from realtime_cost.__main__ import after_the_change, chosen, claimed, known_tasks, main, reference, show
 from realtime_cost.ask import CONDITIONS, DONE, IMAGE, NOBODY, OPEN_THOUGHT, OSWORLD, POPUPS, RULES, SOUND, TURNS, messages, read, split_thought, written_actions
-from realtime_cost.episodes import NOBODY_LIMITS, OSWORLD_LIMITS, Ending, Limits, in_real_time, judged, off_by, one_at_a_time, trained
+from realtime_cost.episodes import NOBODY_LIMITS, OSWORLD_LIMITS, Ending, Limits, Watched, in_real_time, judged, off_by, one_at_a_time, trained
 from realtime_cost.in_turn import LIMITS
 from realtime_cost.live import Live, Writer
 from realtime_cost.model import Model, ModelFailed, work
 from realtime_cost.noise import background, fetch, kind, listed, loop, scenes, track
-from realtime_cost.score import AGAIN, CUT_SHORT, NO_EFFECT, NOTHING, PRACTISED, TOO_EARLY, WRONG_LATER, WRONG_START, gap, in_a_row, interval, load, practised, report, wrong_turn
+from realtime_cost.score import AGAIN, CUT_SHORT, LOCKED, NO_EFFECT, NOTHING, PRACTISED, TOO_EARLY, WRONG_LATER, WRONG_START, gap, in_a_row, interval, load, practised, report, wrong_turn
+from task_pool.pool import goals, resolve
 
 FIRST, SECOND = '{"CLICK":[54,426]}', '{"CLICK":[855,247]}'
 
@@ -316,7 +320,7 @@ def test_a_failed_run_is_counted_where_it_first_went_wrong(acts, stop, turn):
     assert wrong_turn(acts, stop) == turn
 
 
-def finished(folder, task, condition, states, *steps, stop="finish", spoken=(), **result):
+def finished(folder, task, condition, states, *steps, stop="finish", spoken=(), sound=False, **result):
     """A run in which each step takes a second. A step is a pair: the picture the model was given, if any, and how its answer was read.
 
     A state is a time and whether the task is done then, or all that the page says."""
@@ -332,10 +336,12 @@ def finished(folder, task, condition, states, *steps, stop="finish", spoken=(), 
     for n, (picture, row) in enumerate(steps):
         if picture:
             (run / f"screen-{n}.png").write_text(picture)
-        log.write("model.step", n, id=n, end=n + 0.5, **({"screens": [n]} if picture else {}))
+        log.write("model.step", n, id=n, end=n + 0.5, **({"screens": [n]} if picture else {}), **({"audio": [n - 1, n]} if sound else {}))
         if row.get("kind") == "action":
             log.write("action.requested", n + 0.5, action=f"cmd_{n}", command=to_commands(action_from_json(json.loads(row["action"])), (1280, 720))[0], step=n)
-            log.write("action.started", n + 0.5, action=f"cmd_{n}")
+            for stage in ("sent", "received", "started"):
+                log.write(f"action.{stage}", n + 0.5, action=f"cmd_{n}")
+            log.write("action.finished", n + 0.6, action=f"cmd_{n}", status="succeeded")
     log.close()
 
 
@@ -426,6 +432,52 @@ def test_the_table_shows_what_changed_on_the_screen_before_a_long_wait(tmp_path)
     found = figures(report({"live": load(tmp_path, reference(), CHECKED)}))
     assert found["Waits to the end after its last action"] == ["nothing changed 2, under 1% changed 1, more changed 1"]
     assert found[f"Fails: {NOTHING}"] == ["1"]
+
+
+def test_every_task_of_the_exam_says_what_was_clear_when():
+    assert CLEAR.keys() == {name for name in reference() if not name.startswith(LOCKED)}
+    for task, marks in CLEAR.items():
+        goal = {"set": {}, "add": {}} | resolve((SMALL | goals())[task[:-3]], task[-2:])
+        names, like = {*apart(goal["set"]), *goal["add"]}, lambda patterns: {name for name in names if any(fnmatchcase(name, pattern) for pattern in patterns)}
+        assert names - like(FREE) <= like(marks["changes"]) and (marks["changes"] or names <= like(FREE)), task
+        assert all(mark == END or type(mark[0]) is int and mark[1] for mark in (marks["first"], *marks["changes"].values())), task
+
+
+def test_the_table_shows_how_soon_a_model_begins_and_what_came_too_soon(tmp_path, monkeypatch, capsys):
+    page = lambda done, **toggles: {"done": done, "toggles": {"wifi": True, "dark": False} | toggles}
+    monkeypatch.setattr("realtime_cost.__main__.known_tasks", lambda: CHECKED)
+    for name, change in (("s3x_stop_wifi_en", [1, "word"]), ("settings_dark_en", [1, "word"]), ("settings_dark_zh", "end")):
+        monkeypatch.setitem(CLEAR, name, {"first": [1, "word"], "changes": {"*": change}})
+    for out, *asked in (("soon", 2, 1, 4), ("late", 4, 4, 5)):
+        for task, toggles, at in zip(("s3x_stop_wifi_en", "settings_dark_en", "settings_dark_zh"), ({"wifi": False}, {"dark": True}, {"dark": True}), asked):
+            steps = [("a", {})] * at + [("b", act(HERE))] + [("b", {})] * (5 - at)
+            finished(tmp_path / out, task, "live-trained", [(0, page(False)), (at + 0.8, page(True, **toggles))], *steps, spoken=(1.0, 1.7, 3.9), sound=True)
+    monkeypatch.setattr(sys, "argv", ["realtime_cost", "early", str(tmp_path / "soon"), str(tmp_path / "late")])
+    main()
+    text = capsys.readouterr().out
+    found = figures(text)
+    assert found[""] == ["soon, English", "soon, Mandarin", "late, English", "late, Mandarin"]
+    assert found["Begins right before the user has finished, where that is possible"] == ["1 of 2 = 50%", "0 of 1 = 0%", "0 of 2 = 0%", "0 of 1 = 0%"]
+    assert found["Acts on a guess before the user has finished, whether it is right or wrong"] == ["1", "0", "0", "0"]
+    assert found["Changes something before it was clear"] == ["1", "0", "0", "0"]
+    assert found["Does something that can't be taken back before the user has finished"] == ["0"] * 4
+    assert found["From the moment the first step is clear to the first right action, where that is possible"] == ["+0.3 s", "+2.8 s", "+2.8 s", "+3.8 s"]
+    assert found["Silence that it has heard before it does something that can't be taken back"] == ["–", "+0.1 s", "–", "+1.1 s"]
+    assert found["Less than 1 s of it"] == ["0 of 0", "1 of 1 = 100%", "0 of 0", "0 of 1 = 0%"]
+    assert found["From the user's last word until it is done"] == ["-1.6 s", "+0.9 s", "+0.9 s", "+1.9 s"]
+    assert text.split("\n\n")[1].splitlines()[2:] == ["| English | 2 | +2.5 s |", "| Mandarin | 1 | +1.0 s |"]
+    assert text.split("\n\n")[2].startswith("- soon, settings_dark_en: cmd_1 set setting.dark to True having heard up to “word”, not yet “word”")
+
+
+@pytest.mark.parametrize("got, right", [("mail.star_m02", True), ("mail.row_m02", False)])
+def test_how_soon_a_model_begins_can_be_measured_on_pages_that_left_out_a_field(got, right, tmp_path, monkeypatch):
+    mail = lambda star: {"msgs": {"m02": {"f": "inbox", "s": star, "r": True, "l": []}}, "sent": [], "query": "", "compose": None, "folder": "inbox", "open": None, "preview": None}
+    page = lambda star: {"done": star, "os": {}, "clicks": [{"vt": 1, "id": got}] * star, "mail": mail(star)}
+    known = {"mail_star_en": replace(CHECKED["mail_star_en"], next_actions=lambda obs: [Target(("mail.star_m02",))])}
+    monkeypatch.setitem(CLEAR, "mail_star_en", {"first": [1, "word"], "changes": {"*": [1, "word"]}})
+    finished(tmp_path, "mail_star_en", "live-trained", [(0, page(False)), (1.8, page(True))], ("a", {}), ("b", act(HERE)), spoken=(1.0, 1.7, 3.9), sound=True)
+    (run,) = early.load(tmp_path, known)
+    assert (len(run["findings"]), run["first"] is not None, run["guesses"]) == (1, right, 1)
 
 
 @pytest.mark.parametrize("actions, times", [
@@ -581,7 +633,7 @@ def test_one_command_starts_everything_again_after_a_failure_and_prints_the_tabl
     assert figures(capsys.readouterr().out)["Done"][0].startswith("1 = 100%")
 
 
-@pytest.mark.parametrize("options", [[], ["--pointer"], ["--noise", "recordings", "--below", "5.0"], ["--noise", "recordings", "--below", "15.0", "--same-language"], ["--nobody"], ["--popups"], ["--office", "tasks.jsonl"], ["--made", "tasks.jsonl"]])
+@pytest.mark.parametrize("options", [[], ["--pointer"], ["--noise", "recordings", "--below", "5.0"], ["--noise", "recordings", "--below", "15.0", "--same-language"], ["--nobody"], ["--popups"], ["--wait"], ["--office", "tasks.jsonl"], ["--made", "tasks.jsonl"]])
 def test_the_desktops_get_what_the_run_was_asked_for(options, tmp_path, monkeypatch):
     commands = []
 
@@ -788,16 +840,24 @@ class Trained:
     name, settings = "script", Settings()
 
     def __init__(self, *actions):
-        self.actions, self.given = iter(actions), []
+        self.actions, self.given, self.waits = iter(actions), [], []
 
     def start(self):
         self.given.clear()
 
-    def step(self, sound, screen, result, send):
+    def step(self, sound, screen, result, send, only_listen):
         self.given.append((len(sound), screen is not None, result and result.status))
+        self.waits.append(only_listen)
         action = next(self.actions, None)
         assert action is None or send(action)
         return Step(Reply(action=action), "", None)
+
+
+def test_the_exam_ends_if_the_model_does_something_although_it_can_only_listen():
+    session = SimpleNamespace(task=None, desktop=None, voice=SimpleNamespace(zero=0.0), user=SimpleNamespace(heard=lambda until: 0))
+    engine = SimpleNamespace(settings=Settings(), step=lambda *given: Step(Reply(action=Click((1, 2))), "", None))
+    with pytest.raises(SystemExit, match="doesn't know --wait"):
+        Watched(engine, session, SimpleNamespace(units=0), None, waits=True).step(None, None, None, None)
 
 
 @pytest.mark.container
@@ -816,10 +876,12 @@ def test_a_trained_model_is_judged_like_the_others(tmp_path):
 
 
 @pytest.mark.container
-def test_a_trained_model_that_does_nothing_ends_like_the_others(tmp_path):
-    task = known_tasks()["table_bulk_delete_en"]
-    row = trained(task, Limits(9), Trained(), {task.utterance: clip(1.5)}, tmp_path, "script")
+@pytest.mark.parametrize("waits, only_listens", [(False, 0), (True, 1)])
+def test_a_trained_model_that_does_nothing_ends_like_the_others(waits, only_listens, tmp_path):
+    task, engine = known_tasks()["table_bulk_delete_en"], Trained()
+    row = trained(task, Limits(9), engine, {task.utterance: clip(1.5)}, tmp_path, "script", waits=waits)
     assert row == {"success": False, "stop": "silent", "actions": 0, "answers": 2 + 10}
+    assert engine.waits == [True] * only_listens + [False] * (12 - only_listens)
 
 
 @pytest.mark.container
