@@ -173,6 +173,18 @@ def listed(path: Path) -> list[dict]:
         return [json.loads(line) for line in lines]
 
 
+def turned(path: Path | None) -> dict[str, dict[int, str]]:
+    """What a table like agentnet_wrong_turns.tsv says about the steps of a task, which are counted from 0.
+
+    A step is `wrong` if it went to a wrong place, `back` if it left that place, and `unsure` if it may be a mistake.
+    """
+    marks = defaultdict(dict)
+    for line in path.read_text(encoding="utf-8").splitlines()[1:] if path else []:
+        task, step, what = line.split("\t")[:3]
+        marks[task][int(step)] = what
+    return marks
+
+
 def look(data: bytes) -> tuple[Image.Image, str, np.ndarray]:
     """The picture, the hash of its pixels, and the outlines that make two screens comparable."""
     with Image.open(io.BytesIO(data)) as opened:
@@ -407,8 +419,7 @@ def write(
     Many recordings begin with the same empty desktop. The tasks in the list `empty` may share their first screen, and nothing else,
     with those lists. What they do on it is not learned then.
 
-    `turns` is a table like agentnet_wrong_turns.tsv: the id of the task, the number of the step from 0, and `wrong` if it went to a wrong
-    place, `back` if it left that place, or `unsure` if it may be a mistake. Only the step `back` is learned.
+    `turns` is the table that `turned` reads. Of the steps in it, only those that left a wrong place are learned.
 
     A clip can name its task, so that a task can have another session with another request. The id of the clip names the session.
     A request with other words than the goal comes from `wording`, so the model that wrote it becomes a source.
@@ -421,10 +432,7 @@ def write(
     others = {row["sources"][0]["item"] if "sources" in row else row["id"] for path in apart for row in listed(path)}
     said = {(row["id"], row["step"]): row["thought"] for row in (listed(thoughts) if thoughts else [])}
     bare = {row["id"] for row in (listed(empty) if empty else [])}
-    marks = defaultdict(dict)
-    for line in turns.read_text(encoding="utf-8").splitlines()[1:] if turns else []:
-        item, number, what = line.split("\t")[:3]
-        marks[item][int(number)] = what
+    marks = turned(turns)
     tasks, plans, exams = [], {}, []
     for task, reasons in rules.kept("agentnet", root):
         if task["id"] in others:

@@ -129,6 +129,7 @@ def main() -> None:
     asks.add_argument("chosen", type=Path, help="list with the id of every task")
     asks.add_argument("out", type=Path, help="the file with the parts, which may already have some")
     asks.add_argument("--steps", type=int, default=60, help="use only the first steps of a task")
+    asks.add_argument("--turns", type=Path, help="table of the steps that went to a wrong place: ask only for what was done right after leaving it")
     asks.add_argument("--seed", type=int, default=48)
     goes_on = commands.add_parser("follow", help="let the model say some of these requests again so that they depend on what happened before")
     goes_on.add_argument("root", type=Path)
@@ -229,7 +230,7 @@ def main() -> None:
     elif args.command in ("parts", "follow"):
         service = parts.Service(args.url, args.model, args.priority, args.jobs)
         if args.command == "parts":
-            made = parts.write(args.root, args.folder, args.chosen, args.out, service, args.steps, args.seed)
+            made = parts.write(args.root, args.folder, args.chosen, args.out, service, args.steps, args.seed, args.turns)
         else:
             made = follow.write(args.root, args.folder, args.asked, args.out, service)
         print(json.dumps(made, indent=1))
