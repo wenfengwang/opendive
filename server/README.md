@@ -2,7 +2,7 @@
 
 This package has the connection to the OpenDive macOS client, the [input and output format](../docs/design/model-format.md) of our model, its [training](../docs/training.md), a reference engine that runs it, and the tools for evaluation.
 
-**There is no service yet that connects our model to the client.** `sd_server` only tests the connection. The model already runs [in real time](../docs/serving.md), but for now only for [tasks on isolated desktops](#tasks-for-a-trained-model).
+**There is no service yet that connects our model to the client.** `sd_server` only tests the connection. The model already runs [in real time](../docs/serving.md), but for now only on isolated desktops: for [tasks](#tasks-for-a-trained-model), and for [one person who tries it in a browser](tools/live_trial/README.md).
 
 ## Test the connection
 
@@ -62,6 +62,8 @@ python tools/duplex_bench.py MODEL_DIR VIDEO out.jsonl                          
 [`tools/desktops/`](tools/desktops/README.md) runs the tasks of `tools/closed_loop/` for the native model. Each task gets a container of its own, the user speaks in real time, and everything that happens goes into one [event log](../docs/design/event-log.md).
 
 [`tools/osworld/`](tools/osworld/README.md) runs tasks of OSWorld in real applications on an Ubuntu desktop of the same kind. It is for testing only.
+
+[`tools/live_trial/`](tools/live_trial/README.md) puts a real person in the place of the recorded user. They see the desktop in their browser and talk to the model.
 
 ### Making training tasks
 

@@ -6,7 +6,7 @@ from collections import Counter
 from pathlib import Path
 from statistics import quantiles
 
-from public_data import boxes, rules
+from public_data import boxes, recorder, rules
 from public_data.actions import label
 from public_data.tasks import load
 
@@ -77,17 +77,21 @@ def procua(root: Path) -> dict:
     return {"tasks": tasks, "tasks left out": ordered(left_out)} | tally("procua", root)
 
 
+def by_id(path: Path) -> dict[str, dict]:
+    with open(path, encoding="utf-8") as lines:
+        return {row["id"]: row for row in map(json.loads, lines)}
+
+
 def agentnet(root: Path) -> dict:
-    with open(root / "overlap.jsonl", encoding="utf-8") as lines:
-        close = {row["id"]: row for row in map(json.loads, lines)}
-    left_out, listed, tasks, judged = Counter(), [], 0, rules.judged_ids()
+    close, scaled = by_id(root / "overlap.jsonl"), by_id(root / "scaled.jsonl")
+    left_out, listed, tasks, judged, faulty, windows = Counter(), [], 0, rules.judged_ids(), rules.faulty_ids(), recorder.read(root)
     for task in load(root):
         tasks += 1
         if task["repeat"]:
             left_out["second copy of a task"] += 1
             continue
-        near = close[task["id"]]
-        if reason := rules.agentnet_task(task, near["meaning"], near["words"], judged):
+        near, last = close[task["id"]], Path(task["steps"][-1]["image"]).stem if task["steps"] else None
+        if reason := rules.agentnet_task(task, near["meaning"], near["words"], judged, scaled.keys(), windows.get(last), faulty):
             left_out[reason] += 1
             listed.append((task["id"], reason, f"{near['meaning']:.3f}", near["closest"], f"{near['words']:.3f}", near["closest in words"]))
     head = ("id", "reason", "meaning score", "closest OSWorld task", "word score", "closest OSWorld task")

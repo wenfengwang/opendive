@@ -11,7 +11,7 @@ from public_data import open_model, personal, rules, sessions, thoughts
 from sd_server.native.format import Click, Codec, Drag, Hover, Press, Reply, Scroll, Settings, Status, TypeText
 from sd_server.native.session_file import SAMPLE_RATE, check, read, read_audio
 from test_native_format import ByteTokenizer
-from test_public_data import click, keys, recorded, step, typing
+from test_public_data import click, keys, moved, recorded, scroll, step, typing
 
 FINISH = {"kind": "finish", "status": "success"}
 WORDS = [{"t": 0.1, "end": 0.4, "text": "Open", "role": "request"}, {"t": 0.5, "end": 0.9, "text": "it", "role": "request"}]
@@ -28,17 +28,34 @@ def whole(*actions, name="t", system="Ubuntu", **more):
     return recorded(name, steps, system=system, goal="Open it", **more)
 
 
+def timeline(task, *more):
+    return sessions.timeline(task, sessions.plan(task, [None] * len(task["steps"])), *more)
+
+
 def screens(task, same=()):
     return ["screens/before.webp" if number in same else f"screens/{number}.webp" for number in range(len(task["steps"]))]
 
 
-def test_only_tasks_that_were_done_and_can_be_learned_become_sessions():
+def test_only_tasks_that_were_done_and_can_be_written_become_sessions():
     task = whole(click())
-    assert sessions.complete(task, [None, None])
-    assert not sessions.complete(task, [None, "the unit is not known"])
-    assert not sessions.complete(whole(click(), {"kind": "finish", "status": "failure"}), [None] * 3)
-    assert not sessions.complete(recorded("t", [step(click())]), [None])
-    assert not sessions.complete(whole(typing("")), [None] * 2)
+    assert sessions.share(sessions.plan(task, [None, None])) == 1 and sessions.share(sessions.plan(task, ["the unit is not known", None])) == 0.5
+    for faulty in (whole(click(), {"kind": "finish", "status": "failure"}), recorded("t", [step(click())]), whole(typing("")), whole(keys("fn"))):
+        assert sessions.plan(faulty, [None] * len(faulty["steps"])) is None
+    assert sessions.share(None) < 0
+
+
+def test_what_was_recorded_without_a_screen_is_not_learned(codec):
+    task = whole(click())
+    task["steps"][0]["actions"] = [keys("backspace", times=2), typing("Oslo")]
+    task["steps"].insert(1, {"image": "t-1.png", "actions": [{"kind": "wait"}]})
+    steps = sessions.plan(task, [rules.SEVERAL, "wait", None])
+    units = sessions.timeline(task, steps, screens(task), 3, codec)
+    acts = [(number, unit.reply.action, unit.learn) for number, unit in enumerate(units) if unit.reply.action]
+    assert [(action, learn) for _, action, learn in acts] == [
+        (Press("backspace"), True), (Press("backspace"), False), (TypeText("Oslo"), False), (Status("finish"), True),
+    ]
+    waited = next(number for number, unit in enumerate(units) if unit.screen == "screens/1.webp")
+    assert not units[waited].learn and not units[waited].reply.action and units[waited].reply.speech == ""
 
 
 def test_a_recording_and_a_goal_become_one_session_only(tmp_path, monkeypatch):
@@ -49,7 +66,7 @@ def test_a_recording_and_a_goal_become_one_session_only(tmp_path, monkeypatch):
     tasks = [whole(typing("hello"), name=name) | {"goal": goal} for name, goal in goals.items()]
     monkeypatch.setattr(rules, "kept", lambda source, root: iter([(task, [None] * 2) for task in tasks]))
     sessions.save_rows(tmp_path / "used.jsonl", [{"id": "used"}])
-    sessions.goals(tmp_path, tmp_path / "goals.jsonl", 99, [tmp_path / "used.jsonl"], 1)
+    sessions.goals(tmp_path, tmp_path / "goals.jsonl", 99, [tmp_path / "used.jsonl"], 1.0, 1)
     picked = {row["id"]: row for row in sessions.listed(tmp_path / "goals.jsonl")}
     assert len(picked) == 3 and "e" in picked and len(picked.keys() & {"b", "c"}) == 1 and len(picked.keys() & {"20240101000000_a", "20250101000000_a"}) == 1
     assert picked["e"].keys() == {"id", "lang", "system", "goal", "typed"} and picked["e"]["typed"] == ["hello"]
@@ -73,7 +90,7 @@ def test_recorded_actions_in_our_format(action, want):
 
 def test_the_next_action_waits_for_the_result_and_the_new_screen(codec):
     task = whole(click(), click())
-    units = sessions.timeline(task, screens(task), 2, codec)
+    units = timeline(task, screens(task), 2, codec)
     acted = [k for k, unit in enumerate(units) if unit.reply.action]
     results = [k for k, unit in enumerate(units) if unit.result]
     shown = [k for k, unit in enumerate(units) if unit.screen]
@@ -84,19 +101,74 @@ def test_the_next_action_waits_for_the_result_and_the_new_screen(codec):
 
 def test_a_screen_that_stays_the_same_is_not_repeated(codec):
     task = whole(click(), click())
-    units = sessions.timeline(task, screens(task, same=(0, 1)), 1, codec)
+    units = timeline(task, screens(task, same=(0, 1)), 1, codec)
     assert [unit.screen for unit in units if unit.screen] == ["screens/before.webp", "screens/2.webp"]
-    assert units[3].reply.action and not units[3].screen
+    acted = [number for number, unit in enumerate(units) if unit.reply.action]
+    assert units[2].result and acted[1] - 2 in (1, 2, 3) and not any(unit.screen for unit in units[2 : acted[1] + 1])
+
+
+def test_after_a_screen_that_stays_the_same_the_wait_differs(codec):
+    waits = []
+    for number in range(200):
+        task = whole(click(), click(), name=str(number))
+        units = timeline(task, screens(task, same=(0, 1)), 1, codec)
+        waits.append([k for k, unit in enumerate(units) if unit.reply.action][1] - 2)
+    assert 20 <= waits.count(1) <= 60 and 95 <= waits.count(2) <= 145 and 20 <= waits.count(3) <= 60
+
+
+@pytest.mark.parametrize(("system", "recorded_as", "found", "want", "known"), [
+    ("Windows", 10, moved(0.25), 2, True),
+    ("Darwin", -4, moved(-0.6), -5, True),
+    ("Windows", 10, moved(0.02), 1, False),
+    ("Windows", 10, moved(0.25, votes=20), 7, False),
+    ("Ubuntu", 4, moved(0.25), 4, True),
+    ("Ubuntu", 4, moved(0.25, votes=20), 4, True),
+])
+def test_scrolls_are_written_in_ticks(system, recorded_as, found, want, known, codec):
+    task = whole(click(), scroll(recorded_as), system=system)
+    task["steps"][1]["scrolled"] = found
+    units = timeline(task, screens(task), 1, codec)
+    turned = next(unit for unit in units if isinstance(unit.reply.action, Scroll))
+    assert turned.reply.action == Scroll("y", -want) and turned.learn and turned.info == ({} if known else {"amount unknown": True})
+
+
+def test_the_pointer_goes_to_what_is_scrolled_first():
+    def kinds(first, found, at=(0.5, 0.5)):
+        task = whole(first, scroll(at=at), typing("a"), scroll(at=at))
+        for number in (1, 3):
+            task["steps"][number]["scrolled"] = found
+        return ["".join(action["kind"][0] for action, _ in actions) for actions in sessions.plan(task, [None] * 5)[:4]]
+
+    inside, unclear = moved(0.2, area=(0.2, 0.2, 0.8, 0.9)), moved(0.2, votes=20)
+    assert kinds(click(0.7, 0.3), inside) == ["c", "s", "t", "s"] and kinds(click(0.5, 0.05), inside) == ["c", "ms", "t", "s"]
+    assert kinds(click(0.41, 0.59), unclear) == ["c", "s", "t", "s"] and kinds(click(0.39, 0.5), unclear) == ["c", "ms", "t", "s"]
+    assert kinds(typing("b"), inside) == ["t", "ms", "t", "s"]
+    drag = {"kind": "drag", "from": [0.5, 0.5], "to": [0.1, 0.1], "button": "left"}
+    assert kinds(drag, inside) == ["d", "ms", "t", "s"]
+
+
+def test_the_pointer_goes_to_the_middle_of_what_moved_if_the_recorded_place_is_outside():
+    def moves(first, found, at):
+        task = whole(first, scroll(at=at), scroll(at=at))
+        for number in (1, 2):
+            task["steps"][number]["scrolled"] = found
+        return [[action["at"] for action, _ in actions if action["kind"] == "move"] for actions in sessions.plan(task, [None] * 4)[1:3]]
+
+    pane, hidden = moved(0.2, area=(0.5, 0.25, 0.75, 0.75)), moved(0.2, votes=20) | {"changes": [0.5, 0.25, 0.75, 0.75]}
+    for found in (pane, hidden):
+        assert moves(click(0.1, 0.1), found, [0.6, 0.3]) == [[[0.6, 0.3]], []]
+        assert moves(click(0.1, 0.1), found, [0.2, 0.3]) == moves(click(0.1, 0.1), found, None) == [[[0.625, 0.5]], []]
+        assert moves(click(0.7, 0.7), found, [0.2, 0.3]) == moves(click(0.7, 0.7), found, None) == [[], []]
 
 
 def test_long_text_is_typed_in_pieces_and_every_piece_has_a_thought():
     codec, text = Codec(ByteTokenizer(), Settings(max_output=60)), "one two three four five six seven eight nine"
     task = whole(typing(text))
-    units = sessions.timeline(task, screens(task), 1, codec, ["Type it.", "It is there, so the task is done."])
+    units = timeline(task, screens(task), 1, codec, ["Type it.", "It is there, so the task is done."])
     typed = [unit for unit in units if isinstance(unit.reply.action, TypeText)]
     assert len(typed) > 1 and "".join(unit.reply.action.text for unit in typed) == text
     assert [unit.reply.thought for unit in typed] == ["Type it.", *[sessions.REST] * (len(typed) - 1)]
-    bare = sessions.timeline(task, screens(task), 1, codec)
+    bare = timeline(task, screens(task), 1, codec)
     assert [unit.reply.action for unit in bare] == [unit.reply.action for unit in units]
 
 
@@ -141,14 +213,14 @@ def folder(tmp_path, monkeypatch, codec):
         image.save(out / "screens" / name.replace(".png", ".webp"), lossless=True)
         rows.append({"name": name, "size": image.size, "pixels": str(number), "test screen": 0.1})
     sessions.save_rows(out / "screens.jsonl", rows)
-    for task in tasks:
-        clip(speech / "clips" / f"{task['id']}.wav", 1)
-    sessions.save_rows(tmp_path / "chosen.jsonl", [{"id": task["id"]} for task in tasks])
+    for name in [task["id"] + suffix for task in tasks for suffix in ("", "-zh")]:
+        clip(speech / "clips" / f"{name}.wav", 1)
 
-    def write(name="list", count=9, apart=(), said=None, words=WORDS, noise=None, **limits):
+    def write(name="list", count=9, apart=(), said=None, words=WORDS, noise=None, suffix="", text="Open it", **limits):
+        sessions.save_rows(tmp_path / "chosen.jsonl", [{"id": task["id"], "text": text} for task in tasks])
         voice = [{"name": "Voice", "version": "1", "license": "MIT", "item": "a"}]
         sessions.save_rows(speech / "clips.jsonl", [
-            {"id": task["id"], "lang": "en", "split": "train", "intended": "Open it", "words": words, "noise": noise, "sources": voice} for task in tasks
+            ({"id": task["id"] + suffix, "task": task["id"]} if suffix else {"id": task["id"]}) | {"lang": "en", "split": "train", "intended": "Open it", "words": words, "noise": noise, "sources": voice} for task in tasks
         ])
         counts = sessions.write(tmp_path, out, tmp_path / "chosen.jsonl", [speech], name, codec, count, list(apart), said, 56, jobs=1, **limits)
         return out / f"{name}.jsonl", counts
@@ -173,6 +245,19 @@ def test_talk_after_the_request_does_not_hold_up_the_first_action(folder):
     first = [next(k for k, unit in enumerate(session.units) if unit.reply.action) for session in made.values()]
     assert first == [int(session.info["words"][1]["end"]) for session in made.values()]
     assert [word["text"] for word in made["one"].info["words"]] == ["Open", "it", "Later."]
+
+
+def test_a_task_can_have_another_session_with_another_request(folder):
+    path, _ = folder()
+    again, _ = folder("again", suffix="-zh")
+    for a, b in zip(read(path), read(again), strict=True):
+        assert (b.id, b.audio, b.sources[0]) == (f"{a.id}-zh", f"audio/{a.id}-zh.wav", a.sources[0])
+        assert [unit.reply.action for unit in a.units if unit.reply.action] == [unit.reply.action for unit in b.units if unit.reply.action]
+
+
+def test_the_model_that_worded_a_request_is_a_source(folder):
+    for text, writer in (("Open it", []), ("\u6253\u5f00\u5b83", [sessions.WRITER])):
+        assert all(list(session.sources[2:]) == writer for session in read(folder(text=text)[0]))
 
 
 def test_a_clip_with_noise_of_its_own_is_left_out(folder):
@@ -274,7 +359,7 @@ def test_the_ring_is_drawn_around_the_place():
 ])
 def test_personal_details(text, answer, want, monkeypatch):
     monkeypatch.setattr(open_model, "ask", lambda *_, **__: [dict.fromkeys((*personal.KINDS, "names"), []) | answer])
-    assert personal.details("", {"goal": text, "typed": []}) == want
+    assert personal.details("", {"goal": text, "typed": []}, 0) == want
 
 
 def test_an_answer_that_breaks_off_is_left_out(monkeypatch):
