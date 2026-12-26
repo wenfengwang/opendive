@@ -138,12 +138,9 @@ def in_series(rows: Sequence[Row], worlds: Path, count: int, rng: random.Random)
 
 
 def wanted(row: Row, worlds: Path) -> list[Row]:
-    """The task as it is after each line of the user, the request included. If a line leaves alone what is done, only what it was written for may stay."""
-    w, parts = world(worlds / row["contents"])[0], [row]
-    for number, line in enumerate(row.get("lines", ()), 1):
-        stays = [parts[-1]["changes"][i] for i in line["when"]["done"]] if line.get("stays") else []
-        parts.append(then(row, number) | {"spare": merged(w, stays)})
-    return parts
+    """The task as it is after each line of the user, the request included."""
+    w = world(worlds / row["contents"])[0]
+    return [then(w, row, number) for number in range(len(row.get("lines", ())) + 1)]
 
 
 def made_task(row: Row, worlds: Path, any_route: bool) -> Task:
@@ -203,7 +200,7 @@ def misplaced(row: Row, worlds: Path, log: Episode) -> list[str]:
         if line["kind"] not in TAKING_BACK:
             continue
         said, kept = [word for word in words if word["line"] == str(number + 1)], [*map(what, line["changes"])]
-        for i, change in enumerate(then(row, number - 1)["changes"]):
+        for i, change in enumerate(then(w, row, number - 1)["changes"]):
             if OPERATIONS[change["op"]].look or what(change) in kept:
                 continue
             for at in (said[0]["t"], said[-1]["end"]):
