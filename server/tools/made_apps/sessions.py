@@ -2,7 +2,8 @@
 
 The applications have no time of their own, so all times are set by rule. The shares are close to what was measured in sessions recorded on desktops:
 - The first action goes out in the unit in which the request ends, and each later one in the unit in which the screen shows what the one before has done. Some come one
-  to three units late, and what happens in between is not learned.
+  to three units late, and what happens in between is not learned. A step that goes wrong is not learned either.
+- One of eight users falls silent for some seconds in the middle of a sentence. Waiting is learned there, but not where what was said so far may be all of the first thing.
 - A result takes one unit, sometimes two, and typing takes a second more for every 30 characters. The changed screen arrives with the result or one unit later. When the
   computer is slow, the pictures with a sign that turns come first.
 - If nothing changes on the screen, the next action follows after one to three units.
@@ -11,10 +12,14 @@ The applications have no time of their own, so all times are set by rule. The sh
 
 import hashlib
 import json
+import math
 import random
+import re
+import wave
 from collections import Counter, defaultdict
 from collections.abc import Iterator
 from concurrent.futures import ProcessPoolExecutor
+from dataclasses import replace
 from functools import partial
 from pathlib import Path
 from typing import Any
@@ -24,7 +29,7 @@ from desktop_sessions.convert import save_screen
 from PIL import Image
 from public_data.sessions import end_of_request, recording, start_of_clip
 from sd_server.native.format import Action, Click, Drag, Hover, Press, Reply, Result, Scroll, Status, TypeText
-from sd_server.native.session_file import Session, Source, StoredUnit, write
+from sd_server.native.session_file import SAMPLE_RATE, Session, Source, StoredUnit, write
 
 from .model import READER, WRITER
 from .steps import USABLE, last
@@ -38,6 +43,15 @@ UNCHANGED = (1, 2, 3), (0.2, 0.6, 0.2)
 LITTLE = 0.002
 AFTER, LONG_AFTER, LONG = (3, 6), (11, 13), 0.1
 BEFORE = 0, 0, 1, 1, 2
+PAUSED, SILENT, SEAM, HEARD = 0.12, (1.5, 4.5), 0.12, 0.2
+# After these words, everybody can hear that more has to come.
+UNFINISHED = {
+    "en": re.compile(r"\b(the|a|an|my|to|of|from|for|with|into|named|called)$", re.I),
+    "zh": re.compile(r"(把|将|改成|改为|设为|设成|换成|调到|命名为|标为|移到|拖到|加到|放到|搜索|帮我|我要|我想)$"),
+}
+NEXT = {"en": re.compile(r"and|then|also|plus|after|next", re.I), "zh": re.compile(r"再|然|接|并|还|另|顺|同|最")}
+POLITE = {"en": re.compile(r"(please|thanks?|you|for|me|now|okay|right|uh|um|er|just|so|much| )*", re.I), "zh": re.compile(r"(谢|了|吧|啊|呢|嗯|呃|好|吗|的|哦|行|不|可|以|一|下)*")}
+FOR_GOOD = re.compile(r"\b(delet|remov|eras|discard|empt|clear|purg|send|sent|submit|pay|paid|publish|invit|shar)|删|移除|清空|发送|提交|付款|支付|已付|发布|邀请|分享|公开|转账|注销", re.I)
 
 
 def action(line: Row) -> Action:
@@ -64,13 +78,50 @@ def share(one: Path, other: Path) -> float:
         return float((np.asarray(a.convert("RGB")) != np.asarray(b.convert("RGB"))).any(axis=2).mean())
 
 
-def timeline(task: Row, spoken: float, little: bool, rng: random.Random) -> list[StoredUnit]:
-    """`spoken` is when the request ends, and `little` says that the last input changes hardly anything on the screen."""
+def may_be_all(clip: Row, several: bool) -> float:
+    """From when on what the user has said may already be a whole request: after the first of several things, or when only politeness is left."""
+    words, lang = [word for word in clip["words"] if word["role"] == "request"], clip["lang"]
+    text, at, broken = clip["intended"].casefold(), 0, []
+    for word in words:
+        found = text.find(word["text"].casefold(), at, at + len(word["text"]) + 3)
+        at = found + len(word["text"]) if found >= 0 else at
+        broken.append(found >= 0 and text[at : at + 1] in (*".,;!?，。；！？、",))
+    for number in range(1, len(words)):
+        rest = ("" if lang == "zh" else " ").join(word["text"] for word in words[number:])
+        if several and number > 2 and (broken[number - 1] or NEXT[lang].fullmatch(words[number]["text"])) or POLITE[lang].fullmatch(rest):
+            return words[number - 1]["end"]
+    return words[-1]["end"]
+
+
+def silence(clip: Row, sound: Path, before: float, rng: random.Random) -> tuple[float, float, int] | None:
+    """Where the user can fall silent although more has to come: the quietest moment between two words of which the first needs another one, for how long, and the number of the word after it."""
+    with wave.open(str(sound), "rb") as file:
+        speech = np.frombuffer(file.readframes(file.getnframes()), "<i2").astype(float)
+    words, step = [word for word in clip["words"] if word["role"] != "other"], SAMPLE_RATE // 100
+    loud = np.sqrt(np.square(speech[: len(speech) // step * step].reshape(-1, step)).mean(1))
+    usual, places, said = np.sqrt(np.square(loud[loud > loud.max() / 20]).mean()), [], ""
+    for number, (word, after) in enumerate(zip(words, words[1:]), 1):
+        said += ("" if clip["lang"] == "zh" else " ") + word["text"]
+        if word["role"] == after["role"] == "request" and after["t"] <= before and UNFINISHED[clip["lang"]].search(said):
+            first, last = int((word["end"] - 0.02) * 100), int((after["t"] + 0.02) * 100) + 1
+            moment = first + int(np.argmin(loud[first:last]))
+            if loud[moment] < SEAM * usual:
+                places.append((moment / 100 + 0.005, round(rng.uniform(*SILENT), 1), number))
+    return rng.choice(places) if places else None
+
+
+def gaps(words: list[Row], spoken: float) -> list[float]:
+    """How long the user says nothing after each word, up to the end of the request."""
+    return [after["t"] - word["end"] if after["t"] < spoken else 0 for word, after in zip(words, words[1:])] or [0]
+
+
+def timeline(task: Row, spoken: float, little: bool, rng: random.Random, late: bool = True) -> list[StoredUnit]:
+    """`spoken` is when the request ends, and `little` says that the last input changes hardly anything on the screen. Without `late`, every action comes at once."""
     units: dict[int, Row] = defaultdict(dict)
     at, shots, log = int(spoken), task["shots"], task["log"]
 
-    def late(chance: float) -> int:
-        wait = rng.randint(*LATE) if rng.random() < chance else 0
+    def waited(chance: float) -> int:
+        wait = rng.randint(*LATE) if late and rng.random() < chance else 0
         for unit in range(at, at + wait):
             units[unit]["learn"] = False
         return wait
@@ -80,10 +131,12 @@ def timeline(task: Row, spoken: float, little: bool, rng: random.Random) -> list
     first = first[-1 - len(changes):]
     for unit, picture in zip((0, *changes), first):
         units[unit]["screen"] = picture
-    at += late(FIRST_LATE)
+    at += waited(FIRST_LATE)
     for number, (line, old, new) in enumerate(zip(log, shots, shots[1:]), 1):
-        info = {key: line[key] for key in ("box", "to", "label", "slip") if line.get(key)}
-        units[at] |= {"reply": Reply(action=action(line)), "info": info, "learn": line.get("slip") != "missed"}
+        info = {name: line[key] for name, key in (("box", "box"), ("to", "to"), ("target", "label"), ("slip", "slip")) if line.get(key)}
+        if line.get("saved") and FOR_GOOD.search(" ".join((line.get("label", ""), *task["asked"]))):
+            info["mark"] = {"undo": False}
+        units[at] |= {"reply": Reply(action=action(line)), "info": info, "learn": "slip" not in line}
         at += (2 if rng.random() < SLOW_RESULT else 1) + len(line.get("text", "")) // TYPED_PER_SECOND
         units[at]["result"] = Result("succeeded")
         for picture in line.get("busy", ()):
@@ -95,7 +148,7 @@ def timeline(task: Row, spoken: float, little: bool, rng: random.Random) -> list
         else:
             at += rng.choices(*UNCHANGED)[0]
         if number < len(log):
-            at += late(NEXT_LATE)
+            at += waited(NEXT_LATE)
         elif new != old and little:
             at += rng.randint(0, 2)
     units[at]["reply"] = Reply(action=Status("finish"))
@@ -113,27 +166,34 @@ def sources(design: Row, task: str, icons: Row, runtime: str, clip: Row) -> tupl
     )))
 
 
-def build(job: tuple[Path, Row, Row, Path], out: Path, icons: Path, runtime: str, name: str, seed: int) -> Session:
+def build(job: tuple[Path, Row, Row, Path], out: Path, icons: Path, runtime: str, name: str, seed: int, late: bool) -> Session:
     app, task, clip, sound = job
     design = json.loads((app / "design.json").read_text(encoding="utf-8"))
     rng, shots = random.Random(f"{seed}/{name}/{task['id']}"), [app / "play" / "frames" / f"{shot}.png" for shot in task["shots"]]
-    wait = start_of_clip(clip["words"], rng)
-    units, names = timeline(task, wait + end_of_request(clip["words"]), share(*shots[-2:]) < LITTLE, rng), {}
+    wait, whole, spoken = start_of_clip(clip["words"], rng), may_be_all(clip, len(task["goals"]) > 1), end_of_request(clip["words"])
+    words = [word for word in clip["words"] if word["role"] != "other"]
+    moment, longer, number = (rng.random() < PAUSED and max(gaps(words, spoken)) < 1 and silence(clip, sound, whole, rng)) or (0, 0, 0)
+    words = [{"t": round(word["t"] + wait + by, 3), "end": round(word["end"] + wait + by, 3), "text": word["text"]} for place, word in enumerate(words) for by in [longer if place >= number else 0]]
+    whole, spoken = whole + wait + longer, spoken + wait + longer
+    units, names, quiet = timeline(task, spoken, share(*shots[-2:]) < LITTLE, rng, late), {}, gaps(words, spoken)
+    for word, gap in zip(words, quiet):
+        for end in range(math.ceil(word["end"] + HEARD), math.ceil(word["end"] + gap)):
+            if word["end"] > whole - 0.01:
+                units[end - 1] = replace(units[end - 1], learn=False)
     for unit in units:
         if unit.screen and unit.screen not in names:
             with Image.open(app / "play" / "frames" / f"{unit.screen}.png") as picture:
                 names[unit.screen] = save_screen(picture.convert("RGB"), out)
     units = [StoredUnit(unit.screen and names[unit.screen], unit.result, unit.reply, unit.info, unit.learn) for unit in units]
     audio = out / "audio" / f"{name}-{task['id']}.wav"
-    audio.write_bytes(recording(sound, wait, len(units), rng.getrandbits(32)))
+    audio.write_bytes(recording(sound, wait, len(units), rng.getrandbits(32), (moment, longer)))
     return Session(
         id=f"{name}-{task['id']}", split=clip["split"], audio=f"audio/{audio.name}", units=tuple(units),
         sources=sources(design, task["id"], json.loads((icons / f"{design['icons']}.json").read_text(encoding="utf-8"))["source"], runtime, clip),
         info={
             "language": clip["lang"], "request": clip["intended"], "timing": "set by rule, not recorded", "pointer": False, "app": design["id"], "app language": design["language"], "task": task["id"], "asked": task["asked"],
-            "goals": [goal for goal, _ in task["goals"]], "inputs": task["inputs"], "look": design["look"], "pixels": design["screen"][:2],
-            "words": [{"t": round(word["t"] + wait, 3), "end": round(word["end"] + wait, 3), "text": word["text"]} for word in clip["words"] if word["role"] != "other"],
-        },
+            "goals": [goal for goal, _ in task["goals"]], "inputs": task["inputs"], "look": design["look"], "pixels": design["screen"][:2], "words": words,
+        } | ({"pause": {"seconds": round(max(quiet), 1), "before word": quiet.index(max(quiet)) + 1}} if max(quiet) >= 1 else {}),
     )
 
 
@@ -180,11 +240,11 @@ def version() -> str:
     return hashlib.sha256(b"".join((HERE / name).read_bytes() for name in ("runtime.js", "shell.html"))).hexdigest()[:12]
 
 
-def build_all(root: Path, speech: list[Path], icons: Path, out: Path, name: str, seed: int, at_once: int) -> Counter:
+def build_all(root: Path, speech: list[Path], icons: Path, out: Path, name: str, seed: int, at_once: int, late: bool = True) -> Counter:
     for each in ("audio", "screens"):
         (out / each).mkdir(parents=True, exist_ok=True)
     todo = [*jobs(root, speech)]
     with ProcessPoolExecutor(at_once) as pool:
-        sessions = [*pool.map(partial(build, out=out, icons=icons, runtime=version(), name=name, seed=seed), todo, chunksize=8)]
+        sessions = [*pool.map(partial(build, out=out, icons=icons, runtime=version(), name=name, seed=seed, late=late), todo, chunksize=8)]
     write(out / f"{name}.jsonl", sessions)
     return Counter(session.split for session in sessions)

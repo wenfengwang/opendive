@@ -124,11 +124,17 @@ const Hand = (() => {
     }
     return false;
   }
-  function beside(b, seed) {
-    const away = [6, 10, 14], out = [], [l, t] = pixel([b[0], b[1]]), [r, d] = pixel([b[2], b[3]]);
-    for (const by of away) out.push([(l + r) / 2, t - by], [(l + r) / 2, d + by], [l - by, (t + d) / 2], [r + by, (t + d) / 2]);
-    const free = out.filter(([x, y]) => x > 2 && y > 2 && x < innerWidth - 2 && y < innerHeight - 2).map(([x, y]) => grid(x, y));
-    return free.length ? { grid: free[seed % free.length], at: pixel(free[seed % free.length]) } : null;
+  const close = ([x, y], b) => Math.hypot(Math.max(b[0] - x, 0, x - b[2]), Math.max(b[1] - y, 0, y - b[3])) < 60;
+  function idle(b, seed) {
+    const out = [];
+    for (const el of root.querySelectorAll('*')) {
+      if (el.children.length || !el.textContent.trim() || el.matches('option')) continue;
+      const v = clipped(el);
+      if (v.right - v.left < 8 || v.bottom - v.top < 8) continue;
+      const g = grid((v.left + v.right) / 2, (v.top + v.bottom) / 2), at = pixel(g);
+      if (document.elementFromPoint(...at) === el && !owner('click', el) && !close(g, b)) out.push({ kind: 'click', grid: g, at, box: box(v), label: label(el) });
+    }
+    return out.map((what, i) => [(i + 1) * (seed + 7) % 101, what]).sort((a, b) => a[0] - b[0]).slice(0, 5).map(([, what]) => what);
   }
-  return { screen, next, visible, far, spot, beside, grid, pixel };
+  return { screen, next, visible, far, spot, close, idle, grid, pixel };
 })();

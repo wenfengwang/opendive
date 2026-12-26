@@ -250,14 +250,19 @@ def start_of_clip(words: list[dict], rng: random.Random) -> float:
             return round(wait, 3)
 
 
-def recording(clip: Path, wait: float, seconds: int, seed: int) -> bytes:
-    """The clip in a quiet room that lasts from the first to the last unit."""
+def recording(clip: Path, wait: float, seconds: int, seed: int, pause: tuple[float, float] = (0, 0)) -> bytes:
+    """The clip in a quiet room that lasts from the first to the last unit. `pause` is a moment of the clip and for how many seconds more the user says nothing then."""
     with wave.open(str(clip), "rb") as file:
         speech = np.frombuffer(file.readframes(file.getnframes()), "<i2")
     quiet = np.random.default_rng(seed).normal(0, 32767 * 10 ** (QUIET_ROOM_DBFS / 20), seconds * SAMPLE_RATE)
     sound, start = quiet.round().astype("<i2"), round(wait * SAMPLE_RATE)
-    speech = speech[: len(sound) - start]
-    sound[start : start + len(speech)] = speech
+    cut, longer = (round(value * SAMPLE_RATE) for value in pause)
+    if longer:
+        fade = np.linspace(1, 0, 80)
+        speech = np.concatenate([speech[: cut - 80], speech[cut - 80 : cut] * fade, speech[cut : cut + 80] * fade[::-1], speech[cut + 80 :]]).astype("<i2")
+    for begin, part in ((start, speech[:cut]), (start + cut + longer, speech[cut:])):
+        part = part[: len(sound) - begin]
+        sound[begin : begin + len(part)] = part
     packed = io.BytesIO()
     with wave.open(packed, "wb") as file:
         file.setparams((1, 2, SAMPLE_RATE, 0, "NONE", ""))

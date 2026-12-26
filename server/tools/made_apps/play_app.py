@@ -19,7 +19,9 @@ CASES = 40
 # The share of the tasks with up to so many inputs, and how often one, two or three things are asked for at once.
 LENGTHS = [(1, 0.15), (3, 0.35), (8, 0.40), (99, 0.10)]
 SIZES = {0: (1, 0, 0), 1: (6, 1, 0), 2: (5, 4, 1), 3: (1, 4, 5)}
-NEAR, SLIPS = 0.3, 0.1
+NEAR = 0.3
+# How many tasks have a step that goes wrong, how many of those steps open or select something else instead of doing nothing, and how many come first.
+SLIPS, ASTRAY, AT_FIRST, STRAYS = 0.27, 0.75, 0.7, 30
 FAR, LOOKED = 0.25, 60
 BUSY = 0.12
 VIEWS = 3
@@ -145,9 +147,33 @@ class Player:
     def way(self, wanted: dict, steps: list) -> list[dict] | None:
         return self.call("(wanted, steps) => Plan.reach(app, RT.get(), wanted, steps)", wanted, steps)
 
+    def stray(self, slip: str, right: dict, plan: list[dict], wanted: dict, shown: str) -> tuple[dict, str] | None:
+        """Does something that does not help, far from the right place: it opens or selects another thing ("astray") or does nothing ("idle"). Things like the right one are tried first in half of the cases."""
+        saved, box = self.js("RT.get()"), right.get("box", [-999] * 4)
+        if slip == "idle":
+            options = self.call("(box, seed) => Hand.idle(box, seed)", box, self.rng.randrange(1000))
+        else:
+            planned, verb = {(step["op"], step.get("call")) for step in plan}, plan[0].get("call", "").split("(")[0]
+            steps = [step for _, step in self.call(ELSEWHERE, saved) if (step["op"], step["call"]) not in planned]
+            self.rng.shuffle(steps)
+            alike, seen = self.rng.random() < 0.5, Counter()
+            for step in steps:
+                name = step["call"].split("(")[0]
+                step["rank"] = (not (alike and name == verb), seen[name])
+                seen[name] += 1
+            options = self.call("(steps, box) => steps.map(step => Hand.visible(step) && Hand.next(step, pieces)).filter(what => what && what.last && !Hand.close(what.grid, box))", sorted(steps, key=lambda step: step["rank"])[:STRAYS], box)
+        for what in options:
+            self.act(what)
+            now, picture = self.js("RT.get()"), self.picture()
+            if now["data"] == saved["data"] and (picture != shown) == (slip == "astray") and not self.js("RT.errors.length") and not self.call("wanted => Plan.met(RT.get(), wanted)", wanted):
+                return what, picture
+            self.set(saved)
+        return None
+
     def play(self, wanted: dict, steps: list, plan: list[dict], slip: str | None) -> dict:
         """The way from the screen that is open to what is wanted, with a picture after every input. When something else happens, it is planned anew."""
-        shots, log, plans, clicks, pointed = [self.picture()], [], 1, 0, False
+        shots, log, plans, pointed = [self.picture()], [], 1, False
+        wrong_at = 0 if self.rng.random() < AT_FIRST else self.rng.randrange(1, max(2, len(plan)))
         while not self.call("wanted => Plan.met(RT.get(), wanted)", wanted):
             if len(log) >= MOST_INPUTS:
                 return {"problem": "too long"}
@@ -163,33 +189,19 @@ class Player:
                 what = {"kind": "move", "grid": what["grid"], "at": what["at"], "box": what["box"]}
             pointed = pointed or what["kind"] in ("click", "drag", "move")
             line = {key: value for key, value in what.items() if key not in ("at", "start", "last", "over")}
-            wrong = None
-            if slip and what["kind"] == "click":
-                clicks += 1
-                if self.rng.random() < 0.4 or len(plan) == 1:
-                    if slip == "ignored":
-                        log.append(line | {"slip": "ignored"})
-                        shots.append(shots[-1])
-                        slip = None
-                        continue
-                    wrong = self.call("(box, seed) => Hand.beside(box, seed)", what["box"], self.rng.randrange(1000))
-            if wrong:
-                saved = self.js("RT.get()")
-                self.act(what | wrong)
-                slip = None
-                if self.call("(data, wanted) => JSON.stringify(RT.get().data) !== JSON.stringify(data) || Plan.met(RT.get(), wanted)", saved["data"], wanted) or self.js("RT.errors.length"):
-                    self.set(saved)
+            if slip and len(log) >= wrong_at:
+                wrong, slip = self.stray(slip, what, plan, wanted, shots[-1]), None
+                if wrong:
+                    log.append({key: value for key, value in wrong[0].items() if key not in ("at", "start", "last", "over")} | {"slip": "astray" if wrong[1] != shots[-1] else "idle"})
+                    shots.append(wrong[1])
+                    pointed, plan = True, None
                     continue
-                log.append(line | {"grid": wrong["grid"], "slip": "missed"})
-                shots.append(self.picture())
-                plan = None
-                continue
-            waiting = self.busy() if what["kind"] in ("click", "press") and self.rng.random() < BUSY else []
+            waiting, saved = self.busy() if what["kind"] in ("click", "press") and self.rng.random() < BUSY else [], self.js("RT.get().data")
             self.act(what)
             if errors := self.js("RT.errors"):
                 return {"problem": f"error: {errors[0]}", "log": log}
             shots.append(self.picture())
-            log.append(line | ({"busy": waiting} if waiting and shots[-1] != shots[-2] else {}))
+            log.append(line | ({"busy": waiting} if waiting and shots[-1] != shots[-2] else {}) | ({"saved": True} if self.js("RT.get().data") != saved else {}))
             if what.get("last"):
                 plan = plan[1:]
         return {"log": log, "shots": shots, "plans": plans}
@@ -270,7 +282,7 @@ def main() -> None:
             if left[group(length)] <= 0:
                 lost["enough of this length"] += 1
                 continue
-            slip, screen = rng.choice(("missed", "ignored")) if rng.random() < SLIPS else None, player.js("Probe.words()")
+            slip, screen = ("astray" if rng.random() < ASTRAY else "idle") if rng.random() < SLIPS else None, player.js("Probe.words()")
             hidden = not player.call("step => Hand.visible(step)", plan[-1])
             run = player.play(made["wanted"], made["steps"], plan, slip)
             played += 1

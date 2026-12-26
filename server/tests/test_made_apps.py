@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 from PIL import Image
 from sd_server.native.format import Click, Hover, Scroll, Status, TypeText
-from sd_server.native.session_file import read
+from sd_server.native.session_file import read, read_audio
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "tools"))
 
@@ -143,8 +143,8 @@ def test_work_goes_from_step_to_step_and_leaves_alone_what_fails(tmp_path, capsy
 TASK = {
     "id": "a0001-001", "goals": [["mark", {"id": "b1"}]], "asked": ['"Milk" is done.'], "inputs": 5, "before": ["w"], "after": ["z"], "shots": ["a", "a", "b", "b", "c", "c", "d"],
     "log": [
-        {"kind": "move", "grid": [500, 500]}, {"kind": "scroll", "axis": "y", "ticks": -3, "grid": [500, 500]}, {"kind": "click", "grid": [10, 20], "box": [0, 10, 20, 30], "slip": "ignored"},
-        {"kind": "click", "grid": [10, 20], "box": [0, 10, 20, 30], "busy": ["x", "y"]}, {"kind": "click", "grid": [30, 40], "slip": "missed"}, {"kind": "type", "text": "Milk"},
+        {"kind": "move", "grid": [500, 500]}, {"kind": "scroll", "axis": "y", "ticks": -3, "grid": [500, 500]}, {"kind": "click", "grid": [700, 800], "box": [690, 790, 710, 810], "slip": "idle"},
+        {"kind": "click", "grid": [10, 20], "box": [0, 10, 20, 30], "busy": ["x", "y"]}, {"kind": "click", "grid": [30, 40], "slip": "astray"}, {"kind": "type", "text": "Milk"},
     ],
 }
 
@@ -167,7 +167,53 @@ def test_a_timeline_keeps_the_rules(seed):
     for (number, _), (after, _) in zip(did, did[1:]):
         waited = [unit for unit in units[number + 1 : after] if not unit.learn]
         assert len(waited) in (0, 1, 2, 3)
-    assert [unit.learn for unit in units if unit.info.get("slip") == "missed"] == [False]
+    assert [unit.learn for unit in units if unit.info.get("slip")] == [False, False]
+    on_time = sessions.timeline(TASK, 3.4, little=False, rng=random.Random(seed), late=False)
+    assert sum(not unit.learn for unit in on_time) == 2 and on_time[3].reply.action == Hover((500, 500))
+
+
+def test_what_cannot_be_taken_back_has_a_mark():
+    def marks(label, asked):
+        log = [{"kind": "click", "grid": [10, 20], "label": label, "saved": saved} for saved in (False, True)]
+        units = sessions.timeline(TASK | {"log": log, "shots": ["a", "b", "c"], "asked": [asked]}, 3.4, little=False, rng=random.Random(0))
+        return [unit.info.get("mark") for unit in units if unit.info]
+
+    assert marks("Delete", "") == marks("OK", '"Milk" has been removed.') == marks("好", "已发送给李娜") == [None, {"undo": False}]
+    assert marks("Rename", "It is called Milk.") == [None, None]
+
+
+def clip_of(text, words, lang="en"):
+    """Every word takes 0.3 seconds, and 0.1 seconds later comes the next one."""
+    return {"lang": lang, "intended": text, "words": [{"t": round(0.4 * i, 3), "end": round(0.4 * i + 0.3, 3), "text": word, "role": "request"} for i, word in enumerate(words)]}
+
+
+def test_when_what_was_said_may_be_all():
+    both = clip_of("Sort by price, and open the first one.", ["Sort", "by", "price", "and", "open", "the", "first", "one"])
+    assert sessions.may_be_all(both, several=True) == both["words"][2]["end"]
+    assert sessions.may_be_all(both, several=False) == both["words"][-1]["end"]
+    kind = clip_of("Delete the first one for me, please.", ["Delete", "the", "first", "one", "for", "me", "please"])
+    assert sessions.may_be_all(kind, several=False) == kind["words"][3]["end"]
+    assert sessions.may_be_all(clip_of("把牛奶删掉然后存盘", "把牛奶删掉然后存盘", "zh"), several=True) == pytest.approx(0.4 * 4 + 0.3)
+    assert sessions.may_be_all(clip_of("把牛奶删了吧，谢谢", "把牛奶删了吧谢谢", "zh"), several=False) == pytest.approx(0.4 * 3 + 0.3)
+
+
+def spoken_clip(path, words):
+    sound = np.random.default_rng(0).normal(0, 3000, round((words[-1]["end"] + 0.1) * 16_000))
+    for word, after in zip(words, [*words[1:], {"t": len(sound) / 16_000}]):
+        sound[round(word["end"] * 16_000) : round(after["t"] * 16_000)] = 0
+    with wave.open(str(path), "wb") as file:
+        file.setparams((1, 2, 16_000, 0, "NONE", ""))
+        file.writeframes(sound.astype("<i2").tobytes())
+
+
+def test_somebody_stops_where_more_has_to_come(tmp_path):
+    said = clip_of("Rename the list to Food", ["Rename", "the", "list", "to", "Food"])
+    spoken_clip(tmp_path / "a.wav", said["words"])
+    found = {sessions.silence(said, tmp_path / "a.wav", 9, random.Random(seed))[::2] for seed in range(20)}
+    assert {number for _, number in found} == {2, 4}
+    assert all(said["words"][number - 1]["end"] <= moment <= said["words"][number]["t"] for moment, number in found)
+    assert {sessions.silence(said, tmp_path / "a.wav", 1.0, random.Random(seed))[2] for seed in range(20)} == {2}
+    assert sessions.silence(clip_of("Sort them", ["Sort", "them"]), tmp_path / "a.wav", 9, random.Random(0)) is None
 
 
 def test_a_little_change_may_be_noticed_later():
@@ -185,7 +231,7 @@ def test_only_recordings_that_were_understood_are_used(tmp_path):
     assert sessions.good(tmp_path) == {"a0001-001", "a0001-004"}
 
 
-def test_sessions_are_built_from_played_tasks_and_speech(tmp_path):
+def test_sessions_are_built_from_played_tasks_and_speech(tmp_path, monkeypatch):
     app, icons, speech, out = tmp_path / "apps" / "a0001", tmp_path / "icons", tmp_path / "speech", tmp_path / "out"
     (app / "play" / "frames").mkdir(parents=True)
     icons.mkdir()
@@ -214,6 +260,21 @@ def test_sessions_are_built_from_played_tasks_and_speech(tmp_path):
     assert session.info["words"][0]["text"] == "Tick off the milk"
     assert {source.name for source in session.sources} >= {"Qwen/Qwen3.6-35B-A3B-FP8", "set", "voice"}
     assert all((out / unit.screen).exists() for unit in session.units if unit.screen)
+    assert "pause" not in session.info
+
+    said = clip_of("Tick off the milk.", ["Tick", "off", "the", "milk"])
+    spoken_clip(speech / "clips" / f"{name}.wav", said["words"])
+    (speech / "clips.jsonl").write_text(json.dumps({**json.loads((speech / "clips.jsonl").read_text()), **said}) + "\n")
+    monkeypatch.setattr(sessions, "PAUSED", 1)
+    sessions.build_all(tmp_path / "apps", [speech], icons, out, "paused", seed=1, at_once=1, late=False)
+    [session] = read(out / "paused.jsonl")
+    pause, words = session.info["pause"], session.info["words"]
+    assert pause["before word"] == 3 and words[3]["t"] - words[2]["end"] == pytest.approx(pause["seconds"], abs=0.1) and pause["seconds"] >= 1.5
+    first = next(number for number, unit in enumerate(session.units) if unit.reply.action)
+    assert first == int(words[-1]["end"]) and all(unit.learn for unit in session.units[: first + 1])
+    sound = np.concatenate([*read_audio(session, out)])
+    between = sound[round((words[2]["end"] + 0.1) * 16_000) : round((words[3]["t"] - 0.1) * 16_000)]
+    assert len(sound) == len(session.units) * 16_000 and 0 < np.abs(between).max() < 200
 
 
 class Fake:

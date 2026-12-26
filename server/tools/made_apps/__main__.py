@@ -67,7 +67,7 @@ def requests(args: argparse.Namespace) -> None:
 def sessions(args: argparse.Namespace) -> None:
     from .sessions import build_all
 
-    print(dict(build_all(args.root, args.speech, args.icons, args.out, args.name, args.seed, args.at_once)))
+    print(dict(build_all(args.root, args.speech, args.icons, args.out, args.name, args.seed, args.at_once, not args.on_time)))
 
 
 def main() -> None:
@@ -123,6 +123,7 @@ def main() -> None:
     p.add_argument("out", type=Path)
     p.add_argument("--speech", type=Path, nargs="+", required=True, help="folders from voices.speak")
     p.add_argument("--name", required=True, help="name of the list, which is also the first part of the ids")
+    p.add_argument("--on-time", action="store_true", help="no action comes late, for lists that another program makes late in places")
     p.add_argument("--seed", type=int, default=SEED)
     p.add_argument("--at-once", type=int, default=16)
     p.set_defaults(run=sessions)
