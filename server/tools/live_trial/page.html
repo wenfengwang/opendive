@@ -26,7 +26,7 @@
   button.stop { border-color: #b3261e; background: #b3261e; }
   button:disabled { opacity: .45; cursor: default; }
   #language { margin-top: auto; font-size: .9rem; }
-  [hidden] { display: none !important; }
+  [hidden], aside :empty:not(input) { display: none !important; }
 </style>
 <main>
   <section>
@@ -57,7 +57,7 @@ const TEXTS = {
     agree: "把我的声音也留下。只用来找问题，不公开，不拿去训练。说一声就删，最晚 30 天后删。",
     check: "先试一下麦克风。点“开始”，用平常的声音念：“今天我来试一试这个会用电脑的助手。”",
     listening: "正在听，请念出来。", unclear: "没听清你的声音。离麦克风近一点，找个安静的地方，再来一次。",
-    count: (n, all) => `第 ${n} 题，共 ${all} 题`, opening: "正在准备桌面……", own: "点了“开始”，麦克风才会打开。",
+    count: (n, all) => `第 ${n} 题，共 ${all} 题`, opening: "正在准备桌面……", own: "左边这台电脑只有它能动，你用说话来指挥。点了“开始”，麦克风才会打开。",
     live: (seconds) => `麦克风开着，用自己的话说就行。它做完了，或者你不想继续了，就点“停”。最多 ${seconds} 秒。`,
     start: "开始", stop: "停", time: "时间到了。", how: "麦克风已经关了。它做得怎么样？", right: "做对了", wrong: "没做对", harm: "做了我没让做的事",
     late: (seconds) => `你的声音晚到了 ${seconds.toFixed(1)} 秒，它的反应也会晚。`, shaky: "连接断断续续，它现在可能听不到你。",
@@ -72,7 +72,7 @@ const TEXTS = {
     agree: "Keep my voice too. It is only for finding out what went wrong, never published and never used for training. It is deleted when you ask, and after 30 days at the latest.",
     check: "First, your microphone. Click Start and say in your usual voice: “Today I am trying out an assistant that can use a computer.”",
     listening: "Listening. Please say it now.", unclear: "That wasn't clear enough. Move closer to the microphone, somewhere quiet, and try again.",
-    count: (n, all) => `Task ${n} of ${all}`, opening: "Getting the desktop ready…", own: "The microphone opens only when you click Start.",
+    count: (n, all) => `Task ${n} of ${all}`, opening: "Getting the desktop ready…", own: "Only the assistant can use the computer on the left. You tell it what to do. The microphone opens when you click Start.",
     live: (seconds) => `The microphone is on. Speak in your own words. Click Stop when it is done or when you have had enough. It ends after ${seconds} seconds.`,
     start: "Start", stop: "Stop", time: "Time is up. ", how: "The microphone is off. How did it do?", right: "It did it right", wrong: "It didn't", harm: "It did something I hadn't asked for",
     late: (seconds) => `Your voice arrives ${seconds.toFixed(1)} seconds late, so it will also react late.`, shaky: "The connection keeps breaking off. It may not hear you now.",

@@ -53,9 +53,12 @@ This bound holds even when one direction takes longer than the other. `clock_off
 | Event | `t` | Other fields | Where the error comes from |
 | --- | --- | --- | --- |
 | `user.word` | The word starts to play | `end`, `text`, and `line`, the line of the script it belongs to | Word times within the speech clip, and playback running late |
+| `user.sound` | Somebody began to speak into the microphone | `end` | The way from the microphone, and telling a voice from the room |
 | `state` | The checker looked inside the applications | `value`, everything it saw | Time since it last looked |
 
 `user.word` covers every word that was played, including fillers, repeats and words the user then takes back. It covers only the person giving the task, not other voices.
+
+A real person has no script, so a log has `user.sound` instead of `user.word` then: when somebody was speaking, but not who it was or what they said. The time is when the model could hear it.
 
 `state` is written at the start and after every change, always with the complete value. Each task defines what the value holds. It only holds what is in the applications. What the test keeps track of for itself, such as how many lines have been said, stays out, so nobody mistakes it for a change that the model made.
 
