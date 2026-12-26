@@ -23,13 +23,11 @@ def model(args: argparse.Namespace) -> None:
 
     from .link import serve
 
-    if args.temperature and not args.realtime:
-        raise SystemExit("only the real-time service can draw at random")
     if args.realtime:
-        from sd_server.native.realtime import Engine, Sampling, Service
+        from sd_server.native.realtime import Engine, Service
 
         service = Service(args.weights, args.checkpoint, sessions=len(args.sockets))
-        engines = [Engine(service, args.temperature and Sampling(args.temperature)) for _ in args.sockets]
+        engines = [Engine(service) for _ in args.sockets]
     elif len(args.sockets) == 1:
         from sd_server.native.stream import load
 
@@ -43,8 +41,6 @@ def model(args: argparse.Namespace) -> None:
             if weights.exists():
                 digest.update(weights.read_bytes())
         name += f" + {digest.hexdigest()[:12]}"
-    if args.temperature:
-        name += f", temperature {args.temperature}"
     # The first steps take longer than all others.
     engine = engines[0]
     engine.start()
@@ -112,7 +108,6 @@ def main() -> None:
     p.add_argument("sockets", nargs="+", metavar="socket", help="the socket file that a run has made")
     p.add_argument("--checkpoint", type=Path, help="what training exported. Without it, the base model works untrained")
     p.add_argument("--realtime", action="store_true", help="work with the real-time service instead of the reference engine. It needs SGLang-Omni 0.3.0")
-    p.add_argument("--temperature", type=float, help="draw at random what to do and what to say, so that a task goes differently each time. For practice, never for a score")
     p.set_defaults(do=model)
 
     p = commands.add_parser("run", help="do tasks and check them. The same command goes on where it was stopped")
