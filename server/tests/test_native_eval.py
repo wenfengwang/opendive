@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
-from closed_loop.tasks import TASKS, Obs
+from closed_loop.tasks import TASKS
 from desktops.desktop import Result as Delivered
 from desktops.desktop import Screen
 from desktops.episode import lines
@@ -80,7 +80,7 @@ class Desktop:
 @pytest.fixture
 def session(tmp_path):
     desktop, log = Desktop(), eventlog.Recorder(tmp_path / "log.jsonl", episode="1", task="1", agent="scripted", err=0.01)
-    user = SimpleNamespace(quiet=lambda: Obs(desktop.state, {}))
+    user = SimpleNamespace(heard=lambda until: 1)
     yield SimpleNamespace(task=TASKS["form_send_en"], desktop=desktop, voice=Voice(), user=user, log=log, over=threading.Event())
     log.close()
 
@@ -126,8 +126,8 @@ def test_the_checker_learns_what_the_model_says(session):
 
 
 def test_finish_counts_once_the_user_has_said_everything(session):
-    seen = iter([None, Obs({"cue": 0}, {}), Obs({"cue": 1}, {})])
-    session.user.quiet, session.task = lambda: next(seen), TASKS["s3_interrupt_en"]
+    heard = iter([None, 1, 2])
+    session.user.heard, session.task = lambda until: next(heard), TASKS["s3_interrupt_en"]
     model = Scripted(*[Reply(action=FINISH)] * 5)
     assert play(model, session, {}) == "finish"
     assert len(model.sounds) == 3
