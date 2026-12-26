@@ -89,7 +89,7 @@ All this is on one RTX PRO 6000 GPU with 96 GB that did nothing else.
 | a sentence | 4 | 10 | 2,300 | 37 | 693 | 909 | 0 |
 | | 4 | 10 | 2,310 | 33 | 658 | 860 | 0 |
 
-Each of the 1,402 actions had a sentence, with 8 tokens at the median and 18 at most. The format allows 20. We didn't measure five sessions with them. In a simulation from the recorded times, 3 of 24 runs of ten minutes had a late answer.
+Each of the 1,402 actions had a sentence, with 8 tokens at the median and 18 at most. In training they had up to 20. We didn't measure five sessions with them. In a simulation from the recorded times, 3 of 24 runs of ten minutes had a late answer.
 
 With eight sessions, five of the six late answers came in the first seven seconds. All sessions had just started, and their first actions came at the same time. So start several runs a few seconds apart.
 
