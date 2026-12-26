@@ -150,12 +150,12 @@ class Ending:
 
     def __init__(self, session: Session, limits: Limits, request: Clip, settings: Settings):
         self.session, self.limit, self.wait = session, limits.actions, limits.seconds_without_action / settings.unit_seconds
-        self.since = settings.unit_at(request.end) + 1
+        self.since, self.unit_seconds = settings.unit_at(request.end) + 1, settings.unit_seconds
         self.units = self.actions = 0
         self.talking = False
 
-    def count(self, acted: bool) -> None:
-        talking = self.session.user.quiet() is None
+    def count(self, kind: str | None) -> None:
+        talking, acted = self.session.user.quiet() is None, kind == "action"
         self.units += 1
         self.actions += acted
         if acted or talking or self.talking:
@@ -211,7 +211,7 @@ def in_real_time(task: Task, limits: Limits, ask: Ask, clips: Mapping[str, Clip]
                     break
                 if kind == "action":
                     last = "silent"
-                ending.count(kind == "action")
+                ending.count(kind)
                 if ending.reason:
                     last = last if ending.reason == "silent" else ending.reason
                     break
@@ -262,7 +262,7 @@ class Watched:
             seen["kind"] = "talk" if done.reply.speech_ends else "unreadable"
         row = {"step": unit, **seen, "written": int("action" in seen), "exact": True, "wrote": done.wrote, "problem": done.problem, "late": round(time.monotonic() - end, 3)}
         self.answers.write(json.dumps(row, ensure_ascii=False) + "\n")
-        self.ending.count(seen.get("kind") == "action")
+        self.ending.count(seen.get("kind"))
         if seen.get("kind") in ("finish", "impossible") or self.ending.half_over:
             # Some users wait with what they want to add until a part is done. If that takes too long, they say it anyway.
             desktop.annotate(overdue=True)
@@ -270,13 +270,13 @@ class Watched:
 
 
 def trained(task: Task | osworld.tasks.Task | office.Task, limits: Limits, engine: Remote, clips: Mapping[str, Clip], folder: Path, agent: str, pointer: bool = False,
-            background: np.ndarray | None = None, waits: bool = False) -> dict[str, Any]:
-    """A trained model in the format and the loop that all trained models use, under the same rules as in_real_time."""
+            background: np.ndarray | None = None, ends: Callable[..., Ending] = Ending, waits: bool = False) -> dict[str, Any]:
+    """A trained model in the format and the loop that all trained models use, under the same rules as in_real_time. `ends` says when the run is over."""
     about = {}
 
     def act(session: Session) -> None:
         pictures: dict[int, Image.Image] = {}
-        ending = Ending(session, limits, clips[task.utterance], engine.settings)
+        ending = ends(session, limits, clips[task.utterance], engine.settings)
         with open(folder / "answers.jsonl", "x", encoding="utf-8") as answers:
             watched = Watched(engine, session, ending, answers, waits)
             stop = play(watched, replace(session, over=watched), pictures, limits.after)
