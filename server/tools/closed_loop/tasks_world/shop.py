@@ -77,7 +77,7 @@ def sorted_by(query: str, how: str) -> Goal:
             return searched(query).step(o)
         if s.get("menu") == "sort_menu":
             return [Click((f"shop.sort_{how}",))]
-        return [Click(("shop.sort_btn",))] if "shop.sort_btn" in o.rects else scroll(o, "shop.page", -1)
+        return [Click(("shop.sort_btn",))] if present(o, "shop.sort_btn") else scroll(o, "shop.page", -1)
 
     return Goal(lambda o: SH(o)["page"] == "search" and SH(o)["sort"] == how and norm(SH(o)["query"]) == norm(query) and not SH(o)["loading"], in_app("shop", step))
 

@@ -6,7 +6,8 @@ public_data/sessions.py, except that here nobody makes up how long anything take
 - The next one goes out in the unit that brings the result and the changed screen, or one to three units after the result if nothing
   has changed, or only a little and not what was wanted.
 - As long as the screen moves or something is loading, no action goes out.
-- It uses only what the screen shows. If a button appears only under the pointer, the pointer goes there first.
+- It uses only what the screen shows. If a button appears only under the pointer, the pointer goes there first. The pointer itself is not
+  to be seen, so before the first scroll it goes to what is to be scrolled, unless an action has put it there.
 - Text that is too long for one unit is typed in several actions.
 
 The user can say more after the request, also while the program is at work. It learns of this no sooner than the model does. A line that
@@ -16,8 +17,9 @@ from what it finds. As long as somebody speaks, it does not say that the task is
 one before begins in the pause between them and goes on while the user speaks.
 
 A reference solution never goes wrong, so a slip can be put into its work: a click that lands beside its target, one that does not even
-reach the application, or one on another element that does no harm. The program finds out the way the model does: nothing changes, or
-not what was wanted. After a click that did not reach the application it takes another way.
+reach the application, one on another element that does no harm, or one on something that looks alike, such as the same meeting on another
+day. The program finds out the way the model does: nothing changes, or not what was wanted. After a click that did not reach the
+application it takes another way, and what a click has opened by mistake it closes again.
 """
 
 import math
@@ -34,7 +36,7 @@ from closed_loop import tasks
 from closed_loop.tasks import Obs
 from desktops.episode import Session, lines, said
 from PIL import Image
-from sd_server.native.format import MODIFIERS, SCROLL_PIXELS_PER_TICK, Action, Click, Codec, Drag, Hover, Press, Reply, Result, Scroll, Status, to_grid
+from sd_server.native.format import MODIFIERS, SCROLL_PIXELS_PER_TICK, Action, Click, Codec, Drag, Hover, Press, Reply, Result, Scroll, Status, TypeText, to_commands, to_grid
 from sd_server.native.stream import Step
 
 from .made import ADDING, Talk, turning
@@ -64,7 +66,10 @@ MOST_TRIES = 4
 HARMLESS = re.compile(r"mail\.(cb_.+|search|selmenu|more|tb_label|m_more)|calendar\.(view_btn|ev_.+|search_btn)|chat\.(composer|search|emoji_btn)|"
                       r"shop\.(search|sort_btn|qty_btn)|sheet\.(c_.+|col_.+|row_.+|fx|namebox|menu_.+)|settings\.search")
 NEAREST = 6
-Slip = Literal["missed", "ignored", "wrong"]
+# Things of which there are many. A click on another one of them shows or selects it and changes nothing.
+ALIKE = re.compile(r"(calendar\.ev|calendar\.slot|chat\.conv_(?:ch|dm)|mail\.row|sheet\.c|sheet\.tab(?!_menu_)|os\.app)_.+")
+CLOSEST = 3
+Slip = Literal["missed", "ignored", "wrong", "alike"]
 Point = tuple[float, float]
 HAN = "\u3400-\u9fff"
 WORD = re.compile(rf"\s*(?:[{HAN}]|[^\W{HAN}]+(?:[^\w\s]+[^\W{HAN}]+)*|[^\w\s])[^\w\s]*")
@@ -112,6 +117,47 @@ def spoken(text: str) -> list[str]:
     return list(seconds.values())
 
 
+def pixels(point: tuple[int, int]) -> Point:
+    return point[0] * SCREEN[0] / 1000, point[1] * SCREEN[1] / 1000
+
+
+def under(point: Point, obs: Obs) -> str | None:
+    """The element that gets a click at this point: the smallest one there."""
+    hit = [(box, name) for name, box in obs.rects.items() if tasks.contains(box, point)]
+    return min(hit, key=lambda each: (each[0][2] - each[0][0]) * (each[0][3] - each[0][1]))[1] if hit else None
+
+
+def rest(want: str, text: str) -> str | None:
+    """What is still to be typed after this beginning, or None if it is not a beginning."""
+    if want.startswith(text):
+        return want[len(text):]
+    ends = [end for end in range(1, len(want) + 1) if tasks.norm(text) and tasks.norm(want[:end]) == tasks.norm(text)]
+    return want[min(ends, key=lambda end: want[end - 1].casefold() != text[-1].casefold()):] if ends else None
+
+
+def belongs(action: Action, ways: Sequence[tasks.Action], obs: Obs, pointer: Point) -> bool:
+    """Whether this action is one of these steps. A click on something smaller inside the right element, such as the star of a mail, is not."""
+    def on(names: Sequence[str], point: Point) -> bool:
+        return any(tasks.contains(obs.rects[name], point) for name in names if name in obs.rects)
+
+    for way in ways:
+        if isinstance(way, tasks.Type) and isinstance(action, TypeText):
+            fits = rest(way.text, action.text) is not None
+        elif not tasks.matches(to_commands(action, SCREEN)[0], way, obs):
+            fits = False
+        elif isinstance(action, Click):
+            fits = action.count == way.count and under(pixels(action.point), obs) in way.names
+        elif isinstance(action, Drag):
+            fits = not way.to or on(way.to, pixels(action.end))
+        elif isinstance(action, Scroll):
+            fits = all(on(move.names, pointer) for move in ways if isinstance(move, tasks.MoveTo))
+        else:
+            fits = True
+        if fits:
+            return True
+    return False
+
+
 def coming(query: str, active: str) -> list[float]:
     """When something happens by itself that shows in this application, in seconds after the request."""
     times = parse_qs(query)
@@ -138,6 +184,31 @@ def stray(name: str, ways: Sequence[tasks.Action], obs: Obs, rng: random.Random)
     return rng.choice(others[:NEAREST]) if others else None
 
 
+def lookalike(name: str, obs: Obs, rng: random.Random) -> str | None:
+    """What is easily taken for this: a meeting with the same name, at the same time on another day or next to it, or one of the closest things of the same kind. For the button that edits a meeting it is the one that closes it."""
+    if name == "calendar.pop_edit":
+        return "calendar.pop_close"
+    kind, state = ALIKE.fullmatch(name), obs.state
+    if not kind:
+        return None
+    here = {f"{things}_{state[app][key]}" for things, app, key in (("os.app", "os", "active"), ("chat.conv", "chat", "active"), ("sheet.tab", "sheet", "sheet")) if app in state}
+    others = [other for other in obs.rects if (same := ALIKE.fullmatch(other)) and same[1] == kind[1] and other not in {name, *here, *unseen(obs)}]
+    x, y = middle(obs.rects[name])
+    others.sort(key=lambda other: (middle(obs.rects[other])[0] - x) ** 2 + (middle(obs.rects[other])[1] - y) ** 2)
+    if kind[1] == "calendar.ev":
+        events = {f"calendar.ev_{event['id']}": event for event in state["calendar"]["events"]}
+        this = events[name]
+        same_name = [other for other in others if events[other]["title"] == this["title"]]
+        same_time = [other for other in others if events[other]["start"] == this["start"] and events[other]["date"] != this["date"]]
+        same_day = [other for other in others if events[other]["date"] == this["date"]][:2]
+        others = rng.choice([some for some in (same_name, same_time, same_day) if some] or [others])
+    if kind[1] == "sheet.c":
+        cells = state["sheet"]["cells"][state["sheet"]["sheet"]]
+        others = [other for ref in cells if (other := f"sheet.c_{ref}") in others and ref[0] == name[len("sheet.c_")] and ref[1:] != "1"]
+        others.sort(key=lambda other: abs(middle(obs.rects[other])[1] - y))
+    return rng.choice(others[:CLOSEST]) if others else None
+
+
 def press(keys: str) -> Press:
     names = keys.split("+")
     return Press("+".join([*(name for name in MODIFIERS if name in names), *(name for name in names if name not in MODIFIERS)]))
@@ -161,7 +232,7 @@ class Program:
 
     def start(self) -> None:
         self.unit, self.line, self.part, self.acts, self.asked, self.clear = -1, 0, 0, 0, 0, 0
-        self.open, self.over, self.off, self.speaking, self.failed, self.counted, self.waits = False, False, False, False, False, True, 0
+        self.open, self.over, self.off, self.speaking, self.failed, self.counted, self.waits, self.placed = False, False, False, False, False, True, 0, False
         self.before: tuple[Any, ...] | None = None
         self.left: list[Reply] = []
         self.tried: list[tasks.Action | str] = []
@@ -212,6 +283,7 @@ class Program:
         self.open, self.over = action not in (FINISH, STUCK), action in (FINISH, STUCK)
         self.waits, self.failed, self.shown = self.rng.choices([*WAITS], [*WAITS.values()])[0], False, self.screen
         self.counted = isinstance(action, Hover | Status)
+        self.placed = self.placed or isinstance(action, Click | Drag | Hover)
         if self.over:
             self.let_speak()
             if self.stir:
@@ -345,6 +417,9 @@ class Program:
                 elif slip == "wrong" and (other := stray(name, ways, obs, self.rng)):
                     self.tried, at, wanted = [], middle(obs.rects[other]), tasks.Click((other,))
                     note["hit"] = other
+                elif slip == "alike" and (other := lookalike(name, obs, self.rng)):
+                    self.tried, at, wanted = [], middle(obs.rects[other]), tasks.Click((other,), wanted.count)
+                    note["hit"] = other
                 elif slip != "ignored" or len({aim(way, obs) for way in ways if isinstance(way, tasks.Click)}) < 2:
                     continue
                 self.slips.remove(slip)
@@ -360,10 +435,19 @@ class Program:
     def steps(self, task: tasks.Task, obs: Obs) -> list[tasks.Action]:
         return task.next_actions(obs)
 
+    def pointed(self, ways: list[tasks.Action], obs: Obs) -> list[tasks.Action]:
+        """Before the first scroll comes a move to what is to be scrolled, even if the pointer happens to be there."""
+        pointer = obs.state["os"].get("pointer")
+        if self.placed or pointer not in obs.rects or not any(isinstance(way, tasks.Scroll) for way in ways):
+            return ways
+        return [tasks.MoveTo((pointer,)), *ways]
+
     def best(self, ways: list[tasks.Action], obs: Obs) -> list[tasks.Action]:
         """The ways that are equally good. Best is what the screen shows and what has not been tried in vain, and worst a shortcut that nobody can know."""
-        # The page learns where the pointer is only once it moves, so it may ask for a move to where the pointer has been all the time.
-        ways = [way for way in ways if not (isinstance(way, tasks.MoveTo) and tasks.contains(obs.rects[aim(way, obs)], self.pointer))] or ways
+        ways = self.pointed(ways, obs)
+        if self.placed:
+            # The page learns where the pointer is only once it moves, so it may ask for a move to where the pointer has been all the time.
+            ways = [way for way in ways if not (isinstance(way, tasks.MoveTo) and tasks.contains(obs.rects[aim(way, obs)], self.pointer))] or ways
         elsewhere = any(isinstance(way, tasks.MoveTo) for way in ways)
 
         def drawback(way: tasks.Action) -> tuple[bool, bool, bool]:
