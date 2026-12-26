@@ -9,6 +9,7 @@ from hashlib import sha256
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 from closed_loop.apps import App, WebApp
 from closed_loop.tasks import Action, Click, Drag, Key, MoveTo, Obs, Release, Say, Scroll, Task, Type
 from sd_server.eventlog import Recorder
@@ -46,6 +47,8 @@ class User:
         self.task, self.desktop, self.voice, self.clips, self.log, self.over = task, desktop, voice, clips, log, over
         self._lock = threading.Lock()
         self._speaking = True
+        self._times: list[tuple[float, float]] = []
+        self._ends: list[float] = []
         self.quiet_since = 0.0
 
     def talk(self) -> None:
@@ -63,6 +66,15 @@ class User:
             obs = self.desktop.observe()
             return None if self._speaking or due(self.task, obs) else obs
 
+    def heard(self, until: float) -> int | None:
+        """How many lines somebody has heard to the end who knows the sound up to this monotonic time, or None in the middle of one."""
+        ends = [end for begin, end in [*self._times] if begin + WORD_ERR_SECONDS <= until]
+        return None if ends and ends[-1] > until else len(ends)
+
+    def words(self, until: float) -> int:
+        """How many words of the last line the same person has heard to the end."""
+        return sum(end + WORD_ERR_SECONDS <= until for end in self._ends)
+
     def _begins(self) -> bool:
         with self._lock:
             self._speaking = due(self.task, self.desktop.observe())
@@ -73,6 +85,8 @@ class User:
             return
         clip = SILENT if self.clips is None else self.clips[line]
         start = self.voice.say(clip)
+        self._ends = [start + word["end"] for word in clip.words]
+        self._times.append((start + (clip.words[0]["t"] if clip.words else 0.0), start + clip.asked))
         if number == 0:
             self.desktop.start_clock(start + clip.end)
         for word in clip.words:
@@ -168,21 +182,22 @@ def to_command(action: Action, obs: Obs) -> dict[str, Any] | None:
 
 
 def run(task: Task, agent: Agent, path: str | Path, *, clips: Mapping[str, Clip] | None = None, limit: float = LIMIT_SECONDS,
-        facts: Callable[[dict[str, Any]], dict[str, Any]] = dict, pointer: bool = False) -> bool:
+        facts: Callable[[dict[str, Any]], dict[str, Any]] = dict, pointer: bool = False, background: np.ndarray | None = None) -> bool:
     """Runs one episode, logs it in `path` and returns whether the task was done at the end. Without `clips` the user makes no sound.
 
-    `facts` and `pointer` are as for a desktop.
+    `facts` and `pointer` are as for a desktop, `background` is as for a voice.
     """
     with Desktop(opened(task), facts, pointer=pointer) as desktop:
-        return task.done(play(task, desktop, agent, path, clips=clips, limit=limit))
+        return task.done(play(task, desktop, agent, path, clips=clips, limit=limit, background=background))
 
 
-def play(task: Task, desktop: Desktop, agent: Agent, path: str | Path, *, clips: Mapping[str, Clip] | None = None, limit: float = LIMIT_SECONDS) -> Obs:
+def play(task: Task, desktop: Desktop, agent: Agent, path: str | Path, *, clips: Mapping[str, Clip] | None = None, limit: float = LIMIT_SECONDS,
+         background: np.ndarray | None = None) -> Obs:
     """The same on a desktop that is already open. Returns the state it ends with."""
     over = threading.Event()
     with ThreadPoolExecutor(2) as pool:
         log = desktop.record(path, episode=Path(path).stem, task=task.id, agent=agent.__name__)
-        voice = Voice()
+        voice = Voice(background)
         user = User(task, desktop, voice, clips, log, over)
         talking = pool.submit(user.talk)
         talking.add_done_callback(lambda ended: ended.exception() and over.set())

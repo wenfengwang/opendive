@@ -39,6 +39,15 @@ def test_nothing_is_named_when_no_cue_helps(folder):
     assert report(waiting_then_acting(folder, noisy_waits=True), folder) == "before the first action: 140 units, wait 71%, act 29%"
 
 
+def test_habits_are_counted_for_each_task_and_each_unit_after_a_result(folder):
+    short = [StoredUnit("a.png", reply=ACT), StoredUnit("b.png", DONE, FINISH)]
+    longer = [StoredUnit("a.png", reply=ACT), StoredUnit(result=DONE), StoredUnit(), StoredUnit(reply=ACT), StoredUnit("b.png", DONE, FINISH)]
+    stored = [recorded(folder, str(k), [True] * len(units), units) for k in range(40) for units in ([*short, *longer] if k % 4 else short,)]
+    *_, finish, go_on = report(stored, folder).splitlines()
+    assert finish == "finish and not act again, by the number of actions in the task: 1: 57%, 2: 100%"
+    assert go_on == "go on and not wait, by the units since a result without a new screen: 0: 0%, 1: 0%, 2: 100%"
+
+
 def test_only_what_is_learned_counts_and_each_situation_by_itself(folder):
     stored = recorded(folder, "s", [True] * 7, [
         StoredUnit("a.png"), StoredUnit(reply=ACT), StoredUnit("b.png", DONE, ACT, learn=False), StoredUnit("a.png", DONE), StoredUnit(reply=FINISH),

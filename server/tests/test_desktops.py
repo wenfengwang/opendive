@@ -18,6 +18,10 @@ from desktops import hands, isolation, timing
 from desktops.voice import RATE, Clip, Voice
 
 container = pytest.mark.container
+# Impress is the last to open, because it asks for a template, and LibreOffice opens nothing else until it has an answer.
+DOCK = {"Chromium": 65, "Thunderbird": 133, "Home": 201, "VSCodium": 269, "VLC media player": 337, "GNU Image Manipulation Program": 405,
+        "LibreOffice Calc": 473, "LibreOffice Writer": 609, "Settings": 677, "user@desktop: ~": 745, "LibreOffice Impress": 541}
+TRAINING_DOCK = {"Chromium": 65, "Home": 133, "LibreOffice Calc": 201, "LibreOffice Writer": 337, "Settings": 405, "user@desktop: ~": 473, "LibreOffice Impress": 269}
 ISOLATED = {"status": "NoNewPrivs:\t1\nSeccomp:\t2\n" + "\n".join(f"{name}:\t0000000000000000" for name in isolation.CAPABILITIES), "interfaces": ["lo"], "read_only": True}
 
 
@@ -224,23 +228,46 @@ def inside(desktop, source):
 
 
 def look(desktop):
-    return json.loads(inside(desktop, LOOK)) | {"state": desktop.observe().state, "picture": sha256(desktop.screen().pixels).hexdigest()}
+    return json.loads(inside(desktop, LOOK)) | {"state": desktop.observe().state}, desktop.screen().pixels.astype(int)
+
+
+def test_a_desktop_has_settled_once_its_screen_stands_still_or_after_a_while(monkeypatch):
+    now = 0.0
+
+    def sleep(seconds):
+        nonlocal now
+        now += seconds
+
+    class Painted(desktops.Desktop):
+        def _start(self):
+            pass
+
+        def screen(self):
+            return desktops.Screen(0, now, 0.0, np.array([min(now, self.app)]))
+
+    monkeypatch.setattr(desktops, "time", SimpleNamespace(monotonic=lambda: now, sleep=sleep))
+    for changes_until, settled in ((0, 1), (3, 4), (99, 15)):
+        now = 0.0
+        Painted(changes_until).settle()
+        assert now == pytest.approx(settled, abs=0.3)
 
 
 @container
 @pytest.mark.parametrize("app", [WebApp("form.html"), EditorApp("Hello"), FilesApp(("Documents",))], ids=["browser", "editor", "files"])
 def test_nothing_stays_after_a_reset(app):
     with desktops.Desktop(app) as desktop:
-        first = look(desktop)
+        first, before = look(desktop)
         for command in ({"type": "computer.click", "at": [380, 470]}, {"type": "computer.text", "text": "你好"}, press("ctrl", "s"), {"type": "computer.drag", "at": [400, 300]}):
             assert desktop.act(command).status == "succeeded"
         desktop.annotate(cue=1)
         inside(desktop, LEAVE_TRACES)
-        used = look(desktop)
+        used, changed = look(desktop)
         desktop.reset()
-        again = look(desktop)
+        again, after = look(desktop)
     assert [what for what in first if used[what] == first[what]] == []
     assert again == first
+    # Chromium does not always draw the edge of a greyed-out arrow in its toolbar the same, but the colours differ by 8 of 255 at most.
+    assert abs(changed - before).max() > 10 >= abs(after - before).max()
 
 
 @container
@@ -265,6 +292,26 @@ def test_screenshots_leave_the_pointer_out_unless_asked_for(tmp_path):
     assert eventlog.load(tmp_path / "log.jsonl").header["pointer"] is False
 
 
+GRAB = """
+import hashlib, mss
+with mss.MSS(with_cursor=False) as screen:
+    print(hashlib.sha256(screen.grab(screen.monitors[0]).rgb).hexdigest(), end="")
+"""
+
+
+@container
+@pytest.mark.parametrize("app", [EditorApp("Hello"), Ubuntu()], ids=["our own", "ubuntu"])
+def test_a_screenshot_shows_what_is_on_the_screen(app):
+    with desktops.Desktop(app) as desktop:
+        seen = [desktop.screen().pixels]
+        for command in ({"type": "computer.click", "at": [640, 400], "button": "right"}, press("escape")):
+            assert desktop.act(command).status == "succeeded"
+            desktop.settle()
+            seen.append(desktop.screen().pixels)
+            assert sha256(seen[-1]).hexdigest() == inside(desktop, GRAB)
+        assert all((a != b).any() for a, b in pairwise(seen))
+
+
 @container
 def test_an_ubuntu_desktop_says_at_once_that_its_shell_has_ended(tmp_path):
     shell = tmp_path / "gnome-shell"
@@ -274,19 +321,54 @@ def test_an_ubuntu_desktop_says_at_once_that_its_shell_has_ended(tmp_path):
         desktops.Desktop(Ubuntu(((str(shell), "/usr/bin/gnome-shell"),)))
 
 
+def wait_for_window(desktop, title):
+    end = time.monotonic() + 30
+    while not any(title in window for window in desktop.observe().state["windows"]):
+        assert time.monotonic() < end, (title, desktop.observe().state)
+        time.sleep(0.1)
+
+
+@container
+@pytest.mark.parametrize("app, dock", [(Ubuntu(), DOCK), (Ubuntu(for_training=True), TRAINING_DOCK)], ids=["for testing", "for training"])
+def test_every_program_in_the_dock_of_an_ubuntu_desktop_opens(app, dock):
+    with desktops.Desktop(app) as desktop:
+        for title, y in dock.items():
+            assert desktop.act({"type": "computer.click", "at": [35, y]}).status == "succeeded"
+            wait_for_window(desktop, title)
+            desktop.settle()
+
+
 @container
 def test_an_ubuntu_desktop_starts_the_same_after_a_reset():
     with desktops.Desktop(Ubuntu()) as desktop:
         first = desktop.screen().pixels
         assert desktop.observe().state == {"windows": []}
         inside(desktop, "open('/home/user/Desktop/left', 'w')")
-        desktop.act({"type": "computer.click", "at": [35, 65]})
-        time.sleep(3)
-        assert desktop.observe().state == {"windows": ["Home"]}
+        desktop.act(press("ctrl", "alt", "t"))
+        wait_for_window(desktop, "user@desktop: ~")
         desktop.reset()
         assert desktop.observe().state == {"windows": []}
         # The clock at the top may have moved on.
         assert (desktop.screen().pixels == first)[30:].all()
+
+
+@container
+def test_the_first_key_pressed_on_an_ubuntu_desktop_takes_no_shortcut_away():
+    source = """
+import sys, time; sys.path.insert(0, "/tools")
+from Xlib import X, XK, display
+from Xlib.ext import xtest
+from desktops.ubuntu import Session
+session, there = Session.__new__(Session), []
+session.x = display.Display()
+xtest.fake_input(session.x, X.KeyPress, session.x.keysym_to_keycode(XK.XK_a))
+end = time.monotonic() + 1
+while time.monotonic() < end:
+    there.append(session._has_shortcuts())
+print(len(there) > 100, all(there))
+"""
+    with desktops.Desktop(Ubuntu()) as desktop:
+        assert inside(desktop, source) == "True True\n"
 
 
 @container

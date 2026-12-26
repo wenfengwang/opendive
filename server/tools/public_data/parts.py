@@ -28,7 +28,7 @@ from public_data.sample import rank
 from public_data.sessions import listed
 from public_data.thoughts import marked, near
 from public_data.wording import COMPUTER
-from voices.request import RequestError, parse
+from voices.request import HAN, LATIN, RequestError, parse
 
 LENGTHS = (1, 1, 1, 1, 1, 2, 2, 3, 4, 5)
 DICTATED, SIGNS = 60, 3
@@ -236,6 +236,7 @@ def changed(before: Image.Image, after: Image.Image, places: list) -> tuple[floa
 
 POINTS = re.compile(r"[那这]([个张条份篇段行列页]|一)|刚才|\b(that|those|the one)\b", re.I)
 AGREED = re.compile("(ok|okay|yes|good|great|好|的|行|嗯|对)+")
+UNSPOKEN = re.compile(rf"[^{HAN}{LATIN}\s,.!?;:，。！？；：、…—–\"'“”‘’《》「」()（）-]|(?<![{LATIN}])-|-(?![{LATIN}])|\w:\w")
 SPELLED = re.compile(r"(\b[a-z]\b[ ,]*){6}", re.I)
 NAMES = re.compile("(名为|名叫|叫|叫做|名字是|名称是|命名为|编号|代号|房间|账号|密码|文件夹|文件|电话|邮编|型号|订单|航班)$")
 AMOUNT, UNIT = re.compile("(第|数量|金额|价格|改成|改为|设成|设为|调到|调成|等于|大于|小于)$"), re.compile("[个行列页张份条次倍人天年月日号点分秒元块度%名位]|小时|像素|公里|米")
@@ -467,8 +468,9 @@ def fault(answer: dict, steps: list[dict], lang: str, earlier: list[str]) -> str
 
 
 def can_say(text: str, lang: str) -> bool:
+    """Whether all words are written out. A digit or a sign could be read in several ways."""
     try:
-        return len(parse(text, lang).words) <= LONGEST[lang] and not re.search(r"\w:\w", text)
+        return len(parse(text, lang).words) <= LONGEST[lang] and not UNSPOKEN.search(text)
     except RequestError:
         return False
 

@@ -53,9 +53,11 @@ The last column is calculated from the share of right draws in each task.
 
 ## What it does
 
-- **Only what is new goes through the model.** Everything before stays in GPU memory for the whole session.
+- **Only what is new goes through the model.** Everything before stays in GPU memory.
+- **A session goes on when its context is full.** Then the [old screens are taken out](design/model-format.md#a-full-context), and the model has to read the rest of the history again. The service does this in advance, while no unit is waiting. See [When the context is full](#when-the-context-is-full).
 - **Each token passes the [format's rules](design/model-format.md#what-the-program-around-the-model-does) before the model goes on from it.** So an action leaves as soon as it is complete, and what breaks the form never gets into the history. SGLang-Omni's own rules for the base model are not used.
 - **Screens are cut on the GPU.** The pixels are the same as from the base model's own code. A 1920x1080 screen takes 2 ms instead of 52.
+- **Only the pictures that changed are encoded again.** On our desktops, 54% of the pictures of a new 1920x1080 screen are the same as in the one before, pixel by pixel. All of them still go into the history.
 - **The LoRA is added to the weights while the model loads.** The service doesn't start if SGLang-Omni has loaded a decoder without it.
 - **The last layer runs in float32,** as in training.
 - **The base model can forget.** It was trained on short histories. `window=(8000, 6000)` drops the oldest seconds once a history is longer than 8,000 tokens, until 6,000 are left. A trained model doesn't need this.
@@ -88,34 +90,70 @@ All this is on one RTX PRO 6000 GPU with 96 GB that did nothing else.
 
 ### Several sessions at once
 
-**One GPU can work for six sessions in time, or for four if the model writes a sentence before each action.** We played 118 recorded desktop tasks in real time, each session in an order of its own. A trained model decided what to do, and each action got its result a second later. The screens were scaled to 1920x1080, and about four in ten seconds brought a new one.
+**One GPU works in time for six sessions on our own web tasks, and for three on LibreOffice at 1920x1080.** With eight sessions on web tasks, one of two runs had no late answer, and the other had [six within five seconds](#web-tasks). It depends on how often the model acts and on how long the histories are. Each token of an answer takes a pass through the model, and the longer the history, the slower the pass.
+
+#### Web tasks
+
+We played 118 recorded desktop tasks in real time, each session in an order of its own. A trained model decided what to do, and each action got its result a second later. The screens were scaled to 1920x1080, and about four in ten seconds brought a new one. Every task started a new session, so the histories were short.
 
 | Before an action | Sessions | Minutes | Answers | Median | 99% | Longest | Late |
 |---|---|---|---|---|---|---|---|
 | nothing | 2 | 2 | 229 | 31 | 422 | 479 | 0 |
 | | 4 | 2 | 461 | 38 | 470 | 612 | 0 |
 | | 6 | 2 | 678 | 118 | 635 | 746 | 0 |
-| | 8 | 2 | 908 | 105 | 857 | 1,206 | 6 |
 | | 6 | 10 | 3,451 | 76 | 638 | 833 | 0 |
 | | 6 | 10 | 3,468 | 44 | 592 | 806 | 0 |
+| | 8 | 10 | 4,622 | 64 | 606 | 1,440 | 6 |
+| | 8 | 10 | 4,643 | 46 | 547 | 793 | 0 |
 | a sentence | 4 | 10 | 2,300 | 37 | 693 | 909 | 0 |
 | | 4 | 10 | 2,310 | 33 | 658 | 860 | 0 |
 
 Each of the 1,402 actions had a sentence, with 8 tokens at the median and 18 at most. In training they had up to 20. We didn't measure five sessions with them. In a simulation from the recorded times, 3 of 24 runs of ten minutes had a late answer.
 
-With eight sessions, five of the six late answers came in the first seven seconds. All sessions had just started, and their first actions came at the same time. So start several runs a few seconds apart.
+Only the two runs with eight sessions had [the pictures that changed](#what-it-does) encoded alone. Before that, eight sessions had six late answers in two minutes.
+
+**The six late answers with eight sessions all came within five seconds.** The services on three other cards of the machine were late at the same moment. Even seconds in which the model only listened took 0.7 seconds. So something held up the whole machine, and we don't know what. The longest of all other answers in that run took 911 ms, six seconds after the start. All sessions had just begun, and their first actions came at the same time. So start several runs a few seconds apart.
 
 With six real desktops of 1280x720 at once, 305 tasks took 25 minutes on one GPU. None of the 7,438 answers was late, and the longest took 825 ms.
+
+If the model writes a sentence before each action, four sessions are in time.
+
+#### LibreOffice
+
+A model that works in LibreOffice acts more often. In 113 OSWorld tasks on real desktops of 1920x1080, a trained model acted in half of the seconds, and a third brought a new screen. The histories get longer, too: 19 of the 113 tasks filled the whole context.
+
+| | Sessions | Minutes | Answers | Median | 99% | Longest | Late |
+|---|---|---|---|---|---|---|---|
+| Real desktops | 6 | 34 | 9,432 | 211 | 875 | 1,536 | 45 |
+| Played back | 4 | 10 | 2,392 | 277 | 814 | 1,219 | 2 |
+| | 3 | 10 | 1,794 | 275 | 734 | 911 | 0 |
+| | 3 | 10 | 1,795 | 131 | 642 | 752 | 0 |
+
+For the playback we took 84 of these runs, with their screens, results and answers in the same seconds. Each session went on for six minutes, as long as a task may take, and filled its context up to five times.
+
+**Four sessions are too close to the limit.** The two late answers came from a fault in reading ahead, which is gone. But the longest of the other answers still took 963 ms. A drag or a double click has 19 to 28 tokens, and it takes about a second when several sessions write one at once. In a simulation from the recorded times, 54 of 100 runs of ten minutes with four sessions had no late answer, and 98 of 100 with three. Its error is 4 to 8 ms at the median, and up to 48 ms for the longest answer of a run.
+
+### When the context is full
+
+The history loses its old screens, and the model has to read the rest again from the start, 10,000 to 20,000 tokens. Reading 10,000 takes about 0.4 seconds, and no session gets an answer meanwhile. So the service reads them in advance:
+
+- **Each session has a second one in the decoder.** While no unit is waiting, it reads what will be left, about 500 to 1,000 tokens at a time. A unit that arrives meanwhile waits for one such part, 38 ms at the median and 98 ms at most. The session with the longest history goes first.
+- **When the context is full, the two change places.** With a new 1920x1080 screen every second, that was after 65 seconds. The answers right after it took 122 and 120 ms, instead of 544 and 553 ms without reading ahead.
+- **All sessions share the memory for this,** as much as two contexts take. If it is used up, a session reads the rest when it is due, and that answer may be late.
 
 ## Memory
 
 | | GPU memory |
 |---|---|
 | One session with the whole context of 40,960 tokens | 34 GB |
-| Six sessions with the whole context | 64 GB |
+| Three sessions | 55 GB |
+| Six sessions | 74 GB |
+| Eight sessions | 95 GB |
 | One session with a window of 8,000 tokens | 24 GB |
 
-It doesn't grow with time. In the 45-minute run it was the same after 10 minutes and at the end. With six sessions, the part that reads the screens grew by 4 GB in the first ten minutes, whenever several screens came at the same moment, and by nothing in the ten minutes after. The 64 GB include that.
+Each session has room for its whole context, and there are up to two more contexts for [reading ahead](#when-the-context-is-full).
+
+It doesn't grow with time. In the 45-minute run it was the same after 10 minutes and at the end. The process that takes in sound and screens has a limit, 4 GB and half a GB more for each session. It encodes the sound of all sessions in one block that grows every second, and without a limit PyTorch kept a block of every size, 15 GB in all after five minutes with eight sessions.
 
 ## Same answers as the reference
 
@@ -126,7 +164,7 @@ We read back what the service had written through the reference, with the same s
 | 45 minutes | 2,700 | 1 | 6,224 | 1 |
 | 15 minutes, a new screen every second | 900 | 1 | 1,152 | 1 |
 | Six tasks on a desktop with a trained model | 211 | 0 | 600 | 0 |
-| 30 recorded tasks with a trained model, six sessions at once | 409 | 0 | 2,102 | 4 |
+| 60 recorded tasks with a trained model, six sessions at once | 1,348 | 0 | 3,820 | 4 |
 
 In every second of the two long runs, both had read the same number of tokens before the answer.
 
@@ -141,6 +179,6 @@ One of them starts the service with a LoRA that changes the model's first choice
 ## What is missing
 
 - **A connection to the macOS app.**
-- **Sessions longer than the context.** Without a window, a session ends when its context is full. The reference engine goes on [without the old screens](design/model-format.md#a-full-context). How soon a context is full depends on the screens: after about six minutes with a new one every six seconds. Tasks on desktops have been far from that. The longest of 305 filled 35% of the context.
+- **Sessions without an end.** Sound and text always stay in the history. After 25 to 40 minutes they fill the context alone, and the session ends.
 - **Units of another length.** SGLang-Omni only takes one second.
 - **A voice.** Speech comes out as text.

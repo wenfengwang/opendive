@@ -20,6 +20,7 @@ import numpy as np
 from closed_loop import apps, world
 from closed_loop.desktop import Desktop
 from Xlib import display as xdisplay
+from Xlib.ext import damage
 
 from . import isolation
 from .hands import Hands, Job
@@ -65,6 +66,8 @@ class Eyes(threading.Thread):
         self.grabber = mss.MSS(display=name, with_cursor=False)
         self.x = xdisplay.Display(name)
         self.x.xfixes_query_version()
+        self.x.damage_query_version()
+        self.paint = self.x.screen().root.damage_create(damage.DamageReportNonEmpty)
         self.channel = channel
         self.wanted: queue.SimpleQueue[int] = queue.SimpleQueue()
         self.wake = threading.Event()
@@ -76,15 +79,16 @@ class Eyes(threading.Thread):
         self.wake.set()
 
     def run(self) -> None:
-        last, previous = None, time.monotonic()
+        picture, previous = None, time.monotonic()
         while True:
             self.wake.wait(LOOK_SECONDS)
             self.wake.clear()
             wanted = [self.wanted.get() for _ in range(self.wanted.qsize())]
-            begun = time.monotonic()
-            picture = np.frombuffer(self.grabber.grab(self.grabber.monitors[0]).raw, np.uint32)
+            begun, last = time.monotonic(), picture
+            if self.painted():
+                picture = np.frombuffer(self.grabber.grab(self.grabber.monitors[0]).raw, np.uint32)
             ended = time.monotonic()
-            if last is None or not np.array_equal(picture, last):
+            if last is None or picture is not last and not np.array_equal(picture, last):
                 self.changed = begun
                 for _ in range(len(self.started)):
                     action, t = self.started.popleft()
@@ -95,7 +99,20 @@ class Eyes(threading.Thread):
             for name in wanted:
                 pixels = self.shown(picture)
                 self.channel.send({"event": "screen", "t": begun, "err": ended - begun, "id": name, "size": self.size}, pixels)
-            last, previous = picture, begun
+            previous = begun
+
+    def painted(self) -> bool:
+        """Whether a program has painted on the screen since the last call. The first call says yes, and what was painted can look the same."""
+        # The server works in order, so after its answer every event of what it painted before is here.
+        self.x.sync()
+        if not self.x.pending_events():
+            return False
+        while self.x.pending_events():
+            self.x.next_event()
+        # From here on the server reports again, so what it paints while the screen is copied counts for the next call.
+        self.x.damage_subtract(self.paint)
+        self.x.sync()
+        return True
 
     def shown(self, picture: np.ndarray) -> bytes:
         width, height = self.size

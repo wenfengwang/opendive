@@ -10,9 +10,10 @@ It takes rootless podman and Python 3.12 with numpy. All commands here start in 
 export PYTHONPATH=tools:src
 python -m desktops build
 python -m desktops build ubuntu
+python -m desktops build ubuntu --for-training
 ```
 
-The first image is for our own task applications and takes about 1.2 GB of disk. The second is for the [Ubuntu desktop](#the-ubuntu-desktop) and takes 1.6 GB. Their recipes are in [`images/`](images).
+The first image is for our own task applications and takes about 1.2 GB of disk. The second is for the [Ubuntu desktop](#the-ubuntu-desktop) and takes 3.2 GB. The third is the same desktop without the programs that are only for testing. It is part of the second and takes no more disk. The recipes are in [`images/`](images).
 
 The image name contains a hash of the recipe, so a desktop never starts from an outdated image. If the start fails with `image not known`, build again.
 
@@ -38,6 +39,7 @@ with Desktop(task.app) as desktop:
 - `act(command)` waits for the result, which says that the input was delivered. `send(command)` returns at once with an action whose `wait()` gives the result.
 - `cancel()` stops every open action.
 - `reset()` throws the container away and starts a new one.
+- `settle()` returns once the screen has stayed the same for a second, or after 15 seconds if something on it always moves.
 - `observe()` gives the state of the application and the places of its elements, as the application last reported them. It is for checkers and reference solutions. A model must not see it.
 
 The application reacts a moment after the input, so wait or ask again before judging an action by the screen or the state.
@@ -50,14 +52,31 @@ Mousepad, the editor, can claim that a file was "externally modified" when it is
 from closed_loop.apps import Ubuntu
 
 with Desktop(Ubuntu()) as desktop:
-    desktop.act({"type": "computer.click", "at": [35, 65]})
+    desktop.act({"type": "computer.click", "at": [35, 201]})
+    time.sleep(1)
+    desktop.settle()
+    print(desktop.observe().state)
 ```
 
-This is the desktop of Ubuntu 22.04 with its dock, file manager, text editor, terminal and LibreOffice Calc, Impress and Writer. Every program comes from Ubuntu's own archive as it was on 2026-12-20, and a few Python packages come from PyPI with fixed hashes. Commands, screenshots, logs and limits are the same as for the other applications.
+This is the desktop of Ubuntu 22.04 with its dock. The click opens the file manager. Commands, screenshots, logs and limits are the same as for the other applications.
 
+| Programs | Where they come from |
+| --- | --- |
+| Files, Settings, Terminal, LibreOffice Calc, Impress and Writer, a text editor, and viewers for documents, pictures, videos and archives | Ubuntu's archive as it was on 2026-12-20 |
+| Chromium 156 | Debian's archive as it was on 2026-12-24. Ubuntu has Chromium only as a snap, which does not run in a container. |
+| Only on the desktop for testing: Thunderbird, GIMP and VLC | Ubuntu's archive as it was on 2026-12-20 |
+| Only on the desktop for testing: VSCodium 1.91.1, which is VS Code without Microsoft's additions | its own releases on GitHub |
+
+The recipe checks every package against a signature or a hash. It also installs command-line tools such as Git, and a few Python packages from PyPI.
+
+Record training data on `Ubuntu(for_training=True)`. It does not have the last four, which we only test with. Even their icons are missing, so most of the others are higher up in the dock.
+
+- `google-chrome` starts Chromium, which keeps its profile in `~/.config/google-chrome`. `code` starts VSCodium, with its settings in `~/.config/Code`.
+- Programs also describe what they show through the accessibility service. Like `observe()`, that is for checkers only.
 - `observe().state` holds only the titles of the open windows. What was done is in the files, and [`osworld`](../osworld/README.md) shows one way to check them.
-- There is no systemd in the container. What needs a system service, such as the menu for the network, does nothing.
-- One desktop with one application open holds 13 inotify instances, with which programs watch files. All desktops of an account share `fs.inotify.max_user_instances`, and Linux sets it to 128. With `sudo sysctl fs.inotify.max_user_instances=8192` hundreds fit. When none are left, a start fails and says so.
+- There is no systemd in the container, and nobody can become the administrator. What needs a system service, such as the menu for the network, does nothing. The volume can be changed, but the sound goes nowhere.
+- GIMP sizes itself by the whole machine: one thread for each processor, and half of all memory for pictures. Some filters then take more memory than a desktop may use, and GIMP is killed. So the image sets it to 4 threads and 1 GB.
+- One desktop with one application open holds up to 14 inotify instances, with which programs watch files. All desktops of an account share `fs.inotify.max_user_instances`, and Linux sets it to 128. With `sudo sysctl fs.inotify.max_user_instances=8192` hundreds fit. When none are left, a start fails and says so.
 
 ## Commands
 
@@ -169,21 +188,23 @@ Our own applications, with each desktop doing one spoken task after another, on 
 | Desktops at once | 16 | 32 | 64 |
 | --- | --- | --- | --- |
 | Tasks done | 446 of 446 | 446 of 446 | 446 of 446 |
-| Episodes a minute | 115 | 227 | 438 |
-| CPU cores for one desktop | 0.40 | 0.44 | 0.50 |
-| Memory for one desktop, median and most | 300 and 371 MB | 298 and 367 MB | 297 and 366 MB |
+| Episodes a minute | 114 | 217 | 443 |
+| CPU cores for one desktop | 0.37 | 0.46 | 0.42 |
+| Memory for one desktop, median and most | 299 and 366 MB | 298 and 367 MB | 298 and 366 MB |
 
 Ubuntu desktops with a spreadsheet open, on 40 CPU threads. "In use" means one action and two screenshots a second:
 
 | Desktops at once | 12 | 24 | 48 |
 | --- | --- | --- | --- |
-| Starts that worked | 480 of 480 | 960 of 960 | 480 of 480 |
-| Time to start, median and longest | 2.1 and 2.5 s | 2.3 and 3.2 s | 3.6 and 5.9 s |
-| Time for a screenshot, median and longest | 10 and 24 ms | 16 and 73 ms | 29 and 251 ms |
-| CPU cores for one desktop, left alone and in use | 0.23 and 0.28 | 0.26 and 0.40 | 0.41 and 0.51 |
-| Memory for one desktop, median and most | 567 and 568 MB | 567 and 569 MB | 565 and 572 MB |
+| Starts that worked | 120 of 120 | 240 of 240 | 240 of 240 |
+| Time to start, median and longest | 2.3 and 3.0 s | 2.7 and 4.2 s | 5.3 and 8.9 s |
+| Time for a screenshot, median and longest | 6 and 17 ms | 7 and 66 ms | 6 and 77 ms |
+| CPU cores for one desktop, left alone and in use | 0.02 and 0.09 | 0.01 and 0.11 | 0.02 and 0.10 |
+| Memory for one desktop, median and most | 583 and 590 MB | 584 and 593 MB | 583 and 591 MB |
 
-To notice every change, a desktop copies its whole screen up to 100 times a second, 8 MB each time. That takes most of its CPU time, and it is why screenshots take longer when many desktops run.
+Other jobs ran on the machine at the same time.
+
+Up to 100 times a second, a desktop asks the X server whether a program has painted anything, and copies its screen only then. So a desktop on which nothing moves costs almost nothing.
 
 ## Run the tests
 
@@ -195,6 +216,6 @@ These start real desktops and need both images. An ordinary `python -m pytest` l
 
 ## What the container allows
 
-There is no network besides the container's own loopback, no capability, no way to gain privileges, a filter for system calls, a read-only file system with two or three directories in memory, and a limit on processes, memory and CPU. The program in the container checks the first five before it opens anything, and does not start if one is missing. Of all web addresses and files, the browser opens only the task's pages, and it has no developer tools.
+There is no network besides the container's own loopback, no capability, no way to gain privileges, a filter for system calls, a read-only file system with two or three directories in memory, and a limit on processes, memory and CPU. The program in the container checks the first five before it opens anything, and does not start if one is missing. The browser of our own applications has no developer tools and opens only the task's pages. Chromium on the Ubuntu desktop opens whatever is there.
 
-Chromium's own sandbox does not start under these limits, so it runs without it, and the container alone keeps a page away from the machine. That is good enough only for pages we wrote ourselves. **Ask the maintainers before you run web pages or software from anywhere else.**
+The sandboxes that Chromium and VSCodium bring along do not start under these limits, so both run without, and the container alone keeps a page away from the machine. That is good enough only for pages we wrote ourselves. **Ask the maintainers before you run web pages or software from anywhere else.**

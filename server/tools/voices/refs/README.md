@@ -91,6 +91,33 @@ The test group stays as it is, because results have been measured with it. The
 odd clips are by design-009, design-015 (two), design-016, design-025 and
 design-030.
 
+### What the voices misread
+
+Some strings come out wrong when the voices get them as they are written.
+[`reading.py`](../reading.py) hands these over the way they are said. The text of
+the request stays as it is.
+
+| Written | What was heard | What the voice gets now |
+|---|---|---|
+| `xlsx`, `vlc`, `qwer`, `njct` | letters lost or added: "XXS", "VLAC", "Q" | one letter after the other |
+| `libreoffice`, `winrar`, `pycharm`, `vscode`, `gimp`, `macos`, `docx` | "Labor Office", "Wira" | LibreOffice, Win Rar, Pie Charm, VS Code, GIMP, Mac O S, doc X |
+
+With these rules a speech recognizer heard 80 of 82 test sentences right. They
+have 41 such strings, each in an English and in a Mandarin sentence. Only `aaaa`
+and `bbbb` lost a letter in Mandarin.
+
+**Write these out the way they are said**, because no rule covers them:
+
+- `555-1234` is read as "555 to 1234".
+- `H.264` is read as "H dot two hundred sixty-four".
+- `D11格` sounds like 第十一格, the eleventh cell.
+
+**Mandarin requests with English names** say a name wrongly in 4% to 7% of the
+clips. This is an estimate from 30 clips that a second recognizer also heard.
+
+A file with a word that has no sound, such as one with Vietnamese letters, is
+refused before anything is spoken.
+
 ### Models, rooms and noise
 
 | Used for | Source | License |

@@ -7,7 +7,6 @@ checked, so whoever does the task has nothing but the mouse and the keyboard.
 
 import json
 import subprocess
-import time
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from pathlib import Path
@@ -21,9 +20,6 @@ from sd_server import eventlog
 from .tasks import Task
 
 IMAGE = Path(__file__).parent / "checker"
-LOOK_SECONDS = 0.2
-QUIET_SECONDS = 1.0
-SETTLE_SECONDS = 15.0
 LIMITS = ("--pids-limit", "256", "--memory", "4g", "--cpus", "4")
 SERVER = """
 import os, sys, threading
@@ -44,7 +40,7 @@ class Exam:
         mounts = {task.copies.code: "/osworld", task.copies.files: "/files", Path(__file__).parent / "examiner.py": "/tools/examiner.py"}
         self._process = podman(
             "run", "--rm", "-i", "--pull", "never", "--log-driver", "none", f"--network=container:{desktop.name}", *alone, *LIMITS, "--tmpfs", "/tmp:rw,size=2g,mode=1777",
-            *(arg for here, there in mounts.items() for arg in ("-v", f"{here}:{there}:ro")), image(IMAGE),
+            *(arg for here, there in mounts.items() for arg in ("-v", f"{here}:{there}:ro")), "--workdir", "/osworld", image(IMAGE),
             "python3", "-I", "-c", "import sys; sys.path.insert(0, '/tools'); from examiner import main; main()",
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self._log, text=True)
         print(json.dumps([task.spec, desktop.app.size]), file=self._process.stdin, flush=True)
@@ -60,13 +56,7 @@ class Exam:
         """Returns once the screen has come to rest. `with_answer` starts the task with the correct files, if it has any, to show that they pass."""
         if not self._ask("set_up", with_answer):
             return False
-        end = time.monotonic() + SETTLE_SECONDS
-        last, since = self.desktop.screen().pixels, time.monotonic()
-        while time.monotonic() < min(end, since + QUIET_SECONDS):
-            time.sleep(LOOK_SECONDS)
-            now = self.desktop.screen().pixels
-            if not (now == last).all():
-                last, since = now, time.monotonic()
+        self.desktop.settle()
         return True
 
     def score(self, impossible: bool = False) -> float:

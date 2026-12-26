@@ -1,0 +1,7 @@
+[qt]
+qt-privacy-ask=0
+qt-icon-change=0
+[core]
+extraintf=http
+[lua]
+http-password=password
