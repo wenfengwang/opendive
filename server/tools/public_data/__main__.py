@@ -7,7 +7,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from sd_server.native.format import Codec
 
-from public_data import boxes, cards, counts, overlap, personal, procua, sample, scaled, score, sessions, tasks, thoughts
+from public_data import boxes, cards, counts, overlap, personal, procua, sample, scaled, score, scrolled, sessions, tasks, thoughts
 from public_data.remote import pull, save
 from public_data.sources import ARCHIVES
 
@@ -48,10 +48,11 @@ def main() -> None:
     rates.add_argument("verdicts", type=Path, nargs="+")
     near = commands.add_parser("overlap", help="compare the goals of AgentNet with the OSWorld tasks (needs torch and transformers)")
     near.add_argument("root", type=Path)
-    off = commands.add_parser("scaled", help="find the AgentNet recordings whose points are off by a factor")
-    off.add_argument("root", type=Path)
-    off.add_argument("folder", type=Path, help="the folder with the pictures")
-    off.add_argument("--jobs", type=int, default=16)
+    for name, what in (("scaled", "find the AgentNet recordings whose points are off by a factor"), ("scrolled", "measure how far the screen moved in every scroll of AgentNet")):
+        compared = commands.add_parser(name, help=what)
+        compared.add_argument("root", type=Path)
+        compared.add_argument("folder", type=Path, help="the folder with the pictures")
+        compared.add_argument("--jobs", type=int, default=16)
     kept = commands.add_parser("counts", help="count what is used and list what is left out")
     kept.add_argument("source", choices=("procua", "agentnet", "osatlas"))
     kept.add_argument("root", type=Path)
@@ -129,6 +130,8 @@ def main() -> None:
         overlap.write(args.root)
     elif args.command == "scaled":
         scaled.write(args.root, args.folder, args.jobs)
+    elif args.command == "scrolled":
+        scrolled.write(args.root, args.folder, args.jobs)
     elif args.command == "counts":
         counts.write(args.source, args.root)
     elif args.command == "requests":
