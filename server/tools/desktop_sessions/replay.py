@@ -14,12 +14,12 @@ from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
-from closed_loop.tasks import Obs, good
+from closed_loop.tasks import Obs
 from desktops.episode import Session, said
-from sd_server.native.format import Action, Click, Codec, Drag, Hover, Reply, TypeText, action_from_json, to_commands, to_grid
+from sd_server.native.format import Action, Click, Codec, Drag, Hover, Reply, TypeText, action_from_json, to_grid
 from task_pool.facts import facts
 
-from .program import FINISH, SCREEN, SPARE, STUCK, Point, Program
+from .program import FINISH, SCREEN, SPARE, STUCK, Point, Program, belongs
 
 PATIENCE = 4
 
@@ -74,19 +74,19 @@ class Replay(Program):
         return [Reply(action=STUCK)] if self.missed == PATIENCE else []
 
     def again(self, move: dict[str, Any], obs: Obs) -> list[Reply]:
-        task, action = self.session.task, action_from_json(move["action"])
-        action = self.moved(action, [self.find(aim, obs) for aim in move["aims"]])
+        wanted = self.pointed(self.session.task.next_actions(obs), obs)
+        action = self.moved(action_from_json(move["action"]), [self.find(aim, obs) for aim in move["aims"]])
         self.steps.append(self.unit)
         self.places.append(place(obs))
-        self.wanted.append(task.next_actions(obs))
-        self.useful.append(good(to_commands(action, SCREEN)[0], obs, task))
+        self.wanted.append(wanted)
+        self.useful.append(belongs(action, wanted, obs, self.pointer))
         self.notes[self.unit] = {"about": move["about"]} | ({"target": move["aims"][0]["target"]} if move["aims"] else {})
         return [Reply(action=piece) for piece in (self.codec.cut_text(action.text, spare=SPARE) if isinstance(action, TypeText) else [action])]
 
     def find(self, aim: dict[str, Any], obs: Obs) -> tuple[int, int]:
         left, top, right, bottom = obs.rects[aim["target"]] if aim["target"] else (0, 0, *SCREEN)
         x, y = left + aim["at"][0] * (right - left), top + aim["at"][1] * (bottom - top)
-        self.pointer = x, y
+        self.pointer, self.placed = (x, y), True
         return to_grid(x, SCREEN[0]), to_grid(y, SCREEN[1])
 
     @staticmethod

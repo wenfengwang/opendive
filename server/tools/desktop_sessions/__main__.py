@@ -50,7 +50,7 @@ def attempt(name: str, made: dict[str, Any] | None, earlier: Path | None, args: 
     from sd_server import eventlog
 
     from . import real
-    from .made import from_elsewhere, harm, late, made_task, misplaced, routes
+    from .made import from_elsewhere, harm, late, made_task, misplaced, routes, worded
     from .practice import Practice
     from .program import Program
     from .record import record
@@ -77,7 +77,8 @@ def attempt(name: str, made: dict[str, Any] | None, earlier: Path | None, args: 
             options |= {"worker": partial(Replay, moves=moves(earlier)), "agent": source["name"]}
         elif model:
             allowed = random.Random(f"useless/{args.round}/{name}").randint(0, MOST_USELESS)
-            practice = partial(Practice, model=model, routes=routes(made, args.worlds), allowed=allowed, harmed=lambda obs: bool(harm(made, args.worlds, [obs.state])))
+            practice = partial(Practice, model=model, routes=routes(made, args.worlds), worded=partial(worded, made, args.worlds), allowed=allowed,
+                               harmed=lambda obs: bool(harm(made, args.worlds, [obs.state])))
             options |= {"worker": practice, "agent": model.name}
         else:
             options |= {"worker": partial(Program, slips=slips)}
