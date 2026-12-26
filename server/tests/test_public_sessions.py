@@ -156,14 +156,14 @@ def folder(tmp_path, monkeypatch, codec):
         image.save(out / "screens" / name.replace(".png", ".webp"), lossless=True)
         rows.append({"name": name, "size": image.size, "pixels": str(number), "test screen": 0.1})
     sessions.save_rows(out / "screens.jsonl", rows)
-    for task in tasks:
-        clip(speech / "clips" / f"{task['id']}.wav", 1)
+    for name in [task["id"] + suffix for task in tasks for suffix in ("", "-zh")]:
+        clip(speech / "clips" / f"{name}.wav", 1)
     sessions.save_rows(tmp_path / "chosen.jsonl", [{"id": task["id"]} for task in tasks])
 
-    def write(name="list", count=9, apart=(), said=None, words=WORDS, noise=None, **limits):
+    def write(name="list", count=9, apart=(), said=None, words=WORDS, noise=None, suffix="", **limits):
         voice = [{"name": "Voice", "version": "1", "license": "MIT", "item": "a"}]
         sessions.save_rows(speech / "clips.jsonl", [
-            {"id": task["id"], "lang": "en", "split": "train", "intended": "Open it", "words": words, "noise": noise, "sources": voice} for task in tasks
+            ({"id": task["id"] + suffix, "task": task["id"]} if suffix else {"id": task["id"]}) | {"lang": "en", "split": "train", "intended": "Open it", "words": words, "noise": noise, "sources": voice} for task in tasks
         ])
         counts = sessions.write(tmp_path, out, tmp_path / "chosen.jsonl", [speech], name, codec, count, list(apart), said, 56, jobs=1, **limits)
         return out / f"{name}.jsonl", counts
@@ -188,6 +188,14 @@ def test_talk_after_the_request_does_not_hold_up_the_first_action(folder):
     first = [next(k for k, unit in enumerate(session.units) if unit.reply.action) for session in made.values()]
     assert first == [int(session.info["words"][1]["end"]) for session in made.values()]
     assert [word["text"] for word in made["one"].info["words"]] == ["Open", "it", "Later."]
+
+
+def test_a_task_can_have_another_session_with_another_request(folder):
+    path, _ = folder()
+    again, _ = folder("again", suffix="-zh")
+    for a, b in zip(read(path), read(again), strict=True):
+        assert (b.id, b.audio, b.sources[0]) == (f"{a.id}-zh", f"audio/{a.id}-zh.wav", a.sources[0])
+        assert [unit.reply.action for unit in a.units if unit.reply.action] == [unit.reply.action for unit in b.units if unit.reply.action]
 
 
 def test_a_clip_with_noise_of_its_own_is_left_out(folder):

@@ -311,7 +311,7 @@ def build(
     task: dict, steps: list[list[tuple[dict, bool]]], found: dict[str, dict], clip: dict, sound: Path, out: Path, codec: Codec, seed: int,
     thoughts: list[str] | None,
 ) -> Session:
-    name, rng = task["id"], random.Random(f"{seed}/{task['id']}")
+    name, rng = clip["id"], random.Random(f"{seed}/{clip['id']}")
     looks = [found[step["image"]] for step in task["steps"]]
     first = {row["pixels"]: f"screens/{Path(row['name']).stem}.webp" for row in reversed(looks)}
     wait = start_of_clip(clip["words"], rng)
@@ -321,7 +321,7 @@ def build(
         audio.write_bytes(data)
     session = Session(
         id=name, split=clip["split"],
-        sources=(Source(AGENTNET.repo, AGENTNET.revision, "MIT", name), *(Source(**source) for source in clip["sources"]), *([WRITER] if thoughts else [])),
+        sources=(Source(AGENTNET.repo, AGENTNET.revision, "MIT", task["id"]), *(Source(**source) for source in clip["sources"]), *([WRITER] if thoughts else [])),
         audio=f"audio/{name}.wav", units=units,
         info={
             "language": clip["lang"], "request": clip["intended"], "timing": "set by rule, not recorded", "system": task["system"], "pixels": looks[0]["size"],
@@ -341,8 +341,10 @@ def write(
     A task is passed over if one of its screens is in the sessions or tasks of the lists `apart`, so that training and test sessions
     can be kept apart. With `alike` below 1 this also holds for screens that are at least this similar, and for goals that share
     most of their words. Sessions with more than `longest` positions are left out, too.
+
+    A clip can name its task, so that a task can have another session with another request. The id of the clip names the session.
     """
-    clips = {clip["id"]: (clip, folder / "clips" / f"{clip['id']}.wav") for folder in speech for clip in listed(folder / "clips.jsonl")}
+    clips = {clip.get("task", clip["id"]): (clip, folder / "clips" / f"{clip['id']}.wav") for folder in speech for clip in listed(folder / "clips.jsonl")}
     names = clips.keys() & {row["id"] for row in listed(chosen)}
     found = {row["name"]: row for row in listed(out / "screens.jsonl")}
     others = {row["sources"][0]["item"] if "sources" in row else row["id"] for path in apart for row in listed(path)}

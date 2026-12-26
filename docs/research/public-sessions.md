@@ -112,3 +112,5 @@ python -m public_data sessions $DATA/agentnet $OUT requests.jsonl --speech speec
 ```
 
 `--apart` takes the lists of the test sessions, and `--alike 0.95` also keeps out screens and requests that are almost the same.
+
+`goals` picks the tasks for which an open model writes the request, and `personal` leaves out those with personal details. A task can have another session with another request, for example in the other language: its clip has an id of its own and names the task in `task`.
