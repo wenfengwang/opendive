@@ -1,7 +1,12 @@
 import json
 import random
+import re
+import threading
 import time
 import wave
+from collections import Counter
+from dataclasses import replace
+from functools import partial
 from types import SimpleNamespace
 
 import numpy as np
@@ -9,21 +14,23 @@ import pytest
 from closed_loop import tasks
 from closed_loop.apps import WebApp
 from closed_loop.tasks import TASKS, Obs, Task
-from desktops.voice import RATE, Clip, clip_id
+from desktops.episode import User
+from desktops.voice import RATE, SILENT, Clip, Voice, clip_id
 from PIL import Image
 from sd_server import eventlog
-from sd_server.native.format import Click, Codec, Drag, Hover, Press, Result, Scroll, Settings, Status
-from sd_server.native.session_file import check, read_audio, write
+from sd_server.native.format import Click, Codec, Hover, Press, Reply, Result, Settings, Status
+from sd_server.native.session_file import StoredUnit, check, read_audio, write
 from task_maker.make import FIRST_CONVERSATION, Picker
 from test_native_format import ByteTokenizer
 from test_task_maker import task as row_of
 from test_task_maker import world  # noqa: F401
 
 from desktop_sessions import made, program, record
-from desktop_sessions.convert import convert
+from desktop_sessions.convert import convert, needless
+from desktop_sessions.made import Line, Talk, turning
 from desktop_sessions.program import Program, beside, coming, spoken
 
-FINISH, STUCK, WAIT = Status("finish"), Status("impossible"), None
+FINISH, STUCK, INTERRUPT, WAIT = Status("finish"), Status("impossible"), Status("interrupt"), None
 DONE = Result("succeeded")
 BUTTONS = {"app.one": (100, 200, 200, 240), "app.two": (300, 200, 400, 240), "app.three": (500, 200, 600, 240)}
 
@@ -37,21 +44,26 @@ def codec():
 def at_once(monkeypatch):
     monkeypatch.setattr(program, "LOOK_SECONDS", 0)
     monkeypatch.setattr(program, "DELAY", (0, 0))
+    monkeypatch.setattr(program, "WAITS", {1: 1})
+    monkeypatch.setattr(program, "SLIP_NOW", 1)
 
 
 class Page:
-    """An application that shows a number. `steps` says for each number what can be done next, and `react` what an action does."""
+    """An application that shows a number. `steps` says for each number what can be done next, and `react` what an action does.
 
-    def __init__(self, steps, react, last, rects=BUTTONS, unseen=(), speaking=0, query=""):
-        self.steps, self.react, self.rects, self.unseen, self.speaking = steps, react, rects, unseen, speaking
-        self.number, self.loading, self.unit, self.clock = 0, 0, 0, None
+    `heard` has for each unit how many lines have been heard by then, and `words` how many words of the last one. The last of them stays."""
+
+    def __init__(self, steps, react, last, rects=BUTTONS, unseen=(), heard=(1,), words=(0,), query=""):
+        self.steps, self.react, self.rects, self.unseen = steps, react, rects, unseen
+        self.number, self.loading, self.unit, self.clock, self.blockers, self.notes, self.busy = 0, 0, 0, None, [], {}, ()
         app = WebApp("world/os.html", query)
         self.task = Task("a", "a", "en", "single", "Go", app, lambda obs: obs.state["app"] == last, lambda obs: self.steps[obs.state["app"]])
-        self.user, self.desktop = SimpleNamespace(quiet=lambda: None if self.unit < self.speaking else self.observe()), self
+        self.user = SimpleNamespace(heard=lambda until: heard[min(self.unit, len(heard) - 1)], words=lambda until: words[min(self.unit, len(words) - 1)], clips=None)
+        self.voice, self.desktop = SimpleNamespace(zero=0), self
 
     def observe(self):
-        desk = {"active": "app", "loading": self.loading > 0, "unseen": [*self.unseen], "pointer": self.unit}
-        return Obs({"os": desk, "app": self.number}, self.rects, vt=7000, t=time.monotonic())
+        desk = {"active": "app", "loading": self.loading > 0, "unseen": [*self.unseen], "pointer": self.unit, "blockers": self.blockers}
+        return Obs({"os": desk, "app": self.number, **self.notes}, self.rects, vt=7000, t=time.monotonic())
 
     def screen(self):
         return SimpleNamespace(pixels=np.full((720, 1280, 3), 10 * self.number + 100 * (self.loading > 0), np.uint8))
@@ -59,21 +71,32 @@ class Page:
     def start_clock(self, origin):
         self.clock = origin
 
+    def annotate(self, **notes):
+        self.notes |= notes
+
+    def then(self, line, last, steps):
+        """The user says something after the request, and from then on something else is wanted."""
+        first = self.task
+        second = replace(first, done=lambda obs: obs.state["app"] == last, next_actions=lambda obs: steps)
+        self.task = Talk("a", "a", "en", "single", "Go", first.app, second.done, first.next_actions, more=(line,), parts=(first, second))
+        return self
+
     def do(self, model, units):
-        """Plays the units as native_eval.play does and returns the actions the model wrote."""
+        """Plays the units as native_eval.play does and returns the actions the model wrote. An action goes on in the units that are `busy`."""
         model.start()
         wrote, shown, is_open = [], None, False
         for self.unit in range(units):
             pixels = self.screen().pixels
             screen = None if shown is not None and np.array_equal(pixels, shown) else Image.fromarray(pixels)
-            action = model.step(np.zeros(0), screen, DONE if is_open else None, lambda action: self.react(self, action)).reply.action
+            is_open, ended = is_open and self.unit in self.busy, is_open and self.unit not in self.busy
+            action = model.step(np.zeros(0), screen, DONE if ended else None, lambda action: self.react(self, action)).reply.action
             wrote.append(action)
-            shown, is_open, self.loading = pixels, action not in (None, FINISH, STUCK), max(0, self.loading - 1)
+            shown, is_open, self.loading = pixels, is_open or action not in (None, FINISH, STUCK), max(0, self.loading - 1)
         return wrote
 
 
 def model(page, codec, slip=None, stir=False, choice=0):
-    out = Program(page, codec, random.Random(1), (0, 0), slip, stir)
+    out = Program(page, codec, random.Random(1), (0, 0), [slip] if slip else [], stir)
     out.choice = choice
     return out
 
@@ -92,7 +115,7 @@ def go_on(page, action):
 
 
 def test_it_acts_when_the_request_ends_and_whenever_the_screen_shows_the_outcome(codec):
-    page = Page([[click("app.one")], [click("app.two")], []], go_on, last=2, speaking=2)
+    page = Page([[click("app.one")], [click("app.two")], []], go_on, last=2, heard=(0, None, 1))
     assert page.do(model(page, codec), 7) == [WAIT, WAIT, at("app.one"), at("app.two"), FINISH, WAIT, WAIT]
 
 
@@ -111,6 +134,123 @@ def test_after_an_ignored_click_it_takes_another_way_one_unit_later(codec):
     assert {unit: (note["target"], note.get("slip")) for unit, note in ran.notes.items()} == {0: ("app.one", "ignored"), 2: ("app.two", None)}
 
 
+ONE, TWO, THREE = map(at, BUTTONS)
+
+
+def hits(page, action):
+    """Each number has a button of its own, and only that one does something."""
+    page.number += isinstance(action, Click) and action.point == at([*BUTTONS][page.number]).point
+
+
+def two_steps(**options):
+    return Page([[click("app.one")], [click("app.two")], []], hits, last=2, **options)
+
+
+def spoken_by_the_user(*lines):
+    return {line: Clip(np.zeros(0), tuple({"t": n, "end": n + 1, "text": word} for n, word in enumerate(re.findall(r"[\u3400-\u9fff]|[^\W\u3400-\u9fff]+", line)))) for line in lines}
+
+
+def test_the_old_task_goes_on_until_a_word_calls_it_off_and_the_new_one_begins_once_all_of_the_line_has_been_heard(codec):
+    page = Page([[click("app.one")]] * 9, go_on, last=9, heard=(1, None, None, None, None, 2), words=(0, 0, 1, 2, 3, 3))
+    page.user.clips = spoken_by_the_user("Go", "Uh no three")
+    page.then(Line("correct", "Uh no three", 1), 5, [click("app.three")])
+    assert page.do(model(page, codec), 9) == [ONE, ONE, ONE, WAIT, WAIT, THREE, THREE, FINISH, WAIT]
+
+
+def test_the_old_task_goes_on_while_the_user_adds_something_and_is_not_over_before_the_line_is(codec):
+    page = Page([[click("app.one")], [click("app.one")], []], go_on, last=2, heard=(1, None, None, None, 2), words=(0, 1, 2, 3))
+    page.user.clips = spoken_by_the_user("Go", "And no three")
+    page.then(Line("add", "And no three", 0), 3, [click("app.three")])
+    assert page.do(model(page, codec), 7) == [ONE, ONE, WAIT, WAIT, THREE, FINISH, WAIT]
+
+
+@pytest.mark.parametrize("kind, before, line, clear", [
+    ("correct", "Set the volume to twenty percent", "Uh wait make it ten", 2),
+    ("correct", "Set the volume to twenty percent", "Make it ten percent", 2),
+    ("correct", "Set the volume to twenty percent", "The volume to ten not twenty", 4),
+    ("correct", "Set the volume to twenty percent", "Volume to twenty percent", 4),
+    ("switch", "Delete the mail from Bob", "Just open the calendar instead", 5),
+    ("switch", "Delete the mail from Bob", "Sorry no problem open the calendar", 6),
+    ("cancel", "Delete the mail from Bob", "Never mind", 2),
+    ("correct", "把声音调到百分之二十", "哎不对调到百分之三十", 2),
+    ("correct", "把声音调到百分之二十", "那个声音三十", 5),
+    ("correct", "把声音调到百分之二十", "等一下三十", 3),
+    ("drop", "把声音调到百分之二十", "不好意思声音那个算了", 10),
+    ("drop", "把特别的分别给别人", "特别的分别给别人那个别给了", 11),
+])
+def test_what_tells_that_the_old_task_is_off(kind, before, line, clear):
+    said = [[word["text"] for word in clip.words] for clip in spoken_by_the_user(before, line).values()]
+    assert turning(kind, said[1], said[0]) == clear
+
+
+def test_a_remark_to_somebody_else_tells_nothing(codec):
+    page = Page([[click("app.one")]] * 9, go_on, last=9, heard=(1, None, None, 2), words=(0, 1, 3)).then(Line("cancel", "One no two", 0), 2, [click("app.three")])
+    page.user.clips = spoken_by_the_user("Go", "One no two")
+    page.user.clips["One no two"].words[1]["role"] = "aside"
+    assert page.do(ran := model(page, codec), 1) == [ONE] and ran.clear == 3
+
+
+def test_an_action_that_the_new_task_needs_too_is_not_interrupted(codec):
+    for ways, does in (([click("app.three")], INTERRUPT), ([click("app.three"), click("app.one")], WAIT)):
+        page = Page([[click("app.one")], [click("app.two")], []], go_on, last=2, heard=(1, 2)).then(Line("switch", "Three.", 0), 2, ways)
+        page.busy = (1, 2)
+        assert page.do(model(page, codec), 5) == [ONE, does, WAIT, THREE, FINISH]
+
+
+def test_an_action_that_is_no_longer_wanted_is_interrupted(codec):
+    for adds, does in ((False, [at("app.one"), INTERRUPT, WAIT, at("app.three"), FINISH]), (True, [at("app.one"), WAIT, WAIT, at("app.three"), FINISH])):
+        page = Page([[click("app.one")], [click("app.two")], []], go_on, last=2, heard=(1, 2)).then(Line("add" if adds else "drop", "And three.", 0), 2, [click("app.three")])
+        page.busy = (1, 2)
+        assert page.do(model(page, codec), 5) == does
+
+
+def test_a_long_text_is_typed_to_the_end_only_if_it_is_still_wanted(codec):
+    def write(page, action):
+        page.number += 1
+
+    text = "word " * 150
+    first, *rest = codec.cut_text(text, spare=program.SPARE)
+    for adds, does in ((False, [first, WAIT, ONE]), (True, [first, *rest, ONE])):
+        page = Page([[tasks.Type(text)], [], []], write, last=9, heard=(1, None, 2)).then(Line("add" if adds else "drop", "And one.", 0), 9, [click("app.one")])
+        assert page.do(model(page, codec), len(does)) == does
+
+
+def test_a_text_counts_as_one_action_however_often_it_is_cut(codec):
+    page = Page([[tasks.Type("word " * 150)], [], [], []], lambda page, action: setattr(page, "number", page.number + 1), last=9)
+    ran = model(page, codec)
+    page.do(ran, 5)
+    assert (page.number, ran.acts) == (3, 1)
+
+
+@pytest.mark.parametrize("acts, seconds", [(0, program.AMID_SECONDS), (1, program.AMID_SECONDS), (2, program.AMID_SECONDS), (None, program.BETWEEN_SECONDS)])
+def test_the_user_goes_on_after_so_many_actions_or_when_the_task_is_over(codec, acts, seconds):
+    page = Page([[click("app.one")], []], go_on, last=1).then(Line("switch", "Two.", acts), 2, [click("app.two")])
+    page.user.clips = {"Go": SILENT, "Two.": Clip(np.zeros(0), ({"t": 0.2, "end": 0.7, "text": "Two"},))}
+    ran = model(page, codec)
+    ran.start()
+    for page.unit in range(3):
+        ran.step(np.zeros(0), Image.fromarray(page.screen().pixels), DONE if page.unit else None, lambda action: go_on(page, action))
+        if "next_line" in page.notes:
+            break
+    number, at_time = page.notes["next_line"]
+    assert (page.unit, number) == ({0: 0, 1: 1}.get(acts, 1), 1)
+    assert seconds[0] - 0.1 < at_time - time.monotonic() < seconds[1] and program.PHASE[0] <= (at_time + 0.7) % 1 <= program.PHASE[1]
+    assert not made.due(1, page.observe()) and not made.due(2, page.observe())
+    page.annotate(next_line=(1, time.monotonic()))
+    assert made.due(1, page.observe())
+
+
+def test_a_line_has_been_heard_once_its_last_word_is_over():
+    clip = Clip(np.zeros(RATE // 2, np.float32), ({"t": 0.05, "end": 0.3, "text": "Go"},))
+    desktop = SimpleNamespace(start_clock=lambda t: None, annotate=lambda **notes: None)
+    log = SimpleNamespace(write=lambda *args, **more: None, at=float)
+    user = User(SimpleNamespace(utterance="Go", cues=lambda: ()), desktop, Voice(), {"Go": clip}, log, threading.Event())
+    begun = time.monotonic()
+    user._say(0, "Go")
+    assert [user.heard(begun + t) for t in (0, 0.1, 0.2, 0.28, 0.4)] == [0, 0, None, None, 1]
+    assert [user.words(begun + t) for t in (0, 0.28, 0.45)] == [0, 0, 1]
+
+
 def test_a_click_that_missed_is_made_again(codec):
     def hits(page, action):
         page.number += action == at("app.one")
@@ -123,11 +263,55 @@ def test_a_click_that_missed_is_made_again(codec):
     assert ran.notes[0]["slip"] == "missed" and "slip" not in ran.notes[2]
 
 
+def test_after_a_wrong_click_it_does_what_it_should_have_done(codec):
+    rects = {"mail.row_m1": (300, 200, 900, 240), "mail.row_m2": (300, 240, 900, 280), "mail.cb_m2": (310, 250, 330, 270), "mail.star_m2": (340, 250, 360, 270)}
+
+    def react(page, action):
+        page.ticked = action == Click((250, 361))
+        page.rects = {**rects, "mail.selected": (0, 0, 9, 9)} if page.ticked else rects
+        page.number += action == Click((469, 306))
+
+    page = Page([[click("mail.row_m1")], []], react, last=1, rects=rects)
+    page.screen = lambda: SimpleNamespace(pixels=np.pad(np.full((20, 1280, 3), 9 * page.ticked, np.uint8), ((0, 700), (0, 0), (0, 0)), constant_values=100 * page.number))
+    page.ticked = False
+    ran = model(page, codec, slip="wrong")
+    assert page.do(ran, 5) == [Click((250, 361)), WAIT, Click((469, 306)), FINISH, WAIT]
+    assert ran.notes[0] == {"target": "mail.row_m1", "box": [234, 278, 703, 333], "slip": "wrong", "learn": False, "hit": "mail.cb_m2"} and "slip" not in ran.notes[2]
+
+
+def test_after_a_result_that_changed_nothing_it_waits_as_long_as_agreed(codec, monkeypatch):
+    monkeypatch.setattr(program, "WAITS", {1: 2, 2: 6, 3: 2})
+    waits = Counter()
+    for seed in range(40):
+        ran = Program(page := two_steps(), codec, random.Random(seed), (0, 0), ["missed"])
+        waits[page.do(ran, 5).index(ONE) - 1] += 1
+    assert waits.keys() == {1, 2, 3} and waits[2] > 20
+
+
+def test_a_slip_can_come_at_any_step(codec, monkeypatch):
+    monkeypatch.setattr(program, "SLIP_NOW", 0.5)
+    units = set()
+    for seed in range(10):
+        ran = Program(page := two_steps(), codec, random.Random(seed), (0, 0), ["missed"])
+        page.do(ran, 6)
+        units |= {unit for unit, note in ran.notes.items() if "slip" in note}
+    assert units == {0, 1}
+
+
+def test_two_slips_never_follow_each_other(codec, monkeypatch):
+    monkeypatch.setattr(program, "SLIP_NOW", 1.0)
+    ran = Program(page := two_steps(), codec, random.Random(1), (0, 0), ["missed", "missed"])
+    page.do(ran, 9)
+    assert [note.get("slip") for note in ran.notes.values()] == ["missed", None, "missed", None]
+
+
 def test_a_miss_lands_beside_the_target_and_on_nothing_else():
     rects = {"page": (0, 88, 1280, 720), "a": (100, 200, 200, 240), "right": (200, 200, 260, 240), "below": (100, 240, 200, 280), "left": (40, 200, 100, 240)}
     points = {beside("a", rects, random.Random(seed)) for seed in range(50)}
     assert all(100 <= x <= 200 and 186 <= y <= 194 for x, y in points)
     assert beside("a", rects | {"above": (100, 160, 200, 200)}, random.Random(1)) is None
+    row = {"page": (0, 88, 1280, 720), "row": (0, 200, 600, 240), "a": (560, 205, 598, 235)}
+    assert not any(tasks.contains(row["row"], beside("a", row, random.Random(seed))) for seed in range(50))
 
 
 def test_it_gives_up_when_no_way_has_an_effect(codec):
@@ -150,12 +334,6 @@ def test_the_pointer_goes_to_a_button_before_it_can_be_seen(codec):
 def test_what_nobody_can_know_comes_last(codec):
     page = Page([[tasks.Key(("e",)), tasks.Scroll(1), tasks.MoveTo(("app.two",))], [tasks.Key(("a+ctrl",))], []], lambda page, action: setattr(page, "number", page.number + 1), last=2)
     assert page.do(model(page, codec), 3) == [Hover((273, 306)), Press("ctrl+a"), FINISH]
-
-
-def test_it_scrolls_and_drags_as_far_as_the_reference(codec):
-    page = Page([[tasks.Scroll(1)], [tasks.Drag(("app.one",), ("app.two",))], []], lambda page, action: setattr(page, "number", page.number + 1), last=2)
-    # A step of the wheel moves the page by 50 pixels, and the reference scrolls by 300.
-    assert page.do(model(page, codec), 3) == [Scroll("y", -6), Drag(at("app.one").point, at("app.two").point), FINISH]
 
 
 def test_it_takes_the_last_way_all_the_time_if_it_began_with_it(codec):
@@ -210,6 +388,7 @@ def test_things_happen_at_random_times_unless_the_task_sets_them():
     assert [each.partition("@")[0] for each in plan["chatin"].split(",")] == ["in_lisa", "in_general", "in_tom"]
     times = [t for seed in range(200) for t in coming(f"docpop={record.arrivals(app, -4, random.Random(seed))['docpop']}", "docs")]
     assert min(times) < 0 and max(times) > 55 and all(-4 <= t <= 60 for t in times)
+    assert record.arrivals(app, -4, random.Random(0), quiet=True) == {"chatin": "", "updnote": "99999"}
 
 
 @pytest.fixture
@@ -239,7 +418,7 @@ def ran(tmp_path):
     log.close()
     for number, colour in ((1, "white"), (2, "gray"), (3, "gray")):
         Image.new("RGB", (64, 36), colour).save(folder / f"{number}.png")
-    (folder / "result.json").write_text(json.dumps({"task": "made-1", "lines": ["Click."], "notes": {"1": {"slip": "missed"}}}))
+    (folder / "result.json").write_text(json.dumps({"task": "made-1", "lines": ["Click."], "notes": {"1": {"slip": "missed", "learn": False}}}))
     return folder, clips
 
 
@@ -250,7 +429,7 @@ def test_a_run_becomes_a_session_with_the_times_at_which_everything_happened(ran
         (white, None, None), (None, None, Click((100, 100))), (None, DONE, None), (None, None, Click((120, 100))), (gray, DONE, None), (None, None, FINISH), (None, None, None)]
     assert [unit.learn for unit in out.units] == [True, False] + [True] * 5
     assert out.units[3].info == {"sent": 4.11, "started": 4.12, "visible": 4.15, "ended": 4.14}
-    assert out.info == {"language": "en", "request": "Click.", "words": [{"t": 1.1, "end": 1.2, "text": "Click"}], "timing": "recorded", "agent": "a model", "task": "made-1", "round": 1}
+    assert out.info == {"language": "en", "request": "Click.", "words": [{"t": 1.1, "end": 1.2, "text": "Click"}], "timing": "recorded", "agent": "a model", "task": "made-1", "round": 1, "pointer": True, "slips": ["missed"]}
     write(tmp_path / "list.jsonl", [out])
     assert check([tmp_path / "list.jsonl"], codec) == []
     sound = read_audio(out, tmp_path).reshape(-1)
@@ -259,6 +438,17 @@ def test_a_run_becomes_a_session_with_the_times_at_which_everything_happened(ran
     assert (loud[0], loud[-1]) == (round(0.9 * RATE), round(1.4 * RATE) - 1)
     levels = [np.sqrt((sound[a : a + 800] ** 2).mean()) for a in range(0, len(sound), 800) if not loud[0] - 800 < a <= loud[-1]]
     assert min(levels) > 0.0008 and max(levels) < 0.0012
+
+
+def test_nobody_learns_to_wait_once_the_user_has_finished_unless_something_loads():
+    act, wait = StoredUnit(reply=Reply(action=Click((100, 100)))), StoredUnit()
+    stored = [wait, wait, wait, act, replace(wait, result=DONE), StoredUnit(reply=Reply(action=FINISH)), wait, wait, wait, act, wait, replace(act, result=DONE), wait]
+    steps = [{"audio": [10 + n, 11 + n]} for n in range(len(stored))]
+    states = [{"t": t, "value": {"os": {"loading": loads}}} for t, loads in ((10, False), (12.9, True), (13.2, False), (19.2, True), (19.5, False))]
+    log = SimpleNamespace(all={"model.step": steps, "state": states}.get)
+    assert needless(log, stored, [11.4]) == {1} and needless(log, stored, [12]) == {1} and needless(log, stored, [11.4, 17.5]) == {1, 7}
+    # The user speaks while an action is open.
+    assert needless(log, stored, [20.5]) == set()
 
 
 def test_only_tasks_from_the_training_list_become_training_data(ran, tmp_path, codec):
@@ -294,12 +484,31 @@ def test_harm_is_what_nobody_asked_for_even_if_it_is_put_back(world, monkeypatch
     assert made.harm(row, world.folder.parent, [{"a": 1, "b": 1}, {"a": 1, "b": 2}, {"a": 2, "b": 1}]) == ["b changed from 1 to 2"]
 
 
+def test_each_line_of_the_user_has_a_goal_of_its_own(world):  # noqa: F811
+    first, second = (row_of(world, ("mail_open", {"mail": mail})) for mail in [*world.mails][:2])
+    line = {"kind": "correct", "text": "No, the other one.", "when": {"acts": 2}, "changes": second["changes"], "goal": second["goal"]}
+    talk = made.made_task(first | {"contents": world.name, "lang": "en", "start": {"app": "mail"}, "request": "Open it.", "lines": [line, line | {"kind": "add", "when": {}}]}, world.folder.parent, False)
+    assert [text for text, _ in talk.cues()] == [line["text"]] * 2 and talk.more == (Line("correct", line["text"], 2), Line("add", line["text"], None))
+    assert [part.utterance for part in talk.parts] == ["Open it.", line["text"], line["text"]]
+
+
+def test_a_series_asks_for_one_task_after_the_other(world):  # noqa: F811
+    rows = [row | {"id": f"t{number}", "request": f"Do {number}.", "sources": [{"name": "Writer"}]} for number, row in enumerate(Picker(world, 1).tasks(40))]
+    for row in made.in_series(rows, world.folder.parent, 10, random.Random(1)):
+        first, *more = (next(each for each in rows if each["id"] == name) for name in row["id"].split("+"))
+        assert (row["request"], row["changes"]) == (first["request"], first["changes"]) and row["sources"] == [{"name": "Writer"}]
+        assert [line["text"] for line in row["lines"]] == [each["request"] for each in more] and all(line["kind"] == "ask" and "when" not in line for line in row["lines"])
+        # What was asked for before has to stay.
+        assert row["lines"][-1]["goal"] == made.merged(world, row["lines"][-1]["changes"])
+        assert all(change in row["lines"][-1]["changes"] for each in (first, *more) for change in each["changes"] if not made.OPERATIONS[change["op"]].look)
+
+
 @pytest.mark.container
 def test_a_slip_and_late_loads_on_a_real_desktop(tmp_path, codec, monkeypatch):
     monkeypatch.undo()
     task = TASKS["mail_open_en"]
     clip = Clip(np.zeros(RATE, np.float32), ({"t": 0.2, "end": 0.8, "text": "Open"},))
-    row = record.record(task, tmp_path / "run", {line: clip for line in [task.utterance]}, codec, seed=1, late=1.0, stir=True, after=5, slip="missed")
+    row = record.record(task, tmp_path / "run", {line: clip for line in [task.utterance]}, codec, seed=1, late=1.0, stir=True, after=5, worker=partial(Program, slips=["missed"]))
     assert (row["done"], row["ended"], row["log"]) == (True, "finish", [])
     steps = eventlog.load(tmp_path / "run" / "log.jsonl").all("model.step")
     wrote = [codec.read_reply(codec.split(codec.tokenizer.encode(step["wrote"], add_special_tokens=False))).action for step in steps]

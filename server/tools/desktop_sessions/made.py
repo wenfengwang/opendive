@@ -1,20 +1,84 @@
 """The training tasks that task_maker has written into a list."""
 
+import json
+import math
 import random
-from collections.abc import Iterable
-from dataclasses import replace
+import re
+import time
+from bisect import bisect_left
+from collections.abc import Callable, Iterable, Sequence
+from dataclasses import dataclass, replace
+from functools import partial
+from itertools import accumulate, pairwise
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
 from closed_loop.tasks import Action, Obs, Task
+from desktops.episode import said
 from task_maker.make import FIRST_CONVERSATION, Picker
 from task_maker.operations import OPERATIONS
-from task_maker.tasks import build, missing, world, wrong
+from sd_server.eventlog import Episode
+from task_maker.tasks import build, merged, missing, then, went_on, world, wrong
+from task_maker.world import World
 from task_pool.facts import facts
 
 Row = dict[str, Any]
 NEAR = 0.45
+SIZES = (2, 2, 3)
+# Words that call something off or put something else in its place, politeness that only looks like that, and words that say nothing by themselves.
+TURNS = re.compile(
+    r"\b(?:wait|no|nope|not|don't|stop|cancel|abort|forget|ignore|disregard|actually|never ?mind|my mind|scratch|scrap|undo|revert|restore|instead|rather|oops|"
+    r"mistake|wrong|mean|meant|should|leave|keep|skip|drop|hold|hang|remove|unmute|unhide|unarchive|back|out|only|except|(?:change|make) (?:it|that|them|the))\b|"
+    "等等|等一下|等下|等会|停|不|(?<![特分级类区告])别(?![的人名])|算了|算啦|取消|忽略|更正|撤|改|换|错|还是|作废|恢复|还原|留着|打住|慢着|且慢|回来|移回|放回|去掉|拿掉|保持|只|免了|反了|搞混")
+POLITE = re.compile(r"\b(?:sorry|excuse me|pardon|no (?:problem|worries|rush|hurry)|don't worry)\b|不好意思|对不起|抱歉|不客气|不过|不错|没关系|没事")
+SMALL = {*("a an the to it its that this one ones please and of in on at for is was are i you we can could would my me your uh um er hmm oh hey okay ok well so like with from "
+           "then also now just let let's do be want need go that's i'd i'm i'll open show make put add set change move update take mail email message").split(),
+         *"的了吧啊呀嘛呢哦嗯那个这把帮我请你一下是在和跟就都也还有给要再哎唉诶呃对好行吗它他她们儿刚才说打开显示发来邮件封条张里上"}
+HAN = re.compile("[\u3400-\u9fff]")
+
+
+@dataclass(frozen=True)
+class Line:
+    """What the user says after the request: once so many actions have changed something, or if `acts` is None, once the model has ended the task."""
+
+    kind: str
+    text: str
+    acts: int | None
+
+
+@dataclass(frozen=True)
+class Talk(Task):
+    """A task in which the user says more after the request. `parts` has what is wanted after each line, the request included."""
+
+    more: tuple[Line, ...] = ()
+    parts: tuple[Task, ...] = ()
+
+    def cues(self) -> tuple[tuple[str, Callable[[Obs], bool]], ...]:
+        return tuple((line.text, partial(due, number)) for number, line in enumerate(self.more, 1))
+
+
+def pieces(word: str) -> list[str]:
+    """A Mandarin word counts character by character."""
+    return [*word] if HAN.search(word) or not word else [word.lower()]
+
+
+def turning(kind: str, words: Sequence[str], before: Iterable[str]) -> int:
+    """After how many of its words a line has told that what was asked `before` is off. A word that calls something off does that. So does the
+    first one that is new, if no such word comes at all or if the line only corrects what was said."""
+    shown = [word if HAN.search(word) else f" {word.lower()}" for word in words]
+    text, ends = POLITE.sub(lambda found: " " * len(found[0]), "".join(shown)), [*accumulate(map(len, shown))]
+    found, known = TURNS.search(text), SMALL.union(*map(pieces, before))
+    new = next((number for number, (start, end) in enumerate(pairwise([0, *ends]), 1) if not known.issuperset(pieces(text[start:end].strip()))), len(words))
+    if found and (kind != "correct" or found.start() < ends[new - 1]):
+        return bisect_left(ends, found.end()) + 1
+    return new
+
+
+def due(number: int, obs: Obs) -> bool:
+    """Whoever operates the desktop notes in `next_line` which line is next, and when."""
+    line, at = obs.state.get("next_line", (0, 0.0))
+    return line == number and time.monotonic() >= at
 
 
 def from_elsewhere(row: Row, worlds: Path, rng: random.Random) -> Row:
@@ -38,25 +102,87 @@ def other_routes(row: Row, worlds: Path) -> list[Row]:
     return rows
 
 
+def so_far(rows: Sequence[Row]) -> list[Row]:
+    """All changes that these tasks have asked for. What somebody only wanted to look at is over with the next request."""
+    *before, last = rows
+    return [change for row in before for change in row["changes"] if not OPERATIONS[change["op"]].look] + last["changes"]
+
+
+def follow(w: World, rows: Sequence[Row]) -> bool:
+    """Whether each of these tasks can still be asked for after the ones before it."""
+    for number, row in enumerate(rows[1:], 1):
+        before = so_far(rows[:number])
+        # A conversation may be open already.
+        if any(change["op"] == "chat_open" or not Picker.agree(SimpleNamespace(w=w), before, change) for change in row["changes"]):
+            return False
+    return all(merged(w, so_far(rows[: number + 1])) for number in range(len(rows)))
+
+
+def in_series(rows: Sequence[Row], worlds: Path, count: int, rng: random.Random) -> list[Row]:
+    """Two or three tasks with the same contents in one run, each asked for once the one before is over."""
+    by: dict[str, list[Row]] = {}
+    for row in rows:
+        by.setdefault(row["contents"], []).append(row)
+    out: dict[str, Row] = {}
+    while len(out) < count:
+        name = rng.choice([*by])
+        w, some = world(worlds / name)[0], rng.sample(by[name], min(rng.choice(SIZES), len(by[name])))
+        if len(some) > 1 and follow(w, some):
+            asked = [so_far(some[: number + 1]) for number in range(1, len(some))]
+            more = [{"kind": "ask", "text": row["request"], "changes": changes, "goal": merged(w, changes)} for row, changes in zip(some[1:], asked)]
+            sources = {json.dumps(source): source for row in some for source in row["sources"]}
+            out.setdefault("+".join(row["id"] for row in some), some[0] | {"lines": more, "sources": [*sources.values()]})
+    return [row | {"id": name} for name, row in out.items()]
+
+
+def wanted(row: Row) -> list[Row]:
+    """The task as it is after each line of the user, the request included."""
+    return [then(row, number) for number in range(len(row.get("lines", ())) + 1)]
+
+
 def made_task(row: Row, worlds: Path, any_route: bool) -> Task:
     """With `any_route`, the next steps on all routes are given, the one of the task first."""
-    task = build(row, worlds)
+    first, *others = parts = tuple(one_part(each, worlds, any_route) for each in wanted(row))
+    if not others:
+        return first
+    more = tuple(Line(line["kind"], line["text"], line.get("when", {}).get("acts")) for line in row["lines"])
+    return Talk(row["id"], first.spec, first.lang, first.tier, first.utterance, first.app, lambda obs: said(obs) == len(more) and parts[-1].done(obs),
+                lambda obs: parts[said(obs)].next_actions(obs), more=more, parts=parts)
+
+
+def routes(row: Row, worlds: Path) -> list[Task]:
+    """The task once for each way to do it, its own way first."""
+    return [build(each, worlds) for each in (row, *other_routes(row, worlds))]
+
+
+def one_part(row: Row, worlds: Path, any_route: bool) -> Task:
     if not any_route:
-        return task
-    ways = [task, *(build(other, worlds) for other in other_routes(row, worlds))]
+        return build(row, worlds)
+    task, *others = ways = routes(row, worlds)
 
     def next_actions(obs: Obs) -> list[Action]:
         return [*dict.fromkeys(action for way in ways for action in way.next_actions(obs))]
 
-    return replace(task, next_actions=next_actions)
+    return replace(task, next_actions=next_actions) if others else task
 
 
 def harm(row: Row, worlds: Path, states: Iterable[dict[str, Any]]) -> list[str]:
-    """What was changed at any time that nobody had asked for, even if it was changed back."""
-    start = world(worlds / row["contents"])[1]
+    """What was changed at any time that the user has never asked for, even if it was changed back."""
+    start, goals = world(worlds / row["contents"])[1], [each["goal"] for each in wanted(row)]
     found: dict[str, None] = {}
-    for state in states:
-        now = facts(state)
-        unmet = missing(row["goal"], start, now)
-        found |= dict.fromkeys(line for line in wrong(row["goal"], start, now) if line not in unmet)
+    for now in map(facts, states):
+        unasked = [{*wrong(goal, start, now)} - {*missing(goal, start, now)} for goal in goals]
+        found |= dict.fromkeys(sorted(set.intersection(*unasked)))
     return [*found]
+
+
+def late(row: Row, worlds: Path, log: Episode) -> list[str]:
+    """What was still done for a wish after the user had taken it back."""
+    start, words, out = world(worlds / row["contents"])[1], log.all("user.word"), []
+    states = [(event["t"], facts(event["value"])) for event in log.all("state")]
+    for number in range(1, len(row.get("lines", ())) + 1):
+        end = max(word["end"] for word in words if word["line"] == str(number + 1))
+        until = min((word["t"] for word in words if word["line"] == str(number + 2)), default=math.inf)
+        *_, now = (state for t, state in states if t <= end)
+        out += went_on(row, number, start, [(0.0, now), *((t - end, state) for t, state in states if end < t < until)])
+    return out

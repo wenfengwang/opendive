@@ -164,7 +164,16 @@ python -m sd_server.native.session_file SESSIONS/first.jsonl --tokenizer "$MODEL
 - **Only the tasks in the list that `convert --training` gets become training sessions.** All others get `"split": "test"`. `record` also takes a text file with names of `closed_loop` tasks, but a closed model wrote those, and they are there to measure ours.
 - `--round 2` records the same tasks and voices once more, from another first screen and with other loads, messages and slips. A session's `info` has the `task` and the `round`. All sessions of a task have to stay in the same split.
 - The sessions also show when to do nothing: before the request, while a page loads, when a message or a pop-up comes, and for some seconds after the end. Some loads take one to nine seconds longer.
-- In up to one of ten sessions (`--slips`) a click misses its target or is ignored, and the next one puts it right. The click that misses has `"learn": false`.
+- **Some clicks go wrong** (`--slips`, one of ten runs). They land beside their target, are ignored, or with `--kinds wrong` hit another element without doing any harm. One to three seconds after the result the next action puts it right. `info` has the `slips`, and the click itself has `"learn": false`. With `--quiet 1` nothing else happens on the screen in the meantime.
+- **The user can say more after the request.** In a list with `lines`, they change their mind, add something or call everything off while the task is under way. What they add doesn't stop the work. Any other line stops it as soon as a word tells that the old task is off, not when somebody begins to speak. An open action is then interrupted unless the new task needs it too. Once the line is over, the work goes on from what is on the screen. A run counts only if nothing was still done for the old wish later than a second after the line. `info` has the kinds of the `lines`.
+- `series` writes a list in which two or three tasks follow each other in one run. The user asks for the next one 3 to 8 seconds after the end of the one before:
+
+  ```sh
+  python -m desktop_sessions series tasks.jsonl series.jsonl --worlds worlds --count 300
+  ```
+
+- Each further line needs a clip of its own in the same voice. Its id is `clip_id` of all lines so far, joined by line breaks.
+- What the user says to somebody else after the request is no reason to wait. If the program still did nothing for some seconds after a line, although nothing was loading, these seconds have `"learn": false`.
 - `convert` also takes what `native_eval run` wrote. `agent` in a session's `info` says who did the task.
 - Make the clips without background noise (`voices.casual --rate noise=0`). It would stop with the clip and so give away that the user has finished.
 

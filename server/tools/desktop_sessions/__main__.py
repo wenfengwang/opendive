@@ -30,10 +30,11 @@ def listed(path: Path) -> dict[str, dict[str, Any]]:
 
 def attempt(name: str, made: dict[str, Any] | None, args: argparse.Namespace) -> dict[str, Any]:
     from desktops.episode import lines
-    from desktops.voice import load
+    from desktops.voice import clip_id, load
     from sd_server import eventlog
 
-    from .made import from_elsewhere, harm, made_task
+    from .made import from_elsewhere, harm, late, made_task
+    from .program import Program
     from .record import record
 
     folder = args.out / name
@@ -41,33 +42,37 @@ def attempt(name: str, made: dict[str, Any] | None, args: argparse.Namespace) ->
     if result.exists():
         return json.loads(result.read_text(encoding="utf-8"))
     shutil.rmtree(folder, ignore_errors=True)
-    options = special(name, args)
+    options, slips = special(name, args)
     try:
         if made and args.round > 1:
             made = from_elsewhere(made, args.worlds, random.Random(f"start/{args.round}/{name}"))
-        task = made_task(made, args.worlds, any_route=options["slip"] == "ignored") if made else TASKS[name]
-        row = record(task, folder, load(args.clips, lines(task)), codec(args.tokenizer), args.round, **options)
-        row["round"] = args.round
+        task = made_task(made, args.worlds, any_route="ignored" in slips) if made else TASKS[name]
+        # Other people say the same words after other requests, so the clip of a line is named after everything the user has said until then.
+        said = ["\n".join(lines(task)[: number + 1]) for number in range(len(lines(task)))]
+        clips = dict(zip(lines(task), load(args.clips, said).values()))
+        row = record(task, folder, clips, codec(args.tokenizer), args.round, worker=partial(Program, slips=slips), **options)
+        row |= {"round": args.round, "clips": [clip_id(line) for line in said]}
         if made:
-            row["harm"] = harm(made, args.worlds, (event["value"] for event in eventlog.load(folder / "log.jsonl").all("state")))
+            log = eventlog.load(folder / "log.jsonl")
+            row |= {"harm": harm(made, args.worlds, (event["value"] for event in log.all("state"))), "late steps": late(made, args.worlds, log)}
     except Exception:
         return {"task": name, "error": traceback.format_exc()}
     result.write_text(json.dumps(row, ensure_ascii=False) + "\n", encoding="utf-8")
     return row
 
 
-def special(name: str, args: argparse.Namespace) -> dict[str, Any]:
-    """What is special about this run."""
+def special(name: str, args: argparse.Namespace) -> tuple[dict[str, Any], list[str]]:
+    """What is special about this run, and which slips there are in it."""
     rng = random.Random(f"special/{args.round}/{name}")
-    return {
-        "late": args.late, "still": rng.random() < 0.5, "stir": rng.random() < args.stir,
+    options = {
+        "late": args.late, "still": rng.random() < 0.5, "stir": rng.random() < args.stir, "quiet": rng.random() < args.quiet,
         "after": rng.randint(*(LONG_AFTER if rng.random() < args.long else AFTER)),
-        "slip": rng.choice(("missed", "ignored")) if rng.random() < args.slips else None,
     }
+    return options, rng.choices(args.kinds, k=rng.randint(1, args.most)) if rng.random() < args.slips else []
 
 
 def good(row: dict[str, Any]) -> bool:
-    return "error" not in row and row["done"] and row["ended"] == "finish" and not row["log"] and not row.get("harm") and not row.get("with a problem")
+    return "error" not in row and row["done"] and row["ended"] == "finish" and not (row["log"] or row.get("harm") or row.get("late steps") or row.get("with a problem"))
 
 
 def record_all(args: argparse.Namespace) -> None:
@@ -86,6 +91,14 @@ def record_all(args: argparse.Namespace) -> None:
             rows.append(ended.result())
             print(json.dumps({key: value for key, value in rows[-1].items() if key != "notes"}, ensure_ascii=False), flush=True)
     print(f"{sum(map(good, rows))} of {len(rows)} ended well, {sum(bool(row.get('log')) for row in rows)} have a faulty log, {sum('error' in row for row in rows)} broke off")
+
+
+def series(args: argparse.Namespace) -> None:
+    from .made import in_series
+
+    rows = [row for row in listed(args.tasks).values() if row["steps"] <= args.steps]
+    with open(args.out, "w", encoding="utf-8") as out:
+        out.writelines(json.dumps(row, ensure_ascii=False) + "\n" for row in in_series(rows, args.worlds, args.count, random.Random(str(args.out.name))))
 
 
 def turn(folder: Path, args: argparse.Namespace, training: dict[str, dict[str, Any]]):
@@ -118,9 +131,20 @@ def main() -> None:
     p.add_argument("--late", type=float, default=0.4, help="share of the page loads that take one to nine seconds longer")
     p.add_argument("--stir", type=float, default=0.5, help="share of the tasks after which something happens on the screen by itself")
     p.add_argument("--long", type=float, default=0.1, help="share of the tasks that are followed by 11 to 13 seconds instead of 3 to 6")
-    p.add_argument("--slips", type=float, default=0.1, help="share of the tasks in which one click is to miss its target or be ignored, if there is one that can")
+    p.add_argument("--quiet", type=float, default=0.0, help="share of the tasks in which nothing ever happens on the screen by itself")
+    p.add_argument("--slips", type=float, default=0.1, help="share of the tasks in which a click is to go wrong, if there is one that can")
+    p.add_argument("--most", type=int, default=1, help="how many clicks at most are to go wrong in such a task")
+    p.add_argument("--kinds", nargs="+", default=["missed", "ignored"], choices=["missed", "ignored", "wrong"], help="what can go wrong: the click lands beside its target, never reaches the application, or hits another element without doing any harm")
     p.add_argument("--round", type=int, default=1, help="how many times these tasks have been recorded, this time included. From the second time on, they start on another screen, and all that is left to chance is different")
     p.set_defaults(do=record_all)
+
+    s = commands.add_parser("series", help="write a list in which two or three tasks with the same contents follow each other in one run")
+    s.add_argument("tasks", type=Path, help="a list from task_maker")
+    s.add_argument("out", type=Path, help="the new list")
+    s.add_argument("--worlds", type=Path, required=True, help="folder with the contents that task_maker wrote for its tasks")
+    s.add_argument("--count", type=int, required=True)
+    s.add_argument("--steps", type=int, default=6, help="leave out tasks that take more steps")
+    s.set_defaults(do=series)
 
     q = commands.add_parser("convert", help="turn the runs that ended well into a list of sessions")
     q.add_argument("runs", type=Path, help="what `record` wrote, or `python -m native_eval run`")
