@@ -2,8 +2,8 @@
 
 Recognizers write numbers in their own way: "ten forty-seven" comes back as "1047" or "10:47". Numbers therefore
 become digits on both sides. Where one side writes as one word what the other writes as several ("Media Wiki",
-"P S four"), both become one word. Mandarin becomes toneless pinyin, because a recognizer chooses freely among
-characters that sound the same.
+"P S four"), both become one word. Mandarin becomes toneless pinyin, digits too, because a recognizer chooses freely
+among characters that sound the same. It also writes "B3-D9" when somebody says "B three to D nine".
 """
 
 import re
@@ -21,6 +21,8 @@ _SCALES = {"hundred": 100, "thousand": 10**3, "million": 10**6, "billion": 10**9
 _HAN = {char: n for n, char in enumerate("零一二三四五六七八九")} | {"〇": 0, "两": 2}
 _PLACES = {"十": 10, "百": 100, "千": 1000}
 _GROUPS = {"万": 10**4, "亿": 10**8}
+_SYLLABLES = dict(zip("0123456789", "ling yi er san si wu liu qi ba jiu".split()))
+_CELL = r"(?<![a-z\d])[a-z]{1,2}\d{1,3}(?![a-z\d])"
 _HAN_NUMBER = re.compile(f"[0-9{''.join([*_HAN, *_PLACES, *_GROUPS])}]+")
 
 
@@ -32,12 +34,15 @@ def pair(text: str, heard: str, lang: str) -> tuple[list[str], list[str]]:
 def units(text: str, lang: str) -> list[str]:
     """Words in English and syllables in Mandarin, with every digit of a number on its own."""
     text = unicodedata.normalize("NFKC", text.replace("½", " 1/2")).lower()
+    text = re.sub(rf"({_CELL})[-–:]({_CELL})", r"\1到\2" if lang == "zh" else r"\1 to \2", text)
     if lang == "zh":
         from pypinyin import lazy_pinyin
 
         text = re.sub(r"(\d+(?:\.\d+)?)\s*%", r"百分之\1", text)
         text = re.sub(r"(?<=\d)[.:](?=\d)", "点", text)
-        return lazy_pinyin("".join(normalize(_HAN_NUMBER.sub(_mandarin, text), "zh")), errors=list)
+        text = re.sub(r"(?<=[a-z\d一二两三四五六七八九])时(?![间候])", "十", text)
+        said = lazy_pinyin("".join(normalize(_HAN_NUMBER.sub(_mandarin, text), "zh")), errors=list)
+        return [_SYLLABLES.get(syllable, syllable) for syllable in said]
     text = re.sub(r"\$\s*(\d[\d.,]*)", r"\1 dollars ", text).replace("%", " percent ")
     text = re.sub(r"\b1\s*[/⁄]\s*2\b", " and a half ", text)
     text = re.sub(r"(?<=\d)(?:st|nd|rd|th)\b", "", text)
