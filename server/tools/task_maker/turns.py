@@ -266,7 +266,7 @@ def finished(w: World, row: Row, line: Row, said: str) -> Row | None:
     changes = by_the_words(w, line["changes"], f"{row['request']} {said}")
     if changes is None:
         return None
-    kept = {k: line[k] for k in ("kind", "when", "goal", "stays") if k in line}
+    kept = {k: line[k] for k in ("kind", "goal", "stays") if k in line} | {"when": line["when"] | {"done": line["done"]}}
     apps = {*row["apps"], *(OPERATIONS[c["op"]].app for c in changes)}
     return row | {"id": f"{row['id']}-{line['kind']}", "apps": sorted(apps), "kinds": sorted({*row["kinds"], *kinds(line["goal"])}), "lines": [{"text": said, **kept, "changes": changes}]}
 

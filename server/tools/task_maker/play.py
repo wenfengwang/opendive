@@ -75,7 +75,7 @@ def play(row: dict[str, Any], worlds: Path, pictures: Path | None) -> dict[str, 
             done = task.done(obs)
             if len(seen) < len(lines) and (done or acts >= (n := lines[len(seen)]["when"]["acts"]) + (n and late)):
                 seen.append([(0, facts(obs.state))])
-                task = build(then(row, len(seen)), worlds)
+                task = build(then(w, row, len(seen)), worlds)
                 done = task.done(obs)
             if done and len(seen) == len(lines):
                 break
@@ -102,11 +102,11 @@ def play(row: dict[str, Any], worlds: Path, pictures: Path | None) -> dict[str, 
         end = facts(d.observe().state)
         if pictures:
             picture(d, pictures / f"{row['id']}-end.png")
-    last = then(row, len(lines))
+    last = then(w, row, len(lines))
     problems = [f"line {len(seen) + 1} was never said"] if len(seen) < len(lines) else []
     problems += [p for n, some in enumerate(seen, 1) for p in went_on(row, n, before, some)]
     problems += wrong(last["goal"], start, end, last.get("spare")) + [f"left open: {k} = {end[k]!r}" for k in left_open(start, end)]
-    problems += [f"{op}: nothing to do" for op in done_already(last, w, start)] + accepted(last, w, before) + ignored(row, before)
+    problems += [f"{op}: nothing to do" for op in done_already(last, w, start)] + accepted(last, w, before) + ignored(row, w, before)
     return {"id": row["id"], "problem": "; ".join(problems), "actions": actions, "changed": {k: [start.get(k), end.get(k)] for k in sorted(start.keys() | end.keys()) if start.get(k) != end.get(k)}}
 
 

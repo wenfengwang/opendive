@@ -6,8 +6,8 @@ A row holds {"id", "contents", "lang", "start": {query}, "changes": [{"op", "arg
 What the user says while the request is being carried out is in "lines": [{"kind", "text", "when": {"acts", "done"}, "changes", "goal", "stays"?}].
 The line comes once so many actions have changed something on the page. By then the changes with the numbers in `done` held, if the
 reference did the task. `changes` and `goal` are everything the user still wants then, counted from the start. What is no longer wanted
-has to be put back, unless `stays` says that whatever is done of it may remain. In an exam "clear" is the beginning of the text, up to
-the word from which it is known that the old wish changes.
+has to be put back, unless `stays` says that what was in `done` may remain. In an exam "clear" is the beginning of the text, up to the
+word from which it is known that the old wish changes.
 """
 
 import json
@@ -81,12 +81,13 @@ def wrong(goal: Goal, start: Facts, now: Facts, spare: Goal | None = None) -> li
     return out + [f"{name} has an entry nobody asked for: {e}" for name, e in surplus(goal, start, now, spare)]
 
 
-def then(row: Row, number: int) -> Row:
+def then(w: World, row: Row, number: int) -> Row:
     """The task as it stands once so many lines have followed the request."""
     if not number:
         return row
     line = row["lines"][number - 1]
-    return row | {"request": line["text"], "changes": line["changes"], "goal": line["goal"], "said": number, "spare": row["goal"] if line.get("stays") else {}}
+    stays = [row["changes"][i] for i in line["when"]["done"]] if line.get("stays") else []
+    return row | {"request": line["text"], "changes": line["changes"], "goal": line["goal"], "said": number, "spare": merged(w, stays)}
 
 
 def after(goal: Goal, start: Facts) -> Facts:
@@ -124,9 +125,9 @@ def accepted(row: Row, w: World, start: Facts) -> list[str]:
     return out
 
 
-def ignored(row: Row, start: Facts) -> list[str]:
+def ignored(row: Row, w: World, start: Facts) -> list[str]:
     """The lines after the request that make no difference to the check, so that a model could miss them."""
-    parts = [then(row, n) for n in range(len(row.get("lines", [])) + 1)]
+    parts = [then(w, row, n) for n in range(len(row.get("lines", [])) + 1)]
     return [f"the check accepts that line {n + 1} was not heard" for n, (old, new) in enumerate(zip(parts, parts[1:])) if not wrong(new["goal"], start, after(old["goal"], start), new["spare"])]
 
 
@@ -136,7 +137,7 @@ def went_on(row: Row, number: int, start: Facts, seen: list[tuple[float, Facts]]
     One second is allowed, because an action may be under way. A count or a slider may pass the old value on its way.
     What is only shown on the screen does not count if the new wish leads through the same application.
     """
-    old, new = then(row, number - 1), then(row, number)
+    old, new = [row, *row["lines"]][number - 1 : number + 1]
     kept, here = new["goal"].get("set", {}), {OPERATIONS[c["op"]].app for c in new["changes"]}
     passed = lambda v: isinstance(v, int) and not isinstance(v, bool) or isinstance(v, dict) and v["max"] - v["min"] > 1
     gone = {k: v for k, v in old["goal"].get("set", {}).items() if kept.get(k) != v and not (k in kept and passed(v)) and not (".view." in k and k.split(".")[0] in here)}
