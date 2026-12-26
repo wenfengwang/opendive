@@ -26,6 +26,7 @@ LAYERS = ("q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_
 GROUPS = ("waiting", "action start", "coordinates", "typing", "speech", "other")
 VIEWS_AT_ONCE = 64
 ADAPTER = "adapter_model.safetensors"
+OTHER_MEMORY = 3  # what a batch needs besides the activations it keeps, counted in layers of it
 NOT_TRAINING = {"train", "watch", "adapter", "out", "model", "first", "max_views", "workers", "log_every", "watch_every", "checkpoint_minutes"}
 
 Views = Callable[[Path], tuple]
@@ -185,8 +186,9 @@ def batches(updates: Updates, first: int, workers: int) -> Iterator[list[dict[st
     from torch.utils.data import DataLoader
 
     steps = range(first, len(updates))
-    for parts in DataLoader(updates, batch_size=None, sampler=steps, num_workers=min(workers, len(steps)), pin_memory=True):
-        yield [{name: value.cuda(non_blocking=True) if torch.is_tensor(value) else value for name, value in part.items()} for part in parts]
+    # Without pin_memory. The driver would give that memory back when training ends, and hold up every program on the machine for a second or two.
+    for parts in DataLoader(updates, batch_size=None, sampler=steps, num_workers=min(workers, len(steps))):
+        yield [{name: value.cuda() if torch.is_tensor(value) else value for name, value in part.items()} for part in parts]
 
 
 def taken(parts: Sequence[dict[str, Any]]) -> set[int]:
@@ -205,13 +207,14 @@ def over_cards(tensor, how: str = "SUM"):
 class Model:
     """The base model with a LoRA on its language part. Nothing else learns.
 
-    A batch with more than this many positions keeps no activations and computes them again for the gradient.
+    A batch with more than this many positions keeps the activations of only some layers. The others compute them again for the gradient.
     """
 
     def __init__(self, folder: str, settings: Settings, positions: int, seed: int, rank: int, alpha: float, dropout: float, layers: Sequence[str],
                  adapter: Path | None = None):
         import torch
         from peft import LoraConfig, get_peft_model
+        from peft.tuners.tuners_utils import BaseTunerLayer
 
         self.base, self.processor = load_base(folder)
         self.base.requires_grad_(False)
@@ -223,7 +226,17 @@ class Model:
         self.lora.peft_config["default"].revision = REVISION
         if adapter:
             self._go_on_from(adapter)
+        for module in self.lora.modules():
+            if isinstance(module, BaseTunerLayer):
+                module.cast_input_dtype_enabled = False  # for good, because the backward pass computes layers again and has to get the same values
         self.llm.gradient_checkpointing_enable({"use_reentrant": False})
+        compute_again = self.llm.model._gradient_checkpointing_func
+
+        def through(layer, *inputs):
+            self.again -= 1
+            return compute_again(layer, *inputs) if self.again >= 0 else layer(*inputs)
+
+        self.llm.model._gradient_checkpointing_func = through
         self.positions = positions
         self.weights = {name: weight for name, weight in self.llm.named_parameters() if weight.requires_grad}
         self.gradient = torch.zeros(sum(weight.numel() for weight in self.weights.values()), device="cuda")
@@ -246,15 +259,16 @@ class Model:
     def scores(self, part: dict[str, Any]):
         """The scores of all tokens where a learned token comes next."""
         import torch
-        from peft.helpers import disable_input_dtype_casting
 
         with torch.no_grad():
             embeds = self.llm.model.embed_tokens(part["ids"])
             views = [encode_pictures(self.base, *some) for some in zip(part["patches"].split(VIEWS_AT_ONCE), part["sizes"].split(VIEWS_AT_ONCE))]
             embeds[part["ids"] == self.view_slot] = torch.cat(views)[part["views"]].flatten(0, 1)
             embeds[part["ids"] == self.audio_slot] = encode_sound(self.base, part["mel"], part["seconds"]).flatten(0, 1)
-        self.llm.model.gradient_checkpointing = part["ids"].numel() > self.positions
-        with torch.autocast("cuda", torch.bfloat16), disable_input_dtype_casting(self.lora):
+        layers, positions = len(self.llm.model.layers), part["ids"].numel()
+        kept = layers * self.positions // positions - OTHER_MEMORY
+        self.again = 0 if positions <= self.positions else layers - max(0, kept)
+        with torch.autocast("cuda", torch.bfloat16):
             hidden = self.llm.model(inputs_embeds=embeds, use_cache=False).last_hidden_state
         return self.llm.lm_head(hidden[part["rows"], part["columns"]].float())
 
@@ -348,7 +362,7 @@ def options(argv: Sequence[str] | None) -> argparse.Namespace:
     add("--seed", type=int, default=0, help="decides the first LoRA weights, the order and the dropout")
     add("--sessions", type=int, default=8, help="sessions in an update")
     add("--positions", type=int, default=7000,
-        help="positions that go through the model at once. A longer session goes alone, slower but with less memory for each position")
+        help="positions that go through the model at once. A longer session goes alone, and some layers are computed twice so that it fits")
     add("--rank", type=int, default=32)
     add("--alpha", type=float, default=64)
     add("--dropout", type=float, default=0.05)
