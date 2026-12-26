@@ -48,7 +48,9 @@ def later(clip: Clip, rng: random.Random) -> Clip:
 def arrivals(app: WebApp, first: float, rng: random.Random) -> dict[str, str]:
     """Random times for everything that can happen by itself, in seconds after the request. What the task sets stays as it is."""
     asked = parse_qs(app.query, keep_blank_values=True)
-    chat, mail = (json.loads((DATA / f"{name}.json").read_text(encoding="utf-8"))[asked["lang"][0]] for name in ("chat", "mail"))
+    chat, mail = (json.loads((Path(app.data or DATA) / f"{name}.json").read_text(encoding="utf-8")) for name in ("chat", "mail"))
+    if app.data is None:
+        chat, mail = (each[asked["lang"][0]] for each in (chat, mail))
     new = {"chatin": [message["id"] for message in chat["incoming"]], "newmail": [message["id"] for message in mail["messages"] if message["folder"] == "later"]}
 
     def time() -> str:

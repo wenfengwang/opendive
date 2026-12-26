@@ -107,6 +107,6 @@ def convert(name: str, folder: Path, clips: Path, out: Path, codec: Codec, train
         info={
             "language": spoken[0]["lang"], "request": " ".join(clip["intended"] for clip in spoken),
             "words": [{"t": round(word["t"] - zero, 3), "end": round(word["end"] - zero, 3), "text": word["text"]} for word in said],
-            "timing": "recorded", "agent": log.header["agent"], "task": row["task"],
+            "timing": "recorded", "agent": log.header["agent"], "task": row["task"], "round": row.get("round", 1),
         },
     )
