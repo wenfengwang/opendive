@@ -26,6 +26,8 @@ from task_pool.facts import facts
 Row = dict[str, Any]
 NEAR = 0.45
 SIZES = (2, 2, 3)
+# Lines after which what was asked before is still wanted.
+ADDING = ("add", "ask")
 # Words that call something off or put something else in its place, politeness that only looks like that, and words that say nothing by themselves.
 TURNS = re.compile(
     r"\b(?:wait|no|nope|not|don't|stop|cancel|abort|forget|ignore|disregard|actually|never ?mind|my mind|scratch|scrap|undo|revert|restore|instead|rather|oops|"

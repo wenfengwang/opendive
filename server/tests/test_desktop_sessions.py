@@ -26,7 +26,7 @@ from test_task_maker import task as row_of
 from test_task_maker import world  # noqa: F401
 
 from desktop_sessions import made, program, record
-from desktop_sessions.convert import convert, needless
+from desktop_sessions.convert import convert, further, needless
 from desktop_sessions.made import Line, Talk, turning
 from desktop_sessions.program import Program, beside, coming, spoken
 
@@ -449,6 +449,18 @@ def test_nobody_learns_to_wait_once_the_user_has_finished_unless_something_loads
     assert needless(log, stored, [11.4]) == {1} and needless(log, stored, [12]) == {1} and needless(log, stored, [11.4, 17.5]) == {1, 7}
     # The user speaks while an action is open.
     assert needless(log, stored, [20.5]) == set()
+
+
+def test_a_session_says_when_the_old_task_was_called_off_and_when_the_new_one_was_known():
+    line = lambda *words: [{"t": t, "end": t + 0.4, "text": text} for t, text in words]
+    first, second = line((11, "Open"), (11.5, "it")), line((20, "No"), (20.6, "close"), (21.2, "it"), (22, ""))
+    asked = {"text": "Open it.", "starts": 1, "ends": 1.9}
+    then = {"text": "No, close it. Hi, Tom!", "starts": 10, "ends": 11.6}
+    texts = [asked["text"], then["text"]]
+    assert further(["switch"], texts, [first, second], 10) == {
+        "requests": [asked, then], "midway": {"kind": "switch", "stops": 10, "goes on": 11, "said": [{"kind": "switch"} | then | {"clear": 10.4}]}}
+    assert further(["correct"], texts, [first, second], 10)["requests"] == [asked]
+    assert further(["add"], texts, [first, second], 10) == {"requests": [asked, then], "midway": {"kind": "add", "said": [{"kind": "add"} | then]}}
 
 
 def test_only_tasks_from_the_training_list_become_training_data(ran, tmp_path, codec):

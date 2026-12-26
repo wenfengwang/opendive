@@ -36,7 +36,7 @@ from PIL import Image
 from sd_server.native.format import MODIFIERS, SCROLL_PIXELS_PER_TICK, Action, Click, Codec, Drag, Hover, Press, Reply, Result, Scroll, Status, to_grid
 from sd_server.native.stream import Step
 
-from .made import Talk, turning
+from .made import ADDING, Talk, turning
 
 SCREEN = (1280, 720)
 PAGE = (0, 88, 1280, 720)
@@ -224,7 +224,7 @@ class Program:
         self.line, self.acts, self.over, self.off, self.counted, self.before, self.tried = heard, 0, False, False, True, None, []
         task, clips = self.session.task, self.session.user.clips
         self.clear = math.inf
-        if isinstance(task, Talk) and heard <= len(task.more) and (kind := task.more[heard - 1].kind) != "add":
+        if isinstance(task, Talk) and heard <= len(task.more) and (kind := task.more[heard - 1].kind) not in ADDING:
             *before, line = (["" if word.get("role") == "aside" else word["text"] for word in clips[each].words] if clips else [] for each in lines(task)[: heard + 1])
             self.clear = turning(kind, line, chain(*before))
 

@@ -15,14 +15,17 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-from desktops.voice import HISS_DBFS, clip_id
+from desktops.voice import HISS_DBFS, WORD_ERR_SECONDS, clip_id
 from PIL import Image
 from sd_server import eventlog
 from sd_server.native.format import Codec, Result, to_result
 from sd_server.native.session_file import SAMPLE_RATE, Session, Source, StoredUnit
 
+from .made import ADDING, turning
 from .program import FINISH, LOOK_SECONDS
 
+# Lines that are a request by themselves.
+WHOLE = ("switch", *ADDING)
 PAGES = Path(__file__).parents[1] / "closed_loop" / "static" / "world"
 
 
@@ -98,6 +101,23 @@ def needless(log: eventlog.Episode, stored: Sequence[StoredUnit], ends: Iterable
     return out
 
 
+def further(kinds: Sequence[str], texts: Sequence[str], lines: Sequence[Sequence[Mapping[str, Any]]], zero: float) -> dict[str, Any]:
+    """What the user said after the request and when, in seconds, and the units from which the model stops and goes on because of it."""
+    said, note = [], {"kind": kinds[0]}
+    for number, (text, line) in enumerate(zip(texts, lines)):
+        heard = [word for word in line if word["text"]]
+        said.append({"text": text, "starts": round(heard[0]["t"] - zero, 3), "ends": round(heard[-1]["end"] - zero, 3)})
+        if number and (kind := kinds[number - 1]) not in ADDING:
+            clear = line[turning(kind, [word["text"] for word in line], [word["text"] for before in lines[:number] for word in before]) - 1]["end"] - zero
+            said[-1]["clear"] = round(clear, 3)
+            note |= {"stops": int(clear + WORD_ERR_SECONDS), "goes on": int(heard[-1]["end"] - zero + WORD_ERR_SECONDS)}
+    whole = [said[0], *(part for part, kind in zip(said[1:], kinds) if kind in WHOLE)]
+    return {
+        "requests": [{name: part[name] for name in ("text", "starts", "ends")} for part in whole],
+        "midway": note | {"said": [{"kind": kind} | part for kind, part in zip(kinds, said[1:])]},
+    }
+
+
 def convert(name: str, folder: Path, clips: Path, out: Path, codec: Codec, training: Mapping[str, dict[str, Any]]) -> Session:
     """`folder` has the log, the pictures and the result of one run. The files of the session go into `out`.
 
@@ -113,7 +133,7 @@ def convert(name: str, folder: Path, clips: Path, out: Path, codec: Codec, train
 
     said = log.all("user.word")
     quiet = np.random.default_rng(random.Random(name).getrandbits(32)).normal(0, 32767 * 10 ** (HISS_DBFS / 20), len(stored) * SAMPLE_RATE)
-    sound, spoken, ends = quiet.round().astype("<i2"), [], []
+    sound, spoken, lines = quiet.round().astype("<i2"), [], []
     for number, clip_name in enumerate(row.get("clips") or map(clip_id, row["lines"]), 1):
         if words := [word for word in said if word["line"] == str(number)]:
             clip, speech = read_clip(clips, clip_name)
@@ -122,8 +142,9 @@ def convert(name: str, folder: Path, clips: Path, out: Path, codec: Codec, train
             speech = speech[: len(sound) - start]
             sound[start : start + len(speech)] = speech
             spoken.append(clip)
-            own = [word for word in clip["words"] if word["role"] != "other"]
-            ends.append(max(there["end"] for there, word in zip(words, own) if word["role"] != "aside"))
+            aside = [word["role"] == "aside" for word in clip["words"] if word["role"] != "other"]
+            lines.append([word | ({"text": ""} if other else {}) for word, other in zip(words, aside)])
+    ends = [max(word["end"] for word in line if word["text"]) for line in lines]
     late = needless(log, stored, ends)
     stored = [replace(unit, learn=False) if number in late else unit for number, unit in enumerate(stored)]
     with wave.open(str(out / "audio" / f"{name}.wav"), "wb") as file:
@@ -134,10 +155,10 @@ def convert(name: str, folder: Path, clips: Path, out: Path, codec: Codec, train
         id=name, split="train" if made else "test", audio=f"audio/{name}.wav", units=tuple(stored),
         sources=(Source("OpenDive desktop applications", pages(), "MIT", row["task"]), *dict.fromkeys(Source(**source) for source in sources)),
         info={
-            "language": spoken[0]["lang"], "request": " ".join(clip["intended"] for clip in spoken),
+            "language": spoken[0]["lang"], "request": spoken[0]["intended"],
             "words": [{"t": round(word["t"] - zero, 3), "end": round(word["end"] - zero, 3), "text": word["text"]} for word in said],
             "timing": "recorded", "agent": log.header["agent"], "task": row["task"], "round": row.get("round", 1),
             "pointer": row.get("pointer", True), "slips": [unit.info["slip"] for unit in stored if "slip" in unit.info],
-            **({"lines": ["ask", *(line["kind"] for line in made["lines"])]} if made and "lines" in made else {}),
+            **(further([line["kind"] for line in made["lines"]], [clip["intended"] for clip in spoken], lines, zero) if made and len(lines) > 1 else {}),
         },
     )
