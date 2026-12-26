@@ -10,7 +10,7 @@ from closed_loop.tasks import Obs, Task
 from process_scoring.pool import CLEAR, early, word
 from sd_server import eventlog
 
-from .score import LANGUAGES, table
+from .score import LANGUAGES, table, went_elsewhere
 
 LEAST_SECONDS = 0.4
 SOON_SECONDS = 2.0
@@ -43,7 +43,8 @@ def load(folder: Path, known: Mapping[str, Task]) -> list[Run]:
         clear, end, err = words[word(CLEAR[name]["first"], words)]["end"], words[-1]["end"], words[0]["err"]
         asked = {event["step"]: event["t"] - end for event in reversed(log.all("action.requested")) if "step" in event}
         rows = map(json.loads, path.with_name("answers.jsonl").read_text(encoding="utf-8").splitlines())
-        acts = [(asked[row["step"]], row["useful"], heard[row["step"]] < clear - err) for row in rows if row.get("kind") == "action"]
+        elsewhere = went_elsewhere(known[name], log)
+        acts = [(asked[row["step"]], row["useful"] and row["step"] not in elsewhere, heard[row["step"]] < clear - err) for row in rows if row.get("kind") == "action"]
         first, guessed = next(((t, guess) for t, right, guess in acts if right), (None, False))
         done = next((state["t"] - end for state in log.all("state") if known[name].done(Obs(state["value"], {}))), None)
         found.append({

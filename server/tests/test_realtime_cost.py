@@ -15,10 +15,11 @@ import numpy as np
 import pytest
 from closed_loop.apps import WebApp
 from closed_loop.tasks import Click as Target
-from closed_loop.tasks import Obs, Task
+from closed_loop.tasks import Drag as Dragged
+from closed_loop.tasks import Key, Obs, Task
 from PIL import Image
 from sd_server import eventlog
-from sd_server.native.format import Click, Codec, Drag, Hover, Press, Reply, Scroll, Settings, Status, TypeText
+from sd_server.native.format import Click, Codec, Drag, Hover, Press, Reply, Scroll, Settings, Status, TypeText, action_from_json, to_commands
 from sd_server.native.stream import Step
 from test_native_format import ByteTokenizer
 from voices.acoustics import SPEECH_DBFS
@@ -36,7 +37,7 @@ from realtime_cost.in_turn import LIMITS
 from realtime_cost.live import Live, Writer
 from realtime_cost.model import Model, ModelFailed, work
 from realtime_cost.noise import background, fetch, kind, listed, loop, scenes, track
-from realtime_cost.score import AGAIN, CUT_SHORT, LOCKED, NO_EFFECT, NOTHING, TOO_EARLY, WRONG_LATER, WRONG_START, gap, in_a_row, interval, load, report, wrong_turn
+from realtime_cost.score import AGAIN, CUT_SHORT, LOCKED, NO_EFFECT, NOTHING, PRACTISED, TOO_EARLY, WRONG_LATER, WRONG_START, gap, in_a_row, interval, load, practised, report, wrong_turn
 from task_pool.pool import goals, resolve
 
 FIRST, SECOND = '{"CLICK":[54,426]}', '{"CLICK":[855,247]}'
@@ -337,14 +338,14 @@ def finished(folder, task, condition, states, *steps, stop="finish", spoken=(), 
             (run / f"screen-{n}.png").write_text(picture)
         log.write("model.step", n, id=n, end=n + 0.5, **({"screens": [n]} if picture else {}), **({"audio": [n - 1, n]} if sound else {}))
         if row.get("kind") == "action":
-            log.write("action.requested", n + 0.5, action=f"cmd_{n}", command={}, step=n)
+            log.write("action.requested", n + 0.5, action=f"cmd_{n}", command=to_commands(action_from_json(json.loads(row["action"])), (1280, 720))[0], step=n)
             for stage in ("sent", "received", "started"):
                 log.write(f"action.{stage}", n + 0.5, action=f"cmd_{n}")
             log.write("action.finished", n + 0.6, action=f"cmd_{n}", status="succeeded")
     log.close()
 
 
-CHECKED = dict.fromkeys(reference(), SimpleNamespace(done=lambda obs: obs.state["done"]))
+CHECKED = {name: replace(known_tasks()[name], done=lambda obs: obs.state["done"]) for name in reference()}
 
 
 def figures(text):
@@ -384,6 +385,40 @@ def test_the_table_shows_how_runs_failed(tmp_path):
     assert found["Locked tasks done"] == ["0 of 0", "1 of 1"]
     assert text.splitlines()[-1].split(" | ")[2:6] == ["2", *["-50.0 points (-100.0 to +0.0)"] * 3]
     assert text.splitlines()[-1].endswith("| 0 | 1 | 0 |")
+
+
+@pytest.mark.parametrize("task", ["mail_star_en", "mail_star_zh"])
+@pytest.mark.parametrize("wanted, action, got, blockers, right", [
+    ([["mail.row_m1"], ["mail.open_m1"]], HERE, ["mail.star_m1"], [], False),
+    ([["mail.row_m1"], ["mail.open_m1"]], HERE, ["mail.open_m1"], [], True),
+    ([["mail.row_m1", "mail.search"]], HERE, ["mail.star_m1"], [], False),
+    ([["mail.row_m1", "mail.search"]], HERE, ["mail.search"], [], True),
+    ([["mail.row_m1"]], HERE, ["mail.star_m1", "mail.row_m1"], [], True),
+    ([["mail.row_m1"]], HERE, [], [], True),
+    ([["mail.row_m1"]], HERE, [None], [], True),
+    ([["mail.row_m1"]], HERE, ["mail.tour_close"], [{"dismiss": ["mail.tour_close"]}], True),
+    ([["mail.row_m1"]], '{"DRAG":{"from":[100,100],"to":[500,500]}}', ["mail.star_m1"], [], True),
+    ([], HERE, ["mail.star_m1"], [], True),
+])
+def test_a_click_in_the_right_place_is_wrong_if_the_page_gave_it_to_something_else(wanted, action, got, blockers, right, task, tmp_path):
+    """`wanted` has the ways, and each begins with the first of its controls that can be seen."""
+    ways = [Key(("enter",)), Dragged(("mail.star_m1",))]
+    known = {task: replace(CHECKED[task], next_actions=lambda obs: [*ways, *(Target((shown[0],)) for names in wanted if (shown := [name for name in names if name in obs.rects]))])}
+    clicks = [{"vt": 0, "id": "mail.star_m1"}, *({"vt": 600, "id": name} for name in got)]
+    pages = [{"done": False, "os": {"blockers": blockers}, "clicks": some} for some in (clicks[:1], clicks, [*clicks, {"vt": 1600, "id": "mail.star_m1"}])]
+    finished(tmp_path, task, "live", list(zip((0, 0.6, 1.6), pages)), ("a", act(action)), ("b", act(ELSEWHERE)))
+    found = figures(report({"live": load(tmp_path, reference(), known)}))
+    assert [found[f"First action {name}"][0][0] for name in ("right", "at least in the right place")] == ["1" if right else "0", "1"]
+    assert found[f"Fails: {WRONG_LATER if right else WRONG_START}"] == ["1" if wanted else "0"]
+
+
+def test_the_table_tells_what_was_practised_from_the_rest(tmp_path):
+    own = [name for name in reference() if not name.startswith("ceiling1-")]
+    assert Counter(practised(known_tasks()[name]) for name in own) == {True: 160, False: 127}
+    for name in ("mail_star_en", "drive_move_zh", "docs_rename_zh", "form_send_zh"):
+        finished(tmp_path, name, "live", [(0, name == "mail_star_en")])
+    found = figures(report({"live": load(tmp_path, reference(), CHECKED)}))
+    assert [found[name] for name in PRACTISED.values()] == [["1 of 1"], ["0 of 3"]]
 
 
 def test_the_table_shows_what_changed_on_the_screen_before_a_long_wait(tmp_path):
@@ -434,11 +469,15 @@ def test_the_table_shows_how_soon_a_model_begins_and_what_came_too_soon(tmp_path
     assert text.split("\n\n")[2].startswith("- soon, settings_dark_en: cmd_1 set setting.dark to True having heard up to “word”, not yet “word”")
 
 
-def test_pages_that_left_out_a_field_can_be_measured(tmp_path, monkeypatch):
-    page = lambda star: {"done": star, "os": {}, "mail": {"msgs": {"m02": {"f": "inbox", "s": star, "r": True, "l": []}}, "sent": [], "query": "", "compose": None, "folder": "inbox", "open": None, "preview": None}}
+@pytest.mark.parametrize("got, right", [("mail.star_m02", True), ("mail.row_m02", False)])
+def test_how_soon_a_model_begins_can_be_measured_on_pages_that_left_out_a_field(got, right, tmp_path, monkeypatch):
+    mail = lambda star: {"msgs": {"m02": {"f": "inbox", "s": star, "r": True, "l": []}}, "sent": [], "query": "", "compose": None, "folder": "inbox", "open": None, "preview": None}
+    page = lambda star: {"done": star, "os": {}, "clicks": [{"vt": 1, "id": got}] * star, "mail": mail(star)}
+    known = {"mail_star_en": replace(CHECKED["mail_star_en"], next_actions=lambda obs: [Target(("mail.star_m02",))])}
     monkeypatch.setitem(CLEAR, "mail_star_en", {"first": [1, "word"], "changes": {"*": [1, "word"]}})
     finished(tmp_path, "mail_star_en", "live-trained", [(0, page(False)), (1.8, page(True))], ("a", {}), ("b", act(HERE)), spoken=(1.0, 1.7, 3.9), sound=True)
-    assert [len(run["findings"]) for run in early.load(tmp_path, CHECKED)] == [1]
+    (run,) = early.load(tmp_path, known)
+    assert (len(run["findings"]), run["first"] is not None, run["guesses"]) == (1, right, 1)
 
 
 @pytest.mark.parametrize("actions, times", [
@@ -537,7 +576,7 @@ def test_a_list_of_tasks_is_beside_its_contents_and_allows_three_times_the_actio
 
 
 def test_the_goal_in_the_list_says_what_was_not_asked_for(monkeypatch, tmp_path, capsys):
-    monkeypatch.setattr("realtime_cost.__main__.made_task", lambda row: CHECKED["mail_star_en"])
+    monkeypatch.setattr("desktop_sessions.made.made_task", lambda row, worlds, any_route: CHECKED["mail_star_en"] if any_route and worlds == tmp_path / "worlds" else None)
     rows = [{"id": name, "use": "exam", "steps": steps, "goal": {"set": {"setting.dark": True}}} for name, steps in (("en008-21-001", 1), ("zh012-21-002", 5))]
     dark, sent = {"done": True, "toggles": {"dark": True}}, {"done": False, "submits": 1}
     for row, end in zip(rows, (dark, sent)):

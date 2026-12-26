@@ -309,12 +309,15 @@ def run(args: argparse.Namespace) -> None:
 
 
 def show(folders: Sequence[Path], path: Path | None = None) -> None:
+    from desktop_sessions.made import made_task
+
     from .score import load, report
 
     if len({folder.name for folder in folders}) < len(folders):
         raise SystemExit("the folders need different names, because the names are the columns of the table")
     rows = {name: row for name, row in (made(path) if path else {}).items() if not (row.get("lines") or "requests" in row)}
-    lengths, known = reference() | {name: row["steps"] for name, row in rows.items()}, known_tasks() | {name: made_task(row) for name, row in rows.items()}
+    lengths, known = reference() | {name: row["steps"] for name, row in rows.items()}, known_tasks() | {
+        name: made_task(row, row["worlds"], any_route=True) for name, row in rows.items()}
     suites = defaultdict(dict)
     for folder in folders:
         runs = load(folder, lengths, known, {name: row["goal"] for name, row in rows.items()})
