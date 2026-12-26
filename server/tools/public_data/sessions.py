@@ -11,6 +11,7 @@ AgentNet has no times, so they are set here by rule and say nothing about when t
 - The next action goes out when the new screen arrives. If none comes, it goes out one, two or three units after the result, in 2, 6 and 2 of
   10 steps.
 - Text that is too long for one unit is typed in several actions. No screen was recorded between them.
+- When the person went to a wrong place, the next action goes out in the unit in which that place is there.
 
 Steps that can't be learned (rules.py) stay in the history, and the model doesn't learn from their units.
 
@@ -29,7 +30,7 @@ import sys
 import wave
 import zipfile
 from collections import Counter, defaultdict
-from collections.abc import Iterable, Iterator
+from collections.abc import Collection, Iterable, Iterator
 from dataclasses import replace
 from itertools import islice
 from pathlib import Path
@@ -271,10 +272,12 @@ def written(action: dict, system: str, codec: Codec) -> list[Action]:
 
 def timeline(
     task: dict, steps: list[list[tuple[dict, bool]]], pictures: list[str], at: int, codec: Codec, thoughts: list[str] | None = None, delays: list[int] | None = None,
+    wrong: Collection[int] = (),
 ) -> tuple[StoredUnit, ...]:
     """`steps` is the plan of the task, `pictures` has the screen seen before each step, `thoughts` the sentence for it, and `at` is the unit of the first action.
 
-    `delays` says how many units after its result each step changes the screen.
+    `delays` says how many units after its result each step changes the screen. Steps that went to a wrong place are in `wrong`: they are not
+    learned, and the next step comes as soon as the wrong place is there.
     """
     units = {0: {"screen": pictures[0]}}
 
@@ -283,12 +286,14 @@ def timeline(
 
     for index, actions in enumerate(steps):
         parts = [(part, learn, action.get("known", True)) for action, learn in actions for part in written(action, task["system"], codec)]
-        if not parts:
+        if not parts and index not in wrong:
             units.setdefault(at, {})["learn"] = False
             at += 1
         for number, (action, learn, known) in enumerate(parts, 1):
             thought = "" if thoughts is None else thoughts[index] if number == 1 else REST
-            units.setdefault(at, {}).update(reply=Reply(thought, action), learn=learn, info={} if known else {"amount unknown": True})
+            units.setdefault(at, {}).update(
+                reply=Reply(thought, action), learn=learn and index not in wrong, info=({} if known else {"amount unknown": True}) | ({"detour": True} if index in wrong else {}),
+            )
             if action == Status("finish"):
                 break
             at += 1 + len(getattr(action, "text", "")) // TYPED_PER_SECOND
@@ -297,10 +302,10 @@ def timeline(
                 at += later(SAME_SCREEN_DELAYS, index, number)
         if index + 1 == len(pictures):
             break
-        if pictures[index + 1] == pictures[index]:
-            at += later(SAME_SCREEN_DELAYS, index)
-        else:
-            at += delays[index] if delays else later(SCREEN_DELAYS, index)
+        changed = pictures[index + 1] != pictures[index]
+        if index not in wrong:
+            at += later(SAME_SCREEN_DELAYS, index) if not changed else delays[index] if delays else later(SCREEN_DELAYS, index)
+        if changed:
             units.setdefault(at, {})["screen"] = pictures[index + 1]
     return tuple(StoredUnit(**units.get(number, {})) for number in range(at + 1))
 
@@ -366,13 +371,13 @@ def positions(session: Session, out: Path, sizes: dict[str, tuple[int, int]], co
 
 def build(
     task: dict, steps: list[list[tuple[dict, bool]]], found: dict[str, dict], clip: dict, sound: Path, out: Path, codec: Codec, seed: int,
-    thoughts: list[str] | None, worded: bool,
+    thoughts: list[str] | None, worded: bool, wrong: Collection[int] = (),
 ) -> Session:
     name, rng = clip["id"], random.Random(f"{seed}/{clip['id']}")
     looks = [found[step["image"]] for step in task["steps"]]
     first = {row["pixels"]: f"screens/{Path(row['name']).stem}.webp" for row in reversed(looks)}
     wait = start_of_clip(clip["words"], rng)
-    units = timeline(task, steps, [first[row["pixels"]] for row in looks], int(wait + end_of_request(clip["words"])), codec, thoughts)
+    units = timeline(task, steps, [first[row["pixels"]] for row in looks], int(wait + end_of_request(clip["words"])), codec, thoughts, wrong=wrong)
     audio, data = out / "audio" / f"{name}.wav", recording([(sound, wait)], len(units), rng.getrandbits(32))
     if not audio.exists() or audio.read_bytes() != data:
         audio.write_bytes(data)
@@ -391,7 +396,7 @@ def build(
 
 def write(
     root: Path, out: Path, chosen: Path, speech: list[Path], name: str, codec: Codec, count: int, apart: list[Path], thoughts: Path | None, seed: int,
-    alike: float = 1.0, longest: int = sys.maxsize, jobs: int = 16, empty: Path | None = None,
+    alike: float = 1.0, longest: int = sys.maxsize, jobs: int = 16, empty: Path | None = None, turns: Path | None = None,
 ) -> Counter:
     """Writes the first `count` sessions that can be made of the chosen tasks to NAME.jsonl.
 
@@ -401,6 +406,8 @@ def write(
 
     Many recordings begin with the same empty desktop. The tasks in the list `empty` may share their first screen, and nothing else,
     with those lists. What they do on it is not learned then.
+
+    `turns` lists the steps that went to a wrong place, as lines with the id of the task and the number of the step from 0.
 
     A clip can name its task, so that a task can have another session with another request. The id of the clip names the session.
     A request with other words than the goal comes from `wording`, so the model that wrote it becomes a source.
@@ -413,6 +420,9 @@ def write(
     others = {row["sources"][0]["item"] if "sources" in row else row["id"] for path in apart for row in listed(path)}
     said = {(row["id"], row["step"]): row["thought"] for row in (listed(thoughts) if thoughts else [])}
     bare = {row["id"] for row in (listed(empty) if empty else [])}
+    wrong = defaultdict(set)
+    for item, number in (line.split("\t")[:2] for line in (turns.read_text(encoding="utf-8").splitlines() if turns else [])):
+        wrong[item].add(int(number))
     tasks, plans, exams = [], {}, []
     for task, reasons in rules.kept("agentnet", root):
         if task["id"] in others:
@@ -447,7 +457,7 @@ def write(
             steps = plans[task["id"]]
             session = build(
                 task, [[(action, False) for action, _ in steps[0]], *steps[1:]] if same[0] else steps, found, *clips[task["id"]], out, codec, seed,
-                [said[task["id"], index] for index in range(len(looks))] if thoughts else None, texts[task["id"]] != spaced(task["goal"]),
+                [said[task["id"], index] for index in range(len(looks))] if thoughts else None, texts[task["id"]] != spaced(task["goal"]), wrong[task["id"]],
             )
             if session.info["positions"] > longest:
                 counts["left out: too long"] += 1

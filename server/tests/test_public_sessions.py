@@ -318,6 +318,21 @@ def test_an_empty_first_screen_may_be_in_the_exam_but_the_step_on_it_is_not_lear
     assert not learned[0] and all(learned[1:]) and len(learned) > 1
 
 
+def test_nobody_waits_in_a_wrong_place(codec):
+    task = whole(click(), {"kind": "wait"}, click(0.1, 0.1))
+    units = timeline(task, screens(task), 0, codec, None, None, {0, 1})
+    assert [bool(unit.reply.action) for unit in units[:2]] == [True, True] and units[1].screen == "screens/2.webp"
+
+
+def test_a_wrong_place_is_not_learned_and_left_as_soon_as_it_is_there(folder, tmp_path):
+    (tmp_path / "turns.tsv").write_text("one\t0\twrong\none\t1\twrong\n")
+    made = {session.id: session for session in read(folder("turns", turns=tmp_path / "turns.tsv")[0])}
+    acts = [(number, unit) for number, unit in enumerate(made["one"].units) if unit.reply.action]
+    assert [(unit.learn, unit.info.get("detour", False)) for _, unit in acts] == [(False, True), (False, True), (True, False)]
+    assert all(unit.screen and unit.result and before + 1 == number for (before, _), (number, unit) in zip(acts, acts[1:]))
+    assert all(unit.learn for unit in made["two"].units)
+
+
 def test_similar_screens_are_found(tmp_path):
     (tmp_path / "screens").mkdir()
     for name, corners in {"a": (100, 400, 700), "b": (100, 400, 705), "c": (250, 550, 850)}.items():

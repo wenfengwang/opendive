@@ -103,6 +103,7 @@ def main() -> None:
     made.add_argument("--apart", type=Path, nargs="*", default=[], help="lists of sessions or tasks that must not share a picture with the new list")
     made.add_argument("--alike", type=float, default=1.0, help="how similar a screen of those lists may be, for example 0.95")
     made.add_argument("--empty", type=Path, help="list of tasks whose first screen shows an empty desktop or program, so that it may be in those lists")
+    made.add_argument("--turns", type=Path, help="table of the steps that went to a wrong place: the id of the task and the number of the step from 0")
     made.add_argument("--longest", type=int, default=sys.maxsize, help="how many positions a session may have")
     made.add_argument("--jobs", type=int, default=16)
     made.add_argument("--thoughts", type=Path, help="write the same sessions with these thoughts")
@@ -243,7 +244,7 @@ def main() -> None:
 
         codec = Codec(PreTrainedTokenizerFast(tokenizer_file=str(args.tokenizer)))
         if args.command == "sessions":
-            made = sessions.write(args.root, args.out, args.chosen, args.speech, args.name, codec, args.count, args.apart, args.thoughts, args.seed, args.alike, args.longest, args.jobs, args.empty)
+            made = sessions.write(args.root, args.out, args.chosen, args.speech, args.name, codec, args.count, args.apart, args.thoughts, args.seed, args.alike, args.longest, args.jobs, args.empty, args.turns)
             print(json.dumps(made, indent=1))
         elif args.command == "midway":
             made = midway.write(args.sessions, args.speech, args.plan, args.said, args.out, args.name, codec, args.seed, args.jobs)
