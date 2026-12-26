@@ -11,7 +11,7 @@ FULL = (
     "启用 禁用 允许 (?<!横幅)显示(?!器) 看见 看到 收起来 藏起来 归个档 存档 应用 填充 绘制 去掉 加购 限定 搜 合计 求和 修改 居中 保留 留下 连上"
 ).split()
 NOUNS = "预览|记录|统计|汇总"
-SHORT = "开关删加改换调设定移挪放存发转写填画建搜查找选切拖标打贴收订算清弄传进念读看听归并记装拿排挂补扔丢塞连"
+SHORT = "开关删加改变换调设定移挪放存发转写填画建搜查找选切拖标打贴收订算清弄传进念读看听归并记装拿排挂补扔丢塞连"
 HOW = "[大小高低亮暗快慢长短宽窄粗细深浅](?:一点|点|些)?"
 AFTER = "掉|了|上(?!午(?!餐|休|饭)|面(?!包|条|试|膜)|周(?!末|年)|个(?!人)|海(?!鲜|报|边)|月(?!度)|次|旬|半[年月场])|下(?!拉|载|午|面|周|个|一|月|次|旬|半[年月场])|出来|出|成|为|到|至|给|进|入|回到|回|作|好(?!吗|么|不)|开|完|在|去"
 COUNT = "一下子|一下|[零一二两三四五六七八九十百几]+[个条份封张段行列件台把双盒瓶本只页次遍袋]|[个条份封](?!人)"
@@ -143,9 +143,10 @@ def named(step: str, text: str) -> list[tuple[int, int]]:
 
 def acted_on(step: str, text: str, place: int) -> int:
     """The character from which the user has said both what to do and what to do it with, or the length of the text if they never do."""
-    found = verbs(text)
+    known = named(step, text)
+    found = [span for span in verbs(text) if not any(a < span[0] and span[1] <= b for a, b in known)]
     begins, takes = part(text, place + 1, found)
-    if on := next((span for span in found if span[0] <= place < span[1] and not any(a <= span[0] and span[1] <= b for a, b in named(step, text))), None):
+    if on := next((span for span in found if span[0] <= place < span[1] and not any(a == span[0] for a, _ in known)), None):
         value_follows = TYPES.match(step) and leads_on(text[slice(*on)])
         return name_end(text, on[1], found) if value_follows or not object_first(text, on, found) else max(place, on[1] - 1)
     if takes or names(text[begins : place + 1]) and not USES.match(text, begins) and not any(end == begins for _, end in found):

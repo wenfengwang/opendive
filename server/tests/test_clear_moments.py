@@ -223,6 +223,7 @@ def test_in_mandarin_nothing_is_clear_before_the_verb():
     assert heard("把购物车里的咖啡删掉", ("open the cart", "把购物车")) == ["把购物车里的咖啡删掉"]
     assert heard("把统计表里的数字更新一下", ("open the sheet", "把统计表")) == ["把统计表里的数字更新一下"]
     assert heard("二月十号下午加个日程", ("choose the date 2026-02-10", "二月十号")) == ["二月十号下午加个"]
+    assert heard("新书预订记录里的状态改成待发货", ("open the sheet 新书预订记录", "新书预订记录")) == ["新书预订记录里的状态改成"]
     assert heard("在日历里加个晨跑", ("open Calendar", "在日历里")) == ["在日历里"]
 
 
