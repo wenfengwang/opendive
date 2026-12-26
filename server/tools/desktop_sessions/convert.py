@@ -27,6 +27,7 @@ from .program import FINISH, LOOK_SECONDS
 # Lines that are a request by themselves.
 WHOLE = ("switch", *ADDING)
 PAGES = Path(__file__).parents[1] / "closed_loop" / "static" / "world"
+REAL = (Source("LibreOffice", "7.3.7.2", "MPL-2.0", "the program and its interface"), Source("Ubuntu", "22.04", "GPL-3.0 and others", "the desktop, its fonts and its pictures"))
 
 
 @cache
@@ -118,6 +119,15 @@ def further(kinds: Sequence[str], texts: Sequence[str], lines: Sequence[Sequence
     }
 
 
+def made_by(task: str, made: Mapping[str, Any]) -> list[Source]:
+    """The programs in the picture, and whoever made the task. The lists of ubuntu_tasks name the models in a way of their own."""
+    known = made.get("sources", ())
+    if "functions" not in made:
+        return [Source("OpenDive desktop applications", pages(), "MIT", task), *(Source(**source) for source in known)]
+    models = [(part, *known[part].rpartition(" ")) for part in ("contents", "request", "understood") if " " in known.get(part, "")]
+    return [*REAL, *(Source(name, version, known["license"], f"{part} of {task}") for part, name, _, version in models)]
+
+
 def convert(name: str, folder: Path, clips: Path, out: Path, codec: Codec, training: Mapping[str, dict[str, Any]]) -> Session:
     """`folder` has the log, the pictures and the result of one run. The files of the session go into `out`.
 
@@ -150,10 +160,10 @@ def convert(name: str, folder: Path, clips: Path, out: Path, codec: Codec, train
     with wave.open(str(out / "audio" / f"{name}.wav"), "wb") as file:
         file.setparams((1, 2, SAMPLE_RATE, 0, "NONE", ""))
         file.writeframes(sound.tobytes())
-    sources = [*(made["sources"] if made else ()), *row.get("sources", ()), *(source for clip in spoken for source in clip["sources"])]
+    sources = [*made_by(row["task"], made or {}), *(Source(**source) for source in [*row.get("sources", ()), *(source for clip in spoken for source in clip["sources"])])]
     return Session(
         id=name, split="train" if made else "test", audio=f"audio/{name}.wav", units=tuple(stored),
-        sources=(Source("OpenDive desktop applications", pages(), "MIT", row["task"]), *dict.fromkeys(Source(**source) for source in sources)),
+        sources=tuple(dict.fromkeys(sources)),
         info={
             **({"language": spoken[0]["lang"], "request": spoken[0]["intended"]} if spoken else {"language": made["lang"], "kind": "nobody asks"}),
             "words": [{"t": round(word["t"] - zero, 3), "end": round(word["end"] - zero, 3), "text": word["text"]} for word in said],
@@ -162,5 +172,6 @@ def convert(name: str, folder: Path, clips: Path, out: Path, codec: Codec, train
             **({"by itself": made["alone"]["comes"]} if made and "alone" in made else {}),
             **(further([line["kind"] for line in made["lines"]], [clip["intended"] for clip in spoken], lines, zero) if made and len(lines) > 1 else {}),
             **{name: row[name] for name in ("allowed", "useless", "handover") if name in row},
+            **({name: made[name] for name in ("app", "functions", "begins")} if made and "functions" in made else {}),
         },
     )
