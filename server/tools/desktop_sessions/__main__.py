@@ -4,15 +4,20 @@ import argparse
 import json
 import random
 import shutil
+import time
 import traceback
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from functools import cache, partial
+from multiprocessing import SimpleQueue
 from pathlib import Path
 from typing import Any
 
 from closed_loop.tasks import TASKS
 
 AFTER, LONG_AFTER = (3, 6), (11, 13)
+MOST_USELESS = 2
+APART_SECONDS = 1.7
+model = None
 
 
 @cache
@@ -20,12 +25,22 @@ def codec(tokenizer: Path):
     from sd_server.native.format import Codec
     from transformers import PreTrainedTokenizerFast
 
-    return Codec(PreTrainedTokenizerFast(tokenizer_file=str(tokenizer)))
+    return Codec(PreTrainedTokenizerFast(tokenizer_file=str(tokenizer)), *([model.settings] if model else []))
 
 
 def listed(path: Path) -> dict[str, dict[str, Any]]:
     """The tasks of a list from task_maker."""
     return {row["id"]: row for row in map(json.loads, path.read_text(encoding="utf-8").splitlines())}
+
+
+def connect(places: SimpleQueue) -> None:
+    """Gives this process a session of the model. They don't all start in the same moment, because the model is slowest then."""
+    from native_eval.link import Remote
+
+    global model
+    number, socket = places.get()
+    model = Remote(socket)
+    time.sleep(number * APART_SECONDS)
 
 
 def attempt(name: str, made: dict[str, Any] | None, earlier: Path | None, args: argparse.Namespace) -> dict[str, Any]:
@@ -34,7 +49,8 @@ def attempt(name: str, made: dict[str, Any] | None, earlier: Path | None, args: 
     from desktops.voice import clip_id, load
     from sd_server import eventlog
 
-    from .made import from_elsewhere, harm, late, made_task, misplaced
+    from .made import from_elsewhere, harm, late, made_task, misplaced, routes
+    from .practice import Practice
     from .program import Program
     from .record import record
     from .replay import Replay, moves
@@ -51,9 +67,13 @@ def attempt(name: str, made: dict[str, Any] | None, earlier: Path | None, args: 
         if earlier:
             source = json.loads((earlier / "result.json").read_text(encoding="utf-8"))["source"]
             options |= {"worker": partial(Replay, moves=moves(earlier)), "agent": source["name"]}
+        elif model:
+            allowed = random.Random(f"useless/{args.round}/{name}").randint(0, MOST_USELESS)
+            practice = partial(Practice, model=model, routes=routes(made, args.worlds), allowed=allowed, harmed=lambda obs: bool(harm(made, args.worlds, [obs.state])))
+            options |= {"worker": practice, "agent": model.name}
         else:
             options |= {"worker": partial(Program, slips=slips)}
-        task = made_task(made, args.worlds, any_route=bool(earlier) or "ignored" in slips) if made else TASKS[name]
+        task = made_task(made, args.worlds, any_route=bool(earlier) or not model and "ignored" in slips) if made else TASKS[name]
         # Other people say the same words after other requests, so the clip of a line is named after everything the user has said until then.
         said = ["\n".join(lines(task)[: number + 1]) for number in range(len(lines(task)))]
         clips = dict(zip(lines(task), load(args.clips, said).values()))
@@ -98,8 +118,10 @@ def record_all(args: argparse.Namespace) -> None:
         again = {path.parent.name: path.parent for path in args.again.glob("*/result.json") if good(json.loads(path.read_text(encoding="utf-8")))}
         names = {name: row for name, row in names.items() if name in again}
     args.out.mkdir(parents=True, exist_ok=True)
-    rows = []
-    with ProcessPoolExecutor(args.at_once) as pool:
+    rows, places = [], SimpleQueue()
+    for place in enumerate(args.sockets):
+        places.put(place)
+    with ProcessPoolExecutor(len(args.sockets) or args.at_once, initializer=connect if args.sockets else None, initargs=(places,) if args.sockets else ()) as pool:
         for ended in as_completed([pool.submit(attempt, name, made, again.get(name), args) for name, made in names.items()]):
             rows.append(ended.result())
             print(json.dumps({key: value for key, value in rows[-1].items() if key != "notes"}, ensure_ascii=False), flush=True)
@@ -142,6 +164,7 @@ def main() -> None:
     p.add_argument("out", type=Path, help="folder that gets one folder for each task")
     p.add_argument("--worlds", type=Path, help="folder with the contents that task_maker wrote for its tasks")
     p.add_argument("--again", type=Path, help="what `python -m teacher solve` wrote. Its good runs are done again instead of the reference solutions")
+    p.add_argument("--sockets", nargs="+", default=[], help="let a trained model do the tasks, one at a time for each of these socket files, and let the reference solution take over once it goes wrong. Then start `python -m native_eval model --realtime` with the same files")
     p.add_argument("--late", type=float, default=0.4, help="share of the page loads that take one to nine seconds longer")
     p.add_argument("--stir", type=float, default=0.5, help="share of the tasks after which something happens on the screen by itself")
     p.add_argument("--long", type=float, default=0.1, help="share of the tasks that are followed by 11 to 13 seconds instead of 3 to 6")

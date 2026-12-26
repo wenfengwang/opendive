@@ -262,7 +262,7 @@ class Program:
         self.obs = obs = self.session.desktop.observe()
         if obs.state["os"]["loading"] or moved(self.screen, self.session.desktop.screen().pixels):
             return None
-        if self.before != known(obs) and not (self.failed and (self.screen != self.shown).any(axis=2).mean() < LITTLE):
+        if self.before != known(obs) and not (self.failed and self.looks_the_same()):
             self.tried = []
             if not self.counted and not self.left:
                 self.acts, self.counted = self.acts + 1, True
@@ -271,6 +271,10 @@ class Program:
             self.waits -= 1
             return None
         return obs
+
+    def looks_the_same(self) -> bool:
+        """Whether the screen has changed at most a little since the last action went out."""
+        return (self.screen != self.shown).any(axis=2).mean() < LITTLE
 
     def choose(self, obs: Obs) -> Reply:
         if not self.left:

@@ -72,6 +72,32 @@
   const timers = [];
   const setTimer = (vt, fn) => timers.push({ vt, fn });
   setInterval(() => { const now = OS.vt(); for (const t of timers.filter((x) => x.vt <= now)) { timers.splice(timers.indexOf(t), 1); t.fn(); } }, 50);
+  const comesUp = async (id) => {
+    const p = (await (await fetch("popups.json", { cache: "no-store" })).json()).find((x) => x.id === id);
+    const look = (color) => ({ "": "", none: "border-color:transparent;background:none", "#fff": "border-color:#fff;background:#fff;color:#1a73e8" }[color] ?? `border-color:${color};background:${color};color:#fff`);
+    const el = document.createElement("div");
+    el.id = "popup";
+    el.className = p.look;
+    el.style = p.place;
+    el.innerHTML = `${p.icon ? ICON(p.icon, 22) : ""}<div class="tx"><b>${esc(p.title)}</b><div>${esc(p.text)}</div></div>
+      <div class="bt">${p.buttons.map(([name, label, color]) => `<button class="btn" data-r="os.popup_${name}" style="${look(color ?? "")}">${esc(label)}</button>`).join("")}</div>`;
+    el.addEventListener("click", (e) => {
+      const n = [...el.querySelectorAll("button")].indexOf(e.target.closest("button"));
+      if (n < 0) return;
+      const [pressed, , , does] = p.buttons[n];
+      OS.popup = { id, open: false, pressed, does: does ?? null };
+      el.remove();
+      OS.report();
+    });
+    const wait = setInterval(() => {
+      if (OS.ran() < p.at * 1000) return;
+      clearInterval(wait);
+      OS.popup = { id, open: true, pressed: null, does: null };
+      $("#desk").appendChild(el);
+      OS.report();
+    }, 50);
+  };
+  if (q.get("popup")) comesUp(q.get("popup"));
   const dismiss = (id) => { const i = OS.notes.findIndex((n) => n.id === id); if (i >= 0) { OS.notes.splice(i, 1); drawToasts(); OS.report(); } };
   const openNote = (note) => { dismiss(note.id); OS.center = false; OS.activate(note.app, { note: note.open }); };
 
@@ -181,7 +207,7 @@
   };
   const collect = () => {
     const os = { active: OS.active, notes: OS.notes.map((n) => ({ id: n.id, app: n.app, title: n.title })), closed: OS.closed, center: OS.center, grid: OS.grid, prefs: { ...OS.prefs }, clip: OS.clip,
-      focus: null, pointer: null, blockers: [], loading: !$("#opening").hidden };
+      focus: null, pointer: null, blockers: [], loading: !$("#opening").hidden, ...(OS.popup ? { popup: OS.popup } : {}) };
     const state = { os };
     for (const id of Object.keys(OS.frames)) {
       const w = win(id);
