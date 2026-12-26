@@ -223,15 +223,19 @@ def test_text_that_is_wiped_out_at_once_is_not_learned(tmp_path, monkeypatch):
 
 def test_steps_next_to_the_window_of_the_recorder_are_not_learned(tmp_path, monkeypatch):
     (tmp_path / "screens").mkdir()
-    for number, color in enumerate(("white", "white", "red", "white", "white")):
-        Image.new("RGB", (1920, 1080), color).save(tmp_path / "screens" / f"{number}.webp")
+    for name in ("a0", "a1", "a2", "a3", "a4", "b0", "b1"):
+        Image.new("RGB", (1920, 1080), "red" if name in ("a2", "b1") else "white").save(tmp_path / "screens" / f"{name}.webp")
+    both = [recorded(name, [step(click(), image=f"{name}{number}.png") for number in range(count)]) for name, count in (("a", 5), ("b", 2), ("c", 1))]
+    for module in (rules, recorder):
+        monkeypatch.setattr(module, "load", lambda root: iter(both))
     monkeypatch.setattr(recorder.open_model, "ask", lambda url, images, *_, **__: [{"tool": "large" if images[0].getpixel((9, 9))[1] < 99 else "no"}])
-    recorder.write(tmp_path, tmp_path, "", 2)
-    recorder.write(tmp_path, tmp_path, "", 2)
-    assert len((tmp_path / "recorder.jsonl").read_text().splitlines()) == 5
+    (tmp_path / "chosen.jsonl").write_text('{"id": "a"}\n')
+    recorder.write(tmp_path, tmp_path, [], "", 0, 2)
+    assert recorder.read(tmp_path) == {"a4": "no", "b1": "large"}
+    recorder.write(tmp_path, tmp_path, [tmp_path / "chosen.jsonl"], "", 0, 2)
+    assert len((tmp_path / "recorder.jsonl").read_text().splitlines()) == len(recorder.read(tmp_path)) == 6
     monkeypatch.setattr(rules, "LISTS", tmp_path)
-    monkeypatch.setattr(rules, "load", lambda root: iter([recorded(steps=[step(click(), image=f"{number}.png") for number in range(5)])]))
-    (tmp_path / "agentnet_left_out.tsv").write_text("id\treason\tscore\n")
+    (tmp_path / "agentnet_left_out.tsv").write_text("id\treason\tscore\nb\t\t\nc\t\t\n")
     (tmp_path / "scrolled.jsonl").touch()
     beside = "window of the recorder before or after it"
     assert [reasons for _, reasons in rules.kept("agentnet", tmp_path)] == [[None, beside, beside, None, None]]

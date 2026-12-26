@@ -354,7 +354,7 @@ def test_the_ring_is_drawn_around_the_place():
 ])
 def test_personal_details(text, answer, want, monkeypatch):
     monkeypatch.setattr(open_model, "ask", lambda *_, **__: [dict.fromkeys((*personal.KINDS, "names"), []) | answer])
-    assert personal.details("", {"goal": text, "typed": []}) == want
+    assert personal.details("", {"goal": text, "typed": []}, 0) == want
 
 
 def test_an_answer_that_breaks_off_is_left_out(monkeypatch):
