@@ -17,7 +17,7 @@ from typing import Any
 
 import numpy as np
 
-from .ask import CONDITIONS, NOBODY, OSWORLD, TURNS, seed_for
+from .ask import APPS, CONDITIONS, NOBODY, OSWORLD, TURNS, seed_for
 
 FIRST_BATCH = Path(__file__).with_name("first_batch.tsv")
 LINKS = "{links}"
@@ -43,6 +43,11 @@ def chosen(args: argparse.Namespace) -> dict[str, tuple[Any, Any]]:
 
         tasks = load(Copies(*(path.resolve() for path in args.osworld)))
         return {name: (tasks[name], OSWORLD_LIMITS) for name in args.task or tasks}
+    if args.apps:
+        from .apps import load
+
+        tasks = load(args.apps)
+        return {name: (tasks[name], Limits(most_actions(tasks[name].row["steps"]))) for name in args.task or tasks}
     if args.made:
         rows = made(args.made)
         return {name: (made_task(rows[name]), Limits(most_actions(rows[name]["steps"], *(12, 60) if rows[name].get("lines") else ()))) for name in args.task or rows}
@@ -121,6 +126,16 @@ def lines(args: argparse.Namespace) -> None:
         print(json.dumps({"id": clip_id(line), "lang": lang, "split": "test", "seed": seed_for(line), "text": spoken.get(line, line)}, ensure_ascii=False))
 
 
+def prove(args: argparse.Namespace) -> None:
+    from .apps import prove
+
+    found = prove(args.apps, args.out, args.at_once)
+    for row in found:
+        if not row["good"]:
+            print(json.dumps(row, ensure_ascii=False))
+    print(f"{sum(row['good'] for row in found)} of {len(found)} tasks are judged right")
+
+
 def noise(args: argparse.Namespace) -> None:
     from .noise import fetch
 
@@ -155,9 +170,10 @@ def tasks(args: argparse.Namespace) -> None:
 
     if len({CONDITIONS[name].trained for name in args.condition}) > 1:
         raise SystemExit("a trained model answers in its own form, so it needs a run of its own")
-    if (args.osworld or args.made or args.noise or args.nobody) and not CONDITIONS[args.condition[0]].trained:
-        raise SystemExit("--osworld, --made, --noise and --nobody are only for a trained model")
-    if (args.osworld or args.made) and (args.noise or args.nobody):
+    others = args.osworld or args.apps or args.made
+    if (others or args.noise or args.nobody) and not CONDITIONS[args.condition[0]].trained:
+        raise SystemExit("--osworld, --apps, --made, --noise and --nobody are only for a trained model")
+    if others and (args.noise or args.nobody):
         raise SystemExit("--noise and --nobody go only with our own tasks")
     where = scenes(reference())
     if args.noise and (others := [name for name in args.task or () if kind(name) not in where]):
@@ -174,7 +190,7 @@ def tasks(args: argparse.Namespace) -> None:
                 if not mine:
                     continue
                 listed = made(args.made)[name] if args.made else {}
-                said = {line: f"{name}.{n}" for n, line in enumerate(said_in(task))} if args.made else said_in(task)
+                said = {task.utterance: name} if args.apps else {line: f"{name}.{n}" for n, line in enumerate(said_in(task))} if args.made else said_in(task)
                 clips = dict.fromkeys(said_in(task), SILENT) if args.nobody else spoken(args.clips, said) if c.sound else {}
                 sound, about = background(args.noise, name, where[kind(name)], args.below) if args.noise else (None, {})
                 try:
@@ -190,11 +206,13 @@ def tasks(args: argparse.Namespace) -> None:
                 except Exception:
                     (folder / "crash.txt").write_text(traceback.format_exc(), encoding="utf-8")
                     row = {"success": False, "stop": "crash", "actions": 0, "answers": 0}
-                if listed:
-                    row["language"] = listed["lang"]
+                if args.made or args.apps:
+                    row["language"] = task.lang
+                if args.apps:
+                    row |= {name: task.row[name] for name in ("app", "app language", "steps", "first")}
                 if listed.get("lines"):
                     row |= after_the_change(listed, folder, row["stop"] == "crash")
-                suite = OSWORLD if args.osworld else NOBODY if args.nobody else TURNS if listed.get("lines") else None
+                suite = OSWORLD if args.osworld else APPS if args.apps else NOBODY if args.nobody else TURNS if listed.get("lines") else None
                 row = {"task": name, "condition": condition, "agent": agent, **({"suite": suite} if suite else {}), **({"noise": about} if about else {}), **row}
                 (folder / "result.json").write_text(json.dumps(row, ensure_ascii=False) + "\n", encoding="utf-8")
                 print(json.dumps(row, ensure_ascii=False), flush=True)
@@ -223,7 +241,7 @@ def attempt(args: argparse.Namespace) -> bool:
     options += [word for name in args.condition or ("live-trained",) for word in ("--condition", name)]
     options += [word for name in args.task or () for word in ("--task", name)]
     options += ["--osworld", *map(str, args.osworld)] if args.osworld else []
-    options += ["--made", str(args.made)] if args.made else []
+    options += [word for name in ("apps", "made") if getattr(args, name) for word in (f"--{name}", str(getattr(args, name)))]
     options += ["--noise", str(args.noise), "--below", str(args.below)] if args.noise else []
     options += [f"--{name}" for name in ("pointer", "nobody") if getattr(args, name)]
     sockets, sessions = [links / f"{os.getpid()}-{n}" for n in range(args.sessions)], []
@@ -286,6 +304,14 @@ def main() -> None:
     desktops.add_argument("--below", type=float, default=15, metavar="DB", help="how much quieter than the user's voice the noise is")
     desktops.add_argument("--nobody", action="store_true", help="nobody speaks for a minute, so the model should do nothing")
     desktops.add_argument("--osworld", type=Path, nargs=2, metavar=("CODE", "FILES"), help="the tasks of OSWorld instead of ours, from these copies (tools/osworld/README.md)")
+
+    desktops.add_argument("--apps", type=Path, metavar="LIST", help="the tasks in this list from tools/made_apps instead of ours, in applications that no training shows")
+
+    p = parts.add_parser("prove", help="do the tasks of a list for --apps the way the list has it, to see whether they are judged right at the start and at the end")
+    p.add_argument("apps", type=Path)
+    p.add_argument("out", type=Path, help="a new folder for the logs")
+    p.add_argument("--at-once", type=int, default=4, help="how many desktops run at the same time")
+    p.set_defaults(run=prove)
 
     p = parts.add_parser("lines", help="print the requests for python -m voices.speak, each with another person")
     p.add_argument("--task", action="append")

@@ -236,11 +236,11 @@ def test_no_output_can_break_the_history():
 
 
 def test_the_first_batch_fits_every_condition():
-    first = chosen(SimpleNamespace(osworld=None, made=None, nobody=False, task=None))
+    first = chosen(SimpleNamespace(osworld=None, apps=None, made=None, nobody=False, task=None))
     assert len(first) == 305
     assert not any(task.cues() or task.window_ms or {"answer", "timed", "live"} & {*task.tags} for task, _ in first.values())
     assert {name for name, actions in reference().items() if actions == 1} >= {"mail_star_en", "ceiling1-freight-single-zh"}
-    more = chosen(SimpleNamespace(osworld=None, made=None, nobody=False, task=["table_bulk_delete_en"]))
+    more = chosen(SimpleNamespace(osworld=None, apps=None, made=None, nobody=False, task=["table_bulk_delete_en"]))
     assert [limits.actions for _, limits in (first["mail_star_en"], first["mail_reply_en"], first["x_order_mail_en"], more["table_bulk_delete_en"])] == [6, 3 * reference()["mail_reply_en"], 24, 12]
 
 
@@ -478,7 +478,7 @@ def test_a_list_of_tasks_is_beside_its_contents_and_allows_three_times_the_actio
     plain, changed = {"start": {"app": "mail"}}, {"lines": [{"kind": "add"}], "worlds": "worlds-1"}
     rows = [{"id": name, "use": use, "steps": steps, **more} for name, use, steps, more in (
         ("a", "exam", 1, plain), ("b", "training", 5, plain), ("c", "exam", 17, plain), ("d", "exam", 1, changed), ("e", "exam", 5, changed), ("f", "exam", 31, changed))]
-    found = chosen(SimpleNamespace(osworld=None, made=made_list(tmp_path, *rows), task=None))
+    found = chosen(SimpleNamespace(osworld=None, apps=None, made=made_list(tmp_path, *rows), task=None))
     assert found == {name: ((name, tmp_path / "worlds", "mail", ""), Limits(most)) for name, most in (("a", 6), ("c", 24))} | {
         name: ((name, tmp_path / "worlds-1"), Limits(most)) for name, most in (("d", 12), ("e", 15), ("f", 60))}
 
@@ -564,7 +564,7 @@ def test_every_scene_gets_as_many_tasks_as_the_others():
 
 
 def test_nobody_speaks_to_the_same_number_of_tasks_in_every_scene_and_language():
-    where, runs = scenes(reference()), chosen(SimpleNamespace(osworld=None, made=None, nobody=True, task=None))
+    where, runs = scenes(reference()), chosen(SimpleNamespace(osworld=None, apps=None, made=None, nobody=True, task=None))
     assert Counter((where[kind(name)], name[-2:]) for name in runs) == dict.fromkeys([(scene, lang) for scene in ("cafe", "typing", "talk") for lang in ("en", "zh")], 4)
     assert len({kind(name) for name in runs}) == 24 and not any(name.startswith("ceiling1-") for name in runs)
     assert {limits for _, limits in runs.values()} == {NOBODY_LIMITS}

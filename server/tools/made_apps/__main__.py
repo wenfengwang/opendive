@@ -6,6 +6,7 @@
     python -m made_apps try ROOT ICONS --judge http://127.0.0.1:8000 qwen --tokenizer tokenizer.json     where the browsers are
     python -m made_apps requests ROOT plain/
     python -m made_apps sessions ROOT ICONS OUT --speech clips/ --name made
+    python -m made_apps exam ROOT --icons ICONS --out EXAM
 """
 
 import argparse
@@ -39,6 +40,12 @@ def begin(args: argparse.Namespace) -> None:
         start(number, names, SEED, args.root)
 
 
+def second(args: argparse.Namespace) -> None:
+    from .make import second
+
+    print(second(args.root, args.more), "applications")
+
+
 def write(args: argparse.Namespace) -> None:
     from .make import Writing
 
@@ -64,6 +71,14 @@ def requests(args: argparse.Namespace) -> None:
     print(requests(args.root, args.out, args.size, {row["id"] for path in args.without for row in listed(path)}), "requests")
 
 
+def exam(args: argparse.Namespace) -> None:
+    from .exam import write
+
+    only = set(args.only.read_text(encoding="utf-8").split()) if args.only else None
+    for name, number in sorted(write(args.roots, args.icons, args.out, args.count, args.seed, only).items()):
+        print(f"{number:4} {name}")
+
+
 def sessions(args: argparse.Namespace) -> None:
     from .sessions import build_all
 
@@ -84,6 +99,11 @@ def main() -> None:
     p.add_argument("purposes", type=Path, help="one purpose per line")
     p.add_argument("numbers", help="such as 1-300")
     p.set_defaults(run=begin)
+
+    p = commands.add_parser("second", help="other goals for the applications that are ready, for what sessions seldom have")
+    p.add_argument("root", type=Path)
+    p.add_argument("more", type=Path, help="the folder for them")
+    p.set_defaults(run=second)
 
     p = commands.add_parser("write", help="everything that the model writes")
     p.add_argument("root", type=Path)
@@ -116,6 +136,15 @@ def main() -> None:
     p.add_argument("--size", type=int, default=250)
     p.add_argument("--without", type=Path, nargs="*", default=[], help="lists with requests that are left out")
     p.set_defaults(run=requests)
+
+    p = commands.add_parser("exam", help="draws tasks from the applications for the exam, for python -m realtime_cost run --apps")
+    p.add_argument("roots", type=Path, nargs="+")
+    p.add_argument("--icons", type=Path, required=True)
+    p.add_argument("--out", type=Path, required=True, help="a new folder")
+    p.add_argument("--count", type=int, default=150)
+    p.add_argument("--only", type=Path, help="a file with the names of the tasks that may be drawn")
+    p.add_argument("--seed", type=int, default=SEED)
+    p.set_defaults(run=exam)
 
     p = commands.add_parser("sessions", help="puts the spoken requests in front of the tasks")
     p.add_argument("root", type=Path)

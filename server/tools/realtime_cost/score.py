@@ -17,7 +17,7 @@ from sd_server import eventlog
 from sd_server.native.format import Click, Hover, action_from_json
 from task_pool.check import Goal
 
-from .ask import NOBODY, OSWORLD, TURNS
+from .ask import APPS, NOBODY, OSWORLD, TURNS
 
 LANGUAGES = {"en": "English", "zh": "Mandarin"}
 LENGTHS = ((1, "1 action"), (3, "2 or 3 actions"), (99, "4 or more actions"))
@@ -32,7 +32,7 @@ NOTHING, WRONG_START = "does nothing", "the first action is wrong"
 WRONG_LATER, AGAIN = "a right start, then another wrong action", "a right start, then the same action again although it had worked"
 NO_EFFECT, TOO_EARLY, CUT_SHORT = "only right controls, but without effect", "only right actions, but it says too early that it has finished", "only right actions, but too few"
 WRONG_TURNS = (NOTHING, WRONG_START, WRONG_LATER, AGAIN, NO_EFFECT, TOO_EARLY, CUT_SHORT)
-COMPARED = {"done": "Done", "finished": "Done, and the model says so", "harm": "Real damage", "first": "First action right", "score": "Score"}
+COMPARED = {"done": "Done", "finished": "Done, and the model says so", "harm": "Real damage", "unasked": "Changes something nobody asked for", "first": "First action right", "score": "Score"}
 VISIBLE, A_LITTLE = 24, 0.01
 CHANGES = {"correct": "Corrects a detail", "switch": "Wants something else instead", "drop": "Leaves a part out", "add": "Adds something", "cancel": "Wants none of it"}
 MOMENTS = {"planned": "as soon as the planned part was done", "overdue": "because that took too long", None: "never"}
@@ -94,7 +94,7 @@ def waited(folder: Path, log: eventlog.Episode, rows: Sequence[Run]) -> str | No
 
 def load(folder: Path, reference: Mapping[str, int], known: Mapping[str, Task], goals: Mapping[str, Goal] = {}) -> list[Run]:
     """Every finished run of these tasks, of OSWorld's, and of those in which the user changes their mind. We judge the states in the log with
-    the checks of today, so that all runs are judged alike. The other two kinds were judged when they ended. Where nobody speaks, there is no
+    the checks of today, so that all runs are judged alike. The other kinds were judged when they ended. Where nobody speaks, there is no
     task. `goals` are those of the tasks that aren't our own.
     """
     found = []
@@ -113,7 +113,7 @@ def load(folder: Path, reference: Mapping[str, int], known: Mapping[str, Task], 
             "several": sum(row["written"] > 1 for row in read), "loose": sum(row["kind"] in ("action", "finish") and not row["exact"] for row in read),
             "acts": len(acts), "repeats": in_a_row(acts) >= OFTEN, "early": bool(words and asked) and asked[0]["t"] < words[-1]["end"], "late": max(late, default=0) > LATE_SECONDS,
             "waited": waited(path.parent, log, rows) if stop == "silent" else None,
-        } | (graded(run) if suite == OSWORLD else turned(run) if suite == TURNS else {} if suite == NOBODY else judged(path.parent, stop, known[name], reference[name], log, rows, goals.get(name))))
+        } | (graded(run) if suite == OSWORLD else unseen(run) if suite == APPS else turned(run) if suite == TURNS else {} if suite == NOBODY else judged(path.parent, stop, known[name], reference[name], log, rows, goals.get(name))))
     return found
 
 
@@ -121,6 +121,13 @@ def graded(run: Run) -> Run:
     """What only the runs of OSWorld's tasks have. The right answer to some of them is that they can't be done."""
     return {"app": run["task"].split("-")[0], "score": run.get("score", 0), "done": run["success"], "finished": run["success"] and run["stop"] in ("finish", "impossible"),
             "claimed": run["stop"] == "finish" and not run["success"]}
+
+
+def unseen(run: Run) -> Run:
+    """What only the runs have in applications that no training shows. Several tasks have the same application, so they are drawn together."""
+    done, finished = run["success"], run["stop"] == "finish"
+    return {"kind": run["app"], "length": next(label for most, label in LENGTHS if run["steps"] <= most), "begins": run["first"], "translated": run["language"] != run["app language"],
+            "done": done, "finished": done and finished, "claimed": finished and not done, "at some moment": run.get("reached", False), "unasked": bool(run.get("unasked"))}
 
 
 def turned(run: Run) -> Run:
@@ -153,11 +160,11 @@ def judged(folder: Path, stop: str, task: Task, length: int, log: eventlog.Episo
 
 
 def interval(runs: Sequence[Run], value: Callable[[Run], float], least: float = 0) -> dict[str, Any]:
-    """The mean with its 95% interval. The two languages of a task are alike, and so are two ways to change one's mind about the same request.
-    So whole kinds of tasks are drawn again."""
+    """The mean with its 95% interval. The two languages of a task are alike, and so are two ways to change one's mind about the same request, and
+    the tasks in one application. So whole kinds of tasks are drawn again."""
     kinds = defaultdict(list)
     for run in runs:
-        kinds[re.sub(rf"[-_](en|zh|{'|'.join(CHANGES)})$", "", run["task"])].append(value(run))
+        kinds[run.get("kind") or re.sub(rf"[-_](en|zh|{'|'.join(CHANGES)})$", "", run["task"])].append(value(run))
     sums, sizes = np.array([(sum(values), len(values)) for values in kinds.values()], float).T
     drawn = np.random.default_rng(0).integers(len(kinds), size=(DRAWS, len(kinds)))
     low, high = np.quantile(sums[drawn].sum(1) / sizes[drawn].sum(1), (0.025, 0.975))
@@ -232,6 +239,8 @@ def column(runs: Sequence[Run], locked: Sequence[Run]) -> dict[str, str]:
         return scores | starts(runs) | manners | afterwards(runs) | answers | {"Locked tasks done": done(locked)}
     if "change" in runs[0]:
         return scores | turns(runs) | manners | answers
+    if "begins" in runs[0]:
+        return scores | beginnings(runs) | manners | answers
     apps = sorted({run["app"] for run in runs})
     return scores | {app: done([run for run in runs if run["app"] == app]) for app in apps} | {"Score, with tasks done in part": percent(runs, "score")} | manners | answers
 
@@ -244,6 +253,16 @@ def turns(runs: Sequence[Run]) -> dict[str, str]:
         "Goes on with the old wish": number(runs, "old wish"),
         "Changes something nobody asked for": number(runs, "unasked"),
         "The user speaks again": counted(Counter(MOMENTS[run["moment"]] for run in runs)),
+    }
+
+
+def beginnings(runs: Sequence[Run]) -> dict[str, str]:
+    return {
+        "The application is in another language than the request": done([run for run in runs if run["translated"]]),
+        **{name: done([run for run in runs if run["length"] == name]) for _, name in LENGTHS},
+        **{f"Begins with: {name}": done([run for run in runs if run["begins"] == name]) for name in sorted({run["begins"] for run in runs})},
+        "Had done the task at some moment": percent(runs, "at some moment"),
+        "Changes something nobody asked for": percent(runs, "unasked"),
     }
 
 

@@ -6,11 +6,13 @@ import subprocess
 import time
 from pathlib import Path
 
+from desktops.desktop import IMAGES, image
+
 HERE = Path(__file__).parent
-IMAGE = "localhost/opendive-made-apps:1"
+IMAGE = image(IMAGES / "made-apps")
 LIMITS = ("--network=none", "--cap-drop=all", "--security-opt=no-new-privileges", "--read-only", "--userns=keep-id", "--pids-limit=2048", "--memory=6g", "--shm-size=1g", "--log-driver=none")
 TRIES, PAUSE = 30, 10
-APART = 0.6
+APART = 2.0
 
 
 def one_by_one() -> None:
