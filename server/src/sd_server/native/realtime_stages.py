@@ -40,7 +40,7 @@ from .format import (
     AUDIO_SLOT, UNIT, UNIT_END, VIEW_POSITIONS, VIEW_SLOT, Action, Codec, ContextFull, History, Result, Settings, Span, Unit, Writer, action_to_json,
 )
 from .realtime import Feed, drop_oldest, unread, within_point
-from .screens import Tiler
+from .screens import Memory, Tiler
 
 ENGINE = "0.3.0"
 ROOM = 1024
@@ -50,10 +50,17 @@ PART = 512
 @dataclass(kw_only=True)
 class Senses(MiniCPMOPerceptionState):
     tiler: Tiler
+    memory: Memory = field(default_factory=Memory)
 
     def prepare_image(self, picture: dict[str, Any]) -> PreparedImageFeatures:
-        tiles, shapes = self.tiler(tuple(picture["size"]), picture["pixels"], self.max_slice_nums)
-        return PreparedImageFeatures(pixel_values=tiles, tgt_sizes=shapes)
+        views, shapes = self.tiler(tuple(picture["size"]), picture["pixels"], self.max_slice_nums)
+        return PreparedImageFeatures(pixel_values=views, tgt_sizes=shapes)
+
+    def encode_images(self, screens: tuple[PreparedImageFeatures, ...]) -> tuple[torch.Tensor, ...]:
+        def encode(views: list[torch.Tensor], shapes: torch.Tensor) -> torch.Tensor:
+            return super(Senses, self).encode_images((PreparedImageFeatures(pixel_values=views, tgt_sizes=shapes),))[0]
+
+        return tuple(self.memory(screen.pixel_values, screen.tgt_sizes, encode) for screen in screens)
 
 
 class Perception(native_stages.PerceptionHooks):
@@ -72,6 +79,9 @@ class Perception(native_stages.PerceptionHooks):
         for append in appends:
             unit, tiles = append.payload.request.metadata[SESSION_METADATA_KEY]["chunk"]["payload"], append.payload.request.params["tiles"]
             unit["rows"] = [count for picture in unit.pop("images") for count in self.tiler.rows(tuple(picture["size"]), tiles)]
+            # Passing GPU memory to the other process takes help from the driver, and it lets everyone wait for a second or two while a
+            # large program ends on any card of the machine. So the vectors go through host memory, and the history stays there.
+            append.payload.data |= {"input_embeds": append.payload.data["input_embeds"].cpu(), "silence_unit_plan": None}
         return done
 
 
@@ -132,12 +142,12 @@ class Adapter(ThinkerAdapter):
 
     def prepare_unit(self, identity: SessionIdentity, chunk: Any, payload: Any) -> ARSessionPreparation:
         state, given = self.states[identity], chunk.payload
-        # What arrives lies in the memory of the other process, which has a limit. The history keeps a copy.
-        *views, sound = (vectors.clone() for vectors in payload.data["input_embeds"].split(VIEW_POSITIONS))
+        *views, sound = payload.data["input_embeds"].split(VIEW_POSITIONS)
         if len(views) != sum(given["rows"]):
             raise ValueError("the screen could not be read")
         view = iter(views)
-        unit = Unit(sound, tuple(tuple(islice(view, count)) for count in given["rows"]), given["result"] and Result(**given["result"]))
+        # The pictures leave the history first. Without a copy, the sound would keep their memory.
+        unit = Unit(sound.clone(), tuple(tuple(islice(view, count)) for count in given["rows"]), given["result"] and Result(**given["result"]))
         if self.window.sliding_window_mode == "off" and not state.history.fits(unit):
             state.history.shorten()
             if state.second:

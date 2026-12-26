@@ -1,6 +1,7 @@
 """Cuts a screen into the overview and tiles that the model sees, on the graphics card. Every value is the same as from encoder.cut."""
 
 import math
+from collections.abc import Callable
 from functools import lru_cache
 from typing import Any
 
@@ -72,3 +73,20 @@ class Tiler:
             for view, (rows, columns) in zip(views, shapes, strict=True)
         ]
         return parts, torch.tensor(shapes)
+
+
+class Memory:
+    """Keeps the vectors of the last screen. On a desktop, about half of the views of the next one are the same."""
+
+    def __init__(self) -> None:
+        self.views: list[torch.Tensor] = []
+        self.vectors: list[torch.Tensor] = []
+
+    def __call__(self, views: list[torch.Tensor], shapes: torch.Tensor, encode: Callable[[list[torch.Tensor], torch.Tensor], torch.Tensor]) -> torch.Tensor:
+        new = [k for k, view in enumerate(views) if k >= len(self.views) or not torch.equal(view, self.views[k])]
+        vectors = [*self.vectors, *[None] * len(views)][:len(views)]
+        if new:
+            for k, part in zip(new, encode([views[k] for k in new], shapes[new]).chunk(len(new)), strict=True):
+                vectors[k] = part
+        self.views, self.vectors = views, vectors
+        return torch.cat(vectors)

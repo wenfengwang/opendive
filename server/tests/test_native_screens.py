@@ -9,7 +9,7 @@ from sd_server.native.encoder import cut, enlarge
 
 torch = pytest.importorskip("torch")
 
-from sd_server.native.screens import Tiler  # noqa: E402
+from sd_server.native.screens import Memory, Tiler  # noqa: E402
 
 MODEL = os.environ.get("SD_MINICPM_MODEL")
 
@@ -30,6 +30,26 @@ def test_a_picture_is_scaled_as_in_pillow(before, after):
     rules, picture = SimpleNamespace(mean=np.full(3, 0.5), std=np.full(3, 0.5), patch_size=14), noise(before)
     scaled = Tiler(rules, "cpu").resize(torch.from_numpy(np.array(picture)), after)
     assert np.array_equal(scaled.numpy(), np.asarray(picture.resize(after, Image.Resampling.BICUBIC)))
+
+
+def test_only_views_that_changed_are_encoded_again():
+    memory, encoded = Memory(), []
+
+    def encode(views, shapes):
+        assert shapes.tolist() == [[1, view.shape[2]] for view in views]
+        encoded.append([int(view[0, 0, 0]) for view in views])
+        return torch.cat([torch.full((2, 4), float(view[0, 0, 0])) for view in views])
+
+    def see(*views):
+        vectors = memory([torch.full((3, 2, width), value) for value, width in views], torch.tensor([[1, width] for _, width in views]), encode)
+        assert vectors[::2, 0].tolist() == [value for value, _ in views]
+
+    see((1, 4), (2, 6), (3, 6))
+    see((9, 4), (2, 6), (4, 6))
+    see((9, 4), (2, 6), (4, 6))
+    see((9, 4), (2, 4))
+    see((9, 4), (2, 4), (5, 6))
+    assert encoded == [[1, 2, 3], [9, 4], [2], [5]]
 
 
 @pytest.mark.gpu

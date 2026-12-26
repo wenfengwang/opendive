@@ -1,4 +1,5 @@
 import json
+from functools import partial
 
 import numpy as np
 import pytest
@@ -79,7 +80,7 @@ def test_what_a_teacher_has_done_is_done_again_at_the_pace_of_the_model(tmp_path
     assert eventlog.check(eventlog.load(tmp_path / "solved" / "log.jsonl")) == []
 
     codec, clip = Codec(ByteTokenizer(), Settings(max_output=400, max_speech=100)), Clip(np.zeros(RATE, np.float32), ({"t": 0.2, "end": 0.8, "text": "Open"},))
-    again = record.record(task, tmp_path / "again", {task.utterance: clip}, codec, seed=1, moves=replay.moves(tmp_path / "solved"), agent="a teacher")
+    again = record.record(task, tmp_path / "again", {task.utterance: clip}, codec, seed=1, worker=partial(replay.Replay, moves=replay.moves(tmp_path / "solved")), agent="a teacher")
     assert (again["done"], again["ended"], again["log"]) == (True, "finish", [])
     steps = [*again["notes"].values()]
     assert [step["target"] for step in steps[:1]] == ["os.launcher"] and steps[0]["detour"] and "detour" not in steps[-1]

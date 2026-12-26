@@ -71,6 +71,14 @@ class User:
         ends = [end for begin, end in [*self._times] if begin + WORD_ERR_SECONDS <= until]
         return None if ends and ends[-1] > until else len(ends)
 
+    def complete(self, until: float) -> int:
+        """How many lines the same person has heard to the end, also in the middle of the next one."""
+        return sum(end <= until for _, end in [*self._times])
+
+    def last(self) -> tuple[int, float]:
+        """How many lines have begun, and when the last word of the last one is over."""
+        return len(self._times), self._ends[-1] if self._ends else 0.0
+
     def words(self, until: float) -> int:
         """How many words of the last line the same person has heard to the end."""
         return sum(end + WORD_ERR_SECONDS <= until for end in self._ends)

@@ -86,7 +86,7 @@ All of these have `action`, the id of the action.
 | `action.sent` | It left the model's side | | The same |
 | `action.received` | The desktop read it | | Reading the clock |
 | `action.started` | Just before its first input | | Reading the clock |
-| `action.visible` | The first capture that differs from the last one before the action started, ignoring the pointer | | Time since the previous capture |
+| `action.visible` | The first capture that differs from the last one before the action started, ignoring the pointer | | Time since the previous look at the screen |
 | `action.put_back` | A drag had been stopped, and the desktop was about to take the pointer back | `at`, the pixel `[x, y]` where the button had gone down | Reading the clock |
 | `action.finished` | The desktop was done with it. **No input from this action comes later** | `status`, and `code` with the reason if it did not succeed | Reading the clock |
 | `action.result` | The result reached the model's side | | Clock comparison, if the model runs elsewhere |

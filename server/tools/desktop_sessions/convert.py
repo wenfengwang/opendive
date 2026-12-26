@@ -160,5 +160,6 @@ def convert(name: str, folder: Path, clips: Path, out: Path, codec: Codec, train
             "timing": "recorded", "agent": log.header["agent"], "task": row["task"], "round": row.get("round", 1),
             "pointer": row.get("pointer", True), "slips": [unit.info["slip"] for unit in stored if "slip" in unit.info],
             **(further([line["kind"] for line in made["lines"]], [clip["intended"] for clip in spoken], lines, zero) if made and len(lines) > 1 else {}),
+            **{name: row[name] for name in ("allowed", "useless", "handover") if name in row},
         },
     )

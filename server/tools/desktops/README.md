@@ -188,21 +188,23 @@ Our own applications, with each desktop doing one spoken task after another, on 
 | Desktops at once | 16 | 32 | 64 |
 | --- | --- | --- | --- |
 | Tasks done | 446 of 446 | 446 of 446 | 446 of 446 |
-| Episodes a minute | 115 | 227 | 438 |
-| CPU cores for one desktop | 0.40 | 0.44 | 0.50 |
-| Memory for one desktop, median and most | 300 and 371 MB | 298 and 367 MB | 297 and 366 MB |
+| Episodes a minute | 114 | 217 | 443 |
+| CPU cores for one desktop | 0.37 | 0.46 | 0.42 |
+| Memory for one desktop, median and most | 299 and 366 MB | 298 and 367 MB | 298 and 366 MB |
 
 Ubuntu desktops with a spreadsheet open, on 40 CPU threads. "In use" means one action and two screenshots a second:
 
 | Desktops at once | 12 | 24 | 48 |
 | --- | --- | --- | --- |
 | Starts that worked | 120 of 120 | 240 of 240 | 240 of 240 |
-| Time to start, median and longest | 2.1 and 2.7 s | 2.4 and 3.3 s | 3.7 and 6.3 s |
-| Time for a screenshot, median and longest | 9 and 20 ms | 10 and 36 ms | 15 and 254 ms |
-| CPU cores for one desktop, left alone and in use | 0.17 and 0.21 | 0.21 and 0.27 | 0.31 and 0.39 |
-| Memory for one desktop, median and most | 575 and 590 MB | 584 and 591 MB | 583 and 599 MB |
+| Time to start, median and longest | 2.3 and 3.0 s | 2.7 and 4.2 s | 5.3 and 8.9 s |
+| Time for a screenshot, median and longest | 6 and 17 ms | 7 and 66 ms | 6 and 77 ms |
+| CPU cores for one desktop, left alone and in use | 0.02 and 0.09 | 0.01 and 0.11 | 0.02 and 0.10 |
+| Memory for one desktop, median and most | 583 and 590 MB | 584 and 593 MB | 583 and 591 MB |
 
-To notice every change, a desktop copies its whole screen up to 100 times a second, 8 MB each time. That takes most of its CPU time, and it is why screenshots take longer when many desktops run.
+Other jobs ran on the machine at the same time.
+
+Up to 100 times a second, a desktop asks the X server whether a program has painted anything, and copies its screen only then. So a desktop on which nothing moves costs almost nothing.
 
 ## Run the tests
 

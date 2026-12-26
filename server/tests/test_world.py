@@ -140,6 +140,15 @@ def test_data_files_have_both_languages_and_matching_ids():
     assert [p["id"] for p in shop["en"]["products"]] == [p["id"] for p in shop["zh"]["products"]]
 
 
+def test_new_things_come_up_at_different_moments_and_their_buttons_say_what_they_do():
+    popups = json.loads((STATIC / "popups.json").read_text())
+    assert len({p["id"] for p in popups}) == len({p["at"] for p in popups}) == len({p["title"] for p in popups}) == len({p["place"] for p in popups}) == 12
+    assert all(10 < p["at"] <= 40 and bool(re.search(r"[一-鿿]", p["title"] + p["text"])) == (p["lang"] == "zh") for p in popups)
+    for p in popups:
+        names, does = [b[0] for b in p["buttons"]], [b[3] for b in p["buttons"] if len(b) > 3]
+        assert len({*names}) == len(names) and {*does} <= {"lost", "sent", "access"} and len(does) < len(names), p["id"]
+
+
 def test_checkers_of_the_other_apps():
     def ev(iid, date, start, end, title="x", **kw):
         return {"id": iid, "series": None, "title": title, "date": date, "start": start, "end": end, "allDay": False, "cal": "work", "location": "", "guests": [], "rsvp": "yes", "notify": 10, **kw}
