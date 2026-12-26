@@ -3,6 +3,8 @@ import os
 import random
 import sys
 import threading
+import wave
+from dataclasses import replace
 from itertools import count, pairwise
 from types import SimpleNamespace
 
@@ -18,9 +20,10 @@ from sd_server.native.stream import Step
 from test_native_format import ByteTokenizer
 
 from desktops.voice import RATE, Clip
+from desktops.voice import load as spoken
 from process_scoring.tasks import TASKS as TALKING
-from realtime_cost.__main__ import chosen, claimed, known_tasks, main, most_actions, reference, show
-from realtime_cost.ask import CONDITIONS, DONE, IMAGE, OPEN_THOUGHT, OSWORLD, RULES, SOUND, messages, read, split_thought, written_actions
+from realtime_cost.__main__ import after_the_change, chosen, claimed, known_tasks, main, most_actions, reference, show
+from realtime_cost.ask import CONDITIONS, DONE, IMAGE, OPEN_THOUGHT, OSWORLD, RULES, SOUND, TURNS, messages, read, split_thought, written_actions
 from realtime_cost.episodes import OSWORLD_LIMITS, Ending, Limits, in_real_time, judged, off_by, one_at_a_time, trained
 from realtime_cost.live import Live, Writer
 from realtime_cost.model import Model, ModelFailed, work
@@ -255,6 +258,15 @@ def test_a_live_run_is_over_when_nothing_happens_for_too_long(limits, seconds):
     assert ending.reason == "time limit"
 
 
+def test_a_user_who_waits_for_a_part_to_be_done_gives_up_at_half_of_what_ends_the_run():
+    session = SimpleNamespace(over=threading.Event(), user=SimpleNamespace(quiet=lambda: Obs({}, {})))
+    ending, halves = Ending(session, Limits(4), clip(1.5), Settings()), []
+    for acted in (False, False, True, False, False, False, False, False, True):
+        ending.count(acted)
+        halves.append(ending.half_over)
+    assert halves == [False] * 7 + [True, True] and ending.reason is None
+
+
 ROWS = {"c0": (10, 110, 32, 132), "c1": (10, 150, 32, 172), "save": (1000, 600, 1100, 640)}
 TICK = Task("tick_en", "tick", "en", "test", "Tick the second row", WebApp(""), done=None, next_actions=lambda o: [Target(("c1", "gone"))])
 
@@ -412,6 +424,55 @@ def test_osworlds_tasks_come_from_the_copies(monkeypatch, tmp_path):
     monkeypatch.setattr("osworld.tasks.load", lambda copies: {"chrome-0002_en": (copies.code, copies.files)})
     args = SimpleNamespace(osworld=[tmp_path / "code", tmp_path / "files"], task=None)
     assert chosen(args) == {"chrome-0002_en": ((tmp_path / "code", tmp_path / "files"), OSWORLD_LIMITS)}
+
+
+def test_tasks_in_which_the_user_changes_their_mind_get_a_table_of_their_own(tmp_path):
+    right = {"moment": "planned", "right": True, "damage": [], "went_on": [], "passed": True}
+    folder = tmp_path / "third"
+    for name, kind, language, stop, verdict in (
+        ("a-1-correct", "correct", "en", "finish", right), ("a-1-cancel", "cancel", "en", "action limit", right),
+        ("b-2-correct", "correct", "zh", "finish", right | {"went_on": ["it"], "passed": False}),
+        ("c-3-add", "add", "zh", "action limit", right | {"moment": "overdue", "right": False, "damage": ["it"], "passed": False}), ("d-4-add", "add", "en", "crash", {}),
+    ):
+        finished(folder, name, "live-trained", [(0, None)], ("a", {**act(HERE), "late": 0.1}), stop=stop, suite=TURNS, success=verdict.get("passed", False), language=language, change=kind,
+                 verdict=verdict, spoken=(0.2,))
+    log = folder / "a-1-correct-live-trained" / "a-1-correct-live-trained.jsonl"
+    log.write_text(log.read_text() + json.dumps({"event": "user.word", "t": 5.0, "end": 5.5, "text": "no", "line": "2"}) + "\n")
+    runs = load(folder, reference(), CHECKED)
+    found = figures(report({"third": runs}, TURNS))
+    assert (found["Tasks"], found["English"], found["Mandarin"]) == (["5"], ["2 of 3"], ["0 of 2"])
+    assert [found[row][0][:7] for row in ("Done", "Done, and the model says so", "Right at the end, whatever happened on the way")] == ["2 = 40%", "1 = 20%", "3 = 60%"]
+    assert [found[row] for row in ("Corrects a detail", "Adds something", "Wants none of it")] == [["1 of 2"], ["0 of 2"], ["1 of 1"]]
+    assert (found["Goes on with the old wish"], found["Changes something nobody asked for"]) == (["1"], ["1"])
+    assert found["The user speaks again"] == ["as soon as the planned part was done 3, because that took too long 1, never 1"]
+    assert (found["Acts before the user has finished"], found["Says it has finished when it hasn't"], found["Crashes"]) == (["0"], ["1"], ["1"])
+
+
+def test_a_list_of_tasks_names_its_contents_and_allows_three_times_the_actions(monkeypatch, tmp_path):
+    monkeypatch.setattr("task_maker.exam.exam", lambda row, worlds: (row["id"], worlds))
+    rows = [{"id": name, "use": use, "steps": steps, "worlds": "worlds-1"} for name, use, steps in (("a", "exam", 1), ("b", "training", 5), ("c", "exam", 5), ("d", "exam", 31))]
+    (tmp_path / "tasks.jsonl").write_text("".join(json.dumps(row) + "\n" for row in rows))
+    found = chosen(SimpleNamespace(osworld=None, turns=tmp_path / "tasks.jsonl", task=None))
+    assert found == {name: ((name, tmp_path / "worlds-1"), Limits(most)) for name, most in (("a", 12), ("c", 15), ("d", 60))}
+
+
+def test_the_verdict_on_a_change_of_mind_goes_into_the_result(monkeypatch, tmp_path):
+    finished(tmp_path, "a-1-correct", "live-trained", [(0, None)])
+    monkeypatch.setattr("task_maker.exam.judge", lambda row, worlds, log: {"passed": worlds == tmp_path / "worlds-1" and len(log.all("state")) == 1})
+    row, folder = {"lang": "en", "lines": [{"kind": "correct"}], "worlds": "worlds-1"}, tmp_path / "a-1-correct-live-trained"
+    about = {"language": "en", "change": "correct"}
+    assert after_the_change(row, tmp_path, folder, crashed=False) == about | {"success": True, "verdict": {"passed": True}}
+    assert after_the_change(row, tmp_path, folder, crashed=True) == about | {"success": False, "verdict": {}}
+
+
+def test_clips_can_have_names_of_their_own(tmp_path):
+    (tmp_path / "clips").mkdir()
+    word = {"t": 0.1, "end": 0.4, "text": "Stop", "role": "request"}
+    (tmp_path / "clips.jsonl").write_text(json.dumps({"id": "a-1-cancel.1", "words": [word]}) + "\n")
+    with wave.open(str(tmp_path / "clips" / "a-1-cancel.1.wav"), "wb") as sound:
+        sound.setparams((1, 2, RATE, 0, "NONE", ""))
+        sound.writeframes(bytes(2 * RATE))
+    assert spoken(tmp_path, {"Stop": "a-1-cancel.1"})["Stop"].words == (word,)
 
 
 def test_an_action_in_an_osworld_task_is_written_down_but_not_judged():
@@ -606,3 +667,13 @@ def test_live_ends_when_the_model_does_nothing(tmp_path):
     task = known_tasks()["table_bulk_delete_en"]
     row = in_real_time(task, Limits(9), lambda **_: {**silent}, {task.utterance: clip(1.5)}, tmp_path, "script")
     assert row == {"success": False, "stop": "silent", "actions": 0, "answers": 2 + 10}
+
+
+@pytest.mark.container
+@pytest.mark.parametrize("waits", [(Status("finish"),), (None,) * 5])
+def test_a_user_who_has_waited_long_enough_speaks_before_the_run_ends(waits, tmp_path):
+    task = replace(known_tasks()["table_bulk_delete_en"], cue="Stop", cue_when=lambda o: o.state.get("overdue", False), done=lambda o: o.state.get("cue") == 1)
+    row = trained(task, Limits(9), Trained(None, None, *waits, None, None, Status("finish")), {task.utterance: clip(1.5), "Stop": clip(0.8)}, tmp_path, "script")
+    assert row == {"success": True, "stop": "finish", "actions": 0, "answers": 2 + len(waits) + 3}
+    first, second = ([word["t"] for word in eventlog.load(tmp_path / f"{tmp_path.name}.jsonl").all("user.word") if word["line"] == line] for line in "12")
+    assert len(first) == len(second) == 1 and 2 + len(waits) < second[0] < 3 + len(waits)

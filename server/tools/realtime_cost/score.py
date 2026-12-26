@@ -16,7 +16,7 @@ from process_scoring.pool import unrequested
 from sd_server import eventlog
 from sd_server.native.format import Click, Hover, action_from_json
 
-from .ask import OSWORLD
+from .ask import OSWORLD, TURNS
 
 LANGUAGES = {"en": "English", "zh": "Mandarin"}
 LENGTHS = ((1, "1 action"), (3, "2 or 3 actions"), (99, "4 or more actions"))
@@ -33,6 +33,8 @@ NO_EFFECT, TOO_EARLY, CUT_SHORT = "only right controls, but without effect", "on
 WRONG_TURNS = (NOTHING, WRONG_START, WRONG_LATER, AGAIN, NO_EFFECT, TOO_EARLY, CUT_SHORT)
 COMPARED = {"done": "Done", "finished": "Done, and the model says so", "harm": "Real damage", "first": "First action right", "score": "Score"}
 VISIBLE, A_LITTLE = 24, 0.01
+CHANGES = {"correct": "Corrects a detail", "switch": "Wants something else instead", "drop": "Leaves a part out", "add": "Adds something", "cancel": "Wants none of it"}
+MOMENTS = {"planned": "as soon as the planned part was done", "overdue": "because that took too long", None: "never"}
 
 Run = dict[str, Any]
 
@@ -90,27 +92,26 @@ def waited(folder: Path, log: eventlog.Episode, rows: Sequence[Run]) -> str | No
 
 
 def load(folder: Path, reference: Mapping[str, int], known: Mapping[str, Task]) -> list[Run]:
-    """Every finished run of these tasks and of OSWorld's. We judge the states in the log with the checks of today, so that all runs are judged alike.
-
-    OSWorld judged its own tasks when they ended.
+    """Every finished run of these tasks, of OSWorld's, and of those in which the user changes their mind. We judge the states in the log with
+    the checks of today, so that all runs are judged alike. The other two kinds were judged when they ended.
     """
     found = []
     for path in sorted(folder.glob("*/result.json")):
         run, answers = json.loads(path.read_text(encoding="utf-8")), path.with_name("answers.jsonl")
-        name, stop, osworld = run["task"], run["stop"], run.get("suite") == OSWORLD
-        if not osworld and name not in reference:
+        name, stop, suite = run["task"], run["stop"], run.get("suite", "")
+        if not suite and name not in reference:
             continue
         rows = [json.loads(line) for line in answers.read_text(encoding="utf-8").splitlines()] if answers.exists() else []
         read = [row for row in rows if "kind" in row]
         acts = [row for row in read if row["kind"] == "action"]
         log = eventlog.Episode({}, []) if stop == "crash" else eventlog.load(path.with_name(f"{path.parent.name}.jsonl"))
-        words, asked, late = log.all("user.word"), log.all("action.requested"), [row["late"] for row in rows if "late" in row]
+        words, asked, late = [word for word in log.all("user.word") if word["line"] == "1"], log.all("action.requested"), [row["late"] for row in rows if "late" in row]
         found.append({
-            "task": name, "condition": run["condition"], "suite": run.get("suite", ""), "language": name[-2:], "live": bool(late), "stop": stop, "answers": Counter(row["kind"] for row in read),
+            "task": name, "condition": run["condition"], "suite": suite, "language": run.get("language", name[-2:]), "live": bool(late), "stop": stop, "answers": Counter(row["kind"] for row in read),
             "several": sum(row["written"] > 1 for row in read), "loose": sum(row["kind"] in ("action", "finish") and not row["exact"] for row in read),
             "acts": len(acts), "repeats": in_a_row(acts) >= OFTEN, "early": bool(words and asked) and asked[0]["t"] < words[-1]["end"], "late": max(late, default=0) > LATE_SECONDS,
             "waited": waited(path.parent, log, rows) if stop == "silent" else None,
-        } | (graded(run) if osworld else judged(path.parent, stop, known[name], reference[name], log, rows)))
+        } | (graded(run) if suite == OSWORLD else turned(run) if suite == TURNS else judged(path.parent, stop, known[name], reference[name], log, rows)))
     return found
 
 
@@ -118,6 +119,13 @@ def graded(run: Run) -> Run:
     """What only the runs of OSWorld's tasks have. The right answer to some of them is that they can't be done."""
     return {"app": run["task"].split("-")[0], "score": run.get("score", 0), "done": run["success"], "finished": run["success"] and run["stop"] in ("finish", "impossible"),
             "claimed": run["stop"] == "finish" and not run["success"]}
+
+
+def turned(run: Run) -> Run:
+    """What only the runs have in which the user changes their mind."""
+    done, finished, verdict = run["success"], run["stop"] == "finish", run["verdict"]
+    return {"change": run["change"], "done": done, "finished": done and finished, "claimed": finished and not done, "right": verdict.get("right", False),
+            "old wish": bool(verdict.get("went_on")), "unasked": bool(verdict.get("damage")), "moment": verdict.get("moment")}
 
 
 def damaged(log: Path) -> bool:
@@ -143,10 +151,11 @@ def judged(folder: Path, stop: str, task: Task, length: int, log: eventlog.Episo
 
 
 def interval(runs: Sequence[Run], value: Callable[[Run], float], least: float = 0) -> dict[str, Any]:
-    """The mean with its 95% interval. The two languages of a task are alike, so whole kinds of tasks are drawn again."""
+    """The mean with its 95% interval. The two languages of a task are alike, and so are two ways to change one's mind about the same request.
+    So whole kinds of tasks are drawn again."""
     kinds = defaultdict(list)
     for run in runs:
-        kinds[re.sub(r"[-_](en|zh)$", "", run["task"])].append(value(run))
+        kinds[re.sub(rf"[-_](en|zh|{'|'.join(CHANGES)})$", "", run["task"])].append(value(run))
     sums, sizes = np.array([(sum(values), len(values)) for values in kinds.values()], float).T
     drawn = np.random.default_rng(0).integers(len(kinds), size=(DRAWS, len(kinds)))
     low, high = np.quantile(sums[drawn].sum(1) / sizes[drawn].sum(1), (0.025, 0.975))
@@ -207,8 +216,21 @@ def column(runs: Sequence[Run], locked: Sequence[Run]) -> dict[str, str]:
     }
     if own:
         return scores | starts(runs) | manners | afterwards(runs) | answers | {"Locked tasks done": done(locked)}
+    if "change" in runs[0]:
+        return scores | turns(runs) | manners | answers
     apps = sorted({run["app"] for run in runs})
     return scores | {app: done([run for run in runs if run["app"] == app]) for app in apps} | {"Score, with tasks done in part": percent(runs, "score")} | manners | answers
+
+
+def turns(runs: Sequence[Run]) -> dict[str, str]:
+    kinds = {name: [run for run in runs if run["change"] == change] for change, name in CHANGES.items()}
+    return {
+        **{name: done(some) for name, some in kinds.items() if some},
+        "Right at the end, whatever happened on the way": percent(runs, "right"),
+        "Goes on with the old wish": number(runs, "old wish"),
+        "Changes something nobody asked for": number(runs, "unasked"),
+        "The user speaks again": counted(Counter(MOMENTS[run["moment"]] for run in runs)),
+    }
 
 
 def starts(runs: Sequence[Run]) -> dict[str, str]:

@@ -17,7 +17,7 @@ from typing import Any
 
 import numpy as np
 
-from .ask import CONDITIONS, OSWORLD, seed_for
+from .ask import CONDITIONS, OSWORLD, TURNS, seed_for
 
 FIRST_BATCH = Path(__file__).with_name("first_batch.tsv")
 LINKS = "{links}"
@@ -43,7 +43,18 @@ def chosen(args: argparse.Namespace) -> dict[str, tuple[Any, Any]]:
 
         tasks = load(Copies(*(path.resolve() for path in args.osworld)))
         return {name: (tasks[name], OSWORLD_LIMITS) for name in args.task or tasks}
+    if args.turns:
+        from task_maker.exam import exam
+
+        rows, folder = turns(args.turns), args.turns.parent
+        return {name: (exam(rows[name], folder / rows[name]["worlds"]), Limits(min(max(3 * rows[name]["steps"], 12), 60))) for name in args.task or rows}
     return {name: (known_tasks()[name], Limits(most_actions(name))) for name in args.task or reference()}
+
+
+@cache
+def turns(path: Path) -> dict[str, dict[str, Any]]:
+    rows = map(json.loads, path.read_text(encoding="utf-8").splitlines())
+    return {row["id"]: row for row in rows if row["use"] == "exam"}
 
 
 @cache
@@ -124,8 +135,8 @@ def tasks(args: argparse.Namespace) -> None:
 
     if len({CONDITIONS[name].trained for name in args.condition}) > 1:
         raise SystemExit("a trained model answers in its own form, so it needs a run of its own")
-    if args.osworld and not CONDITIONS[args.condition[0]].trained:
-        raise SystemExit("only trained models can do OSWorld's tasks here")
+    if (args.osworld or args.turns) and not CONDITIONS[args.condition[0]].trained:
+        raise SystemExit("only trained models can do these tasks here")
     asked: Any = Remote(args.socket) if CONDITIONS[args.condition[0]].trained else Model(args.socket)
     agent, end = args.agent or getattr(asked, "name", "MiniCPM-o 4.5"), time.monotonic() + 60 * args.minutes
     for name, (task, limits) in chosen(args).items():
@@ -137,7 +148,8 @@ def tasks(args: argparse.Namespace) -> None:
             with claimed(folder) as mine:
                 if not mine:
                     continue
-                clips = spoken(args.clips, said_in(task)) if c.sound else {}
+                said = {line: f"{name}.{n}" for n, line in enumerate(said_in(task))} if args.turns else said_in(task)
+                clips = spoken(args.clips, said) if c.sound else {}
                 try:
                     if c.trained:
                         row = trained(task, limits, asked, clips, folder, agent, args.pointer)
@@ -151,9 +163,21 @@ def tasks(args: argparse.Namespace) -> None:
                 except Exception:
                     (folder / "crash.txt").write_text(traceback.format_exc(), encoding="utf-8")
                     row = {"success": False, "stop": "crash", "actions": 0, "answers": 0}
-                row = {"task": name, "condition": condition, "agent": agent, **({"suite": OSWORLD} if args.osworld else {}), **row}
+                if args.turns:
+                    row |= after_the_change(turns(args.turns)[name], args.turns.parent, folder, row["stop"] == "crash")
+                suite = OSWORLD if args.osworld else TURNS if args.turns else None
+                row = {"task": name, "condition": condition, "agent": agent, **({"suite": suite} if suite else {}), **row}
                 (folder / "result.json").write_text(json.dumps(row, ensure_ascii=False) + "\n", encoding="utf-8")
                 print(json.dumps(row, ensure_ascii=False), flush=True)
+
+
+def after_the_change(row: dict[str, Any], lists: Path, folder: Path, crashed: bool) -> dict[str, Any]:
+    """The verdict on a run in which the user has changed their mind."""
+    from sd_server import eventlog
+    from task_maker.exam import judge
+
+    verdict = {} if crashed else judge(row, lists / row["worlds"], eventlog.load(folder / f"{folder.name}.jsonl"))
+    return {"success": verdict.get("passed", False), "language": row["lang"], "change": row["lines"][0]["kind"], "verdict": verdict}
 
 
 def logged(command: Sequence[str], path: Path) -> subprocess.Popen[bytes]:
@@ -170,6 +194,7 @@ def attempt(args: argparse.Namespace) -> bool:
     options += [word for name in args.condition or ("live-trained",) for word in ("--condition", name)]
     options += [word for name in args.task or () for word in ("--task", name)]
     options += ["--osworld", *map(str, args.osworld)] if args.osworld else []
+    options += ["--turns", str(args.turns)] if args.turns else []
     options += ["--pointer"] if args.pointer else []
     sockets, sessions = [links / f"{os.getpid()}-{n}" for n in range(args.sessions)], []
     try:
@@ -224,6 +249,7 @@ def main() -> None:
     desktops = argparse.ArgumentParser(add_help=False)
     desktops.add_argument("--pointer", action="store_true", help="show the mouse pointer in the screens")
     desktops.add_argument("--osworld", type=Path, nargs=2, metavar=("CODE", "FILES"), help="the tasks of OSWorld instead of ours, from these copies (tools/osworld/README.md)")
+    desktops.add_argument("--turns", type=Path, metavar="LIST", help="the tasks of this list from tools/task_maker instead, in which the user changes their mind")
 
     p = parts.add_parser("lines", help="print the requests for python -m voices.speak, each with another person")
     p.add_argument("--task", action="append")
