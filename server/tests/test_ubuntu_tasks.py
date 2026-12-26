@@ -306,6 +306,17 @@ def test_a_box_goes_to_the_middle_only_for_those_who_say_in_which_direction():
     assert make.slip(task, {}, "把标题框移到幻灯片正中间") and not make.slip(task, {}, "把标题框上下居中") and not make.slip(task, {}, "move the title box down to the middle of the slide")
 
 
+def test_the_heading_of_a_new_column_is_no_change_of_its_own(person, monkeypatch):
+    p = picker(person)
+    task = next(t for t in just(p, "formulas", 40, monkeypatch) if t["changes"][0]["place"]["kind"] in make.NEW_COLUMN)
+    [c] = task["changes"]
+    tab, cell = c["place"]["at"][0]["sheet"], c["place"]["at"][0]["cells"].split(":")[0]
+    heard = lambda *some: make.misread(p.known, task, {"sounds": "clear", "changes": [{"file": task["goal"]["file"], "tab": tab, "where": cell} | x for x in some]}, lambda *_: True)
+    rule, heading = {"change": "formula", "value": c["value"]["formula"]}, {"change": "write the same into all empty cells of a column", "value": c["value"]["heading"]}
+    assert not heard(heading, rule) and not heard({"change": "other", "value": "close the dialog window"}, rule)
+    assert heard(heading) and heard(heading | {"value": "0"}, rule) and heard({"change": "other", "value": "say how many there are"}, rule)
+
+
 def test_changes_in_two_files_are_never_on_the_screen_together(person, monkeypatch):
     p = picker(person)
     for t in just(p, "two-files", 40, monkeypatch):

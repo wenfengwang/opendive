@@ -853,11 +853,14 @@ def joined(answers: list[Row]) -> list[Row]:
 
 def misread(known: Row, task: Row, answer: Row, check: Callable[[Row, str], bool]) -> list[str]:
     """Why what the reading model understood is not what was meant. `check` says whether a formula it wrote gives the right thing."""
-    # The reading model calls most requests for a formula vague, also when it writes the right one.
-    if answer["sounds"] not in ("clear", "vague" if any(f.startswith(("formula", "look up")) for f in task["functions"]) else ""):
+    # The reading model calls many requests for a formula or for several rows vague, also when it knows exactly what is meant.
+    if answer["sounds"] not in ("clear", "vague" if task.get("what") == "range" or any(f.startswith(("formula", "look up")) for f in task["functions"]) else ""):
         return [f"it sounds {answer['sounds']}"]
-    left = [a for a in answer["changes"] if a["change"] != "open"]
+    left = [a for a in answer["changes"] if a["change"] != "open" and not (a["change"] == "other" and re.match(r"(please )?close (that|the|this) |关掉|关闭|把.{0,8}关", a["value"].strip().lower()))]
     if any(c["place"]["kind"] in NEW_COLUMN for c in task["changes"]):
+        # Whether the heading is said is checked with all the other words that are typed.
+        headings = {norm(c["value"]["heading"]) for c in task["changes"] if c["place"]["kind"] in NEW_COLUMN}
+        left = [a for a in left if norm(a["value"]) not in headings]
         # An empty column behind the last one is there already.
         ends = {(t["name"], letter(len(t["headings"]) + n)) for c in task["changes"] if (path := about(task, c)[1]) for t in known["files"][path].get("tabs", ()) for n in (-1, 0)}
         left = [a for a in left if a["change"] != "InsertColumnsAfter" or (a["tab"], a["where"].strip().upper()) not in ends]
