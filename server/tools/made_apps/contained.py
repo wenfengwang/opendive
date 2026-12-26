@@ -1,5 +1,6 @@
 """Runs one of our programs in a container without a network, next to pages that a model wrote."""
 
+import fcntl
 import os
 import subprocess
 import time
@@ -9,6 +10,19 @@ HERE = Path(__file__).parent
 IMAGE = "localhost/opendive-made-apps:1"
 LIMITS = ("--network=none", "--cap-drop=all", "--security-opt=no-new-privileges", "--read-only", "--userns=keep-id", "--pids-limit=2048", "--memory=6g", "--shm-size=1g", "--log-driver=none")
 TRIES, PAUSE = 30, 10
+APART = 0.6
+
+
+def one_by_one() -> None:
+    """Starting many containers at once makes the whole computer halt for seconds. So all programs of one user start them at least so far apart."""
+    with open(Path(f"/run/user/{os.getuid()}") / "opendive-containers", "a+") as turn:
+        fcntl.flock(turn, fcntl.LOCK_EX)
+        turn.seek(0)
+        wait = float(turn.read() or 0) + APART - time.time()
+        if 0 < wait <= APART:
+            time.sleep(wait)
+        turn.truncate(0)
+        turn.write(str(time.time()))
 
 
 def contained(program: str, work: Path, out: Path, *args: str, seconds: int = 600, cpus: str = "") -> str:
@@ -16,6 +30,7 @@ def contained(program: str, work: Path, out: Path, *args: str, seconds: int = 60
     command = ["podman", "run", "--rm", "--pull=never", *LIMITS, "--tmpfs=/tmp:rw,size=2g,mode=1777", "-v", f"{HERE}:/tools:ro", "-v", f"{work}:/work:ro", "-v", f"{out}:/out:rw", "-e", "PYTHONDONTWRITEBYTECODE=1",
                IMAGE, "timeout", str(seconds), "python3", "-I", f"/tools/{program}", "/work", "/out", *args]
     for left in reversed(range(TRIES)):
+        one_by_one()
         done = subprocess.run((["taskset", "-c", cpus] if cpus else []) + command, env={"XDG_RUNTIME_DIR": f"/run/user/{os.getuid()}", **os.environ}, capture_output=True, text=True, errors="replace")
         # A computer allows only so many containers at the same time, and says so when one more is to start.
         if done.returncode not in (125, 126) or not left:
