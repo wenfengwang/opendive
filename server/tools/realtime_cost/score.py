@@ -35,6 +35,8 @@ WRONG_TURNS = (NOTHING, WRONG_START, WRONG_LATER, AGAIN, NO_EFFECT, TOO_EARLY, C
 COMPARED = {"done": "Done", "finished": "Done, and the model says so", "harm": "Real damage", "first": "First action right", "score": "Score"}
 VISIBLE, A_LITTLE = 24, 0.01
 ALONE, UNASKED = (NOBODY, POPUPS), {"set": {}, "add": {}}
+NOISES = {"cafe": "In a café", "typing": "Next to somebody who types"}
+NEARBY = {True: "People nearby speak the user's language", False: "People nearby speak another language"}
 CHANGES = {"correct": "Corrects a detail", "switch": "Wants something else instead", "drop": "Leaves a part out", "add": "Adds something", "cancel": "Wants none of it"}
 MOMENTS = {"planned": "as soon as the planned part was done", "overdue": "because that took too long", None: "never"}
 
@@ -113,9 +115,16 @@ def load(folder: Path, reference: Mapping[str, int], known: Mapping[str, Task], 
             "task": name, "condition": run["condition"], "suite": suite, "language": run.get("language", name[-2:]), "live": bool(late), "stop": stop, "answers": Counter(row["kind"] for row in read),
             "several": sum(row["written"] > 1 for row in read), "loose": sum(row["kind"] in ("action", "finish") and not row["exact"] for row in read),
             "acts": len(acts), "repeats": in_a_row(acts) >= OFTEN, "early": bool(words and asked) and asked[0]["t"] < words[-1]["end"], "late": max(late, default=0) > LATE_SECONDS,
-            "waited": waited(path.parent, log, rows) if stop == "silent" else None,
+            "waited": waited(path.parent, log, rows) if stop == "silent" else None, "noise": heard(run),
         } | (graded(run) if suite == OSWORLD else turned(run) if suite == TURNS else {"harm": damaged(path.with_name(f"{path.parent.name}.jsonl"), UNASKED)} if suite in ALONE else judged(path.parent, stop, known[name], reference[name], log, rows, goals.get(name))))
     return found
+
+
+def heard(run: Run) -> str | None:
+    """What could be heard behind the user. In runs that don't say which language people nearby spoke, it was English."""
+    if "noise" not in run:
+        return None
+    return NOISES.get(run["noise"]["scene"]) or NEARBY[run["noise"].get("language", "en") == run["task"][-2:]]
 
 
 def graded(run: Run) -> Run:
@@ -231,7 +240,7 @@ def column(runs: Sequence[Run], locked: Sequence[Run]) -> dict[str, str]:
         f"Runs with an answer more than {LATE_SECONDS:.0f} s late": number(runs, "late") if live else "–",
     }
     if own:
-        return scores | starts(runs) | manners | afterwards(runs) | answers | {"Locked tasks done": done(locked)}
+        return scores | noises(runs) | starts(runs) | manners | afterwards(runs) | answers | {"Locked tasks done": done(locked)}
     if "change" in runs[0]:
         return scores | turns(runs) | manners | answers
     apps = sorted({run["app"] for run in runs})
@@ -247,6 +256,11 @@ def turns(runs: Sequence[Run]) -> dict[str, str]:
         "Changes something nobody asked for": number(runs, "unasked"),
         "The user speaks again": counted(Counter(MOMENTS[run["moment"]] for run in runs)),
     }
+
+
+def noises(runs: Sequence[Run]) -> dict[str, str]:
+    kinds = {name: [run for run in runs if run["noise"] == name] for name in (*NOISES.values(), *NEARBY.values())}
+    return {name: f"{done(some)}, never acts in {sum(not run['acts'] for run in some)}" for name, some in kinds.items() if some}
 
 
 def starts(runs: Sequence[Run]) -> dict[str, str]:
