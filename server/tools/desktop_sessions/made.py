@@ -42,11 +42,13 @@ HAN = re.compile("[\u3400-\u9fff]")
 
 @dataclass(frozen=True)
 class Line:
-    """What the user says after the request: once so many actions have changed something, or if `acts` is None, once the model has ended the task."""
+    """What the user says after the request: once so many actions have changed something, or if `acts` is None, once the model has ended the task.
+    With `soon` it follows the line before after less than a second, whatever the model does."""
 
     kind: str
     text: str
     acts: int | None
+    soon: bool = False
 
 
 @dataclass(frozen=True)
@@ -120,8 +122,8 @@ def follow(w: World, rows: Sequence[Row]) -> bool:
     return all(merged(w, so_far(rows[: number + 1])) for number in range(len(rows)))
 
 
-def in_series(rows: Sequence[Row], worlds: Path, count: int, rng: random.Random) -> list[Row]:
-    """Two or three tasks with the same contents in one run, each asked for once the one before is over."""
+def in_series(rows: Sequence[Row], worlds: Path, count: int, rng: random.Random, soon: float = 0.0) -> list[Row]:
+    """Two or three tasks with the same contents in one run. This share of them is asked for right after the one before, and the others once that is over."""
     by: dict[str, list[Row]] = {}
     for row in rows:
         by.setdefault(row["contents"], []).append(row)
@@ -131,7 +133,8 @@ def in_series(rows: Sequence[Row], worlds: Path, count: int, rng: random.Random)
         w, some = world(worlds / name)[0], rng.sample(by[name], min(rng.choice(SIZES), len(by[name])))
         if len(some) > 1 and follow(w, some):
             asked = [so_far(some[: number + 1]) for number in range(1, len(some))]
-            more = [{"kind": "ask", "text": row["request"], "changes": changes, "goal": merged(w, changes)} for row, changes in zip(some[1:], asked)]
+            more = [{"kind": "ask", "text": row["request"], "changes": changes, "goal": merged(w, changes)} | ({"when": {"soon": True}} if rng.random() < soon else {})
+                    for row, changes in zip(some[1:], asked)]
             sources = {json.dumps(source): source for row in some for source in row["sources"]}
             out.setdefault("+".join(row["id"] for row in some), some[0] | {"lines": more, "sources": [*sources.values()]})
     return [row | {"id": name} for name, row in out.items()]
@@ -148,7 +151,7 @@ def made_task(row: Row, worlds: Path, any_route: bool) -> Task:
     first, *others = parts = tuple(one_part(each, worlds, any_route) for each in wanted(row, worlds))
     if not others:
         return first
-    more = tuple(Line(line["kind"], line["text"], line.get("when", {}).get("acts")) for line in row["lines"])
+    more = tuple(Line(line["kind"], line["text"], line.get("when", {}).get("acts"), line.get("when", {}).get("soon", False)) for line in row["lines"])
     return Talk(row["id"], first.spec, first.lang, first.tier, first.utterance, first.app, lambda obs: said(obs) == len(more) and parts[-1].done(obs),
                 lambda obs: parts[said(obs)].next_actions(obs), more=more, parts=parts)
 
@@ -183,7 +186,9 @@ def late(row: Row, worlds: Path, log: Episode) -> list[str]:
     """What was still done for a wish after the user had taken it back."""
     start, words, out = world(worlds / row["contents"])[1], log.all("user.word"), []
     states = [(event["t"], facts(event["value"])) for event in log.all("state")]
-    for number in range(1, len(row.get("lines", ())) + 1):
+    for number, line in enumerate(row.get("lines", ()), 1):
+        if line.get("when", {}).get("soon"):
+            continue
         end = max(word["end"] for word in words if word["line"] == str(number + 1))
         until = min((word["t"] for word in words if word["line"] == str(number + 2)), default=math.inf)
         *_, now = (state for t, state in states if t <= end)
