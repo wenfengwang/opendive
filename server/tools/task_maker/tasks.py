@@ -27,6 +27,7 @@ from closed_loop.tasks_world.mail import opened
 from task_pool.check import added, changed, fits, left, pair, same
 from task_pool.facts import GROWING, Facts, facts
 
+from .final import known
 from .operations import OPERATIONS, Goal
 from .world import World
 
@@ -42,7 +43,7 @@ def merged(w: World, changes: list[Row]) -> Goal | None:
     """All changes as one goal, or None if two of them want different things for the same fact."""
     out: Goal = {"set": {}, "add": {}}
     for c in changes:
-        goal = OPERATIONS[c["op"]].goal(w, **c["args"])
+        goal = known(c["op"]).goal(w, **c["args"])
         if any(out["set"].get(k, v) != v for k, v in goal.get("set", {}).items()):
             return None
         out["set"] |= goal.get("set", {})
@@ -140,7 +141,7 @@ def went_on(row: Row, number: int, start: Facts, seen: list[tuple[float, Facts]]
     What is only shown on the screen does not count if the new wish leads through the same application.
     """
     old, new = [row, *row["lines"]][number - 1 : number + 1]
-    kept, here = new["goal"].get("set", {}), {OPERATIONS[c["op"]].app for c in new["changes"]}
+    kept, here = new["goal"].get("set", {}), {known(c["op"]).app for c in new["changes"]}
     passed = lambda v: isinstance(v, int) and not isinstance(v, bool) or isinstance(v, dict) and v["max"] - v["min"] > 1
     gone = {k: v for k, v in old["goal"].get("set", {}).items() if kept.get(k) != v and not (k in kept and passed(v)) and not (".view." in k and k.split(".")[0] in here)}
     entries = [(name, e) for name, some in old["goal"].get("add", {}).items() for e in some if e not in new["goal"].get("add", {}).get(name, [])]
