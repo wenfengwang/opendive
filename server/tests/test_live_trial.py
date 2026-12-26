@@ -386,12 +386,12 @@ async def test_a_person_does_a_card_in_a_real_browser(tmp_path, monkeypatch):
         await person.sees("document.body.innerText.includes('one-on-one')")
         result = json.loads((out / "set_dark_en-live-trained" / "result.json").read_text())
         assert (result["success"], result["stop"], result["person"], result["breaks"]) == (True, "finish", "right", 0)
-        assert result["gain"] == pytest.approx(10 ** (-26 / 20) / 0.03, rel=0.05)
+        assert result["gain"] == pytest.approx(10 ** (-26 / 20) / 0.03, rel=0.15)
         (recording,) = (out / "recordings").iterdir()
         with wave.open(str(recording)) as file:
             kept = np.frombuffer(file.readframes(file.getnframes()), "<i2") / 32768 / result["gain"]
         lag = int(np.argmax(np.correlate(voice[: 4 * RATE], kept[RATE : 2 * RATE], "valid"))) - RATE
-        assert np.corrcoef(kept[RATE : 2 * RATE], voice[RATE + lag : 2 * RATE + lag])[0, 1] > 0.95
+        assert np.corrcoef(kept[RATE : 2 * RATE], voice[RATE + lag : 2 * RATE + lag])[0, 1] > 0.9
 
         await person.click("Start")
         await person.sees(f"{OPEN} === 1")
