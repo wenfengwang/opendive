@@ -17,7 +17,7 @@ from typing import Any
 
 import numpy as np
 
-from .ask import CONDITIONS, IN_TURN, LEFT_OPEN, NOBODY, OFFICE, OSWORLD, POPUPS, TURNS, seed_for
+from .ask import CONDITIONS, IN_TURN, LEFT_OPEN, NOBODY, OFFICE, OSWORLD, POPUPS, TURNS, UNSEEN, seed_for
 
 FIRST_BATCH = Path(__file__).with_name("first_batch.tsv")
 LINKS = "{links}"
@@ -47,6 +47,11 @@ def chosen(args: argparse.Namespace) -> dict[str, tuple[Any, Any]]:
         from .office import load
 
         tasks = load(args.office)
+        return {name: (tasks[name], OSWORLD_LIMITS) for name in args.task or tasks}
+    if args.unseen:
+        from unseen_programs.tasks import load
+
+        tasks = load(args.unseen)
         return {name: (tasks[name], OSWORLD_LIMITS) for name in args.task or tasks}
     if args.made:
         from .in_turn import LIMITS
@@ -187,9 +192,9 @@ def tasks(args: argparse.Namespace) -> None:
     alone = args.nobody or args.popups
     if args.wait and not CONDITIONS[args.condition[0]].trained:
         raise SystemExit("--wait is only for a trained model")
-    others = args.osworld or args.office or args.made
+    others = args.osworld or args.office or args.unseen or args.made
     if (others or args.noise or alone) and not CONDITIONS[args.condition[0]].trained:
-        raise SystemExit("--osworld, --office, --made, --noise, --nobody and --popups are only for a trained model")
+        raise SystemExit("--osworld, --office, --unseen, --made, --noise, --nobody and --popups are only for a trained model")
     if others and (args.noise or alone):
         raise SystemExit("--noise, --nobody and --popups go only with our own tasks")
     if args.popups and args.noise:
@@ -211,7 +216,7 @@ def tasks(args: argparse.Namespace) -> None:
                 if not mine:
                     continue
                 listed = made(args.made)[name] if args.made else {}
-                said = {task.utterance: name} if args.office else {line: f"{name}.{n}" for n, line in enumerate(said_in(task))} if args.made else said_in(task)
+                said = {task.utterance: name} if args.office or args.unseen else {line: f"{name}.{n}" for n, line in enumerate(said_in(task))} if args.made else said_in(task)
                 clips = dict.fromkeys(said_in(task), SILENT) if alone else spoken(args.clips, said) if c.sound else {}
                 several = listed.get("requests")
                 clips, ends = (begun(listed, clips), {"ends": partial(Answering if "open" in listed else Asking, several)}) if several else (clips, {})
@@ -229,15 +234,17 @@ def tasks(args: argparse.Namespace) -> None:
                 except Exception:
                     (folder / "crash.txt").write_text(traceback.format_exc(), encoding="utf-8")
                     row = {"success": False, "stop": "crash", "actions": 0, "answers": 0}
-                if args.made or args.office:
+                if args.made or args.office or args.unseen:
                     row["language"] = task.lang
                 if args.office:
                     row |= {"app": task.row["app"], "length": task.row["measured"]}
+                if args.unseen:
+                    row |= {"app": task.row["program"], "length": task.row["length"], "kind": task.row["kind"]}
                 if listed.get("lines"):
                     row |= after_the_change(listed, folder, row["stop"] == "crash")
                 if several:
                     row |= (when_open if "open" in listed else one_by_one)(listed, folder, row["stop"] == "crash")
-                suite = OSWORLD if args.osworld else OFFICE if args.office else POPUPS if args.popups else NOBODY if args.nobody else TURNS if listed.get("lines") else LEFT_OPEN if "open" in listed else IN_TURN if several else None
+                suite = OSWORLD if args.osworld else OFFICE if args.office else UNSEEN if args.unseen else POPUPS if args.popups else NOBODY if args.nobody else TURNS if listed.get("lines") else LEFT_OPEN if "open" in listed else IN_TURN if several else None
                 row = {"task": name, "condition": condition, "agent": agent, **({"suite": suite} if suite else {}), **({"noise": about} if about else {}), **({"wait": True} if args.wait else {}), **row}
                 (folder / "result.json").write_text(json.dumps(row, ensure_ascii=False) + "\n", encoding="utf-8")
                 print(json.dumps(row, ensure_ascii=False), flush=True)
@@ -286,7 +293,7 @@ def attempt(args: argparse.Namespace) -> bool:
     options += [word for name in args.condition or ("live-trained",) for word in ("--condition", name)]
     options += [word for name in args.task or () for word in ("--task", name)]
     options += ["--osworld", *map(str, args.osworld)] if args.osworld else []
-    options += [word for name in ("office", "made") if getattr(args, name) for word in (f"--{name}", str(getattr(args, name)))]
+    options += [word for name in ("office", "unseen", "made") if getattr(args, name) for word in (f"--{name}", str(getattr(args, name)))]
     options += ["--noise", str(args.noise), "--below", str(args.below)] if args.noise else []
     options += ["--same-language"] if args.same_language else []
     options += [f"--{name}" for name in ("pointer", "nobody", "popups", "wait") if getattr(args, name)]
@@ -363,6 +370,7 @@ def main() -> None:
     desktops.add_argument("--wait", action="store_true", help="the model can only listen until the user has finished, whatever it wants to do")
     desktops.add_argument("--osworld", type=Path, nargs=2, metavar=("CODE", "FILES"), help="the tasks of OSWorld instead of ours, from these copies (tools/osworld/README.md)")
     desktops.add_argument("--office", type=Path, metavar="LIST", help="the tasks for the exam in this list from tools/ubuntu_tasks, which are done in LibreOffice, instead of ours")
+    desktops.add_argument("--unseen", type=Path, metavar="LIST", help="the tasks in this list instead, which are done in programs that no training has shown (tools/unseen_programs/README.md)")
 
     p = parts.add_parser("lines", help="print the requests for python -m voices.speak, each with another person")
     p.add_argument("--task", action="append")

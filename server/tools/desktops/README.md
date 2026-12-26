@@ -13,7 +13,7 @@ python -m desktops build ubuntu
 python -m desktops build ubuntu --for-training
 ```
 
-The first image is for our own task applications and takes about 1.2 GB of disk. The second is for the [Ubuntu desktop](#the-ubuntu-desktop) and takes 3.2 GB. The third is the same desktop without the programs that are only for testing. It is part of the second and takes no more disk. The recipes are in [`images/`](images).
+The first image is for our own task applications and takes about 1.2 GB of disk. The second is for the [Ubuntu desktop](#the-ubuntu-desktop) and takes 3.2 GB. The third is the same desktop without the programs that are only for testing. It is part of the second and takes no more disk. The [exam in applications that no training has shown](../unseen_programs/README.md) has a fourth. The recipes are in [`images/`](images).
 
 The image name contains a hash of the recipe, so a desktop never starts from an outdated image. If the start fails with `image not known`, build again.
 
