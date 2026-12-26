@@ -325,12 +325,13 @@ def test_nobody_waits_in_a_wrong_place(codec):
 
 
 def test_a_wrong_place_is_not_learned_and_left_as_soon_as_it_is_there(folder, tmp_path):
-    (tmp_path / "turns.tsv").write_text("one\t0\twrong\none\t1\twrong\n")
+    (tmp_path / "turns.tsv").write_text("id\tstep\twhat\none\t0\twrong\none\t1\twrong\none\t2\tback\ntwo\t0\tunsure\n")
     made = {session.id: session for session in read(folder("turns", turns=tmp_path / "turns.tsv")[0])}
     acts = [(number, unit) for number, unit in enumerate(made["one"].units) if unit.reply.action]
     assert [(unit.learn, unit.info.get("detour", False)) for _, unit in acts] == [(False, True), (False, True), (True, False)]
     assert all(unit.screen and unit.result and before + 1 == number for (before, _), (number, unit) in zip(acts, acts[1:]))
-    assert all(unit.learn for unit in made["two"].units)
+    assert [unit.learn for unit in made["two"].units if unit.reply.action][:2] == [False, True]
+    assert not any("detour" in unit.info for unit in made["two"].units)
 
 
 def test_similar_screens_are_found(tmp_path):

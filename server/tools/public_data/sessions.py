@@ -407,7 +407,8 @@ def write(
     Many recordings begin with the same empty desktop. The tasks in the list `empty` may share their first screen, and nothing else,
     with those lists. What they do on it is not learned then.
 
-    `turns` lists the steps that went to a wrong place, as lines with the id of the task and the number of the step from 0.
+    `turns` is a table like agentnet_wrong_turns.tsv: the id of the task, the number of the step from 0, and `wrong` if it went to a wrong
+    place, `back` if it left that place, or `unsure` if it may be a mistake. Only the step `back` is learned.
 
     A clip can name its task, so that a task can have another session with another request. The id of the clip names the session.
     A request with other words than the goal comes from `wording`, so the model that wrote it becomes a source.
@@ -420,16 +421,17 @@ def write(
     others = {row["sources"][0]["item"] if "sources" in row else row["id"] for path in apart for row in listed(path)}
     said = {(row["id"], row["step"]): row["thought"] for row in (listed(thoughts) if thoughts else [])}
     bare = {row["id"] for row in (listed(empty) if empty else [])}
-    wrong = defaultdict(set)
-    for item, number in (line.split("\t")[:2] for line in (turns.read_text(encoding="utf-8").splitlines() if turns else [])):
-        wrong[item].add(int(number))
+    marks = defaultdict(dict)
+    for line in turns.read_text(encoding="utf-8").splitlines()[1:] if turns else []:
+        item, number, what = line.split("\t")[:3]
+        marks[item][int(number)] = what
     tasks, plans, exams = [], {}, []
     for task, reasons in rules.kept("agentnet", root):
         if task["id"] in others:
             exams.append(task)
         elif task["id"] in names and (steps := plan(task, reasons)):
             tasks.append(task)
-            plans[task["id"]] = steps
+            plans[task["id"]] = [[(action, learn and marks[task["id"]].get(number) != "unsure") for action, learn in actions] for number, actions in enumerate(steps)]
     shown = {found[step["image"]]["pixels"]: step["image"] for task in exams for step in task["steps"]}
     goals, close = [words(task["goal"]) for task in exams], {}
     if alike < 1:
@@ -457,7 +459,8 @@ def write(
             steps = plans[task["id"]]
             session = build(
                 task, [[(action, False) for action, _ in steps[0]], *steps[1:]] if same[0] else steps, found, *clips[task["id"]], out, codec, seed,
-                [said[task["id"], index] for index in range(len(looks))] if thoughts else None, texts[task["id"]] != spaced(task["goal"]), wrong[task["id"]],
+                [said[task["id"], index] for index in range(len(looks))] if thoughts else None, texts[task["id"]] != spaced(task["goal"]),
+                {number for number, what in marks[task["id"]].items() if what == "wrong"},
             )
             if session.info["positions"] > longest:
                 counts["left out: too long"] += 1
