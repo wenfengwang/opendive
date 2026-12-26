@@ -33,7 +33,9 @@ Every task becomes one session at most, in English or in Mandarin. Chance decide
 
 The first list only has goals that can be spoken as they are. In the second one, 700 requests are such goals. An open model wrote the others from the goals, 671 in English and 836 in Mandarin ([#57](https://github.com/wenfengwang/opendive/issues/57)).
 
-**A third of the goals don't fit their recording.** Two open models compared 1,007 English goals with the recorded steps before we used them as requests. 221 goals leave out something that the recording does, and 124 can't be understood. All of these tasks were left out. The first list is older than this check and is being checked now.
+**A third of the goals don't fit their recording.** Two open models compared 1,007 English goals with the recorded steps before we used them as requests. 221 goals leave out something that the recording does, and 124 can't be understood. All of these tasks were left out.
+
+The first list was only checked after it had been used. 322 of its 1,000 requests leave something out, 59 can't be understood, and 30 have personal details. Later trainings use the other 589 sessions, which are 5.4 hours with 8,870 actions. The test list has not been checked yet.
 
 ## What a session looks like
 
