@@ -97,12 +97,15 @@ class Move:
 
 
 def moves(folder: Path, request: str, app: str) -> list[Move]:
-    """The actions of one run, the last of them the one that ended it. No file is saved if the request does not ask for that."""
+    """The actions of one run, the last of them the one that ended it. No file is saved if the request does not ask for that. A step without a picture goes with any screen."""
     out = []
     for row in map(json.loads, (folder / "steps.jsonl").read_text(encoding="utf-8").splitlines()):
+        at = folder / f"{row['step']}.png"
         for number, action in enumerate(map(action_from_json, row["actions"])):
-            with Image.open(folder / f"{row['step']}.png") as picture:
-                screen = None if number else np.asarray(picture.convert("RGB"))
+            screen = None
+            if not number and at.exists():
+                with Image.open(at) as picture:
+                    screen = np.asarray(picture.convert("RGB"))
             unseen = action.keys in UNSEEN if isinstance(action, Press) else isinstance(action, Click) and bool(UNSEEN_ENTRY.search(f"{row['sentence']} {row['element']}"))
             out.append(Move(action, screen, row["sentence"] or row["element"], unseen, menu(action, app)))
     return [move for move in out if move.action != SAVE or SAVING.search(request)]
@@ -371,6 +374,9 @@ class Again(Program):
                 return Reply(action=STUCK) if self.missed == PATIENCE else Reply()
             self.missed = 0
             del self.todo[:left_out]
+            if self.todo[0].action == FINISH and not self.quiet():
+                self.notes[self.unit] = {"held": True}
+                return Reply()
             move = self.todo.pop(0)
             self.done.append(Step(move, self.screen, self.blinking, time.time()))
             self.notes[self.unit] = {"about": move.about}
