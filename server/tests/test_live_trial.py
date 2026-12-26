@@ -360,7 +360,7 @@ async def test_a_person_does_a_card_in_a_real_browser(tmp_path, monkeypatch):
     out, given = tmp_path / "out", tmp_path / "given"
     for folder in (out, out / "recordings", given):
         folder.mkdir(parents=True)
-    voice = np.random.default_rng(1).normal(0, 0.03, 60 * RATE)
+    voice = np.convolve(np.random.default_rng(1).normal(0, 0.03, 60 * RATE), np.full(9, 1 / 3), "same")
     voice[: RATE // 2] /= 100
     voice[3 * RATE :] /= 100
     site = Site(Able(), out, out / "recordings", CARDS[:2], KEY)

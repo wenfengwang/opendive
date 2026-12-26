@@ -22,6 +22,7 @@ from .cards import CARDS, Card, acted_after, claimed, reaction
 from .web import Site, serve
 
 KEEP_DAYS = 30
+STOP_SECONDS = 60
 RECORDINGS = "recordings"
 
 
@@ -43,6 +44,9 @@ def started(command: Sequence[str], folder: Path) -> Iterator[Remote]:
                 raise SystemExit(f"the model did not start, see {log}")
             time.sleep(0.1)
         yield loaded.result()
+        # It works until the other side is gone.
+        loaded.result().link.close()
+        process.wait(STOP_SECONDS)
     finally:
         process.terminate()
         process.wait()
@@ -101,7 +105,7 @@ def main() -> None:
     one.add_argument("out", type=Path, help="a folder for the results. Nobody else can read it")
     one.add_argument("--port", type=int, default=8443)
     one.add_argument("--card", action="append", choices=[card.task for card in CARDS], help="only this one. Can be given several times")
-    one.add_argument("model", nargs=argparse.REMAINDER, help=f"-- and the command that starts the model, with {LINKS} for its socket")
+    one.add_argument("model", nargs="+", help=f"after --, the command that starts the model. {LINKS} stands for its socket file")
     one.set_defaults(run=run)
     two = commands.add_parser("show", help="what came out, as a table")
     two.add_argument("out", type=Path)
