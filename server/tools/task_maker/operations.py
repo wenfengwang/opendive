@@ -22,6 +22,11 @@ day = date.fromisoformat
 SMALL_WORDS = {*"with from that this your what when will have been about their there some more into over just".split()}
 
 
+def in_words(head: str, lang: str) -> str:
+    """What people say for the head of a column that is cut short, such as Mar."""
+    return {"上月": "上个月", "本月": "这个月"}.get(head, head) if lang == "zh" else next((name for name in (*spoken.MONTHS, *spoken.DAYS["en"]) if head == name[:3]), head)
+
+
 def hovered(o: Obs, row: str, button: str) -> list[Action]:
     """The buttons of a row can be seen only while the pointer is on it."""
     return [Click((button,))] if o.state["os"].get("hover") == row else [MoveTo((row,))]
@@ -1234,11 +1239,11 @@ class Cell(Operation):
         cells = w.sheets[sheet]
         row, head = cells.get(f"A{cell[1:]}", ""), cells.get(f"{cell[0]}1", "")
         if value.startswith("="):
-            return w.say(f"the total of the column {head} stands in the bottom row of the sheet {sheet}, in cell {cell}", f"工作表“{sheet}”最下面一行有“{head}”这一列的合计，在 {cell} 里")
+            return w.say(f"the total of the column {in_words(head, w.lang)} stands in the bottom row of the sheet {sheet}, in cell {cell}", f"工作表“{sheet}”最下面一行有“{head}”这一列的合计，在 {cell} 里")
         value, old = (spoken.number(int(v), w.lang) if v.isdigit() else v for v in (value, cells[cell]))
         by = w.by.get(f"{sheet}!{cell[1:]}")
         there = "" if (by and "sheet" not in by) or not by and w.briefly(sum(row in s.values() for s in w.sheets.values()) == 1) else w.say(f"in the sheet {sheet}, ", f"工作表“{sheet}”里")
-        return w.say(f"{there}{head} of {row} is {value} instead of {old}", f"{there}“{row}”的“{head}”是{value}，不再是{old}")
+        return w.say(f"{there}for {row}, {in_words(head, w.lang)} is {value} instead of {old}", f"{there}“{row}”的“{head}”是{value}，不再是{old}")
 
 
 class Percent(Operation):
@@ -1283,7 +1288,7 @@ class Percent(Operation):
         return 2 + (route == "menu") + [*w.sheets].index(sheet)
 
     def note(self, w, sheet, column):
-        head = w.sheets[sheet][f"{column}1"]
+        head = in_words(w.sheets[sheet][f"{column}1"], w.lang)
         return w.say(f"the numbers in the column {head} of the sheet {sheet} are shown as percentages, like 35 percent and not like 0.35", f"工作表“{sheet}”里“{head}”这一列显示成百分比，不是零点几的小数")
 
 

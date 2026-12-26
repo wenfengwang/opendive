@@ -1,6 +1,8 @@
 import json
 import random
 import sys
+from collections import Counter
+from contextlib import suppress
 from pathlib import Path
 
 import pytest
@@ -124,12 +126,15 @@ def heard(*points, more="no"):
     return {"points": [*points], "more": more}
 
 
+FINE = {"joined": "no", "unclear": "no", "order": "No.", "strange": "none"}
+
+
 def answer(*changes, sounds="clear"):
     return {"sounds": sounds, "changes": [{"op": op, **args} for op, args in changes]}
 
 
 def test_a_request_is_kept_once_the_reader_names_the_same_changes(world):
-    writer, reader = Fake({"request": SAID[world.lang]}, {"request": SAID[world.lang]}), Fake(heard("yes", "yes"), answer(MUTE), heard("yes", "yes"), answer(LIGHT, MUTE))
+    writer, reader = Fake({"request": SAID[world.lang]}, {"request": SAID[world.lang]}, FINE), Fake(heard("yes", "yes"), answer(MUTE), heard("yes", "yes"), answer(LIGHT, MUTE), FINE)
     done = make.finish(world, task(world, MUTE, LIGHT), writer, reader)
     assert done["request"] == SAID[world.lang] and len(done["tries"]) == 1 and "was understood as" in writer.asked[1]
     assert [c["args"]["name"] for c in done["changes"]] == ["appearance", "mute"]
@@ -172,14 +177,51 @@ def test_a_drag_names_its_end_and_is_over_when_the_button_is_up(world):
     ("cart", {"en": "Put two of the kettles I want to buy into the cart", "zh": "把想买的水壶放两个进购物车"}, {"en": "Buy two of the kettles", "zh": "帮我买两个水壶"}),
     ("mail_label", {"en": "Label the mail from the bank as Receipts", "zh": "给银行那封邮件打上收据的标签"}, {"en": "Move the mail from the bank to the Receipts folder", "zh": "把银行那封邮件归到收据"}),
     ("mail_label", {"en": "Mark the mail from the bank as Receipts", "zh": "把银行那封邮件标成收据"}, {"en": "Mark the mail from the bank for the Receipts folder", "zh": "把银行那封邮件标到收据文件夹"}),
-    ("mail_move", {"en": "Take care of the mail from the bank, put it away", "zh": "银行那封邮件处理一下，收起来"}, {"en": "Take care of the mail from the bank", "zh": "银行那封邮件也处理一下"}),
-    ("photo_album", {"en": "Sort out the plane photo, it belongs into Weekends", "zh": "拍飞机的照片弄一下，存到周末漫游里"}, {"en": "Handle the plane photo", "zh": "把周末漫游里拍飞机的照片存一下"}),
     ("chat_details", {"en": "Show what the design channel is about", "zh": "看看设计频道是讲什么的"}, {"en": "Add the description to the design channel", "zh": "给设计频道加个简介"}),
 ])
 def test_a_request_says_what_is_done_and_no_more(world, op, good, bad):
     changes = [{"op": op}]
     assert make.misleading(world, changes, bad[world.lang]) and not make.misleading(world, changes, good[world.lang])
     assert not make.misleading(world, [{"op": "event_open"}], bad[world.lang])
+
+
+@pytest.mark.parametrize("op, args, good, bad", [
+    ("mail_move", {"to": "archive"}, {"en": "Take care of the mail from the bank, put it away", "zh": "银行那封邮件处理一下，收起来"}, {"en": "Take care of the mail from the bank", "zh": "银行那封邮件也处理一下"}),
+    ("mail_move", {"to": "inbox"}, {"en": "Put the mail from the bank back into the inbox", "zh": "把银行那封邮件放回收件箱"}, {"en": "Restore the mail from the bank", "zh": "把银行那封邮件恢复原状"}),
+    ("mail_label", {"on": False}, {"en": "Take the label Bills off that mail", "zh": "把那封邮件的账单标签去掉"}, {"en": "The label Bills on that mail", "zh": "那封邮件的账单标签"}),
+    ("photo_album", {}, {"en": "Sort out the plane photo, it belongs into Weekends", "zh": "拍飞机的照片弄一下，存到周末漫游里"}, {"en": "Handle the plane photo", "zh": "把拍飞机的照片处理一下"}),
+    ("chat_open", {}, {"en": "Show me the design channel", "zh": "打开设计频道"}, {"en": "The design channel", "zh": "设计频道"}),
+])
+def test_a_request_says_what_should_become_of_everything(world, op, args, good, bad):
+    change = {"op": op, "args": args}
+    assert make.unsaid(world, [change], bad[world.lang]) == change and make.unsaid(world, [change], good[world.lang]) is None
+
+
+def test_nobody_reads_out_a_head_that_is_cut_short(world, monkeypatch):
+    monkeypatch.setitem(world.sheets, "Sums", {"A1": "Name", "B1": "Mar" if world.lang == "en" else "上月", "A2": "Hiring", "B2": "19"})
+    change = task(world, ("cell", {"sheet": "Sums", "cell": "B2", "value": "28"}))["changes"][0]
+    short, good = (["Set Mar of Hiring to twenty-eight", "Set the March of Hiring to twenty-eight"], "Set March for Hiring to twenty-eight") if world.lang == "en" else (["把Hiring的上月改成二十八"], "把Hiring上个月的数改成二十八")
+    assert all(make.cut_short(world, [change], said) for said in short) and make.cut_short(world, [change], good) is None
+    assert ("March" if world.lang == "en" else "上月") in make.note(world, change)
+
+
+def test_wishes_are_tied_together_with_the_word_that_was_picked(world):
+    row = task(world, MUTE, LIGHT)
+    said = [f"Mute the computer. {tie} make everything light again" for tie in ("Also,", "Then", "Oh, and", "By the way,", "And")] if world.lang == "en" else [f"把电脑静音。{tie}把界面调回浅色" for tie in ("另外", "然后", "哦，", "对了，", "")]
+    kept = set()
+    for seed in range(60):
+        for i, request in enumerate(said):
+            with suppress(contents.Bad):
+                make.written(world, row | {"id": f"{world.name}-{seed}"}, Fake({"request": request}), make.TRIES - 1, [])
+                kept.add((seed, i))
+    often = Counter(i for _, i in kept)
+    assert often[3] == 0 and 0 < often[0] < 20 and 0 < often[1] < 20 and 0 < often[2] < 20 and often[4] == 60
+
+
+def test_a_request_that_does_not_hold_together_is_written_again(world):
+    writer, reader = Fake({"request": SAID[world.lang]}, FINE | {"joined": "so that"}, {"request": SAID[world.lang]}, FINE), Fake(heard("yes"), answer(MUTE), heard("yes"), answer(MUTE), FINE)
+    done = make.finish(world, task(world, MUTE), writer, reader)
+    assert done["request"] and len(done["tries"]) == 1 and "so that" in done["tries"][0]
 
 
 def test_nobody_is_called_and_nothing_is_read_out(world):

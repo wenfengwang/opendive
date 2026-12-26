@@ -34,6 +34,22 @@ For each of these points: is it asked for?
 
 Then: is something asked for that none of the points gives?"""
 
+listener = """You judge what people say out loud to a computer that does things for them on their screen, in its programs for mail, calendar, chat, shopping, spreadsheets, settings and photos."""
+
+listen = """Somebody says to the computer:
+"{request}"
+
+You do not know what is meant beyond these words. The names of people, mails, channels, products, sheets and photos in it do exist, and whoever hears it can see the screen. Judge only these four points.
+
+1. joined: the request makes one of the things it asks for the purpose, the result or the reason of another one, although they are two separate wishes. Example: "Take the Work label off this mail so the mail program lists all mails labelled Work." \
+A reason that asks for nothing itself ("I am in a hurry, so ...", "because it is too dark") is fine. Several wishes one after the other are fine.
+2. unclear: for one of the things, the words do not say what the computer should do with it, so that two people would do different things. Example: "Put Paul's mail back to how it was", "deal with the report", "sort out the picture". \
+These are clear: archive, put away, delete, trash, put back into the inbox, report as spam, label, mark as unread, open, show, search, hide, add to the calendar, rename, put into the cart, take out of the cart, save for later, change a number to another one, switch on or off, set to a value, put a photo into an album.
+3. order: something is deleted or thrown away first and is needed for a later wish.
+4. strange: nobody who speaks {language} would say a part of it like this: a heading read out instead of said ("the Mar of Hiring Board" instead of "March for the Hiring Board"), a wrong measure word (两瓶咖啡豆), a sentence that does not hold together. Bad style, fillers and long lists are fine.
+
+For each point answer "no" if it does not apply, and otherwise quote the words that show it, at most ten of them."""
+
 read_line = """Everything on the computer:
 
 {contents}
@@ -135,7 +151,16 @@ bought = "buying is more than what happens: the thing only goes into the cart, s
 edited = "the person only wants to read what the channel is about and who is in it: nothing is added or changed there"
 aloud = "nothing is read out or told: it only comes up on the screen, so say show or open"
 labelled = "the mail stays where it is and only gets a label: say label, and not folder"
-vague = "it does not say what should happen, only that something should"
+unsaid = "no word says what should become of this: {points}"
+short = "people do not say {short}: they say {full} for something"
+tied = "“{word}” is not used this time"
+one_go = "the first thing is not asked for by itself before the rest is added"
+joined = "it makes one thing the purpose or the reason of another one, but they are separate wishes: {words}"
+unclear_act = "the words do not say what the computer should do: {words}"
+order = "something is thrown away before it is needed: {words}"
+strange = "nobody says it like this: {words}"
+tie = "One wish is tied to the next with “{word}”, once, at a place where people say it. No other word of this kind is used."
+loose = "One wish simply follows the other, after a comma, an “and” or in a new sentence, without words such as also, then, plus or oh."
 not_asked = "nobody hears in it that {points}"
 asks_more = "it also asks for something else than the points above"
 not_alone = "it does not say that the calendar shows this one day and nothing else"
@@ -145,8 +170,8 @@ told_buy = "the thing that {who} wants to have bought, according to {app}, is in
 in_mail = "a mail"
 in_chat = "a chat message"
 looked_up = "as it says in {app} from {who}, {line}"
-styles = ["short and direct", "short and direct", "with a short reason in front that asks for nothing by itself", "politely, as a question", "a little rambling, with one filler word", "in a hurry, clipped", "relaxed, thinking aloud", "matter-of-fact, in one plain sentence",
-  "by somebody who does not know much about computers", "as a wish, not as a command"]
+styles = ["short and direct", "short and direct", "with half a sentence in front that says why now, such as a meeting or being in a hurry, and nothing about the points themselves", "politely, as a question", "a little rambling, with one filler word", "in a hurry, clipped", "relaxed, thinking aloud", "matter-of-fact, in one plain sentence",
+  "by somebody who does not know much about computers", "by saying what the person would like or needs"]
 line = """Speaking: {me}, {job}. Today is {today}.
 
 {me} has just asked the computer: "{request}"
@@ -168,10 +193,60 @@ styles_wrong = ["starting with no, wait or sorry", "apologetic, it was their own
 
 [en.ways]
 whole = "This time everything is asked for in one go, in one or two sentences."
-later = "This time only the first point is asked for at first. While still talking, the person remembers the rest and adds it, the way people do: oh, and; one more thing; while you're at it."
+later = "This time only the first point is asked for at first, in a sentence of its own. The rest comes to mind while the person is still talking and is added in new sentences."
 refers = "This time a thing that has been named once is not named again. After that the person says it, that one, them or there, the way people do."
-not_later = "it does not sound as if something were remembered and added while talking"
 not_refers = "it names the same thing twice instead of saying it or that one"
+
+# What ties one wish to the next: how often it is picked, and what it looks like if it may not come up where another one was picked.
+[en.ties]
+"" = [9, '']
+"also" = [3, '\balso\b']
+"then" = [3, '\bthen\b']
+"plus" = [3, '\bplus\b']
+"after that" = [3, '\bafter (that|this|which)\b']
+"as well" = [3, '\bas well\b(?! as)']
+"too" = [3, '\btoo\b(?=[.,?!;]|$)']
+"on top of that" = [1.5, 'on top of (that|this)']
+"once that's done" = [2.5, '''\b(once|when) (that|this|it)('s| is) (done|finished)|\bwhen you're (done|finished)''']
+"finally" = [2, '\b(final|last)ly\b']
+"another thing" = [1, 'another thing']
+"last thing" = [1, 'last thing']
+"what else" = [0.7, 'what else']
+"besides that" = [0.8, 'besides (that|this)']
+"oh" = [1.5, '\boh\b']
+"one more thing" = [1, 'one more thing']
+"while you're at it" = [0.6, "while you('re| are) (at it|there)"]
+"by the way" = [0, 'by the way']
+"additionally" = [0, 'additionally|in addition']
+
+# What a request says about a thing so that somebody who does not know what is meant does the right thing. Some words depend on where it goes, or on whether it is on.
+[en.verbs]
+show = '\b(open(ed|s)?|show(s|ing|n)?|pull(ed)? up|bring(s)? (up|me)|look(ing)? (at|up|through|for)|see(ing)?|read|view(ing)?|display(s|ed)?|go(es)? (to|back|over)|switch(ed)?|turn|take me|get (to|me|back)|check|have a look|visible|jump|head|find|search(ed)?|list(s|ed)?|on (the|my) screen|leave|stay|end up|land|flip|skip|return|bring|set|change|need|want|like)\b'
+mail_file = '\b(attach\w*|files?|documents?|pdf|sheet|came with|includ\w*|enclosed)\b'
+event_new = '\b(add|put|schedule|create|set|book|plan|block|pencil|enter|make|note|slot|get|remind|new|log|drop|mark|need|want|fit|include)\b'
+event_title = '\b(renam\w*|title|call|chang\w*|name|switch|make|updat\w*|turn|swap|say|read)\b'
+event_notes = '\b(notes?|write|add|put|say|remind\w*|jot|descri\w*|comment|include|mention|down)\b'
+calendar_shown = '\b(hid(e|den)|shows?|see|off|out|visible|bring|back|remove|display|turn|gone|away|stop|on|view|clear|appear\w*)\b'
+chat_thread = '\b(repl\w+|answer\w*|threads?|respon\w+)\b'
+chat_details = '\b(about|topic|info\w*|details?|members?|who|how many|people|description|purpose|what)\b'
+chat_unread = "unread|not read|haven'?t (been )?read|as new"
+cart = '\b(cart|basket|bag)\b'
+saved_for_later = '\b(cart|basket|bag|later|saved|list)\b'
+cell = '\b(total\w*|sum|add up|chang\w*|updat\w*|set|mak\w+|put|to|should|correct|enter|replac\w*|calculat\w*|need\w*|fill|swap|fix)\b'
+percent = 'percent'
+photo_album = '\b(in|into|to|onto)\b'
+[en.verbs.mail_move]
+archive = '\barchiv|\baway\b'
+trash = '\b(delet\w+|trash\w*|throw|bin|get rid|remove|toss|clear out|dump|erase|discard)\b'
+spam = '\b(spam|junk)\b'
+inbox = '\binbox\b|\bunarchive'
+[en.verbs.mail_all]
+archive = '\barchiv|\baway\b'
+trash = '\b(delet\w+|trash\w*|throw|bin|get rid|remove|toss|clear|dump|erase|discard)\b'
+gone = '\b(delet\w+|empty|empt\w+|clear|get rid|wipe|for good|permanently|purge|remove|clean)\b'
+[en.verbs.mail_label]
+true = ''
+false = '\b(unlabel|untag|remove|take|off|delete|strip|drop|get rid|lose|without|clear|no longer|peel)\b'
 
 [en.after]
 correct = "One detail was wrong. This was asked for: {old}. This is meant instead: {new}. {me} corrects just this detail and says the right one, in a way that makes clear that it replaces the wrong one and does not come on top of it."
@@ -214,7 +289,16 @@ bought = "东西只是放进购物车，并没有买下来，话里要提到购�
 edited = "只是想看看这个频道是讲什么的、有多少人，不是要加上或改掉什么"
 aloud = "电脑只把东西显示在屏幕上，不会念出来或说出来，要说打开或显示"
 labelled = "邮件留在原处，只是加上标签，话里要说标签，不能说文件夹"
-vague = "只说处理一下、弄一下，没有说清要做成什么样"
+unsaid = "没有说清要拿它怎么办：{points}"
+short = "人们不说“{short}”，说“{full}”"
+tied = "这一次不用“{word}”"
+one_go = "头一件没有单独说完，再补别的"
+joined = "把一件事说成了另一件事的目的或原因，其实是两件不相干的事：{words}"
+unclear_act = "听不出要电脑做什么：{words}"
+order = "后面还要用的东西，前面先删掉了：{words}"
+strange = "没有人这样说话：{words}"
+tie = "几件事之间用“{word}”接上，只用一次，放在平时会说的位置，不用别的同类的词。"
+loose = "几件事直接一件接一件说，用逗号隔开或者另起一句，不用“还有”“对了”“然后”“另外”这类词。"
 not_asked = "听的人听不出这一点：{points}"
 asks_more = "除了上面几点，还多要了别的事"
 not_alone = "没有说日历上只看这一天"
@@ -224,7 +308,7 @@ told_buy = "{who}在{app}里托买的东西进了购物车，数量按那里写�
 in_mail = "邮件"
 in_chat = "聊天消息"
 looked_up = "照{who}发来的{app}里写的，{line}"
-styles = ["简短直接", "简短直接", "先用半句话说原因，原因里不提别的事要办", "客气，用问句", "有点啰嗦，带一个口头语", "赶时间，话说得很省", "随意，边想边说", "平平淡淡一句话", "不太懂电脑的人的说法", "说成一个愿望，不像命令"]
+styles = ["简短直接", "简短直接", "先用半句话说为什么现在说，比如要开会、赶时间，不提下面要办的事", "客气，用问句", "有点啰嗦，带一个口头语", "赶时间，话说得很省", "随意，边想边说", "平平淡淡一句话", "不太懂电脑的人的说法", "说自己想要怎样"]
 line = """说话的人：{me}，{job}。今天是{today}。
 
 {me}刚才对电脑说：“{request}”
@@ -245,10 +329,60 @@ styles_wrong = ["先说“不对”“等等”或者“哎”", "是自己说�
 
 [zh.ways]
 whole = "这一次一口气说完，用一两句话。"
-later = "这一次先只说头一件，话没说完又想起别的，再补上，像平时那样：对了、还有、顺便。"
+later = "这一次先只说头一件，说完这一句才想起别的，再另起一句补上。"
 refers = "这一次，前面说过的东西后面不再说名字，只用“它”“那封”“那个”这样的词来指。"
-not_later = "听不出是说着说着想起来再补的"
 not_refers = "同一样东西说了两遍名字，没有用“它”“那个”来指"
+
+[zh.ties]
+"" = [8, '']
+"再" = [3, '']
+"也" = [2, '']
+"然后" = [2, '然后']
+"另外" = [2.5, '另外(?![一那两几])']
+"接着" = [2.5, '接着']
+"最后" = [2, '最后(?![一那两几])']
+"完了" = [2.5, '(弄|做|办|搞)?完了|(弄|做|办|搞)完']
+"弄好以后" = [2, '(弄|做|办|搞)好(以后|之后|了)']
+"再就是" = [2, '再(有)?就是']
+"同时" = [1.5, '同时']
+"还想" = [1.5, '还想']
+"还要" = [1.5, '还要']
+"还得" = [1, '还得']
+"除了这个" = [1, '除了(这|那)']
+"哦" = [1.5, '哦|噢']
+"顺手" = [1.5, '顺手|顺带']
+"顺便" = [0.5, '顺便']
+"还有" = [0, '还有(?!多少|几|没)']
+"对了" = [0, '对了']
+"此外" = [0, '此外']
+
+[zh.verbs]
+show = '打开|开着|看|显示|调|点开|翻|切|停|留|换|转|回|进|找|搜|查|列|开到|跳|亮出|展示|放到|摆|弄出来|刷出来|开一下|开下|开个|打出来|露|展开|移到|详情|改成|改到|变成|来到'
+mail_file = '附件|文件|文档|附的|附带|带的|附上|附表'
+event_new = '加|建|安排|排|定|订|记|添|设|写|放|约|留|创|弄|塞|占|补|整|来个|搞|日程|日历|提醒'
+event_title = '改|换|标题|叫|名'
+event_notes = '备注|写|记|加|注|改成|添|补'
+calendar_shown = '藏|显示|关|去掉|不看|不想看|收|露|出来|看|开|撤|勾|隐|亮'
+chat_thread = '回复|回答|讨论|回应|回一|回的|回了|跟帖|答复|回他|回她|回个|接话|回帖'
+chat_details = '看|显示|打开|调出|简介|介绍|干什么|干嘛|讲什么|说什么|做什么|聊什么|多少人|几个人|人数|成员|详情|资料|哪些人|有谁'
+chat_unread = '未读|没读|没看|没有读|新消息|没点开'
+cart = '车|购物篮'
+saved_for_later = '稍后|以后|购物车|收藏|待买|回头|车|晚点|过后'
+cell = '改|换|填|写|更新|调|变|合计|总|加|算|录|成|求|设|应该|到'
+percent = '百分'
+photo_album = '[放移挪加归存收弄拖添][到进入在]|添加|相册'
+[zh.verbs.mail_move]
+archive = '归档|归个档|归下档|存档|存个档|收起来|收好|归到档|收走|归进'
+trash = '删|扔|丢|清掉|清理掉|清了|不要了|回收站|垃圾桶|废纸篓|清除'
+spam = '垃圾'
+inbox = '收件箱|收信箱|取消归档'
+[zh.verbs.mail_all]
+archive = '归档|归个档|存档|收起来|收好'
+trash = '删|扔|丢|清|不要了|回收站|垃圾桶|废纸篓'
+gone = '清|删|倒|扔|空'
+[zh.verbs.mail_label]
+true = ''
+false = '去掉|取消|拿掉|撤|摘|删|去除|移除|揭|去了|不要|拿下|抹|清掉|除去'
 
 [zh.after]
 correct = "有一处说错了。原来要的是：{old}。其实要的是：{new}。{me}只改这一处，说出对的那个，让人听得出是换掉错的，不是另外再加一件。"
