@@ -277,7 +277,7 @@ def mistaken(w: World, changes: list[Row], c: Row, said: str) -> str | None:
 
 
 # Somebody whom the event is with or for, and not who wrote about it.
-MEETS = {"en": r"\b(?:with|for) {name}\b(?!'s)(?!.{{0,40}}\b(?:said|says|wrote|sent|told|mentioned|messages?|mails?|emails?|chats?|gave|asked)\b)", "zh": r"(?:和|跟|与){name}(?!.{{0,5}}(?:聊天|消息|说|提|发|约|定|写))"}
+MEETS = {"en": r"(?<!chat )\b(?:with|for) {name}\b(?!'s)(?!.{{0,40}}\b(?:said|says|wrote|sent|told|mentioned|messages?|mails?|emails?|chats?|gave|asked)\b)", "zh": r"(?:和|跟|与){name}(?!.{{0,5}}(?:聊天|消息|说|提|发|约|定|写))"}
 
 
 def teller(w: World, c: Row) -> str:
