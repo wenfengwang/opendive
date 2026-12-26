@@ -280,11 +280,12 @@ def test_in_mandarin_a_step_waits_for_what_follows_the_verb_if_nobody_knows_what
 
 
 def test_some_mandarin_requests_wait_as_a_whole():
-    asked = request("把 这 封 信 归 档", "archive the mail", language="zh")
+    asked = request("把 这 封 信 归 档", "archive the mail", language="zh") | {"listed": True}
     answers = ['{"steps": []}', "Marks:\na: start 6", '{"steps": ["a"]}']
     assert Answers(*answers, '{"open": false}').mark(asked, "The rules.")["steps"][0].get("hold") is None
     unsure = Answers(*answers, '{"open": true}').mark(asked, "The rules.")
     assert unsure["waits"] and unsure["steps"][0]["hold"]
+    assert not Answers(*answers).mark(asked | {"listed": False}, "The rules.")["waits"]
     assert Answers(*answers).mark(request("先 别 把 信 归 档", "archive the mail", language="zh"), "The rules.")["steps"][0]["hold"]
     assert not mandarin.waits(request("改 成 一 万 一 千", language="zh")["words"]) and mandarin.waits(request("万 一 下 雨", language="zh")["words"])
 

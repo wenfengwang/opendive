@@ -245,7 +245,7 @@ class Server:
             final = self.final(plain) if any("undo" not in step for step in request["steps"]) else set()
             steps = [{"undo": letter not in final and not FINAL.match(step["text"])} | step for letter, step in zip(LETTERS, request["steps"], strict=False)]
             found, mentioned = self.read(request | {"steps": steps}, rules), self.mentioned(plain)
-            waits = request["language"] == "zh" and (mandarin.waits(request["words"]) or self.ambiguous(request))
+            waits = request["language"] == "zh" and (mandarin.waits(request["words"]) or request.get("listed", False) and self.ambiguous(request))
         except ValueError as error:
             return {"id": request["id"], "error": str(error)}
         own = marked(steps, request, found, mentioned, waits)
