@@ -29,7 +29,7 @@ def typing(text):
 
 
 def scroll(down=3, right=0, at=(0.5, 0.5)):
-    return {"kind": "scroll", "at": list(at), "dx": right, "dy": down}
+    return {"kind": "scroll", "at": at and list(at), "dx": right, "dy": down}
 
 
 def moved(by, votes=900, area=(0.2, 0.1, 0.8, 0.9), changed=1000, **more):

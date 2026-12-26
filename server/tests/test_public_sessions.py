@@ -147,6 +147,20 @@ def test_the_pointer_goes_to_what_is_scrolled_first():
     assert kinds(drag, inside) == ["d", "ms", "t", "s"]
 
 
+def test_the_pointer_goes_to_the_middle_of_what_moved_if_the_recorded_place_is_outside():
+    def moves(first, found, at):
+        task = whole(first, scroll(at=at), scroll(at=at))
+        for number in (1, 2):
+            task["steps"][number]["scrolled"] = found
+        return [[action["at"] for action, _ in actions if action["kind"] == "move"] for actions in sessions.plan(task, [None] * 4)[1:3]]
+
+    pane, hidden = moved(0.2, area=(0.5, 0.25, 0.75, 0.75)), moved(0.2, votes=20) | {"changes": [0.5, 0.25, 0.75, 0.75]}
+    for found in (pane, hidden):
+        assert moves(click(0.1, 0.1), found, [0.6, 0.3]) == [[[0.6, 0.3]], []]
+        assert moves(click(0.1, 0.1), found, [0.2, 0.3]) == moves(click(0.1, 0.1), found, None) == [[[0.625, 0.5]], []]
+        assert moves(click(0.7, 0.7), found, [0.2, 0.3]) == moves(click(0.7, 0.7), found, None) == [[], []]
+
+
 def test_long_text_is_typed_in_pieces_and_every_piece_has_a_thought():
     codec, text = Codec(ByteTokenizer(), Settings(max_output=60)), "one two three four five six seven eight nine"
     task = whole(typing(text))

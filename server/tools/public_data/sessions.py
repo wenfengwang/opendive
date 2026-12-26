@@ -14,8 +14,9 @@ AgentNet has no times, so they are set here by rule and say nothing about when t
 
 Steps that can't be learned (rules.py) stay in the history, and the model doesn't learn from their units.
 
-A scroll happens at the pointer, so the pointer is moved first if it was last outside of what the scroll moved. In our desktop a tick of the
-wheel moves a page in the browser by a ninth of the height of the screen, which turns a measured distance (scrolled.py) into ticks.
+A scroll happens at the pointer, so the pointer is moved first if it was last outside of what the scroll moved: to the recorded place, or to
+the middle of what moved if the recorded place is outside of it. In our desktop a tick of the wheel moves a page in the browser by a ninth of
+the height of the screen, which turns a measured distance (scrolled.py) into ticks.
 """
 
 import hashlib
@@ -62,6 +63,10 @@ THOUGHT, REST = 22, "Type the rest of the text."
 WRITER = Source("Qwen/Qwen3.6-35B-A3B-FP8", "c653bba46dfa06e9658dcc0b0dc87fe4685f14a2", "Apache-2.0")
 
 
+def inside(point: list[float], box: list[float]) -> bool:
+    return all(low <= value <= high for low, value, high in zip(box[:2], point, box[2:]))
+
+
 def in_ticks(step: dict, system: str, pointer: list[float] | None) -> list[dict]:
     """The scroll of this step, behind a move of the pointer if it needs one.
 
@@ -70,13 +75,16 @@ def in_ticks(step: dict, system: str, pointer: list[float] | None) -> list[dict]
     """
     action, found = step["actions"][0], step["scrolled"]
     by, place = scrolled.distance(found), action["at"]
-    if by is None:
+    area = found.get("changes" if by is None else "area")
+    if area and not (place and inside(place, area)):
+        place, near = [(area[0] + area[2]) / 2, (area[1] + area[3]) / 2], pointer and inside(pointer, area)
+    elif by is None:
         near = pointer and place and max(abs(a - b) for a, b in zip(pointer, place)) <= FAR
     else:
-        near = pointer and all(low <= value <= high for low, value, high in zip(found["area"][:2], pointer, found["area"][2:]))
+        near = pointer and inside(pointer, area)
     if system != "Ubuntu":
-        _, top, _, bottom = found.get("changes", (0, 0, 0, 0))
-        ticks = TICKS * (bottom - top if by is None else abs(by))
+        height = area[3] - area[1] if area else 0
+        ticks = TICKS * (height if by is None else abs(by))
         action = action | {"dy": max(round(ticks), 1) * (1 if action["dy"] > 0 else -1), "known": by is not None and ticks >= 0.5}
     return [action] if near or not place else [{"kind": "move", "at": place}, action]
 
@@ -93,7 +101,7 @@ def plan(task: dict, reasons: list[str | None]) -> list[list[tuple[dict, bool]]]
         actions = in_ticks(step, task["system"], pointer) if step.get("scrolled") else step["actions"]
         single = [action for action in actions if action["kind"] != "wait" for _ in range(action.get("times", 1))]
         steps.append([(action, reason is None or reason == rules.SEVERAL and number == 0) for number, action in enumerate(single)])
-        pointer = next((action[key] for action in reversed(actions) for key in ("to", "at") if action.get(key)), pointer)
+        pointer = next((action[key] for action in reversed(actions) if action["kind"] != "scroll" for key in ("to", "at") if action.get(key)), pointer)
     actions = [action for step in steps for action, _ in step]
     typed = [action["text"] for action in actions if action["kind"] == "type"]
     done = [action["status"] for action in actions if action["kind"] == "finish"] == ["success"] and actions[-1]["kind"] == "finish"
