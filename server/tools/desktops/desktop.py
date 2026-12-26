@@ -125,6 +125,8 @@ class Desktop:
         self._stderr = tempfile.TemporaryFile()
         self._socket, theirs = socket.socketpair()
         folders = [(TOOLS / name, f"/tools/{name}") for name in VISIBLE]
+        if isinstance(self.app, WebApp) and self.app.data:
+            folders += [(self.app.data, "/tools/closed_loop/static/world/data")]
         kind, writable = "desktop", ("/tmp", "/user")
         if isinstance(self.app, Ubuntu):
             kind, writable = "ubuntu", ("/tmp", "/home", "/run/user")
