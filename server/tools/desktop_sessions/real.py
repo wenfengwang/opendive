@@ -39,7 +39,7 @@ from .program import AMID_SECONDS, BETWEEN_SECONDS, FINISH, LOOK_SECONDS, PHASE,
 from .record import later
 from .replay import detours
 
-LIMIT_SECONDS, UNDO_LIMIT_SECONDS = 240.0, 60.0
+LIMIT_SECONDS, UNDO_LIMIT_SECONDS, WRITE_SECONDS = 240.0, 60.0, 20.0
 # The clock of the desktop is above this.
 TOP = 40
 CURSOR_WIDTH = 4
@@ -477,6 +477,20 @@ def judge(started: desk.Started, folder: Path, on_the_way: Sequence[dict[str, An
     return {"done": last["done"], "harm": [*dict.fromkeys(last["unasked"] + past(started))], "unasked": last["unasked"], "missing": last["missing"], "changed": last["changed"]}
 
 
+def written_down(started: desk.Started, folder: Path) -> list[dict[str, Any]]:
+    """What has changed and when, with the last change. A desktop that has a lot to do is slow to write down what it sees. The folder keeps it."""
+    now = desk.inside(started.desktop, "look", copy=[], **started.also)
+    end = time.monotonic() + WRITE_SECONDS
+    while time.monotonic() < end:
+        seen = desk.inside(started.desktop, "seen")["seen"]
+        if seen and all(now[name] == value for name, value in seen[-1].items() if name != "at"):
+            with gzip.open(folder / "seen.json.gz", "wt", encoding="utf-8") as file:
+                json.dump(seen, file, ensure_ascii=False)
+            return seen
+        time.sleep(LOOK_SECONDS)
+    raise TimeoutError("nobody has written down the last change")
+
+
 def past(started: desk.Started) -> list[str]:
     """LibreOffice may not answer while a dialog is open. Nobody knows then what has been changed, so nobody should use the run."""
     pool = ThreadPoolExecutor(1)
@@ -518,7 +532,7 @@ def record(row: dict[str, Any], worlds: Path, folder: Path, clips: Sequence[Clip
         said = {row["request"]: later(clips[0], rng)} | {line["text"]: clip for line, clip in zip(lines, clips[1:])}
         episode.play(task, desktop, work, folder / "log.jsonl", clips=said, limit=LIMIT_SECONDS * (1 + len(lines)))
         if row["app"] in ("files", "settings"):
-            programs[0].seen = desk.inside(desktop, "seen")["seen"]
+            programs[0].seen = written_down(started, folder)
         progress = Finished(started, row, worlds) if lines else None
         verdict = judge(started, folder, progress.all) | {"misplaced": moments(row, progress, programs[0].spoken, programs[0].seen)} if progress else judge(started, folder)
     for number, picture in pictures.items():

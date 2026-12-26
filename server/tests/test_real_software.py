@@ -345,6 +345,17 @@ def test_nobody_uses_a_run_if_it_is_unknown_what_was_changed_on_the_way(monkeypa
     assert real.past(SimpleNamespace(past=lambda: time.sleep(0.3)))[0].startswith("unknown: TimeoutError")
 
 
+def test_the_last_change_is_awaited_until_the_desktop_has_written_it_down(tmp_path, monkeypatch):
+    before, after = {"files": {"a": "one"}}, {"files": {"b": "one"}}
+    written = iter([[], [{"at": 1.0, **before}], [{"at": 1.0, **before}, {"at": 2.0, **after}]])
+    monkeypatch.setattr(desk, "inside", lambda desktop, command, **more: after | {"copies": {}} if command == "look" else {"seen": next(written)})
+    started = SimpleNamespace(desktop=None, also={})
+    assert [now["at"] for now in real.written_down(started, tmp_path)] == [1.0, 2.0] and (tmp_path / "seen.json.gz").exists()
+    monkeypatch.setattr(real, "WRITE_SECONDS", 0)
+    with pytest.raises(TimeoutError):
+        real.written_down(started, tmp_path)
+
+
 def test_a_session_names_the_programs_and_the_models_behind_the_task():
     made = {"functions": ["Bold"], "sources": {"contents": "maker/model 1a", "task": "a program", "request": "maker/model 1a", "understood": "other/model 2b", "license": "Apache-2.0"}}
     assert made_by("en000-1-000", made) == [*REAL, Source("maker/model", "1a", "Apache-2.0", "contents of en000-1-000"), Source("maker/model", "1a", "Apache-2.0", "request of en000-1-000"),
