@@ -59,8 +59,9 @@ What the screen shows: {screen}
 Somebody says to this computer:
 "{request}\""""
 
-formula = """formula = a formula stands there and gives what is asked for; one formula in each row of the table if it is a whole column (value: the formula for the first of these cells, such as =SUM(B2:B20) or =IF(C2>10,'yes','no'), with words in single quotes; \
-where: the one cell, or the new column; a heading that is asked for above it belongs to this change and is not listed)"""
+formula = """formula = a sum, a count, an average, the largest or smallest number, a word that depends on another cell, a rank, a share or anything else that is worked out from the table stands there, also if nobody says the word formula; \
+one formula in each row of the table if it is a whole column (value: the formula for the first of these cells, such as =SUM(B2:B20) or =IF(C2>10,'yes','no'), with words in single quotes; \
+where: the one cell, or the new column; the new column to the right of the table and a heading that is asked for above it belong to this change and are not listed)"""
 
 lookup = "number from another file = a cell gets the number that another file has for it, because it is still empty or its number is out of date; one change for every cell (`source` is the file in which the number stands; `file`, `tab` and `where` are about the cell that gets it; value: the number)"
 switch = "Everything that can be switched or chosen on the pages below, each by the page and its name, such as “Sound: Over-Amplification” (value: on, off, or one of the choices as they are written below)"

@@ -29,6 +29,7 @@ from com.sun.star.awt import Point, Rectangle, Size
 from com.sun.star.beans import PropertyValue, UnknownPropertyException
 from com.sun.star.style import LineSpacing
 from com.sun.star.table import TableSortField
+from com.sun.star.uno import RuntimeException
 
 FILTERS = {"xlsx": "Calc MS Excel 2007 XML", "docx": "MS Word 2007 XML", "pptx": "Impress MS PowerPoint 2007 XML", "odp": "impress8"}
 # A pptx file does not hold that only the Western letters of a text are bold, which leaves a Chinese text as it was.
@@ -452,13 +453,16 @@ def shape_facts(shape, at, out, add):
     out[f"{at}.kind"] = shape.ShapeType if hasattr(shape, "ShapeType") else shape.ImplementationName
     try:
         out[f"{at}.box"] = [shape.Position.X, shape.Position.Y, shape.Size.Width, shape.Size.Height]
-    except UnknownPropertyException:
+    except (UnknownPropertyException, RuntimeException):
         # A picture that stands between the letters has no place of its own.
         out[f"{at}.box"] = [shape.Size.Width, shape.Size.Height]
     look = properties(shape, "Transformation", "BoundRect", "Graphic", "GraphicURL", "Model", "EmbeddedObject", "Bitmap", "MetaFile", "ThumbnailGraphic", "ReplacementGraphic", "GraphicStream", "PersistName", "LayerID", "LayerName", "StyleName")
     # What a box says about its lines as a whole depends on whether the box or its text was selected.
     add(at, {k: v for k, v in look.items() if not k.startswith(("Para", "Numbering"))})
-    graphic = getattr(shape, "Graphic", None)
+    try:
+        graphic = getattr(shape, "Graphic", None)
+    except RuntimeException:
+        graphic = None
     if graphic is not None and hasattr(graphic, "SizePixel"):
         out[f"{at}.picture"] = [graphic.SizePixel.Width, graphic.SizePixel.Height, hashlib.sha256(graphic.DIB.value).hexdigest()[:16] if hasattr(graphic, "DIB") else None]
     if out[f"{at}.kind"] == "com.sun.star.drawing.TableShape":

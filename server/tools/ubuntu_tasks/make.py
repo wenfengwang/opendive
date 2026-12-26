@@ -68,7 +68,7 @@ CALLED = {"view.cut": "move to another folder", "view.copy": "copy to another fo
           "FormatColumns": "text in columns", "HeadingRowsRepeat": "repeat the headings on every page", "AutoFormat": "table style", "TextBodyParaStyle": "ordinary text", "PreformattedParaStyle": "preformatted text", "FillShadow": "shadow",
           "ObjectAlignLeft": "box to the left edge of the slide", "ObjectAlignRight": "box to the right edge of the slide", "AlignUp": "box to the upper edge of the slide", "AlignMiddle": "box to the middle of the slide",
           "SlideSetup": "slide background", "HeaderAndFooter number": "slide numbers", "HeaderAndFooter footer": "footer on all slides",
-          "InsertObjectChart": "insert chart", "DataDataPilotRun": "pivot table", "InsertGraphic": "insert picture"}
+          "FillDown": "copy the uppermost cell into the ones below", "fill the empty cells": "write the same into all empty cells of a column", "InsertObjectChart": "insert chart", "DataDataPilotRun": "pivot table", "InsertGraphic": "insert picture"}
 
 
 class Bad(Exception):
@@ -846,6 +846,10 @@ def misread(known: Row, task: Row, answer: Row, check: Callable[[Row, str], bool
     if answer["sounds"] not in ("clear", "vague" if any(f.startswith(("formula", "look up")) for f in task["functions"]) else ""):
         return [f"it sounds {answer['sounds']}"]
     left = [a for a in answer["changes"] if a["change"] != "open"]
+    if any(c["place"]["kind"] in NEW_COLUMN for c in task["changes"]):
+        # An empty column behind the last one is there already.
+        ends = {(t["name"], letter(len(t["headings"]) + n)) for c in task["changes"] if (path := about(task, c)[1]) for t in known["files"][path].get("tabs", ()) for n in (-1, 0)}
+        left = [a for a in left if a["change"] != "InsertColumnsAfter" or (a["tab"], a["where"].strip().upper()) not in ends]
     if task.get("together") or any(c["place"]["kind"] in ("two rows", "some rows", "some paragraphs") for c in task["changes"]):
         left = joined(left)
     problems = []
