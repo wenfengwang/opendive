@@ -1079,12 +1079,14 @@ def test_nobody_says_the_same_words_again():
     assert not turns.repeated("In the budget file, leave the first row alone", before) and not turns.repeated("Stop, the third row", before) and not turns.repeated("停一下，第三行", "停一下，把第三行加粗")
 
 
-@pytest.mark.parametrize(("lang", "said", "function", "wrong"), [
-    ("en", "forget it, put that formula back", "formula COUNTIFS", True), ("en", "forget it, put that cell back to how it was", "formula COUNTIFS", False), ("en", "no, put the third row back", "DeleteRows", False),
-    ("zh", "算了，把那个公式恢复", "formula SUM", True), ("zh", "算了，把表格恢复原样", "InsertColumnsAfter", False), ("zh", "停，把图片恢复", "view.move-to-trash", False),
+@pytest.mark.parametrize(("lang", "said", "function", "value", "wrong"), [
+    ("en", "forget it, put that formula back", "formula COUNTIFS", {}, True), ("en", "forget it, put that cell back to how it was", "formula COUNTIFS", {}, False), ("en", "no, put the third row back", "DeleteRows", None, False),
+    ("zh", "算了，把那个公式恢复", "formula SUM", {}, True), ("zh", "算了，把表格恢复原样", "InsertColumnsAfter", None, False), ("zh", "停，把图片恢复", "view.move-to-trash", None, False),
+    ("en", "put back the DejaVu Sans on the last slide", "FontDialog font", "DejaVu Sans", True), ("en", "put back the old font on the last slide", "FontDialog font", "DejaVu Sans", False), ("en", "Stop. Put the underlines back on the title.", "UnderlineSingle", None, True),
+    ("en", "put the bold title back to normal", "Bold", None, False), ("en", "make it bold", "Italic", None, False), ("zh", "停，恢复删除线", "Strikeout", None, True), ("zh", "停，把加粗的那行恢复原样", "Bold", None, False),
 ])
-def test_nobody_wants_something_back_that_was_not_there_before(lang, said, function, wrong):
-    assert bool(turns.brought(said, lang, [{"function": function}])) == wrong
+def test_nobody_wants_something_back_that_was_not_there_before(lang, said, function, value, wrong):
+    assert bool(turns.brought(said, lang, [{"function": function, "value": value}])) == wrong
 
 
 def test_a_line_is_written_until_its_words_and_its_meaning_are_right(person):

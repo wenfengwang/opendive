@@ -70,9 +70,12 @@ WISH = {"en": r"\b(meant|should have|instead|rather)\b", "zh": r"[改换变]成|
 RIGHT = {"en": r"(?<!not )\b(is|was) (right|correct)\b", "zh": r"(?<!不)是对的|(?<!不)没错"}
 WRONG = {"en": r"\b(mean|meant|instead|not|wrong|rather|should|mistake\w*|actually|sorry|\w+n't|misspoke|no|mixed|supposed|move|moved)\b", "zh": r"不是|不对|错|而是|应该|[改换]成|不要|别|才是|[改换][到为]|本来|其实|要的是|说的是|[是指]的|[移挪]|不算"}
 TAKEN_TWICE = r"(撤回|撤销|取消|恢复){2}"
-# What puts something in that was not there before, and what asks to have it back.
+# What puts something in or on that was not there before, and what asks to have it back.
 ADDS = re.compile("Insert|Add|formula|DataDataPilotRun")
 BROUGHT = {"en": r"\b(put|bring|get)\b (that|the|this|those|these) ([\w'-]+ ){1,4}back\b(?! (to|the way|how|as|like|out)\b)", "zh": r"(公式|批注|图片|照片|图表|[脚尾]注|页脚|页眉|页码|透视表|分页符?|书签|标签页?|工作表|那[列行张])[^，。；]{0,4}(放回|加回|恢复|还原)(?!原|到|成|之前|为)"}
+PUT_ON = {"Bold": {"en": "bold", "zh": "加粗|粗体"}, "Italic": {"en": "italic", "zh": "斜体"}, "UnderlineSingle": {"en": "underlin", "zh": "下划线"}, "Strikeout": {"en": "strik|line through", "zh": "删除线"}}
+BACK_ON = {"en": r"\b(put|bring|get) back ((the|that|this) )?([\w'-]+ ){{0,3}}({look})|\b(put|bring|get) (the|that|this) ([\w'-]+ ){{0,3}}({look})\w*( [\w'-]+){{0,2}} back\b(?! (to|the way|how|as|like|out)\b)|\brestore ((the|that|this) )?([\w'-]+ ){{0,3}}({look})|\bback to (the )?({look})",
+           "zh": "(恢复|还原|放回|加回|改回|换回|变回)[成到为回了]?({look})|把({look})[^，。；]{{0,4}}(放回|加回|恢复|还原)(?!原|到|成|之前|为)"}
 LONGEST = {"en": 34, "zh": 60}
 # Whoever wants something else instead has more to say.
 MORE = 1.3
@@ -615,8 +618,10 @@ def repeated(said: str, before: str) -> str:
 
 
 def brought(said: str, lang: str, gone: list[Row]) -> str:
-    """Why nobody would say it who wants something to go that was only just put in, or nothing."""
-    return "it asks for something back that was not there before" if any(ADDS.match(c["function"]) for c in gone) and re.search(BROUGHT[lang], said, re.IGNORECASE) else ""
+    """Why nobody would say it who wants something to go that was only just put in or on, or nothing."""
+    looks = [PUT_ON[c["function"]][lang] if c["function"] in PUT_ON else re.escape(c["value"]) for c in gone if c["function"] in PUT_ON or c["function"].startswith(("FontDialog", "FormatCellDialog")) and isinstance(c["value"], str)]
+    asked = any(ADDS.match(c["function"]) for c in gone) and re.search(BROUGHT[lang], said, re.IGNORECASE) or looks and re.search(BACK_ON[lang].format(look="|".join(looks)), said, re.IGNORECASE)
+    return "it asks for something back that was not there before" if asked else ""
 
 
 def misplaced(place: Row, said: str, kind: str) -> str:
