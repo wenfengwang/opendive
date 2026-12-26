@@ -33,8 +33,8 @@ def lists(monkeypatch):
     monkeypatch.setitem(PLACES, "list", Place("mail", way, lambda w, o, name: LISTS[name], "the.list"))
 
 
-def seen_as(name, shown, app="mail", loading=False):
-    return SimpleNamespace(state={"os": {"active": app, "loading": False, "blockers": []}, app: {"list": name, "loading": loading}}, rects={each: (0, 0, 10, 10) for each in (*shown, "the.list", "os.app_mail")}, vt=0, t=0)
+def seen_as(name, shown, app="mail", loading=False, covered=()):
+    return SimpleNamespace(state={"os": {"active": app, "loading": False, "blockers": [{"id": "note", "modal": False, "dismiss": ["os.close"]}] * bool(covered), "covered": [*covered]}, app: {"list": name, "loading": loading}}, rects={each: (0, 0, 10, 10) for each in (*shown, "the.list", "os.app_mail")}, vt=0, t=0)
 
 
 def test_it_goes_through_every_list_until_all_of_it_has_been_in_view():
@@ -47,6 +47,12 @@ def test_it_goes_through_every_list_until_all_of_it_has_been_in_view():
     # What has been in view once need not be there again.
     assert look("first", ["a.2", "a.3"]) == [Click(("open.second",))]
     assert look("second", ["b.1"]) == [] and {0, 1} <= seen
+
+
+def test_what_a_banner_covers_is_not_looked_for_further_down():
+    o = seen_as("first", ["a.1", "a.2", "os.close"], covered=["a.3"])
+    step = lambda o: next_look(None, [["list", "first"]], set(), o)
+    assert step(o) == [Click(("a.3",))] and looking.guarded(step)(o) == [Click(("os.close",))]
 
 
 def row(w, **more):

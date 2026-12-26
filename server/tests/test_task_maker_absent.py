@@ -63,8 +63,10 @@ def test_what_is_taken_out_is_gone_and_everything_else_stays(full, found):
             elif what in ("row", "column"):
                 sheet = thing.change["args"]["sheet"]
                 assert thing.words not in {asks.whole(v) for v in left.sheets[sheet].values()} and thing.words in {asks.whole(v) for v in full.sheets[sheet].values()}
+            elif what == "device":
+                assert i in full.devices and i not in left.devices and json.loads(parts["facts"]) == json.loads(before["facts"])
             else:
-                app = {"product": "shop", "event": "calendar", "label": "mail", "photo": "photos", "device": "settings"}.get(what, what)
+                app = {"product": "shop", "event": "calendar", "label": "mail", "photo": "photos"}.get(what, what)
                 assert f'"{i}"' not in parts[app] and not any(k.startswith(f"{app}.") and i in k.split(".") for k in json.loads(parts["facts"])), thing
             assert {path.stem: path.read_text(encoding="utf-8") for path in full.folder.glob("*.json")} == before
             for change in thing.near:

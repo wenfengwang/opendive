@@ -135,6 +135,9 @@ def next_look(w: World, places: Sequence[Sequence[str]], seen: set[Any], o: Obs)
             return steps
         things = {*place.things(w, o, *what)}
         seen |= {(number, name) for name in things & o.rects.keys()}
+        if hidden := sorted(name for name in things if (number, name) not in seen and name in o.state["os"].get("covered", ())):
+            # `guarded` first closes what covers it.
+            return [Click((hidden[0],))]
         if any((number, name) not in seen for name in things):
             return scroll(o, place.region, 1) if place.region else []
         seen.add(number)

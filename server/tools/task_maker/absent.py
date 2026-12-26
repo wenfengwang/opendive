@@ -387,9 +387,8 @@ def without_photo(parts: dict[str, Any], i: str) -> None:
 
 
 def without_device(parts: dict[str, Any], i: str) -> None:
+    """The settings always have a value for each device that they know, and show only those of the list."""
     drop(parts, "settings", "devices", i)
-    parts["settings"]["values"]["bt"].pop(i)
-    forget(parts, "settings", i)
 
 
 def without_line(parts: dict[str, Any], number: str, line: str) -> None:
