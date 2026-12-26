@@ -42,6 +42,14 @@ def cut(picture: Path, image_processor, max_views: int) -> tuple[tuple[np.ndarra
                  for row in ([overview], *tiles))
 
 
+def outline(picture: Path, image_processor, max_views: int) -> tuple[tuple[tuple[Path, int, int], ...], ...]:
+    """In place of each view that cut() gives, where it is found there: the picture, the row and the place in the row. Only the size of the picture is read."""
+    most = max(1, max_views - 1)
+    with Image.open(picture) as image:
+        columns, rows = image_processor.get_sliced_grid(enlarged(image.size, image_processor, most), most) or (0, 0)
+    return tuple(tuple((picture, row, column) for column in range(columns if row else 1)) for row in range(rows + 1))
+
+
 def spectrogram(sound: np.ndarray, processor) -> np.ndarray:
     """(seconds, 80, 104) for (seconds, 16000) samples. Each second is scaled by what was heard up to then."""
     processor.set_streaming_mode(mode="exact", chunk_ms=1000, first_chunk_ms=1035, cnn_redundancy_ms=20,

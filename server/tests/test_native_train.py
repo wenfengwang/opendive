@@ -5,13 +5,15 @@ import subprocess
 import sys
 from collections import defaultdict
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
 
+from sd_server.native import train
 from sd_server.native.format import IGNORE, Codec, History, Settings
-from sd_server.native.session_file import Session, Source, StoredUnit, read, replay
-from sd_server.native.train import GROUPS, Example, batch, begin, groups, length, load, options, plan, rate, share, split, write_session
+from sd_server.native.session_file import read, replay
+from sd_server.native.train import GROUPS, Example, Updates, batch, begin, groups, load, options, plan, rate, share, split, write_session
 from test_native_format import ByteTokenizer
 
 ROOT = Path(__file__).parents[2]
@@ -37,13 +39,6 @@ def test_the_cards_share_an_update_evenly():
     assert sorted(share(lengths, 1)[0]) == list(range(8))
 
 
-def test_a_length_counts_every_screen_that_is_sent():
-    picture, wait = StoredUnit(screen="screens/a.png"), StoredUnit()
-    session = Session("a", "train", (Source("a", "1", "MIT"),), "a.wav", (picture, *[wait] * 10, StoredUnit(screen="screens/b.png")))
-    assert length(session, Settings(max_views=9)) == 12 * 13 + 3 * 9 * 66
-    assert length(session, Settings(max_views=1)) == 12 * 13 + 3 * 66
-
-
 def test_a_long_session_learns_every_token_once_and_from_the_history_of_serving():
     codec = Codec(ByteTokenizer(), Settings(max_output=170, max_speech=40, context=1350, drop_screens_before=1000))
     session, views = next(read(EXAMPLES / "train.jsonl")), lambda path: ((path.name,), ("tile",))
@@ -60,6 +55,22 @@ def test_a_long_session_learns_every_token_once_and_from_the_history_of_serving(
             before += (token,)
         history.answer(reply)
     assert len(stretches) == 3 and learned == served
+
+
+def test_two_cards_take_the_sequences_of_one_and_share_a_long_session(monkeypatch):
+    codec = Codec(ByteTokenizer(), Settings(max_output=170, max_speech=40, context=1350, drop_screens_before=1000))
+    sessions = list(read(EXAMPLES / "train.jsonl"))
+    monkeypatch.setattr(train, "outline", lambda picture, **_: (((picture, 0, 0),), ((picture, 1, 0),)))
+    monkeypatch.setattr(train, "cut", lambda picture, **_: ((np.full((1, 1, 14, 14, 3), len(picture.name), np.uint8),), (np.zeros((2, 1, 14, 14, 3), np.uint8),)))
+    monkeypatch.setattr(train, "spectrogram", lambda sound, processor: sound[:, :80, None].repeat(104, 2))
+
+    def taken(card, cards):
+        updates = Updates(sessions, EXAMPLES, [np.arange(len(sessions))], 5000, codec, SimpleNamespace(image_processor=None), write_session, card, cards)
+        return sorted((part["sessions"][row], ids[ids != 0].tolist(), part["targets"][part["rows"] == row].tolist()) for part in updates[0] for row, ids in enumerate(part["ids"]))
+
+    first, second = taken(0, 2), taken(1, 2)
+    assert sorted(first + second) == taken(0, 1)
+    assert {session for session, *_ in first} & {session for session, *_ in second}
 
 
 def test_sessions_that_go_together_fit_with_their_padding():

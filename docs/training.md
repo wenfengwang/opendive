@@ -39,9 +39,9 @@ These options matter most, and `--help` lists the rest:
 ## What it does
 
 - **It learns what the model writes:** waiting, thoughts, actions and speech. Sound, screens and results are only read. The [model format](design/model-format.md) says which tokens these are.
-- **An update takes eight sessions.** Its loss is the average over all their learned tokens, so each token counts the same. Several GPUs share the eight sessions so that each has about the same work, and learn the same as one.
+- **An update takes eight sessions.** Its loss is the average over all their learned tokens, so each token counts the same. Several GPUs share these sessions so that each has about the same work, and learn the same as one.
 - **A pass takes each session once, in an order of its own.** The order depends only on the seed and the number of sessions, so runs with one view and with nine see the same order. The last update of a pass can be smaller.
-- **A session that outgrows the context becomes several sequences.** Each token is learned once, from the history that serving would have. The [model format](design/model-format.md#a-full-context) says which screens are left out.
+- **A session that outgrows the context becomes several sequences.** Each token is learned once, from the history that serving would have. The sequences can be learned on different GPUs. The [model format](design/model-format.md#a-full-context) says which screens are left out.
 - **Sound is encoded second by second, as in a live session.** Encoding a whole recording at once gives other vectors.
 - **The last layer runs in float32.** Serving has to do the same. In bf16 the scores for coordinates are so coarse that several digits tie, and the model picks other points.
 
@@ -94,7 +94,7 @@ The model takes about 20 GB, and each 1,000 positions that go through it at once
 
 **One GPU has room for the longest session that the context holds, 40,960 positions.** With nine views that is about six and a half minutes if a new screen comes every six seconds, and nine minutes if the screen doesn't change.
 
-**Two GPUs were 1.83 times as fast as one.** That was a run with nine views and 2,287 sessions of up to 7,100 positions. One GPU did 4,080 positions per second, two did 7,480. The program shares out the sessions of an update by their length. With more GPUs, eight sessions are too few to share evenly, so raise `--sessions`. With recorded tasks of up to 37,700 positions, two GPUs did 6,400 positions per second with eight sessions in an update, and four did 10,900 with 16.
+**Two GPUs were 1.83 times as fast as one.** That was a run with nine views and 2,287 sessions of up to 7,100 positions. One GPU did 4,080 positions per second, two did 7,480. The program shares out the sequences of an update by how long each should take. With more GPUs, eight sessions are too few to share evenly, so raise `--sessions`. With recorded tasks of up to 37,700 positions, two GPUs did 6,400 positions per second with eight sessions in an update, and four did 10,900 with 16.
 
 ### What a large run costs
 
@@ -123,7 +123,7 @@ def write(session, folder, codec, views):
 main(["my-data/train.jsonl", "runs/typed", "--model", model_dir], write=write)
 ```
 
-`write_session` in the module is the one for the model format.
+`write_session` in the module is the one for the model format. `views(picture)` gives a name for each view of a picture, in rows. The pixels are cut later, and only on the GPU that learns from them.
 
 ## What was checked
 
