@@ -37,7 +37,7 @@ engine.stop()
 
 `Service` holds the model, and each `Engine` on it is one session. For [several sessions at once](#several-sessions-at-once), make a `Service` with `sessions=2` or more and use each engine in a thread of its own.
 
-The model always writes its first choice. For letting it practice, `engine.start(sampling=Sampling())` draws at random what it does, when, and what it says or types in this session. It draws from all tokens, not only from the likely ones, so that a training can calculate the same chances again. Never use this for a score. In [tasks on desktops](../server/README.md#tasks-for-a-trained-model), `Remote.start` takes the same `Sampling`, so runs with and without it can share a service.
+The model always writes its first choice. For letting it practice, `engine.start(sampling=Sampling())` draws at random what it does, when, and what it says or types in this session. It draws from all tokens, not only from the likely ones, so that a training can calculate the same chances again. Each step then also has `odds`, the logarithm of the chance of every token that it wrote. Never use this for a score. In [tasks on desktops](../server/README.md#tasks-for-a-trained-model), `Remote.start` takes the same `Sampling`, so runs with and without it can share a service.
 
 A trained model is quite sure of what it does, so a low temperature changes little. In 40 recorded tasks, a temperature of 1 changes 9% of the seconds and 68% of the tasks, if only the most likely 95% can be drawn. With 0.7 and the most likely 80%, it is 4% and 42%.
 
