@@ -916,6 +916,18 @@ def test_most_people_have_something_taken_back_and_some_change_their_mind_twice(
             assert line["kind"] != "cancel" and (second["when"]["done"] > kept or second["when"] == {"done": kept, "into": True} and not line["undo"])
 
 
+def test_what_has_no_value_is_corrected_to_another_place(person):
+    p, found = picker(person), set()
+    for task in (t for t in picked(p, 300) if all(make.about(t, c)[0] in functions.APPS.values() for c in t["changes"])):
+        t = turns.turner(p, task)
+        for c in (c for c in turns.full(task) if c["value"] is None):
+            with contextlib.suppress(make.Bad):
+                other = t.corrected(c, [x for x in turns.full(task) if x != c])
+                assert other["place"]["at"] != c["place"]["at"] and turns.plain(other) | {"place": c["place"]} == turns.plain(c)
+                found.add(c["function"])
+    assert "Bold" in found and len(found) > 5
+
+
 def test_what_the_settings_had_before_is_written_down_and_a_switch_for_tests_never_comes(person):
     p = picker(person)
     p.kept_out = {"settings": {"Appearance: Style"}}
@@ -1006,7 +1018,7 @@ def test_what_puts_back_something_that_is_off_is_no_new_wish(person):
 
 
 def test_what_was_taken_back_before_is_told_as_gone(person):
-    task, line = next((t, x) for t, x, _ in turned(picker(person)) if x["undo"] and len(x["undo"]) < x["when"]["done"])
+    task, line = next((t, x) for seed in range(3) for t, x, _ in turned(picker(person, seed)) if x["undo"] and len(x["undo"]) < x["when"]["done"])
     now = turns.after(task, line | {"text": "not that"})
     assert now["gone"] and {*now["gone"]} < {*make.notes(task).split("\n")} and not {*now["gone"]} & {*make.notes(now).split("\n")}
     told = turns.far(now, {"when": {"done": 0, "into": False}}, make.notes(now).split("\n"))

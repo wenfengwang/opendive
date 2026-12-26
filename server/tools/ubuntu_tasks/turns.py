@@ -157,7 +157,7 @@ class Turner:
         near = []
         for p in sorted((p for p in self.picker.places[c["file"]] if same(p)), key=lambda p: distance(file, place, p))[:4]:
             v = f.value(rng, self.known, file, p) if calculated else value
-            if v is not None:
+            if v is not None or not calculated:
                 near.append(c | {"place": p, "value": v})
         options.append(near)
         if f.value and not calculated:
