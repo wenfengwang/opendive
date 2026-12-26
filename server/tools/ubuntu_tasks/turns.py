@@ -70,6 +70,9 @@ WISH = {"en": r"\b(meant|should have|instead|rather)\b", "zh": r"[改换变]成|
 RIGHT = {"en": r"(?<!not )\b(is|was) (right|correct)\b", "zh": r"(?<!不)是对的|(?<!不)没错"}
 WRONG = {"en": r"\b(mean|meant|instead|not|wrong|rather|should|mistake\w*|actually|sorry|\w+n't|misspoke|no|mixed|supposed|move|moved)\b", "zh": r"不是|不对|错|而是|应该|[改换]成|不要|别|才是|[改换][到为]|本来|其实|要的是|说的是|[是指]的|[移挪]|不算"}
 TAKEN_TWICE = r"(撤回|撤销|取消|恢复){2}"
+# What puts something in that was not there before, and what asks to have it back.
+ADDS = re.compile("Insert|Add|formula|DataDataPilotRun")
+BROUGHT = {"en": r"\b(put|bring|get)\b (that|the|this|those|these) ([\w'-]+ ){1,4}back\b(?! (to|the way|how|as|like|out)\b)", "zh": r"(公式|批注|图片|照片|图表|[脚尾]注|页脚|页眉|页码|透视表|分页符?|书签|标签页?|工作表|那[列行张])[^，。；]{0,4}(放回|加回|恢复|还原)(?!原|到|成|之前|为)"}
 LONGEST = {"en": 34, "zh": 60}
 # Whoever wants something else instead has more to say.
 MORE = 1.3
@@ -526,7 +529,7 @@ def say(task: Row, line: Row, picker: Picker, writer: Model, reader: Model, word
         # A model that has something to mend often forgets with which words it had to begin.
         clear = lambda model: becomes(task, line, old, known, front, said, model) if kind != "nothing" else ""
         # The model that is quicker to ask comes first.
-        if why := unsaid(said, lang, line, first if n < 2 else "", bool(first) if first or n < 3 else None, stop, typed, task["request"]) or repeated(said, task["request"]) or (elsewhere and not re.search(WRONG[lang], said, re.IGNORECASE) and "nothing tells that the first one was wrong and has to be taken back") or next((w for c in new if (w := misplaced(c["place"], said, kind))), "") or once_more(task, part, said) or (read_out(said, [*old, *new]) and "it reads out the notes, and nobody speaks like that") or unspoken(known, contents, [w for w in (first, *map(str, typed)) if w], said) or garbled([*old, *new], known, said) or (part and (unnamed(part, known, said) or slip(part | {"what": "a line"}, known, said) if kind != "correct" else "")) or clear(writer) or heard(task, line, old, known, front, said, reader, picker) or clear(reader):
+        if why := unsaid(said, lang, line, first if n < 2 else "", bool(first) if first or n < 3 else None, stop, typed, task["request"]) or repeated(said, task["request"]) or brought(said, lang, [old[i] for i in line["undo"]]) or (elsewhere and not re.search(WRONG[lang], said, re.IGNORECASE) and "nothing tells that the first one was wrong and has to be taken back") or next((w for c in new if (w := misplaced(c["place"], said, kind))), "") or once_more(task, part, said) or (read_out(said, [*old, *new]) and "it reads out the notes, and nobody speaks like that") or unspoken(known, contents, [w for w in (first, *map(str, typed)) if w], said) or garbled([*old, *new], known, said) or (part and (unnamed(part, known, said) or slip(part | {"what": "a line"}, known, said) if kind != "correct" else "")) or clear(writer) or heard(task, line, old, known, front, said, reader, picker) or clear(reader):
             problems.append(why)
             seen.append(f"{said} -> {why}")
             continue
@@ -609,6 +612,11 @@ def repeated(said: str, before: str) -> str:
     parts = lambda words: {norm(x): x.strip() for x in re.split(r"[,.;!?，。；！？“”]", words) if long(x) and not re.match(r"\s*(in|on|under|from)\b", x, re.IGNORECASE)}
     again = parts(said).keys() & parts(before).keys()
     return f"these words have been said before: {parts(said)[min(again)]}" if again else ""
+
+
+def brought(said: str, lang: str, gone: list[Row]) -> str:
+    """Why nobody would say it who wants something to go that was only just put in, or nothing."""
+    return "it asks for something back that was not there before" if any(ADDS.match(c["function"]) for c in gone) and re.search(BROUGHT[lang], said, re.IGNORECASE) else ""
 
 
 def misplaced(place: Row, said: str, kind: str) -> str:
