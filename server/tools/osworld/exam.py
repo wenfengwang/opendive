@@ -7,7 +7,6 @@ checked, so whoever does the task has nothing but the mouse and the keyboard.
 
 import json
 import subprocess
-import time
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from pathlib import Path
@@ -21,9 +20,6 @@ from sd_server import eventlog
 from .tasks import Task
 
 IMAGE = Path(__file__).parent / "checker"
-LOOK_SECONDS = 0.2
-QUIET_SECONDS = 1.0
-SETTLE_SECONDS = 15.0
 LIMITS = ("--pids-limit", "256", "--memory", "4g", "--cpus", "4")
 SERVER = """
 import os, sys, threading
@@ -60,13 +56,7 @@ class Exam:
         """Returns once the screen has come to rest. `with_answer` starts the task with the correct files, if it has any, to show that they pass."""
         if not self._ask("set_up", with_answer):
             return False
-        end = time.monotonic() + SETTLE_SECONDS
-        last, since = self.desktop.screen().pixels, time.monotonic()
-        while time.monotonic() < min(end, since + QUIET_SECONDS):
-            time.sleep(LOOK_SECONDS)
-            now = self.desktop.screen().pixels
-            if not (now == last).all():
-                last, since = now, time.monotonic()
+        self.desktop.settle()
         return True
 
     def score(self, impossible: bool = False) -> float:

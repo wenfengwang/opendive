@@ -227,6 +227,27 @@ def look(desktop):
     return json.loads(inside(desktop, LOOK)) | {"state": desktop.observe().state, "picture": sha256(desktop.screen().pixels).hexdigest()}
 
 
+def test_a_desktop_has_settled_once_its_screen_stands_still_or_after_a_while(monkeypatch):
+    now = 0.0
+
+    def sleep(seconds):
+        nonlocal now
+        now += seconds
+
+    class Painted(desktops.Desktop):
+        def _start(self):
+            pass
+
+        def screen(self):
+            return desktops.Screen(0, now, 0.0, np.array([min(now, self.app)]))
+
+    monkeypatch.setattr(desktops, "time", SimpleNamespace(monotonic=lambda: now, sleep=sleep))
+    for changes_until, settled in ((0, 1), (3, 4), (99, 15)):
+        now = 0.0
+        Painted(changes_until).settle()
+        assert now == pytest.approx(settled, abs=0.3)
+
+
 @container
 @pytest.mark.parametrize("app", [WebApp("form.html"), EditorApp("Hello"), FilesApp(("Documents",))], ids=["browser", "editor", "files"])
 def test_nothing_stays_after_a_reset(app):

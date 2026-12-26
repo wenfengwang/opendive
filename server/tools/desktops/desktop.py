@@ -34,6 +34,9 @@ LIMITS = ("--pids-limit", "1024", "--memory", "4g", "--cpus", "4", "--shm-size",
 START_SECONDS = 60.0
 ANSWER_SECONDS = 60.0
 STOP_SECONDS = 10.0
+SETTLE_SECONDS = 15.0
+STILL_SECONDS = 1.0
+LOOK_SECONDS = 0.2
 ERR_SECONDS = 0.02
 
 
@@ -177,6 +180,16 @@ class Desktop:
             wanted = self._screens[number] = Future()
             self._tell({"screen": number})
         return wanted.result(ANSWER_SECONDS)
+
+    def settle(self) -> None:
+        """Returns once the screen has stayed the same for a second, or after 15 seconds if something on it always moves."""
+        end = time.monotonic() + SETTLE_SECONDS
+        last, since = self.screen().pixels, time.monotonic()
+        while time.monotonic() < min(end, since + STILL_SECONDS):
+            time.sleep(LOOK_SECONDS)
+            now = self.screen().pixels
+            if not (now == last).all():
+                last, since = now, time.monotonic()
 
     def send(self, command: dict[str, Any], *, requested: float | None = None, step: int | None = None) -> Action:
         """Sends a command and returns at once. `requested` is when the agent had written it, and `step` in which of its steps."""
