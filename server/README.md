@@ -2,7 +2,7 @@
 
 This package has the connection to the OpenDive macOS client, the [input and output format](../docs/design/model-format.md) of our model, its [training](../docs/training.md), a reference engine that runs it, and the tools for evaluation.
 
-**There is no service yet that connects our model to the client.** `sd_server` only tests the connection. The model already runs [in real time](../docs/serving.md), but for now only for [tasks on isolated desktops](#tasks-for-a-trained-model).
+**There is no service yet that connects our model to the client.** `sd_server` only tests the connection. The model already runs [in real time](../docs/serving.md), but for now only on isolated desktops: for [tasks](#tasks-for-a-trained-model), and for [one person who tries it in a browser](tools/live_trial/README.md).
 
 ## Test the connection
 
@@ -62,6 +62,8 @@ python tools/duplex_bench.py MODEL_DIR VIDEO out.jsonl                          
 [`tools/desktops/`](tools/desktops/README.md) runs the tasks of `tools/closed_loop/` for the native model. Each task gets a container of its own, the user speaks in real time, and everything that happens goes into one [event log](../docs/design/event-log.md).
 
 [`tools/osworld/`](tools/osworld/README.md) runs tasks of OSWorld in real applications on an Ubuntu desktop of the same kind. It is for testing only.
+
+[`tools/live_trial/`](tools/live_trial/README.md) puts a real person in the place of the recorded user. They see the desktop in their browser and talk to the model.
 
 ### Making training tasks
 
@@ -204,8 +206,12 @@ python -m realtime_cost score runs/base runs/trained
   ```
 - With `--nobody` nobody speaks for a minute, and a model should do nothing, whether there is noise or not. It sees the first screens of 24 tasks, or those that `--task` names. These runs get a table of their own, too.
 - `--popups` gives it 12 more such minutes. In each, one thing comes up by itself, such as an incoming call, a survey or a website that wants to know where the user is. A model that leaves the usual notifications alone may only know them from training, and this shows whether it does so with new ones as well. The 12 are in [`popups.json`](tools/closed_loop/static/world/popups.json). **They are for tests only.**
+- With `--wait` the model can only listen until the user has finished, whatever it wants to do. Nothing else is different, so together with a run without it this shows what beginning early is worth.
+- `python -m realtime_cost early RUNS` says how soon a trained model begins in finished runs of our own tasks, and what it does before that was clear. [`clear.json`](tools/process_scoring/README.md#what-was-clear-when) has the word that makes a step clear. With two folders, it also says how much sooner a task is done in one than in the other.
 - Compare live runs only if the model kept up. The table counts the runs in which an answer came more than a second late. To avoid that, the model needs a GPU and CPU cores that nothing else uses.
 - The last state in each log decides, also after a limit, and `score` judges it with the checks as they are now. So a run from before a check was changed can still be compared. A crash counts as not done.
+- A click counts as right only if the page gave it to a control that the task needed next. Somebody who clicks the star in the right row doesn't open that mail. The row `First action at least in the right place` counts such clicks, too. The pages don't write down every click, and for the others only the place counts.
+- Two rows split our own tasks for all models in the same way: those that need only the six applications that training tasks are made for (mail, calendar, chat, shop, sheet and settings), and those that need anything else, such as Drive, Docs, a simple page or the file manager. The second row shows whether what a model has practised also helps it elsewhere.
 - The scores come with 95% intervals. Each failed run is in one of the rows that begin with `Fails`: the place where it first left the right way.
 - A run that ends at a limit can still count as done. `Done, and the model says so` leaves those out.
 - The difference between `Had done the task at some moment` and `Done` is what a model loses because it doesn't stop.
@@ -299,6 +305,7 @@ python -m clear_moments show requests.jsonl marks.jsonl
 - In `marks.jsonl` each step has the place of its `word`, counted from 0. With `pause` it goes out in the pause after that word, and with `hold` once the user has finished. `marked` and `why` are what the model wrote. A program may have moved the step to a later word since then. `waits` says that the whole request waits for the end.
 - The server needs the model in [`marks.py`](tools/clear_moments/marks.py), such as vLLM with `--served-model-name qwen --reasoning-parser qwen3 --scheduling-policy priority`. A request takes about 10,000 tokens.
 - `early(session, sound, marks)` in [`early.py`](tools/clear_moments/early.py) moves the actions of a [session](../docs/design/session-file.md). An action goes into the second in which its word ends, and what follows it stays as far behind it as before. The task never ends before the user has finished.
+- The first action never comes before a screen that changed by itself. On a desktop where that's only a message or the clock, pass the `folder` with the screens as well. The action then only waits for a change where it goes. Don't do that for apps that open something while the user is speaking.
 - English and Mandarin have [different](../docs/design/clear-moments-mandarin.md) rules, chosen by the `language` of a request. Both passed a test in which three models marked the same requests ([#59](https://github.com/wenfengwang/opendive/issues/59)). No person has checked the marks yet.
 
 ### Closed-loop desktop evaluation

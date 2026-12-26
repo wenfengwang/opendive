@@ -176,7 +176,7 @@ class Adapter(ThinkerAdapter):
 
     def build(self, identity: SessionIdentity, chunk: Any, payload: Any) -> DuplexUnitRequestData:
         state = self.states[identity]
-        state.feed = Feed(Writer(state.history, lambda action: state.actions.append(action) or True))
+        state.feed = Feed(Writer(state.history, lambda action: state.actions.append(action) or True, chunk.payload["only_listen"]))
         spans = [*unread(state.history.spans, state.read)]
         ids = [token for span in spans for token in span.ids]
         return DuplexUnitRequestData(

@@ -216,8 +216,8 @@ class Engine:
     def start(self):
         self.program.start()
 
-    def step(self, *given):
-        return self.program.step(*given)
+    def step(self, sound, screen, result, send, only_listen):
+        return self.program.step(sound, screen, result, send)
 
 
 @pytest.mark.container

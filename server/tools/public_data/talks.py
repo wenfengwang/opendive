@@ -2,8 +2,8 @@
 
 `lines` lists the requests for voices.speak, and `write` puts the recorded actions behind the speech. The times are set by rule,
 as in sessions.py:
-- Every request is carried out like the one in sessions.py. The model writes `finish` when the last screen arrives, or one unit
-  after the last result if the screen stays the same.
+- Every request is carried out like the one in sessions.py. The model writes `finish` when the last screen arrives, or one to three
+  units after the last result if the screen stays the same.
 - An action that changes a tenth of the screen or more can take up to 8 seconds, as when a page is loaded.
 - The next request starts 2 to 6 seconds later.
 - While the user works alone, the next screen arrives after 1 to 5 seconds, its unit has "by hand" in its info, and the model does
@@ -25,7 +25,7 @@ from sd_server.native.session_file import write as write_list
 from public_data import rules
 from public_data.parts import steps_of
 from public_data.sample import rank
-from public_data.sessions import LEAD, SAME_SCREEN, SCREEN_DELAYS, THOUGHT, WRITER, end_of_request, listed, positions, recording, save_rows, start_of_clip, timeline
+from public_data.sessions import LEAD, SAME_SCREEN, SCREEN_DELAYS, THOUGHT, WRITER, end_of_request, listed, plan, positions, recording, save_rows, start_of_clip, timeline
 from public_data.sources import AGENTNET
 
 PAUSE, OWN, AROUND = (2, 6), (1, 5), 3
@@ -82,7 +82,8 @@ def laid_out(task: dict, rows: list[dict], spoken: dict[int, list[dict]], shown:
             wait = starts[row["part"]] = start_of_clip(words, rng, *((max(last + 1, over), PAUSE) if last else (0, LEAD)))
             begins, ends, over = wait + own(words)[0]["t"], wait + end_of_request(words), wait + words[-1]["end"]
             delays = [rng.choice(SLOW if share >= LARGE else SCREEN_DELAYS) for share in row["changed"]]
-            piece = timeline({"system": task["system"], "steps": [*mine, FINISH]}, [screen, *after], int(ends), codec, delays=delays)
+            part = {"id": f"{task['id']}/{row['part']}", "system": task["system"], "steps": [*mine, FINISH]}
+            piece = timeline(part, plan(part, [None] * len(part["steps"])), [screen, *after], int(ends), codec, delays=delays)
             units |= {number: unit for number, unit in enumerate(piece) if number >= int(ends)}
             last, screen = len(piece) - 1, after[-1]
             context = {key: row[key] for key in ("back", "full", "kind", "needed") if "back" in row}
