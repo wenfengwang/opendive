@@ -592,6 +592,13 @@ def test_a_series_asks_for_one_task_after_the_other(world):  # noqa: F811
         assert all(change in row["lines"][-1]["changes"] for each in (first, *more) for change in each["changes"] if not made.OPERATIONS[change["op"]].look)
 
 
+def test_nobody_asks_for_the_same_thing_twice_in_a_series(world):  # noqa: F811
+    rows = Picker(world, 1).tasks(40)
+    only_looks = [row for row in rows if all(made.OPERATIONS[change["op"]].look for change in row["changes"])]
+    assert only_looks and not any(made.follow(world, [row, other, row]) for row in only_looks for other in rows)
+    assert any(made.follow(world, [row, other]) for row in only_looks for other in rows)
+
+
 @pytest.mark.container
 def test_a_slip_and_late_loads_on_a_real_desktop(tmp_path, codec, monkeypatch):
     monkeypatch.undo()
