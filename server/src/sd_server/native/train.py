@@ -18,8 +18,8 @@ from typing import Any
 import numpy as np
 
 from .base import MODEL_ID, REVISION, load_base
-from .encoder import PATCH, cut, encode_pictures, encode_sound, spectrogram
-from .format import AUDIO_SLOT, IGNORE, VIEW_SLOT, Click, Codec, Drag, History, Hover, ScreenTimer, Settings, Span, TypeText
+from .encoder import PATCH, cut, encode_pictures, encode_sound, outline, spectrogram
+from .format import AUDIO_SLOT, IGNORE, VIEW_SLOT, Click, Codec, Drag, History, Hover, Settings, Span, TypeText
 from .session_file import SAMPLE_RATE, Session, read, replay
 
 LAYERS = ("q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj")
@@ -81,23 +81,19 @@ def plan(count: int, passes: int, size: int, seed: int) -> list[np.ndarray]:
     return [order[k:k + size] for order in orders for k in range(0, count, size)]
 
 
-def length(session: Session, settings: Settings) -> int:
-    """About how many positions a session takes up, without opening its pictures."""
-    timer, screen, sent = ScreenTimer(settings), None, 0
-    for k, unit in enumerate(session.units):
-        screen = unit.screen or screen
-        sent += timer.due(k, screen)
-    return 13 * len(session.units) + 66 * settings.max_views * sent
+def cost(length: int) -> float:
+    """About how long a sequence takes, in positions of a short one. A long one needs more for each position."""
+    return length + length**2 / 30_000
 
 
-def share(lengths: Sequence[int], cards: int) -> list[list[int]]:
-    """Which sessions of an update each card takes, so that all cards have about the same work."""
+def share(costs: Sequence[float], cards: int) -> list[list[int]]:
+    """Which sequences of an update each card takes, so that all cards have about the same work."""
     shares: list[list[int]] = [[] for _ in range(cards)]
-    work = [0] * cards
-    for k in sorted(range(len(lengths)), key=lambda k: -lengths[k]):
+    work = [0.0] * cards
+    for k in sorted(range(len(costs)), key=lambda k: -costs[k]):
         card = work.index(min(work))
         shares[card].append(k)
-        work[card] += lengths[k]
+        work[card] += costs[k]
     return shares
 
 
@@ -113,7 +109,9 @@ def split(lengths: Sequence[int], positions: int) -> list[list[int]]:
 
 
 def batch(examples: Sequence[Example]) -> dict[str, Any]:
-    pictures = {id(view): view for example in examples for view in example.views}
+    views = [view for example in examples for view in example.views]
+    keys = [(view.shape, view.tobytes()) for view in views]
+    pictures = dict(zip(keys, views))
     number = {key: k for k, key in enumerate(pictures)}
     sizes = np.array([view.shape[:2] for view in pictures.values()])
     patches = np.zeros((len(pictures), sizes.prod(1).max(), PATCH, PATCH, 3), np.uint8)
@@ -127,7 +125,7 @@ def batch(examples: Sequence[Example]) -> dict[str, Any]:
     rows, columns, targets, kinds = np.array(learned, np.int64).reshape(-1, 4).T
     return {
         "sessions": [example.session for example in examples], "ids": ids,
-        "patches": patches, "sizes": sizes, "views": np.array([number[id(view)] for example in examples for view in example.views]),
+        "patches": patches, "sizes": sizes, "views": np.array([number[key] for key in keys]),
         "mel": np.concatenate([example.mel for example in examples]), "seconds": [len(example.mel) for example in examples],
         "rows": rows, "columns": columns, "targets": targets, "groups": kinds,
     }
@@ -135,7 +133,7 @@ def batch(examples: Sequence[Example]) -> dict[str, Any]:
 
 @dataclass(frozen=True)
 class Updates:
-    """Item k holds the sessions that this card takes in update k, in one or more batches."""
+    """Item k holds the sequences that this card takes in update k, in one or more batches. The sequences of a long session can be on different cards."""
 
     sessions: list[Session]
     folder: Path
@@ -151,21 +149,24 @@ class Updates:
         return len(self.plan)
 
     def __getitem__(self, step: int) -> list[dict[str, Any]]:
-        views = cache(partial(cut, image_processor=self.processor.image_processor, max_views=self.codec.settings.max_views))
-        sessions = [self.sessions[k] for k in self.plan[step]]
-        mine = share([length(session, self.codec.settings) for session in sessions], self.cards)[self.card]
-        examples = [example for k in mine for example in self._examples(k, sessions[k], views)]
+        cutting = {"image_processor": self.processor.image_processor, "max_views": self.codec.settings.max_views}
+        where, views = cache(partial(outline, **cutting)), cache(partial(cut, **cutting))
+        sequences = [(k, *sequence) for k, number in enumerate(self.plan[step]) for sequence in self._sequences(self.sessions[number], where)]
+        mine = share([cost(len(labels)) for _, _, labels in sequences], self.cards)[self.card]
+        examples = [self._example(*sequences[k], views) for k in mine]
         return [batch([examples[k] for k in part]) for part in split([len(example.ids) for example in examples], self.positions)]
 
-    def _examples(self, number: int, session: Session, views: Views) -> Iterator[Example]:
+    def _sequences(self, session: Session, where: Views) -> list[tuple[tuple[Span, ...], list[int]]]:
         try:
-            for spans, labels in self.write(session, self.folder, self.codec, views):
-                sound = np.concatenate([np.ravel(span.payload) for span in spans if span.part == "audio"])
-                yield Example(number, [token for span in spans for token in span.ids], list(labels), groups(self.codec, spans),
-                              [view for span in spans if span.part == "screen" for view in span.payload],
-                              spectrogram(sound.reshape(-1, SAMPLE_RATE), self.processor))
+            return [(tuple(spans), list(labels)) for spans, labels in self.write(session, self.folder, self.codec, where)]
         except ValueError as error:
             raise ValueError(f"session {session.id}: {error}") from error
+
+    def _example(self, number: int, spans: Sequence[Span], labels: list[int], views: Views) -> Example:
+        sound = np.concatenate([np.ravel(span.payload) for span in spans if span.part == "audio"])
+        return Example(number, [token for span in spans for token in span.ids], labels, groups(self.codec, spans),
+                       [views(picture)[row][place] for span in spans if span.part == "screen" for picture, row, place in span.payload],
+                       spectrogram(sound.reshape(-1, SAMPLE_RATE), self.processor))
 
 
 def sha256(path: Path) -> str:
@@ -189,10 +190,6 @@ def batches(updates: Updates, first: int, workers: int) -> Iterator[list[dict[st
     # Without pin_memory. The driver would give that memory back when training ends, and hold up every program on the machine for a second or two.
     for parts in DataLoader(updates, batch_size=None, sampler=steps, num_workers=min(workers, len(steps))):
         yield [{name: value.cuda() if torch.is_tensor(value) else value for name, value in part.items()} for part in parts]
-
-
-def taken(parts: Sequence[dict[str, Any]]) -> set[int]:
-    return {session for part in parts for session in part["sessions"]}
 
 
 def over_cards(tensor, how: str = "SUM"):
@@ -373,7 +370,7 @@ def options(argv: Sequence[str] | None) -> argparse.Namespace:
     add("--betas", type=float, nargs=2, default=[0.9, 0.99])
     add("--weight-decay", type=float, default=0.0)
     add("--clip", type=float, default=1.0, help="largest norm of the gradient")
-    add("--workers", type=int, default=16, help="processes that read sessions")
+    add("--workers", type=int, default=4, help="processes for each GPU that read sessions")
     add("--log-every", type=int, default=10, help="updates between two lines of the log")
     add("--watch-every", type=int, default=200, help="updates between two looks at the watched sessions")
     add("--checkpoint-minutes", type=float, default=30)
@@ -424,15 +421,15 @@ def main(argv: Sequence[str] | None = None, write: Write = write_session) -> Non
         order = [np.arange(k, min(k + args.sessions, len(watched))) for k in range(0, len(watched), args.sessions)]
         counts, all_right = no_counts(), torch.tensor(0, device="cuda")
         model.llm.eval()
-        for parts in batches(updates(watched, args.watch, order), 0, args.workers):
-            missed = set()
+        for some, parts in zip(order, batches(updates(watched, args.watch, order), 0, args.workers)):
+            wrong = torch.zeros(len(some), device="cuda")
             for part in parts:
                 _, right, added = judge(model.scores(part), part)
                 counts += added
-                missed |= {part["sessions"][row] for row in part["rows"][~right].tolist()}
-            all_right += len(taken(parts) - missed)
+                wrong.index_add_(0, torch.tensor(part["sessions"], device="cuda")[part["rows"]], (~right).float())
+            all_right += (over_cards(wrong) == 0).sum()
         model.llm.train()
-        log({"step": step, "watched": table(over_cards(counts)), "sessions": len(watched), "sessions_all_right": over_cards(all_right).item()})
+        log({"step": step, "watched": table(over_cards(counts)), "sessions": len(watched), "sessions_all_right": all_right.item()})
 
     model.llm.train()
     done, spent = 0, 0.0
@@ -466,7 +463,7 @@ def main(argv: Sequence[str] | None = None, write: Write = write_session) -> Non
             (loss.sum() / tokens).backward()
             counts += added
             positions += part["ids"].numel()
-        sessions += len(taken(parts))
+        sessions += len(learning.plan[step - 1])
         over_cards(model.gradient)
         norm = torch.nn.utils.clip_grad_norm_(model.weights.values(), args.clip, error_if_nonfinite=True)
         optimizer.param_groups[0]["lr"] = rate(step, steps, args.learning_rate, args.warmup, args.floor)
@@ -476,7 +473,7 @@ def main(argv: Sequence[str] | None = None, write: Write = write_session) -> Non
         logged = step % args.log_every == 0 or step == steps
         if logged:
             learned = table(over_cards(counts))
-            sessions, positions = over_cards(torch.tensor([sessions, positions], device="cuda")).tolist()
+            positions = over_cards(torch.tensor(positions, device="cuda")).item()
             memory = over_cards(torch.tensor(torch.cuda.max_memory_reserved(), device="cuda"), "MAX").item()
             seconds = time.monotonic() - since
             log({"step": step, "of": steps, "learned": learned, "learning_rate": optimizer.param_groups[0]["lr"], "gradient_norm": norm.item(),
