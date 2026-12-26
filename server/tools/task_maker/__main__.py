@@ -3,7 +3,7 @@
 import argparse
 from pathlib import Path
 
-from . import contents, keep, make, play, turns
+from . import asks, contents, keep, make, play, recheck, turns
 from .model import Model
 from .tasks import APPS
 
@@ -33,8 +33,29 @@ u.add_argument("--each", type=int, default=12, help="tasks per set of contents")
 u.add_argument("--seed", type=int, default=1)
 u.set_defaults(run=lambda a: turns.make(a.tasks, a.worlds, a.out, a.played, a.each, Model(a.writer), Model(a.reader), a.at_once, a.seed))
 
-for p in (c, t, u):
-    p.add_argument("--writer", required=True, help="unix socket of the server with the model that writes")
+n = commands.add_parser("namesakes", help="copy sets of contents, so that two people in each copy share a name")
+n.add_argument("worlds", type=Path)
+n.add_argument("out", type=Path)
+n.add_argument("--seed", type=int, default=1)
+n.set_defaults(run=lambda a: asks.copies(a.worlds, a.out, a.seed))
+
+q = commands.add_parser("asks", help="write requests that leave something open, with the question, the answer and the same request with nothing left open")
+q.add_argument("worlds", type=Path)
+q.add_argument("out", type=Path)
+q.add_argument("--count", type=int, required=True)
+q.add_argument("--seed", type=int, default=1)
+q.add_argument("--priority", type=int, default=0, help="servers with several users answer lower numbers first")
+q.add_argument("--readers", type=int, default=8, help="how many questions at most the model that checks gets at the same time")
+q.set_defaults(run=lambda a: asks.make(a.worlds, a.out, a.count, Model(a.writer, a.priority), Model(a.reader, a.priority, a.readers), a.at_once, a.seed))
+
+l = commands.add_parser("recheck", help="look once more at finished dialogues, and drop those with something wrong")
+l.add_argument("tasks", type=Path, help="what `asks` wrote")
+l.add_argument("worlds", type=Path)
+l.add_argument("out", type=Path)
+l.set_defaults(run=lambda a: recheck.recheck(a.tasks, a.worlds, a.out, Model(a.writer), Model(a.reader), a.at_once))
+
+for p in (c, t, u, q, l):
+    p.add_argument("--writer", required=True, help="unix socket of the server with the model that writes, or its port and the name of the model, such as 8000/name")
     p.add_argument("--reader", required=True, help="unix socket of the server with the model that checks")
     p.add_argument("--at-once", type=int, default=8)
 t.set_defaults(at_once=64)

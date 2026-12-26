@@ -54,10 +54,11 @@ def attempt(name: str, made: dict[str, Any] | None, earlier: Path | None, args: 
     from sd_server import eventlog
 
     from . import real
+    from .asking import Talker
     from .dead import dead
     from .made import from_elsewhere, harm, late, made_task, misplaced, routes, worded
     from .practice import Practice
-    from .program import Program
+    from .program import Program, spoken
     from .record import record
     from .replay import Replay, moves
 
@@ -93,6 +94,9 @@ def attempt(name: str, made: dict[str, Any] | None, earlier: Path | None, args: 
             practice = partial(Practice, model=model, routes=routes(made, args.worlds), worded=partial(worded, made, args.worlds), allowed=allowed,
                                harmed=lambda obs: bool(harm(made, args.worlds, [obs.state])))
             options |= {"worker": practice, "agent": model.name}
+        elif made and ("asks" in made or "done" in made):
+            done = made.get("done", "")
+            options |= {"worker": partial(Talker, slips=slips, at=args.at, asks=made.get("asks"), done=done), "after": max(options["after"], len(spoken(done)) + 1)}
         else:
             options |= {"worker": partial(Program, slips=slips, at=args.at)}
         task = made_task(made, args.worlds, any_route=bool(earlier) or not model and "ignored" in slips) if made else TASKS[name]
@@ -188,7 +192,7 @@ def starts(args: argparse.Namespace) -> None:
 def turn(folder: Path, args: argparse.Namespace, training: dict[str, dict[str, Any]]):
     from .convert import convert
 
-    return convert(f"{args.name}-{folder.name}", folder, args.clips, args.out, codec(args.tokenizer), training)
+    return convert(f"{args.name}-{folder.name}", folder, args.clips, args.out, codec(args.tokenizer), training, args.own)
 
 
 def convert_all(args: argparse.Namespace) -> None:
@@ -222,7 +226,7 @@ def main() -> None:
     p.add_argument("--most", type=int, default=1, help="how many clicks at most are to go wrong in such a task")
     p.add_argument("--kinds", nargs="+", default=["missed", "ignored"], choices=["missed", "ignored", "wrong", "alike"], help="what can go wrong: the click lands beside its target, never reaches the application, hits another element without doing any harm, or opens something that looks alike, such as the same meeting on another day")
     p.add_argument("--at", default=".+", help="only a click on an element whose whole name matches this can go wrong, such as 'calendar\\..+'")
-    p.add_argument("--astray", type=float, default=0.0, help="share of the runs of --again in LibreOffice that look into one to three wrong menus before the right one, if the teacher used a menu")
+    p.add_argument("--astray", type=float, default=0.0, help="share of the runs of --again in LibreOffice and in settings that look into one to three wrong menus or pages before the right one, if the teacher used one")
     p.add_argument("--dead", type=float, default=0.0, help="share of the runs of --again in real software in which a step brings nothing, one to three times in a row, before another one that works, if there is a place for it")
     p.add_argument("--round", type=int, default=1, help="how many times these tasks have been recorded, this time included. From the second time on, they start on another screen, and all that is left to chance is different")
     p.set_defaults(do=record_all)
@@ -263,6 +267,7 @@ def main() -> None:
     q.add_argument("out", type=Path, help="folder for the list and its files")
     q.add_argument("name", help="name of the list, and the beginning of the names of its sessions")
     q.add_argument("--training", type=Path, help="the list of the tasks made for training. Runs of all other tasks become test sessions")
+    q.add_argument("--own", type=Path, help="what `python -m voices.speak` wrote for the lines of the computer. In some of the sessions in which it speaks, they can be heard in the microphone")
     q.set_defaults(do=convert_all)
 
     for each in (p, q):
