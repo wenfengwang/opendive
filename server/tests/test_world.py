@@ -123,6 +123,9 @@ def test_mail_checkers_and_steps():
     assert t.next_actions(obs({"mail": s}, ["mail.h_archive_m02", "mail.cb_m02", "mail.row_m02"])) == [Click(("mail.h_archive_m02",)), Click(("mail.cb_m02",)), Click(("mail.row_m02",))]
     s["msgs"]["m02"]["f"] = "archive"
     assert t.done(obs({"mail": s}))
+    unread, shown = TASKS["mail_mark_unread_en"], ["mail.h_read_m04", "mail.cb_m04", "mail.tb_unread", "mail.row_m04"]
+    for ticked, ways in ([], ["h_read_m04", "cb_m04", "row_m04"]), (["m04"], ["h_read_m04", "tb_unread", "row_m04"]):
+        assert unread.next_actions(obs({"mail": mail_state(sel=ticked)}, shown)) == [Click((f"mail.{way}",)) for way in ways]
     reply = TASKS["mail_reply_en"]
     sent = mail_state(sent=[{"mode": "reply", "ref": "m03", "to": ["maya.patel@gmail.com"], "subject": "Re: Dinner on Thursday?", "body": "Sounds good, see you Thursday!", "att": []}])
     assert reply.done(obs({"mail": sent})) and not reply.done(obs({"mail": mail_state()}))
