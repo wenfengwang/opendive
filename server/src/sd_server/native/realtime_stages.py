@@ -72,8 +72,8 @@ class Perception(native_stages.PerceptionHooks):
         for append in appends:
             unit, tiles = append.payload.request.metadata[SESSION_METADATA_KEY]["chunk"]["payload"], append.payload.request.params["tiles"]
             unit["rows"] = [count for picture in unit.pop("images") for count in self.tiler.rows(tuple(picture["size"]), tiles)]
-            # In GPU memory they could only go to the other process with the help of the driver. While a large program ends on any card
-            # of the machine, the driver lets everyone else wait, for a second or two.
+            # Passing GPU memory to the other process takes help from the driver, and it lets everyone wait for a second or two while a
+            # large program ends on any card of the machine. So the vectors go through host memory, and the history stays there.
             append.payload.data |= {"input_embeds": append.payload.data["input_embeds"].cpu(), "silence_unit_plan": None}
         return done
 
@@ -135,11 +135,12 @@ class Adapter(ThinkerAdapter):
 
     def prepare_unit(self, identity: SessionIdentity, chunk: Any, payload: Any) -> ARSessionPreparation:
         state, given = self.states[identity], chunk.payload
-        *views, sound = (vectors.to("cuda") for vectors in payload.data["input_embeds"].split(VIEW_POSITIONS))
+        *views, sound = payload.data["input_embeds"].split(VIEW_POSITIONS)
         if len(views) != sum(given["rows"]):
             raise ValueError("the screen could not be read")
         view = iter(views)
-        unit = Unit(sound, tuple(tuple(islice(view, count)) for count in given["rows"]), given["result"] and Result(**given["result"]))
+        # The pictures leave the history first. Without a copy, the sound would keep their memory.
+        unit = Unit(sound.clone(), tuple(tuple(islice(view, count)) for count in given["rows"]), given["result"] and Result(**given["result"]))
         if self.window.sliding_window_mode == "off" and not state.history.fits(unit):
             state.history.shorten()
             if state.second:
