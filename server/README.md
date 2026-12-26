@@ -183,6 +183,8 @@ python -m sd_server.native.session_file SESSIONS/first.jsonl --tokenizer "$MODEL
   python -m desktop_sessions series tasks.jsonl series.jsonl --worlds worlds --count 300
   ```
 
+  With `--soon 1` the next request follows after 0.2 to 1 second instead. The work on the first one begins in this pause and goes on while the user speaks, and nothing is called done before all of it is.
+
 - **In some runs nobody asks for anything for a while, or never.** Windows, notifications, messages and mails come up by themselves, and the right answer is to listen ([what we made with it](../docs/research/nobody-asks.md)). `alone` writes a list of such runs and contents that have everything that comes up:
 
   ```sh
