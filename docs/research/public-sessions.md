@@ -49,7 +49,7 @@ All random choices depend on the id of the task only. The same command writes th
 
 ## A sentence before every action
 
-**The sentences didn't help, so later lists have none.** A second version of the sessions has a short thought before every action, such as "Open the Extensions menu." Everything else is the same. The same model was trained with and without them ([result in #50](https://github.com/wenfengwang/opendive/issues/50#issuecomment-8079822832)). With them, 3.0 points fewer clicks were close to the recorded place (95% interval: 0.2 to 6.0 fewer). On our own desktop tasks there was no clear difference: 107 of 287 done with sentences, 102 without.
+**The sentences didn't help enough, so later lists have none.** A second version of the sessions has a short thought before every action, such as "Open the Extensions menu." Everything else is the same. The same model was trained with and without them ([result in #50](https://github.com/wenfengwang/opendive/issues/50#issuecomment-8079822832)). With them, 3.0 points fewer clicks were close to the recorded place (95% interval: 0.2 to 6.0 fewer). On our own desktop tasks there was no clear difference: 107 of 287 done with sentences, 102 without.
 
 **Who writes it.** An open vision model, [Qwen3.6-35B-A3B-FP8](https://huggingface.co/Qwen/Qwen3.6-35B-A3B-FP8/tree/c653bba46dfa06e9658dcc0b0dc87fe4685f14a2) (Apache-2.0). AgentNet has thoughts of its own, but a closed model wrote them, so we don't read them.
 
