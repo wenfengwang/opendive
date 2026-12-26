@@ -37,7 +37,7 @@ UNDONE = 3
 # LibreOffice does not take these back with its other steps, or takes more than one step to do so. Rows that are deleted and brought back, and a table that is sorted another way, are in our own tests.
 LASTING = ("FreezePanes", "FreezePanesRow", "FreezePanesColumn", "ToggleSheetGrid", "HideSlide", "ShowSlide", "DisplayMasterBackground", "DisplayMasterObjects", "DataDataPilotRun", "DeleteRows", "SortAscending", "SortDescending", "DataSort")
 SORTS = ("SortAscending", "SortDescending", "DataSort")
-# Half of the people who want something to end say the word stop. Most of them make it clear with their first words that something is different.
+# Half of the people who want something to end begin with the word stop, some with other words for it, and the others make it clear only later that something is different.
 STOP = 0.5
 EARLY = 0.7
 STOP_WORD = {"en": r"\bstop\b", "zh": "停"}
@@ -240,7 +240,8 @@ def heard(task: Row, line: Row, old: list[Row], known: Row, front: str, said: st
         return f"somebody who hears it takes it for something else ({got['means']})"
     if kind in STOPPING:
         done, everything = {n for n, u in enumerate(some, 1) if u[-1] < line["when"]["done"]}, {*range(1, len(some) + 1)}
-        off = everything if means == "off" or means == "instead" and not got["numbers"] else {*got["numbers"]} if means not in ("nothing", "more") else set()
+        off = everything if means == "off" or not got["numbers"] and (means == "instead" or len(some) == 1) else {*got["numbers"]}
+        off = off if means not in ("nothing", "more") else set()
         off -= done if got["finished"] == "kept" else set()
         if off != {n for n, u in enumerate(some, 1) if u[0] in line["off"]}:
             return f"it is not clear what is off (understood: {got['means']}, {sorted(off)})"
@@ -259,8 +260,8 @@ def opening(kind: str, how: str, lang: str, words: dict[str, list[str]], rng: ra
     if kind not in STOPPING:
         some = words["more"] if kind == "add" else words["off"] if how == "aside" else []
         return (rng.choice(some) if some and rng.random() < (0.6 if kind == "add" else 0.3) else ""), None
-    stop = rng.random() < STOP
-    return (rng.choice(words["stop" if stop else "off"]) if rng.random() < EARLY else ""), stop
+    how = rng.random()
+    return (rng.choice(words["stop" if how < STOP else "off"]) if how < EARLY else ""), how < STOP
 
 
 def say(task: Row, line: Row, picker: Picker, writer: Model, reader: Model, words: dict[str, list[str]], rng: random.Random) -> Row:
@@ -292,7 +293,8 @@ def say(task: Row, line: Row, picker: Picker, writer: Model, reader: Model, word
         prompt = TURN["say"].format(job=known["me"]["job"] or "an office worker", request=task["request"], far=far(task, line, listing), what=what, rules="".join(f"{r}\n" for r in dict.fromkeys([*rules, *again])), style=style)
         said = ask(writer, TURN["write"].format(language=LANGUAGES[lang]), prompt, record(request=text(300, 1)), 0.9, rng.randrange(1 << 30))["request"]
         said = re.sub("[“”\"]", "", said).strip()
-        if why := unsaid(said, lang, kind, first, stop, typed) or unspoken(known, contents, [w for w in (first, *map(str, typed)) if w], said) or (part and (unnamed(part, known, said) or slip(part | {"what": "a line"}, known, said) if kind != "correct" else "")) or heard(task, line, old, known, front, said, reader, picker):
+        # A model that has something to mend often forgets with which words it had to begin.
+        if why := unsaid(said, lang, kind, first if n < 2 else "", bool(first), stop, typed) or unspoken(known, contents, [w for w in (first, *map(str, typed)) if w], said) or (part and (unnamed(part, known, said) or slip(part | {"what": "a line"}, known, said) if kind != "correct" else "")) or heard(task, line, old, known, front, said, reader, picker):
             problems.append(why)
             seen.append(f"{said} -> {why}")
             continue
@@ -300,15 +302,15 @@ def say(task: Row, line: Row, picker: Picker, writer: Model, reader: Model, word
     raise Bad("nobody understands it:" + "".join(f"\n        {x}" for x in seen))
 
 
-def unsaid(said: str, lang: str, kind: str, first: str, stop: bool | None, typed: list[Any]) -> str:
+def unsaid(said: str, lang: str, kind: str, first: str, early: bool, stop: bool | None, typed: list[Any]) -> str:
     """What is wrong with the words themselves, or nothing."""
     size = len(re.findall(r"[\u4e00-\u9fff]|[^\W_\u4e00-\u9fff]+", said))
     if size > LONGEST[lang]:
         return "far too long for somebody who breaks in"
     if first and not norm(said).startswith(norm(first)[:2] if lang == "zh" else norm(first.split()[0])):
         return f"the first words are not “{first}”"
-    if not first and kind in STOPPING and re.match(EARLY_WORDS[lang], said, re.IGNORECASE):
-        return "the first words tell already that something is off"
+    if not first and kind in STOPPING and bool(re.match(EARLY_WORDS[lang], said, re.IGNORECASE)) != early:
+        return "the first words do not tell that something is off" if early else "the first words tell already that something is off"
     if stop is not None and bool(re.search(STOP_WORD[lang], said, re.IGNORECASE)) != stop:
         return f"the word {'stop' if lang == 'en' else '停'} {'is missing' if stop else 'occurs'}"
     missing = [str(t) for t in typed if norm(str(t)) not in norm(said)]

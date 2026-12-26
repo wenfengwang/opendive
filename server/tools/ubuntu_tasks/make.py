@@ -1304,6 +1304,16 @@ def say(task: Row, known: Row, writer: Model, reader: Model, rng: random.Random,
     raise Bad("nobody understands it:" + "".join(f"\n        {x}" for x in seen))
 
 
+def senseless(task: Row, known: Row, *models: Model) -> str:
+    """Why nobody would want this with such files, if all of the models think so."""
+    prompt = SAY["sense"]["ask"].format(contents=computer(known, task), request=task["request"], notes=notes(task))
+    for model in models:
+        answer = ask(model, SAY["sense"]["judge"], prompt, record(reason=text(200), sense={"enum": ["yes", "strange", "no"]}), 0.0, 1)
+        if answer["sense"] != "no":
+            return ""
+    return answer["reason"]
+
+
 def pick(picker: Picker, count: int, seed: int, what: tuple[str, ...] = ()) -> tuple[list[Row], Counter]:
     """Tasks for one person, with as many of every length as SHARES says, and why others were given up. With `what`, only tasks of these KINDS, in turn."""
     rng, out, given_up = picker.rng, [], Counter()
@@ -1341,7 +1351,10 @@ def tasks(folder: Path, office: Office, writer: Model, reader: Model, count: int
     def one(task: Row) -> Row | str:
         known = picker.known | {"trash": task["start"].get("trash", [])}
         try:
-            return task | say(task, known, writer, reader, random.Random(task["id"]), lambda change, formula: picker.right_formula(task, change, formula))
+            said = task | say(task, known, writer, reader, random.Random(task["id"]), lambda change, formula: picker.right_formula(task, change, formula))
+            if why := senseless(said, known, reader, writer):
+                raise Bad(f"nobody would want it: {why}")
+            return said
         except Bad as problem:
             return f"{task['id']} {', '.join(task['functions'])}: {problem}"
 

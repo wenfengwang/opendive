@@ -487,6 +487,14 @@ def test_a_request_is_written_again_until_the_reading_model_understands_just_wha
         assert make.misread(p.known, task, answer, lambda *_: True), answer
 
 
+def test_a_task_is_given_up_if_both_models_find_no_sense_in_it(person):
+    p = picker(person)
+    task = picked(p, 1)[0] | {"request": "show the years as money"}
+    no, strange = {"reason": "years are no money", "sense": "no"}, {"reason": "hm", "sense": "strange"}
+    assert make.senseless(task, p.known, Says(no), Says(no)) == "years are no money"
+    assert not make.senseless(task, p.known, Says(strange), Says(no)) and not make.senseless(task, p.known, Says(no), Says(strange))
+
+
 def turned(p, count=60):
     """Lines of every kind, each with its task."""
     rows = [t | {"request": "the first request"} for t in picked(p, 260) if all(make.about(t, c)[0] in functions.APPS.values() for c in t["changes"])]
@@ -547,7 +555,8 @@ def test_a_line_has_to_be_understood_as_it_was_meant(person):
 
 
 def test_the_first_words_of_a_line_and_the_word_stop_are_there_or_not():
-    unsaid = lambda said, lang="en", kind="drop", first="", stop=None: turns.unsaid(said, lang, kind, first, stop, [])
+    unsaid = lambda said, lang="en", kind="drop", first="", early=False, stop=None: turns.unsaid(said, lang, kind, first, early, stop, [])
+    assert not unsaid("Never mind the last row", early=True) and unsaid("The last row can stay as it is", early=True) and not unsaid("不用改最后一行了", "zh", early=True)
     assert not unsaid("Hold on, not the last row", first="Hold on") and unsaid("Not the last row", first="Hold on") and unsaid("wait, not the last row") and not unsaid("The last row can stay as it is, stop there", stop=True)
     assert unsaid("The last row can stay as it is", stop=True) and unsaid("The last row, stop", stop=False) and unsaid("等一下，最后一行不用了", "zh") and not unsaid("最后一行其实不用改了", "zh", stop=False) and unsaid("a " * 40)
     assert not unsaid("wait, is that the postman", kind="nothing")

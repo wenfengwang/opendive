@@ -111,6 +111,24 @@ xlsx = "The spreadsheet program"
 docx = "The word processor"
 pptx = "The presentation program"
 
+# Whether anybody would want this. A task is only given up if both models say no.
+
+[sense]
+judge = "You know how people work with their files. You judge whether somebody who has these files on the computer could really want what is asked for."
+ask = """{contents}
+
+Somebody says to this computer:
+"{request}"
+
+What this changes:
+{notes}
+
+Does this make sense for somebody who works with this file?
+- yes = people do this with such a file, or could easily want it
+- strange = hardly anybody would want it, but there could be a reason
+- no = it makes no sense with what stands there, such as numbers that are not money shown as money, telephone numbers or dates that are added up, a word that does not belong into this column, or a comparison that says nothing
+Give the reason in a few words first."""
+
 # What people say while the computer is still at it.
 
 [turn]
