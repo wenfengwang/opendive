@@ -59,6 +59,9 @@ HALT = {"en": r"\W*(\w+\W+){0,1}(stop|no|wait|hold on|never mind|sorry|cancel|fo
 AGAIN = {"en": r"\b(start(ing)? (it )?(all )?(over|again)|from scratch|redo|(do|doing|try|run)\b.{0,20}\bagain)\b", "zh": r"重来|重新(开始|来|做)|重做|从头|再[来做]一[遍次]"}
 BACK = {"en": r"\b(undo|revert|restore|(put|change|take|switch)\b.{0,40}\bback)\b", "zh": r"撤|恢复|还原|[改退变]回"}
 KEEP = {"en": r"\b(don't|do not|no need to|never)\b[^.,;]{0,12}\b(restore|undo|revert|(bring|put)\b.{0,24}\bback)\b", "zh": r"(别|不要|不用|无需|不必)[^，。；]{0,4}(恢复|撤|还原|[改放]回)"}
+# What tells at all that something wanted before is off, and what sounds as if it were all right.
+OFF = {"en": r"\b(stop|no|not|wait|hold|never|sorry|actually|cancel|forget|scratch|\w+n't|leave|skip|drop|instead|undo|revert|restore|back|rather|wrong|mistaken?|meant|changed my mind|ignore)\b", "zh": r"[停不错撤]|(?<![特分性类级区])别|算了|取消|恢复|还原|[改变]回|而是|作废|慢着|打住"}
+FINE = {"en": r"\b(is|are|looks?) (just )?(fine|good|okay|ok|perfect|great)\b", "zh": r"[挺很]好|就好|没问题|可以了"}
 USUAL = {"en": r"\b(normal|default|usual|standard)\b", "zh": "正常|默认|平常|标准"}
 LONGEST = {"en": 34, "zh": 60}
 # Whoever wants something else instead has more to say.
@@ -444,6 +447,11 @@ def puts_back(a: Row, line: Row, old: list[Row], new: list[Row], known: Row) -> 
     return any(a["change"] in (called(way), called(BACK_WITH.get(way, way))) and path in names(paths[i]) for i, way in ways.items()) and not any(called(c["function"]) == a["change"] and path in names(files.meant(c["place"])) for c in new)
 
 
+def spot(c: Row) -> tuple[Any, Any]:
+    """Where a change is made, whatever is changed there."""
+    return c["file"], c["place"].get("at") or c["place"].get("path") or c["function"]
+
+
 def becomes(task: Row, line: Row, old: list[Row], known: Row, front: str | None, said: str, *models: Model) -> str:
     """What one of the models understands in another way when it is asked about every single thing: whether it holds, and whether what is finished has to be taken back."""
     some, listing, done = units(task), notes(task).split("\n"), line["when"]["done"]
@@ -455,12 +463,14 @@ def becomes(task: Row, line: Row, old: list[Row], known: Row, front: str | None,
     def right(u: list[int]) -> set[str]:
         if u[0] not in line["off"]:
             return {"stays", "wanted"}
-        return {"back"} if u[0] in line["undo"] and line["kind"] != "correct" else {"back", "off"}
+        # Something else about the same place may be heard as the same wish in another way.
+        other = {"other"} if line["kind"] == "correct" or any(spot(c) == spot(old[u[0]]) for c in come(old, line)) else set()
+        return other | ({"back"} if u[0] in line["undo"] and line["kind"] != "correct" else {"back", "off"})
 
     for model in models:
         got = ask(model, SAY["reader"], prompt, form, 0.0, 1, HEARD)
         for n, u in enumerate(some, 1):
-            if got[f"thing_{n}"] not in right(u) | ({"other"} if u[0] in line["off"] and line["kind"] in ("correct", "switch") else set()):
+            if got[f"thing_{n}"] not in right(u):
                 return f"it is not clear what becomes of this: {listing[n - 1].removeprefix('- ')} (understood: {got[f'thing_{n}']})"
     return ""
 
@@ -555,6 +565,10 @@ def unsaid(said: str, lang: str, line: Row, first: str, early: bool | None, stop
         return "it sounds as if everything had to be done once more"
     if kind in STOPPING and not line["undo"] and not (line["when"]["into"] and line["when"]["done"] in line["off"]) and re.search(BACK[lang], said, re.IGNORECASE):
         return "it speaks of something that has to be taken back, and nothing has"
+    if kind == "switch" and not re.search(OFF[lang], said, re.IGNORECASE):
+        return "it sounds like one thing more, and nothing tells that something is off"
+    if kind == "cancel" and re.search(FINE[lang], said, re.IGNORECASE):
+        return "it sounds as if this were all right as it is"
     if line["undo"] and re.search(KEEP[lang], said, re.IGNORECASE):
         return "it says that something is not to be put back"
     if any(c["value"] != switches.BY_ID["settings", c["function"]].default for c in line.get("back", ())) and re.search(USUAL[lang], said, re.IGNORECASE):

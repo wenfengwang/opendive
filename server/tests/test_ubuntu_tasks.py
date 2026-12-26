@@ -883,7 +883,10 @@ def test_what_becomes_of_every_single_thing_has_to_be_clear(person):
     for kind in turns.STOPPING:
         task, line = of(lambda x, kind=kind: x["kind"] == kind and x["undo"])
         assert not states(task, line, "off", "back") and "what becomes of this" in states(task, line, "off", "stays") and "unclear" in states(task, line, "off", "unclear"), kind
-        assert bool(states(task, line, "off", "off")) == (kind != "correct") and bool(states(task, line, "off", "other")) == (kind in ("cancel", "drop")), kind
+        old = turns.full(task)
+        new = [turns.spot(c) for c in turns.come(old, line)]
+        same = all(turns.spot(old[i]) in new for i in line["undo"])
+        assert bool(states(task, line, "off", "off")) == (kind != "correct") and bool(states(task, line, "off", "other")) == (kind != "correct" and not same), kind
     task, line = of(lambda x: x["kind"] == "drop" and x["how"] == "rest")
     assert not states(task, line, "off", "back") and not states(task, line, "back", "back") and states(task, line, "wanted", "back") and states(task, line, "other", "back")
     task, line = of(lambda x: x["kind"] == "add")
@@ -949,6 +952,9 @@ def test_the_first_words_of_a_line_and_the_word_stop_are_there_or_not():
     back = "Never mind, put the row back"
     assert not unsaid(back, early=True) and unsaid(back, early=True, undo=()) and unsaid(back, early=True, when=(0, False), undo=()) and not unsaid(back, early=True, when=(0, True), undo=()) and unsaid("算了，都改回去", "zh", early=True, when=(0, False), undo=())
     assert unsaid("Wait, don't restore it, rename it instead", early=True) and not unsaid("Don't throw it away, put it back", early=True) and unsaid("算了，别恢复了，改个名字", "zh", early=True)
+    more = lambda said, lang="en", kind="switch": unsaid(said, lang, kind, early=None, undo=())
+    assert more("Rename the budget to plans") and more("把预算改名为计划", "zh") and not more("Rename the budget to plans instead") and not more("把预算改名为计划吧，刚才那个不用了", "zh") and not more("Rename the budget to plans", kind="correct")
+    assert more("Never mind, large text is fine", kind="cancel") and more("算了，字大一点挺好", "zh", "cancel") and not more("Never mind the large text", kind="cancel")
     was = lambda said, option: turns.unsaid(said, "en", {"kind": "drop", "how": "back", "off": [0], "undo": [0], "when": {"done": 1, "into": False}, "back": [{"function": "Appearance: Style", "value": option}]}, "", None, None, [], "")
     assert was("set it back to normal", "Dark") and not was("set it back to normal", "Light") and not was("undo that", "Dark")
     assert unsaid("Forget it, let's start over", early=True) and unsaid("Never mind, just do it all again", early=True) and unsaid("算了，重新来", "zh", early=True) and not unsaid("好，就这样", "zh", "nothing", how="yes")
