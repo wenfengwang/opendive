@@ -117,8 +117,8 @@ def test_agentnet_tasks_that_are_left_out():
     fine = [step(click())]
     assert rules.agentnet_task(recorded("a", fine), 0.69, 0.19) is None
     assert "meaning" in rules.agentnet_task(recorded("a", fine), 0.7, 0) and "rare words" in rules.agentnet_task(recorded("a", fine), 0, 0.2)
-    assert "period" in rules.agentnet_task(recorded("20241217000000_x", fine, system="Windows"), 0, 0)
-    assert rules.agentnet_task(recorded("20241216235959_x", fine, system="Windows"), 0, 0) is None
+    assert "period" in rules.agentnet_task(recorded("20241216000000_x", fine, system="Windows"), 0, 0)
+    assert rules.agentnet_task(recorded("20241215235959_x", fine, system="Windows"), 0, 0) is None
     assert "note" in rules.agentnet_task(recorded("a", fine, complaint=True), 0, 0)
     assert "edge" in rules.agentnet_task(recorded("a", [step(click(1.0, 0.3)), *fine * 4]), 0, 0)
     assert rules.agentnet_task(recorded("a", [step(click(1.0, 0.3)), *fine * 5]), 0, 0) is None
