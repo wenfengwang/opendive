@@ -110,6 +110,7 @@ AROUND = {"zh": (r"[”’\"，, ]*的?(那|这|所在)?的?[一整]?(行|段|�
           "en": (r"\W*(sentence|line|paragraph|section|part|bullet|point)\b", r"\b(sentences?|lines?|paragraphs?|sections?|bullets?|points?|part|bit|passage|text|one)\s+(\w+\s+){0,3}(about|where|mention\w*|regarding|contain\w*|talk\w*|saying|says|starting|reading)\b[^.,;]*$", r"")}
 # What people call a window that is in the way.
 IN_THE_WAY = r"\b(dialog|window|box|pop-?up|close|dismiss)\b|窗口|对话框|弹|关掉|关闭|关上"
+A_DIALOG = r"对话框|弹窗|\bdialog(ue)?s?\b|\bpop-?ups?\b"
 # What people call a place that has no name of its own.
 WIDE = {
     "the whole document": ("whole document", "entire document", "all the text", "all text", "全文", "整篇", "整个文", "全部文字", "所有文字", "通篇"),
@@ -1485,6 +1486,8 @@ def slip(task: Row, known: Row, said: str) -> str:
         return f"the name of the file is cut off at its end, and “{part}” is no word"
     if re.search(r"语气|口语|随口|\bcasual|\btone\b", said):
         return "it says how it is meant to sound"
+    if task.get("app") not in SWITCHED and (m := re.search(A_DIALOG, said, re.IGNORECASE)) and not task.get("start", {}).get("keys") and m[0].casefold() not in json.dumps(known, ensure_ascii=False).casefold():
+        return f"it speaks of a window that is not there: {m[0]}"
     if re.search(r"标题栏|\btitle bar\b", said, re.IGNORECASE):
         return "the bar at the top of the window is called that, and not a title in the document or on a slide"
     if any(c["function"].startswith("view.move-to-trash") for c in task["changes"]) and "win.empty-trash" not in task["functions"] and re.search(r"清空|倒空|\bempt(y|ied|ying) (out )?(the |my |your )?(trash|bin|rubbish|recycle)", said, re.IGNORECASE):

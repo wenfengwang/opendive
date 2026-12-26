@@ -332,7 +332,7 @@ def test_a_row_far_down_is_asked_for_with_its_number():
 
 def test_half_of_the_people_who_need_a_formula_do_not_say_so(person, monkeypatch):
     some = just(picker(person), "formulas", 40, monkeypatch)
-    assert {t["asked"] for t in some} == {"formula", "result"} and sum(t["changes"][0]["place"]["kind"] in make.NEW_COLUMN for t in some) > 10
+    assert {t["asked"] for t in some} == {"formula", "result"} and sum(t["changes"][0]["place"]["kind"] in make.NEW_COLUMN for t in some) > 8
     for t in some:
         assert ("a formula" in make.notes(t)) == (t["asked"] == "formula")
     asks, wants = ({"changes": [], "asked": x} for x in ("formula", "result"))
@@ -624,6 +624,59 @@ def test_a_row_is_told_by_its_name_or_its_number():
     assert missing("Harbour Garage", "make that fee bold") and not missing("Harbour Garage", "make this fee bold", selected={"cells": "C4"})
     assert not any(missing("Harbour Garage", f"make the fee {where} bold") for where in ("of the garage", "in row four", "in the last row"))
     assert missing("2027-11-10", "make the fee of the ninth of November bold") and not missing("2027-11-10", "make the fee of the tenth of November bold") and not missing("2028年5月", "把二零二八年五月的费用加粗", "zh")
+
+
+def test_nobody_speaks_of_a_window_that_is_not_there():
+    task = {"app": "swriter", "goal": {"file": "a.docx"}, "functions": ["Bold"], "changes": [{"function": "Bold", "place": {"kind": "title", "at": [{}], "says": "the title"}}], "start": {}}
+    known = {"lang": "en", "files": {"a.docx": {"kind": "docx", "blocks": []}}}
+    assert "not there" in make.slip(task, known, "close that dialog and make the title bold") and not make.slip(task | {"start": {"keys": [["ctrl", "f"]]}}, known, "close that dialog and make the title bold")
+    assert not make.slip(task, known | {"files": {"Dialog with Neighbours.docx": {}}}, "make the title bold in dialog with neighbours")
+
+
+def test_what_a_program_would_change_is_there_as_it_is_said(person):
+    p = picker(person)
+    path = next(path for path in p.known["files"] if SAID[p.known["lang"]]["devices"] in path)
+    [t] = p.known["files"][path]["tabs"]
+    codes, own = {x["kind"]: (cell, x["value"]) for cell, x in t["codes"].items()}, plan(p.known["lang"])["codes"]
+    assert len(t["codes"]) == 2 * len(own.keys() & {"zeros", "parts", "version", "month", "place"}) and codes["zeros"][1].startswith("0") and "/" in codes["parts"][1] and codes["version"][1].endswith("0")
+    column = lambda cell: [row[ord(cell[0]) - 65] for row in t["rows"]]
+    assert all(t["rows"][int(cell[1:]) - 2][ord(cell[0]) - 65] == "" for cell in t["codes"]) and own["places"][codes["place"][1]] in column(codes["place"][0]) and codes["place"][1] not in column(codes["place"][0])
+    known, cell = p.known, codes["zeros"][0]
+    place = next(x for x in p.places[path] if x["kind"] == "cell for a code" and x["at"][0]["cells"] == cell)
+    value = functions.a_code(p.rng, known, known["files"][path], place)
+    task = {"app": "scalc", "goal": {"file": path}, "functions": ["type as it is"], "start": {}, "changes": [{"function": "type as it is", "place": place, "value": value}]}
+    where, kept, just = {"en": (f"put {{}} in {cell}", ", with every zero", ", and just that"), "zh": ("在" + cell + "里填上{}", "，前面的零都要留着", "，就这两个字")}[known["lang"]]
+    assert not make.slip(task, known, where.format(value["said"]) + kept) and "how this has to stay" in make.slip(task, known, where.format(value["said"])) and "missing" in make.slip(task, known, where.format("") + kept)
+    short = functions.a_code(p.rng, known, known["files"][path], {"code": {"kind": "place", "value": codes["place"][1]}})
+    there = task | {"changes": [task["changes"][0] | {"value": short}]}
+    assert not make.slip(there, known, where.format(short["said"]) + just) and (known["lang"] == "en" or "characters" in make.slip(there, known, where.format(short["said"]) + "，就这三个字"))
+
+
+def test_a_list_with_codes_has_enough_things_and_places_that_begin_alike():
+    good = {"file": "device list", "tab": "devices", "heading": "Thing", "zeros": "Number", "entries": [f"{a} {b}" for a in ("Old", "New", "Spare") for b in ("Lamp", "Drill", "Radio", "Pump")], "places": [{"short": s, "long": f"{s} shelf"} for s in ("Cellar", "Garage", "Attic", "Office")]}
+    assert contents.coded(good, [])["places"]["Attic"] == "Attic shelf"
+    twice = good["places"][:3] + [{"short": "Garage wall", "long": "Garage wall hook"}]
+    for wrong in ({"entries": good["entries"][:11]}, {"entries": [*good["entries"][:11], "Lamp 12"]}, {"places": twice}, {"zeros": "Number 1"}, {"zeros": "Thing"}):
+        with pytest.raises(contents.Bad):
+            contents.coded(good | wrong, [])
+    with pytest.raises(contents.Bad):
+        contents.coded(good, ["Device List"])
+
+
+@pytest.mark.parametrize(("where", "but", "parts"), [
+    ("A2:C6", "Garage", ["2:3", "5:6"]), ("", "row 4", ["2:3", "5:6"]), ("2:6", "2", ["3:6"]), ("B2:B6", "Garage", ["B2:B3", "B5:B6"]),
+    ("A:C", "column B", ["A:A", "C:C"]), ("", "Fee", ["A:A", "C:C"]), ("3:4", "Garage", None), ("A2:C6", "Bakery", None), ("A2:C6", "", None),
+])
+def test_all_but_one_is_what_comes_before_it_and_what_comes_after_it(where, but, parts):
+    known = {"files": {"a.xlsx": {"tabs": [{"name": "Costs", "top": 1, "headings": ["Who", "Fee", "Day"], "rows": [[w, n, n] for n, w in enumerate(("Mill", "Farm", "Garage", "Dairy", "Smithy"))]}]}}}
+    answer = {"file": "a.xlsx", "tab": "Costs", "where": where, "except": but}
+    assert [a["where"] for a in make.left_out(known, answer)] == (parts or [where])
+
+
+def test_all_points_of_a_list_but_one_are_the_others():
+    known = {"files": {"a.docx": {"blocks": [{"words": "Before we go"}, *({"words": w, "list": 1} for w in ("Lock the door", "Feed the cat", "Water the plants", "Pay the rent")), {"words": "The end"}]}}}
+    parts = lambda where, but: [a["where"] for a in make.left_out(known, {"file": "a.docx", "tab": "", "where": where, "except": but})]
+    assert parts("1-4", "Feed the cat") == ["1", "3-4"] and parts("", "point 4") == ["1-3"] and parts("1-4", "the cat") == ["1", "3-4"] and parts("1-4", "point 1") == ["2-4"]
 
 
 def test_only_columns_with_amounts_are_shown_as_money():

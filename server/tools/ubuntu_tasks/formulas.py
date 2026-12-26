@@ -17,11 +17,11 @@ MIDDLE = {"en": ("Normal", "Moderate", "Average", "Standard", "Typical"), "zh": 
 # The headings of numbers that count nothing.
 NAMES = re.compile(r"\b(date|year|extension|ext|phone|id|code|zip)\b|\b(number|no)\.?$|日期|年份|年度|编号|电话|分机|号码|工号|单号|页码|邮编", re.IGNORECASE)
 HEADINGS = {
-    "en": {"RANK": ("Rank", "Position", "Place"), "ROUND": ("Round", "Whole"), "LEFT": ("Prefix",), "join": ("Full", "Text"), "MONTH": ("Month",), "YEAR": ("Year",),
+    "en": {"RANK": ("Rank", "Position", "Place"), "ROUND": ("Round", "Whole"), "LEFT": ("Prefix", "Name Start", "Name Prefix"), "join": ("Full", "Text"), "MONTH": ("Month",), "YEAR": ("Year",),
            "difference": ("Difference", "Delta", "Gap"), "growth": ("Growth", "Increase", "Rise"), "running total": ("Cumulative", "Total"),
            "row sum": ("Total", "Sum", "Grand Total", "Total Amount", "Row Total"), "row average": ("Average", "Mean", "Row Mean", "Average Value"), "row largest": ("Highest", "Peak", "Top Value", "Maximum"),
            "plus percent": ("Increased", "Adjusted", "Final Price"), "minus percent": ("Reduced", "After Discount", "Net Price"), "days later": ("Due Date", "End Date", "Deadline", "Completion")},
-    "zh": {"RANK": ("排名", "排位", "次序"), "ROUND": ("取整", "整数", "取整值"), "LEFT": ("前缀",), "join": ("合并", "组合", "拼接"), "MONTH": ("月份",), "YEAR": ("年份", "年度"),
+    "zh": {"RANK": ("排名", "排位", "次序"), "ROUND": ("取整", "整数", "取整值"), "LEFT": ("前缀", "名字前两位", "名称缩写"), "join": ("合并", "组合", "拼接"), "MONTH": ("月份",), "YEAR": ("年份", "年度"),
            "difference": ("差额", "差值", "相差"), "growth": ("增长率", "增幅"), "running total": ("累计", "累计值"),
            "row sum": ("行合计", "数据总计"), "row average": ("行均值", "平均数值", "均值统计"), "row largest": ("行最大值", "最高数值"),
            "plus percent": ("增长后值", "调整后价"), "minus percent": ("折后价", "优惠后", "降价后"), "days later": ("到期日", "截止日期", "后续日期")},
@@ -323,7 +323,7 @@ def of_one(name: str) -> Any:
         formula, words = {
             "RANK": (f"=RANK({cell},{span(t, c, '$')})", f"the rank of its “{head}” among all numbers of this column, where the largest one is number 1"),
             "ROUND": (f"=ROUND({cell},0)", f"its “{head}” rounded to a whole number"),
-            "LEFT": (f"=LEFT({cell},{n})", f"the first {n} letters of what stands under “{head}”"),
+            "LEFT": (f"=LEFT({cell},{n})", f"the first {n} {'letters' if known['lang'] == 'en' else 'characters'} of what stands under “{head}”"),
             "join": (f'=A{t["top"] + 1}&" "&{cell}', f"what stands under “{t['headings'][0]}” and then what stands under “{head}”, with a space between them"),
             "MONTH": (f"=MONTH({cell})", f"the month of the date under “{head}”, as a number"), "YEAR": (f"=YEAR({cell})", f"the year of the date under “{head}”"),
         }[name]
