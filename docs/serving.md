@@ -37,7 +37,9 @@ engine.stop()
 
 `Service` holds the model, and each `Engine` on it is one session. For [several sessions at once](#several-sessions-at-once), make a `Service` with `sessions=2` or more and use each engine in a thread of its own.
 
-The model always writes its first choice. For letting it practice, `Engine(service, Sampling(temperature=0.7))` draws at random what it does, when, and what it says or types. Each session goes differently then. Points on the screen are still the first choice, because a neighbouring digit can miss the target. Never use this for a score. `python -m native_eval model --realtime --temperature 0.7` does the same for [tasks on desktops](../server/README.md#tasks-for-a-trained-model).
+The model always writes its first choice. For letting it practice, `Engine(service, Sampling())` draws at random what it does, when, and what it says or types. Points on the screen are still the first choice, because a neighbouring digit can miss the target. Never use this for a score. `python -m native_eval model --realtime --temperature 1` does the same for [tasks on desktops](../server/README.md#tasks-for-a-trained-model).
+
+A trained model is quite sure of what it does, so a low temperature changes little. In 40 recorded tasks, a temperature of 1 changes 9% of the seconds and 68% of the tasks. With 0.7, and only the most likely 80% instead of 95%, it is 4% and 42%.
 
 ## What it does
 
