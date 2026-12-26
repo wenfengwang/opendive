@@ -41,13 +41,15 @@ def test_a_task_is_asked_for_in_every_language_that_has_a_request(tmp_path, monk
 
 
 def test_downloads_come_from_the_copy(tmp_path, monkeypatch):
-    monkeypatch.setitem(examiner.COPIES, examiner.HUB, tmp_path)
+    here = f"{examiner.HUB}/main/"
+    monkeypatch.setitem(examiner.COPIES, here, tmp_path)
     (tmp_path / "libreoffice_calc").mkdir()
     (tmp_path / "libreoffice_calc" / "a b.xlsx").write_bytes(b"cells")
-    found = examiner.get(examiner.HUB + "libreoffice_calc/a%20b.xlsx", stream=True)
-    found.raise_for_status()
-    assert b"".join(found.iter_content(2)) == b"cells"
-    assert examiner.get(examiner.HUB + "libreoffice_calc/c.xlsx").status_code == 404
+    for ending in ("", "?download=true"):
+        found = examiner.get(f"{here}libreoffice_calc/a%20b.xlsx{ending}", stream=True)
+        found.raise_for_status()
+        assert b"".join(found.iter_content(2)) == b"cells"
+    assert examiner.get(f"{here}libreoffice_calc/c.xlsx").status_code == 404
     assert examiner.get("http://127.0.0.1:5000/platform", online=lambda url: url) == "http://127.0.0.1:5000/platform"
 
 
@@ -78,6 +80,20 @@ def test_the_document_has_the_keyboard_when_it_is_saved():
         assert examiner.focused(python(save)) == python(f"pyautogui.hotkey('ctrl', 'f6'); {save}")
     other = python("pyautogui.hotkey('ctrl', 'alt', 't');")
     assert examiner.focused(other) == other
+
+
+def test_the_user_does_what_osworld_does_as_the_administrator():
+    def steps(command):
+        return [{"type": "execute", "parameters": {"command": command, "shell": True}}, {"type": "sleep", "parameters": {"seconds": 0.5}}]
+
+    sudo = "echo {CLIENT_PASSWORD} | sudo -S"
+    for theirs, ours in (
+            (f"{sudo} apt update && {sudo} apt install -y jq", "true && true"),
+            (f"{sudo} apt-get install -y sysstat", "true"),
+            (f"{sudo} chmod 777 /home/user/a && ls", "chmod 777 /home/user/a && ls"),
+            (["bash", "-c", f"{sudo} mkdir -p /home/user/b"], ["bash", "-c", "mkdir -p /home/user/b"]),
+            ("echo 'sudo' > /home/user/c", "echo 'sudo' > /home/user/c")):
+        assert examiner.without_administrator(steps(theirs)) == steps(ours)
 
 
 @container

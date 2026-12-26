@@ -16,10 +16,12 @@ from urllib.parse import unquote
 import requests
 
 CODE, CACHE = Path("/osworld"), "/tmp/cache"
-HUB = "https://huggingface.co/datasets/xlangai/ubuntu_osworld_file_cache/resolve/main/"
+HUB = "https://huggingface.co/datasets/xlangai/ubuntu_osworld_file_cache/resolve"
 INSIDE_CODE = f"{CODE.as_uri()}/"
-COPIES = {HUB: Path("/files"), INSIDE_CODE: CODE}
-SERVER_SECONDS = 30.0
+COPIES = {f"{HUB}/main/": Path("/files"), f"{HUB}/e28460ae734cb1b33901d232cef8747c20ccd677/": Path("/files"), INSIDE_CODE: CODE}
+WINDOWS = {"Google Chrome": "Chromium", "Visual Studio Code": "VSCodium"}
+WITHOUT_WINDOW = ("pkill", "socat")
+SERVER_SECONDS = WINDOW_SECONDS = 30.0
 LIMIT_SECONDS = 300
 
 
@@ -31,7 +33,7 @@ def get(url: str, *args: Any, online=requests.get, **options: Any) -> requests.R
     """Answers from the copies where OSWorld would download a file."""
     for start, folder in COPIES.items():
         if url.startswith(start):
-            file = folder / unquote(url.removeprefix(start))
+            file = folder / unquote(url.removeprefix(start).split("?")[0])
             response = requests.Response()
             response.url, response.status_code = url, 200 if file.is_file() else 404
             if file.is_file():
@@ -64,6 +66,12 @@ def answered(config: list[dict[str, Any]], correct: dict[str, str]) -> list[dict
     return steps + [{"type": "download", "parameters": {"files": [{"url": url, "path": path} for path, url in left.items()]}}]
 
 
+def without_administrator(steps: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Nobody can become the administrator of the desktop. What OSWorld would install is already there, and the user can do the rest."""
+    text = re.sub(r"""echo {CLIENT_PASSWORD} \| sudo -S apt(-get)? [^&"]*[^&" ]""", "true", json.dumps(steps))
+    return json.loads(text.replace("echo {CLIENT_PASSWORD} | sudo -S ", ""))
+
+
 def focused(steps: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Presses ctrl+F6 before each ctrl+S. LibreOffice does not save while a list in its sidebar has the keyboard, and ctrl+F6 gives it back to the document."""
     save = r"""pyautogui\.hotkey\((\\?["'])ctrl\1, \1s\1\)"""
@@ -76,17 +84,41 @@ class Examiner:
         from desktop_env.controllers.setup import SetupController
         from desktop_env.desktop_env import DesktopEnv
 
+        class Setup(SetupController):
+            def _activate_window_setup(self, window_name: str, **options: Any) -> None:
+                for theirs, ours in WINDOWS.items():
+                    window_name = window_name.replace(theirs, ours)
+                super()._activate_window_setup(window_name, **options)
+
+            def _launch_setup(self, command: str | list[str], **options: Any) -> None:
+                before = self._windows()
+                super()._launch_setup(command, **options)
+                end = time.monotonic() + WINDOW_SECONDS
+                # OSWorld's next steps and the user count on the window.
+                while not any(name in command for name in WITHOUT_WINDOW) and self._windows() <= before:
+                    if time.monotonic() > end:
+                        raise RuntimeError(f"no window after {WINDOW_SECONDS:.0f} s: {command}")
+                    time.sleep(0.1)
+
+            def _windows(self) -> set[str]:
+                listed = requests.post(f"{self.http_server}/execute", json={"command": ["wmctrl", "-l"]}).json()["output"]
+                return {line.split()[0] for line in listed.splitlines()}
+
         class Environment(DesktopEnv):
+            # On ARM, OSWorld expects Chromium in place of Chrome.
+            vm_machine = "aarch64"
+
             def __init__(self) -> None:
                 self.vm_ip, self.server_port, self.chromium_port, self.vlc_port = "127.0.0.1", 5000, 9222, 8080
                 self.enable_proxy = self.current_use_proxy = False
                 self.cache_dir_base, self.action_history = CACHE, []
                 self.controller = PythonController(self.vm_ip, self.server_port)
-                self.setup_controller = SetupController(self.vm_ip, self.server_port, self.chromium_port, self.vlc_port, CACHE, "password", *screen)
+                self.setup_controller = Setup(self.vm_ip, self.server_port, self.chromium_port, self.vlc_port, CACHE, "password", *screen)
 
+        config = without_administrator(spec.get("config", []))
         evaluator = {**spec["evaluator"], "postconfig": focused(spec["evaluator"].get("postconfig", []))}
         self.environment = Environment()
-        self.environment._set_task_info({**spec, "evaluator": evaluator})
+        self.environment._set_task_info({**spec, "config": config, "evaluator": evaluator})
         self.environment.setup_controller.reset_cache_dir(self.environment.cache_dir)
 
     def set_up(self, with_answer: bool) -> bool:
