@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Chromium
+GenericName=Web Browser
+Comment=Access the Internet
+Exec=/usr/bin/google-chrome --remote-debugging-port=1337 %U
+Icon=chromium
+Categories=Network;WebBrowser;
+MimeType=text/html;text/xml;application/xhtml+xml;x-scheme-handler/http;x-scheme-handler/https;
+StartupNotify=true
+StartupWMClass=Chromium-browser

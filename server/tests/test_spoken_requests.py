@@ -15,6 +15,7 @@ from voices import people
 from voices.acoustics import Assets, record
 from voices.align import WordAligner, settle
 from voices.check import Checker
+from voices.reading import read_out, respelled, unit
 from voices.request import RequestError, parse
 from voices.speak import Speaker, read, speak
 
@@ -54,6 +55,55 @@ def test_mandarin_is_timed_by_character_and_latin_words_stay_whole():
     r = parse("把Chrome打开，[correct 左边 | 不对， | 右边]。", "zh")
     assert [w.text for w in r.words] == ["把", "Chrome", "打", "开", "左", "边", "不", "对", "右", "边"]
     assert r.intended == "把Chrome打开，右边。"
+    assert [w.text for w in parse("看'帮忙'的邮件，don't 那封", "zh").words] == [*"看帮忙的邮件", "don't", *"那封"]
+
+
+def test_a_colon_or_dot_next_to_a_chinese_character_is_punctuation_and_not_part_of_a_word():
+    def written(text):
+        return [w.text + w.tail for w in parse(text, "zh").words]
+
+    assert written("时间改成:九点") == ["时", "间", "改", "成:", "九", "点"]
+    assert written("九:三十") == ["九:", "三", "十"]
+    assert written("3.打开它") == ["3.", "打", "开", "它"]
+    assert written("改到9:30，看C:\\temp和报告.docx") == ["改", "到", "9:30，", "看", "C:\\temp", "和", "报", "告", ".docx"]
+
+
+def test_numbers_and_symbols_stay_as_written_and_are_given_to_the_voice_as_words():
+    r = parse("Set go.java to 45%, [pause 0.5] then press Ctrl+C.", "en")
+    assert r.intended == "Set go.java to 45%, then press Ctrl+C."
+    assert spoken(r) == ["Set go dot java to forty-five percent... then press Ctrl C."]
+    assert [(w.text, w.units) for w in r.words if w.said] == [("go.java", ["go", "dot", "java"]), ("45%", ["forty-five", "percent"]), ("Ctrl+C", ["Ctrl", "C"])]
+    r = parse("把 B2 到 B10 的字号改成 12 磅，再存成 2025.pdf", "zh")
+    assert r.intended == "把 B2 到 B10 的字号改成 12 磅，再存成 2025.pdf"
+    assert [w.said for w in r.words if w.said] == ["B 二", "B 十", "十二", "二零二五 点 P D F"]
+
+
+@pytest.mark.parametrize(
+    ("token", "around", "english", "mandarin"),
+    [
+        ("9:05", "", "nine oh five", "九点零五分"), ("16:10", "ratio", "sixteen by ten", "十六 比 十"), ("4:3", "", "four by three", "四 比 三"),
+        ("2024-10-05", "", "October fifth twenty twenty-four", "二零二四年十月五号"), ("$45.50", "", "forty-five dollars fifty", "四十五点五零 美元"),
+        ("1,200", "", "one thousand two hundred", "一千二百"), ("-3", "", "minus three", "负 三"), ("20%", "", "twenty percent", "百分之二十"),
+        ("3/4", "", "three quarters", "四分之三"), ("A1:B4", "", "A one to B four", "A 一 到 B 四"), ("6-row", "", "six row", "六 row"), ("2.5x", "", "two point five x", "二点五 倍"),
+        ("22nd", "", "twenty-second", "第二十二"), ("C#", "", "C sharp", "C sharp"), ("a_b.docx", "", "a underscore b dot doc X", "a 下划线 b 点 doc X"),
+    ],
+)
+def test_a_token_is_read_the_way_people_say_it(token, around, english, mandarin):
+    assert (read_out(token, "en", around), read_out(token, "zh", around)) == (english, mandarin)
+
+
+def test_a_number_is_read_by_what_stands_next_to_it():
+    assert [read_out("2", "zh", "", after) for after in ("个文件", "月", " MB", "")] == ["两", "二", "two", "二"]
+    assert (read_out("2025", "zh", "", " 年"), read_out("2025", "zh", "共 ", " 行")) == ("二零二五", "两千零二十五")
+    assert (read_out("11", "en", "January "), read_out("1998", "en"), read_out("2005", "en")) == ("eleventh", "nineteen ninety-eight", "two thousand five")
+    assert (unit("px", "en", "to 20 "), unit("px", "zh", "改成 20 "), unit("px", "en", "the ")) == ("pixels", "像素", "")
+
+
+def test_strings_of_letters_are_said_one_by_one_and_misread_names_are_respelled():
+    r = parse("把 xlsx 和 PNG 拖到 pycharm 里，输入 qwer 和 aaa", "zh")
+    assert r.intended == "把 xlsx 和 PNG 拖到 pycharm 里，输入 qwer 和 aaa"
+    assert [w.said for w in r.words if w.said] == ["X L S X", "P N G", "Pie Charm", "Q W E R", "A A A"]
+    assert not any(map(respelled, ["Photoshop", "try", "my", "were", "Mrs", "TV", "III", "ctrl", "hmm", "GitHub", "USB"]))
 
 
 def test_a_pause_is_written_the_way_that_makes_the_voice_stop():
@@ -66,7 +116,7 @@ def test_a_pause_is_written_the_way_that_makes_the_voice_stop():
 @pytest.mark.parametrize(
     ("text", "lang", "message"),
     [
-        ("Meet at 10:30", "en", "write out '1'"), ("Open 设置", "en", "in an English request"), ("Open [pause] it", "en", "must be a number"),
+        ("Open the √ menu", "en", "write out '√'"), ("Find Đồng Hồ", "en", "write out 'Đ'"), ("Call it ___", "en", "write out '___'"), ("Open 设置", "en", "in an English request"), ("Open [pause] it", "en", "must be a number"),
         ("Open [pause 99] it", "en", "between"), ("[shout Open] it", "en", "unknown mark"), ("[repeat [aside a] b] c", "en", "inside another mark"),
         ("[repeat ,] it", "en", "no words"), ("Open [repeat it", "en", "not closed"), ("Open] it", "en", "unmatched"), ("[correct a] b", "en", "A | B"),
         ("[aside Hi there.]", "en", "nothing is said to the computer"), ("[noise rain 10] Open it", "en", "unknown noise"), ("ouvre", "fr", "unknown language"),
@@ -261,6 +311,14 @@ def test_the_clip_has_the_marked_pauses_and_the_sound_of_each_word_at_its_time(t
         assert level(audio, w["end"] + 0.005, w["end"] + 0.015) < -55
     assert level(audio, words[1]["end"] + 0.3, words[2]["t"] - 0.2) < -59
     assert row["intended"] == "Open the settings and wait."
+    assert row["heard"] == ["Open the... settings", "Yes.", "and wait."]
+
+
+def test_a_word_that_is_read_as_several_has_one_time_from_the_first_to_the_last(tmp_path, assets):
+    talk = speaker(assets)
+    assert speak(requests(tmp_path / "in.jsonl", {"id": "a", "text": "Open go.java now."}), tmp_path / "out", talk) == (1, 0)
+    words = lines(tmp_path / "out/clips.jsonl")[0]["words"]
+    assert [w["text"] for w in words] == ["Open", "go.java", "now"] and round(words[1]["end"] - words[1]["t"], 2) == 0.64
 
 
 def test_a_clip_lists_everything_its_sound_was_made_from(tmp_path, assets):
@@ -310,7 +368,7 @@ def test_every_mistake_in_a_file_is_reported_before_anything_is_spoken(tmp_path)
     with pytest.raises(RequestError) as error:
         requests(
             tmp_path / "in.jsonl", {"id": "a", "text": "Open it."}, {"id": "a", "text": "Open it."}, {"id": "b", "voice": someone, "text": "Open it."},
-            {"id": "../c", "text": "Open it."}, {"id": "d", "text": "Open 2 tabs."}, {"id": "e", "pause": 1, "text": "Open it."},
+            {"id": "../c", "text": "Open it."}, {"id": "d", "text": "Open the √ menu."}, {"id": "e", "pause": 1, "text": "Open it."},
         )
     message = str(error.value)
     assert [f"line {n}:" in message for n in range(1, 7)] == [False, True, True, True, True, True]

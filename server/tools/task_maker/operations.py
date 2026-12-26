@@ -194,7 +194,9 @@ class MailLabel(Operation):
         if s["loading"] or not todo:
             return []
         if s.get("menu") == "label_menu":
-            return [Click((f"mail.lab_{label}",))]
+            # It is about the mail that is open, or else about those that are ticked.
+            about = [s["open"]] if s["view"] == "msg" else s["sel"]
+            return [Click((f"mail.lab_{label}",))] if {*about} <= {*todo} else [Key(("escape",))]
         if s["view"] == "msg" and s["open"] == todo[0] and route == "open":
             return [Click(("mail.m_label",))]
         nav = mail.at_row(o, todo[0]) if route == "open" or s["view"] == "msg" else ticked(o, todo)
@@ -719,7 +721,7 @@ class Cell(Operation):
                 return [Key(("escape",))]
             return entered(o, "sheet.cell_input", s["editText"], value)
         if route == "type" and here and focus(o) == "sheet.cell_input":
-            return [Type(value)]
+            return [Type(value) if value else Key(("delete",))]
         return [Click((name,), 2 if route == "double" else 1)] if name in o.rects else to_row(cell)
 
     def inputs(self, w, route, sheet, cell, value):

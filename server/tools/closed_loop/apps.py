@@ -1,5 +1,6 @@
 """The applications tasks run in: what each one shows, how it is opened, and how its state is read."""
 
+import os
 import threading
 import time
 from dataclasses import dataclass
@@ -47,10 +48,14 @@ class FilesApp(App):
 
 @dataclass(frozen=True)
 class Ubuntu(App):
-    """A whole desktop with real applications, none of them open. `folders` of this machine can be read in it, each at its second path."""
+    """A whole desktop with real applications, none of them open. `folders` of this machine can be read in it, each at its second path.
+
+    With `for_training` it lacks VS Code, GIMP, VLC and Thunderbird. We only test with these and record no training sessions in them.
+    """
 
     size = (1920, 1080)
     folders: tuple[tuple[str, str], ...] = ()
+    for_training: bool = False
 
 
 class AppObserver(threading.Thread):
@@ -71,6 +76,12 @@ class AppObserver(threading.Thread):
                 self.world.record(SID, Snapshot(now, 0.0, state, {}, {}, now - before))
                 last = state
             time.sleep(0.1)
+
+
+def names(folder: Path) -> list[str]:
+    """What is in `folder`. That is nothing once somebody has renamed or deleted it."""
+    _, folders, files = next(os.walk(folder), ("", [], []))
+    return sorted(folders + files)
 
 
 def open_app(d: Desktop, world: World, app: App, workdir: Path) -> AppObserver | None:
@@ -110,7 +121,7 @@ def open_app(d: Desktop, world: World, app: App, workdir: Path) -> AppObserver |
             title = next((t for t in titles if t in known), "")
             steps = ("fm",) + app.path
             target = steps[steps.index(title) + 1] if title in steps[:-1] else ""
-            return {"title": title, "target": target, "root": sorted(e.name for e in root.iterdir()), "dialogs": sorted(t for t in titles if t and t not in known)}
+            return {"title": title, "target": target, "root": names(root), "dialogs": sorted(t for t in titles if t and t not in known)}
 
         observer = AppObserver(world, read_files)
     else:

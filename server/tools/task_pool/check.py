@@ -50,6 +50,11 @@ def same(want: Goal, entry: dict[str, Any]) -> bool:
     return entry.keys() <= want.keys() and all(fits(w, entry.get(k)) for k, w in want.items())
 
 
+def left(want: Any, got: Any, before: Any) -> bool:
+    """Whether a request that was cut short can have left this: what it asked for, or a slider or a list on the way there."""
+    return fits(want, got, before) or isinstance(got, list | dict) or isinstance(want, dict) and "min" in want
+
+
 def pair(wanted: list[Goal], entries: list[dict[str, Any]]) -> list[dict[str, Any]] | None:
     """The entries left over when each wanted one has its own, or None if one is missing."""
     if not wanted:

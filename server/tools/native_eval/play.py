@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from closed_loop.tasks import Task
-from desktops.episode import Session, lines, run, said
+from desktops.episode import Session, lines, run
 from desktops.voice import Clip
 from PIL import Image
 from sd_server import eventlog
@@ -73,9 +73,8 @@ def play(engine: Remote, session: Session, pictures: dict[int, Image.Image], aft
 
 
 def user_is_done(session: Session) -> bool:
-    """Whether everything has been said. The model never learns this."""
-    state = session.user.quiet()
-    return state is not None and said(state) == len(session.task.cues())
+    """Whether everything has been said to the model. The model never learns this."""
+    return session.user.heard(time.monotonic()) == len(lines(session.task))
 
 
 def episode(engine: Remote, task: Task, folder: Path, clips: Mapping[str, Clip], limit: float) -> dict[str, Any]:

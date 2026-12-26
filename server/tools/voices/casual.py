@@ -1,6 +1,6 @@
 """Marks plain requests the way people talk while they are thinking.
 
-    python -m voices.casual plain.jsonl requests.jsonl [--rate correct=0.3 --rate noise=0]
+    python -m voices.casual plain.jsonl requests.jsonl [--rate correct=0.3 --rate bystander=0]
 
 plain.jsonl has one request per line, written like the lines for voices.speak but without marks. "instead" is optional and
 says what somebody could have said by mistake for a part of the text, such as the other files in the same folder:
@@ -9,10 +9,12 @@ says what somebody could have said by mistake for a part of the text, such as th
 
 requests.jsonl is ready for voices.speak:
 
-    {"id": "7", "lang": "en", "split": "train", "text": "[noise office 14] Rename this file to, um, [pause 0.9] [correct March budget | no wait, | April budget]."}
+    {"id": "7", "lang": "en", "split": "train", "text": "[distance 1.2] Rename this file to, um, [pause 0.9] [correct March budget | no wait, | April budget]."}
 
 RATES says how often a request gets each kind of mark, if its text has a place for it. The same line always gets the same
 marks. What was asked for never changes: `intended` in clips.jsonl is the plain text plus words such as "um" and "okay".
+Noise is off: it ends with the clip, so a model could learn that the user has finished when the noise stops. Only turn it on
+if the same noise goes on through the whole recording.
 
 Everything here follows from word lists and chance, except what people nearby say. Those lines are in bystanders.jsonl. An
 open-weight model wrote them (refs/README.md), and training and test share none of them.
@@ -32,7 +34,7 @@ from .request import LANGS, NOISES, RequestError, parse
 from .style import FILLERS, OPENERS
 
 LINES = Path(__file__).with_name("bystanders.jsonl")
-RATES = {"opener": 0.2, "repeat": 0.15, "correct": 0.15, "hesitate": 0.35, "bystander": 0.08, "noise": 0.4, "distance": 0.3}
+RATES = {"opener": 0.2, "repeat": 0.15, "correct": 0.15, "hesitate": 0.35, "bystander": 0.08, "noise": 0.0, "distance": 0.3}
 FIELDS = {"id", "lang", "split", "text"}
 
 EDITS = {

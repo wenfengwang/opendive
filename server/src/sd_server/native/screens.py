@@ -1,4 +1,4 @@
-"""Cuts a screen into the overview and tiles that the model sees, on the graphics card. Every value is the same as from the model's own code."""
+"""Cuts a screen into the overview and tiles that the model sees, on the graphics card. Every value is the same as from encoder.cut."""
 
 import math
 from functools import lru_cache
@@ -6,6 +6,8 @@ from typing import Any
 
 import numpy as np
 import torch
+
+from .encoder import enlarged
 
 PRECISION = 22
 
@@ -51,13 +53,14 @@ class Tiler:
 
     def rows(self, size: tuple[int, int], tiles: int) -> list[int]:
         """How many views each row of a Unit has."""
-        columns, lines = self.processor.get_sliced_grid(size, tiles) or (0, 0)
+        columns, lines = self.processor.get_sliced_grid(enlarged(size, self.processor, tiles), tiles) or (0, 0)
         return [1] + [columns] * lines
 
     def __call__(self, size: tuple[int, int], pixels: bytes, tiles: int) -> tuple[list[torch.Tensor], torch.Tensor]:
         rules, patch = self.processor, self.processor.patch_size
         screen = torch.frombuffer(bytearray(pixels), dtype=torch.uint8).to(self.device).view(size[1], size[0], 3)
-        grid = rules.get_sliced_grid(size, tiles)
+        size = enlarged(size, rules, tiles)
+        screen, grid = self.resize(screen, size), rules.get_sliced_grid(size, tiles)
         small = rules.find_best_resize(size, rules.scale_resolution, patch, allow_upscale=grid is None)
         views = [self.resize(screen, small)]
         if grid:

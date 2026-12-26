@@ -36,14 +36,19 @@ Ask = Callable[..., dict[str, Any]]
 
 
 class Limits(NamedTuple):
-    """What ends a live run. The seconds without an action are seconds of sound, counted from the user's last word or the last action."""
+    """What ends a live run. The seconds without an action are seconds of sound, counted from the user's last word or the last action.
+
+    `after` is the number of units that follow once the model has said that the task is over.
+    """
 
     actions: int
     seconds_without_action: float = 10
     seconds: float = 600
+    after: int = 0
 
 
 OSWORLD_LIMITS = Limits(actions=100, seconds_without_action=30, seconds=360)
+NOBODY_LIMITS = Limits(actions=24, seconds_without_action=60, seconds=60, after=60)
 
 
 def settled(desktop: Desktop) -> tuple[Screen, Obs]:
@@ -113,9 +118,9 @@ class Trial:
         return reading.kind
 
 
-def one_at_a_time(task: Task, limit: int, condition: str, ask: Ask, request: str | np.ndarray, folder: Path, agent: str) -> dict[str, Any]:
+def one_at_a_time(task: Task, limit: int, condition: str, ask: Ask, request: str | np.ndarray, folder: Path, agent: str, pointer: bool = False) -> dict[str, Any]:
     """The model sees one still screen, answers, and sees the next one only after its action has shown. Nothing moves meanwhile."""
-    with Desktop(task.app) as desktop, open(folder / "answers.jsonl", "x", encoding="utf-8") as answers:
+    with Desktop(task.app, pointer=pointer) as desktop, open(folder / "answers.jsonl", "x", encoding="utf-8") as answers:
         log = desktop.record(folder / f"{folder.name}.jsonl", episode=folder.name, task=task.id, agent=agent, condition=condition)
         trial = Trial(task, desktop, log, folder, answers)
         unusable = 0
@@ -157,6 +162,10 @@ class Ending:
         self.talking = talking
 
     @property
+    def half_over(self) -> bool:
+        return 2 * self.actions >= self.limit or 2 * (self.units - self.since) >= self.wait
+
+    @property
     def reason(self) -> str | None:
         if self.session.over.is_set():
             return "time limit"
@@ -165,7 +174,7 @@ class Ending:
         return "silent" if self.units - self.since >= self.wait else None
 
 
-def in_real_time(task: Task, limits: Limits, ask: Ask, clips: Mapping[str, Clip], folder: Path, agent: str) -> dict[str, Any]:
+def in_real_time(task: Task, limits: Limits, ask: Ask, clips: Mapping[str, Clip], folder: Path, agent: str, pointer: bool = False) -> dict[str, Any]:
     """The user speaks and the clock runs. If the model is slower than that, it hears the missed seconds one after the other."""
     about = {}
 
@@ -210,7 +219,7 @@ def in_real_time(task: Task, limits: Limits, ask: Ask, clips: Mapping[str, Clip]
         about.update(stop=last, actions=len(trial.history), answers=n + 1)
 
     listen.__name__ = agent
-    success = run(task, listen, folder / f"{folder.name}.jsonl", clips=clips, limit=limits.seconds)
+    success = run(task, listen, folder / f"{folder.name}.jsonl", clips=clips, limit=limits.seconds, pointer=pointer)
     return {"success": success, **about}
 
 
@@ -252,10 +261,14 @@ class Watched:
         row = {"step": unit, **seen, "written": int("action" in seen), "exact": True, "wrote": done.wrote, "problem": done.problem, "late": round(late, 3)}
         self.answers.write(json.dumps(row, ensure_ascii=False) + "\n")
         self.ending.count(seen.get("kind") == "action")
+        if seen.get("kind") in ("finish", "impossible") or self.ending.half_over:
+            # Some users wait with what they want to add until a part is done. If that takes too long, they say it anyway.
+            desktop.annotate(overdue=True)
         return done
 
 
-def trained(task: Task | osworld.tasks.Task, limits: Limits, engine: Remote, clips: Mapping[str, Clip], folder: Path, agent: str) -> dict[str, Any]:
+def trained(task: Task | osworld.tasks.Task, limits: Limits, engine: Remote, clips: Mapping[str, Clip], folder: Path, agent: str, pointer: bool = False,
+            background: np.ndarray | None = None) -> dict[str, Any]:
     """A trained model in the format and the loop that all trained models use, under the same rules as in_real_time."""
     about = {}
 
@@ -264,7 +277,7 @@ def trained(task: Task | osworld.tasks.Task, limits: Limits, engine: Remote, cli
         ending = Ending(session, limits, clips[task.utterance], engine.settings)
         with open(folder / "answers.jsonl", "x", encoding="utf-8") as answers:
             watched = Watched(engine, session, ending, answers)
-            stop = play(watched, replace(session, over=watched), pictures)
+            stop = play(watched, replace(session, over=watched), pictures, limits.after)
         last = session.desktop.screen()
         for screen, picture in {**pictures, last.id: Image.fromarray(last.pixels)}.items():
             picture.save(folder / f"screen-{screen}.png", compress_level=1)
@@ -273,8 +286,8 @@ def trained(task: Task | osworld.tasks.Task, limits: Limits, engine: Remote, cli
     act.__name__ = agent
     path = folder / f"{folder.name}.jsonl"
     if isinstance(task, Task):
-        result = {"success": run(task, act, path, clips=clips, limit=limits.seconds)}
+        result = {"success": run(task, act, path, clips=clips, limit=limits.seconds, pointer=pointer, background=background)}
     else:
-        score = osworld.exam.run(task, act, path, clips=clips, limit=limits.seconds)
+        score = osworld.exam.run(task, act, path, clips=clips, limit=limits.seconds, pointer=pointer)
         result = {"success": score == 1, "score": score}
     return {**result, **about}

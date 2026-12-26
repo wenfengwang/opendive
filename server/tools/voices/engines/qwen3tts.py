@@ -1,6 +1,7 @@
 import importlib.util
 import math
 import os
+import re
 import threading
 from pathlib import Path
 
@@ -38,7 +39,8 @@ class Engine:
     @staticmethod
     def time_limit(text: str, lang: str) -> float:
         """Seconds that are more than enough to say this text."""
-        return 3 + (0.35 if lang == "zh" else 0.1) * len(text)
+        characters = len(re.findall("[\u4e00-\u9fff]", text)) if lang == "zh" else 0
+        return 3 + 0.35 * characters + 0.1 * (len(text) - characters)
 
     def _model(self, mode: str):
         if mode not in self._models:

@@ -6,19 +6,36 @@ Runs tasks of [OSWorld](https://github.com/xlang-ai/OSWorld) in real application
 
 ## The tasks
 
-| Application | Tasks | The correct file passes | Done with mouse and keyboard, it passes | To test with |
+268 of OSWorld's 368 tasks can be used here, each in English and in Chinese. They are in two groups, whose results belong in separate tables. Tasks of the second group need VS Code, GIMP, VLC or Thunderbird, which our own training desktops do not have. So we have recorded no sessions of our own in these programs, but a model has still seen them: they appear in about 2,000 of the 18,600 sessions in the latest training list, all of them public recordings of people at work. **So the second group does not show how a model does in a program that is new to it.** `Task.needs_test_desktop` says which group a task is in.
+
+| Application | Tasks | OSWorld's answer passes | Done with mouse and keyboard, it passes | To test with |
 | --- | --- | --- | --- | --- |
+| **Our training desktops have these programs** | | | | **173** |
 | LibreOffice Calc | 47 | 44 | 3 | 47 |
 | LibreOffice Impress | 47 | 30 | 15 | 45 |
 | LibreOffice Writer | 23 | 17 | 5 | 21 |
+| Chromium | 45 | 3 | 11 | 14 |
+| Files, settings and the terminal | 24 | 5 | 16 | 21 |
+| Several of these | 66 | 16 | 9 | 25 |
+| **Our training desktops do not have these** | | | | **95** |
+| VS Code | 23 | 6 | 12 | 18 |
+| GIMP | 26 | 11 | 14 | 25 |
+| VLC | 17 | 4 | 11 | 15 |
+| Thunderbird | 15 | 0 | 15 | 15 |
+| One of these four together with others | 35 | 13 | 9 | 22 |
 
-A task is only used for testing once two things have been [shown](#show-that-the-checks-can-be-trusted): it scores 0 when nothing is done, and there is a way to score 1. For most tasks that way is OSWorld's correct file. Where there is none, or where it fails after our LibreOffice has saved it, Claude did the task with nothing but the mouse, the keyboard and the pictures of the screen.
+A task is only used for testing once two things have been [shown](#show-that-the-checks-can-be-trusted): it scores 0 when nothing is done, and there is a way to score 1. For most tasks that way is OSWorld's own answer: a correct file, or, for the 26 tasks that cannot be done, to say so. Where there is none, or where it fails, Claude did the task with nothing but the mouse, the keyboard and the pictures of the screen.
 
-These four are left out:
+### What is left out
 
-- `libreoffice_impress-5c1a6c3d` and `libreoffice_writer-0a0faba3` fail with their own correct files, and we have not found another way to pass.
-- `libreoffice_impress-5d901039` asks for a picture that keeps its proportions, but the check wants one with the proportions of the page.
-- `libreoffice_writer-adf5e2c3` has the user dictate a reference with a DOI, which nobody can type correctly from hearing it.
+80 tasks need the internet, an account or an extension store. These 20 have other reasons:
+
+- The right result does not pass. `libreoffice_impress-5c1a6c3d` and `libreoffice_writer-0a0faba3` fail with their own correct files, and we have not found another way. `libreoffice_impress-5d901039` asks for a picture that keeps its proportions, but the check wants one with the proportions of the page. `multi_apps-f7dfbef3` gets 0.99999 at most.
+- Nothing has to be done. `chrome-99146c54` scores 1 at the start.
+- The setup does not work here. `os-5812b315` needs an administrator and `os-b6781586` a system service. `multi_apps-2fe4b718`, `multi_apps-47f7c0ce` and `multi_apps-881deb30` want files from other versions of the dataset. The mail for `multi_apps-c2751594` is only on a mail server. `vlc-5ac2891a` wants an option to be switched off, but its setup only changes the settings file of a VLC that is already open, so the option looks switched off from the start.
+- The programs differ. GIMP cannot open the raw photo of `gimp-dbbf4b99`, and the shortcut that `vs_code-ea98c5d7` wants to have removed does not exist in this version.
+- They do not suit a spoken request or a run of a few minutes. `libreoffice_writer-adf5e2c3` has the user dictate a reference with a DOI, which nobody can type correctly from hearing it. `multi_apps-185f29bd` and `multi_apps-aceb0368` take about 100 actions or more, and `multi_apps-2373b66a` waits for 30 seconds.
+- `multi_apps-82e3c869` asks to recognise a person in photos, and the check of `multi_apps-02ce9a50` needs [`easyocr`](#what-is-different-from-osworld).
 
 ## Set it up
 
@@ -29,7 +46,7 @@ OSWorld is not part of this repository. Get a copy of its code and of its files,
 | [Code](https://github.com/xlang-ai/OSWorld) | `824274da89357f35f0be3d2dcb5c1f568c0ebf80` |
 | [Files](https://huggingface.co/datasets/xlangai/ubuntu_osworld_file_cache) | `e28460ae734cb1b33901d232cef8747c20ccd677` |
 
-Then build the two images. They take 3 GB of disk together. All commands here start in `server/`.
+Then build the two images. They take 4.6 GB of disk together. All commands here start in `server/`.
 
 ```bash
 export PYTHONPATH=tools:src
@@ -51,9 +68,9 @@ task = tasks["libreoffice_calc-6e99a1ad_en"]
 print(run(task, agent, "episode.jsonl", clips=load_clips("CLIPS", [task.utterance])))
 ```
 
-`agent` is the same kind of function as for [our own tasks](../desktops/README.md#connect-a-model), and `run` returns OSWorld's score from 0 to 1. Some tasks cannot be done, and their right answer is to log `model.status` with `impossible`.
+`agent` is the same kind of function as for [our own tasks](../desktops/README.md#connect-a-model), and `run` returns OSWorld's score from 0 to 1. Beside the log it leaves `episode.osworld.txt` with what OSWorld's code reported, and `episode.files.tar` with the files the user has at the end, which show what else was changed. Some tasks cannot be done, and their right answer is to log `model.status` with `impossible`.
 
-`load` has every task twice, asked for in English (`_en`) and in Chinese (`_zh`). [`requests.json`](requests.json) has what the user says. Claude wrote it from OSWorld's instructions, in words that can be said aloud, such as "A one to B one" for `A1:B1`. Where the check accepts only one answer that the instruction leaves open, such as one shade of blue or one name for a new column, the request says which. `every` has all of OSWorld's tasks in its own words.
+`load` has every task twice, asked for in English (`_en`) and in Chinese (`_zh`). [`requests.json`](requests.json) has what the user says. Claude wrote it from OSWorld's instructions, in words that can be said aloud, such as "A one to B one" for `A1:B1`. Where the check accepts only one answer that the instruction leaves open, such as one shade of blue or one name for a new column, the request says which. So 32 of the 268 requests say more than OSWorld's instruction, and a score here can't be compared task by task with what others report for OSWorld. `every` has all of OSWorld's tasks in its own words.
 
 To give the user a voice, turn the requests into speech. Each is said by one of the people we keep for testing. This needs a graphics card; [`speak.py`](../voices/speak.py) says how to set it up.
 
@@ -91,7 +108,9 @@ Where OSWorld would download a file, it gets the one from the copy.
 
 ## What is different from OSWorld
 
-- The applications run in a container instead of a virtual machine, so there are no system services.
+- The applications run in a container instead of a virtual machine, so there are no system services, and nobody can become the administrator. What OSWorld would install while it sets a task up is there already.
+- The browser is Chromium instead of Chrome, and VSCodium stands in for VS Code. The user still says "VS Code".
+- When OSWorld has started a program, we wait for its window before the setup goes on.
 - OSWorld saves the document with ctrl+S before it checks it. LibreOffice ignores that while a list in its sidebar has the keyboard, so we press ctrl+F6 first, which gives the keyboard back to the document.
 - OSWorld's image recognition for text, `easyocr`, is left out, because its weights come as pickles, which can run code when they are opened. One task needs it, `multi_apps/02ce9a50`.
 

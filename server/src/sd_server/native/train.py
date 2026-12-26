@@ -25,7 +25,9 @@ from .session_file import SAMPLE_RATE, Session, read, replay
 LAYERS = ("q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj")
 GROUPS = ("waiting", "action start", "coordinates", "typing", "speech", "other")
 VIEWS_AT_ONCE = 64
-NOT_TRAINING = {"train", "watch", "out", "model", "first", "max_views", "workers", "log_every", "watch_every", "checkpoint_minutes"}
+ADAPTER = "adapter_model.safetensors"
+OTHER_MEMORY = 3  # what a batch needs besides the activations it keeps, counted in layers of it
+NOT_TRAINING = {"train", "watch", "adapter", "out", "model", "first", "max_views", "workers", "log_every", "watch_every", "checkpoint_minutes"}
 
 Views = Callable[[Path], tuple]
 Write = Callable[[Session, Path, Codec, Views], Iterable[tuple[Sequence[Span], Sequence[int]]]]
@@ -166,12 +168,16 @@ class Updates:
             raise ValueError(f"session {session.id}: {error}") from error
 
 
+def sha256(path: Path) -> str:
+    with open(path, "rb") as file:
+        return hashlib.file_digest(file, "sha256").hexdigest()
+
+
 def load(path: Path, splits: tuple[str, ...], first: int | None = None) -> tuple[list[Session], dict[str, Any]]:
     sessions = list(islice(read(path), first))
     if not sessions or any(session.split not in splits for session in sessions):
         raise ValueError(f"{path} must have sessions, all of them with split {' or '.join(splits)}")
-    with open(path, "rb") as file:
-        return sessions, {"list": path.name, "sha256": hashlib.file_digest(file, "sha256").hexdigest(), "sessions": len(sessions)}
+    return sessions, {"list": path.name, "sha256": sha256(path), "sessions": len(sessions)}
 
 
 def batches(updates: Updates, first: int, workers: int) -> Iterator[list[dict[str, Any]]]:
@@ -180,8 +186,9 @@ def batches(updates: Updates, first: int, workers: int) -> Iterator[list[dict[st
     from torch.utils.data import DataLoader
 
     steps = range(first, len(updates))
-    for parts in DataLoader(updates, batch_size=None, sampler=steps, num_workers=min(workers, len(steps)), pin_memory=True):
-        yield [{name: value.cuda(non_blocking=True) if torch.is_tensor(value) else value for name, value in part.items()} for part in parts]
+    # Without pin_memory. The driver would give that memory back when training ends, and hold up every program on the machine for a second or two.
+    for parts in DataLoader(updates, batch_size=None, sampler=steps, num_workers=min(workers, len(steps))):
+        yield [{name: value.cuda() if torch.is_tensor(value) else value for name, value in part.items()} for part in parts]
 
 
 def taken(parts: Sequence[dict[str, Any]]) -> set[int]:
@@ -200,12 +207,14 @@ def over_cards(tensor, how: str = "SUM"):
 class Model:
     """The base model with a LoRA on its language part. Nothing else learns.
 
-    A batch with more than this many positions keeps no activations and computes them again for the gradient.
+    A batch with more than this many positions keeps the activations of only some layers. The others compute them again for the gradient.
     """
 
-    def __init__(self, folder: str, settings: Settings, positions: int, seed: int, rank: int, alpha: float, dropout: float, layers: Sequence[str]):
+    def __init__(self, folder: str, settings: Settings, positions: int, seed: int, rank: int, alpha: float, dropout: float, layers: Sequence[str],
+                 adapter: Path | None = None):
         import torch
         from peft import LoraConfig, get_peft_model
+        from peft.tuners.tuners_utils import BaseTunerLayer
 
         self.base, self.processor = load_base(folder)
         self.base.requires_grad_(False)
@@ -215,7 +224,19 @@ class Model:
         self.lora = get_peft_model(self.llm, LoraConfig(task_type="CAUSAL_LM", r=rank, lora_alpha=alpha, lora_dropout=dropout, target_modules=layers))
         self.lora.peft_config["default"].base_model_name_or_path = MODEL_ID
         self.lora.peft_config["default"].revision = REVISION
+        if adapter:
+            self._go_on_from(adapter)
+        for module in self.lora.modules():
+            if isinstance(module, BaseTunerLayer):
+                module.cast_input_dtype_enabled = False  # for good, because the backward pass computes layers again and has to get the same values
         self.llm.gradient_checkpointing_enable({"use_reentrant": False})
+        compute_again = self.llm.model._gradient_checkpointing_func
+
+        def through(layer, *inputs):
+            self.again -= 1
+            return compute_again(layer, *inputs) if self.again >= 0 else layer(*inputs)
+
+        self.llm.model._gradient_checkpointing_func = through
         self.positions = positions
         self.weights = {name: weight for name, weight in self.llm.named_parameters() if weight.requires_grad}
         self.gradient = torch.zeros(sum(weight.numel() for weight in self.weights.values()), device="cuda")
@@ -224,18 +245,30 @@ class Model:
         self.codec = Codec(self.processor.tokenizer, settings)
         self.view_slot, self.audio_slot = (self.codec.tokenizer.encode(slot, add_special_tokens=False)[0] for slot in (VIEW_SLOT, AUDIO_SLOT))
 
+    def _go_on_from(self, folder: Path) -> None:
+        from peft import LoraConfig, set_peft_model_state_dict
+        from safetensors.torch import load_file
+
+        before, now = LoraConfig.from_pretrained(folder), self.lora.peft_config["default"]
+        if changed := [name for name in ("r", "lora_alpha", "target_modules") if getattr(before, name) != getattr(now, name)]:
+            raise ValueError(f"the LoRA in {folder} is of another kind. Different: {', '.join(changed)}")
+        left = set_peft_model_state_dict(self.lora, load_file(folder / ADAPTER))
+        if left.unexpected_keys or any("lora_" in name for name in left.missing_keys):
+            raise ValueError(f"the LoRA in {folder} doesn't fit the model")
+
     def scores(self, part: dict[str, Any]):
         """The scores of all tokens where a learned token comes next."""
         import torch
-        from peft.helpers import disable_input_dtype_casting
 
         with torch.no_grad():
             embeds = self.llm.model.embed_tokens(part["ids"])
             views = [encode_pictures(self.base, *some) for some in zip(part["patches"].split(VIEWS_AT_ONCE), part["sizes"].split(VIEWS_AT_ONCE))]
             embeds[part["ids"] == self.view_slot] = torch.cat(views)[part["views"]].flatten(0, 1)
             embeds[part["ids"] == self.audio_slot] = encode_sound(self.base, part["mel"], part["seconds"]).flatten(0, 1)
-        self.llm.model.gradient_checkpointing = part["ids"].numel() > self.positions
-        with torch.autocast("cuda", torch.bfloat16), disable_input_dtype_casting(self.lora):
+        layers, positions = len(self.llm.model.layers), part["ids"].numel()
+        kept = layers * self.positions // positions - OTHER_MEMORY
+        self.again = 0 if positions <= self.positions else layers - max(0, kept)
+        with torch.autocast("cuda", torch.bfloat16):
             hidden = self.llm.model(inputs_embeds=embeds, use_cache=False).last_hidden_state
         return self.llm.lm_head(hidden[part["rows"], part["columns"]].float())
 
@@ -322,13 +355,14 @@ def options(argv: Sequence[str] | None) -> argparse.Namespace:
     add("out", type=Path, help="folder for the log, the checkpoints and the result")
     add("--model", default=MODEL_ID, help="folder of the base model")
     add("--watch", type=Path, help="list of sessions whose loss is logged but not learned")
+    add("--adapter", type=Path, help="folder with the LoRA of an earlier run, which goes on learning. Rank, alpha and layers must be the same")
     add("--first", type=int, help="use only this many sessions from the start of the list")
     add("--max-views", type=int, default=9, help="1 for the overview alone, 9 for up to eight tiles as well")
     add("--passes", type=int, default=2, help="how many times each session is learned")
     add("--seed", type=int, default=0, help="decides the first LoRA weights, the order and the dropout")
     add("--sessions", type=int, default=8, help="sessions in an update")
     add("--positions", type=int, default=7000,
-        help="positions that go through the model at once. A longer session goes alone, slower but with less memory for each position")
+        help="positions that go through the model at once. A longer session goes alone, and some layers are computed twice so that it fits")
     add("--rank", type=int, default=32)
     add("--alpha", type=float, default=64)
     add("--dropout", type=float, default=0.05)
@@ -363,6 +397,7 @@ def main(argv: Sequence[str] | None = None, write: Write = write_session) -> Non
     if card == 0:
         begin(args.out, {
             "model": {"id": MODEL_ID, "revision": REVISION}, "format": asdict(settings), "train": train_list, "watch": watch_list,
+            "adapter": args.adapter and sha256(args.adapter / ADAPTER),
             "training": {name: value for name, value in vars(args).items() if name not in NOT_TRAINING},
             "write": f"{write.__module__}.{write.__qualname__}", "code": code_version(write),
         })
@@ -370,7 +405,7 @@ def main(argv: Sequence[str] | None = None, write: Write = write_session) -> Non
     if cards > 1:
         torch.distributed.init_process_group("nccl")
 
-    model = Model(args.model, settings, args.positions, args.seed, args.rank, args.alpha, args.dropout, args.layers)
+    model = Model(args.model, settings, args.positions, args.seed, args.rank, args.alpha, args.dropout, args.layers, args.adapter)
     optimizer = torch.optim.AdamW(model.weights.values(), betas=args.betas, weight_decay=args.weight_decay, fused=True)
 
     def updates(sessions: list[Session], path: Path, plan: list[np.ndarray]) -> Updates:

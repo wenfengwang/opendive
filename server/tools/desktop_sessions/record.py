@@ -6,7 +6,7 @@ and things that happen by themselves at any time, also while nobody has asked fo
 
 import json
 import random
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -22,10 +22,11 @@ from native_eval.play import play
 from PIL import Image
 from sd_server import eventlog
 from sd_server.native.format import Codec
+from task_maker.play import QUIET
 
-from .program import ARRIVALS, PAGE, Program, Slip
+from .program import ARRIVALS, PAGE, PHASE, Program
 
-BEFORE_SECONDS, PHASE = (1.0, 3.0), (0.1, 0.85)
+BEFORE_SECONDS = (1.0, 3.0)
 LATEST_ARRIVAL = 60.0
 LIMIT_SECONDS = 120.0
 
@@ -38,14 +39,14 @@ def later(clip: Clip, rng: random.Random) -> Clip:
     """The clip after a while of quiet. The request then ends neither at the very start nor at the very end of a unit."""
     while True:
         wait = rng.uniform(*BEFORE_SECONDS) - clip.words[0]["t"]
-        if PHASE[0] <= (wait + clip.end) % 1 <= PHASE[1]:
+        if PHASE[0] <= (wait + clip.asked) % 1 <= PHASE[1]:
             break
     hiss = np.random.default_rng(rng.getrandbits(32)).normal(0, 10 ** (HISS_DBFS / 20), round(wait * RATE)).astype(np.float32)
     words = tuple(word | {"t": word["t"] + wait, "end": word["end"] + wait} for word in clip.words)
     return Clip(np.concatenate([hiss, clip.sound]), words)
 
 
-def arrivals(app: WebApp, first: float, rng: random.Random) -> dict[str, str]:
+def arrivals(app: WebApp, first: float, rng: random.Random, quiet: bool = False) -> dict[str, str]:
     """Random times for everything that can happen by itself, in seconds after the request. What the task sets stays as it is."""
     asked = parse_qs(app.query, keep_blank_values=True)
     chat, mail = (json.loads((Path(app.data or DATA) / f"{name}.json").read_text(encoding="utf-8")) for name in ("chat", "mail"))
@@ -56,33 +57,38 @@ def arrivals(app: WebApp, first: float, rng: random.Random) -> dict[str, str]:
     def time() -> str:
         return f"{rng.uniform(first, LATEST_ARRIVAL):.1f}"
 
-    return {name: ",".join(f"{each}@{time()}" for each in new[name]) if name in new else time() for name in ARRIVALS if name not in asked}
+    plan = QUIET if quiet else {name: ",".join(f"{each}@{time()}" for each in new[name]) if name in new else time() for name in ARRIVALS}
+    return {name: value for name, value in plan.items() if name not in asked}
 
 
 def record(task: Task, folder: Path, clips: Mapping[str, Clip], codec: Codec, seed: int, *,
-           late: float = 0.0, still: bool = False, stir: bool = False, after: int = 4, slip: Slip | None = None) -> dict[str, Any]:
+           late: float = 0.0, still: bool = False, stir: bool = False, quiet: bool = False, after: int = 4,
+           worker: Callable[..., Program] = Program, agent: str = "reference") -> dict[str, Any]:
     """The folder gets the log and the pictures the model would have been given.
 
     `late` is the share of the loads that take one to nine seconds longer, and with `still` nothing turns on the screen in that time.
-    After the end the session goes on for `after` units, and with `stir` something happens in them. `slip` is what goes wrong once.
+    After the end the session goes on for `after` units, and with `stir` something happens in them. With `quiet` nothing ever happens
+    by itself, unless the task needs it. `worker` does the task, and `agent` is the name of whoever that is.
     """
     folder.mkdir(parents=True)
     rng = random.Random(f"{seed}/{folder.name}")
     request = later(clips[task.utterance], rng)
-    query = {"late": f"{late:g}", "still": int(still), **arrivals(task.app, -request.end, rng)}
+    query = {"late": f"{late:g}", "still": int(still), **arrivals(task.app, -request.end, rng, quiet)}
     task = replace(task, app=replace(task.app, query=f"{task.app.query}&{urlencode(query)}"))
     pictures: dict[int, Image.Image] = {}
     programs, ended = [], []
 
-    def reference(session: Session) -> None:
+    def work(session: Session) -> None:
         x, y = rng.randrange(PAGE[0], PAGE[2]), rng.randrange(PAGE[1], PAGE[3])
         session.desktop.act({"type": "computer.move", "at": [x, y]})
-        programs.append(Program(session, codec, rng, (x, y), slip, stir))
+        programs.append(worker(session, codec, rng, (x, y), stir=stir and not quiet))
         ended.append(play(programs[0], session, pictures, after=after))
 
-    done = run(task, reference, folder / "log.jsonl", clips={**clips, task.utterance: request}, limit=LIMIT_SECONDS)
+    work.__name__ = agent
+    done = run(task, work, folder / "log.jsonl", clips={**clips, task.utterance: request}, limit=LIMIT_SECONDS * len(lines(task)))
     for number, picture in pictures.items():
         picture.save(folder / f"{number}.png", compress_level=1)
     log = eventlog.load(folder / "log.jsonl")
-    return {"task": task.id, "lines": lines(task), "done": done, "ended": ended[0], "seconds": log.all("end")[0]["t"],
-            "late": late, "still": still, "stir": stir, "notes": programs[0].notes, "log": eventlog.check(log)}
+    given_up = any(event["status"] == "impossible" for event in log.all("model.status"))
+    return {"task": task.id, "lines": lines(task), "done": done, "ended": "impossible" if given_up else ended[0], "seconds": log.all("end")[0]["t"],
+            "late": late, "still": still, "stir": stir, "quiet": quiet, "pointer": log.header["pointer"], "notes": programs[0].notes, "log": eventlog.check(log), **programs[0].summary()}

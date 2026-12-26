@@ -57,3 +57,14 @@ def says(words: str, n: int, lang: str) -> bool:
         return bool(re.search(rf"(?<![零一二三四五六七八九十百千万]){number(n, lang).replace('两', '二')}(?![零一二三四五六七八九十百千万])", words.replace("两", "二")))
     flat = lambda t: " " + " ".join(re.sub(r"[^a-z]+", " ", t.casefold().replace(" a hundred", " one hundred").replace(" a thousand", " one thousand")).replace(" and ", " ").split()) + " "
     return flat(number(n, lang)) in flat(" " + words)
+
+
+def numbers(words: str, lang: str) -> set[str]:
+    """The numbers that are said, without the ones that are often no number, such as one."""
+    if lang == "zh":
+        words = re.sub(r"(周|星期|礼拜)[一二三四五六]|百分之", " ", re.sub(r"\d+", lambda m: f" {number(int(m[0]), lang)} {''.join(DIGITS[int(d)] for d in m[0])} ", words))
+        return {re.sub("^百", "一百", n) for n in re.findall("[零一二三四五六七八九十百千万]+", words.replace("两", "二"))} - {"一", "二"}
+    words = re.sub(r"\d+", lambda m: f" . {number(int(m[0]), lang)} . {' '.join(SMALL[int(d)] for d in m[0])} . {' '.join(number(int(p), lang) for p in re.findall('..?', m[0]))} . ", words.casefold())
+    words = re.sub(r"\ba (?=hundred|thousand)", "one ", re.sub(r"(hundred|thousand) and ", r"\1 ", words.replace("-", " ")))
+    one = "|".join([*SMALL, *TENS[2:], "hundred", "thousand"])
+    return {n for n in re.findall(rf"\b(?:{one})(?: (?:{one}))*\b", re.sub(" +", " ", words))} - {"one"}

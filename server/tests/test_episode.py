@@ -3,6 +3,7 @@ import threading
 import time
 import wave
 from itertools import pairwise
+from types import SimpleNamespace
 from urllib.parse import parse_qs
 
 import numpy as np
@@ -45,6 +46,19 @@ def test_nobody_hears_the_future_and_the_past_does_not_change():
     assert np.array_equal(voice.hear(now, now + 0.2), heard)
     assert len(heard) == RATE // 5
     assert np.std(heard) == pytest.approx(0.001, rel=0.05)
+
+
+def test_a_background_goes_on_while_the_user_speaks_and_starts_again_when_it_is_over():
+    background = 0.5 * np.sin(np.arange(RATE // 10) / 7).astype(np.float32)
+    voice, spoken = Voice(background), clip("Turn on dark mode")
+    first = round((voice.say(spoken) - voice.zero) * RATE)
+    last = first + len(spoken.sound)
+    ends = voice.zero + np.array([0, first + RATE // 3, last + RATE // 5]) / RATE
+    heard = np.concatenate([voice.hear(*part) for part in pairwise(ends)])
+    rest = heard - np.resize(background, len(heard))
+    assert rest[first:last] == pytest.approx(spoken.sound, abs=1e-6)
+    assert np.std(rest[last:]) == pytest.approx(0.001, rel=0.05)
+    assert Voice(2 * np.ones(1, np.float32)).hear(voice.zero, voice.zero + 0.1).max() == 1
 
 
 def test_clips_are_found_by_their_line_and_other_people_are_left_out(tmp_path):
@@ -121,6 +135,18 @@ def test_words_the_end_cut_off_are_not_logged(user):
     user.over.set()
     time.sleep(0.5)
     assert words(user) == [("1", "Count")]
+
+
+def test_the_request_is_over_although_the_user_still_talks_to_somebody_else(tmp_path):
+    spoken, task, now = clip("Count to three"), TASKS["form_send_en"], time.monotonic()
+    spoken = Clip(spoken.sound, (*spoken.words[:2], spoken.words[2] | {"role": "aside"}))
+    log = eventlog.Recorder(tmp_path / "log.jsonl", episode="1", task="count", agent="test", err=0.001)
+    user = User(task, Page(), SimpleNamespace(say=lambda clip: now), {task.utterance: spoken}, log, threading.Event())
+    assert user.heard(now + 9) == 0
+    user.talk()
+    log.close()
+    assert [user.heard(now + t) for t in (0.05, 0.3, 0.6)] == [0, None, 1]
+    assert [user.words(now + t) for t in (0.05, 0.45, 0.65, 0.85)] == [0, 1, 2, 3]
 
 
 @pytest.mark.container

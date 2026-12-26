@@ -7,7 +7,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from sd_server.native.format import Codec
 
-from public_data import boxes, cards, counts, overlap, personal, procua, sample, score, sessions, tasks, thoughts
+from public_data import boxes, cards, counts, overlap, personal, procua, sample, score, sessions, tasks, thoughts, wording
 from public_data.remote import pull, save
 from public_data.sources import ARCHIVES
 
@@ -92,7 +92,15 @@ def main() -> None:
     thought.add_argument("--reason", type=int, default=0, help="tokens the model may spend on reasoning before it names the target")
     thought.add_argument("--priority", type=int, default=0, help="the server answers questions with a lower number first")
     thought.add_argument("--jobs", type=int, default=128, help="tasks at the same time")
-    for part in (private, thought):
+    worded = commands.add_parser("wording", help="let an open vision model write the requests and a second open model check them")
+    worded.add_argument("root", type=Path)
+    worded.add_argument("folder", type=Path, help="the folder with the pictures")
+    worded.add_argument("chosen", type=Path, help="what goals wrote")
+    worded.add_argument("out", type=Path, help="the requests, for voices.casual")
+    worded.add_argument("--reader", required=True, help="the vLLM server with the second model")
+    worded.add_argument("--priority", type=int, default=0, help="the first server answers questions with a lower number first")
+    worded.add_argument("--jobs", type=int, default=24, help="tasks at the same time")
+    for part in (private, thought, worded):
         part.add_argument("--url", required=True, help="the vLLM server that open_model.py describes")
     for part in (made, thought):
         part.add_argument("--tokenizer", type=Path, required=True, help="tokenizer.json of the base model")
@@ -129,6 +137,9 @@ def main() -> None:
         sessions.goals(args.root, args.out, args.count, args.without, args.seed)
     elif args.command == "personal":
         print(json.dumps(personal.write(args.tasks, args.out, args.url, args.jobs), indent=1))
+    elif args.command == "wording":
+        writer, reader = wording.asker(args.url, "qwen", args.priority), wording.asker(args.reader, "gemma")
+        print(json.dumps(wording.write(args.root, args.folder, args.chosen, args.out, writer, reader, args.jobs), indent=1))
     elif args.command == "screens":
         sessions.screens(args.root, args.out, args.chosen, args.test_screens, args.jobs)
     else:

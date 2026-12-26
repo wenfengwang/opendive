@@ -150,6 +150,8 @@ If nothing is wrong, it counts the sessions, languages, actions and sources in e
 
 It then tries to guess in each unit whether the model should wait, act or finish, from one simple cue at a time: the last action, how loud the sound is, how large the screen is, the number of actions so far, or the time since the start or the last screen, result or action. It names every cue that does clearly better than always giving the most common answer. Some of them are fair, because after a finish it is right to wait. Others point to a hole in the data. For example, if every second after a finish is completely silent, a model can learn that silence means waiting, and that doesn't help in a real room.
 
+Two questions should be answered by the screen alone: whether a task is finished after one, two or more actions, and whether to go on when an action has a result but no new screen comes. The program prints how often "yes" is right at each point. If that is nearly always or never the case somewhere, the model learns it as a habit. In one of our lists, the right answer from the fourth second on was always to wait, and the model often waited until the time was up.
+
 Turn a session into tokens:
 
 ```python

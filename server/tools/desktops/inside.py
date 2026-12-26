@@ -59,9 +59,9 @@ class Channel:
 class Eyes(threading.Thread):
     """Looks at the screen all the time, so changes are noticed and screenshots keep coming while an action runs."""
 
-    def __init__(self, name: str, size: tuple[int, int], channel: Channel):
+    def __init__(self, name: str, size: tuple[int, int], pointer: bool, channel: Channel):
         super().__init__(daemon=True)
-        self.size = size
+        self.size, self.pointer = size, pointer
         self.grabber = mss.MSS(display=name, with_cursor=False)
         self.x = xdisplay.Display(name)
         self.x.xfixes_query_version()
@@ -93,24 +93,28 @@ class Eyes(threading.Thread):
                     else:
                         self.started.append((action, t))
             for name in wanted:
-                pixels = self.with_pointer(picture)
+                pixels = self.shown(picture)
                 self.channel.send({"event": "screen", "t": begun, "err": ended - begun, "id": name, "size": self.size}, pixels)
             last, previous = picture, begun
 
-    def with_pointer(self, picture: np.ndarray) -> bytes:
+    def shown(self, picture: np.ndarray) -> bytes:
         width, height = self.size
         rgb = picture.view(np.uint8).reshape(height, width, 4).take((2, 1, 0), axis=2)
+        if self.pointer:
+            self.draw_pointer(rgb)
+        return rgb.tobytes()
+
+    def draw_pointer(self, rgb: np.ndarray) -> None:
         cursor = self.x.xfixes_get_cursor_image(self.x.screen().root)
         image = np.array(cursor.cursor_image, np.uint32).reshape(cursor.height, cursor.width)
         left, top = cursor.x - cursor.xhot, cursor.y - cursor.yhot
         x, y = max(left, 0), max(top, 0)
-        image = image[y - top:height - top, x - left:width - left]
+        image = image[y - top:rgb.shape[0] - top, x - left:rgb.shape[1] - left]
         under = rgb[y:y + image.shape[0], x:x + image.shape[1]]
         # The pointer's colours are already multiplied by its opacity.
         see_through = 255 - (image >> 24)
         for i, shift in enumerate((16, 8, 0)):
             under[..., i] = np.minimum((image >> shift & 255) + under[..., i] * see_through // 255, 255)
-        return rgb.tobytes()
 
 
 class PageClock(world.WorldClock):
@@ -177,7 +181,7 @@ def main() -> None:
         work.mkdir()
         pages.start()
     desktop.start()
-    eyes = Eyes(desktop.display, app.size, channel)
+    eyes = Eyes(desktop.display, app.size, asked["pointer"], channel)
     eyes.start()
     apps.open_app(desktop, pages, app, work)
 

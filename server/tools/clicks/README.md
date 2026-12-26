@@ -15,6 +15,18 @@ python -m clicks.judge TEST.jsonl SCORES/*.jsonl
 - `judge` counts hits and compares setups by the rules in the issue. A file of answers is named `<setup>-s<seed>.jsonl`, and the untrained model is `reference.jsonl`.
 - `train` trains on the same sessions in another layout, such as `typed` or `offline`: `python -m clicks.train typed TRAIN.jsonl OUT --model MINICPM_O`. Score such a model with the same `--layout`.
 
+## OSWorld-G
+
+[OSWorld-G](https://github.com/xlang-ai/OSWorld-G) asks for 564 single clicks on Ubuntu screens. DuplexOne was tested on it with spoken instructions, so its scores can be compared with ours. The rules and the differences are in the issue. **It is for testing only.**
+
+```bash
+python -m clicks.reference OSWORLD_G.jsonl SCORES/untrained.jsonl --model MINICPM_O
+python -m clicks.score OSWORLD_G.jsonl SCORES/main-2.jsonl --model MINICPM_O --checkpoint RUN/final
+python -m clicks.osworld_g OSWORLD_G.jsonl BENCHMARK SCORES/*.jsonl
+```
+
+`BENCHMARK` is the folder `benchmark` of its repository at commit `daa6bd8e0e629f0917ad2984df930bf0bd967540` (Apache-2.0). In these sessions, `target` is the benchmark's id of the instruction. With screens of several sizes in one list, `size` says which one it is, and each gets its own score.
+
 ## What a session needs
 
 `judge` and the layouts read these fields in `info`:

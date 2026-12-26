@@ -21,6 +21,7 @@ OUT/clips/<id>.wav has 16,000 samples a second, one channel and 16 bits. OUT/cli
   words      every word that is said. t and end are seconds from the start of the clip, for the voice itself: in a room its
              sound lasts a little longer. role is request, repeat, retracted, edit ("no wait"), aside or other
   intended   the request that is left without repeats, corrections and talk to other people
+  heard      what the recognizer wrote down for each turn
   other      who says the words with the role other
   sources    what the sound was made from, as a session file lists it: the speech model, the people, and the rooms and
              noise if there are any. Add where the text comes from
@@ -69,9 +70,9 @@ from . import people
 from .acoustics import SPEECH_DBFS, record, to_level
 from .align import GAP, Span, WordAligner
 from .bank import VoiceSpec
-from .check import Checker, WhisperChecker, run
+from .check import Checker, WhisperChecker, verify
 from .fetch import NOISE_SOURCE, ROOM_SOURCE
-from .request import LANGS, Request, RequestError, Turn, parse
+from .request import LANGS, Request, RequestError, Turn, Word, join, parse
 
 VOICE_MODEL = {"name": "Qwen/Qwen3-TTS-12Hz-1.7B-Base", "version": "fd4b254389122332181a7c3db7f27e918eec64e3", "license": "Apache-2.0"}
 WORD_MODEL = {"name": "Qwen/Qwen3-ForcedAligner-0.6B", "version": "c7cbfc2048c462b0d63a45797104fc9db3ad62b7", "license": "Apache-2.0"}
@@ -112,12 +113,14 @@ class Job:
 class Take:
     audio: np.ndarray
     spans: list[Span]
+    heard: str = ""
 
 
 @dataclass(frozen=True)
 class Clip:
     audio: np.ndarray
     words: list[dict]
+    heard: list[str]
 
 
 def cast(row: dict, pools: dict[tuple[str, str], list[VoiceSpec]]) -> Job:
@@ -188,7 +191,8 @@ class Speaker:
         rng = random.Random(f"{job.seed} {job.id}")
         user, other, words = arrange(job.request, takes, rng)
         place = random.Random(f"{job.seed} place")
-        return Clip(record(user, other, job.request.distance, job.request.noise, job.split, place, rng, self.assets), words)
+        sound = record(user, other, job.request.distance, job.request.noise, job.split, place, rng, self.assets)
+        return Clip(sound, words, [take.heard for take in takes])
 
     def _takes(self, turns: list[tuple[Job, Turn]], attempt: int) -> Iterator[Take | str]:
         texts = [job.request.spoken(turn) for job, turn in turns]
@@ -201,11 +205,11 @@ class Speaker:
             said = [texts[i] for i in part]
             audio |= zip(part, self.engine.render_voices([job.says(turn) for job, turn in (turns[i] for i in part)], said, zlib.crc32(repr((attempt, said)).encode())))
         sounds = [audio[i] for i in range(len(turns))]
-        spans = self.aligner(sounds, [[w.text for w in turn.words] for _, turn in turns], langs)
+        spans = self.aligner(sounds, [[unit for w in turn.words for unit in w.units] for _, turn in turns], langs)
         for (_, turn), text, lang, limit, sound, found in zip(turns, texts, langs, limits, sounds, spans):
-            yield self._fault(turn, text, lang, limit, sound, found) or Take(sound, found)
+            yield self._judged(turn, text, lang, limit, sound, found and _whole_words(turn.words, found))
 
-    def _fault(self, turn: Turn, text: str, lang: str, limit: float, sound: np.ndarray, spans: list[Span] | None) -> str | None:
+    def _judged(self, turn: Turn, text: str, lang: str, limit: float, sound: np.ndarray, spans: list[Span] | None) -> Take | str:
         if len(sound) > limit * au.RATE:
             return f"length: over {limit:.1f} s for {text!r}"
         if spans is None:
@@ -213,8 +217,17 @@ class Speaker:
         for word, before, span in zip(turn.words[1:], spans, spans[1:]):
             if word.pause is not None and span[0] - before[1] < GAP:
                 return f"pause: no stop before {word.text!r} in {text!r}"
-        check = run(self.checker, sound, text, lang)
-        return None if check.passed else f"text: heard {check.heard!r} for {text!r}"
+        heard = self.checker.transcribe(sound, lang)
+        if not any(verify(said, heard, lang).passed for said in (text, join(turn.words, lang))):
+            return f"text: heard {heard!r} for {text!r}"
+        return Take(sound, spans, heard)
+
+
+def _whole_words(words: tuple[Word, ...], spans: list[Span]) -> list[Span]:
+    """One span for each word, from the spans of the units it is read as."""
+    parts = iter(spans)
+    found = [[next(parts) for _ in word.units] for word in words]
+    return [(part[0][0], part[-1][1]) for part in found]
 
 
 def arrange(request: Request, takes: list[Take], rng: random.Random) -> tuple[np.ndarray, np.ndarray | None, list[dict]]:
@@ -275,7 +288,7 @@ def speak(jobs: list[Job], out: Path, speaker: Speaker) -> tuple[int, int]:
                 au.write_wav(out / "clips" / f"{job.id}.wav", clip.audio)
                 length = len(clip.audio) / au.RATE
                 seconds += length
-                row |= {"seconds": round(length, 3), "intended": r.intended, "words": clip.words, "sources": job.sources}
+                row |= {"seconds": round(length, 3), "intended": r.intended, "heard": clip.heard, "words": clip.words, "sources": job.sources}
             rows[clip is None].append(row)
         for path, ids, new in zip(files, done, rows):
             with path.open("a", encoding="utf-8") as f:

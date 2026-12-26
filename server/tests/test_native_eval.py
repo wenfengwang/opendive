@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
-from closed_loop.tasks import TASKS, Obs
+from closed_loop.tasks import TASKS
 from desktops.desktop import Result as Delivered
 from desktops.desktop import Screen
 from desktops.episode import lines
@@ -80,7 +80,7 @@ class Desktop:
 @pytest.fixture
 def session(tmp_path):
     desktop, log = Desktop(), eventlog.Recorder(tmp_path / "log.jsonl", episode="1", task="1", agent="scripted", err=0.01)
-    user = SimpleNamespace(quiet=lambda: Obs(desktop.state, {}))
+    user = SimpleNamespace(heard=lambda until: 1)
     yield SimpleNamespace(task=TASKS["form_send_en"], desktop=desktop, voice=Voice(), user=user, log=log, over=threading.Event())
     log.close()
 
@@ -126,8 +126,8 @@ def test_the_checker_learns_what_the_model_says(session):
 
 
 def test_finish_counts_once_the_user_has_said_everything(session):
-    seen = iter([None, Obs({"cue": 0}, {}), Obs({"cue": 1}, {})])
-    session.user.quiet, session.task = lambda: next(seen), TASKS["s3_interrupt_en"]
+    heard = iter([None, 1, 2])
+    session.user.heard, session.task = lambda until: next(heard), TASKS["s3_interrupt_en"]
     model = Scripted(*[Reply(action=FINISH)] * 5)
     assert play(model, session, {}) == "finish"
     assert len(model.sounds) == 3
@@ -195,9 +195,9 @@ def test_one_service_works_for_several_runs_at_once(tmp_path, monkeypatch):
     both, addresses, engines, remotes = threading.Barrier(2, timeout=5), [str(tmp_path / "a"), str(tmp_path / "b")], [], {}
 
     class Session(Scripted):
-        def __init__(self, service):
+        def __init__(self, service, sampling):
             super().__init__(Reply(speech=f"{len(engines)}"))
-            assert service == (tmp_path, None, 2)
+            assert (service, sampling) == ((tmp_path, None, 2), realtime.Sampling(0.5))
             engines.append(self)
 
         def step(self, sound, screen=None, result=None, send=None):
@@ -207,7 +207,7 @@ def test_one_service_works_for_several_runs_at_once(tmp_path, monkeypatch):
 
     monkeypatch.setattr(realtime, "Service", lambda weights, checkpoint, sessions: (weights, checkpoint, sessions))
     monkeypatch.setattr(realtime, "Engine", Session)
-    working = threading.Thread(target=model, args=(SimpleNamespace(weights=tmp_path, checkpoint=None, realtime=True, sockets=addresses),))
+    working = threading.Thread(target=model, args=(SimpleNamespace(weights=tmp_path, checkpoint=None, realtime=True, temperature=0.5, sockets=addresses),))
     waiting = [threading.Thread(target=lambda address=address: remotes.update({address: Remote(address)})) for address in addresses]
     for thread in waiting:
         thread.start()
@@ -229,6 +229,7 @@ def test_one_service_works_for_several_runs_at_once(tmp_path, monkeypatch):
         thread.join()
     working.join(5)
     assert said == {addresses[0]: "0", addresses[1]: "1"} and not working.is_alive()
+    assert all(remote.name.endswith(", temperature 0.5") for remote in remotes.values())
 
 
 def test_the_summary_counts_by_tier_and_names_what_went_wrong():

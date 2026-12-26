@@ -195,7 +195,7 @@ def fill(o: Obs, name: str, value: str, want: str, *, exact: bool = True) -> lis
     f = o.state["os"].get("field") or {}
     text, sel = f.get("value", ""), f.get("sel") or [0, 0]
     if not text or (sel[0] == 0 and sel[1] == len(text) and sel[1] > 0):
-        return [Type(want)]
+        return [Type(want) if want else Key(("backspace",))]
     if not exact and norm(text) in norm(want) and sel[0] == sel[1] == len(text):
         return [Type(want[len(text):] if want.startswith(text) else " " + want)]
     return [Key(("ctrl+a",))]

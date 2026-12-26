@@ -1,4 +1,8 @@
 import json
+import os
+import re
+import subprocess
+import sys
 from collections import defaultdict
 from pathlib import Path
 
@@ -7,10 +11,11 @@ import pytest
 
 from sd_server.native.format import IGNORE, Codec, History, Settings
 from sd_server.native.session_file import Session, Source, StoredUnit, read, replay
-from sd_server.native.train import GROUPS, Example, batch, begin, groups, length, load, plan, rate, share, split, write_session
+from sd_server.native.train import GROUPS, Example, batch, begin, groups, length, load, options, plan, rate, share, split, write_session
 from test_native_format import ByteTokenizer
 
-EXAMPLES = Path(__file__).parents[2] / "docs" / "design" / "session-file"
+ROOT = Path(__file__).parents[2]
+EXAMPLES = ROOT / "docs" / "design" / "session-file"
 
 
 def test_every_pass_takes_each_session_once_in_an_order_of_its_own():
@@ -121,3 +126,21 @@ def test_a_test_session_is_never_learned():
     assert len(sessions) == about["sessions"] == 1
     with pytest.raises(ValueError, match="with split train"):
         load(EXAMPLES / "test.jsonl", ("train",))
+
+
+def test_the_launcher_for_several_cards_takes_no_option_for_one_of_its_own(capsys):
+    launcher = """event-log-handler local-addr local-ranks-filter log-dir logs-specs master-addr master-port max-restarts module monitor-interval nnodes
+        no-python node-rank nproc-per-node rdzv-backend rdzv-conf rdzv-endpoint rdzv-id redirects role run-path standalone start-method tee"""
+    with pytest.raises(SystemExit):
+        options(["--help"])
+    ours = set(re.findall(r"--([a-z-]+)", capsys.readouterr().out)) - {"help"}
+    assert {"adapter", "positions"} < ours
+    assert not [(name, theirs) for name in ours for theirs in launcher.split() if theirs.startswith(name)]
+
+
+def test_the_documented_start_on_two_cards_reaches_the_program():
+    pytest.importorskip("torch")
+    line = next(line for line in (ROOT / "docs/training.md").read_text().splitlines() if "torch.distributed.run" in line)
+    command = [sys.executable, *line.removesuffix("...").split()[1:], "--adapter", "runs/earlier/final/adapter", "--help"]
+    run = subprocess.run(command, env=os.environ | {"PYTHONPATH": str(ROOT / "server/src")}, capture_output=True, text=True)
+    assert run.returncode == 0 and run.stdout.count("usage: python -m sd_server.native.train") == 2

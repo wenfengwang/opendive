@@ -1,0 +1,100 @@
+{"n": 1, "task": "20241116124623_53c3f5de-e3db-468a-bb87-8b2de79b1715", "verdict": "leaves out a lot", "note": "where to, the days and the number of people"}
+{"n": 2, "task": "b6830942-ae56-4c30-91b9-85cbbb92299a", "verdict": "fits", "note": ""}
+{"n": 3, "task": "3c21ed70-0212-4ebb-8d2f-7ddc981fabdc", "verdict": "fits", "note": ""}
+{"n": 4, "task": "20241102184806_86f18dc5-74d6-4cee-8447-590f72c5f2da", "verdict": "leaves out a lot", "note": "which ones to switch to; one thing that the request asks for is not done"}
+{"n": 5, "task": "e491c4d4-0711-4c6e-ae62-43fd36c90681", "verdict": "fits", "note": ""}
+{"n": 6, "task": "ffe3716a-c370-450d-bb8b-30f55fd0aee5", "verdict": "fits", "note": ""}
+{"n": 7, "task": "0148d3fe-2529-4363-8e4d-2ba5be7d689a", "verdict": "fits", "note": ""}
+{"n": 8, "task": "20241115172305_0965f4ba-c96d-415c-bb0f-c6353ce8fbe0", "verdict": "leaves out a lot", "note": "the day, the destination, and two things at the end"}
+{"n": 9, "task": "20241025184905_50cf20b5-9053-4c8a-85e3-ac1c77671070", "verdict": "leaves out one or two things", "note": "the question that is typed differs from the one in the request"}
+{"n": 10, "task": "4bd2c922-c230-4104-bca9-acaca583dbc7", "verdict": "fits", "note": ""}
+{"n": 11, "task": "20241022014612_d226f823-1c2c-48dc-918b-1d117c4ba93d", "verdict": "fits", "note": ""}
+{"n": 12, "task": "82c4d13f-2bed-414e-8424-3a4c1d357b37", "verdict": "fits", "note": ""}
+{"n": 13, "task": "e8cfbb4e-58fd-4996-af51-bd827979ed98", "verdict": "fits", "note": ""}
+{"n": 14, "task": "20241209190357_939466b9-622c-4881-9c58-aa1bad3eb549", "verdict": "leaves out one or two things", "note": "one of the values that are filled in"}
+{"n": 15, "task": "20241209175153_4b12d390-b918-481e-a933-bcce60e04fe1", "verdict": "fits", "note": ""}
+{"n": 16, "task": "20240924184222_8ad2a906-5b01-42bc-baeb-9dc7538125f0", "verdict": "fits", "note": ""}
+{"n": 17, "task": "20241205203456_a4b3f53d-3029-49b2-adaa-ccd1adb44042", "verdict": "leaves out a lot", "note": "the pattern and the animation that are chosen have other names than in the request"}
+{"n": 18, "task": "c61e4649-29d5-4367-8286-81f9d0ef2cd8", "verdict": "fits", "note": ""}
+{"n": 19, "task": "17874433-be96-4f51-9e84-a8fa746829c8", "verdict": "fits", "note": ""}
+{"n": 20, "task": "7d19acd2-cab1-4a39-95c0-aa5fe60f227c", "verdict": "leaves out a lot", "note": "the text of both references and the brackets around the numbers"}
+{"n": 21, "task": "20241007155405_a0e4c602-634e-461d-ad74-5f143befe869", "verdict": "fits", "note": ""}
+{"n": 22, "task": "20241111104937_f3cac95e-7c74-4b81-bf03-4cd0983a38f6", "verdict": "leaves out one or two things", "note": "the text of the comment"}
+{"n": 23, "task": "20241123133621_d6488677-9a61-48cd-a4cc-770567a10cf9", "verdict": "leaves out a lot", "note": "how the background, the colours and the lock screen are set, and a new mouse pointer"}
+{"n": 24, "task": "9a7e3233-2ac5-41da-ae5f-5aa0f37f78fd", "verdict": "fits", "note": ""}
+{"n": 25, "task": "be6e8188-5ae2-45c1-a4b9-811be99b620c", "verdict": "fits", "note": ""}
+{"n": 26, "task": "61c4b1e3-5346-461b-8c8b-cbbaa92abb1e", "verdict": "unclear", "note": "the request talks about Google Translate, the recording changes the languages of the browser"}
+{"n": 27, "task": "20241006232119_b61339d0-625b-41d6-a716-c4d1a0cfcedb", "verdict": "leaves out one or two things", "note": "a lower smoothness and a colour stop that is moved a little"}
+{"n": 28, "task": "075c61c4-a238-46c6-9230-a903b8f375ba", "verdict": "fits", "note": ""}
+{"n": 29, "task": "e1b36938-1306-478c-a632-ba92c8b2594e", "verdict": "fits", "note": ""}
+{"n": 30, "task": "20241206153308_95707cef-9504-4475-a3a1-8348a7524388", "verdict": "leaves out a lot", "note": "Heading 3, the text of the link, and what the navigation bar shows"}
+{"n": 31, "task": "20241005152440_804e1190-f468-43f4-80df-5f398ca2de6a", "verdict": "leaves out one or two things", "note": "it is Tencent Meeting, not Zoom"}
+{"n": 32, "task": "819ce9d5-f0b7-4c9e-96e3-9470fc3efa33", "verdict": "fits", "note": ""}
+{"n": 33, "task": "20240925005837_077b2463-236e-405c-9921-39de34bff2d5", "verdict": "leaves out one or two things", "note": "which picture quality: 360p, then 144p, then 360p again"}
+{"n": 34, "task": "20241204214721_aa5eafd4-60f0-4d6a-8f46-8401be1f98fa", "verdict": "leaves out a lot", "note": "how to filter and sort, and which products"}
+{"n": 35, "task": "be2998b2-8662-4b72-8a9b-319cbecc4178", "verdict": "unclear", "note": "removing emails with a star, or removing the star? The recording removes the stars"}
+{"n": 36, "task": "20241120155103_aad7434c-308d-408f-aa7e-b705b7340cb9", "verdict": "fits", "note": ""}
+{"n": 37, "task": "20241209172119_5ecc1420-e5a1-4c09-92d5-6877b508feb5", "verdict": "fits", "note": ""}
+{"n": 38, "task": "20241103090116_6caf8e73-bb6d-4ed5-a750-1f54e611b325", "verdict": "unclear", "note": "what \"sp\" is"}
+{"n": 39, "task": "20241028190921_488bb7b0-b6e8-4fc9-a296-a92dab9162c6", "verdict": "fits", "note": ""}
+{"n": 40, "task": "20241116135645_29afad05-05d9-4f74-ab29-c48db37398be", "verdict": "leaves out one or two things", "note": "a click on the bin, and playing the slides by themselves"}
+{"n": 41, "task": "20241118185043_5c56eef0-c374-44d5-861b-6192eba6b273", "verdict": "leaves out a lot", "note": "five of the values that are filled in"}
+{"n": 42, "task": "20241121093606_ac138a9a-3291-47fa-96ef-e06400dafa6b", "verdict": "fits", "note": ""}
+{"n": 43, "task": "20241111222026_328eba8f-9ca1-4705-a82f-362a3db6920b", "verdict": "leaves out a lot", "note": "the goal is a statement; where the legend goes, the axis title, and the style and colour of the chart"}
+{"n": 44, "task": "20241113191828_0b173074-577c-489d-a850-5709338a0739", "verdict": "leaves out a lot", "note": "the goal is a statement; two of the switches"}
+{"n": 45, "task": "20f8d7ab-4526-4bcc-bd02-4496b10326ee", "verdict": "fits", "note": ""}
+{"n": 46, "task": "20241206150857_b70aadae-5e86-49d1-8669-9008a1485411", "verdict": "leaves out a lot", "note": "from where to where, the day, and first class"}
+{"n": 47, "task": "20241208200100_3940a8de-1664-4521-b2b1-0fec5e1ad27c", "verdict": "fits", "note": ""}
+{"n": 48, "task": "a4973fa4-53ce-427b-9e15-c07868aa1f8d", "verdict": "fits", "note": ""}
+{"n": 49, "task": "896d8d82-9e58-48d8-a512-ee980689f16e", "verdict": "fits", "note": ""}
+{"n": 50, "task": "92babfbc-53a3-4f16-aa5b-b50a185b5243", "verdict": "fits", "note": ""}
+{"n": 51, "task": "aa5a61fc-6195-46a9-97f6-b68965cf7566", "verdict": "fits", "note": ""}
+{"n": 52, "task": "e8d408ba-7a61-41c1-bd83-40cab8852a01", "verdict": "fits", "note": ""}
+{"n": 53, "task": "d5e9906c-7dcf-4ebe-a697-a19f82cf31e5", "verdict": "fits", "note": ""}
+{"n": 54, "task": "20241021182447_59138f20-8208-4d9b-a7a3-0686faf95f6f", "verdict": "fits", "note": ""}
+{"n": 55, "task": "0901eb59-1319-453d-95cc-cd9f502ebe9b", "verdict": "fits", "note": ""}
+{"n": 56, "task": "20241014184703_932f0154-adcd-4518-9845-f98c79238802", "verdict": "fits", "note": ""}
+{"n": 57, "task": "20241001050246_e33d7c62-0b7d-4dbc-8bb5-76fe08c8166e", "verdict": "unclear", "note": "which video, which form and where to link it"}
+{"n": 58, "task": "31588f3c-df47-46cc-91ce-104fff187aa6", "verdict": "unclear", "note": "it asks for a summary; the recording only opens the documentation"}
+{"n": 59, "task": "20241123101403_221c33d6-a967-4dd4-8da2-20ffef1c63a4", "verdict": "unclear", "note": "garbled; the recording is a game"}
+{"n": 60, "task": "20241115180828_32d4093c-a609-4218-afbe-e75372474563", "verdict": "leaves out a lot", "note": "it opens a list that exists already, sorts it, shows it as a board and adds a field"}
+{"n": 61, "task": "0362dbdd-3104-4e2a-9e57-27dd0dab4493", "verdict": "fits", "note": ""}
+{"n": 62, "task": "20240922211501_8bed9106-c93f-41d7-9f91-c808a7ae7b86", "verdict": "leaves out a lot", "note": "the days, the hotel, the room, and most of the values that are filled in"}
+{"n": 63, "task": "5b951648-d2ab-463c-8429-889bc955f8d1", "verdict": "leaves out one or two things", "note": "the letter spacing is set to the widest, not the font size to the largest"}
+{"n": 64, "task": "b10145d3-761a-4cb2-8398-ac8a730badcd", "verdict": "unclear", "note": "which icon theme is the brightest"}
+{"n": 65, "task": "a42e4191-596c-48b7-ab75-c3bdb6d72e90", "verdict": "fits", "note": ""}
+{"n": 66, "task": "20342efd-d082-4cf1-98a6-95494160727b", "verdict": "fits", "note": ""}
+{"n": 67, "task": "20241206123621_5211a911-f411-495b-bb72-bebccb8d33cb", "verdict": "leaves out one or two things", "note": "clicks on the location, the street view and the layers"}
+{"n": 68, "task": "87a75d22-d4e9-4ee9-bd44-33ea8b2e3bf6", "verdict": "fits", "note": ""}
+{"n": 69, "task": "34cacf7d-8586-446f-8660-98ba2658c5b6", "verdict": "fits", "note": ""}
+{"n": 70, "task": "20241016160823_486eef77-587a-4623-89ff-ca23b6dc653a", "verdict": "leaves out one or two things", "note": "the title of the meeting is another one than in the request"}
+{"n": 71, "task": "20241128081736_b094e759-03e5-4be2-8539-d140ee36d6e3", "verdict": "leaves out a lot", "note": "the values that are filled in, a switch, and an export"}
+{"n": 72, "task": "20241119184224_144ab229-0ccf-44cf-bbb1-07c01be00927", "verdict": "leaves out a lot", "note": "the departure is from another city than in the request; the days and the flight"}
+{"n": 73, "task": "6c75124b-e3b3-4641-8613-f494ce354714", "verdict": "fits", "note": ""}
+{"n": 74, "task": "20241123134147_1dd18c98-30b8-464b-bfec-11f3c4650765", "verdict": "fits", "note": ""}
+{"n": 75, "task": "dc7d24db-fa9c-4d27-83f2-5444db2e45a3", "verdict": "fits", "note": ""}
+{"n": 76, "task": "73823060-141c-4c3a-ac31-9b25f0d23d52", "verdict": "fits", "note": ""}
+{"n": 77, "task": "20241123164455_03bcdf86-cc44-4190-ba03-8eb30fc1e660", "verdict": "leaves out a lot", "note": "everything that is filled in"}
+{"n": 78, "task": "20241216174658_9f052e8d-7cb7-4ca9-9790-5c637a55052a", "verdict": "fits", "note": ""}
+{"n": 79, "task": "20241124204411_35397837-cd87-4d52-bf8c-6665b869b4a4", "verdict": "leaves out one or two things", "note": "the size and the resolution that are chosen"}
+{"n": 80, "task": "20241026111401_98b8fffe-9a60-4460-abca-88b392024899", "verdict": "fits", "note": ""}
+{"n": 81, "task": "dc1f857a-81c0-435a-8ee5-7f4e2980ef8f", "verdict": "fits", "note": ""}
+{"n": 82, "task": "20241114175303_f2746f86-542f-400a-8fee-a810a6c17070", "verdict": "leaves out a lot", "note": "the four texts that are typed"}
+{"n": 83, "task": "4548f97d-3ffb-4758-be36-7450f2bec3f7", "verdict": "fits", "note": ""}
+{"n": 84, "task": "20241028181029_5ad97b5b-a0d0-4a29-8193-6f4f7c70b394", "verdict": "leaves out one or two things", "note": "it is Vivid Seats, not StubHub"}
+{"n": 85, "task": "20241031213556_6c2350d7-c4f6-4a64-a397-c5017779dab8", "verdict": "leaves out one or two things", "note": "the size of the new design"}
+{"n": 86, "task": "5823753f-3ca9-4e01-b572-799172a6a33f", "verdict": "fits", "note": ""}
+{"n": 87, "task": "20241202183421_81f387a8-c7d2-4e0a-b2b7-0039886ef58c", "verdict": "leaves out a lot", "note": "where to, the days, one of the values that are filled in, and three filters"}
+{"n": 88, "task": "20241215001638_2f16d3ae-e2bd-492c-bd7d-95a1f2fab56a", "verdict": "fits", "note": ""}
+{"n": 89, "task": "a94bd749-9b5f-4e8c-846d-f5fe7d04290d", "verdict": "fits", "note": ""}
+{"n": 90, "task": "20241115153432_f761e73e-519a-4834-ad90-b09b92948544", "verdict": "leaves out a lot", "note": "the place, the days, one of the values that are filled in, and returning the car somewhere else"}
+{"n": 91, "task": "20240910154702_425c4819-b19b-4d37-ab2f-8f96655d8a8a", "verdict": "fits", "note": ""}
+{"n": 92, "task": "741c1ddc-288d-4f82-8df7-0d14589e2dd7", "verdict": "fits", "note": ""}
+{"n": 93, "task": "20241023015322_553487f3-e149-4142-a22e-f3c34d4a7825", "verdict": "fits", "note": ""}
+{"n": 94, "task": "20241015161525_93f738b4-13b1-4497-a874-ddf4d23c97c8", "verdict": "leaves out a lot", "note": "the theme, the title, the subtitle and how they are aligned"}
+{"n": 95, "task": "d5603369-04c7-4b88-8092-374a68349c4f", "verdict": "fits", "note": ""}
+{"n": 96, "task": "dd740845-13bf-4fc3-af79-02cdccfabeb5", "verdict": "leaves out one or two things", "note": "one of the values that are filled in"}
+{"n": 97, "task": "20241123161718_0c628a94-5d4d-4972-a421-b72446a7a37a", "verdict": "leaves out a lot", "note": "it plays another programme, adds it to a list and does one more thing at the end"}
+{"n": 98, "task": "eb87d9eb-f574-4c33-b4b6-4d373ec6cf01", "verdict": "fits", "note": ""}
+{"n": 99, "task": "8ac4ae60-8b17-41e3-bdda-c3825b86035e", "verdict": "fits", "note": ""}
+{"n": 100, "task": "20241104144628_6f177b72-02fa-4811-99c9-31256615d56f", "verdict": "fits", "note": ""}

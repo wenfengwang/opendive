@@ -34,13 +34,16 @@ LIMITS = ("--pids-limit", "1024", "--memory", "4g", "--cpus", "4", "--shm-size",
 START_SECONDS = 60.0
 ANSWER_SECONDS = 60.0
 STOP_SECONDS = 10.0
+SETTLE_SECONDS = 15.0
+STILL_SECONDS = 1.0
+LOOK_SECONDS = 0.2
 ERR_SECONDS = 0.02
 
 
-def image(folder: Path) -> str:
-    """The name changes with every file the image is made from, so nothing starts from an outdated one."""
+def image(folder: Path, stage: str = "") -> str:
+    """The name changes with every file the image is made from, so nothing starts from an outdated one. `stage` is one that the recipe names, or its last."""
     files = sorted(file for file in folder.rglob("*") if file.is_file())
-    return f"localhost/opendive-{folder.name}:{hashlib.sha256(b''.join(file.read_bytes() for file in files)).hexdigest()[:12]}"
+    return f"localhost/opendive-{folder.name}{stage and f'-{stage}'}:{hashlib.sha256(b''.join(file.read_bytes() for file in files)).hexdigest()[:12]}"
 
 
 def podman(*args: str, connection: int | None = None, **options: Any) -> subprocess.Popen:
@@ -52,8 +55,8 @@ def podman(*args: str, connection: int | None = None, **options: Any) -> subproc
     return subprocess.Popen(command, env={"XDG_RUNTIME_DIR": f"/run/user/{os.getuid()}", **os.environ}, **options)
 
 
-def build(folder: Path) -> None:
-    if podman("build", "-t", image(folder), str(folder)).wait():
+def build(folder: Path, stage: str = "") -> None:
+    if podman("build", *(("--target", stage) if stage else ()), "-t", image(folder, stage), str(folder)).wait():
         raise SystemExit("the image could not be built")
 
 
@@ -95,11 +98,11 @@ class Action:
 class Desktop:
     """One application on its own screen, in a container without a network. Any thread may call any method.
 
-    `facts` turns the state of the application into what the log keeps of it.
+    `facts` turns the state of the application into what the log keeps of it. `pointer` is whether the screenshots show the mouse pointer.
     """
 
-    def __init__(self, app: App, facts: Callable[[dict[str, Any]], dict[str, Any]] = dict):
-        self.app, self.facts = app, facts
+    def __init__(self, app: App, facts: Callable[[dict[str, Any]], dict[str, Any]] = dict, *, pointer: bool = False):
+        self.app, self.facts, self.pointer = app, facts, pointer
         self._lock = threading.Lock()
         self._start()
 
@@ -127,14 +130,14 @@ class Desktop:
         folders = [(TOOLS / name, f"/tools/{name}") for name in VISIBLE]
         if isinstance(self.app, WebApp) and self.app.data:
             folders += [(self.app.data, "/tools/closed_loop/static/world/data")]
-        kind, writable = "desktop", ("/tmp", "/user")
+        kind, stage, writable = "desktop", "", ("/tmp", "/user")
         if isinstance(self.app, Ubuntu):
-            kind, writable = "ubuntu", ("/tmp", "/home", "/run/user")
+            kind, stage, writable = "ubuntu", "training" if self.app.for_training else "", ("/tmp", "/home", "/run/user")
             folders += self.app.folders
         mounts = [arg for here, there in folders for arg in ("-v", f"{here}:{there}:ro")]
         mounts += [arg for place in writable for arg in ("--tmpfs", f"{place}:rw,size=1g,mode=1777")]
         run = ["run", "--rm", "--pull", "never", "--name", self.name, "--hostname", "desktop", *ISOLATION, *LIMITS,
-               "--log-driver", "none", "--preserve-fds=1", *mounts, image(IMAGES / kind), "python3", "-I", "-c", "import sys; sys.path.insert(0, '/tools'); from desktops.inside import main; main()"]
+               "--log-driver", "none", "--preserve-fds=1", *mounts, image(IMAGES / kind, stage), "python3", "-I", "-c", "import sys; sys.path.insert(0, '/tools'); from desktops.inside import main; main()"]
         self._process = podman(*run, connection=theirs.fileno(), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=self._stderr)
         theirs.close()
         self._reader = threading.Thread(target=self._read, daemon=True)
@@ -145,7 +148,7 @@ class Desktop:
             specs = {key: world.SPECS[key] for key in parse_qs(self.app.query).get("s", []) if key in world.SPECS}
         try:
             with self._lock:
-                self._tell({"app": type(self.app).__name__, "fields": asdict(self.app), "specs": specs})
+                self._tell({"app": type(self.app).__name__, "fields": asdict(self.app), "specs": specs, "pointer": self.pointer})
             self._ready.result(START_SECONDS)
         except BaseException:
             self.close()
@@ -171,12 +174,22 @@ class Desktop:
         self._stderr.close()
 
     def screen(self) -> Screen:
-        """The screen as it is now, with the pointer."""
+        """The screen as it is now."""
         with self._lock:
             number = next(self._numbers)
             wanted = self._screens[number] = Future()
             self._tell({"screen": number})
         return wanted.result(ANSWER_SECONDS)
+
+    def settle(self) -> None:
+        """Returns once the screen has stayed the same for a second, or after 15 seconds if something on it always moves."""
+        end = time.monotonic() + SETTLE_SECONDS
+        last, since = self.screen().pixels, time.monotonic()
+        while time.monotonic() < min(end, since + STILL_SECONDS):
+            time.sleep(LOOK_SECONDS)
+            now = self.screen().pixels
+            if not (now == last).all():
+                last, since = now, time.monotonic()
 
     def send(self, command: dict[str, Any], *, requested: float | None = None, step: int | None = None) -> Action:
         """Sends a command and returns at once. `requested` is when the agent had written it, and `step` in which of its steps."""
@@ -231,7 +244,7 @@ class Desktop:
                 raise RuntimeError("an action is still running")
             self._actions.clear()
             self._logged = None
-            self._log = Recorder(path, episode=episode, task=task, agent=agent, err=ERR_SECONDS, **extra)
+            self._log = Recorder(path, episode=episode, task=task, agent=agent, err=ERR_SECONDS, pointer=self.pointer, **extra)
             self._log_state(time.monotonic(), self._unseen)
             return self._log
 
