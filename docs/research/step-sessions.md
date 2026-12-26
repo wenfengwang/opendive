@@ -108,4 +108,6 @@ python -m voices.speak said.jsonl said
 python -m public_data midway plan.jsonl $OUT --sessions $OUT/list.jsonl --speech $SPEECH --said said --name midway --tokenizer $TOKENIZER
 ```
 
+`parts --turns` takes a table of the steps that went to a [wrong place](public-sessions.md#recordings-with-a-wrong-turn). It uses only these places, and asks for what the person did right after leaving them.
+
 These commands put the first action into the second in which the request ends. The pauses, the late first actions and everything else under [When to act](#when-to-act) were put into the finished lists by programs that are not in the repository, and so were the last checks of the clicked places.

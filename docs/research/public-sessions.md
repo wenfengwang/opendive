@@ -46,10 +46,12 @@ The request is in English or in Mandarin, and chance decides which. If no Mandar
 | A second request for tasks that are also asked in English | Mandarin | 287 | 2.2 | 3,716 |
 | Office programs | 228 English, 109 Mandarin | 337 | 4.6 | 7,408 |
 | Mail, player, image and code programs | 68 English, 93 Mandarin | 161 | 1.4 | 2,160 |
+| Wrong turns | 17 English, 17 Mandarin | 34 | 0.2 | 213 |
 
 - **The first list** only has goals that can be spoken as they are. In the second one, 700 requests are such goals. An open model [wrote the others from the goals](request-wording.md), 671 in English and 836 in Mandarin.
 - **The office programs** are those of Microsoft, WPS, Apple and LibreOffice. 337 of 1,142 recordings passed all checks. 579 of the 7,408 actions aren't learned. The older lists have only 5 such actions.
 - **The mail, player, image and code programs** take the place of recordings in the browser, which the lists had too many of. 161 of 1,547 recordings passed all checks. 81 of the 2,160 actions aren't learned.
+- **The wrong turns** are recordings in which people went to a wrong place and came back, or [parts of such recordings](#recordings-with-a-wrong-turn). 45 of the 213 actions aren't learned. They are meant for the fifth training list.
 - **337 sessions with scrolls were written again**, because the first two lists are older than the [rules for scrolls](#what-a-session-looks-like). Later trainings use the new ones.
 
 **More recordings of this kind didn't help the model.** It learned from 2,726 tasks instead of 1,115, and did 97 of our own 287 desktop tasks. The model before had done 108, which counts as no clear difference ([result in #50](https://github.com/wenfengwang/opendive/issues/50#issuecomment-8083246384)). So later recordings only fill gaps, such as the office programs, where the model fails most. Most of the 16,250 tasks above are not used.
@@ -69,6 +71,7 @@ Claude looked at random sessions of the later lists, step by step, together with
 | Office programs, first part | 20 | 1, and 1 undecided |
 | Office programs, second part | all 37 | 11, which were taken out |
 | Mail, player, image and code programs | 20 | 1, and 1 undecided |
+| Wrong turns | 20, and later 15 more | 5, and later 2. All 7 were taken out |
 
 **There are six kinds of mistakes:**
 
@@ -123,6 +126,70 @@ So about half of what they name is fine. We accept this, because it only costs s
 **Sources.** A session names AgentNet and the id of the recording, the voice, and the model that wrote the request.
 
 All random choices depend on the id of the task only. The same command writes the same files.
+
+## Recordings with a wrong turn
+
+In some recordings, people open the wrong menu, page or dialog, leave it again, and go on in the right place. The model has to learn this, too, so there is a list of its own. **The step into the wrong place is not learned. Leaving it and going on are.**
+
+| What is used of a recording | English | Mandarin | Wrong places | Actions | Learned |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| All of it | 2 | 2 | 7 | 72 | 60 |
+| Only the wrong turn and what comes right behind it | 15 | 15 | 33 | 141 | 108 |
+
+**Whole recordings rarely passed.** Of 66 that were tried, 17 got a request, and [4 are used](request-wording.md#requests-from-the-pictures-alone). The other sessions begin with the wrong step, and their request only asks for the one to three steps right behind the wrong turn. It is written as for [one request after another](step-sessions.md#one-request-after-another), by a model that doesn't see the wrong turn.
+
+**How the places were found.** A program picked 3,296 places in recordings that no other list uses: the old screen is back after a few steps, or two clicks in a row open different entries of the same row at the top. Then an open model, [Qwen3.6-35B-A3B-FP8](https://huggingface.co/Qwen/Qwen3.6-35B-A3B-FP8/tree/c653bba46dfa06e9658dcc0b0dc87fe4685f14a2), looked at the screens. It said for every step, by its number, what was done, and whether the step went wrong, went back or belongs to the task. For 2,754 of the places it did this once and quickly. It answered five times for the 203 of them that it called wrong, and for the other 542 places. Longer wrong turns aren't found this way.
+
+A place counts as a wrong turn if all of this holds:
+
+- At least four of the five answers say that its first step went to a wrong place, and the steps after it leave that place.
+- In a second question, with five answers again, at least four say that something opened, and most say that nothing was changed there and that the task can't be done there.
+- Nobody typed or dragged anything there, and it took at most three steps.
+- The next click isn't at the same spot again.
+- Leaving and going on can be learned.
+
+**That leaves 111 places in 96 recordings.** 88 of them were tried for a short session, and 78 got a request. Then 36 of these 78 were taken out for the reasons below, and 9 more were set aside. All of these leave with the back arrow of the browser, and no way of leaving may have more than 40%.
+
+| Why a request was taken out | Requests |
+| --- | ---: |
+| The request is the same as a task of OSWorld, or almost all of one | 14 |
+| Something is left open at the end that nobody asked for | 5 |
+| The step that leaves the wrong place does something else, too | 4 |
+| The last screen doesn't show what was asked for, or the first one shows it already | 3 |
+| The wrong step leaves a change behind, for example somebody is signed in | 2 |
+| Leaving the wrong place closes something that was open before | 2 |
+| Nobody would say it like this | 2 |
+| The clip doesn't say what the request says | 1 |
+| A step is called wrong | 1 |
+| The request calls a thing by a piece of its name | 1 |
+| A message on the screen says that it didn't work | 1 |
+
+Every request is counted once, under the first reason that applies. A speech recognizer wrote down the clips, and the comparison with OSWorld is described below. All other reasons are questions to the same open model, with five answers each. They also cost some good sessions: Claude found nothing wrong with 3 or 4 of the 7 requests that the model accused of leaving something open, and with 1 of the 2 in which it saw a change left behind.
+
+**Compared with OSWorld.** A program compared the 94 requests that were left at that time with the tasks of OSWorld, by sentence vectors from an open-weights model and by shared words. The 17 that it flagged were removed. Claude read all of them and removed 5 more. No person checked this.
+
+**Nobody waits in a wrong place.** The wrong screen comes together with the result, and the next action goes out in the same second. This is set by us, as the recordings don't say how long people looked.
+
+| How people leave the wrong place | Times |
+| --- | ---: |
+| The back arrow of the browser | 16 |
+| They close it: Close, Cancel or OK in a dialog, or the X of a tab or a window | 12 |
+| They go straight to the right menu, tab, page or folder | 9 |
+| An arrow or a link on the page that goes back | 2 |
+| They click the folder or the tab where they were before | 1 |
+
+Nobody pressed Escape.
+
+**How often this is right.** Claude looked at random sessions twice, step by step. In all of them, the wrong place was really wrong, and what came after leaving it was asked for.
+
+| Looked at | All right | What was wrong with the others |
+| --- | ---: | --- |
+| 20 of the 62 sessions that there were at first | 15 | A save that failed, a document that was still loading, unsaved text that was lost with a closed window, a request that read out a name the way the screen had cut it off, and one with an odd word |
+| 15 of the 39 that were left after more questions | 13 | A wrong step that signed somebody in, and a request that read out a path with all its signs |
+
+After each look, the open model or a program searched all sessions for the same mistakes. So these 7 sessions are out, and others like them, too. 19 of the 34 sessions have been looked at, and nothing was wrong with these.
+
+[`agentnet_wrong_turns.tsv`](../../server/results/public_data/agentnet_wrong_turns.tsv) lists the steps. Of a recording that is only used in part, it has only the places that are used. The search and the questions above are not in the repository.
 
 ## A sentence before every action
 
@@ -182,5 +249,7 @@ python -m public_data sessions $DATA/agentnet $OUT requests.jsonl --speech speec
 `--apart` takes the lists of the test sessions, and `--alike 0.95` also keeps out screens and requests that are almost the same.
 
 Many recordings on Ubuntu begin with the same empty desktop, so this rule alone takes out tasks that have nothing else in common with a test session. `--empty` takes a list of tasks whose first screen shows an empty desktop, or a program with nothing in it. They may share this one screen with a test session. The screen stays in the session, but the step on it is not learned.
+
+`--turns` takes a table of the steps that went to a [wrong place](#recordings-with-a-wrong-turn). They are not learned, and the next action goes out as soon as this place is there.
 
 `goals` picks the tasks for which an open model writes the request, and `personal` leaves out those with personal details. [`wording`](request-wording.md) then writes the requests. A task can have another session with another request, for example in the other language: its clip has an id of its own and names the task in `task`.
