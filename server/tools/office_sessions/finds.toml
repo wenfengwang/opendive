@@ -1,0 +1,191 @@
+# How the open-weight models are asked about the commands of LibreOffice, see finds.py. Names in braces are filled in there.
+
+[need]
+system = """You know LibreOffice well and say how people use its commands. Your answers are used to make practice tasks."""
+user = """The program: {program}
+The command: {path}
+{about}
+
+`matters`: yes = the command does something to what is selected, or at the place where the cursor stands, or to one sheet, table or slide; no = exactly the same happens whatever is selected, because the command is about the program, the window, the view or the file as a whole
+`things`: what a person points at or selects before they use this command, the most usual first, one to three of these:
+{kinds}
+`plain`: what the command does for the person, in one simple sentence that does not use the name of the command.
+`chinese`: the name of this command in the Chinese version of LibreOffice, without the menus above it."""
+
+[write]
+system = """You write what a person says out loud to a computer that does things for them on their screen. The computer finds the commands of {program} by itself. You are told which command it has to end up with. \
+In your JSON, `request` holds the spoken words only, in {language}, from the first to the last: nothing about who speaks or these rules.
+
+How people talk:
+- They say what they want to have or to see, never where to click, which menu it is in or which keys to press. No addresses of cells, no endings of files.
+- They do not mention what is selected at the moment, and they do not explain themselves unless the tone asks for it.
+- They say just enough so that only this one command can be meant and none of those close to it. They ask for nothing else, and they invent nothing that is not in these notes.
+- What is on the screen is pointed out the way people do it: a row by what it is about, a column by its heading, a slide by its number or title, words by the words themselves.
+- They talk to a computer and not to a person: nobody is called by name.
+- Everyday words, no quotation marks, no brackets. Written down like a line in a novel, with punctuation. Numbers are words, the way they are spoken. Everything is {language}, also where these notes are in English; only names from the file stay as they are."""
+user = """The command: {path}
+What it does: {plain}
+What happens: {effect}
+Commands close to it that must not be meant: {near}
+
+What the screen shows: {screen}
+{thing}
+
+{way}
+The tone this time, which is not mentioned: {style}.{again}"""
+
+[effect]
+dialog = """A window with the title “{title}” opens, and nothing else happens: nothing is set, inserted, saved or changed yet. The person knows this and wants to go on in that window themselves. So they only ask to get to it, in words such as show me where I can, bring up the settings for, I want to choose myself, or open the window for. It must not sound as if the computer were to make the change, and no values are said."""
+menus = """A list opens in which the person can choose something themselves, and nothing else happens. So they only ask to be shown what there is to choose from."""
+undo = """It is done at once, in the file."""
+view = """It is done at once. It only changes what is seen, not the file."""
+on = """This is a switch. It is off at the moment, and the command switches it on. So they want to have it or to see it."""
+off = """This is a switch. It is on at the moment, and the command switches it off. So they want it to be gone or to stop."""
+
+[thing]
+selected = """{says} is selected already, so they say this or these, and do not describe it."""
+other = """It is about {says}. That is not selected, and the computer cannot know it, so they have to say which one it is, in a few words of their own."""
+words = """It is about {says}, and about nothing but these words. They are not selected, and the computer cannot know it, so the person says these very words, all of them and unchanged, and where they are. It must not sound as if a whole sentence, line or paragraph were meant: never the sentence about, the line with or the part that mentions."""
+nothing = """It is not about anything selected on the screen, so they mention nothing of that."""
+
+[way]
+effect = """The person has no idea what this is called in the program. They describe what they want to have in front of them in the end, or what it is good for, the way somebody would who has never read a manual. Forbidden in what they say: {names}, and also these words one by one or in another form. Use other words for them."""
+name = """The person knows the command by its name, {names}, and uses this name in a normal sentence."""
+
+[again]
+text = """
+
+Earlier tries were no good: {why}"""
+
+[check]
+system = """You know {program} by heart and find out what people mean when they talk to their computer."""
+user = """The commands of {program}, one on each line:
+{commands}
+
+What the screen shows: {screen}
+
+Somebody says to the computer:
+"{request}"
+
+`command`: the one command that does what they want, copied from the list, the whole line. When they want to look at or set something themselves, it is the command that opens the window or the list for that.
+`thing`: the letter of what it is about:
+{things}
+`sound`: clear = somebody could say this out loud, and it is clear what is wanted; vague = it does not say enough; odd = some words do not fit, it calls somebody by name, or nobody talks like that; clicks = it says where to click"""
+
+[got]
+system = """You find out whether people get what they ask for when they talk to their computer."""
+user = """What the screen shows: {screen}
+
+Somebody says to the computer:
+"{request}"
+
+The computer finds the right place in the file, {done}, and then it stops and says that it is done.
+
+`got`: all = they asked to see something, to be shown a window, a list or settings, or to be able to do something themselves, and now they can; part = they asked the computer to make a change, to add, save or remove something or to use a certain value, and that has not been done yet; other = this is something else than they asked for"""
+dialog = """opens the window “{title}”"""
+menus = """opens the list “{name}”"""
+
+[where]
+system = """You know LibreOffice well, and you know where people look for things who do not know it well. Your answers are used to make practice tasks."""
+user = """The program: {program}
+Somebody wants this: {plain}
+In truth the command for it is {path}, but they do not know that.
+
+These other places in the program do not have it:
+{places}
+
+`places`: the numbers of the places where somebody could look for it before they find it, because the name or the purpose of the place is close to what they want. The closest first, four to eight of them, and among them menus, windows and parts of the side bar, as far as each of them fits. A place where nobody would look for this stays out."""
+
+[there]
+system = """You know LibreOffice by heart, and you have watched many people look for things in it."""
+user = """The program: {program}
+Somebody wants this: {plain}
+The command for it is {path}. They do not know that, and look for it.
+
+Say for each of these places:
+{places}
+
+there = they can get the same done there after all, maybe under another name
+close = it cannot be done there, but the name or the purpose of the place is so close to what they want that many people would look there before they find it
+far = it cannot be done there, and hardly anybody would look for it there"""
+
+[place]
+menu = "the menu {name}"
+dialog = "the window “{title}”, opened by {name}"
+deck = "the part “{name}” of the side bar"
+popup = "the menu that opens with the right mouse button on {name}"
+page = "the page “{page}” in the window “{title}”, opened by {name}"
+holds = ", in which there are: {names}"
+
+[screen]
+other = "{says} is selected."
+cursor = "The cursor is in {says}."
+
+[kinds.scalc]
+cell = "one cell of the table"
+numbers = "the numbers in one column"
+column = "a whole column"
+row = "a whole row"
+"two rows" = "two rows below each other"
+header = "the row with the headings"
+"title row" = "the cells across the top, with the title in the first of them"
+table = "the whole table"
+everything = "all cells of the sheet"
+"beside the table" = "an empty cell beside the table"
+"last cell" = "the last cell of a long table"
+tab = "the sheet as a whole"
+"merged cells" = "cells that have been merged into one"
+"formula cell" = "a cell with a formula in it"
+"filtered table" = "a table with the little arrows for filtering beside its headings"
+"cell with an error" = "a cell whose formula shows an error"
+"cell with a comment" = "a cell that has a comment"
+"grouped rows" = "rows that are tied together as a group"
+"row after a page break" = "the first row of a new page"
+"print range" = "the part of a sheet that has been set for printing"
+chart = "a chart"
+picture = "a picture"
+shape = "a drawn shape"
+"two boxes" = "two drawn shapes at the same time"
+
+[kinds.swriter]
+word = "one word in a paragraph"
+words = "a few words in a paragraph"
+sentence = "one sentence"
+paragraph = "a paragraph"
+heading = "a heading"
+"bulleted list" = "a list with bullets"
+"end of a paragraph" = "a place in the text, such as the end of a paragraph"
+"end of the text" = "the very end of the text"
+"whole text" = "the whole text"
+"table row" = "a row of a table"
+"table column" = "a column of a table"
+"whole table" = "a table as a whole"
+"inner point" = "an indented point of a list"
+link = "a link in the text"
+"footnote mark" = "the mark of a footnote in the text"
+contents = "the table of contents"
+comment = "a comment at the side of the text"
+"recorded change" = "a change that has been recorded"
+picture = "a picture"
+shape = "a drawn shape"
+
+[kinds.simpress]
+slide = "a slide as a whole"
+"slide title" = "the words of the title of a slide"
+"slide body" = "the text under the title of a slide"
+"slide word" = "one word on a slide"
+"title box" = "the box with the title of a slide, as a whole"
+"text box" = "the box with the text of a slide, as a whole"
+point = "one point of the list on a slide"
+"inner point" = "an indented point of the list on a slide"
+"drawn box" = "a box with a few words that somebody has drawn on the slide"
+"two boxes" = "two boxes at the same time"
+group = "a drawing that is made of several shapes"
+picture = "a picture"
+"table cell" = "a cell of a table on a slide"
+"hidden slide" = "a slide that is hidden in the presentation"
+
+[programs]
+scalc = "LibreOffice Calc"
+swriter = "LibreOffice Writer"
+simpress = "LibreOffice Impress"
