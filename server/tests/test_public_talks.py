@@ -10,7 +10,7 @@ from PIL import Image
 from public_data import follow, parts, talks
 from public_data.sessions import look, start_of_clip
 from sd_server.native.format import Codec, Settings, Status
-from sd_server.native.session_file import check, write
+from sd_server.native.session_file import check, read, write
 from test_native_format import ByteTokenizer
 from test_public_data import click, keys, step, task, typing
 
@@ -178,6 +178,31 @@ def test_a_session_has_one_name_for_each_picture_and_speech_where_the_info_says(
     loud = [number for number in range(len(session.units)) if sound[number * 16000 : (number + 1) * 16000].max() > 5000]
     assert {int(request["starts"]) for request in session.info["requests"]} <= set(loud) and len(loud) <= 4
     assert all(sound[number * 16000 : (number + 1) * 16000].max() > 0 for number in range(len(session.units)))
+
+
+def test_what_others_in_the_room_say_is_not_a_request(folder, codec):
+    out, found, clip = folder
+    words = [{**word, "role": role} for word, role in zip(spoken("lunch", "open", "it", "bye"), ("other", "request", "request", "other"))]
+    session = talks.build(recorded("a.png", "b.png", "c.png"), [asked(0, 0, 1), asked(1, 1, 2)], found, {0: ({**clip[0], "words": words}, clip[1]), 1: clip}, "train", out, codec, 0)
+    first, second = session.info["requests"]
+    assert [word["text"] for word in session.info["words"]] == ["open", "it", "open", "it"]
+    assert first["starts"] == session.info["words"][0]["t"] and first["ends"] == session.info["words"][1]["end"] and first["acts"] == int(first["ends"])
+    assert second["starts"] >= max(first["finishes"] + 1, first["ends"] + 0.4) + 2
+
+
+def test_a_clip_with_a_noise_is_not_used(folder, codec, monkeypatch):
+    out, found, (clip, sound) = folder
+    task = {**recorded("a.png", "b.png", "c.png"), "id": "t"}
+    monkeypatch.setattr(talks.rules, "kept", lambda name, root: [(task, [None, None])])
+    talks.save_rows(out / "screens.jsonl", found.values())
+    talks.save_rows(out / "asked.jsonl", [asked(0, 0, 1), asked(1, 1, 2)])
+    (out / "speech/clips").mkdir(parents=True)
+    talks.save_rows(out / "speech/clips.jsonl", [{**clip, "id": "t-0", "noise": "a fan"}, {**clip, "id": "t-1", "noise": None}])
+    (out / "speech/clips/t-1.wav").write_bytes(sound.read_bytes())
+    counts = talks.write(out, out, out / "asked.jsonl", [out / "speech"], "list", "train", codec, 1, [], 0)
+    session, = read(out / "list.jsonl")
+    assert counts["clips left out: a noise that stops with the clip"] == 1 and counts["sessions"] == 1
+    assert len(session.info["requests"]) == 1 and len(session.info["alone"]) == 1
 
 
 def test_parts_that_do_not_fit_are_left_out(folder):
