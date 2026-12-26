@@ -76,18 +76,22 @@ All this is on one RTX PRO 6000 GPU with 96 GB that did nothing else.
 
 ### Several sessions at once
 
-**One GPU can work for six sessions in time.** We played 118 recorded desktop tasks in real time, each session in an order of its own. A trained model decided what to do, and each action got its result a second later. The screens were scaled to 1920x1080, and about four in ten seconds brought a new one.
+**One GPU can work for six sessions in time, or for four if the model writes a sentence before each action.** We played 118 recorded desktop tasks in real time, each session in an order of its own. A trained model decided what to do, and each action got its result a second later. The screens were scaled to 1920x1080, and about four in ten seconds brought a new one.
 
-| Sessions | Minutes | Answers | Median | 99% | Longest | Late |
-|---|---|---|---|---|---|---|
-| 2 | 2 | 229 | 31 | 422 | 479 | 0 |
-| 4 | 2 | 461 | 38 | 470 | 612 | 0 |
-| 6 | 2 | 678 | 118 | 635 | 746 | 0 |
-| 8 | 2 | 908 | 105 | 857 | 1,206 | 6 |
-| 6 | 10 | 3,451 | 76 | 638 | 833 | 0 |
-| 6 | 10 | 3,468 | 44 | 592 | 806 | 0 |
+| Before an action | Sessions | Minutes | Answers | Median | 99% | Longest | Late |
+|---|---|---|---|---|---|---|---|
+| nothing | 2 | 2 | 229 | 31 | 422 | 479 | 0 |
+| | 4 | 2 | 461 | 38 | 470 | 612 | 0 |
+| | 6 | 2 | 678 | 118 | 635 | 746 | 0 |
+| | 8 | 2 | 908 | 105 | 857 | 1,206 | 6 |
+| | 6 | 10 | 3,451 | 76 | 638 | 833 | 0 |
+| | 6 | 10 | 3,468 | 44 | 592 | 806 | 0 |
+| a sentence | 4 | 10 | 2,300 | 37 | 693 | 909 | 0 |
+| | 4 | 10 | 2,310 | 33 | 658 | 860 | 0 |
 
-With eight, five of the six late answers came in the first seven seconds. All sessions had just started, and their first actions came at the same time. So start several runs a few seconds apart.
+The sentences have 8 tokens at the median and at most 20. We didn't measure five sessions with them. In a simulation from the recorded times, 3 of 24 runs of ten minutes had a late answer.
+
+With eight sessions, five of the six late answers came in the first seven seconds. All sessions had just started, and their first actions came at the same time. So start several runs a few seconds apart.
 
 With six real desktops of 1280x720 at once, 305 tasks took 25 minutes on one GPU. None of the 7,438 answers was late, and the longest took 825 ms.
 
