@@ -30,6 +30,7 @@ These options matter most, and `--help` lists the rest:
 | `--passes` | 2 | How many times each session is learned |
 | `--first` | all | Use only this many sessions from the start of the list |
 | `--watch` | none | Sessions whose loss is logged but not learned |
+| `--adapter` | none | A LoRA that goes on learning, such as `runs/first/final/adapter`. Without it, a new one begins |
 | `--positions` | 7000 | How much goes through a GPU at once. It decides the [speed and memory](#speed-and-memory) and doesn't change what is learned |
 | `--learning-rate` | 0.0001 | Highest learning rate |
 | `--rank` | 32 | Size of the LoRA |

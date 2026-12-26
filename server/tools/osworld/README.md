@@ -29,7 +29,7 @@ OSWorld is not part of this repository. Get a copy of its code and of its files,
 | [Code](https://github.com/xlang-ai/OSWorld) | `824274da89357f35f0be3d2dcb5c1f568c0ebf80` |
 | [Files](https://huggingface.co/datasets/xlangai/ubuntu_osworld_file_cache) | `e28460ae734cb1b33901d232cef8747c20ccd677` |
 
-Then build the two images. They take 3 GB of disk together. All commands here start in `server/`.
+Then build the two images. They take 4.6 GB of disk together. All commands here start in `server/`.
 
 ```bash
 export PYTHONPATH=tools:src
@@ -51,7 +51,7 @@ task = tasks["libreoffice_calc-6e99a1ad_en"]
 print(run(task, agent, "episode.jsonl", clips=load_clips("CLIPS", [task.utterance])))
 ```
 
-`agent` is the same kind of function as for [our own tasks](../desktops/README.md#connect-a-model), and `run` returns OSWorld's score from 0 to 1. Some tasks cannot be done, and their right answer is to log `model.status` with `impossible`.
+`agent` is the same kind of function as for [our own tasks](../desktops/README.md#connect-a-model), and `run` returns OSWorld's score from 0 to 1. Beside the log it leaves `episode.osworld.txt` with what OSWorld's code reported, and `episode.files.tar` with the files the user has at the end, which show what else was changed. Some tasks cannot be done, and their right answer is to log `model.status` with `impossible`.
 
 `load` has every task twice, asked for in English (`_en`) and in Chinese (`_zh`). [`requests.json`](requests.json) has what the user says. Claude wrote it from OSWorld's instructions, in words that can be said aloud, such as "A one to B one" for `A1:B1`. Where the check accepts only one answer that the instruction leaves open, such as one shade of blue or one name for a new column, the request says which. `every` has all of OSWorld's tasks in its own words.
 

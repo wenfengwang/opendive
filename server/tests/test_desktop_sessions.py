@@ -668,6 +668,33 @@ def test_each_line_of_the_user_has_a_goal_of_its_own(world):  # noqa: F811
     assert [part.utterance for part in talk.parts] == ["Open it.", line["text"], line["text"]]
 
 
+def called_off(world, kind, done, **more):  # noqa: F811
+    """Two mails were to be deleted. Then the user says something that is not about the second one any more, but about a third."""
+    one, two, three = [*world.mails][:3]
+    first, second = (row_of(world, *(("mail_move", {"mails": [mail], "to": "trash"}) for mail in mails)) for mails in ((one, two), (three,)))
+    line = {"kind": kind, "text": "Not the second one.", "when": {"acts": 2, "done": done}, "changes": second["changes"], "goal": second["goal"]} | more
+    return first | {"contents": world.name, "lines": [line]}, *({f"mail.{mail}.folder": "trash"} for mail in (one, two, three))
+
+
+def test_what_was_called_off_has_to_be_gone_in_the_end_even_if_the_rest_may_stay(world):  # noqa: F811
+    row, one, two, three = called_off(world, "switch", [0], stays=True)
+    _, part = made.wanted(row, world.folder.parent)
+    problems = lambda now: made.wrong(part["goal"], {}, now, part["spare"])
+    assert problems(three) == problems(one | three) == []
+    assert problems(one | two | three) and problems(two | three) and problems(one)
+
+
+@pytest.mark.parametrize("kind, done, before, after, found", [
+    ("switch", [0], (0,), (0,), []), ("switch", [0], (0,), (0, 1), ["done"]), ("cancel", [0], (0, 1), (0, 1), ["done"]), ("cancel", [0], (), (0,), ["not done"]), ("correct", [0], (), (0, 1), []),
+])
+def test_a_line_whose_words_do_not_fit_what_is_done_by_then_is_found(world, monkeypatch, kind, done, before, after, found):  # noqa: F811
+    row, *facts = called_off(world, kind, done)
+    monkeypatch.setattr(made, "world", lambda folder: (world, {}))
+    monkeypatch.setattr(made, "facts", lambda state: {k: v for number in state for k, v in facts[number].items()})
+    log = {"user.word": [{"t": 2.0, "end": 2.5, "line": "2"}, {"t": 2.5, "end": 3.0, "line": "2"}], "state": [{"t": 0.0, "value": ()}, {"t": 1.9, "value": before}, {"t": 2.7, "value": after}, {"t": 3.1, "value": (0, 1, 2)}]}
+    assert made.misplaced(row, world.folder.parent, SimpleNamespace(all=log.get)) == [f"line 1 comes with mail_move {how}" for how in found]
+
+
 def test_a_series_asks_for_one_task_after_the_other(world):  # noqa: F811
     rows = [row | {"id": f"t{number}", "request": f"Do {number}.", "sources": [{"name": "Writer"}]} for number, row in enumerate(Picker(world, 1).tasks(40))]
     for row in made.in_series(rows, world.folder.parent, 10, random.Random(1)):
