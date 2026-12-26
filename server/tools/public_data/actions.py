@@ -126,6 +126,24 @@ def read_actions(code: str, size: tuple[float, float] = (1, 1)) -> list[dict]:
     return actions or [{"kind": "wait"}]
 
 
+def joined(actions: list[dict]) -> list[dict]:
+    """Joins what the recording has in one step, without a screen in between.
+
+    Enter right behind typed text becomes a part of it: a line break in a text is the Enter key (docs/design/model-format.md). Scrolls
+    become one, and if fingers on a trackpad drifted at most half as far to the side, that is dropped.
+    """
+    found = []
+    for action in actions:
+        last = found[-1] if found else {"kind": None}
+        if action.get("keys") == ["enter"] and last["kind"] == "type":
+            found[-1] = last | {"text": last["text"] + "\n" * action["times"]}
+        elif action["kind"] == last["kind"] == "scroll":
+            found[-1] = last | {way: last[way] + action[way] for way in ("dx", "dy")}
+        else:
+            found.append(action)
+    return [action | {"dx": 0} if action["kind"] == "scroll" and 2 * abs(action["dx"]) <= abs(action["dy"]) else action for action in found]
+
+
 def points(step: dict) -> list[list[float]]:
     return [action[key] for action in step["actions"] or [] for key in ("at", "from", "to") if action.get(key)]
 

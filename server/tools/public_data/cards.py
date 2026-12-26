@@ -2,10 +2,11 @@
 
 import json
 import textwrap
-from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
+
+from public_data.workers import workers
 
 WIDTH, HEIGHT, SIDE = 800, 500, 480
 RED, GREEN = (255, 0, 60), (0, 170, 60)
@@ -176,5 +177,5 @@ def write(images: Path, out: Path, jobs: int):
     else:
         boxes = rows("items.jsonl", box_text)
         work = [(box_card, boxes[at : at + 4], f"box-{at + 1:03d}") for at in range(0, len(boxes), 4)]
-    with ProcessPoolExecutor(jobs) as pool:
+    with workers(jobs) as pool:
         list(pool.map(draw, [(paint, item, images, out / "cards" / f"{name}.png") for paint, item, name in work]))
