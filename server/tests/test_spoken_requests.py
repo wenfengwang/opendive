@@ -105,6 +105,12 @@ def test_a_row_is_not_said_like_all_right(text):
     assert [w.said for w in r.words if w.text == "行"] == ["航"] and r.intended.replace(" ", "") == text.replace(" ", "")
 
 
+@pytest.mark.parametrize("text", ["看着写着九月的[pause 1.7]行，在 C 列选一下", "包括 6 到 10 的[pause 1.4]行", "要选的是李杰行的[pause 0.8]B 列", "[repeat 往下移]一[pause 0.5]行", "HIIT 行的[pause 0.6]心率区间", "把第[correct 三行 | 不对， | 四行]删掉"])
+def test_a_row_is_a_row_next_to_a_mark(text):
+    rows = [w.said for w in parse(text, "zh").words if w.text == "行"]
+    assert rows and set(rows) == {"航"}
+
+
 @pytest.mark.parametrize("text", ["那行，就这样", "嗯那行吧", "这样就行", "行，删掉", "删掉行吗", "调到五十行不行", "差不多行了", "单行道", "那个不行", "打开运行状态", "旅行计划", "那行程单呢", "正在进行", "执行 B 列的宏", "再不行，在 B 列试试", "流行的格式"])
 def test_all_right_is_not_said_like_a_row(text):
     assert not any(w.said for w in parse(text, "zh").words)

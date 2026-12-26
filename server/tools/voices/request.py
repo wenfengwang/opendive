@@ -212,8 +212,6 @@ class _Reader:
             words[-1] = replace(words[-1], tail=words[-1].tail + tail)
 
     def _said(self, word: str, before: str, after: str) -> str:
-        if word == "行":
-            return "航" if is_row(before, after) else ""
         if _han(word) or re.fullmatch(SPELLED, word):
             return unit(word, self.lang, before) or respelled(word)
         try:
@@ -225,7 +223,14 @@ class _Reader:
         return sum(w.role == role for _, words in self.turns for w in words)
 
     def finish(self) -> tuple[Turn, ...]:
-        return tuple(Turn(who, tuple(words)) for who, words in self.turns)
+        return tuple(Turn(who, tuple(self._rows(words))) for who, words in self.turns)
+
+    def _rows(self, words: list[Word]) -> list[Word]:
+        text = [" " * w.space + w.text + w.tail for w in words]
+        return [
+            replace(w, said="航") if w.text == "行" and is_row("".join(text[:k]) + " " * w.space, w.tail + "".join(text[k + 1 :])) else w
+            for k, w in enumerate(words)
+        ]
 
 
 def _items(text: str):

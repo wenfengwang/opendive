@@ -103,7 +103,7 @@ the request stays as it is.
 | `libreoffice`, `winrar`, `pycharm`, `vscode`, `gimp`, `macos`, `docx` | "Labor Office", "Wira" | LibreOffice, Win Rar, Pie Charm, VS Code, GIMP, Mac O S, doc X |
 | `A7` in English | the A as short as in "a table" in 35 of 36 sentences | Eigh seven |
 | `AH13` | "Awe 13", "a thirteen" | one letter after the other |
-| 行, a row in a table | *xíng*, as in "all right", in 235 of 3,164 clips, such as 那行, 五行 or 往下移一行 | 航, which is always *háng* |
+| 行, a row in a table | *xíng*, as in "all right", in 216 of 3,176 clips, such as 那行, 五行 or 往下移一行 | 航, which is always *háng* |
 
 With these rules a speech recognizer heard 80 of 82 test sentences right. They
 have 41 such strings, each in an English and in a Mandarin sentence. Only `aaaa`
