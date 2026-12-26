@@ -29,6 +29,7 @@ from process_scoring.tasks import TASKS as TALKING
 from realtime_cost.__main__ import after_the_change, chosen, claimed, known_tasks, main, reference, show
 from realtime_cost.ask import CONDITIONS, DONE, IMAGE, NOBODY, OPEN_THOUGHT, OSWORLD, POPUPS, RULES, SOUND, TURNS, messages, read, split_thought, written_actions
 from realtime_cost.episodes import NOBODY_LIMITS, OSWORLD_LIMITS, Ending, Limits, in_real_time, judged, off_by, one_at_a_time, trained
+from realtime_cost.in_turn import LIMITS
 from realtime_cost.live import Live, Writer
 from realtime_cost.model import Model, ModelFailed, work
 from realtime_cost.noise import background, fetch, kind, listed, loop, scenes, track
@@ -255,10 +256,10 @@ def test_a_live_run_is_over_when_nothing_happens_for_too_long(limits, seconds):
     session = SimpleNamespace(over=over, user=SimpleNamespace(quiet=lambda: None if next(talking, 0) else Obs({}, {})))
     ending, reasons = Ending(session, limits, clip(2.5), Settings()), []
     for unit in range(7 + seconds):
-        ending.count(unit == 3)
+        ending.count("action" if unit == 3 else None)
         reasons.append(ending.reason)
     assert (reasons[-2:], ending.since) == ([None, "silent"], 7)
-    ending.count(True)
+    ending.count("action")
     assert ending.reason == "action limit"
     over.set()
     assert ending.reason == "time limit"
@@ -267,8 +268,8 @@ def test_a_live_run_is_over_when_nothing_happens_for_too_long(limits, seconds):
 def test_a_user_who_waits_for_a_part_to_be_done_gives_up_at_half_of_what_ends_the_run():
     session = SimpleNamespace(over=threading.Event(), user=SimpleNamespace(quiet=lambda: Obs({}, {})))
     ending, halves = Ending(session, Limits(4), clip(1.5), Settings()), []
-    for acted in (False, False, True, False, False, False, False, False, True):
-        ending.count(acted)
+    for kind in (None, "finish", "action", None, None, None, None, None, "action"):
+        ending.count(kind)
         halves.append(ending.half_over)
     assert halves == [False] * 7 + [True, True] and ending.reason is None
 
@@ -477,12 +478,14 @@ def made_list(folder, *rows):
 def test_a_list_of_tasks_is_beside_its_contents_and_allows_three_times_the_actions(monkeypatch, tmp_path):
     monkeypatch.setattr("task_maker.exam.exam", lambda row, worlds: (row["id"], worlds))
     monkeypatch.setattr("task_maker.tasks.build", lambda row, worlds: (row["id"], worlds, row["start"]["app"], row["start"]["newmail"]))
+    monkeypatch.setattr("realtime_cost.in_turn.task", lambda row, worlds: (row["id"], worlds))
     plain, changed = {"start": {"app": "mail"}}, {"lines": [{"kind": "add"}], "worlds": "worlds-1"}
     rows = [{"id": name, "use": use, "steps": steps, **more} for name, use, steps, more in (
         ("a", "exam", 1, plain), ("b", "training", 5, plain), ("c", "exam", 17, plain), ("d", "exam", 1, changed), ("e", "exam", 5, changed), ("f", "exam", 31, changed))]
-    found = chosen(SimpleNamespace(osworld=None, office=None, made=made_list(tmp_path, *rows), task=None))
+    several = {"id": "g", "use": "exam", "requests": [{"text": "x"}]}
+    found = chosen(SimpleNamespace(osworld=None, office=None, made=made_list(tmp_path, *rows, several), task=None))
     assert found == {name: ((name, tmp_path / "worlds", "mail", ""), Limits(most)) for name, most in (("a", 6), ("c", 24))} | {
-        name: ((name, tmp_path / "worlds-1"), Limits(most)) for name, most in (("d", 12), ("e", 15), ("f", 60))}
+        name: ((name, tmp_path / "worlds-1"), Limits(most)) for name, most in (("d", 12), ("e", 15), ("f", 60))} | {"g": (("g", tmp_path / "worlds"), LIMITS)}
 
 
 def test_the_goal_in_the_list_says_what_was_not_asked_for(monkeypatch, tmp_path, capsys):

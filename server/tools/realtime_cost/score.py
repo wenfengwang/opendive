@@ -17,7 +17,8 @@ from sd_server import eventlog
 from sd_server.native.format import Click, Hover, action_from_json
 from task_pool.check import Goal
 
-from .ask import NOBODY, OFFICE, OSWORLD, POPUPS, TURNS
+from .ask import IN_TURN, NOBODY, OFFICE, OSWORLD, POPUPS, TURNS
+from .in_turn import figures
 
 LANGUAGES = {"en": "English", "zh": "Mandarin"}
 LENGTHS = ((1, "1 action"), (3, "2 or 3 actions"), (99, "4 or more actions"))
@@ -117,7 +118,7 @@ def load(folder: Path, reference: Mapping[str, int], known: Mapping[str, Task], 
             "several": sum(row["written"] > 1 for row in read), "loose": sum(row["kind"] in ("action", "finish") and not row["exact"] for row in read),
             "acts": len(acts), "repeats": in_a_row(acts) >= OFTEN, "early": bool(words and asked) and asked[0]["t"] < words[-1]["end"], "late": max(late, default=0) > LATE_SECONDS,
             "waited": waited(path.parent, log, rows) if stop == "silent" else None, "noise": heard(run),
-        } | (graded(run) if suite == OSWORLD else edited(run) if suite == OFFICE else turned(run) if suite == TURNS else {"harm": damaged(path.with_name(f"{path.parent.name}.jsonl"), UNASKED)} if suite in ALONE else judged(path.parent, stop, known[name], reference[name], log, rows, goals.get(name))))
+        } | (graded(run) if suite == OSWORLD else edited(run) if suite == OFFICE else turned(run) if suite == TURNS else {"done": run["success"], "requests": run["requests"]} if suite == IN_TURN else {"harm": damaged(path.with_name(f"{path.parent.name}.jsonl"), UNASKED)} if suite in ALONE else judged(path.parent, stop, known[name], reference[name], log, rows, goals.get(name))))
     return found
 
 
@@ -225,6 +226,8 @@ def column(runs: Sequence[Run], locked: Sequence[Run]) -> dict[str, str]:
     """The figures that every setup gets, by their names in the table."""
     if runs[0]["suite"] in ALONE:
         return undisturbed(runs)
+    if runs[0]["suite"] == IN_TURN:
+        return figures(runs, percent) | {f"Runs with an answer more than {LATE_SECONDS:.0f} s late": number(runs, "late")}
     live, own = any(run["live"] for run in runs), "reached" in runs[0]
     scores = {
         "Tasks": str(len(runs)),
