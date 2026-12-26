@@ -90,7 +90,7 @@ All this is on one RTX PRO 6000 GPU with 96 GB that did nothing else.
 
 ### Several sessions at once
 
-**One GPU can work in time for six sessions on our own web tasks, and for three on LibreOffice at 1920x1080.** It depends on how often the model acts and on how long the histories are. Each token of an answer takes a pass through the model, and the longer the history, the slower the pass.
+**One GPU can work in time for up to eight sessions on our own web tasks, and for three on LibreOffice at 1920x1080.** It depends on how often the model acts and on how long the histories are. Each token of an answer takes a pass through the model, and the longer the history, the slower the pass.
 
 #### Web tasks
 
@@ -101,15 +101,18 @@ We played 118 recorded desktop tasks in real time, each session in an order of i
 | nothing | 2 | 2 | 229 | 31 | 422 | 479 | 0 |
 | | 4 | 2 | 461 | 38 | 470 | 612 | 0 |
 | | 6 | 2 | 678 | 118 | 635 | 746 | 0 |
-| | 8 | 2 | 908 | 105 | 857 | 1,206 | 6 |
 | | 6 | 10 | 3,451 | 76 | 638 | 833 | 0 |
 | | 6 | 10 | 3,468 | 44 | 592 | 806 | 0 |
+| | 8 | 10 | 4,622 | 64 | 606 | 1,440 | 6 |
+| | 8 | 10 | 4,643 | 46 | 547 | 793 | 0 |
 | a sentence | 4 | 10 | 2,300 | 37 | 693 | 909 | 0 |
 | | 4 | 10 | 2,310 | 33 | 658 | 860 | 0 |
 
 Each of the 1,402 actions had a sentence, with 8 tokens at the median and 18 at most. In training they had up to 20. We didn't measure five sessions with them. In a simulation from the recorded times, 3 of 24 runs of ten minutes had a late answer.
 
-With eight sessions, five of the six late answers came in the first seven seconds. All sessions had just started, and their first actions came at the same time. So start several runs a few seconds apart.
+Only the two runs with eight sessions had [the pictures that changed](#what-it-does) encoded alone. Before that, eight sessions had six late answers in two minutes.
+
+**The six late answers with eight sessions all came within five seconds.** The services on three other cards of the machine were late at the same moment. Even seconds in which the model only listened took 0.7 seconds. So something held up the whole machine, and we don't know what. The longest of all other answers in that run took 911 ms, six seconds after the start. All sessions had just begun, and their first actions came at the same time. So start several runs a few seconds apart.
 
 With six real desktops of 1280x720 at once, 305 tasks took 25 minutes on one GPU. None of the 7,438 answers was late, and the longest took 825 ms.
 
@@ -145,6 +148,7 @@ The history loses its old screens, and the model has to read the rest again from
 | One session with the whole context of 40,960 tokens | 34 GB |
 | Three sessions | 55 GB |
 | Six sessions | 74 GB |
+| Eight sessions | 95 GB |
 | One session with a window of 8,000 tokens | 24 GB |
 
 Each session has room for its whole context, and there are up to two more contexts for [reading ahead](#when-the-context-is-full).
@@ -160,7 +164,7 @@ We read back what the service had written through the reference, with the same s
 | 45 minutes | 2,700 | 1 | 6,224 | 1 |
 | 15 minutes, a new screen every second | 900 | 1 | 1,152 | 1 |
 | Six tasks on a desktop with a trained model | 211 | 0 | 600 | 0 |
-| 30 recorded tasks with a trained model, six sessions at once | 409 | 0 | 2,102 | 4 |
+| 60 recorded tasks with a trained model, six sessions at once | 1,348 | 0 | 3,820 | 4 |
 
 In every second of the two long runs, both had read the same number of tokens before the answer.
 
