@@ -137,7 +137,9 @@ def test_the_room_is_never_silent(tmp_path):
     assert all(0 < second.std() < 100 for second in (sound[0], sound[3], sound[4]))
 
 
-@pytest.mark.parametrize(("size", "rows"), [((448, 448), []), ((1280, 720), [3, 3]), ((1920, 1080), [4, 4]), ((720, 1280), [2, 2, 2]), ((1600, 300), [4])])
+@pytest.mark.parametrize(("size", "rows"), [
+    ((448, 448), []), ((1280, 720), [3, 3]), ((1920, 1080), [4, 4]), ((720, 1280), [2, 2, 2]), ((960, 540), [4, 4]), ((1600, 300), [4]),
+])
 def test_a_screen_is_cut_into_rows_of_tiles(size, rows):
     assert [len(row) for row in sessions.views("a.webp", size)] == [1, *rows]
 

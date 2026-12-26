@@ -16,10 +16,28 @@ SECOND = 50  # positions of one second in the sound encoder, before pooling
 MEMORY = 29  # after this many seconds the sound encoder forgets everything and starts again
 
 
+def enlarged(size: tuple[int, int], image_processor, tiles: int) -> tuple[int, int]:
+    """The size at which a screen is cut: its own, unless that gives a single row of tiles. Then it is the smallest multiple that gives two rows or more.
+
+    A model that has learned from two rows clicks at half the height when it sees only one. A strip that has one row even at four times its size stays as it is.
+    """
+    for factor in range(1, 5):
+        larger = (factor * size[0], factor * size[1])
+        grid = image_processor.get_sliced_grid(larger, tiles)
+        if grid is None or grid[1] > 1:
+            return larger
+    return size
+
+
+def enlarge(screen: Image.Image, image_processor, tiles: int) -> Image.Image:
+    return screen.resize(enlarged(screen.size, image_processor, tiles), Image.Resampling.BICUBIC)
+
+
 def cut(picture: Path, image_processor, max_views: int) -> tuple[tuple[np.ndarray, ...], ...]:
     """The views of a Unit. Each view is an array of patches: (rows, columns, 14, 14, 3)."""
+    most = max(1, max_views - 1)
     with Image.open(picture) as image:
-        overview, tiles, _ = image_processor.slice_image(image.convert("RGB"), max(1, max_views - 1))
+        overview, tiles, _ = image_processor.slice_image(enlarge(image.convert("RGB"), image_processor, most), most)
     return tuple(tuple(np.asarray(view).reshape(view.height // PATCH, PATCH, view.width // PATCH, PATCH, 3).swapaxes(1, 2) for view in row)
                  for row in ([overview], *tiles))
 
