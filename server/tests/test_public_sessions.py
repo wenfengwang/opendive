@@ -215,9 +215,9 @@ def folder(tmp_path, monkeypatch, codec):
     sessions.save_rows(out / "screens.jsonl", rows)
     for name in [task["id"] + suffix for task in tasks for suffix in ("", "-zh")]:
         clip(speech / "clips" / f"{name}.wav", 1)
-    sessions.save_rows(tmp_path / "chosen.jsonl", [{"id": task["id"]} for task in tasks])
 
-    def write(name="list", count=9, apart=(), said=None, words=WORDS, noise=None, suffix="", **limits):
+    def write(name="list", count=9, apart=(), said=None, words=WORDS, noise=None, suffix="", text="Open it", **limits):
+        sessions.save_rows(tmp_path / "chosen.jsonl", [{"id": task["id"], "text": text} for task in tasks])
         voice = [{"name": "Voice", "version": "1", "license": "MIT", "item": "a"}]
         sessions.save_rows(speech / "clips.jsonl", [
             ({"id": task["id"] + suffix, "task": task["id"]} if suffix else {"id": task["id"]}) | {"lang": "en", "split": "train", "intended": "Open it", "words": words, "noise": noise, "sources": voice} for task in tasks
@@ -253,6 +253,11 @@ def test_a_task_can_have_another_session_with_another_request(folder):
     for a, b in zip(read(path), read(again), strict=True):
         assert (b.id, b.audio, b.sources[0]) == (f"{a.id}-zh", f"audio/{a.id}-zh.wav", a.sources[0])
         assert [unit.reply.action for unit in a.units if unit.reply.action] == [unit.reply.action for unit in b.units if unit.reply.action]
+
+
+def test_the_model_that_worded_a_request_is_a_source(folder):
+    for text, writer in (("Open it", []), ("\u6253\u5f00\u5b83", [sessions.WRITER])):
+        assert all(list(session.sources[2:]) == writer for session in read(folder(text=text)[0]))
 
 
 def test_a_clip_with_noise_of_its_own_is_left_out(folder):

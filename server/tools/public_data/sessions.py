@@ -113,6 +113,10 @@ def share(steps: list[list[tuple[dict, bool]]] | None) -> float:
     return sum(learned) / len(learned) if learned else -1
 
 
+def spaced(goal: str) -> str:
+    return " ".join(goal.split())
+
+
 def speakable(goal: str) -> bool:
     try:
         return len(parse(goal, "en").words) <= WORDS
@@ -142,7 +146,7 @@ def pick(root: Path, seed: int, without: list[Path], learned: float = 1.0) -> It
 
 def requests(root: Path, out: Path, count: int, split: str, without: list[Path], seed: int):
     """Picks tasks whose goals can be spoken as they are. They become English requests."""
-    found = ((task["id"], " ".join(task["goal"].split())) for task in pick(root, seed, without))
+    found = ((task["id"], spaced(task["goal"])) for task in pick(root, seed, without))
     rows = ({"id": name, "lang": "en", "split": split, "text": goal} for name, goal in found if language(goal) == "English" and speakable(goal))
     save_rows(out, islice(rows, count))
 
@@ -151,7 +155,7 @@ def goals(root: Path, out: Path, count: int, without: list[Path], learned: float
     """Picks tasks for which an open model writes the request, one half in English and the other in Mandarin."""
     rows = (
         {
-            "id": task["id"], "lang": random.Random(f"{seed}/{task['id']}").choice(("en", "zh")), "system": task["system"], "goal": " ".join(task["goal"].split()),
+            "id": task["id"], "lang": random.Random(f"{seed}/{task['id']}").choice(("en", "zh")), "system": task["system"], "goal": spaced(task["goal"]),
             "typed": [action["text"] for step in task["steps"] for action in step["actions"] if action["kind"] == "type"],
         }
         for task in pick(root, seed, without, learned)
@@ -358,7 +362,7 @@ def positions(session: Session, out: Path, sizes: dict[str, tuple[int, int]], co
 
 def build(
     task: dict, steps: list[list[tuple[dict, bool]]], found: dict[str, dict], clip: dict, sound: Path, out: Path, codec: Codec, seed: int,
-    thoughts: list[str] | None,
+    thoughts: list[str] | None, worded: bool,
 ) -> Session:
     name, rng = clip["id"], random.Random(f"{seed}/{clip['id']}")
     looks = [found[step["image"]] for step in task["steps"]]
@@ -370,7 +374,7 @@ def build(
         audio.write_bytes(data)
     session = Session(
         id=name, split=clip["split"],
-        sources=(Source(AGENTNET.repo, AGENTNET.revision, "MIT", task["id"]), *(Source(**source) for source in clip["sources"]), *([WRITER] if thoughts else [])),
+        sources=(Source(AGENTNET.repo, AGENTNET.revision, "MIT", task["id"]), *(Source(**source) for source in clip["sources"]), *([WRITER] if thoughts or worded else [])),
         audio=f"audio/{name}.wav", units=units,
         info={
             "language": clip["lang"], "request": clip["intended"], "timing": "set by rule, not recorded", "system": task["system"], "pixels": looks[0]["size"],
@@ -392,9 +396,11 @@ def write(
     most of their words. Sessions with more than `longest` positions are left out, too.
 
     A clip can name its task, so that a task can have another session with another request. The id of the clip names the session.
+    A request with other words than the goal comes from `wording`, so the model that wrote it becomes a source.
     """
     clips = {clip.get("task", clip["id"]): (clip, folder / "clips" / f"{clip['id']}.wav") for folder in speech for clip in listed(folder / "clips.jsonl")}
-    names = clips.keys() & {row["id"] for row in listed(chosen)}
+    texts = {row["id"]: row["text"] for row in listed(chosen)}
+    names = clips.keys() & texts.keys()
     found = {row["name"]: row for row in listed(out / "screens.jsonl")}
     others = {row["sources"][0]["item"] if "sources" in row else row["id"] for path in apart for row in listed(path)}
     said = {(row["id"], row["step"]): row["thought"] for row in (listed(thoughts) if thoughts else [])}
@@ -428,6 +434,7 @@ def write(
         else:
             session = build(
                 task, plans[task["id"]], found, *clips[task["id"]], out, codec, seed, [said[task["id"], index] for index in range(len(looks))] if thoughts else None,
+                texts[task["id"]] != spaced(task["goal"]),
             )
             if session.info["positions"] > longest:
                 counts["left out: too long"] += 1
