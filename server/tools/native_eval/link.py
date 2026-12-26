@@ -41,7 +41,7 @@ def serve(engine: Engine, name: str, address: str) -> None:
             sound = np.frombuffer(link.recv_bytes(), np.float32).copy()
             screen = Image.frombytes("RGB", tuple(asked["screen"]), link.recv_bytes()) if asked["screen"] else None
             try:
-                done = engine.step(sound, screen, asked["result"] and Result(**asked["result"]), send)
+                done = engine.step(sound, screen, asked["result"] and Result(**asked["result"]), send, asked["only_listen"])
             except ContextFull as error:
                 tell(link, full=str(error))
                 continue
@@ -61,8 +61,8 @@ class Remote:
     def start(self) -> None:
         tell(self.link, start=True)
 
-    def step(self, sound: np.ndarray, screen: Image.Image | None, result: Result | None, send: Callable[[Action], bool]) -> Step:
-        tell(self.link, screen=screen and screen.size, result=result and asdict(result))
+    def step(self, sound: np.ndarray, screen: Image.Image | None, result: Result | None, send: Callable[[Action], bool], only_listen: bool = False) -> Step:
+        tell(self.link, screen=screen and screen.size, result=result and asdict(result), only_listen=only_listen)
         self.link.send_bytes(sound.astype(np.float32).tobytes())
         if screen:
             self.link.send_bytes(screen.tobytes())
