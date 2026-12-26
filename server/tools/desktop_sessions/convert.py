@@ -214,7 +214,7 @@ def convert(name: str, folder: Path, clips: Path, out: Path, codec: Codec, train
             **(further([line["kind"] for line in made["lines"]], [clip["intended"] for clip in spoken], lines, zero) if made and len(lines) > 1 else {}),
             **({"says": says} if says else {}), **({"asks": made["asks"]["what"]} if made and "asks" in made else {}), **({"broken off": True} if broken_off else {}), **({"hears itself": itself} if itself else {}),
             **{name: row[name] for name in ("allowed", "useless", "handover", "from", "astray", "dead") if name in row},
-            **({name: made[name] for name in ("app", "functions", "begins")} if made and "functions" in made else {}),
+            **({name: made[name] for name in ("app", "functions", "begins", "pair", "look", "nothing") if name in made} if made and "functions" in made else {}),
             **({"final": made["final"]} if made and "final" in made else {}),
         },
     )

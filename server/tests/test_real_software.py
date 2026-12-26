@@ -86,6 +86,13 @@ def test_it_gives_up_if_the_screen_never_looks_like_that_again(codec, monkeypatc
     assert desk.play(again(desk, codec, (ONE, screen(1)), (TWO, screen(2)), (FINISH, screen(3))), 6) == [ONE, WAIT, WAIT, STUCK, WAIT, WAIT]
 
 
+def test_if_nothing_is_to_be_done_it_says_so_after_a_second_of_silence(codec):
+    desk = Desk(screen(1))
+    desk.user.last = lambda: (1, 0.6)
+    model = again(desk, codec, (FINISH, screen(1)))
+    assert desk.play(model, 3) == [WAIT, FINISH, WAIT] and model.notes == {0: {"held": True}, 1: {"about": ""}}
+
+
 def test_what_is_not_needed_when_a_program_opens_at_once_is_left_out(codec):
     twice, enter = Click((250, 500), count=2), Press("enter")
     closed, opened, over = screen(1), screen(5), screen(9)
@@ -312,11 +319,11 @@ def test_the_moves_come_from_the_folder_of_a_teacher(tmp_path):
     rows = [([ONE, TWO], "Open the file.", ""), ([], "", ""), ([SAVE], "", ""), ([ONE], "", "the entry Copy"), ([FINISH], "", "the end")]
     (tmp_path / "steps.jsonl").write_text("".join(json.dumps({"step": number, "actions": [*map(action_to_json, actions)], "sentence": sentence, "element": element}) + "\n"
                                                   for number, (actions, sentence, element) in enumerate(rows, 1)))
-    for number in range(1, 6):
+    for number in range(1, 5):
         Image.fromarray(screen(number)).save(tmp_path / f"{number}.png")
     saved, *others = [[(move.action, move.about, move.screen is None, move.unseen) for move in real.moves(tmp_path, request, "swriter")] for request in ("Copy it and save it.", "Copy it.", "It is safe.")]
     assert saved == [
-        (ONE, "Open the file.", False, False), (TWO, "Open the file.", True, False), (SAVE, "", False, True), (ONE, "the entry Copy", False, True), (FINISH, "the end", False, False)]
+        (ONE, "Open the file.", False, False), (TWO, "Open the file.", True, False), (SAVE, "", False, True), (ONE, "the entry Copy", False, True), (FINISH, "the end", True, False)]
     # Nobody has asked for the file to be saved.
     assert others == [[move for move in saved if move[0] != SAVE]] * 2
 

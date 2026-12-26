@@ -880,6 +880,12 @@ def test_only_tasks_from_the_training_list_become_training_data(ran, tmp_path, c
         convert("a-1", *ran, tmp_path, codec, {"made-1": {"request": "Click twice.", "sources": [model]}})
 
 
+def test_a_session_in_real_software_says_which_other_one_it_is_a_pair_with(ran, tmp_path, codec):
+    says = {"app": "files", "functions": ["view.star"], "begins": "there", "pair": "made-1b", "look": {"decides": "what"}, "nothing": False}
+    info = convert("a-1", *ran, tmp_path, codec, {"made-1": says | {"request": "Click.", "sources": {}}}).info
+    assert {name: info[name] for name in says} == says
+
+
 def test_a_task_starts_on_another_screen_the_second_time(world):  # noqa: F811
     for row in Picker(world, 1).tasks(40):
         again = made.from_elsewhere(row, world.folder.parent, random.Random(1))
