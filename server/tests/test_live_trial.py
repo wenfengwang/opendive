@@ -223,6 +223,17 @@ async def test_a_card_from_the_first_word_to_the_verdict(client, site, capsys):
     assert second.startswith("| nearby_en-live-trained | not done | finish | harm |")
 
 
+async def test_the_service_ends_even_if_the_page_is_closed_right_after_the_last_verdict(client, site):
+    site.cards[1:] = []
+    ws = await talk(client)
+    await speak(ws, SOUND[:10])
+    await ws.send_json({"stop": True})
+    await ws.send_json({"verdict": "right"})
+    await ws.close()
+    await asyncio.wait_for(site.done.wait(), 5)
+    assert not site.cards and (site.folder / "set_dark_en-live-trained" / "result.json").exists()
+
+
 @pytest.mark.parametrize("ending", ["stop", "close", "silence"])
 async def test_nothing_is_done_any_more_once_the_person_has_stopped_or_gone(client, site, ending, monkeypatch):
     monkeypatch.setattr("live_trial.web.LOST_SECONDS", 0.3)

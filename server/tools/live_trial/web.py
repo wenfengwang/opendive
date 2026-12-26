@@ -109,8 +109,8 @@ async def _talk(request: web.Request) -> web.WebSocketResponse:
         while site.cards:
             await _card(ws, site, "zh" if request.query.get("language") == "zh" else "en")
             site.cards.pop(0)
-        await ws.send_json({"end": True})
         site.done.set()
+        await ws.send_json({"end": True})
     except ModelFailed:
         site.done.set()
         raise

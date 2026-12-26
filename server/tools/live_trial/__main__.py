@@ -9,7 +9,7 @@ import threading
 import time
 from collections.abc import Iterator, Sequence
 from concurrent.futures import Future
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from pathlib import Path
 from typing import Any
 
@@ -37,19 +37,21 @@ def started(command: Sequence[str], folder: Path) -> Iterator[Remote]:
     while not socket.exists():
         time.sleep(0.1)
     process = logged([word for part in command for word in ([str(socket)] if part == LINKS else [part])], log)
+    print("the model is loading", flush=True)
     try:
-        print("the model is loading", flush=True)
         while not loaded.done():
             if process.poll() is not None:
                 raise SystemExit(f"the model did not start, see {log}")
             time.sleep(0.1)
         yield loaded.result()
-        # It works until the other side is gone.
-        loaded.result().link.close()
-        process.wait(STOP_SECONDS)
     finally:
-        process.terminate()
-        process.wait()
+        # It works until the other side is gone. A signal alone would not end a model in a container.
+        if loaded.done():
+            loaded.result().link.close()
+        else:
+            process.terminate()
+        with suppress(subprocess.TimeoutExpired):
+            process.wait(STOP_SECONDS)
 
 
 def expire(recordings: Path) -> None:
