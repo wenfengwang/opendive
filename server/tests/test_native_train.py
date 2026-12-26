@@ -15,7 +15,7 @@ import pytest
 from sd_server.native import train
 from sd_server.native.format import IGNORE, Codec, History, Settings
 from sd_server.native.session_file import read, replay
-from sd_server.native.train import (GROUPS, Example, Updates, batch, begin, groups, load, objective, options, pair_weights, plan, rate, require_pairs, share, split,
+from sd_server.native.train import (GROUPS, Example, Updates, batch, begin, find_pairs, groups, load, objective, options, pair_weights, plan, rate, share, split,
                                     write_session)
 from test_native_format import ByteTokenizer
 
@@ -207,31 +207,38 @@ def test_opposite_weights_give_the_difference_of_two_gradients():
     assert gradient(1.0, -1.0).abs().max() > 0.01
 
 
-@pytest.mark.parametrize("gained", [(2, 1, 5, -3, 0.5, 4), (4, -9, -2, 3, -30, -31)])
-def test_the_weights_of_pairs_give_the_gradient_of_their_loss(gained):
+@pytest.mark.parametrize("gained", [(2, 1, 0, 0, 5, -3, 0.5, 4), (4, -9, 0, 0, -2, 3, -30, -31)])
+@pytest.mark.parametrize("others", [False, True])
+def test_an_update_has_the_gradient_of_the_loss_of_its_pairs_and_other_sessions(gained, others):
     torch = pytest.importorskip("torch")
     torch.manual_seed(0)
-    lengths, signs, beta, hold = torch.tensor([3, 3, 7, 7, 2, 2]), torch.tensor([1.0, -1.0] * 3), 0.1, 0.7
-    sessions = torch.arange(6).repeat_interleave(lengths)
+    beta, hold, imitate, learn = 0.1, 0.7, 0.4, torch.tensor([1, -1, 1, 0.5, 1, -1, 1, -1])
+    keep = torch.tensor([True, others, True, True])
+    lengths, learn, gained = (torch.tensor(some).reshape(-1, 2)[keep].flatten() for some in ([3, 3, 6, 1, 7, 7, 2, 2], learn.tolist(), [float(n) for n in gained]))
+    pairs = learn[1::2] < 0
+    sessions = torch.arange(len(lengths)).repeat_interleave(lengths)
     layer, inputs = torch.nn.Linear(5, 11).double(), torch.randn(len(sessions), 5, dtype=torch.double)
     loss = torch.nn.functional.cross_entropy(layer(inputs), torch.arange(len(sessions)) % 11, reduction="none")
-    now = torch.zeros(6, dtype=torch.double).index_add(0, sessions, -loss)
-    before = now.detach() - torch.tensor(gained)
-    gain = now - before
-    wanted = (hold * (-gain[::2] / lengths[::2]).clamp(min=0) - torch.nn.functional.logsigmoid(beta * (gain[::2] - gain[1::2]))).mean()
-    weights = signs * pair_weights(now.detach(), before, lengths, beta, hold)
+    now = torch.zeros(len(lengths), dtype=torch.double).index_add(0, sessions, -loss)
+    before = now.detach() - gained
+    first, second = (now - before).reshape(-1, 2)[pairs].T
+    wanted = (hold * (-first / lengths[::2][pairs]).clamp(min=0) - torch.nn.functional.logsigmoid(beta * (first - second))).mean()
+    if others:
+        alone = (sessions == 2) | (sessions == 3)
+        wanted = wanted + imitate * (loss * learn[sessions])[alone].mean()
+    weights = learn * pair_weights(now.detach(), before, lengths, pairs, beta, hold, imitate)
     got = objective(loss, weights[sessions], len(sessions))
     assert torch.allclose(*(torch.autograd.grad(value, layer.weight, retain_graph=True)[0] for value in (wanted, got)), rtol=1e-9)
 
 
 def test_a_pair_learns_one_answer_twice_and_the_second_time_against_it():
     session = next(read(EXAMPLES / "train.jsonl"))
-    first, second, other = (replace(session, units=tuple(replace(unit, learn=weight) for unit, weight in zip(session.units, weights, strict=True)))
-                            for weights in ([0, 1, 0, 0, 0, 0], [0, -1, 0, 0, 0, 0], [0, 0, 0, -1, 0, 0]))
-    require_pairs([first, second])
-    for wrong in ([first], [second, first], [first, first], [first, other], [first, second, second, second]):
-        with pytest.raises(ValueError, match="partner|aren't a pair"):
-            require_pairs(wrong)
+    first, second, other, alone = (replace(session, units=tuple(replace(unit, learn=weight) for unit, weight in zip(session.units, weights, strict=True)))
+                                   for weights in ([0, 1, 0, 0, 0, 0], [0, -1, 0, 0, 0, 0], [0, 0, 0, -1, 0, 0], [1, 1, 1, 1, 1, 1]))
+    assert find_pairs([first, second]) == [True] and find_pairs([alone, first, first, second, alone, alone]) == [False, True, False]
+    for wrong in ([first], [second, first], [first, other], [alone, second], [first, second, second, second], [first, second, alone], [first, alone]):
+        with pytest.raises(ValueError, match="partner|aren't a pair|no pairs"):
+            find_pairs(wrong)
 
 
 def test_a_run_goes_on_only_with_the_same_settings(tmp_path):
