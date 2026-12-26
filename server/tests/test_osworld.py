@@ -42,8 +42,8 @@ def test_a_task_is_asked_for_in_every_language_that_has_a_request(tmp_path, monk
 
 
 def test_a_task_says_whether_it_needs_an_application_that_no_training_desktop_has(tmp_path):
-    for app, unseen in (("chrome", False), ("vscode", True)):
-        assert tasks.every(copies(tmp_path / app, "0001-a", related_apps=["os", app]))["libreoffice_calc-0001"].unseen is unseen
+    for app, needed in (("chrome", False), ("vscode", True)):
+        assert tasks.every(copies(tmp_path / app, "0001-a", related_apps=["os", app]))["libreoffice_calc-0001"].needs_test_desktop is needed
 
 
 def test_downloads_come_from_the_copy(tmp_path, monkeypatch):
