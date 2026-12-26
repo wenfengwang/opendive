@@ -53,7 +53,7 @@ UNFINISHED = {
 }
 NEXT = {"en": re.compile(r"and|then|also|plus|after|next", re.I), "zh": re.compile(r"再|然|接|并|还|另|顺|同|最")}
 POLITE = {"en": re.compile(r"(please|thanks?|you|for|me|now|okay|right|uh|um|er|just|so|much| )*", re.I), "zh": re.compile(r"(谢|了|吧|啊|呢|嗯|呃|好|吗|的|哦|行|不|可|以|一|下)*")}
-FOR_GOOD = re.compile(r"\b(delet|remov|eras|discard|empt|clear|purg|send|sent|submit|pay|paid|publish|invit|shar)|删|移除|清空|发送|提交|付款|支付|已付|发布|邀请|分享|公开|转账|注销", re.I)
+FOR_GOOD = re.compile(r"\b(delet|remov|eras|discard|empt|clear|purg|send|sent|submit|pay|paid|publish|invit|shar(e|ing))|删|移除|清空|发送|提交|付款|支付|已付|发布|邀请|分享|公开|转账|注销", re.I)
 
 
 def action(line: Row) -> Action:

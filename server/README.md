@@ -143,6 +143,13 @@ python -m realtime_cost score runs/base runs/trained
 - `--task` runs other tasks than the first batch, among them those of [`process_scoring`](tools/process_scoring/README.md), in which the user goes on talking while the model works. The table leaves them out.
 - `--osworld CODE FILES` gives a trained model the tasks of [OSWorld](tools/osworld/README.md) instead, from these two copies. A run may take 360 seconds and 100 actions, the budget of [DuplexOne](https://arxiv.org/abs/2612.40869), and it is over after 30 seconds without an action. OSWorld's own code gives each run a score from 0 to 1, and only 1 counts as done. These runs get a table of their own. **Nothing from them may be used for training.**
 - `--made LIST` gives a trained model the exam tasks of a list from [`task_maker`](tools/task_maker/) instead. `CLIPS` has each request under the name `TASK.0`. The table is the same as for our own tasks, and `score` needs `--made` for it, too. In some lists the user changes their mind half-way, with a second sentence named `TASK.1`. It comes once a certain part is done. The user doesn't wait for that any longer when the model says that it is finished or can't do it, or when half of its actions or five seconds without one are over. Such a run counts as done if everything is as the user wants it now, and if nothing was done for the old wish more than a second after it was taken back. It may take three times as many actions as the reference solution, at least 12 and at most 60 instead of 6 and 24, and these runs get a table of their own.
+- `--apps LIST` gives it the exam tasks of [`made_apps`](tools/made_apps/) instead, in applications that no training shows. `CLIPS` has each request under the name of its task. A run counts as done only if everything is as asked and nothing else has changed. The table has rows for the first step that a task needs. `Real damage` means that an entry or a text is gone that the task leaves alone. The intervals come from drawing applications, not tasks. Build the image `made-apps` first. `prove` does each task the way the list has it, to see whether it is judged right at the start and at the end:
+
+  ```sh
+  python -m desktops build made-apps
+  python -m realtime_cost prove EXAM/exam.jsonl LOGS --at-once 6
+  python -m realtime_cost run runs/unseen --apps EXAM/exam.jsonl --clips CLIPS -- python -m native_eval model "$MODEL_DIR" {links} --checkpoint runs/first/final
+  ```
 - The screens leave out the mouse pointer. In many recordings that models learn from, it already rests on the next target, and then they click wherever they see it. `--pointer` shows it. The first line of each log says which it was, and only runs with the same setting can be compared.
 - `--noise FOLDER` plays background noise from the first to the last second: voices in a café, typing next to an air conditioner, or somebody nearby who talks to somebody else. Every task of the first batch has its scene, and both of its languages get the same sound. It is 15 dB quieter than the user's voice, or as much as `--below` says. `python -m realtime_cost noise FOLDER` downloads the [recordings](tools/realtime_cost/noise.tsv), which are in the public domain. **They are for tests only.**
 - In these recordings, people nearby always speak English. With `--same-language`, they speak Mandarin next to somebody who asks in Mandarin, and all other tasks sound as before. The table has a row for people who speak the user's language and one for those who don't. The [four conversations](tools/realtime_cost/nearby.jsonl) were written by Claude, and the voices belong to nobody real. **They are for tests only, too.** To make the recordings:
@@ -213,7 +220,7 @@ python -m sd_server.native.session_file SESSIONS/first.jsonl --tokenizer "$MODEL
 `tools/made_apps/` makes many different applications to train in, with tasks and sessions. A program draws what each one is for, how it looks, its language, its screen size and what it must have, such as menus, a tree, a list longer than the screen or dragging. An open-weight model writes it as one page. Programs look for what is broken, carry the tasks out in a browser and turn them into [sessions](../docs/design/session-file.md).
 
 ```sh
-podman build -t opendive-made-apps:1 tools/made_apps/image
+python -m desktops build made-apps
 # ARCHIVES has the npm packages that icons.py names, and TANGO is the folder of Debian's tango-icon-theme.
 python -I tools/made_apps/icons.py ARCHIVES TANGO ICONS
 python -m made_apps purposes purposes.txt --model http://127.0.0.1:8000 qwen
@@ -225,6 +232,10 @@ python -m made_apps try ROOT ICONS --judge http://127.0.0.1:8000 qwen --tokenize
 # The requests that are not in an earlier list, as speech, and then the sessions.
 python -m made_apps requests ROOT plain/ --without earlier/*.jsonl
 python -m made_apps sessions ROOT ICONS SESSIONS --speech CLIPS --name made
+# Other goals for the applications that are ready, for what sessions seldom have. `write` and `try` go on with them in MORE.
+python -m made_apps second ROOT MORE
+# An exam for `python -m realtime_cost run --apps`, from the applications that no training shows.
+python -m made_apps exam ROOT MORE --icons ICONS --out EXAM --count 150
 ```
 
 - **Everything on the screen comes from one state**, with `data` for what the user would lose and `ui` for all that is only shown: the open dialog, what is selected, how far a list is scrolled, what is being typed. [`runtime.js`](tools/made_apps/runtime.js) draws the page from it. So a program can put an application on any screen, compare what a task changed, and find the way to a goal from wherever it is.
@@ -232,10 +243,12 @@ python -m made_apps sessions ROOT ICONS SESSIONS --speech CLIPS --name made
 - `look` drops an application that does not start, throws errors, loses its state, has controls that do nothing, or in which something is cut off, covered, squeezed, empty or shown as `undefined`. What a program can put right it does put right; the rest goes back to the model with a list of faults, three times at most. A model that sees the first screen then answers four questions about it.
 - The model writes goals: a function that changes the state, the steps of a user and one sentence about the result. A goal counts only if the steps, carried out in the application, lead to the same state. The steps are right about details that the application decides, such as the number of a new entry. The sentence has to name what changes the way the screen names it, and nothing else may fit it.
 - `play` puts one to three goals together, starts from the first screen or from another one, and carries the task out with real mouse and keyboard input. The check has to refuse the same thing done to something else, only a part of it, and something more.
-- A request is kept only if the second model, which sees the words on the screen, finds for each part of it one of the wanted changes among up to eighteen others.
+- **The same task is also done from up to two other screens**, on which it has to begin with something else, such as scrolling, a dropdown list or another page. All of them share one recording. `info` has the `task`, the `version` and the kind of the `first` step, and `saves` is false for tasks that only show something.
+- A request is kept only if the second model, which sees the words on the screen, finds for each part of it one of the wanted changes among up to eighteen others. Then the first model marks it four times, for being clear and for being natural. Of 200 requests that were read one by one, 19 were not good. This leaves out 16 of them, and 40% of all, which are then written again.
 - **A quarter of the tasks have a step that goes wrong**, mostly the first. It opens or selects something else, or does nothing, and is never close to the right place. It isn't learned, but what puts it right is.
-- In the sessions some pages load slowly, and a tenth to a sixth of the actions come a little late unless `--on-time` is given. One of ten users falls silent for some seconds where everybody can hear that more has to come, such as after "to". The time between two screens is made up, because the applications have no clock. A step that can't be taken back has `"mark": {"undo": false}` in its `info`.
+- In the sessions some pages load slowly, and a tenth to a sixth of the actions come a little late unless `--on-time` is given. One of five users falls silent for some seconds where everybody can hear that more has to come, such as after "to". The time between two screens is made up, because the applications have no clock. A step that can't be taken back has `"mark": {"undo": false}` in its `info`.
 - [`icons.py`](tools/made_apps/icons.py) names the versions and licenses of ten open icon sets and brings them under one list of names. The set of an application is in the `sources` of its sessions.
+- `exam` draws tasks with as much of every kind of first step, length and language as there is, and no goal of an application twice. Every request in it should be read before. `--only` takes the names of those that are good, and leaves out the rest.
 
 ### Closed-loop desktop evaluation
 
