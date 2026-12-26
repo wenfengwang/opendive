@@ -132,7 +132,7 @@ class Adapter(ThinkerAdapter):
 
     def prepare_unit(self, identity: SessionIdentity, chunk: Any, payload: Any) -> ARSessionPreparation:
         state, given = self.states[identity], chunk.payload
-        # What arrives lies in the other process's memory. If the history kept that, the other process couldn't use it again.
+        # What arrives lies in the other process's memory, which is limited. The history is not.
         *views, sound = (vectors.clone() for vectors in payload.data["input_embeds"].split(VIEW_POSITIONS))
         if len(views) != sum(given["rows"]):
             raise ValueError("the screen could not be read")
@@ -381,6 +381,8 @@ def pipeline(weights: str | Path, settings: Settings, lora: Path | None, session
     perception, decoder, *_ = stages()
     perception.factory_path, decoder.factory_path = f"{__name__}.create_perception", f"{__name__}.create_decoder"
     decoder.next, decoder.terminal, decoder.gpu_memory_fraction = None, True, 0.85
+    # The sound of all sessions is encoded in one block, which grows every second. Without a limit PyTorch keeps one of every size.
+    perception.gpu_memory_fraction, perception.total_reserve_bytes = None, (8 + sessions) << 29
     context = min(settings.context, window[0] + ROOM) if window else settings.context
     decoder.engine = EngineArgs(**decoder.engine.model_dump(exclude_unset=True), context_length=context, enable_fp32_lm_head=True)
     marks = {"basic_window_high_tokens": window[0], "basic_window_low_tokens": window[1]} if window else {"sliding_window_mode": "off"}
