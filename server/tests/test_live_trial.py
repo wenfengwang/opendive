@@ -25,6 +25,7 @@ from desktops.voice import RATE
 from live_trial.__main__ import expire, show
 from live_trial.cards import CARDS, Card, acted_after, reaction
 from live_trial.person import CHUNK, Microphone, spoken
+from live_trial.trial import Door
 from live_trial.web import Site, application, serve
 
 SOUND = [np.random.default_rng(n).integers(-3000, 3000, CHUNK, "<i2").tobytes() for n in range(500)]
@@ -126,7 +127,7 @@ class Busy:
     def start(self):
         self.units = 0
 
-    def step(self, sound, screen, result, send):
+    def step(self, sound, screen, result, send, only_listen):
         self.units += 1
         for _ in range(8):
             time.sleep(0.015)
@@ -287,6 +288,11 @@ async def test_the_sound_is_only_kept_if_the_person_agrees(client, site, keep):
     assert not [*site.recordings.iterdir()]
 
 
+def test_the_model_learns_through_the_door_when_it_can_only_listen():
+    door = Door(SimpleNamespace(engine=SimpleNamespace(settings=Settings(), step=lambda *given: given)))
+    assert [door.step(None, None, None, None, *wait)[4] for wait in ((), (False,), (True,))] == [False, False, True]
+
+
 def test_every_card_opens_a_desktop_in_both_languages():
     assert len(CARDS) == 12
     for card in CARDS:
@@ -356,7 +362,7 @@ class Able:
     def start(self):
         self.heard = []
 
-    def step(self, sound, screen, result, send):
+    def step(self, sound, screen, result, send, only_listen):
         self.heard.append(sound)
         obs, task = stages[-1].observe(), CARDS[0].on("en")
         if len(self.heard) > 2 and not task.done(obs):
