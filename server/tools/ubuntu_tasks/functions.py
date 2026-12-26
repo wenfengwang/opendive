@@ -222,7 +222,7 @@ CALC = [
     Function("scalc", "Remove", ("tab",), step("delete sheet"), "it is deleted, with everything in it", clicks=3),
     Function("scalc", "Delete", ("cell", "notes"), run("ClearContents"), "nothing stands there any more, but the cells are still there", clicks=1, weight=1.5),
     Function("scalc", "SearchDialog", ("list",), lambda at, v: [{"at": at, "name": "replace", "args": v}], "everywhere in this tab “{find}” is replaced by “{replace}”", replaced, "such as “old word -> new word”", 6, 2),
-    Function("scalc", "look up", ("corrected cell",), lambda at, v: [{"at": at, "name": "value", "args": {"value": v["value"]}}], NUMBER, lambda rng, known, file, place: place["corrected"], "the number itself, as it stands there; `file`, `tab` and `where` say where it goes, and not where it stands", 6, 6),
+    Function("scalc", "look up", ("corrected cell",), lambda at, v: [{"at": at, "name": "value", "args": {"value": v["value"]}}], NUMBER, lambda rng, known, file, place: place["corrected"], "this number", 6, 6),
     Function("scalc", "MergeCells", ("title row",), run("MergeCells"), "they are one single cell, with the title at its left edge as before", clicks=3, weight=0.6),
     Function("scalc", "InsertObjectChart", ("chart columns",), lambda at, v: [{"at": at, "name": "chart", "args": {"kind": v["type"]} | ({"title": v["title"]} if v["title"] else {})}], "there is a {type} chart of them on the same tab{named}", a_chart, "the kind of chart, one of column, bar, line, pie, and its title if it gets one, such as “pie, Sales 2027”", 5, 4, typed=True),
     Function("scalc", "DataDataPilotRun", ("pivot source",), lambda at, v: [{"at": at, "name": "pivot", "args": {"rows": v["rows"], "data": v["data"], "how": {"sum": "SUM", "average": "AVERAGE"}[v["how"]]}}], "there is a pivot table of it that shows the {how} of “{data}” for every “{rows}”", a_pivot, "such as “sum of Amount for every Category”", 7, 4),
@@ -231,7 +231,7 @@ CALC = [
 
 TEXT = ("words", "paragraph", "heading")
 WRITER = [
-    Function("swriter", "look up", ("corrected cell",), lambda at, v: [{"at": at, "name": "words", "args": {"words": v["words"]}}], NUMBER, lambda rng, known, file, place: place["corrected"], "the number itself, as it stands there; `file`, `tab` and `where` say where it goes, and not where it stands", 6, 6),
+    Function("swriter", "look up", ("corrected cell",), lambda at, v: [{"at": at, "name": "words", "args": {"words": v["words"]}}], NUMBER, lambda rng, known, file, place: place["corrected"], "this number", 6, 6),
     Function("swriter", "InsertGraphic", ("paragraph",), picture, "the picture “{name}” from the folder “{folder}” stands right below it", a_picture, "the name of the picture", 5, 4),
     Function("swriter", "Bold", ("words", "paragraph"), run("Bold"), "the letters are bold", weight=2, **LOOKS),
     Function("swriter", "Italic", TEXT, run("Italic"), "the letters are italic", weight=1.5, **LOOKS),
