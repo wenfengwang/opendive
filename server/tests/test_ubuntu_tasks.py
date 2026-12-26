@@ -222,6 +222,13 @@ def test_a_file_that_is_not_on_the_screen_has_to_be_named(person):
     assert make.recognized(known, path, said[0]) and not make.recognized(known, path, said[1])
 
 
+def test_a_file_is_known_by_words_that_no_other_file_has_together():
+    known = {"files": {f"Documents/{n}.xlsx": {"kind": "xlsx"} for n in ("golf handicap log", "golf trip costs", "visit log", "handicap list", "春季订货清单", "春季订货计划")}}
+    told = lambda name, said: make.recognized(known, f"Documents/{name}.xlsx", said)
+    assert told("golf handicap log", "open the golf handicap log") and not told("golf handicap log", "open the golf file") and not told("visit log", "open the log")
+    assert told("春季订货清单", "打开春季订货清单") and not told("春季订货清单", "打开春季订货那个表")
+
+
 def test_a_task_across_two_programs_has_two_changes_that_do_not_get_in_each_others_way(person):
     p, some = picker(person), []
     while len(some) < 60:

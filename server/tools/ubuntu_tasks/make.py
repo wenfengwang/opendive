@@ -871,8 +871,9 @@ def table(t: Row, places: list[Row], brief: int) -> str:
         rows = {n: rows[n] for n in sorted(seen) if n in rows}
     if brief == 2 and not here:
         rows = {}
-    out, before = [f"  | {' | '.join(letter(c) for c in range(len(t['headings'])))}", *([f"1 | {t['title']}"] if t["title"] else [])], top
-    for n, row in {top: t["headings"], **rows}.items():
+    # The letters stand at the headings, because a model loses count of the columns.
+    out, before = [f"1 | {t['title']}"] if t["title"] else [], top
+    for n, row in {top: [f"{letter(c)}: {h}" for c, h in enumerate(t["headings"])], **rows}.items():
         out += ["..."] * (n > before + 1) + [f"{n} | {' | '.join(f'{v:.6g}' if isinstance(v, float) else cut(v, 40) for v in row)}"]
         before = n
     more = [f"{n} | {' | '.join(map(str, row))}" for n, row in enumerate(t.get("below", ()), last + 1)]
@@ -1200,9 +1201,9 @@ def recognized(known: Row, path: str, said: str) -> bool:
             return {name[i : i + 4] for i in range(max(1, len(name) - 3))}
         return {w for w in re.findall(r"[^\W_]{3,}", name) if w not in SMALL_WORDS}
 
-    mine, others = pieces(path), {x for p, f in known["files"].items() if p != path and f["kind"] == known["files"][path]["kind"] for x in pieces(p)}
+    mine, others = pieces(path), [pieces(p) for p, f in known["files"].items() if p != path and f["kind"] == known["files"][path]["kind"]]
     found = {x for x in mine if (x in norm(said) if chinese(x) else re.search(rf"(?<![a-z]){re.escape(x)}", said.casefold()))}
-    return bool(found - others) and len(found) >= (1 if chinese(Path(path).stem) else min(2, len(mine)))
+    return len(found) >= (1 if chinese(Path(path).stem) else min(2, len(mine))) and not any(found <= x for x in others)
 
 
 def hidden(task: Row) -> list[str]:
