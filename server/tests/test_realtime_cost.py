@@ -543,7 +543,7 @@ def test_one_command_starts_everything_again_after_a_failure_and_prints_the_tabl
     assert figures(capsys.readouterr().out)["Done"][0].startswith("1 = 100%")
 
 
-@pytest.mark.parametrize("options", [[], ["--pointer"], ["--noise", "recordings", "--below", "5.0"], ["--noise", "recordings", "--below", "15.0", "--same-language"], ["--nobody"], ["--popups"], ["--office", "tasks.jsonl"], ["--made", "tasks.jsonl"]])
+@pytest.mark.parametrize("options", [[], ["--pointer"], ["--noise", "recordings", "--below", "5.0"], ["--noise", "recordings", "--below", "15.0", "--same-language"], ["--nobody"], ["--popups"], ["--wait"], ["--office", "tasks.jsonl"], ["--made", "tasks.jsonl"]])
 def test_the_desktops_get_what_the_run_was_asked_for(options, tmp_path, monkeypatch):
     commands = []
 
@@ -750,13 +750,14 @@ class Trained:
     name, settings = "script", Settings()
 
     def __init__(self, *actions):
-        self.actions, self.given = iter(actions), []
+        self.actions, self.given, self.waits = iter(actions), [], []
 
     def start(self):
         self.given.clear()
 
-    def step(self, sound, screen, result, send):
+    def step(self, sound, screen, result, send, only_listen):
         self.given.append((len(sound), screen is not None, result and result.status))
+        self.waits.append(only_listen)
         action = next(self.actions, None)
         assert action is None or send(action)
         return Step(Reply(action=action), "", None)
@@ -778,10 +779,12 @@ def test_a_trained_model_is_judged_like_the_others(tmp_path):
 
 
 @pytest.mark.container
-def test_a_trained_model_that_does_nothing_ends_like_the_others(tmp_path):
-    task = known_tasks()["table_bulk_delete_en"]
-    row = trained(task, Limits(9), Trained(), {task.utterance: clip(1.5)}, tmp_path, "script")
+@pytest.mark.parametrize("waits, only_listens", [(False, 0), (True, 1)])
+def test_a_trained_model_that_does_nothing_ends_like_the_others(waits, only_listens, tmp_path):
+    task, engine = known_tasks()["table_bulk_delete_en"], Trained()
+    row = trained(task, Limits(9), engine, {task.utterance: clip(1.5)}, tmp_path, "script", waits=waits)
     assert row == {"success": False, "stop": "silent", "actions": 0, "answers": 2 + 10}
+    assert engine.waits == [True] * only_listens + [False] * (12 - only_listens)
 
 
 @pytest.mark.container

@@ -175,6 +175,8 @@ def tasks(args: argparse.Namespace) -> None:
     if len({CONDITIONS[name].trained for name in args.condition}) > 1:
         raise SystemExit("a trained model answers in its own form, so it needs a run of its own")
     alone = args.nobody or args.popups
+    if args.wait and not CONDITIONS[args.condition[0]].trained:
+        raise SystemExit("--wait is only for a trained model")
     others = args.osworld or args.office or args.made
     if (others or args.noise or alone) and not CONDITIONS[args.condition[0]].trained:
         raise SystemExit("--osworld, --office, --made, --noise, --nobody and --popups are only for a trained model")
@@ -204,7 +206,7 @@ def tasks(args: argparse.Namespace) -> None:
                 sound, about = background(args.noise, name, where[kind(name)], args.below, args.same_language) if args.noise else (None, {})
                 try:
                     if c.trained:
-                        row = trained(task, limits, asked, clips, folder, agent, args.pointer, sound)
+                        row = trained(task, limits, asked, clips, folder, agent, args.pointer, sound, args.wait)
                     elif c.live:
                         row = in_real_time(task, limits, asked.ask, clips, folder, agent, args.pointer)
                     else:
@@ -222,7 +224,7 @@ def tasks(args: argparse.Namespace) -> None:
                 if listed.get("lines"):
                     row |= after_the_change(listed, folder, row["stop"] == "crash")
                 suite = OSWORLD if args.osworld else OFFICE if args.office else POPUPS if args.popups else NOBODY if args.nobody else TURNS if listed.get("lines") else None
-                row = {"task": name, "condition": condition, "agent": agent, **({"suite": suite} if suite else {}), **({"noise": about} if about else {}), **row}
+                row = {"task": name, "condition": condition, "agent": agent, **({"suite": suite} if suite else {}), **({"noise": about} if about else {}), **({"wait": True} if args.wait else {}), **row}
                 (folder / "result.json").write_text(json.dumps(row, ensure_ascii=False) + "\n", encoding="utf-8")
                 print(json.dumps(row, ensure_ascii=False), flush=True)
 
@@ -253,7 +255,7 @@ def attempt(args: argparse.Namespace) -> bool:
     options += [word for name in ("office", "made") if getattr(args, name) for word in (f"--{name}", str(getattr(args, name)))]
     options += ["--noise", str(args.noise), "--below", str(args.below)] if args.noise else []
     options += ["--same-language"] if args.same_language else []
-    options += [f"--{name}" for name in ("pointer", "nobody", "popups") if getattr(args, name)]
+    options += [f"--{name}" for name in ("pointer", "nobody", "popups", "wait") if getattr(args, name)]
     sockets, sessions = [links / f"{os.getpid()}-{n}" for n in range(args.sessions)], []
     try:
         for socket in sockets:
@@ -315,6 +317,7 @@ def main() -> None:
     desktops.add_argument("--same-language", action="store_true", help="with --noise, people nearby speak the language of the request. Without this, they always speak English")
     desktops.add_argument("--nobody", action="store_true", help="nobody speaks for a minute, so the model should do nothing")
     desktops.add_argument("--popups", action="store_true", help="the same with 12 things that come up by themselves and that training must never show")
+    desktops.add_argument("--wait", action="store_true", help="the model can only listen until the user has finished, whatever it wants to do")
     desktops.add_argument("--osworld", type=Path, nargs=2, metavar=("CODE", "FILES"), help="the tasks of OSWorld instead of ours, from these copies (tools/osworld/README.md)")
     desktops.add_argument("--office", type=Path, metavar="LIST", help="the tasks for the exam in this list from tools/ubuntu_tasks, which are done in LibreOffice, instead of ours")
 
