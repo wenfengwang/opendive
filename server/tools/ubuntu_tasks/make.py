@@ -361,7 +361,7 @@ class Picker:
         if c["function"].startswith("formula"):
             at, formula = c["place"]["at"][0], c["value"]["formula"]
             last = re.findall(r"[A-Z]\$?(\d+)\b", formula)[-1]
-            if "VLOOKUP" not in formula:
+            if not re.search("VLOOKUP|COUNTBLANK", formula):
                 tries.append(f.steps(at, c["value"] | {"formula": re.sub(rf"(?<=[A-Z$]){last}\b", str(int(last) - 1), formula)}))
             tries.append([*f.steps(at, c["value"])[:-1], {"at": at, "name": "value", "args": {"value": 1234}}])
         if c["function"] == "look up":

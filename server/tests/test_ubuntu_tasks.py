@@ -774,26 +774,32 @@ def real(request, tmp_path_factory):
 
 
 @container
-def test_libreoffice_accepts_what_is_right_and_refuses_what_only_looks_like_it(real):
-    """Every function once, on one of the two computers. `wrong` does the same in another place, with another value, and something else in the same place. Chinese has no capital letters."""
+def test_libreoffice_accepts_what_is_right_and_refuses_what_only_looks_like_it(real, tmp_path, monkeypatch):
+    """Every function once, on one of the two computers. `wrong` does the same in another place, with another value, and something else in the same place. Chinese has no capital letters.
+    What needs a full column may find none in tables that people have worked with, and is then tried in the tables as they were made."""
     folder, office = real
-    p, unused = picker(folder, office=office), []
-    for n, ((app, id), f) in enumerate(make.FUNCTIONS.items()):
-        if ("Case" not in id and n % 2 == 1) != (p.known["lang"] == "zh"):
-            continue
-        for path, place in p.rng.sample(some := [(path, x) for path, all_of in p.places.items() for x in all_of if functions.APPS[p.known["files"][path]["kind"]] == app and x["kind"] in f.places], min(len(some), 25)):
+    p = picker(folder, office=office)
+
+    def usable(app, id):
+        f = make.FUNCTIONS[app, id]
+        some = [(path, x) for path, all_of in p.places.items() for x in all_of if functions.APPS[p.known["files"][path]["kind"]] == app and x["kind"] in f.places]
+        for path, place in p.rng.sample(some, min(len(some), 25)):
             value = f.value(p.rng, p.known, p.known["files"][path], place) if f.value else None
             if f.value and value is None:
                 continue
             change = [{"function": id, "place": place, "value": value}]
             try:
                 if p.wrong(path, change, p.ways(path, change)):
-                    break
+                    return True
             except make.Bad:
                 continue
-        else:
-            unused.append(id)
-    assert not unused
+        return False
+
+    left = [k for n, k in enumerate(make.FUNCTIONS) if ("Case" not in k[1] and n % 2 == 1) == (p.known["lang"] == "zh") and not usable(*k)]
+    if left:
+        monkeypatch.setattr(files, "lived_in", lambda table, *more: table)
+        p = picker(made(tmp_path, p.known["lang"], office), office=office)
+    assert len(left) < 5 and not [k for k in left if not usable(*k)]
 
 
 @container
