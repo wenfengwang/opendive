@@ -73,6 +73,11 @@ class Exam:
         """From 0 to 1. `impossible` is whether the task was given up as impossible, which is the right answer to some."""
         return self._ask("score", impossible)
 
+    def save_files(self, archive: Path) -> None:
+        """What the user has at the end, without the settings of the programs."""
+        with archive.open("xb") as file:
+            podman("exec", self.desktop.name, "tar", "-c", "-C", "/home/user", "--exclude=./.*", ".", stdout=file, stderr=self._log).wait()
+
     def _ask(self, name: str, *arguments: Any) -> Any:
         with self._server():
             print(json.dumps([name, arguments]), file=self._process.stdin, flush=True)
@@ -92,9 +97,11 @@ class Exam:
 
 
 def run(task: Task, agent: Agent, path: str | Path, *, clips: Mapping[str, Clip] | None = None, limit: float = LIMIT_SECONDS, pointer: bool = False) -> float:
-    """Runs one episode, logs it in `path` and returns OSWorld's score. The rest is as for our own tasks."""
+    """Runs one episode, logs it in `path`, saves the user's files beside it and returns OSWorld's score. The rest is as for our own tasks."""
     with Desktop(task.app, pointer=pointer) as desktop, Exam(task, desktop, Path(path).with_suffix(".osworld.txt")) as exam:
         exam.set_up()
         play(task, desktop, agent, path, clips=clips, limit=limit)
         claims = eventlog.load(path).all("model.status")
-        return exam.score(bool(claims) and claims[-1]["status"] == "impossible")
+        score = exam.score(bool(claims) and claims[-1]["status"] == "impossible")
+        exam.save_files(Path(path).with_suffix(".files.tar"))
+        return score
