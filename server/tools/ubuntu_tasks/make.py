@@ -901,7 +901,8 @@ def shows(path: str, file: Row, places: list[Row]) -> str:
     if file["kind"] == "pptx":
         return f"The presentation “{path}”:\n" + "\n".join(f"{n} title: {s['title']}\n{n} text: {' / '.join(s.get('points') or [s.get('subtitle', '')])}" for n, s in enumerate(file["slides"], 1))
     for brief in range(len(LEFT)):
-        out = "\n\n".join(f"The spreadsheet “{path}”, tab “{t['name']}”:\n{table(t, places, brief)}" for t in file["tabs"]) if file["kind"] == "xlsx" else "\n".join([f"The document “{path}”:", *paragraphs(file, places, brief)])
+        extent = lambda t: f"headings in row {t['top']}, entries in rows {t['top'] + 1} to {t['top'] + len(t['rows'])}{', and the row for the totals below them' if t.get('below') else ''}"
+        out = "\n\n".join(f"The spreadsheet “{path}”, tab “{t['name']}”, {extent(t)}:\n{table(t, places, brief)}" for t in file["tabs"]) if file["kind"] == "xlsx" else "\n".join([f"The document “{path}”:", *paragraphs(file, places, brief)])
         # Models cut words into pieces of a few letters, but take digits and Chinese characters one by one.
         if sum(0.3 if c.isalpha() and c < "\u2e80" or c == " " else 1 for c in out) < TOKENS_READ:
             break
