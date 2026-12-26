@@ -32,6 +32,7 @@ KEY_NAMES = re.compile(
     rf"|(?:{KEY}){{2,}}|(?<=[\d)\]}}>\"*=])(?:{KEY})(?![a-z])",
     re.I,
 )
+PICKED = re.compile(r"(?<![\w./:@#%&+=-])([A-Za-z]{2,})\d(?![\w./:@%=()\[\]-])")
 CAPS_LOCK = re.compile(r"(?<![A-Za-z])[a-z][A-Z]{2,}")
 PINYIN = re.compile(
     r"(?:(?:[zcs]h|[bpmfdtnlgkhjqxrzcsyw])(?:i(?:ang|ong|ao|an|ng|a|e|n|u)?|u(?:ang|ai|an|a|e|i|n|o)?|a(?:ng|i|n|o)?|e(?:ng|i|n|r)?|o(?:ng|u)?|ve?)"
@@ -126,8 +127,8 @@ def agentnet_task(
     task: dict, meaning: float, words: float, judged: set[str] = frozenset(), scaled: set[str] = frozenset(), tool: str | None = None,
     faulty: set[str] = frozenset(),
 ) -> str | None:
-    """`meaning` and `words` say how close the goal is to the closest OSWorld task (overlap.py). `scaled` holds what scaled.py found, and
-    `tool` what recorder.py found on the last screen.
+    """`meaning` and `words` say how close the goal is to the closest OSWorld task (overlap.py), and `tool` what recorder.py found on the last
+    screen. `judged` and `faulty` are the published lists, and `scaled` holds the tasks that scaled.py found.
     """
     if task["system"] != "Ubuntu" and task["id"] >= REWORDED_FROM:
         return "recorded in the period of the reworded OSWorld tasks"
@@ -292,13 +293,16 @@ def mistyped(text: str, unsure: bool, task: dict, vocabulary: set[str]) -> str |
     """What the recorder for Windows and macOS often gets wrong in a text. `unsure` says that nothing shows whether an Enter behind it did anything.
 
     It writes the names of some keys into the text, it can have capital and small letters the wrong way round while Caps Lock is on, and it
-    logs shortcuts as single letters. With an input method for Chinese, Enter often only confirms the letters.
+    logs shortcuts as single letters. With an input method for Chinese, a digit often only picks one of the words that it offers, and Enter
+    often only confirms the letters.
     """
-    entered, letters = text.strip(), re.sub(r"[^A-Za-z]", "", text)
+    bare, letters, goal = text.strip(), re.sub(r"[^A-Za-z]", "", text), words(task["goal"])
     if KEY_NAMES.search(text) or any(re.search(KEY, word) and word not in vocabulary for word in words(text)):
         return "names of keys in the text"
-    if entered not in task["goal"] and (CAPS_LOCK.search(text) or task["system"] == "Darwin" and len(letters) > 1 and letters.isupper()):
+    if bare not in task["goal"] and (CAPS_LOCK.search(text) or task["system"] == "Darwin" and len(letters) > 1 and letters.isupper()):
         return "text in the wrong case"
-    if (len(letters) == 1 or len(letters) == 2 and letters.isupper()) and entered == letters and not re.search(rf"\b{letters}\b", task["goal"]):
+    if any((found[1].lower() in goal or found[1].lower() not in vocabulary) and found[0].lower() not in task["goal"].lower() for found in PICKED.finditer(text)):
+        return "digit that may have picked a word of the input method"
+    if (len(letters) == 1 or len(letters) == 2 and letters.isupper()) and bare == letters and not re.search(rf"\b{letters}\b", task["goal"]):
         return "a letter that the goal does not have"
     return "Enter that may only confirm the letters" if text.endswith("\n\n") or unsure and text.endswith("\n") else None

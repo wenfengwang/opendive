@@ -174,6 +174,9 @@ def test_agentnet_steps_that_are_not_learned():
     ("2024\n", None, None),
     ("jiage ", None, None),
     ("ganjue", "letters typed into a Chinese input method", "letters typed into a Chinese input method"),
+    ("Ticket1 price", "digit that may have picked a word of the input method", "digit that may have picked a word of the input method"),
+    ("xihu1\n", "digit that may have picked a word of the input method", "digit that may have picked a word of the input method"),
+    ("turn1, ticket 2, ticket1.png", None, None),
 ])
 def test_texts_that_the_recorder_gets_wrong(text, windows, mac):
     for system, want in (("Windows", windows), ("Darwin", mac), ("Ubuntu", windows if "Chinese" in str(windows) else None)):

@@ -1,4 +1,4 @@
-"""Asks an open model that runs on a vLLM server. thoughts.py, personal.py, recorder.py and wording.py use it.
+"""Asks an open model that runs on a vLLM server. thoughts.py, personal.py, wording.py, midway.py, recorder.py and entered.py use it.
 
 Qwen/Qwen3.6-35B-A3B-FP8 at revision c653bba46dfa06e9658dcc0b0dc87fe4685f14a2 wrote the sentences and requests in our training data:
 
