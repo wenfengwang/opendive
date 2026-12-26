@@ -116,6 +116,12 @@ def live(base: Any, tokenizer: Any) -> Callable[..., dict[str, Any]]:
 
 
 def lines(args: argparse.Namespace) -> None:
+    from .nearby import requests
+
+    if args.nearby:
+        for request in requests():
+            print(json.dumps(request, ensure_ascii=False))
+        return
     import desktops
     from desktops.episode import lines as said_in
     from desktops.voice import clip_id
@@ -127,9 +133,12 @@ def lines(args: argparse.Namespace) -> None:
 
 
 def noise(args: argparse.Namespace) -> None:
+    from .nearby import save
     from .noise import fetch
 
     fetch(args.folder)
+    if args.nearby:
+        save(args.nearby, args.folder)
 
 
 @contextmanager
@@ -167,6 +176,8 @@ def tasks(args: argparse.Namespace) -> None:
         raise SystemExit("--noise, --nobody and --popups go only with our own tasks")
     if args.popups and args.noise:
         raise SystemExit("--popups goes without --noise")
+    if args.same_language and not args.noise:
+        raise SystemExit("--same-language is about the people nearby, who only talk with --noise")
     where = scenes(reference())
     if args.noise and (others := [name for name in args.task or () if kind(name) not in where]):
         raise SystemExit(f"only the tasks of the first batch have a scene with noise, not {', '.join(others)}")
@@ -184,7 +195,7 @@ def tasks(args: argparse.Namespace) -> None:
                 listed = made(args.made)[name] if args.made else {}
                 said = {line: f"{name}.{n}" for n, line in enumerate(said_in(task))} if args.made else said_in(task)
                 clips = dict.fromkeys(said_in(task), SILENT) if alone else spoken(args.clips, said) if c.sound else {}
-                sound, about = background(args.noise, name, where[kind(name)], args.below) if args.noise else (None, {})
+                sound, about = background(args.noise, name, where[kind(name)], args.below, args.same_language) if args.noise else (None, {})
                 try:
                     if c.trained:
                         row = trained(task, limits, asked, clips, folder, agent, args.pointer, sound)
@@ -233,6 +244,7 @@ def attempt(args: argparse.Namespace) -> bool:
     options += ["--osworld", *map(str, args.osworld)] if args.osworld else []
     options += ["--made", str(args.made)] if args.made else []
     options += ["--noise", str(args.noise), "--below", str(args.below)] if args.noise else []
+    options += ["--same-language"] if args.same_language else []
     options += [f"--{name}" for name in ("pointer", "nobody", "popups") if getattr(args, name)]
     sockets, sessions = [links / f"{os.getpid()}-{n}" for n in range(args.sessions)], []
     try:
@@ -292,16 +304,19 @@ def main() -> None:
     desktops.add_argument("--pointer", action="store_true", help="show the mouse pointer in the screens")
     desktops.add_argument("--noise", type=Path, metavar="FOLDER", help="background noise from the first to the last second, from the recordings that `noise` has put there")
     desktops.add_argument("--below", type=float, default=15, metavar="DB", help="how much quieter than the user's voice the noise is")
+    desktops.add_argument("--same-language", action="store_true", help="with --noise, people nearby speak the language of the request. Without this, they always speak English")
     desktops.add_argument("--nobody", action="store_true", help="nobody speaks for a minute, so the model should do nothing")
     desktops.add_argument("--popups", action="store_true", help="the same with 12 things that come up by themselves and that training must never show")
     desktops.add_argument("--osworld", type=Path, nargs=2, metavar=("CODE", "FILES"), help="the tasks of OSWorld instead of ours, from these copies (tools/osworld/README.md)")
 
     p = parts.add_parser("lines", help="print the requests for python -m voices.speak, each with another person")
     p.add_argument("--task", action="append")
+    p.add_argument("--nearby", action="store_true", help="what people nearby say in Mandarin instead, for noise --nearby")
     p.set_defaults(run=lines)
 
     p = parts.add_parser("noise", help="download the recordings for --noise")
     p.add_argument("folder", type=Path)
+    p.add_argument("--nearby", type=Path, metavar="CLIPS", help="also put the conversations in Mandarin there that --same-language needs, from what python -m voices.speak made of lines --nearby")
     p.set_defaults(run=noise)
 
     p = parts.add_parser("model", help="load the model and answer the questions that come through a socket file")
