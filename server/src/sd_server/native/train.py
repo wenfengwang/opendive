@@ -207,8 +207,7 @@ def can_compile() -> bool:
     try:
         torch.compile(lambda x, y: (x + 1, y + 1))(torch.zeros(2), torch.zeros(2, device="cuda"))
     except Exception as error:
-        if torch.cuda.current_device() == 0:
-            print(f"The layers are not compiled, so training is slower: {str(error).strip().splitlines()[0]}", flush=True)
+        print(f"GPU {torch.cuda.current_device()} doesn't compile the layers, so it trains more slowly: {str(error).strip().splitlines()[0]}", flush=True)
         return False
     return True
 
