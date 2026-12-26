@@ -11,7 +11,8 @@ import math
 import random
 import re
 import time
-from collections.abc import Callable, Sequence
+import tomllib
+from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from itertools import takewhile
@@ -40,7 +41,7 @@ TOP = 40
 CURSOR_WIDTH = 4
 # Tool tips and lists that have been opened by accident may differ, but not what an action goes to.
 MOST, MOST_NEAR, NEAR = 0.05, 0.25, (40, 16)
-# To leave out a move takes a screen that is nearly the same as after it.
+# To leave out a move takes a screen that is nearly the same as after it, and so does it to go on after a wrong menu.
 MOST_AHEAD, MOST_LEFT_OUT = 0.01, 3
 # An application may take this many units to open.
 PATIENCE = 20
@@ -48,19 +49,31 @@ PATIENCE = 20
 UNSEEN, UNSEEN_ENTRY = ("ctrl+c", "ctrl+x", "ctrl+s", "ctrl+shift+c", "ctrl+d"), re.compile(r"\b(copy|cut|save|bookmarks?)\b", re.IGNORECASE)
 SAME_PLACE = 5
 SAVE, SAVING = Press("ctrl+s"), re.compile(r"\bsave\b|保存|存盘", re.IGNORECASE)
+# The menus of LibreOffice, by their distance from the left. Its windows fill the desktop, so they are always there.
+MENUS = {"file": 45, "edit": 69, "view": 92, "insert": 118, "format": 150}
+MENUS_OF = {
+    "scalc": MENUS | {"styles": 180, "sheet": 211, "data": 237, "tools": 263, "window": 296},
+    "swriter": MENUS | {"styles": 180, "table": 211, "tools": 263, "window": 296},
+    "simpress": MENUS | {"slide": 181, "tools": 250, "window": 284},
+}
+MENU_ROW, MENU_NEAR = 68, 7
+WRONG_MENUS = tomllib.loads((Path(__file__).parent / "wrong_menus.toml").read_text(encoding="utf-8"))
 
 
 @dataclass(frozen=True)
 class Move:
-    """`screen` is what was there before the action. The second action of a step has none. `unseen` is whether its effect may not show."""
+    """`screen` is what was there before the action. The second action of a step has none. `unseen` is whether its effect may not show,
+    `menu` is the menu that it opens, and `wrong` is whether that is only a look, because the function isn't there."""
 
     action: Action
     screen: np.ndarray | None
     about: str = ""
     unseen: bool = False
+    menu: str = ""
+    wrong: bool = False
 
 
-def moves(folder: Path, request: str) -> list[Move]:
+def moves(folder: Path, request: str, app: str) -> list[Move]:
     """The actions of one run, the last of them the one that ended it. No file is saved if the request does not ask for that."""
     out = []
     for row in map(json.loads, (folder / "steps.jsonl").read_text(encoding="utf-8").splitlines()):
@@ -68,8 +81,31 @@ def moves(folder: Path, request: str) -> list[Move]:
             with Image.open(folder / f"{row['step']}.png") as picture:
                 screen = None if number else np.asarray(picture.convert("RGB"))
             unseen = action.keys in UNSEEN if isinstance(action, Press) else isinstance(action, Click) and bool(UNSEEN_ENTRY.search(f"{row['sentence']} {row['element']}"))
-            out.append(Move(action, screen, row["sentence"] or row["element"], unseen))
+            out.append(Move(action, screen, row["sentence"] or row["element"], unseen, menu(action, app)))
     return [move for move in out if move.action != SAVE or SAVING.search(request)]
+
+
+def menu(action: Action, app: str) -> str:
+    """The menu of LibreOffice that an action opens."""
+    if not isinstance(action, Click) or action.button != "left" or abs(action.point[1] - MENU_ROW) > MENU_NEAR:
+        return ""
+    return next((name for name, x in MENUS_OF.get(app, {}).items() if abs(action.point[0] - x) <= MENU_NEAR), "")
+
+
+def astray(moves: Sequence[Move], row: Mapping[str, Any], number: int, rng: random.Random) -> list[Move]:
+    """The same moves, but before the first menu is opened, up to `number` wrong ones are, one after the other, and each is closed again.
+    If the function has been found without a menu, nothing is added."""
+    wrong = WRONG_MENUS.get(row["app"], {}).get("+".join(row["functions"]), "").split()
+    opened = [move.menu for move in moves]
+    left = [name for name in wrong if name not in opened]
+    if not {*opened} - {*wrong, "file", "window", ""}:
+        return [*moves]
+    entry = next(number for number, name in enumerate(opened) if name and (name in wrong or name not in ("file", "window")))
+    looks = []
+    for name in (left[place] for place in sorted(rng.sample(range(len(left)), min(number, len(left))))):
+        look = Click((MENUS_OF[row["app"]][name], MENU_ROW))
+        looks += [Move(look, moves[entry].screen, f"Open the {name} menu.", menu=name, wrong=True), Move(Press("escape"), None, f"Close the {name} menu.")]
+    return [*moves[:entry], *looks, *moves[entry:]]
 
 
 def changes(before: np.ndarray, after: np.ndarray) -> np.ndarray:
@@ -110,7 +146,7 @@ def in_vain(steps: Sequence[Step]) -> list[int]:
     - What they changed was gone after the next step, which went elsewhere. Often that is just the name of a button that shows under the pointer.
     - They typed something that was typed over at once, or clicked once what the next step clicked twice.
     - They put the cursor into a text, and the next step put it elsewhere.
-    - They opened a menu that the next step closed again.
+    - They opened a menu that the next step closed again, or left for another menu.
     - They only looked around before the end.
     """
     places: list[int] = []
@@ -141,6 +177,7 @@ def in_vain(steps: Sequence[Step]) -> list[int]:
     for number, following, third in zip(kept, kept[1:], kept[2:]):
         if all(isinstance(actions[one], Click) and moved_the_cursor(steps[one], steps[after]) for one, after in ((number, following), (following, third))):
             out.add(number)
+    out |= {number for number, following in zip(kept, kept[1:]) if steps[number].move.menu and steps[following].move.menu not in ("", steps[number].move.menu)}
     out |= {*takewhile(lambda number: isinstance(actions[number], Hover | Scroll), reversed(range(len(steps) - 1)))}
     return sorted(out)
 
@@ -187,9 +224,15 @@ class Again(Program):
     def summary(self) -> dict[str, Any]:
         if self.done and self.done[-1].move.action == FINISH:
             late = [number for number, step in enumerate(self.done[:-1]) if step.at > self.changed]
-            for unit in (unit for number in {*in_vain(self.done), *late} for unit in self.done[number].units):
+            wrong = {number for number, step in enumerate(self.done) if step.move.wrong}
+            for unit in (unit for number in {*in_vain(self.done), *late, *wrong} - {number + 1 for number in wrong} for unit in self.done[number].units):
                 self.notes[unit] = self.notes.get(unit, {}) | {"detour": True}
-        return {"compared": self.compared}
+        return {"compared": self.compared, "astray": [step.move.menu for step in self.done if step.move.wrong]}
+
+    def back(self) -> bool:
+        """Whether the screen is as it was, if the last step has closed a wrong menu. What the pointer was on before is no longer lit up, and a toolbar may only now show where the cursor is.
+        Whether anything has changed in the files is looked up in the end."""
+        return len(self.done) < 2 or not self.done[-2].move.wrong or changes(self.done[-2].screen, self.screen).mean() <= MOST_AHEAD
 
     def still(self) -> bool:
         """Whether nothing moves any more. The frame of a text on a slide keeps blinking, always at the same points."""
@@ -228,7 +271,7 @@ class Again(Program):
             self.waits -= 1
             return Reply()
         if not self.left:
-            left_out = self.ahead()
+            left_out = self.ahead() if self.back() else None
             if left_out is None:
                 self.missed += 1
                 return Reply(action=STUCK) if self.missed == PATIENCE else Reply()

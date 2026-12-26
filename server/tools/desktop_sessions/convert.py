@@ -171,7 +171,7 @@ def convert(name: str, folder: Path, clips: Path, out: Path, codec: Codec, train
             "pointer": row.get("pointer", True), "slips": [unit.info["slip"] for unit in stored if "slip" in unit.info],
             **({"by itself": made["alone"]["comes"]} if made and "alone" in made else {}),
             **(further([line["kind"] for line in made["lines"]], [clip["intended"] for clip in spoken], lines, zero) if made and len(lines) > 1 else {}),
-            **{name: row[name] for name in ("allowed", "useless", "handover", "from") if name in row},
+            **{name: row[name] for name in ("allowed", "useless", "handover", "from", "astray") if name in row},
             **({name: made[name] for name in ("app", "functions", "begins")} if made and "functions" in made else {}),
         },
     )
