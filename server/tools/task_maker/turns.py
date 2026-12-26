@@ -37,8 +37,8 @@ from .world import World
 KINDS = {"switch": 0.3, "correct": 0.3, "drop": 0.2, "cancel": 0.1, "add": 0.1}
 # When people change their mind: after something is finished that has to be taken back, before that, or when what is finished may stay.
 MOMENTS = {"back": 0.65, "before": 0.27, "stays": 0.08}
-# What has happened cannot be taken back, or only in a way that our own practice and test tasks are about.
-FINAL = ("event_new", "photo_album", "chat_answer")
+# What has happened cannot be taken back, or only in a way that our own practice and test tasks are about, or no check could tell.
+FINAL = ("event_new", "photo_album", "chat_answer", "percent", "chat_unread")
 # So many more actions may have an effect before the words are understood.
 MARGIN = 2
 AT_ONCE = 0.15
