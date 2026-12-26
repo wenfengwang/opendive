@@ -29,6 +29,11 @@ class Clip:
     def end(self) -> float:
         return self.words[-1]["end"] if self.words else 0.0
 
+    @property
+    def asked(self) -> float:
+        """When the user has said everything to the computer. A word to somebody else can still follow."""
+        return max((word["end"] for word in self.words if word.get("role") != "aside"), default=0.0)
+
 
 SILENT = Clip(np.zeros(0, np.float32), ())
 
