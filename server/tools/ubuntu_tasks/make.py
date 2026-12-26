@@ -42,6 +42,9 @@ TRIES = 5
 RANGES = {"two places": 0.35, "block": 0.35, "long column": 0.2, "empty cells": 0.1}
 RANGED = {"two places": ("row", "column", "cell", "words", "paragraph", "heading"), "block": ("some rows", "some paragraphs", "cells below each other"), "long column": ("column", "numbers", "large numbers", "fractions"), "empty cells": ("empty cells",)}
 LONG = 40
+# About how many tokens of a file the reading model gets, and what is left of a longer table then: the first rows, the ones before and after a place, and three other stretches.
+TOKENS_READ = 9_000
+LEFT = ((10_000, 0, 0), (25, 4, 8), (8, 2, 3))
 NEW_COLUMN = ("new column", "new column from the second row on")
 # How many changes there are in the first and in the second of two files.
 SPREAD = ((1, 1), (2, 1), (1, 2), (2, 2))
@@ -91,7 +94,7 @@ def lines(block: Row, wide: int) -> float:
 
 def depth(file: Row, index: int) -> float:
     """How many lines of a text come before a block."""
-    wide = 42 if chinese(file["blocks"][0]["words"]) else 92
+    wide = 42 if chinese(next((b["words"] for b in file["blocks"] if b.get("words")), "")) else 92
     return sum(lines(b, wide) for b in file["blocks"][:index])
 
 
@@ -655,26 +658,50 @@ def notes(task: Row) -> str:
     return "\n".join(out)
 
 
-def table(t: Row) -> str:
-    head = f"  | {' | '.join(letter(c) for c in range(len(t['headings'])))}\n"
-    rows = [*([[t["title"]]] if t["title"] else []), *([[""]] if t["title"] else []), t["headings"], *t["rows"]]
-    return head + "\n".join(f"{n} | {' | '.join(cut(v, 40) for v in row)}" for n, row in enumerate(rows, 1)) + f"\n{len(rows) + 1} | empty from here on"
+def table(t: Row, places: list[Row], brief: int) -> str:
+    top, last, (first, near, other) = t["top"], t["top"] + len(t["rows"]), LEFT[brief]
+    rows = {n: row for n, row in enumerate(t["rows"], top + 1)}
+    here = [at for at in places if at.get("sheet") == t["name"]]
+    if len(rows) > first + 30:
+        ends = [int(n) for at in here if "columns" not in at for n in (at.get("rows") or re.findall(r"(?<=[A-Z])\d+", at.get("cells", "")))]
+        some = random.Random(t["name"]).sample(range(top + first, last - 10), 3)
+        seen = {*range(top + 1, top + first + 1), *(m for n in ends for m in range(n - near, n + near + 1)), *(m for n in some for m in range(n, n + other)), last - 2, last - 1, last}
+        rows = {n: rows[n] for n in sorted(seen) if n in rows}
+    if brief == 2 and not here:
+        rows = {}
+    out, before = [f"  | {' | '.join(letter(c) for c in range(len(t['headings'])))}", *([f"1 | {t['title']}"] if t["title"] else [])], top
+    for n, row in {top: t["headings"], **rows}.items():
+        out += ["..."] * (n > before + 1) + [f"{n} | {' | '.join(f'{v:.6g}' if isinstance(v, float) else cut(v, 40) for v in row)}"]
+        before = n
+    return "\n".join([*out, *["..."] * (before < last), f"{last + 1} | empty from here on"])
 
 
-def shows(path: str, file: Row) -> str:
-    """The contents of a file with the numbers by which the reading model names a place."""
-    if file["kind"] == "xlsx":
-        return "\n\n".join(f"The spreadsheet “{path}”, tab “{t['name']}”:\n{table(t)}" for t in file["tabs"])
-    if file["kind"] == "pptx":
-        return f"The presentation “{path}”:\n" + "\n".join(f"{n} title: {s['title']}\n{n} text: {' / '.join(s.get('points') or [s.get('subtitle', '')])}" for n, s in enumerate(file["slides"], 1))
-    out, nth, point = [f"The document “{path}”:"], 0, 0
+def paragraphs(file: Row, places: list[Row], brief: int) -> list[str]:
+    """Of a long text only the parts with the places are there in full, and of a very long one only what is next to them."""
+    out, nth, point, part, parts = [], 0, 0, 0, []
     for n, b in enumerate(file["blocks"]):
+        part += "style" in b
+        parts.append(part)
         if "table" in b:
             out.append(f"{n}: a table\n" + "\n".join(f"row {r}: {' | '.join(map(str, row))}" for r, row in enumerate(b["table"], 1)))
             continue
         nth, point = (0, 0) if "style" in b else (nth, point + 1) if "list" in b else (nth + 1, 0)
         out.append(f"{n} ({b['style'].lower() if 'style' in b else f'point {point} of a list with {LISTS[b['list']]}' if 'list' in b else f'paragraph {nth} of this part'}): {b['words']}")
-    return "\n".join(out)
+    ends = [at["paragraphs"] for at in places if isinstance(at.get("paragraphs"), list)]
+    full = lambda n: "style" in file["blocks"][n] or any(a - 2 <= n <= b + 2 or brief == 1 and parts[n] in parts[a : b + 1] for a, b in ends)
+    return [x if not brief or full(n) else cut(x, 60) for n, x in enumerate(out)]
+
+
+def shows(path: str, file: Row, places: list[Row]) -> str:
+    """The contents of a file with the numbers by which the reading model names a place, shortened as far as it takes."""
+    if file["kind"] == "pptx":
+        return f"The presentation “{path}”:\n" + "\n".join(f"{n} title: {s['title']}\n{n} text: {' / '.join(s.get('points') or [s.get('subtitle', '')])}" for n, s in enumerate(file["slides"], 1))
+    for brief in range(len(LEFT)):
+        out = "\n\n".join(f"The spreadsheet “{path}”, tab “{t['name']}”:\n{table(t, places, brief)}" for t in file["tabs"]) if file["kind"] == "xlsx" else "\n".join([f"The document “{path}”:", *paragraphs(file, places, brief)])
+        # Models cut words into pieces of a few letters, but take digits and Chinese characters one by one.
+        if sum(0.3 if c.isalpha() and c < "\u2e80" or c == " " else 1 for c in out) < TOKENS_READ:
+            break
+    return out
 
 
 def pages(app: str, start: Row) -> str:
@@ -693,7 +720,8 @@ def computer(known: Row, task: Row) -> str:
     if task["app"] == "files":
         return listing + ("\n\nIn the trash:\n" + "\n".join(task["start"]["trash"]) if task["start"].get("trash") else "")
     paths = [p for c in task["changes"] for p in (about(task, c)[1], c["value"]["path"] if c["function"] == "look up" else None) if p]
-    return "\n\n".join([listing, *(shows(path, known["files"][path]) for path in dict.fromkeys(paths))])
+    places = lambda path: [c["place"]["at"][0] for c in task["changes"] if about(task, c)[1] == path and "at" in c["place"]]
+    return "\n\n".join([listing, *(shows(path, known["files"][path], places(path)) for path in dict.fromkeys(paths))])
 
 
 def named(file: Row, place: Row) -> tuple[str, set[str]]:
@@ -866,8 +894,10 @@ def unspoken(known: Row, contents: str, typed: list[str], said: str) -> str:
             return "the numbers are written with digits and not as words"
     if re.search(r"\.(xlsx|docx|pptx|pdf|png|txt|zip|csv)(?![A-Za-z])", rest, re.IGNORECASE):
         return "nobody says the ending of a file"
+    if hit := next((n for f in known.get("files", {}).values() for n in f.get("names", ()) if (n in said if chinese(n) else re.search(rf"\b{re.escape(n)}\b", said, re.IGNORECASE))), None):
+        return f"it says the name of a person, {hit}"
     me = known["me"]["name"]
-    if any(name.casefold() in said.casefold() and name.casefold() not in contents.casefold() for name in ([me, *(me[0] + title for title in ("老师", "经理", "总", "工", "哥", "姐", "先生", "女士", "医生", "主管"))] if chinese(me) else [me, me.split()[0]])):
+    if me and any(name.casefold() in said.casefold() and name.casefold() not in contents.casefold() for name in ([me, *(me[0] + title for title in ("老师", "经理", "总", "工", "哥", "姐", "先生", "女士", "医生", "主管"))] if chinese(me) else [me, me.split()[0]])):
         return "it says the name of the person who is speaking"
     foreign = [w for w in re.findall(r"[A-Za-z]{2,}", rest) if w.casefold() not in f"{contents} {FONTS} pdf ppt excel word".casefold()] if known["lang"] == "zh" else []
     return f"these words are not {LANGUAGES[known['lang']]}: {', '.join(foreign)}" if foreign else ""
@@ -953,6 +983,8 @@ def say(task: Row, known: Row, writer: Model, reader: Model, rng: random.Random,
     rules += [SAY["looked_up" if p in looked_up else "file_said"].format(name=Path(p).stem) for p in hidden(task)]
     for place in (c["place"] for c in changes if c["function"].startswith("formula")):
         rules.append((SAY["asked"][task["asked"]] if "asked" in task else SAY["formula_said"]) + (SAY["here"] if task["start"].get("selected") else SAY["cell_said"].format(cell=place["at"][0]["cells"]) if place["kind"] == "beside the table" else ""))
+    if any(known["files"][path].get("names") for c in changes if (path := about(task, c)[1])):
+        rules.append(SAY["no_people"])
     if typed := task["goal"].get("typed", []):
         rules.append(SAY["exact"].format(words=", ".join(typed)))
     problems: list[str] = []
@@ -960,7 +992,7 @@ def say(task: Row, known: Row, writer: Model, reader: Model, rng: random.Random,
     style = rng.choice(SAY["styles"])
     for n in range(TRIES):
         told = "".join(f"{r}\n" for r in rules + ([SAY["again"].format(why="; ".join(dict.fromkeys(p.split(" (understood")[0] for p in problems)))] if problems else []))
-        prompt = SAY["request"].format(job=known["me"]["job"], screen=where, notes=notes(task), rules=told, style=style)
+        prompt = SAY["request"].format(job=known["me"]["job"] or "an office worker", screen=where, notes=notes(task), rules=told, style=style)
         request = ask(writer, SAY["write"].format(language=LANGUAGES[known["lang"]]), prompt, record(request=text(400, 4)), 0.8, rng.randrange(1 << 30))["request"]
         request = re.sub("[“”\"]", "", request).strip()
         missing = [w for w in typed if norm(w) not in norm(request)]
@@ -989,8 +1021,11 @@ def pick(picker: Picker, count: int, seed: int, what: tuple[str, ...] = ()) -> t
                 given_up[str(problem)[:200]] += 1
                 continue
             if all(task["changes"] != t["changes"] for t in out):
-                picker.used.update({path for c in task["changes"] if (path := about(task, c)[1])})
-                out.append({"id": f"{picker.folder.name}-{seed}-{n:03d}", "contents": picker.folder.name, "lang": picker.known["lang"], "use": picker.use, "same_request": None, "sources": SOURCES} | task)
+                touched = {path for c in task["changes"] if (path := about(task, c)[1])}
+                picker.used.update(touched)
+                # Files from elsewhere bring along where they are from.
+                files_from = {path: {k: f[k] for k in ("title_of_source", "source", "version", "license")} for path in sorted(touched) if "source" in (f := picker.known["files"][path])}
+                out.append({"id": f"{picker.folder.name}-{seed}-{n:03d}", "contents": picker.folder.name, "lang": picker.known["lang"], "use": picker.use, "same_request": None, "sources": SOURCES | ({"files": files_from} if files_from else {})} | task)
                 break
     return out, given_up
 
