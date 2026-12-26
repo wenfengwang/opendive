@@ -71,6 +71,7 @@ def test_numbers_are_said_in_chinese(number, want):
 @pytest.mark.parametrize("written, said", [
     ("打开名为555的收藏夹。", "打开名为五五五的收藏夹。"), ("打开房间 1208。", "打开房间一二零八。"), ("输入 8056。", "输入八零五六。"),
     ("数量改成 125。", "数量改成一百二十五。"), ("宽度设为 1080 像素。", "宽度设为一千零八十像素。"), ("选 365 天。", "选三百六十五天。"), ("灰度改成 20%。", "灰度改成百分之二十。"),
+    ("价格从 $35 到 $80。", "价格从三十五美元到八十美元。"), ("下限改成 -0.206。", "下限改成负零点二零六。"),
 ])
 def test_a_number_that_is_a_name_is_said_digit_by_digit(written, said):
     assert parts.aloud(written, "zh", None).replace(" ", "") == said
@@ -267,8 +268,11 @@ def test_quotation_marks_are_not_read_out():
 @pytest.mark.parametrize("written, wrong, right", [
     ("时间改成 9:30", "时间改成 九:三十", "时间改成九点三十"), ("打开 a2019/b 仓库", "打开 a 二点 二零一九 斜杠 b 仓库", "打开 a 二零一九 斜杠 b 仓库"), ("打开 111.csv 文件", "打开一一一点一文件", "打开一一一点 csv 文件"),
     ("Call it hai1.jpg.", "Call it hai dot j p g.", "Call it hai one dot j p g."), ("Open the 3rd file.", "Open the file.", "Open the third file."),
+    ("输入 cd ~/Desktop", "输入 cd 斜杠波浪号斜杠 Desktop", "输入 cd 波浪号斜杠 Desktop"), ("打开 7-Zip", "打开七减 Zip", "打开七 Zip"), ("输入 a_b，点 Save As...", "输入 a 下划线 b，点 Save As 省略号", "输入 a 下划线 b，点 Save As"), ("Open 777.docx.", "Open seven seven seven dot d o x.", "Open seven seven seven dot d o c x."),
+    ("Type -15 and 128 MB.", "Type fifteen and one hundred twenty-eight megabytes.", "Type negative fifteen and one hundred and twenty-eight megabytes."),
+    ("Pick December 31, 2024, 10:00 a.m.", "Pick December thirty, twenty twenty-four, ten A M.", "Pick December thirty-first, two thousand twenty-four, ten A M."),
 ])
-def test_a_spoken_form_has_no_signs_and_the_numbers_of_the_request(written, wrong, right):
+def test_a_spoken_form_reads_back_as_the_request(written, wrong, right):
     answers = iter([{"spoken": wrong}, {"spoken": right}])
     assert parts.aloud(written, "en" if written.isascii() else "zh", lambda *_: next(answers)) == right
 

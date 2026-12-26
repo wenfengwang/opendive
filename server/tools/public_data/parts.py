@@ -12,6 +12,7 @@ import io
 import json
 import random
 import re
+import unicodedata
 import urllib.request
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -238,8 +239,17 @@ AGREED = re.compile("(ok|okay|yes|good|great|好|的|行|嗯|对)+")
 SPELLED = re.compile(r"(\b[a-z]\b[ ,]*){6}", re.I)
 NAMES = re.compile("(名为|名叫|叫|叫做|名字是|名称是|命名为|编号|代号|房间|账号|密码|文件夹|文件|电话|邮编|型号|订单|航班)$")
 AMOUNT, UNIT = re.compile("(第|数量|金额|价格|改成|改为|设成|设为|调到|调成|等于|大于|小于)$"), re.compile("[个行列页张份条次倍人天年月日号点分秒元块度%名位]|小时|像素|公里|米")
-SIGN = re.compile(r"引号|句号|逗号|括号|\bquotes?\b|\bquotation\b|\bapostrophe\b|\bcomma\b|\bperiod\b|\bfull stop\b", re.I)
-NUMERAL = re.compile(r"\d|[零一二三四五六七八九两]|\b(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\w+teen|(?:twen|thir|for|fif|six|seven|eigh|nine)ty|first|second|thirds?|(?:four|fif|six|seven|eigh|nin|ten|eleven|twelf|\w+teen|\w+tie)th)\b", re.I)
+NUMBERS = {word: value for value, word in enumerate("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split())}
+NUMBERS |= {word: 10 * value for value, word in enumerate("twenty thirty forty fifty sixty seventy eighty ninety".split(), 2)}
+NUMBERS |= {re.sub("ty$", "tie", word) + "th": value for word, value in NUMBERS.items() if value > 3}
+NUMBERS |= {"first": 1, "second": 2, "third": 3, "thirds": 3, "fifth": 5, "eighth": 8, "ninth": 9, "twelfth": 12, "两": 2} | {digit: value for value, digit in enumerate("零一二三四五六七八九")}
+SCALES = {"hundred": 100, "thousand": 1000, "十": 10, "百": 100, "千": 1000}
+WRITTEN = {
+    "dot": ".", "point": ".", "points": ".", "pt": ".", "点": ".", "underscore": "_", "slash": "/", "backslash": "\\", "tilde": "~", "pipe": "|", "plus": "+", "加": "+", "equals": "=", "percent": "%", "@": "at", "control": "ctrl",
+    "negative": "minus", "负": "minus", "megabytes": "mb", "megabyte": "mb", "ounces": "oz", "ounce": "oz", "pixels": "px", "pixel": "px",
+    **{f"{size}met{end}{many}": sign for size, sign in (("centi", "cm"), ("milli", "mm")) for end in ("er", "re") for many in ("", "s")},
+} | dict.fromkeys(["dash", "hyphen", "杠", "and", "&", "和", "与", "dollars", "dollar", "$", "o'clock", "space", "colon", *"，。？！、,?!'\"“”‘’()（）[]【】<>《》:：;；—#…"], "")
+SIGNS_IN_CHINESE = {"空格": "", "冒号": "", "反斜杠": "\\", "斜杠": "/", "下划线": "_", "波浪号": "~", "竖线": "|", "等于": "=", "百分号": "%", "美元": "", "厘米": "cm", "毫米": "mm", "像素": "px"}
 NAMED = {
     "Enter": re.compile(r"\b(press|hit|tap)\w* (the )?(enter|return)\b|回车", re.I),
     "a right-click": re.compile(r"\bright[- ]click|右键点|右键单击|右击", re.I),
@@ -417,11 +427,6 @@ def plain(text: str) -> str:
     return "".join(letter for letter in text.casefold() if letter.isalnum())
 
 
-def in_order(letters: list[str], text: str) -> bool:
-    rest = iter(text)
-    return all(letter in rest for letter in letters)
-
-
 def names(action: dict) -> set[str]:
     """What people who name the kind of an action may call this one."""
     match action["kind"]:
@@ -495,23 +500,46 @@ def covers(box: list[int], place: list[float], beside: tuple[float, float]) -> b
     return (right - left) * (bottom - top) <= LARGEST and left - wide <= x <= right + wide and top - high <= y <= bottom + high
 
 
+def bare(text: str, lang: str) -> str:
+    """The letters, digits and signs of a request or of its spoken form, so that the two can be compared."""
+    text = "".join(letter for letter in unicodedata.normalize("NFKD", text.casefold()) if not unicodedata.combining(letter))
+    for said, sign in SIGNS_IN_CHINESE.items():
+        text = text.replace(said, sign)
+    for found, want in (
+        (r"百分之([零一二三四五六七八九十百点\d.]+)", r"\1%"), (r"(?<![\w.])[-−–](?=[\d零一二三四五六七八九十])", " minus "), (r"[-−–]", " "), (r"(?<![a-z])(ctrl|control|alt|shift|cmd|command|win)\s*(?:\+|plus|加)", r"\1 "),
+        (r"(\d)(?:st|nd|rd|th)s?\b", r"\1"), (r"\b([ap])\.m\b", r"\1m"), (r"\ba (?=hundred|thousand)", "one "), (r"(?<=\d),(?=\d{3}\b)", ""), (r"(?<=\d):00(?!\d)", " 点 " if lang == "zh" else ""), (r"(?<=\d):(?=\d)", " 点 " if lang == "zh" else " "), (r"(?<![\w)])\.|\.(?!\w)", " "),
+    ):
+        text = re.sub(found, want, text)
+    out, number, last, room = "", None, 0, 0
+    for word in [*re.findall(r"o'clock|[a-z]+|\d|\S", text), ""]:
+        value = NUMBERS.get(word)
+        if word in SCALES:
+            number, last, room = (number or 1) + (last or 1) * (SCALES[word] - 1), (last or 1) * SCALES[word], SCALES[word]
+            continue
+        if number is not None and room and (word == "and" or value == 0):
+            continue
+        if number is not None and (value is None or value >= room):
+            out, number, last, room = out + str(number), None, 0, 0
+        if value is None:
+            out += WRITTEN.get(word, word)
+        else:
+            number, last, room = (number or 0) + value, value, 10 if value >= 20 else 0
+    return re.sub(r"(?<=\d)(?:x|×|by|比)(?=\d)", "." if lang == "zh" else "", out)
+
+
 def aloud(request: str, lang: str, service: "Service") -> str | None:
     """The request in the words that are spoken, without digits and signs."""
     if lang == "zh":
         request = re.sub(r"(\d+(?:\.\d+)?)%", r"百分之\1", request)
+        request = re.sub(r"\$(\d+(?:\.\d+)?)", r"\1美元", request)
+        request = re.sub(r"(?<![\w.])[-−–](?=\d)", "负", request)
         request = re.sub(r"(?<![\w.:])([A-Z]{0,2})(\d+(?:\.\d+)?)(?!\w*\d|\.\w|:\d)", lambda found: f"{found[1]} {in_chinese(found[2], is_name(found))} ".strip(), request, flags=re.ASCII)
     if can_say(request, lang):
         return request
-    words, letters = set(re.findall(r"[a-z]{3,}", re.sub(r"\S*[\d_./+\\~|-]\S*", " ", request.casefold()))), re.findall(r"[一-鿿]", request)
     text = (SPEAK if lang == "en" else SPEAK_CHINESE).format(request=request)
     for attempt in range(TRIES):
         answer = service(packed([text]), shape(spoken=TEXT), 0.7 if attempt else 0)
-        if not answer or not can_say(answer["spoken"], lang) or not in_order(letters, answer["spoken"]) or SPELLED.search(answer["spoken"]):
-            continue
-        numbers = len(NUMERAL.findall(answer["spoken"]))
-        if numbers > len(NUMERAL.findall(request)) or re.search(r"\d", request) and not numbers:
-            continue
-        if words <= set(re.findall(r"[a-z]+", answer["spoken"].casefold())) and set(SIGN.findall(answer["spoken"])) <= set(SIGN.findall(request)):
+        if answer and can_say(answer["spoken"], lang) and bare(answer["spoken"], lang) == bare(request, lang) and not SPELLED.search(answer["spoken"]):
             return answer["spoken"]
     return None
 
