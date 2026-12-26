@@ -6,18 +6,18 @@ Runs tasks of [OSWorld](https://github.com/xlang-ai/OSWorld) in real application
 
 ## The tasks
 
-268 of OSWorld's 368 tasks can be used here, each in English and in Chinese. They are in two groups, whose results belong in separate tables. Programs of the first group may appear in training. Those of the second never do, so it shows what a model can do in a program it has not seen. `Task.unseen` says which group a task is in.
+268 of OSWorld's 368 tasks can be used here, each in English and in Chinese. They are in two groups, whose results belong in separate tables. Tasks of the second group need VS Code, GIMP, VLC or Thunderbird, which our own training desktops do not have. So we have recorded no sessions of our own in these programs, but a model has still seen them: they appear in about 2,000 of the 18,600 sessions in the latest training list, all of them public recordings of people at work. **So the second group does not show how a model does in a program that is new to it.** `Task.needs_test_desktop` says which group a task is in.
 
 | Application | Tasks | OSWorld's answer passes | Done with mouse and keyboard, it passes | To test with |
 | --- | --- | --- | --- | --- |
-| **May be in training** | | | | **173** |
+| **Our training desktops have these programs** | | | | **173** |
 | LibreOffice Calc | 47 | 44 | 3 | 47 |
 | LibreOffice Impress | 47 | 30 | 15 | 45 |
 | LibreOffice Writer | 23 | 17 | 5 | 21 |
 | Chromium | 45 | 3 | 11 | 14 |
 | Files, settings and the terminal | 24 | 5 | 16 | 21 |
 | Several of these | 66 | 16 | 9 | 25 |
-| **Never in training** | | | | **95** |
+| **Our training desktops do not have these** | | | | **95** |
 | VS Code | 23 | 6 | 12 | 18 |
 | GIMP | 26 | 11 | 14 | 25 |
 | VLC | 17 | 4 | 11 | 15 |
@@ -70,7 +70,7 @@ print(run(task, agent, "episode.jsonl", clips=load_clips("CLIPS", [task.utteranc
 
 `agent` is the same kind of function as for [our own tasks](../desktops/README.md#connect-a-model), and `run` returns OSWorld's score from 0 to 1. Beside the log it leaves `episode.osworld.txt` with what OSWorld's code reported, and `episode.files.tar` with the files the user has at the end, which show what else was changed. Some tasks cannot be done, and their right answer is to log `model.status` with `impossible`.
 
-`load` has every task twice, asked for in English (`_en`) and in Chinese (`_zh`). [`requests.json`](requests.json) has what the user says. Claude wrote it from OSWorld's instructions, in words that can be said aloud, such as "A one to B one" for `A1:B1`. Where the check accepts only one answer that the instruction leaves open, such as one shade of blue or one name for a new column, the request says which. `every` has all of OSWorld's tasks in its own words.
+`load` has every task twice, asked for in English (`_en`) and in Chinese (`_zh`). [`requests.json`](requests.json) has what the user says. Claude wrote it from OSWorld's instructions, in words that can be said aloud, such as "A one to B one" for `A1:B1`. Where the check accepts only one answer that the instruction leaves open, such as one shade of blue or one name for a new column, the request says which. So 32 of the 268 requests say more than OSWorld's instruction, and a score here can't be compared task by task with what others report for OSWorld. `every` has all of OSWorld's tasks in its own words.
 
 To give the user a voice, turn the requests into speech. Each is said by one of the people we keep for testing. This needs a graphics card; [`speak.py`](../voices/speak.py) says how to set it up.
 
