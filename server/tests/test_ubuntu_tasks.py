@@ -573,7 +573,7 @@ def test_a_line_has_to_be_understood_as_it_was_meant(person):
     task, line = find("cancel", "back")
     assert not says(task, line, means="all off", finished="undone") and "put back" in says(task, line, means="all off") and says(task, line, means="all off", finished="kept")
     task, line = next((t, x) for t, x in some if x["kind"] == "cancel" and not x["how"])
-    assert not says(task, line, means="all off") and "nothing is" in says(task, line, means="all off", finished="undone")
+    assert not says(task, line, means="all off")
     task, line = next((t, x) for t, x in some if x["kind"] == "nothing")
     assert not says(task, line, means="goes on") and says(task, line, means="all off")
     assert not says(task, line | {"how": "aside"}, means="goes on", sounds="odd") and says(task, line | {"how": "yes"}, means="goes on", sounds="odd")
@@ -598,11 +598,12 @@ def test_the_words_people_begin_with_are_taken_for_the_same_by_both_models():
 
 
 def test_the_first_words_of_a_line_and_the_word_stop_are_there_or_not():
-    unsaid = lambda said, lang="en", kind="drop", first="", early=False, stop=None, how="": turns.unsaid(said, lang, {"kind": kind, "how": how}, first, early, stop, [], "Make the postman row bold, 把邮递员那一行加粗")
+    unsaid = lambda said, lang="en", kind="drop", first="", early=False, stop=None, how="", when=(1, False): turns.unsaid(said, lang, {"kind": kind, "how": how, "off": [0], "when": {"done": when[0], "into": when[1]}}, first, early, stop, [], "Make the postman row bold, 把邮递员那一行加粗")
     assert not unsaid("Never mind the last row", early=True) and unsaid("The last row can stay as it is", early=True) and not unsaid("不用改最后一行了", "zh", early=True)
     assert not unsaid("Hold on, not the last row", first="Hold on") and unsaid("Not the last row", first="Hold on") and unsaid("wait, not the last row") and not unsaid("The last row can stay as it is, stop there", stop=True)
     assert unsaid("The last row can stay as it is", stop=True) and unsaid("The last row, stop", stop=False) and unsaid("等一下，最后一行不用了", "zh") and not unsaid("最后一行其实不用改了", "zh", stop=False) and unsaid("a " * 40)
     assert not unsaid("is that the bell", kind="nothing", how="aside") and unsaid("is that the postman", kind="nothing", how="aside") and unsaid("好像是邮递员来了", "zh", "nothing", how="remark") and unsaid("no, go on", kind="nothing")
+    assert not unsaid("Never mind, put the row back", early=True) and unsaid("Never mind, put the row back", early=True, when=(0, False)) and not unsaid("Never mind, put the row back", early=True, when=(0, True)) and unsaid("算了，都改回去", "zh", early=True, when=(0, False))
     assert unsaid("Forget it, let's start over", early=True) and unsaid("算了，重新来", "zh", early=True) and not unsaid("好，就这样", "zh", "nothing", how="yes")
     assert turns.far_from(12, 18) and not turns.far_from(14, 40) and not turns.far_from(18, 20) and turns.far_from("2 cm", "4 cm") and not turns.far_from("old list", "old list two")
     assert turns.far_from({"type": "bar", "title": "a", "typed": []}, {"type": "line", "title": "a", "typed": ["x"]}) and not turns.far_from({"type": "bar", "title": "a"}, {"type": "line", "title": "b"})

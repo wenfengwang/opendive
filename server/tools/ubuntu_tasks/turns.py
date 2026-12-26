@@ -45,6 +45,7 @@ EARLY_WORDS = {"en": r"\W*(\w+\W+){0,1}(stop|no|wait|hold|never|sorry|actually|c
 # What sounds at first as if the work had to end, and what sounds as if all of it had to be done once more.
 HALT = {"en": r"\W*(\w+\W+){0,1}(stop|no|wait|hold on|never mind|sorry|cancel|forget|don't)\b", "zh": r".{0,3}(停|不对|不是|不要|不用|别|算了|等等|等一下|错了|取消)"}
 AGAIN = {"en": r"\b(start(ing)? (it )?(all )?(over|again)|from scratch|redo)\b", "zh": r"重来|重新(开始|来|做)|重做|从头"}
+BACK = {"en": r"\b(undo|revert|restore|(put|change|take|switch)\b.{0,40}\bback)\b", "zh": r"撤|恢复|还原|[改退变]回"}
 LONGEST = {"en": 34, "zh": 60}
 MEANS = {"nothing": "goes on", "more": "more", "detail": "other detail", "less": "less", "instead": "instead", "off": "all off"}
 LISTS = 10
@@ -253,8 +254,8 @@ def heard(task: Row, line: Row, old: list[Row], known: Row, front: str, said: st
             return f"it is not clear what is off (understood: {got['means']}, {sorted(off)})"
         if line["undo"] and kind != "correct" and got["finished"] != "undone":
             return "it does not say that what is done already has to be put back"
-        if not line["undo"] and got["finished"] == "undone":
-            return "it sounds as if what is done already had to be put back" if done else "it speaks of something that is finished, and nothing is"
+        if not line["undo"] and done and got["finished"] == "undone":
+            return "it sounds as if what is done already had to be put back"
     if not new:
         return "it asks for something new" if any(a["change"] != "open" for a in got["new"]) else ""
     part = part_of(task, line, new, front)
@@ -338,6 +339,8 @@ def unsaid(said: str, lang: str, line: Row, first: str, early: bool, stop: bool 
         return "it is about the work on the screen"
     if kind in STOPPING and re.search(AGAIN[lang], said, re.IGNORECASE):
         return "it sounds as if everything had to be done once more"
+    if kind in STOPPING and not line["when"]["done"] and not (line["when"]["into"] and 0 in line["off"]) and re.search(BACK[lang], said, re.IGNORECASE):
+        return "it speaks of something that is finished, and nothing is"
     if size > LONGEST[lang]:
         return "far too long for somebody who breaks in"
     if first and not norm(said).startswith(norm(first)[:2] if lang == "zh" else norm(first.split()[0])):
