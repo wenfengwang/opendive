@@ -459,6 +459,10 @@ def test_slips_that_the_reading_model_lets_pass_are_refused():
     named = lambda name: {"lang": "en", "files": {f"Documents/{'a long name ' * 5}.xlsx": {"tabs": [{"name": name}]}, "Documents/short.docx": {}}}
     assert "is open" in make.slip(text, named("Active"), "in the active tab, make it bold") and not make.slip(text, named("Fees"), "in the active tab, make it bold") and not make.slip(text, named("Active"), "in the tab called Active, make it bold")
     assert "cut off" in make.slip(text, named("Fees"), f"open {'a long name ' * 5}and make it bold") and not make.slip(text, named("Fees"), "open a long name and make it bold")
+    paper = {"files": {"Trusting the Resilient Verificat.docx": {"title_of_source": "Trusting the Resilient Verification of Storage"}, "Publication Policy.docx": {"title_of_source": "Publication Policy"}}}
+    assert "no word" in make.slip(text, paper, "in the resilient verificat document, make it bold") and not make.slip(text, paper, "in the document about resilient verification, make it bold") and not make.slip(text, paper, "in the publication policy, make it bold")
+    last = {"app": "simpress", "goal": {"file": "a.pptx"}, "changes": [{"function": "MoveSlideLast", "place": {"kind": "slide", "at": [{"slide": 1}]}}]}
+    assert "whole slide" in make.slip(last, known, "make sure the text on slide two is the last slide") and not make.slip(last, known, "make slide two the last one")
     under = {"changes": [{"function": "formula MAX", "place": {"kind": "under a column", "says": ""}}], "app": "scalc", "goal": {}}
     assert "where" in make.slip(under, known, "put the biggest number of the fees in that column") and not make.slip(under, known, "put the biggest number under the fees") and not make.slip(under, known, "在合计那里写上最大的数")
     assert all("numbers" in make.slip(text, known, said) for said in ("把这些字加粗，数字要写成中文大写", "用中文数字算一下有几个", "make it bold and put the numbers in words"))
@@ -582,12 +586,14 @@ def test_a_line_has_to_be_understood_as_it_was_meant(person):
 
 
 def test_the_words_people_begin_with_are_taken_for_the_same_by_both_models():
-    lists = {"stop": ["Stop it", "stop it now", "stop, stop", "Never mind"], "off": ["Never mind", "Let me start over", "Cut that"], "more": ["Also", "Add that too"]}
+    lists = {"stop": ["Stop it", "stop it now", "stop, stop", "Never mind", "Stop the car"], "off": ["Never mind", "Let me start over", "Cut that"], "more": ["Also", "Add that too"]}
 
     class Writer:
         def ask(self, system, prompt, form, **more):
             if "openings" in form["properties"]:
                 return {"openings": lists["more" if "thinks of one more thing" in prompt else "off" if "have changed their mind" in prompt else "stop"]}
+            if "numbers" in form["properties"]:
+                return {"numbers": [int(line.split(".")[0]) for line in prompt.splitlines() if line.endswith("the car")]}
             return {"thinks": "stop" if "Stop" in prompt.split("“")[1] else "more" if "Also, make" in prompt else "different", "said": "often"}
 
     class Reader(Writer):
@@ -604,7 +610,7 @@ def test_the_first_words_of_a_line_and_the_word_stop_are_there_or_not():
     assert unsaid("The last row can stay as it is", stop=True) and unsaid("The last row, stop", stop=False) and unsaid("等一下，最后一行不用了", "zh") and not unsaid("最后一行其实不用改了", "zh", stop=False) and unsaid("a " * 40)
     assert not unsaid("is that the bell", kind="nothing", how="aside") and unsaid("is that the postman", kind="nothing", how="aside") and unsaid("好像是邮递员来了", "zh", "nothing", how="remark") and unsaid("no, go on", kind="nothing")
     assert not unsaid("Never mind, put the row back", early=True) and unsaid("Never mind, put the row back", early=True, when=(0, False)) and not unsaid("Never mind, put the row back", early=True, when=(0, True)) and unsaid("算了，都改回去", "zh", early=True, when=(0, False))
-    assert unsaid("Forget it, let's start over", early=True) and unsaid("算了，重新来", "zh", early=True) and not unsaid("好，就这样", "zh", "nothing", how="yes")
+    assert unsaid("Forget it, let's start over", early=True) and unsaid("Never mind, just do it all again", early=True) and unsaid("算了，重新来", "zh", early=True) and not unsaid("好，就这样", "zh", "nothing", how="yes")
     assert turns.far_from(12, 18) and not turns.far_from(14, 40) and not turns.far_from(18, 20) and turns.far_from("2 cm", "4 cm") and not turns.far_from("old list", "old list two")
     assert turns.far_from({"type": "bar", "title": "a", "typed": []}, {"type": "line", "title": "a", "typed": ["x"]}) and not turns.far_from({"type": "bar", "title": "a"}, {"type": "line", "title": "b"})
 

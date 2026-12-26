@@ -1159,6 +1159,8 @@ def slip(task: Row, known: Row, said: str) -> str:
         return f"“{m[0]}” sounds like the one that is open, and not like one with the name “{m[1]}”"
     if any(len(name) >= (16 if chinese(name) else 59) and norm(name) in norm(said) for path in known.get("files", {}) if (name := Path(path).stem)):
         return "the name of the file is cut off at its end, and too long to be said as a whole"
+    if part := next((x for path, f in known.get("files", {}).items() if (x := cut_off(path, f)) and re.search(rf"\b{x}\b", said, re.IGNORECASE)), ""):
+        return f"the name of the file is cut off at its end, and “{part}” is no word"
     if re.search(r"语气|口语|随口|\bcasual|\btone\b", said):
         return "it says how it is meant to sound"
     if re.search(r"(中文|汉字|大写)数字|数字.{0,6}(写成|用|以).{0,4}(大写|汉字|中文)|(用|写成|换成)汉字|阿拉伯数字|\bin words\b|\bspell(ed)?\b.{0,12}\bout\b", said, re.IGNORECASE):
@@ -1187,6 +1189,8 @@ def slip(task: Row, known: Row, said: str) -> str:
             return "it does not say that the box only goes up or down"
         if c["function"] == "InsertTable" and re.search(r"[这那该新]个?表|\b(this|that|the new) table\b", said, re.IGNORECASE) and any("table" in o["place"]["says"] for o in task["changes"] if o is not c):
             return "it is not clear which of the two tables is meant, the new one or the one that is there"
+        if c["function"].startswith("MoveSlide") and re.search(r"文字|\btexts?\b", said, re.IGNORECASE):
+            return "the whole slide moves, and not only what is written on it"
         if c["function"] in ("MoveSlideUp", "MoveSlideDown"):
             titles, here = [norm(s["title"]) for s in known["files"][about(task, c)[1]]["slides"]], place["at"][0]["slide"]
             if any(t in norm(said) and t not in titles[here] for t in titles):
@@ -1194,6 +1198,13 @@ def slip(task: Row, known: Row, said: str) -> str:
             if slides_in(said, known["lang"], len(titles)) - {here, here + (-1 if c["function"] == "MoveSlideUp" else 1)} or re.search(r"\b(before|after|above|below) (the current|this) slide|当前[这那]?一?[张页]幻?灯?片?的?[前后上下]", said, re.IGNORECASE):
                 return "the slide only moves by one place, and not to where this says"
     return ""
+
+
+def cut_off(path: str, file: Row) -> str:
+    """The rest of a word at the end of the name of a file from elsewhere, or nothing."""
+    words = lambda x: re.findall(r"[^\W\d_]+", x.casefold())
+    last, title = words(Path(path).stem)[-1:], words(file.get("title_of_source", ""))
+    return last[0] if last and not chinese(last[0]) and last[0] not in title and any(w.startswith(last[0]) for w in title) else ""
 
 
 def far_down(task: Row, known: Row) -> list[int]:

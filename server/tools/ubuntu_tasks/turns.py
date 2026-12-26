@@ -44,13 +44,13 @@ STOP_WORD = {"en": r"\bstop\b", "zh": "停"}
 EARLY_WORDS = {"en": r"\W*(\w+\W+){0,1}(stop|no|wait|hold|never|sorry|actually|cancel|forget|scratch|don't|not|leave|skip|drop|instead)\b", "zh": r".{0,3}([停不别算等错]|先别|取消)"}
 # What sounds at first as if the work had to end, and what sounds as if all of it had to be done once more.
 HALT = {"en": r"\W*(\w+\W+){0,1}(stop|no|wait|hold on|never mind|sorry|cancel|forget|don't)\b", "zh": r".{0,3}(停|不对|不是|不要|不用|别|算了|等等|等一下|错了|取消)"}
-AGAIN = {"en": r"\b(start(ing)? (it )?(all )?(over|again)|from scratch|redo)\b", "zh": r"重来|重新(开始|来|做)|重做|从头"}
+AGAIN = {"en": r"\b(start(ing)? (it )?(all )?(over|again)|from scratch|redo|(do|doing|try|run)\b.{0,20}\bagain)\b", "zh": r"重来|重新(开始|来|做)|重做|从头|再[来做]一[遍次]"}
 BACK = {"en": r"\b(undo|revert|restore|(put|change|take|switch)\b.{0,40}\bback)\b", "zh": r"撤|恢复|还原|[改退变]回"}
 LONGEST = {"en": 34, "zh": 60}
 # Whoever wants something else instead has more to say.
 MORE = 1.3
 MEANS = {"nothing": "goes on", "more": "more", "detail": "other detail", "less": "less", "instead": "instead", "off": "all off"}
-LISTS = 10
+LISTS, ORDERS = 10, 4
 # Numbers that sound almost the same.
 TEENS = {(n + 10, 10 * n) for n in range(3, 10)}
 
@@ -373,7 +373,8 @@ def openings(writer: Model, reader: Model, lang: str) -> dict[str, list[str]]:
                     some.append(x)
         # Words before one more thing are judged with a thing behind them.
         ends = [f"{comma}{TURN['openings']['thing'][lang]}" for comma in {"en": (", ", " "), "zh": ("，", "")}[lang]] if group == "more" else [""]
-        out[group] = [x for x in some if any(all(taken(x + end, model, language) in {"stop": ("stop",), "off": ("stop", "different"), "more": ("more",)}[group] for model in (reader, writer)) for end in ends)]
+        some = [x for x in some if any(all(taken(x + end, model, language) in {"stop": ("stop",), "off": ("stop", "different"), "more": ("more",)}[group] for model in (reader, writer)) for end in ends)]
+        out[group] = [x for x in some if x not in strange(some, group, reader, language) | strange(some, group, writer, language)] if some else []
     return out
 
 
@@ -381,6 +382,17 @@ def taken(words: str, model: Model, language: str) -> str:
     """What somebody who hears these words thinks at once, or nothing if hardly anybody says them."""
     got = ask(model, SAY["reader"], TURN["openings"]["taken"].format(words=words, language=language), record(thinks={"enum": ["stop", "later", "different", "more", "go on", "nothing", "odd"]}, said={"enum": ["often", "sometimes", "hardly ever"]}), 0.0, 0)
     return "" if got["said"] == "hardly ever" else got["thinks"]
+
+
+def strange(words: list[str], group: str, model: Model, language: str) -> set[str]:
+    """Words that a model takes for wrong at such a moment when it sees all of them side by side, whatever the order."""
+    named: Counter = Counter()
+    for seed in range(ORDERS):
+        some = random.Random(seed).sample(words, len(words))
+        prompt = TURN["openings"]["strange"].format(when=TURN["openings"]["when"][group], language=language, words="\n".join(f"{n}. {x}" for n, x in enumerate(some, 1)))
+        got = ask(model, SAY["reader"], prompt, record(numbers=listed({"enum": [*range(1, len(some) + 1)]}, 0, len(some))), 0.0, seed)
+        named.update({some[n - 1] for n in got["numbers"]})
+    return {x for x, count in named.items() if count >= ORDERS / 2}
 
 
 def pick(turner: Turner, rows: list[Row], count: int) -> tuple[list[tuple[Row, Row]], Counter]:

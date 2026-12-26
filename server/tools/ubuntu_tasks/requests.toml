@@ -242,6 +242,12 @@ taken = """Somebody is working for a person on a computer. While they are at it,
 - nothing = these words tell nothing yet
 - odd = nobody begins to speak like this in {language}, because these words do not belong together or are only used in writing
 Then say how often people in everyday life say just these words at such a moment."""
+strange = """Somebody sits at a computer and talks to a helper that works on it. In the middle of the work they speak up, because {when}. These are the first words of what they say, in {language}:
+
+{words}
+
+Go through the list one by one. Some of these are not what people say at such a moment: words for a car, a machine or a child, words that are only written, translations that no native speaker uses, or words that mean something else here. Which numbers are those? If all of them are fine, give an empty list."""
+when = { stop = "they want the helper to stop what it is doing at once", off = "they notice that something is wrong or no longer wanted", more = "they want one more thing done" }
 thing = { en = "make the title bold", zh = "把标题加粗" }
 
 [turn.what]
