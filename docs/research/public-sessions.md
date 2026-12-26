@@ -19,9 +19,11 @@ Then these are left out:
 | Email addresses, phone numbers, accounts, passwords, home addresses, and names of ordinary people in the goal or in the typed text | Privacy. Names that everybody knows, such as singers, may stay. Patterns find addresses and numbers, and an open model finds the rest. It is asked a second time only for names, because it overlooked 13 tasks with names at first. Unclear cases are left out |
 | A screen that looks like one of ScreenSpot-v2 | It is our test set for clicks. The outlines of both pictures, at 192 × 108 pixels, may agree by at most 0.6 |
 | A screen or a request that is almost the same as one in our own test sessions | The outlines agree by 0.95 or more, or the requests share 60% of their words |
+| The recording does something that the request doesn't say, or the goal is unclear | The model would learn to do things that nobody asked for. Two open models compare every step with the request ([#57](https://github.com/wenfengwang/opendive/issues/57)). For the first list this wasn't checked |
+| Random letters are typed | Nobody can tell from the request what to type |
 | Longer than the context of the model | |
 
-Every task becomes at most one session, in one language only. Chance decides which.
+Every task becomes one session at most, in English or in Mandarin. Chance decides which. If no Mandarin request passes the checks, the task may still be asked in English.
 
 | List | Requests | Sessions | Hours | Actions |
 | --- | --- | ---: | ---: | ---: |
@@ -29,7 +31,7 @@ Every task becomes at most one session, in one language only. Chance decides whi
 | Test list, never in training | English, said by other people | 100 | 1.0 | 1,738 |
 | Second training list | English and Mandarin | @@ | @@ | @@ |
 
-The first list only has goals that can be spoken as they are. For the second one, an open model turned the other goals into English and Mandarin requests ([#57](https://github.com/wenfengwang/opendive/issues/57)).
+The first list only has goals that can be spoken as they are. In the second one, @@ requests are such goals. An open model wrote the others from the goals, @@ in English and @@ in Mandarin ([#57](https://github.com/wenfengwang/opendive/issues/57)).
 
 ## What a session looks like
 
