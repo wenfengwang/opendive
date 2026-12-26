@@ -29,8 +29,8 @@ def codec(tokenizer: Path):
 
 
 def listed(path: Path) -> dict[str, dict[str, Any]]:
-    """The tasks of a list from task_maker."""
-    return {row["id"]: row for row in map(json.loads, path.read_text(encoding="utf-8").splitlines())}
+    """The tasks of a list from task_maker. A task that is in it several times, each time from another first screen, has another name in `as`."""
+    return {row.get("as", row["id"]): row for row in map(json.loads, path.read_text(encoding="utf-8").splitlines())}
 
 
 def connect(places: SimpleQueue) -> None:
@@ -62,7 +62,9 @@ def attempt(name: str, made: dict[str, Any] | None, earlier: Path | None, args: 
     shutil.rmtree(folder, ignore_errors=True)
     options, slips = special(name, args)
     try:
-        if made and args.round > 1:
+        if made and "from" in made:
+            options["before"] = made["before"]
+        elif made and args.round > 1:
             made = from_elsewhere(made, args.worlds, random.Random(f"start/{args.round}/{name}"))
         if earlier:
             source = json.loads((earlier / "result.json").read_text(encoding="utf-8"))["source"]
@@ -82,6 +84,7 @@ def attempt(name: str, made: dict[str, Any] | None, earlier: Path | None, args: 
         if made:
             log = eventlog.load(folder / "log.jsonl")
             row |= {"harm": harm(made, args.worlds, (event["value"] for event in log.all("state"))), "late steps": late(made, args.worlds, log), "misplaced": misplaced(made, args.worlds, log)}
+            row |= {"from": made["from"]} if "from" in made else {}
         if earlier:
             row["sources"] = [source]
     except Exception:
@@ -136,6 +139,14 @@ def series(args: argparse.Namespace) -> None:
         out.writelines(json.dumps(row, ensure_ascii=False) + "\n" for row in in_series(rows, args.worlds, args.count, random.Random(str(args.out.name))))
 
 
+def starts(args: argparse.Namespace) -> None:
+    from .elsewhere import pick
+
+    want = {first: int(count) for first, count in (each.split("=") for each in args.want)}
+    rows = pick([*listed(args.tasks).values()], args.worlds, want, args.times, random.Random(args.out.name))
+    args.out.write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows), encoding="utf-8")
+
+
 def turn(folder: Path, args: argparse.Namespace, training: dict[str, dict[str, Any]]):
     from .convert import convert
 
@@ -182,6 +193,14 @@ def main() -> None:
     s.add_argument("--count", type=int, required=True)
     s.add_argument("--steps", type=int, default=6, help="leave out tasks that take more steps")
     s.set_defaults(do=series)
+
+    e = commands.add_parser("elsewhere", help="write a list of tasks that start on a screen from which another step has to come first")
+    e.add_argument("tasks", type=Path, help="a list from task_maker")
+    e.add_argument("out", type=Path, help="the new list")
+    e.add_argument("--worlds", type=Path, required=True, help="folder with the contents that task_maker wrote for its tasks")
+    e.add_argument("--want", nargs="+", required=True, metavar="FIRST=COUNT", help="how many tasks for each kind of first step, which elsewhere.py names")
+    e.add_argument("--times", type=int, default=1, help="how often at most a task may be in the list")
+    e.set_defaults(do=starts)
 
     q = commands.add_parser("convert", help="turn the runs that ended well into a list of sessions")
     q.add_argument("runs", type=Path, help="what `record` wrote, or `python -m native_eval run`")
