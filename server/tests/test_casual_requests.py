@@ -87,7 +87,7 @@ def test_a_file_of_plain_requests_becomes_a_file_to_speak(tmp_path, monkeypatch,
     assert all(r["text"].startswith("[noise ") for r in out) and "14 requests, 14 with marks" in capsys.readouterr().out
 
 
-def test_a_text_that_is_marked_or_not_written_as_it_is_said_is_refused():
-    for text in ("Open [pause 1] it.", "Open 2 tabs."):
+def test_a_text_that_is_marked_or_cannot_be_read_aloud_is_refused():
+    for text in ("Open [pause 1] it.", "Open the 桌面."):
         with pytest.raises(RequestError):
             casual(text, "en", "train", random.Random(0))
