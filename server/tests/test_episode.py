@@ -48,6 +48,19 @@ def test_nobody_hears_the_future_and_the_past_does_not_change():
     assert np.std(heard) == pytest.approx(0.001, rel=0.05)
 
 
+def test_a_background_goes_on_while_the_user_speaks_and_starts_again_when_it_is_over():
+    background = 0.5 * np.sin(np.arange(RATE // 10) / 7).astype(np.float32)
+    voice, spoken = Voice(background), clip("Turn on dark mode")
+    first = round((voice.say(spoken) - voice.zero) * RATE)
+    last = first + len(spoken.sound)
+    ends = voice.zero + np.array([0, first + RATE // 3, last + RATE // 5]) / RATE
+    heard = np.concatenate([voice.hear(*part) for part in pairwise(ends)])
+    rest = heard - np.resize(background, len(heard))
+    assert rest[first:last] == pytest.approx(spoken.sound, abs=1e-6)
+    assert np.std(rest[last:]) == pytest.approx(0.001, rel=0.05)
+    assert Voice(2 * np.ones(1, np.float32)).hear(voice.zero, voice.zero + 0.1).max() == 1
+
+
 def test_clips_are_found_by_their_line_and_other_people_are_left_out(tmp_path):
     (tmp_path / "clips").mkdir()
     words = [{"t": 0.0, "end": 0.1, "text": "Hey", "role": "other"}, {"t": 0.1, "end": 0.2, "text": "Stop", "role": "request"}]

@@ -1,5 +1,6 @@
 import json
 import os
+import tarfile
 import time
 from pathlib import Path
 from subprocess import PIPE
@@ -107,3 +108,6 @@ def test_a_task_is_done_by_mouse_and_keyboard_alone(tmp_path):
     assert eventlog.check(log) == []
     assert log.all("state")[-1]["value"] == {"windows": ["Keep_Two_decimal_points.xlsx - LibreOffice Calc"]}
     assert found["other ways"] == ["111", "False"]
+    with tarfile.open(tmp_path / "log.files.tar") as files:
+        table = files.extractfile("./Keep_Two_decimal_points.xlsx").read()
+    assert table[:2] == b"PK" and table != next(Path(COPIES[1]).rglob("Keep_Two_decimal_points.xlsx")).read_bytes()
