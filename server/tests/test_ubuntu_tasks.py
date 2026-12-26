@@ -69,7 +69,7 @@ def plan(lang):
         "sheet_short": {
             "file": w["trip"], "title": w["trip title"], "tab": w["costs"], "heading": w["thing"], "rows": names[20:38], "columns": [number(w["cost"], 4000, 0), {"kind": "note", "heading": w["note"], "values": w["notes"]}, number(w["price"], 60, 1), number(w["share"], 1, 2)],
             "second": {"tab": w["packing"], "headings": [w["thing"], w["is"], w["note"]], "rows": [[names[i], i + 1, w["notes"][i % 4]] for i in range(7)]},
-            "third": {"tab": w["phones"], "headings": [w["day"], *headings[1:3]], "rows": [[f"2026-{i + 1:02d}", some[0], i + 300] for i in range(6)]},
+            "third": {"tab": w["phones"], "headings": [w["day"], headings[1], w["crates"]], "rows": [[f"2026-{i + 1:02d}", some[0], i + 300] for i in range(6)]},
         },
         "text_work": {"file": w["report"], "title": w["report"].title(), "parts": parts(7), "table": table()}, "text_home": {"file": w["letter"], "title": w["letter"].title(), "parts": parts(4), "table": table()},
         "slides": {"file": w["talk"], "title": w["talk"].title(), "subtitle": w["me"], "slides": [{"title": f"{w['slide']} {count(i)}", "points": [f"{w['point']} {count(j)}" for j in range(3)]} for i in range(9)]},
