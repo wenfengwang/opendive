@@ -8,13 +8,17 @@ from clear_moments import mandarin
 
 PAUSE, NEAR = 1.0, 8
 VERBS = set(
-    "add adjust apply archive change check choose clear click close confirm convert copy create crop cut delete disable download drag edit enable "
-    "enter export fill filter find get give go import increase insert install launch make mark move open paste pick play press print put reduce "
-    "remove rename replace reply return rotate save schedule scroll search select send set share show skip sort start stop submit swap switch take "
-    "turn type update upload use view write".split()
+    "accept add adjust align allow apply archive assign attach bring browse calculate cancel capture change check choose clear click close "
+    "collapse combine compute confirm connect convert copy create crop customize cut decrease delete deselect disable disconnect download drag "
+    "draw edit enable enlarge enter erase expand export extend extract fill filter find fix freeze get give go hide highlight import increase "
+    "indent insert install italicize keep launch lock lower make mark maximize merge minimize move mute navigate open paste pick pin play "
+    "press print proceed pull push put reduce refresh reject reload remove rename reopen reorder replace reply resize restart restore resume "
+    "return revert rotate save schedule scroll search see select send set share show shrink skip sort split start stop submit subscribe "
+    "summarize swap switch take tap toggle translate trim turn type uncheck undo ungroup unhide uninstall unlock unmute unpin unsubscribe "
+    "untick update upload use view visit widen wrap write zoom".split()
 )
 DETERMINERS = set("a an another any each every her his its my our some that the their these this those your".split())
-NAMING = DETERMINERS | set("at by click choose for from hit in of on pick press select tap with".split())
+NAMING = DETERMINERS | set("as at by called click choose for from hit in named of on pick press select tap titled under with".split())
 FILLERS = {"actually", "ah", "er", "hmm", "know", "like", "oh", "okay", "sorry", "uh", "um", "well", "you"}
 LEADING = DETERMINERS | FILLERS | set("all back both down for in into me new of off on one out through to up us".split())
 AFTER = set(
@@ -40,12 +44,18 @@ def plain(word: dict[str, Any]) -> str:
     return word["text"].lower().strip(".,;:!?\"'")
 
 
+def is_verb(words: list[dict[str, Any]], place: int) -> bool:
+    """Also for "muting the", but not for "audio sharing"."""
+    word, follows = plain(words[place]), plain(words[place + 1]) if place + 1 < len(words) else ""
+    return word in VERBS or word.endswith("ing") and follows in DETERMINERS | {"all", "it"} and not VERBS.isdisjoint({word[:-3], word[:-3] + "e", word[:-4]})
+
+
 def only_a_verb(words: list[dict[str, Any]], place: int) -> bool:
     """Whether the user has said what to do, but not a word yet of what to do it with, such as "insert all the"."""
     while place and plain(words[place]) in LEADING:
         place -= 1
     before = plain(words[place - 1]) if place else ""
-    return plain(words[place]) in VERBS and before not in NAMING
+    return is_verb(words, place) and before not in NAMING
 
 
 def first_name(words: list[dict[str, Any]], place: int) -> int:

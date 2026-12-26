@@ -162,6 +162,8 @@ def test_a_verb_alone_makes_nothing_clear():
     assert when("Set it to dark then apply and close it", ("click Apply", 5), ("click Close", 7)) == ["apply", "it"]
     assert when("Then in View uncheck the grid", ("open the View menu", 2)) == ["View"]
     assert when("Click Save and go on", ("click Save", 1)) == ["Save"]
+    assert when("After muting the open page turn on audio sharing and go", ("right-click the tab", 2), ("click the box", 8)) == ["page", "sharing"]
+    assert when("Open the page named draw and close it", ("click the page draw", 4)) == ["draw"]
 
 
 def test_a_step_that_decides_where_something_goes_waits_for_the_place():
