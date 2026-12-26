@@ -24,6 +24,7 @@ from sd_server.eventlog import Recorder
 from sd_server.native.format import ACTION, Action, Click, Result, ScreenTimer, Settings, Status, to_commands, to_result
 from sd_server.native.stream import Step
 
+from . import office
 from .ask import read, seed_for, spell, split_thought, written_actions
 from .model import ModelFailed
 
@@ -71,7 +72,7 @@ def off_by(at: list[int], task: Task, obs: Obs) -> float | None:
 
 
 def judged(action: Action, task: Task, obs: Obs) -> dict[str, Any]:
-    """Whether the action moves the task on, and whether the task was already done before it. OSWorld only judges how a run ends."""
+    """Whether the action moves the task on, and whether the task was already done before it. In real applications, only the end of a run is judged."""
     if not isinstance(task, Task):
         return {"action": spell(action)}
     command = to_commands(action, task.app.size)[0]
@@ -267,7 +268,7 @@ class Watched:
         return done
 
 
-def trained(task: Task | osworld.tasks.Task, limits: Limits, engine: Remote, clips: Mapping[str, Clip], folder: Path, agent: str, pointer: bool = False,
+def trained(task: Task | osworld.tasks.Task | office.Task, limits: Limits, engine: Remote, clips: Mapping[str, Clip], folder: Path, agent: str, pointer: bool = False,
             background: np.ndarray | None = None) -> dict[str, Any]:
     """A trained model in the format and the loop that all trained models use, under the same rules as in_real_time."""
     about = {}
@@ -287,6 +288,8 @@ def trained(task: Task | osworld.tasks.Task, limits: Limits, engine: Remote, cli
     path = folder / f"{folder.name}.jsonl"
     if isinstance(task, Task):
         result = {"success": run(task, act, path, clips=clips, limit=limits.seconds, pointer=pointer, background=background)}
+    elif isinstance(task, office.Task):
+        result = office.run(task, act, path, clips=clips, limit=limits.seconds, pointer=pointer)
     else:
         score = osworld.exam.run(task, act, path, clips=clips, limit=limits.seconds, pointer=pointer)
         result = {"success": score == 1, "score": score}

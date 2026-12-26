@@ -237,11 +237,11 @@ def test_no_output_can_break_the_history():
 
 
 def test_the_first_batch_fits_every_condition():
-    first = chosen(SimpleNamespace(osworld=None, made=None, popups=False, nobody=False, task=None))
+    first = chosen(SimpleNamespace(osworld=None, office=None, made=None, popups=False, nobody=False, task=None))
     assert len(first) == 305
     assert not any(task.cues() or task.window_ms or {"answer", "timed", "live"} & {*task.tags} for task, _ in first.values())
     assert {name for name, actions in reference().items() if actions == 1} >= {"mail_star_en", "ceiling1-freight-single-zh"}
-    more = chosen(SimpleNamespace(osworld=None, made=None, popups=False, nobody=False, task=["table_bulk_delete_en"]))
+    more = chosen(SimpleNamespace(osworld=None, office=None, made=None, popups=False, nobody=False, task=["table_bulk_delete_en"]))
     assert [limits.actions for _, limits in (first["mail_star_en"], first["mail_reply_en"], first["x_order_mail_en"], more["table_bulk_delete_en"])] == [6, 3 * reference()["mail_reply_en"], 24, 12]
 
 
@@ -480,7 +480,7 @@ def test_a_list_of_tasks_is_beside_its_contents_and_allows_three_times_the_actio
     plain, changed = {"start": {"app": "mail"}}, {"lines": [{"kind": "add"}], "worlds": "worlds-1"}
     rows = [{"id": name, "use": use, "steps": steps, **more} for name, use, steps, more in (
         ("a", "exam", 1, plain), ("b", "training", 5, plain), ("c", "exam", 17, plain), ("d", "exam", 1, changed), ("e", "exam", 5, changed), ("f", "exam", 31, changed))]
-    found = chosen(SimpleNamespace(osworld=None, made=made_list(tmp_path, *rows), task=None))
+    found = chosen(SimpleNamespace(osworld=None, office=None, made=made_list(tmp_path, *rows), task=None))
     assert found == {name: ((name, tmp_path / "worlds", "mail", ""), Limits(most)) for name, most in (("a", 6), ("c", 24))} | {
         name: ((name, tmp_path / "worlds-1"), Limits(most)) for name, most in (("d", 12), ("e", 15), ("f", 60))}
 
@@ -543,7 +543,7 @@ def test_one_command_starts_everything_again_after_a_failure_and_prints_the_tabl
     assert figures(capsys.readouterr().out)["Done"][0].startswith("1 = 100%")
 
 
-@pytest.mark.parametrize("options", [[], ["--pointer"], ["--noise", "recordings", "--below", "5.0"], ["--noise", "recordings", "--below", "15.0", "--same-language"], ["--nobody"], ["--popups"]])
+@pytest.mark.parametrize("options", [[], ["--pointer"], ["--noise", "recordings", "--below", "5.0"], ["--noise", "recordings", "--below", "15.0", "--same-language"], ["--nobody"], ["--popups"], ["--office", "tasks.jsonl"], ["--made", "tasks.jsonl"]])
 def test_the_desktops_get_what_the_run_was_asked_for(options, tmp_path, monkeypatch):
     commands = []
 
@@ -576,20 +576,20 @@ def test_every_scene_gets_as_many_tasks_as_the_others():
 
 
 def test_nobody_speaks_to_the_same_number_of_tasks_in_every_scene_and_language():
-    where, runs = scenes(reference()), chosen(SimpleNamespace(osworld=None, made=None, popups=False, nobody=True, task=None))
+    where, runs = scenes(reference()), chosen(SimpleNamespace(osworld=None, office=None, made=None, popups=False, nobody=True, task=None))
     assert Counter((where[kind(name)], name[-2:]) for name in runs) == dict.fromkeys([(scene, lang) for scene in ("cafe", "typing", "talk") for lang in ("en", "zh")], 4)
     assert len({kind(name) for name in runs}) == 24 and not any(name.startswith("ceiling1-") for name in runs)
     assert {limits for _, limits in runs.values()} == {NOBODY_LIMITS}
 
 
 def test_new_things_come_up_in_both_languages_of_six_applications_and_nothing_else_does():
-    minutes = chosen(SimpleNamespace(osworld=None, made=None, popups=True, nobody=False, task=None))
+    minutes = chosen(SimpleNamespace(osworld=None, office=None, made=None, popups=True, nobody=False, task=None))
     queries = [dict(parse_qsl(task.app.query, keep_blank_values=True)) for task, _ in minutes.values()]
     assert len(minutes) == 12 and [*minutes] == [task.id for task, _ in minutes.values()] == [f"popup_{query['popup']}_{query['lang']}" for query in queries]
     assert Counter((query["lang"], query["app"]) for query in queries) == dict.fromkeys([(lang, app) for lang in ("en", "zh") for app in ("mail", "calendar", "chat", "shop", "docs", "drive")], 1)
     assert all((query["newmail"], query["chatin"], query["docpop"], query["cookie"]) == ("", "", "off", "0") and min(float(query["popat"]), float(query["updnote"])) > 60 for query in queries)
     assert {limits for _, limits in minutes.values()} == {NOBODY_LIMITS}
-    assert [*chosen(SimpleNamespace(osworld=None, made=None, popups=True, nobody=False, task=["popup_call_en"]))] == ["popup_call_en"]
+    assert [*chosen(SimpleNamespace(osworld=None, office=None, made=None, popups=True, nobody=False, task=["popup_call_en"]))] == ["popup_call_en"]
 
 
 def test_a_button_of_something_that_came_up_can_do_damage(tmp_path):
