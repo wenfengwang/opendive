@@ -148,7 +148,7 @@ A place counts as a wrong turn if all of this holds:
 - The next click isn't at the same spot again.
 - Leaving and going on can be learned.
 
-**That leaves 111 places in 96 recordings.** 88 of them were tried for a short session, and 78 got a request. Then 36 of these 78 were taken out for the reasons below, and 9 more were set aside. All of these leave with the back arrow of the browser, and no way of leaving may have more than 40%.
+**That leaves 111 places in 96 recordings.** 23 of them are in the whole recordings, or in recordings that had been left out before. The other 88 were tried for a short session, and 78 got a request. Then 36 of these 78 were taken out for the reasons below, and 9 more were set aside. All of these leave with the back arrow of the browser, and no way of leaving may have more than 40%.
 
 | Why a request was taken out | Requests |
 | --- | ---: |
