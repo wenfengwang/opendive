@@ -500,9 +500,11 @@ def build(session: Session, order: dict, request: tuple[dict, Path], spoken: dic
     words = session.info["words"] + [
         {"t": round(word["t"] + wait, 3), "end": round(word["end"] + wait, 3), "text": word["text"]} for at, wait in starts for word in spoken[at][0]["words"]
     ]
+    asks = {"text": session.info["request"], "starts": session.info["words"][0]["t"], "ends": session.info["words"][-1]["end"]}
+    requests = [asks, *({key: part[key] for key in asks} for part in note["said"] if part["kind"] == "go on")]
     changed = replace(
         session, id=name, audio=f"audio/{name}.wav", units=tuple(units), sources=tuple(dict.fromkeys([*session.sources, *voices.values(), WRITER])),
-        info=session.info | {"words": words, "midway": note},
+        info=session.info | {"requests": requests, "words": words, "midway": note},
     )
     sizes = {}
     for screen in {unit.screen for unit in units if unit.screen}:

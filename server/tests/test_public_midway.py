@@ -282,3 +282,6 @@ def test_from_the_plan_to_the_sessions(folder, codec, monkeypatch):
         for part in session.info["midway"]["said"]:
             assert sound[round(part["starts"] * 16000) + 100 : round(part["ends"] * 16000) - 100].min() == 9000
         assert session.info["words"][len(recorded().info["words"])]["t"] == session.info["midway"]["said"][0]["starts"]
+        asks = session.info["requests"]
+        assert asks[0]["starts"] == session.info["words"][0]["t"] and len(asks) == 1 + (session.info["midway"]["kind"] == "go on")
+        assert all(session.units[int(ask["ends"])].reply.action for ask in asks)
