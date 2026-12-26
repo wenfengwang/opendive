@@ -31,6 +31,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
+from sd_server.native.encoder import enlarged
 from sd_server.native.format import Action, Click, Codec, Drag, History, Hover, Press, Reply, Result, Scroll, Status, to_grid
 from sd_server.native.session_file import SAMPLE_RATE, Session, Source, StoredUnit, replay
 from sd_server.native.session_file import write as write_list
@@ -268,14 +269,24 @@ def recording(clips: list[tuple[Path, float]], seconds: int, seed: int) -> bytes
     return packed.getvalue()
 
 
+class Grid:
+    """Stands in for the base model's image processor, which isn't at hand where lists are made."""
+
+    @staticmethod
+    def get_sliced_grid(size: tuple[int, int], tiles: int) -> tuple[int, int] | None:
+        """Columns and rows, closest to the shape of the screen."""
+        width, height = size
+        most = min(math.ceil(width * height / VIEW**2), tiles)
+        if most <= 1:
+            return None
+        counts = [count for count in (most - 1, most, most + 1) if 1 < count <= tiles]
+        grids = [(columns, count // columns) for count in counts for columns in range(1, count + 1) if count % columns == 0]
+        return min(grids, key=lambda grid: abs(math.log(width / height) - math.log(grid[0] / grid[1])))
+
+
 def views(path: Path, size: tuple[int, int]) -> tuple[tuple[Path, ...], ...]:
-    """The views of a Unit as the base model cuts them: the whole screen, then up to eight tiles in the grid closest to its shape."""
-    width, height = size
-    most = min(math.ceil(width * height / VIEW**2), TILES)
-    if most <= 1:
-        return ((path,),)
-    grids = [(columns, count // columns) for count in (most - 1, most, most + 1) if 1 < count <= TILES for columns in range(1, count + 1) if count % columns == 0]
-    columns, rows = min(grids, key=lambda grid: abs(math.log(width / height) - math.log(grid[0] / grid[1])))
+    """The views of a Unit: the whole screen, then the rows of tiles."""
+    columns, rows = Grid.get_sliced_grid(enlarged(size, Grid, TILES), TILES) or (0, 0)
     return ((path,), *[(path,) * columns] * rows)
 
 
