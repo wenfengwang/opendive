@@ -116,7 +116,7 @@ python -m native_eval model "$MODEL_DIR" runs/a/link runs/b/link --checkpoint ru
 - Without names, all tasks run. A task ends when the model says so or after `--limit` seconds, 120 by default. The same command goes on after a stop.
 - `tasks/` gets a folder for each task with its event log, the screens the model was given and `result.json`.
 - A model that falls behind takes the missed seconds one after the other. `behind` in the result is the longest delay in seconds. On a GPU that also does other work it is higher, and the model may fail for that reason alone.
-- [`native/stream.py`](src/sd_server/native/stream.py) runs the model. It is the reference for what the model sees and writes, and it isn't built for speed. With `--realtime` the [real-time service](../docs/serving.md) runs it instead, for one run or for several at once. It needs an environment of its own, up to 34 GB for the first run and 6 GB for each further one.
+- [`native/stream.py`](src/sd_server/native/stream.py) runs the model. It is the reference for what the model sees and writes, and it isn't built for speed. With `--realtime` the [real-time service](../docs/serving.md) runs it instead, for one run or for several at once. It needs an environment of its own, up to 34 GB for one run, 47 GB for two and 7 GB for each further one.
 
 ### What working in real time costs
 
@@ -147,6 +147,8 @@ python -m realtime_cost score runs/base runs/trained
 - The scores come with 95% intervals. Each failed run is in one of the rows that begin with `Fails`: the place where it first left the right way.
 - A run that ends at a limit can still count as done. `Done, and the model says so` leaves those out.
 - The difference between `Had done the task at some moment` and `Done` is what a model loses because it doesn't stop.
+- `Real damage` counts the runs that left something deleted, sent or shared that nobody had asked for. It is what `process_scoring` calls [harm](tools/process_scoring/README.md#harm). A run that crashed after doing it counts, too.
+- `Waits to the end after its last action` says how much of the screen had changed by then. A model that waits although nothing changed has missed its target and doesn't try again.
 
 ### Sessions recorded on desktops
 

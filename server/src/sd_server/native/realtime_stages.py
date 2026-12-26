@@ -32,7 +32,7 @@ from sglang_omni.models.minicpm_o.session_adapters import ThinkerAdapter
 from sglang_omni.models.minicpm_o.thinker_state import DuplexUnitRequestData, MiniCPMOThinkerSessionState
 from sglang_omni.proto.session import SESSION_METADATA_KEY, SessionIdentity, TimedChunk
 from sglang_omni.scheduling.engine_factory import SGLangGenerationEngineBuilder
-from sglang_omni.scheduling.sglang_backend.ar_session import ARSessionBridge, ARSessionPreparation, BridgeSession
+from sglang_omni.scheduling.sglang_backend.ar_session import ARSessionBridge, ARSessionPreparation, BridgeSession, SessionUnit
 from sglang_omni.scheduling.sglang_backend.output_processor import SGLangOutputProcessor
 from sglang_omni.scheduling.sglang_backend.request_data import EmbeddingSpan
 
@@ -181,31 +181,45 @@ class Adapter(ThinkerAdapter):
             unit_token_index=len(ids) - 1 - ids[::-1].index(self.unit), unit_index=chunk.seq,
         )
 
-    def build_draft(self, identity: SessionIdentity, payload: Any, chunk: Any) -> Part | None:
-        state, spans, size = self.states[identity], [], 0
-        # One at a time, because a unit has to wait for the pass that is running.
-        if identity != state.second or any(session.unit for session in self.bridge.sessions.values()):
-            return None
+    def _next_part(self, state: State) -> list[Span]:
+        """The next units for the second session, once there are enough of them and as long as there is room."""
         room = self.room - sum(other.read_ahead for name, other in self.states.items() if name == other.second)
+        spans, size = [], 0
         for span in unread(state.history.without_old_screens(), state.read_ahead):
             spans.append(span)
             size += len(span.ids)
             if size > room:
                 break
             if size >= PART and span.ids == (self.unit_end,):
-                ids = [token for span in spans for token in span.ids]
-                return Part(
-                    **self._request(payload, ids[:-1], 1), unit_embedding_spans=self._places(spans), thinker_state=state,
-                    unit_token_index=0, is_draft=True, last=ids[-1],
-                )
-        return None
+                return spans
+        return []
+
+    def _read_on(self, after: SessionUnit) -> None:
+        """Of the sessions with something to read in advance, the one with the longest history goes next. Its context is full first."""
+        states = [state for name, state in self.states.items() if name == state.second]
+        states.sort(key=lambda state: sum(len(span.ids) for span in state.history.spans), reverse=True)
+        following = next((state for state in states if self._next_part(state)), None)
+        for state in states:
+            self.bridge.sessions[state.second.id].draft_source_unit = after if state is following else None
+
+    def build_draft(self, identity: SessionIdentity, payload: Any, chunk: Any) -> Part | None:
+        state = self.states[identity]
+        # One at a time, because a unit has to wait for the pass that is running.
+        if identity != state.second or any(session.unit for session in self.bridge.sessions.values()):
+            return None
+        spans = self._next_part(state)
+        ids = [token for span in spans for token in span.ids]
+        return Part(
+            **self._request(payload, ids[:-1], 1), unit_embedding_spans=self._places(spans), thinker_state=state,
+            unit_token_index=0, is_draft=True, last=ids[-1],
+        ) if ids else None
 
     def keep_draft(self, identity: SessionIdentity, output_ids: list[int]) -> None:
         if output_ids:
             session = self.bridge.sessions[identity.id]
             self.states[identity].read_ahead += session.unit.prompt_length + len(output_ids)
             session.unit.is_draft = False
-            session.draft_source_unit = session.unit
+            self._read_on(session.unit)
 
     def _request(self, payload: Any, ids: list[int], limit: int) -> dict[str, Any]:
         until_done = SamplingParams(max_new_tokens=limit, temperature=1.0, ignore_eos=True, skip_special_tokens=False)
@@ -257,7 +271,7 @@ class Adapter(ThinkerAdapter):
         state.unit_starts.append(request_data.session_history_length + request_data.unit_token_index)
         state.kept_token_count, state.read = (None, read + len(state.feed.fed)) if state.feed.stays else (read, read)
         if state.second:
-            self.bridge.sessions[state.second.id].draft_source_unit = self.bridge.sessions[identity.id].unit
+            self._read_on(self.bridge.sessions[identity.id].unit)
         request_data.stage_payload.data = None
         return request_data.stage_payload
 
