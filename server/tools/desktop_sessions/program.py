@@ -161,7 +161,7 @@ class Program:
 
     def start(self) -> None:
         self.unit, self.line, self.part, self.acts, self.asked, self.clear = -1, 0, 0, 0, 0, 0
-        self.open, self.over, self.off, self.speaking, self.failed, self.counted, self.waits = False, False, False, False, False, True, 0
+        self.open, self.over, self.off, self.speaking, self.failed, self.counted, self.placed, self.waits = False, False, False, False, False, True, False, 0
         self.before: tuple[Any, ...] | None = None
         self.left: list[Reply] = []
         self.tried: list[tasks.Action | str] = []
@@ -330,7 +330,7 @@ class Program:
             return [Reply(action=Scroll("y", -wanted.sign * max(1, round(wanted.pixels / SCROLL_PIXELS_PER_TICK))))]
         if isinstance(wanted, tasks.Drag):
             start, end = (middle(next(obs.rects[name] for name in names if name in obs.rects)) for names in (wanted.names, wanted.to))
-            self.pointer = end
+            self.pointer, self.placed = end, True
             return [Reply(action=Drag(*((to_grid(x, SCREEN[0]), to_grid(y, SCREEN[1])) for x, y in (start, end))))]
         if isinstance(wanted, tasks.Click | tasks.MoveTo):
             name, click = aim(wanted, obs), isinstance(wanted, tasks.Click)
@@ -352,7 +352,7 @@ class Program:
                 break
             self.notes[self.unit] = note
             if "ignored" not in note.values():
-                self.pointer = at
+                self.pointer, self.placed = at, True
             point = to_grid(at[0], SCREEN[0]), to_grid(at[1], SCREEN[1])
             return [Reply(action=Click(point, count=wanted.count) if click else Hover(point))]
         raise ValueError(f"no way to write {wanted}")
@@ -362,8 +362,11 @@ class Program:
 
     def best(self, ways: list[tasks.Action], obs: Obs) -> list[tasks.Action]:
         """The ways that are equally good. Best is what the screen shows and what has not been tried in vain, and worst a shortcut that nobody can know."""
+        # The pointer isn't in the pictures. Nobody can know where it is before the first move, even if it is on the right list already.
+        if not self.placed and obs.state["os"].get("pointer") in obs.rects and any(isinstance(way, tasks.Scroll) for way in ways):
+            ways = [tasks.MoveTo((obs.state["os"]["pointer"],)), *ways]
         # The page learns where the pointer is only once it moves, so it may ask for a move to where the pointer has been all the time.
-        ways = [way for way in ways if not (isinstance(way, tasks.MoveTo) and tasks.contains(obs.rects[aim(way, obs)], self.pointer))] or ways
+        ways = [way for way in ways if not (self.placed and isinstance(way, tasks.MoveTo) and tasks.contains(obs.rects[aim(way, obs)], self.pointer))] or ways
         elsewhere = any(isinstance(way, tasks.MoveTo) for way in ways)
 
         def drawback(way: tasks.Action) -> tuple[bool, bool, bool]:

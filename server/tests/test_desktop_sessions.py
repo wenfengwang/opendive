@@ -18,7 +18,7 @@ from desktops.episode import User
 from desktops.voice import RATE, SILENT, Clip, Voice, clip_id
 from PIL import Image
 from sd_server import eventlog
-from sd_server.native.format import Click, Codec, Hover, Press, Reply, Result, Settings, Status, TypeText, action_to_json
+from sd_server.native.format import Click, Codec, Hover, Press, Reply, Result, Scroll, Settings, Status, TypeText, action_to_json
 from sd_server.native.session_file import StoredUnit, check, read_audio, write
 from sd_server.native.stream import Step
 from task_maker.make import FIRST_CONVERSATION, Picker
@@ -498,6 +498,20 @@ def test_the_pointer_goes_to_a_button_before_it_can_be_seen(codec):
 def test_what_nobody_can_know_comes_last(codec):
     page = Page([[tasks.Key(("e",)), tasks.Scroll(1), tasks.MoveTo(("app.two",))], [tasks.Key(("a+ctrl",))], []], lambda page, action: setattr(page, "number", page.number + 1), last=2)
     assert page.do(model(page, codec), 3) == [Hover((273, 306)), Press("ctrl+a"), FINISH]
+
+
+def test_the_pointer_goes_to_a_list_before_the_first_scroll_even_if_it_is_there_already(codec):
+    page = Page([[tasks.Scroll(1)], [tasks.Scroll(1)], []], lambda page, action: setattr(page, "number", page.number + isinstance(action, Scroll)), last=2)
+    observe = page.observe
+
+    def on_the_list():
+        obs = observe()
+        obs.state["os"]["pointer"] = "app.two"
+        return obs
+
+    page.observe = on_the_list
+    actions = page.do(model(page, codec), 5)
+    assert actions[0] == Hover((273, 306)) and [type(action) for action in actions[1:3]] == [Scroll, Scroll] and actions[3:] == [FINISH, WAIT]
 
 
 def test_it_takes_the_last_way_all_the_time_if_it_began_with_it(codec):
