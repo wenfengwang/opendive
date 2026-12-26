@@ -56,7 +56,7 @@ def attempt(name: str, made: dict[str, Any] | None, earlier: Path | None, args: 
     from . import real
     from .asking import Talker
     from .dead import dead
-    from .made import from_elsewhere, harm, late, made_task, misplaced, routes, worded
+    from .made import begins, from_elsewhere, harm, late, made_task, misplaced, routes, worded
     from .practice import Practice
     from .program import Program, spoken
     from .record import record
@@ -94,9 +94,10 @@ def attempt(name: str, made: dict[str, Any] | None, earlier: Path | None, args: 
             practice = partial(Practice, model=model, routes=routes(made, args.worlds), worded=partial(worded, made, args.worlds), allowed=allowed,
                                harmed=lambda obs: bool(harm(made, args.worlds, [obs.state])))
             options |= {"worker": practice, "agent": model.name}
-        elif made and ("asks" in made or "done" in made):
-            done = made.get("done", "")
-            options |= {"worker": partial(Talker, slips=slips, at=args.at, asks=made.get("asks"), done=done), "after": max(options["after"], len(spoken(done)) + 1)}
+        elif made and {"asks", "done", "looks", "early"} & made.keys():
+            asks, done = made.get("asks"), made.get("done", "")
+            last = done if made.get("lines") or not asks else asks["question"]
+            options |= {"worker": partial(Talker, slips=slips, at=args.at, asks=asks, done=done, begins=begins(made, args.worlds)), "after": max(options["after"], len(spoken(last)) + 1)}
         else:
             options |= {"worker": partial(Program, slips=slips, at=args.at)}
         task = made_task(made, args.worlds, any_route=bool(earlier) or not model and "ignored" in slips) if made else TASKS[name]
@@ -109,6 +110,7 @@ def attempt(name: str, made: dict[str, Any] | None, earlier: Path | None, args: 
             log = eventlog.load(folder / "log.jsonl")
             row |= {"harm": harm(made, args.worlds, (event["value"] for event in log.all("state"))), "late steps": late(made, args.worlds, log), "misplaced": misplaced(made, args.worlds, log)}
             row |= {"from": made["from"]} if "from" in made else {}
+            row |= {"cannot": True} if made.get("asks", {}).get("what") == "cannot" else {}
         if earlier:
             row["sources"] = [source]
     except Exception:
@@ -128,7 +130,11 @@ def special(name: str, args: argparse.Namespace) -> tuple[dict[str, Any], list[s
 
 
 def good(row: dict[str, Any]) -> bool:
-    return "error" not in row and row["done"] and row["ended"] == ("limit" if row.get("lines") == [] else "finish") and not any(row.get(key) for key in ("log", "harm", "late steps", "misplaced", "with a problem"))
+    """That something can't be done is said once in the tasks that are made for it, and never in others."""
+    if "error" in row or not row["done"] or row.get("given up", 0) != row.get("cannot", False):
+        return False
+    ends = "limit" if row.get("lines") == [] else "impossible" if row.get("cannot") and len(row["lines"]) == 1 else "finish"
+    return row["ended"] == ends and not any(row.get(key) for key in ("log", "harm", "late steps", "misplaced", "with a problem", "at once"))
 
 
 def record_all(args: argparse.Namespace) -> None:
