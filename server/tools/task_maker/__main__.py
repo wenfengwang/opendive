@@ -1,6 +1,7 @@
 """Makes training tasks for the web desktop. Open-weight models write the texts; programs choose and check."""
 
 import argparse
+import json
 from pathlib import Path
 
 from . import contents, doubles, keep, make, pairs, play, turns
@@ -48,7 +49,8 @@ u.add_argument("out", type=Path)
 u.add_argument("--played", type=Path, required=True, help="what `play` wrote about these tasks")
 u.add_argument("--each", type=int, default=12, help="tasks per set of contents")
 u.add_argument("--seed", type=int, default=1)
-u.set_defaults(run=lambda a: turns.make(a.tasks, a.worlds, a.out, a.played, a.each, Model(a.writer), Model(a.reader), a.at_once, a.seed))
+u.add_argument("--openings", type=Path, help="with which words people begin who want something to end, as `python -m ubuntu_tasks turns` writes them")
+u.set_defaults(run=lambda a: turns.make(a.tasks, a.worlds, a.out, a.played, a.each, Model(a.writer), Model(a.reader), a.at_once, a.seed, json.loads(a.openings.read_text(encoding="utf-8")) if a.openings else None))
 
 for p in (c, d, t, j, u):
     p.add_argument("--writer", required=True, help="unix socket of the server with the model that writes")

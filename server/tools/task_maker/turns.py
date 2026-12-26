@@ -40,6 +40,7 @@ FINAL = ("event_new", "photo_album", "chat_answer")
 MARGIN = 2
 AT_ONCE = 0.15
 LONGEST = 34
+STOP, EARLY = 0.5, 0.7
 # Words for something that is there already, which a new event is not.
 MOVES = {"en": r"\b(move|reschedule|rename|change|push)\b", "zh": "[改移挪推]到"}
 LAST = {"en": r"\blast\b", "zh": "最后"}
@@ -201,7 +202,15 @@ def parts(row: Row, line: Row) -> tuple[list[Row], list[Row]]:
     return [c for c in row["changes"] if c not in line["changes"]], [c for c in line["changes"] if c not in row["changes"]]
 
 
-def written(w: World, row: Row, line: Row, writer: Model, seed: int, tries: list[str]) -> str:
+def first_words(row: Row, line: Row, words: Row | None) -> str:
+    """How a line begins that takes something back. Half of them have the word stop in it, some another word that makes somebody stop, and the others are free."""
+    rng = random.Random(f"{row['id']} {line['kind']} begins")
+    how = rng.random()
+    some = [] if not words or line["kind"] == "add" else words[row["lang"]]["stop"] if how < STOP else words[row["lang"]]["off"] if how < EARLY else []
+    return rng.choice(some) if some else ""
+
+
+def written(w: World, row: Row, line: Row, writer: Model, seed: int, tries: list[str], first: str = "") -> str:
     rng, kind = random.Random(f"{row['id']} {line['kind']} {seed}"), line["kind"]
     gone, come = parts(row, line)
     known_numbers = [row["request"], far(w, row, line), *(note(w, c, True) for c in [*gone, *come]), str(len(row["changes"])), *(spoken.time(c["args"][k][:3] + "00", w.lang) for c in [*gone, *come] for k in ("start", "end") if c["args"].get(k))]
@@ -213,13 +222,16 @@ def written(w: World, row: Row, line: Row, writer: Model, seed: int, tries: list
     undone = [i for i in lasting(row, line["done"]) if row["changes"][i] in gone]
     how = "_stays" if line.get("stays") else "_back" if undone and kind != "correct" else ""
     what = say["after"][kind + how].format(old=notes(gone), new=notes(come), me=w.people["me"]["name"])
-    styles = say["styles_after"] + (say["styles_wrong"] if kind != "add" else [])
+    styles = [s for s in say["styles_after"] + (say["styles_wrong"] if kind != "add" else []) if not first or not s.startswith(("starting", "先"))]
     prompt = say["line"].format(
         me=w.people["me"]["name"], job=w.about["life"]["job"], today=spoken.date(w.today.isoformat(), w.lang), request=row["request"], far=far(w, row, line), what=what, style=rng.choice(styles),
-        rules="".join(["\n" + say["exact"].format(words=" / ".join(words)) if words else "", "\n" + say["again"].format(why="; ".join(tries)) if tries else ""]))
+        rules="".join(["\n" + say["first"].format(words=first) if first else "", "\n" + say["exact"].format(words=" / ".join(words)) if words else "", "\n" + say["again"].format(why="; ".join(tries)) if tries else ""]))
     said = plain(w, writer.ask(say["write"], prompt, record(request=text(300, 1)), temperature=0.9, seed=rng.randrange(2**31), tokens=300)["request"].strip())
     if len(tok(said).split()) > (LONGEST if w.lang == "en" else 2 * LONGEST):
         raise Bad(f"{said!r}: " + say["too_long"])
+    bare = lambda x: re.sub(r"\W+", "", x).casefold()
+    if first and not bare(said).startswith(bare(first)):
+        raise Bad(f"{said!r}: " + say["not_first"].format(words=first))
     if unknown := spoken.numbers(said, w.lang) - spoken.numbers(" . ".join(known_numbers), w.lang):
         raise Bad(f"{said!r}: " + say["unknown"].format(numbers=" / ".join(unknown)))
     if kind == "cancel" and len(row["changes"]) > 1 and re.search(LAST[w.lang], said, re.I):
@@ -271,11 +283,12 @@ def finished(w: World, row: Row, line: Row, said: str) -> Row | None:
     return row | {"id": f"{row['id']}-{line['kind']}", "apps": sorted(apps), "kinds": sorted({*row["kinds"], *kinds(line["goal"])}), "lines": [{"text": said, **kept, "changes": changes}]}
 
 
-def finish(w: World, start: Facts, row: Row, line: Row, writer: Model, reader: Model) -> tuple[Row | None, list[str]]:
+def finish(w: World, start: Facts, row: Row, line: Row, writer: Model, reader: Model, words: Row | None = None) -> tuple[Row | None, list[str]]:
     tries: list[str] = []
+    first = first_words(row, line, words)
     for seed in range(TRIES):
         try:
-            said = written(w, row, line, writer, seed, tries)
+            said = written(w, row, line, writer, seed, tries, first)
             why = heard(w, start, row, line, said, reader)
         except (Bad, Unfinished) as problem:
             tries.append(str(problem) or "cut off")
@@ -302,7 +315,7 @@ def pick(w: World, rows: list[Row], runs: dict[str, Row], count: int, seed: int)
     return out
 
 
-def make(tasks: Path, worlds: Path, out: Path, played: Path, each: int, writer: Model, reader: Model, at_once: int, seed: int) -> None:
+def make(tasks: Path, worlds: Path, out: Path, played: Path, each: int, writer: Model, reader: Model, at_once: int, seed: int, words: Row | None = None) -> None:
     read = lambda p: [json.loads(line) for line in p.read_text(encoding="utf-8").splitlines()]
     runs, sets = {r["id"]: r for r in read(played)}, {}
     for row in read(tasks):
@@ -314,7 +327,7 @@ def make(tasks: Path, worlds: Path, out: Path, played: Path, each: int, writer: 
             with suppress(Unfinished):
                 understood(w, "", reader)
             picked = pick(w, rows, runs, each, seed)
-            for (row, line), (task, tries) in zip(picked, pool.map(lambda x: finish(w, start, *x, writer, reader), picked)):
+            for (row, line), (task, tries) in zip(picked, pool.map(lambda x: finish(w, start, *x, writer, reader, words), picked)):
                 (f if task else g).write(json.dumps(task or row | {"lines": [line], "tries": tries}, ensure_ascii=False) + "\n")
                 count[line["kind"] if task else "not understood"] += 1
     print(dict(count))

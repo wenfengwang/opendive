@@ -308,6 +308,20 @@ def test_a_refused_line_is_written_again_with_the_reason(world):
     assert done["lines"] == [{"text": LATER[world.lang], "kind": "drop", "when": {"acts": 0, "done": []}, "goal": line["goal"], "changes": line["changes"]}]
 
 
+def test_half_of_the_lines_that_take_something_back_begin_with_the_word_stop(world):
+    words = {world.lang: {"stop": ["Stop it", "停一下"], "off": ["Never mind", "算了"]}}
+    begins = [turns.first_words({"id": str(n), "lang": world.lang}, {"kind": "drop"}, words) for n in range(400)]
+    assert 160 < sum(b in ("Stop it", "停一下") for b in begins) < 240 and 90 < begins.count("") < 150
+    assert not any(turns.first_words({"id": str(n), "lang": world.lang}, {"kind": "add"}, words) for n in range(9)) and not turns.first_words({"id": "1"}, {"kind": "drop"}, None)
+    row = task(world, MUTE, LIGHT) | {"request": "x", "id": "a"}
+    line = say(world, row, "cancel")
+    writer = Fake({"request": "Stop it, all of that"}, {"request": "Forget all of that"})
+    if world.lang == "en":
+        assert turns.written(world, row, line, writer, 0, [], "Stop it") == "Stop it, all of that" and "The first words are “Stop it”" in writer.asked[0]
+        with pytest.raises(Bad):
+            turns.written(world, row, line, writer, 0, [], "Stop it")
+
+
 @pytest.mark.parametrize("kind, new, bad", [
     ("correct", ("setting", {"name": "volume", "value": "20"}), {"en": "Sorry, make it thirty percent", "zh": "不对，是百分之三十"}),
     ("switch", ("event_new", {"title": "Lunch", "date": "2026-12-20", "start": "12:00", "end": "13:00"}), {"en": "Forget that, move Lunch to Sunday, from twelve to one PM", "zh": "算了，把Lunch改到周日中午十二点到下午一点"}),
