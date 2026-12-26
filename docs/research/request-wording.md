@@ -32,7 +32,7 @@ People wrote a goal for every recorded task of AgentNet. Many goals read like a 
 1. **Goals that can be spoken stay as they are**, if the request is to be in English. The other goals are worded by Qwen3.6-35B-A3B. It sees the goal, what was typed, and up to four screens.
 2. **A program checks the wording.** The model has three tries. Numbers, dates, texts in quotation marks and names of the goal have to be there, and no other names. Details of private people, long texts to type, and strings that have to be spelled out are refused. So are goals that the writer itself calls unclear.
 3. **The same model says in words what was done at each step.** It sees a close-up of every place that was clicked, and the last screen. Each answer carries the number of its step ([why](#steps-that-were-described-wrongly)).
-4. **A second model, Gemma 4 12B, compares goal, steps and request part by part.** What is missing, different or added? What was done or typed that nobody could know from the request? It isn't told who wrote the request.
+4. **A second model, Gemma 4 12B, compares goal, steps and request part by part.** What is missing, different or added? What was done or typed that nobody could know from the request? It isn't told who wrote the request. **It never sees the pictures.** Our server for Gemma only takes text, so it knows the recording from what Qwen wrote about it. All checks with pictures on this page are Qwen's, the model that also words the requests.
 5. **It then translates a Mandarin request back into English without seeing the goal**, and only then compares the two. When it saw both at once, it overlooked wrong names for functions. A program also lists the words of the goal that are gone, and the model says for each whether something is lost.
 6. **Both models look at every objection once more, alone.** It only falls if both call it unfounded. If the objection is about a name, and the name really isn't in the request, it never falls.
 7. **If objections stand, the first model gets them and words the request once more.** Then no objection may fall, because with every try it gets easier for a mistake to slip through.
@@ -88,7 +88,37 @@ So some of the goals in the table at the top were probably left out for somethin
 
 - **Asking for what the goal leaves out.** 433 goals were worded so that they also ask for what was done and not said. 32 passed every check, but the close-ups are not good enough to say what was done: a selection became "move K to the right of B", and a shortcut became "type AltT".
 - **A third wording.** It brought 30 of 1,058 tasks into the training list and none of 33 later, so the command stops after the second.
+- **Finding out from the pictures what was wanted.** We tried this for the recordings whose old request doesn't fit. Qwen didn't see the goal or the old request, only the pictures and its own descriptions of the steps. It had to say what the person was after, and to word that ([results](#requests-from-the-pictures-alone)).
 - **One model as its own judge.** Gemma's objections alone were right in 5 of 24 cases when Qwen disagreed, so neither of them decides alone.
+
+## Requests from the pictures alone
+
+Claude read these requests next to the pictures of the recordings, not only next to the steps.
+
+| Recordings | Tried | Got a request | Read | Don't fit |
+| --- | ---: | ---: | ---: | ---: |
+| Old request doesn't fit, first try | 100 | 50 | 13 | at least 5 |
+| Old request doesn't fit, another 100 with more checks, stopped early | 57 | 22 | 22 | 4 |
+| Somebody took a wrong turn and came back | 66 | 17 | 17 | 2 |
+
+**We stopped the first two, and none of their requests is used.** At this rate at most 280 of the 715 recordings without wrong clicks would have come back. That is too little for the work, because every batch has to be read next to its pictures.
+
+**What went wrong:**
+
+- **The description of a step was wrong.** An icon was aligned to the right and then to the top. The description said "right" twice, so the request only asked for the right.
+- **The description left something out.** It didn't say which add-on was selected when Disable was clicked. So the request didn't name it.
+- **It had been so all along.** One request asked for a setting that nobody had changed.
+- **The request wasn't exact.** It didn't say which file it was about, or it said "invert" where the recording used Value Invert.
+
+Most checks read the same descriptions, so they agreed. For the 17 requests we added one that doesn't:
+
+1. Qwen looks at every step again, without any description, and says what is different after it.
+2. It says for each part of the request which step brought it about, and for each change whether the request asks for exactly this.
+3. It looks at the pictures of each doubtful step five times. One vote against the request is enough to leave it out.
+
+This found both wrong requests. It also objected to one of the 15 good ones, because a value had been set wrongly first and then corrected. We chose the limit of one vote after we had seen the votes, and only tried it on these 17.
+
+**8 of the 66 recordings are used.** One of the two wrong requests was replaced by a shorter one that Qwen had written earlier, and the other one was dropped. Of the rest, 2 had another wrong click, and 6 do the same as a task of OSWorld.
 
 ## Saying them
 
