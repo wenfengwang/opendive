@@ -41,6 +41,16 @@ The model always writes its first choice. For letting it practice, `Engine(servi
 
 A trained model is quite sure of what it does, so a low temperature changes little. In 40 recorded tasks, a temperature of 1 changes 9% of the seconds and 68% of the tasks. With 0.7, and only the most likely 80% instead of 95%, it is 4% and 42%.
 
+Keeping the first choice for points is enough for practice in which a program takes over after a mistake. **Reinforcement learning will have to draw the first two digits of a point as well.** Otherwise a task that begins with a click in the wrong place almost never goes right. We drew the first action of 244 desktop tasks 24 times each, all of them tasks that have to begin with a click:
+
+| Digits of a point | First choice right, 162 tasks: share of draws that are right too | First choice wrong, 82 tasks: right at least once in 8 draws |
+|---|---|---|
+| All first choice, as now | 86% | 4% |
+| The first two drawn, the last one first choice | 67% | 41% |
+| All drawn | 64% | 35% |
+
+The last column is calculated from the share of right draws in each task.
+
 ## What it does
 
 - **Only what is new goes through the model.** Everything before stays in GPU memory for the whole session.
