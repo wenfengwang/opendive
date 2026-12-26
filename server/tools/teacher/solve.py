@@ -34,6 +34,8 @@ LOOK_SECONDS = 0.05
 WAIT_SECONDS = 2.0
 WAKE_SECONDS = 0.1
 AWAY_SECONDS = 3600.0
+# The file manager shows a notification with a button to undo the last step for less than this.
+NOTICE_SECONDS = 8.0
 TRIES = 3
 # What the teacher gets wrong if nobody tells it, by the function that a task is about.
 HINTS = {
@@ -79,6 +81,9 @@ class OnPages:
     def looked(self) -> dict[str, Any]:
         return {}
 
+    def later(self) -> bool:
+        return False
+
     def end(self, obs: Obs) -> dict[str, Any]:
         return {"done": self.task.done(obs)}
 
@@ -109,6 +114,10 @@ class OnUbuntu:
         """What else is to be known about the step that has just been made."""
         return {}
 
+    def later(self) -> bool:
+        """Whether time has passed since the last step, so that the screen may look different by now."""
+        return False
+
     def end(self, obs: Obs) -> dict[str, Any]:
         return judge(self.started, self.folder)
 
@@ -135,6 +144,13 @@ class InParts(OnUbuntu):
         now = desk.inside(self.started.desktop, "look", copy=[], **self.started.also)
         self.finished.append(self.progress.counts(now)[: self.part + 1])
         return {"finished": self.finished[-1]}
+
+    def later(self) -> bool:
+        """If the user waits until everything is done to say more, the notification about the last step is gone by then."""
+        if not any(cut.over and cut.ends == len(self.finished) - 1 for cut in self.cuts):
+            return False
+        time.sleep(NOTICE_SECONDS)
+        return True
 
     @property
     def enough(self) -> bool:
@@ -280,6 +296,8 @@ def solve(task: OnPages | OnUbuntu, teacher: Teacher, folder: Path, limit: int, 
                 kind = "limit"
                 break
             talk.took(answer, said)
+            if task.later():
+                screen, obs = settled(desktop, task.cursor)
         Image.fromarray(desktop.screen().pixels).save(folder / "end.png", compress_level=1)
         ended = task.end(desktop.end("finished" if kind == "finish" else "limit"))
     return {"task": task.id, "teacher": teacher.name, **ended, "ended": kind, "actions": taken, "answers": step, "tokens": tokens,

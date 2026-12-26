@@ -141,3 +141,31 @@ def test_a_teacher_hears_in_the_middle_of_its_work_that_the_user_wants_something
     todo, begins = real.in_parts(real.moves(tmp_path / "solved/1", row["request"], "files"), solved["cuts"])
     again = real.record(row, tmp_path, tmp_path / "again", clips, codec, 1, worker=partial(real.Again, moves=todo, begins=begins), agent="a teacher", after=3)
     assert good(again) and (again["lines"], again["harm"], again["misplaced"], again["log"]) == ([row["request"], row["lines"][0]["text"]], [], [], [])
+
+
+@pytest.mark.container
+def test_a_teacher_hears_what_is_said_after_the_work_once_the_notification_is_gone(tmp_path):
+    documents = tmp_path / "en001/home/Documents"
+    documents.mkdir(parents=True)
+    (documents / "notes.txt").write_text("notes")
+    (tmp_path / "en001/files.json").write_text(json.dumps({"files": {"Documents/notes.txt": {"kind": "txt"}}}))
+    changes = [{"function": "view.move-to-trash", "place": {"kind": "file", "path": "Documents/notes.txt"}, "value": None}]
+    row = {
+        "id": "one", "app": "files", "lang": "en", "contents": "en001", "functions": ["view.move-to-trash"], "start": {"folder": "Documents", "chosen": "Documents/notes.txt"},
+        "request": "Throw away the notes.", "changes": changes, "goal": {"ways": [home.after_all({"files": {"Documents/notes.txt": {"kind": "txt"}}}, changes)]},
+        "lines": [{"kind": "cancel", "text": "No, I still need them.", "when": {"done": 1, "into": False}, "undo": [0], "changes": [], "goal": {"ways": [{}]}}],
+    }
+    keys = iter(["delete", "ctrl+z", None])
+
+    class Teacher:
+        name = "a teacher"
+
+        def ask(self, talk, seed):
+            key = next(keys)
+            name, args = ("finish", {"say": "Done."}) if key is None else ("press", {"keys": key})
+            return ask.Answer({"role": "assistant", "content": "", "tool_calls": [{"id": "1", "type": "function", "function": {"name": name, "arguments": json.dumps(args)}}]}, name, args, "", 1, 10, 0.1, False)
+
+    solved = solve.solve_in_parts(row, tmp_path, Teacher(), tmp_path / "solved", limit=10, seed=1)
+    assert (solved["done"], solved["harm"], solved["ended"], solved["cuts"]) == (True, [], "finish", [{"begins": 1, "ends": 1, "over": True}])
+    log = eventlog.load(tmp_path / "solved/1/log.jsonl")
+    assert log.all("model.step")[1]["t"] - log.all("action.result")[0]["t"] > solve.NOTICE_SECONDS

@@ -354,10 +354,15 @@ class Again(Program):
         line, is_open = self.line, self.open
         if self.listen():
             if self.left or any(move.part < line for move in self.todo):
-                return Reply(action=STUCK)
+                return self.give_up()
             if is_open:
                 self.notes[self.unit] = {"learn": False}
         return self.next() if self.free() else Reply()
+
+    def give_up(self) -> Reply:
+        """Whatever the user would still say, nobody will use this run."""
+        self.session.over.set()
+        return Reply(action=STUCK)
 
     def take_in(self, heard: int) -> None:
         super().take_in(heard)
@@ -434,7 +439,7 @@ class Again(Program):
             self.waits -= 1
             return Reply()
         if self.alive():
-            return Reply(action=STUCK)
+            return self.give_up()
         if not self.left:
             self.let_speak()
             if self.todo[0].part >= self.line:
@@ -444,7 +449,7 @@ class Again(Program):
             left_out = self.ahead() if self.back() else None
             if left_out is None:
                 self.missed += 1
-                return Reply(action=STUCK) if self.missed == PATIENCE else Reply()
+                return self.give_up() if self.missed == PATIENCE else Reply()
             self.missed = 0
             del self.todo[:left_out]
             if self.todo[0].action == FINISH and not self.quiet():

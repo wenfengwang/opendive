@@ -1,6 +1,7 @@
 import json
 import math
 import random
+import threading
 import time
 from types import SimpleNamespace
 
@@ -53,7 +54,7 @@ class Desk:
 
     def __init__(self, *screens, slow=()):
         self.screens, self.slow, self.at, self.coming, self.looks = screens, slow, 0, [], 0
-        self.task, self.voice, self.desktop = SimpleNamespace(), SimpleNamespace(zero=0), self
+        self.task, self.voice, self.desktop, self.over = SimpleNamespace(), SimpleNamespace(zero=0), self, threading.Event()
         self.user = SimpleNamespace(heard=lambda until: 1, complete=lambda until: 1, last=lambda: (1, 0.0), words=lambda until: 0, clips=None)
 
     def screen(self):
@@ -89,7 +90,7 @@ def test_an_action_waits_until_the_screen_looks_as_it_did_for_the_other_model(co
 def test_it_gives_up_if_the_screen_never_looks_like_that_again(codec, monkeypatch):
     monkeypatch.setattr(real, "PATIENCE", 3)
     desk = Desk(screen(1), screen(9))
-    assert desk.play(again(desk, codec, (ONE, screen(1)), (TWO, screen(2)), (FINISH, screen(3))), 6) == [ONE, WAIT, WAIT, STUCK, WAIT, WAIT]
+    assert desk.play(again(desk, codec, (ONE, screen(1)), (TWO, screen(2)), (FINISH, screen(3))), 6) == [ONE, WAIT, WAIT, STUCK, WAIT, WAIT] and desk.over.is_set()
 
 
 def test_if_nothing_is_to_be_done_it_says_so_after_a_second_of_silence(codec):
