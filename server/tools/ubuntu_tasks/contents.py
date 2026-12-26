@@ -17,7 +17,7 @@ LANGUAGES = {"en": "English", "zh": "Chinese (Simplified)"}
 SHEETS = ("sheet_long", "sheet_short")
 TRIES = 4
 # What a model writes when it has lost its way in the form: pieces of the form, or numbers without end.
-LOST = re.compile(r"[\[\]{}<>|]|(?:\b\d+ ){6}")
+LOST = re.compile(r"[\[\]{}<>|]|(?:\b\d+ ){6}|\brows?\s*:", re.IGNORECASE)
 
 # Words of the form that it puts above a column by mistake.
 FORM_WORDS = re.compile(r"((data|number of) )?(rows?|columns?|headings?|entries|cells|values?|tab)\b(?! (of|in|per|for)\b).*", re.IGNORECASE)

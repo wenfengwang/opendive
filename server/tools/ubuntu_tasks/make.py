@@ -21,7 +21,7 @@ from task_maker.model import Model, Unfinished, listed, record, text
 from . import home as files
 from . import switches
 from .compare import differences, norm, settled
-from .contents import FORM_WORDS, LANGUAGES
+from .contents import FORM_WORDS, LANGUAGES, LOST
 from .desk import Office, Window
 from .files import letter
 from .formulas import FORMULAS, OVER, relatives
@@ -369,7 +369,7 @@ class Picker:
                     t["below"].insert(0, t["rows"].pop())
         self.places: dict[str, list[Row]] = {}
         self.before: dict[str, Row] = {}
-        odd = lambda file: {t["name"] for t in file.get("tabs", ()) if "source" not in file and any(FORM_WORDS.fullmatch(str(h)) for h in t["headings"])}
+        odd = lambda file: {t["name"] for t in file.get("tabs", ()) if "source" not in file and (any(FORM_WORDS.fullmatch(str(h)) for h in t["headings"]) or any(LOST.search(str(v)) for row in [t["headings"], *t["rows"]] for v in row))}
         # Nobody who speaks English says a Chinese heading.
         said = lambda p: self.known["lang"] == "zh" or not chinese(p["says"])
         for path, file in self.known["files"].items():
@@ -1476,6 +1476,8 @@ def slip(task: Row, known: Row, said: str) -> str:
         return f"the name of the file is cut off at its end, and “{part}” is no word"
     if re.search(r"语气|口语|随口|\bcasual|\btone\b", said):
         return "it says how it is meant to sound"
+    if re.search(r"标题栏|\btitle bar\b", said, re.IGNORECASE):
+        return "the bar at the top of the window is called that, and not a title in the document or on a slide"
     codes = [c["value"] for c in task["changes"] if c["function"] == "type as it is"]
     if any(norm(v["said"]) not in norm(said) for v in codes):
         return f"these words are missing: {', '.join(v['said'] for v in codes)}"

@@ -562,7 +562,7 @@ def test_slips_that_the_reading_model_lets_pass_are_refused():
     table = {"app": "swriter", "goal": {"file": "a.docx"}, "changes": [{"function": "InsertTable", "place": {"kind": "paragraph", "says": "paragraph 1", "at": [{}]}}, {"function": "MergeCells", "place": {"kind": "cells", "says": "the first two cells of row 4 of the table in the document", "at": [{}]}}]}
     assert "two tables" in make.slip(table, known, "put a small table after the first paragraph and merge the first two cells of row four of that table")
     assert not make.slip(table, known, "put a small table after the first paragraph, and merge monday and tuesday in the schedule")
-    assert make.slip(text, known, "make it bold, in a casual tone")
+    assert make.slip(text, known, "make it bold, in a casual tone") and "the bar at the top" in make.slip(text, known, "make the title bar bold")
     assert "out loud" in make.slip(text, known, "make GGTTACCTTGTTACGACTT bold") and "out loud" in make.slip(text, known, "在 1.08E-3 那一页把这一列加粗")
     named = lambda name: {"lang": "en", "files": {f"Documents/{'a long name ' * 5}.xlsx": {"tabs": [{"name": name}]}, "Documents/short.docx": {}}}
     assert "is open" in make.slip(text, named("Active"), "in the active tab, make it bold") and not make.slip(text, named("Fees"), "in the active tab, make it bold") and not make.slip(text, named("Active"), "in the tab called Active, make it bold")
@@ -955,11 +955,21 @@ def test_the_first_words_of_a_line_and_the_word_stop_are_there_or_not():
     more = lambda said, lang="en", kind="switch": unsaid(said, lang, kind, early=None, undo=())
     assert more("Rename the budget to plans") and more("把预算改名为计划", "zh") and not more("Rename the budget to plans instead") and not more("把预算改名为计划吧，刚才那个不用了", "zh") and not more("Rename the budget to plans", kind="correct")
     assert more("Never mind, large text is fine", kind="cancel") and more("算了，字大一点挺好", "zh", "cancel") and not more("Never mind the large text", kind="cancel")
+    none = lambda said, lang="en": unsaid(said, lang, "cancel", early=None)
+    assert none("The large text, please") and none("别改", "zh") and not any(none(x) for x in ("undo that", "never mind")) and not none("就停", "zh") and not none("刚才加的删掉吧", "zh")
+    assert "asks for" in none("Cancel that, I meant the first empty cell") and "asks for" in none("停一下，把字体恢复，然后加粗", "zh") and "twice" in none("撤回撤销", "zh")
+    assert more("Hold on, the first one is right, make the second one bold too", kind="correct") and more("别动，刚才那个是对的，第二个也加粗", "zh", "correct") and not more("No, that is not right, I meant the second one", kind="correct")
     was = lambda said, option: turns.unsaid(said, "en", {"kind": "drop", "how": "back", "off": [0], "undo": [0], "when": {"done": 1, "into": False}, "back": [{"function": "Appearance: Style", "value": option}]}, "", None, None, [], "")
     assert was("set it back to normal", "Dark") and not was("set it back to normal", "Light") and not was("undo that", "Dark")
     assert unsaid("Forget it, let's start over", early=True) and unsaid("Never mind, just do it all again", early=True) and unsaid("算了，重新来", "zh", early=True) and not unsaid("好，就这样", "zh", "nothing", how="yes")
     assert turns.far_from(12, 18) and not turns.far_from(14, 40) and not turns.far_from(18, 20) and turns.far_from("2 cm", "4 cm") and not turns.far_from("old list", "old list two")
     assert turns.far_from({"type": "bar", "title": "a", "typed": []}, {"type": "line", "title": "a", "typed": ["x"]}) and not turns.far_from({"type": "bar", "title": "a"}, {"type": "line", "title": "b"})
+
+
+def test_nobody_says_the_same_words_again():
+    before = "In the budget file, make the first row bold and blue” A little later the same person said: “Stop, move it to the second row instead."
+    assert "said before" in turns.repeated("No. Move it to the second row instead. And make it green.", before) and "said before" in turns.repeated("停一下，把第三行恢复成原来的样子", "把第三行恢复成原来的样子，再加粗")
+    assert not turns.repeated("In the budget file, leave the first row alone", before) and not turns.repeated("Stop, the third row", before) and not turns.repeated("停一下，第三行", "停一下，把第三行加粗")
 
 
 def test_a_line_is_written_until_its_words_and_its_meaning_are_right(person):
@@ -969,12 +979,11 @@ def test_a_line_is_written_until_its_words_and_its_meaning_are_right(person):
     words = {"stop": ["Stop it", "快停下"], "off": ["Never mind", "算了"], "more": []}
     words, rest = ({k: v[:1] for k, v in words.items()}, ", put it back the way it was") if p.known["lang"] == "en" else ({k: v[1:] for k, v in words.items()}, "，全都改回原样吧")
     seed = next(n for n in range(99) if turns.opening("cancel", "back", p.known["lang"], words, random.Random(n)) == (words["off"][0], False))
-    writer = Says({"request": words["stop"][0] + rest}, {"request": words["off"][0]}, {"request": words["off"][0] + rest}, held)
-    understood = {"sounds": "clear", "means": "all off", "new": []}
     first = next(n for n, u in enumerate(turns.units(task), 1) if u[0] in line["undo"])
-    reader = Says(understood, held | {f"thing_{first}": "stays"}, understood, held)
+    writer = Says({"request": words["stop"][0] + rest}, {"request": words["off"][0]}, held | {f"thing_{first}": "stays"}, {"request": words["off"][0] + rest}, held)
+    reader = Says({"sounds": "clear", "means": "all off", "new": []}, held)
     assert turns.say(task, line, p, writer, reader, words, random.Random(seed)) == {"text": words["off"][0] + rest, "tries": 3, "opening": words["off"][0]}
-    assert "the first request" in writer.asked[0] and words["off"][0] in writer.asked[0] and "the first words are not" in writer.asked[1] and "what becomes of this" in writer.asked[2]
+    assert "the first request" in writer.asked[0] and words["off"][0] in writer.asked[0] and "the first words are not" in writer.asked[1] and "what becomes of this" in writer.asked[3]
 
 
 def test_a_formula_counts_by_what_it_gives():

@@ -63,6 +63,13 @@ KEEP = {"en": r"\b(don't|do not|no need to|never)\b[^.,;]{0,12}\b(restore|undo|r
 OFF = {"en": r"\b(stop|no|not|wait|hold|never|sorry|actually|cancel|forget|scratch|\w+n't|leave|skip|drop|instead|undo|revert|restore|back|rather|wrong|mistaken?|meant|changed my mind|ignore)\b", "zh": r"[停不错撤]|(?<![特分性类级区])别|算了|取消|恢复|还原|[改变]回|而是|作废|慢着|打住"}
 FINE = {"en": r"\b(is|are|looks?) (just )?(fine|good|okay|ok|perfect|great)\b", "zh": r"[挺很]好|就好|没问题|可以了"}
 USUAL = {"en": r"\b(normal|default|usual|standard)\b", "zh": "正常|默认|平常|标准"}
+# What tells that nothing is wanted any more, and what asks for something all the same.
+NONE = {"en": r"\b(stop|cancel|never ?mind|forget|scratch|skip|undo|revert|restore|back|remove|drop|nothing|leave|no need|no longer|\w+n't|not|off|out|delete|wrong)\b", "zh": r"停|取消|算了|不用|不要|不必|不想|撤[回销掉了]|恢复|还原|删|去掉|作废|别[弄做搞动解管]|[改放变退移挪]回|错"}
+WISH = {"en": r"\b(meant|should have|instead|rather)\b", "zh": r"[改换变]成|改为|而是|往[上下]|然后|再把|接着"}
+# What sounds as if the first one had been right, and what tells that it was wrong where the right one is somewhere else.
+RIGHT = {"en": r"(?<!not )\b(is|was) (right|correct)\b", "zh": r"(?<!不)是对的|(?<!不)没错"}
+WRONG = {"en": r"\b(mean|meant|instead|not|wrong|rather|should|mistake\w*|actually|sorry|\w+n't|misspoke|no|mixed|supposed|move|moved)\b", "zh": r"不是|不对|错|而是|应该|[改换]成|不要|别|才是|[改换][到为]|本来|其实|要的是|说的是|[是指]的|[移挪]|不算"}
+TAKEN_TWICE = r"(撤回|撤销|取消|恢复){2}"
 LONGEST = {"en": 34, "zh": 60}
 # Whoever wants something else instead has more to say.
 MORE = 1.3
@@ -509,6 +516,7 @@ def say(task: Row, line: Row, picker: Picker, writer: Model, reader: Model, word
     if any(c["file"] and known["files"][c["file"]].get("names") for c in old):
         rules.append(SAY["no_people"])
     what = TURN["what"][f"{kind}_{how}" if how else kind].format(old=of(line["off"]), new=notes(part) if part else "", about=rng.choice(TURN["about"]))
+    elsewhere = kind == "correct" and bool(line["undo"]) and spot(new[0]) != spot(old[line["off"][0]])
     style, problems, seen = rng.choice(TURN["styles"]), [], []
     for n in range(TRIES):
         again = [SAY["again"].format(why="; ".join(dict.fromkeys(p.split(" (understood")[0] for p in problems)))] if problems else []
@@ -516,7 +524,9 @@ def say(task: Row, line: Row, picker: Picker, writer: Model, reader: Model, word
         said = ask(writer, TURN["write"].format(language=LANGUAGES[lang]), prompt, record(request=text(300, 1)), 0.9, rng.randrange(1 << 30))["request"]
         said = re.sub("[“”\"]", "", said).strip()
         # A model that has something to mend often forgets with which words it had to begin.
-        if why := unsaid(said, lang, line, first if n < 2 else "", bool(first) if first or n < 3 else None, stop, typed, task["request"]) or next((w for c in new if (w := misplaced(c["place"], said, kind))), "") or once_more(task, part, said) or (read_out(said, [*old, *new]) and "it reads out the notes, and nobody speaks like that") or unspoken(known, contents, [w for w in (first, *map(str, typed)) if w], said) or (part and (unnamed(part, known, said) or slip(part | {"what": "a line"}, known, said) if kind != "correct" else "")) or heard(task, line, old, known, front, said, reader, picker) or (becomes(task, line, old, known, front, said, reader, writer) if kind != "nothing" else ""):
+        clear = lambda model: becomes(task, line, old, known, front, said, model) if kind != "nothing" else ""
+        # The model that is quicker to ask comes first.
+        if why := unsaid(said, lang, line, first if n < 2 else "", bool(first) if first or n < 3 else None, stop, typed, task["request"]) or repeated(said, task["request"]) or (elsewhere and not re.search(WRONG[lang], said, re.IGNORECASE) and "nothing tells that the first one was wrong and has to be taken back") or next((w for c in new if (w := misplaced(c["place"], said, kind))), "") or once_more(task, part, said) or (read_out(said, [*old, *new]) and "it reads out the notes, and nobody speaks like that") or unspoken(known, contents, [w for w in (first, *map(str, typed)) if w], said) or (part and (unnamed(part, known, said) or slip(part | {"what": "a line"}, known, said) if kind != "correct" else "")) or clear(writer) or heard(task, line, old, known, front, said, reader, picker) or clear(reader):
             problems.append(why)
             seen.append(f"{said} -> {why}")
             continue
@@ -569,6 +579,14 @@ def unsaid(said: str, lang: str, line: Row, first: str, early: bool | None, stop
         return "it sounds like one thing more, and nothing tells that something is off"
     if kind == "cancel" and re.search(FINE[lang], said, re.IGNORECASE):
         return "it sounds as if this were all right as it is"
+    if kind == "cancel" and not re.search(NONE[lang], said, re.IGNORECASE):
+        return "it does not say that nothing is wanted any more"
+    if kind == "cancel" and re.search(WISH[lang], said, re.IGNORECASE):
+        return "it asks for something, and nothing is wanted any more"
+    if kind in STOPPING and re.search(RIGHT[lang], said, re.IGNORECASE):
+        return "it says that something was right"
+    if re.search(TAKEN_TWICE, said):
+        return "it takes something back twice"
     if line["undo"] and re.search(KEEP[lang], said, re.IGNORECASE):
         return "it says that something is not to be put back"
     if any(c["value"] != switches.BY_ID["settings", c["function"]].default for c in line.get("back", ())) and re.search(USUAL[lang], said, re.IGNORECASE):
@@ -583,6 +601,14 @@ def unsaid(said: str, lang: str, line: Row, first: str, early: bool | None, stop
         return f"the word {'stop' if lang == 'en' else '停'} {'is missing' if stop else 'occurs'}"
     missing = [str(t) for t in typed if norm(str(t)) not in norm(said)]
     return f"these words are missing: {', '.join(missing)}" if missing else ""
+
+
+def repeated(said: str, before: str) -> str:
+    """Why nobody would say it who has been heard already, or nothing."""
+    long = lambda x: len(norm(x)) >= 8 if chinese(x) else len(x.split()) >= 5
+    parts = lambda words: {norm(x): x.strip() for x in re.split(r"[,.;!?，。；！？“”]", words) if long(x) and not re.match(r"\s*(in|on|under|from)\b", x, re.IGNORECASE)}
+    again = parts(said).keys() & parts(before).keys()
+    return f"these words have been said before: {parts(said)[min(again)]}" if again else ""
 
 
 def misplaced(place: Row, said: str, kind: str) -> str:
