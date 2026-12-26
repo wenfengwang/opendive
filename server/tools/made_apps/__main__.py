@@ -37,8 +37,8 @@ def write(args: argparse.Namespace) -> None:
 
     from .say import Saying
 
-    writer = Model(*args.model, args.at_once, priority=2)
-    does, says = Writing(writer, Model(*args.model, args.at_once, priority=3), args.icons, args.thinking), Saying(writer, Model(*args.reader, args.readers), args.at_once)
+    writer = Model(*args.model, args.at_once, args.priority)
+    does, says = Writing(writer, args.icons, args.thinking), Saying(writer, Model(*args.reader, args.readers), args.at_once)
     kinds = {name: (getattr(does, name), args.at_once) for name in ("write", "repair", "grow", "goals", "goals_repair")} | {"say": (says.say, args.at_once // 4)}
     work(args.root, {name: kind for name, kind in kinds.items() if name in (args.only or kinds)}, args.until_done)
 
@@ -81,7 +81,8 @@ def main() -> None:
     p.add_argument("--reader", nargs=2, required=True, metavar=("WHERE", "NAME"), help="another model, which checks the requests")
     p.add_argument("--readers", type=int, default=16, help="how many questions the reader gets at once")
     p.add_argument("--thinking", type=int, default=0, help="how many tokens the model may think about an application before it writes")
-    p.add_argument("--at-once", type=int, default=40)
+    p.add_argument("--at-once", type=int, default=40, help="how many questions the server gets at once, and how many applications are in the same step")
+    p.add_argument("--priority", type=int, default=0, help="for a server that others use too. Smaller goes first")
     p.add_argument("--until-done", action="store_true")
     p.set_defaults(run=write)
 

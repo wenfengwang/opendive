@@ -5,8 +5,12 @@ import http.client
 import json
 import socket
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
+from heapq import heappop, heappush
+from itertools import count
 from pathlib import Path
-from threading import BoundedSemaphore
+from threading import Condition
 from typing import Any
 from urllib.parse import urlparse
 
@@ -19,14 +23,37 @@ class Unfinished(Exception):
     pass
 
 
+class Gate:
+    """Lets only so many through at the same time, and those with the smallest number first. A server that has to put questions aside for lack of memory reads them all over again."""
+
+    def __init__(self, room: int):
+        self.room, self.line, self.count, self.change = room, [], count(), Condition()
+
+    @contextmanager
+    def turn(self, number: int) -> Iterator[None]:
+        ticket = (number, next(self.count))
+        with self.change:
+            heappush(self.line, ticket)
+            self.change.wait_for(lambda: self.room > 0 and self.line[0] == ticket)
+            heappop(self.line)
+            self.room -= 1
+            self.change.notify_all()
+        try:
+            yield
+        finally:
+            with self.change:
+                self.room += 1
+                self.change.notify_all()
+
+
 class Model:
     """`where` is the address of the server or the path of its unix socket, and `at_once` is how many questions wait for an answer at the same time.
 
-    `thinking` is off unless a question gives it a number of tokens.
+    `thinking` is off unless a question gives it a number of tokens. A question that is `later` waits until those before it have their answers.
     """
 
     def __init__(self, where: str, name: str, at_once: int, priority: int = 0, seconds: int = 1800):
-        self.where, self.name, self.room, self.priority, self.seconds = where, name, BoundedSemaphore(at_once), priority, seconds
+        self.where, self.name, self.gate, self.priority, self.seconds = where, name, Gate(at_once), priority, seconds
 
     def _connect(self) -> http.client.HTTPConnection:
         if self.where.startswith("http"):
@@ -38,10 +65,10 @@ class Model:
         connection.sock.connect(self.where)
         return connection
 
-    def ask(self, text: str, *, system: str = "", images: tuple[Path, ...] = (), schema: dict[str, Any] | None = None, temperature: float = 0.7, seed: int = 0, tokens: int = 4000, thinking: int = 0) -> Any:
+    def ask(self, text: str, *, system: str = "", images: tuple[Path, ...] = (), schema: dict[str, Any] | None = None, temperature: float = 0.7, seed: int = 0, tokens: int = 4000, thinking: int = 0, later: int = 0) -> Any:
         pictures = [{"type": "image_url", "image_url": {"url": "data:image/png;base64," + base64.b64encode(path.read_bytes()).decode()}} for path in images]
         body = {
-            "model": self.name, "priority": self.priority, "temperature": temperature, "top_p": 0.95, "seed": seed, "max_tokens": tokens + thinking,
+            "model": self.name, "priority": self.priority + later, "temperature": temperature, "top_p": 0.95, "seed": seed, "max_tokens": tokens + thinking,
             "messages": [*([{"role": "system", "content": system}] if system else []), {"role": "user", "content": [*pictures, {"type": "text", "text": text}] if pictures else text}],
             "chat_template_kwargs": {"enable_thinking": thinking > 0},
         }
@@ -51,7 +78,7 @@ class Model:
             body["response_format"] = {"type": "json_schema", "json_schema": {"name": "answer", "schema": schema}}
         for left in reversed(range(TRIES)):
             try:
-                with self.room:
+                with self.gate.turn(later):
                     connection = self._connect()
                     connection.request("POST", "/v1/chat/completions", json.dumps(body), {"Content-Type": "application/json"})
                     answer = connection.getresponse()

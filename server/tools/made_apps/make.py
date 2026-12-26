@@ -22,11 +22,10 @@ def start(number: int, purposes: list[str], seed: int, root: Path) -> None:
 
 
 class Writing:
-    """The steps that the model does with text alone."""
+    """The steps that the model does with text alone. What is nearly done comes first."""
 
-    def __init__(self, model: Model, drafts: Model, icons: Path, thinking: int):
-        """`drafts` is the same model, but its requests wait for all others, so that what has been begun is finished first."""
-        self.model, self.drafts, self.icons, self.thinking = model, drafts, icons, thinking
+    def __init__(self, model: Model, icons: Path, thinking: int):
+        self.model, self.icons, self.thinking = model, icons, thinking
 
     def names(self, row: Row) -> list[str]:
         return [*json.loads((self.icons / f"{row['icons']}.json").read_text(encoding="utf-8"))["icons"]]
@@ -35,7 +34,7 @@ class Writing:
         plan, problems = row["design"], []
         for attempt in range(3):
             try:
-                css, js = parts(self.drafts.ask(question(plan, self.names(plan), LINES), system=ASK["system"], temperature=0.7, seed=plan["seed"] + attempt + (100 if row.get("again") else 0), tokens=TOKENS, thinking=self.thinking))
+                css, js = parts(self.model.ask(question(plan, self.names(plan), LINES), system=ASK["system"], temperature=0.7, seed=plan["seed"] + attempt + (100 if row.get("again") else 0), tokens=TOKENS, thinking=self.thinking, later=3))
                 return {"css": css, "js": js, "next": "look", "repairs": 0, "judged": 0, "unfinished": problems}
             except (Unfinished, Unusable) as problem:
                 problems.append(str(problem))
@@ -45,7 +44,7 @@ class Writing:
         ask = fill(ASK["repair"], problems="\n".join(f"- {text}" for _, text in row["problems"]), css=row["css"], js=row["js"])
         for attempt in range(2):
             try:
-                answer = self.model.ask(ask, system=ASK["system"], temperature=0.3 + 0.4 * attempt, seed=row["repairs"] * 10 + attempt, tokens=9000)
+                answer = self.model.ask(ask, system=ASK["system"], temperature=0.3 + 0.4 * attempt, seed=row["repairs"] * 10 + attempt, tokens=9000, later=2)
             except Unfinished:
                 continue
             if edits(answer):
@@ -58,7 +57,7 @@ class Writing:
         ask = fill(ASK["grow"], purpose=f"is for this: {plan['purpose']}", js=row["js"], there=row["longest"], count=max(10, wanted(plan) - row["longest"]), language="Chinese" if plan["language"] == "zh" else "English")
         for attempt in range(2):
             try:
-                more = re.findall(r"```(?:js|javascript)\s*\n(.*?)```", self.model.ask(ask, system=ASK["system"], temperature=0.7, seed=attempt, tokens=9000), re.S)
+                more = re.findall(r"```(?:js|javascript)\s*\n(.*?)```", self.model.ask(ask, system=ASK["system"], temperature=0.7, seed=attempt, tokens=9000, later=2), re.S)
             except Unfinished:
                 continue
             if more and more[0].lstrip().startswith("state."):
@@ -70,7 +69,7 @@ class Writing:
         ask = fill(ASK["goals"], purpose=f"is for this: {plan['purpose']}", js=row["js"], map=row.get("map", ""), count=GOALS, language="Chinese" if plan["language"] == "zh" else "English", mix=ASK["mix"], ways=", also with " + ", ".join(plan["ways"]) if plan["ways"] else "")
         for attempt in range(3):
             try:
-                return {"goals": entries(self.model.ask(ask, system=ASK["system"], temperature=0.6, seed=attempt, tokens=9000), []), "next": "prove", "asked": 1}
+                return {"goals": entries(self.model.ask(ask, system=ASK["system"], temperature=0.6, seed=attempt, tokens=9000, later=1), []), "next": "prove", "asked": 1}
             except (Unfinished, Unusable):
                 continue
         return {"next": "dropped", "why": "no goals written"}
@@ -82,7 +81,7 @@ class Writing:
         ask = fill(ASK["goals_repair"], js=row["js"], map=row.get("map", ""), goals="\n".join(f"{goal['code']}," for goal, _ in bad), problems="\n".join(f"- {goal['id']}: {'; '.join(proof['problems'])}" for goal, proof in bad),
                    good=", ".join(goal["id"] for goal in good) or "none", count=max(MORE, GOALS - len(good)))
         try:
-            more = entries(self.model.ask(ask, system=ASK["system"], temperature=0.5, seed=row["asked"], tokens=9000), [goal["id"] for goal in good])
+            more = entries(self.model.ask(ask, system=ASK["system"], temperature=0.5, seed=row["asked"], tokens=9000, later=1), [goal["id"] for goal in good])
         except (Unfinished, Unusable):
             more = [goal for goal, _ in bad]
         return {"goals": good + more, "next": "prove", "asked": row["asked"] + 1}
