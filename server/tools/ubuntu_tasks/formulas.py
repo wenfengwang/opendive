@@ -186,7 +186,7 @@ def of_one(name: str) -> Any:
     """What can be made of one or two cells of every row."""
     def value(rng: random.Random, known: Row, file: Row, place: Place) -> Row | None:
         t = sheet_of(file, place)
-        first = [0] if 0 in t.get("heard", [0]) and all(isinstance(row[0], str) for row in t["rows"]) else []
+        first = [0] if 0 in t.get("heard", [0]) and all(isinstance(row[0], str) and re.search(r"[^\W\d_]", re.sub(r"(?i)\b[ap]m\b", "", row[0])) for row in t["rows"]) else []
         some = {
             "RANK": number_columns(t), "ROUND": [c for c in number_columns(t) if sum(row[c] != int(row[c]) for row in t["rows"]) > len(t["rows"]) / 2], "LEFT": first, "join": first and word_columns(t),
             "MONTH": (dates := [c for c in columns(t) if all(re.fullmatch(r"\d{4}-\d\d-\d\d", str(row[c])) for row in t["rows"])]), "YEAR": dates,
