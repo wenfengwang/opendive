@@ -75,6 +75,7 @@ How a model does with the last four shows what it can do in programs that it has
 - Programs also describe what they show through the accessibility service. Like `observe()`, that is for checkers only.
 - `observe().state` holds only the titles of the open windows. What was done is in the files, and [`osworld`](../osworld/README.md) shows one way to check them.
 - There is no systemd in the container, and nobody can become the administrator. What needs a system service, such as the menu for the network, does nothing. The volume can be changed, but the sound goes nowhere.
+- GIMP sizes itself by the whole machine: one thread for each processor, and half of all memory for pictures. Some filters then take more memory than a desktop may use, and GIMP is killed. So the image sets it to 4 threads and 1 GB.
 - One desktop with one application open holds up to 14 inotify instances, with which programs watch files. All desktops of an account share `fs.inotify.max_user_instances`, and Linux sets it to 128. With `sudo sysctl fs.inotify.max_user_instances=8192` hundreds fit. When none are left, a start fails and says so.
 
 ## Commands

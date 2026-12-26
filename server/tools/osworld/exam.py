@@ -40,7 +40,7 @@ class Exam:
         mounts = {task.copies.code: "/osworld", task.copies.files: "/files", Path(__file__).parent / "examiner.py": "/tools/examiner.py"}
         self._process = podman(
             "run", "--rm", "-i", "--pull", "never", "--log-driver", "none", f"--network=container:{desktop.name}", *alone, *LIMITS, "--tmpfs", "/tmp:rw,size=2g,mode=1777",
-            *(arg for here, there in mounts.items() for arg in ("-v", f"{here}:{there}:ro")), image(IMAGE),
+            *(arg for here, there in mounts.items() for arg in ("-v", f"{here}:{there}:ro")), "--workdir", "/osworld", image(IMAGE),
             "python3", "-I", "-c", "import sys; sys.path.insert(0, '/tools'); from examiner import main; main()",
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self._log, text=True)
         print(json.dumps([task.spec, desktop.app.size]), file=self._process.stdin, flush=True)
