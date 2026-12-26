@@ -116,6 +116,8 @@ The model takes about 20 GB, and each 1,000 positions that go through it at once
 
 **Two GPUs were 1.83 times as fast as one.** That was a run with nine views and 2,287 sessions of up to 7,100 positions. One GPU did 4,080 positions per second, two did 7,480, both without compiled layers. The program shares out the sequences of an update by how long each should take. With more GPUs, eight sessions are too few to share evenly, so raise `--sessions`. With recorded tasks of up to 37,700 positions, two GPUs did 6,400 positions per second with eight sessions in an update, and four did 10,900 with 16, again without compiled layers.
 
+**Eight GPUs did 34,000 positions per second,** with compiled layers. That was a run with 42,232 sessions of 6,900 positions on average, 32 in an update and `--positions 7500`. It took 2.4 hours and at most 82 GB on a GPU. The GPUs waited for new data 1% of the time.
+
 **Training the resampler too takes 2% longer and 1.7 GB more.** On one GPU, 25 updates of four recorded tasks each took 249 instead of 244 seconds, and at most 81.9 GB instead of 80.2. Four of the 120 tasks were longer than the context.
 
 **Updates wait in shared memory.** Each GPU has four processes that read sessions, and each of them keeps two updates ready in `/dev/shm`. With six GPUs and 24 sessions in an update, that is up to 12 GB for our longest list. With 16 processes for each GPU it would be about 40 GB. With eight GPUs and 32 sessions, 16 updates that we tried took up to 11 GB. PyTorch stops with a "Bus error" when the shared memory is full. Then give it more, or lower `--workers`.
