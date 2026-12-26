@@ -18,8 +18,9 @@ from desktops.episode import User
 from desktops.voice import RATE, SILENT, Clip, Voice, clip_id
 from PIL import Image
 from sd_server import eventlog
-from sd_server.native.format import Click, Codec, Hover, Press, Reply, Result, Settings, Status, TypeText
+from sd_server.native.format import Click, Codec, Hover, Press, Reply, Result, Settings, Status, TypeText, action_to_json
 from sd_server.native.session_file import StoredUnit, check, read_audio, write
+from sd_server.native.stream import Step
 from task_maker.make import FIRST_CONVERSATION, Picker
 from test_native_format import ByteTokenizer
 from test_task_maker import task as row_of
@@ -28,6 +29,7 @@ from test_task_maker import world  # noqa: F401
 from desktop_sessions import made, program, record, replay
 from desktop_sessions.convert import convert, further, needless
 from desktop_sessions.made import Line, Talk, turning
+from desktop_sessions.practice import Practice, rest
 from desktop_sessions.program import Program, beside, coming, spoken
 
 FINISH, STUCK, INTERRUPT, WAIT = Status("finish"), Status("impossible"), Status("interrupt"), None
@@ -134,7 +136,19 @@ def test_after_an_ignored_click_it_takes_another_way_one_unit_later(codec):
     assert {unit: (note["target"], note.get("slip")) for unit, note in ran.notes.items()} == {0: ("app.one", "ignored"), 2: ("app.two", None)}
 
 
-ONE, TWO, THREE = map(at, BUTTONS)
+class Script:
+    """A trained model that writes these actions, one for each unit."""
+
+    def __init__(self, codec, *actions):
+        self.settings, self.codec, self.actions = codec.settings, codec, actions
+
+    def start(self):
+        self.left = [*self.actions]
+
+    def step(self, sound, screen, result, send):
+        action = self.left.pop(0) if self.left else None
+        reply = Reply(action=action if action and send(action) is not False else None)
+        return Step(reply, self.codec.show(self.codec.encode_reply(reply)), None)
 
 
 def hits(page, action):
@@ -142,8 +156,117 @@ def hits(page, action):
     page.number += isinstance(action, Click) and action.point == at([*BUTTONS][page.number]).point
 
 
+def practise(page, codec, *actions, allowed=0, units=8, routes=None, harmed=lambda obs: False):
+    ran = Practice(page, codec, random.Random(1), (0, 0), model=Script(codec, *actions), routes=routes or [page.task], allowed=allowed, harmed=harmed)
+    ran.choice = 0
+    wrote = page.do(ran, units)
+    return ran, wrote, [unit for unit, note in ran.notes.items() if note.get("learn") is False]
+
+
+ONE, TWO, THREE = map(at, BUTTONS)
+NOWHERE = Click((900, 900))
+
+
 def two_steps(**options):
     return Page([[click("app.one")], [click("app.two")], []], hits, last=2, **options)
+
+
+def test_a_model_that_does_everything_right_is_left_alone(codec):
+    ran, wrote, unlearned = practise(two_steps(heard=(0, 1)), codec, WAIT, ONE, TWO, FINISH, units=6)
+    assert (wrote, unlearned, ran.handover) == ([WAIT, ONE, TWO, FINISH, WAIT, WAIT], [], None)
+
+
+def test_the_program_takes_over_in_the_unit_in_which_the_model_goes_wrong(codec):
+    for actions, wrote, why in (
+        ([NOWHERE], [ONE, TWO, FINISH, WAIT], "useless"),
+        ([ONE, FINISH], [ONE, TWO, FINISH, WAIT], "says that the task is over"),
+        ([ONE, TWO, TWO], [ONE, TWO, FINISH, WAIT], "acts though the task is done"),
+        ([ONE, TWO, FINISH, TWO], [ONE, TWO, FINISH, WAIT], "acts after the end"),
+    ):
+        page = two_steps()
+        ran, did, unlearned = practise(page, codec, *actions, units=4)
+        assert (did, unlearned, ran.handover) == (wrote, [], {"unit": len(actions) - 1, "why": why, "held": action_to_json(actions[-1])})
+        assert page.number == 2
+
+
+def test_nobody_learns_the_useless_actions_that_may_go_out(codec):
+    ran, wrote, unlearned = practise(two_steps(), codec, NOWHERE, WAIT, NOWHERE, WAIT, NOWHERE, allowed=2)
+    assert (wrote, unlearned) == ([NOWHERE, WAIT, NOWHERE, WAIT, ONE, TWO, FINISH, WAIT], [0, 1, 2])
+    assert ran.summary() == {"allowed": 2, "useless": 3, "handover": {"unit": 4, "why": "useless", "held": action_to_json(NOWHERE)}}
+
+
+def test_a_useless_action_that_could_change_something_never_goes_out(codec):
+    def why(action, **rects):
+        page = Page([[click("app.one")], []], hits, last=1, rects=BUTTONS | {"page": (0, 88, 1280, 720)} | rects)
+        ran, _, _ = practise(page, codec, action, allowed=1, units=3)
+        return ran.handover and ran.handover["why"]
+
+    there = (600, 300, 700, 340)
+    assert [why(at("app.two"), **{name: BUTTONS["app.two"]}) for name in ("mail.row_m1", "calendar.next", "sheet.c_B2")] == ["useless"] * 3
+    aim = Click((508, 444))
+    assert [why(aim, **{name: there}) for name in ("mail.row_m1", "calendar.next", "sheet.c_B2")] == [None] * 3
+    assert [why(aim, **{name: there}) for name in ("mail.m_trash", "chat.send", "settings.sw_wifi")] == ["useless"] * 3
+    assert [why(action) for action in (Hover((508, 444)), Press("enter"), TypeText("a"), Click((508, 60)), replace(aim, button="right"))] == [None] + ["useless"] * 4
+
+
+def test_the_run_ends_as_soon_as_something_is_changed_that_nobody_asked_for(codec):
+    ran, wrote, _ = practise(two_steps(), codec, ONE, NOWHERE, allowed=1, units=6, harmed=lambda obs: obs.state["app"] == 1)
+    assert (wrote, ran.handover) == ([ONE, STUCK, WAIT, WAIT, WAIT, WAIT], {"unit": 1, "why": "has done harm"})
+
+
+def test_a_click_that_only_closed_a_menu_of_the_browser_is_made_again(codec):
+    def react(page, action):
+        if page.menu:
+            page.menu = False
+        else:
+            hits(page, action)
+
+    for menu, wrote in ((True, [ONE, WAIT, ONE, TWO, FINISH]), (False, [ONE, TWO, FINISH, WAIT, WAIT])):
+        page = Page([[click("app.one")], [click("app.two")], []], react, last=2)
+        page.menu, plain = menu, page.screen
+        page.screen = lambda page=page, plain=plain: SimpleNamespace(pixels=plain().pixels + np.uint8(50 * page.menu))
+        ran, did, _ = practise(page, codec, NOWHERE, units=5)
+        assert (did, ran.handover["why"]) == (wrote, "useless")
+
+
+def test_the_model_may_not_act_too_early(codec):
+    ran, wrote, _ = practise(two_steps(heard=(0, None, 1)), codec, WAIT, ONE, units=6)
+    assert (wrote, ran.handover) == ([WAIT, WAIT, ONE, TWO, FINISH, WAIT], {"unit": 1, "why": "acts before the request is over", "held": action_to_json(ONE)})
+
+    def slow(page, action):
+        hits(page, action)
+        page.loading = 3
+
+    ran, wrote, _ = practise(Page([[click("app.one")], [click("app.two")], []], slow, last=2), codec, ONE, TWO, units=8)
+    assert (wrote[:4], ran.handover) == ([ONE, WAIT, WAIT, TWO], {"unit": 1, "why": "acts while something loads", "held": action_to_json(TWO)})
+
+
+def test_nobody_learns_to_be_late_and_after_some_seconds_the_program_goes_on(codec):
+    ran, wrote, unlearned = practise(two_steps(), codec, WAIT, WAIT, ONE, TWO, FINISH, units=6)
+    assert (wrote, unlearned, ran.handover) == ([WAIT, WAIT, ONE, TWO, FINISH, WAIT], [0, 1, 2], None)
+    ran, wrote, unlearned = practise(two_steps(), codec, units=8)
+    assert (wrote, unlearned, ran.handover) == ([WAIT] * 4 + [ONE, TWO, FINISH, WAIT], [0, 1, 2, 3], {"unit": 4, "why": "does nothing"})
+
+
+def test_the_model_may_take_another_way_and_the_program_goes_on_with_it(codec):
+    here, there = two_steps(), Page([[click("app.three")], [click("app.one")], []], go_on, last=2)
+    there.do(model := Practice(there, codec, random.Random(1), (0, 0), model=Script(codec, THREE, NOWHERE), routes=[here.task, there.task], allowed=0, harmed=lambda obs: False), 1)
+    assert (model.route, model.handover) == (1, None)
+    page = Page([[click("app.one")], [click("app.two")], []], go_on, last=2)
+    ran, wrote, unlearned = practise(page, codec, THREE, NOWHERE, units=4, routes=[here.task, there.task])
+    assert (wrote, unlearned, ran.handover["unit"]) == ([THREE, ONE, FINISH, WAIT], [], 1)
+
+
+def test_the_model_may_cut_a_text_where_it_likes(codec):
+    def types(page, action):
+        page.number += isinstance(action, TypeText)
+
+    steps = [tasks.Type("Hello there")], [tasks.Key(("ctrl+a",))], []
+    ran, wrote, unlearned = practise(Page(steps, types, last=2), codec, TypeText("Hel"), TypeText("lo there"), FINISH, units=4)
+    assert (wrote, unlearned, ran.handover) == ([TypeText("Hel"), TypeText("lo there"), FINISH, WAIT], [], None)
+    ran, wrote, _ = practise(Page(steps, types, last=2), codec, TypeText("hello"), TypeText("Hello"), units=4)
+    assert (wrote, ran.handover) == ([TypeText("hello"), TypeText(" there"), FINISH, WAIT], {"unit": 1, "why": "useless", "held": {"TYPE": "Hello"}})
+    assert [rest("Hello, you.", text) for text in ("Hello, you.", "hello you", "hello,", "you", " ", "!")] == ["", ".", " you.", None, None, None]
 
 
 def spoken_by_the_user(*lines):

@@ -154,7 +154,7 @@ def made_task(row: Row, worlds: Path, any_route: bool) -> Task:
 
 def routes(row: Row, worlds: Path) -> list[Task]:
     """The task once for each way to do it, its own way first."""
-    return [build(each, worlds) for each in (row, *other_routes(row, worlds))]
+    return [build(each, worlds, every=True) for each in (row, *other_routes(row, worlds))]
 
 
 def one_part(row: Row, worlds: Path, any_route: bool) -> Task:
