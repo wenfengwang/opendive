@@ -27,14 +27,16 @@ from pathlib import Path
 import uno
 from com.sun.star.awt import Point, Rectangle, Size
 from com.sun.star.beans import PropertyValue, UnknownPropertyException
+from com.sun.star.lang import Locale
 from com.sun.star.style import LineSpacing
 from com.sun.star.table import TableSortField
+from com.sun.star.uno import RuntimeException
 
 FILTERS = {"xlsx": "Calc MS Excel 2007 XML", "docx": "MS Word 2007 XML", "pptx": "Impress MS PowerPoint 2007 XML", "odp": "impress8"}
 # A pptx file does not hold that only the Western letters of a text are bold, which leaves a Chinese text as it was.
 KEPT_AS = {"pptx": "odp"}
 FACTORIES = {"xlsx": "scalc", "docx": "swriter", "pptx": "simpress"}
-SECONDS = 8.0
+SECONDS = 60.0
 # Names that LibreOffice gives anew each time, and what follows from other facts.
 NOISE = re.compile(r"AutoStyleName|Rsid|ParaIdentifier|ListId|LinkTarget|^(TextTable|TextFrame|TextSection|Cell|TextField|Footnote|Endnote|TextUserDefinedAttributes|UserDefinedAttributes"
                    r"|ParaInteropGrabBag|CharInteropGrabBag|CharShadingValue|InteropGrabBag|FormulaResultType2|FormatID|AbsoluteName|FormulaLocal|FrameRect|Size|Position|ZOrder|NavigationOrder|UINameSingular|UINamePlural|GridLines)$")
@@ -452,13 +454,16 @@ def shape_facts(shape, at, out, add):
     out[f"{at}.kind"] = shape.ShapeType if hasattr(shape, "ShapeType") else shape.ImplementationName
     try:
         out[f"{at}.box"] = [shape.Position.X, shape.Position.Y, shape.Size.Width, shape.Size.Height]
-    except UnknownPropertyException:
+    except (UnknownPropertyException, RuntimeException):
         # A picture that stands between the letters has no place of its own.
         out[f"{at}.box"] = [shape.Size.Width, shape.Size.Height]
     look = properties(shape, "Transformation", "BoundRect", "Graphic", "GraphicURL", "Model", "EmbeddedObject", "Bitmap", "MetaFile", "ThumbnailGraphic", "ReplacementGraphic", "GraphicStream", "PersistName", "LayerID", "LayerName", "StyleName")
     # What a box says about its lines as a whole depends on whether the box or its text was selected.
     add(at, {k: v for k, v in look.items() if not k.startswith(("Para", "Numbering"))})
-    graphic = getattr(shape, "Graphic", None)
+    try:
+        graphic = getattr(shape, "Graphic", None)
+    except RuntimeException:
+        graphic = None
     if graphic is not None and hasattr(graphic, "SizePixel"):
         out[f"{at}.picture"] = [graphic.SizePixel.Width, graphic.SizePixel.Height, hashlib.sha256(graphic.DIB.value).hexdigest()[:16] if hasattr(graphic, "DIB") else None]
     if out[f"{at}.kind"] == "com.sun.star.drawing.TableShape":
@@ -477,6 +482,10 @@ def shape_facts(shape, at, out, add):
 
 def lines(text, at, out, add):
     for n, paragraph in enumerate(text):
+        out[f"{at}.lines"] = n + 1
+        if hasattr(paragraph, "CellNames"):
+            out[f"{at}.line {n}.cells"] = [[name, paragraph.getCellByName(name).String] for name in paragraph.CellNames]
+            continue
         look = properties(paragraph, "NumberingRules")
         level, rules = getattr(paragraph, "NumberingLevel", None), getattr(paragraph, "NumberingRules", None)
         points = dict(plain(rules.getByIndex(level))) if rules and level is not None and level >= 0 else {}
@@ -484,7 +493,6 @@ def lines(text, at, out, add):
         out[f"{at}.line {n}.list"] = [points.get(k) for k in ("NumberingType", "Prefix", "Suffix", "BulletChar")]
         add(f"{at}.line {n}", {k: v for k, v in look.items() if k.startswith(("Para", "Numbering", "Writing"))})
         out[f"{at}.line {n}.portions"] = portions(paragraph)
-        out[f"{at}.lines"] = n + 1
 
 
 def slide_facts(doc, out, add):
@@ -660,12 +668,14 @@ def fill(office, doc, place, color):
 
 
 def insert_picture(office, doc, place, path, below=False):
-    """At its usual size in the middle of a slide, or at the end of a paragraph, or in a new one below it."""
+    """At its usual size in the middle of a slide, or right below a paragraph: with `below` in a new one, and otherwise in the next one, because a picture stands above the words of its own paragraph."""
     graphic = office.picture(path)
     size = Size(8000, round(8000 * graphic.SizePixel.Height / graphic.SizePixel.Width))
     if doc.supportsService("com.sun.star.text.TextDocument"):
-        cursor = place.Text.createTextCursorByRange(place.End)
-        if below:
+        rest = [*doc.Text][paragraph_of(doc, place) + 1 :]
+        beside = not below and rest and rest[0].supportsService("com.sun.star.text.Paragraph")
+        cursor = place.Text.createTextCursorByRange(rest[0].Start if beside else place.End)
+        if not beside:
             place.Text.insertControlCharacter(cursor, 0, False)
         image = doc.createInstance("com.sun.star.text.TextGraphicObject")
         image.Graphic, image.AnchorType = graphic, uno.Enum("com.sun.star.text.TextContentAnchorType", "AT_CHARACTER")
@@ -823,14 +833,23 @@ STEPS = {
 }
 
 
+DAY = "YYYY-MM-DD"
+
+
 def make_sheets(office, doc, spec):
+    day = doc.NumberFormats.queryKey(DAY, Locale("en", "US", ""), False)
     for i, sheet in enumerate(spec["sheets"]):
         if i:
             doc.Sheets.insertNewByName(sheet["name"], i)
         page = doc.Sheets[i]
         page.Name = sheet["name"]
         for name, value in sheet["cells"].items():
-            write_cell(page.getCellRangeByName(name).getCellByPosition(0, 0), value)
+            cell = page.getCellRangeByName(name).getCellByPosition(0, 0)
+            if isinstance(value, str) and re.fullmatch(r"\d{4}-\d\d-\d\d", value):
+                # Only as a formula does it become a date and not a text that looks like one, and without a format it is shown as a number.
+                cell.Formula, cell.NumberFormat = value, day
+            else:
+                write_cell(cell, value)
         for name, width in sheet.get("widths", {}).items():
             page.Columns.getByName(name).Width = width
 

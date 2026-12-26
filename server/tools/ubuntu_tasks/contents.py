@@ -188,7 +188,7 @@ def asked(model: Model, system: str, prompt: str, form: World, seed: int, check:
 def write_one(folder: Path, out: Path, model: Model) -> str:
     """Everything a model has to write for one person, except for what is there already."""
     world = json.loads((folder / "world.json").read_text(encoding="utf-8"))
-    rng, system = random.Random(folder.name), PROMPTS["writer"].format(language=LANGUAGES[world["lang"]])
+    rng, system = random.Random(out.stem), PROMPTS["writer"].format(language=LANGUAGES[world["lang"]])
     seed = rng.randrange(1 << 30)
     done: World = json.loads(out.read_text(encoding="utf-8")) if out.exists() else {"lang": world["lang"], "today": world["now"][:10]}
     for kind in SHEETS:
@@ -217,11 +217,12 @@ def write_one(folder: Path, out: Path, model: Model) -> str:
     return ""
 
 
-def write(worlds: Path, out: Path, model: Model, at_once: int) -> None:
+def write(worlds: Path, out: Path, model: Model, at_once: int, another: str = "") -> None:
+    """`another` is a letter at the end of the names of everybody who gets a second set of files."""
     out.mkdir(parents=True, exist_ok=True)
     folders = sorted(p.parent for p in worlds.glob("*/world.json"))
     with ThreadPoolExecutor(at_once) as pool:
-        for problem in pool.map(lambda folder: write_one(folder, out / f"{folder.name}.json", model), folders):
+        for problem in pool.map(lambda folder: write_one(folder, out / f"{folder.name}{another}.json", model), folders):
             if problem:
                 print(problem, flush=True)
     print(f"{len([*out.glob('*.json')])} of {len(folders)} people have contents")

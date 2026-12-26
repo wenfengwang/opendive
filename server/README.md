@@ -137,6 +137,10 @@ python -m ubuntu_tasks contents worlds plans --writer WRITER.sock
 python -m ubuntu_tasks homes plans worlds homes
 # The tasks. No training task needs a command on the list that is kept for exams.
 python -m ubuntu_tasks tasks homes made.jsonl --each 20 --writer WRITER.sock --reader READER.sock --kept-out kept-out.json
+# The same for work with tables only: formulas, long columns, two places at once, empty cells, and numbers from another file.
+python -m ubuntu_tasks tasks homes tables.jsonl --what table-work --writer WRITER.sock --reader READER.sock --kept-out kept-out.json
+# What people say while the computer is still at it.
+python -m ubuntu_tasks turns homes turns.jsonl --tasks tasks.jsonl --writer WRITER.sock --reader READER.sock --kept-out kept-out.json
 # One list, without the tasks named in a file.
 python -m ubuntu_tasks keep made.jsonl tasks.jsonl --without drop.txt
 ```
@@ -144,8 +148,10 @@ python -m ubuntu_tasks keep made.jsonl tasks.jsonl --without drop.txt
 - [`functions.tsv`](tools/ubuntu_tasks/functions.tsv) and [`switches.json`](tools/ubuntu_tasks/switches.json) list what people use from day to day. A program collected everything that is in the menus and on the pages of the settings, and open-weight models picked from it. What has no tasks has a reason there.
 - LibreOffice decides what is right. It carries out the change without a screen in every way that a person could mean, saves the file and lists everything in it. The file on the desktop has to be the same in the end, whether it has been saved or not. A formula counts by what it gives.
 - A task is dropped if a plausible mistake would pass: the same change in another place, another value, or something else in the same place.
+- A task is dropped as well if nobody would want it: if a new header, name or comment has nothing to do with its file, or if a formula adds up what cannot be added up. For that, one of the two models has to say so. If one of them sees no sense in the whole request, the other one has to agree.
 - What nobody could see or hear does not count: capitals of a word that was only spoken, how a blank looks, which red was meant, or a third of a millimetre.
 - A task starts with the place selected, in sight, out of sight, on another tab, behind another file or behind a dialog. In others the file is not open yet or no window is open at all. The request names a file only if it is not on the screen.
+- A home folder can also hold files from elsewhere. In its `contents.json` such a file has its `source`, `version` and `license`, which are repeated in every task about it, and the `names` of people in it, which no request says.
 
 ```python
 from closed_loop.apps import Ubuntu
@@ -160,6 +166,7 @@ with Desktop(Ubuntu(for_training=True)) as desktop:
 ```
 
 - `done` means that everything asked for is there and nothing else has changed: in the other files, the trash, the bookmarks, and in a task about settings in any other setting.
+- A task with `lines` has one line that comes while the first request is being carried out. `when` says how many of the changes are `done` by then and whether the next one has just begun (`into`). `undo` names the finished ones that have to be taken back, which are always the last ones. `changes` is everything that is wanted in the end, and `goal` checks it. Three of four lines leave something out, correct it or call it off. With the others the computer goes on: one more thing is wanted, or the words change nothing.
 - For LibreOffice, `row["goal"]["ways"][0]` is the change as steps for [`office.py`](tools/ubuntu_tasks/office.py). A program that does the task with mouse and keyboard can follow them.
 - The tasks need the Ubuntu image with the target `training`. LibreOffice runs in a container of its own for the comparison.
 - For the web browser nobody notices what was changed and put back. If somebody still writes in a box on a slide, changed letters that were put back are not noticed there either.

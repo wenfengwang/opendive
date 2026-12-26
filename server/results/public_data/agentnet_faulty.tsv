@@ -1,41 +1,74 @@
 id	fault	found by
 0cd825dd-4ec5-4f19-819c-2bfcff139ee4	does something that the goal doesn't say	two open models
+0e602e57-e6ce-46cd-911a-065047ec91f2	does something that the goal doesn't say	an open model
 115d7945-0232-47c2-b068-f60c7dfa0427	does something that the goal doesn't say	two open models
 19443e00-a12d-4e5b-823b-39b2d05bda5d	does something that the goal doesn't say	two open models
-20240809095011_9aa3c76c-12ce-4cf6-b0bd-2978bfeed383	the last screen doesn't show the result	Claude
+20240910023219_1cbdbd1e-8dc5-4ae8-b308-f8607117eb9f	ends with an error or a refusal on the screen	an open model
+20240918114528_46ebad32-ab6d-4860-8052-e8d64101cb8b	does something that the goal doesn't say	an open model
 20240919140615_f80f7c66-800b-45e9-a7b2-49ec44a39437	does something that the goal doesn't say	two open models
+20240920222055_943311dc-1f31-4574-bc4e-28361f06aada	does something that the goal doesn't say	an open model
+20240921140633_496fa8c8-261f-4df9-9f38-6ef1c88d8ffe	does something that the goal doesn't say	an open model
 20240927011310_f74dd9bb-a435-4400-92eb-d5e235a83e04	does something that the goal doesn't say	two open models
 20240927234121_9e4b1ea4-f02d-4195-81dd-4e7a20513f85	does something that the goal doesn't say	two open models
-20240929205231_1415b5bc-ae90-405c-ad3a-6846975e0c4d	the last screen doesn't show the result	Claude
+20240929205231_1415b5bc-ae90-405c-ad3a-6846975e0c4d	does something that the goal doesn't say	an open model
 20240929215637_e598d733-b1d2-4b3b-9e78-6b30701c9b2a	does something that the goal doesn't say	two open models
-20240930174305_201e924b-34b1-481a-8a51-b08e3d8dd722	the last screen doesn't show the result	Claude
+20240930143140_63c7fe70-a03b-4232-bea8-f22a561ccbfd	ends with an error or a refusal on the screen	an open model
+20240930174305_201e924b-34b1-481a-8a51-b08e3d8dd722	ends with an error or a refusal on the screen	an open model
+20240930201532_c6f301f1-6140-40d6-a5ce-77516b9a39d0	ends with an error or a refusal on the screen	an open model
+20240930233409_3926f35f-ee54-4475-b621-89df02ff00b0	ends with an error or a refusal on the screen	an open model
+20241001011529_6c72092d-63b4-47f4-995c-487901f28586	does something that the goal doesn't say	an open model
 20241002000756_a9690e6c-33f0-4088-97d3-2956f04358e9	does something that the goal doesn't say	two open models
+20241002001859_ace896cb-50d2-40ef-91b4-9424aed3fbb4	ends with an error or a refusal on the screen	an open model
 20241002005421_b748d081-744e-4f9f-a1c1-ad09ceeed432	does something that the goal doesn't say	two open models
-20241004015230_9bda87b7-b692-4a7f-b626-6404e8820539	does something that the goal doesn't say	Claude
-20241005004249_239d68c3-6feb-4137-ad33-618373dbca32	the last screen doesn't show the result	Claude
+20241004015230_9bda87b7-b692-4a7f-b626-6404e8820539	ends with an error or a refusal on the screen	an open model
+20241005004249_239d68c3-6feb-4137-ad33-618373dbca32	does something that the goal doesn't say	an open model
 20241005121147_616bbbd1-3f91-4f5f-815a-1e22937a2676	does something that the goal doesn't say	two open models
-20241006121916_03ec1def-9bdc-4c98-82f3-403d12b698e3	does something that the goal doesn't say	Claude
+20241005224223_c72f4314-58c3-49e6-9833-86b2e512dcb8	ends with an error or a refusal on the screen	an open model
+20241006100820_2d637ed2-e607-4cfd-af71-304aeb030001	does something that the goal doesn't say	an open model
+20241006121916_03ec1def-9bdc-4c98-82f3-403d12b698e3	does something that the goal doesn't say	an open model
+20241006151512_419922c4-3855-4a52-a327-bf8141ec9fe8	ends with an error or a refusal on the screen	an open model
+20241006172421_89d445b3-ba2c-41d3-aa43-e5ea74e0c070	does something that the goal doesn't say	an open model
 20241006204834_977ff631-38dc-4f19-84a4-1f6edcb93408	does something that the goal doesn't say	two open models
+20241006234107_854e0fd7-409d-42cd-9fd6-14f474035a18	ends with an error or a refusal on the screen	an open model
+20241007155530_2a399553-3c61-4c6b-b5d0-a0ee7488ff92	ends with an error or a refusal on the screen	an open model
+20241007233154_d5db8b35-cb80-4cf9-a80b-bb4502025084	ends with an error or a refusal on the screen	an open model
+20241008114956_221e229d-9256-418b-a178-61b76fd1a069	does something that the goal doesn't say	an open model
+20241008173755_f36fa928-a080-4ecd-ae71-f192eca1bc94	does something that the goal doesn't say	an open model
+20241008191208_291523b5-e27d-49ed-aa2f-b3d4a132be24	ends with an error or a refusal on the screen	an open model
+20241008195004_bd34ae4d-87d1-4487-ade1-adcfd4dd7fd1	ends with an error or a refusal on the screen	an open model
+20241008230847_0fa0c30f-8c8b-481c-80b5-d13b40ce8902	does something that the goal doesn't say	an open model
 20241009110633_0ea82658-8b6b-4472-9a63-08edd0e0ff3b	does something that the goal doesn't say	two open models
+20241010012519_613ef4f4-f079-4055-8c24-76519ab2a1da	ends with an error or a refusal on the screen	an open model
 20241010223428_f9ca151c-fd20-421b-b6b4-a6b485a1dc12	does something that the goal doesn't say	two open models
-20241011224952_500eac57-ce86-407f-a6b4-6038f559433b	does something that the goal doesn't say	Claude
+20241011092439_80c5f081-d08f-4e57-82c4-bc763f5fa2f7	does something that the goal doesn't say	an open model
+20241011224952_500eac57-ce86-407f-a6b4-6038f559433b	does something that the goal doesn't say	an open model
 20241012025300_2d34dbf6-6fff-47f5-878c-95257c4a3ea7	does something that the goal doesn't say	two open models
 20241012042625_6a05d97a-a78c-4127-be12-bfa0b2a42f4c	does something that the goal doesn't say	two open models
-20241012043305_e015f2af-f666-42a3-bc9a-8fedc5939531	the last screen doesn't show the result	Claude
+20241012043305_e015f2af-f666-42a3-bc9a-8fedc5939531	ends with an error or a refusal on the screen	an open model
 20241014192040_ab7b727f-851f-49a0-bd56-d443b952bd60	does something that the goal doesn't say	two open models
+20241015152651_118e44af-0dc1-4bb3-8a55-f9676c142b8c	does something that the goal doesn't say	an open model
 20241016093621_52088078-6ef8-42c6-8646-b05e10b657fb	does something that the goal doesn't say	two open models
+20241016142055_65578cad-842d-4695-8fb9-b8caa7d82211	does something that the goal doesn't say	an open model
+20241016173633_a50697b8-d106-4ce4-8330-60a0623bee7a	does something that the goal doesn't say	an open model
 20241016190121_6c48df91-bc08-442c-84c0-4f6212bee8d3	does something that the goal doesn't say	two open models
-20241017041833_093a70cb-c975-456a-8caf-94cfbed94585	does something that the goal doesn't say	Claude
+20241017041833_093a70cb-c975-456a-8caf-94cfbed94585	clicks on the wrong thing	an open model
 20241017213301_b160a468-0d10-4e9e-8ae2-146efbb704c9	does something that the goal doesn't say	two open models
-20241021214708_82dd7fc7-82d2-49ec-8dc9-4f51ce2b122f	steps are missing	Claude
+20241021214708_82dd7fc7-82d2-49ec-8dc9-4f51ce2b122f	clicks on the wrong thing	an open model
+20241021233439_5ce4d562-74b9-49d3-b4fb-771a8e577f2e	does something that the goal doesn't say	an open model
+20241022000053_ac902909-152f-4aec-9b8c-50e4b9940314	does something that the goal doesn't say	an open model
 20241024020117_172d55ca-bbb4-46e1-9c7d-c6afb6418ed5	does something that the goal doesn't say	two open models
 20241024122147_202a2e23-fe22-463c-92d5-e2384dfe3e5f	does something that the goal doesn't say	two open models
-20241025030337_0d29403e-ea4e-42bd-9f65-321e6d2407af	does something that the goal doesn't say	Claude
-20241025140712_eecc637d-9d1b-4e43-a659-7c61b283c126	steps are missing	Claude
-20241025164329_bd68e2a8-773b-410e-b6c7-9e1350cffa93	ends with an error or a refusal on the screen	Claude
-20241028010733_a3957ee7-cb5d-47c1-817e-d831f6b8b13c	steps are missing	Claude
+20241024184243_49f439e2-1cb9-4d57-994d-8ad70fb4d4ff	does something that the goal doesn't say	an open model
+20241025030337_0d29403e-ea4e-42bd-9f65-321e6d2407af	does something that the goal doesn't say	an open model
+20241025140712_eecc637d-9d1b-4e43-a659-7c61b283c126	clicks on the wrong thing	an open model
+20241025163418_bf05327c-b609-4fc4-ac72-9e12a2ec34d3	ends with an error or a refusal on the screen	an open model
+20241025163553_69460fb2-f6a6-4696-a6a5-5a63544e3c04	ends with an error or a refusal on the screen	an open model
+20241025164329_bd68e2a8-773b-410e-b6c7-9e1350cffa93	ends with an error or a refusal on the screen	an open model
+20241028010733_a3957ee7-cb5d-47c1-817e-d831f6b8b13c	clicks on the wrong thing	an open model
+20241028161720_3352c905-54bd-437d-8777-ee2ab34c0e44	ends with an error or a refusal on the screen	an open model
+20241028230633_62e99b07-bd5f-493f-8a55-2a2428c09c2d	ends with an error or a refusal on the screen	an open model
 20241031033000_c5965614-5763-4691-a69e-0e863a469576	does something that the goal doesn't say	two open models
-20241101171403_cf5fd074-9726-4027-9fef-a6fe1d08b31f	the last screen doesn't show the result	Claude
+20241101181054_9330a96b-02ee-4a75-a9d3-553f4fe47945	ends with an error or a refusal on the screen	an open model
 20241102054659_2e2ea7c0-df5e-4241-92ca-83ffb2512e89	does something that the goal doesn't say	two open models
 20241103005851_f80e4e14-9ad6-4dec-a042-7e917ca4a4c3	does something that the goal doesn't say	two open models
 20241103035310_b884e530-0313-4ce1-a478-c78265592d56	does something that the goal doesn't say	two open models
@@ -45,9 +78,12 @@ id	fault	found by
 20241104171355_d2e635ff-23e4-4858-9fcb-ed94b0cc1d5f	does something that the goal doesn't say	two open models
 20241104174530_b0f69460-eddd-4926-9f50-e02b5c608a46	does something that the goal doesn't say	two open models
 20241105030657_925b47f1-1e3e-4800-8c64-a1dc583ba3b0	does something that the goal doesn't say	two open models
-20241105055403_c273237c-e8a6-411a-8a40-08c03a42bac9	ends with an error or a refusal on the screen	Claude
+20241105055403_c273237c-e8a6-411a-8a40-08c03a42bac9	ends with an error or a refusal on the screen	an open model
+20241105115613_8d3ee2fd-ba0f-4cd4-804d-583998f632f4	does something that the goal doesn't say	an open model
 20241110192010_3f966aef-f8e7-4cee-9912-63ce40776b44	does something that the goal doesn't say	two open models
-20241111032952_d2f3aae5-5c9a-4db6-ac07-64ae6479a920	ends with an error or a refusal on the screen	Claude
+20241111032952_d2f3aae5-5c9a-4db6-ac07-64ae6479a920	ends with an error or a refusal on the screen	an open model
+20241111172042_38adbcfd-7916-4abe-920a-970935556438	ends with an error or a refusal on the screen	an open model
+20241111180609_5da87985-8c91-4dac-a43b-a0fd64347567	ends with an error or a refusal on the screen	an open model
 20241111215908_dec164e5-ceb3-4bc5-b6ba-65b8473e6e00	does something that the goal doesn't say	two open models
 20241112155902_a7e94143-4881-4aff-be13-c6a5869a17aa	does something that the goal doesn't say	two open models
 20241112170211_74ca4d3f-478c-4724-9a59-ab208e823a68	does something that the goal doesn't say	two open models
@@ -56,93 +92,147 @@ id	fault	found by
 20241112185533_cf487e1b-edc0-4a51-a8f4-5b6ca3c21b3f	does something that the goal doesn't say	two open models
 20241113002716_e2cb576e-9987-4bc8-afa4-f7b3b1af533e	does something that the goal doesn't say	two open models
 20241113143400_a5206696-0f2a-47b3-82ea-8481745e41dd	does something that the goal doesn't say	two open models
-20241113185803_d88c9060-7021-463a-8a21-5a7f61ddf3b3	the last screen doesn't show the result	Claude
+20241113185803_d88c9060-7021-463a-8a21-5a7f61ddf3b3	ends with an error or a refusal on the screen	an open model
 20241113190024_4f308f18-d3c7-41b6-ae84-3c1ea5f7fd5f	does something that the goal doesn't say	two open models
+20241113193816_4ee8015b-22a1-4125-8bec-68aed673a0e1	ends with an error or a refusal on the screen	an open model
+20241114163747_52135a3b-7b97-485b-95fd-0ba9bfa18642	ends with an error or a refusal on the screen	an open model
 20241114165704_f9b57732-05ca-4e96-9ac5-adf4a6dfd777	does something that the goal doesn't say	two open models
 20241114170942_fe1427c0-35f1-46bd-a1d5-73f9fd6d0c7f	does something that the goal doesn't say	two open models
+20241114172354_0a8d0572-a03d-4e07-960a-9b12144ef1d9	ends with an error or a refusal on the screen	an open model
+20241114174817_418ee32f-19e5-4734-b451-a8c5e6ee6558	does something that the goal doesn't say	an open model
+20241114183654_a9cd2863-53ba-41e5-a543-f7cd625f2180	ends with an error or a refusal on the screen	an open model
 20241114185557_fe927de4-72dd-4658-aae2-aa80fbec64ab	does something that the goal doesn't say	two open models
 20241114190927_045cb70c-ede4-49a6-813e-2789b5ae3cf9	does something that the goal doesn't say	two open models
 20241114224823_1abb136c-9345-4627-b769-bee3e2f42f2f	does something that the goal doesn't say	two open models
 20241114232617_35fe377d-2962-49ec-b831-a69b9b7ea46b	does something that the goal doesn't say	two open models
+20241115095454_9fac5d73-7dc2-4be4-884e-ebbfb6c42f1a	does something that the goal doesn't say	an open model
+20241115100134_5203dffc-164f-446c-b66e-97f8d5034878	does something that the goal doesn't say	an open model
 20241115153815_21decf09-4e82-40b1-be8e-e65b1de514b7	does something that the goal doesn't say	two open models
-20241115170452_8b7428e1-c576-4aa8-b472-abbd25aa44fc	ends with an error or a refusal on the screen	Claude
-20241115181222_aa604be1-49ed-4d68-a072-fa52d70a6ec2	ends with an error or a refusal on the screen	Claude
+20241115154057_dab5d940-6c09-48b6-b107-e291314c6835	does something that the goal doesn't say	an open model
+20241115170452_8b7428e1-c576-4aa8-b472-abbd25aa44fc	ends with an error or a refusal on the screen	an open model
+20241115181222_aa604be1-49ed-4d68-a072-fa52d70a6ec2	ends with an error or a refusal on the screen	an open model
+20241115181333_c707e20b-4037-431d-acf4-1014e4349ead	ends with an error or a refusal on the screen	an open model
 20241116092021_ba425f25-707d-4191-a6d1-dc5eac925782	does something that the goal doesn't say	two open models
+20241116095913_f712d9d6-3175-49bb-89f5-b237b78f2249	does something that the goal doesn't say	an open model
+20241116112658_31b346f7-046c-434c-a4c5-5d58a0697314	ends with an error or a refusal on the screen	an open model
 20241116113451_b7b13c0c-690f-4133-92fd-8f693da2f367	does something that the goal doesn't say	two open models
+20241116114541_b395bb71-9b84-4f87-91d6-a37c75992ae3	ends with an error or a refusal on the screen	an open model
 20241116134855_d62cb693-1eb2-4994-95c4-f30cc53fd78e	does something that the goal doesn't say	two open models
 20241116135714_674c4a8b-c928-4a95-adca-c2fb14c151fa	does something that the goal doesn't say	two open models
+20241116152857_2a730aac-f12d-4bdf-b227-c3d9857b3df8	does something that the goal doesn't say	an open model
+20241116162452_c05ca649-b08d-4613-9512-04d64daa39a0	does something that the goal doesn't say	an open model
 20241116164057_f67a0e05-2a37-4214-bd70-4c1dafd7f7a4	does something that the goal doesn't say	two open models
-20241117234359_90dd2235-4ba4-4c13-a469-87f327f9dfc0	does something that the goal doesn't say	Claude
-20241118193022_37db29d1-a8cf-4015-8436-2dfe78742644	ends with an error or a refusal on the screen	Claude
-20241118204540_5ba96018-9c18-47a1-b951-3cac41645241	the last screen doesn't show the result	Claude
-20241118205308_73a03d03-3a64-4749-bfac-fcfa6fa59371	the last screen doesn't show the result	Claude
+20241116180612_1feff29b-7f9d-44af-ba22-d14c18021abb	ends with an error or a refusal on the screen	an open model
+20241117234359_90dd2235-4ba4-4c13-a469-87f327f9dfc0	does something that the goal doesn't say	an open model
+20241118002950_225980bc-58b6-4688-8156-2cfab6b565de	does something that the goal doesn't say	an open model
+20241118162204_5ddefb4d-3f06-431f-afa0-3b745de70c84	does something that the goal doesn't say	an open model
+20241118173851_8ef24322-81dc-42c9-b705-83800aae4d18	ends with an error or a refusal on the screen	an open model
+20241118193022_37db29d1-a8cf-4015-8436-2dfe78742644	ends with an error or a refusal on the screen	an open model
+20241118202137_2efb0684-5e64-480e-ade8-7c6070919e35	does something that the goal doesn't say	an open model
+20241118204540_5ba96018-9c18-47a1-b951-3cac41645241	does something that the goal doesn't say	an open model
+20241118205308_73a03d03-3a64-4749-bfac-fcfa6fa59371	clicks on the wrong thing	an open model
 20241118223614_ff38a0b2-8cbf-4cca-a179-28063f8d9560	does something that the goal doesn't say	two open models
-20241119102836_ac00edf9-0439-4d75-bc67-2a6d07cb20c3	ends with an error or a refusal on the screen	Claude
-20241119185428_1b31634c-1e98-4b6e-9991-ba15974fc17d	ends with an error or a refusal on the screen	Claude
-20241119192435_badac568-22e8-41ca-9d95-75d5db05e6a1	does something that the goal doesn't say	Claude
+20241119102836_ac00edf9-0439-4d75-bc67-2a6d07cb20c3	ends with an error or a refusal on the screen	an open model
+20241119183155_6fca6de5-3e52-42e8-bda7-f9b0d9863bc2	does something that the goal doesn't say	an open model
+20241119185428_1b31634c-1e98-4b6e-9991-ba15974fc17d	ends with an error or a refusal on the screen	an open model
+20241119192435_badac568-22e8-41ca-9d95-75d5db05e6a1	does something that the goal doesn't say	an open model
 20241119193048_326289bf-5589-406d-b87b-c9d6070ae86e	does something that the goal doesn't say	two open models
 20241119201215_8923ec4d-4607-4dbe-86e7-b9df8673a4ad	does something that the goal doesn't say	two open models
-20241119201751_92789c4d-df27-4042-a92c-d9b9bda190bb	ends with an error or a refusal on the screen	Claude
+20241119201751_92789c4d-df27-4042-a92c-d9b9bda190bb	ends with an error or a refusal on the screen	an open model
 20241119203227_335d63d1-d2f8-4808-91a1-b794d2bb6ae0	does something that the goal doesn't say	two open models
-20241119212438_1165abba-bc9b-4871-a19e-b5e219bdfc22	ends with an error or a refusal on the screen	Claude
+20241119212438_1165abba-bc9b-4871-a19e-b5e219bdfc22	ends with an error or a refusal on the screen	an open model
+20241119212915_ba3b304b-29bb-43b1-a0fd-3b376ceaac02	ends with an error or a refusal on the screen	an open model
 20241119213000_d4498f21-db4e-4476-8eb0-fb6fc63ed21a	does something that the goal doesn't say	two open models
+20241119222604_dd8719b8-025a-410a-a648-2f474eefbee6	does something that the goal doesn't say	an open model
 20241120153207_4db8bb93-81d5-46af-a462-af56ccf63f31	does something that the goal doesn't say	two open models
 20241120180329_4a0ec8c0-31a6-4053-97e3-2c57d97708e2	does something that the goal doesn't say	two open models
-20241120193806_2c0caffd-e007-49cc-8d8e-291365018447	ends with an error or a refusal on the screen	Claude
+20241120193806_2c0caffd-e007-49cc-8d8e-291365018447	ends with an error or a refusal on the screen	an open model
 20241121084535_cbe427cd-0458-4c24-82ee-5b9153a27053	does something that the goal doesn't say	two open models
-20241121210251_4c98d08a-3b4e-4b6d-a5f6-8d82baea4957	ends with an error or a refusal on the screen	Claude
-20241122021650_b068c1d6-3e00-4bb8-b27a-9f78c45211a8	does something that the goal doesn't say	Claude
+20241121191302_865a386b-cda8-40f2-a294-4bc4bb1267f3	does something that the goal doesn't say	an open model
+20241121210251_4c98d08a-3b4e-4b6d-a5f6-8d82baea4957	ends with an error or a refusal on the screen	an open model
+20241121213834_3c4bf3e4-0d8b-401a-8cdb-0f7150b6b237	ends with an error or a refusal on the screen	an open model
+20241122021650_b068c1d6-3e00-4bb8-b27a-9f78c45211a8	does something that the goal doesn't say	an open model
+20241122134609_493ca3af-ad3d-4ed0-8e6f-629848b7600f	ends with an error or a refusal on the screen	an open model
 20241122154817_f1c22c8d-6cbf-4322-b2c2-7e62cbfaea6d	does something that the goal doesn't say	two open models
-20241122162303_8fff0725-448f-4484-908d-658214d778a0	ends with an error or a refusal on the screen	Claude
-20241122163409_0606c24a-5970-4066-af1e-fed55340fed8	ends with an error or a refusal on the screen	Claude
-20241122164136_914c4148-0ea6-44df-905d-6613d19ca6a5	ends with an error or a refusal on the screen	Claude
+20241122162303_8fff0725-448f-4484-908d-658214d778a0	ends with an error or a refusal on the screen	an open model
+20241122163409_0606c24a-5970-4066-af1e-fed55340fed8	ends with an error or a refusal on the screen	an open model
+20241122164136_914c4148-0ea6-44df-905d-6613d19ca6a5	ends with an error or a refusal on the screen	an open model
 20241122170513_6b6ab800-e1e6-49c2-8055-7ef7c97ce85f	does something that the goal doesn't say	two open models
-20241122195841_261ff74f-eef9-47dc-b21e-440c637b0a73	ends with an error or a refusal on the screen	Claude
-20241123094442_b6cea270-5fbf-46dd-904f-cc13e8c15db7	the last screen doesn't show the result	Claude
-20241123112431_851f7093-4e7d-49da-b7b5-5e5277e05728	ends with an error or a refusal on the screen	Claude
-20241123141238_c2d32505-a727-434a-8bdb-993772b1312b	does something that the goal doesn't say	Claude
+20241122195841_261ff74f-eef9-47dc-b21e-440c637b0a73	ends with an error or a refusal on the screen	an open model
+20241123094442_b6cea270-5fbf-46dd-904f-cc13e8c15db7	ends with an error or a refusal on the screen	an open model
+20241123112431_851f7093-4e7d-49da-b7b5-5e5277e05728	ends with an error or a refusal on the screen	an open model
+20241123141238_c2d32505-a727-434a-8bdb-993772b1312b	does something that the goal doesn't say	an open model
 20241123143747_bb0fa09d-24e5-4bd0-ba15-6bf6c465b35c	does something that the goal doesn't say	two open models
-20241123153046_e213bd37-490f-4920-89b9-ee0e0e8a528c	ends with an error or a refusal on the screen	Claude
-20241123174600_22e6e8c5-2eeb-4180-b2e8-90e275cab430	ends with an error or a refusal on the screen	Claude
-20241124231127_a3064e35-0afc-4794-a99f-91d5bff9ccca	ends with an error or a refusal on the screen	Claude
-20241125010310_29fef4cd-7fb4-48f5-b822-2a2b928ad31c	does something that the goal doesn't say	Claude
-20241125013351_2d53a981-82e7-4c1e-94e0-b835af489185	ends with an error or a refusal on the screen	Claude
-20241125013548_15b8217f-b1ff-4bda-90ae-a1c10b35c7aa	does something that the goal doesn't say	Claude
-20241125183045_923d3b5b-a819-4cb0-b083-0ca7ca185164	ends with an error or a refusal on the screen	Claude
-20241125192206_0c7d3476-a905-40b1-91e1-70e6a79c2601	does something that the goal doesn't say	Claude
-20241125192500_7f48b7cd-dd40-4908-834b-21ffb0893061	does something that the goal doesn't say	Claude
+20241123153046_e213bd37-490f-4920-89b9-ee0e0e8a528c	ends with an error or a refusal on the screen	an open model
+20241123153152_c680c9c3-24e7-4c60-9872-cab441742c63	ends with an error or a refusal on the screen	an open model
+20241123154818_cb2df8f8-d9b6-4709-a5d4-c6b696928763	ends with an error or a refusal on the screen	an open model
+20241123174600_22e6e8c5-2eeb-4180-b2e8-90e275cab430	ends with an error or a refusal on the screen	an open model
+20241124231127_a3064e35-0afc-4794-a99f-91d5bff9ccca	ends with an error or a refusal on the screen	an open model
+20241125010310_29fef4cd-7fb4-48f5-b822-2a2b928ad31c	does something that the goal doesn't say	an open model
+20241125013351_2d53a981-82e7-4c1e-94e0-b835af489185	ends with an error or a refusal on the screen	an open model
+20241125183045_923d3b5b-a819-4cb0-b083-0ca7ca185164	clicks on the wrong thing	an open model
+20241125192206_0c7d3476-a905-40b1-91e1-70e6a79c2601	does something that the goal doesn't say	an open model
+20241125192500_7f48b7cd-dd40-4908-834b-21ffb0893061	does something that the goal doesn't say	an open model
+20241125195742_04dc7b12-f17c-48fa-bb54-92855811bf1e	does something that the goal doesn't say	an open model
+20241125222900_a67d85a6-856c-4ab0-b2bf-3d88f953a1b4	ends with an error or a refusal on the screen	an open model
+20241126100605_fcca1862-a4f8-476c-b44c-ffa7bd4d23fa	does something that the goal doesn't say	an open model
 20241126170923_0d564c0a-7333-4194-b715-e623086cc3d0	does something that the goal doesn't say	two open models
-20241126192000_ef62ec61-a811-4ee9-b255-d7b365955937	ends with an error or a refusal on the screen	Claude
+20241126192000_ef62ec61-a811-4ee9-b255-d7b365955937	ends with an error or a refusal on the screen	an open model
+20241127140924_40cb2a3b-82ed-4a13-ba46-d814760368e1	does something that the goal doesn't say	an open model
 20241127141912_08ea137e-ed45-4eb7-84e2-805fd0b7bb81	does something that the goal doesn't say	two open models
 20241128131040_7c1a656f-72e5-4178-979f-b8d6413a9e82	does something that the goal doesn't say	two open models
 20241129054446_11137b4f-bd65-49bf-9f14-fb10d37b8a1a	does something that the goal doesn't say	two open models
-20241130202336_aa8d72fc-fb1f-4838-96c3-b5bbb375e053	steps are missing	Claude
 20241130211812_79f78ac5-2f40-447c-9d11-a02d3a166486	does something that the goal doesn't say	two open models
+20241201051938_5dc4769f-c69d-42fc-896f-9c66895453da	does something that the goal doesn't say	an open model
 20241201152523_4747906a-6f6b-4571-99d5-9dc96d54c79c	does something that the goal doesn't say	two open models
+20241201164609_909b9afa-f71b-4f7f-bb99-b5c1f6bbf68f	does something that the goal doesn't say	an open model
+20241201223558_ec9eb395-945a-4eb1-85c8-e2ae99035f76	does something that the goal doesn't say	an open model
+20241201234248_c99fb754-c9cb-42aa-a963-21b945bf85ed	does something that the goal doesn't say	an open model
+20241202182426_82fa5f36-4995-4377-813c-f9509de5e38d	does something that the goal doesn't say	an open model
 20241202183715_867eb27a-d539-4577-a220-e62bf1df9299	does something that the goal doesn't say	two open models
 20241203221317_88f97bc7-7ccd-421d-9ec8-566a5329e987	does something that the goal doesn't say	two open models
-20241203224947_c2c21c3b-f20a-4b08-b152-a2642fa69578	does something that the goal doesn't say	Claude
+20241203224947_c2c21c3b-f20a-4b08-b152-a2642fa69578	does something that the goal doesn't say	an open model
 20241203230457_5f855104-53cd-4a20-92c4-4127644f9011	does something that the goal doesn't say	two open models
 20241204201547_5d221ecc-5f79-4103-b84f-b1f01ab4ee07	does something that the goal doesn't say	two open models
-20241204225539_b034c6c8-3e81-4a72-9c8e-e852fd71c0c6	the last screen doesn't show the result	Claude
-20241205172917_e8bed422-4cc1-4146-a5a1-ad894dcf7694	does something that the goal doesn't say	Claude
-20241205191819_05910eef-6fc6-4d33-bc35-22563c4af03a	does something that the goal doesn't say	Claude
+20241204225539_b034c6c8-3e81-4a72-9c8e-e852fd71c0c6	ends with an error or a refusal on the screen	an open model
+20241204225809_b986b5b8-9ab2-410e-8073-3924f037ea86	ends with an error or a refusal on the screen	an open model
+20241205005353_99b522c4-857e-4521-b765-1d29a44a5236	does something that the goal doesn't say	an open model
+20241205172917_e8bed422-4cc1-4146-a5a1-ad894dcf7694	does something that the goal doesn't say	an open model
+20241205191819_05910eef-6fc6-4d33-bc35-22563c4af03a	does something that the goal doesn't say	an open model
 20241205201459_b619dd29-990e-4df9-8466-1e73205acd17	does something that the goal doesn't say	two open models
-20241206224048_adbb3f61-b1fb-44ab-b730-94a7961fd74b	ends with an error or a refusal on the screen	Claude
-20241208190616_cb2df8f8-d9b6-4709-a5d4-c6b696928763	ends with an error or a refusal on the screen	Claude
-20241209163139_1707a736-7793-4e4c-84a2-c33ab3060b26	the last screen doesn't show the result	Claude
-20241213174340_6ea67b5c-ce6d-4815-a634-98178fe1b1a3	steps are missing	Claude
-20241214213801_d54ee697-d080-4409-b848-4615e6978e5f	the last screen doesn't show the result	Claude
+20241206205737_aa604be1-49ed-4d68-a072-fa52d70a6ec2	ends with an error or a refusal on the screen	an open model
+20241206224048_adbb3f61-b1fb-44ab-b730-94a7961fd74b	ends with an error or a refusal on the screen	an open model
+20241208190616_cb2df8f8-d9b6-4709-a5d4-c6b696928763	ends with an error or a refusal on the screen	an open model
+20241209163139_1707a736-7793-4e4c-84a2-c33ab3060b26	ends with an error or a refusal on the screen	an open model
+20241209185331_f9b57732-05ca-4e96-9ac5-adf4a6dfd777	does something that the goal doesn't say	an open model
+20241209192002_3f5b7e2f-ebfd-496e-92e7-f0fa9618419d	does something that the goal doesn't say	an open model
+20241211204934_03a5e602-35e5-4b67-96d6-cbbdafa0a532	ends with an error or a refusal on the screen	an open model
+20241213174340_6ea67b5c-ce6d-4815-a634-98178fe1b1a3	does something that the goal doesn't say	an open model
+20241213232907_179522f2-7174-47ec-9d3b-1f1a0a599b54	ends with an error or a refusal on the screen	an open model
+20241214181923_af82cfbe-8e9a-4902-b920-dbfc3c0349f2	does something that the goal doesn't say	an open model
+20241214213801_d54ee697-d080-4409-b848-4615e6978e5f	does something that the goal doesn't say	an open model
 2198ed62-3fc2-4bb0-8149-0d050e5a3512	does something that the goal doesn't say	two open models
+23cf45f5-55a1-4c48-9f2c-af86dae75deb	ends with an error or a refusal on the screen	an open model
+2f29fe5b-3a0b-4a05-a69a-729437c393ad	does something that the goal doesn't say	an open model
 3418125e-ac07-416d-a52d-29b7e67626a0	does something that the goal doesn't say	two open models
+3b837fc1-a6ce-46e2-9cb0-6d8e874cc883	does something that the goal doesn't say	an open model
+4c212e40-b68d-437c-8133-b911c00d6135	does something that the goal doesn't say	an open model
 4d31a48b-a521-4e36-809d-7bf6286f5c01	does something that the goal doesn't say	two open models
 55b78d69-74f5-4d99-ae1d-3a88cb77aabe	does something that the goal doesn't say	two open models
-742ae9a4-4bba-4f93-b8dc-767f0d538b50	the last screen doesn't show the result	Claude
+56890389-49c7-466a-838e-f7e42566e437	ends with an error or a refusal on the screen	an open model
+57149c63-c072-4101-acbb-77dc2f13b267	ends with an error or a refusal on the screen	an open model
+59d13db7-98fe-4e5b-a171-38d619c1190b	ends with an error or a refusal on the screen	an open model
+5a0cae95-c68d-4654-8563-1fe3b3027855	ends with an error or a refusal on the screen	an open model
+742ae9a4-4bba-4f93-b8dc-767f0d538b50	does something that the goal doesn't say	an open model
 7491a8d8-2e0c-4094-a530-406b7994247c	does something that the goal doesn't say	two open models
 76a3cecd-6c47-4997-8fd9-22ca447550f1	does something that the goal doesn't say	two open models
-8b4f6a7a-c70e-4267-a727-f0351d40357d	ends with an error or a refusal on the screen	Claude
-d8aed5c1-aa82-41f5-b52e-ae0bad588663	the last screen doesn't show the result	Claude
+8b4f6a7a-c70e-4267-a727-f0351d40357d	ends with an error or a refusal on the screen	an open model
+996b1c41-320a-4ae8-b34d-cf42ce278f13	does something that the goal doesn't say	an open model
+9b952997-ad85-4451-ab5e-6c526c3d3ddf	does something that the goal doesn't say	an open model
+ae2d2feb-e7da-42aa-85ac-8986e08b370e	ends with an error or a refusal on the screen	an open model
+d8aed5c1-aa82-41f5-b52e-ae0bad588663	ends with an error or a refusal on the screen	an open model
 db564c89-c632-4eae-a1e0-9c0b5b03914b	does something that the goal doesn't say	two open models
 dcf5e15c-e9b5-4830-8abb-7912523bb32f	does something that the goal doesn't say	two open models
+f2802412-070f-4223-a22b-761622ce9ae5	ends with an error or a refusal on the screen	an open model
 f4e362b0-3911-4c2f-a6af-652dd7577215	does something that the goal doesn't say	two open models
-fbac381c-8b00-429e-8b81-ee9bb87f76a1	does something that the goal doesn't say	Claude
+fbac381c-8b00-429e-8b81-ee9bb87f76a1	does something that the goal doesn't say	an open model
