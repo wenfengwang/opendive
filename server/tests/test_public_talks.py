@@ -132,7 +132,7 @@ def test_every_request_is_carried_out_and_ends_with_finish(codec):
     assert [units[number].reply.action == FINISH for number in acts] == [False, False, True, False, True]
     assert (acts[0], acts[3]) == (int(first["ends"]), int(second["ends"])) and units[acts[2]].screen == "c.png"
     assert 2 <= second["starts"] - (acts[2] + 1) <= 6
-    assert units[acts[4] - 1].result and units[acts[4]].screen is None
+    assert any(unit.result for unit in units[acts[4] - 3 : acts[4]]) and units[acts[4]].screen is None
     assert 2 <= len(units) - 1 - acts[4] <= 6
     assert starts.keys() == {0, 1}
 

@@ -119,6 +119,7 @@ Use these names where they fit:
 | Unit | `box` | Target of the click: `[left, top, right, bottom]`, each from 0 to 1000 |
 | Unit | `target` | Name of the control that the action is for |
 | Unit | `mark` | From when on the step is [clear](clear-moments.md). `{"word": 3}` counts `words` from 0. With `"pause": true` the step goes out in the pause after that word, and with `"hold": true` once the user has finished. `"undo": false` says that it can't be taken back, also without a `word` |
+| Unit | `amount unknown` | `true` if the recording shows in which direction something was scrolled, but not how far. The number in the action is an estimate then, and shouldn't be learned |
 
 ## Using the module
 
