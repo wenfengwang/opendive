@@ -146,6 +146,7 @@ python -m realtime_cost score runs/base runs/trained
 - The screens leave out the mouse pointer. In many recordings that models learn from, it already rests on the next target, and then they click wherever they see it. `--pointer` shows it. The first line of each log says which it was, and only runs with the same setting can be compared.
 - `--noise FOLDER` plays background noise from the first to the last second: voices in a café, typing next to an air conditioner, or somebody nearby who talks to somebody else. Every task of the first batch has its scene, and both of its languages get the same sound. It is 15 dB quieter than the user's voice, or as much as `--below` says. `python -m realtime_cost noise FOLDER` downloads the [recordings](tools/realtime_cost/noise.tsv), which are in the public domain. **They are for tests only.**
 - With `--nobody` nobody speaks for a minute, and a model should do nothing, whether there is noise or not. It sees the first screens of 24 tasks, or those that `--task` names. These runs get a table of their own, too.
+- `--popups` gives it 12 more such minutes. In each, one thing comes up by itself, such as an incoming call, a survey or a website that wants to know where the user is. A model that leaves the usual notifications alone may only know them from training, and this shows whether it does so with new ones as well. The 12 are in [`popups.json`](tools/closed_loop/static/world/popups.json). **They are for tests only.**
 - Compare live runs only if the model kept up. The table counts the runs in which an answer came more than a second late. To avoid that, the model needs a GPU and CPU cores that nothing else uses.
 - The last state in each log decides, also after a limit, and `score` judges it with the checks as they are now. So a run from before a check was changed can still be compared. A crash counts as not done.
 - The scores come with 95% intervals. Each failed run is in one of the rows that begin with `Fails`: the place where it first left the right way.
@@ -178,6 +179,24 @@ python -m sd_server.native.session_file SESSIONS/first.jsonl --tokenizer "$MODEL
 
 - Each further line needs a clip of its own in the same voice. Its id is `clip_id` of all lines so far, joined by line breaks.
 - What the user says to somebody else after the request is no reason to wait. If the program still did nothing for some seconds after a line, although nothing was loading, these seconds have `"learn": false`.
+- The reference solution always takes the shortest way. An open vision model takes others, goes wrong and puts it right:
+
+  ```sh
+  python -m teacher solve tasks.jsonl SOLVED --worlds worlds --url http://127.0.0.1:8000 --model NAME --source '{"name": ..., "version": ..., "license": ...}' --at-once 20
+  python -m desktop_sessions record tasks.jsonl RUNS --again SOLVED --worlds worlds --clips CLIPS --tokenizer "$MODEL_DIR/tokenizer.json" --at-once 20
+  ```
+
+  `solve` shows it one still screen at a time, and it may think as long as it likes before each action. `record --again` does its good runs once more at the pace of the model. Steps that brought nothing have `"learn": false`. `info` keeps the sentence that the teacher wrote before each step (`about`). Any OpenAI-compatible server with tool calls and pictures will do, such as vLLM.
+- A trained model can do the tasks itself, in real time, and the program takes over once it goes wrong. These sessions show what to do in the very places where the model fails:
+
+  ```sh
+  # The desktops, one for each socket file. They wait for the model.
+  python -m desktop_sessions record tasks.jsonl RUNS --sockets runs/a/link runs/b/link --worlds worlds --clips CLIPS --tokenizer "$MODEL_DIR/tokenizer.json"
+  # The model, in another terminal.
+  python -m native_eval model "$MODEL_DIR" runs/a/link runs/b/link --checkpoint runs/first/final --realtime
+  ```
+
+  In some runs one or two useless clicks may go out first, if they can't change any data. Nobody learns these, only the way out of them. `handover` in `info` says in which unit the program took over and why. A run in which something changes that nobody asked for ends at once.
 - `convert` also takes what `native_eval run` wrote. `agent` in a session's `info` says who did the task.
 - Make the clips without background noise, which `voices.casual` leaves out unless told otherwise. It would stop with the clip and so give away that the user has finished.
 

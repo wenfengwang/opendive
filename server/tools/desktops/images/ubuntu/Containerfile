@@ -75,7 +75,7 @@ RUN xdg-user-dirs-update \
  && ln -s google-chrome ~/.config/chromium && ln -s ~/.config/google-chrome ~/snap/chromium/common/chromium
 ENTRYPOINT ["tini", "-s", "--"]
 
-# The desktop for testing also has the programs that a model never meets in training.
+# The desktop for testing also has the programs that we record no training sessions in.
 FROM training AS testing
 USER root
 RUN set -eu; \
