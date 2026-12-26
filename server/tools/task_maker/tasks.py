@@ -117,6 +117,8 @@ def accepted(row: Row, w: World, start: Facts) -> list[str]:
         op = OPERATIONS[c["op"]]
         choices = op.choices(w)
         for args in rng.sample(choices, min(6, len(choices))):
+            if args == c["args"]:
+                continue
             other = [*row["changes"][:i], {"op": c["op"], "args": args}, *row["changes"][i + 1 :]]
             if (instead := merged(w, other)) and instead != goal and not wrong(goal, start, after(instead, start), spare):
                 out.append(f"the check accepts {args} instead of {c['args']}")

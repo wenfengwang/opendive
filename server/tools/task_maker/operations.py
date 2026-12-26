@@ -681,7 +681,10 @@ class CalendarTo(Operation):
 
     def routes(self, w, view, date):
         near, now = self.pages(w, view, date) < 4, self.first(view, date) == self.first(view, w.today.isoformat())
-        return ["small month"] * (view != "month" or not now) + ["heading", "heading"] * (view == "day") + ["arrows", "arrows key"] * near + ["today"] * (now and view == "day")
+        # Seen from a week, the arrows of the small month skip the months that do not begin on a Monday.
+        small = day(cal.monday(cal.monday(w.today.isoformat())[:8] + "01"))
+        some = ["small month"] * (not now if view == "month" else 0 <= (day(date) - small).days < 42) + ["heading", "heading"] * (view == "day") + ["arrows", "arrows key"] * near + ["today"] * (now and view == "day")
+        return some or ["arrows"]
 
     def step(self, w, o, route, view, date):
         c = cal.C(o)
