@@ -107,7 +107,7 @@ Claude read these requests next to the pictures of the recordings, not only next
 
 - **The description of a step was wrong.** An icon was aligned to the right and then to the top. The description said "right" twice, so the request only asked for the right.
 - **The description left something out.** It didn't say which add-on was selected when Disable was clicked. So the request didn't name it.
-- **It had been so all along.** One request asked for a setting that nobody had changed.
+- **Nobody had changed it.** One request asked for a setting that had been like this from the start.
 - **The request wasn't exact.** It didn't say which file it was about, or it said "invert" where the recording used Value Invert.
 
 Most checks read the same descriptions, so they agreed. For the 17 requests we added one that doesn't:
