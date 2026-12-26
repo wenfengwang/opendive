@@ -265,6 +265,7 @@ def test_wrong_pages_of_the_settings_come_before_the_right_one():
     assert looks("Sound", "Sound: Over-Amplification", "Appearance") == ["Notifications"] and looks("Sound", "Sound: Over-Amplification", "Appearance", request="Open the sound settings.") == []
     assert looks("Sharing", "Privacy, Location: Location", "Appearance", about="Click on {} in the left sidebar, Privacy may be there.") == []
     assert looks("Sound", "Sound: Over-Amplification", "Appearance", about="Click on the switch for {}.") == []
+    assert looks("Sound", "Sound: Over-Amplification", "Appearance", about="Scroll down in the left sidebar to find {}.") == []
     assert looks("Sound", "Sound: Over-Amplification", "Appearance", first=[real.Move(ONE, settings("Appearance"), "Click on the hamburger icon.")]) == []
     assert looks("Sound", "Sound: Over-Amplification", "Appearance", first=[real.Move(Click(ONE.point, "right"), settings("Appearance"), "Click on the trash.")]) == []
 

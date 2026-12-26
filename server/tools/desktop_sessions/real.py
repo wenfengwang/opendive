@@ -72,7 +72,7 @@ PAGES = {
     "browser": {"You and Google": 345, "Autofill and passwords": 385, "Privacy and security": 425, "Performance": 465, "AI innovations": 505, "Appearance": 545, "Search engine": 585, "Default browser": 625,
                 "On startup": 665, "Languages": 722, "Downloads": 762, "Accessibility": 802, "System": 842},
 }
-AT_THE_SIDE = re.compile(r"\b(side ?bar|left (panel|pane|menu|side)|navigation)\b", re.IGNORECASE)
+AT_THE_SIDE = re.compile(r"^(?!.*\bscroll).*\b(side ?bar|left (panel|pane|menu|side)|navigation)\b", re.IGNORECASE)
 # A page can be opened if its words are there, on the same ground as those of the right one. The page that is open now has another ground.
 ENTRY, SAME_GROUND, GROUND, WORDS, EDGE = (60, 13), 12, 0.6, 0.02, 0.3
 # In a narrow window the pages of the browser settings are behind a button, and gone again once one is open.
