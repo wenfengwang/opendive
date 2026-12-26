@@ -1,10 +1,10 @@
-"""The frozen picture and sound encoders of the base model, run on many sessions at once.
+"""The picture and sound encoders of the base model, run on many sessions at once.
 
 The vectors are the ones the base model's live session computes second by second, up to rounding.
 """
 
 from collections.abc import Sequence
-from functools import cache
+from functools import cache, partial
 from pathlib import Path
 
 import numpy as np
@@ -77,18 +77,30 @@ def places(rows: int, columns: int, side: int, device):
     return (row[:, None] * side + column).flatten().to(device)
 
 
+def resample(resampler, x, rows: int, columns: int):
+    """Turns what the encoder has made of each view into 64 vectors."""
+    query = resampler.ln_q(resampler.query)[:, None]
+    x = resampler.ln_kv(resampler.kv_proj(x)).transpose(0, 1)
+    where = resampler.pos_embed[:rows, :columns].flatten(0, 1)[:, None].to(x.dtype)
+    x = resampler.attn(query.expand(-1, x.shape[1], -1), x + where, x, need_weights=False)[0].transpose(0, 1)
+    return resampler.ln_post(x) @ resampler.proj
+
+
 def encode_pictures(model, patches, sizes):
     """(views, 64, width) for patches of (views, longest view or more, 14, 14, 3). sizes has the rows and columns of each view.
 
     Views of one size go through together. Then nothing is padded, and the attention needs no mask, which would make PyTorch take a slower way.
+    If the resampler learns, it is computed again for the gradient. Otherwise it would keep about 20 times as much as it is given.
     """
     import torch
     from torch.nn.functional import scaled_dot_product_attention
+    from torch.utils.checkpoint import checkpoint
 
     vision, resampler = model.vpm, model.resampler
-    table, query = vision.embeddings, resampler.ln_q(resampler.query)[:, None]
+    table, learns = vision.embeddings, torch.is_grad_enabled() and resampler.query.requires_grad
+    last = partial(checkpoint, resample, use_reentrant=False, preserve_rng_state=False) if learns else resample
     resampler._adjust_pos_cache(sizes, patches.device)
-    out = query.new_empty(len(sizes), len(query), query.shape[-1])
+    out = resampler.query.new_empty(len(sizes), *resampler.query.shape)
     kinds, kind = sizes.unique(dim=0, return_inverse=True)
     for number, (rows, columns) in enumerate(kinds.tolist()):
         for some in (kind == number).nonzero()[:, 0].split(VIEWS_AT_ONCE):
@@ -101,10 +113,7 @@ def encode_pictures(model, patches, sizes):
                            for project in (attention.q_proj, attention.k_proj, attention.v_proj))
                 x = x + attention.out_proj(scaled_dot_product_attention(q, k, v).transpose(1, 2).flatten(2))
                 x = x + layer.mlp(layer.layer_norm2(x))
-            x = resampler.ln_kv(resampler.kv_proj(vision.post_layernorm(x))).transpose(0, 1)
-            where = resampler.pos_embed[:rows, :columns].flatten(0, 1)[:, None].to(x.dtype)
-            x = resampler.attn(query.expand(-1, len(some), -1), x + where, x, need_weights=False)[0].transpose(0, 1)
-            out[some] = resampler.ln_post(x) @ resampler.proj
+            out[some] = last(resampler, vision.post_layernorm(x), rows, columns)
     return out
 
 
