@@ -113,7 +113,9 @@ Use these names where they fit:
 | Session | `words` | The words of the user, without those of other people, with seconds from the start of the recording: `[{"t": 0.2, "end": 0.45, "text": "Click"}]` |
 | Session | `requests` | Start, end and text of each request: `[{"starts": 0.2, "ends": 1.2, "text": "Click page 5."}]`. Needed if there is more than one, or if the user goes on to talk to somebody else |
 | Session | `kind` | `remark` if the user says something and asks for nothing, `unfinished` if the request never gets complete |
+| Session | `app` | The program, such as `scalc`. If each request has its own, it goes into `requests` |
 | Session | `first` | What the first step needs in a made application, such as `scroll` |
+| Session | `wrong_places` | How many wrong places in a row the model goes to before it finds the right one |
 | Unit | `box` | Target of the click: `[left, top, right, bottom]`, each from 0 to 1000 |
 | Unit | `target` | Name of the control that the action is for |
 | Unit | `mark` | From when on the step is [clear](clear-moments.md). `{"word": 3}` counts `words` from 0. With `"pause": true` the step goes out in the pause after that word, and with `"hold": true` once the user has finished. `"undo": false` says that it can't be taken back, also without a `word` |
@@ -163,7 +165,15 @@ Compare the list with the one of the last training:
 python tools/list_totals.py last.jsonl next.jsonl
 ```
 
-This prints the same tables for both lists, with the numbers next to each other: where the sessions come from, what the first step of a request needs, what the model does in the second in which that step is clear, how often it acts or waits after the user has been quiet for some time, and how long the user has been quiet before a step that can't be taken back. It needs the extra fields `requests`, `kind`, `first`, `target` and `mark`.
+This prints the same tables for both lists, with the numbers next to each other:
+
+- where the sessions come from, and in which programs the learned actions are
+- what the first step of a request needs, and how many wrong places the model goes to first
+- what the model does in the second in which the first step is clear
+- how often it acts or waits after the user has been quiet for some time
+- how long the user has been quiet before a step that can't be taken back
+
+It needs the extra fields `requests`, `kind`, `app`, `first`, `wrong_places`, `target` and `mark`.
 
 Turn a session into tokens:
 

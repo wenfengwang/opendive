@@ -3,7 +3,7 @@ from pathlib import Path
 
 import list_totals
 import pytest
-from list_totals import DESKTOPS, SMALL, Request, count, need, report, requests
+from list_totals import DESKTOPS, PEOPLE, REAL, SMALL, SOURCES, Request, count, need, report, requests
 
 from sd_server.native.format import Click, Drag, Hover, Reply, Status
 from sd_server.native.session_file import Session, Source, StoredUnit
@@ -16,8 +16,9 @@ def said(*spoken):
     return [{"t": t, "end": end, "text": "word"} for t, end in spoken]
 
 
-def session(length, acts, words, source="Recordings", **info):
+def session(length, acts, words, origin=REAL, **info):
     units = StoredUnit(screen="0.png"), *(acts.get(k, StoredUnit()) for k in range(1, length))
+    source = next((name for name, where in SOURCES.items() if where == origin), "Ubuntu")
     return Session("some/one", "train", (Source(source, "1", "MIT"),), "one.wav", units, {"words": words, **info})
 
 
@@ -69,15 +70,29 @@ def test_steps_that_cant_be_taken_back():
     assert counts["marked"] == 0
 
 
-@pytest.mark.parametrize(("source", "action", "target", "expected"), [
-    (DESKTOPS, Click((1, 1)), "os.app_mail", ("our own desktops", "open another application")),
-    (DESKTOPS, Hover((1, 1)), "mail.list", ("our own desktops", "scroll")),
-    (DESKTOPS, Drag((1, 1), (2, 2)), None, ("our own desktops", "drag")),
-    (SMALL, Click((1, 1)), None, ("small applications", "slider")),
-    ("Recordings", Click((1, 1), count=2), None, ("other sessions", "double click")),
+@pytest.mark.parametrize(("origin", "action", "target", "expected"), [
+    (DESKTOPS, Click((1, 1)), "os.app_mail", "open another application"),
+    (DESKTOPS, Hover((1, 1)), "mail.list", "scroll"),
+    (DESKTOPS, Drag((1, 1), (2, 2)), None, "drag"),
+    (SMALL, Click((1, 1)), None, "slider"),
+    (PEOPLE, Click((1, 1), count=2), None, "double click"),
 ])
-def test_what_the_first_step_needs(source, action, target, expected):
-    assert need(session(1, {}, [], source, first="slider"), StoredUnit(reply=Reply(action=action), info={"target": target})) == expected
+def test_what_the_first_step_needs(origin, action, target, expected):
+    assert need(session(1, {}, [], origin, first="slider"), StoredUnit(reply=Reply(action=action), info={"target": target})) == expected
+
+
+def test_which_program_an_action_is_in():
+    acts = {k: StoredUnit(reply=reply) for k, reply in {2: CLICK, 3: FINISH, 6: CLICK}.items()}
+    spans = asks((0.4, 1.2), (4.1, 5.0))
+    spans["requests"][1]["app"] = "mail"
+    assert {key[1:]: n for key, n in count(session(7, acts, origin=PEOPLE, app="player", **spans)).items() if key[0] == "program"} == {(PEOPLE, "player"): 2, (PEOPLE, "mail"): 1}
+    assert count(session(4, {2: StoredUnit(reply=CLICK)}, [], SMALL, app="a0001"))["program", SMALL, "all"] == 1
+
+
+def test_how_many_wrong_places_come_first():
+    counts = count(session(1, {}, [], wrong_places=1)) + count(session(1, {}, [], wrong_places=5)) + count(session(1, {}, [], SMALL))
+    assert {key[1:]: n for key, n in counts.items() if key[0] == "wrong places"} == {(1, REAL): 1, (3, REAL): 1}
+    assert "| Wrong places | other real software |\n| --- | --- |\n| 1 | 1 |\n| 3 or more | 1 |" in report({"one": counts})
 
 
 def test_lists_stand_next_to_each_other():
@@ -85,7 +100,7 @@ def test_lists_stand_next_to_each_other():
     text = report({"old": old, "new": new + new})
     assert "|  | old: number | new: number | old: share | new: share |" in text
     assert "| Sessions with real software | 1 | 0 | 100% | 0% |" in text
-    assert "| other sessions: click | 1 | 0 | 100% |  |" in text
+    assert "| other real software: click | 1 | 0 | 100% |  |" in text
     assert "3 to 4 s" not in text
     assert "|  | number | share |" in report({"new": new})
 

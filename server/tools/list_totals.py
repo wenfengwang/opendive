@@ -16,7 +16,8 @@ from clear_moments.early import heard
 from sd_server.native.format import Status, action_to_json
 from sd_server.native.session_file import Session, StoredUnit, read
 
-DESKTOPS, SMALL = "OpenDive desktop applications", "OpenDive runtime for made applications"
+GROUPS = DESKTOPS, SMALL, PEOPLE, REAL = "our own desktops", "small applications", "recorded by people", "other real software"
+SOURCES = {"OpenDive desktop applications": DESKTOPS, "OpenDive runtime for made applications": SMALL, "xlangai/AgentNet": PEOPLE, "OS-Copilot/OS-Atlas-data": PEOPLE}
 QUIET, FINAL = (0, 0.2, 1, 2, 3, 4, 5, 6), (0, 1, 2, 3)
 CONTROLS = (
     (r"os\.(app|grid)_", "open another application"),
@@ -45,6 +46,11 @@ class Request:
     end: float
     until: int
     actions: tuple[int, ...]
+
+
+def origin(session: Session) -> str:
+    names = {source.name for source in session.sources}
+    return next((where for name, where in SOURCES.items() if name in names), REAL)
 
 
 def spans(session: Session) -> list[tuple[float, float]]:
@@ -80,20 +86,23 @@ def answers(session: Session, request: Request) -> Iterator[tuple[int, str]]:
         yield k, "not learned" if not unit.learn else "acts" if unit.reply.action else "waits for more" if more else "waits after the end"
 
 
-def need(session: Session, unit: StoredUnit) -> tuple[str, str]:
+def need(session: Session, unit: StoredUnit) -> str:
     """What a step needs: on our own desktops by the control, in small applications as their maker says, and in other sessions by the kind of action."""
-    sources, target = {source.name for source in session.sources}, unit.info.get("target") or ""
+    where, target = origin(session), unit.info.get("target") or ""
     (name, body), = action_to_json(unit.reply.action).items()
     if name == "CLICK" and isinstance(body, dict):
         name = "right click" if body.get("button") == "right" else {2: "double click", 3: "triple click"}.get(body.get("count"), "click")
-    kind = name.lower()
-    if DESKTOPS in sources:
-        if kind == "hover" and re.search(r"\.(list|page|grid|rail|side|main)$", target):
-            kind = "scroll"
-        return "our own desktops", next((what for rule, what in CONTROLS if re.match(rule, target)), kind)
-    if SMALL in sources:
-        return "small applications", session.info.get("first", kind)
-    return "other sessions", kind
+    if where == DESKTOPS:
+        if name == "HOVER" and re.search(r"\.(list|page|grid|rail|side|main)$", target):
+            name = "scroll"
+        return next((what for rule, what in CONTROLS if re.match(rule, target)), name.lower())
+    return session.info.get("first", name.lower()) if where == SMALL else name.lower()
+
+
+def program(session: Session, k: int) -> str:
+    """Which program unit k is about, by the last request before it or by the session."""
+    begun = [request for request in session.info.get("requests", ()) if int(request["starts"]) <= k]
+    return begun and begun[-1].get("app") or session.info.get("app", "not given")
 
 
 def span(bounds: Sequence[float], seconds: float) -> str:
@@ -103,14 +112,18 @@ def span(bounds: Sequence[float], seconds: float) -> str:
 
 def count(session: Session) -> Counter:
     counts: Counter = Counter()
-    units, info, found = session.units, session.info, requests(session)
+    units, info, found, where = session.units, session.info, requests(session), origin(session)
     folder = session.id.rpartition("/")[0] or "no folder"
     begun = [request for request in found if request.actions]
     mark = lambda k: units[k].info.get("mark") or {}
     marked = [request for request in begun if "word" in mark(request.actions[0])]
-    learned = sum(unit.learn and unit.reply.action is not None for unit in units)
-    for where in ("all", "made" if {source.name for source in session.sources} & {DESKTOPS, SMALL} else "real"):
-        counts.update({(where, "sessions"): 1, (where, "learned"): learned})
+    learning = [k for k, unit in enumerate(units) if unit.learn and unit.reply.action]
+    learned, made = len(learning), where in (DESKTOPS, SMALL)
+    for part in ("all", "made" if made else "real"):
+        counts.update({(part, "sessions"): 1, (part, "learned"): learned})
+    counts.update(("program", where, "all" if made else program(session, k)) for k in learning)
+    if wrong := info.get("wrong_places"):
+        counts["wrong places", min(wrong, 3), where] += 1
     counts.update({
         "hours": len(units) * session.unit_seconds / 3600, "requests": len(spans(session)), "known": len(found), "marked": len(marked), "nobody asks": int(not found),
         ("language", info.get("language", "not given")): 1, ("folder", folder, "sessions"): 1, ("folder", folder, "learned"): learned, ("folder", folder, "known"): len(found), ("folder", folder, "marked"): len(marked),
@@ -123,14 +136,13 @@ def count(session: Session) -> Counter:
             continue
         clear = max(int(request.start), heard(mark(first), info["words"]))
         does = "acts" if first == clear else "acts before" if first < clear else "waits" if units[clear].learn else "not learned"
-        for where in ("all", folder):
-            counts.update({("clear", where, "requests"): 1, ("clear", where, does): 1})
+        for part in ("all", folder):
+            counts.update({("clear", part, "requests"): 1, ("clear", part, does): 1})
     for request in found:
         counts.update(("quiet", span(QUIET, quiet(session, k)), does) for k, does in answers(session, request))
         step = next((k for k in request.actions if units[k].learn and not isinstance(units[k].reply.action, Status)), None)
         if step is not None:
-            where, what = need(session, units[step])
-            counts.update({("first", where, what): 1, ("firsts", where): 1})
+            counts.update({("first", where, need(session, units[step])): 1, ("firsts", where): 1})
         for k in request.actions:
             if mark(k).get("undo") is False:
                 counts["final", span(FINAL, quiet(session, k)), ("first" if k == request.actions[0] else "later") + ("" if units[k].learn else ", not learned")] += 1
@@ -166,6 +178,7 @@ def report(lists: dict[str, Counter]) -> str:
     part = lambda what, whole: lambda c: (f"{c[what]:,}", share(c[what], c[whole]))
     numbers = lambda *start, of: lambda c: [f"{c[(*start, what)]:,}" for what in of]
     folders = sorted(known("folder"), key=lambda name: -max(c["folder", name, "learned"] for c in every))
+    places = [where for where in GROUPS if any(c["wrong places", n, where] for c in every for n in (1, 2, 3))]
     now, does, when = ("requests", "acts", "waits", "not learned", "acts before"), ("acts", "waits for more", "waits after the end", "not learned"), ("first", "later", "first, not learned", "later, not learned")
     return "\n\n".join([
         table("The whole list", "", ("number", "share"), [
@@ -186,11 +199,17 @@ def report(lists: dict[str, Counter]) -> str:
             (name, lambda c, name=name: (f"{c['folder', name, 'sessions']:,}", share(c["folder", name, "learned"], c["all", "learned"]), share(c["folder", name, "marked"], c["folder", name, "known"])))
             for name in folders
         ]),
+        table("Which program the learned actions are in", "Program", ("learned actions", "share"), [
+            (f"{where}: {name}", part(("program", where, name), ("all", "learned"))) for where in GROUPS for name in known("program", where)
+        ]),
         table("In the second in which the first step is clear", "Requests whose first step can come before the end", now, [(name, numbers("clear", name, of=now)) for name in known("clear")]),
         table("First steps that have to wait until the user has finished", "", ("requests",), [("They wait", lambda c: (f"{c['hold', False]:,}",)), ("They come before", lambda c: (f"{c['hold', True]:,}",))]),
         table("How long the user has been quiet, from the first word of a request to its first action", "Quiet for", does, [(name, numbers("quiet", name, of=does)) for name in (span(QUIET, bound) for bound in QUIET)]),
         table("The first step that a request teaches", "What it needs", ("requests", "share"), [
-            (f"{where}: {what}", part(("first", where, what), ("firsts", where))) for where in ("our own desktops", "small applications", "other sessions") for what in known("first", where)
+            (f"{where}: {what}", part(("first", where, what), ("firsts", where))) for where in GROUPS for what in known("first", where)
+        ]),
+        table("How many wrong places in a row the model goes to before it finds the right one", "Wrong places", places, [
+            (label, lambda c, n=n: [f"{c['wrong places', n, where]:,}" for where in places]) for n, label in ((1, "1"), (2, "2"), (3, "3 or more"))
         ]),
         table("How long the user has been quiet before a step that can't be taken back", "Quiet for", when, [(name, numbers("final", name, of=when)) for name in (span(FINAL, bound) for bound in FINAL)]),
     ])
