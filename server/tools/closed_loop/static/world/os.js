@@ -17,7 +17,7 @@
   history.replaceState(null, "", location.pathname);
   const only = q.get("apps") ? q.get("apps").split(",") : APPS.filter((a) => !a.asked).map((a) => a.id);
   const OS = window.OS = {
-    lang, sid, apps: APPS, frames: {}, active: q.get("app") || "mail", notes: [], log: [], closed: [], center: false, grid: false, clicks: [], badges: {}, clip: "",
+    lang, sid, apps: APPS, frames: {}, active: q.get("app") || "mail", notes: [], pops: {}, log: [], closed: [], center: false, grid: false, clicks: [], badges: {}, clip: "",
     prefs: { dark: q.get("dark") === "1", clock24: q.get("clock24") === "1", dnd: q.get("dnd") === "1", wifi: true, volume: 60 },
   };
   const NOW = Date.parse(`${q.get("now") || "2026-12-16T09:41"}:00Z`) + 1000 * Number(q.get("sec") || 0);
@@ -99,6 +99,25 @@
   };
   if (q.get("popup")) comesUp(q.get("popup"));
   const dismiss = (id) => { const i = OS.notes.findIndex((n) => n.id === id); if (i >= 0) { OS.notes.splice(i, 1); drawToasts(); OS.report(); } };
+  const showPop = (pop, until) => {
+    if (pop.look === "note") { OS.notify({ app: pop.in, title: pop.title, body: pop.text }); return; }
+    const w = win(OS.active);
+    if (!w || !w.K.ready) { setTimer(OS.vt() + 500, () => showPop(pop, until)); return; }
+    OS.pops[pop.id] = "up";
+    w.K.pop(pop, (how) => { OS.pops[pop.id] = how; });
+    if (until !== undefined) setTimer(until, () => { if (w.K.popup && w.K.popup.pop === pop) w.K.popup.end("gone"); });
+  };
+  const planPops = async () => {
+    const plan = (q.get("pops") || "").split(",").filter(Boolean).map((each) => each.split("@"));
+    if (!plan.length) return;
+    const all = await (await fetch("data/pops.json", { cache: "no-store" })).json();
+    await OS.synced;
+    for (const [id, times] of plan) {
+      const [from, until] = times.split("~").map((t) => 1000 * Number(t));
+      setTimer(from, () => showPop(all.find((pop) => pop.id === id), until));
+    }
+  };
+  planPops();
   const openNote = (note) => { dismiss(note.id); OS.center = false; OS.activate(note.app, { note: note.open }); };
 
   for (const a of APPS.filter((a) => only.includes(a.id))) {
@@ -206,7 +225,7 @@
     return out;
   };
   const collect = () => {
-    const os = { active: OS.active, notes: OS.notes.map((n) => ({ id: n.id, app: n.app, title: n.title })), closed: OS.closed, center: OS.center, grid: OS.grid, prefs: { ...OS.prefs }, clip: OS.clip,
+    const os = { active: OS.active, notes: OS.notes.map((n) => ({ id: n.id, app: n.app, title: n.title })), pops: { ...OS.pops }, closed: OS.closed, center: OS.center, grid: OS.grid, prefs: { ...OS.prefs }, clip: OS.clip,
       focus: null, pointer: null, blockers: [], loading: !$("#opening").hidden, ...(OS.popup ? { popup: OS.popup } : {}) };
     const state = { os };
     for (const id of Object.keys(OS.frames)) {
