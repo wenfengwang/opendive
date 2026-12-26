@@ -68,7 +68,7 @@ task = tasks["libreoffice_calc-6e99a1ad_en"]
 print(run(task, agent, "episode.jsonl", clips=load_clips("CLIPS", [task.utterance])))
 ```
 
-`agent` is the same kind of function as for [our own tasks](../desktops/README.md#connect-a-model), and `run` returns OSWorld's score from 0 to 1. Beside the log it leaves `episode.osworld.txt` with what OSWorld's code reported, and `episode.files.tar` with the files the user has at the end, which show what else was changed. Some tasks cannot be done, and their right answer is to log `model.status` with `impossible`.
+`agent` is the same kind of function as for [our own tasks](../desktops/README.md#connect-a-model), and `run` returns OSWorld's score from 0 to 1. The check starts 20 seconds after the agent has ended, as in OSWorld's own program, so that the applications can finish what they are doing. Beside the log it leaves `episode.osworld.txt` with what OSWorld's code reported, and `episode.files.tar` with the files the user has at the end, which show what else was changed. Some tasks cannot be done, and their right answer is to log `model.status` with `impossible`.
 
 `load` has every task twice, asked for in English (`_en`) and in Chinese (`_zh`). [`requests.json`](requests.json) has what the user says. Claude wrote it from OSWorld's instructions, in words that can be said aloud, such as "A one to B one" for `A1:B1`. Where the check accepts only one answer that the instruction leaves open, such as one shade of blue or one name for a new column, the request says which. So 32 of the 268 requests say more than OSWorld's instruction, and a score here can't be compared task by task with what others report for OSWorld. `every` has all of OSWorld's tasks in its own words.
 
