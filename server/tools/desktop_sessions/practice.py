@@ -201,7 +201,7 @@ class Practice(Program):
         else:
             self.typing = ""
         if isinstance(action, Click | Hover | Drag):
-            self.pointer, self.placed = pixels(action.end if isinstance(action, Drag) else action.point), True
+            self.pointer = pixels(action.end if isinstance(action, Drag) else action.point)
         self.before = None if isinstance(action, Hover) or self.obs is None else known(self.obs)
         self.went(action)
         self.begun, self.failed = True, self.last == self.unit

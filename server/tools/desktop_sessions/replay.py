@@ -86,7 +86,7 @@ class Replay(Program):
     def find(self, aim: dict[str, Any], obs: Obs) -> tuple[int, int]:
         left, top, right, bottom = obs.rects[aim["target"]] if aim["target"] else (0, 0, *SCREEN)
         x, y = left + aim["at"][0] * (right - left), top + aim["at"][1] * (bottom - top)
-        self.pointer, self.placed = (x, y), True
+        self.pointer = x, y
         return to_grid(x, SCREEN[0]), to_grid(y, SCREEN[1])
 
     @staticmethod
