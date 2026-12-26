@@ -138,7 +138,7 @@ So we drew 60 of the recordings, 40 in Impress and 20 in Calc, with 2,457 steps.
 - **The beginnings are close to the limit, but teach little.** About half of their steps only go from slide to slide. In the 40 presentations they use 9 different commands.
 - **The report at the end doesn't help.** Only 16 of the 60 recordings reached their goal.
 
-**What we use instead are the presentations it starts from.** They come from [Zenodo10K](https://huggingface.co/datasets/Forceless/Zenodo10K), and every file has a license of its own. We picked 400 of them that differ in content and layout. All of them were published under CC BY 4.0, but 19 name another license on their slides, so we took these out again. A program does tasks in the others and records its own steps, which it can check ([#121](https://github.com/wenfengwang/opendive/issues/121)).
+**What we use instead are the presentations it starts from.** They come from [Zenodo10K](https://huggingface.co/datasets/Forceless/Zenodo10K), and every file has a license of its own. We picked 400 of them that differ in content and layout. All of them were published under CC BY 4.0, but 25 of them name another license on their slides, so we took these out again. A program does tasks in the others and records its own steps, which it can check ([#121](https://github.com/wenfengwang/opendive/issues/121)).
 
 ## What is left out
 
