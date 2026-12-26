@@ -16,7 +16,7 @@ def attempt(name: str, made: dict[str, Any] | None, reference: int, args: argpar
     from task_maker.play import QUIET
 
     from .ask import Teacher
-    from .solve import most_actions, solve
+    from .solve import OnPages, OnUbuntu, most_actions, solve
 
     folder = args.out / name
     result = folder / "result.json"
@@ -25,11 +25,13 @@ def attempt(name: str, made: dict[str, Any] | None, reference: int, args: argpar
     shutil.rmtree(folder, ignore_errors=True)
     try:
         number = int(sha256(f"{args.seed}/{name}".encode()).hexdigest()[:6], 16)
-        task = made_task(made | {"start": QUIET | made["start"]}, args.worlds, any_route=True) if made else TASKS[name]
-        row = solve(task, Teacher(args.url, args.model, args.temperature), folder, most_actions(reference), number)
+        real = made and "functions" in made
+        task = OnUbuntu(made, args.worlds) if real else OnPages(made_task(made | {"start": QUIET | made["start"]}, args.worlds, any_route=True) if made else TASKS[name])
+        row = solve(task, Teacher(args.url, args.model, args.temperature), folder, args.most or most_actions(reference), number)
         log = eventlog.load(folder / "log.jsonl")
-        row |= {"reference": reference, "source": args.source, "log": eventlog.check(log),
-                "harm": harm(made, args.worlds, (event["value"] for event in log.all("state"))) if made else []}
+        row |= {"reference": reference, "source": args.source, "log": eventlog.check(log)}
+        if not real:
+            row["harm"] = harm(made, args.worlds, (event["value"] for event in log.all("state"))) if made else []
     except Exception:
         return {"task": name, "reference": reference, "error": traceback.format_exc()}
     result.write_text(json.dumps(row, ensure_ascii=False) + "\n", encoding="utf-8")
@@ -41,7 +43,7 @@ def solve_all(args: argparse.Namespace) -> None:
 
     lines = args.tasks.read_text(encoding="utf-8").splitlines()
     if args.tasks.suffix == ".jsonl":
-        listed = [(row["id"], row, row["steps"]) for row in map(json.loads, lines) if args.lang in (None, row["lang"])]
+        listed = [(row["id"], row, row.get("steps", 0)) for row in map(json.loads, lines) if args.lang in (None, row["lang"])]
     else:
         listed = [(name, None, int(reference)) for name, reference in (line.split("\t") for line in lines)]
         if unknown := {name for name, *_ in listed} - TASKS.keys():
@@ -68,6 +70,7 @@ solving.add_argument("--url", required=True, help="an OpenAI-compatible server, 
 solving.add_argument("--model", required=True, help="the name the server knows the model by")
 solving.add_argument("--source", type=json.loads, required=True, help='the model as a session file lists it: {"name": ..., "version": ..., "license": ...}')
 solving.add_argument("--temperature", type=float, default=1.0)
+solving.add_argument("--most", type=int, help="how many actions a task may take. Without it, three times as many as the reference solution, at least 6 and at most 24")
 solving.add_argument("--at-once", type=int, default=1, help="how many desktops run at the same time")
 solving.add_argument("--seed", type=int, default=0)
 solving.set_defaults(do=solve_all)
