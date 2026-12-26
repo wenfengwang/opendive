@@ -60,13 +60,15 @@ class Voice:
     """Nobody hears a moment before it has passed, and what was heard cannot change any more.
 
     Between two lines there is the same quiet hiss as in the clips. Digital silence would give away that the user has finished.
+    `background` can be heard all the time, also while the user speaks. It starts again when it is over.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, background: np.ndarray | None = None) -> None:
         self.zero = time.monotonic()
         self._lock = threading.Lock()
         self._said: list[tuple[int, np.ndarray]] = []
         self._hiss = np.random.default_rng(0).normal(0, 10 ** (HISS_DBFS / 20), 10 * RATE).astype(np.float32)
+        self._background = background
 
     def say(self, clip: Clip) -> float:
         """Starts the clip now, and returns the monotonic time of its first sample."""
@@ -86,4 +88,6 @@ class Voice:
             i, j = max(a, first), min(b, first + len(sound))
             if i < j:
                 heard[i - a : j - a] = sound[i - first : j - first]
+        if self._background is not None:
+            heard = np.clip(heard + np.take(self._background, np.arange(a, b), mode="wrap"), -1, 1)
         return heard

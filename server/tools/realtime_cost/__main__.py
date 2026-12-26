@@ -17,7 +17,7 @@ from typing import Any
 
 import numpy as np
 
-from .ask import CONDITIONS, OSWORLD, seed_for
+from .ask import CONDITIONS, NOBODY, OSWORLD, seed_for
 
 FIRST_BATCH = Path(__file__).with_name("first_batch.tsv")
 LINKS = "{links}"
@@ -36,13 +36,19 @@ def most_actions(name: str) -> int:
 
 def chosen(args: argparse.Namespace) -> dict[str, tuple[Any, Any]]:
     """The tasks to do, in this order, each with the limits of a run."""
-    from .episodes import OSWORLD_LIMITS, Limits
+    from .episodes import NOBODY_LIMITS, OSWORLD_LIMITS, Limits
 
     if args.osworld:
         from osworld.tasks import Copies, load
 
         tasks = load(Copies(*(path.resolve() for path in args.osworld)))
         return {name: (tasks[name], OSWORLD_LIMITS) for name in args.task or tasks}
+    if args.nobody:
+        from .noise import alone, scenes
+        from .score import LOCKED
+
+        own = (name for name in reference() if not name.startswith(LOCKED))
+        return {name: (known_tasks()[name], NOBODY_LIMITS) for name in args.task or alone(scenes(reference()), own)}
     return {name: (known_tasks()[name], Limits(most_actions(name))) for name in args.task or reference()}
 
 
@@ -98,6 +104,12 @@ def lines(args: argparse.Namespace) -> None:
         print(json.dumps({"id": clip_id(line), "lang": lang, "split": "test", "seed": seed_for(line), "text": spoken.get(line, line)}, ensure_ascii=False))
 
 
+def noise(args: argparse.Namespace) -> None:
+    from .noise import fetch
+
+    fetch(args.folder)
+
+
 @contextmanager
 def claimed(folder: Path) -> Iterator[bool]:
     """Whether this process may do this run now. Several processes work through the same list, and an unfinished run starts again."""
@@ -116,16 +128,23 @@ def claimed(folder: Path) -> Iterator[bool]:
 
 def tasks(args: argparse.Namespace) -> None:
     from desktops.episode import lines as said_in
+    from desktops.voice import SILENT
     from desktops.voice import load as spoken
     from native_eval.link import Remote
 
     from .episodes import in_real_time, one_at_a_time, trained
     from .model import Model, ModelFailed
+    from .noise import background, kind, scenes
 
     if len({CONDITIONS[name].trained for name in args.condition}) > 1:
         raise SystemExit("a trained model answers in its own form, so it needs a run of its own")
-    if args.osworld and not CONDITIONS[args.condition[0]].trained:
-        raise SystemExit("only trained models can do OSWorld's tasks here")
+    if (args.osworld or args.noise or args.nobody) and not CONDITIONS[args.condition[0]].trained:
+        raise SystemExit("--osworld, --noise and --nobody are only for a trained model")
+    if args.osworld and (args.noise or args.nobody):
+        raise SystemExit("--osworld goes with neither --noise nor --nobody")
+    where = scenes(reference())
+    if args.noise and (others := [name for name in args.task or () if kind(name) not in where]):
+        raise SystemExit(f"only the tasks of the first batch have a scene with noise, not {', '.join(others)}")
     asked: Any = Remote(args.socket) if CONDITIONS[args.condition[0]].trained else Model(args.socket)
     agent, end = args.agent or getattr(asked, "name", "MiniCPM-o 4.5"), time.monotonic() + 60 * args.minutes
     for name, (task, limits) in chosen(args).items():
@@ -137,10 +156,11 @@ def tasks(args: argparse.Namespace) -> None:
             with claimed(folder) as mine:
                 if not mine:
                     continue
-                clips = spoken(args.clips, said_in(task)) if c.sound else {}
+                clips = dict.fromkeys(said_in(task), SILENT) if args.nobody else spoken(args.clips, said_in(task)) if c.sound else {}
+                sound, about = background(args.noise, name, where[kind(name)], args.below) if args.noise else (None, {})
                 try:
                     if c.trained:
-                        row = trained(task, limits, asked, clips, folder, agent, args.pointer)
+                        row = trained(task, limits, asked, clips, folder, agent, args.pointer, sound)
                     elif c.live:
                         row = in_real_time(task, limits, asked.ask, clips, folder, agent, args.pointer)
                     else:
@@ -151,7 +171,8 @@ def tasks(args: argparse.Namespace) -> None:
                 except Exception:
                     (folder / "crash.txt").write_text(traceback.format_exc(), encoding="utf-8")
                     row = {"success": False, "stop": "crash", "actions": 0, "answers": 0}
-                row = {"task": name, "condition": condition, "agent": agent, **({"suite": OSWORLD} if args.osworld else {}), **row}
+                suite = OSWORLD if args.osworld else NOBODY if args.nobody else None
+                row = {"task": name, "condition": condition, "agent": agent, **({"suite": suite} if suite else {}), **({"noise": about} if about else {}), **row}
                 (folder / "result.json").write_text(json.dumps(row, ensure_ascii=False) + "\n", encoding="utf-8")
                 print(json.dumps(row, ensure_ascii=False), flush=True)
 
@@ -170,7 +191,8 @@ def attempt(args: argparse.Namespace) -> bool:
     options += [word for name in args.condition or ("live-trained",) for word in ("--condition", name)]
     options += [word for name in args.task or () for word in ("--task", name)]
     options += ["--osworld", *map(str, args.osworld)] if args.osworld else []
-    options += ["--pointer"] if args.pointer else []
+    options += ["--noise", str(args.noise), "--below", str(args.below)] if args.noise else []
+    options += [f"--{name}" for name in ("pointer", "nobody") if getattr(args, name)]
     sockets, sessions = [links / f"{os.getpid()}-{n}" for n in range(args.sessions)], []
     try:
         for socket in sockets:
@@ -223,11 +245,18 @@ def main() -> None:
 
     desktops = argparse.ArgumentParser(add_help=False)
     desktops.add_argument("--pointer", action="store_true", help="show the mouse pointer in the screens")
+    desktops.add_argument("--noise", type=Path, metavar="FOLDER", help="background noise from the first to the last second, from the recordings that `noise` has put there")
+    desktops.add_argument("--below", type=float, default=15, metavar="DB", help="how much quieter than the user's voice the noise is")
+    desktops.add_argument("--nobody", action="store_true", help="nobody speaks for a minute, so the model should do nothing")
     desktops.add_argument("--osworld", type=Path, nargs=2, metavar=("CODE", "FILES"), help="the tasks of OSWorld instead of ours, from these copies (tools/osworld/README.md)")
 
     p = parts.add_parser("lines", help="print the requests for python -m voices.speak, each with another person")
     p.add_argument("--task", action="append")
     p.set_defaults(run=lines)
+
+    p = parts.add_parser("noise", help="download the recordings for --noise")
+    p.add_argument("folder", type=Path)
+    p.set_defaults(run=noise)
 
     p = parts.add_parser("model", help="load the model and answer the questions that come through a socket file")
     p.add_argument("weights", type=Path)

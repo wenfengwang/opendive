@@ -9,6 +9,7 @@ from hashlib import sha256
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 from closed_loop.apps import App, WebApp
 from closed_loop.tasks import Action, Click, Drag, Key, MoveTo, Obs, Release, Say, Scroll, Task, Type
 from sd_server.eventlog import Recorder
@@ -181,21 +182,22 @@ def to_command(action: Action, obs: Obs) -> dict[str, Any] | None:
 
 
 def run(task: Task, agent: Agent, path: str | Path, *, clips: Mapping[str, Clip] | None = None, limit: float = LIMIT_SECONDS,
-        facts: Callable[[dict[str, Any]], dict[str, Any]] = dict, pointer: bool = False) -> bool:
+        facts: Callable[[dict[str, Any]], dict[str, Any]] = dict, pointer: bool = False, background: np.ndarray | None = None) -> bool:
     """Runs one episode, logs it in `path` and returns whether the task was done at the end. Without `clips` the user makes no sound.
 
-    `facts` and `pointer` are as for a desktop.
+    `facts` and `pointer` are as for a desktop, `background` is as for a voice.
     """
     with Desktop(opened(task), facts, pointer=pointer) as desktop:
-        return task.done(play(task, desktop, agent, path, clips=clips, limit=limit))
+        return task.done(play(task, desktop, agent, path, clips=clips, limit=limit, background=background))
 
 
-def play(task: Task, desktop: Desktop, agent: Agent, path: str | Path, *, clips: Mapping[str, Clip] | None = None, limit: float = LIMIT_SECONDS) -> Obs:
+def play(task: Task, desktop: Desktop, agent: Agent, path: str | Path, *, clips: Mapping[str, Clip] | None = None, limit: float = LIMIT_SECONDS,
+         background: np.ndarray | None = None) -> Obs:
     """The same on a desktop that is already open. Returns the state it ends with."""
     over = threading.Event()
     with ThreadPoolExecutor(2) as pool:
         log = desktop.record(path, episode=Path(path).stem, task=task.id, agent=agent.__name__)
-        voice = Voice()
+        voice = Voice(background)
         user = User(task, desktop, voice, clips, log, over)
         talking = pool.submit(user.talk)
         talking.add_done_callback(lambda ended: ended.exception() and over.set())
