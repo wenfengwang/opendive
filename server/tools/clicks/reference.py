@@ -15,6 +15,7 @@ from typing import Any
 import numpy as np
 
 from sd_server.native.base import MODEL_ID, load_base
+from sd_server.native.encoder import enlarge
 from sd_server.native.session_file import Session, read, read_audio
 
 from .layouts import last_unit, typed_text
@@ -60,7 +61,8 @@ class Reference:
         prompts = [self.tokenizer.apply_chat_template(
             [{"role": "user", "content": slots + question(session, form, spoken)}], tokenize=False, add_generation_prompt=True, use_tts_template=spoken, enable_thinking=think,
         ) + OPEN_THOUGHT * think for session in sessions]
-        screens = [[Image.open(folder / session.units[0].screen).convert("RGB")] for session in sessions]
+        rules = self.processor.image_processor
+        screens = [[enlarge(Image.open(folder / session.units[0].screen).convert("RGB"), rules, TILES)] for session in sessions]
         sound = [[np.concatenate([*read_audio(session, folder)][:last_unit(session) + 1])] if spoken else [] for session in sessions]
         inputs = self.processor(prompts, screens, sound, [[0] if spoken else [] for _ in sessions], max_slice_nums=TILES, use_image_id=None,
                                 stream_input=False, return_tensors="pt", max_length=8192).to(self.model.device)

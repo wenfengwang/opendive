@@ -47,7 +47,7 @@ class Exam:
             *(arg for here, there in mounts.items() for arg in ("-v", f"{here}:{there}:ro")), image(IMAGE),
             "python3", "-I", "-c", "import sys; sys.path.insert(0, '/tools'); from examiner import main; main()",
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self._log, text=True)
-        print(json.dumps(task.spec), file=self._process.stdin, flush=True)
+        print(json.dumps([task.spec, desktop.app.size]), file=self._process.stdin, flush=True)
 
     def __enter__(self) -> "Exam":
         return self
@@ -91,9 +91,9 @@ class Exam:
             server.communicate()
 
 
-def run(task: Task, agent: Agent, path: str | Path, *, clips: Mapping[str, Clip] | None = None, limit: float = LIMIT_SECONDS) -> float:
+def run(task: Task, agent: Agent, path: str | Path, *, clips: Mapping[str, Clip] | None = None, limit: float = LIMIT_SECONDS, pointer: bool = False) -> float:
     """Runs one episode, logs it in `path` and returns OSWorld's score. The rest is as for our own tasks."""
-    with Desktop(task.app) as desktop, Exam(task, desktop, Path(path).with_suffix(".osworld.txt")) as exam:
+    with Desktop(task.app, pointer=pointer) as desktop, Exam(task, desktop, Path(path).with_suffix(".osworld.txt")) as exam:
         exam.set_up()
         play(task, desktop, agent, path, clips=clips, limit=limit)
         claims = eventlog.load(path).all("model.status")

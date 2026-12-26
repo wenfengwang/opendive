@@ -23,19 +23,33 @@ def codec(tokenizer: Path):
     return Codec(PreTrainedTokenizerFast(tokenizer_file=str(tokenizer)))
 
 
-def attempt(name: str, clips: Path, tokenizer: Path, out: Path, seed: int, special: dict[str, Any]) -> dict[str, Any]:
+def listed(path: Path) -> dict[str, dict[str, Any]]:
+    """The tasks of a list from task_maker."""
+    return {row["id"]: row for row in map(json.loads, path.read_text(encoding="utf-8").splitlines())}
+
+
+def attempt(name: str, made: dict[str, Any] | None, args: argparse.Namespace) -> dict[str, Any]:
     from desktops.episode import lines
     from desktops.voice import load
+    from sd_server import eventlog
 
+    from .made import from_elsewhere, harm, made_task
     from .record import record
 
-    task, folder = TASKS[name], out / name
+    folder = args.out / name
     result = folder / "result.json"
     if result.exists():
         return json.loads(result.read_text(encoding="utf-8"))
     shutil.rmtree(folder, ignore_errors=True)
+    options = special(name, args)
     try:
-        row = record(task, folder, load(clips, lines(task)), codec(tokenizer), seed, **special)
+        if made and args.round > 1:
+            made = from_elsewhere(made, args.worlds, random.Random(f"start/{args.round}/{name}"))
+        task = made_task(made, args.worlds, any_route=options["slip"] == "ignored") if made else TASKS[name]
+        row = record(task, folder, load(args.clips, lines(task)), codec(args.tokenizer), args.round, **options)
+        row["round"] = args.round
+        if made:
+            row["harm"] = harm(made, args.worlds, (event["value"] for event in eventlog.load(folder / "log.jsonl").all("state")))
     except Exception:
         return {"task": name, "error": traceback.format_exc()}
     result.write_text(json.dumps(row, ensure_ascii=False) + "\n", encoding="utf-8")
@@ -44,7 +58,7 @@ def attempt(name: str, clips: Path, tokenizer: Path, out: Path, seed: int, speci
 
 def special(name: str, args: argparse.Namespace) -> dict[str, Any]:
     """What is special about this run."""
-    rng = random.Random(f"special/{args.seed}/{name}")
+    rng = random.Random(f"special/{args.round}/{name}")
     return {
         "late": args.late, "still": rng.random() < 0.5, "stir": rng.random() < args.stir,
         "after": rng.randint(*(LONG_AFTER if rng.random() < args.long else AFTER)),
@@ -53,19 +67,22 @@ def special(name: str, args: argparse.Namespace) -> dict[str, Any]:
 
 
 def good(row: dict[str, Any]) -> bool:
-    return "error" not in row and row["done"] and row["ended"] == "finish" and not row["log"] and not row.get("with a problem")
+    return "error" not in row and row["done"] and row["ended"] == "finish" and not row["log"] and not row.get("harm") and not row.get("with a problem")
 
 
 def record_all(args: argparse.Namespace) -> None:
     from .record import can_record
 
-    names = args.tasks.read_text(encoding="utf-8").split()
-    if unknown := {name for name in names if name not in TASKS or not can_record(TASKS[name])}:
-        raise SystemExit(f"not tasks on the web desktop: {', '.join(sorted(unknown))}")
+    if args.tasks.suffix == ".jsonl":
+        names = listed(args.tasks)
+    else:
+        names = dict.fromkeys(args.tasks.read_text(encoding="utf-8").split())
+        if unknown := {name for name in names if name not in TASKS or not can_record(TASKS[name])}:
+            raise SystemExit(f"not tasks on the web desktop: {', '.join(sorted(unknown))}")
     args.out.mkdir(parents=True, exist_ok=True)
     rows = []
     with ProcessPoolExecutor(args.at_once) as pool:
-        for ended in as_completed([pool.submit(attempt, name, args.clips, args.tokenizer, args.out, args.seed, special(name, args)) for name in names]):
+        for ended in as_completed([pool.submit(attempt, name, made, args) for name, made in names.items()]):
             rows.append(ended.result())
             print(json.dumps({key: value for key, value in rows[-1].items() if key != "notes"}, ensure_ascii=False), flush=True)
     print(f"{sum(map(good, rows))} of {len(rows)} ended well, {sum(bool(row.get('log')) for row in rows)} have a faulty log, {sum('error' in row for row in rows)} broke off")
@@ -82,7 +99,7 @@ def convert_all(args: argparse.Namespace) -> None:
 
     rows = {path.parent: json.loads(path.read_text(encoding="utf-8")) for path in sorted(args.runs.glob("*/result.json"))}
     kept = {folder: row for folder, row in rows.items() if good(row)}
-    training = {row["id"]: row for row in map(json.loads, args.training.read_text(encoding="utf-8").splitlines())} if args.training else {}
+    training = listed(args.training) if args.training else {}
     for name in ("audio", "screens"):
         (args.out / name).mkdir(parents=True, exist_ok=True)
     with ProcessPoolExecutor(args.at_once) as pool:
@@ -95,13 +112,14 @@ def main() -> None:
     commands = parser.add_subparsers(required=True)
 
     p = commands.add_parser("record", help="let the reference solutions do tasks at the pace of the model. The same command goes on where it was stopped")
-    p.add_argument("tasks", type=Path, help="file with the names of the tasks, all on the web desktop")
+    p.add_argument("tasks", type=Path, help="a list from task_maker, or a file with the names of evaluation tasks, all on the web desktop")
     p.add_argument("out", type=Path, help="folder that gets one folder for each task")
+    p.add_argument("--worlds", type=Path, help="folder with the contents that task_maker wrote for its tasks")
     p.add_argument("--late", type=float, default=0.4, help="share of the page loads that take one to nine seconds longer")
     p.add_argument("--stir", type=float, default=0.5, help="share of the tasks after which something happens on the screen by itself")
     p.add_argument("--long", type=float, default=0.1, help="share of the tasks that are followed by 11 to 13 seconds instead of 3 to 6")
     p.add_argument("--slips", type=float, default=0.1, help="share of the tasks in which one click is to miss its target or be ignored, if there is one that can")
-    p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--round", type=int, default=1, help="how many times these tasks have been recorded, this time included. From the second time on, they start on another screen, and all that is left to chance is different")
     p.set_defaults(do=record_all)
 
     q = commands.add_parser("convert", help="turn the runs that ended well into a list of sessions")

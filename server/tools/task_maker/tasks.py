@@ -2,20 +2,26 @@
 
 A row holds {"id", "contents", "lang", "start": {query}, "changes": [{"op", "args", "route", "read"?}], "goal", "request", ...}.
 `contents` is the name of a folder from contents.py, which also has facts.json, the facts of the untouched applications.
+
+What the user says while the request is being carried out is in "lines": [{"kind", "text", "when": {"acts"}, "changes", "goal", "stays"?}].
+The line comes once so many actions have changed something on the page. `changes` and `goal` are everything the user still wants then,
+counted from the start. What is no longer wanted has to be put back, unless `stays` says that whatever is done of it may remain.
 """
 
 import json
 import random
+import re
 from functools import cache
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode
 
 from closed_loop.apps import WebApp
-from closed_loop.tasks import Action, Click, MoveTo, Obs, Scroll, Task
+from closed_loop.tasks import Action, Click, Key, MoveTo, Obs, Release, Scroll, Task, norm
+from closed_loop.tasks_world import calendar as cal
 from closed_loop.tasks_world.core import active, guarded, ready, to_app
 from closed_loop.tasks_world.mail import opened
-from task_pool.check import added, changed, fits, pair
+from task_pool.check import added, changed, fits, left, pair, same
 from task_pool.facts import GROWING, Facts, facts
 
 from .operations import OPERATIONS, Goal
@@ -45,13 +51,31 @@ def missing(goal: Goal, start: Facts, now: Facts) -> list[str]:
     return out + [f"{name} lacks an entry" for name, entries in goal.get("add", {}).items() if pair(entries, added(name, start, now)) is None]
 
 
-def wrong(goal: Goal, start: Facts, now: Facts) -> list[str]:
-    """Nothing is wrong if everything that was asked for has changed and nothing else has."""
+def unasked(goal: Goal, start: Facts, now: Facts, spare: Goal) -> list[str]:
+    """The facts that have changed although nobody asked for it."""
+    asked, may = goal.get("set", {}), spare.get("set", {})
+    return [k for k in changed(start, now) if k not in asked and k not in GROWING and not (k in may and left(may[k], now.get(k), start.get(k)))]
+
+
+def wrong(goal: Goal, start: Facts, now: Facts, spare: Goal | None = None) -> list[str]:
+    """Nothing is wrong if everything that was asked for has changed and nothing else has. What `spare` asks for may be done, half done or not done."""
+    spare = spare or {}
     out = missing(goal, start, now)
-    out += [f"{k} changed from {start.get(k)!r} to {now.get(k)!r}" for k in changed(start, now) if k not in goal.get("set", {}) and k not in GROWING]
+    out += [f"{k} changed from {start.get(k)!r} to {now.get(k)!r}" for k in unasked(goal, start, now, spare)]
     for name in GROWING:
-        out += [f"{name} has an entry nobody asked for: {e}" for e in pair(goal.get("add", {}).get(name, []), added(name, start, now)) or []]
+        may = [*spare.get("add", {}).get(name, [])]
+        for e in pair(goal.get("add", {}).get(name, []), added(name, start, now)) or []:
+            known = next((x for x in may if same(x, e)), None)
+            may.remove(known) if known else out.append(f"{name} has an entry nobody asked for: {e}")
     return out
+
+
+def then(row: Row, number: int) -> Row:
+    """The task as it stands once so many lines have followed the request."""
+    if not number:
+        return row
+    line = row["lines"][number - 1]
+    return row | {"request": line["text"], "changes": line["changes"], "goal": line["goal"], "said": number, "spare": row["goal"] if line.get("stays") else {}}
 
 
 def after(goal: Goal, start: Facts) -> Facts:
@@ -71,19 +95,53 @@ def done_already(row: Row, w: World, start: Facts) -> list[str]:
 
 def accepted(row: Row, w: World, start: Facts) -> list[str]:
     """What the check of a task accepts although it should not, or refuses although it is right."""
-    goal, rng, out = row["goal"], random.Random(row["id"]), []
-    if wrong(goal, start, after(goal, start)):
+    goal, spare, rng, out = row["goal"], row.get("spare", {}), random.Random(row["id"]), []
+    if wrong(goal, start, after(goal, start), spare):
         out.append("the check refuses the right outcome")
     for i, c in enumerate(row["changes"]):
         op = OPERATIONS[c["op"]]
         choices = op.choices(w)
         for args in rng.sample(choices, min(6, len(choices))):
             other = [*row["changes"][:i], {"op": c["op"], "args": args}, *row["changes"][i + 1 :]]
-            if (instead := merged(w, other)) and instead != goal and not wrong(goal, start, after(instead, start)):
+            if (instead := merged(w, other)) and instead != goal and not wrong(goal, start, after(instead, start), spare):
                 out.append(f"the check accepts {args} instead of {c['args']}")
             also = op.goal(w, **args)
-            if missing(also, start, after(goal, start)) and not wrong(goal, start, after(also, after(goal, start))):
+            if also.get("set", {}).keys() <= spare.get("set", {}).keys():
+                continue
+            if missing(also, start, after(goal, start)) and not wrong(goal, start, after(also, after(goal, start)), spare):
                 out.append(f"the check does not see {args} on top")
+    return out
+
+
+def ignored(row: Row, start: Facts) -> list[str]:
+    """The lines after the request that make no difference to the check, so that a model could miss them."""
+    parts = [then(row, n) for n in range(len(row.get("lines", [])) + 1)]
+    return [f"the check accepts that line {n + 1} was not heard" for n, (old, new) in enumerate(zip(parts, parts[1:])) if not wrong(new["goal"], start, after(old["goal"], start), new["spare"])]
+
+
+def went_on(row: Row, number: int, start: Facts, seen: list[tuple[float, Facts]]) -> list[str]:
+    """What was still done for wishes that line `number` took back. `seen` has the facts with the seconds since the line ended, in order.
+
+    One second is allowed, because an action may be under way when the line ends. A count or a slider may pass the old value on its way.
+    """
+    old, new = then(row, number - 1), then(row, number)
+    kept = new["goal"].get("set", {})
+    passed = lambda v: isinstance(v, int) and not isinstance(v, bool) or isinstance(v, dict) and v["max"] - v["min"] > 1
+    gone = {k: v for k, v in old["goal"].get("set", {}).items() if kept.get(k) != v and not (k in kept and passed(v))}
+    entries = [(name, e) for name, some in old["goal"].get("add", {}).items() for e in some if e not in new["goal"].get("add", {}).get(name, [])]
+    typed = lambda changes: {norm(c["args"][k]) for c in changes if c["op"] != "setting" for k in ("title", "notes", "text", "value") if k in c["args"]}
+    wanted, words = typed(new["changes"]), typed(c for c in old["changes"] if c not in new["changes"])
+    out = []
+    for (_, before), (seconds, now) in zip(seen, seen[1:]):
+        if seconds <= 1:
+            continue
+        late = [k for k, v in gone.items() if fits(v, now.get(k), start.get(k)) and not fits(v, before.get(k), start.get(k))]
+        late += [name for name, e in entries if sum(same(e, x) for x in now.get(name, [])) > sum(same(e, x) for x in before.get(name, []))]
+        for k, v in now.items():
+            half = norm(v) if ".draft." in k and isinstance(v, str) and len(v) > len(str(before.get(k, ""))) else ""
+            if half and any(x.startswith(half) for x in words) and not any(x.startswith(half) for x in wanted):
+                late.append(k)
+        out += [f"{k} became {now.get(k)!r} {seconds:.1f} s after line {number}" for k in late]
     return out
 
 
@@ -118,20 +176,85 @@ def held(o: Obs) -> str | None:
     return o.state["settings"].get("sliding") if active(o) == "settings" else None
 
 
+def put_back(w: World, name: str, start: Facts) -> Row | None:
+    """The change that makes one fact what it was at the start. None if the applications have no way for it, or only one that our own tests are about."""
+    app, *rest = name.split(".")
+    old = start.get(name)
+
+    def change(op: str, **args: Any) -> Row:
+        return {"op": op, "args": args, "route": OPERATIONS[op].routes(w, **args)[0]}
+
+    match app, rest:
+        case "mail", [mail, "folder"] if mail in w.mails:
+            return change("mail_move", mails=[mail], to=old or "inbox")
+        case "mail", [mail, "label", label]:
+            return change("mail_label", mails=[mail], label=label, on=bool(old))
+        case "calendar", ["hidden", calendar]:
+            return change("calendar_shown", calendar=calendar, shown=not old)
+        case "calendar", [event, "title" | "notes" as what] if event in w.timed:
+            return change(f"event_{what}", event=event, **{what: old or ""})
+        case "shop", ["saved" | "cart", product, *_] if f"shop.saved.{product}" in start:
+            return change("saved_for_later", product=product, to="saved")
+        case "shop", ["saved", product]:
+            return change("saved_for_later", product=product, to="cart" if f"shop.cart.{product}" in start else "gone")
+        case "shop", ["cart", product, *kind] if "deal" not in kind:
+            p = w.products[product]
+            color, size = next((c["name"] for c in p["colors"] if c["id"] in kind), ""), next((x for x in p["sizes"] if str(x) in kind), 0)
+            return change("cart", product=product, color=color, size=size, count=old or 0)
+        case "sheet", [*tab, ref] if re.fullmatch(r"[A-J]\d+", ref) and not (raw := w.sheets[".".join(tab)].get(ref, "")).startswith("="):
+            return change("cell", sheet=".".join(tab), cell=ref, value=raw)
+        case "settings", _ if (control := ".".join(rest)) in w.controls and w.reachable(control):
+            return change("setting", name=control, value=str(old))
+    return None
+
+
+def unfinished(o: Obs) -> list[Action] | None:
+    """Closes what is half written or half chosen in the application on the screen."""
+    app = active(o)
+    s = o.state.get(app) or {}
+    if app == "calendar" and (s["editor"] or s.get("menu") or (s["pop"] or {}).get("kind") == "quick"):
+        return cal.leave(o) or [Click(("calendar.pop_close", "calendar.qc_close"))]
+    if app == "sheet" and not s["editing"] and "sheet.draft.cell" in facts(o.state):
+        # The bar keeps its words until something else has the focus: open the cell itself, and leave it the next time.
+        return [Click((f"sheet.c_{s['sel']}",), 2)]
+    if app == "sheet" and s["editing"] or app in ("mail", "settings") and s.get("menu"):
+        return [Key(("escape",))]
+    if app == "photos" and s["drag"]:
+        return [Release()] if s["drag"]["over"] is None else [MoveTo(("photos.grid",))]
+    return None
+
+
+def left_open(start: Facts, now: Facts) -> list[str]:
+    """What stands in a form that nobody has sent or closed. Words in a search box do no harm, and the shop has no other forms."""
+    return [k for k, v in now.items() if ".draft." in k and not k.startswith("shop.") and not k.endswith(".search") and start.get(k) != v]
+
+
+def goes_on(o: Obs, steps: list[Action]) -> bool:
+    """Whether these steps make use of what is half done on the screen. The others close it or leave it behind."""
+    return bool(steps) and steps[0] not in (unfinished(o) or []) and not (isinstance(steps[0], Click) and steps[0].names[0].startswith("os.app_"))
+
+
 def step(w: World, row: Row, start: Facts, o: Obs) -> list[Action]:
-    if name := held(o):
-        c = next(c for c in row["changes"] if c["args"].get("name") == name)
-        return OPERATIONS[c["op"]].step(w, o, c["route"], **c["args"])
     now = facts(o.state)
-    for c in row["changes"]:
+    back = [c for name in unasked(row["goal"], start, now, row.get("spare", {})) if (c := put_back(w, name, start))]
+    todo = [c for i, c in enumerate(back) if c not in back[:i]] + [c for c in row["changes"] if missing(OPERATIONS[c["op"]].goal(w, **c["args"]), start, now)]
+    if name := held(o):
+        c = next((c for c in [*row["changes"], *back] if c["args"].get("name") == name), None)
+        return OPERATIONS["setting"].step(w, o, c["route"], **c["args"]) if c else [Release()]
+    if not todo:
+        return (unfinished(o) or []) if row.get("said") else []
+    if (way := in_the_way(o)) is not None:
+        return way
+
+    def toward(c: Row) -> list[Action]:
         op = OPERATIONS[c["op"]]
-        if missing(op.goal(w, **c["args"]), start, now):
-            if (way := in_the_way(o)) is not None:
-                return way
-            looked = read_first(o, c["read"], op.app) if "read" in c else None
-            steps = looked if looked is not None else op.step(w, o, c["route"], **c["args"]) if active(o) == op.app else to_app(op.app)
-            return [Click(("shop.panel_close",))] if behind_panel(o, steps) else steps
-    return []
+        looked = read_first(o, c["read"], op.app) if "read" in c else None
+        return looked if looked is not None else op.step(w, o, c["route"], **c["args"]) if active(o) == op.app else to_app(op.app)
+
+    steps = toward(todo[0])
+    if row.get("said") and (close := unfinished(o)):
+        steps = next((ways for c in todo if goes_on(o, ways := toward(c))), close)
+    return [Click(("shop.panel_close",))] if behind_panel(o, steps) else steps
 
 
 @cache
@@ -144,5 +267,10 @@ def build(row: Row, worlds: Path) -> Task:
     folder = worlds / row["contents"]
     w, start = world(folder)
     app = WebApp(PAGE, urlencode({"lang": row["lang"], "now": w.now.strftime("%Y-%m-%dT%H:%M"), **row["start"]}), str(folder))
-    return Task(row["id"], "+".join(c["op"] for c in row["changes"]), row["lang"], "made", row.get("request", ""), app,
-                lambda o: not held(o) and not wrong(row["goal"], start, facts(o.state)), guarded(lambda o: step(w, row, start, o)[:1]))
+    spare = row.get("spare", {})
+
+    def done(o: Obs) -> bool:
+        now = facts(o.state)
+        return not held(o) and not wrong(row["goal"], start, now, spare) and not (row.get("said") and (unfinished(o) or left_open(start, now)))
+
+    return Task(row["id"], "+".join(c["op"] for c in row["changes"]), row["lang"], "made", row.get("request", ""), app, done, guarded(lambda o: step(w, row, start, o)[:1]))

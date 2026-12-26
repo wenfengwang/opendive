@@ -19,7 +19,6 @@ CODE, CACHE = Path("/osworld"), "/tmp/cache"
 HUB = "https://huggingface.co/datasets/xlangai/ubuntu_osworld_file_cache/resolve/main/"
 INSIDE_CODE = f"{CODE.as_uri()}/"
 COPIES = {HUB: Path("/files"), INSIDE_CODE: CODE}
-SCREEN = (1280, 720)
 SERVER_SECONDS = 30.0
 LIMIT_SECONDS = 300
 
@@ -72,7 +71,7 @@ def focused(steps: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 class Examiner:
-    def __init__(self, spec: dict[str, Any]):
+    def __init__(self, spec: dict[str, Any], screen: list[int]):
         from desktop_env.controllers.python import PythonController
         from desktop_env.controllers.setup import SetupController
         from desktop_env.desktop_env import DesktopEnv
@@ -83,7 +82,7 @@ class Examiner:
                 self.enable_proxy = self.current_use_proxy = False
                 self.cache_dir_base, self.action_history = CACHE, []
                 self.controller = PythonController(self.vm_ip, self.server_port)
-                self.setup_controller = SetupController(self.vm_ip, self.server_port, self.chromium_port, self.vlc_port, CACHE, "password", *SCREEN)
+                self.setup_controller = SetupController(self.vm_ip, self.server_port, self.chromium_port, self.vlc_port, CACHE, "password", *screen)
 
         evaluator = {**spec["evaluator"], "postconfig": focused(spec["evaluator"].get("postconfig", []))}
         self.environment = Environment()
@@ -127,7 +126,7 @@ def main() -> None:
     sys.path.insert(0, str(CODE))
     requests.get = get
     signal.signal(signal.SIGALRM, too_long)
-    examiner = Examiner(json.loads(lines.readline()))
+    examiner = Examiner(*json.loads(lines.readline()))
     for line in lines:
         name, arguments = json.loads(line)
         signal.alarm(LIMIT_SECONDS)

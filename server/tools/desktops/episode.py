@@ -168,12 +168,12 @@ def to_command(action: Action, obs: Obs) -> dict[str, Any] | None:
 
 
 def run(task: Task, agent: Agent, path: str | Path, *, clips: Mapping[str, Clip] | None = None, limit: float = LIMIT_SECONDS,
-        facts: Callable[[dict[str, Any]], dict[str, Any]] = dict) -> bool:
+        facts: Callable[[dict[str, Any]], dict[str, Any]] = dict, pointer: bool = False) -> bool:
     """Runs one episode, logs it in `path` and returns whether the task was done at the end. Without `clips` the user makes no sound.
 
-    `facts` is as for a desktop.
+    `facts` and `pointer` are as for a desktop.
     """
-    with Desktop(opened(task), facts) as desktop:
+    with Desktop(opened(task), facts, pointer=pointer) as desktop:
         return task.done(play(task, desktop, agent, path, clips=clips, limit=limit))
 
 

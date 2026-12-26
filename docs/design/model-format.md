@@ -57,6 +57,7 @@ These may still change. Read them from `Settings` or call the code, and don't co
 ### Screen
 
 - **A screen is an overview and up to eight tiles cut from the full-size picture, row by row.** The overview shows the layout, and the tiles keep small text readable. A line break between two rows of tiles tells the model where the next row begins. Each view takes 64 positions. The base model's own image processor cuts the tiles with `max_slice_nums=8`: six for 1280×720, eight for 1920×1080. Its default of 9 can give ten views.
+- **A small screen that would give a single row of tiles is enlarged first.** 960×540 becomes 1920×1080, for example. Screens in the training data nearly always have two rows of tiles, and a model trained on them clicks at half the height when it sees only one. `encoder.enlarged` picks the smallest multiple that gives two rows or more, and the picture is scaled with bicubic interpolation. With it, four models hit 75 to 86% of 111 targets on such screens instead of 14 to 43% ([#49](https://github.com/wenfengwang/opendive/issues/49)). Coordinates stay the same, because they are shares of the screen.
 - **A screen is sent in the first unit, whenever it has changed, and at least every 10 seconds.** An unchanged screen costs nothing, and the refresh keeps a recent one close by. `ScreenTimer` applies this rule to the newest picture at the end of each unit.
 - **Pictures can be encoded one by one or in any batches.** This changes only rounding.
 
