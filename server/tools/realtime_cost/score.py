@@ -79,17 +79,17 @@ class Everywhere(dict[str, tuple[int, int, int, int]]):
 def went_elsewhere(task: Task, log: eventlog.Episode) -> set[int]:
     """The steps in which the page gave the click to a control that the task didn't want. Such a click can still be in the right place, like one on the star in the right row.
     The pages don't write down every click, and the task doesn't always name a control. This is only about clicks for which both did."""
-    states, asked, found = log.all("state"), {}, set()
-    for action in log.all("action.requested"):
-        asked.setdefault(action.get("step"), action["t"])
+    states, sent, found = log.all("state"), log.all("action.requested"), set()
     page = lambda end: [state["value"] for state in states if state["t"] < end][-1]
-    for (step, start), (_, end) in pairwise([*asked.items(), (None, math.inf)]):
-        before = page(start)
-        got = {click["id"] for click in page(end).get("clicks", ()) if click not in before.get("clicks", ())} - {None}
+    for command, after in pairwise([*sent, {"t": math.inf}]):
+        if command["command"]["type"] != "computer.click":
+            continue
+        before = page(command["t"])
+        got = {click["id"] for click in page(after["t"]).get("clicks", ()) if click not in before.get("clicks", ())} - {None}
         wanted = {name for way in task.next_actions(Obs(before, Everywhere())) if isinstance(way, Target) for name in way.names} if got else set()
         in_the_way = {name for blocker in before.get("os", {}).get("blockers", ()) for name in blocker["dismiss"]}
         if wanted and not got & (wanted | in_the_way):
-            found.add(step)
+            found.add(command["step"])
     return found
 
 

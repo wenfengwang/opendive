@@ -14,10 +14,11 @@ import numpy as np
 import pytest
 from closed_loop.apps import WebApp
 from closed_loop.tasks import Click as Target
-from closed_loop.tasks import Obs, Task
+from closed_loop.tasks import Drag as Dragged
+from closed_loop.tasks import Key, Obs, Task
 from PIL import Image
 from sd_server import eventlog
-from sd_server.native.format import Click, Codec, Drag, Hover, Press, Reply, Scroll, Settings, Status, TypeText
+from sd_server.native.format import Click, Codec, Drag, Hover, Press, Reply, Scroll, Settings, Status, TypeText, action_from_json, to_commands
 from sd_server.native.stream import Step
 from test_native_format import ByteTokenizer
 from voices.acoustics import SPEECH_DBFS
@@ -332,7 +333,7 @@ def finished(folder, task, condition, states, *steps, stop="finish", spoken=(), 
             (run / f"screen-{n}.png").write_text(picture)
         log.write("model.step", n, id=n, end=n + 0.5, **({"screens": [n]} if picture else {}))
         if row.get("kind") == "action":
-            log.write("action.requested", n + 0.5, action=f"cmd_{n}", command={}, step=n)
+            log.write("action.requested", n + 0.5, action=f"cmd_{n}", command=to_commands(action_from_json(json.loads(row["action"])), (1280, 720))[0], step=n)
             log.write("action.started", n + 0.5, action=f"cmd_{n}")
     log.close()
 
@@ -380,20 +381,22 @@ def test_the_table_shows_how_runs_failed(tmp_path):
 
 
 @pytest.mark.parametrize("task", ["mail_star_en", "mail_star_zh"])
-@pytest.mark.parametrize("wanted, got, blockers, right", [
-    (["mail.row_m1", "mail.open_m1"], ["mail.star_m1"], [], False),
-    (["mail.row_m1", "mail.open_m1"], ["mail.open_m1"], [], True),
-    (["mail.row_m1"], ["mail.star_m1", "mail.row_m1"], [], True),
-    (["mail.row_m1"], [], [], True),
-    (["mail.row_m1"], [None], [], True),
-    (["mail.row_m1"], ["mail.tour_close"], [{"dismiss": ["mail.tour_close"]}], True),
-    ([], ["mail.star_m1"], [], True),
+@pytest.mark.parametrize("wanted, action, got, blockers, right", [
+    (["mail.row_m1", "mail.open_m1"], HERE, ["mail.star_m1"], [], False),
+    (["mail.row_m1", "mail.open_m1"], HERE, ["mail.open_m1"], [], True),
+    (["mail.row_m1"], HERE, ["mail.star_m1", "mail.row_m1"], [], True),
+    (["mail.row_m1"], HERE, [], [], True),
+    (["mail.row_m1"], HERE, [None], [], True),
+    (["mail.row_m1"], HERE, ["mail.tour_close"], [{"dismiss": ["mail.tour_close"]}], True),
+    (["mail.row_m1"], '{"DRAG":{"from":[100,100],"to":[500,500]}}', ["mail.star_m1"], [], True),
+    ([], HERE, ["mail.star_m1"], [], True),
 ])
-def test_a_click_in_the_right_place_is_wrong_if_the_page_gave_it_to_something_else(wanted, got, blockers, right, task, tmp_path):
-    known = {task: replace(CHECKED[task], next_actions=lambda obs: [Target((name,)) for name in wanted if name in obs.rects])}
+def test_a_click_in_the_right_place_is_wrong_if_the_page_gave_it_to_something_else(wanted, action, got, blockers, right, task, tmp_path):
+    ways = [Key(("enter",)), Dragged(("mail.star_m1",))]
+    known = {task: replace(CHECKED[task], next_actions=lambda obs: [*ways, *(Target((name,)) for name in wanted if name in obs.rects)])}
     clicks = [{"vt": 0, "id": "mail.star_m1"}, *({"vt": 600, "id": name} for name in got)]
     pages = [{"done": False, "os": {"blockers": blockers}, "clicks": some} for some in (clicks[:1], clicks, [*clicks, {"vt": 1600, "id": "mail.star_m1"}])]
-    finished(tmp_path, task, "live", list(zip((0, 0.6, 1.6), pages)), ("a", act(HERE)), ("b", act(ELSEWHERE)))
+    finished(tmp_path, task, "live", list(zip((0, 0.6, 1.6), pages)), ("a", act(action)), ("b", act(ELSEWHERE)))
     found = figures(report({"live": load(tmp_path, reference(), known)}))
     assert [found[f"First action {name}"][0][0] for name in ("right", "at least in the right place")] == ["1" if right else "0", "1"]
     assert found[f"Fails: {WRONG_LATER if right else WRONG_START}"] == ["1" if wanted else "0"]
