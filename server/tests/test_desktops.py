@@ -329,6 +329,25 @@ def test_an_ubuntu_desktop_starts_the_same_after_a_reset():
 
 
 @container
+def test_the_first_key_pressed_on_an_ubuntu_desktop_takes_no_shortcut_away():
+    source = """
+import sys, time; sys.path.insert(0, "/tools")
+from Xlib import X, XK, display
+from Xlib.ext import xtest
+from desktops.ubuntu import Session
+session, there = Session.__new__(Session), []
+session.x = display.Display()
+xtest.fake_input(session.x, X.KeyPress, session.x.keysym_to_keycode(XK.XK_a))
+end = time.monotonic() + 1
+while time.monotonic() < end:
+    there.append(session._has_shortcuts())
+print(len(there) > 100, all(there))
+"""
+    with desktops.Desktop(Ubuntu()) as desktop:
+        assert inside(desktop, source) == "True True\n"
+
+
+@container
 def test_an_ubuntu_desktop_says_when_it_may_not_watch_files():
     source = "import resource, sys; sys.path.insert(0, '/tools'); from desktops import ubuntu; resource.setrlimit(resource.RLIMIT_NOFILE, (16, 16)); ubuntu.need_watchers()"
     run = ("run", "--rm", "--network=none", "-v", f"{desktops.TOOLS}:/tools:ro", desktops.image(desktops.IMAGES / "ubuntu"), "python3", "-I", "-c", source)

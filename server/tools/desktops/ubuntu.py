@@ -10,7 +10,7 @@ from pathlib import Path
 from closed_loop.desktop import Desktop
 from Xlib import XK, X, display
 from Xlib.error import BadWindow
-from Xlib.ext import xinput
+from Xlib.ext import xinput, xtest
 
 ICONS = "@!0,0"
 START_SECONDS = 30.0
@@ -38,6 +38,7 @@ class Session(Desktop):
         need_watchers()
         self.start_screen()
         self.x = display.Display(self.display)
+        self._press_first_key()
         Path(self.env["XDG_RUNTIME_DIR"]).mkdir(mode=0o700)
         self._run("dbus-daemon", "--session", f"--address={self.env['DBUS_SESSION_BUS_ADDRESS']}", "--fork", "--nopidfile").wait()
         self._run("pulseaudio", "--exit-idle-time=-1")
@@ -56,6 +57,12 @@ class Session(Desktop):
 
     def windows(self) -> list[str]:
         return [title for title in self._titles() if not title.startswith(ICONS)]
+
+    def _press_first_key(self) -> None:
+        """The first key pressed on a new screen changes its keymap. The shell answers that by giving up its shortcuts for a moment, and would lose the one being pressed."""
+        for kind in (X.KeyPress, X.KeyRelease):
+            xtest.fake_input(self.x, kind, self.x.keysym_to_keycode(XK.XK_Shift_L))
+        self.x.sync()
 
     def _has_icons(self) -> bool:
         return any(title.startswith(ICONS) for title in self._titles())
