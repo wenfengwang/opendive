@@ -60,6 +60,7 @@ Somebody says to this computer:
 formula = """formula = a formula stands there and gives what is asked for; one formula in each row of the table if it is a whole column (value: the formula for the first of these cells, such as =SUM(B2:B20) or =IF(C2>10,'yes','no'), with words in single quotes; \
 where: the one cell, or the new column; a heading that is asked for above it belongs to this change and is not listed)"""
 
+lookup = "number from another file = a number that stands in one file is put into another one (value: the number itself, as it stands there; `file`, `tab` and `where` say where it goes, and not where it stands)"
 switch = "Everything that can be switched or chosen on the pages below, each by the page and its name, such as “Sound: Over-Amplification” (value: on, off, or one of the choices as they are written below)"
 open = "open = something is opened, shown, selected or looked for on the way to a change, or a window is closed; nothing in the files is different after that"
 other = "other = a wish that is none of these, such as answering a question or explaining something"

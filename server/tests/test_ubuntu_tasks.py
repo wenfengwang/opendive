@@ -1,6 +1,7 @@
 import csv
 import json
 import random
+import re
 import sys
 import time
 from collections import Counter
@@ -212,6 +213,54 @@ def test_a_file_that_is_not_on_the_screen_has_to_be_named(person):
     assert make.recognized(known, path, said[0]) and not make.recognized(known, path, said[1])
 
 
+def test_a_task_across_two_programs_has_two_changes_that_do_not_get_in_each_others_way(person):
+    p, some = picker(person), []
+    while len(some) < 60:
+        try:
+            some.append(p.several_task(p.rng.choice((2, 3))))
+        except make.Bad:
+            continue
+    for t in some:
+        first, second = t["changes"]
+        assert first["app"] != second["app"] and (second["app"] == "files" or first["file"] != second["file"]) and t["steps"] > 3
+        assert [part.get("file") for part in t["goal"]["parts"]] == [first["file"], second.get("file")]
+        front = [one["file"] for one in t["start"].get("open", ())][-1:]
+        assert second.get("file") not in front and {first["file"], second.get("file")} - {None, *front} <= {*make.hidden(t)}
+        if second["app"] == "files":
+            touched = {name.split(" ", 1)[1] for way in t["goal"]["parts"][1]["ways"] for name, now in way.items() if name.startswith("files ") and now is None}
+            assert first["file"] not in touched
+            if first["function"] == "look up" and first["value"]["which"] == "new":
+                assert second["place"]["path"] == first["value"]["path"], "the list is thrown away or moved once the number is entered"
+    assert {t["changes"][1]["app"] for t in some} == {"files", "scalc", "swriter", "simpress"}
+
+
+def test_both_changes_have_to_be_understood_in_their_own_files(person):
+    p = picker(person)
+    lang = p.known["lang"]
+    sheet, talk = (next(path for path in p.places if SAID[lang][name] in path) for name in ("orders", "talk"))
+    row = next(x for x in p.places[sheet] if x["kind"] == "row" and x["at"][0]["rows"] == [3, 3])
+    slide = next(x for x in p.places[talk] if x["kind"] == "slide" and x["at"][0]["slide"] == 2)
+    changes = [{"function": "Bold", "place": row, "value": None, "app": "scalc", "file": sheet}, {"function": "DuplicateSlide", "place": slide, "value": None, "app": "simpress", "file": talk}]
+    task = {"app": "several", "functions": ["Bold", "DuplicateSlide"], "changes": changes, "goal": {"parts": []}, "start": {}}
+    heard = [{"change": "Bold", "file": sheet, "tab": row["at"][0]["sheet"], "where": "3", "value": ""}, {"change": "DuplicateSlide", "file": talk, "tab": "", "where": "3", "value": ""}]
+    right = lambda *some: make.misread(p.known, task, {"sounds": "clear", "changes": [*some]}, lambda *_: True)
+    assert not right(*heard) and not right(*reversed(heard))
+    assert right(heard[0]) and right(heard[0], heard[1] | {"where": "4"}) and right(heard[0], heard[1] | {"file": sheet}) and right(*heard, heard[0] | {"where": "9"})
+    assert all(Path(path).stem in make.notes(task) for path in (sheet, talk)) and all(path in make.computer(p.known, task) for path in (sheet, talk))
+
+
+def test_numbers_that_are_missing_in_a_table_stand_in_another_file(person):
+    known = json.loads((person / "files.json").read_text(encoding="utf-8"))
+    p, found = picker(person), Counter()
+    for path, places in p.places.items():
+        for place in (x for x in places if x["kind"] == "corrected cell" and x["corrected"]["which"] == "missing"):
+            source = known["files"][place["corrected"]["path"]]["tabs"][0]
+            name = re.findall("“([^”]+)”", place["says"])[1]
+            assert place["corrected"]["value"] in next(row for row in source["rows"] if row[0] == name) and place["holds"] == ""
+            found[known["files"][path]["kind"]] += 1
+    assert min(found["docx"], found["xlsx"]) >= 3
+
+
 @pytest.mark.parametrize("lang, said, wrong", [
     ("en", "make row 12 bold", "digits"), ("en", "rename it to a_b", "signs"), ("en", "open the list.xlsx", "ending"), ("en", "ada moss wants this bold", "name of the person"), ("en", "make row twelve bold", ""),
     ("zh", "把第12行加粗", "digits"), ("zh", "make it bold", "only plain"), ("zh", "把这一行 highlight 一下", "not Chinese"), ("zh", "把第十二行加粗", ""),
@@ -415,6 +464,21 @@ def test_a_file_in_the_trash_is_done_and_one_more_change_is_not(ada):
         outside(d, "rm", "/home/user/Documents/one too many.txt")
         time.sleep(2 * 0.3 + 0.5)
         assert task.look()["done"] and task.past() == ["files Documents/one too many.txt"]
+
+
+@container
+def test_a_task_across_two_programs_is_done_when_both_parts_are(ada):
+    path, names = of_kind(ada, "warehouse report"), json.loads((ada / "files.json").read_text())
+    pdf = next(p for p in names["files"] if p.endswith(".pdf"))
+    steps = make.FUNCTIONS["swriter", "CommonAlignHorizontalCenter"].steps({"paragraphs": [2, 2]}, None)
+    parts = [{"file": path, "ways": [steps]}, {"ways": [home.BY_ID["view.move-to-trash"].after(home.paths(names), pdf, None)]}]
+    with Desktop(Ubuntu(for_training=True)) as d:
+        task = desk.Started(d, row("several", {"open": [{"file": path, "at": {"paragraphs": [2, 2], "select": True}}]}, parts=parts), ada.parent)
+        d.act({"type": "computer.hotkey", "keys": ["ctrl", "e"]})
+        desk.calm(d)
+        assert not (half := task.look())["done"] and not half["unasked"] and all(pdf in name for name in half["missing"])
+        outside(d, "gio", "trash", f"/home/user/{pdf}")
+        assert (end := task.look())["done"], end
 
 
 @container

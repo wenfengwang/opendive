@@ -619,7 +619,7 @@ def same_value(f: Any, wanted: Any, got: str) -> bool:
     if f.id.startswith("formula"):
         return bool(re.search("=.+", got))
     if f.id == "look up":
-        return bool(m := re.search(r"-?[\d,]+(\.\d+)?", got)) and float(m[0].replace(",", "")) == wanted["value"]
+        return bool(m := re.search(r"-?\d[\d,]*(\.\d+)?", got)) and float(m[0].replace(",", "")) == wanted["value"]
     if f.id == "InsertTable":
         sizes = {k: re.search(rf"(\d+)\W*{k[:3]}|{k[:3]}\w*\W*(\d+)", got.casefold()) for k in wanted}
         return all(m and int(m[1] or m[2]) == wanted[k] for k, m in sizes.items())
@@ -675,7 +675,9 @@ def misread(known: Row, task: Row, answer: Row, check: Callable[[Row, str], bool
         f = files.BY_ID[c["function"]] if app == "files" else switches.BY_ID[app, c["function"]] if app in SWITCHED else FUNCTIONS[app, c["function"]]
 
         def fits(a: Row) -> str:
-            if a["change"] != called(c["function"]):
+            # The reading model may take a number that is put into a cell for a formula such as =205, and name the file where it stands.
+            looked_up = c["function"] == "look up" and re.fullmatch(r"=?\s*-?[\d.,]+", a["value"].strip())
+            if a["change"] != called(c["function"]) and not (looked_up and a["change"] == "formula"):
                 return f"somebody who hears it does something else ({a['change']})"
             if app in SWITCHED:
                 return "" if norm(a["value"]) == norm(c["value"]) else f"it does not say this clearly: {c['place']['says']} {f.does(c['value'])}"
@@ -685,7 +687,7 @@ def misread(known: Row, task: Row, answer: Row, check: Callable[[Row, str], bool
             else:
                 file = known["files"][path]
                 tab, wheres = named(file, c["place"])
-                if a["file"] != path or tab and a["tab"] != tab or "*" not in wheres and understood(file, c["place"]["kind"], a["where"]) not in wheres:
+                if a["file"] not in (path, looked_up and c["value"]["path"]) or tab and a["tab"] != tab or "*" not in wheres and understood(file, c["place"]["kind"], a["where"]) not in wheres:
                     return f"it is not clear that this is meant: {c['place']['says']}"
             right = same_value(f, c["value"], a["value"]) and (not c["function"].startswith("formula") or check(c, formula_in(a["value"])))
             return "" if right else f"it does not say this clearly: {does(f, c['value']) if app != 'files' else c['value']}"
@@ -778,7 +780,7 @@ def listen(task: Row, known: Row, request: str, reader: Model, check: Callable[[
         return misread(known, task, ask(reader, SAY["reader"], prompt, form, 0.0, 0), check)
     apps = [*dict.fromkeys(about(task, c)[0] for c in task["changes"])]
     options = {called(f.id): f for app in reversed(apps) for f in (files.ACTIONS if app == "files" else [f for (a, _), f in FUNCTIONS.items() if a == app and not f.id.startswith("formula")])}
-    listing = "\n".join([f"{name} = {f.does}" + (f" (value: {f.given})" if f.given else "") for name, f in options.items()] + ([SAY["formula"]] if "scalc" in apps else []) + [SAY["open"], SAY["other"]])
+    listing = "\n".join([SAY["lookup"] if f.id == "look up" else f"{name} = {f.does}" + (f" (value: {f.given})" if f.given else "") for name, f in options.items()] + ([SAY["formula"]] if "scalc" in apps else []) + [SAY["open"], SAY["other"]])
     names = [*options, *(["formula"] if "scalc" in apps else []), "open", "other"]
     office = [p for p, f in known["files"].items() if f["kind"] in APPS]
     tabs = [t["name"] for p in office for t in known["files"][p].get("tabs", ())]
