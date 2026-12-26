@@ -1,11 +1,12 @@
-import os
 import threading
 import time
+from functools import partial
 from types import SimpleNamespace
 
 import numpy as np
 import pytest
 from closed_loop.tasks import TASKS
+from conftest import as_soon_as_somebody_listens
 from desktops.desktop import Result as Delivered
 from desktops.desktop import Screen
 from desktops.episode import lines
@@ -166,9 +167,7 @@ def test_the_link_passes_everything_on_unchanged(tmp_path):
     waiting = threading.Thread(target=lambda: remotes.append(Remote(address)))
     remotes = []
     waiting.start()
-    while not (tmp_path / "link").exists():
-        time.sleep(0.01)
-    working = threading.Thread(target=serve, args=(engine, "a model", address))
+    working = threading.Thread(target=as_soon_as_somebody_listens, args=(serve, engine, "a model", address))
     working.start()
     waiting.join()
     remote, = remotes
@@ -208,12 +207,11 @@ def test_one_service_works_for_several_runs_at_once(tmp_path, monkeypatch):
 
     monkeypatch.setattr(realtime, "Service", lambda weights, checkpoint, sessions: (weights, checkpoint, sessions))
     monkeypatch.setattr(realtime, "Engine", Session)
+    monkeypatch.setattr("native_eval.link.serve", partial(as_soon_as_somebody_listens, serve))
     working = threading.Thread(target=model, args=(SimpleNamespace(weights=tmp_path, checkpoint=None, realtime=True, temperature=0.5, sockets=addresses),))
     waiting = [threading.Thread(target=lambda address=address: remotes.update({address: Remote(address)})) for address in addresses]
     for thread in waiting:
         thread.start()
-    while not all(map(os.path.exists, addresses)):
-        time.sleep(0.01)
     working.start()
     for thread in waiting:
         thread.join()
