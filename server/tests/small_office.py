@@ -1,0 +1,231 @@
+"""A spreadsheet program that is as small as possible, with the same answers as office_sessions/eyes.py gives about LibreOffice."""
+
+import copy
+import re
+from types import SimpleNamespace
+from zlib import crc32
+
+import numpy as np
+
+from office_sessions.person import corners, letter
+
+WIDE, HIGH, COLUMNS, ROWS = 100, 20, 12, 30
+GRID = [100, 200, 100 + COLUMNS * WIDE, 200 + ROWS * HIGH]
+LAST = (1023, 1048575)
+SWITCHES = ("Bold", "Italic", "Strikeout", "WrapText")
+WINDOWS = {"FormatCellDialog": "Format Cells", "DataSort": "Sort", "SearchDialog": "Find & Replace", "RowHeight": "Row Height"}
+MENUS = {
+    "Edit": ["Undo", "SearchDialog"], "View": ["Zoom"], "Insert": ["InsertTable"], "Format": [("Text", ["Bold", "Italic", "Strikeout"]), "WrapText", "FormatCellDialog", ("Rows", ["RowHeight"])],
+    "Sheet": ["DeleteRows", "FillDown"], "Data": ["DataSort"], "Window": [],
+}
+LABELS = {"FormatCellDialog": "C~ells...", "DataSort": "~Sort...", "SearchDialog": "Find and Rep~lace...", "WrapText": "Wrap Text", "RowHeight": "~Height...", "InsertTable": "~Table...", "DeleteRows": "Delete Rows", "FillDown": "Fill ~Down"}
+BARS = {"standardbar": ("Standard", ["Undo"]), "formatobjectbar": ("Formatting", ["Bold", "Italic", "WrapText"])}
+POPUP = ["Bold", "FormatCellDialog"]
+DECKS = ("Properties", "Styles")
+
+
+def label(command):
+    return LABELS.get(command, f"~{command}")
+
+
+def shown(command):
+    return label(command).replace("~", "")
+
+
+def items(some):
+    return [{"type": 0, "command": f".uno:{one[0]}Menu", "label": one[0], "visible": True, "items": items(one[1])} if isinstance(one, tuple) else {"type": 0, "command": f".uno:{one}", "label": "", "visible": True} for one in some]
+
+
+def catalog():
+    elements = {"menubar/menubar": {"items": items(MENUS.items())}, "popupmenu/cell": {"items": items(POPUP)}} | {f"toolbar/{bar}": {"name": name, "items": items(some)} for bar, (name, some) in BARS.items()}
+    commands = {*SWITCHES, *WINDOWS, "Undo", "Zoom", "InsertTable", "DeleteRows", "FillDown"}
+    return {"scalc": {"labels": {f".uno:{c}": {"Label": label(c)} for c in commands}, "elements": elements, "keys": [[513, 2, ".uno:Bold"], [537, 2, ".uno:Undo"]]}}
+
+
+class SmallOffice:
+    """`gray` are the commands that cannot be given now, and `side` those with a button in the side bar."""
+
+    def __init__(self, used=(3, 9), gray=(), side=()):
+        self.desktop, self.gray, self.side = self, gray, side
+        self.words = {("One", c, r): f"{letter(c)}{r + 1}" for c in range(used[0] + 1) for r in range(used[1] + 1)}
+        self.looks, self.undo, self.given = {}, [], []
+        self.sheet, self.chosen, self.top, self.left = "One", [(0, 0, 0, 0)], 0, 0
+        self.menus, self.window, self.deck, self.typed, self.field, self.more, self.sticky = [], None, "Properties", "", None, False, False
+        self.pointer, self.commands, self.height = (0, 0), [], "0.45 cm"
+
+    def screen(self):
+        seen = [self.sheet, self.chosen, self.top, self.left, self.menus, self.window, self.deck, self.typed, self.height, sorted(self.looks.items()), self.words]
+        pixels = np.zeros((270, 480, 3), np.uint8)
+        pixels[75:175, 75:225] = [*crc32(str(seen).encode()).to_bytes(4, "big")[:3]]
+        return SimpleNamespace(pixels=pixels)
+
+    def look(self, **_):
+        names = [f"{letter(a)}{b + 1}:{letter(c)}{d + 1}" for a, b, c, d in self.chosen]
+        bar = [{"name": name, "box": [80 + 90 * n, 66, 150 + 90 * n, 86], "selected": bool(self.menus) and self.menus[0][0] == name} for n, name in enumerate(MENUS)]
+        menus = [[{"name": name, "box": box, "on": name not in map(shown, self.gray), "more": bool(more)} for name, box, _, more in self.entries(depth)] for depth in range(len(self.menus))]
+        tools = [{"bar": bar, "index": n, "name": shown(c), "role": "push button", "on": c not in self.gray, "box": [80 + 60 * n, 100 + 30 * line, 104 + 60 * n, 124 + 30 * line]} for line, (bar, some) in enumerate(BARS.values()) for n, c in enumerate(some)]
+        tools.append({"bar": "Formula", "index": 0, "name": "", "role": "text", "on": True, "box": [80, 164, 160, 180], "text": self.field if self.field is not None else names[0].partition(":")[0] if len({*names[0].split(":")}) == 1 else names[0]})
+        side = [{"role": "toggle button", "name": shown(c), "on": True, "box": [1700, 200 + 40 * n, 1724, 224 + 40 * n]} for n, c in enumerate(self.side)]
+        items = [{"role": "push button", "name": name, "box": [700 + 100 * n, 700, 780 + 100 * n, 724], "on": True} for n, name in enumerate(("OK", "Cancel"))]
+        items += [{"role": "text", "name": "Height", "box": [700, 500, 900, 524], "on": True, "text": self.height}] if self.window == "Row Height" else []
+        return {
+            "windows": [{"role": "dialog", "title": self.window, "box": [600, 300, 1200, 760], "modal": True, "items": items}] if self.window else [], "menus": menus, "bar": bar, "tools": tools, "side": side, "edge": 1880,
+            "title": "Table.xlsx - LibreOffice Calc", "app": "scalc", "front": True, "open": ["Table.xlsx"], "manager": None, "busy": False, "undo": [self.undo[-1][0], len(self.undo)] if self.undo else [0],
+            "chosen": {"sheet": self.sheet, "cells": names, "seen": [self.left, self.top, self.left + COLUMNS, self.top + ROWS], "editing": bool(self.typed), "things": []},
+        }
+
+    def ask(self, what, **more):
+        if what == "taken":
+            column, row = more["cell"]
+            return {"as it is": (self.sheet, column, row, "text") in self.looks, "more": next((text[len(more["text"]) :] for (_, c, _), text in self.words.items() if c == column and text != more["text"] and text.startswith(more["text"])), "")}
+        return {"decks": {name: {"box": [1880, 200 + 40 * n, 1904, 224 + 40 * n], "on": name == self.deck} for n, name in enumerate(DECKS)}} if what == "decks" else {}
+
+    def place(self, run=None, cells=(), **_):
+        own = [(c, r) for sheet, c, r in self.words if sheet == self.sheet]
+        box = lambda c, r: [GRID[0] + (c - self.left) * WIDE, GRID[1] + (r - self.top) * HIGH, GRID[0] + (c - self.left + 1) * WIDE, GRID[1] + (r - self.top + 1) * HIGH] if self.left <= c < self.left + COLUMNS and self.top <= r < self.top + ROWS else None
+        out = {"seen": [self.left, self.top, self.left + COLUMNS, self.top + ROWS], "fixed": [0, 0], "grid": GRID, "heads": [184, 200], "numbers": [70, 100], "tabs": {name: [100 + 80 * n, 1000, 170 + 80 * n, 1020] for n, name in enumerate(("One", "Two"))}}
+        out |= {"used": [max(c for c, _ in own), max(r for _, r in own)] if own else [0, 0], "cells": {name: box(*corners({"cells": name})[:2]) for name in cells}}
+        return out | ({"run": all((run[0], r) in own for r in range(run[1], run[2] + 1)) and (run[0], run[2] + 1) not in own, "filled": sum((run[0], r) in own for r in range(run[1], run[2] + 1))} if run else {})
+
+    def square(self, box):
+        return [box[2] - 4, box[3] - 4, box[2] + 1, box[3] + 1]
+
+    def entries(self, depth):
+        """What an open menu shows: names, boxes, commands and what opens beside them."""
+        path = self.menus[depth]
+        some = POPUP if path == ("cell",) else MENUS[path[0]]
+        for name in path[1:]:
+            some = next(one[1] for one in some if isinstance(one, tuple) and one[0] == name)
+        left = 300 + 260 * depth
+        return [(one[0] if isinstance(one, tuple) else shown(one), [left, 90 + 24 * n, left + 250, 112 + 24 * n], None if isinstance(one, tuple) else one, one[1] if isinstance(one, tuple) else None) for n, one in enumerate(some)]
+
+    def cells(self):
+        return [(self.sheet, c, r) for a, b, d, e in self.chosen for c in range(a, min(d, 20) + 1) for r in range(b, min(e, 999) + 1)]
+
+    def change(self, title):
+        self.undo.append((title, copy.deepcopy((self.words, self.looks, self.sheet))))
+
+    def run(self, command):
+        self.given.append(command)
+        if command == "Undo":
+            if self.undo:
+                self.words, self.looks, self.sheet = self.undo.pop()[1]
+        elif command in WINDOWS:
+            self.window = WINDOWS[command]
+        elif command == "FillDown":
+            self.change("Fill")
+            for a, b, c, d in self.chosen:
+                self.words |= {(self.sheet, column, row): self.words[self.sheet, column, b] for column in range(a, c + 1) for row in range(b, d + 1)}
+        elif command in SWITCHES:
+            self.change("Attributes")
+            on = all((*cell, command) in self.looks for cell in self.cells())
+            for cell in self.cells():
+                self.looks.pop((*cell, command), None) if on else self.looks.setdefault((*cell, command), True)
+
+    def act(self, command):
+        self.commands.append(command)
+        kind = command["type"].removeprefix("computer.")
+        {"click": self.click, "drag": self.drag, "move": self.move, "scroll": self.scroll, "text": self.write, "press": lambda c: self.press(c["key"]), "hotkey": lambda c: self.press("+".join(c["keys"])), "release": self.release}[kind](command)
+
+    def click(self, command):
+        (x, y), look = command["at"], self.look()
+        self.pointer = (x, y)
+        inside = lambda box: box[0] <= x <= box[2] and box[1] <= y <= box[3]
+        if self.window:
+            button = next((i["name"] for i in look["windows"][0]["items"] if i["role"] == "push button" and inside(i["box"])), "Cancel" if x > 1160 and y < 330 else None)
+            if button == "OK" and self.window == "Row Height":
+                self.change("Row Height")
+                self.looks |= {(*cell, "RowHeight"): self.height for cell in self.cells()}
+            self.window = None if button else self.window
+            return
+        for depth in reversed(range(len(self.menus))):
+            for name, box, own, more in self.entries(depth):
+                if inside(box):
+                    if more:
+                        self.menus = [*self.menus[: depth + 1], (*self.menus[depth], name)]
+                    elif own not in self.gray:
+                        self.menus = []
+                        self.run(own)
+                    return
+        self.menus = []
+        if head := next((m["name"] for m in look["bar"] if inside(m["box"])), None):
+            self.menus = [(head,)]
+        elif tool := next((t for t in (*look["tools"], *look["side"]) if inside(t["box"])), None):
+            if tool.get("text") is not None:
+                self.field = tool["text"]
+            elif tool["on"]:
+                self.run(next(c for c in (*SWITCHES, "Undo") if shown(c) == tool["name"]))
+        elif deck := next((name for name, d in self.ask("decks")["decks"].items() if inside(d["box"])), None):
+            self.deck = deck
+        elif tab := next((name for name, box in self.place()["tabs"].items() if inside(box)), None):
+            self.sheet, self.chosen = tab, [(0, 0, 0, 0)]
+        elif (spot := self.spot(x, y)) and command["button"] == "right":
+            self.menus = [("cell",)]
+        elif spot:
+            self.choose(spot)
+
+    def spot(self, x, y):
+        """The cells at a point: one, or all of a row or a column. -1 stands for all."""
+        column, row = self.left + (x - GRID[0]) // WIDE if x >= GRID[0] else -1, self.top + (y - GRID[1]) // HIGH if y >= GRID[1] else -1
+        return (column, row) if 70 <= x < GRID[2] and 184 <= y < GRID[3] and max(column, row) >= 0 else None
+
+    def choose(self, begin, end=None):
+        (a, b), (c, d) = begin, end or begin
+        if self.sticky:
+            (a, b), (c, d) = self.chosen[-1][:2], begin
+        new = (max(min(a, c), 0), max(min(b, d), 0), LAST[0] if a < 0 else max(a, c), LAST[1] if b < 0 else max(b, d))
+        self.chosen = [*self.chosen, new] if self.more and not self.sticky else [new]
+
+    def drag(self, command):
+        self.begin = (command["x"]["absolute"], command["y"]["absolute"])
+        self.pointer = self.begin
+
+    def move(self, command):
+        self.pointer = (command["x"]["absolute"], command["y"]["absolute"])
+
+    def release(self, _):
+        begin, end = self.spot(*self.begin), self.spot(*self.pointer)
+        a, b, c, d = self.chosen[0]
+        box = self.place(cells=[f"{letter(c)}{d + 1}"])["cells"][f"{letter(c)}{d + 1}"] if len(self.chosen) == 1 and d < 1000 else None
+        if box and abs(self.begin[0] - box[2]) < 6 and abs(self.begin[1] - box[3]) < 6:
+            self.chosen = [(a, b, c, end[1])]
+            self.run("FillDown")
+        elif begin and end:
+            self.choose(begin, end)
+
+    def scroll(self, command):
+        self.top, self.left = max(0, self.top + round(command["dy"] / 50) * 3), max(0, self.left + round(command["dx"] / 50) * 3)
+
+    def write(self, command):
+        if self.window:
+            self.height = command["text"]
+        elif self.field is not None:
+            self.field = command["text"]
+        else:
+            self.typed = command["text"]
+
+    def press(self, keys):
+        if keys == "escape":
+            self.menus, self.window, self.typed = self.menus[:-1], None if not self.menus else self.window, ""
+        elif keys == "enter" and self.field is not None:
+            named = re.fullmatch(r"[A-Z]+\d+(:[A-Z]+\d+)?", self.field)
+            self.chosen, self.field = [corners({"cells": self.field})] if named else self.chosen, None
+            self.top, self.left = max(0, self.chosen[0][1] - 5), max(0, self.chosen[0][0] - 5)
+        elif keys == "enter" and self.typed:
+            self.change("Input")
+            a, b, _, _ = self.chosen[0]
+            self.words[self.sheet, a, b], self.typed, self.chosen = self.typed.removeprefix("'"), "", [(a, b + 1, a, b + 1)]
+        elif keys == "ctrl+a":
+            self.chosen = [(0, 0, *LAST)] if self.field is None and not self.window else self.chosen
+        elif keys in ("ctrl+end", "ctrl+home", "ctrl+down", "ctrl+shift+end", "ctrl+shift+down"):
+            c, r = (0, 0) if keys == "ctrl+home" else self.place()["used"]
+            a, b, _, _ = self.chosen[0]
+            c = a if keys.endswith("down") else c
+            self.chosen = [(a, b, c, r) if "shift" in keys else (c, r, c, r)]
+            self.top = max(0, r - ROWS + 5) if r > ROWS else 0
+        elif keys == "f8":
+            self.sticky = not self.sticky
+        elif keys == "shift+f8":
+            self.more = not self.more
+        elif keys in ("ctrl+z", "ctrl+b"):
+            self.run({"ctrl+z": "Undo", "ctrl+b": "Bold"}[keys])
