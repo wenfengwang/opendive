@@ -185,8 +185,8 @@ class Engine:
             self._session = None
 
     def step(self, sound: np.ndarray, screen: Image.Image | None = None, result: Result | None = None,
-             send: Callable[[Action], bool] = lambda action: True) -> Step:
-        """send gets an action as soon as it is complete, while the model goes on.
+             send: Callable[[Action], bool] = lambda action: True, only_listen: bool = False) -> Step:
+        """send gets an action as soon as it is complete, while the model goes on. With only_listen the model can't do anything.
 
         If it says that the action didn't leave, the action stays in the history and the next unit has the result "skipped".
         """
@@ -199,6 +199,7 @@ class Engine:
             "pcm": np.clip(np.rint(sound * 32768), -32768, 32767).astype("<i2").tobytes(),
             "images": [{"size": screen.size, "pixels": screen.convert("RGB").tobytes()}] if screen else [],
             "result": result and asdict(result),
+            "only_listen": only_listen,
         })
         while True:
             event = session.events.get()

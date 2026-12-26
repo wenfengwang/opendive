@@ -1,0 +1,114 @@
+"""Tasks in LibreOffice from a list of ubuntu_tasks, which sets each of them up and says at the end what is different in the user's files."""
+
+import json
+import re
+import subprocess
+from collections import Counter
+from collections.abc import Iterable, Iterator, Mapping
+from contextlib import contextmanager
+from dataclasses import dataclass
+from pathlib import Path
+from threading import Timer
+from typing import Any
+
+from closed_loop.apps import Ubuntu
+from desktops.desktop import Desktop, podman
+from desktops.episode import Agent, play
+from desktops.voice import Clip
+from ubuntu_tasks.desk import Started, calm
+
+LOOK_SECONDS = PAST_SECONDS = 240
+CELL = re.compile(r"sheet .*\.[A-Z]{1,3}[0-9]+$")
+WORD = re.compile(r"\w+")
+
+
+@dataclass(frozen=True)
+class Task:
+    """`row` is the task as the list has it, and `contents` the folder with the files of every user."""
+
+    row: dict[str, Any]
+    contents: Path
+    app = Ubuntu(for_training=True)
+    cue_delay = 0.0
+
+    @property
+    def id(self) -> str:
+        return self.row["id"]
+
+    @property
+    def lang(self) -> str:
+        return self.row["lang"]
+
+    @property
+    def utterance(self) -> str:
+        return self.row["request"]
+
+    def cues(self) -> tuple[()]:
+        return ()
+
+
+def load(path: Path) -> dict[str, Task]:
+    """The tasks for the exam in this list. The files of the users are in the folder `contents` beside it."""
+    rows = map(json.loads, path.read_text(encoding="utf-8").splitlines())
+    return {row["id"]: Task(row, path.parent.resolve() / "contents") for row in rows if row["use"] == "exam"}
+
+
+@contextmanager
+def at_most(seconds: float, desktop: Desktop) -> Iterator[None]:
+    """Ends the desktop if LibreOffice no longer answers. Whoever waits for it then gets an error."""
+    timer = Timer(seconds, lambda: podman("kill", desktop.name, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+    timer.start()
+    try:
+        yield
+    finally:
+        timer.cancel()
+
+
+def things(name: str, value: Any) -> list[str]:
+    """The files, pictures and contents of cells in this fact about the user's files."""
+    if value in (None, "", "folder"):
+        return []
+    return [str(value[-1])] if name.endswith(".picture") else [str(value)] if name.startswith("files ") or CELL.search(name) else []
+
+
+def words(name: str, value: Any) -> list[str]:
+    """The words in this fact, if it is about a text."""
+    if name.endswith(".portions"):
+        return WORD.findall(" ".join(str(text) for _, text, *_ in value or ()))
+    return WORD.findall(json.dumps(value or "", ensure_ascii=False)) if name.endswith((".notes", ".comments")) else []
+
+
+def gone(changed: Mapping[str, tuple[Any, Any]], wanted: Mapping[str, Any]) -> list[str]:
+    """What is no longer in the user's files although the task leaves it there. It may be in another place, and a word may be split, as long as all of its letters are there."""
+    out = []
+    for holds in (things, words):
+        held = lambda facts: Counter(one for name, value in facts for one in holds(name, value))
+        before, now = (held((name, values[n]) for name, values in changed.items()) for n in (0, 1))
+        asked = held((name, then) for name, (then, _) in changed.items() if name in wanted) - held(wanted.items())
+        some = [*(before - now - asked).elements()]
+        letters = lambda many: Counter("".join(many).casefold())
+        if holds is things or letters(some) - letters((now - before).elements()):
+            out += some
+    return out
+
+
+def lost(changed: Mapping[str, tuple[Any, Any]], ways: Iterable[Mapping[str, Any]]) -> list[str]:
+    """What is gone, compared with the way of doing the task that explains the most."""
+    return min((gone(changed, way) for way in ways), key=len)
+
+
+def run(task: Task, agent: Agent, path: Path, *, clips: Mapping[str, Clip] | None = None, limit: float, pointer: bool = False) -> dict[str, Any]:
+    """Runs one episode, logs it in `path`, and writes beside it what is different in the user's files at the end, with the values before and after."""
+    with Desktop(task.app, pointer=pointer) as desktop:
+        started = Started(desktop, task.row, task.contents)
+        play(task, desktop, agent, path, clips=clips, limit=limit)
+        calm(desktop)
+        with at_most(LOOK_SECONDS, desktop):
+            found = started.look()
+        path.with_suffix(".changes.json").write_text(json.dumps(found, ensure_ascii=False), encoding="utf-8")
+        try:
+            with at_most(PAST_SECONDS, desktop):
+                past = [name for name in started.past() if name not in found["unasked"]]
+        except (RuntimeError, OSError):
+            past = None
+    return {"success": found["done"], "missing": found["missing"], "unasked": found["unasked"], "changed": [*found["changed"]], "lost": lost(found["changed"], started.ways), "taken back": past}

@@ -1,11 +1,12 @@
-import os
 import threading
 import time
+from functools import partial
 from types import SimpleNamespace
 
 import numpy as np
 import pytest
 from closed_loop.tasks import TASKS
+from conftest import as_soon_as_somebody_listens
 from desktops.desktop import Result as Delivered
 from desktops.desktop import Screen
 from desktops.episode import lines
@@ -33,15 +34,16 @@ class Scripted:
         self.codec = SimpleNamespace(settings=self.settings)
 
     def start(self):
-        self.sounds, self.screens, self.results, self.answers = [], [], [], []
+        self.sounds, self.screens, self.results, self.answers, self.waits = [], [], [], [], []
 
-    def step(self, sound, screen, result, send):
+    def step(self, sound, screen, result, send, only_listen=False):
         reply = self.replies[len(self.sounds)] if len(self.sounds) < len(self.replies) else Reply()
         if reply == "full":
             raise ContextFull("the context is full")
         self.sounds.append(sound)
         self.screens.append(screen)
         self.results.append(result)
+        self.waits.append(only_listen)
         time.sleep(self.seconds)
         if reply.action:
             self.answers.append(send(reply.action))
@@ -165,9 +167,7 @@ def test_the_link_passes_everything_on_unchanged(tmp_path):
     waiting = threading.Thread(target=lambda: remotes.append(Remote(address)))
     remotes = []
     waiting.start()
-    while not (tmp_path / "link").exists():
-        time.sleep(0.01)
-    working = threading.Thread(target=serve, args=(engine, "a model", address))
+    working = threading.Thread(target=as_soon_as_somebody_listens, args=(serve, engine, "a model", address))
     working.start()
     waiting.join()
     remote, = remotes
@@ -177,13 +177,13 @@ def test_the_link_passes_everything_on_unchanged(tmp_path):
     screen = Image.fromarray(np.random.default_rng(0).integers(0, 256, (72, 128, 3), np.uint8))
     remote.start()
     assert remote.step(sound, screen, None, lambda action: sent.append(action) or True) == Step(replies[0], "unit 0", None)
-    assert remote.step(sound, None, Result("failed", "secure_field"), lambda action: sent.append(action) or False).reply == replies[1]
+    assert remote.step(sound, None, Result("failed", "secure_field"), lambda action: sent.append(action) or False, True).reply == replies[1]
     with pytest.raises(ContextFull):
         remote.step(sound, None, None, None)
     assert sent == [replies[0].action, STOP] and engine.answers == [True, False]
     assert all(np.array_equal(heard, sound) for heard in engine.sounds)
     assert engine.screens[0].tobytes() == screen.tobytes() and engine.screens[1] is None
-    assert engine.results == [None, Result("failed", "secure_field")]
+    assert engine.results == [None, Result("failed", "secure_field")] and engine.waits == [False, True]
     remote.link.close()
     working.join(5)
     assert not working.is_alive()
@@ -200,19 +200,18 @@ def test_one_service_works_for_several_runs_at_once(tmp_path, monkeypatch):
             assert (service, sampling) == ((tmp_path, None, 2), realtime.Sampling(0.5))
             engines.append(self)
 
-        def step(self, sound, screen=None, result=None, send=None):
+        def step(self, sound, screen=None, result=None, send=None, only_listen=False):
             if sound.any():
                 both.wait()
-            return super().step(sound, screen, result, send)
+            return super().step(sound, screen, result, send, only_listen)
 
     monkeypatch.setattr(realtime, "Service", lambda weights, checkpoint, sessions: (weights, checkpoint, sessions))
     monkeypatch.setattr(realtime, "Engine", Session)
+    monkeypatch.setattr("native_eval.link.serve", partial(as_soon_as_somebody_listens, serve))
     working = threading.Thread(target=model, args=(SimpleNamespace(weights=tmp_path, checkpoint=None, realtime=True, temperature=0.5, sockets=addresses),))
     waiting = [threading.Thread(target=lambda address=address: remotes.update({address: Remote(address)})) for address in addresses]
     for thread in waiting:
         thread.start()
-    while not all(map(os.path.exists, addresses)):
-        time.sleep(0.01)
     working.start()
     for thread in waiting:
         thread.join()

@@ -51,11 +51,13 @@ class Ubuntu(App):
     """A whole desktop with real applications, none of them open. `folders` of this machine can be read in it, each at its second path.
 
     With `for_training` it lacks VS Code, GIMP, VLC and Thunderbird. We only test with these and record no training sessions in them.
+    The recipe of `image` is the one with this name in desktops/images.
     """
 
     size = (1920, 1080)
     folders: tuple[tuple[str, str], ...] = ()
     for_training: bool = False
+    image: str = "ubuntu"
 
 
 class AppObserver(threading.Thread):

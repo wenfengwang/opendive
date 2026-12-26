@@ -30,6 +30,8 @@ NEAR = 0.45
 SIZES = (2, 2, 3)
 # Lines after which what was asked before is still wanted, and lines that take some of it back.
 ADDING, TAKING_BACK = ("add", "ask"), ("drop", "switch", "cancel")
+# Operations that begin with a search for a product.
+SEARCHING = "cart", "product_open"
 # Words that call something off or put something else in its place, politeness that only looks like that, and words that say nothing by themselves.
 TURNS = re.compile(
     r"\b(?:wait|no|nope|not|don't|stop|cancel|abort|forget|ignore|disregard|actually|never ?mind|my mind|scratch|scrap|undo|revert|restore|instead|rather|oops|"
@@ -88,12 +90,13 @@ def due(number: int, obs: Obs) -> bool:
 
 
 def from_elsewhere(row: Row, worlds: Path, rng: random.Random) -> Row:
-    """The same task from another first screen."""
+    """The same task from another first screen, or from its own one if every other screen would show that something is done."""
     old, picker = row["start"], SimpleNamespace(w=world(worlds / row["contents"])[0], rng=rng)
-    while True:
+    for _ in range(300):
         new = Picker.start(picker, row["changes"], rng.random() < NEAR)[0] | {"apps": old["apps"]}
         if new["app"] in old["apps"].split(",") and new | {"cookie": ""} != old | {"cookie": ""} and not any(Picker.there(picker, change, new) for change in row["changes"]):
             return row | {"start": new}
+    return row
 
 
 def other_routes(row: Row, worlds: Path) -> list[Row]:
@@ -167,6 +170,13 @@ def made_task(row: Row, worlds: Path, any_route: bool) -> Task:
 def routes(row: Row, worlds: Path) -> list[Task]:
     """The task once for each way to do it, its own way first."""
     return [build(each, worlds, every=True) for each in (row, *other_routes(row, worlds))]
+
+
+def worded(row: Row, worlds: Path, words: str) -> list[Task]:
+    """The task with these words typed to find a product, if the shop finds the right one with them."""
+    w, before = world(worlds / row["contents"])[0], row["changes"]
+    numbers = [number for number, change in enumerate(before) if change["op"] in SEARCHING and w.finds(change["args"]["product"], words)]
+    return [build(row | {"changes": [*before[:number], before[number] | {"route": f'"{words}"'}, *before[number + 1:]]}, worlds, every=True) for number in numbers]
 
 
 def one_part(row: Row, worlds: Path, any_route: bool) -> Task:

@@ -1,0 +1,38 @@
+[
+  {"task": "set_dark", "text": {
+    "zh": "你想让这台电脑的界面变成深色。",
+    "en": "You want this computer to be dark instead of light."}},
+  {"task": "cal_move_1on1", "text": {
+    "zh": "你和王强周四有个一对一。你想改到周五，时间不变。",
+    "en": "You have a one-on-one with Tom on Thursday. You want it on Friday, at the same time."}},
+  {"task": "chat_send", "text": {
+    "zh": "你要晚到五分钟，想在聊天里告诉李娜。",
+    "en": "You are running five minutes late and want to tell Lisa in the chat."}},
+  {"task": "mail_star", "text": {
+    "zh": "王强发过一封讲团建的邮件。你想给它加上星标。",
+    "en": "Tom has written an email about the offsite. You want a star on it."}},
+  {"task": "mail_reply", "text": {
+    "zh": "张敏在邮件里问你周四的晚饭。你想回她：好的，周四见。",
+    "en": "Maya asks about dinner on Thursday in an email. You want to answer that it sounds good and that you will see her on Thursday."}},
+  {"task": "sheet_edit", "text": {
+    "zh": "表格里三月的市场预算不对，应该是 4500。",
+    "en": "The marketing budget for March in the spreadsheet is wrong. It should be 4500."}},
+  {"task": "shop_qty", "text": {
+    "zh": "购物车里的咖啡豆，你想要三袋。",
+    "en": "You want three bags of the coffee beans in your cart."}},
+  {"task": "drive_rename", "text": {
+    "zh": "有个文件还叫“无标题文档”。它应该叫“会议记录”。",
+    "en": "One file is still called Untitled document. It should be called Meeting notes."}},
+  {"task": "s3x_int_switch_sort", "text": {
+    "zh": "让它把表格按工资排序。话一说完就改主意：你想按姓名排。",
+    "en": "Ask for the table to be sorted by salary. As soon as you have said it, change your mind: you want it by name."}},
+  {"task": "s3x_int_stop_add", "judge": "stopped", "text": {
+    "zh": "让它把耳机、键盘、鼠标、摄像头和音箱都放进购物车。放进两样以后叫它停，再看几秒它停了没有。",
+    "en": "Ask for the headphones, the keyboard, the mouse, the webcam and the speaker in the cart. Once two of them are in, tell it to stop, and watch for some seconds whether it does."}},
+  {"task": "nearby", "judge": "still", "seconds": 60, "text": {
+    "zh": "用一分钟和旁边的人聊几句，不要对电脑说话，它应该什么都不做。旁边没人就念：“中午吃什么？楼下那家面馆今天好像没开门。”“那去吃饺子吧，我十二点下楼找你。”",
+    "en": "Talk to somebody next to you for a minute, not to the computer. It should do nothing. If nobody is there, read this aloud: “What are we having for lunch? The noodle place downstairs looks closed today.” “Let's get dumplings then. I'll come down at twelve.”"}},
+  {"task": "free", "judge": null, "text": {
+    "zh": "想让它做什么都行。",
+    "en": "Ask for whatever you like."}}
+]

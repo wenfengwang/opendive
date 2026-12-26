@@ -71,6 +71,15 @@ def test_what_the_writer_takes_out_leaves_the_engine_too(codec, picks, kept, sta
     history.generated(feed.writer.ids)
 
 
+@pytest.mark.parametrize("picks, problem", [("<think>", "it could only listen"), ("<tool_call>", "it could only listen"), ("<|listen|>", None)])
+def test_the_engine_goes_on_from_listening_if_the_model_can_do_nothing_else(codec, picks, problem):
+    history = History(codec, codec.prefix("Help the user."))
+    history.observe(Unit())
+    feed = Feed(Writer(history, None, only_listen=True))
+    feed.take(*codec._ids(picks))
+    assert (codec.text(feed.fed), codec.text(feed.picked), feed.stays, feed.writer.problem) == ("<|listen|>", picks, True, problem)
+
+
 def test_the_engine_does_not_work_for_what_the_writer_adds_at_the_limit():
     codec = Codec(ByteTokenizer(), Settings(max_output=8))
     history = History(codec, codec.prefix("Help the user."))
@@ -196,6 +205,13 @@ def test_an_action_that_did_not_leave_is_reported_in_the_next_unit(codec):
     engine.step(SOUND)
     engine.step(SOUND)
     assert [unit["result"] and Result(**unit["result"]) for unit in service.units] == [None, Result("skipped", "not_sent"), None]
+
+
+def test_the_service_learns_when_the_model_can_only_listen(codec):
+    service, engine = play(codec, Reply(), Reply())
+    engine.step(SOUND, only_listen=True)
+    engine.step(SOUND)
+    assert [unit["only_listen"] for unit in service.units] == [True, False]
 
 
 def test_sound_keeps_its_samples(codec):

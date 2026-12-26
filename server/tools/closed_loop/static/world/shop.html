@@ -372,7 +372,7 @@ document.addEventListener("click", (e) => {
 });
 $("#search").addEventListener("keydown", (e) => { if (e.key === "Enter") ACT.search(); });
 document.addEventListener("keydown", (e) => { if (e.key === "Enter" && document.activeElement && document.activeElement.id === "promo") ACT.promo(); if (e.key === "Enter" && document.activeElement && document.activeElement.id === "nl_email") { const b = document.querySelector('[data-r="nl_signup"]'); b && b.click(); } });
-K.blockers = () => (S.cookie ? [{ id: "cookie", modal: false, dismiss: ["shop.cookie_accept", "shop.cookie_reject"] }] : []);
+K.blockers = () => (S.cookie ? [{ id: "cookie", modal: false, dismiss: ["shop.cookie_reject", "shop.cookie_accept"] }] : []);
 K.state = () => ({
   page: S.page, loading: S.loading, query: S.query, qtext: $("#search").value, filters: JSON.parse(JSON.stringify(S.filters)), sort: S.sort, results: S.page === "search" ? S.results : null,
   product: S.page === "product" ? S.product : null, color: S.color, size: S.size, qty: S.qty, cart: S.cart.map((l) => ({ ...l })), saved: [...S.saved], buyNow: S.buyNow,

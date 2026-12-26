@@ -7,6 +7,7 @@ It runs on one GPU or on several in the same machine.
 ## Before you start
 
 - **Packages:** the server package, PyTorch and torchaudio 2.8.0, Transformers 4.51.0, minicpmo-utils 1.0.6, Accelerate, and PEFT 0.22.0.
+- **A C++ compiler, for more speed:** `g++` and `gcc`, or those that `CXX` and `CC` name, and the headers of Python. On Ubuntu they are in the packages `g++` and `python3-dev`. With them, PyTorch [compiles the layers of the model](#speed-and-memory). Without them, the program says so and trains more slowly.
 - **Base model:** a folder with [openbmb/MiniCPM-o-4_5 at revision `fb09628`](https://huggingface.co/openbmb/MiniCPM-o-4_5/tree/fb09628e98b1f55d8d5b863e0eccfcdd11bff499). Loading it runs Python code from that folder, so check the code first and train without a network connection.
 - **Sessions:** a list for training and, if you like, a second one to watch. [Check them](design/session-file.md#using-the-module) before a long run.
 
@@ -39,9 +40,9 @@ These options matter most, and `--help` lists the rest:
 ## What it does
 
 - **It learns what the model writes:** waiting, thoughts, actions and speech. Sound, screens and results are only read. The [model format](design/model-format.md) says which tokens these are.
-- **An update takes eight sessions.** Its loss is the average over all their learned tokens, so each token counts the same. Several GPUs share the eight sessions so that each has about the same work, and learn the same as one.
+- **An update takes eight sessions.** Its loss is the average over all their learned tokens, so each token counts the same. Several GPUs share these sessions so that each has about the same work, and learn the same as one.
 - **A pass takes each session once, in an order of its own.** The order depends only on the seed and the number of sessions, so runs with one view and with nine see the same order. The last update of a pass can be smaller.
-- **A session that outgrows the context becomes several sequences.** Each token is learned once, from the history that serving would have. The [model format](design/model-format.md#a-full-context) says which screens are left out.
+- **A session that outgrows the context becomes several sequences.** Each token is learned once, from the history that serving would have. The sequences can be learned on different GPUs. The [model format](design/model-format.md#a-full-context) says which screens are left out.
 - **Sound is encoded second by second, as in a live session.** Encoding a whole recording at once gives other vectors.
 - **The last layer runs in float32.** Serving has to do the same. In bf16 the scores for coordinates are so coarse that several digits tie, and the model picks other points.
 
@@ -72,29 +73,33 @@ The watched sessions are looked at before the first update, every 200 updates an
 
 The program writes a checkpoint every 30 minutes. Run the same command again after an interruption, and it goes on from the last one. It refuses to go on if the lists, the settings or the code have changed.
 
-Some GPU algorithms add numbers in a different order each time, so two runs with the same settings are never quite equal. Without an interruption, the losses in two logs differed by up to 2.6%. A run that was killed and went on differed from them by no more than that. With PyTorch limited to repeatable algorithms, the logs of an interrupted run and an uninterrupted one were identical.
+Some GPU algorithms add numbers in a different order each time, so two runs with the same settings are never quite equal. Without an interruption, the losses in two logs differed by up to 2.6%. A run that was killed and went on differed from them by no more than that. With PyTorch limited to repeatable algorithms, the logs of an interrupted run and an uninterrupted one were identical. That was without compiled layers. After a restart PyTorch may compile other versions of them, which round differently.
 
 ## Speed and memory
 
-Measured with the default settings on RTX PRO 6000 GPUs with 96 GB. The longer sessions are short ones joined together, with a new screen about every six seconds.
+Measured with the default settings and compiled layers on RTX PRO 6000 GPUs with 96 GB. The longer sessions are short ones joined together, with a new screen about every six seconds.
 
 | Session | Positions | Positions per second on one GPU | Highest memory use |
 |---|---|---|---|
-| 8 seconds, one view | 381 | 5,300 | 51 GB |
-| 8 seconds, nine views | 909 | 4,070 | 84 GB |
-| 44 seconds with 7 screens, nine views | 5,040 | 3,790 | 72 GB |
-| 88 seconds with 14 screens, nine views | 9,940 | 3,140 | 84 GB |
-| 3 minutes with 28 screens, nine views | 19,700 | 2,570 | 78 GB |
-| 6 minutes with 56 screens, nine views | 39,200 | 2,090 | 72 GB |
-| 6 minutes with 56 screens, one view | 9,500 | 3,640 | 85 GB |
+| 8 seconds, one view | 381 | 6,450 | 46 GB |
+| 8 seconds, nine views | 909 | 5,500 | 72 GB |
+| 44 seconds with 7 screens, nine views | 5,040 | 4,940 | 63 GB |
+| 88 seconds with 14 screens, nine views | 9,940 | 4,290 | 72 GB |
+| 3 minutes with 28 screens, nine views | 19,700 | 3,440 | 68 GB |
+| 6 minutes with 56 screens, nine views | 39,200 | 2,670 | 64 GB |
+| 6 minutes with 56 screens, one view | 9,500 | 4,920 | 74 GB |
 
 A position is one token or one vector of a picture or sound. A waiting second takes 13, a view about 66 and the system prompt 198.
 
-The model takes about 20 GB, and each 1,000 positions that go through it at once another 10 GB. `--positions` limits them. A longer session goes through alone. To fit it into the same memory, the program doesn't keep what some of the model's layers have computed, and computes it again when it needs it. The longer the session, the more layers this affects, and the slower it gets. On a smaller GPU, lower `--positions`.
+The model takes about 20 GB, and each 1,000 positions that go through it at once another 8 GB. `--positions` limits them. A longer session goes through alone. To fit it into the same memory, the program doesn't keep what some of the model's layers have computed, and computes it again when it needs it. The longer the session, the more layers this affects, and the slower it gets. On a smaller GPU, lower `--positions`.
+
+**Compiled layers make training about 1.25 times as fast.** The language part has the same layer 36 times, so PyTorch compiles one and uses it for all. The first update then takes half a minute to a minute longer. PyTorch makes a version of the layer for each kind of batch, for example for one long sequence and for several shorter ones. A normal run needs seven, and the worst order of batches that we tried needed eight. That is also the limit. If a run ever needs more, PyTorch logs `torch._dynamo hit config.recompile_limit`, and new kinds of batches go through without compiling. With `TORCH_LOGS=recompiles` it logs every version.
 
 **One GPU has room for the longest session that the context holds, 40,960 positions.** With nine views that is about six and a half minutes if a new screen comes every six seconds, and nine minutes if the screen doesn't change.
 
-**Two GPUs were 1.83 times as fast as one.** That was a run with nine views and 2,287 sessions of up to 7,100 positions. One GPU did 4,080 positions per second, two did 7,480. The program shares out the sessions of an update by their length. With more GPUs, eight sessions are too few to share evenly, so raise `--sessions`. With recorded tasks of up to 37,700 positions, two GPUs did 6,400 positions per second with eight sessions in an update, and four did 10,900 with 16.
+**Two GPUs were 1.83 times as fast as one.** That was a run with nine views and 2,287 sessions of up to 7,100 positions. One GPU did 4,080 positions per second, two did 7,480, both without compiled layers. The program shares out the sequences of an update by how long each should take. With more GPUs, eight sessions are too few to share evenly, so raise `--sessions`. With recorded tasks of up to 37,700 positions, two GPUs did 6,400 positions per second with eight sessions in an update, and four did 10,900 with 16, again without compiled layers.
+
+**Updates wait in shared memory.** Each GPU has four processes that read sessions, and each of them keeps two updates ready in `/dev/shm`. With six GPUs and 24 sessions in an update, that is up to 12 GB for our longest list. With 16 processes for each GPU it would be about 40 GB. With eight GPUs and 32 sessions, 16 updates that we tried took up to 11 GB. PyTorch stops with a "Bus error" when the shared memory is full. Then give it more, or lower `--workers`.
 
 ### What a large run costs
 
@@ -104,10 +109,10 @@ GPU hours = positions / (positions per second × 3,600)
 
 | | Positions | Positions per second | GPU hours |
 |---|---|---|---|
-| A LoRA, nine views, sessions of 5,000 positions | 22.4 billion | 3,790 | 1,640 |
+| A LoRA, nine views, sessions of 5,000 positions | 22.4 billion | 4,940 | 1,260 |
 | The whole language part, as in DuplexOne | 22.4 billion | 2,990 | 2,080 |
 
-This leaves out experiments, failed runs, evaluation and reinforcement learning. The second row is only a reference, because this program doesn't train the whole language part. It was measured with weights, gradients and optimizer in bf16, which took 75 GB. Such a run would normally keep them in float32. That is 121 GB for them alone, so it needs at least two GPUs.
+This leaves out experiments, failed runs, evaluation and reinforcement learning. The second row is only a reference, because this program doesn't train the whole language part. It was measured without compiled layers, and with weights, gradients and optimizer in bf16, which took 75 GB. Such a run would normally keep them in float32. That is 121 GB for them alone, so it needs at least two GPUs.
 
 ## Learning something else
 
@@ -123,7 +128,7 @@ def write(session, folder, codec, views):
 main(["my-data/train.jsonl", "runs/typed", "--model", model_dir], write=write)
 ```
 
-`write_session` in the module is the one for the model format.
+`write_session` in the module is the one for the model format. `views(picture)` gives a name for each view of a picture, in rows. The pixels are cut later, and only on the GPU that learns from them.
 
 ## What was checked
 
@@ -132,7 +137,9 @@ All checks used real desktop screens and synthetic speech in English and Chinese
 - **It can learn sessions completely.** Every one of the 439 learned tokens in 24 sessions became the first choice, after 45 updates with one view and 60 with nine.
 - **The exported model gives the same answers.** In a new process, all 439 first choices were the same again. This held for the whole session at once and step by step as in serving, with the LoRA beside the weights and merged into them.
 - **Step by step stays close on new sessions too.** Another LoRA was trained on 160 sessions and read back on 69 that it hadn't seen. Step by step, 1 of 1,293 choices was clearly different from training with the last layer in float32, and 16 with bf16. Clearly different means that training finds the choice less than 60% as likely as its own.
-- **It doesn't matter how many layers are computed twice.** With PyTorch limited to repeatable algorithms, four updates with all layers computed twice had the same losses and gradients to the last digit as with only as many as necessary.
+- **It doesn't matter how many layers are computed twice.** With PyTorch limited to repeatable algorithms and without compiled layers, four updates with all layers computed twice had the same losses and gradients to the last digit as with only as many as necessary.
+- **Compiled layers learn the same.** Nine runs learned the same 408 sessions in 51 updates. The loss over all updates was 0.3081 to 0.3083 in the three with compiled layers, and 0.3079 to 0.3103 in the six without.
+- **The gradient of one update depends a lot on rounding, with or without compiled layers.** For four updates of eight sessions, it was 24% to 50% away from the one in float32 with compiled layers, and 23% to 51% without. The same sessions in other batches changed it by 4% to 56%. The nine runs above show that this evens out.
 - **Two GPUs learn the same as one.** Over the first 60 updates of the same run, no line of the two logs differed by more than 0.8% in the loss. Dropout is drawn separately on each GPU, so they can't be equal.
 
 These checks show that the program works, not that the model can use a computer. After training on 160 sessions, only 17% of the digits in new clicks were right.

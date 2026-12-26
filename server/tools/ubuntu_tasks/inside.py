@@ -8,7 +8,7 @@
     look      the same files, and if that is asked for the settings of the computer or of the web browser, and a copy of what is open in LibreOffice as it would be saved now. It takes the keyboard away from LibreOffice, and ends the web browser
     undo      undoes the last thing in a file, if there is one, and then looks at this file
     watch     writes down the files, the trash, the bookmarks, the stars and maybe the settings whenever they have changed, until the desktop is gone
-    seen      what `watch` has written down
+    seen      what `watch` has written down, and since when it had been like that
 """
 
 import base64
@@ -200,7 +200,7 @@ def files():
 
 
 def watch(ask):
-    last = written = None
+    last = written = since = None
     now_there = lambda: files() | ({"settings": settings()} if ask.get("settings") else {})
     with SEEN.open("w", encoding="utf-8") as out:
         while True:
@@ -209,8 +209,10 @@ def watch(ask):
             except (OSError, sqlite3.Error):
                 now = None
             # What is there only for a moment belongs to a program that is just writing a file.
-            if now and now == last != written:
-                print(json.dumps(now, ensure_ascii=False), file=out, flush=True)
+            if now != last:
+                since = time.time()
+            elif now and now != written:
+                print(json.dumps({"at": since, **now}, ensure_ascii=False), file=out, flush=True)
                 written = now
             last = now
             time.sleep(WATCH_SECONDS)

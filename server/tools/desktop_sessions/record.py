@@ -6,26 +6,29 @@ and things that happen by themselves at any time, also while nobody has asked fo
 
 import json
 import random
-from collections.abc import Callable, Mapping
+import time
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import replace
+from functools import partial
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlencode
 
 import numpy as np
 from closed_loop.apps import WebApp
-from closed_loop.tasks import Task
+from closed_loop.tasks import Click, MoveTo, Obs, Task
 from closed_loop.tasks_world.core import DATA, PAGE as WEB_DESKTOP
-from desktops.episode import Session, lines, run
+from desktops.desktop import Desktop
+from desktops.episode import Session, lines, run, to_command
 from desktops.voice import HISS_DBFS, RATE, Clip
 from native_eval.play import play
 from PIL import Image
 from sd_server import eventlog
-from sd_server.native.format import Codec
+from sd_server.native.format import SCROLL_PIXELS_PER_TICK, Codec
 from task_maker.play import QUIET
 
 from .alone import address, never
-from .program import ARRIVALS, PAGE, PHASE, Program
+from .program import ARRIVALS, LOOK_SECONDS, PAGE, PHASE, Program, known
 
 BEFORE_SECONDS = (1.0, 3.0)
 AFTER_ALONE = (4, 15)
@@ -63,14 +66,38 @@ def arrivals(app: WebApp, first: float, rng: random.Random, quiet: bool = False)
     return {name: value for name, value in plan.items() if name not in asked}
 
 
+def at_rest(desktop: Desktop) -> Obs:
+    """The state once nothing is loading and nothing has changed for a moment."""
+    before, obs = None, desktop.observe()
+    while obs.state["os"]["loading"] or known(obs) != before:
+        before = known(obs)
+        time.sleep(LOOK_SECONDS)
+        obs = desktop.observe()
+    return obs
+
+
+def prepare(desktop: Desktop, inputs: Iterable[Sequence[Any]]) -> None:
+    """Leads to a first screen that no address has, with the inputs that elsewhere.py names."""
+    for what, name, *ticks in inputs:
+        command = to_command(Click((name,)) if what == "click" else MoveTo((name,)), at_rest(desktop))
+        if command is None:
+            raise ValueError(f"{name} is not on the screen")
+        desktop.act(command)
+        if ticks:
+            desktop.act({"type": "computer.scroll", "dx": 0, "dy": ticks[0] * SCROLL_PIXELS_PER_TICK})
+    at_rest(desktop)
+    desktop.settle()
+
+
 def record(task: Task, folder: Path, clips: Mapping[str, Clip], codec: Codec, seed: int, *,
-           late: float = 0.0, still: bool = False, stir: bool = False, quiet: bool = False, after: int = 4, alone: Mapping[str, Any] | None = None,
+           late: float = 0.0, still: bool = False, stir: bool = False, quiet: bool = False, after: int = 4, before: Iterable[Sequence[Any]] = (), alone: Mapping[str, Any] | None = None,
            worker: Callable[..., Program] = Program, agent: str = "reference") -> dict[str, Any]:
     """The folder gets the log and the pictures the model would have been given.
 
     `late` is the share of the loads that take one to nine seconds longer, and with `still` nothing turns on the screen in that time.
     After the end the session goes on for `after` units, and with `stir` something happens in them. With `quiet` nothing ever happens
-    by itself, unless the task needs it. `worker` does the task, and `agent` is the name of whoever that is.
+    by itself, unless the task needs it. `before` has inputs that come before the session, so that it starts on another screen.
+    `worker` does the task, and `agent` is the name of whoever that is.
 
     `alone` is for runs in which nobody asks for anything for a while, or never (alone.py). It says what happens by itself, and the
     session goes on for a while longer after the end.
@@ -98,7 +125,7 @@ def record(task: Task, folder: Path, clips: Mapping[str, Clip], codec: Codec, se
         ended.append(play(programs[0], session, pictures, after=after))
 
     work.__name__ = agent
-    done = run(task, work, folder / "log.jsonl", clips={**clips, task.utterance: request}, limit=limit)
+    done = run(task, work, folder / "log.jsonl", clips={**clips, task.utterance: request}, limit=limit, prepare=partial(prepare, inputs=before))
     for number, picture in pictures.items():
         picture.save(folder / f"{number}.png", compress_level=1)
     log = eventlog.load(folder / "log.jsonl")

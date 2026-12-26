@@ -7,6 +7,7 @@ import json
 import time
 import uuid
 from collections.abc import Awaitable, Callable
+from types import SimpleNamespace
 from typing import Any
 
 import aiohttp
@@ -21,6 +22,8 @@ from aiortc import (
     RTCSessionDescription,
     VideoStreamTrack,
 )
+from aiortc.rtp import RtcpSrPacket
+from aiortc.utils import uint32_add
 
 from . import protocol
 
@@ -55,18 +58,17 @@ class NumberedVideoTrack(MediaStreamTrack):
     async def recv(self) -> av.VideoFrame:
         if self._start is None:
             self._start = time.monotonic()
-        delay = self._start + self.count / self.fps - time.monotonic()
-        if delay > 0:
-            await asyncio.sleep(delay)
-        pts = round((time.monotonic() - self._start) * 90_000)
         number = self.count
-        self.captured[number] = self._wall()
         image = np.full((self.height, self.width, 3), 96, dtype=np.uint8)
         image[:, :, 1] = np.linspace(40, 200, self.width, dtype=np.uint8)[None, :]
         for bit in range(FRAME_BITS):
             image[: BIT_BLOCK, bit * BIT_BLOCK:(bit + 1) * BIT_BLOCK] = 255 if (number >> bit) & 1 else 0
         frame = av.VideoFrame.from_ndarray(image, format="rgb24")
-        frame.pts, frame.time_base = pts, fractions.Fraction(1, 90_000)
+        delay = self._start + number / self.fps - time.monotonic()
+        if delay > 0:
+            await asyncio.sleep(delay)
+        frame.pts, frame.time_base = round((time.monotonic() - self._start) * 90_000), fractions.Fraction(1, 90_000)
+        self.captured[number] = self._wall()
         self.count += 1
         return frame
 
@@ -125,6 +127,40 @@ def encode_message(kind: str, **fields: Any) -> dict[str, Any]:
     return {"event_id": "evt_" + uuid.uuid4().hex, "type": kind, **fields}
 
 
+def report_from_capture(sender: RTCRtpSender) -> None:
+    """Makes the Sender Reports count from the moment the last frame was captured, as libwebrtc's do in the macOS client.
+
+    aiortc counts from the moment that frame had been encoded, so the capture times the server gets from its reports
+    are late by as long as the encoder took. Overrides aiortc 1.17's `_next_encoded_frame` and `_send_rtcp`.
+    """
+    encode, send = sender._next_encoded_frame, sender._send_rtcp
+    late = 0.0
+
+    async def next_encoded_frame(codec, track):
+        nonlocal late
+        captured = 0.0
+
+        async def recv():
+            nonlocal captured
+            frame = await track.recv()
+            captured = time.monotonic()
+            return frame
+
+        encoded = await encode(codec, SimpleNamespace(recv=recv))
+        if encoded is not None:
+            late = time.monotonic() - captured
+        return encoded
+
+    async def send_rtcp(packets):
+        for packet in packets:
+            if isinstance(packet, RtcpSrPacket):
+                info = packet.sender_info
+                info.rtp_timestamp = uint32_add(info.rtp_timestamp, round(late * 90_000))
+        await send(packets)
+
+    sender._next_encoded_frame, sender._send_rtcp = next_encoded_frame, send_rtcp
+
+
 class SimClient:
     def __init__(
         self,
@@ -158,6 +194,7 @@ class SimClient:
 
         video = self._pc.addTransceiver(video or VideoStreamTrack(), direction="sendrecv")
         video.setCodecPreferences([c for c in RTCRtpSender.getCapabilities("video").codecs if c.mimeType == "video/H264"])
+        report_from_capture(video.sender)
         audio = self._pc.addTransceiver(audio or AudioStreamTrack(), direction="sendrecv")
         audio.setCodecPreferences([c for c in RTCRtpSender.getCapabilities("audio").codecs if c.mimeType == "audio/opus"])
 

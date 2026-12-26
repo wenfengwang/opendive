@@ -12,10 +12,10 @@ Only AgentNet: `repeat` marks a second task with the same id, `complaint` a revi
 
 import gzip
 import json
-from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 from public_data.actions import Unreadable, read_actions
+from public_data.workers import workers
 
 WORDS = {"DONE": {"kind": "finish", "status": "success"}, "FAIL": {"kind": "finish", "status": "failure"}, "WAIT": {"kind": "wait"}}
 
@@ -75,7 +75,7 @@ def procua_shard(path: Path) -> int:
 
 def procua(root: Path, jobs: int):
     (root / "tasks").mkdir(exist_ok=True)
-    with ProcessPoolExecutor(jobs) as pool:
+    with workers(jobs) as pool:
         print(json.dumps({"tasks": sum(pool.map(procua_shard, sorted((root / "records").glob("*.jsonl.zst"))))}))
 
 

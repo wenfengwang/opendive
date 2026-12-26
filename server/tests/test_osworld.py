@@ -4,10 +4,11 @@ import tarfile
 import time
 from pathlib import Path
 from subprocess import PIPE
+from unittest.mock import MagicMock
 
 import pytest
 from desktops.desktop import podman
-from osworld import examiner, tasks
+from osworld import exam, examiner, tasks
 from osworld.__main__ import prove
 from osworld.exam import run
 from sd_server import eventlog
@@ -100,6 +101,16 @@ def test_the_user_does_what_osworld_does_as_the_administrator():
             (["bash", "-c", f"{sudo} mkdir -p /home/user/b"], ["bash", "-c", "mkdir -p /home/user/b"]),
             ("echo 'sudo' > /home/user/c", "echo 'sudo' > /home/user/c")):
         assert examiner.without_administrator(steps(theirs)) == steps(ours)
+
+
+def test_the_check_waits_as_long_as_in_osworlds_own_program(tmp_path, monkeypatch):
+    did = MagicMock()
+    for name in ("Desktop", "Exam", "play", "eventlog", "time"):
+        monkeypatch.setattr(exam, name, getattr(did, name))
+    run(MagicMock(), None, tmp_path / "log.jsonl")
+    order = ["play", "time.sleep", "Exam().__enter__().score"]
+    assert [call[0] for call in did.mock_calls if call[0] in order] == order
+    did.time.sleep.assert_called_once_with(20)
 
 
 @container

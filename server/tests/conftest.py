@@ -1,4 +1,5 @@
 import json
+import time
 from dataclasses import dataclass
 
 import pytest
@@ -64,6 +65,15 @@ async def clients():
 async def offer_sdp(clients):
     client = clients("http://unused/")
     return await client.create_offer()
+
+
+def as_soon_as_somebody_listens(run, *args):
+    """A socket file is there a moment before anybody listens to it, and whoever connects in between is turned away."""
+    while True:
+        try:
+            return run(*args)
+        except (FileNotFoundError, ConnectionRefusedError):
+            time.sleep(0.01)
 
 
 def request_body(sdp: str, **overrides) -> bytes:

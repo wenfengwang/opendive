@@ -506,9 +506,10 @@ class Writer:
 
     ids is what belongs in the model's context. It can get shorter again: a part that can't be used is taken out.
     send gets an action as soon as it is complete and says whether it left. If not, the action is taken out as well.
+    With only_listen the unit is <|listen|>, whatever the model chooses.
     """
 
-    def __init__(self, history: History, send: Callable[[Action], bool]):
+    def __init__(self, history: History, send: Callable[[Action], bool], only_listen: bool = False):
         settings = history.codec.settings
         self.ids: list[int] = []
         self.done = False
@@ -516,7 +517,7 @@ class Writer:
         self._history, self._send = history, send
         self._names = {i: name for name, i in history.codec._id.items()}
         self._left, self._max_speech = settings.max_output, settings.max_speech
-        self._next = (THINK, LISTEN, ACTION, SPEAK)
+        self._next = (LISTEN,) if only_listen else (THINK, LISTEN, ACTION, SPEAK)
         self._part: str | None = None
         self._start = 0
         self._ending = LISTEN
@@ -575,7 +576,7 @@ class Writer:
 
     def _close(self, expected: bool = True) -> None:
         if not expected:
-            self.problem = "a token that does not belong there"
+            self.problem = "it could only listen" if self._next == (LISTEN,) else "a token that does not belong there"
         self.ids.append(self._history.codec._id[self._ending])
         self.done = True
 

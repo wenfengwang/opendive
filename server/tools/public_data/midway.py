@@ -24,7 +24,7 @@ import random
 import re
 from collections import Counter, defaultdict
 from collections.abc import Iterator
-from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from difflib import SequenceMatcher
 from itertools import accumulate
@@ -40,6 +40,7 @@ from public_data import open_model
 from public_data.parts import YES, can_say, plain, shape
 from public_data.sample import rank
 from public_data.sessions import PHASE, THOUGHT, WRITER, listed, positions, recording, save_rows
+from public_data.workers import workers
 from voices import people
 
 LENGTHS = {
@@ -527,7 +528,7 @@ def write(sessions: Path, speech: list[Path], planned: Path, said: list[Path], o
                 asked.append((session, order, spoken_with(session, clips[session.id]), parts, sessions.parent, out, codec, seed))
             else:
                 counts["left out: a sentence was not spoken"] += 1
-    with ProcessPoolExecutor(jobs) as pool:
+    with workers(jobs) as pool:
         made = [done.result() for done in [pool.submit(build, *one) for one in asked]]
     kept = sorted((session for session in made if session), key=lambda session: rank(session.id, seed))
     write_list(out / f"{name}.jsonl", kept)
