@@ -18,7 +18,7 @@ import numpy as np
 from desktops.voice import HISS_DBFS, WORD_ERR_SECONDS, clip_id
 from PIL import Image
 from sd_server import eventlog
-from sd_server.native.format import Codec, Result, to_result
+from sd_server.native.format import Codec, Reply, Result, to_result
 from sd_server.native.session_file import SAMPLE_RATE, Session, Source, StoredUnit
 
 from .made import ADDING, turning
@@ -57,8 +57,8 @@ def save_screen(picture: Image.Image, out: Path) -> str:
     return name
 
 
-def units(log: eventlog.Episode, folder: Path, out: Path, codec: Codec, notes: Mapping[str, dict[str, Any]]) -> list[StoredUnit]:
-    """`notes` can say more about a unit. A click that missed by accident belongs to the session, but nobody should learn it."""
+def units(log: eventlog.Episode, folder: Path, out: Path, codec: Codec, notes: Mapping[str, dict[str, Any]], picture: str = "{}.png") -> list[StoredUnit]:
+    """`notes` can say more about a unit. A click that missed by accident belongs to the session, but nobody should learn it. Nothing came of what a model wrote in a wrong form."""
     actions, zero = log.actions(), log.all("model.step")[0]["audio"][0]
     sent: dict[int, list[dict[str, dict[str, Any]]]] = {}
     for stages in actions.values():
@@ -67,14 +67,14 @@ def units(log: eventlog.Episode, folder: Path, out: Path, codec: Codec, notes: M
     for step in log.all("model.step"):
         fields: dict[str, Any] = {}
         for number in step.get("screens", ()):
-            with Image.open(folder / f"{number}.png") as picture:
-                name = save_screen(picture.convert("RGB"), out)
+            with Image.open(folder / picture.format(number)) as shot:
+                name = save_screen(shot.convert("RGB"), out)
             if name != shown:
                 fields["screen"] = shown = name
         if "results" in step:
             ended = [actions[name]["finished"] for name in step["results"]]
             fields["result"] = to_result([Result(event["status"], event.get("code")) for event in ended])
-        reply = codec.read_reply(codec.split(codec.tokenizer.encode(step["wrote"], add_special_tokens=False)))
+        reply = Reply() if "problem" in step else codec.read_reply(codec.split(codec.tokenizer.encode(step["wrote"], add_special_tokens=False)))
         info = dict(notes.get(str(step["id"]), {}))
         learn = info.pop("learn", True) and "slip" not in info and not info.get("detour")
         if commands := sent.get(step["id"]):
