@@ -123,3 +123,12 @@ def test_a_task_is_done_by_mouse_and_keyboard_alone(tmp_path):
     assert eventlog.check(log) == []
     assert log.all("state")[-1]["value"] == {"windows": ["Keep_Two_decimal_points.xlsx - LibreOffice Calc"]}
     assert found["other ways"] == ["111", "False"]
+
+
+@container
+@needs_copies
+@pytest.mark.parametrize("name, program", [("vs_code-0ed39f63", "VSCodium"), ("chrome-bb5e4c0d", "Chromium")])
+def test_a_task_begins_when_its_program_is_open_and_the_check_can_start_it_again(tmp_path, name, program):
+    task, seen = tasks.every(tasks.Copies(*map(Path, COPIES)))[name], []
+    assert run(task, lambda session: seen.extend(session.desktop.observe().state["windows"]), tmp_path / "log.jsonl") == 0
+    assert program in " ".join(seen)

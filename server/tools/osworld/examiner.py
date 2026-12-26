@@ -100,9 +100,10 @@ class Examiner:
                         raise RuntimeError(f"no window after {WINDOW_SECONDS:.0f} s: {command}")
                     time.sleep(0.1)
 
-            def _windows(self) -> set[str]:
-                listed = requests.post(f"{self.http_server}/execute", json={"command": ["wmctrl", "-l"]}).json()["output"]
-                return {line.split()[0] for line in listed.splitlines()}
+            def _windows(self) -> set[tuple[str, str]]:
+                """The number of each window and of its process, because a program that starts again can get the window number it had before."""
+                listed = requests.post(f"{self.http_server}/execute", json={"command": ["wmctrl", "-lp"]}).json()["output"]
+                return {(line.split()[0], line.split()[2]) for line in listed.splitlines()}
 
         class Environment(DesktopEnv):
             # On ARM, OSWorld expects Chromium in place of Chrome.
