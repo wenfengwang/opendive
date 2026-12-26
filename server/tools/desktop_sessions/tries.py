@@ -14,7 +14,7 @@ from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import AbstractContextManager
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, replace
 from functools import partial
 from multiprocessing import Process, Value
 from pathlib import Path
@@ -28,7 +28,7 @@ from PIL import Image
 from realtime_cost import office
 from realtime_cost.episodes import OSWORLD_LIMITS, trained
 from sd_server import eventlog
-from sd_server.native.format import Action, Codec, Reply, Result
+from sd_server.native.format import Action, Reply, Result, action_from_json, action_to_json
 from sd_server.native.realtime import Sampling
 from sd_server.native.session_file import Session, Source
 from sd_server.native.stream import Step
@@ -71,21 +71,24 @@ def tries(rows: Iterable[Row], ways: Sequence[Way]) -> list[Try]:
 
 
 class Alone:
-    """The engine of a model for one try. It keeps what the model has heard, and how likely every token was that it has drawn."""
+    """The engine of a model for one try. It keeps what the model has heard and said."""
 
     def __init__(self, engine: Remote, sampling: Sampling | None):
         self.engine, self.settings, self.sampling = engine, engine.settings, sampling
         self.heard: list[np.ndarray] = []
-        self.odds: list[tuple[float, ...]] = []
+        self.steps: list[Step] = []
 
     def start(self) -> None:
         self.engine.start(self.sampling)
 
     def step(self, sound: np.ndarray, screen: Image.Image | None, result: Result | None, send: Callable[[Action], bool], only_listen: bool = False) -> Step:
         self.heard.append(sound)
-        done = self.engine.step(sound, screen, result, send, only_listen)
-        self.odds.append(done.odds)
-        return done
+        self.steps.append(self.engine.step(sound, screen, result, send, only_listen))
+        return self.steps[-1]
+
+    def said(self) -> list[Row]:
+        """What came of each unit, which the text that the model wrote doesn't tell if there was a problem with it, and how likely every token was that was drawn."""
+        return [{"reply": asdict(done.reply) | {"action": done.reply.action and action_to_json(done.reply.action)}, "odds": [round(one, 5) for one in done.odds]} for done in self.steps]
 
 
 def attempt(each: Try, engine: Remote, turn: AbstractContextManager, out: Path, worlds: Path, clips: Path, seed: int) -> Row:
@@ -103,7 +106,7 @@ def attempt(each: Try, engine: Remote, turn: AbstractContextManager, out: Path, 
     with wave.open(str(folder / "audio.wav"), "wb") as file:
         file.setparams((1, 2, RATE, 0, "NONE", ""))
         file.writeframes(np.clip(np.round(np.concatenate(alone.heard) * 32768), -32768, 32767).astype("<i2").tobytes())
-    (folder / "odds.json").write_text(json.dumps([[round(one, 5) for one in odds] for odds in alone.odds]), encoding="utf-8")
+    (folder / "said.json").write_text(json.dumps(alone.said(), ensure_ascii=False), encoding="utf-8")
     row = {"run": each.name, "task": task.id, "way": each.way.name, "number": each.number, "request": task.utterance, "model": engine.name} | row
     (folder / "result.json").write_text(json.dumps(row, ensure_ascii=False) + "\n", encoding="utf-8")
     return row
@@ -155,15 +158,16 @@ def summary(rows: Iterable[Row]) -> str:
     return "\n".join(lines)
 
 
-def session(folder: Path, name: str, clips: Path, out: Path, codec: Codec, listed: Mapping[str, Row], source: Source) -> Session:
+def session(folder: Path, name: str, clips: Path, out: Path, listed: Mapping[str, Row], source: Source) -> Session:
     """The sound and the pictures are those that the model got. Right or wrong, nobody should learn it as it is, so no unit is there to be learned."""
     row, log = json.loads((folder / "result.json").read_text(encoding="utf-8")), eventlog.load(folder / f"{folder.name}.jsonl")
-    odds, steps, made = json.loads((folder / "odds.json").read_text(encoding="utf-8")), log.all("model.step"), listed[row["task"]]
+    said, steps, made = json.loads((folder / "said.json").read_text(encoding="utf-8")), log.all("model.step"), listed[row["task"]]
     if made["request"] != row["request"]:
         raise ValueError(f"the list has another request for {row['task']}")
+    replies = [Reply(**each["reply"] | {"action": each["reply"]["action"] and action_from_json(each["reply"]["action"])}) for each in said]
     stored = []
-    for unit, step, drawn in zip(units(log, folder, out, codec, {}, "screen-{}.png"), steps, odds, strict=True):
-        about = {"wrote": step["wrote"], **({"odds": drawn} if drawn else {}), **({"problem": step["problem"]} if "problem" in step else {})}
+    for unit, step, each in zip(units(log, folder, out, replies, {}, "screen-{}.png"), steps, said):
+        about = {"wrote": step["wrote"], **({"odds": each["odds"]} if each["odds"] else {}), **({"problem": step["problem"]} if "problem" in step else {})}
         stored.append(replace(unit, info=about | unit.info, learn=False))
     zero, name = steps[0]["audio"][0], f"{name}-{folder.name}"
     shutil.copyfile(folder / "audio.wav", out / "audio" / f"{name}.wav")

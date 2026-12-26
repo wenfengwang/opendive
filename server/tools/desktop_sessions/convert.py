@@ -57,14 +57,14 @@ def save_screen(picture: Image.Image, out: Path) -> str:
     return name
 
 
-def units(log: eventlog.Episode, folder: Path, out: Path, codec: Codec, notes: Mapping[str, dict[str, Any]], picture: str = "{}.png") -> list[StoredUnit]:
-    """`notes` can say more about a unit. A click that missed by accident belongs to the session, but nobody should learn it. Nothing came of what a model wrote in a wrong form."""
+def units(log: eventlog.Episode, folder: Path, out: Path, replies: Iterable[Reply], notes: Mapping[str, dict[str, Any]], picture: str = "{}.png") -> list[StoredUnit]:
+    """`notes` can say more about a unit. A click that missed by accident belongs to the session, but nobody should learn it. `picture` is how the files with the screens are named."""
     actions, zero = log.actions(), log.all("model.step")[0]["audio"][0]
     sent: dict[int, list[dict[str, dict[str, Any]]]] = {}
     for stages in actions.values():
         sent.setdefault(stages["requested"].get("step"), []).append(stages)
     units, shown = [], None
-    for step in log.all("model.step"):
+    for step, reply in zip(log.all("model.step"), replies, strict=True):
         fields: dict[str, Any] = {}
         for number in step.get("screens", ()):
             with Image.open(folder / picture.format(number)) as shot:
@@ -74,7 +74,6 @@ def units(log: eventlog.Episode, folder: Path, out: Path, codec: Codec, notes: M
         if "results" in step:
             ended = [actions[name]["finished"] for name in step["results"]]
             fields["result"] = to_result([Result(event["status"], event.get("code")) for event in ended])
-        reply = Reply() if "problem" in step else codec.read_reply(codec.split(codec.tokenizer.encode(step["wrote"], add_special_tokens=False)))
         info = dict(notes.get(str(step["id"]), {}))
         learn = info.pop("learn", True) and "slip" not in info and not info.get("detour")
         if commands := sent.get(step["id"]):
@@ -175,7 +174,8 @@ def convert(name: str, folder: Path, clips: Path, out: Path, codec: Codec, train
     if made and made["request"] != "".join(row["lines"][:1]):
         raise ValueError(f"the list has another request for {row['task']}")
     zero = log.all("model.step")[0]["audio"][0]
-    stored = units(log, folder, out, codec, row.get("notes", {}))
+    replies = [codec.read_reply(codec.split(codec.tokenizer.encode(step["wrote"], add_special_tokens=False))) for step in log.all("model.step")]
+    stored = units(log, folder, out, replies, row.get("notes", {}))
 
     said = log.all("user.word")
     quiet = np.random.default_rng(random.Random(name).getrandbits(32)).normal(0, 32767 * 10 ** (HISS_DBFS / 20), len(stored) * SAMPLE_RATE)
