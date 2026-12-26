@@ -6,7 +6,6 @@ all points are multiplied by another factor. In the virtual machines with Ubuntu
 """
 
 import json
-from concurrent.futures import ProcessPoolExecutor
 from functools import lru_cache
 from itertools import pairwise, repeat
 from pathlib import Path
@@ -15,6 +14,7 @@ import numpy as np
 from PIL import Image
 
 from public_data.tasks import load
+from public_data.workers import workers
 
 SIZE, CHANGED, LARGE, NEAR = (320, 180), 16, 0.15, 6
 FACTORS = (1, 0.5, 4 / 7, 2 / 3, 0.75, 0.8, 1.25, 4 / 3, 1.5, 1.75, 2)
@@ -55,7 +55,7 @@ def write(root: Path, folder: Path, jobs: int):
     tasks = [
         task for task in load(root) if task["system"] != "Ubuntu" and not task["repeat"] and all(Path(step["image"]).stem in there for step in task["steps"])
     ]
-    with ProcessPoolExecutor(jobs) as pool:
+    with workers(jobs) as pool:
         factors = list(pool.map(factor, tasks, repeat(folder / "screens"), chunksize=16))
     rows = ({"id": task["id"], "factor": round(value, 3)} for task, value in zip(tasks, factors) if value)
     (root / "scaled.jsonl").write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")

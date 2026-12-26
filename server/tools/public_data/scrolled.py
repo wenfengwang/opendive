@@ -6,7 +6,6 @@ again in the picture before. If most of the pieces that moved agree, the screen 
 """
 
 import json
-from concurrent.futures import ProcessPoolExecutor
 from itertools import repeat
 from pathlib import Path
 
@@ -15,6 +14,7 @@ from PIL import Image
 
 from public_data.actions import joined
 from public_data.tasks import load
+from public_data.workers import workers
 
 SQUEEZE, TALL, WIDE, STEP = 4, 20, 32, 16
 TEXTURE, CHANGED, FAINT = 6, 3, 3
@@ -111,7 +111,7 @@ def write(root: Path, folder: Path, jobs: int):
         if upright(joined(step["actions"] or [])) and {Path(step["image"]).stem, Path(following["image"]).stem} <= there
     ]
     names, numbers, before, after = zip(*steps)
-    with ProcessPoolExecutor(jobs) as pool:
+    with workers(jobs) as pool:
         found = list(pool.map(look, before, after, repeat(folder / "screens"), chunksize=4))
     rows = ({"id": name, "step": number} | row for name, number, row in zip(names, numbers, found) if row)
     (root / "scrolled.jsonl").write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")

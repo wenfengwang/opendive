@@ -30,7 +30,6 @@ import wave
 import zipfile
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Iterator
-from concurrent.futures import ProcessPoolExecutor
 from dataclasses import replace
 from itertools import islice
 from pathlib import Path
@@ -49,6 +48,7 @@ from public_data.counts import language
 from public_data.remote import pull
 from public_data.sample import rank
 from public_data.sources import AGENTNET, ARCHIVES
+from public_data.workers import workers
 from voices.acoustics import QUIET_ROOM_DBFS
 from voices.request import RequestError, parse
 
@@ -200,7 +200,7 @@ def closest(out: Path, pictures: list[str], others: list[str], jobs: int) -> dic
         return dict.fromkeys(pictures, 0.0)
     paths = [[out / "screens" / f"{Path(name).stem}.webp" for name in names] for names in (others, pictures)]
     found: list[float] = []
-    with ProcessPoolExecutor(jobs) as pool:
+    with workers(jobs) as pool:
         there = np.stack(list(pool.map(outlines, paths[0], chunksize=16))).T
         for start in range(0, len(pictures), 4096):
             here = np.stack(list(pool.map(outlines, paths[1][start : start + 4096], chunksize=16)))
@@ -231,7 +231,7 @@ def screens(root: Path, out: Path, chosen: list[Path], tests: Path, jobs: int):
     for task in rules.load(root):
         if task["id"] in names and not task["repeat"]:
             wanted.setdefault(task["store"], set()).update({step["image"] for step in task["steps"]} - done)
-    with ProcessPoolExecutor(jobs, initializer=load_test_screens, initargs=(tests,)) as pool, open(known, "a", encoding="utf-8") as sink:
+    with workers(jobs, initializer=load_test_screens, initargs=(tests,)) as pool, open(known, "a", encoding="utf-8") as sink:
 
         def keep(files: dict[str, bytes]):
             rows = [saved.result() for saved in [pool.submit(store, name, data, out) for name, data in files.items()]]
