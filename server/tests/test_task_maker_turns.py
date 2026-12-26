@@ -121,8 +121,9 @@ def test_the_way_to_the_new_wish_is_not_the_old_one(world):
     row = task(world, cell("101"))
     row["lines"] = [{"text": "x"} | say(world, row, "cancel")]
     name = next(iter(row["goal"]["set"]))
-    draft = {"sheet.draft.cell": "1"}
-    assert went_on(row, 1, {name: 110}, [(0.0, {}), (2.0, draft)]) == [] and went_on(row, 1, {name: 95}, [(0.0, {}), (2.0, draft)])
+    elsewhere = {name.replace("C9", "D4"): 1100}
+    typing = lambda text, start: bool(went_on(row, 1, elsewhere | start, [(0.0, {}), (2.0, {"sheet.draft.cell": text})]))
+    assert [typing("1", {name: 95}), typing("101", {name: 95}), typing("1", {name: 110}), typing("1", {})] == [True, True, False, True]
     looks = OPERATIONS["shop_look"].choices(world)
     row = task(world, ("shop_look", looks[0]))
     found = [(0.0, {}), (2.0, row["goal"]["set"])]

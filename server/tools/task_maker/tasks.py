@@ -142,8 +142,8 @@ def went_on(row: Row, number: int, start: Facts, seen: list[tuple[float, Facts]]
     gone = {k: v for k, v in old["goal"].get("set", {}).items() if kept.get(k) != v and not (k in kept and passed(v)) and not (".view." in k and k.split(".")[0] in here)}
     entries = [(name, e) for name, some in old["goal"].get("add", {}).items() for e in some if e not in new["goal"].get("add", {}).get(name, [])]
     typed = lambda changes: {norm(c["args"][k]) for c in changes if c["op"] != "setting" for k in ("title", "notes", "text", "value") if k in c["args"]}
-    # Putting back what was there at the start is no old wish, even while it is being typed and still begins like one.
-    wanted, words = typed(new["changes"]) | {norm(str(v)) for v in start.values()}, typed(c for c in old["changes"] if c not in new["changes"])
+    # Putting back what the old wish has changed is no old wish, even while it is being typed and still begins like one.
+    wanted, words = typed(new["changes"]) | {norm(str(start[k])) for k in gone if start.get(k) is not None}, typed(c for c in old["changes"] if c not in new["changes"])
     out = []
     for (_, before), (seconds, now) in zip(seen, seen[1:]):
         if seconds <= 1:
