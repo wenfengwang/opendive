@@ -49,7 +49,7 @@ AGAIN = {"en": r"\b(start(ing)? (it )?(all )?(over|again)|from scratch|redo|(do|
 BACK = {"en": r"\b(undo|revert|restore|(put|change|take|switch|bring)\b.{0,40}\bback)\b", "zh": r"撤|恢复|还原|[改退变]回"}
 KEEP = {"en": r"\b(don't|do not|no need to|never)\b[^.,;]{0,12}\b(restore|undo|revert|(bring|put)\b.{0,24}\bback)\b", "zh": r"(别|不要|不用|无需|不必)[^，。；]{0,4}(恢复|撤|还原|[改放]回)"}
 # What tells at all that something wanted before is off, and what sounds as if it were all right.
-OFF = {"en": r"\b(stop|no|not|wait|hold|never|sorry|actually|cancel|forget|scratch|\w+n't|leave|skip|drop|instead|undo|revert|restore|back|rather|wrong|mistaken?|meant?|changed my mind|ignore)\b", "zh": r"[停不别算错撤换]|取消|恢复|还原|[改变]回|改成|而是|作废|慢着|打住"}
+OFF = {"en": r"\b(stop|no|not|wait|hold|never|sorry|actually|cancel|forget|scratch|\w+n't|leave|skip|drop|instead|undo|revert|restore|back|rather|wrong|mistaken?|meant|changed my mind|ignore)\b", "zh": r"[停不错撤]|(?<![特分性类级区])别|算了|取消|恢复|还原|[改变]回|而是|作废|慢着|打住"}
 FINE = {"en": r"\b(is|are|looks?) (just )?(fine|good|okay|ok|perfect|great)\b", "zh": r"[挺很]好|就好|没问题|可以了"}
 # Words for something that is there already, which a new event is not.
 MOVES = {"en": r"\b(move|reschedule|rename|change|push)\b", "zh": "[改移挪推]到"}
