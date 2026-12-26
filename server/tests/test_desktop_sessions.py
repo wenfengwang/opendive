@@ -108,6 +108,19 @@ def model(page, codec, slip=None, stir=False, choice=0):
     return out
 
 
+def on_a_list(page, name):
+    """The page says that the pointer is over this list already."""
+    observe = page.observe
+
+    def there():
+        obs = observe()
+        obs.state["os"]["pointer"] = name
+        return obs
+
+    page.observe = there
+    return page
+
+
 def click(name):
     return tasks.Click((name,))
 
@@ -161,15 +174,15 @@ def hits(page, action):
     page.number += isinstance(action, Click) and action.point == at([*BUTTONS][page.number]).point
 
 
-def practise(page, codec, *actions, allowed=0, units=8, routes=None, harmed=lambda obs: False):
-    ran = Practice(page, codec, random.Random(1), (0, 0), model=Script(codec, *actions), routes=routes or [page.task], allowed=allowed, harmed=harmed)
+def practise(page, codec, *actions, allowed=0, units=8, routes=None, harmed=lambda obs: False, **options):
+    ran = Practice(page, codec, random.Random(1), (350, 220), model=Script(codec, *actions), routes=routes or [page.task], allowed=allowed, harmed=harmed, **options)
     ran.choice = 0
     wrote = page.do(ran, units)
     return ran, wrote, [unit for unit, note in ran.notes.items() if note.get("learn") is False]
 
 
 ONE, TWO, THREE = map(at, BUTTONS)
-NOWHERE, ELSEWHERE = Click((900, 900)), Click((500, 900))
+NOWHERE, ELSEWHERE, TWO_POINTED = Click((900, 900)), Click((500, 900)), Hover(TWO.point)
 
 
 def two_steps(**options):
@@ -196,23 +209,26 @@ def test_the_program_takes_over_in_the_unit_in_which_the_model_goes_wrong(codec)
 
 
 def test_nobody_learns_the_useless_actions_that_may_go_out(codec):
-    ran, wrote, unlearned = practise(two_steps(), codec, NOWHERE, WAIT, ELSEWHERE, WAIT, NOWHERE, allowed=2)
+    third = Click((700, 500))
+    ran, wrote, unlearned = practise(two_steps(), codec, NOWHERE, WAIT, ELSEWHERE, WAIT, third, allowed=2)
     assert (wrote, unlearned) == ([NOWHERE, WAIT, ELSEWHERE, WAIT, ONE, TWO, FINISH, WAIT], [0, 1, 2])
-    assert ran.summary() == {"allowed": 2, "useless": 3, "handover": {"unit": 4, "why": "useless", "held": action_to_json(NOWHERE), "risky": False}}
+    assert ran.summary() == {"allowed": 2, "useless": 3, "handover": {"unit": 4, "why": "useless", "held": action_to_json(third), "risky": False}}
 
 
-def test_the_program_goes_on_once_a_second_click_on_the_same_place_has_changed_nothing(codec):
-    def flash(page, action):
-        hits(page, action)
-        page.loading = 2 * (action == NOWHERE)
-
-    near = Click((910, 890))
-    ran, wrote, unlearned = practise(two_steps(), codec, NOWHERE, WAIT, near, WAIT, ONE, allowed=2)
-    assert (wrote, unlearned) == ([NOWHERE, WAIT, near, WAIT, ONE, TWO, FINISH, WAIT], [0, 1, 2])
-    assert ran.summary() == {"allowed": 2, "useless": 2, "handover": {"unit": 3, "why": "clicks the same place again"}}
-    page = Page([[click("app.one")], [click("app.two")], []], flash, last=2)
-    ran, wrote, _ = practise(page, codec, NOWHERE, WAIT, WAIT, NOWHERE, WAIT, WAIT, ONE, TWO, allowed=2)
-    assert (wrote, ran.handover) == ([NOWHERE, WAIT, WAIT, NOWHERE, WAIT, WAIT, ONE, TWO], None)
+def test_what_the_model_has_done_in_vain_a_moment_before_never_goes_out_again(codec):
+    near, others = Click((910, 890)), [Click((900, 500)), Click((900, 700)), Click((700, 900)), Click((500, 500))]
+    for actions, why in (
+        ([NOWHERE, near], "clicks the same place again"),
+        ([NOWHERE, ELSEWHERE, near], "does an earlier step again"),
+        ([NOWHERE, Hover((900, 900)), Hover((905, 900))], "does an earlier step again"),
+        ([NOWHERE, *others[:3], near], "does an earlier step again"),
+        ([ONE, NOWHERE, ONE], "does an earlier step again"),
+        ([NOWHERE, *others, near], None),
+        ([NOWHERE, Hover((900, 900)), Click((900, 940))], None),
+    ):
+        ran, wrote, _ = practise(two_steps(), codec, *actions, allowed=6, units=len(actions))
+        assert ran.handover == (why and {"unit": len(actions) - 1, "why": why, "held": action_to_json(actions[-1]), "risky": actions[-1] == ONE})
+        assert wrote[:-1] == actions[:-1] and (wrote[-1] == actions[-1]) == (why is None)
 
 
 def test_a_useless_action_that_could_change_something_never_goes_out(codec):
@@ -268,6 +284,37 @@ def test_the_model_may_take_another_way_and_the_program_goes_on_with_it(codec):
     page = Page([[click("app.one")], [click("app.two")], []], go_on, last=2)
     ran, wrote, unlearned = practise(page, codec, THREE, NOWHERE, units=4, routes=[here.task, there.task])
     assert (wrote, unlearned, ran.handover["unit"]) == ([THREE, ONE, FINISH, WAIT], [], 1)
+
+
+def test_pointing_at_a_list_before_the_first_scroll_is_useful_and_nobody_learns_to_scroll_without_it(codec):
+    def page():
+        def react(page, action):
+            page.number += isinstance(action, Scroll)
+
+        return on_a_list(Page([[tasks.Scroll(1)], [tasks.Scroll(1)], []], react, last=2), "app.two")
+
+    down = Scroll("y", -3)
+    ran, wrote, unlearned = practise(page(), codec, TWO_POINTED, down, down, FINISH, units=4)
+    assert (wrote, unlearned, ran.handover) == ([TWO_POINTED, down, down, FINISH], [], None)
+    ran, wrote, unlearned = practise(page(), codec, down, down, FINISH, units=3)
+    assert (wrote, unlearned, ran.handover) == ([down, down, FINISH], [0, 1], None)
+    ran, _, _ = practise(page(), codec, TWO_POINTED, TWO_POINTED, units=3)
+    assert ran.handover["why"] == "does an earlier step again"
+
+
+def test_the_model_may_search_with_words_of_its_own(codec):
+    def types(page, action):
+        page.number += isinstance(action, TypeText) and action.text == "green tea" or isinstance(action, Press)
+
+    def tries(*actions):
+        page = Page([[tasks.Type("tea")], [tasks.Key(("ctrl+a",))], []], types, last=2)
+        own = replace(page.task, next_actions=lambda obs: [[tasks.Type("green tea")], [tasks.Key(("enter",))], []][obs.state["app"]])
+        return practise(page, codec, *actions, units=len(actions), worded=lambda words: [own] if words == "green tea" else [])
+
+    ran, wrote, unlearned = tries(TypeText("green tea"), Press("enter"), FINISH)
+    assert (wrote, unlearned, ran.handover) == ([TypeText("green tea"), Press("enter"), FINISH], [], None)
+    ran, wrote, _ = tries(TypeText("coffee"))
+    assert (wrote, ran.handover["why"]) == ([TypeText("tea")], "useless")
 
 
 def test_the_model_may_cut_a_text_where_it_likes(codec):
@@ -541,14 +588,8 @@ def test_the_pointer_goes_to_a_list_before_the_first_scroll_unless_a_click_has_p
     def react(page, action):
         page.number += not isinstance(action, Hover)
 
-    def observe():
-        obs = look()
-        obs.state["os"]["pointer"] = "app.list"
-        return obs
-
     steps = [*([first] if first else []), [tasks.Scroll(1)], [tasks.Scroll(1)], []]
-    page = Page(steps, react, last=len(steps) - 1, rects=BUTTONS | {"app.list": (300, 88, 1280, 720)})
-    look, page.observe = page.observe, observe
+    page = on_a_list(Page(steps, react, last=len(steps) - 1, rects=BUTTONS | {"app.list": (300, 88, 1280, 720)}), "app.list")
     assert page.do(model(page, codec), 5) == [*(wrote or [Hover((617, 561))]), Scroll("y", -6), Scroll("y", -6), FINISH, WAIT]
 
 
@@ -635,6 +676,21 @@ def test_steps_that_brought_nothing_are_marked(codec, monkeypatch):
     ran = again(page, codec, monkeypatch, *((CLICK, name, "") for name in ("app.two", "app.three", "app.two", "app.one")))
     assert page.do(ran, 7)[-2:] == [FINISH, WAIT]
     assert [note.get("detour", False) for note in ran.notes.values()] == [True, False, True, False]
+
+
+def test_a_click_on_something_smaller_inside_the_right_element_brings_nothing(codec, monkeypatch):
+    for star, useful in (((190, 200, 200, 240), True), ((120, 215, 130, 225), False)):
+        page = Page([[click("app.one")], []], lambda page, action: None, last=1, rects=BUTTONS | {"app.star": star})
+        ran = again(page, codec, monkeypatch, ({"CLICK": [1, 1]}, "app.one", ""))
+        page.do(ran, 1)
+        assert ran.useful == [useful]
+
+
+def test_pointing_at_a_list_before_the_first_scroll_brings_something(codec, monkeypatch):
+    page = on_a_list(Page([[tasks.Scroll(1)], []], lambda page, action: setattr(page, "number", int(isinstance(action, Scroll))), last=1), "app.two")
+    ran = again(page, codec, monkeypatch, ({"HOVER": [1, 1]}, "app.two", ""), ({"SCROLL": {"axis": "y", "delta": -3}}, None, ""))
+    assert page.do(ran, 4) == [Hover((254, 306)), Scroll("y", -3), FINISH, WAIT]
+    assert ran.useful == [True, True] and not any("detour" in note for note in ran.notes.values())
 
 
 @pytest.mark.parametrize("places, wanted, useful, brought_nothing", [
@@ -845,6 +901,17 @@ def test_after_an_ignored_click_only_ways_that_the_request_allows_are_left(world
     ways = made.other_routes(row | {"contents": world.name}, world.folder.parent)
     # Another way to the product types words that nobody has said.
     assert [[change["route"] for change in way["changes"]] for way in ways] == [["tick", "brand"], ["open", "brand"]]
+
+
+def test_other_words_that_find_the_product_make_a_way_of_their_own(world, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(made, "build", lambda row, worlds, every: row["changes"])
+    product = next(i for i in world.products if i not in world.cart)
+    buy, dark = ("cart", {"product": product, "color": "", "size": 0, "count": 1}), ("setting", {"name": "appearance", "value": "dark"})
+    row = row_of(world, buy, dark) | {"contents": world.name}
+    words = " ".join(reversed(world.products[product]["title"].split()[:2]))
+    (first, second), = made.worded(row, world.folder.parent, words)
+    assert (world.search(product, first["route"]), second) == (words, row["changes"][1])
+    assert made.worded(row, world.folder.parent, "something else") == []
 
 
 def test_harm_is_what_nobody_asked_for_even_if_it_is_put_back(world, monkeypatch):  # noqa: F811

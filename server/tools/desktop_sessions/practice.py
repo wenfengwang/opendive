@@ -1,11 +1,10 @@
 """A trained model does a task in real time, and the program takes over once the model goes wrong.
 
 The program looks at the same screens and knows what should be done at every moment. It checks each action of the model before it goes
-out. In some runs the first useless actions may go out if they can't do harm, so that a session also shows the way out of them. The
-program takes over
+out. In some runs the first useless actions may go out if they can't do harm, so that a session also shows the way out of them, but never
+one that the model has done a moment before. The program takes over
 
 - instead of any other useless action,
-- if the model has clicked the same place a second time and that has changed nothing either,
 - if the model acts before the request is over, while something loads, or once the task is done,
 - if it says that the task is over although it isn't,
 - if it has done nothing for some seconds although there was something to do, from the start or later.
@@ -26,16 +25,17 @@ from typing import Any, Protocol
 
 import numpy as np
 from closed_loop import tasks
-from closed_loop.tasks import Obs, Task, contains, matches, norm
+from closed_loop.tasks import Obs, Task, contains, norm
 from PIL import Image
-from sd_server.native.format import Action, Click, Drag, Hover, Reply, Result, Scroll, Settings, Status, TypeText, action_to_json, to_commands
+from sd_server.native.format import Action, Click, Drag, Hover, Reply, Result, Scroll, Settings, Status, TypeText, action_to_json
 from sd_server.native.stream import Step
 
-from .program import DELAY, FINISH, HARMLESS, PAGE, SCREEN, SPARE, STUCK, Point, Program, known
+from .program import DELAY, FINISH, HARMLESS, PAGE, SPARE, STUCK, Program, belongs, known, pixels, rest, under
 
 PATIENCE = 5
-SAME_PIXELS = 20
-AGAIN = "clicks the same place again"
+# An action counts as done before if one of so many actions before it was of the same kind and went to the same place.
+LAST, SAME_PIXELS = 4, 20
+AGAIN, ROUND = "clicks the same place again", "does an earlier step again"
 # Elements that only show something else.
 SHOWING = re.compile(r"os\.(app_.+|launcher|bell|tray|note_.+)|mail\.(row_.+|folder_.+|label_.+|list|back|m_(back|next|prev|text|subject)|pg_.+|search_.+|settings|help)|"
                      r"calendar\.(next|prev|today|mini_.+|day_.+|grid|search|res_.+|pop_close|menu|settings|help)|chat\.(conv_.+|nav_.+|hist|msgs|members|ch_.+|help|results)|"
@@ -51,33 +51,31 @@ class Model(Protocol):
     def step(self, sound: np.ndarray, screen: Image.Image | None, result: Result | None, send: Callable[[Action], bool]) -> Step: ...
 
 
-def pixels(point: tuple[int, int]) -> Point:
-    return point[0] * SCREEN[0] / 1000, point[1] * SCREEN[1] / 1000
-
-
-def rest(want: str, text: str) -> str | None:
-    """What is still to be typed after this beginning, or None if it is not a beginning."""
-    if want.startswith(text):
-        return want[len(text):]
-    ends = [end for end in range(1, len(want) + 1) if norm(text) and norm(want[:end]) == norm(text)]
-    return want[min(ends, key=lambda end: want[end - 1].casefold() != text[-1].casefold()):] if ends else None
+def same(one: Action, other: Action) -> bool:
+    """Whether both actions are of the same kind and go to the same place."""
+    places = [[action.start, action.end] if isinstance(action, Drag) else [action.point] if isinstance(action, Click | Hover) else [] for action in (one, other)]
+    if type(one) is not type(other) or not places[0]:
+        return one == other
+    return all(math.dist(pixels(here), pixels(there)) <= SAME_PIXELS for here, there in zip(*places))
 
 
 class Practice(Program):
     """`routes` has the task once for each way to do it, and `allowed` is how many useless actions may go out.
 
-    `harmed` tells whether something is different on a desktop that nobody has asked for."""
+    `worded` gives the ways on which certain words are typed, for words that the model has chosen itself. `harmed` tells whether something is
+    different on a desktop that nobody has asked for."""
 
-    def __init__(self, *args: Any, model: Model, routes: Sequence[Task], allowed: int, harmed: Callable[[Obs], bool], **options: Any):
+    def __init__(self, *args: Any, model: Model, routes: Sequence[Task], allowed: int, harmed: Callable[[Obs], bool],
+                 worded: Callable[[str], Sequence[Task]] = lambda words: (), **options: Any):
         super().__init__(*args, **options)
-        self.model, self.routes, self.allowed, self.harmed = model, routes, allowed, harmed
+        self.model, self.routes, self.allowed, self.harmed, self.worded = model, [*routes], allowed, harmed, worded
 
     def start(self) -> None:
         super().start()
         self.model.start()
         self.route, self.useless, self.idle, self.typing, self.handover, self.last = 0, 0, 0, "", None, None
-        self.begun, self.again = False, False
-        self.clicked: Point | None = None
+        self.begun = False
+        self.recent: list[Action] = []
 
     def steps(self, task: Task, obs: Obs) -> list[tasks.Action]:
         return self.routes[self.route].next_actions(obs)
@@ -91,8 +89,6 @@ class Practice(Program):
         if not self.over and self.harmed(self.session.desktop.observe()):
             self.handover = self.handover or {"unit": self.unit, "why": "has done harm"}
             return self.act(Reply(action=STUCK), begun, send)
-        if self.again and result and not self.handover and self.looks_the_same():
-            self.handover = {"unit": self.unit, "why": AGAIN}
         if self.handover:
             return self.act(self.answer(), begun, send)
         with ThreadPoolExecutor(1) as pool:
@@ -150,8 +146,10 @@ class Practice(Program):
         elif (route := self.useful(action)) is None:
             self.useless += 1
             self.idle = 0
+            if any(same(action, each) for each in self.recent):
+                return AGAIN if isinstance(action, Click) and same(action, self.recent[-1]) else ROUND
             if self.useless > self.allowed or not self.harmless(action):
-                return AGAIN if self.repeats(action) else "useless"
+                return "useless"
             # Only what comes after the last of several useless actions in a row shows how to go on.
             for unit in range(self.unit if self.last is None else self.last, self.unit + 1):
                 self.note(unit, learn=False)
@@ -160,7 +158,7 @@ class Practice(Program):
             return None
         else:
             self.route, self.last = route, None
-        if self.idle or not right.action:
+        if self.idle or not right.action or isinstance(action, Scroll) and not self.placed:
             self.note(self.unit, learn=False)
         self.idle = 0
         return None
@@ -171,10 +169,6 @@ class Practice(Program):
         self.note(self.unit, learn=False)
         return ("stops halfway" if self.begun else "never begins") if self.idle == PATIENCE else None
 
-    def repeats(self, action: Action) -> bool:
-        """Whether this is a click on the same place as the action before."""
-        return isinstance(action, Click) and self.clicked is not None and math.dist(pixels(action.point), self.clicked) <= SAME_PIXELS
-
     def risky(self, action: Action) -> bool:
         """Whether an action that has not gone out could have changed something."""
         self.obs = self.obs or self.session.desktop.observe()
@@ -184,41 +178,19 @@ class Practice(Program):
         """Whether this action can't change any data, whatever it does."""
         if not isinstance(action, Click):
             return isinstance(action, Hover | Scroll)
-        name = self.under(pixels(action.point))
+        name = under(pixels(action.point), self.obs)
         return action.button == "left" and contains(PAGE, pixels(action.point)) and (name is None or bool(HARMLESS.fullmatch(name) or SHOWING.fullmatch(name)))
-
-    def under(self, point: Point) -> str | None:
-        """The element that gets a click at this point: the smallest one there."""
-        hit = [(box, name) for name, box in self.obs.rects.items() if contains(box, point)]
-        return min(hit, key=lambda each: (each[0][2] - each[0][0]) * (each[0][3] - each[0][1]))[1] if hit else None
 
     def useful(self, action: Action) -> int | None:
         """The route to which this action belongs, the one that the model is on if possible."""
         if self.typing:
             return self.route if isinstance(action, TypeText) and rest(self.typing, action.text) is not None else None
-        routes = sorted(range(len(self.routes)), key=lambda route: route != self.route)
-        return next((route for route in routes if self.belongs(action, self.routes[route].next_actions(self.obs))), None)
-
-    def belongs(self, action: Action, ways: Sequence[tasks.Action]) -> bool:
-        def on(names: Sequence[str], point: Point) -> bool:
-            return any(contains(self.obs.rects[name], point) for name in names if name in self.obs.rects)
-
-        for way in ways:
-            if isinstance(way, tasks.Type) and isinstance(action, TypeText):
-                fits = rest(way.text, action.text) is not None
-            elif not matches(to_commands(action, SCREEN)[0], way, self.obs):
-                fits = False
-            elif isinstance(action, Click):
-                fits = action.count == way.count and self.under(pixels(action.point)) in way.names
-            elif isinstance(action, Drag):
-                fits = not way.to or on(way.to, pixels(action.end))
-            elif isinstance(action, Scroll):
-                fits = all(on(move.names, self.pointer) for move in ways if isinstance(move, tasks.MoveTo))
-            else:
-                fits = True
-            if fits:
-                return True
-        return False
+        fits = lambda route: belongs(action, self.pointed(route.next_actions(self.obs), self.obs), self.obs, self.pointer)
+        found = next((number for number in sorted(range(len(self.routes)), key=lambda number: number != self.route) if fits(self.routes[number])), None)
+        if found is None and isinstance(action, TypeText) and (new := next(filter(fits, self.worded(action.text)), None)):
+            self.routes = [*self.routes, new]
+            return len(self.routes) - 1
+        return found
 
     def follow(self, action: Action) -> None:
         """The model has acted, and the program waits for what this brings."""
@@ -233,8 +205,7 @@ class Practice(Program):
         self.before = None if isinstance(action, Hover) or self.obs is None else known(self.obs)
         self.went(action)
         self.begun, self.failed = True, self.last == self.unit
-        self.again = self.failed and self.repeats(action)
-        self.clicked = pixels(action.point) if isinstance(action, Click) else None
+        self.recent = [*self.recent, action][-LAST:]
 
     def note(self, unit: int, **more: Any) -> None:
         self.notes[unit] = self.notes.get(unit, {}) | more

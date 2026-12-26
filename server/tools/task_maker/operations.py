@@ -525,12 +525,14 @@ class Cart(Operation):
             button = f"{'del' if not count and route != 'drop' else 'inc' if line['qty'] < count else 'dec'}_{line['line']}" if line else f"move_{product}"
             return shop.in_cart_page(o) or cart_button(o, f"shop.{button}", product)
         if s["page"] != "product" or s["product"] != product:
-            card = f"shop.{'add' if route.endswith('card') else 'title'}_{product}"
+            card, other = (f"shop.{button}_{product}" for button in (("add", "title") if route.endswith("card") else ("title", "add")))
             if s["page"] == "home" and card in o.rects:
-                return [Click((card,))]
-            if route.endswith("card") and s["page"] == "search" and product in (s["results"] or []):
-                return shop.card_click(o, product, "add")
-            return found(o, product, w.search(product, route))
+                steps = [Click((card,))]
+            elif route.endswith("card") and s["page"] == "search" and product in (s["results"] or []):
+                steps = shop.card_click(o, product, "add")
+            else:
+                steps = found(o, product, w.search(product, route))
+            return steps + [Click((other,))] * (steps == [Click((card,))] and other in o.rects)
         if s.get("menu") == "qty_menu":
             return [Click((f"shop.pq_{count}",))]
         for want, have, button in ((ids.get(color), s["color"], f"color_{ids.get(color)}"), (size or None, s["size"], f"size_{size}"), (count, s["qty"], "qty_btn"), (True, False, "add_cart")):
