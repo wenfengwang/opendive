@@ -34,7 +34,7 @@ def write(root: Path, folder: Path, chosen: Iterable[Path], url: str, priority: 
     names = {json.loads(line)["id"] for path in chosen for line in open(path, encoding="utf-8")}
     wanted = {Path(step["image"]).stem for task in load(root) if not task["repeat"] for step in task["steps"][0 if task["id"] in names else -1 :]}
     paths = [path for name in sorted(wanted - known.keys()) if (path := folder / "screens" / f"{name}.webp").exists()]
-    with ThreadPoolExecutor(jobs) as pool, open(root / "recorder.jsonl", "a", encoding="utf-8") as rows:
+    with ThreadPoolExecutor(jobs) as pool, open(root / "recorder.jsonl", "a", 1, encoding="utf-8") as rows:
         for path, tool in zip(paths, pool.map(look, paths, repeat(url), repeat(priority))):
             rows.write(json.dumps({"image": path.stem, "tool": tool}) + "\n")
 

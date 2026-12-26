@@ -124,6 +124,7 @@ def test_agentnet_tasks_that_are_left_out():
     assert rules.agentnet_task(recorded("a", [step(click(1.0, 0.3)), *fine * 5]), 0, 0) is None
     assert rules.agentnet_task(recorded("a", fine), 0, 0, {"a"}) == rules.JUDGED and rules.agentnet_task(recorded("a", fine), 0, 0, {"b"}) is None
     assert "factor" in rules.agentnet_task(recorded("a", fine), 0, 0, {"a"}, {"a"})
+    assert "turned out" in rules.agentnet_task(recorded("a", fine), 0, 0, faulty={"a"}) and rules.agentnet_task(recorded("b", fine), 0, 0, faulty={"a"}) is None
     assert ["window" in str(rules.agentnet_task(recorded("a", fine), 0, 0, tool=tool)) for tool in (None, "no", "behind", "small", "large")] == [False] * 3 + [True] * 2
 
 

@@ -65,7 +65,7 @@ def write(root: Path, folder: Path, url: str, priority: int, jobs: int):
     if not steps:
         return
     names, numbers, *shown = zip(*steps)
-    with ThreadPoolExecutor(jobs) as pool, open(root / "entered.jsonl", "a", encoding="utf-8") as rows:
+    with ThreadPoolExecutor(jobs) as pool, open(root / "entered.jsonl", "a", 1, encoding="utf-8") as rows:
         for name, number, enter in zip(names, numbers, pool.map(look, *shown, repeat(url), repeat(priority))):
             rows.write(json.dumps({"id": name, "step": number, "enter": enter}) + "\n")
 

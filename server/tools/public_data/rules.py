@@ -78,6 +78,12 @@ def judged_ids() -> set[str]:
     return {json.loads(line)["task"] for path in LISTS.glob("agentnet*_verdicts.jsonl") for line in open(path, encoding="utf-8")}
 
 
+def faulty_ids() -> set[str]:
+    """The AgentNet tasks that turned out to be wrong when finished sessions were checked."""
+    with open(LISTS / "agentnet_faulty.tsv", encoding="utf-8") as lines:
+        return {line.split("\t")[0] for line in list(lines)[1:]}
+
+
 def procua_task(task: dict) -> str | None:
     if task["origin"] == "osworld":
         return "built from an OSWorld task"
@@ -116,7 +122,10 @@ def procua_step(step: dict, after_unknown_key: bool) -> str | None:
     return SEVERAL if several(actions) else None
 
 
-def agentnet_task(task: dict, meaning: float, words: float, judged: set[str] = frozenset(), scaled: set[str] = frozenset(), tool: str | None = None) -> str | None:
+def agentnet_task(
+    task: dict, meaning: float, words: float, judged: set[str] = frozenset(), scaled: set[str] = frozenset(), tool: str | None = None,
+    faulty: set[str] = frozenset(),
+) -> str | None:
     """`meaning` and `words` say how close the goal is to the closest OSWorld task (overlap.py). `scaled` holds what scaled.py found, and
     `tool` what recorder.py found on the last screen.
     """
@@ -134,6 +143,8 @@ def agentnet_task(task: dict, meaning: float, words: float, judged: set[str] = f
         return "points are off by a factor"
     if tool in ("small", "large"):
         return "window of the recorder on the last screen"
+    if task["id"] in faulty:
+        return "turned out to be wrong in a finished session"
     if task["id"] in judged:
         return JUDGED
     return None if task["steps"] else "no steps"
