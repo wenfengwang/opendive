@@ -91,9 +91,9 @@ class Door:
     def start(self) -> None:
         self.trial.engine.start()
 
-    def step(self, sound: np.ndarray, screen: Image.Image | None, result: Result | None, send: Callable[[Action], bool]) -> Step:
+    def step(self, sound: np.ndarray, screen: Image.Image | None, result: Result | None, send: Callable[[Action], bool], only_listen: bool = False) -> Step:
         def through(action: Action) -> bool:
             with self.trial._lock:
                 return not self.trial.over.is_set() and send(action)
 
-        return self.trial.engine.step(sound, screen, result, through)
+        return self.trial.engine.step(sound, screen, result, through, only_listen)
