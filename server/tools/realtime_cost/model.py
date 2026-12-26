@@ -93,13 +93,14 @@ class AnswerLimit:
 
 
 def load(weights: Path, checkpoint: Path | None) -> tuple[Any, Any]:
-    from sd_server.native.base import load_base
+    from sd_server.native.base import load_base, use_resampler
 
     model, processor = load_base(weights)
     if checkpoint:
         from peft import PeftModel
 
         model.llm = PeftModel.from_pretrained(model.llm, str(checkpoint / "adapter")).merge_and_unload()
+        use_resampler(model, checkpoint / "adapter")
     return model, processor.tokenizer
 
 

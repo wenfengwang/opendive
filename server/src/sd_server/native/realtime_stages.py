@@ -36,6 +36,7 @@ from sglang_omni.scheduling.sglang_backend.ar_session import ARSessionBridge, AR
 from sglang_omni.scheduling.sglang_backend.output_processor import SGLangOutputProcessor
 from sglang_omni.scheduling.sglang_backend.request_data import EmbeddingSpan
 
+from .base import use_resampler
 from .format import (
     AUDIO_SLOT, UNIT, UNIT_END, VIEW_POSITIONS, VIEW_SLOT, Action, Codec, ContextFull, History, Result, Settings, Span, Unit, Writer, action_to_json,
 )
@@ -64,9 +65,11 @@ class Senses(MiniCPMOPerceptionState):
 
 
 class Perception(native_stages.PerceptionHooks):
-    def __init__(self, *parts: Any, **options: Any):
+    def __init__(self, *parts: Any, lora: Path | None, **options: Any):
         super().__init__(*parts, **options)
         self.tiler = Tiler(self.processor.image_processor, "cuda")
+        if lora:
+            use_resampler(self.image_encoder, lora)
 
     def open(self, identity: Any, request: Any) -> None:
         self.states[identity] = Senses(
@@ -370,8 +373,8 @@ class Builder(MiniCPMOThinkerEngineBuilder):
         return scheduler, runner
 
 
-def create_perception(model_path: str, *, gpu_id: int, **options: Any) -> Any:
-    native_stages.PerceptionHooks = Perception
+def create_perception(model_path: str, *, gpu_id: int, lora: str | None, **options: Any) -> Any:
+    native_stages.PerceptionHooks = partial(Perception, lora=lora and Path(lora))
     return native_stages.create_perception_scheduler(model_path, gpu_id=gpu_id, **options)
 
 
@@ -388,11 +391,11 @@ class Pipeline(MiniCPMODuplexPipelineConfig):
     room: int
 
     def stage_factory_kwargs(self, stage_name: str) -> dict[str, Any]:
-        kwargs = super().stage_factory_kwargs(stage_name)
+        kwargs = super().stage_factory_kwargs(stage_name) | {"lora": self.lora}
         if stage_name == "thinker":
             context = self.stage_named(stage_name).engine.context_length
             tokens = self.max_sessions * context + (self.room or context)
-            kwargs |= {"settings": self.settings, "lora": self.lora, "room": self.room, "kv_cache_tokens": tokens}
+            kwargs |= {"settings": self.settings, "room": self.room, "kv_cache_tokens": tokens}
             kwargs["server_args_overrides"] = {"max_running_requests": self.max_sessions * (2 if self.room else 1) + 1}
         return kwargs
 

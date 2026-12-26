@@ -27,7 +27,7 @@ from typing import Any
 
 import numpy as np
 
-from sd_server.native.base import MODEL_ID, load_base
+from sd_server.native.base import MODEL_ID, load_base, use_resampler
 from sd_server.native.encoder import PATCH, cut, encode_pictures, encode_sound, spectrogram
 from sd_server.native.format import AUDIO_SLOT, LISTEN, VIEW_SLOT, Action, Codec, History, Settings, Writer, action_to_json
 from sd_server.native.session_file import SAMPLE_RATE, Session, read
@@ -109,6 +109,7 @@ class Scorer:
 
             self.settings = Settings.load(checkpoint)
             self.lora = PeftModel.from_pretrained(self.llm, str(checkpoint / "adapter")).eval()
+            use_resampler(self.base, checkpoint / "adapter")
         self.codec = Codec(self.processor.tokenizer, self.settings)
         self.view_slot, self.audio_slot, self.listen = (tokens(self.codec, name)[0] for name in (VIEW_SLOT, AUDIO_SLOT, LISTEN))
         self.prefix = [token for span in self.codec.prefix() for token in span.ids]
@@ -232,7 +233,7 @@ def main() -> None:
     parser.add_argument("sessions", type=Path)
     parser.add_argument("answers", type=Path)
     parser.add_argument("--model", default=MODEL_ID, help="folder of the base model")
-    parser.add_argument("--checkpoint", type=Path, help="what training exports: format.json and a LoRA in adapter/")
+    parser.add_argument("--checkpoint", type=Path, help="what training exports: format.json and adapter/")
     parser.add_argument("--max-views", type=int, default=9, help="only without a checkpoint, which has its own")
     parser.add_argument("--layout", choices=LAYOUTS, default="live")
     parser.add_argument("--first", type=int, help="only this many sessions from the start of the list")
