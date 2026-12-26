@@ -32,7 +32,7 @@ from realtime_cost.episodes import NOBODY_LIMITS, OSWORLD_LIMITS, Ending, Limits
 from realtime_cost.live import Live, Writer
 from realtime_cost.model import Model, ModelFailed, work
 from realtime_cost.noise import background, fetch, kind, listed, loop, scenes, track
-from realtime_cost.score import AGAIN, CUT_SHORT, NO_EFFECT, NOTHING, TOO_EARLY, WRONG_LATER, WRONG_START, gap, in_a_row, interval, load, report, wrong_turn
+from realtime_cost.score import AGAIN, CUT_SHORT, NO_EFFECT, NOTHING, PRACTISED, TOO_EARLY, WRONG_LATER, WRONG_START, gap, in_a_row, interval, load, practised, report, wrong_turn
 
 FIRST, SECOND = '{"CLICK":[54,426]}', '{"CLICK":[855,247]}'
 
@@ -337,7 +337,7 @@ def finished(folder, task, condition, states, *steps, stop="finish", spoken=(), 
     log.close()
 
 
-CHECKED = dict.fromkeys(reference(), SimpleNamespace(done=lambda obs: obs.state["done"]))
+CHECKED = {name: replace(known_tasks()[name], done=lambda obs: obs.state["done"]) for name in reference()}
 
 
 def figures(text):
@@ -377,6 +377,35 @@ def test_the_table_shows_how_runs_failed(tmp_path):
     assert found["Locked tasks done"] == ["0 of 0", "1 of 1"]
     assert text.splitlines()[-1].split(" | ")[2:6] == ["2", *["-50.0 points (-100.0 to +0.0)"] * 3]
     assert text.splitlines()[-1].endswith("| 0 | 1 | 0 |")
+
+
+@pytest.mark.parametrize("task", ["mail_star_en", "mail_star_zh"])
+@pytest.mark.parametrize("wanted, got, blockers, right", [
+    (["mail.row_m1", "mail.open_m1"], ["mail.star_m1"], [], False),
+    (["mail.row_m1", "mail.open_m1"], ["mail.open_m1"], [], True),
+    (["mail.row_m1"], ["mail.star_m1", "mail.row_m1"], [], True),
+    (["mail.row_m1"], [], [], True),
+    (["mail.row_m1"], [None], [], True),
+    (["mail.row_m1"], ["mail.tour_close"], [{"dismiss": ["mail.tour_close"]}], True),
+    ([], ["mail.star_m1"], [], True),
+])
+def test_a_click_in_the_right_place_is_wrong_if_the_page_gave_it_to_something_else(wanted, got, blockers, right, task, tmp_path):
+    known = {task: replace(CHECKED[task], next_actions=lambda obs: [Target((name,)) for name in wanted if name in obs.rects])}
+    clicks = [{"vt": 0, "id": "mail.star_m1"}, *({"vt": 600, "id": name} for name in got)]
+    pages = [{"done": False, "os": {"blockers": blockers}, "clicks": some} for some in (clicks[:1], clicks, [*clicks, {"vt": 1600, "id": "mail.star_m1"}])]
+    finished(tmp_path, task, "live", list(zip((0, 0.6, 1.6), pages)), ("a", act(HERE)), ("b", act(ELSEWHERE)))
+    found = figures(report({"live": load(tmp_path, reference(), known)}))
+    assert [found[f"First action {name}"][0][0] for name in ("right", "at least in the right place")] == ["1" if right else "0", "1"]
+    assert found[f"Fails: {WRONG_LATER if right else WRONG_START}"] == ["1" if wanted else "0"]
+
+
+def test_the_table_tells_what_was_practised_from_the_rest(tmp_path):
+    own = [name for name in reference() if not name.startswith("ceiling1-")]
+    assert Counter(practised(known_tasks()[name]) for name in own) == {True: 160, False: 127}
+    for name in ("mail_star_en", "drive_move_zh", "docs_rename_zh", "form_send_zh"):
+        finished(tmp_path, name, "live", [(0, name == "mail_star_en")])
+    found = figures(report({"live": load(tmp_path, reference(), CHECKED)}))
+    assert [found[name] for name in PRACTISED.values()] == [["1 of 1"], ["0 of 3"]]
 
 
 def test_the_table_shows_what_changed_on_the_screen_before_a_long_wait(tmp_path):

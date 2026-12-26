@@ -1,6 +1,7 @@
 """What a model did on the tasks, how its runs failed, and whether two setups differ by more than chance."""
 
 import json
+import math
 import re
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -10,7 +11,9 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+from closed_loop.tasks import Click as Target
 from closed_loop.tasks import Obs, Task
+from closed_loop.tasks_world.core import PAGE
 from PIL import Image
 from process_scoring.pool import unrequested
 from sd_server import eventlog
@@ -23,6 +26,8 @@ LANGUAGES = {"en": "English", "zh": "Mandarin"}
 LENGTHS = ((1, "1 action"), (3, "2 or 3 actions"), (99, "4 or more actions"))
 APPS = {"scalc": "Calc", "simpress": "Impress", "swriter": "Writer"}
 LOCKED = "ceiling1-"
+NEVER_PRACTISED = {"drive", "docs"}
+PRACTISED = {True: "Only the six applications that it practised in", False: "Anything that it never practised in"}
 NEAR_PIXELS = 20
 SAME_PLACE = 10
 OFTEN = 3
@@ -59,6 +64,38 @@ def in_a_row(acts: Sequence[Run]) -> int:
         times = times + 1 if same(one, other) else 1
         longest = max(longest, times)
     return longest
+
+
+class Everywhere(dict[str, tuple[int, int, int, int]]):
+    """Says of every control that it is on the screen, so that a task names the one it wants."""
+
+    def __contains__(self, name: object) -> bool:
+        return True
+
+    def __missing__(self, name: str) -> tuple[int, int, int, int]:
+        return 0, 0, 0, 0
+
+
+def went_elsewhere(task: Task, log: eventlog.Episode) -> set[int]:
+    """The steps in which the page gave the click to a control that the task didn't want. Such a click can still be in the right place, like one on the star in the right row.
+    The pages don't write down every click, and the task doesn't always name a control. This is only about clicks for which both did."""
+    states, asked, found = log.all("state"), {}, set()
+    for action in log.all("action.requested"):
+        asked.setdefault(action.get("step"), action["t"])
+    page = lambda end: [state["value"] for state in states if state["t"] < end][-1]
+    for (step, start), (_, end) in pairwise([*asked.items(), (None, math.inf)]):
+        before = page(start)
+        got = {click["id"] for click in page(end).get("clicks", ()) if click not in before.get("clicks", ())} - {None}
+        wanted = {name for way in task.next_actions(Obs(before, Everywhere())) if isinstance(way, Target) for name in way.names} if got else set()
+        in_the_way = {name for blocker in before.get("os", {}).get("blockers", ()) for name in blocker["dismiss"]}
+        if wanted and not got & (wanted | in_the_way):
+            found.add(step)
+    return found
+
+
+def practised(task: Task) -> bool:
+    """Whether the task needs only applications that training tasks are made for."""
+    return getattr(task.app, "page", None) == PAGE and not NEVER_PRACTISED & {*task.tags}
 
 
 def wrong_turn(acts: Sequence[Run], stop: str) -> str:
@@ -156,14 +193,14 @@ def damaged(log: Path, goal: Goal | None = None) -> bool:
 
 def judged(folder: Path, stop: str, task: Task, length: int, log: eventlog.Episode, rows: Sequence[Run], goal: Goal | None = None) -> Run:
     """What only the runs on our own desktop have, because their states say at any moment whether the task is done."""
-    read = [row for row in rows if "kind" in row]
-    acts = [row for row in read if row["kind"] == "action"]
-    first = next((row for row in read if "useful" in row), {})
+    elsewhere = went_elsewhere(task, log)
+    read = [row | {"in place": row["useful"], "useful": row["useful"] and row["step"] not in elsewhere} for row in rows if "useful" in row]
+    acts, first = [row for row in read if row["kind"] == "action"], next(iter(read), {})
     verdicts = [(state["t"], task.done(Obs(state["value"], {}))) for state in log.all("state")]
     done, since = stop != "crash" and verdicts[-1][1], next((t for t, right in verdicts if right), None)
     return {
-        "length": next(label for most, label in LENGTHS if length <= most), "first": first.get("useful", False), "off_by": first.get("off_by"),
-        "wrong click": bool(first) and not first["useful"] and (first.get("action") or "").startswith('{"CLICK"'),
+        "length": next(label for most, label in LENGTHS if length <= most), "first": first.get("useful", False), "in place": first.get("in place", False), "off_by": first.get("off_by"),
+        "practised": practised(task), "wrong click": bool(first) and not first["useful"] and (first.get("action") or "").startswith('{"CLICK"'),
         "done": done, "finished": done and stop == "finish", "claimed": stop == "finish" and not done, "reached": since is not None, "spoilt": since is not None and not done,
         "harm": damaged(folder / f"{folder.name}.jsonl", goal),
         "after": Counter() if since is None else led_to(folder, log, rows, since), "went on": since is not None and any(action["t"] >= since for action in log.all("action.requested")),
@@ -288,7 +325,9 @@ def starts(runs: Sequence[Run]) -> dict[str, str]:
     near = [run["off_by"] for run in runs if run["wrong click"]]
     return {
         **{name: done([run for run in runs if run["length"] == name]) for _, name in LENGTHS},
+        **{name: done([run for run in runs if run["practised"] == is_so]) for is_so, name in PRACTISED.items()},
         "First action right": percent(runs, "first"),
+        "First action at least in the right place": percent(runs, "in place"),
         f"Wrong first clicks within {NEAR_PIXELS} pixels": f"{sum(off is not None and off <= NEAR_PIXELS for off in near)} of {len(near)}",
     }
 
