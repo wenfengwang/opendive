@@ -293,6 +293,9 @@ class Picker:
             tries.append([*f.steps(at, c["value"])[:-1], {"at": at, "name": "value", "args": {"value": 1234}}])
         if c["function"] == "look up":
             tries += [f.steps(c["place"]["at"][0], p["corrected"]) for p in others[:3] if p["corrected"]["value"] != c["value"]["value"]]
+        if c["place"]["kind"] == "headings and above":
+            at = c["place"]["at"][0]
+            tries.append(f.steps(at | {"cells": f"A{int(at['cells'][1:]) - 1}"}, None))
         if near := [g for (a, _), g in FUNCTIONS.items() if a == app and g.id != f.id and c["place"]["kind"] in g.places and not g.value]:
             tries.append(self.rng.choice(near).steps(c["place"]["at"][0], None))
         if rest:

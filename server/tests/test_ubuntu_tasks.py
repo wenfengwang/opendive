@@ -23,7 +23,7 @@ SAID = {
     "en": {
         "me": "Ada Moss", "job": "buyer", "orders": "supplier orders", "tab": "Orders", "who": "Supplier", "crates": "Crates", "price": "Price", "state": "State", "states": ["open", "paid", "late"], "day": "Delivered",
         "contacts": ["Contacts", ["Supplier", "Person", "Phone", "City"], ["Smith", "extension", "Leeds"]], "fees": ["Fees", ["Kind", "Fee", "Days"], "Kind"],
-        "trip": "lake trip budget", "trip title": "Our Week at the Lake", "costs": "Costs", "thing": "Thing", "cost": "Cost", "note": "Note", "notes": ["ask Tom", "already paid", "bring cash", "too much"], "packing": "Packing", "phones": "Phones", "is": "is",
+        "trip": "lake trip budget", "trip title": "Our Week at the Lake", "costs": "Costs", "thing": "Thing", "cost": "Cost", "share": "Share", "note": "Note", "notes": ["ask Tom", "already paid", "bring cash", "too much"], "packing": "Packing", "phones": "Phones", "is": "is",
         "report": "warehouse report", "letter": "note to the neighbours", "talk": "safety talk", "part": "Part", "sentence": "The shelves near the door were moved last week, and everybody can reach the heavy boxes now without a ladder.",
         "point": "Check the lights", "headings": ["Shelf", "Owner", "Boxes", "Day"], "slide": "Rule",
         "comments": ["please check this number", "where does this come from", "ask Tom about this", "this looks too high", "still waiting for an answer", "we agreed on this in May"],
@@ -33,7 +33,7 @@ SAID = {
     "zh": {
         "me": "林静", "job": "采购员", "orders": "供应商订货表", "tab": "订货", "who": "供应商", "crates": "箱数", "price": "单价", "state": "状态", "states": ["未付", "已付", "逾期"], "day": "送达日期",
         "contacts": ["联系人", ["供应商", "姓名", "电话", "城市"], ["王师傅", "分机", "苏州"]], "fees": ["费用", ["种类", "金额", "天数"], "种类"],
-        "trip": "湖边旅行预算", "trip title": "湖边的一周", "costs": "花费", "thing": "项目", "cost": "费用", "note": "备注", "notes": ["问一下老唐", "已经付过了", "要带现金", "有点贵"], "packing": "行李", "phones": "电话", "is": "是",
+        "trip": "湖边旅行预算", "trip title": "湖边的一周", "costs": "花费", "thing": "项目", "cost": "费用", "share": "比例", "note": "备注", "notes": ["问一下老唐", "已经付过了", "要带现金", "有点贵"], "packing": "行李", "phones": "电话", "is": "是",
         "report": "仓库季度报告", "letter": "写给邻居的便条", "talk": "安全培训", "part": "部分", "sentence": "靠门的货架上个星期挪过位置，现在大家不用梯子就能拿到很重的箱子，搬货的时候也不会挡住别人的路。",
         "point": "检查所有的灯", "headings": ["货架", "负责人", "箱数", "日期"], "slide": "规则",
         "comments": ["这个数字请再核对一下", "这个是从哪里来的", "这个问一下老唐", "这个看起来太高了", "还在等对方的回复", "五月份已经说好了"],
@@ -52,7 +52,7 @@ def plan(lang):
     count = lambda n: ("One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine")[n] if lang == "en" else "一二三四五六七八九"[n]
     parts = lambda n: [{"heading": f"{w['part']} {count(i)}", "paragraphs": [w["sentence"], w["sentence"][::-1].strip(".。") + "."][: 1 + i % 2], "points": [f"{w['point']} {count(j)}" for j in range(3 * (i % 3 != 0))]} for i in range(n)]
     table = lambda: [w["headings"], *([f"{names[i]}", w["me"], str(i + 3), str(i)] for i in range(5))]
-    number = lambda heading, most, decimals: {"kind": "number", "heading": heading, "lowest": 2, "highest": most, "decimals": decimals}
+    number = lambda heading, most, decimals: {"kind": "number", "heading": heading, "lowest": 2 * (most > 1), "highest": most, "decimals": decimals}
     level = {"level": w["level"][0], "high": w["level"][1], "low": w["level"][2], "share": w["level"][3]}
     return {
         "lang": lang, "today": "2026-11-20",
@@ -62,7 +62,7 @@ def plan(lang):
             "third": {"tab": fees, "headings": fee_headings, "rows": [[f"{kind} {count(i)}", 12 + 3 * i, 5 + i] for i in range(7)]},
         },
         "sheet_short": {
-            "file": w["trip"], "title": w["trip title"], "tab": w["costs"], "heading": w["thing"], "rows": names[20:38], "columns": [number(w["cost"], 400, 0), {"kind": "note", "heading": w["note"], "values": w["notes"]}, number(w["price"], 60, 1)],
+            "file": w["trip"], "title": w["trip title"], "tab": w["costs"], "heading": w["thing"], "rows": names[20:38], "columns": [number(w["cost"], 4000, 0), {"kind": "note", "heading": w["note"], "values": w["notes"]}, number(w["price"], 60, 1), number(w["share"], 1, 2)],
             "second": {"tab": w["packing"], "headings": [w["thing"], w["is"], w["note"]], "rows": [[names[i], i + 1, w["notes"][i % 4]] for i in range(7)]},
             "third": {"tab": w["phones"], "headings": headings[:3], "rows": [[names[i], some[0], i + 300] for i in range(6)]},
         },
@@ -328,11 +328,11 @@ def real(request, tmp_path_factory):
 
 @container
 def test_libreoffice_accepts_what_is_right_and_refuses_what_only_looks_like_it(real):
-    """Every function once, on one of the two computers. `wrong` does the same in another place, with another value, and something else in the same place."""
+    """Every function once, on one of the two computers. `wrong` does the same in another place, with another value, and something else in the same place. Chinese has no capital letters."""
     folder, office = real
     p, unused = picker(folder, office=office), []
     for n, ((app, id), f) in enumerate(make.FUNCTIONS.items()):
-        if n % 2 != (p.known["lang"] == "zh"):
+        if ("Case" not in id and n % 2 == 1) != (p.known["lang"] == "zh"):
             continue
         for path, place in p.rng.sample(some := [(path, x) for path, all_of in p.places.items() for x in all_of if functions.APPS[p.known["files"][path]["kind"]] == app and x["kind"] in f.places], min(len(some), 25)):
             value = f.value(p.rng, p.known, p.known["files"][path], place) if f.value else None
