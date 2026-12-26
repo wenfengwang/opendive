@@ -6,7 +6,7 @@ from pathlib import Path
 
 from task_maker.model import Model
 
-from . import contents, files, keep, make, turns
+from . import contents, either, files, keep, make, turns
 
 parser = argparse.ArgumentParser(prog="python -m ubuntu_tasks", description=__doc__)
 commands = parser.add_subparsers(required=True)
@@ -45,7 +45,18 @@ t.add_argument("--use", choices=("training", "exam"), default="training", help="
 t.add_argument("--what", nargs="*", choices=[*make.KINDS], default=[], help="only tasks of these kinds, in turn")
 t.set_defaults(run=lambda a: make.write(a.homes, a.out, a.each, a.seed, Model(a.writer), Model(a.reader), commands_in(a.kept_out), names_in(a.kept_homes), a.use, a.at_once, tuple(a.what)))
 
-u = commands.add_parser("turns", help="add what somebody says while a request in LibreOffice is still being carried out")
+e = commands.add_parser("pairs", help="make pairs of tasks with the same request that only the screen tells apart")
+e.add_argument("homes", type=Path)
+e.add_argument("out", type=Path, help="a new folder for the list and the contents")
+e.add_argument("--each", type=int, default=5, help="pairs for each person")
+e.add_argument("--seed", type=int, default=1)
+e.add_argument("--reader", required=True, help="unix socket of the server with the model that checks")
+e.add_argument("--kept-out", type=Path, required=True, help="as for `tasks`")
+e.add_argument("--kept-homes", type=Path, required=True, help="as for `tasks`")
+e.add_argument("--use", choices=("training", "exam"), default="training")
+e.set_defaults(run=lambda a: either.write(a.homes, a.out, a.each, a.seed, Model(a.writer), Model(a.reader), commands_in(a.kept_out), names_in(a.kept_homes), a.use, a.at_once))
+
+u = commands.add_parser("turns", help="add what somebody says while a request is still being carried out")
 u.add_argument("homes", type=Path)
 u.add_argument("out", type=Path)
 u.add_argument("--tasks", type=Path, nargs="+", required=True, help="lists that `tasks` has made")
@@ -56,7 +67,7 @@ u.add_argument("--kept-out", type=Path, required=True, help="as for `tasks`")
 u.add_argument("--kept-homes", type=Path, required=True, help="as for `tasks`")
 u.set_defaults(run=lambda a: turns.write(a.homes, a.out, a.tasks, a.each, a.seed, Model(a.writer), Model(a.reader), commands_in(a.kept_out), names_in(a.kept_homes), a.at_once))
 
-for p in (c, t, u):
+for p in (c, t, e, u):
     p.add_argument("--writer", required=True, help="unix socket of the server with the model that writes")
     p.add_argument("--at-once", type=int, default=8)
 

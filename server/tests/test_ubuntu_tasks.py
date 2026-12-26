@@ -1500,7 +1500,7 @@ def test_what_is_right_in_one_half_is_known_in_the_other_half(ada, kind, tmp_pat
                     if goal:
                         brought_about(d, goal["ways"][0])
                 for change in changes if here["app"] not in ("files", "settings") else ():
-                    desk.inside(d, "office", file=here["start"]["open"][-1]["file"], at=change["place"]["at"][0])
+                    desk.inside(d, "office", file=here["start"]["open"][-1]["file"], at=make.selection(change["place"]["at"][0]))
                     d.act({"type": "computer.hotkey", "keys": BY_KEYS[change["function"]]})
                     desk.calm(d)
                 end = task.look()

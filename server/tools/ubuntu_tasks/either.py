@@ -34,7 +34,7 @@ from .desk import Office, Window
 from .files import letter
 from .formulas import number_columns
 from .functions import APPS, chinese, does, sayable
-from .make import FUNCTIONS, SAY, SCREEN, SEEN, SOUNDS, SOURCES, Bad, Picker, answers, ask, column, computer, misread, screen, senseless, slides_in, slip, unspoken
+from .make import FUNCTIONS, SAY, SCREEN, SEEN, SOUNDS, SOURCES, Bad, Picker, answers, ask, by_person, column, computer, folders_of, misread, screen, senseless, slides_in, slip, unspoken
 
 Row = dict[str, Any]
 # How often a pair is of which kind. LibreOffice has about seven in ten of them.
@@ -980,3 +980,9 @@ def pairs(folder: Path, out: Path, office: Office, window: Window, writer: Model
 def for_one(folder: Path, *more: Any) -> tuple[list[Row], list[str]]:
     with Office() as office, Window() as window:
         return pairs(folder, more[0], office, window, *more[1:])
+
+
+def write(homes: Path, out: Path, each: int, seed: int, writer: Model, reader: Model, kept_out: dict[str, set[str]], kept_homes: set[str], use: str, at_once: int) -> None:
+    """Pairs for everybody who has a home folder. `out` gets the list, tasks.jsonl, and the contents of every half."""
+    (out / "contents").mkdir(parents=True)
+    by_person(out / "tasks.jsonl", [(for_one, folder, out / "contents", writer, reader, each, seed, kept_out, use) for folder in folders_of(homes, kept_homes, use)], at_once, "halves of pairs")

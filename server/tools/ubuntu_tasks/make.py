@@ -1931,19 +1931,29 @@ def is_kept(name: str, homes: set[str]) -> bool:
     return name in homes or re.sub(r"(?<=\d)[a-z]$", "", name) in homes
 
 
+def folders_of(homes: Path, kept_homes: set[str], use: str) -> list[Path]:
+    return sorted(p.parent for p in homes.glob("*/files.json") if use == "exam" or not is_kept(p.parent.name, kept_homes))
+
+
+def by_person(out: Path, jobs: list[tuple[Any, ...]], at_once: int, what: str) -> list[Row]:
+    """Does one job for each person, and writes down what comes of it as soon as it is done."""
+    rows: list[Row] = []
+    with ProcessPoolExecutor(at_once) as pool, out.open("w", encoding="utf-8") as file:
+        for job in as_completed([pool.submit(*job) for job in jobs]):
+            made, lost = job.result()
+            rows += made
+            file.writelines(json.dumps(row, ensure_ascii=False) + "\n" for row in made)
+            file.flush()
+            print("\n".join([f"{made[0]['contents'] if made else 'nobody'}: {len(made)} {what}", *(f"  {why}" for why in lost)]), flush=True)
+    print(f"{len(rows)} {what} for {len(jobs)} people")
+    return rows
+
+
 def for_one(folder: Path, *more: Any) -> tuple[list[Row], list[str]]:
     with Office() as office, Window() as window:
         return tasks(folder, office, window, *more)
 
 
 def write(homes: Path, out: Path, each: int, seed: int, writer: Model, reader: Model, kept_out: dict[str, set[str]], kept_homes: set[str], use: str, at_once: int, what: tuple[str, ...] = ()) -> None:
-    """Tasks for everybody who has a home folder, written down as soon as one person has theirs. Nothing for training is made from the homes that are kept for tests."""
-    folders, count = sorted(p.parent for p in homes.glob("*/files.json") if use == "exam" or not is_kept(p.parent.name, kept_homes)), 0
-    with ProcessPoolExecutor(at_once) as pool, out.open("w", encoding="utf-8") as file:
-        for job in as_completed([pool.submit(for_one, folder, writer, reader, each, seed, kept_out, use, what) for folder in folders]):
-            made, lost = job.result()
-            count += len(made)
-            file.writelines(json.dumps(row, ensure_ascii=False) + "\n" for row in made)
-            file.flush()
-            print("\n".join([f"{made[0]['contents'] if made else 'nobody'}: {len(made)} tasks", *(f"  {why}" for why in lost)]), flush=True)
-    print(f"{count} tasks for {len(folders)} people")
+    """Tasks for everybody who has a home folder. Nothing for training is made from the homes that are kept for tests."""
+    by_person(out, [(for_one, folder, writer, reader, each, seed, kept_out, use, what) for folder in folders_of(homes, kept_homes, use)], at_once, "tasks")

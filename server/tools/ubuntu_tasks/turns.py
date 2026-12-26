@@ -17,7 +17,7 @@ import random
 import re
 from collections import Counter
 from collections.abc import Callable
-from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor, as_completed
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import suppress
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -31,7 +31,7 @@ from .contents import LANGUAGES
 from .desk import Office, Window
 from .formulas import OVER
 from .functions import APPS, chinese, does, hundredths
-from .make import FUNCTIONS, NEW_COLUMN, RESULTS, SAY, SOUNDS, STAYS, SWITCHED, TRIES, Bad, Picker, Row, about, answers, ask, called, computer, distance, garbled, is_kept, made_clear, misread, notes, overlap, pointless, slip, swapped, together, units, unnamed, unspoken
+from .make import FUNCTIONS, NEW_COLUMN, RESULTS, SAY, SOUNDS, STAYS, SWITCHED, TRIES, Bad, Picker, Row, about, answers, ask, by_person, called, computer, distance, garbled, is_kept, made_clear, misread, notes, overlap, pointless, slip, swapped, together, units, unnamed, unspoken
 
 TURN = SAY["turn"]
 KINDS = {"switch": 0.3, "correct": 0.3, "drop": 0.2, "cancel": 0.1, "add": 0.1}
@@ -734,19 +734,12 @@ def for_one(folder: Path, rows: list[Row], count: int, seed: int, kept_out: dict
 
 
 def write(homes: Path, out: Path, tasks: list[Path], each: int, seed: int, writer: Model, reader: Model, kept_out: dict[str, set[str]], kept_homes: set[str], at_once: int) -> None:
-    """Lines for the tasks of everybody, written down as soon as one person has theirs."""
+    """Lines for the tasks of everybody."""
     by: dict[str, list[Row]] = {}
     for row in (json.loads(line) for path in tasks for line in path.read_text(encoding="utf-8").splitlines()):
         if not is_kept(row["contents"], kept_homes):
             by.setdefault(row["contents"], []).append(row)
     words = {lang: openings(writer, reader, lang) for lang in LANGUAGES}
     out.with_suffix(".openings.json").write_text(json.dumps(words, ensure_ascii=False, indent=1), encoding="utf-8")
-    kinds: Counter = Counter()
-    with ProcessPoolExecutor(at_once) as pool, out.open("w", encoding="utf-8") as file:
-        for job in as_completed([pool.submit(for_one, homes / name, rows, each, seed, kept_out, writer, reader, words) for name, rows in sorted(by.items())]):
-            made, lost = job.result()
-            kinds.update(line["kind"] for row in made for line in row["lines"])
-            file.writelines(json.dumps(row, ensure_ascii=False) + "\n" for row in made)
-            file.flush()
-            print("\n".join([f"{made[0]['contents'] if made else 'nobody'}: {len(made)} lines", *(f"  {why}" for why in lost)]), flush=True)
-    print(dict(kinds))
+    done = by_person(out, [(for_one, homes / name, rows, each, seed, kept_out, writer, reader, words) for name, rows in sorted(by.items())], at_once, "tasks with lines")
+    print(dict(Counter(line["kind"] for row in done for line in row["lines"])))
