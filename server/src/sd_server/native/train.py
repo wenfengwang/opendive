@@ -370,7 +370,7 @@ def options(argv: Sequence[str] | None) -> argparse.Namespace:
     add("--betas", type=float, nargs=2, default=[0.9, 0.99])
     add("--weight-decay", type=float, default=0.0)
     add("--clip", type=float, default=1.0, help="largest norm of the gradient")
-    add("--workers", type=int, default=16, help="processes that read sessions")
+    add("--workers", type=int, default=4, help="processes for each GPU that read sessions")
     add("--log-every", type=int, default=10, help="updates between two lines of the log")
     add("--watch-every", type=int, default=200, help="updates between two looks at the watched sessions")
     add("--checkpoint-minutes", type=float, default=30)
