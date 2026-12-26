@@ -13,7 +13,7 @@ from typing import Any
 
 from clear_moments import mandarin
 from clear_moments.english import PAUSE
-from clear_moments.later import later
+from clear_moments.later import later, wait
 
 MODEL = {"name": "Qwen/Qwen3.6-35B-A3B-FP8", "version": "c653bba46dfa06e9658dcc0b0dc87fe4685f14a2", "license": "Apache-2.0"}
 DESIGN = Path(__file__).parents[3] / "docs" / "design"
@@ -21,6 +21,7 @@ RULES = {"en": DESIGN / "clear-moments.md", "zh": DESIGN / "clear-moments-mandar
 ADDED = "\n## What the program adds\n"
 TRIES = 3
 THINK, PER_STEP, UNDO_THINK, SAID_THINK, OPEN_THINK = 8000, 500, 2000, 1500, 1000
+BREATH, NEEDS_THINK, NEEDS_HEAT = 0.3, (400, 400, 600, 600, 600), 0.4
 CONDITIONS = {"if", "unless", "whether"}
 FINAL = re.compile(
     r"^(?:(?:double-)?click|tap|choose|select|press enter)\b"
@@ -144,6 +145,20 @@ It is not so if the user only pauses, corrects themselves, talks to someone else
 
 Answer in JSON. "open" is true if they would have to ask, and false if not."""
 
+NEEDS = """Somebody asks a computer for something. They say the first part, pause for a moment, and then say the second part. The computer already works while it listens.
+
+First part: "{first}"
+Second part: "{second}"
+
+The computer does this step after the first part, before it hears the second one: {step}
+{done}
+- "needs": what one has to know to do exactly this step, in a few words: what is to be done, with which thing, in which place, with which value
+- "in the first part": the words of the first part that say this, copied. An empty string if it doesn't say it.
+- "in the second part": the words of the second part that this step already carries out or takes into account, and that the first part doesn't say, copied. Compare the step with the second part carefully: does it go to a place, take a thing, a number or a value, or do something that only the second part speaks of, maybe in other words or in another language? "Slide 1" is "the first slide", "Downloads" is 下载, and "A3:B19" are the rows 3 to 19. An empty string if there is nothing of the kind: if the step doesn't use the second part at all, it stays empty, even if the step can't be explained.
+- "too early": true if somebody who has only heard the first part and sees the screen has to guess to do exactly this step, because only the second part says what to do, with which thing, in which place (program, folder, file, page, slide, sheet, paragraph, row, column or cells), with which value or how much. False if the first part is enough, even if the second part changes it or takes it back afterwards. Also false if the first part needs this step in any case: opening or showing a thing that it names, or a menu, a dialog or a field on the way.
+
+Answer in JSON."""
+
 
 def numbered(words: list[dict[str, Any]]) -> list[tuple[str, dict[str, Any]]]:
     """The words, pauses and the end as the model sees them, each with the mark that it stands for."""
@@ -193,6 +208,17 @@ def conditional(words: list[dict[str, Any]]) -> int:
     return next((place for place, word in enumerate(words) if re.sub(r"\W", "", word["text"].lower()) in CONDITIONS), len(words))
 
 
+def spot(quote: str, words: list[dict[str, Any]], first: int) -> int:
+    """The last word of a text that was copied from the words from `first` on. If it isn't there like that, the last word of the request."""
+    said, stops = "", []
+    for word in words[first:]:
+        said += re.sub(r"[\W_]", "", word["text"].lower())
+        stops.append(len(said))
+    text = re.sub(r"[\W_]", "", quote.lower())
+    begins = said.find(text)
+    return len(words) - 1 if begins < 0 else first + next(k for k, stop in enumerate(stops) if stop >= begins + len(text))
+
+
 class Server:
     """An OpenAI-compatible server with the model, such as vLLM with `--reasoning-parser qwen3 --scheduling-policy priority`."""
 
@@ -217,16 +243,19 @@ class Server:
         tokens = self.post("tokenize", {"model": "qwen", "prompt": text, "add_special_tokens": False, "return_token_strs": True})["token_strs"]
         return [len(text.encode()[:end].decode(errors="ignore")) for end in accumulate(map(len, tokens))]
 
-    def value(self, text: str, name: str, kind: dict[str, Any], tokens: int, reason: int) -> Any:
-        """The answer to a short question that asks for one value."""
-        shape = {"type": "object", "required": [name], "additionalProperties": False, "properties": {name: kind}}
+    def values(self, text: str, kinds: dict[str, dict[str, Any]], tokens: int, reason: int, seed: int = 0, **more: Any) -> dict[str, Any]:
+        """The answer to a short question that asks for a few values."""
+        shape = {"type": "object", "required": [*kinds], "additionalProperties": False, "properties": kinds}
         form = {"type": "json_schema", "json_schema": {"name": "answer", "schema": shape}}
-        for seed in range(TRIES):
+        for again in range(TRIES):
             try:
-                return json.loads(self.ask(text, tokens, seed, reason, response_format=form))[name]
+                return json.loads(self.ask(text, tokens, seed + 10 * again, reason, response_format=form, **more))
             except json.JSONDecodeError:
                 continue
         raise ValueError("no readable answer")
+
+    def value(self, text: str, name: str, kind: dict[str, Any], tokens: int, reason: int) -> Any:
+        return self.values(text, {name: kind}, tokens, reason)[name]
 
     def letters(self, text: str, request: dict[str, Any], reason: int) -> set[str]:
         """The letters of the steps that a short question asks for."""
@@ -248,6 +277,30 @@ class Server:
         said = ("" if request["language"] == "zh" else " ").join(word["text"] for word in request["words"])
         return self.value(OPEN.format(request=said, screen=request["screen"]), "open", {"type": "boolean"}, 30, OPEN_THINK)
 
+    def needs(self, request: dict[str, Any], places: list[dict[str, Any]]) -> list[int | None]:
+        """For each step that would go out before a pause, the last word that it needs from what the user only says after it. None if it needs nothing.
+
+        The question is asked twice, and three more times if one of the answers names such words. Two of the five have to call the step too early.
+        """
+        words, texts, space, out = request["words"], [step["text"] for step in request["steps"]], "" if request["language"] == "zh" else " ", []
+        kinds = {name: {"type": "string"} for name in ("needs", "in the first part", "in the second part")} | {"too early": {"type": "boolean"}}
+        for number, place in enumerate(places):
+            out.append(None)
+            cut = next((k for k in range(place["word"] + 1, len(words)) if words[k]["t"] - words[k - 1]["end"] >= BREATH), None)
+            if place.get("hold") or cut is None:
+                continue
+            first, second = (space.join(word["text"] for word in part) for part in (words[:cut], words[cut:]))
+            done = f"Before that, it did: {'; '.join(texts[max(0, number - 6) : number])}\n" if number else ""
+            text, answers = NEEDS.format(first=first, second=second, step=texts[number], done=done), []
+            for seed, reason in enumerate(NEEDS_THINK):
+                if seed == 2 and not any(answer["in the second part"].strip() for answer in answers):
+                    break
+                answers.append(self.values(text, kinds, 600, reason, seed, temperature=NEEDS_HEAT))
+            quotes = [answer["in the second part"] for answer in answers if answer["too early"] and answer["in the second part"].strip()]
+            if len(quotes) >= 2:
+                out[-1] = max(spot(quote, words, cut) for quote in quotes)
+        return out
+
     def read(self, request: dict[str, Any], rules: str) -> list[dict[str, Any]]:
         count = len(request["steps"])
         for seed in range(TRIES):
@@ -266,11 +319,13 @@ class Server:
             if request["language"] == "zh":
                 waits = mandarin.waits(words) or request.get("listed", False) and self.ambiguous(request)
                 pieces = self.pieces("".join(word["text"] for word in words))
+            places = finish(steps, request, found, mentioned, waits, pieces)
+            needs = self.needs(request, places)
         except ValueError as error:
             return {"id": request["id"], "error": str(error)}
-        places = finish(steps, request, found, mentioned, waits, pieces)
         shown = [{"mentioned": known, "marked": answer["marked"], "why": answer["why"]} for known, answer in zip(mentioned, found, strict=True)]
-        return {"id": request["id"], "waits": waits, "steps": [step | place | more for step, place, more in zip(steps, places, shown, strict=True)]}
+        shown = [more if word is None else more | {"needs": word} for more, word in zip(shown, needs, strict=True)]
+        return {"id": request["id"], "waits": waits, "steps": [step | place | more for step, place, more in zip(steps, wait(places, needs), shown, strict=True)]}
 
 
 def finish(

@@ -56,3 +56,12 @@ def later(steps: list[dict[str, Any]], words: list[dict[str, Any]], language: st
         at = max(at, place)
         out.append({"word": len(words) - 1, "hold": True} if at >= end else {"word": at[0]} | ({"pause": True} if at[1] else {}))
     return out
+
+
+def wait(places: list[dict[str, Any]], needs: list[int | None]) -> list[dict[str, Any]]:
+    """The same places, but a step that needs a later word waits for it, and so does everything after that step."""
+    out, at = [], -1
+    for place, word in zip(places, needs, strict=True):
+        at = max(at, -1 if word is None else word)
+        out.append(place if place.get("hold") or place["word"] >= at else {"word": at})
+    return out
