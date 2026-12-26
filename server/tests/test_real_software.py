@@ -228,6 +228,56 @@ def test_a_wrong_menu_is_not_learned_and_has_to_leave_everything_as_it_was(codec
     assert [action for action in desk.play(real.Again(desk, codec, random.Random(1), (0, 0), moves=moves), 10) if action != WAIT] == [*wrote[:2], STUCK]
 
 
+def settings(opened, up=0):
+    """The settings of the system. Their list has been moved up by so much, and behind them is another white window with words in it."""
+    pixels = np.full((1080, 1920, 3), 90, np.uint8)
+    pixels[60:700, 80:900] = 255
+    pixels[60:700, 540:620:9] = 0
+    pixels[141:959, 504:1486], pixels[142:189, 505:1485], pixels[189:958, 505:1485] = 150, 235, 255
+    for number, (name, down) in enumerate(real.PAGES["settings"].items()):
+        shown = 200 < down - up < 945
+        if name == opened:
+            pixels[220:900, 800:820 + 24 * number] = 200
+            pixels[down - up - 22:down - up + 22 * shown, 505:747] = 233, 84, 32
+        if shown:
+            pixels[down - up - 5:down - up + 5, 547:620:3] = 40
+    return pixels
+
+
+def page(name, up=0):
+    return Click((306, round((real.PAGES["settings"][name] - up) / 1.08)))
+
+
+def test_wrong_pages_of_the_settings_come_before_the_right_one():
+    def looks(name, function, opened, up=0, about="Click on {} in the left sidebar.", first=(), request="Change it, please."):
+        moves = [*first, real.Move(page(name, up), settings(opened, up), about.format(name)), real.Move(FINISH, settings(name, up))]
+        out = real.astray(moves, {"app": "settings", "functions": [function], "request": request}, 3, random.Random(1))
+        assert out[:len(first)] == [*first] and out[-2:] == moves[-2:] and all(move.wrong for move in out[len(first):-2])
+        assert all(abs(move.action.point[1] - page(move.menu, up).point[1]) <= 1 for move in out[len(first):-2])
+        return [move.menu for move in out[len(first):-2]]
+
+    assert looks("Accessibility", "Accessibility: Screen Keyboard", "Appearance", 359) == ["Keyboard", "Displays"]
+    # One of them is open already.
+    assert looks("Multitasking", "Multitasking: Hot Corner", "Appearance") == ["Displays", "Mouse & Touchpad"]
+    # One of them is further up than the window shows, and the window behind has words there.
+    assert looks("Privacy", "Privacy, File History & Trash: File History", "Appearance", 359) == ["Sharing", "Online Accounts"]
+    # The request names the page, or the click went to another one, to something else, or to a list that closes after it.
+    assert looks("Sound", "Sound: Over-Amplification", "Appearance") == ["Notifications"] and looks("Sound", "Sound: Over-Amplification", "Appearance", request="Open the sound settings.") == []
+    assert looks("Sharing", "Privacy, Location: Location", "Appearance", about="Click on {} in the left sidebar, Privacy may be there.") == []
+    assert looks("Sound", "Sound: Over-Amplification", "Appearance", about="Click on the switch for {}.") == []
+    assert looks("Sound", "Sound: Over-Amplification", "Appearance", first=[real.Move(ONE, settings("Appearance"), "Click on the hamburger icon.")]) == []
+    assert looks("Sound", "Sound: Over-Amplification", "Appearance", first=[real.Move(Click(ONE.point, "right"), settings("Appearance"), "Click on the trash.")]) == []
+
+
+def test_only_the_right_page_is_learned(codec):
+    first, right = settings("Appearance"), settings("Multitasking")
+    moves = real.astray([real.Move(page("Multitasking"), first, "Click on Multitasking in the left sidebar."), real.Move(FINISH, right)], {"app": "settings", "functions": ["Multitasking: Workspaces"], "request": "Use only one workspace."}, 3, random.Random(1))
+    model = real.Again(Desk(first, settings("Displays"), settings("Keyboard"), right), codec, random.Random(1), (0, 0), moves=moves)
+    assert [action for action in model.session.desktop.play(model, 12) if action != WAIT] == [move.action for move in moves] and len(moves) == 4
+    assert model.summary()["astray"] == ["Displays", "Keyboard"]
+    assert [note.get("detour", False) for note in model.notes.values()] == [True, True, False, False]
+
+
 def test_a_look_at_the_finished_work_is_marked(codec):
     desk = Desk(*(screen(number) for number in range(1, 4)))
     model = again(desk, codec, (ONE, screen(1)), (TWO, screen(2)), (FINISH, screen(3)))

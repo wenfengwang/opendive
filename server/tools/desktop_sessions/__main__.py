@@ -222,7 +222,7 @@ def main() -> None:
     p.add_argument("--most", type=int, default=1, help="how many clicks at most are to go wrong in such a task")
     p.add_argument("--kinds", nargs="+", default=["missed", "ignored"], choices=["missed", "ignored", "wrong", "alike"], help="what can go wrong: the click lands beside its target, never reaches the application, hits another element without doing any harm, or opens something that looks alike, such as the same meeting on another day")
     p.add_argument("--at", default=".+", help="only a click on an element whose whole name matches this can go wrong, such as 'calendar\\..+'")
-    p.add_argument("--astray", type=float, default=0.0, help="share of the runs of --again in LibreOffice that look into one to three wrong menus before the right one, if the teacher used a menu")
+    p.add_argument("--astray", type=float, default=0.0, help="share of the runs of --again in LibreOffice and in settings that look into one to three wrong menus or pages before the right one, if the teacher used one")
     p.add_argument("--dead", type=float, default=0.0, help="share of the runs of --again in real software in which a step brings nothing, one to three times in a row, before another one that works, if there is a place for it")
     p.add_argument("--round", type=int, default=1, help="how many times these tasks have been recorded, this time included. From the second time on, they start on another screen, and all that is left to chance is different")
     p.set_defaults(do=record_all)
