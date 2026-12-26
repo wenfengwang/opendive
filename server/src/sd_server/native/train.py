@@ -11,7 +11,7 @@ import time
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import asdict, dataclass
 from functools import cache, partial
-from itertools import islice
+from itertools import islice, repeat
 from pathlib import Path
 from typing import Any
 
@@ -23,10 +23,10 @@ from .format import AUDIO_SLOT, IGNORE, VIEW_SLOT, Click, Codec, Drag, History, 
 from .session_file import SAMPLE_RATE, Session, read, replay
 
 LAYERS = ("q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj")
-GROUPS = ("waiting", "thoughts", "action start", "coordinates", "typing", "speech", "other", "unwanted")
+GROUPS = ("waiting", "thoughts", "action start", "coordinates", "typing", "speech", "other", "wanted", "unwanted")
 ADAPTER = "adapter_model.safetensors"
 OTHER_MEMORY = 3  # what a batch needs besides the activations it keeps, counted in layers of it
-NOT_TRAINING = {"train", "watch", "adapter", "out", "model", "first", "max_views", "max_output", "workers", "log_every", "watch_every", "checkpoint_minutes"}
+NOT_TRAINING = {"train", "beside", "watch", "adapter", "out", "model", "first", "max_views", "max_output", "workers", "log_every", "watch_every", "checkpoint_minutes"}
 
 Views = Callable[[Path], tuple]
 Write = Callable[[Session, Path, Codec, Views], Iterable[tuple[Sequence[Span], Sequence[int]]]]
@@ -91,6 +91,12 @@ def plan(count: int, passes: int, size: int, seed: int, together: int = 1) -> li
     count, size = count // together, size // together
     orders = [np.random.default_rng([seed, k]).permutation(count) for k in range(passes)]
     return [(order[k:k + size, None] * together + np.arange(together)).ravel() for order in orders for k in range(0, count, size)]
+
+
+def fill(count: int, size: int, steps: int, seed: int) -> list[np.ndarray]:
+    """The sessions that each of these updates takes from a second list. None comes again before all have come."""
+    orders = plan(count, math.ceil(steps * size / count), count, seed)
+    return list(np.concatenate(orders)[:steps * size].reshape(steps, size))
 
 
 def cost(length: int) -> float:
@@ -195,22 +201,19 @@ def load(path: Path, splits: tuple[str, ...], first: int | None = None) -> tuple
     return sessions, {"list": path.name, "sha256": sha256(path), "sessions": len(sessions)}
 
 
-def find_pairs(sessions: Sequence[Session]) -> list[bool]:
-    """Whether the first two sessions are a pair, the next two, and so on. In a pair, the second session learns the same as the first, but with a negative weight. Two others have no negative weights."""
-    def learned(session: Session, sign: int) -> list:
-        return [(unit.reply, abs(unit.learn)) for unit in session.units if unit.learn * sign > 0]
+def require_pairs(sessions: Sequence[Session], together: int) -> None:
+    """The first session of a pair has a weight of 1 wherever it learns, and the second has -1. Both learn the same answers, or each learns one, in the same place and after the same history."""
+    def learned(session: Session) -> tuple[list, list, set]:
+        places = [k for k, unit in enumerate(session.units) if unit.learn]
+        history = [(unit.screen, unit.result, None if k in places else unit.reply) for k, unit in enumerate(session.units[:max(places, default=0) + 1])]
+        return [session.units[k].reply for k in places], [session.audio, *history], {session.units[k].learn for k in places}
 
-    if len(sessions) % 2:
-        raise ValueError("a session has no partner")
-    found = []
+    if len(sessions) % together:
+        raise ValueError(f"{len(sessions)} sessions can't stay together by {together}")
     for first, second in zip(sessions[::2], sessions[1::2]):
-        against = learned(second, -1)
-        if learned(first, -1) or against and (learned(second, 1) or learned(first, 1) != against):
+        (right, history, plus), (wrong, other, minus) = learned(first), learned(second)
+        if plus != {1} or minus != {-1} or right != wrong and (len(right) > 1 or history != other):
             raise ValueError(f"sessions {first.id} and {second.id} aren't a pair")
-        found.append(bool(against))
-    if not any(found):
-        raise ValueError("the list has no pairs")
-    return found
 
 
 def batches(updates: Updates, first: int, workers: int) -> Iterator[list[dict[str, Any]]]:
@@ -372,24 +375,31 @@ def log_probabilities(model: Model, parts: list[dict[str, Any]], count: int):
     return over_cards(found).T
 
 
-def pair_weights(now, before, tokens, pairs, beta: float, hold: float, imitate: float):
-    """How much each session of an update with pairs has to count, so that the sum of weight times loss has the gradient of the update's loss.
+def weigh(pairs: list[dict[str, Any]], others: list[dict[str, Any]], now, before, tokens, beta: float, hold: float, count: float, teach: bool) -> None:
+    """Set the weights of an update with pairs, so that learn() follows the gradient of its loss. All cards have to call it together.
 
-    Sessions 0 and 1 belong together, 2 and 3, and so on, and pairs says which of these are pairs. The second of a pair has a negative weight in the list.
-    now and before are the log-probabilities of what the sessions learn, before is from the start of the training. The loss of a pair is that of Grounded Policy Learning
-    (arXiv 2612.04357, equations 1, 3 and 4): -log sigmoid(r - r'), where r is beta times what the log-probability has gained, r for the first and r' for the second,
-    and hold times what the first has lost for each token. The update's loss is the average over its pairs, and imitate times the average loss of a token in all other sessions.
+    pairs are the batches in which sessions 0 and 1 are a pair, 2 and 3 the next one, and so on. others are the batches that are only imitated.
+    now and before are the log-probabilities of what each session of the pairs learns, before is from the start of the training, and tokens is how many tokens that is.
+    The loss of a pair is that of Grounded Policy Learning (arXiv 2612.04357, equations 1, 3 and 4): -log sigmoid(r - r'), where r is beta times what the log-probability has gained,
+    r for the first and r' for the second, and hold times what the first has lost for each token.
+    The loss of the update is count times the average over its pairs, and the average over all imitated tokens. With teach, the first session of each pair is imitated, too.
     """
     import torch
 
-    gained, tokens = (now - before).reshape(-1, 2), tokens.reshape(-1, 2)
-    first, second = gained[pairs].T
+    first, second = (now - before).reshape(-1, 2).T
     apart = beta * torch.sigmoid(beta * (second - first))
-    kept = hold * (first < 0) / tokens[pairs, 0]
-    weights = torch.empty_like(gained)
-    weights[pairs] = torch.stack([apart + kept, apart], 1) / pairs.sum()
-    weights[~pairs] = imitate / tokens[~pairs].sum()
-    return weights.flatten() * tokens.sum()
+    kept = hold * (first < 0) / tokens[::2]
+    alone = over_cards(torch.tensor(sum(len(part["targets"]) for part in others), device=now.device))
+    total = alone + tokens.sum()
+    imitated = total / (alone + teach * tokens[::2].sum()).clamp(min=1)
+    weights = total * count / len(first) * torch.stack([apart + kept, -apart], 1)
+    weights[:, 0] += teach * imitated
+    for part in pairs:
+        session = torch.tensor(part["sessions"], device=now.device)[part["rows"]]
+        part["weights"] = weights.flatten()[session].float()
+        part["groups"][session % 2 == 0] = GROUPS.index("wanted")
+    for part in others:
+        part["weights"] *= imitated
 
 
 def rate(step: int, steps: int, peak: float, warmup: float, floor: float) -> float:
@@ -487,10 +497,14 @@ def options(argv: Sequence[str] | None) -> argparse.Namespace:
     add("--passes", type=int, default=2, help="how many times each session is learned")
     add("--seed", type=int, default=0, help="decides the first LoRA weights, the order and the dropout")
     add("--sessions", type=int, default=8, help="sessions in an update")
-    add("--pairs", action="store_true", help="the list has pairs of sessions, and the model learns to prefer the first of each to the second. Others may be between them, two by two")
+    add("--pairs", action="store_true", help="the list has pairs of sessions, and the model learns to prefer the first of each to the second")
     add("--beta", type=float, default=0.1, help="with --pairs, how much a gain in log-probability counts")
     add("--hold", type=float, default=1.0, help="with --pairs, how much it counts if the first of a pair gets less likely")
-    add("--imitate", type=float, default=1.0, help="with --pairs, how much the sessions that aren't in a pair count. They are imitated")
+    add("--pairs-weight", type=float, default=1.0, help="with --pairs, how much their average loss counts next to that of all imitated tokens")
+    add("--together", type=int, default=2, help="with --pairs, how many sessions that follow each other in the list stay in one update. 4 if two pairs belong together")
+    add("--teach", action="store_true", help="with --pairs, also imitate the first session of each")
+    add("--beside", type=Path, help="with --pairs, a second list, whose sessions are imitated in the same updates")
+    add("--beside-sessions", type=int, default=32, help="sessions of --beside in an update")
     add("--positions", type=int, default=7000,
         help="positions that go through the model at once. A longer session goes alone, and some layers are computed twice so that it fits")
     add("--rank", type=int, default=32)
@@ -509,8 +523,10 @@ def options(argv: Sequence[str] | None) -> argparse.Namespace:
     add("--watch-every", type=int, default=200, help="updates between two looks at the watched sessions")
     add("--checkpoint-minutes", type=float, default=30)
     args = parser.parse_args(argv)
-    if args.pairs and args.sessions % 2:
-        parser.error("with --pairs, --sessions has to be even")
+    if args.pairs and (args.together % 2 or args.sessions % args.together):
+        parser.error("--together has to be even, and --sessions a multiple of it")
+    if not args.pairs and (args.teach or args.beside):
+        parser.error("--teach and --beside need --pairs")
     return args
 
 
@@ -528,11 +544,12 @@ def main(argv: Sequence[str] | None = None, write: Write = write_session) -> Non
     settings = Settings(max_views=args.max_views, max_output=args.max_output)
     train, train_list = load(args.train, ("train",), args.first)
     if args.pairs:
-        pairs = np.array(find_pairs(train))
+        require_pairs(train, args.together)
+    others, beside_list = load(args.beside, ("train",)) if args.beside else ([], None)
     watched, watch_list = load(args.watch, ("train", "dev")) if args.watch else ([], None)
     if card == 0:
         begin(args.out, {
-            "model": {"id": MODEL_ID, "revision": REVISION}, "format": asdict(settings), "train": train_list, "watch": watch_list,
+            "model": {"id": MODEL_ID, "revision": REVISION}, "format": asdict(settings), "train": train_list, "beside": beside_list, "watch": watch_list,
             "adapter": args.adapter and sha256(args.adapter / ADAPTER),
             "resampler": sha256(args.adapter / RESAMPLER) if args.adapter and (args.adapter / RESAMPLER).exists() else None,
             "training": {name: value for name, value in vars(args).items() if name not in NOT_TRAINING},
@@ -577,11 +594,8 @@ def main(argv: Sequence[str] | None = None, write: Write = write_session) -> Non
     model.llm.train()
     if args.pairs:
         torch._dynamo.config.recompile_limit *= 2  # PyTorch compiles the layers once more for passes without a gradient
-        paired = np.flatnonzero(np.repeat(pairs, 2))
-        order = [paired[k:k + args.sessions] for k in range(0, len(paired), args.sessions)]
-        before = torch.zeros(len(train), dtype=torch.double, device="cuda")
-        for some, parts in zip(order, batches(updates(train, args.train, order), 0, args.workers)):
-            before[torch.from_numpy(some).cuda()] = log_probabilities(model, parts, len(some))[0]
+        order = [np.arange(k, min(k + args.sessions, len(train))) for k in range(0, len(train), args.sessions)]
+        before = torch.cat([log_probabilities(model, parts, len(some))[0] for some, parts in zip(order, batches(updates(train, args.train, order), 0, args.workers))])
     done, spent = 0, 0.0
     if saved := sorted((args.out / "checkpoints").glob("*.pt")):
         state = torch.load(saved[-1], map_location="cpu", weights_only=True)
@@ -598,27 +612,27 @@ def main(argv: Sequence[str] | None = None, write: Write = write_session) -> Non
         if watched:
             watch(0)
 
-    learning = updates(train, args.train, plan(len(train), args.passes, args.sessions, args.seed, 2 if args.pairs else 1))
-    steps, incoming = len(learning), batches(learning, done, args.workers)
+    learning = updates(train, args.train, plan(len(train), args.passes, args.sessions, args.seed, args.together if args.pairs else 1))
+    steps, incoming, beside = len(learning), batches(learning, done, args.workers), repeat([])
+    if args.beside:
+        beside = batches(updates(others, args.beside, fill(len(others), args.beside_sessions, steps, args.seed)), done, args.workers)
     began = saved_at = since = time.monotonic()
     counts, sessions, positions, waited, gains = no_counts(), 0, 0, 0.0, []
     for step in range(done + 1, steps + 1):
         asked = time.monotonic()
-        parts = next(incoming)
+        parts, imitated = next(incoming), next(beside)
         waited += time.monotonic() - asked
         torch.manual_seed(int(np.random.SeedSequence([args.seed, step, card]).generate_state(1)[0]))
         if args.pairs:
-            some = learning.plan[step - 1]
-            now, tokens = log_probabilities(model, parts, len(some))
-            then, both = before[torch.from_numpy(some).cuda()], torch.from_numpy(pairs[some[::2] // 2]).cuda()
-            weights = pair_weights(now, then, tokens, both, args.beta, args.hold, args.imitate)
-            for part in parts:
-                part["weights"] *= weights[torch.tensor(part["sessions"], device="cuda")[part["rows"]]]
-            gains.append((now - then).reshape(-1, 2)[both])
+            then = before[torch.from_numpy(learning.plan[step - 1]).cuda()]
+            now, tokens = log_probabilities(model, parts, len(then))
+            weigh(parts, imitated, now, then, tokens, args.beta, args.hold, args.pairs_weight, args.teach)
+            gains.append((now - then).reshape(-1, 2))
+            parts = parts + imitated
         added, norms = learn(model, optimizer, parts, [rate(step, steps, group["highest"], args.warmup, args.floor) for group in optimizer.param_groups], args.clip)
         counts += added
         positions += sum(part["ids"].numel() for part in parts)
-        sessions += len(learning.plan[step - 1])
+        sessions += len(learning.plan[step - 1]) + (args.beside_sessions if args.beside else 0)
 
         logged = step % args.log_every == 0 or step == steps
         if logged:

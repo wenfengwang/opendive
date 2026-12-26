@@ -15,7 +15,7 @@ import pytest
 from sd_server.native import train
 from sd_server.native.format import IGNORE, Codec, History, Settings
 from sd_server.native.session_file import read, replay
-from sd_server.native.train import (GROUPS, Example, Updates, batch, begin, find_pairs, groups, load, objective, options, pair_weights, plan, rate, share, split,
+from sd_server.native.train import (GROUPS, Example, Updates, batch, begin, fill, groups, load, objective, options, plan, rate, require_pairs, share, split, weigh,
                                     write_session)
 from test_native_format import ByteTokenizer
 
@@ -33,13 +33,22 @@ def test_every_pass_takes_each_session_once_in_an_order_of_its_own():
     assert not np.array_equal(np.concatenate(plan(20, 2, 8, seed=2)), [*first, *second])
 
 
-def test_the_two_sessions_of_a_pair_stay_together_in_every_pass():
-    updates = plan(14, 2, 6, seed=3, together=2)
-    assert [len(update) for update in updates] == [6, 6, 2] * 2
+@pytest.mark.parametrize("together", [2, 4])
+def test_sessions_that_belong_together_stay_in_one_update_in_every_pass(together):
+    updates = plan(28, 2, 12, seed=3, together=together)
+    assert [len(update) for update in updates] == [12, 12, 4] * 2
     for one in (updates[:3], updates[3:]):
-        pairs = np.concatenate(one).reshape(-1, 2)
-        assert (pairs[:, 0] % 2 == 0).all() and (pairs[:, 1] == pairs[:, 0] + 1).all() and sorted(pairs[:, 0]) == list(range(0, 14, 2))
+        blocks = np.concatenate(one).reshape(-1, together)
+        assert (blocks == blocks[:, :1] + np.arange(together)).all() and sorted(blocks[:, 0]) == list(range(0, 28, together))
     assert [update.tolist() for update in updates[:3]] != [update.tolist() for update in updates[3:]]
+
+
+def test_every_update_takes_as_many_sessions_from_the_second_list():
+    updates = fill(10, 4, 7, seed=1)
+    assert [len(update) for update in updates] == [4] * 7
+    taken = np.concatenate(updates)
+    assert all(sorted(taken[k:k + 10]) == list(range(10)) for k in (0, 10)) and len(set(taken[20:])) == 8
+    assert np.array_equal(taken, np.concatenate(fill(10, 4, 7, seed=1))) and len(np.concatenate(fill(100, 4, 7, seed=1))) == 28
 
 
 def test_the_cards_share_an_update_evenly():
@@ -207,38 +216,64 @@ def test_opposite_weights_give_the_difference_of_two_gradients():
     assert gradient(1.0, -1.0).abs().max() > 0.01
 
 
-@pytest.mark.parametrize("gained", [(2, 1, 0, 0, 5, -3, 0.5, 4), (4, -9, 0, 0, -2, 3, -30, -31)])
-@pytest.mark.parametrize("others", [False, True])
-def test_an_update_has_the_gradient_of_the_loss_of_its_pairs_and_other_sessions(gained, others):
+@pytest.mark.parametrize("gained", [(2, 1, 5, -3, 0.5, 4), (4, -9, -2, 3, -30, -31)])
+@pytest.mark.parametrize("others", [(), (1.0, 1.0, 0.5, 2.0)])
+@pytest.mark.parametrize("teach", [False, True])
+def test_an_update_with_pairs_has_the_gradient_of_its_loss(gained, others, teach):
     torch = pytest.importorskip("torch")
     torch.manual_seed(0)
-    beta, hold, imitate, learn = 0.1, 0.7, 0.4, torch.tensor([1, -1, 1, 0.5, 1, -1, 1, -1])
-    keep = torch.tensor([True, others, True, True])
-    lengths, learn, gained = (torch.tensor(some).reshape(-1, 2)[keep].flatten() for some in ([3, 3, 6, 1, 7, 7, 2, 2], learn.tolist(), [float(n) for n in gained]))
-    pairs = learn[1::2] < 0
-    sessions = torch.arange(len(lengths)).repeat_interleave(lengths)
-    layer, inputs = torch.nn.Linear(5, 11).double(), torch.randn(len(sessions), 5, dtype=torch.double)
-    loss = torch.nn.functional.cross_entropy(layer(inputs), torch.arange(len(sessions)) % 11, reduction="none")
-    now = torch.zeros(len(lengths), dtype=torch.double).index_add(0, sessions, -loss)
-    before = now.detach() - gained
-    first, second = (now - before).reshape(-1, 2)[pairs].T
-    wanted = (hold * (-first / lengths[::2][pairs]).clamp(min=0) - torch.nn.functional.logsigmoid(beta * (first - second))).mean()
-    if others:
-        alone = (sessions == 2) | (sessions == 3)
-        wanted = wanted + imitate * (loss * learn[sessions])[alone].mean()
-    weights = learn * pair_weights(now.detach(), before, lengths, pairs, beta, hold, imitate)
-    got = objective(loss, weights[sessions], len(sessions))
-    assert torch.allclose(*(torch.autograd.grad(value, layer.weight, retain_graph=True)[0] for value in (wanted, got)), rtol=1e-9)
+    beta, hold, count, lengths = 0.1, 0.7, 0.4, torch.tensor([3, 3, 7, 5, 2, 2])
+    session, learned = torch.arange(6).repeat_interleave(lengths), torch.tensor(others)
+    layer, tokens = torch.nn.Linear(5, 11).double(), len(session) + len(others)
+    loss = torch.nn.functional.cross_entropy(layer(torch.randn(tokens, 5, dtype=torch.double)), torch.arange(tokens) % 11, reduction="none")
+    of_pairs, alone = loss.split([len(session), len(others)])
+    now = torch.zeros(6, dtype=torch.double).index_add(0, session, -of_pairs)
+    before = now.detach() - torch.tensor(gained)
+    first, second = (now - before).reshape(-1, 2).T
+    wanted = count * (hold * (-first / lengths[::2]).clamp(min=0) - torch.nn.functional.logsigmoid(beta * (first - second))).mean()
+    if imitated := [alone * learned, *([of_pairs[session % 2 == 0]] if teach else [])]:
+        wanted = wanted + torch.cat(imitated).sum() / max(1, sum(map(len, imitated)))
+
+    middle = 11
+    pairs = [{"sessions": numbers, "rows": rows, "targets": rows, "groups": torch.zeros_like(rows), "weights": torch.ones(len(rows))}
+             for numbers, rows in (([0, 1, 2], session[:middle]), ([2, 3, 4, 5], session[middle:] - 2))]
+    rest = [{"targets": some, "weights": some.clone()} for some in learned.split(3) if len(some)]
+    weigh(pairs, rest, now.detach(), before, lengths.double(), beta, hold, count, teach)
+    weights = torch.cat([part["weights"] for part in pairs + rest])
+    got = objective(loss, weights, tokens)
+    assert torch.allclose(*(torch.autograd.grad(value, layer.weight, retain_graph=True)[0] for value in (wanted, got)), rtol=1e-6)
+    assert [GROUPS[group] for part in pairs for group in part["groups"]] == [("wanted", GROUPS[0])[number % 2] for number in session.tolist()]
 
 
-def test_a_pair_learns_one_answer_twice_and_the_second_time_against_it():
+def test_a_pair_has_one_answer_twice_or_two_answers_to_the_same():
     session = next(read(EXAMPLES / "train.jsonl"))
-    first, second, other, alone = (replace(session, units=tuple(replace(unit, learn=weight) for unit, weight in zip(session.units, weights, strict=True)))
-                                   for weights in ([0, 1, 0, 0, 0, 0], [0, -1, 0, 0, 0, 0], [0, 0, 0, -1, 0, 0], [1, 1, 1, 1, 1, 1]))
-    assert find_pairs([first, second]) == [True] and find_pairs([alone, first, first, second, alone, alone]) == [False, True, False]
-    for wrong in ([first], [second, first], [first, other], [alone, second], [first, second, second, second], [first, second, alone], [first, alone]):
-        with pytest.raises(ValueError, match="partner|aren't a pair|no pairs"):
-            find_pairs(wrong)
+
+    def one(*weights, reply=None, before=None):
+        units = [replace(unit, learn=weight) for unit, weight in zip(session.units, weights, strict=True)]
+        for place, other in ((1, reply), (0, before)):
+            if other is not None:
+                units[place] = replace(units[place], reply=units[other].reply)
+        return replace(session, units=tuple(units))
+
+    first, second = one(0, 1, 0, 0, 0, 0), one(0, -1, 0, 0, 0, 0)
+    another_answer, another_history = one(0, -1, 0, 0, 0, 0, reply=3), one(0, -1, 0, 0, 0, 0, reply=3, before=3)
+    require_pairs([first, second, first, another_answer], 4)
+    require_pairs([one(0, 1, 0, 1, 0, 0), one(0, -1, 0, -1, 0, 0)], 2)
+    for wrong in ([second, first], [first, first], [first, another_history], [first, one(0, 0, 0, -1, 0, 0)], [first, one(0, 0, 0, 0, 0, 0)], [one(0, 1, 0, 1, 0, 0), another_answer],
+                  [one(0, 0.5, 0, 0, 0, 0), second]):
+        with pytest.raises(ValueError, match="aren't a pair"):
+            require_pairs(wrong, 2)
+    for wrong, together in (([first], 2), ([first, second], 4)):
+        with pytest.raises(ValueError, match="stay together"):
+            require_pairs(wrong, together)
+
+
+@pytest.mark.parametrize("wrong", ["--pairs --sessions 9", "--pairs --sessions 10 --together 4", "--pairs --sessions 9 --together 3", "--teach", "--beside other.jsonl"])
+def test_options_for_pairs_that_dont_fit_are_refused(wrong, capsys):
+    options(["list.jsonl", "out", *"--pairs --teach --sessions 8 --together 4 --beside other.jsonl".split()])
+    with pytest.raises(SystemExit):
+        options(["list.jsonl", "out", *wrong.split()])
+    assert "--together" in capsys.readouterr().err
 
 
 def test_a_run_goes_on_only_with_the_same_settings(tmp_path):

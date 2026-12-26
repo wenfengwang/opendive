@@ -64,22 +64,35 @@ A program that runs sessions and learns from them in turn can keep the model on 
 
 ## Learning from pairs
 
-In recorded sessions, the screen nearly always shows what the last step was meant to do. So a model that only imitates them can guess the next step without looking. With `--pairs`, it learns from sessions that come twice: once as they were, and once with another picture at the end, which makes the answer wrong. The answer has to become likelier in the first one than in the second. This is the training of [Grounded Policy Learning](https://arxiv.org/abs/2612.04357), here with the settings of that paper:
+In recorded sessions, the screen nearly always shows what the last step was meant to do. So a model that only imitates them can guess the next step without looking. With `--pairs`, it learns from sessions that come in twos, a right one and a wrong one. The right answer has to become likelier than the wrong one. This is the training of [Grounded Policy Learning](https://arxiv.org/abs/2612.04357), here with the settings of that paper:
 
 ```bash
 python -m sd_server.native.train my-data/pairs.jsonl runs/second ... --adapter runs/first/final/adapter --pairs \
     --passes 1 --sessions 64 --learning-rate 0.00001 --warmup 0.05 --floor 0 --betas 0.9 0.95 --dropout 0
 ```
 
-- **Two sessions that follow each other in the list are a pair.** Both learn the same answers. The first has a positive `learn` there, the second the same number with a minus. Everything else has `learn: false`. An update has whole pairs, so 64 sessions are 32 pairs.
-- **What counts is how much likelier an answer has become since the start of the training.** The gain is the rise of its log-probability. The loss of a pair is −log σ(`--beta` × (gain in the first − gain in the second)). It gets close to zero once the first has gained far more than the second.
-- **The answer may not get less likely in the first session.** Whatever it loses there for each token is added to the loss, `--hold` times. Otherwise the model could make the answer less likely everywhere, only faster in the second.
-- **A pair doesn't teach what to do instead.** The second session only shows what's wrong there. If there is a right answer to the other picture, make a second pair of the same two sessions: that answer comes first with its own picture, and then with the first one.
-- **Other sessions can stand between the pairs, also two by two.** They have no negative weights and are imitated in the same updates. `--imitate` is how much their average loss counts, next to the average loss of the pairs.
-- **It takes about 1.7 times as long as imitating.** Before the first update, all pairs go through the model once, to measure the start. And in each update, the sessions go through it once without a gradient before they are learned. On eight 96 GB GPUs, 5,052 sessions of 6,000 positions on average took 26 minutes, 19 of them for the updates.
-- **Pairs alone can go too far.** In our first training of this kind, there was nothing but pairs, and most were about saying that the task is finished. With 165 other pairs, the model then said or did the same on the wrong picture in 35 cases, and not in all 165 as before. But in 99 recordings of other tasks, it also said less often that it had finished when it really had, 85 times instead of 95.
+**Two sessions that follow each other in the list are a pair.** The first has `learn: true` where it answers, the second `learn: -1`, and everything else has `learn: false`. An update has whole pairs, so 64 sessions are 32 pairs. A pair can have
 
-The log has the mean `gains` of the first and the second sessions. The second sessions are its group `unwanted`, whose `loss` should rise.
+- **another picture:** both sessions give the same answers, and the second one shows something for which they are wrong,
+- **or another answer:** both sessions are the same up to one unit, and the second one has a wrong answer there.
+
+**What counts is how much likelier an answer has become since the start of the training.** The gain is the rise of its log-probability. The loss of a pair is −log σ(`--beta` × (gain in the first − gain in the second)). It gets close to zero once the first has gained far more than the second.
+
+**The right answer may not get less likely.** Whatever it loses for each token is added to the loss, `--hold` times. Otherwise the model could make both answers less likely, only the wrong one faster.
+
+**A pair only says which of two is better.** A third answer can gain more than both. There are three ways to teach more, and they can be used together:
+
+- **`--teach`** also imitates the first session of each pair.
+- **`--together 4`** keeps four sessions that follow each other in one update. That is for two pictures and two answers, each of them right for one of the pictures: the first picture with its own answer and with the other one, then the second picture with its own answer and with the first one.
+- **`--beside`** is a second list. Each update takes `--beside-sessions` from it and imitates them. That keeps up what the model could do before.
+
+The loss of an update is then `--pairs-weight` times the average over its pairs, plus the average over all tokens that it imitates.
+
+**It takes about 1.7 times as long as imitating.** Before the first update, all pairs go through the model once, to measure the start. And in each update, the pairs go through it once without a gradient before they are learned. On eight 96 GB GPUs, 5,052 sessions of 6,000 positions on average took 26 minutes, 19 of them for the updates. The sessions of `--beside` take no longer than usual, but have their own `--workers`, so the [shared memory](#speed-and-memory) fills up faster.
+
+**Pairs alone can go too far.** In our first training of this kind, there was nothing but pairs with another picture, and most were about saying that the task is finished. With 165 other pairs, the model then said or did the same on the wrong picture in 35 cases, and not in all 165 as before. But in 99 recordings of other tasks, it also said less often that it had finished when it really had, 85 times instead of 95.
+
+The log has the mean `gains` of the first and the second sessions. Their tokens are the groups `wanted` and `unwanted`, and the loss of `unwanted` should rise.
 
 ## Training the resampler too
 
@@ -110,7 +123,7 @@ runs/first/
     run.json
 ```
 
-A line of the log counts the learned tokens since the line before, all together and by kind: `waiting`, `thoughts`, `action start`, `coordinates`, `typing`, `speech` and `other`. Those with a negative weight are in none of these, but in `unwanted`. `loss` is without the weights. `right` is the share that was the model's first choice. This one is shortened:
+A line of the log counts the learned tokens since the line before, all together and by kind: `waiting`, `thoughts`, `action start`, `coordinates`, `typing`, `speech` and `other`. Those with a negative weight are in none of these, but in `unwanted`. The right answers of [pairs](#learning-from-pairs) are in `wanted`. `loss` is without the weights. `right` is the share that was the model's first choice. This one is shortened:
 
 ```json
 {"step": 40, "of": 40, "learned": {"all": {"tokens": 302, "loss": 0.645, "right": 0.772}, "coordinates": {"tokens": 91, "loss": 2.071, "right": 0.242}}}
