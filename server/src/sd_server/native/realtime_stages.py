@@ -72,6 +72,9 @@ class Perception(native_stages.PerceptionHooks):
         for append in appends:
             unit, tiles = append.payload.request.metadata[SESSION_METADATA_KEY]["chunk"]["payload"], append.payload.request.params["tiles"]
             unit["rows"] = [count for picture in unit.pop("images") for count in self.tiler.rows(tuple(picture["size"]), tiles)]
+            # In GPU memory they could only go to the other process with the help of the driver. While a large program ends on any card
+            # of the machine, the driver lets everyone else wait, for a second or two.
+            append.payload.data |= {"input_embeds": append.payload.data["input_embeds"].cpu(), "silence_unit_plan": None}
         return done
 
 
@@ -132,8 +135,7 @@ class Adapter(ThinkerAdapter):
 
     def prepare_unit(self, identity: SessionIdentity, chunk: Any, payload: Any) -> ARSessionPreparation:
         state, given = self.states[identity], chunk.payload
-        # What arrives lies in the memory of the other process, which has a limit. The history keeps a copy.
-        *views, sound = (vectors.clone() for vectors in payload.data["input_embeds"].split(VIEW_POSITIONS))
+        *views, sound = (vectors.to("cuda") for vectors in payload.data["input_embeds"].split(VIEW_POSITIONS))
         if len(views) != sum(given["rows"]):
             raise ValueError("the screen could not be read")
         view = iter(views)
