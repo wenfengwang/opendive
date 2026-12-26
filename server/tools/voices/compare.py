@@ -46,6 +46,14 @@ def units(text: str, lang: str) -> list[str]:
     return _english(normalize(text, "en"))
 
 
+def numbers(text: str, lang: str) -> list[str]:
+    """The digits of every number in a text, also of those that are written in words."""
+    if lang == "zh":
+        return re.findall(r"\d+", _HAN_NUMBER.sub(_mandarin, unicodedata.normalize("NFKC", text)))
+    parts = re.split(r"[,;:.!?]+(?:\s+|$)", text)
+    return [number for part in parts for number in re.findall(r"\d+", "".join(unit if unit.isdigit() else " " for unit in units(part, lang)))]
+
+
 def _join(words: list[str], other: list[str]) -> list[str]:
     known, out = set(other), []
     while words:
