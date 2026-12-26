@@ -91,7 +91,7 @@ def test_these_tasks_get_a_table_of_their_own(tmp_path, capsys):
     assert {name: cells for name, cells in found.items() if name.startswith(("Does all", "Changes", "Says", "Does the same", "Crashes"))} == {
         "Does all that was asked for, and something else": ["0", "1"], "Changes something nobody asked for": ["1", "2"], "Changes something nobody asked for and takes it back": ["1", "1"],
         "Says it has finished when nothing has changed": ["1", "1"], "Does the same thing 3 times or more in a row": ["1", "1"], "Says it has finished when it hasn't": ["1", "2"],
-        "Says so after a single action": ["0", "1"], "Crashes": ["1", "1"]}
+        "Says so after a single action": ["0", "1"], "Says that something isn't there or can't be done": ["0", "0"], "Crashes": ["1", "1"]}
     assert "First action right" not in found and "Score, with tasks done in part" not in found
     assert change.splitlines()[0] == "| From | To | Tasks | Done | Done, and the model says so | Real damage | Both did | Only the first | Only the second |"
 

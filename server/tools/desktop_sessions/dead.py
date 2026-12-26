@@ -16,7 +16,7 @@ from typing import Any
 import numpy as np
 from sd_server.native.format import Action, Click, Press, Scroll, TypeText, to_grid, to_pixel
 
-from .real import SAME_PLACE, Move
+from .real import DOCK, SAME_PLACE, Move, simple
 
 PLAIN, ASIDE, SWITCH_WIDTH = 10, range(30, 111, 4), 45
 NEAREST = 6
@@ -32,7 +32,7 @@ SELECTS, SHORT = re.compile(r"\bto select (it|the)\b", re.IGNORECASE), 30
 WIDE = re.compile(r"\b(menu|option|side ?bar|panel|navigation|entry|item|row|tab|list)\b", re.IGNORECASE)
 OPENS = re.compile(r"\b(menu|right-click|drop-?down|combo)\b", re.IGNORECASE)
 # The buttons at the left side of the screen touch each other. A click on the one of the program that is in front only shows its name.
-DOCK, BUTTONS = 36, {"browser": ("browser", (17, 56)), "files": ("folder", (17, 121)), "settings": ("panel", (17, 375))}
+BUTTONS = {"browser": ("browser", (17, 56)), "files": ("folder", (17, 121)), "settings": ("panel", (17, 375))}
 BUTTON_NEAR = 20
 FIELD = re.compile(r"\b(search|field|box|bar|input)\b", re.IGNORECASE)
 KEYS = {"f2": (re.compile(r"\brename", re.IGNORECASE), "Press F2 to rename it."), "delete": (re.compile(r"\b(trash|delete)\b", re.IGNORECASE), "Press Delete to delete it.")}
@@ -104,10 +104,6 @@ def in_front(done: Sequence[Move], row: Mapping[str, Any]) -> list[tuple[int, in
     start, button = BUTTONS.get(row["app"], ("", None))
     opened = button and (start in row["start"] or any(isinstance(move.action, Click) and math.dist(move.action.point, button) <= BUTTON_NEAR for move in done))
     return [button] if opened else []
-
-
-def simple(action: Action) -> bool:
-    return isinstance(action, Click) and (action.button, action.count) == ("left", 1) and action.point[0] >= DOCK
 
 
 def stays(move: Move) -> bool:
