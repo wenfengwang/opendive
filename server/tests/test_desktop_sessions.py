@@ -164,7 +164,7 @@ def practise(page, codec, *actions, allowed=0, units=8, routes=None, harmed=lamb
 
 
 ONE, TWO, THREE = map(at, BUTTONS)
-NOWHERE = Click((900, 900))
+NOWHERE, ELSEWHERE = Click((900, 900)), Click((500, 900))
 
 
 def two_steps(**options):
@@ -179,6 +179,7 @@ def test_a_model_that_does_everything_right_is_left_alone(codec):
 def test_the_program_takes_over_in_the_unit_in_which_the_model_goes_wrong(codec):
     for actions, wrote, why in (
         ([NOWHERE], [ONE, TWO, FINISH, WAIT], "useless"),
+        ([ONE, ONE], [ONE, TWO, FINISH, WAIT], "clicks the same place again"),
         ([ONE, FINISH], [ONE, TWO, FINISH, WAIT], "says that the task is over"),
         ([ONE, TWO, TWO], [ONE, TWO, FINISH, WAIT], "acts though the task is done"),
         ([ONE, TWO, FINISH, TWO], [ONE, TWO, FINISH, WAIT], "acts after the end"),
@@ -190,9 +191,23 @@ def test_the_program_takes_over_in_the_unit_in_which_the_model_goes_wrong(codec)
 
 
 def test_nobody_learns_the_useless_actions_that_may_go_out(codec):
-    ran, wrote, unlearned = practise(two_steps(), codec, NOWHERE, WAIT, NOWHERE, WAIT, NOWHERE, allowed=2)
-    assert (wrote, unlearned) == ([NOWHERE, WAIT, NOWHERE, WAIT, ONE, TWO, FINISH, WAIT], [0, 1, 2])
+    ran, wrote, unlearned = practise(two_steps(), codec, NOWHERE, WAIT, ELSEWHERE, WAIT, NOWHERE, allowed=2)
+    assert (wrote, unlearned) == ([NOWHERE, WAIT, ELSEWHERE, WAIT, ONE, TWO, FINISH, WAIT], [0, 1, 2])
     assert ran.summary() == {"allowed": 2, "useless": 3, "handover": {"unit": 4, "why": "useless", "held": action_to_json(NOWHERE)}}
+
+
+def test_the_program_goes_on_once_a_second_click_on_the_same_place_has_changed_nothing(codec):
+    def flash(page, action):
+        hits(page, action)
+        page.loading = 2 * (action == NOWHERE)
+
+    near = Click((910, 890))
+    ran, wrote, unlearned = practise(two_steps(), codec, NOWHERE, WAIT, near, WAIT, ONE, allowed=2)
+    assert (wrote, unlearned) == ([NOWHERE, WAIT, near, WAIT, ONE, TWO, FINISH, WAIT], [0, 1, 2])
+    assert ran.summary() == {"allowed": 2, "useless": 2, "handover": {"unit": 3, "why": "clicks the same place again"}}
+    page = Page([[click("app.one")], [click("app.two")], []], flash, last=2)
+    ran, wrote, _ = practise(page, codec, NOWHERE, WAIT, WAIT, NOWHERE, WAIT, WAIT, ONE, TWO, allowed=2)
+    assert (wrote, ran.handover) == ([NOWHERE, WAIT, WAIT, NOWHERE, WAIT, WAIT, ONE, TWO], None)
 
 
 def test_a_useless_action_that_could_change_something_never_goes_out(codec):
@@ -236,7 +251,9 @@ def test_nobody_learns_to_be_late_and_after_some_seconds_the_program_goes_on(cod
     ran, wrote, unlearned = practise(two_steps(), codec, WAIT, WAIT, ONE, TWO, FINISH, units=6)
     assert (wrote, unlearned, ran.handover) == ([WAIT, WAIT, ONE, TWO, FINISH, WAIT], [0, 1, 2], None)
     ran, wrote, unlearned = practise(two_steps(), codec, units=8)
-    assert (wrote, unlearned, ran.handover) == ([WAIT] * 4 + [ONE, TWO, FINISH, WAIT], [0, 1, 2, 3], {"unit": 4, "why": "does nothing"})
+    assert (wrote, unlearned, ran.handover) == ([WAIT] * 4 + [ONE, TWO, FINISH, WAIT], [0, 1, 2, 3], {"unit": 4, "why": "never begins"})
+    ran, wrote, unlearned = practise(two_steps(), codec, ONE, units=8)
+    assert (wrote, unlearned, ran.handover) == ([ONE] + [WAIT] * 4 + [TWO, FINISH, WAIT], [1, 2, 3, 4], {"unit": 5, "why": "stops halfway"})
 
 
 def test_the_model_may_take_another_way_and_the_program_goes_on_with_it(codec):

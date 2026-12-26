@@ -5,9 +5,10 @@ out. In some runs the first useless actions may go out if they can't do harm, so
 program takes over
 
 - instead of any other useless action,
+- if the model has clicked the same place a second time and that has changed nothing either,
 - if the model acts before the request is over, while something loads, or once the task is done,
 - if it says that the task is over although it isn't,
-- if it has done nothing for some seconds although there was something to do.
+- if it has done nothing for some seconds although there was something to do, from the start or later.
 
 From then on the program works alone, so the history that the model has of its own answers never has to change. `notes` says which
 units nobody should learn: useless steps, and steps that came too early or too late. If something is changed that nobody asked for,
@@ -15,6 +16,7 @@ the run ends at once, because no session comes from it.
 """
 
 import copy
+import math
 import re
 import time
 from collections.abc import Callable, Sequence
@@ -31,6 +33,8 @@ from sd_server.native.stream import Step
 from .program import DELAY, FINISH, HARMLESS, PAGE, SCREEN, SPARE, STUCK, Point, Program, known
 
 PATIENCE = 5
+SAME_PIXELS = 20
+AGAIN = "clicks the same place again"
 # Elements that only show something else.
 SHOWING = re.compile(r"os\.(app_.+|launcher|bell|tray|note_.+)|mail\.(row_.+|folder_.+|label_.+|list|back|m_(back|next|prev|text|subject)|pg_.+|search_.+|settings|help)|"
                      r"calendar\.(next|prev|today|mini_.+|day_.+|grid|search|res_.+|pop_close|menu|settings|help)|chat\.(conv_.+|nav_.+|hist|msgs|members|ch_.+|help|results)|"
@@ -71,6 +75,8 @@ class Practice(Program):
         super().start()
         self.model.start()
         self.route, self.useless, self.idle, self.typing, self.handover, self.last = 0, 0, 0, "", None, None
+        self.begun, self.again = False, False
+        self.clicked: Point | None = None
 
     def steps(self, task: Task, obs: Obs) -> list[tasks.Action]:
         return self.routes[self.route].next_actions(obs)
@@ -84,6 +90,8 @@ class Practice(Program):
         if not self.over and self.harmed(self.session.desktop.observe()):
             self.handover = self.handover or {"unit": self.unit, "why": "has done harm"}
             return self.act(Reply(action=STUCK), begun, send)
+        if self.again and result and not self.handover and self.looks_the_same():
+            self.handover = {"unit": self.unit, "why": AGAIN}
         if self.handover:
             return self.act(self.answer(), begun, send)
         with ThreadPoolExecutor(1) as pool:
@@ -142,7 +150,7 @@ class Practice(Program):
             self.useless += 1
             self.idle = 0
             if self.useless > self.allowed or not self.harmless(action):
-                return "useless"
+                return AGAIN if self.repeats(action) else "useless"
             # Only what comes after the last of several useless actions in a row shows how to go on.
             for unit in range(self.unit if self.last is None else self.last, self.unit + 1):
                 self.note(unit, learn=False)
@@ -160,7 +168,11 @@ class Practice(Program):
         """The model has done nothing, although there was something to do."""
         self.idle += 1
         self.note(self.unit, learn=False)
-        return "does nothing" if self.idle == PATIENCE else None
+        return ("stops halfway" if self.begun else "never begins") if self.idle == PATIENCE else None
+
+    def repeats(self, action: Action) -> bool:
+        """Whether this is a click on the same place as the action before."""
+        return isinstance(action, Click) and self.clicked is not None and math.dist(pixels(action.point), self.clicked) <= SAME_PIXELS
 
     def harmless(self, action: Action) -> bool:
         """Whether this action can't change any data, whatever it does."""
@@ -214,7 +226,9 @@ class Practice(Program):
             self.pointer = pixels(action.end if isinstance(action, Drag) else action.point)
         self.before = None if isinstance(action, Hover) or self.obs is None else known(self.obs)
         self.went(action)
-        self.failed = self.last == self.unit
+        self.begun, self.failed = True, self.last == self.unit
+        self.again = self.failed and self.repeats(action)
+        self.clicked = pixels(action.point) if isinstance(action, Click) else None
 
     def note(self, unit: int, **more: Any) -> None:
         self.notes[unit] = self.notes.get(unit, {}) | more
