@@ -33,7 +33,7 @@ with Desktop(task.app) as desktop:
     desktop.reset()
 ```
 
-- `screen()` takes a new picture with the pointer in it, as rows x columns x 3 RGB bytes. It works while an action runs.
+- `screen()` takes a new picture, as rows x columns x 3 RGB bytes. It works while an action runs. The mouse pointer is not in it, unless the desktop was opened with `pointer=True`.
 - `desktop.app.size` is the width and the height of the screen in pixels: 1280 x 720 for our own applications, and 1920 x 1080 for the Ubuntu desktop.
 - `act(command)` waits for the result, which says that the input was delivered. `send(command)` returns at once with an action whose `wait()` gives the result.
 - `cancel()` stops every open action.
