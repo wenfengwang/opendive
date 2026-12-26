@@ -6,18 +6,18 @@ Runs tasks of [OSWorld](https://github.com/xlang-ai/OSWorld) in real application
 
 ## The tasks
 
-268 of OSWorld's 368 tasks can be used here, each in English and in Chinese. They are in two groups, whose results belong in separate tables. Programs of the first group may appear in training. Those of the second never do, so it shows what a model can do in a program it has not seen. `Task.unseen` says which group a task is in.
+268 of OSWorld's 368 tasks can be used here, each in English and in Chinese. They are in two groups, whose results belong in separate tables. Tasks of the second group need VS Code, GIMP, VLC or Thunderbird, which our own training desktops do not have. So we have recorded no sessions of our own in these programs, but a model has still seen them: they appear in about 2,000 of the 18,600 sessions in the latest training list, all of them public recordings of people at work. **So the second group does not show how a model does in a program that is new to it.** `Task.needs_test_desktop` says which group a task is in.
 
 | Application | Tasks | OSWorld's answer passes | Done with mouse and keyboard, it passes | To test with |
 | --- | --- | --- | --- | --- |
-| **May be in training** | | | | **173** |
+| **Our training desktops have these programs** | | | | **173** |
 | LibreOffice Calc | 47 | 44 | 3 | 47 |
 | LibreOffice Impress | 47 | 30 | 15 | 45 |
 | LibreOffice Writer | 23 | 17 | 5 | 21 |
 | Chromium | 45 | 3 | 11 | 14 |
 | Files, settings and the terminal | 24 | 5 | 16 | 21 |
 | Several of these | 66 | 16 | 9 | 25 |
-| **Never in training** | | | | **95** |
+| **Our training desktops do not have these** | | | | **95** |
 | VS Code | 23 | 6 | 12 | 18 |
 | GIMP | 26 | 11 | 14 | 25 |
 | VLC | 17 | 4 | 11 | 15 |

@@ -50,7 +50,7 @@ class FilesApp(App):
 class Ubuntu(App):
     """A whole desktop with real applications, none of them open. `folders` of this machine can be read in it, each at its second path.
 
-    With `for_training` it lacks VS Code, GIMP, VLC and Thunderbird, which a model must not see before it is tested.
+    With `for_training` it lacks VS Code, GIMP, VLC and Thunderbird. We only test with these and record no training sessions in them.
     """
 
     size = (1920, 1080)
