@@ -3,9 +3,11 @@
 A row holds {"id", "contents", "lang", "start": {query}, "changes": [{"op", "args", "route", "read"?}], "goal", "request", ...}.
 `contents` is the name of a folder from contents.py, which also has facts.json, the facts of the untouched applications.
 
-What the user says while the request is being carried out is in "lines": [{"kind", "text", "when": {"acts"}, "changes", "goal", "stays"?}].
-The line comes once so many actions have changed something on the page. `changes` and `goal` are everything the user still wants then,
-counted from the start. What is no longer wanted has to be put back, unless `stays` says that whatever is done of it may remain.
+What the user says while the request is being carried out is in "lines": [{"kind", "text", "when": {"acts", "done"}, "changes", "goal", "stays"?}].
+The line comes once so many actions have changed something on the page. By then the changes with the numbers in `done` held, if the
+reference did the task. `changes` and `goal` are everything the user still wants then, counted from the start. What is no longer wanted
+has to be put back, unless `stays` says that whatever is done of it may remain. In an exam "clear" is the beginning of the text, up to
+the word from which it is known that the old wish changes.
 """
 
 import json
@@ -29,6 +31,8 @@ from .world import World
 
 PAGE = "world/os.html"
 APPS = ("mail", "calendar", "chat", "shop", "sheet", "settings", "photos")
+# Without what the applications do by themselves: mail and messages that arrive, and advertising.
+QUIET = {"newmail": "", "chatin": "", "updnote": "99999", "popat": "9999"}
 
 Row = dict[str, Any]
 
@@ -57,17 +61,24 @@ def unasked(goal: Goal, start: Facts, now: Facts, spare: Goal) -> list[str]:
     return [k for k in changed(start, now) if k not in asked and k not in GROWING and not (k in may and left(may[k], now.get(k), start.get(k)))]
 
 
+def surplus(goal: Goal, start: Facts, now: Facts, spare: Goal) -> list[tuple[str, Any]]:
+    """The new entries that nobody asked for."""
+    out = []
+    for name in GROWING:
+        wanted, got, may = goal.get("add", {}).get(name, []), added(name, start, now), [*spare.get("add", {}).get(name, [])]
+        rest = pair(wanted, got)
+        for e in rest if rest is not None else [e for e in got if not any(same(x, e) for x in wanted)]:
+            known = next((x for x in may if same(x, e)), None)
+            may.remove(known) if known else out.append((name, e))
+    return out
+
+
 def wrong(goal: Goal, start: Facts, now: Facts, spare: Goal | None = None) -> list[str]:
     """Nothing is wrong if everything that was asked for has changed and nothing else has. What `spare` asks for may be done, half done or not done."""
     spare = spare or {}
     out = missing(goal, start, now)
     out += [f"{k} changed from {start.get(k)!r} to {now.get(k)!r}" for k in unasked(goal, start, now, spare)]
-    for name in GROWING:
-        may = [*spare.get("add", {}).get(name, [])]
-        for e in pair(goal.get("add", {}).get(name, []), added(name, start, now)) or []:
-            known = next((x for x in may if same(x, e)), None)
-            may.remove(known) if known else out.append(f"{name} has an entry nobody asked for: {e}")
-    return out
+    return out + [f"{name} has an entry nobody asked for: {e}" for name, e in surplus(goal, start, now, spare)]
 
 
 def then(row: Row, number: int) -> Row:
@@ -120,17 +131,19 @@ def ignored(row: Row, start: Facts) -> list[str]:
 
 
 def went_on(row: Row, number: int, start: Facts, seen: list[tuple[float, Facts]]) -> list[str]:
-    """What was still done for wishes that line `number` took back. `seen` has the facts with the seconds since the line ended, in order.
+    """What was still done for wishes that line `number` took back. `seen` has the facts in order, with the seconds since that was known.
 
-    One second is allowed, because an action may be under way when the line ends. A count or a slider may pass the old value on its way.
+    One second is allowed, because an action may be under way. A count or a slider may pass the old value on its way.
+    What is only shown on the screen does not count if the new wish leads through the same application.
     """
     old, new = then(row, number - 1), then(row, number)
-    kept = new["goal"].get("set", {})
+    kept, here = new["goal"].get("set", {}), {OPERATIONS[c["op"]].app for c in new["changes"]}
     passed = lambda v: isinstance(v, int) and not isinstance(v, bool) or isinstance(v, dict) and v["max"] - v["min"] > 1
-    gone = {k: v for k, v in old["goal"].get("set", {}).items() if kept.get(k) != v and not (k in kept and passed(v))}
+    gone = {k: v for k, v in old["goal"].get("set", {}).items() if kept.get(k) != v and not (k in kept and passed(v)) and not (".view." in k and k.split(".")[0] in here)}
     entries = [(name, e) for name, some in old["goal"].get("add", {}).items() for e in some if e not in new["goal"].get("add", {}).get(name, [])]
     typed = lambda changes: {norm(c["args"][k]) for c in changes if c["op"] != "setting" for k in ("title", "notes", "text", "value") if k in c["args"]}
-    wanted, words = typed(new["changes"]), typed(c for c in old["changes"] if c not in new["changes"])
+    # Putting back what was there at the start is no old wish, even while it is being typed and still begins like one.
+    wanted, words = typed(new["changes"]) | {norm(str(v)) for v in start.values()}, typed(c for c in old["changes"] if c not in new["changes"])
     out = []
     for (_, before), (seconds, now) in zip(seen, seen[1:]):
         if seconds <= 1:
