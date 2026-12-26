@@ -71,7 +71,7 @@ def units(log: eventlog.Episode, folder: Path, out: Path, codec: Codec, notes: M
             fields["result"] = to_result([Result(event["status"], event.get("code")) for event in ended])
         reply = codec.read_reply(codec.split(codec.tokenizer.encode(step["wrote"], add_special_tokens=False)))
         info = dict(notes.get(str(step["id"]), {}))
-        learn = info.pop("learn", True) and "slip" not in info
+        learn = info.pop("learn", True) and "slip" not in info and not info.get("detour")
         if commands := sent.get(step["id"]):
             times = {"sent": commands[0]["sent"], "started": commands[0].get("started"), "visible": commands[0].get("visible"), "ended": commands[-1].get("finished")}
             info = info | {name: round(event["t"] - zero, 3) for name, event in times.items() if event}
@@ -150,7 +150,7 @@ def convert(name: str, folder: Path, clips: Path, out: Path, codec: Codec, train
     with wave.open(str(out / "audio" / f"{name}.wav"), "wb") as file:
         file.setparams((1, 2, SAMPLE_RATE, 0, "NONE", ""))
         file.writeframes(sound.tobytes())
-    sources = [*(made["sources"] if made else ()), *(source for clip in spoken for source in clip["sources"])]
+    sources = [*(made["sources"] if made else ()), *row.get("sources", ()), *(source for clip in spoken for source in clip["sources"])]
     return Session(
         id=name, split="train" if made else "test", audio=f"audio/{name}.wav", units=tuple(stored),
         sources=(Source("OpenDive desktop applications", pages(), "MIT", row["task"]), *dict.fromkeys(Source(**source) for source in sources)),
