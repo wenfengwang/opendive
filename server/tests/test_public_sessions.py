@@ -213,6 +213,7 @@ def folder(tmp_path, monkeypatch, codec):
         image.save(out / "screens" / name.replace(".png", ".webp"), lossless=True)
         rows.append({"name": name, "size": image.size, "pixels": str(number), "test screen": 0.1})
     sessions.save_rows(out / "screens.jsonl", rows)
+    sessions.save_rows(tmp_path / "osworld_shown.jsonl", [{"image": row["name"].removesuffix(".png"), "words": ""} for row in rows])
     for name in [task["id"] + suffix for task in tasks for suffix in ("", "-zh")]:
         clip(speech / "clips" / f"{name}.wav", 1)
 
@@ -284,9 +285,37 @@ def test_a_task_that_shares_a_picture_with_the_exam_is_passed_over(folder):
     assert folder("train", apart=[path, exam])[1]["sessions"] == 0
 
 
+def test_a_task_is_left_out_if_osworld_is_on_a_screen_or_nobody_has_looked_for_it(folder, tmp_path):
+    looked = {row["image"]: row for row in sessions.listed(tmp_path / "osworld_shown.jsonl")}
+    looked["one-1"]["words"] = "OSWorld"
+    del looked["two-0"]
+    sessions.save_rows(tmp_path / "osworld_shown.jsonl", looked.values())
+    assert folder()[1] == {"chosen": 2, "left out: OSWorld is on a screen, or nobody has looked for it": 2}
+
+
 def test_a_task_that_looks_like_the_exam_is_passed_over(folder):
     exam, _ = folder("exam", count=1)
     assert folder("train", apart=[exam], alike=0.9)[1]["left out: the goal is in a list that has to stay apart"] == 1
+
+
+def test_an_empty_first_screen_may_be_in_the_exam_but_the_step_on_it_is_not_learned(folder, tmp_path):
+    exam, _ = folder("exam", count=1)
+    begins = next(read(exam)).sources[0].item
+    other = {"one": "two", "two": "one"}[begins]
+    rows = {row["name"]: row for row in sessions.listed(tmp_path / "out" / "screens.jsonl")}
+    sessions.save_rows(tmp_path / "empty.jsonl", [{"id": other}])
+
+    def train(shared, **limits):
+        same = {f"{other}-{number}.png": {"pixels": rows[f"{begins}-0.png"]["pixels"]} for number in shared}
+        sessions.save_rows(tmp_path / "out" / "screens.jsonl", [row | same.get(name, {}) for name, row in rows.items()])
+        return folder("train", apart=[exam], **limits)
+
+    assert train([0])[1]["sessions"] == train([0, 1], empty=tmp_path / "empty.jsonl")[1]["sessions"] == 0
+    path, counts = train([0], empty=tmp_path / "empty.jsonl")
+    made = next(read(path))
+    assert counts["sessions"] == counts["first screen not learned"] == 1 and "empty first screen" in made.info
+    learned = [unit.learn for unit in made.units if unit.reply.action]
+    assert not learned[0] and all(learned[1:]) and len(learned) > 1
 
 
 def test_similar_screens_are_found(tmp_path):
