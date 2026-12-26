@@ -928,7 +928,7 @@ def test_cookies_that_are_in_the_way_are_declined_on_a_real_desktop(tmp_path, co
     monkeypatch.undo()
     task = TASKS["shop_cookie_lamp_en"]
     clip = Clip(np.zeros(RATE, np.float32), ({"t": 0.2, "end": 0.8, "text": "Add"},))
-    row = record.record(task, tmp_path / "run", {task.utterance: clip}, codec, seed=1, quiet=True)
+    # The banner covers the button of the lamp there.
+    row = record.record(task, tmp_path / "run", {task.utterance: clip}, codec, seed=1, quiet=True, before=[("scroll", "shop.page", 4)])
     assert (row["done"], row["ended"], row["log"]) == (True, "finish", [])
-    targets = {note.get("target") for note in row["notes"].values()}
-    assert "shop.cookie_reject" in targets and "shop.cookie_accept" not in targets
+    assert [note["target"] for note in row["notes"].values()] == ["shop.cookie_reject", "shop.add_p_lamp_nimbus"]
