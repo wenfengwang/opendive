@@ -186,8 +186,9 @@ def batches(updates: Updates, first: int, workers: int) -> Iterator[list[dict[st
     from torch.utils.data import DataLoader
 
     steps = range(first, len(updates))
-    for parts in DataLoader(updates, batch_size=None, sampler=steps, num_workers=min(workers, len(steps)), pin_memory=True):
-        yield [{name: value.cuda(non_blocking=True) if torch.is_tensor(value) else value for name, value in part.items()} for part in parts]
+    # Without pin_memory. The driver would give that memory back when training ends, and hold up every program on the machine for a second or two.
+    for parts in DataLoader(updates, batch_size=None, sampler=steps, num_workers=min(workers, len(steps))):
+        yield [{name: value.cuda() if torch.is_tensor(value) else value for name, value in part.items()} for part in parts]
 
 
 def taken(parts: Sequence[dict[str, Any]]) -> set[int]:
@@ -361,7 +362,7 @@ def options(argv: Sequence[str] | None) -> argparse.Namespace:
     add("--seed", type=int, default=0, help="decides the first LoRA weights, the order and the dropout")
     add("--sessions", type=int, default=8, help="sessions in an update")
     add("--positions", type=int, default=7000,
-        help="positions that go through the model at once. A longer session goes alone, slower but with less memory for each position")
+        help="positions that go through the model at once. A longer session goes alone, and some layers are computed twice so that it fits")
     add("--rank", type=int, default=32)
     add("--alpha", type=float, default=64)
     add("--dropout", type=float, default=0.05)
