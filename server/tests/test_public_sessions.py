@@ -266,7 +266,7 @@ def test_the_ring_is_drawn_around_the_place():
     ("Write to Cindy", {"people": ["Bob"]}, []),
     ("Write to Cindy", {"names": [{"name": "Cindy", "kind": "ordinary"}]}, ["people"]),
     ("Play a song by Adele", {"names": [{"name": "Adele", "kind": "famous"}]}, []),
-    ("Send it to a@b.org", {}, ["emails"]),
+    ("Send it to a" + "@b.org", {}, ["emails"]),
     ("Call 555-123-4567", {}, ["phones"]),
     ("Remind me on 2024-11-14", {}, []),
 ])

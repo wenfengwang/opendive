@@ -1,4 +1,4 @@
-"""Asks an open vision model that runs on a vLLM server. thoughts.py and wording.py use it.
+"""Asks an open vision model that runs on a vLLM server. thoughts.py and personal.py use it.
 
 The sentences in our training data were written by Qwen/Qwen3.6-35B-A3B-FP8 at revision c653bba46dfa06e9658dcc0b0dc87fe4685f14a2:
 

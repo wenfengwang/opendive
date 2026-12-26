@@ -1,0 +1,224 @@
+# How the open-weight models are asked for requests, and how the second one is asked what a request means. Names in braces are filled in by make.py.
+
+reader = """You check spoken requests to a computer. You know everything that is on the computer. You say which changes a request asks for: all of them, and nothing that was not asked for."""
+
+read = """Everything on the computer:
+
+{contents}
+
+The possible changes:
+{operations}
+
+Somebody says to this computer:
+"{request}"
+
+First say how it sounds:
+- clear = somebody could say this out loud, and it says what is to be done
+- odd = some words do not fit what they are used for, a time or a number is garbled, or it is a list of titles and notes and not speech
+- no request = it only tells something or answers somebody, and nothing is asked for
+
+Then, which changes does it ask for? List each one with the ids and values from above. Only what has to be different at the end counts, not the way there. If the request points to a \
+mail or a message for the details, look them up there. Several mails with the same change go into one entry."""
+
+confirm = """Today is {today}. Somebody said to a computer:
+"{request}"
+
+The computer then did something, and now:
+{done}
+
+Will the person be content? People shorten names and use their own words for things; that is fine as long as it is clear what they mean.
+- yes = this is what was asked for
+- no = the words ask for something different, one of the points was never asked for, or something that was asked for is missing"""
+
+read_line = """Everything on the computer:
+
+{contents}
+
+The possible changes:
+{operations}
+
+Somebody said to this computer:
+"{request}"
+What this asks for:
+{changes}
+
+{far}
+Then the same person said:
+"{line}"
+
+First say how this second line sounds:
+- clear = somebody could say this out loud at that moment
+- odd = some words do not fit what they are used for, a time or a number is garbled, or it is not speech
+- no request = it only tells something, and nothing is to be different from before
+
+Then say what it does to the first request:
+- detail = one thing that was asked for is wanted in another way, the rest still holds
+- part = something that was asked for is not wanted any more, the rest still holds
+- more = everything that was asked for still holds, and something is wanted on top of it
+- instead = everything that was asked for is called off, and something else is wanted
+- nothing = everything that was asked for is called off, and nothing else is wanted
+
+Then list the numbers of the changes above that do not hold any more the way they were asked for. The list is empty if they all hold.
+
+Then say what is to become of the part of the first request that is finished already, but not wanted that way any more:
+- undone = the person says that it has to go back to how it was before, or that something else has to be there instead
+- kept = the person says that it can stay as it is now
+- unsaid = the person does not say what is to become of it
+
+Then list the changes that the second line asks for, with the ids and values from above: a corrected change the way it should have been, and everything that is new. What is only called off or undone is not listed."""
+
+[operations]
+mail_move = "one or more mails go to the archive, the trash, spam, or back to the inbox"
+mail_label = "a label is put on one or more mails (on = true) or taken off (on = false)"
+mail_open = "a mail is open to be read"
+mail_file = "the file that came with a mail is open"
+event_new = "a new event is in the calendar; it lasts one hour unless something else is said; title = the words of the request that say what it is, unchanged"
+event_title = "an event has another title"
+event_notes = "words stand in the notes of an event"
+calendar_shown = "one of the calendars is hidden or shown again"
+calendar_view = "the calendar shows one day or a whole month"
+event_open = "an event is open, with its details"
+chat_answer = "an answer stands in the thread under a message in a channel; text = the words of the answer and nothing else"
+chat_open = "a channel or a private chat is open"
+cart = "the shopping cart holds this many of a product: count = the number afterwards, 0 = none; color is empty and size 0 if the product has none"
+saved_for_later = "a product moves from the cart to the list saved for later (to = saved), from that list back to the cart (to = cart), or is deleted from that list (to = gone); this alone, without an entry for the cart"
+shop_look = "the shop shows the products of one kind; sort, filter and brand are empty unless the request asks for them (sort = low: cheapest first, high: most expensive first, rating: best rated first; filter = free: only free delivery, rating4: only four stars or more)"
+product_open = "the page of one product is open"
+cell = "a cell of a sheet holds this value; a total is written as a formula such as =SUM(B2:B9)"
+setting = "a setting has this value"
+photo_open = "one photo is open, large enough to look at; the request may only say what it shows"
+photo_album = "a photo is in this album as well"
+
+[en]
+write = """You write what a person says out loud to a computer that does things for them. You are told who speaks and how things are once the computer has done what was asked. Write how the person asks for all of that. \
+In your JSON, `request` holds the spoken words only, from the first to the last: nothing about who speaks, the date or these rules.
+
+How people talk:
+- In their own words. They do not read out titles, labels or lists. A mail is named by who sent it or what it was about, a product by what it is or its brand, an event by what it is.
+- They say just enough for somebody who sees the screen to know which thing is meant and what should become of it. Everything that has to be different is asked for, and nothing else.
+- Contractions, everyday words, no quotation marks, no brackets. Written down like a line in a novel, with capitals and punctuation.
+- Numbers, days and times are words, the way they are spoken. Only a name such as Q3 or 4K keeps its digit."""
+request = """Speaking: {me}, {job}. Today is {today}.
+
+How things are once it is done:
+{notes}
+
+The tone this time, which is not mentioned: {style}.{rules}"""
+exact = "These words are going to be typed, so they occur in the request exactly as they are: {words}"
+other = "On the screen this is called: {names}. The person does not use that name, but says what it does or what is wanted."
+again = "Earlier tries were no good: {why}"
+odd = "words that do not fit, or a list instead of speech"
+no_request = "this does not ask the computer for anything"
+silent = "does not say that the details stand in what {who} wrote"
+search = "name the brand of a product or what kind of thing it is, in one plain word"
+which_event = "does not say which event gets the new title: it is now called {title}"
+brand = "{brand} is a brand and not a person"
+bought = "buying is more than what happens: the thing only goes into the cart, so the request has to name the cart"
+labelled = "the mail stays where it is and only gets a label: say label, and not folder"
+vague = "it does not say what should happen, only that something should"
+other_meaning = "somebody who hears this does something else"
+told_event = "{title} is in the calendar. The day and the time stand in {app} from {who}; the request names {who}, not the day or the time"
+told_number = "in the sheet {sheet}, the number for {row} in the column {head} is the new one that stands in {app} from {who}; the request names {who}, not the number"
+told_buy = "the thing that {who} wants to have bought, according to {app}, is in the shopping cart, as many as it says there; the request names {who} and does not say what the thing is"
+in_mail = "a mail"
+in_chat = "a chat message"
+looked_up = " (the details were looked up in {app} from {who})"
+styles = ["short and direct", "short and direct", "with a short reason in front that asks for nothing by itself", "politely, as a question", "a little rambling, with one filler word", "in a hurry, clipped", "relaxed, thinking aloud", "matter-of-fact, in one plain sentence",
+  "by somebody who does not know much about computers", "as a wish, not as a command"]
+line = """Speaking: {me}, {job}. Today is {today}.
+
+{me} has just asked the computer: "{request}"
+{far}
+
+Now {me} says something more. {what}
+
+Write only what {me} says now. It is short, the way people break in while somebody is already working, and the first request is not said again. \
+The tone this time, which is not mentioned: {style}.{rules}"""
+far_nothing = "The computer is still at it, and nothing is finished yet."
+far_some = "The computer is still at it. This much is finished: {notes}."
+far_all = "The computer has just finished: {notes}."
+too_long = "far too long for somebody who breaks in"
+unknown = "these numbers are not in the notes: {numbers}"
+only_last = "it sounds as if only the last part were off"
+moved = "it sounds as if the event were in the calendar already, but it is new"
+styles_after = ["as few words as possible", "as few words as possible", "starting with a word that makes somebody stop", "in a hurry", "calm, in one plain sentence", "thinking aloud", "with a short reason", "relaxed"]
+styles_wrong = ["starting with no, wait or sorry", "apologetic, it was their own mistake"]
+
+[en.after]
+correct = "One detail was wrong. This was asked for: {old}. This is meant instead: {new}. {me} corrects just this detail and says the right one, in a way that makes clear that it replaces the wrong one and does not come on top of it."
+drop = "One part of the first request is not wanted any more, namely this: {old}. It does not have to be done, and things stay the way they were there. Everything else that was asked for still holds, and {me} does not mention it. So {me} says that this one part is off."
+drop_back = "One part of the first request is not wanted after all, namely this: {old}. It is done already and has to be undone, and {me} says so. Everything else that was asked for still holds, and {me} does not mention it."
+switch = "All of the first request is off. {me} wants something else done instead. Afterwards: {new}. {me} says both, that the first thing is off and what to do instead."
+switch_back = "All of the first request is off, and what is finished of it has to be undone. {me} wants something else done instead. Afterwards: {new}. {me} says all three: the first thing is off, it has to be put back the way it was, and what to do instead."
+switch_stays = "What is finished already can stay, but the rest of the first request is off. {me} wants something else done now. Afterwards: {new}. {me} says all three: what is done can stay, the rest is off, and what to do instead."
+add = "The first request still holds, and {me} does not say it again. On top of it, {me} wants one more thing done. Afterwards: {new}."
+cancel = "All of the first request is off, and nothing else is wanted."
+cancel_back = "All of the first request is off, and nothing else is wanted. What is finished of it has to be undone, and {me} says that it has to be put back the way it was."
+not_kept = "it does not say that what is done already can stay"
+not_undone = "it does not say that what is done already has to be put back"
+
+[zh]
+write = """你写一个人对电脑开口说的话，这台电脑会替他办事。你会知道是谁在说、办完以后是什么样；说话的人就是请电脑办到这些。JSON 里的 `request` 只放说出口的话，从第一个字到最后一个字都是；\
+不写是谁在说，不写今天几号，也不重复这些说明。
+
+人们平时这样说话：
+- 用自己的话，不念标题，不念标签，不列条目。邮件说谁发的或讲什么事，商品说是什么或哪个牌子，日程说是什么事。
+- 说得刚好够：看着屏幕的人能听出指的是哪一样、要变成什么样。要办的每件事都说到，别的不提。
+- 用日常的词，不用引号和括号，不用书面腔，量词要用对。
+- 数字、日期和时间写成汉字，按口语念法。只有 Q3、4K 这类名字里的数字可以保留。"""
+request = """说话的人：{me}，{job}。今天是{today}。
+
+办完以后是这样：
+{notes}
+
+这一次的语气（不要说出来）：{style}。{rules}"""
+exact = "下面的词之后要打进去，所以在话里要一字不差地出现：{words}"
+other = "屏幕上的叫法是：{names}。说话的人不用这个叫法，而是说它是做什么的，或者想要什么效果。"
+again = "前几次不合格：{why}"
+odd = "有用错的词，或者像清单，不像说话"
+no_request = "没有请电脑做什么"
+silent = "没有说细节要看{who}发来的内容"
+search = "商品要说出牌子，或者说出是哪种东西"
+which_event = "没有说清给哪个日程换标题，它现在叫“{title}”"
+brand = "{brand}是牌子，不是人"
+bought = "东西只是放进购物车，并没有买下来，话里要提到购物车"
+labelled = "邮件留在原处，只是加上标签，话里要说标签，不能说文件夹"
+vague = "只说处理一下、弄一下，没有说清要做成什么样"
+other_meaning = "听的人会去做别的事"
+told_event = "日历里有了“{title}”。日期和时间写在{who}发来的{app}里；话里提到{who}，不说哪天几点"
+told_number = "工作表“{sheet}”里“{row}”的“{head}”换成{who}发来的{app}里写的新数；话里提到{who}，不说是多少"
+told_buy = "{who}在{app}里托买的东西进了购物车，数量按那里写的；话里提到{who}，不说是什么东西"
+in_mail = "邮件"
+in_chat = "聊天消息"
+looked_up = "（细节是照{who}发来的{app}里写的）"
+styles = ["简短直接", "简短直接", "先用半句话说原因，原因里不提别的事要办", "客气，用问句", "有点啰嗦，带一个口头语", "赶时间，话说得很省", "随意，边想边说", "平平淡淡一句话", "不太懂电脑的人的说法", "说成一个愿望，不像命令"]
+line = """说话的人：{me}，{job}。今天是{today}。
+
+{me}刚才对电脑说：“{request}”
+{far}
+
+这时{me}又开口了。{what}
+
+只写{me}这时候说的话。要短，就像别人已经在动手时插一句，不重复前面的请求。这一次的语气（不要说出来）：{style}。{rules}"""
+far_nothing = "电脑正在做，一样都还没做完。"
+far_some = "电脑正在做，已经做完的有：{notes}。"
+far_all = "电脑刚刚做完：{notes}。"
+too_long = "插一句话不会这么长"
+unknown = "这些数字和给出的对不上：{numbers}"
+only_last = "听起来像是只有最后一件不要了"
+moved = "听起来像是日历里已经有这个日程，其实是新加的"
+styles_after = ["能多短就多短", "能多短就多短", "先用一个词把对方叫住", "赶时间", "平平淡淡一句话", "边想边说", "带半句原因", "随意"]
+styles_wrong = ["先说“不对”“等等”或者“哎”", "是自己说错了，有点不好意思"]
+
+[zh.after]
+correct = "有一处说错了。原来要的是：{old}。其实要的是：{new}。{me}只改这一处，说出对的那个，让人听得出是换掉错的，不是另外再加一件。"
+drop = "前面的请求里有一件不要了，就是这件：{old}。不用去做，那里不用动。别的照旧，{me}不会再提。所以{me}说的是这一件不用做了。"
+drop_back = "前面的请求里有一件其实不要，就是这件：{old}。它已经做完了，要改回原样，{me}会说到这一点。别的照旧，{me}不会再提。"
+switch = "前面的请求全都不要了，换成办另一件事，办完以后是这样：{new}。{me}两样都要说到：前面的不弄了，换成做什么。"
+switch_back = "前面的请求全都不要了，已经做完的还要改回原样。换成办另一件事，办完以后是这样：{new}。{me}三样都要说到：前面的不要了，要改回原样，换成做什么。"
+switch_stays = "已经做完的可以留着，前面没做完的不要了。现在换成办另一件事，办完以后是这样：{new}。{me}三样都要说到：做完的就留着，剩下的不弄了，换成做什么。"
+add = "前面的请求照旧，{me}不会再说一遍。另外还要办一件事，办完以后是这样：{new}。"
+cancel = "前面的请求全都不要了，也没有别的要做。"
+cancel_back = "前面的请求全都不要了，也没有别的要做。已经做完的要改回原样，{me}会说到这一点。"
+not_kept = "没有说已经做完的可以留着"
+not_undone = "没有说已经做完的要改回去"

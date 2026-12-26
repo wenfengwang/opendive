@@ -7,6 +7,7 @@ import subprocess
 import sys
 import time
 import traceback
+from collections import defaultdict
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from fcntl import LOCK_EX, LOCK_NB, flock
@@ -16,7 +17,7 @@ from typing import Any
 
 import numpy as np
 
-from .ask import CONDITIONS, seed_for
+from .ask import CONDITIONS, OSWORLD, seed_for
 
 FIRST_BATCH = Path(__file__).with_name("first_batch.tsv")
 LINKS = "{links}"
@@ -31,6 +32,18 @@ def reference() -> dict[str, int]:
 
 def most_actions(name: str) -> int:
     return min(max(3 * reference().get(name, 4), 6), 24)
+
+
+def chosen(args: argparse.Namespace) -> dict[str, tuple[Any, Any]]:
+    """The tasks to do, in this order, each with the limits of a run."""
+    from .episodes import OSWORLD_LIMITS, Limits
+
+    if args.osworld:
+        from osworld.tasks import Copies, load
+
+        tasks = load(Copies(*(path.resolve() for path in args.osworld)))
+        return {name: (tasks[name], OSWORLD_LIMITS) for name in args.task or tasks}
+    return {name: (known_tasks()[name], Limits(most_actions(name))) for name in args.task or reference()}
 
 
 @cache
@@ -111,32 +124,34 @@ def tasks(args: argparse.Namespace) -> None:
 
     if len({CONDITIONS[name].trained for name in args.condition}) > 1:
         raise SystemExit("a trained model answers in its own form, so it needs a run of its own")
+    if args.osworld and not CONDITIONS[args.condition[0]].trained:
+        raise SystemExit("only trained models can do OSWorld's tasks here")
     asked: Any = Remote(args.socket) if CONDITIONS[args.condition[0]].trained else Model(args.socket)
     agent, end = args.agent or getattr(asked, "name", "MiniCPM-o 4.5"), time.monotonic() + 60 * args.minutes
-    for name in args.task or reference():
+    for name, (task, limits) in chosen(args).items():
         for condition in args.condition:
             if time.monotonic() > end:
                 print("out of time", flush=True)
                 return
-            folder, task, c = args.out / f"{name}-{condition}", known_tasks()[name], CONDITIONS[condition]
+            folder, c = args.out / f"{name}-{condition}", CONDITIONS[condition]
             with claimed(folder) as mine:
                 if not mine:
                     continue
                 clips = spoken(args.clips, said_in(task)) if c.sound else {}
                 try:
                     if c.trained:
-                        row = trained(task, most_actions(name), asked, clips, folder, agent)
+                        row = trained(task, limits, asked, clips, folder, agent, args.pointer)
                     elif c.live:
-                        row = in_real_time(task, most_actions(name), asked.ask, clips, folder, agent)
+                        row = in_real_time(task, limits, asked.ask, clips, folder, agent, args.pointer)
                     else:
                         request = clips[task.utterance].sound if c.sound else task.utterance
-                        row = one_at_a_time(task, most_actions(name), condition, asked.ask, request, folder, agent)
+                        row = one_at_a_time(task, limits.actions, condition, asked.ask, request, folder, agent, args.pointer)
                 except ModelFailed:
                     raise
                 except Exception:
                     (folder / "crash.txt").write_text(traceback.format_exc(), encoding="utf-8")
                     row = {"success": False, "stop": "crash", "actions": 0, "answers": 0}
-                row = {"task": name, "condition": condition, "agent": agent, **row}
+                row = {"task": name, "condition": condition, "agent": agent, **({"suite": OSWORLD} if args.osworld else {}), **row}
                 (folder / "result.json").write_text(json.dumps(row, ensure_ascii=False) + "\n", encoding="utf-8")
                 print(json.dumps(row, ensure_ascii=False), flush=True)
 
@@ -154,6 +169,8 @@ def attempt(args: argparse.Namespace) -> bool:
     options = ["--clips", str(args.clips)] if args.clips else []
     options += [word for name in args.condition or ("live-trained",) for word in ("--condition", name)]
     options += [word for name in args.task or () for word in ("--task", name)]
+    options += ["--osworld", *map(str, args.osworld)] if args.osworld else []
+    options += ["--pointer"] if args.pointer else []
     sockets, sessions = [links / f"{os.getpid()}-{n}" for n in range(args.sessions)], []
     try:
         for socket in sockets:
@@ -188,19 +205,25 @@ def show(folders: Sequence[Path]) -> None:
 
     if len({folder.name for folder in folders}) < len(folders):
         raise SystemExit("the folders need different names, because the names are the columns of the table")
-    setups = {}
+    suites = defaultdict(dict)
     for folder in folders:
         runs = load(folder, reference(), known_tasks())
         conditions = [name for name in CONDITIONS if any(run["condition"] == name for run in runs)]
         for name in conditions:
             title = [folder.name] * (len(folders) > 1 or len(conditions) == 1) + [name] * (len(conditions) > 1)
-            setups[", ".join(title)] = [run for run in runs if run["condition"] == name]
-    print(report(setups) if setups else "no finished runs")
+            for run in runs:
+                if run["condition"] == name:
+                    suites[run["suite"]].setdefault(", ".join(title), []).append(run)
+    print("\n\n".join(report(suites[suite], suite) for suite in sorted(suites)) or "no finished runs")
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(prog="realtime_cost", description="How much ability a model loses when it works in real time.")
     parts = parser.add_subparsers(required=True)
+
+    desktops = argparse.ArgumentParser(add_help=False)
+    desktops.add_argument("--pointer", action="store_true", help="show the mouse pointer in the screens")
+    desktops.add_argument("--osworld", type=Path, nargs=2, metavar=("CODE", "FILES"), help="the tasks of OSWorld instead of ours, from these copies (tools/osworld/README.md)")
 
     p = parts.add_parser("lines", help="print the requests for python -m voices.speak, each with another person")
     p.add_argument("--task", action="append")
@@ -213,21 +236,21 @@ def main() -> None:
     p.add_argument("--checkpoint", type=Path, help="what training exported")
     p.set_defaults(run=model)
 
-    p = parts.add_parser("tasks", help="open the socket file, wait for the model and run whole tasks on a desktop. live-trained waits for python -m native_eval model")
+    p = parts.add_parser("tasks", parents=[desktops], help="open the socket file, wait for the model and run whole tasks on a desktop. live-trained waits for python -m native_eval model")
     p.add_argument("socket")
     p.add_argument("out", type=Path)
     p.add_argument("--condition", action="append", choices=CONDITIONS, required=True)
     p.add_argument("--clips", type=Path, help="what python -m voices.speak wrote")
-    p.add_argument("--task", action="append", help="instead of the first batch")
+    p.add_argument("--task", action="append", help="only these tasks")
     p.add_argument("--agent", help="the name of the model in the logs")
     p.add_argument("--minutes", type=float, default=1e9, help="start no new run after this time")
     p.set_defaults(run=tasks)
 
-    p = parts.add_parser("run", help="do all of this with one model: its desktops, the model itself, and the table")
+    p = parts.add_parser("run", parents=[desktops], help="do all of this with one model: its desktops, the model itself, and the table")
     p.add_argument("out", type=Path)
     p.add_argument("--clips", type=Path, help="what python -m voices.speak wrote")
     p.add_argument("--condition", action="append", choices=CONDITIONS, help="live-trained if there is none")
-    p.add_argument("--task", action="append", help="instead of the first batch")
+    p.add_argument("--task", action="append", help="only these tasks")
     p.add_argument("--sessions", type=int, default=1, help="how many desktops the model works on at once")
     p.add_argument("model", nargs="+", help=f"after --, the command that starts the model. {LINKS} stands for the socket files, one for each session")
     p.set_defaults(run=run)

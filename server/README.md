@@ -63,6 +63,40 @@ python tools/duplex_bench.py MODEL_DIR VIDEO out.jsonl                          
 
 [`tools/osworld/`](tools/osworld/README.md) runs tasks of OSWorld in real applications on an Ubuntu desktop of the same kind. It is for testing only.
 
+### Making training tasks
+
+`tools/task_maker/` makes tasks for the web desktop to train on, because our own practice and test tasks must stay out of training. Each task has contents of its own, a spoken request, a check of the whole state and a reference that has been carried out. Programs choose what has to change, check it and do it. Two open-weight models write the texts, because no training data may come from a closed model.
+
+```sh
+# Sets of contents: a person with mail, chats, a calendar, a shop, a table and settings.
+python -m task_maker contents 48 worlds --lang en --writer WRITER.sock --reader READER.sock
+# Changes and their requests.
+python -m task_maker tasks worlds made.jsonl --each 25 --writer WRITER.sock --reader READER.sock
+# The reference of every task, each on an isolated desktop.
+python -m task_maker play made.jsonl worlds played.jsonl --at-once 24
+# One list of the tasks that worked. The sets after --exam are kept out of training.
+python -m task_maker keep made.jsonl tasks.jsonl --played played.jsonl --exam en003 zh007
+# Tasks in which the user changes their mind half-way. They are played and kept like the others.
+python -m task_maker turns tasks.jsonl worlds turns.jsonl --played played.jsonl --writer WRITER.sock --reader READER.sock
+```
+
+- The sockets belong to OpenAI-compatible servers for the two models in [`model.py`](tools/task_maker/model.py), such as vLLM with `--uds writer.sock --served-model-name writer`. Each is served under the name of its socket file.
+- `--app photos` makes tasks that all change something in the photos, which are only for training: a photo opens with a double click, and it goes into an album by dragging.
+- A request is kept only if the second model names exactly the same changes when it sees nothing but the contents and the request. Otherwise the request is written again, and dropped after four tries.
+- No task asks for a kind of change that our practice or test tasks have. [`kinds.py`](tools/task_maker/kinds.py) compares them.
+- `task_maker.tasks.build(row, Path("worlds"))` turns a row of the list into a task like any other. It fails if anything else has changed as well.
+- The reference can take over at any point, also after stray clicks or when a field has lost the focus. It closes what was opened by accident and makes undone changes again.
+- A row also says how many steps the reference takes, which applications and kinds of changes it needs, whether it is for `training` or `exam`, and which models wrote it.
+- Nothing arrives by itself unless whoever runs the task adds it to the query: `newmail=a01@12` lets the mail `a01` come in 12 seconds after the request. The contents hold such mails and messages.
+
+With `turns` the user speaks again while the request is being carried out, or right after it. They correct a detail, drop one part, want something else instead, add something, or call everything off.
+
+- The line comes after a random number of actions that had an effect, from none at all to the last one. A program works out what is still wanted then.
+- `then(row, 1)` in [`tasks.py`](tools/task_maker/tasks.py) is the task from the end of the line on, for `build` like any other. What nobody wants any more has to be put back, unless the user has said that it can stay.
+- `went_on` finds everything that was still done for the old wish later than one second after the line. `ignored` finds tasks that a model could pass without hearing the line; those are dropped.
+- The second model hears both sentences and has to end up with the same changes. If something is done already and the whole request is called off, the line has to say what becomes of it.
+- Left out are the combinations of a page, an interruption and a new wish that our own tests with interruptions have, and lines that would have to take back what our practice and test tasks are about, such as deleting a saved event.
+
 ### Tasks for a trained model
 
 `tools/native_eval/` lets a model that [training](../docs/training.md) has exported do these tasks. The model hears the user and sees the screen second by second. What it writes goes to the desktop at once, and a task counts as done if the application's own state says so at the end.
@@ -106,6 +140,8 @@ python -m realtime_cost score runs/base runs/trained
 - `--sessions` is the number of desktops at once. The model gets one socket file for each, so more than one needs a model process that can serve several.
 - `tasks` and `model` are the two halves of `run`, to start them in two places.
 - `--task` runs other tasks than the first batch, among them those of [`process_scoring`](tools/process_scoring/README.md), in which the user goes on talking while the model works. The table leaves them out.
+- `--osworld CODE FILES` gives a trained model the tasks of [OSWorld](tools/osworld/README.md) instead, from these two copies. A run may take 360 seconds and 100 actions, the budget of [DuplexOne](https://arxiv.org/abs/2612.40869), and it is over after 30 seconds without an action. OSWorld's own code gives each run a score from 0 to 1, and only 1 counts as done. These runs get a table of their own. **Nothing from them may be used for training.**
+- The screens leave out the mouse pointer. In many recordings that models learn from, it already rests on the next target, and then they click wherever they see it. `--pointer` shows it. The first line of each log says which it was, and only runs with the same setting can be compared.
 - Compare live runs only if the model kept up. The table counts the runs in which an answer came more than a second late. To avoid that, the model needs a GPU and CPU cores that nothing else uses.
 - The last state in each log decides, also after a limit, and `score` judges it with the checks as they are now. So a run from before a check was changed can still be compared. A crash counts as not done.
 - The scores come with 95% intervals. Each failed run is in one of the rows that begin with `Fails`: the place where it first left the right way.
@@ -117,13 +153,14 @@ python -m realtime_cost score runs/base runs/trained
 `tools/desktop_sessions/` turns tasks on these desktops into [sessions](../docs/design/session-file.md), the format that training uses. Everything in them is at the time at which it really happened. The reference solution of the task takes the place of the model and works at its pace. It acts once the user has finished, then each time the screen shows the outcome, and it ends the task when the screen shows that it is done.
 
 ```sh
-python -m desktop_sessions record tasks.txt RUNS --clips CLIPS --tokenizer "$MODEL_DIR/tokenizer.json" --at-once 20
-python -m desktop_sessions convert RUNS SESSIONS first --clips CLIPS --tokenizer "$MODEL_DIR/tokenizer.json" --at-once 20
+python -m desktop_sessions record tasks.jsonl RUNS --worlds worlds --clips CLIPS --tokenizer "$MODEL_DIR/tokenizer.json" --at-once 20
+python -m desktop_sessions convert RUNS SESSIONS first --training tasks.jsonl --clips CLIPS --tokenizer "$MODEL_DIR/tokenizer.json" --at-once 20
 python -m sd_server.native.session_file SESSIONS/first.jsonl --tokenizer "$MODEL_DIR/tokenizer.json"
 ```
 
-- `tasks.txt` names tasks on the web desktop. `convert` keeps a run only if the application's own state says that the task is done.
-- **Only the tasks in the list that `convert --training` gets become training sessions.** All others get `"split": "test"`. A closed model wrote the tasks of `closed_loop`, and they are there to measure ours.
+- `tasks.jsonl` and `worlds` come from `task_maker`. `convert` keeps a run only if the application's own state says that the task is done and that nothing else has changed at any time, even if it was put back.
+- **Only the tasks in the list that `convert --training` gets become training sessions.** All others get `"split": "test"`. `record` also takes a text file with names of `closed_loop` tasks, but a closed model wrote those, and they are there to measure ours.
+- `--round 2` records the same tasks and voices once more, from another first screen and with other loads, messages and slips. A session's `info` has the `task` and the `round`. All sessions of a task have to stay in the same split.
 - The sessions also show when to do nothing: before the request, while a page loads, when a message or a pop-up comes, and for some seconds after the end. Some loads take one to nine seconds longer.
 - In up to one of ten sessions (`--slips`) a click misses its target or is ignored, and the next one puts it right. The click that misses has `"learn": false`.
 - `convert` also takes what `native_eval run` wrote. `agent` in a session's `info` says who did the task.
