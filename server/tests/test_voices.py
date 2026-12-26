@@ -503,6 +503,10 @@ def test_keyword_check_accepts_homophones_and_rejects_misreadings():
         ("zh", "二百五", "250"),
         ("zh", "十点三十", "10:30"),
         ("zh", "停，别再加了。", "停,别在家了。"),
+        ("zh", "放到第八行", "放到第巴行"),
+        ("zh", "字号改成四十", "字号改成四时。"),
+        ("zh", "从 B 三到 D 九", "从B3-D9。"),
+        ("en", "from B three to D nine", "From B3-D9."),
     ],
 )
 def test_the_way_a_recognizer_writes_what_was_said_is_no_fault(lang, text, heard):
