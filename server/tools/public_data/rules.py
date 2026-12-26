@@ -11,7 +11,7 @@ from pathlib import Path
 
 from sd_server.native.format import KEYS
 
-from public_data import recorder, scrolled
+from public_data import entered, recorder, scrolled
 from public_data.actions import joined, key_name, points, press
 from public_data.tasks import load
 
@@ -50,13 +50,16 @@ def kept(source: str, root: Path, judged: bool = False):
                 yield task, procua_steps(task)
         return
     left_out = {name for name, reason in left_out_ids().items() if not (judged and reason == JUDGED)}
-    doubtful, scrolls, windows = shift_lost(load(root)), scrolled.read(root), recorder.read(root)
+    doubtful, scrolls, windows, enters = shift_lost(load(root)), scrolled.read(root), recorder.read(root), entered.read(root)
     vocabulary = {word for task in load(root) for word in words(task["goal"])}
     for task in load(root):
         if not task["repeat"] and task["id"] not in left_out:
             covered = [windows.get(Path(step["image"]).stem) == "large" for step in task["steps"]]
             steps = [
-                step | {"actions": step["actions"] and joined(step["actions"]), "scrolled": scrolls.get((task["id"], number)), "covered": any(covered[number : number + 2])}
+                step | {
+                    "actions": step["actions"] and joined(step["actions"]), "covered": any(covered[number : number + 2]),
+                    "scrolled": scrolls.get((task["id"], number)), "entered": enters.get((task["id"], number)),
+                }
                 for number, step in enumerate(task["steps"])
             ]
             wrong = dict.fromkeys(taken_back(steps, task["system"]), "text that is wiped out at once") | dict.fromkeys(corrected(steps, task["goal"]), "text with a mistake that is corrected next")
@@ -153,8 +156,10 @@ def agentnet_step(step: dict, task: dict, doubtful: set, vocabulary: set[str]) -
         return "unknown key"
     if any(chinese_input(action["text"], task["goal"], vocabulary) for action in actions if action["kind"] == "type"):
         return "letters typed into a Chinese input method"
-    if system != "Ubuntu" and actions[0]["kind"] == "type" and (reason := mistyped(actions[0]["text"], len(actions) > 1, task, vocabulary)):
-        return reason
+    if system != "Ubuntu" and actions[0]["kind"] == "type":
+        unsure = len(actions) > 1 or entered.asked(actions, system) and step.get("entered") != "effect"
+        if reason := mistyped(actions[0]["text"], unsure, task, vocabulary):
+            return reason
     if any(action["kind"] == "scroll" for action in actions) and (reason := scroll(step, system)):
         return reason
     return SEVERAL if several(actions) else None
@@ -272,8 +277,8 @@ def chinese_input(text: str, goal: str, vocabulary: set[str]) -> bool:
     )
 
 
-def mistyped(text: str, more: bool, task: dict, vocabulary: set[str]) -> str | None:
-    """What the recorder for Windows and macOS often gets wrong in a text. `more` says that the step goes on behind it.
+def mistyped(text: str, unsure: bool, task: dict, vocabulary: set[str]) -> str | None:
+    """What the recorder for Windows and macOS often gets wrong in a text. `unsure` says that nothing shows whether an Enter behind it did anything.
 
     It writes the names of some keys into the text, it can have capital and small letters the wrong way round while Caps Lock is on, and it
     logs shortcuts as single letters. With an input method for Chinese, Enter often only confirms the letters.
@@ -285,4 +290,4 @@ def mistyped(text: str, more: bool, task: dict, vocabulary: set[str]) -> str | N
         return "text in the wrong case"
     if (len(letters) == 1 or len(letters) == 2 and letters.isupper()) and entered == letters and not re.search(rf"\b{letters}\b", task["goal"]):
         return "a letter that the goal does not have"
-    return "Enter that may only confirm the letters" if text.endswith("\n\n") or more and text.endswith("\n") else None
+    return "Enter that may only confirm the letters" if text.endswith("\n\n") or unsure and text.endswith("\n") else None

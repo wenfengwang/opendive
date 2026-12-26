@@ -7,7 +7,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from sd_server.native.format import Codec
 
-from public_data import boxes, cards, counts, overlap, personal, procua, recorder, sample, scaled, score, scrolled, sessions, tasks, thoughts, wording
+from public_data import boxes, cards, counts, entered, overlap, personal, procua, recorder, sample, scaled, score, scrolled, sessions, tasks, thoughts, wording
 from public_data.remote import pull, save
 from public_data.sources import ARCHIVES
 
@@ -58,6 +58,10 @@ def main() -> None:
     window.add_argument("folder", type=Path, help="the folder with the pictures")
     window.add_argument("chosen", type=Path, nargs="*", help="lists of the tasks of which every screen is looked at, and not only the last one")
     window.add_argument("--jobs", type=int, default=64, help="questions at the same time")
+    enter = commands.add_parser("entered", help="find out whether the Enter behind a typed text did anything")
+    enter.add_argument("root", type=Path)
+    enter.add_argument("folder", type=Path, help="the folder with the pictures")
+    enter.add_argument("--jobs", type=int, default=64, help="questions at the same time")
     kept = commands.add_parser("counts", help="count what is used and list what is left out")
     kept.add_argument("source", choices=("procua", "agentnet", "osatlas"))
     kept.add_argument("root", type=Path)
@@ -110,7 +114,7 @@ def main() -> None:
     worded.add_argument("out", type=Path, help="the requests, for voices.casual")
     worded.add_argument("--reader", required=True, help="the vLLM server with the second model")
     worded.add_argument("--jobs", type=int, default=24, help="tasks at the same time")
-    for part in (window, private, thought, worded):
+    for part in (window, enter, private, thought, worded):
         part.add_argument("--url", required=True, help="the vLLM server that open_model.py describes")
         part.add_argument("--priority", type=int, default=0, help="the server answers questions with a lower number first")
     for part in (made, thought):
@@ -146,6 +150,8 @@ def main() -> None:
         scrolled.write(args.root, args.folder, args.jobs)
     elif args.command == "recorder":
         recorder.write(args.root, args.folder, args.chosen, args.url, args.priority, args.jobs)
+    elif args.command == "entered":
+        entered.write(args.root, args.folder, args.url, args.priority, args.jobs)
     elif args.command == "counts":
         counts.write(args.source, args.root)
     elif args.command == "requests":

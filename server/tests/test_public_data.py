@@ -8,7 +8,7 @@ import zipfile
 import pytest
 from PIL import Image
 
-from public_data import boxes, counts, overlap, recorder, remote, rules, sample, scaled, score, scrolled, tasks
+from public_data import boxes, counts, entered, overlap, recorder, remote, rules, sample, scaled, score, scrolled, tasks
 from public_data.actions import Unreadable, joined, key_name, label, read_actions
 
 
@@ -131,7 +131,7 @@ def test_judged_tasks_are_not_used_for_training(tmp_path, monkeypatch):
     monkeypatch.setattr(rules, "LISTS", tmp_path)
     monkeypatch.setattr(rules, "load", lambda root: iter([recorded(name, [step(click())]) for name in "abc"]))
     (tmp_path / "agentnet_verdicts.jsonl").write_text('{"n": 1, "task": "a"}\n')
-    for name in ("scrolled", "recorder"):
+    for name in ("scrolled", "recorder", "entered"):
         (tmp_path / f"{name}.jsonl").touch()
     (tmp_path / "procua_verdicts.jsonl").write_text('{"n": 1, "task": "c"}\n')
     assert rules.judged_ids() == {"a"}
@@ -169,7 +169,8 @@ def test_agentnet_steps_that_are_not_learned():
     ("V", "a letter that the goal does not have", "a letter that the goal does not have"),
     ("x", None, None),
     ("google.com\n\n", "Enter that may only confirm the letters", "Enter that may only confirm the letters"),
-    ("google.com\n", None, None),
+    ("google.com\n", "Enter that may only confirm the letters", "Enter that may only confirm the letters"),
+    ("2024\n", None, None),
     ("jiage ", None, None),
     ("ganjue", "letters typed into a Chinese input method", "letters typed into a Chinese input method"),
 ])
@@ -216,7 +217,7 @@ def test_text_that_is_wiped_out_at_once_is_not_learned(tmp_path, monkeypatch):
     monkeypatch.setattr(rules, "LISTS", tmp_path)
     monkeypatch.setattr(rules, "load", lambda root: iter([recorded(steps=[step(action) for action in (click(), wrong, wipe, right)])]))
     (tmp_path / "agentnet_left_out.tsv").write_text("id\treason\tscore\n")
-    for name in ("scrolled", "recorder"):
+    for name in ("scrolled", "recorder", "entered"):
         (tmp_path / f"{name}.jsonl").touch()
     assert [reasons for _, reasons in rules.kept("agentnet", tmp_path)] == [[None, "text that is wiped out at once", None, None]]
 
@@ -233,7 +234,7 @@ def test_mistakes_that_are_corrected_next_are_not_learned(tmp_path, monkeypatch)
     monkeypatch.setattr(rules, "LISTS", tmp_path)
     monkeypatch.setattr(rules, "load", lambda root: iter([recorded(goal="Type of", steps=[step(action) for action in (typing("oz"), part, typing("f"))])]))
     (tmp_path / "agentnet_left_out.tsv").write_text("id\treason\tscore\n")
-    for name in ("scrolled", "recorder"):
+    for name in ("scrolled", "recorder", "entered"):
         (tmp_path / f"{name}.jsonl").touch()
     assert [reasons for _, reasons in rules.kept("agentnet", tmp_path)] == [["text with a mistake that is corrected next", None, None]]
 
@@ -253,9 +254,38 @@ def test_steps_next_to_the_window_of_the_recorder_are_not_learned(tmp_path, monk
     assert len((tmp_path / "recorder.jsonl").read_text().splitlines()) == len(recorder.read(tmp_path)) == 6
     monkeypatch.setattr(rules, "LISTS", tmp_path)
     (tmp_path / "agentnet_left_out.tsv").write_text("id\treason\tscore\nb\t\t\nc\t\t\n")
-    (tmp_path / "scrolled.jsonl").touch()
+    for name in ("scrolled", "entered"):
+        (tmp_path / f"{name}.jsonl").touch()
     beside = "window of the recorder before or after it"
     assert [reasons for _, reasons in rules.kept("agentnet", tmp_path)] == [[None, beside, beside, None, None]]
+
+
+def test_an_enter_is_only_learned_if_the_screen_shows_that_it_did_something(tmp_path, monkeypatch):
+    assert not any(entered.asked(actions, "Windows") for actions in ([typing("total")], [typing("2024\n")], [typing("total\n"), click()], [click()]))
+    assert not entered.asked([typing("total\n")], "Ubuntu") and entered.asked([typing("total\n")], "Darwin")
+    (tmp_path / "screens").mkdir()
+    for number in range(4):
+        Image.new("RGB", (64, 36), (number, 0, 0)).save(tmp_path / "screens" / f"{number}.webp", lossless=True)
+    texts = ([typing("first\n")], [typing("second"), keys("enter")], [typing("third")], [typing("fourth\n")], [typing("fifth\n")])
+    steps = [step(*actions, image=f"{number}.png") for number, actions in enumerate(texts)]
+    for module in (rules, entered):
+        monkeypatch.setattr(module, "load", lambda root: iter([recorded("a", steps, system="Windows", goal="Type the first, second, third, fourth and fifth line")]))
+    answers = []
+
+    def ask(url, images, text, *_, **__):
+        answers.append(text)
+        return [{"where": "", "enter": "effect" if [image.getpixel((0, 0))[0] for image in images] == [0, 1] else "none"}]
+
+    monkeypatch.setattr(entered.open_model, "ask", ask)
+    for _ in range(2):
+        entered.write(tmp_path, tmp_path, "", 0, 2)
+    assert entered.read(tmp_path) == {("a", 0): "effect", ("a", 1): "none"} and len(answers) == 2 and '"second"' in "".join(answers)
+    monkeypatch.setattr(rules, "LISTS", tmp_path)
+    (tmp_path / "agentnet_left_out.tsv").write_text("id\treason\tscore\n")
+    for name in ("scrolled", "recorder"):
+        (tmp_path / f"{name}.jsonl").touch()
+    unsure = "Enter that may only confirm the letters"
+    assert [reasons for _, reasons in rules.kept("agentnet", tmp_path)] == [[None, unsure, None, unsure, unsure]]
 
 
 def test_the_same_seed_draws_the_same_sample():
