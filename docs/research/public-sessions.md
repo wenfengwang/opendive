@@ -49,7 +49,7 @@ All random choices depend on the id of the task only. The same command writes th
 
 ## A sentence before every action
 
-A second version of the sessions has a short thought before every action, such as "Open the Extensions menu." Everything else is the same.
+**The sentences didn't help, so later lists have none.** A second version of the sessions has a short thought before every action, such as "Open the Extensions menu." Everything else is the same. The same model was trained with and without them ([result in #50](https://github.com/wenfengwang/opendive/issues/50#issuecomment-8079822832)). With them, 3.0 points fewer clicks were close to the recorded place (95% interval: 0.2 to 6.0 fewer). On our own desktop tasks there was no clear difference: 107 of 287 done with sentences, 102 without.
 
 **Who writes it.** An open vision model, [Qwen3.6-35B-A3B-FP8](https://huggingface.co/Qwen/Qwen3.6-35B-A3B-FP8/tree/c653bba46dfa06e9658dcc0b0dc87fe4685f14a2) (Apache-2.0). AgentNet has thoughts of its own, but a closed model wrote them, so we don't read them.
 
@@ -72,7 +72,7 @@ A second version of the sessions has a short thought before every action, such a
 
 Two more are loosely worded but name the right thing. The most frequent cause is a target without any text of its own.
 
-**A second look.** These 100 sentences are from the first list. In the second list, 5 of the first 21 that we looked at were wrong. The model sees its own earlier sentences, and it repeats a mistake over several steps. So we ask it again without them: what is in the ring, what does the sentence name, and is it the same thing? It said no for 9% of the clicks, among them all 5 wrong sentences and none of the 16 right ones. These sentences are written again, and the new one has to pass the same question.
+**A second look.** These 100 sentences are from the first list. In the second list, 5 of the first 21 that we looked at were wrong. The model sees its own earlier sentences, and it repeats a mistake over several steps. So we ask it again without them: what is in the ring, what does the sentence name, and is it the same thing? It said no for 9% of the clicks, among them all 5 wrong sentences and none of the 16 right ones. These sentences are written again, and the new one has to pass the same question. This check is not in the repository, because the sentences are no longer used.
 
 - Of the 32,021 sentences in the second list, 2,778 were replaced. 114 of the 2,207 sessions still have a sentence that doesn't pass. They only exist without sentences.
 - For drags the question is a poor judge: 14 of 24 sentences that it refused were right. For `finish`, the new sentences were often worse. Both keep their first sentence unless a simple rule finds a fault.
