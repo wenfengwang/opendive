@@ -8,7 +8,7 @@ import zipfile
 import pytest
 from PIL import Image
 
-from public_data import boxes, counts, overlap, remote, rules, sample, scaled, score, scrolled, tasks
+from public_data import boxes, counts, overlap, recorder, remote, rules, sample, scaled, score, scrolled, tasks
 from public_data.actions import Unreadable, joined, key_name, label, read_actions
 
 
@@ -124,13 +124,15 @@ def test_agentnet_tasks_that_are_left_out():
     assert rules.agentnet_task(recorded("a", [step(click(1.0, 0.3)), *fine * 5]), 0, 0) is None
     assert rules.agentnet_task(recorded("a", fine), 0, 0, {"a"}) == rules.JUDGED and rules.agentnet_task(recorded("a", fine), 0, 0, {"b"}) is None
     assert "factor" in rules.agentnet_task(recorded("a", fine), 0, 0, {"a"}, {"a"})
+    assert ["window" in str(rules.agentnet_task(recorded("a", fine), 0, 0, tool=tool)) for tool in (None, "no", "behind", "small", "large")] == [False] * 3 + [True] * 2
 
 
 def test_judged_tasks_are_not_used_for_training(tmp_path, monkeypatch):
     monkeypatch.setattr(rules, "LISTS", tmp_path)
     monkeypatch.setattr(rules, "load", lambda root: iter([recorded(name, [step(click())]) for name in "abc"]))
     (tmp_path / "agentnet_verdicts.jsonl").write_text('{"n": 1, "task": "a"}\n')
-    (tmp_path / "scrolled.jsonl").touch()
+    for name in ("scrolled", "recorder"):
+        (tmp_path / f"{name}.jsonl").touch()
     (tmp_path / "procua_verdicts.jsonl").write_text('{"n": 1, "task": "c"}\n')
     assert rules.judged_ids() == {"a"}
     (tmp_path / "agentnet_left_out.tsv").write_text(f"id\treason\tscore\na\t{rules.JUDGED}\t0\nb\tanother reason\t0\n")
@@ -214,8 +216,25 @@ def test_text_that_is_wiped_out_at_once_is_not_learned(tmp_path, monkeypatch):
     monkeypatch.setattr(rules, "LISTS", tmp_path)
     monkeypatch.setattr(rules, "load", lambda root: iter([recorded(steps=[step(action) for action in (click(), wrong, wipe, right)])]))
     (tmp_path / "agentnet_left_out.tsv").write_text("id\treason\tscore\n")
-    (tmp_path / "scrolled.jsonl").touch()
+    for name in ("scrolled", "recorder"):
+        (tmp_path / f"{name}.jsonl").touch()
     assert [reasons for _, reasons in rules.kept("agentnet", tmp_path)] == [[None, "text that is wiped out at once", None, None]]
+
+
+def test_steps_next_to_the_window_of_the_recorder_are_not_learned(tmp_path, monkeypatch):
+    (tmp_path / "screens").mkdir()
+    for number, color in enumerate(("white", "white", "red", "white", "white")):
+        Image.new("RGB", (1920, 1080), color).save(tmp_path / "screens" / f"{number}.webp")
+    monkeypatch.setattr(recorder.open_model, "ask", lambda url, images, *_, **__: [{"tool": "large" if images[0].getpixel((9, 9))[1] < 99 else "no"}])
+    recorder.write(tmp_path, tmp_path, "", 2)
+    recorder.write(tmp_path, tmp_path, "", 2)
+    assert len((tmp_path / "recorder.jsonl").read_text().splitlines()) == 5
+    monkeypatch.setattr(rules, "LISTS", tmp_path)
+    monkeypatch.setattr(rules, "load", lambda root: iter([recorded(steps=[step(click(), image=f"{number}.png") for number in range(5)])]))
+    (tmp_path / "agentnet_left_out.tsv").write_text("id\treason\tscore\n")
+    (tmp_path / "scrolled.jsonl").touch()
+    beside = "window of the recorder before or after it"
+    assert [reasons for _, reasons in rules.kept("agentnet", tmp_path)] == [[None, beside, beside, None, None]]
 
 
 def test_the_same_seed_draws_the_same_sample():

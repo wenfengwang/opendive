@@ -6,7 +6,7 @@ from collections import Counter
 from pathlib import Path
 from statistics import quantiles
 
-from public_data import boxes, rules
+from public_data import boxes, recorder, rules
 from public_data.actions import label
 from public_data.tasks import load
 
@@ -84,14 +84,14 @@ def by_id(path: Path) -> dict[str, dict]:
 
 def agentnet(root: Path) -> dict:
     close, scaled = by_id(root / "overlap.jsonl"), by_id(root / "scaled.jsonl")
-    left_out, listed, tasks, judged = Counter(), [], 0, rules.judged_ids()
+    left_out, listed, tasks, judged, windows = Counter(), [], 0, rules.judged_ids(), recorder.read(root)
     for task in load(root):
         tasks += 1
         if task["repeat"]:
             left_out["second copy of a task"] += 1
             continue
-        near = close[task["id"]]
-        if reason := rules.agentnet_task(task, near["meaning"], near["words"], judged, scaled.keys()):
+        near, last = close[task["id"]], Path(task["steps"][-1]["image"]).stem if task["steps"] else None
+        if reason := rules.agentnet_task(task, near["meaning"], near["words"], judged, scaled.keys(), windows.get(last)):
             left_out[reason] += 1
             listed.append((task["id"], reason, f"{near['meaning']:.3f}", near["closest"], f"{near['words']:.3f}", near["closest in words"]))
     head = ("id", "reason", "meaning score", "closest OSWorld task", "word score", "closest OSWorld task")

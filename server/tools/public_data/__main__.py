@@ -7,7 +7,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from sd_server.native.format import Codec
 
-from public_data import boxes, cards, counts, overlap, personal, procua, sample, scaled, score, scrolled, sessions, tasks, thoughts
+from public_data import boxes, cards, counts, overlap, personal, procua, recorder, sample, scaled, score, scrolled, sessions, tasks, thoughts
 from public_data.remote import pull, save
 from public_data.sources import ARCHIVES
 
@@ -53,6 +53,10 @@ def main() -> None:
         compared.add_argument("root", type=Path)
         compared.add_argument("folder", type=Path, help="the folder with the pictures")
         compared.add_argument("--jobs", type=int, default=16)
+    window = commands.add_parser("recorder", help="find the window of the program that AgentNet was recorded with")
+    window.add_argument("root", type=Path)
+    window.add_argument("folder", type=Path, help="the folder with the pictures")
+    window.add_argument("--jobs", type=int, default=64, help="questions at the same time")
     kept = commands.add_parser("counts", help="count what is used and list what is left out")
     kept.add_argument("source", choices=("procua", "agentnet", "osatlas"))
     kept.add_argument("root", type=Path)
@@ -99,7 +103,7 @@ def main() -> None:
     thought.add_argument("--reason", type=int, default=0, help="tokens the model may spend on reasoning before it names the target")
     thought.add_argument("--priority", type=int, default=0, help="the server answers questions with a lower number first")
     thought.add_argument("--jobs", type=int, default=128, help="tasks at the same time")
-    for part in (private, thought):
+    for part in (window, private, thought):
         part.add_argument("--url", required=True, help="the vLLM server that open_model.py describes")
     for part in (made, thought):
         part.add_argument("--tokenizer", type=Path, required=True, help="tokenizer.json of the base model")
@@ -132,6 +136,8 @@ def main() -> None:
         scaled.write(args.root, args.folder, args.jobs)
     elif args.command == "scrolled":
         scrolled.write(args.root, args.folder, args.jobs)
+    elif args.command == "recorder":
+        recorder.write(args.root, args.folder, args.url, args.jobs)
     elif args.command == "counts":
         counts.write(args.source, args.root)
     elif args.command == "requests":

@@ -11,7 +11,7 @@ from pathlib import Path
 
 from sd_server.native.format import KEYS
 
-from public_data import scrolled
+from public_data import recorder, scrolled
 from public_data.actions import joined, key_name, points, press
 from public_data.tasks import load
 
@@ -50,12 +50,13 @@ def kept(source: str, root: Path, judged: bool = False):
                 yield task, procua_steps(task)
         return
     left_out = {name for name, reason in left_out_ids().items() if not (judged and reason == JUDGED)}
-    doubtful, scrolls = shift_lost(load(root)), scrolled.read(root)
+    doubtful, scrolls, windows = shift_lost(load(root)), scrolled.read(root), recorder.read(root)
     vocabulary = {word for task in load(root) for word in words(task["goal"])}
     for task in load(root):
         if not task["repeat"] and task["id"] not in left_out:
+            covered = [windows.get(Path(step["image"]).stem) == "large" for step in task["steps"]]
             steps = [
-                step | {"actions": step["actions"] and joined(step["actions"]), "scrolled": scrolls.get((task["id"], number))}
+                step | {"actions": step["actions"] and joined(step["actions"]), "scrolled": scrolls.get((task["id"], number)), "covered": any(covered[number : number + 2])}
                 for number, step in enumerate(task["steps"])
             ]
             wrong = taken_back(steps, task["system"])
@@ -112,8 +113,10 @@ def procua_step(step: dict, after_unknown_key: bool) -> str | None:
     return SEVERAL if several(actions) else None
 
 
-def agentnet_task(task: dict, meaning: float, words: float, judged: set[str] = frozenset(), scaled: set[str] = frozenset()) -> str | None:
-    """`meaning` and `words` say how close the goal is to the closest OSWorld task (overlap.py). `scaled` holds what scaled.py found."""
+def agentnet_task(task: dict, meaning: float, words: float, judged: set[str] = frozenset(), scaled: set[str] = frozenset(), tool: str | None = None) -> str | None:
+    """`meaning` and `words` say how close the goal is to the closest OSWorld task (overlap.py). `scaled` holds what scaled.py found, and
+    `tool` what recorder.py found on the last screen.
+    """
     if task["system"] != "Ubuntu" and task["id"] >= REWORDED_FROM:
         return "recorded in the period of the reworded OSWorld tasks"
     if meaning >= MEANING:
@@ -126,6 +129,8 @@ def agentnet_task(task: dict, meaning: float, words: float, judged: set[str] = f
         return "points pile up on one edge of the screen"
     if task["id"] in scaled:
         return "points are off by a factor"
+    if tool in ("small", "large"):
+        return "window of the recorder on the last screen"
     if task["id"] in judged:
         return JUDGED
     return None if task["steps"] else "no steps"
@@ -138,6 +143,8 @@ def agentnet_step(step: dict, task: dict, doubtful: set, vocabulary: set[str]) -
         return "unreadable"
     if all(action["kind"] == "wait" for action in actions):
         return "wait"
+    if step.get("covered"):
+        return "window of the recorder before or after it"
     if any(near_edge(value) for point in points(step) for value in point):
         return "point on the edge of the screen"
     if any((system, shortcut(action, system)) in doubtful for action in actions if action["kind"] == "keys"):
