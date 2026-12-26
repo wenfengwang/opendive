@@ -49,13 +49,13 @@ def with_all(all_paths: list[str], path: str) -> list[str]:
 
 def carried(known: Row, path: str, to: str, stays: bool = False) -> Row:
     all_paths = paths(known)
-    out: Row = {} if stays else {f"files {p}": None for p in with_all(all_paths, path)}
+    out: Row = {} if stays else gone(known, path)
     return out | {f"files {to}{p[len(path):]}": "folder" if is_folder(all_paths, p) else {"as": p} for p in with_all(all_paths, path)}
 
 
 def thrown_away(known: Row, path: str, value: Any = None) -> Row:
     all_paths = paths(known)
-    return {f"files {p}": None for p in with_all(all_paths, path)} | {f"trash {path}": {"tree" if is_folder(all_paths, path) else "as": path}}
+    return gone(known, path) | {f"trash {path}": {"tree" if is_folder(all_paths, path) else "as": path}}
 
 
 def zipped(known: Row, path: str, name: str) -> Row:
@@ -63,9 +63,9 @@ def zipped(known: Row, path: str, name: str) -> Row:
     return {f"files {above / f'{name}.zip'}": {"zip": {str(Path(p).relative_to(above)): p for p in with_all(all_paths, path) if not is_folder(all_paths, p)}}}
 
 
-def taken_out(known: Row, path: str, value: Any = None) -> Row:
+def taken_out(known: Row, path: str, to: str | None = None) -> Row:
     """What comes out of a zip file with more than one thing in it goes into a folder with its name."""
-    folder = path.removesuffix(".zip")
+    folder = path.removesuffix(".zip") if to is None else f"{to}/{Path(path).stem}"
     return {f"files {folder}": "folder"} | {f"files {folder}/{name}": {"in": [path, name]} for name in known["files"][path]["inside"]}
 
 
@@ -87,8 +87,12 @@ def file_name(rng: random.Random, known: Row, path: str) -> str | None:
 
 def other_folder(rng: random.Random, known: Row, path: str) -> str | None:
     all_paths = paths(known)
-    free = [p for p in all_paths if is_folder(all_paths, p) and p != str(Path(path).parent) and not p.startswith(path) and p not in ("Music", "Public", "Templates", "Videos") and f"{p}/{Path(path).name}" not in all_paths]
+    free = [p for p in all_paths if is_folder(all_paths, p) and p != str(Path(path).parent) and not p.startswith(path) and p not in ("Music", "Public", "Templates", "Videos") and not {f"{p}/{Path(path).name}", f"{p}/{Path(path).stem}"} & {*all_paths}]
     return rng.choice(free) if free else None
+
+
+def gone(known: Row, path: str, value: Any = None) -> Row:
+    return {f"files {p}": None for p in with_all(paths(known), path)}
 
 
 def moved(known: Row, path: str, to: str) -> Row:
@@ -112,7 +116,10 @@ ACTIONS = [
     Action("view.move-to-trash", "file", "it is in the trash", thrown_away, clicks=1, weight=2),
     Action("view.move-to-trash folder", "own folder", "it is in the trash with everything in it", thrown_away, clicks=1),
     Action("view.move-to-trash several", "several files", "they are in the trash", thrown_away, clicks=1, weight=2),
-    Action("view.new-folder-with-selection", "several files", "they are in a new folder next to where they were, called “{value}”", lambda known, p, v: {f"files {beside(p, v)}": "folder"} | carried(known, p, f"{beside(p, v)}/{Path(p).name}"), folder_name, "the name of the new folder", 4, 2.5, typed=True),
+    Action("view.delete-permanently-menu-item", "file", "it is gone for good, and not in the trash either", gone, clicks=2),
+    Action("view.delete-permanently-menu-item folder", "own folder", "it is gone for good with everything in it, and not in the trash either", gone, clicks=2, weight=0.5),
+    Action("view.delete-permanently-menu-item several", "several files", "they are gone for good, and not in the trash either", gone, clicks=2),
+    Action("view.new-folder several", "several files", "they are in a new folder next to where they were, called “{value}”", lambda known, p, v: {f"files {beside(p, v)}": "folder"} | carried(known, p, f"{beside(p, v)}/{Path(p).name}"), folder_name, "the name of the new folder", 4, 2.5, typed=True),
     Action("view.restore-from-trash", "in the trash", "it is back in the folder where it was, and no longer in the trash", lambda known, p, v: {f"trash {p}": None, f"files {p}": {"as": p}}, clicks=1, weight=1.5),
     Action("view.delete-from-trash", "in the trash", "it is gone for good, also from the trash", lambda known, p, v: {f"trash {p}": None}, clicks=3),
     Action("win.empty-trash", "whole trash", "nothing is in it any more", lambda known, p, v: {f"trash {p}": None}, clicks=2),
@@ -120,7 +127,7 @@ ACTIONS = [
     Action("view.compress folder", "own folder", "next to it there is a zip file with this folder inside, called “{value}”", zipped, file_name, "the name of the zip file", 4, 1, typed=True),
     Action("view.compress several", "several files", "next to them there is one zip file with all of them inside, called “{value}”", zipped, file_name, "the name of the zip file", 4, 2, typed=True),
     Action("view.extract-here", "zip file", "everything in it has been taken out of it, into a folder next to it", taken_out, clicks=1, weight=2),
-    Action("view.star", "file", "it has a star", lambda known, p, v: {"starred": [f"file:///home/user/{p}"]}, clicks=2),
+    Action("view.extract-to", "zip file", "everything in it has been taken out of it, into the folder “{value}”", taken_out, other_folder, "the path of the folder", 4, 1.5),
     Action("win.bookmark-current-location", "own folder", "it has been added to the bookmarks at the side of the file manager", lambda known, p, v: {"bookmarks": [f"file:///home/user/{p}"]}, clicks=1),
 ]
 BY_ID = {a.id: a for a in ACTIONS}
@@ -145,7 +152,7 @@ def apart(change: Row) -> list[Row]:
         return [change]
     folder = change["place"]["path"]
     each = lambda id, value: [change | {"function": id, "place": {"kind": "file", "path": p, "says": f"the file “{Path(p).name}”"}, "value": value} for p in meant(change["place"])]
-    if change["function"] == "view.new-folder-with-selection":
+    if change["function"] == "view.new-folder several":
         return [change | {"function": "view.new-folder", "place": {"kind": "folder", "path": folder, "says": f"the folder “{folder}”"}}, *each("view.cut", f"{folder}/{change['value']}")]
     return each(change["function"].removesuffix(" several"), change["value"])
 

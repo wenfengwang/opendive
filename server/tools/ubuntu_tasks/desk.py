@@ -235,9 +235,9 @@ class Started:
 
     @staticmethod
     def _elsewhere(name: str, way: Row) -> bool:
-        """Whether this file is none of those that the goal is about. A folder that is made on the desktop has a name of its own at first."""
+        """Whether this file is none of those that the goal is about. A folder that is made on the desktop has a name of its own at first, and what goes for good may go through the trash."""
         place, _, last = name.rpartition("/")
-        return name not in way and not (last == "New Folder" and any(k.rpartition("/")[0] == place and now == "folder" for k, now in way.items()))
+        return name not in way and not (last == "New Folder" and any(k.rpartition("/")[0] == place and now == "folder" for k, now in way.items())) and not (name.startswith("trash ") and way.get(f"files {name.removeprefix('trash ')}", "") is None)
 
     def _moved(self, now: Row) -> Row:
         """What is different among the files, the trash, the bookmarks, the stars and the settings. What is in the files of LibreOffice is looked up elsewhere."""

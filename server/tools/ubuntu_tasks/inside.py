@@ -60,7 +60,10 @@ def prepare(ask):
     for name in ask.get("trash", ()):
         subprocess.run(["gio", "trash", str(HOME / name)], check=True)
     for name, value in ask.get("settings", {}).items():
-        subprocess.run(["gsettings", "set", *name.split(" "), value], check=True)
+        if name.startswith("sort "):
+            sort(name.removeprefix("sort "), value)
+        else:
+            subprocess.run(["gsettings", "set", *name.split(" "), value], check=True)
     for name, value in ask.get("preferences", {}).items():
         path = preferences_of(name)
         whole = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
@@ -223,15 +226,36 @@ def seen(ask):
     return {"seen": [json.loads(line) for line in SEEN.read_text(encoding="utf-8").splitlines()]}
 
 
+def views():
+    """The names under which the file manager writes down how a folder is sorted, for the view that is in use first."""
+    some = [("metadata::nautilus-icon-view-sort-by", "metadata::nautilus-icon-view-sort-reversed", "modification date"), ("metadata::nautilus-list-view-sort-column", "metadata::nautilus-list-view-sort-reversed", "date_modified")]
+    return some[::-1] if Gio.Settings.new("org.gnome.nautilus.preferences").get_string("default-folder-viewer") == "list-view" else some
+
+
+def sorting(folder):
+    by, backwards, date = views()[0]
+    info = Gio.File.new_for_path(str(HOME / folder)).query_info("metadata::*", Gio.FileQueryInfoFlags.NONE, None)
+    column = info.get_attribute_as_string(by) or "name"
+    return ("date" if column == date else column) + (" reversed" if info.get_attribute_as_string(backwards) == "true" else "")
+
+
+def sort(folder, value):
+    column, _, backwards = value.partition(" ")
+    for by, other_way, date in views():
+        for name, text in ((by, date if column == "date" else column), (other_way, "true" if backwards else "false")):
+            Gio.File.new_for_path(str(HOME / folder)).set_attribute_string(name, text, Gio.FileQueryInfoFlags.NONE, None)
+
+
 def settings():
-    """All settings of the computer but the ones in which its settings program remembers what it showed last."""
+    """All settings of the computer but the ones in which its settings program remembers what it showed last, and how the folders are sorted."""
     out, source = {}, Gio.SettingsSchemaSource.get_default()
     for name in source.list_schemas(True)[0]:
         if name.startswith("org.gnome.") and name != "org.gnome.ControlCenter":
             some = Gio.Settings.new(name)
             out |= {f"{name} {key}": some.get_value(key).print_(False) for key in some.props.settings_schema.list_keys()}
     chooser = Gio.Settings.new("org.gtk.Settings.FileChooser")
-    return out | {f"org.gtk.Settings.FileChooser {key}": chooser.get_value(key).print_(False) for key in ("clock-format", "sort-directories-first")}
+    out |= {f"org.gtk.Settings.FileChooser {key}": chooser.get_value(key).print_(False) for key in ("clock-format", "show-hidden", "sort-directories-first")}
+    return out | {f"sort {folder}": sorting(folder) for folder in FOLDERS if (HOME / folder).is_dir()}
 
 
 def preferences_of(name):

@@ -186,6 +186,8 @@ def test_every_function_of_daily_use_has_tasks_or_a_reason_why_not():
         rows = [*csv.DictReader(f, delimiter="\t")]
     why = "why there are no tasks with it"
     have = {(app, id.split()[0]) for app, id in make.FUNCTIONS if not id.startswith(("formula", "look up", "fill the"))} | {("nautilus", a.id.split()[0]) for a in home.ACTIONS}
+    views = {"Show files as": ["slot.files-view-mode-toggle"], "Show Hidden Files": ["view.show-hidden-files"], "Show Sidebar": ["app.show-hide-sidebar"], "Size of the icons": ["view.zoom-in", "view.zoom-out"], "Sort the folder Documents": [f"view.sort::{how}" for how in ("name", "name-desc", "modification-date", "modification-date-desc", "size", "type")]}
+    have |= {("nautilus", id) for s in switches.SWITCHES for id in views.get(s.name, ())}
     listed = {(r["program"], r["function"]): r[why] for r in rows if r["menu"] != "Insert > Function"}
     assert {k for k, reason in listed.items() if not reason} == have
 
@@ -433,8 +435,8 @@ def test_several_files_are_one_change_for_whoever_asks_and_one_for_each_file_for
     known = {"files": some, "short": {"folders": ["Invoices"], "names": []}}
     place = next(p for p in home.places(known) if p["kind"] == "several files" and "all PDF files" in p["says"])
     assert place["paths"] == ["Downloads/a.pdf", "Downloads/b.pdf"]
-    task = {"app": "files", "functions": ["view.new-folder-with-selection"], "changes": [{"function": "view.new-folder-with-selection", "place": place, "value": "Invoices"}], "goal": {}}
-    assert home.outcome(known, home.BY_ID["view.new-folder-with-selection"], place, "Invoices") == {
+    task = {"app": "files", "functions": ["view.new-folder several"], "changes": [{"function": "view.new-folder several", "place": place, "value": "Invoices"}], "goal": {}}
+    assert home.outcome(known, home.BY_ID["view.new-folder several"], place, "Invoices") == {
         "files Downloads/Invoices": "folder", "files Downloads/a.pdf": None, "files Downloads/b.pdf": None, "files Downloads/Invoices/a.pdf": {"as": "Downloads/a.pdf"}, "files Downloads/Invoices/b.pdf": {"as": "Downloads/b.pdf"}}
     say = lambda change, file, value="": {"change": change, "file": file, "tab": "", "where": "", "value": value}
     new, move = say("new folder", "Downloads", "Invoices"), "move to another folder"

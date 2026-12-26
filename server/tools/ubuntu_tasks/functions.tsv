@@ -558,12 +558,9 @@ simpress	ShowLicense	Help	License Information	help
 simpress	About	Help	About LibreOffice	help
 nautilus	view.new-folder	nautilus-files-view-context-menus.ui	New Folder	
 nautilus	view.new-folder	nautilus-toolbar.ui	New Folder	
-nautilus	view.new-folder-with-selection	nautilus-files-view-context-menus.ui	New Folder with Selection	
-nautilus	view.star	nautilus-files-view-context-menus.ui	Star	
-nautilus	view.unstar	nautilus-files-view-context-menus.ui	Unstar	nothing has a star at the start
-nautilus	view.set-as-wallpaper	nautilus-files-view-context-menus.ui	Set As Wallpaper	not made yet
+nautilus	view.new-folder-with-selection	nautilus-files-view-context-menus.ui	New Folder with Selection	the same as another one, or nothing changes
 nautilus	win.empty-trash	the bar above the trash	Empty…	
-nautilus	slot.files-view-mode-toggle	nautilus-toolbar.ui	Toggle view	only the view changes
+nautilus	slot.files-view-mode-toggle	nautilus-toolbar.ui	Toggle view	
 nautilus	win.bookmark-current-location	nautilus-files-view-context-menus.ui	Add to Bookmarks	
 nautilus	view.paste	nautilus-files-view-context-menus.ui	Paste	half a step of something else
 nautilus	view.select-all	nautilus-files-view-context-menus.ui	Select All	it only goes or selects somewhere
@@ -580,30 +577,30 @@ nautilus	view.move-to	nautilus-files-view-context-menus.ui	Move to…	the same a
 nautilus	view.copy-to	nautilus-files-view-context-menus.ui	Copy to…	the same as another one, or nothing changes
 nautilus	view.move-to-trash	nautilus-files-view-context-menus.ui	Move to Trash	
 nautilus	view.delete-from-trash	nautilus-files-view-context-menus.ui	Delete from Trash	
-nautilus	view.delete-permanently-menu-item	nautilus-files-view-context-menus.ui	Delete Permanently…	not made yet
+nautilus	view.delete-permanently-menu-item	nautilus-files-view-context-menus.ui	Delete Permanently…	
 nautilus	view.restore-from-trash	nautilus-files-view-context-menus.ui	Restore From Trash	
 nautilus	view.rename	nautilus-files-view-context-menus.ui	Rename…	
 nautilus	view.extract-here	nautilus-files-view-context-menus.ui	Extract Here	
-nautilus	view.extract-to	nautilus-files-view-context-menus.ui	Extract to…	the files have nothing of the kind at the start
+nautilus	view.extract-to	nautilus-files-view-context-menus.ui	Extract to…	
 nautilus	view.compress	nautilus-files-view-context-menus.ui	Compress…	
 nautilus	view.properties	nautilus-files-view-context-menus.ui	Properties	it only goes or selects somewhere
 nautilus	pathbar.open-item-new-window	nautilus-pathbar-context-menu.ui	Open in New Window	only the view changes
 nautilus	pathbar.open-item-new-tab	nautilus-pathbar-context-menu.ui	Open in New Tab	only the view changes
-nautilus	view.zoom-out	nautilus-toolbar-view-menu.ui	Zoom out	only the view changes
+nautilus	view.zoom-out	nautilus-toolbar-view-menu.ui	Zoom out	
 nautilus	view.zoom-standard	nautilus-toolbar-view-menu.ui	Reset zoom	only the view changes
-nautilus	view.zoom-in	nautilus-toolbar-view-menu.ui	Zoom in	only the view changes
-nautilus	view.sort::name	nautilus-toolbar-view-menu.ui	A-Z	only the view changes
-nautilus	view.sort::name-desc	nautilus-toolbar-view-menu.ui	Z-A	only the view changes
-nautilus	view.sort::modification-date-desc	nautilus-toolbar-view-menu.ui	Last Modified	only the view changes
-nautilus	view.sort::modification-date	nautilus-toolbar-view-menu.ui	First Modified	only the view changes
-nautilus	view.sort::size	nautilus-toolbar-view-menu.ui	Size	only the view changes
-nautilus	view.sort::type	nautilus-toolbar-view-menu.ui	Type	only the view changes
+nautilus	view.zoom-in	nautilus-toolbar-view-menu.ui	Zoom in	
+nautilus	view.sort::name	nautilus-toolbar-view-menu.ui	A-Z	
+nautilus	view.sort::name-desc	nautilus-toolbar-view-menu.ui	Z-A	
+nautilus	view.sort::modification-date-desc	nautilus-toolbar-view-menu.ui	Last Modified	
+nautilus	view.sort::modification-date	nautilus-toolbar-view-menu.ui	First Modified	
+nautilus	view.sort::size	nautilus-toolbar-view-menu.ui	Size	
+nautilus	view.sort::type	nautilus-toolbar-view-menu.ui	Type	
 nautilus	win.reload	nautilus-toolbar.ui	Reload	only the view changes
 nautilus	app.new-window	nautilus-toolbar.ui	New Window	only the view changes
 nautilus	win.new-tab	nautilus-toolbar.ui	New Tab	only the view changes
 nautilus	win.undo	nautilus-toolbar.ui	Undo	half a step of something else
-nautilus	view.show-hidden-files	nautilus-toolbar.ui	Show Hidden Files	only the view changes
-nautilus	app.show-hide-sidebar	nautilus-toolbar.ui	Show Sidebar	only the view changes
+nautilus	view.show-hidden-files	nautilus-toolbar.ui	Show Hidden Files	
+nautilus	app.show-hide-sidebar	nautilus-toolbar.ui	Show Sidebar	
 nautilus	app.preferences	nautilus-toolbar.ui	Preferences	it shows a tool that does more than one thing
 scalc	IF	Insert > Function	Specifies a logical test to be performed.	
 scalc	IFERROR	Insert > Function	Returns value if not an error value, else alternative.	not made yet
