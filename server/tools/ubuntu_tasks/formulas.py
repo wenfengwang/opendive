@@ -31,8 +31,11 @@ def columns(t: Row) -> list[int]:
 
 
 def number_columns(t: Row) -> list[int]:
-    """Without years, which nobody adds up."""
-    return [c for c in columns(t) if all(isinstance(row[c], int | float) for row in t["rows"]) and not all(1900 <= row[c] <= 2100 and row[c] == int(row[c]) for row in t["rows"])]
+    """Without years and dates such as 20270301, which nobody adds up."""
+    return [
+        c for c in columns(t) if all(isinstance(row[c], int | float) for row in t["rows"])
+        and not any(all(low <= row[c] <= high and row[c] == int(row[c]) for row in t["rows"]) for low, high in ((1900, 2100), (19000101, 21001231)))
+    ]
 
 
 def word_columns(t: Row) -> list[int]:
@@ -53,7 +56,7 @@ def over(name: str) -> Any:
     """One number for a whole column, right under it or in a cell of its own."""
     def value(rng: random.Random, known: Row, file: Row, place: Place) -> Row | None:
         t = sheet_of(file, place)
-        some = [place["column"]] if "column" in place else number_columns(t)
+        some = [c for c in number_columns(t) if place.get("column", c) == c]
         if not some:
             return None
         c = rng.choice(some)

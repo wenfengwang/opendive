@@ -389,6 +389,10 @@ def test_slips_that_the_reading_model_lets_pass_are_refused():
     assert make.slides_in("把第三张移到第十二张前面，第二十一页不动", "zh", 25) == {2, 11, 20} and make.slides_in("Slide twenty-one goes before the first slide", "en", 25) == {20, 0}
     text = {"app": "simpress", "goal": {"file": "a.pptx"}, "changes": [{"function": "Bold", "place": {"kind": "slide body", "at": [{"slide": 1, "shape": 1}]}}]}
     assert make.slip(text, known, "make this text bold") == "" and "more than one line" in make.slip(text, known, "make this line bold") and make.slip(text, known, "把这行字加粗")
+    assert "too short" in make.slip(text, known, "Year") and "too short" in make.slip(text, known, "加粗吧")
+    table = {"app": "swriter", "goal": {"file": "a.docx"}, "changes": [{"function": "InsertTable", "place": {"kind": "paragraph", "says": "paragraph 1", "at": [{}]}}, {"function": "MergeCells", "place": {"kind": "cells", "says": "the first two cells of row 4 of the table in the document", "at": [{}]}}]}
+    assert "two tables" in make.slip(table, known, "put a small table after the first paragraph and merge the first two cells of row four of that table")
+    assert not make.slip(table, known, "put a small table after the first paragraph, and merge monday and tuesday in the schedule")
     assert make.slip(text, known, "make it bold, in a casual tone")
     picture = {"app": "simpress", "goal": {"file": "a.pptx"}, "changes": [{"function": "InsertGraphic", "place": {"kind": "slide", "at": [{"slide": 1}]}}]}
     assert make.slip(picture, known, "replace the picture there with the red boat") and make.slip(picture, known, "put the red boat there") == ""

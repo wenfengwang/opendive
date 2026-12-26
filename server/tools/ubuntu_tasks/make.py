@@ -938,6 +938,8 @@ def slip(task: Row, known: Row, said: str) -> str:
     """What the reading model lets pass although it is not so, or nothing."""
     if re.search(r"语气|口语|随口|\bcasual|\btone\b", said):
         return "it says how it is meant to sound"
+    if len(re.findall(r"[\u4e00-\u9fff]|[^\W_\u4e00-\u9fff]+", said)) < (5 if chinese(said) else 3):
+        return "it is too short to say what is to be done"
     if task.get("asked") in ("formula", "result") and bool(re.search("formula|function|公式|函数", said, re.IGNORECASE)) != (task["asked"] == "formula"):
         return "it does not ask for a formula" if task["asked"] == "formula" else "it speaks of a formula, which this person does not know about"
     if task.get("asked") == "state" and (names := [s.name for c in task["changes"] if " " in (s := switches.BY_ID[task["app"], c["function"]]).name and norm(s.name) in norm(said)]):
@@ -952,6 +954,8 @@ def slip(task: Row, known: Row, said: str) -> str:
             return "there is no picture yet that a new one could replace"
         if c["function"] == "AlignMiddle" and not re.search(r"上下|垂直|竖直|往[上下]|向[上下]|\b(up|down|vertical\w*|height)\b", said, re.IGNORECASE):
             return "it does not say that the box only goes up or down"
+        if c["function"] == "InsertTable" and re.search(r"[这那该新]个?表|\b(this|that|the new) table\b", said, re.IGNORECASE) and any("table" in o["place"]["says"] for o in task["changes"] if o is not c):
+            return "it is not clear which of the two tables is meant, the new one or the one that is there"
         if c["function"] in ("MoveSlideUp", "MoveSlideDown"):
             titles, here = [norm(s["title"]) for s in known["files"][about(task, c)[1]]["slides"]], place["at"][0]["slide"]
             if any(t in norm(said) and t not in titles[here] for t in titles):
