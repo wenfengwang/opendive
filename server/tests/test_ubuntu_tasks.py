@@ -174,6 +174,13 @@ def test_a_pivot_table_counts_by_what_it_adds_up_and_not_by_where_it_is():
 # What is asked for.
 
 
+def test_the_empty_tab_that_is_there_while_a_pivot_table_is_taken_back_does_not_count():
+    way, tabs, more = {"a.xlsx: pivot of Orders A1:E9": {}}, ["Orders"], ["Pivot Table_Orders_1", "Orders"]
+    assert not desk.Started._aside("a.xlsx: sheets", tabs, more, way) and not desk.Started._aside("a.xlsx: sheet Pivot Table_Orders_1.IsVisible", None, True, way)
+    assert desk.Started._aside("a.xlsx: sheets", tabs, more[:1], way) and desk.Started._aside("a.xlsx: sheet Orders.B2", 3, 4, way)
+    assert desk.Started._aside("a.xlsx: sheets", tabs, more, {"a.xlsx: sheet Orders.B2": 4})
+
+
 def test_every_function_of_daily_use_has_tasks_or_a_reason_why_not():
     with (TOOLS / "ubuntu_tasks/functions.tsv").open(encoding="utf-8", newline="") as f:
         rows = [*csv.DictReader(f, delimiter="\t")]
@@ -446,6 +453,25 @@ def test_a_change_in_libreoffice_is_done_when_it_is_the_only_one(ada, name):
             d.act({"type": "computer.hotkey", "keys": keys})
             desk.calm(d)
         assert not (end := task.look())["done"], end
+
+
+@container
+@pytest.mark.parametrize(("cursor", "keys", "right"), [(3, ["home"], True), (3, ["home", "left", "return"], True), (2, ["home"], False)])
+def test_a_picture_is_below_a_paragraph_when_it_belongs_to_the_next_one(ada, cursor, keys, right):
+    path, value = of_kind(ada, "warehouse report"), {"path": "Pictures/Red Boat.png"}
+    ways = [make.FUNCTIONS["swriter", "InsertGraphic"].steps({"paragraphs": [2, 2]}, v) for v in make.alike("InsertGraphic", value)]
+    with Desktop(Ubuntu(for_training=True)) as d:
+        task = desk.Started(d, row("office", {"open": [{"file": path, "at": {"paragraphs": [cursor, cursor]}}]}, file=path, ways=ways), ada.parent)
+        for press in (*([k] for k in keys), ["alt", "i"], ["i"]):
+            d.act({"type": "computer.hotkey", "keys": press})
+            desk.calm(d)
+        d.act({"type": "computer.text", "text": f"/home/user/{value['path']}"})
+        desk.calm(d)
+        d.act({"type": "computer.hotkey", "keys": ["return"]})
+        time.sleep(1)
+        desk.calm(d)
+        assert (end := task.look())["done"] is right, end
+        assert any(name.endswith(".picture") for name in end["changed"])
 
 
 @container

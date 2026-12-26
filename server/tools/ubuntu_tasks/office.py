@@ -660,12 +660,14 @@ def fill(office, doc, place, color):
 
 
 def insert_picture(office, doc, place, path, below=False):
-    """At its usual size in the middle of a slide, or at the end of a paragraph, or in a new one below it."""
+    """At its usual size in the middle of a slide, or right below a paragraph: with `below` in a new one, and otherwise in the next one, because a picture stands above the words of its own paragraph."""
     graphic = office.picture(path)
     size = Size(8000, round(8000 * graphic.SizePixel.Height / graphic.SizePixel.Width))
     if doc.supportsService("com.sun.star.text.TextDocument"):
-        cursor = place.Text.createTextCursorByRange(place.End)
-        if below:
+        rest = [*doc.Text][paragraph_of(doc, place) + 1 :]
+        beside = not below and rest and rest[0].supportsService("com.sun.star.text.Paragraph")
+        cursor = place.Text.createTextCursorByRange(rest[0].Start if beside else place.End)
+        if not beside:
             place.Text.insertControlCharacter(cursor, 0, False)
         image = doc.createInstance("com.sun.star.text.TextGraphicObject")
         image.Graphic, image.AnchorType = graphic, uno.Enum("com.sun.star.text.TextContentAnchorType", "AT_CHARACTER")

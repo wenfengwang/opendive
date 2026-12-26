@@ -207,6 +207,9 @@ class Started:
     @staticmethod
     def _aside(name: str, before: Any, then: Any, way: Row) -> bool:
         """Whether this does not lead to the goal. What the goal changes too may have been half done at that time, but letters may only look like before or like in the end."""
+        # A pivot table is taken back in two steps. After the first one its new tab is still there, without anything in it.
+        if any(": pivot of " in k for k in way) and (": sheet Pivot Table_" in name or name.endswith(": sheets") and [s for s in then if not s.startswith("Pivot Table_")] == before):
+            return False
         if name not in way or not name.endswith(".portions"):
             return name not in way and not name.endswith((".Name", ".LinkDisplayName"))
         looks = lambda runs: {(n, json.dumps(v)) for _, _, look in runs or () if look for n, v in enumerate(look)}

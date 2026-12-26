@@ -464,7 +464,7 @@ class Picker:
 
 
 def alike(function: str, value: Any) -> list[Any]:
-    """The value, and others that nobody could tell from it: capitals of a word that is only heard, standing bars where only bars are asked for, and a picture in a new line of its own."""
+    """The value, and others that nobody could tell from it: capitals of a word that is only heard, standing bars where only bars are asked for, and a picture that has a line of its own or not."""
     if function == "SearchDialog":
         return [value, *(value | {"replace": v} for v in {value["replace"].lower(), value["replace"].capitalize()} - {value["replace"]})]
     if function == "InsertObjectChart" and value["type"] == "bar":
