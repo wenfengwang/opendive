@@ -86,12 +86,21 @@ def test_it_gives_up_if_the_screen_never_looks_like_that_again(codec, monkeypatc
     assert desk.play(again(desk, codec, (ONE, screen(1)), (TWO, screen(2)), (FINISH, screen(3))), 6) == [ONE, WAIT, WAIT, STUCK, WAIT, WAIT]
 
 
-def test_what_was_done_twice_because_a_program_was_slow_is_done_once_if_it_is_there_at_once(codec):
-    twice = Click((250, 500), count=2)
+def test_what_is_not_needed_when_a_program_opens_at_once_is_left_out(codec):
+    twice, enter = Click((250, 500), count=2), Press("enter")
     closed, opened, over = screen(1), screen(5), screen(9)
-    moves = (twice, closed), (twice, closed), (TWO, opened), (FINISH, over)
+    moves = (twice, closed), (twice, closed), (enter, closed), (TWO, opened), (FINISH, over)
     assert (desk := Desk(closed, opened, over)).play(again(desk, codec, *moves), 4) == [twice, TWO, FINISH, WAIT]
-    assert (desk := Desk(closed, closed, opened, over)).play(again(desk, codec, *moves), 6) == [twice, WAIT, twice, TWO, FINISH, WAIT]
+    assert (desk := Desk(closed, closed, closed, opened, over)).play(again(desk, codec, *moves), 8) == [twice, WAIT, twice, WAIT, enter, TWO, FINISH, WAIT]
+
+
+def test_nothing_is_left_out_while_the_screen_has_not_changed_or_if_its_effect_does_not_show(codec, monkeypatch):
+    monkeypatch.setattr(real, "PATIENCE", 3)
+    menu = Click((250, 500)), screen(1)
+    for entry in (TWO, screen(5)), (SAVE, screen(5)):
+        desk = Desk(screen(1), screen(1) if entry[0] == TWO else screen(9))
+        wrote = desk.play(again(desk, codec, menu, entry, (ONE, screen(1) if entry[0] == TWO else screen(9)), (FINISH, screen(1))), 6)
+        assert wrote[0] == menu[0] and wrote.count(STUCK) == 1 and entry[0] not in wrote
 
 
 def test_a_frame_that_blinks_for_ever_does_not_keep_it_waiting(codec):

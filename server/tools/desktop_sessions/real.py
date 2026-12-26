@@ -40,6 +40,8 @@ TOP = 40
 CURSOR_WIDTH = 4
 # Tool tips and lists that have been opened by accident may differ, but not what an action goes to.
 MOST, MOST_NEAR, NEAR = 0.05, 0.25, (40, 16)
+# To leave out a move takes a screen that is nearly the same as after it.
+MOST_AHEAD, MOST_LEFT_OUT = 0.01, 3
 # An application may take this many units to open.
 PATIENCE = 20
 # These have an effect that the screen does not show, or only much later, and so have the entries of a menu that do the same.
@@ -201,17 +203,22 @@ class Again(Program):
         self.moving = moving
         return False
 
-    def skipped(self) -> int | None:
-        """How many moves to leave out so that the next one goes with the screen. The other model may have done something twice because a program
-        was slow to open, and this time the program is there at once."""
-        for number, move in enumerate(self.todo):
-            if move.screen is None:
-                return None if number else 0
-            far, near = self.compared[self.unit] = shares(changes(self.screen, move.screen) & ~self.blinking, move.action)
-            if far <= MOST and near <= MOST_NEAR:
-                return number
-            if not self.done or move.action != self.done[-1].move.action:
-                return None
+    def ahead(self) -> int | None:
+        """How many moves to leave out before one that goes with the screen. While a program was slow to open, the other model may have tried more
+        than it takes, and this time the program is there at once."""
+        moved_on = bool(self.done) and changes(self.done[-1].screen, self.screen).mean() > MOST
+        for number, move in enumerate(self.todo[:MOST_LEFT_OUT + 1 if moved_on else 1]):
+            if move.screen is not None:
+                far, near = shares(changes(self.screen, move.screen) & ~self.blinking, move.action)
+                fits = far <= (MOST_AHEAD if number else MOST) and near <= MOST_NEAR
+                if fits or not number:
+                    self.compared[self.unit] = far, near
+                if fits:
+                    return number
+            elif not number:
+                return 0
+            if move.unseen:
+                break
         return None
 
     def next(self) -> Reply:
@@ -221,12 +228,12 @@ class Again(Program):
             self.waits -= 1
             return Reply()
         if not self.left:
-            skipped = self.skipped()
-            if skipped is None:
+            left_out = self.ahead()
+            if left_out is None:
                 self.missed += 1
                 return Reply(action=STUCK) if self.missed == PATIENCE else Reply()
             self.missed = 0
-            del self.todo[:skipped]
+            del self.todo[:left_out]
             move = self.todo.pop(0)
             self.done.append(Step(move, self.screen, self.blinking, time.time()))
             self.notes[self.unit] = {"about": move.about}
