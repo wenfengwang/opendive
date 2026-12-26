@@ -202,7 +202,7 @@ You are going to see what is on the computer, what somebody asked this computer 
 - odd = some words do not fit together, or it is not speech. Words about something else or to somebody else are not odd
 
 Then say what they do to the request, whose parts are numbered:
-- goes on = nothing. The person agrees, says something in passing or talks to somebody else, and the computer goes on with all that was asked for
+- goes on = nothing. The person agrees, says something that has nothing to do with this work, or talks to somebody else, and the computer goes on with all that was asked for
 - more = all of the request still holds, and something else is wanted on top of it
 - other detail = one of the numbered things is wanted in another way or in another place, and the rest still holds
 - less = one or more of the numbered things are not wanted any more, nothing comes in their place, and the rest still holds
@@ -210,7 +210,7 @@ Then say what they do to the request, whose parts are numbered:
 - all off = nothing of the request is wanted any more, and nothing else is
 
 `numbers` are all of the numbered things that are off, have to be put back or are wanted in another way, by their numbers. If somebody says that the rest is off, these are the things that are not finished yet. There are none only if everything still holds.
-`finished` is what is to become of those things that are finished already: undone = they have to be put back the way they were, kept = they can stay, unsaid = nothing is said about them.
+`finished` is what is to become of those of `numbers` that are finished already: undone = they are taken back, so that everything is as it was before, kept = they can stay as they are now, unsaid = nothing is said about them, or none of them is finished.
 `new` lists the changes that are wanted on top or in place of something, or the corrected thing as it is meant now, each with the id from above, and is empty if there is nothing new. {where}
 `value` is what the change needs in addition, as it says above, and empty if it needs nothing. Words that are to be typed are written as they are said.
 

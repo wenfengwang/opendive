@@ -47,6 +47,8 @@ HALT = {"en": r"\W*(\w+\W+){0,1}(stop|no|wait|hold on|never mind|sorry|cancel|fo
 AGAIN = {"en": r"\b(start(ing)? (it )?(all )?(over|again)|from scratch|redo)\b", "zh": r"重来|重新(开始|来|做)|重做|从头"}
 BACK = {"en": r"\b(undo|revert|restore|(put|change|take|switch)\b.{0,40}\bback)\b", "zh": r"撤|恢复|还原|[改退变]回"}
 LONGEST = {"en": 34, "zh": 60}
+# Whoever wants something else instead has more to say.
+MORE = 1.3
 MEANS = {"nothing": "goes on", "more": "more", "detail": "other detail", "less": "less", "instead": "instead", "off": "all off"}
 LISTS = 10
 # Numbers that sound almost the same.
@@ -341,7 +343,7 @@ def unsaid(said: str, lang: str, line: Row, first: str, early: bool, stop: bool 
         return "it sounds as if everything had to be done once more"
     if kind in STOPPING and not line["when"]["done"] and not (line["when"]["into"] and 0 in line["off"]) and re.search(BACK[lang], said, re.IGNORECASE):
         return "it speaks of something that is finished, and nothing is"
-    if size > LONGEST[lang]:
+    if size > LONGEST[lang] * (MORE if kind == "switch" else 1):
         return "far too long for somebody who breaks in"
     if first and not norm(said).startswith(norm(first)[:2] if lang == "zh" else norm(first.split()[0])):
         return f"the first words are not “{first}”"

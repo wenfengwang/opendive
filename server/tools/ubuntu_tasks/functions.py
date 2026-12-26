@@ -458,7 +458,7 @@ def calc_places(file: Row) -> list[Place]:
                     place("cells below each other", [{"cells": f"{col}{r}:{col}{n}"}], f"the cells {col}{r} to {col}{n}, column “{head}” from the row “{rows[r - first][0]}” down to the row “{rows[n - first][0]}”, in", cut(values[r - first]))
             if len(rows) > LONG:
                 for part in (0.2, 0.45, 0.65):
-                    r = first + int(len(rows) * part) + 2 * c
+                    r = min(first + int(len(rows) * part) + 2 * c, last - 8)
                     for kind in ("rest of a column", *(("rest of the numbers",) if number[c] else ())):
                         place(kind, [{"cells": f"{col}{r}:{col}{last}"}], f"the cells {col}{r} to {col}{last}, which is the column “{head}” from {called(r)} down to the last row {f'before “{below[0][0]}”' if below else 'of the table'}, in", cut(values[r - first]))
             if long and len({*values}) > 3:
