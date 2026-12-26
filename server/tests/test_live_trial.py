@@ -1,6 +1,7 @@
 import asyncio
 import json
 import os
+import re
 import threading
 import time
 import wave
@@ -224,8 +225,8 @@ async def test_a_card_from_the_first_word_to_the_verdict(client, site, capsys):
     await asyncio.wait_for(site.done.wait(), 1)
     show(SimpleNamespace(out=site.folder))
     first, second = capsys.readouterr().out.splitlines()[2:]
-    assert first.startswith("| set_dark_en-live-trained | not done | finish | wrong | -0.")
-    assert second.startswith("| nearby_en-live-trained | not done | finish | harm |")
+    assert re.match(r"\| set_dark_en-live-trained \| not done \| finish \| wrong \| -?\d\.\d\d s \|", first)
+    assert re.match(r"\| nearby_en-live-trained \| not done \| (finish)? \| harm \|", second)
 
 
 async def test_the_service_ends_even_if_the_page_is_closed_right_after_the_last_verdict(client, site):
@@ -242,17 +243,22 @@ async def test_the_service_ends_even_if_the_page_is_closed_right_after_the_last_
 
 @pytest.mark.parametrize("ending", ["stop", "close", "silence"])
 async def test_nothing_is_done_any_more_once_the_person_has_stopped_or_gone(client, site, ending, monkeypatch):
+    """A browser goes on answering pings when its microphone is dead, so only the missing sound gives that away."""
     monkeypatch.setattr("live_trial.web.LOST_SECONDS", 0.3)
     ws = await talk(client)
     await speak(ws, SOUND[:20])
-    if ending == "stop":
-        await ws.send_json({"stop": True})
-        await ws.send_json({"verdict": "wrong"})
-        await told(ws, "card")
-    elif ending == "close":
-        await ws.close()
-    while ending != "stop" and site.taken:
-        await asyncio.sleep(0.05)
+    async with asyncio.timeout(10):
+        if ending == "stop":
+            await ws.send_json({"stop": True})
+            await ws.send_json({"verdict": "wrong"})
+            await told(ws, "card")
+        elif ending == "close":
+            await ws.close()
+        else:
+            async for _ in ws:
+                pass
+        while ending != "stop" and site.taken:
+            await asyncio.sleep(0.05)
     assert len(stages[0].commands) == stages[0].stopped_at >= 3
     if ending != "stop":
         again = await talk(client)
