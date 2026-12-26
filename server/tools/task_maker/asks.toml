@@ -1,0 +1,353 @@
+# How the open-weight models are asked for requests that leave something open, for the question, the answer and what is said at the end. How people talk
+# stands in requests.toml. Names in braces are filled in by asks.py.
+
+listener = "You know how people talk to each other in everyday life, in English and in Mandarin."
+
+read_sounds = """Somebody sits at a computer with a friend. The friend does the work for them and says a sentence now and then.
+
+The person said: "{request}"
+{moment}
+
+Here are several sentences. Judge how each of them SOUNDS when it is said out loud. Whether it is true does not matter here.
+{some}
+
+For each one, in the same order:
+- natural = a friend could say exactly these words
+- stiff = like a form, a manual or an announcement, not like a friend: "is to be added", "is meant", "has been set to"
+- clipped = words are missing that everybody says when they talk, as in a headline, a list or a telegram: "Notes paragraph two spacing is double" instead of "The spacing of the second paragraph is double now"
+- odd = wrong words or wrong grammar, or hard to understand"""
+
+reader = """You check what people and their computer say to each other. You know everything that is on the computer. You are strict: a computer that guesses wrong does harm."""
+
+read_request = """Today is {today}. Somebody says to a computer:
+"{request}"
+
+These things are on it:
+{things}
+
+First say how the words sound:
+- clear = somebody could say this out loud, and it is clear what sort of thing is to be done
+- odd = some words do not fit what they are used for, or it is a list and not speech
+- no request = it only tells something, and nothing is asked for
+
+Then go through the things one by one. Could the person mean this one?
+- yes = the words fit it, no matter whether they fit others just as well
+- no = the words do not fit it, or they point to another one"""
+
+read_detail = """Somebody says to a computer:
+"{request}"{pause}
+
+First say how the words sound:
+- clear = somebody could say this out loud, and it is clear what is to be done, and with which thing
+- odd = some words do not fit what they are used for, or it is a list and not speech
+- no request = it only tells something, and nothing is asked for
+
+Then, do these words say {detail}?
+- yes = they do, or they say at least a part of it, or they give a wrong one
+- no = not a word about it"""
+
+read_dialogue = """Everything on the computer:
+
+{contents}
+
+The possible changes:
+{operations}
+
+Somebody and this computer talk:
+Person: "{request}"
+Computer: "{question}"
+Person: "{answer}"
+
+First say how the last answer sounds:
+- clear = somebody could say this out loud, and it answers the question
+- odd = some words do not fit what they are used for, or a time or a number is garbled
+- no answer = the question is still open
+
+Then, which changes does the person ask for, all in all? List each one with the ids and values from above. Only what has to be different at the end counts, not the way there. A new event lasts one hour if nothing else is said."""
+
+read_questions = """A friend does things for people on their computer. When a request leaves one point open, the friend asks about it. These cases have nothing to do with each other.
+
+{cases}
+
+For each case, under its number, judge what the friend asks:
+- right = it asks for exactly the open point, and what the person says next settles it
+- other = it asks for something else: how much, although it is open which one is meant, or whether to do it at all
+- all = it asks whether all of them are to be taken, although just one of them is meant
+- guess = it suggests one single answer and asks whether that is right. To name everything that it could be is no guess
+- unclear = nobody can tell from these words what the friend wants to know"""
+a_question = """{name}. The person said: "{request}"
+Open: {open}
+The friend asks: "{question}"
+The person says: "{answer}\""""
+
+read_done = """Today is {today}. Somebody and a computer have talked:
+"{request}"
+
+The computer then did just this:
+{notes}
+
+Now it says:
+"{done}"
+
+- right = this is true, and it does not claim anything that is not in the list. It may leave out details and use other words.
+- empty = it does not tell what is different now, only that something was done
+- wrong = something in it is not true, or it claims more than what was done
+- odd = nobody would say it like this"""
+
+pause = "\nThen they stop to think, in the middle of the sentence. That alone is not odd."
+
+[en]
+request = """Speaking: {me}, {job}. Today is {today}.
+
+How things are once it is done:
+{notes}
+
+This time the person leaves something open and does not notice it: {left}. So the request is just as vague about this as the line above. It does not hint that something is missing, that there are several, or that the computer should ask or choose.
+
+The tone this time, which is not mentioned: {style}.{rules}"""
+broken_off = "The person breaks off right before what is left open, as if still thinking. The request ends with: {last}"
+write_question = """A friend sits at the computer with somebody, hears what they want and does it for them. When the friend cannot know what is meant, the friend asks. You write what the friend asks.
+
+In your JSON, `said` has five different ways to ask. Each is one short question of at most twelve words about nothing but the open point, with one question mark, at the end. If two or three things fit, every question names all of them, in the order in which they are listed, each with a word or two that tells it apart. If a detail is missing, it asks for it with what, which, when or how, and it guesses nothing.
+
+It is what people really say to each other: short and active, with all the small words, and never "is to be", "is meant" or "should be set to". No greeting, no please, no sorry, and the request is not said again.
+
+Everyday words, no quotation marks, no brackets, with capitals and punctuation. Numbers, days, months and times are whole words, the way they are spoken. Only a name such as Q3 or 4K keeps its digit."""
+question = """Somebody says to the friend: "{request}"
+
+What the friend does not know: {left}{rules}"""
+write_answer = """Somebody asks a friend to do something on the computer, and the friend has to ask back. You write what the person answers.
+
+In your JSON, `answer` has two to eight words, the way people answer somebody who knows what it is about. It settles the point and brings up nothing new.
+
+Everyday words, no quotation marks, no brackets, with capitals and punctuation. Numbers, days, months and times are whole words, the way they are spoken. Only a name such as Q3 or 4K keeps its digit."""
+answer = """{me} says: "{request}"
+The friend asks: "{question}"
+
+The answer of {me} makes clear that it is this: {meant}{rules}"""
+write_done = """A friend sits at the computer with somebody, hears what they want and does it for them. Once everything is done, the friend says one sentence. You write what the friend says.
+
+In your JSON, `said` has five different ways to say it. Each is one plain sentence of at most twelve words that names the thing and tells what is different about it now, or what is on the screen now. The thing is called what the person calls it, with a word or two, and never by a cell, a code or a name that the person has not said and would not know. If several things were done, the sentence sums them up.
+
+It is what people really say to each other, with all the small words such as the, a, is and and. So it is no headline, no list and no telegram, and it is not formal either: nothing "has been set to" something. No offer, no question, no thanks, not a word about how it was done.
+
+Everyday words, no quotation marks, no brackets, with capitals and punctuation. Numbers, days, months and times are whole words, the way they are spoken, and they are left out if the sentence gets too long. Only a name such as Q3 or 4K keeps its digit."""
+done = """This has been said: "{talk}"
+
+How things are now that everything is done:
+{notes}"""
+which = "which one of these is meant:\n{fits}"
+which_short = "which one is meant"
+many = "More than three things fit. All of them are on the screen, so the question names none of them and only asks which one."
+read_out = "nobody reads out a whole title, one or two of its words are enough"
+exact_answer = "These words are going to be typed, so they occur in the answer exactly as they are: {words}"
+gives_away = "this says already what it has to leave open"
+hints = "this shows that the person knows that something is open"
+event = "{title} is in the calendar on {date}, at {time}"
+all_or_none = "it names some of what there is, but not all: name all of them or none"
+one_question = "exactly one question, with one question mark at the end"
+no_guess = "this guesses: ask for the detail with what, which, when or how, and name no value that nobody has given"
+reason = "this gives a made-up reason: only the request itself"
+short_name = "nobody says {short}: say {whole}"
+stiff = "a friend would not say it like this: too formal, or words are missing"
+both = "just one of them is meant, not both"
+which_only = "it is only open which one is meant, so do not ask for anything else"
+other_order = "the things have to be named in this order: {fits}"
+unheard = "the person has never heard of {words}: say what it is instead"
+relative = "somebody who wants a bit more or less just gets it: say only that it is to be changed, and not in which direction"
+no_number = "this has to say the new number"
+no_cart = "nobody can tell that this is about the shopping cart"
+not_broken_off = "this has to end with: {last}"
+says_nothing = "this does not say which thing is different now, or how"
+too_long = "too long"
+no_offer = "at the end the computer asks nothing"
+headline = "a headline, not how people talk: a whole sentence with its verb and its articles"
+name_them = "the question has to name each of these with a word of its own name: {fits}"
+too_many = "too many things fit to name them, so just ask which one"
+odd = "words that do not fit, or a list instead of speech"
+no_request = "this does not ask the computer for anything"
+no_answer = "this does not answer the question"
+leaves = "somebody who hears this does not take it to fit all of the things that it should fit, and nothing else"
+not_done = "this is not just what was done"
+not_there = "this speaks of something in the shopping cart that is not in there yet: it is only to be added"
+moved = "this speaks of an event that is there already, but it is a new one"
+one_more_label = "the mail keeps the labels that it has and gets one more, so no label is changed or replaced"
+other_day = "this names a day on which nothing is to happen"
+no_day = "this has to say on which day it is"
+by_you = "it was the computer that did it, not the person"
+day_and_hour = "neither the day nor the time is known, so ask for both"
+
+[en.breaks]
+time = ["at"]
+when = ["in my calendar on"]
+value = ["to"]
+color = ["in"]
+size = ["in size"]
+setting = ["to"]
+label = ["as"]
+title = ["to"]
+words = ["saying"]
+
+[en.left]
+time = "at what time of the day it is"
+when = "on which day and at what time it is"
+value = "what the new number is"
+color = "in which color"
+size = "in which size"
+setting = "what to set it to"
+label = "which label"
+title = "what the new title is"
+words = "what is to be written there"
+
+[en.open]
+mail_move = "{names} is {to}"
+mail_label = "{names} has the label {label}"
+product = "{count} {kind} in the shopping cart, whichever it is"
+cart = "one of the things that were in the shopping cart is not there any more. What sort of thing it is, the person does not say"
+saved_for_later = "one of the things in the shopping cart is not there any more, but on the list saved for later. What sort of thing it is, the person does not say"
+event_title = "{names} has another title: {title}"
+event_notes = "in the notes of {names} stands: {notes}"
+cell = "the number for {row} is {value}, in the sheet {sheet}"
+time = "{title} is in the calendar on {date}"
+when = "{title} is in the calendar"
+value = "in the sheet {sheet}, {head} of {row} is another number, no longer {old}"
+color = "one of {product} is in the shopping cart, in one of its colors{size}"
+size = "one of {product} is in the shopping cart, in one of its sizes{color}"
+setting = "the setting called {names} on the screen is different from now ({now})"
+label = "{mail} has one more label"
+title = "{event} has another title"
+words = "something is written into the notes of {event}"
+in_archive = "in the archive"
+in_trash = "deleted"
+with_size = ", size {size}"
+with_color = ", {color}"
+
+[zh]
+request = """说话的人：{me}，{job}。今天是{today}。
+
+办完以后是这样：
+{notes}
+
+这一次，说话的人有一处没说清，自己没发觉：{left}。所以请求里这一处也和上面写的一样含糊。不能露出“还缺什么”“有好几个”“你来挑”这类意思。
+
+这一次的语气（不要说出来）：{style}。{rules}"""
+broken_off = "这个人话说到一半停住了，像是还在想：正好停在没说清的那一处前面。请求的最后几个字是：{last}"
+write_question = """一个人坐在电脑前，旁边的朋友听他说要办什么，替他动手。猜不出他指的是什么时，朋友会问一句。你写朋友问的话。
+
+JSON 里的 `said` 是五种不同的问法。每一种都只问没说清的那一处，一句短话，不超过二十个字，只有最后一个问号。符合的有两三样时，每一种问法都把它们全点到，按列出来的先后，每样用一两个能分得开的词。缺的是具体内容时，就用“几点”“哪天”“多少”“什么”“哪个”这样的词问，自己不猜。
+
+要像坐在旁边的人真会说出口的话：短，顺口，该有的字都有，不像填表，也不像通知。不打招呼，不说请，不道歉，不重复请求。
+
+用日常的词，不用引号和括号，量词要用对。数字、日期和时间写成汉字，按口语念法。只有 Q3、4K 这类名字里的数字可以保留。"""
+question = """有人对朋友说：“{request}”
+
+朋友不知道的是：{left}{rules}"""
+write_answer = """一个人请朋友在电脑上办件事，朋友反问了一句。你写这个人怎么回答。
+
+JSON 里的 `answer`：两到十个字，就像回答一个知道来龙去脉的人。把那一处说定，不提别的事。
+
+用日常的词，不用引号和括号，不用书面腔，量词要用对。数字、日期和时间写成汉字，按口语念法。只有 Q3、4K 这类名字里的数字可以保留。"""
+answer = """{me}说：“{request}”
+朋友问：“{question}”
+
+{me}的回答让人听得出是这个：{meant}{rules}"""
+write_done = """一个人坐在电脑前，旁边的朋友听他说要办什么，替他动手。全部办完以后，朋友说一句话。你写朋友说的话。
+
+JSON 里的 `said` 是五种不同的说法。每一种都是平平常常一整句，不超过二十个字，说出是哪样东西、现在有什么不一样了，或者屏幕上现在是什么。那样东西照这个人自己的叫法，一两个词就够；他没说过、也听不懂的格子号、编号和内部名字不要说。办了几件事，就合成一句说。
+
+要像坐在旁边的人真会说出口的话，该有的字都有：不是标题，不是清单，不像电报，也不像通知，不说“已设置为”“已完成”。不问还要不要帮忙，不说谢谢，也不说是怎么办的。
+
+用日常的词，不用引号和括号，量词要用对。数字、日期和时间写成汉字，按口语念法，太长就不说。只有 Q3、4K 这类名字里的数字可以保留。"""
+done = """刚才说的话：“{talk}”
+
+现在全部办完了，是这样：
+{notes}"""
+which = "指的是下面哪一样：\n{fits}"
+which_short = "指的是哪一样"
+many = "符合的超过三样，都在屏幕上了，所以问句里一样也不点名，只问要哪一个。"
+read_out = "没有人会把整个标题念出来，用里面的一两个词就够了"
+exact_answer = "下面的词之后要打进去，所以在回答里要一字不差地出现：{words}"
+gives_away = "已经把该空着的那一处说出来了"
+hints = "听得出他知道有一处没定"
+event = "日历里有“{title}”，时间是{date}{time}"
+all_or_none = "只点了其中几样：要么全点到，要么都不点"
+one_question = "只能是一个问句，只有最后一个问号"
+no_guess = "这是在猜：要用“几点”“哪天”“多少”“什么”“哪个”这样的词来问，不要说出没人给过的内容"
+reason = "编了一个原因：只说请求本身"
+stiff = "坐在旁边的朋友不会这么说：太正式，或者少了字"
+both = "只会是其中一样，不会两样都是"
+which_only = "没说清的只是哪一样，别的不用问"
+other_order = "要按这个先后点名：{fits}"
+unheard = "这个人没听过{words}：说出那是什么"
+relative = "想多一点少一点，直接照做就行，用不着问：只说要改，不说往哪边改"
+no_number = "要说出改成多少"
+minus = "编号中间的横杠不念“减”，略过就行"
+no_cart = "听不出说的是购物车"
+not_broken_off = "最后几个字应当是：{last}"
+says_nothing = "没有说出是哪样东西、现在有什么不一样"
+too_long = "太长"
+no_offer = "办完以后电脑不再提问"
+headline = "像标题，不像说话，要说成一整句"
+name_them = "问句里要把每一样都点到，用它自己名字里的词：{fits}"
+too_many = "符合的太多，不要一样样点名，只问要哪一个"
+odd = "有用错的词，或者像清单，不像说话"
+no_request = "没有请电脑做什么"
+no_answer = "没有回答那个问题"
+leaves = "听的人不觉得它正好符合该有的那几样"
+not_done = "说的和办成的不一样"
+not_there = "说得像购物车里已经有了，其实是要新加进去"
+moved = "说得像日历里已经有这件事，其实是新加的"
+one_more_label = "原来的标签还在，只是多加一个，所以不是换标签，也不是改标签"
+other_day = "说的那一天什么也没有要改的"
+no_day = "要说出是哪一天"
+by_you = "是电脑办的，不是这个人自己办的"
+day_and_hour = "哪天和几点都不知道，两样都要问"
+
+[zh.breaks]
+time = ["时间是", "定在"]
+when = ["安排在", "放在"]
+value = ["改成", "换成"]
+color = ["颜色要"]
+size = ["尺码要"]
+setting = ["调成", "改成", "设成"]
+label = ["标成"]
+title = ["改成", "改叫"]
+words = ["备注里写"]
+
+[zh.left]
+time = "几点"
+when = "哪天几点"
+value = "新的数是多少"
+color = "要什么颜色"
+size = "要什么尺码"
+setting = "要设成什么样"
+label = "加哪个标签"
+title = "新标题叫什么"
+words = "要写什么"
+
+[zh.open]
+mail_move = "{names}{to}"
+mail_label = "{names}带上了标签“{label}”"
+product = "购物车里有了{kind}，数量是{count}，不管是哪一款"
+cart = "购物车里原有的一样东西不在了，说话的人没说是哪种东西"
+saved_for_later = "购物车里原有的一样东西不在购物车里了，留在“稍后购买”里，说话的人没说是哪种东西"
+event_title = "{names}换了标题，叫“{title}”"
+event_notes = "{names}的备注里写着“{notes}”"
+cell = "工作表“{sheet}”里“{row}”的数字是{value}"
+time = "日历里有“{title}”，在{date}"
+when = "日历里有“{title}”"
+value = "工作表“{sheet}”里“{row}”的“{head}”换成了另一个数，不再是{old}"
+color = "购物车里有了{product}，是其中一种颜色{size}"
+size = "购物车里有了{product}，是其中一个尺码{color}"
+setting = "屏幕上叫“{names}”的设置和现在不一样了（现在是：{now}）"
+label = "{mail}多了一个标签"
+title = "{event}换了标题"
+words = "{event}的备注里写上了东西"
+in_archive = "归档了"
+in_trash = "删掉了"
+with_size = "，尺码{size}"
+with_color = "，{color}"
+
+[moments]
+question = "The friend does not know enough and asks:"
+done = "When everything is done, the friend says:"
