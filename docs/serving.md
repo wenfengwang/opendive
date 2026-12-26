@@ -90,7 +90,7 @@ All this is on one RTX PRO 6000 GPU with 96 GB that did nothing else.
 
 ### Several sessions at once
 
-**One GPU can work in time for up to eight sessions on our own web tasks, and for three on LibreOffice at 1920x1080.** It depends on how often the model acts and on how long the histories are. Each token of an answer takes a pass through the model, and the longer the history, the slower the pass.
+**One GPU works in time for six sessions on our own web tasks, and for three on LibreOffice at 1920x1080.** With eight sessions on web tasks, one of two runs had no late answer, and the other had [six within five seconds](#web-tasks). It depends on how often the model acts and on how long the histories are. Each token of an answer takes a pass through the model, and the longer the history, the slower the pass.
 
 #### Web tasks
 
