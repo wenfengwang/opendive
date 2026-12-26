@@ -5,6 +5,7 @@ It runs on SGLang-Omni 0.3.0. realtime_stages.py has the parts that work inside 
 
 import asyncio
 import atexit
+import re
 from collections.abc import Callable, Coroutine
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -53,12 +54,16 @@ def drop_oldest(history: History, count: int) -> None:
 
 @dataclass(frozen=True)
 class Sampling:
-    """Draws each token instead of always taking the first choice."""
+    """Draws tokens at random, others in each session. Points on the screen are still the model's first choice."""
 
-    temperature: float = 0.7
-    top_p: float = 0.8
+    temperature: float = 1.0
+    top_p: float = 0.95
     top_k: int = 100
-    seed: int = 0
+
+
+def within_point(text: str) -> bool:
+    """Whether the next token belongs to a point on the screen, as after '{"CLICK":[512,30'."""
+    return re.search(r"\[[\d,]*$", text) is not None
 
 
 @dataclass(eq=False)
