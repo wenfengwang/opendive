@@ -8,7 +8,7 @@ A recorded task of AgentNet becomes one session: someone says what they want, th
 
 ## Which tasks are used
 
-Of the 17,762 tasks that are left after [all rules](public-data.md#what-is-left-out), 16,946 can become a session: our format can write every action, and the task ends with success. In 10,485 of them, the model learns every action.
+Of the 17,676 tasks that are left after [all rules](public-data.md#what-is-left-out), 16,860 can become a session: our format can write every action, and the task ends with success. In 10,410 of them, the model learns every action.
 
 **In the others, some actions are not learned.** They stay in the history. The model sees that they were done and goes on from there, but it isn't trained to do the same ([`"learn": false`](../design/session-file.md)). These are:
 
@@ -16,7 +16,7 @@ Of the 17,762 tasks that are left after [all rules](public-data.md#what-is-left-
 - all but the first of several actions in one step, because no screen was recorded before them
 - waiting, because it has no recorded length
 
-**At least 70% of the actions of a task have to be learned.** This leaves 16,336 tasks: Windows 8,521, macOS 3,929 and Ubuntu 3,886. They have 300,827 actions to learn and 13,627 that aren't learned.
+**At least 70% of the actions of a task have to be learned.** This leaves 16,250 tasks: Windows 8,472, macOS 3,905 and Ubuntu 3,873. They have 299,494 actions to learn and 13,596 that aren't learned.
 
 **Enter right behind a text is typed with it**, as a line break. In the recording, both are one step, without a screen between them, so we keep them as one. Sometimes Enter only confirmed the letters in a Chinese input method. [A model compared the screens](public-data.md#texts) to find out.
 
@@ -32,7 +32,8 @@ These are left out:
 | The recording does something that the request doesn't say, or the goal is unclear | The model would learn to do things that nobody asked for. Two open models [compare every step with the request](request-wording.md) |
 | Random letters are typed | Nobody can tell from the request what to type |
 | Longer than the context of the model | |
-| The recording turned out to be wrong in a finished session | [`agentnet_faulty.tsv`](../../server/results/public_data/agentnet_faulty.tsv) lists 147 of them, see [below](#how-good-the-sessions-are) |
+| OSWorld can be read on one of its screens | [It is for testing only](public-data.md#anything-close-to-osworld), and a goal doesn't say what else is on the screen |
+| The recording turned out to be wrong in a finished session | [`agentnet_faulty.tsv`](../../server/results/public_data/agentnet_faulty.tsv) lists 237 of them, see [below](#how-good-the-sessions-are) |
 
 The request is in English or in Mandarin, and chance decides which. If no Mandarin request passes the checks, the task may still be asked in English.
 
@@ -44,12 +45,14 @@ The request is in English or in Mandarin, and chance decides which. If no Mandar
 | Tasks that passed the checks later | 66 English, 25 Mandarin | 91 | 1.0 | 1,547 |
 | A second request for tasks that are also asked in English | Mandarin | 287 | 2.2 | 3,716 |
 | Office programs | 228 English, 109 Mandarin | 337 | 4.6 | 7,408 |
+| Mail, player, image and code programs | 68 English, 93 Mandarin | 161 | 1.4 | 2,160 |
 
 - **The first list** only has goals that can be spoken as they are. In the second one, 700 requests are such goals. An open model [wrote the others from the goals](request-wording.md), 671 in English and 836 in Mandarin.
-- **The office programs** are those of Microsoft, WPS, Apple and LibreOffice. 337 of 1,142 recordings passed all checks. 579 of the 7,408 actions aren't learned. The other lists have only 5 such actions.
+- **The office programs** are those of Microsoft, WPS, Apple and LibreOffice. 337 of 1,142 recordings passed all checks. 579 of the 7,408 actions aren't learned. The older lists have only 5 such actions.
+- **The mail, player, image and code programs** take the place of recordings in the browser, which the lists had too many of. 161 of 1,547 recordings passed all checks. 81 of the 2,160 actions aren't learned.
 - **337 sessions with scrolls were written again**, because the first two lists are older than the [rules for scrolls](#what-a-session-looks-like). Later trainings use the new ones.
 
-**More recordings of this kind didn't help the model.** It learned from 2,726 tasks instead of 1,115, and did 97 of our own 287 desktop tasks. The model before had done 108, which counts as no clear difference ([result in #50](https://github.com/wenfengwang/opendive/issues/50#issuecomment-8083246384)). So we stopped after the office programs, where the model fails most. Most of the 16,336 tasks above are not used.
+**More recordings of this kind didn't help the model.** It learned from 2,726 tasks instead of 1,115, and did 97 of our own 287 desktop tasks. The model before had done 108, which counts as no clear difference ([result in #50](https://github.com/wenfengwang/opendive/issues/50#issuecomment-8083246384)). So later recordings only fill gaps, such as the office programs, where the model fails most. Most of the 16,250 tasks above are not used.
 
 **A third of the goals don't fit their recording.** Two open models compared 1,007 English goals with the recorded steps before we used them as requests. 221 goals leave out something that the recording does, and 124 can't be understood. All of these tasks were left out.
 
@@ -57,7 +60,7 @@ The request is in English or in Mandarin, and chance decides which. If no Mandar
 
 ## How good the sessions are
 
-Claude looked at random sessions of the later lists, step by step, together with the screens. No person has checked them.
+Claude looked at random sessions of the later lists, step by step, together with the screens. No person has checked them. These looks only measure how many sessions are wrong. [Open models and programs decide](#who-decides) what is left out.
 
 | List | Looked at | Wrong |
 | --- | ---: | ---: |
@@ -65,10 +68,12 @@ Claude looked at random sessions of the later lists, step by step, together with
 | Another 200 tasks, of which 79 became sessions. None is used | 20 | 5 |
 | Office programs, first part | 20 | 1, and 1 undecided |
 | Office programs, second part | all 37 | 11, which were taken out |
+| Mail, player, image and code programs | 20 | 1, and 1 undecided |
 
-**There are five kinds of mistakes:**
+**There are six kinds of mistakes:**
 
 - The recording does something that the request doesn't ask for. It downloads a file, or puts the product into the cart.
+- People click on the wrong thing and correct it. The model would learn both.
 - The last screen shows an error, but the recording says that the task is done.
 - The result can't be seen at the end, because the song isn't playing yet or the recorder's own window covers it.
 - The recorder missed steps. Something is pasted that was never copied.
@@ -77,10 +82,31 @@ Claude looked at random sessions of the later lists, step by step, together with
 **So we searched all lists for them again:**
 
 - **Points and the recorder's window** are [rules](public-data.md#points) now. A last check of the finished sessions found 10 more that end with this window, which are out, and 106 steps right before or after it, which aren't learned.
-- **Errors on the last screen.** An open model looked for them in every session, and Claude looked at what it found. In 33 sessions, about 1.2%, the task had failed. This only finds clear error messages.
+- **Errors on the last screen.** An open model looked for them in every session. It found 80 recordings, and they are out. Claude agreed with it in 30 cases. This only finds clear error messages.
 - **Things that nobody asked for.** Two open models compared 2,585 sessions with their requests once more. 103 sessions are out, because both found something. In another 115, only one of them did, and the 155 actions that it named aren't learned. Claude read 40 of the 103: 31 were really wrong, 6 were fine, and 3 are unclear.
+- **Wrong clicks.** A program picks the clicks that look like one: the next click undoes it or goes right beside it, the screen comes back, or nothing happens. An open model then compares the screens before and after, and votes five times. It was asked about 12,175 clicks in 3,039 recordings. In 1,015 of these, most votes called at least one click wrong. The fourth training list drops these recordings first. 350 of them are still in it, at least in part, but no click with four or five votes against it is learned.
+- **Endings that come too early.** An open model looks at the last screen of each of 5,800 endings and votes five times on whether the task can be seen to be done. In 1,029 places of the third training list it can't, so `finish` isn't learned there.
 
-**Some are still wrong.** The last check finds only about a third of such sessions, so about 7% of the others may still do more than was asked.
+**How often the last two are right.** We tested them on mistakes that we had found by looking before:
+
+| | Wrong ones found | Right ones accused | New ones that it named, and that are really wrong |
+| --- | ---: | ---: | ---: |
+| Wrong clicks | 16 of 23 | 2 of 120 | 14 of 24 |
+| Endings that come too early | 7 of 14 | 2 of 14 | about half of 12 |
+
+So about half of what they name is fine. We accept this, because it only costs some training data.
+
+**Some are still wrong.** The search for things that nobody asked for finds only about a third of such sessions, so about 7% of the others may still do more than was asked.
+
+### Who decides
+
+**From the fourth training list on, only open models and programs decide what is left out.** Claude is a closed model, and those must not choose our training data. For the first three trainings, it had decided some cases after looking at the screens. The open model was asked about all of them again:
+
+| Decided by Claude | When we asked again |
+| --- | --- |
+| 18 sessions were left out | Open models find fault with 14 of them, and one more has a name in its request. The other 3 may be used again |
+| 16 steps were not learned | The open model or a rule agrees in 13 cases. The other 3 steps are still not learned |
+| 51 recordings stayed, although the open model had found an error or something that nobody asked for | None is used as a whole task any more. Single steps of 8 of them are still in the fourth list, without the one that was named and without the end of the task |
 
 ## What a session looks like
 
@@ -151,5 +177,7 @@ python -m public_data sessions $DATA/agentnet $OUT requests.jsonl --speech speec
 ```
 
 `--apart` takes the lists of the test sessions, and `--alike 0.95` also keeps out screens and requests that are almost the same.
+
+Many recordings on Ubuntu begin with the same empty desktop, so this rule alone takes out tasks that have nothing else in common with a test session. `--empty` takes a list of tasks whose first screen shows an empty desktop, or a program with nothing in it. They may share this one screen with a test session. The screen stays in the session, but the step on it is not learned.
 
 `goals` picks the tasks for which an open model writes the request, and `personal` leaves out those with personal details. [`wording`](request-wording.md) then writes the requests. A task can have another session with another request, for example in the other language: its clip has an id of its own and names the task in `task`.
