@@ -9,7 +9,7 @@ import pytest
 from PIL import Image
 
 from sd_server import eventlog
-from sd_server.native.encoder import cut
+from sd_server.native.encoder import cut, enlarged
 from sd_server.native.format import (
     CONTROLS, IGNORE, Click, Codec, Drag, History, Hover, Press, Reply, Result, ScreenTimer, Scroll, Settings, Status,
     TypeText, Unit, Writer, action_from_json, action_to_json, to_commands, to_grid, to_pixel, to_result,
@@ -462,6 +462,7 @@ def test_the_overview_has_a_row_of_its_own(codec):
     ((1920, 1080), [1, 4, 4]),
     ((720, 1280), [1, 2, 2, 2]),
     ((1080, 1920), [1, 2, 2, 2, 2]),
+    ((960, 540), [1, 4, 4]),
     ((440, 440), [1]),
 ])
 def test_a_screen_has_the_tokens_of_the_official_program(tmp_path, size, rows):
@@ -471,6 +472,7 @@ def test_a_screen_has_the_tokens_of_the_official_program(tmp_path, size, rows):
     Image.new("RGB", size).save(tmp_path / "screen.png")
     views = cut(tmp_path / "screen.png", processor.image_processor, 9)
     _, shown, _ = Codec(processor.tokenizer).encode_unit(Unit(views=views))
+    size = enlarged(size, processor.image_processor, 8)
     official = processor.image_processor.get_slice_image_placeholder(size, max_slice_nums=8, use_image_id=False)
     assert shown.ids == tuple(processor.tokenizer.encode(official, add_special_tokens=False))
     assert [len(row) for row in views] == rows

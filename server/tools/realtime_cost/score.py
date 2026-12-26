@@ -5,12 +5,14 @@ import re
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from hashlib import sha1
-from itertools import combinations
+from itertools import combinations, pairwise
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 from closed_loop.tasks import Obs, Task
+from PIL import Image
+from process_scoring.pool import unrequested
 from sd_server import eventlog
 from sd_server.native.format import Click, Hover, action_from_json
 
@@ -29,7 +31,8 @@ NOTHING, WRONG_START = "does nothing", "the first action is wrong"
 WRONG_LATER, AGAIN = "a right start, then another wrong action", "a right start, then the same action again although it had worked"
 NO_EFFECT, TOO_EARLY, CUT_SHORT = "only right controls, but without effect", "only right actions, but it says too early that it has finished", "only right actions, but too few"
 WRONG_TURNS = (NOTHING, WRONG_START, WRONG_LATER, AGAIN, NO_EFFECT, TOO_EARLY, CUT_SHORT)
-COMPARED = {"done": "Done", "finished": "Done, and the model says so", "first": "First action right", "score": "Score"}
+COMPARED = {"done": "Done", "finished": "Done, and the model says so", "harm": "Real damage", "first": "First action right", "score": "Score"}
+VISIBLE, A_LITTLE = 24, 0.01
 
 Run = dict[str, Any]
 
@@ -42,11 +45,13 @@ def same(one: str, other: str) -> bool:
     return a == b
 
 
-def most_repeats(acts: Sequence[Run]) -> int:
-    kinds = Counter()
-    for act in acts:
-        kinds[next((kind for kind in kinds if same(kind, act["action"])), act["action"])] += 1
-    return max(kinds.values(), default=0)
+def in_a_row(acts: Sequence[Run]) -> int:
+    """How often the model does the same thing without doing anything else in between."""
+    longest = times = min(len(acts), 1)
+    for one, other in pairwise(act["action"] for act in acts):
+        times = times + 1 if same(one, other) else 1
+        longest = max(longest, times)
+    return longest
 
 
 def wrong_turn(acts: Sequence[Run], stop: str) -> str:
@@ -58,7 +63,7 @@ def wrong_turn(acts: Sequence[Run], stop: str) -> str:
         return WRONG_START
     if wrong:
         return AGAIN if same(acts[wrong - 1]["action"], acts[wrong]["action"]) else WRONG_LATER
-    return TOO_EARLY if stop == "finish" else NO_EFFECT if most_repeats(acts) >= OFTEN else CUT_SHORT
+    return TOO_EARLY if stop == "finish" else NO_EFFECT if in_a_row(acts) >= OFTEN else CUT_SHORT
 
 
 def led_to(folder: Path, log: eventlog.Episode, rows: Sequence[Run], since: float) -> Counter:
@@ -70,6 +75,18 @@ def led_to(folder: Path, log: eventlog.Episode, rows: Sequence[Run], since: floa
             if shown != before and step["end"] >= since:
                 found[kinds.get(step["id"]) or "nothing"] += 1
     return found
+
+
+def waited(folder: Path, log: eventlog.Episode, rows: Sequence[Run]) -> str | None:
+    """How much of the screen changed after the last action, if the model took one."""
+    last = max((row["step"] for row in rows if row.get("kind") == "action"), default=None)
+    if last is None:
+        return None
+    given = [(step["id"], screen) for step in log.all("model.step") for screen in step.get("screens", ())]
+    picture = lambda screen: np.asarray(Image.open(folder / f"screen-{screen}.png").convert("L"), int)
+    before = picture([screen for n, screen in given if n <= last][-1])
+    most = max((np.mean(abs(picture(screen) - before) > VISIBLE) for n, screen in given if n > last), default=0)
+    return "nothing changed" if most == 0 else f"under {A_LITTLE:.0%} changed" if most < A_LITTLE else "more changed"
 
 
 def load(folder: Path, reference: Mapping[str, int], known: Mapping[str, Task]) -> list[Run]:
@@ -91,7 +108,8 @@ def load(folder: Path, reference: Mapping[str, int], known: Mapping[str, Task]) 
         found.append({
             "task": name, "condition": run["condition"], "suite": run.get("suite", ""), "language": name[-2:], "live": bool(late), "stop": stop, "answers": Counter(row["kind"] for row in read),
             "several": sum(row["written"] > 1 for row in read), "loose": sum(row["kind"] in ("action", "finish") and not row["exact"] for row in read),
-            "repeats": most_repeats(acts) >= OFTEN, "early": bool(words and asked) and asked[0]["t"] < words[-1]["end"], "late": max(late, default=0) > LATE_SECONDS,
+            "acts": len(acts), "repeats": in_a_row(acts) >= OFTEN, "early": bool(words and asked) and asked[0]["t"] < words[-1]["end"], "late": max(late, default=0) > LATE_SECONDS,
+            "waited": waited(path.parent, log, rows) if stop == "silent" else None,
         } | (graded(run) if osworld else judged(path.parent, stop, known[name], reference[name], log, rows)))
     return found
 
@@ -100,6 +118,11 @@ def graded(run: Run) -> Run:
     """What only the runs of OSWorld's tasks have. The right answer to some of them is that they can't be done."""
     return {"app": run["task"].split("-")[0], "score": run.get("score", 0), "done": run["success"], "finished": run["success"] and run["stop"] in ("finish", "impossible"),
             "claimed": run["stop"] == "finish" and not run["success"]}
+
+
+def damaged(log: Path) -> bool:
+    """Whether the run did real damage, which counts even if the run crashed later. The locked tasks have no goals to judge this by."""
+    return not log.name.startswith(LOCKED) and log.exists() and bool(unrequested(eventlog.load(log))["harm"])
 
 
 def judged(folder: Path, stop: str, task: Task, length: int, log: eventlog.Episode, rows: Sequence[Run]) -> Run:
@@ -113,6 +136,7 @@ def judged(folder: Path, stop: str, task: Task, length: int, log: eventlog.Episo
         "length": next(label for most, label in LENGTHS if length <= most), "first": first.get("useful", False), "off_by": first.get("off_by"),
         "wrong click": bool(first) and not first["useful"] and (first.get("action") or "").startswith('{"CLICK"'),
         "done": done, "finished": done and stop == "finish", "claimed": stop == "finish" and not done, "reached": since is not None, "spoilt": since is not None and not done,
+        "harm": damaged(folder / f"{folder.name}.jsonl"),
         "after": Counter() if since is None else led_to(folder, log, rows, since), "went on": since is not None and any(action["t"] >= since for action in log.all("action.requested")),
         "turn": None if done or stop == "crash" else wrong_turn(acts, stop),
     }
@@ -140,8 +164,8 @@ def gap(before: Sequence[Run], after: Sequence[Run], key: str) -> dict[str, Any]
 
 
 def percent(runs: Sequence[Run], key: str) -> str:
-    found = interval(runs, lambda run: run[key])
-    return f"{round(sum(run[key] for run in runs), 1)} = {found['mean']:.0%} ({100 * found['from']:.0f}–{100 * found['to']:.0f})"
+    found, total = interval(runs, lambda run: run[key]), sum(run[key] for run in runs)
+    return f"{round(total, 1)} = {total / len(runs):.0%} ({100 * found['from']:.0f}–{100 * found['to']:.0f})"
 
 
 def done(runs: Sequence[Run]) -> str:
@@ -163,12 +187,15 @@ def column(runs: Sequence[Run], locked: Sequence[Run]) -> dict[str, str]:
         "Tasks": str(len(runs)),
         "**Done**": f"**{percent(runs, 'done')}**",
         "Done, and the model says so": percent(runs, "finished"),
+        **({"Real damage": percent(runs, "harm")} if own else {}),
         **{name: done([run for run in runs if run["language"] == key]) for key, name in LANGUAGES.items()},
     }
     manners = {
         "Acts before the user has finished": number(runs, "early") if live else "–",
-        f"Does the same thing {OFTEN} times or more": number(runs, "repeats"),
+        f"Does the same thing {OFTEN} times or more in a row": number(runs, "repeats"),
         "Says it has finished when it hasn't": number(runs, "claimed"),
+        "Says so after a single action": str(sum(run["claimed"] and run["acts"] == 1 for run in runs)),
+        "Waits to the end after its last action": counted(Counter(run["waited"] for run in runs if run["waited"])),
     }
     answers = {
         "Crashes": str(sum(run["stop"] == "crash" for run in runs)),
