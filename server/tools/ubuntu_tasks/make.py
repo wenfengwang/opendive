@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from task_maker import model as models
+from task_maker import spoken
 from task_maker.model import Model, Unfinished, listed, record, text
 
 from . import home as files
@@ -940,10 +941,25 @@ def slip(task: Row, known: Row, said: str) -> str:
         if c["function"] == "AlignMiddle" and not re.search(r"上下|垂直|竖直|往[上下]|向[上下]|\b(up|down|vertical\w*|height)\b", said, re.IGNORECASE):
             return "it does not say that the box only goes up or down"
         if c["function"] in ("MoveSlideUp", "MoveSlideDown"):
-            titles = [norm(s["title"]) for s in known["files"][about(task, c)[1]]["slides"]]
-            if any(t in norm(said) and t not in titles[place["at"][0]["slide"]] for t in titles):
+            titles, here = [norm(s["title"]) for s in known["files"][about(task, c)[1]]["slides"]], place["at"][0]["slide"]
+            if any(t in norm(said) and t not in titles[here] for t in titles):
                 return "it names another slide than the one that moves"
+            if slides_in(said, known["lang"], len(titles)) - {here, here + (-1 if c["function"] == "MoveSlideUp" else 1)} or re.search(r"\b(before|after|above|below) (the current|this) slide|当前[这那]?一?[张页]幻?灯?片?的?[前后上下]", said, re.IGNORECASE):
+                return "the slide only moves by one place, and not to where this says"
     return ""
+
+
+def slides_in(said: str, lang: str, count: int) -> set[int]:
+    """The slides that are named by their number, counted from 0."""
+    if lang == "zh":
+        return {n for n in range(count) if re.search(rf"第({spoken.number(n + 1, lang)}|{n + 1})[张页]", said)}
+    out = set()
+    for n in range(count):
+        *tens, last = spoken.number(n + 1, lang).split("-")
+        nth = "[- ]".join([*tens, spoken.ORDINAL.get(last, last + "th")])
+        if re.search(rf"\bslides? (number )?({'[- ]'.join([*tens, last])}|{n + 1})(?![- ]?({'|'.join(spoken.SMALL[1:10])}))\b|\b{nth} (slide|one)\b", said, re.IGNORECASE):
+            out.add(n)
+    return out
 
 
 def recognized(known: Row, path: str, said: str) -> bool:

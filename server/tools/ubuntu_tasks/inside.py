@@ -290,6 +290,8 @@ def command(process):
 def copied(name, doc):
     kind, how = COPIES[name.rsplit(".", 1)[-1]]
     to = Path(f"/tmp/copy.{kind}")
+    # Frozen rows and hidden lines only get into the copy when LibreOffice holds this window to be the active one. The windows on the screen stay as they are.
+    doc.CurrentController.Frame.activate()
     doc.storeToURL(f"file://{to}", (PropertyValue(Name="FilterName", Value=how),))
     data = to.read_bytes()
     to.unlink()
@@ -311,7 +313,11 @@ def undo(ask):
 
 def look(ask):
     out = files() | ({"settings": settings()} if ask.get("settings") else {"settings": preferences(ask["preferences"])} if ask.get("preferences") else {})
-    copies = {name: copied(name, doc) for name, doc in documents(desktop()).items() if name in ask.get("copy", ())}
+    running = desktop()
+    front = running.ActiveFrame if running else None
+    copies = {name: copied(name, doc) for name, doc in documents(running).items() if name in ask.get("copy", ())}
+    if front:
+        front.activate()
     for name in ask.get("copy", ()):
         if name not in copies and (HOME / name).is_file():
             copies[name] = {"open": False, "saved": True, "kind": name.rsplit(".", 1)[-1], "file": base64.b64encode((HOME / name).read_bytes()).decode()}

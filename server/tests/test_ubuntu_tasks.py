@@ -370,9 +370,12 @@ def test_a_name_on_the_screen_may_have_digits():
 
 
 def test_slips_that_the_reading_model_lets_pass_are_refused():
-    slides = [{"title": t} for t in ("Welcome", "Rule One", "Rule Two")]
-    known, up = {"files": {"a.pptx": {"slides": slides}}}, {"app": "simpress", "goal": {"file": "a.pptx"}, "changes": [{"function": "MoveSlideUp", "place": {"kind": "slide", "at": [{"slide": 2}]}}]}
+    slides = [{"title": t} for t in ("Welcome", "Rule One", "Rule Two", *(f"Part {c}" for c in "ABCDEFGHIJKLMNOPQRSTUV"))]
+    known, up = {"lang": "en", "files": {"a.pptx": {"slides": slides}}}, {"app": "simpress", "goal": {"file": "a.pptx"}, "changes": [{"function": "MoveSlideUp", "place": {"kind": "slide", "at": [{"slide": 2}]}}]}
     assert make.slip(up, known, "move rule two up by one") == "" and "another slide" in make.slip(up, known, "move this right after rule one")
+    assert not any(make.slip(up, known, said) for said in ("move slide three before slide two", "move the third slide up by one, so that it is the second one"))
+    assert all("one place" in make.slip(up, known, said) for said in ("move slide three to right before slide eleven", "make slide three the twenty-first slide", "move slide three before the current slide"))
+    assert make.slides_in("把第三张移到第十二张前面，第二十一页不动", "zh", 25) == {2, 11, 20} and make.slides_in("Slide twenty-one goes before the first slide", "en", 25) == {20, 0}
     text = {"app": "simpress", "goal": {"file": "a.pptx"}, "changes": [{"function": "Bold", "place": {"kind": "slide body", "at": [{"slide": 1, "shape": 1}]}}]}
     assert make.slip(text, known, "make this text bold") == "" and "more than one line" in make.slip(text, known, "make this line bold") and make.slip(text, known, "把这行字加粗")
     assert make.slip(text, known, "make it bold, in a casual tone")
@@ -622,6 +625,23 @@ def test_a_task_across_two_programs_is_done_when_both_parts_are(ada):
         desk.calm(d)
         assert not (half := task.look())["done"] and not half["unasked"] and all(pdf in name for name in half["missing"])
         outside(d, "gio", "trash", f"/home/user/{pdf}")
+        assert (end := task.look())["done"], end
+
+
+@container
+def test_what_only_the_window_knows_counts_while_another_window_is_in_front(ada):
+    sheet, words = of_kind(ada, "supplier orders"), of_kind(ada, "warehouse report")
+    start = {"open": [{"file": words, "at": {"paragraphs": [2, 2], "select": True}}, {"file": sheet, "at": {}}]}
+    steps = [make.FUNCTIONS["scalc", "ToggleSheetGrid"].steps({"sheet": "Orders"}, None), make.FUNCTIONS["swriter", "CommonAlignHorizontalCenter"].steps({"paragraphs": [2, 2]}, None)]
+    with Desktop(Ubuntu(for_training=True)) as d:
+        task = desk.Started(d, row("several", start, parts=[{"file": sheet, "ways": [steps[0]]}, {"file": words, "ways": [steps[1]]}]), ada.parent)
+        for keys in (["alt", "v"], ["v"]):
+            d.act({"type": "computer.hotkey", "keys": keys})
+            desk.calm(d)
+        desk.inside(d, "launch", command=["soffice", f"/home/user/{words}"])
+        time.sleep(2)
+        d.act({"type": "computer.hotkey", "keys": ["ctrl", "e"]})
+        desk.calm(d)
         assert (end := task.look())["done"], end
 
 
