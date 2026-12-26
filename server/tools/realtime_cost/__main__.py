@@ -140,12 +140,12 @@ def tasks(args: argparse.Namespace) -> None:
                 clips = spoken(args.clips, said_in(task)) if c.sound else {}
                 try:
                     if c.trained:
-                        row = trained(task, limits, asked, clips, folder, agent)
+                        row = trained(task, limits, asked, clips, folder, agent, args.pointer)
                     elif c.live:
-                        row = in_real_time(task, limits, asked.ask, clips, folder, agent)
+                        row = in_real_time(task, limits, asked.ask, clips, folder, agent, args.pointer)
                     else:
                         request = clips[task.utterance].sound if c.sound else task.utterance
-                        row = one_at_a_time(task, limits.actions, condition, asked.ask, request, folder, agent)
+                        row = one_at_a_time(task, limits.actions, condition, asked.ask, request, folder, agent, args.pointer)
                 except ModelFailed:
                     raise
                 except Exception:
@@ -170,6 +170,7 @@ def attempt(args: argparse.Namespace) -> bool:
     options += [word for name in args.condition or ("live-trained",) for word in ("--condition", name)]
     options += [word for name in args.task or () for word in ("--task", name)]
     options += ["--osworld", *map(str, args.osworld)] if args.osworld else []
+    options += ["--pointer"] if args.pointer else []
     sockets, sessions = [links / f"{os.getpid()}-{n}" for n in range(args.sessions)], []
     try:
         for socket in sockets:
@@ -220,8 +221,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(prog="realtime_cost", description="How much ability a model loses when it works in real time.")
     parts = parser.add_subparsers(required=True)
 
-    osworld = argparse.ArgumentParser(add_help=False)
-    osworld.add_argument("--osworld", type=Path, nargs=2, metavar=("CODE", "FILES"), help="the tasks of OSWorld instead of ours, from these copies (tools/osworld/README.md)")
+    desktops = argparse.ArgumentParser(add_help=False)
+    desktops.add_argument("--pointer", action="store_true", help="show the mouse pointer in the screens")
+    desktops.add_argument("--osworld", type=Path, nargs=2, metavar=("CODE", "FILES"), help="the tasks of OSWorld instead of ours, from these copies (tools/osworld/README.md)")
 
     p = parts.add_parser("lines", help="print the requests for python -m voices.speak, each with another person")
     p.add_argument("--task", action="append")
@@ -234,7 +236,7 @@ def main() -> None:
     p.add_argument("--checkpoint", type=Path, help="what training exported")
     p.set_defaults(run=model)
 
-    p = parts.add_parser("tasks", parents=[osworld], help="open the socket file, wait for the model and run whole tasks on a desktop. live-trained waits for python -m native_eval model")
+    p = parts.add_parser("tasks", parents=[desktops], help="open the socket file, wait for the model and run whole tasks on a desktop. live-trained waits for python -m native_eval model")
     p.add_argument("socket")
     p.add_argument("out", type=Path)
     p.add_argument("--condition", action="append", choices=CONDITIONS, required=True)
@@ -244,7 +246,7 @@ def main() -> None:
     p.add_argument("--minutes", type=float, default=1e9, help="start no new run after this time")
     p.set_defaults(run=tasks)
 
-    p = parts.add_parser("run", parents=[osworld], help="do all of this with one model: its desktops, the model itself, and the table")
+    p = parts.add_parser("run", parents=[desktops], help="do all of this with one model: its desktops, the model itself, and the table")
     p.add_argument("out", type=Path)
     p.add_argument("--clips", type=Path, help="what python -m voices.speak wrote")
     p.add_argument("--condition", action="append", choices=CONDITIONS, help="live-trained if there is none")

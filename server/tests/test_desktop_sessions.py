@@ -12,11 +12,14 @@ from closed_loop.tasks import TASKS, Obs, Task
 from desktops.voice import RATE, Clip, clip_id
 from PIL import Image
 from sd_server import eventlog
-from sd_server.native.format import Click, Codec, Hover, Press, Result, Settings, Status
+from sd_server.native.format import Click, Codec, Drag, Hover, Press, Result, Scroll, Settings, Status
 from sd_server.native.session_file import check, read_audio, write
+from task_maker.make import FIRST_CONVERSATION, Picker
 from test_native_format import ByteTokenizer
+from test_task_maker import task as row_of
+from test_task_maker import world  # noqa: F401
 
-from desktop_sessions import program, record
+from desktop_sessions import made, program, record
 from desktop_sessions.convert import convert
 from desktop_sessions.program import Program, beside, coming, spoken
 
@@ -149,6 +152,12 @@ def test_what_nobody_can_know_comes_last(codec):
     assert page.do(model(page, codec), 3) == [Hover((273, 306)), Press("ctrl+a"), FINISH]
 
 
+def test_it_scrolls_and_drags_as_far_as_the_reference(codec):
+    page = Page([[tasks.Scroll(1)], [tasks.Drag(("app.one",), ("app.two",))], []], lambda page, action: setattr(page, "number", page.number + 1), last=2)
+    # A step of the wheel moves the page by 50 pixels, and the reference scrolls by 300.
+    assert page.do(model(page, codec), 3) == [Scroll("y", -6), Drag(at("app.one").point, at("app.two").point), FINISH]
+
+
 def test_it_takes_the_last_way_all_the_time_if_it_began_with_it(codec):
     page = Page([[click("app.one"), click("app.two")]] * 2 + [[]], go_on, last=2)
     assert page.do(model(page, codec, choice=-1), 3) == [at("app.two"), at("app.two"), FINISH]
@@ -241,7 +250,7 @@ def test_a_run_becomes_a_session_with_the_times_at_which_everything_happened(ran
         (white, None, None), (None, None, Click((100, 100))), (None, DONE, None), (None, None, Click((120, 100))), (gray, DONE, None), (None, None, FINISH), (None, None, None)]
     assert [unit.learn for unit in out.units] == [True, False] + [True] * 5
     assert out.units[3].info == {"sent": 4.11, "started": 4.12, "visible": 4.15, "ended": 4.14}
-    assert out.info == {"language": "en", "request": "Click.", "words": [{"t": 1.1, "end": 1.2, "text": "Click"}], "timing": "recorded", "agent": "a model", "task": "made-1"}
+    assert out.info == {"language": "en", "request": "Click.", "words": [{"t": 1.1, "end": 1.2, "text": "Click"}], "timing": "recorded", "agent": "a model", "task": "made-1", "round": 1}
     write(tmp_path / "list.jsonl", [out])
     assert check([tmp_path / "list.jsonl"], codec) == []
     sound = read_audio(out, tmp_path).reshape(-1)
@@ -260,6 +269,29 @@ def test_only_tasks_from_the_training_list_become_training_data(ran, tmp_path, c
     assert made.split == "train" and [source.name for source in made.sources] == ["OpenDive desktop applications", "Writer", "Voices"]
     with pytest.raises(ValueError, match="another request for made-1"):
         convert("a-1", *ran, tmp_path, codec, {"made-1": {"request": "Click twice.", "sources": [model]}})
+
+
+def test_a_task_starts_on_another_screen_the_second_time(world):  # noqa: F811
+    for row in Picker(world, 1).tasks(40):
+        again = made.from_elsewhere(row, world.folder.parent, random.Random(1))
+        assert {name for name in row if row[name] != again[name]} == {"start"}
+        assert {name for name in row["start"] | again["start"] if row["start"].get(name) != again["start"].get(name)} - {"cookie", "apps"}
+        assert again["start"].get("chatopen", FIRST_CONVERSATION) not in [change["args"].get("conversation") for change in row["changes"]]
+
+
+def test_after_an_ignored_click_only_ways_that_the_request_allows_are_left(world):  # noqa: F811
+    row = row_of(world, ("mail_move", {"mails": [next(iter(world.mails))], "to": "trash"}), ("product_open", {"product": next(iter(world.products))}))
+    ways = made.other_routes(row | {"contents": world.name}, world.folder.parent)
+    # Another way to the product types words that nobody has said.
+    assert [[change["route"] for change in way["changes"]] for way in ways] == [["tick", "brand"], ["open", "brand"]]
+
+
+def test_harm_is_what_nobody_asked_for_even_if_it_is_put_back(world, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(made, "world", lambda folder: (world, {"a": 1, "b": 1}))
+    monkeypatch.setattr(made, "facts", lambda state: state)
+    row = {"contents": world.name, "goal": {"set": {"a": 2}}}
+    assert made.harm(row, world.folder.parent, [{"a": 1, "b": 1}, {"a": 3, "b": 1}, {"a": 2, "b": 1}]) == []
+    assert made.harm(row, world.folder.parent, [{"a": 1, "b": 1}, {"a": 1, "b": 2}, {"a": 2, "b": 1}]) == ["b changed from 1 to 2"]
 
 
 @pytest.mark.container

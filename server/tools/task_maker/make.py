@@ -231,30 +231,21 @@ def misleading(w: World, changes: list[Row], said: str) -> str | None:
     return "labelled" if "mail_label" in ops and (not says(LABELS) or says(FOLDER) and "mail_move" not in ops) else None
 
 
-def written(w: World, row: Row, writer: Model, seed: int, tries: list[str]) -> str:
-    rng = random.Random(f"{row['id']} {seed}")
-    say, changes, w = SAY[w.lang], row["changes"], copy(w)
-    w.brief = rng
-    names = [x for c in changes if (x := OPERATIONS[c["op"]].shown(w, **c["args"]))]
-    other = bool(names) and rng.random() < 0.4
-    words = [x for c in changes for x in exact(w, c)]
-    prompt = say["request"].format(
-        me=w.people["me"]["name"], job=w.about["life"]["job"], today=spoken.date(w.today.isoformat(), w.lang),
-        notes="\n".join(f"- {note(w, c)}" for c in changes), style=rng.choice(say["styles"]),
-        rules="".join(["\n" + say["exact"].format(words=" / ".join(words)) if words else "", "\n" + say["other"].format(names=" / ".join(names)) if other else "", "\n" + say["again"].format(why="; ".join(tries)) if tries else ""]))
-    said = writer.ask(say["write"], prompt, record(request=text(400, 4)), temperature=0.8, seed=rng.randrange(2**31), tokens=400)["request"].strip()
+def plain(w: World, said: str) -> str:
+    """Only words that somebody can say, in the right language."""
     if (w.lang == "en") == bool(CJK.search(said)) or any(c in said for c in "[]{}<>*#_/\\") or "\n" in said:
         raise Bad(f"{said!r}: " + ("only plain English, without marks" if w.lang == "en" else "只用中文，不要符号"))
     if re.search(r"(?<![A-Za-z\d])[\d][\d.,:]*(?![A-Za-z\d])", said):
         raise Bad(f"{said!r}: " + ("write numbers as words, not with digits" if w.lang == "en" else "数字要写成汉字，不能有阿拉伯数字"))
     if said.startswith(w.people["me"]["name"]) or re.search(r"对(着)?电脑说|说话。|talking to|to the computer", said):
         raise Bad(f"{said[:60]!r}: " + ("only the words that are spoken" if w.lang == "en" else "只写说出口的话"))
-    if lost := [x for x in words if not mentions(said, x)]:
+    return said
+
+
+def faithful(w: World, changes: list[Row], said: str) -> None:
+    """What a program can tell about whether these changes are what is asked for."""
+    if lost := [x for c in changes for x in exact(w, c) if not mentions(said, x)]:
         raise Bad(f"{said!r}: lacks the words {lost}")
-    if other and (shown := [x for x in names if mentions(said, x)]):
-        raise Bad(f"{said!r}: uses the name on the screen: {shown}")
-    if len(tok(said)) < len(tok("".join(words))) + (8 if w.lang == "zh" else 15):
-        raise Bad(f"{said!r}: " + ("does not ask for anything" if w.lang == "en" else "没有说要做什么"))
     if wrong := [c["args"]["start"] for c in changes if c["op"] == "event_new" and "read" not in c and not says_time(said, c["args"]["start"], w.lang)]:
         raise Bad(f"{said!r}: does not say the time {spoken.time(wrong[0], w.lang)}")
     if wrong := [v for c in changes if c["op"] == "cell" and "read" not in c and (v := c["args"]["value"]).isdigit() and not spoken.says(said, int(v), w.lang)]:
@@ -267,6 +258,25 @@ def written(w: World, row: Row, writer: Model, seed: int, tries: list[str]) -> s
         raise Bad(f"{said!r}: " + SAY[w.lang][wrong_words])
     if silent := [who for who in (teller(w, c) for c in changes if "read" in c) if not mentions(said, who if w.lang == "zh" else who.split()[0])]:
         raise Bad(f"{said!r}: " + SAY[w.lang]["silent"].format(who=silent[0]))
+
+
+def written(w: World, row: Row, writer: Model, seed: int, tries: list[str]) -> str:
+    rng = random.Random(f"{row['id']} {seed}")
+    say, changes, w = SAY[w.lang], row["changes"], copy(w)
+    w.brief = rng
+    names = [x for c in changes if (x := OPERATIONS[c["op"]].shown(w, **c["args"]))]
+    other = bool(names) and rng.random() < 0.4
+    words = [x for c in changes for x in exact(w, c)]
+    prompt = say["request"].format(
+        me=w.people["me"]["name"], job=w.about["life"]["job"], today=spoken.date(w.today.isoformat(), w.lang),
+        notes="\n".join(f"- {note(w, c)}" for c in changes), style=rng.choice(say["styles"]),
+        rules="".join(["\n" + say["exact"].format(words=" / ".join(words)) if words else "", "\n" + say["other"].format(names=" / ".join(names)) if other else "", "\n" + say["again"].format(why="; ".join(tries)) if tries else ""]))
+    said = plain(w, writer.ask(say["write"], prompt, record(request=text(400, 4)), temperature=0.8, seed=rng.randrange(2**31), tokens=400)["request"].strip())
+    faithful(w, changes, said)
+    if other and (shown := [x for x in names if mentions(said, x)]):
+        raise Bad(f"{said!r}: uses the name on the screen: {shown}")
+    if len(tok(said)) < len(tok("".join(words))) + (8 if w.lang == "zh" else 15):
+        raise Bad(f"{said!r}: " + ("does not ask for anything" if w.lang == "en" else "没有说要做什么"))
     row["renamed"] = any(not mentions(said, x) for x in names)
     return said if w.lang == "zh" else re.sub(r"\bi\b", "I", said[0].upper() + said[1:])
 
@@ -291,7 +301,8 @@ def alike(a: Any, b: Any, name: str = "") -> bool:
     if isinstance(a, dict) and isinstance(b, dict):
         return a.keys() == b.keys() and all(alike(a[k], b[k], k.split(".")[-1]) for k in a)
     if isinstance(a, list) and isinstance(b, list):
-        return len(a) == len(b) and all(map(alike, sorted(a, key=str), sorted(b, key=str)))
+        order = lambda x: str(x).casefold()
+        return len(a) == len(b) and all(map(alike, sorted(a, key=order), sorted(b, key=order)))
     return a == b
 
 

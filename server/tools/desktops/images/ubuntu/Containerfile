@@ -29,6 +29,9 @@ RUN set -eu; \
 COPY requirements.txt /tmp/
 RUN pip install --no-cache-dir --no-deps --no-build-isolation --require-hashes -r /tmp/requirements.txt
 
+# The icons on the desktop look for an older copy of themselves among all processes, and stay away if one ends meanwhile. There is never an older copy.
+RUN sed -i '/^    doKillAllOldDesktopProcesses();$/d' /usr/share/gnome-shell/extensions/ding@rastersoft.com/extension.js
+
 COPY settings.gschema.override /usr/share/glib-2.0/schemas/90_desktop.gschema.override
 RUN glib-compile-schemas /usr/share/glib-2.0/schemas \
  && useradd --uid 1000 --create-home --shell /bin/bash user
