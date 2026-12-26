@@ -111,7 +111,9 @@ A program decides this, so that every list is treated alike. A task goes if one 
 - **It says the same as a test about the same program.** What many requests have in common, such as "add a column to the right and call it", is taken out first. Otherwise it would hide the rest.
 - **Another change it asks for is described like a test**, or it is of a kind that nearly always is. The meaning is compared with [the model and the limits](../../../docs/research/public-data.md#anything-close-to-osworld) that we use for public recordings.
 
-Claude read 104 tasks with formulas and found 15 that were too close to a test. The program found these 15 and 12 more. It only keeps out what repeats a test: a task that practises something a test needs too, such as making a heading bold, may stay.
+**How well it finds them.** Claude read 104 tasks with formulas and found 15 that were too close to a test. The program was written with these in view. It finds all of them, and 12 more. In a second list of 113, it takes out 28. Claude read the other 85 and found none that should have gone, too.
+
+**It only keeps out what repeats a test.** A task that practises something a test needs too, such as making a heading bold, may stay.
 
 `OUT/drop.txt` has only the ids of the tasks, so it can go to whoever makes them. `OUT/why.jsonl` names the tests, so it can't. Nor can `TESTS`, which is why it is not in this repository. It is a JSON file with
 
