@@ -99,13 +99,13 @@ def test_a_number_is_read_by_what_stands_next_to_it():
     assert (unit("px", "en", "to 20 "), unit("px", "zh", "改成 20 "), unit("px", "en", "the ")) == ("pixels", "像素", "")
 
 
-@pytest.mark.parametrize("text", ["删掉第 11 行", "把张伟那行标黄", "就用三月那行", "往下移一行", "表头行高度", "行距设为二", "15 到 17 的行", "待审核的行数", "拖住行号 5", "那行文字"])
+@pytest.mark.parametrize("text", ["删掉第 11 行", "把张伟那行标黄", "就用三月那行", "往下移一行", "表头行高度", "行距设为二", "15 到 17 的行", "待审核的行数", "拖住行号 5", "第三行不要动", "删掉多行", "那五行文字", "那行文字"])
 def test_a_row_is_not_said_like_all_right(text):
     r = parse(text, "zh")
     assert [w.said for w in r.words if w.text == "行"] == ["航"] and r.intended == text
 
 
-@pytest.mark.parametrize("text", ["那行，就这样", "嗯那行吧", "这样就行", "行，删掉", "删掉行吗", "那个不行", "打开运行状态", "旅行计划", "那行程单呢", "正在进行"])
+@pytest.mark.parametrize("text", ["那行，就这样", "嗯那行吧", "这样就行", "行，删掉", "删掉行吗", "调到五十行不行", "差不多行了", "单行道", "那个不行", "打开运行状态", "旅行计划", "那行程单呢", "正在进行"])
 def test_all_right_is_not_said_like_a_row(text):
     assert not any(w.said for w in parse(text, "zh").words)
 
