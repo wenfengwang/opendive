@@ -664,13 +664,17 @@ def test_the_clock_of_the_pages_moves_on_after_the_end(codec):
     assert page.clock is None
 
 
-def test_the_request_comes_after_some_quiet_and_does_not_end_with_a_unit():
-    clip = Clip(np.ones(RATE, np.float32), ({"t": 0.2, "end": 0.5, "text": "Go"}, {"t": 0.5, "end": 0.9, "text": "on"}))
-    for seed in range(50):
+@pytest.mark.parametrize("first", [0.2, 0.45])
+def test_the_user_begins_at_any_time_in_the_first_seconds_and_does_not_end_with_a_unit(first):
+    clip = Clip(np.ones(RATE, np.float32), ({"t": first, "end": 0.5, "text": "Go"}, {"t": 0.5, "end": 0.9, "text": "on"}))
+    begins = []
+    for seed in range(200):
         moved = record.later(clip, random.Random(seed))
-        wait = moved.words[0]["t"] - 0.2
-        assert 1 <= moved.words[0]["t"] <= 3 and moved.end == pytest.approx(0.9 + wait) and 0.1 <= moved.end % 1 <= 0.85
-        assert np.array_equal(moved.sound[round(wait * RATE):], clip.sound) and 0 < np.abs(moved.sound[:round(wait * RATE)]).max() < 0.01
+        begins.append(moved.words[0]["t"])
+        wait = begins[-1] - first
+        assert wait >= 0 and moved.end == pytest.approx(0.9 + wait) and 0.1 <= moved.end % 1 <= 0.85
+        assert np.array_equal(moved.sound[round(wait * RATE):], clip.sound) and np.abs(moved.sound[:round(wait * RATE)]).max(initial=0) < 0.01
+    assert min(begins) < 0.7 and max(begins) > 5.5 and sum(t < 1 for t in begins) > 10
 
 
 def test_things_happen_at_random_times_unless_the_task_sets_them():

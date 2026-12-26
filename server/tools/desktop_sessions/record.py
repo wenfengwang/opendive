@@ -30,7 +30,8 @@ from task_maker.play import QUIET
 from .alone import address, never
 from .program import ARRIVALS, LOOK_SECONDS, PAGE, PHASE, Program, known
 
-BEFORE_SECONDS = (1.0, 3.0)
+# If nobody ever spoke within the first second, a model would learn to take whoever does for somebody else.
+BEFORE_SECONDS = (0.2, 6.0)
 AFTER_ALONE = (4, 15)
 LATEST_ARRIVAL = 60.0
 LIMIT_SECONDS = 120.0
@@ -44,7 +45,7 @@ def later(clip: Clip, rng: random.Random, before: tuple[float, float] = BEFORE_S
     """The clip after a while of quiet. The request then ends neither at the very start nor at the very end of a unit."""
     while True:
         wait = rng.uniform(*before) - clip.words[0]["t"]
-        if PHASE[0] <= (wait + clip.asked) % 1 <= PHASE[1]:
+        if wait >= 0 and PHASE[0] <= (wait + clip.asked) % 1 <= PHASE[1]:
             break
     hiss = np.random.default_rng(rng.getrandbits(32)).normal(0, 10 ** (HISS_DBFS / 20), round(wait * RATE)).astype(np.float32)
     words = tuple(word | {"t": word["t"] + wait, "end": word["end"] + wait} for word in clip.words)
