@@ -304,6 +304,12 @@ def show(folders: Sequence[Path], path: Path | None = None) -> None:
     print("\n\n".join(report(suites[suite], suite) for suite in sorted(suites)) or "no finished runs")
 
 
+def early(args: argparse.Namespace) -> None:
+    from .early import load, report
+
+    print(report({folder.name: load(folder, known_tasks()) for folder in args.out}))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="realtime_cost", description="How much ability a model loses when it works in real time.")
     parts = parser.add_subparsers(required=True)
@@ -360,6 +366,10 @@ def main() -> None:
     p = parts.add_parser("score", parents=[lists], help="the table for finished runs, with a column for each folder and condition")
     p.add_argument("out", type=Path, nargs="+")
     p.set_defaults(run=lambda args: show(args.out, args.made))
+
+    p = parts.add_parser("early", help="how soon the model began in finished runs of our own tasks, and what it did before that was clear. Two folders are also compared")
+    p.add_argument("out", type=Path, nargs="+")
+    p.set_defaults(run=early)
 
     args = parser.parse_args()
     args.run(args)
