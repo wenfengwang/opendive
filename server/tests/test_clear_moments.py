@@ -149,11 +149,11 @@ def test_the_model_does_not_see_what_the_program_adds():
     assert "A verb alone makes nothing clear" in marks.RULES["en"].read_text(encoding="utf-8").partition(marks.ADDED)[2]
 
 
-def when(text, *steps):
+def when(text, *steps, listed=True):
     """The word at which each step goes out. A step is given with the word it was marked at, and without `?` if the user mentions it."""
     words = request(text)["words"]
-    found = later([{"text": step.strip("?"), "mentioned": "?" not in step} | ({} if at is None else {"word": at}) for step, at in steps], words, "en")
-    return ["end" if step.get("hold") else words[step["word"]]["text"] for step in found]
+    marked = [{"text": step.strip("?"), "mentioned": "?" not in step} | ({} if at is None else {"word": at}) for step, at in steps]
+    return ["end" if step.get("hold") else words[step["word"]]["text"] for step in later(marked, words, "en", listed)]
 
 
 def test_a_verb_alone_makes_nothing_clear():
@@ -191,6 +191,13 @@ def test_a_step_waits_for_the_rest_of_its_name():
     assert when("Set the volume to 30 percent and play it", ("set the volume to 30 percent", 2)) == ["percent"]
     assert when("Delete the mail from Dana about the rent", ("tick the mail about rent from Dana", 4)) == ["Dana"]
     assert when("Open the green lamp add it to the lamp list", ("open the page of the lamp list", 3)) == ["lamp"]
+
+
+def test_a_step_waits_for_the_end_of_its_phrase_if_nobody_knows_what_else_is_on_the_screen():
+    text = "Change the label angle of the Y axis to left diagonal and insert a row above the first one"
+    steps = [("click the Label Angle dropdown", 3), ("right-click cell A1", 14)]
+    assert [when(text, *steps, listed=listed) for listed in (True, False)] == [["angle", "row"], ["axis", "one"]]
+    assert when("Save it then delete the row with a comment", ("click Save", 2), ("right-click the row", 5), listed=False) == ["then", "comment"]
 
 
 def test_a_time_waits_for_morning_or_evening():

@@ -29,6 +29,7 @@ WHERE = set(
     "above across after along at before behind below beneath beside between by for from in inside into near next of on onto over through to under "
     "underneath with within".split()
 )
+DETAILS = (WHERE | {"about", "than", "without"}) - {"to"}
 NEXT = {"and", "before", "but", "so", "then", "until", "when", "while"}
 HALVES = {"am", "pm", "a.m", "p.m"}
 PARTS = re.compile(r"\d+(?:[.,:]\d+)+|[a-z0-9]+")
@@ -77,14 +78,23 @@ def first_name(words: list[dict[str, Any]], place: int) -> int:
     return place
 
 
-def place_said(words: list[dict[str, Any]], place: int) -> int:
+def place_said(words: list[dict[str, Any]], place: int, details: set[str] = WHERE) -> int:
     """The end of the phrases that say where, such as "document" in "a comment for the text in the last paragraph of the document"."""
-    while place < len(words) - 1 and plain(words[place + 1]) in WHERE:
+    while place < len(words) - 1 and plain(words[place + 1]) in details:
         end = first_name(words, place + 1)
         if end <= place + 1:
             break
         place = end
     return place
+
+
+def phrase_end(words: list[dict[str, Any]], place: int) -> int:
+    """The end of the phrase that a word is in, such as "axis" for "angle" in "change the label angle of the Y axis to left diagonal"."""
+    if plain(words[place]) in NEXT | VERBS:
+        return place
+    while place < len(words) - 1 and plain(words[place + 1]) not in AFTER | VERBS | WHERE and words[place + 1]["t"] - words[place]["end"] < PAUSE:
+        place += 1
+    return place_said(words, place, DETAILS)
 
 
 def selected(text: str, words: list[dict[str, Any]], place: int) -> bool:
@@ -134,21 +144,24 @@ def named(text: str, words: list[dict[str, Any]], place: int) -> int:
     return place
 
 
-def settled(text: str, words: list[dict[str, Any]], place: int) -> tuple[int, int]:
+def settled(text: str, words: list[dict[str, Any]], place: int, listed: bool = True) -> tuple[int, int]:
     """The word at which the user has said what this step is about, and the one at which they have also said where something goes."""
     place = typed(text, words, place)
     known = first_name(words, place) if only_a_verb(words, place) else place
     if SELECTS.match(text) and not selected(text, words, known):
         known = place_said(words, known)
     known = named(text, words, known)
+    if not listed:
+        known = phrase_end(words, known)
     return known, decided(text, words, known)
 
 
-def later(steps: list[dict[str, Any]], words: list[dict[str, Any]], language: str) -> list[dict[str, Any]]:
+def later(steps: list[dict[str, Any]], words: list[dict[str, Any]], language: str, listed: bool = False) -> list[dict[str, Any]]:
     """The place at which each step goes out: {"word": 7}, with "pause" if only the pause after the word makes it clear, or with "hold" at the end.
 
     Each step has its own place in the same form, or none if it has to wait for a later step, and `mentioned`. A step that the user doesn't mention
-    goes together with the next one that they do mention. No step goes before the one above it.
+    goes together with the next one that they do mention. No step goes before the one above it. `listed` says that the model knew everything there
+    is on the screen, so that it could tell whether only one thing fits.
     """
     end = (len(words), False)
     following, places = end, []
@@ -156,7 +169,7 @@ def later(steps: list[dict[str, Any]], words: list[dict[str, Any]], language: st
         own = None if "word" not in step else end if step.get("hold") else (step["word"], step.get("pause", False))
         known = own
         if own not in (None, end):
-            about, where = (mandarin.settled if language == "zh" else settled)(step["text"], words, own[0])
+            about, where = mandarin.settled(step["text"], words, own[0]) if language == "zh" else settled(step["text"], words, own[0], listed)
             known = (about, False) if about > own[0] else own
             own = (where, False) if where > known[0] else known
         if step["mentioned"] and own:

@@ -249,7 +249,7 @@ class Server:
         except ValueError as error:
             return {"id": request["id"], "error": str(error)}
         own = marked(steps, request, found, mentioned, waits)
-        places = later(own, request["words"], request["language"])
+        places = later(own, request["words"], request["language"], request.get("listed", False))
         shown = [{"mentioned": known, "marked": answer["marked"], "why": answer["why"]} for known, answer in zip(mentioned, found, strict=True)]
         return {"id": request["id"], "waits": waits, "steps": [step | place | more for step, place, more in zip(steps, places, shown, strict=True)]}
 
