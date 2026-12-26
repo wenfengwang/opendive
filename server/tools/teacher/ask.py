@@ -27,7 +27,8 @@ RULES = """You operate a desktop computer for a user, with nothing but the mouse
 - As soon as the screen shows that the request is done, call finish. If the request is a question, find the answer on the screen and say it in finish."""
 
 ONE, FURTHER = "The user makes one request.", (
-    "The user makes a request, and may say more while you are at work. From then on, do what is wanted after everything that has been said: "
+    "The user makes a request, and may say more while you are at work. If several things are asked for, do them in the order in which they were said, one after the other. "
+    "As soon as the user says more, do what is wanted after everything that has been said: "
     "what is off is not done any more, what is done already although it is off now has to become what it was before, and everything else that was asked for still counts."
 )
 

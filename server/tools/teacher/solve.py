@@ -43,8 +43,8 @@ HINTS = {
     "view.new-folder": "type the name exactly as it is written above, character by character.",
 }
 UNDO = (
-    "To take back something in the file manager, first close what is still open there, and then press ctrl+z once for each thing, the last one first. "
-    "If it asks whether something may be deleted for good then, click Delete."
+    "To take back something in the file manager, first close a menu or a dialog that is still open there, but not the window, and then press ctrl+z once for each thing, "
+    "the last one first. If it asks whether something may be deleted for good then, click Delete. What is taken back must not be done again."
 )
 
 
@@ -142,10 +142,7 @@ class InParts(OnUbuntu):
             self.passed = "the steps before did not do again what they did"
         elif not self.last:
             done, since = [counts[self.part] for counts in self.finished], self.cuts[-1].ends if self.cuts else 0
-            try:
-                self.cut = midway.cut(done, self.row["lines"][self.part], len(midway.wanted(self.row)[self.part]["changes"]), since, midway.meanwhile(self.row, self.part))
-            except midway.Passed as problem:
-                self.passed = str(problem)
+            self.cut = midway.cut(done, self.row["lines"][self.part], len(midway.wanted(self.row)[self.part]["changes"]), since, midway.meanwhile(self.row, self.part))
         return bool(self.cut or self.passed)
 
     def end(self, obs: Obs) -> dict[str, Any]:

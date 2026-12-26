@@ -89,14 +89,11 @@ def meanwhile(row: Row, number: int) -> int:
     return 1 + round(len(spoken(" ".join(words[: turning(line["kind"], words, known)]))) / STEP_SECONDS)
 
 
-class Passed(ValueError):
-    """The moment for a line has gone by."""
-
-
 def cut(done: Sequence[int | None], line: Row, count: int, since: int, more: int) -> Cut | None:
     """Where a line comes, or None as long as that is not known. `done` says how many of the `count` changes that are wanted until then are finished after each number of steps, and `since` is where the line before came.
 
     While the user begins to speak nobody knows yet that something is off, so `more` steps are still made, if they don't finish another change.
+    If the next change takes one step only, nobody can break in on it, and the line comes before it.
     """
     finished, into = line["when"]["done"], line["when"]["into"]
     first = next((at for at in range(since, len(done)) if done[at] == finished), None)
@@ -108,6 +105,5 @@ def cut(done: Sequence[int | None], line: Row, count: int, since: int, more: int
     last = first
     while done[last + 1 : last + 2] == [finished]:
         last += 1
-    if last < len(done) - 1 and last < first + into:
-        raise Passed(f"the next change was finished at once after step {first}")
-    return Cut(first + into, min(last, first + into + more)) if last < len(done) - 1 or last >= first + into + more else None
+    begins = min(first + into, last)
+    return Cut(begins, min(last, begins + more)) if last < len(done) - 1 or last >= first + into + more else None

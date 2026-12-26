@@ -467,15 +467,13 @@ def test_what_is_taken_back_later_was_not_in_vain(codec, monkeypatch):
     ([0, 0, 1, 1, 2], (2, False), "cancel", 2, (4, 4, True)),
     # Another change was made first.
     ([0, None, 2], (1, False), "drop", 3, None),
+    # The next change takes one step only.
+    ([0, 1, 2], (1, True), "drop", 3, (1, 1)),
+    ([0, 1], (0, True), "switch", 1, (0, 0)),
 ])
 def test_where_a_line_comes(done, when, kind, count, wanted):
     line = {"kind": kind, "when": dict(zip(("done", "into"), when))}
     assert midway.cut(done, line, count, 0, 2) == (wanted and midway.Cut(*wanted))
-
-
-def test_the_next_change_may_be_over_before_the_user_can_break_in():
-    with pytest.raises(midway.Passed):
-        midway.cut([0, 1, 2], {"kind": "drop", "when": {"done": 1, "into": True}}, 3, 0, 2)
 
 
 def test_nobody_knows_that_something_is_off_before_a_word_says_so():
