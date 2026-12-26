@@ -169,6 +169,13 @@ no_request = "this does not ask the computer for anything"
 no_answer = "this does not answer the question"
 leaves = "somebody who hears this does not take it to fit all of the things that it should fit, and nothing else"
 not_done = "this is not just what was done"
+not_there = "this speaks of something in the shopping cart that is not in there yet: it is only to be added"
+moved = "this speaks of an event that is there already, but it is a new one"
+one_more_label = "the mail keeps the labels that it has and gets one more, so no label is changed or replaced"
+other_day = "this names a day on which nothing is to happen"
+no_day = "this has to say on which day it is"
+by_you = "it was the computer that did it, not the person"
+day_and_hour = "neither the day nor the time is known, so ask for both"
 
 [en.breaks]
 time = ["at"]
@@ -288,6 +295,13 @@ no_request = "没有请电脑做什么"
 no_answer = "没有回答那个问题"
 leaves = "听的人不觉得它正好符合该有的那几样"
 not_done = "说的和办成的不一样"
+not_there = "说得像购物车里已经有了，其实是要新加进去"
+moved = "说得像日历里已经有这件事，其实是新加的"
+one_more_label = "原来的标签还在，只是多加一个，所以不是换标签，也不是改标签"
+other_day = "说的那一天什么也没有要改的"
+no_day = "要说出是哪一天"
+by_you = "是电脑办的，不是这个人自己办的"
+day_and_hour = "哪天和几点都不知道，两样都要问"
 
 [zh.breaks]
 time = ["时间是", "定在"]

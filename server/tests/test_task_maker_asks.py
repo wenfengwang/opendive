@@ -108,6 +108,7 @@ def test_a_question_names_all_that_fits_in_the_order_on_the_screen(world):
     ("time", {"en": "What time should I put it at?", "zh": "几点开始？"}, {"en": "Should I put it at nine?", "zh": "是九点吗？"}),
     ("time", {"en": "When does it start?", "zh": "什么时候开始"}, {"en": "What time does it start? In the morning?", "zh": "几点？上午吗？"}),
     ("when", {"en": "Which day, and at what time?", "zh": "哪天几点？"}, {"en": "Which day, what time, and which calendar?", "zh": "哪天几点，加到哪个日历？"}),
+    ("when", {"en": "When should it be?", "zh": "什么时候？"}, {"en": "What time should it be?", "zh": "具体几点？"}),
     ("value", {"en": "What's the new number?", "zh": "改成多少？"}, {"en": "The new number, please.", "zh": "请告诉我新的数字"}),
 ])
 def test_a_question_about_a_detail_guesses_nothing(world, what, good, bad):
@@ -171,6 +172,73 @@ def test_what_the_computer_may_not_say_at_the_end(world, said, why):
     with pytest.raises(Bad) as problem:
         asks.closing("x", world.lang, text)
     assert asks.SAY[world.lang][why].partition("{")[0] in str(problem.value)
+
+
+def test_a_row_with_a_number_that_is_not_offered_is_left_alone(world):
+    sheet, cells = next((name, cells) for name, cells in world.sheets.items() if asks.numbers_of(cells))
+    number, refs = next(iter(asks.numbers_of(cells).items()))
+    before, free = dict(cells), next(c for c in "BCDEFGHIJ" if f"{c}{number}" not in refs)
+    found = lambda: [gap for gap in asks.same_row(world, random.Random(1)) if gap.wishes[0]["args"]["sheet"] == sheet and gap.wishes[0]["args"]["cell"][1:] == number]
+    try:
+        cells |= {"A" + number: "Bassoon lessons"} | {ref: str(20 + n) for n, ref in enumerate(refs)}
+        assert bool(found()) == (2 <= len(refs) <= MOST_NAMED)
+        cells[f"{free}{number}"] = "0"
+        assert not found()
+    finally:
+        cells.clear()
+        cells.update(before)
+
+
+def change(w, op, **more):
+    """Something that fits these contents."""
+    mail = next(i for i, m in w.mails.items() if m["labels"] and len(m["labels"]) < len(w.labels))
+    args = {"event_new": {"title": "Bassoon Monday", "date": (w.today + asks.timedelta(days=1)).isoformat(), "start": "09:00", "end": "10:00"}, "mail_move": {"mails": [mail], "to": "archive"},
+            "mail_label": {"mails": [mail], "label": next(x for x in w.labels if x not in w.mails[mail]["labels"]), "on": True}, "cart": {"product": next(i for i in w.products if i not in w.cart), "color": "", "size": 0, "count": 1}}
+    return wish(op, **args[op] | more)
+
+
+def test_a_day_on_which_nothing_happens_is_noticed(world):
+    new, names = change(world, "event_new"), asks.spoken.DAYS["en"] if world.lang == "en" else [f"星期{x}" for x in "一二三四五六日"]
+    day = world.today.weekday() + 1
+    says = lambda said, *changes: asks.other_day(world, [new, *changes], said)
+    assert not says(world.say("Put it in tomorrow", "加到明天")) and not says(names[day % 7]) and not says("Bassoon Monday")
+    assert says(world.say("Put it in today", "加到今天")) and says(world.say("the day after tomorrow", "后天")) and says(names[(day + 1) % 7])
+    assert says(world.say("this ", "这个") + names[day % 7]) == ("" if day < 7 else world.say("this ", "这个") + names[0])
+    assert not asks.other_day(world, [change(world, "mail_move")], world.say("The mail from today", "今天那封"))
+
+
+@pytest.mark.parametrize("op, said, why", [
+    ("event_new", {"en": "Everything is done now", "zh": "都办好了"}, "says_nothing"),
+    ("event_new", {"en": "Bassoon Monday is in the calendar", "zh": "日历里加上巴松了"}, ""),
+    ("event_new", {"en": "You added bassoon to the calendar", "zh": "你把巴松加到日历了"}, "by_you"),
+    ("event_new", {"en": "Bassoon is saved for today", "zh": "巴松定在今天了"}, "other_day"),
+    ("event_new", {"en": "Bassoon is saved in the calendar", "zh": "巴松保存到日历了"}, "not_done"),
+    ("cart", {"en": "The mug has been ordered", "zh": "杯子买好了"}, "not_done"),
+    ("cart", {"en": "The mug is in the cart", "zh": "杯子在购物车里了"}, ""),
+    ("mail_move", {"en": "The mail is archived", "zh": "邮件归档了"}, ""),
+    ("mail_label", {"en": "The mail is archived now", "zh": "邮件归档了"}, "not_done"),
+    ("mail_label", {"en": "I changed the label of the mail", "zh": "邮件的标签换成新的了"}, "one_more_label"),
+    ("mail_label", {"en": "The mail has the new label", "zh": "邮件加上新标签了"}, ""),
+])
+def test_the_computer_claims_only_what_it_has_done(world, op, said, why):
+    assert asks.untrue(world, [change(world, op)], said[world.lang]) == why
+
+
+@pytest.mark.parametrize("what, op, said, why", [
+    ("mail", "mail_move", {"en": "Archive the mail that just came in", "zh": "把刚发来的那封归档"}, "gives_away"),
+    ("time", "event_new", {"en": "Move bassoon to tomorrow", "zh": "把巴松挪到明天"}, "moved"),
+    ("time", "event_new", {"en": "Put bassoon in the calendar", "zh": "日历里加上巴松"}, "no_day"),
+    ("time", "event_new", {"en": "Put bassoon in the calendar for today", "zh": "日历里加上巴松，今天"}, "other_day"),
+    ("time", "event_new", {"en": "Put bassoon in the calendar for tomorrow", "zh": "日历里加上巴松，明天"}, ""),
+    ("when", "event_new", {"en": "Put bassoon in the calendar", "zh": "日历里加上巴松"}, ""),
+    ("color", "cart", {"en": "Change the color of the mug in my cart", "zh": "购物车里那个杯子换个颜色"}, "not_there"),
+    ("color", "cart", {"en": "Put the mug in my cart", "zh": "购物车里加个杯子"}, ""),
+    ("label", "mail_label", {"en": "Change the label on the mail from Ann", "zh": "把安发来的邮件标签改成别的"}, "one_more_label"),
+])
+def test_a_request_speaks_of_what_is_there(world, monkeypatch, what, op, said, why):
+    monkeypatch.setattr(asks, "gives_away", lambda *_: False)
+    row = {"asks": {"what": what, "names": "", "apart": []}, "lines": [{"changes": [change(world, op)]}]}
+    assert asks.unfit(world, row, said[world.lang]) == why
 
 
 def test_only_wordings_that_people_use_are_taken(world):
@@ -275,15 +343,15 @@ def test_a_model_is_asked_over_a_socket_or_a_port(tmp_path, by_port):
         def server_bind(self):
             self.socket.bind(self.server_address)
 
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler) if by_port else Unix(str(tmp_path / "qwen.sock"), Handler)
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler) if by_port else Unix(str(tmp_path / "qwen3.6.sock"), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
-        model = Model(f"{server.server_address[1]}/qwen", priority=3) if by_port else Model(tmp_path / "qwen.sock")
+        model = Model(f"{server.server_address[1]}/qwen/qwen3.6", priority=3) if by_port else Model(tmp_path / "qwen3.6.sock")
         assert model.ask("a", "b", {}, temperature=0, seed=1) == {"a": 1}
     finally:
         server.shutdown()
         server.server_close()
-    assert asked[0]["model"] == "qwen" and asked[0].get("priority") == (3 if by_port else None)
+    assert asked[0]["model"] == ("qwen/qwen3.6" if by_port else "qwen3.6") and asked[0].get("priority") == (3 if by_port else None)
 
 
 def test_contents_that_are_kept_for_exams_are_left_out(tmp_path):
