@@ -11,6 +11,7 @@ import pytest
 from closed_loop.apps import WebApp
 from closed_loop.tasks import Click as Target
 from closed_loop.tasks import Obs, Task
+from PIL import Image
 from sd_server import eventlog
 from sd_server.native.format import Click, Codec, Drag, Hover, Press, Reply, Scroll, Settings, Status, TypeText
 from sd_server.native.stream import Step
@@ -23,7 +24,7 @@ from realtime_cost.ask import CONDITIONS, DONE, IMAGE, OPEN_THOUGHT, OSWORLD, RU
 from realtime_cost.episodes import OSWORLD_LIMITS, Ending, Limits, in_real_time, judged, off_by, one_at_a_time, trained
 from realtime_cost.live import Live, Writer
 from realtime_cost.model import Model, ModelFailed, work
-from realtime_cost.score import AGAIN, CUT_SHORT, NO_EFFECT, NOTHING, TOO_EARLY, WRONG_LATER, WRONG_START, gap, interval, load, report, wrong_turn
+from realtime_cost.score import AGAIN, CUT_SHORT, NO_EFFECT, NOTHING, TOO_EARLY, WRONG_LATER, WRONG_START, gap, in_a_row, interval, load, report, wrong_turn
 
 FIRST, SECOND = '{"CLICK":[54,426]}', '{"CLICK":[855,247]}'
 
@@ -296,14 +297,16 @@ def test_a_failed_run_is_counted_where_it_first_went_wrong(acts, stop, turn):
 
 
 def finished(folder, task, condition, states, *steps, stop="finish", spoken=(), **result):
-    """A run in which each step takes a second. A step is a pair: the picture the model was given, if any, and how its answer was read."""
+    """A run in which each step takes a second. A step is a pair: the picture the model was given, if any, and how its answer was read.
+
+    A state is a time and whether the task is done then, or all that the page says."""
     run = folder / f"{task}-{condition}"
     run.mkdir(parents=True)
     (run / "result.json").write_text(json.dumps({"task": task, "condition": condition, "success": False, "stop": stop, **result}))
     (run / "answers.jsonl").write_text("".join(json.dumps({"step": n, **row}) + "\n" for n, (_, row) in enumerate(steps)))
     log = eventlog.Recorder(run / f"{run.name}.jsonl", episode="1", task=task, agent="script", err=0.02)
-    for t, done in states:
-        log.write("state", t, value={"done": done})
+    for t, page in states:
+        log.write("state", t, value=page if isinstance(page, dict) else {"done": page})
     for end in spoken:
         log.write("user.word", end - 0.5, end=end, text="word", line="1")
     for n, (picture, row) in enumerate(steps):
@@ -312,6 +315,7 @@ def finished(folder, task, condition, states, *steps, stop="finish", spoken=(), 
         log.write("model.step", n, id=n, end=n + 0.5, **({"screens": [n]} if picture else {}))
         if row.get("kind") == "action":
             log.write("action.requested", n + 0.5, action=f"cmd_{n}", command={}, step=n)
+            log.write("action.started", n + 0.5, action=f"cmd_{n}")
     log.close()
 
 
@@ -328,7 +332,7 @@ def test_the_table_shows_how_runs_failed(tmp_path):
     talk = {"kind": "talk", "written": 0, "exact": False}
     finished(tmp_path, "mail_star_en", "typed", [(0, False), (0.6, True)], ("a", act(HERE)), ("b", {"kind": "finish", "useful": True, "written": 1, "exact": True}))
     finished(tmp_path, "mail_star_zh", "typed", [(0, False)], ("a", talk), ("a", {**far, "exact": False, "written": 3}), stop="talk")
-    finished(tmp_path, "mail_reply_en", "typed", [(0, False)], ("a", near), stop="crash")
+    finished(tmp_path, "mail_reply_en", "typed", [(0, False), (0.6, {"done": False, "submits": 1})], ("a", near), stop="crash")
     finished(tmp_path, "mail_star_en", "live", [(0, False), (2.6, True), (4.6, False)], ("a", {"late": 0.1}), (None, {**act(HERE), "late": 0.1}), ("b", {**act(ELSEWHERE), "late": 0.1}),
              ("c", {"late": 0.1}), ("d", {**act(CLOSE_BY, False), "late": 1.2}), ("d", {**act(HERE, False), "late": 0.1}), stop="action limit", spoken=(1.0, 2.0))
     finished(tmp_path, "mail_reply_en", "live", [(0, False)], ("a", {**near, "late": 0.1}), spoken=(0.2,))
@@ -339,12 +343,13 @@ def test_the_table_shows_how_runs_failed(tmp_path):
     assert found["Tasks"] == ["3", "2"]
     assert [cell[:9] for cell in found["Done"]] == ["1 = 33% (", "0 = 0% (0"]
     assert [cell[:7] for cell in found["Done, and the model says so"]] == ["1 = 33%", "0 = 0% "]
+    assert [cell[:7] for cell in found["Real damage"]] == ["1 = 33%", "0 = 0% "]
     assert (found["English"], found["Mandarin"], found["1 action"]) == (["1 of 2", "0 of 2"], ["0 of 1", "0 of 0"], ["1 of 2", "0 of 1"])
     assert [cell[:7] for cell in found["First action right"]] == ["1 = 33%", "1 = 50%"]
     assert found["Wrong first clicks within 20 pixels"] == ["1 of 2", "1 of 1"]
     assert found["Acts before the user has finished"] == ["–", "1"]
-    assert found["Does the same thing 3 times or more"] == ["0", "1"]
-    assert found["Says it has finished when it hasn't"] == ["0", "1"]
+    assert found["Does the same thing 3 times or more in a row"] == ["0", "0"]
+    assert (found["Says it has finished when it hasn't"], found["Says so after a single action"]) == (["0", "1"], ["0", "1"])
     assert [cell[:7] for cell in found["Had done the task at some moment"]] == ["1 = 33%", "1 = 50%"]
     assert found["New screens after that which led to another action"] == ["0 of 1 = 0%", "1 of 2 = 50%"]
     assert (found["Acts again after that"], found["Spoils it after that"]) == (["0", "1"], ["0", "1"])
@@ -352,8 +357,31 @@ def test_the_table_shows_how_runs_failed(tmp_path):
     assert (found["Answers with several actions"], found["Answers in another form than asked for"]) == (["1", "0"], ["1", "0"])
     assert found["Runs with an answer more than 1 s late"] == ["–", "1"]
     assert found["Locked tasks done"] == ["0 of 0", "1 of 1"]
-    assert text.splitlines()[-1].split(" | ")[2:5] == ["2", *["-50.0 points (-100.0 to +0.0)"] * 2]
+    assert text.splitlines()[-1].split(" | ")[2:6] == ["2", *["-50.0 points (-100.0 to +0.0)"] * 3]
     assert text.splitlines()[-1].endswith("| 0 | 1 | 0 |")
+
+
+def test_the_table_shows_what_changed_on_the_screen_before_a_long_wait(tmp_path):
+    for task, *shares in (("mail_star_en",), ("mail_star_zh", 0), ("mail_reply_en", 0, 0.009, 0), ("mail_reply_zh", 0.01), ("mail_delete_en", 0)):
+        acts = [(None, act(HERE))] * bool(shares)
+        finished(tmp_path, task, "live", [(0, False)], ("-", {"late": 0.1}), *acts, *[("-", {})] * len(shares), stop="silent")
+        for n, share in zip((0, 2, 3, 4), (0, *shares)):
+            pixels = np.zeros((100, 100), np.uint8)
+            pixels.flat[:round(share * pixels.size)] = 255
+            Image.fromarray(pixels).save(tmp_path / f"{task}-live" / f"screen-{n}.png")
+    found = figures(report({"live": load(tmp_path, reference(), CHECKED)}))
+    assert found["Waits to the end after its last action"] == ["nothing changed 2, under 1% changed 1, more changed 1"]
+    assert found[f"Fails: {NOTHING}"] == ["1"]
+
+
+@pytest.mark.parametrize("actions, times", [
+    ([], 0),
+    ([HERE], 1),
+    ([HERE, CLOSE_BY, HERE, ELSEWHERE, ELSEWHERE], 3),
+    ([HERE, ELSEWHERE, HERE, ELSEWHERE, HERE], 1),
+])
+def test_only_actions_in_a_row_are_repeats(actions, times):
+    assert in_a_row([act(action) for action in actions]) == times
 
 
 def test_osworlds_tasks_get_a_table_of_their_own(tmp_path, capsys):
@@ -374,7 +402,7 @@ def test_osworlds_tasks_get_a_table_of_their_own(tmp_path, capsys):
     assert [cell[:7] for cell in found["Done, and the model says so"]] == ["2 = 50%", "1 = 25%"]
     assert (found["libreoffice_calc"], found["chrome"]) == (["1 of 2", "0 of 2"], ["1 of 2", "1 of 2"])
     assert [cell[:9] for cell in found["Score, with tasks done in part"]] == ["2.5 = 62%", "1.5 = 38%"]
-    assert (found["Does the same thing 3 times or more"], found["Acts before the user has finished"]) == (["1", "1"], ["1", "1"])
+    assert (found["Does the same thing 3 times or more in a row"], found["Acts before the user has finished"]) == (["1", "1"], ["1", "1"])
     assert (found["Says it has finished when it hasn't"], found["Crashes"]) == (["1", "2"], ["1", "1"])
     assert "First action right" not in found
     assert change.splitlines()[-1].split(" | ")[2] == "4" and change.splitlines()[-1].endswith("| 1 | 1 | 0 |")
