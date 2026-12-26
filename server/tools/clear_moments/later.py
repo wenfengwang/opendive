@@ -1,0 +1,119 @@
+"""Moves marks to where a step is really settled, by the last sections of docs/design/clear-moments.md and clear-moments-mandarin.md. It never moves them
+to an earlier word."""
+
+import re
+from typing import Any
+
+from clear_moments import mandarin
+
+PAUSE, NEAR = 1.0, 8
+VERBS = set(
+    "add adjust apply archive change check choose clear click close confirm convert copy create crop cut delete disable download drag edit enable "
+    "enter export fill filter find get give go import increase insert install launch make mark move open paste pick play press print put reduce "
+    "remove rename replace reply return rotate save schedule scroll search select send set share show skip sort start stop submit swap switch take "
+    "turn type update upload use view write".split()
+)
+DETERMINERS = set("a an another any each every her his its my our some that the their these this those your".split())
+NAMING = DETERMINERS | set("at by click choose for from hit in of on pick press select tap with".split())
+FILLERS = {"actually", "ah", "er", "hmm", "know", "like", "oh", "okay", "sorry", "uh", "um", "well", "you"}
+LEADING = DETERMINERS | FILLERS | set("all back both down for in into me new of off on one out through to up us".split())
+AFTER = set(
+    "about after and are as at before but by can during for from i if in into is of on onto or so than that then to under until using when where "
+    "which while with".split()
+)
+WHERE = set(
+    "above across after along at before behind below beneath beside between by for from in inside into near next of on onto over through to under "
+    "underneath with within".split()
+)
+NEXT = {"and", "before", "but", "so", "then", "until", "when", "while"}
+HALVES = {"am", "pm", "a.m", "p.m"}
+CLOCK = re.compile(r"\b\d{1,2}:\d\d\b|\b\d{1,2} ?[ap]\.?m\b", re.I)
+SELECTS = re.compile(r"(?:drag (?:to select|from|across|over)|(?:double-|triple-)?click .* to select|drag .* to select|select the)\b", re.I)
+PLACES = {
+    re.compile(r"\b(?:add|move|back) to (?:\w+ )?cart\b", re.I): {"cart", "basket", "bag"},
+    re.compile(r"\bsaved? for later\b", re.I): {"later", "saved", "list", "wishlist"},
+}
+
+
+def plain(word: dict[str, Any]) -> str:
+    return word["text"].lower().strip(".,;:!?\"'")
+
+
+def only_a_verb(words: list[dict[str, Any]], place: int) -> bool:
+    """Whether the user has said what to do, but not a word yet of what to do it with, such as "insert all the"."""
+    while place and plain(words[place]) in LEADING:
+        place -= 1
+    before = plain(words[place - 1]) if place else ""
+    return plain(words[place]) in VERBS and before not in NAMING
+
+
+def first_name(words: list[dict[str, Any]], place: int) -> int:
+    """The end of the next name, such as "shapes" in "insert all the symbol shapes from the sidebar"."""
+    last = len(words) - 1
+    if place == last or plain(words[place + 1]) in NEXT:
+        return place
+    place += 1
+    while place < last and plain(words[place]) in LEADING:
+        place += 1
+    while place < last and plain(words[place + 1]) not in AFTER | VERBS and words[place + 1]["t"] - words[place]["end"] < PAUSE:
+        place += 1
+    return place
+
+
+def place_said(words: list[dict[str, Any]], place: int) -> int:
+    """The end of the phrases that say where, such as "document" in "a comment for the text in the last paragraph of the document"."""
+    while place < len(words) - 1 and plain(words[place + 1]) in WHERE:
+        end = first_name(words, place + 1)
+        if end <= place + 1:
+            break
+        place = end
+    return place
+
+
+def selected(text: str, words: list[dict[str, Any]], place: int) -> bool:
+    """Whether the user has said a word yet of what this step selects."""
+    own = {word.rstrip("s") for word in re.findall(r"[a-z0-9]+", text.lower()) if word not in LEADING | AFTER | WHERE | VERBS | {"end", "it", "start"}}
+    return bool(own & {part.rstrip("s") for word in words[: place + 1] for part in re.findall(r"[a-z0-9]+", plain(word))})
+
+
+def decided(text: str, words: list[dict[str, Any]], place: int) -> int:
+    """Where the user has also said where something goes, and "am" or "pm". After the last word if they never say where it goes."""
+    for step, names in PLACES.items():
+        if step.search(text):
+            place = next((n for n in range(place, len(words)) if plain(words[n]) in names), len(words))
+    if CLOCK.search(text):
+        place = next((n for n in range(place, min(place + NEAR + 1, len(words))) if plain(words[n]) in HALVES), place)
+    return place
+
+
+def settled(text: str, words: list[dict[str, Any]], place: int) -> tuple[int, int]:
+    """The word at which the user has said what this step is about, and the one at which they have also said where something goes."""
+    known = first_name(words, place) if only_a_verb(words, place) else place
+    if SELECTS.match(text) and not selected(text, words, known):
+        known = place_said(words, known)
+    return known, decided(text, words, known)
+
+
+def later(steps: list[dict[str, Any]], words: list[dict[str, Any]], language: str) -> list[dict[str, Any]]:
+    """The place at which each step goes out: {"word": 7}, with "pause" if only the pause after the word makes it clear, or with "hold" at the end.
+
+    Each step has its own place in the same form, or none if it has to wait for a later step, and `mentioned`. A step that the user doesn't mention
+    goes together with the next one that they do mention. No step goes before the one above it.
+    """
+    end = (len(words), False)
+    following, places = end, []
+    for step in reversed(steps):
+        own = None if "word" not in step else end if step.get("hold") else (step["word"], step.get("pause", False))
+        known = own
+        if own not in (None, end):
+            about, where = (mandarin.settled if language == "zh" else settled)(step["text"], words, own[0])
+            known = (about, False) if about > own[0] else own
+            own = (where, False) if where > known[0] else known
+        if step["mentioned"] and own:
+            following = known
+        places.append(own if step["mentioned"] and own else max(own or following, following))
+    out, at = [], (-1, False)
+    for place in reversed(places):
+        at = max(at, place)
+        out.append({"word": len(words) - 1, "hold": True} if at >= end else {"word": at[0]} | ({"pause": True} if at[1] else {}))
+    return out
