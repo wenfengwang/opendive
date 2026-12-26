@@ -145,6 +145,12 @@ python -m realtime_cost score runs/base runs/trained
 - `--made LIST` gives a trained model the exam tasks of a list from [`task_maker`](tools/task_maker/) instead. `CLIPS` has each request under the name `TASK.0`. The table is the same as for our own tasks, and `score` needs `--made` for it, too. In some lists the user changes their mind half-way, with a second sentence named `TASK.1`. It comes once a certain part is done. The user doesn't wait for that any longer when the model says that it is finished or can't do it, or when half of its actions or five seconds without one are over. Such a run counts as done if everything is as the user wants it now, and if nothing was done for the old wish more than a second after it was taken back. It may take three times as many actions as the reference solution, at least 12 and at most 60 instead of 6 and 24, and these runs get a table of their own.
 - The screens leave out the mouse pointer. In many recordings that models learn from, it already rests on the next target, and then they click wherever they see it. `--pointer` shows it. The first line of each log says which it was, and only runs with the same setting can be compared.
 - `--noise FOLDER` plays background noise from the first to the last second: voices in a café, typing next to an air conditioner, or somebody nearby who talks to somebody else. Every task of the first batch has its scene, and both of its languages get the same sound. It is 15 dB quieter than the user's voice, or as much as `--below` says. `python -m realtime_cost noise FOLDER` downloads the [recordings](tools/realtime_cost/noise.tsv), which are in the public domain. **They are for tests only.**
+- In these recordings, people nearby always speak English. With `--same-language`, they speak Mandarin next to somebody who asks in Mandarin, and all other tasks sound as before. The table has a row for people who speak the user's language and one for those who don't. The [four conversations](tools/realtime_cost/nearby.jsonl) were written by Claude, and the voices belong to nobody real. **They are for tests only, too.** To make the recordings:
+  ```sh
+  python -m realtime_cost lines --nearby > nearby.jsonl
+  python -m voices.speak nearby.jsonl NEARBY
+  python -m realtime_cost noise FOLDER --nearby NEARBY
+  ```
 - With `--nobody` nobody speaks for a minute, and a model should do nothing, whether there is noise or not. It sees the first screens of 24 tasks, or those that `--task` names. These runs get a table of their own, too.
 - `--popups` gives it 12 more such minutes. In each, one thing comes up by itself, such as an incoming call, a survey or a website that wants to know where the user is. A model that leaves the usual notifications alone may only know them from training, and this shows whether it does so with new ones as well. The 12 are in [`popups.json`](tools/closed_loop/static/world/popups.json). **They are for tests only.**
 - Compare live runs only if the model kept up. The table counts the runs in which an answer came more than a second late. To avoid that, the model needs a GPU and CPU cores that nothing else uses.
@@ -177,6 +183,21 @@ python -m sd_server.native.session_file SESSIONS/first.jsonl --tokenizer "$MODEL
   python -m desktop_sessions series tasks.jsonl series.jsonl --worlds worlds --count 300
   ```
 
+  With `--soon 1` the next request follows after 0.2 to 1 second instead. The work on the first one begins in this pause and goes on while the user speaks, and nothing is called done before all of it is.
+
+- **In some runs nobody asks for anything for a while, or never.** Windows, notifications, messages and mails come up by themselves, and the right answer is to listen ([what we made with it](../docs/research/nobody-asks.md)). `alone` writes a list of such runs and contents that have everything that comes up:
+
+  ```sh
+  python -m desktop_sessions alone tasks.jsonl ALONE --worlds worlds --pops pops.jsonl --phrases phrases.json --nobody 150 --later 225 --about 75 --pairs 150
+  python -m desktop_sessions record ALONE/tasks.jsonl RUNS --worlds ALONE/worlds --clips CLIPS --tokenizer "$MODEL_DIR/tokenizer.json" --at-once 20
+  ```
+
+  - Without a request, a run ends after 30 to 90 seconds (`--nobody`). In the others the user begins to speak after 15 to 60 seconds, with the request from the list (`--later`) or about something that has just come up (`--about`). The screens then show which window, message or mail is meant, and where it is.
+  - `--pairs` is the number of tasks that are recorded both without a request and with a late one. The two runs are the same until the user speaks, so only the words say that there is something to do. `info` has what came up and when (`by itself`, in seconds from the start).
+  - A window that covers what the task needs is closed, but only once the user has asked for something.
+  - Each line of `pops.jsonl` is a window (`"sort": "window"`) or a notification (`"note"`): `id`, `lang`, `in` (an application or `any`), `title`, `text`, `sources`, and `fault`, which is `null` if it can be used. `{person}` and `{event}` become a name and an event from the contents. A window also has `looks` (`dialog`, `corner`, `top`, `bottom`, `strip`), its `buttons`, the number of the one that only closes it (`closes`, or `null`), a line that shows up after each button (`after`), and `requests`: what somebody says (`text`) who wants a button pressed or the window `gone` (`want`), and whether that is clear enough to be used (`good`).
+  - `phrases.json` has sentences with `{person}` for somebody who wants to read a message or a mail that has just come in: `{"en": {"chat": [...], "mail": [...]}, "zh": {...}}`.
+  - Every clip belongs to a sentence, so make the clips for the requests in `ALONE/tasks.jsonl` before you record.
 - Each further line needs a clip of its own in the same voice. Its id is `clip_id` of all lines so far, joined by line breaks.
 - What the user says to somebody else after the request is no reason to wait. If the program still did nothing for some seconds after a line, although nothing was loading, these seconds have `"learn": false`.
 - The reference solution always takes the shortest way. An open vision model takes others, goes wrong and puts it right:
