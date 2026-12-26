@@ -11,7 +11,7 @@ from public_data import open_model, personal, rules, sessions, thoughts
 from sd_server.native.format import Click, Codec, Drag, Hover, Press, Reply, Scroll, Settings, Status, TypeText
 from sd_server.native.session_file import SAMPLE_RATE, check, read, read_audio
 from test_native_format import ByteTokenizer
-from test_public_data import click, keys, recorded, step, typing
+from test_public_data import click, keys, moved, recorded, scroll, step, typing
 
 FINISH = {"kind": "finish", "status": "success"}
 WORDS = [{"t": 0.1, "end": 0.4, "text": "Open", "role": "request"}, {"t": 0.5, "end": 0.9, "text": "it", "role": "request"}]
@@ -103,7 +103,48 @@ def test_a_screen_that_stays_the_same_is_not_repeated(codec):
     task = whole(click(), click())
     units = timeline(task, screens(task, same=(0, 1)), 1, codec)
     assert [unit.screen for unit in units if unit.screen] == ["screens/before.webp", "screens/2.webp"]
-    assert units[3].reply.action and not units[3].screen
+    acted = [number for number, unit in enumerate(units) if unit.reply.action]
+    assert units[2].result and acted[1] - 2 in (1, 2, 3) and not any(unit.screen for unit in units[2 : acted[1] + 1])
+
+
+def test_after_a_screen_that_stays_the_same_the_wait_differs(codec):
+    waits = []
+    for number in range(200):
+        task = whole(click(), click(), name=str(number))
+        units = timeline(task, screens(task, same=(0, 1)), 1, codec)
+        waits.append([k for k, unit in enumerate(units) if unit.reply.action][1] - 2)
+    assert 20 <= waits.count(1) <= 60 and 95 <= waits.count(2) <= 145 and 20 <= waits.count(3) <= 60
+
+
+@pytest.mark.parametrize(("system", "recorded_as", "found", "want", "known"), [
+    ("Windows", 10, moved(0.25), 2, True),
+    ("Darwin", -4, moved(-0.6), -5, True),
+    ("Windows", 10, moved(0.02), 1, False),
+    ("Windows", 10, moved(0.25, votes=20), 7, False),
+    ("Ubuntu", 4, moved(0.25), 4, True),
+    ("Ubuntu", 4, moved(0.25, votes=20), 4, True),
+])
+def test_scrolls_are_written_in_ticks(system, recorded_as, found, want, known, codec):
+    task = whole(click(), scroll(recorded_as), system=system)
+    task["steps"][1]["scrolled"] = found
+    units = timeline(task, screens(task), 1, codec)
+    turned = next(unit for unit in units if isinstance(unit.reply.action, Scroll))
+    assert turned.reply.action == Scroll("y", -want) and turned.learn and turned.info == ({} if known else {"amount unknown": True})
+
+
+def test_the_pointer_goes_to_what_is_scrolled_first():
+    def kinds(first, found, at=(0.5, 0.5)):
+        task = whole(first, scroll(at=at), typing("a"), scroll(at=at))
+        for number in (1, 3):
+            task["steps"][number]["scrolled"] = found
+        return ["".join(action["kind"][0] for action, _ in actions) for actions in sessions.plan(task, [None] * 5)[:4]]
+
+    inside, unclear = moved(0.2, area=(0.2, 0.2, 0.8, 0.9)), moved(0.2, votes=20)
+    assert kinds(click(0.7, 0.3), inside) == ["c", "s", "t", "s"] and kinds(click(0.5, 0.05), inside) == ["c", "ms", "t", "s"]
+    assert kinds(click(0.41, 0.59), unclear) == ["c", "s", "t", "s"] and kinds(click(0.39, 0.5), unclear) == ["c", "ms", "t", "s"]
+    assert kinds(typing("b"), inside) == ["t", "ms", "t", "s"]
+    drag = {"kind": "drag", "from": [0.5, 0.5], "to": [0.1, 0.1], "button": "left"}
+    assert kinds(drag, inside) == ["d", "ms", "t", "s"]
 
 
 def test_long_text_is_typed_in_pieces_and_every_piece_has_a_thought():

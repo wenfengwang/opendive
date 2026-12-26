@@ -1,5 +1,6 @@
 import io
 import json
+import random
 import struct
 import tarfile
 import zipfile
@@ -7,7 +8,7 @@ import zipfile
 import pytest
 from PIL import Image
 
-from public_data import boxes, counts, overlap, remote, rules, sample, scaled, score, tasks
+from public_data import boxes, counts, overlap, remote, rules, sample, scaled, score, scrolled, tasks
 from public_data.actions import Unreadable, joined, key_name, label, read_actions
 
 
@@ -25,6 +26,14 @@ def keys(*names, times=1):
 
 def typing(text):
     return {"kind": "type", "text": text}
+
+
+def scroll(down=3, right=0, at=(0.5, 0.5)):
+    return {"kind": "scroll", "at": list(at), "dx": right, "dy": down}
+
+
+def moved(by, votes=900, area=(0.2, 0.1, 0.8, 0.9), changed=1000, **more):
+    return {"pieces": 10000, "changed": changed, "voters": 1000, "votes": votes, "by": by, "area": list(area), "changes": [0.1, 0.1, 0.9, 0.9], **more}
 
 
 def task(name="t", steps=(), **more):
@@ -61,6 +70,11 @@ def test_enter_right_behind_a_text_belongs_to_it():
     assert joined([typing("a"), keys("enter"), keys("enter", times=2)]) == [typing("a\n\n\n")]
     for apart in ([keys("enter"), typing("a")], [typing("a"), keys("tab")], [typing("a"), click(), keys("enter")]):
         assert joined(apart) == apart
+
+
+def test_scrolls_in_one_step_are_one_scroll():
+    assert joined([scroll(1, 4), scroll(9)]) == [scroll(10)] and joined([scroll(0, 6), scroll(9)]) == [scroll(9, 6)]
+    assert joined([scroll(), click(), scroll()]) == [scroll(), click(), scroll()]
 
 
 def test_key_names_follow_the_system():
@@ -116,6 +130,7 @@ def test_judged_tasks_are_not_used_for_training(tmp_path, monkeypatch):
     monkeypatch.setattr(rules, "LISTS", tmp_path)
     monkeypatch.setattr(rules, "load", lambda root: iter([recorded(name, [step(click())]) for name in "abc"]))
     (tmp_path / "agentnet_verdicts.jsonl").write_text('{"n": 1, "task": "a"}\n')
+    (tmp_path / "scrolled.jsonl").touch()
     (tmp_path / "procua_verdicts.jsonl").write_text('{"n": 1, "task": "c"}\n')
     assert rules.judged_ids() == {"a"}
     (tmp_path / "agentnet_left_out.tsv").write_text(f"id\treason\tscore\na\t{rules.JUDGED}\t0\nb\tanother reason\t0\n")
@@ -136,15 +151,28 @@ def test_agentnet_steps_that_are_not_learned():
     assert reason(keys("cmd", "c")) == reason(keys("ctrl", "cv")) == "unknown key"
     assert reason(click(0.5, 0)) == "point on the edge of the screen" and reason({"kind": "wait"}) == "wait" and reason() == "unreadable"
     assert reason(keys("down", times=3)) == reason(click(), click()) == "several actions"
-    scroll = {"kind": "scroll", "at": [0.5, 0.5], "dx": 0, "dy": 3}
-    assert "unknown unit" in reason(scroll) and rules.agentnet_step(step(scroll), recorded(), doubtful) is None
     assert reason(typing("jiqi xuexi1")) == "letters typed into a Chinese input method"
     assert reason(typing("zhang hongwei")) is None and reason(typing("quarterly report")) is None and reason(typing("Jiqi xuexi")) is None
 
 
+@pytest.mark.parametrize(("action", "found", "windows", "ubuntu"), [
+    (scroll(3), None, "scroll by an amount in an unknown unit", None),
+    (scroll(3, 9), moved(0.2), "scroll by an amount in an unknown unit", None),
+    (scroll(3), moved(0.2), None, None),
+    (scroll(3), moved(-0.2), "scroll against its recorded direction", None),
+    (scroll(3), moved(0.2, votes=20), None, None),
+    (scroll(-10), moved(0.2, votes=20), "scroll in a doubtful direction", None),
+    (scroll(-10), moved(-0.2), None, None),
+    (scroll(3), moved(0.2, changed=200), "scroll that moved nothing", "scroll that moved nothing"),
+])
+def test_scrolls_are_compared_with_the_screen(action, found, windows, ubuntu):
+    for system, want in (("Windows", windows), ("Darwin", windows), ("Ubuntu", ubuntu)):
+        assert rules.agentnet_step(step(action) | {"scrolled": found}, recorded(system=system), set()) == want
+
+
 def numbered(count):
     steps = [step(click(0.1 * at, 0.5), image=f"{at}.png") for at in range(1, 9)]
-    steps += [step({"kind": "drag", "from": [0.1, 0.1], "to": [0.9, 0.9], "button": "left"}), step({"kind": "scroll", "at": None, "dx": 0, "dy": 3}), step(keys("ctrl", "c"))]
+    steps += [step({"kind": "drag", "from": [0.1, 0.1], "to": [0.9, 0.9], "button": "left"}), step(scroll()), step(keys("ctrl", "c"))]
     return [task(f"t{number}", steps) for number in range(count)]
 
 
@@ -314,3 +342,37 @@ def test_points_that_are_off_by_a_factor(tmp_path):
     tasks.write(tmp_path / "tasks" / "all.jsonl.gz", found)
     scaled.write(tmp_path, tmp_path, 1)
     assert (tmp_path / "scaled.jsonl").read_text() == '{"id": "off", "factor": 0.8}\n'
+
+
+@pytest.fixture
+def page(tmp_path):
+    """Draws a window with a long page at a given height, on a desktop that stays the same."""
+    lines = random.Random(5)
+    marks = [(lines.randrange(380), lines.randrange(1500), lines.randrange(10, 60), lines.randrange(4, 12), lines.randrange(200)) for _ in range(1500)]
+    (tmp_path / "screens").mkdir()
+
+    def draw(name, height, width=400):
+        screen, window = Image.new("RGB", (640, 360), "white"), Image.new("RGB", (width, 300), "white")
+        for x, y, wide, high, grey in marks:
+            window.paste((grey,) * 3, (x, y - height, x + wide, y - height + high))
+            screen.paste((grey,) * 3, (x + 420, y, x + wide + 420, y + high))
+        screen.paste(window, (0, 40))
+        screen.save(tmp_path / "screens" / f"{name}.webp", lossless=True)
+
+    return draw
+
+
+def test_the_screen_tells_how_far_a_scroll_went(page, tmp_path):
+    for name, height in (("a", 0), ("b", 90), ("c", 60), ("d", 60), ("e", 900)):
+        page(name, height)
+    steps = [step(scroll(10), image=f"{name}.png") for name in "abcd"] + [step({"kind": "finish", "status": "success"}, image="e.png")]
+    steps[1]["actions"] = [scroll(1, 1), scroll(5)]
+    (tmp_path / "tasks").mkdir()
+    tasks.write(tmp_path / "tasks" / "all.jsonl.gz", [recorded("t", steps, system="Windows"), recorded("no pictures", [step(scroll(), image="x.png")] * 2)])
+    scrolled.write(tmp_path, tmp_path, 1)
+    found = scrolled.read(tmp_path)
+    assert list(found) == [("t", number) for number in range(4)]
+    assert [scrolled.moved(row) for row in found.values()] == [True, True, False, True]
+    assert [scrolled.distance(row) for row in found.values()] == [90 / 360, pytest.approx(-30 / 360, abs=1e-4), None, None]
+    left, top, right, bottom = found["t", 0]["area"]
+    assert left < 0.1 and 0.5 < right < 0.75 and top < 0.2 and bottom > 0.85

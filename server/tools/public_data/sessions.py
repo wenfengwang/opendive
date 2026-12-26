@@ -8,10 +8,14 @@ AgentNet has no times, so they are set here by rule and say nothing about when t
 - The first action goes out in the unit in which the request ends.
 - The result arrives in the next unit. Typing takes one second per 30 characters.
 - A changed screen arrives with the result in 6 of 10 steps, one unit later in 3 and two units later in 1.
-- The next action goes out when the new screen arrives, or one unit after the result if the screen stays the same.
+- The next action goes out when the new screen arrives. If none comes, it goes out one, two or three units after the result, in 2, 6 and 2 of
+  10 steps.
 - Text that is too long for one unit is typed in several actions. No screen was recorded between them.
 
 Steps that can't be learned (rules.py) stay in the history, and the model doesn't learn from their units.
+
+A scroll happens at the pointer, so the pointer is moved first if it was last outside of what the scroll moved. In our desktop a tick of the
+wheel moves a page in the browser by a ninth of the height of the screen, which turns a measured distance (scrolled.py) into ticks.
 """
 
 import hashlib
@@ -38,7 +42,7 @@ from sd_server.native.format import Action, Click, Codec, Drag, History, Hover, 
 from sd_server.native.session_file import SAMPLE_RATE, Session, Source, StoredUnit, replay
 from sd_server.native.session_file import write as write_list
 
-from public_data import rules
+from public_data import rules, scrolled
 from public_data.actions import press
 from public_data.counts import language
 from public_data.remote import pull
@@ -49,7 +53,8 @@ from voices.request import RequestError, parse
 
 WORDS = 60
 TYPED_PER_SECOND = 30
-SCREEN_DELAYS = (0, 0, 0, 0, 0, 0, 1, 1, 1, 2)
+SCREEN_DELAYS, SAME_SCREEN_DELAYS = (0, 0, 0, 0, 0, 0, 1, 1, 1, 2), (1, 1, 2, 2, 2, 2, 2, 2, 3, 3)
+TICKS, FAR = 9, 0.1
 LEAD, PHASE = (0.5, 2.5), (0.1, 0.85)
 SAME_SCREEN, SAME_GOAL = 0.6, 0.6
 VIEW, TILES = 448, 8
@@ -57,17 +62,38 @@ THOUGHT, REST = 22, "Type the rest of the text."
 WRITER = Source("Qwen/Qwen3.6-35B-A3B-FP8", "c653bba46dfa06e9658dcc0b0dc87fe4685f14a2", "Apache-2.0")
 
 
+def in_ticks(step: dict, system: str, pointer: list[float] | None) -> list[dict]:
+    """The scroll of this step, behind a move of the pointer if it needs one.
+
+    If the pictures don't show the distance, it was mostly more than what is visible. Then this height is written, and `known` says that the
+    amount can't be learned.
+    """
+    action, found = step["actions"][0], step["scrolled"]
+    by, place = scrolled.distance(found), action["at"]
+    if by is None:
+        near = pointer and place and max(abs(a - b) for a, b in zip(pointer, place)) <= FAR
+    else:
+        near = pointer and all(low <= value <= high for low, value, high in zip(found["area"][:2], pointer, found["area"][2:]))
+    if system != "Ubuntu":
+        _, top, _, bottom = found.get("changes", (0, 0, 0, 0))
+        ticks = TICKS * (bottom - top if by is None else abs(by))
+        action = action | {"dy": max(round(ticks), 1) * (1 if action["dy"] > 0 else -1), "known": by is not None and ticks >= 0.5}
+    return [action] if near or not place else [{"kind": "move", "at": place}, action]
+
+
 def plan(task: dict, reasons: list[str | None]) -> list[list[tuple[dict, bool]]] | None:
     """The actions of every step, and whether each is learned. None if an action can't be written or the task wasn't done.
 
     A step with a reason is not learned. If it only has several actions, the first is learned: no screen was recorded before the others.
     """
-    steps = []
+    steps, pointer = [], None
     for step, reason in zip(task["steps"], reasons):
         if step["actions"] is None or not all(rules.known(action, task["system"]) for action in step["actions"]):
             return None
-        single = [action for action in step["actions"] if action["kind"] != "wait" for _ in range(action.get("times", 1))]
+        actions = in_ticks(step, task["system"], pointer) if step.get("scrolled") else step["actions"]
+        single = [action for action in actions if action["kind"] != "wait" for _ in range(action.get("times", 1))]
         steps.append([(action, reason is None or reason == rules.SEVERAL and number == 0) for number, action in enumerate(single)])
+        pointer = next((action[key] for action in reversed(actions) for key in ("to", "at") if action.get(key)), pointer)
     actions = [action for step in steps for action, _ in step]
     typed = [action["text"] for action in actions if action["kind"] == "type"]
     done = [action["status"] for action in actions if action["kind"] == "finish"] == ["success"] and actions[-1]["kind"] == "finish"
@@ -236,26 +262,30 @@ def timeline(
 ) -> tuple[StoredUnit, ...]:
     """`steps` is the plan of the task, `pictures` has the screen seen before each step, `thoughts` the sentence for it, and `at` is the unit of the first action."""
     units = {0: {"screen": pictures[0]}}
+
+    def later(delays: tuple[int, ...], *step: int) -> int:
+        return delays[int(rank("/".join(map(str, (task["id"], *step))), 0), 16) % 10]
+
     for index, actions in enumerate(steps):
-        parts = [(part, learn) for action, learn in actions for part in written(action, task["system"], codec)]
+        parts = [(part, learn, action.get("known", True)) for action, learn in actions for part in written(action, task["system"], codec)]
         if not parts:
             units.setdefault(at, {})["learn"] = False
             at += 1
-        for number, (action, learn) in enumerate(parts, 1):
+        for number, (action, learn, known) in enumerate(parts, 1):
             thought = "" if thoughts is None else thoughts[index] if number == 1 else REST
-            units.setdefault(at, {}).update(reply=Reply(thought, action), learn=learn)
+            units.setdefault(at, {}).update(reply=Reply(thought, action), learn=learn, info={} if known else {"amount unknown": True})
             if action == Status("finish"):
                 break
             at += 1 + len(getattr(action, "text", "")) // TYPED_PER_SECOND
             units.setdefault(at, {})["result"] = Result("succeeded")
             if number < len(parts):
-                at += 1
+                at += later(SAME_SCREEN_DELAYS, index, number)
         if index + 1 == len(pictures):
             break
         if pictures[index + 1] == pictures[index]:
-            at += 1
+            at += later(SAME_SCREEN_DELAYS, index)
         else:
-            at += SCREEN_DELAYS[int(rank(f"{task['id']}/{index}", 0), 16) % 10]
+            at += later(SCREEN_DELAYS, index)
             units.setdefault(at, {})["screen"] = pictures[index + 1]
     return tuple(StoredUnit(**units.get(number, {})) for number in range(at + 1))
 

@@ -13,12 +13,13 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
+from public_data.actions import joined
 from public_data.tasks import load
 
 SQUEEZE, TALL, WIDE, STEP = 4, 20, 32, 16
 TEXTURE, CHANGED, FAINT = 6, 3, 3
 ALIKE, BETTER, NEAR, STILL = 0.85, 0.1, 3, 2
-MOVED, VOTES, AGREED, FOUND = 0.03, 60, 0.5, 0.2
+MOVED, VOTES, AGREED, FOUND = 0.03, 60, 0.5, 0.3
 
 
 def grey(path: Path) -> np.ndarray:
@@ -95,9 +96,8 @@ def distance(found: dict) -> float | None:
     return found["by"] if found["votes"] >= FOUND * max(visible, 0.1) * found["changed"] else None
 
 
-def alone(step: dict) -> bool:
-    """Whether the only thing done in this step is a scroll up or down."""
-    actions = step["actions"] or []
+def upright(actions: list[dict]) -> bool:
+    """Whether all that was done is one scroll up or down."""
     return len(actions) == 1 and actions[0]["kind"] == "scroll" and not actions[0]["dx"]
 
 
@@ -108,7 +108,7 @@ def write(root: Path, folder: Path, jobs: int):
         (task["id"], number, step, following)
         for task in load(root) if not task["repeat"]
         for number, (step, following) in enumerate(zip(task["steps"], task["steps"][1:]))
-        if alone(step) and {Path(step["image"]).stem, Path(following["image"]).stem} <= there
+        if upright(joined(step["actions"] or [])) and {Path(step["image"]).stem, Path(following["image"]).stem} <= there
     ]
     names, numbers, before, after = zip(*steps)
     with ProcessPoolExecutor(jobs) as pool:

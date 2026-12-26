@@ -11,6 +11,7 @@ from pathlib import Path
 
 from sd_server.native.format import KEYS
 
+from public_data import scrolled
 from public_data.actions import joined, key_name, points, press
 from public_data.tasks import load
 
@@ -21,6 +22,7 @@ REWORDED_FROM = "20241217"
 MEANING, WORDS = 0.7, 0.2
 JUDGED = "judged in a sample, kept for later checks"
 SEVERAL = "several actions"
+DOUBTFUL_SCROLL = -10
 SHIFTED = 50
 HELD = {"ctrl", "alt", "cmd"}
 PINYIN = re.compile(
@@ -40,10 +42,13 @@ def kept(source: str, root: Path, judged: bool = False):
                 yield task, procua_steps(task)
         return
     left_out = {name for name, reason in left_out_ids().items() if not (judged and reason == JUDGED)}
-    doubtful = shift_lost(load(root))
+    doubtful, scrolls = shift_lost(load(root)), scrolled.read(root)
     for task in load(root):
         if not task["repeat"] and task["id"] not in left_out:
-            steps = [step | {"actions": step["actions"] and joined(step["actions"])} for step in task["steps"]]
+            steps = [
+                step | {"actions": step["actions"] and joined(step["actions"]), "scrolled": scrolls.get((task["id"], number))}
+                for number, step in enumerate(task["steps"])
+            ]
             yield task | {"steps": steps}, [agentnet_step(step, task, doubtful) for step in steps]
 
 
@@ -130,9 +135,24 @@ def agentnet_step(step: dict, task: dict, doubtful: set) -> str | None:
         return "unknown key"
     if any(chinese_input(action["text"], task["goal"]) for action in actions if action["kind"] == "type"):
         return "letters typed into a Chinese input method"
-    if system != "Ubuntu" and any(action["kind"] == "scroll" for action in actions):
-        return "scroll by an amount in an unknown unit"
+    if any(action["kind"] == "scroll" for action in actions) and (reason := scroll(step, system)):
+        return reason
     return SEVERAL if several(actions) else None
+
+
+def scroll(step: dict, system: str) -> str | None:
+    """Ubuntu logs the ticks of the wheel. The recorder for Windows and macOS uses an unknown unit, and what it logs as exactly 10 up often went down."""
+    found, actions = step.get("scrolled"), step["actions"]
+    if not scrolled.upright(actions) or not found:
+        return None if system == "Ubuntu" else "scroll by an amount in an unknown unit"
+    if not scrolled.moved(found):
+        return "scroll that moved nothing"
+    if system == "Ubuntu":
+        return None
+    by, recorded = scrolled.distance(found), actions[0]["dy"]
+    if by is None:
+        return "scroll in a doubtful direction" if recorded == DOUBTFUL_SCROLL else None
+    return None if (by > 0) == (recorded > 0) else "scroll against its recorded direction"
 
 
 def known(action: dict, system: str) -> bool:
