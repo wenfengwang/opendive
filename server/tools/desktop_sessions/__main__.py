@@ -200,7 +200,7 @@ def main() -> None:
     p.add_argument("--quiet", type=float, default=0.0, help="share of the tasks in which nothing ever happens on the screen by itself")
     p.add_argument("--slips", type=float, default=0.1, help="share of the tasks in which a click is to go wrong, if there is one that can")
     p.add_argument("--most", type=int, default=1, help="how many clicks at most are to go wrong in such a task")
-    p.add_argument("--kinds", nargs="+", default=["missed", "ignored"], choices=["missed", "ignored", "wrong"], help="what can go wrong: the click lands beside its target, never reaches the application, or hits another element without doing any harm")
+    p.add_argument("--kinds", nargs="+", default=["missed", "ignored"], choices=["missed", "ignored", "wrong", "alike"], help="what can go wrong: the click lands beside its target, never reaches the application, hits another element without doing any harm, or opens something that looks alike, such as the same meeting on another day")
     p.add_argument("--round", type=int, default=1, help="how many times these tasks have been recorded, this time included. From the second time on, they start on another screen, and all that is left to chance is different")
     p.set_defaults(do=record_all)
 

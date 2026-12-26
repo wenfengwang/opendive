@@ -17,8 +17,9 @@ from what it finds. As long as somebody speaks, it does not say that the task is
 one before begins in the pause between them and goes on while the user speaks.
 
 A reference solution never goes wrong, so a slip can be put into its work: a click that lands beside its target, one that does not even
-reach the application, or one on another element that does no harm. The program finds out the way the model does: nothing changes, or
-not what was wanted. After a click that did not reach the application it takes another way.
+reach the application, one on another element that does no harm, or one on something that looks alike, such as the same meeting on another
+day. The program finds out the way the model does: nothing changes, or not what was wanted. After a click that did not reach the
+application it takes another way, and what a click has opened by mistake it closes again.
 """
 
 import math
@@ -65,7 +66,10 @@ MOST_TRIES = 4
 HARMLESS = re.compile(r"mail\.(cb_.+|search|selmenu|more|tb_label|m_more)|calendar\.(view_btn|ev_.+|search_btn)|chat\.(composer|search|emoji_btn)|"
                       r"shop\.(search|sort_btn|qty_btn)|sheet\.(c_.+|col_.+|row_.+|fx|namebox|menu_.+)|settings\.search")
 NEAREST = 6
-Slip = Literal["missed", "ignored", "wrong"]
+# Things of which there are many. A click on another one of them shows or selects it and changes nothing.
+ALIKE = re.compile(r"(calendar\.ev|calendar\.slot|chat\.conv_(?:ch|dm)|mail\.row|sheet\.c|sheet\.tab|os\.app)_.+")
+CLOSEST = 3
+Slip = Literal["missed", "ignored", "wrong", "alike"]
 Point = tuple[float, float]
 HAN = "\u3400-\u9fff"
 WORD = re.compile(rf"\s*(?:[{HAN}]|[^\W{HAN}]+(?:[^\w\s]+[^\W{HAN}]+)*|[^\w\s])[^\w\s]*")
@@ -137,6 +141,31 @@ def stray(name: str, ways: Sequence[tasks.Action], obs: Obs, rng: random.Random)
     others = [other for other in obs.rects if HARMLESS.fullmatch(other) and other not in wanted and other != name and other not in unseen(obs)]
     others.sort(key=lambda other: (middle(obs.rects[other])[0] - x) ** 2 + (middle(obs.rects[other])[1] - y) ** 2)
     return rng.choice(others[:NEAREST]) if others else None
+
+
+def lookalike(name: str, obs: Obs, rng: random.Random) -> str | None:
+    """What is easily taken for this: a meeting with the same name, at the same time on another day or next to it, or one of the closest things of the same kind. For the button that edits a meeting it is the one that closes it."""
+    if name == "calendar.pop_edit":
+        return "calendar.pop_close"
+    kind, state = ALIKE.fullmatch(name), obs.state
+    if not kind:
+        return None
+    here = {f"{things}_{state[app][key]}" for things, app, key in (("os.app", "os", "active"), ("chat.conv", "chat", "active"), ("sheet.tab", "sheet", "sheet")) if app in state}
+    others = [other for other in obs.rects if (same := ALIKE.fullmatch(other)) and same[1] == kind[1] and other not in {name, *here, *unseen(obs)}]
+    x, y = middle(obs.rects[name])
+    others.sort(key=lambda other: (middle(obs.rects[other])[0] - x) ** 2 + (middle(obs.rects[other])[1] - y) ** 2)
+    if kind[1] == "calendar.ev":
+        events = {f"calendar.ev_{event['id']}": event for event in state["calendar"]["events"]}
+        this = events[name]
+        same_name = [other for other in others if events[other]["title"] == this["title"]]
+        same_time = [other for other in others if events[other]["start"] == this["start"] and events[other]["date"] != this["date"]]
+        same_day = [other for other in others if events[other]["date"] == this["date"]][:2]
+        others = rng.choice([some for some in (same_name, same_time, same_day) if some] or [others])
+    if kind[1] == "sheet.c":
+        cells = state["sheet"]["cells"][state["sheet"]["sheet"]]
+        others = [other for ref in cells if (other := f"sheet.c_{ref}") in others and ref[0] == name[len("sheet.c_")] and ref[1:] != "1"]
+        others.sort(key=lambda other: abs(middle(obs.rects[other])[1] - y))
+    return rng.choice(others[:CLOSEST]) if others else None
 
 
 def press(keys: str) -> Press:
@@ -346,6 +375,9 @@ class Program:
                     self.tried, at = [], miss
                 elif slip == "wrong" and (other := stray(name, ways, obs, self.rng)):
                     self.tried, at, wanted = [], middle(obs.rects[other]), tasks.Click((other,))
+                    note["hit"] = other
+                elif slip == "alike" and (other := lookalike(name, obs, self.rng)):
+                    self.tried, at, wanted = [], middle(obs.rects[other]), tasks.Click((other,), wanted.count)
                     note["hit"] = other
                 elif slip != "ignored" or len({aim(way, obs) for way in ways if isinstance(way, tasks.Click)}) < 2:
                     continue
