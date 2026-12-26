@@ -16,6 +16,10 @@ from closed_loop.tasks import TASKS
 
 AFTER, LONG_AFTER = (3, 6), (11, 13)
 MOST_USELESS = 2
+# How many wrong menus are opened first, and how often.
+WRONG_LOOKS = {1: 4, 2: 4, 3: 2}
+# How many times in a row the same step brings nothing, and how often.
+DEAD_TIMES = {1: 5, 2: 3, 3: 2}
 APART_SECONDS = 1.7
 model = None
 
@@ -29,8 +33,8 @@ def codec(tokenizer: Path):
 
 
 def listed(path: Path) -> dict[str, dict[str, Any]]:
-    """The tasks of a list from task_maker."""
-    return {row["id"]: row for row in map(json.loads, path.read_text(encoding="utf-8").splitlines())}
+    """The tasks of a list from task_maker. A task that is in it several times, each time from another first screen, has another name in `as`."""
+    return {row.get("as", row["id"]): row for row in map(json.loads, path.read_text(encoding="utf-8").splitlines())}
 
 
 def connect(places: SimpleQueue) -> None:
@@ -49,7 +53,9 @@ def attempt(name: str, made: dict[str, Any] | None, earlier: Path | None, args: 
     from desktops.voice import clip_id, load
     from sd_server import eventlog
 
-    from .made import from_elsewhere, harm, late, made_task, misplaced, routes
+    from . import real
+    from .dead import dead
+    from .made import from_elsewhere, harm, late, made_task, misplaced, routes, worded
     from .practice import Practice
     from .program import Program
     from .record import record
@@ -62,17 +68,33 @@ def attempt(name: str, made: dict[str, Any] | None, earlier: Path | None, args: 
     shutil.rmtree(folder, ignore_errors=True)
     options, slips = special(name, args)
     try:
-        if made and args.round > 1:
+        if made and "functions" in made:
+            source = json.loads((earlier / "result.json").read_text(encoding="utf-8"))["source"]
+            todo, rng = real.moves(earlier, made["request"], made["app"]), random.Random(f"astray/{args.round}/{name}")
+            if rng.random() < args.astray:
+                todo = real.astray(todo, made, rng.choices([*WRONG_LOOKS], WRONG_LOOKS.values())[0], rng)
+            rng = random.Random(f"dead/{args.round}/{name}")
+            if rng.random() < args.dead:
+                todo = dead(todo, made, rng.choices([*DEAD_TIMES], DEAD_TIMES.values())[0], rng)
+            row = real.record(made, args.worlds, folder, load(args.clips, [made["request"]])[made["request"]], codec(args.tokenizer), args.round,
+                              worker=partial(real.Again, moves=todo), agent=source["name"], after=options["after"])
+            row |= {"round": args.round, "clips": [clip_id(made["request"])], "sources": [source]}
+            result.write_text(json.dumps(row, ensure_ascii=False) + "\n", encoding="utf-8")
+            return row
+        if made and "from" in made:
+            options["before"] = made["before"]
+        elif made and args.round > 1:
             made = from_elsewhere(made, args.worlds, random.Random(f"start/{args.round}/{name}"))
         if earlier:
             source = json.loads((earlier / "result.json").read_text(encoding="utf-8"))["source"]
             options |= {"worker": partial(Replay, moves=moves(earlier)), "agent": source["name"]}
         elif model:
             allowed = random.Random(f"useless/{args.round}/{name}").randint(0, MOST_USELESS)
-            practice = partial(Practice, model=model, routes=routes(made, args.worlds), allowed=allowed, harmed=lambda obs: bool(harm(made, args.worlds, [obs.state])))
+            practice = partial(Practice, model=model, routes=routes(made, args.worlds), worded=partial(worded, made, args.worlds), allowed=allowed,
+                               harmed=lambda obs: bool(harm(made, args.worlds, [obs.state])))
             options |= {"worker": practice, "agent": model.name}
         else:
-            options |= {"worker": partial(Program, slips=slips)}
+            options |= {"worker": partial(Program, slips=slips, at=args.at)}
         task = made_task(made, args.worlds, any_route=bool(earlier) or not model and "ignored" in slips) if made else TASKS[name]
         # Other people say the same words after other requests, so the clip of a line is named after everything the user has said until then.
         said = ["\n".join(lines(task)[: number + 1]) for number in range(len(lines(task)))] if task.utterance else []
@@ -82,6 +104,7 @@ def attempt(name: str, made: dict[str, Any] | None, earlier: Path | None, args: 
         if made:
             log = eventlog.load(folder / "log.jsonl")
             row |= {"harm": harm(made, args.worlds, (event["value"] for event in log.all("state"))), "late steps": late(made, args.worlds, log), "misplaced": misplaced(made, args.worlds, log)}
+            row |= {"from": made["from"]} if "from" in made else {}
         if earlier:
             row["sources"] = [source]
     except Exception:
@@ -101,7 +124,7 @@ def special(name: str, args: argparse.Namespace) -> tuple[dict[str, Any], list[s
 
 
 def good(row: dict[str, Any]) -> bool:
-    return "error" not in row and row["done"] and row["ended"] == ("finish" if row["lines"] else "limit") and not any(row.get(key) for key in ("log", "harm", "late steps", "misplaced", "with a problem"))
+    return "error" not in row and row["done"] and row["ended"] == ("limit" if row.get("lines") == [] else "finish") and not any(row.get(key) for key in ("log", "harm", "late steps", "misplaced", "with a problem"))
 
 
 def record_all(args: argparse.Namespace) -> None:
@@ -153,6 +176,15 @@ def quiet(args: argparse.Namespace) -> None:
         out.writelines(json.dumps(row, ensure_ascii=False) + "\n" for row in made)
 
 
+def starts(args: argparse.Namespace) -> None:
+    from .elsewhere import pick
+
+    want = {first: int(count) for first, count in (each.split("=") for each in args.want)}
+    earlier = [row for path in args.after for row in listed(path).values()]
+    rows = pick([*listed(args.tasks).values()], args.worlds, want, args.times, random.Random(args.out.name), earlier)
+    args.out.write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows), encoding="utf-8")
+
+
 def turn(folder: Path, args: argparse.Namespace, training: dict[str, dict[str, Any]]):
     from .convert import convert
 
@@ -188,7 +220,10 @@ def main() -> None:
     p.add_argument("--quiet", type=float, default=0.0, help="share of the tasks in which nothing ever happens on the screen by itself")
     p.add_argument("--slips", type=float, default=0.1, help="share of the tasks in which a click is to go wrong, if there is one that can")
     p.add_argument("--most", type=int, default=1, help="how many clicks at most are to go wrong in such a task")
-    p.add_argument("--kinds", nargs="+", default=["missed", "ignored"], choices=["missed", "ignored", "wrong"], help="what can go wrong: the click lands beside its target, never reaches the application, or hits another element without doing any harm")
+    p.add_argument("--kinds", nargs="+", default=["missed", "ignored"], choices=["missed", "ignored", "wrong", "alike"], help="what can go wrong: the click lands beside its target, never reaches the application, hits another element without doing any harm, or opens something that looks alike, such as the same meeting on another day")
+    p.add_argument("--at", default=".+", help="only a click on an element whose whole name matches this can go wrong, such as 'calendar\\..+'")
+    p.add_argument("--astray", type=float, default=0.0, help="share of the runs of --again in LibreOffice that look into one to three wrong menus before the right one, if the teacher used a menu")
+    p.add_argument("--dead", type=float, default=0.0, help="share of the runs of --again in real software in which a step brings nothing, one to three times in a row, before another one that works, if there is a place for it")
     p.add_argument("--round", type=int, default=1, help="how many times these tasks have been recorded, this time included. From the second time on, they start on another screen, and all that is left to chance is different")
     p.set_defaults(do=record_all)
 
@@ -213,6 +248,15 @@ def main() -> None:
     a.add_argument("--about", type=int, required=True, help="runs in which it is about something that has just come up")
     a.add_argument("--pairs", type=int, required=True, help="how many runs without a request are the same as one with a request until the user speaks")
     a.set_defaults(do=quiet)
+
+    e = commands.add_parser("elsewhere", help="write a list of tasks that start on a screen from which another step has to come first")
+    e.add_argument("tasks", type=Path, help="a list from task_maker")
+    e.add_argument("out", type=Path, help="the new list")
+    e.add_argument("--worlds", type=Path, required=True, help="folder with the contents that task_maker wrote for its tasks")
+    e.add_argument("--want", nargs="+", required=True, metavar="FIRST=COUNT", help="how many tasks for each kind of first step, which elsewhere.py names")
+    e.add_argument("--times", type=int, default=1, help="how often at most a task may be in the list, together with those of --after")
+    e.add_argument("--after", nargs="*", type=Path, default=[], metavar="LIST", help="lists that this command has written before")
+    e.set_defaults(do=starts)
 
     q = commands.add_parser("convert", help="turn the runs that ended well into a list of sessions")
     q.add_argument("runs", type=Path, help="what `record` wrote, or `python -m native_eval run`")

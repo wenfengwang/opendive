@@ -30,6 +30,8 @@ NEAR = 0.45
 SIZES = (2, 2, 3)
 # Lines after which what was asked before is still wanted, and lines that take some of it back.
 ADDING, TAKING_BACK = ("add", "ask"), ("drop", "switch", "cancel")
+# Operations that begin with a search for a product.
+SEARCHING = "cart", "product_open"
 # Words that call something off or put something else in its place, politeness that only looks like that, and words that say nothing by themselves.
 TURNS = re.compile(
     r"\b(?:wait|no|nope|not|don't|stop|cancel|abort|forget|ignore|disregard|actually|never ?mind|my mind|scratch|scrap|undo|revert|restore|instead|rather|oops|"
@@ -124,8 +126,13 @@ def follow(w: World, rows: Sequence[Row]) -> bool:
     return all(merged(w, so_far(rows[: number + 1])) for number in range(len(rows)))
 
 
+def sends(row: Row) -> bool:
+    return any(change["op"] == "chat_answer" for change in row["changes"])
+
+
 def in_series(rows: Sequence[Row], worlds: Path, count: int, rng: random.Random, soon: float = 0.0) -> list[Row]:
-    """Two or three tasks with the same contents in one run. This share of them is asked for right after the one before, and the others once that is over."""
+    """Two or three tasks with the same contents in one run. This share of them is asked for right after the one before, and the others once that is over.
+    Nobody goes on speaking while something is sent, because that takes a second of silence."""
     by: dict[str, list[Row]] = {}
     for row in rows:
         by.setdefault(row["contents"], []).append(row)
@@ -135,8 +142,8 @@ def in_series(rows: Sequence[Row], worlds: Path, count: int, rng: random.Random,
         w, some = world(worlds / name)[0], rng.sample(by[name], min(rng.choice(SIZES), len(by[name])))
         if len(some) > 1 and follow(w, some):
             asked = [so_far(some[: number + 1]) for number in range(1, len(some))]
-            more = [{"kind": "ask", "text": row["request"], "changes": changes, "goal": merged(w, changes)} | ({"when": {"soon": True}} if rng.random() < soon else {})
-                    for row, changes in zip(some[1:], asked)]
+            more = [{"kind": "ask", "text": row["request"], "changes": changes, "goal": merged(w, changes)} | ({"when": {"soon": True}} if rng.random() < soon and not sends(before) else {})
+                    for before, row, changes in zip(some, some[1:], asked)]
             sources = {json.dumps(source): source for row in some for source in row["sources"]}
             out.setdefault("+".join(row["id"] for row in some), some[0] | {"lines": more, "sources": [*sources.values()]})
     return [row | {"id": name} for name, row in out.items()]
@@ -163,6 +170,13 @@ def made_task(row: Row, worlds: Path, any_route: bool) -> Task:
 def routes(row: Row, worlds: Path) -> list[Task]:
     """The task once for each way to do it, its own way first."""
     return [build(each, worlds, every=True) for each in (row, *other_routes(row, worlds))]
+
+
+def worded(row: Row, worlds: Path, words: str) -> list[Task]:
+    """The task with these words typed to find a product, if the shop finds the right one with them."""
+    w, before = world(worlds / row["contents"])[0], row["changes"]
+    numbers = [number for number, change in enumerate(before) if change["op"] in SEARCHING and w.finds(change["args"]["product"], words)]
+    return [build(row | {"changes": [*before[:number], before[number] | {"route": f'"{words}"'}, *before[number + 1:]]}, worlds, every=True) for number in numbers]
 
 
 def one_part(row: Row, worlds: Path, any_route: bool) -> Task:

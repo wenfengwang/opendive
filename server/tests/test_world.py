@@ -12,6 +12,7 @@ from closed_loop.tasks import S2, TASKS, WORLD, Click, Key, Obs, Say, Scroll, Ty
 from closed_loop.tasks_world import AskPoint, GoalVariant, WorldTask, mentions
 from closed_loop.tasks_world.core import APPS, DATA, LEVELS, Goal, fill, guarded, tok
 from closed_loop.tasks_world.cross import chain
+from closed_loop.tasks_world.shop import sorted_by
 from closed_loop.worker import select
 
 STATIC = Path(__file__).parents[1] / "tools" / "closed_loop" / "static" / "world"
@@ -87,6 +88,14 @@ def test_overlays_not_asked_for_are_dismissed_only_when_in_the_way():
     assert guarded(lambda o: o.state["missing"])(obs({})) == []
 
 
+def test_nobody_scrolls_to_a_button_that_a_notification_covers():
+    page = {"shop": {"page": "search", "query": "mouse", "loading": False, "sort": "featured"}}
+    where = {"active": "shop", "pointer": "shop.page"}
+    step = sorted_by("mouse", "low").step
+    assert step(obs(page, ["shop.page"], os={**where, "covered": ["shop.sort_btn"]})) == [Click(("shop.sort_btn",))]
+    assert step(obs(page, ["shop.page"], os=where)) == [Scroll(-1)]
+
+
 def test_a_session_asks_one_part_at_a_time():
     a = Goal(lambda o: o.state["a"], lambda o: [Click(("x.a",))])
     b = Goal(lambda o: o.state["b"], lambda o: [Click(("x.b",))])
@@ -114,6 +123,9 @@ def test_mail_checkers_and_steps():
     assert t.next_actions(obs({"mail": s}, ["mail.h_archive_m02", "mail.cb_m02", "mail.row_m02"])) == [Click(("mail.h_archive_m02",)), Click(("mail.cb_m02",)), Click(("mail.row_m02",))]
     s["msgs"]["m02"]["f"] = "archive"
     assert t.done(obs({"mail": s}))
+    unread, shown = TASKS["mail_mark_unread_en"], ["mail.h_read_m04", "mail.cb_m04", "mail.tb_unread", "mail.row_m04"]
+    for ticked, ways in ([], ["h_read_m04", "cb_m04", "row_m04"]), (["m04"], ["h_read_m04", "tb_unread", "row_m04"]):
+        assert unread.next_actions(obs({"mail": mail_state(sel=ticked)}, shown)) == [Click((f"mail.{way}",)) for way in ways]
     reply = TASKS["mail_reply_en"]
     sent = mail_state(sent=[{"mode": "reply", "ref": "m03", "to": ["maya.patel@gmail.com"], "subject": "Re: Dinner on Thursday?", "body": "Sounds good, see you Thursday!", "att": []}])
     assert reply.done(obs({"mail": sent})) and not reply.done(obs({"mail": mail_state()}))

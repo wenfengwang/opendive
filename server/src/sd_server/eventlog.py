@@ -19,6 +19,7 @@ MODEL_STATUSES = ("finish", "impossible")
 REQUIRED = {
     "clock": {"of", "offset", "err"},
     "user.word": {"end", "text", "line"},
+    "user.sound": {"end"},
     "screen": {"id"},
     "model.step": {"id", "end"},
     "model.speech": {"end", "text"},

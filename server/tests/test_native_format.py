@@ -181,9 +181,9 @@ def test_one_action_is_open_at_a_time(codec):
     session.answer(Reply(action=Click((1, 2))))
 
 
-def pick(session, output, send=lambda action: True, unit=Unit()):
+def pick(session, output, send=lambda action: True, unit=Unit(), **options):
     """What the program makes of a model that picks these tokens one after the other."""
-    codec, writer = session.codec, Writer(session, send)
+    codec, writer = session.codec, Writer(session, send, **options)
     session.observe(unit)
     for token in codec._ids(output):
         if not writer.done:

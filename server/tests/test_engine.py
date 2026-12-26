@@ -3,6 +3,7 @@ import time
 
 import numpy as np
 
+from sd_server.clocks import BASIS_SENDER_REPORT
 from sd_server.engine import Engine, EngineConfig
 from sd_server.grounding.fake import FakeGrounder
 from sd_server.media import MediaConfig
@@ -18,10 +19,10 @@ UNIT = 0.25
 CAPTURE_TOLERANCE = 1 / 15
 
 
-async def start(serve, clients, backend, *, engine=EngineConfig(unit_seconds=UNIT), grounder=None, **client_options):
+async def start(serve, clients, backend, *, engine=EngineConfig(unit_seconds=UNIT), grounder=None, frame_ring=8, **client_options):
     running = await serve(
         token=TOKEN, backend=lambda: backend, grounder=(lambda: grounder) if grounder else None, system_prompt="be brief", engine=engine,
-        media=MediaConfig(first_frame_timeout=5, clock_sync_timeout=3),
+        media=MediaConfig(frame_ring=frame_ring, first_frame_timeout=5, clock_sync_timeout=3),
     )
     video = NumberedVideoTrack()
     client = clients(running.url, video=video, audio=ToneAudioTrack(440.0), **client_options)
@@ -57,11 +58,16 @@ async def test_every_unit_prefills_one_audio_chunk_and_one_frame_then_generates(
 
 async def test_commands_carry_the_capture_time_of_the_frame_prefilled_for_their_unit(serve, clients):
     backend = FakeBackend([f"click {100 * n},100\n" for n in range(1, 6)])
-    session, client, video = await start(serve, clients, backend)
+    session, client, video = await start(serve, clients, backend, frame_ring=64)
     await until(lambda: len(updates(client)) >= 5)
+    arrived = session.media.video.snapshot()
     truth = sorted(video.captured.items())
     timings = {t.frame_capture_ntp_ms: t for t in session.engine.timings}
-    for update in updates(client)[:5]:
+    logged = {entry["command_id"]: entry for entry in session.log.command_frames}
+    assert all(entry["frame_seq"] is not None for entry in logged.values())
+    decided = [update for update in updates(client)[:5] if logged[update["command_id"]]["capture_basis"] == BASIS_SENDER_REPORT]
+    assert len(decided) >= 2
+    for update in decided:
         ntp_ms = update["input_video_capture_ntp_ms"]
         assert ntp_ms in timings
         unix = capture_unix(update)
@@ -69,9 +75,7 @@ async def test_commands_carry_the_capture_time_of_the_frame_prefilled_for_their_
         assert abs(nearest[1] - unix) < CAPTURE_TOLERANCE
         assert nearest[0] == timings[ntp_ms].frame_seq
         assert unix <= timings[ntp_ms].unit_end + 0.01
-        assert timings[ntp_ms].unit_end - unix < 2 * CAPTURE_TOLERANCE + 0.05
-    logged = {entry["command_id"]: entry for entry in session.log.command_frames}
-    assert all(entry["frame_seq"] is not None for entry in logged.values())
+        assert nearest[0] >= max(frame.seq for frame in arrived if frame.received_wall <= timings[ntp_ms].unit_end)
 
 
 async def test_a_command_finished_in_a_later_unit_keeps_the_frame_where_it_began(serve, clients):
@@ -170,23 +174,25 @@ async def test_a_slow_backend_skips_units_instead_of_falling_behind(serve, clien
 
 
 async def test_the_client_freshness_gate_refuses_commands_from_before_the_user_let_go(serve, clients):
-    backend = FakeBackend(["click 500,500\n"] * 12)
-    session, client, _ = await start(serve, clients, backend)
-    await until(lambda: len(updates(client)) >= 8)
-    batch = updates(client)[:8]
-    released = capture_unix(batch[3]) + 0.01
+    backend = FakeBackend(["click 500,500\n"] * 60)
+    session, client, video = await start(serve, clients, backend)
+
+    def decided():
+        frames = {entry["command_id"]: entry["frame_seq"] for entry in session.log.command_frames if entry["capture_basis"] == BASIS_SENDER_REPORT}
+        return [(u, video.captured[frames[u["command_id"]]]) for u in updates(client) if u["command_id"] in frames]
+
+    await until(lambda: len({captured for _, captured in decided()}) >= 4)
+    batch = decided()
+    _, last_before, first_after, *_ = sorted({captured for _, captured in batch})
 
     gate = LiveActionGate()
     gate.user_took_control()
-    assert {gate.admit(u["command_id"], capture_unix(u), True) for u in batch} == {"userInControl"}
+    assert {gate.admit(u["command_id"], capture_unix(u), True) for u, _ in batch} == {"userInControl"}
 
     gate = LiveActionGate()
-    gate.user_released_control(released)
-    verdicts = [gate.admit(u["command_id"], capture_unix(u), True) for u in batch]
-    before = [v for v, u in zip(verdicts, batch) if capture_unix(u) < released]
-    after = [v for v, u in zip(verdicts, batch) if capture_unix(u) >= released]
-    assert before and after
-    assert set(before) == {"staleFrame"} and set(after) == {None}
+    gate.user_released_control((last_before + first_after) / 2)
+    verdicts = [gate.admit(u["command_id"], capture_unix(u), True) for u, _ in batch]
+    assert verdicts == ["staleFrame" if captured <= last_before else None for _, captured in batch]
 
 
 async def test_a_described_click_is_grounded_on_the_frame_of_the_unit_that_wrote_it(serve, clients):

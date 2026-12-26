@@ -4,7 +4,8 @@ import pytest
 
 from closed_loop.tasks import TASKS
 from process_scoring import cases
-from process_scoring.pool import SMALL, unrequested
+from process_scoring import pool
+from process_scoring.pool import SMALL, early, unrequested
 from task_pool.pool import LANGS, goals
 
 YOGA = {"id": "e_yoga", "title": "Yoga", "date": "2026-12-18", "start": "18:00", "end": "19:00", "allDay": False, "location": "Studio", "desc": "", "guests": [], "rsvp": "yes", "notify": 10}
@@ -191,3 +192,31 @@ def test_what_is_put_back_before_the_user_has_finished_was_only_a_guess():
 def test_a_new_entry_that_is_put_right_was_a_try_at_the_request():
     slip, right = shown("calendar", events=[YOGA, SYNC, GYM | {"title": "Gmy"}]), shown("calendar", events=[YOGA, SYNC, GYM])
     assert judged("cal_gym_en", shown("calendar"), slip, right) == ("pass", 0, 0, [])
+
+
+SPOKEN = [["Put", 0.2, 0.4], ["a", 0.4, 0.5], ["star", 0.6, 1.2], ["on", 1.3, 1.4], ["the", 1.4, 1.5], ["bill", 1.6, 2.1], ["please", 2.2, 3.4]]
+STAR, ANSWER = {"mail.m05.starred": [5, "bill"]}, {"*": "end"}
+STARRED, ANSWERED = mails(m05={"f": "trash", "s": True}), {"sent": [reply("Great, see you on Thursday")]}
+
+
+@pytest.mark.parametrize("task, clear, heard, after, names, final, silence", [
+    ("mail_star_en", STAR, 3, STARRED, set(), False, None),
+    ("mail_star_en", STAR, 2, STARRED, {"mail.m05.starred"}, False, None),
+    ("mail_star_en", STAR, 2, mails(m02={"s": True}), {"mail.m02.starred"}, False, None),
+    ("mail_star_en", STAR, 4, mails(m02={"s": True}), set(), False, None),
+    ("mail_star_en", STAR, 2, mails(m02={"f": "trash"}), {"mail.m02.folder", "mail.m02.trashed"}, True, None),
+    ("mail_reply_en", ANSWER, 4, ANSWERED, set(), False, 0.6),
+    ("mail_reply_en", ANSWER, 3, ANSWERED, {"mail.sent"}, True, -0.4),
+])
+def test_what_comes_before_it_was_clear_is_found(task, clear, heard, after, names, final, silence, monkeypatch):
+    monkeypatch.setitem(pool.CLEAR, task, {"changes": clear})
+    scene = {"scene": task, "start": shown("mail"), "lines": {"1": SPOKEN}}
+    found = early(cases.episode(task, scene, {"did": [{"do": "example", "heard": heard, "ran": [heard + 0.4, heard + 0.5], "then": shown("mail", **after)}]}))
+    assert ({name for name in found["findings"] for name in name["why"].split() if name.startswith("mail.")}, found["final"]) == (names, final)
+    assert found["silence"] == (silence if silence is None else pytest.approx(silence))
+
+
+def test_a_mark_has_to_be_on_the_word_that_it_names(monkeypatch):
+    monkeypatch.setitem(pool.CLEAR, "mail_star_en", {"changes": {"*": [4, "bill"]}})
+    with pytest.raises(ValueError, match="word 4 is “the” and not “bill”"):
+        early(cases.episode("mail_star_en", {"scene": "mail_star_en", "start": shown("mail"), "lines": {"1": SPOKEN}}, {"did": []}))

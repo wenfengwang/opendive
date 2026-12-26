@@ -11,13 +11,13 @@ from collections import defaultdict
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from fcntl import LOCK_EX, LOCK_NB, flock
-from functools import cache
+from functools import cache, partial
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 
-from .ask import CONDITIONS, NOBODY, OSWORLD, POPUPS, TURNS, seed_for
+from .ask import CONDITIONS, IN_TURN, NOBODY, OFFICE, OSWORLD, POPUPS, TURNS, seed_for
 
 FIRST_BATCH = Path(__file__).with_name("first_batch.tsv")
 LINKS = "{links}"
@@ -43,9 +43,17 @@ def chosen(args: argparse.Namespace) -> dict[str, tuple[Any, Any]]:
 
         tasks = load(Copies(*(path.resolve() for path in args.osworld)))
         return {name: (tasks[name], OSWORLD_LIMITS) for name in args.task or tasks}
+    if args.office:
+        from .office import load
+
+        tasks = load(args.office)
+        return {name: (tasks[name], OSWORLD_LIMITS) for name in args.task or tasks}
     if args.made:
+        from .in_turn import LIMITS
+
         rows = made(args.made)
-        return {name: (made_task(rows[name]), Limits(most_actions(rows[name]["steps"], *(12, 60) if rows[name].get("lines") else ()))) for name in args.task or rows}
+        return {name: (made_task(rows[name]), LIMITS if "requests" in rows[name] else Limits(most_actions(rows[name]["steps"], *(12, 60) if rows[name].get("lines") else ())))
+                for name in args.task or rows}
     if args.popups:
         from .popups import popups
 
@@ -71,6 +79,10 @@ def made_task(row: dict[str, Any]) -> Any:
     from task_maker.exam import exam
     from task_maker.tasks import QUIET, build
 
+    from .in_turn import task
+
+    if "requests" in row:
+        return task(row, row["worlds"])
     return exam(row, row["worlds"]) if row.get("lines") else build(row | {"start": QUIET | row["start"]}, row["worlds"])
 
 
@@ -164,15 +176,20 @@ def tasks(args: argparse.Namespace) -> None:
     from native_eval.link import Remote
 
     from .episodes import in_real_time, one_at_a_time, trained
+    from .in_turn import Asking
+    from .in_turn import spoken as begun
     from .model import Model, ModelFailed
     from .noise import background, kind, scenes
 
     if len({CONDITIONS[name].trained for name in args.condition}) > 1:
         raise SystemExit("a trained model answers in its own form, so it needs a run of its own")
     alone = args.nobody or args.popups
-    if (args.osworld or args.made or args.noise or alone) and not CONDITIONS[args.condition[0]].trained:
-        raise SystemExit("--osworld, --made, --noise, --nobody and --popups are only for a trained model")
-    if (args.osworld or args.made) and (args.noise or alone):
+    if args.wait and not CONDITIONS[args.condition[0]].trained:
+        raise SystemExit("--wait is only for a trained model")
+    others = args.osworld or args.office or args.made
+    if (others or args.noise or alone) and not CONDITIONS[args.condition[0]].trained:
+        raise SystemExit("--osworld, --office, --made, --noise, --nobody and --popups are only for a trained model")
+    if others and (args.noise or alone):
         raise SystemExit("--noise, --nobody and --popups go only with our own tasks")
     if args.popups and args.noise:
         raise SystemExit("--popups goes without --noise")
@@ -193,12 +210,14 @@ def tasks(args: argparse.Namespace) -> None:
                 if not mine:
                     continue
                 listed = made(args.made)[name] if args.made else {}
-                said = {line: f"{name}.{n}" for n, line in enumerate(said_in(task))} if args.made else said_in(task)
+                said = {task.utterance: name} if args.office else {line: f"{name}.{n}" for n, line in enumerate(said_in(task))} if args.made else said_in(task)
                 clips = dict.fromkeys(said_in(task), SILENT) if alone else spoken(args.clips, said) if c.sound else {}
+                several = listed.get("requests")
+                clips, ends = (begun(listed, clips), {"ends": partial(Asking, several)}) if several else (clips, {})
                 sound, about = background(args.noise, name, where[kind(name)], args.below, args.same_language) if args.noise else (None, {})
                 try:
                     if c.trained:
-                        row = trained(task, limits, asked, clips, folder, agent, args.pointer, sound)
+                        row = trained(task, limits, asked, clips, folder, agent, args.pointer, sound, args.wait, **ends)
                     elif c.live:
                         row = in_real_time(task, limits, asked.ask, clips, folder, agent, args.pointer)
                     else:
@@ -209,12 +228,16 @@ def tasks(args: argparse.Namespace) -> None:
                 except Exception:
                     (folder / "crash.txt").write_text(traceback.format_exc(), encoding="utf-8")
                     row = {"success": False, "stop": "crash", "actions": 0, "answers": 0}
-                if listed:
-                    row["language"] = listed["lang"]
+                if args.made or args.office:
+                    row["language"] = task.lang
+                if args.office:
+                    row |= {"app": task.row["app"], "length": task.row["measured"]}
                 if listed.get("lines"):
                     row |= after_the_change(listed, folder, row["stop"] == "crash")
-                suite = OSWORLD if args.osworld else POPUPS if args.popups else NOBODY if args.nobody else TURNS if listed.get("lines") else None
-                row = {"task": name, "condition": condition, "agent": agent, **({"suite": suite} if suite else {}), **({"noise": about} if about else {}), **row}
+                if several:
+                    row |= one_by_one(listed, folder, row["stop"] == "crash")
+                suite = OSWORLD if args.osworld else OFFICE if args.office else POPUPS if args.popups else NOBODY if args.nobody else TURNS if listed.get("lines") else IN_TURN if several else None
+                row = {"task": name, "condition": condition, "agent": agent, **({"suite": suite} if suite else {}), **({"noise": about} if about else {}), **({"wait": True} if args.wait else {}), **row}
                 (folder / "result.json").write_text(json.dumps(row, ensure_ascii=False) + "\n", encoding="utf-8")
                 print(json.dumps(row, ensure_ascii=False), flush=True)
 
@@ -226,6 +249,16 @@ def after_the_change(row: dict[str, Any], folder: Path, crashed: bool) -> dict[s
 
     verdict = {} if crashed else judge(row, row["worlds"], eventlog.load(folder / f"{folder.name}.jsonl"))
     return {"success": verdict.get("passed", False), "change": row["lines"][0]["kind"], "verdict": verdict}
+
+
+def one_by_one(row: dict[str, Any], folder: Path, crashed: bool) -> dict[str, Any]:
+    """The verdict on a run in which the user has asked for one thing after another."""
+    from sd_server import eventlog
+
+    from .in_turn import judge, passed
+
+    verdicts = [{"asked": False} for _ in row["requests"]] if crashed else judge(row, row["worlds"], eventlog.load(folder / f"{folder.name}.jsonl"))
+    return {"success": passed(verdicts), "requests": verdicts}
 
 
 def logged(command: Sequence[str], path: Path) -> subprocess.Popen[bytes]:
@@ -242,10 +275,10 @@ def attempt(args: argparse.Namespace) -> bool:
     options += [word for name in args.condition or ("live-trained",) for word in ("--condition", name)]
     options += [word for name in args.task or () for word in ("--task", name)]
     options += ["--osworld", *map(str, args.osworld)] if args.osworld else []
-    options += ["--made", str(args.made)] if args.made else []
+    options += [word for name in ("office", "made") if getattr(args, name) for word in (f"--{name}", str(getattr(args, name)))]
     options += ["--noise", str(args.noise), "--below", str(args.below)] if args.noise else []
     options += ["--same-language"] if args.same_language else []
-    options += [f"--{name}" for name in ("pointer", "nobody", "popups") if getattr(args, name)]
+    options += [f"--{name}" for name in ("pointer", "nobody", "popups", "wait") if getattr(args, name)]
     sockets, sessions = [links / f"{os.getpid()}-{n}" for n in range(args.sessions)], []
     try:
         for socket in sockets:
@@ -276,12 +309,15 @@ def run(args: argparse.Namespace) -> None:
 
 
 def show(folders: Sequence[Path], path: Path | None = None) -> None:
+    from desktop_sessions.made import made_task
+
     from .score import load, report
 
     if len({folder.name for folder in folders}) < len(folders):
         raise SystemExit("the folders need different names, because the names are the columns of the table")
-    rows = {name: row for name, row in (made(path) if path else {}).items() if not row.get("lines")}
-    lengths, known = reference() | {name: row["steps"] for name, row in rows.items()}, known_tasks() | {name: made_task(row) for name, row in rows.items()}
+    rows = {name: row for name, row in (made(path) if path else {}).items() if not (row.get("lines") or "requests" in row)}
+    lengths, known = reference() | {name: row["steps"] for name, row in rows.items()}, known_tasks() | {
+        name: made_task(row, row["worlds"], any_route=True) for name, row in rows.items()}
     suites = defaultdict(dict)
     for folder in folders:
         runs = load(folder, lengths, known, {name: row["goal"] for name, row in rows.items()})
@@ -292,6 +328,12 @@ def show(folders: Sequence[Path], path: Path | None = None) -> None:
                 if run["condition"] == name:
                     suites[run["suite"]].setdefault(", ".join(title), []).append(run)
     print("\n\n".join(report(suites[suite], suite) for suite in sorted(suites)) or "no finished runs")
+
+
+def early(args: argparse.Namespace) -> None:
+    from .early import load, report
+
+    print(report({folder.name: load(folder, known_tasks()) for folder in args.out}))
 
 
 def main() -> None:
@@ -307,7 +349,9 @@ def main() -> None:
     desktops.add_argument("--same-language", action="store_true", help="with --noise, people nearby speak the language of the request. Without this, they always speak English")
     desktops.add_argument("--nobody", action="store_true", help="nobody speaks for a minute, so the model should do nothing")
     desktops.add_argument("--popups", action="store_true", help="the same with 12 things that come up by themselves and that training must never show")
+    desktops.add_argument("--wait", action="store_true", help="the model can only listen until the user has finished, whatever it wants to do")
     desktops.add_argument("--osworld", type=Path, nargs=2, metavar=("CODE", "FILES"), help="the tasks of OSWorld instead of ours, from these copies (tools/osworld/README.md)")
+    desktops.add_argument("--office", type=Path, metavar="LIST", help="the tasks for the exam in this list from tools/ubuntu_tasks, which are done in LibreOffice, instead of ours")
 
     p = parts.add_parser("lines", help="print the requests for python -m voices.speak, each with another person")
     p.add_argument("--task", action="append")
@@ -348,6 +392,10 @@ def main() -> None:
     p = parts.add_parser("score", parents=[lists], help="the table for finished runs, with a column for each folder and condition")
     p.add_argument("out", type=Path, nargs="+")
     p.set_defaults(run=lambda args: show(args.out, args.made))
+
+    p = parts.add_parser("early", help="how soon the model began in finished runs of our own tasks, and what it did before that was clear. Two folders are also compared")
+    p.add_argument("out", type=Path, nargs="+")
+    p.set_defaults(run=early)
 
     args = parser.parse_args()
     args.run(args)
