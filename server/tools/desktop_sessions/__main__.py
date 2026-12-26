@@ -133,7 +133,7 @@ def series(args: argparse.Namespace) -> None:
 
     rows = [row for row in listed(args.tasks).values() if row["steps"] <= args.steps]
     with open(args.out, "w", encoding="utf-8") as out:
-        out.writelines(json.dumps(row, ensure_ascii=False) + "\n" for row in in_series(rows, args.worlds, args.count, random.Random(str(args.out.name))))
+        out.writelines(json.dumps(row, ensure_ascii=False) + "\n" for row in in_series(rows, args.worlds, args.count, random.Random(str(args.out.name)), args.soon))
 
 
 def turn(folder: Path, args: argparse.Namespace, training: dict[str, dict[str, Any]]):
@@ -181,6 +181,7 @@ def main() -> None:
     s.add_argument("--worlds", type=Path, required=True, help="folder with the contents that task_maker wrote for its tasks")
     s.add_argument("--count", type=int, required=True)
     s.add_argument("--steps", type=int, default=6, help="leave out tasks that take more steps")
+    s.add_argument("--soon", type=float, default=0.0, help="share of the further requests that follow after less than a second, so that the work on the one before has just begun")
     s.set_defaults(do=series)
 
     q = commands.add_parser("convert", help="turn the runs that ended well into a list of sessions")
