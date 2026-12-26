@@ -40,10 +40,10 @@ LOOK_SECONDS = 0.2
 ERR_SECONDS = 0.02
 
 
-def image(folder: Path) -> str:
-    """The name changes with every file the image is made from, so nothing starts from an outdated one."""
+def image(folder: Path, stage: str = "") -> str:
+    """The name changes with every file the image is made from, so nothing starts from an outdated one. `stage` is one that the recipe names, or its last."""
     files = sorted(file for file in folder.rglob("*") if file.is_file())
-    return f"localhost/opendive-{folder.name}:{hashlib.sha256(b''.join(file.read_bytes() for file in files)).hexdigest()[:12]}"
+    return f"localhost/opendive-{folder.name}{stage and f'-{stage}'}:{hashlib.sha256(b''.join(file.read_bytes() for file in files)).hexdigest()[:12]}"
 
 
 def podman(*args: str, connection: int | None = None, **options: Any) -> subprocess.Popen:
@@ -55,8 +55,8 @@ def podman(*args: str, connection: int | None = None, **options: Any) -> subproc
     return subprocess.Popen(command, env={"XDG_RUNTIME_DIR": f"/run/user/{os.getuid()}", **os.environ}, **options)
 
 
-def build(folder: Path) -> None:
-    if podman("build", "-t", image(folder), str(folder)).wait():
+def build(folder: Path, stage: str = "") -> None:
+    if podman("build", *(("--target", stage) if stage else ()), "-t", image(folder, stage), str(folder)).wait():
         raise SystemExit("the image could not be built")
 
 
@@ -130,14 +130,14 @@ class Desktop:
         folders = [(TOOLS / name, f"/tools/{name}") for name in VISIBLE]
         if isinstance(self.app, WebApp) and self.app.data:
             folders += [(self.app.data, "/tools/closed_loop/static/world/data")]
-        kind, writable = "desktop", ("/tmp", "/user")
+        kind, stage, writable = "desktop", "", ("/tmp", "/user")
         if isinstance(self.app, Ubuntu):
-            kind, writable = "ubuntu", ("/tmp", "/home", "/run/user")
+            kind, stage, writable = "ubuntu", "training" if self.app.for_training else "", ("/tmp", "/home", "/run/user")
             folders += self.app.folders
         mounts = [arg for here, there in folders for arg in ("-v", f"{here}:{there}:ro")]
         mounts += [arg for place in writable for arg in ("--tmpfs", f"{place}:rw,size=1g,mode=1777")]
         run = ["run", "--rm", "--pull", "never", "--name", self.name, "--hostname", "desktop", *ISOLATION, *LIMITS,
-               "--log-driver", "none", "--preserve-fds=1", *mounts, image(IMAGES / kind), "python3", "-I", "-c", "import sys; sys.path.insert(0, '/tools'); from desktops.inside import main; main()"]
+               "--log-driver", "none", "--preserve-fds=1", *mounts, image(IMAGES / kind, stage), "python3", "-I", "-c", "import sys; sys.path.insert(0, '/tools'); from desktops.inside import main; main()"]
         self._process = podman(*run, connection=theirs.fileno(), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=self._stderr)
         theirs.close()
         self._reader = threading.Thread(target=self._read, daemon=True)

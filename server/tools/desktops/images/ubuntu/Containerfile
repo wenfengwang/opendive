@@ -13,7 +13,8 @@ RUN set -eu; \
     for package in *.deb; do dpkg --extract "$package" /files; done; \
     mv /files/usr/lib/chromium/chromium /files/usr/lib/chromium/chrome
 
-FROM docker.io/library/ubuntu@sha256:f8094bc50f643efc04935a4bc01e4050c7e117cfaefc6653c8215aa876f7762f
+# The desktop for training.
+FROM docker.io/library/ubuntu@sha256:f8094bc50f643efc04935a4bc01e4050c7e117cfaefc6653c8215aa876f7762f AS training
 
 # apt checks Ubuntu's signatures, so the certificates themselves can come over a connection without them.
 RUN set -eu; \
@@ -34,17 +35,12 @@ RUN set -eu; \
       gnome-settings-daemon ubuntu-settings ubuntu-wallpapers yaru-theme-gnome-shell yaru-theme-gtk yaru-theme-icon adwaita-icon-theme-full \
       gir1.2-dbusmenu-glib-0.4 librsvg2-common dbus dconf-cli dconf-gsettings-backend gnome-menus gvfs xdg-utils xdg-user-dirs at-spi2-core \
       fonts-dejavu-core fonts-liberation fonts-noto-cjk fonts-noto-color-emoji fonts-ubuntu \
-      nautilus gedit gnome-terminal gnome-control-center evince eog file-roller totem gimp thunderbird vlc \
+      nautilus gedit gnome-terminal gnome-control-center evince eog file-roller totem \
       libreoffice-calc libreoffice-impress libreoffice-writer libreoffice-gtk3 libreoffice-style-yaru \
       xvfb x11-utils x11-xserver-utils libgl1-mesa-dri libglx-mesa0 pulseaudio pulseaudio-utils locales procps tini \
       bash-completion bc file git jq less lsof nano poppler-utils psmisc rsync socat sysstat unzip vim wget wmctrl xclip xsel xz-utils zip \
       python3 python-is-python3 python3-pip python3-numpy python3-pygame python3-six \
       python3-flask python3-lxml python3-pil python3-pyatspi python3-requests python3-tk python3-uno gnome-screenshot; \
-    python3 -c "import urllib.request as u; u.urlretrieve('https://github.com/VSCodium/vscodium/releases/download/1.91.1.24193/codium_1.91.1.24193_amd64.deb', '/tmp/codium.deb')"; \
-    echo '5d06e2bf47c9224686dba33bed9079de69a6f383694097eb413d55aaf5d6df05  /tmp/codium.deb' | sha256sum -c; \
-    apt-get install -y /tmp/codium.deb; \
-    rm /tmp/codium.deb; \
-    ln -s codium /usr/bin/code; \
     localedef -i en_US -f UTF-8 en_US.UTF-8; \
     rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*
 
@@ -70,12 +66,29 @@ ENV HOME=/home/user LANG=en_US.UTF-8 \
     XDG_RUNTIME_DIR=/run/user/1000 XDG_SESSION_TYPE=x11 XDG_CURRENT_DESKTOP=ubuntu:GNOME XDG_SESSION_DESKTOP=ubuntu DESKTOP_SESSION=ubuntu \
     GNOME_DESKTOP_SESSION_ID=this-is-deprecated \
     XDG_DATA_DIRS=/usr/share/ubuntu:/usr/local/share:/usr/share XDG_CONFIG_DIRS=/etc/xdg/xdg-ubuntu:/etc/xdg GNOME_SHELL_SESSION_MODE=ubuntu \
-    DISPLAY=:1 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/user/1000/bus LP_NUM_THREADS=2 ELECTRON_DISABLE_SANDBOX=1
+    DISPLAY=:1 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/user/1000/bus LP_NUM_THREADS=2
 
 COPY --chown=user:user home/ /home/user/
 RUN xdg-user-dirs-update \
  && mkdir -p ~/.local/share/gnome-shell ~/.local/share/keyrings ~/snap/chromium/common \
  && touch ~/.local/share/gnome-shell/lock-warning-shown ~/.local/share/keyrings/login.keyring \
- && ln -s google-chrome ~/.config/chromium && ln -s ~/.config/google-chrome ~/snap/chromium/common/chromium \
- && ln -s Code ~/.config/VSCodium && ln -s .vscode ~/.vscode-oss
+ && ln -s google-chrome ~/.config/chromium && ln -s ~/.config/google-chrome ~/snap/chromium/common/chromium
 ENTRYPOINT ["tini", "-s", "--"]
+
+# The desktop for testing also has the programs that a model never meets in training.
+FROM training AS testing
+USER root
+RUN set -eu; \
+    export DEBIAN_FRONTEND=noninteractive HOME=/root; \
+    apt-get update; \
+    python3 -c "import urllib.request as u; u.urlretrieve('https://github.com/VSCodium/vscodium/releases/download/1.91.1.24193/codium_1.91.1.24193_amd64.deb', '/tmp/codium.deb')"; \
+    echo '5d06e2bf47c9224686dba33bed9079de69a6f383694097eb413d55aaf5d6df05  /tmp/codium.deb' | sha256sum -c; \
+    apt-get install -y gimp thunderbird vlc /tmp/codium.deb; \
+    rm /tmp/codium.deb; \
+    ln -s codium /usr/bin/code; \
+    rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*
+
+USER user
+ENV ELECTRON_DISABLE_SANDBOX=1
+COPY --chown=user:user home-testing/ /home/user/
+RUN ln -s Code ~/.config/VSCodium && ln -s .vscode ~/.vscode-oss

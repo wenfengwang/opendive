@@ -48,10 +48,14 @@ class FilesApp(App):
 
 @dataclass(frozen=True)
 class Ubuntu(App):
-    """A whole desktop with real applications, none of them open. `folders` of this machine can be read in it, each at its second path."""
+    """A whole desktop with real applications, none of them open. `folders` of this machine can be read in it, each at its second path.
+
+    With `for_training` it lacks VS Code, GIMP, VLC and Thunderbird, which a model must not see before it is tested.
+    """
 
     size = (1920, 1080)
     folders: tuple[tuple[str, str], ...] = ()
+    for_training: bool = False
 
 
 class AppObserver(threading.Thread):
