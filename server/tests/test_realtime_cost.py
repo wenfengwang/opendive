@@ -22,7 +22,7 @@ from test_native_format import ByteTokenizer
 from desktops.voice import RATE, Clip
 from desktops.voice import load as spoken
 from process_scoring.tasks import TASKS as TALKING
-from realtime_cost.__main__ import after_the_change, chosen, claimed, known_tasks, main, most_actions, reference, show
+from realtime_cost.__main__ import after_the_change, chosen, claimed, known_tasks, main, reference, show
 from realtime_cost.ask import CONDITIONS, DONE, IMAGE, OPEN_THOUGHT, OSWORLD, RULES, SOUND, TURNS, messages, read, split_thought, written_actions
 from realtime_cost.episodes import OSWORLD_LIMITS, Ending, Limits, in_real_time, judged, off_by, one_at_a_time, trained
 from realtime_cost.live import Live, Writer
@@ -232,11 +232,12 @@ def test_no_output_can_break_the_history():
 
 
 def test_the_first_batch_fits_every_condition():
-    chosen = {name: known_tasks()[name] for name in reference()}
-    assert len(chosen) == 305
-    assert not any(task.cues() or task.window_ms or {"answer", "timed", "live"} & {*task.tags} for task in chosen.values())
+    first = chosen(SimpleNamespace(osworld=None, made=None, task=None))
+    assert len(first) == 305
+    assert not any(task.cues() or task.window_ms or {"answer", "timed", "live"} & {*task.tags} for task, _ in first.values())
     assert {name for name, actions in reference().items() if actions == 1} >= {"mail_star_en", "ceiling1-freight-single-zh"}
-    assert [most_actions(name) for name in ("mail_star_en", "mail_reply_en", "x_order_mail_en", "table_bulk_delete_en")] == [6, 3 * reference()["mail_reply_en"], 24, 12]
+    more = chosen(SimpleNamespace(osworld=None, made=None, task=["table_bulk_delete_en"]))
+    assert [limits.actions for _, limits in (first["mail_star_en"], first["mail_reply_en"], first["x_order_mail_en"], more["table_bulk_delete_en"])] == [6, 3 * reference()["mail_reply_en"], 24, 12]
 
 
 def test_the_tasks_in_which_the_user_goes_on_talking_can_run_too():
@@ -448,21 +449,41 @@ def test_tasks_in_which_the_user_changes_their_mind_get_a_table_of_their_own(tmp
     assert (found["Acts before the user has finished"], found["Says it has finished when it hasn't"], found["Crashes"]) == (["0"], ["1"], ["1"])
 
 
-def test_a_list_of_tasks_names_its_contents_and_allows_three_times_the_actions(monkeypatch, tmp_path):
+def listed(folder, *rows):
+    path = folder / "tasks.jsonl"
+    path.write_text("".join(json.dumps(row) + "\n" for row in rows))
+    return path
+
+
+def test_a_list_of_tasks_is_beside_its_contents_and_allows_three_times_the_actions(monkeypatch, tmp_path):
     monkeypatch.setattr("task_maker.exam.exam", lambda row, worlds: (row["id"], worlds))
-    rows = [{"id": name, "use": use, "steps": steps, "worlds": "worlds-1"} for name, use, steps in (("a", "exam", 1), ("b", "training", 5), ("c", "exam", 5), ("d", "exam", 31))]
-    (tmp_path / "tasks.jsonl").write_text("".join(json.dumps(row) + "\n" for row in rows))
-    found = chosen(SimpleNamespace(osworld=None, turns=tmp_path / "tasks.jsonl", task=None))
-    assert found == {name: ((name, tmp_path / "worlds-1"), Limits(most)) for name, most in (("a", 12), ("c", 15), ("d", 60))}
+    monkeypatch.setattr("task_maker.tasks.build", lambda row, worlds: (row["id"], worlds, row["start"]["app"], row["start"]["newmail"]))
+    plain, changed = {"start": {"app": "mail"}}, {"lines": [{"kind": "add"}], "worlds": "worlds-1"}
+    rows = [{"id": name, "use": use, "steps": steps, **more} for name, use, steps, more in (
+        ("a", "exam", 1, plain), ("b", "training", 5, plain), ("c", "exam", 17, plain), ("d", "exam", 1, changed), ("e", "exam", 5, changed), ("f", "exam", 31, changed))]
+    found = chosen(SimpleNamespace(osworld=None, made=listed(tmp_path, *rows), task=None))
+    assert found == {name: ((name, tmp_path / "worlds", "mail", ""), Limits(most)) for name, most in (("a", 6), ("c", 24))} | {
+        name: ((name, tmp_path / "worlds-1"), Limits(most)) for name, most in (("d", 12), ("e", 15), ("f", 60))}
+
+
+def test_the_goal_in_the_list_says_what_was_not_asked_for(monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr("realtime_cost.__main__.made_task", lambda row: CHECKED["mail_star_en"])
+    rows = [{"id": name, "use": "exam", "steps": steps, "goal": {"set": {"setting.dark": True}}} for name, steps in (("en008-21-001", 1), ("zh012-21-002", 5))]
+    dark, sent = {"done": True, "toggles": {"dark": True}}, {"done": False, "submits": 1}
+    for row, end in zip(rows, (dark, sent)):
+        finished(tmp_path / "first", row["id"], "live-trained", [(0, False), (0.6, end)], ("a", act(HERE)), language=row["id"][:2])
+    show([tmp_path / "first"], listed(tmp_path, *rows))
+    found = figures(capsys.readouterr().out)
+    assert [found[name][0][:7] for name in ("Tasks", "Done", "Real damage")] == ["2", "1 = 50%", "1 = 50%"]
+    assert [found[name] for name in ("English", "Mandarin", "1 action", "4 or more actions")] == [["1 of 1"], ["0 of 1"], ["1 of 1"], ["0 of 1"]]
 
 
 def test_the_verdict_on_a_change_of_mind_goes_into_the_result(monkeypatch, tmp_path):
     finished(tmp_path, "a-1-correct", "live-trained", [(0, None)])
     monkeypatch.setattr("task_maker.exam.judge", lambda row, worlds, log: {"passed": worlds == tmp_path / "worlds-1" and len(log.all("state")) == 1})
-    row, folder = {"lang": "en", "lines": [{"kind": "correct"}], "worlds": "worlds-1"}, tmp_path / "a-1-correct-live-trained"
-    about = {"language": "en", "change": "correct"}
-    assert after_the_change(row, tmp_path, folder, crashed=False) == about | {"success": True, "verdict": {"passed": True}}
-    assert after_the_change(row, tmp_path, folder, crashed=True) == about | {"success": False, "verdict": {}}
+    row, folder = {"lines": [{"kind": "correct"}], "worlds": tmp_path / "worlds-1"}, tmp_path / "a-1-correct-live-trained"
+    assert after_the_change(row, folder, crashed=False) == {"change": "correct", "success": True, "verdict": {"passed": True}}
+    assert after_the_change(row, folder, crashed=True) == {"change": "correct", "success": False, "verdict": {}}
 
 
 def test_clips_can_have_names_of_their_own(tmp_path):

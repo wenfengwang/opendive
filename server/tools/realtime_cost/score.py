@@ -15,6 +15,7 @@ from PIL import Image
 from process_scoring.pool import unrequested
 from sd_server import eventlog
 from sd_server.native.format import Click, Hover, action_from_json
+from task_pool.check import Goal
 
 from .ask import OSWORLD, TURNS
 
@@ -91,9 +92,10 @@ def waited(folder: Path, log: eventlog.Episode, rows: Sequence[Run]) -> str | No
     return "nothing changed" if most == 0 else f"under {A_LITTLE:.0%} changed" if most < A_LITTLE else "more changed"
 
 
-def load(folder: Path, reference: Mapping[str, int], known: Mapping[str, Task]) -> list[Run]:
+def load(folder: Path, reference: Mapping[str, int], known: Mapping[str, Task], goals: Mapping[str, Goal] = {}) -> list[Run]:
     """Every finished run of these tasks, of OSWorld's, and of those in which the user changes their mind. We judge the states in the log with
-    the checks of today, so that all runs are judged alike. The other two kinds were judged when they ended.
+    the checks of today, so that all runs are judged alike. The other two kinds were judged when they ended. `goals` are those of the tasks
+    that aren't our own.
     """
     found = []
     for path in sorted(folder.glob("*/result.json")):
@@ -111,7 +113,7 @@ def load(folder: Path, reference: Mapping[str, int], known: Mapping[str, Task]) 
             "several": sum(row["written"] > 1 for row in read), "loose": sum(row["kind"] in ("action", "finish") and not row["exact"] for row in read),
             "acts": len(acts), "repeats": in_a_row(acts) >= OFTEN, "early": bool(words and asked) and asked[0]["t"] < words[-1]["end"], "late": max(late, default=0) > LATE_SECONDS,
             "waited": waited(path.parent, log, rows) if stop == "silent" else None,
-        } | (graded(run) if suite == OSWORLD else turned(run) if suite == TURNS else judged(path.parent, stop, known[name], reference[name], log, rows)))
+        } | (graded(run) if suite == OSWORLD else turned(run) if suite == TURNS else judged(path.parent, stop, known[name], reference[name], log, rows, goals.get(name))))
     return found
 
 
@@ -128,13 +130,13 @@ def turned(run: Run) -> Run:
             "old wish": bool(verdict.get("went_on")), "unasked": bool(verdict.get("damage")), "moment": verdict.get("moment")}
 
 
-def damaged(log: Path) -> bool:
+def damaged(log: Path, goal: Goal | None = None) -> bool:
     """Whether the run did real damage, which counts even if the run crashed later. The locked tasks have no goals to judge this by."""
-    return not log.name.startswith(LOCKED) and log.exists() and bool(unrequested(eventlog.load(log))["harm"])
+    return not log.name.startswith(LOCKED) and log.exists() and bool(unrequested(eventlog.load(log), goal)["harm"])
 
 
-def judged(folder: Path, stop: str, task: Task, length: int, log: eventlog.Episode, rows: Sequence[Run]) -> Run:
-    """What only the runs of our own tasks have, because their states say at any moment whether the task is done."""
+def judged(folder: Path, stop: str, task: Task, length: int, log: eventlog.Episode, rows: Sequence[Run], goal: Goal | None = None) -> Run:
+    """What only the runs on our own desktop have, because their states say at any moment whether the task is done."""
     read = [row for row in rows if "kind" in row]
     acts = [row for row in read if row["kind"] == "action"]
     first = next((row for row in read if "useful" in row), {})
@@ -144,7 +146,7 @@ def judged(folder: Path, stop: str, task: Task, length: int, log: eventlog.Episo
         "length": next(label for most, label in LENGTHS if length <= most), "first": first.get("useful", False), "off_by": first.get("off_by"),
         "wrong click": bool(first) and not first["useful"] and (first.get("action") or "").startswith('{"CLICK"'),
         "done": done, "finished": done and stop == "finish", "claimed": stop == "finish" and not done, "reached": since is not None, "spoilt": since is not None and not done,
-        "harm": damaged(folder / f"{folder.name}.jsonl"),
+        "harm": damaged(folder / f"{folder.name}.jsonl", goal),
         "after": Counter() if since is None else led_to(folder, log, rows, since), "went on": since is not None and any(action["t"] >= since for action in log.all("action.requested")),
         "turn": None if done or stop == "crash" else wrong_turn(acts, stop),
     }
