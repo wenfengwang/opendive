@@ -68,8 +68,8 @@ class Perception(native_stages.PerceptionHooks):
     def __init__(self, *parts: Any, lora: Path | None, **options: Any):
         super().__init__(*parts, **options)
         self.tiler = Tiler(self.processor.image_processor, "cuda")
-        if lora:
-            use_resampler(self.image_encoder, lora)
+        if lora and (digest := use_resampler(self.image_encoder, lora)):
+            print(f"resampler read: {digest}", flush=True)
 
     def open(self, identity: Any, request: Any) -> None:
         self.states[identity] = Senses(
@@ -375,7 +375,10 @@ class Builder(MiniCPMOThinkerEngineBuilder):
 
 def create_perception(model_path: str, *, gpu_id: int, lora: str | None, **options: Any) -> Any:
     native_stages.PerceptionHooks = partial(Perception, lora=lora and Path(lora))
-    return native_stages.create_perception_scheduler(model_path, gpu_id=gpu_id, **options)
+    scheduler = native_stages.create_perception_scheduler(model_path, gpu_id=gpu_id, **options)
+    if not isinstance(scheduler.session_hooks, Perception):
+        raise RuntimeError("SGLang-Omni has loaded its own perception, without the checkpoint's resampler")
+    return scheduler
 
 
 def create_decoder(
