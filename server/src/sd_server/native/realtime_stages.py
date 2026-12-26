@@ -132,12 +132,12 @@ class Adapter(ThinkerAdapter):
 
     def prepare_unit(self, identity: SessionIdentity, chunk: Any, payload: Any) -> ARSessionPreparation:
         state, given = self.states[identity], chunk.payload
-        *views, sound = payload.data["input_embeds"].split(VIEW_POSITIONS)
+        # What arrives lies in the other process's memory. If the history kept that, the other process couldn't use it again.
+        *views, sound = (vectors.clone() for vectors in payload.data["input_embeds"].split(VIEW_POSITIONS))
         if len(views) != sum(given["rows"]):
             raise ValueError("the screen could not be read")
         view = iter(views)
-        # Without a copy the sound would keep the whole screen in memory.
-        unit = Unit(sound.clone(), tuple(tuple(islice(view, count)) for count in given["rows"]), given["result"] and Result(**given["result"]))
+        unit = Unit(sound, tuple(tuple(islice(view, count)) for count in given["rows"]), given["result"] and Result(**given["result"]))
         if self.window.sliding_window_mode == "off" and not state.history.fits(unit):
             state.history.shorten()
             if state.second:
@@ -366,7 +366,8 @@ class Pipeline(MiniCPMODuplexPipelineConfig):
     def stage_factory_kwargs(self, stage_name: str) -> dict[str, Any]:
         kwargs = super().stage_factory_kwargs(stage_name)
         if stage_name == "thinker":
-            tokens = (self.max_sessions + 1) * self.stage_named(stage_name).engine.context_length + self.room
+            context = self.stage_named(stage_name).engine.context_length
+            tokens = self.max_sessions * context + (self.room or context)
             kwargs |= {"settings": self.settings, "lora": self.lora, "room": self.room, "kv_cache_tokens": tokens}
             kwargs["server_args_overrides"] = {"max_running_requests": self.max_sessions * (2 if self.room else 1) + 1}
         return kwargs
