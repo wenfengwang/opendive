@@ -1,0 +1,224 @@
+import json
+import random
+import sys
+import wave
+from pathlib import Path
+
+import numpy as np
+import pytest
+from PIL import Image
+from sd_server.native.format import Click, Hover, Scroll, Status, TypeText
+from sd_server.native.session_file import read
+
+sys.path.insert(0, str(Path(__file__).parents[1] / "tools"))
+
+from made_apps import sessions  # noqa: E402
+from made_apps.design import AXES, design, question  # noqa: E402
+from made_apps.page import Unusable, mark, mended, page, parts  # noqa: E402
+from made_apps.say import Saying, strange  # noqa: E402
+from made_apps.steps import last, leave, work  # noqa: E402
+
+PURPOSES = [f"purpose {i}" for i in range(50)]
+
+
+def test_every_tenth_design_is_for_the_exam_and_a_design_never_changes():
+    rows = [design(number, PURPOSES, 7) for number in range(1, 41)]
+    assert [row["id"] for row in rows if row["use"] == "exam"] == ["a0010", "a0020", "a0030", "a0040"]
+    assert rows == [design(number, PURPOSES, 7) for number in range(1, 41)]
+    assert len({row["purpose"] for row in rows}) == 40
+    assert all(3 <= len(row["ways"]) <= 5 for row in rows)
+
+
+def test_a_question_has_no_open_places():
+    for number in range(1, 60):
+        text = question(design(number, PURPOSES, 7), ["plus", "trash"], 400)
+        assert "{{" not in text
+        assert "plus, trash" in text
+
+
+def test_looks_name_places_and_icons_that_exist():
+    for look in AXES["looks"].values():
+        assert set(look["places"]) <= AXES["places"].keys()
+        assert look["icons"] and look["share"] > 0
+
+
+CODE = "const icon = 1;\nconst state = {};\nfunction view(s) { return ''; }\nconst act = {};"
+
+
+def test_parts_of_an_answer():
+    css, js = parts(f"Here:\n```css\n.a {{ color: red; }}\n```\n```js\n{CODE}\n```\n")
+    assert css == ".a { color: red; }"
+    assert js == CODE
+    assert "const own_icon = 1;" in page(css, js, design(1, PURPOSES, 7), {})
+    with pytest.raises(Unusable):
+        parts("```css\n```\n```js\nconst state = {};\n```")
+
+
+def test_an_outline_is_not_taken_for_the_application():
+    outline = "const state = { ... };\nfunction view(s) { ... }\nconst act = { ... };"
+    assert parts(f"```js\n{outline}\n```\n```css\n```\n```js\n{CODE}\n```")[1] == CODE
+    first, last = CODE.split("function")
+    assert parts(f"```js\n{first}\n```\n```css\n```\n```js\nfunction{last}\n```")[1].split() == CODE.split()
+
+
+def test_menus_and_dialogs_are_marked_by_their_class():
+    js = '<div class="menu wide">${items}</div><div class="menubar">x</div><div class="menu ${old}" data-popup>'
+    assert mark(js, [["menu wide", "popup"]]) == '<div class="menu wide" data-popup>${items}</div><div class="menubar">x</div><div class="menu ${old}" data-popup>'
+
+
+FIND = "<<<<<<< FIND\n{}\n=======\n{}\n>>>>>>> END\n"
+
+
+def test_changes_are_found_by_their_lines_and_only_if_they_are_unique():
+    css, js = "a {\n  b: 1;\n}\n", "f(1);\nf(2);\nf(1);\n"
+    answer = FIND.format("a {\nb: 1;", "a {\n  b: 2;") + FIND.format("f(1);", "g();") + FIND.format("f(2);", "h();")
+    assert mended(css, js, answer, lambda code: True) == ("a {\n  b: 2;\n}\n", "f(1);\nh();\nf(1);\n", 2, 1)
+
+
+def test_a_change_that_breaks_the_code_is_left_out():
+    answer = FIND.format("two", "BAD") + FIND.format("three", "3")
+    assert mended("", "one\ntwo\nthree", answer, lambda code: "BAD" not in code) == ("", "one\ntwo\n3", 1, 1)
+
+
+def test_work_goes_from_step_to_step_and_leaves_alone_what_fails(tmp_path, capsys):
+    for name in ("one", "two"):
+        leave(tmp_path / name, "design", {"next": "first", "count": 0})
+
+    def first(folder, row):
+        if folder.name == "two":
+            raise ValueError("no")
+        return {"count": row["count"] + 1, "next": "second"}
+
+    work(tmp_path, {"first": (first, 2), "second": (lambda folder, row: {"count": row["count"] + 1, "next": "ready"}, 2)}, until_done=True, pause=0.01)
+    assert last(tmp_path / "one")["count"] == 2
+    assert [path.name for path in sorted((tmp_path / "one" / "steps").iterdir())] == ["00-design.json", "01-first.json", "02-second.json"]
+    assert last(tmp_path / "two")["next"] == "first"
+    assert "two failed" in capsys.readouterr().out
+
+
+TASK = {
+    "id": "a0001-001", "goals": [["mark", {"id": "b1"}]], "asked": ['"Milk" is done.'], "inputs": 5, "before": ["w"], "after": ["z"], "shots": ["a", "a", "b", "b", "c", "c", "d"],
+    "log": [
+        {"kind": "move", "grid": [500, 500]}, {"kind": "scroll", "axis": "y", "ticks": -3, "grid": [500, 500]}, {"kind": "click", "grid": [10, 20], "box": [0, 10, 20, 30], "slip": "ignored"},
+        {"kind": "click", "grid": [10, 20], "box": [0, 10, 20, 30], "busy": ["x", "y"]}, {"kind": "click", "grid": [30, 40], "slip": "missed"}, {"kind": "type", "text": "Milk"},
+    ],
+}
+
+
+@pytest.mark.parametrize("seed", range(30))
+def test_a_timeline_keeps_the_rules(seed):
+    units = sessions.timeline(TASK, 3.4, little=False, rng=random.Random(seed))
+    did = [(number, unit.reply.action) for number, unit in enumerate(units) if unit.reply.action]
+    assert [type(action) for _, action in did] == [Hover, Scroll, Click, Click, Click, TypeText, Status]
+    assert 3 <= did[0][0] <= 6
+    assert all(units[number].result is None for number in range(did[0][0] + 1))
+    results = [number for number, unit in enumerate(units) if unit.result]
+    assert len(results) == 6
+    assert all(before < result <= after for (before, _), result, (after, _) in zip(did, results, did[1:]))
+    shown = [unit.screen for unit in units if unit.screen]
+    assert shown[-1] == "z"
+    assert [name for name in shown if name in "abcdxy"] == ["a", "b", "x", "y", "c", "d"]
+    end = did[-1][0]
+    assert 3 <= len(units) - 1 - end <= 13
+    for (number, _), (after, _) in zip(did, did[1:]):
+        waited = [unit for unit in units[number + 1 : after] if not unit.learn]
+        assert len(waited) in (0, 1, 2, 3)
+    assert [unit.learn for unit in units if unit.info.get("slip") == "missed"] == [False]
+
+
+def test_a_little_change_may_be_noticed_later():
+    ends = set()
+    for seed in range(60):
+        units = sessions.timeline(TASK | {"log": TASK["log"][:1], "shots": ["a", "b"]}, 3.4, little=True, rng=random.Random(seed))
+        seen = max(number for number, unit in enumerate(units) if unit.screen == "b")
+        ends.add(next(number for number, unit in enumerate(units) if unit.reply.action == Status("finish")) - seen)
+    assert ends == {0, 1, 2}
+
+
+def test_only_recordings_that_were_understood_are_used(tmp_path):
+    assert sessions.good(tmp_path) is None
+    (tmp_path / "fine.txt").write_text("a0001-001\na0001-004\n")
+    assert sessions.good(tmp_path) == {"a0001-001", "a0001-004"}
+
+
+def test_sessions_are_built_from_played_tasks_and_speech(tmp_path):
+    app, icons, speech, out = tmp_path / "apps" / "a0001", tmp_path / "icons", tmp_path / "speech", tmp_path / "out"
+    (app / "play" / "frames").mkdir(parents=True)
+    icons.mkdir()
+    (speech / "clips").mkdir(parents=True)
+    row = design(1, PURPOSES, 7)
+    (app / "design.json").write_text(json.dumps(row))
+    leave(app, "say", {"next": "ready", "design": row, "said": [{"id": TASK["id"], "lang": "en", "request": "Tick off the milk."}, {"id": "a0001-002", "lang": "en", "tries": ["no"]}]})
+    (app / "play" / "tasks.jsonl").write_text("".join(json.dumps(TASK | {"id": f"a0001-00{i}"}) + "\n" for i in (1, 2)))
+    for number, name in enumerate("abcdwxyz"):
+        Image.new("RGB", (64, 48), (number * 20, 0, 0)).save(app / "play" / "frames" / f"{name}.png")
+    (icons / f"{row['icons']}.json").write_text(json.dumps({"source": {"name": "set", "version": "1", "license": "MIT"}, "icons": {}}))
+    with wave.open(str(speech / "clips" / "a0001-001.wav"), "wb") as file:
+        file.setparams((1, 2, 16_000, 0, "NONE", ""))
+        file.writeframes((np.random.default_rng(0).normal(0, 3000, 24_000)).astype("<i2").tobytes())
+    clip = {"id": "a0001-001", "lang": "en", "split": "train", "intended": "Tick off the milk.", "noise": None, "sources": [{"name": "voice", "version": "1", "license": "MIT"}],
+            "words": [{"t": 0.1, "end": 1.2, "text": "Tick off the milk", "role": "request"}]}
+    (speech / "clips.jsonl").write_text(json.dumps(clip) + "\n")
+    assert sessions.requests(tmp_path / "apps", tmp_path / "plain", 10, set()) == 1
+    assert sessions.build_all(tmp_path / "apps", [speech], icons, out, "made", seed=1, at_once=1) == {"train": 1}
+    [session] = read(out / "made.jsonl")
+    assert session.id == "made-a0001-001"
+    assert session.info["words"][0]["text"] == "Tick off the milk"
+    assert {source.name for source in session.sources} >= {"Qwen/Qwen3.6-35B-A3B-FP8", "set", "voice"}
+    assert all((out / unit.screen).exists() for unit in session.units if unit.screen)
+
+
+class Fake:
+    def __init__(self, answers):
+        self.answers, self.asked = list(answers), []
+
+    def ask(self, text, **_):
+        self.asked.append(text)
+        return self.answers.pop(0)
+
+
+def said_with(tmp_path, task, requests, chosen, language="en"):
+    """What becomes of a task if the writer gives these requests and the reader picks these statements."""
+    options = [*task["asked"], *task["same"], *task["others"]]
+    random.Random(f"options/{task['id']}").shuffle(options)
+    reader = Fake([{"sounds": "clear", "wanted": [options.index(name) + 1 for name in names]} for names in chosen])
+    [said] = Saying(Fake([{"request": text} for text in requests]), reader, 1).say(tmp_path, {"design": design(1, PURPOSES, 7) | {"language": language}, "tasks": [task]})["said"]
+    return said
+
+
+TWO = {"id": "a0001-002", "asked": ['The volume of "Truck 222" is 90.', "The list is sorted by name."], "same": ['The volume of "Truck 101" is 90.'], "others": [], "typed": ["90"], "screen": "Truck 101 | 60%\nTruck 222 | 60%"}
+
+
+def test_things_are_asked_for_in_the_order_in_which_they_are_done(tmp_path):
+    right = "Turn truck two twenty-two up to ninety and sort the list by name."
+    said = said_with(tmp_path, TWO, ["Sort by name, and turn truck two twenty-two up to ninety.", right], [TWO["asked"][::-1], TWO["asked"]])
+    assert said["request"] == right
+    assert "another order" in said["tries"][0]
+
+
+def test_a_request_has_only_numbers_and_words_that_are_there(tmp_path):
+    right = "Turn truck two twenty-two up to ninety and sort the list by name."
+    said = said_with(tmp_path, TWO, ["Turn truck two hundred twenty up to ninety and sort by name.", right], [TWO["asked"]])
+    assert said["request"] == right
+    assert "220" in said["tries"][0]
+
+
+def test_what_is_strange_in_a_request():
+    row = {"asked": ['The yarn "羊毛" of 2025-07-15 costs 1,050.'], "typed": ["Wi-Fi"], "screen": "羊毛 | 10:30\nAPI"}
+    assert strange("把羊毛标成一千零五十，加上Wi-Fi和API，时间是十点三十", row, "zh") == []
+    assert strange("把 yarn 里的羊毛标成二百二十", row, "zh") == ["220", "yarn"]
+    assert strange("The yarn from July fifteenth, one thousand fifty, at ten thirty.", row, "en") == []
+    assert strange("The yarn for eleven hundred", row, "en") == ["1100"]
+
+
+def test_a_request_is_written_again_until_the_reader_picks_the_right_changes(tmp_path):
+    task = {"id": "a0001-001", "asked": ['"Milk" is done.'], "same": ['"Bread" is done.'], "others": ['The list is sorted by name.'], "typed": [], "screen": "[ ] | Milk\n[ ] | Bread"}
+    options = ['"Milk" is done.', '"Bread" is done.', "The list is sorted by name."]
+    random.Random(f"options/{task['id']}").shuffle(options)
+    right, wrong = (options.index(name) + 1 for name in ('"Milk" is done.', '"Bread" is done.'))
+    writer = Fake([{"request": "Click the milk box."}, {"request": "Tick off the bread."}, {"request": "The milk is bought, tick it off."}])
+    reader = Fake([{"sounds": "clear", "wanted": [wrong]}, {"sounds": "clear", "wanted": [right]}])
+    row = design(1, PURPOSES, 7) | {"language": "en"}
+    [said] = Saying(writer, reader, 1).say(tmp_path, {"design": row, "tasks": [task]})["said"]
+    assert said["request"] == "The milk is bought, tick it off."
+    assert len(said["tries"]) == 2

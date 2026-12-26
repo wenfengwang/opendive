@@ -1,0 +1,114 @@
+"""The steps that need a browser: looking for faults, judging the pictures, proving the goals and playing the tasks.
+
+The pages were written by a model, so they stay in a container without a network.
+"""
+
+import json
+from collections import Counter
+from pathlib import Path
+
+from sd_server.native.format import Codec
+
+from .contained import contained
+from .design import ASK, fill, wanted
+from .model import Model
+from .page import brands, mark, page
+from .steps import Row
+
+REPAIRS, JUDGED = 3, 2
+FATAL = {"start", "error", "state", "forbidden", "typing", "handler", "modal", "few", "brand", "overlap", "layer", "empty", "place", "style", "twice", "wrap", "blank"}
+FEW, LEFT = 1, 2
+ENOUGH, FEWEST, ASKED = 10, 6, 3
+TASKS = 10
+SPARE = 22
+SOUND = {"styled": "yes", "arranged": "yes", "sizes": "yes", "overlap": "no"}
+VERDICT = {"type": "object", "required": ["worst", *SOUND], "additionalProperties": False, "properties": {"worst": {"type": "string", "maxLength": 200}} | {name: {"enum": ["yes", "no"]} for name in SOUND}}
+
+
+class Trying:
+    def __init__(self, judge: Model, icons: Path, codec: Codec, count: int, cpus: str):
+        self.judge_, self.icons, self.codec, self.count, self.cpus = judge, icons, codec, count, cpus
+
+    def save(self, folder: Path, row: Row) -> None:
+        plan = row["design"]
+        (folder / "design.json").write_text(json.dumps(plan, ensure_ascii=False, indent=1), encoding="utf-8")
+        icons = json.loads((self.icons / f"{plan['icons']}.json").read_text(encoding="utf-8"))["icons"]
+        (folder / "app.html").write_text(page(row["css"], row["js"], plan, icons), encoding="utf-8")
+
+    def mend(self, folder: Path, row: Row, out: Path) -> Row:
+        (folder / "draft.json").write_text(json.dumps({key: row[key] for key in ("css", "js", "answer")}, ensure_ascii=False), encoding="utf-8")
+        contained("mend_app.py", folder, out, seconds=60, cpus=self.cpus)
+        return json.loads((out / "mended.json").read_text(encoding="utf-8"))
+
+    def inspect(self, folder: Path, out: Path) -> Row:
+        (out / "look.json").unlink(missing_ok=True)
+        bad = contained("inspect_app.py", folder, out, seconds=120, cpus=self.cpus)
+        return json.loads((out / "look.json").read_text(encoding="utf-8")) if (out / "look.json").exists() else {"problems": [["start", f"the page does not answer {bad[-200:]}"]], "screens": []}
+
+    def examine(self, folder: Path, row: Row, out: Path) -> Row:
+        self.save(folder, row)
+        found = self.inspect(folder, out)
+        named = brands(row["js"])
+        problems = found["problems"] + ([["brand", f"real brands or products are named: {', '.join(named[:12])}. Put invented names in their place"]] if named else [])
+        score = sum(100 if kind == "start" else 10 if kind in FATAL else 1 for kind, _ in problems)
+        return {"score": score, "css": row["css"], "js": row["js"], "problems": problems, "screens": len(found["screens"]), "controls": len(found.get("controls", {})), "map": found.get("map", ""), "longest": found.get("longest", 0), "unmarked": found.get("unmarked", [])}
+
+    def look(self, folder: Path, row: Row) -> Row:
+        out = folder / "look"
+        out.mkdir(exist_ok=True)
+        if row.get("answer"):
+            row |= self.mend(folder, row, out) | {"answer": None}
+        this = last = self.examine(folder, row, out)
+        marked = mark(row["js"], this["unmarked"])
+        if marked != row["js"]:
+            last = self.examine(folder, row | {"js": marked}, out)
+            this = min(last, this, key=lambda each: each["score"])
+        best = row["best"] if row.get("best") and "longest" in row["best"] and row["best"]["score"] < this["score"] else this
+        if best["js"] != last["js"] or best["css"] != last["css"]:
+            best = self.examine(folder, row | {key: best[key] for key in ("css", "js")}, out)
+        done = {"answer": None, "best": best, "fitted": row.get("fitted"), "history": [*row.get("history", []), dict(Counter(kind for kind, _ in this["problems"]))]} | {key: best[key] for key in ("css", "js", "problems", "screens", "controls", "map", "longest")}
+        left = Counter(kind for kind, _ in best["problems"])
+        if left["start"] and row["repairs"] and not row.get("again"):
+            return done | {"next": "write", "again": True, "best": None}
+        if not left or not FATAL & left.keys() and left.total() <= (FEW if row["repairs"] < REPAIRS else LEFT) and row["repairs"]:
+            return done | {"next": "goals" if row.get("grown") else "judge"}
+        return done | ({"next": "repair"} if row["repairs"] < REPAIRS else {"next": "dropped", "why": f"still broken: {dict(left)}"})
+
+    def judge(self, folder: Path, row: Row) -> Row:
+        self.save(folder, row)
+        plan = row["design"]
+        said = self.judge_.ask(fill(ASK["judge"], purpose=plan["purpose"], look=plan["look"].replace("_", " ")), images=(folder / "look" / "judge.png",), schema=VERDICT, temperature=0, tokens=400)
+        done = {"judged": row["judged"] + 1, "verdicts": [*row.get("verdicts", []), said]}
+        if any(said[name] != sound for name, sound in SOUND.items()):
+            if row["judged"] + 1 >= JUDGED:
+                return done | {"next": "dropped", "why": f"looks broken: {said['worst']}"}
+            return done | {"next": "repair", "repairs": REPAIRS - 1, "problems": [*row["problems"], ["look", f"seen by somebody who looked at the first screen: {said['worst']}"]], "best": None}
+        return done | {"next": "goals" if row.get("grown") or row.get("longest", 0) > 0.8 * wanted(plan) else "grow"}
+
+    def prove(self, folder: Path, row: Row) -> Row:
+        self.save(folder, row)
+        (folder / "goals.json").write_text(json.dumps(row["goals"], ensure_ascii=False), encoding="utf-8")
+        out = folder / "play"
+        out.mkdir(exist_ok=True)
+        (out / "proof.json").unlink(missing_ok=True)
+        bad = contained("play_app.py", folder, out, "0", "0", seconds=120, cpus=self.cpus)
+        proof = json.loads((out / "proof.json").read_text(encoding="utf-8")) if (out / "proof.json").exists() else {"problem": f"the program ended: {bad[-200:]}", "goals": []}
+        good = sum(bool(goal["cases"]) for goal in proof["goals"])
+        short = {**proof, "goals": [goal | {"cases": len(goal["cases"])} for goal in proof["goals"]]}
+        done = {"proof": short, "proofs": [*row.get("proofs", []), [good, len(proof["goals"])]]}
+        if good >= ENOUGH or row["asked"] >= ASKED and good >= FEWEST:
+            return done | {"next": "play"}
+        return done | ({"next": "goals_repair"} if row["asked"] < ASKED else {"next": "dropped", "why": f"only {good} goals work"})
+
+    def play(self, folder: Path, row: Row) -> Row:
+        """What is typed has to fit into the answers of the model, so a long text is typed in several pieces, with a picture after each."""
+        out = folder / "play"
+        proof = json.loads((out / "proof.json").read_text(encoding="utf-8"))
+        typed = {text for goal in proof["goals"] for case in goal["cases"] for text in case["typed"]}
+        (folder / "pieces.json").write_text(json.dumps({text: [piece.text for piece in self.codec.cut_text(text, spare=SPARE)] for text in typed}, ensure_ascii=False), encoding="utf-8")
+        bad = contained("play_app.py", folder, out, str(self.count), "1", seconds=1500, cpus=self.cpus)
+        played = json.loads((out / "played.json").read_text(encoding="utf-8")) if (out / "played.json").exists() else {"problem": bad[-300:]}
+        tasks = [json.loads(line) for line in (out / "tasks.jsonl").read_text(encoding="utf-8").splitlines()] if (out / "tasks.jsonl").exists() else []
+        if len(tasks) < TASKS:
+            return {"played": played, "next": "dropped", "why": f"only {len(tasks)} tasks could be played: {played}"}
+        return {"played": played, "next": "say", "tasks": [{key: task[key] for key in ("id", "asked", "same", "others", "typed", "screen", "inputs")} for task in tasks]}

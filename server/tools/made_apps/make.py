@@ -1,0 +1,106 @@
+"""The steps in which the model writes: the application, its repairs, and what people could ask for in it."""
+
+import json
+import re
+from pathlib import Path
+
+from .design import ASK, design, fill, question, wanted
+from .model import Model, Unfinished
+from .page import Unusable, edits, parts
+from .steps import Row, leave
+
+ENTRY = re.compile(r"\{\s*id\s*:\s*(['\"`])([\w -]+)\1\s*,\s*choices\b")
+LINES, TOKENS = 400, 20_000
+GOALS, MORE = 16, 6
+
+
+def start(number: int, purposes: list[str], seed: int, root: Path) -> None:
+    row = design(number, purposes, seed)
+    folder = root / row["id"]
+    if not (folder / "steps").exists():
+        leave(folder, "design", {"design": row, "next": "write"})
+
+
+class Writing:
+    """The steps that the model does with text alone."""
+
+    def __init__(self, model: Model, drafts: Model, icons: Path, thinking: int):
+        """`drafts` is the same model, but its requests wait for all others, so that what has been begun is finished first."""
+        self.model, self.drafts, self.icons, self.thinking = model, drafts, icons, thinking
+
+    def names(self, row: Row) -> list[str]:
+        return [*json.loads((self.icons / f"{row['icons']}.json").read_text(encoding="utf-8"))["icons"]]
+
+    def write(self, folder: Path, row: Row) -> Row:
+        plan, problems = row["design"], []
+        for attempt in range(3):
+            try:
+                css, js = parts(self.drafts.ask(question(plan, self.names(plan), LINES), system=ASK["system"], temperature=0.7, seed=plan["seed"] + attempt + (100 if row.get("again") else 0), tokens=TOKENS, thinking=self.thinking))
+                return {"css": css, "js": js, "next": "look", "repairs": 0, "judged": 0, "unfinished": problems}
+            except (Unfinished, Unusable) as problem:
+                problems.append(str(problem))
+        return {"next": "dropped", "why": f"not written: {problems}"}
+
+    def repair(self, folder: Path, row: Row) -> Row:
+        ask = fill(ASK["repair"], problems="\n".join(f"- {text}" for _, text in row["problems"]), css=row["css"], js=row["js"])
+        for attempt in range(2):
+            try:
+                answer = self.model.ask(ask, system=ASK["system"], temperature=0.3 + 0.4 * attempt, seed=row["repairs"] * 10 + attempt, tokens=9000)
+            except Unfinished:
+                continue
+            if edits(answer):
+                return {"answer": answer, "next": "look", "repairs": row["repairs"] + 1}
+        return {"next": "look", "repairs": row["repairs"] + 1}
+
+    def grow(self, folder: Path, row: Row) -> Row:
+        """More entries for a main list that is too short to be scrolled."""
+        plan = row["design"]
+        ask = fill(ASK["grow"], purpose=f"is for this: {plan['purpose']}", js=row["js"], there=row["longest"], count=max(10, wanted(plan) - row["longest"]), language="Chinese" if plan["language"] == "zh" else "English")
+        for attempt in range(2):
+            try:
+                more = re.findall(r"```(?:js|javascript)\s*\n(.*?)```", self.model.ask(ask, system=ASK["system"], temperature=0.7, seed=attempt, tokens=9000), re.S)
+            except Unfinished:
+                continue
+            if more and more[0].lstrip().startswith("state."):
+                return {"js": f"{row['js']}\n\n{more[0].strip()}", "next": "look", "grown": True}
+        return {"next": "goals", "grown": True}
+
+    def goals(self, folder: Path, row: Row) -> Row:
+        plan = row["design"]
+        ask = fill(ASK["goals"], purpose=f"is for this: {plan['purpose']}", js=row["js"], map=row.get("map", ""), count=GOALS, language="Chinese" if plan["language"] == "zh" else "English", mix=ASK["mix"], ways=", also with " + ", ".join(plan["ways"]) if plan["ways"] else "")
+        for attempt in range(3):
+            try:
+                return {"goals": entries(self.model.ask(ask, system=ASK["system"], temperature=0.6, seed=attempt, tokens=9000), []), "next": "prove", "asked": 1}
+            except (Unfinished, Unusable):
+                continue
+        return {"next": "dropped", "why": "no goals written"}
+
+    def goals_repair(self, folder: Path, row: Row) -> Row:
+        """The goals that work stay as they are, and the others are written anew."""
+        checked = [*zip(row["goals"], row["proof"]["goals"], strict=True)] if row["proof"]["goals"] else [(goal, {"cases": 0, "problems": [row["proof"].get("problem", "does not work")]}) for goal in row["goals"]]
+        good, bad = [goal for goal, proof in checked if proof["cases"]], [(goal, proof) for goal, proof in checked if not proof["cases"]]
+        ask = fill(ASK["goals_repair"], js=row["js"], map=row.get("map", ""), goals="\n".join(f"{goal['code']}," for goal, _ in bad), problems="\n".join(f"- {goal['id']}: {'; '.join(proof['problems'])}" for goal, proof in bad),
+                   good=", ".join(goal["id"] for goal in good) or "none", count=max(MORE, GOALS - len(good)))
+        try:
+            more = entries(self.model.ask(ask, system=ASK["system"], temperature=0.5, seed=row["asked"], tokens=9000), [goal["id"] for goal in good])
+        except (Unfinished, Unusable):
+            more = [goal for goal, _ in bad]
+        return {"goals": good + more, "next": "prove", "asked": row["asked"] + 1}
+
+
+def entries(answer: str, taken: list[str]) -> list[Row]:
+    """The goals one by one, so that a mistake in one does no harm to the others. Each has the code that stands before all of them."""
+    found = re.search(r"```(?:js|javascript)?\s*\n(.*?)(?:```|\Z)", answer, re.S)
+    code = found[1] if found else answer
+    starts = [*ENTRY.finditer(code)]
+    if not starts:
+        raise Unusable("the answer has no goals")
+    before = re.sub(r"(?:const|let|var)\s+\w+\s*=\s*\[?\s*$|\[\s*$", "", code[: starts[0].start()].rstrip())
+    out, names = [], {*taken}
+    for start, end in zip(starts, [*(each.start() for each in starts[1:]), len(code)], strict=True):
+        text, name = code[start.start(): end], start[2]
+        while name in names:
+            name += "_b"
+        names.add(name)
+        out.append({"id": name, "before": before, "code": text[: text.rfind("}") + 1]})
+    return out

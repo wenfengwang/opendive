@@ -1,0 +1,273 @@
+# What the open-weight models are asked. Names in double braces are filled in by the program.
+
+purposes = """List {{count}} different computer programs that people use in the area "{{area}}". Think of all kinds of people, trades and occasions, common and unusual ones. \
+Each one is a single, clear purpose, such as a developer could turn into one application with lists, forms and settings. Do not name existing products or companies. \
+Each entry: 4 to 12 words in English that say what it is for and who uses it. No two alike."""
+
+system = """You are an experienced developer of user interfaces. You write complete, working applications without explanations."""
+
+application = """Write one small application as a web page with CSS and plain JavaScript.
+
+What it is for: {{purpose}}
+Language of everything on the screen: {{language}}
+The visible area is exactly {{width}}×{{height}} pixels. {{place}}
+
+# How it looks
+
+{{look}}
+Accent colour: {{accent}}. Spacing: {{density}}. Fonts: {{fonts}}.
+It has to look like real, finished software that somebody has used for months: full of believable content, with {{entries}} entries in the main list, each written out on a line of its own and different from the others, in an area that scrolls, and with several entries in every other list, everything aligned, nothing overlapping or cut off, no large empty areas, no placeholders. Use invented names \
+only, never those of real products, brands or companies. No emojis. No text that explains how this application was made or how to operate it, except where the application itself would show it.
+
+# What it has to offer
+
+{{ways}}
+- Apart from that, the ten or more things that people really do with such an application. Everything that looks like a control works.
+
+# How it has to be built
+
+A program that is already there loads your code, draws the page with view(state), listens to mouse and keyboard, calls your functions and draws the page again. Your code only declares `state`, `view`, `act` and `keys`, and \
+the constants and helper functions that they need. This piece shows how everything is wired. It is no example of looks, contents or size:
+
+```js
+const state = {
+  data: { things: [{ id: 'b1', name: 'First', done: false, place: 'left' }, { id: 'b2', name: 'Second', done: true, place: 'right' }] },
+  ui: { page: 'list', selected: null, query: '', editing: null, menu: null, dialog: null, draft: { name: '', place: 'left' } },
+};
+
+function view(s) {
+  const shown = s.data.things.filter(t => t.name.toLowerCase().includes(s.ui.query.toLowerCase()));
+  return `<div class="app">
+    <div class="tools">
+      <button title="New thing" onclick="openNew()">${icon('plus', 16)}</button>
+      <input value="${esc(s.ui.query)}" placeholder="Search" oninput="setQuery(value)">
+    </div>
+    <div class="list" data-scroll="list">
+      ${shown.map(t => `<div class="row ${t.id === s.ui.selected ? 'chosen' : ''}" data-drag="${t.id}" onclick="select('${t.id}')" ondblclick="startRename('${t.id}')" oncontextmenu="openMenu('${t.id}', x, y)">
+        <input type="checkbox" ${t.done ? 'checked' : ''} onclick="toggleDone('${t.id}')">
+        ${s.ui.editing === t.id ? `<input autofocus value="${esc(s.ui.draft.name)}" oninput="setName(value)" onenter="saveName()">` : `<span>${esc(t.name)}</span>`}
+      </div>`).join('')}
+    </div>
+    <div class="place" ondrop="moveTo(drag, 'right')">${s.data.things.filter(t => t.place === 'right').length} on the right</div>
+    ${s.ui.menu ? `<div class="menu" data-popup style="left:${s.ui.menu.x}px;top:${s.ui.menu.y}px">
+      <div onclick="startRename('${s.ui.menu.id}')">Rename</div>
+      <div onclick="askRemove('${s.ui.menu.id}')">Delete…</div>
+    </div>` : ''}
+    ${s.ui.dialog === 'new' ? `<div class="shade" data-modal><div class="dialog">
+      <input autofocus value="${esc(s.ui.draft.name)}" oninput="setName(value)" onenter="create()">
+      <select onchange="setPlace(value)"><option value="left" ${s.ui.draft.place === 'left' ? 'selected' : ''}>Left</option><option value="right" ${s.ui.draft.place === 'right' ? 'selected' : ''}>Right</option></select>
+      <button onclick="dismiss()">Cancel</button><button onclick="create()">Create</button>
+    </div></div>` : ''}
+  </div>`;
+}
+
+const act = {
+  select(s, id) { s.ui.selected = id; },
+  setQuery(s, value) { s.ui.query = value; },
+  toggleDone(s, id) { const t = s.data.things.find(t => t.id === id); t.done = !t.done; },
+  openMenu(s, id, x, y) { s.ui.selected = id; s.ui.menu = { id, x, y }; },
+  startRename(s, id) { s.ui.menu = null; s.ui.editing = id; s.ui.draft.name = s.data.things.find(t => t.id === id).name; },
+  setName(s, value) { s.ui.draft.name = value; },
+  saveName(s) { if (s.ui.draft.name.trim()) s.data.things.find(t => t.id === s.ui.editing).name = s.ui.draft.name.trim(); s.ui.editing = null; },
+  moveTo(s, id, place) { s.data.things.find(t => t.id === id).place = place; },
+  openNew(s) { s.ui.dialog = 'new'; s.ui.draft = { name: '', place: 'left' }; },
+  setPlace(s, value) { s.ui.draft.place = value; },
+  create(s) { if (!s.ui.draft.name.trim()) return; s.data.things.push({ id: 'b' + (s.data.things.length + 1), name: s.ui.draft.name.trim(), done: false, place: s.ui.draft.place }); s.ui.dialog = null; },
+  askRemove(s, id) { … },
+  dismiss(s) { if (s.ui.menu) s.ui.menu = null; else if (s.ui.dialog) s.ui.dialog = null; else s.ui.editing = null; },
+};
+
+const keys = { 'ctrl+n': 'openNew()' };
+```
+
+- Handlers in the HTML are attributes that call functions of `act` without the state: onclick, ondblclick, oncontextmenu, oninput, onchange, onenter, ondrop. There are no others. Every function that is called there exists in `act`, and none has the name of a JavaScript keyword.
+- What is typed goes into the state right away and is shown again from there. `value` is always text.
+- The innermost element with a handler gets the event, so stopPropagation is not needed.
+- A menu, popover or list that opens has `data-popup` and position:fixed. A dialog lies on a covering element with `data-modal`. A click outside of a menu and the Escape key call dismiss(), which closes only what is on top and saves nothing.
+- An area that scrolls has a fixed or flexible height, overflow:auto and data-scroll="name". Page-high layouts need height:100% and min-height:0 in flex children.
+- The buttons of a window frame for minimizing, maximizing and closing, and everything of the desktop behind it, lie in an element with `data-frame` and have no handler. Every other thing that looks like a control does something that can be seen, or is left out.
+- `icon(name, size)` returns an icon as HTML, `esc(text)` makes text safe for HTML, and `TODAY` is '{{today}}'. They are there already: do not define them again. These icons exist, and no others: {{icons}}.
+- The state is kept as JSON: plain objects, arrays, text, numbers, true, false and null, but no Set, Map, Date or functions.
+- `data` changes only when something is saved, created, moved, switched or deleted, and it changes at once when that happens. Opening, selecting, sorting, filtering and typing into a form that is not saved change only `ui`.
+- `alert(text)` shows a message with an OK button and `if (confirm(text))` asks a question. Use them for things such as printing or exporting, which have no other effect.
+- Not allowed: document, window, timers, storage, network, external files, variables outside the state that change, <input type="color">, <canvas>, <video>, <iframe>, <details>, animations.
+
+Answer with two blocks and nothing else: first the CSS in ```css, then the JavaScript in ```js. The JavaScript has about {{lines}} lines. One rule or statement per line, no comments."""
+
+repair = """This application was checked by a program and by somebody who looked at it. These problems were found:
+
+{{problems}}
+
+The CSS:
+```css
+{{css}}
+```
+
+The JavaScript:
+```js
+{{js}}
+```
+
+Fix every problem without breaking anything else. If a control has no function, give it one that fits, or remove the control. For things such as printing, exporting or refreshing it is enough to show a message with alert('…'). \
+Every handler in the HTML calls a function that exists in `act`, and what is typed goes into the state. Answer only with changes in this form, as many as needed:
+
+<<<<<<< FIND
+lines copied exactly from the code above, enough to be unique
+=======
+the lines that replace them
+>>>>>>> END"""
+
+goals = """This is the JavaScript of an application that {{purpose}}. The page is drawn by view(s) from the state, and every function in `act` gets the state as its first argument. Handlers in the HTML are written without it.
+
+```js
+{{js}}
+```
+
+A program has tried the application. These inputs are possible on its screens:
+{{map}}
+
+People will ask an assistant to do things in this application, and the assistant uses mouse and keyboard. Write down {{count}} different things they would ask for, as an array named `goals`:
+
+const goals = [
+  {
+    id: 'mark_paid',
+    choices: s => s.data.invoices.filter(i => i.status !== 'paid').map(i => ({ id: i.id })),
+    goal(s, p) { s.data.invoices.find(i => i.id === p.id).status = 'paid'; },
+    steps: (s, p) => [['dblclick', `openInvoice('${p.id}')`], ['select', 'setStatus', 'paid'], ['click', 'save()']],
+    result: (s, p) => { const i = s.data.invoices.find(i => i.id === p.id); return `The invoice ${i.number} for "${i.client}" has the status "Paid".`; },
+  },
+];
+
+- `choices` returns all sensible cases as objects. For texts that are typed, such as a new name, give at least four good examples in {{language}} that a real user would enter here (never New Title, Test or Example) and that can be said aloud, so words, or a plain number, but no codes, addresses or symbols, and combine them with the items. A date is written as the field shows it. At most 40 cases. If there is nothing to choose: s => [{}].
+- `goal` changes the state directly, without calling `act`, so that afterwards everything in `s.data` is exactly as it is after the steps: also ids of new things, dates, counters and entries in a history. `s` is the state from which the steps start.
+- If what is asked for is only something to see, such as an opened item, a page, a sort order or a filter, then `goal` changes only the fields of `s.ui` that make the difference, and nothing in `s.data`.
+- `steps` starts at the first screen, exactly as `state` describes it, with whatever is open there, and lists every input:
+  ['click', handler], ['dblclick', handler], ['rightclick', handler]: the handler as it stands in the HTML, with the values filled in, without x and y
+  ['type', 'setName', 'new text']: writes into the field with oninput="setName(value)" in place of what was there
+  ['select', 'setStatus', 'paid']: chooses the option with this value in the <select> with onchange="setStatus(value)"
+  ['slide', 'setVolume', '70']: moves the <input type="range">
+  ['drag', 'b7', "moveTo(drag, 'done')"]: drags the thing with data-drag="b7" onto the place with this ondrop
+  ['key', 'ctrl+s'], ['key', 'enter']
+  ['click', 'ok'], ['click', 'cancel']: the buttons of a box that alert or confirm has opened
+  Each control has to be on the screen when its turn comes. Menus and dialogs have to be opened first.
+- `result` says in one English sentence what is different at the end, never how to get there. It names things exactly as they are shown on the screen, in quotation marks and in the language of the screen, with enough details to tell the thing from all others. The assistant knows nothing but this sentence, so every text that is typed and every option that is chosen in `steps` stands in it. It has nothing that the user learns only afterwards, such as how many entries a filter finds or which number a new thing gets.
+
+Choose things that a person really wants: {{mix}}. Cover different parts of the application and different ways to operate it{{ways}}. Let `choices` also give things far down in long lists and on other pages, and let some goals lie behind tabs, menus and dialogs. Do not ask for things that can't be undone by accident, such as "delete everything", nor for printing, exporting and other things that change nothing in the state. Every one has a different kind of result.
+
+Answer only with the code of `goals` in a ```js block."""
+
+mix = "mostly changes to the data (three of four), some only to see something; short ones with one or two inputs, many with three to six, a few with seven to ten"
+
+judge = """This is a screen of a computer program. It is for this: {{purpose}}. It is meant to look like {{look}}. Old-fashioned looks, dense or plain layouts, short lists, empty panels in which nothing has been chosen yet, and menus or dialogs that are open are all fine.
+
+Look at the layout as a whole before you answer.
+`worst`: the most striking thing that is wrong with the layout, or "nothing".
+`styled`: yes if it looks like a designed program; no if it is mostly bare text and default controls on a white page, as when the style sheet has not been loaded.
+`arranged`: yes if the parts stand where they belong, such as menus and toolbars at the top, a sidebar along the whole height of the window, the main content beside it, a status bar at the bottom; no if a part has slipped to a place where it makes no sense, \
+for instance a sidebar on top of the content, a window below its taskbar, or content that starts only far down.
+`sizes`: yes if the parts have sensible sizes; no if one part has swollen or collapsed, for instance a title bar that fills the screen, or a list of which nothing can be seen.
+`overlap`: yes if texts or parts lie on top of each other by mistake, so that they cannot be read; otherwise no."""
+
+goals_repair = """You wrote these goals for the application below. A program carried them out and found problems.
+
+The JavaScript of the application:
+```js
+{{js}}
+```
+
+These inputs are possible on its screens:
+{{map}}
+
+The goals:
+```js
+{{goals}}
+```
+
+The problems:
+{{problems}}
+
+Write an array `goals` with {{count}} entries in the same form. Correct the entries above if that is possible. In place of those that change nothing in the state, that need a random number, or that the application cannot do, write entries for other things \
+that people would ask for, best such as change the data. These work already and must not come again: {{good}}. Choose only inputs from the list above, and follow in the code what each of them changes, so that `goal` does exactly the same. No comments. Answer only with the code in a ```js block."""
+
+grow = """This is the JavaScript of an application that {{purpose}}.
+
+```js
+{{js}}
+```
+
+Its main list has only {{there}} entries. In a program that has been in use for years there are more, and the list has to be scrolled. Write {{count}} more entries for the main list, as statements that are run once after this code, such as
+
+state.data.things.push(
+  { id: 't16', name: '…' },
+  { id: 't17', name: '…' },
+);
+
+- One entry per line, written out without loops, with the same fields as the entries that are there. Everything is in {{language}}, believable and different, with invented names only and no real products or companies.
+- The ids go on in the same way and are unique. Fields with only a few possible values, such as a status or a category, use those that are there. Dates and numbers lie in the same range.
+- If the state has a counter, a total or an order that belongs to these entries, a statement after them puts it right.
+
+Answer only with these statements in one ```js block."""
+
+[say]
+en = """You write what a person says out loud to a computer that does things for them in English. You are told what is on the screen and how things are once the computer has done what was asked. Write how the person asks for all of that. \
+In your JSON, `request` holds the spoken words only, from the first to the last.
+
+How people talk:
+- In their own words. They do not read out labels, lists or field names, and they do not explain where to click. They say what they want.
+- They say just enough for somebody who sees the screen to know which thing is meant and what should become of it. Everything that has to be different is asked for, and nothing else.
+- Everyday words, no quotation marks, no brackets, no symbols. Written down like a line in a novel, with capitals and punctuation.
+- They ask the computer to do it, and never say that they do a part of it themselves. They do not know yet what will come out, such as how many entries will be found.
+- Every number, date, time and unit is written in words, the way it is spoken: twenty-three, March fifth, half past two. No digits at all. Numbers and names are complete and right: Truck 222 is truck two twenty-two."""
+zh = """你写一个人用中文对电脑开口说的话，这台电脑会替他办事。你会知道屏幕上有什么、办完以后是什么样；说话的人就是请电脑办到这些。JSON 里的 `request` 只放说出口的话，从第一个字到最后一个字都是。
+
+人们平时这样说话：
+- 用自己的话，不念标签，不列条目，也不解释去哪里点；只说想要什么。
+- 说得刚好够：看着屏幕的人能听出指的是哪一样、要变成什么样。要办的每件事都说到，别的不提。
+- 用日常的词，不用引号和括号，不用符号，不用书面腔，量词要用对。
+- 事情是请电脑做的，不说自己来做其中哪一件。做完才会知道的事不说，比如会筛出几条。
+- 办完以后的样子是用英文写的，话里不要夹英文；只有屏幕上本来就用英文写的名字可以照说。
+- 数字、日期、时间和单位都写成汉字，按口语念法：二十三、三月五号、两点半。话里一个阿拉伯数字都不能有，数字和名字要说全、说对。"""
+
+[ask]
+en = """On the screen now ({{what}}):
+{{screen}}
+
+How things are once it is done:
+{{asked}}
+
+The tone this time, which is not mentioned: {{style}}.{{rules}}"""
+zh = """现在屏幕上（{{what}}）：
+{{screen}}
+
+办完以后是这样：
+{{asked}}
+
+这一次的语气（不要说出来）：{{style}}。{{rules}}"""
+
+[rules]
+order_en = "The things are asked for in the order in which they stand above."
+order_zh = "几件事按上面的先后次序说。"
+exact_en = "These words are going to be typed, so they occur in the request exactly as they are: {{words}}"
+exact_zh = "下面的词之后要打进去，所以在话里要一字不差地出现：{{words}}"
+other_en = "The screen is in Chinese, but the person speaks English and says the names in English, by their meaning. Names of people are written in Pinyin without tone marks. There is no Chinese character in the request."
+other_zh = "屏幕是英文的，但说话的人讲中文：东西按意思用中文说，只有人名、品牌这类专名可以保留英文。"
+again_en = "Earlier tries were no good: {{why}}"
+again_zh = "前几次不合格：{{why}}"
+
+[styles]
+en = ["short and direct", "short and direct", "with a short reason in front that asks for nothing by itself", "politely, as a question", "a little rambling, with one filler word", "in a hurry, clipped", "relaxed, thinking aloud", "matter-of-fact, in one plain sentence", "by somebody who does not know much about computers", "as a wish, not as a command"]
+zh = ["简短直接", "简短直接", "先用半句话说原因，原因里不提别的事要办", "客气，用问句", "有点啰嗦，带一个口头语", "赶时间，话说得很省", "随意，边想边说", "平平淡淡一句话", "不太懂电脑的人的说法", "说成一个愿望，不像命令"]
+
+[hear]
+system = """You check spoken requests to a computer. You see what is on its screen and hear what somebody asks for, and you say what has to be different afterwards: all of it, and nothing that was not asked for."""
+ask = """On the screen now ({{what}}):
+{{screen}}
+
+Somebody says to this computer:
+"{{request}}"
+
+Which of these are to be true once the computer has done what was asked? The person may use other words or another language than the screen.
+{{options}}
+
+`sounds`: clear = somebody could say this out loud and it says what is to be done; odd = some words do not fit, a number is garbled, or it is a list and not speech; no request = nothing is asked for, or the speaker is going to do some of it alone.
+`wanted`: the numbers of the statements that the request asks for. If the request fits several statements equally well although only one is meant, give all of them. If it asks for something that no statement says, give 0 as well. Put them in the order in which they are asked for."""

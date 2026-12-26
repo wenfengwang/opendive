@@ -1,0 +1,122 @@
+"""Lets an open-weight model write applications and makes tasks and sessions of them.
+
+    python -m made_apps start ROOT purposes.txt 1-40
+    python -m made_apps write ROOT ICONS --model http://127.0.0.1:8000 qwen --reader http://127.0.0.1:8001 gemma     where the models are
+    python -m made_apps try ROOT ICONS --judge http://127.0.0.1:8000 qwen --tokenizer tokenizer.json     where the browsers are
+    python -m made_apps requests ROOT plain/
+    python -m made_apps sessions ROOT ICONS OUT --speech clips/ --name made
+"""
+
+import argparse
+from pathlib import Path
+
+from .model import Model
+from .steps import work
+
+SEED = 116
+
+
+def codec(tokenizer: Path):
+    from sd_server.native.format import Codec
+    from transformers import PreTrainedTokenizerFast
+
+    return Codec(PreTrainedTokenizerFast(tokenizer_file=str(tokenizer)))
+
+
+def begin(args: argparse.Namespace) -> None:
+    from .make import start
+
+    first, _, end = args.numbers.partition("-")
+    names = args.purposes.read_text(encoding="utf-8").splitlines()
+    for number in range(int(first), int(end or first) + 1):
+        start(number, names, SEED, args.root)
+
+
+def write(args: argparse.Namespace) -> None:
+    from .make import Writing
+
+    from .say import Saying
+
+    writer = Model(*args.model, args.at_once, priority=2)
+    does, says = Writing(writer, Model(*args.model, args.at_once, priority=3), args.icons, args.thinking), Saying(writer, Model(*args.reader, args.readers), args.at_once)
+    kinds = {name: (getattr(does, name), args.at_once) for name in ("write", "repair", "grow", "goals", "goals_repair")} | {"say": (says.say, args.at_once // 4)}
+    work(args.root, {name: kind for name, kind in kinds.items() if name in (args.only or kinds)}, args.until_done)
+
+
+def attempt(args: argparse.Namespace) -> None:
+    from .trying import Trying
+
+    does = Trying(Model(*args.judge, 6, priority=2), args.icons, codec(args.tokenizer), args.tasks, args.cpus)
+    kinds = {"look": (does.look, args.at_once), "judge": (does.judge, 6), "prove": (does.prove, args.at_once), "play": (does.play, args.at_once)}
+    work(args.root, {name: kind for name, kind in kinds.items() if name in (args.only or kinds)}, args.until_done)
+
+
+def requests(args: argparse.Namespace) -> None:
+    from .sessions import listed, requests
+
+    print(requests(args.root, args.out, args.size, {row["id"] for path in args.without for row in listed(path)}), "requests")
+
+
+def sessions(args: argparse.Namespace) -> None:
+    from .sessions import build_all
+
+    print(dict(build_all(args.root, args.speech, args.icons, args.out, args.name, args.seed, args.at_once)))
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(prog="python -m made_apps", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    commands = parser.add_subparsers(required=True)
+
+    p = commands.add_parser("start", help="draw designs. Every tenth is for the exam")
+    p.add_argument("root", type=Path)
+    p.add_argument("purposes", type=Path, help="one purpose per line")
+    p.add_argument("numbers", help="such as 1-300")
+    p.set_defaults(run=begin)
+
+    p = commands.add_parser("write", help="everything that the model writes")
+    p.add_argument("root", type=Path)
+    p.add_argument("icons", type=Path)
+    p.add_argument("--model", nargs=2, required=True, metavar=("WHERE", "NAME"))
+    p.add_argument("--only", nargs="*", help="only these steps, such as write or say")
+    p.add_argument("--reader", nargs=2, required=True, metavar=("WHERE", "NAME"), help="another model, which checks the requests")
+    p.add_argument("--readers", type=int, default=16, help="how many questions the reader gets at once")
+    p.add_argument("--thinking", type=int, default=0, help="how many tokens the model may think about an application before it writes")
+    p.add_argument("--at-once", type=int, default=40)
+    p.add_argument("--until-done", action="store_true")
+    p.set_defaults(run=write)
+
+    p = commands.add_parser("try", help="everything that needs a browser")
+    p.add_argument("root", type=Path)
+    p.add_argument("icons", type=Path)
+    p.add_argument("--judge", nargs=2, required=True, metavar=("WHERE", "NAME"), help="a model that sees pictures")
+    p.add_argument("--tokenizer", type=Path, required=True)
+    p.add_argument("--only", nargs="*", help="only these steps, such as look or play")
+    p.add_argument("--tasks", type=int, default=40, help="how many tasks an application gets")
+    p.add_argument("--at-once", type=int, default=32)
+    p.add_argument("--cpus", default="")
+    p.add_argument("--until-done", action="store_true")
+    p.set_defaults(run=attempt)
+
+    p = commands.add_parser("requests", help="lists of the requests for training, to be marked by voices.casual and spoken by voices.speak")
+    p.add_argument("root", type=Path)
+    p.add_argument("out", type=Path)
+    p.add_argument("--size", type=int, default=250)
+    p.add_argument("--without", type=Path, nargs="*", default=[], help="lists with requests that are left out")
+    p.set_defaults(run=requests)
+
+    p = commands.add_parser("sessions", help="puts the spoken requests in front of the tasks")
+    p.add_argument("root", type=Path)
+    p.add_argument("icons", type=Path)
+    p.add_argument("out", type=Path)
+    p.add_argument("--speech", type=Path, nargs="+", required=True, help="folders from voices.speak")
+    p.add_argument("--name", required=True, help="name of the list, which is also the first part of the ids")
+    p.add_argument("--seed", type=int, default=SEED)
+    p.add_argument("--at-once", type=int, default=16)
+    p.set_defaults(run=sessions)
+
+    args = parser.parse_args()
+    args.run(args)
+
+
+if __name__ == "__main__":
+    main()

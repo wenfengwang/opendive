@@ -1,0 +1,275 @@
+# What a program draws for every application. The descriptions go into the prompt of the model that writes the application.
+
+# Pixels of the screen, how much everything is enlarged on it, and how often it is drawn.
+screens = [[1280, 720, 1.0, 5], [1366, 768, 1.0, 4], [1440, 900, 1.0, 3], [1536, 864, 1.0, 2], [1600, 900, 1.0, 2], [1600, 900, 1.25, 2], [1680, 1050, 1.0, 2], [1920, 1080, 1.0, 5], [1920, 1080, 1.25, 4], [1920, 1080, 1.5, 4]]
+densities = ["roomy: large rows and clear spacing", "normal spacing", "normal spacing", "compact: small rows, a lot of information at once", "very dense: small text, tight rows, panels side by side, like a tool for experts"]
+accents = ["blue", "teal", "green", "dark red", "orange", "violet", "slate grey", "indigo", "brown", "pink", "olive", "cyan", "navy", "gold"]
+
+[places]
+web = "It is a web page that fills the browser window. Do not draw the browser itself."
+window = "It is a desktop program in a maximized window. Draw its title bar at the top, with the name of the open document or page and the window buttons in the style of the system. The buttons of the window lie in an element with `data-frame`."
+desk = "It is a desktop program in a window that covers about four fifths of the screen. Behind it the desktop is visible: a plain or softly shaded background, a few icons with labels, and the bar of the system with a clock. Draw all of this. Only the program itself has to work: the desktop, the bar of the system and the buttons of the window each lie in an element with `data-frame`."
+
+[looks.nineties]
+share = 3
+places = ["window", "window", "desk"]
+fonts = "Tahoma, 'Liberation Sans', 'WenQuanYi Zen Hei Sharp', sans-serif"
+icons = ["silk", "tango"]
+text = "A desktop program from the late 1990s. Light grey surfaces (#c0c0c0). Every button and panel has a two-pixel bevel, white at the top left and dark grey at the bottom right, and the reverse for pressed buttons and text fields. Navy title bar with white bold text and three small square buttons. 11 to 12 px text, a menu bar, a row of small tool buttons, sunken white lists and fields, a status bar at the bottom made of sunken boxes. No rounded corners, no shadows, no gradients except in the title bar."
+
+[looks.millennium]
+share = 3
+places = ["window", "desk"]
+fonts = "Tahoma, 'Liberation Sans', 'WenQuanYi Zen Hei', sans-serif"
+icons = ["silk", "tango"]
+text = "A desktop program from about 2002. Bright blue title bar with a soft vertical gradient and rounded upper corners, a red close button, warm beige surfaces (#ece9d8), a menu bar, a toolbar with colourful icons, a task pane on the left with blue gradient and collapsible white boxes, thin blue borders around fields, 11 to 12 px text."
+
+[looks.glass]
+share = 2
+places = ["window", "desk"]
+fonts = "'Open Sans', Carlito, 'WenQuanYi Micro Hei', sans-serif"
+icons = ["silk", "tango", "fontawesome"]
+text = "A desktop program from about 2008. Pale blue, glassy window frame, a ribbon at the top with tabs and groups of large and small buttons with icons and group names under them, light blue to white gradients, thin blue-grey borders, soft yellow or light blue highlight on the hovered or chosen item, a status bar with a zoom control."
+
+[looks.tiles]
+share = 2
+places = ["window", "web"]
+fonts = "'Open Sans', 'Noto Sans CJK SC', sans-serif"
+icons = ["material", "fluent", "bootstrap"]
+text = "Flat style from about 2013: solid blocks of one strong colour, square corners, no shadows or gradients, large thin headings, uppercase section names in small caps size, plenty of white, simple single-colour icons."
+
+[looks.current_window]
+share = 4
+places = ["window", "window", "desk"]
+fonts = "'Open Sans', 'Noto Sans CJK SC', sans-serif"
+icons = ["fluent", "fluent", "fluent-filled"]
+text = "A current desktop program with a soft, light look: very light grey surfaces, white cards with 1 px light borders and 6 to 8 px corners, a navigation pane on the left whose chosen item has a short accent bar at its edge, thin line icons, 13 to 14 px text, minimize, maximize and close buttons at the top right without borders."
+
+[looks.old_mac]
+share = 2
+places = ["window", "desk"]
+fonts = "'Liberation Sans', 'Noto Sans CJK SC', sans-serif"
+icons = ["tango", "phosphor-fill", "fontawesome"]
+text = "A desktop program from about 2006 with a brushed or softly shaded light grey title bar and toolbar in one piece, three round coloured window buttons (red, yellow, green) at the top left, a centred title, toolbar icons with small labels under them, a pale blue-grey source list on the left with small uppercase headings, glossy blue selection, alternating white and pale blue table rows, pill-shaped buttons."
+
+[looks.current_mac]
+share = 4
+places = ["window", "desk"]
+fonts = "Inter, 'Noto Sans CJK SC', sans-serif"
+icons = ["phosphor", "lucide", "tabler"]
+text = "A current desktop program with a unified light toolbar, three round window buttons (red, yellow, green) at the top left, a slightly tinted sidebar, 13 px text, hairline separators, rounded 6 px selections in the accent colour, small rounded buttons with a hint of shadow, search field in the toolbar."
+
+[looks.gnome]
+share = 3
+places = ["window", "desk"]
+fonts = "Cantarell, 'Noto Sans CJK SC', sans-serif"
+icons = ["phosphor", "bootstrap", "tabler"]
+text = "A current open-source desktop program: one header bar instead of title and menu, with buttons at its left and right and a bold centred title, a round close button, soft grey background, lists as white boxes with 12 px corners and thin separators, one accent-coloured main button, flat icon buttons."
+
+[looks.classic_unix]
+share = 3
+places = ["window", "desk"]
+fonts = "'DejaVu Sans', 'WenQuanYi Zen Hei', sans-serif"
+icons = ["tango"]
+text = "An open-source desktop program from about 2009: beige-grey surfaces, a menu bar, a toolbar with colourful icons and text under each of them, notebook tabs with borders, group boxes with bold titles, 12 to 13 px text, blue selection, a status bar."
+
+[looks.breeze]
+share = 2
+places = ["window", "desk"]
+fonts = "'Noto Sans', 'Noto Sans CJK SC', sans-serif"
+icons = ["lucide", "tabler", "bootstrap"]
+text = "A current open-source desktop program with many options in view: light grey-blue surfaces, menu bar, toolbar with icon and text next to each other, dockable panels with small titles, thin borders, light blue hover and selection, 13 px text, a status bar."
+
+[looks.enterprise]
+share = 4
+places = ["web", "web", "window"]
+fonts = "'Liberation Sans', 'Noto Sans CJK SC', sans-serif"
+icons = ["bootstrap", "fontawesome", "codicons"]
+text = "Business software of a large company: a dark blue bar at the top with the module name and the user, tabs or a path below it, dense forms with labels at the left of the fields, tables with grid lines and a grey header, small 12 px text, small buttons in groups, a message line at the bottom."
+
+[looks.admin]
+share = 4
+places = ["web"]
+fonts = "'Open Sans', 'Noto Sans CJK SC', sans-serif"
+icons = ["fontawesome", "bootstrap"]
+text = "An administration page from about 2015: a dark sidebar with icons and names, a white top bar with a search field, light grey page, white panels with thin borders and a header line, coloured labels for states, blue main buttons with 4 px corners, tables with zebra rows and page numbers."
+
+[looks.paper]
+share = 4
+places = ["web"]
+fonts = "Roboto, 'Noto Sans CJK SC', sans-serif"
+icons = ["material", "material-outlined"]
+text = "A web application with coloured top bar, white sheets that float with soft shadows, a round button for the main action at the bottom right, uppercase flat text buttons in dialogs, 14 px text on an 8 px grid, text fields with a line under them, tabs with an underline in the accent colour."
+
+[looks.subscription]
+share = 6
+places = ["web"]
+fonts = "Inter, 'Noto Sans CJK SC', sans-serif"
+icons = ["lucide", "phosphor", "tabler", "phosphor-duotone"]
+text = "A current web application of a young software company: white and near-white surfaces, thin grey borders, 13 to 14 px text, 6 to 10 px corners, small grey labels, quiet icon buttons, one accent colour used sparingly, coloured pills for states."
+
+[looks.subscription_dark]
+share = 3
+places = ["web", "window"]
+fonts = "Inter, 'Noto Sans CJK SC', sans-serif"
+icons = ["lucide", "phosphor", "tabler"]
+text = "A current application in dark mode: near-black background, slightly lighter panels, thin dark grey borders, light grey text with clear contrast, one bright accent colour, 13 px text, 6 to 8 px corners."
+
+[looks.editor]
+share = 3
+places = ["window", "web"]
+fonts = "'Open Sans', 'Noto Sans CJK SC', sans-serif; 'JetBrains Mono', monospace for code and numbers"
+icons = ["codicons", "lucide"]
+text = "A tool for programmers or analysts in dark colours: a narrow column of icons at the far left, a panel with a tree, tabs for open items, a large main area with line numbers or rows, a panel at the bottom, a coloured status bar, 12 to 13 px text, hardly any rounded corners."
+
+[looks.studio]
+share = 3
+places = ["window"]
+fonts = "Roboto, 'Noto Sans CJK SC', sans-serif"
+icons = ["material", "phosphor-fill", "fluent-filled"]
+text = "A professional media or design tool: dark grey panels in several shades, a vertical bar with small tool icons, a large work area in the middle, stacked panels with small titles at the right with sliders, number fields and swatches, 11 to 12 px light text, very compact."
+
+[looks.old_web]
+share = 2
+places = ["web"]
+fonts = "'DejaVu Sans', 'WenQuanYi Zen Hei', sans-serif"
+icons = ["silk"]
+text = "A web page from about 2004: a fixed centre column on a coloured background, a header banner with a gradient, a row of tabs, blue underlined links, boxes with coloured title lines and 1 px borders, tables, small 11 to 12 px text, plain grey system buttons."
+
+[looks.office_portal]
+share = 4
+places = ["web"]
+fonts = "'WenQuanYi Micro Hei', 'Noto Sans CJK SC', 'Liberation Sans', sans-serif"
+icons = ["fontawesome", "bootstrap", "silk"]
+text = "An internal system of an administration or a factory: a blue gradient header with the system name and the user, a menu tree at the left that opens and closes, opened pages as tabs with a small cross, a row of search conditions above a dense table, coloured operation links in each row, page numbers below."
+
+[looks.shopfront]
+share = 2
+places = ["web"]
+fonts = "'Noto Sans', 'Noto Sans CJK SC', sans-serif"
+icons = ["phosphor", "fontawesome", "tabler"]
+text = "A busy consumer web page: a bright header with a large search field, category names, dense cards with prices, badges and small buttons, a warm accent colour, a side column with a summary."
+
+[looks.touch]
+share = 2
+places = ["window", "web"]
+fonts = "Lato, 'Noto Sans CJK SC', sans-serif"
+icons = ["material", "fontawesome", "phosphor-bold"]
+text = "A program for a touch screen at a counter or a machine: large buttons in a grid with strong colours, big numbers, a list with a sum at one side, few and large controls, high contrast."
+
+[looks.lab]
+share = 2
+places = ["window", "window", "web"]
+fonts = "'Liberation Sans', 'Noto Sans CJK SC', sans-serif"
+icons = ["tango", "bootstrap", "codicons"]
+text = "Software for a clinic, laboratory or workshop: pale green or blue-grey surfaces, many small labelled fields in group boxes, split panes, coloured states, tables with narrow rows, a header with the main facts about the open record, 12 px text."
+
+[looks.quiet]
+share = 2
+places = ["web", "window"]
+fonts = "'EB Garamond', 'Noto Serif CJK SC', serif for titles; Lato, 'Noto Sans CJK SC', sans-serif for the rest"
+icons = ["phosphor", "lucide"]
+text = "A calm application for reading and writing: off-white paper tones, dark ink, serif headings, much space, thin lines, almost no boxes, a single restrained accent colour."
+
+[looks.friendly]
+share = 2
+places = ["web"]
+fonts = "Quicksand, 'Noto Sans CJK SC', sans-serif"
+icons = ["phosphor-duotone", "phosphor-bold", "tabler"]
+text = "A friendly application for families, schools or hobbies: soft pastel areas, rounded shapes with 14 to 20 px corners, bold rounded headings, coloured icons in circles, large clear buttons."
+
+[looks.public]
+share = 2
+places = ["web"]
+fonts = "'Liberation Sans', 'Noto Sans CJK SC', sans-serif"
+icons = ["bootstrap", "material"]
+text = "A public service page of an authority: a plain black or dark blue header, large headings, one column of text and forms, wide text fields with thick dark borders, a solid green or blue main button, clear step names, yellow or blue notes."
+
+# Ways to operate the application. Every one is explained to the model only if it was drawn.
+[ways.icon_toolbar]
+share = 5
+text = "A toolbar with at least six buttons that show only an icon, no text. Each has a `title` attribute."
+[ways.menubar]
+share = 5
+text = "A menu bar with four to six menus. At least one entry opens a submenu at its side (open it with a click and keep both in the state). Entries show their shortcut at the right. Put `data-menubar` on the bar."
+[ways.context_menu]
+share = 5
+text = "A right-click menu on the main items, with four to seven entries: `oncontextmenu=\"openMenu('${r.id}', x, y)\"`. The menu is a `position:fixed` element with `data-popup` at x and y. At least one useful thing can be done only there."
+[ways.double_click]
+share = 5
+text = "A click only selects an item, and a double click opens it: `ondblclick=\"open('${r.id}')\"`. There is no other visible way to open it."
+[ways.tree]
+share = 4
+text = "A tree with at least three levels whose branches open and close with a small arrow. Some branches are closed at the start."
+[ways.tabs]
+share = 4
+text = "Tabs that divide an item or a page into three to five parts, with different fields and actions in each part."
+[ways.sortable_table]
+share = 5
+text = "A table with five or more columns. A click on a column head sorts by it, a second click turns the order round, and an arrow shows it."
+[ways.filters]
+share = 5
+text = "Filters above or beside the main list: a search field that filters while typing, and two or more other conditions such as `<select>`, chips or checkboxes, with a way to clear them."
+[ways.drag]
+share = 4
+text = "Things that are moved by dragging: `data-drag=\"${c.id}\"` on what can be dragged and `ondrop=\"moveTo(drag, 'done')\"` on every place that accepts it. While something is dragged over it, the place has the class `drop`."
+[ways.sliders]
+share = 4
+text = "Two or more sliders: `<input type=\"range\" min max step value=\"${...}\" oninput=\"setVolume(value)\">`, at least 160 px long, with at most 20 steps, and the current value next to them. `value` arrives as text, so turn it into a number."
+[ways.date_picker]
+share = 4
+text = "A date field that opens a small month calendar with arrows for the months. The shown month is part of the state. Compute the days with `new Date(Date.UTC(year, month, day))` and the getUTC… functions."
+[ways.multi_select]
+share = 4
+text = "Several items can be chosen with checkboxes, also all at once in the head of the list. A bar with actions for the chosen items appears, with their number."
+[ways.rename]
+share = 4
+text = "Names are changed in place: the text turns into an `<input autofocus>` with the old name, Enter (`onenter`) keeps the new one, and dismiss() leaves the old one."
+[ways.wizard]
+share = 3
+text = "An assistant in three to five steps for the main task, with Back and Next, a line that shows the steps, checks of the required fields, and a summary at the end."
+[ways.confirm]
+share = 4
+text = "What can't be undone, such as deleting or sending, first asks in a dialog that names the item. Its two buttons say what they do."
+[ways.notice]
+share = 3
+text = "When the application starts, something lies over part of it and has to be closed before the things under it can be used: a tip, a notice about an update, a reminder or a consent question, with a visible way to close it. Give it `data-modal`."
+[ways.long_list]
+share = 5
+text = "The main list has at least 30 items, more than fit on the screen, and scrolls inside its own area. Write the items in a compact way, for example as an array of short arrays that is turned into objects."
+[ways.split]
+share = 4
+text = "Two or three panes side by side: a list, the details of the chosen item, and perhaps a third pane with its properties. Each scrolls for itself."
+[ways.shortcuts]
+share = 3
+text = "At least five keyboard shortcuts in `keys`, for example 'ctrl+n', 'f2', 'delete', 'ctrl+d'. The menu entries or a small help window name them. Do not use ctrl+t, ctrl+w or ctrl+q."
+[ways.dropdowns]
+share = 4
+text = "Several `<select onchange=\"setStatus(value)\">` in forms and in rows. Mark the current `<option>` with `selected`."
+[ways.sections]
+share = 3
+text = "Sections that open and close with a click on their heading. At least two are closed at the start and hold settings that matter."
+[ways.pages]
+share = 3
+text = "A list that is divided into numbered pages with controls below it, 10 to 15 items on each page."
+[ways.steppers]
+share = 3
+text = "Numbers that are changed with small minus and plus buttons right next to them, several in a row or a column."
+[ways.switches]
+share = 4
+text = "Switches and checkboxes in groups, at least eight, some of which look alike or depend on others. A disabled one is visibly grey."
+[ways.swatches]
+share = 3
+text = "A choice of colours, symbols or templates shown as small tiles without text. Each has a `title` attribute, and the chosen one is clearly marked."
+[ways.inspector]
+share = 3
+text = "A panel with the properties of whatever is selected in the main area. Its fields differ with the kind of the selected thing."
+[ways.schedule]
+share = 3
+text = "A calendar or timetable grid with entries placed by day and time or by room and time, and a way to go to another week or day."
+[ways.add_dialog]
+share = 5
+text = "A dialog for a new entry with four to six fields of different kinds, with Save and Cancel. Save is refused with a message next to the field if something required is missing."
+[ways.gallery]
+share = 3
+text = "Things shown as tiles in a grid, with a control that switches between tiles and a list. Draw pictures as simple inline SVG or CSS gradients that suit the subject."

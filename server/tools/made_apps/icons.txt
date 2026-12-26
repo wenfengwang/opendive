@@ -1,0 +1,211 @@
+search magnifying-glass find system-search
+plus add list-add
+minus remove subtract dash list-remove
+x close dismiss xmark x-lg cross process-stop
+check checkmark done tick check-lg emblem-default
+trash trash-2 trash-can delete bin user-trash
+pencil edit pen create pencil-simple accessories-text-editor
+save device-floppy floppy-disk floppy disk document-save
+printer print document-print
+copy content_copy page_copy edit-copy files
+paste clipboard-paste content_paste clipboard-text clipboard page_paste edit-paste
+cut scissors content_cut edit-cut
+undo undo-2 arrow-back-up arrow-u-up-left arrow_undo arrow-counterclockwise rotate-left discard edit-undo
+redo redo-2 arrow-forward-up arrow-u-up-right arrow_redo arrow-clockwise rotate-right edit-redo
+refresh refresh-cw arrows-clockwise arrow_sync arrow-repeat rotate arrow_refresh view-refresh sync
+download arrow_download download-simple file_download disk_download folder-download cloud-download
+upload arrow_upload upload-simple file_upload cloud-upload
+folder
+folder-open folder-opened folder_open folder-open folder-visiting folder2-open
+folder-plus create_new_folder folder_add folder-new new-folder
+file document insert_drive_file file-earmark page_white text-x-generic
+file-text article document_text file-lines file-earmark-text page_white_text x-office-document file-description note
+file-plus note_add document_add file-earmark-plus page_add document-new new-file
+spreadsheet file-spreadsheet table_chart file-xls file-excel file-earmark-spreadsheet page_excel x-office-spreadsheet document_table
+image photo picture image-x-generic file-media
+images collections photo_library image_multiple pictures photo-film library-photo
+camera camera-photo photo_camera device-camera
+video videocam camera-video device-camera-video film camera-video
+film movie filmstrip movies_and_tv video-x-generic
+music music_note music-note music-note-beamed music_note_2 audio-x-generic
+play play_arrow media-playback-start control_play play-fill
+pause media-playback-pause control_pause pause-fill debug-pause
+stop square stop-fill media-playback-stop control_stop debug-stop player-stop
+skip-back skip_previous player-skip-back previous backward-step skip-start media-skip-backward control_start
+skip-forward skip_next player-skip-forward next forward-step skip-end media-skip-forward control_end
+repeat arrows-clockwise arrow_repeat_all control_repeat
+shuffle arrows-shuffle random media-playlist-shuffle arrow_shuffle
+volume volume-2 volume_up speaker-high speaker_2 volume-high volume-up sound audio-volume-high unmute
+volume-off volume-x volume_off speaker-x speaker_mute volume-xmark volume-mute sound_mute audio-volume-muted mute
+mic microphone audio-input-microphone
+headphones headset
+mail envelope email mail-message-new email mail_outline envelope-simple
+mail-open envelope-open mail_read drafts email_open mail-read
+send paper-plane-tilt paper-plane email_go mail-send-receive
+inbox tray inbox-in mail-inbox tray-arrow-down folder-inbox
+reply arrow_reply arrow-bend-up-left reply-fill mail-reply-sender
+forward share-3 arrow_forward arrow-bend-up-right mail-forward arrow-forward-up
+archive archive-box archive-fill box-archive package
+paperclip attach attach_file link mail-attachment
+calendar calendar_month calendar-blank calendar-days x-office-calendar calendar_today date
+calendar-plus calendar_add calendar-plus calendar_add event_available appointment-new
+clock schedule access_time watch clock-hour-4 history
+alarm alarm-clock clock_alarm access_alarm
+bell notifications alert bell-dot
+bell-off notifications_off bell-slash alert_off bell-x
+user person account user-circle system-users
+users people groups group system-users-2 user-group
+user-plus person_add user_add contact-new person-plus
+id-card contacts contact_card identification-card address-book address-book-new vcard person-vcard contact id-badge
+phone call telephone
+message message-circle chat chat-circle chat_bubble comment message-square internet-group-chat
+home house go-home
+building apartment buildings building-office building_2 domain
+map-pin place location location-dot geo-alt
+map map-trifold map_2
+globe public world language internet-web-browser earth-americas
+truck local_shipping lorry vehicle_truck
+car directions_car vehicle_car
+bike bicycle directions_bike vehicle_bicycle person-biking
+plane flight airplane plane-departure
+train directions_train vehicle_subway train-front
+ship directions_boat boat vehicle_ship water
+bus directions_bus vehicle_bus bus-front
+settings gear cog settings_applications settings-gear preferences-system
+sliders tune sliders-horizontal options adjustments-horizontal equalizer
+wrench tool build applications-system tools
+filter filter_alt funnel filter-lines
+sort sort_by_alpha arrow_sort arrows-sort arrows-down-up arrow-down-up sort-precedence
+list format_list_bulleted text_bullet_list text_list_bullets list-unordered list-ul
+list-ordered list-numbers format_list_numbered text_number_list_ltr text_list_numbers list-ol
+grid grid_view layout-grid squares-four grid-3x3 application_view_tile apps border-all
+columns view_column columns-2 table-columns text_columns layout-columns split-horizontal application_tile_horizontal
+table table-cells grid_on
+layout dashboard layout-dashboard layout-sidebar-left application_view_columns grid board squares-four
+sidebar layout-sidebar panel-left panel_left view_sidebar sidebar-simple application_side_list
+menu list menu-2 bars navigation three-bars
+more-horizontal more_horiz ellipsis dots dots-three three-dots
+more-vertical more_vert ellipsis-vertical dots-vertical dots-three-vertical three-dots-vertical kebab-vertical
+chevron-left caret-left chevron_left bullet_arrow_left go-previous
+chevron-right caret-right chevron_right bullet_arrow_right go-next
+chevron-up caret-up expand_less bullet_arrow_up go-up
+chevron-down caret-down expand_more bullet_arrow_down go-down
+arrow-left arrow_back arrow_left go-previous
+arrow-right arrow_forward arrow_right go-next
+arrow-up arrow_upward arrow_up go-up
+arrow-down arrow_downward arrow_down go-down
+external-link open_in_new arrow-square-out open box-arrow-up-right up-right-from-square link-external application_go
+maximize fullscreen arrows-out full_screen_maximize arrows-maximize expand view-fullscreen screen-full
+zoom-in magnifying-glass-plus zoom_in magnifying-glass-plus
+zoom-out magnifying-glass-minus zoom_out
+grip grip-vertical drag_indicator grip-dots-vertical dots-six-vertical re_order_dots_vertical gripper
+eye visibility
+eye-off visibility_off eye-slash eye-closed
+lock lock_closed lock_outline system-lock-screen
+unlock lock-open lock_open unlock
+key vpn_key
+shield security shield-check
+star grade star-full emblem-favorite
+heart favorite emotion
+flag flag_red
+bookmark bookmark_border book_addresses book_link
+tag sell local_offer tag_blue label
+pin push_pin push-pin thumbtack
+thumbs-up thumb_up thumb_like hand-thumbs-up thumb-up thumbsup
+info info_outline information info-circle dialog-information
+help help-circle circle-help question question_circle question-circle circle-question help-browser
+warning alert-triangle triangle-alert triangle-exclamation exclamation-triangle error dialog-warning
+error alert-circle circle-alert error_outline exclamation warning-circle error_circle circle-exclamation exclamation-circle dialog-error
+check-circle circle-check check_circle checkmark_circle circle-check accept pass
+ban block prohibit slash-circle circle-off cancel circle-slash
+link insert_link link-simple link-45deg insert-link
+share share-2 share-network share-nodes export
+qr-code qrcode qr_code qr_code_2
+bold format_bold text-b text_bold type-bold format-text-bold
+italic format_italic text-italic text_italic type-italic format-text-italic
+underline format_underlined text-underline text_underline type-underline format-text-underline
+strikethrough format_strikethrough strikethrough_s text-strikethrough text_strikethrough type-strikethrough format-text-strikethrough
+align-left format_align_left text-align-left text_align_left text-left format-justify-left align-text-left text-align-start
+align-center format_align_center text-align-center text_align_center text-center format-justify-center text-align-center
+align-right format_align_right text-align-right text_align_right text-right format-justify-right text-align-end
+type typography text-t text_fields text_t font fonts case-sensitive
+heading text-h title text_heading_1 heading h1 type-h1 text_header_1
+quote format_quote quotes quote-left comments text_quote text-quote
+code code_tags code-simple page_code
+palette color_lens color color_swatch symbol-color applications-graphics
+brush paint-brush paintbrush paint_brush paint-brush paintbrush
+eraser ink_eraser eraser
+crop crop
+rotate-cw rotate_right rotate-clockwise arrow-clockwise arrow_rotate_clockwise arrow_rotate_clockwise shape_rotate_clockwise rotate-right
+rotate-ccw rotate_left arrow-counter-clockwise arrow_rotate_counterclockwise arrow-counterclockwise shape_rotate_anticlockwise rotate-left rotate
+flip flip-horizontal flip-horizontal-2 flip_horizontal shape_flip_horizontal symmetry-vertical
+contrast circle-half circle-half-stroke circle-half-2 dark_theme
+sun light_mode weather_sunny weather-clear brightness-high wb_sunny sun-high
+moon dark_mode weather_moon weather-clear-night nightlight_round
+droplet drop water_drop water-drop
+pipette colorize eyedropper eye-dropper color-picker
+layers layer-group stack stack-2 layers_stack
+square check_box_outline_blank crop_square shape_square
+circle radio_button_unchecked circle-outline
+shopping-cart cart cart-shopping shopping_cart cart_basket cart
+credit-card credit_card payment creditcards payment
+money banknote cash payments money-bill money coins
+wallet account_balance_wallet wallet wallet_credit_card
+receipt receipt_long
+percent percentage
+calculator calculate accessories-calculator
+chart-bar bar_chart chart-column bar-chart data_bar_vertical chart_bar graph
+chart-line show_chart chart-line graph-up data_trending chart_line graph-line
+chart-pie pie_chart pie-chart data_pie chart_pie
+trending-up trending_up trend-up arrow_trending graph-up-arrow arrow-trend-up arrow-trending-up
+briefcase work business_center
+package inventory_2 box-seam package-x-generic cube
+box cube package_2 inventory box package
+gift card_giftcard gift_card
+database storage data-base server database
+server dns servers network-server hdd-stack server-2
+cloud cloud_queue cloud-outline weather-overcast weather_clouds
+wifi network-wireless wifi-high wifi_1
+bluetooth
+battery battery_full battery-full battery_10 battery-charging
+power power_settings_new power-off system-shutdown
+monitor desktop computer display desktop_windows device-desktop video-display screen-full
+laptop laptop_mac device-laptop laptop
+smartphone device-mobile phone_android phone_iphone mobile phone mobile-screen
+keyboard input-keyboard
+hard-drive hdd drive drive-harddisk device-sd-card
+cpu memory chip microchip developer_board
+terminal terminal-2 terminal-window utilities-terminal application_xp_terminal window_console
+bug bug_report bug
+git-branch branch branch_fork source-control
+plug power-plug plug_connected power
+book menu_book book_2 notebook
+book-open book_open menu_book auto_stories
+graduation-cap school graduation hat_graduation mortarboard
+newspaper news
+sticky-note note note_add sticky
+thermometer device_thermostat temperature thermometer-half temperature-half
+stethoscope medical_services briefcase_medical heart-pulse
+pill medication capsule pills
+heart-pulse heartbeat monitor_heart heart_pulse activity pulse
+bed hotel bed
+flask science beaker flask-conical
+utensils restaurant fork-knife food tools-kitchen-2
+coffee local_cafe cup cup-hot mug-saucer drink_coffee mug-hot
+leaf eco leaf_one plant plant-2
+tree park tree tree-deciduous plant_grass
+paw pets paw-print animal_dog
+lightbulb lightbulb bulb
+zap bolt flash lightning lightning-bolt lightning-charge
+flame local_fire_department fire
+snowflake ac_unit weather_snowflake weather-snow
+hammer gavel gavel hammer construction
+ruler straighten straightedge
+trophy emoji_events
+target gps_fixed bullseye track_changes
+dumbbell fitness_center barbell
+gamepad sports_esports device-gamepad-2 game-controller games controller joystick input-gaming
+ticket confirmation_number ticket_diagonal
+log-in login sign-in arrow_enter box-arrow-in-right right-to-bracket sign-in door_in
+log-out logout sign-out sign_out box-arrow-right right-from-bracket sign-out door_out system-log-out
+history restore clock-counter-clockwise clock-history clock-rotate-left

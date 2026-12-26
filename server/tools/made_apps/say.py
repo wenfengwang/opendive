@@ -1,0 +1,118 @@
+"""Lets one model put tasks into spoken words, and keeps a request only if another model, which sees nothing but the screen and the request, names the same changes.
+
+Both models get the text on the screen. The changes are statements such as 'The invoice 2041 for "Harbour Cafe" has the status "Paid".', and the
+second model has to find the right ones among up to twenty of the same application.
+"""
+
+import random
+import re
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from typing import Any
+
+from voices.compare import numbers
+from voices.request import RequestError, parse
+
+from .design import ASK, fill
+from .model import Model, Unfinished
+
+TRIES = 4
+OTHER_LANGUAGE = 0.25
+LONGEST = 60
+SCREEN = 1800
+CJK = re.compile(r"[\u3400-\u9fff]")
+Row = dict[str, Any]
+
+
+class Bad(ValueError):
+    pass
+
+
+def flat(text: str) -> str:
+    return " ".join(re.sub(r"[^\w\u3400-\u9fff]+", " ", text.casefold()).split())
+
+
+def language(row: Row, screen: str) -> str:
+    """Mostly the language of the screen. What is typed has to be said as it is, so it can't be Chinese when the user speaks English."""
+    other = "zh" if screen == "en" else "en"
+    typed = any(CJK.search(text) for text in row["typed"])
+    return other if random.Random(f"language/{row['id']}").random() < OTHER_LANGUAGE and not (typed and other == "en") else screen
+
+
+def strange(said: str, row: Row, lang: str) -> list[str]:
+    """Numbers that nobody has mentioned, and in Chinese also English words that are not a name on the screen."""
+    names = " ".join([row["screen"], *row["typed"], *re.findall(r'"([^"]*)"', " ".join(row["asked"]))]).casefold()
+    digits = re.sub(r"(?<=\d)[^\w\s]+(?=\d)", "", " ".join([names, *row["asked"]]))
+    return [n for n in numbers(said, lang) if len(n) > 1 and n not in digits] + [word for word in re.findall(r"[a-z]{2,}", said.casefold()) if lang == "zh" and word not in names]
+
+
+def written(row: Row, design: Row, lang: str, writer: Model, seed: int, tries: list[str]) -> str:
+    rng = random.Random(f"{row['id']}/{seed}")
+    typed = [text for text in row["typed"] if text and not re.search(r"\d", text)]
+    rules = [*([ASK["rules"][f"order_{lang}"]] if len(row["asked"]) > 1 else []), *([fill(ASK["rules"][f"exact_{lang}"], words=" / ".join(typed))] if typed else []), *([ASK["rules"][f"other_{lang}"]] if lang != design["language"] else []),
+             *([fill(ASK["rules"][f"again_{lang}"], why="; ".join(tries[-2:]))] if tries else [])]
+    ask = fill(ASK["ask"][lang], what=design["purpose"], screen=row["screen"][:SCREEN], asked="\n".join(f"- {line}" for line in row["asked"]), style=rng.choice(ASK["styles"][lang]), rules="".join("\n" + rule for rule in rules))
+    schema = {"type": "object", "properties": {"request": {"type": "string", "minLength": 4, "maxLength": 400}}, "required": ["request"], "additionalProperties": False}
+    said = " ".join(writer.ask(ask, system=ASK["say"][lang], schema=schema, temperature=0.8, seed=rng.randrange(2**31), tokens=400)["request"].split())
+    if re.search(r"\d", said):
+        raise Bad(f"{said!r}: " + ("write every number in words" if lang == "en" else "数字要写成汉字"))
+    if (lang == "en") == bool(CJK.search(said)):
+        raise Bad(f"{said!r}: " + ("only English" if lang == "en" else "要用中文说"))
+    if re.search(r"[\[\]{}<>*#_/\\\"“”|@=+~^%$&]", said):
+        raise Bad(f"{said!r}: " + ("no symbols or quotation marks" if lang == "en" else "不要符号和引号"))
+    if re.search(r"\b(click|right-click|double-click|press|button|menu|checkbox|dropdown|drop-down)\b|点击|双击|右键|单击|按钮|下拉|菜单|勾选框", said, re.I):
+        raise Bad(f"{said!r}: " + ("say what is wanted, not where to click" if lang == "en" else "说想要什么，不说点哪里"))
+    if lost := [text for text in typed if flat(text).replace(" ", "") not in flat(said).replace(" ", "")]:
+        raise Bad(f"{said!r}: " + ("lacks the words " if lang == "en" else "缺少原词 ") + " / ".join(lost))
+    if odd := strange(said, row, lang):
+        raise Bad(f"{said!r}: " + (f"nothing here has the number {' or '.join(odd)}" if lang == "en" else f"屏幕上没有 {'、'.join(odd)}"))
+    try:
+        if len(parse(said, lang).words) > LONGEST:
+            raise Bad(f"{said!r}: " + ("too long" if lang == "en" else "太长"))
+    except RequestError as error:
+        raise Bad(f"{said!r}: {error}") from None
+    return said
+
+
+def heard(row: Row, design: Row, said: str, reader: Model) -> tuple[str, list[int], list[int]]:
+    """How the request sounds to the second model, which statements it chose in which order, and which were right."""
+    rng = random.Random(f"options/{row['id']}")
+    options = [*dict.fromkeys([*row["asked"], *row["same"], *row["others"]])]
+    rng.shuffle(options)
+    schema = {"type": "object", "properties": {"sounds": {"enum": ["clear", "odd", "no request"]}, "wanted": {"type": "array", "items": {"type": "integer", "minimum": 0, "maximum": len(options)}, "maxItems": 6}},
+              "required": ["sounds", "wanted"], "additionalProperties": False}
+    ask = fill(ASK["hear"]["ask"], what=design["purpose"], screen=row["screen"][:SCREEN], request=said, options="\n".join(f"{i}. {text}" for i, text in enumerate(options, 1)))
+    got = reader.ask(ask, system=ASK["hear"]["system"], schema=schema, temperature=0, tokens=200)
+    return got["sounds"], [*dict.fromkeys(got["wanted"])], [options.index(text) + 1 for text in row["asked"]]
+
+
+def say(row: Row, design: Row, writer: Model, reader: Model) -> Row:
+    """The task with its request, or with the reasons why it has none."""
+    tries: list[str] = []
+    lang = language(row, design["language"])
+    for seed in range(TRIES):
+        try:
+            said = written(row, design, lang, writer, seed, tries)
+            sounds, got, right = heard(row, design, said, reader)
+            if sounds != "clear":
+                raise Bad(f"{said!r}: " + ("sounds odd" if lang == "en" else "听着不像人话"))
+            if {*got} != {*right}:
+                raise Bad(f"{said!r}: " + (("asks for something else as well" if {*got} - {*right} else "leaves something out") if lang == "en" else ("听的人会以为还要别的，或分不清是哪一个" if {*got} - {*right} else "漏了要办的事")))
+            if got != right:
+                raise Bad(f"{said!r}: " + ("asks for the things in another order" if lang == "en" else "先后次序不对"))
+        except (Bad, Unfinished) as problem:
+            tries.append(str(problem) or "cut off")
+            continue
+        return row | {"lang": lang, "request": said, "tries": tries}
+    return row | {"lang": lang, "tries": tries}
+
+
+class Saying:
+    """The step that turns the played tasks of an application into requests."""
+
+    def __init__(self, writer: Model, reader: Model, at_once: int):
+        self.writer, self.reader, self.pool = writer, reader, ThreadPoolExecutor(at_once)
+
+    def say(self, folder: Path, row: Row) -> Row:
+        said = [*self.pool.map(lambda task: say(task, row["design"], self.writer, self.reader), row["tasks"])]
+        return {"said": [{key: task[key] for key in ("id", "lang", "request", "tries") if key in task} for task in said], "next": "ready"}
