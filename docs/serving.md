@@ -35,7 +35,21 @@ engine.stop()
 | `send` | A function that gets an action as soon as it is complete, while the model may still be speaking. If it returns `False`, the action didn't leave, and the model is told in the next second |
 | `step` | What the model wrote: `step.reply` has the thought, the action and the speech |
 
-`Service` holds the model, and each `Engine` on it is one session. For [several sessions at once](#several-sessions-at-once), make a `Service` with `sessions=2` or more and use each engine in a thread of its own. `Sampling` draws tokens at random instead of always taking the model's first choice.
+`Service` holds the model, and each `Engine` on it is one session. For [several sessions at once](#several-sessions-at-once), make a `Service` with `sessions=2` or more and use each engine in a thread of its own.
+
+The model always writes its first choice. For letting it practice, `Engine(service, Sampling())` draws at random what it does, when, and what it says or types. Points on the screen are still the first choice, because a neighbouring digit can miss the target. Never use this for a score. `python -m native_eval model --realtime --temperature 1` does the same for [tasks on desktops](../server/README.md#tasks-for-a-trained-model).
+
+A trained model is quite sure of what it does, so a low temperature changes little. In 40 recorded tasks, a temperature of 1 changes 9% of the seconds and 68% of the tasks. With 0.7, and only the most likely 80% instead of 95%, it is 4% and 42%.
+
+Keeping the first choice for points is enough for practice in which a program takes over after a mistake. **Reinforcement learning will have to draw the first two digits of a point as well.** Otherwise a task that begins with a click in the wrong place almost never goes right. We drew the first action of 244 desktop tasks 24 times each, all of them tasks that have to begin with a click:
+
+| Digits of a point | First choice right, 162 tasks: share of draws that are right too | First choice wrong, 82 tasks: right at least once in 8 draws |
+|---|---|---|
+| All first choice, as now | 86% | 4% |
+| The first two drawn, the last one first choice | 67% | 41% |
+| All drawn | 64% | 35% |
+
+The last column is calculated from the share of right draws in each task.
 
 ## What it does
 
@@ -74,18 +88,24 @@ All this is on one RTX PRO 6000 GPU with 96 GB that did nothing else.
 
 ### Several sessions at once
 
-**One GPU can work for six sessions in time.** We played 118 recorded desktop tasks in real time, each session in an order of its own. A trained model decided what to do, and each action got its result a second later. The screens were scaled to 1920x1080, and about four in ten seconds brought a new one.
+**One GPU can work for six sessions in time, or for four if the model writes a sentence before each action.** We played 118 recorded desktop tasks in real time, each session in an order of its own. A trained model decided what to do, and each action got its result a second later. The screens were scaled to 1920x1080, and about four in ten seconds brought a new one.
 
-| Sessions | Minutes | Answers | Median | 99% | Longest | Late |
-|---|---|---|---|---|---|---|
-| 2 | 2 | 229 | 31 | 422 | 479 | 0 |
-| 4 | 2 | 461 | 38 | 470 | 612 | 0 |
-| 6 | 2 | 678 | 118 | 635 | 746 | 0 |
-| 8 | 2 | 908 | 105 | 857 | 1,206 | 6 |
-| 6 | 10 | 3,451 | 76 | 638 | 833 | 0 |
-| 6 | 10 | 3,468 | 44 | 592 | 806 | 0 |
+| Before an action | Sessions | Minutes | Answers | Median | 99% | Longest | Late |
+|---|---|---|---|---|---|---|---|
+| nothing | 2 | 2 | 229 | 31 | 422 | 479 | 0 |
+| | 4 | 2 | 461 | 38 | 470 | 612 | 0 |
+| | 6 | 2 | 678 | 118 | 635 | 746 | 0 |
+| | 8 | 2 | 908 | 105 | 857 | 1,206 | 6 |
+| | 6 | 10 | 3,451 | 76 | 638 | 833 | 0 |
+| | 6 | 10 | 3,468 | 44 | 592 | 806 | 0 |
+| a sentence | 4 | 10 | 2,300 | 37 | 693 | 909 | 0 |
+| | 4 | 10 | 2,310 | 33 | 658 | 860 | 0 |
 
-With eight, five of the six late answers came in the first seven seconds. All sessions had just started, and their first actions came at the same time. So start several runs a few seconds apart.
+Each of the 1,402 actions had a sentence, with 8 tokens at the median and 18 at most. In training they had up to 20. We didn't measure five sessions with them. In a simulation from the recorded times, 3 of 24 runs of ten minutes had a late answer.
+
+With eight sessions, five of the six late answers came in the first seven seconds. All sessions had just started, and their first actions came at the same time. So start several runs a few seconds apart.
+
+With six real desktops of 1280x720 at once, 305 tasks took 25 minutes on one GPU. None of the 7,438 answers was late, and the longest took 825 ms.
 
 ## Memory
 
@@ -121,6 +141,6 @@ One of them starts the service with a LoRA that changes the model's first choice
 ## What is missing
 
 - **A connection to the macOS app.**
-- **Sessions longer than the context.** Without a window, a session ends when its context is full. How soon depends on the screens: after about six minutes with a new one every six seconds.
+- **Sessions longer than the context.** Without a window, a session ends when its context is full. The reference engine goes on [without the old screens](design/model-format.md#a-full-context). How soon a context is full depends on the screens: after about six minutes with a new one every six seconds. Tasks on desktops have been far from that. The longest of 305 filled 35% of the context.
 - **Units of another length.** SGLang-Omni only takes one second.
 - **A voice.** Speech comes out as text.
