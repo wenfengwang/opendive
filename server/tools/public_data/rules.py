@@ -24,6 +24,7 @@ JUDGED = "judged in a sample, kept for later checks"
 SEVERAL = "several actions"
 DOUBTFUL_SCROLL = -10
 SHIFTED = 50
+WIPES = {"ctrl+a", "ctrl+u", "ctrl+w", "ctrl+z", "ctrl+backspace", "cmd+a", "cmd+z", "backspace"}
 HELD = {"ctrl", "alt", "cmd"}
 PINYIN = re.compile(
     r"(?:(?:[zcs]h|[bpmfdtnlgkhjqxrzcsyw])(?:i(?:ang|ong|ao|an|ng|a|e|n|u)?|u(?:ang|ai|an|a|e|i|n|o)?|a(?:ng|i|n|o)?|e(?:ng|i|n|r)?|o(?:ng|u)?|ve?)"
@@ -49,7 +50,9 @@ def kept(source: str, root: Path, judged: bool = False):
                 step | {"actions": step["actions"] and joined(step["actions"]), "scrolled": scrolls.get((task["id"], number))}
                 for number, step in enumerate(task["steps"])
             ]
-            yield task | {"steps": steps}, [agentnet_step(step, task, doubtful) for step in steps]
+            wrong = taken_back(steps, task["system"])
+            reasons = [agentnet_step(step, task, doubtful) or ("text that is wiped out at once" if number in wrong else None) for number, step in enumerate(steps)]
+            yield task | {"steps": steps}, reasons
 
 
 def left_out_ids() -> dict[str, str]:
@@ -153,6 +156,22 @@ def scroll(step: dict, system: str) -> str | None:
     if by is None:
         return "scroll in a doubtful direction" if recorded == DOUBTFUL_SCROLL else None
     return None if (by > 0) == (recorded > 0) else "scroll against its recorded direction"
+
+
+def taken_back(steps: list[dict], system: str) -> set[int]:
+    """The steps with a text that is wiped out at once and typed anew. Many recordings on Ubuntu make such mistakes on purpose."""
+    found, typed, wiping = set(), None, False
+    for number, step in enumerate(steps):
+        actions = step["actions"] or []
+        if typed is not None and actions and all(action["kind"] == "keys" and press(action["keys"], system) in WIPES for action in actions):
+            wiping = True
+        elif len(actions) == 1 and actions[0]["kind"] == "type":
+            if wiping:
+                found.add(typed)
+            typed, wiping = None if actions[0]["text"].endswith("\n") else number, False
+        elif actions != [{"kind": "wait"}]:
+            typed, wiping = None, False
+    return found
 
 
 def known(action: dict, system: str) -> bool:

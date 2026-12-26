@@ -176,6 +176,23 @@ def numbered(count):
     return [task(f"t{number}", steps) for number in range(count)]
 
 
+def test_text_that_is_wiped_out_at_once_is_not_learned(tmp_path, monkeypatch):
+    def found(*actions, system="Ubuntu"):
+        return rules.taken_back([step(action) for action in actions], system)
+
+    wrong, wipe, right = typing("cd Destop"), keys("ctrl", "u"), typing("cd Desktop\n")
+    assert found(wrong, wipe, right) == found(wrong, {"kind": "wait"}, wipe, wipe, right) == {0}
+    assert found(wrong, keys("cmd", "a"), right, system="Darwin") == {0}
+    assert found(wrong, wipe, wrong, keys("backspace"), right) == {0, 2}
+    assert not found(wrong, wipe, click()) and not found(wrong, click(), wipe, right)
+    assert not found(right, wipe, right) and not found(wrong, keys("ctrl", "a"), keys("ctrl", "c"), right)
+    monkeypatch.setattr(rules, "LISTS", tmp_path)
+    monkeypatch.setattr(rules, "load", lambda root: iter([recorded(steps=[step(action) for action in (click(), wrong, wipe, right)])]))
+    (tmp_path / "agentnet_left_out.tsv").write_text("id\treason\tscore\n")
+    (tmp_path / "scrolled.jsonl").touch()
+    assert [reasons for _, reasons in rules.kept("agentnet", tmp_path)] == [[None, "text that is wiped out at once", None, None]]
+
+
 def test_the_same_seed_draws_the_same_sample():
     many = numbered(400)
     drawn, whole = sample.draw(many, 1)
