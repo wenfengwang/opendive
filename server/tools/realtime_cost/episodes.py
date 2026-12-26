@@ -21,7 +21,7 @@ from native_eval.link import Remote
 from native_eval.play import play
 from PIL import Image
 from sd_server.eventlog import Recorder
-from sd_server.native.format import ACTION, Action, Click, Result, ScreenTimer, Settings, Status, to_commands, to_result
+from sd_server.native.format import ACTION, Action, Click, Reply, Result, ScreenTimer, Settings, Status, to_commands, to_result
 from sd_server.native.stream import Step
 
 from . import office
@@ -258,6 +258,8 @@ class Watched:
             done = self.engine.step(sound, screen, result, watch, waits)
         except (EOFError, ConnectionError) as error:
             raise ModelFailed("the model process is gone") from error
+        if waits and done.reply != Reply():
+            raise SystemExit("the model did something although it could only listen, so its side doesn't know --wait yet")
         if not (seen or waits) and (done.reply.speech_ends or ACTION in done.wrote):
             seen["kind"] = "talk" if done.reply.speech_ends else "unreadable"
         row = {"step": unit, **seen, "written": int("action" in seen), "exact": True, "wrote": done.wrote, "problem": done.problem, "late": round(time.monotonic() - end, 3)}

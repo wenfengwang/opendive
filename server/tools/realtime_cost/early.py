@@ -19,6 +19,15 @@ QUIET_SECONDS = 1.0
 Run = dict[str, Any]
 
 
+class Page(dict[str, Any]):
+    """What a page says. Before #109 it left these fields out, and they count as empty."""
+
+    def __missing__(self, key: str) -> str:
+        if key not in ("barText", "desc", "editFrom", "qtext"):
+            raise KeyError(key)
+        return ""
+
+
 def load(folder: Path, known: Mapping[str, Task]) -> list[Run]:
     """Every finished run of a task in clear.json. All times are in seconds after the end of the user's last word, so those before it are negative."""
     found = []
@@ -28,6 +37,8 @@ def load(folder: Path, known: Mapping[str, Task]) -> list[Run]:
         if name not in CLEAR or run["stop"] == "crash":
             continue
         log = eventlog.load(path.with_name(f"{path.parent.name}.jsonl"))
+        for state in log.all("state"):
+            state["value"] = json.loads(json.dumps(state["value"]), object_hook=Page)
         words, heard = log.all("user.word"), {step["id"]: step["audio"][1] for step in log.all("model.step")}
         clear, end, err = words[word(CLEAR[name]["first"], words)]["end"], words[-1]["end"], words[0]["err"]
         asked = {event["step"]: event["t"] - end for event in reversed(log.all("action.requested")) if "step" in event}

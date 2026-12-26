@@ -28,9 +28,10 @@ from desktops.voice import RATE, SILENT, Clip
 from desktops.voice import load as spoken
 from process_scoring.pool import CLEAR, END, FREE, SMALL, apart
 from process_scoring.tasks import TASKS as TALKING
+from realtime_cost import early
 from realtime_cost.__main__ import after_the_change, chosen, claimed, known_tasks, main, reference, show
 from realtime_cost.ask import CONDITIONS, DONE, IMAGE, NOBODY, OPEN_THOUGHT, OSWORLD, POPUPS, RULES, SOUND, TURNS, messages, read, split_thought, written_actions
-from realtime_cost.episodes import NOBODY_LIMITS, OSWORLD_LIMITS, Ending, Limits, in_real_time, judged, off_by, one_at_a_time, trained
+from realtime_cost.episodes import NOBODY_LIMITS, OSWORLD_LIMITS, Ending, Limits, Watched, in_real_time, judged, off_by, one_at_a_time, trained
 from realtime_cost.in_turn import LIMITS
 from realtime_cost.live import Live, Writer
 from realtime_cost.model import Model, ModelFailed, work
@@ -433,6 +434,13 @@ def test_the_table_shows_how_soon_a_model_begins_and_what_came_too_soon(tmp_path
     assert text.split("\n\n")[2].startswith("- soon, settings_dark_en: cmd_1 set setting.dark to True having heard up to “word”, not yet “word”")
 
 
+def test_pages_that_left_out_a_field_can_be_measured(tmp_path, monkeypatch):
+    page = lambda star: {"done": star, "os": {}, "mail": {"msgs": {"m02": {"f": "inbox", "s": star, "r": True, "l": []}}, "sent": [], "query": "", "compose": None, "folder": "inbox", "open": None, "preview": None}}
+    monkeypatch.setitem(CLEAR, "mail_star_en", {"first": [1, "word"], "changes": {"*": [1, "word"]}})
+    finished(tmp_path, "mail_star_en", "live-trained", [(0, page(False)), (1.8, page(True))], ("a", {}), ("b", act(HERE)), spoken=(1.0, 1.7, 3.9), sound=True)
+    assert [len(run["findings"]) for run in early.load(tmp_path, CHECKED)] == [1]
+
+
 @pytest.mark.parametrize("actions, times", [
     ([], 0),
     ([HERE], 1),
@@ -804,6 +812,13 @@ class Trained:
         action = next(self.actions, None)
         assert action is None or send(action)
         return Step(Reply(action=action), "", None)
+
+
+def test_the_exam_ends_if_the_model_does_something_although_it_can_only_listen():
+    session = SimpleNamespace(task=None, desktop=None, voice=SimpleNamespace(zero=0.0), user=SimpleNamespace(heard=lambda until: 0))
+    engine = SimpleNamespace(settings=Settings(), step=lambda *given: Step(Reply(action=Click((1, 2))), "", None))
+    with pytest.raises(SystemExit, match="doesn't know --wait"):
+        Watched(engine, session, SimpleNamespace(units=0), None, waits=True).step(None, None, None, None)
 
 
 @pytest.mark.container
