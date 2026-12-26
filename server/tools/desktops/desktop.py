@@ -95,11 +95,11 @@ class Action:
 class Desktop:
     """One application on its own screen, in a container without a network. Any thread may call any method.
 
-    `facts` turns the state of the application into what the log keeps of it.
+    `facts` turns the state of the application into what the log keeps of it. `pointer` is whether the screenshots show the mouse pointer.
     """
 
-    def __init__(self, app: App, facts: Callable[[dict[str, Any]], dict[str, Any]] = dict):
-        self.app, self.facts = app, facts
+    def __init__(self, app: App, facts: Callable[[dict[str, Any]], dict[str, Any]] = dict, *, pointer: bool = False):
+        self.app, self.facts, self.pointer = app, facts, pointer
         self._lock = threading.Lock()
         self._start()
 
@@ -145,7 +145,7 @@ class Desktop:
             specs = {key: world.SPECS[key] for key in parse_qs(self.app.query).get("s", []) if key in world.SPECS}
         try:
             with self._lock:
-                self._tell({"app": type(self.app).__name__, "fields": asdict(self.app), "specs": specs})
+                self._tell({"app": type(self.app).__name__, "fields": asdict(self.app), "specs": specs, "pointer": self.pointer})
             self._ready.result(START_SECONDS)
         except BaseException:
             self.close()
@@ -171,7 +171,7 @@ class Desktop:
         self._stderr.close()
 
     def screen(self) -> Screen:
-        """The screen as it is now, with the pointer."""
+        """The screen as it is now."""
         with self._lock:
             number = next(self._numbers)
             wanted = self._screens[number] = Future()
@@ -231,7 +231,7 @@ class Desktop:
                 raise RuntimeError("an action is still running")
             self._actions.clear()
             self._logged = None
-            self._log = Recorder(path, episode=episode, task=task, agent=agent, err=ERR_SECONDS, **extra)
+            self._log = Recorder(path, episode=episode, task=task, agent=agent, err=ERR_SECONDS, pointer=self.pointer, **extra)
             self._log_state(time.monotonic(), self._unseen)
             return self._log
 
