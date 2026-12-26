@@ -109,7 +109,7 @@ def special(name: str, args: argparse.Namespace) -> tuple[dict[str, Any], list[s
 
 
 def good(row: dict[str, Any]) -> bool:
-    return "error" not in row and row["done"] and row["ended"] == ("finish" if row["lines"] else "limit") and not any(row.get(key) for key in ("log", "harm", "late steps", "misplaced", "with a problem"))
+    return "error" not in row and row["done"] and row["ended"] == ("limit" if row.get("lines") == [] else "finish") and not any(row.get(key) for key in ("log", "harm", "late steps", "misplaced", "with a problem"))
 
 
 def record_all(args: argparse.Namespace) -> None:

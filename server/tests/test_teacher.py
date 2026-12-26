@@ -10,6 +10,7 @@ from sd_server.native.format import Click, Codec, Drag, Hover, Press, Scroll, Se
 from test_native_format import ByteTokenizer
 
 from desktop_sessions import record, replay
+from desktop_sessions.__main__ import good
 from teacher import ask, solve
 
 AT = {"x": 10, "y": 20}
@@ -55,6 +56,19 @@ def test_an_action_is_aimed_at_the_smallest_element_under_it():
     assert solve.aims(Press("enter"), obs, (1280, 720)) == []
 
 
+@pytest.mark.parametrize("row, kept", [
+    ({"ended": "finish"}, True),
+    ({"ended": "limit"}, False),
+    ({"ended": "finish", "lines": ["Open the mail."]}, True),
+    ({"ended": "limit", "lines": []}, True),
+    ({"ended": "finish", "lines": []}, False),
+    ({"ended": "finish", "harm": ["mail.sent"]}, False),
+])
+def test_a_run_is_used_if_it_did_what_was_asked_and_nothing_else(row, kept):
+    """The log of a teacher has no lines, because a teacher reads the request."""
+    assert good({"done": True} | row) == kept
+
+
 @pytest.mark.container
 def test_what_a_teacher_has_done_is_done_again_at_the_pace_of_the_model(tmp_path, monkeypatch):
     task, screens, settled = TASKS["mail_open_en"], [], solve.settled
@@ -78,7 +92,7 @@ def test_what_a_teacher_has_done_is_done_again_at_the_pace_of_the_model(tmp_path
             return ask.Answer({"role": "assistant", "content": "", "tool_calls": [call]}, name, args, "", 1, 10, 0.1, False)
 
     first = solve.solve(solve.OnPages(task), Teacher(), tmp_path / "solved", limit=6, seed=1)
-    assert (first["done"], first["ended"]) == (True, "finish") and first["actions"] >= 2
+    assert (first["done"], first["ended"]) == (True, "finish") and first["actions"] >= 2 and good(first)
     assert eventlog.check(eventlog.load(tmp_path / "solved" / "log.jsonl")) == []
 
     codec, clip = Codec(ByteTokenizer(), Settings(max_output=400, max_speech=100)), Clip(np.zeros(RATE, np.float32), ({"t": 0.2, "end": 0.8, "text": "Open"},))
