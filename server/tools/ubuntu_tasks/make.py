@@ -40,6 +40,7 @@ ROWS_SHOWN = 44
 LINES_SHOWN = 32
 SLIDES_SHOWN = 7
 TRIES = 5
+SOUNDS = {"enum": ["clear", "vague", "wrong", "odd"]}
 # What of a file has to be selected at once, and how often.
 RANGES = {"two places": 0.35, "block": 0.35, "long column": 0.2, "empty cells": 0.1}
 RANGED = {"two places": ("row", "column", "cell", "words", "paragraph", "heading"), "block": ("some rows", "some paragraphs", "cells below each other", "block", "block of numbers", "some columns", "some columns with numbers"),
@@ -1086,7 +1087,7 @@ def misread(known: Row, task: Row, answer: Row, check: Callable[[Row, str], bool
         left = [a for a in left if norm(a["value"]) not in headings]
         # An empty column behind the last one is there already.
         ends = {(t["name"], letter(len(t["headings"]) + n)) for c in task["changes"] if (path := about(task, c)[1]) for t in known["files"][path].get("tabs", ()) for n in (-1, 0)}
-        left = [a for a in left if a["change"] != "InsertColumnsAfter" or (a["tab"], a["where"].strip().upper()) not in ends]
+        left = [a for a in left if a["change"] != "InsertColumnsAfter" or (a["tab"], re.sub(r"\d.*", "", a["where"].strip().upper())) not in ends]
     if task.get("together") or any(c["place"]["kind"] in ("two rows", *RANGED["block"]) for c in task["changes"]):
         left = joined(left)
     if any(about(task, c)[0] == "files" for c in task["changes"]):
@@ -1235,13 +1236,24 @@ def ask(model: Model, system: str, prompt: str, form: Row, temperature: float, s
 def listen(task: Row, known: Row, request: str, reader: Model, check: Callable[[Row, str], bool]) -> list[str]:
     """What keeps somebody who hears this request and sees the screen from doing what was meant. The reading model says what it takes the request for."""
     app = task["app"]
-    if unnamed := [Path(p).stem for p in hidden(task) if not recognized(known, p, request)]:
-        return [f"nobody can tell that the file “{unnamed[0]}” is meant"]
+    if why := unnamed(task, known, request):
+        return [why]
     if app in SWITCHED:
         names = [s.id for s in switches.SWITCHES if s.app == app]
-        form = record(sounds={"enum": ["clear", "vague", "wrong", "odd"]}, changes=listed(record(change={"enum": [*names, "open", "other"]}, value=text(80)), 0, 5))
+        form = record(sounds=SOUNDS, changes=listed(record(change={"enum": [*names, "open", "other"]}, value=text(80)), 0, 5))
         prompt = SAY["read"].format(contents=computer(known, task), screen=screen(known, task["start"], task["changes"]), changes="\n".join([SAY["switch"], SAY["open"], SAY["other"]]), request=request, where=SAY["where"]["switched"])
         return misread(known, task, ask(reader, SAY["reader"], prompt, form, 0.0, 0), check)
+    listing, one, where = answers(task, known)
+    prompt = SAY["read"].format(contents=computer(known, task), screen=screen(known, task["start"], task["changes"]), changes=listing, request=request, where=where)
+    return misread(known, task, ask(reader, SAY["reader"], prompt, record(sounds=SOUNDS, changes=listed(one, 0, 6)), 0.0, 0), check)
+
+
+def unnamed(task: Row, known: Row, said: str) -> str:
+    return next((f"nobody can tell that the file “{Path(p).stem}” is meant" for p in hidden(task) if not recognized(known, p, said)), "")
+
+
+def answers(task: Row, known: Row) -> tuple[str, Row, str]:
+    """What can be done in the programs that a task is about, the form in which the reading model names one change, and how it names the place."""
     apps = [*dict.fromkeys(about(task, c)[0] for c in task["changes"])]
     options = {called(f.id): f for app in reversed(apps) for f in ([f for f in files.ACTIONS if f.what != "several files" and not f.id.endswith(" folder") or f.id == "view.rename folder"] if app == "files" else [f for (a, _), f in FUNCTIONS.items() if a == app and not f.id.startswith("formula")])}
     listing = "\n".join([SAY["lookup"] if f.id == "look up" else f"{name} = {f.does}" + (f" (value: {f.given})" if f.given else "") for name, f in options.items()] + ([SAY["formula"]] if "scalc" in apps else []) + [SAY["open"], SAY["other"]])
@@ -1249,24 +1261,27 @@ def listen(task: Row, known: Row, request: str, reader: Model, check: Callable[[
     office = [p for p, f in known["files"].items() if f["kind"] in APPS]
     tabs = [t["name"] for p in office for t in known["files"][p].get("tabs", ())]
     source = {"source": {"enum": ["", *office]}} if "look up" in task["functions"] else {}
-    form = record(sounds={"enum": ["clear", "vague", "wrong", "odd"]}, changes=listed(record(change={"enum": names}, **source, file=text(200) if "files" in apps else {"enum": office}, tab={"enum": ["", *dict.fromkeys(tabs)]}, where=text(120), value=text(200)), 0, 6))
-    prompt = SAY["read"].format(contents=computer(known, task), screen=screen(known, task["start"], task["changes"]), changes=listing, request=request, where=" ".join(SAY["where"][app] for app in apps))
-    return misread(known, task, ask(reader, SAY["reader"], prompt, form, 0.0, 0), check)
+    one = record(change={"enum": names}, **source, file=text(200) if "files" in apps else {"enum": office}, tab={"enum": ["", *dict.fromkeys(tabs)]}, where=text(120), value=text(200))
+    return listing, one, " ".join(SAY["where"][app] for app in apps)
+
+
+def made_clear(task: Row, known: Row) -> list[str]:
+    """What the words have to make clear, so that somebody who does not see these notes finds the file and the place."""
+    changes = task["changes"]
+    looked_up = [c["value"]["path"] for c in changes if c["function"] == "look up"]
+    rules = [SAY["looked_up" if p in looked_up else "file_said"].format(name=Path(p).stem) for p in hidden(task)]
+    for place in (c["place"] for c in changes if c["function"].startswith("formula")):
+        rules.append((SAY["asked"][task["asked"]] if "asked" in task else SAY["formula_said"]) + (SAY["here"] if task["start"].get("selected") else SAY["cell_said"].format(cell=place["at"][0]["cells"]) if place["kind"] == "beside the table" else SAY["every_row"] if place["kind"] in NEW_COLUMN else ""))
+    if any(known["files"][path].get("names") for c in changes if (path := about(task, c)[1])):
+        rules.append(SAY["no_people"])
+    return [*dict.fromkeys([*rules, *(SAY["far_down"].format(row=r) for r in far_down(task, known))])]
 
 
 def say(task: Row, known: Row, writer: Model, reader: Model, rng: random.Random, check: Callable[[Row, str], bool]) -> Row:
     """Has the request written, and written again until the reading model understands exactly what was meant."""
     app, changes = task["app"], task["changes"]
     where, contents = screen(known, task["start"], changes), computer(known, task)
-    rules = [SAY["switch_said"][task["asked"]] if app in SWITCHED else SAY["chosen"] if task["start"].get("selected") else SAY["not_chosen"]]
-    looked_up = [c["value"]["path"] for c in changes if c["function"] == "look up"]
-    rules += [SAY["looked_up" if p in looked_up else "file_said"].format(name=Path(p).stem) for p in hidden(task)]
-    for place in (c["place"] for c in changes if c["function"].startswith("formula")):
-        rules.append((SAY["asked"][task["asked"]] if "asked" in task else SAY["formula_said"]) + (SAY["here"] if task["start"].get("selected") else SAY["cell_said"].format(cell=place["at"][0]["cells"]) if place["kind"] == "beside the table" else SAY["every_row"] if place["kind"] in NEW_COLUMN else ""))
-    if any(known["files"][path].get("names") for c in changes if (path := about(task, c)[1])):
-        rules.append(SAY["no_people"])
-    rules += [SAY["far_down"].format(row=r) for r in far_down(task, known)]
-    rules = [*dict.fromkeys(rules)]
+    rules = [SAY["switch_said"][task["asked"]] if app in SWITCHED else SAY["chosen"] if task["start"].get("selected") else SAY["not_chosen"], *made_clear(task, known)]
     if typed := task["goal"].get("typed", []):
         rules.append(SAY["exact"].format(words=", ".join(typed)))
     problems: list[str] = []

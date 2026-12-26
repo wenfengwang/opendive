@@ -337,6 +337,9 @@ def test_the_heading_of_a_new_column_is_no_change_of_its_own(person, monkeypatch
     rule, heading = {"change": "formula", "value": c["value"]["formula"]}, {"change": "write the same into all empty cells of a column", "value": c["value"]["heading"]}
     assert not heard(heading, rule) and not heard({"change": "other", "value": "close the dialog window"}, rule)
     assert heard(heading) and heard(heading | {"value": "0"}, rule) and heard({"change": "other", "value": "say how many there are"}, rule)
+    t = next(t for t in p.known["files"][task["goal"]["file"]]["tabs"] if t["name"] == tab)
+    beside = {"change": "InsertColumnsAfter", "value": "", "where": f"{functions.letter(len(t['headings']) - 1)}{t['top']}"}
+    assert not heard(beside, rule) and heard(beside | {"where": "A1"}, rule)
 
 
 def test_changes_in_two_files_are_never_on_the_screen_together(person, monkeypatch):
