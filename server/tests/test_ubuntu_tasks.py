@@ -1,3 +1,4 @@
+import contextlib
 import csv
 import json
 import random
@@ -14,7 +15,7 @@ sys.path.insert(0, str(TOOLS))
 
 from closed_loop.apps import Ubuntu  # noqa: E402
 from desktops.desktop import Desktop, podman  # noqa: E402
-from ubuntu_tasks import compare, contents, desk, files, formulas, functions, home, keep, make, switches, turns  # noqa: E402
+from ubuntu_tasks import compare, contents, desk, either, files, formulas, functions, home, keep, make, switches, turns  # noqa: E402
 
 container = pytest.mark.container
 KEPT_OUT = {"scalc": {"Italic"}, "swriter": {"Italic"}, "simpress": {"Italic"}}
@@ -607,6 +608,86 @@ def test_a_task_is_given_up_if_both_models_find_no_sense_in_it(person):
     assert make.senseless(task, p.known, Says(asks, no), Says(asks, no)) == "years are no money"
     assert not make.senseless(task, p.known, Says(asks, strange), Says(asks, no)) and not make.senseless(task, p.known, Says(asks, no), Says(asks, strange))
     assert "only says" in make.senseless(task, p.known, Says(asks), Says({"answer": "tell"}))
+
+
+# Pairs that only the screen tells apart.
+
+
+class Twice(Pretended):
+    """It also writes a file under another name. Everything that is done changes what something looks like, and so do both halves of a pair."""
+
+    busy = contextlib.nullcontext()
+
+    def put(self, name, content):
+        return name
+
+    def after(self, path, steps):
+        return {f"portions {n}": json.dumps(step, sort_keys=True) for n, step in enumerate(steps)}
+
+    def seen(self, path, changes):
+        return [1_000 for _ in changes]
+
+    def apart(self, one, other, at):
+        return 40
+
+
+def pair(p, kind, out):
+    """The first one of this kind that comes about."""
+    for n in range(300):
+        with contextlib.suppress(make.Bad):
+            case = getattr(either.Maker(p), kind.replace(" ", "_"))()
+            return case, *either.halves_of(p, case, out, f"{p.known['lang']}-{n}")
+    raise AssertionError(f"no {kind}")
+
+
+@pytest.mark.parametrize("kind", either.KINDS)
+def test_two_halves_have_one_spot_that_is_different_and_something_else_is_right_in_each(person, kind, tmp_path):
+    p = picker(person, office=Twice(), window=Twice())
+    case, (a, b), mine = pair(p, kind, tmp_path)
+    assert (a["pair"], b["pair"], a["same_request"], b["same_request"]) == (b["id"], a["id"], None, a["id"]) and a["recording"] == b["recording"] == a["id"][:-1]
+    assert a["look"]["here"] != b["look"]["here"] and all(a["look"][k] == b["look"][k] for k in ("decides", "kind", "by", "differs")) and (a["look"]["differs"] is None) == (a["app"] in ("files", "settings"))
+    assert {k: v for k, v in a["start"].items() if k != "settings"} == {k: v for k, v in b["start"].items() if k != "settings"} and a["goal"] != b["goal"]
+    assert [a["nothing"], b["nothing"]].count(True) == (case.decides == "whether") and all(t["nothing"] == (not t["changes"]) for t in (a, b))
+    assert case.decides != "where" or (a["functions"] == b["functions"]) == (kind != "which switch") and [c["value"] for c in a["changes"]] == [c["value"] for c in b["changes"]] and a["changes"][0]["place"] != b["changes"][0]["place"]
+    for half, own in zip(case.halves, mine):
+        known = json.loads((own.folder / "files.json").read_text(encoding="utf-8"))["files"]
+        there = {str(f.relative_to(own.folder / "home")): f.stat().st_ino for f in (own.folder / "home").rglob("*") if f.is_file()}
+        same = {path: f.stat().st_ino for f in (person / "home").rglob("*") if f.is_file() for path in [str(f.relative_to(person / "home"))]}
+        assert there == {half.names.get(path, path): there[path] if path == case.path else node for path, node in same.items()} and {*known} <= {*there}
+        assert not case.path or there[case.path] != same[case.path]
+
+
+def test_a_look_is_taken_away_with_the_button_that_gives_it():
+    at = {"sheet": "Orders", "rows": [3, 3]}
+    away = make.FUNCTIONS["scalc", "no Bold"].steps(at, None)
+    assert away[0]["args"] == {"Bold": False} and either.clicked(away) == make.FUNCTIONS["scalc", "Bold"].steps(at, None) and either.clicked([{"at": at, "name": "value", "args": {"value": 0}}])[0]["args"] == {"value": 0}
+
+
+def test_whoever_asks_says_on_what_it_depends_and_not_what_only_the_screen_shows(person, tmp_path):
+    p = picker(person, office=Twice(), window=Twice())
+    zh = p.known["lang"] == "zh"
+    limit, again = pair(p, "limit", tmp_path / "limit")[0], pair(p, "number again", tmp_path / "again")[0]
+    assert "on what it depends" in either.tells(limit, "把那一格标红" if zh else "make that cell red") and not either.tells(limit, "超过五十就把那一格标红" if zh else "make that cell red if it is over fifty")
+    value = again.halves[0].changes[0]["value"]["value"]
+    assert "leaves to the computer" in either.tells(again, f"把它改成{value}" if zh else f"put {value} there") and not either.tells(again, "改成一样的数" if zh else "put the same number there")
+
+
+def test_a_request_has_to_be_right_in_both_halves(person, tmp_path):
+    p = picker(person, office=Twice(), window=Twice())
+    for n in range(30):
+        case, tasks, mine = pair(p, "limit", tmp_path / str(n))
+        if case.decides == "what" and all(c["function"].startswith("FormatCellDialog") for t in tasks for c in t["changes"]):
+            break
+    zh = p.known["lang"] == "zh"
+
+    def heard(task, **other):
+        [c] = task["changes"]
+        file = p.known["files"][case.path]
+        return {"sounds": "vague", "now": "it is so", "changes": [{"change": make.called(c["function"]), "file": case.path, "tab": c["place"]["at"][0]["sheet"], "where": [*make.named(file, c["place"])[1]][0], "value": c["value"], "source": ""} | other]}
+
+    said, a, b = "如果超过了就标红，没超过就标绿" if zh else "make it red if it is over the limit and green otherwise", *tasks
+    writer, reader = Says({"request": said}, {"request": said}), Says(heard(a), heard(a), heard(a), heard(b))
+    assert either.say(case, tasks, mine, writer, reader, random.Random(1)) == {"request": said, "tries": 2} and len(reader.asked) == 4 and "Earlier tries were no good" in writer.asked[1]
 
 
 def test_new_words_belong_to_the_file_and_a_result_means_something(person):
