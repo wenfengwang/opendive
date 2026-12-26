@@ -7,7 +7,7 @@ import json
 import random
 from collections.abc import Iterator, Mapping, Sequence
 from functools import cache
-from itertools import batched, pairwise
+from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
@@ -43,7 +43,7 @@ def cut(sound: np.ndarray, words: Sequence[Mapping[str, Any]]) -> np.ndarray:
         if pause > PAUSE:
             edges += [one["end"] + pause * SHORTER / 2, other["t"] - pause * SHORTER / 2]
     edges.append(words[-1]["end"] + AFTER)
-    pieces, n = [sound[round(start * RATE) : round(end * RATE)].copy() for start, end in batched(edges, 2)], round(FADE * RATE)
+    pieces, n = [sound[round(start * RATE) : round(end * RATE)].copy() for start, end in zip(edges[::2], edges[1::2])], round(FADE * RATE)
     for piece in pieces:
         piece[:n] *= np.linspace(0, 1, n)
         piece[-n:] *= np.linspace(1, 0, n)
