@@ -43,6 +43,8 @@ CURSOR_WIDTH = 4
 MOST, MOST_NEAR, NEAR = 0.05, 0.25, (40, 16)
 # To leave out a move takes a screen that is nearly the same as after it, and so does it to go on after a wrong menu.
 MOST_AHEAD, MOST_LEFT_OUT = 0.01, 3
+# Something may light up or a hint may show after a step that brings nothing. Nobody can know at once that this was all, so it takes this many units until the next step.
+MOST_DEAD, DEAD_WAITS = 0.01, (1, 5)
 # An application may take this many units to open.
 PATIENCE = 20
 # These have an effect that the screen does not show, or only much later, and so have the entries of a menu that do the same.
@@ -63,7 +65,8 @@ WRONG_MENUS = tomllib.loads((Path(__file__).parent / "wrong_menus.toml").read_te
 @dataclass(frozen=True)
 class Move:
     """`screen` is what was there before the action. The second action of a step has none. `unseen` is whether its effect may not show,
-    `menu` is the menu that it opens, and `wrong` is whether that is only a look, because the function isn't there."""
+    `menu` is the menu that it opens, and `wrong` is whether that is only a look, because the function isn't there.
+    `dead` says why the action brings nothing, if that is what it is there for, and `helps` what does in the end (dead.py)."""
 
     action: Action
     screen: np.ndarray | None
@@ -71,6 +74,8 @@ class Move:
     unseen: bool = False
     menu: str = ""
     wrong: bool = False
+    dead: str = ""
+    helps: str = ""
 
 
 def moves(folder: Path, request: str, app: str) -> list[Move]:
@@ -222,12 +227,27 @@ class Again(Program):
         self.changed = math.inf
 
     def summary(self) -> dict[str, Any]:
+        dead = [number for number, step in enumerate(self.done) if step.move.dead]
         if self.done and self.done[-1].move.action == FINISH:
             late = [number for number, step in enumerate(self.done[:-1]) if step.at > self.changed]
             wrong = {number for number, step in enumerate(self.done) if step.move.wrong}
-            for unit in (unit for number in {*in_vain(self.done), *late, *wrong} - {number + 1 for number in wrong} for unit in self.done[number].units):
+            for unit in (unit for number in {*in_vain(self.done), *late, *wrong} - {number + 1 for number in wrong} | {*dead} for unit in self.done[number].units):
                 self.notes[unit] = self.notes.get(unit, {}) | {"detour": True}
-        return {"compared": self.compared, "astray": [step.move.menu for step in self.done if step.move.wrong]}
+            for step, following in ((self.done[number], self.done[number + 1]) for number in dead):
+                self.notes |= {unit: {"learn": False} for unit in range(step.units[-1] + 1, following.units[0])}
+        first = self.done[dead[0]].move if dead else None
+        changed = [round(float(differ(*self.done[number:number + 2]).mean()), 5) for number in dead if number + 1 < len(self.done)]
+        return {"compared": self.compared, "astray": [step.move.menu for step in self.done if step.move.wrong],
+                **({"dead": {"why": first.dead, "times": len(dead), "helps": first.helps, "changed": changed}} if first else {})}
+
+    def went(self, action: Action) -> None:
+        super().went(action)
+        if self.done and self.done[-1].move.dead:
+            self.waits = self.rng.randint(*DEAD_WAITS)
+
+    def alive(self) -> bool:
+        """Whether the last step should have brought nothing, but something has happened."""
+        return bool(self.done) and bool(self.done[-1].move.dead) and changes(self.done[-1].screen, self.screen).mean() > MOST_DEAD
 
     def back(self) -> bool:
         """Whether the screen is as it was, if the last step has closed a wrong menu. What the pointer was on before is no longer lit up, and a toolbar may only now show where the cursor is.
@@ -267,9 +287,11 @@ class Again(Program):
     def next(self) -> Reply:
         if not self.still():
             return Reply()
-        if self.waits and not isinstance(self.done[-1].move.action, Hover) and not wide(changes(self.shown, self.screen) & ~self.blinking):
+        if self.waits and not isinstance(self.done[-1].move.action, Hover) and (self.done[-1].move.dead or not wide(changes(self.shown, self.screen) & ~self.blinking)):
             self.waits -= 1
             return Reply()
+        if self.alive():
+            return Reply(action=STUCK)
         if not self.left:
             left_out = self.ahead() if self.back() else None
             if left_out is None:

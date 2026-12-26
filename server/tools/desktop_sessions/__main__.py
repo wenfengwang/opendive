@@ -18,6 +18,8 @@ AFTER, LONG_AFTER = (3, 6), (11, 13)
 MOST_USELESS = 2
 # How many wrong menus are opened first, and how often.
 WRONG_LOOKS = {1: 4, 2: 4, 3: 2}
+# How many times in a row the same step brings nothing, and how often.
+DEAD_TIMES = {1: 5, 2: 3, 3: 2}
 APART_SECONDS = 1.7
 model = None
 
@@ -52,6 +54,7 @@ def attempt(name: str, made: dict[str, Any] | None, earlier: Path | None, args: 
     from sd_server import eventlog
 
     from . import real
+    from .dead import dead
     from .made import from_elsewhere, harm, late, made_task, misplaced, routes, worded
     from .practice import Practice
     from .program import Program
@@ -70,6 +73,9 @@ def attempt(name: str, made: dict[str, Any] | None, earlier: Path | None, args: 
             todo, rng = real.moves(earlier, made["request"], made["app"]), random.Random(f"astray/{args.round}/{name}")
             if rng.random() < args.astray:
                 todo = real.astray(todo, made, rng.choices([*WRONG_LOOKS], WRONG_LOOKS.values())[0], rng)
+            rng = random.Random(f"dead/{args.round}/{name}")
+            if rng.random() < args.dead:
+                todo = dead(todo, made, rng.choices([*DEAD_TIMES], DEAD_TIMES.values())[0], rng)
             row = real.record(made, args.worlds, folder, load(args.clips, [made["request"]])[made["request"]], codec(args.tokenizer), args.round,
                               worker=partial(real.Again, moves=todo), agent=source["name"], after=options["after"])
             row |= {"round": args.round, "clips": [clip_id(made["request"])], "sources": [source]}
@@ -217,6 +223,7 @@ def main() -> None:
     p.add_argument("--kinds", nargs="+", default=["missed", "ignored"], choices=["missed", "ignored", "wrong", "alike"], help="what can go wrong: the click lands beside its target, never reaches the application, hits another element without doing any harm, or opens something that looks alike, such as the same meeting on another day")
     p.add_argument("--at", default=".+", help="only a click on an element whose whole name matches this can go wrong, such as 'calendar\\..+'")
     p.add_argument("--astray", type=float, default=0.0, help="share of the runs of --again in LibreOffice that look into one to three wrong menus before the right one, if the teacher used a menu")
+    p.add_argument("--dead", type=float, default=0.0, help="share of the runs of --again in real software in which a step brings nothing, one to three times in a row, before another one that works, if there is a place for it")
     p.add_argument("--round", type=int, default=1, help="how many times these tasks have been recorded, this time included. From the second time on, they start on another screen, and all that is left to chance is different")
     p.set_defaults(do=record_all)
 
