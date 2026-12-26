@@ -147,12 +147,12 @@ def test_steps_are_said_with_the_places_shown(tmp_path):
     asked = []
 
     def ask(images, text, shape, **more):
-        asked.append((images, text, shape["properties"]["steps"]["minItems"]))
-        return {"steps": ["click the title", "click Save"]}
+        asked.append((images, text, shape["required"]))
+        return {"Step 1": "click the title", "Step 5": "click Save"}
 
     assert said(ask, tmp_path, task) == ["click the title", 'type "Sales"', "scroll down", "click Save"]
-    (images, text, count), = asked
-    assert (len(images), count) == (2, 2) and "Step 1: click\nStep 2: type \"Sales\"" in text
+    (images, text, labels), = asked
+    assert (len(images), labels) == (2, ["Step 1", "Step 5"]) and "Step 1: click\nStep 2: type \"Sales\"" in text
     assert said(lambda *asked, **more: {}, tmp_path, task) is None
     assert said(ask, tmp_path, recorded(tmp_path, "b", "Click", ["click"] * 71 + ["finish"])) is None
 
@@ -166,7 +166,7 @@ def test_a_drag_that_only_selects_something_says_so(tmp_path, did, line):
         if "did" in shape["properties"]:
             asked.append(len(images))
             return {"after": "", "did": did}
-        return {"steps": ["drag the title to the right", "click the bold button"]}
+        return {"Step 1": "drag the title to the right", "Step 2": "click the bold button"}
 
     assert said(ask, tmp_path, task) == [line, "click the bold button"]
     assert asked == [2]
@@ -194,7 +194,7 @@ def test_every_task_gets_a_request_or_a_reason_once(tmp_path, monkeypatch):
     chosen.write_text("".join(json.dumps(row) + "\n" for row in rows))
 
     def model(images, text, shape, **more):
-        return {"steps": ["click the bold button"]} if "steps" in shape["properties"] else writer(ZH)(images, text, shape)
+        return {"Step 1": "click the bold button"} if "Step 1" in shape["properties"] else writer(ZH)(images, text, shape)
 
     counts = {"en": 1, "zh": 1, "personal details": 1, "refused by the program": 1}
     assert write(tmp_path, tmp_path, chosen, out, model, reader(), 2) == counts

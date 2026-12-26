@@ -8,7 +8,7 @@ import zipfile
 import pytest
 from PIL import Image
 
-from public_data import boxes, counts, entered, overlap, recorder, remote, rules, sample, scaled, score, scrolled, tasks
+from public_data import boxes, counts, entered, osworld_shown, overlap, recorder, remote, rules, sample, scaled, score, scrolled, tasks
 from public_data.actions import Unreadable, joined, key_name, label, read_actions
 
 
@@ -241,6 +241,22 @@ def test_mistakes_that_are_corrected_next_are_not_learned(tmp_path, monkeypatch)
     for name in ("scrolled", "recorder", "entered"):
         (tmp_path / f"{name}.jsonl").touch()
     assert [reasons for _, reasons in rules.kept("agentnet", tmp_path)] == [["text with a mistake that is corrected next", None, None]]
+
+
+def test_the_words_that_the_model_copies_say_whether_osworld_is_on_a_screen(tmp_path, monkeypatch):
+    answers = {"a0": ("", "no"), "a1": ("xlang-ai/Spider2", "yes"), "b0": ('"evaluator": {', "yes"), "b1": ("OS World - Files", "yes")}
+    (tmp_path / "screens").mkdir()
+    for number, name in enumerate(answers):
+        Image.new("RGB", (1920, 1080), (number, 0, 0)).save(tmp_path / "screens" / f"{name}.webp", lossless=True)
+    made = [recorded(name, [step(click(), image=f"{name}{number}.png") for number in range(2)]) for name in "abc"]
+    monkeypatch.setattr(osworld_shown, "load", lambda root: iter(made))
+    monkeypatch.setattr(osworld_shown.open_model, "ask", lambda url, images, *_, **__: [dict(zip(("words", "found"), [*answers.values()][images[0].getpixel((9, 9))[0]]))])
+    (tmp_path / "chosen.jsonl").write_text('{"id": "a"}\n{"id": "b"}\n')
+    for _ in range(2):
+        osworld_shown.write(tmp_path, tmp_path, [tmp_path / "chosen.jsonl"], "", 0, 2)
+    found = osworld_shown.read(tmp_path)
+    assert found == {"a0": "", "a1": "", "b0": '"evaluator": {', "b1": "OS World - Files"} and len((tmp_path / "osworld_shown.jsonl").read_text().splitlines()) == 4
+    assert [osworld_shown.clear(task, found) for task in made] == [True, False, False]
 
 
 def test_steps_next_to_the_window_of_the_recorder_are_not_learned(tmp_path, monkeypatch):

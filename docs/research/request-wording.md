@@ -31,7 +31,7 @@ People wrote a goal for every recorded task of AgentNet. Many goals read like a 
 
 1. **Goals that can be spoken stay as they are**, if the request is to be in English. The other goals are worded by Qwen3.6-35B-A3B. It sees the goal, what was typed, and up to four screens.
 2. **A program checks the wording.** The model has three tries. Numbers, dates, texts in quotation marks and names of the goal have to be there, and no other names. Details of private people, long texts to type, and strings that have to be spelled out are refused. So are goals that the writer itself calls unclear.
-3. **The same model says in words what was done at each step.** It sees a close-up of every place that was clicked, and the last screen.
+3. **The same model says in words what was done at each step.** It sees a close-up of every place that was clicked, and the last screen. Each answer carries the number of its step ([why](#steps-that-were-described-wrongly)).
 4. **A second model, Gemma 4 12B, compares goal, steps and request part by part.** What is missing, different or added? What was done or typed that nobody could know from the request? It isn't told who wrote the request.
 5. **It then translates a Mandarin request back into English without seeing the goal**, and only then compares the two. When it saw both at once, it overlooked wrong names for functions. A program also lists the words of the goal that are gone, and the model says for each whether something is lost.
 6. **Both models look at every objection once more, alone.** It only falls if both call it unfounded. If the objection is about a name, and the name really isn't in the request, it never falls.
@@ -69,6 +69,21 @@ The one in 44 had lost "full screen". The program now looks for these words, and
 
 With these steps corrected, Gemma read 156 requests again. Its objections fell from 56 to 10 of the 56 with a selection, and from 64 to 7 of the 100 with a deleted text. That brought back 44 worded tasks and 16 goals that are said as they are.
 
+## Steps that were described wrongly
+
+**The numbers above were made with descriptions of which many belonged to another step.** The model saw the list of all steps, but was only asked about those with the mouse, and answered with a plain list. It often wrote an entry for a typed text or a pointer move as well. Then every later entry was one step off, and the last ones were lost.
+
+We described the steps of 551 tasks in mail programs, media players, image editors and code editors on Ubuntu again, with the number of the step in every answer. A program counted the texts that can't belong to their step, such as "type 100" for a drag. It doesn't see a text that fits the kind of action but names the wrong thing, so the real shares are higher.
+
+| | Plain list | With the number of the step |
+| --- | ---: | ---: |
+| Steps with the mouse whose text can't be right | 881 of 4,958 (18%) | 147 of 7,039 (2%) |
+| Tasks with such a text | 270 of 406 (67%) | 62 of 551 (11%) |
+
+The plain list could only be compared in 406 tasks, because in the others the number of texts didn't match the number of steps.
+
+So some of the goals in the table at the top were probably left out for something the recording doesn't do, and some objections were missed. `steps_said` now asks for the numbers. The requests of the older training lists were compared with new descriptions: 1,016 of 2,961 don't fit what was done. From the fourth training list on, nothing that was done for these is learned.
+
 ## What did not work
 
 - **Asking for what the goal leaves out.** 433 goals were worded so that they also ask for what was done and not said. 32 passed every check, but the close-ups are not good enough to say what was done: a selection became "move K to the right of B", and a shortcut became "type AltT".
@@ -89,6 +104,7 @@ Run everything from `server/tools`, after the steps in [How to redo it](public-d
 python -m public_data goals $DATA/agentnet goals.jsonl --count 5000
 python -m public_data personal goals.jsonl chosen.jsonl --url $WRITER
 python -m public_data screens $DATA/agentnet $OUT chosen.jsonl --test-screens $SCREENSPOT
+python -m public_data osworld $DATA/agentnet $OUT chosen.jsonl --url $WRITER
 python -m public_data wording $DATA/agentnet $OUT chosen.jsonl requests.jsonl --url $WRITER --reader $READER
 python -m voices.casual requests.jsonl marked.jsonl
 python -m voices.speak marked.jsonl speech

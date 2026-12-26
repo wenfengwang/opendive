@@ -29,6 +29,7 @@ CONDITIONS = {
 OSWORLD, OFFICE, UNSEEN = "OSWorld", "LibreOffice", "Programs that no training has shown"
 NOBODY, POPUPS, TURNS = "Nobody speaks", "Nobody speaks, and something new comes up", "The user changes their mind"
 IN_TURN = "The user asks for one thing after another"
+LEFT_OPEN = "Something is left open, or can't be done"
 
 RULES = """Operate the desktop to complete the user request. The image shows the current screen. Use the visible result of previous actions. Return exactly ONE action, the next one, on one line, no explanation:
 {"CLICK":[x,y]}  (left click; integer coordinates 0..1000 over the entire image, top left 0,0)

@@ -7,15 +7,16 @@ import re
 import time
 from bisect import bisect_left
 from collections.abc import Callable, Iterable, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from functools import partial
 from itertools import accumulate, pairwise
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
-from closed_loop.tasks import Action, Obs, Task
+from closed_loop.tasks import Action, MoveTo, Obs, Scroll, Task
 from desktops.episode import said
+from task_maker.asks import MOST_NAMED
 from task_maker.make import FIRST_CONVERSATION, Picker
 from task_maker.operations import OPERATIONS
 from sd_server.eventlog import Episode
@@ -29,7 +30,7 @@ Row = dict[str, Any]
 NEAR = 0.45
 SIZES = (2, 2, 3)
 # Lines after which what was asked before is still wanted, and lines that take some of it back.
-ADDING, TAKING_BACK = ("add", "ask"), ("drop", "switch", "cancel")
+ADDING, TAKING_BACK = ("add", "ask", "answer"), ("drop", "switch", "cancel")
 # Operations that begin with a search for a product.
 SEARCHING = "cart", "product_open"
 # Words that call something off or put something else in its place, politeness that only looks like that, and words that say nothing by themselves.
@@ -64,6 +65,39 @@ class Talk(Task):
 
     def cues(self) -> tuple[tuple[str, Callable[[Obs], bool]], ...]:
         return tuple((line.text, partial(due, number)) for number, line in enumerate(self.more, 1))
+
+
+@dataclass(frozen=True)
+class Open(Task):
+    """A request that leaves something open. `ways` has one task for each thing that could be meant, and with `named` the question names them all.
+    `seen` has the numbers of those whose thing has been in view."""
+
+    ways: tuple[Task, ...] = ()
+    named: bool = True
+    seen: set[int] = field(default_factory=set)
+
+    def fork(self, obs: Obs) -> bool:
+        """Whether what is meant makes a difference from here on, and everything that the question names has been in view."""
+        return all(way.next_actions(obs) for way in self.ways) and not self.next_actions(obs)
+
+
+def lead(steps: Sequence[list[Action]], named: bool, seen: set[int]) -> list[Action]:
+    """What is right whatever is meant, or else what brings into view something that the question is going to name and that has not been there yet."""
+    first, *others = steps
+    if common := [action for action in first if all(action in each for each in others)]:
+        return common
+    hidden = {number for number, each in enumerate(steps) if each and all(isinstance(action, Scroll | MoveTo) for action in each)}
+    seen.update({number for number, each in enumerate(steps) if each} - hidden)
+    return steps[min(hidden - seen)] if named and hidden - seen else []
+
+
+def open_task(row: Row, worlds: Path) -> Open:
+    """The task until the answer. It is never done, and its next steps are those that are right whatever the answer is."""
+    w = world(worlds / row["contents"])[0]
+    changes = [[*row["changes"], each] for each in (row["lines"][0]["changes"][-1], *row["asks"]["others"])]
+    ways = tuple(build(row | {"changes": each, "goal": merged(w, each)}, worlds) for each in changes)
+    named, seen = 0 < len(row["asks"]["apart"]) <= MOST_NAMED, set()
+    return Open(row["id"], ways[0].spec, row["lang"], "made", row["request"], ways[0].app, lambda obs: False, lambda obs: lead([way.next_actions(obs) for way in ways], named, seen), ways=ways, named=named, seen=seen)
 
 
 def pieces(word: str) -> list[str]:
@@ -157,7 +191,7 @@ def wanted(row: Row, worlds: Path) -> list[Row]:
 
 def made_task(row: Row, worlds: Path, any_route: bool) -> Task:
     """With `any_route`, the next steps on all routes are given, the one of the task first."""
-    first, *others = parts = tuple(one_part(each, worlds, any_route) for each in wanted(row, worlds))
+    first, *others = parts = tuple(open_task(row, worlds) if "asks" in each and "said" not in each else one_part(each, worlds, any_route) for each in wanted(row, worlds))
     if "about" in row:
         return about(first, row)
     if not others:

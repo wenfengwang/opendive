@@ -202,21 +202,21 @@ def test_what_others_in_the_room_say_is_not_a_request(folder, codec):
 
 @pytest.fixture
 def written(folder, codec, monkeypatch):
-    """Writes the session of these requests, with a clip for each part in `noises`, and returns it and the counts."""
+    """Writes the session of these requests, with a clip for each part in `noises`, and returns it and the counts. `osworld` says what shows OSWorld on a screen."""
     out, found, (clip, sound) = folder
 
-    def make(rows, noises):
+    def make(rows, noises, osworld=None):
         task = {**recorded("a.png", "b.png", "c.png", "d.png"), "id": "t"}
         monkeypatch.setattr(talks.rules, "kept", lambda name, root: [(task, [None] * 3)])
         talks.save_rows(out / "screens.jsonl", found.values())
+        talks.save_rows(out / "osworld_shown.jsonl", [{"image": name.removesuffix(".png"), "words": (osworld or {}).get(name, "")} for name in found])
         talks.save_rows(out / "asked.jsonl", rows)
         (out / "speech/clips").mkdir(parents=True)
         talks.save_rows(out / "speech/clips.jsonl", [{**clip, "id": f"t-{part}", "noise": noise} for part, noise in noises.items()])
         for part in noises:
             (out / f"speech/clips/t-{part}.wav").write_bytes(sound.read_bytes())
         counts = talks.write(out, out, out / "asked.jsonl", [out / "speech"], "list", "train", codec, 1, [], 0)
-        session, = read(out / "list.jsonl")
-        return session, counts
+        return next(read(out / "list.jsonl"), None), counts
 
     return make
 
@@ -225,6 +225,10 @@ def test_a_clip_with_a_noise_is_not_used(written):
     session, counts = written([asked(0, 0, 1), asked(1, 1, 2)], {0: "a fan", 1: None})
     assert counts["clips left out: a noise that stops with the clip"] == 1 and counts["sessions"] == 1
     assert len(session.info["requests"]) == 1 and [unit.screen for unit in session.units if unit.info.get("by hand")] == ["screens/b.webp"]
+
+
+def test_a_recording_with_osworld_on_a_screen_is_not_used(written):
+    assert written([asked(0, 0, 1)], {0: None}, {"b.png": "OSWorld"}) == (None, {"left out: OSWorld is on a screen, or nobody has looked for it": 1})
 
 
 def test_nobody_begins_with_a_request_that_leans_on_an_earlier_one(written):

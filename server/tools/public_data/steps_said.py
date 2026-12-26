@@ -15,7 +15,9 @@ ASK = """Someone did something on {computer}. You see every step they took, in o
 
 Say for each of the {count} steps with the mouse what was clicked or dragged, in at most 12 words. Copy the name that is written on the thing exactly, for example: click "End meeting for all", tick "Allow multiple answers", choose "Georgia" as the font, drag the picture to the right of the title. If there is nothing to read, say plainly what is there, for example: click the bold button, click into cell B7, click an empty part of the page. Don't guess and don't say why.
 
-Answer in JSON: "steps" has the {count} entries in order.
+Steps without a close-up, like typing or scrolling, are only listed so that you can follow. Say nothing about them.
+
+Answer in JSON with one entry for each close-up, under the number of its step: {labels}.
 
 {steps}"""
 
@@ -44,18 +46,19 @@ def said(ask: Ask, folder: Path, task: dict) -> list[str] | None:
     if len(mouse) > MOST:
         return None
     if mouse:
-        tiles = [close_up(opened(folder, steps[index][0]), steps[index][1], f"Step {index + 1}") for index in mouse]
+        labels = [f"Step {index + 1}" for index in mouse]
+        tiles = [close_up(opened(folder, steps[index][0]), steps[index][1], label) for index, label in zip(mouse, labels)]
         listed = "\n".join(f"Step {number}: {line}" for number, line in enumerate(lines, 1))
-        question = ASK.format(computer=COMPUTER[task["system"]], count=len(mouse), steps=listed)
+        question = ASK.format(computer=COMPUTER[task["system"]], count=len(mouse), labels=", ".join(labels), steps=listed)
         last = opened(folder, task["steps"][-1]["image"])
         last.thumbnail((LAST, LAST))
-        entries = {"type": "array", "minItems": len(mouse), "maxItems": len(mouse), "items": text(140)}
-        found = ask([*sheets(tiles), last], question, thing(steps=entries), tokens=60 * len(mouse) + 100).get("steps", [])
-        if len(found) != len(mouse):
+        # A plain list makes the model write entries for the other steps, too, and then every later entry belongs to another step.
+        found = ask([*sheets(tiles), last], question, thing(**dict.fromkeys(labels, text(140))), tokens=60 * len(mouse) + 100)
+        if any(label not in found for label in labels):
             return None
-        for index, line in zip(mouse, found):
+        for index, label in zip(mouse, labels):
             selects = steps[index][1]["kind"] == "drag" and dragged(ask, folder, task, index) == "selected"
-            lines[index] = line + " (only selects it, nothing moves)" * selects
+            lines[index] = found[label] + " (only selects it, nothing moves)" * selects
     slips = mistyped([action for _, action in steps])
     lines = [line for index, line in enumerate(lines) if index not in slips]
     return [line for index, line in enumerate(lines) if index == 0 or line != lines[index - 1]]
