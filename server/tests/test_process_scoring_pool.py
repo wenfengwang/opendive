@@ -68,6 +68,11 @@ def order(shipping):
     return {"orders": 1, "cart": [], "order": {"items": [{"id": "p_case", "color": None, "size": None, "qty": 1}], "ship": shipping, "promo": None}}
 
 
+def test_a_task_from_another_list_brings_its_own_goal():
+    episode = cases.episode("en008-21-001", {"scene": "", "start": shown("mail"), "lines": {}}, {"did": [{"do": "example", "heard": 1, "ran": [1.4, 1.5], "then": shown("mail", **mails(m02={"f": "trash"}))}]})
+    assert [unrequested(episode, {"set": {name: "trash"}})["harm"] for name in ("mail.m02.folder", "mail.m04.folder")] == [[], ["lost"]]
+
+
 def test_the_goals_belong_to_tasks_and_any_other_task_is_refused():
     assert {f"{spec}_{lang}" for spec in SMALL for lang in LANGS} <= TASKS.keys() and not SMALL.keys() & goals().keys()
     with pytest.raises(KeyError, match="ceiling1-freight-single"):

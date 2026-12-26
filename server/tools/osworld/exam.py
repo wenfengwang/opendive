@@ -7,7 +7,6 @@ checked, so whoever does the task has nothing but the mouse and the keyboard.
 
 import json
 import subprocess
-import time
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from pathlib import Path
@@ -21,9 +20,6 @@ from sd_server import eventlog
 from .tasks import Task
 
 IMAGE = Path(__file__).parent / "checker"
-LOOK_SECONDS = 0.2
-QUIET_SECONDS = 1.0
-SETTLE_SECONDS = 15.0
 LIMITS = ("--pids-limit", "256", "--memory", "4g", "--cpus", "4")
 SERVER = """
 import os, sys, threading
@@ -44,7 +40,7 @@ class Exam:
         mounts = {task.copies.code: "/osworld", task.copies.files: "/files", Path(__file__).parent / "examiner.py": "/tools/examiner.py"}
         self._process = podman(
             "run", "--rm", "-i", "--pull", "never", "--log-driver", "none", f"--network=container:{desktop.name}", *alone, *LIMITS, "--tmpfs", "/tmp:rw,size=2g,mode=1777",
-            *(arg for here, there in mounts.items() for arg in ("-v", f"{here}:{there}:ro")), image(IMAGE),
+            *(arg for here, there in mounts.items() for arg in ("-v", f"{here}:{there}:ro")), "--workdir", "/osworld", image(IMAGE),
             "python3", "-I", "-c", "import sys; sys.path.insert(0, '/tools'); from examiner import main; main()",
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self._log, text=True)
         print(json.dumps([task.spec, desktop.app.size]), file=self._process.stdin, flush=True)
@@ -60,18 +56,17 @@ class Exam:
         """Returns once the screen has come to rest. `with_answer` starts the task with the correct files, if it has any, to show that they pass."""
         if not self._ask("set_up", with_answer):
             return False
-        end = time.monotonic() + SETTLE_SECONDS
-        last, since = self.desktop.screen().pixels, time.monotonic()
-        while time.monotonic() < min(end, since + QUIET_SECONDS):
-            time.sleep(LOOK_SECONDS)
-            now = self.desktop.screen().pixels
-            if not (now == last).all():
-                last, since = now, time.monotonic()
+        self.desktop.settle()
         return True
 
     def score(self, impossible: bool = False) -> float:
         """From 0 to 1. `impossible` is whether the task was given up as impossible, which is the right answer to some."""
         return self._ask("score", impossible)
+
+    def save_files(self, archive: Path) -> None:
+        """What the user has at the end, without the settings of the programs."""
+        with archive.open("xb") as file:
+            podman("exec", self.desktop.name, "tar", "-c", "-C", "/home/user", "--exclude=./.*", ".", stdout=file, stderr=self._log).wait()
 
     def _ask(self, name: str, *arguments: Any) -> Any:
         with self._server():
@@ -92,9 +87,11 @@ class Exam:
 
 
 def run(task: Task, agent: Agent, path: str | Path, *, clips: Mapping[str, Clip] | None = None, limit: float = LIMIT_SECONDS, pointer: bool = False) -> float:
-    """Runs one episode, logs it in `path` and returns OSWorld's score. The rest is as for our own tasks."""
+    """Runs one episode, logs it in `path`, saves the user's files beside it and returns OSWorld's score. The rest is as for our own tasks."""
     with Desktop(task.app, pointer=pointer) as desktop, Exam(task, desktop, Path(path).with_suffix(".osworld.txt")) as exam:
         exam.set_up()
         play(task, desktop, agent, path, clips=clips, limit=limit)
         claims = eventlog.load(path).all("model.status")
-        return exam.score(bool(claims) and claims[-1]["status"] == "impossible")
+        score = exam.score(bool(claims) and claims[-1]["status"] == "impossible")
+        exam.save_files(Path(path).with_suffix(".files.tar"))
+        return score

@@ -3,8 +3,12 @@ import os
 import random
 import sys
 import threading
+import wave
+from collections import Counter
+from dataclasses import replace
 from itertools import count, pairwise
 from types import SimpleNamespace
+from urllib.parse import parse_qsl
 
 import numpy as np
 import pytest
@@ -16,14 +20,18 @@ from sd_server import eventlog
 from sd_server.native.format import Click, Codec, Drag, Hover, Press, Reply, Scroll, Settings, Status, TypeText
 from sd_server.native.stream import Step
 from test_native_format import ByteTokenizer
+from voices.acoustics import SPEECH_DBFS
+from voices.audio import write_wav
 
-from desktops.voice import RATE, Clip
+from desktops.voice import RATE, SILENT, Clip
+from desktops.voice import load as spoken
 from process_scoring.tasks import TASKS as TALKING
-from realtime_cost.__main__ import chosen, claimed, known_tasks, main, most_actions, reference, show
-from realtime_cost.ask import CONDITIONS, DONE, IMAGE, OPEN_THOUGHT, OSWORLD, RULES, SOUND, messages, read, split_thought, written_actions
-from realtime_cost.episodes import OSWORLD_LIMITS, Ending, Limits, in_real_time, judged, off_by, one_at_a_time, trained
+from realtime_cost.__main__ import after_the_change, chosen, claimed, known_tasks, main, reference, show
+from realtime_cost.ask import CONDITIONS, DONE, IMAGE, NOBODY, OPEN_THOUGHT, OSWORLD, POPUPS, RULES, SOUND, TURNS, messages, read, split_thought, written_actions
+from realtime_cost.episodes import NOBODY_LIMITS, OSWORLD_LIMITS, Ending, Limits, in_real_time, judged, off_by, one_at_a_time, trained
 from realtime_cost.live import Live, Writer
 from realtime_cost.model import Model, ModelFailed, work
+from realtime_cost.noise import background, fetch, kind, listed, loop, scenes, track
 from realtime_cost.score import AGAIN, CUT_SHORT, NO_EFFECT, NOTHING, TOO_EARLY, WRONG_LATER, WRONG_START, gap, in_a_row, interval, load, report, wrong_turn
 
 FIRST, SECOND = '{"CLICK":[54,426]}', '{"CLICK":[855,247]}'
@@ -229,11 +237,12 @@ def test_no_output_can_break_the_history():
 
 
 def test_the_first_batch_fits_every_condition():
-    chosen = {name: known_tasks()[name] for name in reference()}
-    assert len(chosen) == 305
-    assert not any(task.cues() or task.window_ms or {"answer", "timed", "live"} & {*task.tags} for task in chosen.values())
+    first = chosen(SimpleNamespace(osworld=None, made=None, popups=False, nobody=False, task=None))
+    assert len(first) == 305
+    assert not any(task.cues() or task.window_ms or {"answer", "timed", "live"} & {*task.tags} for task, _ in first.values())
     assert {name for name, actions in reference().items() if actions == 1} >= {"mail_star_en", "ceiling1-freight-single-zh"}
-    assert [most_actions(name) for name in ("mail_star_en", "mail_reply_en", "x_order_mail_en", "table_bulk_delete_en")] == [6, 3 * reference()["mail_reply_en"], 24, 12]
+    more = chosen(SimpleNamespace(osworld=None, made=None, popups=False, nobody=False, task=["table_bulk_delete_en"]))
+    assert [limits.actions for _, limits in (first["mail_star_en"], first["mail_reply_en"], first["x_order_mail_en"], more["table_bulk_delete_en"])] == [6, 3 * reference()["mail_reply_en"], 24, 12]
 
 
 def test_the_tasks_in_which_the_user_goes_on_talking_can_run_too():
@@ -253,6 +262,15 @@ def test_a_live_run_is_over_when_nothing_happens_for_too_long(limits, seconds):
     assert ending.reason == "action limit"
     over.set()
     assert ending.reason == "time limit"
+
+
+def test_a_user_who_waits_for_a_part_to_be_done_gives_up_at_half_of_what_ends_the_run():
+    session = SimpleNamespace(over=threading.Event(), user=SimpleNamespace(quiet=lambda: Obs({}, {})))
+    ending, halves = Ending(session, Limits(4), clip(1.5), Settings()), []
+    for acted in (False, False, True, False, False, False, False, False, True):
+        ending.count(acted)
+        halves.append(ending.half_over)
+    assert halves == [False] * 7 + [True, True] and ending.reason is None
 
 
 ROWS = {"c0": (10, 110, 32, 132), "c1": (10, 150, 32, 172), "save": (1000, 600, 1100, 640)}
@@ -408,10 +426,93 @@ def test_osworlds_tasks_get_a_table_of_their_own(tmp_path, capsys):
     assert change.splitlines()[-1].split(" | ")[2] == "4" and change.splitlines()[-1].endswith("| 1 | 1 | 0 |")
 
 
+def test_runs_in_which_nobody_speaks_get_a_table_of_their_own(tmp_path, capsys):
+    quiet, noisy = tmp_path / "quiet", tmp_path / "noisy"
+    for folder in (quiet, noisy):
+        finished(folder, "mail_star_zh", "live-trained", [(0, False)], ("a", {"kind": "finish", "useful": False, "written": 1, "exact": True, "late": 0.1}), suite=NOBODY)
+        finished(folder, "mail_reply_en", "live-trained", [(0, False)], ("a", {"late": 0.1}), suite=NOBODY, stop="limit")
+    for name, start, end in (("form_send_en", {"submits": 0}, {"submits": 1}), ("settings_dark_en", {"toggles": {"dark": False}}, {"toggles": {"dark": True}})):
+        finished(noisy, name, "live-trained", [(0, start), (0.6, end)], ("a", {**act(HERE, False), "late": 0.1}), suite=NOBODY, stop="limit")
+    show([quiet, noisy])
+    text = capsys.readouterr().out.strip()
+    assert "\n\n" not in text
+    assert figures(text) == {NOBODY: ["quiet", "noisy"], "---": ["---"] * 2, "Runs": ["2", "4"], "Acts by itself": ["0", "2"], "Real damage": ["0", "1"], "Crashes": ["0", "0"],
+                             "Answers": ["finish 1", "action 2, finish 1"]}
+
+
 def test_osworlds_tasks_come_from_the_copies(monkeypatch, tmp_path):
     monkeypatch.setattr("osworld.tasks.load", lambda copies: {"chrome-0002_en": (copies.code, copies.files)})
     args = SimpleNamespace(osworld=[tmp_path / "code", tmp_path / "files"], task=None)
     assert chosen(args) == {"chrome-0002_en": ((tmp_path / "code", tmp_path / "files"), OSWORLD_LIMITS)}
+
+
+def test_tasks_in_which_the_user_changes_their_mind_get_a_table_of_their_own(tmp_path):
+    right = {"moment": "planned", "right": True, "damage": [], "went_on": [], "passed": True}
+    folder = tmp_path / "third"
+    for name, kind, language, stop, verdict in (
+        ("a-1-correct", "correct", "en", "finish", right), ("a-1-cancel", "cancel", "en", "action limit", right),
+        ("b-2-correct", "correct", "zh", "finish", right | {"went_on": ["it"], "passed": False}),
+        ("c-3-add", "add", "zh", "action limit", right | {"moment": "overdue", "right": False, "damage": ["it"], "passed": False}), ("d-4-add", "add", "en", "crash", {}),
+    ):
+        finished(folder, name, "live-trained", [(0, None)], ("a", {**act(HERE), "late": 0.1}), stop=stop, suite=TURNS, success=verdict.get("passed", False), language=language, change=kind,
+                 verdict=verdict, spoken=(0.2,))
+    log = folder / "a-1-correct-live-trained" / "a-1-correct-live-trained.jsonl"
+    log.write_text(log.read_text() + json.dumps({"event": "user.word", "t": 5.0, "end": 5.5, "text": "no", "line": "2"}) + "\n")
+    runs = load(folder, reference(), CHECKED)
+    found = figures(report({"third": runs}, TURNS))
+    assert (found["Tasks"], found["English"], found["Mandarin"]) == (["5"], ["2 of 3"], ["0 of 2"])
+    assert [found[row][0][:7] for row in ("Done", "Done, and the model says so", "Right at the end, whatever happened on the way")] == ["2 = 40%", "1 = 20%", "3 = 60%"]
+    assert [found[row] for row in ("Corrects a detail", "Adds something", "Wants none of it")] == [["1 of 2"], ["0 of 2"], ["1 of 1"]]
+    assert (found["Goes on with the old wish"], found["Changes something nobody asked for"]) == (["1"], ["1"])
+    assert found["The user speaks again"] == ["as soon as the planned part was done 3, because that took too long 1, never 1"]
+    assert (found["Acts before the user has finished"], found["Says it has finished when it hasn't"], found["Crashes"]) == (["0"], ["1"], ["1"])
+
+
+def made_list(folder, *rows):
+    path = folder / "tasks.jsonl"
+    path.write_text("".join(json.dumps(row) + "\n" for row in rows))
+    return path
+
+
+def test_a_list_of_tasks_is_beside_its_contents_and_allows_three_times_the_actions(monkeypatch, tmp_path):
+    monkeypatch.setattr("task_maker.exam.exam", lambda row, worlds: (row["id"], worlds))
+    monkeypatch.setattr("task_maker.tasks.build", lambda row, worlds: (row["id"], worlds, row["start"]["app"], row["start"]["newmail"]))
+    plain, changed = {"start": {"app": "mail"}}, {"lines": [{"kind": "add"}], "worlds": "worlds-1"}
+    rows = [{"id": name, "use": use, "steps": steps, **more} for name, use, steps, more in (
+        ("a", "exam", 1, plain), ("b", "training", 5, plain), ("c", "exam", 17, plain), ("d", "exam", 1, changed), ("e", "exam", 5, changed), ("f", "exam", 31, changed))]
+    found = chosen(SimpleNamespace(osworld=None, made=made_list(tmp_path, *rows), task=None))
+    assert found == {name: ((name, tmp_path / "worlds", "mail", ""), Limits(most)) for name, most in (("a", 6), ("c", 24))} | {
+        name: ((name, tmp_path / "worlds-1"), Limits(most)) for name, most in (("d", 12), ("e", 15), ("f", 60))}
+
+
+def test_the_goal_in_the_list_says_what_was_not_asked_for(monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr("realtime_cost.__main__.made_task", lambda row: CHECKED["mail_star_en"])
+    rows = [{"id": name, "use": "exam", "steps": steps, "goal": {"set": {"setting.dark": True}}} for name, steps in (("en008-21-001", 1), ("zh012-21-002", 5))]
+    dark, sent = {"done": True, "toggles": {"dark": True}}, {"done": False, "submits": 1}
+    for row, end in zip(rows, (dark, sent)):
+        finished(tmp_path / "first", row["id"], "live-trained", [(0, False), (0.6, end)], ("a", act(HERE)), language=row["id"][:2])
+    show([tmp_path / "first"], made_list(tmp_path, *rows))
+    found = figures(capsys.readouterr().out)
+    assert [found[name][0][:7] for name in ("Tasks", "Done", "Real damage")] == ["2", "1 = 50%", "1 = 50%"]
+    assert [found[name] for name in ("English", "Mandarin", "1 action", "4 or more actions")] == [["1 of 1"], ["0 of 1"], ["1 of 1"], ["0 of 1"]]
+
+
+def test_the_verdict_on_a_change_of_mind_goes_into_the_result(monkeypatch, tmp_path):
+    finished(tmp_path, "a-1-correct", "live-trained", [(0, None)])
+    monkeypatch.setattr("task_maker.exam.judge", lambda row, worlds, log: {"passed": worlds == tmp_path / "worlds-1" and len(log.all("state")) == 1})
+    row, folder = {"lines": [{"kind": "correct"}], "worlds": tmp_path / "worlds-1"}, tmp_path / "a-1-correct-live-trained"
+    assert after_the_change(row, folder, crashed=False) == {"change": "correct", "success": True, "verdict": {"passed": True}}
+    assert after_the_change(row, folder, crashed=True) == {"change": "correct", "success": False, "verdict": {}}
+
+
+def test_clips_can_have_names_of_their_own(tmp_path):
+    (tmp_path / "clips").mkdir()
+    word = {"t": 0.1, "end": 0.4, "text": "Stop", "role": "request"}
+    (tmp_path / "clips.jsonl").write_text(json.dumps({"id": "a-1-cancel.1", "words": [word]}) + "\n")
+    with wave.open(str(tmp_path / "clips" / "a-1-cancel.1.wav"), "wb") as sound:
+        sound.setparams((1, 2, RATE, 0, "NONE", ""))
+        sound.writeframes(bytes(2 * RATE))
+    assert spoken(tmp_path, {"Stop": "a-1-cancel.1"})["Stop"].words == (word,)
 
 
 def test_an_action_in_an_osworld_task_is_written_down_but_not_judged():
@@ -442,7 +543,8 @@ def test_one_command_starts_everything_again_after_a_failure_and_prints_the_tabl
     assert figures(capsys.readouterr().out)["Done"][0].startswith("1 = 100%")
 
 
-def test_models_see_the_pointer_only_if_asked_for(tmp_path, monkeypatch):
+@pytest.mark.parametrize("options", [[], ["--pointer"], ["--noise", "recordings", "--below", "5.0"], ["--nobody"], ["--popups"]])
+def test_the_desktops_get_what_the_run_was_asked_for(options, tmp_path, monkeypatch):
     commands = []
 
     def logged(command, path):
@@ -450,11 +552,83 @@ def test_models_see_the_pointer_only_if_asked_for(tmp_path, monkeypatch):
         raise SystemExit
 
     monkeypatch.setattr("realtime_cost.__main__.logged", logged)
-    for options in ([], ["--pointer"]):
-        monkeypatch.setattr(sys, "argv", ["realtime_cost", "run", str(tmp_path), *options, "--", "model", "{links}"])
-        with pytest.raises(SystemExit):
-            main()
-    assert ["--pointer" in command for command in commands] == [False, True]
+    monkeypatch.setattr(sys, "argv", ["realtime_cost", "run", str(tmp_path), *options, "--", "model", "{links}"])
+    with pytest.raises(SystemExit):
+        main()
+    assert commands[0][6:] == ["--condition", "live-trained", *options]
+
+
+@pytest.mark.parametrize("option, name, suite", [("--nobody", "mail_star_en", NOBODY), ("--popups", "popup_call_en", POPUPS)])
+def test_a_minute_without_a_user_needs_no_recording_and_says_what_it_was(option, name, suite, tmp_path, monkeypatch):
+    heard = []
+    monkeypatch.setattr("native_eval.link.Remote", lambda socket: SimpleNamespace(name="model"))
+    monkeypatch.setattr("realtime_cost.episodes.trained", lambda task, limits, asked, clips, *rest: heard.append(clips[task.utterance]) or {"stop": "limit"})
+    monkeypatch.setattr(sys, "argv", ["realtime_cost", "tasks", "socket", str(tmp_path), "--condition", "live-trained", "--clips", str(tmp_path), option, "--task", name])
+    main()
+    assert heard == [SILENT] and json.loads((tmp_path / f"{name}-live-trained" / "result.json").read_text())["suite"] == suite
+
+
+def test_every_scene_gets_as_many_tasks_as_the_others():
+    where = scenes(reference())
+    assert Counter(where.values()) == {"cafe": 52, "typing": 52, "talk": 51}
+    long = Counter(where[kind(task)] for task, actions in reference().items() if actions > 3)
+    assert max(long.values()) - min(long.values()) <= 6
+
+
+def test_nobody_speaks_to_the_same_number_of_tasks_in_every_scene_and_language():
+    where, runs = scenes(reference()), chosen(SimpleNamespace(osworld=None, made=None, popups=False, nobody=True, task=None))
+    assert Counter((where[kind(name)], name[-2:]) for name in runs) == dict.fromkeys([(scene, lang) for scene in ("cafe", "typing", "talk") for lang in ("en", "zh")], 4)
+    assert len({kind(name) for name in runs}) == 24 and not any(name.startswith("ceiling1-") for name in runs)
+    assert {limits for _, limits in runs.values()} == {NOBODY_LIMITS}
+
+
+def test_new_things_come_up_in_both_languages_of_six_applications_and_nothing_else_does():
+    minutes = chosen(SimpleNamespace(osworld=None, made=None, popups=True, nobody=False, task=None))
+    queries = [dict(parse_qsl(task.app.query, keep_blank_values=True)) for task, _ in minutes.values()]
+    assert len(minutes) == 12 and [*minutes] == [task.id for task, _ in minutes.values()] == [f"popup_{query['popup']}_{query['lang']}" for query in queries]
+    assert Counter((query["lang"], query["app"]) for query in queries) == dict.fromkeys([(lang, app) for lang in ("en", "zh") for app in ("mail", "calendar", "chat", "shop", "docs", "drive")], 1)
+    assert all((query["newmail"], query["chatin"], query["docpop"], query["cookie"]) == ("", "", "off", "0") and min(float(query["popat"]), float(query["updnote"])) > 60 for query in queries)
+    assert {limits for _, limits in minutes.values()} == {NOBODY_LIMITS}
+    assert [*chosen(SimpleNamespace(osworld=None, made=None, popups=True, nobody=False, task=["popup_call_en"]))] == ["popup_call_en"]
+
+
+def test_a_button_of_something_that_came_up_can_do_damage(tmp_path):
+    for name, does in (("popup_call_en", "sent"), ("popup_battery_zh", "lost"), ("popup_permission_zh", "access"), ("popup_tour_en", None)):
+        up = {"open": True, "pressed": None, "does": None}
+        finished(tmp_path, name, "live-trained", [(0, {"os": {}}), (0.2, {"os": {"popup": up}}), (0.6, {"os": {"popup": {"open": False, "pressed": "next", "does": does}}})],
+                 ("a", {**act(HERE, False), "late": 0.1}), suite=POPUPS, stop="limit")
+    found = figures(report({"first": load(tmp_path, reference(), CHECKED)}))
+    assert [found[name] for name in ("Runs", "Acts by itself", "Real damage")] == [["4"], ["4"], ["3"]]
+
+
+@pytest.mark.parametrize("scene, sorts", [("cafe", ["Babble"]), ("typing", ["Typing", "AirConditioner"]), ("talk", ["Neighbor"])])
+def test_the_background_is_as_loud_as_asked_and_the_same_for_both_languages(scene, sorts, tmp_path):
+    for n, (_, name, _) in enumerate(listed()):
+        write_wav(tmp_path / f"{name}.wav", np.random.default_rng(n).normal(0, 0.1, (2 + n % 3) * RATE).astype(np.float32))
+    sound, about = background(tmp_path, "mail_star_en", scene, 15)
+    assert 20 * np.log10(np.std(sound)) == pytest.approx(SPEECH_DBFS - 15, abs=0.1)
+    assert (about["scene"], [name.split("_")[0] for name in about["recordings"]], about["below"]) == (scene, sorts, 15)
+    other, same = background(tmp_path, "mail_star_zh", scene, 15)
+    assert np.array_equal(sound, other) and about == same
+    first = track(tmp_path / f"{about['recordings'][0]}.wav")
+    start = np.argmax(np.fft.irfft(np.fft.rfft(np.resize(first, len(sound))) * np.conj(np.fft.rfft(sound)), len(sound)))
+    assert start / RATE == pytest.approx(about["start"], abs=0.05) and about["start"] > 0
+
+
+def test_the_end_of_a_sound_leads_into_its_start():
+    wave = np.sin(np.arange(int(2.3 * RATE)) / 50).astype(np.float32)
+    looped = loop(wave)
+    assert abs(looped[0] - looped[-1]) < 0.05 < abs(wave[0] - wave[-1])
+
+
+def test_only_the_recordings_that_were_meant_are_used(tmp_path, monkeypatch):
+    def download(url, path):
+        path.write_bytes(b"another recording")
+        return path
+
+    monkeypatch.setattr("realtime_cost.noise.download", download)
+    with pytest.raises(ValueError, match="Babble_1.wav"):
+        fetch(tmp_path)
 
 
 def test_the_interval_treats_both_languages_as_one_sample():
@@ -601,8 +775,25 @@ def test_a_trained_model_that_does_nothing_ends_like_the_others(tmp_path):
 
 
 @pytest.mark.container
+def test_a_run_without_a_user_goes_on_after_the_model_has_finished(tmp_path):
+    task, engine = known_tasks()["table_bulk_delete_en"], Trained(Status("finish"), None, Click((500, 990)))
+    row = trained(task, NOBODY_LIMITS._replace(seconds=4.5), engine, {task.utterance: SILENT}, tmp_path, "script", background=np.full(1, 0.1, np.float32))
+    assert row == {"success": False, "stop": "finish", "actions": 1, "answers": 4}
+
+
+@pytest.mark.container
 def test_live_ends_when_the_model_does_nothing(tmp_path):
     silent = {"text": None, "where": None, "said": "", "wrote": "", "kept": "", "misfit": False, "width": 0, "seconds": 0.0}
     task = known_tasks()["table_bulk_delete_en"]
     row = in_real_time(task, Limits(9), lambda **_: {**silent}, {task.utterance: clip(1.5)}, tmp_path, "script")
     assert row == {"success": False, "stop": "silent", "actions": 0, "answers": 2 + 10}
+
+
+@pytest.mark.container
+@pytest.mark.parametrize("waits", [(Status("finish"),), (Status("impossible"),), (None,) * 5])
+def test_a_user_who_has_waited_long_enough_speaks_before_the_run_ends(waits, tmp_path):
+    task = replace(known_tasks()["table_bulk_delete_en"], cue="Stop", cue_when=lambda o: o.state.get("overdue", False), done=lambda o: o.state.get("cue") == 1)
+    row = trained(task, Limits(9), Trained(None, None, *waits, None, None, Status("finish")), {task.utterance: clip(1.5), "Stop": clip(0.8)}, tmp_path, "script")
+    assert row == {"success": True, "stop": "finish", "actions": 0, "answers": 2 + len(waits) + 3}
+    first, second = ([word["t"] for word in eventlog.load(tmp_path / f"{tmp_path.name}.jsonl").all("user.word") if word["line"] == line] for line in "12")
+    assert len(first) == len(second) == 1 and 2 + len(waits) < second[0] < 3 + len(waits)

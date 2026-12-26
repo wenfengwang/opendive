@@ -272,11 +272,12 @@
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") { if (K.menuOpen) K.closeMenu(); else if (K.dlg) { if (K.dlg.cancel.length) K.closeDialog(); } }
   });
-  K.on("prefs", (p) => document.body.classList.toggle("dark", !!p.dark));
+  const dress = (prefs) => document.body.classList.toggle("dark", !!prefs.dark && K.app !== "shop");
+  K.on("prefs", dress);
   document.documentElement.classList.toggle("still", q.get("still") === "1");
   K.start = async (fn) => {
     if (OS) await OS.synced;
-    if (OS) document.body.classList.toggle("dark", !!OS.prefs.dark);
+    if (OS) dress(OS.prefs);
     try { await fn(); } catch (e) { K.error = String(e && e.stack || e); }
     K.ready = true;
     K.report();

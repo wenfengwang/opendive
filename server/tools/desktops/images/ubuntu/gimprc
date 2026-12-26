@@ -1,0 +1,4 @@
+# GIMP counts all processors and all memory of the machine instead of the part that a desktop gets, and is stopped when it takes too much.
+(num-processors 4)
+(tile-cache-size 1g)
+(undo-size 500m)
