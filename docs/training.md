@@ -28,6 +28,7 @@ These options matter most, and `--help` lists the rest:
 | Option | Default | Meaning |
 |---|---|---|
 | `--max-views` | 9 | What the model sees of a screen. `1` is only the overview, `9` adds up to eight tiles in full size |
+| `--max-output` | 48 | The most tokens that the model writes in one second. That's enough for an action and some speech. A list with thoughts can need more. The checkpoint keeps the number, and serving follows it |
 | `--passes` | 2 | How many times each session is learned |
 | `--first` | all | Use only this many sessions from the start of the list |
 | `--watch` | none | Sessions whose loss is logged but not learned |
@@ -107,7 +108,7 @@ runs/first/
     run.json
 ```
 
-A line of the log counts the learned tokens since the line before, all together and by kind: `waiting`, `action start`, `coordinates`, `typing`, `speech` and `other`. Those with a negative weight are in none of these, but in `unwanted`. `loss` is without the weights. `right` is the share that was the model's first choice. This one is shortened:
+A line of the log counts the learned tokens since the line before, all together and by kind: `waiting`, `thoughts`, `action start`, `coordinates`, `typing`, `speech` and `other`. Those with a negative weight are in none of these, but in `unwanted`. `loss` is without the weights. `right` is the share that was the model's first choice. This one is shortened:
 
 ```json
 {"step": 40, "of": 40, "learned": {"all": {"tokens": 302, "loss": 0.645, "right": 0.772}, "coordinates": {"tokens": 91, "loss": 2.071, "right": 0.242}}}

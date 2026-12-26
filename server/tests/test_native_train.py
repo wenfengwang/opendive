@@ -109,11 +109,12 @@ def test_the_log_counts_each_learned_token_in_its_group():
             text[GROUPS[group]].append(label)
     assert {name: codec.text(tokens) for name, tokens in text.items()} == {
         "waiting": "<|listen|>" * 2,
+        "thoughts": "<think>The search box is at the top.</think>",
         "action start": "<tool_call>" * 4,
         "coordinates": "555118",
         "typing": '{"TYPE":"trains to Oslo"}</tool_call>',
         "speech": "<|speak|>Looking for trains.<|turn_eos|><|speak|>Here are the trains.<|turn_eos|>",
-        "other": '<think>The search box is at the top.</think>{"CLICK":[,]}</tool_call><|chunk_eos|><|chunk_eos|>'
+        "other": '{"CLICK":[,]}</tool_call><|chunk_eos|><|chunk_eos|>'
                  '{"PRESS":"enter"}</tool_call><|chunk_eos|>{"STATUS":"finish"}</tool_call><|chunk_eos|>',
     }
 
