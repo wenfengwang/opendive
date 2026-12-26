@@ -6,18 +6,18 @@ Runs tasks of [OSWorld](https://github.com/xlang-ai/OSWorld) in real application
 
 ## The tasks
 
-268 of OSWorld's 368 tasks can be used here, each in English and in Chinese. They are in two groups, whose results belong in separate tables. Tasks of the second group need VS Code, GIMP, VLC or Thunderbird, which our own training desktops do not have. So we have recorded no sessions of our own in these programs, but a model has still seen them: they appear in about 2,000 of the 18,600 sessions in the latest training list, all of them public recordings of people at work. **So the second group does not show how a model does in a program that is new to it.** `Task.needs_test_desktop` says which group a task is in.
+268 of OSWorld's 368 tasks can be used here, each in English and in Chinese. They are in two groups. Tasks of the second group need VS Code, GIMP, VLC or Thunderbird, which the [desktop for training](../desktops/README.md#the-ubuntu-desktop) does not have. `Task.needs_test_desktop` says which group a task is in. **Neither group shows how a model does in a program that is new to it.** We train on public recordings that show these four, and since the fourth main training also on 1,886 sessions of our own ([#116](https://github.com/wenfengwang/opendive/issues/116)). For new programs, there is [an exam of its own](../unseen_programs/README.md).
 
 | Application | Tasks | OSWorld's answer passes | Done with mouse and keyboard, it passes | To test with |
 | --- | --- | --- | --- | --- |
-| **Our training desktops have these programs** | | | | **173** |
+| **The desktop for training has these programs** | | | | **173** |
 | LibreOffice Calc | 47 | 44 | 3 | 47 |
 | LibreOffice Impress | 47 | 30 | 15 | 45 |
 | LibreOffice Writer | 23 | 17 | 5 | 21 |
 | Chromium | 45 | 3 | 11 | 14 |
 | Files, settings and the terminal | 24 | 5 | 16 | 21 |
 | Several of these | 66 | 16 | 9 | 25 |
-| **Our training desktops do not have these** | | | | **95** |
+| **Only the desktop for testing has these** | | | | **95** |
 | VS Code | 23 | 6 | 12 | 18 |
 | GIMP | 26 | 11 | 14 | 25 |
 | VLC | 17 | 4 | 11 | 15 |
