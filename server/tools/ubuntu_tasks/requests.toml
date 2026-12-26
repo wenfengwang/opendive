@@ -23,11 +23,12 @@ How things are once it is done:
 chosen = "The person has already selected it, so they say this or these and do not describe it."
 not_chosen = "It is not selected, so the request has to make clear which one is meant."
 file_said = "The screen does not show the file, which is called “{name}”. The request says which file is meant, with words of this name that no other file has in its name."
-looked_up = "The person does not know the number by heart. The request says in which file it stands, with words of its name, which is “{name}”."
+looked_up = "The person does not know by heart what belongs there. The request says in which file it stands, with words of its name, which is “{name}”."
 in_file = "in the file “{name}”, "
 no_people = "Nobody whose name stands in the file is named."
 formula_said = "The person wants a formula, so that the result changes when the table does."
 here = " It goes into the selected cell or cells, so they say that it goes here."
+every_row = " Every row of the table gets one, and the request says so."
 together = "both {one}, and {other}"
 far_down = "It stands far down in a long table, so they say the number of the row, {row}."
 cell_said = " The cell is called by its name, {cell}, because nothing is in it."
@@ -63,7 +64,7 @@ formula = """formula = a sum, a count, an average, the largest or smallest numbe
 one formula in each row of the table if it is a whole column (value: the formula for the first of these cells, such as =SUM(B2:B20) or =IF(C2>10,'yes','no'), with words in single quotes; \
 where: the one cell, or the new column; the new column to the right of the table and a heading that is asked for above it belong to this change and are not listed)"""
 
-lookup = "number from another file = a cell gets the number that another file has for it, because it is still empty or its number is out of date; one change for every cell (`source` is the file in which the number stands; `file`, `tab` and `where` are about the cell that gets it; value: the number)"
+lookup = "number from another file = a cell gets the number or word that another file has for it, because it is still empty or out of date; one change for every cell (`source` is the file in which it stands; `file`, `tab` and `where` are about the cell that gets it; value: the number or word)"
 switch = "Everything that can be switched or chosen on the pages below, each by the page and its name, such as “Sound: Over-Amplification” (value: on, off, or one of the choices as they are written below)"
 open = "open = something is opened, shown, selected or looked for on the way to a change, or a window is closed; nothing in the files is different after that"
 other = "other = a wish that is none of these, such as answering a question or explaining something"
@@ -83,7 +84,8 @@ cell = "there stands {words}"
 column = "its heading is “{heading}”, and in every row of the table there stands {words}"
 
 [where]
-scalc = """`file` is the spreadsheet and `tab` the name of the tab. `where` is what is changed there: "C" for a whole column, "7" for a whole row, "7:12" for rows below each other, "B7" for one cell, "B7:B12" for cells below each other, "all" for the tab or its table as a whole. Two places that are not next to each other are two changes, also if they get the same."""
+scalc = """`file` is the spreadsheet and `tab` the name of the tab. `where` is what is changed there: "C" for a whole column, "B:D" for whole columns next to each other, "7" for a whole row, "7:12" for rows below each other, "B7" for one cell, "B7:B12" for cells below each other, "B7:D12" for a block of cells, "C40:C132" for a column from one row down to the last one of the table, "all" for the tab or its table as a whole. \
+A new column goes by the letter it gets, also when something else is done with its cells afterwards. Two places that are not next to each other are two changes, also if they get the same."""
 swriter = """`file` is the document and `tab` is empty. `where` is what is changed there: "12" for the paragraph, heading or point with this number, "12-15" for all of a list or for paragraphs below each other, "12 since last week" for just the words since last week in the paragraph with this number, "row 3", "row 3, cells 1-2", "row 3, column 2" for one cell, "column 2" or "table" for the table, "all" for the document as a whole. Two places that are not next to each other are two changes, also if they get the same."""
 simpress = """`file` is the presentation and `tab` is empty. `where` is what is changed there: "4" for a whole slide, "4 title" for the title on this slide, "4 text" for the text under the title, "all" for all slides."""
 switched = "`change` is what is switched or chosen, and `value` what it is afterwards, also if it was like that before."

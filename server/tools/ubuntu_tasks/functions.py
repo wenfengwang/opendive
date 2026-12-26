@@ -168,15 +168,20 @@ NOTHING = {"en": ("None", "Unknown"), "zh": ("无", "未知", "待定", "暂无"
 
 
 def a_filling(rng: random.Random, known: Row, file: Row, place: Place) -> Row:
-    """The same for all empty cells of a column: a zero among numbers, and a word among words."""
-    value = 0 if place["numbers"] else rng.choice(NOTHING[known["lang"]])
+    """The same for all empty cells of a column: a zero among numbers, and among words one that says so or one that stands in this column already."""
+    value = 0 if place["numbers"] else rng.choice([*NOTHING[known["lang"]], *place["words"] * 2])
     return {"value": value, "cells": place["empty"], "named": "the number 0" if value == 0 else f"“{value}”", "typed": [] if value == 0 else [value]}
 
 
-CELLS = ("header", "row", "column", "cell", "some rows")
+# The results are what a formula that was asked for just before gives. They are not there at the start.
+CELLS = ("header", "row", "column", "cell", "some rows", "rest of a column", "some columns", "block", "results")
+NUMBERS = ("numbers", "rest of the numbers", "some columns with numbers", "block of numbers", "results that are numbers")
+# From how many rows on a table is long, and how many of them may be without a value for the column still to be one with numbers.
+LONG = 40
+GAPS = 0.25
 # Nobody finds a row below this one without its number.
 FAR_DOWN = 150
-NUMBER = "the number there is the {which} one, which stands in the file “{file}”"
+FROM_A_FILE = "the {what} there is the {which} one, which stands in the file “{file}”"
 LOOKS = {"clicks": 1, "looks": True}
 CALC = [
     Function("scalc", "Bold", (*CELLS, "title"), run("Bold"), "the letters are bold", weight=2, **LOOKS),
@@ -189,16 +194,16 @@ CALC = [
     Function("scalc", "ChangeCaseToLower", ("cell", "header"), run("ChangeCaseToLower"), "the text is all in small letters, without any capitals", clicks=3, weight=0.5),
     Function("scalc", "ChangeCaseToTitleCase", ("cell", "header", "title"), run("ChangeCaseToTitleCase"), "every word begins with a capital letter", clicks=3, weight=1.2),
     Function("scalc", "ChangeCaseToSentenceCase", ("cell", "title"), run("ChangeCaseToSentenceCase"), "only the first word begins with a capital letter, all other letters are small", clicks=3, weight=0.8),
-    Function("scalc", "CommonAlignHorizontalCenter", ("header", "column", "title"), run("CommonAlignHorizontalCenter"), "the text is in the middle of the cells", weight=2, **LOOKS),
-    Function("scalc", "CommonAlignRight", ("header", "column"), run("CommonAlignRight"), "the text is at the right edge of the cells", weight=1.5, **LOOKS),
-    Function("scalc", "CommonAlignLeft", ("numbers",), run("CommonAlignLeft"), "the numbers are at the left edge of the cells", weight=1.5, **LOOKS),
+    Function("scalc", "CommonAlignHorizontalCenter", ("header", "column", "title", "rest of a column", "some columns", "block", "results"), run("CommonAlignHorizontalCenter"), "the text is in the middle of the cells", weight=2, **LOOKS),
+    Function("scalc", "CommonAlignRight", ("header", "column", "rest of a column", "some columns", "block"), run("CommonAlignRight"), "the text is at the right edge of the cells", weight=1.5, **LOOKS),
+    Function("scalc", "CommonAlignLeft", NUMBERS, run("CommonAlignLeft"), "the numbers are at the left edge of the cells", weight=1.5, **LOOKS),
     Function("scalc", "CommonAlignTop", ("row", "some rows"), run("CommonAlignTop"), "the text is at the top of the cells", weight=0.5, **LOOKS),
     Function("scalc", "CommonAlignVerticalCenter", ("row", "header", "some rows"), run("CommonAlignVerticalCenter"), "the text is halfway between the top and the bottom of the cells", weight=0.7, **LOOKS),
     Function("scalc", "CommonAlignJustified", ("notes",), run("CommonAlignJustified"), "the text is spread out so that its lines are even on both sides, left and right", clicks=3, weight=0.7, looks=True),
     Function("scalc", "NumberFormatThousands", ("large numbers",), run("NumberFormatThousands"), "the numbers are shown with a comma after the thousands", clicks=3, weight=1.5, looks=True),
-    Function("scalc", "NumberFormatPercent", ("fractions",), run("NumberFormatPercent"), "the numbers are shown as percentages", weight=2, **LOOKS),
-    Function("scalc", "NumberFormatCurrency", ("numbers",), run("NumberFormatCurrency"), "the numbers are shown as an amount of money", weight=2, **LOOKS),
-    Function("scalc", "NumberFormatDecimal", ("numbers",), run("NumberFormatDecimal"), "the numbers are shown as plain numbers with two decimals", weight=1.5, **LOOKS),
+    Function("scalc", "NumberFormatPercent", ("fractions", "results that are shares"), run("NumberFormatPercent"), "the numbers are shown as percentages", weight=2, **LOOKS),
+    Function("scalc", "NumberFormatCurrency", NUMBERS, run("NumberFormatCurrency"), "the numbers are shown as an amount of money", weight=2, **LOOKS),
+    Function("scalc", "NumberFormatDecimal", NUMBERS, run("NumberFormatDecimal"), "the numbers are shown as plain numbers with two decimals", weight=1.5, **LOOKS),
     *letters("scalc", "FormatCellDialog", (*CELLS, "title"), 1.5),
     Function("scalc", "FormatCellDialog background", CELLS, lambda at, v: [{"at": at, "command": "BackgroundColor", "args": {"BackgroundColor": COLORS[v]}}], "the background of the cells is {value}", among(*COLORS), f"one of {', '.join(COLORS)}", 2, 3, looks=True),
     Function("scalc", "InsertAnnotation", ("cell",), step("comment", "words"), "a comment on the cell says: {value}", written("comments"), "the words of the comment", 3, 2, typed=True),
@@ -207,9 +212,9 @@ CALC = [
     Function("scalc", "InsertColumnsBefore", ("column",), run("InsertColumnsBefore"), "there is a new empty column right in front of it, on its left", weight=1.5),
     Function("scalc", "InsertColumnsAfter", ("column",), run("InsertColumnsAfter"), "there is a new empty column right after it, on its right", weight=1.5),
     Function("scalc", "DeleteRows", ("row", "two rows", "some rows"), run("DeleteRows"), "it is gone from the table, and the rows below have moved up", weight=2),
-    Function("scalc", "DeleteColumns", ("column",), run("DeleteColumns"), "it is gone from the table, and the columns after it have moved over", weight=1.5),
+    Function("scalc", "DeleteColumns", ("column", "some columns"), run("DeleteColumns"), "it is gone from the table, and the columns after it have moved over", weight=1.5),
     Function("scalc", "RowHeight", ("row", "header", "some rows"), lambda at, v: [{"at": at, "command": "RowHeight", "args": {"RowHeight": hundredths(v)}}], "it is {value} high", length(0), "the height as in “0.5 inches” or “2 cm”", 4),
-    Function("scalc", "ColumnWidth", ("column",), lambda at, v: [{"at": at, "command": "ColumnWidth", "args": {"ColumnWidth": hundredths(v)}}], "it is {value} wide", length(1), "the width as in “1.5 inches” or “4 cm”", 4, 1.5),
+    Function("scalc", "ColumnWidth", ("column", "some columns"), lambda at, v: [{"at": at, "command": "ColumnWidth", "args": {"ColumnWidth": hundredths(v)}}], "it is {value} wide", length(1), "the width as in “1.5 inches” or “4 cm”", 4, 1.5),
     Function("scalc", "SetOptimalColumnWidth", ("column",), step("optimal width"), "it is just as wide as its longest text needs, no more and no less", clicks=4, weight=1.5),
     Function("scalc", "FillDown", ("cells below each other",), run("FillDown"), "all of them hold what now stands in the uppermost one", clicks=3, weight=1.5),
     Function("scalc", "FillUp", ("cells below each other",), run("FillUp"), "all of them hold what now stands in the lowest one", clicks=3, weight=1.5),
@@ -232,9 +237,9 @@ CALC = [
     Function("scalc", "RenameTable", ("tab",), step("rename sheet", "to"), "it is called “{value}”", new_tab, "the new name", 4, 2, typed=True),
     Function("scalc", "Add", ("tabs",), step("add sheet", "to"), "there is a new empty tab at the end, called “{value}”", new_tab, "the name of the new tab", 4, 1.5, typed=True),
     Function("scalc", "Remove", ("tab",), step("delete sheet"), "it is deleted, with everything in it", clicks=3),
-    Function("scalc", "Delete", ("cell", "notes"), run("ClearContents"), "nothing stands there any more, but the cells are still there", clicks=1, weight=1.5),
+    Function("scalc", "Delete", ("cell", "notes", "rest of a column", "block"), run("ClearContents"), "nothing stands there any more, but the cells are still there", clicks=1, weight=1.5),
     Function("scalc", "SearchDialog", ("list",), lambda at, v: [{"at": at, "name": "replace", "args": v}], "everywhere in this tab “{find}” is replaced by “{replace}”", replaced, "such as “old word -> new word”", 6, 2),
-    Function("scalc", "look up", ("corrected cell",), lambda at, v: [{"at": at, "name": "value", "args": {"value": v["value"]}}], NUMBER, lambda rng, known, file, place: place["corrected"], "this number", 6, 6),
+    Function("scalc", "look up", ("corrected cell",), lambda at, v: [{"at": at, "name": "value", "args": {"value": v["value"]}}], FROM_A_FILE, lambda rng, known, file, place: place["corrected"], "this number or word", 6, 6),
     Function("scalc", "fill the empty cells", ("empty cells",), lambda at, v: [{"at": at | {"cells": c}, "name": "value", "args": {"value": v["value"]}} for c in v["cells"]], "each of them holds {named}, and the cells between them are as before", a_filling, "what is written into them", 5, 3, typed=True),
     Function("scalc", "MergeCells", ("title row",), run("MergeCells"), "they are one single cell, with the title at its left edge as before", clicks=3, weight=0.6),
     Function("scalc", "InsertObjectChart", ("chart columns",), lambda at, v: [{"at": at, "name": "chart", "args": {"kind": v["type"]} | ({"title": v["title"]} if v["title"] else {})}], "there is a {type} chart of them on the same tab{named}", a_chart, "the kind of chart, one of column, bar, line, pie, and its title if it gets one, such as “pie, Sales 2027”", 5, 4, typed=True),
@@ -244,7 +249,7 @@ CALC = [
 
 TEXT = ("words", "paragraph", "heading", "some paragraphs")
 WRITER = [
-    Function("swriter", "look up", ("corrected cell",), lambda at, v: [{"at": at, "name": "words", "args": {"words": v["words"]}}], NUMBER, lambda rng, known, file, place: place["corrected"], "this number", 6, 6),
+    Function("swriter", "look up", ("corrected cell",), lambda at, v: [{"at": at, "name": "words", "args": {"words": v["words"]}}], FROM_A_FILE, lambda rng, known, file, place: place["corrected"], "this number or word", 6, 6),
     Function("swriter", "InsertGraphic", ("paragraph",), picture, "the picture “{name}” from the folder “{folder}” stands right below it", a_picture, "the name of the picture", 5, 4),
     Function("swriter", "Bold", ("words", "paragraph", "some paragraphs"), run("Bold"), "the letters are bold", weight=2, **LOOKS),
     Function("swriter", "Italic", TEXT, run("Italic"), "the letters are italic", weight=1.5, **LOOKS),
@@ -393,19 +398,31 @@ def spread(some: list[int], most: int) -> list[int]:
     return some if len(some) <= most else [some[i * len(some) // most] for i in range(most)]
 
 
+def numeric(values: list[Any]) -> bool:
+    """Whether these are numbers, with a few cells among them that are still empty."""
+    full = [v for v in values if v != ""]
+    return bool(full) and all(isinstance(v, int | float) for v in full) and len(values) - len(full) <= GAPS * len(values)
+
+
 def calc_places(file: Row) -> list[Place]:
     own = "source" not in file
     out: list[Place] = [{"kind": "tabs", "at": [{"sheet": file["tabs"][0]["name"]}], "says": "the tabs of the file", "holds": ", ".join(t["name"] for t in file["tabs"])}]
     for t in file["tabs"]:
-        name, top, heads, rows = t["name"], t["top"], t["headings"], t["rows"]
+        name, top, heads, rows, below = t["name"], t["top"], t["headings"], t["rows"], t.get("below", [])
         first, last, end = top + 1, top + len(rows), letter(len(heads) - 1)
         often = Counter(str(row[0]) for row in rows)
-        # In a long table a few of the rows and cells are enough to pick from.
-        named = spread([r for r, row in enumerate(rows, first) if own or often[str(row[0])] == 1 and sayable(row[0])], len(rows) if own else 60)
+        # In a long table a few of the rows and cells are enough to pick from. In a diary the same names come again and again.
+        named = [] if t.get("diary") else spread([r for r, row in enumerate(rows, first) if own or often[str(row[0])] == 1 and sayable(row[0])], len(rows) if own else 60)
         heard = [own or sayable(h) and heads.count(h) == 1 for h in heads]
+        columns = [[row[c] for row in rows] for c in range(len(heads))]
+        number = [bool(c) and heard[c] and numeric(values) for c, values in enumerate(columns)]
 
         def place(kind: str, at: list[Row], says: str, holds: str = "", **more: Any) -> None:
             out.append({"kind": kind, "at": [{"sheet": name} | a for a in at], "says": f"{says} the tab “{name}”", "holds": holds} | more)
+
+        def called(r: int) -> str:
+            """A row by its name if it has one of its own, and by its number far down in a long table."""
+            return f"row {r}, “{rows[r - first][0]}”," if r in named and often[str(rows[r - first][0])] == 1 else f"row {r}"
 
         place("tab", [{}], "", ", ".join(heads))
         place("table", [{"cells": f"A{top}:{end}{last}"}], "the whole table in", ", ".join(heads))
@@ -422,15 +439,16 @@ def calc_places(file: Row) -> list[Place]:
         for c, head in enumerate(heads):
             if not heard[c]:
                 continue
-            col, values = letter(c), [row[c] for row in rows]
-            spans = [{"columns": [col, col]}, {"cells": f"{col}{top}:{col}{last}"}, {"cells": f"{col}{first}:{col}{last}"}]
+            col, values = letter(c), columns[c]
+            spans = [{"columns": [col, col]}, *({"cells": f"{col}{a}:{col}{b}"} for b in dict.fromkeys((last, last + len(below))) for a in (top, first))]
             some, shown = f"column {col}, “{head}”, in", ", ".join(cut(v, 24) for v in values[:4]) + ", ..."
             place("column", spans, some, shown)
-            if c and all(isinstance(v, int | float) for v in values):
+            full = [v for v in values if v != ""]
+            if number[c]:
                 place("numbers", spans, some, shown)
-                if max(values) >= 1000:
+                if max(full) >= 1000:
                     place("large numbers", spans, some, shown)
-                if 0 <= min(values) and max(values) <= 1 and any(v % 1 for v in values):
+                if 0 <= min(full) and max(full) <= 1 and any(v % 1 for v in full):
                     place("fractions", spans, some, shown)
             for r in range(first + 2, last - 6, 9):
                 n = r + 3 + (r + c) % 3
@@ -438,28 +456,49 @@ def calc_places(file: Row) -> list[Place]:
                     continue
                 if "" != values[r - first] and len({*values[r - first : n - first + 1]}) > 1:
                     place("cells below each other", [{"cells": f"{col}{r}:{col}{n}"}], f"the cells {col}{r} to {col}{n}, column “{head}” from the row “{rows[r - first][0]}” down to the row “{rows[n - first][0]}”, in", cut(values[r - first]))
+            if len(rows) > LONG:
+                for part in (0.2, 0.45, 0.65):
+                    r = first + int(len(rows) * part) + 2 * c
+                    for kind in ("rest of a column", *(("rest of the numbers",) if number[c] else ())):
+                        place(kind, [{"cells": f"{col}{r}:{col}{last}"}], f"the cells {col}{r} to {col}{last}, which is the column “{head}” from {called(r)} down to the last row {f'before “{below[0][0]}”' if below else 'of the table'}, in", cut(values[r - first]))
             if long and len({*values}) > 3:
                 place("sorted column", [{"cells": f"{col}{first}"}, {"cells": f"{col}{top}"}, {"cells": f"{col}{last}"}], some, shown)
-            if any(v == "" for v in values):
+            if len(full) < len(values):
                 place("notes", [{"cells": f"{col}{first}:{col}{last}"}], f"the cells under the heading “{head}”, {col}{first} to {col}{last}, in", shown)
-                empty, full = [f"{col}{r}" for r, v in enumerate(values, first) if v == ""], [v for v in values if v != ""]
+                empty = [f"{col}{r}" for r, v in enumerate(values, first) if v == ""]
                 if 2 <= len(empty) <= 5 and full and int(empty[-1].removeprefix(col)) <= FAR_DOWN:
-                    place("empty cells", [{"cells": empty[0]}], f"the {len(empty)} cells under the heading “{head}” in which nothing stands yet, {', '.join(empty)}, in", shown, empty=empty, numbers=all(isinstance(v, int | float) for v in full))
-            if c and all(isinstance(v, int | float) for v in values):
-                place("under a column", [{"cells": f"{col}{last + 1}"}], f"the empty cell right under the column “{head}” in", shown, column=c)
-        numeric = [c for c in range(len(heads)) if c and heard[c] and all(isinstance(row[c], int | float) for row in rows)]
-        for c in numeric:
-            labels = [row[c - 1] for row in rows]
-            if heard[c - 1] and c - 1 not in numeric and "" not in labels and len({*labels}) == len(labels) <= 20:
+                    numbers, words = all(isinstance(v, int | float) for v in full), sorted({v for v in full if isinstance(v, str) and (own or sayable(v))})
+                    place("empty cells", [{"cells": empty[0]}], f"the {len(empty)} cells under the heading “{head}” in which nothing stands yet, {', '.join(empty)}, in", shown, empty=empty, numbers=numbers, words=words if len(words) <= 6 else [])
+            if number[c] and not (below and below[0][c] != ""):
+                where = f"the empty cell in the row “{below[0][0]}” at the end of the table, under the column “{head}”, in" if below else f"the empty cell right under the column “{head}” in"
+                place("under a column", [{"cells": f"{col}{last + 1}"}], where, shown, column=c)
+        for a in range(1, len(heads)):
+            for b in range(a + 1, min(a + 4, len(heads))):
+                if not all(heard[a : b + 1]):
+                    break
+                x, y = letter(a), letter(b)
+                kinds = lambda name: (name, *((f"{name} {'with' if name == 'some columns' else 'of'} numbers",) if all(number[a : b + 1]) else ()))
+                for kind in kinds("some columns"):
+                    place(kind, [{"columns": [x, y]}, {"cells": f"{x}{top}:{y}{last}"}, {"cells": f"{x}{first}:{y}{last}"}], f"the {b - a + 1} columns {x} to {y}, from “{heads[a]}” to “{heads[b]}”, in", ", ".join(heads[a : b + 1]))
+                if len(rows) >= 10:
+                    many = 3 + (5 * a + 3 * b) % 14
+                    r = first + 1 + (17 * a + 7 * b) % max(1, len(rows) - many - 2)
+                    if (n := r + many - 1) < last and (t.get("diary") or r in named and n in named):
+                        for kind in kinds("block"):
+                            place(kind, [{"cells": f"{x}{r}:{y}{n}"}], f"the cells {x}{r} to {y}{n}, which are the columns “{heads[a]}” to “{heads[b]}” from {called(r)} down to {called(n)} in", " | ".join(cut(v, 24) for v in rows[r - first][a : b + 1]))
+        for c in (c for c in range(1, len(heads)) if number[c] and "" not in columns[c]):
+            labels = columns[c - 1]
+            if heard[c - 1] and not number[c - 1] and "" not in labels and len({*labels}) == len(labels) <= 20:
                 a, b = letter(c - 1), letter(c)
                 place("chart columns", [{"cells": f"{a}{top}:{b}{last}"}], f"the columns {a} and {b}, “{heads[c - 1]}” and “{heads[c]}”, with their headings, rows {top} to {last}, in", ", ".join(cut(v, 24) for v in labels[:4]) + ", ...")
-        groups = [heads[c] for c in range(len(heads)) if heard[c] and c not in numeric and "" not in (some := [row[c] for row in rows]) and 2 <= len({*some}) <= min(12, len(some) // 2)]
-        if groups and numeric and len(rows) >= 8:
-            place("pivot source", [{"cells": f"A{top}:{end}{last}"}], "the whole table in", ", ".join(heads), groups=groups, numbers=[heads[c] for c in numeric])
+        groups = [heads[c] for c in range(len(heads)) if heard[c] and not number[c] and "" not in columns[c] and 2 <= len({*columns[c]}) <= min(12, len(rows) // 2)]
+        if groups and any(number) and len(rows) >= 8:
+            place("pivot source", [{"cells": f"A{top}:{end}{last}"}], "the whole table in", ", ".join(heads), groups=groups, numbers=[heads[c] for c in range(len(heads)) if number[c]])
         free = len(heads)
         for r in range(top, top + 3):
             place("beside the table", [{"cells": f"{letter(free + 1)}{r}"}], f"the empty cell {letter(free + 1)}{r}, to the right of the table, in", ", ".join(heads))
-        place("new column", [{"cells": f"{letter(free)}{first}:{letter(free)}{last}"}], "the first empty column to the right of the table in", ", ".join(heads))
+        # Whether the row with the totals gets one as well is left open.
+        place("new column", [{"cells": f"{letter(free)}{first}:{letter(free)}{n}"} for n in dict.fromkeys((last, last + len(below)))], "the first empty column to the right of the table in", ", ".join(heads))
         if len(rows) > 3 and in_time([row[0] for row in rows]):
             place("new column from the second row on", [{"cells": f"{letter(free)}{first + 1}:{letter(free)}{last}"}], "the first empty column to the right of the table in", ", ".join(heads))
         for cell, corrected in t.get("corrected", {}).items():

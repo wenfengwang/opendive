@@ -839,7 +839,12 @@ def make_sheets(office, doc, spec):
         page = doc.Sheets[i]
         page.Name = sheet["name"]
         for name, value in sheet["cells"].items():
-            write_cell(page.getCellRangeByName(name).getCellByPosition(0, 0), value)
+            cell = page.getCellRangeByName(name).getCellByPosition(0, 0)
+            if isinstance(value, str) and re.fullmatch(r"\d{4}-\d\d-\d\d", value):
+                # Only as a formula does it become a date and not a text that looks like one.
+                cell.Formula = value
+            else:
+                write_cell(cell, value)
         for name, width in sheet.get("widths", {}).items():
             page.Columns.getByName(name).Width = width
 

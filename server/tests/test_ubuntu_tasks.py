@@ -278,7 +278,9 @@ def test_a_range_takes_more_than_one_click_and_a_little_less_or_more_is_wrong(pe
             [second] = more
             assert t["together"] and first["function"] == second["function"] and first["value"] == second["value"] and first["place"] != second["place"] and make.notes(t).count("\n") == 0
         elif t["range"] == "long column":
-            assert make.almost(p.known["files"][t["goal"]["file"]], at)[0]["cells"].endswith(str(make.ROWS_SHOWN - 5))
+            file = p.known["files"][t["goal"]["file"]]
+            last = next(x["top"] + len(x["rows"]) for x in file["tabs"] if x["name"] == at["sheet"])
+            assert all(int(x["cells"].rsplit(":", 1)[1].lstrip("ABCDEFGHIJKLMNOP")) < last for x in make.almost(file, at)[-1:])
         elif "rows" in at or "paragraphs" in at:
             a, b = at.get("rows") or at["paragraphs"]
             assert b > a and [at | {k: [a, b - 1]} for k in ("rows", "paragraphs") if k in at][0] in make.almost(p.known["files"][t["goal"]["file"]], at)
@@ -339,17 +341,64 @@ def test_changes_in_two_files_are_never_on_the_screen_together(person, monkeypat
             assert make.distance(p.known["files"][a["file"]], a["place"], b["place"]) > 9
 
 
+def test_work_with_a_table_is_a_chain_whose_links_belong_together_or_are_far_apart(person, monkeypatch):
+    p = picker(person)
+    some = just(p, "table-work", 80, monkeypatch)
+    assert {k for t in some for k in t["kinds"]} >= {*make.WORK, "the same cells"} and sum(len(t["kinds"]) > 1 for t in some) > 30 and sum("parts" in t["goal"] for t in some) > 5
+    for t in some:
+        pair, files_of = make.together(t), {make.about(t, c)[1] for c in t["changes"]}
+        assert bool(pair) == ("two places" in t["kinds"]) and (len(files_of) > 1) == ("parts" in t["goal"]) == (t["app"] == "several")
+        assert make.notes(t).count("\n") == len(t["changes"]) - 1 - bool(pair) and all(t["changes"][pair[0]][k] == t["changes"][pair[1]][k] for k in ("function", "value") if pair)
+        assert ("asked" in t) == any(f.startswith("formula") for f in t["functions"]) and t["steps"] > 1
+        for before, c in zip(t["changes"], t["changes"][1:]):
+            if "results" in c["place"]["kind"]:
+                assert make.FUNCTIONS["scalc", c["function"]].looks and c["place"]["at"][0]["cells"] == before["place"]["at"][0]["cells"]
+    answer = lambda t: {"sounds": "clear", "changes": [{"change": make.called(c["function"]), "file": (about := make.about(t, c))[1], "tab": c["place"]["at"][0].get("sheet", ""), "where": sorted(make.named(p.known["files"][about[1]], c["place"])[1])[0], "source": (c["value"] or {}).get("path", "") if isinstance(c["value"], dict) else "",
+                                                        "value": c["value"]["formula"] if c["function"].startswith("formula") else str(c["value"]["value"]) if isinstance(c["value"], dict) and "value" in c["value"] else str(c["value"] or "")} for c in t["changes"]]}
+    plain = [t for t in some if all(c["function"].startswith("formula") or make.FUNCTIONS[make.about(t, c)[0], c["function"]].looks and make.about(t, c)[0] == "scalc" for c in t["changes"])]
+    assert len(plain) > 10
+    for t in plain:
+        assert not make.misread(p.known, t, answer(t), lambda *_: True) and make.misread(p.known, t, {"sounds": "clear", "changes": answer(t)["changes"][1:]}, lambda *_: True)
+
+
+def test_a_table_that_people_use_has_gaps_and_totals_and_its_last_row_is_no_entry():
+    lived, rng = Counter(), random.Random(3)
+    for lang in ("en", "zh"):
+        made = plan(lang)
+        for _ in range(30):
+            t = files.lived_in(files.sheet(made["sheet_long"], made["labels"]["sheet_long"], files.date(2026, 11, 20), rng)["tabs"][0], lang, files.date(2026, 11, 20), rng)
+            assert all(len(row) == len(t["headings"]) for row in t["rows"]) and {x["column"] for x in t["labels"]["numbers"]} <= {*t["headings"]}
+            lived.update(months=len(t["headings"]) > 5, gaps=any("" in row for row in t["rows"]), totals="below" in t)
+            if "below" in t:
+                last = t["top"] + len(t["rows"])
+                assert files.cells(t)[f"A{last + 1}"] in files.TOTALS[lang] and f"{last + 2} | empty from here on" in make.table(t, [], 0)
+                assert all(p["at"][0]["cells"].endswith(str(last + 1)) and "the row “" in p["says"] for p in functions.calc_places({"tabs": [t], "kind": "xlsx"}) if p["kind"] == "under a column")
+        long = files.diary(made["sheet_long"], made["labels"]["sheet_long"], lang, files.date(2026, 11, 20), rng)["tabs"][0]
+        assert len(long["rows"]) >= 60 and [row[0] for row in long["rows"]] == sorted(row[0] for row in long["rows"])
+        kinds = Counter(p["kind"] for p in functions.calc_places({"tabs": [long], "kind": "xlsx"}))
+        assert not {"row", "cell"} & {*kinds} and kinds["rest of a column"] > 5 and kinds["block"]
+    assert min(lived.values()) > 10
+
+
 def test_places_are_understood_in_all_the_ways_they_are_written():
     tab = {"name": "Orders", "top": 1, "headings": ["Who", "Boxes"], "rows": [["a", 1]] * 20}
     sheet, text = {"kind": "xlsx", "tabs": [tab]}, {"kind": "docx"}
-    named = lambda file, kind, at, where: make.understood(file, kind, where) in make.named(file, {"kind": kind, "at": [at]})[1]
+    def named(file, kind, at, where):
+        place = {"kind": kind, "at": [at]}
+        return make.understood(file, place, where) in make.named(file, place)[1]
+
     assert all(named(sheet, "some rows", {"sheet": "Orders", "rows": [7, 12]}, x) for x in ("7:12", "7-12", "A7:B12")) and not named(sheet, "some rows", {"sheet": "Orders", "rows": [7, 12]}, "7:11")
     assert all(named(sheet, "empty cells", {"sheet": "Orders", "cells": "B4"}, x) for x in ("B", "B4, B9", "B2:B21")) and not named(sheet, "empty cells", {"sheet": "Orders", "cells": "B4"}, "A4, B9")
     assert all(named(sheet, kind, {"sheet": "Orders", "cells": "C3:C21"}, x) for kind in make.NEW_COLUMN for x in ("C", "C1", "C2", "C3", "C3:C21")) and not named(sheet, make.NEW_COLUMN[0], {"sheet": "Orders", "cells": "C3:C21"}, "B3")
+    assert all(named(sheet, "rest of a column", {"sheet": "Orders", "cells": "B9:B21"}, x) for x in ("B9:B21", "B9:B")) and not any(named(sheet, "rest of a column", {"sheet": "Orders", "cells": "B9:B21"}, x) for x in ("B", "B2:B21", "B8:B21", "B9:B20"))
+    assert named(sheet, "column", {"sheet": "Orders", "columns": ["B", "B"]}, "B2:B21") and not named(sheet, "column", {"sheet": "Orders", "columns": ["B", "B"]}, "B9:B21")
+    assert all(named(sheet, "some columns", {"sheet": "Orders", "columns": ["A", "B"]}, x) for x in ("A:B", "A1:B21", "A2:B21")) and not any(named(sheet, "some columns", {"sheet": "Orders", "columns": ["A", "B"]}, x) for x in ("A", "A2:B20"))
+    assert named(sheet, "block", {"sheet": "Orders", "cells": "A4:B9"}, "a4:b9") and not any(named(sheet, "block", {"sheet": "Orders", "cells": "A4:B9"}, x) for x in ("A4:B8", "4:9"))
+    assert all(named(sheet, "results", {"sheet": "Orders", "cells": "C2:C21"}, x) for x in ("C", "C2:C21", "C1:C21")) and named(sheet, "results", {"sheet": "Orders", "cells": "D3"}, "D3") and not named(sheet, "results", {"sheet": "Orders", "cells": "D3"}, "D4")
     assert named({"kind": "pptx"}, "slide", {"slide": 2}, "3 title") and not named({"kind": "pptx"}, "slide", {"slide": 2}, "2 title")
     assert named(text, "some paragraphs", {"paragraphs": [4, 6]}, "4-6")
     rows = lambda *some: [{"change": "Bold", "file": "a", "tab": "Orders", "where": x, "value": ""} for x in some]
-    assert [a["where"] for a in make.joined(rows("7", "8", "9:11"))] == ["7:11"] and [a["where"] for a in make.joined(rows("3, 7"))] == ["3", "7"] and [a["where"] for a in make.joined(rows("B and D"))] == ["B", "D"]
+    assert [a["where"] for a in make.joined(rows("7", "8", "9:11"))] == ["7:11"] and [a["where"] for a in make.joined(rows("3, 7"))] == ["3", "7"] and [a["where"] for a in make.joined(rows("B and D"))] == ["B", "D"] and [a["where"] for a in make.joined(rows("B", "C:D"))] == ["B:D"]
     assert [a["where"] for a in make.joined([a | {"tab": ""} for a in rows("4", "5", "6 some words, and more")])] == ["4-5", "6 some words, and more"]
 
 
@@ -566,7 +615,7 @@ def test_libreoffice_accepts_what_is_right_and_refuses_what_only_looks_like_it(r
                 continue
             change = [{"function": id, "place": place, "value": value}]
             try:
-                if p.ways(path, change) and p.wrong(path, change):
+                if p.wrong(path, change, p.ways(path, change)):
                     break
             except make.Bad:
                 continue
