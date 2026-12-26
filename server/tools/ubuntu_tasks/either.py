@@ -34,7 +34,7 @@ from .desk import Office, Window
 from .files import letter
 from .formulas import number_columns
 from .functions import APPS, chinese, does, sayable
-from .make import FUNCTIONS, SAY, SCREEN, SEEN, SOUNDS, SOURCES, SWITCHED, Bad, Picker, answers, ask, column, computer, misread, screen, senseless, slip, unspoken
+from .make import FUNCTIONS, SAY, SCREEN, SEEN, SOUNDS, SOURCES, SWITCHED, Bad, Picker, answers, ask, column, computer, misread, screen, senseless, slides_in, slip, unspoken
 
 Row = dict[str, Any]
 # How often a pair is of which kind. LibreOffice has about seven in ten of them.
@@ -505,6 +505,8 @@ class Maker:
         value, t = value_of(file, place), tab_of(file, place)
         digits = len(str(value).partition(".")[2]) if isinstance(value, float) else 0
         other = round(value * rng.uniform(0.35, 2.6), digits) if digits else max(3, round(value * rng.uniform(0.35, 2.6)))
+        if isinstance(value, int) and 1900 <= value < 2100:
+            other = value - rng.randrange(1, 9)
         if other == value or other in [row[c] for row in t["rows"]]:
             raise Bad("no other number")
         if rng.random() < 0.75:
@@ -881,6 +883,11 @@ def stumbles(decides: str, notes: str, said: str) -> str:
         return f"“{more[0]}” is wrong, because nobody knows where it stands"
     if alone := re.search(ALONE, said, re.IGNORECASE):
         return f"“{alone[0]}” does not say what it is the only one of"
+    slides = {int(n) for n in re.findall(r"\bslide (\d+)", notes)}
+    if wrong := {n + 1 for n in slides_in(said, "zh" if chinese(said) else "en", 60)} - slides:
+        return f"it says slide {min(wrong)}, and it is slide {min(slides, default='?')}"
+    if re.search(r"脚注|\bfootnote", said, re.IGNORECASE) and re.search(r"\bfoot(er)?\b", notes):
+        return "a footnote is something else than what stands at the foot of every page"
     if twice := [n for n in re.findall("“([^”]+)”", notes) if chinese(n[0]) and n[0] * 2 + n[1:] in said and n[0] * 2 not in notes]:
         return f"the name is “{twice[0]}”"
     return ""

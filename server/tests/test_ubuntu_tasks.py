@@ -710,6 +710,9 @@ def test_whoever_asks_says_on_what_it_depends_and_not_what_only_the_screen_shows
     ("where", "- the row with an orange background in the tab “Repairs”", "Delete the only row with an orange background.", ""),
     ("what", "- column C, “存放位置”, in the tab “备件”", "在备备件标签页里，如果存放位置这一列是正体字，就改成蓝色，不然改成橙色。", "备件"),
     ("what", "- column C, “存放位置”, in the tab “备件”", "在备件标签页里，如果存放位置这一列是正体字，就改成蓝色，不然改成橙色。", ""),
+    ("what", "- the title of slide 12, “十一、常见护理操作误区提醒”", "看第十一页那个常见护理操作误区提醒的标题，要是没下划线的话，就把它改成绿色，不然改成蓝色。", "slide 12"),
+    ("what", "- the title of slide 12, “十一、常见护理操作误区提醒”", "看第十二页的标题，要是没下划线的话，就把它改成绿色，不然改成蓝色。", ""),
+    ("copy", "- all slides: the footer is the same as the title of slide 6", "给每一页幻灯片底部加上脚注，内容就是第六页标题里的文字。", "footnote"),
 ])
 def test_a_request_does_not_say_where_it_stands_and_does_not_stumble_over_a_name(decides, notes, said, wrong):
     assert wrong in either.stumbles(decides, notes, said) and bool(either.stumbles(decides, notes, said)) == bool(wrong)
