@@ -126,6 +126,17 @@ def read_actions(code: str, size: tuple[float, float] = (1, 1)) -> list[dict]:
     return actions or [{"kind": "wait"}]
 
 
+def joined(actions: list[dict]) -> list[dict]:
+    """Enter right behind typed text becomes a part of it. A line break in a text is the Enter key (docs/design/model-format.md)."""
+    found = []
+    for action in actions:
+        if action.get("keys") == ["enter"] and found and found[-1]["kind"] == "type":
+            found[-1] = found[-1] | {"text": found[-1]["text"] + "\n" * action["times"]}
+        else:
+            found.append(action)
+    return found
+
+
 def points(step: dict) -> list[list[float]]:
     return [action[key] for action in step["actions"] or [] for key in ("at", "from", "to") if action.get(key)]
 

@@ -11,7 +11,7 @@ from pathlib import Path
 
 from sd_server.native.format import KEYS
 
-from public_data.actions import key_name, points, press
+from public_data.actions import joined, key_name, points, press
 from public_data.tasks import load
 
 LISTS = Path(__file__).resolve().parents[2] / "results" / "public_data"
@@ -20,6 +20,7 @@ EDGE, EDGE_SHARE = 0.0005, 0.2
 REWORDED_FROM = "20241217"
 MEANING, WORDS = 0.7, 0.2
 JUDGED = "judged in a sample, kept for later checks"
+SEVERAL = "several actions"
 SHIFTED = 50
 HELD = {"ctrl", "alt", "cmd"}
 PINYIN = re.compile(
@@ -42,7 +43,8 @@ def kept(source: str, root: Path, judged: bool = False):
     doubtful = shift_lost(load(root))
     for task in load(root):
         if not task["repeat"] and task["id"] not in left_out:
-            yield task, [agentnet_step(step, task, doubtful) for step in task["steps"]]
+            steps = [step | {"actions": step["actions"] and joined(step["actions"])} for step in task["steps"]]
+            yield task | {"steps": steps}, [agentnet_step(step, task, doubtful) for step in steps]
 
 
 def left_out_ids() -> dict[str, str]:
@@ -91,7 +93,7 @@ def procua_step(step: dict, after_unknown_key: bool) -> str | None:
         return "text that pyautogui cannot type"
     if any(action.get("hold") for action in actions):
         return "key held during the action"
-    return "several actions" if several(actions) else None
+    return SEVERAL if several(actions) else None
 
 
 def agentnet_task(task: dict, meaning: float, words: float, judged: set[str] = frozenset()) -> str | None:
@@ -128,7 +130,7 @@ def agentnet_step(step: dict, task: dict, doubtful: set) -> str | None:
         return "letters typed into a Chinese input method"
     if system != "Ubuntu" and any(action["kind"] == "scroll" for action in actions):
         return "scroll by an amount in an unknown unit"
-    return "several actions" if several(actions) else None
+    return SEVERAL if several(actions) else None
 
 
 def known(action: dict, system: str) -> bool:

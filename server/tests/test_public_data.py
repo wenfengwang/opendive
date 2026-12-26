@@ -7,7 +7,7 @@ import zipfile
 import pytest
 
 from public_data import boxes, counts, overlap, remote, rules, sample, score, tasks
-from public_data.actions import Unreadable, key_name, label, read_actions
+from public_data.actions import Unreadable, joined, key_name, label, read_actions
 
 
 def step(*actions, image="a.png", after="b.png", still=False):
@@ -54,6 +54,12 @@ def test_recorded_code_becomes_plain_actions(code, want):
 def test_code_that_is_not_a_plain_action_is_refused(code):
     with pytest.raises(Unreadable):
         read_actions(code)
+
+
+def test_enter_right_behind_a_text_belongs_to_it():
+    assert joined([typing("a"), keys("enter"), keys("enter", times=2)]) == [typing("a\n\n\n")]
+    for apart in ([keys("enter"), typing("a")], [typing("a"), keys("tab")], [typing("a"), click(), keys("enter")]):
+        assert joined(apart) == apart
 
 
 def test_key_names_follow_the_system():

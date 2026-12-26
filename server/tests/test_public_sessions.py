@@ -28,17 +28,34 @@ def whole(*actions, name="t", system="Ubuntu", **more):
     return recorded(name, steps, system=system, goal="Open it", **more)
 
 
+def timeline(task, *more):
+    return sessions.timeline(task, sessions.plan(task, [None] * len(task["steps"])), *more)
+
+
 def screens(task, same=()):
     return ["screens/before.webp" if number in same else f"screens/{number}.webp" for number in range(len(task["steps"]))]
 
 
-def test_only_tasks_that_were_done_and_can_be_learned_become_sessions():
+def test_only_tasks_that_were_done_and_can_be_written_become_sessions():
     task = whole(click())
-    assert sessions.complete(task, [None, None])
-    assert not sessions.complete(task, [None, "the unit is not known"])
-    assert not sessions.complete(whole(click(), {"kind": "finish", "status": "failure"}), [None] * 3)
-    assert not sessions.complete(recorded("t", [step(click())]), [None])
-    assert not sessions.complete(whole(typing("")), [None] * 2)
+    assert sessions.share(sessions.plan(task, [None, None])) == 1 and sessions.share(sessions.plan(task, ["the unit is not known", None])) == 0.5
+    for faulty in (whole(click(), {"kind": "finish", "status": "failure"}), recorded("t", [step(click())]), whole(typing("")), whole(keys("fn"))):
+        assert sessions.plan(faulty, [None] * len(faulty["steps"])) is None
+    assert sessions.share(None) < 0
+
+
+def test_what_was_recorded_without_a_screen_is_not_learned(codec):
+    task = whole(click())
+    task["steps"][0]["actions"] = [keys("backspace", times=2), typing("Oslo")]
+    task["steps"].insert(1, {"image": "t-1.png", "actions": [{"kind": "wait"}]})
+    steps = sessions.plan(task, [rules.SEVERAL, "wait", None])
+    units = sessions.timeline(task, steps, screens(task), 3, codec)
+    acts = [(number, unit.reply.action, unit.learn) for number, unit in enumerate(units) if unit.reply.action]
+    assert [(action, learn) for _, action, learn in acts] == [
+        (Press("backspace"), True), (Press("backspace"), False), (TypeText("Oslo"), False), (Status("finish"), True),
+    ]
+    waited = next(number for number, unit in enumerate(units) if unit.screen == "screens/1.webp")
+    assert not units[waited].learn and not units[waited].reply.action and units[waited].reply.speech == ""
 
 
 def test_a_recording_and_a_goal_become_one_session_only(tmp_path, monkeypatch):
@@ -49,7 +66,7 @@ def test_a_recording_and_a_goal_become_one_session_only(tmp_path, monkeypatch):
     tasks = [whole(typing("hello"), name=name) | {"goal": goal} for name, goal in goals.items()]
     monkeypatch.setattr(rules, "kept", lambda source, root: iter([(task, [None] * 2) for task in tasks]))
     sessions.save_rows(tmp_path / "used.jsonl", [{"id": "used"}])
-    sessions.goals(tmp_path, tmp_path / "goals.jsonl", 99, [tmp_path / "used.jsonl"], 1)
+    sessions.goals(tmp_path, tmp_path / "goals.jsonl", 99, [tmp_path / "used.jsonl"], 1.0, 1)
     picked = {row["id"]: row for row in sessions.listed(tmp_path / "goals.jsonl")}
     assert len(picked) == 3 and "e" in picked and len(picked.keys() & {"b", "c"}) == 1 and len(picked.keys() & {"20240101000000_a", "20250101000000_a"}) == 1
     assert picked["e"].keys() == {"id", "lang", "system", "goal", "typed"} and picked["e"]["typed"] == ["hello"]
@@ -73,7 +90,7 @@ def test_recorded_actions_in_our_format(action, want):
 
 def test_the_next_action_waits_for_the_result_and_the_new_screen(codec):
     task = whole(click(), click())
-    units = sessions.timeline(task, screens(task), 2, codec)
+    units = timeline(task, screens(task), 2, codec)
     acted = [k for k, unit in enumerate(units) if unit.reply.action]
     results = [k for k, unit in enumerate(units) if unit.result]
     shown = [k for k, unit in enumerate(units) if unit.screen]
@@ -84,7 +101,7 @@ def test_the_next_action_waits_for_the_result_and_the_new_screen(codec):
 
 def test_a_screen_that_stays_the_same_is_not_repeated(codec):
     task = whole(click(), click())
-    units = sessions.timeline(task, screens(task, same=(0, 1)), 1, codec)
+    units = timeline(task, screens(task, same=(0, 1)), 1, codec)
     assert [unit.screen for unit in units if unit.screen] == ["screens/before.webp", "screens/2.webp"]
     assert units[3].reply.action and not units[3].screen
 
@@ -92,11 +109,11 @@ def test_a_screen_that_stays_the_same_is_not_repeated(codec):
 def test_long_text_is_typed_in_pieces_and_every_piece_has_a_thought():
     codec, text = Codec(ByteTokenizer(), Settings(max_output=60)), "one two three four five six seven eight nine"
     task = whole(typing(text))
-    units = sessions.timeline(task, screens(task), 1, codec, ["Type it.", "It is there, so the task is done."])
+    units = timeline(task, screens(task), 1, codec, ["Type it.", "It is there, so the task is done."])
     typed = [unit for unit in units if isinstance(unit.reply.action, TypeText)]
     assert len(typed) > 1 and "".join(unit.reply.action.text for unit in typed) == text
     assert [unit.reply.thought for unit in typed] == ["Type it.", *[sessions.REST] * (len(typed) - 1)]
-    bare = sessions.timeline(task, screens(task), 1, codec)
+    bare = timeline(task, screens(task), 1, codec)
     assert [unit.reply.action for unit in bare] == [unit.reply.action for unit in units]
 
 

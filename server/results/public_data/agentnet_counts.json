@@ -113,7 +113,7 @@
  "steps": 345754,
  "steps not learned": {
   "scroll by an amount in an unknown unit": 15492,
-  "several actions": 10615,
+  "several actions": 4546,
   "point on the edge of the screen": 1399,
   "unknown key": 794,
   "wait": 526,
@@ -121,13 +121,13 @@
   "letters typed into a Chinese input method": 413,
   "unreadable": 3
  },
- "steps learned": 316038,
+ "steps learned": 322107,
  "steps learned by action": {
   "Darwin": {
    "click": 56753,
+   "type": 5365,
    "finish": 4404,
    "drag": 3488,
-   "type": 3185,
    "shortcut": 2249,
    "double click": 2193,
    "right click": 1050,
@@ -151,9 +151,9 @@
   },
   "Windows": {
    "click": 135118,
+   "type": 12617,
    "finish": 9942,
    "drag": 9493,
-   "type": 8728,
    "double click": 4513,
    "shortcut": 2510,
    "right click": 2386,
@@ -164,10 +164,10 @@
   }
  },
  "learned text by writing system": {
-  "Latin letters": 14390,
-  "no letters": 3883,
+  "Latin letters": 19933,
+  "no letters": 4405,
   "Chinese": 18,
-  "Arabic": 7,
+  "Arabic": 11,
   "Cyrillic": 1,
   "Japanese": 1
  },

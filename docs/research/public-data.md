@@ -4,7 +4,7 @@
 
 **Two of the four datasets we checked show operation that is good enough to learn from.**
 
-- **AgentNet** shows people at work on Windows, macOS and Ubuntu. It can teach whole tasks: 18,517 of them, with 316,038 steps to learn. Only here do we get drags, complete tasks, and desktops other than Ubuntu.
+- **AgentNet** shows people at work on Windows, macOS and Ubuntu. It can teach whole tasks: 18,517 of them, with 322,107 steps to learn. Only here do we get drags, complete tasks, and desktops other than Ubuntu.
 - **ProCUA-SFT** shows a model at work in LibreOffice. It can teach single steps: 709,503 of them. Whole tasks are not used, because only 6 of 20 sampled ones reached their goal. Four fifths of the dataset start from OSWorld test tasks and are left out.
 - **OS-Atlas-data** has no actions. It can teach pointing at a thing by its name, on web pages and on a few Mac screens.
 - **CUA-Gym** has no screens and no actions, and a closed model wrote its tasks. It is for testing only.
@@ -20,14 +20,14 @@ Steps to learn from, after everything in [What is left out](#what-is-left-out):
 | | AgentNet | ProCUA-SFT |
 | --- | ---: | ---: |
 | Clicks of every kind | 250,685 | 380,396 |
-| Typing | 18,300 | 130,499 |
+| Typing | 24,369 | 130,499 |
 | Single keys | 3,991 | 125,241 |
 | Shortcuts | 6,726 | 39,895 |
 | Drags | 15,597 | none |
 | Scrolls | 1,512 | 33,472 |
 | Pointer moves | 748 | none |
 | End of a task | 18,479 | none |
-| **All** | **316,038** | **709,503** |
+| **All** | **322,107** | **709,503** |
 
 | | AgentNet | ProCUA-SFT |
 | --- | --- | --- |
@@ -154,7 +154,7 @@ OSWorld is for testing only (rule 6 in #43). It turned up in all four datasets.
 | Steps not learned | Count | Why |
 | --- | ---: | --- |
 | Scroll on Windows or macOS | 15,492 | The unit is not known |
-| Several actions in one step | 10,615 | Only the screen before the first one was recorded |
+| Several actions in one step | 4,546 | Only the screen before the first one was recorded. 6,069 more steps are a text and the Enter key right behind it. They count as one action, because a line break in a text is the Enter key |
 | Point on the edge of the screen | 1,399 | The real point was probably outside the recorded area |
 | Key that our format can't write | 794 | 292 are known keys in a form it doesn't have, mostly Alt or Ctrl alone. 158 use the Windows key. The others are mostly letters logged together, such as "cv", and media keys |
 | Waiting | 526 | It has no recorded length |

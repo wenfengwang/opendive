@@ -54,14 +54,27 @@ THOUGHT, REST = 22, "Type the rest of the text."
 WRITER = Source("Qwen/Qwen3.6-35B-A3B-FP8", "c653bba46dfa06e9658dcc0b0dc87fe4685f14a2", "Apache-2.0")
 
 
-def complete(task: dict, reasons: list[str | None]) -> bool:
-    """Every step can be learned, and the task was done."""
-    actions = [step["actions"][0] for step in task["steps"] if step["actions"]]
+def plan(task: dict, reasons: list[str | None]) -> list[list[tuple[dict, bool]]] | None:
+    """The actions of every step, and whether each is learned. None if an action can't be written or the task wasn't done.
+
+    A step with a reason stays in the history and is not learned. If it only has several actions, the first is learned: it is the only
+    one of them whose screen was recorded.
+    """
+    steps = []
+    for step, reason in zip(task["steps"], reasons):
+        if step["actions"] is None or not all(rules.known(action, task["system"]) for action in step["actions"]):
+            return None
+        single = [action for action in step["actions"] if action["kind"] != "wait" for _ in range(action.get("times", 1))]
+        steps.append([(action, reason is None or reason == rules.SEVERAL and number == 0) for number, action in enumerate(single)])
+    actions = [action for step in steps for action, _ in step]
     typed = [action["text"] for action in actions if action["kind"] == "type"]
-    return (
-        not any(reasons) and [action.get("status") for action in actions if action["kind"] == "finish"] == ["success"]
-        and actions[-1]["kind"] == "finish" and all(typed) and all(letter.isprintable() or letter in "\r\n\t" for letter in "".join(typed))
-    )
+    done = [action["status"] for action in actions if action["kind"] == "finish"] == ["success"] and actions[-1]["kind"] == "finish"
+    return steps if done and all(typed) and all(letter.isprintable() or letter in "\r\n\t" for letter in "".join(typed)) else None
+
+
+def share(steps: list[list[tuple[dict, bool]]] | None) -> float:
+    learned = [learn for step in steps or [] for _, learn in step]
+    return sum(learned) / len(learned) if learned else -1
 
 
 def speakable(goal: str) -> bool:
@@ -71,14 +84,14 @@ def speakable(goal: str) -> bool:
         return False
 
 
-def pick(root: Path, seed: int, without: list[Path]) -> Iterator[dict]:
-    """The complete tasks in random order.
+def pick(root: Path, seed: int, without: list[Path], learned: float = 1.0) -> Iterator[dict]:
+    """The tasks of which at least this share of the actions is learned, in random order.
 
     Tasks in the lists `without` are passed over, and so are tasks with the same goal or the same recording as one before. AgentNet has some
     recordings twice, with different goals: what follows the time in the id names the recording. The id becomes a file name, and a few of them
     have a whole sentence in it.
     """
-    found = [task for task, reasons in rules.kept("agentnet", root) if complete(task, reasons) and re.fullmatch(r"[\w-]+", task["id"])]
+    found = [task for task, reasons in rules.kept("agentnet", root) if share(plan(task, reasons)) >= learned and re.fullmatch(r"[\w-]+", task["id"])]
     used = {row["id"] for path in without for row in listed(path)}
 
     def same(task: dict) -> set[str]:
@@ -98,14 +111,14 @@ def requests(root: Path, out: Path, count: int, split: str, without: list[Path],
     save_rows(out, islice(rows, count))
 
 
-def goals(root: Path, out: Path, count: int, without: list[Path], seed: int):
+def goals(root: Path, out: Path, count: int, without: list[Path], learned: float, seed: int):
     """Picks tasks for which an open model writes the request, one half in English and the other in Mandarin."""
     rows = (
         {
             "id": task["id"], "lang": random.Random(f"{seed}/{task['id']}").choice(("en", "zh")), "system": task["system"], "goal": " ".join(task["goal"].split()),
-            "typed": [step["actions"][0]["text"] for step in task["steps"] if step["actions"][0]["kind"] == "type"],
+            "typed": [action["text"] for step in task["steps"] for action in step["actions"] if action["kind"] == "type"],
         }
-        for task in pick(root, seed, without)
+        for task in pick(root, seed, without, learned)
     )
     save_rows(out, islice(rows, count))
 
@@ -216,23 +229,32 @@ def written(action: dict, system: str, codec: Codec) -> list[Action]:
     return [action_of(action, system)]
 
 
-def timeline(task: dict, pictures: list[str], at: int, codec: Codec, thoughts: list[str] | None = None) -> tuple[StoredUnit, ...]:
-    """`pictures` has the screen seen before each step, `thoughts` the sentence for it, and `at` is the unit of the first action."""
+def timeline(
+    task: dict, steps: list[list[tuple[dict, bool]]], pictures: list[str], at: int, codec: Codec, thoughts: list[str] | None = None,
+) -> tuple[StoredUnit, ...]:
+    """`steps` is the plan of the task, `pictures` has the screen seen before each step, `thoughts` the sentence for it, and `at` is the unit of the first action."""
     units = {0: {"screen": pictures[0]}}
-    for index, step in enumerate(task["steps"]):
-        parts = written(step["actions"][0], task["system"], codec)
-        for number, action in enumerate(parts, 1):
+    for index, actions in enumerate(steps):
+        parts = [(part, learn) for action, learn in actions for part in written(action, task["system"], codec)]
+        if not parts:
+            units.setdefault(at, {})["learn"] = False
+            at += 1
+        for number, (action, learn) in enumerate(parts, 1):
             thought = "" if thoughts is None else thoughts[index] if number == 1 else REST
-            units.setdefault(at, {})["reply"] = Reply(thought, action)
-            if index + 1 == len(pictures):
+            units.setdefault(at, {}).update(reply=Reply(thought, action), learn=learn)
+            if action == Status("finish"):
                 break
             at += 1 + len(getattr(action, "text", "")) // TYPED_PER_SECOND
             units.setdefault(at, {})["result"] = Result("succeeded")
-            if number < len(parts) or pictures[index + 1] == pictures[index]:
+            if number < len(parts):
                 at += 1
-            else:
-                at += SCREEN_DELAYS[int(rank(f"{task['id']}/{index}", 0), 16) % 10]
-                units.setdefault(at, {})["screen"] = pictures[index + 1]
+        if index + 1 == len(pictures):
+            break
+        if pictures[index + 1] == pictures[index]:
+            at += 1
+        else:
+            at += SCREEN_DELAYS[int(rank(f"{task['id']}/{index}", 0), 16) % 10]
+            units.setdefault(at, {})["screen"] = pictures[index + 1]
     return tuple(StoredUnit(**units.get(number, {})) for number in range(at + 1))
 
 
@@ -284,12 +306,15 @@ def positions(session: Session, out: Path, sizes: dict[str, tuple[int, int]], co
     return sum(len(span.ids) for span in history.spans)
 
 
-def build(task: dict, found: dict[str, dict], clip: dict, sound: Path, out: Path, codec: Codec, seed: int, thoughts: list[str] | None) -> Session:
+def build(
+    task: dict, steps: list[list[tuple[dict, bool]]], found: dict[str, dict], clip: dict, sound: Path, out: Path, codec: Codec, seed: int,
+    thoughts: list[str] | None,
+) -> Session:
     name, rng = task["id"], random.Random(f"{seed}/{task['id']}")
     looks = [found[step["image"]] for step in task["steps"]]
     first = {row["pixels"]: f"screens/{Path(row['name']).stem}.webp" for row in reversed(looks)}
     wait = start_of_clip(clip["words"], rng)
-    units = timeline(task, [first[row["pixels"]] for row in looks], int(wait + end_of_request(clip["words"])), codec, thoughts)
+    units = timeline(task, steps, [first[row["pixels"]] for row in looks], int(wait + end_of_request(clip["words"])), codec, thoughts)
     audio, data = out / "audio" / f"{name}.wav", recording(sound, wait, len(units), rng.getrandbits(32))
     if not audio.exists() or audio.read_bytes() != data:
         audio.write_bytes(data)
@@ -321,12 +346,13 @@ def write(
     found = {row["name"]: row for row in listed(out / "screens.jsonl")}
     others = {row["sources"][0]["item"] if "sources" in row else row["id"] for path in apart for row in listed(path)}
     said = {(row["id"], row["step"]): row["thought"] for row in (listed(thoughts) if thoughts else [])}
-    tasks, exams = [], []
+    tasks, plans, exams = [], {}, []
     for task, reasons in rules.kept("agentnet", root):
         if task["id"] in others:
             exams.append(task)
-        elif task["id"] in names and complete(task, reasons):
+        elif task["id"] in names and (steps := plan(task, reasons)):
             tasks.append(task)
+            plans[task["id"]] = steps
     shown = {found[step["image"]]["pixels"]: step["image"] for task in exams for step in task["steps"]}
     goals, close = [words(task["goal"]) for task in exams], {}
     if alike < 1:
@@ -348,7 +374,9 @@ def write(
         elif alike < 1 and any(len(goal & other) >= SAME_GOAL * len(goal | other) for other in goals):
             counts["left out: the goal is in a list that has to stay apart"] += 1
         else:
-            session = build(task, found, *clips[task["id"]], out, codec, seed, [said[task["id"], index] for index in range(len(looks))] if thoughts else None)
+            session = build(
+                task, plans[task["id"]], found, *clips[task["id"]], out, codec, seed, [said[task["id"], index] if step else "" for index, step in enumerate(plans[task["id"]])] if thoughts else None,
+            )
             if session.info["positions"] > longest:
                 counts["left out: too long"] += 1
             else:
