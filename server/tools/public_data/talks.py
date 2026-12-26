@@ -22,7 +22,7 @@ from sd_server.native.format import Codec
 from sd_server.native.session_file import Session, Source, StoredUnit
 from sd_server.native.session_file import write as write_list
 
-from public_data import rules
+from public_data import osworld_shown, rules
 from public_data.parts import steps_of
 from public_data.sample import rank
 from public_data.sessions import LEAD, SAME_SCREEN, SCREEN_DELAYS, THOUGHT, WRITER, end_of_request, listed, plan, positions, recording, save_rows, start_of_clip, timeline
@@ -148,6 +148,7 @@ def write(root: Path, out: Path, asked: Path, speech: list[Path], name: str, spl
         said = row["part"] in clips[row["id"]] and ("back" not in row or any(earlier.get("asked") for earlier in before))
         before.append(row if said else row | {"asked": False})
     found = {row["name"]: row for row in listed(out / "screens.jsonl")}
+    osworld = osworld_shown.read(root)
     seen = {unit["screen"] for path in apart for session in listed(path) for unit in session["units"] if "screen" in unit}
     taken = {row["pixels"] for row in found.values() if f"screens/{Path(row['name']).stem}.webp" in seen}
     tasks = [task for task, _ in rules.kept("agentnet", root) if task["id"] in rows]
@@ -156,6 +157,8 @@ def write(root: Path, out: Path, asked: Path, speech: list[Path], name: str, spl
         looks = [found[name] for step in steps_of(task) for name in (step["image"], step["after"])]
         if max(row["test screen"] for row in looks) > SAME_SCREEN:
             counts["left out: a screen looks like a test screen"] += 1
+        elif not osworld_shown.clear(task, osworld):
+            counts["left out: OSWorld is on a screen, or nobody has looked for it"] += 1
         elif taken & {row["pixels"] for row in looks}:
             counts["left out: a picture is in a list that has to stay apart"] += 1
         elif len(sessions) < count:
