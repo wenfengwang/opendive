@@ -20,6 +20,11 @@ ADDED = "\n## What the program adds\n"
 TRIES = 3
 THINK, PER_STEP, UNDO_THINK, SAID_THINK, OPEN_THINK = 8000, 500, 2000, 1500, 1000
 CONDITIONS = {"if", "unless", "whether"}
+FINAL = re.compile(
+    r"^(?:(?:double-)?click|tap|choose|select|press enter)\b(?!.*\b(?:undo|cancel|search|checkbox|input|field|box|dialog)\b)"
+    r".*\b(?:delete|send|submit|publish|pay|shut down|sign out|log out|discard|don't save)\b"
+    "|^(?:点击|双击|选择|按回车).*(?:删除|发送|提交|付款|支付|发布|注销|关机|重启|清空)", re.I,
+)
 LETTERS = [*string.ascii_lowercase, *(a + b for a in "abc" for b in string.ascii_lowercase)]
 
 MARK = """Below are the rules for marking when each step of a spoken request becomes clear. Read them first, then mark one request.
@@ -238,7 +243,7 @@ class Server:
         plain = request | {"steps": [{"text": step["text"]} for step in request["steps"]]}
         try:
             final = self.final(plain) if any("undo" not in step for step in request["steps"]) else set()
-            steps = [{"undo": letter not in final} | step for letter, step in zip(LETTERS, request["steps"], strict=False)]
+            steps = [{"undo": letter not in final and not FINAL.match(step["text"])} | step for letter, step in zip(LETTERS, request["steps"], strict=False)]
             found, mentioned = self.read(request | {"steps": steps}, rules), self.mentioned(plain)
             waits = request["language"] == "zh" and (mandarin.waits(request["words"]) or self.ambiguous(request))
         except ValueError as error:

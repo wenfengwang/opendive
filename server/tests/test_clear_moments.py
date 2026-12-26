@@ -124,6 +124,12 @@ def test_steps_that_cannot_be_undone_wait_for_the_end():
     assert "b: send it (cannot be undone)" in server.asked[1]
 
 
+def test_deleting_and_sending_wait_even_if_the_model_misses_them():
+    steps = ["click the trash icon to delete the mail", "点击“发送”按钮", "click the Undo link to cancel the send", "open the folder trash"]
+    server = Answers('{"steps": []}', "Marks:\na: start 1\nb: start 1\nc: start 1\nd: start 1", '{"steps": ["a", "b", "c", "d"]}')
+    assert [step["undo"] for step in server.mark(request("Delete it and more", *steps), "The rules.")["steps"]] == [False, False, True, True]
+
+
 def test_nothing_after_a_condition_is_clear_before_the_end():
     server = Answers('{"steps": []}', "Marks:\na: start 2\nb: start 9\nc: never", '{"steps": ["a", "b"]}')
     found = server.mark(request("Open Mail and if Dana wrote star her mail", "open Mail", "star the mail", "say which"), "The rules.")["steps"]
@@ -168,6 +174,12 @@ def test_what_a_step_selects_has_to_be_said():
     text = "Insert a comment for the text in the last paragraph and save"
     assert when(text, ("press PageDown?", 2), ("drag from the start of the heading to select it", 2), ("open the Insert menu?", 2)) == ["paragraph", "paragraph", "end"]
     assert when("Copy the text into the new file", ("drag to select the text", 2)) == ["text"]
+
+
+def test_a_text_to_type_waits_for_its_last_word():
+    steps = [('type "sed \'s/[0-9]/NUM/g\' log.txt"', 5), ("press Enter?", 5)]
+    assert when("Replace all numbers in the log.txt with NUM and show it", *steps) == ["NUM", "end"]
+    assert when("Search for Rome and copy it", ('type "Rome"', 2)) == ["Rome"]
 
 
 def test_a_time_waits_for_morning_or_evening():

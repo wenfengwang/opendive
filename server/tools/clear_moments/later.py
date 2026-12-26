@@ -28,6 +28,7 @@ WHERE = set(
 NEXT = {"and", "before", "but", "so", "then", "until", "when", "while"}
 HALVES = {"am", "pm", "a.m", "p.m"}
 CLOCK = re.compile(r"\b\d{1,2}:\d\d\b|\b\d{1,2} ?[ap]\.?m\b", re.I)
+TYPED = re.compile(r'(?:type|enter)\b.*?["“](.+)["”]', re.I | re.S)
 SELECTS = re.compile(r"(?:drag (?:to select|from|across|over)|(?:double-|triple-)?click .* to select|drag .* to select|select the)\b", re.I)
 PLACES = {
     re.compile(r"\b(?:add|move|back) to (?:\w+ )?cart\b", re.I): {"cart", "basket", "bag"},
@@ -86,8 +87,19 @@ def decided(text: str, words: list[dict[str, Any]], place: int) -> int:
     return place
 
 
+def typed(text: str, words: list[dict[str, Any]], place: int) -> int:
+    """The last word that a text to type has in common with the request, such as "NUM" in "replace the numbers in the file with NUM"."""
+    found, first = TYPED.match(text), {}
+    for n, word in enumerate(words):
+        for part in re.findall(r"[a-z0-9]+", plain(word)):
+            first.setdefault(part, n)
+    own = set(re.findall(r"[a-z0-9]+", found[1].lower())) - LEADING - AFTER - {"it"} if found else set()
+    return max([place, *(first[part] for part in own & first.keys())])
+
+
 def settled(text: str, words: list[dict[str, Any]], place: int) -> tuple[int, int]:
     """The word at which the user has said what this step is about, and the one at which they have also said where something goes."""
+    place = typed(text, words, place)
     known = first_name(words, place) if only_a_verb(words, place) else place
     if SELECTS.match(text) and not selected(text, words, known):
         known = place_said(words, known)

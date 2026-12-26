@@ -268,7 +268,9 @@ A model marks requests by everything above. It sees all the steps at once, so so
 - **A verb alone makes nothing clear.** If the user has said "insert" or "copy", but not a word yet of what, the step waits for the end of the next name. In "Insert all the symbol shapes from the sidebar" that is "shapes".
 - **A step that decides where something goes waits for that place.** After "Add the green phone case" the user could still want it on a list, so clicking "Add to cart" waits for "cart". If they never say it, the step waits for the end. Opening the shop and searching do not wait.
 - **A step that selects something waits until the user has said what or where.** After "Insert a comment", selecting a sentence is not clear yet. In "Insert a comment for the text in the last paragraph" it waits for "paragraph".
+- **A text to type waits for its last word.** In "Replace all numbers in the file with NUM", the command is not complete before "NUM".
 - **A step with a time in it waits for "am" or "pm"**, if that comes later. "From ten" could still be in the morning.
+- **Deleting, sending and paying wait for the end** even if the model did not see that they cannot be undone. The program goes by the words in the step, such as "click Delete".
 - **A step that the user does not mention waits for the next one that they do mention.** The two go out together, but the first one never before its own mark.
 
 Mandarin requests are marked by a [narrower rule](clear-moments-mandarin.md). With the rules above, other models overturned 10.7% of the Mandarin marks, and at most 10% was allowed ([#59](https://github.com/wenfengwang/opendive/issues/59)).

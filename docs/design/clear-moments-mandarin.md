@@ -70,6 +70,7 @@ A model marks Mandarin requests by everything above. A program checks the marks 
 - **Nothing is clear before the verb.** After 把购物车里的咖啡 the user could want the coffee removed, doubled or kept for later. Every step for it waits for the verb, such as 删掉.
 - **A verb alone makes nothing clear.** If its object comes after it, the step waits for the end of the object. In 打开设置 that is 置.
 - **A step that decides where something goes waits for that place.** Clicking "Add to cart" waits for 购物车, and for the end if the user never says it. Opening the shop and searching do not wait.
-- **A text to type, a number and a name wait for their last character.** After 十点 it could still be 十点半.
+- **A text to type, a time, a number and a name wait for their last character.** After 十点 it could still be 十点半.
+- **Deleting, sending and paying wait for the end** even if the model did not see that they cannot be undone.
 - **A step that the user does not mention waits for the next one that they do mention.** The two go out together, but the first one never before its own mark.
 - **Some requests wait for the end as a whole.** That is so if the user puts something on hold, goes on after a stop or sets a condition. It is also so if one would have to ask them something first, which the model decides in a short extra question. In these requests the models agreed on too few of the marks.
