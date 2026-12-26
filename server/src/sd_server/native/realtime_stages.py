@@ -132,7 +132,7 @@ class Adapter(ThinkerAdapter):
 
     def prepare_unit(self, identity: SessionIdentity, chunk: Any, payload: Any) -> ARSessionPreparation:
         state, given = self.states[identity], chunk.payload
-        # What arrives lies in the other process's memory, which is limited. The history is not.
+        # What arrives lies in the memory of the other process, which has a limit. The history keeps a copy.
         *views, sound = (vectors.clone() for vectors in payload.data["input_embeds"].split(VIEW_POSITIONS))
         if len(views) != sum(given["rows"]):
             raise ValueError("the screen could not be read")
