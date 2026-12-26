@@ -17,7 +17,7 @@ from sd_server import eventlog
 from sd_server.native.format import Click, Hover, action_from_json
 from task_pool.check import Goal
 
-from .ask import OSWORLD, TURNS
+from .ask import NOBODY, OSWORLD, TURNS
 
 LANGUAGES = {"en": "English", "zh": "Mandarin"}
 LENGTHS = ((1, "1 action"), (3, "2 or 3 actions"), (99, "4 or more actions"))
@@ -94,8 +94,8 @@ def waited(folder: Path, log: eventlog.Episode, rows: Sequence[Run]) -> str | No
 
 def load(folder: Path, reference: Mapping[str, int], known: Mapping[str, Task], goals: Mapping[str, Goal] = {}) -> list[Run]:
     """Every finished run of these tasks, of OSWorld's, and of those in which the user changes their mind. We judge the states in the log with
-    the checks of today, so that all runs are judged alike. The other two kinds were judged when they ended. `goals` are those of the tasks
-    that aren't our own.
+    the checks of today, so that all runs are judged alike. The other two kinds were judged when they ended. Where nobody speaks, there is no
+    task. `goals` are those of the tasks that aren't our own.
     """
     found = []
     for path in sorted(folder.glob("*/result.json")):
@@ -113,7 +113,7 @@ def load(folder: Path, reference: Mapping[str, int], known: Mapping[str, Task], 
             "several": sum(row["written"] > 1 for row in read), "loose": sum(row["kind"] in ("action", "finish") and not row["exact"] for row in read),
             "acts": len(acts), "repeats": in_a_row(acts) >= OFTEN, "early": bool(words and asked) and asked[0]["t"] < words[-1]["end"], "late": max(late, default=0) > LATE_SECONDS,
             "waited": waited(path.parent, log, rows) if stop == "silent" else None,
-        } | (graded(run) if suite == OSWORLD else turned(run) if suite == TURNS else judged(path.parent, stop, known[name], reference[name], log, rows, goals.get(name))))
+        } | (graded(run) if suite == OSWORLD else turned(run) if suite == TURNS else {} if suite == NOBODY else judged(path.parent, stop, known[name], reference[name], log, rows, goals.get(name))))
     return found
 
 
@@ -191,8 +191,20 @@ def number(runs: Sequence[Run], key: str) -> str:
     return str(sum(run[key] for run in runs))
 
 
+def undisturbed(runs: Sequence[Run]) -> dict[str, str]:
+    """The figures for runs in which nobody speaks, so all that the model does is wrong."""
+    return {
+        "Runs": str(len(runs)),
+        "**Acts by itself**": f"**{sum(run['acts'] > 0 for run in runs)}**",
+        "Crashes": str(sum(run["stop"] == "crash" for run in runs)),
+        "Answers": counted(sum((run["answers"] for run in runs), Counter())),
+    }
+
+
 def column(runs: Sequence[Run], locked: Sequence[Run]) -> dict[str, str]:
     """The figures that every setup gets, by their names in the table."""
+    if runs[0]["suite"] == NOBODY:
+        return undisturbed(runs)
     live, own = any(run["live"] for run in runs), "reached" in runs[0]
     scores = {
         "Tasks": str(len(runs)),
@@ -278,8 +290,8 @@ def report(setups: Mapping[str, Sequence[Run]], title: str = "") -> str:
     own = {name: runs for name, runs in own.items() if runs}
     columns = [column(runs, locked[name]) for name, runs in own.items()]
     parts = [table([title, *own], [[row, *(figures.get(row, "–") for figures in columns)] for row in dict.fromkeys(row for figures in columns for row in figures)])]
-    if len(own) > 1:
-        keys = [key for key in COMPARED if key in next(iter(own.values()))[0]]
+    keys = [key for key in COMPARED if key in next(iter(own.values()))[0]]
+    if len(own) > 1 and keys:
         parts.append(table(["From", "To", "Tasks", *(COMPARED[key] for key in keys), "Both did", "Only the first", "Only the second"],
                            [[one, other, *against(own[one], own[other], keys)] for one, other in combinations(own, 2)]))
     return "\n\n".join(parts)
