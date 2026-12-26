@@ -494,6 +494,12 @@ def test_a_table_that_people_use_has_gaps_and_totals_and_its_last_row_is_no_entr
     assert min(lived.values()) > 10
 
 
+def test_a_paragraph_with_only_spaces_is_no_paragraph():
+    blocks = [{"words": "Plan", "style": "Heading 1"}, {"words": "The shelves were moved."}, {"words": " \u3000"}, {"words": "Nobody needs a ladder."}]
+    some = [(p["says"], p["at"][0]["paragraphs"][0]) for p in functions.writer_places({"kind": "docx", "blocks": blocks}) if p["kind"] == "paragraph"]
+    assert some == [("paragraph 1 in the part “Plan”", 1), ("paragraph 2 in the part “Plan”", 3)]
+
+
 def test_places_are_understood_in_all_the_ways_they_are_written():
     tab = {"name": "Orders", "top": 1, "headings": ["Who", "Boxes"], "rows": [["a", 1]] * 20}
     sheet, text = {"kind": "xlsx", "tabs": [tab]}, {"kind": "docx"}

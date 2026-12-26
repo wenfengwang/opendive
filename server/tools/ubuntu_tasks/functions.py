@@ -570,9 +570,14 @@ def calc_places(file: Row) -> list[Place]:
             if r + 1 in named:
                 place("two rows", [{"rows": [r, r + 1]}, {"cells": f"A{r}:{end}{r + 1}"}], f"rows {r} and {r + 1}, “{row[0]}” and “{rows[r - first + 1][0]}”, in", holds)
             for c, v in enumerate(row):
-                if v != "" and heard[c] and (own or c < 8):
+                if not blank(v) and heard[c] and (own or c < 8):
                     place("cell", [{"cells": f"{letter(c)}{r}"}], f"cell {letter(c)}{r}, column “{heads[c]}” of the row “{row[0]}”, in", cut(v))
     return without_people(file, out)
+
+
+def blank(value: Any) -> bool:
+    """Whether nobody sees anything there."""
+    return isinstance(value, str) and not value.strip()
 
 
 def all_but(parts: list[list[Row]], kind: str, says: str, holds: str) -> Place:
@@ -633,7 +638,7 @@ def writer_places(file: Row) -> list[Place]:
     while n < len(blocks):
         b, one = blocks[n], [{"paragraphs": [n, n]}]
         part = f"in the part “{under}”" if under else "in the document"
-        if b.get("other") or b.get("words") == "":
+        if b.get("other") or blank(b.get("words")):
             n += 1
             continue
         if "table" in b and (own or not lost and all(sayable(h) for h in b["table"][0]) and len(b["table"][0]) > 1):
@@ -659,7 +664,7 @@ def writer_places(file: Row) -> list[Place]:
                 if n > 3:
                     place("start of a heading", [{"paragraphs": [n, n], "cursor": "start"}], f"the part “{under}”")
                 m = n
-                while m + 1 < len(blocks) and blocks[m + 1].get("words") and not {"style", "list", "other"} & blocks[m + 1].keys():
+                while m + 1 < len(blocks) and blocks[m + 1].get("words", "").strip() and not {"style", "list", "other"} & blocks[m + 1].keys():
                     m += 1
                 for size, which in ((m - n, f"all {m - n} paragraphs in"), (2, "the first two paragraphs in"), (3, "the first three paragraphs in")):
                     if 2 <= size <= min(8, m - n - (which[0] == "t")):
