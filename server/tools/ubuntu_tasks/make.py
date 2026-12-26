@@ -38,6 +38,8 @@ ROWS_SHOWN = 44
 LINES_SHOWN = 32
 SLIDES_SHOWN = 7
 TRIES = 5
+# What somebody could take for a place of which a file may have only one.
+ALIKE = {"numbers": "column", "large numbers": "column", "fractions": "column", "headings and above": "cell"}
 DIALOGS = {"scalc": (["ctrl", "1"], ["ctrl", "h"], ["ctrl", "k"], ["ctrl", "f3"]), "swriter": (["ctrl", "h"], ["ctrl", "k"], ["ctrl", "f3"]), "simpress": (["ctrl", "h"], ["ctrl", "k"])}
 # The ways to begin, with how often they are tried. What each of them costs is in `begin`.
 BEGINNINGS = {"selected": 2.0, "shown": 1.5, "elsewhere": 2.5, "far": 2.5, "dialog": 1.0, "closed": 2.5, "deeper": 1.5, "behind": 1.2, "nothing": 1.5}
@@ -279,9 +281,10 @@ class Picker:
         good = [self.after(path, steps) for steps in self.ways(path, changes)]
         rest = [s for x in changes[1:] for s in FUNCTIONS[app, x["function"]].steps(x["place"]["at"][0], x["value"])]
         tries: list[list[Row]] = []
-        others = [p for p in self.places[path] if p["kind"] == c["place"]["kind"] and p["at"][0] != c["place"]["at"][0]]
-        if others and c["place"]["kind"] not in ("tabs",):
-            tries.append(f.steps(self.rng.choice(others)["at"][0], c["value"]))
+        at, kind = c["place"]["at"][0], c["place"]["kind"]
+        others = [p for p in self.places[path] if p["kind"] == kind and p["at"][0] != at]
+        if instead := others or [p for p in self.places[path] if p["kind"] == ALIKE.get(kind) and p["at"][0] != at]:
+            tries.append(f.steps(self.rng.choice(instead)["at"][0], c["value"]))
         if f.value:
             for _ in range(8):
                 if (value := f.value(self.rng, self.known, file, c["place"])) not in (None, c["value"]):
@@ -295,11 +298,12 @@ class Picker:
             tries.append([*f.steps(at, c["value"])[:-1], {"at": at, "name": "value", "args": {"value": 1234}}])
         if c["function"] == "look up":
             tries += [f.steps(c["place"]["at"][0], p["corrected"]) for p in others[:3] if p["corrected"]["value"] != c["value"]["value"]]
-        if c["place"]["kind"] == "headings and above":
-            at = c["place"]["at"][0]
-            tries.append(f.steps(at | {"cells": f"A{int(at['cells'][1:]) - 1}"}, None))
-        if near := [g for (a, _), g in FUNCTIONS.items() if a == app and g.id != f.id and c["place"]["kind"] in g.places and not g.value]:
-            tries.append(self.rng.choice(near).steps(c["place"]["at"][0], None))
+        near = [g for (a, _), g in FUNCTIONS.items() if a == app and g.id != f.id and kind in g.places]
+        for g in sorted(self.rng.sample(near, len(near)), key=lambda g: bool(g.value)):
+            value = g.value(self.rng, self.known, file, c["place"]) if g.value else None
+            if value is not None or not g.value:
+                tries.append(g.steps(at, value))
+                break
         if rest:
             tries.append(rest)
         tested = 0
