@@ -106,12 +106,12 @@ def test_the_log_counts_each_learned_token_in_its_group():
     }
 
 
-def test_a_batch_has_each_picture_once_and_learns_from_the_position_before():
+def test_a_batch_has_equal_views_once_and_learns_from_the_position_before():
     wide, tall = np.full((2, 3, 14, 14, 3), 7, np.uint8), np.full((4, 2, 14, 14, 3), 9, np.uint8)
     sound = np.zeros((2, 80, 104), np.float32)
     made = batch([
         Example(3, [5, 6, 7, 8], [IGNORE, IGNORE, 7, 8], [0, 0, 1, 2], [wide, tall], sound),
-        Example(1, [5, 6], [IGNORE, 6], [0, 5], [wide], sound[:1]),
+        Example(1, [5, 6], [IGNORE, 6], [0, 5], [wide.copy()], sound[:1]),
     ])
     assert made["sessions"] == [3, 1]
     assert made["ids"].tolist() == [[5, 6, 7, 8], [5, 6, 0, 0]]

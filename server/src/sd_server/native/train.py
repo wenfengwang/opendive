@@ -109,7 +109,9 @@ def split(lengths: Sequence[int], positions: int) -> list[list[int]]:
 
 
 def batch(examples: Sequence[Example]) -> dict[str, Any]:
-    pictures = {id(view): view for example in examples for view in example.views}
+    views = [view for example in examples for view in example.views]
+    keys = [(view.shape, view.tobytes()) for view in views]
+    pictures = dict(zip(keys, views))
     number = {key: k for k, key in enumerate(pictures)}
     sizes = np.array([view.shape[:2] for view in pictures.values()])
     patches = np.zeros((len(pictures), sizes.prod(1).max(), PATCH, PATCH, 3), np.uint8)
@@ -123,7 +125,7 @@ def batch(examples: Sequence[Example]) -> dict[str, Any]:
     rows, columns, targets, kinds = np.array(learned, np.int64).reshape(-1, 4).T
     return {
         "sessions": [example.session for example in examples], "ids": ids,
-        "patches": patches, "sizes": sizes, "views": np.array([number[id(view)] for example in examples for view in example.views]),
+        "patches": patches, "sizes": sizes, "views": np.array([number[key] for key in keys]),
         "mel": np.concatenate([example.mel for example in examples]), "seconds": [len(example.mel) for example in examples],
         "rows": rows, "columns": columns, "targets": targets, "groups": kinds,
     }
