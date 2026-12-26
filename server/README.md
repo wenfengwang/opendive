@@ -98,6 +98,44 @@ With `turns` the user speaks again while the request is being carried out, or ri
 - The second model hears both sentences and has to end up with the same changes. If something is done already and the whole request is called off, the line has to say what becomes of it.
 - Left out are the combinations of a page, an interruption and a new wish that our own tests with interruptions have, and lines that would have to take back what our practice and test tasks are about, such as deleting a saved event.
 
+### Training tasks for real programs
+
+`tools/ubuntu_tasks/` does the same for the real programs on the [Ubuntu desktop](tools/desktops/README.md): LibreOffice Calc, Writer and Impress, the file manager, the settings of the computer and those of the web browser. Every person has a home folder with files that LibreOffice itself has made. Programs choose what has to change and how the screen looks at the start, an open-weight model writes the request, and a second one has to understand it.
+
+```sh
+# What is in the files of every person that task_maker has made up.
+python -m ubuntu_tasks contents worlds plans --writer WRITER.sock
+# The files, in home folders.
+python -m ubuntu_tasks homes plans worlds homes
+# The tasks. No training task needs a command on the list that is kept for exams.
+python -m ubuntu_tasks tasks homes made.jsonl --each 20 --writer WRITER.sock --reader READER.sock --kept-out kept-out.json
+# One list, without the tasks named in a file.
+python -m ubuntu_tasks keep made.jsonl tasks.jsonl --without drop.txt
+```
+
+- [`functions.tsv`](tools/ubuntu_tasks/functions.tsv) and [`switches.json`](tools/ubuntu_tasks/switches.json) list what people use from day to day. A program collected everything that is in the menus and on the pages of the settings, and open-weight models picked from it. What has no tasks has a reason there.
+- LibreOffice decides what is right. It carries out the change without a screen in every way that a person could mean, saves the file and lists everything in it. The file on the desktop has to be the same in the end, whether it has been saved or not. A formula counts by what it gives.
+- A task is dropped if a plausible mistake would pass: the same change in another place, another value, or something else in the same place.
+- What nobody could see or hear does not count: capitals of a word that was only spoken, how a blank looks, which red was meant, or a third of a millimetre.
+- A task starts with the place selected, in sight, out of sight, on another tab, behind another file or behind a dialog. In others the file is not open yet or no window is open at all. The request names a file only if it is not on the screen.
+
+```python
+from closed_loop.apps import Ubuntu
+from desktops.desktop import Desktop
+from ubuntu_tasks.desk import Started
+
+with Desktop(Ubuntu(for_training=True)) as desktop:
+    task = Started(desktop, row, "homes")
+    ...                      # somebody hears row["request"] and works on the desktop
+    end = task.look()        # {"done", "changed", "missing", "unasked"}
+    detours = task.past()    # what nobody asked for and was undone again
+```
+
+- `done` means that everything asked for is there and nothing else has changed: in the other files, the trash, the bookmarks, and in a task about settings in any other setting.
+- For LibreOffice, `row["goal"]["ways"][0]` is the change as steps for [`office.py`](tools/ubuntu_tasks/office.py). A program that does the task with mouse and keyboard can follow them.
+- The tasks need the Ubuntu image with the target `training`. LibreOffice runs in a container of its own for the comparison.
+- For the web browser nobody notices what was changed and put back. If somebody still writes in a box on a slide, changed letters that were put back are not noticed there either.
+
 ### Tasks for a trained model
 
 `tools/native_eval/` lets a model that [training](../docs/training.md) has exported do these tasks. The model hears the user and sees the screen second by second. What it writes goes to the desktop at once, and a task counts as done if the application's own state says so at the end.
