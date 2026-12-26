@@ -167,6 +167,14 @@ def test_the_line_comes_when_it_can_still_be_done(world):
     assert any(line.get("stays") for line in seen["muted", "switch"]) and all(line["done"] and line["when"]["acts"] < 5 for line in seen["muted", "switch"] if line.get("stays"))
 
 
+def test_a_correction_does_not_only_add_something(world):
+    args = next(a for a in OPERATIONS["mail_label"].choices(world) if len(a["mails"]) == 1 and a["on"])
+    row = task(world, ("mail_label", args)) | {"start": {"apps": "mail"}}
+    turner = turns.Turner(world, 1)
+    found = [line["goal"]["set"] for _ in range(200) if (line := turner.line(row, played(row, [], [], [0]), "correct"))]
+    assert found and all(row["goal"]["set"].items() - goal.items() for goal in found)
+
+
 def meant(means, *new, numbers=(), finished="unsaid", sounds="clear"):
     return {"sounds": sounds, "means": means, "numbers": [*numbers], "finished": finished, "new": [{"op": op, **args} for op, args in new]}
 

@@ -76,8 +76,16 @@ def keep(tasks: list[Path], played: list[Path], out: Path, exam: set[str]) -> No
     said: set[str] = set()
     for row in sorted(read(tasks), key=lambda r: r["contents"] in exam):
         run = ran.get(row["id"])
-        w, key = words(row["request"], row["lang"]), tok(" ".join([row["request"], *(line["text"] for line in row.get("lines", []))]))
-        why = "not played" if run is None else "the reference failed" if run["problem"] else "like a practice or test task" if any(close(w, x) for x in held[row["lang"]]) else "said before" if key in said else ""
+        said_here = [row["request"], *(line["text"] for line in row.get("lines", []))]
+        key = tok(" ".join(said_here))
+        if run is None or run["problem"]:
+            why = "the reference failed" if run else "not played"
+        elif any(close(words(t, row["lang"]), x) for t in said_here for x in held[row["lang"]]):
+            why = "like a practice or test task"
+        elif row["contents"] in exam and not run["actions"]:
+            why = "an exam that is passed by doing nothing"
+        else:
+            why = "said before" if key in said else ""
         if why:
             lost[why] += 1
             continue

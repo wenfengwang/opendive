@@ -168,6 +168,9 @@ class Turner:
         goal = merged(w, new)
         if goal is None or goal == row["goal"] or (kinds(goal) & self.picker.held.keys()) or ours(w, kind, old, new):
             return None
+        # One mail more is no correction, because all of the old wish still holds.
+        if kind == "correct" and row["goal"].get("set", {}).items() <= goal.get("set", {}).items() and row["goal"].get("add") == goal.get("add"):
+            return None
         # What was only looked at leaves no trace, so nobody could tell whether the line was heard.
         if kind in ("drop", "cancel") and {*touched} <= {*looks}:
             return None
