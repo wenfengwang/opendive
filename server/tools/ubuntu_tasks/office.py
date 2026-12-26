@@ -34,7 +34,7 @@ FILTERS = {"xlsx": "Calc MS Excel 2007 XML", "docx": "MS Word 2007 XML", "pptx":
 # A pptx file does not hold that only the Western letters of a text are bold, which leaves a Chinese text as it was.
 KEPT_AS = {"pptx": "odp"}
 FACTORIES = {"xlsx": "scalc", "docx": "swriter", "pptx": "simpress"}
-SECONDS = 8.0
+SECONDS = 60.0
 # Names that LibreOffice gives anew each time, and what follows from other facts.
 NOISE = re.compile(r"AutoStyleName|Rsid|ParaIdentifier|ListId|LinkTarget|^(TextTable|TextFrame|TextSection|Cell|TextField|Footnote|Endnote|TextUserDefinedAttributes|UserDefinedAttributes"
                    r"|ParaInteropGrabBag|CharInteropGrabBag|CharShadingValue|InteropGrabBag|FormulaResultType2|FormatID|AbsoluteName|FormulaLocal|FrameRect|Size|Position|ZOrder|NavigationOrder|UINameSingular|UINamePlural|GridLines)$")

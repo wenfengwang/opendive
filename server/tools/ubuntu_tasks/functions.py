@@ -57,8 +57,8 @@ def step(name: str, argument: str = "") -> Callable[[Row, Any], Steps]:
 
 
 def typed_formula(at: Row, value: Row) -> Steps:
-    """With a heading, the cell for it is the one above."""
-    above = re.sub(r"^([A-Z]+)(\d+).*", lambda m: f"{m[1]}{int(m[2]) - 1}", at["cells"])
+    """With a heading, the cell for it is the one above, or two above if there is nothing to work out for the first row."""
+    above = re.sub(r"^([A-Z]+)(\d+).*", lambda m: f"{m[1]}{int(m[2]) - value.get('above', 1)}", at["cells"])
     heading = [{"at": at | {"cells": above}, "name": "value", "args": {"value": value["heading"]}}] if "heading" in value else []
     return [*heading, {"at": at, "name": "formula", "args": {"formula": value["formula"]}}]
 
@@ -163,7 +163,17 @@ def letters(app: str, dialog: str, places: tuple[str, ...], weight: float) -> li
     ]
 
 
-CELLS = ("header", "row", "column", "cell")
+# What stands in a cell when there is nothing to say.
+NOTHING = {"en": ("None", "Unknown"), "zh": ("无", "未知", "待定", "暂无")}
+
+
+def a_filling(rng: random.Random, known: Row, file: Row, place: Place) -> Row:
+    """The same for all empty cells of a column: a zero among numbers, and a word among words."""
+    value = 0 if place["numbers"] else rng.choice(NOTHING[known["lang"]])
+    return {"value": value, "cells": place["empty"], "named": "the number 0" if value == 0 else f"“{value}”", "typed": [] if value == 0 else [value]}
+
+
+CELLS = ("header", "row", "column", "cell", "some rows")
 NUMBER = "the number there is the {which} one, which stands in the file “{file}”"
 LOOKS = {"clicks": 1, "looks": True}
 CALC = [
@@ -171,7 +181,7 @@ CALC = [
     Function("scalc", "Italic", CELLS, run("Italic"), "the letters are italic", **LOOKS),
     Function("scalc", "UnderlineSingle", ("header", "row", "cell", "title"), run("UnderlineSingle"), "the letters are underlined", **LOOKS),
     Function("scalc", "UnderlineDouble", ("header", "title", "cell"), run("UnderlineDouble"), "the letters are underlined with two lines", clicks=3, weight=0.6, looks=True),
-    Function("scalc", "Strikeout", ("row", "cell"), run("Strikeout"), "the letters are crossed out", clicks=3, looks=True),
+    Function("scalc", "Strikeout", ("row", "cell", "some rows"), run("Strikeout"), "the letters are crossed out", clicks=3, looks=True),
     Function("scalc", "WrapText", ("notes", "header"), run("WrapText"), "text that is too long for a cell goes on in a second line", **LOOKS),
     Function("scalc", "ChangeCaseToUpper", ("header", "title", "cell"), run("ChangeCaseToUpper"), "the text is all in capital letters", clicks=3, weight=0.6),
     Function("scalc", "ChangeCaseToLower", ("cell", "header"), run("ChangeCaseToLower"), "the text is all in small letters, without any capitals", clicks=3, weight=0.5),
@@ -180,8 +190,8 @@ CALC = [
     Function("scalc", "CommonAlignHorizontalCenter", ("header", "column", "title"), run("CommonAlignHorizontalCenter"), "the text is in the middle of the cells", weight=2, **LOOKS),
     Function("scalc", "CommonAlignRight", ("header", "column"), run("CommonAlignRight"), "the text is at the right edge of the cells", weight=1.5, **LOOKS),
     Function("scalc", "CommonAlignLeft", ("numbers",), run("CommonAlignLeft"), "the numbers are at the left edge of the cells", weight=1.5, **LOOKS),
-    Function("scalc", "CommonAlignTop", ("row",), run("CommonAlignTop"), "the text is at the top of the cells", weight=0.5, **LOOKS),
-    Function("scalc", "CommonAlignVerticalCenter", ("row", "header"), run("CommonAlignVerticalCenter"), "the text is halfway between the top and the bottom of the cells", weight=0.7, **LOOKS),
+    Function("scalc", "CommonAlignTop", ("row", "some rows"), run("CommonAlignTop"), "the text is at the top of the cells", weight=0.5, **LOOKS),
+    Function("scalc", "CommonAlignVerticalCenter", ("row", "header", "some rows"), run("CommonAlignVerticalCenter"), "the text is halfway between the top and the bottom of the cells", weight=0.7, **LOOKS),
     Function("scalc", "CommonAlignJustified", ("notes",), run("CommonAlignJustified"), "the text is spread out so that its lines are even on both sides, left and right", clicks=3, weight=0.7, looks=True),
     Function("scalc", "NumberFormatThousands", ("large numbers",), run("NumberFormatThousands"), "the numbers are shown with a comma after the thousands", clicks=3, weight=1.5, looks=True),
     Function("scalc", "NumberFormatPercent", ("fractions",), run("NumberFormatPercent"), "the numbers are shown as percentages", weight=2, **LOOKS),
@@ -194,9 +204,9 @@ CALC = [
     Function("scalc", "InsertRowsAfter", ("row",), run("InsertRowsAfter"), "there is a new empty row right below it", weight=1.5),
     Function("scalc", "InsertColumnsBefore", ("column",), run("InsertColumnsBefore"), "there is a new empty column right in front of it, on its left", weight=1.5),
     Function("scalc", "InsertColumnsAfter", ("column",), run("InsertColumnsAfter"), "there is a new empty column right after it, on its right", weight=1.5),
-    Function("scalc", "DeleteRows", ("row", "two rows"), run("DeleteRows"), "it is gone from the table, and the rows below have moved up", weight=2),
+    Function("scalc", "DeleteRows", ("row", "two rows", "some rows"), run("DeleteRows"), "it is gone from the table, and the rows below have moved up", weight=2),
     Function("scalc", "DeleteColumns", ("column",), run("DeleteColumns"), "it is gone from the table, and the columns after it have moved over", weight=1.5),
-    Function("scalc", "RowHeight", ("row", "header"), lambda at, v: [{"at": at, "command": "RowHeight", "args": {"RowHeight": hundredths(v)}}], "it is {value} high", length(0), "the height as in “0.5 inches” or “2 cm”", 4),
+    Function("scalc", "RowHeight", ("row", "header", "some rows"), lambda at, v: [{"at": at, "command": "RowHeight", "args": {"RowHeight": hundredths(v)}}], "it is {value} high", length(0), "the height as in “0.5 inches” or “2 cm”", 4),
     Function("scalc", "ColumnWidth", ("column",), lambda at, v: [{"at": at, "command": "ColumnWidth", "args": {"ColumnWidth": hundredths(v)}}], "it is {value} wide", length(1), "the width as in “1.5 inches” or “4 cm”", 4, 1.5),
     Function("scalc", "SetOptimalColumnWidth", ("column",), step("optimal width"), "it is just as wide as its longest text needs, no more and no less", clicks=4, weight=1.5),
     Function("scalc", "FillDown", ("cells below each other",), run("FillDown"), "all of them hold what now stands in the uppermost one", clicks=3, weight=1.5),
@@ -223,32 +233,33 @@ CALC = [
     Function("scalc", "Delete", ("cell", "notes"), run("ClearContents"), "nothing stands there any more, but the cells are still there", clicks=1, weight=1.5),
     Function("scalc", "SearchDialog", ("list",), lambda at, v: [{"at": at, "name": "replace", "args": v}], "everywhere in this tab “{find}” is replaced by “{replace}”", replaced, "such as “old word -> new word”", 6, 2),
     Function("scalc", "look up", ("corrected cell",), lambda at, v: [{"at": at, "name": "value", "args": {"value": v["value"]}}], NUMBER, lambda rng, known, file, place: place["corrected"], "this number", 6, 6),
+    Function("scalc", "fill the empty cells", ("empty cells",), lambda at, v: [{"at": at | {"cells": c}, "name": "value", "args": {"value": v["value"]}} for c in v["cells"]], "each of them holds {named}, and the cells between them are as before", a_filling, "what is written into them", 5, 3, typed=True),
     Function("scalc", "MergeCells", ("title row",), run("MergeCells"), "they are one single cell, with the title at its left edge as before", clicks=3, weight=0.6),
     Function("scalc", "InsertObjectChart", ("chart columns",), lambda at, v: [{"at": at, "name": "chart", "args": {"kind": v["type"]} | ({"title": v["title"]} if v["title"] else {})}], "there is a {type} chart of them on the same tab{named}", a_chart, "the kind of chart, one of column, bar, line, pie, and its title if it gets one, such as “pie, Sales 2027”", 5, 4, typed=True),
     Function("scalc", "DataDataPilotRun", ("pivot source",), lambda at, v: [{"at": at, "name": "pivot", "args": {"rows": v["rows"], "data": v["data"], "how": {"sum": "SUM", "average": "AVERAGE"}[v["how"]]}}], "there is a pivot table of it that shows the {how} of “{data}” for every “{rows}”", a_pivot, "such as “sum of Amount for every Category”", 7, 4),
     Function("scalc", "ToggleMergeCells", ("title row",), run("ToggleMergeCells"), "they are one single cell, with the title in the middle", clicks=1),
 ]
 
-TEXT = ("words", "paragraph", "heading")
+TEXT = ("words", "paragraph", "heading", "some paragraphs")
 WRITER = [
     Function("swriter", "look up", ("corrected cell",), lambda at, v: [{"at": at, "name": "words", "args": {"words": v["words"]}}], NUMBER, lambda rng, known, file, place: place["corrected"], "this number", 6, 6),
     Function("swriter", "InsertGraphic", ("paragraph",), picture, "the picture “{name}” from the folder “{folder}” stands right below it", a_picture, "the name of the picture", 5, 4),
-    Function("swriter", "Bold", ("words", "paragraph"), run("Bold"), "the letters are bold", weight=2, **LOOKS),
+    Function("swriter", "Bold", ("words", "paragraph", "some paragraphs"), run("Bold"), "the letters are bold", weight=2, **LOOKS),
     Function("swriter", "Italic", TEXT, run("Italic"), "the letters are italic", weight=1.5, **LOOKS),
     Function("swriter", "UnderlineSingle", ("words", "heading"), run("UnderlineSingle"), "the letters are underlined", **LOOKS),
-    Function("swriter", "Strikeout", ("words", "paragraph"), run("Strikeout"), "the letters are crossed out", **LOOKS),
+    Function("swriter", "Strikeout", ("words", "paragraph", "some paragraphs"), run("Strikeout"), "the letters are crossed out", **LOOKS),
     Function("swriter", "SuperScript", ("words",), run("SuperScript"), "they are small and raised above the line", clicks=3, weight=0.3, looks=True),
     Function("swriter", "SubScript", ("words",), run("SubScript"), "they are small and lowered below the line", clicks=3, weight=0.3, looks=True),
     Function("swriter", "ChangeCaseToLower", ("heading", "title", "words"), run("ChangeCaseToLower"), "it is all in small letters, without any capitals", clicks=3, weight=0.6),
     Function("swriter", "ChangeCaseToTitleCase", ("heading", "title", "words"), run("ChangeCaseToTitleCase"), "every word begins with a capital letter", clicks=3, weight=1),
     Function("swriter", "ChangeCaseToSentenceCase", ("heading", "title"), run("ChangeCaseToSentenceCase"), "only the first word begins with a capital letter, all other letters are small", clicks=3, weight=1),
     Function("swriter", "ChangeCaseToUpper", ("heading", "title"), run("ChangeCaseToUpper"), "it is all in capital letters", clicks=3),
-    Function("swriter", "SpacePara115", ("paragraph", "whole text"), run("SpacePara115"), "the line spacing is one point one five", clicks=3, weight=0.7, looks=True),
-    Function("swriter", "SpacePara15", ("paragraph", "whole text"), run("SpacePara15"), "the line spacing is one and a half", looks=True),
-    Function("swriter", "SpacePara2", ("paragraph", "whole text"), run("SpacePara2"), "the line spacing is double", looks=True),
+    Function("swriter", "SpacePara115", ("paragraph", "whole text", "some paragraphs"), run("SpacePara115"), "the line spacing is one point one five", clicks=3, weight=0.7, looks=True),
+    Function("swriter", "SpacePara15", ("paragraph", "whole text", "some paragraphs"), run("SpacePara15"), "the line spacing is one and a half", looks=True),
+    Function("swriter", "SpacePara2", ("paragraph", "whole text", "some paragraphs"), run("SpacePara2"), "the line spacing is double", looks=True),
     Function("swriter", "CommonAlignHorizontalCenter", ("heading", "paragraph"), run("CommonAlignHorizontalCenter"), "it is centered on the page", weight=2, **LOOKS),
-    Function("swriter", "CommonAlignRight", ("paragraph", "heading"), run("CommonAlignRight"), "it is at the right edge of the page", **LOOKS),
-    Function("swriter", "CommonAlignJustified", ("paragraph",), run("CommonAlignJustified"), "its lines are even on both sides, left and right", weight=1.5, **LOOKS),
+    Function("swriter", "CommonAlignRight", ("paragraph", "heading", "some paragraphs"), run("CommonAlignRight"), "it is at the right edge of the page", **LOOKS),
+    Function("swriter", "CommonAlignJustified", ("paragraph", "some paragraphs"), run("CommonAlignJustified"), "its lines are even on both sides, left and right", weight=1.5, **LOOKS),
     Function("swriter", "DefaultBullet", ("numbered list",), run("DefaultBullet"), "it has bullets instead of numbers", clicks=1),
     Function("swriter", "DefaultNumbering", ("bulleted list",), run("DefaultNumbering"), "it has numbers instead of bullets", clicks=1, weight=1.5),
     Function("swriter", "RemoveBullets", ("bulleted list", "numbered list"), run("RemoveBullets"), "it has no bullets and no numbers any more", clicks=3),
@@ -285,7 +296,7 @@ WRITER = [
     Function("swriter", "StrongEmphasisCharStyle", ("words",), styled("Strong Emphasis"), "they have the character style Strong Emphasis", clicks=2, weight=0.5),
     Function("swriter", "SourceCharStyle", ("words",), styled("Source Text"), "they have the character style Source Text", clicks=2),
     Function("swriter", "NumberListStyle", ("bulleted list",), run("StyleApply", Style="Numbering 123", FamilyName="NumberingStyles"), "it has the list style “Numbering 123”", clicks=3),
-    Function("swriter", "QuoteParaStyle", ("paragraph",), style("Quotations"), "it has the style for quotations", clicks=3),
+    Function("swriter", "QuoteParaStyle", ("paragraph", "some paragraphs"), style("Quotations"), "it has the style for quotations", clicks=3),
     Function("swriter", "SubtitleParaStyle", ("paragraph",), style("Subtitle"), "it has the style for a subtitle", clicks=2, weight=0.5),
     Function("swriter", "PageDialog", ("whole text",), lambda at, v: [{"at": at, "name": "page", "args": PAGES[v]}], "the pages have this set: {value}", among(*PAGES), f"one of {', '.join(PAGES)}", 5, 1.5),
     Function("swriter", "SearchDialog", ("whole text",), lambda at, v: [{"at": at, "name": "replace", "args": v}], "everywhere in the document “{find}” is replaced by “{replace}”", replaced, "such as “old word -> new word”", 6, 2),
@@ -353,6 +364,19 @@ def chinese(text: str) -> bool:
     return any(ord(c) > 0x2E80 for c in text)
 
 
+def sayable(text: Any) -> bool:
+    """Whether somebody can say this name, and whoever hears it finds it on the screen. In files from elsewhere that is not so for many."""
+    text = str(text)
+    if chinese(text):
+        return bool(re.fullmatch(r"[\u4e00-\u9fffA-Za-z\d、·]{2,18}", text))
+    return len(text) < 50 and bool(re.fullmatch(r"(19|20)\d\d|[A-Za-z][A-Za-z'’&-]+( ([A-Za-z'’&-]+|\d{1,2})){0,6}", text)) and not re.search(r"[a-z][A-Z]", text)
+
+
+def without_number(heading: str) -> str:
+    """Nobody reads out the number of a chapter."""
+    return re.sub(r"^\s*([（(]?[一二三四五六七八九十\d]+[）)、.．]\s*|[\d.]+\s+|第[一二三四五六七八九十\d]+[章节]\s*)+", "", heading).strip()
+
+
 def words_of(texts: Iterable[str]) -> list[str]:
     return [w for t in texts for w in (re.split(r"[，。；：、！？\s“”（）]+", t) if chinese(t) else re.findall(r"[A-Za-z][A-Za-z'-]+", t))]
 
@@ -363,11 +387,20 @@ def repeated(words: list[str], texts: list[str]) -> list[str]:
     return sorted(w for w, n in Counter(words).items() if 2 <= n <= 15 and not re.search(r"\d", w) and len(w) >= (2 if chinese(w) else 4) and whole.count(w.casefold()) == n)
 
 
+def spread(some: list[int], most: int) -> list[int]:
+    return some if len(some) <= most else [some[i * len(some) // most] for i in range(most)]
+
+
 def calc_places(file: Row) -> list[Place]:
+    own = "source" not in file
     out: list[Place] = [{"kind": "tabs", "at": [{"sheet": file["tabs"][0]["name"]}], "says": "the tabs of the file", "holds": ", ".join(t["name"] for t in file["tabs"])}]
     for t in file["tabs"]:
         name, top, heads, rows = t["name"], t["top"], t["headings"], t["rows"]
         first, last, end = top + 1, top + len(rows), letter(len(heads) - 1)
+        often = Counter(str(row[0]) for row in rows)
+        # In a long table a few of the rows and cells are enough to pick from.
+        named = spread([r for r, row in enumerate(rows, first) if own or often[str(row[0])] == 1 and sayable(row[0])], len(rows) if own else 60)
+        heard = [own or sayable(h) and heads.count(h) == 1 for h in heads]
 
         def place(kind: str, at: list[Row], says: str, holds: str = "", **more: Any) -> None:
             out.append({"kind": kind, "at": [{"sheet": name} | a for a in at], "says": f"{says} the tab “{name}”", "holds": holds} | more)
@@ -377,7 +410,7 @@ def calc_places(file: Row) -> list[Place]:
         long = len(rows) > 12
         if long:
             texts = [v for row in rows for v in row if isinstance(v, str) and not v[:4].isdigit()]
-            place("list", [{"cells": f"A{first}"}], "", ", ".join(heads), repeated=repeated(texts, texts))
+            place("list", [{"cells": f"A{first}"}], "", ", ".join(heads), repeated=[w for w in repeated(texts, texts) if own or sayable(w)])
         if top > 1:
             place("headings and above", [{"cells": f"A{first}"}, {"rows": [first, first]}], f"row {top} with the headings and the {top - 1} rows above it in", ", ".join(heads))
         place("header", [{"cells": f"A{top}:{end}{top}"}, {"rows": [top, top]}], f"row {top} with the headings in", ", ".join(heads))
@@ -385,6 +418,8 @@ def calc_places(file: Row) -> list[Place]:
             place("title", [{"cells": "A1"}, {"cells": f"A1:{end}1"}, {"rows": [1, 1]}], "cell A1, the title above the table in", t["title"])
             place("title row", [{"cells": f"A1:{end}1"}], f"the cells A1 to {end}1 with the title above the table in", t["title"])
         for c, head in enumerate(heads):
+            if not heard[c]:
+                continue
             col, values = letter(c), [row[c] for row in rows]
             spans = [{"columns": [col, col]}, {"cells": f"{col}{top}:{col}{last}"}, {"cells": f"{col}{first}:{col}{last}"}]
             some, shown = f"column {col}, “{head}”, in", ", ".join(cut(v, 24) for v in values[:4]) + ", ..."
@@ -397,39 +432,64 @@ def calc_places(file: Row) -> list[Place]:
                     place("fractions", spans, some, shown)
             for r in range(first + 2, last - 6, 9):
                 n = r + 3 + (r + c) % 3
+                if r not in named or n not in named:
+                    continue
                 if "" != values[r - first] and len({*values[r - first : n - first + 1]}) > 1:
                     place("cells below each other", [{"cells": f"{col}{r}:{col}{n}"}], f"the cells {col}{r} to {col}{n}, column “{head}” from the row “{rows[r - first][0]}” down to the row “{rows[n - first][0]}”, in", cut(values[r - first]))
             if long and len({*values}) > 3:
                 place("sorted column", [{"cells": f"{col}{first}"}, {"cells": f"{col}{top}"}, {"cells": f"{col}{last}"}], some, shown)
             if any(v == "" for v in values):
                 place("notes", [{"cells": f"{col}{first}:{col}{last}"}], f"the cells under the heading “{head}”, {col}{first} to {col}{last}, in", shown)
+                empty, full = [f"{col}{r}" for r, v in enumerate(values, first) if v == ""], [v for v in values if v != ""]
+                if 2 <= len(empty) <= 5 and full:
+                    place("empty cells", [{"cells": empty[0]}], f"the {len(empty)} cells under the heading “{head}” in which nothing stands yet, {', '.join(empty)}, in", shown, empty=empty, numbers=all(isinstance(v, int | float) for v in full))
             if c and all(isinstance(v, int | float) for v in values):
                 place("under a column", [{"cells": f"{col}{last + 1}"}], f"the empty cell right under the column “{head}” in", shown, column=c)
-        numeric = [c for c in range(len(heads)) if c and all(isinstance(row[c], int | float) for row in rows)]
+        numeric = [c for c in range(len(heads)) if c and heard[c] and all(isinstance(row[c], int | float) for row in rows)]
         for c in numeric:
             labels = [row[c - 1] for row in rows]
-            if c - 1 not in numeric and "" not in labels and len({*labels}) == len(labels) <= 20:
+            if heard[c - 1] and c - 1 not in numeric and "" not in labels and len({*labels}) == len(labels) <= 20:
                 a, b = letter(c - 1), letter(c)
                 place("chart columns", [{"cells": f"{a}{top}:{b}{last}"}], f"the columns {a} and {b}, “{heads[c - 1]}” and “{heads[c]}”, with their headings, rows {top} to {last}, in", ", ".join(cut(v, 24) for v in labels[:4]) + ", ...")
-        groups = [heads[c] for c in range(len(heads)) if c not in numeric and "" not in (some := [row[c] for row in rows]) and 2 <= len({*some}) <= min(12, len(some) // 2)]
+        groups = [heads[c] for c in range(len(heads)) if heard[c] and c not in numeric and "" not in (some := [row[c] for row in rows]) and 2 <= len({*some}) <= min(12, len(some) // 2)]
         if groups and numeric and len(rows) >= 8:
             place("pivot source", [{"cells": f"A{top}:{end}{last}"}], "the whole table in", ", ".join(heads), groups=groups, numbers=[heads[c] for c in numeric])
         free = len(heads)
         for r in range(top, top + 3):
             place("beside the table", [{"cells": f"{letter(free + 1)}{r}"}], f"the empty cell {letter(free + 1)}{r}, to the right of the table, in", ", ".join(heads))
         place("new column", [{"cells": f"{letter(free)}{first}:{letter(free)}{last}"}], "the first empty column to the right of the table in", ", ".join(heads))
+        if len(rows) > 3 and in_time([row[0] for row in rows]):
+            place("new column from the second row on", [{"cells": f"{letter(free)}{first + 1}:{letter(free)}{last}"}], "the first empty column to the right of the table in", ", ".join(heads))
         for cell, corrected in t.get("corrected", {}).items():
             c, row = ord(cell[0]) - 65, rows[int(cell[1:]) - first]
             place("corrected cell", [{"cells": cell}], f"cell {cell}, column “{heads[c]}” of the row “{row[0]}”, in", cut(row[c]), corrected=corrected)
-        for r, row in enumerate(rows, first):
+        for r in named:
+            row = rows[r - first]
             holds = " | ".join(cut(v, 24) for v in row)
+            n = r + 2 + (r * 7) % 6
+            if n in named and n <= last:
+                place("some rows", [{"rows": [r, n]}, {"cells": f"A{r}:{end}{n}"}], f"the {n - r + 1} rows {r} to {n}, from “{row[0]}” down to “{rows[n - first][0]}”, in", holds)
             place("row", [{"rows": [r, r]}, {"cells": f"A{r}:{end}{r}"}], f"row {r}, “{row[0]}”, in", holds)
-            if r < last:
+            if r + 1 in named:
                 place("two rows", [{"rows": [r, r + 1]}, {"cells": f"A{r}:{end}{r + 1}"}], f"rows {r} and {r + 1}, “{row[0]}” and “{rows[r - first + 1][0]}”, in", holds)
             for c, v in enumerate(row):
-                if v != "":
+                if v != "" and heard[c] and (own or c < 8):
                     place("cell", [{"cells": f"{letter(c)}{r}"}], f"cell {letter(c)}{r}, column “{heads[c]}” of the row “{row[0]}”, in", cut(v))
-    return out
+    return without_people(file, out)
+
+
+def in_time(labels: list[Any]) -> bool:
+    """Whether the rows follow each other in time, so that one can be compared with the one before."""
+    text = [str(x) for x in labels]
+    return text == sorted({*text}) and all(re.fullmatch(r"(19|20)\d\d(-\d\d){0,2}", x) for x in text)
+
+
+def without_people(file: Row, places: list[Place]) -> list[Place]:
+    """In files from elsewhere no request may say the name of somebody."""
+    if not (people := [n.casefold() for n in file.get("names", ())]):
+        return places
+    clean = lambda text: not any(n in text.casefold() for n in people)
+    return [p | ({"repeated": [*filter(clean, p["repeated"])]} if "repeated" in p else {}) for p in places if clean(p["says"])]
 
 
 SMALL_WORDS = frozenset("""a an and any are as at be been both but by can could did do does each either even every for from had has have he her here his how i if in into is it its just may me might more most must my no nor not of off on
@@ -450,18 +510,25 @@ def phrases(text: str) -> list[str]:
 
 def writer_places(file: Row) -> list[Place]:
     out: list[Place] = []
-    blocks = file["blocks"]
+    blocks, own = file["blocks"], "source" not in file
+    whole = "\n".join(str(b.get("words", "")) for b in blocks)
+    # A part that begins with this heading, if it can be told from the others.
+    called = lambda heading: heading if own else name if sayable(name := without_number(heading)) and whole.count(name) == 1 else ""
 
     def place(kind: str, at: list[Row], says: str, holds: str = "", **more: Any) -> None:
         out.append({"kind": kind, "at": at, "says": says, "holds": holds} | more)
 
     texts = [b["words"] for b in blocks if "words" in b] + [str(c) for b in blocks for row in b.get("table", ()) for c in row]
-    place("whole text", [{"paragraphs": "all"}], "the whole document", blocks[0]["words"], repeated=repeated([w for t in texts for w in (phrases(t) if chinese(t) else words_of([t]))], texts))
+    place("whole text", [{"paragraphs": "all"}], "the whole document", next(t for t in texts if t), repeated=[w for w in repeated([w for t in texts for w in (phrases(t) if chinese(t) else words_of([t]))], texts) if own or sayable(w)])
     under, nth, n = "", 0, 0
+    lost = False
     while n < len(blocks):
         b, one = blocks[n], [{"paragraphs": [n, n]}]
         part = f"in the part “{under}”" if under else "in the document"
-        if "table" in b:
+        if b.get("other") or b.get("words") == "":
+            n += 1
+            continue
+        if "table" in b and (own or not lost and all(sayable(h) for h in b["table"][0]) and len(b["table"][0]) > 1):
             rows = b["table"]
             place("whole table", [{"table": 0, "cells": "A1"}], f"the table {part}", " | ".join(map(str, rows[0])))
             for r, row in enumerate(rows[1:], 2):
@@ -476,11 +543,23 @@ def writer_places(file: Row) -> list[Place]:
                 place("table column", [{"table": 0, "cells": f"{letter(c)}{r}"} for r in range(1, len(rows) + 1)], f"column {c + 1} of the table {part}, “{head}”")
         elif b.get("style") == "Title":
             place("title", one, "the title of the document", b["words"])
-        elif b.get("style", "").startswith("Heading"):
-            under, nth = b["words"], 0
-            place("heading", one, f"the heading “{under}”")
-            if n > 3:
-                place("start of a heading", [{"paragraphs": [n, n], "cursor": "start"}], f"the part “{under}”")
+        elif "style" in b:
+            under, nth = called(b["words"]) if b["style"].startswith("Heading") else "", 0
+            lost = not under
+            if not lost:
+                place("heading", one, f"the heading “{under}”")
+                if n > 3:
+                    place("start of a heading", [{"paragraphs": [n, n], "cursor": "start"}], f"the part “{under}”")
+                m = n
+                while m + 1 < len(blocks) and blocks[m + 1].get("words") and not {"style", "list", "other"} & blocks[m + 1].keys():
+                    m += 1
+                for size, which in ((m - n, f"all {m - n} paragraphs in"), (2, "the first two paragraphs in"), (3, "the first three paragraphs in")):
+                    if 2 <= size <= min(8, m - n - (which[0] == "t")):
+                        place("some paragraphs", [{"paragraphs": [n + 1, n + size]}], f"{which} the part “{under}”", blocks[n + 1]["words"])
+                if 3 < m - n:
+                    place("some paragraphs", [{"paragraphs": [m - 1, m]}], f"the last two paragraphs in the part “{under}”", blocks[m - 1]["words"])
+        elif lost or "table" in b:
+            pass
         elif "list" in b:
             m = n
             while m + 1 < len(blocks) and "list" in blocks[m + 1]:
@@ -488,7 +567,7 @@ def writer_places(file: Row) -> list[Place]:
             points = [x["words"] for x in blocks[n : m + 1]]
             if len(points) > 1:
                 place("bulleted list" if b["list"] == "bullets" else "numbered list", [{"paragraphs": [n, m]}], f"the whole list {part}", " / ".join(cut(p, 40) for p in points))
-                for i, p in enumerate(points):
+                for i, p in enumerate(points[: len(points) if own else 9]):
                     for kind, there in (("upper point", i < len(points) - 1), ("lower point", i > 0)):
                         if there:
                             place(kind, [{"paragraphs": [n + i, n + i], "cursor": "start"}], f"point {i + 1} of the list {part}", p)
@@ -496,30 +575,37 @@ def writer_places(file: Row) -> list[Place]:
         else:
             nth += 1
             which = f"paragraph {nth} {part}"
-            place("paragraph", one, which, b["words"])
-            place("end of a paragraph", [{"paragraphs": [n, n], "cursor": "end"}], which, b["words"])
-            for p in phrases(b["words"]):
-                place("words", [{"paragraphs": [n, n], "words": p}], f"the words “{p}” in {which}", b["words"])
+            # Nobody counts further than that.
+            if own or nth <= 5:
+                place("paragraph", one, which, b["words"])
+                place("end of a paragraph", [{"paragraphs": [n, n], "cursor": "end"}], which, b["words"])
+                some = [p for p in phrases(b["words"]) if own or sayable(p) and whole.count(p) == 1]
+                for p in some if own else [] if b.get("mixed") else spread(some, 3):
+                    place("words", [{"paragraphs": [n, n], "words": p}], f"the words “{p}” in {which}", b["words"])
         n += 1
-    return out
+    return without_people(file, out)
 
 
 def impress_places(file: Row) -> list[Place]:
     slides = file["slides"]
+    own = "source" not in file
     texts = [t for s in slides for t in (s["title"], *s.get("points", ()), *([s["subtitle"]] if "subtitle" in s else ()))]
-    out: list[Place] = [{"kind": "all slides", "at": [{"slide": 0}], "says": "all slides", "holds": slides[0]["title"], "repeated": repeated([w for t in texts for w in (phrases(t) or [t] if chinese(t) else words_of([t]))], texts)}]
+    out: list[Place] = [{"kind": "all slides", "at": [{"slide": 0}], "says": "all slides", "holds": slides[0]["title"], "repeated": repeated([w for t in texts for w in (phrases(t) or [t] if chinese(t) else words_of([t]))], texts) if own else []}]
     for n, s in enumerate(slides):
-        slide = f"slide {n + 1}, “{s['title']}”"
+        slide = f"slide {n + 1}" + (f", “{s['title']}”" if own or sayable(s["title"]) else "")
         holds = " / ".join(cut(p, 40) for p in s.get("points", [s.get("subtitle", "")]))
         out.append({"kind": "slide", "at": [{"slide": n}], "says": slide, "holds": holds})
         if n > 1:
             out.append({"kind": "later slide", "at": [{"slide": n}], "says": slide, "holds": holds})
+        # Which of its boxes has the title is only known of our own slides.
+        if not own:
+            continue
         out.append({"kind": "slide title", "at": [{"slide": n, "shape": 0}], "says": f"the title of {slide}", "holds": s["title"]})
         out.append({"kind": "slide title box", "at": [{"slide": n, "shape": 0}], "says": f"the box with the title of {slide}", "holds": s["title"]})
         if n:
             out.append({"kind": "slide body box", "at": [{"slide": n, "shape": 1}], "says": f"the box with the text under the title of {slide}", "holds": holds})
             out.append({"kind": "slide body", "at": [{"slide": n, "shape": 1}], "says": f"the text under the title of {slide}", "holds": holds})
-    return out
+    return without_people(file, out)
 
 
 PLACES = {"xlsx": calc_places, "docx": writer_places, "pptx": impress_places}

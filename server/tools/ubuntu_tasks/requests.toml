@@ -28,12 +28,13 @@ looked_up = "The person does not know the number by heart. The request says in w
 in_file = "in the file “{name}”, "
 formula_said = "The person wants a formula, so that the result changes when the table does."
 here = " It goes into the selected cell or cells, so they say that it goes here."
+together = "both {one}, and {other}"
 cell_said = " The cell is called by its name, {cell}, because nothing is in it."
 exact = "These words are going to be typed, so they occur in the request exactly as they are: {words}"
 again = "Earlier tries were no good: {why}"
 
-styles = ["short and direct", "short and direct", "with a short reason in front that asks for nothing by itself", "politely, as a question", "a little rambling, with one filler word", "in a hurry, clipped", "relaxed, thinking aloud", "matter-of-fact, in one plain sentence",
-  "by somebody who does not know much about computers", "as a wish, not as a command"]
+styles = ["short and direct", "short and direct", "with half a sentence in front that says why now, such as a meeting or being in a hurry", "politely, as a question", "a little rambling, with one filler word", "in a hurry, clipped", "relaxed, thinking aloud", "matter-of-fact, in one plain sentence",
+  "by somebody who does not know much about computers", "by saying what the person would like or needs"]
 
 reader = """You check spoken requests to a computer. You know what is on the computer and what the screen shows. You say which changes a request asks for: all of them, and nothing that was not asked for."""
 
@@ -65,9 +66,18 @@ switch = "Everything that can be switched or chosen on the pages below, each by 
 open = "open = something is opened, shown, selected or looked for on the way to a change, or a window is closed; nothing in the files is different after that"
 other = "other = a wish that is none of these, such as answering a question or explaining something"
 
+# Half of the people who need a formula know that word, and the others only what they want to see.
+[asked]
+formula = "The person wants a formula, so that the result changes when the table does, and says the word formula."
+result = "The person only knows what should stand there. The words formula and function do not occur."
+
+[result]
+cell = "there stands {words}"
+column = "its heading is “{heading}”, and in every row of the table there stands {words}"
+
 [where]
-scalc = """`file` is the spreadsheet and `tab` the name of the tab. `where` is what is changed there: "C" for a whole column, "7" for a whole row, "7:8" for two rows, "B7" for one cell, "B7:B12" for cells below each other, "all" for the tab or its table as a whole."""
-swriter = """`file` is the document and `tab` is empty. `where` is what is changed there: "12" for the paragraph, heading or point with this number, "12-15" for all of a list, "12 some words" for these words in the paragraph with this number, "row 3", "row 3, cells 1-2", "row 3, column 2" for one cell, "column 2" or "table" for the table, "all" for the document as a whole."""
+scalc = """`file` is the spreadsheet and `tab` the name of the tab. `where` is what is changed there: "C" for a whole column, "7" for a whole row, "7:12" for rows below each other, "B7" for one cell, "B7:B12" for cells below each other, "all" for the tab or its table as a whole. Two places that are not next to each other are two changes, also if they get the same."""
+swriter = """`file` is the document and `tab` is empty. `where` is what is changed there: "12" for the paragraph, heading or point with this number, "12-15" for all of a list or for paragraphs below each other, "12 some words" for these words in the paragraph with this number, "row 3", "row 3, cells 1-2", "row 3, column 2" for one cell, "column 2" or "table" for the table, "all" for the document as a whole. Two places that are not next to each other are two changes, also if they get the same."""
 simpress = """`file` is the presentation and `tab` is empty. `where` is what is changed there: "4" for a whole slide, "4 title" for the title on this slide, "4 text" for the text under the title, "all" for all slides."""
 switched = "`change` is what is switched or chosen, and `value` what it is afterwards, also if it was like that before."
 files = """`file` is the path of the file or folder as it is written above, `tab` and `where` are empty."""

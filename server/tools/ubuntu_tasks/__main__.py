@@ -36,7 +36,8 @@ t.add_argument("--seed", type=int, default=1)
 t.add_argument("--reader", required=True, help="unix socket of the server with the model that checks")
 t.add_argument("--kept-out", type=Path, required=True, help='the commands of LibreOffice that are only for an exam: {"commands": {"scalc": [".uno:Name"]}}')
 t.add_argument("--use", choices=("training", "exam"), default="training", help="half of the tasks for an exam use these commands")
-t.set_defaults(run=lambda a: make.write(a.homes, a.out, a.each, a.seed, Model(a.writer), Model(a.reader), commands_in(a.kept_out), a.use, a.at_once))
+t.add_argument("--what", nargs="*", choices=[*make.KINDS], default=[], help="only tasks of these kinds, in turn")
+t.set_defaults(run=lambda a: make.write(a.homes, a.out, a.each, a.seed, Model(a.writer), Model(a.reader), commands_in(a.kept_out), a.use, a.at_once, tuple(a.what)))
 
 for p in (c, t):
     p.add_argument("--writer", required=True, help="unix socket of the server with the model that writes")

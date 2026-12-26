@@ -38,6 +38,15 @@ ROWS_SHOWN = 44
 LINES_SHOWN = 32
 SLIDES_SHOWN = 7
 TRIES = 5
+# What of a file has to be selected at once, and how often.
+RANGES = {"two places": 0.35, "block": 0.35, "long column": 0.2, "empty cells": 0.1}
+RANGED = {"two places": ("row", "column", "cell", "words", "paragraph", "heading"), "block": ("some rows", "some paragraphs", "cells below each other"), "long column": ("column", "numbers", "large numbers", "fractions"), "empty cells": ("empty cells",)}
+LONG = 40
+NEW_COLUMN = ("new column", "new column from the second row on")
+# How many changes there are in the first and in the second of two files.
+SPREAD = ((1, 1), (2, 1), (1, 2), (2, 2))
+# In tasks about ranges, formulas and two files, no file comes up more often.
+EACH_FILE = 5
 # What somebody could take for a place of which a file may have only one.
 ALIKE = {"numbers": "column", "large numbers": "column", "fractions": "column", "headings and above": "cell"}
 DIALOGS = {"scalc": (["ctrl", "1"], ["ctrl", "h"], ["ctrl", "k"], ["ctrl", "f3"]), "swriter": (["ctrl", "h"], ["ctrl", "k"], ["ctrl", "f3"]), "simpress": (["ctrl", "h"], ["ctrl", "k"])}
@@ -232,6 +241,8 @@ class Picker:
 
     def __init__(self, folder: Path, office: Office, rng: random.Random, kept_out: dict[str, set[str]], use: str = "training"):
         self.folder, self.office, self.rng, self.kept_out, self.use = folder, office, rng, kept_out, use
+        self.tried: Counter[tuple[str, str]] = Counter()
+        self.used: Counter[str] = Counter()
         self.known = json.loads((folder / "files.json").read_text(encoding="utf-8"))
         self.places = {p: PLACES[f["kind"]](f) for p, f in self.known["files"].items() if f["kind"] in PLACES}
         self.before = {p: office.after(folder / "home" / p, []) for p in self.places}
@@ -242,11 +253,20 @@ class Picker:
         except ValueError as problem:
             raise Bad(f"LibreOffice: {problem}") from problem
 
-    def change(self, path: str, kept_out: bool, looks: bool = False, but: tuple[str, ...] = ()) -> Row:
+    def change(self, path: str, kept_out: bool, looks: bool = False, but: tuple[str, ...] = (), fits: Callable[[Row], bool] | None = None) -> Row:
+        """With `fits`, only these places are possible, and the function is the one that was tried least so far."""
         rng, file = self.rng, self.known["files"][path]
         some = [f for (app, id), f in FUNCTIONS.items() if app == APPS[file["kind"]] and (f.looks or not looks) and (id in self.kept_out.get(app, ())) == kept_out]
+        if fits:
+            there = {p["kind"] for p in self.places[path] if fits(p) and p["says"] not in but}
+            some = [f for f in some if there & {*f.places}]
+            least = min((self.tried[f.app, f.id] for f in some), default=0)
+            some = [f for f in some if self.tried[f.app, f.id] == least]
+        if not some:
+            raise Bad("no place")
         f = rng.choices(some, [x.weight for x in some])[0]
-        places = [p for p in self.places[path] if p["kind"] in f.places and p["says"] not in but]
+        self.tried[f.app, f.id] += 1
+        places = [p for p in self.places[path] if p["kind"] in f.places and p["says"] not in but and (not fits or fits(p))]
         if not places:
             raise Bad("no place")
         kind = rng.choice(sorted({p["kind"] for p in places}))
@@ -298,18 +318,22 @@ class Picker:
             tries.append([*f.steps(at, c["value"])[:-1], {"at": at, "name": "value", "args": {"value": 1234}}])
         if c["function"] == "look up":
             tries += [f.steps(c["place"]["at"][0], p["corrected"]) for p in others[:3] if p["corrected"]["value"] != c["value"]["value"]]
+        if c["function"] == "fill the empty cells":
+            tries.append(f.steps(at, c["value"] | {"cells": c["value"]["cells"][1:]}))
+        elif f.looks or kind in RANGED["block"]:
+            tries += [f.steps(near, c["value"]) for near in almost(file, at)]
         near = [g for (a, _), g in FUNCTIONS.items() if a == app and g.id != f.id and kind in g.places]
         for g in sorted(self.rng.sample(near, len(near)), key=lambda g: bool(g.value)):
             value = g.value(self.rng, self.known, file, c["place"]) if g.value else None
             if value is not None or not g.value:
                 tries.append(g.steps(at, value))
                 break
-        if rest:
-            tries.append(rest)
+        whole = [FUNCTIONS[app, x["function"]].steps(x["place"]["at"][0], x["value"]) for x in changes]
+        tries = [[*steps, *rest] for steps in tries] + [[s for j, steps in enumerate(whole) if j != i for s in steps] for i in range(len(whole)) if len(whole) > 1]
         tested = 0
         for steps in tries:
             try:
-                outcome = self.after(path, steps if steps is rest else steps + rest)
+                outcome = self.after(path, steps)
             except Bad:
                 continue
             if outcome in good:
@@ -324,9 +348,82 @@ class Picker:
         f, path = FUNCTIONS["scalc", change["function"]], about(task, change)[1]
         steps = lambda v: f.steps(change["place"]["at"][0], change["value"] | {"formula": v})
         try:
-            return self.after(path, steps(formula)) == self.after(path, steps(change["value"]["formula"]))
+            return any(self.after(path, steps(formula)) == self.after(path, steps(v["formula"])) for v in alike(change["function"], change["value"]))
         except Bad:
             return False
+
+    def free(self, *apps: str) -> list[str]:
+        """The files of these programs that have not come up too often."""
+        return sorted(p for p in self.places if APPS[self.known["files"][p]["kind"]] in apps and self.used[p] < EACH_FILE)
+
+    def range_task(self, wanted: int) -> Row:
+        """A change of something that takes more than one click to select."""
+        rng, which = self.rng, self.rng.choices([*RANGES], [*RANGES.values()])[0]
+
+        def fits(path: str) -> Callable[[Row], bool]:
+            long = {t["name"] for t in self.known["files"][path].get("tabs", ()) if len(t["rows"]) > LONG}
+            return lambda p: p["kind"] in RANGED[which] and (which != "long column" or p["at"][0]["sheet"] in long)
+
+        paths = [p for p in self.free("scalc", "swriter") if any(map(fits(p), self.places[p]))]
+        if not paths:
+            raise Bad(f"no {which}")
+        path = rng.choice(paths)
+        file, changes = self.known["files"][path], [self.change(path, False, looks=which == "two places", fits=fits(path))]
+        if which == "two places":
+            others = [p for p in self.places[path] if p["kind"] == changes[0]["place"]["kind"] and distance(file, changes[0]["place"], p) > 1]
+            if not others:
+                raise Bad("no second place")
+            changes.append(changes[0] | {"place": rng.choice(others)})
+            changes.sort(key=lambda c: json.dumps(c["place"]["at"][0]))
+        app = APPS[file["kind"]]
+        task = {"what": "range", "range": which, "app": app, "kept_out": False, "functions": [c["function"] for c in changes], "changes": changes, "goal": {"file": path}} | ({"together": True} if which == "two places" else {})
+        task = self.started(task, wanted, ("selected",))
+        goal, tested = self.judged(app, path, changes)
+        return task | {"goal": goal, "refused": tested}
+
+    def formula_task(self, wanted: int) -> Row:
+        """A formula, for a whole new column more often than for one cell. Half of the people ask for a formula, and the others only for what they want to see."""
+        rng, column = self.rng, self.rng.random() < 0.65
+        paths = self.free("scalc")
+        if not paths:
+            raise Bad("no spreadsheet left")
+        path = rng.choice(paths)
+        changes = [self.change(path, False, fits=lambda p: p["kind"] in (NEW_COLUMN if column else ("under a column", "beside the table")))]
+        task = self.started({"what": "formula", "asked": rng.choice(("formula", "result")), "app": "scalc", "kept_out": False, "functions": [changes[0]["function"]], "changes": changes, "goal": {"file": path}}, wanted)
+        goal, tested = self.judged("scalc", path, changes)
+        return task | {"goal": goal, "refused": tested}
+
+    def spread_task(self, wanted: int) -> Row:
+        """Changes in two files, in parts of them that are not on the screen together. In every file, the one that moves other things comes last."""
+        rng, known = self.rng, self.known
+        paths = self.free("scalc", "swriter", "simpress")
+        if len(paths) < 2:
+            raise Bad("no two files left")
+        parts: list[tuple[str, str, list[Row]]] = []
+        for path, many in zip(rng.sample(paths, 2), rng.choice(SPREAD)):
+            file, app, some = known["files"][path], APPS[known["files"][path]["kind"]], []
+            for n in range(many):
+                away = lambda p: p["kind"] != "corrected cell" and all(distance(file, c["place"], p) > 9 for c in some)
+                some.append(self.change(path, False, looks=n < many - 1, fits=away) | {"app": app, "file": path})
+            parts.append((app, path, some))
+        (app, path, first), (other, path_b, second) = parts
+        behind = rng.random() < 0.4
+        clicks = sum(FUNCTIONS[a, c["function"]].clicks + 2 for a, _, some in parts for c in some) - 2 + (1 if behind else 3)
+        options = {how: found for how in BEGINNINGS if (found := begin(rng, known, path, first[:1], how)) and not found[2]}
+        some = sorted(how for how, (start, more, _) in options.items() if bucket(more + clicks) == wanted and not any(one["file"] == path_b for one in start.get("open", ())))
+        if not some:
+            raise Bad("no beginning with this many steps")
+        how = rng.choices(some, [BEGINNINGS[h] for h in some])[0]
+        start, more, _ = options[how]
+        if behind and "open" in start:
+            start = start | {"open": [{"file": path_b, "at": {}}, *start["open"]]}
+        elif behind:
+            clicks += 2
+        goals = [self.judged(*part) for part in parts]
+        typed = [t for goal, _ in goals for t in goal.pop("typed", ())]
+        changes = [*first, *second]
+        return {"what": "two files", "app": "several", "kept_out": False, "functions": [c["function"] for c in changes], "changes": changes, "goal": {"parts": [goal for goal, _ in goals]} | ({"typed": typed} if typed else {}),
+                "steps": more + clicks, "begins": how, "seen": False, "start": start, "refused": sum(n for _, n in goals)}
 
     def some_file(self, app: str) -> str:
         return self.rng.choice(sorted(p for p in self.places if APPS[self.known["files"][p]["kind"]] == app))
@@ -442,6 +539,8 @@ class Picker:
             clicks, options = action.clicks, begin_files(self.rng, self.known, action, changes[0]["place"]["path"])
         else:
             clicks = sum(FUNCTIONS[task["app"], c["function"]].clicks for c in changes) + (2 if changes[0]["function"] != "look up" else -2) * (len(changes) - 1)
+            if task.get("together"):
+                clicks = FUNCTIONS[task["app"], changes[0]["function"]].clicks + 1
             options = {how: found for how in BEGINNINGS if (found := begin(self.rng, self.known, task["goal"]["file"], changes, how))}
         some = sorted(how for how, (_, more, _) in options.items() if how not in but and bucket(more + clicks) == wanted)
         if not some:
@@ -464,11 +563,13 @@ class Picker:
 
 
 def alike(function: str, value: Any) -> list[Any]:
-    """The value, and others that nobody could tell from it: capitals of a word that is only heard, standing bars where only bars are asked for, and a picture that has a line of its own or not."""
+    """The value, and others that nobody could tell from it: capitals of a word that is only heard, standing bars where only bars are asked for, five percent as 0.05 or as 5, and a picture that has a line of its own or not."""
     if function == "SearchDialog":
         return [value, *(value | {"replace": v} for v in {value["replace"].lower(), value["replace"].capitalize()} - {value["replace"]})]
     if function == "InsertObjectChart" and value["type"] == "bar":
         return [value, value | {"type": "column"}]
+    if function == "formula growth":
+        return [value, value | {"formula": value["hundred"]}]
     return [value, value | {"below": True}] if function == "InsertGraphic" else [value]
 
 
@@ -486,6 +587,35 @@ def cells_of(file: Row, at: Row) -> set[tuple[int, int]] | None:
     a, _, b = at["cells"].partition(":")
     (ca, ra), (cb, rb) = (re.fullmatch(r"([A-Z]+)(\d+)", x).groups() for x in (a, b or a))
     return {(r, c) for r in range(int(ra), min(int(rb), last) + 1) for c in range(number(ca), min(number(cb), wide - 1) + 1)}
+
+
+def almost(file: Row, at: Row) -> list[Row]:
+    """What somebody selects who stops too early or goes too far: one row or paragraph less or more, or only the part of a long column that is on the screen."""
+    for key in ("rows", "paragraphs"):
+        if key in at and at[key] != "all" and at[key][0] < at[key][1]:
+            a, b = at[key]
+            return [at | {key: [a, b - 1]}] + ([at | {key: [a, b + 1]}] if key == "rows" or b + 1 < len(file["blocks"]) and "words" in file["blocks"][b + 1] else [])
+    if "columns" in at and (t := next(t for t in file["tabs"] if t["name"] == at["sheet"])) and len(t["rows"]) > LONG:
+        return [{"sheet": at["sheet"], "cells": f"{at['columns'][0]}{t['top']}:{at['columns'][1]}{ROWS_SHOWN - 5}"}]
+    return []
+
+
+def distance(file: Row, a: Row, b: Row) -> float:
+    """How far two places are from each other: in rows and columns, in slides that count for ten each, or in lines of a text."""
+    x, y = a["at"][0], b["at"][0]
+    if file["kind"] == "xlsx":
+        if x["sheet"] != y["sheet"]:
+            return 99
+        one, other = cells_of(file, x), cells_of(file, y)
+        if not one or not other:
+            return 0
+        apart = lambda i: max(min(p[i] for p in other) - max(p[i] for p in one), min(p[i] for p in one) - max(p[i] for p in other))
+        return max(apart(0), apart(1))
+    if file["kind"] == "pptx":
+        return 10 * abs(x["slide"] - y["slide"]) if a["kind"] != "all slides" != b["kind"] else 0
+    if "table" in x or "table" in y or "all" in (x["paragraphs"], y["paragraphs"]):
+        return 0
+    return max(y["paragraphs"][0] - x["paragraphs"][1], x["paragraphs"][0] - y["paragraphs"][1])
 
 
 def overlap(file: Row, a: Row, b: Row) -> bool:
@@ -508,8 +638,11 @@ def about(task: Row, change: Row) -> tuple[str, str | None]:
 
 def notes(task: Row) -> str:
     """Every change as what is so afterwards."""
-    out = []
-    for c in task["changes"]:
+    out, changes = [], task["changes"]
+    if task.get("together"):
+        one, other = (c["place"]["says"].strip() for c in changes)
+        changes = [changes[0] | {"place": {"says": SAY["together"].format(one=one, other=other)}}]
+    for c in changes:
         app, path = about(task, c)
         if app in SWITCHED:
             s = switches.BY_ID[app, c["function"]]
@@ -517,7 +650,8 @@ def notes(task: Row) -> str:
             continue
         f = files.BY_ID[c["function"]] if app == "files" else FUNCTIONS[app, c["function"]]
         where = SAY["in_file"].format(name=Path(path).stem) if task["app"] == "several" and path else ""
-        out.append(f"- {where}{c['place']['says'].strip()}: {f.does.format(value=c['value']) if app == 'files' else does(f, c['value'])}")
+        so = f.does.format(value=c["value"]) if app == "files" else SAY["result"]["column" if "heading" in c["value"] else "cell"].format(**c["value"]) if task.get("asked") == "result" else does(f, c["value"])
+        out.append(f"- {where}{c['place']['says'].strip()}: {so}")
     return "\n".join(out)
 
 
@@ -567,8 +701,11 @@ def named(file: Row, place: Row) -> tuple[str, set[str]]:
     at, kind = place["at"][0], place["kind"]
     if file["kind"] == "xlsx":
         t = next(t for t in file["tabs"] if t["name"] == at["sheet"])
-        if kind in ("new column", "under a column"):
-            return at["sheet"], {re.match("[A-Z]+", at["cells"])[0], at["cells"].split(":")[0]}
+        if kind in (*NEW_COLUMN, "under a column"):
+            col, row = re.match(r"([A-Z]+)(\d+)", at["cells"]).groups()
+            return at["sheet"], {col, f"{col}{row}"} | ({f"{col}{int(row) - 1}"} if kind == NEW_COLUMN[1] else set())
+        if kind == "empty cells":
+            return at["sheet"], {re.match("[A-Z]+", at["cells"])[0]}
         if kind in ("tab", "tabs", "table", "list", "headings and above", "pivot source"):
             return "" if kind == "tabs" else at["sheet"], {"*"}
         if "columns" in at or kind in ("sorted column", "notes"):
@@ -607,6 +744,10 @@ def understood(file: Row, kind: str, where: str) -> str:
         cells = where.upper().replace("$", "").replace("-", ":")
         if kind in ("cells below each other", "chart columns"):
             return re.sub(r"\s*(,|&|AND)\s*", ",", cells)
+        if kind == "empty cells" and len(columns := {*re.findall(r"[A-Z]+(?=\d|\W|$)", cells)}) == 1:
+            return columns.pop()
+        if kind in ("two rows", "some rows") and (m := re.fullmatch(r"[A-Z]*(\d+):[A-Z]*(\d+)", cells)) and m[1] != m[2]:
+            return f"{m[1]}:{m[2]}"
         if m := re.fullmatch(r"([A-Z]+)(?:\d+)?:\1(?:\d+)?", cells):
             return m[1]
         if m := re.fullmatch(r"[A-Z]+(\d+):[A-Z]+\1|(\d+):\2", cells):
@@ -622,6 +763,8 @@ def same_value(f: Any, wanted: Any, got: str) -> bool:
         return True
     if f.id.startswith("formula"):
         return bool(re.search("=.+", got))
+    if f.id == "fill the empty cells":
+        return norm(got) in ({"0", "zero", "零"} if wanted["value"] == 0 else {norm(wanted["value"])})
     if f.id == "look up":
         numbers = re.findall(r"-?\d[\d,]*(?:\.\d+)?", got)
         return bool(numbers) and float(numbers[-1].replace(",", "")) == wanted["value"]
@@ -656,13 +799,15 @@ def formula_in(got: str) -> str:
 
 
 def joined(answers: list[Row]) -> list[Row]:
-    """Two rows next to each other as one place, and without what only happens on the way."""
+    """One change for each place: a list of places is several, and rows or paragraphs that follow each other are one."""
     out: list[Row] = []
-    for a in answers:
-        last = out[-1] if out else None
-        if last and a["change"] == last["change"] and (a["file"], a["tab"]) == (last["file"], last["tab"]) and a["where"].isdigit() and last["where"].isdigit() and int(a["where"]) == int(last["where"]) + 1:
-            out[-1] = last | {"where": f"{last['where']}:{a['where']}"}
-        elif a["change"] != "open":
+    lists = lambda where: re.split(r"\s*(?:,|&|\band\b)\s*", where) if re.fullmatch(r"[A-Z]*\d*(\s*(,|&|and)\s*[A-Z]*\d*)+", where) else [where]
+    span = lambda a: [int(n) for n in a["where"].replace("-", ":").split(":")] if re.fullmatch(r"\d+([:-]\d+)?", a["where"]) else []
+    for a in (a | {"where": where} for a in answers for where in lists(a["where"].strip())):
+        last = out[-1] if out else a
+        if last is not a and a["change"] == last["change"] and (a["file"], a["tab"], a["value"]) == (last["file"], last["tab"], last["value"]) and span(a) and span(last) and span(a)[0] == span(last)[-1] + 1:
+            out[-1] = last | {"where": f"{span(last)[0]}{':' if a['tab'] else '-'}{span(a)[-1]}"}
+        else:
             out.append(a)
     return out
 
@@ -672,8 +817,9 @@ def misread(known: Row, task: Row, answer: Row, check: Callable[[Row, str], bool
     # The reading model calls most requests for a formula vague, also when it writes the right one.
     if answer["sounds"] not in ("clear", "vague" if any(f.startswith(("formula", "look up")) for f in task["functions"]) else ""):
         return [f"it sounds {answer['sounds']}"]
-    together = any(c["place"]["kind"] == "two rows" for c in task["changes"])
-    left = joined(answer["changes"]) if together else [a for a in answer["changes"] if a["change"] != "open"]
+    left = [a for a in answer["changes"] if a["change"] != "open"]
+    if task.get("together") or any(c["place"]["kind"] in ("two rows", "some rows", "some paragraphs") for c in task["changes"]):
+        left = joined(left)
     problems = []
     for c in task["changes"]:
         app, path = about(task, c)
@@ -731,6 +877,8 @@ def slip(task: Row, known: Row, said: str) -> str:
     """What the reading model lets pass although it is not so, or nothing."""
     if re.search(r"语气|口语|随口|\bcasual|\btone\b", said):
         return "it says how it is meant to sound"
+    if "asked" in task and bool(re.search("formula|function|公式|函数", said, re.IGNORECASE)) != (task["asked"] == "formula"):
+        return "it does not ask for a formula" if task["asked"] == "formula" else "it speaks of a formula, which this person does not know about"
     for c in task["changes"]:
         place = c["place"]
         if place["kind"].startswith("slide body") and re.search(r"[这那]行字|\bth(is|at) line\b", said):
@@ -804,7 +952,7 @@ def say(task: Row, known: Row, writer: Model, reader: Model, rng: random.Random,
     looked_up = [c["value"]["path"] for c in changes if c["function"] == "look up"]
     rules += [SAY["looked_up" if p in looked_up else "file_said"].format(name=Path(p).stem) for p in hidden(task)]
     for place in (c["place"] for c in changes if c["function"].startswith("formula")):
-        rules.append(SAY["formula_said"] + (SAY["here"] if task["start"].get("selected") else SAY["cell_said"].format(cell=place["at"][0]["cells"]) if place["kind"] == "beside the table" else ""))
+        rules.append((SAY["asked"][task["asked"]] if "asked" in task else SAY["formula_said"]) + (SAY["here"] if task["start"].get("selected") else SAY["cell_said"].format(cell=place["at"][0]["cells"]) if place["kind"] == "beside the table" else ""))
     if typed := task["goal"].get("typed", []):
         rules.append(SAY["exact"].format(words=", ".join(typed)))
     problems: list[str] = []
@@ -825,30 +973,36 @@ def say(task: Row, known: Row, writer: Model, reader: Model, rng: random.Random,
     raise Bad("nobody understands it:" + "".join(f"\n        {x}" for x in seen))
 
 
-def pick(picker: Picker, count: int, seed: int) -> tuple[list[Row], Counter]:
-    """Tasks for one person, with as many of every length as SHARES says, and why others were given up."""
+def pick(picker: Picker, count: int, seed: int, what: tuple[str, ...] = ()) -> tuple[list[Row], Counter]:
+    """Tasks for one person, with as many of every length as SHARES says, and why others were given up. With `what`, only tasks of these KINDS, in turn."""
     rng, out, given_up = picker.rng, [], Counter()
+    some_length = lambda: rng.choices(range(len(SHARES)), [share for _, share in SHARES])[0]
     for n in range(count):
-        wanted = rng.choices(range(len(SHARES)), [share for _, share in SHARES])[0]
+        wanted = some_length()
         # The file manager has no tasks that are longer than that, and none that are only for testing.
         apps = [a for a in PROGRAMS if a in APPS.values() or picker.use == "training" and (wanted > 0 if a in SWITCHED else wanted > 1 if a == "several" else wanted < len(SHARES) - 1)]
         app = rng.choices(apps, [PROGRAMS[a] for a in apps])[0]
         for _ in range(60):
             try:
-                task = picker.several_task(wanted) if app == "several" else picker.home_task(wanted) if app == "files" else picker.switch_task(app, wanted) if app in SWITCHED else picker.office_task(app, wanted, picker.use == "exam" and rng.random() < 0.5)
+                task = KINDS[what[n % len(what)]](picker, some_length()) if what else picker.several_task(wanted) if app == "several" else picker.home_task(wanted) if app == "files" else picker.switch_task(app, wanted) if app in SWITCHED else picker.office_task(app, wanted, picker.use == "exam" and rng.random() < 0.5)
             except Bad as problem:
                 given_up[str(problem)[:200]] += 1
                 continue
             if all(task["changes"] != t["changes"] for t in out):
+                picker.used.update({path for c in task["changes"] if (path := about(task, c)[1])})
                 out.append({"id": f"{picker.folder.name}-{seed}-{n:03d}", "contents": picker.folder.name, "lang": picker.known["lang"], "use": picker.use, "same_request": None, "sources": SOURCES} | task)
                 break
     return out, given_up
 
 
-def tasks(folder: Path, office: Office, writer: Model, reader: Model, count: int, seed: int, kept_out: dict[str, set[str]], use: str = "training", at_once: int = 4) -> tuple[list[Row], list[str]]:
+# What only some lists are made of.
+KINDS = {"ranges": Picker.range_task, "formulas": Picker.formula_task, "two-files": Picker.spread_task}
+
+
+def tasks(folder: Path, office: Office, writer: Model, reader: Model, count: int, seed: int, kept_out: dict[str, set[str]], use: str = "training", what: tuple[str, ...] = (), at_once: int = 4) -> tuple[list[Row], list[str]]:
     """Tasks for one person with their requests, and the reasons why others have none."""
     picker = Picker(folder, office, random.Random(f"{folder.name} {seed}"), kept_out, use)
-    picked, given_up = pick(picker, count, seed)
+    picked, given_up = pick(picker, count, seed, what)
 
     def one(task: Row) -> Row | str:
         known = picker.known | {"trash": task["start"].get("trash", [])}
@@ -877,11 +1031,11 @@ def for_one(folder: Path, *more: Any) -> tuple[list[Row], list[str]]:
         return tasks(folder, office, *more)
 
 
-def write(homes: Path, out: Path, each: int, seed: int, writer: Model, reader: Model, kept_out: dict[str, set[str]], use: str, at_once: int) -> None:
+def write(homes: Path, out: Path, each: int, seed: int, writer: Model, reader: Model, kept_out: dict[str, set[str]], use: str, at_once: int, what: tuple[str, ...] = ()) -> None:
     """Tasks for everybody who has a home folder, written down as soon as one person has theirs."""
     folders, count = sorted(p.parent for p in homes.glob("*/files.json")), 0
     with ProcessPoolExecutor(at_once) as pool, out.open("w", encoding="utf-8") as file:
-        for job in as_completed([pool.submit(for_one, folder, writer, reader, each, seed, kept_out, use) for folder in folders]):
+        for job in as_completed([pool.submit(for_one, folder, writer, reader, each, seed, kept_out, use, what) for folder in folders]):
             made, lost = job.result()
             count += len(made)
             file.writelines(json.dumps(row, ensure_ascii=False) + "\n" for row in made)

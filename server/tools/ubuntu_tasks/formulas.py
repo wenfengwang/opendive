@@ -8,30 +8,39 @@ import random
 import re
 from typing import Any
 
-from .functions import Function, Place, Row, letter, typed_formula
+from .functions import Function, Place, Row, letter, sayable, typed_formula
 
 OVER = {"SUM": "the sum", "AVERAGE": "the average", "MAX": "the largest number", "MIN": "the smallest number", "MEDIAN": "the median"}
 # Written by Qwen3.6 (task_maker.model.WRITER), for columns whose contents say nothing about the table.
 HEADINGS = {
-    "en": {"RANK": ("Rank", "Position", "Place"), "ROUND": ("Round", "Whole"), "LEFT": ("Prefix",), "join": ("Full", "Text"), "MONTH": ("Month",), "YEAR": ("Year",)},
-    "zh": {"RANK": ("排名", "排位", "次序"), "ROUND": ("取整", "整数", "取整值"), "LEFT": ("前缀",), "join": ("合并", "组合", "拼接"), "MONTH": ("月份",), "YEAR": ("年份", "年度")},
+    "en": {"RANK": ("Rank", "Position", "Place"), "ROUND": ("Round", "Whole"), "LEFT": ("Prefix",), "join": ("Full", "Text"), "MONTH": ("Month",), "YEAR": ("Year",),
+           "difference": ("Difference", "Delta", "Gap"), "growth": ("Growth", "Increase", "Rise"), "running total": ("Cumulative", "Total")},
+    "zh": {"RANK": ("排名", "排位", "次序"), "ROUND": ("取整", "整数", "取整值"), "LEFT": ("前缀",), "join": ("合并", "组合", "拼接"), "MONTH": ("月份",), "YEAR": ("年份", "年度"),
+           "difference": ("差额", "差值", "相差"), "growth": ("增长率", "增幅"), "running total": ("累计", "累计值")},
 }
 
 
 def sheet_of(file: Row, place: Place) -> Row:
-    return next(t for t in file["tabs"] if t["name"] == place["at"][0]["sheet"])
+    """In a file from elsewhere only some columns have a name that can be said."""
+    t = next(t for t in file["tabs"] if t["name"] == place["at"][0]["sheet"])
+    return t | {"heard": [c for c, h in enumerate(t["headings"]) if sayable(h) and t["headings"].count(h) == 1]} if "source" in file else t
+
+
+def columns(t: Row) -> list[int]:
+    return [c for c in t.get("heard", range(len(t["headings"]))) if c]
 
 
 def number_columns(t: Row) -> list[int]:
-    return [c for c in range(1, len(t["headings"])) if all(isinstance(row[c], int | float) for row in t["rows"])]
+    """Without years, which nobody adds up."""
+    return [c for c in columns(t) if all(isinstance(row[c], int | float) for row in t["rows"]) and not all(1900 <= row[c] <= 2100 and row[c] == int(row[c]) for row in t["rows"])]
 
 
 def word_columns(t: Row) -> list[int]:
     """Columns in which a few words come up again and again."""
     out = []
-    for c in range(1, len(t["headings"])):
+    for c in columns(t):
         words = [row[c] for row in t["rows"]]
-        if all(isinstance(w, str) and w for w in words) and 2 <= len({*words}) <= 6 and len(words) >= 2 * len({*words}):
+        if all(isinstance(w, str) and w and ("heard" not in t or sayable(w)) for w in words) and 2 <= len({*words}) <= 6 and len(words) >= 2 * len({*words}):
             out.append(c)
     return out
 
@@ -54,8 +63,10 @@ def over(name: str) -> Any:
     return value
 
 
-def rows(rng: random.Random, known: Row, file: Row, place: Place) -> Row:
+def rows(rng: random.Random, known: Row, file: Row, place: Place) -> Row | None:
     t = sheet_of(file, place)
+    if 0 not in t.get("heard", [0]):
+        return None
     return {"formula": f"=COUNTA({span(t, 0)})", "words": f"how many entries there are under “{t['headings'][0]}”", "typed": []}
 
 
@@ -122,7 +133,11 @@ def with_word(name: str) -> Any:
 
 def looked_up(rng: random.Random, known: Row, file: Row, place: Place) -> Row | None:
     t = sheet_of(file, place)
-    row, c = rng.choice(t["rows"]), rng.randrange(1, len(t["headings"]))
+    names = [str(row[0]) for row in t["rows"]]
+    some = [row for row, name in zip(t["rows"], names) if "heard" not in t or sayable(name) and names.count(name) == 1 and isinstance(row[0], str)]
+    if not some or not columns(t):
+        return None
+    row, c = rng.choice(some), rng.choice(columns(t))
     if row[c] == "" or '"' in str(row[0]):
         return None
     end = letter(len(t["headings"]) - 1)
@@ -171,13 +186,14 @@ def of_one(name: str) -> Any:
     """What can be made of one or two cells of every row."""
     def value(rng: random.Random, known: Row, file: Row, place: Place) -> Row | None:
         t = sheet_of(file, place)
-        columns = {
-            "RANK": number_columns(t), "ROUND": [c for c in number_columns(t) if sum(row[c] != int(row[c]) for row in t["rows"]) > len(t["rows"]) / 2], "LEFT": [0], "join": word_columns(t),
-            "MONTH": (dates := [c for c in range(1, len(t["headings"])) if all(re.fullmatch(r"\d{4}-\d\d-\d\d", str(row[c])) for row in t["rows"])]), "YEAR": dates,
+        first = [0] if 0 in t.get("heard", [0]) and all(isinstance(row[0], str) for row in t["rows"]) else []
+        some = {
+            "RANK": number_columns(t), "ROUND": [c for c in number_columns(t) if sum(row[c] != int(row[c]) for row in t["rows"]) > len(t["rows"]) / 2], "LEFT": first, "join": first and word_columns(t),
+            "MONTH": (dates := [c for c in columns(t) if all(re.fullmatch(r"\d{4}-\d\d-\d\d", str(row[c])) for row in t["rows"])]), "YEAR": dates,
         }[name]
-        if not columns:
+        if not some:
             return None
-        c, n = rng.choice(columns), 3 if known["lang"] == "en" else 2
+        c, n = rng.choice(some), 3 if known["lang"] == "en" else 2
         cell, head, heading = f"{letter(c)}{t['top'] + 1}", t["headings"][c], rng.choice(HEADINGS[known["lang"]][name])
         if heading in t["headings"]:
             return None
@@ -209,6 +225,42 @@ def share(rng: random.Random, known: Row, file: Row, place: Place) -> Row | None
     return {"formula": f"={letter(x['c'])}{t['top'] + 1}/SUM({span(t, x['c'], '$')})", "heading": x["share"], "words": f"its “{x['column']}” divided by the sum of the whole column “{x['column']}”", "typed": [x["share"]]}
 
 
+def difference(rng: random.Random, known: Row, file: Row, place: Place) -> Row | None:
+    """One column minus another one with numbers of about the same size."""
+    t = sheet_of(file, place)
+    size = lambda c: sum(abs(row[c]) for row in t["rows"]) / len(t["rows"])
+    some = [(a, b) for a in number_columns(t) for b in number_columns(t) if a != b and size(b) and 0.1 < size(a) / size(b) < 10]
+    if not some:
+        return None
+    a, b = rng.choice(some)
+    first, heads = t["top"] + 1, t["headings"]
+    return headed(rng, known, t, "difference", f"={letter(a)}{first}-{letter(b)}{first}", f"by how much “{heads[a]}” is more than “{heads[b]}”, which is “{heads[a]}” minus “{heads[b]}”")
+
+
+def growth(rng: random.Random, known: Row, file: Row, place: Place) -> Row | None:
+    t = sheet_of(file, place)
+    some = [c for c in number_columns(t) if all(row[c] > 0 for row in t["rows"])]
+    if not some:
+        return None
+    c = rng.choice(some)
+    now, before = f"{letter(c)}{t['top'] + 2}", f"{letter(c)}{t['top'] + 1}"
+    out = headed(rng, known, t, "growth", f"=({now}-{before})/{before}", f"by how many percent its “{t['headings'][c]}” is more than in the row before; the first row, which has none before it, stays empty")
+    return out and out | {"above": 2, "hundred": f"=({now}-{before})/{before}*100"}
+
+
+def running(rng: random.Random, known: Row, file: Row, place: Place) -> Row | None:
+    t = sheet_of(file, place)
+    if not (some := number_columns(t)):
+        return None
+    c, first = rng.choice(some), t["top"] + 1
+    return headed(rng, known, t, "running total", f"=SUM({letter(c)}${first}:{letter(c)}{first})", f"the sum of “{t['headings'][c]}” from the first row of the table down to this row")
+
+
+def headed(rng: random.Random, known: Row, t: Row, name: str, formula: str, words: str) -> Row | None:
+    heading = rng.choice(HEADINGS[known["lang"]][name])
+    return None if heading in t["headings"] else {"formula": formula, "heading": heading, "words": words, "typed": [heading]}
+
+
 GIVEN = "the formula for the first of these cells, such as =SUM(B2:B20)"
 ALONE = {"does": "a formula there gives {words}", "given": GIVEN, "clicks": 2, "typed": True}
 COLUMN = {"does": "its heading is “{heading}”, and a formula in every row of the table gives {words}", "given": GIVEN, "clicks": 6, "typed": True}
@@ -219,5 +271,6 @@ FORMULAS = [
         ("COUNTA", rows, 2), ("LARGE", second, 1), ("VLOOKUP", looked_up, 4), ("COUNTIF number", with_number("COUNTIF"), 3), ("COUNTIFS", with_number("COUNTIFS"), 2), ("SUMIFS", with_number("SUMIFS"), 2),
         *((name, with_word(name), weight) for name, weight in (("COUNTIF", 4), ("SUMIF", 4), ("AVERAGEIF", 2))))),
     *(Function("scalc", f"formula {name}", ("new column",), typed_formula, value=value, weight=weight, **COLUMN) for name, value, weight in (
-        ("IF number", level, 5), ("IF word", marked, 4), ("IF AND", both, 2.5), ("product", product, 2.5), ("share", share, 2), *((name, of_one(name), weight) for name, weight in (("RANK", 1.5), ("ROUND", 1.5), ("LEFT", 1.2), ("join", 2.5), ("MONTH", 1), ("YEAR", 1))))),
+        ("IF number", level, 5), ("IF word", marked, 4), ("IF AND", both, 2.5), ("product", product, 2.5), ("share", share, 2), *((name, of_one(name), weight) for name, weight in (("RANK", 1.5), ("ROUND", 1.5), ("LEFT", 1.2), ("join", 2.5), ("MONTH", 1), ("YEAR", 1))), ("difference", difference, 2.5), ("running total", running, 2))),
+    Function("scalc", "formula growth", ("new column from the second row on",), typed_formula, value=growth, weight=2, **COLUMN),
 ]

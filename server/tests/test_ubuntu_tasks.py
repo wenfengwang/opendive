@@ -185,7 +185,7 @@ def test_every_function_of_daily_use_has_tasks_or_a_reason_why_not():
     with (TOOLS / "ubuntu_tasks/functions.tsv").open(encoding="utf-8", newline="") as f:
         rows = [*csv.DictReader(f, delimiter="\t")]
     why = "why there are no tasks with it"
-    have = {(app, id.split()[0]) for app, id in make.FUNCTIONS if not id.startswith(("formula", "look up"))} | {("nautilus", a.id.split()[0]) for a in home.ACTIONS}
+    have = {(app, id.split()[0]) for app, id in make.FUNCTIONS if not id.startswith(("formula", "look up", "fill the"))} | {("nautilus", a.id.split()[0]) for a in home.ACTIONS}
     listed = {(r["program"], r["function"]): r[why] for r in rows if r["menu"] != "Insert > Function"}
     assert {k for k, reason in listed.items() if not reason} == have
 
@@ -254,6 +254,73 @@ def test_both_changes_have_to_be_understood_in_their_own_files(person):
     assert not right(*heard) and not right(*reversed(heard))
     assert right(heard[0]) and right(heard[0], heard[1] | {"where": "4"}) and right(heard[0], heard[1] | {"file": sheet}) and right(*heard, heard[0] | {"where": "9"})
     assert all(Path(path).stem in make.notes(task) for path in (sheet, talk)) and all(path in make.computer(p.known, task) for path in (sheet, talk))
+
+
+def just(p, what, count, monkeypatch):
+    some = make.pick(p, count, 1, (what,))[0]
+    assert len(some) > 5 and max(p.used.values()) == make.EACH_FILE
+    monkeypatch.setattr(make, "EACH_FILE", 999)
+    some = make.pick(p, count, 1, (what,))[0]
+    assert len(some) > count * 0.8
+    return some
+
+
+def test_a_range_takes_more_than_one_click_and_a_little_less_or_more_is_wrong(person, monkeypatch):
+    p = picker(person)
+    some = just(p, "ranges", 60, monkeypatch)
+    assert {t["range"] for t in some} >= {"two places", "block", "long column"}
+    for t in some:
+        first, *more = t["changes"]
+        at = first["place"]["at"][0]
+        if t["range"] == "two places":
+            [second] = more
+            assert t["together"] and first["function"] == second["function"] and first["value"] == second["value"] and first["place"] != second["place"] and make.notes(t).count("\n") == 0
+        elif t["range"] == "long column":
+            assert make.almost(p.known["files"][t["goal"]["file"]], at)[0]["cells"].endswith(str(make.ROWS_SHOWN - 5))
+        elif "rows" in at or "paragraphs" in at:
+            a, b = at.get("rows") or at["paragraphs"]
+            assert b > a and [at | {k: [a, b - 1]} for k in ("rows", "paragraphs") if k in at][0] in make.almost(p.known["files"][t["goal"]["file"]], at)
+
+
+def test_empty_cells_are_filled_and_the_others_stay_as_they_are():
+    file = {"kind": "xlsx", "tabs": [{"name": "Orders", "title": "", "top": 1, "headings": ["Who", "Boxes", "Note"], "rows": [[f"Farm {n}", "" if n in (2, 5) else n, "" if n % 2 else "late"] for n in range(12)]}]}
+    [place] = [x for x in functions.calc_places(file) if x["kind"] == "empty cells"]
+    f = make.FUNCTIONS["scalc", "fill the empty cells"]
+    value = f.value(random.Random(1), {"lang": "en"}, file, place)
+    assert value == {"value": 0, "cells": ["B4", "B7"], "named": "the number 0", "typed": []}
+    assert [(x["at"]["cells"], x["args"]["value"]) for x in f.steps(place["at"][0], value)] == [("B4", 0), ("B7", 0)]
+    assert make.same_value(f, value, "0") and make.same_value(f, value, "zero") and not make.same_value(f, value, "None")
+
+
+def test_half_of_the_people_who_need_a_formula_do_not_say_so(person, monkeypatch):
+    some = just(picker(person), "formulas", 40, monkeypatch)
+    assert {t["asked"] for t in some} == {"formula", "result"} and sum(t["changes"][0]["place"]["kind"] in make.NEW_COLUMN for t in some) > 15
+    for t in some:
+        assert ("a formula" in make.notes(t)) == (t["asked"] == "formula")
+    asks, wants = ({"changes": [], "asked": x} for x in ("formula", "result"))
+    assert make.slip(asks, {}, "add up the boxes") and not make.slip(asks, {}, "put a formula there that adds up the boxes") and make.slip(wants, {}, "用公式算一下总数") and not make.slip(wants, {}, "算一下总数")
+
+
+def test_changes_in_two_files_are_never_on_the_screen_together(person, monkeypatch):
+    p = picker(person)
+    for t in just(p, "two-files", 40, monkeypatch):
+        parts = {c["file"] for c in t["changes"]}
+        assert len(parts) == 2 and 2 <= len(t["changes"]) <= 4 and [x["file"] for x in t["goal"]["parts"]] == [*dict.fromkeys(c["file"] for c in t["changes"])]
+        for a, b in ((a, b) for i, a in enumerate(t["changes"]) for b in t["changes"][:i] if a["file"] == b["file"]):
+            assert make.distance(p.known["files"][a["file"]], a["place"], b["place"]) > 9
+
+
+def test_places_are_understood_in_all_the_ways_they_are_written():
+    tab = {"name": "Orders", "top": 1, "headings": ["Who", "Boxes"], "rows": [["a", 1]] * 20}
+    sheet, text = {"kind": "xlsx", "tabs": [tab]}, {"kind": "docx"}
+    named = lambda file, kind, at, where: make.understood(file, kind, where) in make.named(file, {"kind": kind, "at": [at]})[1]
+    assert all(named(sheet, "some rows", {"sheet": "Orders", "rows": [7, 12]}, x) for x in ("7:12", "7-12", "A7:B12")) and not named(sheet, "some rows", {"sheet": "Orders", "rows": [7, 12]}, "7:11")
+    assert all(named(sheet, "empty cells", {"sheet": "Orders", "cells": "B4"}, x) for x in ("B", "B4, B9", "B2:B21")) and not named(sheet, "empty cells", {"sheet": "Orders", "cells": "B4"}, "A4, B9")
+    assert all(named(sheet, "new column from the second row on", {"sheet": "Orders", "cells": "C3:C21"}, x) for x in ("C", "C2", "C3", "C3:C21"))
+    assert named(text, "some paragraphs", {"paragraphs": [4, 6]}, "4-6")
+    rows = lambda *some: [{"change": "Bold", "file": "a", "tab": "Orders", "where": x, "value": ""} for x in some]
+    assert [a["where"] for a in make.joined(rows("7", "8", "9:11"))] == ["7:11"] and [a["where"] for a in make.joined(rows("3, 7"))] == ["3", "7"] and [a["where"] for a in make.joined(rows("B and D"))] == ["B", "D"]
+    assert [a["where"] for a in make.joined([a | {"tab": ""} for a in rows("4", "5", "6 some words, and more")])] == ["4-5", "6 some words, and more"]
 
 
 def test_numbers_that_are_missing_in_a_table_stand_in_another_file(person):
