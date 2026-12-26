@@ -146,6 +146,74 @@ def outcome(known: Row, action: Action, place: Row, value: Any) -> Row:
     return out
 
 
+# What somebody asks for next with the same file or folder, or with what came out of it.
+NEXT = {
+    "view.new-folder": ("view.cut",), "view.rename": ("view.cut",), "view.copy": ("view.rename",), "view.restore-from-trash": ("view.cut", "view.rename"),
+    "view.extract-here": ("view.move-to-trash",), "view.extract-to": ("view.move-to-trash",), "view.compress": ("view.cut", "view.move-to-trash"),
+    "view.compress folder": ("view.cut", "view.move-to-trash folder"), "view.compress several": ("view.cut", "view.move-to-trash several"),
+}
+
+
+def next_place(change: Row, action: Action) -> Row:
+    """What the next change is about. `also` holds other names under which it may be understood."""
+    place, value, done = change["place"], change["value"], change["function"].split()[0]
+    path = place["path"]
+    if done in ("view.extract-here", "view.extract-to"):
+        return place | {"kind": action.what, "says": "the zip file, which is not needed any more,"}
+    if done == "view.compress" and action.id != "view.cut":
+        return place | {"kind": action.what, "says": "what is in the zip file now, but where it was before,"}
+    if done == "view.compress":
+        new, says = str((Path(path) if place["kind"] == "several files" else Path(path).parent) / f"{value}.zip"), "the new zip file"
+    elif done == "view.copy":
+        new, says = f"{value}/{Path(path).name}", "the copy"
+    else:
+        new, says = beside(path, f"{value}{Path(path).suffix}") if done == "view.rename" else path, "the same file"
+    return {"kind": "file", "path": new, "says": says, "also": [path, *([] if done == "view.copy" else [str(value)]), Path(new).name, Path(new).stem]}
+
+
+def after_all(known: Row, changes: list[Row]) -> Row | None:
+    """The goal of several changes, one after the other, or None if one of them needs what an earlier one has changed inside a folder."""
+    goal: Row = {}
+    for c in changes:
+        now = outcome(known, BY_ID[c["function"]], c["place"], c["value"])
+        was = lambda p: goal.get(f"files {p}") or {"as": p}
+        for name, there in [*now.items()]:
+            if not isinstance(there, dict):
+                continue
+            if "tree" in there and any(k == f"files {there['tree']}" or k.startswith(f"files {there['tree']}/") for k in goal):
+                return None
+            if "as" in there:
+                now[name] = was(there["as"])
+            elif "zip" in there or "in" in there:
+                inside = there["zip"] if "zip" in there else {"": there["in"][0]}
+                if any("as" not in was(p) for p in inside.values()):
+                    return None
+                now[name] = {"zip": {k: was(p)["as"] for k, p in inside.items()}} if "zip" in there else {"in": [was(there["in"][0])["as"], there["in"][1]]}
+        # Where something is only on the way, nothing is left in the end.
+        goal |= now
+        files, trash = dict(known["files"]), [p for p in known.get("trash", ()) if f"trash {p}" not in now]
+        for name, there in now.items():
+            kind, _, path = name.partition(" ")
+            if kind == "trash" and there is not None:
+                trash.append(path)
+            elif kind == "files" and there is None:
+                files.pop(path, None)
+            elif kind == "files" and there != "folder":
+                files[path] = known["files"].get(there.get("as"), {"kind": Path(path).suffix[1:], "inside": [*there.get("zip", ())]})
+        known = known | {"files": files, "trash": trash}
+    return goal
+
+
+def further(changes: list[Row]) -> int:
+    """How many steps it takes from the end of the first change to the end of the last one."""
+    out = 0
+    for before, c in zip(changes, changes[1:]):
+        action, place = BY_ID[c["function"]], c["place"]
+        folder, here = (p["path"] if p["kind"] in ("folder", "several files") else str(Path(p["path"]).parent) for p in (place, before["place"]))
+        out += action.clicks + (len(meant(place)) if action.what != "folder" else 0) + (1 + folder.count("/") if folder != here else 0)
+    return out
+
+
 def apart(change: Row) -> list[Row]:
     """A change of several files as one change for each of them, which is how the reading model lists them."""
     if change["place"]["kind"] != "several files":

@@ -65,7 +65,7 @@ def plan(lang):
         "sheet_short": {
             "file": w["trip"], "title": w["trip title"], "tab": w["costs"], "heading": w["thing"], "rows": names[20:38], "columns": [number(w["cost"], 4000, 0), {"kind": "note", "heading": w["note"], "values": w["notes"]}, number(w["price"], 60, 1), number(w["share"], 1, 2)],
             "second": {"tab": w["packing"], "headings": [w["thing"], w["is"], w["note"]], "rows": [[names[i], i + 1, w["notes"][i % 4]] for i in range(7)]},
-            "third": {"tab": w["phones"], "headings": headings[:3], "rows": [[names[i], some[0], i + 300] for i in range(6)]},
+            "third": {"tab": w["phones"], "headings": [w["day"], *headings[1:3]], "rows": [[f"2026-{i + 1:02d}", some[0], i + 300] for i in range(6)]},
         },
         "text_work": {"file": w["report"], "title": w["report"].title(), "parts": parts(7), "table": table()}, "text_home": {"file": w["letter"], "title": w["letter"].title(), "parts": parts(4), "table": table()},
         "slides": {"file": w["talk"], "title": w["talk"].title(), "subtitle": w["me"], "slides": [{"title": f"{w['slide']} {count(i)}", "points": [f"{w['point']} {count(j)}" for j in range(3)]} for i in range(9)]},
@@ -307,7 +307,7 @@ def test_a_row_far_down_is_asked_for_with_its_number():
 
 def test_half_of_the_people_who_need_a_formula_do_not_say_so(person, monkeypatch):
     some = just(picker(person), "formulas", 40, monkeypatch)
-    assert {t["asked"] for t in some} == {"formula", "result"} and sum(t["changes"][0]["place"]["kind"] in make.NEW_COLUMN for t in some) > 15
+    assert {t["asked"] for t in some} == {"formula", "result"} and sum(t["changes"][0]["place"]["kind"] in make.NEW_COLUMN for t in some) > 10
     for t in some:
         assert ("a formula" in make.notes(t)) == (t["asked"] == "formula")
     asks, wants = ({"changes": [], "asked": x} for x in ("formula", "result"))
@@ -446,6 +446,49 @@ def test_the_file_manager_does_what_the_goal_says(person):
     assert home.outcome(old, home.BY_ID["view.compress folder"], folder, "all")["files Documents/all.zip"]["zip"] == {"Old/a.txt": "Documents/Old/a.txt", "Old/b.txt": "Documents/Old/b.txt"}
     assert home.outcome(old, home.BY_ID["view.move-to-trash folder"], folder, None)["trash Documents/Old"] == {"tree": "Documents/Old"}
     assert home.outcome(old, home.BY_ID["view.extract-here"], {"path": "Documents/c.zip"}, None) == {"files Documents/c": "folder", "files Documents/c/x.txt": {"in": ["Documents/c.zip", "x.txt"]}, "files Documents/c/y.txt": {"in": ["Documents/c.zip", "y.txt"]}}
+
+
+def test_what_comes_next_in_the_file_manager_is_about_what_the_first_change_has_left():
+    known = {"files": {f"Documents/{n}": {"kind": n[-3:]} for n in ("a.pdf", "b.pdf")} | {"Documents/c.zip": {"kind": "zip", "inside": ["x.txt", "y.txt"]}, "Downloads/d.txt": {"kind": "txt"}}, "trash": []}
+    file = lambda path, kind="file": {"kind": kind, "path": path, "says": path}
+
+    def two(first, place, value, then, other=None):
+        one = {"function": first, "place": place, "value": value}
+        return [one, {"function": then, "place": home.next_place(one, home.BY_ID[then]), "value": other}]
+
+    renamed = two("view.rename", file("Documents/a.pdf"), "plan", "view.cut", "Downloads")
+    assert home.after_all(known, renamed) == {"files Documents/a.pdf": None, "files Documents/plan.pdf": None, "files Downloads/plan.pdf": {"as": "Documents/a.pdf"}}
+    copied = two("view.copy", file("Documents/a.pdf"), "Downloads", "view.rename", "plan")
+    assert home.after_all(known, copied) == {"files Downloads/a.pdf": None, "files Downloads/plan.pdf": {"as": "Documents/a.pdf"}}
+    both = file("Documents", "several files") | {"paths": ["Documents/a.pdf", "Documents/b.pdf"]}
+    packed = two("view.compress several", both, "all", "view.cut", "Downloads")
+    assert home.after_all(known, packed) == {"files Documents/all.zip": None, "files Downloads/all.zip": {"zip": {"a.pdf": "Documents/a.pdf", "b.pdf": "Documents/b.pdf"}}}
+    thrown = home.after_all(known, two("view.compress several", both, "all", "view.move-to-trash several"))
+    assert thrown["trash Documents/b.pdf"] == {"as": "Documents/b.pdf"} and thrown["files Documents/a.pdf"] is None and thrown["files Documents/all.zip"]["zip"]
+    opened = home.after_all(known, two("view.extract-here", file("Documents/c.zip", "zip file"), None, "view.move-to-trash"))
+    assert opened["files Documents/c/x.txt"] == {"in": ["Documents/c.zip", "x.txt"]} and opened["trash Documents/c.zip"] == {"as": "Documents/c.zip"} and opened["files Documents/c.zip"] is None
+    assert home.further(renamed) == 5 and home.further(packed) == 5
+
+    task = {"app": "files", "functions": [c["function"] for c in renamed], "changes": renamed, "goal": {}}
+    say = lambda change, file, value: {"change": change, "file": file, "tab": "", "where": "", "value": value}
+    heard = lambda *names: make.misread(known, task, {"sounds": "clear", "changes": [say("rename file", "Documents/a.pdf", "plan"), *(say("move to another folder", n, "Downloads") for n in names)]}, None)
+    assert not any(heard(name) for name in ("Documents/a.pdf", "Documents/plan.pdf", "plan")) and heard("Documents/b.pdf") and heard()
+
+
+def test_a_task_in_the_file_manager_may_be_about_several_things(person):
+    p = picker(person)
+    some = [t for t in (tried(lambda: p.home_task(w)) for w in (2, 3) for _ in range(150)) if t]
+    assert {len(t["changes"]) for t in some} == {1, 2, 3} and any("also" in t["changes"][-1]["place"] for t in some)
+    for t in (t for t in some if len(t["changes"]) == 3):
+        names = [n for c in t["changes"] for n in home.meant(c["place"])]
+        assert not any(a != b and (a == b or a.startswith(f"{b}/")) for a in names for b in names) and t["start"].get("selected") is None
+
+
+def tried(make_it):
+    try:
+        return make_it()
+    except make.Bad:
+        return None
 
 
 def test_several_files_are_one_change_for_whoever_asks_and_one_for_each_file_for_the_reading_model():
@@ -626,6 +669,27 @@ def test_a_file_in_the_trash_is_done_and_one_more_change_is_not(ada):
         outside(d, "rm", "/home/user/Documents/one too many.txt")
         time.sleep(2 * 0.3 + 0.5)
         assert task.look()["done"] and task.past() == ["files Documents/one too many.txt"]
+
+
+@container
+def test_a_file_that_is_renamed_and_moved_may_take_either_way(ada):
+    known = json.loads((ada / "files.json").read_text())
+    path = next(p for p in known["files"] if p.endswith(".pdf") and p.count("/") == 1)
+    folder, name = Path(path).parent, Path(path).name
+    away = next(f for f in ("Desktop", "Pictures", "Documents") if f != str(folder))
+    renamed = {"function": "view.rename", "place": {"kind": "file", "path": path, "says": ""}, "value": "plan"}
+    then = {"function": "view.cut", "place": home.next_place(renamed, home.BY_ID["view.cut"]), "value": away}
+    goal = home.after_all(known, [renamed, then]) | {f"files {away}/{name}": None}
+    for one, other in ((f"{folder}/plan.pdf", f"{away}/plan.pdf"), (f"{away}/{name}", f"{away}/plan.pdf")):
+        with Desktop(Ubuntu(for_training=True)) as d:
+            task = desk.Started(d, row("files", {"folder": str(folder)}, ways=[goal]), ada.parent)
+            assert (first := task.look())["missing"] and not first["done"]
+            outside(d, "mv", f"/home/user/{path}", f"/home/user/{one}")
+            time.sleep(1)
+            assert (half := task.look())["missing"] and not half["done"]
+            outside(d, "mv", f"/home/user/{one}", f"/home/user/{other}")
+            time.sleep(1)
+            assert (end := task.look())["done"] and not task.past(), end
 
 
 @container

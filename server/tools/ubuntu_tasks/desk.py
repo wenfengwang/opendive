@@ -259,5 +259,7 @@ class Started:
         changed |= self._moved(now)
         # Of the settings that belong to one choice, some may have been right from the start.
         there = {f"setting {k}": UNTOUCHED.get(k) if v is None else v for k, v in now.get("settings", {}).items()} | {k: then for k, (_, then) in changed.items()}
+        # Where something only was on the way, there is nothing at the start and nothing in the end.
+        there |= {k: None for way in self.ways for k, v in way.items() if v is None and k not in there and (kind := k.partition(" ")[0]) in ("files", "trash") and k.partition(" ")[2] not in heard(now[kind], self.words)}
         best = min(({"missing": [k for k, v in way.items() if k not in there or not same(k, there[k], v)], "unasked": [k for k in changed if k not in way]} for way in self.ways), key=lambda r: (len(r["unasked"]), len(r["missing"])))
         return {"done": not best["missing"] and not best["unasked"], "changed": changed} | best

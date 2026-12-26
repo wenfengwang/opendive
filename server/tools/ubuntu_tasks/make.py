@@ -324,7 +324,8 @@ class Picker:
         at, kind = c["place"]["at"][0], c["place"]["kind"]
         others = [p for p in self.places[path] if p["kind"] == kind and p["at"][0] != at]
         if instead := others or [p for p in self.places[path] if p["kind"] == ALIKE.get(kind) and p["at"][0] != at]:
-            tries.append(f.steps(self.rng.choice(instead)["at"][0], c["value"]))
+            other = self.rng.choice(instead)
+            tries.append(f.steps(other["at"][0], c["value"] | {"cells": other["empty"]} if "empty" in other else c["value"]))
         if f.value:
             for _ in range(8):
                 if (value := f.value(self.rng, self.known, file, c["place"])) not in (None, c["value"]):
@@ -521,23 +522,48 @@ class Picker:
             raise Bad("no value")
         return {"function": action.id, "place": place, "value": value, "app": "files"}
 
-    def home_task(self, wanted: int) -> Row:
-        rng, known = self.rng, self.known
-        action = rng.choices(files.ACTIONS, [a.weight for a in files.ACTIONS])[0]
-        trash = []
-        if "trash" in action.what:
-            trash = rng.sample([p for p, f in known["files"].items() if f["kind"] not in APPS], 3)
-        known = known | {"trash": trash}
-        some = [p for p in files.places(known) if p["kind"] == action.what]
+    def at_home(self, known: Row, action: files.Action, but: tuple[str, ...] = ()) -> Row:
+        """A change with a file or a folder that has nothing to do with these paths."""
+        some = [p for p in files.places(known) if p["kind"] == action.what and not any(a == b or a.startswith(f"{b}/") or b.startswith(f"{a}/") for a in files.meant(p) for b in but)]
         if not some:
             raise Bad("no place")
-        place = rng.choice(some)
-        value = action.value(rng, known, files.meant(place)[0]) if action.value else None
+        place = self.rng.choice(some)
+        value = action.value(self.rng, known, files.meant(place)[0]) if action.value else None
         if action.value and value is None:
             raise Bad("no value")
-        goal: Row = {"ways": [files.outcome(known, action, place, value)]} | ({"typed": [value]} if action.typed else {})
-        change = {"function": action.id, "place": place, "value": value}
-        return self.started({"app": "files", "functions": [action.id], "changes": [change], "goal": goal, "refused": 1, "trash": trash}, wanted)
+        return {"function": action.id, "place": place, "value": value}
+
+    def home_task(self, wanted: int) -> Row:
+        """One thing in the file manager, two with the same file or folder, or several with different ones."""
+        rng, known = self.rng, self.known | {"trash": []}
+        some_action = lambda among: rng.choices(among, [a.weight for a in among])[0]
+        count, action = rng.choice(((1,), (1,), (1, 2), (2, 2, 3))[wanted]), some_action(files.ACTIONS)
+        if "trash" in action.what:
+            known["trash"] = rng.sample([p for p, f in known["files"].items() if f["kind"] not in APPS], 3)
+        changes = [self.at_home(known, action)]
+        belong = count == 2 and action.id in files.NEXT and rng.random() < 0.7
+        if belong and action.id == "view.new-folder":
+            folder = f"{changes[0]['place']['path']}/{changes[0]['value']}"
+            changes.append(self.at_home(known, files.BY_ID["view.cut"]) | {"value": folder})
+        elif belong:
+            second = files.BY_ID[rng.choice(files.NEXT[action.id])]
+            place = files.next_place(changes[0], second)
+            value = second.value(rng, known, place["path"]) if second.value else None
+            if second.value and (value is None or second.typed and value == changes[0]["value"]):
+                raise Bad("no value")
+            changes.append({"function": second.id, "place": place, "value": value})
+        while len(changes) < count:
+            touched = tuple(p for c in changes for p in (*files.meant(c["place"]), *([c["value"]] if files.BY_ID[c["function"]].given.startswith("the path") else [])))
+            changes.append(self.at_home(known, some_action([a for a in files.ACTIONS if "trash" not in a.what or known["trash"] and a.what == "in the trash"]), touched))
+        goal, typed = files.after_all(known, changes), [c["value"] for c in changes if files.BY_ID[c["function"]].typed]
+        if goal is None or len({*typed}) < len(typed):
+            raise Bad("the changes get in each other's way")
+        ways = [goal]
+        if belong and action.id == "view.rename":
+            # It may just as well be moved first.
+            ways = [goal | {f"files {changes[1]['value']}/{Path(changes[0]['place']['path']).name}": None}]
+        task = {"app": "files", "functions": [c["function"] for c in changes], "changes": changes, "goal": {"ways": ways} | ({"typed": typed} if typed else {}), "refused": 1, "trash": known["trash"]}
+        return self.started(task, wanted, () if belong or count == 1 else ("selected",))
 
     def switch_task(self, app: str, wanted: int) -> Row:
         picked, start = switches.pick(self.rng, app, self.rng.choice(((1,), (1,), (1, 2, 2), (3, 4))[wanted]))
@@ -555,7 +581,7 @@ class Picker:
             options = switches.begin(self.rng, picked, lambda: self.rng.choice(sorted(self.places)))
         elif task["app"] == "files":
             action = files.BY_ID[changes[0]["function"]]
-            clicks, options = action.clicks, begin_files(self.rng, self.known, action, changes[0]["place"])
+            clicks, options = action.clicks + files.further(changes), begin_files(self.rng, self.known, action, changes[0]["place"])
         else:
             clicks = sum(FUNCTIONS[task["app"], c["function"]].clicks for c in changes) + (2 if changes[0]["function"] != "look up" else -2) * (len(changes) - 1)
             if task.get("together"):
@@ -891,7 +917,7 @@ def misread(known: Row, task: Row, answer: Row, check: Callable[[Row, str], bool
             if app in SWITCHED:
                 return "" if norm(a["value"]) == norm(c["value"]) else f"it does not say this clearly: {c['place']['says']} {f.does(c['value'])}"
             if app == "files":
-                if a["file"].strip("/ ") != c["place"]["path"] and c["place"]["kind"] != "whole trash":
+                if a["file"].strip("/ ") not in (c["place"]["path"], *c["place"].get("also", ())) and c["place"]["kind"] != "whole trash":
                     return f"it is not clear that this is meant: {c['place']['says']}"
             else:
                 file = known["files"][path]
