@@ -543,7 +543,7 @@ def test_one_command_starts_everything_again_after_a_failure_and_prints_the_tabl
     assert figures(capsys.readouterr().out)["Done"][0].startswith("1 = 100%")
 
 
-@pytest.mark.parametrize("options", [[], ["--pointer"], ["--noise", "recordings", "--below", "5.0"], ["--nobody"], ["--popups"]])
+@pytest.mark.parametrize("options", [[], ["--pointer"], ["--noise", "recordings", "--below", "5.0"], ["--noise", "recordings", "--below", "15.0", "--same-language"], ["--nobody"], ["--popups"]])
 def test_the_desktops_get_what_the_run_was_asked_for(options, tmp_path, monkeypatch):
     commands = []
 
@@ -613,6 +613,16 @@ def test_the_background_is_as_loud_as_asked_and_the_same_for_both_languages(scen
     first = track(tmp_path / f"{about['recordings'][0]}.wav")
     start = np.argmax(np.fft.irfft(np.fft.rfft(np.resize(first, len(sound))) * np.conj(np.fft.rfft(sound)), len(sound)))
     assert start / RATE == pytest.approx(about["start"], abs=0.05) and about["start"] > 0
+
+
+def test_the_table_tells_people_who_speak_the_users_language_from_others(tmp_path):
+    noises = {"mail_star_en": {"scene": "talk"}, "mail_star_zh": {"scene": "talk"}, "mail_reply_en": {"scene": "talk", "language": "en"}, "mail_reply_zh": {"scene": "talk", "language": "zh"}, "cal_move_1on1_en": {"scene": "cafe"}}
+    for name, noise in noises.items():
+        finished(tmp_path, name, "live-trained", [(0, False), (0.6, name.endswith("en"))], ("a", {**act(HERE), "late": 0.1} if name != "mail_star_zh" else {"late": 0.1}), noise=noise)
+    found = figures(report({"first": load(tmp_path, reference(), CHECKED)}))
+    assert found["People nearby speak the user's language"] == ["2 of 3, never acts in 0"]
+    assert found["People nearby speak another language"] == ["0 of 1, never acts in 1"] and found["In a café"] == ["1 of 1, never acts in 0"]
+    assert "Next to somebody who types" not in found
 
 
 def test_the_end_of_a_sound_leads_into_its_start():
