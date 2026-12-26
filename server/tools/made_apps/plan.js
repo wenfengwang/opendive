@@ -4,16 +4,12 @@ const Plan = (() => {
   const OPS = { click: ['click'], dblclick: ['dblclick'], rightclick: ['rightclick'], type: ['type'], select: ['select'], slide: ['range', 'slide'], drag: ['drop'], key: ['key'] };
   const KEYS = /^(ctrl\+)?(alt\+)?(shift\+)?(enter|tab|escape|space|backspace|delete|home|end|pageup|pagedown|up|down|left|right|f\d+|[a-z0-9`\-=[\]\\;',./])$/;
   const SAID = /^(?:[\p{L}\p{M} .,'’&!?，。、！？-]+|\d+(?:[.,]\d+)?|\d{1,2}:\d{2}|\d{4}([-/])\d{1,2}\1\d{1,2})$/u;
-  // A box that asks something is agreed to, unless a step says otherwise.
   const AGREE = 'rtAnswer(true)', ANSWERS = { ok: AGREE, yes: AGREE, cancel: 'rtAnswer(false)', no: 'rtAnswer(false)' };
   const OVER = '[data-modal], [data-popup]', PATIENCE = 25_000;
   const copy = text => JSON.stringify(text);
 
-  // The goals as the model wrote them, each with the code that it needs. Mistakes that the model often makes are put right: a sentence in braces without
-  // `return`, a sentence in place of a function, a semicolon at the end of an object, an array of cases in place of a function, and ${} in plain quotes.
   const compiled = new Map();
   const called = (g, name) => (...args) => (typeof g[name] === 'function' ? g[name](...args) : g[name]);
-  // The sentence, which is the last thing in an entry, in the ways in which it may have been meant.
   function sentences(code) {
     const found = /\bresult\s*(?:\(([^()]*)\)\s*(?=\{)|:\s*(?:\(([^()]*)\)\s*(?:=>)?|function\s*\(([^()]*)\))?\s*)/.exec(code);
     if (!found) return [code];
@@ -40,7 +36,6 @@ const Plan = (() => {
     return compiled.get(key);
   }
 
-  // Where two states differ, as paths with the new value.
   function differences(a, b, path = '', out = {}) {
     if (copy(a) === copy(b)) return out;
     if (a && b && typeof a === 'object' && typeof b === 'object' && Array.isArray(a) === Array.isArray(b)) {
@@ -51,7 +46,6 @@ const Plan = (() => {
     return out;
   }
   const valueAt = (state, path) => path.split('.').reduce((at, key) => at?.[key], state);
-  // Whether a state is what was asked for: all of `data` as wanted, and what has to be seen.
   const met = (state, wanted) => copy(state.data) === copy(wanted.data) && Object.entries(wanted.seen).every(([path, value]) => copy(valueAt(state.ui, path) ?? null) === copy(value));
 
   const now = words => new RegExp(`\\b(?:is|are|now|been|turned|switched|set to)\\s+(?:${words})\\b(?!\\s+(?:the|an?|page|tab|in|at)\\b)`, 'i');
@@ -75,15 +69,12 @@ const Plan = (() => {
   const placeless = call => usual(call).replace(/(,-?\d+(?:\.\d+)?)+\)$/, ')');
   const only = list => (new Set(list.map(c => `${c.op} ${c.call}`)).size === 1 ? list[0] : undefined);
   const low = text => String(text ?? '').trim().toLowerCase();
-  // What the steps are to lead to, which tells apart fields that a step names alike: `used` has the fields that were taken already, `leaves` the names and values
-  // that change.
   const aim = (changed = {}) => {
     const leaves = [], walk = (key, value) => { if (value && typeof value === 'object') Object.entries(value).forEach(([name, each]) => walk(name, each)); else leaves.push([low(key), low(value)]); };
     for (const [path, value] of Object.entries(changed)) walk(path.split('.').at(-1), value);
     return { used: new Set(), fits: (c, value) => literals(c.call).some(name => leaves.some(leaf => leaf[0] === low(name) && leaf[1] === low(value))) };
   };
   const SAVES = /^(?:save|ok|done|confirm|finish|submit|apply|rename|commit|end|stop)/i;
-  // The control on this page that a step means, or null. The model often names it only roughly: whether that was right shows in the state at the end.
   function find(app, page, state, step, to = aim()) {
     const { op, call, value } = read(step);
     if (op === 'key') {
@@ -122,28 +113,21 @@ const Plan = (() => {
     }
     return ['type', 'range', 'slide'].includes(found.op) ? { ...found, value: value === undefined ? found.value : String(value) } : found;
   }
-  // The state after a step that `find` has found, with a note which field was typed into last.
   function take(app, state, c) {
     const next = after(app, state, c, c.el);
     next.sys.typed = c.op === 'type' ? c.call : null;
     return next;
   }
   const plain = c => ({ op: c.op, call: c.call, ...(c.start ? { start: c.start } : {}), ...(c.value !== undefined ? { value: c.value } : {}), ...(c.label ? { label: c.label } : {}), ...(c.keys ? { keys: c.keys } : {}) });
-  // The step as the model would have to write it.
   const again = c => (c.op === 'key' ? ['key', c.keys] : c.op === 'drop' ? ['drag', c.value, c.call] : c.op === 'range' || c.op === 'slide' ? ['slide', c.call, c.value] : c.op.endsWith('click') ? [c.op, c.call] : [c.op, c.call, c.value]);
-  // How many inputs of the model a step takes: a field has to be clicked before typing, and a list opened before choosing.
   const inputs = c => (c.op === 'type' ? 2 : c.op === 'select' ? 2 : 1);
 
-  // The buttons that people press to get rid of a dialog come before all others.
   const LEAVE = /close|dismiss|cancel|later|skip|not now|got it|\bok\b|\bno\b|^[×✕✖x]$|关闭|取消|稍后|以后|知道|跳过|忽略|确定|暂不/i;
   const leaves = c => LEAVE.test(`${c.el.textContent.trim()} ${c.el.title}`) || LEAVE.test(verb(c.call));
   const first = options => [...options.filter(leaves), ...options.filter(c => !leaves(c))];
 
-  // Steps that may be left out if there is nothing to close or to confirm.
   const NEEDLESS = /^(?:act\.)?(?:ok|yes|cancel|dismiss|close|hide|escape)\w*(?:\([^()]*\))?$/i;
-  // Until when missing steps are looked for. It is only done when goals are proved.
   let patience = 0;
-  // Carries out steps from a state. Gives the steps as they were found, or says which one is not there.
   function follow(app, state, steps, from = 0, to = aim()) {
     let skipped;
     const way = [], states = [state], go = c => {
@@ -152,7 +136,6 @@ const Plan = (() => {
       if (['type', 'key'].includes(c.op) || copy([state.data, state.ui]) !== before) { way.push(plain(c)); states.push(state); }
     };
     const agree = () => { const page = draw(app, state), el = page.querySelector('.rt-box button:last-child'); if (el) go({ op: 'click', call: AGREE, el }); return !!el; };
-    // What lies over the screen and is not a part of the steps is closed first.
     const uncover = () => {
       const page = draw(app, state), over = page.querySelectorAll(OVER);
       const ways = over.length ? [...first(controls(page).filter(c => c.op === 'click' && over[over.length - 1].contains(c.el))), { op: 'key', keys: 'escape', call: 'dismiss()' }] : [], count = over.length;
@@ -164,7 +147,6 @@ const Plan = (() => {
       return false;
     };
     const seek = step => find(app, draw(app, state), state, step, to);
-    // One more step that only shows something else, such as the next page or a section that is closed, after which the control is there.
     const bridge = step => {
       const tally = {};
       for (const c of controls(draw(app, state))) {
@@ -190,7 +172,6 @@ const Plan = (() => {
     return { way, state, states, skipped };
   }
 
-  // The state at the end of a way, or null if one of its controls is not there.
   function walk(app, state, way) {
     for (const step of way) {
       const page = draw(app, state), options = controls(page), alike = c => c.op === step.op && c.call === step.call && (['type', 'range', 'slide', 'drop'].includes(c.op) || String(c.value ?? '') === String(step.value ?? ''));
@@ -200,7 +181,6 @@ const Plan = (() => {
     }
     return state;
   }
-  // The way without the steps that are not needed, such as choosing an item that the next step names itself.
   function trim(app, start, wanted, way) {
     for (let i = way.length - 1; i >= 0; i--) {
       const less = way.toSpliced(i, 1);
@@ -209,7 +189,6 @@ const Plan = (() => {
     return way;
   }
 
-  // The shortest way found from a state to what is wanted, trying the later part of the known steps first and other screens after that.
   function shortest(app, start, wanted, steps, depth = 2, budget = 1500) {
     const seen = new Set([copy([start.data, start.ui])]), begun = performance.now();
     let level = [{ state: start, way: [] }], best = null;
@@ -257,7 +236,6 @@ const Plan = (() => {
 
   // What an application writes down for itself, such as a history or the item that was open last, may change along the way without being asked for.
   const ASIDE = /(^|\.)(selected\w*|active\w*|history|logs?|activity|activities|audit\w*|recent\w*|updatedAt|updated|modified\w*|lastModified|lastUpdated|lastSaved|nextId|seq|notifications?|toasts?)(\.|$)/i;
-  // Some sentences are written from what is there before and others, such as those about new things, from what is there afterwards.
   function sentence(g, states, p) {
     let text, broken;
     for (const state of states) {
@@ -267,7 +245,6 @@ const Plan = (() => {
     if (text === undefined && broken) throw broken;
     return text;
   }
-  // A new thing may come first in the goal and last in the application, or the other way round.
   function lineUp(before, goal, have) {
     if (!before || !goal || !have || typeof have !== 'object') return have;
     if (!Array.isArray(have)) return Object.fromEntries(Object.entries(have).map(([key, value]) => [key, lineUp(before[key], goal[key], value)]));
@@ -286,7 +263,6 @@ const Plan = (() => {
   // place of a new thing in a list, what the application itself writes into a new thing, and numbers that it works out. What the sentence says must be so.
   function judged(state, goal, result) {
     const changed = differences(state.data, goal.data), all = differences(state.ui, goal.ui), look = !Object.keys(changed).length, kept = Object.keys(all).filter(path => !NOTICE.test(path));
-    // Where on the screen a menu was opened does not matter.
     const placed = (path, value) => (value && Number.isFinite(value.x) && Number.isFinite(value.y) ? Object.entries(value).filter(([key]) => !['x', 'y'].includes(key)).map(([key, each]) => [`${path}.${key}`, each]) : [[path, value]]);
     const seen = Object.fromEntries((kept.length ? kept : Object.keys(all)).flatMap(path => placed(path, all[path])));
     const claimed = value => typeof result === 'string' && value !== '' && value != null && new RegExp(`(^|[^\\p{L}\\p{N}])${String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^\\p{L}\\p{N}])`, 'iu').test(result);
@@ -296,7 +272,6 @@ const Plan = (() => {
       return Array.isArray(were) && Array.isArray(are) && are.length > were.length && it !== undefined && !were.some(each => (it?.id !== undefined ? each?.id === it.id : copy(each) === copy(it)));
     });
     const at = (data, path) => (path ? valueAt(data, path) : data), equal = (a, b) => copy(a ?? null) === copy(b ?? null) || alike(a, b);
-    // `exact` is for steps that were only tried: there a new thing has to have everything that the goal gives it, except for its number and the like.
     const allowed = (path, is, was, some, exact) => alike(is, was) || fresh(path) && scalar(was ?? null) && !claimed(was) && (!exact || was == null || was === '' || GIVEN.test(path)) || some && computed(is) && computed(was) && !claimed(is) && !claimed(was);
     const off = (data, exact) => {
       const some = Object.entries(changed).some(([path, was]) => equal(at(data, path), was));
@@ -308,7 +283,6 @@ const Plan = (() => {
       return [...least.map(([path, is]) => [`data.${path}`, is, at(goal.data, path)]), ...(look ? Object.entries(seen).filter(([path, was]) => !equal(valueAt(end.ui, path), was)).map(([path, was]) => [`ui.${path}`, valueAt(end.ui, path) ?? null, was]) : [])];
     } };
   }
-  // The steps may go on after the end, or lack the last one, such as saving.
   function finish(app, done, right) {
     const early = done.states.findIndex(state => right(state));
     if (early > 0) return { way: done.way.slice(0, early), state: done.states[early] };
@@ -324,7 +298,6 @@ const Plan = (() => {
     return null;
   }
 
-  // Steps without which the same is reached are left out, such as closing a section and opening it again.
   function shorten(app, g, state, done, right) {
     const tried = kept => {
       if (kept.length === done.way.length || performance.now() > patience) return null;
@@ -342,13 +315,10 @@ const Plan = (() => {
     return best;
   }
 
-  // The steps of a goal, with what was put right when it was proved.
   const stepsOf = (g, p, state, given = p) => g.known.get(copy(p)) ?? g.steps(state, given);
-  // What is there once a goal is reached from the first screen with this data, or why the goal and its steps do not go together.
   function outcome(app, g, data, p) {
     const first = RT.initial, state = { data: clone(data), ui: first.ui }, target = clone(state);
     let steps, result, done;
-    // Without a case the goal has to do without one.
     const given = p?.none ? new Proxy(p, { get: (at, key) => { if (typeof key === 'string' && !(key in at)) throw new Error(`choices is empty, so there is no ${key}`); return at[key]; } }) : p;
     try { g.goal(target, given); steps = stepsOf(g, p, clone(state), given); result = sentence(g, [state, target], given); } catch (error) { return { problem: `fails for ${copy(p)}: ${error.name}: ${error.message}` }; }
     if (!Array.isArray(steps) || !steps.length) return { problem: 'there are no steps' };
@@ -387,7 +357,6 @@ const Plan = (() => {
     return { steps, typed: steps.map(read).filter(step => step.op === 'type' && step.value !== '').map(step => String(step.value)), result, data: clone(done.state.data), seen: look ? seen : {}, look, inputs: done.way.reduce((sum, c) => sum + inputs(c), 0) };
   }
 
-  // Several goals one after the other, or null if they do not go together.
   function combine(app, list, picks) {
     const goals = compile(list), first = RT.initial, seen = {}, touched = new Set(), views = [], asked = [], steps = [], typed = [];
     let data = first.data;
@@ -407,7 +376,6 @@ const Plan = (() => {
     }
     return { wanted: { data, seen }, steps, asked, views, typed };
   }
-  // The state in which all of these goals are reached and nothing else is different from the first screen.
   function reached(app, list, picks) {
     const made = combine(app, list, picks), state = made && { data: made.wanted.data, ui: RT.initial.ui };
     if (made) for (const [path, value] of Object.entries(made.wanted.seen)) put(state.ui, path, value);
@@ -419,7 +387,6 @@ const Plan = (() => {
     at[end] = value;
   }
 
-  // Tries every goal from the first screen, with up to `most` of its cases, and says what is wrong with it.
   function verify(list, most) {
     const app = RT.make(), first = RT.initial, out = [];
     patience = performance.now() + PATIENCE;

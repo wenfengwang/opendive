@@ -5,7 +5,6 @@ const Probe = (() => {
   const shown = el => el.outerHTML.replace(/ data-on(\w+)=/g, ' on$1=').replace(/<svg.*?<\/svg>|<img[^>]*>/gs, '<icon>').replace(/\s+/g, ' ').slice(0, 170);
   const field = el => el.matches(RT.TEXTUAL || 'textarea, input:not([type]), input[type=text], input[type=search], input[type=password], input[type=email], input[type=tel], input[type=url]');
   const usual = call => call.replace(/\b(act\.)?/, '').replace(/\s+/g, '').replace(/\b(?:window\.)?(?:event|e|ev)\.(?:client|page|offset|screen)[XY]\b/g, 'x').replace(/\bthis\.checked\b/g, 'checked').replace(/\((?:state|s)(?=[,)]),?/, '(').replace(/"/g, "'").replace(/;$/, '').replace(/,?(value|x|y|drag|checked|event|this\.value|event\.target\.value)(?=[,)])/g, '').replace(/\(,/, '(');
-  // The buttons of a window frame are only drawn.
   const FRAME = /^(minimi[sz]e|maximi[sz]e|restore|close( window)?|最小化|最大化|还原|关闭(窗口)?|[_x×✕✖□❐—–-])$/i;
   const frame = el => !!el.closest('[data-frame]') || (el.matches('button, span, div, a') && (FRAME.test(el.title || '') || FRAME.test(el.textContent.trim()) || /\b(min|max|close|red|yellow|green)\b/.test(el.className)) && /title|win|frame|traffic|chrome/i.test(`${el.className} ${el.parentElement?.className} ${el.parentElement?.parentElement?.className}`));
 
@@ -44,7 +43,6 @@ const Probe = (() => {
     }
     return out;
   }
-  // The controls of a screen in a few words, with two examples of each kind.
   function menu(options, longest = 700) {
     const kinds = new Map();
     for (const c of options) {
@@ -76,19 +74,14 @@ const Probe = (() => {
   }
   const kept = state => JSON.stringify([state.data, state.ui]);
   const TYPED = { number: '12', date: '2025-12-24', time: '10:30', month: '2025-12', week: '2025-W51', 'datetime-local': '2025-12-24T10:30' }, SHAPES = [[/^-?\d+(\.\d+)?$/, '12'], [/^\d{4}-\d{2}-\d{2}$/, '2025-12-24'], [/^\d{2}:\d{2}$/, '10:30']];
-  // Something to type that fits what the field is for.
   const sample = el => TYPED[el.dataset.kind] || (SHAPES.find(([shape]) => shape.test(el.getAttribute('value') || '')) || [0, 'Abc'])[1];
 
   const MENUS = /^(file|edit|view|insert|format|tools|window|help|文件|编辑|查看|视图|插入|格式|工具|窗口|帮助)(\s*\([A-Z]\))?$/i;
   const own_handler = el => ['onclick', 'ondblclick', 'oncontextmenu'].some(name => name in el.dataset);
-  // Classes of what has opened over the page without being marked as a menu or a dialog.
   const unmarked = new Map(), plain = { checked: false };
-  // Rules for the CSS that could put right what is wrong, and controls that turned out not to work.
   const better = new Set(), faulty = new Set();
   const selector = el => { const names = [...el.classList].filter(name => !/^(rt-|icon$|hover$|drop$|active$|selected$|open$)/.test(name)); return names.length ? `${names.map(name => `.${CSS.escape(name)}`).join('')}` : ''; };
-  // An element for a rule in the CSS: by its classes, or by its place in the next one that has some.
   const named = el => { if (el === root || !el.parentElement) return ''; const name = selector(el); if (name) return name; const above = named(el.parentElement); return above && `${above} > :nth-child(${[...el.parentElement.children].indexOf(el) + 1})`; };
-  // A rule for what grows over its neighbour or over the edge of the screen: it gets a scroll bar, or its text ends in dots. `limit` is where the neighbour begins.
   function confined(el, down, limit) {
     const end = each => (down ? each.getBoundingClientRect().bottom : each.getBoundingClientRect().right), way = [];
     for (let p = el; p && p !== root; p = p.parentElement) way.push(p);
@@ -97,7 +90,6 @@ const Probe = (() => {
     if (!down) return `${name} { min-width: 0 !important; overflow-x: hidden !important; text-overflow: ellipsis; }${inside === 0 ? ` ${name} { white-space: nowrap; }` : ''}`;
     return `${name} { min-height: 0 !important; overflow-y: auto !important; }${inside < 0 ? ` ${name} { max-height: 100vh; }` : ''}`;
   }
-  // The same for something that is covered by `hit`.
   function parted(el, hit) {
     let common = el;
     while (common && !common.contains(hit)) common = common.parentElement;
@@ -108,7 +100,6 @@ const Probe = (() => {
     if (!over) return confined(el, down, limit);
     return name && (down ? `${name} { flex: 1 1 0 !important; min-height: 0 !important; overflow-y: auto !important; }` : `${name} { min-width: 0 !important; overflow-x: hidden !important; text-overflow: ellipsis; }`) + (rest ? ` ${rest} { flex-shrink: 0; }` : '');
   }
-  // Everything wrong with the picture as it is now.
   function audit() {
     const found = [], add = (kind, text) => { if (found.filter(f => f[0] === kind).length < 4) found.push([kind, text]); };
     const all = [...root.querySelectorAll('*')], [W, H] = [innerWidth, innerHeight];
@@ -118,7 +109,6 @@ const Probe = (() => {
     const box = el => el.getBoundingClientRect();
     const scroller = el => { for (let p = el.parentElement; p && p !== root.parentElement; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflowY + getComputedStyle(p).overflowX) && (p.scrollHeight > p.clientHeight + 1 || p.scrollWidth > p.clientWidth + 1)) return p; return null; };
     const on_click = el => el.dataset.onclick !== undefined || el.matches('button[data-ondblclick], input[data-oninput], select[data-onchange]');
-    // Whether a click gets to an element, or whether it can only be reached by scrolling.
     const reached = (el, b) => {
       const inner = el.matches('button, input, select') ? [] : [...el.children].slice(0, 6).map(box), spots = [[0.5, 0.5], [0.1, 0.5], [0.9, 0.5], [0.5, 0.15], [0.5, 0.85], [0.03, 0.1]];
       let seen = 0;
@@ -150,7 +140,6 @@ const Probe = (() => {
       const cells = row => [...row.cells].reduce((sum, cell) => sum + cell.colSpan, 0), head = table.tHead?.rows[0], rows = [...(table.tBodies[0]?.rows || [])].map(cells);
       if (head && rows.length > 2 && rows.every(n => n !== cells(head)) && rows[1] === rows[2]) add('place', `the head of the table has ${cells(head)} cells, but its rows have ${rows[1]}, so the headings stand over the wrong columns`);
     }
-    // Headings and the cells below them, in a table or in rows of boxes.
     const rowsOf = [...root.querySelectorAll('table')].map(table => [table.tHead?.rows[0], [...(table.tBodies[0]?.rows || [])]]);
     for (const el of all.filter(el => !el.closest('table') && el.children.length > 3 && /(^|[\s_-])(head|header|thead|th|cols?|columns)([\s_-]|$)/i.test(el.getAttribute('class') || ''))) {
       for (const next of [el.nextElementSibling, el.nextElementSibling?.firstElementChild]) if (next && [...next.children].slice(0, 3).every(row => row.children.length === el.children.length) && next.children.length > 2) { rowsOf.push([el, [...next.children]]); break; }
@@ -172,7 +161,6 @@ const Probe = (() => {
       if (b.width > 0.4 * W && b.height > 0.4 * H && (b.bottom > H + 8 || b.right > W + 8 || b.left < -8 || b.top < -8)) add('place', `the window of the application sticks out of the screen, which is ${W}x${H}, or has been pushed down by what stands before it: ${shown(el).slice(0, 90)}`);
       if (b.height > 0.5 * H && /title|caption|header/i.test(el.className) && !el.querySelector('table, input, [data-scroll]')) add('place', `the title bar fills the screen: ${shown(el).slice(0, 90)}`);
     }
-    // Rows that stand on the page twice, pictures that are only empty boxes, and a page on which hardly anything stands.
     const rows = new Map(), boxes = new Map();
     for (const el of all) {
       if (covered(el) || el.closest('[data-popup], select, svg')) continue;
@@ -279,7 +267,6 @@ const Probe = (() => {
         continue;
       }
       if (label && el.closest('button') && rects.length > 1 && text.length < 30 && rects[1].top > rects[0].top + 4 && [...el.closest('button').children].length === 0) add('wrap', `the label "${text.slice(0, 50)}" breaks into two lines: ${shown(label).slice(0, 90)}`);
-      // At the edge of a list that scrolls only a part of a text can be seen.
       const v = { left: Math.max(r.left, clip.left), right: Math.min(r.right, clip.right), top: Math.max(r.top, clip.top), bottom: Math.min(r.bottom, clip.bottom) }, high = v.bottom - v.top;
       if (high < 0.5 * r.height || v.right - v.left < 7) continue;
       const middle = (v.top + v.bottom) / 2, steps = Math.min(10, Math.ceil((v.right - v.left) / 14)), points = [...Array(steps + 1).keys()].map(i => [v.left + 3 + (v.right - v.left - 6) * i / steps, middle]);
@@ -322,7 +309,6 @@ const Probe = (() => {
     return found;
   }
 
-  // What would be lost if the state were kept as JSON.
   function strange(value, path = 'state', out = []) {
     if (value && typeof value === 'object') {
       if (!Array.isArray(value) && Object.getPrototypeOf(value) !== Object.prototype) out.push(`${path} is a ${value.constructor?.name}, but only plain objects, arrays, text, numbers, true, false and null can be kept`);
@@ -331,7 +317,6 @@ const Probe = (() => {
     return out.slice(0, 3);
   }
 
-  // Whether a control does something after another step, such as choosing an item, or once the form is filled in.
   function late(app, { state, call }) {
     const kinds = {}, works = from => {
       const c = controls(draw(app, from)).find(c => verb(c.call) === verb(call) && c.op !== 'drag');
@@ -352,10 +337,8 @@ const Probe = (() => {
     return works(filled);
   }
 
-  // Tries everything once or a few times, starting from the first screen, and looks at every kind of screen it finds.
   function explore(limit, seconds) {
     const app = RT.app, begun = performance.now(), first = RT.initial, problems = [], tried = {}, screens = [], known = new Set();
-    // The same thing goes wrong on many screens and for every item of a list, and is told only once.
     const told = new Set();
     const note = (kind, text, where = '') => {
       const id = `${kind} ${text.replace(/>[^<]*</g, '><').replace(/'[^']*'|"[^"]*"|\d+/g, '#')}`;
@@ -424,7 +407,6 @@ const Probe = (() => {
     RT.set(first);
     return { problems, screens, unmarked: [...unmarked], better: [...better].filter(Boolean), faulty: [...faulty].filter(Boolean), seconds: (performance.now() - begun) / 1000, controls: Object.fromEntries(Object.entries(tried).map(([name, t]) => [name, [t.tries, t.works]])) };
   }
-  // What can be read on the screen, line by line, with the contents of fields in brackets.
   function words() {
     const found = [], seen = (r, el) => {
       const x = (r.left + r.right) / 2, y = (r.top + r.bottom) / 2;

@@ -20,13 +20,10 @@ CASES = 40
 LENGTHS = [(1, 0.15), (3, 0.35), (8, 0.40), (99, 0.10)]
 SIZES = {0: (1, 0, 0), 1: (6, 1, 0), 2: (5, 4, 1), 3: (1, 4, 5)}
 NEAR, SLIPS = 0.3, 0.1
-# This share of the tasks begins with something that has to be scrolled to, if the application has such things.
 FAR, LOOKED = 0.25, 60
 BUSY = 0.12
-# Goals that change nothing but the view come later than others that were asked for as often.
 VIEWS = 3
 MOST_INPUTS, OTHERS = 24, 9
-# A goal that failed so often and never worked is given up, and so is an application in which hardly anything works.
 GIVE_UP, HOPELESS = 4, 30
 SECONDS = 420
 ELSEWHERE = """state => {

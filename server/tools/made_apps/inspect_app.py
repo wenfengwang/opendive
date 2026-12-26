@@ -38,7 +38,6 @@ def look(folder: Path, out: Path) -> dict:
         chosen = sorted((screen for screen in found["screens"] if not any(step.startswith("type ") for step in screen["way"])), key=lambda screen: len(screen["way"]))
         chosen = [chosen[round(i * (len(chosen) - 1) / max(1, min(PICTURES, len(chosen)) - 1))] for i in range(min(PICTURES, len(chosen)))]
         found["pictures"] = []
-        # The layout is judged from a screen on which nothing is open.
         clear = next((screen for screen in sorted(found["screens"], key=lambda screen: len(screen["way"])) if not screen["open"]), found["screens"][0] if found["screens"] else None)
         if clear:
             browser.js(f"RT.set({json.dumps(clear['state'])}); 1")

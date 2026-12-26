@@ -189,6 +189,32 @@ python -m sd_server.native.session_file SESSIONS/first.jsonl --tokenizer "$MODEL
 - `convert` also takes what `native_eval run` wrote. `agent` in a session's `info` says who did the task.
 - Make the clips without background noise, which `voices.casual` leaves out unless told otherwise. It would stop with the clip and so give away that the user has finished.
 
+### Small applications written by an open model
+
+`tools/made_apps/` makes many different applications to train in, with tasks and sessions. A program draws what each one is for, how it looks, its language, its screen size and what it must have, such as menus, a tree, a list longer than the screen or dragging. An open-weight model writes it as one page. Programs look for what is broken, carry the tasks out in a browser and turn them into [sessions](../docs/design/session-file.md).
+
+```sh
+podman build -t opendive-made-apps:1 tools/made_apps/image
+python -m made_apps.icons ICONS
+# Designs for the lines of a file with one purpose per line. Every tenth is for the exam.
+python -m made_apps start ROOT purposes.txt 1-300
+# Both go on until they are stopped, and carry applications from step to step. They can be on different computers that exchange the folders ROOT/*/steps.
+python -m made_apps write ROOT ICONS --model http://127.0.0.1:8000 qwen --reader READER.sock gemma --at-once 140
+python -m made_apps try ROOT ICONS --judge http://127.0.0.1:8000 qwen --tokenizer "$MODEL_DIR/tokenizer.json" --cpus 0-95 --at-once 80
+# The requests that are not in an earlier list, as speech, and then the sessions.
+python -m made_apps requests ROOT plain/ --without earlier/*.jsonl
+python -m made_apps sessions ROOT ICONS SESSIONS --speech CLIPS --name made
+```
+
+- **Everything on the screen comes from one state**, with `data` for what the user would lose and `ui` for all that is only shown: the open dialog, what is selected, how far a list is scrolled, what is being typed. [`runtime.js`](tools/made_apps/runtime.js) draws the page from it. So a program can put an application on any screen, compare what a task changed, and find the way to a goal from wherever it is.
+- The pages come from a model and are opened only in a container without a network.
+- `look` drops an application that does not start, throws errors, loses its state, has controls that do nothing, or in which something is cut off, covered, squeezed or empty. What a program can put right it does put right; the rest goes back to the model with a list of faults, three times at most. A model that sees the first screen then answers four questions about it.
+- The model writes goals: a function that changes the state, the steps of a user and one sentence about the result. A goal counts only if the steps, carried out in the application, lead to the same state. The steps are right about details that the application decides, such as the number of a new entry.
+- `play` puts one to three goals together, starts from the first screen or from another one, and carries the task out with real mouse and keyboard input. The check has to refuse the same thing done to something else, only a part of it, and something more.
+- A request is kept only if the second model, which sees the words on the screen, finds for each part of it one of the wanted changes among up to eighteen others.
+- In the sessions some clicks miss or are ignored, some pages load slowly, and a tenth to a sixth of the actions come a little late, as in the sessions recorded on desktops. The time between two screens is made up, because the applications have no clock.
+- [`icons.py`](tools/made_apps/icons.py) downloads seven icon sets with fixed versions. Their licenses are in the `sources` of every session.
+
 ### Closed-loop desktop evaluation
 
 `tools/closed_loop/` runs spoken tasks on a virtual 1280x720 Linux desktop (Chromium pages, Mousepad, PCManFM) through the real WebRTC path: the screen goes out as 15 fps video, Piper speech as audio, the engine and a `TurnBackend` decide commands, and a client applies them with xdotool, answers them and drops stale ones. Success comes from the application's own state; each command is graded correct, wrong, late or missed. `suite.sh` lists every run, `python -m closed_loop.report` prints the tables, `tests/test_closed_loop.py` covers the executor, gate, grading and tasks without a desktop (`-m desktop` for a real one). Method and results: `docs/research/explore-h-closed-loop.md`.

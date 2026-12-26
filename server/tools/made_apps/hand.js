@@ -27,7 +27,6 @@ const Hand = (() => {
     }
     return null;
   }
-  // Where to point for this element, or which way to scroll until it shows.
   function spot(el, kind) {
     const real = el.getBoundingClientRect(), shown = real.width < 3 || real.height < 3 ? el.closest('label') || el : el, b = clipped(shown);
     if (b.right - b.left > 2 && b.bottom - b.top > 2) {
@@ -65,7 +64,6 @@ const Hand = (() => {
   const alike = (a, b) => a.op === b.op && a.call === b.call && String(a.value ?? '') === String(b.value ?? '');
   const live = step => controls(root).find(c => (step.op === 'drop' ? c.op === 'drop' && c.call === step.call : ['type', 'range', 'slide'].includes(step.op) ? c.op === step.op && c.call === step.call : alike(c, step)));
 
-  // The next input of the model for a step of the plan, given what is on the screen. `last` says that the step is done with it.
   function next(step, pieces) {
     const state = RT.get();
     if (step.op === 'key') return { kind: 'press', keys: step.keys, last: true };
@@ -112,13 +110,11 @@ const Hand = (() => {
     }
     return { kind: 'click', ...where, label: label(found.el), ...(step.op === 'dblclick' ? { count: 2 } : {}), ...(step.op === 'rightclick' ? { button: 'right' } : {}), last: step.op !== 'select' };
   }
-  // Whether the control for a step can be seen right away.
   function visible(step) {
     if (step.op === 'key') return true;
     const found = live(step), where = found && spot(found.el, KINDS[step.op]);
     return !!where && !where.scroll;
   }
-  // Whether the first control of these steps is on the page that is open, but has to be scrolled to.
   function far(steps) {
     for (const step of steps) {
       const c = Plan.find(app, root, RT.get(), step), el = c && (c.op === 'drop' ? controls(root).find(d => d.op === 'drag' && d.call === c.value)?.el : c.el);
@@ -128,7 +124,6 @@ const Hand = (() => {
     }
     return false;
   }
-  // A place just beside the box that was meant, and whether something else is there.
   function beside(b, seed) {
     const away = [6, 10, 14], out = [], [l, t] = pixel([b[0], b[1]]), [r, d] = pixel([b[2], b[3]]);
     for (const by of away) out.push([(l + r) / 2, t - by], [(l + r) / 2, d + by], [l - by, (t + d) / 2], [r + by, (t + d) / 2]);

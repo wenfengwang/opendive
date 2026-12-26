@@ -4,7 +4,6 @@ const RT = (() => {
   const root = document.getElementById('app');
   const EVENTS = ['click', 'dblclick', 'contextmenu', 'input', 'change', 'enter', 'drop', 'slide', 'dragstart', 'submit'];
   const HANDLER = new RegExp(`(\\s)on(${EVENTS.join('|')})(\\s*=)`, 'g'), STOP = /(\s)onclick\s*=\s*"(?:(?:event|e)\.|act\.)?stop(?:Propagation|Event|Prop)?\([^()]*\);?"/g;
-  // What people write in place of onenter, and what the browser needs for dragging but this program does not.
   const ENTER = /(\s)onkey(?:down|up|press)\s*=\s*"\s*(?:if\s*\(\s*event\.key\s*===?\s*'Enter'\s*\)\s*\{?|event\.key\s*===?\s*'Enter'\s*&&)\s*([^"{}]*?)\s*\}?\s*"/g, NEEDLESS = /\son(?:drag(?:over|enter|leave|end)|mouse(?:leave|out|move|up)|blur|focus)\s*=\s*"[^"]*"/g;
   const HOVERED = /<[a-z][^<>]*\sonmouse(?:enter|over|down)\s*=[^<>]*>/g, LAYER_CLASS = /(\sclass="[^"]*\bdata-(popup|modal)\b[^"]*")/g;
   const WORD = /^(?!(?:break|case|catch|class|const|continue|debugger|default|delete|do|else|enum|export|extends|false|finally|for|function|if|import|in|instanceof|let|new|null|return|static|super|switch|this|throw|true|try|typeof|var|void|while|with|yield)$)[A-Za-z_$][\w$]*$/;
@@ -47,7 +46,6 @@ const RT = (() => {
   } } });
   function mix(text) { let sum = 7; for (let i = 0; i < text.length; i++) sum = Math.imul(sum, 31) + text.charCodeAt(i) | 0; return sum; }
 
-  // The icon with the name, or the one whose name has the most words in common with it.
   const known = {};
   function similar(name) {
     if (name in known) return known[name];
@@ -80,7 +78,6 @@ const RT = (() => {
 
   // Handlers are written like calls, but every function of `act` gets the state as its first argument.
   const handlers = new Map();
-  // `state` in the code of the application is always the state that is meant, however a function gets hold of it.
   function bring(on, state) {
     const live = on.state;
     for (const key of Object.keys(live)) if (!(key in state)) delete live[key];
@@ -93,9 +90,7 @@ const RT = (() => {
       Object.assign(state, live);
     }
   }
-  // Some functions are written without the state as first argument and use the one that belongs to the whole code.
   const takes = made => { const first = /^[^(]*\(\s*([\w$]+)/.exec(String(made)); return !first || /^_?(s|st|state|_)$/i.test(first[1]); };
-  // What an element that is dragged is called: its data-drag, or what it hands over when dragging starts.
   function dragged(el, state) {
     if (el.dataset.drag !== undefined) return el.dataset.drag;
     let key = '';
@@ -158,7 +153,6 @@ const RT = (() => {
   const verb = call => (/([A-Za-z_$][\w$]*)\s*\(/.exec(call.replace(/^act\./, '')) || [])[1] || call;
   const OPS = { onclick: 'click', ondblclick: 'dblclick', oncontextmenu: 'rightclick', ondrop: 'drop', onslide: 'slide' };
   const opOf = (el, name) => OPS[name] || (el.matches('select') ? 'select' : el.matches('[type=range]') ? 'range' : el.matches('[type=checkbox], [type=radio]') ? 'click' : 'type');
-  // Controls without a function are greyed out: those for which nothing has been written, and those named in OFF, which turned out not to work.
   function still(page, off) {
     const grey = el => { if (el.matches('button, input, select, textarea')) el.disabled = true; else if (el.textContent.trim().length > 30) return; el.classList.add('rt-off'); };
     if (off.length) for (const el of page.querySelectorAll('[data-onclick], [data-ondblclick], [data-oncontextmenu], [data-oninput], [data-onchange], [data-ondrop], [data-onslide]')) {
@@ -172,7 +166,6 @@ const RT = (() => {
       if (el.matches('button') ? !el.closest('[data-onclick], [data-drag], label') : !el.readOnly && !(el.matches('[type=checkbox], [type=radio]') && el.closest('label')?.dataset.onclick !== undefined)) grey(el);
     }
   }
-  // A form is sent with the Enter key in one of its fields or with its button.
   function forms(page) {
     for (const form of page.querySelectorAll('[data-onsubmit]')) {
       const call = form.dataset.onsubmit.replace(/(?:event|e)\.preventDefault\(\);?\s*/g, '').replace(/;?\s*return false;?/, '');
@@ -194,7 +187,6 @@ const RT = (() => {
     }
     return out;
   }
-  // What went wrong, with the line of the application in which it happened.
   function tell(error) {
     const at = /eval at within [^\n]*?<anonymous>:(\d+):(\d+)/.exec(error.stack || ''), line = at && code.split('\n')[Number(at[1]) - 3];
     return `${error.name}: ${error.message}${line?.trim() ? ` in the line \`${line.trim().slice(Math.max(0, Number(at[2]) - 120), Number(at[2]) + 80)}\`` : ''}`;
@@ -245,7 +237,6 @@ const RT = (() => {
     root.append(menu);
     if (box.bottom + menu.offsetHeight > innerHeight && box.top > menu.offsetHeight) menu.style.top = `${box.top - menu.offsetHeight}px`;
   }
-  // What is typed stays in its field, also if the application keeps it elsewhere and goes on giving the field its old value.
   const named = el => { const { attribute, key, n } = place(el); return `${attribute}|${key}|${n}`; };
   function retype() {
     const kept = {};
@@ -296,7 +287,6 @@ const RT = (() => {
     draw();
   }
 
-  // The element that answers an event at this place. The innermost one wins.
   function owner(op, target) {
     if (!target || !root.contains(target)) return null;
     const label = op === 'click' && target.closest('label');
@@ -467,7 +457,6 @@ const RT = (() => {
   }
   document.getElementById('style').textContent = document.getElementById('style').textContent.replace(/:hover\b/g, '.hover');
   const frame = () => new Promise(done => requestAnimationFrame(done));
-  // The caret starts to blink anew and is visible for half a second.
   async function steady() {
     const el = document.activeElement;
     if (!textual(el)) return;
