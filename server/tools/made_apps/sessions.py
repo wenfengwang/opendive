@@ -3,7 +3,8 @@
 The applications have no time of their own, so all times are set by rule. The shares are close to what was measured in sessions recorded on desktops:
 - The first action goes out in the unit in which the request ends, and each later one in the unit in which the screen shows what the one before has done. Some come one
   to three units late, and what happens in between is not learned. A step that goes wrong is not learned either.
-- One of eight users falls silent for some seconds in the middle of a sentence. Waiting is learned there, but not where what was said so far may be all of the first thing.
+- One of five users falls silent for some seconds where everybody can hear that more has to come. Waiting is learned there, but not where what was said so far may be all of the
+  first thing.
 - A result takes one unit, sometimes two, and typing takes a second more for every 30 characters. The changed screen arrives with the result or one unit later. When the
   computer is slow, the pictures with a sign that turns come first.
 - If nothing changes on the screen, the next action follows after one to three units.
@@ -43,11 +44,12 @@ UNCHANGED = (1, 2, 3), (0.2, 0.6, 0.2)
 LITTLE = 0.002
 AFTER, LONG_AFTER, LONG = (3, 6), (11, 13), 0.1
 BEFORE = 0, 0, 1, 1, 2
-PAUSED, SILENT, SEAM, HEARD = 0.12, (1.5, 4.5), 0.12, 0.2
+LENGTHS = (1, "1"), (3, "2 or 3"), (8, "4 to 8"), (math.inf, "more")
+PAUSED, SILENT, SEAM, HEARD = {"en": 0.42, "zh": 0.65}, (1.5, 4.5), 0.12, 0.2
 # After these words, everybody can hear that more has to come.
 UNFINISHED = {
     "en": re.compile(r"\b(the|a|an|my|to|of|from|for|with|into|named|called)$", re.I),
-    "zh": re.compile(r"(把|将|改成|改为|设为|设成|换成|调到|命名为|标为|移到|拖到|加到|放到|搜索|帮我|我要|我想)$"),
+    "zh": re.compile(r"(把|将|叫|名为|改成|改为|设为|设成|设置成|设置为|换成|调到|调成|筛选成|筛成|标为|标成|标记为|移到|拖到|加到|放到|放进|帮我|给我|我要|我想)$|^[^把将]*(打开|删除|选中|选择|搜索|新建|添加|显示|查看|找到|筛选)$"),
 }
 NEXT = {"en": re.compile(r"and|then|also|plus|after|next", re.I), "zh": re.compile(r"再|然|接|并|还|另|顺|同|最")}
 POLITE = {"en": re.compile(r"(please|thanks?|you|for|me|now|okay|right|uh|um|er|just|so|much| )*", re.I), "zh": re.compile(r"(谢|了|吧|啊|呢|嗯|呃|好|吗|的|哦|行|不|可|以|一|下)*")}
@@ -70,6 +72,10 @@ def action(line: Row) -> Action:
         case "press":
             return Press(line["keys"])
     raise ValueError(f"not an input: {line['kind']}")
+
+
+def length(inputs: int) -> str:
+    return next(name for most, name in LENGTHS if inputs <= most)
 
 
 def share(one: Path, other: Path) -> float:
@@ -162,17 +168,18 @@ def timeline(task: Row, spoken: float, little: bool, rng: random.Random, late: b
 def sources(design: Row, task: str, icons: Row, runtime: str, clip: Row) -> tuple[Source, ...]:
     return tuple(dict.fromkeys((
         Source(**WRITER, item=design["id"]), Source(**READER, item=task), Source(icons["name"], icons["version"], icons["license"]), Source("OpenDive runtime for made applications", runtime, "MIT"),
-        Source("Fonts of Debian 12", "20261220", "listed in server/tools/made_apps/image"), *(Source(**source) for source in clip["sources"]),
+        Source("Fonts of Debian 12", "20261220", "listed in server/tools/desktops/images/made-apps"), *(Source(**source) for source in clip["sources"]),
     )))
 
 
 def build(job: tuple[Path, Row, Row, Path], out: Path, icons: Path, runtime: str, name: str, seed: int, late: bool) -> Session:
     app, task, clip, sound = job
     design = json.loads((app / "design.json").read_text(encoding="utf-8"))
-    rng, shots = random.Random(f"{seed}/{name}/{task['id']}"), [app / "play" / "frames" / f"{shot}.png" for shot in task["shots"]]
+    title = f"{name}-{task['id']}" + (f"v{task['version']}" if "version" in task else "")
+    rng, shots = random.Random(f"{seed}/{title}"), [app / "play" / "frames" / f"{shot}.png" for shot in task["shots"]]
     wait, whole, spoken = start_of_clip(clip["words"], rng), may_be_all(clip, len(task["goals"]) > 1), end_of_request(clip["words"])
     words = [word for word in clip["words"] if word["role"] != "other"]
-    moment, longer, number = (rng.random() < PAUSED and max(gaps(words, spoken)) < 1 and silence(clip, sound, whole, rng)) or (0, 0, 0)
+    moment, longer, number = (rng.random() < PAUSED[clip["lang"]] and max(gaps(words, spoken)) < 1 and silence(clip, sound, whole, rng)) or (0, 0, 0)
     words = [{"t": round(word["t"] + wait + by, 3), "end": round(word["end"] + wait + by, 3), "text": word["text"]} for place, word in enumerate(words) for by in [longer if place >= number else 0]]
     whole, spoken = whole + wait + longer, spoken + wait + longer
     units, names, quiet = timeline(task, spoken, share(*shots[-2:]) < LITTLE, rng, late), {}, gaps(words, spoken)
@@ -185,14 +192,14 @@ def build(job: tuple[Path, Row, Row, Path], out: Path, icons: Path, runtime: str
             with Image.open(app / "play" / "frames" / f"{unit.screen}.png") as picture:
                 names[unit.screen] = save_screen(picture.convert("RGB"), out)
     units = [StoredUnit(unit.screen and names[unit.screen], unit.result, unit.reply, unit.info, unit.learn) for unit in units]
-    audio = out / "audio" / f"{name}-{task['id']}.wav"
+    audio = out / "audio" / f"{title}.wav"
     audio.write_bytes(recording(sound, wait, len(units), rng.getrandbits(32), (moment, longer)))
     return Session(
-        id=f"{name}-{task['id']}", split=clip["split"], audio=f"audio/{audio.name}", units=tuple(units),
+        id=title, split=clip["split"], audio=f"audio/{audio.name}", units=tuple(units),
         sources=sources(design, task["id"], json.loads((icons / f"{design['icons']}.json").read_text(encoding="utf-8"))["source"], runtime, clip),
         info={
-            "language": clip["lang"], "request": clip["intended"], "timing": "set by rule, not recorded", "pointer": False, "app": design["id"], "app language": design["language"], "task": task["id"], "asked": task["asked"],
-            "goals": [goal for goal, _ in task["goals"]], "inputs": task["inputs"], "look": design["look"], "pixels": design["screen"][:2], "words": words,
+            "language": clip["lang"], "request": clip["intended"], "timing": "set by rule, not recorded", "pointer": False, "app": design["id"], "app language": design["language"], "look": design["look"], "pixels": design["screen"][:2],
+            "task": task["id"], "version": task.get("version", 1), "asked": task["asked"], "goals": [goal for goal, _ in task["goals"]], "saves": not task["look"], "inputs": task["inputs"], "length": length(task["inputs"]), "first": task.get("first", ""), "words": words,
         } | ({"pause": {"seconds": round(max(quiet), 1), "before word": quiet.index(max(quiet)) + 1}} if max(quiet) >= 1 else {}),
     )
 
@@ -232,7 +239,8 @@ def jobs(root: Path, speech: list[Path]) -> Iterator[tuple[Path, Row, Row, Path]
         row = last(app)
         if row["next"] in USABLE:
             said = {task["id"]: spoken(task) for task in row["said"] if "request" in task}
-            yield from ((app, task, *clips[said[task["id"]]]) for task in listed(app / "play" / "tasks.jsonl") if said.get(task["id"]) in clips)
+            tasks = [task for name in ("tasks", "versions") if (path := app / "play" / f"{name}.jsonl").exists() for task in listed(path)]
+            yield from ((app, task, *clips[said[task["id"]]]) for task in tasks if said.get(task["id"]) in clips)
 
 
 def version() -> str:

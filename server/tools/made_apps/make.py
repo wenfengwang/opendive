@@ -8,7 +8,7 @@ from pathlib import Path
 from .design import ASK, AXES, design, fill, question, wanted
 from .model import Model, Unfinished
 from .page import Unusable, edits, parts
-from .steps import Row, leave
+from .steps import Row, last, leave
 
 ENTRY = re.compile(r"\{\s*id\s*:\s*(['\"`])([\w -]+)\1\s*,\s*choices\b")
 LINES, TOKENS = 400, 20_000
@@ -75,7 +75,7 @@ class Writing:
 
     def goals(self, folder: Path, row: Row) -> Row:
         plan = row["design"]
-        ask = fill(ASK["goals"], purpose=f"is for this: {plan['purpose']}", js=row["js"], map=row.get("map", ""), count=GOALS, language="Chinese" if plan["language"] == "zh" else "English", mix=ASK["mix"], ways=", also with " + ", ".join(plan["ways"]) if plan["ways"] else "")
+        ask = fill(ASK["goals"], purpose=f"is for this: {plan['purpose']}", js=row["js"], map=row.get("map", ""), count=GOALS, language="Chinese" if plan["language"] == "zh" else "English", mix=ASK["mix"], ways=", also with " + ", ".join(plan["ways"]) if plan["ways"] else "", again=again(row))
         for attempt in range(3):
             try:
                 return {"goals": entries(self.model.ask(ask, system=ASK["system"], temperature=0.6, seed=attempt, tokens=9000, later=1), []), "next": "prove", "asked": 1}
@@ -94,6 +94,23 @@ class Writing:
         except (Unfinished, Unusable):
             more = [goal for goal, _ in bad]
         return {"goals": good + more, "next": "prove", "asked": row["asked"] + 1}
+
+
+def again(row: Row) -> str:
+    """In a second round, the goals need what sessions seldom have."""
+    kinds = [kind["text"] for kind in AXES["seldom"].values() if re.search(kind["there"], row["js"])]
+    return fill(ASK["again"], earlier=", ".join(row["earlier"]), kinds="\n".join(f"- {text}" for text in kinds)) if row.get("earlier") else ""
+
+
+def second(root: Path, more: Path) -> int:
+    """The applications that are ready get other goals, as applications of their own with a "b" behind the name."""
+    count = 0
+    for folder in sorted(path.parent for path in root.glob("*/steps")):
+        row, name = last(folder), f"{folder.name}b"
+        if row["next"] == "ready" and not (more / name).exists():
+            leave(more / name, "second", {key: row[key] for key in ("css", "js", "map") if key in row} | {"design": row["design"] | {"id": name}, "earlier": [goal["id"] for goal in row["goals"]], "next": "goals"})
+            count += 1
+    return count
 
 
 def entries(answer: str, taken: list[str]) -> list[Row]:

@@ -13,13 +13,15 @@ from typing import Any
 from voices.compare import numbers
 from voices.request import RequestError, parse
 
-from .design import ASK, fill
+from .design import ASK, LANGUAGES, fill
 from .model import Model, Unfinished
 
 TRIES = 4
 OTHER_LANGUAGE = 0.25
 LONGEST = 60
 SCREEN = 1800
+# Of 200 requests that were read one by one, 19 were not good. 16 of them are among the 40% that this leaves out.
+MARKED, DOUBTFUL = 4, 0.12
 CJK = re.compile(r"[\u3400-\u9fff]")
 Row = dict[str, Any]
 
@@ -90,6 +92,15 @@ def heard(row: Row, design: Row, said: str, reader: Model, later: int = 0) -> tu
     return got["sounds"], [(part["asks"], part["is"]) for part in got["parts"]], [options.index(text) + 1 for text in row["asked"]]
 
 
+def doubt(row: Row, design: Row, said: str, lang: str, model: Model, later: int = 0) -> float:
+    """How far a model is on average from giving a request the best marks, from 0 to 1. It does not see the screen, because what is meant may be further down in a list or on another page."""
+    ask = fill(ASK["doubt"], what=design["purpose"], asked="\n".join(f"- {line}" for line in row["asked"]), lang=LANGUAGES[lang].split(" (")[0], request=said)
+    marks = {name: {"enum": [1, 2, 3, 4, 5]} for name in ("clear", "natural")}
+    schema = {"type": "object", "properties": marks, "required": [*marks], "additionalProperties": False}
+    found = [model.ask(ask, schema=schema, temperature=0.7 if seed else 0, seed=seed, tokens=200, later=later) for seed in range(MARKED)]
+    return sum(5 - got[name] for got in found for name in marks) / (4 * len(marks) * MARKED)
+
+
 def say(row: Row, design: Row, writer: Model, reader: Model, later: int = 0) -> Row:
     """The task with its request, or with the reasons why it has none."""
     tries: list[str] = []
@@ -107,6 +118,8 @@ def say(row: Row, design: Row, writer: Model, reader: Model, later: int = 0) -> 
                 raise Bad(f"{said!r}: " + (("asks for something else as well" if {*got} - {*right} else "leaves something out") if lang == "en" else ("听的人会以为还要别的，或分不清是哪一个" if {*got} - {*right} else "漏了要办的事")))
             if got != right:
                 raise Bad(f"{said!r}: " + ("asks for the things in another order" if lang == "en" else "先后次序不对"))
+            if doubt(row, design, said, lang, writer, later) >= DOUBTFUL:
+                raise Bad(f"{said!r}: " + ("not clear, or not what a person would say" if lang == "en" else "不够清楚，或者不像真人会说的话"))
         except (Bad, Unfinished) as problem:
             tries.append(str(problem) or "cut off")
             continue

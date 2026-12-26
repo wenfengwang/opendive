@@ -153,7 +153,7 @@ const goals = [
 - `result` says in one English sentence what is different at the end, never how to get there. It names things exactly as they are shown on the screen, in quotation marks and in the language of the screen, with enough details to tell the thing from all others. The assistant knows nothing but this sentence, so every text that is typed and every option that is chosen in `steps` stands in it. It has nothing that the user learns only afterwards, such as how many entries a filter finds or which number a new thing gets. For something that is turned on or off, opened or closed, it says which of the two it is then, never that it was toggled.
 
 Choose things that a person really wants: {{mix}}. Cover different parts of the application and different ways to operate it{{ways}}. Let `choices` also give things far down in long lists and on other pages, and let some goals lie behind tabs, menus and dialogs. Do not ask for things that can't be undone by accident, such as "delete everything", nor for printing, exporting and other things that change nothing in the state. Every one has a different kind of result.
-
+{{again}}
 Answer only with the code of `goals` in a ```js block."""
 
 mix = "mostly changes to the data (three of four), some only to see something; short ones with one or two inputs, many with three to six, a few with seven to ten"
@@ -207,6 +207,21 @@ state.data.things.push(
 - If the state has a counter, a total or an order that belongs to these entries, a statement after them puts it right.
 
 Answer only with these statements in one ```js block."""
+
+again = """
+
+Others have asked for these things already: {{earlier}}. Ask for something else, or for the same thing in quite another way.
+
+At least two of three have to need one of these, and `choices` then gives only cases in which it is needed. Use as many different ones as you can:
+{{kinds}}
+"""
+
+doubt = """Somebody wants a computer to do exactly this, in a program for {{what}}:
+{{asked}}
+
+So they say to it, in {{lang}}: {{request}}
+
+Give the sentence a mark for how well a stranger who only hears the sentence would know what is wanted: 5 means exactly and at once, 3 means they would have to ask back about something, 1 means they would do something else. Then give it a mark for how natural it is: 5 means anybody could say it like this, 3 means a bit odd, 1 means nobody would."""
 
 [say]
 en = """You write what a person says out loud to a computer that does things for them in English. You are told what is on the screen and how things are once the computer has done what was asked. Write how the person asks for all of that. \

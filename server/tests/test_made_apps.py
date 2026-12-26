@@ -3,6 +3,7 @@ import random
 import sys
 import threading
 import wave
+from collections import Counter
 from pathlib import Path
 
 import numpy as np
@@ -15,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).parents[1] / "tools"))
 
 from made_apps import sessions  # noqa: E402
 from made_apps.design import AXES, design, question  # noqa: E402
+from made_apps.exam import draw  # noqa: E402
 from made_apps.model import Gate  # noqa: E402
 from made_apps.page import Unusable, improved, mark, mended, page, parts, renamed, still  # noqa: E402
 from made_apps.say import Saying, strange  # noqa: E402
@@ -141,7 +143,7 @@ def test_work_goes_from_step_to_step_and_leaves_alone_what_fails(tmp_path, capsy
 
 
 TASK = {
-    "id": "a0001-001", "goals": [["mark", {"id": "b1"}]], "asked": ['"Milk" is done.'], "inputs": 5, "before": ["w"], "after": ["z"], "shots": ["a", "a", "b", "b", "c", "c", "d"],
+    "id": "a0001-001", "goals": [["mark", {"id": "b1"}]], "asked": ['"Milk" is done.'], "look": False, "inputs": 5, "before": ["w"], "after": ["z"], "shots": ["a", "a", "b", "b", "c", "c", "d"],
     "log": [
         {"kind": "move", "grid": [500, 500]}, {"kind": "scroll", "axis": "y", "ticks": -3, "grid": [500, 500]}, {"kind": "click", "grid": [700, 800], "box": [690, 790, 710, 810], "slip": "idle"},
         {"kind": "click", "grid": [10, 20], "box": [0, 10, 20, 30], "busy": ["x", "y"]}, {"kind": "click", "grid": [30, 40], "slip": "astray"}, {"kind": "type", "text": "Milk"},
@@ -242,6 +244,7 @@ def test_sessions_are_built_from_played_tasks_and_speech(tmp_path, monkeypatch):
     name = sessions.spoken(task)
     leave(app, "say", {"next": "ready", "design": row, "said": [task, {"id": "a0001-002", "lang": "en", "tries": ["no"]}]})
     (app / "play" / "tasks.jsonl").write_text("".join(json.dumps(TASK | {"id": f"a0001-00{i}"}) + "\n" for i in (1, 2)))
+    (app / "play" / "versions.jsonl").write_text(json.dumps(TASK | {"version": 2, "first": "scroll", "log": TASK["log"][:1], "shots": ["d", "a"], "inputs": 1}) + "\n")
     for number, frame in enumerate("abcdwxyz"):
         Image.new("RGB", (64, 48), (number * 20, 0, 0)).save(app / "play" / "frames" / f"{frame}.png")
     (icons / f"{row['icons']}.json").write_text(json.dumps({"source": {"name": "set", "version": "1", "license": "MIT"}, "icons": {}}))
@@ -254,9 +257,10 @@ def test_sessions_are_built_from_played_tasks_and_speech(tmp_path, monkeypatch):
     assert sessions.requests(tmp_path / "apps", tmp_path / "plain", 10, set()) == 1
     assert sessions.requests(tmp_path / "apps", tmp_path / "plain", 10, {name}) == 0
     assert sessions.spoken(task | {"request": "Tick off the bread."}) != name
-    assert sessions.build_all(tmp_path / "apps", [speech], icons, out, "made", seed=1, at_once=1) == {"train": 1}
-    [session] = read(out / "made.jsonl")
-    assert session.id == "made-a0001-001"
+    assert sessions.build_all(tmp_path / "apps", [speech], icons, out, "made", seed=1, at_once=1) == {"train": 2}
+    [session, other] = read(out / "made.jsonl")
+    assert (session.id, other.id) == ("made-a0001-001", "made-a0001-001v2")
+    assert [[each.info[name] for name in ("task", "version", "first", "saves", "inputs", "length")] for each in (session, other)] == [["a0001-001", 1, "", True, 5, "4 to 8"], ["a0001-001", 2, "scroll", True, 1, "1"]]
     assert session.info["words"][0]["text"] == "Tick off the milk"
     assert {source.name for source in session.sources} >= {"Qwen/Qwen3.6-35B-A3B-FP8", "set", "voice"}
     assert all((out / unit.screen).exists() for unit in session.units if unit.screen)
@@ -265,9 +269,9 @@ def test_sessions_are_built_from_played_tasks_and_speech(tmp_path, monkeypatch):
     said = clip_of("Tick off the milk.", ["Tick", "off", "the", "milk"])
     spoken_clip(speech / "clips" / f"{name}.wav", said["words"])
     (speech / "clips.jsonl").write_text(json.dumps({**json.loads((speech / "clips.jsonl").read_text()), **said}) + "\n")
-    monkeypatch.setattr(sessions, "PAUSED", 1)
+    monkeypatch.setattr(sessions, "PAUSED", {"en": 1, "zh": 1})
     sessions.build_all(tmp_path / "apps", [speech], icons, out, "paused", seed=1, at_once=1, late=False)
-    [session] = read(out / "paused.jsonl")
+    session = next(iter(read(out / "paused.jsonl")))
     pause, words = session.info["pause"], session.info["words"]
     assert pause["before word"] == 3 and words[3]["t"] - words[2]["end"] == pytest.approx(pause["seconds"], abs=0.1) and pause["seconds"] >= 1.5
     first = next(number for number, unit in enumerate(session.units) if unit.reply.action)
@@ -277,21 +281,34 @@ def test_sessions_are_built_from_played_tasks_and_speech(tmp_path, monkeypatch):
     assert len(sound) == len(session.units) * 16_000 and 0 < np.abs(between).max() < 200
 
 
-class Fake:
-    def __init__(self, answers):
-        self.answers, self.asked = list(answers), []
+def test_an_exam_has_as_much_as_there_is_of_every_kind_and_no_goal_twice():
+    rows = [{"id": f"a00{app}0-{n:03d}", "app": f"a00{app}0", "goals": [f"goal {n % 9}"], "first": ("named", "scroll", "slider")[n % 3], "length": ("1", "2 or 3", "4 to 8")[n // 9 % 3], "lang": ("en", "zh")[app % 2], "look": n % 6 == 5} for app in range(1, 9) for n in range(27)]
+    chosen = draw(rows, 40, 1)
+    assert chosen == draw(rows, 40, 1) and len(chosen) == 40
+    assert len({(row["app"], *row["goals"]) for row in chosen}) == 40
+    assert Counter(row["lang"] for row in chosen) == {"en": 20, "zh": 20}
+    assert all(12 <= number <= 15 for number in Counter(row["length"] for row in chosen).values())
+    assert min(Counter(row["app"] for row in chosen).values()) >= 4
+    assert len(draw(rows, 1000, 1)) == 72
 
-    def ask(self, text, **_):
+
+class Fake:
+    def __init__(self, answers, marks=()):
+        self.answers, self.marks, self.asked = list(answers), list(marks), []
+
+    def ask(self, text, schema, **_):
         self.asked.append(text)
+        if "natural" in schema["properties"]:
+            return dict.fromkeys(("clear", "natural"), self.marks.pop(0) if self.marks else 5)
         return self.answers.pop(0)
 
 
-def said_with(tmp_path, task, requests, chosen, language="en"):
-    """What becomes of a task if the writer gives these requests and the reader picks these statements."""
+def said_with(tmp_path, task, requests, chosen, language="en", marks=()):
+    """What becomes of a task if the writer gives these requests and marks, and the reader picks these statements."""
     options = [*task["asked"], *task["same"], *task["others"]]
     random.Random(f"options/{task['id']}").shuffle(options)
     reader = Fake([{"sounds": "clear", "parts": [{"asks": name, "is": options.index(name) + 1 if name in options else 0} for name in names]} for names in chosen])
-    [said] = Saying(Fake([{"request": text} for text in requests]), reader, 1).say(tmp_path, {"design": design(1, PURPOSES, 7) | {"language": language}, "tasks": [task]})["said"]
+    [said] = Saying(Fake([{"request": text} for text in requests], marks), reader, 1).say(tmp_path, {"design": design(1, PURPOSES, 7) | {"language": language}, "tasks": [task]})["said"]
     return said
 
 
@@ -310,6 +327,13 @@ def test_nothing_else_is_asked_for(tmp_path):
     said = said_with(tmp_path, TWO, ["Close the notice, turn truck two twenty-two up to ninety, sort by name.", right], [["Close the notice", *TWO["asked"]], TWO["asked"]])
     assert said["request"] == right
     assert "nobody wants this: Close the notice" in said["tries"][0]
+
+
+def test_a_request_with_bad_marks_is_written_again(tmp_path):
+    first, second = "Turn truck two twenty-two up to ninety and the names in a row.", "Turn truck two twenty-two up to ninety and sort the list by name."
+    said = said_with(tmp_path, TWO, [first, second], [TWO["asked"]] * 2, marks=[5, 5, 4, 4, 5, 4, 5, 5])
+    assert said["request"] == second
+    assert "not what a person would say" in said["tries"][0]
 
 
 def test_a_request_has_only_numbers_and_words_that_are_there(tmp_path):

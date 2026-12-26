@@ -26,8 +26,11 @@ FAR, LOOKED = 0.25, 60
 BUSY = 0.12
 VIEWS = 3
 MOST_INPUTS, OTHERS = 24, 9
+# Every task is also done from other screens, on which its first step is one of these, which models are bad at.
+VERSIONS, SCREENS, VERSION_SLIPS = 2, 6, 0.1
+SELDOM = {"scroll", "dropdown", "slider", "date or page", "tab or sidebar", "table cell", "double click", "icon", "drag"}
 GIVE_UP, HOPELESS = 4, 30
-SECONDS = 420
+SECONDS = 600
 ELSEWHERE = """state => {
     const page = Probe.draw(app, state), out = [];
     for (const c of Probe.controls(page)) {
@@ -207,6 +210,49 @@ class Player:
         return {"log": log, "shots": shots, "plans": plans}
 
 
+    def met(self, state: dict, made: dict) -> bool:
+        """Whether a part of what is asked for is there already."""
+        return self.call("(state, views) => views.some(view => Plan.met(state, { data: state.data, seen: view }))", state, made["views"])
+
+    def slip(self, share: float) -> str | None:
+        return ("astray" if self.rng.random() < ASTRAY else "idle") if self.rng.random() < share else None
+
+    def sort(self, plan: list[dict], made: dict) -> str:
+        return self.call("(step, asked) => Hand.sort(step, asked)", plan[0], " ".join(made["asked"]))
+
+    def versions(self, first: dict, task: dict, made: dict) -> list[dict]:
+        """The same task from other screens, each with another kind of first step."""
+        done, seen = [], {task["first"]}
+        for number in range(SCREENS):
+            if number % 2 and "scroll" not in seen:
+                self.set(task["start"] if self.rng.random() < 0.5 else first)
+                way, before, plan = [], [self.picture()], self.way(made["wanted"], made["steps"])
+                states = self.call("step => Hand.away(step)", plan[0]) if plan else []
+                if not states:
+                    continue
+                start = self.rng.choice(states)
+                self.set(start)
+            else:
+                start, way, before = self.wander(first, self.rng.choice((1, 1, 2, 3)))
+            plan = None if self.met(start, made) else self.way(made["wanted"], made["steps"])
+            kind = self.sort(plan, made) if plan else None
+            if kind not in SELDOM - seen:
+                continue
+            run = self.play(made["wanted"], made["steps"], plan, self.slip(VERSION_SLIPS))
+            if "problem" in run:
+                continue
+            final = self.js("RT.get()")
+            _, _, after = self.wander(final, self.rng.choice((0, 0, 1, 2)))
+            seen.add(kind)
+            done.append(task | {
+                "version": len(done) + 2, "first": kind, "way_to_start": way, "before": before[:-1] if way else before, "after": after[1:], "start": start, "end": final["ui"], "inputs": sum("slip" not in line for line in run["log"]),
+                "log": run["log"], "shots": run["shots"], "plans": run["plans"],
+            })
+            if len(done) == VERSIONS:
+                break
+        return done
+
+
 def refused(player: Player, goals: list[dict], picked: list[dict], cases: dict[str, list[dict]], wanted: dict) -> list[bool]:
     """Whether the check says no to the same thing done to something else, to only a part of what was asked for, and to something more or something else."""
     wrong = []
@@ -249,7 +295,7 @@ def main() -> None:
             if failed[name] >= GIVE_UP:
                 cases.pop(name, None)
 
-    with open(out / "tasks.jsonl", "w", encoding="utf-8") as sink, open(out / "lost.jsonl", "w", encoding="utf-8") as bin:
+    with open(out / "tasks.jsonl", "w", encoding="utf-8") as sink, open(out / "versions.jsonl", "w", encoding="utf-8") as more, open(out / "lost.jsonl", "w", encoding="utf-8") as bin:
         for _ in range(count * 12):
             open_groups = [i for i, n in enumerate(left) if n > 0]
             if not open_groups or not cases or time.monotonic() - begun > SECONDS or played >= HOPELESS and done < played / 4:
@@ -269,7 +315,7 @@ def main() -> None:
                 lost["the changes do not go together"] += 1
                 continue
             start, way, before = player.wander(first, 0 if rng.random() < NEAR else rng.choice((1, 1, 2, 2, 3, 4)))
-            if player.call("(state, views) => views.some(view => Plan.met(state, { data: state.data, seen: view }))", start, made["views"]):
+            if player.met(start, made):
                 lost["a part is there already"] += 1
                 continue
             plan = player.way(made["wanted"], made["steps"])
@@ -282,7 +328,7 @@ def main() -> None:
             if left[group(length)] <= 0:
                 lost["enough of this length"] += 1
                 continue
-            slip, screen = ("astray" if rng.random() < ASTRAY else "idle") if rng.random() < SLIPS else None, player.js("Probe.words()")
+            slip, screen, kind = player.slip(SLIPS), player.js("Probe.words()"), player.sort(plan, made)
             hidden = not player.call("step => Hand.visible(step)", plan[-1])
             run = player.play(made["wanted"], made["steps"], plan, slip)
             played += 1
@@ -304,12 +350,15 @@ def main() -> None:
             distant += any(line["kind"] == "scroll" for line in run["log"])
             same = [c["result"] for case in picked for c in rng.sample(cases[case["goal"]], len(cases[case["goal"]])) if c["p"] != case["p"]]
             others = [rng.choice(each)["result"] for name, each in cases.items() if name not in {case["goal"] for case in picked}]
-            sink.write(json.dumps({
+            task = {
                 "id": f"{player.row['id']}-{done:03d}", "goals": [[case["goal"], case["p"]] for case in picked], "asked": made["asked"], "same": [*dict.fromkeys(same)][:OTHERS], "others": rng.sample(others, min(OTHERS, len(others))), "typed": made["typed"], "screen": screen,
-                "wanted": made["wanted"], "way_to_start": way, "hidden": hidden, "before": before[:-1], "after": after[1:], "start": start, "end": final["ui"], "inputs": inputs, "look": all(case["look"] for case in picked),
+                "wanted": made["wanted"], "first": kind, "way_to_start": way, "hidden": hidden, "before": before[:-1], "after": after[1:], "start": start, "end": final["ui"], "inputs": inputs, "look": all(case["look"] for case in picked),
                 "log": run["log"], "shots": run["shots"], "plans": run["plans"], "refused": f"{sum(no)}/{len(no)}",
-            }, ensure_ascii=False) + "\n")
+            }
+            sink.write(json.dumps(task, ensure_ascii=False) + "\n")
             sink.flush()
+            more.write("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in player.versions(first, task, made)))
+            more.flush()
     counts = {"goals": len(proof["goals"]), "goals that work": len(cases), "played": played, "tasks": done, "with scrolling": distant, "far": len(far), "lost": lost, "left": left, "seconds": round(time.monotonic() - begun)}
     (out / "played.json").write_text(json.dumps(counts, ensure_ascii=False), encoding="utf-8")
 

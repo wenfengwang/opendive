@@ -297,3 +297,36 @@ text = "A dialog for a new entry with four to six fields of different kinds, wit
 [ways.gallery]
 share = 3
 text = "Things shown as tiles in a grid, with a control that switches between tiles and a list. Draw pictures as simple inline SVG or CSS gradients that suit the subject."
+
+# What sessions seldom have and models are bad at. `there` finds it in the code of an application.
+[seldom.far]
+there = 'data-scroll'
+text = "An entry that can't be seen until the list is scrolled, so one from the second half of a long list. The steps don't search or filter for it, and scrolling isn't one of the steps."
+
+[seldom.pages]
+there = '(?i)(next|prev|previous|shift|change|goto|go|set)_?(week|month|page|day|year)\b'
+text = "Something on another page of a list, or in another week or month, so that the steps go there first."
+
+[seldom.sliders]
+there = 'type="range"'
+text = "A slider that is set to a value. The sentence names the slider and the value."
+
+[seldom.dropdowns]
+there = '<select'
+text = "Another option in a `<select>`, in a form, in a row or above a list."
+
+[seldom.cells]
+there = '<table'
+text = "One value in a table, which the sentence names by its row and its column, such as the price of an item or the shift of a person on a day."
+
+[seldom.double]
+there = 'ondblclick'
+text = "Something that needs a double click."
+
+[seldom.drag]
+there = 'data-drag'
+text = "Something that is dragged to another place."
+
+[seldom.alike]
+there = 'onclick'
+text = "One of several things that are easily mixed up, such as buttons without text next to each other, entries with nearly the same name, or switches that look alike. The sentence tells which one it is."

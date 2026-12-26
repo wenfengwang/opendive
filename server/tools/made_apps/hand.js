@@ -124,6 +124,43 @@ const Hand = (() => {
     }
     return false;
   }
+  const TURN = /week|month|year|day|date|offset|cursor|page/i, TURNS = /^([‹›<>«»←→◀▶⟨⟩\s]*|\d{1,3}|(next|prev|previous|today|back|forward)\b.*|[上下前后].*|今天|本周|本月)$/i, PLACE = /page|tab|view|section|screen|module|nav|route|panel|folder|categor/i;
+  // What kind of step this is. A model is good at clicking what the request names and what is in sight, and bad at the others.
+  function sort(step, asked) {
+    if (step.op === 'key') return 'shortcut';
+    const found = live(step), where = found && spot(found.el, KINDS[step.op]);
+    if (!where) return 'other';
+    if (where.scroll) return 'scroll';
+    const plain = { select: 'dropdown', range: 'slider', slide: 'slider', drop: 'drag', dblclick: 'double click', rightclick: 'right click', type: 'field' }[step.op];
+    if (plain) return plain;
+    const state = RT.get(), page = draw(app, state), same = controls(page).find(c => alike(c, step)), boxes = 'dialog, [data-popup], [data-modal]', { el } = found;
+    let next = state;
+    try { next = Plan.take(app, state, same); } catch { }
+    const turned = Object.keys(next.ui).filter(key => JSON.stringify(next.ui[key]) !== JSON.stringify(state.ui[key])), more = draw(app, next).querySelectorAll(boxes).length - page.querySelectorAll(boxes).length;
+    if (more) return more > 0 ? 'menu or dialog' : 'close';
+    if (turned.some(key => TURN.test(key) && (turned.length === 1 && typeof next.ui[key] !== 'string' || TURNS.test(label(el))))) return 'date or page';
+    if (turned.some(key => PLACE.test(key) && !/select|chosen|current.*id/i.test(key))) return 'tab or sidebar';
+    if (el.closest('td')) return 'table cell';
+    if (el.matches('[type=checkbox], [type=radio]')) return 'switch';
+    const text = el.textContent.replace(/\s+/g, ' ').trim().toLowerCase();
+    if (!/[\p{L}\p{N}]/u.test(text)) return 'icon';
+    const names = [...asked.matchAll(/["'“「](.+?)["'”」]/g)].map(found => found[1].toLowerCase()).filter(name => name.length > 1);
+    return names.some(name => text.includes(name) || text.length > 1 && name.includes(text)) ? 'named' : 'button';
+  }
+  // The states in which the list with the place of this step is scrolled to its start or its end, and the place can't be seen.
+  function away(step) {
+    const { el } = live(step) || {}, out = [];
+    for (let p = el?.parentElement; p && p !== root.parentElement; p = p.parentElement) {
+      if (!scrolls(p) || p.scrollHeight <= p.clientHeight + 1) continue;
+      for (const top of [0, p.scrollHeight]) {
+        p.scrollTop = top;
+        const e = el.getBoundingClientRect(), v = clipped(p);
+        if (e.bottom < v.top + 2 || e.top > v.bottom - 2) out.push(RT.get());
+      }
+      break;
+    }
+    return out;
+  }
   const close = ([x, y], b) => Math.hypot(Math.max(b[0] - x, 0, x - b[2]), Math.max(b[1] - y, 0, y - b[3])) < 60;
   function idle(b, seed) {
     const out = [];
@@ -136,5 +173,5 @@ const Hand = (() => {
     }
     return out.map((what, i) => [(i + 1) * (seed + 7) % 101, what]).sort((a, b) => a[0] - b[0]).slice(0, 5).map(([, what]) => what);
   }
-  return { screen, next, visible, far, spot, close, idle, grid, pixel };
+  return { screen, next, visible, far, spot, sort, away, close, idle, grid, pixel };
 })();
