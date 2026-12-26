@@ -33,7 +33,7 @@ def attempt(name: str, made: dict[str, Any] | None, args: argparse.Namespace) ->
     from desktops.voice import clip_id, load
     from sd_server import eventlog
 
-    from .made import from_elsewhere, harm, late, made_task
+    from .made import from_elsewhere, harm, late, made_task, misplaced
     from .program import Program
     from .record import record
 
@@ -54,7 +54,7 @@ def attempt(name: str, made: dict[str, Any] | None, args: argparse.Namespace) ->
         row |= {"round": args.round, "clips": [clip_id(line) for line in said]}
         if made:
             log = eventlog.load(folder / "log.jsonl")
-            row |= {"harm": harm(made, args.worlds, (event["value"] for event in log.all("state"))), "late steps": late(made, args.worlds, log)}
+            row |= {"harm": harm(made, args.worlds, (event["value"] for event in log.all("state"))), "late steps": late(made, args.worlds, log), "misplaced": misplaced(made, args.worlds, log)}
     except Exception:
         return {"task": name, "error": traceback.format_exc()}
     result.write_text(json.dumps(row, ensure_ascii=False) + "\n", encoding="utf-8")
@@ -72,7 +72,7 @@ def special(name: str, args: argparse.Namespace) -> tuple[dict[str, Any], list[s
 
 
 def good(row: dict[str, Any]) -> bool:
-    return "error" not in row and row["done"] and row["ended"] == "finish" and not (row["log"] or row.get("harm") or row.get("late steps") or row.get("with a problem"))
+    return "error" not in row and row["done"] and row["ended"] == "finish" and not any(row.get(key) for key in ("log", "harm", "late steps", "misplaced", "with a problem"))
 
 
 def record_all(args: argparse.Namespace) -> None:
