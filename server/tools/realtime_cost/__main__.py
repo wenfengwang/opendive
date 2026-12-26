@@ -11,13 +11,13 @@ from collections import defaultdict
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from fcntl import LOCK_EX, LOCK_NB, flock
-from functools import cache
+from functools import cache, partial
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 
-from .ask import CONDITIONS, NOBODY, OFFICE, OSWORLD, POPUPS, TURNS, seed_for
+from .ask import CONDITIONS, IN_TURN, NOBODY, OFFICE, OSWORLD, POPUPS, TURNS, seed_for
 
 FIRST_BATCH = Path(__file__).with_name("first_batch.tsv")
 LINKS = "{links}"
@@ -49,8 +49,11 @@ def chosen(args: argparse.Namespace) -> dict[str, tuple[Any, Any]]:
         tasks = load(args.office)
         return {name: (tasks[name], OSWORLD_LIMITS) for name in args.task or tasks}
     if args.made:
+        from .in_turn import LIMITS
+
         rows = made(args.made)
-        return {name: (made_task(rows[name]), Limits(most_actions(rows[name]["steps"], *(12, 60) if rows[name].get("lines") else ()))) for name in args.task or rows}
+        return {name: (made_task(rows[name]), LIMITS if "requests" in rows[name] else Limits(most_actions(rows[name]["steps"], *(12, 60) if rows[name].get("lines") else ())))
+                for name in args.task or rows}
     if args.popups:
         from .popups import popups
 
@@ -76,6 +79,10 @@ def made_task(row: dict[str, Any]) -> Any:
     from task_maker.exam import exam
     from task_maker.tasks import QUIET, build
 
+    from .in_turn import task
+
+    if "requests" in row:
+        return task(row, row["worlds"])
     return exam(row, row["worlds"]) if row.get("lines") else build(row | {"start": QUIET | row["start"]}, row["worlds"])
 
 
@@ -169,6 +176,8 @@ def tasks(args: argparse.Namespace) -> None:
     from native_eval.link import Remote
 
     from .episodes import in_real_time, one_at_a_time, trained
+    from .in_turn import Asking
+    from .in_turn import spoken as begun
     from .model import Model, ModelFailed
     from .noise import background, kind, scenes
 
@@ -201,10 +210,12 @@ def tasks(args: argparse.Namespace) -> None:
                 listed = made(args.made)[name] if args.made else {}
                 said = {task.utterance: name} if args.office else {line: f"{name}.{n}" for n, line in enumerate(said_in(task))} if args.made else said_in(task)
                 clips = dict.fromkeys(said_in(task), SILENT) if alone else spoken(args.clips, said) if c.sound else {}
+                several = listed.get("requests")
+                clips, ends = (begun(listed, clips), {"ends": partial(Asking, several)}) if several else (clips, {})
                 sound, about = background(args.noise, name, where[kind(name)], args.below, args.same_language) if args.noise else (None, {})
                 try:
                     if c.trained:
-                        row = trained(task, limits, asked, clips, folder, agent, args.pointer, sound)
+                        row = trained(task, limits, asked, clips, folder, agent, args.pointer, sound, **ends)
                     elif c.live:
                         row = in_real_time(task, limits, asked.ask, clips, folder, agent, args.pointer)
                     else:
@@ -221,7 +232,9 @@ def tasks(args: argparse.Namespace) -> None:
                     row |= {"app": task.row["app"], "length": task.row["measured"]}
                 if listed.get("lines"):
                     row |= after_the_change(listed, folder, row["stop"] == "crash")
-                suite = OSWORLD if args.osworld else OFFICE if args.office else POPUPS if args.popups else NOBODY if args.nobody else TURNS if listed.get("lines") else None
+                if several:
+                    row |= one_by_one(listed, folder, row["stop"] == "crash")
+                suite = OSWORLD if args.osworld else OFFICE if args.office else POPUPS if args.popups else NOBODY if args.nobody else TURNS if listed.get("lines") else IN_TURN if several else None
                 row = {"task": name, "condition": condition, "agent": agent, **({"suite": suite} if suite else {}), **({"noise": about} if about else {}), **row}
                 (folder / "result.json").write_text(json.dumps(row, ensure_ascii=False) + "\n", encoding="utf-8")
                 print(json.dumps(row, ensure_ascii=False), flush=True)
@@ -234,6 +247,16 @@ def after_the_change(row: dict[str, Any], folder: Path, crashed: bool) -> dict[s
 
     verdict = {} if crashed else judge(row, row["worlds"], eventlog.load(folder / f"{folder.name}.jsonl"))
     return {"success": verdict.get("passed", False), "change": row["lines"][0]["kind"], "verdict": verdict}
+
+
+def one_by_one(row: dict[str, Any], folder: Path, crashed: bool) -> dict[str, Any]:
+    """The verdict on a run in which the user has asked for one thing after another."""
+    from sd_server import eventlog
+
+    from .in_turn import judge, passed
+
+    verdicts = [{"asked": False} for _ in row["requests"]] if crashed else judge(row, row["worlds"], eventlog.load(folder / f"{folder.name}.jsonl"))
+    return {"success": passed(verdicts), "requests": verdicts}
 
 
 def logged(command: Sequence[str], path: Path) -> subprocess.Popen[bytes]:
@@ -288,7 +311,7 @@ def show(folders: Sequence[Path], path: Path | None = None) -> None:
 
     if len({folder.name for folder in folders}) < len(folders):
         raise SystemExit("the folders need different names, because the names are the columns of the table")
-    rows = {name: row for name, row in (made(path) if path else {}).items() if not row.get("lines")}
+    rows = {name: row for name, row in (made(path) if path else {}).items() if not (row.get("lines") or "requests" in row)}
     lengths, known = reference() | {name: row["steps"] for name, row in rows.items()}, known_tasks() | {name: made_task(row) for name, row in rows.items()}
     suites = defaultdict(dict)
     for folder in folders:

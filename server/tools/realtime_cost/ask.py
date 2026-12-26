@@ -27,6 +27,7 @@ CONDITIONS = {
     "live-trained": Condition(sound=True, live=True, trained=True),
 }
 OSWORLD, OFFICE, NOBODY, POPUPS, TURNS = "OSWorld", "LibreOffice", "Nobody speaks", "Nobody speaks, and something new comes up", "The user changes their mind"
+IN_TURN = "The user asks for one thing after another"
 
 RULES = """Operate the desktop to complete the user request. The image shows the current screen. Use the visible result of previous actions. Return exactly ONE action, the next one, on one line, no explanation:
 {"CLICK":[x,y]}  (left click; integer coordinates 0..1000 over the entire image, top left 0,0)
