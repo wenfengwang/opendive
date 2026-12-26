@@ -220,5 +220,5 @@ class Engine:
 
 
 def load(weights: str | Path, checkpoint: Path | None = None) -> Engine:
-    """checkpoint is what training exports: format.json and a LoRA in adapter/. Without it the base model runs untrained."""
+    """checkpoint is what training exports: format.json and adapter/, with a LoRA and perhaps a resampler. Without it the base model runs untrained."""
     return Engine(Service(weights, checkpoint))
