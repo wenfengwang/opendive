@@ -271,11 +271,22 @@ def test_nothing_stays_after_a_reset(app):
 @pytest.mark.parametrize("app, size", [(EditorApp(), (1280, 720)), (Ubuntu(), (1920, 1080))], ids=["our own", "ubuntu"])
 def test_the_pointer_reaches_the_last_pixel_of_every_screen(app, size):
     width, height = size
-    with desktops.Desktop(app) as desktop:
+    with desktops.Desktop(app, pointer=True) as desktop:
         before = desktop.screen().pixels
         assert before.shape == (height, width, 3)
         assert desktop.act({"type": "computer.move", "x": {"absolute": width}, "y": {"absolute": height}}).status == "succeeded"
         assert (desktop.screen().pixels != before)[-1, -1].any()
+
+
+@container
+def test_screenshots_leave_the_pointer_out_unless_asked_for(tmp_path):
+    with desktops.Desktop(EditorApp()) as desktop:
+        desktop.record(tmp_path / "log.jsonl", episode="1", task="1", agent="nobody")
+        before = desktop.screen().pixels
+        assert desktop.act({"type": "computer.move", "x": {"absolute": 1279}, "y": {"absolute": 719}}).status == "succeeded"
+        assert (desktop.screen().pixels == before).all()
+        desktop.end("finished")
+    assert eventlog.load(tmp_path / "log.jsonl").header["pointer"] is False
 
 
 @container

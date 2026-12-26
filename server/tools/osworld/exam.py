@@ -81,9 +81,9 @@ class Exam:
             server.communicate()
 
 
-def run(task: Task, agent: Agent, path: str | Path, *, clips: Mapping[str, Clip] | None = None, limit: float = LIMIT_SECONDS) -> float:
+def run(task: Task, agent: Agent, path: str | Path, *, clips: Mapping[str, Clip] | None = None, limit: float = LIMIT_SECONDS, pointer: bool = False) -> float:
     """Runs one episode, logs it in `path` and returns OSWorld's score. The rest is as for our own tasks."""
-    with Desktop(task.app) as desktop, Exam(task, desktop, Path(path).with_suffix(".osworld.txt")) as exam:
+    with Desktop(task.app, pointer=pointer) as desktop, Exam(task, desktop, Path(path).with_suffix(".osworld.txt")) as exam:
         exam.set_up()
         play(task, desktop, agent, path, clips=clips, limit=limit)
         claims = eventlog.load(path).all("model.status")
