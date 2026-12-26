@@ -3,6 +3,7 @@ import threading
 import time
 import wave
 from itertools import pairwise
+from types import SimpleNamespace
 from urllib.parse import parse_qs
 
 import numpy as np
@@ -134,6 +135,18 @@ def test_words_the_end_cut_off_are_not_logged(user):
     user.over.set()
     time.sleep(0.5)
     assert words(user) == [("1", "Count")]
+
+
+def test_the_request_is_over_although_the_user_still_talks_to_somebody_else(tmp_path):
+    spoken, task, now = clip("Count to three"), TASKS["form_send_en"], time.monotonic()
+    spoken = Clip(spoken.sound, (*spoken.words[:2], spoken.words[2] | {"role": "aside"}))
+    log = eventlog.Recorder(tmp_path / "log.jsonl", episode="1", task="count", agent="test", err=0.001)
+    user = User(task, Page(), SimpleNamespace(say=lambda clip: now), {task.utterance: spoken}, log, threading.Event())
+    assert user.heard(now + 9) == 0
+    user.talk()
+    log.close()
+    assert [user.heard(now + t) for t in (0.05, 0.3, 0.6)] == [0, None, 1]
+    assert [user.words(now + t) for t in (0.05, 0.45, 0.65, 0.85)] == [0, 1, 2, 3]
 
 
 @pytest.mark.container

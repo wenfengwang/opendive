@@ -37,7 +37,8 @@ def exam(row: Row, worlds: Path) -> Task:
 
     Whoever runs the model says when it is no use to wait any longer, with desktop.annotate(overdue=True). The line comes then as well.
     """
-    first, second = (build(then(row | {"start": QUIET | row["start"]}, n), worlds) for n in (0, 1))
+    w, _ = world(worlds / row["contents"])
+    first, second = (build(then(w, row | {"start": QUIET | row["start"]}, n), worlds) for n in (0, 1))
     seen: list[State] = []
 
     def due(o: Obs) -> bool:
@@ -76,8 +77,8 @@ def judge(row: Row, worlds: Path, log: Episode) -> Row:
     states = [(e["t"], e["value"]) for e in log.all("state")]
     at = lambda t: next((value for when, value in reversed(states) if when <= t), states[0][1])
     spoken, asked = (max(e["end"] for e in words[n]) for n in ("2", "1"))
-    end, start = states[-1][1], world(worlds / row["contents"])[1]
-    new, now, old = then(row, 1), facts(end), row["goal"]
+    end, (w, start) = states[-1][1], world(worlds / row["contents"])
+    new, now, old = then(w, row, 1), facts(end), row["goal"]
     check = build(new, worlds).done
     look = lambda state: Obs(state, {}, 0.0, 0.0)
 

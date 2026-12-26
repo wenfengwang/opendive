@@ -12,12 +12,15 @@
   [noise KIND DB]       background noise for the whole clip, DB below the user's voice; KIND is one of NOISES
   [distance M]          metres between the user and the microphone
 
-Only [pause] may appear inside another mark. Write the words the way they are said: "ten thirty", not "10:30". The voice
-follows the punctuation: end with ... where someone breaks off and says nothing more, as in "Open the... [pause 2]".
+Only [pause] may appear inside another mark. Numbers, dates, file names, shortcuts and units are written as usual, and
+reading.py says how they are read. A symbol it cannot read is an error: write it out the way it is said. The voice follows
+the punctuation: end with ... where someone breaks off and says nothing more, as in "Open the... [pause 2]".
 """
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+
+from .reading import LATIN, read_out, respelled, unit
 
 LANGS = ("en", "zh")
 NOISES = ("room", "office", "cafe")
@@ -26,10 +29,14 @@ DISTANCE = (0.3, 5.0)
 SNR = (-5.0, 60.0)
 PAUSE = (0.05, 30.0)
 
-LATIN = "A-Za-zÀ-ÖØ-öø-ÿ"
 HAN = "㐀-䶿一-鿿"
 SPELLED = f"[{LATIN}]+(?:['-][{LATIN}]+)*"
-TOKEN = re.compile(f"(?P<word>[{HAN}]|{SPELLED})|(?P<tail>[,.!?;:，。！？；：、…—–]+)|(?P<skip>[\\s\"'“”‘《》「」()（）]+)")
+MARKS = "，。！？；：、…—–"
+TOKEN = re.compile(
+    f"(?P<word>[{HAN}]|(?:(?<!\\S)[.](?=[a-z])|[^\\s{HAN}{MARKS}\"'“”‘《》「」()（）,.!?;:]|(?<=\\d),(?=\\d{{3}}(?!\\d))"
+    f"|(?:(?<=[\\w+#%])[.]|(?<=[{LATIN}\\d_+#%]):)(?=[{LATIN}\\d_\\\\/])|(?<=[{LATIN}\\d])'(?=[{LATIN}\\d]))+)"
+    f"|(?P<tail>[,.!?;:{MARKS}]+)|(?P<skip>[\\s\"'“”‘《》「」()（）]+)"
+)
 COMMA = {"en": ",", "zh": "，"}
 
 
@@ -39,10 +46,19 @@ class RequestError(ValueError):
 
 @dataclass(frozen=True)
 class Word:
+    """`said` is how `text` is read, where that is not how it is written. `space` tells that a space came before it."""
+
     text: str
     role: str
     tail: str = ""
     pause: float | None = None
+    said: str = ""
+    space: bool = False
+
+    @property
+    def units(self) -> list[str]:
+        """The English words or Mandarin characters that are heard."""
+        return re.findall(f"[{HAN}]|{SPELLED}", self.said or self.text)
 
 
 @dataclass(frozen=True)
@@ -84,14 +100,14 @@ class Request:
                     tail = "..."
             elif following is not None and following.role != word.role and word.role in ("repeat", "retracted", "edit"):
                 tail = tail or COMMA[self.lang]
-            words.append(Word(word.text, word.role, tail))
+            words.append(Word(word.said or word.text, word.role, tail))
         return join(words, self.lang)
 
 
 def join(words: list[Word], lang: str) -> str:
     out = ""
     for word in words:
-        if out and (lang == "en" or (_latin(out[-1]) and _latin(word.text[0]))):
+        if out and (lang == "en" or _latin(out[-1]) and _latin(word.text[0]) or word.space and out[-1] not in MARKS and not (_han(out[-1]) and _han(word.text[0]))):
             out += " "
         out += word.text + word.tail
     return out
@@ -99,6 +115,10 @@ def join(words: list[Word], lang: str) -> str:
 
 def _latin(char: str) -> bool:
     return re.match(f"[{LATIN}]", char) is not None
+
+
+def _han(char: str) -> bool:
+    return re.match(f"[{HAN}]", char) is not None
 
 
 def parse(text: str, lang: str) -> Request:
@@ -164,23 +184,40 @@ class _Reader:
 
     def words(self, text: str, role: str) -> None:
         who = role if role in ("aside", "other") else "user"
+        text = re.sub(r"(?<=\d) +(?=%)", "", text)
         at = 0
         while at < len(text):
             token = TOKEN.match(text, at)
             if token is None:
                 raise RequestError(f"write out {text[at]!r} in {text.strip()!r} the way it is said")
-            at = token.end()
-            if token["word"]:
+            space, at = at > 0 and text[at - 1].isspace(), token.end()
+            if token["word"] and token["word"].strip("-") == "":
+                self._add_tail(who, " -")
+            elif token["word"]:
                 word = token["word"]
-                if self.lang == "en" and not _latin(word[0]):
+                if self.lang == "en" and _han(word):
                     raise RequestError(f"{word!r} in an English request")
                 if not self.turns or self.turns[-1][0] != who:
                     self.turns.append((who, []))
-                self.turns[-1][1].append(Word(word, role, pause=self.waiting))
+                self.turns[-1][1].append(Word(word, role, "", self.waiting, self._said(word, text[: token.start()], text[at:]), space))
+                if not self.turns[-1][1][-1].units:
+                    raise RequestError(f"write out {word!r} the way it is said")
                 self.waiting = None
-            elif token["tail"] and self.turns and self.turns[-1][0] == who and self.waiting is None:
-                words = self.turns[-1][1]
-                words[-1] = Word(words[-1].text, words[-1].role, words[-1].tail + token["tail"], words[-1].pause)
+            elif token["tail"]:
+                self._add_tail(who, token["tail"])
+
+    def _add_tail(self, who: str, tail: str) -> None:
+        if self.turns and self.turns[-1][0] == who and self.waiting is None:
+            words = self.turns[-1][1]
+            words[-1] = replace(words[-1], tail=words[-1].tail + tail)
+
+    def _said(self, word: str, before: str, after: str) -> str:
+        if _han(word) or re.fullmatch(SPELLED, word):
+            return unit(word, self.lang, before) or respelled(word)
+        try:
+            return read_out(word, self.lang, before, after)
+        except ValueError as error:
+            raise RequestError(str(error)) from None
 
     def _count(self, role: str) -> int:
         return sum(w.role == role for _, words in self.turns for w in words)

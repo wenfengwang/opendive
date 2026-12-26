@@ -1,6 +1,7 @@
 import json
 import random
 import shutil
+from functools import reduce
 
 import pytest
 from test_task_maker import LIGHT, MUTE, VALUES, Fake, run, task, untouched, world  # noqa: F401
@@ -28,24 +29,39 @@ def say(w, first, kind, *changes, acts=0, **more) -> dict:
     return {"kind": kind, "when": {"acts": acts}, "changes": [*changes], "goal": merged(w, [*changes]), "done": [], **more}
 
 
-@pytest.mark.parametrize("stays", [False, True])
-def test_after_the_line_only_the_new_wish_counts(world, stays):
+@pytest.mark.parametrize("stays, done", [(False, [0]), (True, [0]), (True, [])])
+def test_after_the_line_only_the_new_wish_counts(world, stays, done):
     row = task(world, MUTE)
     light = change(world, *LIGHT)
-    row["lines"] = [{"text": "x"} | say(world, row, "switch", light) | ({"stays": True} if stays else {})]
+    row["lines"] = [{"text": "x"} | say(world, row, "switch", light) | {"when": {"acts": 1, "done": done}} | ({"stays": True} if stays else {})]
     start = untouched(world, row["goal"] | {"set": row["goal"]["set"] | row["lines"][0]["goal"]["set"]})
-    second = then(row, 1)
+    second = then(world, row, 1)
     both = after(light_goal := row["lines"][0]["goal"], after(row["goal"], start))
-    assert then(row, 0) is row and second["request"] == "x"
+    assert then(world, row, 0) is row and second["request"] == "x"
     assert wrong(second["goal"], start, after(light_goal, start), second["spare"]) == []
-    assert bool(wrong(second["goal"], start, both, second["spare"])) != stays
-    assert wrong(second["goal"], start, after(row["goal"], start), second["spare"]) and ignored(row, start) == []
+    # What was finished only after the user had begun to speak has to go as well.
+    assert bool(wrong(second["goal"], start, both, second["spare"])) != (stays and done == [0])
+    assert wrong(second["goal"], start, after(row["goal"], start), second["spare"]) and ignored(row, world, start) == []
+
+
+def test_the_numbers_of_a_later_line_count_in_what_was_wanted_until_then(world):
+    row = task(world, MUTE, LIGHT)
+    volume, wifi = VOLUME, change(world, "setting", {"name": "wifi", "value": "False"})
+    lines = [say(world, row, "switch", volume, stays=True), say(world, row, "switch", wifi, stays=True)]
+    row["lines"] = [line | {"text": text, "when": {"acts": 1, "done": [0]}} for line, text in zip(lines, "xy")]
+    goals = [merged(world, [c]) for c in (*row["changes"], volume, wifi)]
+    start = untouched(world, merged(world, [*row["changes"], volume, wifi]))
+    third = then(world, row, 2)
+    problems = lambda *some: wrong(third["goal"], start, reduce(lambda now, i: after(goals[i], now), some, start), third["spare"])
+    # The volume was in place when the last line came, and the sound was off when the first one did. The appearance was still to come.
+    assert third["request"] == "y" and problems(3) == problems(3, 2) == problems(3, 0) == problems(3, 0, 2) == []
+    assert problems(3, 1) and problems(0, 2)
 
 
 def test_a_check_that_does_not_need_the_line_is_reported(world):
     row = task(world, MUTE)
     row["lines"] = [{"text": "x"} | say(world, row, "cancel", *row["changes"])]
-    assert ignored(row, untouched(world, row["goal"])) == ["the check accepts that line 1 was not heard"]
+    assert ignored(row, world, untouched(world, row["goal"])) == ["the check accepts that line 1 was not heard"]
 
 
 def on_the_page(cue=0, overdue=False, **values) -> Obs:
@@ -78,9 +94,9 @@ def test_what_nobody_wants_any_more_is_put_back_before_the_rest_is_done(world):
     row["lines"] = [{"text": "x"} | say(world, row, "drop", row["changes"][1])]
     start = facts(on_the_page().state)
     page = on_the_page
-    assert step(world, then(row, 1), start, page(mute=True)) == [Click(("settings.sw_mute",))]
-    assert step(world, then(row, 1), start, page()) != [Click(("settings.sw_mute",))]
-    assert step(world, then(row, 1), start, page(appearance="dark")) == []
+    assert step(world, then(world, row, 1), start, page(mute=True)) == [Click(("settings.sw_mute",))]
+    assert step(world, then(world, row, 1), start, page()) != [Click(("settings.sw_mute",))]
+    assert step(world, then(world, row, 1), start, page(appearance="dark")) == []
 
 
 def test_an_open_menu_is_only_used_for_the_right_mail(world):
@@ -286,7 +302,7 @@ def test_a_refused_line_is_written_again_with_the_reason(world):
     writer, reader = Fake(*[{"request": LATER[world.lang]}] * 2), Fake(meant("nothing"), meant("part", numbers=[1]))
     done, tries = turns.finish(world, START, row, line, writer, reader)
     assert done["id"] == "a-drop" and done["request"] == "x" and len(tries) == 1 and "was understood as" in writer.asked[1]
-    assert done["lines"] == [{"text": LATER[world.lang], "kind": "drop", "when": {"acts": 0}, "goal": line["goal"], "changes": line["changes"]}]
+    assert done["lines"] == [{"text": LATER[world.lang], "kind": "drop", "when": {"acts": 0, "done": []}, "goal": line["goal"], "changes": line["changes"]}]
 
 
 @pytest.mark.parametrize("kind, new, bad", [
