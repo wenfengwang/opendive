@@ -214,19 +214,10 @@ def test_the_run_ends_as_soon_as_something_is_changed_that_nobody_asked_for(code
     assert (wrote, ran.handover) == ([ONE, STUCK, WAIT, WAIT, WAIT, WAIT], {"unit": 1, "why": "has done harm"})
 
 
-def test_a_click_that_only_closed_a_menu_of_the_browser_is_made_again(codec):
-    def react(page, action):
-        if page.menu:
-            page.menu = False
-        else:
-            hits(page, action)
-
-    for menu, wrote in ((True, [ONE, WAIT, ONE, TWO, FINISH]), (False, [ONE, TWO, FINISH, WAIT, WAIT])):
-        page = Page([[click("app.one")], [click("app.two")], []], react, last=2)
-        page.menu, plain = menu, page.screen
-        page.screen = lambda page=page, plain=plain: SimpleNamespace(pixels=plain().pixels + np.uint8(50 * page.menu))
-        ran, did, _ = practise(page, codec, NOWHERE, units=5)
-        assert (did, ran.handover["why"]) == (wrote, "useless")
+def test_a_click_on_something_smaller_inside_the_right_element_is_useless(codec):
+    for star, why in (((100, 200, 110, 240), None), ((145, 215, 155, 225), "useless")):
+        ran, wrote, _ = practise(two_steps(rects=BUTTONS | {"app.star": star}), codec, ONE, TWO, FINISH, units=3)
+        assert (wrote, ran.handover and ran.handover["why"]) == ([ONE, TWO, FINISH], why)
 
 
 def test_the_model_may_not_act_too_early(codec):

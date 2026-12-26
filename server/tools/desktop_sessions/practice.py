@@ -28,7 +28,7 @@ from PIL import Image
 from sd_server.native.format import Action, Click, Drag, Hover, Reply, Result, Scroll, Settings, Status, TypeText, action_to_json, to_commands
 from sd_server.native.stream import Step
 
-from .program import DELAY, FINISH, HARMLESS, PAGE, SCREEN, SPARE, STUCK, Point, Program, known, moved
+from .program import DELAY, FINISH, HARMLESS, PAGE, SCREEN, SPARE, STUCK, Point, Program, known
 
 PATIENCE = 5
 # Elements that only show something else.
@@ -70,7 +70,7 @@ class Practice(Program):
     def start(self) -> None:
         super().start()
         self.model.start()
-        self.route, self.useless, self.idle, self.typing, self.handover, self.last, self.again = 0, 0, 0, "", None, None, False
+        self.route, self.useless, self.idle, self.typing, self.handover, self.last = 0, 0, 0, "", None, None
 
     def steps(self, task: Task, obs: Obs) -> list[tasks.Action]:
         return self.routes[self.route].next_actions(obs)
@@ -111,12 +111,6 @@ class Practice(Program):
         if done.reply.speech or done.problem:
             self.note(self.unit, learn=False, **({"problem": done.problem, "wrote": done.wrote} if done.problem else {}))
         return Step(done.reply, self.codec.show(self.codec.encode_reply(done.reply)), None)
-
-    def plan(self, obs: Obs) -> list[Reply]:
-        # If the picture has changed but not the application, the click may have closed a menu of the browser, so it is worth another try.
-        if self.tried and not self.again and moved(self.shown, self.screen):
-            self.tried, self.again = [], True
-        return super().plan(obs)
 
     def look(self) -> Reply:
         """What the program would write now. It decides on a copy of itself, which takes its place if it takes over."""
@@ -172,10 +166,13 @@ class Practice(Program):
         """Whether this action can't change any data, whatever it does."""
         if not isinstance(action, Click):
             return isinstance(action, Hover | Scroll)
-        point = pixels(action.point)
+        name = self.under(pixels(action.point))
+        return action.button == "left" and contains(PAGE, pixels(action.point)) and (name is None or bool(HARMLESS.fullmatch(name) or SHOWING.fullmatch(name)))
+
+    def under(self, point: Point) -> str | None:
+        """The element that gets a click at this point: the smallest one there."""
         hit = [(box, name) for name, box in self.obs.rects.items() if contains(box, point)]
-        name = min(hit, key=lambda each: (each[0][2] - each[0][0]) * (each[0][3] - each[0][1]))[1] if hit else None
-        return contains(PAGE, point) and (name is None or bool(HARMLESS.fullmatch(name) or SHOWING.fullmatch(name)))
+        return min(hit, key=lambda each: (each[0][2] - each[0][0]) * (each[0][3] - each[0][1]))[1] if hit else None
 
     def useful(self, action: Action) -> int | None:
         """The route to which this action belongs, the one that the model is on if possible."""
@@ -194,7 +191,7 @@ class Practice(Program):
             elif not matches(to_commands(action, SCREEN)[0], way, self.obs):
                 fits = False
             elif isinstance(action, Click):
-                fits = action.count == way.count
+                fits = action.count == way.count and self.under(pixels(action.point)) in way.names
             elif isinstance(action, Drag):
                 fits = not way.to or on(way.to, pixels(action.end))
             elif isinstance(action, Scroll):
