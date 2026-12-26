@@ -54,11 +54,13 @@ def test_two_people_take_turns_without_long_breaks(clips):
 
 
 def test_long_pauses_inside_a_sentence_get_shorter():
-    words, sound = [{"t": 1.0, "end": 1.4}, {"t": 1.5, "end": 2.0}, {"t": 3.0, "end": 3.5}], np.zeros(5 * RATE, np.float32)
+    words, sound = [{"t": 1.0, "end": 1.4}, {"t": 1.5, "end": 2.0}, {"t": 3.0, "end": 3.5}], np.full(5 * RATE, 0.001, np.float32)
     for word in words:
         sound[round(word["t"] * RATE) : round(word["end"] * RATE)] = 0.1
-    parts = re.findall(r"1+|0+", "".join("1" if loud else "0" for loud in abs(cut(sound, words)[::160]) > 0))
+    said = abs(cut(sound, words))
+    parts = re.findall(r"1+|0+", "".join("1" if loud else "0" for loud in said[::160] > said.max() / 2))
     assert [len(part) / 100 for part in parts] == pytest.approx([0.05, 0.4, 0.1, 0.5, 0.3, 0.5, 0.1], abs=0.011)
+    assert said[0] == said[-1] == 0
 
 
 def test_on_the_phone_somebody_stops_to_listen(clips):
