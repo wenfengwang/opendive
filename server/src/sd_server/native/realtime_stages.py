@@ -37,7 +37,7 @@ from sglang_omni.scheduling.sglang_backend.output_processor import SGLangOutputP
 from sglang_omni.scheduling.sglang_backend.request_data import EmbeddingSpan
 
 from .format import AUDIO_SLOT, UNIT_END, VIEW_SLOT, Action, Codec, ContextFull, History, Result, Settings, Span, Unit, Writer, action_to_json
-from .realtime import Feed, drop_oldest
+from .realtime import Feed, drop_oldest, within_point
 from .screens import Tiler
 
 ENGINE = "0.3.0"
@@ -75,7 +75,7 @@ class Perception(native_stages.PerceptionHooks):
 @dataclass(kw_only=True)
 class State(MiniCPMOThinkerSessionState):
     history: History
-    random: torch.Generator | None
+    random: torch.Generator
     feed: Feed | None = None
     actions: list[Action] = field(default_factory=list)
     observed: tuple[Span, ...] = ()
@@ -91,11 +91,10 @@ class Adapter(ThinkerAdapter):
         self.unit_end, self.audio, self.view = self.tokenizer.convert_tokens_to_ids([UNIT_END, AUDIO_SLOT, VIEW_SLOT])
 
     def open(self, identity: Any, request: Any) -> None:
-        sampling = request.params["sampling"]
-        history = History(self.codec, self.codec.prefix(request.params["prompt"]))
+        history, random = History(self.codec, self.codec.prefix(request.params["prompt"])), torch.Generator("cuda")
+        random.seed()
         self.states[identity] = State(
-            history=history, refill_token_ids=list(history.ids), sampling=sampling, speech_detector=None,
-            random=sampling and torch.Generator("cuda").manual_seed(sampling["seed"]),
+            history=history, refill_token_ids=list(history.ids), sampling=request.params["sampling"], speech_detector=None, random=random,
         )
 
     def prepare_unit(self, identity: Any, chunk: Any, payload: Any) -> ARSessionPreparation:
@@ -178,7 +177,8 @@ class Adapter(ThinkerAdapter):
 def pick(scores: torch.Tensor, states: list[State]) -> list[int]:
     tokens = scores.argmax(-1)
     for row, state in enumerate(states):
-        if how := state.sampling:
+        how = state.sampling
+        if how and not within_point(state.history.codec.text(state.feed.fed)):
             kept = filter_top_k_top_p(scores[row:row + 1] / how["temperature"], top_k=how["top_k"], top_p=how["top_p"])
             tokens[row] = torch.multinomial(kept.softmax(-1), 1, generator=state.random)
     return tokens.tolist()
