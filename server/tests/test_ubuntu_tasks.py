@@ -679,6 +679,17 @@ def test_all_points_of_a_list_but_one_are_the_others():
     assert parts("1-4", "Feed the cat") == ["1", "3-4"] and parts("", "point 4") == ["1-3"] and parts("1-4", "the cat") == ["1", "3-4"] and parts("1-4", "point 1") == ["2-4"]
 
 
+def test_the_pages_of_a_text_are_only_changed_where_they_are_all_of_one_kind(person):
+    p = picker(person)
+    path = next(k for k, f in p.known["files"].items() if f["kind"] == "docx")
+    paper = lambda: p.change(path, False, only=lambda f: f.id == "PageDialog")
+    p.before[path] = {"page Standard.Width": 21000, "page Standard.Height": 29700}
+    assert paper()["function"] == "PageDialog"
+    p.before[path]["page First Page.Width"] = 21000
+    with pytest.raises(make.Bad, match="several kinds"):
+        paper()
+
+
 def test_only_columns_with_amounts_are_shown_as_money():
     file = {"tabs": [{"name": "Sales 2027", "top": 1, "headings": ["Who", "Price", "Number of Sales", "Paid"], "rows": [["Ada", 1, 2, 3]]}]}
     assert [make.money(file, {"at": [{"sheet": "Sales 2027", "columns": some}]}) for some in (["B", "B"], ["C", "C"], ["B", "D"], ["D", "D"], ["F", "F"])] == [True, False, False, True, False]

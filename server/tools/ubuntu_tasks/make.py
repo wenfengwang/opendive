@@ -126,6 +126,8 @@ SPREAD = ((1, 1), (2, 1), (1, 2), (2, 2))
 # In tasks about ranges, formulas and two files, no file comes up more often.
 EACH_FILE = 5
 # What somebody could take for a place of which a file may have only one.
+# LibreOffice changes these only for the kind of page that the cursor is on.
+PAGED = {"InsertPageHeader", "InsertPageFooter", "InsertPageNumberField", "FormatColumns", "PageDialog"}
 ALIKE = {"numbers": "column", "large numbers": "column", "fractions": "column", "headings and above": "cell", "results": "column", "results that are numbers": "column", "results that are shares": "column", "rest of a column": "column", "rest of the numbers": "column"}
 RESULTS = ("results", "results that are numbers", "results that are shares")
 # The formulas for a column that give something to add up, and those that give a part of one.
@@ -412,6 +414,8 @@ class Picker:
             raise Bad("no value")
         if f.id == "NumberFormatCurrency" and not money(file, place):
             raise Bad("these numbers are no money")
+        if f.id in PAGED and len({k.split(".")[0] for k in self.before[path] if k.startswith("page ")}) > 1:
+            raise Bad("the pages are of several kinds")
         return {"function": f.id, "place": place, "value": value}
 
     def too_much(self, path: str, change: Row, at: Row) -> bool:
