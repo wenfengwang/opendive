@@ -45,7 +45,10 @@ RANGES = {"two places": 0.35, "block": 0.35, "long column": 0.2, "empty cells": 
 RANGED = {"two places": ("row", "column", "cell", "words", "paragraph", "heading"), "block": ("some rows", "some paragraphs", "cells below each other", "block", "block of numbers", "some columns", "some columns with numbers"),
           "long column": ("column", "numbers", "large numbers", "fractions", "rest of a column", "rest of the numbers"), "empty cells": ("empty cells",)}
 # What the work with a table is made of, and how often it begins with which of them.
-WORK = {"formula for a column": 0.24, "formula for a cell": 0.16, "long column": 0.15, "block": 0.12, "two places": 0.12, "empty cells": 0.11, "from another file": 0.1}
+WORK = {"formula for a column": 0.26, "formula for a cell": 0.15, "long column": 0.15, "block": 0.12, "two places": 0.12, "empty cells": 0.1, "from another file": 0.1}
+# How often it takes up to three steps, up to eight, or more, but never more than LONGEST.
+WORK_LENGTHS = {1: 0.15, 2: 0.5, 3: 0.35}
+LONGEST = 15
 # Functions that leave everything else where it is, besides formulas and those for the looks.
 STAYS = ("look up", "fill the empty cells", "InsertAnnotation", "ColumnWidth", "RowHeight")
 # Of two functions in the same row, the second one takes back the first.
@@ -65,7 +68,7 @@ RESULTS = ("results", "results that are numbers", "results that are shares")
 AMOUNTS = ("row sum", "row average", "row largest", "plus percent", "minus percent", "product", "difference")
 PARTS_OF_ONE = ("share", "growth")
 # What people write in front of the last row, where the sums are.
-TOTAL = re.compile(r"\s*(((grand|sub|overall)[ -]?)?totals?\b.*|sum|average|mean|合计.*|总计.*|小计.*|总和|平均值?)\s*", re.IGNORECASE)
+TOTAL = re.compile(r"\s*(((grand|sub|overall)[ -]?)?totals?\W*(\w+\W*)?|sum|average|mean|合计.*|总计.*|小计.*|总和|平均值?)\s*", re.IGNORECASE)
 DIALOGS = {"scalc": (["ctrl", "1"], ["ctrl", "h"], ["ctrl", "k"], ["ctrl", "f3"]), "swriter": (["ctrl", "h"], ["ctrl", "k"], ["ctrl", "f3"]), "simpress": (["ctrl", "h"], ["ctrl", "k"])}
 # The ways to begin, with how often they are tried. What each of them costs is in `begin`.
 BEGINNINGS = {"selected": 2.0, "shown": 1.5, "elsewhere": 2.5, "far": 2.5, "dialog": 1.0, "closed": 2.5, "deeper": 1.5, "behind": 1.2, "nothing": 1.5}
@@ -262,6 +265,7 @@ class Picker:
     def __init__(self, folder: Path, office: Office, rng: random.Random, kept_out: dict[str, set[str]], use: str = "training"):
         self.folder, self.office, self.rng, self.kept_out, self.use = folder, office, rng, kept_out, use
         self.tried: Counter[tuple[str, str]] = Counter()
+        self.done: Counter[str | int] = Counter()
         self.used: Counter[str] = Counter()
         self.known = json.loads((folder / "files.json").read_text(encoding="utf-8"))
         for path, file in self.known["files"].items():
@@ -535,12 +539,15 @@ class Picker:
     def work_task(self, wanted: int) -> Row:
         """One to three things with a table, one after the other. Half of those after the first one are about the same cells, the others are out of sight: in another tab, far up or down, or in another file."""
         rng, known = self.rng, self.known
-        kind = rng.choices([*WORK], [*WORK.values()])[0]
-        paths = [p for p in self.free(*(("scalc", "swriter") if kind == "from another file" else ("scalc",)))]
+        # What fails often must not become rare, so whatever there are too few of so far comes first.
+        rare = lambda shares: rng.choices([*shares], [max(0.01, share * (self.done["work"] + 2) - self.done[k]) for k, share in shares.items()])[0]
+        kind, wanted = rare(WORK), rare(WORK_LENGTHS)
+        worth = lambda p: any(len(t["rows"]) >= 10 for t in known["files"][p].get("tabs", ()))
+        paths = [p for p in self.free(*(("scalc", "swriter") if kind == "from another file" else ("scalc",))) if kind == "from another file" or worth(p)]
         if not paths:
             raise Bad("no file left")
-        path = rng.choice(paths)
-        count = rng.choice(((1,), (1, 1, 2), (2, 2, 3), (3,))[wanted])
+        path, first = rng.choice(paths), kind
+        count = rng.choice({1: (1,), 2: (1, 2) if kind == "formula for a column" else (2, 2, 3), 3: (2, 3)}[wanted])
         changes, kinds, clicks, behind = self.work(kind, path, last=count == 1), [kind], 0, False
         together = [0, 1] if kind == "two places" else []
         for n in range(1, count):
@@ -553,7 +560,8 @@ class Picker:
                 there = rng.choice(other) if other else changes[-1]["file"]
                 away = lambda p: all(c["file"] != there or distance(known["files"][there], c["place"], p) > ROWS_SHOWN for c in changes)
                 if known["files"][there]["kind"] == "xlsx":
-                    kind = rng.choices([*WORK], [*WORK.values()])[0]
+                    # There is only one pair of places in a task, because `together` has room for one.
+                    kind = rng.choices(some := [k for k in WORK if k != "two places" or not together], [WORK[k] for k in some])[0]
                     more = self.work(kind, there, away, last)
                     if kind == "two places":
                         together = [len(changes), len(changes) + 1]
@@ -574,12 +582,16 @@ class Picker:
         task = {"what": "table work", "kinds": kinds, "app": "several" if several else APPS[known["files"][path]["kind"]], "kept_out": False, "functions": [c["function"] for c in changes], "changes": changes} | formulas
         if together:
             task["together"] = True if len(changes) == 2 else together
+        task = task | self.opened(changes, clicks, wanted, rng.random() < 0.4, lambda how, seen: how != "selected") if several else self.started(task | {"goal": {"file": path}}, wanted, ("selected",), clicks)
+        if task["steps"] > LONGEST:
+            raise Bad("too long")
         if several:
-            task |= self.opened(changes, clicks, wanted, rng.random() < 0.4, lambda how, seen: how != "selected")
-            return task | self.all_judged([(APPS[known["files"][p]["kind"]], p, [c for c in changes if c["file"] == p]) for p in files_of])
-        task = self.started(task | {"goal": {"file": path}}, wanted, ("selected",), clicks)
-        goal, tested = self.judged(task["app"], path, changes)
-        return task | {"goal": goal, "refused": tested}
+            task |= self.all_judged([(APPS[known["files"][p]["kind"]], p, [c for c in changes if c["file"] == p]) for p in files_of])
+        else:
+            goal, tested = self.judged(task["app"], path, changes)
+            task |= {"goal": goal, "refused": tested}
+        self.done.update(("work", first, wanted))
+        return task
 
     def some_file(self, app: str) -> str:
         return self.rng.choice(sorted(p for p in self.places if APPS[self.known["files"][p]["kind"]] == app))

@@ -575,7 +575,7 @@ def writer_places(file: Row) -> list[Place]:
             for r, row in enumerate(rows[1:], 2):
                 if [x[:2] for x in rows].count(row[:2]) > 1:
                     continue
-                place("table row", [{"table": 0, "cells": f"{letter(c)}{r}"} for c in range(len(row))], f"row {r} of the table {part}, “{row[0]}, {row[1]}”", " | ".join(map(str, row)))
+                place("table row", [{"table": 0, "cells": f"{letter(c)}{r}"} for c in range(len(row))], f"row {r} of the table {part}, “{', '.join(str(x) for x in row[:2] if x != '')}”", " | ".join(map(str, row)))
                 place("cells of a table", [{"table": 0, "cells": f"A{r}:B{r}"}], f"the first two cells of row {r} of the table {part}, “{row[0]}” and “{row[1]}”", " | ".join(map(str, row)))
             for cell, corrected in b.get("corrected", {}).items():
                 c, r = ord(cell[0]) - 65, int(cell[1:])
