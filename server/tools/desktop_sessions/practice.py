@@ -12,7 +12,8 @@ program takes over
 
 From then on the program works alone, so the history that the model has of its own answers never has to change. `notes` says which
 units nobody should learn: useless steps, and steps that came too early or too late. If something is changed that nobody asked for,
-the run ends at once, because no session comes from it.
+the run ends at once, because no session comes from it. `handover` says why the program took over. If that was because of an action, it
+also says which one was held back (`held`) and whether that could have changed something (`risky`).
 """
 
 import copy
@@ -100,7 +101,7 @@ class Practice(Program):
             def allow(action: Action) -> bool:
                 self.handover = self.objection(action, looking.result())
                 if self.handover:
-                    held["held"] = action_to_json(action)
+                    held.update(held=action_to_json(action), risky=self.risky(action))
                     return False
                 time.sleep(max(0.0, begun + self.rng.uniform(*DELAY) - time.monotonic()))
                 went.append(action)
@@ -173,6 +174,11 @@ class Practice(Program):
     def repeats(self, action: Action) -> bool:
         """Whether this is a click on the same place as the action before."""
         return isinstance(action, Click) and self.clicked is not None and math.dist(pixels(action.point), self.clicked) <= SAME_PIXELS
+
+    def risky(self, action: Action) -> bool:
+        """Whether an action that has not gone out could have changed something."""
+        self.obs = self.obs or self.session.desktop.observe()
+        return not isinstance(action, Status) and not self.harmless(action)
 
     def harmless(self, action: Action) -> bool:
         """Whether this action can't change any data, whatever it does."""

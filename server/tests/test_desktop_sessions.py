@@ -186,14 +186,14 @@ def test_the_program_takes_over_in_the_unit_in_which_the_model_goes_wrong(codec)
     ):
         page = two_steps()
         ran, did, unlearned = practise(page, codec, *actions, units=4)
-        assert (did, unlearned, ran.handover) == (wrote, [], {"unit": len(actions) - 1, "why": why, "held": action_to_json(actions[-1])})
+        assert (did, unlearned, ran.handover) == (wrote, [], {"unit": len(actions) - 1, "why": why, "held": action_to_json(actions[-1]), "risky": actions[-1] in (ONE, TWO)})
         assert page.number == 2
 
 
 def test_nobody_learns_the_useless_actions_that_may_go_out(codec):
     ran, wrote, unlearned = practise(two_steps(), codec, NOWHERE, WAIT, ELSEWHERE, WAIT, NOWHERE, allowed=2)
     assert (wrote, unlearned) == ([NOWHERE, WAIT, ELSEWHERE, WAIT, ONE, TWO, FINISH, WAIT], [0, 1, 2])
-    assert ran.summary() == {"allowed": 2, "useless": 3, "handover": {"unit": 4, "why": "useless", "held": action_to_json(NOWHERE)}}
+    assert ran.summary() == {"allowed": 2, "useless": 3, "handover": {"unit": 4, "why": "useless", "held": action_to_json(NOWHERE), "risky": False}}
 
 
 def test_the_program_goes_on_once_a_second_click_on_the_same_place_has_changed_nothing(codec):
@@ -237,14 +237,14 @@ def test_a_click_on_something_smaller_inside_the_right_element_is_useless(codec)
 
 def test_the_model_may_not_act_too_early(codec):
     ran, wrote, _ = practise(two_steps(heard=(0, None, 1)), codec, WAIT, ONE, units=6)
-    assert (wrote, ran.handover) == ([WAIT, WAIT, ONE, TWO, FINISH, WAIT], {"unit": 1, "why": "acts before the request is over", "held": action_to_json(ONE)})
+    assert (wrote, ran.handover) == ([WAIT, WAIT, ONE, TWO, FINISH, WAIT], {"unit": 1, "why": "acts before the request is over", "held": action_to_json(ONE), "risky": True})
 
     def slow(page, action):
         hits(page, action)
         page.loading = 3
 
     ran, wrote, _ = practise(Page([[click("app.one")], [click("app.two")], []], slow, last=2), codec, ONE, TWO, units=8)
-    assert (wrote[:4], ran.handover) == ([ONE, WAIT, WAIT, TWO], {"unit": 1, "why": "acts while something loads", "held": action_to_json(TWO)})
+    assert (wrote[:4], ran.handover) == ([ONE, WAIT, WAIT, TWO], {"unit": 1, "why": "acts while something loads", "held": action_to_json(TWO), "risky": True})
 
 
 def test_nobody_learns_to_be_late_and_after_some_seconds_the_program_goes_on(codec):
@@ -273,7 +273,7 @@ def test_the_model_may_cut_a_text_where_it_likes(codec):
     ran, wrote, unlearned = practise(Page(steps, types, last=2), codec, TypeText("Hel"), TypeText("lo there"), FINISH, units=4)
     assert (wrote, unlearned, ran.handover) == ([TypeText("Hel"), TypeText("lo there"), FINISH, WAIT], [], None)
     ran, wrote, _ = practise(Page(steps, types, last=2), codec, TypeText("hello"), TypeText("Hello"), units=4)
-    assert (wrote, ran.handover) == ([TypeText("hello"), TypeText(" there"), FINISH, WAIT], {"unit": 1, "why": "useless", "held": {"TYPE": "Hello"}})
+    assert (wrote, ran.handover) == ([TypeText("hello"), TypeText(" there"), FINISH, WAIT], {"unit": 1, "why": "useless", "held": {"TYPE": "Hello"}, "risky": True})
     assert [rest("Hello, you.", text) for text in ("Hello, you.", "hello you", "hello,", "you", " ", "!")] == ["", ".", " you.", None, None, None]
 
 
