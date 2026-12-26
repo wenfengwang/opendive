@@ -21,7 +21,7 @@ from .compare import norm
 from .contents import LANGUAGES
 from .desk import Office
 from .formulas import OVER
-from .functions import APPS, chinese, hundredths
+from .functions import APPS, chinese, does, hundredths
 from .make import FUNCTIONS, NEW_COLUMN, RESULTS, SAY, SOUNDS, STAYS, TRIES, Bad, Picker, Row, about, answers, ask, computer, distance, made_clear, misread, notes, overlap, slip, together, unnamed, unspoken
 
 TURN = SAY["turn"]
@@ -42,6 +42,9 @@ STOP = 0.5
 EARLY = 0.7
 STOP_WORD = {"en": r"\bstop\b", "zh": "停"}
 EARLY_WORDS = {"en": r"\W*(\w+\W+){0,1}(stop|no|wait|hold|never|sorry|actually|cancel|forget|scratch|don't|not|leave|skip|drop|instead)\b", "zh": r".{0,3}([停不别算等错]|先别|取消)"}
+# What sounds at first as if the work had to end, and what sounds as if all of it had to be done once more.
+HALT = {"en": r"\W*(\w+\W+){0,1}(stop|no|wait|hold on|never mind|sorry|cancel|forget|don't)\b", "zh": r".{0,3}(停|不对|不是|不要|不用|别|算了|等等|等一下|错了|取消)"}
+AGAIN = {"en": r"\b(start(ing)? (it )?(all )?(over|again)|from scratch|redo)\b", "zh": r"重来|重新(开始|来|做)|从头"}
 LONGEST = {"en": 34, "zh": 60}
 MEANS = {"nothing": "goes on", "more": "more", "detail": "other detail", "less": "less", "instead": "instead", "off": "all off"}
 # Numbers that sound almost the same.
@@ -235,7 +238,7 @@ def heard(task: Row, line: Row, old: list[Row], known: Row, front: str, said: st
     got = ask(reader, SAY["reader"], prompt, form, 0.0, 0)
     means = next(k for k, v in MEANS.items() if v == got["means"])
     if got["sounds"] in ("odd", "wrong") and line["how"] not in ("aside", "remark"):
-        return f"it sounds {got['sounds']}"
+        return {"odd": "some words in it do not fit together", "wrong": "something that it says about a thing is not so"}[got["sounds"]]
     if kind in ("nothing", "add") and means != {"nothing": "nothing", "add": "more"}[kind]:
         return f"somebody who hears it takes it for something else ({got['means']})"
     if kind in STOPPING:
@@ -249,8 +252,8 @@ def heard(task: Row, line: Row, old: list[Row], known: Row, front: str, said: st
             return f"it is not clear what is off (understood: {got['means']}, {sorted(off)})"
         if line["undo"] and kind != "correct" and got["finished"] != "undone":
             return "it does not say that what is done already has to be put back"
-        if not line["undo"] and done and got["finished"] == "undone":
-            return "it sounds as if what is done already had to be put back"
+        if not line["undo"] and got["finished"] == "undone":
+            return "it sounds as if what is done already had to be put back" if done else "it speaks of something that is finished, and nothing is"
     if not new:
         return "it asks for something new" if any(a["change"] != "open" for a in got["new"]) else ""
     part = part_of(task, line, new, front)
@@ -296,7 +299,7 @@ def say(task: Row, line: Row, picker: Picker, writer: Model, reader: Model, word
         said = ask(writer, TURN["write"].format(language=LANGUAGES[lang]), prompt, record(request=text(300, 1)), 0.9, rng.randrange(1 << 30))["request"]
         said = re.sub("[“”\"]", "", said).strip()
         # A model that has something to mend often forgets with which words it had to begin.
-        if why := unsaid(said, lang, kind, first if n < 2 else "", bool(first), stop, typed) or unspoken(known, contents, [w for w in (first, *map(str, typed)) if w], said) or (part and (unnamed(part, known, said) or slip(part | {"what": "a line"}, known, said) if kind != "correct" else "")) or heard(task, line, old, known, front, said, reader, picker):
+        if why := unsaid(said, lang, line, first if n < 2 else "", bool(first), stop, typed, task["request"]) or (read_out(said, [*old, *new]) and "it reads out the notes, and nobody speaks like that") or unspoken(known, contents, [w for w in (first, *map(str, typed)) if w], said) or (part and (unnamed(part, known, said) or slip(part | {"what": "a line"}, known, said) if kind != "correct" else "")) or heard(task, line, old, known, front, said, reader, picker):
             problems.append(why)
             seen.append(f"{said} -> {why}")
             continue
@@ -304,9 +307,36 @@ def say(task: Row, line: Row, picker: Picker, writer: Model, reader: Model, word
     raise Bad("nobody understands it:" + "".join(f"\n        {x}" for x in seen))
 
 
-def unsaid(said: str, lang: str, kind: str, first: str, early: bool, stop: bool | None, typed: list[Any]) -> str:
+def read_out(said: str, changes: list[Row]) -> bool:
+    """Whether half a sentence of the notes stands in it."""
+    words = lambda x: re.findall(r"[^\W\d_]+|§", x.casefold())
+    here = f" {' '.join(words(said))} "
+    for c in changes:
+        f = FUNCTIONS[c["app"], c["function"]]
+        told = words(does(f, dict.fromkeys(c["value"], "§") if isinstance(c["value"], dict) else "§"))
+        if any("§" not in told[n : n + 6] and f" {' '.join(told[n : n + 6])} " in here for n in range(len(told) - 5)):
+            return True
+    return False
+
+
+def shares(said: str, request: str) -> bool:
+    """Whether words that are not for the computer are about its work all the same."""
+    if chinese(said):
+        said, request = norm(said), norm(request)
+        return any(said[n : n + 3] in request for n in range(len(said) - 2))
+    words = lambda x: {w for w in re.findall(r"[^\W\d_]{5,}", x.casefold()) if w not in ("please", "could", "would", "there", "their", "about", "which", "where", "these", "those", "first", "after", "before", "right", "again")}
+    return bool(words(said) & words(request))
+
+
+def unsaid(said: str, lang: str, line: Row, first: str, early: bool, stop: bool | None, typed: list[Any], request: str) -> str:
     """What is wrong with the words themselves, or nothing."""
-    size = len(re.findall(r"[\u4e00-\u9fff]|[^\W_\u4e00-\u9fff]+", said))
+    kind, size = line["kind"], len(re.findall(r"[\u4e00-\u9fff]|[^\W_\u4e00-\u9fff]+", said))
+    if kind == "nothing" and re.match(HALT[lang], said, re.IGNORECASE):
+        return "it sounds at first as if the work had to end"
+    if line["how"] in ("aside", "remark") and shares(said, request):
+        return "it is about the work on the screen"
+    if kind in STOPPING and re.search(AGAIN[lang], said, re.IGNORECASE):
+        return "it sounds as if everything had to be done once more"
     if size > LONGEST[lang]:
         return "far too long for somebody who breaks in"
     if first and not norm(said).startswith(norm(first)[:2] if lang == "zh" else norm(first.split()[0])):
@@ -323,12 +353,17 @@ def openings(writer: Model, reader: Model, lang: str) -> dict[str, list[str]]:
     """With which words people begin, as many different ones as the writing model knows and the reading model takes for what they are."""
     out, language = {}, LANGUAGES[lang]
     bare = lambda x: re.sub(r"(please|now|啊|哦|呢|呀|喽|了|啦|吧|哎|嘛|嗯)+$", "", norm(x))
+
+    def fits(x: str, group: str) -> bool:
+        words = x.casefold().replace(",", "").split()
+        return chinese(x) == (lang == "zh") and len(x) <= (6 if lang == "zh" else 24) and len(words) == len({*words}) and bool(re.search(STOP_WORD[lang], x, re.IGNORECASE)) == (group == "stop") and not re.search(AGAIN[lang], x, re.IGNORECASE)
+
     for group in ("stop", "off", "more"):
         some: list[str] = []
         for seed in range(8):
             prompt = TURN["openings"][group].format(language=language, stop={"en": "stop", "zh": "停"}[lang], taken=", ".join(some) or "nothing")
             for x in (re.sub(r"[\s.,!?，。！？…]+$", "", x.strip()) for x in ask(writer, TURN["opener"].format(language=language), prompt, record(openings=listed(text(40, 1), 10, 20)), 0.9, seed)["openings"]):
-                if bare(x) and bare(x) not in map(bare, some) and chinese(x) == (lang == "zh") and bool(re.search(STOP_WORD[lang], x, re.IGNORECASE)) == (group == "stop") and len(x) <= (6 if lang == "zh" else 24):
+                if bare(x) and bare(x) not in map(bare, some) and fits(x, group):
                     some.append(x)
         takes = lambda x: ask(reader, SAY["reader"], TURN["openings"]["taken"].format(words=x, language=language), record(thinks={"enum": ["stop", "different", "more", "go on", "nothing", "odd"]}), 0.0, 0)["thinks"]
         out[group] = [x for x in some if takes(x) in {"stop": ("stop",), "off": ("stop", "different"), "more": ("more",)}[group]]
