@@ -113,9 +113,9 @@ def so_far(rows: Sequence[Row]) -> list[Row]:
 def follow(w: World, rows: Sequence[Row]) -> bool:
     """Whether each of these tasks can still be asked for after the ones before it."""
     for number, row in enumerate(rows[1:], 1):
-        before = so_far(rows[:number])
-        # A conversation may be open already.
-        if any(change["op"] == "chat_open" or not Picker.agree(SimpleNamespace(w=w), before, change) for change in row["changes"]):
+        before, asked = so_far(rows[:number]), [(change["op"], change["args"]) for each in rows[:number] for change in each["changes"]]
+        # A conversation may be open already, and what somebody only looked at may still be there.
+        if any(change["op"] == "chat_open" or (change["op"], change["args"]) in asked or not Picker.agree(SimpleNamespace(w=w), before, change) for change in row["changes"]):
             return False
     return all(merged(w, so_far(rows[: number + 1])) for number in range(len(rows)))
 

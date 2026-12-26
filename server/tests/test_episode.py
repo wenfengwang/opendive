@@ -146,7 +146,7 @@ def test_the_request_is_over_although_the_user_still_talks_to_somebody_else(tmp_
     user.talk()
     log.close()
     assert [user.heard(now + t) for t in (0.05, 0.3, 0.6)] == [0, None, 1]
-    assert [user.words(now + t) for t in (0.05, 0.4, 0.6, 0.8)] == [0, 1, 2, 3]
+    assert [user.words(now + t) for t in (0.05, 0.45, 0.65, 0.85)] == [0, 1, 2, 3]
 
 
 @pytest.mark.container
