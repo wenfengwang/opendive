@@ -1,5 +1,7 @@
 import json
+import time
 from dataclasses import dataclass
+from pathlib import Path
 
 import pytest
 import pytest_asyncio
@@ -64,6 +66,12 @@ async def clients():
 async def offer_sdp(clients):
     client = clients("http://unused/")
     return await client.create_offer()
+
+
+def wait_for_listeners(*addresses: str) -> None:
+    """A socket file is there a moment before anybody listens to it, and whoever connects in between is turned away."""
+    while not {*addresses} <= {line.split()[-1] for line in Path("/proc/net/unix").read_text().splitlines() if " 00010000 " in line}:
+        time.sleep(0.01)
 
 
 def request_body(sdp: str, **overrides) -> bytes:

@@ -1,4 +1,3 @@
-import os
 import threading
 import time
 from types import SimpleNamespace
@@ -6,6 +5,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 from closed_loop.tasks import TASKS
+from conftest import wait_for_listeners
 from desktops.desktop import Result as Delivered
 from desktops.desktop import Screen
 from desktops.episode import lines
@@ -166,8 +166,7 @@ def test_the_link_passes_everything_on_unchanged(tmp_path):
     waiting = threading.Thread(target=lambda: remotes.append(Remote(address)))
     remotes = []
     waiting.start()
-    while not (tmp_path / "link").exists():
-        time.sleep(0.01)
+    wait_for_listeners(address)
     working = threading.Thread(target=serve, args=(engine, "a model", address))
     working.start()
     waiting.join()
@@ -212,8 +211,7 @@ def test_one_service_works_for_several_runs_at_once(tmp_path, monkeypatch):
     waiting = [threading.Thread(target=lambda address=address: remotes.update({address: Remote(address)})) for address in addresses]
     for thread in waiting:
         thread.start()
-    while not all(map(os.path.exists, addresses)):
-        time.sleep(0.01)
+    wait_for_listeners(*addresses)
     working.start()
     for thread in waiting:
         thread.join()
