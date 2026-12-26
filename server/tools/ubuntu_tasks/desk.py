@@ -173,6 +173,8 @@ class Started:
         goals = [row["goal"], *([row["instead"]] if "instead" in row else [])]
         self.words = [t for goal in goals for t in goal.get("typed", [])]
         self.ways, *self.instead = [self._ways(goal) for goal in goals]
+        # Where a list has numbers already, any other numbers are what the other half asks for, and those that are there are nothing that was done.
+        self.instead = [[way for way in ways if way] for ways in self.instead]
         if "folder" in start:
             place = start["folder"] if ":" in start["folder"] else f"/home/user/{start.get('chosen') or start['folder']}".rstrip("/")
             inside(desktop, "launch", command=["nautilus", *(["--select"] if start.get("chosen") else []), place])
