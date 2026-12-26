@@ -531,13 +531,15 @@ class Picker:
         value = action.value(self.rng, known, files.meant(place)[0]) if action.value else None
         if action.value and value is None:
             raise Bad("no value")
+        if action.given.startswith("the path") and any(value == b or value.startswith(f"{b}/") for b in but):
+            raise Bad("the changes get in each other's way")
         return {"function": action.id, "place": place, "value": value}
 
     def home_task(self, wanted: int) -> Row:
         """One thing in the file manager, two with the same file or folder, or several with different ones."""
         rng, known = self.rng, self.known | {"trash": []}
         some_action = lambda among: rng.choices(among, [a.weight for a in among])[0]
-        count, action = rng.choice(((1,), (1,), (1, 2), (2, 2, 3))[wanted]), some_action(files.ACTIONS)
+        count, action = rng.choice(((1,), (1,), (1, 2, 2, 2), (2, 2, 3))[wanted]), some_action(files.ACTIONS)
         if "trash" in action.what:
             known["trash"] = rng.sample([p for p, f in known["files"].items() if f["kind"] not in APPS], 3)
         changes = [self.at_home(known, action)]

@@ -482,6 +482,8 @@ def test_a_task_in_the_file_manager_may_be_about_several_things(person):
     for t in (t for t in some if len(t["changes"]) == 3):
         names = [n for c in t["changes"] for n in home.meant(c["place"])]
         assert not any(a != b and (a == b or a.startswith(f"{b}/")) for a in names for b in names) and t["start"].get("selected") is None
+        gone = [n for c in t["changes"] if c["function"].startswith(("view.move-to-trash", "view.cut", "view.rename", "view.delete")) for n in home.meant(c["place"])]
+        assert not any(str(c["value"]) == n or str(c["value"]).startswith(f"{n}/") for c in t["changes"] for n in gone)
 
 
 def tried(make_it):
