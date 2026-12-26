@@ -193,7 +193,7 @@ def sheet_facts(doc, out, add):
     out["sheets"] = list(doc.Sheets.ElementNames)
     out["names"] = {n.Name: n.Content for n in (doc.NamedRanges.getByIndex(i) for i in range(doc.NamedRanges.Count))}
     out["pivots"] = []
-    # Whether rows are frozen, lines are shown and which sheet is open is only known to the window.
+    # Whether rows are frozen, lines are shown and which sheet is open is only known to the window. For frozen rows, the "twips" are their number.
     window = {v.Name: v.Value for v in (doc.ViewData.getByIndex(0) if doc.ViewData and doc.ViewData.Count else ())}
     shown = {name: {v.Name: v.Value for v in window["Tables"].getByName(name)} for name in window["Tables"].ElementNames} if "Tables" in window else {}
     for sheet in doc.Sheets:
@@ -206,7 +206,7 @@ def sheet_facts(doc, out, add):
         out["pivots"] += pivot_facts(doc, sheet, last)
         out[f"{at}.print"] = [range_name(a) for a in sheet.PrintAreas]
         look = shown.get(sheet.Name, {})
-        out[f"{at}.frozen"] = [look.get("HorizontalSplitMode"), look.get("HorizontalSplitPosition") if look.get("HorizontalSplitMode") else 0, look.get("VerticalSplitMode"), look.get("VerticalSplitPosition") if look.get("VerticalSplitMode") else 0]
+        out[f"{at}.frozen"] = [look.get(f"{way}Split{what}") for way in ("Horizontal", "Vertical") for what in ("Mode", "PositionTwips")]
         out[f"{at}.lines"] = look.get("ShowGrid")
         for i in range(last.EndColumn + 3):
             c = sheet.Columns[i]
