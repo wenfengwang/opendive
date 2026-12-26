@@ -17,6 +17,7 @@ from typing import Any
 from closed_loop.tasks import Action, MoveTo, Obs, Scroll, Task
 from desktops.episode import said
 from task_maker.asks import MOST_NAMED
+from task_maker.final import known
 from task_maker.make import FIRST_CONVERSATION, Picker
 from task_maker.operations import OPERATIONS
 from sd_server.eventlog import Episode
@@ -24,6 +25,7 @@ from task_maker.tasks import build, merged, missing, then, went_on, world, wrong
 from task_maker.world import World
 from task_pool.facts import facts
 
+from . import final
 from .alone import about
 from .looking import look_task
 
@@ -63,6 +65,7 @@ class Talk(Task):
 
     more: tuple[Line, ...] = ()
     parts: tuple[Task, ...] = ()
+    between: tuple[float, float] | None = None
 
     def cues(self) -> tuple[tuple[str, Callable[[Obs], bool]], ...]:
         return tuple((line.text, partial(due, number)) for number, line in enumerate(self.more, 1))
@@ -148,7 +151,7 @@ def other_routes(row: Row, worlds: Path) -> list[Row]:
 def so_far(rows: Sequence[Row]) -> list[Row]:
     """All changes that these tasks have asked for. What somebody only wanted to look at is over with the next request."""
     *before, last = rows
-    return [change for row in before for change in row["changes"] if not OPERATIONS[change["op"]].look] + last["changes"]
+    return [change for row in before for change in row["changes"] if not known(change["op"]).look] + last["changes"]
 
 
 def follow(w: World, rows: Sequence[Row]) -> bool:
@@ -209,7 +212,7 @@ def made_task(row: Row, worlds: Path, any_route: bool) -> Task:
     parts = first, *(one_part(each, worlds, any_route) for each in lines)
     more = tuple(Line(line["kind"], line["text"], line.get("when", {}).get("acts"), line.get("when", {}).get("soon", False)) for line in row["lines"])
     return Talk(row["id"], first.spec, first.lang, first.tier, first.utterance, first.app, lambda obs: said(obs) == len(more) and parts[-1].done(obs),
-                lambda obs: parts[said(obs)].next_actions(obs), more=more, parts=parts)
+                lambda obs: parts[said(obs)].next_actions(obs), more=more, parts=parts, between=final.BETWEEN_SECONDS if "final" in row else None)
 
 
 def routes(row: Row, worlds: Path) -> list[Task]:
@@ -225,6 +228,8 @@ def worded(row: Row, worlds: Path, words: str) -> list[Task]:
 
 
 def one_part(row: Row, worlds: Path, any_route: bool) -> Task:
+    if "final" in row:
+        return final.build(row, worlds)
     if not any_route:
         return build(row, worlds)
     task, *others = ways = routes(row, worlds)
@@ -269,7 +274,7 @@ def misplaced(row: Row, worlds: Path, log: Episode) -> list[str]:
             continue
         said, kept = [word for word in words if word["line"] == str(number + 1)], [*map(what, line["changes"])]
         for i, change in enumerate(then(w, row, number - 1)["changes"]):
-            if OPERATIONS[change["op"]].look or what(change) in kept:
+            if known(change["op"]).look or what(change) in kept:
                 continue
             for at in (said[0]["t"], said[-1]["end"]):
                 *_, now = (state for t, state in states if t <= at)
