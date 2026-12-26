@@ -1646,10 +1646,10 @@ def hidden(task: Row) -> list[str]:
     return [*dict.fromkeys([p for p in paths if front != [p]] + [c["value"]["path"] for c in task["changes"] if c["function"] == "look up"])]
 
 
-def ask(model: Model, system: str, prompt: str, form: Row, temperature: float, seed: int) -> Row:
+def ask(model: Model, system: str, prompt: str, form: Row, temperature: float, seed: int, tokens: int = 1200) -> Row:
     for n in range(3):
         try:
-            return model.ask(system, prompt, form, temperature=temperature, seed=seed + n, tokens=1200)
+            return model.ask(system, prompt, form, temperature=temperature, seed=seed + n, tokens=tokens)
         except Unfinished:
             continue
     raise Bad("no answer")

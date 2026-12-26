@@ -816,7 +816,7 @@ def halves_of(picker: Picker, case: Case, out: Path, id: str) -> tuple[list[Row]
         look = {"decides": case.decides, "kind": case.kind, "by": case.by, "differs": differs, "here": half.now}
         tasks.append({"id": name, "contents": name, "lang": own.known["lang"], "use": own.use, "same_request": None if name == names[0] else names[0], "pair": other, "recording": id, "sources": SOURCES, "what": "either", "look": look, "nothing": not changes,
                       "app": app, "kept_out": False, "functions": [c["function"] for c in changes], "changes": changes, "goal": goal, "refused": tested, "steps": case.steps if changes else 0, "begins": "shown", "seen": True, "start": start})
-    for task, other, own in zip(tasks, reversed(tasks), mine):
+    for half, rest, task, other, own in zip(case.halves, reversed(case.halves), tasks, reversed(tasks), mine):
         right, wrong = task["goal"]["ways"], other["goal"]["ways"]
         if office:
             right = [own.after(case.path, way) for way in right]
@@ -824,7 +824,34 @@ def halves_of(picker: Picker, case: Case, out: Path, id: str) -> tuple[list[Row]
         if any(w == r for w in wrong for r in right) or not task["nothing"] and {} in right:
             raise Bad("what is right in the other half passes here too")
         task["refused"] += len(wrong)
+        if unseen := without_looking(case, half, rest, task, other["goal"], own):
+            task["instead"] = unseen
     return tasks, mine
+
+
+def without_looking(case: Case, half: Half, other: Half, task: Row, right: Row, own: Picker) -> Row | None:
+    """The goal of whoever does here what is right in the other half, or None if that cannot be done here or leaves nothing to see."""
+    typed = {"typed": right["typed"]} if "typed" in right else {}
+    if case.app in APPS.values():
+        ways = [way for way in map(clicked, right["ways"]) if any(tried(own, case.path, way))]
+        return {"file": case.path, "ways": ways} | typed if ways else None
+    if not other.changes:
+        return None
+    [c] = other.changes
+    if case.app == "files":
+        place = c["place"]
+        if case.decides == "where":
+            # It is one of two files, and here the other one is meant.
+            two = {half.names.get(old, old) for old in half.names | other.names}
+            place = place | {"path": next(iter(two - {task["changes"][0]["place"]["path"]}))}
+        if place["kind"] != "folder" and place["path"] not in own.known["files"]:
+            return None
+        return {"ways": [files.outcome(own.known | {"trash": []}, files.BY_ID[c["function"]], place, c["value"])]} | typed
+    s = switches.BY_ID["settings", c["function"]]
+    if s.now(task["start"]["settings"]) != c["value"]:
+        return {"ways": [switches.goal([(s, c["value"])])]}
+    # A click on a switch that is right already turns it over.
+    return {"ways": [switches.goal([(s, next(o for o in s.options if o != c["value"]))])]} if "on" in s.options else None
 
 
 def clicked(steps: list[Row]) -> list[Row]:

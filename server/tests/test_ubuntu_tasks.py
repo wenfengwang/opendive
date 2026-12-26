@@ -679,6 +679,8 @@ def test_two_halves_have_one_spot_that_is_different_and_something_else_is_right_
     assert {k: v for k, v in a["start"].items() if k != "settings"} == {k: v for k, v in b["start"].items() if k != "settings"} and a["goal"] != b["goal"]
     assert [a["nothing"], b["nothing"]].count(True) == (case.decides == "whether") and all(t["nothing"] == (not t["changes"]) for t in (a, b))
     assert case.decides != "where" or (a["functions"] == b["functions"]) == (kind != "which switch") and [c["value"] for c in a["changes"]] == [c["value"] for c in b["changes"]] and a["changes"][0]["place"] != b["changes"][0]["place"]
+    for t, other in ((a, b), (b, a)):
+        assert ("instead" in t) == (not other["nothing"] and (kind != "file there" or other["look"]["here"] == "it is not there")) and t.get("instead") != t["goal"], t
     for half, own in zip(case.halves, mine):
         known = json.loads((own.folder / "files.json").read_text(encoding="utf-8"))["files"]
         there = {str(f.relative_to(own.folder / "home")): f.stat().st_ino for f in (own.folder / "home").rglob("*") if f.is_file()}
@@ -785,6 +787,7 @@ def test_only_what_was_finished_last_is_taken_back(person, app):
         assert {"drop": stays and not come and len(stays) < len(old), "cancel": not line["changes"], "add": line["changes"] == [*old, *come] and len(come) == 1, "nothing": line["changes"] == old,
                 "switch": len(come) == 1 and len(stays) < len(old), "correct": len(come) == 1 and len(stays) == len(old) - 1}[line["kind"]], line
         assert ("back" in line) == (bool(undo) and app == "settings") and [c["function"] for c in line.get("back", ())] == [old[i]["function"] for i in undo if "back" in line]
+        assert line.get("confirm", []) == [i for i in undo if app == "files" and old[i]["function"].startswith(("view.new-folder", "view.copy"))]
         if line["kind"] == "correct":
             wrong = old[line["off"][0]]
             assert (come[0]["place"] == wrong["place"]) != (come[0]["value"] == wrong["value"] and (come[0]["function"] == wrong["function"] or app == "settings")) or wrong["function"].startswith("formula")
@@ -844,13 +847,19 @@ def test_a_line_has_to_be_understood_as_it_was_meant(person):
         return turns.heard(task, line, old, p.known, old[0]["file"], "stop", Says({"sounds": "clear", "means": "less", "new": []} | got), p)
 
     task, line = find(is_how("drop", "rest"))
-    assert not says(task, line) and not says(task, line, means="all off") and "something is off" in says(task, line, means="goes on") and "something is off" in says(task, line, means="more") and says(task, line, sounds="odd")
+    assert not says(task, line) and not says(task, line, means="all off") and says(task, line, sounds="odd") and says(task, line, sounds="wrong")
     assert says(task, line, new=[{"change": "Bold"}]) == "it asks for something new" and not says(task, line, new=[{"change": "open"}])
     task, line = find(lambda x: x["kind"] == "nothing")
     assert not says(task, line, means="goes on") and says(task, line, means="all off")
     assert not says(task, line | {"how": "aside"}, means="goes on", sounds="odd") and says(task, line | {"how": "yes"}, means="goes on", sounds="odd")
     task, line = find(lambda x: x["kind"] == "add")
     assert "leaves something out" in says(task, line, means="more") and "something else" in says(task, line, means="instead")
+
+
+def test_nobody_speaks_again_of_what_has_been_off_since_before():
+    thrown = lambda name: {"app": "files", "goal": {}, "changes": [{"app": "files", "file": None, "function": "view.move-to-trash", "place": {"kind": "file", "path": f"Documents/{name}", "says": f"the file “{name}” in the folder “Documents”"}, "value": None}]}
+    task = thrown("Lake trip.pdf") | {"gone": [make.notes(thrown("Old plans.pdf"))]}
+    assert "oldplans" in turns.once_more(task, None, "Put the old plans back and check the lake trip") and not turns.once_more(task, None, "put the lake trip back into documents") and not turns.once_more(task, thrown("Old plans.txt"), "put the old plans back") and not turns.once_more(thrown("a.pdf"), None, "the old plans")
 
 
 def test_what_becomes_of_every_single_thing_has_to_be_clear(person):
@@ -882,8 +891,12 @@ def test_what_puts_back_something_that_is_off_is_no_new_wish(person):
     old = [change("view.move-to-trash", "Documents/a.pdf"), change("view.cut", "Documents/b.pdf", "Downloads")]
     heard = lambda what, file, line, new=(): turns.puts_back({"change": what, "file": file}, line, old, list(new), known)
     first, second = {"off": [0]}, {"off": [1]}
+    assert not heard("restore from trash", "Documents/a.pdf", {"off": []})
     assert heard("restore from trash", "Documents/a.pdf", first) and heard("move to trash", "a.pdf", first) and not heard("restore from trash", "Documents/a.pdf", second) and not heard("rename file", "Documents/a.pdf", first)
     assert heard("move to another folder", "Downloads/b.pdf", second) and heard("move to another folder", "Documents/b.pdf", second) and not heard("move to another folder", "Documents/b.pdf", second, [change("view.cut", "Documents/b.pdf", "Pictures")])
+    tab = [{"app": "scalc", "file": "a.xlsx", "function": f, "place": {"at": [{"sheet": "May"}]}} for f in ("RenameTable", "Bold", "ColumnWidth")]
+    again = lambda what, tab_said, value="", new=(): turns.puts_back({"change": make.called(what), "file": "a.xlsx", "tab": tab_said, "value": value}, {"off": [0, 1, 2]}, tab, list(new), known)
+    assert again("RenameTable", "June", "may") and not again("RenameTable", "May", "July") and again("Bold", "May") and not again("Bold", "June") and not again("Italic", "May") and not again("Bold", "May", new=tab[1:]) and not again("ColumnWidth", "May", "2 cm")
     switch = lambda name: {"app": "settings", "function": name}
     assert turns.puts_back({"change": "Sound: Mute"}, first, [switch("Sound: Mute")], [], known) and not turns.puts_back({"change": "Sound: Mute"}, first, [switch("Sound: Mute")], [switch("Sound: Mute")], known)
 
@@ -930,6 +943,8 @@ def test_the_first_words_of_a_line_and_the_word_stop_are_there_or_not():
     back = "Never mind, put the row back"
     assert not unsaid(back, early=True) and unsaid(back, early=True, undo=()) and unsaid(back, early=True, when=(0, False), undo=()) and not unsaid(back, early=True, when=(0, True), undo=()) and unsaid("算了，都改回去", "zh", early=True, when=(0, False), undo=())
     assert unsaid("Wait, don't restore it, rename it instead", early=True) and not unsaid("Don't throw it away, put it back", early=True) and unsaid("算了，别恢复了，改个名字", "zh", early=True)
+    was = lambda said, option: turns.unsaid(said, "en", {"kind": "drop", "how": "back", "off": [0], "undo": [0], "when": {"done": 1, "into": False}, "back": [{"function": "Appearance: Style", "value": option}]}, "", None, None, [], "")
+    assert was("set it back to normal", "Dark") and not was("set it back to normal", "Light") and not was("undo that", "Dark")
     assert unsaid("Forget it, let's start over", early=True) and unsaid("Never mind, just do it all again", early=True) and unsaid("算了，重新来", "zh", early=True) and not unsaid("好，就这样", "zh", "nothing", how="yes")
     assert turns.far_from(12, 18) and not turns.far_from(14, 40) and not turns.far_from(18, 20) and turns.far_from("2 cm", "4 cm") and not turns.far_from("old list", "old list two")
     assert turns.far_from({"type": "bar", "title": "a", "typed": []}, {"type": "line", "title": "a", "typed": ["x"]}) and not turns.far_from({"type": "bar", "title": "a"}, {"type": "line", "title": "b"})
@@ -1004,6 +1019,7 @@ def test_what_comes_next_in_the_file_manager_is_about_what_the_first_change_has_
     assert thrown["trash Documents/b.pdf"] == {"as": "Documents/b.pdf"} and thrown["files Documents/a.pdf"] is None and thrown["files Documents/all.zip"]["zip"]
     opened = home.after_all(known, two("view.extract-here", file("Documents/c.zip", "zip file"), None, "view.move-to-trash"))
     assert opened["files Documents/c/x.txt"] == {"in": ["Documents/c.zip", "x.txt"]} and opened["trash Documents/c.zip"] == {"as": "Documents/c.zip"} and opened["files Documents/c.zip"] is None
+    assert home.after_all(known, [{"function": "view.move-to-trash", "place": file("Documents/c.zip"), "value": None}, {"function": "view.extract-here", "place": file("Documents/c.zip", "zip file"), "value": None}]) is None
     assert home.further(renamed) == 5 and home.further(packed) == 5
 
     task = {"app": "files", "functions": [c["function"] for c in renamed], "changes": renamed, "goal": {}}

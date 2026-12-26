@@ -200,6 +200,8 @@ def after_all(known: Row, changes: list[Row]) -> Row | None:
     """The goal of several changes, one after the other, or None if one of them needs what an earlier one has changed inside a folder."""
     goal: Row = {}
     for c in changes:
+        if BY_ID[c["function"]].what == "zip file" and c["place"]["path"] not in known["files"]:
+            return None
         now = outcome(known, BY_ID[c["function"]], c["place"], c["value"])
         was = lambda p: goal.get(f"files {p}") or {"as": p}
         for name, there in [*now.items()]:

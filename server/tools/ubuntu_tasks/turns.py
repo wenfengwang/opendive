@@ -31,7 +31,7 @@ from .contents import LANGUAGES
 from .desk import Office, Window
 from .formulas import OVER
 from .functions import APPS, chinese, does, hundredths
-from .make import FUNCTIONS, NEW_COLUMN, RESULTS, SAY, SOUNDS, STAYS, SWITCHED, TRIES, Bad, Picker, Row, about, answers, ask, called, computer, distance, is_kept, made_clear, misread, notes, overlap, slip, swapped, together, units, unnamed, unspoken
+from .make import FUNCTIONS, NEW_COLUMN, RESULTS, SAY, SOUNDS, STAYS, SWITCHED, TRIES, Bad, Picker, Row, about, answers, ask, called, computer, distance, is_kept, made_clear, misread, notes, overlap, pointless, slip, swapped, together, units, unnamed, unspoken
 
 TURN = SAY["turn"]
 KINDS = {"switch": 0.3, "correct": 0.3, "drop": 0.2, "cancel": 0.1, "add": 0.1}
@@ -59,6 +59,7 @@ HALT = {"en": r"\W*(\w+\W+){0,1}(stop|no|wait|hold on|never mind|sorry|cancel|fo
 AGAIN = {"en": r"\b(start(ing)? (it )?(all )?(over|again)|from scratch|redo|(do|doing|try|run)\b.{0,20}\bagain)\b", "zh": r"重来|重新(开始|来|做)|重做|从头|再[来做]一[遍次]"}
 BACK = {"en": r"\b(undo|revert|restore|(put|change|take|switch)\b.{0,40}\bback)\b", "zh": r"撤|恢复|还原|[改退变]回"}
 KEEP = {"en": r"\b(don't|do not|no need to|never)\b[^.,;]{0,12}\b(restore|undo|revert|(bring|put)\b.{0,24}\bback)\b", "zh": r"(别|不要|不用|无需|不必)[^，。；]{0,4}(恢复|撤|还原|[改放]回)"}
+USUAL = {"en": r"\b(normal|default|usual|standard)\b", "zh": "正常|默认|平常|标准"}
 LONGEST = {"en": 34, "zh": 60}
 # Whoever wants something else instead has more to say.
 MORE = 1.3
@@ -69,6 +70,8 @@ INSTEAD = (*TAKEN_BACK, "view.compress", "view.compress folder", "view.compress 
 BACK_WITH = {"view.move-to-trash": "view.restore-from-trash", "view.copy": "view.move-to-trash", "view.new-folder": "view.move-to-trash", "view.compress": "view.move-to-trash"}
 MEANS = {"nothing": "goes on", "more": "more", "detail": "other detail", "less": "less", "instead": "instead", "off": "all off"}
 LISTS, ORDERS = 10, 4
+# Longer than any answer about a line, and soon at an end where a model writes on and on.
+HEARD = 500
 # Numbers that sound almost the same.
 TEENS = {(n + 10, 10 * n) for n in range(3, 10)}
 
@@ -124,7 +127,7 @@ class Turner:
         if any(c["file"] == path and not still(c) for c in keep):
             raise Bad("what it is about may have moved")
         fits = lambda p: p["kind"] != "corrected cell" and (same is None or (p["kind"], p["at"][0]) == (same["kind"], same["at"][0])) and all(c["file"] != path or not overlap(file, c["place"], p) for c in keep)
-        only = lambda f: (last or f.looks or f.id in STAYS or f.id.startswith("formula")) and (same is None or f.id != instead["function"]) and not (f.id in SORTS and any(c["function"] in SORTS for c in old))
+        only = lambda f: (last or f.looks or f.id in STAYS or f.id.startswith("formula")) and (same is None or f.id not in (instead["function"], "Delete")) and not (f.id in SORTS and any(c["function"] in SORTS for c in old))
         return self.picker.change(path, False, fits=fits, only=only) | {"app": app, "file": path}
 
     def corrected(self, c: Row, others: list[Row]) -> Row:
@@ -242,7 +245,12 @@ class Turner:
 
 
 class Moves(Turner):
-    """The same for the file manager."""
+    """The same for the file manager. `confirm` says what of it asks whether something may go for good when it is taken back."""
+
+    def turn(self, *how: Any) -> Row:
+        line = super().turn(*how)
+        asks = [i for i in line["undo"] if self.old[i]["function"].startswith(("view.new-folder", "view.copy"))]
+        return line | ({"confirm": asks} if asks else {})
 
     def lasting(self, c: Row) -> bool:
         return c["function"] not in TAKEN_BACK
@@ -402,7 +410,7 @@ def heard(task: Row, line: Row, old: list[Row], known: Row, front: str | None, s
     # What is off has fields of its own, because otherwise it is listed among what is new.
     form = record(sounds=SOUNDS, means={"enum": [*MEANS.values()]}, numbers=listed({"enum": [*range(1, len(numbered) + 1)]}, 0, len(numbered)), finished={"enum": ["undone", "kept", "unsaid"]}, new=listed(one, 0, 4))
     prompt = TURN["read"].format(changes=listing, where=where, contents=computer(known, whole), request=task["request"], things="\n".join(numbered), far=far(task, line, numbered), line=said)
-    got = ask(reader, SAY["reader"], prompt, form, 0.0, 0)
+    got = ask(reader, SAY["reader"], prompt, form, 0.0, 0, HEARD)
     means = next(k for k, v in MEANS.items() if v == got["means"])
     if got["sounds"] in ("odd", "wrong") and line["how"] not in ("aside", "remark"):
         return {"odd": "some words in it do not fit together", "wrong": "something that it says about a thing is not so"}[got["sounds"]]
@@ -418,10 +426,18 @@ def heard(task: Row, line: Row, old: list[Row], known: Row, front: str | None, s
 def puts_back(a: Row, line: Row, old: list[Row], new: list[Row], known: Row) -> bool:
     """Whether an answer only names what becomes of something that is off, as if that were a wish of its own."""
     off = [old[i] for i in line["off"]]
+    if not off:
+        return False
     if any(c["app"] in SWITCHED for c in off):
         return a["change"] in {c["function"] for c in off} - {c["function"] for c in new}
     if any(c["app"] != "files" for c in off):
-        return False
+
+        def back(c: Row) -> bool:
+            # A tab gets its old name again, and a place is without what was given to it.
+            tab = c["place"]["at"][0].get("sheet", "")
+            return norm(a["value"]) == norm(tab) if c["function"] == "RenameTable" else a["tab"] == tab and FUNCTIONS[c["app"], c["function"]].value is None
+
+        return any(a["change"] == called(c["function"]) and a["file"] == c["file"] and back(c) for c in off) and a["change"] not in {called(c["function"]) for c in new}
     paths, path = files.touched(known, old), a["file"].strip("/ ")
     names = lambda some: {x for p in some for x in (p, PurePosixPath(p).name, PurePosixPath(p).stem)}
     ways = {i: old[i]["function"].split()[0] for i in line["off"]}
@@ -442,7 +458,7 @@ def becomes(task: Row, line: Row, old: list[Row], known: Row, front: str | None,
         return {"back"} if u[0] in line["undo"] and line["kind"] != "correct" else {"back", "off"}
 
     for model in models:
-        got = ask(model, SAY["reader"], prompt, form, 0.0, 1)
+        got = ask(model, SAY["reader"], prompt, form, 0.0, 1, HEARD)
         for n, u in enumerate(some, 1):
             if got[f"thing_{n}"] not in right(u) | ({"other"} if u[0] in line["off"] and line["kind"] in ("correct", "switch") else set()):
                 return f"it is not clear what becomes of this: {listing[n - 1].removeprefix('- ')} (understood: {got[f'thing_{n}']})"
@@ -465,6 +481,8 @@ def say(task: Row, line: Row, picker: Picker, writer: Model, reader: Model, word
     new, now = come(old, line), min(line["when"]["done"], len(old) - 1)
     front = old[now]["file"]
     part = part_of(task, line, new, front) if new else None
+    if part and (why := pointless(part, known, reader, writer)):
+        raise Bad(f"nobody would want it: {why}")
     contents = computer(known, part_of(task, line, [*old, *new], front))
     listing = notes(task).split("\n")
     of = lambda some: "\n".join(x for x, u in zip(listing, units(task)) if u[0] in some)
@@ -488,7 +506,7 @@ def say(task: Row, line: Row, picker: Picker, writer: Model, reader: Model, word
         said = ask(writer, TURN["write"].format(language=LANGUAGES[lang]), prompt, record(request=text(300, 1)), 0.9, rng.randrange(1 << 30))["request"]
         said = re.sub("[“”\"]", "", said).strip()
         # A model that has something to mend often forgets with which words it had to begin.
-        if why := unsaid(said, lang, line, first if n < 2 else "", bool(first) if first or n < 3 else None, stop, typed, task["request"]) or next((w for c in new if (w := misplaced(c["place"], said, kind))), "") or (read_out(said, [*old, *new]) and "it reads out the notes, and nobody speaks like that") or unspoken(known, contents, [w for w in (first, *map(str, typed)) if w], said) or (part and (unnamed(part, known, said) or slip(part | {"what": "a line"}, known, said) if kind != "correct" else "")) or heard(task, line, old, known, front, said, reader, picker) or (becomes(task, line, old, known, front, said, reader, writer) if kind != "nothing" else ""):
+        if why := unsaid(said, lang, line, first if n < 2 else "", bool(first) if first or n < 3 else None, stop, typed, task["request"]) or next((w for c in new if (w := misplaced(c["place"], said, kind))), "") or once_more(task, part, said) or (read_out(said, [*old, *new]) and "it reads out the notes, and nobody speaks like that") or unspoken(known, contents, [w for w in (first, *map(str, typed)) if w], said) or (part and (unnamed(part, known, said) or slip(part | {"what": "a line"}, known, said) if kind != "correct" else "")) or heard(task, line, old, known, front, said, reader, picker) or (becomes(task, line, old, known, front, said, reader, writer) if kind != "nothing" else ""):
             problems.append(why)
             seen.append(f"{said} -> {why}")
             continue
@@ -507,6 +525,14 @@ def read_out(said: str, changes: list[Row]) -> bool:
         if any("§" not in told[n : n + 6] and f" {' '.join(told[n : n + 6])} " in here for n in range(len(told) - 5)):
             return True
     return False
+
+
+def once_more(task: Row, part: Row | None, said: str) -> str:
+    """Why nobody would say it who has let go of something before, or nothing."""
+    names = lambda some: {norm(re.sub(r"\.\w{2,4}$", "", w)) for x in some for w in re.findall("“([^”]+)”", x)}
+    here = "\n".join(names([notes(task), *([notes(part)] if part else [])]))
+    off = next((w for w in sorted(names(task.get("gone", ()))) if len(w) > (1 if chinese(w) else 3) and w not in here and w in norm(said)), "")
+    return f"it speaks once more of what has been off since before (“{off}”)" if off else ""
 
 
 def shares(said: str, request: str) -> bool:
@@ -531,6 +557,8 @@ def unsaid(said: str, lang: str, line: Row, first: str, early: bool | None, stop
         return "it speaks of something that has to be taken back, and nothing has"
     if line["undo"] and re.search(KEEP[lang], said, re.IGNORECASE):
         return "it says that something is not to be put back"
+    if any(c["value"] != switches.BY_ID["settings", c["function"]].default for c in line.get("back", ())) and re.search(USUAL[lang], said, re.IGNORECASE):
+        return "what it was before is not what it is for most people"
     if size > LONGEST[lang] * (MORE if kind == "switch" else 1):
         return "far too long for somebody who breaks in"
     if first and not norm(said).startswith(norm(first)[:2] if lang == "zh" else norm(first.split()[0])):

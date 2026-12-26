@@ -170,9 +170,9 @@ class Started:
         inside(desktop, "prepare", **{k: start[k] for k in ("trash", "settings", "preferences", "bookmarks", "web") if k in start})
         self.also = {"settings": {"settings": True}, "browser": {"preferences": [*UNTOUCHED]}, "browsing": {"preferences": [*UNTOUCHED], "web": True}}.get(row["app"], {})
         self.begun = inside(desktop, "look", copy=[], **self.also)
-        goal = row["goal"]
-        self.words = goal.get("typed", [])
-        self.ways: list[Row] = [reduce(or_, some) for some in product(*(self._wanted(part) for part in goal.get("parts", [goal])))]
+        goals = [row["goal"], *([row["instead"]] if "instead" in row else [])]
+        self.words = [t for goal in goals for t in goal.get("typed", [])]
+        self.ways, *self.instead = [self._ways(goal) for goal in goals]
         if "folder" in start:
             place = start["folder"] if ":" in start["folder"] else f"/home/user/{start.get('chosen') or start['folder']}".rstrip("/")
             inside(desktop, "launch", command=["nautilus", *(["--select"] if start.get("chosen") else []), place])
@@ -192,6 +192,9 @@ class Started:
             desktop.act({"type": "computer.hotkey", "keys": keys})
             calm(desktop)
         inside(desktop, "launch", command=["python3", "-I", "-c", CODE, "watch", json.dumps({"settings": row["app"] == "settings", "web": row["app"] == "browsing"})])
+
+    def _ways(self, goal: Row) -> list[Row]:
+        return [reduce(or_, some) for some in product(*(self._wanted(part) for part in goal.get("parts", [goal])))]
 
     def _wanted(self, goal: Row) -> list[Row]:
         """What is different afterwards, for every way to do it."""
@@ -275,7 +278,7 @@ class Started:
         return out | {kind: [self.begun[kind], now[kind]] for kind in ("bookmarks", "starred") if self.begun[kind] != now[kind]}
 
     def look(self) -> Row:
-        """What is different from the start, what of it nobody asked for, and what is still missing. `done` is whether everything is right."""
+        """What is different from the start, what of it nobody asked for, and what is still missing. `done` is whether everything is right, and `instead` whether it is what `instead` in the row says."""
         now = inside(self.desktop, "look", **self.also, copy=[str(p.relative_to(self.home)) for p in self.home.rglob("*") if p.suffix[1:] in OFFICE])
         changed: Row = {}
         for file, copy in now["copies"].items():
@@ -285,6 +288,10 @@ class Started:
         # Of the settings that belong to one choice, some may have been right from the start.
         there = {f"setting {k}": UNTOUCHED.get(k) if v is None else v for k, v in now.get("settings", {}).items()} | {k: then for k, (_, then) in changed.items()}
         # Where something only was on the way, there is nothing at the start and nothing in the end.
-        there |= {k: None for way in self.ways for k, v in way.items() if v is None and k not in there and (kind := k.partition(" ")[0]) in ("files", "trash") and k.partition(" ")[2] not in heard(now[kind], self.words)}
-        best = min(({"missing": [k for k, v in way.items() if k not in there or not same(k, there[k], v)], "unasked": [k for k in changed if k not in way]} for way in self.ways), key=lambda r: (len(r["unasked"]), len(r["missing"])))
-        return {"done": not best["missing"] and not best["unasked"], "changed": changed} | best
+        there |= {k: None for ways in (self.ways, *self.instead) for way in ways for k, v in way.items() if v is None and k not in there and (kind := k.partition(" ")[0]) in ("files", "trash") and k.partition(" ")[2] not in heard(now[kind], self.words)}
+
+        def nearest(ways: list[Row]) -> Row:
+            best = min(({"missing": [k for k, v in way.items() if k not in there or not same(k, there[k], v)], "unasked": [k for k in changed if k not in way]} for way in ways), key=lambda r: (len(r["unasked"]), len(r["missing"])))
+            return {"done": not best["missing"] and not best["unasked"], "changed": changed} | best
+
+        return nearest(self.ways) | {"instead": nearest(ways)["done"] for ways in self.instead}
