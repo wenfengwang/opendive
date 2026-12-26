@@ -44,6 +44,17 @@ ELSEWHERE = """state => {
 }"""
 
 
+HARMLESS = """(others, box, wanted, steps, plan) => {
+    const state = RT.get(), end = Plan.walk(app, state, plan), out = [];
+    for (const step of end ? others : []) {
+        const what = Hand.visible(step) && Hand.next(step, pieces);
+        if (what && what.last && !Hand.close(what.grid, box) && Plan.harmless(app, state, step, wanted, steps, end)) out.push(what);
+        if (out.length === 3) break;
+    }
+    return out;
+}"""
+
+
 def group(inputs: int) -> int:
     return next((i for i, (most, _) in enumerate(LENGTHS) if inputs <= most), len(LENGTHS) - 1)
 
@@ -150,21 +161,29 @@ class Player:
     def way(self, wanted: dict, steps: list) -> list[dict] | None:
         return self.call("(wanted, steps) => Plan.reach(app, RT.get(), wanted, steps)", wanted, steps)
 
-    def stray(self, slip: str, right: dict, plan: list[dict], wanted: dict, shown: str) -> tuple[dict, str] | None:
-        """Does something that does not help, far from the right place: it opens or selects another thing ("astray") or does nothing ("idle"). Things like the right one are tried first in half of the cases."""
+    def vague(self, wanted: dict, plan: list[dict]) -> bool:
+        """Whether the way opens one of several things that the request does not name."""
+        return bool(self.call("(wanted, plan) => Plan.arbitrary(app, RT.get(), wanted, plan)", wanted, plan))
+
+    def unseen(self, start: dict, made: dict) -> bool:
+        return self.call("(start, views) => Plan.unseen(app, start, RT.get(), views)", start, made["views"])
+
+    def stray(self, slip: str, right: dict, plan: list[dict], wanted: dict, steps: list, shown: str) -> tuple[dict, str] | None:
+        """Does something that does not help, far from the right place: it opens or selects another thing ("astray") or does nothing ("idle"). Things like the right one are tried first in half of the cases.
+        It can always be taken back at once, and nothing of it is left in the end."""
         saved, box = self.js("RT.get()"), right.get("box", [-999] * 4)
         if slip == "idle":
             options = self.call("(box, seed) => Hand.idle(box, seed)", box, self.rng.randrange(1000))
         else:
             planned, verb = {(step["op"], step.get("call")) for step in plan}, plan[0].get("call", "").split("(")[0]
-            steps = [step for _, step in self.call(ELSEWHERE, saved) if (step["op"], step["call"]) not in planned]
-            self.rng.shuffle(steps)
+            others = [step for _, step in self.call(ELSEWHERE, saved) if (step["op"], step["call"]) not in planned]
+            self.rng.shuffle(others)
             alike, seen = self.rng.random() < 0.5, Counter()
-            for step in steps:
+            for step in others:
                 name = step["call"].split("(")[0]
                 step["rank"] = (not (alike and name == verb), seen[name])
                 seen[name] += 1
-            options = self.call("(steps, box) => steps.map(step => Hand.visible(step) && Hand.next(step, pieces)).filter(what => what && what.last && !Hand.close(what.grid, box))", sorted(steps, key=lambda step: step["rank"])[:STRAYS], box)
+            options = self.call(HARMLESS, sorted(others, key=lambda step: step["rank"])[:STRAYS], box, wanted, steps, plan)
         for what in options:
             self.act(what)
             now, picture = self.js("RT.get()"), self.picture()
@@ -176,6 +195,7 @@ class Player:
     def play(self, wanted: dict, steps: list, plan: list[dict], slip: str | None) -> dict:
         """The way from the screen that is open to what is wanted, with a picture after every input. When something else happens, it is planned anew."""
         shots, log, plans, pointed = [self.picture()], [], 1, False
+        end, foreign = self.call("plan => Plan.walk(app, RT.get(), plan)", plan), self.covered()
         wrong_at = 0 if self.rng.random() < AT_FIRST else self.rng.randrange(1, max(2, len(plan)))
         while not self.call("wanted => Plan.met(RT.get(), wanted)", wanted):
             if len(log) >= MOST_INPUTS:
@@ -193,22 +213,36 @@ class Player:
             pointed = pointed or what["kind"] in ("click", "drag", "move")
             line = {key: value for key, value in what.items() if key not in ("at", "start", "last", "over")}
             if slip and len(log) >= wrong_at:
-                wrong, slip = self.stray(slip, what, plan, wanted, shots[-1]), None
+                wrong, slip = self.stray(slip, what, plan, wanted, steps, shots[-1]), None
                 if wrong:
                     log.append({key: value for key, value in wrong[0].items() if key not in ("at", "start", "last", "over")} | {"slip": "astray" if wrong[1] != shots[-1] else "idle"})
                     shots.append(wrong[1])
-                    pointed, plan = True, None
+                    pointed, plan, foreign = True, None, self.covered()
                     continue
-            waiting, saved = self.busy() if what["kind"] in ("click", "press") and self.rng.random() < BUSY else [], self.js("RT.get().data")
+            if plan[0]["op"] == "select" and what.get("last") and log and log[-1].get("label") == what.get("label"):
+                return {"problem": "it is chosen already", "log": log}
+            waiting, saved = self.busy() if what["kind"] in ("click", "press") and self.rng.random() < BUSY else [], self.js("RT.get()")
+            leaves = not foreign or self.call("what => Hand.leaves(what)", what)
             self.act(what)
             if errors := self.js("RT.errors"):
                 return {"problem": f"error: {errors[0]}", "log": log}
             shots.append(self.picture())
-            log.append(line | ({"busy": waiting} if waiting and shots[-1] != shots[-2] else {}) | ({"saved": True} if self.js("RT.get().data") != saved else {}))
+            now = self.js("RT.get()")
+            log.append(line | ({"busy": waiting} if waiting and shots[-1] != shots[-2] else {}) | ({"saved": True} if now["data"] != saved["data"] else {}))
+            if foreign and not self.covered():
+                if not leaves and now["data"] == saved["data"] and not self.call("(was, now, wanted) => Plan.nearer(was, now, wanted)", saved, now, wanted):
+                    return {"problem": "it uses something open that has nothing to do with the request", "log": log}
+                foreign = False
             if what.get("last"):
                 plan = plan[1:]
+        left = self.call("end => end && Object.keys(Plan.differences(end.ui, RT.get().ui)).filter(path => !/(^|[.])([xy]|drag\\w*|hover\\w*|toast\\w*)$/i.test(path))", end)
+        if left is None or left:
+            return {"problem": f"it leaves something behind: {left and left[0]}", "log": log}
         return {"log": log, "shots": shots, "plans": plans}
 
+    def covered(self) -> bool:
+        """Whether a question, a dialog or a menu is open."""
+        return self.js("!!RT.html(app, RT.get()).match(/\\sdata-(?:popup|modal)\\b/)")
 
     def met(self, state: dict, made: dict) -> bool:
         """Whether a part of what is asked for is there already."""
@@ -236,10 +270,10 @@ class Player:
                 start, way, before = self.wander(first, self.rng.choice((1, 1, 2, 3)))
             plan = None if self.met(start, made) else self.way(made["wanted"], made["steps"])
             kind = self.sort(plan, made) if plan else None
-            if kind not in SELDOM - seen:
+            if kind not in SELDOM - seen or self.vague(made["wanted"], plan):
                 continue
             run = self.play(made["wanted"], made["steps"], plan, self.slip(VERSION_SLIPS))
-            if "problem" in run:
+            if "problem" in run or self.unseen(start, made):
                 continue
             final = self.js("RT.get()")
             _, _, after = self.wander(final, self.rng.choice((0, 0, 1, 2)))
@@ -324,6 +358,10 @@ def main() -> None:
                 bin.write(json.dumps({"goals": [[c["goal"], c["p"]] for c in picked], "way": way, "steps": made["steps"]}, ensure_ascii=False) + "\n")
                 used.update({case["goal"]: 0.3 for case in picked})
                 continue
+            if player.vague(made["wanted"], plan):
+                lost["the request does not say which one to open"] += 1
+                used.update({case["goal"]: 0.3 for case in picked})
+                continue
             length = player.call("plan => plan.reduce((sum, c) => sum + Plan.inputs(c), 0)", plan)
             if left[group(length)] <= 0:
                 lost["enough of this length"] += 1
@@ -335,6 +373,9 @@ def main() -> None:
             if "problem" in run:
                 failure(run["problem"].split(":")[0], picked)
                 bin.write(json.dumps({"goals": [[c["goal"], c["p"]] for c in picked], "way": way} | run, ensure_ascii=False) + "\n")
+                continue
+            if player.unseen(start, made):
+                failure("nothing can be seen of it", picked)
                 continue
             final = player.js("RT.get()")
             no = refused(player, goals, picked, cases, made["wanted"])

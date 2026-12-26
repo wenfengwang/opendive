@@ -208,7 +208,7 @@ const RT = (() => {
       if (el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1) continue;
       const style = getComputedStyle(el);
       if (!/auto|scroll/.test(style.overflowY + style.overflowX) || el.clientHeight === 0) continue;
-      let key = el === root ? 'page' : el.dataset.scroll || `${el.tagName}.${el.className}|${el.textContent.trim().slice(0, 40)}`;
+      let key = el === root ? 'page' : el.dataset.scroll || `${el.tagName}.${[...el.classList].filter(name => name !== 'hover').join(' ')}|${el.textContent.trim().slice(0, 40)}`;
       seen[key] = (seen[key] || 0) + 1;
       if (seen[key] > 1) key += `#${seen[key]}`;
       out.push([key, el]);

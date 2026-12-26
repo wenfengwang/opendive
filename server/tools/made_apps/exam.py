@@ -37,7 +37,7 @@ def tasks(root: Path, only: set[str] | None) -> list[Row]:
                     found.append({
                         "id": title, "use": "exam", "app": app.name[:5], "page": app.name, "lang": said[task["id"]]["lang"], "app language": row["design"]["language"], "request": said[task["id"]]["request"], "steps": task["inputs"],
                         "length": length(task["inputs"]), "first": kind if kind in FIRST else "other", "look": task["look"], "goals": [goal for goal, _ in task["goals"]], "asked": task["asked"], "screen": row["design"]["screen"],
-                        "start": task["start"], "wanted": task["wanted"], "way": [action_to_json(action(line)) for line in task["log"]],
+                        "start": task["start"], "wanted": task["wanted"], "way": [action_to_json(action(line)) for line in task["log"] if line.get("slip") in (None, "astray")],
                     })
     return found
 

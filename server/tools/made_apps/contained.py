@@ -10,7 +10,8 @@ from desktops.desktop import IMAGES, image
 
 HERE = Path(__file__).parent
 IMAGE = image(IMAGES / "made-apps")
-LIMITS = ("--network=none", "--cap-drop=all", "--security-opt=no-new-privileges", "--read-only", "--userns=keep-id", "--pids-limit=2048", "--memory=6g", "--shm-size=1g", "--log-driver=none")
+LIMITS = ("--network=none", "--cap-drop=all", "--security-opt=no-new-privileges", "--read-only", "--userns=keep-id", "--pids-limit=2048", "--memory=6g", "--shm-size=1g", "--log-driver=none",
+          "--tmpfs=/etc/chromium/policies/managed:ro,size=1m,notmpcopyup")  # the policy of the image is for exams: it forbids to drive the browser from outside
 TRIES, PAUSE = 30, 10
 APART = 2.0
 

@@ -4,7 +4,10 @@ const Plan = (() => {
   const OPS = { click: ['click'], dblclick: ['dblclick'], rightclick: ['rightclick'], type: ['type'], select: ['select'], slide: ['range', 'slide'], drag: ['drop'], key: ['key'] };
   const KEYS = /^(ctrl\+)?(alt\+)?(shift\+)?(enter|tab|escape|space|backspace|delete|home|end|pageup|pagedown|up|down|left|right|f\d+|[a-z0-9`\-=[\]\\;',./])$/;
   const SAID = /^(?:[\p{L}\p{M} .,'’&!?，。、！？-]+|\d+(?:[.,]\d+)?|\d{1,2}:\d{2}|\d{4}([-/])\d{1,2}\1\d{1,2})$/u;
-  const AGREE = 'rtAnswer(true)', ANSWERS = { ok: AGREE, yes: AGREE, cancel: 'rtAnswer(false)', no: 'rtAnswer(false)' };
+  const NUMBERS = /\b(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|million|dot|underscore|dash|hyphen|slash)\b/gi;
+  // Whether a text is written down as it is spoken: "ann at example dot com", "ten by ten", "Warehouse Three", "沪B-九九九九".
+  const spelled = text => (text.match(NUMBERS)?.length ?? 0) * 3 >= text.split(/\s+/).length || /\bdot\s+(?:com|net|org)\b|[零一二三四五六七八九十百千]{2,}|艾特|下划线|点\s*(?:com|cn)/i.test(text);
+  const AGREE = 'rtAnswer(true)', REFUSE = 'rtAnswer(false)', ANSWERS = { ok: AGREE, yes: AGREE, cancel: REFUSE, no: REFUSE };
   const OVER = '[data-modal], [data-popup]', PATIENCE = 25_000;
   const copy = text => JSON.stringify(text);
 
@@ -122,24 +125,35 @@ const Plan = (() => {
   const again = c => (c.op === 'key' ? ['key', c.keys] : c.op === 'drop' ? ['drag', c.value, c.call] : c.op === 'range' || c.op === 'slide' ? ['slide', c.call, c.value] : c.op.endsWith('click') ? [c.op, c.call] : [c.op, c.call, c.value]);
   const inputs = c => (c.op === 'type' ? 2 : c.op === 'select' ? 2 : 1);
 
-  const LEAVE = /close|dismiss|cancel|later|skip|not now|got it|\bok\b|\bno\b|^[×✕✖x]$|关闭|取消|稍后|以后|知道|跳过|忽略|确定|暂不/i;
-  const leaves = c => LEAVE.test(`${c.el.textContent.trim()} ${c.el.title}`) || LEAVE.test(verb(c.call));
-  const first = options => [...options.filter(leaves), ...options.filter(c => !leaves(c))];
+  // What is open from the beginning, or was opened by mistake, is left without a yes to anything. Only what has a single button may be read and put away with it.
+  const LEAVE = /close|dismiss|cancel|later|skip|not now|got it|\bno\b|^[×✕✖x]$|关闭|取消|稍后|以后|知道|跳过|忽略|暂不/i;
+  const RISKY = /\b(?:ok|okay|yes|confirm|accept|agree|allow|save|delete|remove|clear|reset|send|submit|apply|update|install|restart|export|print|continue|proceed|finish|done|pay|publish|share)\b|确定|确认|接受|同意|允许|保存|删除|移除|清空|重置|发送|提交|应用|更新|安装|重启|导出|打印|继续|完成|支付|发布|分享/i;
+  const READ = /^(?:ok|okay|got it|understood|close|dismiss|确定|好的?|我?知道了|关闭|[×✕✖x])$/i;
+  const wordsOf = c => `${c.el.textContent.trim()} ${c.el.title}`.trim();
+  const leaves = c => !RISKY.test(wordsOf(c)) && LEAVE.test(/\p{L}/u.test(wordsOf(c)) ? wordsOf(c) : verb(c.call));
+  const told = (el, box) => READ.test(el.textContent.trim()) && box.matches('[data-modal]') && box.querySelectorAll('[data-onclick]').length === 1;
+  const ESCAPE = { op: 'key', keys: 'escape', call: 'dismiss()' };
+  const wants = (steps, state) => !!state.ui.rtAsk && steps.some(step => usual(String(read(step).call)) === usual(state.ui.rtAsk.call));
 
   const NEEDLESS = /^(?:act\.)?(?:ok|yes|cancel|dismiss|close|hide|escape)\w*(?:\([^()]*\))?$/i;
   let patience = 0;
   function follow(app, state, steps, from = 0, to = aim()) {
-    let skipped;
+    let skipped, ours = wants(steps, state);
     const way = [], states = [state], go = c => {
       const before = copy([state.data, state.ui]);
       state = take(app, state, c);
       if (['type', 'key'].includes(c.op) || copy([state.data, state.ui]) !== before) { way.push(plain(c)); states.push(state); }
     };
-    const agree = () => { const page = draw(app, state), el = page.querySelector('.rt-box button:last-child'); if (el) go({ op: 'click', call: AGREE, el }); return !!el; };
+    const answer = () => {
+      const buttons = draw(app, state).querySelectorAll('.rt-box button');
+      if (buttons.length) go(ours || buttons.length === 1 ? { op: 'click', call: AGREE, el: buttons[buttons.length - 1] } : { op: 'click', call: REFUSE, el: buttons[0] });
+      return buttons.length > 0;
+    };
     const uncover = () => {
-      const page = draw(app, state), over = page.querySelectorAll(OVER);
-      const ways = over.length ? [...first(controls(page).filter(c => c.op === 'click' && over[over.length - 1].contains(c.el))), { op: 'key', keys: 'escape', call: 'dismiss()' }] : [], count = over.length;
-      for (const c of ways) {
+      const page = draw(app, state), over = page.querySelectorAll(OVER), count = over.length, top = over[count - 1];
+      if (!top) return false;
+      const ways = controls(page).filter(c => c.op === 'click' && top.contains(c.el) && (leaves(c) || told(c.el, top)));
+      for (const c of top.matches('[data-popup]') ? [ESCAPE, ...ways] : [...ways, ESCAPE]) {
         let then;
         try { then = take(app, state, c); } catch { continue; }
         if (copy(then.data) === copy(state.data) && draw(app, then).querySelectorAll(OVER).length < count) { go(c); return true; }
@@ -160,15 +174,16 @@ const Plan = (() => {
     };
     for (let i = from; i < steps.length; i++) {
       let c = seek(steps[i]);
-      while (!c && (agree() || uncover())) c = seek(steps[i]);
+      while (!c && (answer() || uncover())) c = seek(steps[i]);
       if (!c && NEEDLESS.test(steps[i][1])) continue;
       if (!c && patience && bridge(steps[i])) c = seek(steps[i]);
       if (!c && patience && i + 1 < steps.length && (seek(steps[i + 1]) || bridge(steps[i + 1]))) { skipped ??= i; continue; }
       if (!c) return { way, state, states, missing: i };
       to.used.add(c.call);
       go(c);
+      ours = true;
     }
-    while (state.ui.rtAsk && agree());
+    while (state.ui.rtAsk && answer());
     return { way, state, states, skipped };
   }
 
@@ -191,12 +206,12 @@ const Plan = (() => {
 
   function shortest(app, start, wanted, steps, depth = 2, budget = 1500) {
     const seen = new Set([copy([start.data, start.ui])]), begun = performance.now();
-    let level = [{ state: start, way: [] }], best = null;
+    let level = [{ state: start, way: [], foreign: true }], best = null;
     if (met(start, wanted)) return [];
     const cost = way => way.reduce((sum, c) => sum + inputs(c), 0);
     for (let d = 0; d <= depth && !best; d++) {
       const next = [];
-      for (const { state, way } of level) {
+      for (const { state, way, foreign } of level) {
         if (performance.now() - begun > budget) return best;
         for (let from = steps.length - 1; from >= 0; from--) {
           let done;
@@ -210,10 +225,8 @@ const Plan = (() => {
         let page;
         try { page = draw(app, state); } catch { continue; }
         const options = controls(page).filter(c => ['click', 'dblclick', 'rightclick'].includes(c.op) || c.op === 'type' && c.el.getAttribute('value'));
-        const escape = { op: 'key', keys: 'escape', call: 'dismiss()' };
-        const over = page.querySelector('[data-modal]');
-        if (page.querySelector('[data-popup]')) options.unshift(escape); else if (over) options.push(escape);
-        for (const c of over ? first(options.filter(c => c.el)).concat(options.filter(c => !c.el)) : options) {
+        const over = page.querySelector(OVER), menu = page.querySelector('[data-popup]'), usable = options.filter(c => !RISKY.test(wordsOf(c)) && !(foreign && over && c.el.closest(OVER) && !leaves(c)));
+        for (const c of menu ? [ESCAPE, ...usable] : over ? [...usable.filter(leaves), ...usable.filter(c => !leaves(c)), ESCAPE] : usable) {
           let then;
           const step = c.op === 'type' ? { ...c, value: '' } : c;
           try { then = take(app, state, step); } catch { continue; }
@@ -221,7 +234,7 @@ const Plan = (() => {
           const id = copy([then.data, then.ui]);
           if (seen.has(id)) continue;
           seen.add(id);
-          next.push({ state: then, way: [...way, plain(step)] });
+          next.push({ state: then, way: [...way, plain(step)], foreign: foreign && !!over });
         }
       }
       level = next;
@@ -232,6 +245,32 @@ const Plan = (() => {
   function reach(app, start, wanted, steps) {
     const way = shortest(app, start, wanted, steps);
     return way && trim(app, start, wanted, way);
+  }
+
+  // A step that opens one of several things of the same kind, though any other would do as well. Nobody can know from the request which one is meant.
+  function arbitrary(app, state, wanted, way) {
+    for (const [i, step] of way.entries()) {
+      const others = step.op.endsWith('click') && literals(step.call).length ? controls(draw(app, state)).filter(c => c.op === step.op && c.call !== step.call && verb(c.call) === verb(step.call)).slice(0, 3) : [];
+      for (const other of others) {
+        try { const done = follow(app, take(app, state, other), way.slice(i + 1).map(again)); if (done.missing === undefined && met(done.state, wanted)) return step; } catch { /* the other one does not do */ }
+      }
+      state = walk(app, state, [step]);
+      if (!state) return null;
+    }
+    return null;
+  }
+  const nearer = (was, now, wanted) => Object.entries(wanted.seen).some(([path, value]) => copy(valueAt(now.ui, path) ?? null) === copy(value) && copy(valueAt(was.ui, path) ?? null) !== copy(value));
+  // Whether a wrong step can be taken back at once: nothing asks or tells anything after it, and in the end everything is as if it had not been done.
+  function harmless(app, state, step, wanted, steps, end) {
+    const c = controls(draw(app, state)).find(c => c.op === step.op && c.call === step.call && String(c.value ?? '') === String(step.value ?? ''));
+    if (!c || RISKY.test(wordsOf(c))) return false;
+    const then = take(app, state, c), way = !then.ui.rtAsk && then.ui.rtNote === undefined && reach(app, then, wanted, steps), last = way && walk(app, then, way);
+    return !!last && copy(last.ui) === copy(end.ui);
+  }
+  // Whether a part of what is asked for looks the same before and after, such as a branch of a tree that is open from the beginning although nothing says so in the state.
+  function unseen(app, start, end, views) {
+    const alike = (state, view, other) => { const changed = clone(state); for (const path of Object.keys(view)) put(changed.ui, path, valueAt(other.ui, path)); return RT.html(app, changed) === RT.html(app, clone(state)); };
+    return views.some(view => alike(start, view, end) && alike(end, view, start));
   }
 
   // What an application writes down for itself, such as a history or the item that was open last, may change along the way without being asked for.
@@ -327,13 +366,18 @@ const Plan = (() => {
     for (const value of [...all].sort((a, b) => b.length - a.length)) if (word(value).test(rest)) { claims.add(value); rest = rest.replace(word(value), ' '); }
     const claimed = one => values(one).filter(([, value]) => claims.has(low(value))), title = one => values(one).find(([key, value]) => key !== 'id' && /\p{L}/u.test(value))?.[1] ?? null;
     const readable = one => claimed(one).filter(([key, value]) => key !== 'id' || !/\p{L}.*\d/u.test(value) || shown(views.map(each => text(app, each)), value));
+    const wantedOnes = new Set(), collect = value => { if (value && typeof value === 'object') Object.values(value).forEach(collect); else wantedOnes.add(low(value)); };
+    collect([seen, Object.keys(seen).map(path => path.split('.').at(-1)), differences(state.data, done.state.data)]);
     const open = new Set(Object.values(state.ui).filter(value => typeof value === 'string').map(low)), told = plainly(result), placed = /\b(first|last|oldest|newest|latest|earliest|top|bottom|next|only|all|every|each)\b|第一|最后|最早|最新|最近|最旧|全部|所有|唯一/i.test(result);
-    let named = false, other, several, unseen, silent;
+    let named = false, other, several, unseen, silent, idle, moved = false;
     for (const [, before, after] of found) {
       const changed = ([key, one]) => !after.has(key) || Object.keys(differences(one, after.get(key))).some(name => !ASIDE.test(name));
       const added = [...after].filter(([key]) => !before.has(key)).map(([, one]) => one), touched = [...before].filter(each => (look ? picked.has(each[0]) : changed(each))).map(([, one]) => one), others = [...before.values()].filter(one => !touched.includes(one));
       const fits = said => others.some(one => said.every(([, value]) => values(one).some(([, its]) => low(its) === low(value))));
       const stranger = others.map(one => claimed(one).find(([key, value]) => others.filter(each => low(each[key]) === low(value)).length === 1)).find(Boolean)?.[1];
+      const spoken = others.find(one => claimed(one).some(([, value]) => value === stranger));
+      if (added.length || touched.length) moved = true;
+      else if (stranger !== undefined && ![stranger, spoken.id, ...values(spoken).map(([, value]) => value)].some(value => wantedOnes.has(low(value)))) idle ??= stranger;
       if (added.length) {
         const own = added.flatMap(values).map(([, value]) => low(value)), most = Math.max(...others.map(one => likeness(one, added[0])));
         const source = others.find(one => claimed(one).some(([, value]) => value === stranger) && likeness(one, added[0]) === most);
@@ -351,7 +395,7 @@ const Plan = (() => {
       }
       if (touched.length && stranger !== undefined) other ??= [stranger, title(touched[0])];
     }
-    return { named, other, several, unseen, silent };
+    return { named, other, several, unseen, silent, idle: moved ? undefined : idle };
   }
 
   function finish(app, done, right) {
@@ -393,7 +437,7 @@ const Plan = (() => {
     const given = p?.none ? new Proxy(p, { get: (at, key) => { if (typeof key === 'string' && !(key in at)) throw new Error(`choices is empty, so there is no ${key}`); return at[key]; } }) : p;
     try { g.goal(target, given); steps = stepsOf(g, p, clone(state), given); result = sentence(g, [state, target], given); } catch (error) { return { problem: `fails for ${copy(p)}: ${error.name}: ${error.message}` }; }
     if (!Array.isArray(steps) || !steps.length) return { problem: 'there are no steps' };
-    const odd = steps.map(read).find(step => step.op === 'type' && step.value !== '' && !SAID.test(step.value));
+    const odd = steps.map(read).find(step => step.op === 'type' && step.value !== '' && (!SAID.test(step.value) || spelled(String(step.value))));
     if (odd) return { problem: `the text ${copy(odd.value) ?? 'of a type step is missing, or'} cannot be said aloud and typed from hearing: use words, or a plain number, time or date` };
     const goal = clone(target), judge = judged(state, goal, result), { changed, seen, look } = judge, right = (end, exact = false) => !judge.wrong(end, exact).length;
     const notice = look && Object.entries(differences(state.ui, goal.ui)).find(([path, value]) => value && NOTICE.test(path));
@@ -406,7 +450,11 @@ const Plan = (() => {
       if (!better) return { problem: `for ${copy(p).slice(0, 120)} the steps and goal do not lead to the same state: ${judge.wrong(done.state).slice(0, 4).map(([path, is, was]) => `${path} is ${copy(is ?? null).slice(0, 80)} after the steps, but ${copy(was ?? null).slice(0, 80)} after goal`).join('; ')}. Correct whichever is wrong` };
       done = better;
     }
-    if (patience && !g.known.has(copy(p))) done = shorten(app, g, { ...clone(state), sys: {} }, done, right);
+    if (patience && !g.known.has(copy(p))) {
+      const last = done.way.at(-1), less = shorten(app, g, { ...clone(state), sys: {} }, done, right);
+      if (last.op !== 'key' && ![AGREE, REFUSE].includes(last.call) && !NEEDLESS.test(last.call) && !less.way.some(c => copy(again(c)) === copy(again(last)))) return { problem: `goal is reached before the last step, ${copy(again(last))}, for ${copy(p).slice(0, 120)}. Put into goal what that step changes, or leave the step out` };
+      done = less;
+    }
     if (look) for (const path of Object.keys(seen)) seen[path] = valueAt(done.state.ui, path) ?? null;
     if (typeof result !== 'string' || /undefined|\[object|NaN/.test(result)) return { problem: `result is wrong for ${copy(p)}: ${result}` };
     if (COUNTED.test(result.replace(/"[^"]*"|“[^”]*”/g, ''))) return { problem: `result tells how many there are (${result.slice(0, 120)}), which the user learns only afterwards. Leave the number out` };
@@ -427,6 +475,7 @@ const Plan = (() => {
     const said = plainly(result), unsaid = done.way.filter(c => ['type', 'select', 'range'].includes(c.op) && c.value !== '' && ![c.value, c.label].some(text => text && said.includes(plainly(text))));
     if (unsaid.length) return { problem: `${copy(unsaid[0].label || unsaid[0].value)} is ${unsaid[0].op === 'type' ? 'typed' : 'chosen'}, but result does not say so for ${copy(p).slice(0, 120)}. The user would have to ask for it: put it into the sentence, or leave the step out` };
     const about = naming(app, state, done, look ? seen : {}, result);
+    if (about.idle) return { problem: `result says ${copy(about.idle)}, but nothing of it is chosen or changes, neither in the data nor in ui. Put it into goal, or leave it out of the sentence` };
     if (!about.named && about.unseen) return { problem: `result says ${copy(about.unseen)}, which is on no screen, so that the user cannot know it. Name the thing as the screen does` };
     if (!about.named && about.several) return { problem: `result names ${about.several.map(copy).join(' and ')}, but there are others like that. Say something that only this one has, or leave it out of choices` };
     if (!about.named && about.other) return { problem: `result says ${copy(about.other[0])}, but for ${copy(p).slice(0, 120)} it is ${copy(about.other[1] ?? null)} that changes. Take the name from the choice p` };
@@ -465,6 +514,11 @@ const Plan = (() => {
     at[end] = value;
   }
 
+  function prove(list, p) {
+    const [g] = compile(list);
+    patience = performance.now() + PATIENCE;
+    try { return g.broken ? { problem: g.broken } : outcome(RT.make(), g, RT.initial.data, p); } finally { patience = 0; }
+  }
   function verify(list, most) {
     const app = RT.make(), first = RT.initial, out = [];
     patience = performance.now() + PATIENCE;
@@ -491,5 +545,5 @@ const Plan = (() => {
     patience = 0;
     return { goals: out };
   }
-  return { compile, verify, reach, follow, met, differences, find, take, inputs, plain, combine, reached, stepsOf };
+  return { compile, verify, prove, reach, follow, met, differences, find, take, inputs, plain, combine, reached, stepsOf, arbitrary, unseen, harmless, nearer, walk, leaves, told, spelled };
 })();

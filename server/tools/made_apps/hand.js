@@ -110,6 +110,12 @@ const Hand = (() => {
     }
     return { kind: 'click', ...where, label: label(found.el), ...(step.op === 'dblclick' ? { count: 2 } : {}), ...(step.op === 'rightclick' ? { button: 'right' } : {}), last: step.op !== 'select' };
   }
+  // Whether an input only puts away the menu or dialog that is open.
+  function leaves(what) {
+    if (what.kind === 'press') return what.keys === 'escape';
+    const el = what.kind === 'click' ? owner('click', document.elementFromPoint(...what.at)) : null, box = el?.closest('[data-popup], [data-modal]');
+    return !!el && (!box || Plan.told(el, box) || Plan.leaves({ el, call: el.dataset.onclick ?? '' }));
+  }
   function visible(step) {
     if (step.op === 'key') return true;
     const found = live(step), where = found && spot(found.el, KINDS[step.op]);
@@ -127,7 +133,7 @@ const Hand = (() => {
   const TURN = /week|month|year|day|date|offset|cursor|page/i, TURNS = /^([‹›<>«»←→◀▶⟨⟩\s]*|\d{1,3}|(next|prev|previous|today|back|forward)\b.*|[上下前后].*|今天|本周|本月)$/i, PLACE = /page|tab|view|section|screen|module|nav|route|panel|folder|categor/i;
   // What kind of step this is. A model is good at clicking what the request names and what is in sight, and bad at the others.
   function sort(step, asked) {
-    if (step.op === 'key') return 'shortcut';
+    if (step.op === 'key') return step.keys === 'escape' ? 'close' : 'shortcut';
     const found = live(step), where = found && spot(found.el, KINDS[step.op]);
     if (!where) return 'other';
     if (where.scroll) return 'scroll';
@@ -173,5 +179,5 @@ const Hand = (() => {
     }
     return out.map((what, i) => [(i + 1) * (seed + 7) % 101, what]).sort((a, b) => a[0] - b[0]).slice(0, 5).map(([, what]) => what);
   }
-  return { screen, next, visible, far, spot, sort, away, close, idle, grid, pixel };
+  return { screen, next, leaves, visible, far, spot, sort, away, close, idle, grid, pixel };
 })();
