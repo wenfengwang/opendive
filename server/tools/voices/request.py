@@ -20,7 +20,7 @@ the punctuation: end with ... where someone breaks off and says nothing more, as
 import re
 from dataclasses import dataclass, replace
 
-from .reading import LATIN, read_out, respelled, unit
+from .reading import LATIN, is_row, read_out, respelled, unit
 
 LANGS = ("en", "zh")
 NOISES = ("room", "office", "cafe")
@@ -212,6 +212,8 @@ class _Reader:
             words[-1] = replace(words[-1], tail=words[-1].tail + tail)
 
     def _said(self, word: str, before: str, after: str) -> str:
+        if word == "行":
+            return "航" if is_row(before, after) else ""
         if _han(word) or re.fullmatch(SPELLED, word):
             return unit(word, self.lang, before) or respelled(word)
         try:

@@ -33,6 +33,11 @@ _COUNTED = "个张份条行列页次位名人倍天年周分秒小种块段句�
 _CELL = r"[A-Z]{1,3}\d{1,5}"
 _RATIO = re.compile(r"\bratio|aspect|widescreen|比例|宽高比|纵横比|横纵比|长宽比|宽屏", re.I)
 _NUMBER = r"\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?"
+_COUNTED_ROW = re.compile(r"(?:[\d一二两三四五六七八九十百千几多每整首末尾次隔逐跨换断折空新某该哪各单]|标题|[表开]头|数据|[合总小]计|汇总|空白|当前|选中|表格|[署签]名|命令|任务|所在|多少|[这那]些)\s?$")
+_THIS_ROW = re.compile(r"[这那]\s?$")
+_OKAY = re.compile(r"(?:^|[\s，。！？、；：,.!?;:]|嗯|啊|呃|哦|好)[这那]\s?$"), re.compile(r"\s*(?:$|[，。！？、；,.!?;]|[吧吗啊呀啦了就我你咱])")
+_OF_ROW = re.compile(r"\s?(?:[高号距首尾]|数(?![学据])|标题|列|间距|与行)")
+_NO_ROW = re.compile(r"\s?[程为动李人驶政星走事业情家使踪善装吗吧]")
 
 
 def read_out(token: str, lang: str, before: str = "", after: str = "") -> str:
@@ -46,6 +51,17 @@ def read_out(token: str, lang: str, before: str = "", after: str = "") -> str:
 def unit(word: str, lang: str, before: str) -> str:
     """The words for a unit that stands after a number and a space, or nothing for any other word."""
     return _UNITS[word.lower()][lang == "zh"] if len(word) > 1 and word.lower() in _UNITS and re.search(r"\d ?$", before) else ""
+
+
+def is_row(before: str, after: str) -> bool:
+    """Is 行 a row between these texts (háng)? Voices often say it as in "all right" (xíng), above all in 那行, "that row"."""
+    if _NO_ROW.match(after) or _OKAY[0].search(before) and _OKAY[1].match(after):
+        return False
+    if _COUNTED_ROW.search(before) or _THIS_ROW.search(before):
+        return True
+    if _OF_ROW.match(after) and not re.search(r"[执运进不可自银旅流举发步先平另通例施骑飞并]$", before):
+        return True
+    return re.search(r"的\s?$", before) is not None and re.match(r"\s?(?:$|[，。！？、；,.!?;都和或全上里下删隐选标设改加有是按排])", after) is not None
 
 
 def respelled(word: str, shortest: int = 3) -> str:
