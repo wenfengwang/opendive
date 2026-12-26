@@ -3,7 +3,7 @@
     python -m task_maker keep tasks.jsonl out.jsonl --played played.jsonl --exam en003 zh007
 
 An exam task uses contents that no training task uses, and its request is not in the training tasks either. Of every length as many tasks
-are kept as SHARES allows, and no request that sounds like one of our own practice or test tasks.
+are kept as SHARES allows, and no request that sounds like one of our own practice or test tasks. Tasks in which the user speaks again are all kept.
 """
 
 import json
@@ -22,7 +22,7 @@ from .tasks import Row
 # The share of the tasks with up to so many steps.
 SHARES = [(1, 0.2), (3, 0.4), (10, 0.35), (99, 0.05)]
 CLOSE = 0.5
-FIELDS = ("id", "use", "contents", "lang", "apps", "kinds", "steps", "start", "changes", "goal", "renamed", "request", "sources")
+FIELDS = ("id", "use", "contents", "lang", "apps", "kinds", "steps", "start", "changes", "goal", "renamed", "request", "lines", "sources")
 
 
 def steps(actions: list[Row]) -> int:
@@ -32,8 +32,9 @@ def steps(actions: list[Row]) -> int:
 
 
 def sources(row: Row) -> list[Row]:
-    """The models that wrote and checked the contents and the request, listed as a session file lists them."""
-    return [model | {"item": item} for item in (row["contents"], row["id"]) for model in (WRITER, READER)]
+    """The models that wrote and checked the contents, the request and what is said later, listed as a session file lists them."""
+    first = [row["id"].removesuffix(f"-{line['kind']}") for line in row.get("lines", [])]
+    return [model | {"item": item} for item in (row["contents"], *first, row["id"]) for model in (WRITER, READER)]
 
 
 def length(row: Row) -> int:
@@ -75,7 +76,7 @@ def keep(tasks: list[Path], played: list[Path], out: Path, exam: set[str]) -> No
     said: set[str] = set()
     for row in sorted(read(tasks), key=lambda r: r["contents"] in exam):
         run = ran.get(row["id"])
-        w, key = words(row["request"], row["lang"]), tok(row["request"])
+        w, key = words(row["request"], row["lang"]), tok(" ".join([row["request"], *(line["text"] for line in row.get("lines", []))]))
         why = "not played" if run is None else "the reference failed" if run["problem"] else "like a practice or test task" if any(close(w, x) for x in held[row["lang"]]) else "said before" if key in said else ""
         if why:
             lost[why] += 1
@@ -83,11 +84,11 @@ def keep(tasks: list[Path], played: list[Path], out: Path, exam: set[str]) -> No
         said.add(key)
         rows.append(row | {"steps": steps(run["actions"]), "use": "exam" if row["contents"] in exam else "training", "sources": sources(row)})
     rng = random.Random(len(rows))
-    kept = [r for use in ("training", "exam") for r in chosen([r for r in rows if r["use"] == use], rng)]
-    out.write_text("".join(json.dumps({k: r[k] for k in FIELDS}, ensure_ascii=False) + "\n" for r in sorted(kept, key=lambda r: r["id"])), encoding="utf-8")
+    kept = [r for r in rows if "lines" in r] + [r for use in ("training", "exam") for r in chosen([r for r in rows if r["use"] == use and "lines" not in r], rng)]
+    out.write_text("".join(json.dumps({k: r[k] for k in FIELDS if k in r}, ensure_ascii=False) + "\n" for r in sorted(kept, key=lambda r: r["id"])), encoding="utf-8")
     print(f"{len(rows)} tasks can be used, left out: {dict(lost)}")
     for use in ("training", "exam"):
         some = [r for r in kept if r["use"] == use]
         print(f"{use}: {len(some)} tasks, {dict(Counter(r['lang'] for r in some))}, {len({r['contents'] for r in some})} sets of contents")
-        for name, counts in (("steps", Counter(r["steps"] for r in some)), ("applications", Counter(a for r in some for a in r["apps"])), ("kinds", Counter(k for r in some for k in r["kinds"]))):
+        for name, counts in (("steps", Counter(r["steps"] for r in some)), ("applications", Counter(a for r in some for a in r["apps"])), ("kinds", Counter(k for r in some for k in r["kinds"])), ("said later", Counter(line["kind"] for r in some for line in r.get("lines", [])))):
             print(f"  {name}: " + ", ".join(f"{k} {n}" for k, n in sorted(counts.items())))
