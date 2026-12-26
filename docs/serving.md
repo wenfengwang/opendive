@@ -89,7 +89,7 @@ All this is on one RTX PRO 6000 GPU with 96 GB that did nothing else.
 
 ### Several sessions at once
 
-**One GPU can work in time for six sessions on our own web tasks, and for four on LibreOffice at 1920x1080.** It depends on how often the model acts and on how long the histories are. Each token of an answer takes a pass through the model, and the longer the history, the slower the pass.
+**One GPU can work in time for six sessions on our own web tasks, and for three on LibreOffice at 1920x1080.** It depends on how often the model acts and on how long the histories are. Each token of an answer takes a pass through the model, and the longer the history, the slower the pass.
 
 #### Web tasks
 
@@ -121,10 +121,13 @@ A model that works in LibreOffice acts more often. In 113 OSWorld tasks on real 
 | | Sessions | Minutes | Answers | Median | 99% | Longest | Late |
 |---|---|---|---|---|---|---|---|
 | Real desktops | 6 | 34 | 9,432 | 211 | 875 | 1,536 | 45 |
-| Played back | 4 | 10 | FOUR1 |
-| | 4 | 10 | FOUR2 |
+| Played back | 4 | 10 | 2,392 | 277 | 814 | 1,219 | 2 |
+| | 3 | 10 | 1,794 | 275 | 734 | 911 | 0 |
+| | 3 | 10 | 1,795 | 131 | 642 | 752 | 0 |
 
-For the playback we took 84 of these runs, with their screens, results and answers in the same seconds. Each session went on for six minutes, as long as a task may take, and so filled its context CUTS times.
+For the playback we took 84 of these runs, with their screens, results and answers in the same seconds. Each session went on for six minutes, as long as a task may take, and filled its context up to five times.
+
+**Four sessions are too close to the limit.** The two late answers came from a fault that is gone: one session had not read ahead when its context was full, and the others had to wait. But the longest of the other answers still took 963 ms. A drag or a double click has 19 to 28 tokens, and it takes about a second when several sessions write one at once. In a simulation from the recorded times, 54 of 100 runs of ten minutes with four sessions had no late answer, and 98 of 100 with three. Its error is 4 to 8 ms at the median, and up to 48 ms for the longest answer of a run.
 
 ### When the context is full
 
@@ -139,7 +142,7 @@ The history loses its old screens, and the model has to read the rest again from
 | | GPU memory |
 |---|---|
 | One session with the whole context of 40,960 tokens | 34 GB |
-| Four sessions | FOURGB GB |
+| Three sessions | 55 GB |
 | Six sessions | 74 GB |
 | One session with a window of 8,000 tokens | 24 GB |
 
