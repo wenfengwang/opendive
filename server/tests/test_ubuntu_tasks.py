@@ -14,7 +14,7 @@ sys.path.insert(0, str(TOOLS))
 
 from closed_loop.apps import Ubuntu  # noqa: E402
 from desktops.desktop import Desktop, podman  # noqa: E402
-from ubuntu_tasks import compare, contents, desk, files, formulas, functions, home, keep, make, switches  # noqa: E402
+from ubuntu_tasks import compare, contents, desk, files, formulas, functions, home, keep, make, switches, turns  # noqa: E402
 
 container = pytest.mark.container
 KEPT_OUT = {"scalc": {"Italic"}, "swriter": {"Italic"}, "simpress": {"Italic"}}
@@ -485,6 +485,86 @@ def test_a_request_is_written_again_until_the_reading_model_understands_just_wha
     assert "Earlier tries were no good" in writer.asked[1] and place["says"] in writer.asked[1]
     for answer in (heard(change="Italic"), heard(tab="Fees"), heard() | {"sounds": "vague"}, {"sounds": "clear", "changes": heard()["changes"] * 2}, {"sounds": "clear", "changes": []}):
         assert make.misread(p.known, task, answer, lambda *_: True), answer
+
+
+def turned(p, count=60):
+    """Lines of every kind, each with its task."""
+    rows = [t | {"request": "the first request"} for t in picked(p, 260) if all(make.about(t, c)[0] in functions.APPS.values() for c in t["changes"])]
+    out, _ = turns.pick(turns.Turner(p), rows, count)
+    assert {line["kind"] for _, line in out} == {*turns.KINDS} and {0, 1, 2} <= {line["when"]["done"] for _, line in out}
+    return out
+
+
+def full(task):
+    return [c | dict(zip(("app", "file"), make.about(task, c))) for c in task["changes"]]
+
+
+def test_only_what_was_finished_last_is_taken_back(person):
+    for task, line in turned(picker(person)):
+        old, done, undo = full(task), line["when"]["done"], line["undo"]
+        assert undo == [*range(done - len(undo), done)] and len(undo) <= 3 and not {old[i]["function"] for i in undo} & {*turns.LASTING}
+        assert line["changes"][: done - len(undo)] == old[: done - len(undo)] and not (line["when"]["into"] and done == len(old))
+        come = turns.come(old, line)
+        stays = [c for c in old if c in line["changes"]]
+        assert {"drop": stays and not come and len(stays) < len(old), "cancel": not line["changes"], "add": line["changes"] == [*old, *come] and len(come) == 1, "nothing": line["changes"] == old,
+                "switch": len(come) == 1 and len(stays) < len(old), "correct": len(come) == 1 and len(stays) == len(old) - 1}[line["kind"]], line
+        if line["kind"] == "correct":
+            wrong = old[line["off"][0]]
+            assert (come[0]["place"] == wrong["place"]) != (come[0]["value"] == wrong["value"] and come[0]["function"] == wrong["function"]) or wrong["function"].startswith("formula")
+
+
+def test_a_goal_after_a_line_refuses_whoever_did_not_listen(person):
+    p = picker(person)
+    t = turns.Turner(p)
+    for task, line in turned(p, 40):
+        old = full(task)
+        assert t.passes(line["goal"], line["changes"]) and (line["kind"] == "nothing") == t.passes(line["goal"], old)
+        parts = line["goal"].get("parts", [line["goal"]])
+        assert {x["file"] for x in parts} == {c["file"] for c in [*old, *line["changes"]]} and all((x["ways"] == [[]]) == (not any(c["file"] == x["file"] for c in line["changes"])) for x in parts)
+
+
+def test_a_line_has_to_be_understood_as_it_was_meant(person):
+    p = picker(person)
+    some = turned(p)
+    find = lambda kind, how: next((t, x) for t, x in some if (x["kind"], x["how"]) == (kind, how))
+    answer = {"sounds": "clear", "means": "less", "numbers": [], "finished": "unsaid", "new": []}
+
+    def says(task, line, **got):
+        old = full(task)
+        return turns.heard(task, line, old, p.known, old[0]["file"], "stop", Says(answer | got), p)
+
+    task, line = find("drop", "rest")
+    left = [n for n, u in enumerate(turns.units(task), 1) if u[0] >= line["when"]["done"]]
+    everything = [*range(1, len(turns.units(task)) + 1)]
+    assert not says(task, line, numbers=left) and not says(task, line, means="all off", finished="kept") and not says(task, line, numbers=everything, finished="kept")
+    assert says(task, line, numbers=everything) and says(task, line, numbers=left, finished="undone") and says(task, line, means="goes on") and says(task, line, numbers=left, sounds="odd")
+    task, line = find("cancel", "back")
+    assert not says(task, line, means="all off", finished="undone") and "put back" in says(task, line, means="all off") and says(task, line, means="all off", finished="kept")
+    task, line = next((t, x) for t, x in some if x["kind"] == "nothing")
+    assert not says(task, line, means="goes on") and says(task, line, means="all off")
+    task, line = next((t, x) for t, x in some if x["kind"] == "add")
+    assert "leaves something out" in says(task, line, means="more") and says(task, line, means="instead", numbers=[1])
+
+
+def test_the_first_words_of_a_line_and_the_word_stop_are_there_or_not():
+    unsaid = lambda said, lang="en", kind="drop", first="", stop=None: turns.unsaid(said, lang, kind, first, stop, [])
+    assert not unsaid("Hold on, not the last row", first="Hold on") and unsaid("Not the last row", first="Hold on") and unsaid("wait, not the last row") and not unsaid("The last row can stay as it is, stop there", stop=True)
+    assert unsaid("The last row can stay as it is", stop=True) and unsaid("The last row, stop", stop=False) and unsaid("等一下，最后一行不用了", "zh") and not unsaid("最后一行其实不用改了", "zh", stop=False) and unsaid("a " * 40)
+    assert not unsaid("wait, is that the postman", kind="nothing")
+    assert turns.far_from(12, 18) and not turns.far_from(14, 40) and not turns.far_from(18, 20) and turns.far_from("2 cm", "4 cm") and not turns.far_from("old list", "old list two")
+    assert turns.far_from({"type": "bar", "title": "a", "typed": []}, {"type": "line", "title": "a", "typed": ["x"]}) and not turns.far_from({"type": "bar", "title": "a"}, {"type": "line", "title": "b"})
+
+
+def test_a_line_is_written_until_its_words_and_its_meaning_are_right(person):
+    p = picker(person)
+    task, line = next((t, x) for t, x in turned(p) if x["kind"] == "cancel" and x["how"])
+    words = {"stop": ["Stop it", "快停下"], "off": ["Never mind", "算了"], "more": []}
+    words, rest = ({k: v[:1] for k, v in words.items()}, ", put it back the way it was") if p.known["lang"] == "en" else ({k: v[1:] for k, v in words.items()}, "，全都改回原样吧")
+    seed = next(n for n in range(99) if turns.opening("cancel", "back", p.known["lang"], words, random.Random(n)) == (words["off"][0], False))
+    writer = Says({"request": words["stop"][0] + rest}, {"request": words["off"][0]}, {"request": words["off"][0] + rest})
+    reader = Says({"sounds": "clear", "means": "all off", "numbers": [], "finished": "unsaid", "new": []}, {"sounds": "clear", "means": "all off", "numbers": [], "finished": "undone", "new": []})
+    assert turns.say(task, line, p, writer, reader, words, random.Random(seed)) == {"text": words["off"][0] + rest, "tries": 3, "opening": words["off"][0]}
+    assert "the first request" in writer.asked[0] and words["off"][0] in writer.asked[0] and "the first words are not" in writer.asked[1] and "put back" in writer.asked[2]
 
 
 def test_a_formula_counts_by_what_it_gives():

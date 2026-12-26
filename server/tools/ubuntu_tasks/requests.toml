@@ -110,3 +110,98 @@ dialog = "A dialog window that has nothing to do with it is in the way."
 xlsx = "The spreadsheet program"
 docx = "The word processor"
 pptx = "The presentation program"
+
+# What people say while the computer is still at it.
+
+[turn]
+write = """You write what a person says out loud while a computer is already doing something for them on their screen. You are told what they asked for first, how far the computer is, and what they want to let it know now. \
+In your JSON, `request` holds the spoken words only, in {language}, from the first to the last: nothing about who speaks or these rules.
+
+How people talk:
+- Short, the way people break in while somebody is already working. The first request is not said again.
+- In their own words. They do not read out these notes, they do not name menus, buttons or paths, and they do not explain how to do it.
+- They say just enough for somebody who has heard the first request and sees the screen to know what is different now. What still holds is not mentioned.
+- What is on the screen is pointed out the way people do it: the row by what it is about, the column by its heading, a file or a tab by its name or what is in it, a slide by its number or title.
+- They never say their own name or job, and never the ending of a file.
+- Everyday words, no quotation marks, no brackets. Written down like a line in a novel, with punctuation. Numbers are words, the way they are spoken, never digits. Everything is {language}, also where these notes are in English; only names stay as they are."""
+
+say = """Somebody who works as {job} has just asked the computer: "{request}"
+
+{far}
+
+Now the same person says something more. {what}
+
+{rules}The tone this time, which is not mentioned: {style}."""
+
+none_done = "The computer is still at it, and nothing is finished yet."
+some_done = "This much is finished:\n{things}"
+all_done = "The computer has just finished all of it:\n{things}"
+to_come = "This is still to come:\n{things}"
+into = "It has just begun with this: {thing}"
+first = "The first words are “{words}”, and what follows goes with them."
+late = "The line does not begin with a word that makes somebody stop, such as stop, no, wait, sorry or never mind. It begins with what it is about or with a reason, and only what follows tells that something is different now."
+with_stop = "The word {word} occurs."
+without_stop = "The word {word} does not occur."
+styles = ["as few words as possible", "as few words as possible", "in a hurry", "calm, in one plain sentence", "thinking aloud", "with a short reason", "relaxed", "a little annoyed with themselves"]
+about = ["the weather", "something to drink", "a noise outside", "being tired", "lunch", "the light in the room", "a parcel", "a dog", "the heating", "a train", "their glasses", "a birthday", "the neighbours", "a plant", "the door", "a lost key", "a coat", "the coffee machine",
+  "a child who is ill", "last night", "a sore back", "the way home", "a cake", "the window", "a phone that rings", "a borrowed book"]
+
+opener = "You know how people talk to each other in everyday life. You write in {language}."
+
+read = """The possible changes:
+{changes}
+
+You are going to see what is on the computer, what somebody asked this computer to do, how far the computer is with it, and what the same person says next, while the computer is still working or has just finished. First say how these next words sound:
+- clear = somebody could say this out loud at that moment, and there is only one thing that it can mean
+- vague = it could mean more than one thing here
+- wrong = something it says about a thing is not so
+- odd = some words do not fit what they are used for, or it is not speech
+
+Then say what they do to the request, whose parts are numbered:
+- goes on = nothing. The person agrees, says something in passing or talks to somebody else, and the computer goes on with all that was asked for
+- more = all of the request still holds, and something else is wanted on top of it
+- other detail = one of the numbered things is wanted in another way or in another place, and the rest still holds
+- less = one or more of the numbered things are not wanted any more, nothing comes in their place, and the rest still holds
+- instead = one or more of the numbered things are not wanted any more, and something else is wanted in their place
+- all off = nothing of the request is wanted any more, and nothing else is
+
+`numbers` are the numbered things that are off or that are wanted in another way. If somebody says that the rest is off, these are the things that are not finished yet.
+`finished` is what is to become of those things that are finished already: undone = they have to be put back the way they were, kept = they can stay, unsaid = nothing is said about them.
+`new` lists the changes that are wanted on top or in place of something, or the corrected thing as it is meant now, each with the id from above, and is empty if there is nothing new. {where}
+`value` is what the change needs in addition, as it says above, and empty if it needs nothing. Words that are to be typed are written as they are said.
+
+{contents}
+
+Somebody asked this computer:
+"{request}"
+What this asks for:
+{things}
+
+{far}
+
+Then the same person said:
+"{line}\""""
+
+[turn.openings]
+stop = "List different ways in which people begin to speak in {language} when they want somebody who is just working for them on a computer to stop at once. Every one has the word {stop} in it and is one to four words long, without the reason and without what comes next. No two are the same but for a word such as please. Already on the list: {taken}."
+off = "List different ways in which people begin to speak in {language} when somebody is just working for them on a computer and they notice that they said something wrong, or have changed their mind. None of them has the word {stop} in it. Every one is one to four words long, without the reason and without what comes next. No two are the same but for a word such as please. Already on the list: {taken}."
+more = "List different ways in which people begin to speak in {language} when somebody is just working for them on a computer and they think of one more thing that they want to have done as well. Every one is one to four words long, without the thing itself. No two are the same but for a word such as please. Already on the list: {taken}."
+
+[turn.what]
+drop_rest = "What is finished can stay. The rest is not wanted any more, namely this:\n{old}\nThe person says that the rest is off. Nothing has to be put back, and nothing else is wanted."
+drop_one = "One part of the request is not wanted any more, namely this:\n{old}\nIt has not been done yet. The person says that this part is off, so that it is clear which one. Everything else still holds, and they do not mention it."
+drop_only = "Of the request, only the first thing is wanted. The others are off, namely these:\n{old}\nThe person says that the first thing is enough, or which ones are off."
+drop_back = "One part of the request is not wanted after all, namely this:\n{old}\nIt is done already, so the person says that this part has to be put back the way it was. Everything else still holds, and they do not mention it."
+switch_all = "All of the request is off, and the person wants something else instead. How things are once that is done:\n{new}\nThe person says both: that the first thing is off, and what to do instead."
+switch_all_back = "All of the request is off, and what is finished of it has to be put back the way it was. The person wants something else instead. How things are once that is done:\n{new}\nThe person says all three: that the first thing is off, that it has to be put back, and what to do instead."
+switch_stays = "What is finished can stay. The rest is not wanted any more, namely this:\n{old}\nThe person wants something else instead of the rest. How things are once that is done:\n{new}\nThe person says both: that the rest is off, and what to do instead."
+switch_one = "One part of the request is not wanted any more, namely this:\n{old}\nIt has not been done yet. Instead of this part the person wants something else. How things are once that is done:\n{new}\nThe person says both: which part is off, and what to do instead. Everything else still holds, and they do not mention it."
+switch_one_back = "One part of the request is not wanted after all, namely this:\n{old}\nIt is done already and has to be put back the way it was. Instead of this part the person wants something else. How things are once that is done:\n{new}\nThe person says all three: which part is off, that it has to be put back, and what to do instead. Everything else still holds, and they do not mention it."
+correct = "One detail was wrong. This was asked for:\n{old}\nThis is meant instead:\n{new}\nThe person corrects just this detail and says the right one, so that it is clear that it takes the place of the wrong one and does not come on top of it."
+correct_back = "One detail was wrong. This was asked for, and the computer has done it already:\n{old}\nThis is meant instead:\n{new}\nThe person corrects just this detail and says the right one, so that it is clear that it takes the place of the wrong one and does not come on top of it."
+cancel = "All of the request is off, and nothing else is wanted. The person says so."
+cancel_back = "All of the request is off, and nothing else is wanted. What is finished of it has to be put back the way it was, and the person says that too."
+add = "The request still holds. On top of it the person wants one more thing. How things are once that is done:\n{new}"
+nothing_yes = "Nothing changes. The person only lets the computer know with a few words that this is right so far. They ask for nothing."
+nothing_remark = "Nothing changes, and the words are not meant for the computer. The person says something to themselves that has nothing to do with the work on the screen. It is about {about}."
+nothing_aside = "Nothing changes, and the words are not meant for the computer. Somebody else is in the room, and the person says or asks them something that has nothing to do with the work on the screen. It is about {about}. They may call them by a first name."

@@ -6,7 +6,7 @@ from pathlib import Path
 
 from task_maker.model import Model
 
-from . import contents, files, keep, make
+from . import contents, files, keep, make, turns
 
 parser = argparse.ArgumentParser(prog="python -m ubuntu_tasks", description=__doc__)
 commands = parser.add_subparsers(required=True)
@@ -40,7 +40,17 @@ t.add_argument("--use", choices=("training", "exam"), default="training", help="
 t.add_argument("--what", nargs="*", choices=[*make.KINDS], default=[], help="only tasks of these kinds, in turn")
 t.set_defaults(run=lambda a: make.write(a.homes, a.out, a.each, a.seed, Model(a.writer), Model(a.reader), commands_in(a.kept_out), a.use, a.at_once, tuple(a.what)))
 
-for p in (c, t):
+u = commands.add_parser("turns", help="add what somebody says while a request in LibreOffice is still being carried out")
+u.add_argument("homes", type=Path)
+u.add_argument("out", type=Path)
+u.add_argument("--tasks", type=Path, nargs="+", required=True, help="lists that `tasks` has made")
+u.add_argument("--each", type=int, default=10, help="lines for each person")
+u.add_argument("--seed", type=int, default=1)
+u.add_argument("--reader", required=True, help="unix socket of the server with the model that checks")
+u.add_argument("--kept-out", type=Path, required=True, help="as for `tasks`")
+u.set_defaults(run=lambda a: turns.write(a.homes, a.out, a.tasks, a.each, a.seed, Model(a.writer), Model(a.reader), commands_in(a.kept_out), a.at_once))
+
+for p in (c, t, u):
     p.add_argument("--writer", required=True, help="unix socket of the server with the model that writes")
     p.add_argument("--at-once", type=int, default=8)
 
