@@ -56,8 +56,8 @@ def drop_oldest(history: History, count: int) -> None:
 class Sampling:
     """Draws tokens at random, others in each session. Points on the screen are still the model's first choice."""
 
-    temperature: float = 0.7
-    top_p: float = 0.8
+    temperature: float = 1.0
+    top_p: float = 0.95
     top_k: int = 100
 
 
