@@ -1,3 +1,18 @@
+# Ubuntu 22.04 has Chromium only as a snap, which does not run in a container. This is Debian's, with the libraries that Ubuntu has in other versions.
+FROM docker.io/library/debian@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c AS chromium
+RUN set -eu; \
+    rm -f /etc/apt/sources.list.d/*; \
+    printf '%s\n' \
+      'deb http://snapshot.debian.org/archive/debian/20261220T000000Z bookworm main' \
+      'deb http://snapshot.debian.org/archive/debian-security/20261224T000000Z bookworm-security main' \
+      > /etc/apt/sources.list; \
+    apt-get -o Acquire::Check-Valid-Until=false -o Acquire::Retries=5 update; \
+    mkdir /packages; cd /packages; \
+    apt-get -o Acquire::Retries=5 download chromium chromium-common \
+      libdav1d6 libflac12 libharfbuzz0b libharfbuzz-subset0 libjpeg62-turbo libminizip1 libopenh264-7 libopenjp2-7 libxnvctrl0; \
+    for package in *.deb; do dpkg --extract "$package" /files; done; \
+    mv /files/usr/lib/chromium/chromium /files/usr/lib/chromium/chrome
+
 FROM docker.io/library/ubuntu@sha256:f8094bc50f643efc04935a4bc01e4050c7e117cfaefc6653c8215aa876f7762f
 
 # apt checks Ubuntu's signatures, so the certificates themselves can come over a connection without them.
@@ -19,10 +34,17 @@ RUN set -eu; \
       gnome-settings-daemon ubuntu-settings ubuntu-wallpapers yaru-theme-gnome-shell yaru-theme-gtk yaru-theme-icon adwaita-icon-theme-full \
       gir1.2-dbusmenu-glib-0.4 librsvg2-common dbus dconf-cli dconf-gsettings-backend gnome-menus gvfs xdg-utils xdg-user-dirs at-spi2-core \
       fonts-dejavu-core fonts-liberation fonts-noto-cjk fonts-noto-color-emoji fonts-ubuntu \
-      nautilus gedit gnome-terminal libreoffice-calc libreoffice-impress libreoffice-writer libreoffice-gtk3 libreoffice-style-yaru \
-      xvfb x11-utils x11-xserver-utils libgl1-mesa-dri libglx-mesa0 locales procps tini wmctrl xclip \
-      python3 python-is-python3 python3-pip python3-numpy python3-six \
-      python3-flask python3-lxml python3-pil python3-pyatspi python3-requests python3-tk gnome-screenshot; \
+      nautilus gedit gnome-terminal gnome-control-center evince eog file-roller totem gimp thunderbird vlc \
+      libreoffice-calc libreoffice-impress libreoffice-writer libreoffice-gtk3 libreoffice-style-yaru \
+      xvfb x11-utils x11-xserver-utils libgl1-mesa-dri libglx-mesa0 pulseaudio pulseaudio-utils locales procps tini \
+      bc file git jq less nano socat sysstat unzip vim wmctrl xclip xsel xz-utils zip \
+      python3 python-is-python3 python3-pip python3-numpy python3-pygame python3-six \
+      python3-flask python3-lxml python3-pil python3-pyatspi python3-requests python3-tk python3-uno gnome-screenshot; \
+    python3 -c "import urllib.request as u; u.urlretrieve('https://github.com/VSCodium/vscodium/releases/download/1.91.1.24193/codium_1.91.1.24193_amd64.deb', '/tmp/codium.deb')"; \
+    echo '5d06e2bf47c9224686dba33bed9079de69a6f383694097eb413d55aaf5d6df05  /tmp/codium.deb' | sha256sum -c; \
+    apt-get install -y /tmp/codium.deb; \
+    rm /tmp/codium.deb; \
+    ln -s codium /usr/bin/code; \
     localedef -i en_US -f UTF-8 en_US.UTF-8; \
     rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*
 
@@ -31,6 +53,13 @@ RUN pip install --no-cache-dir --no-deps --no-build-isolation --require-hashes -
 
 # The icons on the desktop look for an older copy of themselves among all processes, and stay away if one ends meanwhile. There is never an older copy.
 RUN sed -i '/^    doKillAllOldDesktopProcesses();$/d' /usr/share/gnome-shell/extensions/ding@rastersoft.com/extension.js
+
+COPY --from=chromium /files/usr/lib/chromium /usr/lib/chromium
+COPY --from=chromium /files/usr/lib/x86_64-linux-gnu /usr/lib/chromium/libs
+COPY --from=chromium /files/usr/share/icons/hicolor /usr/share/icons/hicolor
+COPY google-chrome /usr/bin/
+COPY google-chrome.desktop /usr/share/applications/
+RUN update-desktop-database && gtk-update-icon-cache -f /usr/share/icons/hicolor
 
 COPY settings.gschema.override /usr/share/glib-2.0/schemas/90_desktop.gschema.override
 RUN glib-compile-schemas /usr/share/glib-2.0/schemas \
@@ -41,10 +70,12 @@ ENV HOME=/home/user LANG=en_US.UTF-8 \
     XDG_RUNTIME_DIR=/run/user/1000 XDG_SESSION_TYPE=x11 XDG_CURRENT_DESKTOP=ubuntu:GNOME XDG_SESSION_DESKTOP=ubuntu DESKTOP_SESSION=ubuntu \
     GNOME_DESKTOP_SESSION_ID=this-is-deprecated \
     XDG_DATA_DIRS=/usr/share/ubuntu:/usr/local/share:/usr/share XDG_CONFIG_DIRS=/etc/xdg/xdg-ubuntu:/etc/xdg GNOME_SHELL_SESSION_MODE=ubuntu \
-    DISPLAY=:1 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/user/1000/bus LP_NUM_THREADS=2
+    DISPLAY=:1 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/user/1000/bus LP_NUM_THREADS=2 ELECTRON_DISABLE_SANDBOX=1
 
+COPY --chown=user:user home/ /home/user/
 RUN xdg-user-dirs-update \
- && mkdir -p ~/.local/share/gnome-shell ~/.config/libreoffice/4/user \
- && touch ~/.local/share/gnome-shell/lock-warning-shown
-COPY --chown=user:user registrymodifications.xcu /home/user/.config/libreoffice/4/user/
+ && mkdir -p ~/.local/share/gnome-shell ~/.local/share/keyrings ~/snap/chromium/common \
+ && touch ~/.local/share/gnome-shell/lock-warning-shown ~/.local/share/keyrings/login.keyring \
+ && ln -s google-chrome ~/.config/chromium && ln -s ~/.config/google-chrome ~/snap/chromium/common/chromium \
+ && ln -s Code ~/.config/VSCodium && ln -s .vscode ~/.vscode-oss
 ENTRYPOINT ["tini", "-s", "--"]

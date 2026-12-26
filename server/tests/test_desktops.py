@@ -18,6 +18,9 @@ from desktops import hands, isolation, timing
 from desktops.voice import RATE, Clip, Voice
 
 container = pytest.mark.container
+# Impress is the last to open, because it asks for a template, and LibreOffice opens nothing else until it has an answer.
+DOCK = {"Chromium": 65, "Thunderbird": 133, "Home": 201, "VSCodium": 269, "VLC media player": 337, "GNU Image Manipulation Program": 405,
+        "LibreOffice Calc": 473, "LibreOffice Writer": 609, "Settings": 677, "user@desktop: ~": 745, "LibreOffice Impress": 541}
 ISOLATED = {"status": "NoNewPrivs:\t1\nSeccomp:\t2\n" + "\n".join(f"{name}:\t0000000000000000" for name in isolation.CAPABILITIES), "interfaces": ["lo"], "read_only": True}
 
 
@@ -284,15 +287,30 @@ def test_an_ubuntu_desktop_says_at_once_that_its_shell_has_ended(tmp_path):
         desktops.Desktop(Ubuntu(((str(shell), "/usr/bin/gnome-shell"),)))
 
 
+def wait_for_window(desktop, title):
+    end = time.monotonic() + 30
+    while not any(title in window for window in desktop.observe().state["windows"]):
+        assert time.monotonic() < end, (title, desktop.observe().state)
+        time.sleep(0.1)
+
+
+@container
+def test_every_program_in_the_dock_of_an_ubuntu_desktop_opens():
+    with desktops.Desktop(Ubuntu()) as desktop:
+        for title, y in DOCK.items():
+            assert desktop.act({"type": "computer.click", "at": [35, y]}).status == "succeeded"
+            wait_for_window(desktop, title)
+            desktop.settle()
+
+
 @container
 def test_an_ubuntu_desktop_starts_the_same_after_a_reset():
     with desktops.Desktop(Ubuntu()) as desktop:
         first = desktop.screen().pixels
         assert desktop.observe().state == {"windows": []}
         inside(desktop, "open('/home/user/Desktop/left', 'w')")
-        desktop.act({"type": "computer.click", "at": [35, 65]})
-        time.sleep(3)
-        assert desktop.observe().state == {"windows": ["Home"]}
+        desktop.act(press("ctrl", "alt", "t"))
+        wait_for_window(desktop, "user@desktop: ~")
         desktop.reset()
         assert desktop.observe().state == {"windows": []}
         # The clock at the top may have moved on.

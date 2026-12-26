@@ -12,7 +12,7 @@ python -m desktops build
 python -m desktops build ubuntu
 ```
 
-The first image is for our own task applications and takes about 1.2 GB of disk. The second is for the [Ubuntu desktop](#the-ubuntu-desktop) and takes 1.6 GB. Their recipes are in [`images/`](images).
+The first image is for our own task applications and takes about 1.2 GB of disk. The second is for the [Ubuntu desktop](#the-ubuntu-desktop) and takes 3.2 GB. Their recipes are in [`images/`](images).
 
 The image name contains a hash of the recipe, so a desktop never starts from an outdated image. If the start fails with `image not known`, build again.
 
@@ -38,6 +38,7 @@ with Desktop(task.app) as desktop:
 - `act(command)` waits for the result, which says that the input was delivered. `send(command)` returns at once with an action whose `wait()` gives the result.
 - `cancel()` stops every open action.
 - `reset()` throws the container away and starts a new one.
+- `settle()` returns once the screen has stayed the same for a second, or after 15 seconds if something on it always moves.
 - `observe()` gives the state of the application and the places of its elements, as the application last reported them. It is for checkers and reference solutions. A model must not see it.
 
 The application reacts a moment after the input, so wait or ask again before judging an action by the screen or the state.
@@ -50,13 +51,26 @@ Mousepad, the editor, can claim that a file was "externally modified" when it is
 from closed_loop.apps import Ubuntu
 
 with Desktop(Ubuntu()) as desktop:
-    desktop.act({"type": "computer.click", "at": [35, 65]})
+    desktop.act({"type": "computer.click", "at": [35, 201]})
+    time.sleep(1)
+    desktop.settle()
+    print(desktop.observe().state)
 ```
 
-This is the desktop of Ubuntu 22.04 with its dock, file manager, text editor, terminal and LibreOffice Calc, Impress and Writer. Every program comes from Ubuntu's own archive as it was on 2026-12-20, and a few Python packages come from PyPI with fixed hashes. Commands, screenshots, logs and limits are the same as for the other applications.
+This is the desktop of Ubuntu 22.04 with its dock. The click opens the file manager. Commands, screenshots, logs and limits are the same as for the other applications.
 
+| Programs | Where they come from |
+| --- | --- |
+| Files, Settings, Terminal, LibreOffice Calc, Impress and Writer, Thunderbird, GIMP, VLC, a text editor, and viewers for documents, pictures, videos and archives | Ubuntu's archive as it was on 2026-12-20 |
+| Chromium 156 | Debian's archive as it was on 2026-12-24. Ubuntu has Chromium only as a snap, which does not run in a container. |
+| VSCodium 1.91.1, which is VS Code without Microsoft's additions | its own releases on GitHub |
+
+The recipe checks every package against a signature or a hash. It also installs command-line tools such as Git, and a few Python packages from PyPI.
+
+- `google-chrome` starts Chromium, which keeps its profile in `~/.config/google-chrome`. `code` starts VSCodium, with its settings in `~/.config/Code`.
+- Programs also describe what they show through the accessibility service. Like `observe()`, that is for checkers only.
 - `observe().state` holds only the titles of the open windows. What was done is in the files, and [`osworld`](../osworld/README.md) shows one way to check them.
-- There is no systemd in the container. What needs a system service, such as the menu for the network, does nothing.
+- There is no systemd in the container, and nobody can become the administrator. What needs a system service, such as the menu for the network, does nothing. The volume can be changed, but the sound goes nowhere.
 - One desktop with one application open holds 13 inotify instances, with which programs watch files. All desktops of an account share `fs.inotify.max_user_instances`, and Linux sets it to 128. With `sudo sysctl fs.inotify.max_user_instances=8192` hundreds fit. When none are left, a start fails and says so.
 
 ## Commands
@@ -195,6 +209,6 @@ These start real desktops and need both images. An ordinary `python -m pytest` l
 
 ## What the container allows
 
-There is no network besides the container's own loopback, no capability, no way to gain privileges, a filter for system calls, a read-only file system with two or three directories in memory, and a limit on processes, memory and CPU. The program in the container checks the first five before it opens anything, and does not start if one is missing. Of all web addresses and files, the browser opens only the task's pages, and it has no developer tools.
+There is no network besides the container's own loopback, no capability, no way to gain privileges, a filter for system calls, a read-only file system with two or three directories in memory, and a limit on processes, memory and CPU. The program in the container checks the first five before it opens anything, and does not start if one is missing. The browser of our own applications has no developer tools and opens only the task's pages. Chromium on the Ubuntu desktop opens whatever is there.
 
-Chromium's own sandbox does not start under these limits, so it runs without it, and the container alone keeps a page away from the machine. That is good enough only for pages we wrote ourselves. **Ask the maintainers before you run web pages or software from anywhere else.**
+The sandboxes that Chromium and VSCodium bring along do not start under these limits, so both run without, and the container alone keeps a page away from the machine. That is good enough only for pages we wrote ourselves. **Ask the maintainers before you run web pages or software from anywhere else.**
