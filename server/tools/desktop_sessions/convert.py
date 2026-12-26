@@ -57,6 +57,11 @@ def save_screen(picture: Image.Image, out: Path) -> str:
     return name
 
 
+def written(log: eventlog.Episode, codec: Codec) -> list[Reply]:
+    """What the model wrote in each unit."""
+    return [codec.read_reply(codec.split(codec.tokenizer.encode(step["wrote"], add_special_tokens=False))) for step in log.all("model.step")]
+
+
 def units(log: eventlog.Episode, folder: Path, out: Path, replies: Iterable[Reply], notes: Mapping[str, dict[str, Any]], picture: str = "{}.png") -> list[StoredUnit]:
     """`notes` can say more about a unit. A click that missed by accident belongs to the session, but nobody should learn it. `picture` is how the files with the screens are named."""
     actions, zero = log.actions(), log.all("model.step")[0]["audio"][0]
@@ -174,8 +179,7 @@ def convert(name: str, folder: Path, clips: Path, out: Path, codec: Codec, train
     if made and made["request"] != "".join(row["lines"][:1]):
         raise ValueError(f"the list has another request for {row['task']}")
     zero = log.all("model.step")[0]["audio"][0]
-    replies = [codec.read_reply(codec.split(codec.tokenizer.encode(step["wrote"], add_special_tokens=False))) for step in log.all("model.step")]
-    stored = units(log, folder, out, replies, row.get("notes", {}))
+    stored = units(log, folder, out, written(log, codec), row.get("notes", {}))
 
     said = log.all("user.word")
     quiet = np.random.default_rng(random.Random(name).getrandbits(32)).normal(0, 32767 * 10 ** (HISS_DBFS / 20), len(stored) * SAMPLE_RATE)

@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-from desktop_sessions.convert import further, needless, read_clip, units
+from desktop_sessions.convert import further, needless, read_clip, units, written
 from desktops.voice import HISS_DBFS
 from PIL import Image
 from sd_server import eventlog
@@ -138,7 +138,7 @@ def convert(name: str, folder: Path, row: Row, clips: Sequence[tuple[Path, str]]
     log, result = eventlog.load(folder / "log.jsonl"), json.loads((folder / "result.json").read_text(encoding="utf-8"))
     zero = log.all("model.step")[0]["audio"][0]
     said = log.all("user.word")
-    stored = units(log, folder, out, codec, result["notes"])
+    stored = units(log, folder, out, written(log, codec), result["notes"])
     # Nothing on the screen or in the sound explains why nobody acts there.
     waited = needless(log, stored, [max(word["end"] for word in said if word["line"] == number) for number in {word["line"] for word in said}])
     stored = prompt([replace(unit, learn=False) if n in waited else unit for n, unit in enumerate(stored)])
