@@ -43,8 +43,10 @@ HINTS = {
     "view.new-folder": "type the name exactly as it is written above, character by character.",
 }
 UNDO = (
-    "To take back something in the file manager, first close a menu or a dialog that is still open there, but not the window, and then press ctrl+z once for each thing, "
-    "the last one first. If it asks whether something may be deleted for good then, click Delete. What is taken back must not be done again."
+    "In the file manager ctrl+z takes back only the very last thing that was done, and pressing it once more does nothing. Before you press it, close a menu or a dialog that is still open, "
+    "but not the window. Do not use the Undo button of the notification, because it is soon gone. If it asks whether something may be deleted for good then, click Delete. "
+    "What was done before the last thing has to be put back by hand: open Trash, select the file there and click Restore, or move the file back to where it was. "
+    "See that everything is back before you go on, and do not do again what has been taken back."
 )
 
 
