@@ -469,6 +469,14 @@ def test_only_what_cannot_be_taken_back_waits_for_a_second_of_silence(codec, but
     assert [note["mark"] for note in ran.notes.values() if "mark" in note] == [{"undo": False}] * (button == "mail.c_send")
 
 
+def test_it_says_that_everything_is_done_only_after_a_second_of_silence(codec):
+    page = Page([[]], go_on, last=0, heard=(None, 1))
+    page.user.last = lambda: (1, 1.4)
+    ran = model(page, codec)
+    assert page.do(ran, 4) == [WAIT, WAIT, FINISH, WAIT]
+    assert ran.notes == {1: {"held": True}}
+
+
 def test_to_save_an_event_and_to_delete_a_mail_can_be_taken_back_or_not():
     event = lambda *guests: Obs({"calendar": {"editor": {"id": "e1", "guests": [*guests]}, "events": [{"id": "e1", "guests": ["p1"]}]}}, {})
     folder = lambda name: Obs({"mail": {"folder": name}}, {})
