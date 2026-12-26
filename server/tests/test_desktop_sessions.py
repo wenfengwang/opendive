@@ -960,6 +960,18 @@ def test_a_slip_and_late_loads_on_a_real_desktop(tmp_path, codec, monkeypatch):
 
 
 @pytest.mark.container
+def test_a_meeting_opened_by_mistake_is_closed_again_on_a_real_desktop(tmp_path, codec, monkeypatch):
+    monkeypatch.undo()
+    monkeypatch.setattr(program, "SLIP_NOW", 1)
+    task = TASKS["cal_location_en"]
+    clip = Clip(np.zeros(RATE, np.float32), ({"t": 0.2, "end": 0.8, "text": "Change"},))
+    row = record.record(task, tmp_path / "run", {task.utterance: clip}, codec, seed=1, quiet=True, worker=partial(Program, slips=["alike"]))
+    assert (row["done"], row["ended"], row["log"]) == (True, "finish", [])
+    wrong, back, right, *_ = row["notes"].values()
+    assert wrong["hit"].startswith("calendar.ev_") and wrong["hit"] != wrong["target"] == right["target"] and back["target"] == "calendar.pop_close"
+
+
+@pytest.mark.container
 def test_a_session_begins_where_the_inputs_before_it_lead_on_a_real_desktop(tmp_path, codec, monkeypatch):
     monkeypatch.undo()
     task = TASKS["mail_open_en"]
