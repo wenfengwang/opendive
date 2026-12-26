@@ -356,7 +356,7 @@ def test_the_list_has_the_wanted_lengths_and_keeps_the_exam_apart(tmp_path):
         (tmp_path / f"{name}.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
     keep.keep([tmp_path / "tasks.jsonl"], [tmp_path / "played.jsonl"], tmp_path / "out.jsonl", {"exam"})
     out = [json.loads(line) for line in (tmp_path / "out.jsonl").read_text().splitlines()]
-    assert {(r["use"], r["contents"]) for r in out} == {("training", "some"), ("exam", "exam")} and all(r.keys() == {*keep.FIELDS} for r in out)
+    assert {(r["use"], r["contents"]) for r in out} == {("training", "some"), ("exam", "exam")} and all(r.keys() == {*keep.FIELDS} - {"lines"} for r in out)
     assert all({s["item"] for s in r["sources"]} == {r["id"], r["contents"]} and [Source(**s) for s in r["sources"]] for r in out)
     assert not {r["id"] for r in out} & ({r["id"] for r in played if r["problem"]} | {"again"})
     for use in ("training", "exam"):

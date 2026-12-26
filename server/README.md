@@ -76,6 +76,8 @@ python -m task_maker tasks worlds made.jsonl --each 25 --writer WRITER.sock --re
 python -m task_maker play made.jsonl worlds played.jsonl --at-once 24
 # One list of the tasks that worked. The sets after --exam are kept out of training.
 python -m task_maker keep made.jsonl tasks.jsonl --played played.jsonl --exam en003 zh007
+# Tasks in which the user changes their mind half-way. They are played and kept like the others.
+python -m task_maker turns tasks.jsonl worlds turns.jsonl --played played.jsonl --writer WRITER.sock --reader READER.sock
 ```
 
 - The sockets belong to OpenAI-compatible servers for the two models in [`model.py`](tools/task_maker/model.py), such as vLLM with `--uds writer.sock --served-model-name writer`. Each is served under the name of its socket file.
@@ -86,6 +88,14 @@ python -m task_maker keep made.jsonl tasks.jsonl --played played.jsonl --exam en
 - The reference can take over at any point, also after stray clicks or when a field has lost the focus. It closes what was opened by accident and makes undone changes again.
 - A row also says how many steps the reference takes, which applications and kinds of changes it needs, whether it is for `training` or `exam`, and which models wrote it.
 - Nothing arrives by itself unless whoever runs the task adds it to the query: `newmail=a01@12` lets the mail `a01` come in 12 seconds after the request. The contents hold such mails and messages.
+
+With `turns` the user speaks again while the request is being carried out, or right after it. They correct a detail, drop one part, want something else instead, add something, or call everything off.
+
+- The line comes after a random number of actions that had an effect, from none at all to the last one. A program works out what is still wanted then.
+- `then(row, 1)` in [`tasks.py`](tools/task_maker/tasks.py) is the task from the end of the line on, for `build` like any other. What nobody wants any more has to be put back, unless the user has said that it can stay.
+- `went_on` finds everything that was still done for the old wish later than one second after the line. `ignored` finds tasks that a model could pass without hearing the line; those are dropped.
+- The second model hears both sentences and has to end up with the same changes. If something is done already and the whole request is called off, the line has to say what becomes of it.
+- Left out are the combinations of a page, an interruption and a new wish that our own tests with interruptions have, and lines that would have to take back what our practice and test tasks are about, such as deleting a saved event.
 
 ### Tasks for a trained model
 
