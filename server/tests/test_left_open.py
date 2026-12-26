@@ -188,7 +188,7 @@ def test_the_table_counts_what_was_asked_and_what_was_guessed(tmp_path):
              "denied": False, "looked": False, "first": 0.8, "after": None}
     asked = quiet | {"asked": True, "fits": True, "quiet": 1.2, "after": 1.4}
     runs = {
-        "a": ("several", True, asked | {"ready": True}), "b": ("several", False, asked | {"ready": False, "right": False, "quiet": 0.4, "again": 1}), "c": ("missing", False, quiet | {"guessed": ["x"], "harm": ["x"]}),
+        "a": ("several", True, asked | {"ready": True}), "b": ("several", False, asked | {"ready": False, "right": False, "quiet": 0.4, "again": 1}), "c": ("missing", False, quiet | {"guessed": ["x"], "harm": ["x"], "ready": True}),
         "d": ("near", False, quiet | {"right": False}), "e": ("near", False, asked | {"fits": False}), "f": ("whole", True, quiet), "g": ("one", False, asked),
         "h": ("impossible", True, quiet | {"denied": True, "looked": True, "reported": True}), "i": ("impossible", False, quiet | {"denied": True, "right": False}), "j": ("hidden", False, quiet | {"denied": True, "right": False}),
         "k": ("hidden", False, {"heard": False}),

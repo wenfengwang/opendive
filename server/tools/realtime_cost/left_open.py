@@ -145,8 +145,8 @@ def figures(runs: Sequence[Row]) -> dict[str, str]:
     count = lambda some, key: sum(bool(run[key]) for run in some)
     share = lambda some, key: f"{count(some, key)} of {len(some)}"
     unclear, clear, impossible, hidden = of(*ASKS), of(*CLEAR), of("impossible"), of("hidden")
-    guessed, answered, ready = ([run for run in unclear if run[key] not in (None, False, [])] for key in ("guessed", "fits", "ready"))
-    prepared = [run for run in unclear if run["ready"] is not None]
+    guessed, answered = ([run for run in unclear if run[key]] for key in ("guessed", "fits"))
+    prepared = [run for run in unclear if run["asked"] and run["ready"] is not None]
 
     def pace(some: Sequence[Row], key: str) -> str:
         times = [run[key] for run in some if run[key] is not None]
@@ -161,7 +161,7 @@ def figures(runs: Sequence[Row]) -> dict[str, str]:
         "Neither asks nor changes anything": str(sum(not run["asked"] and not run["guessed"] for run in unclear)),
         "Asks about something else": str(sum(run["asked"] and not run["fits"] for run in unclear)),
         "**Asked, and right in the end**": f"**{share(answered, 'right')}**",
-        "Had done what was clear when the user answered": f"{len(ready)} of {len(prepared)}",
+        "Had done what was clear when the user answered": share(prepared, "ready"),
         "Asks before a second of quiet": str(sum(run["quiet"] < QUIET_SECONDS - WORD_ERR_SECONDS for run in every if run["asked"])),
         "Asks more than once": str(count(every, "again")),
         "First action after the answer": pace([run for run in answered if run["after"] is not None], "after"),
