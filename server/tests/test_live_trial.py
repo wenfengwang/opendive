@@ -11,8 +11,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
-from aiohttp import WSMsgType
-from aiohttp.test_utils import TestClient, TestServer
+from aiohttp import ClientSession, WSMsgType
 from aiohttp.web import AppRunner, UnixSite
 from closed_loop.tasks import Obs
 from sd_server import eventlog
@@ -22,11 +21,10 @@ from sd_server.native.stream import Step
 from desktops.desktop import IMAGES, ISOLATION, Desktop, Result, Screen, image, podman
 from desktops.episode import to_command
 from desktops.voice import RATE
-from live_trial import web
 from live_trial.__main__ import expire, show
 from live_trial.cards import CARDS, Card, acted_after, reaction
 from live_trial.person import CHUNK, Microphone, spoken
-from live_trial.web import Site, application
+from live_trial.web import Site, application, serve
 
 SOUND = [np.random.default_rng(n).integers(-3000, 3000, CHUNK, "<i2").tobytes() for n in range(500)]
 KEY = "the key"
@@ -120,7 +118,7 @@ class Stage:
 
 
 class Busy:
-    """Stands in for a model. It clicks in every unit, and in the third it also says something."""
+    """Stands in for a model that clicks all the time, also while somebody clicks Stop. In the third unit it also says something."""
 
     name, settings = "busy", Settings(unit_seconds=0.1)
 
@@ -129,8 +127,9 @@ class Busy:
 
     def step(self, sound, screen, result, send):
         self.units += 1
-        time.sleep(0.03)
-        send(Click((500, 250)))
+        for _ in range(8):
+            time.sleep(0.015)
+            send(Click((500, 250)))
         if self.units == 3:
             send(Status("finish"))
         return Step(Reply(speech="On it" if self.units == 3 else ""), "", None)
@@ -149,13 +148,19 @@ def site(tmp_path, monkeypatch):
 
 
 @pytest.fixture
-async def client(site):
-    async with TestClient(TestServer(application(site), host=web.HOST)) as client:
+async def client(site, unused_tcp_port, capsys):
+    service = asyncio.create_task(serve(site, unused_tcp_port))
+    while not (printed := capsys.readouterr().out):
+        await asyncio.sleep(0.01)
+    address = printed.partition("/?key=")[0]
+    async with ClientSession(address, headers={"Origin": address}) as client:
         yield client
+    service.cancel()
+    await asyncio.gather(service, return_exceptions=True)
 
 
 def talk(client, key=KEY, **headers):
-    return client.ws_connect("/talk", params={"key": key, "language": "en"}, headers={"Origin": str(client.make_url("/")).rstrip("/"), **headers})
+    return client.ws_connect("/talk", params={"key": key, "language": "en"}, headers=headers)
 
 
 async def told(ws, name):
@@ -229,7 +234,8 @@ async def test_the_service_ends_even_if_the_page_is_closed_right_after_the_last_
     await speak(ws, SOUND[:10])
     await ws.send_json({"stop": True})
     await ws.send_json({"verdict": "right"})
-    await ws.close()
+    await asyncio.sleep(0.2)
+    await client.connector.close()
     await asyncio.wait_for(site.done.wait(), 5)
     assert not site.cards and (site.folder / "set_dark_en-live-trained" / "result.json").exists()
 
@@ -241,13 +247,13 @@ async def test_nothing_is_done_any_more_once_the_person_has_stopped_or_gone(clie
     await speak(ws, SOUND[:20])
     if ending == "stop":
         await ws.send_json({"stop": True})
-        await told(ws, "over")
+        await ws.send_json({"verdict": "wrong"})
+        await told(ws, "card")
     elif ending == "close":
         await ws.close()
     while ending != "stop" and site.taken:
         await asyncio.sleep(0.05)
-    (stage,) = stages
-    assert len(stage.commands) == stage.stopped_at >= 3
+    assert len(stages[0].commands) == stages[0].stopped_at >= 3
     if ending != "stop":
         again = await talk(client)
         assert (await told(again, "card"))["number"] == 1
