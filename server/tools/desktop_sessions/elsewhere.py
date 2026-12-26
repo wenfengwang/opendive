@@ -1,9 +1,9 @@
-"""Made tasks from screens on which what the request is about is not to be seen yet, so that another step has to come first.
+"""Made tasks from other screens, so that another step has to come first than usual.
 
-Each way to start has a word for what the first step is about: to "scroll", to go to another "week" or "page", to open a "list" of values, a
-"menu" or a "new" event, to "search" the shop, or to find the right "cell" of a table, a "slider" or the "choice" among a few buttons. In the
-last way one step of the usual ones is "done" already and must not be repeated. The request must make sense there too, and what the first
-step needs must be known from it or from the screen.
+Each way to start has a word for what that step is about: to "scroll", to go to another "week" or "page", to open a "list" of values, a "menu"
+or a "new" event, to "search" the shop, to find the right "cell" of a table or a "slider", or to make a "choice" among a few buttons. With "done"
+a usual step has been taken already and must not be repeated. The request must make sense on each screen, and what the first step needs must
+be known from it or from the screen.
 """
 
 import random

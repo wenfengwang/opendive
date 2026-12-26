@@ -13,7 +13,8 @@ public_data/sessions.py, except that here nobody makes up how long anything take
 The user can say more after the request, also while the program is at work. It learns of this no sooner than the model does. A line that
 only adds something does not disturb it. Any other line calls off what it does as soon as a word tells so. From then on no new action goes
 out, and one that is still going on is interrupted, unless what is wanted now needs it too. Once the user has finished, the program goes on
-from what it finds. As long as somebody speaks, it does not say that the task is over.
+from what it finds. As long as somebody speaks, it does not say that the task is over. If the next request follows at once, the work on the
+one before begins in the pause between them and goes on while the user speaks.
 
 A reference solution never goes wrong, so a slip can be put into its work: a click that lands beside its target, one that does not even
 reach the application, or one on another element that does no harm. The program finds out the way the model does: nothing changes, or
@@ -48,8 +49,8 @@ CARET_PIXELS = 80
 SPARE = 22
 FINISH, STUCK, INTERRUPT = Status("finish"), Status("impossible"), Status("interrupt")
 STIR_SECONDS = (0.3, 3.0)
-# When the user goes on, after an action has had its effect and after a task is over. Where in a unit somebody may stop speaking.
-AMID_SECONDS, BETWEEN_SECONDS, PHASE = (0.0, 1.5), (3.0, 8.0), (0.1, 0.85)
+# When the user goes on: after an action has had its effect, after a task is over, and after the line before. Where in a unit somebody may stop speaking.
+AMID_SECONDS, BETWEEN_SECONDS, PAUSE_SECONDS, PHASE = (0.0, 1.5), (3.0, 8.0), (0.2, 0.9), (0.1, 0.85)
 # What the pages can do by themselves at a time that their address sets, and where it shows if not everywhere.
 ARRIVALS = {"popat": "shop", "docpop": "docs", "updnote": None, "chatin": None, "newmail": None}
 MISS_PIXELS = (6, 10, 14)
@@ -160,7 +161,7 @@ class Program:
         return {}
 
     def start(self) -> None:
-        self.unit, self.line, self.acts, self.asked, self.clear = -1, 0, 0, 0, 0
+        self.unit, self.line, self.part, self.acts, self.asked, self.clear = -1, 0, 0, 0, 0, 0
         self.open, self.over, self.off, self.speaking, self.failed, self.counted, self.waits, self.placed = False, False, False, False, False, True, 0, False
         self.before: tuple[Any, ...] | None = None
         self.left: list[Reply] = []
@@ -188,17 +189,16 @@ class Program:
 
     def listen(self) -> bool:
         """Takes in what the user has said by now. Returns whether this calls off the old task."""
-        user, until, off = self.session.user, self.session.voice.zero + (self.unit + 1) * self.settings.unit_seconds, self.off
-        heard = user.heard(until)
-        self.speaking = heard is None
-        if heard is None:
-            self.off = off or bool(self.line) and user.words(until) >= self.clear
-            return self.off and not off
-        if heard == self.line:
-            return False
-        calls_off = bool(self.line) and not off and self.clear < math.inf
-        self.take_in(heard)
-        return calls_off
+        user, until, off, calls_off = self.session.user, self.session.voice.zero + (self.unit + 1) * self.settings.unit_seconds, self.off, False
+        self.let_go_on()
+        self.speaking = user.heard(until) is None
+        heard = user.complete(until)
+        if heard != self.line:
+            calls_off = bool(self.line) and not off and self.clear < math.inf
+            self.take_in(heard)
+        if self.speaking:
+            self.off = self.off or bool(self.line) and user.words(until) >= self.clear
+        return calls_off or self.off and not off
 
     def act(self, reply: Reply, begun: float, send: Callable[[Action], bool]) -> Step:
         if reply.action:
@@ -225,6 +225,8 @@ class Program:
             self.left = []
         self.line, self.acts, self.over, self.off, self.counted, self.before, self.tried = heard, 0, False, False, True, None, []
         task, clips = self.session.task, self.session.user.clips
+        if not (isinstance(task, Talk) and heard > 1 and task.more[heard - 2].soon):
+            self.part = heard - 1
         self.clear = math.inf
         if isinstance(task, Talk) and heard <= len(task.more) and (kind := task.more[heard - 1].kind) not in ADDING:
             *before, line = (["" if word.get("role") == "aside" else word["text"] for word in clips[each].words] if clips else [] for each in lines(task)[: heard + 1])
@@ -234,6 +236,19 @@ class Program:
         """Whether the action that is going on is also a step of the task as it is wanted now."""
         task = self.session.task.parts[self.line if self.speaking else self.line - 1]
         return self.aimed in [aim(way, self.obs) for way in self.steps(task, self.obs)]
+
+    def let_go_on(self) -> None:
+        """Settles when the user says the next line, if that follows the one that is being said now at once."""
+        task, user, unit = self.session.task, self.session.user, self.settings.unit_seconds
+        begun, quiet = user.last()
+        if isinstance(task, Talk) and self.asked < begun <= len(task.more) and task.more[begun - 1].soon:
+            clip = user.clips[lines(task)[begun]]
+            while True:
+                at = quiet + self.rng.uniform(*PAUSE_SECONDS) - clip.words[0]["t"]
+                if PHASE[0] <= (at + clip.asked - self.session.voice.zero) / unit % 1 <= PHASE[1]:
+                    break
+            self.asked = begun
+            self.session.desktop.annotate(next_line=(begun, at))
 
     def let_speak(self) -> None:
         """Settles when the user says the next line, if it is time for it. Like the request, it ends neither at the very start nor at the very end of a unit."""
@@ -288,10 +303,14 @@ class Program:
         return reply
 
     def plan(self, obs: Obs) -> list[Reply]:
-        whole = self.session.task
-        task = whole.parts[self.line - 1] if isinstance(whole, Talk) else whole
+        whole, more = self.session.task, False
+        task = whole
+        if isinstance(whole, Talk):
+            while self.part < self.line - 1 and whole.parts[self.part].done(obs):
+                self.part += 1
+            task, more = whole.parts[self.part], any(line.soon for line in whole.more[self.line - 1 : self.line])
         if task.done(obs) and (task is not whole or said(obs) == len(whole.cues())):
-            return [] if self.speaking else [Reply(action=FINISH)]
+            return [] if self.speaking or more else [Reply(action=FINISH)]
         ways = self.best(self.steps(task, obs), obs)
         if not ways:
             return []

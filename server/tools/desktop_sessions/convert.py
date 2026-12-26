@@ -126,7 +126,7 @@ def convert(name: str, folder: Path, clips: Path, out: Path, codec: Codec, train
     """
     log, row = eventlog.load(folder / "log.jsonl"), json.loads((folder / "result.json").read_text(encoding="utf-8"))
     made = training.get(row["task"])
-    if made and made["request"] != row["lines"][0]:
+    if made and made["request"] != "".join(row["lines"][:1]):
         raise ValueError(f"the list has another request for {row['task']}")
     zero = log.all("model.step")[0]["audio"][0]
     stored = units(log, folder, out, codec, row.get("notes", {}))
@@ -155,10 +155,11 @@ def convert(name: str, folder: Path, clips: Path, out: Path, codec: Codec, train
         id=name, split="train" if made else "test", audio=f"audio/{name}.wav", units=tuple(stored),
         sources=(Source("OpenDive desktop applications", pages(), "MIT", row["task"]), *dict.fromkeys(Source(**source) for source in sources)),
         info={
-            "language": spoken[0]["lang"], "request": spoken[0]["intended"],
+            **({"language": spoken[0]["lang"], "request": spoken[0]["intended"]} if spoken else {"language": made["lang"], "kind": "nobody asks"}),
             "words": [{"t": round(word["t"] - zero, 3), "end": round(word["end"] - zero, 3), "text": word["text"]} for word in said],
             "timing": "recorded", "agent": log.header["agent"], "task": row["task"], "round": row.get("round", 1),
             "pointer": row.get("pointer", True), "slips": [unit.info["slip"] for unit in stored if "slip" in unit.info],
+            **({"by itself": made["alone"]["comes"]} if made and "alone" in made else {}),
             **(further([line["kind"] for line in made["lines"]], [clip["intended"] for clip in spoken], lines, zero) if made and len(lines) > 1 else {}),
             **{name: row[name] for name in ("allowed", "useless", "handover", "from") if name in row},
         },
