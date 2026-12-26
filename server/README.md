@@ -248,6 +248,7 @@ python -m sd_server.native.session_file SESSIONS/first.jsonl --tokenizer "$MODEL
   ```
 
   `solve` shows it one still screen at a time, and it may think as long as it likes before each action. `record --again` does its good runs once more at the pace of the model. Steps that brought nothing have `"learn": false`. `info` keeps the sentence that the teacher wrote before each step (`about`). Any OpenAI-compatible server with tool calls and pictures will do, such as vLLM.
+- With a list from [`ubuntu_tasks`](tools/ubuntu_tasks/), the same two commands work in real software: the file manager, LibreOffice, the settings of the computer and those of the web browser. `--worlds` is then the folder with the contents, and `--most 30` lets the teacher take 30 actions for each task. No program knows the way in this software, so `record --again` goes by the pictures that the teacher was shown. It does an action once the screen looks as it did then, above all around the target. It leaves out what the teacher only did because a program was slow to open, and ends the run if the screen never fits. Of the steps that led nowhere, the wrong ones have `"learn": false`, and the way back counts. A file is saved only if the request says so.
 - A trained model can do the tasks itself, in real time, and the program takes over once it goes wrong. These sessions show what to do in the very places where the model fails:
 
   ```sh
