@@ -292,7 +292,7 @@ def say(task: Row, line: Row, picker: Picker, writer: Model, reader: Model, word
         prompt = TURN["say"].format(job=known["me"]["job"] or "an office worker", request=task["request"], far=far(task, line, listing), what=what, rules="".join(f"{r}\n" for r in dict.fromkeys([*rules, *again])), style=style)
         said = ask(writer, TURN["write"].format(language=LANGUAGES[lang]), prompt, record(request=text(300, 1)), 0.9, rng.randrange(1 << 30))["request"]
         said = re.sub("[“”\"]", "", said).strip()
-        if why := unsaid(said, lang, kind, first, stop, typed) or unspoken(known, contents, [first, *map(str, typed)], said) or (part and (unnamed(part, known, said) or slip(part | {"what": "a line"}, known, said) if kind != "correct" else "")) or heard(task, line, old, known, front, said, reader, picker):
+        if why := unsaid(said, lang, kind, first, stop, typed) or unspoken(known, contents, [w for w in (first, *map(str, typed)) if w], said) or (part and (unnamed(part, known, said) or slip(part | {"what": "a line"}, known, said) if kind != "correct" else "")) or heard(task, line, old, known, front, said, reader, picker):
             problems.append(why)
             seen.append(f"{said} -> {why}")
             continue
@@ -305,7 +305,7 @@ def unsaid(said: str, lang: str, kind: str, first: str, stop: bool | None, typed
     size = len(re.findall(r"[\u4e00-\u9fff]|[^\W_\u4e00-\u9fff]+", said))
     if size > LONGEST[lang]:
         return "far too long for somebody who breaks in"
-    if first and not norm(said).startswith(norm(first)):
+    if first and not norm(said).startswith(norm(first)[:2] if lang == "zh" else norm(first.split()[0])):
         return f"the first words are not “{first}”"
     if not first and kind in STOPPING and re.match(EARLY_WORDS[lang], said, re.IGNORECASE):
         return "the first words tell already that something is off"
@@ -315,17 +315,19 @@ def unsaid(said: str, lang: str, kind: str, first: str, stop: bool | None, typed
     return f"these words are missing: {', '.join(missing)}" if missing else ""
 
 
-def openings(writer: Model, lang: str) -> dict[str, list[str]]:
-    """With which words people begin, as many different ones as the writing model knows."""
-    out = {}
-    for group, asks in TURN["openings"].items():
+def openings(writer: Model, reader: Model, lang: str) -> dict[str, list[str]]:
+    """With which words people begin, as many different ones as the writing model knows and the reading model takes for what they are."""
+    out, language = {}, LANGUAGES[lang]
+    bare = lambda x: re.sub(r"(please|now|啊|哦|呢|呀|喽|了|啦|吧|哎|嘛|嗯)+$", "", norm(x))
+    for group in ("stop", "off", "more"):
         some: list[str] = []
-        for seed in range(4):
-            prompt = asks.format(language=LANGUAGES[lang], stop={"en": "stop", "zh": "停"}[lang], taken=", ".join(some) or "nothing")
-            for x in (re.sub(r"[\s.,!?，。！？…]+$", "", x.strip()) for x in ask(writer, TURN["opener"].format(language=LANGUAGES[lang]), prompt, record(openings=listed(text(24, 1), 10, 20)), 0.9, seed)["openings"]):
-                if x and norm(x) not in map(norm, some) and chinese(x) == (lang == "zh") and bool(re.search(STOP_WORD[lang], x, re.IGNORECASE)) == (group == "stop") and len(x) <= (6 if lang == "zh" else 24):
+        for seed in range(8):
+            prompt = TURN["openings"][group].format(language=language, stop={"en": "stop", "zh": "停"}[lang], taken=", ".join(some) or "nothing")
+            for x in (re.sub(r"[\s.,!?，。！？…]+$", "", x.strip()) for x in ask(writer, TURN["opener"].format(language=language), prompt, record(openings=listed(text(40, 1), 10, 20)), 0.9, seed)["openings"]):
+                if bare(x) and bare(x) not in map(bare, some) and chinese(x) == (lang == "zh") and bool(re.search(STOP_WORD[lang], x, re.IGNORECASE)) == (group == "stop") and len(x) <= (6 if lang == "zh" else 24):
                     some.append(x)
-        out[group] = some
+        takes = lambda x: ask(reader, SAY["reader"], TURN["openings"]["taken"].format(words=x, language=language), record(thinks={"enum": ["stop", "different", "more", "go on", "nothing", "odd"]}), 0.0, 0)["thinks"]
+        out[group] = [x for x in some if takes(x) in {"stop": ("stop",), "off": ("stop", "different"), "more": ("more",)}[group]]
     return out
 
 
@@ -375,7 +377,7 @@ def write(homes: Path, out: Path, tasks: list[Path], each: int, seed: int, write
     by: dict[str, list[Row]] = {}
     for row in (json.loads(line) for path in tasks for line in path.read_text(encoding="utf-8").splitlines()):
         by.setdefault(row["contents"], []).append(row)
-    words = {lang: openings(writer, lang) for lang in LANGUAGES}
+    words = {lang: openings(writer, reader, lang) for lang in LANGUAGES}
     out.with_suffix(".openings.json").write_text(json.dumps(words, ensure_ascii=False, indent=1), encoding="utf-8")
     kinds: Counter = Counter()
     with ProcessPoolExecutor(at_once) as pool, out.open("w", encoding="utf-8") as file:

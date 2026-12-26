@@ -274,8 +274,10 @@ class Picker:
                 with zipfile.ZipFile(folder / "home" / path) as z:
                     file["inside"] = z.namelist()
             for t in file.get("tabs", ()) if "source" in file else ():
+                # Such a file only says whether there is anything below the table.
+                t["below"] = []
                 while len(t["rows"]) > 3 and any(TOTAL.fullmatch(str(v)) for v in t["rows"][-1][:2]):
-                    t["below"] = [t["rows"].pop(), *t.get("below", ())]
+                    t["below"].insert(0, t["rows"].pop())
         self.places: dict[str, list[Row]] = {}
         self.before: dict[str, Row] = {}
         for path, file in self.known["files"].items():
