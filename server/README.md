@@ -78,6 +78,9 @@ python -m task_maker play made.jsonl worlds played.jsonl --at-once 24
 python -m task_maker keep made.jsonl tasks.jsonl --played played.jsonl --exam en003 zh007
 # Tasks in which the user changes their mind half-way. They are played and kept like the others.
 python -m task_maker turns tasks.jsonl worlds turns.jsonl --played played.jsonl --writer WRITER.sock --reader READER.sock
+# Copies of the sets in which two people share a name, and requests that leave something open.
+python -m task_maker namesakes worlds NAMED
+python -m task_maker asks NAMED asks.jsonl --count 600 --writer WRITER.sock --reader READER.sock
 ```
 
 - The sockets belong to OpenAI-compatible servers for the two models in [`model.py`](tools/task_maker/model.py), such as vLLM with `--uds writer.sock --served-model-name writer`. Each is served under the name of its socket file.
@@ -97,6 +100,14 @@ With `turns` the user speaks again while the request is being carried out, or ri
 - `went_on` finds everything that was still done for the old wish later than one second after that. `ignored` finds tasks that a model could pass without hearing the line; those are dropped.
 - The second model hears both sentences and has to end up with the same changes. If something is done already and the whole request is called off, the line has to say what becomes of it.
 - Left out are the combinations of a page, an interruption and a new wish that our own tests with interruptions have, and lines that would have to take back what our practice and test tasks are about, such as deleting a saved event.
+
+With `asks` a request leaves one thing open, so the computer has to ask before it can finish. Several things fit what the user names, or a detail is missing that nobody can look up. The row has the question, the answer, and what the computer says at the end.
+
+- A program picks what is open, what could be meant and what is meant. The writer is told what is meant only for the answer, so neither the request nor the question can give it away.
+- The second model has to find that the request alone leaves open just this, that the question asks for it, and that the whole dialogue leads to the change that was picked. Of several wordings for the computer it takes only those that somebody sitting next to the user would use.
+- Nothing is asked for that has a good value of its own and is easily changed later, such as the day of something that is to be at nine.
+- Up to three things are named in the question, in the order in which the screen shows them. If more fit, it only asks which one.
+- With every task comes a second one, `ID-whole`, with the same change from the same start. Its request leaves nothing open.
 
 ### Training tasks for real programs
 
@@ -217,6 +228,8 @@ python -m sd_server.native.session_file SESSIONS/first.jsonl --tokenizer "$MODEL
 - The sessions also show when to do nothing: before the request, while a page loads, when a message or a pop-up comes, and for some seconds after the end. Some loads take one to nine seconds longer.
 - **Some clicks go wrong** (`--slips`, one of ten runs). They land beside their target, are ignored, or with `--kinds wrong` hit another element without doing any harm. With `--kinds alike` they open something that is easily taken for the right one: the same meeting on another day, somebody else's chat, or the cell one row below. The reference solution leaves it without changing anything and opens the right one. One to three seconds after a result that has changed little, or at once if the screen is a different one, the next action puts it right. `info` has the `slips`, and the click itself has `"learn": false`. With `--quiet 1` nothing else happens on the screen in the meantime.
 - **The user can say more after the request.** In a list with `lines`, they change their mind, add something or call everything off while the task is under way. What they add doesn't stop the work. Any other line stops it as soon as a word tells that the old task is off, not when somebody begins to speak. An open action is then interrupted unless the new task needs it too. Once the line is over, the work goes on from what is on the screen. A run counts only if nothing was still done for the old wish later than a second after the line. `info.midway` has what was said and when, the unit in which it was clear that the old task is off (`stops`), and the one in which the model can go on.
+- **The computer can ask, and say what it has done.** For tasks from `task_maker asks` it asks once the user has been quiet for a second, or for three if the request breaks off half-way. Meanwhile it does everything that is right whatever the answer is. It looks for the things that it is going to name before it asks. The user may answer before the question is over, and then it stops talking. In any task with `done`, that sentence comes together with the end if ten seconds have passed since the first action. The rules are in [`asking.py`](tools/desktop_sessions/asking.py).
+- With `convert --own CLIPS`, the microphone hears the computer's voice in a third of the sessions in which it speaks, a little later and mostly much quieter than the user. `CLIPS` then needs a clip for each of its lines as well. `info` has `says` for what it said, and `hears itself` for when that can be heard and how loud it is.
 - `series` writes a list in which two or three tasks follow each other in one run. The user asks for the next one 3 to 8 seconds after the end of the one before:
 
   ```sh

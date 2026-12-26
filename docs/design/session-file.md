@@ -55,7 +55,7 @@ The user has finished speaking 1.2 seconds after the start. That is in the secon
 | `units` | One object for each unit, in order |
 | `info` | Optional [extra fields](#extra-fields) |
 
-The recording is a WAV file with 16,000 samples a second, one channel and 16 bits. It starts with the first unit and holds only what the microphone hears: the user, other people and noise, but never the model's own voice. If it ends before the last unit, silence follows. It can't be longer than the session.
+The recording is a WAV file with 16,000 samples a second, one channel and 16 bits. It starts with the first unit and holds only what the microphone hears: the user, other people and noise. The model's own voice is in it only if it comes back from the loudspeaker. If it ends before the last unit, silence follows. It can't be longer than the session.
 
 ## A unit
 

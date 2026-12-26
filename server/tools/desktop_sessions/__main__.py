@@ -50,9 +50,10 @@ def attempt(name: str, made: dict[str, Any] | None, earlier: Path | None, args: 
     from sd_server import eventlog
 
     from . import real
+    from .asking import Talker
     from .made import from_elsewhere, harm, late, made_task, misplaced, routes, worded
     from .practice import Practice
-    from .program import Program
+    from .program import Program, spoken
     from .record import record
     from .replay import Replay, moves
 
@@ -82,6 +83,9 @@ def attempt(name: str, made: dict[str, Any] | None, earlier: Path | None, args: 
             practice = partial(Practice, model=model, routes=routes(made, args.worlds), worded=partial(worded, made, args.worlds), allowed=allowed,
                                harmed=lambda obs: bool(harm(made, args.worlds, [obs.state])))
             options |= {"worker": practice, "agent": model.name}
+        elif made and ("asks" in made or "done" in made):
+            done = made.get("done", "")
+            options |= {"worker": partial(Talker, slips=slips, asks=made.get("asks"), done=done), "after": max(options["after"], len(spoken(done)) + 1)}
         else:
             options |= {"worker": partial(Program, slips=slips)}
         task = made_task(made, args.worlds, any_route=bool(earlier) or not model and "ignored" in slips) if made else TASKS[name]
@@ -177,7 +181,7 @@ def starts(args: argparse.Namespace) -> None:
 def turn(folder: Path, args: argparse.Namespace, training: dict[str, dict[str, Any]]):
     from .convert import convert
 
-    return convert(f"{args.name}-{folder.name}", folder, args.clips, args.out, codec(args.tokenizer), training)
+    return convert(f"{args.name}-{folder.name}", folder, args.clips, args.out, codec(args.tokenizer), training, args.own)
 
 
 def convert_all(args: argparse.Namespace) -> None:
@@ -249,6 +253,7 @@ def main() -> None:
     q.add_argument("out", type=Path, help="folder for the list and its files")
     q.add_argument("name", help="name of the list, and the beginning of the names of its sessions")
     q.add_argument("--training", type=Path, help="the list of the tasks made for training. Runs of all other tasks become test sessions")
+    q.add_argument("--own", type=Path, help="what `python -m voices.speak` wrote for the lines of the computer. In some of the sessions in which it speaks, they can be heard in the microphone")
     q.set_defaults(do=convert_all)
 
     for each in (p, q):
