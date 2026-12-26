@@ -143,7 +143,8 @@ def starts(args: argparse.Namespace) -> None:
     from .elsewhere import pick
 
     want = {first: int(count) for first, count in (each.split("=") for each in args.want)}
-    rows = pick([*listed(args.tasks).values()], args.worlds, want, args.times, random.Random(args.out.name))
+    earlier = [row for path in args.after for row in listed(path).values()]
+    rows = pick([*listed(args.tasks).values()], args.worlds, want, args.times, random.Random(args.out.name), earlier)
     args.out.write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows), encoding="utf-8")
 
 
@@ -199,7 +200,8 @@ def main() -> None:
     e.add_argument("out", type=Path, help="the new list")
     e.add_argument("--worlds", type=Path, required=True, help="folder with the contents that task_maker wrote for its tasks")
     e.add_argument("--want", nargs="+", required=True, metavar="FIRST=COUNT", help="how many tasks for each kind of first step, which elsewhere.py names")
-    e.add_argument("--times", type=int, default=1, help="how often at most a task may be in the list")
+    e.add_argument("--times", type=int, default=1, help="how often at most a task may be in the list, together with those of --after")
+    e.add_argument("--after", nargs="*", type=Path, default=[], metavar="LIST", help="lists that this command has written before")
     e.set_defaults(do=starts)
 
     q = commands.add_parser("convert", help="turn the runs that ended well into a list of sessions")

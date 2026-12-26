@@ -1,14 +1,15 @@
 """Made tasks from screens on which what the request is about is not to be seen yet, so that another step has to come first.
 
 Each way to start has a word for what the first step is about: to "scroll", to go to another "week" or "page", to open a "list" of values, a
-"menu" or a "new" event, to "search" the shop, or to find the right "cell" of a table or a "slider". The request must make sense there too,
-and what the first step needs must be known from it or from the screen.
+"menu" or a "new" event, to "search" the shop, or to find the right "cell" of a table, a "slider" or the "choice" among a few buttons. In the
+last way one step of the usual ones is "done" already and must not be repeated. The request must make sense there too, and what the first
+step needs must be known from it or from the screen.
 """
 
 import random
 import re
 from collections import Counter
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from itertools import islice
@@ -55,12 +56,18 @@ def mail(w: World, change: Row, rng: random.Random) -> Iterator[Start]:
     place, end = inbox.index(mails[0]), ("scroll", "mail.list", END)
     yield Start("page", "another folder is open", {"mailfolder": rng.choice(FOLDERS)})
     yield Start("page", "another mail is open", before=(("click", f"mail.row_{rng.choice([m for m in inbox[: MAILS - 1] if m not in mails])}"),))
-    if place < len(inbox) - MAILS:
+    if place < len(inbox) - MAILS - 1:
         yield Start("scroll", "the mails are scrolled to their end", before=(end,))
     if place >= MAILS:
         yield Start("scroll", "the mails are scrolled to their beginning")
-    if change["op"] == "mail_label" and len(mails) == 1:
-        yield Start("menu", "the mail is open, the menu of its labels is not", before=(*([end] if place >= MAILS - 1 else []), ("click", f"mail.row_{mails[0]}")), route="open")
+    if change["op"] not in ("mail_label", "mail_move"):
+        return
+    to_it = [end] if place >= MAILS - 1 else []
+    if len(mails) == 1:
+        first, screen = ("menu", "the mail is open, the menu of its labels is not") if change["op"] == "mail_label" else ("done", "the mail is open already")
+        yield Start(first, screen, before=(*to_it, ("click", f"mail.row_{mails[0]}")), route="open")
+    if len(mails) == 1 or all(inbox.index(m) < MAILS - 1 for m in mails):
+        yield Start("done", "the mails are ticked already", before=(*to_it, *(("click", f"mail.cb_{m}") for m in mails)), route="tick")
 
 
 def turned(count: int) -> Inputs:
@@ -75,6 +82,8 @@ def calendar(w: World, change: Row, rng: random.Random) -> Iterator[Start]:
     monday, start = w.today - timedelta(days=w.today.weekday()), minutes(event["start"])
     weeks, route = (date.fromisoformat(event["date"]) - monday).days // 7, "slot" if new else None
     yield Start("week", "the calendar shows another week", before=turned(weeks + rng.choice((-3, -2, -2, -1, -1, 1, 1, 2, 2, 3))), route=route)
+    if weeks:
+        yield Start("done", "the calendar shows the week of the event already", before=turned(weeks), route=route)
     if (start + 30 if new else minutes(event["end"])) <= EVENING:
         yield Start("scroll", "the calendar shows the evening", before=(*turned(weeks), ("scroll", "calendar.grid", END)), route=route)
     if start >= MORNING:
@@ -99,14 +108,21 @@ def shop(w: World, change: Row, rng: random.Random) -> Iterator[Start]:
             yield Start("scroll", "the cart is scrolled to its end", cart, (("scroll", "shop.page", END),))
         if product in w.saved:
             yield Start("scroll", "the cart is scrolled to its beginning", cart)
-    if change["op"] == "cart" and product not in w.cart and args["count"] > 1:
-        colors = {c["name"]: c["id"] for c in w.products[product]["colors"]}
+    if change["op"] == "cart" and product not in w.cart and product not in w.saved:
+        colors, page = {c["name"]: c["id"] for c in w.products[product]["colors"]}, {"shoppage": "product", "shopproduct": product}
         chosen = [*([f"shop.color_{colors[args['color']]}"] if args["color"] else []), *([f"shop.size_{args['size']}"] if args["size"] else [])]
-        yield Start("list", "the product is open, the list of quantities is not", {"shoppage": "product", "shopproduct": product}, tuple(("click", name) for name in chosen))
+        if args["count"] > 1:
+            yield Start("list", "the product is open, the list of quantities is not", page, tuple(("click", name) for name in chosen))
+        if chosen:
+            yield Start("choice", "the product is open, what it should be like is not chosen", page)
+        else:
+            yield Start("done", "the product is open already", page)
     if change["op"] == "shop_look":
         done = {"shoppage": "search", "shopq": w.kinds[args["kind"]]}
         if args["sort"] and not args["filter"] and not args["brand"]:
             yield Start("list", "the search is done, the list of orders is closed", done)
+        if args["filter"] or args["brand"]:
+            yield Start("done", "the search is done already", done)
         if args["sort"] or args["filter"]:
             yield Start("scroll", "the search is done and its page is scrolled to its end", done, (("scroll", "shop.page", END),))
 
@@ -116,10 +132,11 @@ def sheet(w: World, change: Row, rng: random.Random) -> Iterator[Start]:
     here = names.index(change["args"]["sheet"])
     yield Start("page", "another sheet is open", {"sheettab": rng.choice([n for n in range(len(names)) if n != here])})
     # Whenever the cell comes into sight again, so does the first row, which has the names of the columns.
-    if ticks := [n for n in range(2, TURN + 1) if n * SCROLL_PIXELS_PER_TICK > row * ROW_PIXELS] + [END] * (row < 11):
-        yield Start("scroll", "the rows of the table are scrolled out of sight", {"sheettab": here}, (("scroll", "sheet.grid", rng.choice(ticks)),))
+    if ticks := [n for n in range(2, TURN + 1) if (n - 1) * SCROLL_PIXELS_PER_TICK > row * ROW_PIXELS]:
+        yield Start("scroll", "the rows of the table are scrolled out of sight", {"sheettab": here}, (("scroll", "sheet.grid", rng.choice([*ticks, END])),))
     others = [ref for ref in w.sheets[names[here]] if ref != change["args"]["cell"] and ref[1:] != "1"]
     yield Start("cell", "another cell of the table is chosen", {"sheettab": here}, (("click", f"sheet.c_{rng.choice(others)}"),))
+    yield Start("done", "the cell is chosen already", {"sheettab": here}, (("click", f"sheet.c_{change['args']['cell']}"),), route="type")
 
 
 def settings(w: World, change: Row, rng: random.Random) -> Iterator[Start]:
@@ -130,7 +147,9 @@ def settings(w: World, change: Row, rng: random.Random) -> Iterator[Start]:
     if control.how == "menu":
         yield Start("list", "the setting is there, the list of its values is closed", {"setpage": control.sub or control.page})
     if control.how == "slider":
-        yield Start("slider", "the slider is there", {"setpage": control.page})
+        yield Start("slider", "the slider is there", {"setpage": control.page}, route=rng.choice(("side click", "side drag")))
+    if "{}" in control.rect:
+        yield Start("choice", "the choices are there", {"setpage": control.sub or control.page})
 
 
 def photos(w: World, change: Row, rng: random.Random) -> Iterator[Start]:
@@ -183,11 +202,11 @@ def in_turns(screens: Sequence[Sequence[Row]]) -> Iterator[Row]:
                 waiting.remove(some)
 
 
-def pick(rows: Sequence[Row], worlds: Path, want: Mapping[str, int], times: int, rng: random.Random) -> list[Row]:
+def pick(rows: Sequence[Row], worlds: Path, want: Mapping[str, int], times: int, rng: random.Random, earlier: Iterable[Row] = ()) -> list[Row]:
     """So many tasks for each kind of first step, half of them in each language and as evenly as possible from all screens. No task comes more than
-    `times` times, so the rarest kinds should come first. `as` names each use of a task."""
+    `times` times, those in `earlier` lists included, so the rarest kinds should come first. `as` names each use of a task."""
     out: list[Row] = []
-    used: Counter[str] = Counter()
+    used = Counter(row["id"] for row in earlier)
     for first, count in want.items():
         for lang in ("en", "zh"):
             found: list[Row] = []

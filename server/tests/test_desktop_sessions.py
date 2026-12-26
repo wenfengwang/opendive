@@ -688,7 +688,29 @@ def test_a_mail_is_out_of_sight_from_every_end_of_the_list_at_which_a_task_start
     inbox = sorted((mail for mail in world.mails.values() if mail["folder"] == "inbox"), key=lambda mail: mail["time"], reverse=True)
     ways = [[start.before for start in starts(world, "mail", "mail_open", "scroll", mail=mail["id"])] for mail in inbox]
     end, beginning = (("scroll", "mail.list", END),), ()
-    assert (ways[0], ways[13], ways[-1]) == ([end], [end, beginning], [beginning])
+    # One more mail can come in, which moves all others down.
+    assert (len(inbox), ways[0], ways[12], ways[13], ways[-1]) == (27, [end], [end], [beginning], [beginning])
+
+
+def test_a_step_that_is_done_already_is_one_of_the_task(world):  # noqa: F811
+    first, second, *_, last = [mail["id"] for mail in sorted((mail for mail in world.mails.values() if mail["folder"] == "inbox"), key=lambda mail: mail["time"], reverse=True)]
+    ways = lambda *mails: [(start.route, [name for _, name, *_ in start.before]) for start in starts(world, "mail", "mail_move", "done", mails=[*mails], to="trash")]
+    assert ways(first) == [("open", [f"mail.row_{first}"]), ("tick", [f"mail.cb_{first}"])]
+    assert ways(last) == [("open", ["mail.list", f"mail.row_{last}"]), ("tick", ["mail.list", f"mail.cb_{last}"])]
+    assert ways(first, second) == [("tick", [f"mail.cb_{first}", f"mail.cb_{second}"])] and ways(first, last) == []
+    for change in made.OPERATIONS["cart"].choices(world):
+        found = {start.first for first in ("done", "choice", "list") for start in starts(world, "shop", "cart", first, **change)}
+        choose = bool(change["color"] or change["size"])
+        assert found == (set() if change["product"] in world.cart else {"choice" if choose else "done"} | ({"list"} if change["count"] > 1 else set()))
+
+
+def test_tasks_of_earlier_lists_count_as_used(world):  # noqa: F811
+    tasks = [row | {"id": f"t{n}", "request": "On Monday."} for n, row in enumerate(Picker(world, 1).tasks(60))]
+    lists = []
+    for _ in range(3):
+        lists.append(pick(tasks, world.folder.parent, {"page": 100}, 2, random.Random(1), [row for rows in lists for row in rows]))
+    names = [row["as"] for rows in lists for row in rows]
+    assert len({*names}) == len(names) and {*Counter(row["id"] for rows in lists for row in rows).values()} == {2} and len(lists[0]) == 50 > len(lists[2])
 
 
 def test_another_week_is_never_the_week_of_the_event(world):  # noqa: F811
@@ -700,9 +722,10 @@ def test_another_week_is_never_the_week_of_the_event(world):  # noqa: F811
 
 def test_a_cell_is_out_of_sight_until_the_names_of_the_columns_are_back(world):  # noqa: F811
     ticks = lambda row: {start.before[0][2] for seed in range(30) for start in starts(world, "sheet", "cell", "scroll", seed, sheet=next(iter(world.sheets)), cell=f"B{row}", value="1")}
-    for row in (2, 9, 12):
-        assert min(ticks(row)) * SCROLL_PIXELS_PER_TICK > row * ROW_PIXELS and (END in ticks(row)) == (row < 12)
-    assert ticks(30) == set()
+    for row in (2, 9, 10):
+        # One turn of the wheel can get lost.
+        assert (min(ticks(row)) - 1) * SCROLL_PIXELS_PER_TICK > row * ROW_PIXELS and END in ticks(row)
+    assert ticks(12) == set()
 
 
 @pytest.mark.parametrize("request_, event, same", [
