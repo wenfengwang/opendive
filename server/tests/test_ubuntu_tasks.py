@@ -807,6 +807,14 @@ def test_what_a_request_leaves_open_is_right_in_every_way(real):
         assert len({json.dumps(x, sort_keys=True) for x in found}) == {"xlsx": 2}.get(kind, 3) and any(f'"{shown}"' in json.dumps(x) for x in found)
 
 
+@container
+def test_a_day_in_a_table_is_shown_as_a_day(real):
+    folder, office = real
+    known = json.loads((folder / "files.json").read_text())
+    path, name = next((p, f"sheet {t['name']}.{files.letter(c)}{t['top'] + 1 + r}") for p, f in known["files"].items() for t in f.get("tabs", ()) for r, cells in enumerate(t["rows"]) for c, x in enumerate(cells) if re.fullmatch(r"\d{4}-\d\d-\d\d", str(x)))
+    assert office.ask(open=office.put("days.xlsx", (folder / "home" / path).read_bytes()))[f"{name}.NumberFormat"] == "YYYY-MM-DD"
+
+
 def outside(desktop, *command):
     run = podman("exec", desktop.name, *command)
     assert run.wait() == 0

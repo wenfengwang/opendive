@@ -27,6 +27,7 @@ from pathlib import Path
 import uno
 from com.sun.star.awt import Point, Rectangle, Size
 from com.sun.star.beans import PropertyValue, UnknownPropertyException
+from com.sun.star.lang import Locale
 from com.sun.star.style import LineSpacing
 from com.sun.star.table import TableSortField
 from com.sun.star.uno import RuntimeException
@@ -832,7 +833,11 @@ STEPS = {
 }
 
 
+DAY = "YYYY-MM-DD"
+
+
 def make_sheets(office, doc, spec):
+    day = doc.NumberFormats.queryKey(DAY, Locale("en", "US", ""), False)
     for i, sheet in enumerate(spec["sheets"]):
         if i:
             doc.Sheets.insertNewByName(sheet["name"], i)
@@ -841,8 +846,8 @@ def make_sheets(office, doc, spec):
         for name, value in sheet["cells"].items():
             cell = page.getCellRangeByName(name).getCellByPosition(0, 0)
             if isinstance(value, str) and re.fullmatch(r"\d{4}-\d\d-\d\d", value):
-                # Only as a formula does it become a date and not a text that looks like one.
-                cell.Formula = value
+                # Only as a formula does it become a date and not a text that looks like one, and without a format it is shown as a number.
+                cell.Formula, cell.NumberFormat = value, day
             else:
                 write_cell(cell, value)
         for name, width in sheet.get("widths", {}).items():
