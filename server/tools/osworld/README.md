@@ -91,7 +91,6 @@ Where OSWorld would download a file, it gets the one from the copy.
 
 ## What is different from OSWorld
 
-- The screen has 1280 x 720 pixels instead of 1920 x 1080.
 - The applications run in a container instead of a virtual machine, so there are no system services.
 - OSWorld saves the document with ctrl+S before it checks it. LibreOffice ignores that while a list in its sidebar has the keyboard, so we press ctrl+F6 first, which gives the keyboard back to the document.
 - OSWorld's image recognition for text, `easyocr`, is left out, because its weights come as pickles, which can run code when they are opened. One task needs it, `multi_apps/02ce9a50`.

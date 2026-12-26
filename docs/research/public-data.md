@@ -1,6 +1,6 @@
 # Public computer-use data: what can teach a model to operate from the screen
 
-[Training goals (#43)](https://github.com/wenfengwang/opendive/issues/43) · [Choose, check and convert public data (#56)](https://github.com/wenfengwang/opendive/issues/56)
+[Training goals (#43)](https://github.com/wenfengwang/opendive/issues/43) · [Choose, check and convert public data (#56)](https://github.com/wenfengwang/opendive/issues/56) · [Sessions made from it](public-sessions.md)
 
 **Two of the four datasets we checked show operation that is good enough to learn from.**
 
@@ -248,7 +248,7 @@ These questions came up while judging. They were settled the same way for every 
 - The samples are small. A part with 1 error in 25 can really have between 1% and 20%.
 - In AgentNet, at least 159 of the 2,261 pastes to learn insert something that was copied before the recording began. A model can't know what that was.
 - A single key in AgentNet may have lost its Shift too. We did not measure that.
-- No whole source has been compared with the pictures of ScreenSpot-v2, our test set for clicks. That happens when sessions are made from the data.
+- No whole source has been compared with the pictures of ScreenSpot-v2, our test set for clicks. Only the tasks that became [sessions](public-sessions.md) are.
 - The tasks of DuplexCUA-Bench can only be read with an account, so nothing was compared with them.
 
 ## How to redo it

@@ -39,9 +39,11 @@ class Session(Desktop):
         self.x = display.Display(self.display)
         Path(self.env["XDG_RUNTIME_DIR"]).mkdir(mode=0o700)
         self._run("dbus-daemon", "--session", f"--address={self.env['DBUS_SESSION_BUS_ADDRESS']}", "--fork", "--nopidfile").wait()
-        self._run("gnome-shell", "--x11", "--mode=ubuntu", "--sm-disable")
+        shell = self._run("gnome-shell", "--x11", "--mode=ubuntu", "--sm-disable")
         end = time.monotonic() + START_SECONDS
         while not any(title.startswith(ICONS) for title in self._titles()):
+            if shell.poll() is not None:
+                raise RuntimeError(f"GNOME Shell ended with status {shell.returncode}")
             if time.monotonic() > end:
                 need_watchers()
                 raise RuntimeError(f"no icons on the desktop after {START_SECONDS:.0f} s")
