@@ -49,7 +49,8 @@ def picture(d: Desktop, path: Path) -> None:
 
 
 def play(row: dict[str, Any], worlds: Path, pictures: Path | None) -> dict[str, Any]:
-    """Each action says how many have changed something on the page so far (`acts`) and which changes hold after it (`done`).
+    """Each action says how many have changed something on the page since the last line, or since the start (`acts`), and which changes hold after it (`done`).
+    `lines` has what holds of the new wish at the moment of each line.
 
     What the user says later comes at its time or one action too late, because nobody can take back what is under way already.
     """
@@ -72,11 +73,14 @@ def play(row: dict[str, Any], worlds: Path, pictures: Path | None) -> dict[str, 
         d.start_clock(time.monotonic())
         idle = acts = 0
         seen: list[list[tuple[float, Any]]] = []
+        holding = lambda now: [i for i, c in enumerate(wish["changes"]) if not missing(OPERATIONS[c["op"]].goal(w, **c["args"]), start, now)]
+        said: list[dict[str, Any]] = []
         while len(actions) < MOST and idle < 12:
             done = task.done(obs)
             if len(seen) < len(lines) and (done or acts >= (n := lines[len(seen)]["when"]["acts"]) + (n and late)):
                 seen.append([(0, facts(obs.state))])
-                wish = then(w, row, len(seen))
+                acts, wish = 0, then(w, row, len(seen))
+                said.append({"done": holding(facts(obs.state))})
                 task = build(wish, worlds)
                 done = task.done(obs)
             if done and len(seen) == len(lines):
@@ -98,8 +102,7 @@ def play(row: dict[str, Any], worlds: Path, pictures: Path | None) -> dict[str, 
             now = facts(obs.state)
             for facts_later in seen[-1:]:
                 facts_later.append((len(facts_later) + 1, now))
-            hold = [i for i, c in enumerate(wish["changes"]) if not missing(OPERATIONS[c["op"]].goal(w, **c["args"]), start, now)]
-            actions.append({"command": command, "on": on, "acts": acts, "done": hold, "heard": len(seen)})
+            actions.append({"command": command, "on": on, "acts": acts, "done": holding(now), "heard": len(seen)})
         time.sleep(1.2)
         end = facts(d.observe().state)
         if pictures:
@@ -109,7 +112,7 @@ def play(row: dict[str, Any], worlds: Path, pictures: Path | None) -> dict[str, 
     problems += [p for n, some in enumerate(seen, 1) for p in went_on(row, n, before, some)]
     problems += wrong(last["goal"], start, end, last.get("spare")) + [f"left open: {k} = {end[k]!r}" for k in left_open(start, end)]
     problems += [f"{op}: nothing to do" for op in done_already(last, w, start)] + accepted(last, w, before) + ignored(row, w, before)
-    return {"id": row["id"], "problem": "; ".join(problems), "actions": actions, "changed": {k: [start.get(k), end.get(k)] for k in sorted(start.keys() | end.keys()) if start.get(k) != end.get(k)}}
+    return {"id": row["id"], "problem": "; ".join(problems), "actions": actions, "lines": said, "changed": {k: [start.get(k), end.get(k)] for k in sorted(start.keys() | end.keys()) if start.get(k) != end.get(k)}}
 
 
 def attempt(row: dict[str, Any], worlds: Path, pictures: Path | None) -> dict[str, Any]:

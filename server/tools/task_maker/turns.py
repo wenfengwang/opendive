@@ -3,7 +3,8 @@
     python -m task_maker turns tasks.jsonl worlds turns.jsonl --played played.jsonl --writer writer.sock --reader reader.sock
 
 A program picks the moment and what is wanted from then on. One model says it. The other one sees the contents and both lines, and has to name
-exactly what is wanted at the end and what becomes of the things that are done already.
+exactly what is wanted at the end and what becomes of the things that are done already. Tasks that have a line get another one, so that
+somebody changes their mind twice, once they have been played with the first one.
 """
 
 import json
@@ -30,10 +31,12 @@ from .kinds import kinds
 from .make import SAY, TRIES, Picker, alike, by_the_words, exact, faithful, note, plain, understood
 from .model import Model, Unfinished, listed, record, text
 from .operations import OPERATIONS, Goal
-from .tasks import Row, merged, world
+from .tasks import Row, merged, then, world
 from .world import World
 
-KINDS = {"correct": 33, "drop": 15, "switch": 18, "add": 18, "cancel": 16}
+KINDS = {"switch": 0.3, "correct": 0.3, "drop": 0.2, "cancel": 0.1, "add": 0.1}
+# When people change their mind: after something is finished that has to be taken back, before that, or when what is finished may stay.
+MOMENTS = {"back": 0.65, "before": 0.27, "stays": 0.08}
 # What has happened cannot be taken back, or only in a way that our own practice and test tasks are about.
 FINAL = ("event_new", "photo_album", "chat_answer")
 # So many more actions may have an effect before the words are understood.
@@ -41,15 +44,19 @@ MARGIN = 2
 AT_ONCE = 0.15
 LONGEST = 34
 STOP, EARLY = 0.5, 0.7
+# What sounds as if all of it had to be done once more, what speaks of taking something back, and what speaks against it.
+AGAIN = {"en": r"\b(start(ing)? (it )?(all )?(over|again)|from scratch|redo|(do|doing|try|run)\b.{0,20}\bagain)\b", "zh": r"重来|重新(开始|来|做)|重做|从头|再[来做]一[遍次]"}
+BACK = {"en": r"\b(undo|revert|restore|(put|change|take|switch|bring)\b.{0,40}\bback)\b", "zh": r"撤|恢复|还原|[改退变]回"}
+KEEP = {"en": r"\b(don't|do not|no need to|never)\b[^.,;]{0,12}\b(restore|undo|revert|(bring|put)\b.{0,24}\bback)\b", "zh": r"(别|不要|不用|无需|不必)[^，。；]{0,4}(恢复|撤|还原|[改放]回)"}
 # Words for something that is there already, which a new event is not.
 MOVES = {"en": r"\b(move|reschedule|rename|change|push)\b", "zh": "[改移挪推]到"}
 LAST = {"en": r"\blast\b", "zh": "最后"}
 
 
-def stages(run: Row) -> list[set[int]]:
-    """The changes that hold after so many actions that did something, from the start on."""
-    out: list[set[int]] = [set()]
-    for a in run["actions"]:
+def stages(run: Row, said: int = 0) -> list[set[int]]:
+    """The changes that hold after so many actions that did something, from the start on or since the last of so many lines."""
+    out: list[set[int]] = [{*run["lines"][said - 1]["done"]} if said else set()]
+    for a in (a for a in run["actions"] if a["heard"] == said):
         out += [{*out[-1]} for _ in range(a["acts"] + 1 - len(out))]
         out[a["acts"]] = {*a["done"]}
     return out
@@ -118,6 +125,16 @@ def lasting(row: Row, done: Iterable[int]) -> list[int]:
     return [i for i in done if not OPERATIONS[row["changes"][i]["op"]].look]
 
 
+def forgotten(w: World, c: Row, new: list[Row]) -> bool:
+    """Whether this cannot be taken back, or only by somebody who still knows what was there before. If the line gives the same thing another value, nobody has to know."""
+    if c["op"] in FINAL:
+        return True
+    names = lambda c: {*OPERATIONS[c["op"]].goal(w, **c["args"]).get("set", {})}
+    if names(c) <= {k for n in new for k in names(n)}:
+        return False
+    return c["op"] in ("cell", "event_title", "event_notes") or c["op"] == "setting" and not is_switch(w, c) or c["op"] == "cart" and c["args"]["product"] in w.cart
+
+
 def different(goal: Goal, start: Facts) -> Goal:
     """The goal without what has been that way from the start."""
     return {"set": {k: v for k, v in goal.get("set", {}).items() if not fits(v, start.get(k), start.get(k))}, "add": goal.get("add", {})}
@@ -138,10 +155,10 @@ class Turner:
             out.append(change)
         return out
 
-    def line(self, row: Row, run: Row, kind: str) -> Row | None:
-        """What is wanted after the line, and when the line comes. None if this try did not lead to anything."""
-        w, rng, old, held = self.w, self.rng, row["changes"], stages(run)
-        out: Row = {"kind": kind}
+    def line(self, row: Row, run: Row, kind: str, moment: str, ever: list[Goal]) -> Row | None:
+        """What is wanted after the line, and when the line comes. None if this try did not lead to anything. Whoever has met one of the goals so far has not listened."""
+        w, rng, old, said = self.w, self.rng, row["changes"], row.get("said", 0)
+        out, held = {"kind": kind}, stages(run, said)
         looks = [i for i, c in enumerate(old) if OPERATIONS[c["op"]].look]
         i = rng.randrange(len(old))
         if kind == "correct":
@@ -167,7 +184,7 @@ class Turner:
             if new is None or new and not all(self.picker.agree([c], n) for c in old for n in new):
                 return None
         goal = merged(w, new)
-        if goal is None or goal == row["goal"] or (kinds(goal) & self.picker.held.keys()) or ours(w, kind, old, new):
+        if goal is None or goal in ever or (kinds(goal) & self.picker.held.keys()) or ours(w, kind, old, new):
             return None
         # One mail more is no correction, because all of the old wish still holds.
         if kind == "correct" and row["goal"].get("set", {}).items() <= goal.get("set", {}).items() and row["goal"].get("add") == goal.get("add"):
@@ -177,24 +194,45 @@ class Turner:
             return None
         # Right after the last change the user may still take something back. Anything else said then would be a new request.
         end = next((k for k, done in enumerate(held) if len(done) == len(old)), len(held) - 1)
-        moments = range(end + (kind in ("correct", "switch", "cancel")))
-        safe = [k for k in moments if all(i not in done for i in touched if old[i]["op"] in FINAL for done in held[k : k + MARGIN + 1])]
-        stays = [k for k in moments if lasting(row, held[k]) and k < end] if kind == "switch" else []
-        after = [k for k in safe if held[k] & {*touched}]
-        if kind == "switch" and stays and rng.random() < 0.5:
-            out["stays"], safe = True, stays
-        elif after and rng.random() < (0.8 if kind == "drop" else 0.5):
-            safe = after
-        if not safe:
+        off = lambda k: lasting(row, held[k] & {*touched})
+        # Nothing that is off gets finished while the words are being understood.
+        fits_still = lambda k: all(done & {*touched} <= held[k] for done in held[k : min(k + MARGIN, end) + 1])
+        moments = [k for k in range(bool(said), end + (kind != "add")) if fits_still(k)]
+        if moment == "stays":
+            out["stays"], moments = True, [k for k in moments if kind == "switch" and k < end and off(k)]
+        elif moment == "back":
+            moments = [k for k in moments if off(k) and not any(forgotten(w, old[i], new) for i in off(k))]
+        else:
+            moments = [k for k in moments if not off(k)]
+        if not moments:
             return None
-        k = 0 if safe[0] == 0 and rng.random() < AT_ONCE else rng.choice([k for k in safe if k] or safe)
+        k = 0 if moments[0] == 0 and rng.random() < AT_ONCE else rng.choice([k for k in moments if k] or moments)
         return out | {"when": {"acts": k}, "changes": new, "goal": goal, "done": sorted(held[k])}
 
 
 def far(w: World, row: Row, line: Row) -> str:
     """How far the computer has got when the user speaks again."""
     done = [note(w, row["changes"][i], True) for i in line["done"]]
-    return SAY[w.lang]["far_all" if len(done) == len(row["changes"]) else "far_some" if done else "far_nothing"].format(notes=w.say("; ", "；").join(done))
+    gone = SAY[w.lang]["far_gone"].format(notes=w.say("; ", "；").join(row["gone"])) + "\n" if row.get("gone") else ""
+    return gone + SAY[w.lang]["far_all" if len(done) == len(row["changes"]) else "far_some" if done else "far_nothing"].format(notes=w.say("; ", "；").join(done))
+
+
+def now(w: World, row: Row) -> Row:
+    """What is wanted after all lines so far, with everything that has been said, and what is off since then."""
+    out, said, before = then(w, row, len(row.get("lines", ()))), row["request"], row["changes"]
+    gone: list[str] = []
+    for line in row.get("lines", ()):
+        said = SAY[w.lang]["later"].format(first=said, line=line["text"])
+        gone += [note(w, c, True) for c in before if c not in line["changes"]]
+        before = line["changes"]
+    return out | {"request": said, "gone": gone}
+
+
+def once_more(w: World, row: Row, line: Row, said: str) -> str:
+    """The name of something that has been off since before, if the line speaks of it and it has nothing to do with what is wanted now."""
+    names = lambda notes: {x for n in notes for pair in re.findall('"([^"]+)"|“([^”]+)”', n) for x in pair if x}
+    here = " ".join(note(w, c, True) for c in [*row["changes"], *line["changes"]])
+    return next((x for x in sorted(names(row.get("gone", ()))) if x not in here and mentions(said, x)), "")
 
 
 def parts(row: Row, line: Row) -> tuple[list[Row], list[Row]]:
@@ -234,6 +272,14 @@ def written(w: World, row: Row, line: Row, writer: Model, seed: int, tries: list
         raise Bad(f"{said!r}: " + say["not_first"].format(words=first))
     if unknown := spoken.numbers(said, w.lang) - spoken.numbers(" . ".join(known_numbers), w.lang):
         raise Bad(f"{said!r}: " + say["unknown"].format(numbers=" / ".join(unknown)))
+    if kind != "add" and re.search(AGAIN[w.lang], said, re.I):
+        raise Bad(f"{said!r}: " + say["all_again"])
+    if kind != "add" and not undone and re.search(BACK[w.lang], said, re.I):
+        raise Bad(f"{said!r}: " + say["nothing_back"])
+    if undone and not line.get("stays") and re.search(KEEP[w.lang], said, re.I):
+        raise Bad(f"{said!r}: " + say["left_so"])
+    if name := once_more(w, row, line, said):
+        raise Bad(f"{said!r}: " + say["off_before"].format(name=name))
     if kind == "cancel" and len(row["changes"]) > 1 and re.search(LAST[w.lang], said, re.I):
         raise Bad(f"{said!r}: " + say["only_last"])
     if kind in ("switch", "add"):
@@ -273,23 +319,45 @@ def heard(w: World, start: Facts, row: Row, line: Row, said: str, reader: Model)
     return say["after"][f"not_{wanted}"] if line["kind"] in ("switch", "cancel") and lasting(row, line["done"]) and got["finished"] != wanted else None
 
 
+def becomes(w: World, row: Row, line: Row, said: str, *models: Model) -> str | None:
+    """What one of the models understands in another way when it is asked about every single thing: whether it holds, and whether what is finished has to be taken back."""
+    old, off = row["changes"], [c not in line["changes"] for c in row["changes"]]
+    things = "\n".join(f"{i}. {note(w, c, True)} [{'finished' if i - 1 in line['done'] else 'not finished yet'}]" for i, c in enumerate(old, 1))
+    prompt = SAY["each_thing"].format(contents=w.text, request=row["request"], things=things, line=said)
+    form = record(wants=text(200), **{f"thing_{i}": {"enum": ["stays", "back", "wanted", "off", "other", "unclear"]} for i in range(1, len(old) + 1)})
+
+    def right(i: int) -> set[str]:
+        if OPERATIONS[old[i]["op"]].look and i in line["done"]:
+            return {"stays", "back", "wanted", "off", "other"}
+        if not off[i] or line.get("stays") and i in line["done"]:
+            return {"stays", "wanted"}
+        return {"back"} if i in line["done"] and line["kind"] != "correct" else {"back", "off"}
+
+    for model in models:
+        got = model.ask(SAY["reader"], prompt, form, temperature=0, seed=1, tokens=500)
+        for i in range(len(old)):
+            if got[f"thing_{i + 1}"] not in right(i) | ({"other"} if off[i] and line["kind"] in ("correct", "switch") else set()):
+                return SAY[w.lang]["unclear_thing"].format(thing=note(w, old[i], True))
+    return None
+
+
 def finished(w: World, row: Row, line: Row, said: str) -> Row | None:
-    """The whole task with this line, or None if the reference would have to type words that nobody has said."""
-    changes = by_the_words(w, line["changes"], f"{row['request']} {said}")
+    """The whole task with this line after those that it has, or None if the reference would have to type words that nobody has said."""
+    changes = by_the_words(w, line["changes"], " ".join([row["request"], *(x["text"] for x in row.get("lines", ())), said]))
     if changes is None:
         return None
     kept = {k: line[k] for k in ("kind", "goal", "stays") if k in line} | {"when": line["when"] | {"done": line["done"]}}
     apps = {*row["apps"], *(OPERATIONS[c["op"]].app for c in changes)}
-    return row | {"id": f"{row['id']}-{line['kind']}", "apps": sorted(apps), "kinds": sorted({*row["kinds"], *kinds(line["goal"])}), "lines": [{"text": said, **kept, "changes": changes}]}
+    return row | {"id": f"{row['id']}-{line['kind']}", "apps": sorted(apps), "kinds": sorted({*row["kinds"], *kinds(line["goal"])}), "lines": [*row.get("lines", ()), {"text": said, **kept, "changes": changes}]}
 
 
 def finish(w: World, start: Facts, row: Row, line: Row, writer: Model, reader: Model, words: Row | None = None) -> tuple[Row | None, list[str]]:
     tries: list[str] = []
-    first = first_words(row, line, words)
+    first, here = first_words(row, line, words), now(w, row)
     for seed in range(TRIES):
         try:
-            said = written(w, row, line, writer, seed, tries, first)
-            why = heard(w, start, row, line, said, reader)
+            said = written(w, here, line, writer, seed, tries, first)
+            why = heard(w, start, here, line, said, reader) or becomes(w, here, line, said, reader, writer)
         except (Bad, Unfinished) as problem:
             tries.append(str(problem) or "cut off")
             continue
@@ -300,18 +368,24 @@ def finish(w: World, start: Facts, row: Row, line: Row, writer: Model, reader: M
 
 
 def pick(w: World, rows: list[Row], runs: dict[str, Row], count: int, seed: int) -> list[tuple[Row, Row]]:
-    """So many tasks with a line for each, all different."""
-    turner, out, used = Turner(w, seed), [], set()
-    left = Counter(turner.rng.choices([*KINDS], [*KINDS.values()], k=count))
-    rows = [r for r in rows if r["id"] in runs and not runs[r["id"]]["problem"]]
-    for _ in range(300 * count if rows else 0):
-        if not +left:
-            break
-        kind, row = turner.rng.choice([*+left]), turner.rng.choice(rows)
-        if (row["id"], kind) not in used and (line := turner.line(row, runs[row["id"]], kind)):
-            used.add((row["id"], kind))
-            left[kind] -= 1
-            out.append((row, line))
+    """So many different tasks with one more line for each, of the kinds and at the moments there are too few of so far."""
+    turner, out, had = Turner(w, seed), [], Counter[tuple[str, str]]()
+    rng = turner.rng
+    left = {r["id"]: r for r in rows if r["id"] in runs and not runs[r["id"]]["problem"] and not (r.get("lines") and not r["lines"][-1]["changes"])}
+
+    def rare(what: str, shares: dict[str, float]) -> str:
+        so_far = sum(had[what, k] for k in shares)
+        return rng.choices([*shares], [max(0.01, share * (so_far + 2) - had[what, k]) for k, share in shares.items()])[0]
+
+    for _ in range(count):
+        kind = rare("kind", KINDS)
+        moment = "before" if kind == "add" else rare("moment", MOMENTS)
+        for row in rng.sample([*left.values()], min(len(left), 60)):
+            here = then(w, row, len(row.get("lines", ())))
+            if line := turner.line(here, runs[row["id"]], kind, moment, [row["goal"], *(x["goal"] for x in row.get("lines", ()))]):
+                had.update([("kind", kind)] if kind == "add" else [("kind", kind), ("moment", moment)])
+                out.append((left.pop(row["id"]), line))
+                break
     return out
 
 

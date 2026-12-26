@@ -4,8 +4,8 @@ A row holds {"id", "contents", "lang", "start": {query}, "changes": [{"op", "arg
 `contents` is the name of a folder from contents.py, which also has facts.json, the facts of the untouched applications.
 
 What the user says while the request is being carried out is in "lines": [{"kind", "text", "when": {"acts", "done"}, "changes", "goal", "stays"?}].
-The line comes once so many actions have changed something on the page. `changes` and `goal` are everything the user still wants then,
-counted from the start. `done` has the numbers of the changes that held when the line came, if the reference did the task. They count in
+The line comes once so many actions have changed something on the page since the line before it, or since the request. `changes` and
+`goal` are everything the user still wants then, counted from the start. `done` has the numbers of the changes that held when the line came, if the reference did the task. They count in
 the `changes` that stood until then: those of the line before, and for the first line those of the request. What is no longer wanted has
 to be put back, unless `stays` says that what was in `done` may remain, and then it may remain after all later lines too. In an exam
 "clear" is the beginning of the text, up to the word from which it is known that the old wish changes.

@@ -3,6 +3,7 @@ import random
 import shutil
 from datetime import timedelta
 from functools import reduce
+from itertools import product
 
 import pytest
 from test_task_maker import LIGHT, MUTE, VALUES, Fake, run, task, untouched, world  # noqa: F401
@@ -231,8 +232,10 @@ def test_the_combinations_of_our_own_tests_are_kept_out(world):
     assert not any(turns.ours(world, *x) for x in [("cancel", cart[:1], []), ("correct", cart[:1], [more]), ("switch", [wifi], [dark]), ("add", cart[:2], cart), ("drop", [wifi, dark], [dark])])
 
 
-def played(row, *done) -> dict:
-    return {"id": row["id"], "problem": "", "actions": [{"acts": i + 1, "done": d} for i, d in enumerate(done)]}
+def played(row, *done, later=()) -> dict:
+    """What the reference has done after each action, and after a line that comes in between."""
+    acts = lambda some, heard: [{"acts": i + 1, "done": d, "heard": heard} for i, d in enumerate(some)]
+    return {"id": row["id"], "problem": "", "actions": acts(done, 0) + acts(later[1:], 1), "lines": [{"done": d} for d in later[:1]]}
 
 
 def test_the_line_comes_when_it_can_still_be_done(world):
@@ -241,28 +244,70 @@ def test_the_line_comes_when_it_can_still_be_done(world):
     booked, muted = task(world, event) | apps, task(world, MUTE, LIGHT) | apps
     runs = {"booked": played(booked, [], [], [], [], [], [0]), "muted": played(muted, [], [0], [0], [0], [0, 1])}
     turner, seen = turns.Turner(world, 1), {}
-    for _ in range(300):
-        for name, row in (("booked", booked), ("muted", muted)):
-            for kind in turns.KINDS:
-                if line := turner.line(row, runs[name], kind):
-                    seen.setdefault((name, kind), []).append(line)
-    for (name, kind), lines in seen.items():
-        acts = {line["when"]["acts"] for line in lines}
-        if name == "booked":
-            # A saved event cannot be taken back in a training task, so the line has to come well before it is saved.
-            assert acts <= ({0, 1, 2, 3} if kind != "add" else {0, 1, 2, 3, 4, 5}), kind
-        else:
-            assert acts <= ({0, 1, 2, 3, 4} if kind in ("drop", "add") else {0, 1, 2, 3, 4, 5}), kind
-        assert 0 in acts and len(acts) > 2 and all(line["goal"] == merged(world, line["changes"]) for line in lines)
-    assert {("booked", "correct"), ("booked", "cancel"), ("muted", "drop"), ("muted", "switch"), ("muted", "add")} <= seen.keys()
-    assert any(line.get("stays") for line in seen["muted", "switch"]) and all(line["done"] and line["when"]["acts"] < 5 for line in seen["muted", "switch"] if line.get("stays"))
+    for _, (name, row), kind, moment in product(range(150), (("booked", booked), ("muted", muted)), turns.KINDS, turns.MOMENTS):
+        if line := turner.line(row, runs[name], kind, moment, [row["goal"]]):
+            assert line["goal"] == merged(world, line["changes"]) != row["goal"]
+            seen.setdefault((name, kind, moment), []).append(line)
+    acts = {k: {line["when"]["acts"] for line in lines} for k, lines in seen.items()}
+    # A saved event cannot be taken back in a training task, so the line has to come well before it is saved.
+    assert {moment for name, _, moment in seen if name == "booked"} == {"before"}
+    assert acts["booked", "cancel", "before"] == acts["booked", "correct", "before"] == {0, 1, 2, 3} and acts["booked", "add", "before"] == {0, 1, 2, 3, 4, 5}
+    # Nobody can see any more which look it had before, so that can only be changed again if the line says to what.
+    assert acts["muted", "cancel", "back"] == {2} and acts["muted", "drop", "back"] == {2, 3, 4, 5}
+    assert all(any(c["args"].get("name") == "appearance" for c in line["changes"]) for line in seen["muted", "switch", "back"] if line["when"]["acts"] == 5)
+    assert acts["muted", "switch", "stays"] == {2} and all(line["stays"] and line["done"] == [0] for line in seen["muted", "switch", "stays"])
+    assert ("muted", "cancel", "before") not in seen and acts["muted", "drop", "before"] == {0, 1, 2} and acts["muted", "add", "before"] == {0, 1, 2, 3, 4}
+
+
+def test_somebody_may_change_their_mind_twice(world):
+    row = task(world, MUTE, LIGHT) | {"id": "a", "lang": world.lang, "request": "x", "start": {"apps": "settings"}, "apps": ["settings"], "kinds": ["setting: mute"]}
+    row["lines"] = [{"text": LATER[world.lang]} | say(world, row, "drop", row["changes"][1], acts=2)]
+    run = played(row, [], [0], [0], later=([], [], [], [], [0]))
+    assert turns.stages(run) == [set(), set(), {0}, {0}] and turns.stages(run, 1) == [set(), set(), set(), set(), {0}]
+    assert keep.lines(row | {"lines": row["lines"] * 2}, run | {"lines": [{"done": [0]}]})["lines"][1]["when"] == {"acts": 2, "done": []}
+    assert keep.lines(row | {"lines": [row["lines"][0], say(world, row, "cancel")]}, run | {"lines": [{"done": [0]}]})["lines"][1]["when"] == {"acts": 0, "done": [0]}
+    found = [turns.pick(world, [row], {"a": run}, 1, seed) for seed in range(60)]
+    lines = [line for some in found for _, line in some]
+    # It does not come right after the line before, and never asks for what was wanted once already.
+    assert len(lines) > 20 and all(1 <= line["when"]["acts"] <= 4 for line in lines) and not any(line["goal"] == row["goal"] for line in lines)
+    assert {line["kind"] for line in lines} >= {"correct", "switch"} and all(line["done"] == ([0] if line["when"]["acts"] == 4 else []) for line in lines)
+    assert turns.pick(world, [row | {"lines": [say(world, row, "cancel")]}], {"a": run}, 1, 1) == []
+    here = turns.now(world, row)
+    assert LATER[world.lang] in here["request"] and here["request"].startswith("x") and here["changes"] == row["changes"][1:] and here["gone"] == [turns.note(world, row["changes"][0], True)]
+    cancel = say(world, here, "cancel", done=[0])
+    assert here["gone"][0] in turns.far(world, here, cancel)
+    done = turns.finished(world, row, cancel | {"when": {"acts": 4}}, "y")
+    assert done["id"] == "a-cancel" and [x["text"] for x in done["lines"]] == [LATER[world.lang], "y"] and done["lines"][1]["when"] == {"acts": 4, "done": [0]}
+    name = turns.once_more(world, here | {"gone": ["“Old Plan”"]}, cancel, "Never mind, leave the old plan too")
+    assert name == "Old Plan" and not turns.once_more(world, here | {"gone": ["“Old Plan”"]}, cancel, "Never mind")
+
+
+@pytest.mark.parametrize("kind, stays, done, answers, good", [
+    ("drop", False, [0], ("back", "wanted"), True),
+    ("drop", False, [0], ("stays", "wanted"), False),
+    ("drop", False, [], ("off", "stays"), True),
+    ("drop", False, [], ("wanted", "wanted"), False),
+    ("drop", False, [0], ("back", "off"), False),
+    ("drop", False, [0], ("back", "unclear"), False),
+    ("switch", True, [0], ("stays", "off"), True),
+    ("switch", True, [0], ("back", "off"), False),
+    ("switch", False, [0], ("back", "other"), True),
+])
+def test_both_models_say_what_becomes_of_every_single_thing(world, kind, stays, done, answers, good):
+    row = task(world, MUTE, LIGHT) | {"request": "x"}
+    wifi = change(world, "setting", {"name": "wifi", "value": "False"})
+    line = say(world, row, kind, row["changes"][1] if kind == "drop" else wifi, done=done) | ({"stays": True} if stays else {})
+    answer = {"wants": ""} | {f"thing_{i}": a for i, a in enumerate(answers, 1)}
+    one, other = Fake(answer), Fake(answer)
+    assert (turns.becomes(world, row, line, "y", one, other) is None) == good
+    assert len(one.asked) == 1 and len(other.asked) == good and ("[finished]" in one.asked[0]) == bool(done)
 
 
 def test_a_correction_does_not_only_add_something(world):
     args = next(a for a in OPERATIONS["mail_label"].choices(world) if len(a["mails"]) == 1 and a["on"])
     row = task(world, ("mail_label", args)) | {"start": {"apps": "mail"}}
     turner = turns.Turner(world, 1)
-    found = [line["goal"]["set"] for _ in range(200) if (line := turner.line(row, played(row, [], [], [0]), "correct"))]
+    found = [line["goal"]["set"] for _ in range(200) if (line := turner.line(row, played(row, [], [], [0]), "correct", "back", [row["goal"]]))]
     assert found and all(row["goal"]["set"].items() - goal.items() for goal in found)
 
 
@@ -302,7 +347,8 @@ def test_what_is_done_may_stay_only_if_the_user_says_so(world, finished, numbers
 def test_a_refused_line_is_written_again_with_the_reason(world):
     row = task(world, MUTE, LIGHT) | {"id": "a", "request": "x", "apps": ["settings"], "kinds": ["setting: mute"]}
     line = say(world, row, "drop", row["changes"][1])
-    writer, reader = Fake(*[{"request": LATER[world.lang]}] * 2), Fake(meant("nothing"), meant("part", numbers=[1]))
+    things = {"wants": "", "thing_1": "off", "thing_2": "wanted"}
+    writer, reader = Fake(*[{"request": LATER[world.lang]}] * 2, things), Fake(meant("nothing"), meant("part", numbers=[1]), things)
     done, tries = turns.finish(world, START, row, line, writer, reader)
     assert done["id"] == "a-drop" and done["request"] == "x" and len(tries) == 1 and "was understood as" in writer.asked[1]
     assert done["lines"] == [{"text": LATER[world.lang], "kind": "drop", "when": {"acts": 0, "done": []}, "goal": line["goal"], "changes": line["changes"]}]
@@ -327,6 +373,8 @@ def test_half_of_the_lines_that_take_something_back_begin_with_the_word_stop(wor
     ("switch", ("event_new", {"title": "Lunch", "date": "2026-12-20", "start": "12:00", "end": "13:00"}), {"en": "Forget that, move Lunch to Sunday, from twelve to one PM", "zh": "算了，把Lunch改到周日中午十二点到下午一点"}),
     ("cancel", None, {"en": " ".join(["never"] * 40), "zh": "不要了" * 30}),
     ("cancel", None, {"en": "Wait, cancel the last thing", "zh": "等一下，最后那个不要了"}),
+    ("cancel", None, {"en": "No, start all over again", "zh": "不对，从头再来"}),
+    ("cancel", None, {"en": "Never mind, put it all back", "zh": "算了，都改回去吧"}),
 ])
 def test_a_program_finds_what_is_wrong_with_a_line(world, kind, new, bad):
     row = task(world, ("setting", {"name": "volume", "value": "80"}), *([] if new else [LIGHT])) | {"request": "x"}

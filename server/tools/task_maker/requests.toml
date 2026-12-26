@@ -50,6 +50,27 @@ These are clear: archive, put away, delete, trash, put back into the inbox, repo
 
 For each point answer "no" if it does not apply, and otherwise quote the words that show it, at most ten of them."""
 
+each_thing = """Everything on the computer:
+
+{contents}
+
+Somebody asked this computer:
+"{request}"
+
+What this asks for, one thing after the other, and how far the computer is with it:
+{things}
+
+Then the same person said:
+"{line}"
+
+Go by these words alone, as somebody would who has to go on with the work now. Say first in one short sentence what the person wants from now on. Then say for each of the things by its number what is to become of it:
+- stays = it is finished, and stays as the computer has made it
+- back = it is finished, and the computer has to take it back, so that everything there is as it was before
+- wanted = it is not finished yet, and is still to be done just as it was asked for
+- off = it is not finished yet, and is not to be done any more
+- other = it is wanted in another way or in another place, whether it is finished or not
+- unclear = these words leave open which of these is meant"""
+
 read_line = """Everything on the computer:
 
 {contents}
@@ -188,6 +209,13 @@ first = "The first words are “{words}”, and what follows goes with them."
 not_first = "it does not begin with “{words}”"
 unknown = "these numbers are not in the notes: {numbers}"
 only_last = "it sounds as if only the last part were off"
+all_again = "it sounds as if everything had to be done once more"
+nothing_back = "it speaks of something that has to be taken back, and nothing of what is off is there yet"
+left_so = "it says that something is not to be put back, and it has to be"
+off_before = "it speaks once more of {name}, which has been off since before"
+unclear_thing = "it is not clear what becomes of this: {thing}"
+later = "{first}” A little later the same person said: “{line}"
+far_gone = "This was wanted at first and is off since then. Nothing of it is there any more, and nobody speaks of it again: {notes}."
 moved = "it sounds as if the event were in the calendar already, but it is new"
 styles_after = ["as few words as possible", "as few words as possible", "starting with a word that makes somebody stop", "in a hurry", "calm, in one plain sentence", "thinking aloud", "with a short reason", "relaxed"]
 styles_wrong = ["starting with no, wait or sorry", "apologetic, it was their own mistake"]
@@ -326,6 +354,13 @@ first = "开头几个字是“{words}”，后面自然地接下去。"
 not_first = "开头不是“{words}”"
 unknown = "这些数字和给出的对不上：{numbers}"
 only_last = "听起来像是只有最后一件不要了"
+all_again = "听起来像是全部要重新做一遍"
+nothing_back = "说到要改回去，可是不要的那件还没有做，没有什么可改回的"
+left_so = "说了不用改回去，其实要改回去"
+off_before = "又提到了{name}，这一件前面已经不要了"
+unclear_thing = "听不出这一件怎么办：{thing}"
+later = "{first}”过了一会儿，同一个人又说：“{line}"
+far_gone = "起先要过、后来不要了的，现在已经没有了，谁也不会再提：{notes}。"
 moved = "听起来像是日历里已经有这个日程，其实是新加的"
 styles_after = ["能多短就多短", "能多短就多短", "先用一个词把对方叫住", "赶时间", "平平淡淡一句话", "边想边说", "带半句原因", "随意"]
 styles_wrong = ["先说“不对”“等等”或者“哎”", "是自己说错了，有点不好意思"]
