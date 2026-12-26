@@ -217,6 +217,12 @@ def test_a_training_task_never_needs_a_command_that_is_only_for_testing_and_half
     assert all(t["use"] == "exam" and t["app"] in KEPT_OUT for t in exam)
 
 
+def test_a_column_that_fits_its_text_may_be_a_little_wider_or_narrower():
+    fits, other = "a.xlsx: sheet Machines.E.Width", "a.xlsx: sheet Machines.F.Width"
+    wanted = desk.fitted("a.xlsx", [{"at": {"sheet": "Machines", "columns": ["E", "E"]}, "name": "optimal width", "args": {}}], {fits: 1259, other: 2000})
+    assert compare.same(fits, 1379, wanted[fits]) and not compare.same(fits, 1760, wanted[fits]) and not compare.same(other, 2100, wanted[other])
+
+
 def test_tasks_have_the_wanted_lengths_and_begin_in_many_ways(person):
     some = picked(picker(person), 300)
     steps = Counter(make.bucket(t["steps"]) for t in some)

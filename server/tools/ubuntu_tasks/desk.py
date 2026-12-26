@@ -52,6 +52,12 @@ def otherwise(steps: list[Row]) -> list[list[Row]]:
     return [[*some] for some in product(*map(options, steps))]
 
 
+def fitted(file: str, steps: list[Row], wanted: Row) -> Row:
+    """How wide a column gets that fits its text depends on how large the window shows it."""
+    names = {f"{file}: sheet {s['at']['sheet']}.{s['at']['columns'][0]}.Width" for s in steps if s.get("name") == "optimal width"}
+    return {k: {"about": v} if k in names else v for k, v in wanted.items()}
+
+
 def inside(desktop: Desktop, command: str, /, **ask: Any) -> Row:
     """Runs a command of inside.py in the container of the desktop."""
     run = podman("exec", "-i", "--workdir", "/home/user", desktop.name, "python3", "-I", "-c", CODE, command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
@@ -204,7 +210,7 @@ class Started:
             return [heard({k: self._content(v) for k, v in way.items()}, self.words) for way in goal["ways"]]
         file = goal["file"]
         before = heard(untouched(self.home / file), self.words)
-        return [{f"{file}: {k}": now for k, (_, now) in differences(before, heard(office().after(self.home / file, steps), self.words)).items()} for way in goal["ways"] for steps in otherwise(way)]
+        return [fitted(file, steps, {f"{file}: {k}": now for k, (_, now) in differences(before, heard(office().after(self.home / file, steps), self.words)).items()}) for way in goal["ways"] for steps in otherwise(way)]
 
     def _content(self, wanted: Any) -> Any:
         """What home.py says in the names of files, as the contents of these files."""
