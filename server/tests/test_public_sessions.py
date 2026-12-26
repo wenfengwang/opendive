@@ -186,7 +186,7 @@ def clip(path, seconds):
 
 
 def test_the_room_is_never_silent(tmp_path):
-    with wave.open(io.BytesIO(sessions.recording(clip(tmp_path / "a.wav", 1), 1.5, 5, 7))) as file:
+    with wave.open(io.BytesIO(sessions.recording([(clip(tmp_path / "a.wav", 1), 1.5)], 5, 7))) as file:
         sound = np.frombuffer(file.readframes(file.getnframes()), "<i2").reshape(5, SAMPLE_RATE)
     assert (np.abs(sound[2, : SAMPLE_RATE // 2]) == 9000).all()
     assert all(0 < second.std() < 100 for second in (sound[0], sound[3], sound[4]))

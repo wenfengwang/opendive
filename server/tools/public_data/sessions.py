@@ -270,9 +270,12 @@ def written(action: dict, system: str, codec: Codec) -> list[Action]:
 
 
 def timeline(
-    task: dict, steps: list[list[tuple[dict, bool]]], pictures: list[str], at: int, codec: Codec, thoughts: list[str] | None = None,
+    task: dict, steps: list[list[tuple[dict, bool]]], pictures: list[str], at: int, codec: Codec, thoughts: list[str] | None = None, delays: list[int] | None = None,
 ) -> tuple[StoredUnit, ...]:
-    """`steps` is the plan of the task, `pictures` has the screen seen before each step, `thoughts` the sentence for it, and `at` is the unit of the first action."""
+    """`steps` is the plan of the task, `pictures` has the screen seen before each step, `thoughts` the sentence for it, and `at` is the unit of the first action.
+
+    `delays` says how many units after its result each step changes the screen.
+    """
     units = {0: {"screen": pictures[0]}}
 
     def later(delays: tuple[int, ...], *step: int) -> int:
@@ -297,7 +300,7 @@ def timeline(
         if pictures[index + 1] == pictures[index]:
             at += later(SAME_SCREEN_DELAYS, index)
         else:
-            at += later(SCREEN_DELAYS, index)
+            at += delays[index] if delays else later(SCREEN_DELAYS, index)
             units.setdefault(at, {})["screen"] = pictures[index + 1]
     return tuple(StoredUnit(**units.get(number, {})) for number in range(at + 1))
 
@@ -307,22 +310,23 @@ def end_of_request(words: list[dict]) -> float:
     return max(word["end"] for word in words if word["role"] == "request")
 
 
-def start_of_clip(words: list[dict], rng: random.Random) -> float:
-    """How long the user stays silent first, so that the request ends neither at the very start nor at the very end of a unit."""
+def start_of_clip(words: list[dict], rng: random.Random, after: float = 0, pause: tuple[float, float] = LEAD) -> float:
+    """When the clip starts, after a pause, so that the request ends neither at the very start nor at the very end of a unit."""
     while True:
-        wait = rng.uniform(*LEAD) - words[0]["t"]
+        wait = after + rng.uniform(*pause) - words[0]["t"]
         if PHASE[0] <= (wait + end_of_request(words)) % 1 <= PHASE[1]:
             return round(wait, 3)
 
 
-def recording(clip: Path, wait: float, seconds: int, seed: int) -> bytes:
-    """The clip in a quiet room that lasts from the first to the last unit."""
-    with wave.open(str(clip), "rb") as file:
-        speech = np.frombuffer(file.readframes(file.getnframes()), "<i2")
+def recording(clips: list[tuple[Path, float]], seconds: int, seed: int) -> bytes:
+    """The clips, each with its start, in a quiet room that lasts from the first to the last unit."""
     quiet = np.random.default_rng(seed).normal(0, 32767 * 10 ** (QUIET_ROOM_DBFS / 20), seconds * SAMPLE_RATE)
-    sound, start = quiet.round().astype("<i2"), round(wait * SAMPLE_RATE)
-    speech = speech[: len(sound) - start]
-    sound[start : start + len(speech)] = speech
+    sound = quiet.round().astype("<i2")
+    for clip, wait in clips:
+        with wave.open(str(clip), "rb") as file:
+            speech, start = np.frombuffer(file.readframes(file.getnframes()), "<i2"), round(wait * SAMPLE_RATE)
+        speech = speech[: len(sound) - start]
+        sound[start : start + len(speech)] = speech
     packed = io.BytesIO()
     with wave.open(packed, "wb") as file:
         file.setparams((1, 2, SAMPLE_RATE, 0, "NONE", ""))
@@ -369,7 +373,7 @@ def build(
     first = {row["pixels"]: f"screens/{Path(row['name']).stem}.webp" for row in reversed(looks)}
     wait = start_of_clip(clip["words"], rng)
     units = timeline(task, steps, [first[row["pixels"]] for row in looks], int(wait + end_of_request(clip["words"])), codec, thoughts)
-    audio, data = out / "audio" / f"{name}.wav", recording(sound, wait, len(units), rng.getrandbits(32))
+    audio, data = out / "audio" / f"{name}.wav", recording([(sound, wait)], len(units), rng.getrandbits(32))
     if not audio.exists() or audio.read_bytes() != data:
         audio.write_bytes(data)
     session = Session(
