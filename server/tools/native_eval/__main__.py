@@ -19,7 +19,7 @@ from typing import Any
 def model(args: argparse.Namespace) -> None:
     import numpy as np
     from PIL import Image
-    from sd_server.native.base import MODEL_ID
+    from sd_server.native.base import MODEL_ID, RESAMPLER
 
     from .link import serve
 
@@ -38,8 +38,11 @@ def model(args: argparse.Namespace) -> None:
         raise SystemExit("the reference engine works for one run at a time")
     name = MODEL_ID
     if args.checkpoint:
-        with open(args.checkpoint / "adapter" / "adapter_model.safetensors", "rb") as weights:
-            name += f" + {hashlib.file_digest(weights, 'sha256').hexdigest()[:12]}"
+        digest = hashlib.sha256()
+        for weights in (args.checkpoint / "adapter" / file for file in ("adapter_model.safetensors", RESAMPLER)):
+            if weights.exists():
+                digest.update(weights.read_bytes())
+        name += f" + {digest.hexdigest()[:12]}"
     if args.temperature:
         name += f", temperature {args.temperature}"
     # The first steps take longer than all others.

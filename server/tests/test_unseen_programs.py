@@ -72,9 +72,9 @@ def test_what_a_program_rounds_and_nobody_hears_counts_as_the_same(name, wanted,
     assert [judge(row, {name: [None, now]})["success"] for now in (wanted, near, off)] == [True, True, False]
 
 
-def test_what_programs_remember_about_their_windows_does_not_count():
-    before = {"org.gtk.Settings.FileChooser window-size": "(1, 1)", ".config/RawTherapee/options: [GUI] WindowX": "0", SETTING: "false", "Desktop": "folder"}
-    now = {"org.gtk.Settings.FileChooser window-size": "(2, 2)", ".config/RawTherapee/options: [GUI] WindowX": "9", SETTING: "true", "Pictures": "folder"}
+def test_what_programs_write_down_by_themselves_does_not_count():
+    before = {"org.gtk.Settings.FileChooser window-size": "(1, 1)", "org.gnome.ControlCenter last-panel": "'ubuntu'", "org.gnome.eog.view background-color": "'#000000'", ".config/RawTherapee/options: [GUI] WindowX": "0", SETTING: "false", "Desktop": "folder"}
+    now = {"org.gtk.Settings.FileChooser window-size": "(2, 2)", "org.gnome.ControlCenter last-panel": "'mouse'", "org.gnome.eog.view background-color": "'rgb(0,0,0)'", ".config/easytag/browser_path.history: text": "/home/user\n", "Documents/.~lock.a.pdf#: text": ",user", ".config/RawTherapee/options: [GUI] WindowX": "9", SETTING: "true", "Pictures": "folder"}
     assert differences(before, now) == {"Desktop": ["folder", None], "Pictures": [None, "folder"], SETTING: ["false", "true"]}
 
 

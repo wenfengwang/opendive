@@ -11,7 +11,7 @@ from typing import Any
 import numpy as np
 from PIL import Image
 
-from .base import MODEL_ID, load_base
+from .base import MODEL_ID, load_base, use_resampler
 from .encoder import LEAD, enlarge
 from .format import AUDIO_SLOT, PROMPT, VIEW_SLOT, Action, Codec, History, Reply, Result, Settings, Span, Unit, Writer
 from .session_file import SAMPLE_RATE
@@ -156,7 +156,7 @@ class Stream:
 
 
 def load(weights: str | Path = MODEL_ID, checkpoint: Path | None = None) -> Engine:
-    """checkpoint is what training exports: format.json and a LoRA in adapter/. Without it the base model runs untrained."""
+    """checkpoint is what training exports: format.json and adapter/, with a LoRA and perhaps a resampler. Without it the base model runs untrained."""
     model, processor = load_base(weights)
     settings = Settings()
     if checkpoint:
@@ -164,4 +164,5 @@ def load(weights: str | Path = MODEL_ID, checkpoint: Path | None = None) -> Engi
 
         settings = Settings.load(checkpoint)
         model.llm = PeftModel.from_pretrained(model.llm, str(checkpoint / "adapter")).merge_and_unload()
+        use_resampler(model, checkpoint / "adapter")
     return Engine(Stream(model, settings), Codec(processor.tokenizer, settings))

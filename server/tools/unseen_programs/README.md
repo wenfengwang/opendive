@@ -36,7 +36,7 @@ At the end, the application is closed as with its own button. Then a program lis
 
 These differences don't count:
 
-- What programs write down by themselves: the size and place of windows, files opened last, folders visited last.
+- What programs write down by themselves: the size and place of windows, the files, folders and pages of the settings that were open last, and the lock file of an open document.
 - What a task needs on the way: a side bar or a list that has to be open for it, and the format and the folder that a converter keeps for the next time. The quality of a converted file is up to the model.
 - Capital letters in what the model types, as nobody hears them.
 - What programs round: a picture may be a pixel larger or smaller and look a little different after saving, and a recording may be 0.3 seconds longer or shorter.
