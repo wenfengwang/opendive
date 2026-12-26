@@ -2,6 +2,7 @@ from pathlib import Path
 
 MODEL_ID = "openbmb/MiniCPM-o-4_5"
 REVISION = "fb09628e98b1f55d8d5b863e0eccfcdd11bff499"
+RESAMPLER = "resampler.safetensors"
 
 
 def load_base(model_path: str | Path = MODEL_ID, *, device: str = "cuda"):
@@ -20,3 +21,11 @@ def load_base(model_path: str | Path = MODEL_ID, *, device: str = "cuda"):
     processor = AutoProcessor.from_pretrained(path, revision=revision, trust_remote_code=True)
     model.prepare_processor(processor=processor)
     return model, processor
+
+
+def use_resampler(model, adapter: Path) -> None:
+    """Puts in the resampler that was trained together with the LoRA in this folder. If there is none, the one of the base model stays."""
+    from safetensors.torch import load_file
+
+    if (path := adapter / RESAMPLER).exists():
+        model.resampler.load_state_dict(load_file(path))

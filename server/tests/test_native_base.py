@@ -4,7 +4,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from sd_server.native.base import MODEL_ID, REVISION, load_base
+from sd_server.native.base import MODEL_ID, RESAMPLER, REVISION, load_base, use_resampler
 
 
 def test_load_base_pins_code_and_weights_and_disables_tts(monkeypatch, tmp_path):
@@ -22,3 +22,21 @@ def test_load_base_pins_code_and_weights_and_disables_tts(monkeypatch, tmp_path)
         hf.AutoModel.from_pretrained.return_value.eval.return_value.to.assert_called_with("cuda:1")
     with pytest.raises(ValueError):
         load_base("untrusted/other")
+
+
+def test_a_checkpoint_can_bring_its_own_resampler(tmp_path):
+    torch = pytest.importorskip("torch")
+    from safetensors.torch import save_file
+
+    model, trained = (SimpleNamespace(resampler=torch.nn.Linear(2, 3)) for _ in range(2))
+    before = model.resampler.weight.clone()
+    use_resampler(model, tmp_path)
+    assert model.resampler.weight.equal(before)
+
+    save_file(trained.resampler.state_dict(), tmp_path / RESAMPLER)
+    use_resampler(model, tmp_path)
+    assert model.resampler.weight.equal(trained.resampler.weight) and model.resampler.bias.equal(trained.resampler.bias)
+
+    save_file({"weight": before}, tmp_path / RESAMPLER)
+    with pytest.raises(RuntimeError, match="Missing key"):
+        use_resampler(model, tmp_path)
