@@ -16,7 +16,9 @@ import tarfile
 import tempfile
 import threading
 import time
-from functools import lru_cache
+from functools import lru_cache, reduce
+from itertools import product
+from operator import or_
 from pathlib import Path
 from typing import Any
 
@@ -136,12 +138,7 @@ class Started:
         self.begun = inside(desktop, "look", copy=[], **self.also)
         goal = row["goal"]
         self.words = goal.get("typed", [])
-        if "file" in goal:
-            file = goal["file"]
-            before = heard(untouched(self.home / file), self.words)
-            self.ways = [{f"{file}: {k}": now for k, (_, now) in differences(before, heard(office().after(self.home / file, steps), self.words)).items()} for steps in goal["ways"]]
-        else:
-            self.ways = [heard({k: self._content(v) for k, v in way.items()}, self.words) for way in goal["ways"]]
+        self.ways: list[Row] = [reduce(or_, some) for some in product(*(self._wanted(part) for part in goal.get("parts", [goal])))]
         if "folder" in start:
             place = start["folder"] if ":" in start["folder"] else f"/home/user/{start.get('chosen') or start['folder']}".rstrip("/")
             inside(desktop, "launch", command=["nautilus", *(["--select"] if start.get("chosen") else []), place])
@@ -161,6 +158,14 @@ class Started:
             desktop.act({"type": "computer.hotkey", "keys": keys})
             calm(desktop)
         inside(desktop, "launch", command=["python3", "-I", "-c", CODE, "watch", json.dumps({"settings": row["app"] == "settings"})])
+
+    def _wanted(self, goal: Row) -> list[Row]:
+        """What is different afterwards, for every way to do it."""
+        if "file" not in goal:
+            return [heard({k: self._content(v) for k, v in way.items()}, self.words) for way in goal["ways"]]
+        file = goal["file"]
+        before = heard(untouched(self.home / file), self.words)
+        return [{f"{file}: {k}": now for k, (_, now) in differences(before, heard(office().after(self.home / file, steps), self.words)).items()} for steps in goal["ways"]]
 
     def _content(self, wanted: Any) -> Any:
         """What home.py says in the names of files, as the contents of these files."""

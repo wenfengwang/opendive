@@ -164,6 +164,7 @@ def letters(app: str, dialog: str, places: tuple[str, ...], weight: float) -> li
 
 
 CELLS = ("header", "row", "column", "cell")
+NUMBER = "the number there is the {which} one, which stands in the file “{file}”"
 LOOKS = {"clicks": 1, "looks": True}
 CALC = [
     Function("scalc", "Bold", (*CELLS, "title"), run("Bold"), "the letters are bold", weight=2, **LOOKS),
@@ -221,7 +222,7 @@ CALC = [
     Function("scalc", "Remove", ("tab",), step("delete sheet"), "it is deleted, with everything in it", clicks=3),
     Function("scalc", "Delete", ("cell", "notes"), run("ClearContents"), "nothing stands there any more, but the cells are still there", clicks=1, weight=1.5),
     Function("scalc", "SearchDialog", ("list",), lambda at, v: [{"at": at, "name": "replace", "args": v}], "everywhere in this tab “{find}” is replaced by “{replace}”", replaced, "such as “old word -> new word”", 6, 2),
-    Function("scalc", "look up", ("corrected cell",), lambda at, v: [{"at": at, "name": "value", "args": {"value": v["value"]}}], "the number there is the new one, which stands in the file “{file}”", lambda rng, known, file, place: place["corrected"], "this number; `file` is the spreadsheet that is changed and not the file where the number stands", 6, 6),
+    Function("scalc", "look up", ("corrected cell",), lambda at, v: [{"at": at, "name": "value", "args": {"value": v["value"]}}], NUMBER, lambda rng, known, file, place: place["corrected"], "this number; `file` is the file that is changed and not the one where the number stands", 6, 6),
     Function("scalc", "MergeCells", ("title row",), run("MergeCells"), "they are one single cell, with the title at its left edge as before", clicks=3, weight=0.6),
     Function("scalc", "InsertObjectChart", ("chart columns",), lambda at, v: [{"at": at, "name": "chart", "args": {"kind": v["type"]} | ({"title": v["title"]} if v["title"] else {})}], "there is a {type} chart of them on the same tab{named}", a_chart, "the kind of chart, one of column, bar, line, pie, and its title if it gets one, such as “pie, Sales 2027”", 5, 4, typed=True),
     Function("scalc", "DataDataPilotRun", ("pivot source",), lambda at, v: [{"at": at, "name": "pivot", "args": {"rows": v["rows"], "data": v["data"], "how": {"sum": "SUM", "average": "AVERAGE"}[v["how"]]}}], "there is a pivot table of it that shows the {how} of “{data}” for every “{rows}”", a_pivot, "such as “sum of Amount for every Category”", 7, 4),
@@ -230,6 +231,7 @@ CALC = [
 
 TEXT = ("words", "paragraph", "heading")
 WRITER = [
+    Function("swriter", "look up", ("corrected cell",), lambda at, v: [{"at": at, "name": "words", "args": {"words": v["words"]}}], NUMBER, lambda rng, known, file, place: place["corrected"], "this number; `file` is the file that is changed and not the one where the number stands", 6, 6),
     Function("swriter", "InsertGraphic", ("paragraph",), picture, "the picture “{name}” from the folder “{folder}” stands right below it", a_picture, "the name of the picture", 5, 4),
     Function("swriter", "Bold", ("words", "paragraph"), run("Bold"), "the letters are bold", weight=2, **LOOKS),
     Function("swriter", "Italic", TEXT, run("Italic"), "the letters are italic", weight=1.5, **LOOKS),
@@ -458,7 +460,7 @@ def writer_places(file: Row) -> list[Place]:
     under, nth, n = "", 0, 0
     while n < len(blocks):
         b, one = blocks[n], [{"paragraphs": [n, n]}]
-        part = f"in the part “{under}”"
+        part = f"in the part “{under}”" if under else "in the document"
         if "table" in b:
             rows = b["table"]
             place("whole table", [{"table": 0, "cells": "A1"}], f"the table {part}", " | ".join(map(str, rows[0])))
@@ -467,6 +469,9 @@ def writer_places(file: Row) -> list[Place]:
                     continue
                 place("table row", [{"table": 0, "cells": f"{letter(c)}{r}"} for c in range(len(row))], f"row {r} of the table {part}, “{row[0]}, {row[1]}”", " | ".join(map(str, row)))
                 place("cells of a table", [{"table": 0, "cells": f"A{r}:B{r}"}], f"the first two cells of row {r} of the table {part}, “{row[0]}” and “{row[1]}”", " | ".join(map(str, row)))
+            for cell, corrected in b.get("corrected", {}).items():
+                c, r = ord(cell[0]) - 65, int(cell[1:])
+                place("corrected cell", [{"table": 0, "cells": cell}], f"the empty cell under “{rows[0][c]}” in row {r}, “{rows[r - 1][0]}”, of the table {part}", "", corrected=corrected)
             for c, head in enumerate(rows[0]):
                 place("table column", [{"table": 0, "cells": f"{letter(c)}{r}"} for r in range(1, len(rows) + 1)], f"column {c + 1} of the table {part}, “{head}”")
         elif b.get("style") == "Title":

@@ -204,7 +204,7 @@ def test_tasks_have_the_wanted_lengths_and_begin_in_many_ways(person):
 def test_a_file_that_is_not_on_the_screen_has_to_be_named(person):
     known = json.loads((person / "files.json").read_text(encoding="utf-8"))
     path = next(p for p, f in known["files"].items() if f["kind"] == "docx" and SAID[known["lang"]]["report"] in p)
-    task = {"goal": {"file": path}, "changes": [{"function": "Bold"}], "start": {"open": [{"file": path, "at": {}}]}}
+    task = {"app": "swriter", "goal": {"file": path}, "changes": [{"function": "Bold"}], "start": {"open": [{"file": path, "at": {}}]}}
     assert make.hidden(task) == [] and make.hidden(task | {"start": {"folder": "Documents"}}) == [path]
     behind = task | {"start": {"open": [{"file": path, "at": {}}, {"file": "other.xlsx", "at": {}}]}}
     assert make.hidden(behind) == [path]
@@ -229,12 +229,12 @@ def test_a_name_on_the_screen_may_have_digits():
 
 def test_slips_that_the_reading_model_lets_pass_are_refused():
     slides = [{"title": t} for t in ("Welcome", "Rule One", "Rule Two")]
-    known, up = {"files": {"a.pptx": {"slides": slides}}}, {"goal": {"file": "a.pptx"}, "changes": [{"function": "MoveSlideUp", "place": {"kind": "slide", "at": [{"slide": 2}]}}]}
+    known, up = {"files": {"a.pptx": {"slides": slides}}}, {"app": "simpress", "goal": {"file": "a.pptx"}, "changes": [{"function": "MoveSlideUp", "place": {"kind": "slide", "at": [{"slide": 2}]}}]}
     assert make.slip(up, known, "move rule two up by one") == "" and "another slide" in make.slip(up, known, "move this right after rule one")
-    text = {"goal": {"file": "a.pptx"}, "changes": [{"function": "Bold", "place": {"kind": "slide body", "at": [{"slide": 1, "shape": 1}]}}]}
+    text = {"app": "simpress", "goal": {"file": "a.pptx"}, "changes": [{"function": "Bold", "place": {"kind": "slide body", "at": [{"slide": 1, "shape": 1}]}}]}
     assert make.slip(text, known, "make this text bold") == "" and "more than one line" in make.slip(text, known, "make this line bold") and make.slip(text, known, "把这行字加粗")
     assert make.slip(text, known, "make it bold, in a casual tone")
-    picture = {"goal": {"file": "a.pptx"}, "changes": [{"function": "InsertGraphic", "place": {"kind": "slide", "at": [{"slide": 1}]}}]}
+    picture = {"app": "simpress", "goal": {"file": "a.pptx"}, "changes": [{"function": "InsertGraphic", "place": {"kind": "slide", "at": [{"slide": 1}]}}]}
     assert make.slip(picture, known, "replace the picture there with the red boat") and make.slip(picture, known, "put the red boat there") == ""
 
 

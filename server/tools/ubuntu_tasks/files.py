@@ -14,7 +14,7 @@ import zipfile
 import zlib
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
-from pathlib import Path
+from pathlib import Path, PurePath
 from typing import Any
 
 import numpy as np
@@ -26,6 +26,7 @@ Row = dict[str, Any]
 FOLDERS = ("Documents", "Downloads", "Pictures", "Desktop")
 ZOOM = 210
 CORRECTIONS = {"en": ("Corrections", "New numbers", "Changes to enter", "Updated figures"), "zh": ("更正", "新数据", "待修改", "数字更新")}
+OVERVIEWS = {"en": ("Overview", "For the report", "Summary"), "zh": ("概览", "汇报用表", "汇总")}
 LINES = {"en": ("{name}: {heading} is now {value}", "{name} - {heading}: {value}", "{heading} of {name}: {value}"), "zh": ("{name}：{heading}改为{value}", "{name}的{heading}：{value}", "{name}，{heading}更新为{value}")}
 
 
@@ -98,9 +99,35 @@ def corrections(sheet_file: Row, plan: Row, name: str, lang: str, today: date, r
         c, column = rng.choice([(c, x) for c, x in enumerate(plan["columns"], 1) if x["kind"] == "number"])
         value = next((v for _ in range(20) if (v := filled(column, today, rng)) != t["rows"][r][c]), None)
         if value is not None:
-            t["corrected"][f"{letter(c)}{t['top'] + 1 + r}"] = {"value": value, "line": len(blocks)}
+            t["corrected"][f"{letter(c)}{t['top'] + 1 + r}"] = {"value": value, "line": len(blocks), "which": "new"}
             blocks.append({"list": "bullets", "words": line.format(name=t["rows"][r][0], heading=t["headings"][c], value=value)})
     return {"kind": "docx", "blocks": blocks}
+
+
+def overview(sheet_file: Row, kind: str, title: str, source: str, rng: random.Random) -> Row | None:
+    """A short table with some rows and columns of the first tab of another file, in which some numbers are still missing. Those are "corrected" as well."""
+    t = sheet_file["tabs"][0]
+    names = [row[0] for row in t["rows"]]
+    numeric = [c for c in range(1, len(t["headings"])) if all(isinstance(row[c], int | float) for row in t["rows"])]
+    some = [row for row in t["rows"] if names.count(row[0]) == 1]
+    if not numeric or len(some) < 5:
+        return None
+    columns = sorted(rng.sample(numeric, min(2, len(numeric))))
+    rows = [[row[0], *(row[c] for c in columns)] for row in sorted(rng.sample(some, min(len(some), rng.randint(5, 8))), key=some.index)]
+    headings = [t["headings"][c] for c in (0, *columns)]
+    places = [(r, c) for r in range(len(rows)) for c in range(1, len(headings))]
+    missing = {}
+    for r, c in sorted(rng.sample(places, max(3, len(places) // 2))):
+        value = rows[r][c]
+        missing[f"{letter(c)}{r + 2}"] = {"value": value, "words": f"{value:.10g}", "which": "missing", "file": PurePath(source).stem, "path": source}
+        rows[r][c] = ""
+    if kind == "xlsx":
+        # The share of each row in the whole, as a part of one.
+        for x in t.get("labels", {}).get("numbers", ())[:1]:
+            whole = {row[0]: row[t["headings"].index(x["column"])] for row in t["rows"]}
+            headings, rows = [*headings, x["share"]], [[*row, round(whole[row[0]] / sum(whole.values()), 3)] for row in rows]
+        return {"kind": kind, "tabs": [tab(title, headings, rows) | {"corrected": missing}]}
+    return {"kind": kind, "blocks": [{"style": "Title", "words": title}, {"table": [headings, *([str(v) if isinstance(v, str) else f"{v:.10g}" for v in row] for row in rows)], "corrected": missing}]}
 
 
 def picture(rng: random.Random, width: int = 640, height: int = 420) -> bytes:
@@ -176,6 +203,10 @@ def person(plan: Row, world: Path, rng: random.Random) -> tuple[dict[str, Row], 
     others[f"Downloads/{zipname}.zip"] = zipped({f"{name}.txt": f"{text}\n".encode() for name, text in zip(inside, short["comments"])})
     others[f"{home}/{note}.txt"] = "\n".join(short["comments"][:6]).encode()
     short["names"] = [n for n in short["names"] if n not in (zipname, note, *inside)]
+    sheets, titles = [*office][:2], rng.sample(OVERVIEWS[plan["lang"]], 2)
+    for kind, title, source in zip(("docx", "xlsx"), titles, rng.sample(sheets, 2)):
+        if table := overview(office[source], kind, title, source, rng):
+            office[f"{place(home)}/{title}.{kind}"] = table
     return office, {k: v for k, v in others.items() if k not in office}
 
 
