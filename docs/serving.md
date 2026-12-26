@@ -91,7 +91,7 @@ All this is on one RTX PRO 6000 GPU with 96 GB that did nothing else.
 
 ### Several sessions at once
 
-**One GPU works in time for eight sessions on our own web tasks, and for three on LibreOffice at 1920x1080.** It depends on how often the model acts and on how long the histories are. Each token of an answer takes a pass through the model, and the longer the history, the slower the pass.
+**One GPU works in time for eight sessions on our own web tasks, and for four on LibreOffice at 1920x1080.** It depends on how often the model acts and on how long the histories are. Each token of an answer takes a pass through the model, and the longer the history, the slower the pass.
 
 #### Web tasks
 
@@ -115,7 +115,9 @@ With eight sessions, only [the pictures that changed](#what-it-does) were encode
 
 **Start several sessions a few seconds apart.** If all begin at once, their first actions come at the same time. In an earlier run with eight sessions that took up to 911 ms, six seconds after the start.
 
-**With eight real desktops of 1280x720, no answer was late either.** A trained model did 208 tasks in 11 minutes on one GPU. Of the 4,457 answers, the longest took 861 ms. The service itself used 0.4 processor cores on average, and at most 2.8 in any tenth of a second.
+**With eight real desktops of 1280x720, no answer was late either.** A trained model did 208 tasks in 11 minutes on one GPU. Of the 4,457 answers, the longest took 861 ms.
+
+**The service needs few processor cores.** With eight sessions and the recorded tasks it used 1.3 on average, and at most 3.7 in any tenth of a second. We also ran eight sessions for ten minutes with only 8 cores. None of the 4,650 answers was late, and the longest took 842 ms.
 
 If the model writes a sentence before each action, four sessions are in time.
 
@@ -126,13 +128,16 @@ A model that works in LibreOffice acts more often. In 113 OSWorld tasks on real 
 | | Sessions | Minutes | Answers | Median | 99% | Longest | Late |
 |---|---|---|---|---|---|---|---|
 | Real desktops | 6 | 34 | 9,432 | 211 | 875 | 1,536 | 45 |
-| Played back | 4 | 10 | 2,392 | 277 | 814 | 1,219 | 2 |
-| | 3 | 10 | 1,794 | 275 | 734 | 911 | 0 |
+| Played back | 3 | 10 | 1,794 | 275 | 734 | 911 | 0 |
 | | 3 | 10 | 1,795 | 131 | 642 | 752 | 0 |
+| | 4 | 10 | 2,392 | 257 | 720 | 897 | 0 |
+| | 4 | 10 | 2,389 | 243 | 679 | 826 | 0 |
 
 For the playback we took 84 of these runs, with their screens, results and answers in the same seconds. Each session went on for six minutes, as long as a task may take, and filled its context up to five times.
 
-**Four sessions are too close to the limit.** The two late answers came from a fault in reading ahead, which is gone. But the longest of the other answers still took 963 ms. A drag or a double click has 19 to 28 tokens, and it takes about a second when several sessions write one at once. In a simulation from the recorded times, 54 of 100 runs of ten minutes with four sessions had no late answer, and 98 of 100 with three. Its error is 4 to 8 ms at the median, and up to 48 ms for the longest answer of a run.
+**Four sessions are close to the limit.** A drag or a double click has 19 to 28 tokens, and it takes up to 0.9 seconds when several sessions write one at once. In a simulation from recorded times, 91 of 100 runs of ten minutes with four sessions had no late answer, and 98 of 100 with three. Its error is 4 to 8 ms at the median, and up to 48 ms for the longest answer of a run.
+
+With four sessions, only [the pictures that changed](#what-it-does) were encoded again. The other rows are from before.
 
 ### When the context is full
 
@@ -153,26 +158,31 @@ Most of the wait is for host memory that the program has pinned, as PyTorch does
 | 84 GB of GPU memory | 0.14 to 0.21 s |
 | 1 GB of GPU memory and 32 GB of pinned memory | 1.33 s |
 
-**The service doesn't need the driver between two answers.** We ran it side by side with the version before this change on the same card, one session each, while another program with 40 GB of pinned memory ended eight times. Each time the driver held everyone up for 2.6 to 2.8 seconds:
+**The service doesn't need the driver between two answers.** An earlier version did, because it passed the vectors from one process to the other in GPU memory. We ran both side by side on the same card, one session each, while other programs ended:
 
-| The vectors go from one process to the other | Longest time on the way | Longest answer | Late |
+| What ended | Others waited | Longest answer, earlier version | Longest answer, now |
 |---|---|---|---|
-| in GPU memory, as before | 2,769 ms | 3,070 ms | 16 of 243 |
-| through host memory | 19 ms | 429 ms | 0 of 243 |
+| A program with 40 GB of pinned memory, eight times | 2.6 to 2.8 s | 3,070 ms | 429 ms |
+| A training on four other GPUs with `pin_memory=True` | 1.5 s, then 6.1 s | 5,387 ms | 229 ms |
+
+The earlier version was late 22 times and the present one never.
 
 Other programs on the GPU still have to wait. So a program should not pin much memory, or give it back with `torch._C._host_emptyCache()` before it ends. Our [training](training.md) doesn't pin any.
+
+**Many containers at once block Podman, not the service.** We asked for 2, 5, 10 and 15 new containers a second beside the service, each with a browser. No answer was late, and the longest took 416 ms. But Podman managed only about five a second. The others waited for its lock, and so did every other Podman command of the same user, some for more than 20 seconds. So start desktops one after the other.
+
+**Once the services on four GPUs were slow at the same moment, and we don't know why.** It lasted about five seconds. In an earlier run with eight sessions, 6 of 4,622 answers were late then, and the longest took 1,440 ms. About twelve containers a second were starting on that machine, more than twice as many as in our test.
 
 ## Memory
 
 | | GPU memory |
 |---|---|
 | One session with the whole context of 40,960 tokens | 34 GB |
-| Three sessions | 55 GB |
-| Six sessions | 74 GB |
+| Four sessions | 59 GB |
 | Eight sessions | 84 GB |
 | One session with a window of 8,000 tokens | 24 GB |
 
-Each session has room for its whole context, and there are up to two more contexts for [reading ahead](#when-the-context-is-full). We measured three and six sessions while the vectors still went through GPU memory, so they should take a little less now.
+Each session has room for its whole context, and there are up to two more contexts for [reading ahead](#when-the-context-is-full).
 
 It doesn't grow with time. In the 45-minute run it was the same after 10 minutes and at the end. The process that takes in sound and screens has a limit, 4 GB and half a GB more for each session. It encodes the sound of all sessions in one block that grows every second, and without a limit PyTorch kept a block of every size, 15 GB in all after five minutes with eight sessions.
 

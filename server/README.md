@@ -268,6 +268,23 @@ python -m sd_server.native.session_file SESSIONS/first.jsonl --tokenizer "$MODEL
 - `convert` also takes what `native_eval run` wrote. `agent` in a session's `info` says who did the task.
 - Make the clips without background noise, which `voices.casual` leaves out unless told otherwise. It would stop with the clip and so give away that the user has finished.
 
+### Starting while the user is still talking
+
+`tools/clear_moments/` finds the word from which each step of a spoken request is [clear](../docs/design/clear-moments.md), and moves the actions of a session there. An open-weight model marks the steps, because no training data may come from a closed model.
+
+```sh
+# From which word is each step clear? The same command goes on after a stop.
+python -m clear_moments mark requests.jsonl marks.jsonl --server http://127.0.0.1:8000
+# The same as text, to read it.
+python -m clear_moments show requests.jsonl marks.jsonl
+```
+
+- A line of `requests.jsonl` has the `id` of the request, its `language` (`en` or `zh`), its `words` as `{"text": "Open", "t": 1.5, "end": 1.8}` with times in seconds, the `screen` in words and the `steps` as `{"text": "open Mail"}`. It can also have a `history`. With `"listed": true`, the `screen` lists everything in the apps, so a step can go out as soon as only one thing fits. Without `undo` in a step, the model decides whether it can be taken back.
+- In `marks.jsonl` each step has the place of its `word`, counted from 0. With `pause` it goes out in the pause after that word, and with `hold` once the user has finished. `marked` and `why` are what the model wrote. A program may have moved the step to a later word since then. `waits` says that the whole request waits for the end.
+- The server needs the model in [`marks.py`](tools/clear_moments/marks.py), such as vLLM with `--served-model-name qwen --reasoning-parser qwen3 --scheduling-policy priority`. A request takes about 10,000 tokens.
+- `early(session, sound, marks)` in [`early.py`](tools/clear_moments/early.py) moves the actions of a [session](../docs/design/session-file.md). An action goes into the second in which its word ends, and what follows it stays as far behind it as before. The task never ends before the user has finished.
+- English and Mandarin have [different](../docs/design/clear-moments-mandarin.md) rules, chosen by the `language` of a request. Both passed a test in which three models marked the same requests ([#59](https://github.com/wenfengwang/opendive/issues/59)). No person has checked the marks yet.
+
 ### Closed-loop desktop evaluation
 
 `tools/closed_loop/` runs spoken tasks on a virtual 1280x720 Linux desktop (Chromium pages, Mousepad, PCManFM) through the real WebRTC path: the screen goes out as 15 fps video, Piper speech as audio, the engine and a `TurnBackend` decide commands, and a client applies them with xdotool, answers them and drops stale ones. Success comes from the application's own state; each command is graded correct, wrong, late or missed. `suite.sh` lists every run, `python -m closed_loop.report` prints the tables, `tests/test_closed_loop.py` covers the executor, gate, grading and tasks without a desktop (`-m desktop` for a real one). Method and results: `docs/research/explore-h-closed-loop.md`.
