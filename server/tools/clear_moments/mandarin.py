@@ -104,6 +104,13 @@ def name_end(text: str, place: int, found: list[tuple[int, int]]) -> int:
     return place + len(after) - 1
 
 
+def phrase_end(text: str, place: int) -> int:
+    """The last character of what follows a verb or a word such as 的, or the same place if it isn't one."""
+    found = verbs(text)
+    follows = text[place] in "的和或跟与及" or any(end == place + 1 for _, end in found)
+    return max(place, name_end(text, place + 1, found)) if follows else place
+
+
 def details(step: str) -> list[str]:
     """Patterns for how the user would say what is in a step: its names and texts in quotation marks, its times and its dates."""
     out = [re.escape(re.sub(r"\s", "", quoted).lower()) for quoted in QUOTED.findall(step)]
@@ -147,11 +154,14 @@ def acted_on(step: str, text: str, place: int) -> int:
     return end - 1 if NEEDS.search(text[place + 1 : end]) else place
 
 
-def settled(step: str, words: list[dict[str, Any]], place: int) -> tuple[int, int]:
+def settled(step: str, words: list[dict[str, Any]], place: int, listed: bool = True) -> tuple[int, int]:
     """The word at which the user has said both what to do and what to do it with, and the one at which they have also said where it goes. The second
     is after the last word if they never say it."""
     text, at = "".join(word["text"].lower() for word in words), [n for n, word in enumerate(words) for _ in word["text"].lower()]
-    known = late = acted_on(step, text, whole(step, text, max(n for n, word in enumerate(at) if word == place)))
+    known = acted_on(step, text, whole(step, text, max(n for n, word in enumerate(at) if word == place)))
+    if not listed and known < len(text) - 1:
+        known = phrase_end(text, known)
+    late = known
     for pattern, place_names in PLACES.items():
         if pattern.search(step) and known < len(text) and not place_names.search(text, 0, known + 1):
             late = next((match.end() - 1 for match in place_names.finditer(text, known + 1)), len(text))

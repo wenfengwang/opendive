@@ -169,7 +169,7 @@ def later(steps: list[dict[str, Any]], words: list[dict[str, Any]], language: st
         own = None if "word" not in step else end if step.get("hold") else (step["word"], step.get("pause", False))
         known = own
         if own not in (None, end):
-            about, where = mandarin.settled(step["text"], words, own[0]) if language == "zh" else settled(step["text"], words, own[0], listed)
+            about, where = mandarin.settled(step["text"], words, own[0], listed) if language == "zh" else settled(step["text"], words, own[0], listed)
             known = (about, False) if about > own[0] else own
             own = (where, False) if where > known[0] else known
         if step["mentioned"] and own:

@@ -212,10 +212,10 @@ def test_a_step_that_is_not_mentioned_goes_with_the_next_one_that_is():
     assert when("Rename the file and the folder", ("open the menu?", 5), ("rename the file", 2)) == ["folder", "folder"]
 
 
-def heard(text, *steps):
+def heard(text, *steps, listed=True):
     """What the user has said, of a Mandarin request, when each step goes out. A step is given with what they had said where it was marked."""
     words = [{"t": n, "end": n + 0.4, "text": word} for n, word in enumerate(text)]
-    found = later([{"text": step.strip("?"), "mentioned": "?" not in step, "word": len(until) - 1} for step, until in steps], words, "zh")
+    found = later([{"text": step.strip("?"), "mentioned": "?" not in step, "word": len(until) - 1} for step, until in steps], words, "zh", listed)
     return ["end" if step.get("hold") else text[: step["word"] + 1] for step in found]
 
 
@@ -240,6 +240,13 @@ def test_in_mandarin_a_name_a_number_and_a_text_wait_for_their_last_character():
     assert heard("把标题改成月度报表", ('type "月度报表"', "把标题改成月")) == ["把标题改成月度报表"]
     assert heard("时间改到十点半结束", ("choose the time 10:30", "时间改到十")) == ["时间改到十点半"]
     assert heard("建个日程周五晚上十点到两点", ("click the slot at 22:00", "建个日程"), ("choose the time 14:00", "建个日程")) == ["建个日程周五晚上十点", "建个日程周五晚上十点到两点"]
+
+
+def test_in_mandarin_a_step_waits_for_what_follows_the_verb_if_nobody_knows_what_else_is_on_the_screen():
+    text, steps = "把标题改成红色再新建一个空白的文件夹然后保存", [("select the title", "把标题改成"), ("click New Folder", "把标题改成红色再新建一个空白的")]
+    assert heard(text, *steps) == ["把标题改成", "把标题改成红色再新建一个空白的"]
+    assert heard(text, *steps, listed=False) == ["把标题改成红色", "把标题改成红色再新建一个空白的文件夹"]
+    assert heard("把标题删掉然后保存", ("select the title", "把标题删掉"), listed=False) == ["把标题删掉"]
 
 
 def test_some_mandarin_requests_wait_as_a_whole():
