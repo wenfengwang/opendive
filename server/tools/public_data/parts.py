@@ -5,6 +5,9 @@ dictate, steps about which two looks at the screen disagree, and parts for which
 
 For each request the model sees the recorded actions with their screens, the screen after the last one, and the earlier
 requests of the same session. Nothing that a closed model wrote is used.
+
+With a table of the steps that went to a wrong place, only these places are used. The request is for what the person did right after
+leaving them, and the model that writes it doesn't see the wrong turn.
 """
 
 import base64
@@ -25,12 +28,12 @@ from PIL import Image
 from public_data import rules
 from public_data.actions import press
 from public_data.sample import rank
-from public_data.sessions import listed
+from public_data.sessions import listed, turned
 from public_data.thoughts import marked, near
 from public_data.wording import COMPUTER
 from voices.request import HAN, LATIN, RequestError, parse
 
-LENGTHS = (1, 1, 1, 1, 1, 2, 2, 3, 4, 5)
+LENGTHS, GOES_ON = (1, 1, 1, 1, 1, 2, 2, 3, 4, 5), 3
 DICTATED, SIGNS = 60, 3
 TRIES = 4
 AROUND, VISIBLE = 40, 150
@@ -602,6 +605,36 @@ def ask(task: dict, reasons: list[str | None], count: int, folder: Path, service
     return rows
 
 
+def ask_behind(task: dict, reasons: list[str | None], marks: dict[int, str], count: int, folder: Path, service: Service, seed: int) -> list[dict]:
+    """A part for every way into a wrong place and out of it, with a request for the one to three steps right behind it.
+
+    `marks` are those of `turned`. The user does alone what lies between two parts.
+    """
+    steps, lang, rows, at = steps_of(task)[:count], language(task["id"]), [], 0
+    fine = [can_ask(step, reason) and number not in marks for number, (step, reason) in enumerate(zip(steps, reasons))]
+    for first in range(len(steps)):
+        if first < at or marks.get(first) != "wrong":
+            continue
+        right = next((number for number in range(first, len(steps)) if marks.get(number) not in ("wrong", "back")), len(steps))
+        sure, last = right, right if any(reasons[first:right]) else min(right + GOES_ON, len(steps))
+        while sure < last and fine[sure] and (look := looked(steps[sure], task["system"], folder, service)) and look["sure"]:
+            steps[sure] = steps[sure] | {"look": look}
+            sure += 1
+        if rows and at < first:
+            rows.append({"id": task["id"], "part": len(rows), "lang": lang, "first": at, "end": first, "style": None})
+        at, rng = right, random.Random(f"{seed}/behind/{task['id']}/{first}")
+        row = {"id": task["id"], "part": len(rows), "lang": lang, "style": rng.choice(("what", "why")), "asked": False, "faults": [] if sure > right else ["no step to ask for"]}
+        for end in rng.sample(range(right + 1, sure + 1), sure - right):
+            found = Part(task["system"], steps, row | {"first": right, "end": end}, folder, service).ordinary(rows, rng)
+            row |= found | {"faults": row["faults"] + found["faults"]}
+            if row["asked"]:
+                at = end
+                row["changed"] = [changed(opened(folder, step["image"]), opened(folder, step["after"]), [])[0] for step in steps[first:end]]
+                break
+        rows.append(row | {"first": first, "end": at, "wrong": [number - first for number in range(first, right) if marks[number] == "wrong"]})
+    return rows
+
+
 class Part:
     """The questions about one part. They all start with the same pictures, so the service has to read them only once."""
 
@@ -687,9 +720,10 @@ def language(name: str) -> str:
     return "zh" if int(rank(f"language/{name}", 56), 16) % 2 else "en"
 
 
-def write(root: Path, folder: Path, wanted: Path, out: Path, service: Service, count: int, seed: int) -> Counter:
-    """Adds the parts of the wanted tasks to `out`, for the first `count` steps of each. Goes on where it stopped."""
+def write(root: Path, folder: Path, wanted: Path, out: Path, service: Service, count: int, seed: int, turns: Path | None = None) -> Counter:
+    """Adds the parts of the wanted tasks to `out`, for the first `count` steps of each. Goes on where it stopped. `turns` is the table that `turned` reads."""
     known, counts, names = {row["id"] for row in listed(out)} if out.exists() else set(), Counter(), {row["id"] for row in listed(wanted)}
+    marks = turned(turns)
     there = {row["name"] for row in listed(folder / "screens.jsonl") if row["size"]}
     with ThreadPoolExecutor(service.at_once) as pool, open(out, "a", encoding="utf-8") as sink:
         waiting = []
@@ -698,7 +732,7 @@ def write(root: Path, folder: Path, wanted: Path, out: Path, service: Service, c
             if task["id"] not in names or task["id"] in known:
                 continue
             if pictures and pictures <= there:
-                waiting.append(pool.submit(ask, task, reasons, count, folder, service, seed))
+                waiting.append(pool.submit(ask_behind, task, reasons, marks[task["id"]], count, folder, service, seed) if turns else pool.submit(ask, task, reasons, count, folder, service, seed))
             else:
                 counts["a picture is missing" if pictures else "no steps"] += 1
         for done in as_completed(waiting):
