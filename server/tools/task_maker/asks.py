@@ -83,6 +83,31 @@ BOTH = {"en": r"\b(both|neither|all of (them|these|those)|all (two|three))\b", "
 OTHER = {"en": r"\bhow (much|many|big|large|long|high|wide)\b|\bwhat (time|size|colou?r|number|value|day)\b", "zh": "多少|几点|几号|多[大宽高长]|怎么|什么时候"}
 # A sentence has one of these. A headline has none.
 SENTENCE = {"en": r"\b(the|an?|your|its|their|this|that|these|those|is|are|was|were|has|have)\b", "zh": "[了有是在着成到已叫变]"}
+# These words tell which mail is meant: the newest one.
+NEWEST = {"en": r"\b(latest|newest|most recent|just (sent|came|come|arrived|got|received)|that just)\b", "zh": "刚发|刚到|刚收|刚寄|刚来|最新|最近的?那|最近发"}
+# Whoever says this means something that is there already: an event, a thing in the cart, or a label that is to go.
+MOVED = {"en": r"\b(reschedul|postpon|shift|push back|move)\w*\b", "zh": "挪|改期|推迟|提前到|移到|调到|改到"}
+IN_CART = {"en": r"\b(change|switch|swap|make|update|replace)\b((?!\b(and|put|add)\b)[^.,])*\bin (my|the) (shopping )?(cart|basket)\b", "zh": "购物车里面?的?[那这我]"}
+NEW_LABEL = {"en": r"\b(chang|replac|switch|swap)\w*\b[^.,]{0,60}\b(label|tag)|\b(label|tag)\b[^.,]{0,30}\b(chang|replac|switch|swap)\w*\b", "zh": "标签[^，。,]{0,8}(换成|改成|改为|换为|变成)|(换成|改成|改为|换为|换个|改个)[^，。,]{0,14}标签"}
+SAYS_DAY = {"en": rf"\b(today|tonight|tomorrow|this (morning|afternoon|evening)|{'|'.join(spoken.DAYS['en'])}|the \w+(st|nd|rd|th))\b", "zh": "今天|今晚|今早|明天|明早|明晚|后天|(周|星期|礼拜)[一二三四五六日天末]|[一二三四五六七八九十]+[号日]"}
+ASKS_DAY = {"en": r"\b(when|day|date)\b", "zh": "哪天|哪一天|几号|什么时候|何时|(周|星期)几|日期|时间"}
+ASKS_HOUR = {"en": r"\b(when|time|hour)\b", "zh": "几点|什么时候|何时|时间|时刻"}
+NEAR_DAYS = {"en": ((r"\b(today|tonight|this (morning|afternoon|evening))\b", 0), (r"(?<!day after )\btomorrow\b", 1), (r"\bday after tomorrow\b", 2)), "zh": (("今天(?!太|很|真|好|有点|实在|事)|今晚|今早", 0), ("明天|明早|明晚", 1), ("(?<!大)后天", 2))}
+WEEKDAY = {"en": [rf"\b(?P<week>next |this |last )?{day}\b" for day in map(str.lower, spoken.DAYS["en"])], "zh": [f"(?P<week>下下|下个?|这个?|本)?(周|星期|礼拜){day}" for day in ("一", "二", "三", "四", "五", "六", "[日天]")]}
+# Some mean the first Friday from now by next Friday, and others the one after it.
+WEEKS = {"this ": 0, "这": 0, "这个": 0, "本": 0, "下": 1, "下个": 1, "下下": 2}
+# The whole sentence only tells that something is done, and not what.
+ONLY_DONE = {"en": r"^((?! (now|and|is|are|has|have|in|on|to) )[^,.])*? (is|are) (all |now |already )?(done|all set|ready|taken care of|sorted|handled|finished|completed?)( now)?[.!]?$", "zh": "^((?!加|定|改|设|归|删|移|放|换|标|打|写|变|安排|关|开|填)[^，。])*(搞定|弄完|弄好|办好|办完|处理好|处理完|完成)了?[。！]?$"}
+BY_YOU = {"en": r"^you (just |now )?(put|added|moved|archived|labell?ed|renamed|changed|set|deleted|removed|took|wrote|turned|switched|scheduled|saved|made)\b", "zh": "^你(把|给|刚|已经|改|加|删|设|换|移)"}
+# What a sentence at the end can claim, and the changes of which it is true.
+CLAIMS = {
+    "archive": {"en": r"\barchiv", "zh": "归档|存档"}, "save": {"en": r"\bsaved?\b", "zh": "稍后购买|保存"}, "buy": {"en": r"\b(bought|ordered|purchased|order is|checked out)\b", "zh": "(?<!购)买(了|好|到|下)|下单|订好"},
+    "delete": {"en": r"\b(deleted|trash|removed|got rid|gone|threw)\b", "zh": "删|扔|清掉|没了|不在了|拿掉|移除|去掉"},
+}
+TRUE = {
+    "archive": lambda c: c["op"] == "mail_move" and c["args"]["to"] == "archive", "save": lambda c: c["op"] == "saved_for_later", "buy": lambda c: False,
+    "delete": lambda c: c["op"] == "mail_move" and c["args"]["to"] == "trash" or c["op"] == "cart" and not c["args"]["count"] or c["op"] in ("saved_for_later", "setting", "calendar_shown", "event_title"),
+}
 # This is how forms and announcements talk.
 STIFF = {"en": r"\b(is|are) (meant|to be)\b|\b(has|have) been (set|updated|added|changed|completed|successfully)\b|\bsuccessfully\b|\bplease (specify|provide|select)\b|\bas requested\b|\b(re|fwd?):", "zh": "已(?!经)|[按照]要求|设置为|设置完成|成功|请指定|请提供|请选择|需添加|需要添加|[该此](邮件|日程|文件|商品|标签|表格|文档)|\b(re|fwd?)[:：]|(回复|转发)[:：]"}
 # Words that tell only that something was done, or where.
@@ -219,6 +244,9 @@ def same_row(w: World, rng: random.Random) -> Iterator[Gap]:
             label = cells[f"A{number}"]
             now = [int(cells[ref]) for ref in refs]
             if not 2 <= len(refs) <= MOST_NAMED or max(now) > LIKE * min(now) or any(label in other.values() for name, other in w.sheets.items() if name != sheet):
+                continue
+            # Whoever hears the row could also mean a number that is no candidate here, such as nought.
+            if any(ref[0] != "A" and ref[1:] == number and ref not in refs and re.fullmatch(r"-?\d+(\.\d+)?", value) for ref, value in cells.items()):
                 continue
             order = rng.sample(refs, len(refs))
             value = str(round(int(cells[order[0]]) * rng.uniform(0.7, 1.4)) + rng.randint(1, 9))
@@ -408,10 +436,57 @@ def gives_away(w: World, row: Row, request: str) -> bool:
     return named(request, marks(asks["apart"], asks["names"], w.lang)[0], w.lang)
 
 
+def names(w: World, changes: list[Row]) -> str:
+    """All that these changes name or type, in which a word tells nothing about what was done."""
+    args = [c["args"] for c in changes]
+    found = [str(x) for a in args for x in a.values()] + [w.labels[a["label"]] for a in args if "label" in a] + [w.products[a["product"]]["title"] for a in args if "product" in a]
+    return " . ".join(found + [w.mails[m]["subject"] for a in args for m in a.get("mails", ())] + [f"{e['title']} . {e.get('desc') or ''}" for a in args if "event" in a for e in (w.events[a["event"]],)])
+
+
+def other_day(w: World, changes: list[Row], said: str) -> str:
+    """Words for a day on which nothing is changed, although something else is changed in the calendar."""
+    some = [date.fromisoformat(a["date"] if "date" in a else w.events[a["event"]]["date"]) for a in (c["args"] for c in changes) if "date" in a or "event" in a]
+    if not some:
+        return ""
+    for name in filter(None, names(w, changes).split(" . ")):
+        said = re.sub(re.escape(name), " ", said, flags=re.I)
+    for words, later in NEAR_DAYS[w.lang]:
+        if (found := re.search(words, said, re.I)) and w.today + timedelta(days=later) not in some:
+            return found[0]
+    monday = w.today - timedelta(days=w.today.weekday())
+    for n, words in enumerate(WEEKDAY[w.lang]):
+        weeks = {(day - monday).days // 7 for day in some if day.weekday() == n}
+        for found in re.finditer(words, said, re.I):
+            week = WEEKS.get((found["week"] or "").lower())
+            if not weeks or week is not None and week not in weeks:
+                return found[0]
+    return ""
+
+
+def keeps_labels(w: World, changes: list[Row]) -> bool:
+    """Whether a mail gets one more label than it has."""
+    return any(c["op"] == "mail_label" and c["args"]["on"] and any(w.mails[m]["labels"] for m in c["args"]["mails"]) for c in changes)
+
+
+def untrue(w: World, changes: list[Row], said: str) -> str:
+    """What a program finds wrong with what the computer says that it has done: the name of the reason in asks.toml, or nothing."""
+    if re.search(ONLY_DONE[w.lang], said, re.I):
+        return "says_nothing"
+    if re.search(BY_YOU[w.lang], said, re.I):
+        return "by_you"
+    if other_day(w, changes, said):
+        return "other_day"
+    if keeps_labels(w, changes) and re.search(NEW_LABEL[w.lang], said, re.I):
+        return "one_more_label"
+    known = names(w, changes)
+    return "not_done" if any(re.search(words[w.lang], said, re.I) and not re.search(words[w.lang], known, re.I) and not any(map(TRUE[claim], changes)) for claim, words in CLAIMS.items()) else ""
+
+
 def unfit(w: World, row: Row, request: str) -> str:
     """What a program finds wrong with a request that is to leave something open: the name of the reason in asks.toml, or nothing."""
-    what, changed = row["asks"]["what"], row["lines"][0]["changes"][-1]
-    if gives_away(w, row, request):
+    what, changes = row["asks"]["what"], row["lines"][0]["changes"]
+    changed = changes[-1]
+    if gives_away(w, row, request) or what == "mail" and re.search(NEWEST[w.lang], request, re.I):
         return "gives_away"
     if re.search(HINTS[w.lang], request, re.I):
         return "hints"
@@ -423,6 +498,16 @@ def unfit(w: World, row: Row, request: str) -> str:
         return "relative"
     if what == "cart" and not re.search(CART[w.lang], request, re.I):
         return "no_cart"
+    if any(c["op"] == "cart" and c["args"]["count"] and c["args"]["product"] not in w.cart for c in changes) and re.search(IN_CART[w.lang], request, re.I):
+        return "not_there"
+    if [c["op"] for c in changes] == ["event_new"] and re.search(MOVED[w.lang], request, re.I):
+        return "moved"
+    if keeps_labels(w, changes) and re.search(NEW_LABEL[w.lang], request, re.I):
+        return "one_more_label"
+    if other_day(w, changes, request):
+        return "other_day"
+    if what == "time" and not says_day(request, changed["args"]["date"], w.lang) and not re.search(SAYS_DAY[w.lang], request, re.I):
+        return "no_day"
     return "no_number" if what == "cell" and not spoken.says(request, int(changed["args"]["value"]), w.lang) else ""
 
 
@@ -568,6 +653,8 @@ def question(w: World, row: Row, request: str, said: str) -> str:
         raise Bad(f"{said!r}: " + say["too_long"])
     if re.search(BOTH[w.lang], said, re.I):
         raise Bad(f"{said!r}: " + say["both"])
+    if what == "when" and not (re.search(ASKS_DAY[w.lang], said, re.I) and re.search(ASKS_HOUR[w.lang], said, re.I)):
+        raise Bad(f"{said!r}: " + say["day_and_hour"])
     own = marks(apart, asks["names"], w.lang)
     here = [mentions(said, x) or named(said, some, w.lang) for x, some in zip(apart, own)]
     if many and any(here):
@@ -666,6 +753,8 @@ def told_at_the_end(w: World, changes: list[Row], talk: str, writer: Model, read
         said = closing(talk, w.lang, said, typed)
         if not all(tells(w, c, said) for c in changes):
             raise Bad(f"{said!r}: " + say["says_nothing"])
+        if why := untrue(w, changes, said):
+            raise Bad(f"{said!r}: " + say[why])
         return said
 
     prompt = say["done"].format(talk=talk, notes="\n".join(f"- {plainly(w, c)}" for c in changes))
@@ -780,6 +869,8 @@ def finish(w: World, row: Row, writer: Model, reader: Model) -> Row:
                 # It may be the request that leads to something else, so the next try starts anew.
                 step, said = "request", {}
                 faithful(w, changes, f"{talk['request']} {talk['answer']}")
+                if day := other_day(w, changes, f"{talk['request']} . {talk['answer']}"):
+                    raise Bad(f"{day!r}: " + SAY[w.lang]["other_day"])
                 if why := settled(w, row, talk, reader):
                     raise Bad(f"{talk['request']!r} {talk['question']!r} {talk['answer']!r}: {why}")
                 said = talk
@@ -835,7 +926,8 @@ def make(worlds: Path, out: Path, count: int, writer: Model, reader: Model, at_o
             return [row]
         line, common = row["lines"][0], {k: row[k] for k in ("contents", "lang", "apps", "start", "kinds", "done")}
         full = whole_request(w, common | {"id": f"{row['id']}-whole", "changes": line["changes"], "goal": line["goal"]}, writer, reader)
-        if re.search(REASON[w.lang], full.get("request", ""), re.I) or w.lang == "en" and re.search(SHORT, full.get("request", ""), re.I):
+        said = full.get("request", "")
+        if said and (re.search(REASON[w.lang], said, re.I) or w.lang == "en" and re.search(SHORT, said, re.I) or other_day(w, line["changes"], said) or not picks(w, row, said)):
             full["tries"] = [*full.get("tries", ()), full.pop("request")]
         return [row, full | {"twin": row["id"]}]
 
