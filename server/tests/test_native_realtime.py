@@ -14,7 +14,7 @@ from sd_server.native.format import (
     ACTION, ACTION_END, LISTEN, REPLY_END, SPEAK, SPEECH_END, THINK, THINK_END, UNIT, Click, Codec, ContextFull, Drag, History, Press, Reply, Result,
     Scroll, Settings, TypeText, Unit, Writer, action_to_json,
 )
-from sd_server.native.realtime import SAMPLE_RATE, Engine, Feed, _Session, drop_oldest, load, unread, within_point
+from sd_server.native.realtime import SAMPLE_RATE, Engine, Feed, _Session, drop_oldest, is_drawn, load, unread
 
 MODEL = os.environ.get("SD_MINICPM_MODEL")
 SOUND, SCREEN = np.zeros(SAMPLE_RATE, np.float32), Image.new("RGB", (4, 2))
@@ -151,9 +151,11 @@ def test_dropping_the_oldest_units_keeps_the_prompt(codec):
 @pytest.mark.parametrize("action", [
     Click((512, 30)), Click((0, 1000), "right"), Click((7, 8), count=2), Drag((1, 2), (30, 400)), Scroll("y", -300), TypeText("9,5"), Press("ctrl+1"),
 ])
-def test_only_points_count_as_points(action):
+def test_of_a_point_only_the_first_digits_of_each_number_are_drawn(action):
     text = json.dumps(action_to_json(action), separators=(",", ":"))
-    assert [end for end in range(len(text)) if within_point(text[:end])] == [end for end in range(len(text)) if text[:end].count("[") > text[:end].count("]")]
+    for before in (text[:end] for end in range(len(text))):
+        inside, written = before.count("[") > before.count("]"), len(before) - len(before.rstrip("0123456789"))
+        assert [is_drawn(before, digits) for digits in (0, 2)] == [not inside, not inside or written < 2]
 
 
 class FakeService:

@@ -37,15 +37,15 @@ engine.stop()
 
 `Service` holds the model, and each `Engine` on it is one session. For [several sessions at once](#several-sessions-at-once), make a `Service` with `sessions=2` or more and use each engine in a thread of its own.
 
-The model always writes its first choice. For letting it practice, `Engine(service, Sampling())` draws at random what it does, when, and what it says or types. Points on the screen are still the first choice, because a neighbouring digit can miss the target. Never use this for a score. `python -m native_eval model --realtime --temperature 1` does the same for [tasks on desktops](../server/README.md#tasks-for-a-trained-model).
+The model always writes its first choice. For letting it practice, `engine.start(sampling=Sampling())` draws at random what it does, when, and what it says or types in this session. It draws from all tokens, not only from the likely ones, so that a training can calculate the same chances again. Never use this for a score. In [tasks on desktops](../server/README.md#tasks-for-a-trained-model), `Remote.start` takes the same `Sampling`, so runs with and without it can share a service.
 
-A trained model is quite sure of what it does, so a low temperature changes little. In 40 recorded tasks, a temperature of 1 changes 9% of the seconds and 68% of the tasks. With 0.7, and only the most likely 80% instead of 95%, it is 4% and 42%.
+A trained model is quite sure of what it does, so a low temperature changes little. In 40 recorded tasks, a temperature of 1 changes 9% of the seconds and 68% of the tasks, if only the most likely 95% can be drawn. With 0.7 and the most likely 80%, it is 4% and 42%.
 
-Keeping the first choice for points is enough for practice in which a program takes over after a mistake. **Reinforcement learning will have to draw the first two digits of a point as well.** Otherwise a task that begins with a click in the wrong place almost never goes right. We drew the first action of 244 desktop tasks 24 times each, all of them tasks that have to begin with a click:
+Points on the screen stay the first choice, because a neighbouring digit can miss the target. That is enough for practice in which a program takes over after a mistake. **Reinforcement learning has to draw the first two digits of each number as well,** with `Sampling(digits=2)`. Otherwise a task that begins with a click in the wrong place almost never goes right. We drew the first action of 244 desktop tasks 24 times each, all of them tasks that have to begin with a click:
 
 | Digits of a point | First choice right, 162 tasks: share of draws that are right too | First choice wrong, 82 tasks: right at least once in 8 draws |
 |---|---|---|
-| All first choice, as now | 86% | 4% |
+| All first choice | 86% | 4% |
 | The first two drawn, the last one first choice | 67% | 41% |
 | All drawn | 64% | 35% |
 

@@ -62,16 +62,16 @@ def drop_oldest(history: History, count: int) -> None:
 
 @dataclass(frozen=True)
 class Sampling:
-    """Draws tokens at random, others in each session. Points on the screen are still the model's first choice."""
+    """Draws tokens at random, others in each session. Of each number of a point on the screen, only the first `digits` digits are drawn. The rest is the model's first choice."""
 
     temperature: float = 1.0
-    top_p: float = 0.95
-    top_k: int = 100
+    digits: int = 0
 
 
-def within_point(text: str) -> bool:
-    """Whether the next token belongs to a point on the screen, as after '{"CLICK":[512,30'."""
-    return re.search(r"\[[\d,]*$", text) is not None
+def is_drawn(text: str, digits: int) -> bool:
+    """Whether the token after this text is drawn. In a point on the screen, as after '{"CLICK":[512,30', only the first digits of each number are."""
+    number = re.search(r"\[(?:\d*,)*(\d*)$", text)
+    return number is None or len(number[1]) < digits
 
 
 @dataclass(eq=False)
@@ -170,14 +170,14 @@ class Service:
 class Engine:
     """One session at a time. Several engines can share a service, each in a thread of its own."""
 
-    def __init__(self, service: Service, sampling: Sampling | None = None):
-        self.service, self.codec, self.sampling = service, service.codec, sampling
+    def __init__(self, service: Service):
+        self.service, self.codec = service, service.codec
         self.picked: list[int] = []
         self._session: _Session | None = None
 
-    def start(self, prompt: str = PROMPT) -> None:
+    def start(self, prompt: str = PROMPT, sampling: Sampling | None = None) -> None:
         self.stop()
-        self._session = self.service.open(prompt, self.sampling)
+        self._session = self.service.open(prompt, sampling)
 
     def stop(self) -> None:
         if self._session:
