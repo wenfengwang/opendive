@@ -1100,8 +1100,8 @@ def pick(picker: Picker, count: int, seed: int, what: tuple[str, ...] = ()) -> t
     some_length = lambda: rng.choices(range(len(SHARES)), [share for _, share in SHARES])[0]
     for n in range(count):
         wanted = some_length()
-        # The file manager has no tasks that are longer than that, and none that are only for testing.
-        apps = [a for a in PROGRAMS if a in APPS.values() or picker.use == "training" and (wanted > 0 if a in SWITCHED else wanted > 1 if a == "several" else wanted < len(SHARES) - 1)]
+        # Only the programs of LibreOffice have functions that are kept for testing.
+        apps = [a for a in PROGRAMS if a in APPS.values() or picker.use == "training" and (wanted > 0 if a in SWITCHED else wanted > 1 if a == "several" else True)]
         app = rng.choices(apps, [PROGRAMS[a] for a in apps])[0]
         for _ in range(60):
             try:
