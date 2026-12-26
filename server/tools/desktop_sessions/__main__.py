@@ -214,6 +214,34 @@ def convert_all(args: argparse.Namespace) -> None:
     print(f"{len(kept)} of {len(rows)} runs became sessions, {sum(row['task'] in training for row in kept.values())} of them for training")
 
 
+def way(text: str):
+    from .tries import Way
+
+    name, _, times = text.partition("=")
+    return Way(name, int(times))
+
+
+def try_all(args: argparse.Namespace) -> None:
+    from .tries import run, summary, tries
+
+    args.out.mkdir(parents=True, exist_ok=True)
+    print(summary(run(tries(listed(args.tasks).values(), args.ways), args.sockets, args.desks, out=args.out, worlds=args.worlds, clips=args.clips, seed=args.seed)))
+
+
+def keep(args: argparse.Namespace) -> None:
+    from sd_server.native.session_file import Source, write
+
+    from .tries import session
+
+    folders = [path.parent for path in sorted(args.runs.glob("*/result.json"))]
+    for name in ("audio", "screens"):
+        (args.out / name).mkdir(parents=True, exist_ok=True)
+    with ProcessPoolExecutor(args.at_once) as pool:
+        made = partial(session, name=args.name, clips=args.clips, out=args.out, listed=listed(args.tasks), source=Source(**json.loads(args.source)))
+        write(args.out / f"{args.name}.jsonl", pool.map(made, folders, chunksize=4))
+    print(f"{len(folders)} tries became sessions")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="python -m desktop_sessions", description=__doc__)
     commands = parser.add_subparsers(required=True)
@@ -276,9 +304,29 @@ def main() -> None:
     q.add_argument("--own", type=Path, help="what `python -m voices.speak` wrote for the lines of the computer. In some of the sessions in which it speaks, they can be heard in the microphone")
     q.set_defaults(do=convert_all)
 
-    for each in (p, q):
+    t = commands.add_parser("try", help="let a trained model do each task several times by itself, in real time, and say how often it was right. The same command goes on where it was stopped")
+    t.add_argument("tasks", type=Path, help="a list from ubuntu_tasks with tasks in LibreOffice")
+    t.add_argument("out", type=Path, help="folder that gets one folder for each try")
+    t.add_argument("--worlds", type=Path, required=True, help="folder with the contents that ubuntu_tasks wrote for these tasks")
+    t.add_argument("--sockets", nargs="+", required=True, help="one session of the model for each of these socket files. Start `python -m native_eval model --realtime` with the same files")
+    t.add_argument("--desks", type=int, default=3, help="how many desktops take turns with each session of the model")
+    t.add_argument("--ways", nargs="+", type=way, default=[way("greedy=1"), way("t1=4")], metavar="WAY=TIMES", help="how the model decides and how many times it tries: `greedy` for its first choice, `t1` to draw at a temperature of 1, `t1d2` to draw the first two digits of the numbers of a point as well")
+    t.add_argument("--seed", type=int, default=1, help="settles when the user begins to speak")
+    t.set_defaults(do=try_all)
+
+    k = commands.add_parser("keep", help="turn all tries, right or wrong, into sessions that say what the model wrote and how likely it was, and that nobody learns as they are")
+    k.add_argument("tasks", type=Path, help="the list of the tasks")
+    k.add_argument("runs", type=Path, help="what `try` wrote")
+    k.add_argument("out", type=Path, help="folder for the list and its files")
+    k.add_argument("name", help="name of the list, and the beginning of the names of its sessions")
+    k.add_argument("--source", required=True, help="the model as JSON with name, version and license")
+    k.set_defaults(do=keep)
+
+    for each in (p, q, t, k):
         each.add_argument("--clips", type=Path, required=True, help="what `python -m voices.speak` wrote for the requests")
+    for each in (p, q):
         each.add_argument("--tokenizer", type=Path, required=True, help="tokenizer.json of the base model")
+    for each in (p, q, k):
         each.add_argument("--at-once", type=int, default=1, help="how many desktops or processes work at the same time")
 
     args = parser.parse_args()

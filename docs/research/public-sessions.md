@@ -8,7 +8,7 @@ A recorded task of AgentNet becomes one session: someone says what they want, th
 
 ## Which tasks are used
 
-Of the 17,676 tasks that are left after [all rules](public-data.md#what-is-left-out), 16,860 can become a session: our format can write every action, and the task ends with success. In 10,410 of them, the model learns every action.
+Of the 17,516 tasks that are left after [all rules](public-data.md#what-is-left-out), 16,703 can become a session: our format can write every action, and the task ends with success. In 10,322 of them, the model learns every action.
 
 **In the others, some actions are not learned.** They stay in the history. The model sees that they were done and goes on from there, but it isn't trained to do the same ([`"learn": false`](../design/session-file.md)). These are:
 
@@ -16,7 +16,7 @@ Of the 17,676 tasks that are left after [all rules](public-data.md#what-is-left-
 - all but the first of several actions in one step, because no screen was recorded before them
 - waiting, because it has no recorded length
 
-**At least 70% of the actions of a task have to be learned.** This leaves 16,250 tasks: Windows 8,472, macOS 3,905 and Ubuntu 3,873. They have 299,494 actions to learn and 13,596 that aren't learned.
+**At least 70% of the actions of a task have to be learned.** This leaves 16,093 tasks: Windows 8,342, macOS 3,878 and Ubuntu 3,873. They have 296,592 actions to learn and 13,462 that aren't learned.
 
 **Enter right behind a text is typed with it**, as a line break. In the recording, both are one step, without a screen between them, so we keep them as one. Sometimes Enter only confirmed the letters in a Chinese input method. [A model compared the screens](public-data.md#texts) to find out.
 
@@ -54,7 +54,7 @@ The request is in English or in Mandarin, and chance decides which. If no Mandar
 - **The wrong turns** are recordings in which people went to a wrong place and came back, or [parts of such recordings](#recordings-with-a-wrong-turn). 45 of the 213 actions aren't learned. They are meant for the fifth training list.
 - **337 sessions with scrolls were written again**, because the first two lists are older than the [rules for scrolls](#what-a-session-looks-like). Later trainings use the new ones.
 
-**More recordings of this kind didn't help the model.** It learned from 2,726 tasks instead of 1,115, and did 97 of our own 287 desktop tasks. The model before had done 108, which counts as no clear difference ([result in #50](https://github.com/wenfengwang/opendive/issues/50#issuecomment-8083246384)). So later recordings only fill gaps, such as the office programs, where the model fails most. Most of the 16,250 tasks above are not used.
+**More recordings of this kind didn't help the model.** It learned from 2,726 tasks instead of 1,115, and did 97 of our own 287 desktop tasks. The model before had done 108, which counts as no clear difference ([result in #50](https://github.com/wenfengwang/opendive/issues/50#issuecomment-8083246384)). So later recordings only fill gaps, such as the office programs, where the model fails most. Most of the 16,093 tasks above are not used.
 
 **A third of the goals don't fit their recording.** Two open models compared 1,007 English goals with the recorded steps before we used them as requests. 221 goals leave out something that the recording does, and 124 can't be understood. All of these tasks were left out.
 

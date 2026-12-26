@@ -18,7 +18,7 @@ from public_data.tasks import load
 LISTS = Path(__file__).resolve().parents[2] / "results" / "public_data"
 SINGLE = {"click", "type", "keys", "scroll"}
 EDGE, EDGE_SHARE = 0.0005, 0.2
-REWORDED_FROM = "20241217"
+REWORDED_FROM = "20241216"
 MEANING, WORDS = 0.7, 0.2
 JUDGED = "judged in a sample, kept for later checks"
 SEVERAL = "several actions"
