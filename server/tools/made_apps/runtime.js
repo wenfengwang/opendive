@@ -73,7 +73,7 @@ const RT = (() => {
     try { return new Function(...HIDDEN, ...Object.keys(given), `let s; const made = (() => { ${code}\n;${more}\n})(); s = made?.state; return made;`)(...HIDDEN.map(() => nothing), ...Object.values(given)); } finally { loading = false; }
   }
   function make() {
-    const made = within("return { state, view, act, keys: typeof keys === 'undefined' ? {} : keys };");
+    const made = within("return { state, view, act, keys: typeof keys === 'undefined' ? {} : keys, off: typeof OFF === 'undefined' ? [] : OFF };");
     made.keys = Object.fromEntries(Object.entries(made.keys).filter(([, call]) => (/^(?:act\.)?([\w$]+)/.exec(call) || [])[1] in made.act).map(([name, call]) => [name.toLowerCase().replace(/\s/g, ''), call]));
     return made;
   }
@@ -155,6 +155,23 @@ const RT = (() => {
     if (noted !== null && state.ui) state.ui.rtNote = noted;
   }
   const chinese = document.documentElement.lang.startsWith('zh');
+  const verb = call => (/([A-Za-z_$][\w$]*)\s*\(/.exec(call.replace(/^act\./, '')) || [])[1] || call;
+  const OPS = { onclick: 'click', ondblclick: 'dblclick', oncontextmenu: 'rightclick', ondrop: 'drop', onslide: 'slide' };
+  const opOf = (el, name) => OPS[name] || (el.matches('select') ? 'select' : el.matches('[type=range]') ? 'range' : el.matches('[type=checkbox], [type=radio]') ? 'click' : 'type');
+  // Controls without a function are greyed out: those for which nothing has been written, and those named in OFF, which turned out not to work.
+  function still(page, off) {
+    const grey = el => { if (el.matches('button, input, select, textarea')) el.disabled = true; else if (el.textContent.trim().length > 30) return; el.classList.add('rt-off'); };
+    if (off.length) for (const el of page.querySelectorAll('[data-onclick], [data-ondblclick], [data-oncontextmenu], [data-oninput], [data-onchange], [data-ondrop], [data-onslide]')) {
+      for (const name of ['onclick', 'ondblclick', 'oncontextmenu', 'oninput', 'onchange', 'ondrop', 'onslide']) if (name in el.dataset && off.includes(`${opOf(el, name)} ${verb(el.dataset[name])}`)) {
+        delete el.dataset[name];
+        if (name !== 'oncontextmenu' && name !== 'ondrop' && !['onclick', 'ondblclick'].some(other => other in el.dataset)) grey(el);
+      }
+    }
+    for (const el of page.querySelectorAll('button, input, select, textarea')) {
+      if (el.disabled || el.closest('[data-frame], .rt-box') || ['onclick', 'ondblclick', 'oncontextmenu', 'oninput', 'onchange', 'onslide', 'drag', 'ondragstart'].some(name => name in el.dataset)) continue;
+      if (el.matches('button') ? !el.closest('[data-onclick], [data-drag], label') : !el.readOnly && !(el.matches('[type=checkbox], [type=radio]') && el.closest('label')?.dataset.onclick !== undefined)) grey(el);
+    }
+  }
   // A form is sent with the Enter key in one of its fields or with its button.
   function forms(page) {
     for (const form of page.querySelectorAll('[data-onsubmit]')) {
@@ -163,6 +180,7 @@ const RT = (() => {
       for (const field of form.querySelectorAll(TEXTUAL)) if (field.dataset.onenter === undefined && !field.matches('textarea')) field.dataset.onenter = call;
       form.removeAttribute('data-onsubmit');
     }
+    still(page, app?.off || []);
   }
   function html(on, state) {
     seed = mix(JSON.stringify([state.data, state.ui]));
@@ -480,7 +498,7 @@ const RT = (() => {
   }
   try { app = make(); set(app.state); } catch (error) { fail(error, 'start'); }
   return {
-    set, steady, busy, get: () => { sync(); return clone(S); }, errors, tell, missing, make, within, run, html, forms, dragged, clone, owner, scrollers, typing, textual, placed, same, thumb, root, draw, esc, icons,
+    set, steady, busy, get: () => { sync(); return clone(S); }, errors, tell, missing, make, within, run, html, forms, dragged, clone, verb, owner, scrollers, typing, textual, placed, same, thumb, root, draw, esc, icons,
     get app() { return app; }, get initial() { return clone(make().state); },
   };
 })();

@@ -18,6 +18,9 @@ class Unusable(ValueError):
     pass
 
 
+OFF, STILL = re.compile(r"const OFF = (\[.*\]);[^\n]*\n"), 6
+
+
 def whole(js: str) -> bool:
     return all(re.search(rf"\b{name}\s*[=(]", js) for name in ("state", "view", "act"))
 
@@ -90,7 +93,24 @@ def page(css: str, js: str, row: dict[str, Any], icons: dict[str, Any]) -> str:
 
 def mark(js: str, unmarked: list[list[str]]) -> str:
     """Adds to menus and dialogs what tells that they are open over the page. They are found by their classes."""
+    js = re.sub(r'(data-frame="modal")(?!\s*data-modal)', r"\1 data-modal", js)
     for name, kind in unmarked:
         first = re.escape(name.split()[0])
         js = re.sub(rf'(class="{first}(?=[ "])[^"]*")(?!\s*data-(?:popup|modal))', rf"\1 data-{kind}", js)
     return js
+
+
+def still(js: str, names: list[str]) -> str:
+    """Names controls that turned out not to work, so that they are greyed out."""
+    found = OFF.match(js)
+    names = sorted({*(json.loads(found[1]) if found else []), *names})
+    return f"const OFF = {json.dumps(names)}; // greyed out\n{js[found.end():] if found else js}"
+
+
+def improved(css: str, js: str, found: dict[str, Any]) -> list[tuple[str, str]]:
+    """What a program can put right after a look: menus and dialogs without a mark, a few controls that do not work, and texts that are cut off or can hardly be read."""
+    marked = mark(js, found["unmarked"])
+    if 0 < len(found["faulty"]) <= STILL:
+        marked = still(marked, found["faulty"])
+    rules = "".join(f"\n{rule}" for rule in found["better"] if rule not in css)
+    return [each for each in dict.fromkeys([(css + rules, marked), (css, marked)]) if each != (css, js)]

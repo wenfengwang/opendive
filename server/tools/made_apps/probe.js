@@ -1,14 +1,13 @@
 // Looks at an application from outside: what can be done on a screen, what a step would lead to, and what is wrong with the picture.
 const Probe = (() => {
-  const { root, clone } = RT;
+  const { root, clone, verb } = RT;
   const holder = document.createElement('template');
   const shown = el => el.outerHTML.replace(/ data-on(\w+)=/g, ' on$1=').replace(/<svg.*?<\/svg>|<img[^>]*>/gs, '<icon>').replace(/\s+/g, ' ').slice(0, 170);
   const field = el => el.matches(RT.TEXTUAL || 'textarea, input:not([type]), input[type=text], input[type=search], input[type=password], input[type=email], input[type=tel], input[type=url]');
-  const usual = call => call.replace(/\b(act\.)?/, '').replace(/\s+/g, '').replace(/\((?:state|s)(?=[,)]),?/, '(').replace(/"/g, "'").replace(/;$/, '').replace(/,?(value|x|y|drag|checked|event|this\.value|event\.target\.value)(?=[,)])/g, '').replace(/\(,/, '(');
+  const usual = call => call.replace(/\b(act\.)?/, '').replace(/\s+/g, '').replace(/\b(?:window\.)?(?:event|e|ev)\.(?:client|page|offset|screen)[XY]\b/g, 'x').replace(/\bthis\.checked\b/g, 'checked').replace(/\((?:state|s)(?=[,)]),?/, '(').replace(/"/g, "'").replace(/;$/, '').replace(/,?(value|x|y|drag|checked|event|this\.value|event\.target\.value)(?=[,)])/g, '').replace(/\(,/, '(');
   // The buttons of a window frame are only drawn.
   const FRAME = /^(minimi[sz]e|maximi[sz]e|restore|close( window)?|最小化|最大化|还原|关闭(窗口)?|[_x×✕✖□❐—–-])$/i;
   const frame = el => !!el.closest('[data-frame]') || (el.matches('button, span, div, a') && (FRAME.test(el.title || '') || FRAME.test(el.textContent.trim()) || /\b(min|max|close|red|yellow|green)\b/.test(el.className)) && /title|win|frame|traffic|chrome/i.test(`${el.className} ${el.parentElement?.className} ${el.parentElement?.parentElement?.className}`));
-  const verb = call => (/([A-Za-z_$][\w$]*)\s*\(/.exec(call.replace(/^act\./, '')) || [])[1] || call;
 
   function draw(app, state) { holder.innerHTML = RT.html(app, state); RT.forms(holder.content); return holder.content; }
   // Nothing behind an open menu or dialog can be used.
@@ -80,13 +79,18 @@ const Probe = (() => {
   // Something to type that fits what the field is for.
   const sample = el => TYPED[el.dataset.kind] || (SHAPES.find(([shape]) => shape.test(el.getAttribute('value') || '')) || [0, 'Abc'])[1];
 
+  const MENUS = /^(file|edit|view|insert|format|tools|window|help|文件|编辑|查看|视图|插入|格式|工具|窗口|帮助)(\s*\([A-Z]\))?$/i;
   const own_handler = el => ['onclick', 'ondblclick', 'oncontextmenu'].some(name => name in el.dataset);
   // Classes of what has opened over the page without being marked as a menu or a dialog.
   const unmarked = new Map(), plain = { checked: false };
+  // Rules for the CSS that could put right what is wrong, and controls that turned out not to work.
+  const better = new Set(), faulty = new Set();
+  const selector = el => { const names = [...el.classList].filter(name => !/^(rt-|icon$|hover$|drop$|active$|selected$|open$)/.test(name)); return names.length ? `${names.map(name => `.${CSS.escape(name)}`).join('')}` : ''; };
   // Everything wrong with the picture as it is now.
   function audit() {
     const found = [], add = (kind, text) => { if (found.filter(f => f[0] === kind).length < 4) found.push([kind, text]); };
     const all = [...root.querySelectorAll('*')], [W, H] = [innerWidth, innerHeight];
+    const mute = [];
     const layer = el => el.closest('[data-popup], .rt-list') || el.closest('[data-modal]') || root;
     const fronts = front(root).filter(el => el !== root), covered = el => fronts.length > 0 && !fronts.some(f => f.contains(el));
     const box = el => el.getBoundingClientRect();
@@ -116,6 +120,31 @@ const Probe = (() => {
       const b = box(el), next = el.nextElementSibling && box(el.nextElementSibling);
       if (next && b.width > 60 && b.width < 0.45 * W && b.height > 40 && next.width > b.width && next.top >= b.bottom - 2) add('place', `the sidebar stands above the content and not beside it, what holds both needs display:flex: ${shown(el).slice(0, 90)}`);
     }
+    for (const el of all) {
+      const names = [...el.children].filter(each => MENUS.test(each.textContent.trim())).map(box);
+      if (names.length >= 3 && !el.closest('[data-popup]') && names.every((b, i) => !i || b.top >= names[i - 1].bottom - 2)) add('place', `the menus of the menu bar stand under each other, they belong side by side in one row: ${shown(el).slice(0, 90)}`);
+    }
+    for (const table of root.querySelectorAll('table')) {
+      const cells = row => [...row.cells].reduce((sum, cell) => sum + cell.colSpan, 0), head = table.tHead?.rows[0], rows = [...(table.tBodies[0]?.rows || [])].map(cells);
+      if (head && rows.length > 2 && rows.every(n => n !== cells(head)) && rows[1] === rows[2]) add('place', `the head of the table has ${cells(head)} cells, but its rows have ${rows[1]}, so the headings stand over the wrong columns`);
+    }
+    // Headings and the cells below them, in a table or in rows of boxes.
+    const rowsOf = [...root.querySelectorAll('table')].map(table => [table.tHead?.rows[0], [...(table.tBodies[0]?.rows || [])]]);
+    for (const el of all.filter(el => !el.closest('table') && el.children.length > 3 && /(^|[\s_-])(head|header|thead|th|cols?|columns)([\s_-]|$)/i.test(el.getAttribute('class') || ''))) {
+      for (const next of [el.nextElementSibling, el.nextElementSibling?.firstElementChild]) if (next && [...next.children].slice(0, 3).every(row => row.children.length === el.children.length) && next.children.length > 2) { rowsOf.push([el, [...next.children]]); break; }
+    }
+    for (const [head, rows] of rowsOf) {
+      const row = rows.find(row => box(row).width > 0 && box(row).height > 0), names = [...(head?.cells || head?.children || [])].map(box), cells = [...(row?.cells || row?.children || [])].map(box);
+      if (names.length < 3 || names.length !== cells.length || !names.every(b => b.width > 0)) continue;
+      const off = names.filter((b, i) => Math.min(Math.abs(b.left - cells[i].left), Math.abs(b.right - cells[i].right), Math.abs(b.left + b.right - cells[i].left - cells[i].right) / 2) > 30);
+      if (off.length * 2 < names.length) continue;
+      add('place', `the headings do not stand over their columns, for ${off.length} of ${names.length} the cells below are elsewhere: ${shown(head).slice(0, 90)}`);
+      if (head.matches('tr')) better.add('table thead { display: table-header-group; } table tbody { display: table-row-group; } table tr { display: table-row; } table th, table td { display: table-cell; }');
+    }
+    for (const el of root.querySelectorAll('[data-modal]')) {
+      const b = box(el), a = Number(getComputedStyle(el).backgroundColor.match(/[\d.]+/g)[3] ?? 1), size = b.width * b.height, inside = [...root.querySelectorAll('[data-frame]')].some(f => { const o = box(f); return b.left >= o.left - 10 && b.right <= o.right + 10 && b.bottom <= o.bottom + 10 && size > 0.8 * o.width * o.height; });
+      if (a > 0.1 && a < 0.95 && size > 0.2 * W * H && size < 0.96 * W * H && !inside) add('shade', `the shade behind the dialog covers only a part of the screen, it needs position:fixed and inset:0: ${shown(el).slice(0, 90)}`);
+    }
     for (const el of root.querySelectorAll('[data-frame]')) {
       const b = box(el);
       if (b.width > 0.4 * W && b.height > 0.4 * H && (b.bottom > H + 8 || b.right > W + 8 || b.left < -8 || b.top < -8)) add('place', `the window of the application sticks out of the screen, which is ${W}x${H}, or has been pushed down by what stands before it: ${shown(el).slice(0, 90)}`);
@@ -139,7 +168,17 @@ const Probe = (() => {
       plain.checked = true;
       const seen = new Set(), mark = b => { for (let x = Math.max(0, b.left); x < Math.min(W, b.right); x += W / 24) for (let y = Math.max(0, b.top); y < Math.min(H, b.bottom); y += H / 16) seen.add(`${Math.floor(x * 24 / W)}/${Math.floor(y * 16 / H)}`); };
       const frames = [...root.querySelectorAll('[data-frame]')].map(box).filter(b => b.width > 0.4 * W && b.height > 0.4 * H), page = frames[0] || { left: 0, top: 0, right: W, bottom: H, width: W, height: H };
-      for (const el of all) if ([...el.childNodes].some(node => node.nodeType === 3 && node.data.trim()) || el.matches('input, select, textarea, img, svg')) mark(box(el));
+      const filled = all.filter(el => [...el.childNodes].some(node => node.nodeType === 3 && node.data.trim()) || el.matches('input, select, textarea, img, svg')).map(el => [el, box(el)]);
+      for (const [, b] of filled) mark(b);
+      const shine = el => { const [r, g, b, a = 1] = getComputedStyle(el).backgroundColor.match(/[\d.]+/g).map(Number); return a > 0.9 ? (r + g + b) / 765 : null; };
+      for (const el of all) {
+        const b = box(el), own = shine(el);
+        if (own === null || b.width * b.height < 0.25 * W * H || [el, ...el.querySelectorAll('*')].some(each => getComputedStyle(each).backgroundImage !== 'none')) continue;
+        if (filled.some(([each, o]) => el.contains(each) && o.top < H && o.bottom > 0 && o.left < W && o.right > 0)) continue;
+        let p = el.parentElement;
+        while (p && shine(p) === null) p = p.parentElement;
+        if (p && Math.abs(shine(p) - own) > 0.35) add('blank', `the largest part of the window is an empty box: ${shown(el).slice(0, 90)}. Draw in it what it is for, with gradients, shapes, text or an SVG`);
+      }
       const share = seen.size / (384 * page.width * page.height / (W * H));
       if (share < 0.16) add('empty', `only ${Math.round(share * 100)} % of the window have any content, the main content cannot be seen`);
       const known = new Set([...document.styleSheets].flatMap(sheet => [...sheet.cssRules]).flatMap(rule => [...(rule.cssText.match(/\.-?[A-Za-z_][\w-]*/g) || [])].map(name => name.slice(1))));
@@ -151,13 +190,26 @@ const Probe = (() => {
       if (b.width === 0 || b.height === 0 || style.visibility === 'hidden') continue;
       const own = ['onclick', 'ondblclick', 'oncontextmenu', 'onslide', 'oninput', 'onchange', 'drag', 'ondragstart'].some(name => name in el.dataset);
       const inside = el.closest('[data-onclick], [data-ondblclick], [data-oncontextmenu], [data-onslide], [data-drag], [data-option], label') || el.querySelector('[data-onclick], [data-ondblclick], [data-oninput], [data-onchange]');
-      if (!own && !inside && !el.closest(':disabled, [class*=disabled], th') && !frame(el) && (el.textContent.trim().length > 2 || el.querySelector('.icon') || el.matches('button')) && (el.matches('button, a, [role=button], summary') || style.cursor === 'pointer' && getComputedStyle(el.parentElement).cursor !== 'pointer')) add('dead', `looks like a control but has no handler: ${shown(el)}`);
+      if (!own && !inside && !el.closest(':disabled, [class*=disabled], th, .rt-off') && !frame(el) && (el.textContent.trim().length > 2 || el.querySelector('.icon')) && (el.matches('a, [role=button], summary') || style.cursor === 'pointer' && getComputedStyle(el.parentElement).cursor !== 'pointer')) mute.push(el);
       if (el.matches('input, textarea, select') && !own && !el.disabled && !el.readOnly) add('dead', `what is typed or chosen here is not kept in the state, oninput or onchange is missing: ${shown(el)}`);
       if (own && !el.closest('.rt-list') && !scroller(el) && (b.right < 4 || b.bottom < 4 || b.left > W - 4 || b.top > H - 4)) add('outside', `lies outside the visible area: ${shown(el)}`);
       if (on_click(el) && b.width > 3 && b.height > 3 && !covered(el) && !el.closest(':disabled, .rt-list') && !(root.querySelector('[data-popup]') && el.closest('[data-menubar]')) && !reached(el, b)) add('dead', `cannot be clicked, because something else lies over it or it has pointer-events:none: ${shown(el)}`);
+      if (own && b.width > 12 && !covered(el) && !el.closest('.rt-list') && !scroller(el)) {
+        let [left, right, by] = [b.left, b.right, null];
+        for (let p = el.parentElement; p && p !== root.parentElement && getComputedStyle(p).position !== 'fixed'; p = p.parentElement) if (getComputedStyle(p).overflowX !== 'visible') { const o = box(p); if (o.right < right || o.left > left) by = p; [left, right] = [Math.max(left, o.left), Math.min(right, o.right)]; }
+        if (by && right > left && right - left < 0.75 * b.width) add('cut', `only a part of ${shown(el).slice(0, 90)} can be seen, because it sticks out of ${shown(by).slice(0, 70)}`);
+      }
+      if (own && b.height > 16 && el.matches('button, input, select, a') && !covered(el) && !el.closest('.rt-list') && !scroller(el)) for (const y of [b.top + 0.22 * b.height, b.bottom - 0.22 * b.height]) {
+        const hit = document.elementFromPoint((b.left + b.right) / 2, y);
+        if (hit && !el.contains(hit) && !hit.contains(el) && layer(hit) === layer(el)) add('overlap', `a part of ${shown(el).slice(0, 90)} lies under ${shown(hit).slice(0, 90)}`);
+      }
       for (const { name } of el.attributes) if (/^on/.test(name)) add('handler', `the event ${name} is not supported: ${shown(el)}`);
       if (el.matches('canvas, video, audio, iframe, details, object, embed, input[type=color], input[type=file]')) add('forbidden', `is not allowed: ${shown(el)}`);
       if (/url\(["']?http/.test(style.backgroundImage) || el.matches('img:not(.icon)') && !/^data:/.test(el.getAttribute('src') || '')) add('forbidden', `loads an external picture: ${shown(el)}`);
+    }
+    for (const [silent, most] of [[mute, 3], [all.filter(el => el.matches('.rt-off') && !covered(el)), 8]]) {
+      const kinds = new Set(silent.map(el => el.textContent.trim().slice(0, 30) || shown(el)));
+      if (kinds.size > most) add('dead', `${kinds.size} things look like controls but have no function, such as ${silent.slice(0, 6).map(el => shown(el).slice(0, 90)).join(' and ')}`);
     }
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), range = document.createRange();
     const texts = [];
@@ -188,18 +240,25 @@ const Probe = (() => {
       if (covered(el)) continue;
       const lines = new Set(rects.map(r => Math.round(r.top))).size;
       if (lines > 1 && text.length < 16 && lines >= text.length * 0.6) add('wrap', `the text "${text}" is squeezed to one or two characters in a line, its place is too narrow: ${shown(el).slice(0, 90)}`);
+      if (lines >= 4 && text.length <= lines * (/[\u3400-\u9fff]/.test(text) ? 3 : 8) && !/vertical/.test(style.writingMode)) add('wrap', `the text "${text.slice(0, 60)}" is squeezed to a word in a line, its place is too narrow: ${shown(el).slice(0, 90)}`);
       const r = rects[0], label = el.closest('button, th, [data-menubar] *, .tab, [role=tab]');
-      if (cut) add('cut', `the text "${text.slice(0, 50)}" is cut off by ${shown(cut).slice(0, 90)}`);
+      if (cut) {
+        const o = box(cut), name = selector(cut);
+        if (name) better.add(rects.some(r => r.bottom > o.bottom + 4 || r.top < o.top - 4) ? `${name} { overflow-y: auto; }` : cut === el ? `${name} { white-space: nowrap; text-overflow: ellipsis; }` : `${name} { overflow-x: auto; }`);
+        add('cut', `the text "${text.slice(0, 50)}" is cut off by ${shown(cut).slice(0, 90)}`);
+      }
       if (dots && label && el.scrollWidth > el.clientWidth + 1) add('cut', `the label "${text.slice(0, 50)}" does not fit into ${shown(label).slice(0, 90)}`);
       if (r.right > W + 2 || r.left < -2 || r.bottom > H + 2 || r.top < -2) { if (!scroller(el)) add('outside', `the text "${text.slice(0, 50)}" lies outside the visible area`); continue; }
       if (label && el.closest('button') && rects.length > 1 && text.length < 30 && rects[1].top > rects[0].top + 4 && [...el.closest('button').children].length === 0) add('wrap', `the label "${text.slice(0, 50)}" breaks into two lines: ${shown(label).slice(0, 90)}`);
-      for (const [px, py] of [[r.left + 3, (r.top + r.bottom) / 2], [(r.left + r.right) / 2, (r.top + r.bottom) / 2], [r.right - 3, (r.top + r.bottom) / 2]]) {
+      const middle = (r.top + r.bottom) / 2, steps = Math.min(10, Math.ceil(r.width / 14)), points = [...Array(steps + 1).keys()].map(i => [r.left + 3 + (r.width - 6) * i / steps, middle]);
+      for (const [px, py] of [...points, [(r.left + r.right) / 2, r.top + 0.3 * r.height], [(r.left + r.right) / 2, r.bottom - 0.3 * r.height]]) {
         const hit = document.elementFromPoint(px, py);
         if (!hit || hit === el || el.contains(hit) || hit.contains(el) || layer(hit) !== layer(el) || hit.closest('.rt-list')) continue;
         if (/sticky/.test(getComputedStyle(hit).position)) continue;
         let over = hit;
         while (over !== root && !over.contains(el) && !/fixed|absolute/.test(getComputedStyle(over).position)) over = over.parentElement;
-        if (over.closest('[data-frame]') || over.querySelector('[data-frame]')) continue;
+        const window = over.closest('[data-frame]') || over.querySelector('[data-frame]');
+        if (window && box(window).width > 0.3 * W) continue;
         if (over !== root && !over.contains(el) && over.className) unmarked.set(over.getAttribute('class'), box(over).width * box(over).height > 0.85 * W * H ? 'modal' : 'popup');
         if (over !== root && !over.contains(el)) add('layer', `covers the text "${text.slice(0, 30)}". If it is a menu or popover that has just opened, it needs data-popup, and the covering element of an open dialog needs data-modal. If not, it is in the wrong place: ${shown(over).slice(0, 110)}`);
         else add('overlap', `the text "${text.slice(0, 50)}" is covered by ${shown(hit).slice(0, 110)}`);
@@ -219,6 +278,7 @@ const Probe = (() => {
       }
       if (back === undefined || el.closest(':disabled, .disabled')) continue;
       const lum = ([[r, g, b]]) => 0.2126 * r + 0.7152 * g + 0.0722 * b, [p, q] = [lum(light(style.color)), lum(light(back || 'rgb(255,255,255)'))].sort((a, b) => b - a);
+      if ((p + 0.05) / (q + 0.05) < 1.7 && selector(el)) better.add(`${selector(el)} { color: ${lum(light(back || 'rgb(255,255,255)')) > 0.3 ? '#222' : '#eee'}; }`);
       if ((p + 0.05) / (q + 0.05) < 1.7) add('contrast', `the text "${text.slice(0, 50)}" can hardly be read: ${style.color} on ${back || 'white'}`);
     }
     if (small > 5) add('small', `${small} texts are smaller than 10 px`);
@@ -269,14 +329,14 @@ const Probe = (() => {
       problems.push([kind, where ? `${where}: ${text}` : text]);
     };
     const sign = page => [...new Set(controls(page).map(c => (c.op === 'drag' ? 'drag' : `${c.op}:${verb(c.call)}`)))].sort().join(' ') + `|${page.querySelectorAll('[data-popup]').length}|${page.querySelectorAll('[data-modal]').length}`;
-    const queue = [{ state: first, way: [] }];
+    const queue = [{ state: first, way: [], by: '' }];
     for (const odd of strange(RT.make().state)) note('state', odd);
     for (const name of ['data', 'ui']) if (typeof first[name] !== 'object' || first[name] === null) note('state', `state.${name} is missing`);
     for (const name of Object.keys(first)) if (!['data', 'ui'].includes(name)) note('state', `state has only the parts data and ui, so state.${name} has to be in one of them`);
     while (queue.length && performance.now() - begun < seconds * 1000) {
-      const { state, way } = queue.shift(), where = way.length ? `after ${way.join(', then ')}` : 'on the first screen';
+      const { state, way, by } = queue.shift(), where = way.length ? `after ${way.join(', then ')}` : 'on the first screen';
       let page;
-      try { page = draw(app, state); } catch (error) { note('error', `view(s) fails: ${RT.tell(error)}`, where); continue; }
+      try { page = draw(app, state); } catch (error) { faulty.add(by); note('error', `view(s) fails: ${RT.tell(error)}`, where); continue; }
       const id = sign(page);
       if (known.has(id)) continue;
       known.add(id);
@@ -310,7 +370,7 @@ const Probe = (() => {
         if (c.op === 'drop') step.start = dragged[tally.tries % dragged.length].start;
         tally.tries++;
         let next;
-        try { next = after(app, state, step, c.el); } catch (error) { note('error', `${step.op} on ${shown(c.el)}: ${RT.tell(error)}`, where); tally.works++; continue; }
+        try { next = after(app, state, step, c.el); } catch (error) { faulty.add(name); note('error', `${step.op} on ${shown(c.el)}: ${RT.tell(error)}`, where); tally.works++; continue; }
         if (kept(next) === kept(state)) continue;
         tally.works++;
         if (c.op === 'type') {
@@ -320,14 +380,14 @@ const Probe = (() => {
           } catch (error) { note('error', `view(s) fails after typing into ${shown(c.el)}: ${RT.tell(error)}`); }
           page = draw(app, state);
         }
-        if (way.length < 4 && queue.length < 400) queue.push({ state: next, way: [...way, `${c.op} ${c.call}${c.op === 'select' ? ` = ${c.value}` : ''}`] });
+        if (way.length < 4 && queue.length < 400) queue.push({ state: next, way: [...way, `${c.op} ${c.call}${c.op === 'select' ? ` = ${c.value}` : ''}`], by: name });
       }
     }
     if (Object.keys(tried).length < 8) note('few', `only ${Object.keys(tried).length} different things can be done in the whole application, it needs at least twelve`);
-    for (const tally of Object.values(tried)) if (!tally.works && !tally.drawn && !late(app, tally)) note('idle', `never does anything, whatever else is done before: ${tally.example}`);
+    for (const [name, tally] of Object.entries(tried)) if (!tally.works && !tally.drawn && !late(app, tally)) { faulty.add(name); note('idle', `never does anything, whatever else is done before: ${tally.example}`); }
     for (const name of RT.missing) note('icon', `icon('${name}') does not exist`);
     RT.set(first);
-    return { problems, screens, unmarked: [...unmarked], seconds: (performance.now() - begun) / 1000, controls: Object.fromEntries(Object.entries(tried).map(([name, t]) => [name, [t.tries, t.works]])) };
+    return { problems, screens, unmarked: [...unmarked], better: [...better], faulty: [...faulty].filter(Boolean), seconds: (performance.now() - begun) / 1000, controls: Object.fromEntries(Object.entries(tried).map(([name, t]) => [name, [t.tries, t.works]])) };
   }
   // What can be read on the screen, line by line, with the contents of fields in brackets.
   function words() {

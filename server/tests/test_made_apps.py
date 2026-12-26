@@ -1,6 +1,7 @@
 import json
 import random
 import sys
+import threading
 import wave
 from pathlib import Path
 
@@ -14,7 +15,8 @@ sys.path.insert(0, str(Path(__file__).parents[1] / "tools"))
 
 from made_apps import sessions  # noqa: E402
 from made_apps.design import AXES, design, question  # noqa: E402
-from made_apps.page import Unusable, mark, mended, page, parts  # noqa: E402
+from made_apps.model import Gate  # noqa: E402
+from made_apps.page import Unusable, improved, mark, mended, page, parts, still  # noqa: E402
 from made_apps.say import Saying, strange  # noqa: E402
 from made_apps.steps import last, leave, work  # noqa: E402
 
@@ -67,6 +69,39 @@ def test_menus_and_dialogs_are_marked_by_their_class():
 
 
 FIND = "<<<<<<< FIND\n{}\n=======\n{}\n>>>>>>> END\n"
+
+
+def test_controls_that_do_not_work_are_greyed_out():
+    once = still("const state = {};", ["click undo"])
+    assert once == 'const OFF = ["click undo"]; // greyed out\nconst state = {};'
+    assert still(once, ["click print", "click undo"]) == 'const OFF = ["click print", "click undo"]; // greyed out\nconst state = {};'
+
+
+def test_only_little_is_put_right_by_the_program():
+    found = {"unmarked": [["menu", "popup"]], "better": [".name { overflow-x: auto; }"], "faulty": ["click undo"]}
+    both, marked = improved("", '<div class="menu">', found)
+    assert both == ("\n.name { overflow-x: auto; }", 'const OFF = ["click undo"]; // greyed out\n<div class="menu" data-popup>') and marked == ("", both[1])
+    many = found | {"unmarked": [], "better": [], "faulty": [f"click {n}" for n in range(9)]}
+    assert improved("", "<div>", many) == []
+
+
+def test_the_most_urgent_question_goes_first():
+    gate, order, waiting = Gate(1), [], []
+
+    def ask(number):
+        with gate.turn(number):
+            order.append(number)
+
+    with gate.turn(0):
+        for number in (3, 1, 2, 1):
+            waiting.append(threading.Thread(target=ask, args=(number,)))
+            waiting[-1].start()
+        while len(gate.line) < 4:
+            pass
+        assert not order
+    for each in waiting:
+        each.join()
+    assert order == [1, 1, 2, 3]
 
 
 def test_changes_are_found_by_their_lines_and_only_if_they_are_unique():
@@ -148,18 +183,22 @@ def test_sessions_are_built_from_played_tasks_and_speech(tmp_path):
     (speech / "clips").mkdir(parents=True)
     row = design(1, PURPOSES, 7)
     (app / "design.json").write_text(json.dumps(row))
-    leave(app, "say", {"next": "ready", "design": row, "said": [{"id": TASK["id"], "lang": "en", "request": "Tick off the milk."}, {"id": "a0001-002", "lang": "en", "tries": ["no"]}]})
+    task = {"id": TASK["id"], "lang": "en", "request": "Tick off the milk."}
+    name = sessions.spoken(task)
+    leave(app, "say", {"next": "ready", "design": row, "said": [task, {"id": "a0001-002", "lang": "en", "tries": ["no"]}]})
     (app / "play" / "tasks.jsonl").write_text("".join(json.dumps(TASK | {"id": f"a0001-00{i}"}) + "\n" for i in (1, 2)))
-    for number, name in enumerate("abcdwxyz"):
-        Image.new("RGB", (64, 48), (number * 20, 0, 0)).save(app / "play" / "frames" / f"{name}.png")
+    for number, frame in enumerate("abcdwxyz"):
+        Image.new("RGB", (64, 48), (number * 20, 0, 0)).save(app / "play" / "frames" / f"{frame}.png")
     (icons / f"{row['icons']}.json").write_text(json.dumps({"source": {"name": "set", "version": "1", "license": "MIT"}, "icons": {}}))
-    with wave.open(str(speech / "clips" / "a0001-001.wav"), "wb") as file:
+    with wave.open(str(speech / "clips" / f"{name}.wav"), "wb") as file:
         file.setparams((1, 2, 16_000, 0, "NONE", ""))
         file.writeframes((np.random.default_rng(0).normal(0, 3000, 24_000)).astype("<i2").tobytes())
-    clip = {"id": "a0001-001", "lang": "en", "split": "train", "intended": "Tick off the milk.", "noise": None, "sources": [{"name": "voice", "version": "1", "license": "MIT"}],
+    clip = {"id": name, "lang": "en", "split": "train", "intended": "Tick off the milk.", "noise": None, "sources": [{"name": "voice", "version": "1", "license": "MIT"}],
             "words": [{"t": 0.1, "end": 1.2, "text": "Tick off the milk", "role": "request"}]}
     (speech / "clips.jsonl").write_text(json.dumps(clip) + "\n")
     assert sessions.requests(tmp_path / "apps", tmp_path / "plain", 10, set()) == 1
+    assert sessions.requests(tmp_path / "apps", tmp_path / "plain", 10, {name}) == 0
+    assert sessions.spoken(task | {"request": "Tick off the bread."}) != name
     assert sessions.build_all(tmp_path / "apps", [speech], icons, out, "made", seed=1, at_once=1) == {"train": 1}
     [session] = read(out / "made.jsonl")
     assert session.id == "made-a0001-001"
@@ -181,7 +220,7 @@ def said_with(tmp_path, task, requests, chosen, language="en"):
     """What becomes of a task if the writer gives these requests and the reader picks these statements."""
     options = [*task["asked"], *task["same"], *task["others"]]
     random.Random(f"options/{task['id']}").shuffle(options)
-    reader = Fake([{"sounds": "clear", "wanted": [options.index(name) + 1 for name in names]} for names in chosen])
+    reader = Fake([{"sounds": "clear", "parts": [{"asks": name, "is": options.index(name) + 1 if name in options else 0} for name in names]} for names in chosen])
     [said] = Saying(Fake([{"request": text} for text in requests]), reader, 1).say(tmp_path, {"design": design(1, PURPOSES, 7) | {"language": language}, "tasks": [task]})["said"]
     return said
 
@@ -196,6 +235,13 @@ def test_things_are_asked_for_in_the_order_in_which_they_are_done(tmp_path):
     assert "another order" in said["tries"][0]
 
 
+def test_nothing_else_is_asked_for(tmp_path):
+    right = "Turn truck two twenty-two up to ninety and sort the list by name."
+    said = said_with(tmp_path, TWO, ["Close the notice, turn truck two twenty-two up to ninety, sort by name.", right], [["Close the notice", *TWO["asked"]], TWO["asked"]])
+    assert said["request"] == right
+    assert "nobody wants this: Close the notice" in said["tries"][0]
+
+
 def test_a_request_has_only_numbers_and_words_that_are_there(tmp_path):
     right = "Turn truck two twenty-two up to ninety and sort the list by name."
     said = said_with(tmp_path, TWO, ["Turn truck two hundred twenty up to ninety and sort by name.", right], [TWO["asked"]])
@@ -207,8 +253,10 @@ def test_what_is_strange_in_a_request():
     row = {"asked": ['The yarn "羊毛" of 2025-07-15 costs 1,050.'], "typed": ["Wi-Fi"], "screen": "羊毛 | 10:30\nAPI"}
     assert strange("把羊毛标成一千零五十，加上Wi-Fi和API，时间是十点三十", row, "zh") == []
     assert strange("把 yarn 里的羊毛标成二百二十", row, "zh") == ["220", "yarn"]
+    assert strange("调到百分之十五", row, "zh") == []
     assert strange("The yarn from July fifteenth, one thousand fifty, at ten thirty.", row, "en") == []
     assert strange("The yarn for eleven hundred", row, "en") == ["1100"]
+    assert strange("The yarn from July fifteenth twenty twenty five", row, "en") == []
 
 
 def test_a_request_is_written_again_until_the_reader_picks_the_right_changes(tmp_path):
@@ -217,7 +265,7 @@ def test_a_request_is_written_again_until_the_reader_picks_the_right_changes(tmp
     random.Random(f"options/{task['id']}").shuffle(options)
     right, wrong = (options.index(name) + 1 for name in ('"Milk" is done.', '"Bread" is done.'))
     writer = Fake([{"request": "Click the milk box."}, {"request": "Tick off the bread."}, {"request": "The milk is bought, tick it off."}])
-    reader = Fake([{"sounds": "clear", "wanted": [wrong]}, {"sounds": "clear", "wanted": [right]}])
+    reader = Fake([{"sounds": "clear", "parts": [{"asks": "it", "is": number}]} for number in (wrong, right)])
     row = design(1, PURPOSES, 7) | {"language": "en"}
     [said] = Saying(writer, reader, 1).say(tmp_path, {"design": row, "tasks": [task]})["said"]
     assert said["request"] == "The milk is bought, tick it off."

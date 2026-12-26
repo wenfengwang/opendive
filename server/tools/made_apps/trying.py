@@ -12,13 +12,13 @@ from sd_server.native.format import Codec
 from .contained import contained
 from .design import ASK, fill, wanted
 from .model import Model
-from .page import brands, mark, page
+from .page import brands, improved, page
 from .steps import Row
 
 REPAIRS, JUDGED = 3, 2
 FATAL = {"start", "error", "state", "forbidden", "typing", "handler", "modal", "few", "brand", "overlap", "layer", "empty", "place", "style", "twice", "wrap", "blank"}
-FEW, LEFT = 1, 2
-ENOUGH, FEWEST, ASKED = 10, 6, 3
+FEW, LEFT, ROUNDS = 1, 2, 3
+ENOUGH, FEWEST, ASKED = 8, 6, 2
 TASKS = 10
 SPARE = 22
 SOUND = {"styled": "yes", "arranged": "yes", "sizes": "yes", "overlap": "no"}
@@ -51,7 +51,7 @@ class Trying:
         named = brands(row["js"])
         problems = found["problems"] + ([["brand", f"real brands or products are named: {', '.join(named[:12])}. Put invented names in their place"]] if named else [])
         score = sum(100 if kind == "start" else 10 if kind in FATAL else 1 for kind, _ in problems)
-        return {"score": score, "css": row["css"], "js": row["js"], "problems": problems, "screens": len(found["screens"]), "controls": len(found.get("controls", {})), "map": found.get("map", ""), "longest": found.get("longest", 0), "unmarked": found.get("unmarked", [])}
+        return {"score": score, "css": row["css"], "js": row["js"], "problems": problems, "screens": len(found["screens"]), "controls": len(found.get("controls", {})), "map": found.get("map", ""), "longest": found.get("longest", 0)} | {key: found.get(key, []) for key in ("unmarked", "better", "faulty")}
 
     def look(self, folder: Path, row: Row) -> Row:
         out = folder / "look"
@@ -59,10 +59,14 @@ class Trying:
         if row.get("answer"):
             row |= self.mend(folder, row, out) | {"answer": None}
         this = last = self.examine(folder, row, out)
-        marked = mark(row["js"], this["unmarked"])
-        if marked != row["js"]:
-            last = self.examine(folder, row | {"js": marked}, out)
-            this = min(last, this, key=lambda each: each["score"])
+        for _ in range(ROUNDS):
+            for css, js in improved(this["css"], this["js"], this):
+                last = self.examine(folder, row | {"css": css, "js": js}, out)
+                if last["score"] < this["score"]:
+                    this = last
+                    break
+            else:
+                break
         best = row["best"] if row.get("best") and "longest" in row["best"] and row["best"]["score"] < this["score"] else this
         if best["js"] != last["js"] or best["css"] != last["css"]:
             best = self.examine(folder, row | {key: best[key] for key in ("css", "js")}, out)
@@ -70,7 +74,7 @@ class Trying:
         left = Counter(kind for kind, _ in best["problems"])
         if left["start"] and row["repairs"] and not row.get("again"):
             return done | {"next": "write", "again": True, "best": None}
-        if not left or not FATAL & left.keys() and left.total() <= (FEW if row["repairs"] < REPAIRS else LEFT) and row["repairs"]:
+        if not left or not FATAL & left.keys() and left.total() <= (FEW if row["repairs"] < REPAIRS else LEFT):
             return done | {"next": "goals" if row.get("grown") else "judge"}
         return done | ({"next": "repair"} if row["repairs"] < REPAIRS else {"next": "dropped", "why": f"still broken: {dict(left)}"})
 
