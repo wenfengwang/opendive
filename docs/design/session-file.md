@@ -55,7 +55,7 @@ The user has finished speaking 1.2 seconds after the start. That is in the secon
 | `units` | One object for each unit, in order |
 | `info` | Optional [extra fields](#extra-fields) |
 
-The recording is a WAV file with 16,000 samples a second, one channel and 16 bits. It starts with the first unit and holds only what the microphone hears: the user, other people and noise, but never the model's own voice. If it ends before the last unit, silence follows. It can't be longer than the session.
+The recording is a WAV file with 16,000 samples a second, one channel and 16 bits. It starts with the first unit and holds only what the microphone hears: the user, other people and noise. The model's own voice is in it only if it comes back from the loudspeaker. If it ends before the last unit, silence follows. It can't be longer than the session.
 
 ## A unit
 
@@ -73,7 +73,10 @@ Every field is optional. An empty unit, `{}`, means that only sound arrived and 
 | `speech` | The words for one second. A longer reply goes on in the next unit exactly where this one stops, including the space |
 | `speech_ends` | `true` if the reply is complete |
 
-A unit can also have `info`, and `"learn": false`. Training then ignores what the model writes in this unit, but the units after it still see it. This is for steps that belong to a task and are not good enough to learn from.
+A unit can also have `info` and `learn`:
+
+- **`"learn": false`** keeps what the model writes in this unit out of training, but the units after it still see it. This is for steps that belong to a task and are not good enough to learn from.
+- **`learn` can also be a number,** the [weight](../training.md#weights) of this unit in training. `true`, the default, is 1, and `false` is 0. With 2, the unit counts twice as much. With a negative number, the model learns to write this less often.
 
 The rules of the model format apply. There is one open action at a time, only an open action can get a result, and what the model writes in one unit has a length limit. A session may end while an action is still open.
 

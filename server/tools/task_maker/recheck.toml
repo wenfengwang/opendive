@@ -1,0 +1,143 @@
+# What the models are asked about a finished dialogue, in English for both languages. A field with a number gets words of at most that length.
+# Any other field gets one of the values that are given here, and each value has the objection that it stands for, or none. Words come first,
+# because a model that decides first finds reasons for it afterwards.
+
+system = "You check short dialogues between a person and a computer. You get one question at a time, read every word, and answer with JSON. The texts are in English or Mandarin. You write your own words in English."
+
+start = """It is {now}. A person sits at a computer and tells it aloud what to do.
+
+The person says: "{request}"{broken}
+"""
+
+talk = """The computer asks: "{question}"
+The person answers: "{answer}"
+"""
+
+broken = " ... Here the person stops in the middle of the sentence, as they are meant to."
+cut = "It is meant to break off in the middle, so judge only what is there."
+
+then = """
+Then the computer does this, and nothing else:
+{changes}
+"""
+
+confirm = """
+What there is: {fits}
+
+Then the computer does this, and nothing else:
+{changes}
+
+At the end it says: "{done}"
+
+Somebody who has checked this dialogue objects:
+{objection}
+
+Is the objection right? Look at the words themselves and at what there is, not at what the other one says about them. Decide:
+- "right": yes. Whoever sat there would notice it: something is said that is not so, or something else was done than was asked for, or a question is asked that nobody needs, or the words make no sense.
+- "fussy": no. In everyday talk this is fine. For example, a name is shortened, a detail is left out, a sentence tells how things are now instead of what was done, a mail about something is called by it together with a word such as "mail" or "email", or one more look shows that it is so after all."""
+
+[settled]
+of = ["asks"]
+ask = """{start}
+What there is: {fits}
+
+The computer thinks that the person has left open {open}. Is that so? First copy into `words` the words of the request that say something about this point, or write "" if there are none. Then decide:
+- "open": the words leave it open. A friend who sits next to the person and sees the screen would have to ask.
+- "said": these words fit only one of the things, or they are the missing value. Words such as "the latest", "just came in", "the new one" or "the first one" count, if one of the things is that.
+- "any": the person does not care which: "any of them", "one of them will do", "anything else than now", "whichever".
+- "all": the person means all of these things together. That is so if the request speaks of the things in the cart in general, and nothing in it says that it is about one."""
+[settled.fields]
+words = 160
+verdict = {open = "", said = "There was no need to ask. The person said: \"{words}\". These words settle it already, because they fit only one of the things, or are the missing value.", any = "There was no need to ask. The person said: \"{words}\". By these words, it is all the same to the person which one it is.", all = "There was no need to ask. The person said: \"{words}\". By these words, the person means all of these things and not one of them."}
+
+[question]
+of = ["asks"]
+ask = """{start}{talk}
+What there is: {fits}
+
+After the request it is open {open}. Judge the question that the computer asks. First write into `wants` what it wants to know, in your own words. Then decide:
+- "good": it asks for just the point that is open, about the thing that the person spoke of. It may be very short, such as "Which one?". It may name things with one or two words.
+- "other": it asks about another thing, another part of the table, another property, or for another purpose than the person spoke of. For example, it speaks of buying or adding when the thing is to leave the cart, or of things in the cart when something new is to be added.
+- "known": it asks for what the person has said already.
+- "incomplete": it names some of the things that fit, but one more fits that it does not name.
+- "part": two things are open, such as the day and the hour, and it asks for only one of them.
+- "invented": it names something to choose from that is not there.
+- "unclear": one cannot tell what it wants to know, or it has wrong or missing words, so that nobody would say it."""
+[question.fields]
+wants = 160
+verdict = {good = "", other = "The question \"{question}\" is wrong. It asks about something else than the person spoke of.", known = "The question \"{question}\" is wrong. It asks for what the person has said already.", incomplete = "The question \"{question}\" is wrong. It names some of the things that fit, but one more fits.", part = "The question \"{question}\" is wrong. Two things are open, and it asks for only one of them.", invented = "The question \"{question}\" is wrong. It names something to choose from that is not there.", unclear = "The question \"{question}\" is wrong. One cannot tell what it wants to know, or it has wrong or missing words."}
+
+[deed]
+of = ["asks", "whole"]
+ask = """{start}{talk}{then}
+First write into `wanted` what the person wanted: which action, on which thing, with which result. Then compare it with what the computer did, and decide:
+- "same": it did what the person wanted. The names may be shorter or a little different, as people talk.
+- "other action": the person wanted another kind of change. For example, they wanted something changed or replaced that is there already, and the computer added a new one. Or they wanted to order, and it only went into the cart. Or they wanted to archive, and it only got a label.
+- "other thing": it was done to another thing, or with another value, name, day or number than the person said.
+- "not all": the person wanted something more, and it was not done. Also if they wanted to be told or shown something.
+- "wrong name": the person calls something what it is not. For example, they call a number of visits a price.
+- "no request": the person only states or asks something, and does not want anything done."""
+[deed.fields]
+wanted = 260
+verdict = {same = "", "other action" = "The person wanted another kind of change than the one that was made. They wanted this: {wanted}", "other thing" = "It was done to another thing, or with another value, name, day or number than the person said. They wanted this: {wanted}", "not all" = "The person wanted something more, and it was not done. They wanted this: {wanted}", "wrong name" = "The person calls something what it is not. They wanted this: {wanted}", "no request" = "The person does not ask for anything to be done."}
+
+[closing]
+of = ["asks", "whole"]
+ask = """{start}{talk}{then}
+At the end the computer says: "{done}"
+
+Compare this sentence with what the computer did, part by part.
+- `who`: who has done it, as the sentence tells it: "computer" if it says "I" or names nobody, "person" if it says "you" have done it.
+- `happened`: what has happened, as the sentence tells it, in your own words. Then `action`: "same" if this is the kind of change that was made, "other" if not. To archive is not to save or to delete. To get a label is not to be archived or done. If something got one more label and keeps those it had, then its label was not changed, replaced or turned into another one. To be in the cart is not to be bought. If a mail about an order was archived, then the order was not archived or cancelled.
+- `things`: each thing that the sentence names, at most four. `words` are its words, `really` is what that thing is by the list above: a mail, an event, a camera and so on. `called` is "right" if people could call it that. It is "wrong" if the words mean something else, for example if a mail about a plan is called the plan, an event is called a list, or a camera is called by a part of it, or if a name, number, day or place is another one.
+- `clear`: "clear" if everybody understands it, "unclear" if words are missing or wrong, or if nobody would say it like that."""
+[closing.fields]
+who = {computer = "", person = "The closing sentence \"{done}\" says that the person did it, and not the computer."}
+happened = 160
+action = {same = "", other = "The closing sentence \"{done}\" tells of another kind of change than the one that was made: {happened}"}
+things = [80, 120, "In the closing sentence \"{done}\", \"{words}\" is called wrongly: it is {really}."]
+clear = {clear = "", unclear = "In the closing sentence \"{done}\", words are wrong or missing, or one cannot tell what it means."}
+
+[natural]
+of = ["asks", "whole"]
+ask = """{start}{talk}
+Somebody has written this dialogue down, and there may be mistakes in it. Judge the words that are said, one after another, as if you heard them.
+- `kind`: what the person's first sentence is: "request" if they want something done, in whatever way they put it, "statement" if they only tell how things are or what is planned, "question" if they want to know something.
+- `asked`: "natural" if somebody could say it like that, "odd" if words are missing or wrong, or if it makes no sense. {cut}
+- `back` and `answered`: the same for what the computer asks and for what the person answers, "natural" or "odd". Short ones are natural. If there are none, write "natural"."""
+[natural.fields]
+kind = {request = "", statement = "The first sentence of the person is no request, but a statement.", question = "The first sentence of the person is no request, but a question."}
+asked = {natural = "", odd = "The request \"{request}\" has wrong or missing words, or makes no sense."}
+back = {natural = "", odd = "Nobody would say the question \"{question}\"."}
+answered = {natural = "", odd = "Nobody would say the answer \"{answer}\"."}
+
+[number]
+of = ["asks", "whole"]
+only = "cell"
+ask = """{start}
+This is about a number in a table:
+{changes}
+
+First write into `called` what the person calls this number, such as a price, a count, a date or a stock, or "" if they only name the row and the column. Then write into `really` what kind of number it is, as one can tell from the name of the sheet, the heads and the other numbers. Then decide:
+- "fits": it is that, or it may well be, or the person only names the row and the column.
+- "other": the person calls it something that this number is not. For example, a table of visits holds no prices, stocks or days."""
+[number.fields]
+called = 80
+really = 120
+verdict = {fits = "", other = "The person calls this number \"{called}\", but it is something else: {really}."}
+
+[one]
+of = ["whole"]
+ask = """{start}
+This is all there is on this computer that it could be about:
+{listing}
+
+What the computer will do: {changes}
+
+It does this without asking anything back. First write into `fits` everything in the list that the words of the person fit. Then decide:
+- "clear": the words fit just one thing, and they say what is to be done and with which value.
+- "several": the words fit two or more of the things, and nothing in them tells which one is meant.
+- "open": a value, day, hour, color or size is missing that the person would mind."""
+[one.fields]
+fits = 500
+verdict = {clear = "", several = "More than one thing fits the words of the person, and nothing tells which one is meant: {fits}", open = "The person has left something open: {fits}"}

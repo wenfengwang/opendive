@@ -6,7 +6,7 @@ from pathlib import Path
 
 from task_maker.model import Model
 
-from . import contents, files, keep, make
+from . import contents, files, keep, make, turns
 
 parser = argparse.ArgumentParser(prog="python -m ubuntu_tasks", description=__doc__)
 commands = parser.add_subparsers(required=True)
@@ -14,7 +14,8 @@ commands = parser.add_subparsers(required=True)
 c = commands.add_parser("contents", help="write what is in the files of every person")
 c.add_argument("worlds", type=Path, help="the invented people that `python -m task_maker contents` has made")
 c.add_argument("out", type=Path)
-c.set_defaults(run=lambda a: contents.write(a.worlds, a.out, Model(a.writer), a.at_once))
+c.add_argument("--another", default="", help="a letter for the names of the same people with a second set of files")
+c.set_defaults(run=lambda a: contents.write(a.worlds, a.out, Model(a.writer), a.at_once, a.another))
 
 h = commands.add_parser("homes", help="make the files, and home folders with them")
 h.add_argument("plans", type=Path, help="what `contents` has written")
@@ -36,9 +37,20 @@ t.add_argument("--seed", type=int, default=1)
 t.add_argument("--reader", required=True, help="unix socket of the server with the model that checks")
 t.add_argument("--kept-out", type=Path, required=True, help='the commands of LibreOffice that are only for an exam: {"commands": {"scalc": [".uno:Name"]}}')
 t.add_argument("--use", choices=("training", "exam"), default="training", help="half of the tasks for an exam use these commands")
-t.set_defaults(run=lambda a: make.write(a.homes, a.out, a.each, a.seed, Model(a.writer), Model(a.reader), commands_in(a.kept_out), a.use, a.at_once))
+t.add_argument("--what", nargs="*", choices=[*make.KINDS], default=[], help="only tasks of these kinds, in turn")
+t.set_defaults(run=lambda a: make.write(a.homes, a.out, a.each, a.seed, Model(a.writer), Model(a.reader), commands_in(a.kept_out), a.use, a.at_once, tuple(a.what)))
 
-for p in (c, t):
+u = commands.add_parser("turns", help="add what somebody says while a request in LibreOffice is still being carried out")
+u.add_argument("homes", type=Path)
+u.add_argument("out", type=Path)
+u.add_argument("--tasks", type=Path, nargs="+", required=True, help="lists that `tasks` has made")
+u.add_argument("--each", type=int, default=10, help="lines for each person")
+u.add_argument("--seed", type=int, default=1)
+u.add_argument("--reader", required=True, help="unix socket of the server with the model that checks")
+u.add_argument("--kept-out", type=Path, required=True, help="as for `tasks`")
+u.set_defaults(run=lambda a: turns.write(a.homes, a.out, a.tasks, a.each, a.seed, Model(a.writer), Model(a.reader), commands_in(a.kept_out), a.at_once))
+
+for p in (c, t, u):
     p.add_argument("--writer", required=True, help="unix socket of the server with the model that writes")
     p.add_argument("--at-once", type=int, default=8)
 

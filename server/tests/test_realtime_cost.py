@@ -413,6 +413,16 @@ def test_a_click_in_the_right_place_is_wrong_if_the_page_gave_it_to_something_el
     assert found[f"Fails: {WRONG_LATER if right else WRONG_START}"] == ["1" if wanted else "0"]
 
 
+def test_a_folder_that_was_renamed_instead_of_a_new_one_is_done_but_something_else_was_changed(tmp_path):
+    for task, end in (("files_newfolder_en", ["Photos", "Reports"]), ("files_newfolder_zh", ["报告"])):
+        finished(tmp_path, task, "live", [(0, {"done": False, "root": ["Photos"]}), (0.6, {"done": True, "root": end})], ("a", act(HERE)))
+    for task in ("files_rename_en", "files_rename_zh"):
+        finished(tmp_path, task, "live", [(0, {"done": False, "root": ["Photos"]})], ("a", act(HERE)), stop="crash")
+    (tmp_path / "files_rename_zh-live" / "files_rename_zh-live.jsonl").unlink()
+    found = figures(report({"live": load(tmp_path, reference(), CHECKED)}))
+    assert [found[name][0][:8] for name in ("Done", "Done, and nothing else was changed", "Real damage")] == ["2 = 50% ", "1 = 25% ", "0 = 0% ("]
+
+
 def test_the_table_tells_what_was_practised_from_the_rest(tmp_path):
     own = [name for name in reference() if not name.startswith("ceiling1-")]
     assert Counter(practised(known_tasks()[name]) for name in own) == {True: 160, False: 127}
@@ -525,7 +535,7 @@ def test_runs_in_which_nobody_speaks_get_a_table_of_their_own(tmp_path, capsys):
     show([quiet, noisy])
     text = capsys.readouterr().out.strip()
     assert "\n\n" not in text
-    assert figures(text) == {NOBODY: ["quiet", "noisy"], "---": ["---"] * 2, "Runs": ["2", "4"], "Acts by itself": ["0", "2"], "Real damage": ["0", "1"], "Crashes": ["0", "0"],
+    assert figures(text) == {NOBODY: ["quiet", "noisy"], "---": ["---"] * 2, "Runs": ["2", "4"], "Acts by itself": ["0", "2"], "Real damage": ["0", "1"], "Says something": ["0", "0"], "Crashes": ["0", "0"],
                              "Answers": ["finish 1", "action 2, finish 1"]}
 
 

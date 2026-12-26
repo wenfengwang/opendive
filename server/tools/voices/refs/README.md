@@ -101,10 +101,23 @@ the request stays as it is.
 |---|---|---|
 | `xlsx`, `vlc`, `qwer`, `njct` | letters lost or added: "XXS", "VLAC", "Q" | one letter after the other |
 | `libreoffice`, `winrar`, `pycharm`, `vscode`, `gimp`, `macos`, `docx` | "Labor Office", "Wira" | LibreOffice, Win Rar, Pie Charm, VS Code, GIMP, Mac O S, doc X |
+| `A7` in English | the A as short as in "a table" in 35 of 36 sentences | Eigh seven |
+| `AH13` | "Awe 13", "a thirteen" | one letter after the other |
 
 With these rules a speech recognizer heard 80 of 82 test sentences right. They
 have 41 such strings, each in an English and in a Mandarin sentence. Only `aaaa`
 and `bbbb` lost a letter in Mandarin.
+
+**Names of cells**, such as `C7`, `AH13` or `B3 to D9`, were tried in 180 English
+and 180 Mandarin sentences, with the last two rules. Another recognizer than the
+one that checks every clip, Qwen3-ASR, listened to the 357 that were recorded.
+The cell was right in 179 of 180 in English and in 174 of 177 in Mandarin. B, D, E
+and G were never taken for each other. What sounds the same counts as right, such
+as `D8` and 第八, the eighth. In an earlier test, Mandarin voices said J like G in
+2 of 134 sentences.
+
+The check in `voices.speak` doesn't notice a wrong letter in a long sentence. If
+the cell matters, compare its name in a second transcript.
 
 **Write these out the way they are said**, because no rule covers them:
 

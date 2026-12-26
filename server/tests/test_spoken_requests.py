@@ -84,7 +84,7 @@ def test_numbers_and_symbols_stay_as_written_and_are_given_to_the_voice_as_words
         ("9:05", "", "nine oh five", "九点零五分"), ("16:10", "ratio", "sixteen by ten", "十六 比 十"), ("4:3", "", "four by three", "四 比 三"),
         ("2024-10-05", "", "October fifth twenty twenty-four", "二零二四年十月五号"), ("$45.50", "", "forty-five dollars fifty", "四十五点五零 美元"),
         ("1,200", "", "one thousand two hundred", "一千二百"), ("-3", "", "minus three", "负 三"), ("20%", "", "twenty percent", "百分之二十"),
-        ("3/4", "", "three quarters", "四分之三"), ("A1:B4", "", "A one to B four", "A 一 到 B 四"), ("6-row", "", "six row", "六 row"), ("2.5x", "", "two point five x", "二点五 倍"),
+        ("3/4", "", "three quarters", "四分之三"), ("A1:B4", "", "Eigh one to B four", "A 一 到 B 四"), ("AH13", "", "A H thirteen", "A H 十三"), ("6-row", "", "six row", "六 row"), ("2.5x", "", "two point five x", "二点五 倍"),
         ("22nd", "", "twenty-second", "第二十二"), ("C#", "", "C sharp", "C sharp"), ("a_b.docx", "", "a underscore b dot doc X", "a 下划线 b 点 doc X"),
     ],
 )

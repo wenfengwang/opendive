@@ -36,7 +36,7 @@ At the end, the application is closed as with its own button. Then a program lis
 
 These differences don't count:
 
-- What programs write down by themselves: the size and place of windows, files opened last, folders visited last.
+- What programs write down by themselves: the size and place of windows, the files, folders and pages of the settings that were open last, and the lock file of an open document.
 - What a task needs on the way: a side bar or a list that has to be open for it, and the format and the folder that a converter keeps for the next time. The quality of a converted file is up to the model.
 - Capital letters in what the model types, as nobody hears them.
 - What programs round: a picture may be a pixel larger or smaller and look a little different after saving, and a recording may be 0.3 seconds longer or shorter.
@@ -58,6 +58,8 @@ python -m realtime_cost score RUNS OTHER_RUNS
 The second image adds the applications to the first and takes 0.7 GB more. The table has a column for each folder of runs. Below it, a second table says how much the two differ on the same tasks, with a 95% interval. The [server's README](../../README.md#what-working-in-real-time-costs) explains the commands.
 
 ## The list
+
+The list that counts has the SHA-256 `b78c2c717b991fc86bb11d0e6a6c2d3da5ac412fd3cec5c452f0a9d006ec788c`. The first two models ran with an earlier one, in which the check of one task refused a right result. [Their results](https://github.com/wenfengwang/opendive/issues/60#issuecomment-8098077596) give both counts. Later models are compared with the corrected ones, 10 and 13 of 110.
 
 Each line is a task.
 

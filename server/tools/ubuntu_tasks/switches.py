@@ -18,7 +18,10 @@ Row = dict[str, Any]
 ON = {"on": "is on", "off": "is off"}
 # These change how the mouse or the screen works, so nothing else can be asked for with them, and nobody begins with them.
 LAST = ("Primary Button", "Zoom")
-WHERE = {"settings": "in the settings of the computer", "browser": "in the settings of the web browser"}
+WHERE = {"settings": "in the settings of the computer", "nautilus": "in the file manager", "browser": "in the settings of the web browser"}
+# The size of the icons belongs to only one of the two views.
+APART = {"Show files as", "Size of the icons"}
+SORT = "Sort the folder "
 
 
 @dataclass(frozen=True)
@@ -33,6 +36,7 @@ class Switch:
     behind: str = ""
     default: str = ""
     also: Row = field(default_factory=dict)
+    more: int = 0
     daily: tuple[str, ...] = ()
     left_out: str = ""
 
@@ -51,12 +55,12 @@ class Switch:
     @property
     def place(self) -> Row:
         inside = "".join(f", “{part}”" for part in (self.group, self.behind) if part and part != self.name)
-        return {"kind": "switch", "says": f"{WHERE[self.app]}, page “{self.page}”{inside}: “{self.name}”"}
+        return {"kind": "switch", "says": f"{WHERE.get(self.at) or WHERE[self.app]}, page “{self.page}”{inside}: “{self.name}”"}
 
     @property
     def clicks(self) -> int:
-        """From the page on: to what lies behind a button, and a click on a switch or two on a choice."""
-        return bool(self.behind) + (1 if "on" in self.options else 2)
+        """From the page on: to what lies behind a button, a click on a switch or two on a choice, and `more` for what takes several of them."""
+        return bool(self.behind) + (1 if "on" in self.options else 2) + self.more
 
     def does(self, value: str) -> str:
         return ON.get(value) or f"is set to “{value}”"
@@ -84,7 +88,7 @@ def pick(rng: random.Random, app: str, count: int) -> tuple[list[tuple[Switch, s
         near = [s for s in some if picked and s.page == picked[-1][0].page]
         among = near if near and rng.random() < 0.6 else some
         s = rng.choices(among, [x.weight for x in among])[0]
-        some = [x for x in some if not x.keys & s.keys]
+        some = [x for x in some if not x.keys & s.keys and {x.name, s.name} != APART]
         now = rng.choice([o for o in s.options if o != s.default]) if s.name not in LAST and rng.random() < 0.45 else s.default
         if now != s.default:
             start |= s.options[now]
@@ -101,7 +105,13 @@ def begin(rng: random.Random, picked: list[tuple[Switch, str]], other: Callable[
         pages = sorted({x.at for x in SWITCHES if x.app == s.app and x.at != s.at})
         return {"shown": ({"browser": s.at}, 0, True), "elsewhere": ({"browser": rng.choice(pages)}, 1, False), "far": ({"browser": "about:blank"}, 3, False), "nothing": ({}, 4, False), "behind": ({"open": [{"file": other(), "at": {}}]}, 4, False)}
     if s.at == "nautilus":
-        return {"shown": ({"folder": rng.choice(["", "Documents", "Pictures"])}, 2, False), "nothing": ({}, 3, False), "behind": ({"open": [{"file": other(), "at": {}}]}, 3, False)}
+        folder = s.name.removeprefix(SORT) if s.name.startswith(SORT) else ""
+        others = [f for f in ("", "Documents", "Downloads", "Pictures") if f != folder]
+        # The preferences are behind a menu and have a window of their own.
+        more = 2 if s.page.startswith("Preferences") else 0
+        away = more + 1 + bool(folder)
+        ways = {"shown": ({"folder": folder or rng.choice(["", *others])}, more, not more and not s.behind), "nothing": ({}, away, False), "behind": ({"open": [{"file": other(), "at": {}}]}, away, False)}
+        return ways | ({"elsewhere": ({"folder": rng.choice(others)}, away - 1, False)} if folder else {})
     pages = sorted({x.at for x in SWITCHES if x.app == s.app and x.at not in (s.at, "nautilus")})
     return {"shown": ({"panel": s.at}, 0, not s.behind), "elsewhere": ({"panel": rng.choice(pages)}, 1, False), "nothing": ({}, 2, False), "behind": ({"open": [{"file": other(), "at": {}}]}, 2, False)}
 

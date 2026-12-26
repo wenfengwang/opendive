@@ -31,12 +31,16 @@ PIXELS_APART = 1
 NUMBERS_APART = 1e-4
 Facts = dict[str, Any]
 
-# What a program writes down about its windows and about what the user looked at last, which nobody means to change. EasyTAG names another encoding and GNOME another scheme for gedit whenever their settings are opened.
+# What a program writes down about its windows and about what the user looked at last, which nobody means to change. EasyTAG names another encoding and GNOME another scheme for gedit whenever their settings are opened, and eog writes its colour in another way when it starts.
 MEMORY = re.compile(r"""^(
     org\.gnome\.EasyTAG\ (preferences-page|id3v2-unicode-charset|scan-mode)
+  | \.config/easytag/browser_path\.history:\ .*
   | \.config/gwenviewrc:\ (\[MainWindow.*|\[KFileDialog.*|\[Recent.*|\[FileDialogSize.*|\[ViewMainPage.*|\[General\]\ (SideBarPage|LastUsedVersion|LastTargetDir.*)|\[.*\].*Splitter.*)
   | \.config/kdeglobals:\ \[KFileDialog.*
   | org\.gtk\.(gtk4\.)?Settings\.FileChooser\ (location-mode|sidebar-width|sort-column|sort-order|window-position|window-size)
+  | org\.gnome\.ControlCenter\ last-panel
+  | org\.gnome\.desktop\.notifications\ application-children
+  | org\.gnome\.eog\.view\ background-color
   | org\.gnome\.nautilus\.window-state\ .*
   | org\.gnome\.gedit\.preferences\.editor\ scheme
   | org\.soundconverter\ last-used-folder
@@ -49,6 +53,7 @@ MEMORY = re.compile(r"""^(
   | \.config/RawTherapee/options:\ \[GUI\]\ (Window|Meow|DetailWindow|DirBrowser|Preferences|SaveAsDialog|ToolPanel|BrowserToolPanel|HistoryPanel)(Width|Height|X|Y|Maximized|Monitor|FullScreen)
   | \.config/RawTherapee/options:\ (\[GUI\]\ (ToolPanelsExpanded|LastPreviewScale)|\[Dialogs\]\ Last.*|\[Output\]\ LastSaveAsPath|\[File\ Browser\]\ RecentFolders|\[General\]\ StartupPath)
   | \.java/\.userPrefs/org/pdfsam/(modules/usage/.*|stage/.*|user/conf/.+/prefs\.xml:\ DEFAULT_PREFIX)
+  | (.*/)?\.~lock\..*\#:\ .*
 )$""", re.VERBOSE)
 
 

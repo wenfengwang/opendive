@@ -93,7 +93,7 @@ A program that reads only the finished sessions checked that no new action comes
 
 ## How to redo it
 
-Run everything from `server/tools`, after the steps in [How to redo it](public-data.md#how-to-redo-it) and the first two in [Training sessions made from AgentNet](public-sessions.md#how-to-redo-it). `$MODEL` is a server that [`open_model.py`](../../server/tools/public_data/open_model.py) describes.
+Run everything from `server/tools`, after the steps in [How to redo it](public-data.md#how-to-redo-it) and the first three in [Training sessions made from AgentNet](public-sessions.md#how-to-redo-it). `$MODEL` is a server that [`open_model.py`](../../server/tools/public_data/open_model.py) describes.
 
 ```sh
 python -m public_data parts $DATA/agentnet $OUT chosen.jsonl parts.jsonl --url $MODEL
@@ -107,5 +107,7 @@ python -m public_data plan plan.jsonl said.jsonl --sessions $OUT/list.jsonl --sp
 python -m voices.speak said.jsonl said
 python -m public_data midway plan.jsonl $OUT --sessions $OUT/list.jsonl --speech $SPEECH --said said --name midway --tokenizer $TOKENIZER
 ```
+
+`parts --turns` takes a table of the steps that went to a [wrong place](public-sessions.md#recordings-with-a-wrong-turn). It uses only these places, and asks for what the person did right after leaving them.
 
 These commands put the first action into the second in which the request ends. The pauses, the late first actions and everything else under [When to act](#when-to-act) were put into the finished lists by programs that are not in the repository, and so were the last checks of the clicked places.

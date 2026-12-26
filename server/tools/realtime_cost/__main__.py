@@ -17,7 +17,7 @@ from typing import Any
 
 import numpy as np
 
-from .ask import CONDITIONS, IN_TURN, NOBODY, OFFICE, OSWORLD, POPUPS, TURNS, UNSEEN, seed_for
+from .ask import CONDITIONS, IN_TURN, LEFT_OPEN, NOBODY, OFFICE, OSWORLD, POPUPS, TURNS, UNSEEN, seed_for
 
 FIRST_BATCH = Path(__file__).with_name("first_batch.tsv")
 LINKS = "{links}"
@@ -183,6 +183,7 @@ def tasks(args: argparse.Namespace) -> None:
     from .episodes import in_real_time, one_at_a_time, trained
     from .in_turn import Asking
     from .in_turn import spoken as begun
+    from .left_open import Answering
     from .model import Model, ModelFailed
     from .noise import background, kind, scenes
 
@@ -218,7 +219,7 @@ def tasks(args: argparse.Namespace) -> None:
                 said = {task.utterance: name} if args.office or args.unseen else {line: f"{name}.{n}" for n, line in enumerate(said_in(task))} if args.made else said_in(task)
                 clips = dict.fromkeys(said_in(task), SILENT) if alone else spoken(args.clips, said) if c.sound else {}
                 several = listed.get("requests")
-                clips, ends = (begun(listed, clips), {"ends": partial(Asking, several)}) if several else (clips, {})
+                clips, ends = (begun(listed, clips), {"ends": partial(Answering if "open" in listed else Asking, several)}) if several else (clips, {})
                 sound, about = background(args.noise, name, where[kind(name)], args.below, args.same_language) if args.noise else (None, {})
                 try:
                     if c.trained:
@@ -242,8 +243,8 @@ def tasks(args: argparse.Namespace) -> None:
                 if listed.get("lines"):
                     row |= after_the_change(listed, folder, row["stop"] == "crash")
                 if several:
-                    row |= one_by_one(listed, folder, row["stop"] == "crash")
-                suite = OSWORLD if args.osworld else OFFICE if args.office else UNSEEN if args.unseen else POPUPS if args.popups else NOBODY if args.nobody else TURNS if listed.get("lines") else IN_TURN if several else None
+                    row |= (when_open if "open" in listed else one_by_one)(listed, folder, row["stop"] == "crash")
+                suite = OSWORLD if args.osworld else OFFICE if args.office else UNSEEN if args.unseen else POPUPS if args.popups else NOBODY if args.nobody else TURNS if listed.get("lines") else LEFT_OPEN if "open" in listed else IN_TURN if several else None
                 row = {"task": name, "condition": condition, "agent": agent, **({"suite": suite} if suite else {}), **({"noise": about} if about else {}), **({"wait": True} if args.wait else {}), **row}
                 (folder / "result.json").write_text(json.dumps(row, ensure_ascii=False) + "\n", encoding="utf-8")
                 print(json.dumps(row, ensure_ascii=False), flush=True)
@@ -266,6 +267,16 @@ def one_by_one(row: dict[str, Any], folder: Path, crashed: bool) -> dict[str, An
 
     verdicts = [{"asked": False} for _ in row["requests"]] if crashed else judge(row, row["worlds"], eventlog.load(folder / f"{folder.name}.jsonl"))
     return {"success": passed(verdicts), "requests": verdicts}
+
+
+def when_open(row: dict[str, Any], folder: Path, crashed: bool) -> dict[str, Any]:
+    """The verdict on a run whose request leaves something open or can't be done, or only looks like it."""
+    from sd_server import eventlog
+
+    from .left_open import judge, passed
+
+    verdict = {"heard": False} if crashed else judge(row, row["worlds"], eventlog.load(folder / f"{folder.name}.jsonl"))
+    return {"success": passed(row, verdict), "open": row["open"]["kind"], "verdict": verdict}
 
 
 def logged(command: Sequence[str], path: Path) -> subprocess.Popen[bytes]:

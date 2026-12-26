@@ -37,7 +37,7 @@ class Task:
 
     @property
     def needs_test_desktop(self) -> bool:
-        """Whether it needs one of the applications that no training desktop has. OSWorld names Thunderbird for `multi_apps-e135df7c`, which does without."""
+        """Whether it needs one of the applications that the desktop for training does not have. OSWorld names Thunderbird for `multi_apps-e135df7c`, which does without."""
         return not ONLY_ON_TEST_DESKTOP.isdisjoint(self.spec["related_apps"]) and not self.spec["id"].startswith("e135df7c")
 
     def cues(self) -> tuple[()]:

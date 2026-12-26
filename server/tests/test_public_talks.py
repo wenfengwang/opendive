@@ -202,21 +202,21 @@ def test_what_others_in_the_room_say_is_not_a_request(folder, codec):
 
 @pytest.fixture
 def written(folder, codec, monkeypatch):
-    """Writes the session of these requests, with a clip for each part in `noises`, and returns it and the counts."""
+    """Writes the session of these requests, with a clip for each part in `noises`, and returns it and the counts. `osworld` says what shows OSWorld on a screen."""
     out, found, (clip, sound) = folder
 
-    def make(rows, noises):
+    def make(rows, noises, osworld=None):
         task = {**recorded("a.png", "b.png", "c.png", "d.png"), "id": "t"}
         monkeypatch.setattr(talks.rules, "kept", lambda name, root: [(task, [None] * 3)])
         talks.save_rows(out / "screens.jsonl", found.values())
+        talks.save_rows(out / "osworld_shown.jsonl", [{"image": name.removesuffix(".png"), "words": (osworld or {}).get(name, "")} for name in found])
         talks.save_rows(out / "asked.jsonl", rows)
         (out / "speech/clips").mkdir(parents=True)
         talks.save_rows(out / "speech/clips.jsonl", [{**clip, "id": f"t-{part}", "noise": noise} for part, noise in noises.items()])
         for part in noises:
             (out / f"speech/clips/t-{part}.wav").write_bytes(sound.read_bytes())
         counts = talks.write(out, out, out / "asked.jsonl", [out / "speech"], "list", "train", codec, 1, [], 0)
-        session, = read(out / "list.jsonl")
-        return session, counts
+        return next(read(out / "list.jsonl"), None), counts
 
     return make
 
@@ -225,6 +225,10 @@ def test_a_clip_with_a_noise_is_not_used(written):
     session, counts = written([asked(0, 0, 1), asked(1, 1, 2)], {0: "a fan", 1: None})
     assert counts["clips left out: a noise that stops with the clip"] == 1 and counts["sessions"] == 1
     assert len(session.info["requests"]) == 1 and [unit.screen for unit in session.units if unit.info.get("by hand")] == ["screens/b.webp"]
+
+
+def test_a_recording_with_osworld_on_a_screen_is_not_used(written):
+    assert written([asked(0, 0, 1)], {0: None}, {"b.png": "OSWorld"}) == (None, {"left out: OSWorld is on a screen, or nobody has looked for it": 1})
 
 
 def test_nobody_begins_with_a_request_that_leans_on_an_earlier_one(written):
@@ -420,3 +424,54 @@ def test_the_requests_of_a_session_are_said_by_one_voice(tmp_path):
     talks.lines(tmp_path / "parts.jsonl", tmp_path / "lines.jsonl", "train")
     first, second = map(json.loads, (tmp_path / "lines.jsonl").read_text().splitlines())
     assert (first["id"], second["id"]) == ("t-0", "t-2") and first["seed"] == second["seed"] and second["text"] == "Close it."
+
+
+@pytest.fixture
+def behind(folder, monkeypatch):
+    """The parts for these marks, and the steps that each request was written for. `sure` says which steps the looks agree about, and `passes` for how many steps a request passes."""
+    out, _, _ = folder
+
+    def make(screens, marks, sure=lambda number: True, passes=(1, 2, 3), reasons=None):
+        recording, seen = recorded(*(f"{name}.png" for name in screens)), []
+        numbers = {id(step): number for number, step in enumerate(recording["steps"])}
+        monkeypatch.setattr(parts, "looked", lambda step, *_: {"text": "", "thing": "", "effect": "", "changed": 0.5, "sure": sure(numbers[id(step)]), "ahead": {}})
+
+        def ordinary(self, earlier, rng):
+            seen.append((self.row["first"], self.row["end"]))
+            return {"asked": len(self.mine) in passes, "request": "Open it.", "spoken": "Open it.", "did": [], "faults": [] if len(self.mine) in passes else ["not sensible"]}
+
+        monkeypatch.setattr(parts.Part, "ordinary", ordinary)
+        return recording, parts.ask_behind(recording, reasons or [None] * (len(screens) - 1), marks, 60, out, None, 0), seen
+
+    return make
+
+
+def test_the_request_is_for_what_comes_after_a_wrong_place(behind):
+    _, (row,), seen = behind("abacda", {1: "wrong", 2: "back"}, passes=(2,))
+    assert (row["first"], row["end"], row["wrong"], row["asked"]) == (1, 5, [0], True) and len(row["changed"]) == 4
+    assert seen[-1] == (3, 5) and all(first == 3 for first, _ in seen)
+    _, (row,), _ = behind("abcacd", {0: "wrong", 1: "wrong", 2: "back"}, passes=(1,))
+    assert (row["first"], row["end"], row["wrong"]) == (0, 4, [0, 1])
+
+
+def test_two_wrong_places_in_a_row_are_one_part_and_others_have_steps_of_the_user_between_them(behind):
+    _, (row,), _ = behind("abadac", {0: "wrong", 1: "back", 2: "wrong", 3: "back"})
+    assert (row["first"], row["end"], row["wrong"]) == (0, 5, [0, 2])
+    _, rows, _ = behind("abacdbcbd", {0: "wrong", 1: "back", 5: "wrong", 6: "back"}, passes=(1,))
+    assert [(row["first"], row["end"], bool(row.get("asked"))) for row in rows] == [(0, 3, True), (3, 5, False), (5, 8, True)]
+
+
+def test_only_sure_steps_behind_a_wrong_place_are_asked_for(behind):
+    marks = {0: "wrong", 1: "back"}
+    assert behind("abacda", marks | {3: "unsure"})[2] == behind("abacda", marks, lambda number: number != 3)[2] == [(2, 3)]
+    for rows in (behind("abacda", marks, lambda number: number != 2)[1], behind("abacda", marks, reasons=[None, "a reason", None, None, None])[1]):
+        assert [(row["asked"], row["faults"], row["first"], row["end"]) for row in rows] == [(False, ["no step to ask for"], 0, 2)]
+
+
+def test_a_wrong_place_is_left_as_soon_as_it_is_there(behind, codec):
+    recording, rows, _ = behind("abacd", {0: "wrong", 1: "back"}, passes=(2,))
+    units, (request,), _ = laid_out(recording, rows, codec)
+    acts = [(number, unit) for number, unit in enumerate(units) if unit.reply.action]
+    assert [(unit.learn, "detour" in unit.info) for _, unit in acts] == [(False, True), *[(True, False)] * 4] and acts[-1][1].reply.action == FINISH
+    assert acts[1][0] == acts[0][0] + 1 == int(request["ends"]) + 1 and acts[1][1].screen == "b.png" and acts[1][1].result
+    assert request["steps"] == 4

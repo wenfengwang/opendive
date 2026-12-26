@@ -47,6 +47,7 @@ id	reason	meaning score	closest OSWorld task	word score	closest OSWorld task
 0dd98403-a74d-4c48-830e-a3b330d81a0b	goal is close in meaning to an OSWorld task	0.715	9cf05d24-6bd9-4dae-8967-f67d88f5d38a	0.260	a434992a-89df-4577-925c-0c58b747f0f4
 0e1b9085-29dd-455e-8f5c-1988147b85dc	goal is close in meaning to an OSWorld task	0.754	fbb548ca-c2a6-4601-9204-e39a2efc507b	0.119	fbb548ca-c2a6-4601-9204-e39a2efc507b
 0e533fc3-3630-4bc4-885a-e1748ee5c007	goal shares rare words with an OSWorld task	0.598	9d425400-e9b2-4424-9a4b-d4c7abac4140	0.223	c6bf789c-ba3a-4209-971d-b63abf0ab733
+0e602e57-e6ce-46cd-911a-065047ec91f2	turned out to be wrong in a finished session	0.553	bba3381f-b5eb-4439-bd9e-80c22218d5a7	0.126	aa3a8974-2e85-438b-b29e-a64df44deb4b
 0e69867a-2a15-4c53-a6f1-74ca200acd07	goal is close in meaning to an OSWorld task	0.730	d9b7c649-c975-4f53-88f5-940b29c47247	0.112	a0b9dc9c-fc07-4a88-8c5d-5e3ecad91bcb
 0e95583c-adcd-48d8-bd2c-d117366f1ff8	goal is close in meaning to an OSWorld task	0.721	a5bbbcd5-b398-4c91-83d4-55e1e31bbb81	0.083	937087b6-f668-4ba6-9110-60682ee33441
 0eaf1d23-6262-4787-a888-9ebc43d3722c	goal is close in meaning to an OSWorld task	0.743	a74b607e-6bb5-4ea8-8a7c-5d97c7bbcd2a	0.216	b3d4a89c-53f2-4d6b-8b6a-541fb5d205fa
@@ -124,7 +125,6 @@ id	reason	meaning score	closest OSWorld task	word score	closest OSWorld task
 1fb97d81-0ef0-49a9-8d06-12fec81bc8c6	goal shares rare words with an OSWorld task	0.487	94d95f96-9699-4208-98ba-3c3119edf9c2	0.309	94d95f96-9699-4208-98ba-3c3119edf9c2
 20009320-9550-4cc0-a321-2912769b5627	goal is close in meaning to an OSWorld task	0.710	ed43c15f-00cb-4054-9c95-62c880865d68	0.158	7dbc52a6-11e0-4c9a-a2cb-1e36cfda80d8
 20240809091451_bd285658-5d28-424e-9168-36f793bec019	window of the recorder on the last screen	0.631	f7dfbef3-7697-431c-883a-db8583a4e4f9	0.143	f7dfbef3-7697-431c-883a-db8583a4e4f9
-20240809095011_9aa3c76c-12ce-4cf6-b0bd-2978bfeed383	turned out to be wrong in a finished session	0.542	94d95f96-9699-4208-98ba-3c3119edf9c2	0.080	04578141-1d42-4146-b9cf-6fab4ce5fd74
 20240809105723_f3e00a83-af18-4c7a-b843-cba99671ec1f	window of the recorder on the last screen	0.477	bba3381f-b5eb-4439-bd9e-80c22218d5a7	0.065	59f21cfb-0120-4326-b255-a5b827b38967
 20240809110627_a49207a0-25f9-44a1-b3e3-31e26175559a	window of the recorder on the last screen	0.490	c2751594-0cd5-4088-be1b-b5f2f9ec97c4	0.082	0ed39f63-6049-43d4-ba4d-5fa2fe04a951
 20240809173833_26d58b9e-29b3-4ef4-98be-54f789bef623	window of the recorder on the last screen	0.540	bedcedc4-4d72-425e-ad62-21960b11fe0d	0.099	bedcedc4-4d72-425e-ad62-21960b11fe0d
@@ -143,8 +143,10 @@ id	reason	meaning score	closest OSWorld task	word score	closest OSWorld task
 20240906131431_34c204a7-7245-4b8b-9dd2-6e13be031fdf	goal is close in meaning to an OSWorld task	0.764	94d95f96-9699-4208-98ba-3c3119edf9c2	0.193	6766f2b8-8a72-417f-a9e5-56fcaa735837
 20240906180130_0977f668-c918-4a2c-b41c-acbd1138e9fa	goal is close in meaning to an OSWorld task	0.701	68a25bd4-59c7-4f4d-975e-da0c8509c848	0.117	deec51c9-3b1e-4b9e-993c-4776f20e8bb2
 20240908031757_d99566bc-eaa9-40a1-9412-0d6e529fe1e1	goal is close in meaning to an OSWorld task	0.831	7a5a7856-f1b6-42a4-ade9-1ca81ca0f263	0.156	2ad9387a-65d8-4e33-ad5b-7580065a27ca
+20240910023219_1cbdbd1e-8dc5-4ae8-b308-f8607117eb9f	turned out to be wrong in a finished session	0.550	a097acff-6266-4291-9fbd-137af7ecd439	0.134	aa3a8974-2e85-438b-b29e-a64df44deb4b
 20240910035504_f4ae0f7b-2fb4-452f-a3e4-fee214f372c4	points pile up on one edge of the screen	0.489	a53f80cd-4a90-4490-8310-097b011433f6	0.121	72f83cdc-bf76-4531-9a1b-eb893a13f8aa
 20240911015746_a5b93b25-1c44-4c31-a434-5101c5678659	window of the recorder on the last screen	0.377	ec4e3f68-9ea4-4c18-a5c9-69f89d1178b3	0.082	a53f80cd-4a90-4490-8310-097b011433f6
+20240918114528_46ebad32-ab6d-4860-8052-e8d64101cb8b	turned out to be wrong in a finished session	0.544	22a4636f-8179-4357-8e87-d1743ece1f81	0.094	1273e544-688f-496b-8d89-3e0f40aa0606
 20240918121811_0a943b48-6e90-42c6-b041-d403de4db447	window of the recorder on the last screen	0.432	386dbd0e-0241-4a0a-b6a2-6704fba26b1c	0.066	e4ef0baf-4b52-4590-a47e-d4d464cca2d7
 20240919115948_fb5ec9fc-1ed9-4978-acdd-cfd176ebc92d	window of the recorder on the last screen	0.670	f9be0997-4b7c-45c5-b05c-4612b44a6118	0.173	f9be0997-4b7c-45c5-b05c-4612b44a6118
 20240919120228_3a8f8ca9-3e7a-4596-9730-80c90dc6d71d	goal is close in meaning to an OSWorld task	0.738	f9be0997-4b7c-45c5-b05c-4612b44a6118	0.140	f9be0997-4b7c-45c5-b05c-4612b44a6118
@@ -153,6 +155,7 @@ id	reason	meaning score	closest OSWorld task	word score	closest OSWorld task
 20240920175415_7ba73a93-d795-457b-9bd8-e678d64e89a6	goal is close in meaning to an OSWorld task	0.747	030eeff7-b492-4218-b312-701ec99ee0cc	0.152	99146c54-4f37-4ab8-9327-5f3291665e1e
 20240920204133_f2410b6c-1cb8-4f42-9982-053282f3389e	goal is close in meaning to an OSWorld task	0.778	3aaa4e37-dc91-482e-99af-132a612d40f3	0.122	c867c42d-a52d-4a24-8ae3-f75d256b5618
 20240920213354_e799a857-e1ec-4329-b487-519648487a95	window of the recorder on the last screen	0.442	7ff48d5b-2df2-49da-b500-a5150ffc7f18	0.065	3f28fe4f-5d9d-4994-a456-efd78cfae1a3
+20240920222055_943311dc-1f31-4574-bc4e-28361f06aada	turned out to be wrong in a finished session	0.394	59f21cfb-0120-4326-b255-a5b827b38967	0.075	f3b19d1e-2d48-44e9-b4e1-defcae1a0197
 20240920224424_f6c203ee-9c20-4b0f-b2c8-dd122dc2ea6f	window of the recorder on the last screen	0.454	f23acfd2-c485-4b7c-a1e7-d4303ddfe864	0.095	9cf05d24-6bd9-4dae-8967-f67d88f5d38a
 20240920225005_e25883db-29ba-497c-abbb-9f1e824cab15	window of the recorder on the last screen	0.575	bba3381f-b5eb-4439-bd9e-80c22218d5a7	0.128	4e9f0faf-2ecc-4ae8-a804-28c9a75d1ddc
 20240921130624_6a2d8580-43dd-484c-acd4-2ed6f7408599	judged in a sample, kept for later checks	0.430	535364ea-05bd-46ea-9937-9f55c68507e8	0.116	4ed5abd0-8b5d-47bd-839f-cacfa15ca37a
@@ -244,6 +247,7 @@ id	reason	meaning score	closest OSWorld task	word score	closest OSWorld task
 20240929230850_8c7b7e84-d47b-48ff-bc23-d95762f197dc	window of the recorder on the last screen	0.587	4f07fbe9-70de-4927-a4d5-bb28bc12c52c	0.082	b070486d-e161-459b-aa2b-ef442d973b92
 20240930105442_6423892d-8acf-447c-9603-965165e4ef36	window of the recorder on the last screen	0.464	9ec204e4-f0a3-42f8-8458-b772a6797cab	0.061	e528b65e-1107-4b8c-8988-490e4fece599
 20240930142739_cb23eb65-9d50-4b8d-bc30-3ce939916484	goal is close in meaning to an OSWorld task	0.731	0a2e43bf-b26c-4631-a966-af9dfa12c9e5	0.125	0a2e43bf-b26c-4631-a966-af9dfa12c9e5
+20240930143140_63c7fe70-a03b-4232-bea8-f22a561ccbfd	turned out to be wrong in a finished session	0.330	4e9f0faf-2ecc-4ae8-a804-28c9a75d1ddc	0.065	1d17d234-e39d-4ed7-b46f-4417922a4e7c
 20240930154643_68a71aae-6337-4a70-a6b9-cbab53be321f	judged in a sample, kept for later checks	0.568	2fe4b718-3bd7-46ec-bdce-b184f5653624	0.052	a10b69e1-6034-4a2b-93e1-571d45194f75
 20240930161324_e475ac2d-519c-427f-b935-73b1dcd30293	goal is close in meaning to an OSWorld task	0.710	ecb0df7a-4e8d-4a03-b162-053391d3afaf	0.213	ecb0df7a-4e8d-4a03-b162-053391d3afaf
 20240930163950_63ce44ef-8ea7-4b10-9ea6-dd00ab7a8d39	window of the recorder on the last screen	0.512	bb8ccc78-479f-4a2f-a71e-d565e439436b	0.129	a434992a-89df-4577-925c-0c58b747f0f4
@@ -253,6 +257,7 @@ id	reason	meaning score	closest OSWorld task	word score	closest OSWorld task
 20240930195213_54199dcc-09a4-47b2-86d3-b16cd87c4872	window of the recorder on the last screen	0.378	3ef2b351-8a84-4ff2-8724-d86eae9b842e	0.106	59f21cfb-0120-4326-b255-a5b827b38967
 20240930195920_15d5f1dd-5561-49a2-b8c9-b36224d539f8	goal is close in meaning to an OSWorld task	0.750	f9584479-3d0d-4c79-affa-9ad7afdd8850	0.135	f9584479-3d0d-4c79-affa-9ad7afdd8850
 20240930201434_4305bf5c-b9fa-49e1-b863-956f72fb5079	judged in a sample, kept for later checks	0.556	dd60633f-2c72-42ba-8547-6f2c8cb0fdb0	0.063	e1e75309-3ddb-4d09-92ec-de869c928143
+20240930201532_c6f301f1-6140-40d6-a5ce-77516b9a39d0	turned out to be wrong in a finished session	0.524	99146c54-4f37-4ab8-9327-5f3291665e1e	0.089	99146c54-4f37-4ab8-9327-5f3291665e1e
 20240930201943_88aa53df-5847-4cd2-a66a-994f8429c7d1	goal is close in meaning to an OSWorld task	0.724	df67aebb-fb3a-44fd-b75b-51b6012df509	0.086	5bc63fb9-276a-4439-a7c1-9dc76401737f
 20240930203952_37c066c1-1cf9-4284-9117-30a1962cdc38	window of the recorder on the last screen	0.539	08aced46-45a2-48d7-993b-ed3fb5b32302	0.091	73c99fb9-f828-43ce-b87a-01dc07faa224
 20240930211925_81c424aa-ac8c-4f83-930b-fe0227373a87	points pile up on one edge of the screen	0.600	acb0f96b-e27c-44d8-b55f-7cb76609dfcd	0.128	acb0f96b-e27c-44d8-b55f-7cb76609dfcd
@@ -266,9 +271,11 @@ id	reason	meaning score	closest OSWorld task	word score	closest OSWorld task
 20240930230257_14bdee13-e78a-4d50-9b60-dc3634e28cd6	points pile up on one edge of the screen	0.386	5990457f-2adb-467b-a4af-5c857c92d762	0.063	f23acfd2-c485-4b7c-a1e7-d4303ddfe864
 20240930232735_e57d6723-7662-4b68-a150-6d714f60ec56	goal is close in meaning to an OSWorld task	0.741	3a7c8185-25c1-4941-bd7b-96e823c9f21f	0.120	3a7c8185-25c1-4941-bd7b-96e823c9f21f
 20240930232925_6c26e7a9-4fcc-4a09-8139-a94133da67db	goal shares rare words with an OSWorld task	0.611	30e3e107-1cfb-46ee-a755-2cd080d7ba6a	0.205	a434992a-89df-4577-925c-0c58b747f0f4
+20240930233409_3926f35f-ee54-4475-b621-89df02ff00b0	turned out to be wrong in a finished session	0.517	8ba5ae7a-5ae5-4eab-9fcc-5dd4fe3abf89	0.057	a82b78bb-7fde-4cb3-94a4-035baf10bcf0
 20240930233633_37df7fdd-e485-40fe-85a9-050f40e5e180	goal shares rare words with an OSWorld task	0.488	bb5e4c0d-f964-439c-97b6-bdb9747de3f4	0.212	e1fc0df3-c8b9-4ee7-864c-d0b590d3aa56
 20240930234518_c2e64658-f00e-411d-9acb-b12bd70f4df6	points pile up on one edge of the screen	0.504	7ff48d5b-2df2-49da-b500-a5150ffc7f18	0.066	fc6d8143-9452-4171-9459-7f515143419a
 20240930235926_7c76bace-ef4a-488c-a694-069fc525ce7e	points pile up on one edge of the screen	0.463	f4aec372-4fb0-4df5-a52b-79e0e2a5d6ce	0.074	3a7c8185-25c1-4941-bd7b-96e823c9f21f
+20241001011529_6c72092d-63b4-47f4-995c-487901f28586	turned out to be wrong in a finished session	0.532	59f21cfb-0120-4326-b255-a5b827b38967	0.054	59f21cfb-0120-4326-b255-a5b827b38967
 20241001021651_9c4de6c1-6fac-4691-8d78-e4e73caa377a	goal is close in meaning to an OSWorld task	0.710	09a37c51-e625-49f4-a514-20a773797a8a	0.125	b070486d-e161-459b-aa2b-ef442d973b92
 20241001044724_556f1ff1-c921-4d01-ae29-eed6e0fb2487	goal is close in meaning to an OSWorld task	0.747	b6781586-6346-41cd-935a-a6b1487918fc	0.130	b6781586-6346-41cd-935a-a6b1487918fc
 20241001050400_bf032b2c-e4fa-41da-ab21-f99140e914ed	window of the recorder on the last screen	0.517	2cd43775-7085-45d8-89fa-9e35c0a915cf	0.082	5ac2891a-eacd-4954-b339-98abba077adb
@@ -280,6 +287,7 @@ id	reason	meaning score	closest OSWorld task	word score	closest OSWorld task
 20241001181039_26a1e3dc-e850-4149-943b-b85e5a241f2f	goal is close in meaning to an OSWorld task	0.806	a74b607e-6bb5-4ea8-8a7c-5d97c7bbcd2a	0.188	e1fc0df3-c8b9-4ee7-864c-d0b590d3aa56
 20241002000756_a9690e6c-33f0-4088-97d3-2956f04358e9	turned out to be wrong in a finished session	0.513	5203d847-2572-4150-912a-03f062254390	0.084	a0b9dc9c-fc07-4a88-8c5d-5e3ecad91bcb
 20241002001234_dff1b0f2-0264-46bb-a303-706cae5edffd	judged in a sample, kept for later checks	0.541	12382c62-0cd1-4bf2-bdc8-1d20bf9b2371	0.071	734d6579-c07d-47a8-9ae2-13339795476b
+20241002001859_ace896cb-50d2-40ef-91b4-9424aed3fbb4	turned out to be wrong in a finished session	0.469	5ced85fc-fa1a-4217-95fd-0fb530545ce2	0.089	9f935cce-0a9f-435f-8007-817732bfc0a5
 20241002005421_b748d081-744e-4f9f-a1c1-ad09ceeed432	turned out to be wrong in a finished session	0.523	3a93cae4-ad3e-403e-8c12-65303b271818	0.101	26a8440e-c166-4c50-aef4-bfb77314b46b
 20241002160440_7ac66af2-6089-47cc-bbc0-c3028ff7b5f6	window of the recorder on the last screen	0.395	73c99fb9-f828-43ce-b87a-01dc07faa224	0.060	26a8440e-c166-4c50-aef4-bfb77314b46b
 20241002163527_573119e8-7191-4102-b654-f11fef8e1aa5	goal is close in meaning to an OSWorld task	0.709	efcf0d81-0835-4880-b2fd-d866e8bc2294	0.112	70bca0cc-c117-427e-b0be-4df7299ebeb6
@@ -306,12 +314,14 @@ id	reason	meaning score	closest OSWorld task	word score	closest OSWorld task
 20241005165355_26403764-356a-4830-a32d-c101a897c43b	window of the recorder on the last screen	0.469	f918266a-b3e0-4914-865d-4faa564f1aef	0.160	e2b5e914-ffe1-44d2-8e92-58f8c5d92bb2
 20241005195608_086a1513-3a31-453c-8303-c5cb9d47c0b9	goal is close in meaning to an OSWorld task	0.768	eb303e01-261e-4972-8c07-c9b4e7a4922a	0.129	6d72aad6-187a-4392-a4c4-ed87269c51cf
 20241005204819_edd13215-3118-4031-97b7-0fc23e925fd9	goal is close in meaning to an OSWorld task	0.730	4bcb1253-a636-4df4-8cb0-a35c04dfef31	0.172	22a4636f-8179-4357-8e87-d1743ece1f81
+20241005224223_c72f4314-58c3-49e6-9833-86b2e512dcb8	turned out to be wrong in a finished session	0.511	510f64c8-9bcc-4be1-8d30-638705850618	0.148	510f64c8-9bcc-4be1-8d30-638705850618
 20241005232549_2ca3859d-419e-4679-938c-6cd0b43e555b	points pile up on one edge of the screen	0.553	5812b315-e7bd-4265-b51f-863c02174c28	0.051	5812b315-e7bd-4265-b51f-863c02174c28
 20241005234625_05e81418-b25b-47da-b104-6cddc569209b	window of the recorder on the last screen	0.597	f9be0997-4b7c-45c5-b05c-4612b44a6118	0.067	dd84e895-72fd-4023-a336-97689ded257c
 20241006010229_34812588-86f8-4259-8893-6a507de55efc	window of the recorder on the last screen	0.614	4bcb1253-a636-4df4-8cb0-a35c04dfef31	0.093	b52b40a5-ad70-4c53-b5b0-5650a8387052
 20241006015325_18eba36b-d518-4c9d-8ed0-e5cc2b61389f	judged in a sample, kept for later checks	0.662	22a4636f-8179-4357-8e87-d1743ece1f81	0.106	b8adbc24-cef2-4b15-99d5-ecbe7ff445eb
 20241006042558_78884d34-1342-4065-96fe-e60886869b1c	goal is close in meaning to an OSWorld task	0.709	a434992a-89df-4577-925c-0c58b747f0f4	0.303	a434992a-89df-4577-925c-0c58b747f0f4
 20241006053413_a52564f6-d070-4b1a-a4c8-f716e8a3b3a6	window of the recorder on the last screen	0.523	38f48d40-764e-4e77-a7cf-51dfce880291	0.071	778efd0a-153f-4842-9214-f05fc176b877
+20241006100820_2d637ed2-e607-4cfd-af71-304aeb030001	turned out to be wrong in a finished session	0.378	c7c1e4c3-9e92-4eba-a4b8-689953975ea4	0.044	f918266a-b3e0-4914-865d-4faa564f1aef
 20241006101051_8667ab3a-4366-4c98-a49d-f0e826aef91b	judged in a sample, kept for later checks	0.499	47543840-672a-467d-80df-8f7c3b9788c9	0.074	a10b69e1-6034-4a2b-93e1-571d45194f75
 20241006113553_d7884ef6-81ad-4866-bb98-314620eb13d7	points pile up on one edge of the screen	0.550	06ca5602-62ca-47f6-ad4f-da151cde54cc	0.065	734d6579-c07d-47a8-9ae2-13339795476b
 20241006121916_03ec1def-9bdc-4c98-82f3-403d12b698e3	turned out to be wrong in a finished session	0.441	dd60633f-2c72-42ba-8547-6f2c8cb0fdb0	0.096	dd60633f-2c72-42ba-8547-6f2c8cb0fdb0
@@ -319,7 +329,9 @@ id	reason	meaning score	closest OSWorld task	word score	closest OSWorld task
 20241006131656_98b10e97-4cce-4497-ab84-7007d9713523	judged in a sample, kept for later checks	0.678	36037439-2044-4b50-b9d1-875b5a332143	0.123	36037439-2044-4b50-b9d1-875b5a332143
 20241006134443_a7ff9c9b-0634-4530-84a3-bf23fb521f27	goal is close in meaning to an OSWorld task	0.747	dcbe20e8-647f-4f1d-8696-f1c5bbb570e3	0.151	2a729ded-3296-423d-aec4-7dd55ed5fbb3
 20241006143859_96296a5e-7ef4-4a47-b8ad-a3ec85698ca6	points are off by a factor	0.555	06ca5602-62ca-47f6-ad4f-da151cde54cc	0.103	b148e375-fe0b-4bec-90e7-38632b0d73c2
+20241006151512_419922c4-3855-4a52-a327-bf8141ec9fe8	turned out to be wrong in a finished session	0.451	fba2c100-79e8-42df-ae74-b592418d54f4	0.065	59f21cfb-0120-4326-b255-a5b827b38967
 20241006164620_40f6db58-2086-4fdc-98e8-0b3f97060912	goal is close in meaning to an OSWorld task	0.703	455d3c66-7dc6-4537-a39a-36d3e9119df7	0.080	455d3c66-7dc6-4537-a39a-36d3e9119df7
+20241006172421_89d445b3-ba2c-41d3-aa43-e5ea74e0c070	turned out to be wrong in a finished session	0.562	930fdb3b-11a8-46fe-9bac-577332e2640e	0.043	51f5801c-18b3-4f25-b0c3-02f85507a078
 20241006180739_6d1c931e-8bb3-4bef-994b-387e68ee458a	goal is close in meaning to an OSWorld task	0.734	0810415c-bde4-4443-9047-d5f70165a697	0.199	0810415c-bde4-4443-9047-d5f70165a697
 20241006192746_70cad32c-258a-4b81-bfdd-3786019ef060	judged in a sample, kept for later checks	0.457	4e9f0faf-2ecc-4ae8-a804-28c9a75d1ddc	0.063	21ab7b40-77c2-4ae6-8321-e00d3a086c73
 20241006195207_503e081d-4283-42b9-a570-064a2ea16fc6	goal shares rare words with an OSWorld task	0.569	a74b607e-6bb5-4ea8-8a7c-5d97c7bbcd2a	0.226	eabc805a-bfcf-4460-b250-ac92135819f6
@@ -338,6 +350,7 @@ id	reason	meaning score	closest OSWorld task	word score	closest OSWorld task
 20241006230555_4650b447-2f19-4203-a999-9dcf74b01b9a	window of the recorder on the last screen	0.513	9656a811-9b5b-4ddf-99c7-5117bcef0626	0.086	36037439-2044-4b50-b9d1-875b5a332143
 20241006231913_5068226e-873a-44c1-b1c9-767b32cbc6c7	window of the recorder on the last screen	0.485	73c99fb9-f828-43ce-b87a-01dc07faa224	0.060	f3977615-2b45-4ac5-8bba-80c17dbe2a37
 20241006233052_704dc607-e6d1-48ef-b468-1e5085bb2695	goal is close in meaning to an OSWorld task	0.727	a097acff-6266-4291-9fbd-137af7ecd439	0.130	f23acfd2-c485-4b7c-a1e7-d4303ddfe864
+20241006234107_854e0fd7-409d-42cd-9fd6-14f474035a18	turned out to be wrong in a finished session	0.555	2bd59342-0664-4ccb-ba87-79379096cc08	0.142	3a7c8185-25c1-4941-bd7b-96e823c9f21f
 20241006234859_dfdd9397-9d53-4d5a-bae7-7a77203e8371	window of the recorder on the last screen	0.445	982d12a5-beab-424f-8d38-d2a48429e511	0.058	4ed5abd0-8b5d-47bd-839f-cacfa15ca37a
 20241007001406_5a081afd-3e5b-47b5-9752-956779d7927e	points are off by a factor	0.591	cb130f0d-d36f-4302-9838-b3baf46139b6	0.093	7767eef2-56a3-4cea-8c9f-48c070c7d65b
 20241007034728_4cb8f24d-8a90-4b50-b16f-14a77994e24f	window of the recorder on the last screen	0.514	06fe7178-4491-4589-810f-2e2bc9502122	0.081	6054afcb-5bab-4702-90a0-b259b5d3217c
@@ -350,6 +363,7 @@ id	reason	meaning score	closest OSWorld task	word score	closest OSWorld task
 20241007135648_282245bc-5945-4f7c-9388-9a62e19067d7	window of the recorder on the last screen	0.410	36037439-2044-4b50-b9d1-875b5a332143	0.049	23393935-50c7-4a86-aeea-2b78fd089c5c
 20241007142821_57314987-192a-4239-ae25-1877cff35193	goal is close in meaning to an OSWorld task	0.729	39be0d19-634d-4475-8768-09c130f5425d	0.208	39be0d19-634d-4475-8768-09c130f5425d
 20241007152617_1746a27a-d23c-40dc-9c19-fa68ee877a37	goal is close in meaning to an OSWorld task	0.748	897e3b53-5d4d-444b-85cb-2cdc8a97d903	0.257	22a4636f-8179-4357-8e87-d1743ece1f81
+20241007155530_2a399553-3c61-4c6b-b5d0-a0ee7488ff92	turned out to be wrong in a finished session	0.531	70745df8-f2f5-42bd-8074-fbc10334fcc5	0.069	7f35355e-02a6-45b5-b140-f0be698bcf85
 20241007182926_bc682274-9568-49f2-acd9-05f56e92ed84	goal shares rare words with an OSWorld task	0.606	35253b65-1c19-4304-8aa4-6884b8218fc0	0.209	7767eef2-56a3-4cea-8c9f-48c070c7d65b
 20241007185221_b167d046-f7b1-47e9-b10d-94f7b640ee0c	window of the recorder on the last screen	0.563	acb0f96b-e27c-44d8-b55f-7cb76609dfcd	0.112	f7dfbef3-7697-431c-883a-db8583a4e4f9
 20241007190317_8ed16465-439b-4eff-bbc7-56cc9b2333ca	judged in a sample, kept for later checks	0.405	7a5a7856-f1b6-42a4-ade9-1ca81ca0f263	0.079	7f52cab9-535c-4835-ac8c-391ee64dc930
@@ -357,11 +371,13 @@ id	reason	meaning score	closest OSWorld task	word score	closest OSWorld task
 20241007192445_535d179c-02e0-4797-a6a3-8551cfbbebde	window of the recorder on the last screen	0.455	4de54231-e4b5-49e3-b2ba-61a0bec721c0	0.095	f178a4a9-d090-4b56-bc4c-4b72a61a035d
 20241007225642_48a7d6da-6e2f-42a4-adc9-1f889a8c1bb8	a reviewer's note names a fault	0.640	9656a811-9b5b-4ddf-99c7-5117bcef0626	0.090	99146c54-4f37-4ab8-9327-5f3291665e1e
 20241007232615_d8264860-699f-427f-ac50-f119762bccc9	goal is close in meaning to an OSWorld task	0.733	99146c54-4f37-4ab8-9327-5f3291665e1e	0.084	99146c54-4f37-4ab8-9327-5f3291665e1e
+20241007233154_d5db8b35-cb80-4cf9-a80b-bb4502025084	turned out to be wrong in a finished session	0.410	9f3bb592-209d-43bc-bb47-d77d9df56504	0.078	3720f614-37fd-4d04-8a6b-76f54f8c222d
 20241008000535_350bd15b-93e8-4e57-8681-380152d51d10	goal is close in meaning to an OSWorld task	0.749	99146c54-4f37-4ab8-9327-5f3291665e1e	0.065	a4d98375-215b-4a4d-aee9-3d4370fccc41
 20241008001137_5d51965f-83d4-445d-aa20-ee66e9359334	goal is close in meaning to an OSWorld task	0.800	57242fad-77ca-454f-b71b-f187181a9f23	0.442	57242fad-77ca-454f-b71b-f187181a9f23
 20241008052711_cd7f7910-c8f2-4a95-8023-3a6d771c522b	window of the recorder on the last screen	0.545	d68204bf-11c1-4b13-b48b-d303c73d4bf6	0.109	b148e375-fe0b-4bec-90e7-38632b0d73c2
 20241008053128_94d42bc1-0b97-4157-9709-3b7f1582294d	window of the recorder on the last screen	0.599	d68204bf-11c1-4b13-b48b-d303c73d4bf6	0.095	4bcb1253-a636-4df4-8cb0-a35c04dfef31
 20241008101154_9dea39db-a426-4fd5-8eed-98e4737fd23c	goal is close in meaning to an OSWorld task	0.720	4bcb1253-a636-4df4-8cb0-a35c04dfef31	0.118	4bcb1253-a636-4df4-8cb0-a35c04dfef31
+20241008114956_221e229d-9256-418b-a178-61b76fd1a069	turned out to be wrong in a finished session	0.548	af23762e-2bfd-4a1d-aada-20fa8de9ce07	0.059	10a730d5-d414-4b40-b479-684bed1ae522
 20241008121230_016c88c5-ca57-4a3b-b80a-a7f8fd0091fd	goal is close in meaning to an OSWorld task	0.701	897e3b53-5d4d-444b-85cb-2cdc8a97d903	0.118	22a4636f-8179-4357-8e87-d1743ece1f81
 20241008132941_6f66dd09-42f8-4664-a9da-22425e6dbdcf	goal is close in meaning to an OSWorld task	0.741	f7dfbef3-7697-431c-883a-db8583a4e4f9	0.201	22a4636f-8179-4357-8e87-d1743ece1f81
 20241008143239_87486891-ea73-44da-9435-090f6005e552	goal shares rare words with an OSWorld task	0.682	4bcb1253-a636-4df4-8cb0-a35c04dfef31	0.209	22a4636f-8179-4357-8e87-d1743ece1f81
@@ -370,9 +386,12 @@ id	reason	meaning score	closest OSWorld task	word score	closest OSWorld task
 20241008164110_ab50c254-d70d-47c9-bfa3-5dc2ab2c221d	window of the recorder on the last screen	0.621	480bcfea-d68f-4aaa-a0a9-2589ef319381	0.146	7767eef2-56a3-4cea-8c9f-48c070c7d65b
 20241008165929_e289ebb5-21a9-4b01-86a7-729d95adc230	a reviewer's note names a fault	0.593	47f7c0ce-a5fb-4100-a5e6-65cd0e7429e5	0.126	f3b19d1e-2d48-44e9-b4e1-defcae1a0197
 20241008170438_63a9a6f2-9818-479c-988f-ba52a197b9e3	goal is close in meaning to an OSWorld task	0.706	23393935-50c7-4a86-aeea-2b78fd089c5c	0.129	dbbf4b99-2253-4b10-9274-45f246af2466
+20241008173755_f36fa928-a080-4ecd-ae71-f192eca1bc94	turned out to be wrong in a finished session	0.454	7f52cab9-535c-4835-ac8c-391ee64dc930	0.096	b7895e80-f4d1-4648-bee0-4eb45a6f1fa8
 20241008174511_515ff8af-2367-4159-b2ba-bf2666a0eda5	judged in a sample, kept for later checks	0.458	c2751594-0cd5-4088-be1b-b5f2f9ec97c4	0.068	c7c1e4c3-9e92-4eba-a4b8-689953975ea4
 20241008182714_9bc116a8-84e0-4b66-99d5-fca861701d88	points pile up on one edge of the screen	0.432	46407397-a7d5-4c6b-92c6-dbe038b1457b	0.095	eb03d19a-b88d-4de4-8a64-ca0ac66f426b
 20241008190425_e48b480a-58cd-4e43-8bb9-de9d4d8d6de8	judged in a sample, kept for later checks	0.651	455d3c66-7dc6-4537-a39a-36d3e9119df7	0.135	fba2c100-79e8-42df-ae74-b592418d54f4
+20241008191208_291523b5-e27d-49ed-aa2f-b3d4a132be24	turned out to be wrong in a finished session	0.640	46407397-a7d5-4c6b-92c6-dbe038b1457b	0.090	fba2c100-79e8-42df-ae74-b592418d54f4
+20241008195004_bd34ae4d-87d1-4487-ade1-adcfd4dd7fd1	turned out to be wrong in a finished session	0.633	46407397-a7d5-4c6b-92c6-dbe038b1457b	0.147	b52b40a5-ad70-4c53-b5b0-5650a8387052
 20241008200654_bfd27fa0-4124-4892-8695-8cf2a7f5a8fe	points pile up on one edge of the screen	0.347	af2d657a-e6b3-4c6a-9f67-9e3ed015974c	0.061	5c1a6c3d-c1b3-47cb-9b01-8d1b7544ffa1
 20241008202305_1a323a17-f2d9-40aa-92ce-1c9c89344a2b	goal shares rare words with an OSWorld task	0.598	0e763496-b6bb-4508-a427-fad0b6c3e195	0.206	edb61b14-a854-4bf5-a075-c8075c11293a
 20241008204331_b14cf8a5-98ba-4aa3-b492-772c3a1397e0	goal is close in meaning to an OSWorld task	0.713	f7dfbef3-7697-431c-883a-db8583a4e4f9	0.131	f7dfbef3-7697-431c-883a-db8583a4e4f9
@@ -380,6 +399,7 @@ id	reason	meaning score	closest OSWorld task	word score	closest OSWorld task
 20241008210003_9a78aef4-09c3-42b4-add5-d41b7a477f2c	goal is close in meaning to an OSWorld task	0.737	a097acff-6266-4291-9fbd-137af7ecd439	0.109	841b50aa-df53-47bd-a73a-22d3a9f73160
 20241008213543_0d9b3869-05ac-4d32-a6d2-5ab38d25d8b8	goal is close in meaning to an OSWorld task	0.707	22a4636f-8179-4357-8e87-d1743ece1f81	0.161	22a4636f-8179-4357-8e87-d1743ece1f81
 20241008225323_83f30e79-f6b5-4452-b94d-6b83f14d68a1	points are off by a factor	0.344	47f7c0ce-a5fb-4100-a5e6-65cd0e7429e5	0.075	3f28fe4f-5d9d-4994-a456-efd78cfae1a3
+20241008230847_0fa0c30f-8c8b-481c-80b5-d13b40ce8902	turned out to be wrong in a finished session	0.364	da922383-bfa4-4cd3-bbad-6bebab3d7742	0.047	dfac9ee8-9bc4-4cdc-b465-4a4bfcd2f397
 20241008232223_58dcc98c-c4b3-47db-ae29-e2a2663c2897	window of the recorder on the last screen	0.633	c82632a4-56b6-4db4-9dd1-3820ee3388e4	0.104	15aece23-a215-4579-91b4-69eec72e18da
 20241009005149_beb62809-f0d2-4326-bb0d-7b9584f68dff	points pile up on one edge of the screen	0.498	bba3381f-b5eb-4439-bd9e-80c22218d5a7	0.058	efcf0d81-0835-4880-b2fd-d866e8bc2294
 20241009005518_f90d19ad-8c74-4396-ba7a-f375916ad483	points are off by a factor	0.637	0e47de2a-32e0-456c-a366-8c607ef7a9d2	0.081	1e8df695-bd1b-45b3-b557-e7d599cf7597
@@ -410,6 +430,7 @@ id	reason	meaning score	closest OSWorld task	word score	closest OSWorld task
 20241009233827_d2e44004-8f60-405e-801e-b091cc80568b	points pile up on one edge of the screen	0.535	3f49d2cc-f400-4e7d-90cc-9b18e401cc31	0.082	3f28fe4f-5d9d-4994-a456-efd78cfae1a3
 20241010002639_35f4d128-c6d9-4b9d-abef-981561d20e7a	window of the recorder on the last screen	0.515	971cbb5b-3cbf-4ff7-9e24-b5c84fcebfa6	0.095	57242fad-77ca-454f-b71b-f187181a9f23
 20241010011332_4cecc6b3-16c2-4937-9bee-2be5c320a8c6	goal shares rare words with an OSWorld task	0.633	2bd59342-0664-4ccb-ba87-79379096cc08	0.222	39be0d19-634d-4475-8768-09c130f5425d
+20241010012519_613ef4f4-f079-4055-8c24-76519ab2a1da	turned out to be wrong in a finished session	0.516	4e9f0faf-2ecc-4ae8-a804-28c9a75d1ddc	0.121	2bd59342-0664-4ccb-ba87-79379096cc08
 20241010013837_7fd1af36-b59f-4308-acde-94d19701c12e	window of the recorder on the last screen	0.599	7ae48c60-f143-4119-b659-15b8f485eb9a	0.076	a434992a-89df-4577-925c-0c58b747f0f4
 20241010020224_0ddad35a-b203-4bc7-af75-32553d47b54d	goal shares rare words with an OSWorld task	0.619	4c7e9a12-6b3d-4f81-a9e4-2d8c5b1f0e37	0.220	a434992a-89df-4577-925c-0c58b747f0f4
 20241010022726_d48cac9b-9be2-4ca5-9cce-c79e5f2b7d43	judged in a sample, kept for later checks	0.406	00fa164e-2612-4439-992e-157d019a8436	0.060	6ada715d-3aae-4a32-a6a7-429b2e43fb93
@@ -480,6 +501,7 @@ id	reason	meaning score	closest OSWorld task	word score	closest OSWorld task
 20241011032515_795f27a7-f1cc-4e04-9f06-7a0125681c6b	a reviewer's note names a fault	0.576	e1e75309-3ddb-4d09-92ec-de869c928143	0.077	58565672-7bfe-48ab-b828-db349231de6b
 20241011040004_af17e338-1540-4514-b307-c5bc4a9387a9	points pile up on one edge of the screen	0.501	6f4073b8-d8ea-4ade-8a18-c5d1d5d5aa9a	0.141	b4f95342-463e-4179-8c3f-193cd7241fb2
 20241011091308_11f3edcf-90e7-4e34-9158-cea387f74433	window of the recorder on the last screen	0.518	bc2b57f3-686d-4ec9-87ce-edf850b7e442	0.075	b52b40a5-ad70-4c53-b5b0-5650a8387052
+20241011092439_80c5f081-d08f-4e57-82c4-bc763f5fa2f7	turned out to be wrong in a finished session	0.674	9f3bb592-209d-43bc-bb47-d77d9df56504	0.087	b4f95342-463e-4179-8c3f-193cd7241fb2
 20241011110901_992dad7a-b06d-4b85-aed7-6c4806dbc32e	goal is close in meaning to an OSWorld task	0.707	06ca5602-62ca-47f6-ad4f-da151cde54cc	0.059	5990457f-2adb-467b-a4af-5c857c92d762
 20241011120455_1f8eed94-976a-4721-9b9f-c899d90edf3d	goal shares rare words with an OSWorld task	0.602	897e3b53-5d4d-444b-85cb-2cdc8a97d903	0.256	22a4636f-8179-4357-8e87-d1743ece1f81
 20241011121110_d2c09caf-a74f-4b28-ac1d-376a4b906ee7	points pile up on one edge of the screen	0.538	6766f2b8-8a72-417f-a9e5-56fcaa735837	0.061	2cd43775-7085-45d8-89fa-9e35c0a915cf
@@ -589,6 +611,7 @@ id	reason	meaning score	closest OSWorld task	word score	closest OSWorld task
 20241015054737_4955e6bb-c7e7-44bf-a992-62cc8129ef79	goal is close in meaning to an OSWorld task	0.703	8ea73f6f-9689-42ad-8c60-195bbf06a7ba	0.096	c82632a4-56b6-4db4-9dd1-3820ee3388e4
 20241015125834_10882167-46d3-46f2-ae46-1eb0ef9e46d0	goal is close in meaning to an OSWorld task	0.771	9cf05d24-6bd9-4dae-8967-f67d88f5d38a	0.351	9cf05d24-6bd9-4dae-8967-f67d88f5d38a
 20241015142418_536dbba0-4454-452e-a994-f385c378f011	window of the recorder on the last screen	0.440	0d8b7de3-e8de-4d86-b9fd-dd2dce58a217	0.073	0d8b7de3-e8de-4d86-b9fd-dd2dce58a217
+20241015152651_118e44af-0dc1-4bb3-8a55-f9676c142b8c	turned out to be wrong in a finished session	0.502	bc2b57f3-686d-4ec9-87ce-edf850b7e442	0.092	c2751594-0cd5-4088-be1b-b5f2f9ec97c4
 20241015161009_5fc28c23-4fdf-4f59-935b-63fb3266211d	points pile up on one edge of the screen	0.488	5203d847-2572-4150-912a-03f062254390	0.076	dbbf4b99-2253-4b10-9274-45f246af2466
 20241015163002_5d35ba2d-5e31-4be3-8e7b-9e86054deff3	window of the recorder on the last screen	0.372	bb8ccc78-479f-4a2f-a71e-d565e439436b	0.070	c2751594-0cd5-4088-be1b-b5f2f9ec97c4
 20241015163043_760e38d3-ee6c-40b3-b992-a1e9bb11fa5d	points are off by a factor	0.548	57242fad-77ca-454f-b71b-f187181a9f23	0.070	841b50aa-df53-47bd-a73a-22d3a9f73160
@@ -626,8 +649,10 @@ id	reason	meaning score	closest OSWorld task	word score	closest OSWorld task
 20241016093621_52088078-6ef8-42c6-8646-b05e10b657fb	turned out to be wrong in a finished session	0.437	35253b65-1c19-4304-8aa4-6884b8218fc0	0.074	dfac9ee8-9bc4-4cdc-b465-4a4bfcd2f397
 20241016121234_How to change your mouse cursor using Custom Cursor for Chrome	goal is close in meaning to an OSWorld task	0.760	a74b607e-6bb5-4ea8-8a7c-5d97c7bbcd2a	0.110	66399b0d-8fda-4618-95c4-bfc6191617e9
 20241016123500_3d8fa52f-99d9-4661-9971-e1534525aad8	goal is close in meaning to an OSWorld task	0.703	7a5a7856-f1b6-42a4-ade9-1ca81ca0f263	0.097	7a5a7856-f1b6-42a4-ade9-1ca81ca0f263
+20241016142055_65578cad-842d-4695-8fb9-b8caa7d82211	turned out to be wrong in a finished session	0.411	91190194-f406-4cd6-b3f9-c43fac942b22	0.084	4e9f0faf-2ecc-4ae8-a804-28c9a75d1ddc
 20241016161332_103dd291-dd1c-4e45-916e-91f0c4cac7ee	window of the recorder on the last screen	0.420	2c9fc0de-3ee7-45e1-a5df-c86206ad78b5	0.047	f918266a-b3e0-4914-865d-4faa564f1aef
 20241016170529_67e7894b-246a-4795-a89b-caa995342c49	points pile up on one edge of the screen	0.576	368d9ba4-203c-40c1-9fa3-da2f1430ce63	0.074	82bc8d6a-36eb-4d2d-8801-ef714fb1e55a
+20241016173633_a50697b8-d106-4ce4-8330-60a0623bee7a	turned out to be wrong in a finished session	0.527	44ee5668-ecd5-4366-a6ce-c1c9b8d4e938	0.106	dfac9ee8-9bc4-4cdc-b465-4a4bfcd2f397
 20241016190121_6c48df91-bc08-442c-84c0-4f6212bee8d3	turned out to be wrong in a finished session	0.397	0e47de2a-32e0-456c-a366-8c607ef7a9d2	0.079	48d05431-6cd5-4e76-82eb-12b60d823f7d
 20241016193024_cbb87648-b6ae-4ad2-8078-294ff4bcace9	window of the recorder on the last screen	0.575	6766f2b8-8a72-417f-a9e5-56fcaa735837	0.083	94d95f96-9699-4208-98ba-3c3119edf9c2
 20241016194739_89d1c1ab-43f2-4842-8223-02eb5d0f184c	judged in a sample, kept for later checks	0.483	70745df8-f2f5-42bd-8074-fbc10334fcc5	0.063	e2392362-125e-4f76-a2ee-524b183a3412
@@ -756,7 +781,9 @@ id	reason	meaning score	closest OSWorld task	word score	closest OSWorld task
 20241021223338_78d278e3-c83f-46d2-9ca8-a22581be543a	points are off by a factor	0.538	30e3e107-1cfb-46ee-a755-2cd080d7ba6a	0.070	21ab7b40-77c2-4ae6-8321-e00d3a086c73
 20241021230225_5cf38a27-1f21-480f-abad-2cfe4a51c1a7	window of the recorder on the last screen	0.614	f4aec372-4fb0-4df5-a52b-79e0e2a5d6ce	0.052	f4aec372-4fb0-4df5-a52b-79e0e2a5d6ce
 20241021231710_ff29d4a7-76e7-44fa-bc54-cf9e2f76a090	window of the recorder on the last screen	0.546	09a37c51-e625-49f4-a514-20a773797a8a	0.051	7ae48c60-f143-4119-b659-15b8f485eb9a
+20241021233439_5ce4d562-74b9-49d3-b4fb-771a8e577f2e	turned out to be wrong in a finished session	0.634	46407397-a7d5-4c6b-92c6-dbe038b1457b	0.097	dbbf4b99-2253-4b10-9274-45f246af2466
 20241021235534_6b436d8c-2428-444b-98f7-49907e213929	points are off by a factor	0.461	7f35355e-02a6-45b5-b140-f0be698bcf85	0.066	aa4b5023-aef6-4ed9-bdc9-705f59ab9ad6
+20241022000053_ac902909-152f-4aec-9b8c-50e4b9940314	turned out to be wrong in a finished session	0.512	2bd59342-0664-4ccb-ba87-79379096cc08	0.093	2bd59342-0664-4ccb-ba87-79379096cc08
 20241022000257_060954ef-1a76-4b2a-b3c7-5592cc5203cb	points are off by a factor	0.617	4f07fbe9-70de-4927-a4d5-bb28bc12c52c	0.069	7efeb4b1-3d19-4762-b163-63328d66303b
 20241022002455_a85bf5a6-41ad-41f9-bee7-4af1bd890b5e	goal is close in meaning to an OSWorld task	0.710	0a2e43bf-b26c-4631-a966-af9dfa12c9e5	0.104	12382c62-0cd1-4bf2-bdc8-1d20bf9b2371
 20241022014612_d226f823-1c2c-48dc-918b-1d117c4ba93d	window of the recorder on the last screen	0.601	06ca5602-62ca-47f6-ad4f-da151cde54cc	0.087	9ec204e4-f0a3-42f8-8458-b772a6797cab
@@ -796,6 +823,7 @@ id	reason	meaning score	closest OSWorld task	word score	closest OSWorld task
 20241024162606_f7103cbf-3f6e-43c4-8d6d-76763786637f	points pile up on one edge of the screen	0.478	3f28fe4f-5d9d-4994-a456-efd78cfae1a3	0.098	535364ea-05bd-46ea-9937-9f55c68507e8
 20241024165552_3003f08a-32a5-49d1-97f0-609c72e8f29e	judged in a sample, kept for later checks	0.521	971cbb5b-3cbf-4ff7-9e24-b5c84fcebfa6	0.124	57242fad-77ca-454f-b71b-f187181a9f23
 20241024175617_81615d53-f51f-4b00-9180-674f500ec0c9	judged in a sample, kept for later checks	0.520	a669ef01-ded5-4099-9ea9-25e99b569840	0.079	88fe4b2d-3040-4c70-9a70-546a47764b48
+20241024184243_49f439e2-1cb9-4d57-994d-8ad70fb4d4ff	turned out to be wrong in a finished session	0.648	0a0faba3-5580-44df-965d-f562a99b291c	0.107	0810415c-bde4-4443-9047-d5f70165a697
 20241024190809_b8026ead-25e2-4285-a7d8-269098773a25	goal is close in meaning to an OSWorld task	0.745	971cbb5b-3cbf-4ff7-9e24-b5c84fcebfa6	0.155	971cbb5b-3cbf-4ff7-9e24-b5c84fcebfa6
 20241024201130_b7daa445-64e3-42cd-a465-c4f6e5ff974d	goal shares rare words with an OSWorld task	0.679	0512bb38-d531-4acf-9e7e-0add90816068	0.246	eabc805a-bfcf-4460-b250-ac92135819f6
 20241024215128_722f5ac9-f2ef-457b-95d9-8a167fb76149	points are off by a factor	0.415	3720f614-37fd-4d04-8a6b-76f54f8c222d	0.068	3720f614-37fd-4d04-8a6b-76f54f8c222d
@@ -823,6 +851,8 @@ id	reason	meaning score	closest OSWorld task	word score	closest OSWorld task
 20241025153928_0b8cdfab-3ace-4b82-9b20-9bcc5a207a3f	window of the recorder on the last screen	0.536	b7895e80-f4d1-4648-bee0-4eb45a6f1fa8	0.083	fbb548ca-c2a6-4601-9204-e39a2efc507b
 20241025154112_402893fd-c1da-4acb-b837-27766eebb268	window of the recorder on the last screen	0.544	36037439-2044-4b50-b9d1-875b5a332143	0.104	36037439-2044-4b50-b9d1-875b5a332143
 20241025163342_758b364a-22eb-4e76-94ad-b420d2e4709a	window of the recorder on the last screen	0.541	971cbb5b-3cbf-4ff7-9e24-b5c84fcebfa6	0.118	ea98c5d7-3cf9-4f9b-8ad3-366b58e0fcae
+20241025163418_bf05327c-b609-4fc4-ac72-9e12a2ec34d3	turned out to be wrong in a finished session	0.598	e1e75309-3ddb-4d09-92ec-de869c928143	0.092	a434992a-89df-4577-925c-0c58b747f0f4
+20241025163553_69460fb2-f6a6-4696-a6a5-5a63544e3c04	turned out to be wrong in a finished session	0.593	bb83cab4-e5c7-42c7-a67b-e46068032b86	0.074	986fc832-6af2-417c-8845-9272b3a1528b
 20241025164329_bd68e2a8-773b-410e-b6c7-9e1350cffa93	turned out to be wrong in a finished session	0.404	971cbb5b-3cbf-4ff7-9e24-b5c84fcebfa6	0.067	873cafdd-a581-47f6-8b33-b9696ddb7b05
 20241025164754_48713b7c-e918-43ee-9a6c-997247cccd46	window of the recorder on the last screen	0.556	e2dd0213-26db-4349-abe5-d5667bfd725c	0.142	ac1b39ff-ee4d-4483-abce-c117e98942f0
 20241025165235_8428054b-cbca-4219-b038-47d1e9ab0654	window of the recorder on the last screen	0.474	5812b315-e7bd-4265-b51f-863c02174c28	0.070	0d8b7de3-e8de-4d86-b9fd-dd2dce58a217
@@ -861,9 +891,11 @@ id	reason	meaning score	closest OSWorld task	word score	closest OSWorld task
 20241028145057_fd5f51ea-99ca-476b-b99d-a3ebbbbbdc20	judged in a sample, kept for later checks	0.514	276cc624-87ea-4f08-ab93-f770e3790175	0.092	66399b0d-8fda-4618-95c4-bfc6191617e9
 20241028151522_0715106e-0434-48f7-9833-0317d02561a7	goal is close in meaning to an OSWorld task	0.731	9f3bb592-209d-43bc-bb47-d77d9df56504	0.128	cb130f0d-d36f-4302-9838-b3baf46139b6
 20241028154036_d2b04594-89d6-460c-a99a-fa5df6110cf0	window of the recorder on the last screen	0.413	e2b5e914-ffe1-44d2-8e92-58f8c5d92bb2	0.069	510f64c8-9bcc-4be1-8d30-638705850618
+20241028161720_3352c905-54bd-437d-8777-ee2ab34c0e44	turned out to be wrong in a finished session	0.519	971cbb5b-3cbf-4ff7-9e24-b5c84fcebfa6	0.162	57242fad-77ca-454f-b71b-f187181a9f23
 20241028181635_5cb394d3-9cc3-405d-bdb6-60d2258776d4	goal is close in meaning to an OSWorld task	0.701	77b8ab4d-994f-43ac-8930-8ca087d7c4b4	0.129	897e3b53-5d4d-444b-85cb-2cdc8a97d903
 20241028190438_238acfae-007c-4b3b-9ad6-7fee5fefdcd3	goal is close in meaning to an OSWorld task	0.717	30e3e107-1cfb-46ee-a755-2cd080d7ba6a	0.171	1954cced-e748-45c4-9c26-9855b97fbc5e
 20241028200508_1db1edad-0e50-45fb-b6aa-49a3b6a17cb1	goal is close in meaning to an OSWorld task	0.847	0e47de2a-32e0-456c-a366-8c607ef7a9d2	0.134	b2f00803-24f3-488e-a6c9-530d00332028
+20241028230633_62e99b07-bd5f-493f-8a55-2a2428c09c2d	turned out to be wrong in a finished session	0.602	e1e75309-3ddb-4d09-92ec-de869c928143	0.094	f23acfd2-c485-4b7c-a1e7-d4303ddfe864
 20241029073000_0a7c4325-960e-406d-992e-c56325027dba	window of the recorder on the last screen	0.454	030eeff7-b492-4218-b312-701ec99ee0cc	0.037	82279c77-8fc6-46f6-9622-3ba96f61b477
 20241029130620_c0c906d8-bd7b-42cb-87b9-de773624baf3	window of the recorder on the last screen	0.535	48c46dc7-fe04-4505-ade7-723cba1aa6f6	0.067	57242fad-77ca-454f-b71b-f187181a9f23
 20241029145149_740bd086-a116-453e-8692-bb3951aea952	window of the recorder on the last screen	0.544	bba3381f-b5eb-4439-bd9e-80c22218d5a7	0.114	4e9f0faf-2ecc-4ae8-a804-28c9a75d1ddc
@@ -928,6 +960,7 @@ id	reason	meaning score	closest OSWorld task	word score	closest OSWorld task
 20241101173310_d23baf07-60ca-4620-afe0-87cba17b2579	points are off by a factor	0.566	30e3e107-1cfb-46ee-a755-2cd080d7ba6a	0.070	1d17d234-e39d-4ed7-b46f-4417922a4e7c
 20241101173800_7d806523-da51-4c1a-b719-47596fc477d1	points pile up on one edge of the screen	0.485	21ab7b40-77c2-4ae6-8321-e00d3a086c73	0.062	47f7c0ce-a5fb-4100-a5e6-65cd0e7429e5
 20241101175940_e2fcca31-fa2a-4fb6-8c37-eae618a64d60	points are off by a factor	0.544	21ab7b40-77c2-4ae6-8321-e00d3a086c73	0.139	21df9241-f8d7-4509-b7f1-37e501a823f7
+20241101181054_9330a96b-02ee-4a75-a9d3-553f4fe47945	turned out to be wrong in a finished session	0.416	73c99fb9-f828-43ce-b87a-01dc07faa224	0.103	58d3eeeb-e9d0-499f-962e-fd0db2a744d8
 20241101182702_a2a0e83b-bae2-452d-b8ed-2594de7ede37	points are off by a factor	0.602	1d17d234-e39d-4ed7-b46f-4417922a4e7c	0.067	01b269ae-2111-4a07-81fd-3fcd711993b0
 20241101184630_12ae7a31-2332-4e23-ad48-25a92a532034	points pile up on one edge of the screen	0.486	b8adbc24-cef2-4b15-99d5-ecbe7ff445eb	0.114	121ba48f-9e17-48ce-9bc6-a4fb17a7ebba
 20241101202453_ccfd7bc0-feb5-4c9d-906b-12d35f6953e5	window of the recorder on the last screen	0.385	cabb3bae-cccb-41bd-9f5d-0f3a9fecd825	0.084	a434992a-89df-4577-925c-0c58b747f0f4
@@ -1080,6 +1113,7 @@ id	reason	meaning score	closest OSWorld task	word score	closest OSWorld task
 20241105012115_9ff65b0d-d656-4c43-a342-0340298450ca	goal is close in meaning to an OSWorld task	0.723	3a7c8185-25c1-4941-bd7b-96e823c9f21f	0.270	3a7c8185-25c1-4941-bd7b-96e823c9f21f
 20241105030657_925b47f1-1e3e-4800-8c64-a1dc583ba3b0	turned out to be wrong in a finished session	0.549	05dd4c1d-c489-4c85-8389-a7836c4f0567	0.062	7a4e4bc8-922c-4c84-865c-25ba34136be1
 20241105055403_c273237c-e8a6-411a-8a40-08c03a42bac9	turned out to be wrong in a finished session	0.342	2ad9387a-65d8-4e33-ad5b-7580065a27ca	0.074	bb8ccc78-479f-4a2f-a71e-d565e439436b
+20241105115613_8d3ee2fd-ba0f-4cd4-804d-583998f632f4	turned out to be wrong in a finished session	0.614	5c1a6c3d-c1b3-47cb-9b01-8d1b7544ffa1	0.129	a53f80cd-4a90-4490-8310-097b011433f6
 20241105122119_ad0af98e-6c76-4c59-961b-a9b917fb1b03	points pile up on one edge of the screen	0.488	cabb3bae-cccb-41bd-9f5d-0f3a9fecd825	0.076	7b6c7e24-c58a-49fc-a5bb-d57b80e5b4c3
 20241105141721_7d2f8e10-8e99-44cc-b0b0-026a4408375e	window of the recorder on the last screen	0.537	06ca5602-62ca-47f6-ad4f-da151cde54cc	0.115	c82632a4-56b6-4db4-9dd1-3820ee3388e4
 20241105152101_89d22915-86e6-437b-a2cd-09d1b1ffe3d0	window of the recorder on the last screen	0.556	873cafdd-a581-47f6-8b33-b9696ddb7b05	0.063	a74b607e-6bb5-4ea8-8a7c-5d97c7bbcd2a
@@ -1127,7 +1161,9 @@ id	reason	meaning score	closest OSWorld task	word score	closest OSWorld task
 20241111170203_c29f2e2f-1539-4df9-90eb-9e9886698793	window of the recorder on the last screen	0.521	df67aebb-fb3a-44fd-b75b-51b6012df509	0.062	9bc3cc16-074a-45ac-9bdc-b2a362e1daf3
 20241111170436_aece1130-85a9-41c6-b4fe-111f4d0108f2	goal is close in meaning to an OSWorld task	0.742	5203d847-2572-4150-912a-03f062254390	0.085	a10b69e1-6034-4a2b-93e1-571d45194f75
 20241111170745_f803033e-c8e5-4d64-ae84-5179199070c0	window of the recorder on the last screen	0.448	ecb0df7a-4e8d-4a03-b162-053391d3afaf	0.040	2fe4b718-3bd7-46ec-bdce-b184f5653624
+20241111172042_38adbcfd-7916-4abe-920a-970935556438	turned out to be wrong in a finished session	0.458	82e3c869-49f6-4305-a7ce-f3e64a0618e7	0.103	030eeff7-b492-4218-b312-701ec99ee0cc
 20241111172956_9e4e5865-a8fe-4b0f-9691-b0f2f5ed9f17	window of the recorder on the last screen	0.534	0cecd4f3-74de-457b-ba94-29ad6b5dafb6	0.128	1954cced-e748-45c4-9c26-9855b97fbc5e
+20241111180609_5da87985-8c91-4dac-a43b-a0fd64347567	turned out to be wrong in a finished session	0.452	37608790-6147-45d0-9f20-1137bb35703d	0.091	06ca5602-62ca-47f6-ad4f-da151cde54cc
 20241111181805_e5894123-c27a-4e09-81cf-3517ee7cc851	goal is close in meaning to an OSWorld task	0.756	99146c54-4f37-4ab8-9327-5f3291665e1e	0.130	99146c54-4f37-4ab8-9327-5f3291665e1e
 20241111193252_4da912ed-3c61-4548-b1e9-a3276c165222	judged in a sample, kept for later checks	0.580	bf4e9888-f10f-47af-8dba-76413038b73c	0.113	f23acfd2-c485-4b7c-a1e7-d4303ddfe864
 20241111200452_4fbecdee-b66b-47c2-99ae-93ae59fb2fc6	goal is close in meaning to an OSWorld task	0.712	eb303e01-261e-4972-8c07-c9b4e7a4922a	0.126	6d72aad6-187a-4392-a4c4-ed87269c51cf
@@ -1182,6 +1218,7 @@ id	reason	meaning score	closest OSWorld task	word score	closest OSWorld task
 20241113190656_98a20f46-c944-49e0-8d4c-5a2a2206003d	a reviewer's note names a fault	0.545	971cbb5b-3cbf-4ff7-9e24-b5c84fcebfa6	0.052	873cafdd-a581-47f6-8b33-b9696ddb7b05
 20241113190946_f71a6b7e-838b-48a2-bdc4-49672cc8254d	a reviewer's note names a fault	0.431	bba3381f-b5eb-4439-bd9e-80c22218d5a7	0.081	e528b65e-1107-4b8c-8988-490e4fece599
 20241113191617_a877490f-96b3-4b5b-9415-b104249705d6	a reviewer's note names a fault	0.555	971cbb5b-3cbf-4ff7-9e24-b5c84fcebfa6	0.055	4ed5abd0-8b5d-47bd-839f-cacfa15ca37a
+20241113193816_4ee8015b-22a1-4125-8bec-68aed673a0e1	turned out to be wrong in a finished session	0.556	74d5859f-ed66-4d3e-aa0e-93d7a592ce41	0.079	7c4cc09e-7a92-40dd-8338-b2286535c4ed
 20241113194103_cf9d8d7c-9aa7-4701-8a51-0e50c2bf7c86	a reviewer's note names a fault	0.593	971cbb5b-3cbf-4ff7-9e24-b5c84fcebfa6	0.046	276cc624-87ea-4f08-ab93-f770e3790175
 20241113194426_c370fe45-0af5-4290-8a0d-d3da85aacd43	a reviewer's note names a fault	0.469	873cafdd-a581-47f6-8b33-b9696ddb7b05	0.064	74d5859f-ed66-4d3e-aa0e-93d7a592ce41
 20241113194703_8c41a611-1eb4-441b-a8be-ef48e23e9408	a reviewer's note names a fault	0.590	971cbb5b-3cbf-4ff7-9e24-b5c84fcebfa6	0.054	4ed5abd0-8b5d-47bd-839f-cacfa15ca37a
@@ -1189,14 +1226,17 @@ id	reason	meaning score	closest OSWorld task	word score	closest OSWorld task
 20241114093411_7ba179ac-67f1-436a-8a5c-fc1167e4c359	judged in a sample, kept for later checks	0.387	937087b6-f668-4ba6-9110-60682ee33441	0.072	7882ed6e-bece-4bf0-bada-c32dc1ddae72
 20241114103645_e354e410-597b-4c2f-8e9a-8a2b77dc2038	goal is close in meaning to an OSWorld task	0.764	94d95f96-9699-4208-98ba-3c3119edf9c2	0.097	3f28fe4f-5d9d-4994-a456-efd78cfae1a3
 20241114144507_61e53e27-8833-4762-8b42-9824148b69c9	window of the recorder on the last screen	0.540	0e47de2a-32e0-456c-a366-8c607ef7a9d2	0.104	f3b19d1e-2d48-44e9-b4e1-defcae1a0197
+20241114163747_52135a3b-7b97-485b-95fd-0ba9bfa18642	turned out to be wrong in a finished session	0.553	bb5e4c0d-f964-439c-97b6-bdb9747de3f4	0.056	0a211154-fda0-48d0-9274-eaac4ce5486d
 20241114165704_f9b57732-05ca-4e96-9ac5-adf4a6dfd777	turned out to be wrong in a finished session	0.673	f3b19d1e-2d48-44e9-b4e1-defcae1a0197	0.095	f3b19d1e-2d48-44e9-b4e1-defcae1a0197
 20241114170942_fe1427c0-35f1-46bd-a1d5-73f9fd6d0c7f	turned out to be wrong in a finished session	0.511	f3b19d1e-2d48-44e9-b4e1-defcae1a0197	0.094	ac1b39ff-ee4d-4483-abce-c117e98942f0
 20241114171106_e3e50c37-ef58-46ef-8cd9-39cd71e41301	a reviewer's note names a fault	0.492	bb5e4c0d-f964-439c-97b6-bdb9747de3f4	0.093	030eeff7-b492-4218-b312-701ec99ee0cc
 20241114171849_92119bc5-b5db-41ad-a5f3-615e6a7ab416	a reviewer's note names a fault	0.671	c1fa57f3-c3db-4596-8f09-020701085416	0.041	82bc8d6a-36eb-4d2d-8801-ef714fb1e55a
+20241114172354_0a8d0572-a03d-4e07-960a-9b12144ef1d9	turned out to be wrong in a finished session	0.623	c1fa57f3-c3db-4596-8f09-020701085416	0.101	7c4cc09e-7a92-40dd-8338-b2286535c4ed
 20241114172813_993dea75-5a19-4e25-a3d8-1b0e90331c20	a reviewer's note names a fault	0.694	f3b19d1e-2d48-44e9-b4e1-defcae1a0197	0.107	f3b19d1e-2d48-44e9-b4e1-defcae1a0197
 20241114173445_3ed1abc6-58e3-42c0-9b80-74ccbd0183b6	window of the recorder on the last screen	0.441	deec51c9-3b1e-4b9e-993c-4776f20e8bb2	0.044	58565672-7bfe-48ab-b828-db349231de6b
 20241114174257_1cba6dfc-f436-4fc7-8867-87a76c198cbb	a reviewer's note names a fault	0.450	f3b19d1e-2d48-44e9-b4e1-defcae1a0197	0.052	2c9fc0de-3ee7-45e1-a5df-c86206ad78b5
 20241114174408_260205d7-678f-43e9-ae52-8c81fd38af62	window of the recorder on the last screen	0.452	06ca5602-62ca-47f6-ad4f-da151cde54cc	0.062	8ba5ae7a-5ae5-4eab-9fcc-5dd4fe3abf89
+20241114174817_418ee32f-19e5-4734-b451-a8c5e6ee6558	turned out to be wrong in a finished session	0.516	f3b19d1e-2d48-44e9-b4e1-defcae1a0197	0.079	5203d847-2572-4150-912a-03f062254390
 20241114175221_39bdd2d5-bed9-40ff-a301-de598b1a3c8e	a reviewer's note names a fault	0.355	f79439ad-3ee8-4f99-a518-0eb60e5652b0	0.021	6f81754e-285d-4ce0-b59e-af7edb02d108
 20241114175651_9ab09556-c400-4c9a-a121-7393bf6dd479	a reviewer's note names a fault	0.426	6f81754e-285d-4ce0-b59e-af7edb02d108	0.020	6f81754e-285d-4ce0-b59e-af7edb02d108
 20241114181759_52d4358f-c1fa-4b3f-a199-8c7a2b18924d	goal shares rare words with an OSWorld task	0.469	a728a36e-8bf1-4bb6-9a03-ef039a5233f0	0.221	7a4e4bc8-922c-4c84-865c-25ba34136be1
@@ -1204,6 +1244,7 @@ id	reason	meaning score	closest OSWorld task	word score	closest OSWorld task
 20241114182509_bc546674-107b-4561-8ad4-24e8b81e8e16	a reviewer's note names a fault	0.548	a462a795-fdc7-4b23-b689-e8b6df786b78	0.074	15c3b339-88f7-4a86-ab16-e71c58dcb01e
 20241114182650_f6a23dcd-71c7-41e8-b8a8-25c86683b5d5	a reviewer's note names a fault	0.365	f4aec372-4fb0-4df5-a52b-79e0e2a5d6ce	0.103	0d8b7de3-e8de-4d86-b9fd-dd2dce58a217
 20241114183445_0ad481be-db67-4795-9326-40a32c0747e5	a reviewer's note names a fault	0.446	030eeff7-b492-4218-b312-701ec99ee0cc	0.083	030eeff7-b492-4218-b312-701ec99ee0cc
+20241114183654_a9cd2863-53ba-41e5-a543-f7cd625f2180	turned out to be wrong in a finished session	0.409	47543840-672a-467d-80df-8f7c3b9788c9	0.080	a10b69e1-6034-4a2b-93e1-571d45194f75
 20241114183844_cf8b2f98-2137-419e-b6e0-652ce2ecb712	a reviewer's note names a fault	0.380	6f81754e-285d-4ce0-b59e-af7edb02d108	0.023	6f81754e-285d-4ce0-b59e-af7edb02d108
 20241114184457_14380a34-e63b-488b-a026-aadfb8fdf126	a reviewer's note names a fault	0.388	f3b19d1e-2d48-44e9-b4e1-defcae1a0197	0.050	efcf0d81-0835-4880-b2fd-d866e8bc2294
 20241114185140_388dd2f9-1a0c-4e55-8137-b5d026be35eb	window of the recorder on the last screen	0.573	06ca5602-62ca-47f6-ad4f-da151cde54cc	0.107	06ca5602-62ca-47f6-ad4f-da151cde54cc
@@ -1216,11 +1257,14 @@ id	reason	meaning score	closest OSWorld task	word score	closest OSWorld task
 20241114232617_35fe377d-2962-49ec-b831-a69b9b7ea46b	turned out to be wrong in a finished session	0.447	ecb0df7a-4e8d-4a03-b162-053391d3afaf	0.134	8979838c-54a5-4454-a2b8-3d135a1a5c8f
 20241114235857_1ff54051-231a-416c-b6a2-efd2d82b4cb6	window of the recorder on the last screen	0.438	7882ed6e-bece-4bf0-bada-c32dc1ddae72	0.064	82bc8d6a-36eb-4d2d-8801-ef714fb1e55a
 20241115095022_f60fbd90-87ef-4b72-bab0-9c116bdc2a5d	a reviewer's note names a fault	0.373	fba2c100-79e8-42df-ae74-b592418d54f4	0.078	b337d106-053f-4d37-8da0-7f9c4043a66b
+20241115095454_9fac5d73-7dc2-4be4-884e-ebbfb6c42f1a	turned out to be wrong in a finished session	0.386	b7895e80-f4d1-4648-bee0-4eb45a6f1fa8	0.058	35253b65-1c19-4304-8aa4-6884b8218fc0
 20241115095510_eeb4c634-ea19-4d20-98cf-829719361e6c	window of the recorder on the last screen	0.399	cb130f0d-d36f-4302-9838-b3baf46139b6	0.070	227d2f97-562b-4ccb-ae47-a5ec9e142fbb
+20241115100134_5203dffc-164f-446c-b66e-97f8d5034878	turned out to be wrong in a finished session	0.556	f3b19d1e-2d48-44e9-b4e1-defcae1a0197	0.062	b7895e80-f4d1-4648-bee0-4eb45a6f1fa8
 20241115134026_9eb162ed-4fe6-440a-9f78-2dde26160337	judged in a sample, kept for later checks	0.429	0d8b7de3-e8de-4d86-b9fd-dd2dce58a217	0.048	21ab7b40-77c2-4ae6-8321-e00d3a086c73
 20241115140704_cee8f4b6-9914-4184-b92d-9af0cd5030a0	window of the recorder on the last screen	0.543	06ca5602-62ca-47f6-ad4f-da151cde54cc	0.052	04578141-1d42-4146-b9cf-6fab4ce5fd74
 20241115141244_7e410101-5b3a-4b04-b51d-8ab10c2077f2	window of the recorder on the last screen	0.559	06ca5602-62ca-47f6-ad4f-da151cde54cc	0.092	dbbf4b99-2253-4b10-9274-45f246af2466
 20241115153815_21decf09-4e82-40b1-be8e-e65b1de514b7	turned out to be wrong in a finished session	0.472	7f52cab9-535c-4835-ac8c-391ee64dc930	0.061	3a7c8185-25c1-4941-bd7b-96e823c9f21f
+20241115154057_dab5d940-6c09-48b6-b107-e291314c6835	turned out to be wrong in a finished session	0.515	06ca5602-62ca-47f6-ad4f-da151cde54cc	0.072	b070486d-e161-459b-aa2b-ef442d973b92
 20241115162701_9082a8af-554a-41cc-8153-40f1bb361472	window of the recorder on the last screen	0.418	b8adbc24-cef2-4b15-99d5-ecbe7ff445eb	0.094	4172ea6e-6b77-4edb-a9cc-c0014bd1603b
 20241115163254_c7460572-a3f4-4f83-8d71-9bafe13f8ac1	judged in a sample, kept for later checks	0.271	550ce7e7-747b-495f-b122-acdc4d0b8e54	0.043	bb8ccc78-479f-4a2f-a71e-d565e439436b
 20241115170452_8b7428e1-c576-4aa8-b472-abbd25aa44fc	turned out to be wrong in a finished session	0.407	5203d847-2572-4150-912a-03f062254390	0.072	3a7c8185-25c1-4941-bd7b-96e823c9f21f
@@ -1228,6 +1272,7 @@ id	reason	meaning score	closest OSWorld task	word score	closest OSWorld task
 20241115175804_4a4973a7-2c38-4031-9432-be0dac944f9e	a reviewer's note names a fault	0.517	a669ef01-ded5-4099-9ea9-25e99b569840	0.073	2888b4e6-5b47-4b57-8bf5-c73827890774
 20241115181222_aa604be1-49ed-4d68-a072-fa52d70a6ec2	turned out to be wrong in a finished session	0.428	59f21cfb-0120-4326-b255-a5b827b38967	0.056	7c4cc09e-7a92-40dd-8338-b2286535c4ed
 20241115181328_408d5267-deae-44e6-ae0c-59076b8ee182	a reviewer's note names a fault	0.477	bc2b57f3-686d-4ec9-87ce-edf850b7e442	0.097	57242fad-77ca-454f-b71b-f187181a9f23
+20241115181333_c707e20b-4037-431d-acf4-1014e4349ead	turned out to be wrong in a finished session	0.500	358aa0a7-6677-453f-ae35-e440f004c31e	0.063	3aaa4e37-dc91-482e-99af-132a612d40f3
 20241115182641_9d1dfd4c-e6ac-4832-a650-a9b5a5e80a6f	window of the recorder on the last screen	0.433	cabb3bae-cccb-41bd-9f5d-0f3a9fecd825	0.089	6a33f9b9-0a56-4844-9c3f-96ec3ffb3ba2
 20241115182819_e7867277-37a8-42ed-856e-51fe7bb5596e	window of the recorder on the last screen	0.527	7a5a7856-f1b6-42a4-ade9-1ca81ca0f263	0.081	48c46dc7-fe04-4505-ade7-723cba1aa6f6
 20241115183728_2c1d4ffc-6efd-4d52-817d-cd61103be368	a reviewer's note names a fault	0.504	73c99fb9-f828-43ce-b87a-01dc07faa224	0.089	36037439-2044-4b50-b9d1-875b5a332143
@@ -1257,8 +1302,10 @@ id	reason	meaning score	closest OSWorld task	word score	closest OSWorld task
 20241116110629_2cbff5ba-55c4-452b-8fc4-482ddb426dca	a reviewer's note names a fault	0.495	f3b19d1e-2d48-44e9-b4e1-defcae1a0197	0.039	f3b19d1e-2d48-44e9-b4e1-defcae1a0197
 20241116111118_0a135a85-d71d-4a0e-8079-8f2912cc0241	a reviewer's note names a fault	0.526	06ca5602-62ca-47f6-ad4f-da151cde54cc	0.091	12382c62-0cd1-4bf2-bdc8-1d20bf9b2371
 20241116112453_e59311e1-70c8-4fb4-b478-7b7eced63dbc	window of the recorder on the last screen	0.561	06ca5602-62ca-47f6-ad4f-da151cde54cc	0.083	39be0d19-634d-4475-8768-09c130f5425d
+20241116112658_31b346f7-046c-434c-a4c5-5d58a0697314	turned out to be wrong in a finished session	0.550	7ff48d5b-2df2-49da-b500-a5150ffc7f18	0.064	7a4e4bc8-922c-4c84-865c-25ba34136be1
 20241116113405_f008e5c1-bf03-456c-a605-68548ee9a100	window of the recorder on the last screen	0.540	06ca5602-62ca-47f6-ad4f-da151cde54cc	0.051	eabc805a-bfcf-4460-b250-ac92135819f6
 20241116113451_b7b13c0c-690f-4133-92fd-8f693da2f367	turned out to be wrong in a finished session	0.595	b7895e80-f4d1-4648-bee0-4eb45a6f1fa8	0.074	f79439ad-3ee8-4f99-a518-0eb60e5652b0
+20241116114541_b395bb71-9b84-4f87-91d6-a37c75992ae3	turned out to be wrong in a finished session	0.463	7f52cab9-535c-4835-ac8c-391ee64dc930	0.059	cabb3bae-cccb-41bd-9f5d-0f3a9fecd825
 20241116131730_f13b451a-4cc2-441d-9719-f1006acadebe	window of the recorder on the last screen	0.519	06ca5602-62ca-47f6-ad4f-da151cde54cc	0.056	eabc805a-bfcf-4460-b250-ac92135819f6
 20241116134624_fb8acd61-1da3-4443-9b4b-28830a18bbf0	a reviewer's note names a fault	0.506	06ca5602-62ca-47f6-ad4f-da151cde54cc	0.144	8979838c-54a5-4454-a2b8-3d135a1a5c8f
 20241116134855_d62cb693-1eb2-4994-95c4-f30cc53fd78e	turned out to be wrong in a finished session	0.452	b7895e80-f4d1-4648-bee0-4eb45a6f1fa8	0.090	0e47de2a-32e0-456c-a366-8c607ef7a9d2
@@ -1276,11 +1323,14 @@ id	reason	meaning score	closest OSWorld task	word score	closest OSWorld task
 20241116145040_ad354cee-7f1a-4354-9278-1423a7e0e2d1	a reviewer's note names a fault	0.374	cabb3bae-cccb-41bd-9f5d-0f3a9fecd825	0.105	b8adbc24-cef2-4b15-99d5-ecbe7ff445eb
 20241116145249_5b4bef3a-2360-497f-aa91-c08387d8cce4	a reviewer's note names a fault	0.480	99146c54-4f37-4ab8-9327-5f3291665e1e	0.096	9cf05d24-6bd9-4dae-8967-f67d88f5d38a
 20241116145614_843ba401-d382-4f65-91f8-dc5ef1d07534	a reviewer's note names a fault	0.565	bb5e4c0d-f964-439c-97b6-bdb9747de3f4	0.103	bb5e4c0d-f964-439c-97b6-bdb9747de3f4
+20241116152857_2a730aac-f12d-4bdf-b227-c3d9857b3df8	turned out to be wrong in a finished session	0.503	0d8b7de3-e8de-4d86-b9fd-dd2dce58a217	0.118	0d8b7de3-e8de-4d86-b9fd-dd2dce58a217
 20241116155921_16d425b5-af77-4001-862d-492c9dc89e32	goal is close in meaning to an OSWorld task	0.702	b7895e80-f4d1-4648-bee0-4eb45a6f1fa8	0.080	b7895e80-f4d1-4648-bee0-4eb45a6f1fa8
 20241116155923_99d23982-cfe8-45e8-b38e-2928f57497cc	goal shares rare words with an OSWorld task	0.646	a746add2-cab0-4740-ac36-c3769d9bfb46	0.227	a746add2-cab0-4740-ac36-c3769d9bfb46
+20241116162452_c05ca649-b08d-4613-9512-04d64daa39a0	turned out to be wrong in a finished session	0.592	a097acff-6266-4291-9fbd-137af7ecd439	0.074	47f7c0ce-a5fb-4100-a5e6-65cd0e7429e5
 20241116164057_f67a0e05-2a37-4214-bd70-4c1dafd7f7a4	turned out to be wrong in a finished session	0.501	c1fa57f3-c3db-4596-8f09-020701085416	0.078	f79439ad-3ee8-4f99-a518-0eb60e5652b0
 20241116172255_df379f70-e6c6-4142-9d0a-908d87289504	window of the recorder on the last screen	0.364	6f4073b8-d8ea-4ade-8a18-c5d1d5d5aa9a	0.066	35253b65-1c19-4304-8aa4-6884b8218fc0
 20241116173436_4f824249-9084-4b01-99b1-df5c81b84ef9	points are off by a factor	0.512	5ac2891a-eacd-4954-b339-98abba077adb	0.065	a01fbce3-2793-461f-ab86-43680ccbae25
+20241116180612_1feff29b-7f9d-44af-ba22-d14c18021abb	turned out to be wrong in a finished session	0.555	bb5e4c0d-f964-439c-97b6-bdb9747de3f4	0.110	6d72aad6-187a-4392-a4c4-ed87269c51cf
 20241116185324_0ee67748-a270-4fea-93b2-26517409a277	window of the recorder on the last screen	0.513	2e6f678f-472d-4c55-99cc-8e7c5c402a71	0.095	b2f00803-24f3-488e-a6c9-530d00332028
 20241116203630_8f3829da-4135-41cd-9ac4-622b54199d22	goal is close in meaning to an OSWorld task	0.712	94d95f96-9699-4208-98ba-3c3119edf9c2	0.097	94d95f96-9699-4208-98ba-3c3119edf9c2
 20241116232522_1e513448-c37a-4542-b017-f9e228cf3d29	points pile up on one edge of the screen	0.437	51719eea-10bc-4246-a428-ac7c433dd4b3	0.062	b7895e80-f4d1-4648-bee0-4eb45a6f1fa8
@@ -1295,6 +1345,7 @@ id	reason	meaning score	closest OSWorld task	word score	closest OSWorld task
 20241117210756_beee5216-49f9-4f9d-b7c6-39364176a2f6	goal is close in meaning to an OSWorld task	0.727	a74b607e-6bb5-4ea8-8a7c-5d97c7bbcd2a	0.159	6766f2b8-8a72-417f-a9e5-56fcaa735837
 20241117212412_231e3405-4fb3-4b1a-a809-7b561b095db2	goal is close in meaning to an OSWorld task	0.764	3720f614-37fd-4d04-8a6b-76f54f8c222d	0.082	6766f2b8-8a72-417f-a9e5-56fcaa735837
 20241117234359_90dd2235-4ba4-4c13-a469-87f327f9dfc0	turned out to be wrong in a finished session	0.484	cb130f0d-d36f-4302-9838-b3baf46139b6	0.054	e528b65e-1107-4b8c-8988-490e4fece599
+20241118002950_225980bc-58b6-4688-8156-2cfab6b565de	turned out to be wrong in a finished session	0.585	94d95f96-9699-4208-98ba-3c3119edf9c2	0.077	15aece23-a215-4579-91b4-69eec72e18da
 20241118105252_89e98079-71f5-4653-80c8-251c9786e600	goal shares rare words with an OSWorld task	0.563	7dbc52a6-11e0-4c9a-a2cb-1e36cfda80d8	0.220	7dbc52a6-11e0-4c9a-a2cb-1e36cfda80d8
 20241118113242_afdb3d92-5139-4e16-ad25-1459305eb06f	goal is close in meaning to an OSWorld task	0.715	7dbc52a6-11e0-4c9a-a2cb-1e36cfda80d8	0.209	7dbc52a6-11e0-4c9a-a2cb-1e36cfda80d8
 20241118114356_8d64227f-f760-43ed-beb0-073139b394c5	judged in a sample, kept for later checks	0.476	5203d847-2572-4150-912a-03f062254390	0.077	47f7c0ce-a5fb-4100-a5e6-65cd0e7429e5
@@ -1302,11 +1353,13 @@ id	reason	meaning score	closest OSWorld task	word score	closest OSWorld task
 20241118153413_e724aec2-40e2-480c-a6fb-1e275e15b277	window of the recorder on the last screen	0.431	53ad5833-3455-407b-bbc6-45b4c79ab8fb	0.054	c82632a4-56b6-4db4-9dd1-3820ee3388e4
 20241118153713_21ec0a90-bda8-494a-9425-598115fe92bc	window of the recorder on the last screen	0.360	fa4d21e7-4ee2-4edb-a806-9e450aa7cf08	0.064	510f64c8-9bcc-4be1-8d30-638705850618
 20241118160025_4a4b3e3e-10c0-4d85-86a8-dd536faf21cd	window of the recorder on the last screen	0.436	af2d657a-e6b3-4c6a-9f67-9e3ed015974c	0.061	ea98c5d7-3cf9-4f9b-8ad3-366b58e0fcae
+20241118162204_5ddefb4d-3f06-431f-afa0-3b745de70c84	turned out to be wrong in a finished session	0.333	59f21cfb-0120-4326-b255-a5b827b38967	0.110	778efd0a-153f-4842-9214-f05fc176b877
 20241118162745_a593ded6-116a-445f-ab95-ff83413fbdfb	window of the recorder on the last screen	0.515	82e3c869-49f6-4305-a7ce-f3e64a0618e7	0.065	53ad5833-3455-407b-bbc6-45b4c79ab8fb
 20241118163419_58213c44-f86b-4b96-827f-040e4e166900	window of the recorder on the last screen	0.464	ec4e3f68-9ea4-4c18-a5c9-69f89d1178b3	0.095	5ea617a3-0e86-4ba6-aab2-dac9aa2e8d57
 20241118164524_81862afe-5c51-4c8d-add6-c75a6713335e	a reviewer's note names a fault	0.512	35253b65-1c19-4304-8aa4-6884b8218fc0	0.089	c2751594-0cd5-4088-be1b-b5f2f9ec97c4
 20241118165525_694557ae-6b67-4cd4-bb70-79485fb1896f	window of the recorder on the last screen	0.558	74d5859f-ed66-4d3e-aa0e-93d7a592ce41	0.157	7767eef2-56a3-4cea-8c9f-48c070c7d65b
 20241118173141_873fcdac-4b02-4e26-ae1c-e9e09b82652d	window of the recorder on the last screen	0.605	c2751594-0cd5-4088-be1b-b5f2f9ec97c4	0.121	f8cfa149-d1c1-4215-8dac-4a0932bad3c2
+20241118173851_8ef24322-81dc-42c9-b705-83800aae4d18	turned out to be wrong in a finished session	0.384	2cd43775-7085-45d8-89fa-9e35c0a915cf	0.068	15c3b339-88f7-4a86-ab16-e71c58dcb01e
 20241118175303_6b662034-132e-4788-be63-7006ae2045ff	goal is close in meaning to an OSWorld task	0.745	971cbb5b-3cbf-4ff7-9e24-b5c84fcebfa6	0.173	eabc805a-bfcf-4460-b250-ac92135819f6
 20241118175932_f37cc380-8802-4a53-a89e-4cd6173684d7	goal is close in meaning to an OSWorld task	0.709	5203d847-2572-4150-912a-03f062254390	0.134	5203d847-2572-4150-912a-03f062254390
 20241118184853_de3fcf0d-9008-4e0d-80e2-30e888c05e14	judged in a sample, kept for later checks	0.505	0e47de2a-32e0-456c-a366-8c607ef7a9d2	0.125	58565672-7bfe-48ab-b828-db349231de6b
@@ -1315,6 +1368,7 @@ id	reason	meaning score	closest OSWorld task	word score	closest OSWorld task
 20241118192151_831abfa3-a4ad-4ccb-9e5f-1cb8c812a979	goal shares rare words with an OSWorld task	0.664	982d12a5-beab-424f-8d38-d2a48429e511	0.336	982d12a5-beab-424f-8d38-d2a48429e511
 20241118193022_37db29d1-a8cf-4015-8436-2dfe78742644	turned out to be wrong in a finished session	0.383	69acbb55-d945-4927-a87b-8480e1a5bb7e	0.050	7ae48c60-f143-4119-b659-15b8f485eb9a
 20241118200923_478fb360-d01e-4aac-b52b-d0d9cde6437c	goal is close in meaning to an OSWorld task	0.709	57242fad-77ca-454f-b71b-f187181a9f23	0.086	57242fad-77ca-454f-b71b-f187181a9f23
+20241118202137_2efb0684-5e64-480e-ade8-7c6070919e35	turned out to be wrong in a finished session	0.510	5203d847-2572-4150-912a-03f062254390	0.083	82bc8d6a-36eb-4d2d-8801-ef714fb1e55a
 20241118204343_30cdec18-6032-4604-8a16-06284fe9f366	goal shares rare words with an OSWorld task	0.603	22a4636f-8179-4357-8e87-d1743ece1f81	0.211	22a4636f-8179-4357-8e87-d1743ece1f81
 20241118204540_5ba96018-9c18-47a1-b951-3cac41645241	turned out to be wrong in a finished session	0.485	42e0a640-4f19-4b28-973d-729602b5a4a7	0.071	73c99fb9-f828-43ce-b87a-01dc07faa224
 20241118205308_73a03d03-3a64-4749-bfac-fcfa6fa59371	turned out to be wrong in a finished session	0.580	eb303e01-261e-4972-8c07-c9b4e7a4922a	0.116	04578141-1d42-4146-b9cf-6fab4ce5fd74
@@ -1337,6 +1391,7 @@ id	reason	meaning score	closest OSWorld task	word score	closest OSWorld task
 20241119164057_c47dd246-b977-4499-a196-8926b3eb66f8	window of the recorder on the last screen	0.409	bb5e4c0d-f964-439c-97b6-bdb9747de3f4	0.077	2888b4e6-5b47-4b57-8bf5-c73827890774
 20241119170350_c6fa216c-f3fe-486d-b0e2-ffd344ea6281	goal is close in meaning to an OSWorld task	0.721	4ed5abd0-8b5d-47bd-839f-cacfa15ca37a	0.080	4c7e9a12-6b3d-4f81-a9e4-2d8c5b1f0e37
 20241119173823_d264bc36-4d2a-42e1-bf47-9ad4b5d48bbe	window of the recorder on the last screen	0.578	f3b19d1e-2d48-44e9-b4e1-defcae1a0197	0.037	58565672-7bfe-48ab-b828-db349231de6b
+20241119183155_6fca6de5-3e52-42e8-bda7-f9b0d9863bc2	turned out to be wrong in a finished session	0.576	09a37c51-e625-49f4-a514-20a773797a8a	0.045	358aa0a7-6677-453f-ae35-e440f004c31e
 20241119185428_1b31634c-1e98-4b6e-9991-ba15974fc17d	turned out to be wrong in a finished session	0.526	6c4c23a1-42a4-43cc-9db1-2f86ff3738cc	0.068	0e47de2a-32e0-456c-a366-8c607ef7a9d2
 20241119192435_badac568-22e8-41ca-9d95-75d5db05e6a1	turned out to be wrong in a finished session	0.438	5990457f-2adb-467b-a4af-5c857c92d762	0.066	7dbc52a6-11e0-4c9a-a2cb-1e36cfda80d8
 20241119192831_4338afa0-b783-4406-9fd0-e0785e935999	a reviewer's note names a fault	0.485	a728a36e-8bf1-4bb6-9a03-ef039a5233f0	0.080	276cc624-87ea-4f08-ab93-f770e3790175
@@ -1351,8 +1406,10 @@ id	reason	meaning score	closest OSWorld task	word score	closest OSWorld task
 20241119203227_335d63d1-d2f8-4808-91a1-b794d2bb6ae0	turned out to be wrong in a finished session	0.407	5990457f-2adb-467b-a4af-5c857c92d762	0.090	26a8440e-c166-4c50-aef4-bfb77314b46b
 20241119204323_df25c979-af98-443c-addc-441478cd4377	points are off by a factor	0.450	bba3381f-b5eb-4439-bd9e-80c22218d5a7	0.102	f3b19d1e-2d48-44e9-b4e1-defcae1a0197
 20241119212438_1165abba-bc9b-4871-a19e-b5e219bdfc22	turned out to be wrong in a finished session	0.424	a96b564e-dbe9-42c3-9ccf-b4498073438a	0.048	2ad9387a-65d8-4e33-ad5b-7580065a27ca
+20241119212915_ba3b304b-29bb-43b1-a0fd-3b376ceaac02	turned out to be wrong in a finished session	0.494	21760ecb-8f62-40d2-8d85-0cee5725cb72	0.109	897e3b53-5d4d-444b-85cb-2cdc8a97d903
 20241119213000_d4498f21-db4e-4476-8eb0-fb6fc63ed21a	turned out to be wrong in a finished session	0.488	b6781586-6346-41cd-935a-a6b1487918fc	0.052	c1fa57f3-c3db-4596-8f09-020701085416
 20241119222319_bcc2facd-cc21-42aa-a890-c62316d0e7c3	window of the recorder on the last screen	0.449	2bd59342-0664-4ccb-ba87-79379096cc08	0.053	12382c62-0cd1-4bf2-bdc8-1d20bf9b2371
+20241119222604_dd8719b8-025a-410a-a648-2f474eefbee6	turned out to be wrong in a finished session	0.467	6c4c23a1-42a4-43cc-9db1-2f86ff3738cc	0.058	1de60575-bb6e-4c3d-9e6a-2fa699f9f197
 20241119222917_285f7553-6845-431a-8bbd-d9fc731f7b89	goal is close in meaning to an OSWorld task	0.700	6c4c23a1-42a4-43cc-9db1-2f86ff3738cc	0.112	6c4c23a1-42a4-43cc-9db1-2f86ff3738cc
 20241119223117_8846fa4e-c906-418c-b3f8-538561a372cb	window of the recorder on the last screen	0.438	4e9f0faf-2ecc-4ae8-a804-28c9a75d1ddc	0.154	12382c62-0cd1-4bf2-bdc8-1d20bf9b2371
 20241119224007_4d5a3a80-4014-436a-9f75-78bc6576da17	goal is close in meaning to an OSWorld task	0.705	5c1a6c3d-c1b3-47cb-9b01-8d1b7544ffa1	0.164	0810415c-bde4-4443-9047-d5f70165a697
@@ -1392,6 +1449,7 @@ id	reason	meaning score	closest OSWorld task	word score	closest OSWorld task
 20241121182923_9b446764-ba09-474a-9772-97261c9932aa	a reviewer's note names a fault	0.507	7a4e4bc8-922c-4c84-865c-25ba34136be1	0.137	897e3b53-5d4d-444b-85cb-2cdc8a97d903
 20241121183507_95fdc49d-9d0f-4c72-8715-1475e0f3e579	goal shares rare words with an OSWorld task	0.579	04578141-1d42-4146-b9cf-6fab4ce5fd74	0.214	9cf05d24-6bd9-4dae-8967-f67d88f5d38a
 20241121190919_54654a0b-f12f-47ff-b190-872eaf92b382	window of the recorder on the last screen	0.480	7f52cab9-535c-4835-ac8c-391ee64dc930	0.080	9ec204e4-f0a3-42f8-8458-b772a6797cab
+20241121191302_865a386b-cda8-40f2-a294-4bc4bb1267f3	turned out to be wrong in a finished session	0.564	47543840-672a-467d-80df-8f7c3b9788c9	0.075	edb61b14-a854-4bf5-a075-c8075c11293a
 20241121194802_7f22fd75-4131-4927-9756-48fd75e14865	window of the recorder on the last screen	0.528	7f52cab9-535c-4835-ac8c-391ee64dc930	0.116	6c4c23a1-42a4-43cc-9db1-2f86ff3738cc
 20241121203026_58c62109-3fc3-4f94-b348-b2c6e92c3a4e	a reviewer's note names a fault	0.423	7f52cab9-535c-4835-ac8c-391ee64dc930	0.139	ec4e3f68-9ea4-4c18-a5c9-69f89d1178b3
 20241121203440_c7343c7a-0e47-44ac-8476-45655171e2d6	window of the recorder on the last screen	0.532	7f52cab9-535c-4835-ac8c-391ee64dc930	0.129	b3d4a89c-53f2-4d6b-8b6a-541fb5d205fa
@@ -1399,6 +1457,7 @@ id	reason	meaning score	closest OSWorld task	word score	closest OSWorld task
 20241121205503_4ca55248-a618-4631-a4a8-7de06e87c3b9	window of the recorder on the last screen	0.484	121ba48f-9e17-48ce-9bc6-a4fb17a7ebba	0.089	121ba48f-9e17-48ce-9bc6-a4fb17a7ebba
 20241121210251_4c98d08a-3b4e-4b6d-a5f6-8d82baea4957	turned out to be wrong in a finished session	0.467	bb8ccc78-479f-4a2f-a71e-d565e439436b	0.048	2a729ded-3296-423d-aec4-7dd55ed5fbb3
 20241121211212_12856c62-80d6-4159-9c87-56b0db71d8bc	judged in a sample, kept for later checks	0.602	510f64c8-9bcc-4be1-8d30-638705850618	0.106	276cc624-87ea-4f08-ab93-f770e3790175
+20241121213834_3c4bf3e4-0d8b-401a-8cdb-0f7150b6b237	turned out to be wrong in a finished session	0.429	acb0f96b-e27c-44d8-b55f-7cb76609dfcd	0.053	c288e301-e626-4b98-a1ab-159dcb162af5
 20241121215349_53ae4be1-4e42-4ae9-ade0-43724c79b436	window of the recorder on the last screen	0.371	7f52cab9-535c-4835-ac8c-391ee64dc930	0.054	0d8b7de3-e8de-4d86-b9fd-dd2dce58a217
 20241121224815_4cbd86b4-56d3-4564-af99-d1e22d0dc8f0	window of the recorder on the last screen	0.487	b7895e80-f4d1-4648-bee0-4eb45a6f1fa8	0.076	1704f00f-79e6-43a7-961b-cedd3724d5fd
 20241121230802_f6cffded-c379-4ec0-ada7-6d9095dc6f79	points pile up on one edge of the screen	0.645	f79439ad-3ee8-4f99-a518-0eb60e5652b0	0.082	f79439ad-3ee8-4f99-a518-0eb60e5652b0
@@ -1444,6 +1503,8 @@ id	reason	meaning score	closest OSWorld task	word score	closest OSWorld task
 20241123144547_59bcc3fe-5336-4b5d-afce-8165586c9826	window of the recorder on the last screen	0.486	2ad9387a-65d8-4e33-ad5b-7580065a27ca	0.060	59f21cfb-0120-4326-b255-a5b827b38967
 20241123150556_b7a21bd8-ce0b-460b-9f63-e25534991d17	goal shares rare words with an OSWorld task	0.563	358aa0a7-6677-453f-ae35-e440f004c31e	0.208	5c1a6c3d-c1b3-47cb-9b01-8d1b7544ffa1
 20241123153046_e213bd37-490f-4920-89b9-ee0e0e8a528c	turned out to be wrong in a finished session	0.418	efcf0d81-0835-4880-b2fd-d866e8bc2294	0.061	8d9fd4e2-6fdb-46b0-b9b9-02f06495c62f
+20241123153152_c680c9c3-24e7-4c60-9872-cab441742c63	turned out to be wrong in a finished session	0.514	15c3b339-88f7-4a86-ab16-e71c58dcb01e	0.080	15c3b339-88f7-4a86-ab16-e71c58dcb01e
+20241123154818_cb2df8f8-d9b6-4709-a5d4-c6b696928763	turned out to be wrong in a finished session	0.458	c1fa57f3-c3db-4596-8f09-020701085416	0.089	37608790-6147-45d0-9f20-1137bb35703d
 20241123160735_54bbbacf-f409-4e94-adb3-e2ecb8619b65	a reviewer's note names a fault	0.438	35253b65-1c19-4304-8aa4-6884b8218fc0	0.065	59f21cfb-0120-4326-b255-a5b827b38967
 20241123161522_f5cd6b60-5bc8-48f6-b352-8b3b85cd6f4e	a reviewer's note names a fault	0.458	0d8b7de3-e8de-4d86-b9fd-dd2dce58a217	0.051	ea98c5d7-3cf9-4f9b-8ad3-366b58e0fcae
 20241123162123_df4686e5-e77e-413d-a8b6-a2d32fac621c	a reviewer's note names a fault	0.522	3e3fc409-bff3-4905-bf16-c968eee3f807	0.080	ea98c5d7-3cf9-4f9b-8ad3-366b58e0fcae
@@ -1494,7 +1555,6 @@ id	reason	meaning score	closest OSWorld task	word score	closest OSWorld task
 20241125010240_9b259bed-9dbc-46d4-80a2-77f8e725d3fc	goal shares rare words with an OSWorld task	0.614	510f64c8-9bcc-4be1-8d30-638705850618	0.209	eabc805a-bfcf-4460-b250-ac92135819f6
 20241125010310_29fef4cd-7fb4-48f5-b822-2a2b928ad31c	turned out to be wrong in a finished session	0.480	357ef137-7eeb-4c80-a3bb-0951f26a8aff	0.074	b2f00803-24f3-488e-a6c9-530d00332028
 20241125013351_2d53a981-82e7-4c1e-94e0-b835af489185	turned out to be wrong in a finished session	0.439	4f07fbe9-70de-4927-a4d5-bb28bc12c52c	0.052	6d72aad6-187a-4392-a4c4-ed87269c51cf
-20241125013548_15b8217f-b1ff-4bda-90ae-a1c10b35c7aa	turned out to be wrong in a finished session	0.480	357ef137-7eeb-4c80-a3bb-0951f26a8aff	0.113	1d17d234-e39d-4ed7-b46f-4417922a4e7c
 20241125014449_a6fa2abf-70eb-4571-b860-4fd9ca73aae8	goal shares rare words with an OSWorld task	0.659	982d12a5-beab-424f-8d38-d2a48429e511	0.274	eabc805a-bfcf-4460-b250-ac92135819f6
 20241125023838_bd6b1d67-6432-4fc1-a47d-afb8b719dd5d	goal shares rare words with an OSWorld task	0.491	276cc624-87ea-4f08-ab93-f770e3790175	0.216	eabc805a-bfcf-4460-b250-ac92135819f6
 20241125084726_c0a9b07e-434b-4926-aa90-404bb00b70f7	judged in a sample, kept for later checks	0.431	da46d875-6b82-4681-9284-653b0c7ae241	0.048	da46d875-6b82-4681-9284-653b0c7ae241
@@ -1514,9 +1574,11 @@ id	reason	meaning score	closest OSWorld task	word score	closest OSWorld task
 20241125195742_04dc7b12-f17c-48fa-bb54-92855811bf1e	window of the recorder on the last screen	0.465	7f52cab9-535c-4835-ac8c-391ee64dc930	0.063	51719eea-10bc-4246-a428-ac7c433dd4b3
 20241125202003_f5ca3ea1-206e-46fd-ae1f-5d0bec953b65	points pile up on one edge of the screen	0.597	7ae48c60-f143-4119-b659-15b8f485eb9a	0.062	3a7c8185-25c1-4941-bd7b-96e823c9f21f
 20241125215809_7e9951e0-9fc9-42a2-a4d5-52001dfecb5c	window of the recorder on the last screen	0.580	94d95f96-9699-4208-98ba-3c3119edf9c2	0.060	4127319a-8b79-4410-b58a-7a151e15f3d7
+20241125222900_a67d85a6-856c-4ab0-b2bf-3d88f953a1b4	turned out to be wrong in a finished session	0.475	a96b564e-dbe9-42c3-9ccf-b4498073438a	0.043	53ad5833-3455-407b-bbc6-45b4c79ab8fb
 20241125225436_93df0f4e-e848-4c14-b394-9d58dfaa6b33	points pile up on one edge of the screen	0.427	d52d6308-ec58-42b7-a2c9-de80e4837b2b	0.055	48d05431-6cd5-4e76-82eb-12b60d823f7d
 20241126001623_de51124f-ff3d-41f4-8c14-7b32aa4b56f3	points pile up on one edge of the screen	0.488	f4aec372-4fb0-4df5-a52b-79e0e2a5d6ce	0.070	f4aec372-4fb0-4df5-a52b-79e0e2a5d6ce
 20241126015116_f3a65cf9-af29-4483-b115-4ea4d811a350	goal shares rare words with an OSWorld task	0.552	4e60007a-f5be-4bfc-9723-c39affa0a6d3	0.300	eabc805a-bfcf-4460-b250-ac92135819f6
+20241126100605_fcca1862-a4f8-476c-b44c-ffa7bd4d23fa	turned out to be wrong in a finished session	0.640	94d95f96-9699-4208-98ba-3c3119edf9c2	0.069	fbb548ca-c2a6-4601-9204-e39a2efc507b
 20241126105806_cba52083-bc0b-478d-b07b-a0331216afbe	goal is close in meaning to an OSWorld task	0.809	94d95f96-9699-4208-98ba-3c3119edf9c2	0.103	f8369178-fafe-40c2-adc4-b9b08a125456
 20241126132937_1008bd53-26ed-4fd1-8de8-395d6763c64c	points pile up on one edge of the screen	0.504	0a0faba3-5580-44df-965d-f562a99b291c	0.071	59155008-fe71-45ec-8a8f-dc35497b6aa8
 20241126141858_a25faad5-44b3-4789-9ee6-b5437df611bc	a reviewer's note names a fault	0.396	69acbb55-d945-4927-a87b-8480e1a5bb7e	0.065	bb5e4c0d-f964-439c-97b6-bdb9747de3f4
@@ -1531,6 +1593,7 @@ id	reason	meaning score	closest OSWorld task	word score	closest OSWorld task
 20241126232036_54f7e929-25fe-45b3-8289-c3ff99e67b74	judged in a sample, kept for later checks	0.419	b7895e80-f4d1-4648-bee0-4eb45a6f1fa8	0.082	7e429b8d-a3f0-4ed0-9b58-08957d00b127
 20241127000242_a2c664ab-88b2-4575-a0b1-4689cf3d1a72	points pile up on one edge of the screen	0.654	72f83cdc-bf76-4531-9a1b-eb893a13f8aa	0.075	2b94c692-6abb-48ae-ab0b-b3e8a19cb340
 20241127102818_6c182d4a-3739-499b-b8e0-ccc873edd719	judged in a sample, kept for later checks	0.676	94d95f96-9699-4208-98ba-3c3119edf9c2	0.076	28cc3b7e-b194-4bc9-8353-d04c0f4d56d2
+20241127140924_40cb2a3b-82ed-4a13-ba46-d814760368e1	turned out to be wrong in a finished session	0.467	ec4e3f68-9ea4-4c18-a5c9-69f89d1178b3	0.062	a96b564e-dbe9-42c3-9ccf-b4498073438a
 20241127141912_08ea137e-ed45-4eb7-84e2-805fd0b7bb81	turned out to be wrong in a finished session	0.410	f9be0997-4b7c-45c5-b05c-4612b44a6118	0.041	0f84bef9-9790-432e-92b7-eece357603fb
 20241127144718_23ba95bb-e83e-4239-b9c4-596d6f2aa283	window of the recorder on the last screen	0.323	bb83cab4-e5c7-42c7-a67b-e46068032b86	0.077	0ed39f63-6049-43d4-ba4d-5fa2fe04a951
 20241127180024_6b2cc941-a9e4-4faa-91f5-3ad672182e52	a reviewer's note names a fault	0.323	873cafdd-a581-47f6-8b33-b9696ddb7b05	0.055	cabb3bae-cccb-41bd-9f5d-0f3a9fecd825
@@ -1606,7 +1669,6 @@ id	reason	meaning score	closest OSWorld task	word score	closest OSWorld task
 20241130182232_1b646fcf-55be-4b09-8360-1a3d7ff562e2	judged in a sample, kept for later checks	0.424	b7895e80-f4d1-4648-bee0-4eb45a6f1fa8	0.045	1de60575-bb6e-4c3d-9e6a-2fa699f9f197
 20241130200855_db82c789-4e45-4c6e-8901-1825f38c0456	points pile up on one edge of the screen	0.580	4bcb1253-a636-4df4-8cb0-a35c04dfef31	0.116	e1e75309-3ddb-4d09-92ec-de869c928143
 20241130201725_ea8d627e-cf15-467e-847c-55acb72a8b8d	points pile up on one edge of the screen	0.538	c7c1e4c3-9e92-4eba-a4b8-689953975ea4	0.065	a10b69e1-6034-4a2b-93e1-571d45194f75
-20241130202336_aa8d72fc-fb1f-4838-96c3-b5bbb375e053	turned out to be wrong in a finished session	0.465	a462a795-fdc7-4b23-b689-e8b6df786b78	0.097	4bcb1253-a636-4df4-8cb0-a35c04dfef31
 20241130202802_e60c1116-787b-4296-9178-f455593f9b4d	points pile up on one edge of the screen	0.534	8df7e444-8e06-4f93-8a1a-c5c974269d82	0.064	1de60575-bb6e-4c3d-9e6a-2fa699f9f197
 20241130203614_e189bd1a-a3e5-4e36-a44b-14de8f6a076b	points pile up on one edge of the screen	0.536	5990457f-2adb-467b-a4af-5c857c92d762	0.054	6ada715d-3aae-4a32-a6a7-429b2e43fb93
 20241130204712_bd2225fd-a89c-4f03-b537-0a10330ab0b1	points pile up on one edge of the screen	0.475	0810415c-bde4-4443-9047-d5f70165a697	0.070	5bc63fb9-276a-4439-a7c1-9dc76401737f
@@ -1638,6 +1700,7 @@ id	reason	meaning score	closest OSWorld task	word score	closest OSWorld task
 20241201010941_e528ebae-c656-45d6-a47d-7063b675e5db	points pile up on one edge of the screen	0.466	bb8ccc78-479f-4a2f-a71e-d565e439436b	0.056	48c46dc7-fe04-4505-ade7-723cba1aa6f6
 20241201011354_a864883c-3af9-437d-a8d0-dc4fee7b7fc0	points pile up on one edge of the screen	0.526	7a5a7856-f1b6-42a4-ade9-1ca81ca0f263	0.052	06fe7178-4491-4589-810f-2e2bc9502122
 20241201011901_9c35ebcd-e3f5-4afd-8f9f-0f1f4aa48b1c	points pile up on one edge of the screen	0.506	eabc805a-bfcf-4460-b250-ac92135819f6	0.105	57242fad-77ca-454f-b71b-f187181a9f23
+20241201051938_5dc4769f-c69d-42fc-896f-9c66895453da	turned out to be wrong in a finished session	0.565	82bc8d6a-36eb-4d2d-8801-ef714fb1e55a	0.096	b7895e80-f4d1-4648-bee0-4eb45a6f1fa8
 20241201124119_84c8d373-2105-49d2-92f6-fc468c033fdb	window of the recorder on the last screen	0.520	cabb3bae-cccb-41bd-9f5d-0f3a9fecd825	0.042	53ad5833-3455-407b-bbc6-45b4c79ab8fb
 20241201152523_4747906a-6f6b-4571-99d5-9dc96d54c79c	window of the recorder on the last screen	0.529	06ca5602-62ca-47f6-ad4f-da151cde54cc	0.083	72f83cdc-bf76-4531-9a1b-eb893a13f8aa
 20241201153237_b419ff01-ab2c-46c0-8d73-ecb0035496cb	points pile up on one edge of the screen	0.359	0d8b7de3-e8de-4d86-b9fd-dd2dce58a217	0.079	82279c77-8fc6-46f6-9622-3ba96f61b477
@@ -1648,10 +1711,12 @@ id	reason	meaning score	closest OSWorld task	word score	closest OSWorld task
 20241201215322_9be625a6-d69b-4c36-871a-676e31bb03bf	judged in a sample, kept for later checks	0.575	edb61b14-a854-4bf5-a075-c8075c11293a	0.065	7e4b9d12-8a3c-4f61-b509-2c7d4e8f1a30
 20241201221946_7094e528-352e-4fea-8aee-8c00613abbe2	points pile up on one edge of the screen	0.383	04d9aeaf-7bed-4024-bedb-e10e6f00eb7f	0.057	2888b4e6-5b47-4b57-8bf5-c73827890774
 20241201223238_e7ed3f00-da5e-4b89-bcb8-c9ce118f6b46	points pile up on one edge of the screen	0.467	7ae48c60-f143-4119-b659-15b8f485eb9a	0.051	2888b4e6-5b47-4b57-8bf5-c73827890774
+20241201223558_ec9eb395-945a-4eb1-85c8-e2ae99035f76	turned out to be wrong in a finished session	0.502	7ff48d5b-2df2-49da-b500-a5150ffc7f18	0.065	f8369178-fafe-40c2-adc4-b9b08a125456
 20241201224339_97211467-4c54-4622-9e6c-f7abf1b64ccf	points pile up on one edge of the screen	0.430	7ae48c60-f143-4119-b659-15b8f485eb9a	0.042	035f41ba-6653-43ab-aa63-c86d449d62e5
 20241201225325_cbae6e86-8afc-4289-8654-cdd89e8eafc7	points pile up on one edge of the screen	0.386	01b269ae-2111-4a07-81fd-3fcd711993b0	0.044	efcf0d81-0835-4880-b2fd-d866e8bc2294
 20241201225837_f1b5b356-3026-437d-8b7a-49ba6459bf1c	points pile up on one edge of the screen	0.367	00fa164e-2612-4439-992e-157d019a8436	0.045	ce2b64a2-ddc1-4f91-8c7d-a88be7121aac
 20241201232838_5029a061-3be8-415b-bc8e-0ccc5261f2d1	points pile up on one edge of the screen	0.464	4de54231-e4b5-49e3-b2ba-61a0bec721c0	0.062	04578141-1d42-4146-b9cf-6fab4ce5fd74
+20241201234248_c99fb754-c9cb-42aa-a963-21b945bf85ed	turned out to be wrong in a finished session	0.501	82bc8d6a-36eb-4d2d-8801-ef714fb1e55a	0.066	9ec204e4-f0a3-42f8-8458-b772a6797cab
 20241201234429_f1b89ee4-ea04-4906-80c8-865a3874ad73	points pile up on one edge of the screen	0.366	aad10cd7-9337-4b62-b704-a857848cedf2	0.056	455d3c66-7dc6-4537-a39a-36d3e9119df7
 20241201235105_b8ff7c61-6b83-454c-abc7-0ea5c39c5333	points pile up on one edge of the screen	0.449	881deb30-9549-4583-a841-8270c65f2a17	0.069	82279c77-8fc6-46f6-9622-3ba96f61b477
 20241201235505_a18c189f-9eb3-4475-8507-c8937d280990	window of the recorder on the last screen	0.385	f0b971a1-6831-4b9b-a50e-22a6e47f45ba	0.045	8d9fd4e2-6fdb-46b0-b9b9-02f06495c62f
@@ -1663,6 +1728,7 @@ id	reason	meaning score	closest OSWorld task	word score	closest OSWorld task
 20241202121023_c7c77d65-2f63-4cc0-9c9b-b8d098e318ad	points pile up on one edge of the screen	0.449	b3d4a89c-53f2-4d6b-8b6a-541fb5d205fa	0.082	7f52cab9-535c-4835-ac8c-391ee64dc930
 20241202123605_ac8ec0ed-bb5f-4a68-a8ab-ae3255d1918b	points pile up on one edge of the screen	0.405	7f52cab9-535c-4835-ac8c-391ee64dc930	0.065	6054afcb-5bab-4702-90a0-b259b5d3217c
 20241202181536_84c8cc2c-d984-4f84-9d8c-b1ed3bbe3f47	points pile up on one edge of the screen	0.556	7f52cab9-535c-4835-ac8c-391ee64dc930	0.074	ef9d12bd-bcee-4ba0-a40e-918400f43ddf
+20241202182426_82fa5f36-4995-4377-813c-f9509de5e38d	turned out to be wrong in a finished session	0.472	9f3f70fc-5afc-4958-a7b7-3bb4fcb01805	0.057	480bcfea-d68f-4aaa-a0a9-2589ef319381
 20241202183556_bbaf2d18-d0dc-4481-b99a-77f18bf503ec	a reviewer's note names a fault	0.409	7f52cab9-535c-4835-ac8c-391ee64dc930	0.133	121ba48f-9e17-48ce-9bc6-a4fb17a7ebba
 20241202183715_867eb27a-d539-4577-a220-e62bf1df9299	turned out to be wrong in a finished session	0.504	930fdb3b-11a8-46fe-9bac-577332e2640e	0.059	66399b0d-8fda-4618-95c4-bfc6191617e9
 20241202184448_f59a51f3-c71f-4941-a277-56a2bf923de5	judged in a sample, kept for later checks	0.537	8ea73f6f-9689-42ad-8c60-195bbf06a7ba	0.069	9195653c-f4aa-453d-aa95-787f6ccfaae9
@@ -1691,6 +1757,8 @@ id	reason	meaning score	closest OSWorld task	word score	closest OSWorld task
 20241204200324_da2fa2f3-a378-4877-ab83-5089bef0ac2e	goal is close in meaning to an OSWorld task	0.705	c1fa57f3-c3db-4596-8f09-020701085416	0.057	aa3a8974-2e85-438b-b29e-a64df44deb4b
 20241204201547_5d221ecc-5f79-4103-b84f-b1f01ab4ee07	turned out to be wrong in a finished session	0.496	9f3f70fc-5afc-4958-a7b7-3bb4fcb01805	0.048	58565672-7bfe-48ab-b828-db349231de6b
 20241204225539_b034c6c8-3e81-4a72-9c8e-e852fd71c0c6	turned out to be wrong in a finished session	0.589	deec51c9-3b1e-4b9e-993c-4776f20e8bb2	0.060	ae78f875-5b98-4907-bbb5-9c737fc68c03
+20241204225809_b986b5b8-9ab2-410e-8073-3924f037ea86	turned out to be wrong in a finished session	0.595	deec51c9-3b1e-4b9e-993c-4776f20e8bb2	0.079	67890eb6-6ce5-4c00-9e3d-fb4972699b06
+20241205005353_99b522c4-857e-4521-b765-1d29a44a5236	turned out to be wrong in a finished session	0.451	7f52cab9-535c-4835-ac8c-391ee64dc930	0.040	f0b971a1-6831-4b9b-a50e-22a6e47f45ba
 20241205114834_5d39a024-0ca7-4e06-b21f-7bd17eacaad7	window of the recorder on the last screen	0.510	386dbd0e-0241-4a0a-b6a2-6704fba26b1c	0.063	bedcedc4-4d72-425e-ad62-21960b11fe0d
 20241205172917_e8bed422-4cc1-4146-a5a1-ad894dcf7694	turned out to be wrong in a finished session	0.463	0d8b7de3-e8de-4d86-b9fd-dd2dce58a217	0.066	0d8b7de3-e8de-4d86-b9fd-dd2dce58a217
 20241205175342_d01f5e87-2819-4c3f-ac3c-591d4ce8a277	goal is close in meaning to an OSWorld task	0.708	f9be0997-4b7c-45c5-b05c-4612b44a6118	0.060	f9be0997-4b7c-45c5-b05c-4612b44a6118
@@ -1715,6 +1783,7 @@ id	reason	meaning score	closest OSWorld task	word score	closest OSWorld task
 20241206184505_7f22fd75-4131-4927-9756-48fd75e14865	window of the recorder on the last screen	0.500	7f52cab9-535c-4835-ac8c-391ee64dc930	0.065	a669ef01-ded5-4099-9ea9-25e99b569840
 20241206184931_95fdc49d-9d0f-4c72-8715-1475e0f3e579	goal shares rare words with an OSWorld task	0.597	04578141-1d42-4146-b9cf-6fab4ce5fd74	0.214	a434992a-89df-4577-925c-0c58b747f0f4
 20241206202254_f13b451a-4cc2-441d-9719-f1006acadebe	window of the recorder on the last screen	0.507	3161d64e-3120-47b4-aaad-6a764a92493b	0.059	57667013-ea97-417c-9dce-2713091e6e2a
+20241206205737_aa604be1-49ed-4d68-a072-fa52d70a6ec2	turned out to be wrong in a finished session	0.438	8ba5ae7a-5ae5-4eab-9fcc-5dd4fe3abf89	0.056	7c4cc09e-7a92-40dd-8338-b2286535c4ed
 20241206210911_fd163134-4df4-410e-9fe4-7bade2fcf752	window of the recorder on the last screen	0.454	3161d64e-3120-47b4-aaad-6a764a92493b	0.094	358aa0a7-6677-453f-ae35-e440f004c31e
 20241206212905_4f824249-9084-4b01-99b1-df5c81b84ef9	points are off by a factor	0.492	bba3381f-b5eb-4439-bd9e-80c22218d5a7	0.062	8d9fd4e2-6fdb-46b0-b9b9-02f06495c62f
 20241206224048_adbb3f61-b1fb-44ab-b730-94a7961fd74b	turned out to be wrong in a finished session	0.386	f3b19d1e-2d48-44e9-b4e1-defcae1a0197	0.072	3f49d2cc-f400-4e7d-90cc-9b18e401cc31
@@ -1745,9 +1814,11 @@ id	reason	meaning score	closest OSWorld task	word score	closest OSWorld task
 20241209182432_f6a23dcd-71c7-41e8-b8a8-25c86683b5d5	a reviewer's note names a fault	0.417	da922383-bfa4-4cd3-bbad-6bebab3d7742	0.028	c4e8f2a6-3b71-4d95-9a0e-7f1d2b6c5e83
 20241209184732_f9a966e5-c631-48db-8873-e248c9098ff1	judged in a sample, kept for later checks	0.507	b7895e80-f4d1-4648-bee0-4eb45a6f1fa8	0.051	b4f95342-463e-4179-8c3f-193cd7241fb2
 20241209185115_942c8522-e9ff-4d7e-bbfb-488780a5c162	goal shares rare words with an OSWorld task	0.625	9cf05d24-6bd9-4dae-8967-f67d88f5d38a	0.211	edb61b14-a854-4bf5-a075-c8075c11293a
+20241209185331_f9b57732-05ca-4e96-9ac5-adf4a6dfd777	turned out to be wrong in a finished session	0.570	47543840-672a-467d-80df-8f7c3b9788c9	0.111	b6781586-6346-41cd-935a-a6b1487918fc
 20241209185720_45e8d99f-abf0-4600-857e-fd2dfc7f8ab5	goal shares rare words with an OSWorld task	0.684	a434992a-89df-4577-925c-0c58b747f0f4	0.249	a434992a-89df-4577-925c-0c58b747f0f4
 20241209190338_a7965bef-239b-48ec-b043-fce686626a4a	judged in a sample, kept for later checks	0.492	bba3381f-b5eb-4439-bd9e-80c22218d5a7	0.091	2a729ded-3296-423d-aec4-7dd55ed5fbb3
 20241209191139_808d48cb-ad9e-4d90-8dd0-fc99282ff606	window of the recorder on the last screen	0.556	b7895e80-f4d1-4648-bee0-4eb45a6f1fa8	0.059	3a7c8185-25c1-4941-bd7b-96e823c9f21f
+20241209192002_3f5b7e2f-ebfd-496e-92e7-f0fa9618419d	turned out to be wrong in a finished session	0.314	59f21cfb-0120-4326-b255-a5b827b38967	0.102	a53f80cd-4a90-4490-8310-097b011433f6
 20241209192302_ad354cee-7f1a-4354-9278-1423a7e0e2d1	a reviewer's note names a fault	0.374	cabb3bae-cccb-41bd-9f5d-0f3a9fecd825	0.105	b8adbc24-cef2-4b15-99d5-ecbe7ff445eb
 20241209192746_faf2d4a2-6c11-4c42-a20d-7cbac2a773e8	points are off by a factor	0.412	f3b19d1e-2d48-44e9-b4e1-defcae1a0197	0.046	8df7e444-8e06-4f93-8a1a-c5c974269d82
 20241209193026_52605c3b-97b3-463b-a256-94758f82dd22	points are off by a factor	0.392	f3b19d1e-2d48-44e9-b4e1-defcae1a0197	0.097	f3b19d1e-2d48-44e9-b4e1-defcae1a0197
@@ -1774,6 +1845,7 @@ id	reason	meaning score	closest OSWorld task	word score	closest OSWorld task
 20241211180759_0ed5d53f-eb0e-4c14-b341-2c88a244d047	window of the recorder on the last screen	0.481	0d8b7de3-e8de-4d86-b9fd-dd2dce58a217	0.060	0d8b7de3-e8de-4d86-b9fd-dd2dce58a217
 20241211191237_eeb4c634-ea19-4d20-98cf-829719361e6c	window of the recorder on the last screen	0.399	cb130f0d-d36f-4302-9838-b3baf46139b6	0.070	227d2f97-562b-4ccb-ae47-a5ec9e142fbb
 20241211204835_2858e8cb-0cbc-4500-97d5-4fce1d127717	goal is close in meaning to an OSWorld task	0.700	57242fad-77ca-454f-b71b-f187181a9f23	0.143	57242fad-77ca-454f-b71b-f187181a9f23
+20241211204934_03a5e602-35e5-4b67-96d6-cbbdafa0a532	turned out to be wrong in a finished session	0.575	971cbb5b-3cbf-4ff7-9e24-b5c84fcebfa6	0.072	7aeae0e2-70ee-4705-821d-1bba5d5b2ddd
 20241211204957_14eede0c-b7a6-45ac-80f2-2d426e6eb1b7	window of the recorder on the last screen	0.594	f918266a-b3e0-4914-865d-4faa564f1aef	0.073	ea98c5d7-3cf9-4f9b-8ad3-366b58e0fcae
 20241211205815_fe3d8d41-f06a-4410-921f-a26f55d122dc	window of the recorder on the last screen	0.606	971cbb5b-3cbf-4ff7-9e24-b5c84fcebfa6	0.141	4d117223-a354-47fb-8b45-62ab1390a95f
 20241211210053_29148070-1125-4359-8f9e-184a6a9a20a9	judged in a sample, kept for later checks	0.573	971cbb5b-3cbf-4ff7-9e24-b5c84fcebfa6	0.042	42f4d1c7-4521-4161-b646-0a8934e36081
@@ -1781,6 +1853,8 @@ id	reason	meaning score	closest OSWorld task	word score	closest OSWorld task
 20241212102722_ab50fd8a-a7d6-454c-9d11-8e7aa7f9c2fa	window of the recorder on the last screen	0.381	b7895e80-f4d1-4648-bee0-4eb45a6f1fa8	0.058	21ab7b40-77c2-4ae6-8321-e00d3a086c73
 20241213174340_6ea67b5c-ce6d-4815-a634-98178fe1b1a3	turned out to be wrong in a finished session	0.537	02ce9a50-7af2-47ed-8596-af0c230501f8	0.112	897e3b53-5d4d-444b-85cb-2cdc8a97d903
 20241213174438_01696f77-6a26-401e-9c18-1ef527441fc3	goal is close in meaning to an OSWorld task	0.827	897e3b53-5d4d-444b-85cb-2cdc8a97d903	0.169	81c425f5-78f3-4771-afd6-3d2973825947
+20241213232907_179522f2-7174-47ec-9d3b-1f1a0a599b54	turned out to be wrong in a finished session	0.404	ea98c5d7-3cf9-4f9b-8ad3-366b58e0fcae	0.068	2ad9387a-65d8-4e33-ad5b-7580065a27ca
+20241214181923_af82cfbe-8e9a-4902-b920-dbfc3c0349f2	turned out to be wrong in a finished session	0.519	2bd59342-0664-4ccb-ba87-79379096cc08	0.102	81c425f5-78f3-4771-afd6-3d2973825947
 20241214200800_d31ba58c-4cbd-4fab-973d-8b77d4df5d9b	window of the recorder on the last screen	0.583	ec71221e-ac43-46f9-89b8-ee7d80f7e1c5	0.078	0a2e43bf-b26c-4631-a966-af9dfa12c9e5
 20241214213801_d54ee697-d080-4409-b848-4615e6978e5f	turned out to be wrong in a finished session	0.516	3ef2b351-8a84-4ff2-8724-d86eae9b842e	0.179	3a7c8185-25c1-4941-bd7b-96e823c9f21f
 20241215154824_83b47c9f-3fc7-430d-a7c3-986eb6d7eac6	goal shares rare words with an OSWorld task	0.579	0f84bef9-9790-432e-92b7-eece357603fb	0.202	39be0d19-634d-4475-8768-09c130f5425d
@@ -4020,6 +4094,7 @@ id	reason	meaning score	closest OSWorld task	word score	closest OSWorld task
 23054be1-a41e-4851-9231-61935b32fe9e	goal is close in meaning to an OSWorld task	0.767	982d12a5-beab-424f-8d38-d2a48429e511	0.257	982d12a5-beab-424f-8d38-d2a48429e511
 234dc063-88da-47fa-9a2d-ba940c2bd99f	goal is close in meaning to an OSWorld task	0.733	81c425f5-78f3-4771-afd6-3d2973825947	0.119	81c425f5-78f3-4771-afd6-3d2973825947
 2377367d-1e03-4fa1-a14d-befc42cbe05d	goal shares rare words with an OSWorld task	0.538	276cc624-87ea-4f08-ab93-f770e3790175	0.269	eabc805a-bfcf-4460-b250-ac92135819f6
+23cf45f5-55a1-4c48-9f2c-af86dae75deb	turned out to be wrong in a finished session	0.602	930fdb3b-11a8-46fe-9bac-577332e2640e	0.124	57242fad-77ca-454f-b71b-f187181a9f23
 25224f9f-0bbe-46dd-a70c-1840c3123c93	goal is close in meaning to an OSWorld task	0.839	982d12a5-beab-424f-8d38-d2a48429e511	0.468	982d12a5-beab-424f-8d38-d2a48429e511
 258b1fc5-b284-4a0c-9ff8-e6c837e7d09b	goal is close in meaning to an OSWorld task	0.707	971cbb5b-3cbf-4ff7-9e24-b5c84fcebfa6	0.202	57242fad-77ca-454f-b71b-f187181a9f23
 25e91c78-39ba-41eb-a654-e5ff866b83aa	goal is close in meaning to an OSWorld task	0.721	99146c54-4f37-4ab8-9327-5f3291665e1e	0.194	99146c54-4f37-4ab8-9327-5f3291665e1e
@@ -4048,6 +4123,7 @@ id	reason	meaning score	closest OSWorld task	word score	closest OSWorld task
 2e96628d-52ae-4af9-a5af-5384d29888ca	goal is close in meaning to an OSWorld task	0.704	bb5e4c0d-f964-439c-97b6-bdb9747de3f4	0.146	99146c54-4f37-4ab8-9327-5f3291665e1e
 2eef4f35-ca15-42df-9882-d132819a73fb	goal is close in meaning to an OSWorld task	0.721	510f64c8-9bcc-4be1-8d30-638705850618	0.134	57242fad-77ca-454f-b71b-f187181a9f23
 2f0b8989-b369-4d4d-8ebe-fbeb91c0f557	goal is close in meaning to an OSWorld task	0.722	030eeff7-b492-4218-b312-701ec99ee0cc	0.123	99146c54-4f37-4ab8-9327-5f3291665e1e
+2f29fe5b-3a0b-4a05-a69a-729437c393ad	turned out to be wrong in a finished session	0.508	0810415c-bde4-4443-9047-d5f70165a697	0.173	0810415c-bde4-4443-9047-d5f70165a697
 2f3a05bf-726c-4ba2-bcc5-ba7cb6d60168	goal shares rare words with an OSWorld task	0.693	9439a27b-18ae-42d8-9778-5f68f891805e	0.227	9439a27b-18ae-42d8-9778-5f68f891805e
 2f75e312-e83f-408c-aa50-cf916ff851a7	goal shares rare words with an OSWorld task	0.385	bba3381f-b5eb-4439-bd9e-80c22218d5a7	0.226	fe41f596-a71b-4c2f-9b2f-9dcd40b568c3
 2ffbed8b-ed84-4655-8c5f-e91c8190f6ed	goal is close in meaning to an OSWorld task	0.821	0512bb38-d531-4acf-9e7e-0add90816068	0.396	0512bb38-d531-4acf-9e7e-0add90816068
@@ -4089,6 +4165,7 @@ id	reason	meaning score	closest OSWorld task	word score	closest OSWorld task
 3b0063b7-e115-4bee-92cf-0a9a822df1d4	goal is close in meaning to an OSWorld task	0.707	c82632a4-56b6-4db4-9dd1-3820ee3388e4	0.091	c82632a4-56b6-4db4-9dd1-3820ee3388e4
 3b4c655c-e9fd-47bc-a91d-febbcd3f953f	goal is close in meaning to an OSWorld task	0.707	e19bd559-633b-4b02-940f-d946248f088e	0.131	f723c744-e62c-4ae6-98d1-750d3cd7d79d
 3b73eaa5-53f2-4630-8e99-be4c9ac02a72	goal is close in meaning to an OSWorld task	0.718	8979838c-54a5-4454-a2b8-3d135a1a5c8f	0.094	7767eef2-56a3-4cea-8c9f-48c070c7d65b
+3b837fc1-a6ce-46e2-9cb0-6d8e874cc883	turned out to be wrong in a finished session	0.499	788b3701-3ec9-4b67-b679-418bfa726c22	0.097	f8369178-fafe-40c2-adc4-b9b08a125456
 3bebf40a-ba56-4116-b7d8-d6ed998db145	goal shares rare words with an OSWorld task	0.568	4127319a-8b79-4410-b58a-7a151e15f3d7	0.298	4127319a-8b79-4410-b58a-7a151e15f3d7
 3bf75a74-2622-407d-bb12-e3d0c72696a7	goal is close in meaning to an OSWorld task	0.803	70bca0cc-c117-427e-b0be-4df7299ebeb6	0.138	9cf05d24-6bd9-4dae-8967-f67d88f5d38a
 3bfc46f0-739e-436f-8eac-dce00b7c7eec	goal shares rare words with an OSWorld task	0.648	971cbb5b-3cbf-4ff7-9e24-b5c84fcebfa6	0.215	57242fad-77ca-454f-b71b-f187181a9f23
@@ -4126,6 +4203,7 @@ id	reason	meaning score	closest OSWorld task	word score	closest OSWorld task
 4b872027-e13c-45bd-b451-b26b5aba9ad8	goal is close in meaning to an OSWorld task	0.723	930fdb3b-11a8-46fe-9bac-577332e2640e	0.265	ea98c5d7-3cf9-4f9b-8ad3-366b58e0fcae
 4b91f70c-8fa5-43c7-a27b-e7f76c33d4b7	goal is close in meaning to an OSWorld task	0.725	7ae48c60-f143-4119-b659-15b8f485eb9a	0.097	3a7c8185-25c1-4941-bd7b-96e823c9f21f
 4b9dd964-ebbe-4133-9b6d-cbc3c71e677a	goal is close in meaning to an OSWorld task	0.732	7ae48c60-f143-4119-b659-15b8f485eb9a	0.090	15aece23-a215-4579-91b4-69eec72e18da
+4c212e40-b68d-437c-8133-b911c00d6135	turned out to be wrong in a finished session	0.467	0d8b7de3-e8de-4d86-b9fd-dd2dce58a217	0.081	9ec204e4-f0a3-42f8-8458-b772a6797cab
 4c35029d-6e0f-490d-b43a-2248e28f6609	goal shares rare words with an OSWorld task	0.492	bba3381f-b5eb-4439-bd9e-80c22218d5a7	0.205	59f21cfb-0120-4326-b255-a5b827b38967
 4cadad1b-12a9-415a-96cb-36785c1efa6e	goal is close in meaning to an OSWorld task	0.819	7767eef2-56a3-4cea-8c9f-48c070c7d65b	0.247	2a729ded-3296-423d-aec4-7dd55ed5fbb3
 4cf1f669-725d-42f3-9ab5-67eeefbdb21d	goal is close in meaning to an OSWorld task	0.778	9ec204e4-f0a3-42f8-8458-b772a6797cab	0.108	9ec204e4-f0a3-42f8-8458-b772a6797cab
@@ -4163,6 +4241,8 @@ id	reason	meaning score	closest OSWorld task	word score	closest OSWorld task
 55b78d69-74f5-4d99-ae1d-3a88cb77aabe	turned out to be wrong in a finished session	0.578	986fc832-6af2-417c-8845-9272b3a1528b	0.121	fba2c100-79e8-42df-ae74-b592418d54f4
 564c8754-b6d5-4889-85f7-28bb4f987c4c	judged in a sample, kept for later checks	0.610	3ef2b351-8a84-4ff2-8724-d86eae9b842e	0.099	227d2f97-562b-4ccb-ae47-a5ec9e142fbb
 56739130-93de-40c5-950d-d5cc46c1af18	goal is close in meaning to an OSWorld task	0.737	26660ad1-6ebb-4f59-8cba-a8432dfe8d38	0.130	26660ad1-6ebb-4f59-8cba-a8432dfe8d38
+56890389-49c7-466a-838e-f7e42566e437	turned out to be wrong in a finished session	0.439	0512bb38-d531-4acf-9e7e-0add90816068	0.150	c288e301-e626-4b98-a1ab-159dcb162af5
+57149c63-c072-4101-acbb-77dc2f13b267	turned out to be wrong in a finished session	0.419	bba3381f-b5eb-4439-bd9e-80c22218d5a7	0.112	fe41f596-a71b-4c2f-9b2f-9dcd40b568c3
 580c1b97-c800-47df-80a4-d97742df13bc	goal is close in meaning to an OSWorld task	0.714	2b94c692-6abb-48ae-ab0b-b3e8a19cb340	0.117	05dd4c1d-c489-4c85-8389-a7836c4f0567
 583187f1-7eb2-4aed-8498-9e125d67008d	goal shares rare words with an OSWorld task	0.664	0512bb38-d531-4acf-9e7e-0add90816068	0.291	eabc805a-bfcf-4460-b250-ac92135819f6
 5876b895-5cfe-4911-832b-e1d27a1544ad	goal is close in meaning to an OSWorld task	0.720	a74b607e-6bb5-4ea8-8a7c-5d97c7bbcd2a	0.123	6766f2b8-8a72-417f-a9e5-56fcaa735837
@@ -4173,7 +4253,9 @@ id	reason	meaning score	closest OSWorld task	word score	closest OSWorld task
 5927454b-4e93-4091-940d-6c9f23f78853	goal is close in meaning to an OSWorld task	0.713	39be0d19-634d-4475-8768-09c130f5425d	0.135	39be0d19-634d-4475-8768-09c130f5425d
 594c8e11-efaf-40d1-923c-622bc4c85432	goal is close in meaning to an OSWorld task	0.719	91190194-f406-4cd6-b3f9-c43fac942b22	0.096	e246f6d8-78d7-44ac-b668-fcf47946cb50
 596a907e-84a0-497d-8ef0-9fc47ac3ef65	goal is close in meaning to an OSWorld task	0.712	0810415c-bde4-4443-9047-d5f70165a697	0.084	3f28fe4f-5d9d-4994-a456-efd78cfae1a3
+59d13db7-98fe-4e5b-a171-38d619c1190b	turned out to be wrong in a finished session	0.562	51719eea-10bc-4246-a428-ac7c433dd4b3	0.123	51719eea-10bc-4246-a428-ac7c433dd4b3
 59f60c8a-8f7e-458c-8357-a42825c5ffc5	judged in a sample, kept for later checks	0.470	d9b7c649-c975-4f53-88f5-940b29c47247	0.106	5203d847-2572-4150-912a-03f062254390
+5a0cae95-c68d-4654-8563-1fe3b3027855	turned out to be wrong in a finished session	0.519	48d05431-6cd5-4e76-82eb-12b60d823f7d	0.077	48c46dc7-fe04-4505-ade7-723cba1aa6f6
 5a10af77-4e0e-45ce-bc1b-03b7c85fcb6e	goal is close in meaning to an OSWorld task	0.774	7dbc52a6-11e0-4c9a-a2cb-1e36cfda80d8	0.175	08aced46-45a2-48d7-993b-ed3fb5b32302
 5a563ccc-c9ab-4fc4-9e83-e46278221941	goal shares rare words with an OSWorld task	0.647	77b8ab4d-994f-43ac-8930-8ca087d7c4b4	0.209	897e3b53-5d4d-444b-85cb-2cdc8a97d903
 5a6bc600-e47a-4197-a366-3a461f6d74a1	goal is close in meaning to an OSWorld task	0.719	7767eef2-56a3-4cea-8c9f-48c070c7d65b	0.209	7767eef2-56a3-4cea-8c9f-48c070c7d65b
@@ -4386,6 +4468,7 @@ id	reason	meaning score	closest OSWorld task	word score	closest OSWorld task
 9856538c-b73a-4b86-83fa-2339b3c6b8e8	goal is close in meaning to an OSWorld task	0.777	3161d64e-3120-47b4-aaad-6a764a92493b	0.200	a434992a-89df-4577-925c-0c58b747f0f4
 98d01d1e-c51f-44da-b2d5-6185b9f07092	goal is close in meaning to an OSWorld task	0.747	04578141-1d42-4146-b9cf-6fab4ce5fd74	0.169	a53f80cd-4a90-4490-8310-097b011433f6
 994dd021-008c-48cd-88b9-c6cf29e7adc2	goal shares rare words with an OSWorld task	0.693	930fdb3b-11a8-46fe-9bac-577332e2640e	0.345	ea98c5d7-3cf9-4f9b-8ad3-366b58e0fcae
+996b1c41-320a-4ae8-b34d-cf42ce278f13	turned out to be wrong in a finished session	0.408	bba3381f-b5eb-4439-bd9e-80c22218d5a7	0.141	ec71221e-ac43-46f9-89b8-ee7d80f7e1c5
 999e4587-732f-4f9b-948f-a8857f8649de	goal is close in meaning to an OSWorld task	0.761	9cf05d24-6bd9-4dae-8967-f67d88f5d38a	0.120	8979838c-54a5-4454-a2b8-3d135a1a5c8f
 99bb3ea7-ef96-4e19-bb79-8bda8a38e2a7	goal is close in meaning to an OSWorld task	0.820	7767eef2-56a3-4cea-8c9f-48c070c7d65b	0.159	7767eef2-56a3-4cea-8c9f-48c070c7d65b
 99dc0c5a-ad0c-43b6-96ee-2d92a3e1bd3c	goal shares rare words with an OSWorld task	0.613	c6bf789c-ba3a-4209-971d-b63abf0ab733	0.201	c6bf789c-ba3a-4209-971d-b63abf0ab733
@@ -4397,6 +4480,7 @@ id	reason	meaning score	closest OSWorld task	word score	closest OSWorld task
 9b0cfca2-bbf1-4097-a39b-d2110a6ccb1e	goal is close in meaning to an OSWorld task	0.704	51719eea-10bc-4246-a428-ac7c433dd4b3	0.111	51719eea-10bc-4246-a428-ac7c433dd4b3
 9b1edc23-554f-4baf-b003-1d6120ab7a14	goal is close in meaning to an OSWorld task	0.752	7767eef2-56a3-4cea-8c9f-48c070c7d65b	0.109	7767eef2-56a3-4cea-8c9f-48c070c7d65b
 9b5485ca-6015-4a38-b1da-ecc232fb4fd2	goal shares rare words with an OSWorld task	0.650	57242fad-77ca-454f-b71b-f187181a9f23	0.216	57242fad-77ca-454f-b71b-f187181a9f23
+9b952997-ad85-4451-ab5e-6c526c3d3ddf	turned out to be wrong in a finished session	0.564	4f07fbe9-70de-4927-a4d5-bb28bc12c52c	0.097	eb03d19a-b88d-4de4-8a64-ca0ac66f426b
 9ba42a44-caa0-448f-a64b-48af26b876bb	goal is close in meaning to an OSWorld task	0.747	6ed0a554-cbee-4b44-84ea-fd6c042f4fe1	0.285	53ad5833-3455-407b-bbc6-45b4c79ab8fb
 9bd874e7-ba50-47cd-9975-4077b6931bc0	goal is close in meaning to an OSWorld task	0.804	0512bb38-d531-4acf-9e7e-0add90816068	0.379	0512bb38-d531-4acf-9e7e-0add90816068
 9be7e096-ffd8-41ae-b814-cdfab3273b6d	goal is close in meaning to an OSWorld task	0.727	5203d847-2572-4150-912a-03f062254390	0.162	5203d847-2572-4150-912a-03f062254390
@@ -4470,6 +4554,7 @@ ac9dda99-9d04-4bbb-b007-adf1583aa619	goal is close in meaning to an OSWorld task
 acf47abf-157b-4f8d-a76e-f47b233f4141	goal shares rare words with an OSWorld task	0.570	91190194-f406-4cd6-b3f9-c43fac942b22	0.207	930fdb3b-11a8-46fe-9bac-577332e2640e
 ad3bbf97-a1f4-4a12-9407-71d384f6c460	goal shares rare words with an OSWorld task	0.645	897e3b53-5d4d-444b-85cb-2cdc8a97d903	0.227	4e9f0faf-2ecc-4ae8-a804-28c9a75d1ddc
 ad6ac51d-02ff-4c67-a805-d5f63bd27984	goal shares rare words with an OSWorld task	0.597	f9be0997-4b7c-45c5-b05c-4612b44a6118	0.239	f9be0997-4b7c-45c5-b05c-4612b44a6118
+ae2d2feb-e7da-42aa-85ac-8986e08b370e	turned out to be wrong in a finished session	0.444	778efd0a-153f-4842-9214-f05fc176b877	0.090	59f21cfb-0120-4326-b255-a5b827b38967
 aee9320b-0970-4743-84fd-a673434f3c7f	goal is close in meaning to an OSWorld task	0.730	0810415c-bde4-4443-9047-d5f70165a697	0.139	ec71221e-ac43-46f9-89b8-ee7d80f7e1c5
 af421754-0675-47b8-ba54-a5fc07099932	goal is close in meaning to an OSWorld task	0.769	847a96b6-df94-4927-97e6-8cc9ea66ced7	0.147	847a96b6-df94-4927-97e6-8cc9ea66ced7
 af4e4c2c-ca27-46e1-9a0e-73f7db84f018	goal shares rare words with an OSWorld task	0.679	971cbb5b-3cbf-4ff7-9e24-b5c84fcebfa6	0.208	57242fad-77ca-454f-b71b-f187181a9f23
@@ -4733,6 +4818,7 @@ f0fb8ccf-6548-46af-802b-3a71a6eb4c97	goal shares rare words with an OSWorld task
 f14c710e-449e-415f-9401-effded82201f	goal is close in meaning to an OSWorld task	0.705	7ae48c60-f143-4119-b659-15b8f485eb9a	0.095	73c99fb9-f828-43ce-b87a-01dc07faa224
 f16787eb-02dd-474f-b3df-b9a315020782	goal is close in meaning to an OSWorld task	0.754	ec71221e-ac43-46f9-89b8-ee7d80f7e1c5	0.097	a9f325aa-8c05-4e4f-8341-9e4358565f4f
 f19c14ef-6286-4f58-8c96-96f8d9b0d434	goal shares rare words with an OSWorld task	0.672	53ad5833-3455-407b-bbc6-45b4c79ab8fb	0.408	53ad5833-3455-407b-bbc6-45b4c79ab8fb
+f2802412-070f-4223-a22b-761622ce9ae5	turned out to be wrong in a finished session	0.555	510f64c8-9bcc-4be1-8d30-638705850618	0.144	57242fad-77ca-454f-b71b-f187181a9f23
 f2f30004-f7a7-46c4-8f55-b3ba7f150c06	goal is close in meaning to an OSWorld task	0.734	eabc805a-bfcf-4460-b250-ac92135819f6	0.244	eabc805a-bfcf-4460-b250-ac92135819f6
 f39145fa-e89b-41e0-9a5b-7937257b821b	goal is close in meaning to an OSWorld task	0.751	70bca0cc-c117-427e-b0be-4df7299ebeb6	0.175	8979838c-54a5-4454-a2b8-3d135a1a5c8f
 f39c3283-0ed1-4457-a8e9-58d428953586	goal is close in meaning to an OSWorld task	0.761	e4ef0baf-4b52-4590-a47e-d4d464cca2d7	0.161	0a211154-fda0-48d0-9274-eaac4ce5486d

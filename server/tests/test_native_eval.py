@@ -17,6 +17,7 @@ from native_eval.play import episode, play
 from PIL import Image
 from sd_server import eventlog
 from sd_server.native.format import Click, ContextFull, Drag, Reply, Result, Settings, Status, TypeText
+from sd_server.native.realtime import Sampling
 from sd_server.native.stream import Step
 
 FINISH, STOP = Status("finish"), Status("interrupt")
@@ -33,8 +34,8 @@ class Scripted:
         self.replies, self.seconds = replies, seconds
         self.codec = SimpleNamespace(settings=self.settings)
 
-    def start(self):
-        self.sounds, self.screens, self.results, self.answers, self.waits = [], [], [], [], []
+    def start(self, sampling=None):
+        self.sampling, self.sounds, self.screens, self.results, self.answers, self.waits = sampling, [], [], [], [], []
 
     def step(self, sound, screen, result, send, only_listen=False):
         reply = self.replies[len(self.sounds)] if len(self.sounds) < len(self.replies) else Reply()
@@ -180,10 +181,13 @@ def test_the_link_passes_everything_on_unchanged(tmp_path):
     assert remote.step(sound, None, Result("failed", "secure_field"), lambda action: sent.append(action) or False, True).reply == replies[1]
     with pytest.raises(ContextFull):
         remote.step(sound, None, None, None)
-    assert sent == [replies[0].action, STOP] and engine.answers == [True, False]
+    assert engine.sampling is None and sent == [replies[0].action, STOP] and engine.answers == [True, False]
     assert all(np.array_equal(heard, sound) for heard in engine.sounds)
     assert engine.screens[0].tobytes() == screen.tobytes() and engine.screens[1] is None
     assert engine.results == [None, Result("failed", "secure_field")] and engine.waits == [False, True]
+    remote.start(Sampling(0.7, digits=2))
+    remote.step(sound, None, None, lambda action: True)
+    assert engine.sampling == Sampling(0.7, digits=2)
     remote.link.close()
     working.join(5)
     assert not working.is_alive()
@@ -195,9 +199,9 @@ def test_one_service_works_for_several_runs_at_once(tmp_path, monkeypatch):
     both, addresses, engines, remotes = threading.Barrier(2, timeout=5), [str(tmp_path / "a"), str(tmp_path / "b")], [], {}
 
     class Session(Scripted):
-        def __init__(self, service, sampling):
+        def __init__(self, service):
             super().__init__(Reply(speech=f"{len(engines)}"))
-            assert (service, sampling) == ((tmp_path, None, 2), realtime.Sampling(0.5))
+            assert service == (tmp_path, None, 2)
             engines.append(self)
 
         def step(self, sound, screen=None, result=None, send=None, only_listen=False):
@@ -208,7 +212,7 @@ def test_one_service_works_for_several_runs_at_once(tmp_path, monkeypatch):
     monkeypatch.setattr(realtime, "Service", lambda weights, checkpoint, sessions: (weights, checkpoint, sessions))
     monkeypatch.setattr(realtime, "Engine", Session)
     monkeypatch.setattr("native_eval.link.serve", partial(as_soon_as_somebody_listens, serve))
-    working = threading.Thread(target=model, args=(SimpleNamespace(weights=tmp_path, checkpoint=None, realtime=True, temperature=0.5, sockets=addresses),))
+    working = threading.Thread(target=model, args=(SimpleNamespace(weights=tmp_path, checkpoint=None, realtime=True, sockets=addresses),))
     waiting = [threading.Thread(target=lambda address=address: remotes.update({address: Remote(address)})) for address in addresses]
     for thread in waiting:
         thread.start()
@@ -228,7 +232,6 @@ def test_one_service_works_for_several_runs_at_once(tmp_path, monkeypatch):
         thread.join()
     working.join(5)
     assert said == {addresses[0]: "0", addresses[1]: "1"} and not working.is_alive()
-    assert all(remote.name.endswith(", temperature 0.5") for remote in remotes.values())
 
 
 def test_the_summary_counts_by_tier_and_names_what_went_wrong():

@@ -2,6 +2,7 @@
 
     read_out("20%", "en")  twenty percent        read_out("20%", "zh")      百分之二十
     read_out("a1.py", "en")  a one dot py        read_out("Ctrl+C", "zh")   Ctrl C
+    read_out("AH13", "en")   A H thirteen        read_out("AH13", "zh")     A H 十三
     respelled("xlsx")        X L S X             respelled("pycharm")       Pie Charm
 
 Mandarin says a number in English if an English word follows it at once, as in "The Impact of 5G Technology".
@@ -24,6 +25,7 @@ _UNITS = {
 _MONEY = {"$": ("dollars", "美元"), "€": ("euros", "欧元"), "£": ("pounds", "英镑"), "¥": ("yuan", "元")}
 _SYMBOLS = {".": ("dot", "点"), "/": ("slash", "斜杠"), "\\": ("backslash", "反斜杠"), "_": ("underscore", "下划线"), "-": ("dash", "杠"), "+": ("plus", "加"), "&": ("and", "and"), "=": ("equals", "等于"), "#": ("hash", "井号"), "~": ("tilde", "波浪号")}
 _MISREAD = {"docx": "doc X", "gimp": "GIMP", "libreoffice": "LibreOffice", "macos": "Mac O S", "pycharm": "Pie Charm", "vscode": "VS Code", "winrar": "Win Rar"}
+_LETTER_A = "Eigh"  # English voices read "A seven" as "a seven"
 _KEYBOARD = "qwertyuiop asdfghjkl zxcvbnm"
 _WORDS = {"ctrl", "hmm", "iii", "nth", "shh"}
 _KEYS = set("ctrl control cmd command alt option opt shift win windows fn super meta esc enter tab space".split())
@@ -198,13 +200,14 @@ def _pieces(token: str, lang: str) -> str:
         return " ".join(filter(None, [token[:-2] and _pieces(token[:-2], lang), "C sharp"]))
     parts = re.findall(rf"[{LATIN}]+(?:'[a-z]+)?|\d+(?:\.\d+)?(?!\d)|.", token)
     keys = "+" in parts and parts[0].lower() in _KEYS
+    column = re.fullmatch(r"([A-Z]{1,2})\d+", token)
     for k, part in enumerate(parts):
         last, following = parts[k - 1] if k else "", parts[k + 1] if k + 1 < len(parts) else ""
         if part[0].isdigit():
             digits = zh and re.fullmatch(r"\d{4}", part)
             out.append("".join(_HAN[int(d)] for d in part) if digits else year(int(part)) if re.fullmatch(r"[1-9]\d[1-9]\d", part) and not zh else number(part, lang))
         elif re.match(f"[{LATIN}]", part):
-            out.append(respelled(part, 2 if part.islower() else 3) or part)
+            out.append((_LETTER_A if part == "A" and not zh else " ".join(part)) if column else respelled(part, 2 if part.islower() else 3) or part)
         elif part == "+" and keys and following:
             continue
         elif part == "-" and last[-1:].isalnum() and following.isalnum() and not (last[-1].isdigit() and following[0].isdigit()):

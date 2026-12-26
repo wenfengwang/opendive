@@ -40,6 +40,7 @@ from PIL import Image
 from sd_server.native.format import MODIFIERS, SCROLL_PIXELS_PER_TICK, Action, Click, Codec, Drag, Hover, Press, Reply, Result, Scroll, Status, TypeText, to_commands, to_grid
 from sd_server.native.stream import Step
 
+from .final import QUIET_SECONDS, is_final
 from .made import ADDING, Talk, turning
 
 SCREEN = (1280, 720)
@@ -303,7 +304,7 @@ class Program:
             self.left = []
         self.line, self.acts, self.over, self.off, self.counted, self.before, self.tried = heard, 0, False, False, True, None, []
         task, clips = self.session.task, self.session.user.clips
-        if not (isinstance(task, Talk) and heard > 1 and task.more[heard - 2].soon):
+        if not (isinstance(task, Talk) and heard > 1 and task.more[heard - 2].soon and task.more[heard - 2].kind == "ask"):
             self.part = heard - 1
         self.clear = math.inf
         if isinstance(task, Talk) and heard <= len(task.more) and (kind := task.more[heard - 1].kind) not in ADDING:
@@ -337,7 +338,7 @@ class Program:
         if self.over or acts is not None and self.acts >= acts:
             end = user.clips[lines(task)[self.line]].asked if user.clips else 0.0
             while True:
-                at = time.monotonic() + self.rng.uniform(*(BETWEEN_SECONDS if acts is None else AMID_SECONDS))
+                at = time.monotonic() + self.rng.uniform(*((task.between or BETWEEN_SECONDS) if acts is None else AMID_SECONDS))
                 if PHASE[0] <= (at + end - self.session.voice.zero) / unit % 1 <= PHASE[1]:
                     break
             self.asked = self.line
@@ -367,6 +368,11 @@ class Program:
             return None
         return obs
 
+    def quiet(self) -> bool:
+        """Whether the user has said nothing for long enough to do what can't be taken back."""
+        until = self.session.voice.zero + (self.unit + 1) * self.settings.unit_seconds
+        return not self.speaking and until - self.session.user.last()[1] >= QUIET_SECONDS
+
     def looks_the_same(self) -> bool:
         """Whether the screen has changed at most a little since the last action went out."""
         return (self.screen != self.shown).any(axis=2).mean() < LITTLE
@@ -395,6 +401,9 @@ class Program:
         if self.tried:
             self.choice = -1 - self.choice
         wanted = ways[self.choice]
+        if is_final(aim(wanted, obs), obs) and not self.quiet():
+            self.notes[self.unit] = {"held": True}
+            return []
         if aim(wanted, obs) in self.tried or len(self.tried) == MOST_TRIES:
             return [Reply(action=STUCK)]
         self.aimed = aim(wanted, obs)
@@ -417,7 +426,7 @@ class Program:
             if name in unseen(obs):
                 name, click = around(name, obs), False
             at = middle(obs.rects[name])
-            note = {"target": name, "box": [to_grid(value, side) for value, side in zip(obs.rects[name], SCREEN * 2)]}
+            note = {"target": name, "box": [to_grid(value, side) for value, side in zip(obs.rects[name], SCREEN * 2)]} | ({"mark": {"undo": False}} if is_final(name, obs) else {})
             fitting = [slip for slip in self.slips if click or slip == "alike" and name == GRID] if re.fullmatch(self.at, name) else []
             slips = fitting if fitting and not self.failed and self.rng.random() < SLIP_NOW else []
             for slip in self.rng.sample(slips, len(slips)):

@@ -1,6 +1,6 @@
 # Training
 
-[`train.py`](../server/src/sd_server/native/train.py) teaches the model to answer as the [sessions](design/session-file.md) in a list do. The base model is MiniCPM-o 4.5. Training adds a small set of weights to its language part, a LoRA, and changes nothing else. The encoders for sound and pictures stay as they are.
+[`train.py`](../server/src/sd_server/native/train.py) teaches the model to answer as the [sessions](design/session-file.md) in a list do. The base model is MiniCPM-o 4.5. Training adds a small set of weights to its language part, a LoRA, and changes nothing else. The encoders for sound and pictures stay as they are. If you ask for it, the [resampler](#training-the-resampler-too) learns as well.
 
 It runs on one GPU or on several in the same machine.
 
@@ -34,17 +34,48 @@ These options matter most, and `--help` lists the rest:
 | `--adapter` | none | A LoRA that goes on learning, such as `runs/first/final/adapter`. Without it, a new one begins |
 | `--positions` | 7000 | How much goes through a GPU at once. It decides the [speed and memory](#speed-and-memory) and doesn't change what is learned |
 | `--learning-rate` | 0.0001 | Highest learning rate |
+| `--resampler-learning-rate` | none | Highest learning rate of the [resampler](#training-the-resampler-too). Without it, the resampler doesn't learn |
 | `--rank` | 32 | Size of the LoRA |
 | `--seed` | 0 | Decides the first LoRA weights, the order of the sessions and the dropout |
 
 ## What it does
 
 - **It learns what the model writes:** waiting, thoughts, actions and speech. Sound, screens and results are only read. The [model format](design/model-format.md) says which tokens these are.
-- **An update takes eight sessions.** Its loss is the average over all their learned tokens, so each token counts the same. Several GPUs share these sessions so that each has about the same work, and learn the same as one.
+- **A session is read up to the last token that is learned.** What comes after it can't change what is learned, so leaving it out only saves time.
+- **An update takes eight sessions.** Its loss is the average over all their learned tokens, so each token counts the same, unless the list gives it another [weight](#weights). Several GPUs share these sessions so that each has about the same work, and learn the same as one.
 - **A pass takes each session once, in an order of its own.** The order depends only on the seed and the number of sessions, so runs with one view and with nine see the same order. The last update of a pass can be smaller.
 - **A session that outgrows the context becomes several sequences.** Each token is learned once, from the history that serving would have. The sequences can be learned on different GPUs. The [model format](design/model-format.md#a-full-context) says which screens are left out.
 - **Sound is encoded second by second, as in a live session.** Encoding a whole recording at once gives other vectors.
 - **The last layer runs in float32.** Serving has to do the same. In bf16 the scores for coordinates are so coarse that several digits tie, and the model picks other points.
+
+## Weights
+
+A list can say how much each unit counts, with a number as its [`learn`](design/session-file.md#a-unit). That is for sessions that the model has run itself: what led to a good result can count more, and what led to a bad one can count against it.
+
+- **All tokens that the model wrote in a unit have the weight of the unit.**
+- **The loss of an update is the sum of weight times loss over its learned tokens, divided by their number.** Each of them counts as one there, whatever its weight, so the size of a weight matters. The number takes in all sessions and GPUs, so a token in a long session counts as much as one in a short session.
+- **A weight of 0 is the same as `false`.** The token isn't learned and isn't part of the number.
+- **A negative weight makes what the model wrote less likely.** Its loss has no upper limit, so such weights can push the model far away from sensible answers. Keep them small and watch `unwanted` in the [log](#output).
+
+With a weight of 1 everywhere, training does exactly the same as without weights.
+
+A program that runs sessions and learns from them in turn can keep the model on the GPUs and call `learn()` in [`train.py`](../server/src/sd_server/native/train.py) for each update.
+
+## Training the resampler too
+
+The picture encoder describes a view with about 1,000 vectors. The next layer, the resampler, turns them into the 64 that the language part reads. A LoRA can't bring back what gets lost there. DuplexOne trained this layer in both of its phases, in the second one with half the learning rate of the language part. This does the same:
+
+```bash
+python -m sd_server.native.train my-data/train.jsonl runs/first ... --resampler-learning-rate 0.000025
+```
+
+- **All of its 89 million weights learn.** There is no LoRA for them. The encoder before them stays as it is.
+- **They learn in float32 and are rounded to bf16 each time they are used,** as in serving. At this learning rate, an update is too small to change most of them in bf16.
+- **Its gradient has a limit of its own,** the same as the one for the LoRA. The log has its size as `resampler_gradient_norm`.
+- **The result is `adapter/resampler.safetensors`,** next to the LoRA and as large, 0.36 GB. Everything that takes a checkpoint uses it: the [real-time service](serving.md), the reference and the tools. If there is none, they use the one of the base model.
+- **A training that goes on from this adapter starts with this resampler.** It learns further only with the option, and is copied to the new result otherwise.
+
+We haven't measured yet whether a model gets better this way.
 
 ## Output
 
@@ -54,12 +85,12 @@ runs/first/
   log.jsonl      one line every 10 updates, and one for each look at the watched sessions
   checkpoints/   the last two, deleted at the end
   final/
-    adapter/     the LoRA in PEFT format, not merged into the base model
+    adapter/     the LoRA in PEFT format, not merged into the base model, and resampler.safetensors if a resampler was trained
     format.json  settings of the model format
     run.json
 ```
 
-A line of the log counts the learned tokens since the line before, all together and by kind: `waiting`, `action start`, `coordinates`, `typing`, `speech` and `other`. `right` is the share that was the model's first choice. This one is shortened:
+A line of the log counts the learned tokens since the line before, all together and by kind: `waiting`, `action start`, `coordinates`, `typing`, `speech` and `other`. Those with a negative weight are in none of these, but in `unwanted`. `loss` is without the weights. `right` is the share that was the model's first choice. This one is shortened:
 
 ```json
 {"step": 40, "of": 40, "learned": {"all": {"tokens": 302, "loss": 0.645, "right": 0.772}, "coordinates": {"tokens": 91, "loss": 2.071, "right": 0.242}}}
@@ -98,6 +129,10 @@ The model takes about 20 GB, and each 1,000 positions that go through it at once
 **One GPU has room for the longest session that the context holds, 40,960 positions.** With nine views that is about six and a half minutes if a new screen comes every six seconds, and nine minutes if the screen doesn't change.
 
 **Two GPUs were 1.83 times as fast as one.** That was a run with nine views and 2,287 sessions of up to 7,100 positions. One GPU did 4,080 positions per second, two did 7,480, both without compiled layers. The program shares out the sequences of an update by how long each should take. With more GPUs, eight sessions are too few to share evenly, so raise `--sessions`. With recorded tasks of up to 37,700 positions, two GPUs did 6,400 positions per second with eight sessions in an update, and four did 10,900 with 16, again without compiled layers.
+
+**Eight GPUs did 34,000 positions per second,** with compiled layers. That was a run with 42,232 sessions of 6,900 positions on average, 32 in an update and `--positions 7500`. It took 2.4 hours and at most 82 GB on a GPU. The GPUs waited for new data 1% of the time.
+
+**Training the resampler too takes 2% longer and 1.7 GB more.** On one GPU, 25 updates of four recorded tasks each took 249 instead of 244 seconds, and at most 81.9 GB instead of 80.2. Four of the 120 tasks were longer than the context.
 
 **Updates wait in shared memory.** Each GPU has four processes that read sessions, and each of them keeps two updates ready in `/dev/shm`. With six GPUs and 24 sessions in an update, that is up to 12 GB for our longest list. With 16 processes for each GPU it would be about 40 GB. With eight GPUs and 32 sessions, 16 updates that we tried took up to 11 GB. PyTorch stops with a "Bus error" when the shared memory is full. Then give it more, or lower `--workers`.
 
@@ -141,6 +176,8 @@ All checks used real desktop screens and synthetic speech in English and Chinese
 - **Compiled layers learn the same.** Nine runs learned the same 408 sessions in 51 updates. The loss over all updates was 0.3081 to 0.3083 in the three with compiled layers, and 0.3079 to 0.3103 in the six without.
 - **The gradient of one update depends a lot on rounding, with or without compiled layers.** For four updates of eight sessions, it was 24% to 50% away from the one in float32 with compiled layers, and 23% to 51% without. The same sessions in other batches changed it by 4% to 56%. The nine runs above show that this evens out.
 - **Two GPUs learn the same as one.** Over the first 60 updates of the same run, no line of the two logs differed by more than 0.8% in the loss. Dropout is drawn separately on each GPU, so they can't be equal.
+- **The resampler learns what it should.** Its gradient was compared with one computed in float32 through the base model's own code: both had a size of 4.14, and the angle between them was 1.9 degrees. Two GPUs had the same gradients as one, except for rounding. A run that was killed after two of three updates and went on ended with the same weights as one without a break, bit by bit. All of this was without compiled layers, and the last two with repeatable algorithms.
+- **Training, the reference and the real-time service see the same with a trained resampler.** For 12 screens, their vectors differed by 2% to 3% in the middle case, which is the rounding of bf16. With the resampler of the base model it was as much. Training had changed the vectors by 30%. Read back second by second on 57 sessions, 6 of 4,279 choices were clearly different from training.
 
 These checks show that the program works, not that the model can use a computer. After training on 160 sessions, only 17% of the digits in new clicks were right.
 
