@@ -190,7 +190,7 @@ class Adapter(ThinkerAdapter):
     def _read_on(self, after: SessionUnit) -> None:
         """Of the sessions with something to read in advance, the one with the longest history goes next. Its context is full first."""
         states = [state for name, state in self.states.items() if name == state.second]
-        states.sort(key=lambda state: len(state.history.ids), reverse=True)
+        states.sort(key=lambda state: sum(len(span.ids) for span in state.history.spans), reverse=True)
         following = next((state for state in states if self._next_part(state)), None)
         for state in states:
             self.bridge.sessions[state.second.id].draft_source_unit = after if state is following else None
