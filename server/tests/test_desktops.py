@@ -228,7 +228,7 @@ def inside(desktop, source):
 
 
 def look(desktop):
-    return json.loads(inside(desktop, LOOK)) | {"state": desktop.observe().state, "picture": sha256(desktop.screen().pixels).hexdigest()}
+    return json.loads(inside(desktop, LOOK)) | {"state": desktop.observe().state}, desktop.screen().pixels.astype(int)
 
 
 def test_a_desktop_has_settled_once_its_screen_stands_still_or_after_a_while(monkeypatch):
@@ -256,16 +256,18 @@ def test_a_desktop_has_settled_once_its_screen_stands_still_or_after_a_while(mon
 @pytest.mark.parametrize("app", [WebApp("form.html"), EditorApp("Hello"), FilesApp(("Documents",))], ids=["browser", "editor", "files"])
 def test_nothing_stays_after_a_reset(app):
     with desktops.Desktop(app) as desktop:
-        first = look(desktop)
+        first, before = look(desktop)
         for command in ({"type": "computer.click", "at": [380, 470]}, {"type": "computer.text", "text": "你好"}, press("ctrl", "s"), {"type": "computer.drag", "at": [400, 300]}):
             assert desktop.act(command).status == "succeeded"
         desktop.annotate(cue=1)
         inside(desktop, LEAVE_TRACES)
-        used = look(desktop)
+        used, changed = look(desktop)
         desktop.reset()
-        again = look(desktop)
+        again, after = look(desktop)
     assert [what for what in first if used[what] == first[what]] == []
     assert again == first
+    # Chromium does not always draw the edge of a greyed-out arrow in its toolbar the same, but the colours differ by 8 of 255 at most.
+    assert abs(changed - before).max() > 10 >= abs(after - before).max()
 
 
 @container
