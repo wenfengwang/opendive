@@ -357,7 +357,7 @@ def finish(w: World, start: Facts, row: Row, line: Row, writer: Model, reader: M
     for seed in range(TRIES):
         try:
             said = written(w, here, line, writer, seed, tries, first)
-            why = heard(w, start, here, line, said, reader) or becomes(w, here, line, said, reader, writer)
+            why = becomes(w, here, line, said, writer) or heard(w, start, here, line, said, reader) or becomes(w, here, line, said, reader)
         except (Bad, Unfinished) as problem:
             tries.append(str(problem) or "cut off")
             continue

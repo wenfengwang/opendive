@@ -348,9 +348,10 @@ def test_a_refused_line_is_written_again_with_the_reason(world):
     row = task(world, MUTE, LIGHT) | {"id": "a", "request": "x", "apps": ["settings"], "kinds": ["setting: mute"]}
     line = say(world, row, "drop", row["changes"][1])
     things = {"wants": "", "thing_1": "off", "thing_2": "wanted"}
-    writer, reader = Fake(*[{"request": LATER[world.lang]}] * 2, things), Fake(meant("nothing"), meant("part", numbers=[1]), things)
+    said = {"request": LATER[world.lang]}
+    writer, reader = Fake(said, things, said, things), Fake(meant("nothing"), meant("part", numbers=[1]), things)
     done, tries = turns.finish(world, START, row, line, writer, reader)
-    assert done["id"] == "a-drop" and done["request"] == "x" and len(tries) == 1 and "was understood as" in writer.asked[1]
+    assert done["id"] == "a-drop" and done["request"] == "x" and len(tries) == 1 and "was understood as" in writer.asked[2]
     assert done["lines"] == [{"text": LATER[world.lang], "kind": "drop", "when": {"acts": 0, "done": []}, "goal": line["goal"], "changes": line["changes"]}]
 
 
