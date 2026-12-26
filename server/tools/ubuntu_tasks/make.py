@@ -413,6 +413,15 @@ class Picker:
             raise Bad("these numbers are no money")
         return {"function": f.id, "place": place, "value": value}
 
+    def too_much(self, path: str, change: Row, at: Row) -> bool:
+        file = self.known["files"][path]
+        return FUNCTIONS[APPS[file["kind"]], change["function"]].looks and spills(file, at)
+
+    def steps_for(self, path: str, change: Row) -> list[Row]:
+        """The steps for one change, the way that most people take if nothing else changes with it."""
+        at = next(at for at in change["place"]["at"] if not self.too_much(path, change, at))
+        return FUNCTIONS[APPS[self.known["files"][path]["kind"]], change["function"]].steps(at, change["value"])
+
     def ways(self, path: str, changes: list[Row]) -> list[list[Row]]:
         """All ways to do it that lead to different files, which is where only the first of several places matters."""
         app = APPS[self.known["files"][path]["kind"]]
@@ -420,6 +429,8 @@ class Picker:
         for some in in_halves(changes):
             c, found = some[0], []
             for ats, v in product(zip(*(x["place"]["at"] for x in some)), alike(c["function"], c["value"])):
+                if any(self.too_much(path, c, at) for at in ats):
+                    continue
                 steps = [s for at in ats for s in FUNCTIONS[app, c["function"]].steps(at, v)]
                 outcome = self.after(path, [*before, *steps])
                 if outcome == last:
@@ -441,7 +452,7 @@ class Picker:
         c = changes[0]
         f = FUNCTIONS[app, c["function"]]
         good = [self.after(path, steps) for steps in ways]
-        rest = [s for x in changes[1:] for s in FUNCTIONS[app, x["function"]].steps(x["place"]["at"][0], x["value"])]
+        rest = [s for x in changes[1:] for s in self.steps_for(path, x)]
         tries: list[list[Row]] = []
         at, kind = c["place"]["at"][0], c["place"]["kind"]
         others = [p for p in self.places[path] if p["kind"] == kind and p["at"][0] != at]
@@ -474,7 +485,7 @@ class Picker:
             if value is not None or not g.value:
                 tries.append(g.steps(at, value))
                 break
-        whole = [FUNCTIONS[app, x["function"]].steps(x["place"]["at"][0], x["value"]) for x in changes]
+        whole = [self.steps_for(path, x) for x in changes]
         instead_of = lambda i, other: [s for j, steps in enumerate(whole) for s in (other if j == i else steps)]
         tries = [[*steps, *rest] for steps in tries] + [instead_of(i, []) for i in range(len(whole)) if len(whole) > 1]
         for i, x in enumerate(changes[1:], 1):
@@ -499,7 +510,7 @@ class Picker:
             return
         app = APPS[self.known["files"][path]["kind"]]
         try:
-            points = self.window.seen(self.folder / "home" / path, [FUNCTIONS[app, c["function"]].steps(c["place"]["at"][0], c["value"]) for c in changes])
+            points = self.window.seen(self.folder / "home" / path, [self.steps_for(path, c) for c in changes])
         except ValueError as problem:
             raise Bad(f"LibreOffice: {problem}") from problem
         for c, n in zip(changes, points):
@@ -990,6 +1001,15 @@ def cells_of(file: Row, at: Row) -> set[tuple[int, int]] | None:
     a, _, b = at["cells"].partition(":")
     (ca, ra), (cb, rb) = (re.fullmatch(r"([A-Z]+)(\d+)", x).groups() for x in (a, b or a))
     return {(r, c) for r in range(int(ra), min(int(rb), last) + 1) for c in range(column(ca), min(column(cb), wide - 1) + 1)}
+
+
+def spills(file: Row, at: Row) -> bool:
+    """Whether the letter of a column also selects the title above the table, or what stands below it."""
+    if "columns" not in at:
+        return False
+    t = next(t for t in file["tabs"] if t["name"] == at["sheet"])
+    a, b = map(column, at["columns"])
+    return bool(t["title"]) and a == 0 or "source" in file and t["top"] > 1 or any(v != "" for row in t.get("below", ()) for v in row[a : b + 1])
 
 
 def almost(file: Row, at: Row) -> list[Row]:

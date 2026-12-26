@@ -676,6 +676,8 @@ class Maker:
             x, y = rng.choice(NOTES[self.lang])
             if any(w in p.casefold() for w in (x, y) for p in inside):
                 raise Bad("these words are taken")
+            if x.isdigit() and not gap and any(p.stem[-1].isdigit() for p in (a, b)):
+                raise Bad("the year cannot be told from the other digits")
             put = lambda p, w: str(p.with_name(f"{p.stem}{gap}{w}{p.suffix}"))
             names = [{one: put(a, x), other: put(b, y)}, {one: put(a, y), other: put(b, x)}]
             mark, hidden = SAY["either"]["called"].format(word=x, folder=folder), [a.stem, b.stem]
@@ -856,6 +858,9 @@ def heard_as(task: Row, other: Row, known: Row, request: str, reader: Model) -> 
     return [f"{w} (as it is now: {answer['now']})" for w in why]
 
 
+# What says where something stands, and what is said to be alone without a word about why.
+PLACED = r"\b(?:first|last|final|top|bottom|topmost|uppermost)\b|第一|最后|末尾|最上|最下|最前|结尾"
+ALONE = r"\bthe only (?:row|line|cell|column|paragraph|sentence|point|item|file)\b(?! (?:(?:with|that|which|whose|where|having)\b|in (?!(?:the|this|that|my)\b)))"
 CONDITION = r"\b(if|whether|unless|in case|when|depending|whichever|whatever|as long as|otherwise|else|should)\b|如果|要是|假如|若|的话|是否|有没有|是不是|不然|否则|看看|看一下|就|则"
 
 
@@ -867,6 +872,17 @@ def tells(case: Case, said: str) -> str:
             return f"it says “{words}”, which the person does not know and leaves to the computer to see"
     if case.decides in ("what", "whether") and not re.search(CONDITION, said, re.IGNORECASE):
         return "it does not say on what it depends"
+    return stumbles(case.decides, case.notes, said)
+
+
+def stumbles(decides: str, notes: str, said: str) -> str:
+    """Why a request does not fit both halves, or not the names in it."""
+    if decides == "where" and (more := [w for w in re.findall(PLACED, said, re.IGNORECASE) if w.casefold() not in notes.casefold()]):
+        return f"“{more[0]}” is wrong, because nobody knows where it stands"
+    if alone := re.search(ALONE, said, re.IGNORECASE):
+        return f"“{alone[0]}” does not say what it is the only one of"
+    if twice := [n for n in re.findall("“([^”]+)”", notes) if chinese(n[0]) and n[0] * 2 + n[1:] in said and n[0] * 2 not in notes]:
+        return f"the name is “{twice[0]}”"
     return ""
 
 

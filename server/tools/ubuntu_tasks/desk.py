@@ -252,7 +252,7 @@ class Started:
             return False
         if name not in way or not name.endswith(".portions"):
             return name not in way and not name.endswith((".Name", ".LinkDisplayName"))
-        looks = lambda runs: {(n, json.dumps(v)) for _, _, look in runs or () if look for n, v in enumerate(look)}
+        looks = lambda runs: {(n, json.dumps(v)) for run in runs or () for n, v in enumerate((run[2] if len(run) == 3 else run[1:]) or ())}
         return bool(looks(then) - looks(before) - looks(way[name]))
 
     @staticmethod

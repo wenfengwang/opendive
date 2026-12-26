@@ -188,6 +188,15 @@ def test_the_empty_tab_that_is_there_while_a_pivot_table_is_taken_back_does_not_
     assert desk.Started._aside("a.xlsx: sheets", tabs, more, {"a.xlsx: sheet Orders.B2": 4})
 
 
+def test_letters_in_a_cell_may_look_like_before_or_like_in_the_end():
+    name, bold = "a.xlsx: sheet Orders.B2.portions", lambda *some: [["Paid ", *look] for look in some]
+    before, then = bold((100.0, "NONE", 0, -1, 10.0, "Carlito"), (150.0, "NONE", 0, -1, 10.0, "Carlito")), bold((100.0, "NONE", 0, -1, 10.0, "Carlito"), (150.0, "NONE", 0, 255, 10.0, "Carlito"))
+    assert not desk.Started._aside(name, before, before, {name: then}) and not desk.Started._aside(name, before, then, {name: then})
+    assert desk.Started._aside(name, before, bold((100.0, "ITALIC", 0, -1, 10.0, "Carlito"), (150.0, "NONE", 0, -1, 10.0, "Carlito")), {name: then})
+    look = ["Text", "Paid", [100.0, "NONE"]]
+    assert not desk.Started._aside(name, [look], [look, ["Text", "", None]], {name: [look]}) and desk.Started._aside(name, [look], [["Text", "Paid", [150.0, "NONE"]]], {name: [look]})
+
+
 def test_every_function_of_daily_use_has_tasks_or_a_reason_why_not():
     with (TOOLS / "ubuntu_tasks/functions.tsv").open(encoding="utf-8", newline="") as f:
         rows = [*csv.DictReader(f, delimiter="\t")]
@@ -401,6 +410,16 @@ def test_what_nobody_can_see_is_no_task_and_most_of_the_last_changes_are_large(p
     assert not any("Bold" in t["functions"] for t in some) and {c["alters"] for t in some for c in t["changes"]} == {round(n / make.SCREEN, 5) for n in (1_000, 5_000, 30_000)}
     large, small = (sum(ok(t["changes"][-1]["alters"]) for t in some) / len(some) for ok in (lambda x: x > make.LARGE, lambda x: x < make.SMALL))
     assert large > 0.4 and small < 0.25
+
+
+def test_the_letter_of_a_column_also_selects_the_title_above_the_table_and_the_totals_below_it(person):
+    p = picker(person)
+    path, tab = next((path, t) for path, f in p.known["files"].items() for t in f.get("tabs", ()) if t["title"])
+    columns = {x["at"][0]["columns"][0]: x for x in p.places[path] if x["kind"] == "column" and x["at"][0]["sheet"] == tab["name"]}
+    for n, letters in enumerate(sorted(columns)):
+        ways = p.ways(path, [{"function": "Bold", "place": columns[letters], "value": None}])
+        assert any("columns" in step["at"] for way in ways for step in way) == (n > 0 and all(row[n] == "" for row in tab.get("below", ()))) and any("cells" in step["at"] for way in ways for step in way)
+        assert "columns" in p.ways(path, [{"function": "ColumnWidth", "place": columns[letters], "value": "3 cm"}])[0][0]["at"]
 
 
 def test_only_who_speaks_chinese_says_a_chinese_heading(person, tmp_path):
@@ -681,6 +700,19 @@ def test_whoever_asks_says_on_what_it_depends_and_not_what_only_the_screen_shows
     assert "on what it depends" in either.tells(limit, "把那一格标红" if zh else "make that cell red") and not either.tells(limit, "超过五十就把那一格标红" if zh else "make that cell red if it is over fifty")
     value = again.halves[0].changes[0]["value"]["value"]
     assert "leaves to the computer" in either.tells(again, f"把它改成{value}" if zh else f"put {value} there") and not either.tells(again, "改成一样的数" if zh else "put the same number there")
+
+
+@pytest.mark.parametrize(("decides", "notes", "said", "wrong"), [
+    ("where", "- the point of the list that is underlined", "take the underline off that last bit, the only one that's underlined", "last"),
+    ("where", "- the row with a yellow background in the tab “last year”", "delete the yellow row in the last year tab", ""),
+    ("what", "- the title of the last slide", "if the title of the last slide is bold make it italic, otherwise make it red", ""),
+    ("where", "- the row with an orange background in the tab “Repairs”", "Remove the orange background from the only row in the repairs tab.", "only row"),
+    ("where", "- the row with an orange background in the tab “Repairs”", "Delete the only row with an orange background.", ""),
+    ("what", "- column C, “存放位置”, in the tab “备件”", "在备备件标签页里，如果存放位置这一列是正体字，就改成蓝色，不然改成橙色。", "备件"),
+    ("what", "- column C, “存放位置”, in the tab “备件”", "在备件标签页里，如果存放位置这一列是正体字，就改成蓝色，不然改成橙色。", ""),
+])
+def test_a_request_does_not_say_where_it_stands_and_does_not_stumble_over_a_name(decides, notes, said, wrong):
+    assert wrong in either.stumbles(decides, notes, said) and bool(either.stumbles(decides, notes, said)) == bool(wrong)
 
 
 @pytest.mark.parametrize(("name", "seen"), [("summer reading list.docx", True), ("last mile optimization talk.pptx", True), ("contract_sample_redacted.pdf", False), ("切好的西瓜盘子第一版.png", True), ("2026年第四季度招聘复盘与优化建议.docx", False)])

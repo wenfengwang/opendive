@@ -196,7 +196,7 @@ class Turner:
     def passes(self, goal: Row, changes: list[Row]) -> bool:
         """Whether somebody who does only this would have met the goal."""
         for part in goal.get("parts", [goal]):
-            steps = [s for c in changes if c["file"] == part["file"] for s in FUNCTIONS[c["app"], c["function"]].steps(c["place"]["at"][0], c["value"])]
+            steps = [s for c in changes if c["file"] == part["file"] for s in self.picker.steps_for(part["file"], c)]
             now = self.picker.after(part["file"], steps)
             if all(now != self.picker.after(part["file"], way) for way in part["ways"]):
                 return False
