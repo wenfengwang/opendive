@@ -26,9 +26,13 @@ confirm = """Today is {today}. Somebody said to a computer:
 The computer then did something, and now:
 {done}
 
-Will the person be content? People shorten names and use their own words for things; that is fine as long as it is clear what they mean.
-- yes = this is what was asked for
-- no = the words ask for something different, one of the points was never asked for, or something that was asked for is missing"""
+People shorten names, leave out what is obvious and use their own words for things. That is fine as long as it is clear what they mean.
+
+For each of these points: is it asked for?
+- yes = these words ask for it, or for something that comes to the same
+- no = nobody asked for it, or the words ask for something different, such as another thing, value, day or place
+
+Then: is something asked for that none of the points gives?"""
 
 read_line = """Everything on the computer:
 
@@ -94,7 +98,7 @@ saved_for_later = "a product moves from the cart to the list saved for later (to
 shop_look = "the shop shows the products of one kind; sort, filter and brand are empty unless the request asks for them (sort = low: cheapest first, high: most expensive first, rating: best rated first; filter = free: only free delivery, rating4: only four stars or more)"
 product_open = "the page of one product is open"
 shop_page = "the shop shows its front page (home), what was ordered before (orders), the offers of the day (deals) or the shopping cart (cart), and nothing is changed"
-cell = "a cell of a sheet holds this value; a total is written as a formula such as =SUM(B2:B9)"
+cell = "a cell of a sheet holds this value; the total of a column is a formula such as =SUM(B2:B9) in the bottom row of this column, so here in B11"
 percent = "the numbers in one column of a sheet are shown as percentages"
 sheet_open = "another sheet of the workbook is on the screen, and nothing in it is changed"
 setting = "a setting has this value"
@@ -130,13 +134,15 @@ brand = "{brand} is a brand and not a person"
 bought = "buying is more than what happens: the thing only goes into the cart, so the request has to name the cart"
 labelled = "the mail stays where it is and only gets a label: say label, and not folder"
 vague = "it does not say what should happen, only that something should"
-other_meaning = "somebody who hears this does something else"
+not_asked = "nobody hears in it that {points}"
+asks_more = "it also asks for something else than the points above"
+not_alone = "it does not say that the calendar shows this one day and nothing else"
 told_event = "{title} is in the calendar. The day and the time stand in {app} from {who}; the request names {who}, not the day or the time"
 told_number = "in the sheet {sheet}, the number for {row} in the column {head} is the new one that stands in {app} from {who}; the request names {who}, not the number"
 told_buy = "the thing that {who} wants to have bought, according to {app}, is in the shopping cart, as many as it says there; the request names {who} and does not say what the thing is"
 in_mail = "a mail"
 in_chat = "a chat message"
-looked_up = " (the details were looked up in {app} from {who})"
+looked_up = "as it says in {app} from {who}, {line}"
 styles = ["short and direct", "short and direct", "with a short reason in front that asks for nothing by itself", "politely, as a question", "a little rambling, with one filler word", "in a hurry, clipped", "relaxed, thinking aloud", "matter-of-fact, in one plain sentence",
   "by somebody who does not know much about computers", "as a wish, not as a command"]
 line = """Speaking: {me}, {job}. Today is {today}.
@@ -205,13 +211,15 @@ brand = "{brand}是牌子，不是人"
 bought = "东西只是放进购物车，并没有买下来，话里要提到购物车"
 labelled = "邮件留在原处，只是加上标签，话里要说标签，不能说文件夹"
 vague = "只说处理一下、弄一下，没有说清要做成什么样"
-other_meaning = "听的人会去做别的事"
+not_asked = "听的人听不出这一点：{points}"
+asks_more = "除了上面几点，还多要了别的事"
+not_alone = "没有说日历上只看这一天"
 told_event = "日历里有了“{title}”。日期和时间写在{who}发来的{app}里；话里提到{who}，不说哪天几点"
 told_number = "工作表“{sheet}”里“{row}”的“{head}”换成{who}发来的{app}里写的新数；话里提到{who}，不说是多少"
 told_buy = "{who}在{app}里托买的东西进了购物车，数量按那里写的；话里提到{who}，不说是什么东西"
 in_mail = "邮件"
 in_chat = "聊天消息"
-looked_up = "（细节是照{who}发来的{app}里写的）"
+looked_up = "照{who}发来的{app}里写的，{line}"
 styles = ["简短直接", "简短直接", "先用半句话说原因，原因里不提别的事要办", "客气，用问句", "有点啰嗦，带一个口头语", "赶时间，话说得很省", "随意，边想边说", "平平淡淡一句话", "不太懂电脑的人的说法", "说成一个愿望，不像命令"]
 line = """说话的人：{me}，{job}。今天是{today}。
 

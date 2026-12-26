@@ -56,9 +56,15 @@ def of_kind(w: World, kind: str) -> list[str]:
 
 
 def words(value: str, lang: str) -> set[str]:
-    """English words, or every two Chinese characters that follow each other."""
+    """English words, or every two Chinese characters that follow each other. Digits are said in too many ways to look for them."""
     some = tok(value).split()
-    return {*map("".join, zip(some, some[1:]))} or {*some} if lang == "zh" else {x for x in some if x not in LITTLE} or {*some}
+    parts = [*map("".join, zip(some, some[1:]))] or some if lang == "zh" else [x for x in some if x not in LITTLE] or some
+    return {x for x in parts if not re.search(r"\d", x)} or {*parts}
+
+
+def covers(p: str, mine: Row, other: Row, lang: str) -> bool:
+    """Whether this clue fits another thing as well: the same day, or a name that has all words of this one."""
+    return mine[p] == other[p] if p in ("day", "hour") else words(mine[p], lang) <= words(other[p], lang)
 
 
 def near(a: str, b: str, lang: str) -> bool:
@@ -91,7 +97,7 @@ def ways(w: World, kind: str, i: str) -> list[tuple[tuple[str, ...], list[str]]]
     mine, others = values(w, kind, i), {j: values(w, kind, j) for j in of_kind(w, kind) if j != i}
     out: list[tuple[tuple[str, ...], list[str]]] = []
     for by in SETS[kind]:
-        if not any({*known} < {*by} for known, _ in out) and not any(all(tok(mine[p]) == tok(o[p]) for p in by) for o in others.values()):
+        if not any({*known} < {*by} for known, _ in out) and not any(all(covers(p, mine, o, w.lang) for p in by) for o in others.values()):
             out.append((by, [j for j, o in others.items() if alike(w, kind, by, mine, o)]))
     return out
 
@@ -122,14 +128,14 @@ def heard(w: World, said: str, value: str) -> set[str]:
     return {x for x in words(value, "en") if any(x == t or len(x) > 2 and t.startswith(x) or len(t) > 3 and x.startswith(t) or len(x) > 5 and t[:5] == x[:5] for t in there)}
 
 
-def fits(w: World, kind: str, mine: Row, other: Row, said: str) -> bool:
-    """Whether everything that is said of the one thing is also true of the other."""
+def fits(w: World, kind: str, mine: Row, other: Row, said: str, elsewhere: set[str]) -> bool:
+    """Whether everything that is said of the one thing is also true of the other. A day or an hour may be said about something `elsewhere`."""
     for p, value in mine.items():
         if p == "day":
-            if says_day(w, said, value) and not says_day(w, said, other[p]):
+            if says_day(w, said, value) and (not says_day(w, said, other[p]) or other[p] != value and other[p] in elsewhere):
                 return False
         elif p == "hour":
-            if value and says_time(said, value, w.lang) and not (other[p] and says_time(said, other[p], w.lang)):
+            if value and says_time(said, value, w.lang) and (not other[p] or not says_time(said, other[p], w.lang) or other[p] != value and other[p] in elsewhere):
                 return False
         else:
             got, theirs = heard(w, said, value), words(other[p], w.lang)
@@ -139,11 +145,11 @@ def fits(w: World, kind: str, mine: Row, other: Row, said: str) -> bool:
     return True
 
 
-def unclear(w: World, thing: Thing, said: str) -> list[str]:
+def unclear(w: World, thing: Thing, said: str, elsewhere: set[str]) -> list[str]:
     """The other things that these words fit as well."""
     kind, i = thing
     mine = values(w, kind, i)
-    return [j for j in of_kind(w, kind) if j != i and fits(w, kind, mine, values(w, kind, j), said)]
+    return [j for j in of_kind(w, kind) if j != i and fits(w, kind, mine, values(w, kind, j), said, elsewhere)]
 
 
 def described(w: World, kind: str, i: str) -> str:

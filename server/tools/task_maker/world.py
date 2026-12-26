@@ -98,6 +98,12 @@ def controls(devices: dict[str, str]) -> dict[str, Control]:
     return out
 
 
+def without_numbers(name: str) -> str:
+    """Nobody reads out the number of an invoice."""
+    short = re.sub(r"\s{2,}", " ", re.sub(r"[#№(（]*[A-Za-z]{0,4}-?\d[\d,./-]{2,}\w*[)）]*", "", name)).strip(" -:：，,")
+    return short if len(short) > 5 else name
+
+
 def setting(values: dict[str, Any], name: str) -> Any:
     for part in name.split("."):
         values = values[part]
@@ -153,7 +159,7 @@ class World:
 
     def mail(self, i: str) -> str:
         m = self.mails[i]
-        who, about = m["from"]["name"], m["subject"]
+        who, about = m["from"]["name"], without_numbers(m["subject"])
         by = self.by.get(i) or (["from"] if self.briefly(sum(x["from"]["name"] == who for x in self.mails.values()) == 1) else ["from", "about"])
         if "about" not in by:
             return self.say(f"the mail from {who}", f"{who}发来的邮件")
@@ -229,7 +235,9 @@ class World:
     def text(self) -> str:
         """Everything a request can be about."""
         who = lambda i: "me" if i == "me" else self.people[i]["name"]
-        out = [f"NOW {day(self.today.isoformat(), 'en')}, {self.now.year}, {self.now:%H:%M}", "", "MAIL, the newest first, which is on top of the list: id | folder | from | subject | labels | file", *(
+        monday = self.today - timedelta(days=self.today.weekday())
+        weeks = [f"{name} {monday + timedelta(days=7 * n)} to {monday + timedelta(days=7 * n + 6)}" for n, name in ((-1, "last week"), (0, "this week"), (1, "next week"), (2, "the week after next, 下下周,"))]
+        out = [f"NOW {day(self.today.isoformat(), 'en')}, {self.now.year}, {self.now:%H:%M}", f"WEEKS begin on Monday: {'; '.join(weeks)}", "", "MAIL, the newest first, which is on top of the list: id | folder | from | subject | labels | file", *(
             f"{m['id']} | {m['folder']} | {m['from']['name']} | {m['subject']} | {', '.join(self.labels[x] for x in m['labels'])} | {', '.join(a['name'] for a in m['attachments'])}\n    {' '.join(m['body'].split())}" for m in sorted(self.mails.values(), key=lambda m: m["time"], reverse=True))]
         out += ["LABELS: " + ", ".join(f"{i} = {n}" for i, n in self.labels.items()), "", "CHAT"]
         for c in self.convs.values():

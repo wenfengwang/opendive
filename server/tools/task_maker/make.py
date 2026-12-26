@@ -33,9 +33,14 @@ SAY = tomllib.loads((HERE / "requests.toml").read_text(encoding="utf-8"))
 TRIES = 4
 # How often a thing that others resemble is named by just what tells it from them.
 ALIKE = 0.85
+# Words that fit more other things than this do not speak of the thing at all.
+MANY = 4
 ACTS = {"en": r" (that |who )?(bought|wants?|sent|ordered|asked|said|needs|has|had|gave)\b", "zh": "(买|发|说|订|寄|送|让)"}
 BUYS, CART = {"en": r"\b(buy|order|purchase)", "zh": "买|下单"}, {"en": r"\b(cart|basket|later)\b", "zh": "购物车|稍后|以后"}
 LABELS, FOLDER = {"en": r"label|\btag|\bmark|\bflag", "zh": "标|打上|贴"}, {"en": "folder", "zh": "文件夹"}
+ONE_DAY = {"en": r"\b(only|just|alone|single|nothing (but|except)|by itself|day view|one day|(whole|full|entire) (day|screen|page))\b", "zh": "只|单独|单看|就看|光看|日视图|[那这]一天|当天|一整天|整天"}
+# What makes a new event sound as if it were in the calendar already.
+THERE = {"en": r"\b(move|reschedule|push|shift|postpone)\b[^.,;!?]{{0,14}}{title}", "zh": "[把将][^，。；！？]{{0,6}}{title}[^，。；！？]{{0,4}}[挪改移调换推]"}
 VAGUE = {"en": r"\b(deal with|take care of|handle|sort out)\b", "zh": "(处理|弄|搞|存)一?下"}
 CLEAR = {
     "mail_move": {"en": r"archiv|delet|trash|spam|junk|inbox|put( \w+)? away|get rid|remove|\bback\b", "zh": "归档|存档|收起来|收好|删|扔|丢|清掉|垃圾|收件箱|[移放弄]回"},
@@ -50,7 +55,7 @@ LENGTHS = [(1, 20), (3, 38), (10, 37), (99, 5)]
 OPS = {"mail_move": 5, "mail_label": 5, "mail_open": 1.5, "mail_file": 1, "mail_folder": 2, "mail_all": 1, "mail_next": 1, "mail_find": 1, "event_new": 6, "event_title": 2, "event_notes": 2, "calendar_shown": 1.5, "calendar_to": 3, "event_open": 1.5,
        "chat_answer": 4, "chat_open": 1, "chat_thread": 2, "chat_find": 2, "chat_unread": 2, "chat_details": 1, "cart": 7, "saved_for_later": 3, "shop_look": 4, "product_open": 1.5, "shop_page": 1, "cell": 7, "percent": 1, "sheet_open": 1, "setting": 10, "settings_page": 2, "photo_open": 4, "photo_album": 5, "album_open": 1}
 # What tells that a request comes back to a thing it has named, and that something was remembered while talking.
-WAYS = {"refers": {"en": r"\b(it|its|them|their|those|these|that|this|the same)\b", "zh": "它|那[一几两三]?[封个张条件项天些行只款]|这[一几两三]?[封个张条件项天些行只款]|同一|[这那]俩"},
+WAYS = {"refers": {"en": r"\b(it|its|them|their|those|these|that|this|the same|there|ones?)\b", "zh": "它|那里|那儿|里面|那[一几两三]?[封个张条件项天些行只款]|这[一几两三]?[封个张条件项天些行只款]|同一|[这那]俩"},
         "later": {"en": r"\b(oh|also|and while|one more|another thing|actually|plus|wait|by the way|forgot|too|as well)\b", "zh": "对了|还有|顺便|顺手|另外|哦|差点忘|想起来|也"}}
 
 
@@ -256,8 +261,12 @@ def mistaken(w: World, changes: list[Row], c: Row, said: str) -> str | None:
     rest, meant = said, {t for x in changes for t in clues.things(x)}
     for x in exact(w, c):
         rest = re.sub(re.escape(x), " ", rest, flags=re.I)
+    # Days and hours that belong to the other changes.
+    elsewhere = {v for x in changes if x is not c for v in (x["args"].get("date"), x["args"].get("start"), *(w.events[x["args"]["event"]][k] for k in ("date", "start") if "event" in x["args"])) if v}
     for kind, i in clues.things(c):
-        if others := [j for j in clues.unclear(w, (kind, i), rest) if (kind, j) not in meant]:
+        if others := [j for j in clues.unclear(w, (kind, i), rest, elsewhere) if (kind, j) not in meant]:
+            if len(others) > MANY:
+                return SAY[w.lang]["not_asked"].format(points=note(w, c))
             mine, other = (clues.described(w, kind, x) for x in (i, others[0]))
             return SAY[w.lang]["unclear"].format(mine=mine, other=other)
     return None
@@ -276,7 +285,7 @@ def note(w: World, c: Row, looked_up: bool = False) -> str:
         return line
     where, who = c["read"], teller(w, c)
     if looked_up:
-        return line + SAY[w.lang]["looked_up"].format(who=who, app=SAY[w.lang]["in_" + where["app"]])
+        return SAY[w.lang]["looked_up"].format(who=who, app=SAY[w.lang]["in_" + where["app"]], line=line)
     known = {"event_new": SAY[w.lang]["told_event"], "cell": SAY[w.lang]["told_number"], "cart": SAY[w.lang]["told_buy"]}[c["op"]]
     cells = w.sheets.get(c["args"].get("sheet"), {})
     ref = c["args"].get("cell", "A1")
@@ -290,6 +299,10 @@ def misleading(w: World, changes: list[Row], said: str) -> str | None:
         return "bought"
     if says(VAGUE) and any(op in ops and not says(words) for op, words in CLEAR.items()):
         return "vague"
+    if any(c["op"] == "calendar_to" and c["args"]["view"] == "day" for c in changes) and not says(ONE_DAY):
+        return "not_alone"
+    if any(c["op"] == "event_new" and re.search(THERE[w.lang].format(title=re.escape(c["args"]["title"])), said, re.I) for c in changes):
+        return "moved"
     return "labelled" if "mail_label" in ops and (not says(LABELS) or says(FOLDER) and "mail_move" not in ops) else None
 
 
@@ -322,40 +335,64 @@ def faithful(w: World, changes: list[Row], said: str, alone: bool = True) -> Non
         raise Bad(f"{said!r}: " + SAY[w.lang]["silent"].format(who=silent[0]))
 
 
-def written(w: World, row: Row, writer: Model, seed: int, tries: list[str]) -> str:
-    rng = random.Random(f"{row['id']} {seed}")
-    say, changes, w = SAY[w.lang], row["changes"], copy(w)
-    w.brief, w.by = rng, {i: names for c in changes for i, names in c.get("by", {}).items()}
+def in_full(w: World, changes: list[Row]) -> World:
+    """The contents, with everything that tells a thing from others in the name it gets."""
+    w = copy(w)
+    w.by = {i: [*clues.SETS[kind][-1]] for c in changes for kind, i in clues.things(c)}
+    return w
+
+
+def written(w: World, row: Row, writer: Model, seed: int, tries: list[str]) -> tuple[str, list[str]]:
+    """The request, and what is done then. The first tries name things by just what tells them apart, the last ones by everything."""
+    rng, last = random.Random(f"{row['id']} {seed}"), seed >= TRIES // 2
+    say, changes = SAY[w.lang], row["changes"]
+    w = in_full(w, changes if last else [])
+    w.brief, w.by = rng, w.by or {i: names for c in changes for i, names in c.get("by", {}).items()}
     names, way = [x for c in changes if (x := OPERATIONS[c["op"]].shown(w, **c["args"]))], row.get("way")
-    other = bool(names) and rng.random() < 0.4
+    other = [rng.choice(names)] if names and not last and rng.random() < 0.6 else []
     words = [x for c in changes for x in exact(w, c)]
+    notes = [note(w, c) for c in changes]
     prompt = say["request"].format(
         me=w.people["me"]["name"], job=w.about["life"]["job"], today=spoken.date(w.today.isoformat(), w.lang),
-        notes="\n".join(f"- {note(w, c)}" for c in changes), style=rng.choice(say["styles"]),
-        rules="".join(["\n" + say["exact"].format(words=" / ".join(words)) if words else "", "\n" + say["other"].format(names=" / ".join(names)) if other else "", "\n" + say["ways"][way] if way else "", "\n" + say["again"].format(why="; ".join(tries)) if tries else ""]))
+        notes="\n".join(f"- {x}" for x in notes), style=rng.choice(say["styles"]),
+        rules="".join(["\n" + say["exact"].format(words=" / ".join(words)) if words else "", "\n" + say["other"].format(names=other[0]) if other else "", "\n" + say["ways"][way] if way else "", "\n" + say["again"].format(why="; ".join(tries)) if tries else ""]))
     said = plain(w, writer.ask(say["write"], prompt, record(request=text(400, 4)), temperature=0.8, seed=rng.randrange(2**31), tokens=400)["request"].strip())
     faithful(w, changes, said)
-    if other and (shown := [x for x in names if mentions(said, x)]):
-        raise Bad(f"{said!r}: uses the name on the screen: {shown}")
+    if other and mentions(said, other[0]):
+        raise Bad(f"{said!r}: uses the name on the screen: {other[0]}")
     if len(tok(said)) < len(tok("".join(words))) + (8 if w.lang == "zh" else 15):
         raise Bad(f"{said!r}: " + ("does not ask for anything" if w.lang == "en" else "没有说要做什么"))
     if way in WAYS and not re.search(WAYS[way][w.lang], said, re.I):
-        raise Bad(f"{said!r}: " + say["ways"][f"not_{way}"])
+        if not last:
+            raise Bad(f"{said!r}: " + say["ways"][f"not_{way}"])
+        row["way"] = "whole"
     row["renamed"] = any(not mentions(said, x) for x in names)
-    return said if w.lang == "zh" else re.sub(r"\bi\b", "I", said[0].upper() + said[1:])
+    done = [note(w, c, True) if "read" in c else x for c, x in zip(changes, notes)]
+    return said if w.lang == "zh" else re.sub(r"\bi\b", "I", said[0].upper() + said[1:]), done
 
 
-def confirmed(w: World, request: str, row: Row, reader: Model) -> bool:
-    """Asked the other way round: whether somebody who said this would be content with what was done."""
-    done = "\n".join(f"- {note(w, c, True)}" for c in row["changes"])
-    return reader.ask(SAY["reader"], SAY["confirm"].format(today=spoken.date(w.today.isoformat(), "en"), request=request, done=done), record(content={"enum": ["yes", "no"]}), temperature=0, seed=1, tokens=30)["content"] == "yes"
+def confirmed(w: World, request: str, done: list[str], reader: Model) -> None:
+    """Asked the other way round: whether somebody who said this has asked for all that was done, and for nothing else."""
+    schema, points = record(points=listed({"enum": ["yes", "no"]}, len(done)), more={"enum": ["yes", "no"]}), "\n".join(f"{i}. {x}" for i, x in enumerate(done, 1))
+    got = reader.ask(SAY["reader"], SAY["confirm"].format(today=spoken.date(w.today.isoformat(), "en"), request=request, done=points), schema, temperature=0, seed=1, tokens=80)
+    if lost := [x for x, asked in zip(done, got["points"]) if asked == "no"]:
+        raise Bad(f"{request!r}: " + SAY[w.lang]["not_asked"].format(points="; ".join(lost)))
+    if got["more"] == "yes":
+        raise Bad(f"{request!r}: " + SAY[w.lang]["asks_more"])
 
 
 def understood(w: World, request: str, reader: Model) -> tuple[str, list[Row]]:
-    options = [record(op={"const": name}, **op.fields(w)) for name, op in OPERATIONS.items()]
-    prompt = SAY["read"].format(contents=w.text, operations="\n".join(f"{n}: {SAY['operations'][n]}" for n in OPERATIONS), request=request)
+    options = [record(op={"const": name}, **OPERATIONS[name].fields(w)) for name in OPS]
+    prompt = SAY["read"].format(contents=w.text, operations="\n".join(f"{n}: {SAY['operations'][n]}" for n in OPS), request=request)
     got = reader.ask(SAY["reader"], prompt, record(sounds={"enum": ["clear", "odd", "no request"]}, changes=listed({"anyOf": options}, 0, 6)), temperature=0, seed=1, tokens=900)
-    return got["sounds"], [{"op": c["op"], "args": {k: v for k, v in c.items() if k != "op"}} for c in got["changes"]]
+    return got["sounds"], the_same(w, [{"op": c["op"], "args": {k: v for k, v in c.items() if k != "op"}} for c in got["changes"]])
+
+
+def the_same(w: World, changes: list[Row]) -> list[Row]:
+    """What the reader says, without two ways to say more than is meant: a whole day with its hours, and a chat that is open because a message in it is."""
+    inside = {w.messages[c["args"]["message"]]["conv"] for c in changes if c["op"] in ("chat_find", "chat_thread") and c["args"]["message"] in w.messages}
+    whole = lambda c: c["op"] == "event_new" and c["args"]["start"] == "00:00" and c["args"]["end"] in ("00:00", "23:59", "24:00")
+    return [c | {"args": c["args"] | {"start": "", "end": ""}} if whole(c) else c for c in changes if not (c["op"] == "chat_open" and c["args"]["conversation"] in inside)]
 
 
 def alike(a: Any, b: Any, name: str = "") -> bool:
@@ -389,17 +426,26 @@ def in_order(w: World, changes: list[Row], got: list[Row]) -> list[Row]:
     return sorted(changes, key=lambda c: (OPERATIONS[c["op"]].look, place(c)))
 
 
+def mixed_up(w: World, changes: list[Row], got: list[Row]) -> str | None:
+    """What to say if the reader has taken another thing for the one that is meant, or has taken it as well."""
+    mine, theirs = ([(c["op"], kind, i) for c in some for kind, i in clues.things(c)] for some in (changes, got))
+    for op, kind, other in theirs:
+        same = sorted((x for x in mine if x[:2] == (op, kind)), key=lambda x: x in theirs)
+        if same and (op, kind, other) not in mine:
+            return SAY[w.lang]["unclear"].format(mine=clues.described(w, kind, same[0][2]), other=clues.described(w, kind, other))
+    return None
+
+
 def finish(w: World, row: Row, writer: Model, reader: Model) -> Row:
     """Adds the request, or the reasons why there is none."""
     tries: list[str] = []
     for seed in range(TRIES):
         try:
-            said = written(w, row, writer, seed, tries)
+            said, done = written(w, row, writer, seed, tries)
+            confirmed(w, said, done, reader)
             sounds, got = understood(w, said, reader)
             if sounds != "clear":
                 raise Bad(f"{said!r}: " + SAY[w.lang][sounds.replace(" ", "_")])
-            if not confirmed(w, said, row, reader):
-                raise Bad(f"{said!r}: " + SAY[w.lang]["other_meaning"])
         except (Bad, Unfinished) as problem:
             tries.append(str(problem) or "cut off")
             continue
@@ -412,7 +458,7 @@ def finish(w: World, row: Row, writer: Model, reader: Model) -> Row:
                 return row | {"changes": changes, "request": said, "tries": tries}
             tries.append(f"{said!r}: " + SAY[w.lang]["search"])
             continue
-        tries.append(f'"{said}" was understood as {json.dumps(got, ensure_ascii=False)}')
+        tries.append(f"{said!r}: {mixed_up(w, row['changes'], got) or 'was understood as ' + json.dumps(got, ensure_ascii=False)}")
     return row | {"tries": tries}
 
 

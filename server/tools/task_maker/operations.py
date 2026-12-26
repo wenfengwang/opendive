@@ -238,7 +238,7 @@ class MailMove(Operation):
                             {"archive": "归档了", "trash": "删掉了", "spam": "报告成了垃圾邮件", "inbox": "回到了收件箱"}[to])
 
     def shown(self, w, mails, to):
-        return w.say({"archive": "Archive", "trash": "Delete", "spam": "spam", "inbox": "inbox"}[to], {"archive": "归档", "trash": "删除", "spam": "垃圾邮件", "inbox": "收件箱"}[to])
+        return w.say({"archive": "Archive", "trash": "Delete"}.get(to), {"archive": "归档", "trash": "删除"}.get(to))
 
 
 class MailLabel(Operation):
@@ -354,7 +354,7 @@ class MailFolder(Operation):
     app, look = "mail", True
     FOLDERS = {"inbox": ("the inbox", "收件箱"), "starred": ("the starred mails", "加了星标的邮件"), "sent": ("the mails that were sent", "已经发出去的邮件"), "drafts": ("the drafts of mails", "邮件草稿"),
                "archive": ("the archived mails", "归档的邮件"), "spam": ("the spam mails", "垃圾邮件"), "trash": ("the deleted mails", "删掉的邮件")}
-    SHOWN = {"inbox": ("Inbox", "收件箱"), "starred": ("Starred", "已加星标"), "sent": ("Sent", "已发送"), "drafts": ("Drafts", "草稿"), "archive": ("Archive", "归档"), "spam": ("Spam", "垃圾邮件"), "trash": ("Trash", "已删除")}
+    SHOWN = {"starred": ("Starred", "已加星标"), "sent": ("Sent", "已发送"), "drafts": ("Drafts", "草稿"), "archive": ("Archive", "归档"), "trash": ("Trash", "已删除")}
 
     def fields(self, w):
         return {"folder": {"enum": [*self.FOLDERS, *(f"label:{i}" for i in w.labels)]}}
@@ -373,7 +373,7 @@ class MailFolder(Operation):
         label = folder.partition(":")[2]
         if label:
             return w.say(f"the mail program lists the mails with the label {w.labels[label]}", f"邮箱里列出带“{w.labels[label]}”标签的邮件")
-        return w.say(f"the mail program lists {self.FOLDERS[folder][0]}", f"邮箱里列出{self.FOLDERS[folder][1]}")
+        return w.say(f"the mail program lists {self.FOLDERS[folder][0]}, just to look at them", f"邮箱里列出{self.FOLDERS[folder][1]}，只是看看有哪些")
 
     def shown(self, w, folder):
         return self.SHOWN[folder][w.lang == "zh"] if folder in self.SHOWN else None
@@ -454,7 +454,7 @@ class MailNext(Operation):
         return 2 + 2 * w.far_down(mail)
 
     def note(self, w, mail, to):
-        return w.say(f"the next mail in the list, right {to} {w.mail(mail)}, is open", f"列表里紧挨着{w.mail(mail)}{'下面' if to == 'below' else '上面'}的那封打开着")
+        return w.say(f"the mail that comes right {to} {w.mail(mail)} in the list is open, to be read", f"列表里紧挨着{w.mail(mail)}{'下面' if to == 'below' else '上面'}的那一封打开着，能读到内容")
 
 
 class MailFind(Operation):
@@ -491,10 +491,13 @@ class EventNew(Operation):
 
     def choices(self, w):
         out, taken = [], {(e["date"], e["start"][:2]) for e in w.events.values()}
+        # The calendar reports five weeks, and the first of them is the last one.
+        ahead = range(14, (day(cal.monday(w.today.isoformat())) - w.today).days + 28)
+        later = [n for n in ahead if (w.today + timedelta(days=n)).month != w.today.month] or ahead
         for title in w.words.get("days", []):
-            out += [{"title": title, "date": (w.today + timedelta(days=n)).isoformat(), "start": "", "end": ""} for n in w.rng.sample([1, 2, 3, 4, 5, 6, 8, 11, 17, 25], 2)]
+            out += [{"title": title, "date": (w.today + timedelta(days=n)).isoformat(), "start": "", "end": ""} for n in w.rng.sample([1, 2, 3, 4, 5, 6, 8, 11, w.rng.choice(later)], 2)]
         for plan in w.words["plans"]:
-            for days in (*w.rng.sample([0, 1, 1, 2, 2, 3, 4, 5, 6, 7, 8, 10, 12], 2), w.rng.choice([15, 18, 22, 26, 30])):
+            for days in (*w.rng.sample([0, 1, 1, 2, 2, 3, 4, 5, 6, 7, 8, 10, 12], 2), w.rng.choice(later)):
                 date, start = (w.today + timedelta(days=days)).isoformat(), cal.minutes(plan["start"]) + w.rng.choice([0, 0, 30])
                 a, b = (f"{m // 60:02d}:{m % 60:02d}" for m in (start, start + plan["minutes"]))
                 if start + plan["minutes"] <= 23 * 60 and (date, a[:2]) not in taken and (days or start > 60 * w.now.hour + 90):
@@ -757,7 +760,7 @@ class EventOpen(Operation):
         return 4 if route.startswith("search") else 1 + w.away(w.events[event]["date"], w.events[event]["start"])
 
     def note(self, w, event):
-        return w.say(f"{w.event(event)} is open, with its details", f"{w.event(event)}打开着，能看到详情")
+        return w.say(f"the details of {w.event(event)} are on the screen", f"屏幕上显示着{w.event(event)}的详情")
 
 
 class ChatAnswer(Operation):
@@ -865,7 +868,7 @@ class ChatFind(Operation):
         return {"message": {"enum": [*w.messages]}}
 
     def choices(self, w):
-        return [{"message": m} for m, x in w.messages.items() if x["from"] != "me" and len(tok(x["text"])) > (12 if w.lang == "zh" else 24)]
+        return [{"message": m} for m, x in w.messages.items() if x["from"] != "me" and len(tok(x["text"])) > (12 if w.lang == "zh" else 24) and not re.search(r"\d", x["text"])]
 
     def goal(self, w, message):
         return {"set": {"chat.view.at": message}}
@@ -889,7 +892,7 @@ class ChatFind(Operation):
         return 4
 
     def note(self, w, message):
-        return w.say(f"with the search of the chat program, {w.message(message)} has been found and is on the screen", f"用聊天软件里的搜索找到了{w.message(message)}，画面停在那条消息上")
+        return w.say(f"with the search of the chat program, {w.message(message)} has been found and is on the screen", f"在聊天软件里搜到了{w.message(message)}，能看到它")
 
 
 class ChatUnread(Operation):
@@ -1141,7 +1144,7 @@ class ShopPage(Operation):
 
     app, look = "shop", True
     PAGES = {"home": ("logo", "the shop is back at its front page", "网上商店回到了首页"), "orders": ("orders_link", "the shop shows what was ordered before", "网上商店里显示以前的订单"),
-             "deals": ("nav_1", "the shop shows the offers of today", "网上商店里显示今天的特价"), "cart": ("cart_btn", "the shopping cart is open, nothing in it is changed", "购物车打开着，里面什么都没改")}
+             "deals": ("nav_1", "the shop shows the offers of today", "网上商店里显示今天的特价"), "cart": ("cart_btn", "the shopping cart is on the screen, to see what is in it", "屏幕上是购物车，能看到里面有些什么")}
 
     def fields(self, w):
         return {"page": {"enum": [*self.PAGES]}}
@@ -1228,7 +1231,7 @@ class Cell(Operation):
         cells = w.sheets[sheet]
         row, head = cells.get(f"A{cell[1:]}", ""), cells.get(f"{cell[0]}1", "")
         if value.startswith("="):
-            return w.say(f"cell {cell} in the bottom row of the sheet {sheet} holds the total of the column {head}", f"工作表“{sheet}”最下面一行的 {cell} 里是“{head}”这一列的合计")
+            return w.say(f"the total of the column {head} stands in the bottom row of the sheet {sheet}, in cell {cell}", f"工作表“{sheet}”最下面一行有“{head}”这一列的合计，在 {cell} 里")
         value, old = (spoken.number(int(v), w.lang) if v.isdigit() else v for v in (value, cells[cell]))
         by = w.by.get(f"{sheet}!{cell[1:]}")
         there = "" if (by and "sheet" not in by) or not by and w.briefly(sum(row in s.values() for s in w.sheets.values()) == 1) else w.say(f"in the sheet {sheet}, ", f"工作表“{sheet}”里")
@@ -1302,7 +1305,7 @@ class SheetOpen(Operation):
         return [MoveTo(("sheet.grid",))] if nav and isinstance(nav[0], Click) and nav[0].names[0] not in o.rects else nav
 
     def note(self, w, sheet):
-        return w.say(f"the workbook shows its sheet {sheet}", f"表格停在工作表“{sheet}”上")
+        return w.say(f"the workbook is turned to its sheet {sheet}, which is one of its tabs", f"表格停在工作表“{sheet}”上")
 
 
 class Setting(Operation):
@@ -1435,7 +1438,7 @@ class PhotoAlbum(Operation):
         return photo_shown(w, o, photo) or [Drag((f"photos.{photo}",), (f"photos.{album}",))]
 
     def note(self, w, photo, album):
-        return w.say(f"{w.photo(photo)} is in the album {w.albums[album]}", f"{w.photo(photo)}在相册“{w.albums[album]}”里")
+        return w.say(f"{w.photo(photo)} has been put into the album {w.albums[album]}", f"{w.photo(photo)}放进了相册“{w.albums[album]}”")
 
 
 class AlbumOpen(Operation):

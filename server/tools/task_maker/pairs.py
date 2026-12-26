@@ -210,7 +210,8 @@ class Stock:
         apps = {start["app"], *(OPERATIONS[c["op"]].app for c in changes), *(c["read"]["app"] for c in changes if "read" in c)}
         row |= {"apps": sorted(apps), "start": start, "changes": changes, "goal": goal, "kinds": sorted(kinds(goal))}
         if len(changes) > 1:
-            linked = any(things(w, a) & things(w, b) for a, b in combinations(changes, 2))
+            # Nobody comes back with "it" to a week or to a kind of product.
+            linked = any(x not in w.kinds and not x.endswith(" week") for a, b in combinations(changes, 2) for x in things(w, a) & things(w, b))
             row["way"] = "refers" if linked and rng.random() < REFERS else rng.choice(["whole", "later"])
         return row
 

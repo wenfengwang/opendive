@@ -214,7 +214,7 @@ class Doubler(Maker):
         def alike(m: World) -> Any:
             def check(new: World) -> None:
                 a, b = words(new["subject"], lang), words(m["subject"], lang)
-                if tok(new["subject"]) == tok(m["subject"]) or not (near(new["subject"], m["subject"], lang) or 2 * len(a & b) > min(len(a), len(b))):
+                if a <= b or b <= a or not (near(new["subject"], m["subject"], lang) or 2 * len(a & b) > min(len(a), len(b))):
                     raise Bad(f"the subject {new['subject']!r} is not nearly the same as {m['subject']!r}")
             return check
 

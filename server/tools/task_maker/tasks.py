@@ -22,6 +22,7 @@ from urllib.parse import urlencode
 from closed_loop.apps import WebApp
 from closed_loop.tasks import Action, Click, Key, MoveTo, Obs, Release, Scroll, Task, norm
 from closed_loop.tasks_world import calendar as cal
+from closed_loop.tasks_world.chat import to_conv
 from closed_loop.tasks_world.core import active, guarded, ready, to_app
 from closed_loop.tasks_world.mail import opened
 from task_pool.check import added, changed, fits, left, pair, same
@@ -120,7 +121,8 @@ def accepted(row: Row, w: World, start: Facts) -> list[str]:
             if (instead := merged(w, other)) and instead != goal and not wrong(goal, start, after(instead, start), spare):
                 out.append(f"the check accepts {args} instead of {c['args']}")
             also = op.goal(w, **args)
-            if also.get("set", {}).keys() <= spare.get("set", {}).keys():
+            # The check does not mind how much has been read.
+            if also.get("set", {}).keys() <= spare.get("set", {}).keys() or all(k.endswith(".unread") for k in [*also.get("set", {}), *also.get("add", {})]):
                 continue
             if missing(also, start, after(goal, start)) and not wrong(goal, start, after(also, after(goal, start)), spare):
                 out.append(f"the check does not see {args} on top")
@@ -170,7 +172,7 @@ def read_first(o: Obs, source: Row, app: str) -> list[Action] | None:
         return to_app(app) if active(o) == "mail" and mail.done(o) else mail.step(o)
     if active(o) != "chat":
         return to_app("chat")
-    return to_app(app) if o.state["chat"]["active"] == source["conv"] else [Click((f"chat.conv_{source['conv']}",))]
+    return to_app(app) if o.state["chat"]["active"] == source["conv"] else to_conv(o, source["conv"])
 
 
 def in_the_way(o: Obs) -> list[Action] | None:

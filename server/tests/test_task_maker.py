@@ -120,19 +120,23 @@ MUTE, LIGHT = ("setting", {"name": "mute", "value": "True"}), ("setting", {"name
 SAID = {"en": "Please keep the computer quiet for me and make everything dark", "zh": "帮我让电脑别出声，再把整个系统换成深色的"}
 
 
+def heard(*points, more="no"):
+    return {"points": [*points], "more": more}
+
+
 def answer(*changes, sounds="clear"):
     return {"sounds": sounds, "changes": [{"op": op, **args} for op, args in changes]}
 
 
 def test_a_request_is_kept_once_the_reader_names_the_same_changes(world):
-    writer, reader = Fake({"request": SAID[world.lang]}, {"request": SAID[world.lang]}), Fake(answer(MUTE), {"content": "yes"}, answer(LIGHT, MUTE), {"content": "yes"})
+    writer, reader = Fake({"request": SAID[world.lang]}, {"request": SAID[world.lang]}), Fake(heard("yes", "yes"), answer(MUTE), heard("yes", "yes"), answer(LIGHT, MUTE))
     done = make.finish(world, task(world, MUTE, LIGHT), writer, reader)
     assert done["request"] == SAID[world.lang] and len(done["tries"]) == 1 and "was understood as" in writer.asked[1]
     assert [c["args"]["name"] for c in done["changes"]] == ["appearance", "mute"]
     assert SAID[world.lang] in reader.asked[0]
 
 
-@pytest.mark.parametrize("answers", [(answer(MUTE, sounds="odd"), None), (answer(MUTE), {"content": "no"}), (answer(LIGHT), {"content": "yes"})])
+@pytest.mark.parametrize("answers", [(heard("yes"), answer(MUTE, sounds="odd")), (heard("no"), None), (heard("yes", more="yes"), None), (heard("yes"), answer(LIGHT))])
 def test_a_request_that_is_not_clear_is_dropped(world, answers):
     writer, reader = Fake(*[{"request": SAID[world.lang]}] * make.TRIES), Fake(*[a for _ in range(make.TRIES) for a in answers if a])
     done = make.finish(world, task(world, MUTE), writer, reader)
