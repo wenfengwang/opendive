@@ -51,6 +51,10 @@ KEEP = {"en": r"\b(don't|do not|no need to|never)\b[^.,;]{0,12}\b(restore|undo|r
 # What tells at all that something wanted before is off, and what sounds as if it were all right.
 OFF = {"en": r"\b(stop|no|not|wait|hold|never|sorry|actually|cancel|forget|scratch|\w+n't|leave|skip|drop|instead|undo|revert|restore|back|rather|wrong|mistaken?|meant|changed my mind|ignore)\b", "zh": r"[停不错撤]|(?<![特分性类级区])别|算了|取消|恢复|还原|[改变]回|而是|作废|慢着|打住"}
 FINE = {"en": r"\b(is|are|looks?) (just )?(fine|good|okay|ok|perfect|great)\b", "zh": r"[挺很]好|就好|没问题|可以了"}
+# What tells that nothing is wanted any more, what asks for something all the same, and what sounds as if the wrong thing had been right.
+NONE = {"en": r"\b(stop|cancel|never ?mind|forget|scratch|skip|undo|revert|restore|back|remove|drop|nothing|leave|no need|no longer|\w+n't|not|off|out|delete|wrong|reversed?)\b", "zh": r"停|取消|算了|不用|不要|不必|不想|撤[回销掉了]|恢复|还原|删|去掉|作废|别[弄做搞动解管]|[改放变退移挪]回|错"}
+WISH = {"en": r"\b(meant|should have|instead|rather)\b", "zh": r"[改换变]成|改为|而是|往[上下]|然后|再把|接着"}
+RIGHT = {"en": r"(?<!not )\b(is|was) (right|correct)\b", "zh": r"(?<!不)是对的|(?<!不)没错"}
 # Words for something that is there already, which a new event is not.
 MOVES = {"en": r"\b(move|reschedule|rename|change|push)\b", "zh": "[改移挪推]到"}
 LAST = {"en": r"\blast\b", "zh": "最后"}
@@ -238,6 +242,15 @@ def once_more(w: World, row: Row, line: Row, said: str) -> str:
     return next((x for x in sorted(names(row.get("gone", ()))) if x not in here and mentions(said, x)), "")
 
 
+def said_again(said: str, before: str) -> str:
+    """Words that somebody says once more who has been heard already, or nothing."""
+    chinese = lambda x: re.search(r"[\u4e00-\u9fff]", x)
+    long = lambda x: len(re.sub(r"\W", "", x)) >= 8 if chinese(x) else len(x.split()) >= 5
+    some = lambda words: {re.sub(r"\W", "", x).casefold(): x.strip() for x in re.split(r"[,.;!?，。；！？“”\"]", words) if long(x) and not re.match(r"\s*(in|on|under|from)\b", x, re.I)}
+    again = some(said).keys() & some(before).keys()
+    return some(said)[min(again)] if again else ""
+
+
 def parts(row: Row, line: Row) -> tuple[list[Row], list[Row]]:
     """What the line takes away and what it brings."""
     return [c for c in row["changes"] if c not in line["changes"]], [c for c in line["changes"] if c not in row["changes"]]
@@ -283,6 +296,14 @@ def written(w: World, row: Row, line: Row, writer: Model, seed: int, tries: list
         raise Bad(f"{said!r}: " + say["one_more"])
     if kind == "cancel" and re.search(FINE[w.lang], said, re.I):
         raise Bad(f"{said!r}: " + say["all_right"])
+    if kind == "cancel" and not re.search(NONE[w.lang], said, re.I):
+        raise Bad(f"{said!r}: " + say["not_off"])
+    if kind == "cancel" and re.search(WISH[w.lang], said, re.I):
+        raise Bad(f"{said!r}: " + say["still_wants"])
+    if kind != "add" and re.search(RIGHT[w.lang], said, re.I):
+        raise Bad(f"{said!r}: " + say["was_right"])
+    if again := said_again(said, row["request"]):
+        raise Bad(f"{said!r}: " + say["again_said"].format(words=again))
     if undone and not line.get("stays") and re.search(KEEP[w.lang], said, re.I):
         raise Bad(f"{said!r}: " + say["left_so"])
     if name := once_more(w, row, line, said):

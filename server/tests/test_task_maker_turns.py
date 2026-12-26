@@ -378,6 +378,9 @@ def test_half_of_the_lines_that_take_something_back_begin_with_the_word_stop(wor
     ("cancel", None, {"en": "Wait, cancel the last thing", "zh": "等一下，最后那个不要了"}),
     ("cancel", None, {"en": "No, start all over again", "zh": "不对，从头再来"}),
     ("cancel", None, {"en": "Never mind, the volume is fine", "zh": "算了，声音这样挺好"}),
+    ("cancel", None, {"en": "The volume, please", "zh": "声音别改"}),
+    ("cancel", None, {"en": "Cancel that, I meant the lamp", "zh": "停一下，然后把灯加进去"}),
+    ("cancel", None, {"en": "Cancel that. Everything I said was right", "zh": "停，刚才说的是对的"}),
     ("switch", ("setting", {"name": "wifi", "value": "False"}), {"en": "Turn off the Wi-Fi", "zh": "把无线网关掉"}),
     ("cancel", None, {"en": "Never mind, put it all back", "zh": "算了，都改回去吧"}),
 ])
